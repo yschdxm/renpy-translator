@@ -38,6 +38,18 @@ translate chinese test_label_12345678:
     # "Narration with args." (what_color="#8c8")
     "Narration with args." (what_color="#8c8")
 
+# game/scripts/foo.rpy:16
+    # mc terrified "Axe {i}check{/i}."
+    mc terrified "斧头检查。"
+
+# game/scripts/foo.rpy:17
+    # Mikko serious arms-sides "Multi."
+    Mikko serious arms-sides "Multi."
+
+# game/scripts/foo.rpy:18
+    # e @ vhappy "Wow."
+    e @ vhappy "哇。"
+
 translate chinese strings:
 
     # game/scripts/foo.rpy:20
@@ -88,6 +100,29 @@ def test_narration_with_say_args(tl_project):
     """带 say 参数的旁白：参数里的引号不得混进原文"""
     by_char = {(d['character'], d['original_text']) for d in tl_project['dialogues']}
     assert ('', 'Narration with args.') in by_char
+
+
+def test_attribute_say_parsed(tl_project):
+    """图像属性 say（Ren'Py 6.12.1+ 的 e happy / @ / - / 多属性形态）
+    整句入库——原正则要求说话人后紧跟引号，Dawn Chorus 三成台词
+    （如 bad ends.rpy:299 `Mc terrified "..."`）被整条跳过"""
+    by_char = {(d['character'], d['original_text']) for d in tl_project['dialogues']}
+    assert ('mc', 'Axe {i}check{/i}.') in by_char
+    assert ('Mikko', 'Multi.') in by_char
+    assert ('e', 'Wow.') in by_char
+
+
+def test_attribute_say_translation_extracted(tl_project):
+    """属性 say 的官中代码行译文照常提取（code_char 同步加属性段）"""
+    d = next(d for d in tl_project['dialogues']
+             if d['original_text'] == 'Axe {i}check{/i}.')
+    assert d['character'] == 'mc'
+    assert d['translated_text'] == '斧头检查。'
+    assert d['is_translated'] is True
+    # 未译的属性 say（代码行==原文）保持未译
+    d2 = next(d for d in tl_project['dialogues'] if d['original_text'] == 'Multi.')
+    assert d2['is_translated'] is False
+    assert d2['translated_text'] == ''
 
 
 def test_say_line_number_from_comment(tl_project):

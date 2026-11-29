@@ -93,12 +93,16 @@ def _parse_dialogue_blocks(lines, tl_file, game_path, dialogues, ui_texts):
             # 说话人可以是带点表达式（如 mc.name "..."，Lab Rats 2 主角
             # 台词全用这种形式，占其台词量两成）、字符串字面量
             # （"Janitor" "..."，动态角色名）或下标（the_group[0]），
-            # 不能只认 \w+；台词串到第一个未转义引号截止——行尾参数
-            # （say 变体如 "..." (what_color="#8c8")）里的引号不能混进
-            # 译文原文
+            # 不能只认 \w+；说话人后可挂数个图像属性词（Ren'Py 6.12.1+
+            # 的 say 属性：e happy / e @ vhappy / e -annoyed /
+            # Mikko serious arms-sides——Dawn Chorus 三成台词是该形态，
+            # 漏则整条跳过），属性段非捕获以保持组号；台词串到第一个
+            # 未转义引号截止——行尾参数（say 变体如
+            # "..." (what_color="#8c8")）里的引号不能混进译文原文
             char_match = re.match(
-                r'^(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))\s+'
-                r'"((?:[^"\\]|\\.)*)"', comment_text)
+                r'^(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
+                r'(?:\s+(?:-?[\w-]+|@\s*[\w-]+))*'
+                r'\s+"((?:[^"\\]|\\.)*)"', comment_text)
             narration_match = re.match(r'^"((?:[^"\\]|\\.)*)"', comment_text)
             if char_match:
                 # 归一：mc.name / the_person.title（属性求值为说话名）与
@@ -125,6 +129,7 @@ def _parse_dialogue_blocks(lines, tl_file, game_path, dialogues, ui_texts):
                 i += 1
                 code_char = re.match(
                     r'^\s*(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
+                    r'(?:\s+(?:-?[\w-]+|@\s*[\w-]+))*'
                     r'\s+"((?:[^"\\]|\\.)*)', code_line)
                 code_narr = re.match(r'^\s*"((?:[^"\\]|\\.)*)"', code_line)
                 if code_char:
