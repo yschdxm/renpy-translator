@@ -45,8 +45,13 @@ _LEGACY_WRAP_FIX_RE = re.compile(
 # 下标 the_group[0]、字符串字面量 "Janitor"（动态角色名）。
 # 旧实现只认 \w+，mc.name 这类动态说话人整行填充被静默跳过
 # （LR2 系游戏上万条），游戏内显示英文。
+# who 后可挂数个图像属性词（e happy / @ vhappy / arms-sides，Ren'Py
+# 6.12.1+ say 属性）——属性单独捕获为组 2（含前导空格，无属性为空串），
+# 组 3 是文本；回写时 speaker+attrs 拼接，属性并进组 1 会破坏引号
+# 说话人去引号逻辑，用非捕获组则回写丢属性（改变游戏演出）
 _SAY_CONTENT_RE = re.compile(
-    r'^\s+([\w.\[\]]+|"(?:[^"\\]|\\.)*")\s+"(.*)"')
+    r'^\s+([\w.\[\]]+|"(?:[^"\\]|\\.)*")'
+    r'((?:\s+(?:-?[\w-]+|@\s*[\w-]+))*)\s+"(.*)"')
 # 无说话人的旁白行：整行恰好一个字符串字面量（宽松写法会误吞
 # "Janitor" "text" 这类带引号说话人的行，把 who 也并进 text）
 _SAY_NARRATION_RE = re.compile(r'^\s+"((?:[^"\\]|\\.)*)"\s*$')
@@ -545,7 +550,7 @@ class GameExporter:
 
                         # old/new 是 strings 块的行，绝不能当对话发言处理
                         if content_match and content_match.group(1) not in ('old', 'new'):
-                            text = content_match.group(2).replace('\\"', '"')
+                            text = content_match.group(3).replace('\\"', '"')
                             if text in translation_dict:
                                 cn = translation_dict[text]
                                 probs = markup_check.check_pair(text, cn)
@@ -557,13 +562,15 @@ class GameExporter:
                                 else:
                                     translated = escape_translation(cn)
                                     speaker = content_match.group(1)
+                                    attrs = content_match.group(2)
                                     if speaker.startswith('"'):
                                         lit = speaker[1:-1].replace('\\"', '"')
                                         cn_speaker = name_map.get(lit)
                                         if cn_speaker:
                                             speaker = ('"' + cn_speaker.replace('"', '\\"')
                                                        + '"')
-                                    new_lines.append(f'    {speaker} "{translated}"')
+                                    new_lines.append(
+                                        f'    {speaker}{attrs} "{translated}"')
                                     filled += 1
                             else:
                                 new_lines.append(lines[i + 1])
