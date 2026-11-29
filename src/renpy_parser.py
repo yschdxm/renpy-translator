@@ -62,14 +62,14 @@ class RenpyParser:
         'while', 'for', 'pass', 'init', 'default', 'define', 'transform',
         'screen', 'style', 'python', 'call', 'jump', 'return', 'menu',
         'nvl', 'nvl_clear', 'nvl_narrator', 'nvl_mode', 'nvl_function',
+        # screen 属性名当说话人（BH-AM 等 text_style "..." 形态，
+        # 审计 14 TP 的说话人正是它；说话人级兜底，内容侧 style_
+        # 门控管不到 speaker）
+        'text_style',
     }
 
-    # 变量占位符模式
-    VARIABLE_PATTERNS = [
-        r'^\[.*\]$',  # [variable]
-        r'^\{.*\}$',  # {variable}
-        r'^\$.*',     # $python_code
-    ]
+    # 占位符判定已从 VARIABLE_PATTERNS 正则列表改为
+    # _is_placeholder_text 谓词（见其 docstring 的审计数据）
 
     # 角色定义模式
     # 组约定：1=变量名 2=Dynamic 标志（或工厂名） 3=引号 4=名字，
@@ -163,6 +163,29 @@ class RenpyParser:
                     self.characters[var_name] = char_info
         return characters
 
+    @staticmethod
+    def _is_placeholder_text(text: str) -> bool:
+        """整条文本是否为不可译占位符（变量/标签壳）
+
+        旧 VARIABLE_PATTERNS 用 ^\\{.*\\}$ 整条拦：11 游戏审计
+        163 TP / 1532 FP——{i}...{/i}、{color=...}...{/color} 整句
+        标签包裹的正常台词全被误杀。改为剥 {...} 标签与 [...] 插值后
+        仍无字母才算占位：纯 {nw}/{image=...}/[var] 仍拦，带正文放行。
+        ^\\[.*\\]$ 保持整条拦（审计 TP 98/FP 2，最健康；收紧会让
+        [a] and [b] 从拦变放行，收益仅 2 FP 不值语义回退）；
+        ^\\$.* 已删——$ 行进不了 DIALOGUE_PATTERNS（组1 不认 $ 开头），
+        该条不可达，审计 11 条全是价格对白误杀。
+        """
+        t = text.strip()
+        if re.match(r'^\[.*\]$', t):
+            return True
+        if re.match(r'^\{.*\}$', t):
+            rem = re.sub(r'\{[^{}]*\}', '', t)
+            rem = re.sub(r'\[[^\[\]]*\]', '', rem)
+            # 数字/标点余量（{b}123{/b}）视为占位拦下，防壳句漏进管线
+            return not re.search(r'[A-Za-z一-鿿]', rem)
+        return False
+
     def extract_dialogue(self, content: str, file_path: str) -> List[DialogueLine]:
         """从脚本中提取对话文本，记录每条对话所属的 label"""
         lines = content.split('\n')
@@ -218,17 +241,23 @@ class RenpyParser:
                     if not text.strip():
                         break
 
-                    # 过滤掉变量占位符
-                    is_variable = False
-                    for vp in self.VARIABLE_PATTERNS:
-                        if re.match(vp, text.strip()):
-                            is_variable = True
-                            break
-                    if is_variable:
+                    # 过滤掉变量占位符（谓词：剥标签后无字母才拦，
+                    # 审计数据见 _is_placeholder_text 注释）
+                    if self._is_placeholder_text(text):
                         break
 
-                    # 过滤掉包含代码的文本
-                    if any(code in text for code in ['config.', 'gui.', 'style_', 'action ', 'Function(', 'Preference(']):
+                    # 过滤掉包含代码的文本（两段式）
+                    # Function(/Preference(：精确 token、11 游戏 0 FP，
+                    #   恒拦
+                    # style_：仅整条无空白时拦——screen 标识符
+                    #   （style_normal 等 14 TP）不含空白；散文里的
+                    #   style_（3 FP）必带上下文空白
+                    # action /config./gui. 已删：审计 258/29/0 条全 FP
+                    #   或零命中，如 Dawn Chorus "best course of action
+                    #   was..." 被 action  误杀
+                    if any(c in text for c in ('Function(', 'Preference(')):
+                        break
+                    if not re.search(r'\s', text) and 'style_' in text:
                         break
 
                     dialogue = DialogueLine(
