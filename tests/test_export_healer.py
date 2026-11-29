@@ -107,6 +107,11 @@ TL_DIALOGUE = '''# game/script.rpy:70
 translate chinese start_abc:
     # e "Hello there"
     e "你好 [name"
+
+# game/script.rpy:75
+translate chinese start_def:
+    # Mc terrified "Actual axe"
+    Mc terrified "真正的斧头 [broken"
 '''
 
 
@@ -125,6 +130,18 @@ def test_locate_dialogue_entry(tmp_path):
     h = ExportHealer.__new__(ExportHealer)
     entry = h._locate_entry(tl_file, 4)
     assert entry == ('dialogue', 'Hello there')
+
+
+def test_locate_attribute_say_entry(tmp_path):
+    """图像属性 say 注释行（# Mc terrified "..."）能定位原文。
+
+    旧正则说话人只允许一个 \\w+ 单词，属性词使整行匹配失败，
+    导出报错自愈定位不到该条。"""
+    tl_file = tmp_path / 'dlg.rpy'
+    tl_file.write_text(TL_DIALOGUE, encoding='utf-8')
+    h = ExportHealer.__new__(ExportHealer)
+    entry = h._locate_entry(tl_file, 9)
+    assert entry == ('dialogue', 'Actual axe')
 
 
 # ---- 4. tl 条目对照内嵌标记库 ----

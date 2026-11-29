@@ -31,7 +31,11 @@ _ERR_RE = re.compile(r'File "([^"]+\.rpy)", line (\d+)[,:]?\s*(.*)')
 
 # tl 模板中的条目定位
 _OLD_RE = re.compile(r'^\s*old\s+"(.*)"\s*$')
-_COMMENT_STR_RE = re.compile(r'^\s*#\s+(?:\w+\s+)?"(.*)"\s*$')
+# 对话注释行：说话人可为 0..N 个 token（普通词/带点/下标/连字符属性/
+# @ 临时属性——图像属性 say 如 `# Mc terrified "..."`，Ren'Py 6.12.1+），
+# 只跳过不捕获，组 1 恒为原文
+_COMMENT_STR_RE = re.compile(
+    r'^\s*#\s+(?:(?:[\w.\[\]-]+|@\s*[\w.\[\]-]+)\s+)*"(.*)"\s*$')
 _PATH_COMMENT_RE = re.compile(r'^\s*#\s*(game/|[\w./-]+\.rpym?:\d+)')
 
 # 提示词模板在 prompt_store（export.fix，可自定义）
