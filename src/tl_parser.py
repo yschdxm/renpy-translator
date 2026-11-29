@@ -96,12 +96,14 @@ def _parse_dialogue_blocks(lines, tl_file, game_path, dialogues, ui_texts):
             # 不能只认 \w+；说话人后可挂数个图像属性词（Ren'Py 6.12.1+
             # 的 say 属性：e happy / e @ vhappy / e -annoyed /
             # Mikko serious arms-sides——Dawn Chorus 三成台词是该形态，
-            # 漏则整条跳过），属性段非捕获以保持组号；台词串到第一个
-            # 未转义引号截止——行尾参数（say 变体如
-            # "..." (what_color="#8c8")）里的引号不能混进译文原文
+            # 漏则整条跳过），属性段非捕获以保持组号、且不写 -? 前缀
+            # （[\w-] 已含连字符，重叠会造成 2^n 回溯 ReDoS）；台词串到
+            # 第一个未转义引号截止——行尾参数
+            # （say 变体如 "..." (what_color="#8c8")）里的引号不能混进
+            # 译文原文
             char_match = re.match(
                 r'^(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
-                r'(?:\s+(?:-?[\w-]+|@\s*[\w-]+))*'
+                r'(?:\s+(?:[\w-]+|@\s*[\w-]+))*'
                 r'\s+"((?:[^"\\]|\\.)*)"', comment_text)
             narration_match = re.match(r'^"((?:[^"\\]|\\.)*)"', comment_text)
             if char_match:
@@ -129,7 +131,7 @@ def _parse_dialogue_blocks(lines, tl_file, game_path, dialogues, ui_texts):
                 i += 1
                 code_char = re.match(
                     r'^\s*(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
-                    r'(?:\s+(?:-?[\w-]+|@\s*[\w-]+))*'
+                    r'(?:\s+(?:[\w-]+|@\s*[\w-]+))*'
                     r'\s+"((?:[^"\\]|\\.)*)', code_line)
                 code_narr = re.match(r'^\s*"((?:[^"\\]|\\.)*)"', code_line)
                 if code_char:

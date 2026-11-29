@@ -43,14 +43,15 @@ class RenpyParser:
     # e happy / e @ vhappy / e -annoyed / Mikko serious arms-sides，
     # Dawn Chorus 三成台词是该形态）。属性段必须非捕获——
     # extract_dialogue 按 len(groups())==2 区分角色/旁白，
-    # 捕获组会让属性行误判成旁白、text 拿到说话人名产生垃圾条目
+    # 捕获组会让属性行误判成旁白、text 拿到说话人名产生垃圾条目；
+    # 属性段不写 -? 前缀：[\w-] 已含连字符，重叠会造成 2^n 回溯（ReDoS）
     DIALOGUE_PATTERNS = [
         # 角色对话: e "Hello" / e happy "Hello" / mc.name "Hello" / "Janitor" "Hello"
-        r'^([\w.\[\]]+|"(?:[^"\\]|\\.)*?")(?:\s+(?:-?[\w-]+|@\s*[\w-]+))*\s+"((?:[^"\\]|\\.)*?)"',
+        r'^([\w.\[\]]+|"(?:[^"\\]|\\.)*?")(?:\s+(?:[\w-]+|@\s*[\w-]+))*\s+"((?:[^"\\]|\\.)*?)"',
         # 旁白对话: "Hello"
         r'^"((?:[^"\\]|\\.)*?)"',
         # nvl模式对话: e "Hello" nvl_narrator
-        r'^(\w+)(?:\s+(?:-?[\w-]+|@\s*[\w-]+))*\s+"((?:[^"\\]|\\.)*?)"\s+nvl_narrator',
+        r'^(\w+)(?:\s+(?:[\w-]+|@\s*[\w-]+))*\s+"((?:[^"\\]|\\.)*?)"\s+nvl_narrator',
     ]
 
     # 代码关键字（这些不是角色名）

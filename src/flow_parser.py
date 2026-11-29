@@ -113,17 +113,19 @@ _POOL_EXCLUDE_RE = re.compile(r'jump|call|seen_label|has_label|renpy\.')
 # who 允许带点表达式（mc.name，Lab Rats 2 主角台词全用这种形式）与
 # 图像属性（say 变体：e happy / e @ vhappy / e -concerned，Wartribe、
 # HPMF 大量使用）；属性词字符类含词中连字符（arms-sides，Ren'Py
-# image_word_regexp 天然允许），与 tl_parser/renpy_parser 属性段对齐；
+# image_word_regexp 天然允许），与 tl_parser/renpy_parser 属性段对齐。
+# 属性段不写 -? 前缀：[\w-] 已含连字符，-? 与字符类重叠会让每个
+# 以 - 开头的 token 有两条等价解析路径，尾部匹配失败时 2^n 回溯（ReDoS）
 # 台词串到第一个未转义引号截止，行尾参数
 # （如 (what_color="#8c8")）不影响截取
 _CHAR_DLG_RE = re.compile(
-    r'^([\w.]+)((?:\s+(?:-?[\w-]+|@\s*[\w-]+))*)\s+"((?:[^"\\]|\\.)*)"')
+    r'^([\w.]+)((?:\s+(?:[\w-]+|@\s*[\w-]+))*)\s+"((?:[^"\\]|\\.)*)"')
 _NARR_DLG_RE = re.compile(r'^"((?:[^"\\]|\\.)*)"')
 # monologue 三引号台词：e """..."""；跨行块整体计 1 条（7.4+ 默认
 # monologue 模式的写法）。who 后必须紧跟引号，python 多行字符串
 # （x = """、foo("""）因此天然不匹配
 _MONO_RE = re.compile(
-    r'^([\w.]+)((?:\s+(?:-?[\w-]+|@\s*[\w-]+))*)\s+("""|\'\'\')')
+    r'^([\w.]+)((?:\s+(?:[\w-]+|@\s*[\w-]+))*)\s+("""|\'\'\')')
 
 # 顶层非 label 语句：label 体结束的标志
 _TOPLEVEL_RE = re.compile(
