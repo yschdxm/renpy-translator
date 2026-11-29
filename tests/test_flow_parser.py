@@ -94,6 +94,7 @@ label start:
     e -annoyed "Hmm."
     mc.name "It's me."
     the_person.title "Fancy."
+    Mikko serious arms-sides "Multi."
     style "some_style"
     text "Not a say"
     e """Inline monologue."""
@@ -114,11 +115,12 @@ def say_parsed(tmp_path):
 
 
 def test_say_with_image_attributes(say_parsed):
-    """e happy "..." / e @ vhappy / e -annoyed 都计入说话人台词"""
+    """e happy "..." / e @ vhappy / e -annoyed / 连字符多属性都计入说话人台词"""
     n = say_parsed['nodes'][0]
     assert 'e' in n.speakers
-    # 3 条属性 say + 带点说话人 2 条 + monologue 2 条
-    assert n.dialogue_count == 7
+    assert 'Mikko' in n.speakers
+    # 4 条属性 say + 带点说话人 2 条 + monologue 2 条
+    assert n.dialogue_count == 8
     assert n.first_text == 'Hello.'
 
 
@@ -146,7 +148,7 @@ def test_inline_monologue(say_parsed):
 def test_multiline_monologue_span(say_parsed):
     """跨行三引号块整体计 1 条，定位到闭合行；python 三引号串不计"""
     n = say_parsed['nodes'][0]
-    assert n.dialogue_count == 7
+    assert n.dialogue_count == 8
     # 闭合行（含结尾 """ 的行）应被记为末条台词行
     lines = SAY_VARIANTS.split('\n')
     close_line = next(i for i, l in enumerate(lines, 1)
