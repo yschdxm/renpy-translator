@@ -38,14 +38,19 @@ class RenpyParser:
     # Ren'Py对话模式
     # 说话人形态：普通名字 e、点分属性 mc.name、字符串字面量 "Janitor"
     # （动态角色名）、下标 the_group[0]——不能只认 \w+，
-    # 否则引号说话人会被旁白模式误吞、整句台词丢失
+    # 否则引号说话人会被旁白模式误吞、整句台词丢失。
+    # 说话人后可挂数个图像属性词（Ren'Py 6.12.1+ say 属性：
+    # e happy / e @ vhappy / e -annoyed / Mikko serious arms-sides，
+    # Dawn Chorus 三成台词是该形态）。属性段必须非捕获——
+    # extract_dialogue 按 len(groups())==2 区分角色/旁白，
+    # 捕获组会让属性行误判成旁白、text 拿到说话人名产生垃圾条目
     DIALOGUE_PATTERNS = [
-        # 角色对话: e "Hello" / mc.name "Hello" / "Janitor" "Hello"
-        r'^([\w.\[\]]+|"(?:[^"\\]|\\.)*?")\s+"((?:[^"\\]|\\.)*?)"',
+        # 角色对话: e "Hello" / e happy "Hello" / mc.name "Hello" / "Janitor" "Hello"
+        r'^([\w.\[\]]+|"(?:[^"\\]|\\.)*?")(?:\s+(?:-?[\w-]+|@\s*[\w-]+))*\s+"((?:[^"\\]|\\.)*?)"',
         # 旁白对话: "Hello"
         r'^"((?:[^"\\]|\\.)*?)"',
         # nvl模式对话: e "Hello" nvl_narrator
-        r'^(\w+)\s+"((?:[^"\\]|\\.)*?)"\s+nvl_narrator',
+        r'^(\w+)(?:\s+(?:-?[\w-]+|@\s*[\w-]+))*\s+"((?:[^"\\]|\\.)*?)"\s+nvl_narrator',
     ]
 
     # 代码关键字（这些不是角色名）
