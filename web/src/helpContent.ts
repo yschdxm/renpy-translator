@@ -62,7 +62,7 @@ function inline(s: string): string {
   return t
 }
 
-function renderMd(md: string): string {
+export function renderMd(md: string): string {
   const lines = md.replace(/\r\n/g, '\n').split('\n')
   const html: string[] = []
   let inCode = false

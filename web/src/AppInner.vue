@@ -18,6 +18,9 @@ import EmbeddedReviewDialog from './components/EmbeddedReviewDialog.vue'
 import { api, toastError } from './api/client'
 import { openUrl } from './api/native'
 import { SCROLL_EL_KEY, clearPageScrollPositions, recordScrollPosition } from './composables/usePageScroll'
+// 更新日志与仓库 CHANGELOG.md 同源（构建时 ?raw 打入 web/dist，随包发布）
+import changelogMd from '../../CHANGELOG.md?raw'
+import { renderMd } from './helpContent'
 
 const message = useMessage()
 const session = useSessionStore()
@@ -280,6 +283,42 @@ async function gotoDownload() {
   updateVisible.value = false
 }
 
+// ---- 升级后首次启动：更新日志弹窗（看过写回版本，跨客户端只弹一次） ----
+const changelogVisible = ref(false)
+const changelogVersion = ref('')
+const changelogHtml = ref('')
+
+/** 从 CHANGELOG.md 取当前版本小节（## [vX.Y.Z] 起、下一个 ## [ 前）。
+ * 小节头行去掉（标题已在弹窗 title）；CHANGELOG 条目是硬换行的
+ * 2 空格续行——并回上一条列表项，否则渲染成游离段落 */
+function changelogSection(version: string): string | null {
+  const md = changelogMd.replace(/\r\n/g, '\n')
+  const parts = md.split(/^(?=## \[)/m)
+  const sec = parts.find((p) => p.startsWith(`## [v${version}]`))?.trim()
+  if (!sec) return null
+  const out: string[] = []
+  let lastLi = -1
+  for (const line of sec.split('\n').slice(1)) {
+    if (/^\s*[-*]\s/.test(line)) {
+      out.push(line)
+      lastLi = out.length - 1
+    } else if (/^\s{2,}\S/.test(line) && lastLi >= 0) {
+      out[lastLi] += ' ' + line.trim()
+    } else {
+      out.push(line)
+      if (line.trim()) lastLi = -1
+    }
+  }
+  return out.join('\n').trim()
+}
+
+async function dismissChangelog() {
+  changelogVisible.value = false
+  try {
+    await api.put('/api/updates/changelog-shown', { version: changelogVersion.value })
+  } catch { /* 写回失败下次启动再弹一次，不阻塞关闭 */ }
+}
+
 // ---- 服务心跳：连续失败显示「服务已停止」遮罩（浏览器无法自动关页） ----
 const serverDown = ref(false)
 // 迁移后自动重启中：显示「正在重启」遮罩，服务恢复后整页刷新
@@ -371,6 +410,20 @@ onMounted(async () => {
       '重新发起即可（已翻译的部分会自动跳过）',
       { duration: 8000 })
   }
+  // 升级后首次启动：展示当前版本更新日志（未看过才弹；看完写回版本号）。
+  // onMounted 没等首跳心跳，版本号可能未到——补一次 heartbeat 拿 /api/health
+  try {
+    if (!appVersion.value) await heartbeat()
+    const { version: shown } = await api.get<{ version: string }>(
+      '/api/updates/changelog-shown')
+    const cur = appVersion.value
+    const sec = cur ? changelogSection(cur) : null
+    if (sec && shown !== cur) {
+      changelogVersion.value = cur
+      changelogHtml.value = renderMd(sec)
+      changelogVisible.value = true
+    }
+  } catch { /* 检查失败静默，不影响启动 */ }
 })
 
 onUnmounted(() => {
@@ -514,6 +567,17 @@ onUnmounted(() => {
       <n-space justify="end">
         <n-button @click="updateVisible = false">稍后再说</n-button>
         <n-button type="primary" @click="gotoDownload">前往下载</n-button>
+      </n-space>
+    </template>
+  </n-modal>
+
+  <!-- 升级后首次启动：更新日志（内容与 CHANGELOG.md 同源，构建时打包） -->
+  <n-modal v-model:show="changelogVisible" preset="card"
+           :title="`更新日志 v${changelogVersion}`" style="width: min(560px, 96vw)">
+    <div class="modal-scroll rt-fs13 rt-t2" v-html="changelogHtml" />
+    <template #footer>
+      <n-space justify="end">
+        <n-button type="primary" @click="dismissChangelog">知道了</n-button>
       </n-space>
     </template>
   </n-modal>

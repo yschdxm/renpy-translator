@@ -114,3 +114,27 @@ async def set_auto_check(req: AutoCheckIn, state: AppState = Depends(get_state))
     await state.run_sync(
         state.app_db.set_setting, _SETTING_KEY, '1' if req.enabled else '0')
     return {'ok': True}
+
+
+# 升级后首启展示更新日志：记录「已展示过更新日志的版本」，
+# 前端比对当前版本，不同则弹一次（看完写回，跨浏览器/客户端只弹一次）
+_SETTING_CHGLOG_KEY = 'changelog_shown_version'
+
+
+@router.get('/updates/changelog-shown')
+async def get_changelog_shown(state: AppState = Depends(get_state)):
+    v = await state.run_sync(
+        state.app_db.get_setting, _SETTING_CHGLOG_KEY, '')
+    return {'version': v}
+
+
+class ChangelogShownIn(BaseModel):
+    version: str
+
+
+@router.put('/updates/changelog-shown')
+async def set_changelog_shown(req: ChangelogShownIn,
+                              state: AppState = Depends(get_state)):
+    await state.run_sync(
+        state.app_db.set_setting, _SETTING_CHGLOG_KEY, req.version)
+    return {'ok': True}
