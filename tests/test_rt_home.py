@@ -4,7 +4,10 @@
 未捕获 FileNotFoundError → PyInstaller 外置错误框、完全无法启动。
 自愈语义：目录在→原样；不在但可建→重建+recreated；建不了→回退+broken。
 """
+import sys
 from pathlib import Path
+
+import pytest
 
 from rt_home import ensure_usable_home
 
@@ -40,6 +43,9 @@ def test_uncolvable_falls_back_broken(tmp_path):
     assert recreated == ''
 
 
+@pytest.mark.skipif(sys.platform != 'win32',
+                    reason='盘符缺失是 Windows 专属形态；POSIX 下 '
+                           'Q:/... 是相对路径，mkdir 反而会成功')
 def test_invalid_drive_falls_back(tmp_path):
     """盘符不存在（WinError 3 的真实形态）→ 回退 fallback，标 broken"""
     h = Path('Q:/rt_home_no_such_drive_xxx/data')
