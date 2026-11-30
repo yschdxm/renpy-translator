@@ -1,15 +1,23 @@
 """API 路由聚合"""
+import os
+
 from fastapi import APIRouter
 
 from . import api_logs, configs, embedded, export, export_texts, glossary, graph, import_texts, jobs, logs, mcp_admin, names, projects, prompts, scheduled, session, system, texts, translate_options, updates
 from ..version import app_version as _app_version
+from rt_home import home as _rt_home
 
 router = APIRouter()
 
 
 @router.get('/health')
 async def health():
-    return {'ok': True, 'version': _app_version()}
+    # 数据根自愈旗标（启动器 rt_home.ensure_usable_home 置位）：
+    # 前端心跳拿到后弹应用内警告，而不是让启动器崩在外置错误框里
+    return {'ok': True, 'version': _app_version(),
+            'home': str(_rt_home()),
+            'home_broken': os.environ.get('RT_HOME_BROKEN') or None,
+            'home_recreated': os.environ.get('RT_HOME_RECREATED') or None}
 
 
 @router.get('/health/deep')

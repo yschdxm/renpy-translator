@@ -62,6 +62,33 @@ def _read_pointer(p: Path) -> Path | None:
         return None
 
 
+def ensure_usable_home(h: Path, fallback: Path | None = None
+                       ) -> tuple[Path, str, str]:
+    """数据根可用性自愈（启动器在任何模块使用 home() 前调用）
+
+    指针指向的路径已失效（卸载残留、外接盘离线）时不得让启动崩在 mkdir
+    （v0.5.2 窗口版曾弹 PyInstaller 未处理异常框直接无法启动）：
+    - 是目录 → 原样返回
+    - 不存在但可创建（盘符还在）→ 创建为空数据根，标记 recreated
+    - 不可创建（盘符缺失/无权限/是个文件）→ 回退 fallback
+      （默认 platform_dir()），标记 broken
+    返回 (生效路径, broken 时的原路径或 '', recreated 路径或 '')。
+    调用方据旗标设 RT_HOME（保证后续 home() 一致）与 UI 警告环境变量。
+    """
+    if h.is_dir():
+        return h, '', ''
+    try:
+        h.mkdir(parents=True, exist_ok=True)
+        return h, '', str(h)
+    except OSError:
+        fb = fallback if fallback is not None else platform_dir()
+        try:
+            fb.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass  # 平台目录也建不了就留给后续环节报错，此处只求不崩
+        return fb, str(h), ''
+
+
 def home() -> Path:
     """当前数据根目录
 

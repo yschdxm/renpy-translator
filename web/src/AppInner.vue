@@ -327,6 +327,37 @@ let heartbeatTimer: number | undefined
 let heartbeatFails = 0
 let appEvents: EventSource | undefined
 
+// 数据根失效/重建警告（启动器 rt_home.ensure_usable_home 自愈旗标，
+// 经 /api/health 上报）：每次页面加载只弹一次，点「知道了」关闭
+const homeNoticeVisible = ref(false)
+const homeNotice = ref<{ title: string; body: string } | null>(null)
+let homeNoticeShown = false
+
+function maybeShowHomeNotice(data: {
+  home?: string; home_broken?: string | null; home_recreated?: string | null
+}) {
+  if (homeNoticeShown) return
+  if (data.home_broken) {
+    homeNoticeShown = true
+    homeNotice.value = {
+      title: '数据目录不可用',
+      body: `原数据根 ${data.home_broken} 不存在或无法访问（盘符离线？），`
+        + `已临时改用 ${data.home || '默认数据目录'}。恢复原路径后重启即可回到`
+        + '原数据；也可修正安装目录旁的 .rt_home 指针或环境变量 RT_HOME。',
+    }
+    homeNoticeVisible.value = true
+  } else if (data.home_recreated) {
+    homeNoticeShown = true
+    homeNotice.value = {
+      title: '数据目录已重建',
+      body: `数据根 ${data.home_recreated} 原不存在，已创建为空目录。`
+        + '若你的项目数据在其他位置（如旧安装残留指针），请修正 .rt_home '
+        + '/ RT_HOME 指针后重启。',
+    }
+    homeNoticeVisible.value = true
+  }
+}
+
 async function heartbeat() {
   if (restarting.value) return  // 重启期间由 pollRestart 负责探测
   try {
@@ -340,6 +371,7 @@ async function heartbeat() {
     try {
       const data = await resp.json()
       if (typeof data.version === 'string') appVersion.value = data.version
+      maybeShowHomeNotice(data)
     } catch { /* 版本号拿不到不影响心跳 */ }
   } catch {
     heartbeatFails++
@@ -578,6 +610,17 @@ onUnmounted(() => {
     <template #footer>
       <n-space justify="end">
         <n-button type="primary" @click="dismissChangelog">知道了</n-button>
+      </n-space>
+    </template>
+  </n-modal>
+
+  <!-- 数据根失效/重建警告（启动器自愈后的应用内提示，替代外置崩溃框） -->
+  <n-modal v-model:show="homeNoticeVisible" preset="card"
+           :title="homeNotice?.title" style="width: min(480px, 96vw)">
+    <n-text depth="2" style="white-space: pre-line">{{ homeNotice?.body }}</n-text>
+    <template #footer>
+      <n-space justify="end">
+        <n-button type="primary" @click="homeNoticeVisible = false">知道了</n-button>
       </n-space>
     </template>
   </n-modal>

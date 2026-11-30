@@ -48,15 +48,37 @@ if env_file.exists():
 
 # 用户数据根（rt_home 三级解析：指针 → 便携 exe 旁 → 平台默认；
 # 环境变量 RT_HOME 可覆盖，见 src/rt_home.py）
-from rt_home import home as _rt_home  # noqa: E402
+from rt_home import home as _rt_home, ensure_usable_home  # noqa: E402
 
-HOME = _rt_home()
+# 数据根失效自愈：指针指向已删除/离线路径时（v0.5.2 窗口版曾弹
+# PyInstaller 未处理异常框、直接无法启动），能重建则重建（空数据根 +
+# 旗标），盘符缺失则回退平台默认目录；RT_HOME 覆盖保证进程内后续
+# home() 调用一致，旗标经 /api/health 暴露给前端弹应用内警告
+HOME, _home_broken, _home_recreated = ensure_usable_home(_rt_home())
+if _home_broken:
+    os.environ['RT_HOME'] = str(HOME)
+    os.environ['RT_HOME_BROKEN'] = _home_broken
+elif _home_recreated:
+    os.environ['RT_HOME_RECREATED'] = _home_recreated
 
-# 冻结且无控制台（windowed exe）：print 无处可去，重定向到启动器日志
+# 冻结且无控制台（windowed exe）：print 无处可去，重定向到启动器日志。
+# 落点逐级降级（数据根 → 系统 TEMP → devnull）——日志目录创建失败
+# 绝不能阻断启动
 if getattr(sys, 'frozen', False) and sys.stdout is None:
-    (HOME / 'logs').mkdir(exist_ok=True)
-    sys.stdout = open(HOME / 'logs' / 'launcher.log', 'a', encoding='utf-8')
-    sys.stderr = sys.stdout
+    import tempfile
+    _log_file = None
+    for _base in (HOME, Path(tempfile.gettempdir()) / 'renpy-translator'):
+        try:
+            (_base / 'logs').mkdir(parents=True, exist_ok=True)
+            _log_file = open(_base / 'logs' / 'launcher.log', 'a',
+                             encoding='utf-8')
+            break
+        except OSError:
+            continue
+    if _log_file is None:
+        _log_file = open(os.devnull, 'a', encoding='utf-8')
+    sys.stdout = _log_file
+    sys.stderr = _log_file
 
 # 段错误/致命信号时把全线程 Python 栈打进 stderr（随启动器日志落盘）。
 # 2026-11-30 update 管线两次瞬时 Segmentation fault 无任何 OS 痕迹，
