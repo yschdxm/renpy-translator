@@ -74,7 +74,7 @@ async def translate_one(display_name: str, req: TranslateOneIn,
                         state: AppState = Depends(require_project)):
     """单条翻译/分析（同步；分段台词时可能较久）。mode 见 TranslateOneIn"""
     if req.mode not in _MODES:
-        raise ApiError(400, 'BAD_MODE', f'未知 mode: {req.mode}')
+        raise ApiError(400, 'BAD_MODE', f'不支持的操作模式：{req.mode}')
     service = state.get_name_service(await _max_context_k(state))
     # 服务实例随项目会话缓存复用：清掉上次批量任务的残留状态
     # （取消标记与指向已结束 job 的 hooks），理由见 begin_single()
@@ -93,7 +93,7 @@ class TranslateAllIn(BaseModel):
 async def start_names_all(rt, mode: str):
     """启动人名批量任务（rt 可为 AppState 或项目运行时）"""
     if mode not in _MODES:
-        raise ApiError(400, 'BAD_MODE', f'未知 mode: {mode}')
+        raise ApiError(400, 'BAD_MODE', f'不支持的操作模式：{mode}')
     service = rt.get_name_service(await _max_context_k(rt))
 
     async def body(job):
@@ -147,7 +147,9 @@ async def refresh_characters_api(state: AppState = Depends(require_project)):
     game_work_dir = Path(
         state.project_manager.project_dir(state.current_project)) / 'game'
     if not game_work_dir.exists():
-        raise ApiError(400, 'NO_GAME_DIR', f'项目游戏目录不存在: {game_work_dir}')
+        raise ApiError(400, 'NO_GAME_DIR',
+                       f'项目的游戏目录不存在：{game_work_dir}。'
+                       '项目可能已损坏，请重新创建项目')
 
     def _run():
         dialogues = state.db.get_all_dialogues()

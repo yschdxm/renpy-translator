@@ -230,7 +230,7 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
         <n-switch :value="apiLogOn" size="small" :disabled="envForced"
                   @update:value="toggleApiLog" />
       </n-space>
-      <n-tag v-if="envForced" size="small" type="warning">API_LOG 环境变量强制开启</n-tag>
+      <n-tag v-if="envForced" size="small" type="warning">该选项由启动配置强制开启，无法在此处关闭。</n-tag>
       <n-select v-model:value="taskFilter" size="small" style="width: 140px"
                 :options="taskOptions" />
       <n-space align="center" style="gap: 6px">
@@ -244,7 +244,7 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
     <n-text v-if="!apiLogOn && !envForced" depth="3"
             style="display: block; margin-bottom: 12px; font-size: 12px">
       未开启记录：打开上方开关后记录每次模型调用的完整请求/响应（含剧情文本，
-      共享数据时注意隐私），下方轨迹表即刻可见提示词、返回内容、token 用量与缓存命中。
+      共享数据时注意隐私），下方调用记录列表显示提示词、返回内容、token 用量与缓存命中情况。
     </n-text>
 
     <!-- Overview：一根条 = 一次调用的真实开始时间与耗时 -->
@@ -308,7 +308,7 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
         <div class="section">
           <n-space align="center" style="margin-bottom: 4px">
             <n-text strong>请求</n-text>
-            <n-button size="tiny" quaternary @click="rawRequest = !rawRequest">{}</n-button>
+            <n-button size="tiny" quaternary @click="rawRequest = !rawRequest">原始 JSON</n-button>
             <n-button size="tiny" quaternary @click="copy(pretty(selected.request))">复制</n-button>
           </n-space>
           <template v-if="rawRequest">
@@ -326,7 +326,7 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
         <div class="section">
           <n-space align="center" style="margin-bottom: 4px">
             <n-text strong>响应</n-text>
-            <n-button size="tiny" quaternary @click="rawResponse = !rawResponse">{}</n-button>
+            <n-button size="tiny" quaternary @click="rawResponse = !rawResponse">原始 JSON</n-button>
             <n-button size="tiny" quaternary @click="copy(pretty(selected.response))">复制</n-button>
           </n-space>
           <template v-if="rawResponse">

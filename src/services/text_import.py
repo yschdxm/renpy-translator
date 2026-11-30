@@ -67,7 +67,7 @@ def parse_json_import(text: str) -> dict[str, list[tuple[str, str]]]:
     except json.JSONDecodeError as e:
         raise ValueError(f'JSON 解析失败: {e}') from e
     if not isinstance(doc, dict) or 'format_version' not in doc:
-        raise ValueError('不是本工具导出的 JSON（缺少 format_version）')
+        raise ValueError('这不是本工具导出的翻译文件，请选择本工具导出的 json 文件')
     out = {}
     for t, (section, key_o, key_t) in _JSON_SECTIONS.items():
         rows = doc.get(section)

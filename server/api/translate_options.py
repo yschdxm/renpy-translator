@@ -39,7 +39,7 @@ async def update_translate_options(req: OptionsIn,
         if req.flags is None:
             if not req.preset or req.preset not in PRESETS:
                 raise ApiError(400, 'BAD_PRESET',
-                               f'preset 必须是 {"/".join(PRESETS)}')
+                               f'无效的翻译预设：{req.preset}')
             opts = options_from_preset(req.preset)
         else:
             merged = parse_options(

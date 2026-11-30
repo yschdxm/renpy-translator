@@ -128,7 +128,7 @@ def build_relations(db, translator, game_name: str,
         raise ValueError('未配置模型，无法生成人物关系')
 
     if progress:
-        progress(0.05, '正在统计角色共现...')
+        progress(0.05, '正在统计角色同场关系...')
     cooccur = _cooccurrence(db)
 
     if progress:
@@ -153,7 +153,7 @@ def build_relations(db, translator, game_name: str,
         raise InterruptedError('关系图谱构建已取消')
 
     if progress:
-        progress(0.8, '正在写入数据库...')
+        progress(0.8, '正在保存关系数据...')
     # 显示名 → 身份键（同名角色并存时取第一个，AI 输出粒度无法区分同名）
     name_to_key = {}
     for c in characters:

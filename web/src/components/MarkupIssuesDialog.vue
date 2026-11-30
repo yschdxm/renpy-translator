@@ -125,7 +125,7 @@ async function translateAll() {
   try {
     for (let i = 0; i < snapshot.length; i++) {
       if (bulkCancel) break
-      bulkProgress.value = `AI 重译中 (${i + 1}/${snapshot.length}，已修复 ${fixed}）`
+      bulkProgress.value = `AI 重译中（${i + 1}/${snapshot.length}，已修复 ${fixed}）`
       if (await translateOne(snapshot[i])) fixed++
     }
     bulkProgress.value = bulkCancel
@@ -152,7 +152,7 @@ function shortFile(f: string) {
   >
     <n-space vertical size="medium">
       <n-text depth="3" style="font-size: 12px">
-        这些译文破坏或丢失了原文的插值 [表达式] / 标签 {标签}，导出时会保留英文原文。
+        以下译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时将保留英文原文。
         行内修改后点「保存」（或按 Enter），或让 AI 重译——通过校验的条目会自动从清单移除。
       </n-text>
 

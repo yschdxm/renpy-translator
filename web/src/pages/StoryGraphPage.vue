@@ -1139,14 +1139,14 @@ function speakersOfFull(s: ApiScene) {
                       size="small" style="width: 200px" clearable filterable
                       @update:value="(v: string) => v && gotoEnding(v)" />
             <n-input v-model:value="searchInput"
-                     placeholder="搜索标题/摘要/label"
+                     placeholder="搜索标题/摘要/标签"
                      clearable size="small" style="width: 180px" />
             <n-select v-model:value="fileFilter" :options="fileOptions"
                       placeholder="按文件过滤" clearable size="small"
                       style="width: 200px" />
             <n-switch v-model:value="showUnresolved" size="small">
-              <template #checked>未决边</template>
-              <template #unchecked>未决边</template>
+              <template #checked>未决跳转</template>
+              <template #unchecked>未决跳转</template>
             </n-switch>
           </template>
           <n-button size="small" :render-icon="renderIcon(RefreshOutline)"
@@ -1195,7 +1195,7 @@ function speakersOfFull(s: ApiScene) {
               <n-text depth="2" style="font-size: 12px">
                 {{ sceneThumbs(selected).length
                   ? `候选画面 ${sceneThumbs(selected).length} 张`
-                  : '该场景没有可解析的画面语句' }}
+                  : '该场景没有找到可用的画面语句' }}
               </n-text>
               <n-space size="small">
                 <n-button v-if="selected.thumb_file !== autoThumb(selected)"
@@ -1234,7 +1234,7 @@ function speakersOfFull(s: ApiScene) {
           </div>
           <n-text depth="2" style="font-size: 12px">
             {{ selected.file_path }}:{{ selected.line_start }} ·
-            {{ parseJson(selected.labels_json).length }} 个 label
+            {{ parseJson(selected.labels_json).length }} 个脚本标签
           </n-text>
           <div v-if="speakersOfFull(selected).length">
             <n-text strong style="font-size: 13px">出场人物</n-text>
@@ -1278,7 +1278,7 @@ function speakersOfFull(s: ApiScene) {
             </n-spin>
           </div>
           <div>
-            <n-text strong style="font-size: 13px">内部 label</n-text>
+            <n-text strong style="font-size: 13px">内部脚本标签</n-text>
             <p style="margin: 4px 0; font-size: 12px">
               {{ parseJson(selected.labels_json).join(' → ') }}
             </p>

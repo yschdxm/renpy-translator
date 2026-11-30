@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 统一错误块：每条错误至少给三个出口——复制 / 打开对应页面 / 重新发起
  *  （可重发 kind 由 jobMeta 白名单决定，未知 kind 不瞎猜） */
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NAlert, NButton, NSpace, useMessage } from 'naive-ui'
 import { api, copyWithFeedback, toastError, toastOk } from '../api/client'
@@ -13,6 +14,18 @@ const emit = defineEmits<{ handled: [] }>()
 const jobsStore = useJobsStore()
 const router = useRouter()
 const message = useMessage()
+
+/** job.error 可能携带完整堆栈（任务记录与 SSE 合并形态）：按
+ *  Traceback 头拆分——默认只展示用户可读的错误信息，堆栈折叠进
+ *  「技术详情」，可展开与复制（文案审计 A5） */
+const errParts = computed(() => {
+  const raw = props.job.error || ''
+  const idx = raw.indexOf('Traceback (most recent call last):')
+  if (idx < 0) return { msg: raw, detail: '' }
+  const msg = raw.slice(0, idx).trimEnd()
+  return { msg: msg || '任务失败', detail: raw.slice(idx) }
+})
+const showDetail = ref(false)
 
 const meta = () => jobKindMeta(props.job.kind || '')
 const reissue = () => jobReissue(props.job.kind || '', api.post)
@@ -45,10 +58,21 @@ function gotoPage() {
 
 <template>
   <n-alert type="error" :title="`任务失败${job.status === 'interrupted' ? '（服务重启中断）' : ''}`">
-    <pre style="white-space: pre-wrap; font-size: 12px; max-height: 200px; overflow: auto; margin: 0">{{ job.error }}</pre>
+    <pre style="white-space: pre-wrap; font-size: 12px; max-height: 200px; overflow: auto; margin: 0">{{ errParts.msg }}</pre>
+    <div v-if="errParts.detail" style="margin-top: 6px">
+      <n-button size="tiny" quaternary @click="showDetail = !showDetail">
+        {{ showDetail ? '隐藏技术详情' : '技术详情' }}
+      </n-button>
+      <pre v-if="showDetail"
+           style="white-space: pre-wrap; font-size: 12px; max-height: 240px; overflow: auto; margin: 6px 0 0">{{ errParts.detail }}</pre>
+    </div>
     <n-space size="small" style="margin-top: 8px">
-      <n-button size="tiny" @click="copyWithFeedback(message, job.error || '')">
+      <n-button size="tiny" @click="copyWithFeedback(message, errParts.msg)">
         复制错误信息
+      </n-button>
+      <n-button v-if="showDetail && errParts.detail" size="tiny"
+                @click="copyWithFeedback(message, errParts.detail)">
+        复制技术详情
       </n-button>
       <n-button v-if="meta().route" size="tiny" @click="gotoPage">打开页面</n-button>
       <n-button v-if="job.status === 'failed' && reissue()" size="tiny"

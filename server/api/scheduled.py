@@ -22,7 +22,7 @@ SUPPORTED_KINDS = {
     'names.translate-all.analyze': '角色分析',
     'export.game': '导出游戏',
     'embedded.scan': '提取内嵌文本',
-    'ui.hints-rebuild': '重建字符串上下文',
+    'ui.hints-rebuild': '重建界面文本出处',
     'graph.story-build': '构建剧情图',
     'graph.relations-build': '构建关系图',
     'texts.failed-retry.dialogue': '失败条目重试（对话）',
@@ -35,9 +35,11 @@ _HHMM = re.compile(r'^([01]?\d|2[0-3]):[0-5]\d$')
 
 def _validate_schedule(schedule_type: str, schedule: dict, repeat: str) -> None:
     if schedule_type not in ('delay', 'at', 'window'):
-        raise ApiError(400, 'BAD_SCHEDULE', 'schedule_type 必须是 delay/at/window')
+        raise ApiError(400, 'BAD_SCHEDULE',
+                       '执行方式无效，仅支持：延迟执行、指定时间、时间段')
     if repeat not in ('once', 'daily'):
-        raise ApiError(400, 'BAD_SCHEDULE', 'repeat_policy 必须是 once/daily')
+        raise ApiError(400, 'BAD_SCHEDULE',
+                       '重复方式无效，仅支持：执行一次、每天执行')
     try:
         if schedule_type == 'delay':
             if float(schedule.get('minutes', 0)) <= 0:
@@ -100,7 +102,7 @@ async def list_tasks(state: AppState = Depends(get_state)):
 @router.post('')
 async def create_task(req: CreateIn, state: AppState = Depends(get_state)):
     if req.kind not in SUPPORTED_KINDS:
-        raise ApiError(400, 'BAD_KIND', f'未知任务类型: {req.kind}')
+        raise ApiError(400, 'BAD_KIND', f'不支持的任务类型：{req.kind}')
     if not await state.run_sync(state.project_manager.project_exists, req.project):
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {req.project}')
     repeat = req.repeat_policy

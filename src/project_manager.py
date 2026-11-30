@@ -192,7 +192,8 @@ class ProjectManager:
                 break
 
         if not db_file:
-            return {'success': False, 'message': '找不到 project.db（仅支持新格式项目包）'}
+            return {'success': False,
+                    'message': '无法识别该项目包，请选择本工具导出的 zip 项目包'}
 
         try:
             if not project_name:

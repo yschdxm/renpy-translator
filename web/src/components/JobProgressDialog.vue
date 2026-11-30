@@ -76,7 +76,7 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
 
       <n-alert v-if="job.cancelling && !isTerminal" type="warning" title="正在取消">
         取消请求已收到，任务将在当前条目完成后停止
-        （当前批次的 API 调用及其内部重试可能仍需等待）。
+        当前批次可能仍需等待一段时间才会停止。
       </n-alert>
 
       <n-alert v-if="job.kind.startsWith('texts.translate')" type="info" title="停止与重试">

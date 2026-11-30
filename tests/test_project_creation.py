@@ -113,6 +113,9 @@ class StubLogger:
     def info(self, *a, **k):
         pass
 
+    def error(self, *a, **k):
+        pass
+
 
 def run_generate(work):
     """同步驱动 generate_tl_templates（executor 直接调用、db 不触发）"""
@@ -147,7 +150,7 @@ def test_generate_retries_after_heal(tmp_path, monkeypatch):
 
 
 def test_generate_raises_when_unhealable(tmp_path, monkeypatch):
-    """游戏自带 lib 里也没有该模块：第一次即抛原错误，信息带上 SDK 输出"""
+    """游戏自带 lib 里也没有该模块：第一次即抛用户可读错误（SDK 输出进日志）"""
     work, _ = make_game(tmp_path)
 
     FakeSDKManager.results = [
@@ -157,6 +160,6 @@ def test_generate_raises_when_unhealable(tmp_path, monkeypatch):
                         raising=True)
     FakeSDKManager.calls = 0
 
-    with pytest.raises(Exception, match='No module named pprint'):
+    with pytest.raises(Exception, match='生成翻译文件失败'):
         run_generate(work)
     assert FakeSDKManager.calls == 1

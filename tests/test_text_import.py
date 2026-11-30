@@ -140,7 +140,7 @@ def test_json_import_new_glossary_term(db, tmp_path):
 
 
 def test_parse_json_rejects_foreign_file():
-    with pytest.raises(ValueError, match='format_version'):
+    with pytest.raises(ValueError, match='不是本工具导出'):
         text_import.parse_json_import('{"foo": []}')
 
 

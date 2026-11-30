@@ -29,7 +29,7 @@ async def list_jobs(active: bool = False, limit: int = 50,
 async def get_job(job_id: str, state: AppState = Depends(get_state)):
     job = state.app_db.get_job(job_id)
     if not job:
-        raise ApiError(404, 'JOB_NOT_FOUND', f'任务不存在: {job_id}')
+        raise ApiError(404, 'JOB_NOT_FOUND', '任务不存在或已被清理')
     return job
 
 
@@ -58,7 +58,7 @@ async def job_events(job_id: str, after_seq: int = 0,
     （收尾写库失败等）时发兜底 status 关流。"""
     record = state.app_db.get_job(job_id)
     if not record:
-        raise ApiError(404, 'JOB_NOT_FOUND', f'任务不存在: {job_id}')
+        raise ApiError(404, 'JOB_NOT_FOUND', '任务不存在或已被清理')
 
     def _fmt(ev: dict) -> dict:
         return {'event': ev['kind'], 'data': json.dumps(

@@ -558,7 +558,7 @@ function onTranslateMenu(key: string) {
   if (key === 'all') {
     confirmTranslate(
       '全部翻译',
-      '将翻译所有未翻译的文本。任务较大，且取消需等待当前批次结束——点错请尽快在进度条里停止。',
+      '将翻译所有未翻译的文本。任务较大，取消需等待当前批次结束。如需中止，请在任务进度对话框中点击「取消任务」。',
       () => api.post(`/api/current/texts/${props.contentType}/translate-all`),
       '没有待翻译的内容')
   } else if (key === 'filtered') {
@@ -921,11 +921,11 @@ watch(() => [query.filter_mode, query.character], () => {
              style="width: min(480px, 96vw)">
       <n-space vertical>
         <n-text depth="3" style="font-size: 12px">
-          扫描源码中未包翻译标记的字符串（界面文字、脚本文本、f-string 等）。
+          扫描游戏脚本中尚未添加翻译标记的文本，包括界面文字、台词与代码内字符串。
           扫描本身零 token；AI 预筛自动判定哪些该翻译，判定结果可人工复核。
         </n-text>
         <n-checkbox v-model:checked="skipAiPrescreen" :disabled="!session.hasTranslator">
-          跳过 AI 预筛（零 token，仅规则分流，未判定项交人工复核）
+          跳过 AI 预筛（不消耗模型额度，仅按规则初筛，未判定项交人工复核）
         </n-checkbox>
         <n-text v-if="!session.hasTranslator" depth="3" style="font-size: 12px">
           未配置模型，仅可纯扫描；复核后如需 AI 精判请先配置模型。

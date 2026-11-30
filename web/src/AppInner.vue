@@ -341,18 +341,18 @@ function maybeShowHomeNotice(data: {
     homeNoticeShown = true
     homeNotice.value = {
       title: '数据目录不可用',
-      body: `原数据根 ${data.home_broken} 不存在或无法访问（盘符离线？），`
-        + `已临时改用 ${data.home || '默认数据目录'}。恢复原路径后重启即可回到`
-        + '原数据；也可修正安装目录旁的 .rt_home 指针或环境变量 RT_HOME。',
+      body: `程序找不到原数据文件夹 ${data.home_broken}。该文件夹可能已被移动或删除，`
+        + `也可能所在磁盘未连接。程序已临时改用 ${data.home || '默认数据目录'} 作为数据位置，`
+        + '该位置当前没有项目。若原有数据仍在，请将文件夹恢复至原位置后重新启动程序。',
     }
     homeNoticeVisible.value = true
   } else if (data.home_recreated) {
     homeNoticeShown = true
     homeNotice.value = {
       title: '数据目录已重建',
-      body: `数据根 ${data.home_recreated} 原不存在，已创建为空目录。`
-        + '若你的项目数据在其他位置（如旧安装残留指针），请修正 .rt_home '
-        + '/ RT_HOME 指针后重启。',
+      body: `数据文件夹 ${data.home_recreated} 不存在，程序已创建该文件夹。`
+        + `若项目数据位于其他位置，请将其移动至 ${data.home_recreated} 后重新启动程序；`
+        + '若无需恢复数据，关闭本提示即可继续使用。',
     }
     homeNoticeVisible.value = true
   }
@@ -574,8 +574,7 @@ onUnmounted(() => {
            :mask-closable="false" :closable="false">
     <n-space vertical>
       <span class="rt-fs13 rt-t2">
-        后台服务已退出（托盘「退出服务」或 --mode stop）。<br>
-        重新启动服务后点击下方按钮重连。
+        后台服务已退出，可能的原因是在托盘菜单中执行了退出操作。请点击下方按钮重新连接；若仍无法连接，请重新启动本工具。
       </span>
       <n-button type="primary" @click="heartbeat">重新连接</n-button>
     </n-space>

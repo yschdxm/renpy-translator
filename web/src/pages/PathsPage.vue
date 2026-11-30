@@ -65,7 +65,7 @@ async function migrateDataDir() {
     if (result.leftover?.length) {
       message.info(
         `${result.leftover.length} 个被占用的日志文件已复制到新目录，`
-        + '服务将自动重启完成清理，恢复后页面会自动刷新',
+        + '程序将自动重启以完成清理，恢复后页面会自动刷新',
         { duration: 12000, closable: true })
     }
   } catch (e) {

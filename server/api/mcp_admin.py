@@ -44,7 +44,7 @@ async def put_mcp_settings(req: McpSettingsIn,
                            state: AppState = Depends(get_state)):
     db = state.app_db
     if req.tool_mode is not None and req.tool_mode not in _TOOL_MODES:
-        raise ApiError(400, 'BAD_MODE', f'tool_mode 必须是 {_TOOL_MODES}')
+        raise ApiError(400, 'BAD_MODE', '工具模式无效，仅支持：精选、全量')
     if req.enabled is not None:
         db.set_setting('mcp_enabled', '1' if req.enabled else '0')
     if req.tool_mode is not None:

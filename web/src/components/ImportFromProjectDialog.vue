@@ -196,7 +196,7 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
       </n-space>
       <n-text depth="3" style="font-size: 12px">
         按原文匹配复用源项目的已翻译条目（术语表不在范围内）。
-        归一化会吸收标记/变量名/空白差异；相似但不确定的进「疑似匹配」由你筛选。
+        匹配时忽略标记、变量名与空格的差异；相似但无法确定的条目归入疑似匹配，由人工筛选。
       </n-text>
     </n-space>
 

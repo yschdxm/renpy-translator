@@ -116,7 +116,7 @@ usePageScroll(refresh)
           <n-select :value="mcp.tool_mode" size="small" style="width: 240px"
                     :options="[
                       { label: '精选（30 个高层工具，推荐）', value: 'curated' },
-                      { label: '全量（REST 全镜像，上百个）', value: 'full' },
+                      { label: '全量模式，提供全部上百个工具', value: 'full' },
                     ]" @update:value="setMcpMode" />
           <n-text depth="3" style="font-size: 12px">
             切换后客户端需重新连接刷新工具列表

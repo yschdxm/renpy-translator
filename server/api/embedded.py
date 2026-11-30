@@ -54,7 +54,7 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
     扫描→AI预筛(可跳过)→ask 复核(重判循环)→标记→SDK→入库"""
     if not skip_ai_prescreen and not state.translator:
         raise ApiError(409, 'NO_TRANSLATOR', 'AI 预筛需要翻译器，请先配置模型'
-                       '（或勾选「跳过 AI 预筛」零 token 纯扫描）')
+                       '（或勾选「跳过 AI 预筛」，不消耗模型额度）')
     pipe = _pipeline(state)
 
     async def body(job):
@@ -70,7 +70,7 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
             job.check_cancelled()
             # AI 预筛（只判未决；失败即任务失败，不降级）；
             # skip 模式只做零 token 规则分流，unknown 保持未决交人工
-            prescreen_label = ('正在规则分流（零 token）' if skip_ai_prescreen
+            prescreen_label = ('正在按规则初筛，不消耗模型额度' if skip_ai_prescreen
                                else '正在 AI 预筛')
             await pipe.screen_undecided(
                 rows,
@@ -107,7 +107,7 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
                 continue
             if action == 'refine_all':
                 target = _target_rows()
-                job.emit_log(f'精判 {len(target)} 条（agentic 精审）')
+                job.emit_log(f'正在精判 {len(target)} 条')
                 await pipe.refine_rows(
                     target,
                     on_progress=lambda phase, done, total: job.emit_progress(

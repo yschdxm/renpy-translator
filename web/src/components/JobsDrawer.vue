@@ -134,7 +134,7 @@ async function reissue(r: Row) {
             @update:show="(v: boolean) => emit('update:show', v)">
     <n-drawer-content title="任务" closable>
       <n-space align="center" justify="space-between" style="margin-bottom: 8px">
-        <n-text depth="3" style="font-size: 12px">关掉进度框后任务仍在，历史刷新后也在</n-text>
+        <n-text depth="3" style="font-size: 12px">关闭进度框不会停止任务，历史记录在刷新后仍然保留</n-text>
         <n-button size="tiny" quaternary :loading="loading" @click="refresh">刷新</n-button>
       </n-space>
 
@@ -176,7 +176,7 @@ async function reissue(r: Row) {
           <div v-for="r in historyGroups[group]" :key="r.id" class="task-row">
             <n-tag size="tiny" :type="statusTag(r.status)">{{ statusText(r.status) }}</n-tag>
             <span class="task-label">
-              {{ jobKindMeta(r.kind || '').label || r.label || r.kind }}
+              {{ jobKindMeta(r.kind || '').label || r.label || '任务' }}
               <n-text depth="3" style="font-size: 12px">{{ timeOf(r.created_at) }}</n-text>
             </span>
             <n-button size="tiny" quaternary @click="openDetail(r)">详情</n-button>

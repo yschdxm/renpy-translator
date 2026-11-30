@@ -108,7 +108,7 @@ def test_export_apply_wraps(tmp_path):
     assert '__("Format frag")' in text
     row = db.get_embedded_candidate(rid)
     assert (row['line'], row['col_start']) == (2, 20)  # 未漂移不回写
-    assert any('已在导出副本应用' in l for l in logs)
+    assert any('处界面文本添加翻译标记' in l for l in logs)
     db.close()
 
 

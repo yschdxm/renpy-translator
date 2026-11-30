@@ -330,7 +330,7 @@ def test_exporter_transform_step(tmp_path):
     ex._transform_fstrings(out, logs.append)
     text = (sub / 'x.rpy').read_text(encoding='utf-8')
     assert '.format(rt_translate(n), rt_translate(name))' in text
-    assert any('已改写' in l for l in logs)
+    assert any('改写为可翻译格式' in l for l in logs)
     db.close()
 
 

@@ -119,7 +119,8 @@ class ExportHealer:
                 return 'reexport'
             if action == 'fail':
                 return 'fail'
-        log('达到修复轮数上限仍未通过校验')
+        log('自动修复已达最大轮数，编译仍未通过。'
+            '请打开任务日志查看报错译文，修订后重新导出')
         return 'fail'
 
     # ========== 校验 ==========
@@ -150,9 +151,11 @@ class ExportHealer:
             errors.append({'file': rel, 'line': key[1],
                            'msg': m.group(3).strip()[:200]})
         if not errors:
-            # 无法定位的错误：原文上抛由调用方响亮呈现
+            # 无法定位的错误：编译输出进日志，失败信息只保留用户可读文案
+            self.logger.error(f'编译校验输出: {output}', panel='export')
             raise RuntimeError(
-                '编译校验失败且无法解析出错位置: ' + output[-500:])
+                '编译校验失败，且无法定位出错位置。'
+                '请将任务日志中的编译输出提供给开发者。')
         return errors
 
     # ========== 单轮修复 ==========
@@ -172,7 +175,8 @@ class ExportHealer:
 
         if other_errors:
             for e in other_errors:
-                log(f"  无法修复的报错（非翻译文件）: {e['file']}:{e['line']} {e['msg']}")
+                log(f"  无法修复的报错，且不在翻译文件内：{e['file']}:{e['line']} {e['msg']}。"
+                    "请将该信息提供给开发者")
             return 'fail'
 
         # 保留的反编译文件（语言按钮/内嵌译文载体）编译报错：不是内嵌
@@ -219,7 +223,8 @@ class ExportHealer:
 
         if trans_errors:
             if not self.translator:
-                log('  译文报错需要 AI 修复，但未配置模型')
+                log('  译文存在编译错误需要自动修复，但尚未配置模型。'
+                    '请先在模型配置页配置模型，再重新导出')
                 return 'fail'
             fixed = await self._heal_translations(trans_errors, export_dir, log)
             return 'fixed' if fixed else 'fail'
@@ -275,7 +280,8 @@ class ExportHealer:
                 log(f"  放弃该条翻译（回退原文）: {original[:40]!r}")
                 fixed_any = True
             else:
-                log(f"  AI 无法给出修复方案: {original[:40]!r}")
+                log(f"  AI 无法修复该句，已保留英文原文。"
+                    f"请在翻译界面手动修订该句后重新导出: {original[:40]!r}")
 
         if fixed_any:
             # 重新填充导出的 tl（填充按原文键查找，幂等）
@@ -364,7 +370,8 @@ class ExportHealer:
                     if r['rel_file'] == rel
                     and abs(r['line'] - e['line']) <= self.LINE_TOLERANCE]
             if not hits:
-                log(f"  {e['file']}:{e['line']} 附近找不到已标记的内嵌候选，无法自动修复")
+                log(f"  {e['file']}:{e['line']} 此处译文无法自动修复，已保留英文原文。"
+                    f"请在翻译界面找到该句并手动修订后重新导出")
                 return False
             for r in hits:
                 if r['id'] not in seen_ids:

@@ -236,8 +236,13 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                 except FatalAPIError:
                     raise
                 except Exception as e:  # noqa: BLE001 - 单批重试失败不中断，落入"仍失败"重新暂存
+                    first_line = (str(e).splitlines()
+                                  or [type(e).__name__])[0][:120]
                     job.emit_log(
-                        f'重试批次失败（{len(batch)} 条）: {str(e)[:120]}')
+                        f'重试失败 {len(batch)} 条：{first_line}，'
+                        '稍后可在「失败条目」中再次重试')
+                    state.logger.warning(
+                        f'重试批次失败 {len(batch)} 条: {e}', panel='texts')
             still = [it for it in retry_items if it['id'] not in retry_results]
             stashed = len(still)
             # 旧记录整体清掉后按需重建：范围外条目原样回写（不跟着被删），
@@ -495,7 +500,7 @@ async def start_hints_rebuild(rt):
         project_dir = rt.project_manager.project_dir(rt.current_project)
         game_root = project_dir / 'game'
 
-        job.emit_log('正在回扫源码定位字符串出处...')
+        job.emit_log('正在扫描源码以确定界面文本的出处...')
         hints = await rt.run_sync(
             RenpyParser().locate_ui_string_contexts, str(game_root))
         matched = await rt.db_call(rt.db.update_ui_hints, hints)
@@ -503,7 +508,7 @@ async def start_hints_rebuild(rt):
         job.emit_progress(1.0, f'完成: {matched}/{counts["total"]} 条命中')
         return {'matched': matched, 'total': counts['total']}
 
-    job = rt.jobs.create('ui.hints-rebuild', '重建字符串上下文', {}, body)
+    job = rt.jobs.create('ui.hints-rebuild', '重建界面文本出处', {}, body)
     return {'job_id': job.id}
 
 
@@ -546,5 +551,6 @@ async def generate_style_guide(state: AppState = Depends(require_project)):
         raise ApiError(409, 'NO_DIALOGUES', '项目暂无对话文本，无法生成风格指南')
     guide = await state.run_sync(state.translator.generate_style_guide, sample)
     if not guide:
-        raise ApiError(502, 'GENERATE_FAILED', '风格指南生成失败（空结果）')
+        raise ApiError(502, 'GENERATE_FAILED',
+                       '风格指南生成失败，模型未返回内容。请稍后重试或检查模型配置')
     return {'style_guide': guide}

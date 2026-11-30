@@ -756,7 +756,8 @@ class GameExporter:
                     seen.add((var, en))
                     assigns.append((var, en, cn))
         if not assigns:
-            log('未在源码中匹配到角色定义，跳过角色名翻译')
+            log('未在游戏源码中找到角色名定义，本次跳过角色名翻译；'
+                '可在人名页手动翻译后重新导出')
             return 0
 
         lines = [
@@ -857,8 +858,7 @@ class GameExporter:
                 path.write_text(new_text, encoding='utf-8')
                 fixed += n
         if fixed:
-            log(f'已还原 {fixed} 处旧版前缀字符串坏包装（f_("...") 等，'
-                '运行时会 NameError）')
+            log(f'已修复 {fixed} 处旧版译文写法错误，否则游戏运行时会报错')
         for path, line_no, line in leftovers:
             log(f'警告: {path.relative_to(export_dir)}:{line_no} '
                 f'疑似多行前缀坏包装未自动还原: {line}')
@@ -888,8 +888,7 @@ class GameExporter:
             self.db.update_embedded_position(row_id, line, col)
         wrapped, skipped, _ok = apply_wrapping(candidates)
         if wrapped:
-            log(f'已在导出副本应用 {wrapped} 处 _() 包裹'
-                f'（wrap 路径内嵌标记）')
+            log(f'已为 {wrapped} 处界面文本添加翻译标记')
         if moved_ids:
             log(f'  其中 {len(moved_ids)} 处因行号漂移已重定位')
         if skipped or lost_ids:
@@ -919,8 +918,7 @@ class GameExporter:
         for row_id, line, col in moved_ids:
             self.db.update_embedded_position(row_id, line, col)
         if done:
-            log(f'已改写 {done} 处 f-string 为模板翻译形态'
-                f'（_{"(...)"} 包裹静态模板）')
+            log(f'已将 {done} 处带变量的界面文本改写为可翻译格式')
         if moved_ids:
             log(f'  其中 {len(moved_ids)} 处因行号漂移已重定位')
         if lost_ids:
@@ -1012,7 +1010,7 @@ class GameExporter:
                 (source_root / rel).write_text('\n'.join(lines),
                                                encoding='utf-8')
         if done:
-            log(f'已为 {done} 处已标记界面文本的插值补 !t（值通道翻译）')
+            log(f'已为 {done} 处界面文本的变量添加翻译标记，变量内容也会被翻译')
         if lost:
             log(f'警告: {lost} 处 !t 改写定位失败（该处值将保持英文）')
 
@@ -1108,8 +1106,7 @@ class GameExporter:
                     rpy.write_text('\n'.join(lines), encoding='utf-8')
 
         if fixed_src or fixed_tl:
-            log(f'值通道清扫: 源码插值补 !t {fixed_src} 处, '
-                f'模板 old 条目补 !t {fixed_tl} 处')
+            log(f'已为 {fixed_src} 处游戏脚本与 {fixed_tl} 处翻译模板的变量添加翻译标记')
 
     def _pick_kept_decompiled(self, export_dir: Path,
                               decompiled_rels: list) -> list:
@@ -1156,8 +1153,7 @@ class GameExporter:
         """
         found = self._find_injectable_screens(export_dir)
         if found is None:
-            log('警告：未找到可注入的 screen preferences，'
-                '跳过语言切换按钮（游戏将以默认语言启动）')
+            log('警告：未找到可添加语言切换的位置，本次导出不带语言选择按钮')
             return
 
         source, lines, insert_at = found
@@ -1244,7 +1240,7 @@ class GameExporter:
             '        return __(s) if isinstance(s, str) else s\n'
         )
         (tl_dir / 'zz_rt_helpers.rpy').write_text(content, encoding='utf-8')
-        log('已写入运行时助手（zz_rt_helpers.rpy）')
+        log('已写入导出辅助脚本')
 
     @staticmethod
     def _require_user_fonts() -> list:

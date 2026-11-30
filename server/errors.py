@@ -1,8 +1,15 @@
-"""结构化错误：响亮失败——完整 traceback 直达前端（本地单用户工具，traceback 即特性）"""
-import traceback
+"""结构化错误：响亮失败
+
+未捕获异常的完整 traceback 只写服务端日志，不进响应——界面直接
+展示堆栈对用户无意义（2026-11-30 文案审计 A4）；响应 detail 仅
+承载业务性补充说明。ApiError 的 message/detail 语义不变。
+"""
+import logging
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger('server.errors')
 
 
 class ApiError(Exception):
@@ -28,8 +35,11 @@ def register_error_handlers(app: FastAPI):
 
     @app.exception_handler(Exception)
     async def unhandled_handler(_: Request, exc: Exception):
+        logger.error('未捕获异常', exc_info=exc)
         return JSONResponse(
             status_code=500,
-            content=_payload('INTERNAL', str(exc) or type(exc).__name__,
-                             traceback.format_exc()),
+            content=_payload(
+                'INTERNAL',
+                str(exc) or '操作失败，请重试；若问题持续，请查看诊断日志',
+                ''),
         )

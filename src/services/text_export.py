@@ -86,7 +86,7 @@ def resolve_columns(types: list[str], columns: dict | None) -> dict[str, list[st
     columns = columns or {}
     extra = set(columns) - set(types)
     if extra:
-        raise ValueError(f'导出列包含未选中的类型: {sorted(extra)}')
+        raise ValueError(f'导出参数有误，请重新打开导出窗口选择: {sorted(extra)}')
     result = {}
     for t in types:
         defs = COLUMN_DEFS[t]
@@ -402,7 +402,7 @@ def write_export_file(data: dict[str, list[dict]], exports_dir: Path,
                       filename: str = '') -> tuple[Path, dict[str, int]]:
     """按格式写导出文件，返回 (文件路径, 各类型条数)。"""
     if fmt not in EXPORT_FORMATS:
-        raise ValueError(f'未知导出格式: {fmt}')
+        raise ValueError(f'不支持的导出格式: {fmt}')
     meta = {'project': project_name,
             'exported_at': datetime.now().isoformat(timespec='seconds')}
     path = _unique_path(exports_dir, _sanitize(filename), project_name, fmt)

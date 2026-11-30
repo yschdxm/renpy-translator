@@ -54,12 +54,12 @@ def build_story_graph(db, game_root: str, cache_dir: str,
     source_root = resolve_source_root(Path(game_root))
 
     if progress:
-        progress(0.02, '正在解析控制流...')
+        progress(0.02, '正在分析剧情流程...')
     result = FlowParser(str(source_root)).parse()
     nodes, edges = result['nodes'], result['edges']
 
     if progress:
-        progress(0.10, '正在构建图像索引...')
+        progress(0.10, '正在索引场景图片...')
     resolver = ImageResolver(str(source_root))
 
     # 逐节点合成缩略图候选（10% ~ 60% 进度段）：多帧出图供手动更换。
@@ -163,8 +163,8 @@ def build_story_graph(db, game_root: str, cache_dir: str,
                 raise InterruptedError('剧情图构建已取消')
             if progress:
                 progress(0.30 + 0.28 * (ci - 1) / len(chunks),
-                         f'正在引擎渲染沙盒... ({ci}/{len(chunks)} 批，'
-                         f'{len(chunk)} 个 label)')
+                         f'正在渲染场景图，第 {ci}/{len(chunks)} 批，'
+                         f'共 {len(chunk)} 个剧情节点')
             jobs = build_jobs([(lb, ops, f, la, init)
                                for lb, ops, f, la, init, _ in chunk])
             if ci == 1:
@@ -237,7 +237,7 @@ def build_story_graph(db, game_root: str, cache_dir: str,
 
     # ---- label 级入库 ----
     if progress:
-        progress(0.70, '正在写入 label 级数据...')
+        progress(0.70, '正在写入剧情节点数据...')
     node_rows = [{
         'label': n.label, 'file': n.file,
         'line_start': n.line_start, 'line_end': n.line_end,

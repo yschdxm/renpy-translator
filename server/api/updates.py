@@ -88,8 +88,9 @@ async def check_update(state: AppState = Depends(get_state)):
     try:
         latest = await state.run_sync(_fetch_latest)
     except Exception as e:
+        state.logger.error(f'检查更新失败: {e}', panel='settings')
         raise ApiError(502, 'UPDATE_CHECK_FAILED',
-                       f'检查更新失败（无法访问 GitHub）: {e}')
+                       '检查更新失败，无法访问 GitHub。请检查网络后重试')
 
     cur_v, lat_v = _parse_version(current), _parse_version(latest['tag'])
     has_update = (cur_v is not None and lat_v is not None and lat_v > cur_v)

@@ -102,7 +102,7 @@ def test_apply_ttag_hit(tmp_path):
     _exporter(db)._apply_ttag_literals(out, logs.append)
     text = (sub / 'x.rpy').read_text(encoding='utf-8')
     assert '"[love_label!t]: [love_info!t]"' in text
-    assert any('!t' in l for l in logs)
+    assert any('变量添加翻译标记' in l for l in logs)
     db.close()
 
 

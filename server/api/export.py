@@ -146,14 +146,15 @@ async def start_export_game(state, include_shell: bool = True):
                     if status == 'ok':
                         break
                     if status == 'reexport' and attempt < 2:
-                        job.emit_log('自愈要求重新导出，正在重新组装...')
+                        job.emit_log('译文自动修复后需要重新导出，正在重新组装')
                         result = await state.run_sync(_export)
                         job.check_cancelled()
                         if not result['success']:
                             raise RuntimeError(result['message'])
                         continue
                     raise RuntimeError(
-                        '导出后编译校验未通过，自动修复未能解决（详见日志）')
+                        '导出后的编译校验未通过，自动修复未能解决。'
+                        '请打开任务日志查看报错译文，修订后重新导出')
 
                 # 打包为 {项目名}-translated.zip（exports/{项目名}/ 下，与项目包同目录）
                 # 带壳导出：工程落进 .app 壳的 Contents/Resources/autorun，

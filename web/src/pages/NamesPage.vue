@@ -370,7 +370,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
     <context-hint
       v-if="stats.total && stats.translated < stats.total"
       storage-key="rt.hint.names.first"
-      text="先翻译主要角色即可开始对话翻译，不必等全部角色完成——人名会注入之后所有翻译。"
+      text="先翻译主要角色即可开始对话翻译，不必等全部角色完成——人名将用于之后的所有翻译。"
     />
 
     <n-space align="center" style="margin-bottom: 10px" wrap>

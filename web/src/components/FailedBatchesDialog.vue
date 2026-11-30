@@ -142,7 +142,7 @@ async function clearAll() {
   >
     <n-text depth="3" style="font-size: 12px; display: block; margin-bottom: 10px">
       以下条目在批次翻译中未译出（模型未返回或译文存疑）。AI 曾返回的译文已填进译文框，
-      可直接修改——点「采用」或按 Enter 才落库，不会自动保存。
+      可直接修改，点击「采用」或按回车后保存，不会自动保存。
       直接关闭则保持未翻译，下次「全部翻译」会重新拾起。
     </n-text>
 

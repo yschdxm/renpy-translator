@@ -41,7 +41,7 @@ def _validate(req: 'ConfigIn'):
                        '上下文窗口、每批句数和超时必须为正整数，上下文行数不能为负数')
     if req.thinking not in _THINKING_VALUES:
         raise ApiError(400, 'BAD_THINKING',
-                       f'thinking 取值只能是: {"/".join(_THINKING_VALUES)}')
+                       '思考模式仅支持：模型默认、开启、关闭')
     if req.temperature is not None and req.temperature < 0:
         raise ApiError(400, 'BAD_TEMPERATURE', '温度不能为负数（留空为模型默认）')
 
@@ -152,7 +152,9 @@ async def test_config(req: ConfigIn, state: AppState = Depends(get_state)):
     translator.api_log_callback = state._on_api_log
     result = await state.run_sync(translator.test_connection)
     if not result.get('success'):
-        raise ApiError(502, 'TEST_FAILED', result.get('error', '连接测试失败'))
+        err = result.get('error') or '未知错误'
+        raise ApiError(502, 'TEST_FAILED',
+                       f'连接测试失败：{err}。请检查 API 地址、API Key 与网络连接后重试')
     return result
 
 

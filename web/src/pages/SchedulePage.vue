@@ -111,6 +111,18 @@ function fmtNext(iso?: string | null): string {
   if (hh < 24) return `${hh} 小时 ${m % 60} 分后`
   return `${Math.floor(hh / 24)} 天后（${abs}）`
 }
+/** 「上次」列：后端 last_status 原文 → 用户可见中文 */
+function fmtLastStatus(raw?: string | null): string {
+  const s = (raw || '').trim()
+  if (!s) return '—'
+  if (s.includes('失败') || s.includes('错误')) {
+    return `失败：${s.length > 60 ? `${s.slice(0, 60)}…` : s}`
+  }
+  if (s.startsWith('已触发') || s.includes('成功')) return '已触发'
+  if (s.startsWith('项目不存在')) return s
+  return '已触发'
+}
+
 const formVisible = ref(false)
 const editingId = ref('')
 const form = reactive({
@@ -281,7 +293,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
   { title: '下次运行', key: 'next_run_at', width: 130,
     render: (t) => fmtNext(t.next_run_at) },
   { title: '上次', key: 'last_status', width: 100, ellipsis: { tooltip: true },
-    render: (t) => t.last_status || '—' },
+    render: (t) => fmtLastStatus(t.last_status) },
   {
     title: '启用', key: 'enabled', width: 60,
     render: (t) => h(NSwitch, {
@@ -368,7 +380,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
           <n-text class="fld-label">导出</n-text>
           <n-checkbox :checked="Boolean(form.params.shell)"
                       @update:checked="(v: boolean) => { form.params.shell = v }">
-            套 macOS 应用壳（无壳项目忽略）
+            打包为 macOS 应用；非 Mac 游戏无需设置
           </n-checkbox>
         </n-space>
         <n-space v-else-if="paramKind === 'chunk'" align="center">

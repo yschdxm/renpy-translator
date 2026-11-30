@@ -191,7 +191,7 @@ usePageScroll(load)
       <n-button size="small" quaternary
                 :render-icon="renderIcon(RefreshOutline)" @click="load">刷新</n-button>
       <n-text depth="3" style="font-size: 12px">
-        修改立即生效（下次调用生效）；带警告的锚点被删除可能导致解析失败
+        修改保存后于下次翻译时生效；删除带警告标记的固定内容可能导致模型输出无法识别。
       </n-text>
     </n-space>
 
@@ -306,18 +306,18 @@ usePageScroll(load)
           </div>
 
           <div v-if="selected.contract_anchors.length" style="margin-top: 10px">
-            <n-text depth="3" style="font-size: 12px; font-weight: 600">解析契约锚点</n-text>
+            <n-text depth="3" style="font-size: 12px; font-weight: 600">固定标记</n-text>
             <n-space size="small" style="margin-top: 4px">
               <n-tag v-for="a in selected.contract_anchors" :key="a"
                      size="small" type="warning">{{ a }}</n-tag>
             </n-space>
             <n-text depth="3" style="font-size: 12px">
-              程序按这些锚点解析模型输出，删除会导致解析失败（保存时会警告）。
+              程序依据这些标记识别模型返回内容，删除可能导致输出无法识别，保存时将给出警告。
             </n-text>
           </div>
 
           <div v-if="selected.cache_note" style="margin-top: 10px">
-            <n-text depth="3" style="font-size: 12px; font-weight: 600">缓存契约</n-text>
+            <n-text depth="3" style="font-size: 12px; font-weight: 600">缓存说明</n-text>
             <n-text depth="3" style="font-size: 12px; display: block">
               {{ selected.cache_note }}
             </n-text>

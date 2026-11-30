@@ -76,7 +76,7 @@ async def save_prompt(pid: str, req: PromptSaveIn,
         overrides[pid] = text
         await state.run_sync(state.save_project_prompts, overrides)
     else:
-        raise ApiError(400, 'BAD_SCOPE', f'未知 scope: {req.scope}')
+        raise ApiError(400, 'BAD_SCOPE', '保存范围无效，仅支持：全局、项目')
 
     state.logger.info(f'提示词已保存: {pid}（{req.scope}）', panel='projects')
     return {'ok': True, 'warnings': warnings}
@@ -95,7 +95,7 @@ async def reset_prompt(pid: str, req: PromptResetIn | None = None,
         raise ApiError(404, 'NO_PROMPT', f'未知提示词: {pid}')
     scope = 'both' if req is None else req.scope
     if scope not in ('global', 'project', 'both'):
-        raise ApiError(400, 'BAD_SCOPE', f'未知 scope: {scope}')
+        raise ApiError(400, 'BAD_SCOPE', '保存范围无效，仅支持：全局、项目')
 
     if scope in ('global', 'both'):
         overrides = ps.get_global_overrides()

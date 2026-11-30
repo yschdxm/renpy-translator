@@ -213,7 +213,7 @@ function truncate(s: string, n: number): string {
 <template>
   <div style="border-top: 1px solid var(--rt-border); padding-top: 10px">
     <n-space align="center" style="margin-bottom: 8px" wrap>
-      <span style="font-weight: 600">内嵌文本复核（{{ rows.length }} 条候选）</span>
+      <span style="font-weight: 600">界面文字复核，共 {{ rows.length }} 条候选</span>
       <n-tag size="small">已选 {{ chosenCount }}/{{ rows.length }}</n-tag>
       <n-button size="tiny" quaternary @click="setAll(true)">全选</n-button>
       <n-button size="tiny" quaternary @click="setAll(false)">全不选</n-button>
@@ -233,13 +233,11 @@ function truncate(s: string, n: number): string {
       </span>
     </n-space>
     <div v-if="!aiPrescreenRun" class="rt-fs12 rt-info" style="margin-bottom: 8px">
-      本次未运行 AI 预筛，仅完成零 token 规则分流；未判定项需人工确认（默认不勾选），「精判」只作用于你选择的行。
+      本次未运行 AI 预筛，仅通过内置规则完成初筛，不消耗模型额度。未判定的条目需要人工确认，默认不勾选。
     </div>
     <div class="rt-fs12 rt-warning" style="margin-bottom: 8px">
-      ✓/✗ 为级联判定结论（规则=静态分析确定，AI=模型多票判定），已判定的条目默认冻结不再重筛；
-      ⚠ 表示该字符串另有比较/键名/资源用途。「复核灰区」只针对判定与证据冲突的条目做锚定纠错。最终以你的勾选为准。<br>
-      「表」= 写入翻译表（不改源码，逻辑比较仍用原文）；「包」= 源码包 _()（拼接/格式化用途只能这样）；「模板」= f-string 改写为静态模板（导出时替换）。
-      define 期求值的数据在游戏中途切换语言不会更新（开局选中文或重启后正常）。
+      ✓/✗ 为判定结论：规则判定由静态分析得出，AI 判定由模型多次投票得出；已判定条目默认不再重新筛选。⚠ 表示该文本除显示外还用于比较、键名或资源查找，翻译后相关功能可能失效。复核灰区仅针对结论与证据冲突的条目进行纠错，最终以人工勾选为准。<br>
+      「表」仅写入翻译表，不修改游戏代码；「包」为原文添加翻译函数，适用于拼接或格式化生成的文本；「模板」将拼接文本改写为固定模板，在导出时替换。部分数据在游戏启动时求值，运行中切换语言不会更新，需在开局选定语言或重启游戏后生效。
     </div>
 
     <div class="modal-scroll">
@@ -259,7 +257,7 @@ function truncate(s: string, n: number): string {
           <n-tag
             v-if="r.ai_keep === 1 && r.apply_path" size="tiny" :bordered="false"
             :type="r.apply_path === 'wrap' ? 'info' : (r.apply_path === 'fstring' ? 'warning' : 'default')"
-            :title="r.apply_path === 'wrap' ? '源码包 _()（拼接/格式化用途）' : (r.apply_path === 'fstring' ? 'f-string 模板化改写（导出时替换为静态模板）' : '写入翻译表（不改源码）')"
+            :title="r.apply_path === 'wrap' ? '添加翻译函数，用于拼接或格式化的文本' : (r.apply_path === 'fstring' ? '改写为固定模板，导出时替换，不修改比较逻辑' : '写入翻译表（不改源码）')"
           >{{ r.apply_path === 'wrap' ? '包' : (r.apply_path === 'fstring' ? '模板' : '表') }}</n-tag>
           <n-tag
             v-if="r.ai_keep !== -1" size="tiny"
@@ -287,7 +285,7 @@ function truncate(s: string, n: number): string {
           class="rt-t3" style="font-size: 12px; margin: 2px 0 2px 24px; word-break: break-all; max-height: 120px; overflow-y: auto"
         >
           <span v-if="r.ai_danger" class="rt-warning">
-            ⚠ 静态分析发现该字符串另有比较/键名/资源等非显示用途，翻译后这些用途可能失效。
+            ⚠ 静态分析发现该文本还用于比较、键名或资源查找，翻译后相关功能可能失效。
           </span>
           {{ r.ai_reason }}
           <span v-if="r.ai_evidence" class="rt-info">
@@ -312,14 +310,14 @@ function truncate(s: string, n: number): string {
         :title="session.hasTranslator ? '' : 'AI 复核需要先配置模型'"
         @click="answer({ action: 'recheck', row_ids: filteredRows.map((r) => r.id) })"
       >
-        复核灰区 {{ filteredRows.length }} 条
+        重新判定 {{ filteredRows.length }} 条
       </n-button>
       <n-button
         size="small" type="warning" :disabled="answering || !filteredRows.length || !session.hasTranslator"
         :title="session.hasTranslator ? '' : 'AI 精判需要先配置模型'"
         @click="answer({ action: 'refine_all', row_ids: filteredRows.map((r) => r.id) })"
       >
-        精判筛出的 {{ filteredRows.length }} 条
+        对筛选出的 {{ filteredRows.length }} 条执行精判
       </n-button>
       <n-button size="small" type="primary" :disabled="answering" @click="confirm">
         标记并重新生成模板

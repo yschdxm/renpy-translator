@@ -595,7 +595,8 @@ class AppState:
                 conflicts.append(f'{name}（{dst} 非空）')
         if conflicts:
             raise ApiError(409, 'DEST_CONFLICT',
-                           '目标目录已存在同名数据：' + '、'.join(conflicts))
+                           '目标目录已存在同名数据：' + '、'.join(conflicts)
+                           + '。请先清空这些文件夹或改选空目录后再迁移')
 
         was_open = self.current_project
         loop = asyncio.get_event_loop()

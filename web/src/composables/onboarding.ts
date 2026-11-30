@@ -38,12 +38,12 @@ export const NEXT_STEP_META: Record<NextStep, StepMeta> = {
   },
   project: {
     key: 'project', title: '新建项目',
-    desc: '选择游戏文件夹或上传 zip，自动解包、反编译、入库。',
+    desc: '选择游戏文件夹或上传 zip，自动解包、反编译、保存。',
     cta: '新建项目', route: '/projects?dialog=create',
   },
   names: {
     key: 'names', title: '人名与角色',
-    desc: '人名会注入之后所有对话翻译，先定主要角色译名可显著减少不一致。',
+    desc: '人名将用于之后的所有对话翻译，先确定主要角色译名可显著减少不一致。',
     cta: '去翻译人名', route: '/names',
   },
   ui: {
@@ -58,7 +58,7 @@ export const NEXT_STEP_META: Record<NextStep, StepMeta> = {
   },
   markup: {
     key: 'markup', title: '修订标记违规译文',
-    desc: '有译文破坏了插值/标签，导出会保留这些条目的原文——先修掉再导出。',
+    desc: '有译文破坏了占位标记/标签，导出会保留这些条目的原文——先修掉再导出。',
     cta: '去导出页处理', route: '/export',
   },
   export: {
@@ -100,7 +100,7 @@ export function projectChecklist(s: SessionLike, hasPackages: boolean): Checklis
   const n = s.stats.names
   return [
     { key: 'model', title: '配置 AI 模型', desc: '约 2 分钟', done: s.hasTranslator },
-    { key: 'project', title: '打开/新建项目', desc: '自动解包、反编译、入库', done: !!s.currentProject },
+    { key: 'project', title: '打开/新建项目', desc: '自动解包、反编译、保存', done: !!s.currentProject },
     { key: 'names', title: '人名与角色', desc: '先翻译主要角色即可', done: !n?.total || n.translated >= n.total },
     { key: 'trial', title: '试译 10 条对话', desc: '先看效果再批量，避免一次性烧 token', done: (d?.translated ?? 0) > 0 },
     { key: 'export', title: '导出游戏', desc: '导出前自动校验标记与未翻译', done: hasPackages },

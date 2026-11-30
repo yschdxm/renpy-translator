@@ -140,8 +140,8 @@ def _unrpyc_python_exe() -> str:
             if embed:
                 return str(embed)
         raise RuntimeError(
-            '反编译需要 Python 解释器，但 tools/python-embed/ 不存在。'
-            '请放置对应平台的 embeddable/standalone Python')
+            '程序缺少解析该游戏所需的组件，无法继续。'
+            '请重新下载安装本工具后重试')
     return sys.executable
 
 

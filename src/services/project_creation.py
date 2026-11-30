@@ -270,12 +270,15 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
                     panel='projects')
                 progress(0.55, f'已补齐缺失模块 {healed}，重试生成...')
                 continue
-            # 必须带上 SDK 输出：返回码本身无法区分是游戏脚本
-            # 解析失败还是 SDK 版本不匹配
+            # 返回码本身无法区分是游戏脚本解析失败还是 SDK 版本不匹配：
+            # SDK 原始输出进任务日志供排查，失败信息只保留用户可读文案
             tail = (sdk_result.get('output') or '')[-2000:].strip()
-            detail = f'\nSDK 输出:\n{tail}' if tail else ''
+            if tail:
+                logger.error(f'SDK 输出尾部: {tail}', panel='projects')
             raise Exception(
-                f'SDK 生成翻译文件失败: {sdk_result["message"]}{detail}')
+                f'生成翻译文件失败：{sdk_result["message"]}。'
+                '请在模型配置页切换至与游戏版本匹配的 SDK 后重试；'
+                '完整错误信息见任务日志。')
         src = game_work_dir / bad
         src.rename(src.with_name(src.name + '.broken'))
         quarantined.append(bad + '.broken')
@@ -463,7 +466,7 @@ class ProjectCreator:
             d_count, u_count = await _rie(_finalize)
             db = None
 
-            progress(1.0, f'✅ 创建成功！{d_count["total"]} 条对话, {u_count["total"]} 条字符串')
+            progress(1.0, f'✅ 创建成功，已提取 {d_count["total"]} 条对话与 {u_count["total"]} 条界面文本')
             return {'success': True,
                     'dialogues': d_count['total'], 'ui_texts': u_count['total']}
 

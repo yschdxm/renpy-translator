@@ -1010,8 +1010,8 @@ async function saveAdd() {
         </n-space>
         <n-space>
           <n-switch v-model:value="showCooccur" size="small">
-            <template #checked>共现</template>
-            <template #unchecked>共现</template>
+            <template #checked>共同出场</template>
+            <template #unchecked>共同出场</template>
           </n-switch>
           <n-space size="small" align="center">
             <n-switch v-model:value="engineRender" size="small" />
@@ -1093,7 +1093,7 @@ async function saveAdd() {
             </div>
           </template>
           <n-text v-else depth="3" style="font-size: 12px">
-            （尚未生成 AI 档案，可在「人名翻译」页分析）
+            尚未生成 AI 档案，可在「人名与角色」页执行分析。
           </n-text>
           <div v-if="cardRelations.length">
             <n-text strong style="font-size: 13px">
@@ -1154,7 +1154,7 @@ async function saveAdd() {
                    :type="editing.source === 'manual' ? 'success'
                      : editing.source === 'ai' ? 'info' : 'default'">
               {{ editing.source === 'manual' ? '人工' :
-                 editing.source === 'ai' ? 'AI 推断' : '共现统计' }}
+                 editing.source === 'ai' ? 'AI 推断' : '共同出场统计' }}
             </n-tag>
             <n-tag v-if="editing.cooccurrence" size="small">
               共同出场 {{ editing.cooccurrence }} 次
@@ -1184,7 +1184,7 @@ async function saveAdd() {
           </n-form>
           <n-space>
             <n-button type="primary" size="small" @click="saveEdit">
-              保存（转为人工）
+              保存（改为手动添加）
             </n-button>
             <n-popconfirm @positive-click="removeEdge">
               <template #trigger>

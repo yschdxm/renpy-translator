@@ -244,7 +244,7 @@ async def fire(state, task: dict) -> dict:
             result = {'job_id': None, 'message': f'未知任务类型: {kind}'}
     except ApiError as e:
         state.app_db.update_scheduled_task(
-            task['id'], last_status=f'启动失败({e.code}): {e}',
+            task['id'], last_status=f'启动失败：{e}',
             last_fired_at=datetime.now().isoformat(timespec='seconds'))
         return {'error': str(e)}
     except Exception as e:  # noqa: BLE001 — 调度循环不因单任务中断

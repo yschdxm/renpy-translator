@@ -29,7 +29,9 @@ def _exports_dir(state: AppState, name: str = '') -> Path:
     if name:
         safe = ''.join(c for c in name if c.isalnum() or c in '._- ').strip()
         if safe != name or safe in ('.', '..'):
-            raise ApiError(400, 'BAD_NAME', f'非法项目名: {name}')
+            raise ApiError(400, 'BAD_NAME',
+                           '项目名仅支持中文、英文、数字、空格及点、下划线、连字符，'
+                           '请修改后重试')
         d = d / name
     d.mkdir(parents=True, exist_ok=True)
     return d
@@ -421,7 +423,7 @@ async def update_review_action(name: str, row_id: int, req: ReviewActionRequest,
     if not state.project_manager.project_exists(name):
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
     if req.action not in ('apply', 'dismiss'):
-        raise ApiError(400, 'BAD_ACTION', 'action 必须是 apply 或 dismiss')
+        raise ApiError(400, 'BAD_ACTION', '操作类型无效，仅支持：应用、忽略')
 
     def _apply():
         db = state.project_manager.open_project(name)
@@ -472,7 +474,7 @@ async def start_export_zip(state, name: str):
                 temp_project.mkdir()
 
                 job.check_cancelled()
-                job.emit_progress(0.1, '正在复制数据库...')
+                job.emit_progress(0.1, '正在备份项目数据...')
                 await state.run_sync(
                     shutil.copy2, db_file, temp_project / 'project.db')
 
@@ -647,7 +649,9 @@ async def delete_project(name: str, state: AppState = Depends(get_state)):
 
         await state.run_sync(_delete)
         if project_dir.exists():
-            raise RuntimeError(f'项目目录删除失败（文件可能被占用）: {project_dir}')
+            raise RuntimeError(
+                f'项目目录删除失败，文件正被其他程序占用：{project_dir}。'
+                '请关闭占用该目录的程序后重试')
         state.logger.info(f'项目已删除: {name}', panel='projects')
         job.emit_progress(1.0, '删除完成')
         return {'deleted': name}

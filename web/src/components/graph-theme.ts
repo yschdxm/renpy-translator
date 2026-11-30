@@ -31,7 +31,7 @@ export const CATEGORY_META: Record<string, { color: string; label: string }> = {
   master_servant: { color: '#d3a637', label: '主从' },
   work: { color: '#70c0e8', label: '职业' },
   other: { color: '#8a8a95', label: '其他' },
-  cooccur: { color: '#4c4c55', label: '共现' },
+  cooccur: { color: '#4c4c55', label: '共同出场' },
 }
 
 /** 阵营调色板（暗色适配） */

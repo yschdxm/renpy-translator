@@ -133,7 +133,8 @@ def make_download_body(state, version: str):
                 sdk_root = find_dmg_sdk_root(mp)
                 if sdk_root is None:
                     raise RuntimeError(
-                        "dmg 中未找到 Ren'Py SDK（缺 renpy.sh/renpy.app）")
+                        "安装镜像中未找到 Ren'Py SDK，"
+                        "请重新下载或改用 zip 安装包")
                 job.emit_progress(0.8, f'正在拷贝 {sdk_root.name}...')
                 staged_sdk.mkdir(parents=True, exist_ok=True)
                 # 复制 SDK 根的**内容**而非目录本身：staged_sdk 自身必须
@@ -165,7 +166,8 @@ def make_download_body(state, version: str):
             staged_sdk = stage_dir / sdk_dir.name
             if not state.sdk_manager.is_valid_sdk(staged_sdk):
                 raise RuntimeError(
-                    f'解压后未找到有效 SDK: {staged_sdk}（缺 renpy 可执行文件）')
+                    f"解压后未找到可用的 Ren'Py SDK：{staged_sdk}。"
+                    "请删除该目录后重新下载")
 
             # ---- 校验通过，替换旧目录（先备份，失败则恢复） ----
             if sdk_dir.exists():

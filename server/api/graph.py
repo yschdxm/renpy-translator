@@ -234,7 +234,7 @@ async def start_relations_build(state, engine_render: bool = False):
     """启动关系图构建任务（state 可为 AppState 或项目运行时）"""
     translator = state.translator
     if translator is None:
-        raise ApiError(409, 'NO_MODEL', '请先在模型配置中设置 API')
+        raise ApiError(409, 'NO_MODEL', '请先在模型配置页添加并启用模型，再构建关系图')
 
     async def body(job):
         def _build():

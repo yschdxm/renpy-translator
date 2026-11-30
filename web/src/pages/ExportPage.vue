@@ -147,8 +147,7 @@ usePageScroll(load)
       type="warning" size="small" style="margin: 0 0 16px"
     >
       <div style="margin-bottom: 6px">
-        {{ info.markup_issues.count }} 条译文破坏了插值 [表达式] 或标签 {标签}
-        ——导出时这些条目将保留英文原文（否则游戏渲染会报错）。
+        {{ info.markup_issues.count }} 条译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时这些条目将保留英文原文。
         <n-button size="tiny" type="warning" secondary
           style="margin-left: 8px" @click="showMarkupDialog = true">
           逐条修订

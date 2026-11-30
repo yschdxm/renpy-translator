@@ -76,7 +76,7 @@ def test_collect_bad_column_raises(db):
 
 
 def test_collect_columns_key_outside_types_raises(db):
-    with pytest.raises(ValueError, match='未选中的类型'):
+    with pytest.raises(ValueError, match='导出参数有误'):
         text_export.collect_data(db, ['dialogue'], {'ui': ['original']})
 
 

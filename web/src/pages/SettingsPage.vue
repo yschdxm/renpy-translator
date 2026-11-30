@@ -188,11 +188,11 @@ usePageScroll(refresh)
         </n-form-item>
         <n-form-item label="温度">
           <n-input-number v-model:value="form.temperature" :step="0.05" clearable
-                          placeholder="留空=模型默认（不发参数）" style="width: 100%" />
+                          placeholder="留空则使用模型默认值" style="width: 100%" />
         </n-form-item>
         <n-form-item label="max_tokens">
           <n-input-number v-model:value="form.max_tokens" clearable
-                          placeholder="留空=不设上限（推荐，不发参数，避免截断输出）" style="width: 100%" />
+                          placeholder="留空则不设上限，推荐设置，可避免输出被截断" style="width: 100%" />
         </n-form-item>
         <n-form-item label="参考台词行数">
           <n-input-number v-model:value="form.context_lines" :min="0" :precision="0" />
@@ -213,7 +213,7 @@ usePageScroll(refresh)
           <n-input-number v-model:value="form.batch_lines" :min="1" :precision="0" />
         </n-form-item>
         <n-text depth="3" style="display: block; margin: -12px 0 16px; font-size: 12px">
-          一次批量请求最多翻译多少条，不是并发数。实际批次还受窗口和输出预算限制，长句会少于此值。
+          一次批量请求最多翻译的条数，与并发数无关；实际批次还受上下文长度与输出长度限制，长句会少于此值。
           调大可减少请求次数，但等待更久、漏译后的重试成本更高；漏译多时可调小。
         </n-text>
         <n-form-item label="超时(秒)">
@@ -227,9 +227,9 @@ usePageScroll(refresh)
           ]" />
         </n-form-item>
         <n-text depth="3" style="font-size: 12px; margin-top: -12px">
-          思考模式向请求体发送 thinking 参数（DeepSeek V4 / GLM / 豆包等支持；
+          思考模式会向模型发送 thinking 参数（DeepSeek V4 / GLM / 豆包等支持；
           DeepSeek V4 默认即思考，选「关闭」才会显式关掉）。接口不支持时
-          「测试连接」会报 400，改回默认即可。思考内容占输出额度——
+          『测试连接』会报错，改回默认值即可。思考内容占输出额度——
           max_tokens 留空（不设上限）时无需额外调整。
         </n-text>
       </n-form>
