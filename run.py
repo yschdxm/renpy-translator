@@ -12,6 +12,7 @@
     关闭任何界面进程都不影响任务；托盘菜单可重新打开界面或退出服务。
 """
 import argparse
+import faulthandler
 import os
 import socket
 import subprocess
@@ -56,6 +57,11 @@ if getattr(sys, 'frozen', False) and sys.stdout is None:
     (HOME / 'logs').mkdir(exist_ok=True)
     sys.stdout = open(HOME / 'logs' / 'launcher.log', 'a', encoding='utf-8')
     sys.stderr = sys.stdout
+
+# 段错误/致命信号时把全线程 Python 栈打进 stderr（随启动器日志落盘）。
+# 2026-11-30 update 管线两次瞬时 Segmentation fault 无任何 OS 痕迹，
+# 常驻 faulthandler 让下次崩溃可直接定位调用栈（仅崩溃瞬间有开销）
+faulthandler.enable()
 
 # 静态导入 server 包：让 PyInstaller 追踪到完整依赖树
 # （uvicorn 以字符串 "server.app:create_app" 加载，静态分析发现不了）
