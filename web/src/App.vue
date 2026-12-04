@@ -82,7 +82,15 @@ document.head.appendChild(styleEl)
 /* 页面工具栏吸顶 / 分页吸底：长列表滚动时功能菜单与翻页始终可见。
    不透明背景防表格内容透出；祖先不得新增 overflow（sticky 会失效）；
    z-index 远低于 Naive 弹出层与全局状态栏(200)。
-   分页 bottom:26px = 状态栏高度，吸附时停在状态栏上方。 */
+
+   sticky 的参考矩形是滚动容器的「内容盒」（不含 padding），所以 inset
+   值会叠加容器的 padding——分页吸底必须 bottom: 0：
+   容器 padding-bottom: 40px（给 fixed 状态栏让位）+ bottom: 26px 时，
+   滚到最底分页器的自然位置仍不满足约束，被永久上推 26px，叠加 10px
+   实体阴影共压住表格尾部 26px（issue #6：最后一行只剩顶部一条）。
+   bottom: 0 时最大滚动处不位移，最后一行完整露出，分页器底边停在
+   状态栏上方 14px（40 - 26）。要加大间距只能改容器 padding-bottom，
+   并同步改下面两条阴影的尺寸。 */
 .rt-page-toolbar {
   position: sticky;
   top: 0;
@@ -96,7 +104,7 @@ document.head.appendChild(styleEl)
 }
 .rt-page-pager {
   position: sticky;
-  bottom: 26px;
+  bottom: 0;
   z-index: 25;
   background: var(--rt-surface0);
   border-top: 1px solid var(--rt-border);
