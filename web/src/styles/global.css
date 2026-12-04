@@ -57,6 +57,15 @@ body {
 .rt-prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rt-nowrap { white-space: nowrap; }
 
+/* 表单/说明类页面的内容宽度上限（列表页满宽，不用这个） */
+.page-narrow { max-width: 960px; }
+/* 页面正文顶部的说明行 */
+.page-hint {
+  display: block;
+  margin-bottom: var(--rt-space-3);
+  font-size: var(--rt-fs-xs);
+}
+
 /* 模态框长列表统一约定：
    - n-modal 一律 width: min(Xpx, 96vw)，窄窗不横向溢出；
    - 长列表/长内容包进 .modal-scroll——只滚内容区，标题与页脚固定可见；
@@ -65,28 +74,4 @@ body {
 .modal-scroll {
   max-height: 60vh;
   overflow-y: auto;
-}
-
-/* TODO(M3)：页面骨架换成 PageShell（工具栏/滚动区/分页三槽）后整体删除。
-   工具栏吸顶 / 分页吸底：长列表滚动时功能菜单与翻页始终可见。
-   不透明背景防表格内容透出；祖先不得新增 overflow（sticky 会失效）。
-   sticky 的参考矩形是滚动容器的「内容盒」（不含 padding），所以分页必须
-   bottom: 0——非零 bottom 会在最大滚动处被永久上推并压住最后一行（issue #6）。 */
-.rt-page-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  background: var(--rt-surface0);
-  border-bottom: 1px solid var(--rt-border);
-  padding: 8px 0;
-  box-shadow: 0 -16px 0 var(--rt-surface0), 0 12px 0 var(--rt-surface0);
-}
-.rt-page-pager {
-  position: sticky;
-  bottom: 0;
-  z-index: 20;
-  background: var(--rt-surface0);
-  border-top: 1px solid var(--rt-border);
-  padding: 8px 0;
-  box-shadow: 0 -10px 0 var(--rt-surface0), 0 40px 0 var(--rt-surface0);
 }

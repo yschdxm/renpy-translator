@@ -7,10 +7,11 @@ import {
   NSpace, NSwitch, NText, NTimePicker, useMessage,
 } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
-import { RefreshOutline } from '@vicons/ionicons5'
+import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
 import { useProjectsStore } from '../stores/projects'
 import { useSessionStore } from '../stores/session'
 import {
@@ -318,16 +319,19 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
 </script>
 
 <template>
-  <div>
-    <page-header title="定时任务" help-section="15">
-      <template #actions>
-        <n-button size="small" :loading="listLoading" :render-icon="renderIcon(RefreshOutline)"
-                  @click="load()">刷新</n-button>
-        <n-button size="small" type="primary" @click="openCreate">新建定时任务</n-button>
-      </template>
-    </page-header>
+  <page-shell>
+    <template #head>
+      <page-header title="定时任务" help-section="15">
+        <template #actions>
+          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)"
+                    @click="openCreate">新建定时任务</n-button>
+          <n-button size="small" quaternary :loading="listLoading" :render-icon="renderIcon(RefreshOutline)"
+                    title="刷新" @click="load()" />
+        </template>
+      </page-header>
+    </template>
 
-    <n-text depth="3" style="display: block; margin-bottom: 12px; font-size: 12px">
+    <n-text depth="3" class="page-hint">
       到点为目标项目独立执行（不依赖当前打开的页面）；错过时间点/窗口不补跑，
       时间段结束会取消进行中的任务（当前批次收尾）。
     </n-text>
@@ -452,7 +456,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
         </n-space>
       </template>
     </n-modal>
-  </div>
+  </page-shell>
 </template>
 
 <style scoped>

@@ -19,6 +19,7 @@ import { renderIcon } from '../components/icons'
 import { GT } from '../components/graph-theme'
 import { MiniMap, makeChart } from '../components/echarts-utils'
 import PageHelp from '../components/PageHelp.vue'
+import PageShell from '../components/PageShell.vue'
 import ProgressLine from '../components/ProgressLine.vue'
 import { useJobsStore } from '../stores/jobs'
 import { usePageScroll } from '../composables/usePageScroll'
@@ -1116,8 +1117,9 @@ function speakersOfFull(s: ApiScene) {
 </script>
 
 <template>
-  <div class="page">
-    <n-card size="small">
+  <page-shell :padded="false">
+    <template #head>
+      <n-card size="small" class="graph-toolbar">
       <n-space align="center" justify="space-between" style="width: 100%">
         <n-space align="center">
           <n-text strong style="font-size: 15px">剧情分支图</n-text>
@@ -1164,7 +1166,10 @@ function speakersOfFull(s: ApiScene) {
           <page-help :section="'9'" />
         </n-space>
       </n-space>
-    </n-card>
+      </n-card>
+    </template>
+
+    <div class="page">
 
     <div class="body">
       <div v-if="loading" class="empty-wrap"><n-spin size="large" /></div>
@@ -1312,17 +1317,18 @@ function speakersOfFull(s: ApiScene) {
         </n-space>
       </template>
     </n-modal>
-  </div>
+    </div>
+  </page-shell>
 </template>
 
 <style scoped>
+.graph-toolbar { margin: var(--rt-space-4) var(--rt-space-4) 0; }
 .page {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  /* 布局头 52px + 内容区上下 padding 各 16px；图容器必须拿到确定高度 */
-  height: calc(100vh - 84px);
-  box-sizing: border-box;
+  min-height: 0;
+  height: 100%;
+  padding: 0 var(--rt-space-4) var(--rt-space-4);
 }
 .body { flex: 1; min-height: 0; display: flex; position: relative; }
 .empty-wrap {
@@ -1339,7 +1345,7 @@ function speakersOfFull(s: ApiScene) {
   width: 200px;
   height: 130px;
   border-radius: 6px;
-  border: 1px solid rgba(255,255,255,0.07);
+  border: 1px solid var(--rt-border);
   background: var(--rt-surface2);
   overflow: hidden;
   z-index: 5;
@@ -1393,7 +1399,7 @@ function speakersOfFull(s: ApiScene) {
   object-fit: cover;
   object-position: top;
 }
-.speaker-letter { font-size: 11px; color: rgba(255,255,255,0.45); }
+.speaker-letter { font-size: 11px; color: var(--rt-text3); }
 .dialogue-list {
   margin-top: 6px;
   display: flex;
@@ -1413,7 +1419,7 @@ function speakersOfFull(s: ApiScene) {
   font-weight: 600;
   color: var(--rt-info);
 }
-.dlg-speaker.narrator { color: rgba(255,255,255,0.45); font-weight: 400; }
-.dlg-cn { color: rgba(255,255,255,0.9); }
-.dlg-orig { color: rgba(255,255,255,0.45); font-size: 11px; margin-top: 1px; }
+.dlg-speaker.narrator { color: var(--rt-text3); font-weight: 400; }
+.dlg-cn { color: var(--rt-text1); }
+.dlg-orig { color: var(--rt-text3); font-size: 11px; margin-top: 1px; }
 </style>

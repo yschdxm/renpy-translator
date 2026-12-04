@@ -2,8 +2,8 @@
 /** 术语表：服务端分页/排序/筛选，译文行内编辑，手动新增/删除术语 */
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import {
-  NButton, NDataTable, NEmpty, NInput, NInputGroup, NModal, NPagination,
-  NPopconfirm, NSelect, NSpace, NTag, NText, useMessage,
+  NButton, NDataTable, NEmpty, NInput, NInputGroup, NModal,
+  NPopconfirm, NSelect, NSpace, NTag, useMessage,
 } from 'naive-ui'
 import type { DataTableColumns, DataTableSortState } from 'naive-ui'
 import { AddOutline, DownloadOutline, RefreshOutline, ShareOutline } from '@vicons/ionicons5'
@@ -12,6 +12,9 @@ import { renderIcon } from '../components/icons'
 import ExportTextsDialog from '../components/ExportTextsDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
 import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
+import PageToolbar from '../components/PageToolbar.vue'
+import Pager from '../components/Pager.vue'
 import { useInlineEdit } from '../composables/useInlineEdit'
 import { usePageScroll } from '../composables/usePageScroll'
 import { hasActiveTextSelection } from '../lib/textSelection'
@@ -35,6 +38,17 @@ const query = reactive({
   page: 0, size: 50, search: '', source: '',
   sort_by: 'en_term', sort_order: 'asc' as 'asc' | 'desc',
 })
+
+// 分页条（Pager 受控、页码从 1 起；服务端分页，改页即重查）
+function onPageChange(p: number) {
+  query.page = p - 1
+  load()
+}
+function onPageSizeChange(size: number) {
+  query.size = size
+  query.page = 0
+  load()
+}
 
 async function load() {
   loading.value = true
@@ -211,15 +225,20 @@ watch(() => query.source, () => { query.page = 0; load() })
 </script>
 
 <template>
-  <div>
-    <n-space align="center" class="rt-page-toolbar" style="width: 100%; margin-bottom: 12px" wrap>
-      <page-header title="术语表" help-section="7,8" />
-      <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">新增术语</n-button>
-      <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">导出</n-button>
-      <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入</n-button>
-      <span style="flex: 1" />
-      <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" @click="load">刷新</n-button>
-    </n-space>
+  <page-shell>
+    <template #head>
+      <page-toolbar>
+        <template #title>
+          <page-header title="术语表" help-section="7,8" />
+        </template>
+        <template #actions>
+          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">新增术语</n-button>
+          <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">导出</n-button>
+          <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入</n-button>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="load" />
+        </template>
+      </page-toolbar>
+    </template>
 
     <n-space align="center" style="margin-bottom: 10px" wrap>
       <n-select
@@ -237,7 +256,6 @@ watch(() => query.source, () => { query.page = 0; load() })
         />
         <n-button size="small" @click="query.page = 0; load()">搜索</n-button>
       </n-input-group>
-      <n-text depth="3" style="font-size: 12px">共 {{ total }} 条</n-text>
     </n-space>
 
     <n-data-table
@@ -246,15 +264,6 @@ watch(() => query.source, () => { query.page = 0; load() })
       :render-empty="() => h(NEmpty, { description: '暂无术语' })"
       @update:sorter="onSorterChange"
     />
-
-    <n-space justify="end" class="rt-page-pager" style="margin-top: 10px">
-      <n-pagination
-        :page="query.page + 1"
-        :item-count="total"
-        :page-size="query.size"
-        @update:page="(p: number) => { query.page = p - 1; load() }"
-      />
-    </n-space>
 
     <!-- 导出翻译文本对话框 -->
     <export-texts-dialog v-model:show="exportVisible" :preset-types="['glossary']" />
@@ -282,5 +291,10 @@ watch(() => query.source, () => { query.page = 0; load() })
         </n-space>
       </template>
     </n-modal>
-  </div>
+
+    <template #foot>
+      <pager :page="query.page + 1" :page-size="query.size" :item-count="total"
+             @update:page="onPageChange" @update:page-size="onPageSizeChange" />
+    </template>
+  </page-shell>
 </template>

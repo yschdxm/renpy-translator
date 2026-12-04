@@ -32,11 +32,13 @@ const VIEWPORTS = [
 /** 在页面里量几何：滚到最底后各元素的上下边与遮挡判定 */
 function measure() {
   const raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-  const sc = document.querySelector('.n-layout-content .n-layout-scroll-container')
-  const pager = document.querySelector('.rt-page-pager, .n-data-table__pagination')
-  const bar = document.querySelector('.status-bar')
+  // 页面骨架（PageShell）：head 工具栏 / body 唯一滚动区 / foot 分页条；状态栏在流内
+  const sc = document.querySelector('.page-shell__body')
+  const pager = document.querySelector('.page-shell__foot')
+  const head = document.querySelector('.page-shell__head')
+  const bar = document.querySelector('.app-statusbar')
   const rows = document.querySelectorAll('.n-data-table-tbody .n-data-table-tr')
-  if (!sc || !pager || !bar || !rows.length) return { skip: '页面缺少滚动容器/分页器/状态栏/数据行' }
+  if (!sc || !pager || !head || !bar || !rows.length) return { skip: '页面缺少骨架槽位/状态栏/数据行' }
   const box = (el) => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom } }
   sc.scrollTop = sc.scrollHeight
   return raf().then(() => {
@@ -48,13 +50,15 @@ function measure() {
     // （只看这两类遮挡物——升级后的更新日志弹窗等模态层与布局无关）
     const lrect = last.getBoundingClientRect()
     const hit = document.elementFromPoint((lrect.left + lrect.right) / 2, (lb.top + lb.bottom) / 2)
-    const cover = hit && hit.closest('.rt-page-pager, .n-data-table__pagination, .status-bar')
+    const cover = hit && hit.closest('.page-shell__foot, .app-statusbar')
     return {
       rows: rows.length,
       scrolledToEnd: sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1,
       lastRowBottom: lb.bottom,
       pagerTop: pb.top,
       pagerBottom: pb.bottom,
+      headBottom: box(head).bottom,
+      headTop: box(head).top,
       statusBarTop: bb.top,
       lastRowNotCovered: !cover,
     }
@@ -80,15 +84,18 @@ for (const vp of VIEWPORTS) {
       const problems = []
       if (!m.scrolledToEnd) problems.push('滚动容器无法滚到最底')
       if (m.lastRowBottom > m.pagerTop + 0.5) {
-        problems.push(`最后一行被分页器压住 ${(m.lastRowBottom - m.pagerTop).toFixed(1)}px`)
+        problems.push(`最后一行被分页条压住 ${(m.lastRowBottom - m.pagerTop).toFixed(1)}px`)
       }
       if (m.lastRowBottom > m.statusBarTop + 0.5) {
         problems.push(`最后一行被状态栏压住 ${(m.lastRowBottom - m.statusBarTop).toFixed(1)}px`)
       }
       if (m.pagerBottom > m.statusBarTop + 0.5) {
-        problems.push(`分页器压住状态栏 ${(m.pagerBottom - m.statusBarTop).toFixed(1)}px`)
+        problems.push(`分页条压住状态栏 ${(m.pagerBottom - m.statusBarTop).toFixed(1)}px`)
       }
-      if (!m.lastRowNotCovered) problems.push('最后一行中心点被分页器或状态栏遮挡')
+      if (m.headTop < -0.5 || m.headBottom > m.pagerTop + 0.5) {
+        problems.push('工具栏在滚动到底时未完整可见')
+      }
+      if (!m.lastRowNotCovered) problems.push('最后一行中心点被分页条或状态栏遮挡')
       if (problems.length) {
         failed++
         console.log(`✗ ${label}（${m.rows} 行）：${problems.join('；')}`)

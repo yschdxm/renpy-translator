@@ -21,6 +21,7 @@ import {
 } from '../components/graph-theme'
 import { MiniMap, makeChart } from '../components/echarts-utils'
 import PageHelp from '../components/PageHelp.vue'
+import PageShell from '../components/PageShell.vue'
 import { useJobsStore } from '../stores/jobs'
 import { usePageScroll } from '../composables/usePageScroll'
 
@@ -992,8 +993,9 @@ async function saveAdd() {
 </script>
 
 <template>
-  <div class="page">
-    <n-card size="small">
+  <page-shell :padded="false">
+    <template #head>
+      <n-card size="small" class="graph-toolbar">
       <n-space align="center" justify="space-between" style="width: 100%">
         <n-space align="center">
           <n-text strong style="font-size: 15px">人物关系图谱</n-text>
@@ -1041,7 +1043,10 @@ async function saveAdd() {
           {{ f }}（{{ n }}）
         </n-tag>
       </n-space>
-    </n-card>
+      </n-card>
+    </template>
+
+    <div class="page">
 
     <div class="body">
       <div v-if="loading" class="empty-wrap"><n-spin size="large" /></div>
@@ -1228,16 +1233,18 @@ async function saveAdd() {
         </n-space>
       </template>
     </n-modal>
-  </div>
+    </div>
+  </page-shell>
 </template>
 
 <style scoped>
+.graph-toolbar { margin: var(--rt-space-4) var(--rt-space-4) 0; }
 .page {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  height: calc(100vh - 84px);
-  box-sizing: border-box;
+  min-height: 0;
+  height: 100%;
+  padding: 0 var(--rt-space-4) var(--rt-space-4);
 }
 .body { flex: 1; min-height: 0; display: flex; position: relative; }
 .empty-wrap {
@@ -1254,7 +1261,7 @@ async function saveAdd() {
   width: 200px;
   height: 130px;
   border-radius: 6px;
-  border: 1px solid rgba(255,255,255,0.07);
+  border: 1px solid var(--rt-border);
   background: var(--rt-surface2);
   overflow: hidden;
   z-index: 5;
@@ -1264,7 +1271,7 @@ async function saveAdd() {
   align-items: center;
   gap: 3px;
   font-size: 11px;
-  color: rgba(255,255,255,0.45);
+  color: var(--rt-text3);
 }
 .dot {
   display: inline-block;

@@ -1,20 +1,26 @@
 <script setup lang="ts">
 /** 人名翻译页：翻译+分析融合流程 */
-import { computed, h, onMounted, ref } from 'vue'
+import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NDataTable, NDropdown, NEmpty, NInput, NInputGroup, NModal,
+  NButton, NDataTable, NDropdown, NEmpty, NIcon, NInput, NInputGroup, NModal,
   NSelect, NSpace, NTag, NText, useDialog, useMessage,
 } from 'naive-ui'
 import type { DropdownOption } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
-import { DownloadOutline, LanguageOutline, RefreshOutline, ShareOutline } from '@vicons/ionicons5'
+import {
+  ChevronDownOutline, DownloadOutline, EllipsisHorizontalOutline, LanguageOutline,
+  RefreshOutline, ShareOutline,
+} from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import ExportTextsDialog from '../components/ExportTextsDialog.vue'
 import ImportFromProjectDialog from '../components/ImportFromProjectDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
 import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
+import PageToolbar from '../components/PageToolbar.vue'
+import Pager from '../components/Pager.vue'
 import ContextHint from '../components/ContextHint.vue'
 import { useInlineEdit } from '../composables/useInlineEdit'
 import { useJobTask } from '../composables/useJobTask'
@@ -84,6 +90,17 @@ const filteredRows = computed(() => {
     if (statusFilter.value === 'unanalyzed') return !r.analyzed
     return true
   })
+})
+
+// ---- 分页（客户端切片；分页条在 PageShell 的 #foot，永不遮挡表格） ----
+const page = ref(1)
+const pageSize = ref(50)
+const pagedRows = computed(() =>
+  filteredRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
+// 筛选/每页条数变化后当前页可能越界，钳回最后一页
+watch([filteredRows, pageSize], () => {
+  const max = Math.max(1, Math.ceil(filteredRows.value.length / pageSize.value))
+  if (page.value > max) page.value = max
 })
 
 // ---- 行内编辑（中文名） ----
@@ -336,7 +353,10 @@ const columns: DataTableColumns<NameRow> = [
       }, () => '翻译+分析'),
       // 其余四个动作收进「⋯」（频率低，且多数字对模型门禁敏感）
       h(NDropdown, { options: rowMenu(r), onSelect: (k: string) => onRowMenu(k, r) }, () =>
-        h(NButton, { size: 'tiny', quaternary: true }, () => '更多 ▾')),
+        h(NButton, {
+          size: 'tiny', quaternary: true,
+          renderIcon: renderIcon(EllipsisHorizontalOutline), title: '更多',
+        })),
     ]),
   },
 ]
@@ -346,26 +366,34 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
 </script>
 
 <template>
-  <div>
-    <n-space align="center" class="rt-page-toolbar" style="width: 100%; margin-bottom: 12px" wrap>
-      <page-header title="人名与角色" help-section="4,8" />
-      <!-- L1 主操作 -->
-      <n-dropdown :options="batchMenuOptions" @select="onBatchMenu">
-        <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)">全部翻译+分析 ▾</n-button>
-      </n-dropdown>
-      <!-- L2 次操作 -->
-      <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">导出</n-button>
-      <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入</n-button>
-      <!-- 手动刷新（每页常驻可见） -->
-      <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" @click="load">刷新</n-button>
-      <!-- L3 更多 -->
-      <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
-        <n-button size="small" quaternary>⋯</n-button>
-      </n-dropdown>
-      <n-text depth="3" style="font-size: 12px">
-        {{ stats.total }} 人名，翻译 {{ stats.translated }}，分析 {{ stats.analyzed }}
-      </n-text>
-    </n-space>
+  <page-shell>
+    <template #head>
+      <page-toolbar>
+        <template #title>
+          <page-header title="人名与角色" help-section="4,8" />
+        </template>
+        <template #actions>
+          <!-- L1 主操作 -->
+          <n-dropdown :options="batchMenuOptions" @select="onBatchMenu">
+            <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)">
+              全部翻译+分析<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+            </n-button>
+          </n-dropdown>
+          <!-- L2 次操作 -->
+          <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">导出</n-button>
+          <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入</n-button>
+          <!-- 手动刷新（每页常驻可见） -->
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="load" />
+          <!-- L3 更多 -->
+          <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
+            <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" title="更多" />
+          </n-dropdown>
+        </template>
+        <template #meta>
+          {{ stats.total }} 人名，翻译 {{ stats.translated }}，分析 {{ stats.analyzed }}
+        </template>
+      </page-toolbar>
+    </template>
 
     <context-hint
       v-if="stats.total && stats.translated < stats.total"
@@ -392,9 +420,8 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
     </n-space>
 
     <n-data-table
-      :columns="columns" :data="filteredRows" :loading="loading"
+      :columns="columns" :data="pagedRows" :loading="loading"
       :row-key="rowKey" size="small"
-      :pagination="{ pageSize: 50 }"
       :render-empty="() => h(NEmpty, { description: '暂无人名' })"
     />
 
@@ -416,5 +443,9 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
         </div>
       </div>
     </n-modal>
-  </div>
+
+    <template #foot>
+      <pager v-model:page="page" v-model:page-size="pageSize" :item-count="filteredRows.length" />
+    </template>
+  </page-shell>
 </template>

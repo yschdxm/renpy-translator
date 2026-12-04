@@ -3,13 +3,16 @@
 import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NCard, NCheckbox, NDataTable, NDropdown, NEmpty, NInput, NModal,
-  NPagination, NPopconfirm, NRadioButton, NRadioGroup, NSelect, NSpace, NSwitch,
+  NButton, NCard, NCheckbox, NDataTable, NDropdown, NEmpty, NIcon, NInput, NModal,
+  NPopconfirm, NRadioButton, NRadioGroup, NSelect, NSpace, NSwitch,
   NText, NTooltip, useDialog, useMessage,
 } from 'naive-ui'
 import type { DataTableColumns, DataTableSortState } from 'naive-ui'
 import type { DropdownOption } from 'naive-ui'
-import { DownloadOutline, LanguageOutline, RefreshOutline, ShareOutline, SparklesOutline, WarningOutline } from '@vicons/ionicons5'
+import {
+  ChevronDownOutline, DownloadOutline, EllipsisHorizontalOutline, LanguageOutline,
+  RefreshOutline, ShareOutline, SparklesOutline, WarningOutline,
+} from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import ExportTextsDialog from '../components/ExportTextsDialog.vue'
@@ -17,6 +20,9 @@ import FailedBatchesDialog from '../components/FailedBatchesDialog.vue'
 import ImportFromProjectDialog from '../components/ImportFromProjectDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
 import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
+import PageToolbar from '../components/PageToolbar.vue'
+import Pager from '../components/Pager.vue'
 import ContextHint from '../components/ContextHint.vue'
 import { useJobTask } from '../composables/useJobTask'
 import { usePageScroll } from '../composables/usePageScroll'
@@ -83,6 +89,17 @@ async function load() {
   } finally {
     if (version === loadVersion) loading.value = false
   }
+}
+
+// 分页条（Pager 受控、页码从 1 起；服务端分页，改页即重查）
+function onPageChange(p: number) {
+  query.page = p - 1
+  load()
+}
+function onPageSizeChange(size: number) {
+  query.size = size
+  query.page = 0
+  load()
 }
 
 async function loadFailedCount() {
@@ -677,7 +694,10 @@ const columns = computed<DataTableColumns<Row>>(() => {
           'onUpdate:checked': (v: boolean) => togglePage(v),
         }),
         h(NDropdown, { options: selMenuOptions, onSelect: onSelMenu }, () =>
-          h(NButton, { size: 'tiny', quaternary: true, style: 'padding: 0 2px' }, () => '▾')),
+          h(NButton, {
+            size: 'tiny', quaternary: true, style: 'padding: 0 2px',
+            renderIcon: renderIcon(ChevronDownOutline), title: '全选筛选结果 / 清除',
+          })),
       ]),
       render: (r) => h(NCheckbox, {
         checked: selectedSet.value.has(r.id),
@@ -719,7 +739,10 @@ const columns = computed<DataTableColumns<Row>>(() => {
           onClick: () => translateOne(r),
         }, () => 'AI翻译'),
         h(NDropdown, { options: rowMenu(r), onSelect: (k: string) => onRowMenu(k, r) }, () =>
-          h(NButton, { size: 'tiny', quaternary: true }, () => '更多 ▾')),
+          h(NButton, {
+            size: 'tiny', quaternary: true,
+            renderIcon: renderIcon(EllipsisHorizontalOutline), title: '更多',
+          })),
       ])
     },
   })
@@ -751,69 +774,81 @@ watch(() => [query.filter_mode, query.character], () => {
 </script>
 
 <template>
-  <div>
-    <n-space align="center" class="rt-page-toolbar" style="width: 100%; margin-bottom: 12px" wrap>
-      <page-header :title="title" :help-section="isDialogue ? '6,8' : '5,8'" />
-
-      <!-- L4 选区态：整组动作替换为上下文条（Esc 可清除） -->
-      <template v-if="selectedIds.length">
-        <n-text strong class="rt-primary">已选 {{ selectedIds.length }} 条（跨页）</n-text>
-        <n-popconfirm @positive-click="clearSelected">
-          <template #trigger>
-            <n-button size="small" type="warning">清空所选译文</n-button>
+  <page-shell>
+    <template #head>
+      <page-toolbar>
+        <template #title>
+          <page-header :title="title" :help-section="isDialogue ? '6,8' : '5,8'" />
+        </template>
+        <template #actions>
+          <!-- L4 选区态：整组动作替换为上下文条（Esc 可清除） -->
+          <template v-if="selectedIds.length">
+            <n-text strong class="rt-primary">已选 {{ selectedIds.length }} 条（跨页）</n-text>
+            <n-popconfirm @positive-click="clearSelected">
+              <template #trigger>
+                <n-button size="small" type="warning">清空所选译文</n-button>
+              </template>
+              确认清空所选 {{ selectedIds.length }} 条译文？清空后回到「未翻译」，可重新翻译。
+            </n-popconfirm>
+            <n-button size="small" quaternary @click="resetSelection">取消选择（Esc）</n-button>
           </template>
-          确认清空所选 {{ selectedIds.length }} 条译文？清空后回到「未翻译」，可重新翻译。
-        </n-popconfirm>
-        <n-button size="small" quaternary @click="resetSelection">取消选择（Esc）</n-button>
-      </template>
 
-      <template v-else>
-        <!-- L1 主操作：开始翻译（带作用域菜单）+ 当前模式 chip -->
-        <n-tooltip v-if="!session.hasTranslator" trigger="hover">
-          <template #trigger>
-            <n-button size="small" type="warning"
-                      :render-icon="renderIcon(LanguageOutline)"
-                      @click="router.push('/settings?new=1')">
-              开始翻译 ▾
+          <template v-else>
+            <!-- L1 主操作：开始翻译（带作用域菜单）+ 当前模式 chip -->
+            <n-tooltip v-if="!session.hasTranslator" trigger="hover">
+              <template #trigger>
+                <n-button size="small" type="warning"
+                          :render-icon="renderIcon(LanguageOutline)"
+                          @click="router.push('/settings?new=1')">
+                  开始翻译
+                </n-button>
+              </template>
+              还没配置模型，点击去配置（翻译质量与成本都由模型决定）
+            </n-tooltip>
+            <n-dropdown v-else :options="translateMenuOptions" @select="onTranslateMenu">
+              <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)">
+                开始翻译<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+              </n-button>
+            </n-dropdown>
+            <!-- 翻译模式：可见可点（藏进菜单会被当成纯文本标签） -->
+            <n-select
+              :value="translatePreset" size="small" style="width: 104px"
+              :options="presetOptions" :disabled="savingOptions"
+              @update:value="applyPreset"
+            />
+            <n-button size="small" quaternary @click="tuneOpen = !tuneOpen">
+              {{ tuneOpen ? '收起微调' : '微调' }}
             </n-button>
+
+            <!-- L2 次操作：数据交换与事件 -->
+            <n-dropdown :options="exportMenuOptions" @select="onExportMenu">
+              <n-button size="small" :render-icon="renderIcon(ShareOutline)">
+                导出<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+              </n-button>
+            </n-dropdown>
+            <n-dropdown :options="importMenuOptions" @select="onImportMenu">
+              <n-button size="small" :render-icon="renderIcon(DownloadOutline)">
+                导入<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+              </n-button>
+            </n-dropdown>
+            <n-button
+              v-if="failedBatchCount > 0" size="small" type="warning"
+              :render-icon="renderIcon(WarningOutline)" @click="failedDialogVisible = true"
+            >失败条目 ({{ failedBatchCount }})</n-button>
+
+            <!-- 手动刷新（每页常驻可见） -->
+            <n-button size="small" quaternary :loading="loading"
+                      :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="load" />
+
+            <!-- L3 更多：低频/高级 -->
+            <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
+              <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)"
+                        title="更多" />
+            </n-dropdown>
           </template>
-          还没配置模型，点击去配置（翻译质量与成本都由模型决定）
-        </n-tooltip>
-        <n-dropdown v-else :options="translateMenuOptions" @select="onTranslateMenu">
-          <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)">开始翻译 ▾</n-button>
-        </n-dropdown>
-        <!-- 翻译模式：可见可点（藏进菜单会被当成纯文本标签） -->
-        <n-select
-          :value="translatePreset" size="small" style="width: 104px"
-          :options="presetOptions" :disabled="savingOptions"
-          @update:value="applyPreset"
-        />
-        <n-button size="small" quaternary @click="tuneOpen = !tuneOpen">
-          {{ tuneOpen ? '收起微调' : '微调' }}
-        </n-button>
-
-        <!-- L2 次操作：数据交换与事件 -->
-        <n-dropdown :options="exportMenuOptions" @select="onExportMenu">
-          <n-button size="small" :render-icon="renderIcon(ShareOutline)">导出 ▾</n-button>
-        </n-dropdown>
-        <n-dropdown :options="importMenuOptions" @select="onImportMenu">
-          <n-button size="small" :render-icon="renderIcon(DownloadOutline)">导入 ▾</n-button>
-        </n-dropdown>
-        <n-button
-          v-if="failedBatchCount > 0" size="small" type="warning"
-          :render-icon="renderIcon(WarningOutline)" @click="failedDialogVisible = true"
-        >失败条目 ({{ failedBatchCount }})</n-button>
-
-        <!-- 手动刷新（每页常驻可见） -->
-        <n-button size="small" quaternary :loading="loading"
-                  :render-icon="renderIcon(RefreshOutline)" @click="load">刷新</n-button>
-
-        <!-- L3 更多：低频/高级 -->
-        <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
-          <n-button size="small" quaternary>⋯</n-button>
-        </n-dropdown>
-      </template>
-    </n-space>
+        </template>
+      </page-toolbar>
+    </template>
 
     <n-text v-if="isDialogue" depth="3" style="display: block; margin-bottom: 10px; font-size: 12px">
       人名和角色分析可逐步补充，不必全员完成即可翻译；建议先设定主要角色的译名，减少人名不一致。
@@ -880,7 +915,7 @@ watch(() => [query.filter_mode, query.character], () => {
       </n-space>
     </n-card>
 
-    <!-- 筛选行：搜索优先（输入即搜）+ 状态分段 + 计数右对齐 -->
+    <!-- 筛选行：搜索优先（输入即搜）+ 状态分段 + 角色筛选（总数在底部分页条） -->
     <n-space align="center" style="margin-bottom: 10px; gap: 10px" wrap>
       <n-input
         v-model:value="query.search" size="small" clearable
@@ -898,7 +933,6 @@ watch(() => [query.filter_mode, query.character], () => {
         v-model:value="query.character" size="small" style="width: 200px"
         :options="characters" placeholder="角色筛选"
       />
-      <n-text depth="3" style="font-size: 12px; margin-left: auto">共 {{ total }} 条</n-text>
     </n-space>
 
     <n-data-table
@@ -907,15 +941,6 @@ watch(() => [query.filter_mode, query.character], () => {
       :render-empty="() => h(NEmpty, { description: '暂无文本' })"
       @update:sorter="onSorterChange"
     />
-
-    <n-space justify="end" class="rt-page-pager" style="margin-top: 10px">
-      <n-pagination
-        :page="query.page + 1"
-        :item-count="total"
-        :page-size="query.size"
-        @update:page="(p: number) => { query.page = p - 1; load() }"
-      />
-    </n-space>
 
     <n-modal v-model:show="embeddedDialogVisible" preset="card" title="提取内嵌文本"
              style="width: min(480px, 96vw)">
@@ -1057,5 +1082,10 @@ watch(() => [query.filter_mode, query.character], () => {
         </n-space>
       </template>
     </n-modal>
-  </div>
+
+    <template #foot>
+      <pager :page="query.page + 1" :page-size="query.size" :item-count="total"
+             @update:page="onPageChange" @update:page-size="onPageSizeChange" />
+    </template>
+  </page-shell>
 </template>

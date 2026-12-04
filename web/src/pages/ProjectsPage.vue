@@ -16,7 +16,9 @@ import { renderIcon } from '../components/icons'
 import { nativeReady, pickDirectory } from '../api/native'
 import FileDropSelect from '../components/FileDropSelect.vue'
 import ProgressLine from '../components/ProgressLine.vue'
-import PageHelp from '../components/PageHelp.vue'
+import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
 import { usePageScroll } from '../composables/usePageScroll'
@@ -349,14 +351,19 @@ function dismissFirstRun() {
 </script>
 
 <template>
-  <div>
-    <n-space align="center" style="width: 100%; margin-bottom: 12px">
-      <h2 style="margin: 0">项目管理</h2>
-      <page-help style="margin-left: auto" :section="'3,12'" />
-      <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">新建项目</n-button>
-      <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入项目</n-button>
-      <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" @click="store.refresh()">刷新</n-button>
-    </n-space>
+  <page-shell>
+    <template #head>
+      <page-toolbar>
+        <template #title>
+          <page-header title="项目管理" help-section="3,12" />
+        </template>
+        <template #actions>
+          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">新建项目</n-button>
+          <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入项目</n-button>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="store.refresh()" />
+        </template>
+      </page-toolbar>
+    </template>
 
     <div v-if="!store.list.length" style="margin-top: 40px; max-width: 560px">
       <n-empty v-if="firstRunDismissed" description="暂无项目" />
@@ -531,5 +538,5 @@ function dismissFirstRun() {
         </n-space>
       </template>
     </n-modal>
-  </div>
+  </page-shell>
 </template>

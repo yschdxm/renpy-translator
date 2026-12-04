@@ -1,12 +1,24 @@
 <script setup lang="ts">
-/** 应用主体（在 message/dialog provider 内，可用 useMessage） */
-import { computed, h, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+/** 应用主体（在 message/dialog provider 内，可用 useMessage）
+ *
+ * 骨架是流式 CSS Grid：侧栏 | 顶栏 / 内容区 / 状态栏，全部占位、没有 fixed
+ * 叠放——状态栏不再压内容区，页面滚动区由各页 PageShell 自己提供。
+ */
+import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  NBadge, NLayout, NLayoutHeader, NLayoutSider, NLayoutContent, NMenu, NModal,
-  NSwitch, NTag, NButton, NDropdown, NEllipsis, NSpace, NText, useMessage,
+  NBadge, NButton, NDropdown, NEllipsis, NIcon, NMenu, NModal, NSpace, NSwitch,
+  NTag, NText, useMessage,
 } from 'naive-ui'
 import type { DropdownOption, MenuOption } from 'naive-ui'
+import {
+  AddOutline, BookOutline, ChatbubblesOutline, ChevronBackOutline, ChevronDownOutline,
+  ChevronForwardOutline, CloseOutline, CloudUploadOutline, DesktopOutline,
+  DocumentTextOutline, DownloadOutline, ExtensionPuzzleOutline, FolderOpenOutline,
+  FolderOutline, GitBranchOutline, GridOutline, HelpCircleOutline, MoonOutline,
+  NotificationsOutline, PeopleOutline, PulseOutline, ShareSocialOutline, SparklesOutline,
+  SunnyOutline, TextOutline, TimeOutline, WarningOutline,
+} from '@vicons/ionicons5'
 import { useSessionStore } from './stores/session'
 import { useProjectsStore } from './stores/projects'
 import { useJobsStore, type JobView } from './stores/jobs'
@@ -15,10 +27,11 @@ import JobProgressDialog from './components/JobProgressDialog.vue'
 import JobsDrawer from './components/JobsDrawer.vue'
 import UploadProgressDialog from './components/UploadProgressDialog.vue'
 import EmbeddedReviewDialog from './components/EmbeddedReviewDialog.vue'
+import { renderIcon } from './components/icons'
 import { useThemeStore, type ThemeMode } from './theme/theme'
 import { api, toastError } from './api/client'
 import { openUrl } from './api/native'
-import { SCROLL_EL_KEY, clearPageScrollPositions, recordScrollPosition } from './composables/usePageScroll'
+import { clearPageScrollPositions, recordActiveScrollPosition } from './composables/usePageScroll'
 // 更新日志与仓库 CHANGELOG.md 同源（构建时 ?raw 打入 web/dist，随包发布）
 import changelogMd from '../../CHANGELOG.md?raw'
 import { renderMd } from './helpContent'
@@ -43,66 +56,58 @@ watch(() => session.currentProject, () => {
 const pageInstanceKey = computed(
   () => `${route.path}|${session.currentProject}|${projectEpoch.value}`)
 
-// 滚动容器（共享 n-layout-content）：provide 给各页 usePageScroll 按路由存取
-const contentRef = ref()
-function getScrollEl(): HTMLElement | null {
-  const root = contentRef.value?.$el as HTMLElement | undefined
-  if (!root) return null
-  // 实际滚动元素是 .n-layout-scroll-container（overflow:auto）；
-  // 必须先于 .n-scrollbar-container——后者会命中表格等组件内部的
-  // 非滚动容器（scrollTop 恒 0，存了也白存）
-  return (root.querySelector(':scope > .n-layout-scroll-container') as HTMLElement)
-    || (root.querySelector('.n-layout-scroll-container') as HTMLElement)
-    || (root.querySelector('.n-scrollbar-container') as HTMLElement)
-    || root
-}
-provide(SCROLL_EL_KEY, getScrollEl)
-
-// 路由离开前（DOM 未变）保存滚动位置——onDeactivated 时新页面已挂载，
-// 共享容器 scrollTop 可能已被钳 0
+// 路由离开前（DOM 未变）保存当前活动页的滚动位置——滚动元素是各页 PageShell 的 body
 router.beforeEach((to, from) => {
-  const el = getScrollEl()
-  if (el && from.path !== to.path) recordScrollPosition(from.path, el.scrollTop)
+  if (from.path !== to.path) recordActiveScrollPosition(from.path)
   return true
 })
 
-/** 侧栏三段式分组：流程 / 分析 / 设置；无项目时流程组退化为单个「项目库」入口 */
+// ---- 侧栏：品牌 + 三段式菜单（流程 / 分析 / 设置） ----
+const SIDER_KEY = 'rt.sider.collapsed'
+const siderCollapsed = ref(
+  (() => { try { return localStorage.getItem(SIDER_KEY) === '1' } catch { return false } })())
+function toggleSider() {
+  siderCollapsed.value = !siderCollapsed.value
+  try { localStorage.setItem(SIDER_KEY, siderCollapsed.value ? '1' : '0') } catch { /* 忽略 */ }
+}
+
+/** 无项目时流程组退化为单个「项目库」入口 */
 const menuOptions = computed<MenuOption[]>(() => {
   const hasProject = !!session.currentProject
   const flowChildren: MenuOption[] = hasProject
     ? [
-        { label: '概览', key: '/overview' },
-        { label: '人名与角色', key: '/names' },
-        { label: 'UI 字符串', key: '/strings' },
-        { label: '对话', key: '/dialogue' },
-        { label: '术语表', key: '/glossary' },
-        { label: '导出游戏', key: '/export' },
-        { label: '定时任务', key: '/schedule' },
+        { label: '概览', key: '/overview', icon: renderIcon(GridOutline) },
+        { label: '人名与角色', key: '/names', icon: renderIcon(PeopleOutline) },
+        { label: 'UI 字符串', key: '/strings', icon: renderIcon(TextOutline) },
+        { label: '对话', key: '/dialogue', icon: renderIcon(ChatbubblesOutline) },
+        { label: '术语表', key: '/glossary', icon: renderIcon(BookOutline) },
+        { label: '导出游戏', key: '/export', icon: renderIcon(DownloadOutline) },
+        { label: '定时任务', key: '/schedule', icon: renderIcon(TimeOutline) },
       ]
-    : [{ label: '项目库', key: '/projects' }]
+    : [{ label: '项目库', key: '/projects', icon: renderIcon(FolderOpenOutline) }]
   const groups: MenuOption[] = [
     { type: 'group', key: 'g-flow', label: '流程', children: flowChildren },
   ]
   if (hasProject) {
     groups.push({
       type: 'group', key: 'g-analysis', label: '分析', children: [
-        { label: '剧情分支图', key: '/story-graph', extra: '实验' },
-        { label: '人物关系图谱', key: '/relations', extra: '实验' },
+        { label: '剧情分支图', key: '/story-graph', extra: '实验', icon: renderIcon(GitBranchOutline) },
+        { label: '人物关系图谱', key: '/relations', extra: '实验', icon: renderIcon(ShareSocialOutline) },
       ],
     })
   }
   groups.push({
     type: 'group', key: 'g-settings', label: '设置', children: [
       {
-        label: '模型配置', key: '/settings',
-        // 未配置 = 红点提示（可点击性由主操作禁用+本页入口承担）
+        label: '模型配置', key: '/settings', icon: renderIcon(SparklesOutline),
+        // 未配置 = 提示标（可点击性由主操作禁用+本页入口承担）
         extra: session.hasTranslator ? undefined
           : () => h(NTag, { size: 'tiny', type: 'warning' }, () => '未配置'),
       },
-      { label: '路径配置', key: '/paths' },
-      { label: 'MCP 接入', key: '/mcp-access' },
-      { label: '提示词设置', key: '/prompts' },
-      { label: '诊断', key: '/diagnostics' },
+      { label: '路径配置', key: '/paths', icon: renderIcon(FolderOutline) },
+      { label: 'MCP 接入', key: '/mcp-access', icon: renderIcon(ExtensionPuzzleOutline) },
+      { label: '提示词设置', key: '/prompts', icon: renderIcon(DocumentTextOutline) },
+      { label: '诊断', key: '/diagnostics', icon: renderIcon(PulseOutline) },
     ],
   })
   return groups
@@ -110,46 +115,31 @@ const menuOptions = computed<MenuOption[]>(() => {
 
 const activeKey = computed(() => route.path)
 
-// ---- 顶栏帮助/关于菜单（检查更新等低频维护收进这里） ----
-const aboutVisible = ref(false)
-const appVersion = ref('')
-const helpMenuOptions: DropdownOption[] = [
-  { label: '检查更新', key: 'check-update' },
-  { label: '关于', key: 'about' },
-]
-
-function onHelpMenuSelect(key: string) {
-  if (key === 'check-update') checkUpdate(false)
-  else if (key === 'about') aboutVisible.value = true
-}
-
-// ---- 主题：跟随系统 / 深色 / 浅色（持久化在 localStorage['rt.theme']） ----
-const themeOptions: DropdownOption[] = [
-  { label: '跟随系统', key: 'system' },
-  { label: '深色', key: 'dark' },
-  { label: '浅色', key: 'light' },
-]
-const themeLabel = computed(() =>
-  themeOptions.find((o) => o.key === themeStore.mode)?.label ?? '跟随系统')
-
-function onThemeSelect(key: string) {
-  themeStore.setMode(key as ThemeMode)
-}
-
-// ---- 顶栏项目上下文菜单（切换/新建/导入/管理/关闭） ----
-/** 项目下拉只管「切换项目」；新建/导入/管理/关闭是旁边看得见的按钮
- *  （全部藏进菜单会把管理入口埋太深） */
-const switchOptions = computed<DropdownOption[]>(() =>
-  projectsStore.list.map((p) => ({
+// ---- 顶栏：项目上下文（切换/新建/导入/管理/关闭全收进下拉） ----
+const projectMenuOptions = computed<DropdownOption[]>(() => {
+  const list: DropdownOption[] = projectsStore.list.map((p) => ({
     label: p.name === session.currentProject ? `${p.name}（当前）` : p.name,
     key: 'open:' + p.name,
     disabled: p.name === session.currentProject,
-  })))
+  }))
+  const actions: DropdownOption[] = [
+    { type: 'divider', key: 'd1' },
+    { label: '新建项目…', key: 'create', icon: renderIcon(AddOutline) },
+    { label: '导入项目包…', key: 'import', icon: renderIcon(CloudUploadOutline) },
+    { label: '管理项目（项目库）', key: 'manage', icon: renderIcon(FolderOpenOutline) },
+  ]
+  if (session.currentProject) {
+    actions.push({ label: '关闭当前项目', key: 'close', icon: renderIcon(CloseOutline) })
+  }
+  return [...list, ...actions]
+})
 
 async function onProjectMenuSelect(key: string) {
-  if (key.startsWith('open:')) {
-    await onProjectChange(key.slice(5))
-  }
+  if (key.startsWith('open:')) await onProjectChange(key.slice(5))
+  else if (key === 'create') await gotoProjectsDialog('create')
+  else if (key === 'import') await gotoProjectsDialog('import')
+  else if (key === 'manage') await router.push('/projects')
+  else if (key === 'close') await closeProject()
 }
 
 /** 新建/导入：跳项目库并用 query 触发对应弹窗 */
@@ -171,9 +161,52 @@ async function closeProject() {
   }
 }
 
-/** 打开对话框的任务（含刷新后恢复的） */
-const dialogJobs = computed(() =>
-  [...jobsStore.jobs.values()].filter((j) => j.dialogOpen))
+/** 项目进度：只显示有内容的类别，点进对应页面 */
+const progressItems = computed(() => {
+  const s = session.stats
+  const items: { label: string; done: number; total: number; to: string }[] = []
+  if (s.dialogue?.total) {
+    items.push({ label: '对话', done: s.dialogue.translated, total: s.dialogue.total, to: '/dialogue' })
+  }
+  if (s.ui?.total) {
+    items.push({ label: '字符串', done: s.ui.translated, total: s.ui.total, to: '/strings' })
+  }
+  if (s.names?.total) {
+    items.push({ label: '人物', done: s.names.translated, total: s.names.total, to: '/names' })
+  }
+  return items
+})
+function progressPct(it: { done: number; total: number }) {
+  return `${Math.min(100, Math.round((it.done / it.total) * 100))}%`
+}
+
+// ---- 顶栏帮助/关于菜单（检查更新等低频维护收进这里） ----
+const aboutVisible = ref(false)
+const appVersion = ref('')
+const helpMenuOptions: DropdownOption[] = [
+  { label: '检查更新', key: 'check-update' },
+  { label: '关于', key: 'about' },
+]
+
+function onHelpMenuSelect(key: string) {
+  if (key === 'check-update') checkUpdate(false)
+  else if (key === 'about') aboutVisible.value = true
+}
+
+// ---- 主题：跟随系统 / 深色 / 浅色（持久化在 localStorage['rt.theme']） ----
+const themeOptions: DropdownOption[] = [
+  { label: '跟随系统', key: 'system', icon: renderIcon(DesktopOutline) },
+  { label: '深色', key: 'dark', icon: renderIcon(MoonOutline) },
+  { label: '浅色', key: 'light', icon: renderIcon(SunnyOutline) },
+]
+const themeLabel = computed(() =>
+  themeOptions.find((o) => o.key === themeStore.mode)?.label ?? '跟随系统')
+const themeIcon = computed(() =>
+  themeStore.mode === 'dark' ? MoonOutline : themeStore.mode === 'light' ? SunnyOutline : DesktopOutline)
+
+function onThemeSelect(key: string) {
+  themeStore.setMode(key as ThemeMode)
+}
 
 // ---- 任务中心（状态栏 + 铃铛 + 抽屉） ----
 const jobsDrawerOpen = ref(false)
@@ -184,8 +217,12 @@ const failedInView = computed(() => jobsStore.failedInView)
 const activeCount = computed(() =>
   jobsStore.activeJobs.length + uploadsStore.backgroundTasks.length)
 
+/** 正在跑的任务（进度条与状态栏摘要共用） */
+const runningJob = computed(() =>
+  jobsStore.activeJobs.find((x) => x.status === 'running'))
+
 const runningSummary = computed(() => {
-  const j = jobsStore.activeJobs.find((x) => x.status === 'running')
+  const j = runningJob.value
   if (!j) return ''
   return `${j.label || '任务'} ${Math.round(j.progress * 100)}%${j.stage ? ' · ' + j.stage : ''}`
 })
@@ -219,6 +256,10 @@ function onDrawerKeydown(e: KeyboardEvent) {
     jobsDrawerOpen.value = !jobsDrawerOpen.value
   }
 }
+
+/** 打开对话框的任务（含刷新后恢复的） */
+const dialogJobs = computed(() =>
+  [...jobsStore.jobs.values()].filter((j) => j.dialogOpen))
 
 async function onProjectChange(name: string | null) {
   if (!name) return
@@ -305,7 +346,7 @@ const changelogHtml = ref('')
 
 /** 从 CHANGELOG.md 取当前版本小节（## [vX.Y.Z] 起、下一个 ## [ 前）。
  * 小节头行去掉（标题已在弹窗 title）；CHANGELOG 条目是硬换行的
- * 2 空格续行——并回上一条列表项，否则渲染成游离段落 */
+ *  2 空格续行——并回上一条列表项，否则渲染成游离段落 */
 function changelogSection(version: string): string | null {
   const md = changelogMd.replace(/\r\n/g, '\n')
   const parts = md.split(/^(?=## \[)/m)
@@ -453,8 +494,8 @@ onMounted(async () => {
   // 中断任务只给一条汇总提示（不逐条弹窗；翻译类重发即自动跳过已完成部分）
   if (session.interruptedJobs > 0) {
     message.warning(
-      `上次服务退出时有 ${session.interruptedJobs} 个任务未跑完，已标记为中断。` +
-      '重新发起即可（已翻译的部分会自动跳过）',
+      `上次服务退出时有 ${session.interruptedJobs} 个任务未跑完，已标记为中断。`
+      + '重新发起即可（已翻译的部分会自动跳过）',
       { duration: 8000 })
   }
   // 升级后首次启动：展示当前版本更新日志（未看过才弹；看完写回版本号）。
@@ -482,101 +523,119 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <n-layout style="height: 100vh">
-    <n-layout-header bordered style="padding: 0 16px; height: 52px; display: flex; align-items: center; gap: 8px; overflow: hidden">
-      <span style="font-size: 16px; font-weight: 600; white-space: nowrap">Ren'Py 翻译工具</span>
-      <!-- 切换项目：实边按钮 + 常显 ▾，一眼可点 -->
-      <n-dropdown trigger="click" :options="switchOptions" @select="onProjectMenuSelect">
-        <n-button size="small" style="max-width: 240px; flex: none">
-          <n-ellipsis style="max-width: 190px">
+  <div class="app-shell" :class="{ 'app-shell--collapsed': siderCollapsed }">
+    <!-- 侧栏：品牌 + 导航；可折叠为纯图标 -->
+    <aside class="app-sider">
+      <div class="sider-brand">
+        <span class="sider-logo" aria-hidden="true">R</span>
+        <span v-show="!siderCollapsed" class="sider-name">Ren'Py 翻译工具</span>
+        <n-button quaternary size="tiny" class="sider-toggle"
+                  :title="siderCollapsed ? '展开侧栏' : '收起侧栏'" @click="toggleSider">
+          <template #icon>
+            <n-icon><chevron-forward-outline v-if="siderCollapsed" /><chevron-back-outline v-else /></n-icon>
+          </template>
+        </n-button>
+      </div>
+      <div class="sider-menu">
+        <n-menu
+          :value="activeKey" :options="menuOptions"
+          :collapsed="siderCollapsed" :collapsed-width="64" :collapsed-icon-size="20"
+          @update:value="onMenu"
+        />
+      </div>
+    </aside>
+
+    <!-- 顶栏：项目上下文 + 进度 + 全局动作 -->
+    <header class="app-header">
+      <n-dropdown trigger="click" :options="projectMenuOptions" @select="onProjectMenuSelect">
+        <n-button size="small" class="project-btn">
+          <template #icon><n-icon><folder-open-outline /></n-icon></template>
+          <n-ellipsis style="max-width: 220px">
             {{ session.currentProject || '选择项目' }}
           </n-ellipsis>
-          <span style="margin-left: 6px; opacity: 0.75">▾</span>
+          <n-icon style="margin-left: 4px; opacity: 0.6"><chevron-down-outline /></n-icon>
         </n-button>
       </n-dropdown>
-      <!-- 进度：完整展示不截断 -->
-      <n-tag v-if="session.progressText" size="small" type="success" style="flex: none">
-        {{ session.progressText }}
-      </n-tag>
+      <div v-if="progressItems.length" class="header-progress">
+        <button v-for="it in progressItems" :key="it.to" class="progress-chip"
+                :title="`${it.label} ${it.done}/${it.total}`" @click="router.push(it.to)">
+          <span class="progress-chip__label">{{ it.label }}</span>
+          <span class="progress-chip__num">{{ it.done }}/{{ it.total }}</span>
+          <span class="progress-chip__bar"><i :style="{ width: progressPct(it) }" /></span>
+        </button>
+      </div>
       <n-tag v-if="session.currentProject && !session.hasTranslator" size="small" type="warning"
-             style="cursor: pointer; flex: none" @click="router.push('/settings?new=1')">
+             class="header-warn" @click="router.push('/settings?new=1')">
         未配置模型 · 去配置
       </n-tag>
-      <!-- 项目操作：实体按钮并排，不埋进菜单 -->
-      <n-button size="small" quaternary style="flex: none"
-                title="新建项目" @click="gotoProjectsDialog('create')">新建</n-button>
-      <n-button size="small" quaternary style="flex: none"
-                title="导入项目包" @click="gotoProjectsDialog('import')">导入</n-button>
-      <n-button size="small" quaternary style="flex: none"
-                title="管理项目（项目库）" @click="router.push('/projects')">管理</n-button>
-      <n-button v-if="session.currentProject" size="small" quaternary style="flex: none"
-                title="关闭当前项目" @click="closeProject">关闭</n-button>
       <span style="flex: 1" />
       <!-- 铃铛：入口常驻（才能被学会），徽标=等待确认/失败数 -->
       <n-badge :value="bellBadge" :max="99" :show="bellBadge > 0" :type="bellType">
-        <n-button size="tiny" quaternary @click="openJobsDrawer">任务中心</n-button>
+        <n-button size="small" quaternary :render-icon="renderIcon(NotificationsOutline)"
+                  @click="openJobsDrawer">任务中心</n-button>
       </n-badge>
-      <!-- 主题：跟随系统 / 深色 / 浅色 -->
       <n-dropdown trigger="click" placement="bottom-end"
                   :options="themeOptions" @select="onThemeSelect">
-        <n-button size="tiny" quaternary :title="`主题：${themeLabel}`">{{ themeLabel }}</n-button>
+        <n-button size="small" quaternary :render-icon="renderIcon(themeIcon)"
+                  :title="`主题：${themeLabel}`">{{ themeLabel }}</n-button>
       </n-dropdown>
       <!-- 帮助/关于：低频维护不再占黄金位 -->
       <n-dropdown trigger="click" placement="bottom-end"
                   :options="helpMenuOptions" @select="onHelpMenuSelect">
-        <n-button size="tiny" quaternary>?</n-button>
+        <n-button size="small" quaternary circle :render-icon="renderIcon(HelpCircleOutline)"
+                  title="帮助与关于" />
       </n-dropdown>
-    </n-layout-header>
-    <n-layout has-sider position="absolute" style="top: 52px">
-      <n-layout-sider bordered :width="180">
-        <n-menu
-          :value="activeKey"
-          :options="menuOptions"
-          @update:value="onMenu"
-        />
-      </n-layout-sider>
-      <n-layout-content ref="contentRef" content-style="padding: 16px; padding-bottom: 40px">
-        <!-- keep-alive 全页面：切走保留页码/筛选/滚动位置，返回时按当前查询
-             后台刷新（usePageScroll）；key=path+项目+epoch 保证 /strings 与
-             /dialogue 各自实例、切项目重挂载；max 限制缓存内存增长 -->
-        <router-view v-slot="{ Component }">
-          <keep-alive :max="12">
-            <component :is="Component" :key="pageInstanceKey" />
-          </keep-alive>
-        </router-view>
-      </n-layout-content>
-    </n-layout>
+    </header>
 
-    <!-- 底部状态栏：全局「现在正在发生什么」（详情进任务中心） -->
-    <div class="status-bar">
-      <n-space align="center" size="small" wrap>
+    <!-- 内容区：每页 PageShell 自带滚动区；这里不滚动 -->
+    <main class="app-main">
+      <div v-if="runningJob" class="app-progress" :title="runningSummary">
+        <div class="app-progress__bar" :style="{ width: `${Math.round(runningJob.progress * 100)}%` }" />
+      </div>
+      <!-- keep-alive 全页面：切走保留页码/筛选/滚动位置，返回时按当前查询
+           后台刷新（usePageScroll）；key=path+项目+epoch 保证 /strings 与
+           /dialogue 各自实例、切项目重挂载；max 限制缓存内存增长 -->
+      <router-view v-slot="{ Component }">
+        <keep-alive :max="12">
+          <component :is="Component" :key="pageInstanceKey" />
+        </keep-alive>
+      </router-view>
+    </main>
+
+    <!-- 状态栏：全局「现在正在发生什么」（详情进任务中心）；流内一行，不压内容 -->
+    <footer class="app-statusbar">
+      <n-space align="center" size="small" :wrap="false">
         <template v-if="waitingJobs.length">
-          <n-button size="tiny" quaternary type="warning" @click="openFirstWaiting">
-            ⚠ {{ waitingJobs.length }} 个任务等待确认
+          <n-button size="tiny" quaternary type="warning" :render-icon="renderIcon(WarningOutline)"
+                    @click="openFirstWaiting">
+            {{ waitingJobs.length }} 个任务等待确认
           </n-button>
         </template>
         <template v-else-if="activeCount">
           <n-tag size="tiny" type="info">{{ activeCount }} 进行中</n-tag>
-          <n-text depth="3" style="font-size: 12px">{{ runningSummary || '后台运行中' }}</n-text>
+          <n-text depth="3" class="rt-fs12">{{ runningSummary || '后台运行中' }}</n-text>
         </template>
-        <n-text v-else depth="3" style="font-size: 12px">就绪</n-text>
-        <n-button v-if="failedInView.length" size="tiny" quaternary
-                  class="rt-error" @click="openJobsDrawer">
+        <template v-else>
+          <n-text depth="3" class="rt-fs12">就绪</n-text>
+        </template>
+        <n-button v-if="failedInView.length" size="tiny" quaternary class="rt-error"
+                  @click="openJobsDrawer">
           {{ failedInView.length }} 个任务失败
         </n-button>
-        <n-button v-if="session.interruptedJobs" size="tiny" quaternary
-                  class="rt-warning" @click="openJobsDrawer">
+        <n-button v-if="session.interruptedJobs" size="tiny" quaternary class="rt-warning"
+                  @click="openJobsDrawer">
           {{ session.interruptedJobs }} 个任务被中断
         </n-button>
       </n-space>
       <span style="flex: 1" />
-      <n-text depth="3" style="font-size: 11px">Ctrl+J</n-text>
+      <n-text v-if="appVersion" depth="3" class="rt-fs12">v{{ appVersion }}</n-text>
+      <n-text depth="3" class="rt-fs12">Ctrl+J</n-text>
       <n-button size="tiny" quaternary @click="openJobsDrawer">任务中心</n-button>
-    </div>
+    </footer>
+  </div>
 
-    <!-- 任务中心抽屉 -->
-    <jobs-drawer v-model:show="jobsDrawerOpen" />
-  </n-layout>
+  <!-- 任务中心抽屉 -->
+  <jobs-drawer v-model:show="jobsDrawerOpen" />
 
   <!-- 自动重启遮罩（迁移后清理占用文件）：服务恢复后自动刷新页面 -->
   <n-modal :show="restarting" preset="card" title="正在重启服务" style="width: min(400px, 96vw)"
@@ -698,20 +757,164 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-/* 底部状态栏：常驻 26px，全局「现在正在发生什么」 */
-.status-bar {
-  position: fixed;
-  left: 180px;
-  right: 0;
-  bottom: 0;
-  height: 26px;
+/* 外壳：侧栏占满三行；右侧自上而下是顶栏 / 内容区 / 状态栏。
+   全部在流内，没有 fixed 叠放——状态栏不再需要内容区让位。 */
+.app-shell {
+  display: grid;
+  grid-template-columns: var(--rt-sider-w) minmax(0, 1fr);
+  grid-template-rows: var(--rt-header-h) minmax(0, 1fr) var(--rt-statusbar-h);
+  grid-template-areas:
+    'sider header'
+    'sider main'
+    'sider status';
+  height: 100vh;
+  background: var(--rt-surface0);
+}
+.app-shell--collapsed {
+  grid-template-columns: var(--rt-sider-collapsed-w) minmax(0, 1fr);
+}
+
+/* ---- 侧栏 ---- */
+.app-sider {
+  grid-area: sider;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--rt-surface1);
+  border-right: 1px solid var(--rt-border);
+}
+.sider-brand {
+  flex: none;
+  height: var(--rt-header-h);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  font-size: 12px;
-  background: var(--n-color, var(--rt-surface1));
+  gap: var(--rt-space-2);
+  padding: 0 var(--rt-space-3);
+}
+.sider-logo {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--rt-primaryFg);
+  background: linear-gradient(135deg, var(--rt-primaryHover), var(--rt-primaryPressed));
+}
+.sider-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--rt-text1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sider-toggle { margin-left: auto; }
+.app-shell--collapsed .sider-brand {
+  justify-content: center;
+  padding: 0;
+}
+.app-shell--collapsed .sider-toggle { margin-left: 0; }
+.sider-menu {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: var(--rt-space-2) 0;
+}
+
+/* ---- 顶栏 ---- */
+.app-header {
+  grid-area: header;
+  display: flex;
+  align-items: center;
+  gap: var(--rt-space-3);
+  min-width: 0;
+  padding: 0 var(--rt-space-6);
+  background: var(--rt-surface0);
+  border-bottom: 1px solid var(--rt-border);
+}
+.project-btn { flex: none; max-width: 300px; }
+.header-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--rt-space-4);
+  min-width: 0;
+  overflow: hidden;
+}
+.progress-chip {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  margin: 0;
+  border-radius: var(--rt-radius-md);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-size: var(--rt-fs-xs);
+  color: var(--rt-text3);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.progress-chip:hover { background: var(--rt-surface3); }
+.progress-chip__num {
+  color: var(--rt-text2);
+  font-variant-numeric: tabular-nums;
+}
+.progress-chip:hover .progress-chip__num { color: var(--rt-text1); }
+.progress-chip__bar {
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--rt-surface3);
+  overflow: hidden;
+}
+.progress-chip__bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--rt-primary);
+}
+.header-warn { flex: none; cursor: pointer; }
+
+/* ---- 内容区 ---- */
+.app-main {
+  grid-area: main;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+/* 有任务在跑时内容区顶部的全局进度线 */
+.app-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  z-index: var(--rt-z-header);
+}
+.app-progress__bar {
+  height: 100%;
+  background: var(--rt-primary);
+  transition: width 0.3s ease;
+}
+
+/* ---- 状态栏 ---- */
+.app-statusbar {
+  grid-area: status;
+  display: flex;
+  align-items: center;
+  gap: var(--rt-space-2);
+  min-width: 0;
+  padding: 0 var(--rt-space-4);
+  font-size: var(--rt-fs-xs);
+  color: var(--rt-text3);
+  background: var(--rt-surface1);
   border-top: 1px solid var(--rt-border);
-  z-index: 200;
 }
 </style>

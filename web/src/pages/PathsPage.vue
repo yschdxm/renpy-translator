@@ -9,6 +9,7 @@ import { CloudDownloadOutline, FolderOpenOutline, RefreshOutline } from '@vicons
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
 import { nativeReady, pickDirectory } from '../api/native'
 import { useJobTask } from '../composables/useJobTask'
 import { usePageScroll } from '../composables/usePageScroll'
@@ -94,14 +95,17 @@ usePageScroll(refresh)
 </script>
 
 <template>
-  <div style="max-width: 860px">
-    <page-header title="路径配置" help-section="2">
-      <template #actions>
-        <n-button size="small" :render-icon="renderIcon(RefreshOutline)" @click="refresh">
-          刷新
-        </n-button>
-      </template>
-    </page-header>
+  <page-shell>
+    <template #head>
+      <page-header title="路径配置" help-section="2">
+        <template #actions>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
+                    title="刷新" @click="refresh" />
+        </template>
+      </page-header>
+    </template>
+
+    <div class="page-narrow">
 
     <n-card size="small" title="Ren'Py SDK" style="margin-bottom: 16px">
       <n-space vertical>
@@ -163,5 +167,6 @@ usePageScroll(refresh)
         <n-text>正在迁移全部数据，请勿关闭应用...</n-text>
       </n-space>
     </n-modal>
-  </div>
+    </div>
+  </page-shell>
 </template>

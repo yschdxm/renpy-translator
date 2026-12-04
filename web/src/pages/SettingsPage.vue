@@ -10,6 +10,7 @@ import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
 import { usePageScroll } from '../composables/usePageScroll'
 
 const message = useMessage()
@@ -128,23 +129,23 @@ usePageScroll(refresh)
 </script>
 
 <template>
-  <div style="max-width: 860px">
-    <page-header title="模型配置" help-section="1">
-      <template #actions>
-        <n-button size="small" :render-icon="renderIcon(RefreshOutline)" @click="refresh">
-          刷新
-        </n-button>
-      </template>
-    </page-header>
+  <page-shell>
+    <template #head>
+      <page-header title="模型配置" help-section="1">
+        <template #actions>
+          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)"
+                    @click="openCreate">新建配置</n-button>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
+                    title="刷新" @click="refresh" />
+        </template>
+      </page-header>
+    </template>
 
-    <n-space align="center" style="margin-bottom: 10px">
-      <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)"
-                @click="openCreate">新建配置</n-button>
-      <n-text depth="3" style="font-size: 12px">
-        已激活的配置对所有项目全局生效，保存后立即应用。
-        Ren'Py SDK 与数据目录见「路径配置」；AI 编程助手接入见「MCP 接入」。
-      </n-text>
-    </n-space>
+    <div class="page-narrow">
+    <n-text depth="3" class="page-hint">
+      已激活的配置对所有项目全局生效，保存后立即应用。
+      Ren'Py SDK 与数据目录见「路径配置」；AI 编程助手接入见「MCP 接入」。
+    </n-text>
 
     <n-empty v-if="!configs.length" description="暂无模型配置" style="margin: 40px 0" />
 
@@ -241,5 +242,6 @@ usePageScroll(refresh)
         </n-space>
       </template>
     </n-modal>
-  </div>
+    </div>
+  </page-shell>
 </template>

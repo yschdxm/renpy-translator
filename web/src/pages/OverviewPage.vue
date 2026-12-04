@@ -6,6 +6,7 @@ import {
   NButton, NCard, NEmpty, NProgress, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
 import { RefreshOutline } from '@vicons/ionicons5'
@@ -154,13 +155,15 @@ const progressRows = computed(() => {
 </script>
 
 <template>
-  <div>
-    <page-header :title="session.currentProject || '项目概览'">
-      <template #actions>
-        <n-button size="small" :loading="sideLoading" :render-icon="renderIcon(RefreshOutline)"
-                  @click="reload">刷新</n-button>
-      </template>
-    </page-header>
+  <page-shell>
+    <template #head>
+      <page-header :title="session.currentProject || '项目概览'">
+        <template #actions>
+          <n-button size="small" :loading="sideLoading" :render-icon="renderIcon(RefreshOutline)"
+                    title="刷新" @click="reload" />
+        </template>
+      </page-header>
+    </template>
 
     <n-empty v-if="!session.currentProject" description="未打开项目">
       <template #extra>
@@ -236,5 +239,5 @@ const progressRows = computed(() => {
 
     <update-report-dialog v-model:show="reportVisible"
                           :project-name="session.currentProject" />
-  </div>
+  </page-shell>
 </template>

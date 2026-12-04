@@ -8,6 +8,7 @@ import { CopyOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
 import { usePageScroll } from '../composables/usePageScroll'
 
 const message = useMessage()
@@ -86,14 +87,17 @@ usePageScroll(refresh)
 </script>
 
 <template>
-  <div style="max-width: 860px">
-    <page-header title="MCP 接入" help-section="16">
-      <template #actions>
-        <n-button size="small" :render-icon="renderIcon(RefreshOutline)" @click="refresh">
-          刷新
-        </n-button>
-      </template>
-    </page-header>
+  <page-shell>
+    <template #head>
+      <page-header title="MCP 接入" help-section="16">
+        <template #actions>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
+                    title="刷新" @click="refresh" />
+        </template>
+      </page-header>
+    </template>
+
+    <div class="page-narrow">
 
     <n-card size="small">
       <n-space vertical>
@@ -149,5 +153,6 @@ usePageScroll(refresh)
         </n-text>
       </n-space>
     </n-card>
-  </div>
+    </div>
+  </page-shell>
 </template>

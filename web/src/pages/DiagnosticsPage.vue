@@ -11,8 +11,12 @@ import {
   NButton, NEmpty, NSelect, NSpace, NSwitch, NTag, NText, NTooltip,
   useMessage,
 } from 'naive-ui'
+import { RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
-import PageHelp from '../components/PageHelp.vue'
+import { renderIcon } from '../components/icons'
+import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import { usePageScroll } from '../composables/usePageScroll'
 
 interface ApiLogEntry {
@@ -222,27 +226,33 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
 </script>
 
 <template>
-  <div class="diag-page" style="max-width: 1200px">
-    <n-space align="center" style="margin-bottom: 8px" wrap>
-      <h2 style="margin: 0">诊断</h2>
-      <n-space align="center" style="gap: 6px">
-        <n-text depth="3" style="font-size: 12px">API 日志</n-text>
-        <n-switch :value="apiLogOn" size="small" :disabled="envForced"
-                  @update:value="toggleApiLog" />
-      </n-space>
-      <n-tag v-if="envForced" size="small" type="warning">该选项由启动配置强制开启，无法在此处关闭。</n-tag>
-      <n-select v-model:value="taskFilter" size="small" style="width: 140px"
-                :options="taskOptions" />
-      <n-space align="center" style="gap: 6px">
-        <n-switch v-model:value="follow" size="small" />
-        <n-text depth="3" style="font-size: 12px">跟随最新</n-text>
-      </n-space>
-      <n-button size="small" :loading="loading" @click="refresh(false)">刷新</n-button>
-      <page-help style="margin-left: auto" section="14" />
-    </n-space>
+  <page-shell>
+    <template #head>
+      <page-toolbar>
+        <template #title>
+          <page-header title="诊断" help-section="14" />
+        </template>
+        <template #actions>
+          <n-space align="center" style="gap: 6px">
+            <n-text depth="3" class="rt-fs12">API 日志</n-text>
+            <n-switch :value="apiLogOn" size="small" :disabled="envForced"
+                      @update:value="toggleApiLog" />
+          </n-space>
+          <n-tag v-if="envForced" size="small" type="warning">该选项由启动配置强制开启，无法在此处关闭。</n-tag>
+          <n-select v-model:value="taskFilter" size="small" style="width: 140px"
+                    :options="taskOptions" />
+          <n-space align="center" style="gap: 6px">
+            <n-switch v-model:value="follow" size="small" />
+            <n-text depth="3" class="rt-fs12">跟随最新</n-text>
+          </n-space>
+          <n-button size="small" :loading="loading" :render-icon="renderIcon(RefreshOutline)"
+                    title="刷新" @click="refresh(false)" />
+        </template>
+      </page-toolbar>
+    </template>
 
-    <n-text v-if="!apiLogOn && !envForced" depth="3"
-            style="display: block; margin-bottom: 12px; font-size: 12px">
+    <div class="diag-page">
+    <n-text v-if="!apiLogOn && !envForced" depth="3" class="page-hint">
       未开启记录：打开上方开关后记录每次模型调用的完整请求/响应（含剧情文本，
       共享数据时注意隐私），下方调用记录列表显示提示词、返回内容、token 用量与缓存命中情况。
     </n-text>
@@ -342,7 +352,8 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
         </div>
       </div>
     </div>
-  </div>
+    </div>
+  </page-shell>
 </template>
 
 <style scoped>
@@ -350,8 +361,8 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
   position: relative;
   height: 34px;
   margin-bottom: 12px;
-  border: 1px solid var(--n-border-color, var(--rt-border));
-  border-radius: 6px;
+  border: 1px solid var(--rt-border);
+  border-radius: var(--rt-radius-md);
   overflow: hidden;
 }
 .bar {
@@ -367,11 +378,12 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
   opacity: 1;
   outline: 2px solid var(--rt-text1);
 }
-/* 整页固定视口高度：列表与详情两栏各自独立滚动（不再整页滚动） */
+/* 撑满 PageShell 的滚动区：列表与详情两栏各自独立滚动（不再整页滚动） */
 .diag-page {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 84px);   /* 减顶栏52 + 内容区上下内边距32 */
+  height: 100%;
+  min-height: 0;
 }
 .main {
   display: flex;
@@ -384,8 +396,8 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
   flex: 1.2;
   min-width: 0;
   height: 100%;
-  border: 1px solid var(--n-border-color, var(--rt-border));
-  border-radius: 6px;
+  border: 1px solid var(--rt-border);
+  border-radius: var(--rt-radius-md);
   overflow-y: auto;
 }
 .row {
@@ -406,10 +418,10 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
   background: var(--rt-surface1);
 }
 .row.active {
-  background: rgba(99, 226, 183, 0.14);
+  background: var(--rt-primaryBg);
 }
 .row:hover:not(.head) {
-  background: rgba(128, 128, 128, 0.1);
+  background: var(--rt-surface3);
 }
 .c-time { width: 58px; flex: none; font-variant-numeric: tabular-nums; }
 .c-status { width: 48px; flex: none; }
@@ -427,8 +439,8 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
   flex: 1;
   min-width: 0;
   height: 100%;
-  border: 1px solid var(--n-border-color, var(--rt-border));
-  border-radius: 6px;
+  border: 1px solid var(--rt-border);
+  border-radius: var(--rt-radius-md);
   padding: 10px;
   overflow-y: auto;
 }
@@ -443,9 +455,9 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
   padding: 6px 8px;
   font-size: 12px;
   line-height: 1.5;
-  font-family: Consolas, Menlo, monospace;
-  background: rgba(128, 128, 128, 0.1);
-  border-radius: 4px;
+  font-family: var(--rt-font-mono);
+  background: var(--rt-surface1);
+  border-radius: var(--rt-radius-sm);
   overflow-x: auto;
   white-space: pre;
 }

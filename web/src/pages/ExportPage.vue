@@ -8,6 +8,8 @@ import { renderIcon } from '../components/icons'
 import MarkupIssuesDialog from '../components/MarkupIssuesDialog.vue'
 import ProgressLine from '../components/ProgressLine.vue'
 import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import ContextHint from '../components/ContextHint.vue'
 import { useJobsStore } from '../stores/jobs'
 import { useSessionStore } from '../stores/session'
@@ -77,28 +79,35 @@ usePageScroll(load)
 </script>
 
 <template>
-  <div>
-    <n-space align="center" style="width: 100%; margin-bottom: 12px">
-      <page-header title="导出游戏" help-section="11" />
-      <n-popconfirm v-if="untranslated > 0" @positive-click="startExport">
-        <template #trigger>
-          <n-button size="small" type="primary" :render-icon="renderIcon(PlayOutline)">开始导出</n-button>
+  <page-shell>
+    <template #head>
+      <page-toolbar>
+        <template #title>
+          <page-header title="导出游戏" help-section="11" />
         </template>
-        还有 {{ untranslated }} 条未翻译，导出包中这些内容将保持原文。确定导出？
-      </n-popconfirm>
-      <n-button
-        v-else size="small" type="primary"
-        :render-icon="renderIcon(PlayOutline)" @click="startExport"
-      >开始导出</n-button>
-      <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" @click="load">刷新</n-button>
-      <n-button v-if="info" size="small" :render-icon="renderIcon(FolderOpenOutline)" @click="revealExports">
-        打开导出目录
-      </n-button>
-      <n-checkbox
-        v-if="info && info.has_shell" v-model:checked="withShell"
-        style="margin-left: 8px"
-      >带 macOS 应用壳（解压后可双击运行）</n-checkbox>
-    </n-space>
+        <template #actions>
+          <n-popconfirm v-if="untranslated > 0" @positive-click="startExport">
+            <template #trigger>
+              <n-button size="small" type="primary" :render-icon="renderIcon(PlayOutline)">开始导出</n-button>
+            </template>
+            还有 {{ untranslated }} 条未翻译，导出包中这些内容将保持原文。确定导出？
+          </n-popconfirm>
+          <n-button
+            v-else size="small" type="primary"
+            :render-icon="renderIcon(PlayOutline)" @click="startExport"
+          >开始导出</n-button>
+          <n-button v-if="info" size="small" :render-icon="renderIcon(FolderOpenOutline)" @click="revealExports">
+            打开导出目录
+          </n-button>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="load" />
+        </template>
+        <template #meta>
+          <n-checkbox v-if="info && info.has_shell" v-model:checked="withShell">
+            带 macOS 应用壳（解压后可双击运行）
+          </n-checkbox>
+        </template>
+      </page-toolbar>
+    </template>
     <n-text depth="3" style="font-size: 12px">
       导出为 {{ session.currentProject }}-translated.zip（与项目包同目录），解压即可运行
     </n-text>
@@ -168,5 +177,5 @@ usePageScroll(load)
     </n-alert>
 
     <markup-issues-dialog v-model:show="showMarkupDialog" @changed="load" />
-  </div>
+  </page-shell>
 </template>

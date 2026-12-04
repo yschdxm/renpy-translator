@@ -8,7 +8,9 @@ import {
 import { RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
-import PageHelp from '../components/PageHelp.vue'
+import PageHeader from '../components/PageHeader.vue'
+import PageShell from '../components/PageShell.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import { useSessionStore } from '../stores/session'
 import { usePageScroll } from '../composables/usePageScroll'
 
@@ -177,23 +179,28 @@ usePageScroll(load)
 </script>
 
 <template>
-  <div>
-    <n-space align="center" style="width: 100%; margin-bottom: 12px">
-      <h2 style="margin: 0">提示词设置</h2>
-      <page-help style="margin-left: auto" :section="'13'" />
-      <n-popconfirm @positive-click="resetAll">
-        <template #trigger>
-          <n-button size="small" type="error" quaternary
-                    :loading="resettingAll">全部恢复默认</n-button>
+  <page-shell>
+    <template #head>
+      <page-toolbar>
+        <template #title>
+          <page-header title="提示词设置" help-section="13" />
         </template>
-        将清除全部自定义提示词（全局 + 项目覆盖），回到内置默认。确定？
-      </n-popconfirm>
-      <n-button size="small" quaternary
-                :render-icon="renderIcon(RefreshOutline)" @click="load">刷新</n-button>
-      <n-text depth="3" style="font-size: 12px">
-        修改保存后于下次翻译时生效；删除带警告标记的固定内容可能导致模型输出无法识别。
-      </n-text>
-    </n-space>
+        <template #actions>
+          <n-popconfirm @positive-click="resetAll">
+            <template #trigger>
+              <n-button size="small" type="error" quaternary
+                        :loading="resettingAll">全部恢复默认</n-button>
+            </template>
+            将清除全部自定义提示词（全局 + 项目覆盖），回到内置默认。确定？
+          </n-popconfirm>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
+                    title="刷新" @click="load" />
+        </template>
+        <template #meta>
+          修改保存后于下次翻译时生效；删除带警告标记的固定内容可能导致模型输出无法识别。
+        </template>
+      </page-toolbar>
+    </template>
 
     <div style="display: flex; gap: 12px; align-items: flex-start">
       <!-- 左栏：分类清单 -->
@@ -326,5 +333,5 @@ usePageScroll(load)
         <n-empty v-else description="加载中..." />
       </div>
     </div>
-  </div>
+  </page-shell>
 </template>
