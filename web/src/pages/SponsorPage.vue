@@ -7,6 +7,11 @@
  * 这里按实际内容高度取 232。卡片整块盖了一层透明按钮：点击一律走 openUrl 在系统
  * 浏览器打开爱发电主页——WebView2 里 iframe 内的 window.open 不可靠，离线时也不至于
  * 点进一个空框架。嵌入内容需要联网，离线时只显示按钮与说明。
+ *
+ * 安全：这是第三方页面，跑在带 pywebview 原生桥的 WebView 里。iframe 加了
+ * sandbox="allow-scripts allow-same-origin"（不给 allow-top-navigation / allow-popups），
+ * 它无法把顶层窗口导航到自己，也就拿不到桥接口；run.py 侧另外收紧了桥本身
+ * （open_url 只放行 http(s)、open_folder 只打开已存在的目录）。
  */
 import { onMounted, onUnmounted, ref } from 'vue'
 import { NButton, NCard, NIcon, NText } from 'naive-ui'
@@ -52,8 +57,13 @@ onUnmounted(() => {
           在爱发电支持可以留下你想看的功能需求。
         </n-text>
         <div v-if="online" class="leaflet">
+          <!-- 第三方页面跑在特权 WebView（pywebview 桥）里，必须加 sandbox：
+               只给脚本与自身同源，不给 allow-top-navigation / allow-popups / allow-forms——
+               卡片是纯展示，点击由下面的透明按钮统一走 openUrl。否则第三方页面一旦
+               把顶层窗口导航到它自己，就能在顶层拿到 window.pywebview 桥接口。 -->
           <iframe :src="LEAFLET_URL" class="leaflet__frame" width="640" height="232"
-                  scrolling="no" frameborder="0" title="爱发电" />
+                  scrolling="no" frameborder="0" title="爱发电"
+                  sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" />
           <button class="leaflet__overlay" :aria-label="`在浏览器中打开 ${AFDIAN_URL}`"
                   title="在浏览器中打开爱发电主页" @click="openUrl(AFDIAN_URL)" />
         </div>

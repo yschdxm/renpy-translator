@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 from pathlib import Path
@@ -207,6 +208,10 @@ def run_gui(port: int):
             return result[0] if result else None
 
         def open_folder(self, path):
+            # 只打开已存在的目录：前端传的是服务端导出/数据目录，这里是纵深防御——
+            # 万一有页面被诱导调用桥接口，也不至于用它启动可执行文件或 UNC 路径
+            if not path or not os.path.isdir(path):
+                return
             if sys.platform == 'win32':
                 os.startfile(path)  # noqa: S606（本地工具，路径来自服务端导出）
             elif sys.platform == 'darwin':
@@ -216,6 +221,9 @@ def run_gui(port: int):
 
         def open_url(self, url):
             """外部浏览器打开（更新弹窗的下载页等；浏览器模式下前端直接 window.open）"""
+            # 只放行 http(s)：webbrowser.open 会把 file:// 之类直接交给系统处理
+            if urllib.parse.urlsplit(str(url)).scheme not in ('http', 'https'):
+                return
             webbrowser.open(url)
 
         def close_window(self):
