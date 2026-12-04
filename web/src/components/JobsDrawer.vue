@@ -5,11 +5,15 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NDrawer, NEmpty, NIcon, NSpace, NSpin, NTag, NText,
+  NButton, NDrawer, NDrawerContent, NEmpty, NIcon, NSpin, NTag, NText,
   useMessage,
 } from 'naive-ui'
-import { ArrowForwardOutline, SyncOutline, WarningOutline } from '@vicons/ionicons5'
+import {
+  ArrowForwardOutline, RefreshOutline, SyncOutline, WarningOutline,
+} from '@vicons/ionicons5'
 import { api, copyWithFeedback, toastError, toastOk } from '../api/client'
+import { renderIcon } from './icons'
+import ProgressLine from './ProgressLine.vue'
 import { useJobsStore, type JobRecord, type JobView } from '../stores/jobs'
 import { useUploadsStore } from '../stores/uploads'
 import { jobKindMeta, jobReissue } from '../lib/jobMeta'
@@ -131,91 +135,140 @@ async function reissue(r: Row) {
 </script>
 
 <template>
-  <n-drawer :show="props.show" :width="420" placement="right"
+  <n-drawer :show="props.show" :width="460" placement="right"
             @update:show="(v: boolean) => emit('update:show', v)">
-    <n-drawer-content title="任务" closable>
-      <n-space align="center" justify="space-between" style="margin-bottom: 8px">
-        <n-text depth="3" style="font-size: 12px">关闭进度框不会停止任务，历史记录在刷新后仍然保留</n-text>
-        <n-button size="tiny" quaternary :loading="loading" @click="refresh">刷新</n-button>
-      </n-space>
+    <n-drawer-content title="任务中心" closable>
+      <div class="drawer-top">
+        <n-text depth="3" class="rt-fs12">关闭进度框不会停止任务，历史记录在刷新后仍然保留</n-text>
+        <n-button size="tiny" quaternary :loading="loading" :render-icon="renderIcon(RefreshOutline)"
+                  title="刷新" @click="refresh" />
+      </div>
 
       <!-- 等待你确认 -->
       <template v-if="waiting.length">
-        <n-text strong style="display: block; margin: 10px 0 6px">
-          等待你确认（{{ waiting.length }}）
-        </n-text>
-        <div v-for="r in waiting" :key="r.id" class="task-row">
-          <n-tag size="tiny" type="warning"><n-icon><warning-outline /></n-icon></n-tag>
-          <span class="task-label">{{ jobKindMeta(r.kind || '').label || r.label || '任务' }}</span>
-          <n-button size="tiny" type="primary" @click="openDetail(r)">打开确认<n-icon style="margin-left: 4px"><arrow-forward-outline /></n-icon></n-button>
+        <div class="section-title">等待你确认（{{ waiting.length }}）</div>
+        <div v-for="r in waiting" :key="r.id" class="task-row task-row--waiting">
+          <n-tag size="tiny" type="warning">
+            <template #icon><n-icon><warning-outline /></n-icon></template>
+          </n-tag>
+          <div class="task-label">
+            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || r.label || '任务' }}</span>
+            <span v-if="timeOf(r.created_at)" class="task-label__meta">{{ timeOf(r.created_at) }}</span>
+          </div>
+          <n-button size="tiny" type="primary" @click="openDetail(r)">
+            打开确认<n-icon style="margin-left: 4px"><arrow-forward-outline /></n-icon>
+          </n-button>
         </div>
       </template>
 
       <!-- 进行中 -->
       <template v-if="running.length">
-        <n-text strong style="display: block; margin: 10px 0 6px">
-          进行中（{{ running.length }}）
-        </n-text>
+        <div class="section-title">进行中（{{ running.length }}）</div>
         <div v-for="r in running" :key="r.id" class="task-row">
-          <n-tag size="tiny" type="info"><n-icon><sync-outline /></n-icon></n-tag>
-          <span class="task-label">
-            {{ jobKindMeta(r.kind || '').label || r.label || '任务' }}
-            <n-text depth="3" style="font-size: 12px">
-              {{ Math.round((r.progress ?? 0) * 100) }}% · {{ r.stage || '' }}
-            </n-text>
-          </span>
-          <n-button size="tiny" @click="openDetail(r)">详情</n-button>
+          <n-tag size="tiny" type="info">
+            <template #icon><n-icon><sync-outline /></n-icon></template>
+          </n-tag>
+          <div class="task-label">
+            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || r.label || '任务' }}</span>
+            <span class="task-label__meta">
+              {{ Math.round((r.progress ?? 0) * 100) }}%<template v-if="r.stage"> · {{ r.stage }}</template>
+            </span>
+            <progress-line :value="r.progress ?? 0" :show-text="false" :processing="true" />
+          </div>
+          <n-button size="tiny" quaternary @click="openDetail(r)">详情</n-button>
         </div>
       </template>
 
       <!-- 历史（按天） -->
       <template v-for="group in ['today', 'yesterday', 'earlier']" :key="group">
         <template v-if="historyGroups[group].length">
-          <n-text depth="3" style="display: block; margin: 12px 0 6px">
+          <div class="section-title">
             {{ group === 'today' ? '今天' : group === 'yesterday' ? '昨天' : '更早' }}
-          </n-text>
+          </div>
           <div v-for="r in historyGroups[group]" :key="r.id" class="task-row">
             <n-tag size="tiny" :type="statusTag(r.status)">{{ statusText(r.status) }}</n-tag>
-            <span class="task-label">
-              {{ jobKindMeta(r.kind || '').label || r.label || '任务' }}
-              <n-text depth="3" style="font-size: 12px">{{ timeOf(r.created_at) }}</n-text>
-            </span>
-            <n-button size="tiny" quaternary @click="openDetail(r)">详情</n-button>
-            <n-button v-if="jobKindMeta(r.kind || '').route" size="tiny" quaternary
-                      @click="openPage(r)">页面</n-button>
-            <n-button v-if="r.status === 'failed' && r.error" size="tiny" quaternary
-                      @click="copyError(r)">复制</n-button>
-            <n-button v-if="r.status === 'failed' && jobReissue(r.kind || '', api.post)"
-                      size="tiny" quaternary @click="reissue(r)">重发</n-button>
+            <div class="task-label">
+              <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || r.label || '任务' }}</span>
+              <span v-if="timeOf(r.created_at)" class="task-label__meta">{{ timeOf(r.created_at) }}</span>
+            </div>
+            <div class="task-actions">
+              <n-button size="tiny" quaternary @click="openDetail(r)">详情</n-button>
+              <n-button v-if="jobKindMeta(r.kind || '').route" size="tiny" quaternary
+                        @click="openPage(r)">页面</n-button>
+              <n-button v-if="r.status === 'failed' && r.error" size="tiny" quaternary
+                        @click="copyError(r)">复制</n-button>
+              <n-button v-if="r.status === 'failed' && jobReissue(r.kind || '', api.post)"
+                        size="tiny" quaternary @click="reissue(r)">重发</n-button>
+            </div>
           </div>
         </template>
       </template>
 
-      <n-empty v-if="!rows.length && !loading" description="还没有任务记录"
-               style="margin-top: 40px" />
-      <n-spin v-if="loading" style="width: 100%; text-align: center; margin-top: 20px" />
+      <n-empty v-if="!rows.length && !loading" description="还没有任务记录" size="small"
+               style="margin-top: 48px" />
+      <n-spin v-if="loading" style="width: 100%; text-align: center; margin-top: 24px" />
     </n-drawer-content>
   </n-drawer>
 </template>
 
 <style scoped>
+.drawer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rt-space-2);
+  margin-bottom: var(--rt-space-3);
+}
+.section-title {
+  margin: var(--rt-space-4) 0 var(--rt-space-2);
+  font-size: var(--rt-fs-xs);
+  font-weight: 600;
+  color: var(--rt-text3);
+}
+.drawer-top + .section-title { margin-top: 0; }
+/* 行卡片：比抽屉底色深一档，hover 提亮描边 */
 .task-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  gap: var(--rt-space-2);
+  padding: 8px 10px;
+  margin-bottom: 6px;
   border: 1px solid var(--rt-border);
   border-radius: var(--rt-radius-md);
-  margin-bottom: 6px;
-  font-size: 13px;
+  background: var(--rt-surface0);
+  font-size: var(--rt-fs-sm);
+  transition: border-color 0.15s ease;
+}
+.task-row:hover { border-color: var(--rt-borderStrong); }
+/* 等待确认：整行用警告底，一眼可辨 */
+.task-row--waiting {
+  background: var(--rt-warningBg);
+  border-color: transparent;
 }
 .task-label {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+  gap: 2px;
+}
+.task-label__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.task-label__meta {
+  font-size: var(--rt-fs-xs);
+  color: var(--rt-text3);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.task-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 </style>
