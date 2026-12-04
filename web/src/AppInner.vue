@@ -4,7 +4,7 @@
  * 骨架是流式 CSS Grid：侧栏 | 顶栏 / 内容区 / 状态栏，全部占位、没有 fixed
  * 叠放——状态栏不再压内容区，页面滚动区由各页 PageShell 自己提供。
  */
-import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NBadge, NButton, NDropdown, NEllipsis, NIcon, NMenu, NModal, NSpace, NSwitch,
@@ -71,55 +71,68 @@ function toggleSider() {
   try { localStorage.setItem(SIDER_KEY, siderCollapsed.value ? '1' : '0') } catch { /* 忽略 */ }
 }
 
+/** 菜单项（extra 传右侧标记，如「实验」/「未配置」） */
+function nav(label: string, key: string, icon: object, extra?: MenuOption['extra']): MenuOption {
+  return { label, key, icon: renderIcon(icon), extra }
+}
+
 /** 无项目时流程组退化为单个「项目库」入口 */
 const menuOptions = computed<MenuOption[]>(() => {
   const hasProject = !!session.currentProject
   const flowChildren: MenuOption[] = hasProject
     ? [
-        { label: '概览', key: '/overview', icon: renderIcon(GridOutline) },
-        { label: '人名与角色', key: '/names', icon: renderIcon(PeopleOutline) },
-        { label: 'UI 字符串', key: '/strings', icon: renderIcon(TextOutline) },
-        { label: '对话', key: '/dialogue', icon: renderIcon(ChatbubblesOutline) },
-        { label: '术语表', key: '/glossary', icon: renderIcon(BookOutline) },
-        { label: '导出游戏', key: '/export', icon: renderIcon(DownloadOutline) },
-        { label: '定时任务', key: '/schedule', icon: renderIcon(TimeOutline) },
+        nav('概览', '/overview', GridOutline),
+        nav('人名与角色', '/names', PeopleOutline),
+        nav('UI 字符串', '/strings', TextOutline),
+        nav('对话', '/dialogue', ChatbubblesOutline),
+        nav('术语表', '/glossary', BookOutline),
+        nav('导出游戏', '/export', DownloadOutline),
+        nav('定时任务', '/schedule', TimeOutline),
       ]
-    : [{ label: '项目库', key: '/projects', icon: renderIcon(FolderOpenOutline) }]
+    : [nav('项目库', '/projects', FolderOpenOutline)]
   const groups: MenuOption[] = [
     { type: 'group', key: 'g-flow', label: '流程', children: flowChildren },
   ]
   if (hasProject) {
     groups.push({
       type: 'group', key: 'g-analysis', label: '分析', children: [
-        { label: '剧情分支图', key: '/story-graph', extra: '实验', icon: renderIcon(GitBranchOutline) },
-        { label: '人物关系图谱', key: '/relations', extra: '实验', icon: renderIcon(ShareSocialOutline) },
+        nav('剧情分支图', '/story-graph', GitBranchOutline, '实验'),
+        nav('人物关系图谱', '/relations', ShareSocialOutline, '实验'),
       ],
     })
   }
   groups.push({
     type: 'group', key: 'g-settings', label: '设置', children: [
-      {
-        label: '模型配置', key: '/settings', icon: renderIcon(SparklesOutline),
-        // 未配置 = 提示标（可点击性由主操作禁用+本页入口承担）
-        extra: session.hasTranslator ? undefined
-          : () => h(NTag, { size: 'tiny', type: 'warning' }, () => '未配置'),
-      },
-      { label: '路径配置', key: '/paths', icon: renderIcon(FolderOutline) },
-      { label: 'MCP 接入', key: '/mcp-access', icon: renderIcon(ExtensionPuzzleOutline) },
-      { label: '提示词设置', key: '/prompts', icon: renderIcon(DocumentTextOutline) },
-      { label: '诊断', key: '/diagnostics', icon: renderIcon(PulseOutline) },
+      // 未配置 = 提示标（可点击性由主操作禁用+本页入口承担）
+      nav('模型配置', '/settings', SparklesOutline, session.hasTranslator ? undefined
+        : () => h(NTag, { size: 'tiny', type: 'warning' }, () => '未配置')),
+      nav('路径配置', '/paths', FolderOutline),
+      nav('MCP 接入', '/mcp-access', ExtensionPuzzleOutline),
+      nav('提示词设置', '/prompts', DocumentTextOutline),
+      nav('诊断', '/diagnostics', PulseOutline),
     ],
   })
   // 支持：与项目无关的独立入口（无项目时也可见）
   groups.push({
     type: 'group', key: 'g-support', label: '支持', children: [
-      { label: '赞助开发', key: '/sponsor', icon: renderIcon(HeartOutline) },
+      nav('赞助开发', '/sponsor', HeartOutline),
     ],
   })
   return groups
 })
 
 const activeKey = computed(() => route.path)
+
+/** 折叠态给菜单项补原生 title（悬停显示名称）。
+ *  naive 自带的折叠提示只对 root 项生效，分组里的项拿不到，这里补一层。 */
+watch([siderCollapsed, menuOptions], async () => {
+  await nextTick()
+  document.querySelectorAll<HTMLElement>('.app-sider .n-menu-item-content').forEach((el) => {
+    const label = el.querySelector('.n-menu-item-content-header')?.textContent?.trim()
+    if (siderCollapsed.value && label) el.title = label
+    else el.removeAttribute('title')
+  })
+}, { immediate: true })
 
 // ---- 顶栏：项目上下文（切换/新建/导入/管理/关闭全收进下拉） ----
 const projectMenuOptions = computed<DropdownOption[]>(() => {
@@ -535,12 +548,6 @@ onUnmounted(() => {
       <div class="sider-brand">
         <span class="sider-logo" aria-hidden="true">R</span>
         <span v-show="!siderCollapsed" class="sider-name">Ren'Py 翻译工具</span>
-        <n-button quaternary size="tiny" class="sider-toggle"
-                  :title="siderCollapsed ? '展开侧栏' : '收起侧栏'" @click="toggleSider">
-          <template #icon>
-            <n-icon><chevron-forward-outline v-if="siderCollapsed" /><chevron-back-outline v-else /></n-icon>
-          </template>
-        </n-button>
       </div>
       <div class="sider-menu">
         <n-menu
@@ -548,6 +555,16 @@ onUnmounted(() => {
           :collapsed="siderCollapsed" :collapsed-width="64" :collapsed-icon-size="20"
           @update:value="onMenu"
         />
+      </div>
+      <!-- 折叠开关放底部：折叠态品牌区只留居中的 logo，不再挤两个控件 -->
+      <div class="sider-foot">
+        <n-button quaternary size="small" class="sider-toggle"
+                  :title="siderCollapsed ? '展开侧栏' : '收起侧栏'" @click="toggleSider">
+          <template #icon>
+            <n-icon><chevron-forward-outline v-if="siderCollapsed" /><chevron-back-outline v-else /></n-icon>
+          </template>
+          <template v-if="!siderCollapsed">收起侧栏</template>
+        </n-button>
       </div>
     </aside>
 
@@ -821,18 +838,49 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.sider-toggle { margin-left: auto; }
 .app-shell--collapsed .sider-brand {
   justify-content: center;
   padding: 0;
 }
-.app-shell--collapsed .sider-toggle { margin-left: 0; }
 .sider-menu {
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   padding: var(--rt-space-2) 0;
+}
+.sider-foot {
+  flex: none;
+  display: flex;
+  padding: var(--rt-space-2);
+  border-top: 1px solid var(--rt-border);
+}
+.sider-toggle { flex: 1; }
+.app-shell--collapsed .sider-toggle { flex: none; margin: 0 auto; }
+
+/* 折叠态修正：naive 按 (折叠宽-图标宽)/2 算左内边距，分组内的项还会再加一层
+   缩进（indent/2），图标因此偏右 16px，窄侧栏里会被裁掉。改为整行居中。 */
+.app-sider :deep(.n-menu--collapsed .n-menu-item-content) {
+  display: flex;
+  justify-content: center;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+.app-sider :deep(.n-menu--collapsed .n-menu-item-content__icon) {
+  margin-right: 0 !important;
+}
+.app-sider :deep(.n-menu--collapsed .n-menu-item-content-header),
+.app-sider :deep(.n-menu--collapsed .n-menu-item-content__extra) {
+  display: none;
+}
+/* 分组标题在折叠态改成分隔线（保留分组感，不占一整行文字） */
+.app-sider :deep(.n-menu--collapsed .n-menu-item-group-title) {
+  height: 1px;
+  margin: var(--rt-space-2) 14px;
+  padding: 0 !important;
+  font-size: 0;
+  background: var(--rt-border);
+  overflow: hidden;
 }
 
 /* ---- 顶栏 ---- */
