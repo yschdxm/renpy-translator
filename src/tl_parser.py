@@ -44,6 +44,41 @@ def parse_translation_files(tl_dir, game_dir: str, logger=None) -> dict:
     return {'dialogues': dialogues, 'ui_texts': ui_texts}
 
 
+def _parse_comment_anchor(comment_text: str):
+    """注释文本 → (character, text) 锚点；不可解析返回 None（占位用）"""
+    char_match = re.match(
+        r'^(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
+        r'(?:\s+(?:[\w-]+|@\s*[\w-]+))*'
+        r'\s+"((?:[^"\\]|\\.)*)"', comment_text)
+    narration_match = re.match(r'^"((?:[^"\\]|\\.)*)"', comment_text)
+    if char_match:
+        character = (char_match.group(1)
+                     or char_match.group(2).split('.')[0].split('[')[0])
+        text = char_match.group(3).replace('\\"', '"')
+    elif narration_match:
+        character = ''
+        text = narration_match.group(1).replace('\\"', '"')
+    else:
+        return None
+    if not text or text == '""':
+        return None
+    return (character, text)
+
+
+def _parse_stmt_trans(code_line: str) -> str:
+    """语句行（重放行）→ 译文文本；解析不出返回空串"""
+    code_char = re.match(
+        r'^\s*(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
+        r'(?:\s+(?:[\w-]+|@\s*[\w-]+))*'
+        r'\s+"((?:[^"\\]|\\.)*)', code_line)
+    code_narr = re.match(r'^\s*"((?:[^"\\]|\\.)*)"', code_line)
+    if code_char:
+        return code_char.group(3).replace('\\"', '"')
+    if code_narr:
+        return code_narr.group(1).replace('\\"', '"')
+    return ''
+
+
 def _parse_dialogue_blocks(lines, tl_file, game_path, dialogues, ui_texts):
     """解析对话格式的翻译块，提取 label 归属"""
     # tl 目录镜像源脚本结构：tl/<语言>/<源脚本相对路径>。从路径里的
@@ -90,70 +125,54 @@ def _parse_dialogue_blocks(lines, tl_file, game_path, dialogues, ui_texts):
             comment_text = comment_match.group(1).strip()
             if not comment_text:
                 continue
-            # 说话人可以是带点表达式（如 mc.name "..."，Lab Rats 2 主角
-            # 台词全用这种形式，占其台词量两成）、字符串字面量
-            # （"Janitor" "..."，动态角色名）或下标（the_group[0]），
-            # 不能只认 \w+；说话人后可挂数个图像属性词（Ren'Py 6.12.1+
-            # 的 say 属性：e happy / e @ vhappy / e -annoyed /
-            # Mikko serious arms-sides——Dawn Chorus 三成台词是该形态，
-            # 漏则整条跳过），属性段非捕获以保持组号、且不写 -? 前缀
-            # （[\w-] 已含连字符，重叠会造成 2^n 回溯 ReDoS）；台词串到
-            # 第一个未转义引号截止——行尾参数
-            # （say 变体如 "..." (what_color="#8c8")）里的引号不能混进
-            # 译文原文
-            char_match = re.match(
-                r'^(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
-                r'(?:\s+(?:[\w-]+|@\s*[\w-]+))*'
-                r'\s+"((?:[^"\\]|\\.)*)"', comment_text)
-            narration_match = re.match(r'^"((?:[^"\\]|\\.)*)"', comment_text)
-            if char_match:
-                # 归一：mc.name / the_person.title（属性求值为说话名）与
-                # the_group[0]（下标）的说话人本体都是根变量；引号说话人
-                # 去掉引号。角色表与头像、中文名映射都按纯标识符匹配
-                character = (char_match.group(1)
-                             or char_match.group(2).split('.')[0].split('[')[0])
-                text = char_match.group(3).replace('\\"', '"')
-            elif narration_match:
-                character = ''
-                text = narration_match.group(1).replace('\\"', '"')
-            else:
-                continue
-            if not text or text == '""':
-                if i < len(lines):
-                    i += 1
-                continue
-            # 下一行是代码行：SDK 生成的未翻译模板里它与注释原文一致，
-            # 官方中文（保留官中）文件里它是译文——两种都解析，按与原文
-            # 是否相同判定已译（说话人/引号形式与注释同一套正则）
-            trans_text = ''
-            if i < len(lines):
-                code_line = lines[i]
-                i += 1
-                code_char = re.match(
-                    r'^\s*(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
-                    r'(?:\s+(?:[\w-]+|@\s*[\w-]+))*'
-                    r'\s+"((?:[^"\\]|\\.)*)', code_line)
-                code_narr = re.match(r'^\s*"((?:[^"\\]|\\.)*)"', code_line)
-                if code_char:
-                    trans_text = code_char.group(3).replace('\\"', '"')
-                elif code_narr:
-                    trans_text = code_narr.group(1).replace('\\"', '"')
-            is_translated = bool(trans_text) and trans_text != text
+            # 多语句 translate 块：注释序列在前、语句序列在后，第 N 条
+            # 注释对应第 N 条语句（Ren'Py SDK 排布），位置配对入库。
+            # 旧逻辑假设「注释的代码行是紧随下一行」——多语句块丢条目
+            # （2 语句块丢第二条），3+ 语句块把首句英文错配成尾句译文
+            # （is_translated=1 的错误内容直接进游戏）
+            cmts = []   # [(character, text) | None]，None 为占位保持对齐
+            j = i - 1   # 当前注释行
+            while j < len(lines):
+                l2 = lines[j].rstrip()
+                m2 = re.match(r'^\s*#\s*(.*)', l2)
+                if not m2:
+                    break
+                if re.match(r'^\s*#\s+game/', l2):
+                    break   # 位置注释留给主循环更新行号
+                cmts.append(_parse_comment_anchor(m2.group(1).strip()))
+                j += 1
+            stmts = []   # [trans_text | None]
+            k = j
+            while k < len(lines):
+                st = lines[k].strip()
+                if (not st or st.startswith('#')
+                        or re.match(r'^translate\s', st)):
+                    break
+                stmts.append(_parse_stmt_trans(lines[k]) or None)
+                k += 1
+            for idx, anchor in enumerate(cmts):
+                if anchor is None:
+                    continue
+                character, text = anchor
+                trans_text = stmts[idx] if idx < len(stmts) and stmts[idx] else ''
+                is_translated = bool(trans_text) and trans_text != text
 
-            full_path = str(game_path / 'game' / current_file)
-            entry = {
-                'file_path': full_path, 'line_number': current_line_no,
-                'label': current_label,
-                'character': character, 'original_text': text,
-                'translated_text': trans_text if is_translated else '',
-                'is_translated': is_translated,
-            }
-            # 只按文件名判断是否为界面文本文件，避免目录名（如 *_screens/）误判
-            file_name = current_file.replace('\\', '/').rsplit('/', 1)[-1]
-            if _is_ui_file(file_name):
-                ui_texts.append(entry)
-            else:
-                dialogues.append(entry)
+                full_path = str(game_path / 'game' / current_file)
+                entry = {
+                    'file_path': full_path, 'line_number': current_line_no,
+                    'label': current_label,
+                    'character': character, 'original_text': text,
+                    'translated_text': trans_text if is_translated else '',
+                    'is_translated': is_translated,
+                }
+                # 只按文件名判断是否为界面文本文件，避免目录名（如 *_screens/）误判
+                file_name = current_file.replace('\\', '/').rsplit('/', 1)[-1]
+                if _is_ui_file(file_name):
+                    ui_texts.append(entry)
+                else:
+                    dialogues.append(entry)
+            i = k
+            continue
 
 
 def _is_ui_file(file_name: str) -> bool:

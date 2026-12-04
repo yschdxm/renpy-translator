@@ -311,3 +311,46 @@ def test_strings_new_same_as_old_untranslated(tmp_path):
              if u['original_text'] == 'Click to play the video.')
     assert u['is_translated'] is False
     assert u['translated_text'] == ''
+
+
+# ---- 多语句 translate 块（注释序列 + 语句序列位置配对） ----
+
+MULTI_STMT_TL = '''\
+translate chinese multi_12345678:
+
+    # game/scripts/foo.rpy:30
+    # e "First."
+    # e "Second."
+    e "First."
+    e "Second."
+
+# game/scripts/foo.rpy:40
+    # e "One."
+    # e "Two."
+    # e "Three."
+    e "One."
+    e "Two."
+    e "Three."
+'''
+
+
+def test_multi_statement_block_import(tmp_path):
+    """多语句块按位置一一配对入库。
+
+    Ren'Py SDK 的多语句块排布是注释全部在前、语句全部在后。旧解析
+    假设「注释的代码行是紧随下一行」：2 语句块丢第二条；3 语句块把
+    第一句的英文当第三条的「译文」错配入库（is_translated=1 的错误
+    内容，导出时写进游戏）。"""
+    tl_dir = tmp_path / 'game' / 'tl' / 'chinese' / 'scripts'
+    tl_dir.mkdir(parents=True)
+    (tl_dir / 'foo.rpy').write_text(MULTI_STMT_TL, encoding='utf-8')
+    result = parse_translation_files(
+        tmp_path / 'game' / 'tl' / 'chinese', tmp_path)
+    by_orig = {d['original_text']: d for d in result['dialogues']}
+    # 2 语句块：两条都入库
+    assert 'First.' in by_orig and 'Second.' in by_orig
+    # 3 语句块：三条都入库，且不得错配「已译」
+    for orig in ('One.', 'Two.', 'Three.'):
+        assert orig in by_orig, f'{orig} 丢失'
+        assert not by_orig[orig]['is_translated'], \
+            f'{orig!r} 被错配为已译: {by_orig[orig]["translated_text"]!r}'

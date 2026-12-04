@@ -33,9 +33,16 @@ _ERR_RE = re.compile(r'File "([^"]+\.rpy)", line (\d+)[,:]?\s*(.*)')
 _OLD_RE = re.compile(r'^\s*old\s+"(.*)"\s*$')
 # 对话注释行：说话人可为 0..N 个 token（普通词/带点/下标/连字符属性/
 # @ 临时属性——图像属性 say 如 `# Mc terrified "..."`，Ren'Py 6.12.1+），
-# 只跳过不捕获，组 1 恒为原文
+# 只跳过不捕获；引号说话人（`# "Janitor" "text"`）及其后属性词
+# （`# "Janitor" happy "text"`）同样跳过不捕获，组 1 恒为原文。
+# 文本到第一个未转义引号截止（对齐 tl_parser 627ee82）：贪婪 `"(.*)"`
+# 会把行尾 say 参数（`"..." (color="#487269")`）里的引号吞进原文、也会
+# 把引号说话人的 who 并进文本；不锚定行尾，尾参天然留在匹配之外
+# （定位只要原文正确，无需保留尾参）
 _COMMENT_STR_RE = re.compile(
-    r'^\s*#\s+(?:(?:[\w.\[\]-]+|@\s*[\w.\[\]-]+)\s+)*"(.*)"\s*$')
+    r'^\s*#\s+(?:(?:[\w.\[\]-]+|@\s*[\w.\[\]-]+)\s+)*'
+    r'(?:"(?:[^"\\]|\\.)*"(?:\s+(?:[\w-]+|@\s*[\w-]+))*\s+)?'
+    r'"((?:[^"\\]|\\.)*)"')
 _PATH_COMMENT_RE = re.compile(r'^\s*#\s*(game/|[\w./-]+\.rpym?:\d+)')
 
 # 提示词模板在 prompt_store（export.fix，可自定义）
@@ -295,15 +302,58 @@ class ExportHealer:
             await loop.run_in_executor(
                 None, self.exporter._fill_strings, tl_dir,
                 translation_dict, None)
+            # 重填路径的解析异常同样必须报告（否则静默落进最终包）
+            await loop.run_in_executor(
+                None, self.exporter._report_extract_miss, log)
         return fixed_any
 
     def _locate_entry(self, tl_file: Path, err_line: int):
-        """从报错行向上定位出错条目，返回 ('dialogue'|'ui', 原文) 或 None"""
+        """从报错行定位出错条目，返回 ('dialogue'|'ui', 原文) 或 None
+
+        多语句块（注释序列在前、语句序列在后）按位置映射到对应注释——
+        向上找最近注释会把任何语句的报错都映射到最后一条注释的原文，
+        自愈会修/清空无辜条目；单条目形态即 1:1 特例。块外退化为向上
+        找最近注释/old。
+        """
         try:
             lines = tl_file.read_text(encoding='utf-8', errors='ignore').split('\n')
         except OSError:
             return None
         start = min(err_line - 1, len(lines) - 1)
+
+        # 报错行在语句序列内（非空非注释行）→ 位置配对
+        if 0 <= start < len(lines) and lines[start].strip() \
+                and not lines[start].lstrip().startswith('#'):
+            s_start = start
+            while s_start - 1 >= 0:
+                prev = lines[s_start - 1]
+                if prev.strip() and not prev.lstrip().startswith('#'):
+                    s_start -= 1
+                else:
+                    break
+            cmts = []
+            j = s_start - 1
+            while j >= 0:
+                lj = lines[j]
+                if not lj.strip():
+                    break   # 空行打断：不得跨块收集
+                if _PATH_COMMENT_RE.match(lj):
+                    break   # 位置注释打断
+                if re.match(r'^\s*#', lj):
+                    # 非台词语句注释（# show e happy / # nvl clear）留
+                    # 占位保持位置对齐，与 game_export._handle、tl_parser
+                    # 的收集纪律一致——遇非台词注释即停会让后续注释漏收、
+                    # 位置错位（报错在首句却定位到末句）
+                    m = _COMMENT_STR_RE.match(lj)
+                    cmts.append(m.group(1).replace('\\"', '"') if m else None)
+                    j -= 1
+                    continue
+                break   # 非注释行（translate 行等）打断
+            cmts.reverse()
+            idx = start - s_start
+            if idx < len(cmts) and cmts[idx] is not None:
+                return 'dialogue', cmts[idx]
+
         for i in range(start, max(start - 15, -1), -1):
             line = lines[i]
             m = _OLD_RE.match(line)

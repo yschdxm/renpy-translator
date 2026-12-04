@@ -63,6 +63,54 @@ def extract_interps(text: str) -> set:
     return out
 
 
+def strip_tflag(text: str) -> str:
+    """移除插值旗标链中的 t 旗标（add_tflag 的逆，键归一用）
+
+    栈式扫描（与 add_tflag 对称）：只处理最外层 [...]表达式的尾部旗标
+    链——[names[0]!t] → [names[0]]、[mc.stats["str"]!t] →
+    [mc.stats["str"]]、[d[_return][0]!t] → [d[_return][0]]，嵌套组内部
+    原样（[^\[\]] 类正则处理不了嵌套，最外层 !t 剥不掉会让 check_pair
+    对正确译文报「丢失+新增插值」双重误报）。无括号输入视为表达式体
+    （extract_interps 的输出，check_pair 归一用）剥尾旗标；字面标点
+    不动：'Really!' 的尾 ! 不是旗标（旗标需非空字母），误剥会把
+    fallback 查库键改成另一条目（'Really!' → 'Really' 张冠李戴）。
+    [[ 字面转义与未闭合尾部不动；格式规格（[x:.1f]）无旗标不动。
+    """
+    def _strip_expr_tail(expr: str) -> str:
+        m = re.search(r'!([a-z?]+)$', expr)
+        if not m:
+            return expr
+        flags = m.group(1).replace('t', '')
+        return expr[:m.start()] + (('!' + flags) if flags else '')
+
+    if '[' not in text:
+        return _strip_expr_tail(text)
+
+    t = _strip_escapes(text)
+    depth = 0
+    start = -1
+    edits = []   # (组内起, 组内止, 新表达式)——只动最外层组
+    for i, ch in enumerate(t):
+        if ch == '[':
+            if depth == 0:
+                start = i
+            depth += 1
+        elif ch == ']' and depth > 0:
+            depth -= 1
+            if depth == 0 and start >= 0:
+                expr = t[start + 1:i]
+                new_expr = _strip_expr_tail(expr)
+                if new_expr != expr:
+                    edits.append((start + 1, i, new_expr))
+                start = -1
+    for s, e, ne in reversed(edits):
+        t = t[:s] + ne + t[e:]
+    # 表达式体场景（extract_interps 输出，如 d[_return][0]!t）：旗标在
+    # 整个字符串末尾而非 [...] 组内——组内剥离后再剥一次字符串尾部
+    t = _strip_expr_tail(t)
+    return t.replace('\x00', '[[').replace('\x01', '{{')
+
+
 def add_tflag(text: str) -> str:
     """给文本里每个最外层插值补 !t 旗标（值通道翻译）
 
@@ -182,12 +230,17 @@ def check_pair(original: str, translation: str) -> list:
         problems.append('译文存在未闭合的 {（没有配对的 }）。'
                         '字面花括号必须写成 {{')
 
-    lost_i = extract_interps(original) - extract_interps(translation)
+    # 旗标归一（!t 值通道键对齐）：[x!t] 与 [x] 是同一表达式——tl 的
+    # old 行被值通道清扫补过 !t，库译文保持源码形态，一致性比较必须
+    # 忽略旗标差异，否则正确译文被误判「丢失插值」而拦回英文
+    o_i = {strip_tflag(e) for e in extract_interps(original)}
+    t_i = {strip_tflag(e) for e in extract_interps(translation)}
+    lost_i = o_i - t_i
     if lost_i:
         problems.append('译文丢失了原文的插值表达式 '
                         f'{_fmt(sorted(lost_i), "[", "]")}——必须原样保留，'
                         '不要翻译、不要改名、不要删除')
-    new_i = extract_interps(translation) - extract_interps(original)
+    new_i = t_i - o_i
     if new_i:
         problems.append('译文出现了原文没有的插值表达式 '
                         f'{_fmt(sorted(new_i), "[", "]")}——禁止添加或改写，'

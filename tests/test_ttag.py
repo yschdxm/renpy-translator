@@ -314,3 +314,38 @@ def test_tooltip_entries_skip_translation_without_marker(tmp_path):
     td = {'Full caption (tooltip) tip text': '没有标记的译文'}
     n = ex._add_tooltip_title_entries(tl, td)
     assert n == 0
+
+
+def test_tooltip_skips_tflag_variant_keys(tmp_path):
+    """build_translation_dict 注入的 !t 变体键不得重复派生 tooltip 条目"""
+    out, sub = _mk_sweep_export(tmp_path)
+    tl = sub / 'tl' / 'chinese'
+    tl.mkdir(parents=True)
+    ex = object.__new__(GameExporter)
+    ex._tflag_variant_keys = {'Store (tooltip) Buy [item!t]'}  # 注入的变体
+    td = {
+        'Store (tooltip) Buy [item]': '商店 (tooltip) 购买[item]',
+        'Store (tooltip) Buy [item!t]': '商店 (tooltip) 购买[item!t]',  # 变体键
+    }
+    n = ex._add_tooltip_title_entries(tl, td)
+    # 只从原键派生 2 条（title + tip），变体键不派生
+    assert n == 2
+    zz = (tl / 'zz_embedded.rpy').read_text(encoding='utf-8')
+    # 拆分在 ' (tooltip)' 处（分隔符含前导空格），tip 部分带前导空格
+    assert 'old " Buy [item]"' in zz
+    assert 'old " Buy [item!t]"' not in zz
+    assert 'old "Buy [item!t]"' not in zz
+
+
+def test_tooltip_keeps_source_authored_tflag(tmp_path):
+    """源码原文本就带 !t 的键（不在注入集合）不得被判成变体跳过派生"""
+    out, sub = _mk_sweep_export(tmp_path)
+    tl = sub / 'tl' / 'chinese'
+    tl.mkdir(parents=True)
+    ex = object.__new__(GameExporter)
+    ex._tflag_variant_keys = set()
+    td = {'Store (tooltip) Buy [item!t]': '商店 (tooltip) 购买[item!t]'}
+    n = ex._add_tooltip_title_entries(tl, td)
+    assert n == 2
+    zz = (tl / 'zz_embedded.rpy').read_text(encoding='utf-8')
+    assert 'old " Buy [item!t]"' in zz

@@ -144,6 +144,30 @@ def test_locate_attribute_say_entry(tmp_path):
     assert entry == ('dialogue', 'Actual axe')
 
 
+TL_TAIL_ARGS = '''# game/script.rpy:80
+translate chinese start_tail:
+    # nvl_d_unknown "Took you long enough." (color="#487269")
+    nvl_d_unknown "你可算来了。 [broken" (color="#487269")
+
+# game/script.rpy:85
+translate chinese start_quoted:
+    # "Janitor" "They left with it." (color="#123")
+    "Janitor" "他们带着它走了。 [bad" (color="#123")
+'''
+
+
+def test_locate_tail_args_entry(tmp_path):
+    """行尾参数注释行（# who "text" (color="...")）能定位到正确原文。
+
+    旧正则文本组贪婪 + \s*$ 锚定：尾参行整行不匹配、定位失败静默
+    跳过自愈；贪婪还会把引号说话人的 who 并进文本。"""
+    tl_file = tmp_path / 'tail.rpy'
+    tl_file.write_text(TL_TAIL_ARGS, encoding='utf-8')
+    h = ExportHealer.__new__(ExportHealer)
+    assert h._locate_entry(tl_file, 4) == ('dialogue', 'Took you long enough.')
+    assert h._locate_entry(tl_file, 9) == ('dialogue', 'They left with it.')
+
+
 # ---- 4. tl 条目对照内嵌标记库 ----
 
 MARKED = [
@@ -166,3 +190,70 @@ def test_match_embedded_miss():
 
 def test_match_embedded_none():
     assert ExportHealer._match_embedded(None, MARKED) is None
+
+
+def test_locate_quoted_speaker_with_attrs(tmp_path):
+    """引号说话人 + 属性词 + 文本（# "Janitor" happy "text"）定位文本而非 who"""
+    tl_file = tmp_path / 'qa.rpy'
+    tl_file.write_text(
+        '# game/script.rpy:90\n'
+        'translate chinese start_q:\n'
+        '    # "Janitor" happy "Sweeping the yard."\n'
+        '    "Janitor" happy "正在打扫院子。 [x"\n', encoding='utf-8')
+    h = ExportHealer.__new__(ExportHealer)
+    assert h._locate_entry(tl_file, 4) == ('dialogue', 'Sweeping the yard.')
+
+
+def test_locate_tail_nested_parens(tmp_path):
+    """尾参括号体内嵌括号的注释行仍能定位"""
+    tl_file = tmp_path / 'np.rpy'
+    tl_file.write_text(
+        '# game/script.rpy:95\n'
+        'translate chinese start_n:\n'
+        '    # "He waited." (at_transform=dissolve(0.5))\n'
+        '    "他等待着。 [y"\n', encoding='utf-8')
+    h = ExportHealer.__new__(ExportHealer)
+    assert h._locate_entry(tl_file, 4) == ('dialogue', 'He waited.')
+
+
+def test_locate_multi_statement_block(tmp_path):
+    """多语句块（注释序列+语句序列）报错行按位置定位到对应注释。
+
+    注释全在前的排布下，向上找最近注释会把任何语句的报错都映射到
+    最后一条注释的原文——自愈会修/清空无辜条目。"""
+    tl_file = tmp_path / 'ms.rpy'
+    tl_file.write_text(
+        '# game/script.rpy:50\n'
+        'translate chinese start_ms:\n'
+        '    # e "First."\n'
+        '    # e "Second."\n'
+        '    # e "Third."\n'
+        '    e "第一句。 [x"\n'
+        '    e "Second."\n'
+        '    e "Third."\n', encoding='utf-8')
+    h = ExportHealer.__new__(ExportHealer)
+    # 报错在第 6 行（语句序列第 1 条）→ 注释序列第 1 条
+    assert h._locate_entry(tl_file, 6) == ('dialogue', 'First.')
+    # 报错在第 7 行（语句序列第 2 条）→ 注释序列第 2 条
+    assert h._locate_entry(tl_file, 7) == ('dialogue', 'Second.')
+    # 报错在第 8 行（语句序列第 3 条）→ 注释序列第 3 条
+    assert h._locate_entry(tl_file, 8) == ('dialogue', 'Third.')
+
+
+def test_locate_non_say_comment_in_block(tmp_path):
+    """块内混有非台词语句注释（# show e happy / # nvl clear）时按位置
+    对齐——收集遇非台词注释即停会让后续注释漏收、位置错位（实测：
+    报错在首句却定位到末句）。"""
+    tl_file = tmp_path / 'mixed.rpy'
+    tl_file.write_text(
+        'translate chinese start_abc:\n'
+        '\n'
+        '    # e "Hello"\n'
+        '    # show e happy\n'
+        '    # e "Bye"\n'
+        '    e "你好"\n'
+        '    show e happy\n'
+        '    e "再见"\n', encoding='utf-8')
+    h = ExportHealer.__new__(ExportHealer)
+    assert h._locate_entry(tl_file, 6) == ('dialogue', 'Hello')
+    assert h._locate_entry(tl_file, 8) == ('dialogue', 'Bye')

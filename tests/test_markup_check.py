@@ -246,6 +246,7 @@ SAY_CONTENT = '''translate chinese abc_123:
 def exporter(tmp_path):
     ex = object.__new__(GameExporter)
     ex._blocked = []
+    ex._extract_miss = []
     ex._cancel_event = None
     # _fill_dialogue 引号说话人替换需要人名表；空表即不替换
     ex.db = type('StubDB', (), {'get_characters': lambda self: []})()
@@ -290,7 +291,8 @@ def test_fill_passes_good_translations(exporter):
     assert filled == 2
     assert ex._blocked == []
     out = (tl / 's.rpy').read_text(encoding='utf-8')
-    assert '向[tribe_name]致敬。' in out
+    # 值通道：回填的插值带 !t（值也过 strings 表）
+    assert '向[tribe_name!t]致敬。' in out
 
 
 # ---- say 行说话人形态：点分属性/字符串字面量/下标 ----
@@ -390,3 +392,320 @@ def test_scan_markup_issues(tmp_path):
         assert scan_markup_issues(db)['count'] == 0
     finally:
         db.close()
+
+
+# ---- say/旁白行尾参数（color=... 等）：填充 + 回写保留 ----
+
+SAY_TAIL_ARGS = '''translate chinese t_1:
+
+    # nvl_d_unknown "Took you long enough." (color="#487269")
+    nvl_d_unknown "Took you long enough." (color="#487269")
+
+translate chinese t_2:
+
+    # Mc "It doesn't seem that weir-{w=0.6}{nw}" (what_suffix='')
+    Mc "It doesn't seem that weir-{w=0.6}{nw}" (what_suffix='')
+
+translate chinese t_3:
+
+    # "Narration with args." (what_color="#8c8")
+    "Narration with args." (what_color="#8c8")
+
+translate chinese t_4:
+
+    # nvl_n "Hi there." (what_prefix="{size=+2}", what_suffix="{/size}")
+    nvl_n "Hi there." (what_prefix="{size=+2}", what_suffix="{/size}")
+
+translate chinese t_5:
+
+    # "Janitor" "They left with it." (color="#123")
+    "Janitor" "They left with it." (color="#123")
+'''
+
+
+def test_fill_dialogue_tail_args(exporter):
+    """行尾参数形态：文本正确提取入库命中，尾参原样保留。
+
+    旧文本组 `"(.*)"` 贪婪把 `(color="#487269")` 吞进原文查库必失败；
+    旁白正则 `\s*$` 锚定使带尾参旁白整行不匹配；回写模板丢尾参会
+    改变游戏演出（颜色/what_prefix 等）。尾参是代码不是译文，不走
+    escape_translation。"""
+    ex, tl = exporter
+    (tl / 'tail.rpy').write_text(SAY_TAIL_ARGS, encoding='utf-8')
+    mapping = {
+        'Took you long enough.': '你可算来了。',
+        "It doesn't seem that weir-{w=0.6}{nw}": '这好像没那么怪-{w=0.6}{nw}',
+        'Narration with args.': '带参数的旁白。',
+        'Hi there.': '你好。',
+        'They left with it.': '他们带着它走了。',
+    }
+    filled = ex._fill_dialogue(tl, mapping)
+    out = (tl / 'tail.rpy').read_text(encoding='utf-8')
+    assert filled == 5
+    assert ex._blocked == []
+    # say 尾参（双引号参数值）：译文落地 + 尾参保留
+    assert 'nvl_d_unknown "你可算来了。" (color="#487269")' in out
+    # say 尾参（单引号参数值）
+    assert 'Mc "这好像没那么怪-{w=0.6}{nw}" (what_suffix=\'\')' in out
+    # 旁白尾参
+    assert '"带参数的旁白。" (what_color="#8c8")' in out
+    # 多尾参 + {w} 标记文本
+    assert 'nvl_n "你好。" (what_prefix="{size=+2}", what_suffix="{/size}")' in out
+    # 引号说话人 + 尾参：who 不被吞进文本，尾参保留
+    assert '"Janitor" "他们带着它走了。" (color="#123")' in out
+
+
+def test_fill_dialogue_no_tail_args_unchanged(exporter):
+    """无尾参行回写与现状逐字节一致（回归护栏）"""
+    ex, tl = exporter
+    # fixture 已写入 d.rpy（SAY_CONTENT：两条无尾参 say）
+    mapping = {'Honor to [tribe_name].': '向[tribe_name]致敬。',
+               'Plain sentence.': '普通句子。'}
+    filled = ex._fill_dialogue(tl, mapping)
+    out = (tl / 'd.rpy').read_text(encoding='utf-8')
+    assert filled == 2
+    assert 'e "向[tribe_name]致敬。"' in out
+    assert 'e "普通句子。"' in out
+    # 回写行不得带出任何尾参段
+    for line in out.splitlines():
+        if '普通句子' in line or '致敬' in line:
+            assert '(' not in line
+
+
+# ---- 行尾参数边界形态（嵌套括号/行尾注释/转义引号往返） ----
+
+SAY_TAIL_EDGE = '''translate chinese e_1:
+
+    # "Night fell."
+    "Night fell." # fade in
+
+translate chinese e_2:
+
+    # "He waited."
+    "He waited." (at_transform=dissolve(0.5))
+
+translate chinese e_3:
+
+    # e "She said \\"hi\\"."
+    e "She said \\"hi\\"." (color="#8c8")
+'''
+
+
+def test_fill_dialogue_tail_comment(exporter):
+    """旁白行尾注释（"text" # note）：填充 + 注释原样保留"""
+    ex, tl = exporter
+    (tl / 'edge1.rpy').write_text(
+        'translate chinese e_1:\n\n'
+        '    # "Night fell."\n'
+        '    "Night fell." # fade in\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {'Night fell.': '夜幕降临。'})
+    out = (tl / 'edge1.rpy').read_text(encoding='utf-8')
+    assert filled == 1
+    assert '    "夜幕降临。" # fade in' in out
+
+
+def test_fill_dialogue_tail_nested_parens(exporter):
+    """旁白尾参括号体内嵌括号（at_transform=dissolve(0.5)）不得整行失配"""
+    ex, tl = exporter
+    (tl / 'edge2.rpy').write_text(
+        'translate chinese e_2:\n\n'
+        '    # "He waited."\n'
+        '    "He waited." (at_transform=dissolve(0.5))\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {'He waited.': '他等待着。'})
+    out = (tl / 'edge2.rpy').read_text(encoding='utf-8')
+    assert filled == 1
+    assert '    "他等待着。" (at_transform=dissolve(0.5))' in out
+
+
+def test_fill_dialogue_escaped_quote_with_tail(exporter):
+    """文本内转义引号 + 尾参：提取/回写往返逐字节一致（尾参不被转义）"""
+    ex, tl = exporter
+    (tl / 'edge3.rpy').write_text(
+        'translate chinese e_3:\n\n'
+        '    # e "She said \\"hi\\"."\n'
+        '    e "She said \\"hi\\"." (color="#8c8")\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {'She said "hi".': '她说了"嗨"。'})
+    out = (tl / 'edge3.rpy').read_text(encoding='utf-8')
+    assert filled == 1
+    assert '    e "她说了\\"嗨\\"。" (color="#8c8")' in out
+
+
+def test_say_regex_units():
+    """正则单元：非文本 say 变体不匹配；引号说话人不被旁白正则误吞"""
+    from services.game_export import _SAY_CONTENT_RE, _SAY_NARRATION_RE
+    # nvl clear 等无引号 say 变体：两正则均不匹配（不会把 clear 当文本）
+    assert _SAY_CONTENT_RE.match('    nvl clear') is None
+    assert _SAY_NARRATION_RE.match('    nvl clear') is None
+    # 引号说话人行不得被旁白正则吞成文本=who（含带尾参形态）
+    assert _SAY_NARRATION_RE.match('    "Janitor" "They left."') is None
+    assert _SAY_NARRATION_RE.match(
+        '    "Janitor" "They left." (color="#1")') is None
+    # 引号说话人由 say 正则捕获：who 含引号、文本正确
+    m = _SAY_CONTENT_RE.match('    "Janitor" "They left." (color="#1")')
+    assert m and m.group(1) == '"Janitor"'
+    assert m.group(3) == 'They left.'
+    assert m.group(4) == ' (color="#1")'
+
+
+# ---- 提取失败警告：库有译文但形态解析异常不得静默 ----
+
+SAY_EXTRACT_MISS = '''translate chinese x_1:
+
+    # nvl_d_unknown "Took you long enough." (color="#487269")
+    nvl_d_unknown Took you long enough. (color="#487269")
+
+translate chinese x_2:
+
+    # e "Real original."
+    e "Polluted original."
+
+translate chinese x_3:
+
+    # e "Not translated at all."
+    e "Not translated at all."
+'''
+
+
+def test_fill_dialogue_extract_miss_warning(exporter):
+    """注释锚点可命中库而条目未落地 → 记入提取失败清单（不得静默）。
+
+    两种形态：内容行形态解析不出（正则不中）、内容行文本被污染
+    （查库键与注释锚点不一致）。锚点也不在库的正常未翻译不得误报。"""
+    ex, tl = exporter
+    (tl / 'miss.rpy').write_text(SAY_EXTRACT_MISS, encoding='utf-8')
+    mapping = {'Took you long enough.': '你可算来了。',
+               'Real original.': '真正的原文。'}
+    filled = ex._fill_dialogue(tl, mapping)
+    assert filled == 0
+    assert ex._blocked == []
+    miss_origs = [orig for orig, _ in ex._extract_miss]
+    assert 'Took you long enough.' in miss_origs
+    assert 'Real original.' in miss_origs
+    # 正常未翻译（锚点不在库）不得进清单
+    assert 'Not translated at all.' not in miss_origs
+    assert len(ex._extract_miss) == 2
+
+
+def test_no_duplicate_comment_rewrite(exporter):
+    """内容行无法解析的条目（nvl clear 等）注释行不得双写。
+
+    旧代码注释行分支在内容行不匹配时掉到行透传分支，注释行被写
+    两次——导出 tl 里「两个相同注释 + 内容行」的三行形态即此产物。"""
+    ex, tl = exporter
+    (tl / 'dup.rpy').write_text(
+        'translate chinese d_1:\n\n'
+        '    # nvl clear\n'
+        '    nvl clear\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {})
+    out = (tl / 'dup.rpy').read_text(encoding='utf-8')
+    assert filled == 0
+    assert out.count('# nvl clear') == 1
+    assert out.count('\n    nvl clear') == 1
+
+
+# ---- 多语句 translate 块（注释序列 + 语句序列位置配对） ----
+
+MULTI_STMT_BLOCK = '''translate chinese m_1:
+
+    # nvl clear
+    # nvl_d "If someone looked at the town from a distance."
+    nvl clear
+    nvl_d "If someone looked at the town from a distance."
+
+translate chinese m_2:
+
+    # nvl clear
+    # Mikko "So you did move out of the country, in the end."
+    nvl clear
+    Mikko "So you did move out of the country, in the end."
+'''
+
+
+def test_fill_dialogue_multi_statement_block(exporter):
+    """多语句块：注释序列与语句序列位置一一配对，文本语句照常填充。
+
+    Ren'Py SDK 对多语句 translate 块的排布是注释全部在前、语句全部
+    在后（第 N 条注释对应第 N 条语句）。旧状态机只认「注释紧贴下一行」，
+    这类块的文本条目全部漏填——游戏里显示原文。"""
+    ex, tl = exporter
+    (tl / 'multi.rpy').write_text(MULTI_STMT_BLOCK, encoding='utf-8')
+    mapping = {
+        'If someone looked at the town from a distance.': '假如有人从远处眺望小镇。',
+        'So you did move out of the country, in the end.': '那么你最后还是搬出了这个国家。',
+    }
+    filled = ex._fill_dialogue(tl, mapping)
+    out = (tl / 'multi.rpy').read_text(encoding='utf-8')
+    assert filled == 2
+    assert 'nvl_d "假如有人从远处眺望小镇。"' in out
+    assert 'Mikko "那么你最后还是搬出了这个国家。"' in out
+    # 语句序列结构保留（nvl clear 在前）
+    assert '    nvl clear\n    nvl_d "假如' in out
+    # 不再产生解析异常告警
+    assert ex._extract_miss == []
+
+
+# ---- !t 值通道键对齐：old 补 !t 后与库 key（源码形态）错位 ----
+
+TFLAG_STRINGS = '''translate chinese strings:
+
+    # game/s.rpy:1
+    old "Go to the pool with [devon_name!t]"
+    new "Go to the pool with [devon_name]"
+'''
+
+
+def test_fill_strings_tflag_key_alignment(exporter):
+    """!t 值通道键对齐：_sweep_ttag 给 old 补 !t（对齐运行时查找键）后，
+    库 key 仍是源码形态（无 !t）——查库须命中；回填补 !t 让插值值
+    也过 strings 表（值通道翻译）。
+
+    断链症状：库有译文、old/new 均留英文，游戏内显示原文。"""
+    ex, tl = exporter
+    (tl / 'tflag.rpy').write_text(TFLAG_STRINGS, encoding='utf-8')
+    mapping = {'Go to the pool with [devon_name]': '和[devon_name]一起去泳池。'}
+    filled = ex._fill_strings(tl, mapping)
+    out = (tl / 'tflag.rpy').read_text(encoding='utf-8')
+    assert filled == 1
+    assert ex._blocked == []
+    assert 'new "和[devon_name!t]一起去泳池。"' in out
+
+
+# ---- strip_tflag 只动插值旗标，不动字面标点 ----
+
+def test_strip_tflag_keeps_literal_punct():
+    """fallback 键归一不得吞字面标点：'Really!' 剥成 'Really' 会张冠
+    李戴查到另一条的译文写错位置"""
+    from markup_check import strip_tflag
+    assert strip_tflag('Really!') == 'Really!'
+    assert strip_tflag('Wow!!') == 'Wow!!'
+    assert strip_tflag('Take [x!t]!') == 'Take [x]!'
+    assert strip_tflag('Go with [devon_name!t]') == 'Go with [devon_name]'
+    assert strip_tflag('devon_name!t') == 'devon_name'
+    assert strip_tflag('Really') == 'Really'
+
+
+def test_strip_tflag_nested_and_dict_key():
+    """嵌套/下标/字典键插值的最外层 !t 必须剥掉（与 add_tflag 栈式对称），
+    否则 check_pair 对正确译文报「丢失+新增插值」双重误报拦回英文"""
+    from markup_check import strip_tflag, add_tflag, check_pair
+    o = add_tflag('Hi [d[_return][0]] and [names[0]]')
+    assert strip_tflag(o) == 'Hi [d[_return][0]] and [names[0]]'
+    assert strip_tflag(add_tflag('[mc.stats["str"]]')) == '[mc.stats["str"]]'
+    # 正确译文（源码形态插值）不得被拦
+    assert check_pair(o, '你好 [d[_return][0]] 和 [names[0]]') == []
+
+
+def test_fill_strings_fallback_skips_bracketless(exporter):
+    """兜底查找只对含 [ 的 old 做键归一——无括号原文 'Oh!t' 若被剥成
+    'Oh' 会查到另一条的译文张冠李戴"""
+    ex, tl = exporter
+    (tl / 'nb.rpy').write_text(
+        'translate chinese strings:\n\n'
+        '    old "Oh!t"\n'
+        '    new "Oh!t"\n', encoding='utf-8')
+    mapping = {'Oh': '哦（另一条）', 'Oh!t': '哦！'}
+    filled = ex._fill_strings(tl, mapping)
+    out = (tl / 'nb.rpy').read_text(encoding='utf-8')
+    assert filled == 1
+    assert 'new "哦！"' in out
+    assert '另一条' not in out

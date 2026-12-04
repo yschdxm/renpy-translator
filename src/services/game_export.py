@@ -50,12 +50,38 @@ _LEGACY_WRAP_FIX_RE = re.compile(
 # 组 3 是文本；回写时 speaker+attrs 拼接，属性并进组 1 会破坏引号
 # 说话人去引号逻辑，用非捕获组则回写丢属性（改变游戏演出）。
 # 属性段不写 -? 前缀：[\w-] 已含连字符，重叠会造成 2^n 回溯（ReDoS）
+# 组 3 文本到第一个未转义引号截止（对齐 tl_parser 627ee82）：贪婪
+# `"(.*)"` 会把行尾 say 参数（`"..." (color="#487269")`）里的引号吞进
+# 原文，查库必失败；组 4 是字符串闭合后的行尾剩余（括号参数/注释），
+# 原样回写保留——尾参是代码不是译文，不走 escape_translation。
 _SAY_CONTENT_RE = re.compile(
     r'^\s+([\w.\[\]]+|"(?:[^"\\]|\\.)*")'
-    r'((?:\s+(?:[\w-]+|@\s*[\w-]+))*)\s+"(.*)"')
+    r'((?:\s+(?:[\w-]+|@\s*[\w-]+))*)\s+"((?:[^"\\]|\\.)*)"'
+    r'(.*)')
 # 无说话人的旁白行：整行恰好一个字符串字面量（宽松写法会误吞
-# "Janitor" "text" 这类带引号说话人的行，把 who 也并进 text）
-_SAY_NARRATION_RE = re.compile(r'^\s+"((?:[^"\\]|\\.)*)"\s*$')
+# "Janitor" "text" 这类带引号说话人的行，把 who 也并进 text）。
+# 闭引号后为行尾剩余（say 参数/行尾注释），组 2 原样捕获原样回写——
+# 负向断言保证剩余不以引号开头，`"Janitor" "text"`（闭引号后还有一段
+# 字符串）仍不匹配，防误吞语义保留（该形态由 _SAY_CONTENT_RE 的
+# 引号说话人分支处理）；尾参不做结构解析，嵌套括号
+# （` (at_transform=dissolve(0.5))`）与多段参数天然兼容
+_SAY_NARRATION_RE = re.compile(
+    r'^\s+"((?:[^"\\]|\\.)*)"'
+    r'((?![ \t]*")[^\n]*)$')
+
+# 注释行原文锚点：who/attrs tokens + 可选引号说话人（含其后属性）+ 文本。
+# 注释恒为原文（SDK 生成），不受内容行形态污染——填充失败时用锚点
+# 二次查库可零噪音判定「库有译文但条目解析异常」
+_COMMENT_ORIG_RE = re.compile(
+    r'^(?:(?:[\w.\[\]-]+|@\s*[\w.\[\]-]+)\s+)*'
+    r'(?:"(?:[^"\\]|\\.)*"(?:\s+(?:[\w-]+|@\s*[\w-]+))*\s+)?'
+    r'"((?:[^"\\]|\\.)*)"')
+
+
+def comment_anchor(text: str):
+    """注释内容（已去 # 前缀）→ 原文锚点；解析不出返回 None"""
+    m = _COMMENT_ORIG_RE.match(text)
+    return m.group(1).replace('\\"', '"') if m else None
 
 
 def escape_translation(text: str, percent: str = 'say') -> str:
@@ -299,10 +325,23 @@ class GameExporter:
         self.logger = logger
         self._cancel_event = None  # threading.Event，由 export() 注入
         self._blocked = []  # [(原文, 原因)] 标记校验拦截的译文（导出闸门）
+        self._extract_miss = []  # [(原文, 原因)] 库有译文但条目解析异常
 
     def _check_cancel(self):
         if self._cancel_event is not None and self._cancel_event.is_set():
             raise ExportCancelled()
+
+    def _report_extract_miss(self, log):
+        """解析异常汇总并清空清单（导出填充与自愈重填共用——重填
+        路径不报告会让异常条目静默落进最终包）"""
+        if self._extract_miss:
+            log(f'⚠ {len(self._extract_miss)} 条译文未能写入翻译文件'
+                f'（条目解析异常，游戏内将保持原文，请反馈此日志）:')
+            for text, reason in self._extract_miss[:10]:
+                log(f'  · {text[:40]} — {reason}')
+            if len(self._extract_miss) > 10:
+                log(f'  ...其余 {len(self._extract_miss) - 10} 条同理')
+        self._extract_miss = []
 
     def build_translation_dict(self) -> dict:
         """从库构建 原文 -> 译文 字典（导出与导出后自愈重填共用）"""
@@ -315,6 +354,18 @@ class GameExporter:
         for en, cn in glossary.items():
             if cn and cn.strip():
                 translation_dict[en] = cn
+        # !t 值通道键变体：_sweep_ttag 给 tl 的 old 行插值补 !t（对齐
+        # 改写后源码的运行时查找键），库 key 仍是源码形态（无 !t）——
+        # 补一份 add_tflag 键让填充查得中（值通道翻译的键对齐）。
+        # 注入的变体键记入集合：源码原文本就带 !t 的键也会被 strip_tflag
+        # 判出差异，按「strip 后有变化」识别会误伤它们的 tooltip 派生
+        from markup_check import add_tflag
+        self._tflag_variant_keys = set()
+        for k, v in list(translation_dict.items()):
+            tk = add_tflag(k)
+            if tk != k:
+                translation_dict.setdefault(tk, v)
+                self._tflag_variant_keys.add(tk)
         return translation_dict
 
     def export(self, project_name: str, log, progress,
@@ -328,6 +379,7 @@ class GameExporter:
         """
         self._cancel_event = cancel_event
         self._blocked = []
+        self._extract_miss = []
         try:
             self._check_cancel()
             # 预检：中文字体由用户自行放置（软件不携带字体，版权原因），
@@ -444,6 +496,10 @@ class GameExporter:
                     if len(self._blocked) > 10:
                         log(f'  ...其余 {len(self._blocked) - 10} 条同理')
 
+                # 解析异常汇总：库有译文但条目形态解析失败——静默会让
+                # 「翻译库有、游戏里是原文」无法定位，必须报出来
+                self._report_extract_miss(log)
+
             # 添加语言选择
             progress(0.9, '正在添加语言选择界面...')
             log('添加语言选择界面...')
@@ -520,6 +576,66 @@ class GameExporter:
             if cn and en and cn != en:
                 name_map[en] = cn
 
+        def _fill_stmt(comment_text: str, stmt_line: str) -> tuple:
+            """单条目填充：注释文本（原文锚点来源）+ 语句行 → (新语句行, filled)
+
+            支持 say/旁白形态；old/new 行与无法解析的语句原样返回。
+            锚点在库而条目未落地时记入 _extract_miss（不得静默）。
+            """
+            anchor = comment_anchor(comment_text)
+            content_match = _SAY_CONTENT_RE.match(stmt_line)
+            narration_match = _SAY_NARRATION_RE.match(stmt_line)
+
+            if content_match and content_match.group(1) not in ('old', 'new'):
+                text = content_match.group(3).replace('\\"', '"')
+                if text in translation_dict:
+                    cn = translation_dict[text]
+                    probs = markup_check.check_pair(text, cn)
+                    if probs:
+                        # 译文破坏插值/标签会让游戏渲染该句时报错，
+                        # 保留英文原文（少一句翻译好过崩溃），记录清单
+                        self._blocked.append((text, '；'.join(probs)))
+                        return stmt_line, 0
+                    translated = escape_translation(cn)
+                    speaker = content_match.group(1)
+                    attrs = content_match.group(2)
+                    # 行尾剩余（say 参数/注释）原样保留：尾参是代码
+                    # （color/what_prefix 等演出参数），不走 escape_translation，
+                    # 丢了会改变游戏演出
+                    tail = content_match.group(4) or ''
+                    if speaker.startswith('"'):
+                        lit = speaker[1:-1].replace('\\"', '"')
+                        cn_speaker = name_map.get(lit)
+                        if cn_speaker:
+                            speaker = ('"' + cn_speaker.replace('"', '\\"')
+                                       + '"')
+                    return f'    {speaker}{attrs} "{translated}"{tail}', 1
+                if anchor and anchor in translation_dict:
+                    self._extract_miss.append(
+                        (anchor, '条目文本提取异常（与注释锚点不一致）'))
+                return stmt_line, 0
+
+            if narration_match:
+                text = narration_match.group(1).replace('\\"', '"')
+                if text in translation_dict:
+                    cn = translation_dict[text]
+                    probs = markup_check.check_pair(text, cn)
+                    if probs:
+                        self._blocked.append((text, '；'.join(probs)))
+                        return stmt_line, 0
+                    translated = escape_translation(cn)
+                    tail = narration_match.group(2) or ''
+                    return f'    "{translated}"{tail}', 1
+                if anchor and anchor in translation_dict:
+                    self._extract_miss.append(
+                        (anchor, '条目文本提取异常（与注释锚点不一致）'))
+                return stmt_line, 0
+
+            # 语句形态无法解析：锚点在库却落不进译文，记清单
+            if anchor and anchor in translation_dict:
+                self._extract_miss.append((anchor, '条目形态无法解析'))
+            return stmt_line, 0
+
         def _handle(lines):
             filled = 0
             new_lines = []
@@ -527,75 +643,56 @@ class GameExporter:
             while i < len(lines):
                 line = lines[i]
                 comment_match = re.match(r'^\s+#\s+(.*)', line)
-                if comment_match:
-                    comment_text = comment_match.group(1).strip()
-                    # 跳过源文件位置注释（# game/xxx.rpy:123、# renpy/common/00sync.rpy:305 等），
-                    # 它们后面跟的是 old/new 行而不是对话，不能按对话处理
-                    if (not comment_text or comment_text.startswith('game/')
-                            or re.match(r'^[\w./-]+\.rpym?:\d+', comment_text)):
-                        new_lines.append(line)
-                        i += 1
-                        continue
-
-                    if i + 1 < len(lines) and re.match(r'^\s+#\s+(.*)', lines[i + 1]):
-                        if re.match(r'^\s+#\s+(.*)', lines[i + 1]).group(1).strip() == comment_text:
-                            new_lines.append(line)
-                            i += 1
-                            continue
-
+                if not comment_match:
                     new_lines.append(line)
+                    i += 1
+                    continue
 
-                    if i + 1 < len(lines):
-                        content_match = _SAY_CONTENT_RE.match(lines[i + 1])
-                        narration_match = _SAY_NARRATION_RE.match(lines[i + 1])
+                # 位置注释（# game/xxx.rpy:123、# renpy/common/00sync.rpy:305 等）：
+                # 后面跟的是 old/new 行而不是对话，不能按对话处理
+                comment_text = comment_match.group(1).strip()
+                if (not comment_text or comment_text.startswith('game/')
+                        or re.match(r'^[\w./-]+\.rpym?:\d+', comment_text)):
+                    new_lines.append(line)
+                    i += 1
+                    continue
 
-                        # old/new 是 strings 块的行，绝不能当对话发言处理
-                        if content_match and content_match.group(1) not in ('old', 'new'):
-                            text = content_match.group(3).replace('\\"', '"')
-                            if text in translation_dict:
-                                cn = translation_dict[text]
-                                probs = markup_check.check_pair(text, cn)
-                                if probs:
-                                    # 译文破坏插值/标签会让游戏渲染该句时报错，
-                                    # 保留英文原文（少一句翻译好过崩溃），记录清单
-                                    self._blocked.append((text, '；'.join(probs)))
-                                    new_lines.append(lines[i + 1])
-                                else:
-                                    translated = escape_translation(cn)
-                                    speaker = content_match.group(1)
-                                    attrs = content_match.group(2)
-                                    if speaker.startswith('"'):
-                                        lit = speaker[1:-1].replace('\\"', '"')
-                                        cn_speaker = name_map.get(lit)
-                                        if cn_speaker:
-                                            speaker = ('"' + cn_speaker.replace('"', '\\"')
-                                                       + '"')
-                                    new_lines.append(
-                                        f'    {speaker}{attrs} "{translated}"')
-                                    filled += 1
-                            else:
-                                new_lines.append(lines[i + 1])
-                            i += 2
-                            continue
-                        elif narration_match:
-                            text = narration_match.group(1).replace('\\"', '"')
-                            if text in translation_dict:
-                                cn = translation_dict[text]
-                                probs = markup_check.check_pair(text, cn)
-                                if probs:
-                                    self._blocked.append((text, '；'.join(probs)))
-                                    new_lines.append(lines[i + 1])
-                                else:
-                                    translated = escape_translation(cn)
-                                    new_lines.append(f'    "{translated}"')
-                                    filled += 1
-                            else:
-                                new_lines.append(lines[i + 1])
-                            i += 2
-                            continue
+                # 收集连续注释序列与随后的连续语句序列，位置一一配对填充。
+                # Ren'Py SDK 对多语句 translate 块的排布是注释全部在前、
+                # 语句全部在后（第 N 条注释对应第 N 条语句），单语句块即
+                # 1:1 特例——旧状态机只认「注释紧贴下一行」，多语句块的
+                # 文本条目全部漏填（游戏里显示原文）
+                cmts = []
+                j = i
+                while j < len(lines):
+                    m = re.match(r'^\s+#\s+(.*)', lines[j])
+                    if not m:
+                        break
+                    ct = m.group(1).strip()
+                    if (not ct or ct.startswith('game/')
+                            or re.match(r'^[\w./-]+\.rpym?:\d+', ct)):
+                        break
+                    cmts.append(ct)
+                    j += 1
+                stmts = []
+                k = j
+                while k < len(lines):
+                    st = lines[k].strip()
+                    if (not st or st.startswith('#')
+                            or st.startswith('translate ')):
+                        break
+                    stmts.append(lines[k])
+                    k += 1
 
-                new_lines.append(line)
-                i += 1
+                new_lines.extend(lines[i + idx] for idx in range(len(cmts)))
+                n_pairs = min(len(cmts), len(stmts))
+                for idx in range(n_pairs):
+                    new_stmt, n = _fill_stmt(cmts[idx], stmts[idx])
+                    new_lines.append(new_stmt)
+                    filled += n
+                # 数量不配对（历史注释双写等畸形排布）时多余语句原样保留
+                new_lines.extend(stmts[n_pairs:])
+                i = k
 
             return new_lines, filled
 
@@ -629,6 +726,11 @@ class GameExporter:
         seen = set(olds)
         for orig, trans in translation_dict.items():
             if self._TOOLTIP_MARK not in orig or not trans:
+                continue
+            # build_translation_dict 注入的 !t 变体键跳过——同一原文的
+            # 变体会重复派生一套 old 仅差 !t 的条目（按注入集合判断，
+            # 不用 strip 差异：源码原文自带 !t 的键会被误伤）
+            if orig in getattr(self, '_tflag_variant_keys', ()):
                 continue
             title_o, tip_o = orig.split(self._TOOLTIP_MARK, 1)
             if self._TOOLTIP_MARK not in trans:
@@ -674,6 +776,13 @@ class GameExporter:
                     old_text = old_match.group(1).replace('\\"', '"')
                     new_lines.append(line)
                     translated = translation_dict.get(old_text)
+                    if translated is None and '[' in old_text:
+                        # !t 值通道键对齐：old 被 _sweep_ttag 补过 !t
+                        # （对齐运行时查找键），库 key 是源码形态——剥 t
+                        # 归一再查。只对含 [ 的 old 做：无括号原文
+                        # （'Oh!t'）会被当表达式体剥成 'Oh' 查错条目
+                        translated = translation_dict.get(
+                            markup_check.strip_tflag(old_text))
 
                     if i + 1 < len(lines):
                         new_match = re.match(r'^\s+new\s+"(.*)"\s*$', lines[i + 1])
@@ -700,7 +809,8 @@ class GameExporter:
                                             r'\s*[（(][^）)]*[）)]\s*$', '',
                                             translated).rstrip() + ' (disabled)'
                                     escaped = escape_translation(
-                                        translated, percent=pct)
+                                        markup_check.add_tflag(translated),
+                                        percent=pct)
                                     new_lines.append(f'    new "{escaped}"')
                                     filled += 1
                             else:
