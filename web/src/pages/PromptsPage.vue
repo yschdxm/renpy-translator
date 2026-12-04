@@ -211,7 +211,7 @@ usePageScroll(load)
             <div v-for="p in g.items" :key="p.id"
                  :style="{
                    padding: '4px 8px', borderRadius: '4px', cursor: 'pointer',
-                   background: p.id === selectedId ? 'rgba(24, 160, 88, 0.15)' : 'transparent',
+                   background: p.id === selectedId ? 'var(--rt-primaryBg)' : 'transparent',
                    marginTop: '2px',
                  }"
                  @click="select(p)">

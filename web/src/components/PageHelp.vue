@@ -35,7 +35,7 @@ const help = computed(() => {
     <div class="modal-scroll">
       <template v-if="help">
         <template v-for="(h, i) in help" :key="h.title">
-          <div v-if="i > 0" style="border-top: 1px solid rgba(255,255,255,0.12); margin: 16px 0" />
+          <div v-if="i > 0" style="border-top: 1px solid var(--rt-border); margin: 16px 0" />
           <div class="help-body" v-html="h.html" />
         </template>
       </template>
@@ -65,13 +65,13 @@ const help = computed(() => {
   margin: 2px 0;
 }
 .help-body :deep(code) {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--rt-surface3);
   border-radius: 3px;
   padding: 0 4px;
   font-size: 12px;
 }
 .help-body :deep(pre) {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--rt-surface1);
   border-radius: 6px;
   padding: 10px 12px;
   overflow-x: auto;
@@ -86,7 +86,7 @@ const help = computed(() => {
   margin: 8px 0;
   padding: 6px 12px;
   border-left: 3px solid var(--rt-warning);
-  background: rgba(230, 162, 60, 0.1);
+  background: var(--rt-warningBg);
   border-radius: 4px;
   font-size: 13px;
 }
@@ -97,13 +97,13 @@ const help = computed(() => {
 }
 .help-body :deep(th),
 .help-body :deep(td) {
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--rt-borderStrong);
   padding: 4px 10px;
   text-align: left;
 }
 .help-body :deep(hr) {
   border: none;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-top: 1px solid var(--rt-border);
   margin: 12px 0;
 }
 </style>

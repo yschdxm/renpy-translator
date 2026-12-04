@@ -3,13 +3,14 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NCard, NEmpty, NProgress, NSpace, NTag, NText, useMessage,
+  NButton, NCard, NEmpty, NIcon, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
+import ProgressLine from '../components/ProgressLine.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
-import { RefreshOutline } from '@vicons/ionicons5'
+import { ArrowForwardOutline, RefreshOutline } from '@vicons/ionicons5'
 import { renderIcon } from '../components/icons'
 import { api, toastError, toastOk } from '../api/client'
 import {
@@ -171,73 +172,125 @@ const progressRows = computed(() => {
       </template>
     </n-empty>
 
-    <n-space v-else vertical size="medium">
-      <!-- 下一步 -->
-      <n-card size="small" :title="`下一步：${stepMeta.title}`">
-        <n-space align="center" justify="space-between">
-          <n-text depth="2" style="font-size: 13px">{{ stepMeta.desc }}</n-text>
-          <n-button type="primary" size="small" @click="runStepAction">
-            {{ stepMeta.cta }} →
-          </n-button>
-        </n-space>
-      </n-card>
-
-      <!-- 新手检查单（全部完成或手动收起后隐藏） -->
-      <setup-checklist
-        v-if="!checklistDismissed && checklistItems.some((i) => !i.done)"
-        :items="checklistItems" :current-key="checklistCurrent"
-        :current-cta="checklistCurrent === 'export' ? '去导出' : '去完成'"
-        @action="onChecklistAction" @dismiss="dismissChecklist"
-      />
-
-      <!-- 进度 -->
-      <n-card size="small" title="进度">
-        <n-empty v-if="!progressRows.length" description="还没有可翻译的内容" size="small" />
-        <n-space v-else vertical style="width: 100%">
-          <div v-for="r in progressRows" :key="r.label"
-               style="display: flex; align-items: center; gap: 12px">
-            <n-text style="width: 90px">{{ r.label }}</n-text>
-            <n-progress type="line" :percentage="Math.round((r.st!.translated / r.st!.total) * 100)"
-                        style="flex: 1" />
-            <n-text depth="3" style="font-size: 12px; width: 110px; text-align: right">
-              {{ r.st!.translated }}/{{ r.st!.total }}
-            </n-text>
+    <div v-else class="overview-grid">
+      <div class="overview-col">
+        <!-- 下一步 -->
+        <n-card size="small" :title="`下一步：${stepMeta.title}`">
+          <div class="next-step">
+            <n-text depth="2" class="rt-fs13">{{ stepMeta.desc }}</n-text>
+            <n-button type="primary" size="small" @click="runStepAction">
+              {{ stepMeta.cta }}<n-icon style="margin-left: 4px"><arrow-forward-outline /></n-icon>
+            </n-button>
           </div>
-        </n-space>
-      </n-card>
+        </n-card>
 
-      <!-- 最近任务 -->
-      <n-card size="small" title="最近任务">
-        <n-empty v-if="!recentJobs.length" description="还没有任务记录" size="small" />
-        <n-space v-else vertical style="width: 100%">
-          <div v-for="j in recentJobs" :key="j.id"
-               style="display: flex; align-items: center; gap: 10px">
-            <n-tag size="tiny"
-                   :type="j.status === 'failed' ? 'warning'
-                     : j.status === 'running' ? 'info' : 'default'">
-              {{ j.status === 'failed' ? '失败' : j.status === 'running' ? '进行中' : '完成' }}
-            </n-tag>
-            <n-text style="flex: 1; min-width: 0">{{ j.label || j.kind }}</n-text>
-            <n-text depth="3" style="font-size: 12px">{{ jobAge(j.created_at) }}</n-text>
-            <n-button size="tiny" quaternary @click="openJob(j)">详情</n-button>
+        <!-- 新手检查单（全部完成或手动收起后隐藏） -->
+        <setup-checklist
+          v-if="!checklistDismissed && checklistItems.some((i) => !i.done)"
+          :items="checklistItems" :current-key="checklistCurrent"
+          :current-cta="checklistCurrent === 'export' ? '去导出' : '去完成'"
+          @action="onChecklistAction" @dismiss="dismissChecklist"
+        />
+
+        <!-- 进度 -->
+        <n-card size="small" title="进度">
+          <n-empty v-if="!progressRows.length" description="还没有可翻译的内容" size="small" />
+          <div v-else class="progress-list">
+            <div v-for="r in progressRows" :key="r.label" class="progress-row">
+              <span class="progress-row__label">{{ r.label }}</span>
+              <progress-line class="progress-row__bar"
+                             :value="r.st!.total ? r.st!.translated / r.st!.total : 0" />
+              <span class="progress-row__num">{{ r.st!.translated }}/{{ r.st!.total }}</span>
+            </div>
           </div>
-        </n-space>
-      </n-card>
+        </n-card>
+      </div>
 
-      <!-- 项目操作 -->
-      <n-card size="small" title="项目操作">
-        <n-space>
-          <n-button size="small" @click="router.push('/export')">导出游戏</n-button>
-          <n-button size="small" @click="router.push('/projects')">更新版本 / 管理</n-button>
-          <n-button v-if="packageCount" size="small" @click="revealPackages">
-            打开导出目录（{{ packageCount }} 个包）
-          </n-button>
-          <n-button size="small" @click="reportVisible = true">更新报告</n-button>
-        </n-space>
-      </n-card>
-    </n-space>
+      <div class="overview-col">
+        <!-- 最近任务 -->
+        <n-card size="small" title="最近任务">
+          <n-empty v-if="!recentJobs.length" description="还没有任务记录" size="small" />
+          <div v-else class="job-list">
+            <div v-for="j in recentJobs" :key="j.id" class="job-row">
+              <n-tag size="tiny"
+                     :type="j.status === 'failed' ? 'error'
+                       : j.status === 'running' ? 'info' : 'success'">
+                {{ j.status === 'failed' ? '失败' : j.status === 'running' ? '进行中' : '完成' }}
+              </n-tag>
+              <n-text class="job-row__label rt-truncate">{{ j.label || j.kind }}</n-text>
+              <n-text depth="3" class="rt-fs12 rt-nowrap">{{ jobAge(j.created_at) }}</n-text>
+              <n-button size="tiny" quaternary @click="openJob(j)">详情</n-button>
+            </div>
+          </div>
+        </n-card>
+
+        <!-- 项目操作 -->
+        <n-card size="small" title="项目操作">
+          <n-space>
+            <n-button size="small" @click="router.push('/export')">导出游戏</n-button>
+            <n-button size="small" @click="router.push('/projects')">更新版本 / 管理</n-button>
+            <n-button v-if="packageCount" size="small" @click="revealPackages">
+              打开导出目录（{{ packageCount }} 个包）
+            </n-button>
+            <n-button size="small" @click="reportVisible = true">更新报告</n-button>
+          </n-space>
+        </n-card>
+      </div>
+    </div>
 
     <update-report-dialog v-model:show="reportVisible"
                           :project-name="session.currentProject" />
   </page-shell>
 </template>
+
+<style scoped>
+/* 主栏（下一步/检查单/进度）+ 侧栏（最近任务/项目操作）；窄窗单列 */
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: var(--rt-space-4);
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .overview-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.overview-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rt-space-4);
+  min-width: 0;
+}
+.next-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--rt-space-4);
+}
+.progress-list,
+.job-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rt-space-3);
+}
+.progress-row {
+  display: flex;
+  align-items: center;
+  gap: var(--rt-space-3);
+}
+.progress-row__label { width: 90px; flex: none; }
+.progress-row__bar { flex: 1; min-width: 0; }
+.progress-row__num {
+  width: 110px;
+  flex: none;
+  text-align: right;
+  color: var(--rt-text3);
+  font-size: var(--rt-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.job-row {
+  display: flex;
+  align-items: center;
+  gap: var(--rt-space-2);
+}
+.job-row__label { flex: 1; min-width: 0; }
+</style>

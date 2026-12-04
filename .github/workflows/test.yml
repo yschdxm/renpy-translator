@@ -28,3 +28,24 @@ jobs:
 
       - name: Run tests
         run: uv run pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: Run unit tests
+        working-directory: web
+        run: npm test
+
+      - name: Type check + build
+        working-directory: web
+        run: npm run build

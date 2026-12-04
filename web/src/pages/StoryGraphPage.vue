@@ -22,6 +22,7 @@ import PageHelp from '../components/PageHelp.vue'
 import PageShell from '../components/PageShell.vue'
 import ProgressLine from '../components/ProgressLine.vue'
 import { useJobsStore } from '../stores/jobs'
+import { useThemeStore } from '../theme/theme'
 import { usePageScroll } from '../composables/usePageScroll'
 
 interface ApiScene {
@@ -477,7 +478,7 @@ function nodeDatum(n: NodeItem, f: number): any {
 function borderColorOf(n: NodeItem): string {
   return n.unresolved ? GT.error
     : n.isEntry ? GT.primary
-    : n.isEnding ? '#b8860b'
+    : n.isEnding ? GT.ending
     : n.progress >= 100 ? GT.primary
     : n.progress > 0 ? GT.warning : GT.border
 }
@@ -498,7 +499,7 @@ function frameDatum(n: NodeItem, f: number): any {
     symbol: ROUND_RECT_PATH,
     symbolSize: [THUMB_W * f, THUMB_H * f],
     itemStyle: {
-      color: 'rgba(0,0,0,0)',
+      color: 'transparent',
       borderColor: borderColorOf(n),
       borderWidth: borderWidthOf(n),
     },
@@ -522,7 +523,7 @@ function dotDatum(n: NodeItem, f: number): any {
       show: true,
       position: 'inside' as const,
       formatter: n.expanded ? '−' : '+',
-      color: '#0c0c0f',
+      color: GT.bg,
       fontWeight: 700,
     },
     // 悬浮圆点不需要 tooltip/高亮
@@ -679,7 +680,7 @@ async function buildRenderData(): Promise<void> {
       // 会把标签一起隐藏——0 尺寸 + 透明填充才能只藏符号、留标签
       symbol: 'circle',
       symbolSize: 0.1,
-      itemStyle: { color: 'rgba(0,0,0,0)' },
+      itemStyle: { color: 'transparent' },
       silent: true,
       label: {
         show: true,
@@ -997,6 +998,9 @@ watch(search, () => {
 
 watch([search, fileFilter, showUnresolved, expanded, hasGraph], renderGraph,
   { flush: 'post' })
+// 深浅主题切换：GT/CATEGORY_META 已随 palette 更新，重建图表选项即可
+const themeStore = useThemeStore()
+watch(() => themeStore.resolved, () => { if (hasGraph.value) renderGraph() })
 onMounted(load)
 // keep-alive：图数据/缩放视口保留（不刷新重建），仅恢复页面滚动
 usePageScroll()

@@ -23,6 +23,7 @@ import { MiniMap, makeChart } from '../components/echarts-utils'
 import PageHelp from '../components/PageHelp.vue'
 import PageShell from '../components/PageShell.vue'
 import { useJobsStore } from '../stores/jobs'
+import { useThemeStore } from '../theme/theme'
 import { usePageScroll } from '../composables/usePageScroll'
 
 interface Character {
@@ -419,7 +420,7 @@ async function renderGraph() {
           id: `__ring_${key}`, name: '', x, y,
           symbol: 'circle', symbolSize: (size + 8) * f,
           itemStyle: {
-            color: 'rgba(0,0,0,0)', borderColor: color,
+            color: 'transparent', borderColor: color,
             borderWidth: 3 * Math.max(f, 0.5),
           },
           label: { show: false },
@@ -731,6 +732,9 @@ function onChartClick(params: any) {
 }
 
 watch([data, showCooccur, hasGraph], renderGraph, { flush: 'post' })
+// 深浅主题切换：GT/CATEGORY_META 已随 palette 更新，重建图表选项即可
+const themeStore = useThemeStore()
+watch(() => themeStore.resolved, () => { if (hasGraph.value) renderGraph() })
 onMounted(load)
 // keep-alive：图数据/缩放视口保留（不刷新重建），仅恢复页面滚动
 usePageScroll()

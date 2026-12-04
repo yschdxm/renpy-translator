@@ -174,7 +174,7 @@ function shortFile(f: string) {
         <n-space vertical size="medium">
           <div
             v-for="it in pageItems" :key="key(it)"
-            style="border: 1px solid rgba(255,255,255,0.09); border-radius: 6px; padding: 10px"
+            style="border: 1px solid var(--rt-border); border-radius: var(--rt-radius-md); padding: 10px"
           >
             <n-space align="center" size="small" style="margin-bottom: 6px">
               <n-tag size="small" :type="it.kind === 'dialogue' ? 'info' : 'default'">

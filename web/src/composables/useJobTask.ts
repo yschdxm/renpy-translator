@@ -72,7 +72,7 @@ export function useJobTask() {
         render: () => h(NButton, {
           size: 'tiny', quaternary: true, type: 'error',
           onClick: () => window.dispatchEvent(new CustomEvent('rt:open-jobs')),
-        }, () => '查看任务 →'),
+        }, () => '查看任务'),
       })
     } else if (status === 'interrupted') {
       message.warning(`${label} 被中断（服务重启）`, { duration: 5000 })

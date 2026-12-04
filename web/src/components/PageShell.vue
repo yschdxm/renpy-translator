@@ -3,19 +3,13 @@
  *
  * 分页器与工具栏在滚动区之外，永远压不住表格内容——这是 issue #6 的结构性
  * 解法（原先靠 sticky + 容器 padding 让位，inset 与 padding 叠加就会遮挡末行）。
- * body 是本页唯一的滚动容器，通过 SCROLL_EL_KEY 提供给 usePageScroll，
- * 顶替原先 AppInner 共享的 n-layout-content 滚动容器。
+ * body 是本页唯一的滚动容器（.page-shell__body），usePageScroll 按这个选择器
+ * 取当前活动页的滚动元素做位置保留。
  */
-import { provide, ref } from 'vue'
-import { SCROLL_EL_KEY } from '../composables/usePageScroll'
-
 withDefaults(defineProps<{
   /** head/body 是否带页面内边距；全幅布局（图谱、诊断两栏）传 false */
   padded?: boolean
 }>(), { padded: true })
-
-const bodyRef = ref<HTMLElement | null>(null)
-provide(SCROLL_EL_KEY, () => bodyRef.value)
 </script>
 
 <template>
@@ -23,7 +17,7 @@ provide(SCROLL_EL_KEY, () => bodyRef.value)
     <header v-if="$slots.head" class="page-shell__head" :class="{ 'page-shell__head--pad': padded }">
       <slot name="head" />
     </header>
-    <div ref="bodyRef" class="page-shell__body" :class="{ 'page-shell__body--pad': padded }">
+    <div class="page-shell__body" :class="{ 'page-shell__body--pad': padded }">
       <slot />
     </div>
     <footer v-if="$slots.foot" class="page-shell__foot">

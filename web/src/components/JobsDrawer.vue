@@ -5,9 +5,10 @@
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NDrawer, NEmpty, NSpace, NSpin, NTag, NText,
+  NButton, NDrawer, NEmpty, NIcon, NSpace, NSpin, NTag, NText,
   useMessage,
 } from 'naive-ui'
+import { ArrowForwardOutline, SyncOutline, WarningOutline } from '@vicons/ionicons5'
 import { api, copyWithFeedback, toastError, toastOk } from '../api/client'
 import { useJobsStore, type JobRecord, type JobView } from '../stores/jobs'
 import { useUploadsStore } from '../stores/uploads'
@@ -144,9 +145,9 @@ async function reissue(r: Row) {
           等待你确认（{{ waiting.length }}）
         </n-text>
         <div v-for="r in waiting" :key="r.id" class="task-row">
-          <n-tag size="tiny" type="warning">⚠</n-tag>
+          <n-tag size="tiny" type="warning"><n-icon><warning-outline /></n-icon></n-tag>
           <span class="task-label">{{ jobKindMeta(r.kind || '').label || r.label || '任务' }}</span>
-          <n-button size="tiny" type="primary" @click="openDetail(r)">打开确认 →</n-button>
+          <n-button size="tiny" type="primary" @click="openDetail(r)">打开确认<n-icon style="margin-left: 4px"><arrow-forward-outline /></n-icon></n-button>
         </div>
       </template>
 
@@ -156,7 +157,7 @@ async function reissue(r: Row) {
           进行中（{{ running.length }}）
         </n-text>
         <div v-for="r in running" :key="r.id" class="task-row">
-          <n-tag size="tiny" type="info">⟳</n-tag>
+          <n-tag size="tiny" type="info"><n-icon><sync-outline /></n-icon></n-tag>
           <span class="task-label">
             {{ jobKindMeta(r.kind || '').label || r.label || '任务' }}
             <n-text depth="3" style="font-size: 12px">
@@ -203,8 +204,8 @@ async function reissue(r: Row) {
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
+  border: 1px solid var(--rt-border);
+  border-radius: var(--rt-radius-md);
   margin-bottom: 6px;
   font-size: 13px;
 }
