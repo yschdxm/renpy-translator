@@ -15,6 +15,7 @@ import JobProgressDialog from './components/JobProgressDialog.vue'
 import JobsDrawer from './components/JobsDrawer.vue'
 import UploadProgressDialog from './components/UploadProgressDialog.vue'
 import EmbeddedReviewDialog from './components/EmbeddedReviewDialog.vue'
+import { useThemeStore, type ThemeMode } from './theme/theme'
 import { api, toastError } from './api/client'
 import { openUrl } from './api/native'
 import { SCROLL_EL_KEY, clearPageScrollPositions, recordScrollPosition } from './composables/usePageScroll'
@@ -27,6 +28,7 @@ const session = useSessionStore()
 const projectsStore = useProjectsStore()
 const jobsStore = useJobsStore()
 const uploadsStore = useUploadsStore()
+const themeStore = useThemeStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -119,6 +121,19 @@ const helpMenuOptions: DropdownOption[] = [
 function onHelpMenuSelect(key: string) {
   if (key === 'check-update') checkUpdate(false)
   else if (key === 'about') aboutVisible.value = true
+}
+
+// ---- 主题：跟随系统 / 深色 / 浅色（持久化在 localStorage['rt.theme']） ----
+const themeOptions: DropdownOption[] = [
+  { label: '跟随系统', key: 'system' },
+  { label: '深色', key: 'dark' },
+  { label: '浅色', key: 'light' },
+]
+const themeLabel = computed(() =>
+  themeOptions.find((o) => o.key === themeStore.mode)?.label ?? '跟随系统')
+
+function onThemeSelect(key: string) {
+  themeStore.setMode(key as ThemeMode)
 }
 
 // ---- 顶栏项目上下文菜单（切换/新建/导入/管理/关闭） ----
@@ -501,6 +516,11 @@ onUnmounted(() => {
       <n-badge :value="bellBadge" :max="99" :show="bellBadge > 0" :type="bellType">
         <n-button size="tiny" quaternary @click="openJobsDrawer">任务中心</n-button>
       </n-badge>
+      <!-- 主题：跟随系统 / 深色 / 浅色 -->
+      <n-dropdown trigger="click" placement="bottom-end"
+                  :options="themeOptions" @select="onThemeSelect">
+        <n-button size="tiny" quaternary :title="`主题：${themeLabel}`">{{ themeLabel }}</n-button>
+      </n-dropdown>
       <!-- 帮助/关于：低频维护不再占黄金位 -->
       <n-dropdown trigger="click" placement="bottom-end"
                   :options="helpMenuOptions" @select="onHelpMenuSelect">
@@ -691,7 +711,7 @@ onUnmounted(() => {
   padding: 0 10px;
   font-size: 12px;
   background: var(--n-color, var(--rt-surface1));
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--rt-border);
   z-index: 200;
 }
 </style>

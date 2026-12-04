@@ -4,8 +4,23 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0e0f13" />
     <title>Ren'Py 翻译工具</title>
-    <style>html, body { margin: 0; background: #101014 }</style>
+    <style>html, body { margin: 0; height: 100% }</style>
+    <script>
+      // 首屏防闪烁：在应用挂载前按用户选择/系统偏好定好主题底色。
+      // 只读 localStorage 与 matchMedia，色值与 theme/tokens.ts 的两套主题保持一致。
+      (function () {
+        try {
+          var m = localStorage.getItem('rt.theme') || 'system';
+          var dark = m === 'dark' || (m === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.dataset.theme = dark ? 'dark' : 'light';
+          root.style.colorScheme = dark ? 'dark' : 'light';
+          root.style.background = dark ? '#0e0f13' : '#f4f5f7';
+        } catch (e) { /* 读不到就交给应用启动时设置 */ }
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

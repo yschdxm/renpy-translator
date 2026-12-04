@@ -1,0 +1,92 @@
+/* 全局样式：只放「跨页面通用」的东西——基础重置、滚动条、焦点环、语义工具类。
+   色值与尺度一律读 --rt-* 变量（由 theme/theme.ts 按主题写到 <html>），
+   这里不允许出现任何 hex / rgba 字面量。 */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body, #app { height: 100%; margin: 0; }
+
+body {
+  font-family: var(--rt-font-sans);
+  font-size: var(--rt-fs-md);
+  line-height: 1.6;
+  color: var(--rt-text1);
+  background: var(--rt-surface0);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* 全局滚动条：细圆角，与 naive-ui n-scrollbar 观感一致。
+   覆盖所有原生 overflow 区域（对话框、日志、表格、textarea 等）。
+   只用 ::-webkit-scrollbar（应用跑在 WebView2 / Chrome / Edge）；
+   不写 scrollbar-width——Chromium 两者并存时会禁用伪元素定制。 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--rt-scrollbar);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--rt-scrollbarHover); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* 键盘焦点环（= tokens.ts 的 focus，全局唯一焦点表达） */
+:focus-visible {
+  outline: 2px solid var(--rt-focus);
+  outline-offset: 1px;
+}
+
+/* 语义工具类：内联 color 的统一替代。
+   命名与 tokens.ts 对应；新增语义先加 token 再加类，不写裸色值。 */
+.rt-t1 { color: var(--rt-text1); }
+.rt-t2 { color: var(--rt-text2); }
+.rt-t3 { color: var(--rt-text3); }
+.rt-primary { color: var(--rt-primary); }
+.rt-info { color: var(--rt-info); }
+.rt-success { color: var(--rt-success); }
+.rt-warning { color: var(--rt-warning); }
+.rt-error { color: var(--rt-error); }
+.rt-markfg { color: var(--rt-markFg); }
+
+.rt-fs12 { font-size: var(--rt-fs-xs); }
+.rt-fs13 { font-size: var(--rt-fs-sm); }
+.rt-fs14 { font-size: var(--rt-fs-md); }
+.rt-fs16 { font-size: var(--rt-fs-lg); }
+
+.rt-mono { font-family: var(--rt-font-mono); }
+.rt-truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rt-nowrap { white-space: nowrap; }
+
+/* 模态框长列表统一约定：
+   - n-modal 一律 width: min(Xpx, 96vw)，窄窗不横向溢出；
+   - 长列表/长内容包进 .modal-scroll——只滚内容区，标题与页脚固定可见；
+   - 不要给整张卡设 overflow（标题/按钮会跟着滚走）。
+   高度用视口占比，替代各处写死的 px/vh。 */
+.modal-scroll {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+/* TODO(M3)：页面骨架换成 PageShell（工具栏/滚动区/分页三槽）后整体删除。
+   工具栏吸顶 / 分页吸底：长列表滚动时功能菜单与翻页始终可见。
+   不透明背景防表格内容透出；祖先不得新增 overflow（sticky 会失效）。
+   sticky 的参考矩形是滚动容器的「内容盒」（不含 padding），所以分页必须
+   bottom: 0——非零 bottom 会在最大滚动处被永久上推并压住最后一行（issue #6）。 */
+.rt-page-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--rt-surface0);
+  border-bottom: 1px solid var(--rt-border);
+  padding: 8px 0;
+  box-shadow: 0 -16px 0 var(--rt-surface0), 0 12px 0 var(--rt-surface0);
+}
+.rt-page-pager {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  background: var(--rt-surface0);
+  border-top: 1px solid var(--rt-border);
+  padding: 8px 0;
+  box-shadow: 0 -10px 0 var(--rt-surface0), 0 40px 0 var(--rt-surface0);
+}
