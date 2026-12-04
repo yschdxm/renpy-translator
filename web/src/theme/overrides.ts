@@ -133,7 +133,10 @@ export function buildOverrides(p: Palette, isDark: boolean): GlobalThemeOverride
       textColorHoverPrimary: p.primaryFg,
       textColorPressedPrimary: p.primaryFg,
       textColorFocusPrimary: p.primaryFg,
-      textColorDisabledPrimary: p.textDisabled,
+      // 禁用态走中性色：主色淡底 + 主色文字在两套主题下都看不清
+      colorDisabledPrimary: p.surface3,
+      borderDisabledPrimary: `1px solid ${p.border}`,
+      textColorDisabledPrimary: p.text3,
       textColorTextPrimary: p.primary,
       textColorTextHoverPrimary: p.primaryHover,
       textColorTextPressedPrimary: p.primaryPressed,
