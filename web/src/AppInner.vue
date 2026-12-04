@@ -15,7 +15,7 @@ import {
   AddOutline, BookOutline, ChatbubblesOutline, ChevronBackOutline, ChevronDownOutline,
   ChevronForwardOutline, CloseOutline, CloudUploadOutline, DesktopOutline,
   DocumentTextOutline, DownloadOutline, ExtensionPuzzleOutline, FolderOpenOutline,
-  FolderOutline, GitBranchOutline, GridOutline, HelpCircleOutline, MoonOutline,
+  FolderOutline, GitBranchOutline, GridOutline, HeartOutline, HelpCircleOutline, MoonOutline,
   NotificationsOutline, PeopleOutline, PulseOutline, ShareSocialOutline, SparklesOutline,
   SunnyOutline, TextOutline, TimeOutline, WarningOutline,
 } from '@vicons/ionicons5'
@@ -108,6 +108,12 @@ const menuOptions = computed<MenuOption[]>(() => {
       { label: 'MCP 接入', key: '/mcp-access', icon: renderIcon(ExtensionPuzzleOutline) },
       { label: '提示词设置', key: '/prompts', icon: renderIcon(DocumentTextOutline) },
       { label: '诊断', key: '/diagnostics', icon: renderIcon(PulseOutline) },
+    ],
+  })
+  // 支持：与项目无关的独立入口（无项目时也可见）
+  groups.push({
+    type: 'group', key: 'g-support', label: '支持', children: [
+      { label: '赞助开发', key: '/sponsor', icon: renderIcon(HeartOutline) },
     ],
   })
   return groups
@@ -713,6 +719,10 @@ onUnmounted(() => {
       <n-text depth="3" style="font-size: 12px">
         AI 翻译 + 手动校对的 Ren'Py 视觉小说汉化工具。
       </n-text>
+      <n-button size="small" :render-icon="renderIcon(HeartOutline)"
+                @click="aboutVisible = false; router.push('/sponsor')">
+        支持开发
+      </n-button>
       <n-space align="center">
         <n-text depth="3" style="font-size: 12px">启动时自动检查更新</n-text>
         <n-switch size="small" :value="autoUpdateCheck"
