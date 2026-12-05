@@ -29,6 +29,9 @@ export function buildOverrides(p: Palette, isDark: boolean): GlobalThemeOverride
   const inputBorderHover = `1px solid ${p.borderStrong}`
   const inputBorderFocus = `1px solid ${p.primary}`
   const hairline = `1px solid ${p.border}`
+  // 实心彩色按钮上的文字色（各态一律同色：底色恒为该色实底，任何态都不该换文字色）
+  // primaryFg：暗色主题为深墨蓝 #04162d、亮色主题为白——对 info/success/warning/error
+  // 的深浅两套实底都保证对比度（与 primary 底同规则）
 
   return {
     common: {
@@ -143,21 +146,50 @@ export function buildOverrides(p: Palette, isDark: boolean): GlobalThemeOverride
       textColorGhostPrimary: p.primary,
       textColorGhostHoverPrimary: p.primaryHover,
       textColorGhostPressedPrimary: p.primaryPressed,
-      textColorError: p.error,
-      textColorHoverError: error.colorHover,
-      textColorPressedError: error.colorPressed,
+      textColorError: p.primaryFg,
+      textColorHoverError: p.primaryFg,
+      textColorPressedError: p.primaryFg,
+      textColorFocusError: p.primaryFg,
+      textColorDisabledError: p.text3,
+      colorDisabledError: p.surface3,
+      borderDisabledError: `1px solid ${p.border}`,
       textColorTextError: p.error,
       textColorTextHoverError: error.colorHover,
       textColorGhostError: p.error,
-      textColorWarning: p.warning,
+      textColorGhostHoverError: error.colorHover,
+      textColorWarning: p.primaryFg,
+      textColorHoverWarning: p.primaryFg,
+      textColorPressedWarning: p.primaryFg,
+      textColorFocusWarning: p.primaryFg,
+      textColorDisabledWarning: p.text3,
+      colorDisabledWarning: p.surface3,
+      borderDisabledWarning: `1px solid ${p.border}`,
       textColorTextWarning: p.warning,
+      textColorTextHoverWarning: warning.colorHover,
       textColorGhostWarning: p.warning,
-      textColorSuccess: p.success,
+      textColorGhostHoverWarning: warning.colorHover,
+      textColorSuccess: p.primaryFg,
+      textColorHoverSuccess: p.primaryFg,
+      textColorPressedSuccess: p.primaryFg,
+      textColorFocusSuccess: p.primaryFg,
+      textColorDisabledSuccess: p.text3,
+      colorDisabledSuccess: p.surface3,
+      borderDisabledSuccess: `1px solid ${p.border}`,
       textColorTextSuccess: p.success,
+      textColorTextHoverSuccess: success.colorHover,
       textColorGhostSuccess: p.success,
-      textColorInfo: p.info,
+      textColorGhostHoverSuccess: success.colorHover,
+      textColorInfo: p.primaryFg,
+      textColorHoverInfo: p.primaryFg,
+      textColorPressedInfo: p.primaryFg,
+      textColorFocusInfo: p.primaryFg,
+      textColorDisabledInfo: p.text3,
+      colorDisabledInfo: p.surface3,
+      borderDisabledInfo: `1px solid ${p.border}`,
       textColorTextInfo: p.info,
+      textColorTextHoverInfo: info.colorHover,
       textColorGhostInfo: p.info,
+      textColorGhostHoverInfo: info.colorHover,
     },
 
     Card: {
