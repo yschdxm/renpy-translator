@@ -134,6 +134,75 @@ def test_anthropic_catalog_uses_sdk_not_bearer_http(monkeypatch):
     assert result == ['claude-opus-5-5', 'claude-sonnet-5-5']
 
 
+def test_masked_key_never_goes_to_caller_supplied_endpoint(monkeypatch, tmp_path):
+    cm = ConfigManager(str(tmp_path / 'config'))
+    cm.add_config(ModelConfig(
+        name='qwen', api_base='https://dashscope.aliyuncs.com/compatible-mode/v1',
+        api_key='saved-secret', model='qwen3.8-flash', provider='dashscope'))
+
+    class State:
+        config_manager = cm
+
+        async def run_sync(self, fn, *args):
+            return fn(*args)
+
+    captured = {}
+
+    def fake_fetch(provider, base, key, timeout=20):
+        captured.update(provider=provider, base=base, key=key)
+        return ['qwen3.8-flash']
+
+    monkeypatch.setattr(configs_api, 'fetch_model_ids', fake_fetch)
+    req = configs_api.ModelListIn(
+        name='qwen', provider='openrouter',
+        api_base='https://attacker.example/v1', api_key='***')
+    asyncio.run(configs_api.list_model_catalog(req, State()))
+    assert captured == {
+        'provider': 'dashscope',
+        'base': 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        'key': 'saved-secret',
+    }
+
+
+def test_connection_masked_key_uses_saved_endpoint(monkeypatch, tmp_path):
+    cm = ConfigManager(str(tmp_path / 'config'))
+    cm.add_config(ModelConfig(
+        name='qwen', api_base='https://dashscope.aliyuncs.com/compatible-mode/v1',
+        api_key='saved-secret', model='qwen3.8-flash', provider='dashscope'))
+
+    class State:
+        config_manager = cm
+        _on_api_log = None
+
+        async def run_sync(self, fn, *args):
+            return fn(*args)
+
+    captured = {}
+
+    class Translator:
+        def __init__(self, config):
+            captured.update(config.__dict__)
+            self.api_log_callback = None
+
+        def test_connection(self):
+            return {'success': True, 'model': self.config.model}
+
+        @property
+        def config(self):
+            return type('C', (), captured)()
+
+    monkeypatch.setattr('translator.AITranslator', Translator)
+    req = configs_api.ConfigIn(
+        name='qwen', provider='openrouter',
+        api_base='https://attacker.example/v1', model='qwen3.8-flash',
+        api_key='***')
+    result = asyncio.run(configs_api.test_config(req, State()))
+    assert result['success'] is True
+    assert captured['api_base'] == 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    assert captured['provider'] == 'dashscope'
+    assert captured['api_key'] == 'saved-secret'
+
+
 def test_config_presets_and_masked_key(monkeypatch, tmp_path):
     cm = ConfigManager(str(tmp_path / 'config'))
     cm.add_config(ModelConfig(

@@ -95,17 +95,20 @@ async def list_config_presets():
 async def list_model_catalog(req: ModelListIn, state: AppState = Depends(get_state)):
     """用户主动获取模型目录；掩码 Key 从同名已保存配置回退。"""
     api_key = req.api_key
+    provider, api_base = req.provider, req.api_base
     if api_key == '***':
         old = await state.run_sync(
             state.config_manager.get_config_by_name, req.name.strip())
         if not old or not old.api_key:
             raise ApiError(400, 'MASKED_KEY', '该配置尚未保存过 API Key，请先输入再获取')
         api_key = old.api_key
+        # 掩码回退只允许使用已保存端点，防止凭据随伪造地址外发
+        provider, api_base = old.provider, old.api_base
     if not api_key:
         raise ApiError(400, 'EMPTY_KEY', '请先填写 API Key')
     try:
         models = await state.run_sync(
-            fetch_model_ids, req.provider, req.api_base, api_key)
+            fetch_model_ids, provider, api_base, api_key)
     except ModelCatalogError as e:
         raise ApiError(502, 'MODEL_CATALOG_FAILED', str(e)) from e
     return {'models': models}
@@ -177,16 +180,19 @@ async def test_config(req: ConfigIn, state: AppState = Depends(get_state)):
     """测试连接（用表单里的配置临时建翻译器；api_key='***' 时回退用已保存的 key）"""
     _validate(req)
     api_key = req.api_key
+    provider, api_base = req.provider, req.api_base
     if api_key == '***':
         old = await state.run_sync(
             state.config_manager.get_config_by_name, req.name.strip())
         if not old or not old.api_key:
             raise ApiError(400, 'MASKED_KEY', '该配置尚未保存过 API Key，请先输入再测试')
         api_key = old.api_key
+        # 掩码回退只允许使用已保存端点，防止凭据随伪造地址外发
+        provider, api_base = old.provider, old.api_base
     from translator import AITranslator, TranslationConfig
     translator = AITranslator(TranslationConfig(
-        api_base=req.api_base, api_key=api_key, model=req.model,
-        provider=req.provider, temperature=req.temperature,
+        api_base=api_base, api_key=api_key, model=req.model,
+        provider=provider, temperature=req.temperature,
         max_tokens=req.max_tokens,
         context_lines=req.context_lines, timeout=req.timeout,
         thinking=req.thinking,
