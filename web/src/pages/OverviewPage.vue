@@ -20,11 +20,17 @@ import {
 import { useJobsStore } from '../stores/jobs'
 import { useSessionStore } from '../stores/session'
 import { usePageScroll } from '../composables/usePageScroll'
+import { projectRepairRoute } from '../composables/projectRepairPrompt'
 
 const session = useSessionStore()
 const jobsStore = useJobsStore()
 const router = useRouter()
 const message = useMessage()
+
+function goRepair() {
+  const target = projectRepairRoute(session.currentProject)
+  if (target) void router.push(target)
+}
 
 // ---- 数据：导出信息（markup 计数）/ 项目包 / 最近任务 ----
 const markupCount = ref(0)
@@ -229,6 +235,7 @@ const progressRows = computed(() => {
           <n-space>
             <n-button size="small" @click="router.push('/export')">导出游戏</n-button>
             <n-button size="small" @click="router.push('/projects')">更新版本 / 管理</n-button>
+            <n-button size="small" @click="goRepair">修复项目</n-button>
             <n-button v-if="packageCount" size="small" @click="revealPackages">
               打开导出目录（{{ packageCount }} 个包）
             </n-button>

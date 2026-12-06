@@ -10,7 +10,7 @@ import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { openUrl } from '../api/native'
 import {
-  applyProviderDefaults, modelOptions, normalizeThinkingForModel, thinkingOptions,
+  applyProviderDefaults, modelOptions, modelSelectionError, normalizeThinkingForModel, thinkingOptions,
   type ProviderPreset,
 } from '../composables/providerPresets'
 import { renderIcon } from '../components/icons'
@@ -138,7 +138,17 @@ async function openEdit(c: ModelConfig) {
   }
 }
 
+function ensureModelSelected() {
+  const error = modelSelectionError(form.model)
+  if (error) {
+    message.warning(error)
+    return false
+  }
+  return true
+}
+
 async function saveForm() {
+  if (!ensureModelSelected()) return
   try {
     if (formEditing.value) {
       await api.put(`/api/configs/${encodeURIComponent(formEditing.value)}`, { ...form })
@@ -174,6 +184,7 @@ async function activateConfig(c: ModelConfig) {
 }
 
 async function testConnection() {
+  if (!ensureModelSelected()) return
   testing.value = true
   try {
     const result = await api.post<{ model: string; response: string }>(
@@ -275,12 +286,19 @@ usePageScroll(refresh)
             </n-button>
           </n-space>
         </n-form-item>
+        <n-text v-if="!form.model.trim()" depth="3" style="font-size: 12px; margin: -12px 0 12px">
+          当前服务商没有内置默认模型，请获取模型列表或手动输入模型 ID。
+        </n-text>
         <n-collapse>
           <n-collapse-item title="高级设置" name="advanced">
         <n-form-item label="温度">
           <n-input-number v-model:value="form.temperature" :step="0.05" clearable
+                          :disabled="form.provider === 'anthropic'"
                           placeholder="留空则使用模型默认值" style="width: 100%" />
         </n-form-item>
+        <n-text v-if="form.provider === 'anthropic'" depth="3" style="font-size: 12px; margin: -12px 0 16px">
+          Claude 官方接口由模型管理采样温度，此设置不会发送。
+        </n-text>
         <n-form-item label="max_tokens">
           <n-input-number v-model:value="form.max_tokens" clearable
                           placeholder="留空则不设上限，推荐设置，可避免输出被截断" style="width: 100%" />

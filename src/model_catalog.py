@@ -2,6 +2,7 @@
 import httpx
 
 from provider_presets import resolve_provider
+from anthropic_client import AnthropicAdapter
 
 
 class ModelCatalogError(Exception):
@@ -18,6 +19,23 @@ def _models_url(provider_id: str, api_base: str) -> str:
 def fetch_model_ids(provider_id: str, api_base: str, api_key: str,
                     timeout: float = 20) -> list[str]:
     """读取并整理模型 ID；只访问用户选定的模型目录地址。"""
+    preset = resolve_provider(provider_id, api_base)
+    if preset and preset.get('protocol') == 'anthropic':
+        try:
+            return AnthropicAdapter(
+                api_key, base_url=api_base, timeout=timeout).list_models()
+        except Exception as e:
+            code = getattr(e, 'status_code', None)
+            if code in (401, 403):
+                raise ModelCatalogError('API Key 无效或没有模型列表权限') from e
+            if code in (404, 405):
+                raise ModelCatalogError('该接口不支持获取模型列表，请手动输入模型 ID') from e
+            if isinstance(e, TimeoutError):
+                raise ModelCatalogError('获取模型列表超时，请稍后重试') from e
+            raise ModelCatalogError(
+                f'获取模型列表失败（HTTP {code}）' if code
+                else '获取模型列表失败，请检查网络连接') from e
+
     url = _models_url(provider_id, api_base)
     if not url.startswith(('http://', 'https://')):
         raise ModelCatalogError('请先填写有效的 API Base URL')

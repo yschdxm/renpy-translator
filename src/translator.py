@@ -12,6 +12,7 @@ from typing import List, Optional, Dict, Any, Callable
 from llm_client import LLMClient, FatalAPIError  # noqa: F401  (FatalAPIError 供旧路径 import)
 import markup_check
 import prompt_store
+from provider_presets import resolve_provider
 from prompts import (
     build_batch_user_prompt,
     build_name_system_prompt,
@@ -666,10 +667,13 @@ class AITranslator:
             return {'success': False, 'error': '请先配置API Key'}
 
         try:
+            preset = resolve_provider(
+                getattr(self.config, 'provider', ''), self.config.api_base)
+            is_anthropic = preset and preset.get('protocol') == 'anthropic'
             content = self._call_api(
                 messages=[{"role": "user", "content": "Hello, this is a test."}],
                 temperature=0.0,
-                max_tokens=10,
+                max_tokens=1024 if is_anthropic else 10,
                 task_type='test',
             )
             return {

@@ -1,4 +1,9 @@
-/** 是否展示旧项目更新提醒；更新日志优先，跳过状态仅保留本次运行。 */
+export function projectRepairRoute(projectName: string) {
+  return projectName
+    ? { path: '/projects', query: { repair: projectName } }
+    : null
+}
+
 export function shouldPromptProjectRepair(
   projectName: string,
   needed: boolean,

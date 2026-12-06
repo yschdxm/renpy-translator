@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyProviderDefaults, modelOptions, normalizeThinkingForModel, thinkingOptions,
+  applyProviderDefaults, modelOptions, modelSelectionError, normalizeThinkingForModel, thinkingOptions,
   type ProviderPreset,
 } from '../src/composables/providerPresets'
 
@@ -55,6 +55,11 @@ describe('服务商预设表单', () => {
     expect(thinkingOptions(null, 'any').map((o) => o.value)).toEqual([
       'default', 'enabled', 'disabled',
     ])
+  })
+
+  it('空模型在保存或测试前必须提示', () => {
+    expect(modelSelectionError('')).toContain('模型')
+    expect(modelSelectionError('qwen3.8-flash')).toBe('')
   })
 
   it('旧配置不兼容思考值归一，其他高级值保持不变', () => {

@@ -81,12 +81,40 @@ def test_custom_keeps_legacy_generic_thinking_object():
             'thinking': {'type': 'enabled'}}
 
 
+def test_expanded_provider_metadata():
+    pp = _pp()
+    presets = {p['id']: p for p in pp.list_provider_presets()}
+    expected_bases = {
+        'openai': 'https://api.openai.com/v1',
+        'gemini': 'https://generativelanguage.googleapis.com/v1beta/openai/',
+        'xai': 'https://api.x.ai/v1',
+        'mistral': 'https://api.mistral.ai/v1',
+        'baidu': 'https://qianfan.baidubce.com/v2',
+        'hunyuan': 'https://tokenhub.tencentmaas.com/v1',
+        'stepfun': 'https://api.stepfun.com/v1',
+        '01ai': 'https://api.lingyiwanwu.com/v1',
+        'cohere': 'https://api.cohere.ai/compatibility/v1',
+        'anthropic': 'https://api.anthropic.com',
+    }
+    assert expected_bases.keys() <= presets.keys()
+    for provider_id, base in expected_bases.items():
+        assert presets[provider_id]['api_base'] == base
+        assert presets[provider_id]['models_url']
+        assert pp.thinking_modes('', base, 'unverified-model') == ['default']
+    assert presets['xai']['models'][0]['id'] == 'grok-4.7'
+    assert presets['anthropic']['models'][0]['id'] == 'claude-opus-5-5'
+    assert pp.thinking_modes(
+        'anthropic', 'https://api.anthropic.com', 'claude-opus-5-5') == ['default']
+
+
 def test_builtin_provider_ids():
     pp = _pp()
     ids = {p['id'] for p in pp.list_provider_presets()}
     assert ids == {
         'deepseek', 'dashscope', 'bigmodel', 'kimi-cn', 'kimi-global',
         'minimax', 'volcengine', 'siliconflow', 'openrouter',
+        'openai', 'gemini', 'xai', 'mistral', 'baidu', 'hunyuan',
+        'stepfun', '01ai', 'cohere', 'anthropic',
     }
 
 

@@ -17,6 +17,7 @@ export interface ProviderPreset {
   models: ProviderModel[]
   thinking_style: string
   thinking_modes: string[]
+  protocol?: string
 }
 
 interface ProviderDefaultsForm {
@@ -73,6 +74,10 @@ export function thinkingOptions(
   return modes.map((mode) => ({
     label: THINKING_LABELS[mode] ?? mode, value: mode,
   }))
+}
+
+export function modelSelectionError(model: string): string {
+  return model.trim() ? '' : '请获取模型列表或手动输入模型 ID'
 }
 
 export function normalizeThinkingForModel(

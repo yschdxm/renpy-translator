@@ -11,7 +11,7 @@ from typing import Optional, Callable
 
 import openai
 from openai import OpenAI
-from provider_presets import thinking_extra_body
+from provider_presets import resolve_provider, thinking_extra_body
 
 
 class FatalAPIError(Exception):
@@ -96,6 +96,15 @@ class LLMClient:
 
     def _init_client(self):
         if self.config.api_key:
+            preset = resolve_provider(
+                getattr(self.config, 'provider', ''),
+                getattr(self.config, 'api_base', ''))
+            if preset and preset.get('protocol') == 'anthropic':
+                from anthropic_client import AnthropicAdapter
+                self.client = AnthropicAdapter(
+                    self.config.api_key, base_url=self.config.api_base,
+                    timeout=getattr(self.config, 'timeout', 20))
+                return
             headers = {}
             if _needs_opencode_session(getattr(self.config, 'api_base', '')):
                 headers['x-opencode-session'] = self._opencode_session
@@ -192,6 +201,24 @@ class LLMClient:
                 reason = '请求超时'
             except openai.APIConnectionError:
                 reason = '网络连接错误'
+            except Exception as e:
+                # Anthropic SDK 的异常也带 status_code，复用同一错误分类；
+                # 协议适配器把连接/超时归一为 Python 内置异常。
+                if isinstance(e, FatalAPIError):
+                    raise
+                code = getattr(e, 'status_code', None)
+                if code in _FATAL_REASONS:
+                    err = f'API 错误 {code}：{_FATAL_REASONS[code]}'
+                    _log(kwargs, {'error': err}, False, attempt, err)
+                    raise FatalAPIError(code, err) from e
+                if code is not None:
+                    reason = _RETRYABLE_REASONS.get(code, f'HTTP {code} 错误')
+                elif isinstance(e, TimeoutError) or type(e).__name__ == 'APITimeoutError':
+                    reason = '请求超时'
+                elif isinstance(e, ConnectionError) or type(e).__name__ == 'APIConnectionError':
+                    reason = '网络连接错误'
+                else:
+                    raise
 
             if attempt < self.MAX_RETRIES:
                 delay = min(2 ** attempt, 30)

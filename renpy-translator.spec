@@ -44,9 +44,9 @@ if sys.platform == 'win32':
     hiddenimports.append('uvicorn.protocols.http.httptools_impl')
 
 # pythonnet/clr_loader 仅 Windows（pywebview winforms 后端）；
-# tiktoken/pystray/pillow 的动态部分整体收集
+# tiktoken/pystray/pillow/anthropic 的动态部分整体收集
 for pkg in (['pythonnet', 'clr_loader'] if sys.platform == 'win32' else []) \
-        + ['tiktoken', 'tiktoken_ext', 'pystray', 'PIL', 'docx']:
+        + ['tiktoken', 'tiktoken_ext', 'pystray', 'PIL', 'docx', 'anthropic']:
     d, b, h = collect_all(pkg)
     datas += d
     binaries += b

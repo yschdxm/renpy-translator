@@ -116,6 +116,24 @@ def test_update_config_rejects_silent_rename_and_keeps_active(tmp_path):
     assert cm.get_active_config().name == 'active-config'
 
 
+def test_anthropic_catalog_uses_sdk_not_bearer_http(monkeypatch):
+    import model_catalog
+
+    class Adapter:
+        def __init__(self, api_key, base_url, timeout=20):
+            assert api_key == 'claude-key'
+            assert base_url == 'https://api.anthropic.com'
+            assert timeout == 20
+
+        def list_models(self):
+            return ['claude-opus-5-5', 'claude-sonnet-5-5']
+
+    monkeypatch.setattr(model_catalog, 'AnthropicAdapter', Adapter)
+    result = model_catalog.fetch_model_ids(
+        'anthropic', 'https://api.anthropic.com', 'claude-key')
+    assert result == ['claude-opus-5-5', 'claude-sonnet-5-5']
+
+
 def test_config_presets_and_masked_key(monkeypatch, tmp_path):
     cm = ConfigManager(str(tmp_path / 'config'))
     cm.add_config(ModelConfig(

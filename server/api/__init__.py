@@ -34,9 +34,15 @@ async def health_deep():
     # 数据文件，打包漏收集时 Document() 必崩，这里真实触发一次）
     import openpyxl  # noqa: F401
     from docx import Document
+    import anthropic
+    from anthropic_client import AnthropicAdapter
+    # 构造即验证 SDK/传输层与子模块完整，不发送网络请求
+    AnthropicAdapter('health-check')
     enc = tiktoken.get_encoding('cl100k_base')
     return {'ok': True, 'version': _app_version(),
             'checks': {'openai': getattr(openai, '__version__', 'unknown'),
+                       'anthropic_sdk': getattr(anthropic, '__version__', 'unknown'),
+                       'anthropic_adapter': True,
                        'tiktoken_cl100k_base': enc.n_vocab > 0,
                        'openpyxl': getattr(openpyxl, '__version__', 'unknown'),
                        'python_docx': bool(Document())}}

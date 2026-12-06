@@ -5,6 +5,7 @@ description = "Ren'Py 游戏汉化工具：AI 翻译 + 手动校对，支持解�
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2,<3",
     "fastapi>=0.137.1",
     "mcp>=2.3,<3",
     "openai>=2.41.1",
