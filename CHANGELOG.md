@@ -5,6 +5,14 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [v0.5.7] - 2026-12-06
+
+### 修复
+
+- **掩码 API Key 的端点绑定**：模型目录与连接测试使用掩码 Key 回退时，
+  只允许使用已保存的 provider 和 api_base，拒绝随调用方伪造地址外发；
+  自定义 LM Studio 等本地接口保持可用（4ce4f69）
+
 ## [v0.5.6] - 2026-12-06
 
 ### 新增
