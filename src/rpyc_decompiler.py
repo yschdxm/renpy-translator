@@ -35,7 +35,7 @@ _EXCLUDE_DIRS = {'renpy', 'lib', 'saves', 'cache', 'tl'}
 
 
 def find_undecompiled_rpyc(game_subdir) -> list:
-    """找出缺少同名 .rpy 的 .rpyc 文件"""
+    """找出没有对应 .rpy 或 _ren.py 源文件的 .rpyc 文件"""
     game_subdir = Path(game_subdir)
     if not game_subdir.exists():
         return []
@@ -43,9 +43,45 @@ def find_undecompiled_rpyc(game_subdir) -> list:
     for rpyc in game_subdir.rglob('*.rpyc'):
         if _EXCLUDE_DIRS & set(rpyc.parts):
             continue
-        if not rpyc.with_suffix('.rpy').exists():
+        has_rpy = rpyc.with_suffix('.rpy').exists()
+        has_ren_source = rpyc.with_name(rpyc.stem + '_ren.py').exists()
+        if not has_rpy and not has_ren_source:
             result.append(rpyc)
     return result
+
+
+def resolve_source_conflicts(game_subdir, generated_rpy: set) -> list:
+    """清理我方反编译产物造成的 _ren.py/.rpy 同源冲突。
+
+    generated_rpy 为相对 game_subdir 的 POSIX 路径，包含本次与历史产物。
+    只删除清单内的文件；游戏原生冲突不得替用户二选一，抛出精确错误。
+    返回实际删除的相对路径列表。
+    """
+    game_subdir = Path(game_subdir)
+    generated = {str(p).replace('\\', '/') for p in generated_rpy}
+    removed = []
+    conflicts = []
+    for rpy in sorted(game_subdir.rglob('*.rpy')):
+        if _EXCLUDE_DIRS & set(rpy.parts):
+            continue
+        ren = rpy.with_name(rpy.stem + '_ren.py')
+        if not ren.exists():
+            continue
+        rel = rpy.relative_to(game_subdir).as_posix()
+        if rel in generated:
+            rpy.unlink()
+            removed.append(rel)
+        else:
+            conflicts.append((ren, rpy))
+    if conflicts:
+        detail = '；'.join(
+            f'{ren.relative_to(game_subdir).as_posix()} 与 '
+            f'{rpy.relative_to(game_subdir).as_posix()}'
+            for ren, rpy in conflicts)
+        raise RuntimeError(
+            f"检测到 Ren'Py 源文件冲突: {detail}。"
+            '同一脚本基名不能同时存在 .rpy 与 _ren.py，请保留其中一种源文件')
+    return removed
 
 
 def decompile_game_rpyc(game_subdir, python_exe: str, log=print, chunk_size: int = 100) -> dict:

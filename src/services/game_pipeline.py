@@ -198,6 +198,9 @@ async def unpack_and_decompile(_rie, game_work_dir: Path, db, logger,
     返回反编译产物的相对路径列表（供 SDK 自愈隔离判断）。
     """
     from renpy_parser import RenpyParser
+    from rpyc_decompiler import resolve_source_conflicts
+    previous_rel = set(_json.loads(
+        db.get_meta('decompiled_rpy_files') or '[]'))
     progress(0.30, '正在解包游戏资源...')
     parser = RenpyParser()
 
@@ -219,6 +222,17 @@ async def unpack_and_decompile(_rie, game_work_dir: Path, db, logger,
         Path(p).relative_to(game_work_dir).as_posix()
         for p in result.get('decompiled_files', [])
     ]
+    # 反编译前筛选已避免 _ren.py/.rpy 冲突；这里再清理旧版本
+    # 已生成的冲突产物。游戏原生冲突会抛出带文件名的明确错误。
+    removed = await _rie(
+        resolve_source_conflicts, game_work_dir,
+        previous_rel | set(rel_files))
+    if removed:
+        logger.warning(
+            f'已清理 {len(removed)} 个与 _ren.py 冲突的反编译产物',
+            panel='projects')
+        removed_set = set(removed)
+        rel_files = [p for p in rel_files if p not in removed_set]
     await _rie(db.set_meta, 'decompiled_rpy_files', _json.dumps(rel_files))
     progress(0.50, '解包完成')
     return rel_files
