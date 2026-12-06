@@ -30,6 +30,7 @@ class TranslationConfig:
     """翻译配置"""
     api_base: str = "https://api.openai.com/v1"
     api_key: str = ""
+    provider: str = ''
     model: str = "gpt-3.5-turbo"
     # 温度：None=不发参数（跟随模型默认，请求体省略 temperature）
     temperature: Optional[float] = None

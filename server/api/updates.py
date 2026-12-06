@@ -1,6 +1,5 @@
 """更新检查 API：GitHub Release latest 与当前版本比对 + 自动检查开关"""
 import json
-import re
 import urllib.error
 import urllib.request
 
@@ -10,7 +9,7 @@ from pydantic import BaseModel
 from ..deps import get_state
 from ..errors import ApiError
 from ..state import AppState
-from ..version import app_version
+from ..version import app_version, parse_version
 
 router = APIRouter(tags=['updates'])
 
@@ -20,14 +19,6 @@ RELEASES_PAGE = ('https://github.com/yschdxm/renpy-translator/releases/latest')
 
 # 设置键（data/app.db settings 表）：'1' 开 / '0' 关，缺省开
 _SETTING_KEY = 'auto_update_check'
-
-
-def _parse_version(v: str):
-    """'v0.3.3'/'0.3.3' → (0, 3, 3)；解析不了（dev/unknown 等）返回 None"""
-    m = re.fullmatch(r'[vV]?(\d+(?:\.\d+)*)', (v or '').strip())
-    if not m:
-        return None
-    return tuple(int(p) for p in m.group(1).split('.'))
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -92,7 +83,7 @@ async def check_update(state: AppState = Depends(get_state)):
         raise ApiError(502, 'UPDATE_CHECK_FAILED',
                        '检查更新失败，无法访问 GitHub。请检查网络后重试')
 
-    cur_v, lat_v = _parse_version(current), _parse_version(latest['tag'])
+    cur_v, lat_v = parse_version(current), parse_version(latest['tag'])
     has_update = (cur_v is not None and lat_v is not None and lat_v > cur_v)
     return {'current': current, 'latest': latest['tag'],
             'has_update': has_update, 'url': latest['url'],

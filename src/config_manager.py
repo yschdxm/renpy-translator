@@ -14,6 +14,7 @@ class ModelConfig:
     name: str  # 配置名称，如 "GPT-4", "Claude"
     api_base: str = "https://api.openai.com/v1"
     api_key: str = ""
+    provider: str = ''
     model: str = "gpt-3.5-turbo"
     temperature: Optional[float] = None  # None=不发参数（跟随模型默认）
     # None=不发 max_tokens（跟随模型默认上限，避免截断输出）；显式设置才作为安全上限发送

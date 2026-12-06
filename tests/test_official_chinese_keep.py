@@ -217,8 +217,10 @@ async def _create(app, action, project_name, tmp_path):
     return result, pm.project_dir(project_name), logs
 
 
-def test_create_keep_official_translated(tmp_path):
+def test_create_keep_official_translated(tmp_path, monkeypatch):
     """keep：官方文件保留 + 官方译文入库为已译 + .app 壳已快照"""
+    monkeypatch.setattr(
+        'services.project_creation.app_version', lambda: '9.8.7')
     app = _make_mac_project(tmp_path)
 
     result, project_dir, prompts = asyncio.run(
@@ -238,8 +240,24 @@ def test_create_keep_official_translated(tmp_path):
     from database import ProjectDatabase
     db = ProjectDatabase(str(project_dir / 'project.db'))
     counts = db.get_dialogue_count()
+    project_version = db.get_meta('app_version')
     db.close()
     assert counts['translated'] == 1, counts
+    assert project_version == '9.8.7'
+
+
+def test_create_unknown_app_version_stays_missing(tmp_path, monkeypatch):
+    """开发构建无法解析版本时不写字段，后续正式版仍按历史项目提醒。"""
+    monkeypatch.setattr(
+        'services.project_creation.app_version', lambda: 'unknown')
+    app = _make_mac_project(tmp_path)
+    result, project_dir, _ = asyncio.run(
+        _create(app, 'keep', 'unknown-version', tmp_path))
+    assert result['success'], result
+    from database import ProjectDatabase
+    db = ProjectDatabase(str(project_dir / 'project.db'))
+    assert db.get_meta('app_version') == ''
+    db.close()
 
 
 def test_create_delete_removes_official(tmp_path):

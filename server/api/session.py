@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from ..deps import get_state, require_project
 from ..errors import ApiError
 from ..state import AppState
+from ..version import app_version, project_update_needed
 
 router = APIRouter(tags=['session'])
 
@@ -22,6 +23,18 @@ async def _stats(state: AppState) -> dict:
     return {'dialogue': d, 'ui': u, 'names': n}
 
 
+async def _project_update_status(state: AppState) -> dict:
+    """当前项目的软件版本与更新建议；手动打开和启动恢复共用。"""
+    if state.db is None or not state.current_project:
+        return {'project_version': '', 'project_update_needed': False}
+    project_version = await state.db_call(state.db.get_meta, 'app_version')
+    return {
+        'project_version': project_version,
+        'project_update_needed': project_update_needed(
+            project_version, app_version()),
+    }
+
+
 @router.get('/session')
 async def get_session(state: AppState = Depends(get_state)):
     return {
@@ -30,6 +43,7 @@ async def get_session(state: AppState = Depends(get_state)):
         'stats': await _stats(state),
         'active_jobs': state.app_db.list_jobs(active_only=True),
         'interrupted_jobs': state.interrupted_count,
+        **await _project_update_status(state),
     }
 
 
@@ -45,6 +59,7 @@ async def open_project(req: OpenRequest, state: AppState = Depends(get_state)):
         'current_project': state.current_project,
         'has_translator': state.translator is not None,
         'stats': await _stats(state),
+        **await _project_update_status(state),
     }
 
 

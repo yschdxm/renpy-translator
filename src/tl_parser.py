@@ -211,7 +211,11 @@ def _parse_strings_block(lines, tl_file, game_path, ui_texts):
             # 与原文相同即未翻译（与对话块同一规则）；官方中文保留的
             # 译文才会与原文不同
             new_text = new_match.group(1).replace('\\"', '"')
-            is_translated = bool(new_text) and new_text != current_old
+            # 导出副本的 old 会被值通道清扫补 !t，而未译 new 保持源码形态。
+            # 比较前归一旗标，避免重导入把仅差 !t 的英文回填误判为已译。
+            from markup_check import strip_tflag
+            is_translated = (bool(new_text) and strip_tflag(new_text)
+                             != strip_tflag(current_old))
             full_path = str(game_path / 'game' / current_file) if current_file else ''
             entry = {
                 'file_path': full_path, 'line_number': current_line or 0,

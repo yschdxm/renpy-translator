@@ -207,7 +207,8 @@ class AppState:
             from translator import AITranslator, TranslationConfig
             translator = AITranslator(TranslationConfig(
                 api_base=cfg.api_base, api_key=cfg.api_key,
-                model=cfg.model, temperature=cfg.temperature,
+                model=cfg.model, provider=getattr(cfg, 'provider', ''),
+            temperature=cfg.temperature,
                 max_tokens=cfg.max_tokens, context_lines=cfg.context_lines,
                 timeout=cfg.timeout,
                 thinking=getattr(cfg, 'thinking', 'default')))
@@ -435,7 +436,8 @@ class AppState:
         if cfg:
             translator = AITranslator(TranslationConfig(
                 api_base=cfg.api_base, api_key=cfg.api_key,
-                model=cfg.model, temperature=cfg.temperature,
+                model=cfg.model, provider=getattr(cfg, 'provider', ''),
+            temperature=cfg.temperature,
                 max_tokens=cfg.max_tokens,
                 context_lines=cfg.context_lines, timeout=cfg.timeout,
                 thinking=getattr(cfg, 'thinking', 'default'),
@@ -501,7 +503,8 @@ class AppState:
         from translator import AITranslator, TranslationConfig
         tconf = TranslationConfig(
             api_base=cfg.api_base, api_key=cfg.api_key,
-            model=cfg.model, temperature=cfg.temperature,
+            model=cfg.model, provider=getattr(cfg, 'provider', ''),
+            temperature=cfg.temperature,
             max_tokens=cfg.max_tokens,
             context_lines=cfg.context_lines, timeout=cfg.timeout,
             thinking=getattr(cfg, 'thinking', 'default'),

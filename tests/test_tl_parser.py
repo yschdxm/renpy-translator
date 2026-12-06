@@ -313,6 +313,25 @@ def test_strings_new_same_as_old_untranslated(tmp_path):
     assert u['translated_text'] == ''
 
 
+def test_reimport_tflag_only_english_new_untranslated(tmp_path):
+    """导出器重导入：old 自动补 !t、new 英文回填没补，不等于已翻译。"""
+    tl = tmp_path / 'game' / 'tl' / 'chinese'
+    tl.mkdir(parents=True)
+    text = ('More details can be found in the '
+            '{a=[url]}documentation{/a}.')
+    flagged = text.replace('[url]', '[url!t]')
+    (tl / 'common.rpy').write_text(
+        'translate chinese strings:\n\n'
+        '    # renpy/common/00gltest.rpy:229\n'
+        f'    old "{flagged}"\n'
+        f'    new "{text}"\n', encoding='utf-8')
+
+    result = parse_translation_files(tl, tmp_path)
+    row = next(r for r in result['ui_texts'] if 'More details' in r['original_text'])
+    assert row['is_translated'] is False
+    assert row['translated_text'] == ''
+
+
 # ---- 多语句 translate 块（注释序列 + 语句序列位置配对） ----
 
 MULTI_STMT_TL = '''\

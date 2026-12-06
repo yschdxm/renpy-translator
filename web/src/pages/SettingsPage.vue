@@ -1,13 +1,18 @@
 <script setup lang="ts">
 /** 模型配置页：仅 AI 模型（SDK/数据目录在路径配置，MCP 在 MCP 接入） */
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  NButton, NCard, NEmpty, NForm, NFormItem, NInput, NInputNumber,
-  NModal, NPopconfirm, NSelect, NSpace, NTag, NText, useMessage,
+  NButton, NCard, NCollapse, NCollapseItem, NEmpty, NForm, NFormItem, NInput,
+  NInputNumber, NModal, NPopconfirm, NSelect, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
+import { openUrl } from '../api/native'
+import {
+  applyProviderDefaults, modelOptions, normalizeThinkingForModel, thinkingOptions,
+  type ProviderPreset,
+} from '../composables/providerPresets'
 import { renderIcon } from '../components/icons'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
@@ -19,6 +24,7 @@ const router = useRouter()
 
 interface ModelConfig {
   name: string
+  provider: string
   api_base: string
   api_key: string
   model: string
@@ -35,15 +41,65 @@ interface ModelConfig {
 const configs = ref<ModelConfig[]>([])
 
 const emptyForm = (): ModelConfig => ({
-  name: '', api_base: 'https://api.openai.com/v1', api_key: '',
-  model: '', temperature: null, max_tokens: null, context_lines: 3,
-  timeout: 30, max_context: 8, batch_lines: 100, thinking: 'default',
+  name: 'DeepSeek', provider: 'deepseek', api_base: 'https://api.deepseek.com',
+  api_key: '', model: 'deepseek-flash', temperature: null, max_tokens: null,
+  context_lines: 3, timeout: 30, max_context: 32, batch_lines: 100,
+  thinking: 'default',
 })
 
 const formVisible = ref(false)
 const formEditing = ref('')   // 非空 = 编辑已有配置
 const form = reactive<ModelConfig>(emptyForm())
 const testing = ref(false)
+const presets = ref<ProviderPreset[]>([])
+const onlineModels = ref<string[]>([])
+const modelsLoading = ref(false)
+const thinkingNormalized = ref(false)
+
+const currentPreset = computed(() => form.provider === 'custom'
+  ? null : presets.value.find((p) => p.id === form.provider) ?? null)
+const providerOptions = computed(() => [
+  ...presets.value.map((p) => ({ label: p.name, value: p.id })),
+  { label: '自定义 OpenAI 兼容接口', value: 'custom' },
+])
+const currentModelOptions = computed(() => modelOptions(
+  currentPreset.value, onlineModels.value, form.model))
+const currentThinkingOptions = computed(() => thinkingOptions(
+  currentPreset.value, form.model))
+
+function onProviderChange(provider: string) {
+  onlineModels.value = []
+  thinkingNormalized.value = false
+  if (provider === 'custom') {
+    form.provider = 'custom'
+    form.name = '自定义配置'
+    return
+  }
+  const preset = presets.value.find((p) => p.id === provider)
+  if (preset) applyProviderDefaults(form, preset, !!formEditing.value)
+}
+
+function onModelChange() {
+  const capability = currentPreset.value?.models.find((m) => m.id === form.model)
+  if (capability) form.max_context = capability.max_context
+  form.thinking = 'default'
+  thinkingNormalized.value = false
+}
+
+async function fetchModels() {
+  modelsLoading.value = true
+  try {
+    const data = await api.post<{ models: string[] }>(
+      '/api/configs/models', { ...form })
+    onlineModels.value = data.models
+    if (data.models.length) toastOk(message, `已获取 ${data.models.length} 个模型`)
+    else message.info('接口返回的模型列表为空，请手动输入模型 ID')
+  } catch (e) {
+    toastError(message, e)
+  } finally {
+    modelsLoading.value = false
+  }
+}
 
 async function refresh() {
   configs.value = await api.get<ModelConfig[]>('/api/configs')
@@ -52,6 +108,8 @@ async function refresh() {
 function openCreate() {
   Object.assign(form, emptyForm())
   formEditing.value = ''
+  onlineModels.value = []
+  thinkingNormalized.value = false
   formVisible.value = true
 }
 
@@ -65,6 +123,10 @@ watch(() => route.query.new, (v) => {
 async function openEdit(c: ModelConfig) {
   Object.assign(form, c)
   formEditing.value = c.name
+  onlineModels.value = []
+  const previousThinking = form.thinking
+  normalizeThinkingForModel(form, currentPreset.value, form.model)
+  thinkingNormalized.value = form.thinking !== previousThinking
   formVisible.value = true
   try {
     // 列表里的是掩码，编辑时回显真实 key
@@ -124,7 +186,14 @@ async function testConnection() {
   }
 }
 
-onMounted(refresh)
+onMounted(async () => {
+  await Promise.all([
+    refresh(),
+    api.get<ProviderPreset[]>('/api/config-presets').then((data) => {
+      presets.value = data
+    }),
+  ])
+})
 usePageScroll(refresh)
 </script>
 
@@ -177,16 +246,37 @@ usePageScroll(refresh)
         <n-form-item label="名称">
           <n-input v-model:value="form.name" :disabled="!!formEditing" />
         </n-form-item>
-        <n-form-item label="API Base">
+        <n-form-item label="服务商">
+          <n-select
+            v-model:value="form.provider" :options="providerOptions"
+            @update:value="onProviderChange"
+          />
+        </n-form-item>
+        <n-form-item v-if="form.provider === 'custom'" label="API Base">
           <n-input v-model:value="form.api_base" />
         </n-form-item>
         <n-form-item label="API Key">
           <n-input v-model:value="form.api_key" type="password" show-password-on="click"
                    placeholder="sk-..." />
+          <n-button
+            v-if="currentPreset?.api_key_url" text size="tiny" type="primary"
+            style="margin-left: 8px" @click="openUrl(currentPreset.api_key_url)"
+          >获取 API Key</n-button>
         </n-form-item>
         <n-form-item label="模型">
-          <n-input v-model:value="form.model" placeholder="如 gpt-4o / deepseek-chat" />
+          <n-space align="center" style="width: 100%">
+            <n-select
+              v-model:value="form.model" :options="currentModelOptions"
+              filterable tag placeholder="选择或输入模型 ID" style="width: 260px"
+              @update:value="onModelChange"
+            />
+            <n-button size="small" :loading="modelsLoading" @click="fetchModels">
+              获取模型列表
+            </n-button>
+          </n-space>
         </n-form-item>
+        <n-collapse>
+          <n-collapse-item title="高级设置" name="advanced">
         <n-form-item label="温度">
           <n-input-number v-model:value="form.temperature" :step="0.05" clearable
                           placeholder="留空则使用模型默认值" style="width: 100%" />
@@ -221,18 +311,23 @@ usePageScroll(refresh)
           <n-input-number v-model:value="form.timeout" :min="1" :precision="0" />
         </n-form-item>
         <n-form-item label="思考模式">
-          <n-select v-model:value="form.thinking" :options="[
-            { label: '跟随模型默认（不发参数）', value: 'default' },
-            { label: '开启', value: 'enabled' },
-            { label: '关闭', value: 'disabled' },
-          ]" />
+          <n-select v-model:value="form.thinking" :options="currentThinkingOptions" />
         </n-form-item>
         <n-text depth="3" style="font-size: 12px; margin-top: -12px">
-          思考模式会向模型发送 thinking 参数（DeepSeek V4 / GLM / 豆包等支持；
-          DeepSeek V4 默认即思考，选「关闭」才会显式关掉）。接口不支持时
-          『测试连接』会报错，改回默认值即可。思考内容占输出额度——
-          max_tokens 留空（不设上限）时无需额外调整。
+          <template v-if="form.provider === 'custom'">
+            自定义接口使用通用 thinking 参数。接口不支持时『测试连接』会报错，
+            改回默认值即可。
+          </template>
+          <template v-else>
+            仅当前模型明确支持的思考模式可选，未验证模型跟随默认行为。
+          </template>
+          思考内容占输出额度，max_tokens 留空时无需额外调整。
         </n-text>
+        <n-text v-if="thinkingNormalized" type="warning" style="font-size: 12px">
+          原配置的思考模式不适用于当前模型，已改为跟随默认。
+        </n-text>
+          </n-collapse-item>
+        </n-collapse>
       </n-form>
       <template #footer>
         <n-space justify="end">

@@ -246,11 +246,15 @@ def check_pair(original: str, translation: str) -> list:
                         f'{_fmt(sorted(new_i), "[", "]")}——禁止添加或改写，'
                         '只能使用原文中的表达式')
 
-    lost_t = extract_tags(original) - extract_tags(translation)
+    # 标签参数也可能含插值（{a=[url!t]}）：与上方表达式比较同样归一
+    # !t，否则导出器重导入会把同一标签误报成「丢失 + 新增」。
+    original_tags = extract_tags(strip_tflag(original))
+    translation_tags = extract_tags(strip_tflag(translation))
+    lost_t = original_tags - translation_tags
     if lost_t:
         problems.append('译文丢失了原文的文本标签 '
                         f'{_fmt(sorted(lost_t), "{", "}")}——必须原样保留')
-    new_t = extract_tags(translation) - extract_tags(original)
+    new_t = translation_tags - original_tags
     if new_t:
         problems.append('译文出现了原文没有的文本标签 '
                         f'{_fmt(sorted(new_t), "{", "}")}——'

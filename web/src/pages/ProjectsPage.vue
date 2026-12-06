@@ -113,6 +113,7 @@ const importZip = ref<File | null>(null)
 // ---- 更新版本 ----
 const updateVisible = ref(false)
 const updateName = ref('')
+const updatePurpose = ref<'upgrade' | 'repair'>('upgrade')
 const updateMethod = ref<'path' | 'zip'>('path')
 const updateDir = ref('')
 const updateZip = ref<File | null>(null)
@@ -124,12 +125,21 @@ watch(createVisible, (v) => uploadsStore.setDialogOpen('create', v))
 watch(updateVisible, (v) => uploadsStore.setDialogOpen('update', v))
 watch(importVisible, (v) => uploadsStore.setDialogOpen('import', v))
 
-function openUpdate(p: ProjectItem) {
+function openProjectUpdate(p: ProjectItem, purpose: 'upgrade' | 'repair') {
   updateName.value = p.name
+  updatePurpose.value = purpose
   updateDir.value = ''
   updateZip.value = null
   updateMethod.value = 'path'
   updateVisible.value = true
+}
+
+function openUpdate(p: ProjectItem) {
+  openProjectUpdate(p, 'upgrade')
+}
+
+function openRepair(p: ProjectItem) {
+  openProjectUpdate(p, 'repair')
 }
 
 function openReport(name: string) {
@@ -148,7 +158,8 @@ async function submitUpdate() {
     const encName = encodeURIComponent(updateName.value)
     if (updateMethod.value === 'path') {
       if (!updateDir.value.trim()) {
-        message.warning('请填写新版本游戏目录')
+        message.warning(updatePurpose.value === 'repair'
+          ? '请选择原始游戏目录' : '请填写新版本游戏目录')
         return
       }
       const data = await api.post<{ job_id: string }>(
@@ -156,13 +167,15 @@ async function submitUpdate() {
       jobId = data.job_id
     } else {
       if (!updateZip.value) {
-        message.warning('请先选择 zip 文件')
+        message.warning(updatePurpose.value === 'repair'
+          ? '请先选择原始游戏 zip 文件' : '请先选择 zip 文件')
         return
       }
       const form = new FormData()
       form.append('file', updateZip.value)
+      const actionLabel = updatePurpose.value === 'repair' ? '修复项目' : '更新版本'
       const data = await uploadsStore.upload<{ job_id: string }>(
-        'update', `上传 ${updateZip.value.name}（更新版本）`,
+        'update', `上传 ${updateZip.value.name}（${actionLabel}）`,
         `/api/projects/${encName}/update-zip`, form)
       jobId = data.job_id
     }
@@ -321,6 +334,19 @@ watch(() => route.query.dialog, (v) => {
   if (v) void router.replace({ query: {} })
 }, { immediate: true })
 
+// 全局旧项目提醒确认后进入这里；项目列表尚未加载时保留参数等待。
+watch(
+  () => [route.query.repair, store.list] as const,
+  ([name]) => {
+    if (typeof name !== 'string' || !name) return
+    const project = store.list.find((p) => p.name === name)
+    if (!project) return
+    openRepair(project)
+    void router.replace({ query: {} })
+  },
+  { immediate: true },
+)
+
 // ---- 首启空态（两步引导，可收起） ----
 const firstRunDismissed = ref(
   (() => { try { return localStorage.getItem('rt.onboarding.firstRun.dismissed') === '1' } catch { return false } })())
@@ -386,6 +412,7 @@ function dismissFirstRun() {
           </n-button>
           <n-button size="small" @click="openEdit(p)">重命名</n-button>
           <n-button size="small" @click="openUpdate(p)">更新版本</n-button>
+          <n-button size="small" @click="openRepair(p)">修复项目</n-button>
           <n-button size="small" @click="exportZip(p)">导出</n-button>
           <n-popconfirm @positive-click="deleteProject(p)">
             <template #trigger>
@@ -463,10 +490,19 @@ function dismissFirstRun() {
       </template>
     </n-modal>
 
-    <!-- 更新版本 -->
-    <n-modal v-model:show="updateVisible" preset="card" :title="`更新版本 — ${updateName}`" style="width: min(520px, 96vw)">
+    <!-- 更新版本 / 修复项目：共用更新管线，来源说明按用途区分 -->
+    <n-modal
+      v-model:show="updateVisible" preset="card"
+      :title="`${updatePurpose === 'repair' ? '修复项目' : '更新版本'} — ${updateName}`"
+      style="width: min(520px, 96vw)"
+    >
       <n-space vertical>
-        <n-text depth="3" style="font-size: 12px">
+        <n-text v-if="updatePurpose === 'repair'" depth="3" style="font-size: 12px">
+          用于软件升级后刷新旧项目，游戏版本可以不变。请选择原始游戏目录或 zip，
+          不要使用本工具导出的游戏。现有译文、人名、术语和风格指南都会保留，
+          更新前会自动备份，可回滚。
+        </n-text>
+        <n-text v-else depth="3" style="font-size: 12px">
           选择新版本游戏（目录或 zip）。现有译文、人名、术语、风格指南都会保留，
           已翻译文本按原文自动继承，只有新增/改动的文本需要翻译。更新前会自动备份，可回滚。
         </n-text>
@@ -477,13 +513,16 @@ function dismissFirstRun() {
         <n-input-group v-if="updateMethod === 'path'">
           <n-input
             v-model:value="updateDir"
-            placeholder="新版本游戏目录（含 game/ 的上一级或游戏根目录）"
+            :placeholder="updatePurpose === 'repair'
+              ? '原始游戏目录（含 game/ 的上一级或游戏根目录）'
+              : '新版本游戏目录（含 game/ 的上一级或游戏根目录）'"
           />
           <n-button v-if="guiMode" size="small" @click="browseUpdateDir">浏览…</n-button>
         </n-input-group>
         <file-drop-select
           v-else v-model="updateZip" accept=".zip"
-          placeholder="点击或拖拽选择新版本 zip"
+          :placeholder="updatePurpose === 'repair'
+            ? '点击或拖拽选择原始游戏 zip' : '点击或拖拽选择新版本 zip'"
         />
         <div v-if="updateUpload">
           <n-space align="center" justify="space-between">
@@ -502,7 +541,9 @@ function dismissFirstRun() {
             {{ updateUpload ? '关闭（后台继续）' : '取消' }}
           </n-button>
           <n-button type="primary" :loading="!!updateUpload" :disabled="!!updateUpload"
-                    @click="submitUpdate">开始更新</n-button>
+                    @click="submitUpdate">
+            {{ updatePurpose === 'repair' ? '开始修复' : '开始更新' }}
+          </n-button>
         </n-space>
       </template>
     </n-modal>

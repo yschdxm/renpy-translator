@@ -32,6 +32,7 @@ import { useThemeStore, type ThemeMode } from './theme/theme'
 import { api, toastError } from './api/client'
 import { openUrl } from './api/native'
 import { clearPageScrollPositions, recordActiveScrollPosition } from './composables/usePageScroll'
+import { shouldPromptProjectRepair } from './composables/projectRepairPrompt'
 // 更新日志与仓库 CHANGELOG.md 同源（构建时 ?raw 打入 web/dist，随包发布）
 import changelogMd from '../../CHANGELOG.md?raw'
 import { renderMd } from './helpContent'
@@ -362,6 +363,7 @@ async function gotoDownload() {
 const changelogVisible = ref(false)
 const changelogVersion = ref('')
 const changelogHtml = ref('')
+const changelogSettled = ref(false)
 
 /** 从 CHANGELOG.md 取当前版本小节（## [vX.Y.Z] 起、下一个 ## [ 前）。
  * 小节头行去掉（标题已在弹窗 title）；CHANGELOG 条目是硬换行的
@@ -392,6 +394,35 @@ async function dismissChangelog() {
   try {
     await api.put('/api/updates/changelog-shown', { version: changelogVersion.value })
   } catch { /* 写回失败下次启动再弹一次，不阻塞关闭 */ }
+}
+
+// ---- 旧项目提醒：每次运行每个项目最多展示一次，确认只进入修复对话框 ----
+const repairPromptVisible = ref(false)
+const repairPromptProject = ref('')
+const repairPromptSkipped = new Set<string>()
+
+watch(
+  () => [session.currentProject, session.projectUpdateNeeded,
+    changelogSettled.value, changelogVisible.value] as const,
+  ([name, needed, settled, changelogOpen]) => {
+    if (!shouldPromptProjectRepair(
+      name, needed, settled, changelogOpen, repairPromptSkipped)) return
+    repairPromptProject.value = name
+    repairPromptVisible.value = true
+  },
+  { immediate: true },
+)
+
+function skipRepairPrompt() {
+  if (repairPromptProject.value) repairPromptSkipped.add(repairPromptProject.value)
+  repairPromptVisible.value = false
+}
+
+function gotoProjectRepair() {
+  const name = repairPromptProject.value
+  if (name) repairPromptSkipped.add(name)
+  repairPromptVisible.value = false
+  if (name) void router.push({ path: '/projects', query: { repair: name } })
 }
 
 // ---- 服务心跳：连续失败显示「服务已停止」遮罩（浏览器无法自动关页） ----
@@ -531,6 +562,7 @@ onMounted(async () => {
       changelogVisible.value = true
     }
   } catch { /* 检查失败静默，不影响启动 */ }
+  finally { changelogSettled.value = true }
 })
 
 onUnmounted(() => {
@@ -711,6 +743,27 @@ onUnmounted(() => {
     <template #footer>
       <n-space justify="end">
         <n-button type="primary" @click="dismissChangelog">知道了</n-button>
+      </n-space>
+    </template>
+  </n-modal>
+
+  <!-- 旧项目提醒：是否修复由用户决定，确认后仅打开修复对话框 -->
+  <n-modal
+    v-model:show="repairPromptVisible" preset="card" title="建议更新项目"
+    :closable="false" :mask-closable="false" style="width: min(520px, 96vw)"
+  >
+    <n-space vertical size="medium">
+      <n-text>
+        项目「{{ repairPromptProject }}」由旧版软件生成，可能仍带有已在新版中修复的问题。
+      </n-text>
+      <n-text depth="3" style="font-size: 12px">
+        可以使用原始游戏更新项目，现有译文、人名、术语和风格指南都会保留，无需新建项目或重新翻译全部内容。
+      </n-text>
+    </n-space>
+    <template #footer>
+      <n-space justify="end">
+        <n-button @click="skipRepairPrompt">暂不更新</n-button>
+        <n-button type="primary" @click="gotoProjectRepair">更新项目</n-button>
       </n-space>
     </template>
   </n-modal>

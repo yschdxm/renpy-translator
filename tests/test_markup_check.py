@@ -670,6 +670,20 @@ def test_fill_strings_tflag_key_alignment(exporter):
     assert 'new "和[devon_name!t]一起去泳池。"' in out
 
 
+def test_check_pair_ignores_tflag_inside_tag_argument():
+    """重导入导出包时，{a=[url!t]} 与源码形态 {a=[url]} 是同一标签。
+
+    导出器会给标签参数里的插值补 !t；若标签集合不做同样归一，未译的
+    英文回填会被误报为「丢失旧标签 + 新增标签」。
+    """
+    from markup_check import check_pair
+    original = ('More details can be found in the '
+                '{a=[url!t]}documentation{/a}.')
+    translation = ('More details can be found in the '
+                   '{a=[url]}documentation{/a}.')
+    assert check_pair(original, translation) == []
+
+
 # ---- strip_tflag 只动插值旗标，不动字面标点 ----
 
 def test_strip_tflag_keeps_literal_punct():

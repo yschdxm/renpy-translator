@@ -1,5 +1,25 @@
 """当前版本号：发版单一来源是 pyproject.toml（CI tag 与之同步 bump）"""
+import re
 from functools import lru_cache
+
+
+def parse_version(value: str) -> tuple[int, ...] | None:
+    """解析 v0.5.5 / 0.5.5；开发版本或空值返回 None。"""
+    m = re.fullmatch(r'[vV]?(\d+(?:\.\d+)*)', (value or '').strip())
+    if not m:
+        return None
+    return tuple(int(p) for p in m.group(1).split('.'))
+
+
+def project_update_needed(project_version: str, current_version: str) -> bool:
+    """项目是否由旧版软件生成；未知开发版本不主动打扰。"""
+    current = parse_version(current_version)
+    if current is None:
+        return False
+    if not project_version:
+        return True   # 历史项目没有版本字段，按旧项目处理
+    project = parse_version(project_version)
+    return project is not None and project < current
 
 
 @lru_cache(maxsize=1)

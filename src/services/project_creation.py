@@ -28,6 +28,7 @@ from pathlib import Path
 
 from logger import TranslationLogger
 from project_manager import ProjectManager
+from server.version import app_version, parse_version
 from services.game_pipeline import (  # noqa: F401（_unrpyc_python_exe/copy_game_files 为兼容旧导入再导出）
     _unrpyc_python_exe, copy_game_files, copy_with_progress,
     find_app_root, locate_ui_hints, refresh_characters, resolve_game_root,
@@ -458,6 +459,9 @@ class ProjectCreator:
             # 更新时间戳和统计
             def _finalize():
                 db.set_meta("updated_at", datetime.now().isoformat())
+                current_version = app_version()
+                if parse_version(current_version) is not None:
+                    db.set_meta("app_version", current_version)
                 d_count = db.get_dialogue_count()
                 u_count = db.get_ui_text_count()
                 db.close()

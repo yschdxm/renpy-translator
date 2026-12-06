@@ -42,6 +42,7 @@ from pathlib import Path
 
 from logger import TranslationLogger
 from project_manager import ProjectManager
+from server.version import app_version, parse_version
 from services.game_pipeline import (
     copy_with_progress, find_app_root, locate_ui_hints, refresh_characters,
     resolve_game_root, resolve_sdk_or_raise, sync_app_shell,
@@ -56,6 +57,19 @@ _FUZZY_AUTO = 0.95    # ≥ 自动继承（留痕）
 _FUZZY_REVIEW = 0.85  # ≥ 进复核表（不预填）
 
 _TAG_RE = re.compile(r'\{[^}]*\}')
+
+
+def finalize_update_metadata(db, report: dict) -> None:
+    """更新成功收尾：版本、报告与派生数据失效必须在同一成功路径。"""
+    db.set_meta('updated_at', report['updated_at'])
+    current_version = app_version()
+    if parse_version(current_version) is not None:
+        db.set_meta('app_version', current_version)
+    db.set_meta('last_update_report', _json.dumps(
+        report, ensure_ascii=False))
+    # 剧情图/共现关系是旧版源码的派生数据，随版本更新失效
+    db.clear_story_graph()
+    db.close()
 
 
 def _strip_tags(text: str) -> str:
@@ -508,14 +522,7 @@ class ProjectUpdater:
                 'updated_at': datetime.now().isoformat(),
             }
 
-            def _finalize():
-                db.set_meta('updated_at', report['updated_at'])
-                db.set_meta('last_update_report', _json.dumps(
-                    report, ensure_ascii=False))
-                # 剧情图/共现关系是旧版源码的派生数据，随版本更新失效
-                db.clear_story_graph()
-                db.close()
-            await _rie(_finalize)
+            await _rie(finalize_update_metadata, db, report)
             db = None
 
             progress(1.0, f'✅ 更新完成！继承 {stats["carried"]} 条，'

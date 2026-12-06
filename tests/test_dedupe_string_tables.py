@@ -68,6 +68,26 @@ def test_dup_between_two_templates(tmp_path):
     assert 'Married' not in empty
 
 
+def test_dedupe_removes_strings_block_emptied_by_cleanup(tmp_path):
+    """重复条目恰好构成整个块时，连同块头删除，避免 Ren'Py 空块报错。"""
+    out, tl = _mk_export(tmp_path)
+    (tl / 'a.rpy').write_text(
+        _strings_block('Repeated', '重复'), encoding='utf-8')
+    (tl / 'b.rpy').write_text(
+        _strings_block('Repeated', '', src='scripts/b.rpy', line=10)
+        + '\n# TODO: Translation updated\n\n'
+        + _strings_block('Unique', '唯一', src='scripts/b.rpy', line=20),
+        encoding='utf-8')
+
+    n = dedupe_string_tables(out, print)
+    assert n == 1
+    content = (tl / 'b.rpy').read_text(encoding='utf-8')
+    assert 'Repeated' not in content
+    assert 'old "Unique"' in content
+    assert 'new "唯一"' in content
+    assert content.count('translate chinese strings:') == 1
+
+
 def test_no_dup_noop(tmp_path):
     out, tl = _mk_export(tmp_path)
     (tl / 'zz_embedded.rpy').write_text(

@@ -53,10 +53,11 @@ class Job:
         - 终态：完成/结果句自由格式（「完成」「✅ 创建成功！…」）。
         """
         # 节流：距上次 <0.3s 时，只有换新文本或进度跨过 0.5% 才发射
-        # （逐文件复制/解压每文件一次回调，不节流会刷爆事件表）
+        # （逐文件复制/解压每文件一次回调，不节流会刷爆事件表）。
+        # 1.0 是任务完成状态，必须绕过节流，否则阶段文本会停在最后一步。
         now = time.monotonic()
         last_v, last_t, last_time = self._last_progress
-        if (now - last_time < 0.3
+        if (value < 1.0 and now - last_time < 0.3
                 and (text == last_t or abs(value - last_v) < 0.005)):
             return
         self._last_progress = (value, text, now)

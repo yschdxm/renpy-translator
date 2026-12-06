@@ -150,9 +150,9 @@ def dedupe_string_tables(export_dir: Path, log) -> int:
     - zz 写条目的时刻早于某些模板生成（去重只对当时存在的文件）
 
     保留策略：非 zz 文件优先于 zz（SDK 模板是"官方"出处）；同优先级
-    有译文优先。被弃条目若带译文而保留者为空，译文回填到保留者——
-    只删行与填 new，不动任何其他结构（空 strings 块/空文件对 Ren'Py
-    无害；下轮 SDK 校验也不会把 zz 没有的条目塞回 zz）。
+    有译文优先。被弃条目若带译文而保留者为空，译文回填到保留者。
+    若删除后 strings 块已无任何 old 条目，必须连块头一起移除——Ren'Py
+    要求 translate strings 块非空，只删 old/new 会产生编译错误。
 
     返回清理的重复组数。
     """
@@ -236,6 +236,30 @@ def dedupe_string_tables(export_dir: Path, log) -> int:
                     r'^(\s*new\s+")(.*)("\s*)$',
                     lambda m: m.group(1) + text + m.group(3), lines[idx])
         lines = [l for i, l in enumerate(lines) if i not in ops['drop']]
+
+        # 去重可能恰好删掉某个 strings 块里的全部条目。Ren'Py 不接受
+        # 「translate ... strings:」空块；连同块头与其缩进正文一起移除，
+        # 遇下一个顶层语句（含顶层注释）停止，避免误吞后续代码。
+        pruned = []
+        i = 0
+        while i < len(lines):
+            if not _STRINGS_HEAD_RE.match(lines[i]):
+                pruned.append(lines[i])
+                i += 1
+                continue
+            j = i + 1
+            has_old = False
+            while j < len(lines):
+                line = lines[j]
+                if line.strip() and not line[0].isspace():
+                    break
+                if re.match(r'^\s+old\s+"', line):
+                    has_old = True
+                j += 1
+            if has_old:
+                pruned.extend(lines[i:j])
+            i = j
+        lines = pruned
         path.write_text('\n'.join(lines), encoding='utf-8')
 
     log(f'已清理 {cleaned} 组重复 old 条目（保留各组一条，译文不丢失）')

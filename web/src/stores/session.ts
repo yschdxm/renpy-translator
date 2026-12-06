@@ -20,6 +20,8 @@ export const useSessionStore = defineStore('session', {
     hasTranslator: false,
     stats: {} as SessionStats,
     interruptedJobs: 0,
+    projectVersion: '',
+    projectUpdateNeeded: false,
     loaded: false,
   }),
   getters: {
@@ -42,11 +44,15 @@ export const useSessionStore = defineStore('session', {
         has_translator: boolean
         stats: SessionStats
         interrupted_jobs?: number
+        project_version: string
+        project_update_needed: boolean
       }>('/api/session')
       this.currentProject = data.current_project
       this.hasTranslator = data.has_translator
       this.stats = data.stats
       this.interruptedJobs = data.interrupted_jobs ?? 0
+      this.projectVersion = data.project_version
+      this.projectUpdateNeeded = data.project_update_needed
       this.loaded = true
     },
     async open(name: string) {
@@ -54,15 +60,21 @@ export const useSessionStore = defineStore('session', {
         current_project: string
         has_translator: boolean
         stats: SessionStats
+        project_version: string
+        project_update_needed: boolean
       }>('/api/session/open', { name })
       this.currentProject = data.current_project
       this.hasTranslator = data.has_translator
       this.stats = data.stats
+      this.projectVersion = data.project_version
+      this.projectUpdateNeeded = data.project_update_needed
     },
     async close() {
       await api.post('/api/session/close')
       this.currentProject = ''
       this.stats = {}
+      this.projectVersion = ''
+      this.projectUpdateNeeded = false
     },
   },
 })

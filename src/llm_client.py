@@ -11,6 +11,7 @@ from typing import Optional, Callable
 
 import openai
 from openai import OpenAI
+from provider_presets import thinking_extra_body
 
 
 class FatalAPIError(Exception):
@@ -158,10 +159,14 @@ class LLMClient:
                     kwargs['temperature'] = temperature
                 thinking = getattr(self.config, 'thinking', 'default')
                 if thinking in ('enabled', 'disabled'):
-                    # DeepSeek V4 / GLM / 豆包同一形状；V4 默认即思考，
-                    # 关必须显式发 disabled。不支持的接口会回 400
-                    # （致命错误直接报错，用户改回"跟随默认"即可）
-                    kwargs['extra_body'] = {'thinking': {'type': thinking}}
+                    # 参数形状由服务商预设决定；未验证模型不发送，
+                    # 自定义配置保留通用 thinking 对象。
+                    extra_body = thinking_extra_body(
+                        getattr(self.config, 'provider', ''),
+                        getattr(self.config, 'api_base', ''),
+                        self.config.model, thinking)
+                    if extra_body is not None:
+                        kwargs['extra_body'] = extra_body
                 if tools:
                     kwargs['tools'] = tools
                     kwargs['tool_choice'] = tool_choice

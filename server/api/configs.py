@@ -6,6 +6,8 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+from model_catalog import ModelCatalogError, fetch_model_ids
+from provider_presets import list_provider_presets, resolve_provider
 
 from ..deps import get_state
 from ..errors import ApiError
@@ -18,6 +20,7 @@ class ConfigIn(BaseModel):
     name: str
     api_base: str = 'https://api.openai.com/v1'
     api_key: str = ''
+    provider: str = ''
     model: str = 'gpt-3.5-turbo'
     temperature: Optional[float] = None  # None=不发参数（跟随模型默认）
     max_tokens: Optional[int] = None  # None=不发参数（跟随模型默认上限，避免截断输出）
@@ -26,6 +29,13 @@ class ConfigIn(BaseModel):
     max_context: int = 8
     batch_lines: int = 100
     thinking: str = 'default'  # default/enabled/disabled
+
+
+class ModelListIn(BaseModel):
+    name: str = ''
+    provider: str = ''
+    api_base: str
+    api_key: str = ''
 
 
 _THINKING_VALUES = ('default', 'enabled', 'disabled')
@@ -48,6 +58,8 @@ def _validate(req: 'ConfigIn'):
 
 def _mask(cfg, active_name: str = '') -> dict:
     d = asdict(cfg)
+    preset = resolve_provider(d.get('provider', ''), d['api_base'])
+    d['provider'] = preset['id'] if preset else 'custom'
     d['api_key'] = '***' if cfg.api_key else ''
     d['is_active'] = cfg.name == active_name
     return d
@@ -55,8 +67,10 @@ def _mask(cfg, active_name: str = '') -> dict:
 
 def _to_model_config(req: ConfigIn):
     from config_manager import ModelConfig
+    preset = resolve_provider(req.provider, req.api_base)
     return ModelConfig(
         name=req.name.strip(), api_base=req.api_base, api_key=req.api_key,
+        provider=preset['id'] if preset else 'custom',
         model=req.model, temperature=req.temperature,
         max_tokens=req.max_tokens, context_lines=req.context_lines,
         timeout=req.timeout, max_context=req.max_context,
@@ -69,6 +83,32 @@ async def list_configs(state: AppState = Depends(get_state)):
     cm = state.config_manager
     configs = await state.run_sync(cm.load_all_configs)
     return [_mask(c, cm.active_config_name) for c in configs]
+
+
+@router.get('/config-presets')
+async def list_config_presets():
+    """内置服务商预设；不含任何用户凭据。"""
+    return list_provider_presets()
+
+
+@router.post('/configs/models')
+async def list_model_catalog(req: ModelListIn, state: AppState = Depends(get_state)):
+    """用户主动获取模型目录；掩码 Key 从同名已保存配置回退。"""
+    api_key = req.api_key
+    if api_key == '***':
+        old = await state.run_sync(
+            state.config_manager.get_config_by_name, req.name.strip())
+        if not old or not old.api_key:
+            raise ApiError(400, 'MASKED_KEY', '该配置尚未保存过 API Key，请先输入再获取')
+        api_key = old.api_key
+    if not api_key:
+        raise ApiError(400, 'EMPTY_KEY', '请先填写 API Key')
+    try:
+        models = await state.run_sync(
+            fetch_model_ids, req.provider, req.api_base, api_key)
+    except ModelCatalogError as e:
+        raise ApiError(502, 'MODEL_CATALOG_FAILED', str(e)) from e
+    return {'models': models}
 
 
 @router.post('/configs/{name}/activate')
@@ -109,6 +149,8 @@ async def add_config(req: ConfigIn, state: AppState = Depends(get_state)):
 async def update_config(name: str, req: ConfigIn,
                         state: AppState = Depends(get_state)):
     _validate(req)
+    if req.name.strip() != name:
+        raise ApiError(400, 'RENAME_NOT_ALLOWED', '配置名称不能修改')
     cfg = _to_model_config(req)
     if req.api_key == '***':
         # 掩码原样提交 = 未修改，保留旧 key
@@ -144,7 +186,8 @@ async def test_config(req: ConfigIn, state: AppState = Depends(get_state)):
     from translator import AITranslator, TranslationConfig
     translator = AITranslator(TranslationConfig(
         api_base=req.api_base, api_key=api_key, model=req.model,
-        temperature=req.temperature, max_tokens=req.max_tokens,
+        provider=req.provider, temperature=req.temperature,
+        max_tokens=req.max_tokens,
         context_lines=req.context_lines, timeout=req.timeout,
         thinking=req.thinking,
     ))
