@@ -43,7 +43,7 @@ const configs = ref<ModelConfig[]>([])
 const emptyForm = (): ModelConfig => ({
   name: 'DeepSeek', provider: 'deepseek', api_base: 'https://api.deepseek.com',
   api_key: '', model: 'deepseek-flash', temperature: null, max_tokens: null,
-  context_lines: 3, timeout: 30, max_context: 32, batch_lines: 100,
+  context_lines: 3, timeout: 600, max_context: 128, batch_lines: 100,
   thinking: 'default',
 })
 

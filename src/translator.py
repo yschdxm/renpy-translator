@@ -38,7 +38,7 @@ class TranslationConfig:
     # None=不发 max_tokens（跟随模型默认上限，避免截断输出）
     max_tokens: Optional[int] = None
     context_lines: int = 3
-    timeout: int = 30
+    timeout: int = 600
     thinking: str = 'default'  # default/enabled/disabled，见 ModelConfig.thinking
 
 

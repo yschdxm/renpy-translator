@@ -107,6 +107,17 @@ def test_expanded_provider_metadata():
         'anthropic', 'https://api.anthropic.com', 'claude-opus-5-5') == ['default']
 
 
+def test_default_timeout_and_context_budget():
+    from config_manager import ModelConfig
+    from server.api.configs import ConfigIn
+    from translator import TranslationConfig
+
+    for config in (ModelConfig(name='default'), ConfigIn(name='default')):
+        assert config.timeout == 600
+        assert config.max_context == 128
+    assert TranslationConfig().timeout == 600
+
+
 def test_builtin_provider_ids():
     pp = _pp()
     ids = {p['id'] for p in pp.list_provider_presets()}

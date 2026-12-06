@@ -7,7 +7,7 @@ import copy
 from urllib.parse import urlsplit
 
 
-def _model(model_id: str, max_context: int = 32,
+def _model(model_id: str, max_context: int = 128,
            thinking_modes=None) -> dict:
     return {
         'id': model_id,

@@ -25,8 +25,8 @@ class ConfigIn(BaseModel):
     temperature: Optional[float] = None  # None=不发参数（跟随模型默认）
     max_tokens: Optional[int] = None  # None=不发参数（跟随模型默认上限，避免截断输出）
     context_lines: int = 3
-    timeout: int = 30
-    max_context: int = 8
+    timeout: int = 600
+    max_context: int = 128
     batch_lines: int = 100
     thinking: str = 'default'  # default/enabled/disabled
 

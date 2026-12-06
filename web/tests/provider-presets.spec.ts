@@ -9,7 +9,7 @@ const preset: ProviderPreset = {
   api_base: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
   api_key_url: '', models_url: '',
   models: [{
-    id: 'qwen3.8-flash', max_context: 32,
+    id: 'qwen3.8-flash', max_context: 128,
     thinking_modes: ['default', 'enabled', 'disabled'],
   }],
   thinking_style: 'dashscope', thinking_modes: ['default'],
@@ -24,7 +24,7 @@ describe('服务商预设表单', () => {
     applyProviderDefaults(form, preset)
     expect(form.api_base).toBe(preset.api_base)
     expect(form.model).toBe('qwen3.8-flash')
-    expect(form.max_context).toBe(32)
+    expect(form.max_context).toBe(128)
     expect(form.name).toBe('阿里云百炼')
     expect(form.temperature).toBe(0.4)
     expect(form.batch_lines).toBe(77)

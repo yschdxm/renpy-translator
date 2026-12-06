@@ -20,8 +20,8 @@ class ModelConfig:
     # None=不发 max_tokens（跟随模型默认上限，避免截断输出）；显式设置才作为安全上限发送
     max_tokens: Optional[int] = None
     context_lines: int = 3
-    timeout: int = 30
-    max_context: int = 8  # 模型最大上下文（单位K）
+    timeout: int = 600
+    max_context: int = 128  # 单批请求预算（单位K，非模型能力上限）
     batch_lines: int = 100  # 批次翻译每批最大句数
     # 思考模式：default=不发参数（跟随模型默认）；enabled/disabled=显式开/关
     # （DeepSeek V4 / GLM / 豆包等同一形状的 thinking 参数；V4 默认即思考，
