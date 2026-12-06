@@ -106,6 +106,8 @@ class LLMClient:
                     timeout=getattr(self.config, 'timeout', 20))
                 return
             headers = {}
+            if preset and preset.get('auth_style') == 'api-key':
+                headers['api-key'] = self.config.api_key
             if _needs_opencode_session(getattr(self.config, 'api_base', '')):
                 headers['x-opencode-session'] = self._opencode_session
             self.client = OpenAI(

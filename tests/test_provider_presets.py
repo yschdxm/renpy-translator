@@ -95,6 +95,7 @@ def test_expanded_provider_metadata():
         '01ai': 'https://api.lingyiwanwu.com/v1',
         'cohere': 'https://api.cohere.ai/compatibility/v1',
         'anthropic': 'https://api.anthropic.com',
+        'mimo': 'https://api.xiaomimimo.com/v1',
     }
     assert expected_bases.keys() <= presets.keys()
     for provider_id, base in expected_bases.items():
@@ -102,6 +103,7 @@ def test_expanded_provider_metadata():
         assert presets[provider_id]['models_url']
         assert pp.thinking_modes('', base, 'unverified-model') == ['default']
     assert presets['xai']['models'][0]['id'] == 'grok-4.7'
+    assert presets['mimo']['models'][0]['id'] == 'mimo-v2.6-flash'
     assert presets['anthropic']['models'][0]['id'] == 'claude-opus-5-5'
     assert pp.thinking_modes(
         'anthropic', 'https://api.anthropic.com', 'claude-opus-5-5') == ['default']
@@ -125,7 +127,7 @@ def test_builtin_provider_ids():
         'deepseek', 'dashscope', 'bigmodel', 'kimi-cn', 'kimi-global',
         'minimax', 'volcengine', 'siliconflow', 'openrouter',
         'openai', 'gemini', 'xai', 'mistral', 'baidu', 'hunyuan',
-        'stepfun', '01ai', 'cohere', 'anthropic',
+        'stepfun', '01ai', 'cohere', 'anthropic', 'mimo',
     }
 
 
@@ -150,6 +152,22 @@ def test_old_config_without_provider_loads_and_resolves_on_save(tmp_path):
         name='old', provider=loaded[0].provider,
         api_base=loaded[0].api_base, model=loaded[0].model))
     assert saved.provider == 'deepseek'
+
+
+def test_mimo_auth_and_thinking():
+    from llm_client import LLMClient
+    from translator import TranslationConfig
+
+    cfg = TranslationConfig(
+        api_key='mimo-key', provider='mimo',
+        api_base='https://api.xiaomimimo.com/v1',
+        model='mimo-v2.6-flash', thinking='enabled')
+    llm = LLMClient(cfg)
+    assert llm.client.default_headers['api-key'] == 'mimo-key'
+    pp = _pp()
+    assert pp.thinking_extra_body(
+        'mimo', cfg.api_base, cfg.model, 'enabled') == {
+            'thinking': {'type': 'enabled'}}
 
 
 def test_llm_client_uses_provider_preset_for_qwen():

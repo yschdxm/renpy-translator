@@ -18,6 +18,8 @@ export interface ProviderPreset {
   thinking_style: string
   thinking_modes: string[]
   protocol?: string
+  auth_style?: string
+  temperature_managed?: boolean
 }
 
 interface ProviderDefaultsForm {

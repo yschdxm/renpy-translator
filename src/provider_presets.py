@@ -191,7 +191,23 @@ _PRESETS = [
             _model('claude-haiku-5-5'),
         ],
         'thinking_style': '', 'thinking_modes': ['default'],
-        'protocol': 'anthropic',
+        'protocol': 'anthropic', 'temperature_managed': True,
+    },
+    {
+        'id': 'mimo', 'name': '小米 MiMo',
+        'api_base': 'https://api.xiaomimimo.com/v1',
+        'api_key_url': 'https://mimo.mi.com/docs/zh-CN/api/chat/openai-api',
+        'models_url': 'https://api.xiaomimimo.com/v1/models',
+        'models': [
+            _model('mimo-v2.6-flash', thinking_modes=['default', 'enabled', 'disabled']),
+            _model('mimo-v2.6-pro', thinking_modes=['default', 'enabled', 'disabled']),
+            _model('mimo-v2.6-pro-ultraspeed', thinking_modes=['default', 'enabled', 'disabled']),
+            _model('mimo-v2.5-pro', thinking_modes=['default', 'enabled', 'disabled']),
+            _model('mimo-v2.5', thinking_modes=['default', 'enabled', 'disabled']),
+        ],
+        'thinking_style': 'thinking_object',
+        'thinking_modes': ['default'],
+        'auth_style': 'api-key', 'temperature_managed': True,
     },
 ]
 

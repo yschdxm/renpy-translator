@@ -203,6 +203,19 @@ def test_connection_masked_key_uses_saved_endpoint(monkeypatch, tmp_path):
     assert captured['api_key'] == 'saved-secret'
 
 
+def test_mimo_catalog_sends_api_key_header(monkeypatch):
+    _patch_client(monkeypatch, _response(200, {
+        'data': [{'id': 'mimo-v2.6-flash'}],
+    }))
+    from model_catalog import fetch_model_ids
+    result = fetch_model_ids(
+        'mimo', 'https://api.xiaomimimo.com/v1', 'mimo-key')
+    assert result == ['mimo-v2.6-flash']
+    _, headers = FakeClient.calls[0]
+    assert headers['api-key'] == 'mimo-key'
+    assert headers['Authorization'] == 'Bearer mimo-key'
+
+
 def test_config_presets_and_masked_key(monkeypatch, tmp_path):
     cm = ConfigManager(str(tmp_path / 'config'))
     cm.add_config(ModelConfig(

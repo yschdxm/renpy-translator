@@ -66,6 +66,7 @@ const currentModelOptions = computed(() => modelOptions(
   currentPreset.value, onlineModels.value, form.model))
 const currentThinkingOptions = computed(() => thinkingOptions(
   currentPreset.value, form.model))
+const temperatureManaged = computed(() => currentPreset.value?.temperature_managed === true)
 
 function onProviderChange(provider: string) {
   onlineModels.value = []
@@ -293,11 +294,11 @@ usePageScroll(refresh)
           <n-collapse-item title="高级设置" name="advanced">
         <n-form-item label="温度">
           <n-input-number v-model:value="form.temperature" :step="0.05" clearable
-                          :disabled="form.provider === 'anthropic'"
+                          :disabled="temperatureManaged"
                           placeholder="留空则使用模型默认值" style="width: 100%" />
         </n-form-item>
-        <n-text v-if="form.provider === 'anthropic'" depth="3" style="font-size: 12px; margin: -12px 0 16px">
-          Claude 官方接口由模型管理采样温度，此设置不会发送。
+        <n-text v-if="temperatureManaged" depth="3" style="font-size: 12px; margin: -12px 0 16px">
+          当前服务商的思考模式由模型管理采样温度，此设置不会发送。
         </n-text>
         <n-form-item label="max_tokens">
           <n-input-number v-model:value="form.max_tokens" clearable

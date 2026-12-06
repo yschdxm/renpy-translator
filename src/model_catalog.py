@@ -40,9 +40,11 @@ def fetch_model_ids(provider_id: str, api_base: str, api_key: str,
     if not url.startswith(('http://', 'https://')):
         raise ModelCatalogError('请先填写有效的 API Base URL')
     try:
+        headers = {'Authorization': f'Bearer {api_key}'}
+        if preset and preset.get('auth_style') == 'api-key':
+            headers['api-key'] = api_key
         with httpx.Client(timeout=timeout, follow_redirects=False) as client:
-            response = client.get(
-                url, headers={'Authorization': f'Bearer {api_key}'})
+            response = client.get(url, headers=headers)
     except httpx.TimeoutException as e:
         raise ModelCatalogError('获取模型列表超时，请稍后重试') from e
     except httpx.RequestError as e:
