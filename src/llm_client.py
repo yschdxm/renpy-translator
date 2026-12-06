@@ -42,6 +42,39 @@ _RETRYABLE_REASONS = {
 }
 
 
+def _upstream_error(error: Exception) -> tuple[Optional[dict], str]:
+    """提取服务端原始错误响应，以及供列表和任务错误展示的摘要。"""
+    response = getattr(error, 'response', None)
+    payload = None
+    if response is not None:
+        try:
+            payload = response.json()
+        except Exception:
+            try:
+                text = response.text.strip()
+            except Exception:
+                text = ''
+            if text:
+                return {'raw_response': text}, text
+    if payload is None:
+        payload = getattr(error, 'body', None)
+    if not isinstance(payload, dict):
+        return None, ''
+
+    details = payload.get('error', payload)
+    if not isinstance(details, dict):
+        return payload, str(details) if details else ''
+
+    identifiers = []
+    for value in (details.get('code'), details.get('type')):
+        if value and str(value) not in identifiers:
+            identifiers.append(str(value))
+    message = details.get('message')
+    if message:
+        identifiers.append(str(message))
+    return payload, '：'.join(identifiers)
+
+
 def _needs_opencode_session(api_base: str) -> bool:
     """OpenCode Go（opencode.ai）网关是否要求会话头。
 
@@ -195,8 +228,10 @@ class LLMClient:
             except openai.APIStatusError as e:
                 code = e.status_code
                 if code in _FATAL_REASONS:
-                    err = f'API 错误 {code}：{_FATAL_REASONS[code]}'
-                    _log(kwargs, {'error': err}, False, attempt, err)
+                    response_body, upstream = _upstream_error(e)
+                    err = f'API 错误 {code}：{upstream or _FATAL_REASONS[code]}'
+                    _log(kwargs, response_body or {'error': err},
+                         False, attempt, err)
                     raise FatalAPIError(code, err) from e
                 reason = _RETRYABLE_REASONS.get(code, f'HTTP {code} 错误')
             except openai.APITimeoutError:
@@ -210,8 +245,10 @@ class LLMClient:
                     raise
                 code = getattr(e, 'status_code', None)
                 if code in _FATAL_REASONS:
-                    err = f'API 错误 {code}：{_FATAL_REASONS[code]}'
-                    _log(kwargs, {'error': err}, False, attempt, err)
+                    response_body, upstream = _upstream_error(e)
+                    err = f'API 错误 {code}：{upstream or _FATAL_REASONS[code]}'
+                    _log(kwargs, response_body or {'error': err},
+                         False, attempt, err)
                     raise FatalAPIError(code, err) from e
                 if code is not None:
                     reason = _RETRYABLE_REASONS.get(code, f'HTTP {code} 错误')

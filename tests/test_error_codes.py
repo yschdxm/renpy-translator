@@ -21,6 +21,13 @@ def _status_error(code: int):
         f'HTTP {code}', response=httpx.Response(code, request=req), body=None)
 
 
+def _json_status_error(code: int, payload: dict):
+    req = httpx.Request('POST', 'https://api.test/v1/chat/completions')
+    return openai.APIStatusError(
+        f'HTTP {code}', response=httpx.Response(
+            code, json=payload, request=req), body=payload)
+
+
 class _StubCompletions:
     """按预设异常/返回值序列响应 create() 调用"""
 
@@ -52,6 +59,38 @@ def test_fatal_codes_raise_immediately(monkeypatch, code):
         llm.chat_completion(messages=[{'role': 'user', 'content': 'hi'}])
     assert exc.value.status_code == code
     assert stub.calls == 1  # 不重试
+
+
+@pytest.mark.parametrize(('upstream_code', 'message'), [
+    ('data_inspection_failed', 'Input data may contain inappropriate content.'),
+    ('InvalidParameter', 'The parameter enable_thinking is not supported.'),
+])
+def test_fatal_error_preserves_upstream_response(
+        monkeypatch, upstream_code, message):
+    """诊断保留上游 JSON、错误码和消息，不被本地通用说明覆盖。"""
+    payload = {
+        'error': {
+            'code': upstream_code,
+            'type': upstream_code,
+            'message': message,
+            'param': None,
+        },
+        'request_id': 'req-offline-test',
+    }
+    logged = []
+    llm, stub = _make_client(monkeypatch, [_json_status_error(400, payload)])
+    llm.api_log_callback = lambda *args: logged.append(args)
+
+    with pytest.raises(FatalAPIError) as exc:
+        llm.chat_completion(messages=[{'role': 'user', 'content': 'hi'}])
+
+    _, response, _, meta = logged[-1]
+    assert response == payload
+    assert upstream_code in meta['error']
+    assert message in meta['error']
+    assert str(exc.value) == meta['error']
+    assert '请求格式错误' not in meta['error']
+    assert stub.calls == 1
 
 
 @pytest.mark.parametrize('code', [421, 429, 500, 502, 503, 504])
