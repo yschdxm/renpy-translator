@@ -79,6 +79,30 @@ def test_escaped_brackets_not_markup():
 def test_comment_tag_ignored():
     """{#...} 注释标签渲染时丢弃，两端有无不影响判定"""
     assert check_pair('Save{#b}', '保存') == []
+    assert check_pair('Save{# note }', '保存') == []
+
+
+def test_tag_whitespace_is_not_normalized():
+    """标签名前导空格是运行时语法错误，不能归一成合法标签。"""
+    original = "A shy,{w=.3} fond smile spread across Sidd's face."
+    assert check_pair(original, '一抹羞怯而{w=.3}温柔的笑意。') == []
+    probs = check_pair(original, '一抹羞怯而{ w=.3}温柔的笑意。')
+    assert any('丢失了原文的文本标签' in p and '{w=.3}' in p for p in probs)
+    assert any('没有的文本标签' in p and '{ w=.3}' in p for p in probs)
+
+
+def test_numeric_wait_tag_change_rejected():
+    """数值拼写也属于标签原文，前导零变化继续严格拦截。"""
+    probs = check_pair('Wait{w=0.3}here', '等待{w=.3}一下')
+    assert any('丢失了原文的文本标签' in p and '{w=0.3}' in p for p in probs)
+    assert any('没有的文本标签' in p and '{w=.3}' in p for p in probs)
+
+
+def test_spaced_comment_tag_not_whitelisted():
+    """只有首字符为 # 才是注释；前导空格不能绕过严格标签检查。"""
+    assert check_pair('Save{# note }', '保存') == []
+    probs = check_pair('Save', '保存{ # note }')
+    assert any('没有的文本标签' in p and '{ # note }' in p for p in probs)
 
 
 def test_whitespace_normalized():
@@ -264,10 +288,56 @@ def test_fill_strings_blocks_bad_translation(exporter):
     filled = ex._fill_strings(tl, mapping)
     out = (tl / 's.rpy').read_text(encoding='utf-8')
     assert filled == 1                      # 好译文正常填
-    assert 'new ""' in out                  # 坏译文保留英文（空模板）
+    # 坏译文恢复为可运行的 old（含值通道 !t），不保留空模板或旧坏 new。
+    assert 'new "Honor to [tribe_name!t]."' in out
     assert '向[部落名]' not in out
     assert len(ex._blocked) == 1
     assert '[部落名]' in ex._blocked[0][1]
+
+
+def test_fill_strings_unmapped_translation_preserves_manual(exporter):
+    """普通导出不得删除未入库的人工 strings 译文；blank 由自愈定向恢复。"""
+    ex, tl = exporter
+    (tl / 'manual_strings.rpy').write_text(
+        'translate chinese strings:\n\n'
+        '    old "Original UI."\n'
+        '    new "既有人工译文。"\n', encoding='utf-8')
+    filled = ex._fill_strings(tl, {})
+    out = (tl / 'manual_strings.rpy').read_text(encoding='utf-8')
+    assert filled == 0
+    assert 'new "既有人工译文。"' in out
+    assert ex._blocked == []
+
+
+def test_fill_strings_literal_bracket_bang_t_not_normalized(exporter):
+    """字面 [[!t 不含真实插值，不得剥 !t 后错查另一原文。"""
+    ex, tl = exporter
+    (tl / 'literal_flag.rpy').write_text(
+        'translate chinese strings:\n\n'
+        '    old "Literal [[!t"\n'
+        '    new ""\n', encoding='utf-8')
+    filled = ex._fill_strings(tl, {'Literal [[': '不应命中'})
+    out = (tl / 'literal_flag.rpy').read_text(encoding='utf-8')
+    assert filled == 0
+    assert 'new ""' in out
+    assert '不应命中' not in out
+
+
+def test_fill_strings_rejected_replacement_restores_escaped_old(exporter):
+    """strings 违规重填也恢复 old，并保留 !t 与 % 的运行时转义。"""
+    ex, tl = exporter
+    original = 'Choice 100% [name]'
+    bad = '坏译文 [wrong]'
+    (tl / 'rejected_strings.rpy').write_text(
+        'translate chinese strings:\n\n'
+        f'    old "{original}"\n'
+        f'    new "{bad}"\n', encoding='utf-8')
+    filled = ex._fill_strings(tl, {original: bad})
+    out = (tl / 'rejected_strings.rpy').read_text(encoding='utf-8')
+    assert filled == 0
+    assert 'new "Choice 100%% [name!t]"' in out
+    assert bad not in out
+    assert len(ex._blocked) == 1
 
 
 def test_fill_dialogue_blocks_bad_translation(exporter):
@@ -281,6 +351,56 @@ def test_fill_dialogue_blocks_bad_translation(exporter):
     assert 'e "Honor to [tribe_name]."' in out
     assert '向[部落名]' not in out
     assert len(ex._blocked) == 1
+
+
+def test_wait_tag_export_blocks_leading_space(exporter):
+    """实际事故形态：仅标签名前导空格变化也必须触发导出闸门。"""
+    ex, tl = exporter
+    original = "A shy,{w=.3} fond smile spread across Sidd's face."
+    bad = '一抹羞怯而{ w=.3}温柔的笑意浮现在Sidd脸上。'
+    (tl / 'wait.rpy').write_text(
+        'translate chinese start_wait:\n\n'
+        f'    # "{original}"\n'
+        f'    "{original}"\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {original: bad})
+    out = (tl / 'wait.rpy').read_text(encoding='utf-8')
+    assert filled == 0
+    assert bad not in out
+    assert f'    "{original}"' in out
+    assert len(ex._blocked) == 1
+
+
+@pytest.mark.parametrize('speaker', ['e ', ''])
+def test_rejected_replacement_restores_anchor(exporter, speaker):
+    """重填的新译文仍违规时恢复原文，不能保留导致编译失败的旧译文。"""
+    ex, tl = exporter
+    original = 'Original.'
+    old = '旧译文 [broken'
+    bad = '新译文 [still broken'
+    (tl / 'rejected.rpy').write_text(
+        'translate chinese start_rejected:\n\n'
+        f'    # {speaker}"{original}"\n'
+        f'    {speaker}"{old}"\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {original: bad})
+    out = (tl / 'rejected.rpy').read_text(encoding='utf-8')
+    assert filled == 0
+    assert f'{speaker}"{original}"' in out
+    assert old not in out
+    assert len(ex._blocked) == 1
+
+
+def test_rejected_misordered_statement_restores_selected_original(exporter):
+    """语句键命中时，违规回退也必须恢复该语句原文而非乱序锚点。"""
+    ex, tl = exporter
+    (tl / 'rejected_order.rpy').write_text(
+        'translate chinese start_rejected_order:\n\n'
+        '    # e "A"\n'
+        '    # e "B"\n'
+        '    e "B"\n'
+        '    e "A"\n', encoding='utf-8')
+    ex._fill_dialogue(tl, {'A': '甲', 'B': '乙 [broken'})
+    lines = (tl / 'rejected_order.rpy').read_text(encoding='utf-8').splitlines()
+    assert lines[-2:] == ['    e "B"', '    e "甲"']
 
 
 def test_fill_passes_good_translations(exporter):
@@ -567,23 +687,26 @@ translate chinese x_3:
 
 
 def test_fill_dialogue_extract_miss_warning(exporter):
-    """注释锚点可命中库而条目未落地 → 记入提取失败清单（不得静默）。
+    """注释锚点是权威原文：可解析错位直接纠正，不可解析才报警。
 
-    两种形态：内容行形态解析不出（正则不中）、内容行文本被污染
-    （查库键与注释锚点不一致）。锚点也不在库的正常未翻译不得误报。"""
+    内容行形态解析不出（如无引号台词）时记入提取失败清单；内容行
+    虽被污染但结构可解析时按锚点重填，不再把可修复问题报成异常。
+    锚点也不在库的正常未翻译不得误报。"""
     ex, tl = exporter
     (tl / 'miss.rpy').write_text(SAY_EXTRACT_MISS, encoding='utf-8')
     mapping = {'Took you long enough.': '你可算来了。',
                'Real original.': '真正的原文。'}
     filled = ex._fill_dialogue(tl, mapping)
-    assert filled == 0
+    out = (tl / 'miss.rpy').read_text(encoding='utf-8')
+    assert filled == 1
+    assert 'e "真正的原文。"' in out
     assert ex._blocked == []
     miss_origs = [orig for orig, _ in ex._extract_miss]
     assert 'Took you long enough.' in miss_origs
-    assert 'Real original.' in miss_origs
+    assert 'Real original.' not in miss_origs
     # 正常未翻译（锚点不在库）不得进清单
     assert 'Not translated at all.' not in miss_origs
-    assert len(ex._extract_miss) == 2
+    assert len(ex._extract_miss) == 1
 
 
 def test_no_duplicate_comment_rewrite(exporter):
@@ -641,6 +764,237 @@ def test_fill_dialogue_multi_statement_block(exporter):
     # 语句序列结构保留（nvl clear 在前）
     assert '    nvl clear\n    nvl_d "假如' in out
     # 不再产生解析异常告警
+    assert ex._extract_miss == []
+
+    # 已填中文后再次重填：位置配对与内容均不变，也不得批量误报。
+    first_out = out
+    ex._fill_dialogue(tl, mapping)
+    assert (tl / 'multi.rpy').read_text(encoding='utf-8') == first_out
+    assert ex._extract_miss == []
+
+
+def test_fill_dialogue_anchor_refill_idempotent_and_updates(exporter):
+    """二次重填以注释锚点查库：同译文幂等，新译文覆盖旧中文。"""
+    ex, tl = exporter
+    speaker_original = 'Wait{w=.3}for me.'
+    narration_original = 'The rain continued.'
+    (tl / 'refill.rpy').write_text(
+        'translate chinese start_refill:\n\n'
+        f'    # Mc terrified "{speaker_original}" (color="#487269")\n'
+        f'    Mc terrified "{speaker_original}" (color="#487269")\n\n'
+        'translate chinese start_refill_narration:\n\n'
+        f'    # "{narration_original}"\n'
+        f'    "{narration_original}"\n', encoding='utf-8')
+    old_mapping = {
+        speaker_original: '等我{w=.3}一下。',
+        narration_original: '雨还在下。',
+    }
+    assert ex._fill_dialogue(tl, old_mapping) == 2
+    first_out = (tl / 'refill.rpy').read_text(encoding='utf-8')
+    assert 'Mc terrified "等我{w=.3}一下。" (color="#487269")' in first_out
+    assert '"雨还在下。"' in first_out
+    assert ex._extract_miss == []
+
+    ex._fill_dialogue(tl, old_mapping)
+    assert (tl / 'refill.rpy').read_text(encoding='utf-8') == first_out
+    assert ex._extract_miss == []
+
+    new_mapping = {
+        speaker_original: '等我{w=.3}一会儿。',
+        narration_original: '雨仍旧下个不停。',
+    }
+    ex._fill_dialogue(tl, new_mapping)
+    updated = (tl / 'refill.rpy').read_text(encoding='utf-8')
+    assert 'Mc terrified "等我{w=.3}一会儿。" (color="#487269")' in updated
+    assert '"雨仍旧下个不停。"' in updated
+    assert '等我{w=.3}一下' not in updated
+    assert '"雨还在下。"' not in updated
+    assert ex._extract_miss == []
+
+
+def test_fill_dialogue_anchor_miss_falls_back_to_statement(exporter):
+    """锚点不在库时保留语句文本回退；可解析条目不产生误报。"""
+    ex, tl = exporter
+    (tl / 'fallback.rpy').write_text(
+        'translate chinese start_fallback:\n\n'
+        '    # e "Comment not in dictionary."\n'
+        '    e "Statement original."\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {'Statement original.': '语句原文译文。'})
+    assert filled == 1
+    assert 'e "语句原文译文。"' in (tl / 'fallback.rpy').read_text(encoding='utf-8')
+    assert ex._extract_miss == []
+
+
+def test_fill_dialogue_mismatched_comment_count_uses_statement(exporter):
+    """历史重复注释使位置配对不可靠时，禁用锚点覆盖以防张冠李戴。"""
+    ex, tl = exporter
+    (tl / 'mismatch.rpy').write_text(
+        'translate chinese start_mismatch:\n\n'
+        '    # e "A"\n'
+        '    # e "A"\n'
+        '    # e "B"\n'
+        '    e "A"\n'
+        '    e "B"\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {'A': '甲', 'B': '乙'})
+    out = (tl / 'mismatch.rpy').read_text(encoding='utf-8')
+    assert filled == 2
+    assert out.count('e "甲"') == 1
+    assert out.count('e "乙"') == 1
+    assert ex._extract_miss == []
+
+
+def test_fill_dialogue_equal_count_misordered_comments_prefer_statement(exporter):
+    """数量相等但注释乱序时，可识别的语句原文优先于位置锚点。"""
+    ex, tl = exporter
+    (tl / 'misordered.rpy').write_text(
+        'translate chinese start_misordered:\n\n'
+        '    # e "A"\n'
+        '    # e "B"\n'
+        '    e "B"\n'
+        '    e "A"\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {'A': '甲', 'B': '乙'})
+    lines = (tl / 'misordered.rpy').read_text(encoding='utf-8').splitlines()
+    assert filled == 2
+    assert lines[-2:] == ['    e "乙"', '    e "甲"']
+    assert ex._extract_miss == []
+
+    # 二次重填通过当前译文反查原文，也不能按乱序注释把两句换回去。
+    ex._fill_dialogue(tl, {'A': '甲', 'B': '乙'})
+    lines = (tl / 'misordered.rpy').read_text(encoding='utf-8').splitlines()
+    assert lines[-2:] == ['    e "乙"', '    e "甲"']
+    assert ex._extract_miss == []
+
+    # 库译文更新后旧译文无法反查：多台词乱序块宁可保留旧行并报警，
+    # 也不能退回位置锚点把两句交换。
+    ex._fill_dialogue(tl, {'A': '新甲', 'B': '新乙'})
+    lines = (tl / 'misordered.rpy').read_text(encoding='utf-8').splitlines()
+    assert lines[-2:] == ['    e "乙"', '    e "甲"']
+    assert len(ex._extract_miss) == 2
+
+
+def test_ambiguous_original_translation_collision_skipped(exporter):
+    """语句同时是另一原文及其译文时，多台词块不得猜锚点身份。"""
+    ex, tl = exporter
+    (tl / 'collision.rpy').write_text(
+        'translate chinese start_collision:\n\n'
+        '    # e "A"\n'
+        '    # e "B"\n'
+        '    e "B"\n'
+        '    e "A"\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {'A': 'B', 'B': '乙'})
+    lines = (tl / 'collision.rpy').read_text(encoding='utf-8').splitlines()
+    assert filled == 1
+    assert lines[-2:] == ['    e "B"', '    e "B"']
+    assert len(ex._extract_miss) == 1
+
+
+def test_ambiguous_original_translation_collision_skipped(exporter):
+    """语句同时是另一原文及其译文时，多台词块不得猜锚点身份。"""
+    ex, tl = exporter
+    (tl / 'collision.rpy').write_text(
+        'translate chinese start_collision:\n\n'
+        '    # e "A"\n'
+        '    # e "B"\n'
+        '    e "B"\n'
+        '    e "A"\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {'A': 'B', 'B': '乙'})
+    lines = (tl / 'collision.rpy').read_text(encoding='utf-8').splitlines()
+    assert filled == 1
+    assert lines[-2:] == ['    e "B"', '    e "B"']
+    assert len(ex._extract_miss) == 1
+
+
+def test_duplicate_translation_origin_is_explicitly_ambiguous(exporter):
+    """重复译文的反查歧义不得退回原文键 X 并写入 X 的译文。"""
+    ex, tl = exporter
+    (tl / 'duplicate_origin.rpy').write_text(
+        'translate chinese start_duplicate:\n\n'
+        '    # e "A"\n'
+        '    # e "D"\n'
+        '    e "X"\n'
+        '    e "X"\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {'A': 'X', 'D': 'X', 'X': 'Z'})
+    lines = (tl / 'duplicate_origin.rpy').read_text(encoding='utf-8').splitlines()
+    assert filled == 0
+    assert lines[-2:] == ['    e "X"', '    e "X"']
+    assert len(ex._extract_miss) == 2
+
+
+def test_untranslated_original_blocks_reverse_collision(exporter):
+    """完整原文集合包含未译 B，B 不得因 A→B 被误认成 A。"""
+    ex, tl = exporter
+    ex._identity_index = {
+        'originals': {'A', 'B'},
+        'translations': {'A': 'B'},
+        'origins': {'B': {'A'}},
+    }
+    (tl / 'untranslated_collision.rpy').write_text(
+        'translate chinese start_untranslated:\n\n'
+        '    # e "B"\n'
+        '    e "B"\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {'A': 'B'})
+    out = (tl / 'untranslated_collision.rpy').read_text(encoding='utf-8')
+    assert filled == 0
+    assert 'e "B"' in out
+    # B 是正常未翻译原文，不写入也不误报为提取异常。
+    assert ex._extract_miss == []
+
+
+def test_build_translation_dict_identity_excludes_tflag_aliases():
+    """真实译文索引在 !t 别名注入前建立，别名不产生假歧义。"""
+    original = 'A [name]'
+    pairs = [(original, 'X'), ('X', 'Z')]
+
+    class DB:
+        def iter_translated_pairs(self):
+            return pairs
+
+        def get_characters(self):
+            return []
+
+        def get_glossary(self):
+            return {}
+
+        def get_all_dialogues(self):
+            return [{'original_text': original}, {'original_text': 'X'}]
+
+        def get_all_ui_texts(self):
+            return []
+
+    ex = object.__new__(GameExporter)
+    ex.db = DB()
+    mapping = ex.build_translation_dict()
+    assert 'A [name!t]' in mapping
+    assert ex._identity_index['origins']['X'] == {original}
+
+
+def test_escaped_anchor_translation_wins_over_other_original(exporter):
+    """单台词块比较转义后的锚点译文，避免 100%% 被认作另一原文。"""
+    ex, tl = exporter
+    (tl / 'escaped_collision.rpy').write_text(
+        'translate chinese start_a:\n\n'
+        '    # e "A"\n'
+        '    e "100%%"\n\n'
+        'translate chinese start_percent:\n\n'
+        '    # e "100%%"\n'
+        '    e "100%%"\n', encoding='utf-8')
+    ex._fill_dialogue(tl, {'A': '100%', '100%%': 'percent'})
+    lines = (tl / 'escaped_collision.rpy').read_text(encoding='utf-8').splitlines()
+    statements = [line for line in lines if line.strip().startswith('e "')]
+    assert statements == ['    e "100%%"', '    e "percent"']
+
+
+def test_fill_dialogue_unmapped_translation_preserves_manual(exporter):
+    """普通导出不得把未入库的人工译文替换成英文；blank 必须定向处理。"""
+    ex, tl = exporter
+    (tl / 'manual.rpy').write_text(
+        'translate chinese start_manual:\n\n'
+        '    # e "Original."\n'
+        '    e "既有人工译文。"\n', encoding='utf-8')
+    filled = ex._fill_dialogue(tl, {})
+    out = (tl / 'manual.rpy').read_text(encoding='utf-8')
+    assert filled == 0
+    assert 'e "既有人工译文。"' in out
     assert ex._extract_miss == []
 
 

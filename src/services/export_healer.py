@@ -23,14 +23,20 @@ import re
 import threading
 from pathlib import Path
 
+import markup_check
 from database import ProjectDatabase
 from logger import TranslationLogger
+from services.game_export import (build_identity_index, dialogue_statement_text,
+                                  resolve_statement_identity,
+                                  rewrite_dialogue_statement,
+                                  rewrite_string_new_statement)
 
 # Ren'Py 报错中的文件/行号（traceback 与 parser 错误都含此格式）
 _ERR_RE = re.compile(r'File "([^"]+\.rpy)", line (\d+)[,:]?\s*(.*)')
 
 # tl 模板中的条目定位
 _OLD_RE = re.compile(r'^\s*old\s+"(.*)"\s*$')
+_NEW_RE = re.compile(r'^\s*new\s+"(.*)"\s*$')
 # 对话注释行：说话人可为 0..N 个 token（普通词/带点/下标/连字符属性/
 # @ 临时属性——图像属性 say 如 `# Mc terrified "..."`，Ren'Py 6.12.1+），
 # 只跳过不捕获；引号说话人（`# "Janitor" "text"`）及其后属性词
@@ -213,8 +219,11 @@ class ExportHealer:
         if tl_errors:
             marked = await loop.run_in_executor(
                 None, self.db.get_marked_embedded)
+            identity = await loop.run_in_executor(
+                None, self._build_identity_index)
             for e in tl_errors:
-                entry = self._locate_entry(export_dir / e['file'], e['line'])
+                entry = self._locate_entry(
+                    export_dir / e['file'], e['line'], identity)
                 hit = self._match_embedded(entry[1] if entry else None, marked)
                 if hit:
                     embedded_rows.append(hit)
@@ -233,7 +242,8 @@ class ExportHealer:
                 log('  译文存在编译错误需要自动修复，但尚未配置模型。'
                     '请先在模型配置页配置模型，再重新导出')
                 return 'fail'
-            fixed = await self._heal_translations(trans_errors, export_dir, log)
+            fixed = await self._heal_translations(
+                trans_errors, export_dir, log, identity=identity)
             return 'fixed' if fixed else 'fail'
 
         return 'fail'
@@ -251,27 +261,70 @@ class ExportHealer:
 
     # ========== 译文修复（tl 模板内的错误） ==========
 
+    def _build_identity_index(self):
+        """真实库包含全部原文；轻量测试/旧调用以真实 pairs 原文回退。"""
+        pairs = self.db.iter_translated_pairs()
+        if callable(getattr(self.db, 'get_all_dialogues', None)) \
+                and callable(getattr(self.db, 'get_all_ui_texts', None)):
+            originals = [r['original_text'] for rows in (
+                self.db.get_all_dialogues(), self.db.get_all_ui_texts())
+                         for r in rows]
+        else:
+            originals = [original for original, _text in pairs]
+        return build_identity_index(originals, pairs)
+
+    @staticmethod
+    def _write_entry_text(tl_file: Path, err_line: int, kind: str,
+                          text: str) -> bool:
+        """按已定位报错行定向写入 fix/blank 结果，避免畸形块全局重填错位。"""
+        try:
+            lines = tl_file.read_text(encoding='utf-8', errors='ignore').split('\n')
+        except OSError:
+            return False
+        idx = err_line - 1
+        if not 0 <= idx < len(lines):
+            return False
+        if kind == 'dialogue':
+            new_line = rewrite_dialogue_statement(lines[idx], text)
+        else:
+            new_line = rewrite_string_new_statement(lines[idx], text)
+        if new_line is None:
+            return False
+        lines[idx] = new_line
+        try:
+            tl_file.write_text('\n'.join(lines), encoding='utf-8')
+        except OSError:
+            return False
+        return True
+
     async def _heal_translations(self, errors: list, export_dir: Path,
-                                 log) -> bool:
+                                 log, identity=None) -> bool:
         """逐条 AI 修复，全部处理（fix/blank 都算修复动作）返回 True"""
         loop = asyncio.get_event_loop()
         fixed_any = False
+        if identity is None:
+            identity = await loop.run_in_executor(None, self._build_identity_index)
         for e in errors:
             self._check_cancel()
             tl_file = export_dir / e['file']
-            entry = self._locate_entry(tl_file, e['line'])
+            entry = self._locate_entry(tl_file, e['line'], identity)
             if not entry:
                 log(f"  {e['file']}:{e['line']} 无法定位出错条目，跳过")
                 continue
             kind, original = entry
-            row = await loop.run_in_executor(
-                None,
-                (self.db.find_dialogue_by_original if kind == 'dialogue'
-                 else self.db.find_ui_text_by_original),
-                original)
+            file_original = original
+            finder = (self.db.find_dialogue_by_original if kind == 'dialogue'
+                      else self.db.find_ui_text_by_original)
+            row = await loop.run_in_executor(None, finder, original)
+            if not row and kind == 'ui':
+                normalized = markup_check.normalize_interpolation_flags(original)
+                if normalized != original:
+                    row = await loop.run_in_executor(None, finder, normalized)
             if not row or not row.get('translated_text'):
                 log(f"  {e['file']}:{e['line']} 库中未找到对应译文，跳过")
                 continue
+            # 校验和 AI 使用库内规范原文；blank 写回仍用文件 old 形态。
+            original = row.get('original_text') or original
 
             action, new_text = await loop.run_in_executor(
                 None, self._ai_fix, e, original, row['translated_text'],
@@ -279,12 +332,25 @@ class ExportHealer:
             update = (self.db.update_dialogue if kind == 'dialogue'
                       else self.db.update_ui_text)
             if action == 'fix' and new_text:
+                probs = markup_check.check_pair(original, new_text)
+                if probs:
+                    # 自愈返回仍违规的译文不能再次写回；定向恢复原文并
+                    # 清空库内译文，避免下一轮继续处理同一坏字符串。
+                    log(f"  自愈译文仍未通过标记校验，回退原文: {original[:40]!r}")
+                    action, new_text = 'blank', ''
+            if (action == 'fix' and new_text) or action == 'blank':
+                replacement = new_text if action == 'fix' else file_original
+                written = await loop.run_in_executor(
+                    None, self._write_entry_text, tl_file, e['line'], kind,
+                    replacement)
+                if not written:
+                    log(f"  {e['file']}:{e['line']} 无法定向写回条目，跳过")
+                    continue
                 await loop.run_in_executor(None, update, row['id'], new_text)
-                log(f"  修复译文: {original[:30]!r} → {new_text[:30]!r}")
-                fixed_any = True
-            elif action == 'blank':
-                await loop.run_in_executor(None, update, row['id'], '')
-                log(f"  放弃该条翻译（回退原文）: {original[:40]!r}")
+                if action == 'fix':
+                    log(f"  修复译文: {original[:30]!r} → {new_text[:30]!r}")
+                else:
+                    log(f"  放弃该条翻译（回退原文）: {original[:40]!r}")
                 fixed_any = True
             else:
                 log(f"  AI 无法修复该句，已保留英文原文。"
@@ -307,7 +373,7 @@ class ExportHealer:
                 None, self.exporter._report_extract_miss, log)
         return fixed_any
 
-    def _locate_entry(self, tl_file: Path, err_line: int):
+    def _locate_entry(self, tl_file: Path, err_line: int, identity=None):
         """从报错行定位出错条目，返回 ('dialogue'|'ui', 原文) 或 None
 
         多语句块（注释序列在前、语句序列在后）按位置映射到对应注释——
@@ -321,9 +387,28 @@ class ExportHealer:
             return None
         start = min(err_line - 1, len(lines) - 1)
 
+        # old/new 是 strings 的明确结构，说明注释不参与对话位置配对。
+        if 0 <= start < len(lines) and (
+                _OLD_RE.match(lines[start]) or _NEW_RE.match(lines[start])):
+            for i in range(start, max(start - 15, -1), -1):
+                m = _OLD_RE.match(lines[i])
+                if m:
+                    return 'ui', m.group(1).replace('\\"', '"')
+            return None
+
         # 报错行在语句序列内（非空非注释行）→ 位置配对
         if 0 <= start < len(lines) and lines[start].strip() \
                 and not lines[start].lstrip().startswith('#'):
+            # 当前语句自身可识别时优先于注释位置：原文直接命中，当前
+            # 译文通过唯一反查命中。乱序/重复注释不会误导数据库更新。
+            statement_text = dialogue_statement_text(lines[start])
+            if statement_text and identity is not None:
+                status, original = resolve_statement_identity(
+                    statement_text, None, False, identity)
+                if status == 'ambiguous':
+                    return None
+                if status == 'ok':
+                    return 'dialogue', original
             s_start = start
             while s_start - 1 >= 0:
                 prev = lines[s_start - 1]
@@ -331,6 +416,12 @@ class ExportHealer:
                     s_start -= 1
                 else:
                     break
+            s_end = s_start
+            while s_end < len(lines) and lines[s_end].strip() \
+                    and not lines[s_end].lstrip().startswith('#') \
+                    and not lines[s_end].lstrip().startswith('translate '):
+                s_end += 1
+            n_stmts = s_end - s_start
             cmts = []
             j = s_start - 1
             while j >= 0:
@@ -350,6 +441,17 @@ class ExportHealer:
                     continue
                 break   # 非注释行（translate 行等）打断
             cmts.reverse()
+            n_dialogue = sum(
+                dialogue_statement_text(lines[idx]) is not None
+                for idx in range(s_start, s_end))
+            if identity is not None and n_dialogue > 1:
+                # 多台词块没有语句级命中时不使用位置猜测；乱序块即使
+                # 数量相等也可能把修复写到另一条数据库原文。
+                return None
+            if identity is not None and cmts and len(cmts) != n_stmts:
+                # 数量不配对且语句无法反查时无法安全消歧，宁可跳过也
+                # 不得按位置更新另一条原文的数据库记录。
+                return None
             idx = start - s_start
             if idx < len(cmts) and cmts[idx] is not None:
                 return 'dialogue', cmts[idx]

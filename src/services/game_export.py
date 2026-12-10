@@ -117,6 +117,73 @@ def escape_translation(text: str, percent: str = 'say') -> str:
     return text.replace('"', '\\"')
 
 
+def dialogue_statement_text(stmt_line: str):
+    """从 say/旁白语句提取当前文本；非对话行返回 None。"""
+    content = _SAY_CONTENT_RE.match(stmt_line)
+    if content and content.group(1) not in ('old', 'new'):
+        return content.group(3).replace('\\"', '"')
+    narration = _SAY_NARRATION_RE.match(stmt_line)
+    return narration.group(1).replace('\\"', '"') if narration else None
+
+
+def build_identity_index(originals, pairs) -> dict:
+    """构建共享原文身份索引；origins 的集合保留全部反查来源。"""
+    translations = dict(pairs)
+    origins = {}
+    for original, translated in translations.items():
+        if not translated:
+            continue
+        for form in {translated, escape_translation(translated)}:
+            origins.setdefault(form, set()).add(original)
+    all_originals = set(originals) | set(translations)
+    return {'originals': all_originals, 'translations': translations,
+            'origins': origins}
+
+
+def resolve_statement_identity(statement_text: str, anchor, allow_anchor: bool,
+                               identity: dict) -> tuple[str, str | None]:
+    """返回 (ok|unknown|ambiguous, 原文)；歧义时绝不选择另一候选。"""
+    direct = statement_text if statement_text in identity['originals'] else None
+    candidates = identity['origins'].get(statement_text)
+    if candidates is not None and len(candidates) != 1:
+        return 'ambiguous', None
+    inferred = next(iter(candidates)) if candidates else None
+    if allow_anchor and statement_text == anchor and direct:
+        return 'ok', direct
+    if direct and inferred and direct != inferred:
+        return 'ambiguous', None
+    if direct:
+        return 'ok', direct
+    if inferred:
+        return 'ok', inferred
+    if allow_anchor and anchor in identity['translations']:
+        return 'ok', anchor
+    return 'unknown', None
+
+
+def rewrite_dialogue_statement(stmt_line: str, text: str):
+    """替换 say/旁白语句的文本并保留说话人、属性和尾参；不可解析返回 None。"""
+    content = _SAY_CONTENT_RE.match(stmt_line)
+    if content and content.group(1) not in ('old', 'new'):
+        escaped = escape_translation(text)
+        return (f'    {content.group(1)}{content.group(2)} "{escaped}"'
+                f'{content.group(4) or ""}')
+    narration = _SAY_NARRATION_RE.match(stmt_line)
+    if narration:
+        return f'    "{escape_translation(text)}"{narration.group(2) or ""}'
+    return None
+
+
+def rewrite_string_new_statement(stmt_line: str, text: str):
+    """替换 strings new 行，采用正常导出的 !t、.format 与 % 转义规则。"""
+    m = re.match(r'^(\s*new\s+")(.*)("\s*)$', stmt_line)
+    if not m:
+        return None
+    pct = 'none' if re.search(r'\{\d', text) else 'string'
+    escaped = escape_translation(markup_check.add_tflag(text), percent=pct)
+    return m.group(1) + escaped + m.group(3)
+
+
 def iter_markup_issues(db):
     """逐条产出库内已译条目的标记一致性问题（导出闸门同一套校验）
 
@@ -370,7 +437,20 @@ class GameExporter:
     def build_translation_dict(self) -> dict:
         """从库构建 原文 -> 译文 字典（导出与导出后自愈重填共用）"""
         # 只取已翻译条目的原文/译文两列，绕开分页拉全量
-        translation_dict = dict(self.db.iter_translated_pairs())
+        # 身份索引只使用真实文本 pairs，并在人名/术语/!t 别名注入前
+        # 建立；完整原文集合包含未翻译条目，供冲突检测使用。
+        pairs = self.db.iter_translated_pairs()
+        translation_dict = dict(pairs)
+        if callable(getattr(self.db, 'get_all_dialogues', None)) \
+                and callable(getattr(self.db, 'get_all_ui_texts', None)):
+            all_originals = [
+                r['original_text'] for rows in (
+                    self.db.get_all_dialogues(), self.db.get_all_ui_texts())
+                for r in rows
+            ]
+        else:
+            all_originals = [original for original, _text in pairs]
+        self._identity_index = build_identity_index(all_originals, pairs)
         for c in self.db.get_characters():
             if c['cn_name'] and c['cn_name'].strip():
                 translation_dict[c['display_name']] = c['cn_name']
@@ -600,25 +680,48 @@ class GameExporter:
             if cn and en and cn != en:
                 name_map[en] = cn
 
-        def _fill_stmt(comment_text: str, stmt_line: str) -> tuple:
+        # 生产路径由 build_translation_dict 在别名注入前提供完整索引；
+        # 直接调用时使用当前字典构造兼容索引，保持既有内部调用契约。
+        identity = getattr(self, '_identity_index', None)
+        if identity is None:
+            identity = build_identity_index(
+                translation_dict.keys(), translation_dict.items())
+
+        def _fill_stmt(comment_text: str, stmt_line: str,
+                       allow_anchor: bool = True) -> tuple:
             """单条目填充：注释文本（原文锚点来源）+ 语句行 → (新语句行, filled)
 
             支持 say/旁白形态；old/new 行与无法解析的语句原样返回。
             锚点在库而条目未落地时记入 _extract_miss（不得静默）。
+            注释/语句数量不配对时 allow_anchor=False，禁用锚点覆盖，
+            避免历史重复注释造成位置错配、译文张冠李戴。
             """
             anchor = comment_anchor(comment_text)
             content_match = _SAY_CONTENT_RE.match(stmt_line)
             narration_match = _SAY_NARRATION_RE.match(stmt_line)
 
             if content_match and content_match.group(1) not in ('old', 'new'):
-                text = content_match.group(3).replace('\\"', '"')
+                statement_text = content_match.group(3).replace('\\"', '"')
+                # 可识别语句原文优先，当前译文通过唯一反查定位原文；
+                # 两者都无法识别时才使用位置锚点。
+                status, resolved = resolve_statement_identity(
+                    statement_text, anchor, allow_anchor, identity)
+                if status == 'ambiguous':
+                    self._extract_miss.append(
+                        (anchor or statement_text, '条目原文对应关系存在歧义'))
+                    return stmt_line, 0
+                text = resolved if status == 'ok' else statement_text
                 if text in translation_dict:
                     cn = translation_dict[text]
                     probs = markup_check.check_pair(text, cn)
                     if probs:
-                        # 译文破坏插值/标签会让游戏渲染该句时报错，
-                        # 保留英文原文（少一句翻译好过崩溃），记录清单
+                        # 初填保留英文；重填若保留旧坏译文会让编译错误继续
+                        # 存在，因此违规替换必须恢复注释中的原文。
                         self._blocked.append((text, '；'.join(probs)))
+                        if statement_text != text:
+                            restored = rewrite_dialogue_statement(stmt_line, text)
+                            if restored is not None:
+                                return restored, 0
                         return stmt_line, 0
                     translated = escape_translation(cn)
                     speaker = content_match.group(1)
@@ -640,12 +743,23 @@ class GameExporter:
                 return stmt_line, 0
 
             if narration_match:
-                text = narration_match.group(1).replace('\\"', '"')
+                statement_text = narration_match.group(1).replace('\\"', '"')
+                status, resolved = resolve_statement_identity(
+                    statement_text, anchor, allow_anchor, identity)
+                if status == 'ambiguous':
+                    self._extract_miss.append(
+                        (anchor or statement_text, '条目原文对应关系存在歧义'))
+                    return stmt_line, 0
+                text = resolved if status == 'ok' else statement_text
                 if text in translation_dict:
                     cn = translation_dict[text]
                     probs = markup_check.check_pair(text, cn)
                     if probs:
                         self._blocked.append((text, '；'.join(probs)))
+                        if statement_text != text:
+                            restored = rewrite_dialogue_statement(stmt_line, text)
+                            if restored is not None:
+                                return restored, 0
                         return stmt_line, 0
                     translated = escape_translation(cn)
                     tail = narration_match.group(2) or ''
@@ -710,8 +824,24 @@ class GameExporter:
 
                 new_lines.extend(lines[i + idx] for idx in range(len(cmts)))
                 n_pairs = min(len(cmts), len(stmts))
+                dialogue_indices = [
+                    idx for idx, stmt in enumerate(stmts)
+                    if dialogue_statement_text(stmt) is not None
+                ]
+                anchor_indices = [
+                    idx for idx, comment in enumerate(cmts)
+                    if comment_anchor(comment) is not None
+                ]
+                # 正常 SDK 每个 translate 块至多一个 Say。只有块结构完整
+                # 且台词/锚点同位置唯一时才允许锚点兜底；多台词或畸形块
+                # 仅使用语句原文/唯一译文反查，无法消歧就安全跳过。
+                reliable_idx = -1
+                if (len(cmts) == len(stmts) and len(dialogue_indices) == 1
+                        and dialogue_indices == anchor_indices):
+                    reliable_idx = dialogue_indices[0]
                 for idx in range(n_pairs):
-                    new_stmt, n = _fill_stmt(cmts[idx], stmts[idx])
+                    new_stmt, n = _fill_stmt(
+                        cmts[idx], stmts[idx], allow_anchor=idx == reliable_idx)
                     new_lines.append(new_stmt)
                     filled += n
                 # 数量不配对（历史注释双写等畸形排布）时多余语句原样保留
@@ -800,13 +930,12 @@ class GameExporter:
                     old_text = old_match.group(1).replace('\\"', '"')
                     new_lines.append(line)
                     translated = translation_dict.get(old_text)
-                    if translated is None and '[' in old_text:
-                        # !t 值通道键对齐：old 被 _sweep_ttag 补过 !t
-                        # （对齐运行时查找键），库 key 是源码形态——剥 t
-                        # 归一再查。只对含 [ 的 old 做：无括号原文
-                        # （'Oh!t'）会被当表达式体剥成 'Oh' 查错条目
-                        translated = translation_dict.get(
-                            markup_check.strip_tflag(old_text))
+                    if translated is None:
+                        # 仅真实插值需要 !t 键归一；字面 [[!t 保持原样，
+                        # 避免剥尾后错查成另一条原文。
+                        normalized = markup_check.normalize_interpolation_flags(old_text)
+                        if normalized != old_text:
+                            translated = translation_dict.get(normalized)
 
                     if i + 1 < len(lines):
                         new_match = re.match(r'^\s+new\s+"(.*)"\s*$', lines[i + 1])
@@ -816,7 +945,11 @@ class GameExporter:
                                 if probs:
                                     self._blocked.append(
                                         (old_text, '；'.join(probs)))
-                                    new_lines.append(lines[i + 1])
+                                    # 重填时旧 new 可能仍是坏译文；按 old
+                                    # 定向恢复并复用 !t/% 转义，不留编译错误。
+                                    restored = rewrite_string_new_statement(
+                                        lines[i + 1], old_text)
+                                    new_lines.append(restored or lines[i + 1])
                                 else:
                                     # .format 模板（含 {N} 占位）不做 % 转义：
                                     # {1:+.0%} 的 % 是格式规格，双写会把
@@ -838,6 +971,8 @@ class GameExporter:
                                     new_lines.append(f'    new "{escaped}"')
                                     filled += 1
                             else:
+                                # 未入库的人工译文保持原样；blank 自愈会按
+                                # 报错行定向恢复，普通导出不得代为删除。
                                 new_lines.append(lines[i + 1])
                             i += 2
                             continue

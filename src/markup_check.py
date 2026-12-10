@@ -111,6 +111,11 @@ def strip_tflag(text: str) -> str:
     return t.replace('\x00', '[[').replace('\x01', '{{')
 
 
+def normalize_interpolation_flags(text: str) -> str:
+    """仅在存在真实插值时归一 !t；字面 !t 与转义 [[ 保持原样。"""
+    return strip_tflag(text) if extract_interps(text) else text
+
+
 def add_tflag(text: str) -> str:
     """给文本里每个最外层插值补 !t 旗标（值通道翻译）
 
@@ -185,10 +190,15 @@ def _tflag_position(expr: str):
 
 def extract_tags(text: str) -> set:
     """提取文本标签集合；{#...} 是注释标签（渲染丢弃、翻译查找时剥掉），
-    不参与比较"""
+    不参与比较。
+
+    标签体必须按原样比较：标签名前导空白会让 Ren'Py 把 `` w`` 当作
+    标签名并在运行时抛 Unknown text tag，不能用 strip() 把这种非法
+    形态归一成合法标签。注释标签同样只认首字符 #，``{ #...}`` 不在
+    白名单内。
+    """
     t = _strip_escapes(text)
-    return {g.strip() for g in _TAG_RE.findall(t)
-            if not g.strip().startswith('#')}
+    return {g for g in _TAG_RE.findall(t) if not g.startswith('#')}
 
 
 def check_newline(original: str, translation: str) -> list:

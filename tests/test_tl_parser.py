@@ -143,6 +143,25 @@ def test_strings_still_go_to_ui(tl_project):
     assert tl_project['ui_texts'][0]['original_text'] == 'Menu Choice'
 
 
+@pytest.mark.parametrize('old,new', [
+    ('Oh', 'Oh!t'),
+    ('Literal [[', 'Literal [[!t'),
+])
+def test_strings_literal_bang_t_translation_preserved(tmp_path, old, new):
+    """无插值文本末尾的 !t 是字面内容，不得归一后误判未翻译。"""
+    tl_dir = tmp_path / 'game/tl/chinese'
+    tl_dir.mkdir(parents=True)
+    (tl_dir / 'literal.rpy').write_text(
+        'translate chinese strings:\n\n'
+        '    # game/script.rpy:1\n'
+        f'    old "{old}"\n'
+        f'    new "{new}"\n', encoding='utf-8')
+    result = parse_translation_files(tl_dir, tmp_path)
+    assert result['ui_texts'][0]['original_text'] == old
+    assert result['ui_texts'][0]['translated_text'] == new
+    assert result['ui_texts'][0]['is_translated'] is True
+
+
 # ---- 工厂函数构造的角色名提取(Lab Rats 2 型游戏) ----
 
 def test_factory_person_name_extracted():
