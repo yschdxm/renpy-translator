@@ -12,7 +12,7 @@ router = APIRouter(prefix='/current/export', tags=['export'])
 @router.get('/info')
 async def export_info(state: AppState = Depends(require_project)):
     from .projects import _exports_dir
-    from services.game_export import scan_markup_issues
+    from services.game_export import scan_markup_issues, scan_override_conflicts
     d = await state.db_call(state.db.get_dialogue_count)
     u = await state.db_call(state.db.get_ui_text_count)
     n = await state.db_call(state.db.get_char_dict_count)
@@ -20,12 +20,15 @@ async def export_info(state: AppState = Depends(require_project)):
     translated = d['translated'] + u['translated'] + n['translated']
     # 标记校验前置：这些译文导出时会被闸门拦截保留英文，提前列出让用户修订
     markup_issues = await state.db_call(scan_markup_issues, state.db)
+    # 同名冲突前置：术语表/人名表与已译条目同名异值，导出以条目译文为准
+    override_conflicts = await state.db_call(scan_override_conflicts, state.db)
     project_dir = state.project_manager.project_dir(state.current_project)
     return {
         'dialogue': d, 'ui': u, 'names': n,
         'total': total, 'translated': translated,
         'percent': round(translated / total * 100, 1) if total else 0,
         'markup_issues': markup_issues,
+        'override_conflicts': override_conflicts,
         # 导出产物只有 exports/{项目名}/{项目名}-translated.zip
         'exports_dir': str(_exports_dir(state, state.current_project)),
         # macOS 来源项目建项时快照了 .app 壳：导出可选套壳产出可双击 .app
@@ -39,6 +42,14 @@ async def list_markup_issues(state: AppState = Depends(require_project)):
     from services.game_export import iter_markup_issues
     rows = await state.db_call(
         lambda: list(iter_markup_issues(state.db)))
+    return {'rows': rows}
+
+
+@router.get('/override-conflicts')
+async def list_conflicts(state: AppState = Depends(require_project)):
+    """同名冲突完整清单（导出页逐条修订对话框用）"""
+    from services.game_export import list_override_conflicts
+    rows = await state.db_call(list_override_conflicts, state.db)
     return {'rows': rows}
 
 

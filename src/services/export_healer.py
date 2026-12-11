@@ -371,6 +371,9 @@ class ExportHealer:
             # 重填路径的解析异常同样必须报告（否则静默落进最终包）
             await loop.run_in_executor(
                 None, self.exporter._report_extract_miss, log)
+            # 同名冲突同理：重填后清单必须清空并报给用户
+            await loop.run_in_executor(
+                None, self.exporter._report_override_conflicts, log)
         return fixed_any
 
     def _locate_entry(self, tl_file: Path, err_line: int, identity=None):

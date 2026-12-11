@@ -184,6 +184,89 @@ def rewrite_string_new_statement(stmt_line: str, text: str):
     return m.group(1) + escaped + m.group(3)
 
 
+def _iter_injections(db):
+    """人名表/术语表的兜底注入项，逐条 dict
+
+    每条 {'kind', 'label', 'key', 'value', 'variable', 'term_type', 'source'}：
+    variable 是角色变量（术语为空），term_type/source 取术语行。顺序即注入
+    顺序：人名表在前、术语表在后——库内无此条目时术语覆盖人名。
+    """
+    for c in db.get_characters():
+        cn = c['cn_name']
+        if cn and cn.strip():
+            yield {'kind': 'name', 'label': '人名表', 'key': c['display_name'],
+                   'value': cn, 'variable': c.get('variable', '') or '',
+                   'term_type': '', 'source': ''}
+    rows_fn = getattr(db, 'get_glossary_rows', None)
+    if callable(rows_fn):
+        terms = [(r['en_term'], r['cn_term'],
+                  r.get('term_type', 'other') or 'other',
+                  r.get('source', '') or '') for r in rows_fn()]
+    else:
+        terms = [(en, cn, 'other', '')
+                 for en, cn in db.get_glossary().items()]
+    for en, cn, term_type, source in terms:
+        if cn and cn.strip():
+            yield {'kind': 'glossary', 'label': '术语表', 'key': en,
+                   'value': cn, 'variable': '', 'term_type': term_type,
+                   'source': source}
+
+
+def iter_override_conflicts(db):
+    """逐条产出术语表/人名表与已译条目的同名异值冲突
+
+    每条 {'kind', 'label', 'original', 'entry', 'injected', 'variable',
+    'term_type', 'source'}：条目原文整串等于注入键、条目已有译文且与注入值
+    不同。导出以条目译文为准，注入值不生效——术语表定位是提示词参考，不是
+    条目译文的权威来源。
+    """
+    entries = dict(db.iter_translated_pairs())
+    for inj in _iter_injections(db):
+        key = inj['key']
+        if key in entries and entries[key] != inj['value']:
+            yield {'kind': inj['kind'], 'label': inj['label'], 'original': key,
+                   'entry': entries[key], 'injected': inj['value'],
+                   'variable': inj['variable'], 'term_type': inj['term_type'],
+                   'source': inj['source']}
+
+
+def _effective_entry_rows(db) -> dict:
+    """原文 -> (kind, id)：已译条目中导出生效的那一行
+
+    同原文取 id 最大，对话在前 UI 在后——与 iter_translated_pairs 同序。
+    """
+    rows = {}
+    for kind, getter in (('dialogue', 'get_all_dialogues'),
+                         ('ui', 'get_all_ui_texts')):
+        fn = getattr(db, getter, None)
+        if not callable(fn):
+            return {}
+        for r in sorted(fn(), key=lambda r: r['id']):
+            if r.get('is_translated') and r.get('translated_text'):
+                rows[r['original_text']] = (kind, r['id'])
+    return rows
+
+
+def list_override_conflicts(db) -> list[dict]:
+    """全部同名冲突，每条带 entry_kind 与 entry_id（供逐条修订对话框定位）"""
+    rows = _effective_entry_rows(db)
+    result = []
+    for conflict in iter_override_conflicts(db):
+        entry_kind, entry_id = rows.get(conflict['original'], ('', 0))
+        result.append({**conflict, 'entry_kind': entry_kind,
+                       'entry_id': entry_id})
+    return result
+
+
+def scan_override_conflicts(db, sample_limit: int = 20) -> dict:
+    """同名冲突统计（导出页前置警告，与导出注入同一套判定）
+
+    样例取完整清单的前 sample_limit 条。
+    """
+    rows = list_override_conflicts(db)
+    return {'count': len(rows), 'samples': rows[:sample_limit]}
+
+
 def iter_markup_issues(db):
     """逐条产出库内已译条目的标记一致性问题（导出闸门同一套校验）
 
@@ -417,6 +500,7 @@ class GameExporter:
         self._cancel_event = None  # threading.Event，由 export() 注入
         self._blocked = []  # [(原文, 原因)] 标记校验拦截的译文（导出闸门）
         self._extract_miss = []  # [(原文, 原因)] 库有译文但条目解析异常
+        self._override_conflicts = []  # 术语表/人名表与已译条目同名异值
 
     def _check_cancel(self):
         if self._cancel_event is not None and self._cancel_event.is_set():
@@ -433,6 +517,20 @@ class GameExporter:
             if len(self._extract_miss) > 10:
                 log(f'  ...其余 {len(self._extract_miss) - 10} 条同理')
         self._extract_miss = []
+
+    def _report_override_conflicts(self, log):
+        """同名冲突汇总并清空清单（导出填充与自愈重填共用）"""
+        conflicts = self._override_conflicts
+        if conflicts:
+            log(f'⚠ 术语表/人名表有 {len(conflicts)} 条与已译条目同名且译名不同，'
+                f'导出以条目译文为准：')
+            for c in conflicts[:10]:
+                log(f'  · {c["label"]}「{c["original"][:40]}」：'
+                    f'条目「{c["entry"][:40]}」，'
+                    f'{c["label"]}「{c["injected"][:40]}」未生效')
+            if len(conflicts) > 10:
+                log(f'  ...其余 {len(conflicts) - 10} 条同理')
+        self._override_conflicts = []
 
     def build_translation_dict(self) -> dict:
         """从库构建 原文 -> 译文 字典（导出与导出后自愈重填共用）"""
@@ -451,13 +549,14 @@ class GameExporter:
         else:
             all_originals = [original for original, _text in pairs]
         self._identity_index = build_identity_index(all_originals, pairs)
-        for c in self.db.get_characters():
-            if c['cn_name'] and c['cn_name'].strip():
-                translation_dict[c['display_name']] = c['cn_name']
-        glossary = self.db.get_glossary()
-        for en, cn in glossary.items():
-            if cn and cn.strip():
-                translation_dict[en] = cn
+        # 人名表/术语表是兜底注入：条目已有译文时条目优先（术语表定位是
+        # 提示词参考，不是条目译文的权威来源），同名异值记入冲突清单，
+        # 由导出前校验与导出日志报告。注入之间的先后沿用旧语义（术语覆盖人名）。
+        self._override_conflicts = list(iter_override_conflicts(self.db))
+        conflicted = {c['original'] for c in self._override_conflicts}
+        for inj in _iter_injections(self.db):
+            if inj['key'] not in conflicted:
+                translation_dict[inj['key']] = inj['value']
         # !t 值通道键变体：_sweep_ttag 给 tl 的 old 行插值补 !t（对齐
         # 改写后源码的运行时查找键），库 key 仍是源码形态（无 !t）——
         # 补一份 add_tflag 键让填充查得中（值通道翻译的键对齐）。
@@ -567,6 +666,7 @@ class GameExporter:
             translation_dict = self.build_translation_dict()
 
             log(f'翻译字典: {len(translation_dict)} 条')
+            self._report_override_conflicts(log)
 
             # 填充对话翻译
             tl_dir = export_dir / 'game' / 'tl' / 'chinese'

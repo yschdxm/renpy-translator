@@ -6,6 +6,8 @@ import { FolderOpenOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons
 import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
 import MarkupIssuesDialog from '../components/MarkupIssuesDialog.vue'
+import OverrideConflictsAlert, { type OverrideConflict } from '../components/OverrideConflictsAlert.vue'
+import OverrideConflictsDialog from '../components/OverrideConflictsDialog.vue'
 import ProgressLine from '../components/ProgressLine.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
@@ -34,12 +36,14 @@ interface ExportInfo {
   translated: number
   percent: number
   markup_issues: { count: number; samples: MarkupIssue[] }
+  override_conflicts: { count: number; samples: OverrideConflict[] }
   exports_dir: string
   has_shell: boolean
 }
 
 const info = ref<ExportInfo | null>(null)
 const showMarkupDialog = ref(false)
+const showConflictsDialog = ref(false)
 /** macOS 项目导出带 .app 壳（默认带；无壳项目此值无意义） */
 const withShell = ref(true)
 
@@ -176,6 +180,14 @@ usePageScroll(load)
       </div>
     </n-alert>
 
+    <override-conflicts-alert
+      v-if="info && info.override_conflicts.count > 0"
+      :count="info.override_conflicts.count"
+      :samples="info.override_conflicts.samples"
+      @review="showConflictsDialog = true"
+    />
+
     <markup-issues-dialog v-model:show="showMarkupDialog" @changed="load" />
+    <override-conflicts-dialog v-model:show="showConflictsDialog" @changed="load" />
   </page-shell>
 </template>
