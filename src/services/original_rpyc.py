@@ -61,6 +61,12 @@ def backup_original_rpyc(game_work_dir: Path, logger=None) -> int:
     return created
 
 
+def has_original_backup(game_work_dir: Path) -> bool:
+    """项目副本里是否留有原始字节码备份（.rpyc.orig）。"""
+    game_dir = Path(game_work_dir) / 'game'
+    return game_dir.is_dir() and any(game_dir.rglob('*' + SIDECAR_SUFFIX))
+
+
 def restore_original_rpyc(export_dir: Path, log, decompiled_count: int = 0) -> dict:
     """导出收尾：把旁路文件覆盖回同名 .rpyc，然后删除旁路文件。
 

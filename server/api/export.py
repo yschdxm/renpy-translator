@@ -13,6 +13,7 @@ router = APIRouter(prefix='/current/export', tags=['export'])
 async def export_info(state: AppState = Depends(require_project)):
     from .projects import _exports_dir
     from services.game_export import scan_markup_issues, scan_override_conflicts
+    from services.original_rpyc import has_original_backup
     d = await state.db_call(state.db.get_dialogue_count)
     u = await state.db_call(state.db.get_ui_text_count)
     n = await state.db_call(state.db.get_char_dict_count)
@@ -23,12 +24,19 @@ async def export_info(state: AppState = Depends(require_project)):
     # 同名冲突前置：术语表/人名表与已译条目同名异值，导出以条目译文为准
     override_conflicts = await state.db_call(scan_override_conflicts, state.db)
     project_dir = state.project_manager.project_dir(state.current_project)
+    # 旧项目前置提示：有反编译脚本却没有原始字节码备份——导出包只能带
+    # SDK 重编的字节码（任务日志里同样会提示）
+    decompiled_meta = await state.db_call(
+        state.db.get_meta, 'decompiled_rpy_files')
+    legacy_no_backup = bool(decompiled_meta) and not await state.run_sync(
+        has_original_backup, project_dir / 'game')
     return {
         'dialogue': d, 'ui': u, 'names': n,
         'total': total, 'translated': translated,
         'percent': round(translated / total * 100, 1) if total else 0,
         'markup_issues': markup_issues,
         'override_conflicts': override_conflicts,
+        'legacy_no_backup': legacy_no_backup,
         # 导出产物只有 exports/{项目名}/{项目名}-translated.zip
         'exports_dir': str(_exports_dir(state, state.current_project)),
         # macOS 来源项目建项时快照了 .app 壳：导出可选套壳产出可双击 .app
@@ -165,9 +173,12 @@ async def start_export_game(state, include_shell: bool = True):
                         '导出后的编译校验未通过，自动修复未能解决。'
                         '请打开任务日志查看报错译文，修订后重新导出')
 
-                # 还原游戏原始 .rpyc：必须在编译校验之后（校验靠 SDK 读它自己
-                # 编的字节码）、打包之前。还原失败则任务失败，不产出 zip——
-                # 绝不能让 SDK 重编的字节码或旁路备份文件进包
+                # 反编译源码留到校验之后才移除（校验用的 SDK 可能比编译项目
+                # 字节码的 SDK 旧），随后还原游戏原始 .rpyc。两者任一失败则
+                # 任务失败，不产出 zip——绝不能让 SDK 重编的字节码、反编译
+                # 源码或旁路备份文件进包
+                await state.run_sync(exporter.drop_decompiled_sources,
+                                     work_dir, job.emit_log)
                 decompiled_meta = await state.db_call(
                     state.db.get_meta, 'decompiled_rpy_files')
                 decompiled = json.loads(decompiled_meta or '[]')

@@ -627,13 +627,16 @@ class GameExporter:
             from services.game_patches import apply_game_patches
             apply_game_patches(export_dir, log)
 
-            # 移除反编译生成的 .rpy：Ren'Py 会优先加载 .rpy 而非原始 .rpyc，
-            # 反编译代码仅供解析用，导出时删除以保证游戏运行原始编译代码
+            # 反编译生成的 .rpy：Ren'Py 会优先加载 .rpy 而非原始 .rpyc，
+            # 反编译代码仅供解析用，导出时删除以保证游戏运行原始编译代码。
+            # 删除推迟到编译校验之后（drop_decompiled_sources，由导出任务
+            # 调用）：校验用的 SDK 可能比编译项目字节码的 SDK 旧，只有
+            # 反编译源码能让它完成加载
             decompiled_meta = self.db.get_meta('decompiled_rpy_files')
             if decompiled_meta:
                 try:
                     decompiled_rels = _json.loads(decompiled_meta)
-                    # 例外保留（其余反编译产物照删）：
+                    # 例外保留（其余反编译产物在校验后删除）：
                     # 1. 可注入语言按钮的反编译 screens.rpy（C2）
                     # 2. 含内嵌标记 _() 的反编译文件——删掉它们游戏就跑原始
                     #    rpyc，_() 查找不存在，内嵌译文永远不生效
@@ -642,16 +645,6 @@ class GameExporter:
                     self.db.set_meta('kept_decompiled_files',
                                      _json.dumps(keep))
 
-                    removed = 0
-                    for rel in decompiled_rels:
-                        if rel in keep:
-                            continue
-                        target = export_dir / rel
-                        if target.exists():
-                            target.unlink()
-                            removed += 1
-                    if removed:
-                        log(f'已移除 {removed} 个反编译产生的 .rpy（游戏将运行原始 .rpyc）')
                     if keep:
                         log(f'保留 {len(keep)} 个反编译文件'
                             f'（语言切换/内嵌译文载体，编译校验兜底）: '
@@ -1511,6 +1504,30 @@ class GameExporter:
                 keep.add(rel)
 
         return sorted(keep - dropped)
+
+    def drop_decompiled_sources(self, export_dir: Path, log) -> int:
+        """编译校验之后、打包之前：移除未保留的反编译 .rpy，返回移除个数。
+
+        源码必须留到校验结束：校验用的 SDK 可能比编译项目字节码的 SDK 旧
+        （旧版本应用创建的项目、兜底建项后导出转用精确版本），此时它读不了
+        项目里的 .rpyc，只有反编译源码能让校验跑完。移除失败直接抛错——
+        把反编译源码打进包会让游戏改跑反编译代码。
+        """
+        decompiled_rels = _json.loads(
+            self.db.get_meta('decompiled_rpy_files') or '[]')
+        kept = set(_json.loads(
+            self.db.get_meta('kept_decompiled_files') or '[]'))
+        removed = 0
+        for rel in decompiled_rels:
+            if rel in kept:
+                continue
+            target = export_dir / rel
+            if target.exists():
+                target.unlink()
+                removed += 1
+        if removed:
+            log(f'已移除 {removed} 个反编译产生的 .rpy（游戏将运行原始 .rpyc）')
+        return removed
 
     def _add_language_selector(self, export_dir: Path, log):
         """添加语言选择界面。

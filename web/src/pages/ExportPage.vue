@@ -39,6 +39,7 @@ interface ExportInfo {
   override_conflicts: { count: number; samples: OverrideConflict[] }
   exports_dir: string
   has_shell: boolean
+  legacy_no_backup: boolean
 }
 
 const info = ref<ExportInfo | null>(null)
@@ -178,6 +179,13 @@ usePageScroll(load)
       >
         …其余 {{ info.markup_issues.count - info.markup_issues.samples.length }} 条同理，点「逐条修订」查看完整清单
       </div>
+    </n-alert>
+
+    <n-alert
+      v-if="info && info.legacy_no_backup"
+      type="warning" size="small" style="margin: 0 0 16px"
+    >
+      该项目创建时未备份游戏原始脚本字节码，导出包将携带 SDK 重编的字节码；建议用原始游戏重新建项或更新项目。
     </n-alert>
 
     <override-conflicts-alert

@@ -111,6 +111,9 @@ def test_falls_back_to_same_major_after_download_failure(env):
     assert env.calls == ['8.2.3']
     assert any(_NOT_EXACT in msg for msg in job.logs)
     assert any(_NOT_EXACT in msg for msg in env.state.logger.warnings)
+    # 告警要说清后果：保留的源码由游戏引擎自己编译，旧引擎下的语法差异校验发现不了
+    assert any('旧引擎' in msg for msg in job.logs)
+    assert not any('游戏自带字节码' in msg for msg in job.logs)
 
 
 def test_downloads_major_default_when_no_same_major(env):
@@ -124,6 +127,8 @@ def test_downloads_major_default_when_no_same_major(env):
     assert env.calls == ['8.1.0', sdk_manager.DEFAULT_SDK_8]
     assert path == f'/sdks/renpy-{sdk_manager.DEFAULT_SDK_8}-sdk'
     assert any(_NOT_EXACT in msg for msg in job.logs)
+    assert any(f'实际 {sdk_manager.DEFAULT_SDK_8}' in msg for msg in job.logs)
+    assert not any('8...5...3' in msg for msg in job.logs)
 
 
 def test_raises_when_nothing_obtainable(env):

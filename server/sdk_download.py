@@ -257,7 +257,8 @@ def _version_text(version) -> str:
 def _warn_not_exact(state, job, game_version, used) -> None:
     msg = (f'⚠ 未使用与游戏引擎完全一致的 SDK'
            f'（游戏 {_version_text(game_version)}，实际 {used}）：'
-           '模板生成与编译校验可能有偏差；导出包仍运行游戏自带字节码')
+           '模板生成与编译校验可能有偏差；保留的源码将由游戏引擎首次启动时'
+           '自行编译，旧引擎下的语法差异这里发现不了')
     job.emit_log(msg)
     state.logger.warning(msg, panel='projects')
 

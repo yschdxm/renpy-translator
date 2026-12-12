@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from database import ProjectDatabase
+from services.game_export import GameExporter
 from server.api.export import start_export_game
 from services.project_creation import ProjectCreator
 from services.project_update import ProjectUpdater
@@ -164,8 +165,8 @@ class FakeJob:
 
 
 class FakeDB:
-    def __init__(self, decompiled_meta=''):
-        self._decompiled_meta = decompiled_meta
+    def __init__(self, meta=None):
+        self.meta = dict(meta or {})
 
     def get_dialogue_count(self):
         return {'total': 0, 'translated': 0}
@@ -177,9 +178,7 @@ class FakeDB:
         return {'total': 0, 'translated': 0}
 
     def get_meta(self, key, default=''):
-        if key == 'decompiled_rpy_files':
-            return self._decompiled_meta
-        return default
+        return self.meta.get(key, default)
 
 
 class FakeState:
@@ -205,21 +204,32 @@ class FakeState:
 
 
 def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
-    """导出任务体：校验时 SDK 字节码仍在，打包前已还原为游戏原始字节码"""
+    """导出任务体：校验时 SDK 字节码与反编译源码都在；打包前源码已移除、
+    字节码已还原为游戏原始字节码，保留清单里的反编译文件留在包内"""
     project_dir = tmp_path / 'projects' / 'demo'
     project_dir.mkdir(parents=True)
-    state = FakeState(tmp_path, project_dir, FakeDB(decompiled_meta='["game/x.rpy"]'))
+    state = FakeState(tmp_path, project_dir, FakeDB(meta={
+        'decompiled_rpy_files': '["game/x.rpy", "game/k.rpy"]',
+        'kept_decompiled_files': '["game/k.rpy"]'}))
     seen = {}
 
     class FakeExporter:
         def __init__(self, project_manager, db, logger):
-            pass
+            self._db = db
+
+        def drop_decompiled_sources(self, export_dir, log):
+            # 走真实的移除逻辑（校验后才删未保留的反编译源码）
+            real = object.__new__(GameExporter)
+            real.db = self._db
+            return real.drop_decompiled_sources(export_dir, log)
 
         def export(self, project_name, log, progress, export_dir, cancel_event=None):
             game = Path(export_dir) / 'game'
             (game / 'tl' / 'chinese').mkdir(parents=True)
             (game / 'x.rpyc').write_bytes(b'sdk')
             (game / 'x.rpyc.orig').write_bytes(b'original')
+            (game / 'x.rpy').write_text('label start:\n', encoding='utf-8')
+            (game / 'k.rpy').write_text('screen k():\n', encoding='utf-8')
             (game / 'tl' / 'chinese' / 'y.rpy').write_text(
                 'translate chinese strings:\n', encoding='utf-8')
             (game / 'tl' / 'chinese' / 'y.rpyc').write_bytes(b'sdk-tl')
@@ -234,6 +244,7 @@ def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
             game = Path(export_dir) / 'game'
             seen['rpyc_at_validation'] = (game / 'x.rpyc').read_bytes()
             seen['sidecar_at_validation'] = (game / 'x.rpyc.orig').exists()
+            seen['decompiled_at_validation'] = (game / 'x.rpy').exists()
             return 'ok'
 
     monkeypatch.setattr('services.game_export.GameExporter', FakeExporter)
@@ -253,9 +264,11 @@ def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
     with zipfile.ZipFile(zip_path) as zf:
         names = zf.namelist()
         assert not any(n.endswith('.orig') for n in names)
+        assert 'game/x.rpy' not in names
+        assert 'game/k.rpy' in names
         assert zf.read('game/x.rpyc') == b'original'
     assert seen == {'rpyc_at_validation': b'sdk', 'sidecar_at_validation': True,
-                    'ensure_action': '导出'}
+                    'decompiled_at_validation': True, 'ensure_action': '导出'}
     assert any('已还原 1 个' in msg for msg in job.logs)
 
 

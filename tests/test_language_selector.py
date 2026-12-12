@@ -231,15 +231,58 @@ class TestHealerDropsBrokenKeptFiles:
         assert db.store['dropped_decompiled_files'] == (
             '["game/scripts/screens.rpy"]')
 
-    def test_other_game_error_unaffected(self, tmp_path):
-        """报错不在保留文件上时仍走内嵌标记路径（无候选 → fail）"""
-        db = FakeDB({'kept_decompiled_files': '["game/scripts/screens.rpy"]'})
-        errors = [{'file': 'game/script.rpy', 'line': 1, 'msg': 'boom'}]
+    def test_decompiled_file_error_triggers_reexport(self, tmp_path):
+        """未保留的反编译文件编译报错 → 同样放弃并重导出（回退原始 rpyc）"""
+        db = FakeDB({
+            'kept_decompiled_files': '["game/scripts/screens.rpy"]',
+            'decompiled_rpy_files':
+                '["game/script.rpy", "game/scripts/screens.rpy"]'})
+        errors = [{'file': 'game/script.rpy', 'line': 1, 'msg': 'SyntaxError'}]
+        logs = []
+        status = asyncio.run(
+            self._healer(db)._heal_round(errors, tmp_path, logs.append))
+        assert status == 'reexport'
+        assert db.store['dropped_decompiled_files'] == '["game/script.rpy"]'
+
+    def test_original_source_error_unaffected(self, tmp_path):
+        """报错既不在保留清单也不在反编译清单（游戏自带源码/补丁）→ 内嵌标记路径"""
+        db = FakeDB({
+            'kept_decompiled_files': '["game/scripts/screens.rpy"]',
+            'decompiled_rpy_files': '["game/script.rpy"]'})
+        errors = [{'file': 'game/options.rpy', 'line': 1, 'msg': 'boom'}]
         logs = []
         status = asyncio.run(
             self._healer(db)._heal_round(errors, tmp_path, logs.append))
         assert status == 'fail'
         assert 'dropped_decompiled_files' not in db.store
+
+
+class TestDropDecompiledSources:
+    """编译校验之后才移除未保留的反编译 .rpy（打包前）"""
+
+    def test_removes_only_unkept(self, exporter, tmp_path):
+        exporter.db = FakeDB({
+            'decompiled_rpy_files':
+                '["game/script.rpy", "game/scripts/screens.rpy"]',
+            'kept_decompiled_files': '["game/scripts/screens.rpy"]'})
+        for rel in ('game/script.rpy', 'game/scripts/screens.rpy',
+                    'game/options.rpy'):
+            p = tmp_path / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text('# source', encoding='utf-8')
+        logs = []
+
+        removed = exporter.drop_decompiled_sources(tmp_path, logs.append)
+
+        assert removed == 1
+        assert not (tmp_path / 'game' / 'script.rpy').exists()
+        assert (tmp_path / 'game' / 'scripts' / 'screens.rpy').exists()
+        assert (tmp_path / 'game' / 'options.rpy').exists()
+        assert any('已移除 1 个' in m for m in logs)
+
+    def test_no_meta_is_noop(self, exporter, tmp_path):
+        exporter.db = FakeDB()
+        assert exporter.drop_decompiled_sources(tmp_path, lambda m: None) == 0
 
 
 class TestChineseFontMapping:
