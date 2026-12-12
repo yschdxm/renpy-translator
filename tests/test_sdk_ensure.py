@@ -1,11 +1,15 @@
 """ensure_sdk：按游戏引擎版本精确取用或下载 SDK，失败退回同大版本并告警"""
 import asyncio
+import gc
 import threading
+import urllib.error
+import weakref
 from types import SimpleNamespace
 
 import pytest
 
 import sdk_manager
+from server import sdk_download as sd
 from server.jobs import JobCancelled
 from server.sdk_download import ScopedJob, ensure_sdk
 
@@ -63,8 +67,12 @@ def env(monkeypatch):
         calls.append(version)
 
         async def body(job):
-            if version in state.fail_downloads:
-                raise state.fail_downloads[version]
+            pending = state.fail_downloads.get(version)
+            if isinstance(pending, list):
+                if pending:
+                    raise pending.pop(0)
+            elif pending is not None:
+                raise pending
             await asyncio.sleep(0.01)
             path = f'/sdks/renpy-{version}-sdk'
             state.installed.append(
@@ -176,3 +184,116 @@ def test_concurrent_same_version_downloads_once(env):
 
     assert env.calls == ['8.2.3']
     assert paths == ['/sdks/renpy-8.2.3-sdk', '/sdks/renpy-8.2.3-sdk']
+
+
+def _http_error(code):
+    return urllib.error.HTTPError(
+        'https://www.renpy.org/dl/x/renpy-x-sdk.zip', code, 'err', {}, None)
+
+
+# ---- 下载失败分类重试 ----
+
+def test_retries_network_failure_then_succeeds(env):
+    env.state.installed = []
+    env.state.fail_downloads['8.2.3'] = [
+        urllib.error.URLError('timed out'), urllib.error.URLError('reset')]
+    job = FakeJob()
+
+    path = asyncio.run(ensure_sdk(
+        env.state, '/game', job, retry_delays=(0.0, 0.0, 0.0)))
+
+    assert env.calls == ['8.2.3'] * 3
+    assert path == '/sdks/renpy-8.2.3-sdk'
+    assert any('重试' in msg for msg in job.logs)
+
+
+def test_missing_version_is_not_retried(env):
+    env.state.installed = [((8, 5, 3), '/sdks/renpy-8.5.3-sdk')]
+    env.state.fail_downloads['8.2.3'] = _http_error(404)
+    job = FakeJob()
+
+    path = asyncio.run(ensure_sdk(
+        env.state, '/game', job, retry_delays=(0.0, 0.0, 0.0)))
+
+    assert env.calls == ['8.2.3']
+    assert path == '/sdks/renpy-8.5.3-sdk'
+    assert any('官网没有' in msg for msg in job.logs)
+
+
+def test_network_failure_exhausts_retries_then_falls_back(env):
+    env.state.installed = [((8, 5, 3), '/sdks/renpy-8.5.3-sdk')]
+    env.state.fail_downloads['8.2.3'] = urllib.error.URLError('timed out')
+    job = FakeJob()
+
+    path = asyncio.run(ensure_sdk(
+        env.state, '/game', job, retry_delays=(0.0, 0.0, 0.0)))
+
+    assert env.calls == ['8.2.3'] * 4
+    assert path == '/sdks/renpy-8.5.3-sdk'
+
+
+def test_same_version_is_not_downloaded_twice(env):
+    """游戏版本等于常备版本：精确下载重试耗尽后，兜底不再下同一版本"""
+    env.state.installed = []
+    env.state.version = ((8, 5, 3), True)
+    assert sdk_manager.DEFAULT_SDK_8 == '8.5.3'
+    env.state.fail_downloads['8.5.3'] = urllib.error.URLError('timed out')
+
+    with pytest.raises(RuntimeError, match='SDK'):
+        asyncio.run(ensure_sdk(
+            env.state, '/game', FakeJob(), retry_delays=(0.0, 0.0, 0.0)))
+
+    assert env.calls == ['8.5.3'] * 4
+
+
+def test_fatal_error_is_not_retried(env):
+    env.state.installed = [((8, 5, 3), '/sdks/renpy-8.5.3-sdk')]
+    env.state.fail_downloads['8.2.3'] = RuntimeError('解压后未找到可用的 SDK')
+
+    path = asyncio.run(ensure_sdk(
+        env.state, '/game', FakeJob(), retry_delays=(0.0, 0.0, 0.0)))
+
+    assert env.calls == ['8.2.3']
+    assert path == '/sdks/renpy-8.5.3-sdk'
+
+
+def test_cancel_during_retry_backoff(env):
+    env.state.installed = []
+    env.state.fail_downloads['8.2.3'] = urllib.error.URLError('timed out')
+    job = FakeJob()
+    timer = threading.Timer(0.3, job.cancel_event.set)
+    timer.daemon = True
+    timer.start()
+
+    with pytest.raises(JobCancelled):
+        asyncio.run(ensure_sdk(
+            env.state, '/game', job, retry_delays=(5.0, 5.0, 5.0)))
+    timer.cancel()
+
+    assert env.calls == ['8.2.3']
+
+
+# ---- 版本锁：按事件循环对象做键，循环关闭后随之释放 ----
+
+async def _grab_lock():
+    lock = sd._sdk_lock('8.2.3')
+    async with lock:
+        pass
+    return lock
+
+
+def test_locks_live_and_die_with_their_loop():
+    loop = asyncio.new_event_loop()
+    try:
+        first = loop.run_until_complete(_grab_lock())
+        assert loop._rt_sdk_locks['8.2.3'] is first
+    finally:
+        loop.close()
+    ref = weakref.ref(first)
+    del first, loop
+    gc.collect()
+
+    assert ref() is None, '循环关闭后锁没有随之释放'
+
+    second = asyncio.run(_grab_lock())
+    assert ref() is None or second is not ref()

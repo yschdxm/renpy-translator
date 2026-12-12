@@ -1,6 +1,7 @@
 """SDK 下载/安装：手动下载接口与建项/更新/导出的按需下载共用"""
 import asyncio
 import shutil
+import urllib.error
 from pathlib import Path
 
 
@@ -36,18 +37,38 @@ def sdk_package(version: str) -> tuple:
     return f'renpy-{version}-sdk.tar.bz2', 'tarbz2'
 
 
-_SDK_LOCKS: dict[tuple[int, str], asyncio.Lock] = {}
-
+# 网络类下载失败的重试间隔（秒）：首次失败后最多再试 len 次
+_RETRY_DELAYS = (2.0, 4.0, 8.0)
 
 def _sdk_lock(version: str) -> asyncio.Lock:
-    """按 (事件循环 id, 版本) 取锁：手动下载任务与建项/更新/导出里的
-    内联下载同版本互斥。用循环 id 做键，避免绑定到已关闭事件循环的锁
-    被复用（测试里每次 asyncio.run 都是新循环）。"""
-    key = (id(asyncio.get_running_loop()), version)
-    lock = _SDK_LOCKS.get(key)
+    """按 (事件循环, 版本) 取锁：手动下载任务与建项/更新/导出里的内联下载
+    同版本互斥。
+
+    锁挂在当前事件循环对象上：循环关闭后锁随之释放，不会把绑在旧循环上
+    的锁发给新循环（按 id 做键会在测试里撞），也不留全局字典。
+    """
+    loop = asyncio.get_running_loop()
+    locks = getattr(loop, '_rt_sdk_locks', None)
+    if locks is None:
+        locks = loop._rt_sdk_locks = {}
+    lock = locks.get(version)
     if lock is None:
-        lock = _SDK_LOCKS[key] = asyncio.Lock()
+        lock = locks[version] = asyncio.Lock()
     return lock
+
+
+def _classify_download_error(exc) -> str:
+    """下载失败分类：'missing'（官网没有这个版本）/ 'fatal'（确定性失败，
+    重试无益）/ 'transient'（网络类，值得重试）。"""
+    if isinstance(exc, urllib.error.HTTPError):
+        if exc.code == 404:
+            return 'missing'
+        if exc.code in (408, 425, 429) or exc.code >= 500:
+            return 'transient'
+        return 'fatal'
+    if isinstance(exc, (urllib.error.URLError, OSError)):
+        return 'transient'
+    return 'fatal'
 
 
 class ScopedJob:
@@ -270,13 +291,13 @@ def _no_sdk_message(action: str, game_version) -> str:
 
 
 async def ensure_sdk(state, game_dir, job, *, action: str = '创建',
-                     progress=None) -> str:
+                     progress=None, retry_delays=_RETRY_DELAYS) -> str:
     """返回可用于该游戏的 SDK 路径，永不返回 ''。
 
     优先用与游戏引擎版本完全一致的 SDK，没有就下载；下载失败或版本
     不可靠时退回同大版本最新已装（再没有就下载该大版本的常备版本），
     并在任务日志与项目日志里告警。progress 是把下载进度 0..1 映射到
-    调用方进度区间的同步回调。
+    调用方进度区间的同步回调。retry_delays 是网络类失败的重试间隔。
     """
     import sdk_manager
     from .jobs import JobCancelled
@@ -288,15 +309,39 @@ async def ensure_sdk(state, game_dir, job, *, action: str = '创建',
         return gv, sdk_manager.plan_sdk(
             installed, gv, exact, allow_exact_download=allow_exact_download)
 
+    failed = set()
+
     async def _try_download(version):
-        """下载并返回安装后的路径；失败返回 None，取消原样上抛"""
-        try:
-            await _download_once(state, version, job, progress)
-        except JobCancelled:
-            raise
-        except Exception as e:
-            job.emit_log(f'⚠ 下载 SDK {version} 失败：{e}')
+        """下载并返回安装后的路径；失败返回 None，取消原样上抛。
+
+        网络类失败按 retry_delays 重试；版本不存在与确定性失败直接放弃。
+        失败过的版本记下来：兜底决策若又指向它（游戏版本恰等于常备版本）
+        不再重复下载。
+        """
+        if version in failed:
             return None
+        for attempt in range(1 + len(retry_delays)):
+            try:
+                await _download_once(state, version, job, progress)
+                break
+            except JobCancelled:
+                raise
+            except Exception as e:
+                kind = _classify_download_error(e)
+                if kind == 'transient' and attempt < len(retry_delays):
+                    delay = retry_delays[attempt]
+                    job.emit_log(
+                        f'⚠ 下载 SDK {version} 失败（{e}），'
+                        f'{delay:.0f} 秒后重试（{attempt + 1}/{len(retry_delays)}）')
+                    if await asyncio.to_thread(job.cancel_event.wait, delay):
+                        raise JobCancelled()
+                    continue
+                failed.add(version)
+                if kind == 'missing':
+                    job.emit_log(f'⚠ 官网没有 Ren\'Py SDK {version}，改用兜底')
+                else:
+                    job.emit_log(f'⚠ 下载 SDK {version} 失败：{e}')
+                return None
         installed = await state.run_sync(sdk_manager.find_installed_sdks)
         return next((str(p) for v, p in installed
                      if '.'.join(map(str, v)) == version), None)
