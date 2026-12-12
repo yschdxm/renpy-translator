@@ -46,6 +46,15 @@ def _script_version(base: Path) -> tuple | None:
     return None
 
 
+def _version_from_match(m) -> tuple | None:
+    """正则分组 → 版本元组；数字串超长（int() 的位数上限）等畸形输入
+    返回 None——探测读的是不可信的游戏包内容，不得抛异常。"""
+    try:
+        return tuple(int(g) for g in m.groups())
+    except ValueError:
+        return None
+
+
 def _vc_version(base: Path) -> tuple | None:
     """renpy/vc_version.py 的 version = 'X.Y.Z.BUILD' → (X, Y, Z)。
 
@@ -61,7 +70,7 @@ def _vc_version(base: Path) -> tuple | None:
     m = _VC_VERSION_RE.search(text)
     if not m:
         return None
-    return tuple(int(g) for g in m.groups())
+    return _version_from_match(m)
 
 
 def _runtime_python_major(base: Path) -> int | None:
@@ -119,7 +128,9 @@ def detect_engine_version_info(base) -> tuple[tuple | None, bool]:
     base = Path(base)
     m = _DIR_NAME_RE.fullmatch(base.name)
     if m:
-        return tuple(int(g) for g in m.groups()), True
+        ver = _version_from_match(m)
+        if ver is not None:
+            return ver, True
     sv = _script_version(base)
     if sv:
         return sv, True
@@ -132,15 +143,17 @@ def detect_engine_version_info(base) -> tuple[tuple | None, bool]:
             encoding='utf-8', errors='ignore')
     except OSError:
         pass
-    literals = [tuple(int(g) for g in m.groups())
-                for m in _VER_TUPLE_RE.finditer(text)]
-    if len(literals) == 1:
+    matches = list(_VER_TUPLE_RE.finditer(text))
+    literals = [_version_from_match(m) for m in matches]
+    if len(matches) == 1 and literals[0] is not None:
         return literals[0], True
-    if literals:
+    if matches:
         # 双分支共用源码：PY2 支在前（7.x）、else 支在后（8.x），
         # 取哪支由发行包自带的 Python 运行时决定
         py = _runtime_python_major(base)
-        return (literals[-1] if py == 3 else literals[0]), True
+        chosen = literals[-1] if py == 3 else literals[0]
+        if chosen is not None:
+            return chosen, True
     # 版本信息全无（引擎源码被剥离的快照）：仅按运行时给大版本合成值，
     # 让 SDK 选择走对大版本——比 None（调用方默认 8.x）稳：7.x 游戏
     # 剥壳后误用 8.x SDK 会重蹈 Motherless 式解析失败

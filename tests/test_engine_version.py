@@ -217,3 +217,17 @@ def test_synthetic_version_is_not_exact(tmp_path):
     root.mkdir()
     _make(root, lib_dirs=['py3-linux-x86_64'])
     assert detect_engine_version_info(root) == ((8, 0, 0), False)
+
+
+def test_absurdly_long_version_number_does_not_raise(tmp_path):
+    """畸形输入不得让探测崩溃：超长数字串会让 int() 抛 ValueError
+    （Python 的整数位数上限），探测必须按"认不出"处理"""
+    huge = '9' * 5000
+
+    root = _make(tmp_path, vc_version=f"version = '{huge}.0.0'\n")
+    assert detect_engine_version_info(root) == (None, False)
+
+    root2 = tmp_path / 'g'
+    root2.mkdir()
+    _make(root2, init_text=f'version_tuple = ({huge}, 0, 0)\n')
+    assert detect_engine_version_info(root2) == (None, False)
