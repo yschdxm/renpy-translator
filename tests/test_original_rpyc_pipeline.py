@@ -203,9 +203,6 @@ class FakeState:
     async def run_sync(self, fn, *args, **kwargs):
         return fn(*args, **kwargs)
 
-    def resolve_sdk_path(self, game_dir):
-        return '/fake/sdk'
-
 
 def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
     """导出任务体：校验时 SDK 字节码仍在，打包前已还原为游戏原始字节码"""
@@ -242,6 +239,12 @@ def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
     monkeypatch.setattr('services.game_export.GameExporter', FakeExporter)
     monkeypatch.setattr('services.export_healer.ExportHealer', FakeHealer)
 
+    async def fake_ensure(state_, game_dir, job, *, action='创建', progress=None):
+        seen['ensure_action'] = action
+        return '/fake/sdk'
+
+    monkeypatch.setattr('server.sdk_download.ensure_sdk', fake_ensure)
+
     asyncio.run(start_export_game(state))
     job = FakeJob()
     asyncio.run(state.bodies[0](job))
@@ -251,5 +254,56 @@ def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
         names = zf.namelist()
         assert not any(n.endswith('.orig') for n in names)
         assert zf.read('game/x.rpyc') == b'original'
-    assert seen == {'rpyc_at_validation': b'sdk', 'sidecar_at_validation': True}
+    assert seen == {'rpyc_at_validation': b'sdk', 'sidecar_at_validation': True,
+                    'ensure_action': '导出'}
     assert any('已还原 1 个' in msg for msg in job.logs)
+
+
+def _fake_ensurer(seen):
+    async def _ensure(game_dir, action, progress):
+        seen['game_dir'] = game_dir
+        seen['action'] = action
+        progress(0.5, 'x')
+        return '/fake/sdk'
+    return _ensure
+
+
+async def _templates_making_tl(sdk_path, game_work_dir, *args, **kwargs):
+    (game_work_dir / 'game' / 'tl' / 'chinese').mkdir(parents=True)
+
+
+def test_creation_passes_ensurer_and_progress_range(tmp_path, monkeypatch):
+    src = _game(tmp_path / 'src', b'original')
+    pm = FakeProjectManager(tmp_path)
+    seen = {}
+    progress_seen = []
+
+    monkeypatch.setattr('services.project_creation.unpack_and_decompile', _no_unpack)
+    monkeypatch.setattr('services.project_creation.generate_tl_templates', _templates_making_tl)
+    monkeypatch.setattr('services.project_creation.refresh_characters', lambda *a, **k: None)
+    monkeypatch.setattr('services.project_creation.locate_ui_hints', _noop_async)
+
+    creator = ProjectCreator(pm, StubLogger(), ensure_sdk=_fake_ensurer(seen))
+    asyncio.run(creator.create(
+        'demo', str(src), progress=lambda p, t: progress_seen.append((p, t))))
+
+    assert seen['action'] == '创建'
+    assert Path(seen['game_dir']) == pm.project_dir('demo') / 'game'
+    assert any(0.50 <= p <= 0.55 and t == 'x' for p, t in progress_seen)
+
+
+def test_update_passes_ensurer_and_progress_range(tmp_path, monkeypatch):
+    pm, pdir, new_src = _seed_update(tmp_path)
+    seen = {}
+    progress_seen = []
+
+    _patch_update(monkeypatch, _templates_making_tl)
+
+    updater = ProjectUpdater(pm, StubLogger(), ensure_sdk=_fake_ensurer(seen))
+    report = asyncio.run(updater.update(
+        'demo', str(new_src), progress=lambda p, t: progress_seen.append((p, t))))
+
+    assert report['success'] is True
+    assert seen['action'] == '更新'
+    assert Path(seen['game_dir']) == pdir / 'game'
+    assert any(0.50 <= p <= 0.55 and t == 'x' for p, t in progress_seen)

@@ -63,6 +63,18 @@ def _sdk_path_getter(state: AppState):
     return _get
 
 
+def _sdk_ensurer(state: AppState, job):
+    """任务内的 SDK 保证器：按游戏引擎版本精确取用或下载，缺失自动补。
+
+    闭包持有 state 与 job，下载进度经 progress 回调映射进任务进度。
+    """
+    async def _ensure(game_dir, action, progress):
+        from ..sdk_download import ensure_sdk
+        return await ensure_sdk(state, game_dir, job, action=action,
+                                progress=progress)
+    return _ensure
+
+
 class CreateRequest(BaseModel):
     name: str
     game_dir: str
@@ -101,7 +113,8 @@ def _make_create_body(state: AppState, name: str,
                 raise RuntimeError(f'游戏目录不存在: {game_dir}')
 
             creator = ProjectCreator(state.project_manager, state.logger,
-                                     _sdk_path_getter(state))
+                                     _sdk_path_getter(state),
+                                     ensure_sdk=_sdk_ensurer(state, job))
 
             async def _confirm(count: int) -> str:
                 ans = await job.ask('confirm', {
@@ -323,7 +336,8 @@ def _make_update_body(state: AppState, name: str,
                 return 'delete' if ans.get('ok') else 'cancel'
 
             updater = ProjectUpdater(state.project_manager, state.logger,
-                                     _sdk_path_getter(state))
+                                     _sdk_path_getter(state),
+                                     ensure_sdk=_sdk_ensurer(state, job))
 
             def _progress(p, t):
                 job.check_cancelled()

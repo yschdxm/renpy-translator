@@ -239,16 +239,22 @@ async def unpack_and_decompile(_rie, game_work_dir: Path, db, logger,
 
 
 async def resolve_sdk_or_raise(_rie, get_sdk_path, game_work_dir: Path,
-                               action: str) -> str:
-    """按游戏引擎大版本解析匹配的 SDK 路径。
+                               action: str, ensure_sdk=None,
+                               progress=None) -> str:
+    """解析 SDK 路径。
 
-    游戏版本可探测但没有匹配大版本的 SDK（Ren'Py 7 与 8 的 .rpyc 互不
-    兼容）时直接报错：继续走只会得到没有对话的空项目。
-    action: '创建' 或 '更新'，仅用于报错文案。
+    传了 ensure_sdk（server 侧注入的异步保证器）就 await ensure_sdk(
+    game_work_dir, action, progress) 并返回——它按游戏引擎版本精确取用
+    或下载 SDK，失败时兜底并告警，永不返回 ''。
 
-    返回 '' 表示无 SDK 但允许继续（仅创建管线：版本都探测不到时按
+    未传 ensure_sdk 时按游戏引擎大版本解析已安装的 SDK：游戏版本可探测
+    但没有匹配大版本的 SDK（Ren'Py 7 与 8 的 .rpyc 互不兼容）时直接报错，
+    继续走只会得到没有对话的空项目。action: '创建' 或 '更新'，仅用于报错
+    文案。返回 '' 表示无 SDK 但允许继续（仅创建管线：版本都探测不到时按
     纯源码游戏处理，可以没有 SDK 模板）。
     """
+    if ensure_sdk is not None:
+        return await ensure_sdk(game_work_dir, action, progress)
     sdk_path = get_sdk_path(str(game_work_dir)) if get_sdk_path else ''
     if sdk_path:
         return sdk_path

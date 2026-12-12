@@ -330,11 +330,15 @@ class ProjectCreator:
     """创建项目（异步编排；阻塞操作全部 run_in_executor）"""
 
     def __init__(self, project_manager: ProjectManager,
-                 logger: TranslationLogger, get_sdk_path=None):
+                 logger: TranslationLogger, get_sdk_path=None,
+                 ensure_sdk=None):
         self.project_manager = project_manager
         self.logger = logger
         # get_sdk_path(game_dir)：按游戏引擎大版本解析匹配的 SDK 路径
         self.get_sdk_path = get_sdk_path
+        # ensure_sdk(game_work_dir, action, progress)：server 注入的异步
+        # 保证器（精确版本取用/下载 + 兜底告警）；未注入时走 get_sdk_path
+        self.ensure_sdk = ensure_sdk
 
     async def create(self, name: str, game_dir: str,
                      progress, confirm_official_chinese=None,
@@ -420,7 +424,9 @@ class ProjectCreator:
             # 都会被重编），原始字节码被覆盖后不可再生：先备份，导出时还原
             await _rie(backup_original_rpyc, game_work_dir, self.logger)
             sdk_path = await resolve_sdk_or_raise(
-                _rie, self.get_sdk_path, game_work_dir, '创建')
+                _rie, self.get_sdk_path, game_work_dir, '创建',
+                ensure_sdk=self.ensure_sdk,
+                progress=lambda p, t: progress(0.50 + p * 0.05, t))
             if sdk_path:
                 progress(0.55, '正在使用 SDK 生成翻译文件...')
                 await generate_tl_templates(

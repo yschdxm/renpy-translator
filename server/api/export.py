@@ -82,7 +82,7 @@ class ExportGameReq(BaseModel):
 
 
 async def start_export_game(state, include_shell: bool = True):
-    """启动导出游戏任务（state 可为 AppState 或项目运行时；SDK 缺失抛 ApiError）"""
+    """启动导出游戏任务（state 可为 AppState 或项目运行时）"""
     # 未翻译/翻译不完全也允许导出（未译条目保持原文），由任务日志与前端提醒
     counts = {
         'dialogue': await state.db_call(state.db.get_dialogue_count),
@@ -94,16 +94,6 @@ async def start_export_game(state, include_shell: bool = True):
     project_dir = state.project_manager.project_dir(state.current_project)
     # 引擎目录在项目根的 game/ 子目录下，版本探测必须基于它
     game_work_dir = project_dir / 'game'
-    sdk_path = state.resolve_sdk_path(game_work_dir)
-    if not sdk_path:
-        from sdk_manager import detect_engine_version
-        gv = detect_engine_version(game_work_dir)
-        hint = (f"（游戏引擎为 Ren'Py {'.'.join(map(str, gv))}，"
-                f'需要 {gv[0]}.x 的 SDK）' if gv else '')
-        # 不降级：tl 模板生成本就依赖 SDK，无 SDK 的导出没有意义
-        raise ApiError(409, 'NO_SDK',
-                       "导出需要 Ren'Py SDK（模板生成与编译校验）" + hint +
-                       '，请在模型配置页下载对应版本的 SDK')
 
     async def body(job):
         import json
@@ -114,6 +104,12 @@ async def start_export_game(state, include_shell: bool = True):
         from services.original_rpyc import restore_original_rpyc
         from .projects import _exports_dir
         from ..jobs import JobCancelled
+        from ..sdk_download import ensure_sdk
+        # 按游戏引擎版本精确取用 SDK，缺失就在任务内下载；取不到精确版本
+        # 时退回同大版本并告警，再无路可走才让任务失败
+        sdk_path = await ensure_sdk(
+            state, game_work_dir, job, action='导出',
+            progress=lambda p, t: job.emit_progress(p * 0.03, t))
         exporter = GameExporter(state.project_manager, state.db, state.logger)
 
         n_left = sum(untranslated.values())

@@ -283,10 +283,14 @@ class ProjectUpdater:
     """就地升级项目到新游戏版本（异步编排；阻塞操作全部 run_in_executor）"""
 
     def __init__(self, project_manager: ProjectManager,
-                 logger: TranslationLogger, get_sdk_path=None):
+                 logger: TranslationLogger, get_sdk_path=None,
+                 ensure_sdk=None):
         self.project_manager = project_manager
         self.logger = logger
         self.get_sdk_path = get_sdk_path
+        # ensure_sdk(game_work_dir, action, progress)：server 注入的异步
+        # 保证器（精确版本取用/下载 + 兜底告警）；未注入时走 get_sdk_path
+        self.ensure_sdk = ensure_sdk
 
     async def update(self, name: str, new_game_dir: str,
                      progress, confirm_official_chinese=None,
@@ -447,7 +451,9 @@ class ProjectUpdater:
             # 字节码，导出时还原（备份在 game/ 内，回滚时随 game.bak 一起恢复）
             await _rie(backup_original_rpyc, game_work_dir, self.logger)
             sdk_path = await resolve_sdk_or_raise(
-                _rie, self.get_sdk_path, game_work_dir, '更新')
+                _rie, self.get_sdk_path, game_work_dir, '更新',
+                ensure_sdk=self.ensure_sdk,
+                progress=lambda p, t: progress(0.50 + p * 0.05, t))
             progress(0.55, '正在使用 SDK 重新生成翻译文件...')
             await generate_tl_templates(
                 sdk_path, game_work_dir, rel_files, db,
