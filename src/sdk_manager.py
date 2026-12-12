@@ -322,6 +322,160 @@ def plan_sdk(installed: list, game_version=None, exact: bool = True,
             'download': DEFAULT_SDK_8, 'reason': 'unknown-version'}
 
 
+def _win_process_table() -> list:
+    """当前进程表 [(pid, ppid, 镜像路径或 None, 创建时间 Unix 秒或 0)]。
+
+    只读：Toolhelp 快照 + 进程句柄查询。快照失败返回 []。
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [
+            ('dwSize', wintypes.DWORD),
+            ('cntUsage', wintypes.DWORD),
+            ('th32ProcessID', wintypes.DWORD),
+            ('th32DefaultHeapID', ctypes.c_size_t),
+            ('th32ModuleID', wintypes.DWORD),
+            ('cntThreads', wintypes.DWORD),
+            ('th32ParentProcessID', wintypes.DWORD),
+            ('pcPriClassBase', ctypes.c_long),
+            ('dwFlags', wintypes.DWORD),
+            ('szExeFile', wintypes.WCHAR * 260),
+        ]
+
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    kernel32.Process32FirstW.argtypes = [wintypes.HANDLE,
+                                         ctypes.POINTER(PROCESSENTRY32W)]
+    kernel32.Process32NextW.argtypes = [wintypes.HANDLE,
+                                        ctypes.POINTER(PROCESSENTRY32W)]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL,
+                                     wintypes.DWORD]
+    kernel32.QueryFullProcessImageNameW.argtypes = [
+        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD)]
+    kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [
+        ctypes.POINTER(wintypes.FILETIME)] * 4
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    def _image_and_start(handle):
+        size = wintypes.DWORD(32768)
+        buf = ctypes.create_unicode_buffer(32768)
+        created = wintypes.FILETIME()
+        if not (kernel32.QueryFullProcessImageNameW(handle, 0, buf,
+                                                    ctypes.byref(size))
+                and kernel32.GetProcessTimes(
+                    handle, ctypes.byref(created),
+                    ctypes.byref(wintypes.FILETIME()),
+                    ctypes.byref(wintypes.FILETIME()),
+                    ctypes.byref(wintypes.FILETIME()))):
+            return None, 0.0
+        ticks = (created.dwHighDateTime << 32) | created.dwLowDateTime
+        return buf.value, ticks / 10_000_000 - 11644473600
+
+    table = []
+    snapshot = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
+    if not snapshot or snapshot == ctypes.c_void_p(-1).value:
+        return []
+    try:
+        entry = PROCESSENTRY32W()
+        entry.dwSize = ctypes.sizeof(entry)
+        ok = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while ok:
+            pid = entry.th32ProcessID
+            ppid = entry.th32ParentProcessID
+            name = entry.szExeFile
+            ok = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+            image, started = None, 0.0
+            if name.lower().endswith('.exe'):
+                handle = kernel32.OpenProcess(0x1000, False, pid)
+                if handle:
+                    try:
+                        image, started = _image_and_start(handle)
+                    finally:
+                        kernel32.CloseHandle(handle)
+            table.append((pid, ppid, image, started))
+    finally:
+        kernel32.CloseHandle(snapshot)
+    return table
+
+
+def _win_sdk_pids(sdk_root: Path, since: float) -> list:
+    """镜像位于 sdk_root 下、且创建时间不早于 since（Unix 秒）的进程 PID。"""
+    root = os.path.normcase(os.path.abspath(str(sdk_root))) + os.sep
+    return [pid for pid, _ppid, image, started in _win_process_table()
+            if image and started >= since
+            and os.path.normcase(os.path.abspath(image)).startswith(root)]
+
+
+def _win_stray_pids(sdk_root: Path, since: float, root_pid: int) -> list:
+    """这次 SDK 运行留下的后续进程 PID（Windows）。
+
+    游戏脚本 renpy.quit(relaunch=True) 自我重启时，重启出的进程由已退出的
+    中间进程派生，按父子链从 launcher 找不到；这里按"镜像在 SDK 目录下、
+    启动之后创建、父进程已退出（孤儿）或父进程就是 launcher"认领，再带上
+    它们的后代。同一个 SDK 上别的运行（父进程还活着）不算。
+    """
+    table = _win_process_table()
+    alive = {pid for pid, _ppid, _image, _started in table}
+    children = {}
+    for pid, ppid, _image, _started in table:
+        children.setdefault(ppid, []).append(pid)
+    root = os.path.normcase(os.path.abspath(str(sdk_root))) + os.sep
+
+    pids, stack = [], []
+    for pid, ppid, image, started in table:
+        if pid == root_pid or not image or started < since:
+            continue
+        if not os.path.normcase(os.path.abspath(image)).startswith(root):
+            continue
+        if ppid == root_pid or ppid not in alive:
+            stack.append(pid)
+    while stack:
+        pid = stack.pop()
+        if pid in pids:
+            continue
+        pids.append(pid)
+        stack.extend(children.get(pid, ()))
+    return pids
+
+
+def _posix_group_alive(pgid: int) -> bool:
+    """进程组里是否还有存活进程（POSIX）。"""
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _kill_descendants(root_pid: int, sdk_root: Path, since: float) -> None:
+    """杀掉 SDK 留下的后续进程（取消/超时兜底）。"""
+    if sys.platform == 'win32':
+        for pid in _win_stray_pids(sdk_root, since, root_pid):
+            try:
+                subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'],
+                               capture_output=True, timeout=10)
+            except Exception:
+                pass
+        return
+
+    import signal
+    for sig, grace in ((signal.SIGTERM, 3.0), (signal.SIGKILL, 0.0)):
+        try:
+            os.killpg(root_pid, sig)
+        except (ProcessLookupError, PermissionError):
+            return
+        deadline = time.monotonic() + grace
+        while time.monotonic() < deadline and _posix_group_alive(root_pid):
+            time.sleep(0.2)
+
+
 class SDKManager:
     """Ren'Py SDK 管理器"""
 
@@ -403,6 +557,29 @@ class SDKManager:
                 return result
         return result  # 理论不可达
 
+    def _wait_descendants(self, root_pid: int, since: float, deadline: float,
+                          cancel_event=None):
+        """launcher 退出后等 SDK 的后续进程全部退出。
+
+        返回 None（已清空）/ 'cancelled' / 'timeout'；后两者会杀掉残留进程。
+        游戏脚本可能 renpy.quit(relaunch=True) 自我重启：launcher 先退出，
+        重启出的进程继续干活（输出也落在同一个文件里），只看 launcher 的
+        退出时刻会把"还没写出来"误判成"什么都没生成"。
+        """
+        while True:
+            alive = (bool(_win_stray_pids(self.sdk_path, since, root_pid))
+                     if sys.platform == 'win32'
+                     else _posix_group_alive(root_pid))
+            if not alive:
+                return None
+            if cancel_event is not None and cancel_event.is_set():
+                _kill_descendants(root_pid, self.sdk_path, since)
+                return 'cancelled'
+            if time.monotonic() > deadline:
+                _kill_descendants(root_pid, self.sdk_path, since)
+                return 'timeout'
+            time.sleep(0.5)
+
     def _run_once(self, cmd: list, language: str, cancel_event=None) -> dict:
         """执行一次 translate 命令（Popen + 轮询，支持取消/超时）"""
         proc = None
@@ -430,11 +607,17 @@ class SDKManager:
             # SDK 输出丢失、翻译实际成功也会被误报成失败）。
             with tempfile.TemporaryFile(
                     mode='w+', encoding='utf-8', errors='replace') as out_f:
+                # 认"我们的 SDK 进程"用：启动时刻之后创建、镜像在 SDK 目录下
+                started_at = time.time()
                 proc = subprocess.Popen(
                     cmd,
                     stdout=out_f,
                     stderr=subprocess.STDOUT,
-                    cwd=str(self.sdk_path)
+                    cwd=str(self.sdk_path),
+                    # POSIX：新会话让自我重启出来的进程留在同一个进程组里，
+                    # launcher 退出后还能等它、取消时还能整组杀掉
+                    **({} if sys.platform == 'win32'
+                       else {'start_new_session': True})
                 )
                 # 注册到全局表：服务关停时兜底杀树（取消/超时路径之外，
                 # os._exit 抢在轮询循环响应前执行的话进程会变孤儿）
@@ -459,6 +642,17 @@ class SDKManager:
                         return {'success': False, 'message': '执行超时',
                                 'output': '', 'returncode': -1}
                     time.sleep(0.5)
+
+                pending = self._wait_descendants(
+                    proc.pid, started_at, deadline, cancel_event)
+                if pending is not None:
+                    out_f.seek(0)
+                    if pending == 'cancelled':
+                        return {'success': False, 'cancelled': True,
+                                'message': '已取消', 'output': out_f.read(),
+                                'returncode': -1}
+                    return {'success': False, 'message': '执行超时',
+                            'output': out_f.read(), 'returncode': -1}
 
                 out_f.seek(0)
                 output = out_f.read()

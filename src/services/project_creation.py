@@ -279,7 +279,7 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
                 logger.error(f'SDK 输出尾部: {tail}', panel='projects')
             raise Exception(
                 f'生成翻译文件失败：{sdk_result["message"]}。'
-                '请在模型配置页切换至与游戏版本匹配的 SDK 后重试；'
+                '请在路径配置页下载与游戏版本匹配的 SDK 后重试；'
                 '完整错误信息见任务日志。')
         src = game_work_dir / bad
         src.rename(src.with_name(src.name + '.broken'))
@@ -313,7 +313,7 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
         raise Exception(
             "SDK 未为游戏脚本生成任何翻译模板（只有 common.rpy）。\n"
             "通常是游戏引擎版本与 SDK 不匹配——请检查游戏的 Ren'Py "
-            "版本，在模型配置页下载对应大版本的 SDK 后重新创建项目")
+            "版本，在路径配置页下载对应版本的 SDK 后重新创建项目")
     return quarantined
 
 
