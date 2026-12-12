@@ -45,8 +45,8 @@ from project_manager import ProjectManager
 from server.version import app_version, parse_version
 from services.game_pipeline import (
     copy_with_progress, find_app_root, locate_ui_hints, refresh_characters,
-    resolve_game_root, resolve_sdk_or_raise, sync_app_shell,
-    unpack_and_decompile,
+    record_sdk_usage, resolve_game_root, resolve_sdk_or_raise,
+    sync_app_shell, unpack_and_decompile,
 )
 from services.original_rpyc import backup_original_rpyc
 from services.project_creation import (
@@ -454,6 +454,7 @@ class ProjectUpdater:
                 _rie, self.get_sdk_path, game_work_dir, '更新',
                 ensure_sdk=self.ensure_sdk,
                 progress=lambda p, t: progress(0.50 + p * 0.05, t))
+            await _rie(record_sdk_usage, db, game_work_dir, sdk_path)
             progress(0.55, '正在使用 SDK 重新生成翻译文件...')
             await generate_tl_templates(
                 sdk_path, game_work_dir, rel_files, db,

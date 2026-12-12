@@ -94,6 +94,38 @@ def test_creation_backs_up_before_sdk(tmp_path, monkeypatch):
     assert seen['sidecar'] == b'original'
 
 
+def _read_meta(db_path):
+    db = ProjectDatabase(str(db_path))
+    db.connect()
+    try:
+        return db.get_all_meta()
+    finally:
+        db.close()
+
+
+def _patch_creation(monkeypatch, fake_templates):
+    monkeypatch.setattr('services.project_creation.unpack_and_decompile', _no_unpack)
+    monkeypatch.setattr('services.project_creation.generate_tl_templates', fake_templates)
+    monkeypatch.setattr('services.project_creation.refresh_characters', lambda *a, **k: None)
+    monkeypatch.setattr('services.project_creation.locate_ui_hints', _noop_async)
+
+
+def test_creation_records_sdk_version(tmp_path, monkeypatch):
+    src = _game(tmp_path / 'src', b'original')
+    (src / 'game' / 'script_version.txt').write_text('(8, 2, 3)', encoding='utf-8')
+    pm = FakeProjectManager(tmp_path)
+    sdk = tmp_path / 'renpy-8.2.3-sdk'
+    sdk.mkdir()
+    _patch_creation(monkeypatch, _templates_making_tl)
+
+    creator = ProjectCreator(pm, StubLogger(), lambda game_dir=None: str(sdk))
+    asyncio.run(creator.create('demo', str(src), progress=lambda p, t: None))
+
+    meta = _read_meta(pm.project_dir('demo') / 'project.db')
+    assert meta['sdk_version'] == '8.2.3'
+    assert meta['sdk_exact'] == '1'
+
+
 def _seed_update(tmp_path):
     pm = FakeProjectManager(tmp_path)
     pm.create_project('demo', str(tmp_path / 'old'))
@@ -131,6 +163,22 @@ def test_update_backs_up_before_sdk(tmp_path, monkeypatch):
 
     assert report['success'] is True
     assert seen['sidecar'] == b'new-original'
+
+
+def test_update_records_sdk_version(tmp_path, monkeypatch):
+    pm, pdir, new_src = _seed_update(tmp_path)
+    (new_src / 'game' / 'script_version.txt').write_text('(8, 2, 3)',
+                                                         encoding='utf-8')
+    sdk = tmp_path / 'renpy-8.5.3-sdk'
+    sdk.mkdir()
+    _patch_update(monkeypatch, _templates_making_tl)
+
+    updater = ProjectUpdater(pm, StubLogger(), lambda game_dir=None: str(sdk))
+    asyncio.run(updater.update('demo', str(new_src), progress=lambda p, t: None))
+
+    meta = _read_meta(pdir / 'project.db')
+    assert meta['sdk_version'] == '8.5.3'
+    assert meta['sdk_exact'] == '0'
 
 
 def test_update_rollback_restores_old_sidecars(tmp_path, monkeypatch):
@@ -182,6 +230,9 @@ class FakeDB:
     def get_meta(self, key, default=''):
         return self.meta.get(key, default)
 
+    def set_meta(self, key, value):
+        self.meta[key] = value
+
 
 class FakeState:
     def __init__(self, root, project_dir, db):
@@ -212,7 +263,11 @@ def _run_export(tmp_path, monkeypatch, meta):
     返回 (state, job)。
     """
     project_dir = tmp_path / 'projects' / 'demo'
-    project_dir.mkdir(parents=True)
+    (project_dir / 'game' / 'game').mkdir(parents=True)
+    (project_dir / 'game' / 'game' / 'script_version.txt').write_text(
+        '(8, 2, 3)', encoding='utf-8')
+    sdk_dir = tmp_path / 'renpy-8.5.3-sdk'
+    sdk_dir.mkdir()
     state = FakeState(tmp_path, project_dir, FakeDB(meta=meta))
     seen = {}
 
@@ -256,7 +311,7 @@ def _run_export(tmp_path, monkeypatch, meta):
         seen['ensure_action'] = action
         if progress is not None:
             progress(1.0, 'sdk ready')
-        return '/fake/sdk'
+        return str(sdk_dir)
 
     monkeypatch.setattr('server.sdk_download.ensure_sdk', fake_ensure)
 
@@ -306,6 +361,15 @@ def test_export_progress_never_goes_backwards(tmp_path, monkeypatch):
     values = [value for value, _ in job.progress]
     assert values and values[0] <= 0.01
     assert values == sorted(values)
+
+
+def test_export_records_sdk_version(tmp_path, monkeypatch):
+    """导出用到的 SDK 版本写进项目库；与引擎不一致时记为 0"""
+    state, _ = _run_export(tmp_path, monkeypatch,
+                           {'decompiled_rpy_files': '["game/x.rpy"]'})
+
+    assert state.db.meta['sdk_version'] == '8.5.3'
+    assert state.db.meta['sdk_exact'] == '0'
 
 
 def test_export_failure_after_validation_writes_no_zip(tmp_path, monkeypatch):

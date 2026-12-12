@@ -27,6 +27,10 @@ class ProjectInfo:
     total_names: int = 0
     translated_names: int = 0
     updated_at: str = ""
+    # 最近一次建项/更新/导出实际使用的 SDK 版本；空串表示没有记录
+    sdk_version: str = ""
+    # True 与游戏引擎版本一致；False 不一致；None 引擎版本不可靠或无 SDK
+    sdk_exact: bool | None = None
 
     @property
     def progress_percent(self) -> float:
@@ -100,7 +104,10 @@ class ProjectManager:
                     translated_strings=ui_stats["translated"],
                     total_names=name_stats["total"],
                     translated_names=name_stats["translated"],
-                    updated_at=meta.get("updated_at", "")
+                    updated_at=meta.get("updated_at", ""),
+                    sdk_version=meta.get("sdk_version", ""),
+                    sdk_exact={'1': True, '0': False}.get(
+                        meta.get("sdk_exact", "")),
                 ))
             except Exception as e:
                 print(f"读取项目 {item.name} 失败: {e}")

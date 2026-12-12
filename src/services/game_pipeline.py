@@ -238,6 +238,26 @@ async def unpack_and_decompile(_rie, game_work_dir: Path, db, logger,
     return rel_files
 
 
+def record_sdk_usage(db, game_work_dir: Path, sdk_path: str) -> None:
+    """把本次实际使用的 SDK 版本写进项目库（项目管理页/概览展示用）。
+
+    sdk_exact：'1' 与游戏引擎版本一致；'0' 不一致；'' 引擎版本不可靠或
+    没有 SDK，不下结论。
+    """
+    from sdk_manager import detect_engine_version, detect_engine_version_info
+
+    sdk_ver = detect_engine_version(Path(sdk_path)) if sdk_path else None
+    engine, engine_exact = detect_engine_version_info(Path(game_work_dir))
+    if not sdk_ver or not engine_exact:
+        exact = ''
+    elif tuple(sdk_ver) == tuple(engine):
+        exact = '1'
+    else:
+        exact = '0'
+    db.set_meta('sdk_version', '.'.join(map(str, sdk_ver)) if sdk_ver else '')
+    db.set_meta('sdk_exact', exact)
+
+
 async def resolve_sdk_or_raise(_rie, get_sdk_path, game_work_dir: Path,
                                action: str, ensure_sdk=None,
                                progress=None) -> str:

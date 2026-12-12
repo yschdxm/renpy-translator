@@ -405,6 +405,10 @@ function dismissFirstRun() {
         <n-space align="center">
           <n-text strong style="font-size: 15px">{{ p.name }}</n-text>
           <n-tag v-if="p.is_current" size="small" type="success">当前项目</n-tag>
+          <n-tag v-if="p.sdk_version" size="small"
+                 :type="p.sdk_exact === false ? 'warning' : 'default'">
+            SDK {{ p.sdk_version }}{{ p.sdk_exact === false ? ' · 与游戏引擎版本不一致' : '' }}
+          </n-tag>
         </n-space>
         <n-space>
           <n-button size="small" type="primary" :disabled="p.is_current" @click="openProject(p)">

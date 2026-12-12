@@ -36,6 +36,8 @@ function goRepair() {
 const markupCount = ref(0)
 const packageCount = ref(0)
 const reportVisible = ref(false)
+const sdkVersion = ref('')
+const sdkExact = ref<boolean | null>(null)
 
 interface JobRow {
   id: string
@@ -62,6 +64,12 @@ async function loadSideData() {
     const pkgs = await api.get<unknown[]>(
       `/api/projects/${encodeURIComponent(session.currentProject)}/packages`)
     packageCount.value = pkgs.length
+  } catch { /* 同上 */ }
+  try {
+    const meta = await api.get<{ sdk_version: string; sdk_exact: boolean | null }>(
+      `/api/projects/${encodeURIComponent(session.currentProject)}/meta`)
+    sdkVersion.value = meta.sdk_version
+    sdkExact.value = meta.sdk_exact
   } catch { /* 同上 */ }
   try {
     recentJobs.value = await api.get<JobRow[]>('/api/jobs?limit=5')
@@ -232,6 +240,9 @@ const progressRows = computed(() => {
 
         <!-- 项目操作 -->
         <n-card size="small" title="项目操作">
+          <n-text depth="3" class="rt-fs12" style="display: block; margin-bottom: 8px">
+            使用的 SDK：{{ sdkVersion || '未记录' }}{{ sdkExact === false ? ' · 与游戏引擎版本不一致' : '' }}
+          </n-text>
           <n-space>
             <n-button size="small" @click="router.push('/export')">导出游戏</n-button>
             <n-button size="small" @click="router.push('/projects')">更新版本 / 管理</n-button>

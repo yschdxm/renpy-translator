@@ -13,6 +13,10 @@ export interface ProjectItem {
   progress_percent: number
   progress_text: string
   is_current: boolean
+  /** 最近一次建项/更新/导出实际使用的 SDK 版本；空串表示没有记录 */
+  sdk_version: string
+  /** true 与游戏引擎版本一致；false 不一致；null 引擎版本不可靠或无 SDK */
+  sdk_exact: boolean | null
 }
 
 export const useProjectsStore = defineStore('projects', {

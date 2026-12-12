@@ -594,7 +594,11 @@ async def project_meta(name: str, state: AppState = Depends(get_state)):
     meta = await state.run_sync(_load)
     if not meta:
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
-    return {'name': meta.get('name', name)}
+    return {
+        'name': meta.get('name', name),
+        'sdk_version': meta.get('sdk_version', ''),
+        'sdk_exact': {'1': True, '0': False}.get(meta.get('sdk_exact', '')),
+    }
 
 
 @router.patch('/{name}')

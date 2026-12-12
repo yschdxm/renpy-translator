@@ -109,6 +109,7 @@ async def start_export_game(state, include_shell: bool = True):
         from pathlib import Path
         from services.game_export import (
             ExportCancelled, GameExporter, zip_directory)
+        from services.game_pipeline import record_sdk_usage
         from services.original_rpyc import restore_original_rpyc
         from .projects import _exports_dir
         from ..jobs import JobCancelled
@@ -119,6 +120,7 @@ async def start_export_game(state, include_shell: bool = True):
             state, game_work_dir, job, action='导出',
             # 下载映射到 0~1%（导出从 1% 起报），进度不回退
             progress=lambda p, t: job.emit_progress(p * 0.01, t))
+        await state.db_call(record_sdk_usage, state.db, game_work_dir, sdk_path)
         exporter = GameExporter(state.project_manager, state.db, state.logger)
 
         n_left = sum(untranslated.values())
