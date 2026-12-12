@@ -146,9 +146,28 @@ def dedupe_translations(result: dict) -> dict:
 
 
 def cleanup_conflicts(game_dir: Path, logger: TranslationLogger = None):
-    """清理冲突文件：.rpa 存档与自动提取的 .rpy"""
+    """清理冲突文件：含脚本的 .rpa 存档与自动提取的 .rpy
+
+    纯资源 rpa 必须保留：解包时资源留在包里，导出包的资源布局与原游戏一致
+    （有的游戏启动时会删除"旧版遗留"的散目录，资源散着放会被误删）。
+    含脚本的 rpa 已解出脚本，留着会让引擎把同一脚本加载两遍。
+    """
+    from rpa_extractor import RPAExtractor, classify_rpa
+
     game_sub = Path(game_dir) / 'game'
+    extractor = RPAExtractor()
     for rpa_file in game_sub.glob('*.rpa'):
+        try:
+            entries = extractor.list_files(str(rpa_file))
+            kind = classify_rpa(entries) if entries else 'scripts'
+        except Exception as e:
+            if logger:
+                logger.warning(
+                    f'读取 {rpa_file.name} 索引失败，按含脚本处理并删除: {e}',
+                    panel='projects')
+            kind = 'scripts'
+        if kind == 'assets':
+            continue
         rpa_file.unlink()
     scripts_dir = game_sub / 'scripts'
     if scripts_dir.exists():

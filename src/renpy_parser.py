@@ -351,7 +351,7 @@ class RenpyParser:
             decompile_rpyc: 是否反编译只有 .rpyc 的脚本（解包后、解析前执行）
             python_exe: 运行 unrpyc 的 Python 解释器路径（decompile_rpyc=True 时必填）
         """
-        from rpa_extractor import RPAExtractor
+        from rpa_extractor import RPAExtractor, classify_rpa, is_script_entry
 
         game_path = Path(game_dir)
 
@@ -394,10 +394,23 @@ class RenpyParser:
                 extractor = RPAExtractor()
                 for rpa_file in rpa_files:
                     try:
-                        # 解包到 game/ 目录（rpa 内部已有目录结构）
+                        # 解包到 game/ 目录（rpa 内部已有目录结构）。
+                        # 资源留在包里：纯资源包不解，脚本包只解脚本，导出包的
+                        # 资源布局与原游戏一致；脚本与资源混在一起的包整包解出。
                         output_dir = game_path / 'game'
+                        kind = 'mixed'
+                        try:
+                            entries = extractor.list_files(str(rpa_file))
+                            kind = classify_rpa(entries) if entries else 'mixed'
+                        except Exception as e:
+                            print(f"读取 {rpa_file.name} 索引失败，按整包解包处理: {e}")
+                        if kind == 'assets':
+                            print(f"跳过纯资源包 {rpa_file.name}（保持原样）")
+                            continue
                         print(f"解包 {rpa_file.name} 到: {output_dir}")
-                        extracted = extractor.extract_rpa(str(rpa_file), str(output_dir))
+                        extracted = extractor.extract_rpa(
+                            str(rpa_file), str(output_dir),
+                            only=is_script_entry if kind == 'scripts' else None)
                         if extracted:
                             print(f"成功解包 {len(extracted)} 个文件")
                             extracted_files += 1

@@ -9,14 +9,33 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 
+# rpa 条目里属于脚本的后缀：只有这些需要解出来翻译/反编译
+SCRIPT_SUFFIXES = ('.rpy', '.rpyc', '.rpym', '.rpymc')
+
+
+def is_script_entry(name: str) -> bool:
+    """rpa 条目是否是脚本。"""
+    n = str(name).replace('\\', '/').lower()
+    return n.endswith(SCRIPT_SUFFIXES) or n.endswith('_ren.py')
+
+
+def classify_rpa(entries) -> str:
+    """按条目把 rpa 分成 'scripts'（全是脚本）/ 'assets'（没有脚本）/ 'mixed'。"""
+    has_script = any(is_script_entry(e) for e in entries)
+    if not has_script:
+        return 'assets'
+    return 'scripts' if all(is_script_entry(e) for e in entries) else 'mixed'
+
+
 class RPAExtractor:
     """RPA文件解包器"""
 
     def __init__(self):
         self.supported_versions = ['RPA-3.0', 'RPA-2.0', 'RPA-1.0']
 
-    def extract_rpa(self, rpa_path: str, output_dir: str = None) -> Dict[str, bytes]:
-        """解包.rpa文件"""
+    def extract_rpa(self, rpa_path: str, output_dir: str = None,
+                    only=None) -> Dict[str, bytes]:
+        """解包.rpa文件。only(filename) 返回 False 的条目跳过（不解、不写）。"""
         rpa_path = Path(rpa_path)
 
         if output_dir is None:
@@ -108,6 +127,9 @@ class RPAExtractor:
                     _fparts = Path(filename.replace('\\', '/'))
                     if _fparts.is_absolute() or '..' in _fparts.parts:
                         print(f"  跳过非法路径条目: {filename}")
+                        continue
+
+                    if only is not None and not only(filename):
                         continue
 
                     print(f"处理文件: {filename}, 类型: {type(file_info)}")

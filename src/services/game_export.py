@@ -1747,6 +1747,22 @@ class GameExporter:
                 font_keys.add(rel)    # 代码里写相对路径的引用
                 font_keys.add(f.name)  # 只写文件名的引用
 
+            # 资源留在 rpa 里的游戏：字体文件在包里，目录里扫不到，从索引补
+            from rpa_extractor import RPAExtractor
+            for rpa in sorted(game_dir.glob('*.rpa')):
+                try:
+                    entries = RPAExtractor().list_files(str(rpa))
+                except Exception:
+                    continue
+                for entry in entries:
+                    name = str(entry).replace('\\', '/')
+                    if not name.lower().endswith(('.ttf', '.ttc', '.otf')):
+                        continue
+                    if name in own_fonts or name.startswith('tl/'):
+                        continue
+                    font_keys.add(name)
+                    font_keys.add(name.rsplit('/', 1)[-1])
+
             override_file = tl_chinese_dir / 'font_override.rpy'
             lines = [
                 '# 中文字体映射（导出工具自动生成）',
