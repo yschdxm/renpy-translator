@@ -110,8 +110,8 @@ usePageScroll(refresh)
     <n-card size="small" title="Ren'Py SDK" style="margin-bottom: 16px">
       <n-space vertical>
         <n-text depth="3" style="font-size: 12px">
-          导出按游戏引擎版本精确匹配 SDK（如游戏 8.3.2 优先用 8.3.2），无精确匹配时退回同大版本最新；
-          缺失的 7.x/8.x 大版本会在启动时自动下载补齐。SDK 固定安装在数据目录的 tools/ 下。
+          创建、更新和导出项目时按游戏引擎版本精确匹配 SDK，缺少的精确版本会自动下载；
+          无法取得精确版本时退回同大版本最新，并在任务日志中提示。SDK 固定安装在数据目录的 tools/ 下。
         </n-text>
         <template v-if="sdkList.length">
           <n-space v-for="s in sdkList" :key="s.path" align="center">
