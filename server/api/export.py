@@ -106,10 +106,12 @@ async def start_export_game(state, include_shell: bool = True):
                        '，请在模型配置页下载对应版本的 SDK')
 
     async def body(job):
+        import json
         import tempfile
         from pathlib import Path
         from services.game_export import (
             ExportCancelled, GameExporter, zip_directory)
+        from services.original_rpyc import restore_original_rpyc
         from .projects import _exports_dir
         from ..jobs import JobCancelled
         exporter = GameExporter(state.project_manager, state.db, state.logger)
@@ -166,6 +168,17 @@ async def start_export_game(state, include_shell: bool = True):
                     raise RuntimeError(
                         '导出后的编译校验未通过，自动修复未能解决。'
                         '请打开任务日志查看报错译文，修订后重新导出')
+
+                # 还原游戏原始 .rpyc：必须在编译校验之后（校验靠 SDK 读它自己
+                # 编的字节码）、打包之前。还原失败则任务失败，不产出 zip——
+                # 绝不能让 SDK 重编的字节码或旁路备份文件进包
+                decompiled_meta = await state.db_call(
+                    state.db.get_meta, 'decompiled_rpy_files')
+                decompiled = json.loads(decompiled_meta or '[]')
+                stats = await state.run_sync(
+                    restore_original_rpyc, work_dir, job.emit_log,
+                    len(decompiled))
+                job.emit_log(f"已还原 {stats['restored']} 个游戏原始 .rpyc")
 
                 # 打包为 {项目名}-translated.zip（exports/{项目名}/ 下，与项目包同目录）
                 # 带壳导出：工程落进 .app 壳的 Contents/Resources/autorun，

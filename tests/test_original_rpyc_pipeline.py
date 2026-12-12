@@ -1,0 +1,255 @@
+"""建项/更新在跑 SDK 之前备份原始 .rpyc；导出在打包前还原"""
+import asyncio
+import threading
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from database import ProjectDatabase
+from server.api.export import start_export_game
+from services.project_creation import ProjectCreator
+from services.project_update import ProjectUpdater
+
+
+class StubLogger:
+    def info(self, *args, **kwargs):
+        pass
+
+    def warning(self, *args, **kwargs):
+        pass
+
+    def error(self, *args, **kwargs):
+        pass
+
+
+class FakeProjectManager:
+    """最小项目管理器：建库/开库都返回同一个已连接实例"""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self._dbs = {}
+
+    def _dir(self, name):
+        return self.root / 'projects' / name
+
+    def create_project(self, name, game_dir):
+        pdir = self._dir(name)
+        pdir.mkdir(parents=True)
+        db = ProjectDatabase(str(pdir / 'project.db'))
+        db.connect()
+        db.set_meta('name', name)
+        self._dbs[name] = db
+        return db
+
+    def open_project(self, name):
+        return self._dbs.get(name)
+
+    def project_dir(self, name):
+        return self._dir(name)
+
+
+def _game(root: Path, rpyc_bytes: bytes) -> Path:
+    game = root / 'game'
+    game.mkdir(parents=True, exist_ok=True)
+    (game / 'script.rpyc').write_bytes(rpyc_bytes)
+    return root
+
+
+async def _noop_async(*args, **kwargs):
+    return None
+
+
+async def _no_unpack(*args, **kwargs):
+    return []
+
+
+def _fake_sdk_path(game_dir=None):
+    return '/fake/sdk'
+
+
+def test_creation_backs_up_before_sdk(tmp_path, monkeypatch):
+    src = _game(tmp_path / 'src', b'original')
+    pm = FakeProjectManager(tmp_path)
+    seen = {}
+
+    async def fake_templates(sdk_path, game_work_dir, *args, **kwargs):
+        sidecar = game_work_dir / 'game' / 'script.rpyc.orig'
+        seen['sidecar'] = sidecar.read_bytes()
+        # SDK 加载 .rpy 时会就地覆盖同名 .rpyc
+        (game_work_dir / 'game' / 'script.rpyc').write_bytes(b'sdk')
+
+    monkeypatch.setattr('services.project_creation.unpack_and_decompile', _no_unpack)
+    monkeypatch.setattr('services.project_creation.generate_tl_templates', fake_templates)
+    monkeypatch.setattr('services.project_creation.refresh_characters', lambda *a, **k: None)
+    monkeypatch.setattr('services.project_creation.locate_ui_hints', _noop_async)
+
+    creator = ProjectCreator(pm, StubLogger(), _fake_sdk_path)
+    result = asyncio.run(creator.create('demo', str(src), progress=lambda p, t: None))
+
+    assert result['success'] is True
+    assert seen['sidecar'] == b'original'
+
+
+def _seed_update(tmp_path):
+    pm = FakeProjectManager(tmp_path)
+    pm.create_project('demo', str(tmp_path / 'old'))
+    pdir = pm.project_dir('demo')
+    _game(pdir / 'game', b'old-original')
+    (pdir / 'game' / 'game' / 'script.rpyc.orig').write_bytes(b'old-sidecar')
+    new_src = _game(tmp_path / 'new', b'new-original')
+    return pm, pdir, new_src
+
+
+def _patch_update(monkeypatch, fake_templates):
+    monkeypatch.setattr('services.project_update.unpack_and_decompile', _no_unpack)
+    monkeypatch.setattr('services.project_update.generate_tl_templates', fake_templates)
+    monkeypatch.setattr('services.project_update.parse_tl_dir',
+                        lambda *a, **k: {'dialogues': [], 'ui_texts': []})
+    monkeypatch.setattr('services.project_update.refresh_characters', lambda *a, **k: None)
+    monkeypatch.setattr('services.project_update.locate_ui_hints', _noop_async)
+    monkeypatch.setattr('services.embedded_table.regen_embedded_table', lambda *a, **k: None)
+
+
+def test_update_backs_up_before_sdk(tmp_path, monkeypatch):
+    pm, pdir, new_src = _seed_update(tmp_path)
+    seen = {}
+
+    async def fake_templates(sdk_path, game_work_dir, *args, **kwargs):
+        game = game_work_dir / 'game'
+        seen['sidecar'] = (game / 'script.rpyc.orig').read_bytes()
+        (game / 'script.rpyc').write_bytes(b'sdk')
+        (game / 'tl' / 'chinese').mkdir(parents=True)
+
+    _patch_update(monkeypatch, fake_templates)
+
+    updater = ProjectUpdater(pm, StubLogger(), _fake_sdk_path)
+    report = asyncio.run(updater.update('demo', str(new_src), progress=lambda p, t: None))
+
+    assert report['success'] is True
+    assert seen['sidecar'] == b'new-original'
+
+
+def test_update_rollback_restores_old_sidecars(tmp_path, monkeypatch):
+    pm, pdir, new_src = _seed_update(tmp_path)
+
+    async def failing_templates(sdk_path, game_work_dir, *args, **kwargs):
+        raise RuntimeError('sdk boom')
+
+    _patch_update(monkeypatch, failing_templates)
+
+    updater = ProjectUpdater(pm, StubLogger(), _fake_sdk_path)
+    with pytest.raises(RuntimeError, match='sdk boom'):
+        asyncio.run(updater.update('demo', str(new_src), progress=lambda p, t: None))
+
+    game = pdir / 'game' / 'game'
+    assert (game / 'script.rpyc.orig').read_bytes() == b'old-sidecar'
+    assert (game / 'script.rpyc').read_bytes() == b'old-original'
+
+
+class FakeJob:
+    def __init__(self):
+        self.cancel_event = threading.Event()
+        self.logs = []
+
+    def emit_log(self, msg):
+        self.logs.append(msg)
+
+    def emit_progress(self, value, text=''):
+        pass
+
+    def check_cancelled(self):
+        pass
+
+
+class FakeDB:
+    def __init__(self, decompiled_meta=''):
+        self._decompiled_meta = decompiled_meta
+
+    def get_dialogue_count(self):
+        return {'total': 0, 'translated': 0}
+
+    def get_ui_text_count(self):
+        return {'total': 0, 'translated': 0}
+
+    def get_char_dict_count(self):
+        return {'total': 0, 'translated': 0}
+
+    def get_meta(self, key, default=''):
+        if key == 'decompiled_rpy_files':
+            return self._decompiled_meta
+        return default
+
+
+class FakeState:
+    def __init__(self, root, project_dir, db):
+        self.root = root
+        self.current_project = 'demo'
+        self.project_manager = SimpleNamespace(project_dir=lambda name: project_dir)
+        self.db = db
+        self.logger = StubLogger()
+        self.translator = None
+        self.bodies = []
+        self.jobs = SimpleNamespace(create=self._create)
+
+    def _create(self, kind, label, payload, body, exclusive=False):
+        self.bodies.append(body)
+        return SimpleNamespace(id='job-1')
+
+    async def db_call(self, fn, *args):
+        return fn(*args)
+
+    async def run_sync(self, fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    def resolve_sdk_path(self, game_dir):
+        return '/fake/sdk'
+
+
+def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
+    """导出任务体：校验时 SDK 字节码仍在，打包前已还原为游戏原始字节码"""
+    project_dir = tmp_path / 'projects' / 'demo'
+    project_dir.mkdir(parents=True)
+    state = FakeState(tmp_path, project_dir, FakeDB(decompiled_meta='["game/x.rpy"]'))
+    seen = {}
+
+    class FakeExporter:
+        def __init__(self, project_manager, db, logger):
+            pass
+
+        def export(self, project_name, log, progress, export_dir, cancel_event=None):
+            game = Path(export_dir) / 'game'
+            (game / 'tl' / 'chinese').mkdir(parents=True)
+            (game / 'x.rpyc').write_bytes(b'sdk')
+            (game / 'x.rpyc.orig').write_bytes(b'original')
+            (game / 'tl' / 'chinese' / 'y.rpy').write_text(
+                'translate chinese strings:\n', encoding='utf-8')
+            (game / 'tl' / 'chinese' / 'y.rpyc').write_bytes(b'sdk-tl')
+            return {'success': True, 'message': ''}
+
+    class FakeHealer:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def validate_and_heal(self, export_dir, log, cancel_check=None,
+                                    cancel_event=None):
+            game = Path(export_dir) / 'game'
+            seen['rpyc_at_validation'] = (game / 'x.rpyc').read_bytes()
+            seen['sidecar_at_validation'] = (game / 'x.rpyc.orig').exists()
+            return 'ok'
+
+    monkeypatch.setattr('services.game_export.GameExporter', FakeExporter)
+    monkeypatch.setattr('services.export_healer.ExportHealer', FakeHealer)
+
+    asyncio.run(start_export_game(state))
+    job = FakeJob()
+    asyncio.run(state.bodies[0](job))
+
+    zip_path = tmp_path / 'exports' / 'demo' / 'demo-translated.zip'
+    with zipfile.ZipFile(zip_path) as zf:
+        names = zf.namelist()
+        assert not any(n.endswith('.orig') for n in names)
+        assert zf.read('game/x.rpyc') == b'original'
+    assert seen == {'rpyc_at_validation': b'sdk', 'sidecar_at_validation': True}
+    assert any('已还原 1 个' in msg for msg in job.logs)

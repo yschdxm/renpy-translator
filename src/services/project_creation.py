@@ -34,6 +34,7 @@ from services.game_pipeline import (  # noqa: F401（_unrpyc_python_exe/copy_gam
     find_app_root, locate_ui_hints, refresh_characters, resolve_game_root,
     resolve_sdk_or_raise, sync_app_shell, unpack_and_decompile,
 )
+from services.original_rpyc import backup_original_rpyc
 
 # 中文相关语言目录名（小写匹配）
 CHINESE_LANG_NAMES = {
@@ -415,6 +416,9 @@ class ProjectCreator:
                     self.logger.info(msg, panel='projects')
 
             # 步骤4: SDK 生成翻译文件（自愈重试）
+            # SDK 加载 .rpy 时会就地重写同名 .rpyc（反编译产物、游戏自带源码
+            # 都会被重编），原始字节码被覆盖后不可再生：先备份，导出时还原
+            await _rie(backup_original_rpyc, game_work_dir, self.logger)
             sdk_path = await resolve_sdk_or_raise(
                 _rie, self.get_sdk_path, game_work_dir, '创建')
             if sdk_path:

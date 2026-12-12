@@ -48,6 +48,7 @@ from services.game_pipeline import (
     resolve_game_root, resolve_sdk_or_raise, sync_app_shell,
     unpack_and_decompile,
 )
+from services.original_rpyc import backup_original_rpyc
 from services.project_creation import (
     cleanup_conflicts, detect_official_chinese, generate_tl_templates,
     normalize_official_chinese, parse_tl_dir, remove_official_chinese,
@@ -442,6 +443,9 @@ class ProjectUpdater:
             # 时同文件重定位兜底，无需更新期任何源码操作）
 
             # 步骤7: SDK 重新生成模板
+            # SDK 加载 .rpy 时会就地重写同名 .rpyc：先备份新版本游戏的原始
+            # 字节码，导出时还原（备份在 game/ 内，回滚时随 game.bak 一起恢复）
+            await _rie(backup_original_rpyc, game_work_dir, self.logger)
             sdk_path = await resolve_sdk_or_raise(
                 _rie, self.get_sdk_path, game_work_dir, '更新')
             progress(0.55, '正在使用 SDK 重新生成翻译文件...')
