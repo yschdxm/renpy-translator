@@ -24,7 +24,6 @@ interface SdkInfo {
   version_tuple: number[]
   path: string
   major: number
-  is_default: boolean
 }
 const sdkList = ref<SdkInfo[]>([])
 const sdkVersion = ref('')
@@ -117,8 +116,6 @@ usePageScroll(refresh)
           <n-space v-for="s in sdkList" :key="s.path" align="center">
             <n-tag size="small" type="success"
                    style="width: 66px; justify-content: center">{{ s.version }}</n-tag>
-            <n-tag v-if="s.is_default" size="small" type="warning"
-                   style="width: 48px; justify-content: center">默认</n-tag>
             <n-text style="font-size: 13px">{{ s.path }}</n-text>
           </n-space>
         </template>

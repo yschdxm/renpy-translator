@@ -360,21 +360,11 @@ class AppState:
         return {m: p for m, (v, p) in best.items()}
 
     def list_all_sdks(self) -> list:
-        """全部已安装 SDK：[{version, version_tuple, path, major, is_default}]，版本降序。
-
-        is_default = 该大版本内最高版（sdk_paths 的选中项），仅供展示标注。
-        """
+        """全部已安装 SDK：[{version, version_tuple, path, major}]，版本降序。"""
         from sdk_manager import find_installed_sdks
         entries = [{'version': '.'.join(map(str, v)), 'version_tuple': list(v),
                     'path': str(p), 'major': v[0]}
                    for v, p in find_installed_sdks()]
-        best = {}
-        for e in entries:
-            cur = best.get(e['major'])
-            if cur is None or e['version_tuple'] > cur['version_tuple']:
-                best[e['major']] = e
-        for e in entries:
-            e['is_default'] = best.get(e['major']) is e
         entries.sort(key=lambda e: e['version_tuple'], reverse=True)
         return entries
 
