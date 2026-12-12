@@ -285,6 +285,18 @@ class TestDropDecompiledSources:
         exporter.db = FakeDB()
         assert exporter.drop_decompiled_sources(tmp_path, lambda m: None) == 0
 
+    def test_corrupt_meta_is_treated_as_empty(self, exporter, tmp_path):
+        (tmp_path / 'game').mkdir()
+        (tmp_path / 'game' / 'script.rpy').write_text('# decompiled',
+                                                       encoding='utf-8')
+        exporter.db = FakeDB({'decompiled_rpy_files': 'not-json',
+                              'kept_decompiled_files': '{}'})
+        logs = []
+
+        assert exporter.drop_decompiled_sources(tmp_path, logs.append) == 0
+        assert (tmp_path / 'game' / 'script.rpy').exists()
+        assert any('清单' in m for m in logs)
+
     def test_skips_paths_outside_export_dir(self, exporter, tmp_path):
         """清单来自项目库（导入的项目包不可信）：越界、非 .rpy 的路径一律不删"""
         victim = tmp_path / 'outside' / 'victim.rpy'

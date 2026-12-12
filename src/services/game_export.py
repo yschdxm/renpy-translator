@@ -1513,10 +1513,18 @@ class GameExporter:
         项目里的 .rpyc，只有反编译源码能让校验跑完。移除失败直接抛错——
         把反编译源码打进包会让游戏改跑反编译代码。
         """
-        decompiled_rels = _json.loads(
-            self.db.get_meta('decompiled_rpy_files') or '[]')
-        kept = set(_json.loads(
-            self.db.get_meta('kept_decompiled_files') or '[]'))
+        def _load_list(key):
+            try:
+                value = _json.loads(self.db.get_meta(key) or '[]')
+            except ValueError:
+                value = None
+            if not isinstance(value, list):
+                log(f'⚠ 项目库里的 {key} 清单损坏，按空清单处理')
+                return []
+            return value
+
+        decompiled_rels = _load_list('decompiled_rpy_files')
+        kept = set(_load_list('kept_decompiled_files'))
         removed = 0
         export_root = Path(export_dir).resolve()
         for rel in decompiled_rels:

@@ -117,7 +117,8 @@ async def start_export_game(state, include_shell: bool = True):
         # 时退回同大版本并告警，再无路可走才让任务失败
         sdk_path = await ensure_sdk(
             state, game_work_dir, job, action='导出',
-            progress=lambda p, t: job.emit_progress(p * 0.03, t))
+            # 下载映射到 0~1%（导出从 1% 起报），进度不回退
+            progress=lambda p, t: job.emit_progress(p * 0.01, t))
         exporter = GameExporter(state.project_manager, state.db, state.logger)
 
         n_left = sum(untranslated.values())
@@ -181,7 +182,13 @@ async def start_export_game(state, include_shell: bool = True):
                                      work_dir, job.emit_log)
                 decompiled_meta = await state.db_call(
                     state.db.get_meta, 'decompiled_rpy_files')
-                decompiled = json.loads(decompiled_meta or '[]')
+                # 清单损坏按空清单处理（导出器那边已记日志），不让导出失败
+                try:
+                    decompiled = json.loads(decompiled_meta or '[]')
+                    if not isinstance(decompiled, list):
+                        raise ValueError('not a list')
+                except ValueError:
+                    decompiled = []
                 stats = await state.run_sync(
                     restore_original_rpyc, work_dir, job.emit_log,
                     len(decompiled))

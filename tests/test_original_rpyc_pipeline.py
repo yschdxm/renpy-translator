@@ -1,5 +1,6 @@
 """建项/更新在跑 SDK 之前备份原始 .rpyc；导出在打包前还原"""
 import asyncio
+import shutil
 import threading
 import zipfile
 from pathlib import Path
@@ -153,12 +154,13 @@ class FakeJob:
     def __init__(self):
         self.cancel_event = threading.Event()
         self.logs = []
+        self.progress = []
 
     def emit_log(self, msg):
         self.logs.append(msg)
 
     def emit_progress(self, value, text=''):
-        pass
+        self.progress.append((value, text))
 
     def check_cancelled(self):
         pass
@@ -203,14 +205,15 @@ class FakeState:
         return fn(*args, **kwargs)
 
 
-def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
-    """导出任务体：校验时 SDK 字节码与反编译源码都在；打包前源码已移除、
-    字节码已还原为游戏原始字节码，保留清单里的反编译文件留在包内"""
+def _run_export(tmp_path, monkeypatch, meta):
+    """跑一遍真实的导出任务体（假 state / 导出器 / 校验器 / SDK 取用）。
+
+    导出器只负责搭出导出目录，移除反编译源码走真实的 GameExporter 逻辑。
+    返回 (state, job)。
+    """
     project_dir = tmp_path / 'projects' / 'demo'
     project_dir.mkdir(parents=True)
-    state = FakeState(tmp_path, project_dir, FakeDB(meta={
-        'decompiled_rpy_files': '["game/x.rpy", "game/k.rpy"]',
-        'kept_decompiled_files': '["game/k.rpy"]'}))
+    state = FakeState(tmp_path, project_dir, FakeDB(meta=meta))
     seen = {}
 
     class FakeExporter:
@@ -218,7 +221,6 @@ def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
             self._db = db
 
         def drop_decompiled_sources(self, export_dir, log):
-            # 走真实的移除逻辑（校验后才删未保留的反编译源码）
             real = object.__new__(GameExporter)
             real.db = self._db
             return real.drop_decompiled_sources(export_dir, log)
@@ -252,6 +254,8 @@ def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
 
     async def fake_ensure(state_, game_dir, job, *, action='创建', progress=None):
         seen['ensure_action'] = action
+        if progress is not None:
+            progress(1.0, 'sdk ready')
         return '/fake/sdk'
 
     monkeypatch.setattr('server.sdk_download.ensure_sdk', fake_ensure)
@@ -259,17 +263,63 @@ def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
     asyncio.run(start_export_game(state))
     job = FakeJob()
     asyncio.run(state.bodies[0](job))
+    state.seen = seen
+    return state, job
 
-    zip_path = tmp_path / 'exports' / 'demo' / 'demo-translated.zip'
-    with zipfile.ZipFile(zip_path) as zf:
+
+def _zip_path(tmp_path):
+    return tmp_path / 'exports' / 'demo' / 'demo-translated.zip'
+
+
+def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
+    """导出任务体：校验时 SDK 字节码与反编译源码都在；打包前源码已移除、
+    字节码已还原为游戏原始字节码，保留清单里的反编译文件留在包内"""
+    state, job = _run_export(tmp_path, monkeypatch, {
+        'decompiled_rpy_files': '["game/x.rpy", "game/k.rpy"]',
+        'kept_decompiled_files': '["game/k.rpy"]'})
+
+    with zipfile.ZipFile(_zip_path(tmp_path)) as zf:
         names = zf.namelist()
         assert not any(n.endswith('.orig') for n in names)
         assert 'game/x.rpy' not in names
         assert 'game/k.rpy' in names
         assert zf.read('game/x.rpyc') == b'original'
-    assert seen == {'rpyc_at_validation': b'sdk', 'sidecar_at_validation': True,
-                    'decompiled_at_validation': True, 'ensure_action': '导出'}
+    assert state.seen == {'rpyc_at_validation': b'sdk', 'sidecar_at_validation': True,
+                          'decompiled_at_validation': True, 'ensure_action': '导出'}
     assert any('已还原 1 个' in msg for msg in job.logs)
+
+
+def test_export_survives_corrupt_decompiled_list(tmp_path, monkeypatch):
+    """项目库里的反编译清单损坏：导出照常完成，并提示清单损坏"""
+    state, job = _run_export(tmp_path, monkeypatch,
+                             {'decompiled_rpy_files': 'not-json'})
+
+    assert _zip_path(tmp_path).exists()
+    assert any('清单' in msg for msg in job.logs)
+
+
+def test_export_progress_never_goes_backwards(tmp_path, monkeypatch):
+    """SDK 下载的进度映射不超过导出起点，下载完进度不回退"""
+    _, job = _run_export(tmp_path, monkeypatch,
+                         {'decompiled_rpy_files': '["game/x.rpy"]'})
+
+    values = [value for value, _ in job.progress]
+    assert values and values[0] <= 0.01
+    assert values == sorted(values)
+
+
+def test_export_failure_after_validation_writes_no_zip(tmp_path, monkeypatch):
+    """还原原始字节码失败：任务失败，不产出 zip"""
+    def failing(src, dst, *args, **kwargs):
+        raise OSError('disk full')
+
+    monkeypatch.setattr(shutil, 'copy2', failing)
+
+    with pytest.raises(RuntimeError, match='还原'):
+        _run_export(tmp_path, monkeypatch,
+                    {'decompiled_rpy_files': '["game/x.rpy"]'})
+
+    assert not _zip_path(tmp_path).exists()
 
 
 def _fake_ensurer(seen):
