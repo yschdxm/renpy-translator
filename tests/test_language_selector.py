@@ -285,17 +285,29 @@ class TestDropDecompiledSources:
         exporter.db = FakeDB()
         assert exporter.drop_decompiled_sources(tmp_path, lambda m: None) == 0
 
-    def test_corrupt_meta_is_treated_as_empty(self, exporter, tmp_path):
+    @pytest.mark.parametrize('meta', [
+        {'decompiled_rpy_files': 'not-json'},
+        {'decompiled_rpy_files': '{}'},
+        {'decompiled_rpy_files': '["game/script.rpy"]',
+         'kept_decompiled_files': 'not-json'},
+    ])
+    def test_corrupt_meta_fails(self, exporter, tmp_path, meta):
+        """清单损坏必须让移除失败：否则反编译源码会留在导出包里"""
         (tmp_path / 'game').mkdir()
         (tmp_path / 'game' / 'script.rpy').write_text('# decompiled',
                                                        encoding='utf-8')
-        exporter.db = FakeDB({'decompiled_rpy_files': 'not-json',
-                              'kept_decompiled_files': '{}'})
-        logs = []
+        exporter.db = FakeDB(meta)
 
-        assert exporter.drop_decompiled_sources(tmp_path, logs.append) == 0
+        with pytest.raises(RuntimeError, match='清单损坏'):
+            exporter.drop_decompiled_sources(tmp_path, lambda m: None)
+
         assert (tmp_path / 'game' / 'script.rpy').exists()
-        assert any('清单' in m for m in logs)
+
+    @pytest.mark.parametrize('meta', [
+        {}, {'decompiled_rpy_files': ''}, {'decompiled_rpy_files': '[]'}])
+    def test_absent_or_empty_meta_is_fine(self, exporter, tmp_path, meta):
+        exporter.db = FakeDB(meta)
+        assert exporter.drop_decompiled_sources(tmp_path, lambda m: None) == 0
 
     def test_skips_paths_outside_export_dir(self, exporter, tmp_path):
         """清单来自项目库（导入的项目包不可信）：越界、非 .rpy 的路径一律不删"""

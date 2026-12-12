@@ -104,16 +104,20 @@ async def start_export_game(state, include_shell: bool = True):
     game_work_dir = project_dir / 'game'
 
     async def body(job):
-        import json
         import tempfile
         from pathlib import Path
         from services.game_export import (
-            ExportCancelled, GameExporter, zip_directory)
+            ExportCancelled, GameExporter, load_decompiled_manifest,
+            zip_directory)
         from services.game_pipeline import record_sdk_usage
         from services.original_rpyc import restore_original_rpyc
         from .projects import _exports_dir
         from ..jobs import JobCancelled
         from ..sdk_download import ensure_sdk
+        # 清单损坏提前拦下：认不出反编译产物就不能继续（详见
+        # load_decompiled_manifest），不必等校验做完才失败
+        for key in ('decompiled_rpy_files', 'kept_decompiled_files'):
+            await state.db_call(load_decompiled_manifest, state.db, key)
         # 按游戏引擎版本精确取用 SDK，缺失就在任务内下载；取不到精确版本
         # 时退回同大版本并告警，再无路可走才让任务失败
         sdk_path = await ensure_sdk(
@@ -182,15 +186,8 @@ async def start_export_game(state, include_shell: bool = True):
                 # 源码或旁路备份文件进包
                 await state.run_sync(exporter.drop_decompiled_sources,
                                      work_dir, job.emit_log)
-                decompiled_meta = await state.db_call(
-                    state.db.get_meta, 'decompiled_rpy_files')
-                # 清单损坏按空清单处理（导出器那边已记日志），不让导出失败
-                try:
-                    decompiled = json.loads(decompiled_meta or '[]')
-                    if not isinstance(decompiled, list):
-                        raise ValueError('not a list')
-                except ValueError:
-                    decompiled = []
+                decompiled = await state.db_call(
+                    load_decompiled_manifest, state.db, 'decompiled_rpy_files')
                 stats = await state.run_sync(
                     restore_original_rpyc, work_dir, job.emit_log,
                     len(decompiled))

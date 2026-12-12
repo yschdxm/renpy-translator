@@ -256,11 +256,11 @@ class FakeState:
         return fn(*args, **kwargs)
 
 
-def _run_export(tmp_path, monkeypatch, meta):
-    """跑一遍真实的导出任务体（假 state / 导出器 / 校验器 / SDK 取用）。
+def _setup_export(tmp_path, monkeypatch, meta):
+    """搭好导出任务体（假 state / 导出器 / 校验器 / SDK 取用）并创建任务。
 
     导出器只负责搭出导出目录，移除反编译源码走真实的 GameExporter 逻辑。
-    返回 (state, job)。
+    返回 (state, job)；任务体由调用方执行。
     """
     project_dir = tmp_path / 'projects' / 'demo'
     (project_dir / 'game' / 'game').mkdir(parents=True)
@@ -290,6 +290,7 @@ def _run_export(tmp_path, monkeypatch, meta):
             (game / 'tl' / 'chinese' / 'y.rpy').write_text(
                 'translate chinese strings:\n', encoding='utf-8')
             (game / 'tl' / 'chinese' / 'y.rpyc').write_bytes(b'sdk-tl')
+            seen['exported'] = True
             return {'success': True, 'message': ''}
 
     class FakeHealer:
@@ -317,8 +318,14 @@ def _run_export(tmp_path, monkeypatch, meta):
 
     asyncio.run(start_export_game(state))
     job = FakeJob()
-    asyncio.run(state.bodies[0](job))
     state.seen = seen
+    return state, job
+
+
+def _run_export(tmp_path, monkeypatch, meta):
+    """搭好并跑完导出任务体，返回 (state, job)。"""
+    state, job = _setup_export(tmp_path, monkeypatch, meta)
+    asyncio.run(state.bodies[0](job))
     return state, job
 
 
@@ -340,17 +347,21 @@ def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
         assert 'game/k.rpy' in names
         assert zf.read('game/x.rpyc') == b'original'
     assert state.seen == {'rpyc_at_validation': b'sdk', 'sidecar_at_validation': True,
-                          'decompiled_at_validation': True, 'ensure_action': '导出'}
+                          'decompiled_at_validation': True, 'ensure_action': '导出',
+                          'exported': True}
     assert any('已还原 1 个' in msg for msg in job.logs)
 
 
-def test_export_survives_corrupt_decompiled_list(tmp_path, monkeypatch):
-    """项目库里的反编译清单损坏：导出照常完成，并提示清单损坏"""
-    state, job = _run_export(tmp_path, monkeypatch,
-                             {'decompiled_rpy_files': 'not-json'})
+def test_export_fails_early_on_corrupt_decompiled_list(tmp_path, monkeypatch):
+    """项目库里的反编译清单损坏：导出开始就终止，不产出 zip"""
+    state, job = _setup_export(tmp_path, monkeypatch,
+                               {'decompiled_rpy_files': 'not-json'})
 
-    assert _zip_path(tmp_path).exists()
-    assert any('清单' in msg for msg in job.logs)
+    with pytest.raises(RuntimeError, match='清单损坏'):
+        asyncio.run(state.bodies[0](job))
+
+    assert 'exported' not in state.seen, '清单损坏时不应开始导出'
+    assert not _zip_path(tmp_path).exists()
 
 
 def test_export_progress_never_goes_backwards(tmp_path, monkeypatch):

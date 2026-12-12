@@ -440,6 +440,24 @@ def scan_markup_issues(db, sample_limit: int = 20) -> dict:
     return {'count': total, 'samples': samples}
 
 
+def load_decompiled_manifest(db, key: str = 'decompiled_rpy_files') -> list:
+    """读项目库里的清单（JSON 字符串数组）；缺失或空清单返回 []。
+
+    损坏（不是合法 JSON 数组，或元素不是字符串）时抛 RuntimeError：清单
+    决定哪些 .rpy 是反编译产物，认不出就不能继续——否则反编译源码会留在
+    导出包里，游戏改跑反编译代码。
+    """
+    try:
+        value = _json.loads(db.get_meta(key) or '[]')
+    except ValueError:
+        value = None
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise RuntimeError(
+            f'项目库里的 {key} 清单损坏，无法判断哪些脚本是反编译产物。'
+            '请用原始游戏「修复项目」或重新建项后再导出')
+    return value
+
+
 class ExportCancelled(Exception):
     """导出被取消（协作式：循环内检查 cancel_event 触发）"""
 
@@ -1513,18 +1531,8 @@ class GameExporter:
         项目里的 .rpyc，只有反编译源码能让校验跑完。移除失败直接抛错——
         把反编译源码打进包会让游戏改跑反编译代码。
         """
-        def _load_list(key):
-            try:
-                value = _json.loads(self.db.get_meta(key) or '[]')
-            except ValueError:
-                value = None
-            if not isinstance(value, list):
-                log(f'⚠ 项目库里的 {key} 清单损坏，按空清单处理')
-                return []
-            return value
-
-        decompiled_rels = _load_list('decompiled_rpy_files')
-        kept = set(_load_list('kept_decompiled_files'))
+        decompiled_rels = load_decompiled_manifest(self.db, 'decompiled_rpy_files')
+        kept = set(load_decompiled_manifest(self.db, 'kept_decompiled_files'))
         removed = 0
         export_root = Path(export_dir).resolve()
         for rel in decompiled_rels:
