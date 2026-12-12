@@ -17,6 +17,7 @@ import { renderIcon } from '../components/icons'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import { usePageScroll } from '../composables/usePageScroll'
+import { usePageActivation } from '../composables/pageActivation'
 
 const message = useMessage()
 const route = useRoute()
@@ -48,6 +49,9 @@ const emptyForm = (): ModelConfig => ({
 })
 
 const formVisible = ref(false)
+// 外壳缓存本页实例，缓存实例的监听仍会触发：路由触发的弹窗只在激活时响应，
+// 停用时关掉表单（渲染在 body 下，不随实例 DOM 一起被摘掉）
+const { isActive } = usePageActivation(() => { formVisible.value = false })
 const formEditing = ref('')   // 非空 = 编辑已有配置
 const form = reactive<ModelConfig>(emptyForm())
 const testing = ref(false)
@@ -116,6 +120,7 @@ function openCreate() {
 
 // ?new=1：从「未配置模型」提示/首启卡直达新建配置弹窗
 watch(() => route.query.new, (v) => {
+  if (!isActive.value) return
   if (v === undefined) return
   openCreate()
   void router.replace({ query: {} })

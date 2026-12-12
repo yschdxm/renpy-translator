@@ -1,5 +1,10 @@
+<script lang="ts">
+// 建项/更新成功的收尾全局只做一次：外壳会缓存多个本页面实例（见 usePageActivation）
+const handledJobs = new Set<string>()
+</script>
+
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NButton, NCard, NEmpty, NInput, NInputGroup, NModal, NPopconfirm,
@@ -22,6 +27,7 @@ import PageToolbar from '../components/PageToolbar.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
 import { usePageScroll } from '../composables/usePageScroll'
+import { usePageActivation } from '../composables/pageActivation'
 
 
 const message = useMessage()
@@ -125,6 +131,17 @@ watch(createVisible, (v) => uploadsStore.setDialogOpen('create', v))
 watch(updateVisible, (v) => uploadsStore.setDialogOpen('update', v))
 watch(importVisible, (v) => uploadsStore.setDialogOpen('import', v))
 
+// 外壳按「路径 + 当前项目 + 切换计数」缓存本页实例，keep-alive 不停掉缓存
+// 实例的监听：路由触发的弹窗与任务刷新只在激活时响应，停用时关掉弹窗
+// （弹窗渲染在 body 下，不随实例 DOM 一起被摘掉）
+const { isActive } = usePageActivation(() => {
+  createVisible.value = false
+  updateVisible.value = false
+  importVisible.value = false
+  editVisible.value = false
+  reportVisible.value = false
+})
+
 function openProjectUpdate(p: ProjectItem, purpose: 'upgrade' | 'repair') {
   updateName.value = p.name
   updatePurpose.value = purpose
@@ -208,42 +225,52 @@ async function submitImport() {
 }
 
 // 项目类任务终结 → 刷新列表/会话/项目包；建项目成功 → 自动打开（对齐旧版）
-// export.game 也会产生项目包（{项目名}-translated.zip），一并触发刷新
-const handledJobs = new Set<string>()
+// export.game 也会产生项目包（{项目名}-translated.zip），一并触发刷新。
+// 只在实例激活时响应：缓存实例的监听也活着，重复刷新/提示/打开会叠加。
 watch(
   () => [...jobsStore.jobs.values()]
     .filter((j) => j.kind.startsWith('project.') || j.kind === 'export.game')
     .map((j) => `${j.id}:${j.status}`).join(','),
   async () => {
+    if (!isActive.value) return
     await store.refresh()
     await session.refresh()
     for (const p of store.list) await loadPackages(p.name)
-    for (const j of jobsStore.jobs.values()) {
-      if (j.kind === 'project.create' && j.status === 'succeeded'
-          && !handledJobs.has(j.id)) {
-        handledJobs.add(j.id)
-        const name = (j.payload?.name as string) || ''
-        if (name) {
-          try {
-            await session.open(name)
-            await store.refresh()
-            toastOk(message, `项目 "${name}" 创建成功！`)
-            // 建项即进入下一步：落到概览（检查单/下一步卡）
-            void router.push('/overview')
-          } catch (e) {
-            toastError(message, e)
-          }
+    await handleTerminalJobs()
+  })
+
+/** 建项/更新成功的收尾（handledJobs 模块级共享：多个缓存实例只处理一次） */
+async function handleTerminalJobs() {
+  for (const j of jobsStore.jobs.values()) {
+    if (j.status !== 'succeeded' || handledJobs.has(j.id)) continue
+    if (j.kind === 'project.create') {
+      handledJobs.add(j.id)
+      const name = (j.payload?.name as string) || ''
+      if (name) {
+        try {
+          await session.open(name)
+          await store.refresh()
+          toastOk(message, `项目 "${name}" 创建成功！`)
+          // 建项即进入下一步：落到概览（检查单/下一步卡）
+          void router.push('/overview')
+        } catch (e) {
+          toastError(message, e)
         }
       }
+    } else if (j.kind === 'project.update') {
       // 版本更新成功 → 弹出更新报告（继承/新增/复核/失效统计）
-      if (j.kind === 'project.update' && j.status === 'succeeded'
-          && !handledJobs.has(j.id)) {
-        handledJobs.add(j.id)
-        const name = (j.payload?.name as string) || ''
-        if (name) openReport(name)
-      }
+      handledJobs.add(j.id)
+      const name = (j.payload?.name as string) || ''
+      if (name) openReport(name)
     }
-  })
+  }
+}
+
+// 页面不在前台时终结的项目任务，回到本页时补处理
+onActivated(async () => {
+  await handleTerminalJobs()
+  for (const p of store.list) await loadPackages(p.name)
+})
 
 // ---- 重命名对话框 ----
 const editVisible = ref(false)
@@ -329,6 +356,7 @@ usePageScroll(() => store.refresh())
 
 // 顶栏项目菜单的「新建/导入…」经 ?dialog=create|import 触发本页弹窗
 watch(() => route.query.dialog, (v) => {
+  if (!isActive.value) return
   if (v === 'create') openCreate()
   else if (v === 'import') importVisible.value = true
   if (v) void router.replace({ query: {} })
@@ -338,6 +366,7 @@ watch(() => route.query.dialog, (v) => {
 watch(
   () => [route.query.repair, store.list] as const,
   ([name]) => {
+    if (!isActive.value) return
     if (typeof name !== 'string' || !name) return
     const project = store.list.find((p) => p.name === name)
     if (!project) return
