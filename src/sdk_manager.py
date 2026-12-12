@@ -17,6 +17,10 @@ _VER_TUPLE_RE = re.compile(
     r'^\s*version_tuple\s*=\s*\((\d+),\s*(\d+),\s*(\d+)', re.MULTILINE)
 # 8.x 的 __init__.py 版本是动态计算的，改从 SDK 目录名解析
 _DIR_NAME_RE = re.compile(r'renpy-(\d+)\.(\d+)\.(\d+)-sdk')
+# 8.x 的 vc_version.py：version = '8.5.3.26051504'（行首锚定，version_name
+# 不是版本号）。7.x 的 vc_version.py 只有 vc_version = 2266，匹配不到
+_VC_VERSION_RE = re.compile(
+    r"^version\s*=\s*['\"](\d+)\.(\d+)\.(\d+)", re.MULTILINE)
 # 发行包 .sh 启动器的运行时标记：PYTHON="py3"
 _PY_LAUNCHER_RE = re.compile(r'PYTHON="py(\d)"')
 # lib/ 下的 Python 运行时目录：py2-*/py3-*（8.x）、python2.x/python3.x、
@@ -40,6 +44,24 @@ def _script_version(base: Path) -> tuple | None:
             and all(isinstance(i, int) for i in v[:3])):
         return tuple(v[:3])
     return None
+
+
+def _vc_version(base: Path) -> tuple | None:
+    """renpy/vc_version.py 的 version = 'X.Y.Z.BUILD' → (X, Y, Z)。
+
+    8.x 的 renpy/__init__.py 版本是动态计算的，没有 version_tuple 字面量，
+    构建时生成的 vc_version.py 是 8.x 发行包里最直接的版本证据。读不出
+    或匹配不到（7.x 形态）返回 None。
+    """
+    try:
+        text = (base / 'renpy' / 'vc_version.py').read_text(
+            encoding='utf-8', errors='ignore')
+    except OSError:
+        return None
+    m = _VC_VERSION_RE.search(text)
+    if not m:
+        return None
+    return tuple(int(g) for g in m.groups())
 
 
 def _runtime_python_major(base: Path) -> int | None:
@@ -72,8 +94,8 @@ def _runtime_python_major(base: Path) -> int | None:
     return None
 
 
-def detect_engine_version(base) -> tuple | None:
-    """探测 Ren'Py 引擎版本 (major, minor, patch)。
+def detect_engine_version_info(base) -> tuple[tuple | None, bool]:
+    """探测 Ren'Py 引擎版本，返回 (版本元组或 None, 是否精确)。
 
     base: 游戏目录或 SDK 目录。判定顺序：
     1. SDK 目录名 renpy-X.Y.Z-sdk——安装器命名契约，SDK 目录最可靠
@@ -81,21 +103,29 @@ def detect_engine_version(base) -> tuple | None:
        字面量对 SDK 目录反而有误判风险）
     2. game/script_version.txt——游戏构建时 distribute.rpy 写入的
        版本元组，比引擎源码更早可得（源码可被剥离）
-    3. renpy/__init__.py 的 version_tuple 字面量。7.5/8.0 共用源码是
+    3. renpy/vc_version.py 的 version = 'X.Y.Z.BUILD'——8.x 发行包的
+       版本证据（8.x 的 __init__.py 没有字面量）
+    4. renpy/__init__.py 的 version_tuple 字面量。7.5/8.0 共用源码是
        if PY2:（7.x）/ else:（8.x）双分支两支字面量，按发行包自带
        运行时取对应分支——误取 PY2 支会把 8.x 游戏判成 7.x，拿 7.x
        SDK（Python 2.7）去 parse f-string/nearrect 等 8.x 语法直接
        解析失败（Motherless-0.26.1 实测）
-    4. 仅 lib/ 运行时可判（源码与版本元组都被剥离）→ 按大版本合成
+    5. 仅 lib/ 运行时可判（源码与版本元组都被剥离）→ 按大版本合成
        (7, 0, 0)/(8, 0, 0)，minor/patch 无意义、仅供 SDK 大版本路由
+
+    前四种是精确版本（True）；合成值与 None 不是精确版本（False）——
+    调用方不得拿合成值去下载"精确版本"的 SDK。
     """
     base = Path(base)
     m = _DIR_NAME_RE.fullmatch(base.name)
     if m:
-        return tuple(int(g) for g in m.groups())
+        return tuple(int(g) for g in m.groups()), True
     sv = _script_version(base)
     if sv:
-        return sv
+        return sv, True
+    vc = _vc_version(base)
+    if vc:
+        return vc, True
     text = ''
     try:
         text = (base / 'renpy' / '__init__.py').read_text(
@@ -105,19 +135,25 @@ def detect_engine_version(base) -> tuple | None:
     literals = [tuple(int(g) for g in m.groups())
                 for m in _VER_TUPLE_RE.finditer(text)]
     if len(literals) == 1:
-        return literals[0]
+        return literals[0], True
     if literals:
         # 双分支共用源码：PY2 支在前（7.x）、else 支在后（8.x），
         # 取哪支由发行包自带的 Python 运行时决定
         py = _runtime_python_major(base)
-        return literals[-1] if py == 3 else literals[0]
+        return (literals[-1] if py == 3 else literals[0]), True
     # 版本信息全无（引擎源码被剥离的快照）：仅按运行时给大版本合成值，
     # 让 SDK 选择走对大版本——比 None（调用方默认 8.x）稳：7.x 游戏
     # 剥壳后误用 8.x SDK 会重蹈 Motherless 式解析失败
     py = _runtime_python_major(base)
     if py:
-        return (7 if py == 2 else 8, 0, 0)
-    return None
+        return (7 if py == 2 else 8, 0, 0), False
+    return None, False
+
+
+def detect_engine_version(base) -> tuple | None:
+    """探测 Ren'Py 引擎版本 (major, minor, patch)；判定顺序见
+    detect_engine_version_info。"""
+    return detect_engine_version_info(base)[0]
 
 
 # 常备 SDK 默认版本：8.x 跟随当前稳定版；7.x 为 7.4 系列最终维护版
@@ -212,6 +248,65 @@ def pick_sdk(installed: list, game_version=None) -> str:
     if eight:
         return str(max(eight, key=lambda t: t[0])[1])
     return str(max(installed, key=lambda t: t[0])[1])
+
+
+def default_sdk_for(major: int) -> str:
+    """大版本常备 SDK 版本号：8 → DEFAULT_SDK_8，7 → DEFAULT_SDK_7，
+    其余大版本没有常备 SDK，返回 ''。"""
+    if major == 8:
+        return DEFAULT_SDK_8
+    if major == 7:
+        return DEFAULT_SDK_7
+    return ''
+
+
+def _installed_version(installed: list, path: str) -> tuple | None:
+    return next((tuple(v) for v, p in installed if str(p) == path), None)
+
+
+def plan_sdk(installed: list, game_version=None, exact: bool = True,
+             allow_exact_download: bool = True) -> dict:
+    """按游戏版本规划 SDK 取用（纯函数，无 IO）。
+
+    installed: [(version_tuple, path)]，find_installed_sdks 的形状。
+    game_version: (x, y, z) 或 None。exact: 版本是否精确（合成值不算）。
+    allow_exact_download: 精确版本未装时是否建议下载它。
+
+    返回 {'path', 'version', 'exact', 'download', 'reason'}：
+    - path 非空：直接用这个已安装 SDK，exact 表示它是否与游戏版本一致
+    - download 非空：需要先下载这个版本号，reason 说明原因
+      （exact-missing / major-missing / unknown-version）
+    - 两者都为空：该大版本没有常备 SDK，无路可走
+    """
+    gv = tuple(game_version) if game_version else None
+
+    if gv is not None:
+        if exact:
+            hit = [p for v, p in installed if tuple(v) == gv]
+            if hit:
+                return {'path': str(hit[0]), 'version': gv, 'exact': True,
+                        'download': '', 'reason': 'exact'}
+            # 只对有常备 SDK 的大版本（7/8）建议下载精确版本；其余大版本
+            # 不在支持范围，不给出下载建议
+            if allow_exact_download and default_sdk_for(gv[0]):
+                return {'path': '', 'version': None, 'exact': False,
+                        'download': '.'.join(map(str, gv)),
+                        'reason': 'exact-missing'}
+        path = pick_sdk(installed, gv)
+        if path:
+            ver = _installed_version(installed, path)
+            return {'path': path, 'version': ver,
+                    'exact': bool(exact and ver == gv),
+                    'download': '', 'reason': 'same-major'}
+        return {'path': '', 'version': None, 'exact': False,
+                'download': default_sdk_for(gv[0]), 'reason': 'major-missing'}
+
+    path = pick_sdk(installed, None)
+    if path:
+        return {'path': path, 'version': _installed_version(installed, path),
+                'exact': False, 'download': '', 'reason': 'unknown-version'}
+    return {'path': '', 'version': None, 'exact': False,
+            'download': DEFAULT_SDK_8, 'reason': 'unknown-version'}
 
 
 class SDKManager:

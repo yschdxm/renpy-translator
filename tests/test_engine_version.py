@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'src'))
 
-from sdk_manager import detect_engine_version  # noqa: E402
+from sdk_manager import detect_engine_version, detect_engine_version_info  # noqa: E402
 
 # 7.5/8.0 共用源码形态：两支 version_tuple 字面量
 _DUAL_INIT = (
@@ -58,12 +58,16 @@ _SH_PY3 = (
 
 
 def _make(tmp_path, init_text=None, script_version=None, lib_dirs=(),
-          sh_text=None):
+          sh_text=None, vc_version=None):
     """构造最小游戏/SDK 目录布局"""
     if init_text is not None:
         (tmp_path / 'renpy').mkdir(exist_ok=True)
         (tmp_path / 'renpy' / '__init__.py').write_text(
             init_text, encoding='utf-8')
+    if vc_version is not None:
+        (tmp_path / 'renpy').mkdir(exist_ok=True)
+        (tmp_path / 'renpy' / 'vc_version.py').write_text(
+            vc_version, encoding='utf-8')
     if script_version is not None:
         (tmp_path / 'game').mkdir(exist_ok=True)
         (tmp_path / 'game' / 'script_version.txt').write_text(
@@ -179,3 +183,37 @@ def test_malformed_script_version_falls_through(tmp_path):
                  script_version='not-a-tuple',
                  lib_dirs=['py3-windows-x86_64'])
     assert detect_engine_version(root) == (8, 0, 3)
+
+
+def test_vc_version_detected(tmp_path):
+    """8.x 的 __init__.py 版本是动态计算的，vc_version.py 带完整版本号"""
+    root = _make(tmp_path, vc_version="version = '8.2.3.24061702'\n")
+    assert detect_engine_version_info(root) == ((8, 2, 3), True)
+    assert detect_engine_version(root) == (8, 2, 3)
+
+
+def test_vc_version_7x_form_falls_through(tmp_path):
+    """7.x 的 vc_version.py 只有构建号，没有 version = 'x.y.z' 行"""
+    root = _make(tmp_path, init_text=_SINGLE_INIT,
+                 vc_version='vc_version = 2266\n')
+    assert detect_engine_version_info(root) == ((7, 4, 9), True)
+
+
+def test_vc_version_ignored_when_script_version_present(tmp_path):
+    root = _make(tmp_path, script_version='(8, 0, 1)',
+                 vc_version="version = '8.2.3.24061702'\n")
+    assert detect_engine_version_info(root) == ((8, 0, 1), True)
+
+
+def test_version_name_line_not_matched(tmp_path):
+    """version_name = "8.9.9" 不是版本号"""
+    root = _make(tmp_path, vc_version='version_name = "8.9.9"\n')
+    assert detect_engine_version_info(root) == (None, False)
+
+
+def test_synthetic_version_is_not_exact(tmp_path):
+    """仅运行时可判：合成的 (8, 0, 0) 不能当精确版本去下载 SDK"""
+    root = tmp_path / 'g8'
+    root.mkdir()
+    _make(root, lib_dirs=['py3-linux-x86_64'])
+    assert detect_engine_version_info(root) == ((8, 0, 0), False)
