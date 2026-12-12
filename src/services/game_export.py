@@ -1518,11 +1518,27 @@ class GameExporter:
         kept = set(_json.loads(
             self.db.get_meta('kept_decompiled_files') or '[]'))
         removed = 0
+        export_root = Path(export_dir).resolve()
         for rel in decompiled_rels:
-            if rel in kept:
+            # 清单来自项目库（导入的项目包不可信）：只删导出目录内、名字
+            # 以 .rpy 结尾的普通文件，越界或可疑的路径跳过并记日志
+            if not isinstance(rel, str) or rel in kept:
                 continue
-            target = export_dir / rel
-            if target.exists():
+            candidate = Path(rel)
+            if (candidate.is_absolute() or '..' in candidate.parts
+                    or not (rel.endswith('.rpy')
+                            or rel.endswith('.rpy.broken'))):
+                log(f'跳过可疑的反编译路径: {rel}')
+                continue
+            target = export_dir / candidate
+            try:
+                inside = target.resolve().is_relative_to(export_root)
+            except OSError:
+                inside = False
+            if not inside:
+                log(f'跳过可疑的反编译路径: {rel}')
+                continue
+            if target.is_file():
                 target.unlink()
                 removed += 1
         if removed:

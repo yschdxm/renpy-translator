@@ -1,5 +1,6 @@
 """游戏导出：语言切换按钮注入与默认中文启动"""
 import asyncio
+import json
 import sys
 from pathlib import Path
 
@@ -283,6 +284,32 @@ class TestDropDecompiledSources:
     def test_no_meta_is_noop(self, exporter, tmp_path):
         exporter.db = FakeDB()
         assert exporter.drop_decompiled_sources(tmp_path, lambda m: None) == 0
+
+    def test_skips_paths_outside_export_dir(self, exporter, tmp_path):
+        """清单来自项目库（导入的项目包不可信）：越界、非 .rpy 的路径一律不删"""
+        victim = tmp_path / 'outside' / 'victim.rpy'
+        victim.parent.mkdir(parents=True)
+        victim.write_text('# precious', encoding='utf-8')
+        export_dir = tmp_path / 'export'
+        (export_dir / 'game').mkdir(parents=True)
+        (export_dir / 'game' / 'script.rpy').write_text('# decompiled',
+                                                         encoding='utf-8')
+        (export_dir / 'game' / 'notes.txt').write_text('x', encoding='utf-8')
+        exporter.db = FakeDB({'decompiled_rpy_files': json.dumps([
+            'game/script.rpy',
+            '../outside/victim.rpy',
+            str(victim),
+            'game/notes.txt',
+        ])})
+        logs = []
+
+        removed = exporter.drop_decompiled_sources(export_dir, logs.append)
+
+        assert removed == 1
+        assert not (export_dir / 'game' / 'script.rpy').exists()
+        assert victim.exists(), '导出目录外的文件被删了'
+        assert (export_dir / 'game' / 'notes.txt').exists()
+        assert sum(1 for m in logs if '跳过' in m) == 3
 
 
 class TestChineseFontMapping:
