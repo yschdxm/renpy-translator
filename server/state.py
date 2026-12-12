@@ -174,8 +174,8 @@ class AppState:
                 # project.db 损坏等情况：记日志并保持无项目状态，
                 # 服务照常启动，用户可在界面上重新打开或删除坏项目
                 self.logger.error(f'自动打开上次项目失败（已跳过）: {last} - {e}')
-        # 常备 8.x + 7.x 两个 SDK：缺哪个大版本自动后台下载补齐
-        await self._ensure_sdks()
+        # SDK 不在启动时预装：创建/更新/导出项目时按游戏引擎版本精确取用，
+        # 缺失的版本在任务内自动下载（见 server/sdk_download.ensure_sdk）
 
         # 定时任务调度循环（30s 一扫；取消即停）
         async def _schedule_loop():
@@ -220,27 +220,6 @@ class AppState:
                 batch_lines=getattr(cfg, 'batch_lines', 100))
             tsvc.config_provider = self._make_config_provider()
         return ProjectRuntime(self, name, db, translator, tsvc)
-
-    async def _ensure_sdks(self):
-        """检测默认目录下的 SDK，缺的大版本以任务形式自动后台下载。
-
-        Ren'Py 7 与 8 的 .rpyc 互不兼容，创建项目/导出校验按游戏引擎
-        选 SDK，两个大版本都得有。
-        """
-        from sdk_manager import (DEFAULT_SDK_7, DEFAULT_SDK_8)
-        loop = asyncio.get_event_loop()
-        majors = set(await loop.run_in_executor(None, self.sdk_paths))
-        from .sdk_download import make_download_body
-        for major, version in ((8, DEFAULT_SDK_8), (7, DEFAULT_SDK_7)):
-            if major in majors:
-                continue
-            self.logger.info(
-                f"未检测到 Ren'Py {major}.x SDK，自动后台下载 {version}")
-            self.jobs.create(
-                'settings.sdk-download',
-                f"自动下载 Ren'Py SDK {version}",
-                {'version': version, 'auto': True},
-                make_download_body(self, version))
 
     def _clean_temp(self):
         """清空临时目录内容（保留目录本身；占用中的文件跳过）"""
@@ -370,8 +349,8 @@ class AppState:
     def sdk_paths(self) -> dict:
         """{8: path, 7: path}：默认目录下已安装的 SDK，每个大版本取最新。
 
-        仅供 _ensure_sdks 判断「缺哪个大版本」；按游戏选 SDK 走
-        resolve_sdk_path（精确版本优先，不会漏掉同大版本的旧版）。
+        仅供设置页展示；按游戏取用 SDK 走 server/sdk_download.ensure_sdk
+        （精确版本优先、缺失自动下载），或 resolve_sdk_path（只读解析）。
         """
         from sdk_manager import find_installed_sdks
         best = {}

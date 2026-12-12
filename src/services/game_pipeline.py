@@ -268,8 +268,7 @@ async def resolve_sdk_or_raise(_rie, get_sdk_path, game_work_dir: Path,
     raise Exception(
         f"游戏引擎为 Ren'Py {'.'.join(map(str, gv))}，"
         f'但未安装 {gv[0]}.x 的 SDK。\n'
-        '启动时的自动补装可能仍在下载（见任务列表），可稍候重试；'
-        '若下载失败，请在模型配置页手动下载对应版本的 SDK'
+        '请在路径配置页下载对应版本的 SDK'
         f'{hint}后重新{action}')
 
 

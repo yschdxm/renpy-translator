@@ -22,7 +22,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from rt_home import find_resource
 from proc_registry import kill_tree, track, untrack
 
 # 入口劫持（label_overrides 在 jump/call 时查询，见 renpy/script.py）
@@ -214,28 +213,28 @@ _DRIVER_FILES = ('zz_sandbox_driver.rpy', 'zz_sandbox_driver.rpyc',
                  'zz_sandbox_jobs.json', 'zz_sandbox_done.flag')
 
 
-def _sdk_exe(source_root: Path) -> Path:
-    """按游戏引擎版本选 SDK：7.x 游戏必须 7.4 SDK（Python 2 语法），
-    8.x/未知用 8.5 SDK；都没有时退 8.5"""
-    from sdk_manager import detect_engine_version
+def _sdk_root(source_root: Path) -> Path:
+    """按游戏引擎版本从已安装的 SDK 里选一个，返回 SDK 根目录。
 
-    ver = None
+    不下载：渲染沙盒是后台任务，缺 SDK 时抛用户可读错误——创建项目会
+    自动安装对应版本的 SDK，也可在路径配置页手动下载。
+    """
+    import sdk_manager
+
     try:
         # 引擎在 项目根/renpy/（源码根是项目根/game[/game]），从项目根探测
-        ver = detect_engine_version(_project_dir(source_root))
+        ver = sdk_manager.detect_engine_version(_project_dir(source_root))
     except Exception:
         ver = None
-    candidates = []
-    if ver and ver[0] < 8:
-        candidates.append('tools/renpy-7.4.11-sdk/renpy.exe')
-    candidates.append('tools/renpy-8.5.3-sdk/renpy.exe')
-    if not (ver and ver[0] < 8):
-        candidates.append('tools/renpy-7.4.11-sdk/renpy.exe')
-    for rel in candidates:
-        exe = find_resource(rel)
-        if exe is not None and Path(exe).exists():
-            return Path(exe)
-    raise RuntimeError('渲染沙盒 SDK 不存在（renpy-7.4.11/8.5.3 均缺失）')
+    path = sdk_manager.pick_sdk(sdk_manager.find_installed_sdks(), ver)
+    if not path:
+        raise RuntimeError(
+            '渲染沙盒需要与游戏引擎匹配的 Ren\'Py SDK：'
+            '请先创建项目（会自动安装对应版本），或在路径配置页手动下载')
+    root = Path(path)
+    # dmg 安装的 SDK 未还原 *.macho 时 renpy.sh 会以 126 退出
+    sdk_manager.unmangle_mac_binaries(root)
+    return root
 
 
 def _project_dir(source_root: Path) -> Path:
@@ -363,7 +362,9 @@ def run_sandbox(source_root: str, jobs: list,
     if not jobs:
         # 无任务也保证 __out_dir__ 存在（harvest 统一按 key 读取）
         return {'__out_dir__': ['']}
-    exe = _sdk_exe(Path(source_root).resolve())
+    from sdk_manager import SDKManager
+    sdk_root = _sdk_root(Path(source_root).resolve())
+    exe = SDKManager().get_renpy_exe(sdk_root)
 
     root = Path(source_root).resolve()
     out_dir = root / 'zz_sandbox_out'
@@ -386,7 +387,7 @@ def run_sandbox(source_root: str, jobs: list,
     proc = subprocess.Popen(
         [str(exe), str(_project_dir(root))],
         env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding='utf-8', cwd=str(exe.parent), errors='ignore')
+        text=True, encoding='utf-8', cwd=str(sdk_root), errors='ignore')
     # 注册到全局表：服务关停时兜底杀树（os._exit 不连带杀子进程，
     # 卡在菜单里的引擎进程永不退出，communicate(timeout) 又打不断）
     track(proc)
