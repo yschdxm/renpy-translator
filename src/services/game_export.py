@@ -458,6 +458,73 @@ def load_decompiled_manifest(db, key: str = 'decompiled_rpy_files') -> list:
     return value
 
 
+def _py_ustr(s: str) -> str:
+    """生成同时兼容 Python 2.7 与 3 的 unicode 字符串字面量（纯 ASCII）。"""
+    body = s.encode('unicode_escape').decode('ascii').replace('"', '\\"')
+    return f'u"{body}"'
+
+
+def build_font_override(table: dict) -> str:
+    """生成 tl/chinese/font_override.rpy 的源码。
+
+    table: {(规范化字体名, 粗体, 斜体): (替换字体路径, 粗体, 斜体)}。
+    引擎按 (字体名, 粗体, 斜体) 精确查 config.font_replacement_map。游戏里的
+    字体引用常与文件名不一致（大小写、前导斜杠、反斜杠等），所以这里放一个
+    字典子类：查找时先规范化名字再查表，未命中回退到原字典。
+    源码只用 ASCII 字符串字面量，兼容 Ren'Py 7.x 的 Python 2.7。
+    """
+    lines = [
+        '# 中文字体映射（导出工具自动生成）',
+        '# 查找时先把字体名规范化：大小写、前导斜杠、./、game/ 前缀、重复斜杠、',
+        '# 反斜杠、Unicode 组合形式都不影响匹配。游戏自带字体通常不含中文字形，',
+        '# 不映射时中文会显示为方框。',
+        'init python:',
+        '    import unicodedata',
+        '',
+        '    def _rt_norm_font_name(name):',
+        '        if not isinstance(name, type(u"")):',
+        '            try:',
+        '                name = name.decode("utf-8", "replace")',
+        '            except AttributeError:',
+        '                name = str(name)',
+        '        n = unicodedata.normalize("NFC", name).replace("\\\\", "/")',
+        '        while "//" in n:',
+        '            n = n.replace("//", "/")',
+        '        n = n.lstrip("/")',
+        '        while n.startswith("./"):',
+        '            n = n[2:]',
+        '        if n.startswith("game/"):',
+        '            n = n[5:]',
+        '        return n.lower()',
+        '',
+        '    _rt_font_map = {',
+    ]
+    for (name, bold, italic), (path, r_bold, r_italic) in sorted(table.items()):
+        lines.append(
+            f'        ({_py_ustr(name)}, {bold}, {italic}): '
+            f'({_py_ustr(path)}, {r_bold}, {r_italic}),')
+    lines += [
+        '    }',
+        '',
+        '    class _RtFontReplacementMap(dict):',
+        '        def get(self, key, default=None):',
+        '            try:',
+        '                name, bold, italic = key',
+        '            except (TypeError, ValueError):',
+        '                return dict.get(self, key, default)',
+        '            hit = _rt_font_map.get(',
+        '                (_rt_norm_font_name(name), bool(bold), bool(italic)))',
+        '            if hit is not None:',
+        '                return hit',
+        '            return dict.get(self, key, default)',
+        '',
+        '    config.font_replacement_map = _RtFontReplacementMap(',
+        '        config.font_replacement_map)',
+        '',
+    ]
+    return '\n'.join(lines)
+
+
 class ExportCancelled(Exception):
     """导出被取消（协作式：循环内检查 cancel_event 触发）"""
 
@@ -1665,15 +1732,12 @@ class GameExporter:
         """用户放置的中文字体列表；未放置时抛错终止导出。
 
         软件不携带字体（版权原因）：用户在 数据根/fonts/ 自行放置
-        .ttf/.otf/.ttc（find_resource 搜索序：数据根优先，可覆盖 exe 旁）。
+        .ttf/.otf/.ttc；数据根优先，exe 旁同名文件被数据根覆盖。
         """
-        from rt_home import find_resource, home
-        fonts_dir = find_resource('fonts')
-        font_files = []
-        if fonts_dir is not None:
-            font_files = sorted(
-                f for f in fonts_dir.iterdir()
-                if f.suffix.lower() in ('.ttf', '.ttc', '.otf'))
+        from rt_home import home
+        from services.game_fonts import list_software_fonts
+
+        font_files = list_software_fonts()
         if not font_files:
             raise RuntimeError(
                 '未找到中文字体，导出已终止。软件不自带字体：请将一个'
@@ -1683,7 +1747,14 @@ class GameExporter:
         return font_files
 
     def _add_chinese_font(self, export_dir: Path, log, font_files: list):
-        """添加中文字体支持（字体清单由 _require_user_fonts 预检提供）"""
+        """添加中文字体支持（字体清单由 _require_user_fonts 预检提供）
+
+        游戏自带字体通常不含中文字形：写一份字体替换表，把游戏里的字体
+        （引擎内置、散文件、rpa 包内）映射到中文字体。替换关系按项目的
+        字体配置决定（meta font_default / font_replacements）。
+        """
+        from services.game_fonts import detect_game_fonts, normalize_font_name
+
         dest = export_dir / 'game' / 'fonts'
         dest.mkdir(exist_ok=True)
 
@@ -1726,58 +1797,56 @@ class GameExporter:
                 log(f'已配置 {gui_file.name}')
                 break
 
-        # 写入字体映射：游戏里写死的字体引用（如 font "DejaVuSans.ttf"）不走
-        # gui.text_font，中文会渲染成方块。font_replacement_map 在字体加载层
-        # 全局替换，覆盖所有写死的引用。游戏自带字体（通常不含 CJK 字形，
-        # 不映射中文直接不显示）按 相对路径+文件名 两种写法一起映射。
         tl_chinese_dir = export_dir / 'game' / 'tl' / 'chinese'
-        if tl_chinese_dir.exists():
-            font_keys = {
-                'DejaVuSans.ttf', 'DejaVuSans-Bold.ttf',
-                'DejaVuSans-Oblique.ttf', 'DejaVuSans-BoldOblique.ttf',
-            }
-            game_dir = export_dir / 'game'
-            own_fonts = {f'fonts/{f.name}' for f in font_files}
-            for f in sorted(game_dir.rglob('*')):
-                if f.suffix.lower() not in ('.ttf', '.ttc', '.otf'):
-                    continue
-                rel = f.relative_to(game_dir).as_posix()
-                if rel in own_fonts or rel.startswith('tl/'):
-                    continue
-                font_keys.add(rel)    # 代码里写相对路径的引用
-                font_keys.add(f.name)  # 只写文件名的引用
+        if not tl_chinese_dir.exists():
+            return
 
-            # 资源留在 rpa 里的游戏：字体文件在包里，目录里扫不到，从索引补
-            from rpa_extractor import RPAExtractor
-            for rpa in sorted(game_dir.glob('*.rpa')):
-                try:
-                    entries = RPAExtractor().list_files(str(rpa))
-                except Exception:
-                    continue
-                for entry in entries:
-                    name = str(entry).replace('\\', '/')
-                    if not name.lower().endswith(('.ttf', '.ttc', '.otf')):
-                        continue
-                    if name in own_fonts or name.startswith('tl/'):
-                        continue
-                    font_keys.add(name)
-                    font_keys.add(name.rsplit('/', 1)[-1])
+        available = {f.name for f in font_files}
+        default = self.db.get_meta('font_default') or font_name
+        if default not in available:
+            log(f'默认替换字体 {default} 不在软件内字体里，改用 {font_name}')
+            default = font_name
+        try:
+            replacements = _json.loads(
+                self.db.get_meta('font_replacements') or '{}')
+            if not isinstance(replacements, dict):
+                replacements = {}
+        except ValueError:
+            replacements = {}
 
-            override_file = tl_chinese_dir / 'font_override.rpy'
-            lines = [
-                '# 中文字体映射（导出工具自动生成）',
-                "# 将 Ren'Py 内置 DejaVuSans 系列与游戏自带字体映射到中文字体，",
-                '# 游戏自带字体通常不含 CJK 字形，不映射中文会渲染成空白。',
-                'init python:',
-            ]
-            for key in sorted(font_keys):
-                for bold in (False, True):
-                    for italic in (False, True):
-                        lines.append(
-                            f'    config.font_replacement_map["{key}", {bold}, {italic}] = '
-                            f'("{font_path}", False, False)'
-                        )
-            with open(override_file, 'w', encoding='utf-8') as f:
-                f.write('\n'.join(lines) + '\n')
-            log(f'已写入字体映射: tl/chinese/{override_file.name}'
-                f'（{len(font_keys)} 个字体引用）')
+        # 刚复制进去的中文字体自身不参与映射（否则自我替换）
+        own_fonts = {f'fonts/{f.name}' for f in font_files}
+
+        table = {}
+        basename_targets = {}
+        replaced = kept = 0
+        for font in detect_game_fonts(export_dir):
+            if font.source == 'file' and font.path in own_fonts:
+                continue
+            target = replacements.get(font.id, default)
+            if target is None or target == '':
+                kept += 1
+                continue
+            if target not in available:
+                log(f'{font.path} 配置的替换字体 {target} 不在软件内字体里，'
+                    f'改用 {default}')
+                target = default
+            value = (f'fonts/{target}', False, False)
+            for bold in (False, True):
+                for italic in (False, True):
+                    table[(normalize_font_name(font.path), bold, italic)] = value
+            basename_targets.setdefault(
+                normalize_font_name(font.name), set()).add(target)
+            replaced += 1
+        # 只写文件名的引用：两个同名文件的替换不同时取默认，路径键不受影响
+        for key, targets in basename_targets.items():
+            target = default if len(targets) > 1 else next(iter(targets))
+            for bold in (False, True):
+                for italic in (False, True):
+                    table.setdefault((key, bold, italic),
+                                     (f'fonts/{target}', False, False))
+
+        override_file = tl_chinese_dir / 'font_override.rpy'
+        override_file.write_text(build_font_override(table), encoding='utf-8')
+        log(f'已写入字体映射: tl/chinese/{override_file.name}'
+            f'（{replaced} 个字体替换为中文字体，{kept} 个不替换）')

@@ -31,11 +31,19 @@ def test_font_map_includes_fonts_inside_archives(tmp_path):
     user_font = tmp_path / 'UserFont.ttf'
     user_font.write_bytes(b'user-font')
     exporter = object.__new__(GameExporter)
+    exporter.db = _FakeDB()
 
     exporter._add_chinese_font(tmp_path / 'export', lambda m: None, [user_font])
 
     content = (game / 'tl' / 'chinese' / 'font_override.rpy').read_text(
         encoding='utf-8')
-    assert '"fonts/GameFont.ttf"' in content
-    assert '"GameFont.ttf"' in content
-    assert '"Interface/icon.ico"' not in content
+    # 表键是规范化后的名字：路径与文件名两种写法都能命中
+    assert '(u"fonts/gamefont.ttf", False, False)' in content
+    assert '(u"gamefont.ttf", False, False)' in content
+    assert 'icon.ico' not in content
+    assert '(u"fonts/UserFont.ttf", False, False)' in content
+
+
+class _FakeDB:
+    def get_meta(self, key, default=''):
+        return default
