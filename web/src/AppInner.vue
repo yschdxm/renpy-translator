@@ -13,11 +13,11 @@ import {
 import type { DropdownOption, MenuOption } from 'naive-ui'
 import {
   AddOutline, BookOutline, ChatbubblesOutline, ChevronBackOutline, ChevronDownOutline,
-  ChevronForwardOutline, CloseOutline, CloudUploadOutline, DesktopOutline,
+  ChevronForwardOutline, CloseOutline, CloudUploadOutline, ColorPaletteOutline, DesktopOutline,
   DocumentTextOutline, DownloadOutline, ExtensionPuzzleOutline, FolderOpenOutline,
-  FolderOutline, GitBranchOutline, GridOutline, HeartOutline, HelpCircleOutline, MoonOutline,
-  NotificationsOutline, PeopleOutline, PulseOutline, ShareSocialOutline, SparklesOutline,
-  SunnyOutline, TextOutline, TimeOutline, WarningOutline,
+  FolderOutline, GitBranchOutline, GridOutline, HeartOutline, HelpCircleOutline, LanguageOutline,
+  MoonOutline, NotificationsOutline, PeopleOutline, PulseOutline, ShareSocialOutline,
+  SparklesOutline, SunnyOutline, TextOutline, TimeOutline, WarningOutline,
 } from '@vicons/ionicons5'
 import { useSessionStore } from './stores/session'
 import { useProjectsStore } from './stores/projects'
@@ -87,6 +87,7 @@ const menuOptions = computed<MenuOption[]>(() => {
         nav('UI 字符串', '/strings', TextOutline),
         nav('对话', '/dialogue', ChatbubblesOutline),
         nav('术语表', '/glossary', BookOutline),
+        nav('字体配置', '/font-config', LanguageOutline),
         nav('导出游戏', '/export', DownloadOutline),
         nav('定时任务', '/schedule', TimeOutline),
       ]
@@ -108,6 +109,7 @@ const menuOptions = computed<MenuOption[]>(() => {
       nav('模型配置', '/settings', SparklesOutline, session.hasTranslator ? undefined
         : () => h(NTag, { size: 'tiny', type: 'warning' }, () => '未配置')),
       nav('路径配置', '/paths', FolderOutline),
+      nav('软件内字体', '/fonts', ColorPaletteOutline),
       nav('MCP 接入', '/mcp-access', ExtensionPuzzleOutline),
       nav('提示词设置', '/prompts', DocumentTextOutline),
       nav('诊断', '/diagnostics', PulseOutline),
