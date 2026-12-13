@@ -3,7 +3,7 @@ import os
 
 from fastapi import APIRouter
 
-from . import api_logs, configs, embedded, export, export_texts, glossary, graph, import_texts, jobs, logs, mcp_admin, names, projects, prompts, scheduled, session, system, texts, translate_options, updates
+from . import api_logs, configs, embedded, export, export_texts, fonts, glossary, graph, import_texts, jobs, logs, mcp_admin, names, projects, prompts, scheduled, session, system, texts, translate_options, updates
 from ..version import app_version as _app_version
 from rt_home import home as _rt_home
 
@@ -58,6 +58,7 @@ router.include_router(texts.router)
 router.include_router(translate_options.router)
 router.include_router(scheduled.router)
 router.include_router(names.router)
+router.include_router(fonts.router)
 router.include_router(prompts.router)
 router.include_router(glossary.router)
 router.include_router(embedded.router)
