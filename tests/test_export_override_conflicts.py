@@ -239,14 +239,20 @@ async def test_export_info_reports_override_conflicts(tmp_path):
     async def db_call(fn, *args):
         return fn(*args)
 
+    async def run_sync(fn, *args):
+        return fn(*args)
+
     state = SimpleNamespace(
-        db=db, db_call=db_call, root=str(tmp_path), current_project='p',
+        db=db, db_call=db_call, run_sync=run_sync, root=str(tmp_path),
+        current_project='p',
         project_manager=SimpleNamespace(project_dir=lambda name: tmp_path))
 
     info = await export_info(state)
 
     assert info['override_conflicts']['count'] == 1
     assert info['override_conflicts']['samples'][0]['original'] == TITLE
+    # 没有游戏脚本时内嵌按钮不可用（界面据此置灰该选项）
+    assert info['language_inline_available'] is False
 
 
 async def test_conflict_list_endpoint_returns_full_list(tmp_path):

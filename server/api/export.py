@@ -12,7 +12,10 @@ router = APIRouter(prefix='/current/export', tags=['export'])
 @router.get('/info')
 async def export_info(state: AppState = Depends(require_project)):
     from .projects import _exports_dir
-    from services.game_export import scan_markup_issues, scan_override_conflicts
+    from services.game_export import (game_has_language_switch,
+                                      language_inline_available,
+                                      scan_markup_issues,
+                                      scan_override_conflicts)
     from services.original_rpyc import has_original_backup
     d = await state.db_call(state.db.get_dialogue_count)
     u = await state.db_call(state.db.get_ui_text_count)
@@ -41,6 +44,12 @@ async def export_info(state: AppState = Depends(require_project)):
         'exports_dir': str(_exports_dir(state, state.current_project)),
         # macOS 来源项目建项时快照了 .app 壳：导出可选套壳产出可双击 .app
         'has_shell': (project_dir / 'app-shell').exists(),
+        # 游戏里有没有可注入内嵌语言按钮的设置界面（没有则界面置灰该选项）
+        'language_inline_available': await state.run_sync(
+            language_inline_available, project_dir / 'game'),
+        # 游戏是否自带语言切换按钮（自带则界面置灰浮标与默认中文）
+        'language_native_switch': await state.run_sync(
+            game_has_language_switch, project_dir / 'game'),
     }
 
 
@@ -87,9 +96,12 @@ async def markup_check_one(req: MarkupCheckIn,
 
 class ExportGameReq(BaseModel):
     shell: bool = True   # macOS 项目导出套 .app 壳（无壳项目忽略）
+    # 语言切换方式：default 只默认中文 / float 浮标 / inline 内嵌按钮
+    language_switch: str = 'inline'
 
 
-async def start_export_game(state, include_shell: bool = True):
+async def start_export_game(state, include_shell: bool = True,
+                           language_switch: str = 'inline'):
     """启动导出游戏任务（state 可为 AppState 或项目运行时）"""
     # 未翻译/翻译不完全也允许导出（未译条目保持原文），由任务日志与前端提醒
     counts = {
@@ -150,6 +162,7 @@ async def start_export_game(state, include_shell: bool = True):
                         progress=lambda v, t: job.emit_progress(v, t),
                         export_dir=work_dir,
                         cancel_event=job.cancel_event,
+                        language_switch=language_switch,
                     )
 
                 result = await state.run_sync(_export)
@@ -243,4 +256,9 @@ async def start_export_game(state, include_shell: bool = True):
 async def export_game(req: ExportGameReq | None = None,
                       state: AppState = Depends(require_project)):
     include_shell = True if req is None else req.shell
-    return await start_export_game(state, include_shell)
+    language_switch = 'inline' if req is None else req.language_switch
+    from services.game_export import LANGUAGE_SWITCH_MODES
+    if language_switch not in LANGUAGE_SWITCH_MODES:
+        raise ApiError(400, 'BAD_LANGUAGE_SWITCH',
+                       f'不支持的语言切换方式: {language_switch}')
+    return await start_export_game(state, include_shell, language_switch)

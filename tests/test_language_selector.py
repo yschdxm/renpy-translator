@@ -431,3 +431,163 @@ class TestSetDefaultLanguage:
         logs = []
         exporter._set_default_language(tmp_path, logs.append)
         assert any('警告' in m for m in logs)
+
+
+class TestLanguageSwitchModes:
+    """导出选项：默认中文 / 浮标 / 内嵌按钮"""
+
+    FLOAT = 'game/tl/chinese/zz_rt_language.rpy'
+
+    def _mk_tl(self, tmp_path):
+        tl = tmp_path / 'game' / 'tl' / 'chinese'
+        tl.mkdir(parents=True, exist_ok=True)
+        (tl / 'common.rpy').write_text('translate chinese strings:\n',
+                                       encoding='utf-8')
+        return tl
+
+    def test_default_mode_only_sets_chinese(self, exporter, tmp_path):
+        _mk_game(tmp_path, TEMPLATE_PREFERENCES)
+        tl = self._mk_tl(tmp_path)
+        logs = []
+        exporter._apply_language_switch(tmp_path, logs.append, 'default')
+        assert 'Language("chinese")' not in _read(tmp_path)
+        assert not (tmp_path / self.FLOAT).exists()
+        assert '_preferences.language = "chinese"' in (
+            tl / 'common.rpy').read_text(encoding='utf-8')
+
+    def test_inline_mode_injects(self, exporter, tmp_path):
+        _mk_game(tmp_path, TEMPLATE_PREFERENCES)
+        self._mk_tl(tmp_path)
+        logs = []
+        exporter._apply_language_switch(tmp_path, logs.append, 'inline')
+        assert 'Language("chinese")' in _read(tmp_path)
+        assert not (tmp_path / self.FLOAT).exists()
+
+    def test_inline_without_position_falls_back(self, exporter, tmp_path):
+        _mk_game(tmp_path, 'screen foo():\n    pass\n')
+        self._mk_tl(tmp_path)
+        logs = []
+        exporter._apply_language_switch(tmp_path, logs.append, 'inline')
+        assert 'Language("chinese")' not in _read(tmp_path)
+        assert not (tmp_path / self.FLOAT).exists()
+        assert any('未找到可添加内嵌语言按钮的位置' in m for m in logs)
+
+    def test_float_mode_writes_overlay_and_keeps_screens(self, exporter,
+                                                         tmp_path):
+        _mk_game(tmp_path, TEMPLATE_PREFERENCES)
+        before = _read(tmp_path)
+        self._mk_tl(tmp_path)
+        logs = []
+        exporter._apply_language_switch(tmp_path, logs.append, 'float')
+        # 游戏自己的屏幕脚本一个字都不改
+        assert _read(tmp_path) == before
+        source = (tmp_path / self.FLOAT).read_text(encoding='utf-8')
+        # 8.x 用 always_shown_screens（不受 suppress_overlay 影响），旧引擎退回浮层
+        assert 'hasattr(config, "always_shown_screens")' in source
+        assert 'config.always_shown_screens.append("rt_language_switch")' in source
+        assert 'config.overlay_screens.append("rt_language_switch")' in source
+        assert 'Language("chinese")' in source and 'Language(None)' in source
+        # 只在主菜单与设置界面显示，游戏进行中隐藏
+        assert 'renpy.get_screen("main_menu")' in source
+        assert 'renpy.get_screen("preferences")' in source
+        # 没有 get_screen 的老引擎不崩
+        assert 'hasattr(renpy, "get_screen")' in source
+        # 可拖动：把手可拖、按钮条跟着走，位置记住
+        assert 'draggroup' in source
+        assert 'draggable True' in source and 'draggable False' in source
+        assert 'dragged _rt_lang_dragged' in source
+        assert 'drag_joined _rt_lang_joined' in source
+        assert 'persistent._rt_lang_x' in source
+        assert any('浮标' in m for m in logs)
+
+    def test_float_source_python_compiles(self):
+        import textwrap
+
+        from services.game_export import _LANGUAGE_FLOAT_SOURCE
+        # 只取 init python 块（到 screen 定义之前），屏幕语言部分不是 Python
+        block = textwrap.dedent(_LANGUAGE_FLOAT_SOURCE.split(
+            'init 999 python:\n', 1)[1].split('\nscreen rt_language_switch', 1)[0])
+        compile(block, '<rt_language_float>', 'exec')
+
+    def test_float_skipped_when_game_has_own_switch(self, exporter, tmp_path):
+        _mk_game(tmp_path, TEMPLATE_PREFERENCES + (
+            '\n    textbutton "中文" action Language("chinese")\n'))
+        tl = self._mk_tl(tmp_path)
+        logs = []
+        exporter._apply_language_switch(tmp_path, logs.append, 'float')
+        assert not (tmp_path / self.FLOAT).exists()
+        assert any('游戏自带语言切换按钮' in m for m in logs)
+        # 也不替玩家选语言
+        assert '_rt_default_lang' not in (tl / 'common.rpy').read_text(
+            encoding='utf-8')
+
+    def test_default_skipped_when_game_has_own_switch(self, exporter, tmp_path):
+        """游戏自带语言切换（哪怕切的是别的语言）：不设置默认中文"""
+        _mk_game(tmp_path, TEMPLATE_PREFERENCES + (
+            '\n    textbutton "Español" action Language("spanish")\n'))
+        tl = self._mk_tl(tmp_path)
+        logs = []
+        exporter._apply_language_switch(tmp_path, logs.append, 'default')
+        assert '_rt_default_lang' not in (tl / 'common.rpy').read_text(
+            encoding='utf-8')
+        assert any('游戏自带语言切换按钮' in m for m in logs)
+
+    def test_game_has_language_switch(self, tmp_path):
+        from services.game_export import game_has_language_switch
+        # 参数是引擎目录（其下有 game/）
+        plain = tmp_path / 'plain'
+        _mk_game(plain, TEMPLATE_PREFERENCES)
+        assert game_has_language_switch(plain) is False
+
+        own = tmp_path / 'own'
+        _mk_game(own, TEMPLATE_PREFERENCES + (
+            '\n    textbutton "EN" action Language(None)\n'))
+        assert game_has_language_switch(own) is True
+
+        # 翻译目录里的不算游戏自带；别的标识符后缀也不算
+        tl_only = tmp_path / 'tl_only'
+        _mk_game(tl_only, TEMPLATE_PREFERENCES)
+        tl = tl_only / 'game' / 'tl' / 'chinese'
+        tl.mkdir(parents=True)
+        (tl / 'screens.rpy').write_text(
+            'translate chinese strings:\n'
+            '    old "Language(None)"\n    new "语言(None)"\n',
+            encoding='utf-8')
+        assert game_has_language_switch(tl_only) is False
+
+        other = tmp_path / 'other'
+        _mk_game(other, TEMPLATE_PREFERENCES + (
+            '\n    $ x = MyLanguage("chinese")\n'))
+        assert game_has_language_switch(other) is False
+        assert game_has_language_switch(tmp_path / 'missing') is False
+
+    def test_unknown_mode_treated_as_default(self, exporter, tmp_path):
+        _mk_game(tmp_path, TEMPLATE_PREFERENCES)
+        self._mk_tl(tmp_path)
+        logs = []
+        exporter._apply_language_switch(tmp_path, logs.append, 'nope')
+        assert 'Language("chinese")' not in _read(tmp_path)
+        assert not (tmp_path / self.FLOAT).exists()
+        assert any('未知的语言切换方式' in m for m in logs)
+
+    def test_language_inline_available(self, tmp_path):
+        from services.game_export import language_inline_available
+        # 参数是引擎目录（其下有 game/），与导出时的目录层级一致
+        good = tmp_path / 'good'
+        _mk_game(good, TEMPLATE_PREFERENCES)
+        assert language_inline_available(good) is True
+        bad = tmp_path / 'bad'
+        _mk_game(bad, 'screen foo():\n    pass\n')
+        assert language_inline_available(bad) is False
+        assert language_inline_available(tmp_path / 'missing') is False
+
+    def test_float_does_not_keep_decompiled_screens(self, exporter, tmp_path):
+        """浮标方式不碰游戏屏幕脚本：反编译的 screens.rpy 不必保留"""
+        p = tmp_path / 'game' / 'scripts' / 'screens.rpy'
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(TEMPLATE_PREFERENCES, encoding='utf-8')
+        exporter.db = FakeDB()
+        rels = ['game/scripts/screens.rpy', 'game/scripts/script.rpy']
+        assert exporter._pick_kept_decompiled(tmp_path, rels) == [
+            'game/scripts/screens.rpy']
+        assert exporter._pick_kept_decompiled(tmp_path, rels, inline=False) == []

@@ -29,6 +29,105 @@ _STRING_PROTECT_RE = re.compile(
     r'%%|%\(\w+\)[#0\- +]*(?:\d+)?(?:\.\d+)?[diouxXeEfFgGcrs]|%[a-zA-Z]'
 )
 
+# ---- 语言切换方式（导出选项）----
+# default：只让游戏默认以中文启动，不加切换按钮
+# float：独立的语言切换浮标（不改游戏脚本）
+# inline：把按钮注入游戏自己的设置界面（找不到位置时退回 default）
+LANGUAGE_SWITCH_MODES = ('default', 'float', 'inline')
+
+# 游戏自带语言切换按钮的识别：Language(None) / Language("...") 动作
+_NATIVE_LANGUAGE_SWITCH_RE = re.compile(
+    r'(?<![\w.])Language\(\s*(?:None|["\'])')
+
+# 独立的语言切换浮标：不修改游戏任何屏幕脚本。浮标只在主菜单和设置界面
+# 显示，游戏进行中隐藏；可以拖动，位置会被记住。
+# 注册方式按引擎能力二选一（实测 Sileo 8.2.3）：
+# - config.always_shown_screens（8.x）：每次交互开始时显示，不受游戏
+#   suppress_overlay 影响——有的游戏把浮层整体关掉，普通浮层会被隐藏；
+# - config.overlay_screens（7.x 及更早）：普通浮层，游戏关掉浮层时不显示。
+# 两种接口都没有的引擎上这段代码不起作用，游戏仍默认以中文启动。
+# 按钮放进不可拖动的 drag，把手是另一个可拖动的 drag，两者联动：
+# 可拖动的 drag 里的子按钮点不动（鼠标按下被拖拽抢走），所以分开。
+_LANGUAGE_FLOAT_SOURCE = '''# 语言切换浮标（导出工具自动生成）
+#
+# 不修改游戏自己的屏幕脚本：浮标只在主菜单和设置界面显示，游戏进行中隐藏，
+# 可以拖动，位置会被记住。引擎不支持时这段代码不起作用，游戏仍默认以中文启动。
+
+init 999 python:
+    if hasattr(config, "always_shown_screens"):
+        config.always_shown_screens.append("rt_language_switch")
+    elif hasattr(config, "overlay_screens"):
+        config.overlay_screens.append("rt_language_switch")
+
+    # 浮标位置：拖动后记住，下次启动沿用
+    if getattr(persistent, "_rt_lang_x", None) is None:
+        persistent._rt_lang_x = int(config.screen_height * 0.015)
+        persistent._rt_lang_y = int(config.screen_height * 0.012)
+    _rt_lang_handle_w = int(config.screen_height * 0.026)
+    _rt_lang_size = int(config.screen_height * 0.02)
+    _rt_lang_bar_h = int(config.screen_height * 0.03)
+
+    def _rt_lang_menu_shown():
+        # 没有 renpy.get_screen 的老引擎判断不了当前界面，一律显示
+        if not hasattr(renpy, "get_screen"):
+            return True
+        try:
+            return bool(renpy.get_screen("main_menu") or renpy.get_screen("preferences"))
+        except Exception:
+            return True
+
+    def _rt_lang_joined(drag):
+        # 拖动把手时，按钮条跟着走：每项是 (名字, 相对把手的横向偏移, 纵向偏移)
+        return [("rt_lang_handle", 0, 0), ("rt_lang_body", _rt_lang_handle_w, 0)]
+
+    def _rt_lang_dragged(joined, drop):
+        persistent._rt_lang_x = int(joined[0].x)
+        persistent._rt_lang_y = int(joined[0].y)
+
+
+screen rt_language_switch():
+    zorder 200
+    if _rt_lang_menu_shown():
+        draggroup:
+            drag:
+                draggable True
+                drag_raise True
+                drag_name "rt_lang_handle"
+                drag_joined _rt_lang_joined
+                dragged _rt_lang_dragged
+                xpos persistent._rt_lang_x
+                ypos persistent._rt_lang_y
+                # 把手占满整条的高度，按钮条多高它就多高，拖起来好抓
+                fixed:
+                    xsize _rt_lang_handle_w
+                    ysize _rt_lang_bar_h
+                    text "≡" size _rt_lang_size color "#ffffffb0" xalign 0.5 yalign 0.5
+            drag:
+                draggable False
+                drag_name "rt_lang_body"
+                xpos persistent._rt_lang_x + _rt_lang_handle_w
+                ypos persistent._rt_lang_y
+                frame:
+                    background "#00000070"
+                    padding (int(config.screen_height * 0.006), int(config.screen_height * 0.003))
+                    hbox:
+                        spacing int(config.screen_height * 0.006)
+                        textbutton "EN" action Language(None):
+                            text_size _rt_lang_size
+                            text_color "#ffffffd8"
+                            text_hover_color "#ffffff"
+                            background None
+                            hover_background "#ffffff26"
+                            padding (int(config.screen_height * 0.005), 0)
+                        textbutton "中文" action Language("chinese"):
+                            text_size _rt_lang_size
+                            text_color "#ffffffd8"
+                            text_hover_color "#ffffff"
+                            background None
+                            hover_background "#ffffff26"
+                            padding (int(config.screen_height * 0.005), 0)
+'''
+
 # 旧版内嵌包装 bug 的遗留：f"..." 被在引号处插入 _() 变成 f_("...")。
 # 这在语法上是"调用函数 f_"，编译校验拦不住，运行时才 NameError。
 # 扫描端已修（前缀字面量不再成为候选），但旧工作副本里已写入的坏包装
@@ -574,6 +673,24 @@ def zip_directory(src_dir: Path, zip_path: Path, progress=None,
                 progress(i / total, f'正在打包... ({i}/{total})')
 
 
+def language_inline_available(game_dir: Path) -> bool:
+    """导出时能否内嵌语言按钮：游戏里有没有可注入的设置界面。
+
+    找不到位置时界面把「内嵌按钮」置灰。判定与导出用的是同一个函数。
+    """
+    return object.__new__(GameExporter)._find_injectable_screens(
+        Path(game_dir)) is not None
+
+
+def game_has_language_switch(game_dir: Path) -> bool:
+    """游戏是否自带语言切换按钮。
+
+    自带时界面禁用「浮标」与「默认中文」：再加浮标会重复，替玩家选语言
+    也不合适，由玩家在游戏里自己选。判定与导出用的是同一个函数。
+    """
+    return GameExporter._game_has_language_switch(Path(game_dir) / 'game')
+
+
 class GameExporter:
     """导出翻译后的游戏为独立目录（阻塞式，调用方放 executor/线程）"""
 
@@ -657,12 +774,15 @@ class GameExporter:
         return translation_dict
 
     def export(self, project_name: str, log, progress,
-               export_dir: Path = None, cancel_event=None) -> dict:
+               export_dir: Path = None, cancel_event=None,
+               language_switch: str = 'inline') -> dict:
         """执行导出。log(str) 写日志；progress(0~1, 阶段文本) 报进度。
 
         export_dir: 导出目标目录（调用方给临时目录，打包后清理）；
         缺省为项目 output/（兼容旧调用）。
         cancel_event: threading.Event，置位时长循环抛 ExportCancelled。
+        language_switch: 语言切换方式，见 LANGUAGE_SWITCH_MODES。
+            缺省 inline 保持旧调用方的行为；界面与接口会显式传值。
         Returns: {'success': bool, 'message': str}
         """
         self._cancel_event = cancel_event
@@ -722,11 +842,13 @@ class GameExporter:
                 try:
                     decompiled_rels = _json.loads(decompiled_meta)
                     # 例外保留（其余反编译产物在校验后删除）：
-                    # 1. 可注入语言按钮的反编译 screens.rpy（C2）
+                    # 1. 可注入语言按钮的反编译 screens.rpy（仅内嵌按钮方式）
                     # 2. 含内嵌标记 _() 的反编译文件——删掉它们游戏就跑原始
                     #    rpyc，_() 查找不存在，内嵌译文永远不生效
                     # 保留的文件由导出后编译校验兜底：报错则按文件放弃并重导出
-                    keep = self._pick_kept_decompiled(export_dir, decompiled_rels)
+                    keep = self._pick_kept_decompiled(
+                        export_dir, decompiled_rels,
+                        inline=language_switch == 'inline')
                     self.db.set_meta('kept_decompiled_files',
                                      _json.dumps(keep))
 
@@ -782,13 +904,10 @@ class GameExporter:
                 # 「翻译库有、游戏里是原文」无法定位，必须报出来
                 self._report_extract_miss(log)
 
-            # 添加语言选择
+            # 语言切换方式（默认中文 / 浮标 / 内嵌按钮），并默认以中文启动
             progress(0.9, '正在添加语言选择界面...')
             log('添加语言选择界面...')
-            self._add_language_selector(export_dir, log)
-
-            # 默认以中文启动（rpyc-only 游戏没有切换按钮也无需手动切换）
-            self._set_default_language(export_dir, log)
+            self._apply_language_switch(export_dir, log, language_switch)
 
             # 运行时助手（__rt 安全立即翻译等，f-string 变换的实参依赖）
             self._write_rt_helpers(export_dir, log)
@@ -1556,11 +1675,13 @@ class GameExporter:
             log(f'已为 {fixed_src} 处游戏脚本与 {fixed_tl} 处翻译模板的变量添加翻译标记')
 
     def _pick_kept_decompiled(self, export_dir: Path,
-                              decompiled_rels: list) -> list:
+                              decompiled_rels: list,
+                              inline: bool = True) -> list:
         """从反编译产物中挑出必须随导出保留的文件，返回相对路径列表。
 
         保留两类：
-        - 可注入语言按钮的 screens.rpy（rpyc-only 游戏的切换入口，C2）
+        - 可注入语言按钮的 screens.rpy（rpyc-only 游戏的切换入口），
+          仅内嵌按钮方式需要；浮标与默认中文方式不碰游戏屏幕脚本
         - 含内嵌标记 _() 的文件——删除后游戏跑原始 rpyc，_() 查找不存在，
           内嵌译文全部失效
 
@@ -1573,7 +1694,7 @@ class GameExporter:
 
         keep = set()
 
-        found = self._find_injectable_screens(export_dir)
+        found = self._find_injectable_screens(export_dir) if inline else None
         if found and found[1] is not None:
             rel = found[0].relative_to(export_dir).as_posix()
             if rel in rels_set:
@@ -1628,9 +1749,61 @@ class GameExporter:
             log(f'已移除 {removed} 个反编译产生的 .rpy（游戏将运行原始 .rpyc）')
         return removed
 
+    def _apply_language_switch(self, export_dir: Path, log, mode: str):
+        """按导出选项添加语言切换，并让游戏默认以中文启动。
+
+        default：只默认中文；float：加独立浮标；inline：注入游戏设置界面。
+        游戏自带语言切换按钮时，浮标与默认中文都不做（界面会禁用这两个
+        选项，这里是给直接调用接口的兜底）；内嵌按钮找不到位置时退回
+        默认中文。
+        """
+        if mode not in LANGUAGE_SWITCH_MODES:
+            log(f'未知的语言切换方式 {mode}，按默认中文处理')
+            mode = 'default'
+        native = self._game_has_language_switch(export_dir / 'game')
+        if mode == 'float':
+            if native:
+                log('游戏自带语言切换按钮，不添加浮标')
+            else:
+                self._add_language_float(export_dir, log)
+        elif mode == 'inline':
+            if self._find_injectable_screens(export_dir) is None:
+                log('警告：未找到可添加内嵌语言按钮的位置，本次不带语言切换按钮，'
+                    '游戏默认以中文启动')
+            else:
+                self._add_language_selector(export_dir, log)
+        if native:
+            log('游戏自带语言切换按钮，不设置默认中文')
+        else:
+            # 默认以中文启动（没有切换按钮的游戏也无需手动切换）
+            self._set_default_language(export_dir, log)
+
+    def _add_language_float(self, export_dir: Path, log):
+        """写独立的语言切换浮标文件（不改游戏任何屏幕脚本）"""
+        game = export_dir / 'game'
+        target = game / 'tl' / 'chinese' / 'zz_rt_language.rpy'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(_LANGUAGE_FLOAT_SOURCE, encoding='utf-8')
+        log('已添加语言切换浮标（主菜单与设置界面左上角，可拖动）')
+
+    @staticmethod
+    def _game_has_language_switch(game: Path) -> bool:
+        """游戏自己的脚本里是否自带语言切换按钮（Language 动作）"""
+        if not game.is_dir():
+            return False
+        for rpy in game.rglob('*.rpy'):
+            if 'tl' in rpy.relative_to(game).parts:
+                continue
+            try:
+                text = rpy.read_text(encoding='utf-8', errors='ignore')
+            except OSError:
+                continue
+            if _NATIVE_LANGUAGE_SWITCH_RE.search(text):
+                return True
+        return False
+
     def _add_language_selector(self, export_dir: Path, log):
         """添加语言选择界面。
-
         结构化注入：定位 screen preferences 块，在块内找语义锚点
         （radio/check 与 slider 两组设置之间的 null height 间隔，
         或 slider hbox 本身），继承锚点缩进插入。比整行精确匹配

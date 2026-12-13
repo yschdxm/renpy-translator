@@ -280,7 +280,8 @@ def _setup_export(tmp_path, monkeypatch, meta):
             real.db = self._db
             return real.drop_decompiled_sources(export_dir, log)
 
-        def export(self, project_name, log, progress, export_dir, cancel_event=None):
+        def export(self, project_name, log, progress, export_dir,
+                   cancel_event=None, language_switch='inline'):
             game = Path(export_dir) / 'game'
             (game / 'tl' / 'chinese').mkdir(parents=True)
             (game / 'x.rpyc').write_bytes(b'sdk')

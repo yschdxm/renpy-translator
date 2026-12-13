@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 导出游戏页：统计 + 一键导出（任务进度走全局对话框） */
 import { computed, onMounted, ref } from 'vue'
-import { NAlert, NButton, NCard, NCheckbox, NPopconfirm, NSpace, NText, useMessage } from 'naive-ui'
+import { NAlert, NButton, NCard, NCheckbox, NPopconfirm, NRadioButton, NRadioGroup, NSpace, NText, useMessage } from 'naive-ui'
 import { FolderOpenOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
@@ -16,6 +16,10 @@ import ContextHint from '../components/ContextHint.vue'
 import { useJobsStore } from '../stores/jobs'
 import { useSessionStore } from '../stores/session'
 import { usePageScroll } from '../composables/usePageScroll'
+import {
+  disabledReasons, isModeEnabled, modeHint, resolveMode,
+  type LanguageSwitchMode,
+} from '../lib/languageSwitch'
 
 const message = useMessage()
 const jobsStore = useJobsStore()
@@ -40,6 +44,10 @@ interface ExportInfo {
   exports_dir: string
   has_shell: boolean
   legacy_no_backup: boolean
+  /** 游戏里有没有可注入内嵌语言按钮的设置界面 */
+  language_inline_available: boolean
+  /** 游戏是否自带语言切换按钮 */
+  language_native_switch: boolean
 }
 
 const info = ref<ExportInfo | null>(null)
@@ -47,6 +55,13 @@ const showMarkupDialog = ref(false)
 const showConflictsDialog = ref(false)
 /** macOS 项目导出带 .app 壳（默认带；无壳项目此值无意义） */
 const withShell = ref(true)
+/** 语言切换方式：default 只默认中文 / float 浮标 / inline 内嵌按钮 */
+const languageSwitch = ref<LanguageSwitchMode>('default')
+
+const languageHint = computed(() =>
+  info.value ? modeHint(languageSwitch.value, info.value) : '')
+const languageReasons = computed(() =>
+  info.value ? disabledReasons(info.value) : [])
 
 /** 未翻译条数（>0 时导出前弹确认提醒） */
 const untranslated = computed(() =>
@@ -55,6 +70,8 @@ const untranslated = computed(() =>
 async function load() {
   try {
     info.value = await api.get<ExportInfo>('/api/current/export/info')
+    // 当前选择在这个游戏里不可用（切换项目、刷新后）：退到可用项
+    languageSwitch.value = resolveMode(languageSwitch.value, info.value)
   } catch (e) {
     toastError(message, e)
   }
@@ -63,7 +80,7 @@ async function load() {
 async function startExport() {
   try {
     const data = await api.post<{ job_id: string }>('/api/current/export/game',
-      { shell: withShell.value })
+      { shell: withShell.value, language_switch: languageSwitch.value })
     jobsStore.track(data.job_id)
   } catch (e) {
     toastError(message, e)
@@ -116,6 +133,31 @@ usePageScroll(load)
     <n-text depth="3" style="font-size: 12px">
       导出为 {{ session.currentProject }}-translated.zip（与项目包同目录），解压即可运行
     </n-text>
+
+    <div v-if="info" class="lang-switch">
+      <n-space align="center" :size="12">
+        <n-text depth="3" style="font-size: 12px">语言切换方式</n-text>
+        <n-radio-group v-model:value="languageSwitch" size="small">
+          <n-radio-button value="default" :disabled="!isModeEnabled('default', info)">
+            默认中文
+          </n-radio-button>
+          <n-radio-button value="float" :disabled="!isModeEnabled('float', info)">
+            浮标
+          </n-radio-button>
+          <n-radio-button value="inline" :disabled="!isModeEnabled('inline', info)">
+            内嵌按钮
+          </n-radio-button>
+        </n-radio-group>
+      </n-space>
+      <div class="lang-switch__hints">
+        <n-text v-if="isModeEnabled(languageSwitch, info)" depth="3" style="font-size: 12px">
+          {{ languageHint }}
+        </n-text>
+        <n-text v-for="line in languageReasons" :key="line" depth="3" style="font-size: 12px">
+          {{ line }}
+        </n-text>
+      </div>
+    </div>
 
     <context-hint
       v-if="untranslated > 0"
@@ -199,3 +241,14 @@ usePageScroll(load)
     <override-conflicts-dialog v-model:show="showConflictsDialog" @changed="load" />
   </page-shell>
 </template>
+
+<style scoped>
+/* 与下方的未翻译提示等区块拉开距离，选项与说明自成一块 */
+.lang-switch { margin: 8px 0 14px; }
+.lang-switch__hints {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+</style>
