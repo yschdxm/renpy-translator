@@ -187,6 +187,83 @@ class RPAExtractor:
 
             return extracted
 
+    def read_entry(self, rpa_path: str, name: str) -> bytes | None:
+        """读取包内单个条目的字节；不存在、路径非法或索引无法解析时返回 None。"""
+        target = str(name).replace('\\', '/')
+        target_parts = Path(target)
+        if target_parts.is_absolute() or '..' in target_parts.parts:
+            return None
+
+        with open(rpa_path, 'rb') as f:
+            header = f.readline().decode('utf-8').strip()
+            version = header.split()[0]
+            if version not in self.supported_versions:
+                raise ValueError(f"不支持的RPA版本: {version}")
+
+            if version == 'RPA-3.0':
+                parts = header.split()
+                offset = int(parts[1], 16)
+                key = int(parts[2], 16) if len(parts) > 2 else 0
+            elif version == 'RPA-2.0':
+                offset = int(header.split()[1], 16)
+                key = 0
+            else:
+                offset = int(header.split()[1], 16)
+                key = 0
+
+            f.seek(offset)
+            index_data = f.read()
+
+            try:
+                index_data = zlib.decompress(index_data)
+            except Exception:
+                # 索引可能未压缩（老格式）：无 key 时按原样继续解析
+                if key:
+                    index_data = self._decrypt_index(index_data, key)
+                    try:
+                        index_data = zlib.decompress(index_data)
+                    except Exception:
+                        return None
+
+            try:
+                index = pickle.loads(index_data)
+            except Exception:
+                index = self._parse_index_simple(index_data)
+            if not isinstance(index, dict) or not index:
+                return None
+
+            file_info = None
+            for filename, info in index.items():
+                if isinstance(filename, bytes):
+                    filename = filename.decode('utf-8', 'replace')
+                if str(filename).replace('\\', '/') == target:
+                    file_info = info
+                    break
+            if file_info is None:
+                return None
+
+            if isinstance(file_info, (tuple, list)):
+                if len(file_info) == 1 and isinstance(file_info[0], (tuple, list)):
+                    file_info = file_info[0]
+                if len(file_info) < 2:
+                    return None
+                file_offset = file_info[0]
+                file_length = file_info[1]
+                prefix = file_info[2] if len(file_info) > 2 else b''
+                if isinstance(prefix, int):
+                    prefix = b''
+                if key:
+                    file_offset = file_offset ^ key
+                    file_length = file_length ^ key
+            else:
+                return None
+
+            f.seek(file_offset)
+            file_data = f.read(file_length)
+            if prefix:
+                file_data = prefix + file_data
+            return file_data
+
     def _decrypt_index(self, data: bytes, key: int) -> bytes:
         """解密索引数据"""
         # RPA-3.0使用简单的XOR加密
