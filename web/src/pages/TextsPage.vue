@@ -712,7 +712,7 @@ const columns = computed<DataTableColumns<Row>>(() => {
                 render: (r) => r.character || '旁白' })
   }
   cols.push({
-    title: '原文', key: 'original_text', ellipsis: { tooltip: true },
+    title: '原文', key: 'original_text',
     sorter: true, sortOrder: sortOrderOf('original_text'),
     render: (r) => h('span', { style: 'white-space: pre-wrap' }, r.original_text),
   })
