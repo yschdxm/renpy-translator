@@ -2,10 +2,14 @@
 /** 字体预览：把固定示例文字用指定字体渲染出来。
  *
  * 进入视口才加载字体（IntersectionObserver），列表里几十行不会同时请求。
- * 状态：未到视口 / 加载中 / 可预览 / 没有可预览的文件 / 浏览器无法预览该格式 / 加载失败。
+ * 状态：未到视口 / 加载中 / 可预览 / 没有可预览的文件 / 浏览器无法预览该格式 /
+ * 加载失败 / 不含中文字形（中文画成方框，只预览拉丁部分——浏览器会自动回退到
+ * 系统字体，游戏里没有回退，中文会显示为方框）。
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { PREVIEW_SAMPLE, loadFontFace } from '../composables/useFontFace'
+import {
+  CJK_PROBE, PREVIEW_CJK, PREVIEW_LATIN, PREVIEW_SAMPLE, hasGlyphs, loadFontFace,
+} from '../composables/useFontFace'
 
 const props = withDefaults(defineProps<{
   /** 字体文件的地址；为空表示没有可预览的字体 */
@@ -16,11 +20,12 @@ const props = withDefaults(defineProps<{
   size?: number
 }>(), { src: null, available: true, size: 20 })
 
-type Status = 'idle' | 'loading' | 'ready' | 'empty' | 'unsupported' | 'failed'
+type Status = 'idle' | 'loading' | 'ready' | 'empty' | 'unsupported' | 'failed' | 'no-cjk'
 
 const root = ref<HTMLElement | null>(null)
 const status = ref<Status>('idle')
 const family = ref('')
+const cjkChars = Array.from(PREVIEW_CJK)
 let visible = false
 let observer: IntersectionObserver | null = null
 
@@ -39,7 +44,7 @@ function start() {
     // 加载期间换了字体：旧字体的结果作废
     if (url !== props.src) return
     family.value = loaded
-    status.value = 'ready'
+    status.value = hasGlyphs(loaded, CJK_PROBE) ? 'ready' : 'no-cjk'
   }).catch(() => {
     if (url === props.src) status.value = 'failed'
   })
@@ -83,7 +88,17 @@ onBeforeUnmount(() => observer?.disconnect())
     <span v-else-if="status === 'unsupported'" class="font-preview__hint">
       浏览器无法预览该字体格式
     </span>
-    <span v-else class="font-preview__hint">字体加载失败，无法预览</span>
+    <span v-else-if="status === 'no-cjk'" class="font-preview__sample"
+          :style="{ fontFamily: `'${family}'` }">
+      <!-- 字体没有中文字形：中文按游戏里的实际效果画成方框，只预览拉丁部分 -->
+      <span v-for="(ch, i) in cjkChars" :key="i" class="font-preview__tofu"
+            :class="{ 'font-preview__tofu--space': ch === ' ' }" />
+      {{ PREVIEW_LATIN }}
+    </span>
+    <span v-if="status === 'no-cjk'" class="font-preview__hint font-preview__hint--warn">
+      该字体不含中文字形，中文会显示为方框
+    </span>
+    <span v-else-if="status === 'failed'" class="font-preview__hint">字体加载失败，无法预览</span>
   </div>
 </template>
 
@@ -92,6 +107,8 @@ onBeforeUnmount(() => observer?.disconnect())
   min-height: 34px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  column-gap: var(--rt-space-2);
   color: var(--rt-text1);
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -99,5 +116,21 @@ onBeforeUnmount(() => observer?.disconnect())
 .font-preview__hint {
   font-size: var(--rt-fs-xs);
   color: var(--rt-text3);
+}
+.font-preview__hint--warn { color: var(--rt-warning); }
+/* 缺字方框：与游戏里 .notdef 的空心矩形一致 */
+.font-preview__tofu {
+  display: inline-block;
+  width: 0.78em;
+  height: 0.92em;
+  margin-right: 0.14em;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  opacity: 0.7;
+  vertical-align: -0.1em;
+}
+.font-preview__tofu--space {
+  width: 0.3em;
+  border: none;
 }
 </style>

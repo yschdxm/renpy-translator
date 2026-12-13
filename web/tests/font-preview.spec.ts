@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import FontPreview from '../src/components/FontPreview.vue'
-import { PREVIEW_SAMPLE, fontFamilyFor, loadFontFace } from '../src/composables/useFontFace'
+import {
+  CJK_PROBE, PREVIEW_SAMPLE, fontFamilyFor, hasGlyphs, loadFontFace,
+} from '../src/composables/useFontFace'
 
 class FakeFontFace {
   static instances: FakeFontFace[] = []
@@ -107,5 +109,61 @@ describe('FontPreview 字体预览', () => {
     await flushPromises()
     expect(w.find('.font-preview__sample').attributes('style'))
       .toContain(fontFamilyFor('/api/fonts/two.ttf'))
+  })
+})
+
+/** 画布打桩：有字形的字体配三种回退字体画出来一致；
+ *  缺字时回退到的系统字体不同，像素不同 */
+function stubCanvas(missing: Set<string>) {
+  const saved = HTMLCanvasElement.prototype.getContext
+  HTMLCanvasElement.prototype.getContext = function () {
+    const ctx = {
+      font: '',
+      textBaseline: '',
+      clearRect() { /* noop */ },
+      fillText() { /* noop */ },
+      getImageData(_x: number, _y: number, w: number, _h: number) {
+        const fallback = /,\s*(serif|sans-serif|monospace)$/.exec(ctx.font)?.[1] ?? ''
+        const lacks = [...missing].some((f) => ctx.font.includes(`"${f}"`))
+        return { data: new Uint8ClampedArray(w * 4).fill(lacks ? fallback.length : 0) }
+      },
+    }
+    return ctx
+  } as unknown as typeof HTMLCanvasElement.prototype.getContext
+  return () => { HTMLCanvasElement.prototype.getContext = saved }
+}
+
+describe('中文字形判定', () => {
+  it('字体自己有字形时三次回退画出来一致', () => {
+    const restore = stubCanvas(new Set())
+    expect(hasGlyphs('rt-font-preview-x', CJK_PROBE)).toBe(true)
+    restore()
+  })
+
+  it('缺字时回退字体不同，判定为没有中文字形', () => {
+    const restore = stubCanvas(new Set(['rt-font-preview-x']))
+    expect(hasGlyphs('rt-font-preview-x', CJK_PROBE)).toBe(false)
+    expect(hasGlyphs('rt-font-preview-y', CJK_PROBE)).toBe(true)
+    restore()
+  })
+
+  it('画布不可用时不拦预览', () => {
+    expect(hasGlyphs('rt-font-preview-x', CJK_PROBE)).toBe(true)
+  })
+
+  it('不含中文字形的字体：中文画成方框，只预览拉丁部分', async () => {
+    const url = '/api/fonts/latin-only.ttf'
+    const restore = stubCanvas(new Set([fontFamilyFor(url)]))
+    const w = mount(FontPreview, { props: { src: url } })
+    await flushPromises()
+    const sample = w.find('.font-preview__sample')
+    expect(sample.exists()).toBe(true)
+    // 拉丁部分照常预览，中文不出现
+    expect(sample.text()).toContain('AaBb 0123')
+    expect(sample.text()).not.toMatch(/[一-鿿]/)
+    // 八个汉字各一个方框（中间空格不画框）
+    expect(sample.findAll('.font-preview__tofu:not(.font-preview__tofu--space)')).toHaveLength(8)
+    expect(w.text()).toContain('不含中文字形')
+    restore()
   })
 })
