@@ -65,10 +65,19 @@ function softwareFontUrl(name: string): string | null {
   return name ? `/api/fonts/${encodeURIComponent(name)}/file` : null
 }
 
+/** 浏览器解析不了字体时改用的引擎渲染预览图 */
+function softwarePreviewUrl(name: string): string | null {
+  return name ? `/api/fonts/${encodeURIComponent(name)}/preview` : null
+}
+
 function detectedFontUrl(font: DetectedFont): string | null {
   return font.preview
     ? `/api/current/fonts/file?id=${encodeURIComponent(font.id)}`
     : null
+}
+
+function detectedPreviewUrl(font: DetectedFont): string {
+  return `/api/current/fonts/preview?id=${encodeURIComponent(font.id)}`
 }
 
 function apply(cfg: FontConfig) {
@@ -118,10 +127,18 @@ function optionsFor(): { label: string; value: string }[] {
 
 const rowOptions = computed(optionsFor)
 
-function replacementUrl(id: string): string | null {
+function replacementName(id: string): string {
   const choice = choices.value[id] ?? CHOICE_DEFAULT
-  if (choice === CHOICE_KEEP) return null
-  return softwareFontUrl(choice === CHOICE_DEFAULT ? defaultFont.value : choice)
+  if (choice === CHOICE_KEEP) return ''
+  return choice === CHOICE_DEFAULT ? defaultFont.value : choice
+}
+
+function replacementUrl(id: string): string | null {
+  return softwareFontUrl(replacementName(id))
+}
+
+function replacementPreviewUrl(id: string): string | null {
+  return softwarePreviewUrl(replacementName(id))
 }
 
 function isKept(id: string): boolean {
@@ -185,7 +202,8 @@ onActivated(() => {
           </n-text>
           <n-select v-model:value="defaultFont" :options="softwareOptions"
                     placeholder="软件内没有字体" style="width: min(360px, 100%)" />
-          <font-preview v-if="defaultFont" :src="softwareFontUrl(defaultFont)" />
+          <font-preview v-if="defaultFont" :src="softwareFontUrl(defaultFont)"
+                        :fallback-src="softwarePreviewUrl(defaultFont)" />
         </n-space>
       </n-card>
 
@@ -213,12 +231,14 @@ onActivated(() => {
               <n-text v-if="f.path !== f.name" depth="3" class="font-row__path"
                       :title="f.path">{{ f.path }}</n-text>
             </div>
-            <font-preview :src="detectedFontUrl(f)" :available="f.preview" />
+            <font-preview :src="detectedFontUrl(f)" :available="f.preview"
+                          :fallback-src="detectedPreviewUrl(f)" />
             <n-select v-model:value="choices[f.id]" :options="rowOptions" size="small" />
             <n-text v-if="isKept(f.id)" depth="3" style="font-size: 12px">
               保持游戏原字体
             </n-text>
-            <font-preview v-else :src="replacementUrl(f.id)" />
+            <font-preview v-else :src="replacementUrl(f.id)"
+                          :fallback-src="replacementPreviewUrl(f.id)" />
           </div>
         </div>
       </n-card>

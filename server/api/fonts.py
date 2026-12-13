@@ -8,7 +8,7 @@ import sqlite3
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from ..deps import get_state
 from ..errors import ApiError
@@ -19,6 +19,10 @@ router = APIRouter(prefix='/fonts', tags=['fonts'])
 FONT_MEDIA = {'.ttf': 'font/ttf', '.otf': 'font/otf',
               '.ttc': 'font/collection'}
 MAX_FONT_BYTES = 200 * 1024 * 1024
+# 预览用的固定示例文字（与前端 useFontFace.ts 的 PREVIEW_SAMPLE 保持一致）
+PREVIEW_SAMPLE = '天地玄黄 宇宙洪荒 AaBb 0123'
+PREVIEW_TEXT_MAX = 200
+PREVIEW_SIZE = 40
 
 
 class FontError(Exception):
@@ -150,6 +154,35 @@ def _write_font(target: Path, data: bytes):
     target.write_bytes(data)
 
 
+def render_font_preview(data: bytes, text: str = PREVIEW_SAMPLE) -> bytes:
+    """用 FreeType 把示例文字画成 PNG，返回 PNG 字节。
+
+    浏览器内置的字体解析比游戏引擎严格（表未对齐、字符映射表不规范等都会被
+    拒绝），这类字体在页面上加载失败。预览改由这里用游戏引擎同款的 FreeType
+    渲染，字体文件本身不动；缺字时画出的就是游戏里的 .notdef 方框。
+    """
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    text = (text or PREVIEW_SAMPLE)[:PREVIEW_TEXT_MAX]
+    try:
+        # .ttc 取第一个字体；BytesIO 让 rpa 里的字体也能直接渲染
+        font = ImageFont.truetype(io.BytesIO(data), PREVIEW_SIZE)
+        left, top, right, bottom = font.getbbox(text)
+    except OSError as e:
+        raise FontError(422, 'FONT_UNRENDERABLE', f'无法渲染该字体: {e}')
+    width = max(1, right - left) + 8
+    height = int(PREVIEW_SIZE * 1.6)
+    img = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    y = (height - (bottom - top)) // 2 - top
+    draw.text((4 - left, y), text, font=font, fill=(0, 0, 0, 255))
+    buf = io.BytesIO()
+    img.save(buf, 'PNG')
+    return buf.getvalue()
+
+
 @router.get('')
 async def list_fonts(state: AppState = Depends(get_state)):
     from rt_home import home
@@ -195,3 +228,22 @@ async def font_file(name: str, state: AppState = Depends(get_state)):
     return FileResponse(
         p, media_type=FONT_MEDIA.get(p.suffix.lower(),
                                      'application/octet-stream'))
+
+
+@router.get('/{name}/preview')
+async def font_preview(name: str, text: str = PREVIEW_SAMPLE,
+                       state: AppState = Depends(get_state)):
+    """引擎渲染的预览图：浏览器解析不了的字体靠它出预览"""
+    p = await state.run_sync(find_font_file, name)
+    if p is None:
+        raise ApiError(404, 'FONT_NOT_FOUND', f'字体不存在: {name}')
+
+    def _render():
+        return render_font_preview(p.read_bytes(), text)
+
+    try:
+        png = await state.run_sync(_render)
+    except FontError as e:
+        raise ApiError(e.status, e.code, e.message)
+    return Response(content=png, media_type='image/png',
+                    headers={'Cache-Control': 'no-store'})

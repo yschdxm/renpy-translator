@@ -173,3 +173,38 @@ def test_routes_get_put_and_file(tmp_path, db, monkeypatch):
         # 只接受检测结果里的 id，路径形式的输入一律 404
         assert client.get('/api/current/fonts/file', params={
             'id': 'file:../../secret.ttf'}).status_code == 404
+
+
+def _any_system_font():
+    for p in (r'C:\Windows\Fonts\arial.ttf',
+              '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+              '/System/Library/Fonts/Supplemental/Arial.ttf'):
+        if Path(p).is_file():
+            return Path(p)
+    return None
+
+
+def test_preview_route_renders_detected_font(tmp_path, db, monkeypatch):
+    font = _any_system_font()
+    if font is None:
+        pytest.skip('没有可用的系统字体')
+
+    with _client(tmp_path, db, monkeypatch) as client:
+        root = tmp_path / 'proj' / 'game'
+        (root / 'game' / 'Interface' / 'Fonts' / 'A.TTF').write_bytes(
+            font.read_bytes())
+
+        r = client.get('/api/current/fonts/preview',
+                       params={'id': 'file:Interface/Fonts/A.TTF'})
+        assert r.status_code == 200
+        assert r.headers['content-type'] == 'image/png'
+        assert r.content[:8] == b'\x89PNG\r\n\x1a\n'
+
+        # 不是字体文件的内容渲染不出来
+        bad = client.get('/api/current/fonts/preview',
+                         params={'id': 'file:Interface/Fonts/C.TTC'})
+        assert bad.status_code == 422
+        assert bad.json()['error']['code'] == 'FONT_UNRENDERABLE'
+        # 只接受检测结果里的 id
+        assert client.get('/api/current/fonts/preview', params={
+            'id': 'file:../../secret.ttf'}).status_code == 404

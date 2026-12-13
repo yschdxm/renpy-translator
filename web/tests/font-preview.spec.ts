@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import FontPreview from '../src/components/FontPreview.vue'
 import {
@@ -132,6 +132,71 @@ function stubCanvas(missing: Set<string>) {
   } as unknown as typeof HTMLCanvasElement.prototype.getContext
   return () => { HTMLCanvasElement.prototype.getContext = saved }
 }
+
+describe('引擎渲染兜底', () => {
+  const RealImage = globalThis.Image
+
+  class FakeImage {
+    static fail = false
+    onload: (() => void) | null = null
+    onerror: (() => void) | null = null
+    set src(_v: string) {
+      Promise.resolve().then(() => {
+        if (FakeImage.fail) this.onerror?.()
+        else this.onload?.()
+      })
+    }
+  }
+
+  beforeEach(() => {
+    FakeImage.fail = false
+    ;(globalThis as unknown as { Image: unknown }).Image = FakeImage
+  })
+  afterEach(() => {
+    ;(globalThis as unknown as { Image: unknown }).Image = RealImage
+  })
+
+  it('浏览器解析失败时改用引擎渲染的预览图', async () => {
+    FakeFontFace.fail = true
+    const w = mount(FontPreview, {
+      props: { src: '/api/fonts/odd.ttf', fallbackSrc: '/api/fonts/odd.ttf/preview' },
+    })
+    await flushPromises()
+    const img = w.find('img.font-preview__image')
+    expect(img.exists()).toBe(true)
+    expect(img.attributes('src')).toBe('/api/fonts/odd.ttf/preview')
+    expect(w.text()).not.toContain('加载失败')
+  })
+
+  it('兜底图也取不到时说明加载失败', async () => {
+    FakeFontFace.fail = true
+    FakeImage.fail = true
+    const w = mount(FontPreview, {
+      props: { src: '/api/fonts/odd.ttf', fallbackSrc: '/api/fonts/odd.ttf/preview' },
+    })
+    await flushPromises()
+    expect(w.text()).toContain('加载失败')
+  })
+
+  it('浏览器无法预览的格式（如 .ttc）直接走引擎渲染', async () => {
+    const w = mount(FontPreview, {
+      props: {
+        src: '/api/fonts/c.ttc/file', available: false,
+        fallbackSrc: '/api/fonts/c.ttc/preview',
+      },
+    })
+    await flushPromises()
+    expect(w.find('img.font-preview__image').exists()).toBe(true)
+    expect(FakeFontFace.instances.length).toBe(0)
+  })
+
+  it('没有兜底地址时保持原来的失败提示', async () => {
+    FakeFontFace.fail = true
+    const w = mount(FontPreview, { props: { src: '/api/fonts/odd.ttf' } })
+    await flushPromises()
+    expect(w.text()).toContain('加载失败')
+  })
+})
 
 describe('中文字形判定', () => {
   it('字体自己有字形时三次回退画出来一致', () => {

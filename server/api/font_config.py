@@ -16,7 +16,8 @@ from pydantic import BaseModel
 from ..deps import require_project
 from ..errors import ApiError
 from ..state import AppState
-from .fonts import FONT_MEDIA, list_font_entries
+from .fonts import (FONT_MEDIA, PREVIEW_SAMPLE, FontError, list_font_entries,
+                    render_font_preview)
 
 router = APIRouter(prefix='/current/fonts', tags=['fonts'])
 
@@ -159,3 +160,33 @@ async def font_file(id: str, state: AppState = Depends(require_project)):
     media = FONT_MEDIA.get(Path(font.name).suffix.lower(),
                            'application/octet-stream')
     return Response(content=data, media_type=media)
+
+
+@router.get('/preview')
+async def font_preview(id: str, text: str = PREVIEW_SAMPLE,
+                       state: AppState = Depends(require_project)):
+    """检测到的某个字体的引擎渲染预览图：浏览器解析不了的字体靠它出预览"""
+    from services.game_fonts import detect_game_fonts, read_font_bytes
+
+    game_root = _game_root(state)
+
+    def _render():
+        # 只按检测结果里的 id 精确匹配，不接受任何路径形式的输入
+        for f in detect_game_fonts(game_root):
+            if f.id == id:
+                data = read_font_bytes(game_root, f)
+                if data is None:
+                    return None
+                return render_font_preview(data, text)
+        return None
+
+    try:
+        png = await state.run_sync(_render)
+    except FontConfigError as e:
+        raise ApiError(400, e.code, e.message)
+    except FontError as e:
+        raise ApiError(e.status, e.code, e.message)
+    if png is None:
+        raise ApiError(404, 'FONT_NOT_FOUND', f'未找到该字体的文件: {id}')
+    return Response(content=png, media_type='image/png',
+                    headers={'Cache-Control': 'no-store'})
