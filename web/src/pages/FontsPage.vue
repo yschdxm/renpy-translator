@@ -15,7 +15,7 @@ import { renderIcon } from '../components/icons'
 import FontPreview from '../components/FontPreview.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
-import { formatFontSize } from '../lib/fontConfig'
+import { formatFontSize, isFontFile } from '../lib/fontConfig'
 
 interface FontEntry {
   name: string
@@ -59,11 +59,7 @@ function pickFiles() {
   fileInput.value?.click()
 }
 
-async function onFiles(e: Event) {
-  const input = e.target as HTMLInputElement
-  const files = Array.from(input.files || [])
-  input.value = ''
-  if (!files.length) return
+async function uploadFiles(files: File[]) {
   uploading.value = true
   let added = 0
   try {
@@ -83,6 +79,59 @@ async function onFiles(e: Event) {
     uploading.value = false
     await refresh()
   }
+}
+
+function onFiles(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = Array.from(input.files || [])
+  input.value = ''
+  if (files.length) void uploadFiles(files)
+}
+
+// ---- 拖拽导入：把文件从资源管理器拖到页面任意位置 ----
+
+const dragging = ref(false)
+let dragDepth = 0
+
+function carriesFiles(e: DragEvent): boolean {
+  return Array.from(e.dataTransfer?.types || []).includes('Files')
+}
+
+function onDragEnter(e: DragEvent) {
+  if (!carriesFiles(e)) return
+  e.preventDefault()
+  dragDepth++
+  dragging.value = true
+}
+
+function onDragOver(e: DragEvent) {
+  if (!carriesFiles(e)) return
+  // 不阻止默认行为，浏览器会直接打开被拖进来的文件
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'
+}
+
+function onDragLeave(e: DragEvent) {
+  if (!carriesFiles(e)) return
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (!dragDepth) dragging.value = false
+}
+
+function onDrop(e: DragEvent) {
+  if (!carriesFiles(e)) return
+  e.preventDefault()
+  dragDepth = 0
+  dragging.value = false
+  const all = Array.from(e.dataTransfer?.files || [])
+  const fonts = all.filter((f) => isFontFile(f.name))
+  if (!fonts.length) {
+    message.warning('只支持 .ttf、.otf、.ttc 字体文件')
+    return
+  }
+  if (fonts.length < all.length) {
+    message.warning(`已忽略 ${all.length - fonts.length} 个非字体文件`)
+  }
+  void uploadFiles(fonts)
 }
 
 async function remove(name: string, force = false) {
@@ -109,7 +158,10 @@ onActivated(refresh)
 </script>
 
 <template>
-  <page-shell>
+  <page-shell
+    @dragenter="onDragEnter" @dragover="onDragOver"
+    @dragleave="onDragLeave" @drop="onDrop"
+  >
     <template #head>
       <page-header title="软件内字体" help-section="17">
         <template #actions>
@@ -119,7 +171,9 @@ onActivated(refresh)
       </page-header>
     </template>
 
-    <div class="page-narrow">
+    <div class="fonts-page">
+      <div v-if="dragging" class="fonts-page__drop">松开鼠标添加字体</div>
+      <div class="page-narrow">
       <n-card size="small" style="margin-bottom: 16px">
         <n-space vertical :size="8">
           <n-text depth="3" style="font-size: 12px">
@@ -131,7 +185,7 @@ onActivated(refresh)
               添加字体
             </n-button>
             <n-text depth="3" style="font-size: 12px">
-              支持 .ttf、.otf、.ttc 格式，可一次选择多个文件
+              支持 .ttf、.otf、.ttc 格式，可一次选择多个文件，也可以把文件直接拖进页面
             </n-text>
             <input ref="fileInput" type="file" accept=".ttf,.otf,.ttc" multiple
                    class="font-file-input" @change="onFiles" />
@@ -174,10 +228,12 @@ onActivated(refresh)
               <n-text v-else depth="3" style="font-size: 12px">程序目录的字体不能删除</n-text>
             </div>
             <font-preview :src="`/api/fonts/${encodeURIComponent(f.name)}/file`"
-                          :available="f.format !== 'ttc'" />
+                          :available="f.format !== 'ttc'"
+                          :fallback-src="`/api/fonts/${encodeURIComponent(f.name)}/preview`" />
           </n-card>
         </div>
       </n-spin>
+      </div>
     </div>
 
     <n-modal :show="!!inUse" preset="card" title="该字体正在被项目使用"
@@ -199,6 +255,22 @@ onActivated(refresh)
 
 <style scoped>
 .font-file-input { display: none; }
+.fonts-page { position: relative; min-height: 100%; }
+/* 拖拽提示盖住整页内容区，不拦截鼠标事件（拖放由页面骨架接收） */
+.fonts-page__drop {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--rt-primary);
+  border-radius: 8px;
+  background: var(--rt-surfaceActive);
+  color: var(--rt-primary);
+  font-size: var(--rt-fs-lg);
+  pointer-events: none;
+}
 .font-list {
   display: flex;
   flex-direction: column;

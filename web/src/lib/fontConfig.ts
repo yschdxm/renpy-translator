@@ -38,3 +38,8 @@ export function formatFontSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
+
+/** 是不是字体文件（按扩展名判断，拖拽导入时用） */
+export function isFontFile(name: string): boolean {
+  return /\.(ttf|otf|ttc)$/i.test(name)
+}

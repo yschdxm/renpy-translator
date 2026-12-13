@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CHOICE_DEFAULT, CHOICE_KEEP, choiceOf, formatFontSize, replacementsOf,
+  CHOICE_DEFAULT, CHOICE_KEEP, choiceOf, formatFontSize, isFontFile, replacementsOf,
 } from '../src/lib/fontConfig'
 
 describe('字体配置页的替换关系映射', () => {
@@ -40,5 +40,18 @@ describe('字体大小显示', () => {
     expect(formatFontSize(512)).toBe('512 B')
     expect(formatFontSize(2048)).toBe('2.0 KB')
     expect(formatFontSize(5 * 1024 * 1024)).toBe('5.0 MB')
+  })
+})
+
+describe('拖拽导入的字体文件判定', () => {
+  it('只认 .ttf、.otf、.ttc，扩展名不分大小写', () => {
+    expect(isFontFile('a.ttf')).toBe(true)
+    expect(isFontFile('A.TTF')).toBe(true)
+    expect(isFontFile('b.otf')).toBe(true)
+    expect(isFontFile('c.ttc')).toBe(true)
+    expect(isFontFile('d.txt')).toBe(false)
+    expect(isFontFile('e.ttf.exe')).toBe(false)
+    expect(isFontFile('ttf')).toBe(false)
+    expect(isFontFile('')).toBe(false)
   })
 })
