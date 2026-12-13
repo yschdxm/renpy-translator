@@ -1,8 +1,9 @@
 <script setup lang="ts">
-/** 候选处源码查看：前后 6 行，目标行底色 + 候选字面量高亮 */
+/** 候选处源码查看：前后 6 行，语法着色 + 目标行底色 + 候选字面量高亮 */
 import { onMounted, ref } from 'vue'
 import { NSpin } from 'naive-ui'
 import { api, errorText } from '../api/client'
+import { highlightCode } from '../lib/codeHighlight'
 
 const props = defineProps<{ file: string; line: number; literal: string }>()
 
@@ -24,34 +25,73 @@ onMounted(async () => {
   }
 })
 
-/** 把目标行拆成 [前, 高亮, 后]（literal 含引号，原样匹配） */
-function segments(text: string, isTarget: boolean): Array<{ text: string; mark: boolean }> {
-  if (!isTarget || !props.literal) return [{ text, mark: false }]
-  const idx = text.indexOf(props.literal)
-  if (idx === -1) return [{ text, mark: false }]
-  return [
-    { text: text.slice(0, idx), mark: false },
-    { text: props.literal, mark: true },
-    { text: text.slice(idx + props.literal.length), mark: false },
-  ].filter((s) => s.text)
+/** 目标行额外标出候选字面量，其余行只着色 */
+function lineHtml(l: SnippetLine): string {
+  return highlightCode(l.text, l.is_target ? props.literal : '')
 }
 </script>
 
 <template>
-  <div style="margin: 6px 0 6px 24px; background: var(--rt-surface0); border-radius: 6px; padding: 8px; font-family: monospace; font-size: 12px">
+  <div class="code-snippet">
     <n-spin v-if="loading" size="small" />
     <div v-else-if="error" class="rt-error">{{ error }}</div>
-    <div v-else>
+    <div v-else class="code-snippet__lines">
       <div
         v-for="l in lines" :key="l.no"
-        :class="l.is_target ? '' : 'rt-t3'" :style="l.is_target ? 'background: var(--rt-warningBg); padding: 0 4px' : 'padding: 0 4px'"
+        class="code-snippet__line"
+        :class="{ 'code-snippet__line--target': l.is_target }"
       >
-        <span class="rt-t3" style="margin-right: 8px">{{ l.no }}</span>
-        <span
-          v-for="(seg, i) in segments(l.text, l.is_target)" :key="i"
-          :class="seg.mark ? 'rt-markfg' : ''" :style="seg.mark ? 'background: var(--rt-mark); border-radius: 2px' : ''"
-        >{{ seg.text }}</span>
+        <span class="code-snippet__no">{{ l.no }}</span>
+        <!-- highlightCode 的输出已转义，可直接当 HTML 插入 -->
+        <span class="code-snippet__code" v-html="lineHtml(l)" />
       </div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.code-snippet {
+  margin: 6px 0 6px 24px;
+  background: var(--rt-surface0);
+  border: 1px solid var(--rt-border);
+  border-radius: 6px;
+  padding: 8px;
+  font-family: var(--rt-font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+.code-snippet__line {
+  display: flex;
+  padding: 0 4px;
+}
+.code-snippet__line--target { background: var(--rt-warningBg); }
+.code-snippet__no {
+  flex: none;
+  min-width: 3ch;
+  margin-right: 12px;
+  text-align: right;
+  color: var(--rt-text3);
+  user-select: none;
+}
+/* 代码保留原始缩进与连续空格 */
+.code-snippet__code { white-space: pre; }
+/* v-html 插入的节点没有作用域属性，这两条选择器必须用 :deep */
+.code-snippet__code :deep(.code-snippet__mark) {
+  background: var(--rt-mark);
+  color: var(--rt-markFg);
+  border-radius: 2px;
+}
+.code-snippet__code :deep(.hljs-keyword) { color: var(--rt-syntaxKeyword); }
+.code-snippet__code :deep(.hljs-string) { color: var(--rt-syntaxString); }
+.code-snippet__code :deep(.hljs-number),
+.code-snippet__code :deep(.hljs-literal) { color: var(--rt-syntaxNumber); }
+.code-snippet__code :deep(.hljs-title),
+.code-snippet__code :deep(.hljs-built_in),
+.code-snippet__code :deep(.hljs-type) { color: var(--rt-syntaxFunc); }
+.code-snippet__code :deep(.hljs-comment),
+.code-snippet__code :deep(.hljs-meta) {
+  color: var(--rt-text3);
+  font-style: italic;
+}
+</style>

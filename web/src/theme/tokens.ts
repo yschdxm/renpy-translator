@@ -57,6 +57,11 @@ export interface Palette {
   /** 行内标记高亮（diff/mark 底色） */
   mark: string
   markFg: string
+  /** 源码着色的语法色 */
+  syntaxKeyword: string
+  syntaxString: string
+  syntaxNumber: string
+  syntaxFunc: string
   /** 模态遮罩 */
   overlay: string
   shadowSm: string
@@ -98,6 +103,10 @@ export const dark: Palette = {
   focus: 'rgba(88, 166, 255, 0.45)',
   mark: '#ffca28',
   markFg: '#000000',
+  syntaxKeyword: '#ff7b72',
+  syntaxString: '#a5d6ff',
+  syntaxNumber: '#79c0ff',
+  syntaxFunc: '#d2a8ff',
   overlay: 'rgba(0, 0, 0, 0.55)',
   shadowSm: '0 1px 2px rgba(0, 0, 0, 0.35)',
   shadowMd: '0 8px 24px rgba(0, 0, 0, 0.45)',
@@ -138,6 +147,10 @@ export const light: Palette = {
   focus: 'rgba(9, 105, 218, 0.40)',
   mark: '#ffe58a',
   markFg: '#1b1f26',
+  syntaxKeyword: '#cf222e',
+  syntaxString: '#0a3069',
+  syntaxNumber: '#0550ae',
+  syntaxFunc: '#8250df',
   overlay: 'rgba(15, 23, 42, 0.45)',
   shadowSm: '0 1px 2px rgba(15, 23, 42, 0.06)',
   shadowMd: '0 8px 24px rgba(15, 23, 42, 0.10)',
