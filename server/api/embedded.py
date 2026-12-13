@@ -49,6 +49,22 @@ def _row_payload(r: dict) -> dict:
     }
 
 
+def _rows_payload(rows: list) -> list:
+    """复核界面的行数据：同一个库行 id 只出一次。
+
+    同一行里同一字面量出现多次时（如 affinity['Diego'] = affinity['Diego'] + 1），
+    扫描会产出多个候选，合并入库后是同一行（各自保留位置供后续包裹用）。
+    两条都发给前端会让同一条重复显示，勾选、理由、源码按钮全部联动。
+    """
+    out, seen = [], set()
+    for r in rows:
+        if r['id'] in seen:
+            continue
+        seen.add(r['id'])
+        out.append(_row_payload(r))
+    return out
+
+
 async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
     """内嵌文本提取全管线任务（state 可为 AppState 或项目运行时）：
     扫描→AI预筛(可跳过)→ask 复核(重判循环)→标记→SDK→入库"""
@@ -76,12 +92,12 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
                 rows,
                 on_progress=lambda phase, done, total: job.emit_progress(
                     done / max(total, 1) * 0.9,
-                    f'{prescreen_label}（{phase}）... ({done}/{total})'),
+                    f'{prescreen_label}（{phase}）... ({int(done)}/{total})'),
                 cancel_event=job.cancel_event,
                 skip_ai_prescreen=skip_ai_prescreen)
 
             answer = await job.ask('embedded_review', {
-                'rows': [_row_payload(r) for r in rows],
+                'rows': _rows_payload(rows),
                 'ai_prescreen_run': not skip_ai_prescreen,
             })
             action = answer.get('action')
@@ -102,7 +118,7 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
                     target,
                     on_progress=lambda phase, done, total: job.emit_progress(
                         done / max(total, 1) * 0.9,
-                        f'正在灰区复核（{phase}）... ({done}/{total})'),
+                        f'正在灰区复核（{phase}）... ({int(done)}/{total})'),
                     cancel_event=job.cancel_event)
                 continue
             if action == 'refine_all':
@@ -112,7 +128,7 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
                     target,
                     on_progress=lambda phase, done, total: job.emit_progress(
                         done / max(total, 1) * 0.9,
-                        f'正在 AI 精判（{phase}）... ({done}/{total})'),
+                        f'正在 AI 精判（{phase}）... ({int(done)}/{total})'),
                     cancel_event=job.cancel_event)
                 continue
             if action == 'cancel':

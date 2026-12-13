@@ -130,7 +130,8 @@ class EmbeddedPipeline:
             return
 
         screener = AIScreener(self.translator, str(self.base_dir), self.logger)
-        progress = {'phase': '粗筛', 'done': 0, 'total': len(undecided),
+        # 第一个阶段就是规则分流；初值与它一致，免得首轮轮询显示成「粗筛」
+        progress = {'phase': '规则分流', 'done': 0, 'total': len(undecided),
                     'finished': False}
         targets = [r['candidate'] for r in undecided]
         screen_task = loop.run_in_executor(
@@ -146,6 +147,10 @@ class EmbeddedPipeline:
                     on_progress(progress['phase'], progress['done'], progress['total'])
                 await asyncio.sleep(0.5)
             await screen_task
+            # 收尾补一条满进度：进入人工复核时界面停在「全部处理完」而不是最后一轮轮询的旧值
+            if on_progress:
+                on_progress(progress['phase'], progress['total'],
+                            progress['total'])
         finally:
             screener.close()
 

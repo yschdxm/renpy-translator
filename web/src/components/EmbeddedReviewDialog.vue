@@ -240,7 +240,7 @@ function truncate(s: string, n: number): string {
       「表」仅写入翻译表，不修改游戏代码；「包」为原文添加翻译函数，适用于拼接或格式化生成的文本；「模板」将拼接文本改写为固定模板，在导出时替换。部分数据在游戏启动时求值，运行中切换语言不会更新，需在开局选定语言或重启游戏后生效。
     </div>
 
-    <div class="modal-scroll">
+    <div class="embedded-review__list">
       <div v-for="r in pagedRows" :key="r.id" style="padding: 3px 0; border-bottom: 1px solid var(--rt-border)">
         <n-space align="center" :wrap="false" size="small">
           <n-checkbox
@@ -303,7 +303,7 @@ function truncate(s: string, n: number): string {
       size="small" style="margin-top: 6px; justify-content: center"
     />
 
-    <n-space justify="end" style="margin-top: 10px">
+    <n-space justify="end" class="embedded-review__actions">
       <n-button size="small" :disabled="answering" @click="answer({ action: 'cancel' })">取消</n-button>
       <n-button
         size="small" type="warning" :disabled="answering || !filteredRows.length || !session.hasTranslator"
@@ -325,3 +325,17 @@ function truncate(s: string, n: number): string {
     </n-space>
   </div>
 </template>
+
+<style scoped>
+/* 列表不自滚：所在的任务对话框限高后，内容区是唯一滚动区。
+   底部操作按钮吸底，长列表滚动时始终可见。 */
+.embedded-review__list { min-width: 0; }
+.embedded-review__actions {
+  position: sticky;
+  bottom: 0;
+  margin-top: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--rt-border);
+  background: var(--rt-surface1);
+}
+</style>

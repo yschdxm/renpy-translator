@@ -163,10 +163,12 @@ class AIScreener:
         """规则分流：确定 keep/drop 的直接写回，返回需交 AI 的候选"""
         from usage_rules import KEEP, DROP, RULE_REASON_PREFIX, UsageAnalyzer
         progress.update(phase='规则分流', done=0, total=len(candidates))
-        # 复用源码缓存，不再全树重读；留存实例供精审 trace_symbol 工具复用
+        # 复用源码缓存，不再全树重读；留存实例供精审 trace_symbol 工具复用。
+        # 分流可能跑几分钟：把进度回调接进共享进度字典，界面进度条才动
         self._analyzer = UsageAnalyzer(str(self.game_root),
                                        files=self._tree.as_dict())
-        self._analyzer.classify_all(candidates)
+        self._analyzer.classify_all(
+            candidates, on_step=lambda done, _total: progress.update(done=done))
         progress['done'] = len(candidates)
 
         targets = []

@@ -66,8 +66,57 @@ def test_static_only_zero_ai_calls(tmp_path):
     assert hello.ai_reason.startswith('规则: ')
 
 
-# ---- 管线：无翻译器纯扫描可用，AI 动作各自门禁 ----
+def test_static_screen_forwards_progress(tmp_path, monkeypatch):
+    """规则分流把进度回调接进共享进度字典，界面进度条才能动"""
+    from ai_screener import AIScreener
+    from usage_rules import UsageAnalyzer
+    root = _mk_project(tmp_path)
+    candidates = find_candidates(str(root))
+    captured = {}
+    real = UsageAnalyzer.classify_all
 
+    def spy(self, cands, on_step=None):
+        captured['on_step'] = on_step
+        return real(self, cands)
+
+    monkeypatch.setattr(UsageAnalyzer, 'classify_all', spy)
+    s = AIScreener(None, str(root))
+    progress = {'phase': '', 'done': 0, 'total': 0, 'finished': False}
+    try:
+        s._static_screen(candidates, progress)
+    finally:
+        s.close()
+
+    assert captured['on_step'] is not None
+    captured['on_step'](3, 10)
+    assert progress['done'] == 3
+    assert progress['total'] == len(candidates)
+    assert progress['phase'] == '规则分流'
+
+
+def test_rows_payload_dedupes_same_row_id():
+    """同一行里同一字面量出现两次：合并后是同一个库行 id，
+    发给复核界面的数据里只能有一条，否则界面重复显示且按钮联动"""
+    from server.api.embedded import _rows_payload
+    c1 = Candidate(file='a.rpy', rel_file='a.rpy', line=1, col_start=10,
+                   col_end=17, raw='"Diego"', text='Diego', kind='python',
+                   hint='脚本文本', confidence='low')
+    c2 = Candidate(file='a.rpy', rel_file='a.rpy', line=1, col_start=30,
+                   col_end=37, raw='"Diego"', text='Diego', kind='python',
+                   hint='脚本文本', confidence='low')
+    rows = [
+        {'id': 7, 'candidate': c1, 'ai_keep': 1, 'ai_reason': '界面文本',
+         'status': 'pending'},
+        {'id': 7, 'candidate': c2, 'ai_keep': 1, 'ai_reason': '界面文本',
+         'status': 'pending'},
+        {'id': 8, 'candidate': c1, 'ai_keep': -1, 'ai_reason': '',
+         'status': 'pending'},
+    ]
+    payload = _rows_payload(rows)
+    assert [p['id'] for p in payload] == [7, 8]
+
+
+# ---- 管线：无翻译器纯扫描可用，AI 动作各自门禁 ----
 def _mk_pipe(tmp_path, translator):
     root = _mk_project(tmp_path)
     db = ProjectDatabase(str(tmp_path / 'p.db'))

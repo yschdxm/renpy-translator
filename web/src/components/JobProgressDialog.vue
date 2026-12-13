@@ -13,6 +13,12 @@ const message = useMessage()
 
 const TERMINAL = ['succeeded', 'failed', 'cancelled', 'interrupted']
 const isTerminal = computed(() => TERMINAL.includes(props.job.status))
+// 内嵌复核的问答区内容很长：对话框限高到视口内，内容区整体滚动，
+// 底部操作按钮吸底（否则整张卡撑出窗口，标题和按钮都看不到）
+const isReview = computed(() => props.job.question?.type === 'embedded_review')
+const reviewContentStyle = {
+  display: 'flex', flexDirection: 'column', minHeight: 0,
+} as const
 
 const statusType = computed(() => ({
   running: 'info', waiting_input: 'warning', succeeded: 'success',
@@ -53,11 +59,17 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
     :show="job.dialogOpen"
     preset="card"
     :title="job.label || '任务'"
-    :style="{ width: job.question?.type === 'embedded_review' ? 'min(980px, 96vw)' : 'min(640px, 96vw)' }"
+    :class="{ 'job-dialog--review': isReview }"
+    :content-scrollable="isReview"
+    :content-style="isReview ? reviewContentStyle : undefined"
+    :style="{
+      width: isReview ? 'min(980px, 96vw)' : 'min(640px, 96vw)',
+      height: isReview ? 'calc(100vh - 48px)' : undefined,
+    }"
     :mask-closable="false"
     @update:show="onClose"
   >
-    <n-space vertical>
+    <div class="job-dialog__body">
       <n-space align="center">
         <n-tag :type="statusType" size="small">{{ statusText }}</n-tag>
         <span class="rt-fs13 rt-t2">{{ job.stage }}</span>
@@ -91,13 +103,16 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
         可重新发起同一操作——翻译类任务会自动跳过已完成部分继续。
       </n-alert>
 
-      <n-scrollbar v-if="job.logs.length" ref="logRef" style="max-height: 220px; background: var(--rt-surface0); border-radius: 6px; padding: 8px">
+      <n-scrollbar v-if="job.logs.length" ref="logRef"
+                   :style="{ maxHeight: isReview ? '96px' : '220px', background: 'var(--rt-surface0)', borderRadius: '6px', padding: '8px' }">
         <div v-for="(line, i) in job.logs" :key="i" style="font-size: 12px; font-family: monospace; white-space: pre-wrap">{{ line }}</div>
       </n-scrollbar>
 
       <!-- 交互问题插槽（官中确认 / 内嵌复核等由具体页面渲染） -->
-      <slot name="question" :question="job.question" />
-    </n-space>
+      <div v-if="$slots.question" class="job-dialog__question">
+        <slot name="question" :question="job.question" />
+      </div>
+    </div>
 
     <template #footer>
       <n-space justify="end">
@@ -112,3 +127,18 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
     </template>
   </n-modal>
 </template>
+
+<style scoped>
+.job-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rt-space-3);
+  min-width: 0;
+}
+/* 内嵌复核：内容区是唯一滚动区，问答区占满剩余高度 */
+.job-dialog--review .job-dialog__body,
+.job-dialog--review .job-dialog__question {
+  flex: 1;
+  min-height: 0;
+}
+</style>

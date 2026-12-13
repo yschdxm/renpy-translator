@@ -158,6 +158,34 @@ def test_static_sites_truncated(monkeypatch):
     assert c.static_sites_truncated is True
 
 
+# ---- 进度回调：规则分流期间进度条要能动 ----
+
+def test_classify_all_reports_progress():
+    files = {f'f{i}.rpy': ['screen s:', f'    text "Hello {i}"']
+             for i in range(4)}
+    cands = [SimpleNamespace(raw=f'"Hello {i}"') for i in range(4)]
+    seen = []
+
+    _analyzer(files).classify_all(
+        cands, on_step=lambda done, total: seen.append((done, total)))
+
+    assert seen, '应至少回调一次'
+    assert seen[-1] == (4, 4)
+    done_values = [d for d, _ in seen]
+    assert done_values == sorted(done_values), '进度不回退'
+    assert all(0 <= d <= t for d, t in seen)
+    # 搜索阶段按文件推进，有中间值而不是只有 0 和总数
+    assert len({d for d in done_values if 0 < d < 4}) >= 2
+    # 回调不影响判定结果
+    assert all(c.static_verdict == KEEP for c in cands)
+
+
+def test_classify_all_without_callback_and_empty():
+    files = {'a.rpy': ['screen s:', '    text "Hi"']}
+    _analyzer(files).classify_all([])                       # 空候选不崩
+    _analyzer(files).classify_all([SimpleNamespace(raw='"Hi"')])
+
+
 # ---- 变量追踪：单跳（原有能力的回归） ----
 
 def test_trace_single_assign_display():

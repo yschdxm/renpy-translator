@@ -140,15 +140,24 @@ class UsageAnalyzer:
 
     # static_sites 上限：出现点证据供粗筛/精审蒸馏与 apply 决策用
     _SITES_CAP = 50
+    # 进度占比：出现点搜索占前一段，单条判定占后一段。
+    # 两段耗时按真实项目实测校准（5705 条候选：搜索约 3 秒、判定约 27 秒），
+    # 判定是主要耗时，进度条大部分时间应落在这里
+    _SEARCH_SHARE = 0.1
 
-    def classify_all(self, candidates: list):
+    def classify_all(self, candidates: list, on_step=None):
         """批量分流，结果写回候选：
         - static_verdict / static_reason / static_danger（判定与警告）
         - static_sites / static_sites_truncated（出现点证据
           [{'site','kind','text'}]，P1 蒸馏输入与 P4 apply 决策的数据源）
         - static_fragment（有拼接/格式化用途 → apply 走 _() 包裹）
+
+        on_step(done, total)：可选进度回调，done 为已推进的候选数（可带
+        小数），单调不减，结束时等于 total。搜索阶段按「字面量分块 × 文件」
+        推进，判定阶段逐条推进——规则分流耗时可达数分钟，界面进度条靠它。
         """
-        occ_map = self._find_all_occurrences(candidates)
+        n = len(candidates)
+        occ_map = self._find_all_occurrences(candidates, on_step)
         for i, c in enumerate(candidates):
             verdict, reason, danger, sites, fragment = self._classify_one(
                 occ_map.get(i, []))
@@ -158,10 +167,15 @@ class UsageAnalyzer:
             c.static_sites_truncated = len(sites) > self._SITES_CAP
             c.static_sites = sites[:self._SITES_CAP]
             c.static_fragment = fragment
+            if on_step and (i + 1) % 25 == 0:
+                on_step((self._SEARCH_SHARE * n
+                         + (1 - self._SEARCH_SHARE) * (i + 1)), n)
+        if on_step and n:
+            on_step(n, n)
 
     # ========== 出现点搜索 ==========
 
-    def _find_all_occurrences(self, candidates: list) -> dict:
+    def _find_all_occurrences(self, candidates: list, on_step=None) -> dict:
         """全源码 verbatim 搜索每个候选的带引号字面量，返回 {候选下标: [出现点]}
 
         出现点 = (rel, 行号, 行文本, 起始列, 结束列)。
@@ -177,10 +191,13 @@ class UsageAnalyzer:
 
         result = {}
         literals = sorted(lit_map, key=len, reverse=True)
-        for chunk_start in range(0, len(literals), 500):
+        n = len(candidates)
+        n_chunks = max(1, -(-len(literals) // 500))
+        n_files = max(1, len(self.files))
+        for ci, chunk_start in enumerate(range(0, len(literals), 500)):
             chunk = literals[chunk_start:chunk_start + 500]
             pattern = re.compile('|'.join(re.escape(lit) for lit in chunk))
-            for rel, lines in self.files.items():
+            for fi, (rel, lines) in enumerate(self.files.items()):
                 for line_no, line in enumerate(lines, 1):
                     if line.strip().startswith('#'):
                         continue
@@ -188,6 +205,9 @@ class UsageAnalyzer:
                         for i in lit_map[m.group(0)]:
                             result.setdefault(i, []).append(
                                 (rel, line_no, line, m.start(), m.end()))
+                if on_step:
+                    on_step(self._SEARCH_SHARE * n
+                            * (ci + (fi + 1) / n_files) / n_chunks, n)
         return result
 
     @staticmethod
