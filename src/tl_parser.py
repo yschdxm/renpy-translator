@@ -52,8 +52,12 @@ def _parse_comment_anchor(comment_text: str):
         r'\s+"((?:[^"\\]|\\.)*)"', comment_text)
     narration_match = re.match(r'^"((?:[^"\\]|\\.)*)"', comment_text)
     if char_match:
-        character = (char_match.group(1)
-                     or char_match.group(2).split('.')[0].split('[')[0])
+        speaker = char_match.group(2) or ''
+        # character.e 是命名空间前缀（定义侧身份键取 e），其余点分属性/
+        # 下标取根变量（mc.name/the_group[0] -> mc/the_group）
+        if speaker.startswith('character.'):
+            speaker = speaker[len('character.'):]
+        character = char_match.group(1) or speaker.split('.')[0].split('[')[0]
         text = char_match.group(3).replace('\\"', '"')
     elif narration_match:
         character = ''

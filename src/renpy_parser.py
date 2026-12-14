@@ -5,11 +5,15 @@ import os
 import sys
 import struct
 from pathlib import Path
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional
 
 # 添加当前目录到Python路径
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+
+class ParseCancelled(Exception):
+    """解析被取消（调用方传入的 cancel 事件被置位）"""
 
 
 @dataclass
@@ -27,9 +31,16 @@ class DialogueLine:
 @dataclass
 class CharacterInfo:
     """角色信息"""
-    variable: str  # 变量名，如 "e"
-    name: str      # 角色名，如 "Eileen"
+    variable: str  # 身份键（变量名），如 "e"；character.e 也取 "e"
+    name: str      # 角色名，如 "Eileen"；运行时才定或没有名字时为空
     chinese_name: str = ""  # 中文名
+    lhs: str = ""           # 导出目标（原始左值：e / store.e / character.e）
+    wrapped: bool = False   # 名字被 _() 等翻译函数包裹（走 translate strings）
+    dynamic: bool = False   # dynamic=True，或由 kind 继承
+    aliases: list = field(default_factory=list)  # 动态名变量的其他取值
+    name_expr: str = ""     # 非字面量名字参数（仅记录）
+    kind_ref: str = ""      # kind= 指向的角色变量
+    _def: object = field(default=None, repr=False, compare=False)
 
 
 class RenpyParser:
@@ -71,15 +82,9 @@ class RenpyParser:
     # 占位符判定已从 VARIABLE_PATTERNS 正则列表改为
     # _is_placeholder_text 谓词（见其 docstring 的审计数据）
 
-    # 角色定义模式
-    # 组约定：1=变量名 2=Dynamic 标志（或工厂名） 3=引号 4=名字，
-    # 引号用反向引用配对，名字里可含另一种引号（如 "Myrielle's thoughts"）
+    # 角色定义模式（Character 构造由 character_defs 语句级提取，不在这里）
+    # 组约定：1=变量名 2=工厂名 3=引号 4=名字
     CHARACTER_PATTERNS = [
-        # define/default e = Character("Eileen")（renpy. 全限定、store. 命名
-        # 空间、DynamicCharacter（legacy，等价 dynamic=True）、_() 包装均容错）
-        r'^(?:define|default)\s+(?:store\.)?(\w+)\s*=\s*(Dynamic)?(?:renpy\.)?Character\s*\(\s*(?:_\(\s*)?(["\'])(.*?)\3',
-        # 裸赋值（顶层 / init python 块内 / $ 语句）：e = Character("Eileen")
-        r'^(?:\$|store\.)?\s*(?:store\.)?(\w+)\s*=\s*(Dynamic)?(?:renpy\.)?Character\s*\(\s*(?:_\(\s*)?(["\'])(.*?)\3',
         # 动态构造游戏（Lab Rats 2 等，角色全在运行时由工厂函数创建，
         # 无静态 Character 定义）：lily = create_random_person(name = "Lily", ...)
         # / x = Person("Lily", ...) —— 显示名在构造调用的字面量里。
@@ -116,6 +121,35 @@ class RenpyParser:
         # 显示在游戏对话框上，是可翻译的静态显示名——与 the_person 之类
         # 泛指运行时变量区分。extract_dialogue 收集，parse_directory 返回
         self._quoted_speakers: set = set()
+        # 角色定义与赋值表：单文件解析先用本文件赋值表，parse_directory
+        # 扫完后再用全局赋值表统一解析（含跨文件 kind 继承）
+        self._defs: list = []
+        self._tables: list = []
+        self._file_counter = 0
+
+    def _apply_def(self, info: CharacterInfo, d):
+        """把解析后的定义写回 CharacterInfo"""
+        info.name = d.name
+        info.lhs = d.lhs
+        info.wrapped = d.wrapped
+        info.dynamic = d.dynamic
+        info.aliases = list(d.aliases)
+        info.name_expr = d.name_value if d.name_kind == 'ident' else ''
+        info.kind_ref = d.kind_ref
+
+    def _register_def(self, d) -> CharacterInfo:
+        """按身份键登记定义；同一身份键既有 define e 又有 define character.e
+        时以 character.e 为准（引擎的 say 语句先查 store.character）"""
+        existing = self.characters.get(d.variable)
+        if existing is not None:
+            prev = existing._def
+            if not (d.in_character_store
+                    and (prev is None or not prev.in_character_store)):
+                return existing
+        info = CharacterInfo(variable=d.variable, name=d.name, _def=d)
+        self._apply_def(info, d)
+        self.characters[d.variable] = info
+        return info
 
     def extract_characters(self, content: str, file_path: str) -> List[CharacterInfo]:
         """从脚本中提取角色定义"""
@@ -124,31 +158,41 @@ class RenpyParser:
         norm_path = file_path.replace('\\', '/').lower()
         if 'unit_test' in norm_path or 'integration_test' in norm_path:
             return []
+        import character_defs
+        self._file_counter += 1
+        defs, table = character_defs.extract_definitions(
+            content, file_path, self._file_counter)
+        self._defs.extend(defs)
+        self._tables.append(table)
+        # 单文件调用（现有测试、导出外的零散使用）先用本文件的赋值表解析
+        character_defs.resolve_definitions(defs, table)
+        # 明确没有名字的构造（Character(None) / 不给名字且 kind 也给不出名字）
+        # 是叙述样式而不是角色，不建行——与旧行为一致，避免人名页堆满
+        # nvl_red 这类无意义行。名字运行时才定的（动态名解析不出）仍建无名行。
         characters = []
-        for line_num, line in enumerate(content.split('\n'), 1):
+        seen = set()
+        for d in defs:
+            if (d.name_kind == 'none'
+                    or (d.name_kind == 'missing' and d.pending_name)):
+                continue
+            info = self._register_def(d)
+            if id(info) not in seen:      # 同一变量重复定义只返回一次
+                seen.add(id(info))
+                characters.append(info)
+        # 动态构造游戏（Lab Rats 2 等，角色全在运行时由工厂函数创建，
+        # 无静态 Character 定义）：lily = create_random_person(name = "Lily", ...)
+        # / x = Person("Lily", ...) —— 显示名在构造调用的字面量里。
+        # 函数名以 person 紧贴 ( 收尾（Personality、xx_person 之类不是工厂）
+        for line in content.split('\n'):
             line = line.strip()
             for pattern in self.CHARACTER_PATTERNS:
                 match = re.match(pattern, line)
                 if match:
                     var_name = match.group(1)
-                    # 组2 只认 Dynamic 字面量：工厂函数模式（组2=函数名，
-                    # 如 create_random_person）不是动态名
-                    is_dynamic = match.group(2) == 'Dynamic'
-                    char_name = match.group(4)
-                    # DynamicCharacter 的名字是 store 表达式（如 persistent.xxx），
-                    # 归一为 [表达式] 形式，与 Character("[name]", dynamic=True) 一致，
-                    # 人名翻译时会跳过（玩家可改名变量）
-                    if is_dynamic and not char_name.startswith('['):
-                        char_name = f'[{char_name}]'
-                    # 检查是否已经存在该角色
                     if var_name not in self.characters:
-                        char_info = CharacterInfo(
-                            variable=var_name,
-                            name=char_name,
-                            chinese_name=""
-                        )
-                        characters.append(char_info)
-                        self.characters[var_name] = char_info
+                        info = CharacterInfo(variable=var_name, name=match.group(4))
+                        self.characters[var_name] = info
+                        characters.append(info)
         # 无名字面量的构造（玩家命名主角）：名字运行时才有，静态无值，
         # display_name 留空——AI 人名翻译跳过空名角色（不译人名只分析），
         # 显示层兜底显示变量名
@@ -156,11 +200,9 @@ class RenpyParser:
             for line in content.split('\n'):
                 match = re.match(pattern, line.strip())
                 if match and match.group(1) not in self.characters:
-                    var_name = match.group(1)
-                    char_info = CharacterInfo(
-                        variable=var_name, name="", chinese_name="")
-                    characters.append(char_info)
-                    self.characters[var_name] = char_info
+                    info = CharacterInfo(variable=match.group(1), name="")
+                    self.characters[match.group(1)] = info
+                    characters.append(info)
         return characters
 
     @staticmethod
@@ -224,6 +266,10 @@ class RenpyParser:
                                 char_var[1:-1].replace('\\"', '"'))
                             char_var = char_var[1:-1]
                         elif '.' in char_var or '[' in char_var:
+                            # character.e 是命名空间前缀（定义侧身份键取 e），
+                            # 其余点分属性/下标取根变量
+                            if char_var.startswith('character.'):
+                                char_var = char_var[len('character.'):]
                             char_var = char_var.split('.')[0].split('[')[0]
 
                         # 过滤掉代码关键字
@@ -340,7 +386,9 @@ class RenpyParser:
                        extract_rpa: bool = True,
                        work_dir: str = None,
                        decompile_rpyc: bool = False,
-                       python_exe: str = None) -> dict:
+                       python_exe: str = None,
+                       progress_cb=None,
+                       cancel=None) -> dict:
         """解析整个游戏目录
 
         Args:
@@ -350,6 +398,9 @@ class RenpyParser:
             work_dir: 工作目录（用于存放临时文件，不修改原游戏）
             decompile_rpyc: 是否反编译只有 .rpyc 的脚本（解包后、解析前执行）
             python_exe: 运行 unrpyc 的 Python 解释器路径（decompile_rpyc=True 时必填）
+            progress_cb: 可选回调 progress_cb(已解析文件数, 总文件数, 文件路径)，
+                每解析完一个文件调用一次（可在工作线程里调用）
+            cancel: 可选的 threading.Event；置位后在下一个文件前抛 ParseCancelled
         """
         from rpa_extractor import RPAExtractor, classify_rpa, is_script_entry
 
@@ -368,6 +419,10 @@ class RenpyParser:
         extracted_files = 0
         # 引号说话人集合随目录扫描重置（实例可能被多次 parse_directory 复用）
         self._quoted_speakers = set()
+        self.characters = {}
+        self._defs = []
+        self._tables = []
+        self._file_counter = 0
 
         # 需要排除的目录（通用规则）
         # 1. Ren'Py 引擎目录
@@ -437,24 +492,25 @@ class RenpyParser:
                     continue
                 rpy_files.append(rpy_file)
 
-        # 再搜索原游戏目录（排除已在工作目录中找到的文件）
+        # 再搜索原游戏目录（排除已在工作目录中找到的文件）。
+        # 工作目录就是游戏目录时两者是同一批文件，不扫第二遍
         game_subdir = game_path / 'game'
-        if game_subdir.exists():
+        if work_path != game_path and game_subdir.exists():
             for rpy_file in game_subdir.rglob('*.rpy'):
                 # 检查是否已存在于工作目录
-                if work_path != game_path:
-                    try:
-                        relative = rpy_file.relative_to(game_path)
-                        if (work_path / relative).exists():
-                            continue
-                    except:
-                        pass
+                try:
+                    relative = rpy_file.relative_to(game_path)
+                    if (work_path / relative).exists():
+                        continue
+                except ValueError:
+                    pass
 
                 parts = rpy_file.relative_to(game_path).parts
                 if any(part in exclude_dirs for part in parts):
                     continue
                 rpy_files.append(rpy_file)
 
+        rpy_files.sort(key=lambda p: p.as_posix())
         print(f"找到 {len(rpy_files)} 个.rpy文件")
 
         # Ren'Py 8 的 _ren.py 纯 Python 模块（Lab Rats 2 Reformulate 等变体
@@ -465,8 +521,10 @@ class RenpyParser:
             game_sub = base / 'game'
             if not game_sub.exists():
                 continue
+            if not from_work and base == work_path:
+                continue   # 工作目录就是游戏目录：同一批文件，不扫第二遍
             for py_file in game_sub.rglob('*_ren.py'):
-                if not from_work and work_path != game_path:
+                if not from_work:
                     try:
                         if (work_path / py_file.relative_to(base)).exists():
                             continue
@@ -476,6 +534,18 @@ class RenpyParser:
                 if any(part in exclude_dirs for part in parts):
                     continue
                 ren_py_files.append(py_file)
+        ren_py_files.sort(key=lambda p: p.as_posix())
+        total_files = len(ren_py_files) + len(rpy_files)
+        done_files = 0
+
+        def _tick(path):
+            nonlocal done_files
+            done_files += 1
+            if cancel is not None and cancel.is_set():
+                raise ParseCancelled()
+            if progress_cb is not None:
+                progress_cb(done_files, total_files, str(path))
+
         for py_file in ren_py_files:
             try:
                 content = py_file.read_text(encoding='utf-8', errors='ignore')
@@ -483,6 +553,7 @@ class RenpyParser:
                     self.extract_characters(content, str(py_file)))
             except OSError as e:
                 print(f"读取 _ren.py 失败 {py_file}: {e}")
+            _tick(py_file)
 
         for rpy_file in rpy_files:
             file_str = str(rpy_file)
@@ -490,10 +561,20 @@ class RenpyParser:
             all_characters.extend(result['characters'])
             all_dialogues.extend(result['dialogues'])
             all_ui_texts.extend(result['ui_texts'])
+            _tick(rpy_file)
+
+        import character_defs
+        merged = character_defs.AssignmentTable()
+        for table in self._tables:
+            merged.merge(table)
+        character_defs.resolve_definitions(self._defs, merged)
+        for info in self.characters.values():
+            if info._def is not None:
+                self._apply_def(info, info._def)
 
         return {
             'game_dir': game_dir,
-            'characters': all_characters,
+            'characters': list(self.characters.values()),
             'dialogues': all_dialogues,
             'ui_texts': all_ui_texts,
             # 引号说话人字面量（匿名角色的游戏内显示名），

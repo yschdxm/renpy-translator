@@ -38,6 +38,10 @@ async def list_names(state: AppState = Depends(require_project)):
             'lines': c['lines_count'],
             'name_done': bool(cn.strip()),
             'analyzed': bool(c['profile_json']),
+            # 动态名（dynamic=True 或由 kind 继承）：说话人名由运行时变量
+            # 决定，导出不会汉化；别名是同一名字变量的其他取值
+            'is_dynamic': bool(c.get('is_dynamic')),
+            'aliases': c.get('aliases') or [],
         })
     counts = await state.db_call(state.db.get_char_dict_count)
     profiles = await state.db_call(state.db.get_all_profiles)
@@ -137,12 +141,15 @@ async def keep_original_all(state: AppState = Depends(require_project)):
 
 @router.post('/refresh-characters')
 async def refresh_characters_api(state: AppState = Depends(require_project)):
-    """重新提取角色（修复引号说话人 display_name 缺失等历史数据）。
+    """重新提取角色（修复引号说话人 display_name 缺失、动态名等历史数据）。
 
-    不需要 SDK：parse_directory 扫源码 + tl 模板注释 + DB 对话。
-    insert_characters 按变量名合并，cn_name/profile 保留。
+    作为任务运行：大游戏上逐文件解析源码要花时间，进度进任务列表，
+    可取消（解析阶段中止，不写库）。不需要 SDK：parse_directory 扫源码
+    + tl 模板注释 + DB 对话。insert_characters 按变量名合并，
+    cn_name/profile 保留。
     """
     from pathlib import Path
+    from renpy_parser import ParseCancelled
     from services.game_pipeline import refresh_characters
     game_work_dir = Path(
         state.project_manager.project_dir(state.current_project)) / 'game'
@@ -151,16 +158,34 @@ async def refresh_characters_api(state: AppState = Depends(require_project)):
                        f'项目的游戏目录不存在：{game_work_dir}。'
                        '项目可能已损坏，请重新创建项目')
 
-    def _run():
-        dialogues = state.db.get_all_dialogues()
-        refresh_characters(game_work_dir, state.db, dialogues,
-                           reset_counts=True)
-    await state.run_sync(_run)
-    counts = await state.db_call(state.db.get_char_dict_count)
-    state.logger.info(
-        f"角色已重新提取: {counts['total']} 个，待翻译 {counts['untranslated']}",
-        panel='names')
-    return {'ok': True, **counts}
+    async def body(job):
+        def _run():
+            dialogues = state.db.get_all_dialogues()
+            refresh_characters(
+                game_work_dir, state.db, dialogues, reset_counts=True,
+                progress=lambda done, total, _path: job.emit_progress(
+                    done / max(total, 1) * 0.95,
+                    f'正在解析源码... ({done}/{total})'),
+                cancel=job.cancel_event)
+        job.emit_log('正在解析游戏源码与 tl 模板...')
+        try:
+            await state.run_sync(_run)
+        except ParseCancelled:
+            job.check_cancelled()   # 取消事件已置位 → JobCancelled
+            raise
+        counts = await state.db_call(state.db.get_char_dict_count)
+        state.logger.info(
+            f"角色已重新提取: {counts['total']} 个，"
+            f"待翻译 {counts['untranslated']}",
+            panel='names')
+        job.emit_progress(
+            1.0, f"完成: {counts['total']} 个角色，"
+                 f"待翻译 {counts['untranslated']}")
+        return counts
+
+    job = state.jobs.create('names.refresh-characters', '重新提取角色', {},
+                            body, exclusive=True)
+    return {'job_id': job.id}
 
 
 @router.get('/{display_name}/profile')

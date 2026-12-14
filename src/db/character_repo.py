@@ -7,6 +7,19 @@ from typing import Optional
 from .base import _auto_reconnect
 
 
+def _parse_aliases(raw) -> list:
+    """aliases 列（JSON 数组）容错解析：NULL / 空串 / 坏 JSON 都当空列表"""
+    if not raw:
+        return []
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(value, list):
+        return []
+    return [str(v) for v in value if isinstance(v, str) and v.strip()]
+
+
 class CharacterRepo:
     """characters 表（合并 characters + char_dict + char_profiles）"""
 
@@ -24,7 +37,14 @@ class CharacterRepo:
     @_auto_reconnect
     def insert_characters(self, characters: list[dict]):
         """批量插入角色（按变量名去重——角色身份是 Character() 变量；
-        无变量名时按显示名去重。同名显示名不再互相吞并）"""
+        无变量名时按显示名去重。同名显示名不再互相吞并）
+
+        已有行同步更新显示名、占位标记、动态标记与别名：解析器升级后
+        名字可能从变量名变成真名（diegoName → Diego），或从占位符变成
+        已解析 / 反向。旧译名只在「旧显示名非空白且译名等于旧显示名」
+        时跟随到新显示名——那是旧的保留原名标记，跟随后才不会留下
+        「Diego → diegoName」这种误导 AI 的条目；真正的译名不动。
+        """
         with self._transaction():
             for c in characters:
                 display_name = c.get("display_name", c.get("name", ""))
@@ -33,34 +53,49 @@ class CharacterRepo:
                     continue
                 if variable:
                     existing = self._conn.execute(
-                        "SELECT id FROM characters WHERE variable=?",
+                        "SELECT id, display_name, cn_name FROM characters "
+                        "WHERE variable=?",
                         (variable,)
                     ).fetchone()
                 else:
                     existing = self._conn.execute(
-                        "SELECT id FROM characters WHERE display_name=? AND (variable='' OR variable IS NULL)",
+                        "SELECT id, display_name, cn_name FROM characters "
+                        "WHERE display_name=? AND (variable='' OR variable IS NULL)",
                         (display_name,)
                     ).fetchone()
+                is_placeholder = 1 if c.get("is_placeholder") else 0
+                is_dynamic = 1 if c.get("is_dynamic") else 0
+                aliases = json.dumps(c.get("aliases") or [], ensure_ascii=False)
                 if existing:
-                    # 更新显示名（源码可能改名），译名/档案/占位标记保留
+                    old_display = existing["display_name"] or ""
+                    cn_name = existing["cn_name"] or ""
+                    if old_display.strip() and cn_name == old_display:
+                        cn_name = display_name
+                    if not display_name.strip() and not cn_name.strip():
+                        cn_name = ""
                     self._conn.execute(
-                        "UPDATE characters SET display_name=? WHERE id=?",
-                        (display_name, existing["id"])
+                        "UPDATE characters SET display_name=?, cn_name=?, "
+                        "is_placeholder=?, is_dynamic=?, aliases=? WHERE id=?",
+                        (display_name, cn_name, is_placeholder, is_dynamic,
+                         aliases, existing["id"])
                     )
                 else:
                     self._conn.execute(
                         """INSERT INTO characters
                            (variable, display_name, cn_name, lines_count,
-                            profile_json, is_placeholder, created_at)
-                           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                            profile_json, is_placeholder, created_at,
+                            is_dynamic, aliases)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
                             variable,
                             display_name,
                             c.get("cn_name", ""),
                             c.get("lines_count", 0),
                             c.get("profile_json", ""),
-                            1 if c.get("is_placeholder") else 0,
+                            is_placeholder,
                             c.get("created_at", ""),
+                            is_dynamic,
+                            aliases,
                         )
                     )
 
@@ -160,8 +195,9 @@ class CharacterRepo:
         ORDER BY rowid：顺序确定（prompt 缓存按 token 0 起严格前缀
         匹配，乱序会断前缀）；人名在对话翻译前已定型，段内容天然稳定"""
         rows = self._conn.execute(
-            "SELECT display_name, cn_name FROM characters "
+            "SELECT display_name, cn_name, aliases FROM characters "
             "WHERE cn_name != '' AND cn_name IS NOT NULL AND is_placeholder=0 "
+            "AND trim(display_name) != '' "
             "ORDER BY rowid"
         ).fetchall()
         if not rows:
@@ -169,6 +205,11 @@ class CharacterRepo:
         lines = ["人名对照表（翻译时请使用以下中文名，保持一致性）："]
         for r in rows:
             lines.append(f"  {r['display_name']} → {r['cn_name']}")
+            # 保留原名（译名等于原名）的角色：别名（动态名变量的其他取值）
+            # 同样要求正文保留，否则 AI 会自行音译
+            if r["cn_name"] == r["display_name"]:
+                for alias in _parse_aliases(r["aliases"]):
+                    lines.append(f"  {alias} → {alias}")
         return "\n".join(lines)
 
     @_auto_reconnect
@@ -266,6 +307,8 @@ class CharacterRepo:
             "profile_json": row["profile_json"],
             "is_placeholder": bool(row["is_placeholder"]),
             "created_at": row["created_at"],
-            # faction 是后迁移列，老库升级前 select 可能无此列
+            # faction / is_dynamic / aliases 是后迁移列，老库升级前可能无
             "faction": row["faction"] if "faction" in keys else "",
+            "is_dynamic": bool(row["is_dynamic"]) if "is_dynamic" in keys else False,
+            "aliases": _parse_aliases(row["aliases"]) if "aliases" in keys else [],
         }

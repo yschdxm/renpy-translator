@@ -78,3 +78,99 @@ def test_refresh_characters_keeps_static_definitions(tmp_path):
     assert by_var['e']['display_name'] == 'Eileen'
     assert by_var['the_person']['display_name'] == ''
     assert 'is_placeholder' not in by_var['e']
+
+
+# ---- 进度与取消（大游戏上解析是耗时大头，重新提取走任务中心） ----
+
+def _game_with_files(tmp_path, n):
+    game = tmp_path / 'game'
+    game.mkdir()
+    for i in range(n):
+        (game / f'f{i}.rpy').write_text(
+            f'define c{i} = Character("C{i}")\n', encoding='utf-8')
+    return game
+
+
+def test_progress_reported_per_file(tmp_path):
+    """progress(已解析, 总数, 路径) 逐文件回调"""
+    _game_with_files(tmp_path, 3)
+    seen = []
+    db = StubDB()
+    refresh_characters(tmp_path, db, [], progress=lambda *a: seen.append(a))
+    assert [(done, total) for done, total, _ in seen] == [(1, 3), (2, 3), (3, 3)]
+    assert all(path.endswith('.rpy') for _, _, path in seen)
+
+
+def test_cancel_stops_before_db_writes(tmp_path):
+    """取消事件置位：解析阶段中止，不写库"""
+    import threading
+
+    import pytest
+
+    from renpy_parser import ParseCancelled
+    _game_with_files(tmp_path, 3)
+    db = StubDB()
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(ParseCancelled):
+        refresh_characters(tmp_path, db, [], cancel=cancel)
+    assert db.inserted == []
+
+
+class _JobLogger:
+    def info(self, *a, **kw):
+        pass
+
+
+class _JobState:
+    """够跑 refresh_characters_api 的最小 AppState 替身"""
+
+    def __init__(self, tmp_path, db):
+        import asyncio
+        import types
+
+        from server.appdb import AppDatabase
+        from server.jobs.registry import JobRegistry
+        self.current_project = 'p'
+        self.project_manager = types.SimpleNamespace(
+            project_dir=lambda _name: tmp_path)
+        self.db = db
+        self.app_db = AppDatabase(tmp_path / 'app.db')
+        self.jobs = JobRegistry(self.app_db, None)
+        self.logger = _JobLogger()
+        self._to_thread = asyncio.to_thread
+
+    async def run_sync(self, fn, *a, **kw):
+        return await self._to_thread(fn, *a, **kw)
+
+    async def db_call(self, fn, *a, **kw):
+        return fn(*a, **kw)
+
+
+async def test_refresh_api_runs_as_job_with_progress(tmp_path):
+    """接口返回 job_id；任务在后台跑完，逐文件进度与完成进度都落事件"""
+    from server.api.names import refresh_characters_api
+    from server.jobs import TERMINAL_STATUSES
+    from database import ProjectDatabase
+    # 接口按 项目目录/game/game 取源码（与真实项目布局一致）
+    (tmp_path / 'game').mkdir()
+    _game_with_files(tmp_path / 'game', 3)
+    db = ProjectDatabase(str(tmp_path / 'p.db'))
+    db.connect()
+    state = _JobState(tmp_path, db)
+    res = await refresh_characters_api(state)
+    job_id = res['job_id']
+    for _ in range(200):
+        record = state.app_db.get_job(job_id)
+        if record['status'] in TERMINAL_STATUSES:
+            break
+        import asyncio
+        await asyncio.sleep(0.05)
+    assert record['status'] == 'succeeded', record.get('error')
+    assert record['result']['total'] == 3
+    texts = [e['data']['text'] for e in state.app_db.get_events(job_id)
+             if e['kind'] == 'progress']
+    assert any('正在解析源码... (3/3)' in t for t in texts)
+    assert texts[-1].startswith('完成: 3 个角色')
+    assert {c['display_name'] for c in db.get_characters()} == {'C0', 'C1', 'C2'}
+    db.close()

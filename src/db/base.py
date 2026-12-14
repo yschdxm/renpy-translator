@@ -276,10 +276,11 @@ class Base:
             self._conn.execute("PRAGMA synchronous=NORMAL")
             self._conn.execute("PRAGMA cache_size=-64000")
             self._conn.executescript(_SCHEMA_SQL)
+            # 迁移：拆除 characters.display_name 的 UNIQUE 约束。
+            # 必须在补列之前：重建表只带最初 8 列，先补的列会被丢掉
+            self._migrate_characters_unique()
             # 迁移：给已有表补上缺失的列
             self._migrate_columns()
-            # 迁移：拆除 characters.display_name 的 UNIQUE 约束
-            self._migrate_characters_unique()
             # 迁移：旧库 marked 行的 apply_path=''（语义=table，但
             # get_table_marked_embedded 查不到，导致这类标记从未生效）
             self._migrate_embedded_apply_path()
@@ -299,6 +300,8 @@ class Base:
             ('char_relations', 'category', "TEXT DEFAULT 'other'"),
             ('char_relations', 'polarity', "TEXT DEFAULT ''"),
             ('characters', 'faction', "TEXT DEFAULT ''"),
+            ('characters', 'is_dynamic', "INTEGER DEFAULT 0"),
+            ('characters', 'aliases', "TEXT DEFAULT '[]'"),
             ('story_scenes', 'thumbs_json', "TEXT DEFAULT '[]'"),
             ('char_avatars', 'candidates_json', "TEXT DEFAULT '[]'"),
         ]:

@@ -41,6 +41,10 @@ interface NameRow {
   lines: number
   name_done: boolean
   analyzed: boolean
+  /** dynamic=True（或由 kind 继承）：说话人名由运行时变量决定，导出不会汉化 */
+  is_dynamic: boolean
+  /** 同一名字变量的其他取值（Spencer / Apollo / Solomon） */
+  aliases: string[]
 }
 
 const rows = ref<NameRow[]>([])
@@ -81,7 +85,7 @@ const filteredRows = computed(() => {
   const kw = searchText.value.trim().toLowerCase()
   return rows.value.filter((r) => {
     if (kw) {
-      const hit = [r.original, r.translated, r.variable]
+      const hit = [r.original, r.translated, r.variable, ...(r.aliases || [])]
         .some((s) => (s || '').toLowerCase().includes(kw))
       if (!hit) return false
     }
@@ -255,20 +259,15 @@ function onRowMenu(key: string, r: NameRow) {
 }
 
 // 重新提取角色：修复引号说话人（"Ricardo" "..." 匿名角色）历史上
-// 被误判为泛指变量、display_name 缺失显示「无需翻译」的存量数据
-const refreshLoading = ref(false)
+// 被误判为泛指变量、display_name 缺失显示「无需翻译」的存量数据。
+// 走任务中心：大游戏上逐文件解析源码要花时间，进度与取消都在任务列表里
 async function refreshCharacters() {
-  refreshLoading.value = true
-  try {
-    await api.post('/api/current/names/refresh-characters')
-    toastOk(message, '角色已重新提取')
-    await session.refresh()
-    await load()
-  } catch (e) {
-    toastError(message, e)
-  } finally {
-    refreshLoading.value = false
-  }
+  await runJob(
+    () => api.post<{ job_id: string }>('/api/current/names/refresh-characters'),
+    async (status) => {
+      if (status === 'succeeded') await load()
+    },
+  )
 }
 
 // ---- 画像对话框 ----
@@ -292,8 +291,22 @@ const columns: DataTableColumns<NameRow> = [
   { title: '#', key: 'index', width: 50, render: (_, i) => i + 1 },
   { title: '变量名', key: 'variable', width: 110 },
   {
-    title: '原文人名', key: 'original', width: 140,
+    title: '原文人名', key: 'original', width: 170,
     sorter: (a, b) => a.original.localeCompare(b.original),
+    render: (r) => {
+      const children: Array<string | ReturnType<typeof h>> = [r.original]
+      if (r.is_dynamic) {
+        children.push(h(NTag, {
+          size: 'small', type: 'info', style: 'margin-left: 6px',
+          title: '名字由运行时变量决定，导出时说话人名保持原名',
+        }, () => '动态名'))
+      }
+      if (r.aliases?.length) {
+        children.push(h('div', { class: 'rt-t3', style: 'font-size: 12px' },
+          `别名：${r.aliases.join('、')}`))
+      }
+      return h('div', {}, children)
+    },
   },
   {
     title: '中文名（点击编辑）', key: 'translated', width: 160,

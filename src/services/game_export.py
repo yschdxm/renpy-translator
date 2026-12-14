@@ -1288,41 +1288,46 @@ class GameExporter:
         翻译系统（tl 模板中没有对应 old/new 行），人名表译文无从生效。
         这里扫描源码中的角色定义，生成 translate python 块：
         切到中文时覆盖 .name 为人名表译文，切回英文时还原。
-        动态名（[chad_name] 等玩家可改名变量）跳过。
+
+        按源码判断而不是按库里的标记：dynamic=True（引擎会把名字当
+        Python 表达式求值）或由动态 kind 继承的角色一律不写覆盖，否则
+        游戏里该角色说话时会报错；旧项目不重新提取也安全。名字被翻译
+        函数包裹的也不写：这类名字走 translate strings 条目，条目译文
+        优先于人名表（见 iter_override_conflicts）。
         """
+        import character_defs
+
         characters = self.db.get_characters()
-        # 变量名 -> 中文名（角色身份按变量，同名显示名不会串）
+        # 身份键 -> 中文名（角色身份按变量，同名显示名不会串）
         var_cn = {}
         for c in characters:
-            cn = (c['cn_name'] or '').strip()
-            var = (c['variable'] or '').strip()
+            cn = (c.get('cn_name') or '').strip()
+            var = (c.get('variable') or '').strip()
             if cn and var:
                 var_cn[var] = cn
         if not var_cn:
             return 0
 
-        # 扫描源码中的角色定义：define 变量名 = Character("原名")
-        define_re = re.compile(
-            r'define\s+(\w+)\s*=\s*Character\(\s*["\']([^"\']+)["\']'
-        )
-        assigns = []  # (变量名, 原名, 中文名)
+        defs = character_defs.scan_directory(export_dir / 'game',
+                                             skip_dirs=('tl',))
+        assigns = []  # (导出目标, 原名, 中文名)
         seen = set()
-        for rpy in (export_dir / 'game').rglob('*.rpy'):
-            if 'tl' in rpy.parts:
+        for d in defs:
+            cn = var_cn.get(d.variable, '')
+            # 动态名、翻译函数包裹的名字、占位符（[var]）、未翻译、
+            # 保留原名（译名等于原名）都不写覆盖
+            if not cn or d.dynamic or d.wrapped:
                 continue
-            try:
-                content = rpy.read_text(encoding='utf-8')
-            except Exception:
+            en = d.name
+            if not en.strip() or '[' in en or cn == en:
                 continue
-            for m in define_re.finditer(content):
-                var, en = m.group(1), m.group(2)
-                cn = var_cn.get(var, '')
-                # 跳过未翻译、译文同原文、动态名（[chad_name] 等玩家可改名变量）
-                if cn and cn != en and '[' not in en and (var, en) not in seen:
-                    seen.add((var, en))
-                    assigns.append((var, en, cn))
+            key = (d.lhs, en)
+            if key in seen:
+                continue
+            seen.add(key)
+            assigns.append((d.lhs, en, cn))
         if not assigns:
-            log('未在游戏源码中找到角色名定义，本次跳过角色名翻译；'
+            log('未在游戏源码中找到可替换的角色名定义，本次跳过角色名翻译；'
                 '可在人名页手动翻译后重新导出')
             return 0
 
@@ -1333,9 +1338,9 @@ class GameExporter:
         ]
         for lang, use_cn in (('chinese', True), ('None', False)):
             lines.append(f'translate {lang} python:')
-            for var, en, cn in assigns:
+            for lhs, en, cn in assigns:
                 name = (cn if use_cn else en).replace('"', '\\"')
-                lines.append(f'    {var}.name = "{name}"')
+                lines.append(f'    {lhs}.name = "{name}"')
             lines.append('')
 
         out = export_dir / 'game' / 'tl' / 'chinese' / 'zz_char_names.rpy'

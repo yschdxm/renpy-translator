@@ -113,29 +113,42 @@ class TranslationService:
         # ---- 人名表 ----
         characters_text = ''
         rows = self.db.get_characters()
-        name_entries = [{'i': i, 'en': (c.get('display_name') or '').strip()}
-                        for i, c in enumerate(rows)
-                        if not c.get('is_placeholder')
-                        and (c.get('cn_name') or '').strip()
-                        and (c.get('display_name') or '').strip()]
+        name_entries = []
+        eligible = set()   # 有可匹配条目的行号（阈值分母按行数算，不按条目数）
+        for i, c in enumerate(rows):
+            if c.get('is_placeholder') or not (c.get('cn_name') or '').strip():
+                continue
+            display = (c.get('display_name') or '').strip()
+            if not display:
+                continue
+            name_entries.append({'i': i, 'en': display})
+            eligible.add(i)
+            # 保留原名的角色：别名也是可匹配条目（台词只提到别名时
+            # 同样要注入「别名 → 别名」，否则 AI 会自行音译）
+            if c.get('cn_name') == c.get('display_name'):
+                name_entries.extend(
+                    {'i': i, 'en': a} for a in (c.get('aliases') or []) if a)
         if name_entries:
             # 本批说话人的显示名直通注入（台词里没提到也必须一致）
             var_map = self.db.get_variable_map()
             speakers = {var_map.get(it.get('character'), '')
                         for it in items if it.get('character')}
             hits = {h['i'] for h in match_entries(texts, name_entries)}
-            kept = [rows[i] for i in hits]
+            kept = [rows[i] for i in sorted(hits)]
             kept += [c for c in rows
                      if (c.get('display_name') or '').strip() in speakers
                      and c not in kept
                      and not c.get('is_placeholder')
                      and (c.get('cn_name') or '').strip()]
-            if len(kept) >= len(name_entries) * 0.95:
+            if len(kept) >= len(eligible) * 0.95:
                 characters_text = self.db.get_characters_for_prompt()
             elif kept:
                 lines = ["人名对照表（翻译时请使用以下中文名，保持一致性）："]
                 for c in kept:
                     lines.append(f"  {c['display_name']} → {c['cn_name']}")
+                    if c.get('cn_name') == c.get('display_name'):
+                        lines.extend(f"  {a} → {a}"
+                                     for a in (c.get('aliases') or []) if a)
                 characters_text = "\n".join(lines)
 
         # ---- 术语表（静态 UI 参考译表 + 库内词条，同格式分节） ----

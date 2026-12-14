@@ -293,17 +293,24 @@ async def resolve_sdk_or_raise(_rie, get_sdk_path, game_work_dir: Path,
 
 
 def refresh_characters(game_work_dir: Path, db, dialogues: list,
-                       reset_counts: bool = False):
+                       reset_counts: bool = False, progress=None,
+                       cancel=None):
     """解析角色 + 统计各角色台词数（同步，调用方放 executor）。
 
     reset_counts: 更新管线重算前先清零（update_character_lines_count
     只 set 不清零）；创建管线全新插入无需清零。
     insert_characters 按变量名合并，保留 cn_name/profile；
     新版删除的角色保留不删。
+    progress: 可选回调 progress(已解析文件数, 总文件数, 文件路径)，
+        解析阶段逐文件回报（大游戏上解析是耗时大头）。
+    cancel: 可选的 threading.Event；置位后在解析阶段中止，不写库。
     """
-    from renpy_parser import RenpyParser
+    from renpy_parser import ParseCancelled, RenpyParser
     char_result = RenpyParser().parse_directory(
-        str(game_work_dir), extract_rpa=False)
+        str(game_work_dir), extract_rpa=False,
+        progress_cb=progress, cancel=cancel)
+    if cancel is not None and cancel.is_set():
+        raise ParseCancelled()
     # 引号说话人（"Ricardo" "..." 匿名角色）：字面量即游戏内显示名，
     # 可翻译；与 the_person 式泛指运行时变量（没有可译的静态名字）
     # 区分。比较前两侧统一转义还原（tl 注释与源码的转义形态可能不同）。
@@ -315,7 +322,11 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
     # 名字字面量；动态名占位（[mc] 之类，玩家命名主角）标 is_placeholder
     characters = []
     for c in char_result['characters']:
-        row = {"variable": c.variable, "display_name": c.name}
+        row = {"variable": c.variable, "display_name": c.name,
+               # dynamic=True（或由 kind 继承）：导出侧不写名字覆盖
+               "is_dynamic": bool(getattr(c, 'dynamic', False)),
+               # 动态名变量的其他取值（spencerName 的 Apollo / Solomon）
+               "aliases": list(getattr(c, 'aliases', None) or [])}
         if c.name.startswith('[') and c.name.endswith(']'):
             row["is_placeholder"] = True
         characters.append(row)
