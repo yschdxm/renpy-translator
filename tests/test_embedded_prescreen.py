@@ -258,3 +258,59 @@ def test_manual_choice_preserves_existing_path(tmp_path):
     db, rec = _apply_one(tmp_path, existing_path='wrap')
     assert rec['apply_path'] == 'wrap'   # 已有 AI 路径不被重算覆盖
     db.close()
+
+
+async def test_standalone_review_workflow(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from server.api import embedded as api
+    pipe, db, root = _mk_pipe(tmp_path, None)
+    async def run(fn,*args):
+        return fn(*args)
+    jobs = Mock()
+    jobs.app_db.list_jobs.return_value = []
+    jobs.create.return_value.id = 'j'
+    state = SimpleNamespace(db=db, db_call=run, run_sync=run, jobs=jobs)
+    monkeypatch.setattr(api, '_pipeline', lambda state: pipe)
+
+    async def act(action, tab='', **kwargs):
+        args = api.ReviewAction(action=action,tab=tab,**kwargs)
+        result = await api.review_action(args, state)
+        if 'job_id' in result:
+            job = Mock()
+            job.cancel_event.is_set.return_value = False
+            return await jobs.create.call_args.args[3](job)
+        return result
+
+    await act('scan')
+    data = await api.review_page(api.ReviewFilter(tab='keep'), state)
+    key = next(r['id'] for r in data['rows'] if r['text']=='Hello there')
+    await act('skip','keep',ids=[key],expected=1)
+    db.close()
+    assert db.get_embedded_candidate(key)['status']=='skipped'
+    await act('reset','done',ids=[key],expected=1)
+    await act('select','keep',ids=[key],expected=1)
+    await act('scan')
+    assert db.embedded_review('selected')['selected']==1
+    await act('apply','selected',expected=1)
+    assert db.get_embedded_candidate(key)['status']=='marked'
+    assert db.find_ui_text_by_original('Hello there')
+    await act('undo','done',ids=[key],expected=1)
+    assert db.get_embedded_candidate(key)['status']=='pending'
+    assert db.find_ui_text_by_original('Hello there')
+    db.close()
+
+
+def test_embedded_page_risk_and_stale(tmp_path):
+    from embedded_strings import Candidate
+    pipe, db, root = _mk_pipe(tmp_path,None)
+    items = [Candidate('a.rpy','a.rpy',i,0,3,'"x"',f'text {i}','screen','screen','high')
+             for i in range(1,35)]
+    rows = db.merge_embedded_candidates(items,True)
+    for i,r in enumerate(rows):
+        db.update_embedded_ai(r['id'],1,'reason',ai_danger=i==0)
+    assert db.embedded_review('keep')['counts']=={'risk':1,'keep':33}
+    assert len(db.embedded_review('keep',page=2)['rows'])==3
+    db.merge_embedded_candidates(items[:1],True)
+    assert db.embedded_review('risk')['counts']=={'risk':1}
+    db.close()

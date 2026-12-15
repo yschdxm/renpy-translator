@@ -2,7 +2,8 @@
 import asyncio
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from typing import Literal
 
 from ..deps import require_project
 from ..errors import ApiError
@@ -30,13 +31,15 @@ async def list_names(state: AppState = Depends(require_project)):
             continue
         cn = c['cn_name'] or ''
         rows.append({
+            'id': c['id'],
+            'keep_original': c.get('keep_original', False),
             'variable': c['variable'] or '',
             # 无显示名角色（泛指形参/玩家命名主角）original 留空——
             # UI 已有变量名列；翻译时前端以 variable 回传
             'original': c['display_name'] or '',
             'translated': cn,
             'lines': c['lines_count'],
-            'name_done': bool(cn.strip()),
+            'name_done': bool(cn.strip() or c.get('keep_original')),
             'analyzed': bool(c['profile_json']),
             # 动态名（dynamic=True 或由 kind 继承）：说话人名由运行时变量
             # 决定，导出不会汉化；别名是同一名字变量的其他取值
@@ -129,14 +132,31 @@ async def translate_all(req: TranslateAllIn = TranslateAllIn(),
     return await start_names_all(state, req.mode)
 
 
+class KeepNamesIn(BaseModel):
+    enabled: bool = True
+    untranslated_only: bool = True
+    ids: list[int] | None = None
+
+
 @router.post('/keep-original-all')
-async def keep_original_all(state: AppState = Depends(require_project)):
-    """全部保留原名：未翻译角色的中文名置为原名（人名表出现
-    原名→原名，指导对话 AI 正文保留原名；导出侧 cn==en 自动跳过）。
-    只填未翻译项，不覆盖已有译文/人工改动。"""
-    updated = await state.db_call(state.db.keep_original_names)
-    state.logger.info(f'保留原名: {updated} 个角色', panel='names')
+async def keep_original_all(req: KeepNamesIn = KeepNamesIn(),
+                            state: AppState = Depends(require_project)):
+    updated = await state.db_call(state.db.keep_original_names, req.enabled,
+                                  req.untranslated_only, req.ids)
     return {'updated': updated}
+
+
+class BindHistoryIn(BaseModel):
+    digest: str = ''
+    legacy_ids: list[int] | None = None
+
+
+@router.post('/bind-history')
+async def bind_history(req: BindHistoryIn, state: AppState = Depends(require_project)):
+    try:
+        return await state.db_call(state.db.bind_history, req.digest, req.legacy_ids)
+    except ValueError as exc:
+        raise ApiError(409, 'STALE_PREVIEW', str(exc)) from exc
 
 
 @router.post('/refresh-characters')
@@ -195,3 +215,113 @@ async def get_profile(display_name: str, variable: str = '',
     if not profile:
         raise ApiError(404, 'NO_PROFILE', '该角色尚未分析')
     return {'profile': profile}
+
+
+class ReviewIn(BaseModel):
+    deep: bool = False
+    pending: bool = False
+    keys: list[str] | None = None
+    smart: bool = False
+
+
+class ReviewPageIn(ReviewIn):
+    rescan: bool = False
+    selection: bool = False
+    result_keys: list[str] | None = None
+    tab: Literal['', 'ready', 'check', 'conflict', 'ignore', 'more', 'done'] = ''
+    kind: Literal['', 'dialogue', 'ui'] = ''
+    confidence: str = ''
+    status: str = ''
+    search: str = ''
+    page: int = Field(1, ge=1)
+    size: int = Field(30, ge=1, le=100)
+
+
+@router.post('/review/page')
+async def review_page(req: ReviewPageIn, state: AppState = Depends(require_project)):
+    from services.name_review import page
+    return await state.run_sync(page, state.db, req)
+
+
+@router.post('/review/list')
+async def review_list(req: ReviewIn, state: AppState = Depends(require_project)):
+    from services.name_review import scan
+    return await state.run_sync(scan, state.db, req.pending, req.deep)
+
+
+@router.post('/review/start')
+async def review_start(req: ReviewIn, state: AppState = Depends(require_project)):
+    from services.name_review import review
+    if not state.translator:
+        raise ApiError(409, 'NO_TRANSLATOR', '请先配置模型')
+    db, translator = state.db, state.translator
+
+    async def body(job):
+        return await state.run_sync(review, db, translator, 'deep' if req.deep and not req.smart else 'smart',
+                                    req.pending, set(req.keys) if req.keys is not None else None, job, req.deep)
+
+    job = state.jobs.create('names.review', '人名关联审查', {}, body, exclusive=True)
+    return {'job_id': job.id}
+
+
+class ReviewChange(BaseModel):
+    key: str
+    fingerprint: str
+    links: list[dict] = []
+    ignore: bool = False
+    undo_ignore: bool = False
+    undo_processed: bool = False
+    proposed: dict[int, str] = {}
+
+
+class ApplyReviewIn(BaseModel):
+    changes: list[ReviewChange] = []
+    pending: bool = False
+    deep: bool = False
+    query: ReviewPageIn | None = None
+    digest: str = ''
+
+
+@router.post('/review/apply')
+async def review_apply(req: ApplyReviewIn, state: AppState = Depends(require_project)):
+    changes = [c.model_dump() for c in req.changes]
+    if req.query:
+        if changes or req.query.pending != req.pending or req.query.deep != req.deep:
+            raise ApiError(400, 'BAD_SELECTION', '批量确认范围不一致')
+    elif not changes or len({c.key for c in req.changes}) != len(changes):
+        raise ApiError(400, 'BAD_SELECTION', '请选择不重复的条目')
+    try:
+        updated = await state.db_call(state.db.apply_reviews, changes, req.pending, req.deep,
+                                      req.query, req.digest)
+    except ValueError as exc:
+        raise ApiError(409, 'BAD_BINDING', str(exc)) from exc
+    return {'updated': updated}
+
+
+class AddReviewName(BaseModel):
+    name: str
+
+
+@router.post('/review/add')
+async def add_review_name(req: AddReviewName, state: AppState = Depends(require_project)):
+    from services.name_template import RESERVED
+    name = req.name.strip()
+    if not name or len(name) > 100 or RESERVED.search(name) or any(c in name for c in '[]{}\r\n'):
+        raise ApiError(400, 'BAD_NAME', '请填写有效的角色名')
+    def add():
+        if any(c['display_name'] == name for c in state.db.get_characters()):
+            raise ApiError(409, 'DUPLICATE_NAME', '同名角色已存在')
+        state.db.insert_characters([{'display_name': name}])
+    await state.db_call(add)
+    return {'ok': True}
+
+
+@router.get('/review/count')
+async def review_count(state: AppState = Depends(require_project)):
+    from services.name_review import group
+    db = state.db
+    def count():
+        from collections import Counter
+        counts = Counter(group(r) for r in db.review_index(True, True).values())
+        return {'count': counts['check'], 'conflict': counts['conflict']}
+    return await state.run_sync(count)

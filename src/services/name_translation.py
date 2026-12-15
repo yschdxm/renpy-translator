@@ -397,7 +397,7 @@ class NameTranslationService:
                 if c['is_placeholder']:
                     continue
                 display = (c.get('display_name') or '').strip()
-                named = bool((c.get('cn_name') or '').strip())
+                named = c.get('keep_original') or bool((c.get('cn_name') or '').strip())
                 if mode == 'both' and display and not named:
                     # 缺人名：翻译+分析（画像也一并出）
                     todo.append((c['display_name'], c['variable'] or None,

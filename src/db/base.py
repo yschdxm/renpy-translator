@@ -35,6 +35,11 @@ CREATE TABLE IF NOT EXISTS project_meta (
     value TEXT
 );
 
+CREATE TABLE IF NOT EXISTS name_review_cache (
+    fingerprint TEXT PRIMARY KEY,
+    result TEXT NOT NULL
+);
+
 -- 对话翻译
 CREATE TABLE IF NOT EXISTS dialogues (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -281,6 +286,7 @@ class Base:
             self._migrate_characters_unique()
             # 迁移：给已有表补上缺失的列
             self._migrate_columns()
+            self._install_name_templates()
             # 迁移：旧库 marked 行的 apply_path=''（语义=table，但
             # get_table_marked_embedded 查不到，导致这类标记从未生效）
             self._migrate_embedded_apply_path()
@@ -289,9 +295,22 @@ class Base:
     def _migrate_columns(self):
         """给已有表补上缺失的列（兼容旧数据库）"""
         for table, col, col_def in [
+            ('dialogues', 'ignored_binding', "TEXT NOT NULL DEFAULT ''"),
+            ('ui_texts', 'ignored_binding', "TEXT NOT NULL DEFAULT ''"),
+            ('dialogues', 'name_reviewed', 'INTEGER NOT NULL DEFAULT 0'),
+            ('ui_texts', 'name_reviewed', 'INTEGER NOT NULL DEFAULT 0'),
+            ('characters', 'keep_original', "INTEGER NOT NULL DEFAULT 0"),
+            ('dialogues', 'original_template', "TEXT DEFAULT ''"),
+            ('dialogues', 'translated_template', "TEXT DEFAULT ''"),
+            ('ui_texts', 'original_template', "TEXT DEFAULT ''"),
+            ('ui_texts', 'translated_template', "TEXT DEFAULT ''"),
             ('dialogues', 'label', "TEXT DEFAULT ''"),
             ('ui_texts', 'label', "TEXT DEFAULT ''"),
             ('ui_texts', 'context_hint', "TEXT DEFAULT ''"),
+            ('embedded_candidates', 'only_nondisplay', 'INTEGER NOT NULL DEFAULT 0'),
+            ('embedded_candidates', 'context_hash', "TEXT NOT NULL DEFAULT ''"),
+            ('embedded_candidates', 'present', 'INTEGER NOT NULL DEFAULT 1'),
+            ('embedded_candidates', 'extra_columns', "TEXT DEFAULT '[]'"),
             ('embedded_candidates', 'ai_danger', "INTEGER DEFAULT 0"),
             ('embedded_candidates', 'ai_evidence', "TEXT DEFAULT ''"),
             ('embedded_candidates', 'apply_path', "TEXT DEFAULT ''"),
@@ -356,6 +375,7 @@ class Base:
         with self._lock:
             if self._conn:
                 self._conn.close()
+                self._review_index = None
                 self._conn = None
 
     @_auto_reconnect

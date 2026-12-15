@@ -170,7 +170,7 @@ def test_keep_original_names(tmp_path):
         n = db.keep_original_names()
         assert n == 1
         chars = {c['variable']: c for c in db.get_characters()}
-        assert chars['r']['cn_name'] == 'Ricardo'          # 填充未翻译项
+        assert chars['r']['cn_name'] == '' and chars['r']['keep_original']
         assert chars['t']['cn_name'] == '塔莉娅'            # 不覆盖已有译文
         assert chars['x']['cn_name'] == ''                  # 空显示名跳过
         assert chars['mc']['cn_name'] == ''                 # 占位符跳过

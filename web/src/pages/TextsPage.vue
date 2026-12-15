@@ -16,6 +16,7 @@ import {
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import ExportTextsDialog from '../components/ExportTextsDialog.vue'
+import EmbeddedWorkspace from '../components/EmbeddedWorkspace.vue'
 import FailedBatchesDialog from '../components/FailedBatchesDialog.vue'
 import ImportFromProjectDialog from '../components/ImportFromProjectDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
@@ -25,6 +26,7 @@ import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
 import ContextHint from '../components/ContextHint.vue'
 import { useJobTask } from '../composables/useJobTask'
+import { usePageActivation } from '../composables/pageActivation'
 import { usePageScroll } from '../composables/usePageScroll'
 import { useSessionStore } from '../stores/session'
 import { hasActiveTextSelection } from '../lib/textSelection'
@@ -493,7 +495,6 @@ const moreMenuOptions = computed<DropdownOption[]>(() => [
   ...(isDialogue.value ? [] : [
     { type: 'divider', key: 'd-more' },
     { key: 'hints', label: '高级：重建上下文' },
-    { key: 'embedded', label: '高级：提取内嵌文本' },
   ]),
 ])
 
@@ -501,7 +502,6 @@ function onMoreMenu(key: string) {
   if (key === 'style') openStyleGuide()
   else if (key === 'replace') { replacePreview.value = null; replaceVisible.value = true }
   else if (key === 'hints') void rebuildHints()
-  else if (key === 'embedded') openEmbeddedDialog()
 }
 
 // ---- 行内「更多」（上下文/清空；选区态下行内动作整体隐藏） ----
@@ -634,22 +634,17 @@ async function rebuildHints() {
 
 // ---- 提取内嵌文本（UI 字符串） ----
 const embeddedDialogVisible = ref(false)
-const skipAiPrescreen = ref(false)
-
-function openEmbeddedDialog() {
-  // 无模型时只能纯扫描：默认勾选跳过预筛且禁取消
-  skipAiPrescreen.value = !session.hasTranslator
-  embeddedDialogVisible.value = true
-}
-
-async function extractEmbedded() {
-  embeddedDialogVisible.value = false
-  await runJob(
-    () => api.post('/api/current/embedded/scan',
-                   { skip_ai_prescreen: skipAiPrescreen.value }),
-    () => load())
-}
-
+const initialTab = ref<'risk' | 'check' | 'selected'>()
+const { isActive } = usePageActivation()
+watch(() => isActive.value && !isDialogue.value && router.currentRoute.value, route => {
+  if (!route || route.path !== '/strings') return
+  const target = route.query.review
+  if (target === 'risk' || target === 'check' || target === 'selected' || target === 'open') {
+    initialTab.value = target === 'open' ? undefined : target
+    embeddedDialogVisible.value = true
+    void router.replace('/strings')
+  }
+}, { immediate: true })
 // ---- 风格指南（对话） ----
 const guideVisible = ref(false)
 const guideText = ref('')
@@ -761,6 +756,7 @@ onActivated(() => {
   window.addEventListener('keydown', onGlobalKeydown)
 })
 onDeactivated(() => {
+  embeddedDialogVisible.value = false
   window.removeEventListener('keydown', onGlobalKeydown)
   window.clearTimeout(searchTimer)
 })
@@ -831,6 +827,7 @@ watch(() => [query.filter_mode, query.character], () => {
                 导入<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
               </n-button>
             </n-dropdown>
+            <n-button v-if="!isDialogue" size="small" type="primary" secondary @click="embeddedDialogVisible = true">内嵌文本审查</n-button>
             <n-button
               v-if="failedBatchCount > 0" size="small" type="warning"
               :render-icon="renderIcon(WarningOutline)" @click="failedDialogVisible = true"
@@ -942,27 +939,7 @@ watch(() => [query.filter_mode, query.character], () => {
       @update:sorter="onSorterChange"
     />
 
-    <n-modal v-model:show="embeddedDialogVisible" preset="card" title="提取内嵌文本"
-             style="width: min(480px, 96vw)">
-      <n-space vertical>
-        <n-text depth="3" style="font-size: 12px">
-          扫描游戏脚本中尚未添加翻译标记的文本，包括界面文字、台词与代码内字符串。
-          扫描本身零 token；AI 预筛自动判定哪些该翻译，判定结果可人工复核。
-        </n-text>
-        <n-checkbox v-model:checked="skipAiPrescreen" :disabled="!session.hasTranslator">
-          跳过 AI 预筛（不消耗模型额度，仅按规则初筛，未判定项交人工复核）
-        </n-checkbox>
-        <n-text v-if="!session.hasTranslator" depth="3" style="font-size: 12px">
-          未配置模型，仅可纯扫描；复核后如需 AI 精判请先配置模型。
-        </n-text>
-      </n-space>
-      <template #footer>
-        <n-space justify="end">
-          <n-button @click="embeddedDialogVisible = false">取消</n-button>
-          <n-button type="primary" @click="extractEmbedded">开始扫描</n-button>
-        </n-space>
-      </template>
-    </n-modal>
+    <embedded-workspace v-if="embeddedDialogVisible" :initial-tab="initialTab" @close="embeddedDialogVisible = false; initialTab = undefined" @changed="load" />
 
     <n-modal v-model:show="roleModalVisible" preset="card" title="翻译指定角色"
              style="width: min(420px, 96vw)">

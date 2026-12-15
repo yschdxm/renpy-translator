@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from services.name_template import effective
 from ..deps import require_project
 from ..errors import ApiError
 from ..state import AppState
@@ -44,7 +45,7 @@ async def get_story(state: AppState = Depends(require_project)):
     avatars = await state.db_call(state.db.get_char_avatars)
     char_map = {
         c['variable']: {
-            'name': c['cn_name'] or c['display_name'] or c['variable'],
+            'name': effective(c) or c['display_name'] or c['variable'],
             'original': c['display_name'] or c['variable'],
             'avatar': bool(avatars.get(c['variable'] or '')),
         }
@@ -109,7 +110,7 @@ async def get_scenes(state: AppState = Depends(require_project)):
     avatars = await state.db_call(state.db.get_char_avatars)
     char_map = {
         c['variable']: {
-            'name': c['cn_name'] or c['display_name'] or c['variable'],
+            'name': effective(c) or c['display_name'] or c['variable'],
             'original': c['display_name'] or c['variable'],
             'avatar': bool(avatars.get(c['variable'] or '')),
         }
@@ -150,10 +151,10 @@ async def scene_dialogue(scene_id: str,
     characters = await state.db_call(state.db.get_characters)
     cn_by_key = {}
     for c in characters:
-        if c['cn_name']:
+        if effective(c):
             if c['variable']:
-                cn_by_key[c['variable']] = c['cn_name']
-            cn_by_key[c['display_name']] = c['cn_name']
+                cn_by_key[c['variable']] = effective(c)
+            cn_by_key[c['display_name']] = effective(c)
     for line in lines:
         ch = line['character']
         line['character_cn'] = cn_by_key.get(ch, '') or ch
@@ -181,7 +182,7 @@ async def get_relations(state: AppState = Depends(require_project)):
         'key': c['variable'] or c['display_name'],
         'variable': c['variable'] or '',
         'display_name': c['display_name'],
-        'cn_name': c['cn_name'] or '',
+        'cn_name': effective(c) or '',
         'lines': c['lines_count'],
         'faction': c.get('faction', '') or '',
         'has_avatar': bool(

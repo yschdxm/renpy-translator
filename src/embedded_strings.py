@@ -24,7 +24,7 @@ _EXCLUDE_DIRS = {'renpy', 'lib', 'saves', 'cache', 'tl', 'audio', 'sound',
 
 # 资源扩展名（路径样字符串过滤）
 _RESOURCE_EXTS = {
-    '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ogg', '.mp3', '.wav', '.opus',
+    '.avif', '.apng', '.bmp', '.svg', '.ico', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ogg', '.mp3', '.wav', '.opus',
     '.ttf', '.otf', '.ttc', '.rpy', '.rpyc', '.rpym', '.rpa', '.json', '.webm',
     '.mp4', '.avi', '.mkv', '.txt', '.rpymc',
 }
@@ -208,6 +208,37 @@ def relocate_wrap_candidates(rows: list, source_root: str) -> tuple:
     return candidates, moved_ids, lost_ids
 
 
+def _without_comment(line):
+    """Keep literal hashes (including colors) and preserve original columns."""
+    if '#' not in line:
+        return line
+    pos = 0
+    while pos < len(line):
+        if line[pos] == '#':
+            return line[:pos]
+        if line[pos] in ('"', "'"):
+            literal = _TRIPLE_RE.match(line, pos) or _PY_STRING_RE.match(line, pos)
+            if not literal:
+                return line
+            pos = literal.end()
+        else:
+            pos += 1
+    return line
+
+
+def _path_like(text):
+    if text.lower().endswith(tuple(_RESOURCE_EXTS)):
+        return True
+    if re.search(r'://|^(?:[a-zA-Z]:|\.{0,2})[/\\]|\\', text):
+        return True
+    # Slash-separated UI choices such as Save/Load are display text.
+    return bool(re.match(r'^(images?|audio|gui|fonts?|music|sounds?|video|movies|assets|game)/', text, re.I))
+
+
+def _wrapped(before):
+    return bool(re.search(r'(?<![\w.])_{1,2}\s*\(\s*$', before))
+
+
 def _is_noise(text: str, kind: str) -> bool:
     """判断是否噪音字符串（不可能是玩家可见文本）"""
     if len(text) < 2:
@@ -222,15 +253,13 @@ def _is_noise(text: str, kind: str) -> bool:
     # （先剥 {/size}{/color} 等 Ren'Py 标签——闭合标签带 /，
     # 含闭合标签的界面文本会被误判为路径而漏提取）
     no_tags = re.sub(r'\{[^}]*\}', '', stripped)
-    if '/' in no_tags or '\\' in no_tags:
-        return True
-    if any(stripped.lower().endswith(ext) for ext in _RESOURCE_EXTS):
+    if _path_like(no_tags):
         return True
     # 纯格式串（%%、%s、%m 等 strftime/代码格式）
     if re.fullmatch(r'(%%|%[a-zA-Z%]|\W)+', stripped):
         return True
     # 不含任何字母（纯符号/数字：▶、❮、123、—— 等）
-    if not re.search(r'[a-zA-Z一-鿿]', stripped):
+    if not any(c.isalpha() for c in stripped):
         return True
     # @ 开头（推特 handle 等）
     if stripped.startswith('@'):
@@ -238,7 +267,6 @@ def _is_noise(text: str, kind: str) -> bool:
     # （含字母或非 ASCII 字符如 emoji/CJK 的保留，如 "💰 [money] $"）
     remainder = re.sub(r'\[[^\]]*\]', '', stripped)
     if not remainder or not re.search(r'[a-zA-Z]|[^\x00-\x7f]', remainder):
-        return True
         return True
     # B 类中，纯小写标识符/蛇形命名大概率是键名而非文本
     if kind == 'python' and re.fullmatch(r'[a-z_][a-z0-9_]*', stripped):
@@ -276,7 +304,7 @@ def find_candidates(game_dir: str) -> list:
             if rpy_file in seen_files:
                 continue
             seen_files.add(rpy_file)
-            if _EXCLUDE_DIRS & set(rpy_file.parts):
+            if _EXCLUDE_DIRS & set(rpy_file.relative_to(game_path).parts[:-1]):
                 continue
             try:
                 content = rpy_file.read_text(encoding='utf-8', errors='ignore')
@@ -312,6 +340,8 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
                 triple_quote = None
             continue
 
+        raw_line = _without_comment(raw_line)
+        stripped = raw_line.strip()
         # 弹出缩进不大于当前行的作用域 / python 块
         if stripped:
             while scope_stack and indent <= scope_stack[-1][0]:
@@ -382,7 +412,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
                        for sm in _SCREEN_STRING_RE.finditer(raw_line)):
                     continue
                 # 已包 _() 跳过
-                if raw_line[max(0, m.start() - 3):m.start()].endswith('_('):
+                if _string_prefix(raw_line, m.start()) or _wrapped(raw_line[:m.start()]):
                     continue
                 raw_literal = m.group(0)
                 text = add_tflag(_unescape(raw_literal[1:-1]))
@@ -453,7 +483,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
             for tm in _TRIPLE_RE.finditer(raw_line):
                 if _string_prefix(raw_line, tm.start()):
                     continue
-                if raw_line[max(0, tm.start() - 3):tm.start()].endswith('_('):
+                if _wrapped(raw_line[:tm.start()]):
                     continue
                 raw_literal = tm.group(0)
                 text = add_tflag(_unescape(raw_literal[3:-3]))
@@ -476,8 +506,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
                 if _string_prefix(raw_line, m.start()):
                     continue
                 # 已被 _() 包裹的跳过（重复运行安全）
-                prefix = raw_line[max(0, m.start() - 3):m.start()]
-                if prefix.endswith('_('):
+                if _wrapped(raw_line[:m.start()]):
                     continue
                 # 隐式拼接链中的字面量跳过（单独包 _() 会破坏语法）：
                 # a) 字面量后跟 \ 行继续符  b) 字面量后紧跟另一个引号
@@ -508,11 +537,11 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
                             continue
                 quote = raw_literal[0]
                 text = add_tflag(_unescape(raw_literal[1:-1]))
-                if _is_noise(text, 'python'):
+                dm = _DISPLAY_CALL_RE.search(before)
+                if _is_noise(text, 'screen' if dm else 'python'):
                     continue
                 # 显示调用点（renpy.notify("...") 等第一参数）：
                 # 用途几乎没有悬念，hint 写具体、置信度拉满
-                dm = _DISPLAY_CALL_RE.search(before)
                 if dm:
                     hint = make_hint(_DISPLAY_CALL_HINTS[dm.group(1)])
                     conf = 'high'

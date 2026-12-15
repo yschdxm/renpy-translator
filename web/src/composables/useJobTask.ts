@@ -32,7 +32,7 @@ export function useJobTask() {
   /** 发起任务并跟踪；终态时自动 session.refresh() 后回调 onTerminal(status) */
   async function runJob(
     request: () => Promise<JobStartResponse>,
-    onTerminal?: (status: string) => void | Promise<void>,
+    onTerminal?: (status: string, result: Record<string, unknown> | null) => void | Promise<void>,
     options: RunJobOptions = {},
   ): Promise<void> {
     let data: JobStartResponse
@@ -55,7 +55,7 @@ export function useJobTask() {
         if (status && JOB_TERMINAL_STATUS.includes(status)) {
           stop()
           await session.refresh()
-          await onTerminal?.(status)
+          await onTerminal?.(status, jobsStore.jobs.get(jobId)?.result ?? null)
           toastTerminal(jobId, status)
         }
       })

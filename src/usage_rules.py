@@ -157,6 +157,7 @@ class UsageAnalyzer:
         推进，判定阶段逐条推进——规则分流耗时可达数分钟，界面进度条靠它。
         """
         n = len(candidates)
+        self._fragment_uses = {}
         occ_map = self._find_all_occurrences(candidates, on_step)
         for i, c in enumerate(candidates):
             verdict, reason, danger, sites, fragment = self._classify_one(
@@ -242,8 +243,23 @@ class UsageAnalyzer:
             elif kind in ('format', 'fragment'):
                 # 拼接/格式化：文本终将到达玩家（归显示侧），但渲染时已
                 # 变形——strings 表查不中，apply 必须走 _() 包裹
-                has_display = True
                 has_fragment = True
+                # A formatted/concatenated value can end up as a filename or key.
+                assignment = re.match(r'^\s*(?:(?:define|default)\s+|\$\s*)?([\w.]+)\s*=(?!=)', line)
+                append = re.search(r'(\w+)\.(?:append|extend|insert)\s*\($', line[:start].rstrip())
+                target = assignment or append
+                if target:
+                    name = target[1]
+                    if name not in self._fragment_uses:
+                        self._fragment_uses[name] = self._trace_var(name)
+                    displayed, internal, unknown, _ = self._fragment_uses[name]
+                    if internal:
+                        has_nondisplay = True
+                        nondisplay_sites.append(f'变量 {name}')
+                        has_unknown |= unknown
+                        if not displayed:
+                            continue
+                has_display = True
                 display_sites.append(site)
             elif kind == 'assign':
                 var_names.add(var)
@@ -433,6 +449,10 @@ class UsageAnalyzer:
         # -- 叶子：非显示用途 --
         if re.search(esc + r'\s*(==|!=)|(?:==|!=)\s*' + esc
                      + r'|\b(?:if|while|elif)\s+' + esc + r'\s*:', line):
+            return 'nondisplay', None, False
+
+        if any(re.search(re.escape(call) + r'\s*' + esc + r'\b', line)
+               for call in _NONDISPLAY_CALLS if call.endswith('(')):
             return 'nondisplay', None, False
 
         # -- 传递形态 --

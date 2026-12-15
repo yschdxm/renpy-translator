@@ -144,3 +144,40 @@ def test_export_apply_wraps_no_rows(tmp_path):
     _exporter(tmp_path, db)._apply_marked_wraps(out, logs.append)
     assert logs == []  # 无 wrap 行：静默跳过
     db.close()
+
+
+def test_duplicate_literal_wrap_on_same_line(tmp_path):
+    from embedded_strings import find_candidates
+    out, sub = _mk_export_tree(tmp_path)
+    line = '    $ msg = "Format frag" + x + "Format frag" # "Format frag"'
+    path = sub / 'x.rpy'
+    path.write_text('label start:\n' + line + '\n', encoding='utf-8')
+    db = ProjectDatabase(str(tmp_path / 'p.db'))
+    rows = db.merge_embedded_candidates(find_candidates(str(out / 'game')))
+    assert len(rows) == 2 and rows[0]['id'] == rows[1]['id']
+    rid = rows[0]['id']
+    db.update_embedded_ai(rid, 1, '片段', apply_path='wrap')
+    db.set_embedded_status([rid], 'marked')
+    _exporter(tmp_path, db)._apply_marked_wraps(out, lambda _: None)
+    assert path.read_text(encoding='utf-8').count('__("Format frag")') == 2
+    db.close()
+
+
+def test_fstring_positions_shift_after_wrap(tmp_path):
+    from embedded_strings import find_candidates
+    from fstring_strings import find_fstring_candidates
+    out, sub = _mk_export_tree(tmp_path)
+    path = sub / 'x.rpy'
+    path.write_text('label start:\n    $ y = ("Hello there", f"Hi {x}", f"Hi {x}")\n',encoding='utf-8')
+    root = str(out / 'game')
+    db = ProjectDatabase(str(tmp_path / 'p.db'))
+    for path_kind, collect in [('wrap', find_candidates), ('fstring', find_fstring_candidates)]:
+        rows = db.merge_embedded_candidates(collect(root))
+        rid = rows[0]['id']
+        db.update_embedded_ai(rid, 1, '片段', apply_path=path_kind)
+        db.set_embedded_status([rid], 'marked')
+    exporter = _exporter(tmp_path, db)
+    exporter._apply_marked_wraps(out, lambda _: None)
+    exporter._transform_fstrings(out, lambda _: None)
+    assert 'f"Hi ' not in path.read_text(encoding='utf-8')
+    db.close()

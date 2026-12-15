@@ -292,3 +292,24 @@ def test_apply_selection_table_only_no_sdk(tmp_path):
     assert (root / 'game' / 'tl' / 'chinese' / et.ZZ_NAME).exists()
     assert db.get_table_marked_embedded()[0]['id'] == row_id
     db.close()
+
+
+def test_regen_failure_restores_file_and_pending(tmp_path, monkeypatch):
+    import asyncio
+    import pytest
+    from logger import TranslationLogger
+    from services.embedded_pipeline import EmbeddedPipeline
+    root = _mk_project(tmp_path)
+    db, rid = _db_with_wrap_row(tmp_path)
+    db.set_embedded_status([rid], 'pending')
+    pipe = EmbeddedPipeline(db, None, str(tmp_path), None, TranslationLogger())
+    zz = root / 'game' / 'tl' / 'chinese' / et.ZZ_NAME
+    zz.parent.mkdir(exist_ok=True, parents=True)
+    zz.write_bytes(b'# previous')
+    monkeypatch.setattr('tl_parser.parse_translation_files', lambda *args: {})
+    rows = [{'id':rid, 'status':'pending', 'apply_path':'wrap'}]
+    with pytest.raises(ValueError, match='无法回读'):
+        asyncio.run(pipe.apply_selection(rows, rows))
+    assert db.get_embedded_candidate(rid)['status'] == 'pending'
+    assert zz.read_bytes() == b'# previous'
+    db.close()

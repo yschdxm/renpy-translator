@@ -32,7 +32,7 @@ _OLD_LINE_RE = re.compile(r'^\s+old\s+"(.*)"')
 
 
 def to_db_form(text: str) -> str:
-    """候选原文（真实形态）→ 入库形态（`\` 双写、换行字面 \n）"""
+    r"""候选原文（真实形态）→ 入库形态（`\` 双写、换行字面 \n）"""
     return text.replace('\\', '\\\\').replace('\n', '\\n')
 
 
@@ -110,7 +110,14 @@ def write_strings_table(tl_dir: Path, entries: list) -> Path:
         parts.append(f'\n    # {e["file"]}:{e["line"]}\n'
                      f'    old "{escape_tl_old(e["text"])}"\n'
                      f'    new ""\n')
-    out.write_text('\n'.join(parts), encoding='utf-8')
+    from tempfile import NamedTemporaryFile
+    with NamedTemporaryFile(dir=out.parent, delete=False) as tmp:
+        path = Path(tmp.name)
+    try:
+        path.write_text('\n'.join(parts), encoding='utf-8')
+        path.replace(out)
+    finally:
+        path.unlink(missing_ok=True)
     return out
 
 
@@ -139,17 +146,29 @@ def regen_embedded_table(db, game_root: Path, logger=None) -> int:
         logger.warning(
             f'内嵌翻译表: {vanished} 条已标记文本在新源码中未找到'
             '（本次不写入；文本回归后自动恢复）', panel='ui')
-    out = write_strings_table(tl_dir, entries)
-    if not entries:
-        return 0
+    out = tl_dir / ZZ_NAME
+    previous = out.read_bytes() if out.exists() else None
+    try:
+        out = write_strings_table(tl_dir, entries)
+        if not entries:
+            return 0
 
-    # 解析回读（入库形态由解析器决定，与导出填充的 key 形态严格一致），
-    # 出处 hint 按入库形态回填 context_hint
-    tl_result = parse_translation_files(tl_dir, str(game_root), logger)
-    hint_map = {e['db_form']: e['hint'] for e in entries}
-    new_items = []
-    for it in tl_result.get('ui_texts', []):
-        if it['original_text'] in hint_map:
-            it['context_hint'] = hint_map[it['original_text']]
-            new_items.append(it)
-    return db.insert_ui_texts_new_only(new_items)
+        # 解析回读（入库形态由解析器决定，与导出填充的 key 形态严格一致），
+        # 出处 hint 按入库形态回填 context_hint
+        tl_result = parse_translation_files(tl_dir, str(game_root), logger)
+        hint_map = {e['db_form']: e['hint'] for e in entries}
+        new_items = []
+        for it in tl_result.get('ui_texts', []):
+            if it['original_text'] in hint_map:
+                it['context_hint'] = hint_map[it['original_text']]
+                new_items.append(it)
+        missing = hint_map.keys() - {item['original_text'] for item in new_items}
+        if missing:
+            raise ValueError(f'内嵌翻译表有 {len(missing)} 条无法回读，请检查原文转义')
+        return db.insert_ui_texts_new_only(new_items)
+    except Exception:
+        if previous is not None:
+            out.write_bytes(previous)
+        else:
+            out.unlink(missing_ok=True)
+        raise

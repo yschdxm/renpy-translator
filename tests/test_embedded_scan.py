@@ -150,3 +150,23 @@ def test_existing_exclusions_regression(tmp_path):
     assert 'first ' not in texts      # 隐式拼接链不单独提取
     assert 'second' not in texts
     assert 'key_name' not in texts    # snake_case 键名过滤
+
+
+def test_paths_comments_and_display_literals(tmp_path):
+    (tmp_path / 'cache').mkdir()
+    rows = _scan(tmp_path / 'cache', {'a.rpy':
+        'screen choices():\n'
+        '    text "Save/Load" # text "Comment only"\n'
+        '    text "Привет"\n'
+        '    text "images/UI.png"\n'
+        'label start:\n'
+        '    $ renpy.notify("saved") # "Not visible"\n'
+        '    $ a = _ ( "Already translated" )\n'})
+    assert set(_texts(rows)) == {'Save/Load','Привет','saved'}
+
+
+def test_avif_logo_is_filtered_but_slash_labels_survive():
+    from embedded_strings import _is_noise
+    assert _is_noise('Interface/logo2.avif','python')
+    assert _is_noise('Interface/logo2.AVIF','screen')
+    assert not _is_noise('Save/Load','screen')

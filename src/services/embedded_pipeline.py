@@ -17,6 +17,7 @@
 失败哲学：不降级——无翻译器/AI 失败均抛异常，由调用方响亮呈现。
 """
 import asyncio
+import hashlib
 import re
 from pathlib import Path
 
@@ -32,6 +33,17 @@ def _swallow_task_error(task):
         pass
 
 
+def _merge_scan(db, candidates):
+    # Use local source context, independent of line numbers. Read each file once.
+    from itertools import groupby
+    for path, group in groupby(sorted(candidates, key=lambda c: c.file), key=lambda c: c.file):
+        lines = Path(path).read_text(encoding='utf-8', errors='ignore').splitlines()
+        for c in group:
+            context = '\n'.join(lines[max(0, c.line-3):c.line+2])
+            c.context_hash = hashlib.sha256(context.encode()).hexdigest()
+    return db.merge_embedded_candidates(candidates, True)
+
+
 def _grayzone_rows(rows: list, flip_ids: set) -> list:
     """灰区复核目标（判定与证据可能冲突的行；纯函数便于单测）：
     - 判 keep 且有非显示用途警告（ai_danger）——危险方向必须核实
@@ -40,6 +52,8 @@ def _grayzone_rows(rows: list, flip_ids: set) -> list:
     """
     out = []
     for r in rows:
+        if r['ai_keep'] not in (0, 1):
+            continue
         if r['ai_keep'] == 1 and r.get('ai_danger'):
             out.append(r)
             continue
@@ -96,16 +110,20 @@ class EmbeddedPipeline:
             None, find_fstring_candidates, str(self.game_root))
         candidates += await loop.run_in_executor(
             None, find_module_string_candidates, str(self.game_root))
-        if not candidates:
-            return []
-
         rows = await loop.run_in_executor(
-            None, self.db.merge_embedded_candidates, candidates)
+            None, _merge_scan, self.db, candidates)
+        # One durable decision per database ID, even for repeated literals.
+        unique = {}
+        for row in rows:
+            unique.setdefault(row['id'], row)
+        rows = list(unique.values())
         for r in rows:
             c = r['candidate']
             if r['ai_keep'] != -1:
                 c.ai_keep = bool(r['ai_keep'])
                 c.ai_reason = r['ai_reason']
+                c.ai_evidence = r.get('ai_evidence', '')
+                c.ai_apply = r.get('apply_path', '')
         return rows
 
     # ---- 步骤 2: AI 预筛（只判未决，失败上抛） ----
@@ -164,13 +182,14 @@ class EmbeddedPipeline:
             c = r['candidate']
             danger = bool(getattr(c, 'static_danger', False))
             keep_db = -1 if c.ai_keep is None else (1 if c.ai_keep else 0)
-            apply_path = decide_apply_path(c) if keep_db == 1 else ''
+            apply_path = decide_apply_path(c)
             evidence = getattr(c, 'ai_evidence', '')
             await loop.run_in_executor(
                 None, self.db.update_embedded_ai,
                 r['id'], keep_db, c.ai_reason, danger,
                 evidence, apply_path,
-                'refine' if evidence else 'coarse')
+                'refine' if evidence else 'coarse',
+                getattr(c, 'static_verdict', '') == 'drop')
             r['ai_keep'] = keep_db
             r['ai_reason'] = c.ai_reason
             r['ai_danger'] = 1 if danger else 0
@@ -239,11 +258,12 @@ class EmbeddedPipeline:
             c = r['candidate']
             danger = bool(getattr(c, 'static_danger', False))
             keep_db = -1 if c.ai_keep is None else (1 if c.ai_keep else 0)
-            apply_path = decide_apply_path(c) if keep_db == 1 else ''
+            apply_path = decide_apply_path(c)
             await loop.run_in_executor(
                 None, self.db.update_embedded_ai,
                 r['id'], keep_db, c.ai_reason, danger,
-                getattr(c, 'ai_evidence', ''), apply_path, 'recheck')
+                getattr(c, 'ai_evidence', ''), apply_path, 'recheck',
+                getattr(c, 'static_verdict', '') == 'drop')
             r['ai_keep'] = keep_db
             r['ai_reason'] = c.ai_reason
             r['ai_danger'] = 1 if danger else 0
@@ -312,11 +332,12 @@ class EmbeddedPipeline:
             c = r['candidate']
             danger = bool(getattr(c, 'static_danger', False))
             keep_db = -1 if c.ai_keep is None else (1 if c.ai_keep else 0)
-            apply_path = decide_apply_path(c) if keep_db == 1 else ''
+            apply_path = decide_apply_path(c)
             await loop.run_in_executor(
                 None, self.db.update_embedded_ai,
                 r['id'], keep_db, c.ai_reason, danger,
-                getattr(c, 'ai_evidence', ''), apply_path, 'refine')
+                getattr(c, 'ai_evidence', ''), apply_path, 'refine',
+                getattr(c, 'static_verdict', '') == 'drop')
             r['ai_keep'] = keep_db
             r['ai_reason'] = c.ai_reason
             r['ai_danger'] = 1 if danger else 0
@@ -353,7 +374,7 @@ class EmbeddedPipeline:
                 None, screener._refine_batch, [(0, c)])
         finally:
             screener.close()
-        keep, reason, evidence, _apply = verdicts[0]
+        keep, reason, evidence, c.ai_apply = verdicts[0]
         danger = bool(getattr(c, 'static_danger', False))
         apply_path = decide_apply_path(c) if keep else ''
         c.ai_keep, c.ai_reason = keep, reason
@@ -364,18 +385,12 @@ class EmbeddedPipeline:
         row['apply_path'] = apply_path
         await loop.run_in_executor(
             None, self.db.update_embedded_ai, row['id'], keep, reason, danger,
-            evidence, apply_path, 'refine_single')
+            evidence, apply_path, 'refine_single',
+                getattr(c, 'static_verdict', '') == 'drop')
         return keep, reason, danger, evidence, apply_path
 
-    async def refine_by_id(self, row_id: int) -> tuple:
-        """按 db 行 id 单句精判（API 用：从 db 重建最小 Candidate）
-        返回 (keep, reason, danger, evidence, apply_path)"""
+    def saved_row(self, rec):
         from embedded_strings import Candidate
-        loop = asyncio.get_event_loop()
-        rec = await loop.run_in_executor(
-            None, self.db.get_embedded_candidate, row_id)
-        if not rec:
-            raise KeyError(f'候选不存在: {row_id}')
         candidate = Candidate(
             file=str(self.base_dir / rec['rel_file']),
             rel_file=rec['rel_file'], line=rec['line'],
@@ -384,8 +399,21 @@ class EmbeddedPipeline:
             raw=rec['raw'], text=rec['text'], kind=rec['kind'],
             hint=rec['hint'], confidence=rec['confidence'],
         )
-        row = {'id': row_id, 'candidate': candidate,
-               'ai_keep': rec['ai_keep'], 'ai_reason': rec['ai_reason']}
+        candidate.ai_keep = None if rec['ai_keep'] == -1 else bool(rec['ai_keep'])
+        candidate.ai_reason = rec['ai_reason']
+        candidate.ai_apply = rec['apply_path']
+        candidate.ai_evidence = rec['ai_evidence']
+        return {**rec, 'candidate': candidate}
+
+    async def refine_by_id(self, row_id: int) -> tuple:
+        """按 db 行 id 单句精判（API 用：从 db 重建最小 Candidate）
+        返回 (keep, reason, danger, evidence, apply_path)"""
+        loop = asyncio.get_event_loop()
+        rec = await loop.run_in_executor(
+            None, self.db.get_embedded_candidate, row_id)
+        if not rec:
+            raise KeyError(f'候选不存在: {row_id}')
+        row = self.saved_row(rec)
         return await self.refine_single(row)
 
     # ---- 步骤 4~6: 应用选择（统一标记；_() 包裹推迟到导出副本）----
@@ -408,8 +436,13 @@ class EmbeddedPipeline:
             if stage:
                 stage(text)
 
+        from ai_screener import ScreeningCancelled
+        if cancel_event is not None and cancel_event.is_set():
+            raise ScreeningCancelled('已取消标记')
         if not chosen_rows:
-            return {'tabled': 0, 'wrapped': 0, 'skipped': 0, 'inserted': 0}
+            await loop.run_in_executor(None, self.db.set_embedded_status,
+                                       [r['id'] for r in rows], 'skipped')
+            return {'tabled': 0, 'wrapped': 0, 'skipped': len(rows), 'inserted': 0}
 
         chosen_ids = {r['id'] for r in chosen_rows}
 
@@ -433,9 +466,14 @@ class EmbeddedPipeline:
         await loop.run_in_executor(
             None, self.db.set_embedded_status,
             list(chosen_ids), 'marked')
-        inserted = await loop.run_in_executor(
-            None, regen_embedded_table, self.db, self.game_root,
-            self.logger)
+        try:
+            inserted = await loop.run_in_executor(
+                None, regen_embedded_table, self.db, self.game_root, self.logger)
+        except Exception:
+            for status in ('pending', 'skipped', 'selected'):
+                ids = [r['id'] for r in chosen_rows if r.get('status', 'pending') == status]
+                await loop.run_in_executor(None, self.db.set_embedded_status, ids, status)
+            raise
         self.logger.info(
             f'内嵌翻译表: {len(chosen_rows)} 条已写入 zz_embedded.rpy',
             panel='ui')
@@ -449,4 +487,4 @@ class EmbeddedPipeline:
             f'内嵌文本提取完成: 入表 {len(chosen_rows)}, '
             f'新增 {inserted} 条', panel='ui')
         return {'tabled': len(chosen_rows), 'wrapped': 0,
-                'skipped': 0, 'inserted': inserted}
+                'skipped': len(rows) - len(chosen_ids), 'inserted': inserted}

@@ -80,7 +80,7 @@ def find_module_string_candidates(game_dir: str) -> list:
             if py_file in seen_files:
                 continue
             seen_files.add(py_file)
-            if _EXCLUDE_DIRS & set(py_file.parts):
+            if _EXCLUDE_DIRS & set(py_file.relative_to(game_path).parts[:-1]):
                 continue
             try:
                 content = py_file.read_text(encoding='utf-8', errors='ignore')

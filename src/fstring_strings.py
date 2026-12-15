@@ -31,8 +31,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from embedded_strings import _path_like, _without_comment, _wrapped
 from embedded_strings import (Candidate, _EXCLUDE_DIRS, _PY_STRING_RE,
-                              _PY_BLOCK_START_RE, _RESOURCE_EXTS,
+                              _PY_BLOCK_START_RE,
                               _string_prefix)
 from markup_check import add_tflag
 
@@ -115,12 +116,10 @@ def _literal_is_translatable(literal_text: str) -> bool:
     # 且全标签的静态内容不该被字母数误杀
     stripped = re.sub(r'\{\{|\}\}|\{[^}]*\}', '', literal_text).strip()
     # 至少两个字母/汉字（纯插值、纯标点的 f-string 无可译内容）
-    if len(re.findall(r'[a-zA-Z一-鿿]', stripped)) < 2:
+    if sum(c.isalpha() for c in stripped) < 2:
         return False
     # 路径样：含路径分隔符或以资源扩展名结尾
-    if '/' in stripped or '\\' in stripped:
-        return False
-    if any(stripped.lower().endswith(ext) for ext in _RESOURCE_EXTS):
+    if _path_like(stripped):
         return False
     return True
 
@@ -156,7 +155,7 @@ def find_fstring_candidates(game_dir: str) -> list:
                 if src_file in seen_files:
                     continue
                 seen_files.add(src_file)
-                if _EXCLUDE_DIRS & set(src_file.parts):
+                if _EXCLUDE_DIRS & set(src_file.relative_to(game_path).parts[:-1]):
                     continue
                 try:
                     content = src_file.read_text(encoding='utf-8',
@@ -192,6 +191,8 @@ def _scan_fstring_file(file_path: str, rel_file: str, content: str,
                 triple_quote = None
             continue
 
+        raw_line = _without_comment(raw_line)
+        stripped = raw_line.strip()
         if stripped:
             if py_indent is not None and indent <= py_indent:
                 py_indent = None
@@ -226,7 +227,7 @@ def _scan_fstring_file(file_path: str, rel_file: str, content: str,
             # 已被 _() 包裹（重复运行安全）
             col_start = m.start() - len(prefix)
             before = raw_line[:col_start]
-            if before.rstrip().endswith('_('):
+            if _wrapped(before):
                 continue
             raw = raw_line[col_start:m.end()]
             # 隐式拼接守卫（与 B 类扫描同一套：单独改写会破坏语法）

@@ -147,7 +147,6 @@ def _make_create_body(state: AppState, name: str,
             if result.get('cancelled'):
                 from ..jobs import JobCancelled
                 raise JobCancelled()
-            return result
         except Exception as e:
             # 失败/取消（JobCancelled 也是 Exception）都清掉半成品项目目录，
             # 但只清本任务创建的：进场前项目已存在，或失败原因正是"项目已存在"
@@ -157,6 +156,10 @@ def _make_create_body(state: AppState, name: str,
                 await state.run_sync(state.project_manager.delete_project, name)
             # 下游取消表现为普通异常时由 registry 统一归一化为 cancelled
             raise
+        else:
+            from .embedded import schedule_local_scan
+            schedule_local_scan(state, name, job)
+            return result
         finally:
             for p in cleanup_paths:
                 try:
@@ -351,6 +354,8 @@ def _make_update_body(state: AppState, name: str,
             )
             if result.get('cancelled'):
                 raise JobCancelled()
+            from .embedded import schedule_local_scan
+            schedule_local_scan(state, name, job)
             return result
         finally:
             # 更新前是当前项目的，无论成败都重新打开（失败时回滚已恢复原状）

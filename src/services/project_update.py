@@ -197,6 +197,8 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
                 trans = (old.get('translated_text', '')
                          or item.get('translated_text', ''))
                 item['translated_text'] = trans
+                if '_name_binding' in old:
+                    item['_name_binding'] = old['_name_binding']
                 item['is_translated'] = bool(trans)
                 if item['is_translated']:
                     stats['carried'] += 1
@@ -379,6 +381,9 @@ class ProjectUpdater:
             await _rie(db.checkpoint_wal)
             old_dialogues = await _rie(db.get_all_dialogues)
             old_ui = await _rie(db.get_all_ui_texts)
+            if hasattr(db, 'snapshot_templates'):
+                await _rie(db.snapshot_templates, 'dialogues', old_dialogues)
+                await _rie(db.snapshot_templates, 'ui_texts', old_ui)
 
             # 步骤2: 备份 db（保留最近 3 份）+ game/ 改名为 game.bak-<ts>
             def _backup():

@@ -159,3 +159,42 @@ def test_grayzone_rows():
     ]
     targets = _grayzone_rows(rows, {5})
     assert [r['id'] for r in targets] == [1, 3, 5]
+
+
+def test_pending_survives_reopen_and_is_not_a_flip(tmp_path):
+    db = _make_db(tmp_path)
+    rid = db.merge_embedded_candidates([_cand()])[0]['id']
+    db.update_embedded_ai(rid, -1, '未决', stage='coarse')
+    db.close()
+    assert db.merge_embedded_candidates([_cand()])[0]['ai_keep'] == -1
+    db.update_embedded_ai(rid, 1, '保留', stage='refine')
+    assert not db.get_embedded_flip_history()
+    changed = _cand()
+    changed.hint = 'different role'
+    assert db.merge_embedded_candidates([changed])[0]['ai_keep'] == -1
+    db.close()
+
+
+def test_invalid_embedded_votes():
+    from ai_screener import AIScreener
+    entries = [{'id':0, 'keep':'false'}, {'id':1}, {'id':2, 'keep':True},
+               {'id':2,'keep':False}, {'id':3,'keep':False}, {'id':False,'keep':True}]
+    assert AIScreener._parsed_entries(entries, dict(enumerate(range(4)))) == {3:(False,'','','')}
+
+
+def test_relocate_unique_literal_and_expire_changed_context(tmp_path):
+    db = _make_db(tmp_path)
+    try:
+        def merge(line, context):
+            c = _cand(line=line)
+            c.context_hash = context
+            return db.merge_embedded_candidates([c], full_scan=True)[0]
+
+        row = merge(10, 'first')
+        db.update_embedded_ai(row['id'], 1, 'screen text')
+        moved = merge(20, 'first')
+        assert moved['id'] == row['id'] and moved['ai_keep'] == 1
+        changed = merge(20, 'second')
+        assert changed['id'] == row['id'] and changed['ai_keep'] == -1
+    finally:
+        db.close()

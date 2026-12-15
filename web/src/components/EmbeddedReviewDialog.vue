@@ -47,19 +47,20 @@ const page = ref(1)
 // 本次扫描是否运行了 AI 预筛（跳过预筛时未决项交人工，不冒充 AI 建议）
 const aiPrescreenRun = ref(true)
 
+let overrides: Record<number, boolean> = {}
+const refinedIds = new Set<number>()
 function defaultChecked(r: EmbeddedRow): boolean {
-  if (r.ai_keep !== -1) return !!r.ai_keep
-  // 跳过 AI 预筛：未决行不默认勾选——高置信启发式不是 AI 建议
-  if (!aiPrescreenRun.value) return false
-  return r.confidence === 'high'
+  return r.ai_keep === 1 && r.status !== 'skipped'
 }
 
 // 新问题（重判后再问）→ 重置本地状态
 watch(() => props.question.question_id, () => {
-  const payload = props.question.payload as { rows: EmbeddedRow[]; ai_prescreen_run?: boolean }
+  const payload = props.question.payload as { rows: EmbeddedRow[]; ai_prescreen_run?: boolean; overrides?: Record<number, boolean> }
   aiPrescreenRun.value = payload.ai_prescreen_run !== false
   rows.value = payload.rows.map((r) => ({ ...r }))
-  chosen.value = new Set(rows.value.filter(defaultChecked).map((r) => r.id))
+  overrides = { ...payload.overrides }
+  refinedIds.clear()
+  chosen.value = new Set(rows.value.filter(r => overrides[r.id] ?? defaultChecked(r)).map(r => r.id))
   snippetFor.value = null
   reasonFor.value = null
   page.value = 1
@@ -109,6 +110,7 @@ const kindOptions = [
   { label: '全部类型', value: 'all' },
   { label: '屏幕语言', value: 'screen' },
   { label: '脚本数据', value: 'python' },
+  { label: '插值模板', value: 'fstring' },
 ]
 const dangerOptions = [
   { label: '全部风险', value: 'all' },
@@ -129,6 +131,7 @@ watch([search, verdictFilter, sourceFilter, kindFilter, dangerFilter], () => {
 })
 
 function toggle(id: number, v: boolean) {
+  overrides[id] = v
   if (v) chosen.value.add(id)
   else chosen.value.delete(id)
 }
@@ -137,6 +140,7 @@ function toggle(id: number, v: boolean) {
 function setAll(v: boolean) {
   const next = new Set(chosen.value)
   for (const r of filteredRows.value) {
+    overrides[r.id] = v
     if (v) next.add(r.id)
     else next.delete(r.id)
   }
@@ -144,7 +148,7 @@ function setAll(v: boolean) {
 }
 
 function setAi() {
-  chosen.value = new Set(filteredRows.value.filter(defaultChecked).map((r) => r.id))
+  for (const r of filteredRows.value) toggle(r.id, r.ai_keep === 1)
 }
 
 // 精判并发上限：一次精判的 agentic 循环要挂几十秒连接，
@@ -181,7 +185,11 @@ async function refineOne(row: EmbeddedRow) {
     row.ai_evidence = data.ai_evidence
     row.apply_path = data.apply_path
     row.source = 'ai'   // 单句精判是模型判定
-    toggle(row.id, !!data.ai_keep)
+    refinedIds.add(row.id)
+    if (!(row.id in overrides)) {
+      if (data.ai_keep === 1) chosen.value.add(row.id)
+      else chosen.value.delete(row.id)
+    }
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -193,7 +201,7 @@ async function refineOne(row: EmbeddedRow) {
 async function answer(payload: Record<string, unknown>) {
   answering.value = true
   try {
-    await jobsStore.answer(props.job.id, props.question.question_id, payload)
+    await jobsStore.answer(props.job.id, props.question.question_id, { ...payload, overrides, refined_ids: [...refinedIds] })
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -306,20 +314,20 @@ function truncate(s: string, n: number): string {
     <n-space justify="end" class="embedded-review__actions">
       <n-button size="small" :disabled="answering" @click="answer({ action: 'cancel' })">取消</n-button>
       <n-button
-        size="small" type="warning" :disabled="answering || !filteredRows.length || !session.hasTranslator"
+        size="small" type="warning" :disabled="answering || !!refining.size || !filteredRows.length || !session.hasTranslator"
         :title="session.hasTranslator ? '' : 'AI 复核需要先配置模型'"
         @click="answer({ action: 'recheck', row_ids: filteredRows.map((r) => r.id) })"
       >
         重新判定 {{ filteredRows.length }} 条
       </n-button>
       <n-button
-        size="small" type="warning" :disabled="answering || !filteredRows.length || !session.hasTranslator"
+        size="small" type="warning" :disabled="answering || !!refining.size || !filteredRows.length || !session.hasTranslator"
         :title="session.hasTranslator ? '' : 'AI 精判需要先配置模型'"
         @click="answer({ action: 'refine_all', row_ids: filteredRows.map((r) => r.id) })"
       >
         对筛选出的 {{ filteredRows.length }} 条执行精判
       </n-button>
-      <n-button size="small" type="primary" :disabled="answering" @click="confirm">
+      <n-button size="small" type="primary" :disabled="answering || !!refining.size" @click="confirm">
         标记并重新生成模板
       </n-button>
     </n-space>

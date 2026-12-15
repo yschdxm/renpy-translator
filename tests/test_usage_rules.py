@@ -334,3 +334,12 @@ def test_trace_symbol_report_truncated():
     rep = an.trace_symbol_report('m', cap=50)
     assert rep['truncated'] is True
     assert len(rep['references']) == 50
+
+
+def test_fragment_can_be_a_resource_instead_of_display_text():
+    c = _classify({'a.rpy': ['    $ path = "Background" + suffix',
+                             '    $ renpy.loadable(path)']}, '"Background"')
+    assert c.static_verdict == DROP and c.static_danger
+    mixed = _classify({'a.rpy': ['    $ key = "Choice" + suffix',
+                                 '    text key', '    $ data[key] = True']}, '"Choice"')
+    assert mixed.static_verdict == UNKNOWN and mixed.static_danger

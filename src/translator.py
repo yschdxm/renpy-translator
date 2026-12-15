@@ -11,6 +11,7 @@ from typing import List, Optional, Dict, Any, Callable
 
 from llm_client import LLMClient, FatalAPIError  # noqa: F401  (FatalAPIError 供旧路径 import)
 import markup_check
+from services.name_template import validate_result
 import prompt_store
 from provider_presets import resolve_provider
 from prompts import (
@@ -24,6 +25,14 @@ from prompts import (
     build_user_prompt,
     get_analysis_system_prompt,
 )
+
+
+def _name_issues(original, translated):
+    try:
+        validate_result({'original_text': original}, translated)
+    except ValueError as exc:
+        return [str(exc)]
+    return []
 
 
 @dataclass
@@ -229,7 +238,8 @@ class AITranslator:
         # 带纠正指令重译一次，仍不过则保留待导出闸门拦截。
         # 换行检查同路（官方文档：字符串不支持跨行，换行必须写 \n 转义）
         probs = (markup_check.check_pair(text, translated)
-                 + markup_check.check_newline(text, translated))
+                 + markup_check.check_newline(text, translated)
+                 + _name_issues(text, translated))
         if probs:
             raw = self._call_api(
                 messages=[
@@ -245,7 +255,8 @@ class AITranslator:
             fixed, fixed_terms = self._parse_translation_response(raw)
             fixed = _strip_speaker_prefix(fixed, character)
             if not (markup_check.check_pair(text, fixed)
-                    + markup_check.check_newline(text, fixed)):
+                    + markup_check.check_newline(text, fixed)
+                    + _name_issues(text, fixed)):
                 translated, terms = fixed, fixed_terms
 
         if debug:
@@ -362,7 +373,8 @@ class AITranslator:
 
         # 标记一致性：带纠正指令重译一次，仍不过则保留待导出闸门拦截
         probs = (markup_check.check_pair(text, translated)
-                 + markup_check.check_newline(text, translated))
+                 + markup_check.check_newline(text, translated)
+                 + _name_issues(text, translated))
         if probs:
             raw = self._call_api(
                 messages=[
@@ -377,7 +389,8 @@ class AITranslator:
             )
             fixed, fixed_terms = self._parse_translation_response(raw)
             if not (markup_check.check_pair(text, fixed)
-                    + markup_check.check_newline(text, fixed)):
+                    + markup_check.check_newline(text, fixed)
+                    + _name_issues(text, fixed)):
                 translated, terms = fixed, fixed_terms
         return translated, terms
 
@@ -450,6 +463,11 @@ class AITranslator:
         originals = [it.get('original_text', '') for it in items]
         for idx, text in placed.items():
             own = originals[idx]
+            try:
+                validate_result(items[idx], text)
+            except ValueError as exc:
+                suspicious[idx] = str(exc)
+                continue
             # 贴错行：译文与另一条原文高度相似，且明显高于与本条原文的相似度
             # （若两条原文本身相似，本条相似度同样高，不会误报）
             own_sim = difflib.SequenceMatcher(None, text, own).ratio()

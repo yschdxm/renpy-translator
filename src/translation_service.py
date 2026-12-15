@@ -9,6 +9,7 @@ import asyncio
 from typing import Optional, Callable
 from concurrent.futures import ThreadPoolExecutor
 
+from services.name_template import RESERVED, clean_terms, effective, validate_result
 from translator import AITranslator, FatalAPIError
 from token_budget import TokenBudget, count_tokens
 from database import ProjectDatabase
@@ -112,7 +113,7 @@ class TranslationService:
 
         # ---- 人名表 ----
         characters_text = ''
-        rows = self.db.get_characters()
+        rows = [dict(c, cn_name=effective(c)) for c in self.db.get_characters()]
         name_entries = []
         eligible = set()   # 有可匹配条目的行号（阈值分母按行数算，不按条目数）
         for i, c in enumerate(rows):
@@ -358,6 +359,12 @@ class TranslationService:
                 return (nt if opts.names else ''), (gt if opts.glossary else '')
             names_text, glossary_text = await loop.run_in_executor(None, _match)
 
+        request_items = items
+        if hasattr(self.db, 'name_templates'):
+            templates = await loop.run_in_executor(None, self.db.name_templates)
+            approved = await loop.run_in_executor(
+                None, self.db.approved_names, content_type, [it['id'] for it in items])
+            request_items, names_text = templates.prepare(items, names_text, approved)
         async with self._semaphore:
             cache_before = (getattr(self.translator, 'cache_hit_total', 0),
                             getattr(self.translator, 'cache_prompt_total', 0))
@@ -366,7 +373,7 @@ class TranslationService:
                     await loop.run_in_executor(
                         self._executor,
                         lambda: self.translator.translate_batch(
-                            items,
+                            request_items,
                             content_type=content_type,
                             glossary_text=glossary_text,
                             character_profiles=character_profiles,
@@ -417,24 +424,35 @@ class TranslationService:
                 text = translated_map.get(i)
                 if not text:
                     continue
-                text = self.db.save_translation_if_unchanged(
-                    content_type, it['id'], it.get('translated_text', ''), text)
+                try:
+                    request = request_items[i]
+                    validate_result(request, text)
+                    source = request.get('name_template')
+                    kwargs = dict(source=source, target=text) if source else {}
+                    text = self.db.save_translation_if_unchanged(
+                        content_type, it['id'], it.get('translated_text', ''), text, **kwargs)
+                except ValueError as exc:
+                    translated_map.pop(i, None)
+                    fail_reasons[i] = str(exc)
+                    continue
                 if text:
                     saved[it['id']] = text
             if terms and opts.term_extract:
-                for t in terms:
+                terms_filtered = clean_terms(terms)
+                for t in terms_filtered:
                     # UI 翻译提取的术语单独归类：只进 UI 分节，不再污染
                     # 游戏术语区（对话批次无需注入界面词）
                     t['term_type'] = 'ui' if content_type == 'ui' else 'other'
                     t['source'] = 'ai'
-                self.db.add_glossary_batch(terms)
+                self.db.add_glossary_batch(terms_filtered)
             failed_items = [
                 {'id': it['id'],
                  'original_text': it.get('original_text', ''),
                  'character': it.get('character', ''),
                  'reason': fail_reasons.get(i, '模型未返回该句译文'),
                  # AI 返回过但校验被拒的译文（失败条目页面展示供修订/采用）
-                 'rejected': rejected_map.get(i, '')}
+                 'rejected': ('' if RESERVED.search(rejected_map.get(i, '') or '')
+                              else rejected_map.get(i, ''))}
                 for i, it in enumerate(items) if not translated_map.get(i)
             ]
             if failed_items and stash_on_failure:
@@ -521,11 +539,23 @@ class TranslationService:
                         return (nt if opts.names else ''), (gt if opts.glossary else '')
                     names_text, glossary_text = await loop.run_in_executor(None, _match)
 
+                request = {'original_text': original_text}
+                expected = ''
+                if content_type != 'name' and hasattr(self.db, 'name_templates'):
+                    templates = await loop.run_in_executor(None, self.db.name_templates)
+                    approved = await loop.run_in_executor(
+                        None, self.db.approved_names, content_type, [item_id])
+                    request['id'] = item_id
+                    masked, names_text = templates.prepare([request], names_text, approved)
+                    request = masked[0]
+                    getter = self.db.get_ui_text if content_type == 'ui' else self.db.get_dialogue
+                    current = await loop.run_in_executor(None, getter, item_id)
+                    expected = (current or {}).get('translated_text', '')
                 # 翻译
                 result = await loop.run_in_executor(
                     self._executor,
                     lambda: self._translate_one_sync(
-                        text=original_text,
+                        text=request["original_text"],
                         content_type=content_type,
                         character=character,
                         glossary_text=glossary_text,
@@ -545,10 +575,18 @@ class TranslationService:
                     translated, terms = result if isinstance(result, tuple) else (result, [])
 
                 if translated:
-                    # 保存翻译结果
+                    if content_type != 'name':
+                        validate_result(request, translated)
+                    terms = clean_terms(terms)
                     def _save():
+                        nonlocal translated
                         if content_type == 'name':
                             self.db.update_character_cn_name(original_text, translated)
+                        elif hasattr(self.db, 'name_templates'):
+                            source = request.get('name_template')
+                            kwargs = dict(source=source, target=translated) if source else {}
+                            translated = self.db.save_translation_if_unchanged(
+                                content_type, item_id, expected, translated, **kwargs)
                         elif content_type == 'ui':
                             self.db.update_ui_text(item_id, translated)
                         elif content_type == 'dialogue':

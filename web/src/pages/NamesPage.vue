@@ -4,7 +4,7 @@ import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NButton, NDataTable, NDropdown, NEmpty, NIcon, NInput, NInputGroup, NModal,
-  NSelect, NSpace, NTag, NText, useDialog, useMessage,
+  NSelect, NSpace, NSwitch, NTag, NText, useDialog, useMessage,
 } from 'naive-ui'
 import type { DropdownOption } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
@@ -14,6 +14,7 @@ import {
 } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
+import NameReviewDialog from '../components/NameReviewDialog.vue'
 import ExportTextsDialog from '../components/ExportTextsDialog.vue'
 import ImportFromProjectDialog from '../components/ImportFromProjectDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
@@ -24,6 +25,7 @@ import Pager from '../components/Pager.vue'
 import ContextHint from '../components/ContextHint.vue'
 import { useInlineEdit } from '../composables/useInlineEdit'
 import { useJobTask } from '../composables/useJobTask'
+import { usePageActivation } from '../composables/pageActivation'
 import { usePageScroll } from '../composables/usePageScroll'
 import { useSessionStore } from '../stores/session'
 import { hasActiveTextSelection } from '../lib/textSelection'
@@ -35,6 +37,8 @@ const dialog = useDialog()
 const { runJob } = useJobTask()
 
 interface NameRow {
+  id: number
+  keep_original: boolean
   variable: string
   original: string
   translated: string
@@ -59,8 +63,8 @@ async function onImported() {
   await session.refresh()
 }
 
-// 行的唯一键：多个无显示名角色共享空 original，必须带上 variable
-const rowKey = (r: NameRow) => `${r.original}|${r.variable}`
+// 处理状态按数据库 ID 区分同名角色
+const rowKey = (r: NameRow) => String(r.id)
 
 async function load() {
   loading.value = true
@@ -89,7 +93,9 @@ const filteredRows = computed(() => {
         .some((s) => (s || '').toLowerCase().includes(kw))
       if (!hit) return false
     }
-    if (statusFilter.value === 'untranslated') return !r.translated.trim()
+    if (statusFilter.value === 'untranslated') return !!r.original && !r.name_done
+    if (statusFilter.value === 'legacy') return !!r.original && r.original === r.translated
+    if (statusFilter.value === 'kept') return r.keep_original
     if (statusFilter.value === 'translated') return !!r.translated.trim()
     if (statusFilter.value === 'unanalyzed') return !r.analyzed
     return true
@@ -118,7 +124,7 @@ const { editingText, isEditing, startEdit, commitEdit } = useInlineEdit<NameRow>
       await api.patch(`/api/current/names/${encodeURIComponent(row.original || row.variable)}`, {
         cn_name: value, variable: row.variable,
       })
-      row.name_done = !!value.trim()
+      row.name_done = row.keep_original || !!value.trim()
       await session.refresh()
     } catch (e) {
       row.translated = old
@@ -148,7 +154,7 @@ async function runOne(row: NameRow, mode: RunMode) {
       { variable: row.variable, mode })
     if (mode !== 'analyze') {
       row.translated = data.cn_name || row.translated
-      row.name_done = !!row.translated.trim()
+      row.name_done = row.keep_original || !!row.translated.trim()
     }
     if (mode !== 'name') {
       row.analyzed = !!data.profile
@@ -171,21 +177,6 @@ async function runOne(row: NameRow, mode: RunMode) {
   }
 }
 
-// 保留原名：中文名=原名，人名对照表指导对话 AI 正文也保留原名
-async function keepOriginal(row: NameRow) {
-  try {
-    await api.patch(`/api/current/names/${encodeURIComponent(row.original || row.variable)}`, {
-      cn_name: row.original, variable: row.variable,
-    })
-    row.translated = row.original
-    row.name_done = true
-    await session.refresh()
-    toastOk(message, `${row.original} 已标记保留原名`)
-  } catch (e) {
-    toastError(message, e)
-  }
-}
-
 async function translateAll(mode: RunMode) {
   // 模型门禁：没配模型不发请求，点击去配置
   if (!session.hasTranslator) {
@@ -197,18 +188,67 @@ async function translateAll(mode: RunMode) {
     () => load())
 }
 
-const keepAllLoading = ref(false)
-async function keepOriginalAll() {
-  keepAllLoading.value = true
+const saving = ref(false)
+const selected = ref<number[]>([])
+
+async function setKeep(enabled: boolean, untranslatedOnly = false, ids?: number[]) {
+  saving.value = true
   try {
-    const data = await api.post<{ updated: number }>('/api/current/names/keep-original-all')
-    toastOk(message, `已保留原名: ${data.updated} 个角色`)
-    await session.refresh()
-    await load()
+    const data = await api.post<{ updated: number }>('/api/current/names/keep-original-all', {
+      enabled, untranslated_only: untranslatedOnly, ids,
+    })
+    toastOk(message, '已更新 ' + data.updated + ' 个角色的原名开关')
+    await onImported()
   } catch (e) {
     toastError(message, e)
   } finally {
-    keepAllLoading.value = false
+    saving.value = false
+  }
+}
+
+interface BindingPreview {
+  count: number
+  skipped: number
+  digest: string
+  legacy: string[]
+  proposed: string[]
+  samples: { original: string; before: string; after: string }[]
+}
+const reviewVisible = ref(false)
+const initialCheck = ref(false)
+const initialConflict = ref(false)
+const { isActive } = usePageActivation(() => {
+  reviewVisible.value = false
+  initialCheck.value = initialConflict.value = false
+})
+watch(() => isActive.value && router?.currentRoute?.value?.fullPath, path => {
+  if (path === '/names?review=check' || path === '/names?review=conflict') {
+    initialConflict.value = path.endsWith('conflict')
+    initialCheck.value = !initialConflict.value
+    reviewVisible.value = true
+    void router.replace('/names')
+  }
+}, { immediate: true })
+const preview = ref<BindingPreview | null>(null)
+const legacyIds = ref<number[]>([])
+async function convertLegacy(digest = '') {
+  if (!digest) legacyIds.value = [...selected.value]
+  saving.value = true
+  try {
+    const data = await api.post<BindingPreview>('/api/current/names/bind-history', { digest, legacy_ids: legacyIds.value })
+    if (!digest) {
+      preview.value = data
+      return
+    }
+    preview.value = null
+    selected.value = []
+    toastOk(message, '已关联 ' + data.count + ' 条译文')
+    await onImported()
+  } catch (e) {
+    preview.value = null
+    toastError(message, e)
+  } finally {
+    saving.value = false
   }
 }
 
@@ -223,20 +263,24 @@ function onBatchMenu(key: string) {
 }
 
 const moreMenuOptions: DropdownOption[] = [
-  { key: 'keepAll', label: '全部保留原名…' },
+  { key: 'keepMissing', label: '仅未翻译角色开启保留原名…' },
+  { key: 'keepAll', label: '全部开启保留原名…' },
+  { key: 'disableAll', label: '全部关闭保留原名…' },
   { type: 'divider', key: 'd' },
   { key: 'rebuild', label: '重新提取角色' },
   { key: 'importFrom', label: '从其他项目导入…' },
 ]
 
 function onMoreMenu(key: string) {
-  if (key === 'keepAll') {
+  if (['keepAll', 'keepMissing', 'disableAll'].includes(key)) {
+    const enabled = key !== 'disableAll'
+    const missing = key === 'keepMissing'
     dialog.warning({
-      title: '全部保留原名',
-      content: '将所有未翻译角色的中文名设为原名（正文提及也保留原名），可随时单个改回。确定？',
-      positiveText: '保留原名',
+      title: missing ? '仅未翻译角色开启保留原名' : enabled ? '全部开启保留原名' : '全部关闭保留原名',
+      content: '保留已填写的中文名。已关联的对话和字符串会随开关切换。旧项目可在“人名关联审查”中确认关联。',
+      positiveText: '确认',
       negativeText: '取消',
-      onPositiveClick: () => keepOriginalAll(),
+      onPositiveClick: () => setKeep(enabled, missing),
     })
   } else if (key === 'rebuild') void refreshCharacters()
   else if (key === 'importFrom') crossImportVisible.value = true
@@ -246,7 +290,6 @@ function rowMenu(r: NameRow): DropdownOption[] {
   return [
     { key: 'analyze', label: '仅分析', disabled: !session.hasTranslator },
     { key: 'rename', label: '重译名', disabled: !r.original || !session.hasTranslator },
-    { key: 'keep', label: '保留原名', disabled: !r.original || r.translated === r.original },
     { key: 'view', label: '查看画像', disabled: !r.analyzed },
   ]
 }
@@ -254,7 +297,6 @@ function rowMenu(r: NameRow): DropdownOption[] {
 function onRowMenu(key: string, r: NameRow) {
   if (key === 'analyze') void runOne(r, 'analyze')
   else if (key === 'rename') void runOne(r, 'name')
-  else if (key === 'keep') void keepOriginal(r)
   else if (key === 'view') void viewProfile(r)
 }
 
@@ -288,6 +330,7 @@ async function viewProfile(row: NameRow) {
 }
 
 const columns: DataTableColumns<NameRow> = [
+  { type: 'selection', disabled: r => !r.original },
   { title: '#', key: 'index', width: 50, render: (_, i) => i + 1 },
   { title: '变量名', key: 'variable', width: 110 },
   {
@@ -335,6 +378,15 @@ const columns: DataTableColumns<NameRow> = [
       }, r.translated || '（点击输入中文名）')
     },
   },
+  {
+    title: '保留原名', key: 'keep_original', width: 90,
+    render: r => r.original ? h(NSwitch, {
+      value: r.keep_original, size: 'small', disabled: saving.value,
+      'onUpdate:value': (v: boolean) => setKeep(v, false, [r.id]),
+    }) : null,
+  },
+  { title: '实际使用', key: 'effective', width: 130,
+    render: r => r.keep_original ? r.original : r.translated || r.original },
   { title: '台词数', key: 'lines', width: 80, sorter: (a, b) => a.lines - b.lines },
   {
     title: '翻译', key: 'name_status', width: 90,
@@ -344,6 +396,7 @@ const columns: DataTableColumns<NameRow> = [
     }, () => {
       // 无显示名角色（泛指形参/玩家命名主角）没有可翻译的名字，不算待翻译
       if (!r.original) return '无需翻译'
+      if (r.keep_original) return '原名'
       return processing.value.has(rowKey(r)) ? '处理中' : r.name_done ? '完成' : '待翻译'
     }),
   },
@@ -364,7 +417,7 @@ const columns: DataTableColumns<NameRow> = [
         loading: processing.value.has(rowKey(r)),
         onClick: () => runOne(r, 'both'),
       }, () => '翻译+分析'),
-      // 其余四个动作收进「⋯」（频率低，且多数字对模型门禁敏感）
+      // 其余操作收进「⋯」（频率低，且多数字对模型门禁敏感）
       h(NDropdown, { options: rowMenu(r), onSelect: (k: string) => onRowMenu(k, r) }, () =>
         h(NButton, {
           size: 'tiny', quaternary: true,
@@ -395,6 +448,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
           <!-- L2 次操作 -->
           <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">导出</n-button>
           <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入</n-button>
+          <n-button size="small" type="primary" secondary @click="reviewVisible = true">人名关联审查</n-button>
           <!-- 手动刷新（每页常驻可见） -->
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="load" />
           <!-- L3 更多 -->
@@ -403,7 +457,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
           </n-dropdown>
         </template>
         <template #meta>
-          {{ stats.total }} 人名，翻译 {{ stats.translated }}，分析 {{ stats.analyzed }}
+          {{ stats.total }} 人名，已处理 {{ stats.translated }}，分析 {{ stats.analyzed }}
         </template>
       </page-toolbar>
     </template>
@@ -426,17 +480,52 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
         :options="[
           { label: '全部', value: '' },
           { label: '未翻译', value: 'untranslated' },
+          { label: '译名等于原名', value: 'legacy' },
+          { label: '保留原名', value: 'kept' },
           { label: '已翻译', value: 'translated' },
           { label: '未分析', value: 'unanalyzed' },
         ]"
       />
+      <template v-if="selected.length">
+        <n-text>已选 {{ selected.length }}</n-text>
+        <n-button size="small" :disabled="saving" @click="convertLegacy()">转换旧版保留原名…</n-button>
+        <n-button size="small" :disabled="saving" @click="setKeep(true, false, selected)">开启保留原名</n-button>
+        <n-button size="small" :disabled="saving" @click="setKeep(false, false, selected)">关闭保留原名</n-button>
+      </template>
     </n-space>
 
     <n-data-table
       :columns="columns" :data="pagedRows" :loading="loading"
-      :row-key="rowKey" size="small"
+      :row-key="(r: NameRow) => r.id" size="small" :scroll-x="1300"
+      v-model:checked-row-keys="selected"
       :render-empty="() => h(NEmpty, { description: '暂无人名' })"
     />
+
+    <n-modal :show="!!preview" preset="card" title="转换旧版保留原名"
+             style="width: min(740px, 96vw)" @update:show="v => { if (!v) preview = null }">
+      <div v-if="preview" class="modal-scroll">
+        <p>可关联 {{ preview.count }} 条，跳过 {{ preview.skipped }} 条无法确认的候选。保留原始文本和已有中文名。</p>
+        <n-button v-if="preview.skipped" size="small" @click="preview = null; reviewVisible = true">查看审查明细</n-button>
+        <template v-if="preview.legacy.length">
+          <p>以下选中角色的中文名等于原名，可能包含手工设置。确认后将清空这些同名值并开启原名开关，同时关联全项目已有译文。</p>
+          <div v-for="(name, i) in preview.legacy" :key="i">{{ name }}</div>
+        </template>
+        <p v-if="preview.proposed.length">将根据独立人名译文补全以下空白中文名（请核对）</p>
+        <div v-for="name in preview.proposed" :key="name">{{ name }}</div>
+        <p>下方最多展示 20 条。关联后将随人名表和原名开关变化。</p>
+        <div v-for="(row, i) in preview.samples" :key="i" style="margin-bottom: 12px; overflow-wrap: anywhere">
+          <n-text depth="3">{{ row.original }}</n-text>
+          <div>{{ row.before }} → {{ row.after }}</div>
+        </div>
+        <n-space justify="end">
+          <n-button @click="preview = null">取消</n-button>
+          <n-button type="primary" :loading="saving" :disabled="!preview.count && !preview.legacy.length"
+                    @click="convertLegacy(preview.digest)">确认应用</n-button>
+        </n-space>
+      </div>
+    </n-modal>
+
+    <name-review-dialog v-if="reviewVisible" :characters="rows" :initial-check="initialCheck" :initial-conflict="initialConflict" @close="reviewVisible = false; initialCheck = initialConflict = false" @changed="onImported" />
 
     <!-- 导出翻译文本对话框 -->
     <export-texts-dialog v-model:show="exportVisible" :preset-types="['names']" />

@@ -17,22 +17,33 @@ class ContentRepo:
 
     @_auto_reconnect
     def save_translation_if_unchanged(self, content_type: str, item_id: int,
-                                      expected: str, translated: str) -> str:
+                                      expected: str, translated: str, *, source='', target='') -> str:
         """模型等待期间人工已改文时保留人工值；检查与写入在同一锁/事务中。"""
         if content_type not in ('dialogue', 'ui'):
             raise ValueError('未知内容类型')
         table = 'dialogues' if content_type == 'dialogue' else 'ui_texts'
         with self._transaction():
             row = self._conn.execute(
-                f'SELECT translated_text FROM {table} WHERE id=?', (item_id,)).fetchone()
+                f'SELECT original_text, translated_text FROM rendered_{table} WHERE id=?', (item_id,)).fetchone()
             if row is None:
                 return ''
             current = row['translated_text'] or ''
             if current != (expected or ''):
                 return current
+            if source:
+                from services.name_template import validate
+                validate(source, target)
+                approved = self.approved_names(content_type, [item_id])
+                if source != approved.get(item_id, self.name_templates().source(row['original_text'])):
+                    raise ValueError('人名匹配已变化，请重试')
+                translated = self.name_templates().render(target)
             self._conn.execute(
                 f'UPDATE {table} SET translated_text=?, is_translated=? WHERE id=?',
                 (translated, _translated_flag(translated), item_id))
+            if source:
+                self._conn.execute(
+                    f'UPDATE {table} SET original_template=?,translated_template=? WHERE id=?',
+                    (source, target, item_id))
             return translated
 
     @_auto_reconnect
@@ -58,7 +69,7 @@ class ContentRepo:
             params.append(character)
         with self._transaction():
             rows = self._conn.execute(
-                f"SELECT id, original_text, translated_text FROM {table} WHERE "
+                f"SELECT id, original_text, translated_text FROM rendered_{table} WHERE "
                 + ' AND '.join(clauses) + ' ORDER BY id', params).fetchall()
             changes = [dict(id=r['id'], original_text=r['original_text'],
                             before=r['translated_text'],
@@ -71,8 +82,8 @@ class ContentRepo:
                 if expected_digest != digest:
                     raise ValueError('译文或匹配范围已变化，请重新预览后替换')
                 self._conn.executemany(
-                    f'UPDATE {table} SET translated_text=? WHERE id=?',
-                    [(c['after'], c['id']) for c in changes])
+                    f'UPDATE {table} SET translated_text=?, is_translated=? WHERE id=?',
+                    [(c['after'], _translated_flag(c['after']), c['id']) for c in changes])
         return {'count': len(changes), 'occurrences': sum(
                     c['before'].count(find) for c in changes),
                 'digest': digest, 'samples': changes[:30]}
@@ -147,7 +158,7 @@ class ContentRepo:
         where_sql, params = self._dialogue_where(filter_mode, character, search)
 
         count_row = self._conn.execute(
-            f"SELECT COUNT(*) as cnt FROM dialogues{where_sql}", params
+            f"SELECT COUNT(*) as cnt FROM rendered_dialogues{where_sql}", params
         ).fetchone()
         total = count_row["cnt"]
 
@@ -158,7 +169,7 @@ class ContentRepo:
 
         offset = page * page_size
         rows = self._conn.execute(
-            f"SELECT * FROM dialogues{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
+            f"SELECT * FROM rendered_dialogues{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
             params + [page_size, offset]
         ).fetchall()
 
@@ -168,7 +179,7 @@ class ContentRepo:
     @_auto_reconnect
     def get_untranslated_dialogues(self, limit: int = None) -> list[dict]:
         """获取未翻译的对话（按剧情书写顺序：文件 + 行号）"""
-        sql = "SELECT * FROM dialogues WHERE is_translated=0 ORDER BY file_path, line_number, id"
+        sql = "SELECT * FROM rendered_dialogues WHERE is_translated=0 ORDER BY file_path, line_number, id"
         if limit:
             sql += f" LIMIT {limit}"
         rows = self._conn.execute(sql).fetchall()
@@ -178,7 +189,7 @@ class ContentRepo:
     def get_dialogue(self, item_id: int) -> Optional[dict]:
         """获取单条对话"""
         row = self._conn.execute(
-            "SELECT * FROM dialogues WHERE id=?", (item_id,)
+            "SELECT * FROM rendered_dialogues WHERE id=?", (item_id,)
         ).fetchone()
         return self._row_to_dialogue_dict(row) if row else None
 
@@ -194,7 +205,7 @@ class ContentRepo:
 
         # 获取当前条目的 label 和 line_number
         current = self._conn.execute(
-            f"SELECT label, file_path, line_number FROM {table} WHERE id=?",
+            f"SELECT label, file_path, line_number FROM rendered_{table} WHERE id=?",
             (item_id,)
         ).fetchone()
 
@@ -210,7 +221,7 @@ class ContentRepo:
         if label:
             before_rows = self._conn.execute(
                 f"""SELECT original_text, translated_text, {char_col}
-                    FROM {table}
+                    FROM rendered_{table}
                     WHERE label=? AND line_number < ?
                     ORDER BY line_number DESC LIMIT ?""",
                 (label, line_number, count)
@@ -218,7 +229,7 @@ class ContentRepo:
 
             after_rows = self._conn.execute(
                 f"""SELECT original_text, translated_text, {char_col}
-                    FROM {table}
+                    FROM rendered_{table}
                     WHERE label=? AND line_number > ?
                     ORDER BY line_number ASC LIMIT ?""",
                 (label, line_number, count)
@@ -226,14 +237,14 @@ class ContentRepo:
         else:
             before_rows = self._conn.execute(
                 f"""SELECT original_text, translated_text, {char_col}
-                    FROM {table}
+                    FROM rendered_{table}
                     WHERE id < ? ORDER BY id DESC LIMIT ?""",
                 (item_id, count)
             ).fetchall()
 
             after_rows = self._conn.execute(
                 f"""SELECT original_text, translated_text, {char_col}
-                    FROM {table}
+                    FROM rendered_{table}
                     WHERE id > ? ORDER BY id ASC LIMIT ?""",
                 (item_id, count)
             ).fetchall()
@@ -253,7 +264,7 @@ class ContentRepo:
     @_auto_reconnect
     def get_dialogue_count(self) -> dict:
         row = self._conn.execute(
-            "SELECT COUNT(*) as total, SUM(is_translated) as translated FROM dialogues"
+            "SELECT COUNT(*) as total, SUM(is_translated) as translated FROM rendered_dialogues"
         ).fetchone()
         total = row["total"] or 0
         translated = row["translated"] or 0
@@ -263,7 +274,7 @@ class ContentRepo:
     def get_dialogue_characters(self) -> list[str]:
         """获取所有出现的角色（去重）"""
         rows = self._conn.execute(
-            "SELECT DISTINCT character FROM dialogues WHERE character != '' ORDER BY character"
+            "SELECT DISTINCT character FROM rendered_dialogues WHERE character != '' ORDER BY character"
         ).fetchall()
         return [r["character"] for r in rows]
 
@@ -284,7 +295,7 @@ class ContentRepo:
     def get_all_dialogues(self) -> list[dict]:
         """全量对话（剧情书写顺序：文件 + 行号）。版本更新快照用"""
         rows = self._conn.execute(
-            "SELECT * FROM dialogues ORDER BY file_path, line_number, id"
+            "SELECT * FROM rendered_dialogues ORDER BY file_path, line_number, id"
         ).fetchall()
         return [self._row_to_dialogue_dict(row) for row in rows]
 
@@ -295,7 +306,7 @@ class ContentRepo:
         """按筛选条件取全量对话（剧情书写顺序），翻译文本导出用"""
         where_sql, params = self._dialogue_where(filter_mode, character, search)
         rows = self._conn.execute(
-            f"SELECT * FROM dialogues{where_sql} "
+            f"SELECT * FROM rendered_dialogues{where_sql} "
             "ORDER BY file_path, line_number, id", params).fetchall()
         return [self._row_to_dialogue_dict(row) for row in rows]
 
@@ -321,6 +332,7 @@ class ContentRepo:
                         1 if d.get("is_translated") else 0,
                     )
                 )
+                self._restore_binding('dialogues', cur.lastrowid, d)
                 ids.append(cur.lastrowid)
         return ids
 
@@ -354,7 +366,7 @@ class ContentRepo:
         if not items:
             return 0
         existing = {r[0] for r in self._conn.execute(
-            "SELECT original_text FROM ui_texts").fetchall()}
+            "SELECT original_text FROM rendered_ui_texts").fetchall()}
         new_items = [d for d in items
                      if d.get("original_text", "") and d["original_text"] not in existing]
         if not new_items:
@@ -381,7 +393,7 @@ class ContentRepo:
     def find_dialogue_by_original(self, original_text: str) -> Optional[dict]:
         """按原文查对话行（导出校验定位报错条目）"""
         row = self._conn.execute(
-            "SELECT id, original_text, translated_text FROM dialogues "
+            "SELECT id, original_text, translated_text FROM rendered_dialogues "
             "WHERE original_text = ? LIMIT 1", (original_text,)
         ).fetchone()
         return dict(row) if row else None
@@ -390,7 +402,7 @@ class ContentRepo:
     def find_ui_text_by_original(self, original_text: str) -> Optional[dict]:
         """按原文查 UI 字符串行（导出校验定位报错条目）"""
         row = self._conn.execute(
-            "SELECT id, original_text, translated_text FROM ui_texts "
+            "SELECT id, original_text, translated_text FROM rendered_ui_texts "
             "WHERE original_text = ? LIMIT 1", (original_text,)
         ).fetchone()
         return dict(row) if row else None
@@ -435,7 +447,7 @@ class ContentRepo:
         where_sql, params = self._ui_where(filter_mode, search)
 
         count_row = self._conn.execute(
-            f"SELECT COUNT(*) as cnt FROM ui_texts{where_sql}", params
+            f"SELECT COUNT(*) as cnt FROM rendered_ui_texts{where_sql}", params
         ).fetchone()
         total = count_row["cnt"]
 
@@ -446,7 +458,7 @@ class ContentRepo:
 
         offset = page * page_size
         rows = self._conn.execute(
-            f"SELECT * FROM ui_texts{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
+            f"SELECT * FROM rendered_ui_texts{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
             params + [page_size, offset]
         ).fetchall()
 
@@ -456,7 +468,7 @@ class ContentRepo:
     @_auto_reconnect
     def get_untranslated_ui_texts(self, limit: int = None) -> list[dict]:
         """获取未翻译的 UI 字符串（按文件 + 行号顺序，同文件字符串相邻成批）"""
-        sql = "SELECT * FROM ui_texts WHERE is_translated=0 ORDER BY file_path, line_number, id"
+        sql = "SELECT * FROM rendered_ui_texts WHERE is_translated=0 ORDER BY file_path, line_number, id"
         if limit:
             sql += f" LIMIT {limit}"
         rows = self._conn.execute(sql).fetchall()
@@ -478,14 +490,14 @@ class ContentRepo:
     @_auto_reconnect
     def get_ui_text(self, item_id: int) -> Optional[dict]:
         row = self._conn.execute(
-            "SELECT * FROM ui_texts WHERE id=?", (item_id,)
+            "SELECT * FROM rendered_ui_texts WHERE id=?", (item_id,)
         ).fetchone()
         return self._row_to_ui_dict(row) if row else None
 
     @_auto_reconnect
     def get_ui_text_count(self) -> dict:
         row = self._conn.execute(
-            "SELECT COUNT(*) as total, SUM(is_translated) as translated FROM ui_texts"
+            "SELECT COUNT(*) as total, SUM(is_translated) as translated FROM rendered_ui_texts"
         ).fetchone()
         total = row["total"] or 0
         translated = row["translated"] or 0
@@ -508,7 +520,7 @@ class ContentRepo:
     def get_all_ui_texts(self) -> list[dict]:
         """全量 UI 字符串（文件 + 行号序）。版本更新快照用"""
         rows = self._conn.execute(
-            "SELECT * FROM ui_texts ORDER BY file_path, line_number, id"
+            "SELECT * FROM rendered_ui_texts ORDER BY file_path, line_number, id"
         ).fetchall()
         return [self._row_to_ui_dict(row) for row in rows]
 
@@ -518,7 +530,7 @@ class ContentRepo:
         """按筛选条件取全量 UI 字符串（文件 + 行号序），翻译文本导出用"""
         where_sql, params = self._ui_where(filter_mode, search)
         rows = self._conn.execute(
-            f"SELECT * FROM ui_texts{where_sql} "
+            f"SELECT * FROM rendered_ui_texts{where_sql} "
             "ORDER BY file_path, line_number, id", params).fetchall()
         return [self._row_to_ui_dict(row) for row in rows]
 
@@ -533,7 +545,7 @@ class ContentRepo:
             where_sql, params = self._ui_where(filter_mode, search)
             table = 'ui_texts'
         rows = self._conn.execute(
-            f"SELECT id FROM {table}{where_sql} ORDER BY id", params).fetchall()
+            f"SELECT id FROM rendered_{table}{where_sql} ORDER BY id", params).fetchall()
         return [r['id'] for r in rows]
 
     @_auto_reconnect
@@ -573,6 +585,7 @@ class ContentRepo:
                         d.get("context_hint", ""),
                     )
                 )
+                self._restore_binding('ui_texts', cur.lastrowid, d)
                 ids.append(cur.lastrowid)
         return ids
 
@@ -589,7 +602,7 @@ class ContentRepo:
         pairs = []
         for table in ('dialogues', 'ui_texts'):
             rows = self._conn.execute(
-                f"SELECT original_text, translated_text FROM {table} "
+                f"SELECT original_text, translated_text FROM rendered_{table} "
                 "WHERE is_translated=1 AND translated_text != '' ORDER BY id"
             ).fetchall()
             pairs.extend(
@@ -601,7 +614,7 @@ class ContentRepo:
         """某角色（speaker 变量名）的全部台词（人名翻译加载台词用，
         绕开分页拿全量）"""
         rows = self._conn.execute(
-            "SELECT * FROM dialogues WHERE character=? ORDER BY id",
+            "SELECT * FROM rendered_dialogues WHERE character=? ORDER BY id",
             (variable,)
         ).fetchall()
         return [self._row_to_dialogue_dict(row) for row in rows]
@@ -616,7 +629,7 @@ class ContentRepo:
         """
         import random
         rows = self._conn.execute(
-            "SELECT label, character, original_text FROM dialogues "
+            "SELECT label, character, original_text FROM rendered_dialogues "
             "WHERE length(original_text) > 5 ORDER BY file_path, line_number"
         ).fetchall()
         if not rows:

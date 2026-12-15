@@ -12,6 +12,7 @@ import threading
 from pathlib import Path
 from typing import Callable, Optional
 
+from services.name_template import effective
 from embedded_strings import resolve_source_root
 from flow_parser import FlowParser
 from renpy_parser import RenpyParser
@@ -208,7 +209,7 @@ def build_story_graph(db, game_root: str, cache_dir: str,
     for c in db.get_characters():
         if c['is_placeholder'] or not c['variable']:
             continue
-        char_name[c['variable']] = c['cn_name'] or c['display_name']
+        char_name[c['variable']] = effective(c) or c['display_name']
         sprite = resolver.resolve_char_sprite(c['variable'],
                                               c['display_name'])
         if sprite:

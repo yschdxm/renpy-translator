@@ -84,8 +84,8 @@ class CharacterRepo:
                         """INSERT INTO characters
                            (variable, display_name, cn_name, lines_count,
                             profile_json, is_placeholder, created_at,
-                            is_dynamic, aliases)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                            is_dynamic, aliases, keep_original)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                         (
                             variable,
                             display_name,
@@ -95,7 +95,7 @@ class CharacterRepo:
                             is_placeholder,
                             c.get("created_at", ""),
                             is_dynamic,
-                            aliases,
+                            aliases, int(bool(c.get("keep_original"))),
                         )
                     )
 
@@ -195,8 +195,8 @@ class CharacterRepo:
         ORDER BY rowid：顺序确定（prompt 缓存按 token 0 起严格前缀
         匹配，乱序会断前缀）；人名在对话翻译前已定型，段内容天然稳定"""
         rows = self._conn.execute(
-            "SELECT display_name, cn_name, aliases FROM characters "
-            "WHERE cn_name != '' AND cn_name IS NOT NULL AND is_placeholder=0 "
+            "SELECT display_name, CASE WHEN keep_original THEN display_name ELSE cn_name END AS cn_name, aliases FROM characters "
+            "WHERE (keep_original OR trim(cn_name) != '') AND is_placeholder=0 "
             "AND trim(display_name) != '' "
             "ORDER BY rowid"
         ).fetchall()
@@ -227,25 +227,27 @@ class CharacterRepo:
         """获取未翻译的角色（无显示名角色不需要翻译人名——仅分析，
         由批量的"补充分析"路径覆盖，不算未翻译）"""
         rows = self._conn.execute(
-            "SELECT * FROM characters WHERE (cn_name='' OR cn_name IS NULL) "
+            "SELECT * FROM characters WHERE NOT keep_original AND coalesce(trim(cn_name),'')='' "
             "AND is_placeholder=0 AND display_name != ''"
         ).fetchall()
         return [self._row_to_character_dict(r) for r in rows]
 
     @_auto_reconnect
-    def keep_original_names(self) -> int:
-        """全部保留原名：未翻译角色的 cn_name 置为 display_name。
-
-        人名对照表出现「Ricardo → Ricardo」，指导对话 AI 正文中也保留
-        原名；计入已翻译（不再触发未翻译警告）；导出侧 cn==en 自动跳过。
-        只填未翻译项，不覆盖已有译文/人工改动。返回更新行数。
-        """
-        cur = self._conn.execute(
-            "UPDATE characters SET cn_name=display_name "
-            "WHERE (cn_name='' OR cn_name IS NULL) "
-            "AND display_name != '' AND is_placeholder=0")
-        self._conn.commit()
-        return cur.rowcount
+    def keep_original_names(self, enabled=True, untranslated_only=True, ids=None) -> int:
+        """仅修改开关，中文名始终保留。空选区不能退化成全选。"""
+        where = ["trim(display_name) != ''", "is_placeholder=0", "keep_original != ?"]
+        params = [int(enabled), int(enabled)]
+        if untranslated_only:
+            where.append("coalesce(trim(cn_name),'')=''")
+        if ids is not None:
+            if not ids:
+                return 0
+            where.append("id IN (" + ",".join("?" for _ in ids) + ")")
+            params.extend(ids)
+        with self._transaction():
+            return self._conn.execute(
+                "UPDATE characters SET keep_original=? WHERE " + " AND ".join(where),
+                params).rowcount
 
     @_auto_reconnect
     def get_char_dict_count(self) -> dict:
@@ -254,7 +256,7 @@ class CharacterRepo:
         对话翻译前置检查会被它们卡死）"""
         row = self._conn.execute(
             """SELECT COUNT(*) as total,
-               SUM(CASE WHEN cn_name != '' AND cn_name IS NOT NULL THEN 1 ELSE 0 END) as translated
+               SUM(CASE WHEN keep_original OR trim(cn_name) != '' THEN 1 ELSE 0 END) as translated
                FROM characters WHERE is_placeholder=0 AND display_name != ''"""
         ).fetchone()
         total = row["total"] or 0
@@ -303,6 +305,7 @@ class CharacterRepo:
             "variable": row["variable"],
             "display_name": row["display_name"],
             "cn_name": row["cn_name"],
+            "keep_original": bool(row["keep_original"]),
             "lines_count": row["lines_count"],
             "profile_json": row["profile_json"],
             "is_placeholder": bool(row["is_placeholder"]),

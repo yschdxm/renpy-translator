@@ -83,15 +83,16 @@ class UpdateRepo:
     def to_json_dict(self) -> dict:
         """导出为 JSON 字典"""
         meta = self.get_all_meta()
-        dialogues = self._conn.execute("SELECT * FROM dialogues ORDER BY id").fetchall()
-        ui_texts = self._conn.execute("SELECT * FROM ui_texts ORDER BY id").fetchall()
+        dialogues = self._conn.execute("SELECT * FROM rendered_dialogues ORDER BY id").fetchall()
+        ui_texts = self._conn.execute("SELECT * FROM rendered_ui_texts ORDER BY id").fetchall()
         characters = self.get_characters()
         glossary_rows = self._conn.execute("SELECT * FROM glossary").fetchall()
 
+        from services.name_template import effective
         char_dict = {}
         for c in characters:
-            if c["cn_name"]:
-                char_dict[c["display_name"]] = c["cn_name"]
+            if effective(c):
+                char_dict[c["display_name"]] = effective(c)
 
         return {
             "name": meta.get("name", ""),

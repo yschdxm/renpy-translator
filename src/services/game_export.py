@@ -14,6 +14,7 @@ from database import ProjectDatabase
 from logger import TranslationLogger
 from project_manager import ProjectManager
 import markup_check
+from services.name_template import effective, RESERVED
 
 # Ren'Py 对台词和菜单选项做 % 格式化（sayexports/menuexports 中的
 # what % tag_quoting_dict），裸 % 会抛 ValueError，必须写成 %%。
@@ -291,7 +292,7 @@ def _iter_injections(db):
     顺序：人名表在前、术语表在后——库内无此条目时术语覆盖人名。
     """
     for c in db.get_characters():
-        cn = c['cn_name']
+        cn = effective(c)
         if cn and cn.strip():
             yield {'kind': 'name', 'label': '人名表', 'key': c['display_name'],
                    'value': cn, 'variable': c.get('variable', '') or '',
@@ -739,6 +740,8 @@ class GameExporter:
         # 只取已翻译条目的原文/译文两列，绕开分页拉全量
         # 身份索引只使用真实文本 pairs，并在人名/术语/!t 别名注入前
         # 建立；完整原文集合包含未翻译条目，供冲突检测使用。
+        if hasattr(self.db, 'check_name_templates'):
+            self.db.check_name_templates()
         pairs = self.db.iter_translated_pairs()
         translation_dict = dict(pairs)
         if callable(getattr(self.db, 'get_all_dialogues', None)) \
@@ -756,7 +759,12 @@ class GameExporter:
         # 由导出前校验与导出日志报告。注入之间的先后沿用旧语义（术语覆盖人名）。
         self._override_conflicts = list(iter_override_conflicts(self.db))
         conflicted = {c['original'] for c in self._override_conflicts}
+        kept = {c['display_name'] for c in self.db.get_characters() if c.get('keep_original')}
         for inj in _iter_injections(self.db):
+            if inj['kind'] == 'glossary' and inj['key'] in kept:
+                continue
+            if RESERVED.search(inj['value']) and inj['value'] != inj['key']:
+                raise ValueError(f"人名或术语含有未解析标记：{inj['key']}")
             if inj['key'] not in conflicted:
                 translation_dict[inj['key']] = inj['value']
         # !t 值通道键变体：_sweep_ttag 给 tl 的 old 行插值补 !t（对齐
@@ -972,7 +980,7 @@ class GameExporter:
         # 字面量。保留原名项（cn == 原名）与未翻译项不进表，整行原样保留
         name_map = {}
         for c in self.db.get_characters():
-            cn = (c['cn_name'] or '').strip()
+            cn = effective(c).strip()
             en = (c['display_name'] or '').strip()
             if cn and en and cn != en:
                 name_map[en] = cn
@@ -1301,7 +1309,7 @@ class GameExporter:
         # 身份键 -> 中文名（角色身份按变量，同名显示名不会串）
         var_cn = {}
         for c in characters:
-            cn = (c.get('cn_name') or '').strip()
+            cn = '' if c.get('keep_original') else effective(c).strip()
             var = (c.get('variable') or '').strip()
             if cn and var:
                 var_cn[var] = cn
@@ -1434,6 +1442,39 @@ class GameExporter:
             log(f'警告: {path.relative_to(export_dir)}:{line_no} '
                 f'疑似多行前缀坏包装未自动还原: {line}')
 
+    def _repeat_positions(self, rows, path, root):
+        # Only expand positions actually reported by the scanner, never arbitrary
+        # identical strings (which might be keys or comments on the same line).
+        if not hasattr(self.db, 'embedded_extra_columns'):
+            return rows
+        extra = self.db.embedded_extra_columns(path)
+        from embedded_strings import _without_comment
+        expanded = [dict(r) for r in rows]
+        files = {}
+        for r in expanded[:]:
+            if r['id'] not in extra:
+                continue
+            file = Path(root) / r['rel_file']
+            if file not in files:
+                try:
+                    files[file] = file.read_text(encoding='utf-8').splitlines()
+                except (UnicodeError, OSError):
+                    files[file] = []
+            lines = files[file]
+            if not 0 < r['line'] <= len(lines):
+                continue
+            line = _without_comment(lines[r['line'] - 1])
+            cols = [r['col_start'], *extra[r['id']]]
+            # A prior wrap on the same line may have shifted all f-strings.
+            if not all(line.startswith(r['raw'], col) for col in cols):
+                hits = [m.start() for m in re.finditer(re.escape(r['raw']), line)]
+                if len(hits) != len(cols):
+                    continue
+                cols = hits
+                r['col_start'] = cols[0]
+            expanded.extend(dict(r, col_start=col) for col in cols[1:])
+        return expanded
+
     def _apply_marked_wraps(self, export_dir: Path, log) -> None:
         """在导出副本上应用 wrap 路径的 _() 包裹
 
@@ -1453,6 +1494,7 @@ class GameExporter:
             return
         # 导出副本结构与工作副本一致：export_dir/game/ 为游戏根
         source_root = resolve_source_root(export_dir / 'game')
+        rows = self._repeat_positions(rows, 'wrap', source_root)
         candidates, moved_ids, lost_ids = relocate_wrap_candidates(
             rows, str(source_root))
         for row_id, line, col in moved_ids:
@@ -1484,6 +1526,7 @@ class GameExporter:
         if not rows:
             return
         source_root = resolve_source_root(export_dir / 'game')
+        rows = self._repeat_positions(rows, 'fstring', source_root)
         done, moved_ids, lost_ids = transform_fstring_literals(
             rows, str(source_root))
         for row_id, line, col in moved_ids:

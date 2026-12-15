@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 项目概览：现在到哪了、下一步做什么、最近发生了什么 */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, onDeactivated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NButton, NCard, NEmpty, NIcon, NSpace, NTag, NText, useMessage,
@@ -52,9 +52,42 @@ interface JobRow {
 const recentJobs = ref<JobRow[]>([])
 
 const sideLoading = ref(false)
+const embeddedCounts = ref<Record<string, number>>({})
+const scanning = ref(false)
+let timer: ReturnType<typeof setTimeout>
+let request = 0
+function stopPolling() { ++request; clearTimeout(timer) }
+onUnmounted(stopPolling)
+onDeactivated(stopPolling)
+async function loadEmbedded(project: string) {
+  stopPolling()
+  const seq = request
+  try {
+    const res = await api.get<{counts:Record<string,number>;scanning:boolean}>('/api/current/embedded/review/count')
+    if (seq !== request || session.currentProject !== project) return
+    scanning.value = res.scanning
+    embeddedCounts.value = res.counts
+    if (res.scanning) timer = setTimeout(() => loadEmbedded(project),2500)
+  } catch { /* 非阻塞提醒 */ }
+}
+
+const nameChecks = ref(0)
+const conflicts = ref(0)
+async function loadNameChecks(project: string) {
+  nameChecks.value = conflicts.value = 0
+  try {
+    const res = await api.get<{count: number; conflict:number}>('/api/current/names/review/count')
+    if (session.currentProject === project) {
+      nameChecks.value = res.count
+      conflicts.value = res.conflict
+    }
+  } catch { /* 项目切换或统计暂不可用 */ }
+}
 
 async function loadSideData() {
   if (!session.currentProject) return
+  void loadEmbedded(session.currentProject)
+  void loadNameChecks(session.currentProject)
   try {
     const info = await api.get<{ markup_issues: { count: number } }>(
       '/api/current/export/info')
@@ -198,6 +231,22 @@ const progressRows = computed(() => {
           </div>
         </n-card>
 
+        <n-card size="small" title="翻译前检查">
+          <div class="checks">
+            <div><span>人名翻译</span><b>{{ Math.max(0, (session.stats.names?.total || 0) - (session.stats.names?.translated || 0)) }} 个待翻译</b>
+              <n-button size="small" text type="primary" @click="router.push('/names')">查看人名</n-button></div>
+            <div><span>人名关联</span><b>{{ nameChecks }} 条需要判断</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=check')">核对人名</n-button></div>
+            <div v-if="conflicts"><span>人名冲突</span><b class="rt-warning">{{ conflicts }} 条存在冲突</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=conflict')">查看冲突</n-button></div>
+            <div><span>内嵌文本</span><b>{{ scanning ? '正在本地扫描…' : (embeddedCounts.check || 0) + ' 条需要判断' }}</b>
+              <n-button size="small" text type="primary" @click="router.push(embeddedCounts.check ? '/strings?review=check' : '/strings?review=open')">查看候选</n-button></div>
+            <div><span>内嵌风险</span><b :class="embeddedCounts.risk ? 'rt-warning' : ''">{{ embeddedCounts.risk || 0 }} 条存在风险</b>
+              <n-button size="small" text type="primary" @click="router.push('/strings?review=risk')">查看风险</n-button></div>
+            <div v-if="embeddedCounts.selected"><span>待应用</span><b>{{ embeddedCounts.selected }} 条已选</b>
+              <n-button size="small" text type="primary" @click="router.push('/strings?review=selected')">核对清单</n-button></div>
+          </div>
+        </n-card>
         <!-- 新手检查单（全部完成或手动收起后隐藏） -->
         <setup-checklist
           v-if="!checklistDismissed && checklistItems.some((i) => !i.done)"
@@ -311,4 +360,9 @@ const progressRows = computed(() => {
   gap: var(--rt-space-2);
 }
 .job-row__label { flex: 1; min-width: 0; }
+</style>
+
+<style scoped>
+.checks > div { display:grid; align-items:center; grid-template-columns: 1fr 1.5fr auto; gap:8px; padding:6px 0; }
+.checks b { font-weight:500; }
 </style>

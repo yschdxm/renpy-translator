@@ -348,6 +348,8 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
     if reset_counts:
         db.reset_character_lines_count()
     db.insert_characters(characters)
+    if hasattr(db, 'refresh_name_sources'):
+        db.refresh_name_sources()
 
     # 统计每个角色的台词数并更新 characters 表
     line_counts = {}

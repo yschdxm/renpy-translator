@@ -1,0 +1,225 @@
+import { expect, it, vi } from 'vitest'
+import { h } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import { NDialogProvider, NMessageProvider, NSwitch } from 'naive-ui'
+import EmbeddedWorkspace from '../src/components/EmbeddedWorkspace.vue'
+import ReviewAI from '../src/components/ReviewAI.vue'
+import NameReviewDialog from '../src/components/NameReviewDialog.vue'
+import NamesPage from '../src/pages/NamesPage.vue'
+
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }))
+vi.mock('../src/components/CodeSnippet.vue', () => ({ default: {template:'<div/>'} }))
+vi.mock('../src/components/PageHeader.vue', () => ({ default: {} }))
+vi.mock('../src/helpContent', () => ({}))
+vi.mock('../src/api/client', () => ({ api, toastError: vi.fn(), toastOk: vi.fn() }))
+vi.mock('../src/stores/session', () => ({
+  useSessionStore: () => ({ hasTranslator: false, refresh: vi.fn() }),
+}))
+vi.mock('../src/composables/useJobTask', () => ({ useJobTask: () => ({ isRunning: { value: false } }) }))
+vi.mock('../src/composables/usePageScroll', () => ({ usePageScroll: vi.fn() }))
+vi.mock('vue-router', () => ({ useRouter: () => ({}) }))
+
+it('原名开关按角色 ID 更新，中文名仍可见', async () => {
+  const row = {
+    id: 12, original: 'Alice', translated: '爱丽丝', variable: 'a', lines: 3,
+    keep_original: false, name_done: true, analyzed: false, aliases: [],
+  }
+  api.get.mockImplementation(async () => ({
+    rows: [{ ...row }], total: 1, translated: 1, analyzed: 0,
+  }))
+  api.post.mockImplementation(async () => {
+    row.keep_original = true
+    return { updated: 1 }
+  })
+  const wrapper = mount({
+    render: () => h(NMessageProvider, null, {
+      default: () => h(NDialogProvider, null, { default: () => h(NamesPage) }),
+    }),
+  }, { global: { stubs: {
+    PageHeader: true, ExportTextsDialog: true, ImportTextsDialog: true,
+    ImportFromProjectDialog: true, Pager: true, ContextHint: true,
+  } } })
+  try {
+    await flushPromises()
+    wrapper.getComponent(NSwitch).vm.$emit('update:value', true)
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/current/names/keep-original-all', {
+      enabled: true, untranslated_only: false, ids: [12],
+    })
+    expect(api.patch).not.toHaveBeenCalled()
+    expect(wrapper.getComponent(NSwitch).props('value')).toBe(true)
+    expect(wrapper.text()).toContain('爱丽丝')
+    expect(wrapper.text()).not.toContain('快速关联已有译文')
+    const actions = wrapper.get('.page-toolbar__actions').findAll('button').map(b => b.text())
+    expect(actions.slice(1, 4)).toEqual(['导出', '导入', '人名关联审查'])
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+
+it('审查预览不调用模型，确认关联提交原文指纹和出现序号', async () => {
+  const links = [{ id: 12, source: 'Alice', source_n: 1, target: '爱丽丝', target_n: 1 }]
+  const item = {
+    key: 'ui-1', fingerprint: 'snapshot', status: 'rule', original: 'Alice', raw: '爱丽丝',
+    before: '爱丽丝', after: 'Alice', candidates: [12], context: [], hits: ['Alice'],
+    kind: 'ui', file: 'screens.rpy', line: 3, links, confidence: 'rule',
+  }
+  const data = { rows: [item], tab: 'ready', page: 1, total: 1, proposed: {}, ai_count: 0,
+    counts: { ready: 1, check: 0, more: 0, done: 0 } }
+  api.post.mockReset().mockResolvedValueOnce(data).mockResolvedValueOnce({ updated: 1 })
+    .mockResolvedValueOnce({ ...data, rows: [], total: 0, counts: { ...data.counts, ready: 0, done: 1 } })
+    .mockResolvedValueOnce({ ...data, tab: 'done', rows: [{ ...item, status: 'ignored', links: [] }] })
+    .mockResolvedValueOnce({ updated: 1 }).mockResolvedValueOnce(data)
+  const wrapper = mount({
+    render: () => h(NMessageProvider, null, {
+      default: () => h(NDialogProvider, null, { default: () => h(NameReviewDialog, {
+        characters: [{ id: 12, original: 'Alice', variable: 'a', translated: '爱丽丝', keep_original: true }],
+      }) }),
+    }),
+  })
+  try {
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).toHaveBeenCalledWith('/api/current/names/review/page',
+      expect.objectContaining({ pending: true, deep: true, page: 1 }))
+    const click = async (label: string) => {
+      const button = Array.from(document.body.querySelectorAll('button')).find(el => el.textContent?.includes(label))
+      expect(button).toBeTruthy()
+      button!.click()
+      await flushPromises()
+    }
+    expect(document.body.textContent).toContain('当前译文')
+    expect(document.body.textContent).toContain('关联后')
+    await click('确认关联')
+    expect(api.post).toHaveBeenCalledWith('/api/current/names/review/apply', {
+      pending: true, deep: true, changes: [{ key: 'ui-1', fingerprint: 'snapshot', ignore: false, links, proposed: {} }],
+    })
+    await click('已处理')
+    await click('撤销忽略')
+    expect(api.post).toHaveBeenCalledWith('/api/current/names/review/apply', {
+      pending: true, deep: true, changes: [{ key: 'ui-1', fingerprint: 'snapshot', undo_ignore: true }],
+    })
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it.each(['names', 'embedded'] as const)('%s 先预览当前筛选，勾选范围重新预览，确认才提交', async domain => {
+  const runJob = vi.fn(async request => { await request() })
+  api.post.mockClear().mockImplementation(async (_, body) => body.digest ? { job_id: 'demo' } :
+    { total: 2, count: 1, manual: 1, cached: 0, digest: body.scope })
+  const wrapper = mount(NMessageProvider, { slots: { default: () => h(ReviewAI, {
+    domain, runJob, finished: vi.fn(), selected: ['1','2'], filters: { tab: 'check' }, disabled: false,
+  }) } })
+  await wrapper.get('button').trigger('click')
+  await flushPromises()
+  expect(api.post).toHaveBeenLastCalledWith('/api/current/review/ai', expect.objectContaining({
+    domain, scope: 'filtered', skip_cached: true, mode: 'smart', filters: { tab: 'check' },
+  }))
+  expect(document.body.textContent).toContain('实际送审 1 条')
+  const inputs = document.body.querySelectorAll<HTMLInputElement>('input[type=radio]')
+  inputs[2]!.click()
+  await flushPromises()
+  expect(runJob).not.toHaveBeenCalled()
+  Array.from(document.body.querySelectorAll('button')).find(b=>b.textContent?.includes('开始审查'))!.click()
+  await flushPromises()
+  expect(runJob).toHaveBeenCalledOnce()
+  expect(api.post).toHaveBeenLastCalledWith('/api/current/review/ai', expect.objectContaining({
+    domain, digest: 'selected', scope: 'selected', keys: ['1','2'],
+  }))
+  wrapper.unmount()
+})
+
+
+it.each(['names','embedded'])('%s 仅预选本次审查的安全建议，选框与当前行一起高亮', async domain => {
+  const names = domain === 'names'
+  const keys = names ? ['ui-1','ui-2'] : ['1','2']
+  const row = names ? {
+    key: 'ui-1', fingerprint:'s', status:'bind', confidence:'high', original:'Alice', raw:'爱丽丝',
+    before:'爱丽丝', after:'Alice', links:[], candidates:[], context:[], hits:[], file:'a', line:1, kind:'ui',
+  } : { id:1, text:'Start', status:'pending', file:'a', line:1, raw:'Start', ai_keep:1, ai_reason:'展示' }
+  api.get.mockResolvedValue({scanning:false})
+  api.post.mockReset().mockResolvedValue({
+    rows:[row], page:1, total:1, tab:names?'ready':'keep', proposed:{},
+    counts:names ? {ready:1,conflict:1} : {keep:1,risk:1}, chosen:names?[row]:['1'],
+  })
+  const wrapper = mount({
+    render: () => h(NMessageProvider,null,{default:()=> h(NDialogProvider,null,{
+      default:()=> names ? h(NameReviewDialog,{characters:[]}) : h(EmbeddedWorkspace),
+    })}),
+  })
+  try {
+    await flushPromises()
+    await wrapper.findComponent(ReviewAI).props('finished')(keys)
+    await flushPromises()
+    expect(api.post).toHaveBeenLastCalledWith(expect.stringContaining('/review/page'),
+      expect.objectContaining({result_keys:keys,selection:true}))
+    expect(document.body.textContent).toContain('本次 AI 审查 · 2 条')
+    const picked = document.body.querySelector('.entry.current.picked')
+    expect(picked?.querySelector('.n-checkbox')).toBeTruthy()
+    expect(picked?.textContent).toContain(names?'AI · 建议关联':'AI · 建议提取')
+    expect(document.body.textContent).toContain(names?'关联所选 1 条':'加入待应用 1')
+    expect(api.post).toHaveBeenCalledTimes(2)
+  } finally { wrapper.unmount() }
+})
+
+
+it.each(['names','embedded'])('%s 已处理可用同一个表头选框跨页全选和取消全选', async domain => {
+  const names = domain === 'names'
+  const row = names ? {
+    key:'ui-1',fingerprint:'snapshot',status:'approved',confidence:'rule',original:'Alice',raw:'爱丽丝',
+    before:'Alice', after:'Alice', bound:[12], linked:true, links:[], candidates:[], context:[], hits:[], file:'a', line:1, kind:'ui',
+    source_parts:[{text:'Alice',marked:true}],target_parts:[{text:'Alice',marked:true}],
+  } : {id:1,text:'Start',status:'marked',file:'a',line:1,raw:'Start',ai_keep:1,ai_reason:'展示'}
+  api.get.mockResolvedValue({scanning:false})
+  api.post.mockReset().mockResolvedValue({
+    rows:[row],page:1,total:2,tab:'done',proposed:{},counts:{done:2},
+    chosen:names?[row,{key:'ui-2',status:'ignored',fingerprint:'other'}]:['1','2'],
+  })
+  const wrapper = mount({
+    render:()=>h(NMessageProvider,null,{default:()=>h(NDialogProvider,null,{
+      default:()=>names?h(NameReviewDialog,{characters:[]}):h(EmbeddedWorkspace),
+    })}),
+  })
+  try {
+    await flushPromises()
+    if (names) {
+      expect(document.body.querySelectorAll('.entry .marked')).toHaveLength(2)
+      expect(document.body.querySelectorAll('main .marked')).toHaveLength(2)
+    }
+    const click = async (label:string) => {
+      const button = Array.from(document.body.querySelectorAll('button')).find(el=>el.textContent?.includes(label))
+      expect(button).toBeTruthy()
+      button!.click()
+      await flushPromises()
+    }
+    const selectAll = document.body.querySelector<HTMLElement>('.list-head [role="checkbox"]')!
+    const firstRow = document.body.querySelector<HTMLElement>('.entry [role="checkbox"]')!
+    expect(selectAll.getAttribute('aria-checked')).toBe('false')
+    firstRow.click()
+    await flushPromises()
+    expect(selectAll.getAttribute('aria-checked')).toBe('mixed')
+    selectAll.click()
+    await flushPromises()
+    expect(selectAll.getAttribute('aria-checked')).toBe('true')
+    expect(api.post).toHaveBeenLastCalledWith(expect.stringContaining('/review/page'),
+      expect.objectContaining({ selection:true }))
+    const requestCount = api.post.mock.calls.length
+    selectAll.click()
+    await flushPromises()
+    expect(selectAll.getAttribute('aria-checked')).toBe('false')
+    expect(firstRow.getAttribute('aria-checked')).toBe('false')
+    expect(api.post).toHaveBeenCalledTimes(requestCount)
+    selectAll.click()
+    await flushPromises()
+    await click('撤销所选')
+    expect(document.body.textContent).toContain(names?'撤销 1 条忽略':'统一重建翻译表')
+    if (names) {
+      await click('确认撤销')
+      expect(api.post).toHaveBeenCalledWith('/api/current/names/review/apply',expect.objectContaining({
+        changes:[{key:'ui-1',fingerprint:'snapshot',undo_processed:true},{key:'ui-2',fingerprint:'other',undo_processed:true}],
+      }))
+    }
+  } finally { wrapper.unmount() }
+})

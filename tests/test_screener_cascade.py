@@ -323,3 +323,14 @@ class TestAnchoredRefine:
             list(enumerate(cands)),
             anchored={0: {'keep': False, 'reason': '上轮是键名'}})
         assert result[0] == (False, '复核未找到矛盾的新证据，维持原判', '', '')
+
+
+def test_anchored_flip_needs_evidence(tmp_path):
+    s = _mk_screener(FakeTranslator(), tmp_path)
+    try:
+        s._refine_batch = lambda *a, **kw: {0: (True, '不带引用的翻转', '', '')}
+        cands = _cands(1)
+        s._refine_screen(cands, _progress(), anchored={0: {'keep': False, 'reason': '逻辑键'}})
+        assert cands[0].ai_keep is False
+    finally:
+        s.close()

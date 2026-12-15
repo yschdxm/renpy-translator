@@ -307,15 +307,15 @@ def apply_plan(db, plan: list[dict]) -> dict:
     for p in plan:
         groups[p['type']].append((p['key'], p['translated']))
     counts = {}
+    if groups['names']:
+        db.update_cn_names_batch(groups['names'])
+        counts['names'] = len(groups['names'])
     if groups['dialogue']:
         db.update_dialogues_batch(groups['dialogue'])
         counts['dialogue'] = len(groups['dialogue'])
     if groups['ui']:
         db.update_ui_texts_batch(groups['ui'])
         counts['ui'] = len(groups['ui'])
-    if groups['names']:
-        db.update_cn_names_batch(groups['names'])
-        counts['names'] = len(groups['names'])
     if groups['glossary']:
         updated, inserted = db.upsert_glossary_batch(groups['glossary'])
         counts['glossary'] = updated + inserted

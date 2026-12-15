@@ -87,6 +87,22 @@ class ScreeningCancelled(Exception):
     """AI 预筛/精审被取消（cancel_event 置位）"""
 
 
+def _valid_verdicts(entries, allowed):
+    """Reject missing/ambiguous votes (including JSON strings like "false")."""
+    valid, seen = {}, set()
+    for entry in entries if isinstance(entries, list) else ():
+        key = entry.get('id') if isinstance(entry, dict) else None
+        if type(key) is not int or key not in allowed:
+            continue
+        if key in seen:
+            valid.pop(key, None)
+            continue
+        seen.add(key)
+        if type(entry.get('keep')) is bool:
+            valid[key] = entry
+    return valid.values()
+
+
 class AIScreener:
     """内嵌文本 AI 预筛器"""
 
@@ -357,11 +373,8 @@ class AIScreener:
             raise ValueError(f'粗筛返回无法解析: {result[:100]}')
         parsed = json.loads(m.group(0))
         verdicts = {}
-        for entry in parsed:
-            if isinstance(entry, dict) and 'id' in entry:
-                verdicts[entry['id']] = (
-                    bool(entry.get('keep', True)),
-                    _coarse_reason_cn(str(entry.get('reason', ''))))
+        for entry in _valid_verdicts(parsed, {it['id'] for it in batch}):
+            verdicts[entry['id']] = (entry['keep'], _coarse_reason_cn(str(entry.get('reason', ''))))
         if not verdicts:
             raise ValueError('粗筛返回为空')
         return verdicts
@@ -451,18 +464,26 @@ class AIScreener:
                     prior = pair_votes.get(idx, [])
                     keeps = [x[0] for x in prior] + [v[0]]
                     t, f = keeps.count(True), keeps.count(False)
-                    if t == f:
+                    if max(t, f) < 2:
                         # 极端的一票对一票：不猜，保持未决
                         c = cand_by_idx[idx]
                         c.ai_keep = None
                         c.ai_confident = False
-                        c.ai_reason = '精审三次判定分歧（keep/drop 僵持），保持未决'
+                        c.ai_reason = '精审判定分歧或有效票不足，保持未决'
                         continue
                     win = t > f
                     chosen = v if v[0] == win else next(
                         (x for x in prior if x[0] == win), v)
                     decided[idx] = chosen
                 progress['done'] = min(progress['done'] + 1, len(tb_batches))
+        if anchored:
+            for idx, prior in anchored.items():
+                verdict = decided.get(idx)
+                if (not verdict or (verdict[0] != prior['keep'] and
+                        not re.search(r'\.(?:rpy|py):[1-9]\d*\b', verdict[2], re.I))):
+                    decided[idx] = (prior['keep'], '没有可核对的源码引用，维持原判',
+                                    getattr(candidates[idx], 'ai_evidence', ''),
+                                    getattr(candidates[idx], 'ai_apply', ''))
         self._apply_verdicts(candidates, decided)
 
     @staticmethod
@@ -643,15 +664,16 @@ class AIScreener:
             args = json.loads(arguments)
         except json.JSONDecodeError as e:
             raise ValueError(f'submit_verdicts 参数解析失败: {e}') from e
+        return self._parsed_entries(args.get('verdicts') if isinstance(args, dict) else [], id_map)
+
+    @staticmethod
+    def _parsed_entries(entries, id_map):
         verdicts = {}
-        for entry in args.get('verdicts', []):
-            if isinstance(entry, dict) and entry.get('id') in id_map:
-                idx = id_map[entry['id']]
-                apply = str(entry.get('apply', '') or '')
-                verdicts[idx] = (bool(entry.get('keep', True)),
-                                 str(entry.get('reason', '')),
-                                 str(entry.get('evidence', '')),
-                                 apply if apply in ('table', 'wrap') else '')
+        for entry in _valid_verdicts(entries, id_map):
+            apply = entry.get('apply')
+            verdicts[id_map[entry['id']]] = (
+                entry['keep'], str(entry.get('reason') or ''), str(entry.get('evidence') or ''),
+                apply if apply in ('table', 'wrap') else '')
         return verdicts
 
     def _parse_verdicts_text(self, content: str, id_map: dict) -> dict:
@@ -665,15 +687,7 @@ class AIScreener:
         except json.JSONDecodeError:
             return None
         entries = parsed if isinstance(parsed, list) else parsed.get('verdicts', [])
-        verdicts = {}
-        for entry in entries:
-            if isinstance(entry, dict) and entry.get('id') in id_map:
-                idx = id_map[entry['id']]
-                apply = str(entry.get('apply', '') or '')
-                verdicts[idx] = (bool(entry.get('keep', True)),
-                                 str(entry.get('reason', '')),
-                                 str(entry.get('evidence', '')),
-                                 apply if apply in ('table', 'wrap') else '')
+        verdicts = self._parsed_entries(entries, id_map)
         return verdicts or None
 
     # ========== 工具执行（只读） ==========

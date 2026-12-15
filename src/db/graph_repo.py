@@ -175,7 +175,7 @@ class GraphRepo:
         rows = self._conn.execute(
             f"""SELECT file_path, line_number, label, character,
                        original_text, translated_text, is_translated
-                FROM dialogues WHERE label IN ({marks})
+                FROM rendered_dialogues WHERE label IN ({marks})
                 ORDER BY file_path, line_number""", labels).fetchall()
         return [dict(r) for r in rows]
 

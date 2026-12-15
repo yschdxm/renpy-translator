@@ -13,6 +13,7 @@ __init__ 只定义在 Base（MRO 首位），各 mixin 直接使用 self._conn/_
 """
 
 from .base import Base
+from .template_repo import TemplateRepo
 from .content_repo import ContentRepo
 from .character_repo import CharacterRepo
 from .glossary_repo import GlossaryRepo
@@ -22,7 +23,7 @@ from .failed_repo import FailedRepo
 from .graph_repo import GraphRepo
 
 
-class ProjectDatabase(Base, ContentRepo, CharacterRepo, GlossaryRepo,
+class ProjectDatabase(Base, TemplateRepo, ContentRepo, CharacterRepo, GlossaryRepo,
                       EmbeddedRepo, UpdateRepo, FailedRepo, GraphRepo):
     """项目 SQLite 数据库（多继承组合，公共 API 不变）"""
 

@@ -1,5 +1,7 @@
 """内嵌文本仓库：embedded_candidates 表（AI 判断持久化）"""
 
+import json
+from collections import defaultdict, Counter
 from datetime import datetime
 from typing import Optional
 
@@ -14,7 +16,7 @@ class EmbeddedRepo:
         return (d.get("rel_file", ""), d.get("line", 0), d.get("raw", ""))
 
     @_auto_reconnect
-    def merge_embedded_candidates(self, candidates: list) -> list:
+    def merge_embedded_candidates(self, candidates: list, full_scan=False) -> list:
         """把新扫描到的候选合并入库（按 rel_file+line+raw 判重），
         返回合并后的完整待评审列表（含已有 AI 判定与状态）。
 
@@ -28,23 +30,51 @@ class EmbeddedRepo:
         ).fetchall()
         existing = {(r["rel_file"], r["line"], r["raw"]): dict(r) for r in rows}
 
+        # Relocate only one-to-one matches. Repeated literals need a fresh decision.
+        by_literal = defaultdict(list)
+        for old in existing.values():
+            by_literal[(old['rel_file'], old['raw'])].append(old)
+        counts = Counter((c.rel_file, c.raw) for c in candidates) if full_scan else {}
         now = datetime.now().isoformat()
         result = []
+        positions = defaultdict(set)
+        primary = {}
         with self._transaction():
             for c in candidates:
                 key = (c.rel_file, c.line, c.raw)
                 row = existing.get(key)
+                context = getattr(c, 'context_hash', '')
+                lit = (c.rel_file, c.raw)
+                if (not row and context and counts.get(lit)==1 and len(by_literal[lit])==1
+                        and by_literal[lit][0]['context_hash']==context):
+                    row = by_literal[lit][0]
+                    self._conn.execute('UPDATE embedded_candidates SET line=? WHERE id=?',
+                                       (c.line,row['id']))
+                if row:
+                    positions[row['id']].add(c.col_start)
+                    primary.setdefault(row['id'], c.col_start)
+                if row and 'hint' in row and len(positions[row['id']]) == 1:
+                    # Same literal can move from a UI label to a dictionary key.
+                    moved_context = context and row['context_hash'] != context
+                    changed = row['kind'] != c.kind or row['hint'] != c.hint or moved_context
+                    if moved_context:
+                        self._conn.execute("UPDATE embedded_candidates SET context_hash=? WHERE id=?",
+                                           (context, row['id']))
+                    if changed or row['col_start'] != c.col_start or row['text'] != c.text:
+                        self._conn.execute(
+                            "UPDATE embedded_candidates SET kind=?,hint=?,confidence=?,"
+                            "col_start=?,text=?,updated_at=? WHERE id=?",
+                            (c.kind, c.hint, c.confidence, c.col_start, c.text, now, row['id']))
+                    if changed and row['status'] not in ('marked','skipped','selected'):
+                        self._conn.execute(
+                            "UPDATE embedded_candidates SET ai_keep=-1,ai_reason='',"
+                            "ai_danger=0,only_nondisplay=0,ai_evidence='',apply_path='',status='pending' WHERE id=?",
+                            (row['id'],))
+                        row.update(ai_keep=-1, ai_reason='', ai_danger=0, ai_evidence='',
+                                   apply_path='', status='pending')
                 if row and row['status'] == 'marked':
                     continue  # 已标记（含 table 路径重现的）：不再返回
                 if row:
-                    # 模板形态演进（如插值补 !t）：raw 未变则 text 更新是
-                    # 机械改写（判定不受影响），不同步会让旧模板与新导出
-                    # 改写失配（运行模板带 !t、zz 旧条目不带→查不中）
-                    if row.get('text') != c.text:
-                        self._conn.execute(
-                            "UPDATE embedded_candidates SET text=?, "
-                            "updated_at=? WHERE id=?",
-                            (c.text, now, row['id']))
                     result.append({
                         'id': row['id'], 'candidate': c,
                         'ai_keep': row['ai_keep'], 'ai_reason': row['ai_reason'],
@@ -67,7 +97,12 @@ class EmbeddedRepo:
                         'status': 'pending', 'ai_evidence': '',
                         'apply_path': '',
                     }
+                    if context:
+                        self._conn.execute("UPDATE embedded_candidates SET context_hash=? WHERE id=?",
+                                           (context, new['id']))
                     result.append(new)
+                    positions[new["id"]].add(c.col_start)
+                    primary[new["id"]] = c.col_start
                     # 判重字典同步补插：同一行里同一字面量出现多次时
                     # （如 ("Back","Back")），扫描会产出两个同 key 候选，
                     # 不补插会让第二个被当新行重复插入
@@ -78,27 +113,38 @@ class EmbeddedRepo:
                         'status': 'pending', 'ai_evidence': '',
                         'apply_path': '',
                     }
+            if full_scan:
+                self._conn.execute("UPDATE embedded_candidates SET present=0 WHERE status!='marked'")
+                self._conn.executemany("UPDATE embedded_candidates SET present=1 WHERE id=?",
+                                       [(i,) for i in positions])
+            # The review has one decision, but every occurrence needs its own export edit.
+            self._conn.executemany(
+                "UPDATE embedded_candidates SET extra_columns=? WHERE id=? AND extra_columns!=?",
+                [(v, rid, v) for rid, cols in positions.items()
+                 for v in [json.dumps(sorted(cols - {primary[rid]}))]])
         return result
 
     @_auto_reconnect
     def update_embedded_ai(self, row_id: int, ai_keep, ai_reason: str,
                            ai_danger: bool = False, ai_evidence: str = '',
-                           apply_path: str = '', stage: str = ''):
+                           apply_path: str = '', stage: str = '', only_nondisplay: bool = False):
         """更新候选的 AI 判定（ai_keep: 1/0/-1；ai_danger: 静态分析发现非显示用途）
 
         ai_evidence: 判决引用的代码位置（file:line）；apply_path: table/wrap。
         stage 非空时同事务写 embedded_verdict_log（翻转历史与审计链：
         灰区复核的目标来源，COUNT(DISTINCT ai_keep)>1 即翻转过）。
         """
-        keep_val = -1 if ai_keep is None else (1 if ai_keep else 0)
+        if ai_keep not in (None, -1, 0, 1):
+            raise ValueError('无效的内嵌文本判定')
+        keep_val = -1 if ai_keep is None else int(ai_keep)
         now = datetime.now().isoformat()
         with self._transaction():
             self._conn.execute(
                 "UPDATE embedded_candidates SET ai_keep=?, ai_reason=?, "
-                "ai_danger=?, ai_evidence=?, apply_path=?, updated_at=? "
+                "ai_danger=?, ai_evidence=?, apply_path=?, only_nondisplay=?, updated_at=? "
                 "WHERE id=?",
                 (keep_val, ai_reason or '', 1 if ai_danger else 0,
-                 ai_evidence or '', apply_path or '', now, row_id)
+                 ai_evidence or '', apply_path or '', int(only_nondisplay), now, row_id)
             )
             if stage:
                 self._conn.execute(
@@ -112,7 +158,7 @@ class EmbeddedRepo:
     def get_embedded_flip_history(self) -> list:
         """历史翻转过的行 id（verdict_log 中出现过不同 ai_keep 判定）"""
         rows = self._conn.execute(
-            "SELECT row_id FROM embedded_verdict_log "
+            "SELECT row_id FROM embedded_verdict_log WHERE ai_keep IN (0,1) "
             "GROUP BY row_id HAVING COUNT(DISTINCT ai_keep) > 1"
         ).fetchall()
         return [r['row_id'] for r in rows]
@@ -188,6 +234,12 @@ class EmbeddedRepo:
         return [dict(r) for r in rows]
 
     @_auto_reconnect
+    def embedded_extra_columns(self, path):
+        return {r['id']: json.loads(r['extra_columns']) for r in self._conn.execute(
+            "SELECT id,extra_columns FROM embedded_candidates WHERE status='marked' "
+            "AND apply_path=? AND extra_columns!='[]'", (path,))}
+
+    @_auto_reconnect
     def get_all_marked_embedded(self) -> list:
         """全部已标记候选（table + wrap 两条路径）
 
@@ -220,3 +272,77 @@ class EmbeddedRepo:
             (line, col_start, datetime.now().isoformat(), row_id)
         )
         self._conn.commit()
+
+
+    @_auto_reconnect
+    def embedded_review(self, tab='', search='', kind='', page=1, all_rows=False, result_keys=None, selection=False, processed=''):
+        # Persisted choices are independent of AI verdicts. Risk takes priority
+        # over a positive prediction, so a bulk keep cannot include it by accident.
+        sql = '''SELECT *, CASE
+            WHEN status IN ('marked','skipped') THEN 'done'
+            WHEN status='selected' THEN 'selected'
+            WHEN ai_keep=0 AND (only_nondisplay=1 OR ai_reason LIKE '规则: 全部为非显示用途%') THEN 'drop'
+            WHEN ai_danger=1 OR ai_reason LIKE '⚠%' THEN 'risk'
+            WHEN ai_keep=1 THEN 'keep'
+            WHEN ai_keep=0 THEN 'drop'
+            ELSE 'check' END AS bucket FROM embedded_candidates WHERE present=1'''
+        args = []
+        if processed and tab == 'done':
+            sql += " AND (status NOT IN ('marked','skipped') OR status=?)"
+            args.append(processed)
+        if result_keys is not None:
+            sql += ' AND id IN (SELECT CAST(value AS INTEGER) FROM json_each(?))'
+            args.append(json.dumps(result_keys))
+        if kind:
+            sql += ' AND kind=?'
+            args.append(kind)
+        if search.strip():
+            sql += ' AND (instr(lower(text),lower(?)) OR instr(lower(rel_file),lower(?)) OR instr(lower(hint),lower(?)))'
+            args.extend([search.strip()]*3)
+        counts = dict(self._conn.execute(
+            f'SELECT bucket,count(*) FROM ({sql}) GROUP BY bucket', args))
+        if all_rows and not tab:
+            return [dict(r) for r in self._conn.execute(sql + ' ORDER BY id', args)]
+        tab = tab or next((t for t in ('keep','check','risk','selected','drop','done')
+                           if counts.get(t)), 'keep')
+        page = max(1, min(page, (counts.get(tab,0)+29)//30))
+        query = f'SELECT * FROM ({sql}) WHERE bucket=? ORDER BY id'
+        args.append(tab)
+        chosen = []
+        if selection:
+            chosen = [str(r[0]) for r in self._conn.execute(
+                f'SELECT id FROM ({sql}) WHERE bucket=?', args)]
+        if not all_rows:
+            query += ' LIMIT 30 OFFSET ?'
+            args.append((page-1)*30)
+        rows = [dict(r) for r in self._conn.execute(query, args)]
+        if all_rows:
+            return rows
+        selected, risk = self._conn.execute('''SELECT count(*),sum(ai_danger)
+            FROM embedded_candidates WHERE present=1 AND status='selected' ''').fetchone()
+        return dict(rows=rows, chosen=chosen, counts=counts, tab=tab, page=page, selected=selected, risk=risk or 0)
+
+
+    @_auto_reconnect
+    def decide_embedded(self, targets, status):
+        rows = targets()
+        if any(r['status']=='marked' for r in rows):
+            raise ValueError('已提取条目需先撤销提取')
+        self.set_embedded_status([r['id'] for r in rows], status)
+        return {'updated': len(rows)}
+
+
+    @_auto_reconnect
+    def undo_embedded(self, targets, rebuild):
+        # Keep the project lock until the single rebuild has succeeded.
+        rows = targets()
+        if not rows or any(r['status'] not in ('marked','skipped') for r in rows):
+            raise ValueError('请选择已处理的条目')
+        marked = sum(r['status'] == 'marked' for r in rows)
+        with self._transaction():
+            self._conn.executemany(
+                "UPDATE embedded_candidates SET status='pending',updated_at=? WHERE id=?",
+                [(datetime.now().isoformat(), r['id']) for r in rows])
+            if marked:
+                rebuild()
+        return {'updated': len(rows), 'marked': marked}
