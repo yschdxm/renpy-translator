@@ -23,7 +23,11 @@
 
 <br>
 
-<img src=".github/assets/hero-showcase.webp" alt="Ren'Py 游戏翻译工具英雄镜头演示动画" width="100%">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-showcase-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/hero-showcase.webp">
+  <img src=".github/assets/hero-showcase.webp" alt="Ren'Py 游戏翻译工具英雄镜头演示动画" width="100%">
+</picture>
 
 </div>
 
@@ -46,7 +50,11 @@
 ## 核心能力一览
 
 <div align="center">
-  <img src=".github/assets/bento-features.png" alt="五大核心能力一览" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/bento-features-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/bento-features.png">
+    <img src=".github/assets/bento-features.png" alt="五大核心能力一览" width="100%">
+  </picture>
 </div>
 
 <br>
@@ -105,7 +113,11 @@
 ## 五步完成汉化
 
 <div align="center">
-  <img src=".github/assets/workflow-pipeline.png" alt="五步汉化全自动工作流" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/workflow-pipeline-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/workflow-pipeline.png">
+    <img src=".github/assets/workflow-pipeline.png" alt="五步汉化全自动工作流" width="100%">
+  </picture>
 </div>
 
 <br>
