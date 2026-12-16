@@ -418,6 +418,13 @@ class Base:
         self._conn.commit()
 
     @_auto_reconnect
+    def set_meta_many(self, values: dict[str, str]):
+        """关联的多个键一并提交，避免当前版本与历史记录不一致。"""
+        with self._transaction() as conn:
+            conn.executemany("INSERT OR REPLACE INTO project_meta (key, value) VALUES (?, ?)",
+                             values.items())
+
+    @_auto_reconnect
     def get_all_meta(self) -> dict:
         rows = self._conn.execute("SELECT key, value FROM project_meta").fetchall()
         return {row["key"]: row["value"] for row in rows}

@@ -12,6 +12,8 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from .. import originals
+from .preferences import preferences
 from ..deps import get_state
 from ..errors import ApiError
 from ..state import AppState
@@ -75,9 +77,41 @@ def _sdk_ensurer(state: AppState, job):
     return _ensure
 
 
-class CreateRequest(BaseModel):
+class GameSource(BaseModel):
+    game_dir: str = ''
+    backup_id: str = ''
+    backup: bool | None = None
+    version: str = ''
+
+
+class CreateRequest(GameSource):
     name: str
-    game_dir: str
+
+
+async def _prepare_original(state, job, name, source, cleanup):
+    prefs = preferences(state)
+    key = source.get('backup_id', '')
+    if key:
+        dest = state.temp_dir / f'restore-{uuid.uuid4().hex}'
+        cleanup.append(dest)
+        source['dir'] = await state.run_sync(originals.verify, state, key, job, dest)
+    else:
+        enabled = source.get('backup')
+        if enabled is None:
+            enabled = prefs.backup
+        if enabled:
+            key = await state.run_sync(originals.archive, state, source['dir'], name,
+                                       prefs.directory, job, source.get('version', ''))
+    return prefs, key
+
+
+def _initialize(db, prefs, key):
+    db.set_meta('translate_options', prefs.options().to_json())
+    db.set_meta('style_guide', prefs.style)
+    db.set_meta('keep_new_names', '1' if prefs.keep_names else '0')
+    if prefs.keep_names:
+        db.keep_original_names()
+    originals.link(db, key)
 
 
 def _make_create_body(state: AppState, name: str,
@@ -88,6 +122,7 @@ def _make_create_body(state: AppState, name: str,
         # 进场时记录项目是否已存在：except 清理只删本任务创建的项目，
         # 避免并发同名建项时误删对方正在创建的项目目录
         pre_existing = state.project_manager.project_exists(name)
+        started = False
 
         try:
             # zip 来源：先解压（逐项计数进度）
@@ -108,6 +143,7 @@ def _make_create_body(state: AppState, name: str,
                 job.emit_progress(0.05, '解压完成')
 
             job.check_cancelled()
+            prefs, key = await _prepare_original(state, job, name, game_dir_holder, cleanup_paths)
             game_dir = game_dir_holder['dir']
             if not Path(game_dir).exists():
                 raise RuntimeError(f'游戏目录不存在: {game_dir}')
@@ -137,12 +173,19 @@ def _make_create_body(state: AppState, name: str,
                 job.check_cancelled()
                 job.emit_progress(p, t)
 
+            def _created(db):
+                _initialize(db, prefs, key)
+                if 'zip_path' in game_dir_holder or game_dir_holder.get('backup_id'):
+                    db.set_meta('game_dir', '')
+
             job.check_cancelled()
+            started = True
             result = await creator.create(
                 name, game_dir,
                 progress=_progress,
                 confirm_official_chinese=_confirm,
                 cancel_event=job.cancel_event,
+                initialize=_created,
             )
             if result.get('cancelled'):
                 from ..jobs import JobCancelled
@@ -152,7 +195,7 @@ def _make_create_body(state: AppState, name: str,
             # 但只清本任务创建的：进场前项目已存在，或失败原因正是"项目已存在"
             # （create_project 抛 ValueError），说明目录属于并发任务，不能删
             name_taken = isinstance(e, ValueError) and '已存在' in str(e)
-            if not pre_existing and not name_taken:
+            if started and not pre_existing and not name_taken:
                 await state.run_sync(state.project_manager.delete_project, name)
             # 下游取消表现为普通异常时由 registry 统一归一化为 cancelled
             raise
@@ -178,7 +221,7 @@ async def create_project(req: CreateRequest,
     name = req.name.strip()
     if not name:
         raise ApiError(400, 'BAD_NAME', '请填写项目名称')
-    if not req.game_dir:
+    if not req.game_dir and not req.backup_id:
         raise ApiError(400, 'BAD_DIR', '请填写游戏目录')
     if state.project_manager.project_exists(name):
         raise ApiError(409, 'NAME_EXISTS', f'项目已存在: {name}')
@@ -186,7 +229,8 @@ async def create_project(req: CreateRequest,
     job = state.jobs.create(
         'project.create', f'创建项目 {name}',
         {'name': name, 'game_dir': req.game_dir},
-        _make_create_body(state, name, {'dir': req.game_dir}, []))
+        _make_create_body(state, name, {'dir': req.game_dir, 'backup': req.backup,
+                                       'backup_id': req.backup_id, 'version': req.version}, []))
     return {'job_id': job.id}
 
 
@@ -200,6 +244,7 @@ async def _save_upload(file: UploadFile, dest: Path):
 @router.post('/create-zip')
 async def create_project_zip(file: UploadFile = File(...),
                              name: str = Form(...),
+                             backup: bool | None = Form(None), version: str = Form(''),
                              state: AppState = Depends(get_state)):
     name = name.strip()
     if not name:
@@ -214,7 +259,8 @@ async def create_project_zip(file: UploadFile = File(...),
         'project.create', f'创建项目 {name}',
         {'name': name, 'zip': file.filename},
         _make_create_body(state, name,
-                          {'zip_path': str(zip_path)},
+                          {'zip_path': str(zip_path), 'backup': backup,
+                           'version': version or Path(file.filename or 'ZIP').stem},
                           [zip_path]))  # 解压目录由任务体生成（带 uuid）并自行登记清理
     return {'job_id': job.id}
 
@@ -262,8 +308,8 @@ async def import_project(file: UploadFile = File(...), name: str = Form(''),
     return {'job_id': job.id}
 
 
-class UpdateRequest(BaseModel):
-    game_dir: str
+class UpdateRequest(GameSource):
+    pass
 
 
 def _check_update_allowed(state: AppState, name: str):
@@ -297,6 +343,7 @@ def _make_update_body(state: AppState, name: str,
         from ..jobs import JobCancelled
 
         was_current = name == state.current_project
+        closed = False
         try:
             # zip 来源：先解压（逐项计数进度）
             if 'zip_path' in game_dir_holder:
@@ -315,6 +362,7 @@ def _make_update_body(state: AppState, name: str,
                 game_dir_holder['dir'] = await state.run_sync(_extract)
                 job.emit_progress(0.04, '解压完成')
 
+            _, key = await _prepare_original(state, job, name, game_dir_holder, cleanup_paths)
             game_dir = game_dir_holder['dir']
             if not Path(game_dir).exists():
                 raise RuntimeError(f'游戏目录不存在: {game_dir}')
@@ -322,6 +370,7 @@ def _make_update_body(state: AppState, name: str,
             # 更新会替换 game/ 与重建 db——当前打开的项目先关库（Windows 文件锁）
             if was_current:
                 await state.close_project()
+                closed = True
 
             async def _confirm(count: int) -> str:
                 ans = await job.ask('confirm', {
@@ -346,11 +395,17 @@ def _make_update_body(state: AppState, name: str,
                 job.check_cancelled()
                 job.emit_progress(0.04 + p * 0.96, t)
 
+            def _updated(db):
+                originals.link(db, key)
+                if not game_dir_holder.get('backup_id'):
+                    db.set_meta('game_dir', '' if 'zip_path' in game_dir_holder else game_dir)
+
             result = await updater.update(
                 name, game_dir,
                 progress=_progress,
                 confirm_official_chinese=_confirm,
                 cancel_event=job.cancel_event,
+                on_updated=_updated,
             )
             if result.get('cancelled'):
                 raise JobCancelled()
@@ -359,7 +414,7 @@ def _make_update_body(state: AppState, name: str,
             return result
         finally:
             # 更新前是当前项目的，无论成败都重新打开（失败时回滚已恢复原状）
-            if was_current and state.project_manager.project_exists(name):
+            if closed and state.project_manager.project_exists(name):
                 try:
                     await state.open_project(name)
                 except Exception:
@@ -379,18 +434,20 @@ def _make_update_body(state: AppState, name: str,
 async def update_project(name: str, req: UpdateRequest,
                          state: AppState = Depends(get_state)):
     _check_update_allowed(state, name)
-    if not req.game_dir:
+    if not req.game_dir and not req.backup_id:
         raise ApiError(400, 'BAD_DIR', '请填写新版本游戏目录')
 
     job = state.jobs.create(
         'project.update', f'更新项目 {name}',
         {'name': name, 'game_dir': req.game_dir},
-        _make_update_body(state, name, {'dir': req.game_dir}, []))
+        _make_update_body(state, name, {'dir': req.game_dir, 'backup': req.backup,
+                                       'backup_id': req.backup_id, 'version': req.version}, []))
     return {'job_id': job.id}
 
 
 @router.post('/{name}/update-zip')
 async def update_project_zip(name: str, file: UploadFile = File(...),
+                             backup: bool | None = Form(None), version: str = Form(''),
                              state: AppState = Depends(get_state)):
     _check_update_allowed(state, name)
 
@@ -401,7 +458,8 @@ async def update_project_zip(name: str, file: UploadFile = File(...),
         'project.update', f'更新项目 {name}',
         {'name': name, 'zip': file.filename},
         _make_update_body(state, name,
-                          {'zip_path': str(zip_path)},
+                          {'zip_path': str(zip_path), 'backup': backup,
+                           'version': version or Path(file.filename or 'ZIP').stem},
                           [zip_path]))  # 解压目录由任务体生成（带 uuid）并自行登记清理
     return {'job_id': job.id}
 
@@ -601,6 +659,7 @@ async def project_meta(name: str, state: AppState = Depends(get_state)):
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
     return {
         'name': meta.get('name', name),
+        'backup_id': meta.get('original_backup', ''),
         'sdk_version': meta.get('sdk_version', ''),
         'sdk_exact': {'1': True, '0': False}.get(meta.get('sdk_exact', '')),
     }

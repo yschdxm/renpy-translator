@@ -114,7 +114,12 @@ class AppState:
         from project_manager import ProjectManager
         from sdk_manager import SDKManager
 
-        self.app_db = AppDatabase(self.root / 'data' / 'app.db')
+        db_path = self.root / 'data' / 'app.db'
+        existing = db_path.exists() or any((self.root / 'projects').glob('*/project.db')) or any(
+            (self.root / 'config').glob('*.json'))
+        self.app_db = AppDatabase(db_path)
+        if not self.app_db.get_setting('setup_origin'):
+            self.app_db.set_setting('setup_origin', 'existing' if existing else 'new')
         self.bus = EventBus()
         self.jobs = JobRegistry(self.app_db, self.bus)
         self.config_manager = ConfigManager()
@@ -532,7 +537,7 @@ class AppState:
     # ---- 数据目录迁移 ----
 
     MIGRATABLE_DIRS = ('projects', 'config', 'logs', 'data',
-                       'exports', 'fonts', 'tools')
+                       'exports', 'fonts', 'tools', 'backups')
 
     async def relocate_home(self, new_home: Path) -> dict:
         """迁移用户数据到新目录并切换。失败在动手前抛出（预检），不打断运行状态。

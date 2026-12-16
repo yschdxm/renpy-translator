@@ -2,7 +2,6 @@
 import httpx
 
 from provider_presets import resolve_provider
-from anthropic_client import AnthropicAdapter
 
 
 class ModelCatalogError(Exception):
@@ -22,6 +21,8 @@ def fetch_model_ids(provider_id: str, api_base: str, api_key: str,
     preset = resolve_provider(provider_id, api_base)
     if preset and preset.get('protocol') == 'anthropic':
         try:
+            # SDK 构建大量模型类型，普通启动和其它供应商无需加载。
+            from anthropic_client import AnthropicAdapter
             return AnthropicAdapter(
                 api_key, base_url=api_base, timeout=timeout).list_models()
         except Exception as e:

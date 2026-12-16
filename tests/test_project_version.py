@@ -25,10 +25,14 @@ def test_parse_version(raw, expected):
 
 
 @pytest.mark.parametrize(('project', 'current', 'expected'), [
-    ('0.5.4', '0.5.5', True),
+    ('0.5.11', '0.5.12', True),
+    ('0.5.12', '0.5.14', False),
+    ('0.5.13', '0.5.14', False),
+    ('0.5.15', '0.5.14', False),
+    ('0.5.4', '0.5.5', False),
     ('0.5.5', '0.5.5', False),
     ('0.6.0', '0.5.5', False),
-    ('', '0.5.5', True),
+    ('', '0.5.14', True),
     ('0.5.4', 'unknown', False),
     ('dev', '0.5.5', False),
 ])
@@ -81,7 +85,7 @@ def test_session_open_and_query_report_same_update_state(tmp_path, monkeypatch):
     state.project_manager = ProjectManager(str(tmp_path / 'projects'))
     try:
         db = state.project_manager.create_project('old-project', '')
-        db.set_meta('app_version', '1.9.0')
+        db.set_meta('app_version', '0.5.11')
         db.close()
 
         opened = asyncio.run(session_api.open_project(
@@ -89,7 +93,7 @@ def test_session_open_and_query_report_same_update_state(tmp_path, monkeypatch):
         queried = asyncio.run(session_api.get_session(state))
 
         for payload in (opened, queried):
-            assert payload['project_version'] == '1.9.0'
+            assert payload['project_version'] == '0.5.11'
             assert payload['project_update_needed'] is True
     finally:
         if state.db is not None:

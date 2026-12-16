@@ -19,6 +19,9 @@ import PageShell from '../components/PageShell.vue'
 import { usePageScroll } from '../composables/usePageScroll'
 import { usePageActivation } from '../composables/pageActivation'
 
+const props = defineProps<{embedded?: boolean}>()
+const emit = defineEmits<{saved: []}>()
+defineExpose({openCreate})
 const message = useMessage()
 const route = useRoute()
 const router = useRouter()
@@ -120,7 +123,7 @@ function openCreate() {
 
 // ?new=1：从「未配置模型」提示/首启卡直达新建配置弹窗
 watch(() => route.query.new, (v) => {
-  if (!isActive.value) return
+  if (props.embedded || !isActive.value) return
   if (v === undefined) return
   openCreate()
   void router.replace({ query: {} })
@@ -162,6 +165,7 @@ async function saveForm() {
       await api.post('/api/configs', { ...form })
     }
     formVisible.value = false
+    emit('saved')
     toastOk(message, '配置已保存')
     await refresh()
   } catch (e) {
@@ -211,11 +215,11 @@ onMounted(async () => {
     }),
   ])
 })
-usePageScroll(refresh)
+if (!props.embedded) usePageScroll(refresh)
 </script>
 
 <template>
-  <page-shell>
+  <page-shell v-if="!embedded">
     <template #head>
       <page-header title="模型配置" help-section="1">
         <template #actions>
@@ -257,6 +261,8 @@ usePageScroll(refresh)
       </n-space>
     </n-card>
 
+    </div>
+  </page-shell>
     <n-modal v-model:show="formVisible" preset="card"
              :title="formEditing ? '编辑配置' : '新建配置'" style="width: min(560px, 96vw)">
       <n-form label-placement="left" label-width="110">
@@ -361,6 +367,4 @@ usePageScroll(refresh)
         </n-space>
       </template>
     </n-modal>
-    </div>
-  </page-shell>
 </template>

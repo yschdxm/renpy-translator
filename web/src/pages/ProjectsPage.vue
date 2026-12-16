@@ -24,6 +24,9 @@ import ProgressLine from '../components/ProgressLine.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
+import { projectChecklist } from '../composables/onboarding'
+import { bytes, type Original, type Inventory, type Setup } from '../composables/preferences'
+import BackupChoice from '../components/BackupChoice.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
 import { usePageScroll } from '../composables/usePageScroll'
@@ -60,11 +63,42 @@ const packages = ref<Record<string, PackageInfo[]>>({})
 // ---- 新建项目 ----
 const createVisible = ref(false)
 const createName = ref('')
-const createMethod = ref<'path' | 'zip'>('path')
+const createMethod = ref<'path' | 'zip' | 'archive'>('path')
 const createDir = ref('')
 const createZip = ref<File | null>(null)
 
-function openCreate() {
+const backup = ref(false)
+const versionLabel = ref('')
+const original = ref<Original>()
+const loadingSource = ref(false)
+const estimate = ref('')
+let sourceRequest = 0
+async function loadSource(name = '', id = '') {
+  const seq = ++sourceRequest
+  original.value = undefined
+  versionLabel.value = ''
+  loadingSource.value = true
+  backup.value = false
+  try {
+    const setup = await api.get<Setup>('/api/preferences')
+    if (seq !== sourceRequest) return
+    backup.value = setup.values.backup
+    if (name || id) {
+      const data = await api.get<Inventory>('/api/backups')
+      if (seq !== sourceRequest) return
+      const row = data.items.find(r => id ? r.id === id : r.current.includes(name))
+      if (row && !row.missing && row.verified !== false) {
+        original.value = row
+        if (name) updateMethod.value = 'archive'
+        else createMethod.value = 'archive'
+      } else if (row || id) message.warning('原游戏备份不可用，请重新选择游戏来源')
+    }
+  } catch (e) { toastError(message,e) }
+  finally { if (seq === sourceRequest) loadingSource.value = false }
+}
+
+function openCreate(id = '') {
+  void loadSource('', id)
   createName.value = ''
   createDir.value = ''
   createZip.value = null
@@ -79,13 +113,18 @@ async function submitCreate() {
   }
   try {
     let jobId: string
-    if (createMethod.value === 'path') {
+    if (createMethod.value === 'archive' && original.value) {
+      const data = await api.post<{job_id:string}>('/api/projects/create', {
+        name:createName.value, backup_id:original.value.id,
+      })
+      jobId = data.job_id
+    } else if (createMethod.value === 'path') {
       if (!createDir.value.trim()) {
         message.warning('请填写游戏目录')
         return
       }
       const data = await api.post<{ job_id: string }>('/api/projects/create', {
-        name: createName.value, game_dir: createDir.value,
+        name: createName.value, game_dir: createDir.value, backup: backup.value, version:versionLabel.value,
       })
       jobId = data.job_id
     } else {
@@ -98,6 +137,8 @@ async function submitCreate() {
       const form = new FormData()
       form.append('name', createName.value)
       form.append('file', createZip.value)
+      form.append('backup', String(backup.value))
+      form.append('version', versionLabel.value)
       const data = await uploadsStore.upload<{ job_id: string }>(
         'create', `上传 ${createZip.value.name}（新建项目）`,
         '/api/projects/create-zip', form)
@@ -120,8 +161,9 @@ const importZip = ref<File | null>(null)
 const updateVisible = ref(false)
 const updateName = ref('')
 const updatePurpose = ref<'upgrade' | 'repair'>('upgrade')
-const updateMethod = ref<'path' | 'zip'>('path')
+const updateMethod = ref<'path' | 'zip' | 'archive'>('path')
 const updateDir = ref('')
+const previousDir = ref('')
 const updateZip = ref<File | null>(null)
 const reportVisible = ref(false)
 const reportName = ref('')
@@ -143,6 +185,8 @@ const { isActive } = usePageActivation(() => {
 })
 
 function openProjectUpdate(p: ProjectItem, purpose: 'upgrade' | 'repair') {
+  void loadSource(purpose === 'repair' ? p.name : '')
+  previousDir.value = purpose === 'repair' ? p.game_dir : ''
   updateName.value = p.name
   updatePurpose.value = purpose
   updateDir.value = ''
@@ -173,14 +217,18 @@ async function submitUpdate() {
   try {
     let jobId: string
     const encName = encodeURIComponent(updateName.value)
-    if (updateMethod.value === 'path') {
+    if (updateMethod.value === 'archive' && original.value) {
+      const data = await api.post<{job_id:string}>(
+        `/api/projects/${encName}/update`, {backup_id: original.value.id})
+      jobId = data.job_id
+    } else if (updateMethod.value === 'path') {
       if (!updateDir.value.trim()) {
         message.warning(updatePurpose.value === 'repair'
           ? '请选择原始游戏目录' : '请填写新版本游戏目录')
         return
       }
       const data = await api.post<{ job_id: string }>(
-        `/api/projects/${encName}/update`, { game_dir: updateDir.value })
+        `/api/projects/${encName}/update`, { game_dir: updateDir.value, backup: backup.value, version:versionLabel.value })
       jobId = data.job_id
     } else {
       if (!updateZip.value) {
@@ -190,6 +238,8 @@ async function submitUpdate() {
       }
       const form = new FormData()
       form.append('file', updateZip.value)
+      form.append('backup', String(backup.value))
+      form.append('version', versionLabel.value)
       const actionLabel = updatePurpose.value === 'repair' ? '修复项目' : '更新版本'
       const data = await uploadsStore.upload<{ job_id: string }>(
         'update', `上传 ${updateZip.value.name}（${actionLabel}）`,
@@ -362,9 +412,9 @@ watch(() => route.query.dialog, (v) => {
   if (v) void router.replace({ query: {} })
 }, { immediate: true })
 
-// 全局旧项目提醒确认后进入这里；项目列表尚未加载时保留参数等待。
+// 概览点击修复后进入这里；项目列表尚未加载时保留参数等待。
 watch(
-  () => [route.query.repair, store.list] as const,
+  () => [route.query.repair, store.list, isActive.value] as const,
   ([name]) => {
     if (!isActive.value) return
     if (typeof name !== 'string' || !name) return
@@ -376,21 +426,35 @@ watch(
   { immediate: true },
 )
 
-// ---- 首启空态（两步引导，可收起） ----
+watch(() => [isActive.value, route.query.original] as const, ([active,id]) => {
+  if (!active || route.path !== '/projects' || typeof id !== 'string') return
+  openCreate(id)
+  void router.replace({query:{}})
+}, {immediate:true})
+
+watch(() => {
+  if (!backup.value || !(createVisible.value || updateVisible.value)) return ''
+  const create = createVisible.value
+  const method = create ? createMethod.value : updateMethod.value
+  return method === 'path' ? (create ? createDir.value : updateDir.value).trim() : ''
+}, (dir, _, cleanup) => {
+  estimate.value = ''
+  if (!dir) return
+  let stale = false
+  const timer = setTimeout(async () => {
+    try {
+      const data = await api.post<{size:number;free:number}>('/api/backups/estimate',{game_dir:dir})
+      if (!stale) estimate.value = '预计额外占用 ' + bytes(data.size) + '，磁盘可用 ' + bytes(data.free)
+        + (data.size > data.free ? '，空间不足' : '')
+    } catch { if (!stale) estimate.value = '无法预估，请检查游戏路径和备份目录' }
+  }, 450)
+  cleanup(() => {stale = true; clearTimeout(timer)})
+})
+
+// ---- 首启空态（流程引导，可收起） ----
 const firstRunDismissed = ref(
   (() => { try { return localStorage.getItem('rt.onboarding.firstRun.dismissed') === '1' } catch { return false } })())
-const firstRunItems = computed(() => [
-  {
-    key: 'model', title: '配置 AI 模型',
-    desc: 'DeepSeek / GPT / Claude 等，填 API Key 即可（约 2 分钟）',
-    done: session.hasTranslator,
-  },
-  {
-    key: 'project', title: '新建项目',
-    desc: '选择游戏文件夹或上传 zip，自动解包、反编译；已有项目包可「导入项目」',
-    done: false,
-  },
-])
+const firstRunItems = computed(() => projectChecklist(session, false))
 const firstRunStep = computed(() => (session.hasTranslator ? 'project' : 'model'))
 const firstRunCta = computed(() => (firstRunStep.value === 'model' ? '配置模型' : '新建项目'))
 
@@ -413,7 +477,7 @@ function dismissFirstRun() {
           <page-header title="项目管理" help-section="3,12" />
         </template>
         <template #actions>
-          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">新建项目</n-button>
+          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate()">新建项目</n-button>
           <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入项目</n-button>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="store.refresh()" />
         </template>
@@ -487,6 +551,7 @@ function dismissFirstRun() {
       <n-space vertical>
         <n-input v-model:value="createName" placeholder="项目名称" />
         <n-radio-group v-model:value="createMethod" size="small">
+          <n-radio-button v-if="original" value="archive">原游戏备份</n-radio-button>
           <n-radio-button value="path">路径输入</n-radio-button>
           <n-radio-button value="zip">上传 zip</n-radio-button>
         </n-radio-group>
@@ -498,9 +563,12 @@ function dismissFirstRun() {
           <n-button v-if="guiMode" size="small" @click="browseDir">浏览…</n-button>
         </n-input-group>
         <file-drop-select
-          v-else v-model="createZip" accept=".zip"
+          v-else-if="createMethod === 'zip'" v-model="createZip" accept=".zip"
           placeholder="点击或拖拽选择游戏 zip"
         />
+        <backup-choice v-model:backup="backup" v-model:version="versionLabel" :loading="loadingSource"
+                       :original="createMethod === 'archive' ? original : undefined"
+                       :zip="createMethod === 'zip' ? createZip : null" :estimate="estimate" />
         <div v-if="createUpload">
           <n-space align="center" justify="space-between">
             <n-text depth="3" style="font-size: 12px">
@@ -517,7 +585,7 @@ function dismissFirstRun() {
           <n-button @click="createVisible = false">
             {{ createUpload ? '关闭（后台继续）' : '取消' }}
           </n-button>
-          <n-button type="primary" :loading="!!createUpload" :disabled="!!createUpload"
+          <n-button type="primary" :loading="!!createUpload" :disabled="loadingSource || !!createUpload"
                     @click="submitCreate">创建</n-button>
         </n-space>
       </template>
@@ -531,18 +599,22 @@ function dismissFirstRun() {
     >
       <n-space vertical>
         <n-text v-if="updatePurpose === 'repair'" depth="3" style="font-size: 12px">
-          用于软件升级后刷新旧项目，游戏版本可以不变。请选择原始游戏目录或 zip，
-          不要使用本工具导出的游戏。现有译文、人名、术语和风格指南都会保留，
-          更新前会自动备份，可回滚。
+          {{ original ? '已找到关联备份，可直接修复。' : '请提供同版本原游戏目录或 ZIP，没有原游戏可取消并继续翻译。' }}
+          不要使用本工具导出的游戏。修复前自动备份项目，沿用译文、人名、术语和风格指南。
         </n-text>
         <n-text v-else depth="3" style="font-size: 12px">
           选择新版本游戏（目录或 zip）。现有译文、人名、术语、风格指南都会保留，
           已翻译文本按原文自动继承，只有新增/改动的文本需要翻译。更新前会自动备份，可回滚。
         </n-text>
         <n-radio-group v-model:value="updateMethod" size="small">
+          <n-radio-button v-if="original" value="archive">原游戏备份</n-radio-button>
           <n-radio-button value="path">路径输入</n-radio-button>
           <n-radio-button value="zip">上传 zip</n-radio-button>
         </n-radio-group>
+        <n-text v-if="previousDir && updateMethod === 'path'" depth="3" class="rt-fs12" style="overflow-wrap:anywhere">
+          上次目录 · {{ previousDir }}
+          <n-button text type="primary" @click="updateDir = previousDir">确认版本相同并填入</n-button>
+        </n-text>
         <n-input-group v-if="updateMethod === 'path'">
           <n-input
             v-model:value="updateDir"
@@ -553,10 +625,13 @@ function dismissFirstRun() {
           <n-button v-if="guiMode" size="small" @click="browseUpdateDir">浏览…</n-button>
         </n-input-group>
         <file-drop-select
-          v-else v-model="updateZip" accept=".zip"
+          v-else-if="updateMethod === 'zip'" v-model="updateZip" accept=".zip"
           :placeholder="updatePurpose === 'repair'
             ? '点击或拖拽选择原始游戏 zip' : '点击或拖拽选择新版本 zip'"
         />
+        <backup-choice v-model:backup="backup" v-model:version="versionLabel" :loading="loadingSource"
+                       :original="updateMethod === 'archive' ? original : undefined"
+                       :zip="updateMethod === 'zip' ? updateZip : null" :estimate="estimate" />
         <div v-if="updateUpload">
           <n-space align="center" justify="space-between">
             <n-text depth="3" style="font-size: 12px">
@@ -573,7 +648,7 @@ function dismissFirstRun() {
           <n-button @click="updateVisible = false">
             {{ updateUpload ? '关闭（后台继续）' : '取消' }}
           </n-button>
-          <n-button type="primary" :loading="!!updateUpload" :disabled="!!updateUpload"
+          <n-button type="primary" :loading="!!updateUpload" :disabled="loadingSource || !!updateUpload"
                     @click="submitUpdate">
             {{ updatePurpose === 'repair' ? '开始修复' : '开始更新' }}
           </n-button>

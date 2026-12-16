@@ -1,0 +1,106 @@
+"""原游戏备份管理，和项目包导入/导出分离。"""
+import shutil
+import tempfile
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, Form, UploadFile
+from pydantic import BaseModel
+
+from .. import originals
+from ..deps import get_state
+from ..errors import ApiError
+from ..state import AppState
+from .preferences import preferences
+from .projects import _check_update_allowed, _save_upload
+
+router = APIRouter(prefix='/backups', tags=['backups'])
+
+
+@router.get('')
+async def listing(state: AppState = Depends(get_state)):
+    return await state.run_sync(originals.inventory, state, preferences(state))
+
+
+class Source(BaseModel):
+    game_dir: str
+    version: str = ''
+
+
+@router.post('/estimate')
+async def estimate(req: Source, state: AppState = Depends(get_state)):
+    custom = preferences(state).directory
+    try:
+        size = await state.run_sync(originals.estimate, req.game_dir, originals.folder(state, custom))
+        return {'size': size, 'free': shutil.disk_usage(custom or state.root).free}
+    except (OSError, ValueError) as e:
+        raise ApiError(400, 'BAD_SOURCE', str(e)) from e
+
+
+@router.post('/{key}/verify')
+async def verify(key: str, state: AppState = Depends(get_state)):
+    async def body(job):
+        await state.run_sync(originals.verify, state, key, job)
+        return {'verified': True}
+    return {'job_id': state.jobs.create('backup.verify', '校验原游戏备份', {}, body).id}
+
+
+class Removal(BaseModel):
+    ids: list[str]
+    confirm_linked: bool = False
+
+
+@router.post('/delete')
+async def delete(req: Removal, state: AppState = Depends(get_state)):
+    if state.app_db.list_jobs(active_only=True):
+        raise ApiError(409, 'BUSY', '请等待正在运行的任务完成后再清理')
+    data = await listing(state)
+    if not req.confirm_linked and (data['unreadable'] or any(
+        r['id'] in req.ids and (r['current'] or r['history']) for r in data['items']
+    )):
+        raise ApiError(409, 'LINKED', '关联状态发生变化，请刷新后确认删除')
+    try:
+        await state.run_sync(originals.remove, state, req.ids)
+    except (OSError, ValueError) as e:
+        raise ApiError(400, 'DELETE_FAILED', str(e)) from e
+    return {'ok': True}
+
+
+@router.post('/attach/{name}')
+async def attach(name: str, game_dir: str = Form(''), version: str = Form(''),
+                 file: UploadFile | None = File(None), state: AppState = Depends(get_state)):
+    """老项目补备份，仅更改关联，不重建项目。"""
+    _check_update_allowed(state, name)
+    if not game_dir and not file:
+        raise ApiError(400, 'NO_SOURCE', '请提供原游戏目录或 ZIP')
+    work = Path(tempfile.mkdtemp(dir=state.temp_dir))
+    try:
+        if file:
+            await _save_upload(file, work / 'input.zip')
+        _check_update_allowed(state, name)
+    except BaseException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
+
+    async def body(job):
+        from services.project_creation import extract_game_zip
+        try:
+            source = game_dir
+            if file:
+                source = await state.run_sync(extract_game_zip, work / 'input.zip',
+                                              work / 'game-input', lambda *_: job.check_cancelled())
+            key = await state.run_sync(originals.archive, state, source, name,
+                                       preferences(state).directory, job,
+                                       version or (Path(file.filename or 'ZIP').stem if file else ''))
+            def bind():
+                db = state.project_manager.open_project(name)
+                if not db:
+                    raise ValueError('项目不存在')
+                try:
+                    originals.link(db, key)
+                finally:
+                    db.close()
+            await state.run_sync(bind)
+            return {'id': key}
+        finally:
+            await state.run_sync(shutil.rmtree, work, True)
+    return {'job_id': state.jobs.create('backup.attach', f'备份原游戏 {name}', {'name': name}, body).id}

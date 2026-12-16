@@ -143,6 +143,8 @@ async def keep_original_all(req: KeepNamesIn = KeepNamesIn(),
                             state: AppState = Depends(require_project)):
     updated = await state.db_call(state.db.keep_original_names, req.enabled,
                                   req.untranslated_only, req.ids)
+    if req.ids is None:
+        await state.db_call(state.db.set_meta, 'keep_new_names', '1' if req.enabled else '0')
     return {'updated': updated}
 
 

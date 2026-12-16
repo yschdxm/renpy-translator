@@ -3,6 +3,7 @@ import os
 
 from fastapi import APIRouter
 
+from . import preferences, backups
 from . import api_logs, configs, embedded, export, export_texts, font_config, fonts, glossary, graph, import_texts, jobs, logs, mcp_admin, names, projects, prompts, review, scheduled, session, system, texts, translate_options, updates
 from ..version import app_version as _app_version
 from rt_home import home as _rt_home
@@ -48,6 +49,8 @@ async def health_deep():
                        'python_docx': bool(Document())}}
 
 
+router.include_router(preferences.router)
+router.include_router(backups.router)
 router.include_router(session.router)
 router.include_router(projects.router)
 router.include_router(configs.router)

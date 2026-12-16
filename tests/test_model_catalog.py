@@ -128,7 +128,7 @@ def test_anthropic_catalog_uses_sdk_not_bearer_http(monkeypatch):
         def list_models(self):
             return ['claude-opus-5-5', 'claude-sonnet-5-5']
 
-    monkeypatch.setattr(model_catalog, 'AnthropicAdapter', Adapter)
+    monkeypatch.setattr('anthropic_client.AnthropicAdapter', Adapter)
     result = model_catalog.fetch_model_ids(
         'anthropic', 'https://api.anthropic.com', 'claude-key')
     assert result == ['claude-opus-5-5', 'claude-sonnet-5-5']

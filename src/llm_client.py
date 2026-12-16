@@ -7,11 +7,13 @@ chat_completion；调用方不应再直接戳 translator._call_api。
 
 import time
 import uuid
-from typing import Optional, Callable
+from typing import TYPE_CHECKING, Optional, Callable
 
-import openai
-from openai import OpenAI
 from provider_presets import resolve_provider, thinking_extra_body
+
+
+if TYPE_CHECKING:
+    from openai import OpenAI
 
 
 class FatalAPIError(Exception):
@@ -143,6 +145,7 @@ class LLMClient:
                 headers['api-key'] = self.config.api_key
             if _needs_opencode_session(getattr(self.config, 'api_base', '')):
                 headers['x-opencode-session'] = self._opencode_session
+            from openai import OpenAI
             self.client = OpenAI(
                 api_key=self.config.api_key,
                 base_url=self.config.api_base,
@@ -170,6 +173,8 @@ class LLMClient:
           解析后仍为 None 时不发该参数（跟随模型默认）——max_tokens 尤其
           如此：发小值会截断输出，缺省即模型默认上限
         """
+        import openai
+
         if temperature is None:
             temperature = self.config.temperature
         if max_tokens is None:

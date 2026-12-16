@@ -5,6 +5,8 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: '/overview' },
+    { path: '/preferences', component: () => import('./pages/PreferencesPage.vue') },
+    { path: '/backups', component: () => import('./pages/BackupsPage.vue') },
     { path: '/overview', component: () => import('./pages/OverviewPage.vue') },
     { path: '/schedule', component: () => import('./pages/SchedulePage.vue') },
     { path: '/projects', component: () => import('./pages/ProjectsPage.vue') },

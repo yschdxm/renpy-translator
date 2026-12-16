@@ -10,6 +10,8 @@ const props = defineProps<{
   currentKey?: string
   /** 当前步骤的按钮文案 */
   currentCta?: string
+  dismissLabel?: string
+  browse?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -23,7 +25,7 @@ const doneCount = () => props.items.filter((i) => i.done).length
 <template>
   <n-card size="small" title="新手引导">
     <template #header-extra>
-      <n-button size="tiny" quaternary @click="emit('dismiss')">不再显示</n-button>
+      <n-button size="tiny" quaternary @click="emit('dismiss')">{{ dismissLabel || '不再显示' }}</n-button>
     </template>
     <div style="display: flex; flex-direction: column; gap: 10px">
       <div v-for="(item, idx) in items" :key="item.key"
@@ -39,10 +41,11 @@ const doneCount = () => props.items.filter((i) => i.done).length
         </span>
         <div style="flex: 1; min-width: 0">
           <n-text :delete="item.done" :depth="item.done ? 3 : 1">{{ item.title }}</n-text>
-          <n-text v-if="!item.done && item.desc" depth="3"
+          <n-text v-if="(!item.done || browse) && item.desc" depth="3"
                   style="display: block; font-size: 12px">{{ item.desc }}</n-text>
         </div>
-        <n-button v-if="item.key === currentKey && currentCta" size="small" type="primary"
+        <n-button v-if="(item.key === currentKey && currentCta) || (browse && (idx < 2 || items[1]?.done))"
+                  size="small" :type="item.key === currentKey ? 'primary' : 'default'"
                   @click="emit('action', item.key)">
           {{ currentCta }}
         </n-button>

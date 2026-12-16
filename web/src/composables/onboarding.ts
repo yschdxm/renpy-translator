@@ -94,17 +94,36 @@ export interface ChecklistItem {
   done: boolean
 }
 
-/** 项目内新手检查单（建议而非门禁；步骤 4 故意是「试译 10 条」而非翻完） */
+export function checklistRoute(key: string): string {
+  if (key === 'project') return '/projects'
+  if (key === 'trial') return '/dialogue'
+  return NEXT_STEP_META[key as NextStep]?.route ?? '/overview'
+}
+
+/** 建项前展示完整流程，建项后跳过没有对应文本的步骤。 */
 export function projectChecklist(s: SessionLike, hasPackages: boolean): ChecklistItem[] {
-  const d = s.stats.dialogue
-  const n = s.stats.names
-  return [
-    { key: 'model', title: '配置 AI 模型', desc: '约 2 分钟', done: s.hasTranslator },
-    { key: 'project', title: '打开/新建项目', desc: '自动解包、反编译、保存', done: !!s.currentProject },
-    { key: 'names', title: '人名与角色', desc: '先翻译主要角色即可', done: !n?.total || n.translated >= n.total },
-    { key: 'trial', title: '试译 10 条对话', desc: '先看效果再批量，避免一次性烧 token', done: (d?.translated ?? 0) > 0 },
-    { key: 'export', title: '导出游戏', desc: '导出前自动校验标记与未翻译', done: hasPackages },
+  const items: ChecklistItem[] = [
+    { key: 'model', title: '配置 AI 模型', desc: '选择服务商，填写密钥和模型名称，测试连接后保存。', done: s.hasTranslator },
+    { key: 'project', title: '打开或新建项目', desc: '选择原游戏目录或 ZIP。已有项目包可在项目库导入。', done: !!s.currentProject },
   ]
+  const { names, ui, dialogue } = s.stats
+  if (!s.currentProject || names?.total) items.push({
+    key: 'names', title: '确认人名与角色', desc: '先统一角色译名，后续对话会沿用这些名字。',
+    done: !!names?.total && names.translated >= names.total,
+  })
+  if (!s.currentProject || ui?.total) items.push({
+    key: 'ui', title: '翻译 UI 字符串', desc: '先处理菜单和按钮，检查常用词是否一致。',
+    done: !!ui?.total && ui.translated >= ui.total,
+  })
+  if (!s.currentProject || dialogue?.total) items.push({
+    key: 'trial', title: '试译对话', desc: '先试译几条，确认语气、称呼和费用后再批量翻译。',
+    done: (dialogue?.translated ?? 0) > 0,
+  })
+  items.push({
+    key: 'export', title: '导出并试运行', desc: '检查标记和字体，导出后启动游戏，核对菜单和首段对话。',
+    done: hasPackages,
+  })
+  return items
 }
 
 // ---- 关闭状态（localStorage；单机工具，不跨设备同步） ----

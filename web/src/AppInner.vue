@@ -4,7 +4,7 @@
  * 骨架是流式 CSS Grid：侧栏 | 顶栏 / 内容区 / 状态栏，全部占位、没有 fixed
  * 叠放——状态栏不再压内容区，页面滚动区由各页 PageShell 自己提供。
  */
-import { computed, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NBadge, NButton, NDropdown, NEllipsis, NIcon, NMenu, NModal, NSpace, NSwitch,
@@ -15,7 +15,7 @@ import {
   AddOutline, BookOutline, ChatbubblesOutline, ChevronBackOutline, ChevronDownOutline,
   ChevronForwardOutline, CloseOutline, CloudUploadOutline, ColorPaletteOutline, DesktopOutline,
   DocumentTextOutline, DownloadOutline, ExtensionPuzzleOutline, FolderOpenOutline,
-  FolderOutline, GitBranchOutline, GridOutline, HeartOutline, HelpCircleOutline, LanguageOutline,
+  ArchiveOutline, SettingsOutline, FolderOutline, GitBranchOutline, GridOutline, HeartOutline, HelpCircleOutline, LanguageOutline,
   MoonOutline, NotificationsOutline, PeopleOutline, PulseOutline, ShareSocialOutline,
   SparklesOutline, SunnyOutline, TextOutline, TimeOutline, WarningOutline,
 } from '@vicons/ionicons5'
@@ -32,7 +32,9 @@ import { useThemeStore, type ThemeMode } from './theme/theme'
 import { api, toastError } from './api/client'
 import { openUrl } from './api/native'
 import { clearPageScrollPositions, recordActiveScrollPosition } from './composables/usePageScroll'
-import { shouldPromptProjectRepair } from './composables/projectRepairPrompt'
+import type { Setup } from './composables/preferences'
+import SetupChecklist from './components/SetupChecklist.vue'
+import { projectChecklist, checklistRoute } from './composables/onboarding'
 // 更新日志与仓库 CHANGELOG.md 同源（构建时 ?raw 打入 web/dist，随包发布）
 import changelogMd from '../../CHANGELOG.md?raw'
 import { renderMd } from './helpContent'
@@ -106,6 +108,8 @@ const menuOptions = computed<MenuOption[]>(() => {
   groups.push({
     type: 'group', key: 'g-settings', label: '设置', children: [
       // 未配置 = 提示标（可点击性由主操作禁用+本页入口承担）
+      nav('偏好设置', '/preferences', SettingsOutline),
+      nav('游戏备份', '/backups', ArchiveOutline),
       nav('模型配置', '/settings', SparklesOutline, session.hasTranslator ? undefined
         : () => h(NTag, { size: 'tiny', type: 'warning' }, () => '未配置')),
       nav('路径配置', '/paths', FolderOutline),
@@ -205,13 +209,36 @@ function progressPct(it: { done: number; total: number }) {
 // ---- 顶栏帮助/关于菜单（检查更新等低频维护收进这里） ----
 const aboutVisible = ref(false)
 const appVersion = ref('')
+const guideVisible = ref(false)
+const guideExported = ref('')
+const guideItems = computed(() => projectChecklist(session,
+  !!session.currentProject && guideExported.value === session.currentProject))
+
+async function openGuide() {
+  guideVisible.value = true
+  guideExported.value = ''
+  const project = session.currentProject
+  if (!project) return
+  try {
+    const packages = await api.get<unknown[]>(`/api/projects/${encodeURIComponent(project)}/packages`)
+    if (packages.length && session.currentProject === project) guideExported.value = project
+  } catch { /* 导出历史不可用时仍可浏览引导 */ }
+}
+
+function goToGuideStep(key: string) {
+  guideVisible.value = false
+  void router.push(checklistRoute(key))
+}
+
 const helpMenuOptions: DropdownOption[] = [
+  { label: '新手引导', key: 'guide' },
   { label: '检查更新', key: 'check-update' },
   { label: '关于', key: 'about' },
 ]
 
 function onHelpMenuSelect(key: string) {
-  if (key === 'check-update') checkUpdate(false)
+  if (key === 'guide') void openGuide()
+  else if (key === 'check-update') checkUpdate(false)
   else if (key === 'about') aboutVisible.value = true
 }
 
@@ -327,6 +354,16 @@ const updateInfo = ref<UpdateInfo | null>(null)
 const updateVisible = ref(false)
 const checkingUpdate = ref(false)
 const autoUpdateCheck = ref(true)
+const PreferencesForm = defineAsyncComponent(() => import('./components/PreferencesForm.vue'))
+const initialSetup = ref<Setup>()
+function preferencesChanged(e: Event) {
+  autoUpdateCheck.value = (e as CustomEvent<boolean>).detail
+}
+function finishSetup(enabled: boolean) {
+  initialSetup.value = undefined
+  autoUpdateCheck.value = enabled
+  if (enabled) void checkUpdate(true)
+}
 
 /** silent=true：自动检查，失败/无更新不提示；手动检查给出反馈 */
 async function checkUpdate(silent: boolean) {
@@ -351,6 +388,7 @@ async function onAutoCheckChange(v: boolean) {
   try {
     await api.put('/api/updates/auto-check', { enabled: v })
     autoUpdateCheck.value = v
+    window.dispatchEvent(new CustomEvent('rt:auto-check', { detail: v }))
   } catch (e) {
     toastError(message, e)  // 保存失败保持原状态
   }
@@ -365,7 +403,6 @@ async function gotoDownload() {
 const changelogVisible = ref(false)
 const changelogVersion = ref('')
 const changelogHtml = ref('')
-const changelogSettled = ref(false)
 
 /** 从 CHANGELOG.md 取当前版本小节（## [vX.Y.Z] 起、下一个 ## [ 前）。
  * 小节头行去掉（标题已在弹窗 title）；CHANGELOG 条目是硬换行的
@@ -396,35 +433,6 @@ async function dismissChangelog() {
   try {
     await api.put('/api/updates/changelog-shown', { version: changelogVersion.value })
   } catch { /* 写回失败下次启动再弹一次，不阻塞关闭 */ }
-}
-
-// ---- 旧项目提醒：每次运行每个项目最多展示一次，确认只进入修复对话框 ----
-const repairPromptVisible = ref(false)
-const repairPromptProject = ref('')
-const repairPromptSkipped = new Set<string>()
-
-watch(
-  () => [session.currentProject, session.projectUpdateNeeded,
-    changelogSettled.value, changelogVisible.value] as const,
-  ([name, needed, settled, changelogOpen]) => {
-    if (!shouldPromptProjectRepair(
-      name, needed, settled, changelogOpen, repairPromptSkipped)) return
-    repairPromptProject.value = name
-    repairPromptVisible.value = true
-  },
-  { immediate: true },
-)
-
-function skipRepairPrompt() {
-  if (repairPromptProject.value) repairPromptSkipped.add(repairPromptProject.value)
-  repairPromptVisible.value = false
-}
-
-function gotoProjectRepair() {
-  const name = repairPromptProject.value
-  if (name) repairPromptSkipped.add(name)
-  repairPromptVisible.value = false
-  if (name) void router.push({ path: '/projects', query: { repair: name } })
 }
 
 // ---- 服务心跳：连续失败显示「服务已停止」遮罩（浏览器无法自动关页） ----
@@ -533,22 +541,35 @@ onMounted(async () => {
   window.addEventListener('keydown', onDrawerKeydown)
   window.addEventListener('rt:open-jobs', onOpenJobsEvent)
 
+  window.addEventListener('rt:preferences', preferencesChanged)
   heartbeatTimer = setInterval(heartbeat, 5000)
-  await session.refresh()
+  // 首次路由的异步组件可能晚于会话返回，等重定向完成再分流。
+  await Promise.all([session.refresh(), router.isReady()])
+  if (!session.currentProject && route.path === '/overview') await router.replace('/projects')
   await projectsStore.refresh()
   await jobsStore.restore()
-  // 自动检查更新：读取开关（默认开），开着则检查——失败/无更新静默
+  // 首次设置结束前不向外部发起更新检查。
   try {
-    const { enabled } = await api.get<{ enabled: boolean }>('/api/updates/auto-check')
-    autoUpdateCheck.value = enabled
-    if (enabled) checkUpdate(true)
-  } catch { /* 设置读取失败按默认（开）处理，不再触发检查 */ }
+    const setup = await api.get<Setup>('/api/preferences')
+    autoUpdateCheck.value = setup.values.auto_check
+    if (!setup.completed) initialSetup.value = setup
+    else if (setup.values.auto_check) void checkUpdate(true)
+  } catch (e) { toastError(message, e) }
   // 中断任务只给一条汇总提示（不逐条弹窗；翻译类重发即自动跳过已完成部分）
   if (session.interruptedJobs > 0) {
     message.warning(
       `上次服务退出时有 ${session.interruptedJobs} 个任务未跑完，已标记为中断。`
       + '重新发起即可（已翻译的部分会自动跳过）',
       { duration: 8000 })
+  }
+  if (initialSetup.value) {
+    // 首次设置占用本次启动的提示位，避免与更新日志重叠。
+    const wasNew = !initialSetup.value.existing
+    if (wasNew && !appVersion.value) await heartbeat()
+    if (wasNew && appVersion.value) {
+      try { await api.put('/api/updates/changelog-shown', {version: appVersion.value}) } catch { /* 可重试 */ }
+    }
+    return
   }
   // 升级后首次启动：展示当前版本更新日志（未看过才弹；看完写回版本号）。
   // onMounted 没等首跳心跳，版本号可能未到——补一次 heartbeat 拿 /api/health
@@ -558,16 +579,19 @@ onMounted(async () => {
       '/api/updates/changelog-shown')
     const cur = appVersion.value
     const sec = cur ? changelogSection(cur) : null
-    if (sec && shown !== cur) {
+    // 全新安装优先展示项目库引导，后续版本仍正常提示更新日志。
+    if (!shown && !projectsStore.list.length && !session.hasTranslator && sec) {
+      await api.put('/api/updates/changelog-shown', { version: cur })
+    } else if (sec && shown !== cur) {
       changelogVersion.value = cur
       changelogHtml.value = renderMd(sec)
       changelogVisible.value = true
     }
   } catch { /* 检查失败静默，不影响启动 */ }
-  finally { changelogSettled.value = true }
 })
 
 onUnmounted(() => {
+  window.removeEventListener('rt:preferences', preferencesChanged)
   clearInterval(heartbeatTimer)
   appEvents?.close()
   window.removeEventListener('keydown', onDrawerKeydown)
@@ -749,25 +773,10 @@ onUnmounted(() => {
     </template>
   </n-modal>
 
-  <!-- 旧项目提醒：是否修复由用户决定，确认后仅打开修复对话框 -->
-  <n-modal
-    v-model:show="repairPromptVisible" preset="card" title="建议更新项目"
-    :closable="false" :mask-closable="false" style="width: min(520px, 96vw)"
-  >
-    <n-space vertical size="medium">
-      <n-text>
-        项目「{{ repairPromptProject }}」由旧版软件生成，可能仍带有已在新版中修复的问题。
-      </n-text>
-      <n-text depth="3" style="font-size: 12px">
-        可以使用原始游戏更新项目，现有译文、人名、术语和风格指南都会保留，无需新建项目或重新翻译全部内容。
-      </n-text>
-    </n-space>
-    <template #footer>
-      <n-space justify="end">
-        <n-button @click="skipRepairPrompt">暂不更新</n-button>
-        <n-button type="primary" @click="gotoProjectRepair">更新项目</n-button>
-      </n-space>
-    </template>
+  <n-modal v-model:show="guideVisible" style="width: min(540px, 94vw)">
+    <setup-checklist :items="guideItems" :current-key="guideItems.find(i => !i.done)?.key"
+                     browse current-cta="前往" dismiss-label="关闭"
+                     @action="goToGuideStep" @dismiss="guideVisible = false" />
   </n-modal>
 
   <!-- 数据根失效/重建警告（启动器自愈后的应用内提示，替代外置崩溃框） -->
@@ -781,6 +790,13 @@ onUnmounted(() => {
     </template>
   </n-modal>
 
+  <!-- NModal 会将首个子节点用作下拉菜单的挂载点。异步表单加载前是注释节点，
+       因此始终提供一个同步、稳定的 DOM 容器。 -->
+  <n-modal v-if="initialSetup" :show="true" :mask-closable="false" :close-on-esc="false">
+    <div role="dialog" aria-modal="true" aria-label="初始设置" style="width:min(620px,96vw)">
+      <preferences-form :setup="initialSetup" initial @done="finishSetup" />
+    </div>
+  </n-modal>
   <!-- 关于（版本 + 自动检查开关 + 手动检查入口） -->
   <n-modal v-model:show="aboutVisible" preset="card" title="关于" style="width: min(420px, 96vw)">
     <n-space vertical size="medium">

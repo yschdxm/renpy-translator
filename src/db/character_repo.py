@@ -45,6 +45,7 @@ class CharacterRepo:
         时跟随到新显示名——那是旧的保留原名标记，跟随后才不会留下
         「Diego → diegoName」这种误导 AI 的条目；真正的译名不动。
         """
+        keep_new = self.get_meta('keep_new_names') == '1'
         with self._transaction():
             for c in characters:
                 display_name = c.get("display_name", c.get("name", ""))
@@ -95,7 +96,9 @@ class CharacterRepo:
                             is_placeholder,
                             c.get("created_at", ""),
                             is_dynamic,
-                            aliases, int(bool(c.get("keep_original"))),
+                            aliases, int(bool(c.get("keep_original",
+                                keep_new and display_name.strip() and not is_placeholder
+                                and not (c.get("cn_name") or "").strip()))),
                         )
                     )
 

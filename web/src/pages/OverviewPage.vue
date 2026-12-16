@@ -14,7 +14,7 @@ import { ArrowForwardOutline, RefreshOutline } from '@vicons/ionicons5'
 import { renderIcon } from '../components/icons'
 import { api, toastError, toastOk } from '../api/client'
 import {
-  NEXT_STEP_META, isChecklistDismissed, nextStep, projectChecklist,
+  NEXT_STEP_META, checklistRoute, isChecklistDismissed, nextStep, projectChecklist,
   setChecklistDismissed,
 } from '../composables/onboarding'
 import { useJobsStore } from '../stores/jobs'
@@ -147,25 +147,14 @@ function runStepAction() {
 }
 
 function onChecklistAction(key: string) {
-  const item = checklistItems.value.find((i) => i.key === key)
-  if (!item) return
-  if (key === 'export') {
-    void router.push('/export')
-    return
-  }
-  // model/project 路由固定，其余按 key 映射
-  const routes: Record<string, string> = {
-    model: '/settings?new=1', project: '/projects?dialog=create',
-    names: '/names', trial: '/dialogue',
-  }
-  if (routes[key]) void router.push(routes[key])
+  void router.push(checklistRoute(key))
 }
 
 function dismissChecklist() {
   if (!session.currentProject) return
   setChecklistDismissed(session.currentProject, true)
   checklistDismissed.value = true
-  toastOk(message, '已收起新手引导（可从说明书找回）')
+  toastOk(message, '已收起新手引导（可从右上角「帮助与关于」重新打开）')
 }
 
 async function revealPackages() {
@@ -291,6 +280,11 @@ const progressRows = computed(() => {
         <n-card size="small" title="项目操作">
           <n-text depth="3" class="rt-fs12" style="display: block; margin-bottom: 8px">
             使用的 SDK：{{ sdkVersion || '未记录' }}{{ sdkExact === false ? ' · 与游戏引擎版本不一致' : '' }}
+          </n-text>
+          <n-text v-if="session.projectUpdateNeeded" type="warning" class="rt-fs12"
+                  style="display: block; margin-bottom: 10px">
+            此项目可能使用旧资源布局。没有原游戏也可继续翻译，建议先导出并试运行。
+            若游戏无法启动或缺少资源，可用同版本原游戏修复。
           </n-text>
           <n-space>
             <n-button size="small" @click="router.push('/export')">导出游戏</n-button>

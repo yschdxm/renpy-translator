@@ -296,7 +296,7 @@ class ProjectUpdater:
 
     async def update(self, name: str, new_game_dir: str,
                      progress, confirm_official_chinese=None,
-                     cancel_event=None) -> dict:
+                     cancel_event=None, on_updated=None) -> dict:
         """执行更新。progress(pct, text) 同步回调。
 
         confirm_official_chinese 为 async (file_count) -> str：
@@ -538,6 +538,8 @@ class ProjectUpdater:
                 'updated_at': datetime.now().isoformat(),
             }
 
+            if on_updated:
+                await _rie(on_updated, db)
             await _rie(finalize_update_metadata, db, report)
             db = None
 

@@ -200,7 +200,7 @@ def extract_game_zip(zip_path, extract_dir: Path, progress_cb=None) -> str:
             if progress_cb:
                 progress_cb(i + 1, total)
     entries = list(extract_dir.iterdir())
-    if len(entries) == 1 and entries[0].is_dir():
+    if len(entries) == 1 and entries[0].is_dir() and entries[0].name != 'game':
         return str(entries[0])
     return str(extract_dir)
 
@@ -362,7 +362,7 @@ class ProjectCreator:
 
     async def create(self, name: str, game_dir: str,
                      progress, confirm_official_chinese=None,
-                     cancel_event=None) -> dict:
+                     cancel_event=None, initialize=None) -> dict:
         """执行创建。progress(pct, text) 同步回调；confirm_official_chinese
         为 async (file_count) -> str：'delete' 删除官中重译、'keep' 保留
         官中续译、'cancel' 取消创建（旧布尔 True/False 等价 delete/cancel）。
@@ -489,6 +489,8 @@ class ProjectCreator:
 
             # 更新时间戳和统计
             def _finalize():
+                if initialize:
+                    initialize(db)
                 db.set_meta("updated_at", datetime.now().isoformat())
                 current_version = app_version()
                 if parse_version(current_version) is not None:

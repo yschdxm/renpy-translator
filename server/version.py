@@ -11,15 +11,20 @@ def parse_version(value: str) -> tuple[int, ...] | None:
     return tuple(int(p) for p in m.group(1).split('.'))
 
 
+# 仅在项目副本需要重新从原游戏提取数据时推进此版本。
+# 0.5.12 起保留资源包布局。数据库变动由 ProjectDatabase 本地迁移。
+PROJECT_LAYOUT_VERSION = (0, 5, 12)
+
+
 def project_update_needed(project_version: str, current_version: str) -> bool:
-    """项目是否由旧版软件生成；未知开发版本不主动打扰。"""
+    """是否可能使用旧资源布局。仅作提示，不影响打开或翻译。"""
     current = parse_version(current_version)
-    if current is None:
+    if current is None or current < PROJECT_LAYOUT_VERSION:
         return False
     if not project_version:
-        return True   # 历史项目没有版本字段，按旧项目处理
+        return True
     project = parse_version(project_version)
-    return project is not None and project < current
+    return project is not None and project < PROJECT_LAYOUT_VERSION
 
 
 @lru_cache(maxsize=1)

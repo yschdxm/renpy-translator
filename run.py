@@ -86,15 +86,13 @@ if getattr(sys, 'frozen', False) and sys.stdout is None:
 # 常驻 faulthandler 让下次崩溃可直接定位调用栈（仅崩溃瞬间有开销）
 faulthandler.enable()
 
-# 静态导入 server 包：让 PyInstaller 追踪到完整依赖树
-# （uvicorn 以字符串 "server.app:create_app" 加载，静态分析发现不了）
-import server.app  # noqa: F401,E402
-
 PORT = int(os.environ.get("PORT", 7861))
 
 
 def _port_open(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        # Windows 默认会对未监听的本机端口重试约两秒。
+        s.settimeout(0.15)
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
@@ -103,7 +101,7 @@ def _wait_port(port: int, timeout: float = 60) -> bool:
     while time.time() < deadline:
         if _port_open(port):
             return True
-        time.sleep(0.2)
+        time.sleep(0.08)
     return False
 
 
@@ -156,10 +154,10 @@ def _self_cmd(mode: str) -> list:
     """以当前形态（冻结 exe / 脚本）再起一个本程序实例"""
     if getattr(sys, 'frozen', False):
         return [sys.executable, '--mode', mode]
-    return [sys.executable, str(HOME / 'run.py'), '--mode', mode]
+    return [sys.executable, str(BUNDLE / 'run.py'), '--mode', mode]
 
 
-def ensure_server(port: int):
+def ensure_server(port: int, on_spawn=None):
     """确保后台服务在跑：已在跑则复用，否则以分离进程启动（关窗不死）
 
     开发模式给服务一个可见的日志控制台（实时日志）；打包版隐藏+写文件。
@@ -180,6 +178,8 @@ def ensure_server(port: int):
         _spawn_detached(_self_cmd('server-detached'),
                         visible_console=True)
 
+    if on_spawn:
+        on_spawn()
     if not _wait_port(port):
         raise SystemExit(
             f"后台服务启动超时（60 秒），请查看日志: logs/server.log")
@@ -187,9 +187,8 @@ def ensure_server(port: int):
           f"（{'日志: logs/server.log' if frozen else '日志见新开的控制台窗口'}）")
 
 
-def run_gui(port: int):
+def run_gui(port: int, *, wait_only=False):
     """GUI 窗口模式：pywebview 窗口，关窗即退出（服务留后台）"""
-    ensure_server(port)
     try:
         import webview
     except ImportError:
@@ -232,7 +231,8 @@ def run_gui(port: int):
 
     url = f"http://127.0.0.1:{port}"
     window = webview.create_window(
-        "Ren'Py 翻译工具", url,
+        "Ren'Py 翻译工具",
+        html=(BUNDLE / 'src' / 'startup.html').read_text(encoding='utf-8'),
         width=1440, height=900, min_size=(1100, 700),
         js_api=JsApi(),
         # 125% DPI 下 WebView2 内容与窗口边框可能有 1-2px 取整缝隙，
@@ -277,8 +277,27 @@ def run_gui(port: int):
                         pass
                     return
 
-    threading.Thread(target=_watchdog, daemon=True).start()
-    webview.start()
+    def connect():
+        try:
+            # 托盘冷启动已派生后台进程，窗口只等待，避免重复拉起服务。
+            if wait_only:
+                if not _wait_port(port):
+                    raise SystemExit('后台服务启动超时，请查看 logs/server.log')
+            else:
+                ensure_server(port)
+            if not _server_alive(port):
+                raise SystemExit(f'无法连接本地服务，请检查端口 {port} 和 logs/server.log')
+            window.events.loaded.wait(15)
+            if not window.events.closed.is_set():
+                window.load_url(url)
+                threading.Thread(target=_watchdog, daemon=True).start()
+        except (SystemExit, Exception) as exc:
+            import html
+            print(f'启动失败：{exc}')
+            if not window.events.closed.is_set():
+                window.load_html(f'<h3>启动失败</h3><p>{html.escape(str(exc))}</p>')
+
+    webview.start(connect)
     # 窗口关闭：服务留在后台，任务不受影响
     print("窗口已关闭。服务仍在后台运行（可用托盘或 run.py 重新打开界面）")
 
@@ -312,7 +331,6 @@ def run_tray(port: int):
     服务在独立分离进程，窗口/浏览器也是独立进程——
     任何界面关闭都不影响服务与任务，仅「退出服务」会停止服务。
     """
-    ensure_server(port)
     try:
         import pystray
     except ImportError:
@@ -323,7 +341,10 @@ def run_tray(port: int):
     # 托盘拉起的界面进程：正常关停由后端广播 shutdown、前端自关；
     # 漏收广播（SSE 断线重连窗口）的残留由 quit_all 兜底终止
     from gui_launcher import GuiLauncher
-    gui_launcher = GuiLauncher(lambda: _spawn_detached(_self_cmd('gui'), 'gui.log'))
+    gui_mode = 'gui-wait'
+    gui_launcher = GuiLauncher(lambda: _spawn_detached(_self_cmd(gui_mode), 'gui.log'))
+    ensure_server(port, on_spawn=gui_launcher.open)
+    gui_mode = 'gui'
 
     def open_window(icon=None, item=None):
         gui_launcher.open()
@@ -353,7 +374,8 @@ def run_tray(port: int):
             pystray.MenuItem('退出服务', quit_all),
         ))
     # 启动时顺便开一个窗口（首次使用体验）
-    open_window()
+    if gui_launcher.process is None:
+        open_window()
     icon.run()
 
 
@@ -366,6 +388,7 @@ def run_web(port: int):
 
 def run_server(port: int, detached: bool = False):
     """前台跑服务（--mode server 调试用 / server-detached 由 ensure_server 拉起）"""
+    import server.app  # noqa: F401 让 PyInstaller 追踪 uvicorn 字符串入口
     import uvicorn
 
     if not detached and _port_open(port):
@@ -426,12 +449,12 @@ def stop_server(port: int):
 def main_cli():
     parser = argparse.ArgumentParser(description="Ren'Py 翻译工具")
     parser.add_argument('--mode', default='tray',
-                        choices=['tray', 'gui', 'web', 'server',
+                        choices=['tray', 'gui', 'gui-wait', 'web', 'server',
                                  'server-detached', 'stop'])
     args = parser.parse_args()
 
-    if args.mode == 'gui':
-        run_gui(PORT)
+    if args.mode in ('gui', 'gui-wait'):
+        run_gui(PORT, wait_only=args.mode == 'gui-wait')
     elif args.mode == 'web':
         run_web(PORT)
     elif args.mode == 'server':
