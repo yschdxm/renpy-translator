@@ -19,11 +19,36 @@ def _mk_export(tmp_path):
     return tmp_path / 'out', tl
 
 
-def _strings_block(old, new, src='scripts/a.rpy', line=3):
-    return (f'translate chinese strings:\n\n'
+def _strings_block(old, new, src='scripts/a.rpy', line=3, language='chinese'):
+    return (f'translate {language} strings:\n\n'
             f'    # {src}:{line}\n'
             f'    old "{old}"\n'
             f'    new "{new}"\n')
+
+
+def test_case_sensitive_languages_in_same_file(tmp_path):
+    """PocketRainFiles 的原生 Chinese 和工具生成的 chinese 共用文件。"""
+    out, tl = _mk_export(tmp_path)
+    path = tl / 'Dia 10.rpy'
+    content = (_strings_block('Aceptar', '同意', language='Chinese')
+               + _strings_block('Aceptar', '接受'))
+    path.write_text(content, encoding='utf-8')
+
+    assert dedupe_string_tables(out, print) == 0
+    assert path.read_text(encoding='utf-8') == content
+
+
+def test_duplicate_fill_stays_in_its_language(tmp_path):
+    out, tl = _mk_export(tmp_path)
+    path = tl / 'Dia 2.rpy'
+    native = _strings_block('Declinar', '婉拒', language='Chinese')
+    path.write_text(native + _strings_block('Declinar', ''), encoding='utf-8')
+    zz = tl / 'zz_embedded.rpy'
+    zz.write_text(_strings_block('Declinar', '拒绝'), encoding='utf-8')
+
+    assert dedupe_string_tables(out, print) == 1
+    assert path.read_text(encoding='utf-8') == native + _strings_block('Declinar', '拒绝')
+    assert 'Declinar' not in zz.read_text(encoding='utf-8')
 
 
 def test_dup_between_zz_and_template_fills_keeper(tmp_path):

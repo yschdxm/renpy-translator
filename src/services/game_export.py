@@ -412,26 +412,26 @@ def dedupe_string_tables(export_dir: Path, log) -> int:
     if not tl_dir.is_dir():
         return 0
 
-    _STRINGS_HEAD_RE = re.compile(r'^translate\s+\w+\s+strings\s*:')
+    _STRINGS_HEAD_RE = re.compile(r'^translate\s+(\w+)\s+strings\s*:')
     _TRANSLATE_HEAD_RE = re.compile(r'^translate\s+\w+\s+\w+\s*:')
     _NEW_LINE_RE = re.compile(r'^\s+new\s+"(.*)"\s*$')
 
-    entries = []
+    # Windows 下 Chinese 和 chinese 可能共用文件，Ren'Py 按区分大小写的语言标识查表。
+    groups: dict = {}
     for rpy in sorted(tl_dir.rglob('*.rpy')):
         try:
             lines = rpy.read_text(encoding='utf-8', errors='ignore').split('\n')
         except OSError:
             continue
-        in_strings = False
+        language = None
         last_old = None  # (入库形态 old, 行号)
         for i, line in enumerate(lines):
-            if _STRINGS_HEAD_RE.match(line):
-                in_strings = True
-                continue
             if _TRANSLATE_HEAD_RE.match(line):
-                in_strings = False
+                head = _STRINGS_HEAD_RE.match(line)
+                language = head.group(1) if head else None
+                last_old = None
                 continue
-            if not in_strings:
+            if language is None:
                 continue
             m = _OLD_LINE_RE.match(line)
             if m:
@@ -439,19 +439,16 @@ def dedupe_string_tables(export_dir: Path, log) -> int:
                 continue
             m = _NEW_LINE_RE.match(line)
             if m and last_old is not None:
-                entries.append({'file': rpy, 'old': last_old[0],
-                                'old_idx': last_old[1], 'new': m.group(1),
-                                'new_idx': i})
+                groups.setdefault((language, last_old[0]), []).append({
+                    'file': rpy, 'old_idx': last_old[1],
+                    'new': m.group(1), 'new_idx': i,
+                })
                 last_old = None
-
-    groups: dict = {}
-    for e in entries:
-        groups.setdefault(e['old'], []).append(e)
 
     removals: dict = {}   # path -> 待删行号集合
     fills = []            # (path, new 行号, 译文)
     cleaned = 0
-    for old, es in groups.items():
+    for es in groups.values():
         if len(es) < 2:
             continue
         cleaned += 1
