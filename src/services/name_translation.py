@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import line_sampling
 from database import ProjectDatabase
+from llm_client import RequestCancelledError, run_in_executor_with_context
 from logger import TranslationLogger
 from prompts import (build_analyze_only_prompt, build_continue_prompt,
                      build_merge_summaries_prompt, build_translate_analyze_prompt)
@@ -101,12 +102,19 @@ class NameTranslationService:
 
     def __init__(self, db: ProjectDatabase, translator: AITranslator,
                  translation_service: TranslationService,
-                 logger: TranslationLogger, max_context_k: int = 8):
+                 logger: TranslationLogger, max_context_k: int = None,
+                 max_context_tokens: int = None):
         self.db = db
         self.translator = translator
         self.translation_service = translation_service
         self.logger = logger
-        self.max_context_k = max_context_k
+        if max_context_tokens is not None:
+            self.max_context_tokens = int(max_context_tokens)
+        elif max_context_k is not None:
+            self.max_context_tokens = int(max_context_k) * 1024
+        else:
+            cfg_ctx = getattr(getattr(translator, 'config', None), 'max_context', None)
+            self.max_context_tokens = int(cfg_ctx) if cfg_ctx else 8192
         self._executor = ThreadPoolExecutor(max_workers=2)
         self._cancel = False
 
@@ -183,17 +191,19 @@ class NameTranslationService:
         await self._emit_busy(en_name)
         try:
             dict_text = await loop.run_in_executor(None, self._dict_text)
-            cn = await loop.run_in_executor(
-                self._executor,
-                lambda: self.translator.translate_name(
-                    en_name, glossary_text=dict_text))
+            cn = await run_in_executor_with_context(
+                loop, self._executor,
+                self.translator.translate_name,
+                en_name, glossary_text=dict_text,
+                extra_ctx={'stage': 'name', 'batch_size': 1},
+            )
             cn = clean_name_result(cn or '')
             if cn:
                 await loop.run_in_executor(
                     None, lambda: self.db.update_character_cn_name(
                         en_name, cn, variable=variable))
                 self.logger.info(f'人名: {en_name} -> {cn}', panel='names')
-        except FatalAPIError:
+        except (FatalAPIError, RequestCancelledError):
             raise
         except Exception as e:
             self.logger.error(f'{label} 人名翻译失败: {e}', panel='names')
@@ -274,7 +284,7 @@ class NameTranslationService:
             # 预算 = 上限 300 句，且 Pass1（core ≈ 60%）要装进单次调用窗口
             def _sample():
                 all_rows = self.db.get_all_dialogues()
-                per_call = TokenBudget(self.max_context_k * 1024).name_batch_size(
+                per_call = TokenBudget(self.max_context_tokens).name_batch_size(
                     len(char_rows))
                 budget = min(TokenBudget.NAME_MAX_INPUT_LINES,
                              max(20, int(per_call / 0.6)))
@@ -312,10 +322,11 @@ class NameTranslationService:
                     en_name, lines_text, 0, total_passes, dict_text,
                     style_signals)
 
-            result = await loop.run_in_executor(
-                self._executor,
-                lambda: self.translator.analyze_text(prompt=prompt,
-                                                     task_type='name_analysis')
+            result = await run_in_executor_with_context(
+                loop, self._executor,
+                self.translator.analyze_text,
+                prompt=prompt, task_type='name_analysis',
+                extra_ctx={'stage': 'name_analysis', 'batch_size': 1},
             )
             if mode != 'analyze':
                 cn_name = extract_name(result)
@@ -332,10 +343,11 @@ class NameTranslationService:
                 self.logger.info(f'[2/{total_passes}] 补充分析 {label}', panel='names')
                 prompt = self._build_continue_prompt(
                     label, format_lines(support_rows), 1, 2, summaries)
-                result = await loop.run_in_executor(
-                    self._executor,
-                    lambda: self.translator.analyze_text(prompt=prompt,
-                                                         task_type='name_analysis')
+                result = await run_in_executor_with_context(
+                    loop, self._executor,
+                    self.translator.analyze_text,
+                    prompt=prompt, task_type='name_analysis',
+                    extra_ctx={'stage': 'name_analysis', 'batch_size': 1},
                 )
                 if self._cancel:
                     self.logger.info(f'{label} 已取消，丢弃未完成分析', panel='names')
@@ -365,7 +377,7 @@ class NameTranslationService:
 
             await self._emit_done(label)
 
-        except FatalAPIError:
+        except (FatalAPIError, RequestCancelledError):
             await self._emit_done(label)
             raise
         except Exception as e:
@@ -420,6 +432,9 @@ class NameTranslationService:
                 await self.translate_and_analyze(name, variable=var,
                                                  mode=row_mode)
                 completed_count += 1
+            except RequestCancelledError:
+                self._cancel = True
+                raise
             except FatalAPIError as e:
                 self.logger.error(f'API 致命错误，批量任务中止: {e}', panel='names')
                 self._cancel = True
@@ -436,10 +451,11 @@ class NameTranslationService:
         loop = asyncio.get_event_loop()
         prompt = build_merge_summaries_prompt(name, summaries)
 
-        result = await loop.run_in_executor(
-            self._executor,
-            lambda: self.translator.analyze_text(prompt=prompt,
-                                                 task_type='name_analysis')
+        result = await run_in_executor_with_context(
+            loop, self._executor,
+            self.translator.analyze_text,
+            prompt=prompt, task_type='name_analysis',
+            extra_ctx={'stage': 'name_analysis', 'batch_size': 1},
         )
         return parse_profile(result)
 

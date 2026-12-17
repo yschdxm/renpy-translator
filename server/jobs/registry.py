@@ -9,6 +9,7 @@ from typing import Any, Awaitable, Callable
 
 from ..appdb import AppDatabase
 from ..errors import ApiError
+from .activity import JobActivityState
 from .events import EventBus
 
 _log = logging.getLogger(__name__)
@@ -34,6 +35,26 @@ class Job:
         self._loop = asyncio.get_running_loop()
         self._answer_future: asyncio.Future | None = None
         self._question_id: str = ''
+        self._activity = JobActivityState(job_id)
+
+    # ---- 实时 AI 活动（仅内存，不写库、不进回放历史） ----
+
+    @property
+    def activity_version(self) -> int:
+        return self._activity.version
+
+    def get_activity_snapshot(self) -> dict | None:
+        return self._activity.snapshot()
+
+    def clear_activity(self):
+        self._activity.clear()
+
+    def make_activity_callback(self):
+        def _on_activity(event: dict):
+            if self.done or self.cancel_event.is_set():
+                return
+            self._activity.update(event)
+        return _on_activity
 
     # ---- 事件发射（线程安全；落库即唯一事实源，SSE 端轮询回放） ----
 
@@ -77,11 +98,13 @@ class Job:
     def cancel(self):
         already = self.cancel_event.is_set()
         self.cancel_event.set()
+        self.clear_activity()
         if not already:
-            # 取消是协作式的：在飞的 API 调用/文件操作要跑完才到检查点，
-            # 明确告知用户任务正在取消而非卡住（事件入库，重连回放可见）
-            self.emit_stage('正在取消（等待当前条目完成）…')
-            self.emit_log('收到取消请求：将在当前条目完成后停止')
+            # 立即关闭在途流并停止排队与退避；保留已校验提交的结果
+            self.emit_stage('正在取消（中止当前请求）…')
+            self.emit_log(
+                '收到取消请求：正在中止在途模型请求并停止后续批次'
+                '（客户端断开不能保证服务端立即停止计费）')
         fut = self._answer_future
         if fut is not None and not fut.done():
             self._loop.call_soon_threadsafe(
@@ -146,8 +169,14 @@ class JobRegistry:
         self._jobs[job_id] = job
 
         async def _run():
+            from llm_client import RequestCancelledError, bind_request_context
             try:
-                result = await body(job)
+                with bind_request_context(
+                    cancel_event=job.cancel_event,
+                    on_activity=job.make_activity_callback(),
+                    job_id=job.id,
+                ):
+                    result = await body(job)
                 if job.cancel_event.is_set():
                     self._finalize(job, {'status': 'cancelled'},
                                    {'status': 'cancelled'})
@@ -157,7 +186,7 @@ class JobRegistry:
                         {'status': 'succeeded', 'result': result or {},
                          'progress': 1.0},
                         {'status': 'succeeded', 'result': result or {}})
-            except JobCancelled:
+            except (JobCancelled, RequestCancelledError):
                 self._finalize(job, {'status': 'cancelled'},
                                {'status': 'cancelled'})
             except Exception as e:
@@ -189,6 +218,7 @@ class JobRegistry:
         关停窗口内库可能已关闭：失败仅记日志，shutdown 兜底会把
         残留活跃任务标为 interrupted。
         """
+        job.clear_activity()
         try:
             self.app_db.update_job(job.id, **fields)
             job._emit('status', event)

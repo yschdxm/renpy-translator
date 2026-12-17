@@ -45,16 +45,22 @@ class ProjectRuntime:
         async with self._base.db_lock:
             return await self._base.run_sync(fn, *args, **kwargs)
 
-    def get_name_service(self, max_context_k: int = 8):
+    def get_name_service(self, max_context_k: int = None,
+                         max_context_tokens: int = None):
         from .errors import ApiError
         if self._name_service is None:
             if self.translation_service is None or self.translator is None:
                 raise ApiError(409, 'NO_TRANSLATOR', '请先配置模型')
             from services.name_translation import NameTranslationService
+            tokens = (
+                max_context_tokens if max_context_tokens is not None
+                else (max_context_k * 1024 if max_context_k is not None
+                      else getattr(getattr(self.translator, 'config', None), 'max_context', None) or 8192)
+            )
             self._name_service = NameTranslationService(
                 db=self.db, translator=self.translator,
                 translation_service=self.translation_service,
-                logger=self._base.logger, max_context_k=max_context_k)
+                logger=self._base.logger, max_context_tokens=tokens)
         return self._name_service
 
     def close(self):

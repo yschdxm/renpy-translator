@@ -196,14 +196,18 @@ class ContentRepo:
     @_auto_reconnect
     def get_dialogue_context(self, item_id: int, content_type: str,
                               count: int = 5) -> tuple[list[dict], list[dict]]:
-        """按 label 获取上下文（前后 N 条）
+        """获取同文件、同场景的邻近参考文本（前后各最多 count 条）
 
-        已翻译的返回 original_text + translated_text + character
-        未翻译的只返回 original_text + character
+        - dialogue：优先限定同 file_path + 同 label（避免跨文件/无关场景混入）；
+          无 label 时限定同 file_path 且无 label，按 line_number, id 排序。
+        - ui：限定同 file_path（无 file_path 时按 id 兜底），与出处提示 context_hint 独立。
+        - count <= 0 时直接返回空。
         """
+        if not count or count <= 0:
+            return ([], [])
+
         table = 'dialogues' if content_type == 'dialogue' else 'ui_texts'
 
-        # 获取当前条目的 label 和 line_number
         current = self._conn.execute(
             f"SELECT label, file_path, line_number FROM rendered_{table} WHERE id=?",
             (item_id,)
@@ -212,27 +216,54 @@ class ContentRepo:
         if not current:
             return ([], [])
 
-        label = current['label']
-        line_number = current['line_number']
+        label = current['label'] or ''
+        file_path = current['file_path'] or ''
+        line_number = current['line_number'] or 0
 
         # ui_texts 表没有 character 列
         char_col = "character" if content_type == "dialogue" else "'' as character"
 
-        if label:
+        if content_type == 'dialogue' and label:
+            scope_sql = "label=?"
+            scope_params: tuple = (label,)
+            if file_path:
+                scope_sql = "file_path=? AND label=?"
+                scope_params = (file_path, label)
             before_rows = self._conn.execute(
                 f"""SELECT original_text, translated_text, {char_col}
                     FROM rendered_{table}
-                    WHERE label=? AND line_number < ?
-                    ORDER BY line_number DESC LIMIT ?""",
-                (label, line_number, count)
+                    WHERE {scope_sql} AND (line_number < ? OR (line_number = ? AND id < ?))
+                    ORDER BY line_number DESC, id DESC LIMIT ?""",
+                (*scope_params, line_number, line_number, item_id, count)
             ).fetchall()
 
             after_rows = self._conn.execute(
                 f"""SELECT original_text, translated_text, {char_col}
                     FROM rendered_{table}
-                    WHERE label=? AND line_number > ?
-                    ORDER BY line_number ASC LIMIT ?""",
-                (label, line_number, count)
+                    WHERE {scope_sql} AND (line_number > ? OR (line_number = ? AND id > ?))
+                    ORDER BY line_number ASC, id ASC LIMIT ?""",
+                (*scope_params, line_number, line_number, item_id, count)
+            ).fetchall()
+        elif file_path:
+            # UI 文本或无 label 对话：严格限定同文件，防止跨文件无关内容混入
+            scope_sql = "file_path=?"
+            scope_params = (file_path,)
+            if content_type == 'dialogue':
+                scope_sql = "file_path=? AND (label IS NULL OR label='')"
+            before_rows = self._conn.execute(
+                f"""SELECT original_text, translated_text, {char_col}
+                    FROM rendered_{table}
+                    WHERE {scope_sql} AND (line_number < ? OR (line_number = ? AND id < ?))
+                    ORDER BY line_number DESC, id DESC LIMIT ?""",
+                (*scope_params, line_number, line_number, item_id, count)
+            ).fetchall()
+
+            after_rows = self._conn.execute(
+                f"""SELECT original_text, translated_text, {char_col}
+                    FROM rendered_{table}
+                    WHERE {scope_sql} AND (line_number > ? OR (line_number = ? AND id > ?))
+                    ORDER BY line_number ASC, id ASC LIMIT ?""",
+                (*scope_params, line_number, line_number, item_id, count)
             ).fetchall()
         else:
             before_rows = self._conn.execute(

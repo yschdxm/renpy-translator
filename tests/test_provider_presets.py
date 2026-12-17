@@ -114,10 +114,11 @@ def test_default_timeout_and_context_budget():
     from server.api.configs import ConfigIn
     from translator import TranslationConfig
 
+    # v2 不再为新建模型配置自动填入虚构的上下文或输出上限
     for config in (ModelConfig(name='default'), ConfigIn(name='default')):
-        assert config.timeout == 600
-        assert config.max_context == 128
-    assert TranslationConfig().timeout == 600
+        assert config.max_context is None
+        assert config.max_tokens is None
+    assert TranslationConfig().max_context is None
 
 
 def test_builtin_provider_ids():

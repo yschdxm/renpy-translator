@@ -201,22 +201,39 @@ def test_llm_client_selects_anthropic_and_retries_status_errors(monkeypatch):
     assert type(llm.client).__name__ == 'AnthropicAdapter'
 
     class Completions:
-        def __init__(self):
+        def __init__(self, exc_factory):
             self.calls = 0
+            self.exc_factory = exc_factory
             self.request = httpx2.Request(
                 'POST', 'https://api.anthropic.com/v1/messages')
 
         def create(self, **kwargs):
             self.calls += 1
-            raise anthropic.APITimeoutError(request=self.request)
+            raise self.exc_factory(self.request)
 
-    completions = Completions()
+    from llm_client import StreamInterruptedError
+
+    # 1) 连接建立超时（确认未送达）：允许自动重试 MAX_RETRIES 次
+    def _connect_timeout(req):
+        err = anthropic.APITimeoutError(request=req)
+        err.__cause__ = httpx2.ConnectTimeout('connect timed out')
+        return err
+
+    completions = Completions(_connect_timeout)
     llm.client = type('C', (), {
         'chat': type('X', (), {'completions': completions})()})()
     monkeypatch.setattr('time.sleep', lambda _: None)
-    with pytest.raises(Exception, match='请求超时'):
+    with pytest.raises(Exception, match='连接建立超时'):
         llm.chat_completion([{'role': 'user', 'content': 'hi'}])
     assert completions.calls == llm.MAX_RETRIES
+
+    # 2) 请求发出后的读取/首次响应超时（服务端状态未知）：严禁自动重复提交
+    read_completions = Completions(lambda req: anthropic.APITimeoutError(request=req))
+    llm.client = type('C', (), {
+        'chat': type('X', (), {'completions': read_completions})()})()
+    with pytest.raises(StreamInterruptedError):
+        llm.chat_completion([{'role': 'user', 'content': 'hi'}])
+    assert read_completions.calls == 1
 
 
 def test_anthropic_test_connection_uses_larger_token_limit():

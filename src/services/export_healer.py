@@ -329,9 +329,10 @@ class ExportHealer:
             # 校验和 AI 使用库内规范原文；blank 写回仍用文件 old 形态。
             original = row.get('original_text') or original
 
-            action, new_text = await loop.run_in_executor(
-                None, self._ai_fix, e, original, row['translated_text'],
-                tl_file)
+            from llm_client import run_in_executor_with_context
+            action, new_text = await run_in_executor_with_context(
+                loop, None, self._ai_fix, e, original, row['translated_text'],
+                tl_file, extra_ctx={'stage': 'export_healer'})
             update = (self.db.update_dialogue if kind == 'dialogue'
                       else self.db.update_ui_text)
             if action == 'fix' and new_text:

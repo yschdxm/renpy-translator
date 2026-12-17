@@ -68,10 +68,15 @@ class EmbeddedRepo:
                     if changed and row['status'] not in ('marked','skipped','selected'):
                         self._conn.execute(
                             "UPDATE embedded_candidates SET ai_keep=-1,ai_reason='',"
-                            "ai_danger=0,only_nondisplay=0,ai_evidence='',apply_path='',status='pending' WHERE id=?",
+                            "ai_danger=0,only_nondisplay=0,ai_evidence='',apply_path='',"
+                            "ai_cache_tier='',ai_model_id='',ai_prompt_version='',"
+                            "ai_algo_version='',ai_review_stage='',ai_reviewed_at='',"
+                            "status='pending' WHERE id=?",
                             (row['id'],))
                         row.update(ai_keep=-1, ai_reason='', ai_danger=0, ai_evidence='',
-                                   apply_path='', status='pending')
+                                   apply_path='', ai_cache_tier='', ai_model_id='',
+                                   ai_prompt_version='', ai_algo_version='',
+                                   ai_review_stage='', ai_reviewed_at='', status='pending')
                 if row and row['status'] == 'marked':
                     continue  # 已标记（含 table 路径重现的）：不再返回
                 if row:
@@ -127,12 +132,14 @@ class EmbeddedRepo:
     @_auto_reconnect
     def update_embedded_ai(self, row_id: int, ai_keep, ai_reason: str,
                            ai_danger: bool = False, ai_evidence: str = '',
-                           apply_path: str = '', stage: str = '', only_nondisplay: bool = False):
-        """更新候选的 AI 判定（ai_keep: 1/0/-1；ai_danger: 静态分析发现非显示用途）
+                           apply_path: str = '', stage: str = '', only_nondisplay: bool = False,
+                           *, cache_tier: str = '', model_id: str = '',
+                           prompt_version: str = '', algo_version: str = ''):
+        """更新候选的 AI 判定与缓存元数据（ai_keep: 1/0/-1；ai_danger: 非显示风险标记）
 
-        ai_evidence: 判决引用的代码位置（file:line）；apply_path: table/wrap。
-        stage 非空时同事务写 embedded_verdict_log（翻转历史与审计链：
-        灰区复核的目标来源，COUNT(DISTINCT ai_keep)>1 即翻转过）。
+        分开保存提取结论（ai_keep）、非显示风险（ai_danger/only_nondisplay）、
+        应用方式（apply_path: table/wrap/fstring）及缓存等级/版本信息。
+        stage 非空时同事务写 embedded_verdict_log 保留翻转历史与来源。
         """
         if ai_keep not in (None, -1, 0, 1):
             raise ValueError('无效的内嵌文本判定')
@@ -141,10 +148,14 @@ class EmbeddedRepo:
         with self._transaction():
             self._conn.execute(
                 "UPDATE embedded_candidates SET ai_keep=?, ai_reason=?, "
-                "ai_danger=?, ai_evidence=?, apply_path=?, only_nondisplay=?, updated_at=? "
+                "ai_danger=?, ai_evidence=?, apply_path=?, only_nondisplay=?, "
+                "ai_cache_tier=?, ai_model_id=?, ai_prompt_version=?, "
+                "ai_algo_version=?, ai_review_stage=?, ai_reviewed_at=?, updated_at=? "
                 "WHERE id=?",
                 (keep_val, ai_reason or '', 1 if ai_danger else 0,
-                 ai_evidence or '', apply_path or '', int(only_nondisplay), now, row_id)
+                 ai_evidence or '', apply_path or '', int(only_nondisplay),
+                 cache_tier or '', model_id or '', prompt_version or '',
+                 algo_version or '', stage or '', now, now, row_id)
             )
             if stage:
                 self._conn.execute(
@@ -276,15 +287,15 @@ class EmbeddedRepo:
 
     @_auto_reconnect
     def embedded_review(self, tab='', search='', kind='', page=1, all_rows=False, result_keys=None, selection=False, processed=''):
-        # Persisted choices are independent of AI verdicts. Risk takes priority
-        # over a positive prediction, so a bulk keep cannot include it by accident.
+        # Persisted choices are independent of AI verdicts.
+        # ai_keep=0 (建议跳过) always goes to 'drop' (skipping is non-destructive);
+        # 'risk' guards positive/undecided items with non-display danger against bulk keep.
         sql = '''SELECT *, CASE
             WHEN status IN ('marked','skipped') THEN 'done'
             WHEN status='selected' THEN 'selected'
-            WHEN ai_keep=0 AND (only_nondisplay=1 OR ai_reason LIKE '规则: 全部为非显示用途%') THEN 'drop'
+            WHEN ai_keep=0 THEN 'drop'
             WHEN ai_danger=1 OR ai_reason LIKE '⚠%' THEN 'risk'
             WHEN ai_keep=1 THEN 'keep'
-            WHEN ai_keep=0 THEN 'drop'
             ELSE 'check' END AS bucket FROM embedded_candidates WHERE present=1'''
         args = []
         if processed and tab == 'done':

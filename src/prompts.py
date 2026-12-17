@@ -43,7 +43,8 @@ def build_user_prompt(text: str, character: str = "",
                    context_after_block=_context_block(context_after))
 
 
-def _context_block(items: List[dict] = None) -> str:
+def _context_block(items: List[dict] = None,
+                   content_type: str = 'dialogue') -> str:
     """上下文行块（行格式暂不开放编辑，整块注入模板）
 
     行间以 \\n 分隔、不带行尾换行——段间空行由模板的空行负责，
@@ -52,14 +53,21 @@ def _context_block(items: List[dict] = None) -> str:
     if not items:
         return ''
     out = []
+    is_ui = content_type == 'ui'
     for item in items:
-        char = item.get('character', '') or '旁白'
         orig = item.get('original_text', '')
         trans = item.get('translated_text', '')
-        if trans:
-            out.append(f'[已译] {char}: "{orig}" → "{trans}"')
+        if is_ui:
+            if trans:
+                out.append(f'[已译] "{orig}" → "{trans}"')
+            else:
+                out.append(f'"{orig}"')
         else:
-            out.append(f'{char}: "{orig}"')
+            char = item.get('character', '') or '旁白'
+            if trans:
+                out.append(f'[已译] {char}: "{orig}" → "{trans}"')
+            else:
+                out.append(f'{char}: "{orig}"')
     return '\n'.join(out)
 
 
@@ -84,8 +92,23 @@ def build_ui_system_prompt(glossary_text: str = "",
                    style_guide=style_guide, characters_text=characters_text)
 
 
-def build_ui_user_prompt(text: str) -> str:
-    return _render('ui.user', text=text)
+def build_ui_user_prompt(text: str,
+                         context_before: List[dict] = None,
+                         context_after: List[dict] = None,
+                         context_hint: str = "") -> str:
+    base = _render('ui.user', text=text)
+    sections = []
+    before_blk = _context_block(context_before, content_type='ui')
+    after_blk = _context_block(context_after, content_type='ui')
+    if context_hint:
+        sections.append(f"【出处提示】\n{context_hint}")
+    if before_blk:
+        sections.append(f"【前文参考（仅帮助理解，勿输出其译文）】\n{before_blk}")
+    if after_blk:
+        sections.append(f"【后文参考（仅帮助理解，勿输出其译文）】\n{after_blk}")
+    if not sections:
+        return base
+    return "\n\n".join(sections) + "\n\n" + base
 
 
 # ========== 批次翻译 ==========
@@ -118,7 +141,7 @@ def build_batch_user_prompt(items: List[dict],
         structured.append(entry)
 
     return _render('dialogue.batch_user',
-                   context_before_block=_context_block(context_before),
+                   context_before_block=_context_block(context_before, content_type=content_type),
                    items_json=json.dumps(structured, ensure_ascii=False,
                                          indent=None),
                    count=len(items))

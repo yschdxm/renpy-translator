@@ -331,7 +331,17 @@ async def review_action(req: ReviewAction, state: AppState = Depends(require_pro
             await pipe.recheck_grayzone(rows, **opts)
         else:
             await pipe.refine_rows(rows, **opts)
-        return {'count':len(rows)}
+        failed_rows = [
+            r for r in rows
+            if getattr(r.get('candidate'), 'ai_failed', False)
+            or (r.get('ai_keep') == -1 and '精审失败' in (r.get('ai_reason') or ''))
+        ]
+        if failed_rows:
+            sample_err = (failed_rows[0].get('ai_reason') or '精审调用失败')[:200]
+            raise RuntimeError(
+                f'{len(failed_rows)}/{len(rows)} 条内嵌审查失败（其余已判定结果已保存）：{sample_err}'
+            )
+        return {'count': len(rows)}
 
     label = dict(scan='扫描内嵌文本', screen='AI 初审', refine='AI 精审', recheck='灰区复核',
                  apply='应用内嵌文本', undo='撤销内嵌文本处理')[action]

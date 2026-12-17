@@ -19,7 +19,10 @@ const EXACT: Record<string, KindMeta> = {
   'texts.translate-all.ui': { label: 'UI 字符串翻译', route: '/strings' },
   'texts.translate-page.dialogue': { label: '翻译本页（对话）', route: '/dialogue' },
   'texts.translate-page.ui': { label: '翻译本页（字符串）', route: '/strings' },
-  'embedded.scan': { label: '提取内嵌文本', route: '/strings' },
+  'names.review': { label: '人名关联审查', route: '/names' },
+  'names.refresh-characters': { label: '刷新角色列表', route: '/names' },
+  'embedded.scan': { label: '内嵌提取审查', route: '/strings' },
+  'embedded.auto': { label: '扫描内嵌文本', route: '/strings' },
   'ui.hints-rebuild': { label: '重建字符串上下文', route: '/strings' },
   'export.game': { label: '导出游戏', route: '/export' },
   'settings.sdk-download': { label: 'SDK 下载', route: '/settings' },
@@ -61,4 +64,36 @@ export function jobReissue(
     return () => post('/api/current/names/translate-all', { mode })
   }
   return null
+}
+
+/** 格式化任务中心/进度弹窗的结构化结果摘要（审查统计与翻译统计）。 */
+export function formatJobSummary(result: Record<string, unknown> | null | undefined): string {
+  if (!result || typeof result !== 'object') return ''
+  const num = (k: string) => (typeof result[k] === 'number' ? (result[k] as number) : null)
+  // 审查类任务汇总：人工跳过、缓存复用、实际送审、明确、待判断、失败
+  const sent = num('sent')
+  if (sent !== null) {
+    const parts: string[] = []
+    const manual = num('manual_skipped')
+    const cached = num('cache_reused')
+    const decided = num('decided')
+    const manualNeeded = num('manual_needed')
+    const failed = num('failed')
+    if (manual) parts.push(`人工跳过 ${manual}`)
+    if (cached) parts.push(`缓存复用 ${cached}`)
+    parts.push(`送审 ${sent}`)
+    if (decided !== null) parts.push(`明确 ${decided}`)
+    if (manualNeeded !== null) parts.push(`待判断 ${manualNeeded}`)
+    if (failed) parts.push(`失败 ${failed}`)
+    return parts.join(' · ')
+  }
+  const translated = num('translated')
+  const total = num('total')
+  if (translated !== null && total !== null) {
+    const stashed = num('stashed') ?? 0
+    return stashed
+      ? `成功 ${translated}/${total} · 待重试 ${stashed}`
+      : `成功 ${translated}/${total}`
+  }
+  return ''
 }

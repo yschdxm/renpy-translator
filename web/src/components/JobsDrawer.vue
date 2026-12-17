@@ -13,10 +13,11 @@ import {
 } from '@vicons/ionicons5'
 import { api, copyWithFeedback, toastError, toastOk } from '../api/client'
 import { renderIcon } from './icons'
+import LiveActivityLine from './LiveActivityLine.vue'
 import ProgressLine from './ProgressLine.vue'
 import { useJobsStore, type JobRecord, type JobView } from '../stores/jobs'
 import { useUploadsStore } from '../stores/uploads'
-import { jobKindMeta, jobReissue } from '../lib/jobMeta'
+import { formatJobSummary, jobKindMeta, jobReissue } from '../lib/jobMeta'
 
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits<{ 'update:show': [boolean] }>()
@@ -27,7 +28,7 @@ const router = useRouter()
 const message = useMessage()
 const loading = ref(false)
 
-type Row = Partial<JobRecord> & { id: string }
+type Row = Partial<JobRecord> & { id: string; activity?: JobView['activity']; cancelling?: boolean }
 
 /** 活跃 + 历史合并去重（同 id 以活跃视图为准）+ 上传任务同列展示 */
 const rows = computed<Row[]>(() => {
@@ -174,6 +175,10 @@ async function reissue(r: Row) {
               {{ Math.round((r.progress ?? 0) * 100) }}%<template v-if="r.stage"> · {{ r.stage }}</template>
             </span>
             <progress-line :value="r.progress ?? 0" :show-text="false" :processing="true" />
+            <live-activity-line
+              :activity="r.activity"
+              :active="r.status === 'running' && !r.cancelling"
+            />
           </div>
           <n-button size="tiny" quaternary @click="openDetail(r)">详情</n-button>
         </div>
@@ -189,7 +194,11 @@ async function reissue(r: Row) {
             <n-tag size="tiny" :type="statusTag(r.status)">{{ statusText(r.status) }}</n-tag>
             <div class="task-label">
               <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || r.label || '任务' }}</span>
-              <span v-if="timeOf(r.created_at)" class="task-label__meta">{{ timeOf(r.created_at) }}</span>
+              <span v-if="timeOf(r.created_at) || formatJobSummary(r.result)" class="task-label__meta">
+                <template v-if="timeOf(r.created_at)">{{ timeOf(r.created_at) }}</template>
+                <template v-if="timeOf(r.created_at) && formatJobSummary(r.result)"> · </template>
+                <template v-if="formatJobSummary(r.result)">{{ formatJobSummary(r.result) }}</template>
+              </span>
             </div>
             <div class="task-actions">
               <n-button size="tiny" quaternary @click="openDetail(r)">详情</n-button>

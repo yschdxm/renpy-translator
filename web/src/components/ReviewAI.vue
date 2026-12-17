@@ -1,8 +1,21 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { NButton, NCheckbox, NModal, NRadio, NRadioGroup, NSpace, useMessage } from 'naive-ui'
+import { NButton, NModal, NRadio, NRadioGroup, NSelect, NSpace, NText, useMessage } from 'naive-ui'
 import { api, toastError } from '../api/client'
 import type { useJobTask } from '../composables/useJobTask'
+
+type CachePolicy = 'skip_high' | 'skip_all' | 'rerun'
+
+interface ReviewPreview {
+  count: number
+  total: number
+  manual: number
+  cached: number
+  uncertain_reusable?: number
+  cache_policy?: CachePolicy
+  digest: string
+}
+
 const props = defineProps<{
   domain: 'names' | 'embedded'
   filters: object
@@ -15,41 +28,64 @@ const props = defineProps<{
 const message = useMessage()
 const mode = ref('')
 const scope = ref('filtered')
-const skip = ref(true)
+const cachePolicy = ref<CachePolicy>('skip_high')
 const starting = ref(false)
-const preview = ref<{count:number;total:number;manual:number;cached:number;digest:string}>()
+const preview = ref<ReviewPreview>()
 let seq = 0
+
+const cachePolicyOptions = [
+  { label: '跳过已有高置信判定（推荐）', value: 'skip_high' },
+  { label: '跳过所有有效 AI 判定', value: 'skip_all' },
+  { label: '重新审查（忽略已有 AI 缓存）', value: 'rerun' },
+]
+
 function open(value: string) {
   scope.value = value === 'one' ? 'selected' : 'filtered'
-  skip.value = value !== 'one'
+  cachePolicy.value = value === 'one' ? 'rerun' : 'skip_high'
   mode.value = value
 }
+
 function payload() {
-  return {domain:props.domain, filters:props.filters, mode:mode.value, scope:scope.value,
-    skip_cached:skip.value, keys:mode.value==='one' ? [props.one] : props.selected}
+  const policy: CachePolicy = mode.value === 'one' ? 'rerun' : cachePolicy.value
+  return {
+    domain: props.domain,
+    filters: props.filters,
+    mode: mode.value,
+    scope: scope.value,
+    cache_policy: policy,
+    skip_cached: policy !== 'rerun',
+    keys: mode.value === 'one' ? [props.one] : props.selected,
+  }
 }
-watch([mode,scope,skip],async () => {
+
+watch([mode, scope, cachePolicy], async () => {
   const id = ++seq
   preview.value = undefined
   if (!mode.value) return
   try {
-    const res = await api.post<{count:number;total:number;manual:number;cached:number;digest:string}>('/api/current/review/ai',payload())
+    const res = await api.post<ReviewPreview>('/api/current/review/ai', payload())
     if (id === seq) preview.value = res
-  } catch(e) {
-    if (id === seq) { mode.value = ''; toastError(message,e) }
+  } catch (e) {
+    if (id === seq) { mode.value = ''; toastError(message, e) }
   }
 })
+
 async function start() {
   if (!preview.value?.count || starting.value) return
   starting.value = true
-  const body = {...payload(), digest:preview.value.digest}
+  const body = { ...payload(), digest: preview.value.digest }
   try {
-    await props.runJob(() => api.post('/api/current/review/ai',body), (status, result) =>
-      props.finished(status === 'succeeded' && Array.isArray(result?.keys) ? result.keys : undefined, body.scope === 'all'))
+    await props.runJob(
+      () => api.post('/api/current/review/ai', body),
+      (status, result) =>
+        props.finished(
+          status === 'succeeded' && Array.isArray(result?.keys) ? result.keys : undefined,
+          body.scope === 'all',
+        ),
+    )
     mode.value = ''
   } finally { starting.value = false }
 }
-
 </script>
 
 <template>
@@ -71,12 +107,23 @@ async function start() {
             <n-radio value="selected" :disabled="!selected.length">已勾选 {{ selected.length }} 条</n-radio>
           </n-space>
         </n-radio-group>
-        <n-checkbox v-model:checked="skip" :disabled="starting">跳过已有有效 AI 判定</n-checkbox>
+        <n-space vertical :size="4">
+          <n-text depth="2" style="font-size: 12px">已有 AI 判定处理策略</n-text>
+          <n-select
+            v-model:value="cachePolicy"
+            size="small"
+            :options="cachePolicyOptions"
+            :disabled="starting"
+          />
+        </n-space>
       </template>
       <div v-if="preview" class="estimate">
         <strong>实际送审 {{ preview.count }} 条</strong>
-        <div>范围内 {{ preview.total }} 条 · 已保护人工决定 {{ preview.manual }} 条 · 跳过缓存 {{ preview.cached }} 条</div>
-        <div v-if="!preview.count">没有符合条件的条目，可更换范围或审查方式。</div>
+        <div>范围内 {{ preview.total }} 条 · 人工保护 {{ preview.manual }} 条 · 缓存复用 {{ preview.cached }} 条</div>
+        <div v-if="preview.uncertain_reusable" style="font-size: 12px; margin-top: 4px">
+          其中 {{ preview.uncertain_reusable }} 条已有依据未变的低置信/不确定判定，如需跳过可切换为「跳过所有有效 AI 判定」。
+        </div>
+        <div v-if="!preview.count">没有符合条件的条目，可更换范围、策略或审查方式。</div>
       </div>
       <div v-else>正在核对范围…</div>
       <div class="rt-t2">将向当前模型发送{{ domain==='names'?'原文、译文、角色和必要上下文':'相关候选和源码' }}，可能产生费用。仅更新建议，人工决定始终保留。</div>

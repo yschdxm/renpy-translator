@@ -110,7 +110,8 @@ def test_update_config_rejects_silent_rename_and_keeps_active(tmp_path):
 
     req = configs_api.ConfigIn(
         name='DeepSeek', provider='deepseek',
-        api_base='https://api.deepseek.com', model='deepseek-flash')
+        api_base='https://api.deepseek.com', model='deepseek-flash',
+        max_context=131072, max_tokens=8192)
     with pytest.raises(configs_api.ApiError, match='名称不能修改'):
         asyncio.run(configs_api.update_config('active-config', req, State()))
     assert cm.get_active_config().name == 'active-config'
@@ -120,10 +121,10 @@ def test_anthropic_catalog_uses_sdk_not_bearer_http(monkeypatch):
     import model_catalog
 
     class Adapter:
-        def __init__(self, api_key, base_url, timeout=20):
+        def __init__(self, api_key, base_url, timeout=30):
             assert api_key == 'claude-key'
             assert base_url == 'https://api.anthropic.com'
-            assert timeout == 20
+            assert timeout == 30
 
         def list_models(self):
             return ['claude-opus-5-5', 'claude-sonnet-5-5']
@@ -195,7 +196,7 @@ def test_connection_masked_key_uses_saved_endpoint(monkeypatch, tmp_path):
     req = configs_api.ConfigIn(
         name='qwen', provider='openrouter',
         api_base='https://attacker.example/v1', model='qwen3.8-flash',
-        api_key='***')
+        api_key='***', max_context=131072, max_tokens=8192)
     result = asyncio.run(configs_api.test_config(req, State()))
     assert result['success'] is True
     assert captured['api_base'] == 'https://dashscope.aliyuncs.com/compatible-mode/v1'

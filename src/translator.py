@@ -9,7 +9,24 @@ import difflib
 from dataclasses import dataclass
 from typing import List, Optional, Dict, Any, Callable
 
-from llm_client import LLMClient, FatalAPIError  # noqa: F401  (FatalAPIError 供旧路径 import)
+from llm_client import (
+    ContextLengthError, FatalAPIError, LLMClient, OutputTruncatedError,
+    RequestCancelledError, RetryExhaustedError, StreamInterruptedError,
+)
+
+
+class BatchSplitRequired(Exception):
+    """上下文超限、输出截断或整批结构损坏，需要保留已验证条目并对余项二分拆批。"""
+
+    def __init__(self, message: str, *, salvaged: Optional[Dict[int, str]] = None,
+                 terms: Optional[List[dict]] = None, truncated: bool = False,
+                 usage: Optional[dict] = None, can_split_remaining: bool = True):
+        self.salvaged = salvaged or {}
+        self.terms = terms or []
+        self.truncated = truncated
+        self.usage = usage or {}
+        self.can_split_remaining = can_split_remaining
+        super().__init__(message)  # noqa: F401  (FatalAPIError 供旧路径 import)
 import markup_check
 from services.name_template import validate_result
 import prompt_store
@@ -44,11 +61,14 @@ class TranslationConfig:
     model: str = "gpt-3.5-turbo"
     # 温度：None=不发参数（跟随模型默认，请求体省略 temperature）
     temperature: Optional[float] = None
-    # None=不发 max_tokens（跟随模型默认上限，避免截断输出）
+    # 单次最大输出（整数 Token）
     max_tokens: Optional[int] = None
+    # 模型上下文窗口（整数 Token）
+    max_context: Optional[int] = None
     context_lines: int = 3
     timeout: int = 600
     thinking: str = 'default'  # default/enabled/disabled，见 ModelConfig.thinking
+    config_name: str = ''      # 模型配置名称（缓存键、统计与诊断分桶）
 
 
 def _strip_speaker_prefix(text: str, character: str) -> str:
@@ -149,31 +169,35 @@ class AITranslator:
         self.config = config
         self._llm.update_config(config)
 
+    @property
+    def last_response_meta(self) -> dict:
+        return getattr(self._llm, 'last_response_meta', {}) or {}
+
     def chat_completion(self, messages: list, temperature: Optional[float] = None,
                         max_tokens: int = None, tools: list = None,
                         tool_choice=None, return_message: bool = False,
-                        task_type: str = ''):
+                        task_type: str = '', **kwargs):
         """公开的底层 LLM 调用接口（temperature/max_tokens 缺省取 config）"""
-        return self._llm.chat_completion(
-            messages=messages, temperature=temperature, max_tokens=max_tokens,
-            tools=tools, tool_choice=tool_choice,
-            return_message=return_message, task_type=task_type)
-
-    def _call_api(self, messages: list, temperature: Optional[float],
-                  max_tokens: int,
-                  tools: list = None, tool_choice: dict = None,
-                  return_message: bool = False, task_type: str = ''):
-        """兼容旧签名，委托给 LLMClient.chat_completion；
-        顺带累计 prompt 缓存命中（缓存优化效果的可观测指标）"""
         result = self._llm.chat_completion(
             messages=messages, temperature=temperature, max_tokens=max_tokens,
             tools=tools, tool_choice=tool_choice,
-            return_message=return_message, task_type=task_type)
+            return_message=return_message, task_type=task_type, **kwargs)
         info = getattr(self._llm, 'last_cache_info', None)
         if info:
             self.cache_hit_total += info[0]
             self.cache_prompt_total += info[1]
         return result
+
+    def _call_api(self, messages: list, temperature: Optional[float],
+                  max_tokens: int,
+                  tools: list = None, tool_choice: dict = None,
+                  return_message: bool = False, task_type: str = '', **kwargs):
+        """兼容旧签名，委托给 LLMClient.chat_completion；
+        顺带累计 prompt 缓存命中（缓存优化效果的可观测指标）"""
+        return self.chat_completion(
+            messages=messages, temperature=temperature, max_tokens=max_tokens,
+            tools=tools, tool_choice=tool_choice,
+            return_message=return_message, task_type=task_type, **kwargs)
 
     def cache_stats_delta(self, before: tuple) -> tuple:
         """(hit, total) 自 before 以来的增量（任务/批次命中率日志用）"""
@@ -344,6 +368,9 @@ class AITranslator:
                      character_dict: Dict[str, str] = None,
                      style_guide: str = "",
                      characters_text: str = "",
+                     context_before: List[dict] = None,
+                     context_after: List[dict] = None,
+                     context_hint: str = "",
                      debug: bool = False) -> tuple[str, list[dict]]:
         """翻译UI文字，返回 (译文, 术语列表)"""
         if not self.client:
@@ -358,7 +385,9 @@ class AITranslator:
 
         system_prompt = build_ui_system_prompt(glossary_text, style_guide=style_guide,
                                                characters_text=characters_text)
-        user_prompt = build_ui_user_prompt(text)
+        user_prompt = build_ui_user_prompt(
+            text, context_before=context_before, context_after=context_after,
+            context_hint=context_hint)
 
         raw = self._call_api(
             messages=[
@@ -557,6 +586,14 @@ class AITranslator:
         send_map = None             # 重试时：子集索引 -> 原批索引
         current_user_prompt = user_prompt
         current_tools = tools
+        last_usage: dict = {}
+        hit_truncation = False
+        def _clean_salvaged() -> Dict[int, str]:
+            return {
+                idx: _strip_speaker_prefix(text, items[idx].get('character', ''))
+                for idx, text in merged.items()
+            }
+
         for attempt in range(1, self.MAX_RETRIES + 1):
             try:
                 message = self._call_api(
@@ -573,7 +610,84 @@ class AITranslator:
                     return_message=True,
                     task_type=content_type,
                 )
-            except FatalAPIError:
+            except RequestCancelledError as exc:
+                if merged:
+                    salvaged = _clean_salvaged()
+                    remaining_indices = [idx for idx in range(n) if idx not in salvaged]
+                    raise RequestCancelledError(
+                        str(exc),
+                        salvaged=salvaged,
+                        terms=terms_all,
+                        remaining_indices=remaining_indices,
+                    ) from exc
+                raise
+            except StreamInterruptedError as exc:
+                if merged:
+                    salvaged = _clean_salvaged()
+                    remaining_indices = [idx for idx in range(n) if idx not in salvaged]
+                    raise StreamInterruptedError(
+                        str(exc),
+                        partial_received=True,
+                        server_state_unknown=exc.server_state_unknown,
+                        phase=exc.phase,
+                        partial_message=exc.partial_message,
+                        salvaged=salvaged,
+                        terms=terms_all,
+                        remaining_indices=remaining_indices,
+                    ) from exc
+                raise
+            except ContextLengthError as exc:
+                if len(send_items) > 1 or merged:
+                    raise BatchSplitRequired(
+                        str(exc), salvaged=_clean_salvaged(), terms=terms_all,
+                        truncated=False, usage=last_usage,
+                        can_split_remaining=(len(send_items) > 1),
+                    ) from exc
+                raise
+            except OutputTruncatedError as exc:
+                hit_truncation = True
+                if exc.usage:
+                    last_usage = exc.usage
+                # 截断时先尝试抢救可完整解析且通过校验的条目，残缺 JSON 绝不入库
+                if exc.partial_message is not None:
+                    placed, terms, _, _ = self._parse_tool_response(
+                        exc.partial_message, send_items)
+                    if send_map is not None:
+                        placed = {send_map[k]: v for k, v in placed.items()}
+                    merged.update(placed)
+                    for t in terms:
+                        if t['en_term'] not in seen_terms:
+                            seen_terms.add(t['en_term'])
+                            terms_all.append(t)
+                remaining_cnt = n - len(merged)
+                if remaining_cnt == 0:
+                    # 所有条目均已完整解析并通过校验，即使服务商返回 length 也不丢弃有效结果
+                    break
+                if merged or remaining_cnt > 1 or len(send_items) > 1:
+                    raise BatchSplitRequired(
+                        str(exc), salvaged=_clean_salvaged(), terms=terms_all,
+                        truncated=True, usage=last_usage,
+                        can_split_remaining=(remaining_cnt > 1 or len(send_items) > 1),
+                    ) from exc
+                raise
+            except FatalAPIError as exc:
+                if merged:
+                    exc.salvaged = _clean_salvaged()
+                    exc.terms = list(terms_all)
+                raise
+            except RetryExhaustedError as exc:
+                if merged:
+                    salvaged = _clean_salvaged()
+                    remaining_indices = [idx for idx in range(n) if idx not in salvaged]
+                    raise RetryExhaustedError(
+                        str(exc),
+                        attempts=exc.attempts,
+                        reason=exc.reason,
+                        retry_reasons=exc.retry_reasons,
+                        salvaged=salvaged,
+                        terms=terms_all,
+                        remaining_indices=remaining_indices,
+                    ) from exc
                 raise
             except Exception as exc:
                 if not merged:
@@ -583,6 +697,13 @@ class AITranslator:
                     if idx not in merged:
                         suspicious_all[idx] = f'补译请求失败: {exc}'
                 break
+
+            meta = getattr(self, 'last_response_meta', {}) or {}
+            if meta.get('usage'):
+                last_usage = meta['usage']
+            if meta.get('finish_reason') == 'length':
+                hit_truncation = True
+
             placed, terms, suspicious, rejected = self._parse_tool_response(
                 message, send_items)
             if send_map is not None:
@@ -599,9 +720,26 @@ class AITranslator:
                 if t['en_term'] not in seen_terms:
                     seen_terms.add(t['en_term'])
                     terms_all.append(t)
+
+            # 整批发生输出截断且仍有未译出条目：直接触发拆批而非按原大小硬撞
+            if hit_truncation and len(merged) < n and len(send_items) > 1:
+                raise BatchSplitRequired(
+                    '模型输出达到最大长度被截断，需拆分余项重试',
+                    salvaged=_clean_salvaged(), terms=terms_all,
+                    truncated=True, usage=last_usage,
+                    can_split_remaining=True,
+                )
+
             if len(merged) == n:
                 break
             if attempt < self.MAX_RETRIES:
+                # 若整批首轮颗粒无收（结构完全损坏且 >1 条），立即交上层二分拆批
+                if attempt == 1 and not placed and not rejected and len(send_items) > 1:
+                    raise BatchSplitRequired(
+                        '整批返回结构无效，未解析出任何有效译文，将拆分批次重试',
+                        salvaged=merged, terms=terms_all,
+                        truncated=hit_truncation, usage=last_usage,
+                    )
                 # 未译出/存疑的条目带纠正指令重试：把失败原因写进该条
                 # hint（贴着原文展示），比整批盲目重发更容易译对
                 failing = [i for i in range(n) if i not in merged]
@@ -628,6 +766,13 @@ class AITranslator:
         # 兜底：剥掉模型误抄进译文开头的说话人标记（[角色]/【角色】/角色:）
         for idx, text in merged.items():
             merged[idx] = _strip_speaker_prefix(text, items[idx].get('character', ''))
+
+        self.last_batch_telemetry = {
+            'sent': n,
+            'missing': n - len(merged),
+            'truncated': hit_truncation,
+            'usage': last_usage,
+        }
 
         fail_reasons = {i: suspicious_all.get(i, '模型未返回该句译文')
                         for i in range(n) if i not in merged}

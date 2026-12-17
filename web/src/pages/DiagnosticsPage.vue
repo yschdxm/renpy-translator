@@ -6,7 +6,7 @@
  * token 用量、耗时、请求/响应；消息按 role 展示，JSON 可切原始视图。
  * 跟随尾部：跑批期间自动刷到最新并选中最新一条，手动选中旧记录后暂停跟随。
  */
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   NButton, NEmpty, NSelect, NSpace, NSwitch, NTag, NText, NTooltip,
   useMessage,
@@ -36,6 +36,15 @@ interface ApiLogEntry {
     [k: string]: unknown
   }
   response: Record<string, unknown>
+  meta?: {
+    stage?: string
+    batch_size?: number
+    ttfb_ms?: number
+    tool_rounds?: number
+    retry_reason?: string
+    finish_reason?: string
+    streamed?: boolean
+  }
 }
 
 const message = useMessage()
@@ -54,7 +63,8 @@ let timer: number | null = null
 
 const TASK_LABELS: Record<string, string> = {
   name: '人名翻译', name_analysis: '人物分析', ui: '字符串翻译',
-  dialogue: '对话翻译', analysis: '分析', screener: '内嵌预筛',
+  dialogue: '对话翻译', analysis: '分析', screener: '内嵌提取审查',
+  name_review: '人名关联审查',
   graph: '关系图谱', scene: '场景摘要', export_fix: '导出修复',
   style_guide: '风格指南', test: '连接测试',
 }
@@ -77,9 +87,11 @@ const listRows = computed(() => [...filtered.value].reverse())
 async function refresh(selectNewest = false) {
   loading.value = true
   try {
+    const qs = new URLSearchParams({ limit: '200' })
+    if (taskFilter.value) qs.set('task_type', taskFilter.value)
     const data = await api.get<{
       entries: ApiLogEntry[]; enabled: boolean; env_forced: boolean
-    }>('/api/logs/api?limit=200', AbortSignal.timeout(15000))
+    }>(`/api/logs/api?${qs.toString()}`, AbortSignal.timeout(15000))
     entries.value = data.entries
     enabled.value = data.enabled
     envForced.value = data.env_forced
@@ -97,6 +109,8 @@ async function refresh(selectNewest = false) {
     loading.value = false
   }
 }
+
+watch(taskFilter, () => { void refresh(false) })
 
 function select(e: ApiLogEntry) {
   selectedId.value = e.id
@@ -312,6 +326,11 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
           {{ selected.ts }} · {{ selected.model || selected.request?.model || '—' }}
           · {{ fmtDur(selected.duration_ms) }} · 尝试 {{ selected.attempt }} 次
           · {{ usageSummary(selected.usage) }}
+          <template v-if="selected.meta?.stage"> · 阶段 {{ selected.meta.stage }}</template>
+          <template v-if="selected.meta?.batch_size != null"> · 批量 {{ selected.meta.batch_size }}</template>
+          <template v-if="selected.meta?.ttfb_ms != null"> · 首包 {{ fmtDur(selected.meta.ttfb_ms) }}</template>
+          <template v-if="selected.meta?.tool_rounds != null"> · 工具轮 {{ selected.meta.tool_rounds }}</template>
+          <template v-if="selected.meta?.retry_reason"> · 重试：{{ selected.meta.retry_reason }}</template>
           <template v-if="!selected.ok"> · {{ selected.error }}</template>
         </n-text>
 

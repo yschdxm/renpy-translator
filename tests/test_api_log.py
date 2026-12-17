@@ -156,11 +156,13 @@ def test_success_logs_meta_and_omits_max_tokens():
 
 
 def test_retry_exhaustion_logs_failure(monkeypatch):
+    import httpx
     import openai
     from llm_client import time as llm_time
     monkeypatch.setattr(llm_time, 'sleep', lambda _s: None)
     logged = []
     err = openai.APIConnectionError(request=None)
+    err.__cause__ = httpx.ConnectError('connection refused')
     comp = _FakeCompletions(error=err)
     c = _client(lambda *a: logged.append(a), comp)
     with pytest.raises(Exception, match='API 调用失败'):

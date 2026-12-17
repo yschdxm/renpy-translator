@@ -26,7 +26,7 @@ interface ProviderDefaultsForm {
   name: string
   api_base: string
   model: string
-  max_context: number
+  max_context?: number | null
   thinking: string
 }
 
@@ -36,14 +36,13 @@ const THINKING_LABELS: Record<string, string> = {
   disabled: '关闭',
 }
 
-/** 只在用户主动选择服务商时调用；编辑旧配置不得用它覆盖用户值。 */
+/** 只在用户主动选择服务商时调用；不按模型名猜测容量，编辑旧配置不得覆盖配置名称。 */
 export function applyProviderDefaults(
   form: ProviderDefaultsForm, preset: ProviderPreset, preserveName = false,
 ): void {
   if (!preserveName) form.name = preset.name
   form.api_base = preset.api_base
   form.model = preset.models[0]?.id ?? ''
-  form.max_context = preset.models[0]?.max_context ?? 32
   form.thinking = 'default'
 }
 

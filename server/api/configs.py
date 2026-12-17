@@ -23,12 +23,13 @@ class ConfigIn(BaseModel):
     provider: str = ''
     model: str = 'gpt-3.5-turbo'
     temperature: Optional[float] = None  # None=不发参数（跟随模型默认）
-    max_tokens: Optional[int] = None  # None=不发参数（跟随模型默认上限，避免截断输出）
-    context_lines: int = 3
-    timeout: int = 600
-    max_context: int = 128
-    batch_lines: int = 100
+    max_tokens: Optional[int] = None     # 单次最大输出（整数 Token，必填）
+    max_context: Optional[int] = None    # 上下文窗口（整数 Token，必填）
     thinking: str = 'default'  # default/enabled/disabled
+    # 兼容旧客户端字段（仅兼容读取，不再控制运行）
+    context_lines: Optional[int] = None
+    timeout: Optional[int] = None
+    batch_lines: Optional[int] = None
 
 
 class ModelListIn(BaseModel):
@@ -42,13 +43,13 @@ _THINKING_VALUES = ('default', 'enabled', 'disabled')
 
 
 def _validate(req: 'ConfigIn'):
-    # 默认不设上限（留空=不发 max_tokens，跟随模型默认）：小值会截断输出；
-    # 显式设置时只拦无意义的非正值
-    if req.max_tokens is not None and req.max_tokens < 1:
-        raise ApiError(400, 'BAD_MAX_TOKENS', 'max_tokens 必须为正整数（留空为不设上限）')
-    if req.max_context < 1 or req.batch_lines < 1 or req.timeout < 1 or req.context_lines < 0:
-        raise ApiError(400, 'BAD_LIMITS',
-                       '上下文窗口、每批句数和超时必须为正整数，上下文行数不能为负数')
+    from config_manager import validate_model_capacity
+    try:
+        validate_model_capacity(
+            req.max_context, req.max_tokens,
+            provider=req.provider, api_base=req.api_base)
+    except ValueError as e:
+        raise ApiError(400, 'BAD_CAPACITY', str(e)) from e
     if req.thinking not in _THINKING_VALUES:
         raise ApiError(400, 'BAD_THINKING',
                        '思考模式仅支持：模型默认、开启、关闭')
@@ -57,24 +58,34 @@ def _validate(req: 'ConfigIn'):
 
 
 def _mask(cfg, active_name: str = '') -> dict:
+    from config_manager import check_model_config_ready
     d = asdict(cfg)
     preset = resolve_provider(d.get('provider', ''), d['api_base'])
     d['provider'] = preset['id'] if preset else 'custom'
     d['api_key'] = '***' if cfg.api_key else ''
     d['is_active'] = cfg.name == active_name
+    ok, err = check_model_config_ready(cfg)
+    d['capacity_valid'] = ok
+    d['capacity_error'] = err
     return d
 
 
-def _to_model_config(req: ConfigIn):
+def _to_model_config(req: ConfigIn, old_cfg=None):
     from config_manager import ModelConfig
     preset = resolve_provider(req.provider, req.api_base)
+    # 保留旧配置中的 context_lines 供未打开项目做一次性迁移
+    legacy_cl = req.context_lines
+    if legacy_cl is None and old_cfg is not None:
+        legacy_cl = getattr(old_cfg, 'context_lines', None)
     return ModelConfig(
         name=req.name.strip(), api_base=req.api_base, api_key=req.api_key,
         provider=preset['id'] if preset else 'custom',
         model=req.model, temperature=req.temperature,
-        max_tokens=req.max_tokens, context_lines=req.context_lines,
-        timeout=req.timeout, max_context=req.max_context,
-        batch_lines=req.batch_lines, thinking=req.thinking,
+        max_tokens=req.max_tokens, max_context=req.max_context,
+        thinking=req.thinking,
+        context_lines=legacy_cl,
+        timeout=req.timeout if req.timeout is not None else getattr(old_cfg, 'timeout', None),
+        batch_lines=req.batch_lines if req.batch_lines is not None else getattr(old_cfg, 'batch_lines', None),
     )
 
 
@@ -154,11 +165,13 @@ async def update_config(name: str, req: ConfigIn,
     _validate(req)
     if req.name.strip() != name:
         raise ApiError(400, 'RENAME_NOT_ALLOWED', '配置名称不能修改')
-    cfg = _to_model_config(req)
+    old = await state.run_sync(state.config_manager.get_config_by_name, name)
+    if not old:
+        raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
+    cfg = _to_model_config(req, old_cfg=old)
     if req.api_key == '***':
         # 掩码原样提交 = 未修改，保留旧 key
-        old = await state.run_sync(state.config_manager.get_config_by_name, name)
-        cfg.api_key = old.api_key if old else ''
+        cfg.api_key = old.api_key
     ok = await state.run_sync(state.config_manager.update_config, name, cfg)
     if not ok:
         raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
@@ -172,6 +185,7 @@ async def delete_config(name: str, state: AppState = Depends(get_state)):
     ok = await state.run_sync(state.config_manager.delete_config, name)
     if not ok:
         raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
+    await state.run_sync(state.refresh_translator)
     return {'ok': True}
 
 
@@ -193,9 +207,8 @@ async def test_config(req: ConfigIn, state: AppState = Depends(get_state)):
     translator = AITranslator(TranslationConfig(
         api_base=api_base, api_key=api_key, model=req.model,
         provider=provider, temperature=req.temperature,
-        max_tokens=req.max_tokens,
-        context_lines=req.context_lines, timeout=req.timeout,
-        thinking=req.thinking,
+        max_tokens=req.max_tokens, max_context=req.max_context,
+        thinking=req.thinking, config_name=req.name.strip(),
     ))
     # 连接测试同样进轨迹面板（此前是唯一漏挂回调的 LLM 路径）
     translator.api_log_callback = state._on_api_log

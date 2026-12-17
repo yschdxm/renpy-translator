@@ -15,7 +15,8 @@ from pathlib import Path
 
 _API_TYPE_LABELS = {
     'name': '人名翻译', 'name_analysis': '人物分析', 'ui': '字符串翻译',
-    'dialogue': '对话翻译', 'analysis': '分析', 'screener': '内嵌预筛',
+    'dialogue': '对话翻译', 'analysis': '分析', 'screener': '内嵌提取审查',
+    'name_review': '人名关联审查',
     'graph': '关系图谱', 'scene': '场景摘要', 'export_fix': '导出修复',
     'style_guide': '风格指南', 'test': '连接测试',
 }
@@ -122,7 +123,7 @@ class AppState:
             self.app_db.set_setting('setup_origin', 'existing' if existing else 'new')
         self.bus = EventBus()
         self.jobs = JobRegistry(self.app_db, self.bus)
-        self.config_manager = ConfigManager()
+        self.config_manager = ConfigManager(str(self.root / 'config'))
         self._load_global_prompts()
         self.project_manager = ProjectManager()
         self.sdk_manager = SDKManager()
@@ -194,6 +195,38 @@ class AppState:
 
         self._sched_task = asyncio.get_event_loop().create_task(_schedule_loop())
 
+    def _build_translation_config(self, cfg):
+        from translator import TranslationConfig
+        return TranslationConfig(
+            api_base=cfg.api_base, api_key=cfg.api_key,
+            model=cfg.model, provider=getattr(cfg, 'provider', ''),
+            temperature=cfg.temperature,
+            max_tokens=cfg.max_tokens,
+            max_context=getattr(cfg, 'max_context', None),
+            thinking=getattr(cfg, 'thinking', 'default'),
+            config_name=getattr(cfg, 'name', ''),
+        )
+
+    def require_model_ready(self, db=None):
+        """校验当前模型配置是否具备合法的上下文窗口与最大输出长度。"""
+        from config_manager import check_model_config_ready
+        from .errors import ApiError
+        cfg = self._current_model_config(db)
+        if cfg is None:
+            raise ApiError(409, 'NO_TRANSLATOR', '请先配置并激活模型')
+        ok, err = check_model_config_ready(cfg)
+        if not ok:
+            raise ApiError(400, 'MODEL_CONFIG_INCOMPLETE', err)
+        return cfg
+
+    def build_frozen_translator(self, cfg=None):
+        """为即将启动的后台任务冻结独立的翻译器快照，任务运行期间切换模型配置不影响在途请求。"""
+        from translator import AITranslator
+        cfg = cfg or self.require_model_ready()
+        translator = AITranslator(self._build_translation_config(cfg))
+        translator.api_log_callback = self._on_api_log
+        return translator, cfg
+
     def project_runtime(self, name: str):
         """为指定项目构建独立执行上下文（定时任务用）。
 
@@ -207,22 +240,17 @@ class AppState:
             return None
         translator = None
         tsvc = None
-        cfg = self._current_model_config()
+        cfg = self._current_model_config(db)
+        self._migrate_project_context_lines(db, cfg)
         if cfg:
-            from translator import AITranslator, TranslationConfig
-            translator = AITranslator(TranslationConfig(
-                api_base=cfg.api_base, api_key=cfg.api_key,
-                model=cfg.model, provider=getattr(cfg, 'provider', ''),
-            temperature=cfg.temperature,
-                max_tokens=cfg.max_tokens, context_lines=cfg.context_lines,
-                timeout=cfg.timeout,
-                thinking=getattr(cfg, 'thinking', 'default')))
+            from translator import AITranslator
+            translator = AITranslator(self._build_translation_config(cfg))
+            translator.api_log_callback = self._on_api_log
             from translation_service import TranslationService
             tsvc = TranslationService(
                 translator=translator, db=db, logger=self.logger,
-                max_context_k=getattr(cfg, 'max_context', 8),
-                max_tokens=getattr(cfg, 'max_tokens', None),
-                batch_lines=getattr(cfg, 'batch_lines', 100))
+                max_context_tokens=getattr(cfg, 'max_context', None),
+                max_tokens=getattr(cfg, 'max_tokens', None))
             tsvc.config_provider = self._make_config_provider()
         return ProjectRuntime(self, name, db, translator, tsvc)
 
@@ -324,18 +352,24 @@ class AppState:
             self.translation_service.close()
             self.translation_service = None
 
-    def get_name_service(self, max_context_k: int = 8):
+    def get_name_service(self, max_context_k: int = None,
+                         max_context_tokens: int = None):
         """人名翻译服务（随项目会话缓存复用，hooks 由调用方接）
 
         服务内部持有 ThreadPoolExecutor，每次新建而不 shutdown 会泄漏线程，
-        因此按 (db, translator, translation_service, max_context_k) 缓存复用；
+        因此按 (db, translator, translation_service, max_context_tokens) 缓存复用；
         项目切换/模型配置变化导致任一依赖变更时，关闭旧实例线程池后重建。
         """
         from .errors import ApiError
         if not self.translation_service or not self.translator:
             raise ApiError(409, 'NO_TRANSLATOR', '请先配置翻译器（模型配置）')
+        tokens = (
+            int(max_context_tokens) if max_context_tokens is not None
+            else (int(max_context_k) * 1024 if max_context_k is not None
+                  else getattr(getattr(self.translator, 'config', None), 'max_context', None) or 8192)
+        )
         key = (id(self.db), id(self.translator),
-               id(self.translation_service), max_context_k)
+               id(self.translation_service), tokens)
         if self.name_service is not None and self._name_service_key == key:
             return self.name_service
         # 依赖变化：释放旧实例线程池后重建
@@ -345,7 +379,7 @@ class AppState:
         self.name_service = NameTranslationService(
             db=self.db, translator=self.translator,
             translation_service=self.translation_service,
-            logger=self.logger, max_context_k=max_context_k)
+            logger=self.logger, max_context_tokens=tokens)
         self._name_service_key = key
         return self.name_service
 
@@ -402,31 +436,23 @@ class AppState:
         db = await loop.run_in_executor(
             None, self.project_manager.open_project, name)
 
-        from translator import AITranslator, TranslationConfig
+        from translator import AITranslator
         from translation_service import TranslationService
         translator = None
-        max_context_k, max_tokens, batch_lines = 8, None, 100
+        max_context_tokens, max_tokens = None, None
         cfg = await loop.run_in_executor(None, self._current_model_config, db)
+        await loop.run_in_executor(None, self._migrate_project_context_lines, db, cfg)
         if cfg:
-            translator = AITranslator(TranslationConfig(
-                api_base=cfg.api_base, api_key=cfg.api_key,
-                model=cfg.model, provider=getattr(cfg, 'provider', ''),
-            temperature=cfg.temperature,
-                max_tokens=cfg.max_tokens,
-                context_lines=cfg.context_lines, timeout=cfg.timeout,
-                thinking=getattr(cfg, 'thinking', 'default'),
-            ))
+            translator = AITranslator(self._build_translation_config(cfg))
             translator.api_log_callback = self._on_api_log
-            max_context_k = getattr(cfg, 'max_context', 8)
+            max_context_tokens = getattr(cfg, 'max_context', None)
             max_tokens = getattr(cfg, 'max_tokens', None)
-            batch_lines = getattr(cfg, 'batch_lines', 100)
 
         service = None
         if translator:
             service = TranslationService(
                 translator=translator, db=db, logger=self.logger,
-                max_context_k=max_context_k, max_tokens=max_tokens,
-                batch_lines=batch_lines,
+                max_context_tokens=max_context_tokens, max_tokens=max_tokens,
             )
             service.config_provider = self._make_config_provider()
 
@@ -438,6 +464,37 @@ class AppState:
         await loop.run_in_executor(
             None, self.app_db.set_setting, 'current_project', name)
         self.logger.info(f'已打开项目: {name}')
+
+    def _migrate_project_context_lines(self, db, cfg=None):
+        """旧项目首次打开时，从关联模型配置一次性迁移参考条数到 project_meta['translate_options']。
+
+        - 若项目 translate_options 已包含显式 context_lines，优先保留已有项目值；
+        - 否则优先取项目旧关联模型（model_config_name），再退回当前激活模型的旧 context_lines
+          （保留显式 0）；无可用来源时取默认 3。
+        """
+        if not db:
+            return
+        try:
+            raw = db.get_meta('translate_options')
+            from translate_options import (
+                DEFAULT_CONTEXT_LINES, has_explicit_context_lines, parse_options)
+            if has_explicit_context_lines(raw):
+                return
+            source_cl = None
+            legacy_name = db.get_meta('model_config_name')
+            if legacy_name:
+                legacy_cfg = self.config_manager.get_config_by_name(legacy_name)
+                if legacy_cfg is not None and type(getattr(legacy_cfg, 'context_lines', None)) is int:
+                    source_cl = legacy_cfg.context_lines
+            if source_cl is None and cfg is not None and type(getattr(cfg, 'context_lines', None)) is int:
+                source_cl = cfg.context_lines
+            if source_cl is None or source_cl < 0:
+                source_cl = DEFAULT_CONTEXT_LINES
+            opts = parse_options(raw)
+            opts.context_lines = source_cl
+            db.set_meta('translate_options', opts.to_json())
+        except Exception:
+            pass
 
     def _current_model_config(self, db=None):
         """当前生效的模型配置：全局激活的配置优先；
@@ -451,48 +508,36 @@ class AppState:
                 if legacy else None)
 
     def _make_config_provider(self):
-        """每次批量翻译前重读模型配置，配置保存后立即生效"""
+        """每次批量翻译前重读模型配置，返回 (max_context_tokens, max_tokens)"""
         def config_provider():
             mc = self._current_model_config()
             if not mc:
                 return None
-            return (getattr(mc, 'max_context', 8),
-                    getattr(mc, 'max_tokens', None),
-                    getattr(mc, 'batch_lines', 100))
+            return (getattr(mc, 'max_context', None),
+                    getattr(mc, 'max_tokens', None))
         return config_provider
 
     def refresh_translator(self):
-        """模型配置保存后刷新当前会话的翻译器（同步方法，经 run_sync 调用）
-
-        翻译器只在打开项目时构建一次；api_key/api_base/model 变更后若不刷新，
-        运行中的会话仍持旧 key 调用 LLM（表现为配置已保存但调用失败）。
-        已有翻译器时原地更新（不打断进行中的批量任务），没有时现建。
-        """
+        """模型配置保存/激活/删除后刷新当前会话的翻译器（同步方法，经 run_sync 调用）"""
         if not self.db:
             return
         cfg = self._current_model_config()
         if not cfg:
-            return  # 未激活模型配置：保留现状，翻译时会有明确报错
+            self._close_session_services()
+            self.translator = None
+            return
 
-        from translator import AITranslator, TranslationConfig
-        tconf = TranslationConfig(
-            api_base=cfg.api_base, api_key=cfg.api_key,
-            model=cfg.model, provider=getattr(cfg, 'provider', ''),
-            temperature=cfg.temperature,
-            max_tokens=cfg.max_tokens,
-            context_lines=cfg.context_lines, timeout=cfg.timeout,
-            thinking=getattr(cfg, 'thinking', 'default'),
-        )
-        max_context_k = getattr(cfg, 'max_context', 8)
+        from translator import AITranslator
+        tconf = self._build_translation_config(cfg)
+        max_context_tokens = getattr(cfg, 'max_context', None)
         max_tokens = getattr(cfg, 'max_tokens', None)
-        batch_lines = getattr(cfg, 'batch_lines', 100)
 
         if self.translator is not None:
             self.translator.update_config(tconf)
             if self.translation_service is not None:
-                self.translation_service.max_context_k = max_context_k
-                self.translation_service.max_tokens = max_tokens
-                self.translation_service.batch_lines = batch_lines
+                self.translation_service.set_model_config(
+                    max_context_tokens=max_context_tokens,
+                    max_tokens=max_tokens)
             return
 
         # 打开项目时未配置模型（或配置当时无效）：现在补齐翻译器与服务
@@ -501,8 +546,7 @@ class AppState:
         translator.api_log_callback = self._on_api_log
         service = TranslationService(
             translator=translator, db=self.db, logger=self.logger,
-            max_context_k=max_context_k, max_tokens=max_tokens,
-            batch_lines=batch_lines,
+            max_context_tokens=max_context_tokens, max_tokens=max_tokens,
         )
         service.config_provider = self._make_config_provider()
         self.translator = translator
@@ -524,8 +568,13 @@ class AppState:
             None, self.app_db.set_setting, 'current_project', '')
 
     async def run_sync(self, fn, *args, **kwargs):
-        """阻塞函数放默认 executor 执行的通用桥（不持 db_lock）"""
+        """阻塞函数放默认 executor 执行的通用桥（不持 db_lock，显式透传请求上下文）"""
+        from llm_client import get_request_context, run_with_request_context
         loop = asyncio.get_running_loop()
+        ctx = get_request_context()
+        if ctx:
+            return await loop.run_in_executor(
+                None, partial(run_with_request_context, ctx, fn, *args, **kwargs))
         return await loop.run_in_executor(
             None, partial(fn, *args, **kwargs))
 
@@ -622,7 +671,7 @@ class AppState:
         self.app_db = AppDatabase(new_home / 'data' / 'app.db')
         # JobRegistry 内部缓存了 app_db 引用，重建后需同步刷新
         self.jobs.app_db = self.app_db
-        self.config_manager = ConfigManager()
+        self.config_manager = ConfigManager(str(self.root / 'config'))
         self._load_global_prompts()
         self.project_manager = ProjectManager()
         # 临时目录随数据根迁移
@@ -728,6 +777,13 @@ class AppState:
 
         with self._api_log_lock:
             self._api_log_seq += 1
+            extra_meta = {
+                k: meta[k] for k in (
+                    'stage', 'batch_size', 'ttfb_ms', 'tool_rounds',
+                    'retry_reason', 'finish_reason', 'streamed', 'request_id',
+                )
+                if k in meta and meta[k] is not None
+            }
             record = {
                 'id': self._api_log_seq,
                 'ts': timestamp,
@@ -740,6 +796,7 @@ class AppState:
                 'usage': usage or {},
                 'request': _api_json_safe(request_body),
                 'response': _api_json_safe(response_body),
+                'meta': extra_meta,
             }
             self.api_log_entries.append(record)
 

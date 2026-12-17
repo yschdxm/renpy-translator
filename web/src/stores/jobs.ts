@@ -2,6 +2,18 @@
 import { defineStore } from 'pinia'
 import { api } from '../api/client'
 
+export interface JobActivity {
+  job_id?: string
+  request_id: string
+  attempt: number
+  seq: number
+  kind: 'waiting' | 'heartbeat' | 'thinking' | 'thinking_summary' | 'thinking_state' | 'content' | 'tool' | 'retry' | 'stage' | 'clear'
+  label: string
+  text: string
+  started_at: number
+  version: number
+}
+
 export interface JobView {
   id: string
   kind: string
@@ -14,10 +26,12 @@ export interface JobView {
   result: Record<string, unknown> | null
   error: string | null
   logs: string[]
+  /** 内存临时态实时 AI 活动（不入库、不回放，终态/取消/切项目时清空） */
+  activity: JobActivity | null
   /** 前端本地状态 */
   dialogOpen: boolean
   sseFailed: boolean
-  /** 已发取消请求、等待任务到检查点（协作式取消，非卡住） */
+  /** 已发取消请求、正在中止请求并停止后续批次 */
   cancelling: boolean
 }
 
@@ -118,6 +132,7 @@ export const useJobsStore = defineStore('jobs', {
           result: initial?.result ?? null,
           error: initial?.error ?? null,
           logs: [],
+          activity: null,
           dialogOpen: false,
           sseFailed: false,
           cancelling: false,
@@ -164,31 +179,66 @@ export const useJobsStore = defineStore('jobs', {
       es.onopen = () => { retryAttempt = 0 }
 
       const onEvent = (kind: string) => (ev: MessageEvent) => {
-        const data = JSON.parse(ev.data)
-        lastSeq = data.seq ?? lastSeq
+        let data: Record<string, unknown>
+        try {
+          data = JSON.parse(ev.data)
+        } catch {
+          return
+        }
+        if (kind === 'activity') {
+          if (TERMINAL.includes(view.status) || view.cancelling) {
+            view.activity = null
+            return
+          }
+          const incoming = data as unknown as JobActivity
+          const cur = view.activity
+          if (incoming.kind === 'clear') {
+            if (!cur || (incoming.version ?? 0) >= (cur.version ?? 0)) {
+              view.activity = null
+            }
+            return
+          }
+          // 丢弃过期版本号或同请求旧 attempt/seq 事件
+          if (cur) {
+            if (typeof incoming.version === 'number' && incoming.version < cur.version) return
+            if (incoming.request_id === cur.request_id) {
+              if (incoming.attempt < cur.attempt) return
+              if (incoming.attempt === cur.attempt && incoming.seq > 0 && incoming.seq <= cur.seq) return
+            }
+          }
+          view.activity = incoming
+          return
+        }
+        lastSeq = (data.seq as number | undefined) ?? lastSeq
         if (kind === 'log') {
-          view.logs.push(data.text)
+          view.logs.push(data.text as string)
           if (view.logs.length > 2000) view.logs.splice(0, 500)
         } else if (kind === 'progress') {
-          view.progress = data.value
-          view.stage = data.text || view.stage
+          view.progress = data.value as number
+          view.stage = (data.text as string) || view.stage
         } else if (kind === 'stage') {
-          view.stage = data.stage
+          view.stage = data.stage as string
         } else if (kind === 'question') {
           view.status = 'waiting_input'
-          view.question = { question_id: data.question_id, type: data.type, payload: data.payload }
+          view.activity = null
+          view.question = {
+            question_id: data.question_id as string,
+            type: data.type as string,
+            payload: data.payload as Record<string, unknown>,
+          }
         } else if (kind === 'answered') {
           view.status = 'running'
           view.question = null
         } else if (kind === 'status') {
-          view.status = data.status
-          if (data.error) view.error = data.detail ? `${data.error}\n${data.detail}` : data.error
-          if (data.result) view.result = data.result
+          view.status = data.status as string
+          view.activity = null
+          if (data.error) view.error = data.detail ? `${data.error}\n${data.detail}` : (data.error as string)
+          if (data.result) view.result = data.result as Record<string, unknown>
           es.close()
           this.channels.delete(jobId)
         }
       }
-      for (const kind of ['log', 'progress', 'stage', 'question', 'answered', 'status']) {
+      for (const kind of ['log', 'progress', 'stage', 'question', 'answered', 'status', 'activity']) {
         es.addEventListener(kind, onEvent(kind))
       }
 
@@ -223,12 +273,22 @@ export const useJobsStore = defineStore('jobs', {
 
     async cancel(jobId: string) {
       const view = this.jobs.get(jobId)
-      if (view) view.cancelling = true
+      if (view) {
+        view.cancelling = true
+        view.activity = null
+      }
       try {
         await api.post(`/api/jobs/${jobId}/cancel`)
       } catch (e) {
         if (view) view.cancelling = false
         throw e
+      }
+    },
+
+    /** 切换项目时清空所有任务视图上的临时活动行 */
+    clearActivities() {
+      for (const j of this.jobs.values()) {
+        j.activity = null
       }
     },
 

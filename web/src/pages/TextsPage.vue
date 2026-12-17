@@ -3,7 +3,7 @@
 import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NCard, NCheckbox, NDataTable, NDropdown, NEmpty, NIcon, NInput, NModal,
+  NButton, NCard, NCheckbox, NDataTable, NDropdown, NEmpty, NIcon, NInput, NInputNumber, NModal,
   NPopconfirm, NRadioButton, NRadioGroup, NSelect, NSpace, NSwitch,
   NText, NTooltip, useDialog, useMessage,
 } from 'naive-ui'
@@ -248,13 +248,22 @@ interface TranslateFlags {
   character_profile: 'full' | 'advice_only' | 'off'
   context: boolean
 }
+interface TranslateOptionsResponse {
+  preset: string
+  flags: TranslateFlags
+  context_lines: number
+}
 const translatePreset = ref('deep')
 const translateFlags = ref<TranslateFlags>({
   term_extract: true, glossary: true, names: true, style_guide: true,
   character_profile: 'full', context: true,
 })
+const contextLines = ref(3)
 const tuneOpen = ref(false)
 const savingOptions = ref(false)
+
+const contextLinesLabel = computed(() => isDialogue.value ? '参考台词数' : '参考文本数')
+const batchLinesLabel = computed(() => isDialogue.value ? '每批句数' : '每批条数')
 
 const presetLabels: Record<string, string> = {
   deep: '深度', light: '轻量', bulk: '纯批量', custom: '自定义',
@@ -280,10 +289,13 @@ const profileOptions = [
 
 async function loadTranslateOptions() {
   try {
-    const data = await api.get<{ preset: string; flags: TranslateFlags }>(
+    const data = await api.get<TranslateOptionsResponse>(
       '/api/current/translate-options')
     translatePreset.value = data.preset
     translateFlags.value = data.flags
+    if (typeof data.context_lines === 'number') {
+      contextLines.value = data.context_lines
+    }
   } catch { /* 无项目/接口失败不挡页面 */ }
 }
 
@@ -291,10 +303,13 @@ async function applyPreset(v: string) {
   if (v === 'custom' || savingOptions.value) return
   savingOptions.value = true
   try {
-    const data = await api.put<{ preset: string; flags: TranslateFlags }>(
+    const data = await api.put<TranslateOptionsResponse>(
       '/api/current/translate-options', { preset: v })
     translatePreset.value = data.preset
     translateFlags.value = data.flags
+    if (typeof data.context_lines === 'number') {
+      contextLines.value = data.context_lines
+    }
     toastOk(message, `翻译模式：${presetLabels[v] || v}`)
   } catch (e) {
     toastError(message, e)
@@ -307,13 +322,37 @@ async function setFlag(key: keyof TranslateFlags, value: boolean | string) {
   if (savingOptions.value) return
   savingOptions.value = true
   try {
-    const data = await api.put<{ preset: string; flags: TranslateFlags }>(
+    const data = await api.put<TranslateOptionsResponse>(
       '/api/current/translate-options', { flags: { [key]: value } })
     translatePreset.value = data.preset
     translateFlags.value = data.flags
+    if (typeof data.context_lines === 'number') {
+      contextLines.value = data.context_lines
+    }
   } catch (e) {
     toastError(message, e)
     await loadTranslateOptions()
+  } finally {
+    savingOptions.value = false
+  }
+}
+
+async function setContextLines(value: number | null) {
+  if (savingOptions.value || value === null) return
+  const next = Math.max(0, Math.trunc(value))
+  const prev = contextLines.value
+  if (next === prev) return
+  contextLines.value = next
+  savingOptions.value = true
+  try {
+    const data = await api.put<TranslateOptionsResponse>(
+      '/api/current/translate-options', { context_lines: next })
+    translatePreset.value = data.preset
+    translateFlags.value = data.flags
+    contextLines.value = data.context_lines
+  } catch (e) {
+    contextLines.value = prev
+    toastError(message, e)
   } finally {
     savingOptions.value = false
   }
@@ -754,6 +793,7 @@ onMounted(() => {
 // 失活解绑监听/清防抖，激活重新注册并后台刷新当前页（查询状态不动）
 onActivated(() => {
   window.addEventListener('keydown', onGlobalKeydown)
+  void loadTranslateOptions()
 })
 onDeactivated(() => {
   embeddedDialogVisible.value = false
@@ -894,21 +934,39 @@ watch(() => [query.filter_mode, query.character], () => {
                     :disabled="savingOptions"
                     @update:value="(v: boolean) => setFlag('style_guide', v)" />
         </n-space>
-        <n-space align="center">
-          <n-text style="font-size: 12px">角色特征</n-text>
-          <n-select
-            :value="translateFlags.character_profile" size="small" style="width: 120px"
-            :options="profileOptions" :disabled="savingOptions"
-            @update:value="(v: string) => setFlag('character_profile', v)"
-          />
+          <n-space align="center">
+            <n-text style="font-size: 12px">角色特征</n-text>
+            <n-select
+              :value="translateFlags.character_profile" size="small" style="width: 120px"
+              :options="profileOptions" :disabled="savingOptions"
+              @update:value="(v: string) => setFlag('character_profile', v)"
+            />
+          </n-space>
         </n-space>
-        <n-space align="center">
-          <n-text style="font-size: 12px">上下文</n-text>
-          <n-switch :value="translateFlags.context" size="small"
-                    :disabled="savingOptions"
-                    @update:value="(v: boolean) => setFlag('context', v)" />
+        <n-space align="center" wrap>
+          <n-space align="center">
+            <n-text style="font-size: 12px">上下文</n-text>
+            <n-switch :value="translateFlags.context" size="small"
+                      :disabled="savingOptions"
+                      @update:value="(v: boolean) => setFlag('context', v)" />
+          </n-space>
+          <n-space align="center">
+            <n-text style="font-size: 12px">{{ contextLinesLabel }}</n-text>
+            <n-input-number
+              :value="contextLines" size="small" style="width: 96px"
+              :min="0" :max="200" :precision="0"
+              :disabled="!translateFlags.context || savingOptions"
+              @update:value="setContextLines"
+            />
+          </n-space>
+          <n-space align="center">
+            <n-text style="font-size: 12px">{{ batchLinesLabel }}</n-text>
+            <n-text depth="3" style="font-size: 12px">自动调整</n-text>
+          </n-space>
         </n-space>
-        </n-space>
+        <n-text depth="3" style="font-size: 12px">
+          单句取前后各最多 {{ contextLines }} 条，批量只取批首前文。可用空间不足时会减少。
+        </n-text>
       </n-space>
     </n-card>
 

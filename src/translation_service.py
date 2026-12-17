@@ -6,12 +6,22 @@
 """
 
 import asyncio
+import time
 from typing import Optional, Callable
 from concurrent.futures import ThreadPoolExecutor
 
+from config_manager import is_independent_output_limit
+from llm_client import (
+    ContextLengthError, OutputTruncatedError, RequestCancelledError,
+    RetryExhaustedError, StreamInterruptedError, get_request_context,
+    run_in_executor_with_context, run_with_request_context,
+)
 from services.name_template import RESERVED, clean_terms, effective, validate_result
-from translator import AITranslator, FatalAPIError
-from token_budget import TokenBudget, count_tokens
+from translator import AITranslator, BatchSplitRequired, FatalAPIError
+from token_budget import (
+    RUNTIME_TRACKER, SingleItemOverflowError, TokenBudget, count_tokens,
+    estimate_messages_tokens, plan_dynamic_batch, trim_context_to_budget,
+)
 from database import ProjectDatabase
 from logger import TranslationLogger
 
@@ -21,17 +31,23 @@ class TranslationService:
 
     def __init__(self, translator: AITranslator, db: ProjectDatabase,
                  logger: TranslationLogger, max_concurrent: int = 5,
-                 max_context_k: int = 8, max_tokens: Optional[int] = None,
-                 batch_lines: int = 100):
+                 max_context_k: Optional[int] = None, max_tokens: Optional[int] = None,
+                 batch_lines: int = 100, max_context_tokens: Optional[int] = None):
         self.translator = translator
         self.db = db
         self.logger = logger
         self.max_concurrent = max_concurrent
-        self.max_context_k = max_context_k
+        if max_context_tokens is not None:
+            self.max_context_tokens = int(max_context_tokens)
+        elif max_context_k is not None:
+            self.max_context_tokens = int(max_context_k) * 1024
+        else:
+            cfg_ctx = getattr(getattr(translator, 'config', None), 'max_context', None)
+            self.max_context_tokens = int(cfg_ctx) if cfg_ctx else 8192
         self.max_tokens = max_tokens
         self.batch_lines = batch_lines
         # 可选：每次批量翻译前拉取最新模型配置的回调
-        # 返回 (max_context_k, max_tokens, batch_lines) 或 None
+        # 返回 (max_context_tokens, max_tokens) 或旧版 3 元组
         self.config_provider: Optional[Callable] = None
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._cancel_event = asyncio.Event()
@@ -39,10 +55,24 @@ class TranslationService:
         self._executor = ThreadPoolExecutor(max_workers=max_concurrent)
         self._closed = False
 
-    def set_model_config(self, max_context_k: int, max_tokens: Optional[int],
-                         batch_lines: int = None):
+    @property
+    def max_context_k(self) -> int:
+        return max(1, self.max_context_tokens // 1024)
+
+    @max_context_k.setter
+    def max_context_k(self, value: int):
+        if value is not None:
+            self.max_context_tokens = int(value) * 1024
+
+    def set_model_config(self, max_context_k: Optional[int] = None,
+                         max_tokens: Optional[int] = None,
+                         batch_lines: Optional[int] = None,
+                         max_context_tokens: Optional[int] = None):
         """设置模型配置"""
-        self.max_context_k = max_context_k
+        if max_context_tokens is not None:
+            self.max_context_tokens = int(max_context_tokens)
+        elif max_context_k is not None:
+            self.max_context_tokens = int(max_context_k) * 1024
         self.max_tokens = max_tokens
         if batch_lines is not None:
             self.batch_lines = batch_lines
@@ -67,13 +97,18 @@ class TranslationService:
                 '翻译服务已关闭（项目切换或服务停止）。请重新启动翻译，'
                 '未翻译条目会自动拾起。')
 
-    def _calc_context_count(self, glossary_text: str = "", character_profile: str = "") -> int:
+    def _calc_context_count(self, glossary_text: str = "", character_profile: str = "",
+                            requested_lines: Optional[int] = None) -> int:
         """根据模型上下文能力和提示词实际大小动态计算上下文行数
 
-        可用 token = 模型上下文窗口 - 已占用部分（模板常量 + 术语表/角色特征实测）
+        优先采用项目级 translate_options.context_lines；可用空间不足时按预算裁减。
         """
-        requested = max(0, self.translator.config.context_lines)
-        return TokenBudget(self.max_context_k * 1024).context_line_count(
+        if requested_lines is None:
+            requested_lines = getattr(self.translator.config, 'context_lines', 3)
+        requested = max(0, int(requested_lines or 0))
+        if requested == 0:
+            return 0
+        return TokenBudget(self.max_context_tokens).context_line_count(
             glossary_tokens=count_tokens(glossary_text),
             profile_tokens=count_tokens(character_profile),
             min_lines=0, max_lines=requested,
@@ -237,7 +272,7 @@ class TranslationService:
         角色资料按候选批次内的不同角色累加，不能给每批扣除全项目角色资料。
         profile_tokens 保留给固定的额外资料；角色映射中的值含段落分隔开销。
         """
-        token_budget = TokenBudget(self.max_context_k * 1024)
+        token_budget = TokenBudget(self.max_context_tokens)
         profiles = profile_tokens_by_character or {}
 
         def source_budget(profile_size):
@@ -282,7 +317,14 @@ class TranslationService:
         if self.config_provider:
             cfg = await loop.run_in_executor(None, self.config_provider)
             if cfg:
-                self.max_context_k, self.max_tokens, self.batch_lines = cfg
+                if len(cfg) == 2:
+                    ctx_tok, self.max_tokens = cfg
+                    if ctx_tok:
+                        self.max_context_tokens = int(ctx_tok)
+                else:
+                    ctx_k, self.max_tokens, self.batch_lines = cfg
+                    if ctx_k:
+                        self.max_context_tokens = int(ctx_k) * 1024
         def prepare():
             opts = self._load_options()
             glossary_tokens = 0
@@ -304,59 +346,192 @@ class TranslationService:
         # 大项目分词与分组也放在线程池，避免准备阶段阻塞 API 事件循环。
         return await loop.run_in_executor(None, prepare)
 
+    # 二分拆批硬边界：防止异常场景无限递归
+    MAX_SPLIT_DEPTH = 4
+    MAX_SPLIT_ATTEMPTS = 8
+
+    def _model_tracker_key(self) -> tuple[str, str]:
+        cfg = getattr(self.translator, 'config', None)
+        name = getattr(cfg, 'config_name', '') or getattr(cfg, 'api_base', '') or 'default'
+        model = getattr(cfg, 'model', '') or 'default'
+        thinking = getattr(cfg, 'thinking', 'default') or 'default'
+        return f'{name}:{model}', thinking
+
+    def _is_independent_output(self) -> bool:
+        cfg = getattr(self.translator, 'config', None)
+        return is_independent_output_limit(
+            getattr(cfg, 'provider', '') or '',
+            getattr(cfg, 'api_base', '') or '',
+        )
+
+    def _estimate_batch_fixed_tokens(self, content_type: str, opts) -> int:
+        from prompts import build_system_prompt, build_ui_system_prompt
+        from translator import _submit_translations_tools
+        style_guide = self._get_style_guide() if opts.style_guide else ''
+        # 粗估静态系统模板 + 风格指南 + 工具 schema（术语/人名按批匹配在估算中留保守余量）
+        base_sys = (
+            build_ui_system_prompt('', style_guide=style_guide)
+            if content_type == 'ui'
+            else build_system_prompt('', '', style_guide=style_guide)
+        )
+        base_tokens = estimate_messages_tokens(
+            [{"role": "system", "content": base_sys}],
+            tools=_submit_translations_tools(),
+        )
+        # 预留少量术语/人名匹配与前文空间（真正发送时按批实测再精准裁减可选上下文）
+        extra_budget = 0
+        if opts.glossary or opts.names:
+            full_dict = count_tokens(self._get_glossary_text())
+            extra_budget += min(full_dict, max(256, int(self.max_context_tokens * 0.15)))
+        if opts.context and opts.context_lines > 0:
+            extra_budget += min(opts.context_lines * 45, max(160, int(self.max_context_tokens * 0.1)))
+        return base_tokens + extra_budget
+
+    async def plan_next_batch(self, remaining_items: list, content_type: str,
+                              *, opts=None, hard_item_cap: Optional[int] = None,
+                              tracker=None) -> list:
+        """基于当前真实配置容量与运行时消耗统计，动态规划下一批待译条目。"""
+        if not remaining_items:
+            return []
+        loop = asyncio.get_event_loop()
+
+        def _plan():
+            eff_opts = opts if opts is not None else self._load_options()
+            fixed_tokens = self._estimate_batch_fixed_tokens(content_type, eff_opts)
+            profile_cache: dict[str, int] = {}
+            only_keys = ('翻译建议',) if eff_opts.character_profile == 'advice_only' else None
+
+            def _item_tokens(it: dict) -> int:
+                orig = it.get('original_text', '') or ''
+                char = it.get('character', '') or ''
+                hint = it.get('context_hint', '') or it.get('hint', '') or ''
+                label = (it.get('label', '') or '') if content_type == 'dialogue' else ''
+                return (
+                    count_tokens(orig)
+                    + (count_tokens(char) + 4 if char else 0)
+                    + (count_tokens(hint) + 4 if hint else 0)
+                    + (count_tokens(label) + 3 if label else 0)
+                    + 12  # JSON 键与引号开销
+                )
+
+            def _profile_tokens(it: dict, seen: set) -> int:
+                if content_type != 'dialogue' or eff_opts.character_profile == 'off':
+                    return 0
+                char = it.get('character', '') or ''
+                if not char or char in seen:
+                    return 0
+                seen.add(char)
+                if char not in profile_cache:
+                    text = self._format_character_profiles(
+                        [char], self.db.get_profile, only_keys=only_keys)
+                    profile_cache[char] = count_tokens(text) + 4 if text else 0
+                return profile_cache[char]
+
+            def _boundary(it: dict):
+                if content_type == 'dialogue':
+                    return (it.get('file_path', '') or '', it.get('label', '') or '')
+                return it.get('file_path', '') or ''
+
+            model_key, thinking = self._model_tracker_key()
+            try:
+                return plan_dynamic_batch(
+                    remaining_items,
+                    window_tokens=self.max_context_tokens,
+                    max_output_tokens=self.max_tokens,
+                    fixed_tokens=fixed_tokens,
+                    item_tokens_fn=_item_tokens,
+                    profile_tokens_fn=_profile_tokens,
+                    boundary_key_fn=_boundary,
+                    stage=content_type,
+                    model_key=model_key,
+                    thinking=thinking,
+                    independent_output=self._is_independent_output(),
+                    tracker=tracker or RUNTIME_TRACKER,
+                    hard_item_cap=hard_item_cap,
+                )
+            except SingleItemOverflowError:
+                # 单条超限时先剥离全部可选上下文预算（保留必需指令与待译原文）再检一次
+                from prompts import build_system_prompt, build_ui_system_prompt
+                from translator import _submit_translations_tools
+                min_sys = (
+                    build_ui_system_prompt('') if content_type == 'ui'
+                    else build_system_prompt('')
+                )
+                min_fixed = estimate_messages_tokens(
+                    [{"role": "system", "content": min_sys}],
+                    tools=_submit_translations_tools(),
+                )
+                return plan_dynamic_batch(
+                    remaining_items[:1],
+                    window_tokens=self.max_context_tokens,
+                    max_output_tokens=self.max_tokens,
+                    fixed_tokens=min_fixed,
+                    item_tokens_fn=_item_tokens,
+                    stage=content_type,
+                    model_key=model_key,
+                    thinking=thinking,
+                    independent_output=self._is_independent_output(),
+                    tracker=tracker or RUNTIME_TRACKER,
+                    hard_item_cap=1,
+                )
+
+        return await loop.run_in_executor(None, _plan)
+
     async def translate_batch(self, items: list, content_type: str,
-                              stash_on_failure: bool = True) -> dict:
-        """批次翻译一组条目（一次 API 调用），返回 {item_id: translated}
+                              stash_on_failure: bool = True,
+                              *, opts=None, _split_depth: int = 0,
+                              _attempt_budget: Optional[list] = None,
+                              tracker=None) -> dict:
+        """批次翻译一组条目（支持可选上下文动态裁减、截断/超限二分拆批与按项落库）。
 
         能匹配的译文直接入库；未匹配/存疑的条目在 stash_on_failure=True 时
-        逐条暂存到 failed_batches 表（翻译页可重试/单翻/手动），False 时仅
-        从返回 dict 中缺席（失败条目重试任务自己管理暂存，避免重复入库）。
-        FatalAPIError 原样上抛。
+        逐条暂存到 failed_batches 表，False 时仅从返回 dict 中缺席。
+        FatalAPIError / RequestCancelledError / StreamInterruptedError 原样上抛。
         """
         if not items:
             return {}
         self._check_open()
         loop = asyncio.get_event_loop()
+        if _attempt_budget is None:
+            _attempt_budget = [self.MAX_SPLIT_ATTEMPTS]
+        rt = tracker or RUNTIME_TRACKER
 
-        # 翻译模式开关：关闭的注入项直接置空，[[?token]] 可选段整段消失
-        opts = await loop.run_in_executor(None, self._load_options)
+        # 翻译模式开关：若任务启动时已冻结 opts 则直接复用，否则从 DB 读取
+        eff_opts = opts if opts is not None else await loop.run_in_executor(None, self._load_options)
 
         # 批内角色特征汇总（仅对话；轻量模式只注入「翻译建议」）
         character_profiles = ""
-        if content_type == 'dialogue' and opts.character_profile != 'off':
+        if content_type == 'dialogue' and eff_opts.character_profile != 'off':
             chars = sorted({it.get('character', '') for it in items if it.get('character')})
-            only_keys = ('翻译建议',) if opts.character_profile == 'advice_only' else None
+            only_keys = ('翻译建议',) if eff_opts.character_profile == 'advice_only' else None
             if chars:
                 character_profiles = await loop.run_in_executor(
                     None, lambda: self._format_character_profiles(
                         chars, self.db.get_profile, only_keys=only_keys)
                 )
 
-        # 前文上下文（取批内首条；批内句子互为上下文，取消后文参考）。
-        # 预算按全量术语/档案保守估算——实际注入的是匹配子集，只会更小
+        style_guide = ''
+        if eff_opts.style_guide:
+            style_guide = await loop.run_in_executor(None, self._get_style_guide)
+
+        # 前文上下文：移除隐藏 8 条上限，先按项目设定 context_lines 读取，再按真实剩余预算裁减（优先保留最近行）
         context_before = []
-        if opts.context:
-            budget_text = (self._get_glossary_text()
-                           if (opts.glossary or opts.names) else '')
-            context_count = min(self._calc_context_count(budget_text, character_profiles), 8)
+        if eff_opts.context and eff_opts.context_lines > 0:
             first_id = items[0]['id']
+            req_lines = int(eff_opts.context_lines)
 
             def _get_context():
-                return self.db.get_dialogue_context(first_id, content_type, count=context_count)
+                return self.db.get_dialogue_context(first_id, content_type, count=req_lines)
 
             context_before, _ = await loop.run_in_executor(None, _get_context)
 
-        style_guide = ''
-        if opts.style_guide:
-            style_guide = await loop.run_in_executor(None, self._get_style_guide)
-
-        # 术语表 + 人名表：按批内容（含上下文行）匹配注入，不再全量重发
+        # 术语表 + 人名表：按批内容（含上下文行）匹配注入
         names_text = glossary_text = ''
-        if opts.glossary or opts.names:
+        if eff_opts.glossary or eff_opts.names:
             def _match():
                 extra = [r.get('original_text', '') for r in context_before]
                 nt, gt = self._matched_prompt_texts(items, extra)
-                return (nt if opts.names else ''), (gt if opts.glossary else '')
+                return (nt if eff_opts.names else ''), (gt if eff_opts.glossary else '')
             names_text, glossary_text = await loop.run_in_executor(None, _match)
 
         request_items = items
@@ -365,63 +540,39 @@ class TranslationService:
             approved = await loop.run_in_executor(
                 None, self.db.approved_names, content_type, [it['id'] for it in items])
             request_items, names_text = templates.prepare(items, names_text, approved)
-        async with self._semaphore:
-            cache_before = (getattr(self.translator, 'cache_hit_total', 0),
-                            getattr(self.translator, 'cache_prompt_total', 0))
-            try:
-                translated_map, terms, fail_reasons, rejected_map = \
-                    await loop.run_in_executor(
-                        self._executor,
-                        lambda: self.translator.translate_batch(
-                            request_items,
-                            content_type=content_type,
-                            glossary_text=glossary_text,
-                            character_profiles=character_profiles,
-                            context_before=context_before,
-                            style_guide=style_guide,
-                            characters_text=names_text,
-                            context_window_tokens=self.max_context_k * 1024,
-                        )
-                    )
-            except FatalAPIError:
-                # 配置类致命错误（key 无效/余额耗尽）：后续批全会失败，
-                # 继续无意义，向上传递以中止批量任务
-                raise
-            except Exception as e:
-                if 'cannot schedule new futures' in str(e):
-                    # executor 已被关闭（状态竞争兜底）——同 _check_open，
-                    # 致命错误上抛中止任务，不再整批暂存
-                    raise FatalAPIError(
-                        503,
-                        '翻译服务已关闭（项目切换或服务停止）。请重新启动翻译，'
-                        '未翻译条目会自动拾起。') from e
-                # 整批失败不中断任务：整批暂存（批量任务收尾会自动重试
-                # 一轮），返回空结果让后续批次继续
-                reason = f'整批异常（已重试 {self.translator.MAX_RETRIES} 次）: {e}'
-                if stash_on_failure:
-                    def _stash_all():
-                        self.db.add_failed_batch(
-                            content_type,
-                            [{'id': it['id'],
-                              'original_text': it.get('original_text', ''),
-                              'character': it.get('character', ''),
-                              'reason': reason} for it in items],
-                            f'整批失败 {len(items)} 条')
-                    await loop.run_in_executor(None, _stash_all)
-                    self.logger.error(
-                        f'整批 {len(items)} 条翻译失败已暂存'
-                        '（任务收尾将自动重试）: ' + str(e)[:200],
-                        panel=content_type)
-                    return {}
-                raise RuntimeError(
-                    f"批次翻译失败（{len(items)} 条，已重试 "
-                    f"{self.translator.MAX_RETRIES} 次）: {e}") from e
 
-        # 逐句写库 + 术语入库 + 未译出条目暂存
-        def _save_all():
+        # 按真实提示词 + 输出预留检查并按需裁减可选上下文（优先保留离批首最近的参考行）
+        if context_before and self.max_context_tokens:
+            def _fit_context():
+                from prompts import (
+                    build_batch_user_prompt, build_system_prompt, build_ui_system_prompt,
+                )
+                from translator import _submit_translations_tools
+                sys_p = (
+                    build_ui_system_prompt(glossary_text, style_guide=style_guide, characters_text=names_text)
+                    if content_type == 'ui'
+                    else build_system_prompt(glossary_text, character_profiles, style_guide, names_text)
+                )
+                base_user = build_batch_user_prompt(request_items, None, content_type)
+                base_in = estimate_messages_tokens(
+                    [{"role": "system", "content": sys_p}, {"role": "user", "content": base_user}],
+                    tools=_submit_translations_tools(),
+                )
+                src_tok = sum(count_tokens(it.get('original_text', '')) for it in request_items)
+                out_reserve = 0 if self._is_independent_output() else (
+                    min(self.max_tokens or 10**9, int(src_tok * 1.35) + 300)
+                )
+                avail_ctx = self.max_context_tokens - base_in - out_reserve - 256
+                return trim_context_to_budget(
+                    context_before, available_tokens=avail_ctx, prefer_recent=True)
+
+            context_before = await loop.run_in_executor(None, _fit_context)
+
+        def _save_partial(t_map: dict, t_terms: list, f_reasons: dict, r_map: dict,
+                          stash_missing: bool) -> tuple[dict, int]:
             saved = {}
             for i, it in enumerate(items):
-                text = translated_map.get(i)
+                text = t_map.get(i)
                 if not text:
                     continue
                 try:
@@ -432,16 +583,14 @@ class TranslationService:
                     text = self.db.save_translation_if_unchanged(
                         content_type, it['id'], it.get('translated_text', ''), text, **kwargs)
                 except ValueError as exc:
-                    translated_map.pop(i, None)
-                    fail_reasons[i] = str(exc)
+                    t_map.pop(i, None)
+                    f_reasons[i] = str(exc)
                     continue
                 if text:
                     saved[it['id']] = text
-            if terms and opts.term_extract:
-                terms_filtered = clean_terms(terms)
+            if t_terms and eff_opts.term_extract:
+                terms_filtered = clean_terms(t_terms)
                 for t in terms_filtered:
-                    # UI 翻译提取的术语单独归类：只进 UI 分节，不再污染
-                    # 游戏术语区（对话批次无需注入界面词）
                     t['term_type'] = 'ui' if content_type == 'ui' else 'other'
                     t['source'] = 'ai'
                 self.db.add_glossary_batch(terms_filtered)
@@ -449,27 +598,263 @@ class TranslationService:
                 {'id': it['id'],
                  'original_text': it.get('original_text', ''),
                  'character': it.get('character', ''),
-                 'reason': fail_reasons.get(i, '模型未返回该句译文'),
-                 # AI 返回过但校验被拒的译文（失败条目页面展示供修订/采用）
-                 'rejected': ('' if RESERVED.search(rejected_map.get(i, '') or '')
-                              else rejected_map.get(i, ''))}
-                for i, it in enumerate(items) if not translated_map.get(i)
+                 'reason': f_reasons.get(i, '模型未返回该句译文'),
+                 'rejected': ('' if RESERVED.search(r_map.get(i, '') or '')
+                              else r_map.get(i, ''))}
+                for i, it in enumerate(items) if not t_map.get(i)
             ]
-            if failed_items and stash_on_failure:
+            if failed_items and stash_missing:
                 self.db.add_failed_batch(
                     content_type, failed_items,
                     f'批次内 {len(failed_items)}/{len(items)} 条未译出')
             return saved, len(failed_items)
 
-        results, n_failed = await loop.run_in_executor(None, _save_all)
+        src_tokens = sum(count_tokens(it.get('original_text', '')) for it in request_items)
+        model_key, thinking = self._model_tracker_key()
+        started_at = time.monotonic()
+
+        # 仅在实际发起 API 请求期间持有并发信号量，释放后再做落库、拆批与递归子批调用（避免并发数较低时死锁）
+        stream_exc: Optional[StreamInterruptedError] = None
+        split_exc: Optional[Exception] = None
+        fatal_exc: Optional[FatalAPIError] = None
+        cancel_exc: Optional[RequestCancelledError] = None
+        other_exc: Optional[Exception] = None
+        translated_map = terms = fail_reasons = rejected_map = None
+
+        async with self._semaphore:
+            cache_before = (getattr(self.translator, 'cache_hit_total', 0),
+                            getattr(self.translator, 'cache_prompt_total', 0))
+            _attempt_budget[0] -= 1
+            try:
+                translated_map, terms, fail_reasons, rejected_map = \
+                    await run_in_executor_with_context(
+                        loop,
+                        self._executor,
+                        self.translator.translate_batch,
+                        request_items,
+                        content_type=content_type,
+                        glossary_text=glossary_text,
+                        character_profiles=character_profiles,
+                        context_before=context_before,
+                        style_guide=style_guide,
+                        characters_text=names_text,
+                        context_window_tokens=self.max_context_tokens,
+                        extra_ctx={'stage': content_type, 'batch_size': len(items)},
+                    )
+            except RequestCancelledError as exc:
+                cancel_exc = exc
+            except FatalAPIError as exc:
+                if isinstance(exc, (ContextLengthError, OutputTruncatedError)):
+                    split_exc = exc
+                else:
+                    fatal_exc = exc
+            except (StreamInterruptedError, RetryExhaustedError) as exc:
+                stream_exc = exc
+            except BatchSplitRequired as exc:
+                split_exc = exc
+            except Exception as exc:
+                other_exc = exc
+
+        if cancel_exc is not None:
+            # 用户主动取消时保存此前已通过校验的译文与术语；未完成项保持未翻译，不记为失败
+            salvaged = dict(getattr(cancel_exc, 'salvaged', None) or {})
+            salvaged_terms = list(getattr(cancel_exc, 'terms', None) or [])
+            if salvaged:
+                saved_now, _ = await loop.run_in_executor(
+                    None, _save_partial, salvaged, salvaged_terms, {}, {}, False)
+                cancel_exc.saved_results = saved_now
+            raise cancel_exc
+
+        if fatal_exc is not None:
+            salvaged = dict(getattr(fatal_exc, 'salvaged', None) or {})
+            salvaged_terms = list(getattr(fatal_exc, 'terms', None) or [])
+            if salvaged:
+                await loop.run_in_executor(
+                    None, _save_partial, salvaged, salvaged_terms, {}, {}, False)
+            raise fatal_exc
+
+        if stream_exc is not None:
+            # 流中断/首包超时/底层重试耗尽：先保存已验证译文与术语，再仅暂存剩余未译项并中止上层继续重试
+            is_retry_exhausted = isinstance(stream_exc, RetryExhaustedError)
+            salvaged = dict(getattr(stream_exc, 'salvaged', None) or {})
+            salvaged_terms = list(getattr(stream_exc, 'terms', None) or [])
+            saved_now = {}
+            if salvaged:
+                saved_now, _ = await loop.run_in_executor(
+                    None, _save_partial, salvaged, salvaged_terms, {}, {}, False)
+                stream_exc.saved_results = saved_now
+            remaining = [it for i, it in enumerate(items) if i not in salvaged]
+            if stash_on_failure and remaining:
+                reason = (
+                    f'网络重试预算已耗尽：{stream_exc}'
+                    if is_retry_exhausted
+                    else f'请求中断或首包超时（服务端状态未知）：{stream_exc}'
+                )
+                label = (
+                    f'重试耗尽 {len(remaining)} 条'
+                    if is_retry_exhausted
+                    else f'流中断 {len(remaining)} 条（服务端状态未知）'
+                )
+                await loop.run_in_executor(
+                    None,
+                    lambda: self.db.add_failed_batch(
+                        content_type,
+                        [{'id': it['id'],
+                          'original_text': it.get('original_text', ''),
+                          'character': it.get('character', ''),
+                          'reason': reason} for it in remaining],
+                        label),
+                )
+            raise stream_exc
+
+        if split_exc is not None:
+            salvaged = dict(getattr(split_exc, 'salvaged', None) or {})
+            salvaged_terms = list(getattr(split_exc, 'terms', None) or [])
+            is_trunc = isinstance(split_exc, OutputTruncatedError) or getattr(split_exc, 'truncated', False)
+            usage = getattr(split_exc, 'usage', None) or {}
+            rt.record(
+                model_key, content_type, thinking,
+                sent_items=len(items),
+                missing_items=len(items) - len(salvaged),
+                src_tokens=src_tokens, usage=usage,
+                truncated=is_trunc,
+                latency_ms=int((time.monotonic() - started_at) * 1000),
+            )
+            saved_now = {}
+            if salvaged:
+                saved_now, _ = await loop.run_in_executor(
+                    None, _save_partial, salvaged, salvaged_terms, {}, {}, False)
+            remaining = [it for i, it in enumerate(items) if i not in salvaged]
+            if not remaining:
+                return saved_now
+            # 受限于最大拆分深度与总尝试次数进行二分拆批（此时已释放父批信号量，无死锁风险）
+            allow_split = getattr(split_exc, 'can_split_remaining', True)
+            can_split = (
+                allow_split
+                and _split_depth < self.MAX_SPLIT_DEPTH
+                and _attempt_budget[0] > 0
+                and (len(remaining) > 1 or (len(remaining) == 1 and len(items) > 1))
+            )
+            if can_split:
+                self.logger.warning(
+                    f'批次触发拆批（深度 {_split_depth + 1}，余 {len(remaining)} 条）：{split_exc}',
+                    panel=content_type)
+                if len(remaining) == 1:
+                    sub_groups = [remaining]
+                else:
+                    mid = len(remaining) // 2
+                    sub_groups = [remaining[:mid], remaining[mid:]]
+                for sub_idx, sub in enumerate(sub_groups):
+                    if _attempt_budget[0] <= 0:
+                        if stash_on_failure:
+                            await loop.run_in_executor(
+                                None,
+                                lambda _s=sub: self.db.add_failed_batch(
+                                    content_type,
+                                    [{'id': it['id'], 'original_text': it.get('original_text', ''),
+                                      'character': it.get('character', ''),
+                                      'reason': f'拆批尝试次数耗尽：{split_exc}'} for it in _s],
+                                    f'拆批耗尽 {len(_s)} 条'),
+                            )
+                        continue
+                    try:
+                        sub_res = await self.translate_batch(
+                            sub, content_type, stash_on_failure=stash_on_failure,
+                            opts=eff_opts, _split_depth=_split_depth + 1,
+                            _attempt_budget=_attempt_budget, tracker=rt,
+                        )
+                    except (StreamInterruptedError, RetryExhaustedError) as sub_int:
+                        # 合并父批/已完成子批的成功结果与当前中断子批的有效结果，并仅暂存未执行的后续子批
+                        combined_saved = dict(saved_now)
+                        sub_saved = getattr(sub_int, 'saved_results', None) or {}
+                        combined_saved.update(sub_saved)
+                        sub_int.saved_results = combined_saved
+                        unrun = [it for later in sub_groups[sub_idx + 1:] for it in later]
+                        if stash_on_failure and unrun:
+                            unrun_reason = f'拆批前序子批中断，后续子批未执行：{sub_int}'
+                            await loop.run_in_executor(
+                                None,
+                                lambda _u=unrun, _r=unrun_reason: self.db.add_failed_batch(
+                                    content_type,
+                                    [{'id': it['id'], 'original_text': it.get('original_text', ''),
+                                      'character': it.get('character', ''),
+                                      'reason': _r} for it in _u],
+                                    f'拆批未执行 {len(_u)} 条'),
+                            )
+                        raise
+                    except RequestCancelledError as sub_cancel:
+                        # 主动取消：合并累计已保存结果继续向上传递，未执行项不记为模型失败
+                        combined_saved = dict(saved_now)
+                        sub_saved = getattr(sub_cancel, 'saved_results', None) or {}
+                        combined_saved.update(sub_saved)
+                        sub_cancel.saved_results = combined_saved
+                        raise
+                    saved_now.update(sub_res)
+                return saved_now
+            # 单条仍超限/截断或深度耗尽：明确报错并暂存
+            err_msg = f'单条或拆批耗尽仍失败：{split_exc}'
+            if stash_on_failure:
+                await loop.run_in_executor(
+                    None,
+                    lambda: self.db.add_failed_batch(
+                        content_type,
+                        [{'id': it['id'], 'original_text': it.get('original_text', ''),
+                          'character': it.get('character', ''),
+                          'reason': err_msg} for it in remaining],
+                        f'无法容纳或截断 {len(remaining)} 条'),
+                )
+                self.logger.error(err_msg, panel=content_type)
+                return saved_now
+            raise RuntimeError(err_msg) from split_exc
+
+        if other_exc is not None:
+            e = other_exc
+            if 'cannot schedule new futures' in str(e):
+                raise FatalAPIError(
+                    503,
+                    '翻译服务已关闭（项目切换或服务停止）。请重新启动翻译，'
+                    '未翻译条目会自动拾起。') from e
+            reason = f'整批异常（已重试 {self.translator.MAX_RETRIES} 次）: {e}'
+            if stash_on_failure:
+                def _stash_all():
+                    self.db.add_failed_batch(
+                        content_type,
+                        [{'id': it['id'],
+                          'original_text': it.get('original_text', ''),
+                          'character': it.get('character', ''),
+                          'reason': reason} for it in items],
+                        f'整批失败 {len(items)} 条')
+                await loop.run_in_executor(None, _stash_all)
+                self.logger.error(
+                    f'整批 {len(items)} 条翻译失败已暂存'
+                    '（任务收尾将自动重试）: ' + str(e)[:200],
+                    panel=content_type)
+                return {}
+            raise RuntimeError(
+                f"批次翻译失败（{len(items)} 条，已重试 "
+                f"{self.translator.MAX_RETRIES} 次）: {e}") from e
+
+        results, n_failed = await loop.run_in_executor(
+            None, _save_partial, translated_map, terms, fail_reasons, rejected_map, stash_on_failure)
+
+        # 上报本批真实消耗给运行时动态分批统计器
+        tel = getattr(self.translator, 'last_batch_telemetry', None) or {}
+        rt.record(
+            model_key, content_type, thinking,
+            sent_items=len(items),
+            missing_items=n_failed,
+            src_tokens=src_tokens,
+            usage=tel.get('usage'),
+            truncated=bool(tel.get('truncated')),
+            latency_ms=int((time.monotonic() - started_at) * 1000),
+        )
+
         if n_failed:
             self.logger.warning(
                 f'{n_failed} 条未译出已暂存，'
                 '可在翻译页「失败条目」中重试/单翻/手动',
                 panel=content_type)
         self.logger.info(f"批次翻译完成: {len(results)}/{len(items)} 条", panel=content_type)
-        # prompt 缓存命中率（DeepSeek/OpenAI 缓存字段存在时才有增量；
-        # 提供商不回缓存字段则静默不输出）
         if hasattr(self.translator, 'cache_stats_delta'):
             hit, total = self.translator.cache_stats_delta(cache_before)
             if hit and total:
@@ -505,20 +890,19 @@ class TranslationService:
                         return f"当前说话角色 [{character}] 的人物特征：\n" + "\n".join(lines)
                     character_profile = await loop.run_in_executor(None, _get_profile)
 
-                # 动态计算上下文行数（预算按全量术语保守估算）
+                # 动态计算上下文行数（项目级 context_lines，0 表示不附带）
                 context_before, context_after = [], []
-                if opts.context:
-                    budget_text = (self._get_glossary_text()
+                if opts.context and opts.context_lines > 0 and content_type != 'name':
+                    budget_text = (await loop.run_in_executor(None, self._get_glossary_text)
                                    if (opts.glossary or opts.names) else '')
                     context_count = self._calc_context_count(
-                        budget_text, character_profile
+                        budget_text, character_profile, requested_lines=opts.context_lines
                     )
+                    if context_count > 0:
+                        def _get_context():
+                            return self.db.get_dialogue_context(item_id, content_type, count=context_count)
 
-                    # 获取 label 上下文
-                    def _get_context():
-                        return self.db.get_dialogue_context(item_id, content_type, count=context_count)
-
-                    context_before, context_after = await loop.run_in_executor(None, _get_context)
+                        context_before, context_after = await loop.run_in_executor(None, _get_context)
 
                 style_guide = ''
                 if opts.style_guide:
@@ -541,6 +925,7 @@ class TranslationService:
 
                 request = {'original_text': original_text}
                 expected = ''
+                context_hint = ''
                 if content_type != 'name' and hasattr(self.db, 'name_templates'):
                     templates = await loop.run_in_executor(None, self.db.name_templates)
                     approved = await loop.run_in_executor(
@@ -551,20 +936,23 @@ class TranslationService:
                     getter = self.db.get_ui_text if content_type == 'ui' else self.db.get_dialogue
                     current = await loop.run_in_executor(None, getter, item_id)
                     expected = (current or {}).get('translated_text', '')
-                # 翻译
-                result = await loop.run_in_executor(
+                    context_hint = (current or {}).get('context_hint', '') if content_type == 'ui' else ''
+                # 翻译（透传当前任务请求上下文：取消信号、实时活动回调与诊断元数据）
+                result = await run_in_executor_with_context(
+                    loop,
                     self._executor,
-                    lambda: self._translate_one_sync(
-                        text=request["original_text"],
-                        content_type=content_type,
-                        character=character,
-                        glossary_text=glossary_text,
-                        character_profile=character_profile,
-                        context_before=context_before,
-                        context_after=context_after,
-                        style_guide=style_guide,
-                        characters_text=names_text,
-                    )
+                    self._translate_one_sync,
+                    text=request["original_text"],
+                    content_type=content_type,
+                    character=character,
+                    glossary_text=glossary_text,
+                    character_profile=character_profile,
+                    context_before=context_before,
+                    context_after=context_after,
+                    style_guide=style_guide,
+                    characters_text=names_text,
+                    context_hint=context_hint,
+                    extra_ctx={'stage': content_type, 'batch_size': 1},
                 )
 
                 # 解析结果：name 返回 str，ui/dialogue 返回 (str, list)
@@ -627,7 +1015,8 @@ class TranslationService:
                             context_before: list = None,
                             context_after: list = None,
                             style_guide: str = "",
-                            characters_text: str = ""):
+                            characters_text: str = "",
+                            context_hint: str = ""):
         """在线程池中执行的单条翻译（同步方法）
 
         返回：
@@ -639,10 +1028,17 @@ class TranslationService:
                 text, glossary_text=glossary_text, debug=False
             )
         elif content_type == 'ui':
-            return self.translator.translate_ui(
-                text, glossary_text=glossary_text, style_guide=style_guide,
-                characters_text=characters_text, debug=False
+            ui_kwargs = dict(
+                glossary_text=glossary_text, style_guide=style_guide,
+                characters_text=characters_text, debug=False,
             )
+            if context_before or context_after or context_hint:
+                ui_kwargs.update(
+                    context_before=context_before,
+                    context_after=context_after,
+                    context_hint=context_hint,
+                )
+            return self.translator.translate_ui(text, **ui_kwargs)
         elif content_type == 'dialogue':
             return self.translator.translate_text(
                 text=text,

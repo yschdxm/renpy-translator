@@ -64,7 +64,7 @@ def _run(coro):
 def test_list_structure():
     state = _StubState()
     data = _run(prompts_api.list_prompts(state))
-    assert len(data['prompts']) == 27
+    assert len(data['prompts']) == 30
     assert data['has_project'] is False
     assert '对话' in data['categories']
     p = next(x for x in data['prompts'] if x['id'] == 'name.user')

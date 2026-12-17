@@ -259,6 +259,7 @@ function onThemeSelect(key: string) {
 
 // ---- 任务中心（状态栏 + 铃铛 + 抽屉） ----
 const jobsDrawerOpen = ref(false)
+watch(() => session.currentProject, () => { jobsStore.clearActivities() })
 
 /** 状态栏「现在正在发生什么」：等待确认 > 运行摘要 > 就绪 */
 const waitingJobs = computed(() => jobsStore.waitingJobs)

@@ -4,7 +4,9 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { NAlert, NButton, NModal, NScrollbar, NSpace, NTag, useMessage } from 'naive-ui'
 import { useJobsStore, type JobView } from '../stores/jobs'
 import { toastError } from '../api/client'
+import { formatJobSummary } from '../lib/jobMeta'
 import ErrorCard from './ErrorCard.vue'
+import LiveActivityLine from './LiveActivityLine.vue'
 import ProgressLine from './ProgressLine.vue'
 
 const props = defineProps<{ job: JobView }>()
@@ -73,12 +75,19 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
       <n-space align="center">
         <n-tag :type="statusType" size="small">{{ statusText }}</n-tag>
         <span class="rt-fs13 rt-t2">{{ job.stage }}</span>
+        <span v-if="isTerminal && formatJobSummary(job.result)" class="rt-fs12 rt-t3">
+          {{ formatJobSummary(job.result) }}
+        </span>
       </n-space>
 
       <progress-line
         :value="job.progress"
         :status="job.status === 'failed' ? 'error' : job.status === 'succeeded' ? 'success' : 'default'"
         :processing="job.status === 'running'"
+      />
+      <live-activity-line
+        :activity="job.activity"
+        :active="job.status === 'running' && !job.cancelling"
       />
 
       <n-alert v-if="job.sseFailed" type="error" title="进度推送连接中断">
@@ -87,14 +96,13 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
       </n-alert>
 
       <n-alert v-if="job.cancelling && !isTerminal" type="warning" title="正在取消">
-        取消请求已收到，任务将在当前条目完成后停止
-        当前批次可能仍需等待一段时间才会停止。
+        取消请求已收到：正在主动中止当前模型请求并停止后续排队与重试，已校验并提交的结果会保留。
+        客户端断开不能保证服务端立即停止计费。
       </n-alert>
 
       <n-alert v-if="job.kind.startsWith('texts.translate')" type="info" title="停止与重试">
-        成功译文会保存。取消会停止后续批次，也会跳过任务收尾的自动补跑；
-        未译出的内容仍可在「失败条目」重试，或再次「全部翻译」继续。
-        自动重试处理请求失败、漏译和校验错误，不能保证发现所有人名误译。
+        取消后会保留已保存的译文，停止后续批次和自动补译。
+        已暂存的条目可在「失败条目」中重试。尚未开始的文本请按原范围重新发起翻译。
       </n-alert>
 
       <error-card v-if="job.error" :job="job" @handled="onClose" />

@@ -10,13 +10,61 @@ search_code 工具自由查看源码（多轮循环，上限 10 轮），最后 
 不做启发式降级——自用工具，失败要大声暴露。
 """
 
+import hashlib
 import json
 
 import prompt_store
 import random
 import re
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import threading
+import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
+
+from llm_client import (
+    ContextLengthError, FatalAPIError, OutputTruncatedError,
+    RequestCancelledError, RetryExhaustedError, StreamInterruptedError,
+    get_request_context, run_with_request_context,
+)
+from token_budget import (
+    RUNTIME_TRACKER, SingleItemOverflowError, count_tokens,
+    estimate_messages_tokens, plan_dynamic_batch,
+)
+
+_EVIDENCE_LOCAL = threading.local()
+
+SCREENER_ALGO_VERSION = '2'
+SCREENER_PROMPTS = (
+    'screener.coarse_a', 'screener.coarse_b', 'screener.coarse_c',
+    'screener.refine_system', 'screener.anchor_section',
+    'screener.verdict_partial_followup', 'screener.verdict_text_followup',
+    'screener.round_limit_force',
+)
+
+_CITATION_RE = re.compile(r'([^\s,;()\[\]"\']+\.(?:rpy|py)):([1-9]\d*)\b', re.I)
+_DISPLAY_CODE_RE = re.compile(
+    r'\b(?:text|textbutton|tooltip|notify|label|renpy\.say|renpy\.notify|'
+    r'renpy\.input|Show|Notify|Text|_\()\b|_\s*\(',
+)
+_NONDISPLAY_CODE_RE = re.compile(
+    r'==|!=|\bin\b|\[|\.\s*get\s*\(|(?:image|scene|show|play|audio|define|default)\s',
+)
+
+
+def current_prompt_version() -> str:
+    return prompt_store.prompt_signature(*SCREENER_PROMPTS)
+
+
+def model_cache_id(translator) -> str:
+    cfg = getattr(translator, 'config', None)
+    if cfg is None:
+        return ''
+    return '|'.join([
+        str(getattr(cfg, 'config_name', '') or ''),
+        str(getattr(cfg, 'provider', '') or ''),
+        str(getattr(cfg, 'model', '') or ''),
+        str(getattr(cfg, 'thinking', 'default') or 'default'),
+    ])
 
 # agentic 精审工具 schema
 _TOOLS = [
@@ -132,6 +180,7 @@ class AIScreener:
         self._pool = ThreadPoolExecutor(max_workers=self.REFINE_CONCURRENCY)
         self._cancel_event = None  # screen_all/_refine_screen 调用时设置
         self._analyzer = None      # UsageAnalyzer 惰性自建（trace_symbol 工具）
+        self._thread_local = threading.local()
 
     def close(self):
         """关闭精审线程池（不等待在飞任务；screener 为一次性使用）"""
@@ -275,21 +324,68 @@ class AIScreener:
         votes = {i: [] for i in range(len(items))}  # id -> [(keep, reason)]
         progress.update(phase='粗筛', done=0, total=len(items))
 
+        def _plan_next_coarse_batch(rem: list) -> list:
+            if not rem:
+                return []
+            cfg = getattr(self.translator, 'config', None)
+            raw_win = getattr(cfg, 'max_context', None)
+            raw_out = getattr(cfg, 'max_tokens', None)
+            if not (type(raw_win) is int and raw_win > 0):
+                return rem[:self.COARSE_BATCH]
+            max_out = raw_out if (type(raw_out) is int and raw_out > 0) else 8192
+            thinking = getattr(cfg, 'thinking', 'default')
+            thinking = thinking if isinstance(thinking, str) else 'default'
+            m_key = model_cache_id(self.translator) or 'default'
+            try:
+                return plan_dynamic_batch(
+                    rem,
+                    window_tokens=raw_win,
+                    max_output_tokens=max_out,
+                    fixed_tokens=900,
+                    item_tokens_fn=lambda it: count_tokens(json.dumps(it, ensure_ascii=False)) + 8,
+                    stage='embedded_coarse',
+                    model_key=m_key,
+                    thinking=thinking,
+                    tracker=RUNTIME_TRACKER,
+                )
+            except SingleItemOverflowError as exc:
+                head = rem[0]
+                cid = head.get('id', '?')
+                cand = candidates[cid] if isinstance(cid, int) and 0 <= cid < len(candidates) else None
+                loc = f'{cand.rel_file}:{cand.line}' if cand is not None else f'#{cid}'
+                raise SingleItemOverflowError(
+                    loc, exc.needed_tokens, exc.available_tokens,
+                    detail=f'内嵌粗筛候选 {loc} 超出模型配置容量，请调大上下文窗口或最大输出长度。',
+                ) from exc
+
         def run_vote(vote_idx: int, vote_items: list):
-            """对给定条目集合投一票（分批；批失败收尾统一重试，仍败该票留空）"""
+            """对给定条目集合投一票（按预算 40-80 动态分批并实时回写统计；批失败收尾统一重试，仍败该票留空）"""
             failed = []
-            # 按票分阶段显示：总量=候选数（票间去相关靠洗牌+变体，
-            # 不是多筛了一遍——避免 x/2N 被读成"候选变多了"）
             progress.update(phase=f'粗筛·第 {vote_idx + 1} 票', done=0,
                             total=len(vote_items))
-            for start in range(0, len(vote_items), self.COARSE_BATCH):
+            rem = list(vote_items)
+            while rem:
                 self._check_cancel()
-                batch = vote_items[start:start + self.COARSE_BATCH]
+                batch = _plan_next_coarse_batch(rem)
+                if not batch:
+                    break
+                rem = rem[len(batch):]
                 try:
                     verdicts = self._coarse_vote(batch, vote_idx)
-                except ScreeningCancelled:
+                except (ScreeningCancelled, RequestCancelledError):
+                    raise ScreeningCancelled('AI 预筛已取消')
+                except (OutputTruncatedError, ContextLengthError):
+                    if len(batch) > 1:
+                        mid = len(batch) // 2
+                        failed.extend([batch[:mid], batch[mid:]])
+                    else:
+                        failed.append(batch)
+                    progress['done'] = min(progress['done'] + len(batch),
+                                           len(vote_items))
+                    continue
+                except (StreamInterruptedError, FatalAPIError, RetryExhaustedError, SingleItemOverflowError):
                     raise
-                except Exception:  # noqa: BLE001 - 批次失败留待收尾重试
+                except Exception:  # noqa: BLE001 - 仅 JSON/格式解析类失败留待收尾重试
                     failed.append(batch)
                     progress['done'] = min(progress['done'] + len(batch),
                                            len(vote_items))
@@ -304,7 +400,11 @@ class AIScreener:
                 self._check_cancel()
                 try:
                     verdicts = self._coarse_vote(batch, vote_idx)
-                except ScreeningCancelled:
+                except (ScreeningCancelled, RequestCancelledError):
+                    raise ScreeningCancelled('AI 预筛已取消')
+                except (OutputTruncatedError, ContextLengthError):
+                    continue
+                except (StreamInterruptedError, FatalAPIError, RetryExhaustedError, SingleItemOverflowError):
                     raise
                 except Exception:  # noqa: BLE001 - 重试仍败，该票留空按分裂处理
                     continue
@@ -353,6 +453,12 @@ class AIScreener:
             return keeps[0], votes[0][1], True
         return None, '', False
 
+    def _tracker_key(self) -> tuple[str, str]:
+        cfg = getattr(self.translator, 'config', None)
+        raw_thinking = getattr(cfg, 'thinking', 'default')
+        thinking = raw_thinking if isinstance(raw_thinking, str) else 'default'
+        return model_cache_id(self.translator) or 'default', thinking
+
     def _coarse_vote(self, batch: list, vote_idx: int) -> dict:
         """单批投一票，返回 {id: (keep, reason)}
 
@@ -365,19 +471,110 @@ class AIScreener:
         items_json = json.dumps(order, ensure_ascii=False)
         prompt = prompt_store.render(
             _COARSE_IDS[vote_idx % len(_COARSE_IDS)], items_json=items_json)
-        result = self.translator.analyze_text(
-            prompt,
-            temperature=0, task_type='screener')
+        req_ctx = dict(get_request_context())
+        req_ctx['stage'] = f'embedded_coarse_v{vote_idx + 1}'
+        req_ctx['batch_size'] = len(batch)
+        m_key, thinking = self._tracker_key()
+        src_tokens = count_tokens(items_json)
+        started_at = time.monotonic()
+        try:
+            result = run_with_request_context(
+                req_ctx,
+                self.translator.analyze_text,
+                prompt,
+                temperature=0, task_type='screener')
+        except OutputTruncatedError as exc:
+            RUNTIME_TRACKER.record(
+                m_key, 'embedded_coarse', thinking,
+                sent_items=len(batch),
+                missing_items=len(batch),
+                src_tokens=src_tokens,
+                usage=exc.usage,
+                truncated=True,
+                latency_ms=int((time.monotonic() - started_at) * 1000),
+            )
+            raise
+        meta = getattr(self.translator, 'last_response_meta', None)
+        meta = meta if isinstance(meta, dict) else {}
+        usage = meta.get('usage') if isinstance(meta.get('usage'), dict) else None
+        truncated = str(meta.get('finish_reason') or '').lower() in ('length', 'max_tokens')
+
         m = re.search(r'\[.*\]', result, re.S)
         if not m:
+            RUNTIME_TRACKER.record(
+                m_key, 'embedded_coarse', thinking,
+                sent_items=len(batch), missing_items=len(batch),
+                src_tokens=src_tokens, usage=usage, truncated=truncated,
+                latency_ms=int((time.monotonic() - started_at) * 1000),
+            )
             raise ValueError(f'粗筛返回无法解析: {result[:100]}')
         parsed = json.loads(m.group(0))
         verdicts = {}
         for entry in _valid_verdicts(parsed, {it['id'] for it in batch}):
             verdicts[entry['id']] = (entry['keep'], _coarse_reason_cn(str(entry.get('reason', ''))))
+        RUNTIME_TRACKER.record(
+            m_key, 'embedded_coarse', thinking,
+            sent_items=len(batch),
+            missing_items=max(0, len(batch) - len(verdicts)),
+            src_tokens=src_tokens,
+            usage=usage,
+            truncated=truncated,
+            latency_ms=int((time.monotonic() - started_at) * 1000),
+        )
         if not verdicts:
             raise ValueError('粗筛返回为空')
         return verdicts
+
+    def _plan_refine_batches(self, uncertain: list, *, anchored: dict = None) -> list[list]:
+        """按动态 token 预算规划精审批次（起步 6，上限 8，并保留多轮工具调用上下文余量）。"""
+        if not uncertain:
+            return []
+        cfg = getattr(self.translator, 'config', None)
+        raw_win = getattr(cfg, 'max_context', None)
+        raw_out = getattr(cfg, 'max_tokens', None)
+        if not (type(raw_win) is int and raw_win > 0):
+            return [uncertain[i:i + self.REFINE_BATCH]
+                    for i in range(0, len(uncertain), self.REFINE_BATCH)]
+        max_out = raw_out if (type(raw_out) is int and raw_out > 0) else 8192
+        m_key, thinking = self._tracker_key()
+        # 为系统提示词 + 工具定义 + 多轮工具返回预留固定开销
+        fixed_tok = 1600
+        def _cand_tokens(pair):
+            idx, c = pair
+            base = count_tokens(getattr(c, 'text', '') or '') + count_tokens(getattr(c, 'hint', '') or '') + 80
+            if getattr(c, 'static_reason', ''):
+                base += count_tokens(c.static_reason) + 32
+            if anchored and idx in anchored:
+                base += count_tokens(str(anchored[idx].get('reason', ''))) + 24
+            return base
+
+        batches, rem = [], list(uncertain)
+        while rem:
+            try:
+                b = plan_dynamic_batch(
+                    rem,
+                    window_tokens=raw_win,
+                    max_output_tokens=max_out,
+                    fixed_tokens=fixed_tok,
+                    item_tokens_fn=_cand_tokens,
+                    boundary_key_fn=lambda pair: getattr(pair[1], 'rel_file', ''),
+                    stage='embedded_refine',
+                    model_key=m_key,
+                    thinking=thinking,
+                    tracker=RUNTIME_TRACKER,
+                )
+            except SingleItemOverflowError as exc:
+                _, cand = rem[0]
+                loc = f'{getattr(cand, "rel_file", "?")}:{getattr(cand, "line", 0)}'
+                raise SingleItemOverflowError(
+                    loc, exc.needed_tokens, exc.available_tokens,
+                    detail=f'内嵌精审候选 {loc} 超出模型配置容量，请调大上下文窗口或最大输出长度。',
+                ) from exc
+            if not b:
+                break
+            batches.append(b)
+            rem = rem[len(b):]
+        return batches
 
     # ========== 阶段 2：agentic 精审（双跑决胜） ==========
 
@@ -401,32 +598,113 @@ class AIScreener:
         if not uncertain:
             return
 
-        batches = [uncertain[i:i + self.REFINE_BATCH]
-                   for i in range(0, len(uncertain), self.REFINE_BATCH)]
+        batches = self._plan_refine_batches(uncertain, anchored=anchored)
 
         # 双跑：每批两个独立 future（消息链互不看见）。
         # 进度按"跑次"计（批次×2），决胜阶段另起——避免 ×2 总量被误读
         progress.update(phase='精审·双跑', done=0, total=len(batches) * 2)
-        runs = {}
-        for b in batches:
-            for _ in range(2):
-                runs[self._pool.submit(self._refine_batch, b, progress,
-                                       anchored)] = b
-        pair_votes = {}  # idx -> [(keep, reason, evidence, apply)]
-        for fut in as_completed(runs):
-            self._check_cancel()
-            b = runs[fut]
+        parent_ctx = get_request_context()
+        # 收集每个候选在本次精审全部工具调用中真实读取过的源码证据区间
+        observed_by_idx: dict[int, dict[str, list[tuple[int, int]]]] = {}
+        traced_by_idx: dict[int, set[tuple[str, int]]] = {}
+
+        def _merge_evidence(batch_indices, obs, traced):
+            for idx in batch_indices:
+                dst_obs = observed_by_idx.setdefault(idx, {})
+                for fkey, rngs in obs.items():
+                    dst_obs.setdefault(fkey, []).extend(rngs)
+                traced_by_idx.setdefault(idx, set()).update(traced)
+
+        # 有界滚动提交 + 独立中止信号：任一在途批次触发不可恢复错误（断流/鉴权/余额等）或取消时，
+        # 立即停止提交后续批次、中止同组在途请求并向上抛错，不再吞掉异常继续烧钱。
+        run_abort = threading.Event()
+        base_cancel = parent_ctx.get('cancel_event') or self._cancel_event
+
+        def _worker_ctx():
+            ctx = dict(parent_ctx)
+            if base_cancel is None:
+                ctx['cancel_event'] = run_abort
+            else:
+                class _CombinedEvent:
+                    def is_set(self):
+                        return base_cancel.is_set() or run_abort.is_set()
+
+                    def wait(self, timeout=None):
+                        deadline = None if timeout is None else time.monotonic() + timeout
+                        while not self.is_set():
+                            remaining = None if deadline is None else deadline - time.monotonic()
+                            if remaining is not None and remaining <= 0:
+                                return self.is_set()
+                            step = 0.05 if remaining is None else min(0.05, remaining)
+                            if run_abort.wait(step):
+                                return True
+                        return True
+
+                ctx['cancel_event'] = _CombinedEvent()
+            return ctx
+
+        def _run_batch_wrapped(b):
+            if run_abort.is_set():
+                raise RequestCancelledError('精审任务已中止')
+            obs: dict[str, list[tuple[int, int]]] = {}
+            traced: set[tuple[str, int]] = set()
+            _EVIDENCE_LOCAL.evidence_sink = (obs, traced)
             try:
-                verdicts = fut.result()
-            except ScreeningCancelled:
-                raise
-            except Exception:  # noqa: BLE001 - 该跑失败，另一跑/决胜跑兜底
-                progress['done'] = min(progress['done'] + 1,
-                                       len(batches) * 2)
-                continue
-            for idx, v in verdicts.items():
-                pair_votes.setdefault(idx, []).append(v)
-            progress['done'] = min(progress['done'] + 1, len(batches) * 2)
+                verdicts = run_with_request_context(
+                    _worker_ctx(), self._refine_batch, b, progress, anchored,
+                )
+            finally:
+                _EVIDENCE_LOCAL.evidence_sink = None
+            return verdicts, obs, traced
+
+        task_queue = [b for b in batches for _ in range(2)]
+        max_in_flight = max(1, self.REFINE_CONCURRENCY)
+        pair_votes = {}  # idx -> [(keep, reason, evidence, apply)]
+        in_flight: dict = {}
+
+        def _cancel_remaining():
+            run_abort.set()
+            for pending in in_flight:
+                pending.cancel()
+
+        def _fill():
+            while task_queue and len(in_flight) < max_in_flight:
+                self._check_cancel()
+                b = task_queue.pop(0)
+                in_flight[self._pool.submit(_run_batch_wrapped, b)] = b
+
+        try:
+            _fill()
+            while in_flight:
+                done_set, _ = wait(in_flight, return_when=FIRST_COMPLETED)
+                for fut in done_set:
+                    b = in_flight.pop(fut)
+                    self._check_cancel()
+                    try:
+                        verdicts, obs, traced = fut.result()
+                    except (ScreeningCancelled, RequestCancelledError):
+                        _cancel_remaining()
+                        raise ScreeningCancelled('AI 精审已取消')
+                    except (OutputTruncatedError, ContextLengthError):
+                        # 截断/上下文超限允许进入单跑/决胜兜底
+                        progress['done'] = min(progress['done'] + 1,
+                                               len(batches) * 2)
+                        continue
+                    except (StreamInterruptedError, FatalAPIError, RetryExhaustedError, SingleItemOverflowError):
+                        _cancel_remaining()
+                        raise
+                    except Exception:  # noqa: BLE001 - 仅解析/工具偶发异常由另一跑/决胜跑兜底
+                        progress['done'] = min(progress['done'] + 1,
+                                               len(batches) * 2)
+                        continue
+                    _merge_evidence([idx for idx, _ in b], obs, traced)
+                    for idx, v in verdicts.items():
+                        pair_votes.setdefault(idx, []).append(v)
+                    progress['done'] = min(progress['done'] + 1, len(batches) * 2)
+                _fill()
+        except Exception:
+            _cancel_remaining()
+            raise
 
         decided = {}
         tiebreak = []
@@ -440,26 +718,46 @@ class AIScreener:
                 tiebreak.append((idx, c))
         if tiebreak:
             self._log(f'精审双跑 {len(tiebreak)} 条不一致，第三跑决胜...')
-            tb_batches = [tiebreak[i:i + self.REFINE_BATCH]
-                          for i in range(0, len(tiebreak), self.REFINE_BATCH)]
+            tb_batches = self._plan_refine_batches(tiebreak, anchored=anchored)
             progress.update(phase='精审·决胜', done=0, total=len(tb_batches))
             for b in tb_batches:
                 self._check_cancel()
+                obs: dict[str, list[tuple[int, int]]] = {}
+                traced: set[tuple[str, int]] = set()
+                _EVIDENCE_LOCAL.evidence_sink = (obs, traced)
                 try:
                     verdicts = self._refine_batch(b, anchored=anchored)
-                except ScreeningCancelled:
-                    raise
-                except Exception as e:  # noqa: BLE001 - 决胜仍败，保持未决
+                except (ScreeningCancelled, RequestCancelledError):
+                    raise ScreeningCancelled('AI 精审已取消')
+                except (OutputTruncatedError, ContextLengthError) as e:
                     msg = str(e)
                     for idx, c in b:
                         c.ai_keep = None
                         c.ai_confident = False
+                        c.ai_failed = True
                         c.ai_reason = f'精审失败，保持未决: {msg[:160]}'
                     self._log(f'决胜跑后仍有 {len(b)} 条未获判决（已保留为'
                               '未决，可人工判定或再次精判）')
                     progress['done'] = min(progress['done'] + 1,
                                            len(tb_batches))
                     continue
+                except (StreamInterruptedError, FatalAPIError, RetryExhaustedError, SingleItemOverflowError):
+                    raise
+                except Exception as e:  # noqa: BLE001 - 决胜仍败，保持未决
+                    msg = str(e)
+                    for idx, c in b:
+                        c.ai_keep = None
+                        c.ai_confident = False
+                        c.ai_failed = True
+                        c.ai_reason = f'精审失败，保持未决: {msg[:160]}'
+                    self._log(f'决胜跑后仍有 {len(b)} 条未获判决（已保留为'
+                              '未决，可人工判定或再次精判）')
+                    progress['done'] = min(progress['done'] + 1,
+                                           len(tb_batches))
+                    continue
+                finally:
+                    _EVIDENCE_LOCAL.evidence_sink = None
+                _merge_evidence([idx for idx, _ in b], obs, traced)
                 for idx, v in verdicts.items():
                     prior = pair_votes.get(idx, [])
                     keeps = [x[0] for x in prior] + [v[0]]
@@ -479,12 +777,137 @@ class AIScreener:
         if anchored:
             for idx, prior in anchored.items():
                 verdict = decided.get(idx)
-                if (not verdict or (verdict[0] != prior['keep'] and
-                        not re.search(r'\.(?:rpy|py):[1-9]\d*\b', verdict[2], re.I))):
-                    decided[idx] = (prior['keep'], '没有可核对的源码引用，维持原判',
-                                    getattr(candidates[idx], 'ai_evidence', ''),
-                                    getattr(candidates[idx], 'ai_apply', ''))
+                cand = candidates[idx]
+                if not verdict:
+                    decided[idx] = (
+                        prior['keep'],
+                        prior.get('reason') or '复核未获得有效多数票，维持原判（待人工核实）',
+                        getattr(cand, 'ai_evidence', ''),
+                        getattr(cand, 'ai_apply', ''),
+                    )
+                    cand.ai_needs_verify = True
+                    continue
+                if verdict[0] != prior['keep']:
+                    ok, verify_err = self._verify_grayzone_evidence(
+                        cand, verdict[2],
+                        observed_by_idx.get(idx, {}),
+                        traced_by_idx.get(idx, set()),
+                        prior_keep=prior['keep'],
+                        new_keep=verdict[0],
+                    )
+                    if not ok:
+                        decided[idx] = (
+                            prior['keep'],
+                            f'{verify_err}，维持原判（待人工核实）',
+                            getattr(cand, 'ai_evidence', ''),
+                            getattr(cand, 'ai_apply', ''),
+                        )
+                        cand.ai_needs_verify = True
         self._apply_verdicts(candidates, decided)
+
+    def _verify_grayzone_evidence(self, candidate, evidence_str: str,
+                                  observed_ranges: dict, traced_sites: set,
+                                  *, prior_keep: bool, new_keep: bool) -> tuple[bool, str]:
+        """严格校验灰区改判的源码引用：项目内路径、文件存在、行号有效、源码版本未变、
+        必须落在工具实际读取或已提供证据范围内，且代码内容能关联候选原文/变量追踪/用途语义。
+        """
+        citations = _CITATION_RE.findall(evidence_str or '')
+        if not citations:
+            return False, '没有可核对的源码引用'
+
+        # 校验候选自身源码版本是否已变化（context_hash 不一致时拒绝改判）
+        expected_hash = getattr(candidate, 'context_hash', '') or ''
+        if expected_hash:
+            cand_lines = self._tree.lines(candidate.rel_file)
+            if not cand_lines:
+                return False, '候选源文件缺失或已变更'
+            ctx_slice = '\n'.join(
+                cand_lines[max(0, candidate.line - 3):candidate.line + 2])
+            actual_hash = hashlib.sha256(ctx_slice.encode()).hexdigest()
+            if actual_hash != expected_hash:
+                return False, '源码已变化，旧扫描结果失效'
+
+        # 构造该候选已知的合法证据集合（静态分析出现点 + 候选自身 ±6 行 + 本次工具实读区间）
+        static_site_set: set[tuple[str, int]] = set()
+        for s in (getattr(candidate, 'static_sites', None) or ()):
+            site = s.get('site', '')
+            m = _CITATION_RE.search(site)
+            if m:
+                sp = self._resolve(m.group(1))
+                if sp and sp.exists():
+                    skey = sp.relative_to(self.game_sub.resolve()).as_posix()
+                    static_site_set.add((skey, int(m.group(2))))
+
+        cand_path = self._resolve(candidate.rel_file)
+        cand_key = (
+            cand_path.relative_to(self.game_sub.resolve()).as_posix()
+            if (cand_path and cand_path.exists()) else ''
+        )
+
+        # 候选文本关键词（用于校验引用行是否与候选相关）
+        cand_text = (getattr(candidate, 'text', '') or '').strip()
+        cand_raw = (getattr(candidate, 'raw', '') or '').strip()
+        tokens = [
+            tok for tok in re.findall(r'[A-Za-z_][A-Za-z0-9_]{2,}', cand_text)
+            if tok.lower() not in ('the', 'and', 'for', 'with', 'from', 'that', 'this')
+        ]
+
+        any_existing = False
+        for rel_raw, line_str in citations:
+            line_no = int(line_str)
+            resolved = self._resolve(rel_raw)
+            if not resolved or not resolved.exists():
+                continue
+            key = resolved.relative_to(self.game_sub.resolve()).as_posix()
+            lines = self._tree.lines(key)
+            if not lines or line_no < 1 or line_no > len(lines):
+                continue
+            any_existing = True
+
+            # 1) 必须在本次工具实际读取/搜索/追踪区间内，或是已提供的候选/静态分析证据点
+            in_observed = any(
+                lo <= line_no <= hi for lo, hi in observed_ranges.get(key, ())
+            )
+            in_static = (key, line_no) in static_site_set
+            in_cand_snippet = (
+                key == cand_key and abs(line_no - int(candidate.line)) <= 6
+            )
+            if not (in_observed or in_static or in_cand_snippet):
+                continue
+
+            # 2) 内容关联与改判支持度校验（引用行 ±3 行窗口）
+            lo = max(0, line_no - 4)
+            hi = min(len(lines), line_no + 3)
+            window_text = '\n'.join(lines[lo:hi])
+            mentions_candidate = (
+                (cand_raw and cand_raw in window_text)
+                or (cand_text and len(cand_text) >= 3 and cand_text in window_text)
+                or any(tok in window_text for tok in tokens[:5])
+                or (key, line_no) in traced_sites
+                or in_static
+            )
+            if not mentions_candidate:
+                continue
+
+            # 若涉及翻转方向，检查窗口内是否包含显示调用或非显示用途语义（或直接命中静态/追踪点）
+            if new_keep:
+                supported = bool(
+                    _DISPLAY_CODE_RE.search(window_text)
+                    or (key, line_no) in traced_sites
+                    or in_static
+                )
+            else:
+                supported = bool(
+                    _NONDISPLAY_CODE_RE.search(window_text)
+                    or (key, line_no) in traced_sites
+                    or in_static
+                )
+            if supported:
+                return True, ''
+
+        if any_existing:
+            return False, '引用位置未在工具查证范围内或代码内容不足以支持改判'
+        return False, '引用的文件路径越界、不存在或行号越界'
 
     @staticmethod
     def _apply_verdicts(candidates: list, verdicts: dict):
@@ -495,6 +918,7 @@ class AIScreener:
             candidates[idx].ai_evidence = evidence
             candidates[idx].ai_apply = apply
             candidates[idx].ai_confident = True
+            candidates[idx].ai_failed = False
 
     def _refine_batch(self, batch: list, progress: dict = None,
                       anchored: dict = None) -> dict:
@@ -504,6 +928,9 @@ class AIScreener:
         progress 非空时每轮更新 phase 文本（并发批次相互覆盖无碍，仅作展示）。
         anchored 非空时条目带 prior_verdict/prior_reason（灰区复核锚定）。
         """
+        sink = getattr(_EVIDENCE_LOCAL, 'evidence_sink', None)
+        obs_ranges = sink[0] if sink else None
+        traced_sites = sink[1] if sink else None
         id_map = {n: idx for n, (idx, _) in enumerate(batch)}
         items = []
         for n, (idx, c) in enumerate(batch):
@@ -513,7 +940,6 @@ class AIScreener:
             if ev:
                 item['evidence'] = ev
             if getattr(c, 'static_reason', ''):
-                # 静态用途分析的证据（出现点位置），供 AI 参考而非复述
                 item['static_analysis'] = c.static_reason
             if getattr(c, 'static_danger', False):
                 item['warning'] = (
@@ -529,22 +955,102 @@ class AIScreener:
         system = (prompt_store.render('screener.refine_system')
                   + (prompt_store.render('screener.anchor_section')
                      if anchored else ''))
+        user_payload = '本批候选（JSON 数组）：\n' + json.dumps(items, ensure_ascii=False)
         messages = [
             {"role": "system", "content": system},
-            {"role": "user", "content":
-                '本批候选（JSON 数组）：\n' + json.dumps(items, ensure_ascii=False)},
+            {"role": "user", "content": user_payload},
         ]
+
+        cfg = getattr(self.translator, 'config', None)
+        raw_win = getattr(cfg, 'max_context', None)
+        max_context = raw_win if (type(raw_win) is int and raw_win > 0) else 0
+        raw_out = getattr(cfg, 'max_tokens', None)
+        output_reserve = min(raw_out, 4096) if (type(raw_out) is int and raw_out > 0) else 2048
+        m_key, thinking = self._tracker_key()
+        src_tokens = count_tokens(user_payload)
+        started_at = time.monotonic()
+        total_in_tok = 0
+        total_out_tok = 0
+        any_usage = False
+        hit_truncation = False
+
+        def _acc_usage(usage_dict):
+            nonlocal total_in_tok, total_out_tok, any_usage
+            if not isinstance(usage_dict, dict) or not usage_dict:
+                return
+            in_v = usage_dict.get('prompt_tokens') or usage_dict.get('input_tokens') or 0
+            out_v = usage_dict.get('completion_tokens') or usage_dict.get('output_tokens') or 0
+            if isinstance(in_v, int) and in_v > 0:
+                total_in_tok += in_v
+                any_usage = True
+            if isinstance(out_v, int) and out_v > 0:
+                total_out_tok += out_v
+                any_usage = True
+
+        def _record_refine(accepted_cnt: int, *, truncated: bool = False):
+            usage_agg = (
+                {'prompt_tokens': total_in_tok, 'completion_tokens': total_out_tok}
+                if any_usage else None
+            )
+            RUNTIME_TRACKER.record(
+                m_key, 'embedded_refine', thinking,
+                sent_items=len(batch),
+                missing_items=max(0, len(batch) - accepted_cnt),
+                src_tokens=src_tokens,
+                usage=usage_agg,
+                truncated=truncated or hit_truncation,
+                latency_ms=int((time.monotonic() - started_at) * 1000),
+            )
+
+        def _ensure_context_capacity() -> bool:
+            """多轮工具调用期间检查剩余上下文容量；超阈值先压缩早期工具结果，仍紧张则提前收敛提交。"""
+            if not max_context:
+                return True
+            budget_limit = max(1024, int((max_context - output_reserve) * 0.85))
+            used = estimate_messages_tokens(messages, tools=_TOOLS)
+            if used <= budget_limit:
+                return True
+            # 压缩早期轮次（保留最近 2 条消息不动）的冗长工具输出
+            for i in range(2, max(2, len(messages) - 2)):
+                msg_i = messages[i]
+                if isinstance(msg_i, dict) and msg_i.get('role') == 'tool':
+                    content_i = msg_i.get('content', '')
+                    if isinstance(content_i, str) and len(content_i) > 200:
+                        msg_i['content'] = (
+                            content_i[:160] + '\n...[早期工具输出已按上下文预算压缩]...'
+                        )
+            used_after = estimate_messages_tokens(messages, tools=_TOOLS)
+            return used_after <= budget_limit
 
         accepted = {}  # 累计已受理的判决 {候选索引: (keep, reason, evidence, apply)}
         for round_no in range(1, self.MAX_ROUNDS + 1):
             self._check_cancel()
-            message = self.translator.chat_completion(
-                messages=messages,
-                # 判定任务固定 0 温度（理由同粗筛）：重判可复现
-                temperature=0,
-                tools=_TOOLS, tool_choice="auto",
-                return_message=True, task_type='screener',
-            )
+            if round_no > 1 and not _ensure_context_capacity():
+                self._log(f'精审第 {round_no} 轮剩余上下文紧张，提前进入最终判决提交')
+                break
+            req_ctx = dict(get_request_context())
+            req_ctx['stage'] = 'embedded_recheck' if anchored else 'embedded_refine'
+            req_ctx['batch_size'] = len(batch)
+            req_ctx['tool_rounds'] = round_no
+            try:
+                message = run_with_request_context(
+                    req_ctx,
+                    self.translator.chat_completion,
+                    messages=messages,
+                    temperature=0,
+                    tools=_TOOLS, tool_choice="auto",
+                    return_message=True, task_type='screener',
+                )
+            except OutputTruncatedError as exc:
+                hit_truncation = True
+                _acc_usage(exc.usage)
+                _record_refine(len(accepted), truncated=True)
+                raise
+            meta = getattr(self.translator, 'last_response_meta', None)
+            if isinstance(meta, dict):
+                _acc_usage(meta.get('usage'))
+                if str(meta.get('finish_reason') or '').lower() in ('length', 'max_tokens'):
+                    hit_truncation = True
 
             if message.tool_calls:
                 # submit_verdicts 优先：提取判决
@@ -560,8 +1066,8 @@ class AIScreener:
                     missing = [n for n, idx in id_map.items()
                                if idx not in accepted]
                     if not missing:
+                        _record_refine(len(accepted))
                         return accepted
-                    # 判决不全/参数损坏：不抛错，回喂受理情况并追问补齐
                     self._log(f'精审第 {round_no} 轮判决不全'
                               + (f'（{err}）' if err else '')
                               + f'，缺 {len(missing)} 条，追问补齐')
@@ -575,10 +1081,9 @@ class AIScreener:
                                 err_note=err or '',
                                 missing_ids=missing)
                         else:
-                            # 同一条 message 的其他工具调用必须有响应，
-                            # 否则下一轮请求会被 API 拒绝
-                            content = self._execute_tool(tc.function.name,
-                                                         tc.function.arguments)
+                            content = self._execute_tool(
+                                tc.function.name, tc.function.arguments,
+                                obs_ranges=obs_ranges, traced_sites=traced_sites)
                         messages.append({
                             "role": "tool", "tool_call_id": tc.id,
                             "content": content,
@@ -589,8 +1094,9 @@ class AIScreener:
                           ', '.join(tc.function.name for tc in message.tool_calls))
                 messages.append(message)
                 for tc in message.tool_calls:
-                    result = self._execute_tool(tc.function.name,
-                                                tc.function.arguments)
+                    result = self._execute_tool(
+                        tc.function.name, tc.function.arguments,
+                        obs_ranges=obs_ranges, traced_sites=traced_sites)
                     messages.append({
                         "role": "tool", "tool_call_id": tc.id,
                         "content": result,
@@ -605,30 +1111,49 @@ class AIScreener:
                 missing = [n for n, idx in id_map.items()
                            if idx not in accepted]
                 if not missing:
+                    _record_refine(len(accepted))
                     return accepted
                 messages.append(message)
                 messages.append({"role": "user", "content":
                     prompt_store.render('screener.verdict_text_followup',
                                         missing_ids=missing)})
 
-        # 达到轮数上限：强制要求用纯文本输出判决，再做最后一轮解析
+        # 达到轮数上限或上下文接近上限：强制要求用纯文本输出判决，再做最后一轮解析
         missing = [n for n, idx in id_map.items() if idx not in accepted]
-        self._log(f'精审批次达到 {self.MAX_ROUNDS} 轮上限，要求立即提交')
+        self._log(f'精审批次进入最终判决提交（待补 {len(missing)} 条）')
         messages.append({"role": "user", "content":
             prompt_store.render('screener.round_limit_force',
                                 missing_ids=missing if accepted else '')})
-        message = self.translator.chat_completion(
-            messages=messages,
-            # 判定任务固定 0 温度（理由同多轮循环）：重判可复现
-            temperature=0,
-            return_message=True, task_type='screener',
-        )
+        force_ctx = dict(get_request_context())
+        force_ctx['stage'] = 'embedded_recheck' if anchored else 'embedded_refine'
+        force_ctx['batch_size'] = len(batch)
+        force_ctx['tool_rounds'] = self.MAX_ROUNDS + 1
+        try:
+            message = run_with_request_context(
+                force_ctx,
+                self.translator.chat_completion,
+                messages=messages,
+                # 判定任务固定 0 温度（理由同多轮循环）：重判可复现
+                temperature=0,
+                return_message=True, task_type='screener',
+            )
+        except OutputTruncatedError as exc:
+            hit_truncation = True
+            _acc_usage(exc.usage)
+            _record_refine(len(accepted), truncated=True)
+            raise
+        meta = getattr(self.translator, 'last_response_meta', None)
+        if isinstance(meta, dict):
+            _acc_usage(meta.get('usage'))
+            if str(meta.get('finish_reason') or '').lower() in ('length', 'max_tokens'):
+                hit_truncation = True
         if message.content:
             got = self._parse_verdicts_text(message.content, id_map)
             if got:
                 accepted.update(got)
         missing = [n for n, idx in id_map.items() if idx not in accepted]
         if not missing:
+            _record_refine(len(accepted))
             return accepted
         if anchored is not None:
             # 复核模式兜底：查不出矛盾证据就等于维持原判（锚定语义本身），
@@ -639,7 +1164,9 @@ class AIScreener:
                     accepted[idx] = (anchored[idx]['keep'],
                                      '复核未找到矛盾的新证据，维持原判', '', '')
             self._log(f'复核 {len(missing)} 条未获新判决，按锚定维持原判')
+            _record_refine(len(accepted))
             return accepted
+        _record_refine(len(accepted))
         # 附 AI 最后输出：批次最终失败时（跳过+收尾重试仍败），用户能
         # 看到模型实际回了什么来定位问题
         last = (getattr(message, 'content', '') or '')
@@ -701,21 +1228,23 @@ class AIScreener:
         except (ValueError, OSError):
             return None
 
-    def _execute_tool(self, name: str, arguments: str) -> str:
+    def _execute_tool(self, name: str, arguments: str, *,
+                      obs_ranges=None, traced_sites=None) -> str:
         try:
             args = json.loads(arguments) if arguments else {}
         except json.JSONDecodeError as e:
             return f'参数解析失败: {e}'
 
         if name == 'read_code':
-            return self._tool_read_code(args)
+            return self._tool_read_code(args, obs_ranges=obs_ranges)
         if name == 'search_code':
-            return self._tool_search_code(args)
+            return self._tool_search_code(args, obs_ranges=obs_ranges)
         if name == 'trace_symbol':
-            return self._tool_trace_symbol(args)
+            return self._tool_trace_symbol(
+                args, obs_ranges=obs_ranges, traced_sites=traced_sites)
         return f'未知工具: {name}'
 
-    def _tool_read_code(self, args: dict) -> str:
+    def _tool_read_code(self, args: dict, *, obs_ranges=None) -> str:
         rel = str(args.get('file', ''))
         start = int(args.get('start_line', 1))
         end = int(args.get('end_line', start))
@@ -733,15 +1262,15 @@ class AIScreener:
         end = min(end, len(lines))
         if start > end:
             return f'行区间越界（文件共 {len(lines)} 行）'
+        if obs_ranges is not None:
+            obs_ranges.setdefault(key, []).append((start, end))
         out = [f'{i + 1:>5}│{lines[i]}' for i in range(start - 1, end)]
         return '\n'.join(out)
 
-    def _tool_search_code(self, args: dict) -> str:
+    def _tool_search_code(self, args: dict, *, obs_ranges=None) -> str:
         query = str(args.get('query', ''))
         if not query:
             return 'query 为空'
-        # 每命中带 ±2 行上下文：判双重用途时命中行本身经常不够
-        # （"x" in some_list 还得看这个 list 之后去哪）
         MAX_SHOW = 20
         CTX = 2
         blocks = []
@@ -754,6 +1283,8 @@ class AIScreener:
                 lines = self._tree.lines(rel)
                 lo = max(1, i - CTX)
                 hi = min(len(lines), i + CTX) if lines else i
+                if obs_ranges is not None:
+                    obs_ranges.setdefault(rel, []).append((lo, hi))
                 block = '\n'.join(
                     f'{"▶" if no == i else " "} {no}: '
                     f'{lines[no - 1].rstrip()[:120]}'
@@ -767,7 +1298,7 @@ class AIScreener:
                        '可用更长/带引号的 query 缩小范围')
         return header + '\n' + '\n'.join(blocks)
 
-    def _tool_trace_symbol(self, args: dict) -> str:
+    def _tool_trace_symbol(self, args: dict, *, obs_ranges=None, traced_sites=None) -> str:
         """符号定义点 + 引用点分类报告：回答"这串经变量传递最终流向哪"，
         比让模型反复 search_code 拼数据流省轮次也省 token"""
         name = str(args.get('name', '')).strip()
@@ -781,8 +1312,19 @@ class AIScreener:
         out = [f'符号 {name}：定义点 {len(rep["definitions"])} 处，'
                f'引用点 {len(rep["references"])} 处'
                + ('（截断仅显示前 50）' if rep['truncated'] else '')]
-        for d in rep['definitions']:
-            out.append(f'[定义] {d["site"]}: {d["text"]}')
-        for r in rep['references']:
-            out.append(f'[{r["kind"]}] {r["site"]}: {r["text"]}')
+        for entry_list, prefix in ((rep['definitions'], '[定义]'), (rep['references'], None)):
+            for item in entry_list:
+                site = item['site']
+                m = _CITATION_RE.search(site)
+                if m:
+                    p = self._resolve(m.group(1))
+                    if p and p.exists():
+                        key = p.relative_to(self.game_sub.resolve()).as_posix()
+                        ln = int(m.group(2))
+                        if obs_ranges is not None:
+                            obs_ranges.setdefault(key, []).append((max(1, ln - 2), ln + 2))
+                        if traced_sites is not None:
+                            traced_sites.add((key, ln))
+                tag = prefix or f'[{item["kind"]}]'
+                out.append(f'{tag} {site}: {item["text"]}')
         return '\n'.join(out)

@@ -49,7 +49,8 @@ CREATE TABLE IF NOT EXISTS api_log_entries (
     model         TEXT,
     usage_json    TEXT,
     request_json  TEXT,
-    response_json TEXT
+    response_json TEXT,
+    meta_json     TEXT DEFAULT '{}'
 );
 CREATE TABLE IF NOT EXISTS scheduled_tasks (
     id             TEXT PRIMARY KEY,
@@ -88,6 +89,12 @@ class AppDatabase:
         self._lock = threading.Lock()
         with self._lock:
             self._conn.executescript(_SCHEMA)
+            cols = {r[1] for r in self._conn.execute(
+                'PRAGMA table_info(api_log_entries)').fetchall()}
+            if 'meta_json' not in cols:
+                self._conn.execute(
+                    "ALTER TABLE api_log_entries ADD COLUMN meta_json TEXT DEFAULT '{}'")
+                self._conn.commit()
 
     def close(self):
         with self._lock:
@@ -297,15 +304,16 @@ class AppDatabase:
             cur = self._conn.execute(
                 'INSERT INTO api_log_entries('
                 'ts,duration_ms,ok,attempt,error,task_type,model,'
-                'usage_json,request_json,response_json) '
-                'VALUES(?,?,?,?,?,?,?,?,?,?)',
+                'usage_json,request_json,response_json,meta_json) '
+                'VALUES(?,?,?,?,?,?,?,?,?,?,?)',
                 (record['ts'], record.get('duration_ms'),
                  1 if record.get('ok', True) else 0,
                  record.get('attempt', 1), record.get('error', '') or '',
                  record.get('task_type', '') or '', record.get('model', '') or '',
                  json.dumps(record.get('usage') or {}, ensure_ascii=False),
                  json.dumps(record.get('request'), ensure_ascii=False),
-                 json.dumps(record.get('response'), ensure_ascii=False)))
+                 json.dumps(record.get('response'), ensure_ascii=False),
+                 json.dumps(record.get('meta') or {}, ensure_ascii=False)))
             if cur.lastrowid % self._API_LOG_PRUNE_EVERY == 0:
                 self._conn.execute(
                     'DELETE FROM api_log_entries WHERE id <= ('
@@ -339,5 +347,6 @@ class AppDatabase:
             d['usage'] = json.loads(d.pop('usage_json') or '{}')
             d['request'] = json.loads(d.pop('request_json') or 'null')
             d['response'] = json.loads(d.pop('response_json') or 'null')
+            d['meta'] = json.loads(d.pop('meta_json', None) or '{}')
             out.append(d)
         return out

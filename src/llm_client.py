@@ -1,30 +1,496 @@
-"""OpenAI 兼容接口客户端封装
+"""统一 AI 请求层（OpenAI 兼容 + Anthropic 协议适配）
 
-独立于 AITranslator 的底层组件：只依赖 config（api_key/api_base/model/timeout），
-负责 client 生命周期、统一重试与错误分类。AITranslator 组合它对外提供
-chat_completion；调用方不应再直接戳 translator._call_api。
+职责：
+- 两条路径均默认流式消费，向上返回完整文本或完整 message
+- 独立连接 / 写入 / 首次有效响应 / 空闲超时（单调时钟），不设固定总时长上限
+- 区分传输心跳与模型有效进展，向上发射隔离的实时活动事件（思考文本严禁进入正文/JSON/工具参数）
+- 响应 cancel_event：中止排队、退避、工具循环，并主动关闭底层响应流
+- 统一重试预算（最多 3 次，遵从 Retry-After），收到部分输出后禁止无条件整批重发
+- 仅在接口明确不支持流式且请求尚未产生输出时回退非流式并缓存兼容状态
 """
 
+import contextvars
+import email.utils
+import json
+import re
+import threading
 import time
 import uuid
-from typing import TYPE_CHECKING, Optional, Callable
+from contextlib import contextmanager
+from functools import partial
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from provider_presets import resolve_provider, thinking_extra_body
-
 
 if TYPE_CHECKING:
     from openai import OpenAI
 
 
+# ---- 超时默认常量（秒，单调时钟） ----
+CONNECT_TIMEOUT = 30.0
+WRITE_TIMEOUT = 120.0
+FIRST_TOKEN_TIMEOUT = 1800.0   # 30 分钟等待首次有效响应
+IDLE_TIMEOUT = 900.0           # 15 分钟后续空闲超时
+TEST_CONNECTION_TIMEOUT = 60.0
+MODEL_LIST_TIMEOUT = 30.0
+POOL_TIMEOUT = 30.0
+
+
+# ---- 异常体系 ----
+
 class FatalAPIError(Exception):
-    """不可重试的 API 错误（认证失败、余额不足等），批量任务应立即中止"""
+    """不可按网络瞬断重试的 API 错误（认证失败、余额不足、参数无效等）"""
 
     def __init__(self, status_code: int, message: str):
         self.status_code = status_code
         super().__init__(message)
 
 
-# 致命错误码（不可重试）及中文说明
+class ContextLengthError(FatalAPIError):
+    """输入/上下文超出模型窗口上限，批次层可据此检查配置或二分拆批"""
+
+    def __init__(self, message: str, status_code: int = 400):
+        super().__init__(status_code, message)
+
+
+class OutputTruncatedError(FatalAPIError):
+    """输出达到 max_tokens 截断，携带部分响应以便上层保留可验证条目并拆批"""
+
+    def __init__(self, message: str, *, partial_message=None,
+                 finish_reason: str = 'length', usage: Optional[dict] = None,
+                 status_code: int = 400):
+        self.partial_message = partial_message
+        self.finish_reason = finish_reason
+        self.usage = usage or {}
+        super().__init__(status_code, message)
+
+
+class StreamInterruptedError(Exception):
+    """请求发出后首包超时、空闲超时或流中断（服务端状态未知）"""
+
+    def __init__(self, message: str, *, partial_received: bool = False,
+                 server_state_unknown: bool = True, phase: str = 'stream',
+                 partial_message=None, salvaged: Optional[dict] = None,
+                 terms: Optional[list] = None,
+                 remaining_indices: Optional[list] = None):
+        self.partial_received = partial_received
+        self.server_state_unknown = server_state_unknown
+        self.phase = phase
+        self.partial_message = partial_message
+        self.salvaged = dict(salvaged) if salvaged else {}
+        self.terms = list(terms) if terms else []
+        self.remaining_indices = list(remaining_indices) if remaining_indices is not None else []
+        super().__init__(message)
+
+
+class RequestCancelledError(Exception):
+    """用户取消了当前 AI 请求或所属任务"""
+
+    def __init__(self, message: str = '请求已取消', *,
+                 salvaged: Optional[dict] = None,
+                 terms: Optional[list] = None,
+                 remaining_indices: Optional[list] = None):
+        self.salvaged = dict(salvaged) if salvaged else {}
+        self.terms = list(terms) if terms else []
+        self.remaining_indices = list(remaining_indices) if remaining_indices is not None else []
+        super().__init__(message)
+
+
+class RetryExhaustedError(Exception):
+    """底层 API 重试预算（限流/5xx/建连失败）已耗尽，上层不应再次叠加同类网络重试。"""
+
+    def __init__(self, message: str, *, attempts: int = 0, reason: str = '',
+                 retry_reasons: Optional[list] = None,
+                 salvaged: Optional[dict] = None,
+                 terms: Optional[list] = None,
+                 remaining_indices: Optional[list] = None):
+        self.attempts = attempts
+        self.reason = reason
+        self.retry_reasons = list(retry_reasons) if retry_reasons else []
+        self.salvaged = dict(salvaged) if salvaged else {}
+        self.terms = list(terms) if terms else []
+        self.remaining_indices = list(remaining_indices) if remaining_indices is not None else []
+        super().__init__(message)
+
+
+# ---- 请求上下文传播（纯 ContextVar，异步任务与线程池完全隔离，避免共用客户端串流） ----
+
+_REQUEST_CTX: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar(
+    'llm_request_ctx', default=None)
+
+
+def get_request_context() -> dict:
+    ctx = _REQUEST_CTX.get()
+    return ctx if ctx is not None else {}
+
+
+@contextmanager
+def bind_request_context(*, cancel_event: Optional[threading.Event] = None,
+                         on_activity: Optional[Callable[[dict], None]] = None,
+                         job_id: str = '', stage: str = '',
+                         batch_size: Optional[int] = None,
+                         tool_rounds: Optional[int] = None,
+                         extra: Optional[dict] = None):
+    """在当前协程/线程绑定请求级取消信号、活动回调与诊断元数据。"""
+    parent = dict(get_request_context())
+    if cancel_event is not None:
+        parent['cancel_event'] = cancel_event
+    if on_activity is not None:
+        parent['on_activity'] = on_activity
+    if job_id:
+        parent['job_id'] = job_id
+    if stage:
+        parent['stage'] = stage
+    if batch_size is not None:
+        parent['batch_size'] = batch_size
+    if tool_rounds is not None:
+        parent['tool_rounds'] = tool_rounds
+    if extra:
+        parent.update(extra)
+    token = _REQUEST_CTX.set(parent)
+    try:
+        yield parent
+    finally:
+        _REQUEST_CTX.reset(token)
+
+
+def run_with_request_context(ctx: Optional[dict], fn: Callable, *args, **kwargs):
+    """在线程池工作线程中恢复调用方绑定的请求上下文并执行 fn（空上下文显式清空防复用串流）。"""
+    token = _REQUEST_CTX.set(dict(ctx) if ctx else None)
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        _REQUEST_CTX.reset(token)
+
+
+def run_in_executor_with_context(loop, executor, fn: Callable, *args,
+                                 extra_ctx: Optional[dict] = None, **kwargs):
+    """统一的带 ContextVar 上下文透传的线程池调度封装。"""
+    ctx = dict(get_request_context())
+    if extra_ctx:
+        ctx.update(extra_ctx)
+    return loop.run_in_executor(
+        executor,
+        partial(run_with_request_context, ctx, fn, *args, **kwargs),
+    )
+
+
+# ---- 请求生命周期监控与单请求套接字中断（解决阻塞读取与首包等待期间无法及时取消/超时） ----
+
+class _RequestAbortHandle:
+    """单次请求尝试的中止句柄：支持注册当前连接套接字/流并在取消或超时时精确关闭。"""
+
+    def __init__(self, attempt_started: float):
+        self._lock = threading.Lock()
+        self._closers: list[Callable[[], None]] = []
+        self.aborted = False
+        self.abort_kind: Optional[str] = None
+        self.abort_message: str = ''
+        self.received_meaningful: bool = False
+        self.first_meaningful_at: Optional[float] = None
+        self.last_meaningful_at: float = attempt_started
+        self.request_sent: bool = False
+
+    def mark_request_sent(self) -> None:
+        with self._lock:
+            self.request_sent = True
+
+    def register_closer(self, closer: Callable[[], None]) -> None:
+        already = False
+        with self._lock:
+            if self.aborted:
+                already = True
+            else:
+                self._closers.append(closer)
+        if already:
+            try:
+                closer()
+            except Exception:
+                pass
+
+    def unregister_closer(self, closer: Callable[[], None]) -> None:
+        with self._lock:
+            try:
+                self._closers.remove(closer)
+            except ValueError:
+                pass
+
+    def mark_meaningful(self, now: float) -> None:
+        with self._lock:
+            if not self.received_meaningful:
+                self.received_meaningful = True
+                self.first_meaningful_at = now
+            self.last_meaningful_at = now
+
+    def snapshot_progress(self) -> tuple[bool, float]:
+        with self._lock:
+            return self.received_meaningful, self.last_meaningful_at
+
+    def abort(self, kind: str, message: str) -> None:
+        with self._lock:
+            if self.aborted:
+                return
+            self.aborted = True
+            self.abort_kind = kind
+            self.abort_message = message
+            closers = list(self._closers)
+        for closer in closers:
+            try:
+                closer()
+            except Exception:
+                pass
+
+    def raise_if_aborted(self) -> None:
+        with self._lock:
+            if not self.aborted:
+                return
+            kind = self.abort_kind
+            msg = self.abort_message
+        if kind == 'cancelled':
+            raise RequestCancelledError(msg or '请求已取消')
+        if kind == 'first_token':
+            raise StreamInterruptedError(
+                msg or '等待模型首次响应超时（服务端状态未知）',
+                partial_received=False, server_state_unknown=True, phase='first_token',
+            )
+        raise StreamInterruptedError(
+            msg or '模型流式响应空闲超时（已收到部分输出）',
+            partial_received=True, server_state_unknown=True, phase='idle',
+        )
+
+
+_ABORT_HANDLE_CTX: contextvars.ContextVar[Optional[_RequestAbortHandle]] = contextvars.ContextVar(
+    'llm_abort_handle', default=None)
+
+
+class _TrackedSyncStream:
+    """包装 httpcore/httpcore2 SyncStream，使单次请求在阻塞 read/write/TLS 期间可被精确关闭。"""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def _run_tracked(self, method_name: str, *args, **kwargs):
+        handle = _ABORT_HANDLE_CTX.get()
+        if handle is None:
+            return getattr(self._inner, method_name)(*args, **kwargs)
+        if handle.aborted:
+            self.close()
+            raise OSError('request aborted')
+        handle.register_closer(self.close)
+        try:
+            return getattr(self._inner, method_name)(*args, **kwargs)
+        finally:
+            handle.unregister_closer(self.close)
+
+    def read(self, max_bytes: int, timeout: Optional[float] = None) -> bytes:
+        return self._run_tracked('read', max_bytes, timeout=timeout)
+
+    def write(self, buffer: bytes, timeout: Optional[float] = None) -> None:
+        handle = _ABORT_HANDLE_CTX.get()
+        if handle is not None and buffer:
+            handle.mark_request_sent()
+        return self._run_tracked('write', buffer, timeout=timeout)
+
+    def start_tls(self, *args, **kwargs):
+        res = self._run_tracked('start_tls', *args, **kwargs)
+        return _TrackedSyncStream(res) if res is not self._inner else self
+
+    def close(self) -> None:
+        try:
+            self._inner.close()
+        except Exception:
+            pass
+
+    def get_extra_info(self, info: str) -> Any:
+        return self._inner.get_extra_info(info)
+
+
+class _CancelableNetworkBackend:
+    """包装 httpcore/httpcore2 SyncBackend，为每次建连返回的流附加请求级中止追踪。"""
+
+    def __init__(self, inner):
+        self._inner = inner
+
+    def connect_tcp(self, *args, **kwargs):
+        handle = _ABORT_HANDLE_CTX.get()
+        if handle is not None and handle.aborted:
+            raise OSError('request aborted')
+        stream = self._inner.connect_tcp(*args, **kwargs)
+        return _TrackedSyncStream(stream)
+
+    def connect_unix_socket(self, *args, **kwargs):
+        handle = _ABORT_HANDLE_CTX.get()
+        if handle is not None and handle.aborted:
+            raise OSError('request aborted')
+        stream = self._inner.connect_unix_socket(*args, **kwargs)
+        return _TrackedSyncStream(stream)
+
+    def sleep(self, seconds: float) -> None:
+        return self._inner.sleep(seconds)
+
+
+def install_cancelable_backend(http_client) -> None:
+    """安全挂接 httpx / httpx2 客户端的底层网络后端，不影响同客户端其他并发请求。"""
+    if http_client is None:
+        return
+    transports = []
+    main_t = getattr(http_client, '_transport', None)
+    if main_t is not None:
+        transports.append(main_t)
+    mounts = getattr(http_client, '_mounts', None)
+    if isinstance(mounts, dict):
+        transports.extend(t for t in mounts.values() if t is not None)
+    for transport in transports:
+        try:
+            pool = getattr(transport, '_pool', None)
+            backend = getattr(pool, '_network_backend', None)
+            if backend is not None and not isinstance(backend, _CancelableNetworkBackend):
+                pool._network_backend = _CancelableNetworkBackend(backend)
+        except Exception:
+            pass
+
+
+def _start_lifecycle_monitor(handle: _RequestAbortHandle, *,
+                             cancel_event: Optional[threading.Event],
+                             clock: Callable[[], float],
+                             attempt_started: float,
+                             first_timeout: float,
+                             idle_timeout: float) -> threading.Event:
+    """启动独立请求生命周期监控线程：持续监测取消信号、首包超时与后续空闲超时。"""
+    stop_event = threading.Event()
+    intervals = [0.05]
+    if first_timeout and first_timeout > 0:
+        intervals.append(max(0.005, first_timeout / 4.0))
+    if idle_timeout and idle_timeout > 0:
+        intervals.append(max(0.005, idle_timeout / 4.0))
+    poll_interval = min(intervals)
+
+    def _watch():
+        while not stop_event.is_set():
+            if cancel_event is not None and cancel_event.is_set():
+                handle.abort('cancelled', '请求已取消')
+                return
+            now = clock()
+            received, last_at = handle.snapshot_progress()
+            if not received:
+                if first_timeout and (now - attempt_started) > first_timeout:
+                    handle.abort(
+                        'first_token',
+                        f'等待模型首次响应超时（已等待 {int(now - attempt_started)} 秒，服务端状态未知）',
+                    )
+                    return
+            else:
+                if idle_timeout and (now - last_at) > idle_timeout:
+                    handle.abort(
+                        'idle',
+                        f'模型流式响应空闲超时（已空闲 {int(now - last_at)} 秒，已收到部分输出）',
+                    )
+                    return
+            stop_event.wait(poll_interval)
+
+    threading.Thread(target=_watch, daemon=True).start()
+    return stop_event
+
+
+def _call_with_abort_monitor(fn: Callable, handle: _RequestAbortHandle, *,
+                             cancel_event: Optional[threading.Event],
+                             clock: Callable[[], float],
+                             attempt_started: float,
+                             first_timeout: float):
+    """在可取消/可超时的生命周期监控下执行请求建立阶段（等待连接与响应头）。"""
+    done = threading.Event()
+    box: dict[str, Any] = {}
+    poll_interval = min(0.05, max(0.005, first_timeout / 4.0)) if (first_timeout and first_timeout > 0) else 0.05
+
+    def _runner():
+        token = _ABORT_HANDLE_CTX.set(handle)
+        try:
+            res = fn()
+            if handle.aborted:
+                _close_stream_obj(res)
+                return
+            box['res'] = res
+        except BaseException as exc:
+            box['err'] = exc
+        finally:
+            _ABORT_HANDLE_CTX.reset(token)
+            done.set()
+
+    threading.Thread(target=_runner, daemon=True).start()
+    while not done.wait(poll_interval):
+        if cancel_event is not None and cancel_event.is_set():
+            handle.abort('cancelled', '请求已取消')
+            handle.raise_if_aborted()
+        if first_timeout and (clock() - attempt_started) > first_timeout:
+            handle.abort(
+                'first_token',
+                f'等待模型首次响应超时（已等待 {int(clock() - attempt_started)} 秒，服务端状态未知）',
+            )
+            handle.raise_if_aborted()
+        if handle.aborted:
+            handle.raise_if_aborted()
+
+    if 'err' in box:
+        handle.raise_if_aborted()
+        raise box['err']
+    handle.raise_if_aborted()
+    return box.get('res')
+
+
+_POST_SEND_NET_ERRORS = frozenset({
+    'ReadTimeout', 'WriteTimeout', 'ReadError', 'WriteError',
+    'RemoteProtocolError', 'LocalProtocolError', 'ProtocolError',
+    'ConnectionResetError', 'BrokenPipeError', 'ConnectionAbortedError',
+})
+_PRE_SEND_TIMEOUT_ERRORS = frozenset({'ConnectTimeout', 'PoolTimeout'})
+_PRE_SEND_CONNECT_ERRORS = frozenset({
+    'ConnectError', 'ProxyError', 'gaierror', 'ConnectionRefusedError',
+})
+
+
+def _classify_network_error(exc: BaseException, *, request_sent: bool = False) -> tuple[bool, str]:
+    """统一判定网络/超时异常是否确认发生于请求送达前。
+
+    返回 (can_retry, reason_cn)：
+    - 仅确认建连前失败（DNS 失败 / TCP 建连失败 / ConnectTimeout / PoolTimeout / ProxyError
+      且尚未向套接字写入请求字节）允许自动重试；
+    - 请求已发出、读取超时、连接重置、服务端提前断开或无法确认是否送达，一律禁止自动重发。
+    """
+    if request_sent:
+        return False, '请求发送后连接中断或超时（服务端状态未知）'
+
+    seen: set[int] = set()
+    chain_names: list[str] = []
+    cur: Optional[BaseException] = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        chain_names.append(type(cur).__name__)
+        cur = getattr(cur, '__cause__', None) or getattr(cur, '__context__', None)
+
+    for name in chain_names:
+        if name in _POST_SEND_NET_ERRORS:
+            return False, '请求发送后连接重置或服务端提前断开（服务端状态未知）'
+    for name in chain_names:
+        if name in _PRE_SEND_TIMEOUT_ERRORS:
+            return True, '连接建立超时'
+    for name in chain_names:
+        if name in _PRE_SEND_CONNECT_ERRORS:
+            return True, '网络连接失败（请求尚未送达）'
+    return False, '连接中断且无法确认请求是否送达服务端（服务端状态未知）'
+
+
+def _is_pre_send_timeout(exc: BaseException) -> bool:
+    """兼容辅助：仅连接建立超时 / 连接池等待超时允许自动重试。"""
+    can_retry, reason = _classify_network_error(exc, request_sent=False)
+    return can_retry and reason == '连接建立超时'
+
+
+_ABNORMAL_FINISH_REASONS = frozenset({'error', 'incomplete', 'cancelled', 'canceled', 'aborted'})
+
+
+# ---- 错误分类与解析 ----
+
 _FATAL_REASONS = {
     400: '请求格式错误（请检查模型名称是否正确、参数是否合法、消息格式是否符合接口要求）',
     401: 'API Key 无效或认证失败（请检查 API Key 与 Base URL 是否匹配、请求头格式是否正确）',
@@ -33,7 +499,6 @@ _FATAL_REASONS = {
     404: '接口或模型不存在（请检查模型名称与 Base URL 是否正确）',
 }
 
-# 可重试错误码及中文说明
 _RETRYABLE_REASONS = {
     421: '内容审核拦截',
     429: '请求频率超限',
@@ -42,6 +507,22 @@ _RETRYABLE_REASONS = {
     503: '服务器负载过高',
     504: '网关超时',
 }
+
+_CONTEXT_OVERFLOW_RE = re.compile(
+    r'context_length_exceeded|maximum context length|context window|'
+    r'prompt is too long|too many tokens|input is too long|'
+    r'max_prompt_tokens|exceeds the context|token limit',
+    re.I,
+)
+
+_STREAM_OPTIONS_UNSUPPORTED_RE = re.compile(
+    r'stream_options|include_usage', re.I)
+
+_STREAM_UNSUPPORTED_RE = re.compile(
+    r'stream(?:ing)?\s+(?:is\s+)?(?:not\s+supported|unsupported|disabled)|'
+    r'does not support stream|cannot stream|unsupported.*stream',
+    re.I,
+)
 
 
 def _upstream_error(error: Exception) -> tuple[Optional[dict], str]:
@@ -61,7 +542,7 @@ def _upstream_error(error: Exception) -> tuple[Optional[dict], str]:
     if payload is None:
         payload = getattr(error, 'body', None)
     if not isinstance(payload, dict):
-        return None, ''
+        return None, str(error) if str(error) else ''
 
     details = payload.get('error', payload)
     if not isinstance(details, dict):
@@ -77,32 +558,44 @@ def _upstream_error(error: Exception) -> tuple[Optional[dict], str]:
     return payload, '：'.join(identifiers)
 
 
-def _needs_opencode_session(api_base: str) -> bool:
-    """OpenCode Go（opencode.ai）网关是否要求会话头。
+def _parse_retry_after(error: Exception, max_wait: float = 120.0) -> Optional[float]:
+    """解析 HTTP 响应头中的 Retry-After（秒数或 HTTP 日期）。"""
+    response = getattr(error, 'response', None)
+    headers = getattr(response, 'headers', None)
+    if not headers:
+        return None
+    raw = headers.get('retry-after') or headers.get('Retry-After')
+    if not raw:
+        return None
+    raw = str(raw).strip()
+    try:
+        secs = float(raw)
+        if secs >= 0:
+            return min(secs, max_wait)
+    except ValueError:
+        pass
+    try:
+        dt = email.utils.parsedate_to_datetime(raw)
+        if dt is not None:
+            delta = dt.timestamp() - time.time()
+            return min(max(0.0, delta), max_wait)
+    except Exception:
+        pass
+    return None
 
-    2026-09 起每个请求必须带 x-opencode-session（稳定会话 ID），
-    否则 400 MissingSessionID。仅匹配 opencode.ai 域名，不影响其他接口。
-    """
+
+def _needs_opencode_session(api_base: str) -> bool:
     return 'opencode.ai' in (api_base or '').lower()
 
 
-def _extract_cache_info(response) -> tuple:
-    """从响应 usage 提取 prompt 缓存命中信息，返回 (命中 tokens, 总输入 tokens)；
-    提供商没回缓存字段时返回 None
-
-    DeepSeek: usage.prompt_cache_hit_tokens / prompt_cache_miss_tokens
-    OpenAI:   usage.prompt_tokens_details.cached_tokens
-
-    注意必须从 model_dump() 字典读：openai SDK 不把提供商的非标 usage
-    字段（prompt_cache_hit_tokens）暴露为对象属性（在 model_extra 或
-    被丢弃），getattr 链式访问永远落空。
-    """
+def _extract_cache_info(response) -> Optional[tuple[int, int]]:
+    """从响应 usage 提取 prompt 缓存命中信息，返回 (命中 tokens, 总输入 tokens)。"""
     try:
         usage = response.model_dump().get('usage') or {}
     except Exception:
         return None
     total = usage.get('prompt_tokens') or 0
-    hit = usage.get('prompt_cache_hit_tokens')  # DeepSeek
+    hit = usage.get('prompt_cache_hit_tokens')  # DeepSeek / AnthropicAdapter
     if hit is None:
         details = usage.get('prompt_tokens_details') or {}  # OpenAI
         hit = details.get('cached_tokens')
@@ -111,23 +604,177 @@ def _extract_cache_info(response) -> tuple:
     return int(hit), int(total)
 
 
+def _extract_usage_dict(obj) -> Optional[dict]:
+    """从流式尾包或响应对象中稳健提取 usage 字典。"""
+    if obj is None:
+        return None
+    usage = getattr(obj, 'usage', None)
+    if usage is None and isinstance(obj, dict):
+        usage = obj.get('usage')
+    if usage is None:
+        return None
+    if isinstance(usage, dict):
+        return dict(usage)
+    dump = getattr(usage, 'model_dump', None)
+    if callable(dump):
+        try:
+            d = dump()
+            if isinstance(d, dict):
+                return d
+        except Exception:
+            pass
+    out = {}
+    for k in ('prompt_tokens', 'completion_tokens', 'total_tokens',
+              'prompt_cache_hit_tokens', 'prompt_cache_miss_tokens',
+              'reasoning_tokens'):
+        v = getattr(usage, k, None)
+        if v is not None:
+            out[k] = v
+    details = getattr(usage, 'prompt_tokens_details', None)
+    if details is not None:
+        cached = getattr(details, 'cached_tokens', None)
+        if cached is not None:
+            out['prompt_tokens_details'] = {'cached_tokens': cached}
+    comp_details = getattr(usage, 'completion_tokens_details', None)
+    if comp_details is not None:
+        rt = getattr(comp_details, 'reasoning_tokens', None)
+        if rt is not None:
+            out['completion_tokens_details'] = {'reasoning_tokens': rt}
+    return out or None
+
+
+def _get_field(obj, key: str, default=None):
+    if obj is None:
+        return default
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    val = getattr(obj, key, None)
+    if val is not None:
+        return val
+    extra = getattr(obj, 'model_extra', None)
+    if isinstance(extra, dict) and key in extra:
+        return extra[key]
+    return default
+
+
+def _close_stream_obj(stream) -> None:
+    if stream is None:
+        return
+    for attr in ('close',):
+        fn = getattr(stream, attr, None)
+        if callable(fn):
+            try:
+                fn()
+            except Exception:
+                pass
+    resp = getattr(stream, 'response', None)
+    if resp is not None:
+        close_resp = getattr(resp, 'close', None)
+        if callable(close_resp):
+            try:
+                close_resp()
+            except Exception:
+                pass
+
+
+def _serialize_openai_message(msg) -> dict:
+    """将多轮工具循环中回传的 assistant 消息对象归一为标准 JSON 可序列化 dict。"""
+    if isinstance(msg, dict):
+        return msg
+    dump = getattr(msg, 'model_dump', None)
+    if callable(dump):
+        try:
+            dumped = dump(exclude_none=True)
+            if isinstance(dumped, dict):
+                return dumped
+        except TypeError:
+            try:
+                dumped = dump()
+                if isinstance(dumped, dict):
+                    return dumped
+            except Exception:
+                pass
+        except Exception:
+            pass
+    out: dict[str, Any] = {'role': getattr(msg, 'role', 'assistant')}
+    content = getattr(msg, 'content', None)
+    if content is not None:
+        out['content'] = content
+    elif not getattr(msg, 'tool_calls', None):
+        out['content'] = ''
+    tcs = getattr(msg, 'tool_calls', None)
+    if tcs:
+        serialized = []
+        for tc in tcs:
+            if isinstance(tc, dict):
+                serialized.append(tc)
+                continue
+            fn = getattr(tc, 'function', None)
+            serialized.append({
+                'id': getattr(tc, 'id', ''),
+                'type': getattr(tc, 'type', 'function') or 'function',
+                'function': {
+                    'name': getattr(fn, 'name', '') if fn is not None else '',
+                    'arguments': getattr(fn, 'arguments', '{}') if fn is not None else '{}',
+                },
+            })
+        out['tool_calls'] = serialized
+    return out
+
+
 class LLMClient:
-    """OpenAI 兼容接口客户端（含统一重试与错误分类）"""
+    """统一 AI 客户端（默认流式消费、独立超时、主动取消、统一重试与兼容回退）"""
 
-    MAX_RETRIES = 3  # 可重试错误的最大尝试次数
+    MAX_RETRIES = 3  # 建连/限流/临时错误总尝试次数上限
 
-    def __init__(self, config, api_log_callback: Optional[Callable[[dict, dict, str, dict], None]] = None):
+    # 进程级兼容状态缓存（避免每次请求重复探测）
+    _no_stream_options: set[tuple[str, str]] = set()
+    _non_streaming_models: set[tuple[str, str]] = set()
+
+    def __init__(self, config,
+                 api_log_callback: Optional[Callable[[dict, dict, str, dict], None]] = None,
+                 clock: Callable[[], float] = time.monotonic):
         self.config = config
         self.client: Optional[OpenAI] = None
         self.last_cache_info = None  # 最近一次调用的 (缓存命中, 总输入) tokens
         self.api_log_callback = api_log_callback
-        # api_log_callback(request_body, response_body, task_type, meta)
-        # meta = {ok, duration_ms, attempt, error}；失败/重试耗尽也回调
-        # （响应体为 {'error': ...}），避免「没日志=没请求」的误导
-        # OpenCode Go 会话 ID：客户端生命周期内稳定（换配置再换回来也沿用），
-        # 保住路由亲和与 prompt 缓存；新客户端换新 ID
+        self._clock = clock
         self._opencode_session = f'ses_{uuid.uuid4().hex[:26]}'
+        self._local = threading.local()
         self._init_client()
+
+    @property
+    def last_response_meta(self) -> dict:
+        """当前线程最近一次调用的元数据（usage、finish_reason、ttfb_ms、streamed 等）。"""
+        return getattr(self._local, 'last_meta', None) or {}
+
+    def _endpoint_key(self) -> tuple[str, str]:
+        return (
+            (getattr(self.config, 'api_base', '') or '').strip().rstrip('/').lower(),
+            (getattr(self.config, 'model', '') or '').strip().lower(),
+        )
+
+    def _is_anthropic(self) -> bool:
+        preset = resolve_provider(
+            getattr(self.config, 'provider', ''),
+            getattr(self.config, 'api_base', ''))
+        return bool(preset and preset.get('protocol') == 'anthropic')
+
+    def _http_timeout(self, *, is_test: bool = False):
+        import httpx
+        if is_test:
+            return httpx.Timeout(
+                connect=min(CONNECT_TIMEOUT, TEST_CONNECTION_TIMEOUT),
+                write=min(WRITE_TIMEOUT, TEST_CONNECTION_TIMEOUT),
+                read=TEST_CONNECTION_TIMEOUT,
+                pool=POOL_TIMEOUT,
+            )
+        return httpx.Timeout(
+            connect=CONNECT_TIMEOUT,
+            write=WRITE_TIMEOUT,
+            read=FIRST_TOKEN_TIMEOUT,
+            pool=POOL_TIMEOUT,
+        )
 
     def _init_client(self):
         if self.config.api_key:
@@ -138,7 +785,7 @@ class LLMClient:
                 from anthropic_client import AnthropicAdapter
                 self.client = AnthropicAdapter(
                     self.config.api_key, base_url=self.config.api_base,
-                    timeout=getattr(self.config, 'timeout', 20))
+                    timeout=self._http_timeout())
                 return
             headers = {}
             if preset and preset.get('auth_style') == 'api-key':
@@ -150,66 +797,427 @@ class LLMClient:
                 api_key=self.config.api_key,
                 base_url=self.config.api_base,
                 max_retries=0,  # 关闭 SDK 自带重试，由 chat_completion 统一控制
+                timeout=self._http_timeout(),
                 default_headers=headers or None,
             )
+            install_cancelable_backend(getattr(self.client, '_client', None))
 
     def update_config(self, config):
         self.config = config
         self._init_client()
 
+    def _consume_openai_stream(self, stream, *, cancel_event: Optional[threading.Event],
+                               on_activity: Optional[Callable[[dict], None]],
+                               attempt_started: float,
+                               first_timeout: float, idle_timeout: float,
+                               abort_handle: Optional[_RequestAbortHandle] = None):
+        """流式消费 OpenAI 兼容接口分片，组装文本、工具调用、结束原因、用量与缓存统计。"""
+        clock = self._clock
+        text_parts: list[str] = []
+        # tool_calls 按 index 组装，支持多个工具及跨分片 JSON 参数
+        tools_by_index: dict[int, dict[str, str]] = {}
+        finish_reason: Optional[str] = None
+        usage_dict: Optional[dict] = None
+
+        first_meaningful_at: Optional[float] = None
+        last_meaningful_at = attempt_started
+        received_meaningful = False
+
+        own_handle = abort_handle is None
+        handle = abort_handle or _RequestAbortHandle(attempt_started)
+        close_cb = lambda: _close_stream_obj(stream)
+        handle.register_closer(close_cb)
+        watcher_stop = (
+            _start_lifecycle_monitor(
+                handle, cancel_event=cancel_event, clock=clock,
+                attempt_started=attempt_started,
+                first_timeout=first_timeout, idle_timeout=idle_timeout,
+            )
+            if own_handle else None
+        )
+
+        def _emit(kind: str, text: str = '', **extra):
+            if not on_activity:
+                return
+            try:
+                on_activity({'kind': kind, 'text': text, **extra})
+            except Exception:
+                pass
+
+        def _check_deadlines():
+            handle.raise_if_aborted()
+            now = clock()
+            if cancel_event is not None and cancel_event.is_set():
+                handle.abort('cancelled', '请求已取消')
+                handle.raise_if_aborted()
+            if not received_meaningful:
+                if first_timeout and (now - attempt_started) > first_timeout:
+                    handle.abort(
+                        'first_token',
+                        f'等待模型首次响应超时（已等待 {int(now - attempt_started)} 秒，服务端状态未知）',
+                    )
+                    handle.raise_if_aborted()
+            else:
+                if idle_timeout and (now - last_meaningful_at) > idle_timeout:
+                    handle.abort(
+                        'idle',
+                        f'模型流式响应空闲超时（已空闲 {int(now - last_meaningful_at)} 秒，已收到部分输出）',
+                    )
+                    handle.raise_if_aborted()
+
+        def _mark_meaningful():
+            nonlocal received_meaningful, first_meaningful_at, last_meaningful_at
+            now = clock()
+            if not received_meaningful:
+                received_meaningful = True
+                first_meaningful_at = now
+            last_meaningful_at = now
+            handle.mark_meaningful(now)
+
+        abort_token = _ABORT_HANDLE_CTX.set(handle)
+        try:
+            for chunk in stream:
+                _check_deadlines()
+                u = _extract_usage_dict(chunk)
+                if u:
+                    usage_dict = u
+
+                choices = _get_field(chunk, 'choices') or []
+                if not choices:
+                    # 仅心跳或尾包 usage：不刷新空闲超时计时
+                    if not u:
+                        _emit('heartbeat', '')
+                    continue
+
+                choice = choices[0]
+                fr = _get_field(choice, 'finish_reason')
+                if fr:
+                    finish_reason = fr
+
+                delta = _get_field(choice, 'delta')
+                if delta is None:
+                    continue
+
+                had_progress = False
+
+                # 公开思考/推理文本：仅用于实时展示，严禁进入正文/JSON/工具参数
+                for r_key, r_kind in (
+                    ('reasoning_summary', 'thinking_summary'),
+                    ('reasoning_content', 'thinking'),
+                    ('reasoning', 'thinking'),
+                ):
+                    r_val = _get_field(delta, r_key)
+                    if isinstance(r_val, str) and r_val:
+                        _mark_meaningful()
+                        _emit(r_kind, r_val)
+                        had_progress = True
+                        break
+
+                content_piece = _get_field(delta, 'content')
+                if isinstance(content_piece, str) and content_piece:
+                    text_parts.append(content_piece)
+                    _mark_meaningful()
+                    _emit('content', content_piece)
+                    had_progress = True
+
+                tc_deltas = _get_field(delta, 'tool_calls') or []
+                for tc in tc_deltas:
+                    idx = _get_field(tc, 'index')
+                    if idx is None:
+                        idx = len(tools_by_index)
+                    slot = tools_by_index.setdefault(
+                        int(idx), {'id': '', 'name': '', 'arguments': ''})
+                    tc_id = _get_field(tc, 'id')
+                    if tc_id:
+                        slot['id'] = str(tc_id)
+                    fn = _get_field(tc, 'function')
+                    if fn is not None:
+                        fn_name = _get_field(fn, 'name')
+                        if fn_name:
+                            slot['name'] += str(fn_name)
+                        fn_args = _get_field(fn, 'arguments')
+                        if isinstance(fn_args, str) and fn_args:
+                            slot['arguments'] += fn_args
+                    _mark_meaningful()
+                    _emit('tool', slot['name'] or 'tool_call', tool_name=slot['name'])
+                    had_progress = True
+
+                if not had_progress and not fr:
+                    _emit('heartbeat', '')
+
+            _check_deadlines()
+        except (RequestCancelledError, StreamInterruptedError):
+            raise
+        except Exception as e:
+            handle.raise_if_aborted()
+            if cancel_event is not None and cancel_event.is_set():
+                raise RequestCancelledError('请求已取消') from e
+            # 已进入流式响应阶段（HTTP 200 响应流已建立），任何读取/协议/断连异常均按服务端状态未知处理
+            raise StreamInterruptedError(
+                f'流式响应中断：{e}',
+                partial_received=received_meaningful,
+                server_state_unknown=True,
+                phase='stream' if received_meaningful else 'first_token',
+            ) from e
+        finally:
+            _ABORT_HANDLE_CTX.reset(abort_token)
+            if watcher_stop is not None:
+                watcher_stop.set()
+            handle.unregister_closer(close_cb)
+            _close_stream_obj(stream)
+
+        full_text = ''.join(text_parts) if text_parts else None
+        tool_calls = []
+        serialized_calls = []
+        broken_tool_json = False
+        for idx in sorted(tools_by_index):
+            slot = tools_by_index[idx]
+            call_id = slot['id'] or f'call_{idx}'
+            args_str = slot['arguments'] or '{}'
+            try:
+                json.loads(args_str)
+            except json.JSONDecodeError:
+                broken_tool_json = True
+            tool_calls.append(SimpleNamespace(
+                id=call_id, type='function',
+                function=SimpleNamespace(name=slot['name'], arguments=args_str),
+            ))
+            serialized_calls.append({
+                'id': call_id, 'type': 'function',
+                'function': {'name': slot['name'], 'arguments': args_str},
+            })
+
+        norm_fr = str(finish_reason).strip().lower() if finish_reason else ''
+        is_length = norm_fr in ('length', 'max_tokens')
+
+        # 严格校验流式结束标志：缺少有效 finish_reason 或工具参数损坏均视为异常断流
+        if broken_tool_json and not is_length:
+            raise StreamInterruptedError(
+                '流式响应提前结束，工具调用参数 JSON 不完整（服务端状态未知）',
+                partial_received=True, server_state_unknown=True, phase='tool_json',
+            )
+        if not norm_fr or norm_fr in _ABNORMAL_FINISH_REASONS:
+            raise StreamInterruptedError(
+                f'流式响应提前结束，未收到正常结束标志（finish_reason={finish_reason!r}，服务端状态未知）',
+                partial_received=received_meaningful, server_state_unknown=True, phase='eof',
+            )
+
+        def _msg_model_dump(exclude_none: bool = False):
+            d: dict[str, Any] = {'role': 'assistant'}
+            if full_text is not None or not exclude_none:
+                d['content'] = full_text
+            if serialized_calls:
+                d['tool_calls'] = serialized_calls
+            return d
+
+        msg = SimpleNamespace(
+            role='assistant',
+            content=full_text,
+            tool_calls=tool_calls or None,
+            finish_reason=finish_reason,
+            model_dump=_msg_model_dump,
+        )
+        usage_payload = usage_dict or {}
+
+        def model_dump():
+            payload = {
+                'choices': [{
+                    'message': {
+                        'role': 'assistant',
+                        'content': full_text,
+                        **({'tool_calls': serialized_calls} if serialized_calls else {}),
+                    },
+                    'finish_reason': finish_reason,
+                }],
+            }
+            if usage_payload:
+                payload['usage'] = dict(usage_payload)
+            return payload
+
+        ttfb_ms = (
+            int((first_meaningful_at - attempt_started) * 1000)
+            if first_meaningful_at is not None else None
+        )
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=msg, finish_reason=finish_reason)],
+            model_dump=model_dump,
+            _ttfb_ms=ttfb_ms,
+        )
+
     def chat_completion(self, messages: list, temperature: float = None,
                         max_tokens: int = None,
                         tools: list = None, tool_choice=None,
-                        return_message: bool = False, task_type: str = ''):
-        """统一的 API 调用：按错误码分类处理
-
-        - 致命错误（400/401/402/403/404）：抛出 FatalAPIError，批量任务应立即中止
-        - 可重试错误（421/429/5xx/超时/连接错误/空内容拦截）：指数退避重试，最多 MAX_RETRIES 次
-        - 重试耗尽：抛出普通异常，调用方记失败并跳过该条目
-        - return_message=True 时返回完整 message（用于 tool calls），否则返回 content 文本
-        - api_log_callback 存在时：成功记完整请求体/返回体，失败/重试耗尽
-          记精简条目（响应体 {'error': ...}），meta 带 ok/duration_ms/attempt
-        - temperature / max_tokens 为 None 时取 config 默认值；
-          解析后仍为 None 时不发该参数（跟随模型默认）——max_tokens 尤其
-          如此：发小值会截断输出，缺省即模型默认上限
-        """
+                        return_message: bool = False, task_type: str = '',
+                        *, cancel_event: Optional[threading.Event] = None,
+                        on_activity: Optional[Callable[[dict], None]] = None,
+                        first_token_timeout: Optional[float] = None,
+                        idle_timeout: Optional[float] = None,
+                        stream: Optional[bool] = None):
+        """统一的 API 调用：默认流式接收、独立超时、响应取消、按错误分类处理。"""
         import openai
+
+        ctx = get_request_context()
+        if cancel_event is None:
+            cancel_event = ctx.get('cancel_event')
+        if on_activity is None:
+            on_activity = ctx.get('on_activity')
+
+        if cancel_event is not None and cancel_event.is_set():
+            raise RequestCancelledError('请求已取消')
 
         if temperature is None:
             temperature = self.config.temperature
         if max_tokens is None:
             max_tokens = self.config.max_tokens
 
-        started = time.monotonic()
+        is_test = task_type == 'test'
+        eff_first_timeout = (
+            first_token_timeout if first_token_timeout is not None
+            else (TEST_CONNECTION_TIMEOUT if is_test else FIRST_TOKEN_TIMEOUT)
+        )
+        eff_idle_timeout = (
+            idle_timeout if idle_timeout is not None
+            else (TEST_CONNECTION_TIMEOUT if is_test else IDLE_TIMEOUT)
+        )
 
-        def _log(req, resp, ok, attempt, error=''):
+        request_id = uuid.uuid4().hex[:12]
+        seq_counter = 0
+
+        def _emit_activity(event: dict):
+            nonlocal seq_counter
+            if not on_activity:
+                return
+            if cancel_event is not None and cancel_event.is_set():
+                return
+            seq_counter += 1
+            enriched = dict(event)
+            enriched.setdefault('request_id', request_id)
+            enriched.setdefault('job_id', ctx.get('job_id', ''))
+            enriched.setdefault('seq', seq_counter)
+            enriched.setdefault('task_type', task_type)
+            enriched.setdefault('stage', ctx.get('stage', ''))
+            try:
+                on_activity(enriched)
+            except Exception:
+                pass  # 活动展示失败绝不影响模型消费或正式结果
+
+        started = self._clock()
+        retry_reasons: list[str] = []
+
+        def _log(req, resp, ok, attempt, error='', *, ttfb_ms=None,
+                 finish_reason=None, streamed=True):
             if not self.api_log_callback:
                 return
             try:
-                self.api_log_callback(
-                    req, resp, task_type,
-                    {'ok': ok, 'attempt': attempt, 'error': error,
-                     'duration_ms': int((time.monotonic() - started) * 1000)})
+                req_clean = {k: v for k, v in req.items() if not str(k).startswith('_')}
+                if isinstance(req_clean.get('messages'), list):
+                    req_clean['messages'] = [
+                        _serialize_openai_message(m) for m in req_clean['messages']
+                    ]
+                meta = {
+                    'ok': ok,
+                    'attempt': attempt,
+                    'error': error,
+                    'duration_ms': int((self._clock() - started) * 1000),
+                    'request_id': request_id,
+                    'streamed': streamed,
+                }
+                if ttfb_ms is not None:
+                    meta['ttfb_ms'] = ttfb_ms
+                if finish_reason is not None:
+                    meta['finish_reason'] = finish_reason
+                if retry_reasons:
+                    meta['retry_reason'] = '; '.join(retry_reasons)
+                if ctx.get('stage'):
+                    meta['stage'] = ctx['stage']
+                if ctx.get('batch_size') is not None:
+                    meta['batch_size'] = ctx['batch_size']
+                if ctx.get('tool_rounds') is not None:
+                    meta['tool_rounds'] = ctx['tool_rounds']
+                self.api_log_callback(req_clean, resp, task_type, meta)
             except Exception:
                 pass  # 日志失败不影响翻译
 
+        def _sleep_cancelable(seconds: float):
+            if seconds <= 0:
+                return
+            if cancel_event is not None:
+                if cancel_event.wait(seconds):
+                    raise RequestCancelledError('请求已取消')
+            else:
+                time.sleep(seconds)
+
+        endpoint_key = self._endpoint_key()
+        is_anthropic = self._is_anthropic()
+        want_stream = (
+            stream if stream is not None
+            else (endpoint_key not in self._non_streaming_models)
+        )
+
         reason = '未知错误'
-        kwargs = {}
-        for attempt in range(1, self.MAX_RETRIES + 1):
+        kwargs: dict[str, Any] = {}
+        attempt = 0
+        compat_retries = 0  # 流式兼容回退不占用业务重试次数
+
+        while attempt < self.MAX_RETRIES:
+            if cancel_event is not None and cancel_event.is_set():
+                raise RequestCancelledError('请求已取消')
+
+            attempt += 1
+            attempt_started = self._clock()
+            _emit_activity({
+                'kind': 'waiting', 'text': '', 'attempt': attempt,
+                'started_at': attempt_started,
+            })
+
+            def _attempt_activity(ev: dict, _att=attempt):
+                ev = dict(ev)
+                ev['attempt'] = _att
+                _emit_activity(ev)
+
+            use_stream_now = want_stream and (endpoint_key not in self._non_streaming_models)
+            use_stream_opts = (
+                use_stream_now and not is_anthropic
+                and (endpoint_key not in self._no_stream_options)
+            )
+            retry_after_delay: Optional[float] = None
+
+            attempt_request_sent = False
             try:
+                req_messages = (
+                    messages if is_anthropic
+                    else [_serialize_openai_message(m) for m in messages]
+                )
                 kwargs = dict(
                     model=self.config.model,
-                    messages=messages,
-                    timeout=self.config.timeout,
+                    messages=req_messages,
                 )
+                if is_test:
+                    kwargs['timeout'] = self._http_timeout(is_test=True)
+                else:
+                    kwargs['timeout'] = self._http_timeout(is_test=False)
+
                 if max_tokens is not None:
-                    kwargs['max_tokens'] = max_tokens
+                    from config_manager import is_independent_output_limit
+                    from token_budget import compute_effective_max_tokens
+                    raw_win = getattr(self.config, 'max_context', None)
+                    win_tok = raw_win if (type(raw_win) is int and raw_win > 0) else None
+                    indep = is_independent_output_limit(
+                        getattr(self.config, 'provider', ''),
+                        getattr(self.config, 'api_base', ''),
+                    )
+                    eff_max_tokens = compute_effective_max_tokens(
+                        req_messages, tools,
+                        window_tokens=win_tok,
+                        requested_max_tokens=max_tokens,
+                        independent_output=indep,
+                    )
+                    if eff_max_tokens is not None:
+                        kwargs['max_tokens'] = eff_max_tokens
                 if temperature is not None:
                     kwargs['temperature'] = temperature
                 thinking = getattr(self.config, 'thinking', 'default')
                 if thinking in ('enabled', 'disabled'):
-                    # 参数形状由服务商预设决定；未验证模型不发送，
-                    # 自定义配置保留通用 thinking 对象。
                     extra_body = thinking_extra_body(
                         getattr(self.config, 'provider', ''),
                         getattr(self.config, 'api_base', ''),
@@ -219,55 +1227,235 @@ class LLMClient:
                 if tools:
                     kwargs['tools'] = tools
                     kwargs['tool_choice'] = tool_choice
-                response = self.client.chat.completions.create(**kwargs)
+
+                if is_anthropic:
+                    # AnthropicAdapter 原生支持流式、请求生命周期监控与内部控制参数
+                    call_kwargs = dict(kwargs)
+                    call_kwargs['_cancel_event'] = cancel_event
+                    call_kwargs['_on_activity'] = _attempt_activity
+                    call_kwargs['_clock'] = self._clock
+                    call_kwargs['_first_token_timeout'] = eff_first_timeout
+                    call_kwargs['_idle_timeout'] = eff_idle_timeout
+                    raw_resp = self.client.chat.completions.create(**call_kwargs)
+                    response = raw_resp
+                    streamed_used = True
+                else:
+                    call_kwargs = dict(kwargs)
+                    if use_stream_now:
+                        call_kwargs['stream'] = True
+                        if use_stream_opts:
+                            call_kwargs['stream_options'] = {'include_usage': True}
+                    abort_handle = _RequestAbortHandle(attempt_started)
+                    monitor_stop = _start_lifecycle_monitor(
+                        abort_handle, cancel_event=cancel_event, clock=self._clock,
+                        attempt_started=attempt_started,
+                        first_timeout=eff_first_timeout, idle_timeout=eff_idle_timeout,
+                    )
+                    try:
+                        raw_resp = _call_with_abort_monitor(
+                            lambda: self.client.chat.completions.create(**call_kwargs),
+                            abort_handle,
+                            cancel_event=cancel_event,
+                            clock=self._clock,
+                            attempt_started=attempt_started,
+                            first_timeout=eff_first_timeout,
+                        )
+                        # 兼容返回同步响应对象的测试桩或非流式回退
+                        if hasattr(raw_resp, 'choices'):
+                            response = raw_resp
+                            streamed_used = False
+                        elif hasattr(raw_resp, '__iter__'):
+                            response = self._consume_openai_stream(
+                                raw_resp,
+                                cancel_event=cancel_event,
+                                on_activity=_attempt_activity,
+                                attempt_started=attempt_started,
+                                first_timeout=eff_first_timeout,
+                                idle_timeout=eff_idle_timeout,
+                                abort_handle=abort_handle,
+                            )
+                            streamed_used = True
+                        else:
+                            response = raw_resp
+                            streamed_used = False
+                    finally:
+                        attempt_request_sent = abort_handle.request_sent
+                        monitor_stop.set()
+
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RequestCancelledError('请求已取消')
+
                 self.last_cache_info = _extract_cache_info(response)
-                _log(kwargs, response.model_dump(), True, attempt)
-                message = response.choices[0].message
+                dumped = response.model_dump()
+                choice0 = response.choices[0]
+                message = choice0.message
+                finish_reason = (
+                    getattr(choice0, 'finish_reason', None)
+                    or getattr(message, 'finish_reason', None)
+                )
+                ttfb_ms = getattr(response, '_ttfb_ms', None)
+                usage = dumped.get('usage') or {}
+                self._local.last_meta = {
+                    'usage': usage,
+                    'finish_reason': finish_reason,
+                    'ttfb_ms': ttfb_ms,
+                    'streamed': streamed_used,
+                    'attempt': attempt,
+                    'request_id': request_id,
+                    'duration_ms': int((self._clock() - started) * 1000),
+                }
+
+                # 区分长度截断：
+                # - 工具调用中途截断 -> OutputTruncatedError（由上层抢救有效项并拆批）
+                # - 普通文本截断 -> OutputTruncatedError（禁止把残缺译文当作完整结果保存）
+                is_length = str(finish_reason or '').lower() in ('length', 'max_tokens')
+                if is_length and return_message:
+                    tcs = getattr(message, 'tool_calls', None) or []
+                    for tc in tcs:
+                        try:
+                            json.loads(tc.function.arguments or '')
+                        except Exception:
+                            raise OutputTruncatedError(
+                                '模型输出达到最大输出长度被截断，工具参数不完整',
+                                partial_message=message, finish_reason='length', usage=usage,
+                            )
+                elif is_length and not return_message:
+                    raise OutputTruncatedError(
+                        '模型输出达到最大输出长度被截断，文本不完整',
+                        partial_message=message, finish_reason='length', usage=usage,
+                    )
+
+                _log(kwargs, dumped, True, attempt, ttfb_ms=ttfb_ms,
+                     finish_reason=finish_reason, streamed=streamed_used)
+
                 if return_message:
+                    _emit_activity({'kind': 'done', 'attempt': attempt})
                     return message
                 content = message.content
                 if content is not None:
+                    _emit_activity({'kind': 'done', 'attempt': attempt})
                     return content.strip()
                 # 内容审核拦截时部分服务返回空内容，按可重试错误处理
                 reason = '内容审核拦截（返回空内容）'
+                retry_reasons.append(reason)
+            except RequestCancelledError:
+                _log(kwargs, {'error': '请求已取消'}, False, attempt, '请求已取消',
+                     streamed=use_stream_now)
+                raise
+            except OutputTruncatedError as e:
+                self._local.last_meta = {
+                    'usage': e.usage,
+                    'finish_reason': e.finish_reason,
+                    'streamed': use_stream_now,
+                    'attempt': attempt,
+                    'request_id': request_id,
+                }
+                _log(kwargs, {'error': str(e), 'usage': e.usage}, False, attempt, str(e),
+                     finish_reason=e.finish_reason, streamed=use_stream_now)
+                raise
+            except StreamInterruptedError as e:
+                # 已收到部分输出或首包已发送但服务端状态未知：不盲目整批重发
+                _log(kwargs, {'error': str(e)}, False, attempt, str(e),
+                     streamed=use_stream_now)
+                raise
             except openai.APIStatusError as e:
                 code = e.status_code
+                response_body, upstream = _upstream_error(e)
+                # 仅在明确不支持 stream_options 或 streaming 且尚未执行输出时回退
+                if (not is_anthropic and use_stream_now and code in (400, 404, 422, 501)
+                        and compat_retries < 2):
+                    if use_stream_opts and _STREAM_OPTIONS_UNSUPPORTED_RE.search(upstream or ''):
+                        self._no_stream_options.add(endpoint_key)
+                        compat_retries += 1
+                        attempt -= 1
+                        continue
+                    if _STREAM_UNSUPPORTED_RE.search(upstream or ''):
+                        self._non_streaming_models.add(endpoint_key)
+                        want_stream = False
+                        compat_retries += 1
+                        attempt -= 1
+                        _emit_activity({'kind': 'stage', 'text': '接口不支持流式，已回退兼容模式'})
+                        continue
+                if code == 400 and _CONTEXT_OVERFLOW_RE.search(upstream or ''):
+                    err = f'上下文超限（HTTP 400）：{upstream or _FATAL_REASONS[400]}'
+                    _log(kwargs, response_body or {'error': err}, False, attempt, err,
+                         streamed=use_stream_now)
+                    raise ContextLengthError(err, 400) from e
                 if code in _FATAL_REASONS:
-                    response_body, upstream = _upstream_error(e)
                     err = f'API 错误 {code}：{upstream or _FATAL_REASONS[code]}'
                     _log(kwargs, response_body or {'error': err},
-                         False, attempt, err)
+                         False, attempt, err, streamed=use_stream_now)
                     raise FatalAPIError(code, err) from e
                 reason = _RETRYABLE_REASONS.get(code, f'HTTP {code} 错误')
-            except openai.APITimeoutError:
-                reason = '请求超时'
-            except openai.APIConnectionError:
-                reason = '网络连接错误'
+                retry_reasons.append(f'{reason}({code})')
+                retry_after_delay = _parse_retry_after(e)
+            except (openai.APITimeoutError, openai.APIConnectionError) as e:
+                can_retry, cls_reason = _classify_network_error(
+                    e, request_sent=attempt_request_sent)
+                if can_retry:
+                    reason = cls_reason
+                    retry_reasons.append(reason)
+                else:
+                    err = f'{cls_reason}，已停止自动重试：{e}'
+                    _log(kwargs, {'error': err}, False, attempt, err,
+                         streamed=use_stream_now)
+                    raise StreamInterruptedError(
+                        err, partial_received=False, server_state_unknown=True,
+                        phase='first_token' if isinstance(e, openai.APITimeoutError) else 'connection',
+                    ) from e
             except Exception as e:
-                # Anthropic SDK 的异常也带 status_code，复用同一错误分类；
-                # 协议适配器把连接/超时归一为 Python 内置异常。
                 if isinstance(e, FatalAPIError):
                     raise
                 code = getattr(e, 'status_code', None)
-                if code in _FATAL_REASONS:
-                    response_body, upstream = _upstream_error(e)
-                    err = f'API 错误 {code}：{upstream or _FATAL_REASONS[code]}'
-                    _log(kwargs, response_body or {'error': err},
-                         False, attempt, err)
-                    raise FatalAPIError(code, err) from e
                 if code is not None:
+                    response_body, upstream = _upstream_error(e)
+                    if code == 400 and _CONTEXT_OVERFLOW_RE.search(upstream or ''):
+                        err = f'上下文超限（HTTP 400）：{upstream or _FATAL_REASONS[400]}'
+                        _log(kwargs, response_body or {'error': err}, False, attempt, err,
+                             streamed=use_stream_now)
+                        raise ContextLengthError(err, 400) from e
+                    if code in _FATAL_REASONS:
+                        err = f'API 错误 {code}：{upstream or _FATAL_REASONS[code]}'
+                        _log(kwargs, response_body or {'error': err},
+                             False, attempt, err, streamed=use_stream_now)
+                        raise FatalAPIError(code, err) from e
                     reason = _RETRYABLE_REASONS.get(code, f'HTTP {code} 错误')
-                elif isinstance(e, TimeoutError) or type(e).__name__ == 'APITimeoutError':
-                    reason = '请求超时'
-                elif isinstance(e, ConnectionError) or type(e).__name__ == 'APIConnectionError':
-                    reason = '网络连接错误'
+                    retry_reasons.append(f'{reason}({code})')
+                    retry_after_delay = _parse_retry_after(e)
+                elif (isinstance(e, (TimeoutError, ConnectionError))
+                      or type(e).__name__ in ('APITimeoutError', 'APIConnectionError')):
+                    can_retry, cls_reason = _classify_network_error(
+                        e, request_sent=attempt_request_sent)
+                    if can_retry:
+                        reason = cls_reason
+                        retry_reasons.append(reason)
+                    else:
+                        err = f'{cls_reason}，已停止自动重试：{e}'
+                        _log(kwargs, {'error': err}, False, attempt, err,
+                             streamed=use_stream_now)
+                        raise StreamInterruptedError(
+                            err, partial_received=False, server_state_unknown=True,
+                            phase='first_token' if (
+                                isinstance(e, TimeoutError) or type(e).__name__ == 'APITimeoutError'
+                            ) else 'connection',
+                        ) from e
                 else:
                     raise
 
             if attempt < self.MAX_RETRIES:
-                delay = min(2 ** attempt, 30)
+                delay = retry_after_delay if retry_after_delay is not None else min(2 ** attempt, 30)
+                _emit_activity({
+                    'kind': 'retry',
+                    'text': f'{reason}，{int(delay)} 秒后重试（第 {attempt + 1}/{self.MAX_RETRIES} 次）',
+                    'attempt': attempt,
+                })
                 print(f'[API] {reason}，{delay} 秒后进行第 {attempt + 1}/{self.MAX_RETRIES} 次尝试...')
-                time.sleep(delay)
+                _sleep_cancelable(delay)
 
-        _log(kwargs, {'error': reason}, False, self.MAX_RETRIES, reason)
-        raise Exception(f'API 调用失败（已重试 {self.MAX_RETRIES} 次）：{reason}')
+        _emit_activity({'kind': 'done', 'attempt': max(1, attempt)})
+        _log(kwargs, {'error': reason}, False, self.MAX_RETRIES, reason,
+             streamed=want_stream)
+        raise RetryExhaustedError(
+            f'API 调用失败（已重试 {self.MAX_RETRIES} 次）：{reason}',
+            attempts=self.MAX_RETRIES, reason=reason, retry_reasons=retry_reasons,
+        )

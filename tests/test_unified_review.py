@@ -26,13 +26,24 @@ def test_names_scope_cache_and_stale_preview(tmp_path):
         assert plan(db, req)[0]['count'] == 1
         req.scope = 'selected'
         req.keys = [rows[0]['key']]
+        from services.name_review import ALGO_VERSION
         req.digest = plan(db, req)[0]['digest']
+        # 旧记录缺少 cache_tier 不可当作高置信跳过，但 skip_all 可复用
         db.cache_reviews({rows[0]['ai_key']: dict(status='omit', confidence='high', links=[], reason='省略')})
+        assert plan(db, req)[0]['cached'] == 0
+        req.cache_policy = 'skip_all'
         assert plan(db, req)[0]['cached'] == 1
-        state = Mock(db=db, run_sync=run_sync)
+        # 带高置信等级与算法版本的新记录在默认 skip_high 下可跳过
+        req.cache_policy = 'skip_high'
+        db.cache_reviews({rows[0]['ai_key']: dict(
+            status='omit', confidence='high', links=[], reason='省略',
+            cache_tier='high', cache_algo_version=ALGO_VERSION)})
+        assert plan(db, req)[0]['cached'] == 1
+        state = Mock(db=db, run_sync=run_sync, translator=None)
         with pytest.raises(ApiError, match='重新预览'):
             asyncio.run(ai_review(req, state))
         state.jobs.create.assert_not_called()
+        req.cache_policy = None
         req.skip_cached = False
         assert plan(db, req)[0]['count'] == 1
         req.skip_cached = True
@@ -110,7 +121,9 @@ def test_embedded_reviews_distinguish_pure_internal_and_mixed(tmp_path, monkeypa
         for i,key in enumerate(ids):
             db.update_embedded_ai(key, int(i>1), 'test', ai_danger=i<3, only_nondisplay=i==0)
         page = db.embedded_review('keep', selection=True, result_keys=ids[:-1])
-        assert page['counts'] == {'keep':31,'drop':1,'risk':2}
+        assert page['counts'] == {'keep':31,'drop':2,'risk':1}
+        assert [r['id'] for r in db.embedded_review('drop', result_keys=ids[:-1])['rows']] == ids[:2]
+        assert [r['id'] for r in db.embedded_review('risk', result_keys=ids[:-1])['rows']] == [ids[2]]
         assert len(page['rows']) == 30 and page['chosen'] == list(map(str,ids[3:-1]))
         state = Mock(db_call=run_sync)
         state.jobs.app_db.list_jobs.return_value = []

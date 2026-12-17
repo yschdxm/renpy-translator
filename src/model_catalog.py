@@ -16,7 +16,7 @@ def _models_url(provider_id: str, api_base: str) -> str:
 
 
 def fetch_model_ids(provider_id: str, api_base: str, api_key: str,
-                    timeout: float = 20) -> list[str]:
+                    timeout: float = 30) -> list[str]:
     """读取并整理模型 ID；只访问用户选定的模型目录地址。"""
     preset = resolve_provider(provider_id, api_base)
     if preset and preset.get('protocol') == 'anthropic':

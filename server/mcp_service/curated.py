@@ -116,10 +116,11 @@ def register_curated(mcp: MCPServer, app: FastAPI) -> None:
                            f'/api/current/texts/{content_type}/{item_id}',
                            body={'translated_text': translated_text})
 
-    @mcp.tool(description='失败暂存条目拆小批重试（长任务）。返回 {job_id}。')
+    @mcp.tool(description='失败暂存条目按动态分批重试（长任务）。返回 {job_id}。')
     async def retry_failed_texts(content_type: ContentTypes) -> dict:
         return await _call(
-            app, 'POST', f'/api/current/texts/{content_type}/failed-batches/retry')
+            app, 'POST', f'/api/current/texts/{content_type}/failed-batches/retry',
+            body={})
 
     # ---- 人名 ----
 

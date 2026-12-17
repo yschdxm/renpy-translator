@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { NButton, NCheckbox, NInput, NModal, NPagination, NSelect, NTag, useDialog, useMessage } from 'naive-ui'
 import { api, toastError } from '../api/client'
 import { useJobTask } from '../composables/useJobTask'
@@ -56,8 +56,6 @@ const list = ref<HTMLElement>()
 let seq = 0
 let timer: ReturnType<typeof setTimeout>
 let closed = false
-const resultKeys = shallowRef<string[]>()
-let resetting = false
 const allChecked = computed(() => checked.value.size > 0 && checked.value.size === total.value)
 function verdict(item: Row) {
   if (item.status === 'marked') return '人工 · 已提取'
@@ -66,21 +64,16 @@ function verdict(item: Row) {
   if (item.ai_keep === -1) return '未判定'
   return (item.ai_reason.startsWith('规则: ') ? '规则' : 'AI') + (item.ai_keep ? ' · 建议提取' : ' · 建议跳过')
 }
-function leaveResults() {
-  resultKeys.value = undefined
-  checked.value.clear()
-  return load()
-}
-async function load(bucket: Tab | '' = '', page = 1, retain = false, pick: 'all' | 'auto' | '' = '') {
+async function load(bucket: Tab | '' = '', page = 1, retain = false, pick: 'all' | '' = '') {
   if (closed) return
   const request = ++seq
   loading.value = true
   try {
     const data = await api.post<Page>('/api/current/embedded/review/page',
-      {tab: bucket, processed:bucket==='done' ? processed.value : '', page, search: search.value, kind: kind.value, result_keys:resultKeys.value, selection:!!pick})
+      {tab: bucket, processed:bucket==='done' ? processed.value : '', page, search: search.value, kind: kind.value, selection:!!pick})
     if (request !== seq) return
     if (data.tab !== result.value?.tab) checked.value.clear()
-    if (pick === 'all' || (pick === 'auto' && data.tab === 'keep')) checked.value = new Set(data.chosen)
+    if (pick === 'all') checked.value = new Set(data.chosen)
     result.value = data
     position.value = retain ? Math.max(0, Math.min(position.value, data.rows.length-1)) : 0
     if (!retain && list.value) list.value.scrollTop = 0
@@ -89,16 +82,10 @@ async function load(bucket: Tab | '' = '', page = 1, retain = false, pick: 'all'
     if (request === seq) { error.value = true; toastError(message,e) }
   } finally { if (request === seq) loading.value = false }
 }
-async function reviewed(keys?: string[]) {
+async function reviewed() {
   checked.value.clear()
-  if (!keys?.length) return load(tab.value, result.value?.page,true)
-  resetting = true
-  search.value = kind.value = ''
-  resultKeys.value = keys
-  await nextTick()
-  resetting = false
   clearTimeout(timer)
-  await load('', 1, false, 'auto')
+  await load(tab.value || '', result.value?.page || 1, true)
 }
 let poll: ReturnType<typeof setTimeout>
 const auto = ref(false)
@@ -114,7 +101,6 @@ async function checkScan() {
 onMounted(() => { void load(props.initialTab); void checkScan() })
 onUnmounted(() => { closed = true; clearTimeout(poll); ++seq; clearTimeout(timer) })
 watch([search,kind,processed], () => {
-  if (resetting) return
   ++seq
   checked.value.clear()
   clearTimeout(timer)
@@ -127,7 +113,7 @@ function act(action: Action, bulk: boolean | 'checked' = false) {
   const chosen = bulk === 'checked'
   const n = chosen ? checked.value.size : action === 'apply' ? data.selected : bulk ? total.value : 1
   const ids = chosen ? [...checked.value].map(Number) : !bulk && row.value && !['apply','scan'].includes(action) ? [row.value.id] : null
-  const payload = { action, ids, processed:data.tab==='done' ? processed.value : '', result_keys:resultKeys.value, expected:n, tab:data.tab, page:data.page, search:search.value, kind:kind.value }
+  const payload = { action, ids, processed:data.tab==='done' ? processed.value : '', expected:n, tab:data.tab, page:data.page, search:search.value, kind:kind.value }
   async function submit() {
     if (locked.value) return
     loading.value = true
@@ -146,7 +132,6 @@ function act(action: Action, bulk: boolean | 'checked' = false) {
           }
           if (action === 'scan') {
             processed.value = ''
-            resultKeys.value = undefined
             checked.value.clear()
             if (search.value || kind.value) search.value = kind.value = ''
             else await load()
@@ -197,16 +182,11 @@ function act(action: Action, bulk: boolean | 'checked' = false) {
         </template>
         <n-select v-if="tab==='done'" v-model:value="processed" size="small" style="width:140px"
           :options="[{label:'全部处理方式',value:''},{label:'已提取',value:'marked'},{label:'已跳过',value:'skipped'}]" />
-        <ReviewAI v-if="result && tab !== 'done' && tab !== 'selected'"  domain="embedded" :filters="{tab,search,kind,result_keys:resultKeys}" :selected="[...checked]"
+        <ReviewAI v-if="result && tab !== 'done' && tab !== 'selected'"  domain="embedded" :filters="{tab,search,kind}" :selected="[...checked]"
           :disabled="locked || !session.hasTranslator" :run-job="runJob" :finished="reviewed" />
         <n-button v-if="row && tab === 'selected' && !checked.size" size="small" :disabled="locked" @click="act('reset',true)">移出筛选内 {{ total }} 条</n-button>
       </div>
-      <div v-if="resultKeys" class="hint bar">
-        <strong>本次 AI 审查 · {{ resultKeys.length }} 条</strong>
-        <span>上方分类仅统计本次结果。<template v-if="tab==='keep' && checked.size">已选 {{ checked.size }} 条，请核对后加入待应用。</template></span>
-        <n-button text type="primary" :disabled="loading" @click="leaveResults">查看全部文本</n-button>
-      </div>
-      <div v-else-if="tab==='done'" class="hint">可按已提取、已跳过筛选，也可跨页勾选后一起撤销。撤销提取会保留已保存的译文。</div>
+      <div v-if="tab==='done'" class="hint">可按已提取、已跳过筛选，也可跨页勾选后一起撤销。撤销提取会保留已保存的译文。</div>
       <div v-else class="hint">扫描只运行本地规则。加入或跳过会自动保存，关闭后可继续。点击“应用提取”才会更新翻译表。</div>
       <div v-if="error" class="empty">读取失败，请刷新重试。</div>
       <div v-else-if="row && result" class="panes">

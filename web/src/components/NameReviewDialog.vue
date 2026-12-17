@@ -75,9 +75,8 @@ const slow = ref(false)
 const error = ref(false)
 const locked = computed(() => saving.value || fetching.value || isRunning.value || error.value)
 const scopeFlags = () => ({ pending: !!(scope.value % 2), deep: scope.value >= 2 })
-const resultKeys = shallowRef<string[]>()
 let resetting = false
-const query = () => ({ ...scopeFlags(), result_keys:resultKeys.value, search: search.value.trim(), kind: kind.value,
+const query = () => ({ ...scopeFlags(), search: search.value.trim(), kind: kind.value,
   confidence: confidence.value, status: status.value })
 const eligible = computed(() => result.value?.tab === 'ready')
 const allSelected = computed(() => selected.value.size > 0 && selected.value.size === (result.value?.total ?? 0))
@@ -92,7 +91,7 @@ function focus(i: number) {
   if (panel.value) panel.value.scrollTop = 0
 }
 
-async function load(tab: Tab | '' = '', page = 1, retain = false, rescan = false, pick: 'all' | 'auto' | '' = '') {
+async function load(tab: Tab | '' = '', page = 1, retain = false, rescan = false, pick: 'all' | '' = '') {
   if (closed) return
   if (tab && tab !== result.value?.tab) selected.value.clear()
   clearTimeout(debounce)
@@ -105,7 +104,7 @@ async function load(tab: Tab | '' = '', page = 1, retain = false, rescan = false
   try {
     const data = await api.post<Result>('/api/current/names/review/page', { ...query(), tab, page, selection:!!pick, ...(rescan ? { rescan } : {}) })
     if (id !== generation) return
-    if (pick === 'all' || (pick === 'auto' && data.tab === 'ready')) {
+    if (pick === 'all') {
       selected.value = new Map(data.chosen.map(r => [r.key, r]))
     }
     result.value = data
@@ -120,25 +119,23 @@ async function load(tab: Tab | '' = '', page = 1, retain = false, rescan = false
     if (id === generation) { clearTimeout(wait); fetching.value = false; slow.value = false }
   }
 }
-async function reviewed(keys?: string[], all = false) {
-  if (!keys?.length) return refresh()
-  resetting = true
+async function reviewed(_keys?: string[], all = false) {
   selected.value.clear()
-  resultKeys.value = keys
-  search.value = kind.value = status.value = confidence.value = ''
-  if (all) scope.value = 3
-  await nextTick()
-  resetting = false
-  return load('',1,false,false,'auto')
-}
-function leaveResults(rescan = false) {
-  resultKeys.value = undefined
-  selected.value.clear()
-  return load('',1,false,rescan)
+  if (all && scope.value !== 3) {
+    resetting = true
+    scope.value = 3
+    await nextTick()
+    resetting = false
+  }
+  return load(result.value?.tab || '', result.value?.page || 1, true)
 }
 function refresh() {
   selected.value.clear()
   return load(result.value?.tab, result.value?.page, true)
+}
+function rescan() {
+  selected.value.clear()
+  return load('', 1, false, true)
 }
 onMounted(() => load(props.initialConflict ? 'conflict' : props.initialCheck ? 'check' : ''))
 onUnmounted(() => { closed = true; generation++; clearTimeout(debounce); clearTimeout(wait) })
@@ -333,7 +330,7 @@ function addRole(name: string) {
       <div class="tools">
         <span v-if="slow && result" role="status" class="muted">正在更新…</span>
         <n-select v-model:value="scope" size="small" :options="scopes" style="width: 184px" :disabled="saving || isRunning" />
-        <n-button size="small" quaternary title="重新扫描" :disabled="fetching || saving || isRunning" @click="leaveResults(true)">
+        <n-button size="small" quaternary title="重新扫描" :disabled="fetching || saving || isRunning" @click="rescan()">
           <template #icon><n-icon :component="RefreshOutline" /></template>重新扫描
         </n-button>
         <ReviewAI v-if="result?.tab !== 'done'" domain="names"  :filters="{ ...query(), tab: result?.tab }" :selected="[...selected.keys()]"
@@ -369,10 +366,6 @@ function addRole(name: string) {
       <div class="hint" role="status">
         <template v-if="error">更新失败，已保留当前页面。<n-button text type="primary" @click="refresh">重试</n-button></template>
         <template v-else-if="!result">正在本地查找人名，不会调用 AI。</template>
-        <template v-else-if="resultKeys">
-          <strong>本次 AI 审查 · {{ resultKeys.length }} 条</strong>　上方分类仅统计本次结果。<span v-if="eligible && selected.size">已选 {{ selected.size }} 条，请核对后确认。</span>
-          <n-button text type="primary" :disabled="fetching || saving" @click="leaveResults()">查看全部文本</n-button>
-        </template>
         <template v-else>{{ active?.hint }}</template>
       </div>
 

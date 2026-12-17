@@ -12,13 +12,16 @@ from ..state import AppState
 router = APIRouter(prefix='/current/names', tags=['names'])
 
 
-async def _max_context_k(state: AppState) -> int:
+async def _max_context_tokens(state: AppState) -> int:
     provider = state.translation_service.config_provider \
         if state.translation_service else None
-    if not provider:
-        return 8
-    cfg = await state.db_call(provider)
-    return cfg[0] if cfg else 8
+    if provider:
+        cfg = await state.db_call(provider)
+        if cfg and cfg[0]:
+            return int(cfg[0])
+    t = getattr(state, 'translator', None)
+    mc = getattr(getattr(t, 'config', None), 'max_context', None)
+    return int(mc) if mc else 8192
 
 
 @router.get('')
@@ -82,7 +85,9 @@ async def translate_one(display_name: str, req: TranslateOneIn,
     """单条翻译/分析（同步；分段台词时可能较久）。mode 见 TranslateOneIn"""
     if req.mode not in _MODES:
         raise ApiError(400, 'BAD_MODE', f'不支持的操作模式：{req.mode}')
-    service = state.get_name_service(await _max_context_k(state))
+    if hasattr(state, 'require_model_ready'):
+        await state.run_sync(state.require_model_ready)
+    service = state.get_name_service(max_context_tokens=await _max_context_tokens(state))
     # 服务实例随项目会话缓存复用：清掉上次批量任务的残留状态
     # （取消标记与指向已结束 job 的 hooks），理由见 begin_single()
     service.begin_single()
@@ -101,7 +106,9 @@ async def start_names_all(rt, mode: str):
     """启动人名批量任务（rt 可为 AppState 或项目运行时）"""
     if mode not in _MODES:
         raise ApiError(400, 'BAD_MODE', f'不支持的操作模式：{mode}')
-    service = rt.get_name_service(await _max_context_k(rt))
+    if hasattr(rt, 'require_model_ready'):
+        await rt.run_sync(rt.require_model_ready)
+    service = rt.get_name_service(max_context_tokens=await _max_context_tokens(rt))
 
     async def body(job):
         service.on_progress = lambda i, total, text: job.emit_progress(

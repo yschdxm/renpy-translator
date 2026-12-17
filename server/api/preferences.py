@@ -18,6 +18,7 @@ router = APIRouter(prefix='/preferences', tags=['preferences'])
 class Preferences(BaseModel):
     preset: Literal['deep', 'light', 'bulk', 'custom'] = 'deep'
     flags: dict = Field(default_factory=lambda: TranslateOptions().flags())
+    context_lines: int = Field(default=3, ge=0, le=200)
     keep_names: bool = False
     style: str = Field(default='', max_length=5000)
     backup: bool = True
@@ -32,8 +33,9 @@ class Preferences(BaseModel):
 
     def options(self):
         if self.preset == 'custom':
-            return TranslateOptions(preset='custom', **self.flags)
-        return options_from_preset(self.preset)
+            return TranslateOptions(
+                preset='custom', context_lines=self.context_lines, **self.flags)
+        return options_from_preset(self.preset, context_lines=self.context_lines)
 
 
 def preferences(state):

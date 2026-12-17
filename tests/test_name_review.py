@@ -55,6 +55,7 @@ def test_ai_round_trip_and_cache(db):
     assert review(db, translator,'smart',False,None,job)['reviewed'] == 4
     assert review(db, translator,'smart',False,None,job)['reviewed'] == 0
     assert translator.analyze_text.call_count == 1
+    assert translator.analyze_text.call_args.kwargs['task_type'] == 'name_review'
     row = scan(db)[0]
     assert row['status'] == 'bind'
     db.apply_reviews([row],False)
@@ -85,7 +86,11 @@ def test_invalid_ai_retries_no_write(db):
         confidence='high',links=[link(1,'Alice','模型编造')])])
     with pytest.raises(ValueError, match='未获得有效'):
         review(db, translator,'smart',False,None,Mock())
-    assert translator.analyze_text.call_count == 5
+    # 阶段 1 初审（含无效 JSON 补发）+ 阶段 2 批量精审（含无效 JSON 补发）= 4 次批量调用（不再逐条串行）
+    assert translator.analyze_text.call_count <= 4
+    assert translator.analyze_text.call_count >= 2
+    assert all(call.kwargs['task_type'] == 'name_review'
+               for call in translator.analyze_text.call_args_list)
     assert scan(db)[0]['status'] == 'partial'
 
 

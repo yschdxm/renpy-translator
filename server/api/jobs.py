@@ -70,6 +70,14 @@ async def job_events(job_id: str, after_seq: int = 0,
 
     async def gen():
         last = after_seq
+        last_activity_ver = -1
+        live_job = state.jobs.get(job_id)
+        if live_job is not None and not live_job.done:
+            snap = live_job.get_activity_snapshot()
+            last_activity_ver = live_job.activity_version
+            if snap is not None:
+                yield {'event': 'activity', 'data': json.dumps(snap, ensure_ascii=False)}
+
         while True:
             events = await state.run_sync(
                 state.app_db.get_events, job_id, last)
@@ -82,11 +90,26 @@ async def job_events(job_id: str, after_seq: int = 0,
                     terminal_sent = True
             if terminal_sent:
                 return
+
+            live_job = state.jobs.get(job_id)
+            if live_job is not None and not live_job.done:
+                cur_ver = live_job.activity_version
+                if cur_ver != last_activity_ver:
+                    last_activity_ver = cur_ver
+                    snap = live_job.get_activity_snapshot()
+                    if snap is not None:
+                        yield {'event': 'activity',
+                               'data': json.dumps(snap, ensure_ascii=False)}
+                    else:
+                        yield {'event': 'activity', 'data': json.dumps(
+                            {'job_id': job_id, 'kind': 'clear', 'version': cur_ver},
+                            ensure_ascii=False)}
+
             if events:
                 continue  # 事件还在写入，立刻再拉
             rec = await state.run_sync(state.app_db.get_job, job_id)
             if not (rec and rec['status'] in TERMINAL_STATUSES):
-                await asyncio.sleep(0.3)
+                await asyncio.sleep(0.15)
                 continue
             # 记录已终态但终态事件未出现：收尾是「先 update_job 后落事件」，
             # 撞微窗口时多确认两轮（仍无新事件说明事件写库失败）再兜底关流

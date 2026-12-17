@@ -1,7 +1,10 @@
-"""翻译模式选项：深度/轻量/纯批量三档预设 + 细粒度开关
+"""翻译模式选项：深度/轻量/纯批量三档预设 + 细粒度开关 + 参考条数
 
-存 project_meta['translate_options']（JSON 字符串），缺省 = deep 全开 =
-现状行为零回归。选预设写全量 flags；手动微调任一开关 → preset='custom'。
+存 project_meta['translate_options']（JSON 字符串），缺省 = deep 全开、
+context_lines = 3。
+- 选预设写全量 flags，保留当前 context_lines；
+- 手动微调任一 flags 开关 → preset='custom'，保留当前 context_lines；
+- 仅修改 context_lines → 保留当前 preset 与 flags（不触发「自定义」）。
 
 设计约束：
 - 可关段都是提示词尾部的 [[?token]] 可选段，装配处传空串即整段消失
@@ -14,6 +17,8 @@ from dataclasses import dataclass
 
 PROFILE_MODES = ('full', 'advice_only', 'off')
 FLAG_KEYS = ('term_extract', 'glossary', 'names', 'style_guide', 'character_profile', 'context')
+DEFAULT_CONTEXT_LINES = 3
+MAX_CONTEXT_LINES = 200
 
 PRESETS = {
     # 深度：全效果（现状默认）——人物特征/术语/风格/上下文齐上
@@ -40,6 +45,7 @@ class TranslateOptions:
     style_guide: bool = True
     character_profile: str = 'full'
     context: bool = True
+    context_lines: int = DEFAULT_CONTEXT_LINES  # 独立整数字段，允许 0
 
     def flags(self) -> dict:
         return {
@@ -51,19 +57,41 @@ class TranslateOptions:
             'context': self.context,
         }
 
+    def to_dict(self) -> dict:
+        return {
+            'preset': self.preset,
+            'flags': self.flags(),
+            'context_lines': self.context_lines,
+        }
+
     def to_json(self) -> str:
-        return json.dumps({'preset': self.preset, 'flags': self.flags()},
-                          ensure_ascii=False)
+        return json.dumps(self.to_dict(), ensure_ascii=False)
 
 
-def options_from_preset(name: str) -> TranslateOptions:
+def options_from_preset(name: str,
+                        context_lines: int = DEFAULT_CONTEXT_LINES) -> TranslateOptions:
     flags = PRESETS.get(name, PRESETS['deep'])
     preset = name if name in PRESETS else 'deep'
-    return TranslateOptions(preset=preset, **flags)
+    cl = context_lines if (type(context_lines) is int and 0 <= context_lines <= MAX_CONTEXT_LINES) else DEFAULT_CONTEXT_LINES
+    return TranslateOptions(preset=preset, context_lines=cl, **flags)
+
+
+def has_explicit_context_lines(raw) -> bool:
+    """判断 project_meta['translate_options'] 是否已显式存有 context_lines（含 0）。"""
+    if not raw:
+        return False
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else dict(raw)
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(data, dict) or 'context_lines' not in data:
+        return False
+    val = data['context_lines']
+    return type(val) is int and 0 <= val <= MAX_CONTEXT_LINES
 
 
 def parse_options(raw) -> TranslateOptions:
-    """project_meta 值 → TranslateOptions；坏数据/缺省一律回退 deep"""
+    """project_meta 值 → TranslateOptions；坏数据/缺省一律回退 deep + context_lines=3"""
     if not raw:
         return options_from_preset('deep')
     try:
@@ -86,7 +114,12 @@ def parse_options(raw) -> TranslateOptions:
         flags[k] = bool(flags[k])
     if preset not in PRESET_LABELS:
         preset = 'custom'
-    return TranslateOptions(preset=preset, **flags)
+    raw_cl = data.get('context_lines', DEFAULT_CONTEXT_LINES)
+    context_lines = (
+        raw_cl if (type(raw_cl) is int and 0 <= raw_cl <= MAX_CONTEXT_LINES)
+        else DEFAULT_CONTEXT_LINES
+    )
+    return TranslateOptions(preset=preset, context_lines=context_lines, **flags)
 
 
 def validate_flags(flags: dict) -> dict:
@@ -105,3 +138,12 @@ def validate_flags(flags: dict) -> dict:
                 raise ValueError(f'{k} 必须是布尔值')
             out[k] = v
     return out
+
+
+def validate_context_lines(value) -> int:
+    """校验参考条数（允许 0，非负整数且不超过上限）。"""
+    if type(value) is not int:
+        raise ValueError('context_lines 必须为非负整数')
+    if value < 0 or value > MAX_CONTEXT_LINES:
+        raise ValueError(f'context_lines 需在 0 到 {MAX_CONTEXT_LINES} 之间')
+    return value

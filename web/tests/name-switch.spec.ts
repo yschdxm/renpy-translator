@@ -132,7 +132,7 @@ it.each(['names', 'embedded'] as const)('%s 先预览当前筛选，勾选范围
 })
 
 
-it.each(['names','embedded'])('%s 仅预选本次审查的安全建议，选框与当前行一起高亮', async domain => {
+it.each(['names','embedded'])('%s AI 审查完成后直接刷新当前全量列表，不进入隐藏筛选', async domain => {
   const names = domain === 'names'
   const keys = names ? ['ui-1','ui-2'] : ['1','2']
   const row = names ? {
@@ -153,13 +153,13 @@ it.each(['names','embedded'])('%s 仅预选本次审查的安全建议，选框�
     await flushPromises()
     await wrapper.findComponent(ReviewAI).props('finished')(keys)
     await flushPromises()
-    expect(api.post).toHaveBeenLastCalledWith(expect.stringContaining('/review/page'),
-      expect.objectContaining({result_keys:keys,selection:true}))
-    expect(document.body.textContent).toContain('本次 AI 审查 · 2 条')
-    const picked = document.body.querySelector('.entry.current.picked')
-    expect(picked?.querySelector('.n-checkbox')).toBeTruthy()
-    expect(picked?.textContent).toContain(names?'AI · 建议关联':'AI · 建议提取')
-    expect(document.body.textContent).toContain(names?'关联所选 1 条':'加入待应用 1')
+    const [lastUrl, lastBody] = api.post.mock.calls.at(-1)!
+    expect(lastUrl).toContain('/review/page')
+    expect(lastBody).not.toHaveProperty('result_keys')
+    expect(lastBody).toMatchObject({ tab: names ? 'ready' : 'keep', page: 1, selection: false })
+    expect(document.body.textContent).not.toContain('本次 AI 审查')
+    expect(document.body.querySelector('.entry.current.picked')).toBeFalsy()
+    expect(document.body.querySelector('.entry.current')?.textContent).toContain(names?'AI · 建议关联':'AI · 建议提取')
     expect(api.post).toHaveBeenCalledTimes(2)
   } finally { wrapper.unmount() }
 })

@@ -3,7 +3,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  NButton, NCard, NCollapse, NCollapseItem, NEmpty, NForm, NFormItem, NInput,
+  NAlert, NButton, NCard, NCollapse, NCollapseItem, NEmpty, NForm, NFormItem, NInput,
   NInputNumber, NModal, NPopconfirm, NSelect, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
@@ -13,6 +13,10 @@ import {
   applyProviderDefaults, modelOptions, modelSelectionError, normalizeThinkingForModel, thinkingOptions,
   type ProviderPreset,
 } from '../composables/providerPresets'
+import {
+  TOKEN_UNIT_OPTIONS, formatTokensBrief, parseTokensInput, pickDisplayUnit,
+  switchDisplayUnit, validateCapacityPair, type TokenUnit,
+} from '../lib/tokenUnits'
 import { renderIcon } from '../components/icons'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
@@ -34,12 +38,11 @@ interface ModelConfig {
   model: string
   temperature: number | null
   max_tokens: number | null
-  context_lines: number
-  timeout: number
-  max_context: number
-  batch_lines: number
+  max_context: number | null
   thinking: string
   is_active?: boolean
+  capacity_valid?: boolean
+  capacity_error?: string
 }
 
 const configs = ref<ModelConfig[]>([])
@@ -47,8 +50,7 @@ const configs = ref<ModelConfig[]>([])
 const emptyForm = (): ModelConfig => ({
   name: 'DeepSeek', provider: 'deepseek', api_base: 'https://api.deepseek.com',
   api_key: '', model: 'deepseek-flash', temperature: null, max_tokens: null,
-  context_lines: 3, timeout: 600, max_context: 128, batch_lines: 100,
-  thinking: 'default',
+  max_context: null, thinking: 'default',
 })
 
 const formVisible = ref(false)
@@ -62,6 +64,13 @@ const presets = ref<ProviderPreset[]>([])
 const onlineModels = ref<string[]>([])
 const modelsLoading = ref(false)
 const thinkingNormalized = ref(false)
+const modelVerifyHint = ref(false)
+
+// 上下文窗口与最大输出长度的显示数值和单位（底层真实值统一以整数 Token 存在 form 中）
+const contextValue = ref<number | null>(null)
+const contextUnit = ref<TokenUnit>('K')
+const outputValue = ref<number | null>(null)
+const outputUnit = ref<TokenUnit>('K')
 
 const currentPreset = computed(() => form.provider === 'custom'
   ? null : presets.value.find((p) => p.id === form.provider) ?? null)
@@ -75,12 +84,67 @@ const currentThinkingOptions = computed(() => thinkingOptions(
   currentPreset.value, form.model))
 const temperatureManaged = computed(() => currentPreset.value?.temperature_managed === true)
 
+function syncCapacityInputsFromForm() {
+  const ctx = pickDisplayUnit(form.max_context)
+  contextValue.value = ctx.value
+  contextUnit.value = ctx.unit
+  const out = pickDisplayUnit(form.max_tokens)
+  outputValue.value = out.value
+  outputUnit.value = out.unit
+}
+
+function onContextValueChange(v: number | null) {
+  contextValue.value = v
+  const parsed = parseTokensInput(v, contextUnit.value, '上下文窗口')
+  form.max_context = parsed.tokens
+}
+
+function onContextUnitChange(nextUnit: TokenUnit) {
+  // 切换单位保持真实整数 Token 数量不变
+  const currentTokens = form.max_context
+    ?? parseTokensInput(contextValue.value, contextUnit.value, '上下文窗口').tokens
+  if (currentTokens === null) {
+    contextUnit.value = nextUnit
+    return
+  }
+  const converted = switchDisplayUnit(currentTokens, nextUnit)
+  contextValue.value = converted.value
+  contextUnit.value = converted.unit
+  form.max_context = currentTokens
+  if (converted.fellBackToTokens) {
+    message.info('当前数值无法在该单位下精确整除，已保留为 Tokens 显示')
+  }
+}
+
+function onOutputValueChange(v: number | null) {
+  outputValue.value = v
+  const parsed = parseTokensInput(v, outputUnit.value, '最大输出长度')
+  form.max_tokens = parsed.tokens
+}
+
+function onOutputUnitChange(nextUnit: TokenUnit) {
+  const currentTokens = form.max_tokens
+    ?? parseTokensInput(outputValue.value, outputUnit.value, '最大输出长度').tokens
+  if (currentTokens === null) {
+    outputUnit.value = nextUnit
+    return
+  }
+  const converted = switchDisplayUnit(currentTokens, nextUnit)
+  outputValue.value = converted.value
+  outputUnit.value = converted.unit
+  form.max_tokens = currentTokens
+  if (converted.fellBackToTokens) {
+    message.info('当前数值无法在该单位下精确整除，已保留为 Tokens 显示')
+  }
+}
+
 function onProviderChange(provider: string) {
   onlineModels.value = []
   thinkingNormalized.value = false
+  modelVerifyHint.value = true
   if (provider === 'custom') {
     form.provider = 'custom'
-    form.name = '自定义配置'
+    if (!formEditing.value) form.name = '自定义配置'
     return
   }
   const preset = presets.value.find((p) => p.id === provider)
@@ -88,10 +152,9 @@ function onProviderChange(provider: string) {
 }
 
 function onModelChange() {
-  const capability = currentPreset.value?.models.find((m) => m.id === form.model)
-  if (capability) form.max_context = capability.max_context
   form.thinking = 'default'
   thinkingNormalized.value = false
+  modelVerifyHint.value = true
 }
 
 async function fetchModels() {
@@ -118,6 +181,8 @@ function openCreate() {
   formEditing.value = ''
   onlineModels.value = []
   thinkingNormalized.value = false
+  modelVerifyHint.value = false
+  syncCapacityInputsFromForm()
   formVisible.value = true
 }
 
@@ -130,12 +195,24 @@ watch(() => route.query.new, (v) => {
 }, { immediate: true })
 
 async function openEdit(c: ModelConfig) {
-  Object.assign(form, c)
+  Object.assign(form, {
+    name: c.name,
+    provider: c.provider,
+    api_base: c.api_base,
+    api_key: c.api_key,
+    model: c.model,
+    temperature: c.temperature ?? null,
+    max_tokens: c.max_tokens ?? null,
+    max_context: c.max_context ?? null,
+    thinking: c.thinking || 'default',
+  })
   formEditing.value = c.name
   onlineModels.value = []
+  modelVerifyHint.value = false
   const previousThinking = form.thinking
   normalizeThinkingForModel(form, currentPreset.value, form.model)
   thinkingNormalized.value = form.thinking !== previousThinking
+  syncCapacityInputsFromForm()
   formVisible.value = true
   try {
     // 列表里的是掩码，编辑时回显真实 key
@@ -147,22 +224,53 @@ async function openEdit(c: ModelConfig) {
   }
 }
 
-function ensureModelSelected() {
-  const error = modelSelectionError(form.model)
-  if (error) {
-    message.warning(error)
+function validateBeforeSubmit(): boolean {
+  const modelErr = modelSelectionError(form.model)
+  if (modelErr) {
+    message.warning(modelErr)
     return false
   }
+  const ctxParsed = parseTokensInput(contextValue.value, contextUnit.value, '上下文窗口')
+  if (ctxParsed.error || ctxParsed.tokens === null) {
+    message.warning(ctxParsed.error || '请填写有效的「上下文窗口」')
+    return false
+  }
+  const outParsed = parseTokensInput(outputValue.value, outputUnit.value, '最大输出长度')
+  if (outParsed.error || outParsed.tokens === null) {
+    message.warning(outParsed.error || '请填写有效的「最大输出长度」')
+    return false
+  }
+  const pairErr = validateCapacityPair(ctxParsed.tokens, outParsed.tokens)
+  if (pairErr) {
+    message.warning(pairErr)
+    return false
+  }
+  form.max_context = ctxParsed.tokens
+  form.max_tokens = outParsed.tokens
   return true
 }
 
+function submitPayload() {
+  return {
+    name: form.name,
+    provider: form.provider,
+    api_base: form.api_base,
+    api_key: form.api_key,
+    model: form.model,
+    temperature: form.temperature,
+    max_context: form.max_context,
+    max_tokens: form.max_tokens,
+    thinking: form.thinking,
+  }
+}
+
 async function saveForm() {
-  if (!ensureModelSelected()) return
+  if (!validateBeforeSubmit()) return
   try {
     if (formEditing.value) {
-      await api.put(`/api/configs/${encodeURIComponent(formEditing.value)}`, { ...form })
+      await api.put(`/api/configs/${encodeURIComponent(formEditing.value)}`, submitPayload())
     } else {
-      await api.post('/api/configs', { ...form })
+      await api.post('/api/configs', submitPayload())
     }
     formVisible.value = false
     emit('saved')
@@ -194,11 +302,11 @@ async function activateConfig(c: ModelConfig) {
 }
 
 async function testConnection() {
-  if (!ensureModelSelected()) return
+  if (!validateBeforeSubmit()) return
   testing.value = true
   try {
     const result = await api.post<{ model: string; response: string }>(
-      '/api/configs/test', { ...form })
+      '/api/configs/test', submitPayload())
     toastOk(message, `连接成功（${result.model}）`)
   } catch (e) {
     toastError(message, e)
@@ -244,7 +352,11 @@ if (!props.embedded) usePageScroll(refresh)
         <n-space align="center">
           <n-text strong>{{ c.name }}</n-text>
           <n-tag v-if="c.is_active" size="small" type="success">已激活</n-tag>
+          <n-tag v-if="c.capacity_valid === false" size="small" type="warning">需补全容量</n-tag>
           <n-tag size="small" :bordered="false">{{ c.model }}</n-tag>
+          <n-text depth="3" style="font-size: 12px">
+            窗口 {{ formatTokensBrief(c.max_context) }} · 输出 {{ formatTokensBrief(c.max_tokens) }}
+          </n-text>
           <n-text depth="3" style="font-size: 12px">{{ c.api_base }}</n-text>
         </n-space>
         <n-space>
@@ -298,8 +410,53 @@ if (!props.embedded) usePageScroll(refresh)
             </n-button>
           </n-space>
         </n-form-item>
-        <n-text v-if="!form.model.trim()" depth="3" style="font-size: 12px; margin: -12px 0 12px">
+        <n-text v-if="!form.model.trim()" depth="3" style="display: block; font-size: 12px; margin: -12px 0 12px">
           当前服务商没有内置默认模型，请获取模型列表或手动输入模型 ID。
+        </n-text>
+        <n-alert v-if="modelVerifyHint" type="info" :show-icon="false" style="margin-bottom: 12px">
+          已切换服务商或模型，请核对下方的上下文窗口与最大输出长度（程序不会按模型名称猜测容量）。
+        </n-alert>
+        <n-form-item label="上下文窗口" required>
+          <n-space :wrap="false" style="width: 100%">
+            <n-input-number
+              :value="contextValue"
+              :min="0"
+              :show-button="false"
+              placeholder="按模型服务实际容量填写"
+              style="flex: 1"
+              @update:value="onContextValueChange"
+            />
+            <n-select
+              :value="contextUnit"
+              :options="TOKEN_UNIT_OPTIONS"
+              style="width: 96px"
+              @update:value="onContextUnitChange"
+            />
+          </n-space>
+        </n-form-item>
+        <n-text depth="3" style="display: block; margin: -14px 0 12px 110px; font-size: 12px">
+          模型服务实际提供的总窗口容量（1 K = 1,024 Tokens，1 M = 1,048,576 Tokens）；本地模型按实际加载值填写。
+        </n-text>
+        <n-form-item label="最大输出长度" required>
+          <n-space :wrap="false" style="width: 100%">
+            <n-input-number
+              :value="outputValue"
+              :min="0"
+              :show-button="false"
+              placeholder="单次允许的最大输出"
+              style="flex: 1"
+              @update:value="onOutputValueChange"
+            />
+            <n-select
+              :value="outputUnit"
+              :options="TOKEN_UNIT_OPTIONS"
+              style="width: 96px"
+              @update:value="onOutputUnitChange"
+            />
+          </n-space>
+        </n-form-item>
+        <n-text depth="3" style="display: block; margin: -14px 0 14px 110px; font-size: 12px">
+          单次请求允许的最大输出 Token 数（包含服务商计入额度的思考消耗），用于生成上限与动态分批约束。
         </n-text>
         <n-collapse>
           <n-collapse-item title="高级设置" name="advanced">
@@ -308,42 +465,13 @@ if (!props.embedded) usePageScroll(refresh)
                           :disabled="temperatureManaged"
                           placeholder="留空则使用模型默认值" style="width: 100%" />
         </n-form-item>
-        <n-text v-if="temperatureManaged" depth="3" style="font-size: 12px; margin: -12px 0 16px">
+        <n-text v-if="temperatureManaged" depth="3" style="display: block; font-size: 12px; margin: -12px 0 16px">
           当前服务商的思考模式由模型管理采样温度，此设置不会发送。
         </n-text>
-        <n-form-item label="max_tokens">
-          <n-input-number v-model:value="form.max_tokens" clearable
-                          placeholder="留空则不设上限，推荐设置，可避免输出被截断" style="width: 100%" />
-        </n-form-item>
-        <n-form-item label="参考台词行数">
-          <n-input-number v-model:value="form.context_lines" :min="0" :precision="0" />
-        </n-form-item>
-        <n-text depth="3" style="display: block; margin: -12px 0 16px; font-size: 12px">
-          随待译文本附带的参考台词上限，0 为不附带。单句翻译取前后各这么多行；
-          批量只取前文、最多 8 行，窗口不足时还会减少。参考台词仅帮助模型理解剧情，不会在本次请求中修改其译文。
-        </n-text>
-        <n-form-item label="上下文窗口(K)">
-          <n-input-number v-model:value="form.max_context" :min="1" :precision="0" />
-        </n-form-item>
-        <n-text depth="3" style="display: block; margin: -12px 0 16px; font-size: 12px">
-          单次请求的总容量（1K = 1024 tokens）：提示词、人名/术语、参考台词、待译文本和模型输出共用。
-          使用 LM Studio 时按模型实际加载的上下文长度填写，例如 32768 tokens 填 32；
-          此处不会改变模型服务的加载设置。
-        </n-text>
-        <n-form-item label="每批句数">
-          <n-input-number v-model:value="form.batch_lines" :min="1" :precision="0" />
-        </n-form-item>
-        <n-text depth="3" style="display: block; margin: -12px 0 16px; font-size: 12px">
-          一次批量请求最多翻译的条数，与并发数无关；实际批次还受上下文长度与输出长度限制，长句会少于此值。
-          调大可减少请求次数，但等待更久、漏译后的重试成本更高；漏译多时可调小。
-        </n-text>
-        <n-form-item label="超时(秒)">
-          <n-input-number v-model:value="form.timeout" :min="1" :precision="0" />
-        </n-form-item>
         <n-form-item label="思考模式">
           <n-select v-model:value="form.thinking" :options="currentThinkingOptions" />
         </n-form-item>
-        <n-text depth="3" style="font-size: 12px; margin-top: -12px">
+        <n-text depth="3" style="display: block; font-size: 12px; margin-top: -12px">
           <template v-if="form.provider === 'custom'">
             自定义接口使用通用 thinking 参数。接口不支持时『测试连接』会报错，
             改回默认值即可。
@@ -351,9 +479,9 @@ if (!props.embedded) usePageScroll(refresh)
           <template v-else>
             仅当前模型明确支持的思考模式可选，未验证模型跟随默认行为。
           </template>
-          思考内容占输出额度，max_tokens 留空时无需额外调整。
+          思考内容计入最大输出长度，所有翻译与审查功能均沿用此设置。
         </n-text>
-        <n-text v-if="thinkingNormalized" type="warning" style="font-size: 12px">
+        <n-text v-if="thinkingNormalized" type="warning" style="display: block; font-size: 12px; margin-top: 6px">
           原配置的思考模式不适用于当前模型，已改为跟随默认。
         </n-text>
           </n-collapse-item>

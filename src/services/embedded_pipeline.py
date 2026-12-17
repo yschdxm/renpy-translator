@@ -67,6 +67,34 @@ def _grayzone_rows(rows: list, flip_ids: set) -> list:
     return out
 
 
+def _embedded_cache_tier(c, *, keep_db: int, danger: bool, stage: str) -> str:
+    """根据一致票、非显示风险及证据完整性确定可复用等级。"""
+    if keep_db not in (0, 1):
+        return 'low'
+    if danger or getattr(c, 'ai_needs_verify', False) or not getattr(c, 'ai_confident', True):
+        return 'low'
+    if stage in ('refine', 'recheck', 'refine_single'):
+        return 'high' if (getattr(c, 'ai_evidence', '') or '').strip() else 'low'
+    return 'high'
+
+
+def _save_embedded_verdict(db, row_id: int, c, *, keep_db: int, danger: bool,
+                           apply_path: str, stage: str, translator):
+    from ai_screener import SCREENER_ALGO_VERSION, current_prompt_version, model_cache_id
+    evidence = getattr(c, 'ai_evidence', '') or ''
+    tier = _embedded_cache_tier(c, keep_db=keep_db, danger=danger, stage=stage)
+    m_id = model_cache_id(translator) if translator else ''
+    p_ver = current_prompt_version() if translator else ''
+    db.update_embedded_ai(
+        row_id, keep_db, c.ai_reason, danger,
+        evidence, apply_path, stage,
+        getattr(c, 'static_verdict', '') == 'drop',
+        cache_tier=tier, model_id=m_id,
+        prompt_version=p_ver, algo_version=SCREENER_ALGO_VERSION,
+    )
+    return tier
+
+
 class EmbeddedPipeline:
     def __init__(self, db: ProjectDatabase, translator,
                  project_dir: str, sdk_path: str, logger: TranslationLogger):
@@ -152,8 +180,11 @@ class EmbeddedPipeline:
         progress = {'phase': '规则分流', 'done': 0, 'total': len(undecided),
                     'finished': False}
         targets = [r['candidate'] for r in undecided]
+        from llm_client import get_request_context, run_with_request_context
+        req_ctx = get_request_context()
         screen_task = loop.run_in_executor(
-            None, screener.screen_all, targets, progress, cancel_event,
+            None, run_with_request_context, req_ctx,
+            screener.screen_all, targets, progress, cancel_event,
             skip_ai_prescreen)
         try:
             while not progress.get('finished'):
@@ -184,16 +215,16 @@ class EmbeddedPipeline:
             keep_db = -1 if c.ai_keep is None else (1 if c.ai_keep else 0)
             apply_path = decide_apply_path(c)
             evidence = getattr(c, 'ai_evidence', '')
+            stage = 'rule' if skip_ai_prescreen else ('refine' if evidence else 'coarse')
             await loop.run_in_executor(
-                None, self.db.update_embedded_ai,
-                r['id'], keep_db, c.ai_reason, danger,
-                evidence, apply_path,
-                'refine' if evidence else 'coarse',
-                getattr(c, 'static_verdict', '') == 'drop')
+                None, lambda _r=r, _c=c, _k=keep_db, _d=danger, _a=apply_path, _s=stage:
+                _save_embedded_verdict(
+                    self.db, _r['id'], _c, keep_db=_k, danger=_d,
+                    apply_path=_a, stage=_s, translator=None if skip_ai_prescreen else self.translator))
             r['ai_keep'] = keep_db
             r['ai_reason'] = c.ai_reason
             r['ai_danger'] = 1 if danger else 0
-            r['ai_evidence'] = getattr(c, 'ai_evidence', '')
+            r['ai_evidence'] = evidence
             r['apply_path'] = apply_path
 
     async def recheck_grayzone(self, rows, on_progress=None, cancel_event=None):
@@ -233,10 +264,15 @@ class EmbeddedPipeline:
         progress = {'phase': '复核', 'done': 0, 'total': len(cands),
                     'finished': False}
 
+        from llm_client import get_request_context, run_with_request_context
+        req_ctx = get_request_context()
+
         def _run():
             try:
-                screener._refine_screen(cands, progress, cancel_event,
-                                        anchored=anchored)
+                run_with_request_context(
+                    req_ctx,
+                    screener._refine_screen, cands, progress, cancel_event,
+                    anchored=anchored)
             finally:
                 progress['finished'] = True
 
@@ -260,10 +296,10 @@ class EmbeddedPipeline:
             keep_db = -1 if c.ai_keep is None else (1 if c.ai_keep else 0)
             apply_path = decide_apply_path(c)
             await loop.run_in_executor(
-                None, self.db.update_embedded_ai,
-                r['id'], keep_db, c.ai_reason, danger,
-                getattr(c, 'ai_evidence', ''), apply_path, 'recheck',
-                getattr(c, 'static_verdict', '') == 'drop')
+                None, lambda _r=r, _c=c, _k=keep_db, _d=danger, _a=apply_path:
+                _save_embedded_verdict(
+                    self.db, _r['id'], _c, keep_db=_k, danger=_d,
+                    apply_path=_a, stage='recheck', translator=self.translator))
             r['ai_keep'] = keep_db
             r['ai_reason'] = c.ai_reason
             r['ai_danger'] = 1 if danger else 0
@@ -308,9 +344,14 @@ class EmbeddedPipeline:
         progress = {'phase': '精审', 'done': 0, 'total': len(cands),
                     'finished': False}
 
+        from llm_client import get_request_context, run_with_request_context
+        req_ctx = get_request_context()
+
         def _run():
             try:
-                screener._refine_screen(cands, progress, cancel_event)
+                run_with_request_context(
+                    req_ctx,
+                    screener._refine_screen, cands, progress, cancel_event)
             finally:
                 progress['finished'] = True
 
@@ -334,10 +375,10 @@ class EmbeddedPipeline:
             keep_db = -1 if c.ai_keep is None else (1 if c.ai_keep else 0)
             apply_path = decide_apply_path(c)
             await loop.run_in_executor(
-                None, self.db.update_embedded_ai,
-                r['id'], keep_db, c.ai_reason, danger,
-                getattr(c, 'ai_evidence', ''), apply_path, 'refine',
-                getattr(c, 'static_verdict', '') == 'drop')
+                None, lambda _r=r, _c=c, _k=keep_db, _d=danger, _a=apply_path:
+                _save_embedded_verdict(
+                    self.db, _r['id'], _c, keep_db=_k, danger=_d,
+                    apply_path=_a, stage='refine', translator=self.translator))
             r['ai_keep'] = keep_db
             r['ai_reason'] = c.ai_reason
             r['ai_danger'] = 1 if danger else 0
@@ -369,24 +410,29 @@ class EmbeddedPipeline:
         screener = AIScreener(self.translator, str(self.base_dir), self.logger,
                               source_tree=tree)
         c.ai_confident = False
+        from llm_client import run_in_executor_with_context
         try:
-            verdicts = await loop.run_in_executor(
-                None, screener._refine_batch, [(0, c)])
+            verdicts = await run_in_executor_with_context(
+                loop, None, screener._refine_batch, [(0, c)],
+                extra_ctx={'stage': 'embedded_refine', 'batch_size': 1},
+            )
         finally:
             screener.close()
         keep, reason, evidence, c.ai_apply = verdicts[0]
         danger = bool(getattr(c, 'static_danger', False))
         apply_path = decide_apply_path(c) if keep else ''
         c.ai_keep, c.ai_reason = keep, reason
+        c.ai_evidence = evidence
+        c.ai_confident = True
         row['ai_keep'] = 1 if keep else 0
         row['ai_reason'] = reason
         row['ai_danger'] = 1 if danger else 0
         row['ai_evidence'] = evidence
         row['apply_path'] = apply_path
         await loop.run_in_executor(
-            None, self.db.update_embedded_ai, row['id'], keep, reason, danger,
-            evidence, apply_path, 'refine_single',
-                getattr(c, 'static_verdict', '') == 'drop')
+            None, lambda: _save_embedded_verdict(
+                self.db, row['id'], c, keep_db=1 if keep else 0, danger=danger,
+                apply_path=apply_path, stage='refine_single', translator=self.translator))
         return keep, reason, danger, evidence, apply_path
 
     def saved_row(self, rec):
@@ -403,6 +449,7 @@ class EmbeddedPipeline:
         candidate.ai_reason = rec['ai_reason']
         candidate.ai_apply = rec['apply_path']
         candidate.ai_evidence = rec['ai_evidence']
+        candidate.context_hash = rec.get('context_hash', '')
         return {**rec, 'candidate': candidate}
 
     async def refine_by_id(self, row_id: int) -> tuple:

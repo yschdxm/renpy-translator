@@ -4,7 +4,11 @@ from typing import Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from llm_client import FatalAPIError
+from llm_client import (
+    FatalAPIError, RequestCancelledError, RetryExhaustedError,
+    StreamInterruptedError,
+)
+from token_budget import SingleItemOverflowError
 
 from ..deps import require_project
 from ..errors import ApiError
@@ -21,9 +25,51 @@ def _check_ct(content_type: str):
 
 
 def _service(state: AppState):
+    if hasattr(state, 'require_model_ready'):
+        state.require_model_ready()
     if not state.translation_service:
         raise ApiError(409, 'NO_TRANSLATOR', '请先配置翻译器（模型配置）')
     return state.translation_service
+
+
+def _freeze_job_context(state: AppState):
+    """在任务启动瞬间冻结项目翻译选项与模型配置，运行期间切换配置不影响在途任务。"""
+    from translate_options import parse_options
+    from translation_service import TranslationService
+
+    opts = parse_options(state.db.get_meta('translate_options'))
+    if hasattr(state, 'build_frozen_translator') and state.translator is not None:
+        try:
+            frozen_translator, cfg = state.build_frozen_translator()
+            frozen_svc = TranslationService(
+                translator=frozen_translator,
+                db=state.db,
+                logger=state.logger,
+                max_context_tokens=cfg.max_context,
+                max_tokens=cfg.max_tokens,
+            )
+            return frozen_svc, opts, True
+        except ApiError:
+            raise
+        except Exception:
+            pass
+    return _service(state), opts, False
+
+
+def _rehydrate_items(db, content_type: str, items: list) -> list:
+    """将 failed_batches 里的精简条目补全库内 file_path/label/line_number/context_hint。"""
+    getter = db.get_dialogue if content_type == 'dialogue' else db.get_ui_text
+    out = []
+    for it in items:
+        row = getter(it['id']) if hasattr(db, 'get_dialogue') else None
+        if row:
+            merged = dict(row)
+            if it.get('reason'):
+                merged['reason'] = it['reason']
+            out.append(merged)
+        else:
+            out.append(dict(it))
+    return out
 
 
 # ---- 查询与编辑 ----
@@ -167,105 +213,213 @@ async def _check_dialogue_prerequisites(state: AppState):
     return warnings
 
 
+def _call_translate_batch(service, batch, content_type, *,
+                          stash_on_failure=True, opts=None):
+    """兼容真实 TranslationService（带 opts）与仅实现旧签名的测试桩。"""
+    import inspect
+    sig = inspect.signature(service.translate_batch)
+    kwargs = {}
+    if 'stash_on_failure' in sig.parameters:
+        kwargs['stash_on_failure'] = stash_on_failure
+    if 'opts' in sig.parameters and opts is not None:
+        kwargs['opts'] = opts
+    return service.translate_batch(batch, content_type, **kwargs)
+
+
+def _translation_stop_message(stage, exc, *, unstarted=None):
+    """只有主翻译循环有尚未进入失败列表的后续批次。"""
+    if isinstance(exc, RetryExhaustedError):
+        cause = f'{stage}失败，网络重试预算已耗尽（{exc}）。'
+    else:
+        cause = f'{stage}请求中断或首包超时（{exc}）。服务端可能仍在处理，请先确认请求状态，避免重复计费。'
+    message = cause + '翻译任务已停止，成功译文已保存。'
+    if unstarted is None:
+        return message + '剩余条目已保留在「失败条目」中，请稍后重试。'
+    message += '本批未完成的条目已加入「失败条目」，可稍后重试。'
+    if unstarted:
+        message += f'另有 {unstarted} 条尚未开始，请按原范围重新发起翻译，继续处理未译文本。'
+    return message
+
+
 def _make_translate_job(state: AppState, content_type: str, items: list):
-    """批翻译任务体：逐批翻译，批间响应取消
+    """批翻译任务体：启动时冻结项目选项与模型配置，逐批动态规划，按唯一完成条目计进度。
 
-    单批失败（句数不匹配/整批异常）由 service 暂存到 failed_batches 并
-    返回空 dict，任务继续后续批次；全部批次跑完后对本任务暂存的条目
-    自动重试一轮，仍失败的保留在「失败条目」（可手动重试/单翻）。
+    - 每完成一批再按实时消耗规划余项（动态分批，支持长短句、截断收缩与自然边界切分）
+    - 单条超限时明确提示条目与容量缺口并暂存，不阻塞其他条目
+    - 流中断、首包超时或重试耗尽时保留已校验结果，停止任务并提示如何继续
     """
+    frozen_svc, frozen_opts, owns_svc = _freeze_job_context(state)
+
     async def body(job):
-        service = _service(state)
-        if content_type == 'dialogue':
-            for warning in await _check_dialogue_prerequisites(state):
-                job.emit_log(warning)
-        batches = await service.prepare_batches(items, content_type)
-        total_items = len(items)
-        scope_ids = {it['id'] for it in items}
-        done = 0
-        stashed = 0
-        consecutive_empty = 0  # 连续整批失败计数（熔断用）
-        job.emit_log(f'共 {total_items} 条，分 {len(batches)} 批')
-        for i, batch in enumerate(batches):
-            job.check_cancelled()
-            results = await service.translate_batch(batch, content_type)
-            stashed += len(batch) - len(results)
-            done += len(batch)
-            # 连续整批失败熔断：每批内部已重试 3 次，连续 5 批全灭
-            # （≈15 次连败）不可能是网络抖动——继续只会把全部剩余条目
-            # 暂存成垃圾失败记录。中止任务，未翻译条目下次自动拾起
-            consecutive_empty = consecutive_empty + 1 if not results else 0
-            if consecutive_empty >= 5:
-                from translator import FatalAPIError
-                raise FatalAPIError(
-                    503,
-                    f'连续 {consecutive_empty} 批翻译全部失败（每批已自动重试 '
-                    '3 次），已中止。请检查模型配置/余额/网络后重新翻译，'
-                    '未翻译条目会自动拾起。')
-            job.emit_progress(done / total_items,
-                              f'已处理 {done}/{total_items}，成功 {done - stashed}，'
-                              f'待重试 {stashed}（第 {i+1}/{len(batches)} 批）')
+        service = frozen_svc
+        try:
+            if content_type == 'dialogue':
+                for warning in await _check_dialogue_prerequisites(state):
+                    job.emit_log(warning)
+            total_items = len(items)
+            scope_ids = {it['id'] for it in items}
+            remaining = list(items)
+            completed_ids: set = set()
+            processed_ids: set = set()
+            consecutive_empty = 0
+            batch_no = 0
+            stream_interrupted_err: Optional[str] = None
+            use_dynamic = hasattr(service, 'plan_next_batch')
+            preplanned = None if use_dynamic else list(await service.prepare_batches(items, content_type))
+            job.emit_log(f'共 {total_items} 条待译，已启用动态分批（启动配置已冻结）')
 
-        # 收尾自动重试：本任务范围内暂存的条目再给一轮机会。
-        # stash_on_failure=False——重试成功的直接落库，仍失败的由这里
-        # 重新暂存（避免同一批在表里翻倍）
-        job.check_cancelled()
-        recs = await _prune_failed_batches(state, content_type)
-        touched = {}  # batch_id -> (范围内条目, 范围外条目, 原错误摘要)
-        for rec in recs:
-            mine = [it for it in rec['items'] if it['id'] in scope_ids]
-            if mine:
-                touched[rec['id']] = (
-                    mine,
-                    [it for it in rec['items'] if it['id'] not in scope_ids],
-                    rec.get('error', ''))
-        retry_items = list({it['id']: it for mine, _, _ in touched.values()
-                            for it in mine}.values())
-        if retry_items:
-            job.emit_log(f'{len(retry_items)} 条未译出，做最后一轮自动重试...')
-            # 与主流程同一套 token 预算分批：一次性塞全部会超上下文，
-            # 失败条目多时重试反而必败
-            retry_results = {}
-            retry_batches = await service.prepare_batches(
-                retry_items, content_type)
-            for batch in retry_batches:
+            while (remaining if use_dynamic else preplanned):
                 job.check_cancelled()
-                try:
-                    retry_results.update(await service.translate_batch(
-                        batch, content_type, stash_on_failure=False))
-                except FatalAPIError:
-                    raise
-                except Exception as e:  # noqa: BLE001 - 单批重试失败不中断，落入"仍失败"重新暂存
-                    first_line = (str(e).splitlines()
-                                  or [type(e).__name__])[0][:120]
-                    job.emit_log(
-                        f'重试失败 {len(batch)} 条：{first_line}，'
-                        '稍后可在「失败条目」中再次重试')
-                    state.logger.warning(
-                        f'重试批次失败 {len(batch)} 条: {e}', panel='texts')
-            still = [it for it in retry_items if it['id'] not in retry_results]
-            stashed = len(still)
-            # 旧记录整体清掉后按需重建：范围外条目原样回写（不跟着被删），
-            # 范围内仍失败的重新暂存
-            for batch_id in touched:
-                await state.db_call(state.db.delete_failed_batch, batch_id)
-            for batch_id, (_, rest, error) in touched.items():
-                if rest:
-                    await state.db_call(
-                        state.db.add_failed_batch, content_type, rest,
-                        error or f'历史暂存 {len(rest)} 条')
-            if still:
-                await state.db_call(
-                    state.db.add_failed_batch, content_type, still,
-                    f'自动重试后仍失败 {len(still)} 条')
-            if still:
-                job.emit_log(f'{stashed} 条重试后仍未译出，已保留在'
-                             '「失败条目」中（可手动重试/单翻/编辑）')
-            else:
-                job.emit_log(f'重试全部成功（{len(retry_items)} 条）')
+                if use_dynamic:
+                    try:
+                        batch = await service.plan_next_batch(
+                            remaining, content_type, opts=frozen_opts)
+                    except SingleItemOverflowError as exc:
+                        bad = remaining.pop(0)
+                        processed_ids.add(bad['id'])
+                        err_text = str(exc)
+                        job.emit_log(err_text)
+                        await state.db_call(
+                            state.db.add_failed_batch, content_type,
+                            [{'id': bad['id'],
+                              'original_text': bad.get('original_text', ''),
+                              'character': bad.get('character', ''),
+                              'reason': err_text}],
+                            f'单条超限 #{bad["id"]}')
+                        job.emit_progress(
+                            len(processed_ids) / max(1, total_items),
+                            f'已处理 {len(processed_ids)}/{total_items}，成功 {len(completed_ids)}，'
+                            f'待重试 {len(processed_ids) - len(completed_ids)}')
+                        continue
+                    if not batch:
+                        break
+                    remaining = remaining[len(batch):]
+                else:
+                    batch = preplanned.pop(0)
+                batch_no += 1
 
-        return {'translated': done - stashed, 'total': total_items,
-                'stashed': stashed}
+                try:
+                    results = await _call_translate_batch(
+                        service, batch, content_type, opts=frozen_opts)
+                except RequestCancelledError:
+                    raise
+                except (StreamInterruptedError, RetryExhaustedError) as exc:
+                    saved_partial = getattr(exc, 'saved_results', None) or {}
+                    if saved_partial:
+                        completed_ids.update(saved_partial.keys())
+                        processed_ids.update(it['id'] for it in batch)
+                    unstarted = len(remaining) if use_dynamic else sum(map(len, preplanned))
+                    stream_interrupted_err = _translation_stop_message(
+                        f'第 {batch_no} 批', exc, unstarted=unstarted)
+                    job.emit_log(stream_interrupted_err)
+                    break
+
+                completed_ids.update(results.keys())
+                processed_ids.update(it['id'] for it in batch)
+
+                # 连续整批失败熔断
+                consecutive_empty = consecutive_empty + 1 if not results else 0
+                if consecutive_empty >= 5:
+                    raise FatalAPIError(
+                        503,
+                        f'连续 {consecutive_empty} 批翻译全部失败（每批已自动重试 '
+                        '3 次），已中止。请检查模型配置/余额/网络后重新翻译，'
+                        '未翻译条目会自动拾起。')
+                stashed_now = len(processed_ids) - len(completed_ids)
+                job.emit_progress(
+                    len(processed_ids) / max(1, total_items),
+                    f'已处理 {len(processed_ids)}/{total_items}，成功 {len(completed_ids)}，'
+                    f'待重试 {stashed_now}（第 {batch_no} 批 · {len(batch)} 条）')
+
+            if stream_interrupted_err:
+                raise RuntimeError(stream_interrupted_err)
+
+            # 收尾自动重试：本任务范围内暂存的条目再给一轮动态分批机会
+            job.check_cancelled()
+            recs = await _prune_failed_batches(state, content_type)
+            touched = {}
+            for rec in recs:
+                mine = [it for it in rec['items'] if it['id'] in scope_ids]
+                if mine:
+                    touched[rec['id']] = (
+                        mine,
+                        [it for it in rec['items'] if it['id'] not in scope_ids],
+                        rec.get('error', ''))
+            retry_items = list({it['id']: it for mine, _, _ in touched.values()
+                                for it in mine}.values())
+            stashed = len(processed_ids) - len(completed_ids)
+            if retry_items:
+                job.emit_log(f'{len(retry_items)} 条未译出，做最后一轮自动重试...')
+                hydrated = await state.db_call(_rehydrate_items, state.db, content_type, retry_items)
+                retry_results = {}
+                retry_interrupted_err = ''
+                retry_rem = list(hydrated) if use_dynamic else None
+                retry_pre = None if use_dynamic else list(await service.prepare_batches(hydrated, content_type))
+                while (retry_rem if use_dynamic else retry_pre):
+                    job.check_cancelled()
+                    if use_dynamic:
+                        try:
+                            batch = await service.plan_next_batch(
+                                retry_rem, content_type, opts=frozen_opts)
+                        except SingleItemOverflowError as exc:
+                            bad = retry_rem.pop(0)
+                            job.emit_log(str(exc))
+                            continue
+                        if not batch:
+                            break
+                        retry_rem = retry_rem[len(batch):]
+                    else:
+                        batch = retry_pre.pop(0)
+                    try:
+                        got = await _call_translate_batch(
+                            service, batch, content_type,
+                            stash_on_failure=False, opts=frozen_opts)
+                        retry_results.update(got)
+                        completed_ids.update(got.keys())
+                    except (FatalAPIError, RequestCancelledError):
+                        raise
+                    except (StreamInterruptedError, RetryExhaustedError) as exc:
+                        saved_partial = getattr(exc, 'saved_results', None) or {}
+                        if saved_partial:
+                            retry_results.update(saved_partial)
+                            completed_ids.update(saved_partial.keys())
+                        retry_interrupted_err = _translation_stop_message('收尾重试', exc)
+                        job.emit_log(retry_interrupted_err)
+                        break
+                    except Exception as e:
+                        first_line = (str(e).splitlines()
+                                      or [type(e).__name__])[0][:120]
+                        job.emit_log(
+                            f'重试失败 {len(batch)} 条：{first_line}，'
+                            '稍后可在「失败条目」中再次重试')
+                        state.logger.warning(
+                            f'重试批次失败 {len(batch)} 条: {e}', panel='texts')
+                still = [it for it in retry_items if it['id'] not in retry_results]
+                stashed = len(still)
+                for batch_id in touched:
+                    await state.db_call(state.db.delete_failed_batch, batch_id)
+                for batch_id, (_, rest, error) in touched.items():
+                    if rest:
+                        await state.db_call(
+                            state.db.add_failed_batch, content_type, rest,
+                            error or f'历史暂存 {len(rest)} 条')
+                if still:
+                    await state.db_call(
+                        state.db.add_failed_batch, content_type, still,
+                        f'自动重试后仍失败 {len(still)} 条')
+                if retry_interrupted_err:
+                    raise RuntimeError(retry_interrupted_err)
+                if still:
+                    job.emit_log(f'{stashed} 条重试后仍未译出，已保留在'
+                                 '「失败条目」中（可手动重试/单翻/编辑）')
+                else:
+                    job.emit_log(f'重试全部成功（{len(retry_items)} 条）')
+
+            return {'translated': len(completed_ids), 'total': total_items,
+                    'stashed': stashed}
+        finally:
+            if owns_svc:
+                service.close()
     return body
 
 
@@ -420,46 +574,84 @@ class RetryFailedIn(BaseModel):
     chunk_size: int = 10
 
 
-async def start_failed_retry(rt, content_type: str, chunk_size: int):
-    """启动「失败条目重试」任务（rt 可为 AppState 或项目运行时）"""
-    _service(rt)
-    chunk_size = max(1, min(chunk_size, 50))
+async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
+    """启动「失败条目重试」任务（动态分批 + 冻结项目选项与模型配置）"""
+    frozen_svc, frozen_opts, owns_svc = _freeze_job_context(rt)
+    chunk_cap = max(1, min(chunk_size, 50))
     recs = await _prune_failed_batches(rt, content_type)
     if not recs:
+        if owns_svc:
+            frozen_svc.close()
         return {'job_id': None, 'message': '没有待核验的失败条目'}
 
     async def body(job):
-        service = _service(rt)
-        remaining_map = {rec['id']: rec['items'] for rec in recs}
-        all_items = [it for rec in recs for it in rec['items']]
-        chunks = [all_items[i:i + chunk_size]
-                  for i in range(0, len(all_items), chunk_size)]
-        job.emit_log(f'共 {len(all_items)} 条待核验，'
-                     f'分 {len(chunks)} 批（每批 {chunk_size} 条）')
-        failed_ids: set = set()
-        done = 0
-        for i, sub in enumerate(chunks):
-            job.check_cancelled()
-            results = await service.translate_batch(
-                sub, content_type, stash_on_failure=False)
-            ok_ids = set(results)
-            failed_ids.update(it['id'] for it in sub if it['id'] not in ok_ids)
-            done += len(sub)
-            job.emit_progress(done / len(all_items),
-                              f'已核验 {done}/{len(all_items)}'
-                              f'（第 {i+1}/{len(chunks)} 批）')
-        for batch_id, remaining in remaining_map.items():
-            left = [it for it in remaining if it['id'] in failed_ids]
-            if left:
-                await rt.db_call(
-                    rt.db.update_failed_batch_items, batch_id, left)
+        service = frozen_svc
+        try:
+            remaining_map = {rec['id']: rec['items'] for rec in recs}
+            all_items = list({it['id']: it for rec in recs for it in rec['items']}.values())
+            hydrated = await rt.db_call(_rehydrate_items, rt.db, content_type, all_items)
+            job.emit_log(f'共 {len(hydrated)} 条待核验，按动态分批（单批上限 {chunk_cap} 条）重试')
+            failed_ids: set = set()
+            processed_ids: set = set()
+            retry_interrupted_err = ''
+            rem = list(hydrated)
+            batch_no = 0
+            while rem:
+                job.check_cancelled()
+                try:
+                    sub = await service.plan_next_batch(
+                        rem, content_type, opts=frozen_opts, hard_item_cap=chunk_cap)
+                except SingleItemOverflowError as exc:
+                    bad = rem.pop(0)
+                    failed_ids.add(bad['id'])
+                    processed_ids.add(bad['id'])
+                    job.emit_log(str(exc))
+                    continue
+                if not sub:
+                    break
+                rem = rem[len(sub):]
+                batch_no += 1
+                try:
+                    results = await service.translate_batch(
+                        sub, content_type, stash_on_failure=False, opts=frozen_opts)
+                    ok_ids = set(results)
+                except (FatalAPIError, RequestCancelledError):
+                    raise
+                except (StreamInterruptedError, RetryExhaustedError) as exc:
+                    saved_partial = getattr(exc, 'saved_results', None) or {}
+                    ok_ids = set(saved_partial)
+                    failed_ids.update(it['id'] for it in sub if it['id'] not in ok_ids)
+                    processed_ids.update(it['id'] for it in sub)
+                    # 未执行的剩余条目保留在失败暂存中，绝不误删
+                    failed_ids.update(it['id'] for it in rem)
+                    retry_interrupted_err = _translation_stop_message(f'第 {batch_no} 批重试', exc)
+                    job.emit_log(retry_interrupted_err)
+                    break
+                except Exception as exc:
+                    ok_ids = set()
+                    job.emit_log(f'第 {batch_no} 批重试失败：{str(exc)[:160]}')
+                failed_ids.update(it['id'] for it in sub if it['id'] not in ok_ids)
+                processed_ids.update(it['id'] for it in sub)
+                job.emit_progress(
+                    len(processed_ids) / max(1, len(hydrated)),
+                    f'已核验 {len(processed_ids)}/{len(hydrated)}（第 {batch_no} 批）')
+            for batch_id, remaining in remaining_map.items():
+                left = [it for it in remaining if it['id'] in failed_ids]
+                if left:
+                    await rt.db_call(
+                        rt.db.update_failed_batch_items, batch_id, left)
+                else:
+                    await rt.db_call(rt.db.delete_failed_batch, batch_id)
+            if retry_interrupted_err:
+                raise RuntimeError(retry_interrupted_err)
+            if failed_ids:
+                job.emit_log(f'{len(failed_ids)} 条仍未译出，已保留在暂存中')
             else:
-                await rt.db_call(rt.db.delete_failed_batch, batch_id)
-        if failed_ids:
-            job.emit_log(f'{len(failed_ids)} 条仍未译出，已保留在暂存中')
-        else:
-            job.emit_log('全部译出，暂存已清空')
-        return {'retried': len(all_items), 'failed': len(failed_ids)}
+                job.emit_log('全部译出，暂存已清空')
+            return {'retried': len(hydrated), 'failed': len(failed_ids)}
+        finally:
+            if owns_svc:
+                service.close()
 
     total = sum(len(rec['items']) for rec in recs)
     job = rt.jobs.create(
@@ -472,14 +664,13 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int):
 
 
 @router.post('/texts/{content_type}/failed-batches/retry')
-async def retry_failed_items(content_type: str, req: RetryFailedIn,
+async def retry_failed_items(content_type: str,
+                             req: Optional[RetryFailedIn] = None,
                              state: AppState = Depends(require_project)):
-    """把全部暂存条目拆成小批重新翻译（任务）
-
-    成功的条目直接写库；仍失败的回写暂存，全部译出的批次记录删除。
-    """
+    """把全部暂存条目按动态分批重新翻译（任务）"""
     _check_ct(content_type)
-    return await start_failed_retry(state, content_type, req.chunk_size)
+    chunk_size = req.chunk_size if req is not None else 10
+    return await start_failed_retry(state, content_type, chunk_size)
 
 
 @router.delete('/texts/{content_type}/failed-batches')

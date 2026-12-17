@@ -117,14 +117,32 @@ def test_retryable_code_recovers_on_retry(monkeypatch):
 
 
 def test_timeout_and_connection_are_retryable(monkeypatch):
+    from llm_client import StreamInterruptedError
+
     req = httpx.Request('POST', 'https://api.test/v1/chat/completions')
-    for exc in (openai.APITimeoutError(request=req),
-                openai.APIConnectionError(message='boom', request=req)):
+    # 确认建连前失败（ConnectTimeout / ConnectError）：请求未送达服务端，允许自动重试
+    connect_timeout = openai.APITimeoutError(request=req)
+    connect_timeout.__cause__ = httpx.ConnectTimeout('connect timed out')
+    connect_refused = openai.APIConnectionError(message='boom', request=req)
+    connect_refused.__cause__ = httpx.ConnectError('connection refused')
+    for exc in (connect_timeout, connect_refused):
         llm, stub = _make_client(monkeypatch, [exc])
         with pytest.raises(Exception) as e:
             llm.chat_completion(messages=[{'role': 'user', 'content': 'hi'}])
         assert not isinstance(e.value, FatalAPIError)
         assert stub.calls == LLMClient.MAX_RETRIES
+
+    # 请求发送后的读取超时、服务端断开或无法确认是否送达：只尝试 1 次，抛出 StreamInterruptedError 避免重复计费
+    read_timeout = openai.APITimeoutError(request=req)
+    read_timeout.__cause__ = httpx.ReadTimeout('read timed out')
+    remote_drop = openai.APIConnectionError(message='disconnected', request=req)
+    remote_drop.__cause__ = httpx.RemoteProtocolError('Server disconnected without sending a response.')
+    ambiguous_conn = openai.APIConnectionError(message='unknown', request=req)
+    for exc in (read_timeout, remote_drop, ambiguous_conn):
+        llm, stub = _make_client(monkeypatch, [exc])
+        with pytest.raises(StreamInterruptedError):
+            llm.chat_completion(messages=[{'role': 'user', 'content': 'hi'}])
+        assert stub.calls == 1
 
 
 def test_unknown_status_code_is_retryable(monkeypatch):

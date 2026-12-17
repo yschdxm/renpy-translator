@@ -16,18 +16,17 @@ const preset: ProviderPreset = {
 }
 
 describe('服务商预设表单', () => {
-  it('选择预设时填默认地址、模型、上下文和名称，不动其他高级字段', () => {
+  it('选择预设时填默认地址、模型和名称，不猜测容量也不动其他高级字段', () => {
     const form = {
-      name: '', api_base: '', model: '', max_context: 8,
-      thinking: 'default', temperature: 0.4, batch_lines: 77,
+      name: '', api_base: '', model: '', max_context: null as number | null,
+      thinking: 'default', temperature: 0.4,
     }
     applyProviderDefaults(form, preset)
     expect(form.api_base).toBe(preset.api_base)
     expect(form.model).toBe('qwen3.8-flash')
-    expect(form.max_context).toBe(128)
+    expect(form.max_context).toBeNull()
     expect(form.name).toBe('阿里云百炼')
     expect(form.temperature).toBe(0.4)
-    expect(form.batch_lines).toBe(77)
   })
 
   it('编辑已有配置时保留配置名称', () => {

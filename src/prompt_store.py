@@ -13,6 +13,7 @@
 调用方约定：build_* 签名不变，内部 prompt_store.render(id, **kw)；
 动态数据（术语表/台词/JSON 等）由调用方算好传入占位符，不写进模板。
 """
+import hashlib
 import json
 import re
 from dataclasses import dataclass, field
@@ -32,6 +33,7 @@ class PromptDef:
     value_titles: dict = field(default_factory=dict)      # token -> 随值注入的标题
     contract_anchors: tuple = ()                          # 解析器依赖锚点
     cache_note: str = ''                                  # prompt 缓存契约备注
+    version: int = 1                                      # 模板版本（变更后使相关审查缓存失效）
 
 
 # 分类顺序即设置页展示顺序
@@ -39,12 +41,12 @@ _CATEGORIES = ('对话', 'UI', '人名', '人物分析', '分析', '预筛', '�
 
 
 def _p(pid, category, name, description, placeholders=None,
-       titles=None, anchors=(), cache_note=''):
+       titles=None, anchors=(), cache_note='', version=1):
     return PromptDef(
         id=pid, category=category, name=name, description=description,
         default_text=DEFAULT_TEXTS[pid], placeholders=placeholders or {},
         value_titles=titles or {}, contract_anchors=tuple(anchors),
-        cache_note=cache_note)
+        cache_note=cache_note, version=version)
 
 
 REGISTRY: dict = {
@@ -92,6 +94,21 @@ REGISTRY: dict = {
            anchors=('只返回中文名',)),
         _p('name.user', '人名', '人名翻译 · 用户提示词',
            '单个人名的翻译请求。', {'name': '待翻译人名'}),
+        _p('name_review.initial', '人名', '人名关联审查 · 初审提示词',
+           '人名关联初审阶段的批量判定模板。',
+           {'items_json': '待审条目 JSON 数组'},
+           anchors=('key', 'status', 'confidence', 'links'),
+           version=2),
+        _p('name_review.refine', '人名', '人名关联审查 · 精审提示词',
+           '人名关联第二轮/深度/单条精审模板（含上下文与文件出处）。',
+           {'items_json': '待精审条目 JSON 数组'},
+           anchors=('key', 'status', 'confidence', 'links'),
+           version=2),
+        _p('name_review.verify', '人名', '人名关联审查 · 独立核实提示词',
+           '人名关联第三轮实质分歧独立核实模板。',
+           {'items_json': '存在实质分歧的条目 JSON 数组'},
+           anchors=('key', 'status', 'confidence', 'links'),
+           version=2),
         _p('name.analyze_only', '人物分析', '角色分析 · 仅分析',
            '仅分析角色特征（不译名）。',
            {'en_name': '角色名', 'lines_text': '台词内容',
@@ -227,6 +244,18 @@ def effective(pid: str):
     if pid in glob:
         return glob[pid], 'global'
     return REGISTRY[pid].default_text, 'default'
+
+
+def prompt_signature(*pids: str) -> str:
+    """计算一组提示词当前生效内容与版本的摘要（供审查缓存键使用）。"""
+    h = hashlib.sha256()
+    for pid in pids:
+        d = REGISTRY[pid]
+        text, src = effective(pid)
+        h.update(f'{pid}|v{d.version}|{src}|'.encode('utf-8'))
+        h.update(text.encode('utf-8'))
+        h.update(b'\0')
+    return h.hexdigest()[:16]
 
 
 # ---- 渲染 ----
