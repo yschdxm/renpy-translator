@@ -17,8 +17,15 @@ class ContentRepo:
 
     @_auto_reconnect
     def save_translation_if_unchanged(self, content_type: str, item_id: int,
-                                      expected: str, translated: str, *, source='', target='') -> str:
-        """模型等待期间人工已改文时保留人工值；检查与写入在同一锁/事务中。"""
+                                      expected: str, translated: str, *,
+                                      source='', target='',
+                                      expected_source: Optional[str] = None) -> str:
+        """模型等待期间人工已改文或人名模板已变化时保留原状态；检查与写入在同一锁/事务中。
+
+        expected_source 区分“已检查为空串（''）”与“调用方未提供快照（None）”：
+        模型翻译路径显式传入请求时的有效模板快照（含空串），防止等待期间从无模板变为有模板
+        而静默绕过绑定；人工保存/导入/撤销不传 expected_source 不受影响。
+        """
         if content_type not in ('dialogue', 'ui'):
             raise ValueError('未知内容类型')
         table = 'dialogues' if content_type == 'dialogue' else 'ui_texts'
@@ -30,12 +37,18 @@ class ContentRepo:
             current = row['translated_text'] or ''
             if current != (expected or ''):
                 return current
+            if source or expected_source is not None:
+                expected_src = source if source else (expected_source or '')
+                approved = self.approved_names(content_type, [item_id])
+                actual_src = approved.get(
+                    item_id,
+                    self.name_templates().source(row['original_text'], kind=content_type),
+                )
+                if expected_src != actual_src:
+                    raise ValueError('人名匹配已变化，请重试')
             if source:
                 from services.name_template import validate
                 validate(source, target)
-                approved = self.approved_names(content_type, [item_id])
-                if source != approved.get(item_id, self.name_templates().source(row['original_text'])):
-                    raise ValueError('人名匹配已变化，请重试')
                 translated = self.name_templates().render(target)
             self._conn.execute(
                 f'UPDATE {table} SET translated_text=?, is_translated=? WHERE id=?',

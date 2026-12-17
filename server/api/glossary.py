@@ -45,13 +45,13 @@ class UpdateTermIn(BaseModel):
 @router.patch('/{en_term}')
 async def update_term(en_term: str, req: UpdateTermIn,
                       state: AppState = Depends(require_project)):
-    # 先取现有行：确认存在 + 保留原 source（ai 提取的词编辑后仍标记 ai）
+    # 先取现有行：确认存在 + 保留原 source（ai 提取的词经人工编辑后仍记原 source，同时置 user_confirmed=True）
     existing = await state.db_call(state.db.get_glossary_term, en_term)
     if not existing:
         raise ApiError(404, 'NOT_FOUND', f'术语不存在: {en_term}')
     await state.db_call(
         state.db.add_glossary_term, en_term, req.cn_term, req.term_type,
-        existing['source'])
+        existing['source'], True)
     return {'ok': True}
 
 

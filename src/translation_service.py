@@ -133,22 +133,58 @@ class TranslationService:
             parts.append(glossary)
         return "\n\n".join(parts) if parts else ""
 
-    def _matched_prompt_texts(self, items: list, extra_texts=None) -> tuple:
+    def _matched_prompt_texts(self, items: list, extra_texts=None, *, content_type: str = 'dialogue') -> tuple:
         """按批内容匹配注入（同步，在线程池中调用）
 
         返回 (characters_text, glossary_text)：只注入本批待译原文与前文
         上下文命中的条目（词面命中或归一化边界包含，见 prompt_match）。
         命中率 ≥95% 时回退全量注入——此时全量与匹配几乎等价，保持提示
         词稳定还能吃前缀缓存。
+        P2-1：独立 UI 身份冲突项不作为人名词典命中依据，也不注入冲突角色译名。
         """
         from prompt_match import match_entries
 
-        texts = [it.get('original_text', '') for it in items]
-        texts += [t for t in (extra_texts or []) if t]
+        templates = self.db.name_templates() if hasattr(self.db, 'name_templates') else None
+        all_texts = [it.get('original_text', '') for it in items]
+        all_texts += [t for t in (extra_texts or []) if t]
+
+        conflict_char_ids: set[str] = set()
+        conflict_spellings: set[str] = set()
+        name_texts: list[str] = []
+        if content_type == 'ui' and templates is not None and hasattr(templates, 'ui_speaker_conflict_ids'):
+            has_non_conflict_item = False
+            for it in items:
+                txt = it.get('original_text', '')
+                ui_spk, ui_other = templates.ui_speaker_conflict_ids(txt)
+                if ui_spk and ui_other:
+                    conflict_char_ids.update(ui_spk)
+                    conflict_char_ids.update(ui_other)
+                    conflict_spellings.add(txt.strip().casefold())
+                else:
+                    has_non_conflict_item = True
+                    name_texts.append(txt)
+            # 当本批全为冲突 UI 项时，也不从上下文里把冲突角色拉入人名对照表
+            for t in (extra_texts or []):
+                if not t:
+                    continue
+                ui_spk, ui_other = templates.ui_speaker_conflict_ids(t)
+                if not (ui_spk and ui_other):
+                    name_texts.append(t)
+            # 若批内既有正常 UI 又有冲突 UI，则正常 UI 仍保留确定性人名；纯冲突批屏蔽冲突角色 ID 与冲突 AI 术语
+            if has_non_conflict_item:
+                conflict_char_ids.clear()
+                conflict_spellings.clear()
+        else:
+            name_texts = list(all_texts)
 
         # ---- 人名表 ----
         characters_text = ''
         rows = [dict(c, cn_name=effective(c)) for c in self.db.get_characters()]
+        excluded_body_ids = (
+            set(getattr(templates, 'speaker_only_ids', ()))
+            | set(getattr(templates, 'anonymous_ids', ()))
+            | conflict_char_ids
+        ) if templates is not None else set()
         name_entries = []
         eligible = set()   # 有可匹配条目的行号（阈值分母按行数算，不按条目数）
         for i, c in enumerate(rows):
@@ -157,6 +193,9 @@ class TranslationService:
             display = (c.get('display_name') or '').strip()
             if not display:
                 continue
+            # speaker_only / 匿名符号 / 纯冲突 UI 涉及角色不参与正文词面匹配，但仍保留说话人直通路径
+            if str(c.get('id', '')) in excluded_body_ids:
+                continue
             name_entries.append({'i': i, 'en': display})
             eligible.add(i)
             # 保留原名的角色：别名也是可匹配条目（台词只提到别名时
@@ -164,19 +203,25 @@ class TranslationService:
             if c.get('cn_name') == c.get('display_name'):
                 name_entries.extend(
                     {'i': i, 'en': a} for a in (c.get('aliases') or []) if a)
-        if name_entries:
-            # 本批说话人的显示名直通注入（台词里没提到也必须一致）
-            var_map = self.db.get_variable_map()
-            speakers = {var_map.get(it.get('character'), '')
-                        for it in items if it.get('character')}
-            hits = {h['i'] for h in match_entries(texts, name_entries)}
+        # 本批说话人的显示名/变量直通注入（台词里没提到、或设为 speaker_only 时也必须保留真实说话人）
+        var_map = self.db.get_variable_map()
+        speaker_vars = {it.get('character') for it in items if it.get('character')}
+        speakers = {var_map.get(v, '') for v in speaker_vars} | speaker_vars
+        speakers.discard('')
+        if name_entries or speakers:
+            hits = {h['i'] for h in match_entries(name_texts, name_entries)} if (name_entries and name_texts) else set()
             kept = [rows[i] for i in sorted(hits)]
-            kept += [c for c in rows
-                     if (c.get('display_name') or '').strip() in speakers
-                     and c not in kept
-                     and not c.get('is_placeholder')
-                     and (c.get('cn_name') or '').strip()]
-            if len(kept) >= len(eligible) * 0.95:
+            kept_ids = {c.get('id') for c in kept}
+            for c in rows:
+                if c.get('id') in kept_ids:
+                    continue
+                if c.get('is_placeholder') or not (c.get('cn_name') or '').strip():
+                    continue
+                if ((c.get('display_name') or '').strip() in speakers
+                        or (c.get('variable') or '') in speaker_vars):
+                    kept.append(c)
+                    kept_ids.add(c.get('id'))
+            if not excluded_body_ids and eligible and len(kept) >= len(eligible) * 0.95:
                 characters_text = self.db.get_characters_for_prompt()
             elif kept:
                 lines = ["人名对照表（翻译时请使用以下中文名，保持一致性）："]
@@ -192,12 +237,27 @@ class TranslationService:
         db_rows = self.db.get_glossary_rows_for_prompt()
         # 静态表已有的英文不重复注入（静态条目随后统一进 UI 分节）
         static_keys = set(self.db.UI_GLOSSARY)
+        # P2-2 & P3-1：纯冲突 UI 批过滤与冲突姓名完全匹配的未确认 AI/自动提取术语（保留手工新增与人工校正后的术语）
+        filtered_glossary = False
+        filtered_db_rows = []
+        for r in db_rows:
+            if r['en_term'] in static_keys:
+                continue
+            src = (r.get('source') or '').strip().lower()
+            is_user_maintained = bool(r.get('user_confirmed')) or src == 'manual'
+            if (conflict_spellings
+                    and r['en_term'].strip().casefold() in conflict_spellings
+                    and not is_user_maintained
+                    and src in ('ai', 'auto', '')):
+                filtered_glossary = True
+                continue
+            filtered_db_rows.append(r)
         all_entries = (
             [{'ui': True, 'en': en, 'cn': cn} for en, cn in self.db.UI_GLOSSARY.items()]
             + [{'ui': r.get('term_type') == 'ui', 'en': r['en_term'], 'cn': r['cn_term']}
-               for r in db_rows if r['en_term'] not in static_keys])
-        hits = match_entries(texts, all_entries)
-        if len(hits) >= len(all_entries) * 0.95:
+               for r in filtered_db_rows])
+        hits = match_entries(all_texts, all_entries)
+        if not filtered_glossary and all_entries and len(hits) >= len(all_entries) * 0.95:
             glossary_text = self.db.get_glossary_for_prompt()
         elif hits:
             ui_hits = [h for h in hits if h['ui']]
@@ -215,6 +275,93 @@ class TranslationService:
             glossary_text = "\n".join(lines)
 
         return characters_text, glossary_text
+
+    def _filter_extracted_terms(self, terms: list) -> list:
+        """过滤 AI 提取的术语：清除保留标记，并按大小写归一化禁止将存在 UI 身份冲突的角色名写入通用术语表。"""
+        cleaned = clean_terms(terms)
+        if not cleaned or not hasattr(self.db, 'name_templates'):
+            return cleaned
+        tpl = self.db.name_templates()
+        conflict_cf = getattr(tpl, 'ui_conflict_spellings_cf', None)
+        if not conflict_cf and not hasattr(tpl, 'ui_speaker_conflict_ids'):
+            return cleaned
+        kept = []
+        for t in cleaned:
+            en = (t.get('en_term') or '').strip() if isinstance(t, dict) else ''
+            if en:
+                if conflict_cf and en.casefold() in conflict_cf:
+                    continue
+                if hasattr(tpl, 'ui_speaker_conflict_ids'):
+                    u_spk, u_oth = tpl.ui_speaker_conflict_ids(en)
+                    if u_spk and u_oth:
+                        continue
+            kept.append(t)
+        return kept
+
+    async def _run_sub_batches(
+        self,
+        sub_groups: list[list[dict]],
+        content_type: str,
+        *,
+        stash_on_failure: bool,
+        opts,
+        split_depth: int,
+        attempt_budget: Optional[list],
+        tracker,
+        initial_saved: Optional[dict] = None,
+        exhaust_reason: str = '',
+        check_budget: bool = False,
+    ) -> dict:
+        """顺序执行拆分子批，统一处理断流/重试耗尽/主动取消，合并已保存结果并暂存未执行子批。"""
+        loop = asyncio.get_event_loop()
+        saved_now = dict(initial_saved or {})
+        for sub_idx, sub in enumerate(sub_groups):
+            if check_budget and attempt_budget is not None and attempt_budget[0] <= 0:
+                if stash_on_failure:
+                    await loop.run_in_executor(
+                        None,
+                        lambda _s=sub: self.db.add_failed_batch(
+                            content_type,
+                            [{'id': it['id'], 'original_text': it.get('original_text', ''),
+                              'character': it.get('character', ''),
+                              'reason': f'拆批尝试次数耗尽：{exhaust_reason}'} for it in _s],
+                            f'拆批耗尽 {len(_s)} 条'),
+                    )
+                continue
+            try:
+                sub_res = await self.translate_batch(
+                    sub, content_type, stash_on_failure=stash_on_failure,
+                    opts=opts, _split_depth=split_depth,
+                    _attempt_budget=attempt_budget, tracker=tracker,
+                )
+            except (StreamInterruptedError, RetryExhaustedError) as sub_int:
+                # 合并父批/已完成子批的成功结果与当前中断子批的有效结果，并仅暂存未执行的后续子批
+                combined_saved = dict(saved_now)
+                sub_saved = getattr(sub_int, 'saved_results', None) or {}
+                combined_saved.update(sub_saved)
+                sub_int.saved_results = combined_saved
+                unrun = [it for later in sub_groups[sub_idx + 1:] for it in later]
+                if stash_on_failure and unrun:
+                    unrun_reason = f'拆批前序子批中断，后续子批未执行：{sub_int}'
+                    await loop.run_in_executor(
+                        None,
+                        lambda _u=unrun, _r=unrun_reason: self.db.add_failed_batch(
+                            content_type,
+                            [{'id': it['id'], 'original_text': it.get('original_text', ''),
+                              'character': it.get('character', ''),
+                              'reason': _r} for it in _u],
+                            f'拆批未执行 {len(_u)} 条'),
+                    )
+                raise
+            except RequestCancelledError as sub_cancel:
+                # 主动取消：合并累计已保存结果继续向上传递，未执行项不记为模型失败
+                combined_saved = dict(saved_now)
+                sub_saved = getattr(sub_cancel, 'saved_results', None) or {}
+                combined_saved.update(sub_saved)
+                sub_cancel.saved_results = combined_saved
+                raise
+            saved_now.update(sub_res)
+        return saved_now
 
     def _get_style_guide(self) -> str:
         """获取作品风格指南（同步，在线程池中调用）"""
@@ -499,6 +646,36 @@ class TranslationService:
         # 翻译模式开关：若任务启动时已冻结 opts 则直接复用，否则从 DB 读取
         eff_opts = opts if opts is not None else await loop.run_in_executor(None, self._load_options)
 
+        # P2-1：混合 UI 批次若同时包含“独立 UI 身份冲突项”与正常 UI 项，自动拆分单独处理，
+        # 既保证正常项的确定性人名注入，又防止同批人名对照表污染冲突 UI 项。
+        if content_type == 'ui' and len(items) > 1 and hasattr(self.db, 'name_templates'):
+            def _split_ui_conflicts():
+                tpl = self.db.name_templates()
+                if not hasattr(tpl, 'ui_speaker_conflict_ids'):
+                    return None
+                conf, norm = [], []
+                for it in items:
+                    u_spk, u_oth = tpl.ui_speaker_conflict_ids(it.get('original_text', ''))
+                    if u_spk and u_oth:
+                        conf.append(it)
+                    else:
+                        norm.append(it)
+                if conf and norm:
+                    return norm, conf
+                return None
+            split_pair = await loop.run_in_executor(None, _split_ui_conflicts)
+            if split_pair is not None:
+                norm_items, conf_items = split_pair
+                return await self._run_sub_batches(
+                    [norm_items, conf_items],
+                    content_type,
+                    stash_on_failure=stash_on_failure,
+                    opts=eff_opts,
+                    split_depth=_split_depth,
+                    attempt_budget=None,
+                    tracker=rt,
+                )
+
         # 批内角色特征汇总（仅对话；轻量模式只注入「翻译建议」）
         character_profiles = ""
         if content_type == 'dialogue' and eff_opts.character_profile != 'off':
@@ -530,7 +707,7 @@ class TranslationService:
         if eff_opts.glossary or eff_opts.names:
             def _match():
                 extra = [r.get('original_text', '') for r in context_before]
-                nt, gt = self._matched_prompt_texts(items, extra)
+                nt, gt = self._matched_prompt_texts(items, extra, content_type=content_type)
                 return (nt if eff_opts.names else ''), (gt if eff_opts.glossary else '')
             names_text, glossary_text = await loop.run_in_executor(None, _match)
 
@@ -539,7 +716,8 @@ class TranslationService:
             templates = await loop.run_in_executor(None, self.db.name_templates)
             approved = await loop.run_in_executor(
                 None, self.db.approved_names, content_type, [it['id'] for it in items])
-            request_items, names_text = templates.prepare(items, names_text, approved)
+            request_items, names_text = templates.prepare(
+                items, names_text, approved, content_type=content_type)
 
         # 按真实提示词 + 输出预留检查并按需裁减可选上下文（优先保留离批首最近的参考行）
         if context_before and self.max_context_tokens:
@@ -578,8 +756,14 @@ class TranslationService:
                 try:
                     request = request_items[i]
                     validate_result(request, text)
-                    source = request.get('name_template')
-                    kwargs = dict(source=source, target=text) if source else {}
+                    source = request.get('name_template') or ''
+                    if hasattr(self.db, 'name_templates'):
+                        kwargs = (
+                            dict(source=source, target=text, expected_source=source)
+                            if source else dict(expected_source='')
+                        )
+                    else:
+                        kwargs = dict(source=source, target=text) if source else {}
                     text = self.db.save_translation_if_unchanged(
                         content_type, it['id'], it.get('translated_text', ''), text, **kwargs)
                 except ValueError as exc:
@@ -589,11 +773,12 @@ class TranslationService:
                 if text:
                     saved[it['id']] = text
             if t_terms and eff_opts.term_extract:
-                terms_filtered = clean_terms(t_terms)
+                terms_filtered = self._filter_extracted_terms(t_terms)
                 for t in terms_filtered:
                     t['term_type'] = 'ui' if content_type == 'ui' else 'other'
                     t['source'] = 'ai'
-                self.db.add_glossary_batch(terms_filtered)
+                if terms_filtered:
+                    self.db.add_glossary_batch(terms_filtered)
             failed_items = [
                 {'id': it['id'],
                  'original_text': it.get('original_text', ''),
@@ -744,53 +929,18 @@ class TranslationService:
                 else:
                     mid = len(remaining) // 2
                     sub_groups = [remaining[:mid], remaining[mid:]]
-                for sub_idx, sub in enumerate(sub_groups):
-                    if _attempt_budget[0] <= 0:
-                        if stash_on_failure:
-                            await loop.run_in_executor(
-                                None,
-                                lambda _s=sub: self.db.add_failed_batch(
-                                    content_type,
-                                    [{'id': it['id'], 'original_text': it.get('original_text', ''),
-                                      'character': it.get('character', ''),
-                                      'reason': f'拆批尝试次数耗尽：{split_exc}'} for it in _s],
-                                    f'拆批耗尽 {len(_s)} 条'),
-                            )
-                        continue
-                    try:
-                        sub_res = await self.translate_batch(
-                            sub, content_type, stash_on_failure=stash_on_failure,
-                            opts=eff_opts, _split_depth=_split_depth + 1,
-                            _attempt_budget=_attempt_budget, tracker=rt,
-                        )
-                    except (StreamInterruptedError, RetryExhaustedError) as sub_int:
-                        # 合并父批/已完成子批的成功结果与当前中断子批的有效结果，并仅暂存未执行的后续子批
-                        combined_saved = dict(saved_now)
-                        sub_saved = getattr(sub_int, 'saved_results', None) or {}
-                        combined_saved.update(sub_saved)
-                        sub_int.saved_results = combined_saved
-                        unrun = [it for later in sub_groups[sub_idx + 1:] for it in later]
-                        if stash_on_failure and unrun:
-                            unrun_reason = f'拆批前序子批中断，后续子批未执行：{sub_int}'
-                            await loop.run_in_executor(
-                                None,
-                                lambda _u=unrun, _r=unrun_reason: self.db.add_failed_batch(
-                                    content_type,
-                                    [{'id': it['id'], 'original_text': it.get('original_text', ''),
-                                      'character': it.get('character', ''),
-                                      'reason': _r} for it in _u],
-                                    f'拆批未执行 {len(_u)} 条'),
-                            )
-                        raise
-                    except RequestCancelledError as sub_cancel:
-                        # 主动取消：合并累计已保存结果继续向上传递，未执行项不记为模型失败
-                        combined_saved = dict(saved_now)
-                        sub_saved = getattr(sub_cancel, 'saved_results', None) or {}
-                        combined_saved.update(sub_saved)
-                        sub_cancel.saved_results = combined_saved
-                        raise
-                    saved_now.update(sub_res)
-                return saved_now
+                return await self._run_sub_batches(
+                    sub_groups,
+                    content_type,
+                    stash_on_failure=stash_on_failure,
+                    opts=eff_opts,
+                    split_depth=_split_depth + 1,
+                    attempt_budget=_attempt_budget,
+                    tracker=rt,
+                    initial_saved=saved_now,
+                    exhaust_reason=str(split_exc),
+                    check_budget=True,
+                )
             # 单条仍超限/截断或深度耗尽：明确报错并暂存
             err_msg = f'单条或拆批耗尽仍失败：{split_exc}'
             if stash_on_failure:
@@ -919,7 +1069,7 @@ class TranslationService:
                         extra = [r.get('original_text', '')
                                  for r in context_before + context_after]
                         item = {'original_text': original_text, 'character': character}
-                        nt, gt = self._matched_prompt_texts([item], extra)
+                        nt, gt = self._matched_prompt_texts([item], extra, content_type=content_type)
                         return (nt if opts.names else ''), (gt if opts.glossary else '')
                     names_text, glossary_text = await loop.run_in_executor(None, _match)
 
@@ -931,7 +1081,8 @@ class TranslationService:
                     approved = await loop.run_in_executor(
                         None, self.db.approved_names, content_type, [item_id])
                     request['id'] = item_id
-                    masked, names_text = templates.prepare([request], names_text, approved)
+                    masked, names_text = templates.prepare(
+                        [request], names_text, approved, content_type=content_type)
                     request = masked[0]
                     getter = self.db.get_ui_text if content_type == 'ui' else self.db.get_dialogue
                     current = await loop.run_in_executor(None, getter, item_id)
@@ -971,20 +1122,25 @@ class TranslationService:
                         if content_type == 'name':
                             self.db.update_character_cn_name(original_text, translated)
                         elif hasattr(self.db, 'name_templates'):
-                            source = request.get('name_template')
-                            kwargs = dict(source=source, target=translated) if source else {}
+                            source = request.get('name_template') or ''
+                            kwargs = (
+                                dict(source=source, target=translated, expected_source=source)
+                                if source else dict(expected_source='')
+                            )
                             translated = self.db.save_translation_if_unchanged(
                                 content_type, item_id, expected, translated, **kwargs)
                         elif content_type == 'ui':
                             self.db.update_ui_text(item_id, translated)
                         elif content_type == 'dialogue':
                             self.db.update_dialogue(item_id, translated)
-                        # 保存 AI 提取的术语（term_extract 关闭时丢弃）
+                        # 保存 AI 提取的术语（term_extract 关闭时丢弃；禁止写入 UI 身份冲突角色名）
                         if terms and opts.term_extract:
-                            for t in terms:
+                            terms_filtered = self._filter_extracted_terms(terms)
+                            for t in terms_filtered:
                                 t['term_type'] = 'ui' if content_type == 'ui' else 'other'
                                 t['source'] = 'ai'
-                            self.db.add_glossary_batch(terms)
+                            if terms_filtered:
+                                self.db.add_glossary_batch(terms_filtered)
 
                     await loop.run_in_executor(None, _save)
 

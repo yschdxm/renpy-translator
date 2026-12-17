@@ -83,7 +83,7 @@ def plan(db, req: Request, translator=None):
     from services.name_review import (
         ALGO_VERSION as NAME_ALGO_VERSION,
         current_prompt_version as name_prompt_ver,
-        is_cache_reusable as name_cache_reusable,
+        evaluate_name_review_row,
         model_cache_id as name_model_id,
         page,
     )
@@ -104,6 +104,7 @@ def plan(db, req: Request, translator=None):
                 db.review_index(q.pending, q.deep).values() if req.scope == 'selected' else
                 db.review_index(True, True).values())
         flips = set()
+        policy_rev = int(db.get_name_policy_meta()['revision']) if hasattr(db, 'get_name_policy_meta') else 1
     else:
         m_id = screener_model_id(translator) if translator else ''
         p_ver = screener_prompt_ver()
@@ -111,46 +112,66 @@ def plan(db, req: Request, translator=None):
         f = embedded.ReviewFilter.model_validate(req.filters) if filtered else embedded.ReviewFilter()
         rows = db.embedded_review(f.tab, f.search, f.kind, all_rows=True, result_keys=f.result_keys)
         flips = set(db.get_embedded_flip_history())
+        policy_rev = 0
 
     targets = []
     total = manual = cached = uncertain_reusable = 0
+    discovery_only = role_pending = rule_resolved = 0
     digest = hashlib.sha256()
     digest.update(str(db.db_path).encode())
-    digest.update(str((req.domain, req.mode, req.scope, policy, m_id, p_ver, algo_ver)).encode())
+    digest.update(str((req.domain, req.mode, req.scope, policy, m_id, p_ver, algo_ver, policy_rev)).encode())
 
     for r in rows:
         key = r.get('key', str(r['id']))
         if req.scope == 'selected' and key not in selected:
             continue
         total += 1
+        if req.domain == 'names':
+            should_send, bucket, unc_reuse = evaluate_name_review_row(
+                r, req.mode, policy=policy, model_id=m_id, prompt_ver=p_ver,
+            )
+            if unc_reuse:
+                uncertain_reusable += 1
+            if bucket == 'manual':
+                manual += 1
+                continue
+            if bucket == 'discovery_only':
+                discovery_only += 1
+                continue
+            if bucket == 'role_pending':
+                role_pending += 1
+                continue
+            if bucket == 'rule_resolved':
+                rule_resolved += 1
+                continue
+            if bucket == 'cached':
+                cached += 1
+                continue
+            stamp = str((
+                r['fingerprint'], r['status'], r['reason'], r['links'],
+                r.get('fixed_links', []),
+                [(u.get('start'), u.get('end'), u.get('reason_code')) for u in r.get('unresolved_spans', ())],
+                r.get('cache_tier', ''), r.get('cache_model_id', ''),
+            ))
+            digest.update((key + '|' + stamp).encode())
+            targets.append(r)
+            continue
+
         if r['status'] in ('approved', 'ignored', 'selected', 'marked', 'skipped'):
             manual += 1
             continue
-        if req.domain == 'names':
-            reusable = name_cache_reusable(
-                r, policy=policy, mode=req.mode, model_id=m_id, prompt_ver=p_ver)
-            has_ai = r['confidence'] != 'rule'
-            if has_ai and r['status'] == 'uncertain' and not reusable and policy == 'skip_high':
-                # 依据未变的重复不确定项计数（提示用户也可按 skip_all 复用）
-                if name_cache_reusable(r, policy='skip_all', mode=req.mode,
-                                       model_id=m_id, prompt_ver=p_ver):
-                    uncertain_reusable += 1
-            smart = r['smart_candidate'] or (has_ai and r['confidence'] == 'low')
-            stamp = str((r['fingerprint'], r['status'], r['reason'], r['links'],
-                         r.get('cache_tier', ''), r.get('cache_model_id', '')))
-        else:
-            reusable = _embedded_cache_reusable(
-                r, policy=policy, mode=req.mode, model_id=m_id,
-                prompt_ver=p_ver, algo_ver=algo_ver, flips=flips,
-                rule_prefix=RULE_REASON_PREFIX)
-            has_ai = r['ai_keep'] in (0, 1) and not (r.get('ai_reason') or '').startswith(RULE_REASON_PREFIX)
-            smart = req.mode == 'smart' and (
-                r['ai_keep'] == -1
-                or (has_ai and not reusable)
-                or bool(_grayzone_rows([dict(r, candidate=SimpleNamespace(text=r['text']))], flips))
-            )
-            stamp = str((r['updated_at'], r['context_hash'], r['raw'], r['rel_file'], r['line'],
-                         r.get('ai_cache_tier', ''), r.get('ai_model_id', '')))
+        reusable = _embedded_cache_reusable(
+            r, policy=policy, mode=req.mode, model_id=m_id,
+            prompt_ver=p_ver, algo_ver=algo_ver, flips=flips,
+            rule_prefix=RULE_REASON_PREFIX)
+        has_ai = r['ai_keep'] in (0, 1) and not (r.get('ai_reason') or '').startswith(RULE_REASON_PREFIX)
+        smart = req.mode == 'smart' and (
+            r['ai_keep'] == -1
+            or (has_ai and not reusable)
+            or bool(_grayzone_rows([dict(r, candidate=SimpleNamespace(text=r['text']))], flips))
+        )
+        stamp = str((r['updated_at'], r['context_hash'], r['raw'], r['rel_file'], r['line'],
+                     r.get('ai_cache_tier', ''), r.get('ai_model_id', '')))
 
         if reusable:
             cached += 1
@@ -161,12 +182,35 @@ def plan(db, req: Request, translator=None):
         targets.append(r)
 
     if req.mode == 'one' and (req.scope != 'selected' or len(targets) != 1):
+        if req.domain == 'names' and req.scope == 'selected' and len(selected) == 1:
+            sel_key = next(iter(selected))
+            sel_row = next((r for r in rows if r.get('key') == sel_key), None)
+            if sel_row and 'ui_identity_conflict' in (sel_row.get('reason_codes') or ()):
+                raise ApiError(
+                    409, 'MANUAL_CONFLICT_ONLY',
+                    '该独立 UI 存在角色身份冲突，无法由 AI 自动裁定，请直接手动指定角色',
+                )
         raise ApiError(409, 'BAD_SELECTION', '请重新选择待核对的一条文本')
-    return dict(
+    preview = dict(
         total=total, count=len(targets), manual=manual, cached=cached,
         uncertain_reusable=uncertain_reusable, cache_policy=policy,
         digest=digest.hexdigest(),
-    ), targets
+    )
+    if req.domain == 'names':
+        # P3-1：预览与实际送审去重口径一致——明确区分涉及文本、重复复用、实际送审
+        affected_count = len(targets)
+        unique_send_count = len({r.get('ai_key') or r['key'] for r in targets})
+        dedup_reused = affected_count - unique_send_count
+        preview.update(
+            count=unique_send_count,
+            affected_count=affected_count,
+            dedup_reused=dedup_reused,
+            discovery_only=discovery_only,
+            role_pending=role_pending,
+            rule_resolved=rule_resolved,
+            policy_revision=policy_rev,
+        )
+    return preview, targets
 
 
 @router.post('/ai')
@@ -210,10 +254,12 @@ async def ai_review(req: Request, state: AppState = Depends(require_project)):
         base_stats = {
             'manual_skipped': preview['manual'],
             'cache_reused': preview['cached'],
-            'sent': len(targets),
+            'sent': preview['count'],
             'cache_policy': preview['cache_policy'],
         }
         if is_names:
+            base_stats['affected_count'] = preview.get('affected_count', len(targets))
+            base_stats['dedup_reused'] = preview.get('dedup_reused', 0)
             summary = await state.run_sync(
                 review_targets, db, frozen_translator, targets, job,
                 req.mode != 'smart', mode=req.mode, single=(req.mode == 'one'))

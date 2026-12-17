@@ -37,14 +37,15 @@ class GlossaryRepo:
 
     @_auto_reconnect
     def add_glossary_term(self, en: str, cn: str, term_type: str = 'other',
-                           source: str = 'manual'):
-        """添加术语"""
+                           source: str = 'manual', user_confirmed: bool | None = None):
+        """添加或更新术语；手工新增默认 user_confirmed=1，编辑已有 AI 术语时保留原 source 并标记 user_confirmed=1。"""
         from datetime import datetime
+        confirmed = 1 if (user_confirmed if user_confirmed is not None else source == 'manual') else 0
         self._conn.execute(
             """INSERT OR REPLACE INTO glossary
-               (en_term, cn_term, term_type, source, created_at)
-               VALUES (?, ?, ?, ?, ?)""",
-            (en, cn, term_type, source, datetime.now().isoformat())
+               (en_term, cn_term, term_type, source, created_at, user_confirmed)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (en, cn, term_type, source, datetime.now().isoformat(), confirmed)
         )
         self._conn.commit()
 
@@ -76,22 +77,21 @@ class GlossaryRepo:
 
     @_auto_reconnect
     def upsert_glossary_batch(self, pairs: list[tuple[str, str]]) -> tuple[int, int]:
-        """批量写回术语译文：已存在更新 cn_term（保留类型/来源/时间），
-        不存在插入（source='import'）。返回 (更新数, 新增数)。翻译文本导入用"""
+        """写入已确认的导入计划。覆盖时保留原类型、来源和时间。"""
         from datetime import datetime
         now = datetime.now().isoformat()
         updated = inserted = 0
         with self._transaction():
             for en, cn in pairs:
                 cur = self._conn.execute(
-                    "UPDATE glossary SET cn_term=? WHERE en_term=?", (cn, en))
+                    "UPDATE glossary SET cn_term=?, user_confirmed=1 WHERE en_term=?", (cn, en))
                 if cur.rowcount:
                     updated += 1
                 else:
                     self._conn.execute(
                         """INSERT INTO glossary
-                           (en_term, cn_term, term_type, source, created_at)
-                           VALUES (?, ?, 'other', 'import', ?)""",
+                           (en_term, cn_term, term_type, source, created_at, user_confirmed)
+                           VALUES (?, ?, 'other', 'import', ?, 1)""",
                         (en, cn, now))
                     inserted += 1
         return updated, inserted
@@ -131,7 +131,7 @@ class GlossaryRepo:
 
         offset = page * size
         rows = self._conn.execute(
-            f"SELECT en_term, cn_term, term_type, source, created_at "
+            f"SELECT en_term, cn_term, term_type, source, created_at, user_confirmed "
             f"FROM glossary{where_sql} ORDER BY {sort_col} {order} LIMIT ? OFFSET ?",
             params + [size, offset]
         ).fetchall()
@@ -141,7 +141,7 @@ class GlossaryRepo:
     def get_glossary_term(self, en_term: str) -> dict | None:
         """按主键取单条术语（编辑时用于保留原 source）"""
         row = self._conn.execute(
-            "SELECT en_term, cn_term, term_type, source, created_at "
+            "SELECT en_term, cn_term, term_type, source, created_at, user_confirmed "
             "FROM glossary WHERE en_term=?",
             (en_term,)
         ).fetchone()
@@ -155,9 +155,9 @@ class GlossaryRepo:
         self._conn.commit()
 
     def get_glossary_rows_for_prompt(self) -> list[dict]:
-        """全量术语行（rowid 序，与缓存前缀契约一致）：en/cn/type"""
+        """全量术语行（rowid 序，与缓存前缀契约一致）：en/cn/type/source/user_confirmed"""
         rows = self._conn.execute(
-            "SELECT en_term, cn_term, term_type FROM glossary "
+            "SELECT en_term, cn_term, term_type, source, user_confirmed FROM glossary "
             "WHERE cn_term != '' AND cn_term IS NOT NULL ORDER BY rowid"
         ).fetchall()
         return [dict(r) for r in rows]

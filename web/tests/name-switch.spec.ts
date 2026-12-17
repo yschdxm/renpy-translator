@@ -1,17 +1,19 @@
 import { expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider, NSwitch } from 'naive-ui'
+import { NDataTable, NDialogProvider, NMessageProvider, NSwitch } from 'naive-ui'
 import EmbeddedWorkspace from '../src/components/EmbeddedWorkspace.vue'
 import ReviewAI from '../src/components/ReviewAI.vue'
 import NameReviewDialog from '../src/components/NameReviewDialog.vue'
 import NamesPage from '../src/pages/NamesPage.vue'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }))
+const toastError = vi.hoisted(() => vi.fn())
+const toastOk = vi.hoisted(() => vi.fn())
 vi.mock('../src/components/CodeSnippet.vue', () => ({ default: {template:'<div/>'} }))
 vi.mock('../src/components/PageHeader.vue', () => ({ default: {} }))
 vi.mock('../src/helpContent', () => ({}))
-vi.mock('../src/api/client', () => ({ api, toastError: vi.fn(), toastOk: vi.fn() }))
+vi.mock('../src/api/client', () => ({ api, toastError, toastOk }))
 vi.mock('../src/stores/session', () => ({
   useSessionStore: () => ({ hasTranslator: false, refresh: vi.fn() }),
 }))
@@ -45,6 +47,7 @@ it('原名开关按角色 ID 更新，中文名仍可见', async () => {
     await flushPromises()
     expect(api.post).toHaveBeenCalledWith('/api/current/names/keep-original-all', {
       enabled: true, untranslated_only: false, ids: [12],
+      expected_identities: { '12': { display_name: 'Alice', variable: 'a' } },
     })
     expect(api.patch).not.toHaveBeenCalled()
     expect(wrapper.getComponent(NSwitch).props('value')).toBe(true)
@@ -52,6 +55,18 @@ it('原名开关按角色 ID 更新，中文名仍可见', async () => {
     expect(wrapper.text()).not.toContain('快速关联已有译文')
     const actions = wrapper.get('.page-toolbar__actions').findAll('button').map(b => b.text())
     expect(actions.slice(1, 4)).toEqual(['导出', '导入', '人名关联审查'])
+
+    // 批量选择含已消失的角色时不能仅提交剩余角色的快照。
+    api.post.mockClear()
+    const table = wrapper.getComponent(NDataTable)
+    table.vm.$emit('update:checked-row-keys', [12, 99])
+    await flushPromises()
+    const toggle = wrapper.findAll('button').find(b => b.text() === '关闭保留原名')
+    expect(toggle).toBeDefined()
+    await toggle!.trigger('click')
+    await flushPromises()
+    expect(api.post).not.toHaveBeenCalled()
+    expect(table.props('checkedRowKeys')).toEqual([])
   } finally {
     wrapper.unmount()
   }
@@ -221,5 +236,109 @@ it.each(['names','embedded'])('%s 已处理可用同一个表头选框跨页全�
         changes:[{key:'ui-1',fingerprint:'snapshot',undo_processed:true},{key:'ui-2',fingerprint:'other',undo_processed:true}],
       }))
     }
+  } finally { wrapper.unmount() }
+})
+
+
+it('同名组成员切换原名开关支持同步、解组、取消，检查失败时中止保存不降级', async () => {
+  const row = {
+    id: 1, original: 'Lake', translated: '莱克', variable: 'lake', lines: 10,
+    keep_original: false, name_done: true, analyzed: false, aliases: [],
+    identity_primary_id: 1, identity_is_primary: true,
+  }
+  const checkResp = {
+    in_group: true,
+    affected_rows: 3,
+    digest: 'grp-digest-1',
+    members: [
+      { id: 1, variable: 'lake', display_name: 'Lake', is_primary: true, token_rows: 2 },
+      { id: 2, variable: 'nvl_lake', display_name: 'Lake', is_primary: false, token_rows: 1 },
+    ],
+  }
+  const mountPage = async () => {
+    api.get.mockResolvedValue({ rows: [{ ...row }], total: 1, translated: 1, analyzed: 0 })
+    const wrapper = mount({
+      render: () => h(NMessageProvider, null, {
+        default: () => h(NDialogProvider, null, { default: () => h(NamesPage) }),
+      }),
+    }, { global: { stubs: {
+      PageHeader: true, ExportTextsDialog: true, ImportTextsDialog: true,
+      ImportFromProjectDialog: true, Pager: true, ContextHint: true,
+    } } })
+    await flushPromises()
+    return wrapper
+  }
+
+  // 1) 选择“同步全部成员” -> 带 group_action: 'sync'
+  api.post.mockReset().mockImplementation(async (url: string) => (
+    url.includes('rename-check') ? checkResp : { updated: 2 }
+  ))
+  let wrapper = await mountPage()
+  try {
+    wrapper.getComponent(NSwitch).vm.$emit('update:value', true)
+    await flushPromises()
+    const btn = Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.includes('同步全部成员'))
+    expect(btn).toBeTruthy()
+    btn!.click()
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/current/names/keep-original-all', {
+      enabled: true, untranslated_only: false, ids: [1], group_action: 'sync', group_digest: 'grp-digest-1',
+    })
+  } finally { wrapper.unmount() }
+
+  // 2) 选择“解组后仅改此人” -> 带 group_action: 'ungroup'
+  api.post.mockReset().mockImplementation(async (url: string) => (
+    url.includes('rename-check') ? checkResp : { updated: 1 }
+  ))
+  wrapper = await mountPage()
+  try {
+    wrapper.getComponent(NSwitch).vm.$emit('update:value', true)
+    await flushPromises()
+    const btn = Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.includes('解组后仅改此人'))
+    expect(btn).toBeTruthy()
+    btn!.click()
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/current/names/keep-original-all', {
+      enabled: true, untranslated_only: false, ids: [1], group_action: 'ungroup', group_digest: 'grp-digest-1',
+    })
+  } finally { wrapper.unmount() }
+
+  // 3) 取消弹窗 -> 不发送 keep-original-all
+  api.post.mockReset().mockResolvedValueOnce(checkResp)
+  wrapper = await mountPage()
+  try {
+    wrapper.getComponent(NSwitch).vm.$emit('update:value', true)
+    await flushPromises()
+    const closeBtn = document.body.querySelector<HTMLElement>('.n-dialog__close')
+    expect(closeBtn).toBeTruthy()
+    closeBtn!.click()
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).not.toHaveBeenCalledWith('/api/current/names/keep-original-all', expect.anything())
+  } finally { wrapper.unmount() }
+
+  // 4) rename-check 接口失败 -> 弹错提示并中止保存，绝不降级成普通单人改名
+  toastError.mockClear()
+  api.post.mockReset().mockRejectedValueOnce(new Error('network error'))
+  wrapper = await mountPage()
+  try {
+    wrapper.getComponent(NSwitch).vm.$emit('update:value', true)
+    await flushPromises()
+    expect(toastError).toHaveBeenCalledOnce()
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).not.toHaveBeenCalledWith('/api/current/names/keep-original-all', expect.anything())
+  } finally { wrapper.unmount() }
+
+  // 5) R7 P2-2：旧页面认为角色属于同名组但后端已失效/暂停（in_group=false）-> 中止保存并刷新列表，绝不退化为单人修改
+  api.get.mockClear()
+  api.post.mockReset().mockResolvedValueOnce({ in_group: false, affected_rows: 0, members: [], digest: '' })
+  wrapper = await mountPage()
+  try {
+    const getsBefore = api.get.mock.calls.length
+    wrapper.getComponent(NSwitch).vm.$emit('update:value', true)
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).not.toHaveBeenCalledWith('/api/current/names/keep-original-all', expect.anything())
+    expect(api.get.mock.calls.length).toBeGreaterThan(getsBefore)
   } finally { wrapper.unmount() }
 })

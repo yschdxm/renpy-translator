@@ -28,6 +28,7 @@ class TemplateRepo:
 
         conn.create_function('invalidate_names', 0, invalidate)
         conn.create_function('name_source', 1, lambda t: self.name_templates().source(t))
+        conn.create_function('name_source_kind', 2, lambda t, k: self.name_templates().source(t, kind=k))
         conn.create_function('name_edit', 2, lambda prev, t: self.name_templates().edit(prev, t))
 
         def bind_visible(source, text):
@@ -46,9 +47,15 @@ class TemplateRepo:
 
         conn.create_function('name_render', 2, display)
         conn.create_function('name_bind', 2, bind_visible)
-        for op in ('INSERT', 'DELETE', 'UPDATE OF display_name, cn_name, keep_original, aliases, is_placeholder'):
+        for op in ('INSERT', 'DELETE', 'UPDATE OF display_name, cn_name, keep_original, aliases, is_placeholder, is_dynamic'):
             conn.execute(f"""CREATE TEMP TRIGGER names_{op.split()[0]} AFTER {op} ON characters
                              BEGIN SELECT invalidate_names(); END""")
+        for ptable in ('name_mention_policy', 'name_identity_member',
+                       'name_identity_distinct', 'name_policy_meta',
+                       'name_discovery_dismissed'):
+            for op in ('INSERT', 'DELETE', 'UPDATE'):
+                conn.execute(f"""CREATE TEMP TRIGGER policy_{ptable}_{op} AFTER {op} ON {ptable}
+                                 BEGIN SELECT invalidate_names(); END""")
         for table in TABLES:
             for op in ('INSERT', 'DELETE', 'UPDATE'):
                 conn.execute(f'''CREATE TEMP TRIGGER review_{table}_{op} AFTER {op} ON {table}
@@ -60,8 +67,9 @@ class TemplateRepo:
                             ELSE translated_text END AS translated_text
                 FROM {table}""")
             # Covers manual saves, bulk imports, replace, clear and game updates.
+            kind = 'dialogue' if table == 'dialogues' else 'ui'
             for op in ('INSERT', 'UPDATE OF original_text, translated_text'):
-                source = 'name_source(new.original_text)'
+                source = f"name_source_kind(new.original_text, '{kind}')"
                 bind = 'name_bind(original_template,new.translated_text)'
                 if op.startswith('UPDATE'):
                     linked = "(old.translated_template!='' OR old.name_reviewed!=0) AND old.original_text=new.original_text"
@@ -77,17 +85,115 @@ class TemplateRepo:
                     END""")
 
     @_auto_reconnect
+    def get_name_mention_policies(self) -> list[dict]:
+        rows = self._conn.execute(
+            'SELECT character_id, mode, identity_snapshot, updated_at '
+            'FROM name_mention_policy ORDER BY character_id'
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    @_auto_reconnect
+    def get_name_identity_members(self) -> list[dict]:
+        rows = self._conn.execute(
+            'SELECT character_id, primary_id, identity_snapshot, updated_at '
+            'FROM name_identity_member ORDER BY primary_id, character_id'
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    @_auto_reconnect
+    def get_name_identity_distinct(self) -> list[dict]:
+        rows = self._conn.execute(
+            'SELECT display_name, member_signature, updated_at '
+            'FROM name_identity_distinct ORDER BY display_name'
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    @_auto_reconnect
+    def get_name_policy_meta(self) -> dict:
+        row = self._conn.execute(
+            'SELECT revision, ruleset, updated_at FROM name_policy_meta WHERE id=1'
+        ).fetchone()
+        if not row:
+            return {'revision': 1, 'ruleset': 'v2', 'updated_at': ''}
+        return dict(row)
+
+    @_auto_reconnect
+    def get_name_policy_history(self, limit: int = 20) -> list[dict]:
+        rows = self._conn.execute(
+            'SELECT id, revision, action, summary, before_snapshot, after_snapshot, '
+            'char_snapshot, created_at FROM name_policy_history ORDER BY id DESC LIMIT ?',
+            (int(limit),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    @_auto_reconnect
+    def get_dismissed_discovery_words(self) -> list[dict]:
+        rows = self._conn.execute(
+            'SELECT norm_word, word, updated_at FROM name_discovery_dismissed ORDER BY word'
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    @_auto_reconnect
+    def dismiss_discovery_word(self, word: str) -> bool:
+        from datetime import datetime, timezone
+        clean = (word or '').strip()
+        if not clean:
+            return False
+        now = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        with self._transaction():
+            self._conn.execute(
+                'INSERT OR REPLACE INTO name_discovery_dismissed (norm_word, word, updated_at) '
+                'VALUES (?, ?, ?)',
+                (clean.casefold(), clean, now),
+            )
+        return True
+
+    @_auto_reconnect
+    def restore_discovery_word(self, word: str) -> bool:
+        clean = (word or '').strip()
+        if not clean:
+            return False
+        with self._transaction():
+            cur = self._conn.execute(
+                'DELETE FROM name_discovery_dismissed WHERE norm_word=?',
+                (clean.casefold(),),
+            )
+            return cur.rowcount > 0
+
+    @_auto_reconnect
+    def validated_name_policies(self) -> dict:
+        from services.name_policy import validate_policies
+        return validate_policies(
+            self.get_characters(),
+            self.get_name_mention_policies(),
+            self.get_name_identity_members(),
+            self.get_name_identity_distinct(),
+        )
+
+    @_auto_reconnect
     def name_templates(self):
         if self._templates is None:
-            self._templates = NameTemplates(self.get_characters())
+            chars = self.get_characters()
+            val = self.validated_name_policies()
+            meta = self.get_name_policy_meta()
+            self._templates = NameTemplates(
+                chars,
+                policies=val['active_policies'],
+                identity_map=val['active_identity_map'],
+                distinct_display_names=val['active_distinct_names'],
+                ruleset=meta['ruleset'],
+            )
         return self._templates
 
     @_auto_reconnect
     def refresh_name_sources(self):
         with self._transaction():
-            for table in TABLES:
-                self._conn.execute(f"""UPDATE {table} SET original_template=name_source(original_text)
-                    WHERE translated_template='' AND name_reviewed=0""")
+            for table, kind in zip(TABLES, ('dialogue', 'ui')):
+                self._conn.execute(
+                    f"UPDATE {table} SET original_template=name_source_kind(original_text, ?) "
+                    "WHERE translated_template='' AND name_reviewed=0",
+                    (kind,),
+                )
 
     @_auto_reconnect
     def snapshot_templates(self, table, items):
@@ -121,13 +227,13 @@ class TemplateRepo:
             names = self.name_templates()
             history = defaultdict(set)
             rows = []
-            for table in TABLES:
+            for table, kind in zip(TABLES, ('dialogue', 'ui')):
                 for row in self._conn.execute(f"""SELECT id,original_text,translated_text
                         FROM {table} WHERE is_translated=1 AND translated_template='' AND name_reviewed=0
                         ORDER BY id"""):
                     original, text = row['original_text'], row['translated_text']
-                    source = names.source(original)
-                    if text and names.mentions(original):
+                    source = names.source(original, kind=kind)
+                    if text and names.mentions(original, kind=kind):
                         rows.append((table, row['id'], original, text, source))
                         if (TOKEN.fullmatch(source) and len(text) <= 32
                                 and all('\u3400' <= ch <= '\u9fff' or ch == '·' for ch in text)):
@@ -152,12 +258,21 @@ class TemplateRepo:
             # Do not silently reinterpret legacy identity translations as a switch.
             translated_names = {c['display_name'] for c in chars
                                 if c['cn_name'] and c['cn_name'] != c['display_name']}
-            matcher = NameTemplates(chars, {
-                n: next(iter(values)) for n, values in history.items()
-                if len(values) == 1 and n in translated_names})
+            matcher = NameTemplates(
+                chars,
+                {
+                    n: next(iter(values)) for n, values in history.items()
+                    if len(values) == 1 and n in translated_names
+                },
+                policies=names.policy_modes,
+                identity_map=names.identity_map,
+                distinct_display_names=names.distinct_display_names,
+                ruleset=names.ruleset,
+            )
             changes = []
             for table, key, original, text, source in rows:
-                if names.incomplete(original, source):
+                kind = 'dialogue' if table == 'dialogues' else 'ui'
+                if names.incomplete(original, source, kind=kind):
                     continue
                 target = matcher.bind(source, text)
                 if target:
@@ -214,7 +329,7 @@ class TemplateRepo:
         for table, kind in zip(TABLES, ('dialogue', 'ui')):
             speaker = 'character' if kind == 'dialogue' else "''"
             sql = f"""SELECT '{kind}' kind,id,file_path file,line_number line,label,{speaker} speaker,
-                       original_text original,translated_text raw,original_template src,
+                       original_text original,translated_text raw,is_translated,original_template src,
                        translated_template dst,name_reviewed reviewed FROM {table}"""
             if keys is None:
                 where = '' if include_pending else 'WHERE is_translated=1'
@@ -249,13 +364,119 @@ class TemplateRepo:
             names = self.name_templates()
             rows = self._review_rows(pending)
             cache = dict(self._conn.execute('SELECT fingerprint,result FROM name_review_cache'))
+            dismissed = {r['norm_word'] for r in self.get_dismissed_discovery_words()}
+            policy_rev = int(self.get_name_policy_meta()['revision'])
         suggestions = _suggestions(names, rows)
-        result = classify(names, rows, cache, deep, suggestions=suggestions)
+        result = classify(
+            names, rows, cache, deep,
+            suggestions=suggestions,
+            dismissed_discovery=dismissed,
+            policy_revision=policy_rev,
+            include_pending=pending,
+        )
         index = {r['key']: r for r in result}
         with self._lock:
             if self._conn and stamp == self._review_stamp(pending, deep):
                 self._review_index = stamp, index, suggestions
         return index
+
+    @_auto_reconnect
+    def verify_review_rows_unchanged(self, pending_rows: list[tuple[dict, dict]], *,
+                                     return_row_keys: bool = False):
+        """同一锁内从底表批量核对原文、原始译文、人工状态、绑定、上下文与角色策略是否未变。"""
+        if not pending_rows:
+            return ({}, 0, set()) if return_row_keys else ({}, 0)
+        from services.name_review import _row_policy_signature
+        names = self.name_templates()
+        by_kind: dict[str, list[tuple[dict, dict]]] = {'dialogue': [], 'ui': []}
+        for r, item in pending_rows:
+            by_kind.setdefault(r['kind'], []).append((r, item))
+
+        safe_map: dict[str, dict] = {}
+        safe_row_keys: set[str] = set()
+        skipped = 0
+
+        for kind, pairs in by_kind.items():
+            if not pairs:
+                continue
+            table = 'dialogues' if kind == 'dialogue' else 'ui_texts'
+            speaker_col = 'character' if kind == 'dialogue' else "'' AS character"
+            ids = [int(r['id']) for r, _ in pairs]
+            cur_rows: dict[int, dict] = {}
+            for i in range(0, len(ids), 500):
+                chunk = ids[i:i + 500]
+                marks = ','.join('?' for _ in chunk)
+                for row in self._conn.execute(
+                    f"SELECT id, file_path, line_number, label, {speaker_col}, "
+                    "original_text, translated_text, original_template, translated_template, "
+                    f"name_reviewed FROM {table} WHERE id IN ({marks})",
+                    chunk,
+                ).fetchall():
+                    cur_rows[int(row['id'])] = dict(row)
+
+            for r, item in pairs:
+                cur = cur_rows.get(int(r['id']))
+                if not cur:
+                    skipped += 1
+                    continue
+                if cur['original_text'] != r.get('original', ''):
+                    skipped += 1
+                    continue
+                if (cur['translated_text'] or '') != (r.get('raw') or ''):
+                    skipped += 1
+                    continue
+                if kind == 'dialogue' and (cur['character'] or '') != (r.get('speaker') or ''):
+                    skipped += 1
+                    continue
+                if int(cur['name_reviewed'] or 0) != 0:
+                    skipped += 1
+                    continue
+                if (cur['original_template'] or '') != (r.get('_src_template', cur['original_template'] or '')):
+                    skipped += 1
+                    continue
+                if (cur['translated_template'] or '') != (r.get('_dst_template', cur['translated_template'] or '')):
+                    skipped += 1
+                    continue
+                # 校验角色与策略签名（防止审查等待期间角色改名或策略切换）
+                expected_pol_sig = r.get('_policy_sig')
+                if expected_pol_sig and _row_policy_signature(r, names) != expected_pol_sig:
+                    skipped += 1
+                    continue
+                # P2-1：从底表按与 classify() 完全一致的邻近关系校验上下文指纹
+                # 先在同文件内取物理紧邻的前后各 1 行（按 line_number, id），再核对是否同 label
+                if 'context' in r:
+                    f_path = cur['file_path'] or ''
+                    lbl = cur['label']
+                    line_no = int(cur['line_number'] or 0)
+                    row_id = int(cur['id'])
+                    tr_clause = '' if r.get('_include_pending', True) else 'AND is_translated=1 '
+                    prev_row = self._conn.execute(
+                        f"SELECT label, original_text FROM {table} "
+                        f"WHERE file_path=? {tr_clause}"
+                        "AND (line_number < ? OR (line_number = ? AND id < ?)) "
+                        "ORDER BY line_number DESC, id DESC LIMIT 1",
+                        (f_path, line_no, line_no, row_id),
+                    ).fetchone()
+                    next_row = self._conn.execute(
+                        f"SELECT label, original_text FROM {table} "
+                        f"WHERE file_path=? {tr_clause}"
+                        "AND (line_number > ? OR (line_number = ? AND id > ?)) "
+                        "ORDER BY line_number ASC, id ASC LIMIT 1",
+                        (f_path, line_no, line_no, row_id),
+                    ).fetchone()
+                    actual_ctx = []
+                    if prev_row and prev_row['label'] == lbl:
+                        actual_ctx.append(prev_row['original_text'])
+                    if next_row and next_row['label'] == lbl:
+                        actual_ctx.append(next_row['original_text'])
+                    if actual_ctx != list(r.get('context') or []):
+                        skipped += 1
+                        continue
+                safe_map[r['ai_key']] = item
+                safe_row_keys.add(r['key'])
+        if return_row_keys:
+            return safe_map, skipped, safe_row_keys
+        return safe_map, skipped
 
     @_auto_reconnect
     def cache_reviews(self, results):
@@ -276,7 +497,8 @@ class TemplateRepo:
                     and set(TOKEN.findall(src)) <= names.names.keys()):
                 return src, dst, reviewed
         # Older versions discarded bindings. Never overwrite a newer literal edit.
-        return names.source(row['original']), '', 0
+        kind = 'ui' if table == 'ui_texts' else 'dialogue'
+        return names.source(row['original'], kind=kind), '', 0
 
     @_auto_reconnect
     def apply_reviews(self, changes, include_pending, deep=False, query=None, digest=''):
@@ -307,7 +529,7 @@ class TemplateRepo:
                     if row['status'] == 'ignored':
                         src, dst, reviewed = self._undo_ignore(table, row, names)
                     elif row['status'] in ('approved', 'linked'):
-                        src, dst, reviewed = names.source(row['original']), '', 0
+                        src, dst, reviewed = names.source(row['original'], kind=row['kind']), '', 0
                     else:
                         raise ValueError('条目不再属于已处理，请刷新后重试')
                     undo = True
@@ -349,7 +571,11 @@ class TemplateRepo:
                 # Only these bindings changed. Context is based on immutable originals.
                 contexts = {r['key']:r['context'] for r in touched}
                 raw_rows = self._review_rows(include_pending, touched)
-                changed = classify(names, raw_rows, {}, deep, contexts, suggestions)
+                dismissed = {r['norm_word'] for r in self.get_dismissed_discovery_words()}
+                policy_rev = int(self.get_name_policy_meta()['revision'])
+                changed = classify(names, raw_rows, {}, deep, contexts, suggestions,
+                                   dismissed_discovery=dismissed, policy_revision=policy_rev,
+                                   include_pending=include_pending)
                 if undo:
                     cache = {}
                     for entry in changed:
@@ -359,7 +585,9 @@ class TemplateRepo:
                         if cached:
                             cache[entry['fingerprint']] = cached[0]
                     if cache:
-                        changed = classify(names, raw_rows, cache, deep, contexts, suggestions)
+                        changed = classify(names, raw_rows, cache, deep, contexts, suggestions,
+                                           dismissed_discovery=dismissed, policy_revision=policy_rev,
+                                           include_pending=include_pending)
                 updated = rows.copy()
                 replacements = {r['key']: r for r in changed}
                 for key in contexts.keys() - replacements.keys():

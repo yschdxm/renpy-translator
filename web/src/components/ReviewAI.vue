@@ -8,9 +8,14 @@ type CachePolicy = 'skip_high' | 'skip_all' | 'rerun'
 
 interface ReviewPreview {
   count: number
+  affected_count?: number
+  dedup_reused?: number
   total: number
   manual: number
   cached: number
+  discovery_only?: number
+  role_pending?: number
+  rule_resolved?: number
   uncertain_reusable?: number
   cache_policy?: CachePolicy
   digest: string
@@ -103,7 +108,7 @@ async function start() {
         <n-radio-group v-model:value="scope" :disabled="starting">
           <n-space vertical>
             <n-radio value="filtered">当前分类和筛选结果（跨页）</n-radio>
-            <n-radio value="all">全部候选（不受分类和筛选限制）</n-radio>
+            <n-radio value="all">{{ domain === 'names' ? (mode === 'smart' ? '全项目智能审查（不受分类和筛选限制）' : '全项目深度核查（含弱线索与已排除句）') : '全部候选（不受分类和筛选限制）' }}</n-radio>
             <n-radio value="selected" :disabled="!selected.length">已勾选 {{ selected.length }} 条</n-radio>
           </n-space>
         </n-radio-group>
@@ -119,7 +124,13 @@ async function start() {
       </template>
       <div v-if="preview" class="estimate">
         <strong>实际送审 {{ preview.count }} 条</strong>
-        <div>范围内 {{ preview.total }} 条 · 人工保护 {{ preview.manual }} 条 · 缓存复用 {{ preview.cached }} 条</div>
+        <div v-if="domain === 'names' && preview.dedup_reused" style="font-size: 12px; margin-top: 2px">
+          涉及文本 {{ preview.affected_count }} 条 · 重复复用 {{ preview.dedup_reused }} 条 · 实际送审 {{ preview.count }} 条
+        </div>
+        <div>范围内 {{ preview.total }} 条 · 人工跳过 {{ preview.manual }} 条 · 缓存命中 {{ preview.cached }} 条</div>
+        <div v-if="domain === 'names'" style="font-size: 12px; margin-top: 4px">
+          纯发现跳过 {{ preview.discovery_only || 0 }} 条 · 仅角色级待定 {{ preview.role_pending || 0 }} 条 · 规则已解决 {{ preview.rule_resolved || 0 }} 条
+        </div>
         <div v-if="preview.uncertain_reusable" style="font-size: 12px; margin-top: 4px">
           其中 {{ preview.uncertain_reusable }} 条已有依据未变的低置信/不确定判定，如需跳过可切换为「跳过所有有效 AI 判定」。
         </div>

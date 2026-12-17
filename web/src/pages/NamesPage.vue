@@ -49,6 +49,11 @@ interface NameRow {
   is_dynamic: boolean
   /** 同一名字变量的其他取值（Spencer / Apollo / Solomon） */
   aliases: string[]
+  policy_mode?: 'auto' | 'speaker_only' | 'proper' | 'review'
+  policy_paused?: boolean
+  identity_primary_id?: number | null
+  identity_is_primary?: boolean
+  identity_paused?: boolean
 }
 
 const rows = ref<NameRow[]>([])
@@ -114,17 +119,70 @@ watch([filteredRows, pageSize], () => {
 })
 
 // ---- 行内编辑（中文名） ----
+async function askGroupAction(row: NameRow, label: string): Promise<{ action: 'sync' | 'ungroup' | 'cancel' | ''; digest: string }> {
+  if (!row.identity_primary_id) return { action: '', digest: '' }
+  try {
+    const info = await api.post<{
+      in_group: boolean; affected_rows: number; digest?: string
+      members: { id: number; variable: string; display_name: string; is_primary: boolean; token_rows: number }[]
+    }>('/api/current/names/policy/rename-check', { character_id: row.id })
+    if (!info.in_group) {
+      // P2-2：旧页面认为角色仍在同名组而后端已失效/暂停时，中止操作并自动刷新列表，绝不退化为单人修改
+      message.warning('该角色的同名组状态已变化，已自动刷新列表，请确认后重试')
+      await load()
+      return { action: 'cancel', digest: '' }
+    }
+    const digest = info.digest || ''
+    const memberDesc = info.members
+      .map(m => `${m.display_name}${m.variable ? ` (${m.variable})` : ''}${m.is_primary ? ' [主]' : ''}${m.token_rows ? ` · ${m.token_rows} 处历史标记` : ''}`)
+      .join('、')
+    const action = await new Promise<'sync' | 'ungroup' | 'cancel'>((resolve) => {
+      let settled = false
+      const done = (v: 'sync' | 'ungroup' | 'cancel') => {
+        if (!settled) { settled = true; resolve(v) }
+      }
+      dialog.warning({
+        title: `同名组内${label}`,
+        content: `该角色属于已确认同名组（成员：${memberDesc}；共涉及 ${info.affected_rows} 行模板）。请选择同步更新全部成员，或先解组后仅修改当前角色。`,
+        positiveText: '同步全部成员',
+        negativeText: '解组后仅改此人',
+        onPositiveClick: () => done('sync'),
+        onNegativeClick: () => done('ungroup'),
+        onClose: () => done('cancel'),
+        onMaskClick: () => done('cancel'),
+      })
+    })
+    return { action, digest }
+  } catch (e) {
+    // P2-4：检查失败时绝不静默降级为单人改名，中止本次保存并提示重试
+    toastError(message, e)
+    return { action: 'cancel', digest: '' }
+  }
+}
+
 const { editingText, isEditing, startEdit, commitEdit } = useInlineEdit<NameRow>(
   (row) => row.original + row.variable,
   (row) => row.translated || '',
   async (row, value) => {
     const old = row.translated
+    if (value === old) return
+    const { action, digest } = await askGroupAction(row, '修改译名')
+    if (action === 'cancel') return
     row.translated = value
     try {
-      await api.patch(`/api/current/names/${encodeURIComponent(row.original || row.variable)}`, {
-        cn_name: value, variable: row.variable,
-      })
+      const body: Record<string, unknown> = {
+        cn_name: value,
+        variable: row.variable,
+        character_id: row.id,
+        expected_display_name: row.original,
+      }
+      if (action) {
+        body.group_action = action
+        if (digest) body.group_digest = digest
+      }
+      await api.patch(`/api/current/names/${encodeURIComponent(row.original || row.variable)}`, body)
       row.name_done = row.keep_original || !!value.trim()
+      if (action) await load()
       await session.refresh()
     } catch (e) {
       row.translated = old
@@ -192,11 +250,41 @@ const saving = ref(false)
 const selected = ref<number[]>([])
 
 async function setKeep(enabled: boolean, untranslatedOnly = false, ids?: number[]) {
+  let groupAction = ''
+  let groupDigest = ''
+  if (ids && ids.length === 1) {
+    const targetRow = rows.value.find(r => r.id === ids[0])
+    if (targetRow?.identity_primary_id) {
+      const picked = await askGroupAction(targetRow, '切换保留原名')
+      if (picked.action === 'cancel') return
+      groupAction = picked.action
+      groupDigest = picked.digest
+    }
+  }
   saving.value = true
   try {
-    const data = await api.post<{ updated: number }>('/api/current/names/keep-original-all', {
+    const body: Record<string, unknown> = {
       enabled, untranslated_only: untranslatedOnly, ids,
-    })
+    }
+    if (groupAction) {
+      body.group_action = groupAction
+      if (groupDigest) body.group_digest = groupDigest
+    } else if (ids && ids.length) {
+      const expectedIdentities: Record<string, { display_name: string; variable: string }> = {}
+      const byId = new Map(rows.value.map(r => [r.id, r]))
+      for (const id of ids) {
+        const r = byId.get(id)
+        if (!r) {
+          selected.value = []
+          message.warning('选中的角色已变化，请刷新后重新选择')
+          await load()
+          return
+        }
+        expectedIdentities[String(id)] = { display_name: r.original, variable: r.variable }
+      }
+      body.expected_identities = expectedIdentities
+    }
+    const data = await api.post<{ updated: number }>('/api/current/names/keep-original-all', body)
     toastOk(message, '已更新 ' + data.updated + ' 个角色的原名开关')
     await onImported()
   } catch (e) {
@@ -217,14 +305,18 @@ interface BindingPreview {
 const reviewVisible = ref(false)
 const initialCheck = ref(false)
 const initialConflict = ref(false)
+const initialView = ref<'' | 'roles' | 'discovery'>('')
 const { isActive } = usePageActivation(() => {
   reviewVisible.value = false
   initialCheck.value = initialConflict.value = false
+  initialView.value = ''
 })
 watch(() => isActive.value && router?.currentRoute?.value?.fullPath, path => {
-  if (path === '/names?review=check' || path === '/names?review=conflict') {
-    initialConflict.value = path.endsWith('conflict')
-    initialCheck.value = !initialConflict.value
+  if (typeof path === 'string' && path.startsWith('/names?review=')) {
+    const mode = path.slice('/names?review='.length)
+    initialConflict.value = mode === 'conflict'
+    initialCheck.value = mode === 'check'
+    initialView.value = (mode === 'roles' || mode === 'discovery') ? mode : ''
     reviewVisible.value = true
     void router.replace('/names')
   }
@@ -343,6 +435,23 @@ const columns: DataTableColumns<NameRow> = [
           size: 'small', type: 'info', style: 'margin-left: 6px',
           title: '名字由运行时变量决定，导出时说话人名保持原名',
         }, () => '动态名'))
+      }
+      if (r.policy_mode && r.policy_mode !== 'auto') {
+        const pmLabel = r.policy_mode === 'speaker_only' ? '仅说话人' : r.policy_mode === 'proper' ? '明确人名' : '逐处判断'
+        children.push(h(NTag, {
+          size: 'small', type: r.policy_mode === 'speaker_only' ? 'default' : 'success',
+          style: 'margin-left: 6px',
+        }, () => pmLabel))
+      }
+      if (r.policy_paused || r.identity_paused) {
+        children.push(h(NTag, {
+          size: 'small', type: 'warning', style: 'margin-left: 6px',
+          title: '角色信息已变化，策略或同名组已暂停待复核',
+        }, () => '策略暂停'))
+      } else if (r.identity_primary_id) {
+        children.push(h(NTag, {
+          size: 'small', type: 'info', style: 'margin-left: 6px',
+        }, () => r.identity_is_primary ? '同名主角色' : '同名成员'))
       }
       if (r.aliases?.length) {
         children.push(h('div', { class: 'rt-t3', style: 'font-size: 12px' },
@@ -525,7 +634,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       </div>
     </n-modal>
 
-    <name-review-dialog v-if="reviewVisible" :characters="rows" :initial-check="initialCheck" :initial-conflict="initialConflict" @close="reviewVisible = false; initialCheck = initialConflict = false" @changed="onImported" />
+    <name-review-dialog v-if="reviewVisible" :characters="rows" :initial-check="initialCheck" :initial-conflict="initialConflict" :initial-view="initialView" @close="reviewVisible = false; initialCheck = initialConflict = false; initialView = ''" @changed="onImported" />
 
     <!-- 导出翻译文本对话框 -->
     <export-texts-dialog v-model:show="exportVisible" :preset-types="['names']" />

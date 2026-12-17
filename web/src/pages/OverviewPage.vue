@@ -72,13 +72,22 @@ async function loadEmbedded(project: string) {
 }
 
 const nameChecks = ref(0)
+const occurrenceChecks = ref(0)
+const roleIssues = ref(0)
+const discoveryWords = ref(0)
 const conflicts = ref(0)
 async function loadNameChecks(project: string) {
-  nameChecks.value = conflicts.value = 0
+  nameChecks.value = occurrenceChecks.value = roleIssues.value = discoveryWords.value = conflicts.value = 0
   try {
-    const res = await api.get<{count: number; conflict:number}>('/api/current/names/review/count')
+    const res = await api.get<{
+      count: number; conflict: number; occurrence_check?: number
+      role_issues?: number; discovery_words?: number
+    }>('/api/current/names/review/count')
     if (session.currentProject === project) {
       nameChecks.value = res.count
+      occurrenceChecks.value = res.occurrence_check ?? res.count
+      roleIssues.value = res.role_issues ?? 0
+      discoveryWords.value = res.discovery_words ?? 0
       conflicts.value = res.conflict
     }
   } catch { /* 项目切换或统计暂不可用 */ }
@@ -224,10 +233,14 @@ const progressRows = computed(() => {
           <div class="checks">
             <div><span>人名翻译</span><b>{{ Math.max(0, (session.stats.names?.total || 0) - (session.stats.names?.translated || 0)) }} 个待翻译</b>
               <n-button size="small" text type="primary" @click="router.push('/names')">查看人名</n-button></div>
-            <div><span>人名关联</span><b>{{ nameChecks }} 条需要判断</b>
+            <div v-if="roleIssues"><span>角色设置</span><b>{{ roleIssues }} 组待设置</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=roles')">设置角色</n-button></div>
+            <div><span>人名关联</span><b>{{ occurrenceChecks }} 条待逐句判断</b>
               <n-button size="small" text type="primary" @click="router.push('/names?review=check')">核对人名</n-button></div>
             <div v-if="conflicts"><span>人名冲突</span><b class="rt-warning">{{ conflicts }} 条存在冲突</b>
               <n-button size="small" text type="primary" @click="router.push('/names?review=conflict')">查看冲突</n-button></div>
+            <div v-if="discoveryWords"><span>疑似新名</span><b>{{ discoveryWords }} 个词条</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=discovery')">查看发现</n-button></div>
             <div><span>内嵌文本</span><b>{{ scanning ? '正在本地扫描…' : (embeddedCounts.check || 0) + ' 条需要判断' }}</b>
               <n-button size="small" text type="primary" @click="router.push(embeddedCounts.check ? '/strings?review=check' : '/strings?review=open')">查看候选</n-button></div>
             <div><span>内嵌风险</span><b :class="embeddedCounts.risk ? 'rt-warning' : ''">{{ embeddedCounts.risk || 0 }} 条存在风险</b>

@@ -40,6 +40,58 @@ CREATE TABLE IF NOT EXISTS name_review_cache (
     result TEXT NOT NULL
 );
 
+-- 项目内人名提及策略（空行表示 auto；重新提取角色时不覆盖）
+CREATE TABLE IF NOT EXISTS name_mention_policy (
+    character_id INTEGER PRIMARY KEY,
+    mode TEXT NOT NULL DEFAULT 'auto',
+    identity_snapshot TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+-- 项目内用户确认的同名角色组（主角色同样写一条 character_id = primary_id 的自指记录）
+CREATE TABLE IF NOT EXISTS name_identity_member (
+    character_id INTEGER PRIMARY KEY,
+    primary_id INTEGER NOT NULL,
+    identity_snapshot TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_name_identity_primary ON name_identity_member(primary_id);
+
+-- 用户明确标记为“不同人”的同名组集合签名（成员集合变化时重新提示）
+CREATE TABLE IF NOT EXISTS name_identity_distinct (
+    display_name TEXT PRIMARY KEY,
+    member_signature TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+-- 策略元信息（单行：并发修订号与规则版本开关 v2 / legacy）
+CREATE TABLE IF NOT EXISTS name_policy_meta (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    revision INTEGER NOT NULL DEFAULT 1,
+    ruleset TEXT NOT NULL DEFAULT 'v2',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+INSERT OR IGNORE INTO name_policy_meta (id, revision, ruleset, updated_at) VALUES (1, 1, 'v2', '');
+
+-- 策略变更快照历史（供带校验的安全撤销）
+CREATE TABLE IF NOT EXISTS name_policy_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    revision INTEGER NOT NULL,
+    action TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    before_snapshot TEXT NOT NULL DEFAULT '{}',
+    after_snapshot TEXT NOT NULL DEFAULT '{}',
+    char_snapshot TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT ''
+);
+
+-- 未知专名发现中被标为“非人名”的词（仅抑制发现提示，不影响后续正式录入的角色）
+CREATE TABLE IF NOT EXISTS name_discovery_dismissed (
+    norm_word TEXT PRIMARY KEY,
+    word TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
 -- 对话翻译
 CREATE TABLE IF NOT EXISTS dialogues (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -93,7 +145,8 @@ CREATE TABLE IF NOT EXISTS glossary (
     cn_term TEXT DEFAULT '',
     term_type TEXT DEFAULT 'other',
     source TEXT DEFAULT '',
-    created_at TEXT DEFAULT ''
+    created_at TEXT DEFAULT '',
+    user_confirmed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_glossary_type ON glossary(term_type);
 
@@ -306,6 +359,7 @@ class Base:
             ('ui_texts', 'translated_template', "TEXT DEFAULT ''"),
             ('dialogues', 'label', "TEXT DEFAULT ''"),
             ('ui_texts', 'label', "TEXT DEFAULT ''"),
+            ('glossary', 'user_confirmed', 'INTEGER NOT NULL DEFAULT 0'),
             ('ui_texts', 'context_hint', "TEXT DEFAULT ''"),
             ('embedded_candidates', 'only_nondisplay', 'INTEGER NOT NULL DEFAULT 0'),
             ('embedded_candidates', 'context_hash', "TEXT NOT NULL DEFAULT ''"),
