@@ -188,6 +188,19 @@ def run(home, model, options):
         if options.layout:
             subprocess.run(['node', str(ROOT / 'web/scripts/layout-check.mjs'), url, '--fixture'],
                            check=True, cwd=ROOT, timeout=240)
+        task = api('scheduled', dict(name='fixture', kind='texts.translate-all.ui',
+                                     project='sample', params=dict(search='Harbor 65'),
+                                     schedule_type='delay', schedule=dict(minutes=360)))
+        path = 'scheduled/' + str(task['id'])
+        job(api, path + '/run-now')
+        assert len(model.calls) == 3
+        assert 'Harbor 65' in json.dumps(model.calls[-1]['messages'])
+        rows = api('current/texts/ui?size=100')['rows']
+        assert {r['original_text'] for r in rows if r['translated_text']} == {'Harbor 1', 'Harbor 65'}
+        assert not api(path + '/run-now', {})['job_id']
+        assert len(model.calls) == 3
+        assert api(path, method='DELETE')['ok']
+        assert not api('scheduled')['tasks']
 
 
 if __name__ == '__main__':
