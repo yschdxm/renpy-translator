@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { h } from 'vue'
+import { h, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { NDataTable, NDialogProvider, NMessageProvider, NSwitch } from 'naive-ui'
 import EmbeddedWorkspace from '../src/components/EmbeddedWorkspace.vue'
@@ -17,7 +17,7 @@ vi.mock('../src/api/client', () => ({ api, toastError, toastOk }))
 vi.mock('../src/stores/session', () => ({
   useSessionStore: () => ({ hasTranslator: false, refresh: vi.fn() }),
 }))
-vi.mock('../src/composables/useJobTask', () => ({ useJobTask: () => ({ isRunning: { value: false } }) }))
+vi.mock('../src/composables/useJobTask', () => ({ useJobTask: () => ({ isRunning: ref(false), activeJob: ref(null) }) }))
 vi.mock('../src/composables/usePageScroll', () => ({ usePageScroll: vi.fn() }))
 vi.mock('vue-router', () => ({ useRouter: () => ({}) }))
 
@@ -95,6 +95,7 @@ it('审查预览不调用模型，确认关联提交原文指纹和出现序号'
   })
   try {
     await flushPromises()
+    expect(document.querySelector<HTMLButtonElement>('button[title="重新扫描"]')?.disabled).toBe(false)
     expect(api.post).toHaveBeenCalledTimes(1)
     expect(api.post).toHaveBeenCalledWith('/api/current/names/review/page',
       expect.objectContaining({ pending: true, deep: true, page: 1 }))

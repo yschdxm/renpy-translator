@@ -97,7 +97,7 @@ describe('GlossaryPage', () => {
       await flushPromises()
       expect(vi.mocked(api.get).mock.calls.at(-1)?.[0]).toContain('page=1')
 
-      pager.vm.$emit('update:page-size', 100)
+      pager.vm.$emit('update:pageSize', 100)
       await flushPromises()
       expect(vi.mocked(api.get).mock.calls.at(-1)?.[0]).toContain('size=100')
       expect(vi.mocked(api.get).mock.calls.at(-1)?.[0]).toContain('page=0')
