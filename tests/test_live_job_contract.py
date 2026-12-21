@@ -1,0 +1,193 @@
+"""同一进程中的生产 FastAPI 生命周期、项目库、任务注册表和 SSE 回放。"""
+import asyncio
+import json
+import threading
+from contextlib import asynccontextmanager
+from http.server import ThreadingHTTPServer
+
+import httpx
+import pytest
+
+from scripts.smoke import Model, seed
+from server.app import create_app
+from server.errors import ApiError
+from server.jobs.scope import capture
+
+
+@asynccontextmanager
+async def running(tmp_path):
+    seed(tmp_path)
+    app = create_app(tmp_path)
+    async with app.router.lifespan_context(app):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                     base_url='http://127.0.0.1/api/') as client:
+            yield client, app.state.app_state
+
+
+async def wait_job(client, ident, *statuses):
+    async with asyncio.timeout(15):
+        while True:
+            row = (await client.get('jobs/' + ident)).raise_for_status().json()
+            if row['status'] in statuses:
+                return row
+            await asyncio.sleep(.02)
+
+
+async def replay(client, ident, after=0):
+    async with asyncio.timeout(5):
+        res = await client.get(f'jobs/{ident}/events?after_seq={after}')
+    assert res.headers['content-type'].startswith('text/event-stream')
+    return [json.loads(line[6:]) for line in res.text.splitlines() if line.startswith('data: ')]
+
+
+def conflict(response, code):
+    assert response.status_code == 409
+    assert response.json()['error']['code'] == code
+    assert response.headers['x-error-id']
+
+
+@pytest.mark.parametrize('cancel', [False, True])
+async def test_await_answer_refuses_switch_and_releases_claims(tmp_path, cancel):
+    async with running(tmp_path) as (client, state):
+        writes = []
+
+        async def translate(job):
+            job.emit_stage('准备')
+            job.emit_progress(.25, '等待确认')
+            answer = await job.ask('confirm', {'count': 1})
+            writes.append(answer['choice'])
+            job.emit_progress(1, '已确认')
+            return {'saved': True}
+
+        reservation = dict(_claim=('sample', 'dialogue', [1, 2]))
+        task = state.jobs.create('translate', '翻译', reservation, translate, exclusive=True)
+        path = 'jobs/' + task.id
+        row = await wait_job(client, task.id, 'waiting_input')
+        assert row['progress'] == .25 and '_claim' not in row['payload']
+        assert [item['id'] for item in (await client.get('jobs?active=true')).json()] == [task.id]
+        with pytest.raises(ApiError) as exc:
+            state.jobs.create('translate', '重复', {}, translate, exclusive=True)
+        assert exc.value.code == 'JOB_ACTIVE'
+        with pytest.raises(ApiError) as exc:
+            state.jobs.create('batch', '交集', dict(_claim=('sample', 'dialogue', [2, 3])), translate)
+        assert exc.value.code == 'ITEMS_ACTIVE'
+        with state.jobs.claim_one('sample', 'dialogue', 3):
+            with pytest.raises(ApiError, match='翻译'):
+                with state.jobs.claim_one('sample', 'dialogue', 2):
+                    pytest.fail('同一条目被并行提交')
+        conflict(await client.post('session/open', json={'name': 'other'}), 'JOBS_ACTIVE')
+        conflict(await client.post(path + '/resume'), 'NOT_RESUMABLE')
+        payload = {'question_id': 'old', 'answer': {'choice': 'yes'}}
+        conflict(await client.post(path + '/answer', json=payload), 'STALE_QUESTION')
+        payload['question_id'] = row['question']['question_id']
+        if cancel:
+            assert (await client.post(path + '/cancel')).json() == {'ok': True}
+        else:
+            assert (await client.post(path + '/answer', json=payload)).json() == {'ok': True}
+        status = 'cancelled' if cancel else 'succeeded'
+        final = await wait_job(client, task.id, status)
+        assert not final['question'] and writes == ([] if cancel else ['yes'])
+        assert final['stage'] == ('' if cancel else '已确认')
+        conflict(await client.post(path + '/answer', json=payload), 'STALE_QUESTION')
+        conflict(await client.post(path + '/cancel'), 'NOT_CANCELLABLE')
+        with state.jobs.claim_one('sample', 'dialogue', 2):
+            events = await replay(client, task.id)
+        assert [e['status'] for e in events if 'status' in e] == [status]
+        assert (await replay(client, task.id, events[1]['seq'])) == events[2:]
+        assert not (await client.get('jobs?active=true')).json()
+
+
+async def test_close_during_job_preserves_session(tmp_path):
+    async with running(tmp_path) as (client, state):
+        release = asyncio.Event()
+
+        async def worker(job):
+            await release.wait()
+            return {'count': await state.db_call(state.db.get_dialogue_count)}
+
+        task = state.jobs.create('translate', '翻译', {}, worker)
+        try:
+            response = await client.post('session/close')
+        finally:
+            release.set()
+        row = await wait_job(client, task.id, 'succeeded', 'failed')
+        conflict(response, 'JOBS_ACTIVE')
+        assert row['status'] == 'succeeded'
+        assert (await client.post('session/close')).json()['current_project'] == ''
+        conflict(await client.post(f'jobs/{task.id}/resume'), 'NO_PROJECT')
+        assert (await client.get('session')).json()['stats'] == {}
+
+
+async def test_cancel_and_answer_same_turn_no_double_completion(tmp_path):
+    async with running(tmp_path) as (client, state):
+
+        async def worker(job):
+            return await job.ask('confirm', {})
+
+        task = state.jobs.create('waiting', '等待', {}, worker)
+        row = await wait_job(client, task.id, 'waiting_input')
+        assert state.jobs.cancel(task.id)
+        assert state.jobs.cancel(task.id)
+        accepted = state.jobs.answer(task.id, row['question']['question_id'], {'choice': 'yes'})
+        await wait_job(client, task.id, 'cancelled')
+        assert not accepted
+        assert len([e for e in await replay(client, task.id) if 'status' in e]) == 1
+
+
+async def test_resume_interrupted_only_requests_unfinished_original_ids(tmp_path):
+    async with running(tmp_path) as (client, state):
+        db = state.db
+        rows = await state.db_call(db.get_ui_texts_filtered)
+        scope = capture(db, 'sample', 'ui', rows[:3])
+        old = state.app_db.create_job('texts.translate-all.ui', '之前', {'_scope': scope})
+        state.app_db.record_completed(old, [1])
+        state.app_db.mark_interrupted()
+        path = 'jobs/' + old + '/resume'
+        assert (await client.patch('current/texts/ui/2', json={'translated_text': '人工'})).is_success
+        await state.db_call(db.set_meta, 'tl_target_language', 'japanese')
+        conflict(await client.post(path), 'SCOPE_CHANGED')
+        await state.db_call(db.set_meta, 'tl_target_language', 'chinese')
+        # 禁用只读前文，这样请求出现的每个原文都应是翻译目标。
+        options = await client.put('current/translate-options', json={'context_lines': 0})
+        assert options.raise_for_status().json()['context_lines'] == 0
+        with ThreadingHTTPServer(('127.0.0.1', 0), Model) as model:
+            model.calls = []
+            thread = threading.Thread(target=model.serve_forever, daemon=True)
+            thread.start()
+            try:
+                res = await client.post('configs', json=dict(name='fixture', provider='custom',
+                                        api_base=f'http://127.0.0.1:{model.server_port}/v1',
+                                        api_key='fixture-only', model='mock',
+                                        max_context=32768, max_tokens=4096))
+                res.raise_for_status()
+                (await client.post('configs/fixture/activate', json={})).raise_for_status()
+                first = (await client.post(path)).raise_for_status().json()['job_id']
+                await wait_job(client, first, 'failed')
+                retry = (await client.post('jobs/' + first + '/resume')).raise_for_status().json()['job_id']
+                await wait_job(client, retry, 'succeeded')
+                assert (await client.post(path)).json()['job_id'] is None
+                assert len(model.calls) == 2
+                assert model.calls[0]['messages'] == model.calls[1]['messages']
+                sent = json.dumps(model.calls[0]['messages'])
+                assert 'Harbor 3' in sent
+                assert all(f'Harbor {i}' not in sent for i in (1, 2, 4))
+                result = (await client.get('current/texts/ui?size=100')).json()['rows']
+                assert {r['id']: r['translated_text'] for r in result if r['translated_text']} == {
+                    2: '人工', 3: '港口一'}
+            finally:
+                model.shutdown()
+                thread.join(timeout=3)
+
+
+async def test_unknown_scope_missing_event_and_missing_job(tmp_path):
+    async with running(tmp_path) as (client, state):
+        for suffix in ('', '/events'):
+            assert (await client.get('jobs/absent' + suffix)).status_code == 404
+        conflict(await client.post('jobs/absent/cancel'), 'NOT_CANCELLABLE')
+        conflict(await client.post('jobs/absent/answer', json={'question_id': 'x', 'answer': {}}),
+                 'STALE_QUESTION')
+        old = state.app_db.create_job('texts.translate-all.ui', '旧版本', {})
+        state.app_db.update_job(old, status='failed', stage='断电', progress=.42)
+        conflict(await client.post('jobs/' + old + '/resume'), 'NO_SCOPE')
+        assert await replay(client, old) == [{'seq': 1, 'status': 'failed', 'stage': '断电', 'progress': .42}]
+        assert not (await client.get('jobs?active=true')).json()

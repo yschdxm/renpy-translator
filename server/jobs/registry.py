@@ -115,9 +115,11 @@ class Job:
                 '收到取消请求：正在中止在途模型请求并停止后续批次'
                 '（客户端断开不能保证服务端立即停止计费）')
         fut = self._answer_future
-        if fut is not None and not fut.done():
-            self._loop.call_soon_threadsafe(
-                lambda: fut.cancelled() or fut.set_exception(JobCancelled()))
+        if not already and fut is not None and not fut.done():
+            def wake_cancelled():
+                if not fut.done():
+                    fut.set_exception(JobCancelled())
+            self._loop.call_soon_threadsafe(wake_cancelled)
 
     # ---- ask/answer ----
 
@@ -146,7 +148,7 @@ class Job:
     def try_answer(self, question_id: str, answer: Any) -> bool:
         """False = question_id 过期或未在等待（调用方返回 409）"""
         fut = self._answer_future
-        if fut is None or question_id != self._question_id or fut.done():
+        if self.cancel_event.is_set() or fut is None or question_id != self._question_id or fut.done():
             return False
         fut.set_result(answer)
         return True

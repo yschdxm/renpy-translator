@@ -65,5 +65,7 @@ async def open_project(req: OpenRequest, state: AppState = Depends(get_state)):
 
 @router.post('/session/close')
 async def close_project(state: AppState = Depends(require_project)):
+    if state.app_db.list_jobs(active_only=True):
+        raise ApiError(409, 'JOBS_ACTIVE', '还有任务正在执行，请等待完成或取消后再关闭项目')
     await state.close_project()
     return {'current_project': ''}
