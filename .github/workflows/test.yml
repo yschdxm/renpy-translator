@@ -12,6 +12,8 @@ permissions:
 
 env:
   PYTHONUTF8: '1'
+  # 与 uv.lock 的 registry 一致，干净 runner 使用默认索引会导致 --locked 拒绝同步。
+  UV_DEFAULT_INDEX: https://mirrors.aliyun.com/pypi/simple
 
 jobs:
   conventions:
