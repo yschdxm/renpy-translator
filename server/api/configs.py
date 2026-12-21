@@ -233,34 +233,7 @@ async def get_settings(state: AppState = Depends(get_state)):
             'data_dir': str(home()), 'exe_dir': str(exe_dir())}
 
 
-# ---- 全局偏好（白名单 KV）：与路径/环境类 settings 分开 ----
-
-_PREF_KEYS = {'api_log'}  # '1'/'0'：记录完整 LLM 请求/响应
-
-
-@router.get('/settings/prefs')
-async def get_prefs(state: AppState = Depends(get_state)):
-    return {k: await state.run_sync(state.app_db.get_setting, k, '0')
-            for k in sorted(_PREF_KEYS)}
-
-
-class PrefsIn(BaseModel):
-    api_log: Optional[str] = None
-
-
-@router.put('/settings/prefs')
-async def update_prefs(req: PrefsIn, state: AppState = Depends(get_state)):
-    values = req.model_dump(exclude_none=True)
-    unknown = set(values) - _PREF_KEYS
-    if unknown:
-        raise ApiError(400, 'BAD_PREF', f'未知设置项: {", ".join(sorted(unknown))}')
-    for k, v in values.items():
-        if v not in ('0', '1'):
-            raise ApiError(400, 'BAD_PREF', f'{k} 只能是 "0" 或 "1"')
-    for k, v in values.items():
-        await state.run_sync(state.app_db.set_setting, k, v)
-    return {'ok': True}
-
+# ---- 数据目录迁移 ----
 
 class DataDirIn(BaseModel):
     path: str

@@ -8,36 +8,12 @@ import logging
 import shutil
 import sys
 import tempfile
-import threading
 from collections import deque
 from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
 
-_API_TYPE_LABELS = {
-    'name': '人名翻译', 'name_analysis': '人物分析', 'ui': '字符串翻译',
-    'dialogue': '对话翻译', 'analysis': '分析', 'screener': '内嵌提取审查',
-    'name_review': '人名关联审查',
-    'graph': '关系图谱', 'scene': '场景摘要', 'export_fix': '导出修复',
-    'style_guide': '风格指南', 'test': '连接测试',
-}
-
-
-def _api_json_safe(obj):
-    """递归转 JSON 安全结构（openai pydantic → dict，未知对象 → str）。
-
-    既当 json.dumps 的 default 钩子，也用于内存 entry 的深度转换——
-    messages 里多轮 tool 循环会嵌 pydantic Message 对象。
-    """
-    if hasattr(obj, 'model_dump'):
-        obj = obj.model_dump()
-    if isinstance(obj, dict):
-        return {k: _api_json_safe(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [_api_json_safe(v) for v in obj]
-    if isinstance(obj, (str, int, float, bool)) or obj is None:
-        return obj
-    return str(obj)
+from .diagnostics import safe_value as _api_json_safe, record_call
 
 
 class _RingBufferHandler(logging.Handler):
@@ -134,9 +110,7 @@ class AppState:
         handler.setFormatter(logging.Formatter())
         self.logger._logger.addHandler(handler)
         # LLM 调用轨迹（结构化）：轨迹面板数据源，与 log_buffer（文本日志）分开
-        self.api_log_entries = deque(maxlen=200)
-        self._api_log_seq = 0
-        self._api_log_lock = threading.Lock()
+        self.api_log_error = ''
 
         # 当前项目会话
         self.current_project: str = ''
@@ -867,90 +841,13 @@ class AppState:
             self.app_db.set_setting('pending_cleanup', '')
             self.logger.info(f'迁移残留已清理: {old_home}')
 
-    # ---- API 日志（移植自旧 main.py::_on_api_log）----
-
-    _api_log_lock = None
-    # api.log 超过该尺寸滚动为 api.log.1（只保留两代，防长期开启撑爆磁盘）
-    _API_LOG_MAX_BYTES = 5 * 1024 * 1024
-
-    def _on_api_log(self, request_body: dict, response_body: dict,
-                    task_type: str, meta: dict = None):
-        """LLM 调用轨迹回调：内存 deque（快捷快照）+ app.db 持久化（主存储）
-
-        门控：API_LOG 环境变量强制开 OR settings 的 api_log 开关
-        （环境变量是排障总闸）。meta = {ok, duration_ms, attempt, error}，
-        失败/重试耗尽也记（响应体 {'error': ...}）。该回调在翻译线程中触发。
-        人读文本日志（logs/api.log）仅在 API_LOG 环境变量置位时写——
-        生产默认零文件增长，轨迹历史由 app.db 承担（重启不丢、有上限裁剪）。
-        """
-        import json
-        import os
-        from datetime import datetime
-        env_on = bool(os.environ.get('API_LOG'))
-        if not env_on:
-            try:
-                if self.app_db.get_setting('api_log', '0') != '1':
-                    return
-            except Exception:
-                return
-
-        meta = meta or {'ok': True, 'duration_ms': 0, 'attempt': 1, 'error': ''}
-        timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-        usage = response_body.get('usage') if isinstance(response_body, dict) else None
-
-        with self._api_log_lock:
-            self._api_log_seq += 1
-            extra_meta = {
-                k: meta[k] for k in (
-                    'stage', 'batch_size', 'ttfb_ms', 'tool_rounds',
-                    'retry_reason', 'finish_reason', 'streamed', 'request_id',
-                )
-                if k in meta and meta[k] is not None
-            }
-            record = {
-                'id': self._api_log_seq,
-                'ts': timestamp,
-                'duration_ms': meta.get('duration_ms'),
-                'ok': bool(meta.get('ok', True)),
-                'attempt': meta.get('attempt', 1),
-                'error': meta.get('error', ''),
-                'task_type': task_type,
-                'model': (request_body or {}).get('model', ''),
-                'usage': usage or {},
-                'request': _api_json_safe(request_body),
-                'response': _api_json_safe(response_body),
-                'meta': extra_meta,
-            }
-            self.api_log_entries.append(record)
-
+    def _on_api_log(self, request_body, response_body, task_type, meta=None):
         try:
-            self.app_db.insert_api_log_entry(record)
-        except Exception as e:
-            print(f'[API轨迹] 写库失败: {e}')
-
-        # 人读文本日志：仅排障（API_LOG 环境变量）时落盘
-        if not env_on:
-            return
-        label = _API_TYPE_LABELS.get(task_type, task_type or '其他')
-        entry = (
-            f'{"=" * 70}\n'
-            f'[{timestamp}] {label}'
-            f'{"" if meta.get("ok", True) else "（失败：" + str(meta.get("error", ""))[:120] + "）"}\n'
-            f'{"=" * 70}\n'
-            f'[请求体]\n{json.dumps(request_body, ensure_ascii=False, indent=2, default=_api_json_safe)}\n\n'
-            f'[返回体]\n{json.dumps(response_body, ensure_ascii=False, indent=2, default=_api_json_safe)}\n\n'
-        )
-        log_path = self.root / 'logs' / 'api.log'
-        with self._api_log_lock:
-            try:
-                log_path.parent.mkdir(parents=True, exist_ok=True)
-                if (log_path.exists()
-                        and log_path.stat().st_size > self._API_LOG_MAX_BYTES):
-                    log_path.replace(log_path.with_name(log_path.name + '.1'))
-                with open(log_path, 'a', encoding='utf-8') as f:
-                    f.write(entry)
-            except OSError as e:
-                print(f'[API日志] 写入失败: {e}')
+            record_call(self.app_db, request_body, response_body, task_type, meta)
+            self.api_log_error = ''
+        except Exception as exc:
+            self.api_log_error = type(exc).__name__
+            self.logger.exception('AI 诊断记录保存失败', panel='diagnostics')
 
     def _import_legacy_api_jsonl(self):
         """一次性把旧 jsonl 侧车导入 app.db（settings 打标防重）。
@@ -976,7 +873,7 @@ class AppState:
                     except ValueError:
                         continue
                     rec['duration_ms'] = None
-                    self.app_db.insert_api_log_entry(rec)
+                    self.app_db.insert_api_log_entry(_api_json_safe(rec))
             self.app_db.set_setting('api_log_imported', '1')
             self.logger.info('已导入历史 API 轨迹（api.log.jsonl → app.db）')
         except Exception as e:

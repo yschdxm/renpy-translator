@@ -1,4 +1,4 @@
-"""API 轨迹日志：开关矩阵、失败记录、DB 持久化/裁剪/翻页、不泄露 key。"""
+"""API 轨迹日志：常开与脱敏、失败记录、DB 持久化/裁剪/翻页、不泄露 key。"""
 import json
 from types import SimpleNamespace
 
@@ -19,16 +19,22 @@ def _entries(state, **kw):
     return state.app_db.list_api_log_entries(**kw)
 
 
-def test_off_by_default(state):
-    state._on_api_log({'model': 'm'}, {'usage': {}}, 'dialogue', META)
-    # 开关关：内存与 DB 都不记
-    with state._api_log_lock:
-        assert len(state.api_log_entries) == 0
-    assert _entries(state) == []
+@pytest.mark.parametrize('old', [None, '0', '1'])
+def test_always_records(state, old):
+    if old is not None:
+        state.app_db.set_setting('api_log', old)
+    state._on_api_log({'model': 'm', 'headers': {'Authorization': 'private'},
+                       'messages': [{'content': 'visible', 'api_key': 'secret'}]},
+                      {'usage': {}, 'error': 'Bearer secret'}, 'dialogue', META)
+    full = _entries(state)[0]
+    assert 'secret' not in json.dumps(full) and 'private' not in json.dumps(full)
+    assert full['request']['messages'][0]['content'] == 'visible'
+    summary = _entries(state, summary=True)[0]
+    assert 'request' not in summary and 'response' not in summary
+    assert _entries(state, summary=True, after_id=summary['id']) == []
 
 
-def test_setting_switch_records_entries(state):
-    state.app_db.set_setting('api_log', '1')
+def test_records_entries(state):
     state._on_api_log({'model': 'm', 'messages': [{'role': 'user', 'content': 'hi'}]},
                       {'usage': {'prompt_tokens': 3}}, 'dialogue', META)
     e = _entries(state)[0]
@@ -46,14 +52,14 @@ def test_setting_switch_records_entries(state):
         db2.close()
 
 
-def test_env_var_forces_on_even_if_setting_off(state, monkeypatch):
+def test_legacy_env_does_not_duplicate_plaintext(state, monkeypatch):
     monkeypatch.setenv('API_LOG', '1')
     state._on_api_log({'model': 'm'}, {}, 'test', META)
     assert len(_entries(state)) == 1
+    assert not (state.root / 'logs/api.log').exists()
 
 
 def test_failure_entry_records_error(state):
-    state.app_db.set_setting('api_log', '1')
     state._on_api_log({'model': 'm'}, {'error': '请求超时'}, 'dialogue',
                       {'ok': False, 'duration_ms': 9, 'attempt': 3,
                        'error': '请求超时'})
@@ -62,7 +68,6 @@ def test_failure_entry_records_error(state):
 
 
 def test_filter_and_pagination(state):
-    state.app_db.set_setting('api_log', '1')
     for i in range(5):
         state._on_api_log({'model': f'm{i}'}, {}, 'dialogue' if i % 2 else 'name', META)
     entries = _entries(state, limit=10)
@@ -77,7 +82,6 @@ def test_filter_and_pagination(state):
 
 
 def test_prune_keeps_recent(state):
-    state.app_db.set_setting('api_log', '1')
     keep = state.app_db.API_LOG_KEEP
     for i in range(keep + 30):
         state._on_api_log({'model': f'm{i}'}, {}, 'dialogue', META)

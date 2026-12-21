@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 诊断页：API 日志开关 + LLM 轨迹面板（事件记录表 / 时间概览 / 局部检查器）
+/** 诊断页：常开 AI 轨迹面板（事件记录表 / 时间概览 / 局部检查器）
  *
  * 轨迹形态参照 deepseek-harness 的 ui-trajectory（Trajectory 视图）：
  * Overview 条按真实开始时间/耗时投影调用；选中行打开检查器看
@@ -12,7 +12,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { RefreshOutline } from '@vicons/ionicons5'
-import { api, toastError, toastOk } from '../api/client'
+import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
@@ -37,6 +37,10 @@ interface ApiLogEntry {
   }
   response: Record<string, unknown>
   meta?: {
+    request_id?: string
+    job_id?: string
+    provider?: string
+    send_id?: string
     stage?: string
     batch_size?: number
     ttfb_ms?: number
@@ -49,9 +53,8 @@ interface ApiLogEntry {
 
 const message = useMessage()
 const entries = ref<ApiLogEntry[]>([])
-const enabled = ref(false)
-const envForced = ref(false)
-const apiLogOn = ref(false)
+const warning = ref('')
+let revision = 0
 const loading = ref(false)
 const selectedId = ref(0)
 const follow = ref(true)
@@ -74,9 +77,19 @@ const taskOptions = computed(() => [
   ...Object.entries(TASK_LABELS).map(([value, label]) => ({ label, value })),
 ])
 
-const selected = computed(() =>
-  entries.value.find((e) => e.id === selectedId.value) || null)
-
+const selected = ref<ApiLogEntry | null>(null)
+watch(selectedId, async (id, _prev, cleanup) => {
+  let stale = false
+  cleanup(() => { stale = true })
+  selected.value = null
+  if (!id) return
+  try {
+    const detail = await api.get<ApiLogEntry>('/api/logs/api/' + id)
+    if (!stale) selected.value = detail
+  } catch (e) {
+    if (!stale) toastError(message, e)
+  }
+})
 const filtered = computed(() => taskFilter.value
   ? entries.value.filter((e) => e.task_type === taskFilter.value)
   : entries.value)
@@ -85,49 +98,41 @@ const filtered = computed(() => taskFilter.value
 const listRows = computed(() => [...filtered.value].reverse())
 
 async function refresh(selectNewest = false) {
+  if (loading.value && selectNewest) return
+  const rev = ++revision
   loading.value = true
   try {
     const qs = new URLSearchParams({ limit: '200' })
+    const cursor = selectNewest ? entries.value.at(-1)?.id : undefined
+    if (cursor) qs.set('after_id', String(cursor))
     if (taskFilter.value) qs.set('task_type', taskFilter.value)
-    const data = await api.get<{
-      entries: ApiLogEntry[]; enabled: boolean; env_forced: boolean
-    }>(`/api/logs/api?${qs.toString()}`, AbortSignal.timeout(15000))
-    entries.value = data.entries
-    enabled.value = data.enabled
-    envForced.value = data.env_forced
-    // 开关反映生效状态（环境变量强制时显示开且禁用）
-    apiLogOn.value = data.enabled
-    if (selectNewest && follow.value && data.entries.length) {
-      selectedId.value = data.entries[data.entries.length - 1].id
-    } else if (selectedId.value
-        && !data.entries.some((e) => e.id === selectedId.value)) {
+    const data = await api.get<{entries: ApiLogEntry[]; warning?: string}>(
+      '/api/logs/api?' + qs, AbortSignal.timeout(15000))
+    if (rev !== revision) return
+    warning.value = data.warning || ''
+    entries.value = cursor ? [...entries.value, ...data.entries].slice(-200) : data.entries
+    if (follow.value && entries.value.length) {
+      selectedId.value = entries.value.at(-1)!.id
+    } else if (!cursor && !entries.value.some(e => e.id === selectedId.value)) {
       selectedId.value = 0
     }
   } catch (e) {
-    toastError(message, e)
+    if (rev === revision) toastError(message, e)
   } finally {
-    loading.value = false
+    if (rev === revision) loading.value = false
   }
 }
 
-watch(taskFilter, () => { void refresh(false) })
+watch(taskFilter, () => {
+  entries.value = []
+  selectedId.value = 0
+  void refresh()
+})
 
 function select(e: ApiLogEntry) {
   selectedId.value = e.id
   // 手动翻旧记录：暂停自动跟随，免得新记录把选中顶走
   follow.value = false
-}
-
-async function toggleApiLog(v: boolean) {
-  if (envForced.value) return
-  try {
-    await api.put('/api/settings/prefs', { api_log: v ? '1' : '0' })
-    apiLogOn.value = v
-    toastOk(message, v ? 'API 日志已开启，开始记录模型调用' : 'API 日志已关闭')
-  } catch (e) {
-    apiLogOn.value = !v
-    toastError(message, e)
-  }
 }
 
 function pickRow(id: number) {
@@ -169,7 +174,7 @@ function barStyle(e: ApiLogEntry) {
 
 function barTitle(e: ApiLogEntry) {
   return `${e.ts} · ${TASK_LABELS[e.task_type] || e.task_type}`
-      + ` · ${fmtDur(e.duration_ms)}${e.ok ? '' : ' · 失败：' + e.error}`
+      + ` · ${fmtDur(e.duration_ms)}${e.ok ? '' : ' · 失败：' + (e.error || '查看详情')}`
 }
 
 // ---- 展示辅助 ----
@@ -187,13 +192,6 @@ function usageSummary(u: Record<string, number> | null | undefined) {
       && ((u as Record<string, unknown>).prompt_tokens_details as Record<string, number>).cached_tokens
     || 0)
   return `↑${prompt} ↓${completion}` + (cached ? ` 缓存${cached}` : '')
-}
-
-function preview(e: ApiLogEntry) {
-  const msgs = e.request?.messages || []
-  const last = [...msgs].reverse().find((m) => m.role === 'user')
-  const text = String(last?.content ?? '').replace(/\s+/g, ' ').trim()
-  return text.slice(0, 60) || '（无文本）'
 }
 
 function pretty(obj: unknown) {
@@ -247,12 +245,6 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
           <page-header title="诊断" help-section="14" />
         </template>
         <template #actions>
-          <n-space align="center" style="gap: 6px">
-            <n-text depth="3" class="rt-fs12">API 日志</n-text>
-            <n-switch :value="apiLogOn" size="small" :disabled="envForced"
-                      @update:value="toggleApiLog" />
-          </n-space>
-          <n-tag v-if="envForced" size="small" type="warning">该选项由启动配置强制开启，无法在此处关闭。</n-tag>
           <n-select v-model:value="taskFilter" size="small" style="width: 140px"
                     :options="taskOptions" />
           <n-space align="center" style="gap: 6px">
@@ -266,9 +258,8 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
     </template>
 
     <div class="diag-page">
-    <n-text v-if="!apiLogOn && !envForced" depth="3" class="page-hint">
-      未开启记录：打开上方开关后记录每次模型调用的完整请求/响应（含剧情文本，
-      共享数据时注意隐私），下方调用记录列表显示提示词、返回内容、token 用量与缓存命中情况。
+    <n-text class="page-hint" :type="warning ? 'error' : 'default'">
+      {{ warning ? '调用记录保存失败 · ' + warning : 'AI 调用始终记录在本地，详情包含游戏文本，请谨慎分享。' }}
     </n-text>
 
     <!-- Overview：一根条 = 一次调用的真实开始时间与耗时 -->
@@ -291,7 +282,7 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
           <span class="c-task">类型</span>
           <span class="c-usage">用量</span>
           <span class="c-dur">耗时</span>
-          <span class="c-preview">输入预览</span>
+          <span class="c-preview">模型与请求编号</span>
         </div>
         <div v-for="e in listRows" :key="e.id" class="row"
              :class="{ active: e.id === selectedId }" @click="pickRow(e.id)">
@@ -305,7 +296,7 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
           <span class="c-task">{{ taskLabel(e.task_type) }}</span>
           <span class="c-usage">{{ usageSummary(e.usage) }}</span>
           <span class="c-dur">{{ fmtDur(e.duration_ms) }}</span>
-          <span class="c-preview">{{ preview(e) }}</span>
+          <span class="c-preview">{{ e.model }} · {{ e.meta?.request_id || '#' + e.id }}</span>
         </div>
         <n-empty v-if="!filtered.length" description="暂无调用记录" style="margin: 24px 0" />
       </div>
@@ -314,6 +305,8 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
       <div v-if="selected" class="inspector">
         <n-space align="center" style="margin-bottom: 6px">
           <n-text strong>#{{ selected.id }}</n-text>
+          <n-text v-if="selected.meta?.job_id">任务 {{ selected.meta.job_id }}</n-text>
+          <n-text v-if="selected.meta?.request_id">请求 {{ selected.meta.request_id }}</n-text>
           <n-tag size="small">{{ taskLabel(selected.task_type) }}</n-tag>
           <n-tag size="small" :type="selected.ok ? 'success' : 'warning'">
             {{ selected.ok ? '成功' : '失败' }}

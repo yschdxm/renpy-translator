@@ -305,7 +305,7 @@ def register_curated(mcp: MCPServer, app: FastAPI) -> None:
 
     # ---- 诊断 / 设置 ----
 
-    @mcp.tool(description='服务日志与 LLM API 轨迹（若开启 api_log）。'
+    @mcp.tool(description='服务日志与 AI 调用摘要（不含请求和响应正文）。'
                           'panel 可选；task_type 可过滤轨迹类型。')
     async def get_logs(limit: int = 50, panel: str = '',
                        task_type: str = '') -> dict:

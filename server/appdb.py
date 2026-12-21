@@ -358,13 +358,18 @@ class AppDatabase:
             return cur.lastrowid
 
     def list_api_log_entries(self, limit: int = 50, task_type: str = '',
-                             before_id: int = 0) -> list:
+                             before_id: int = 0, *, summary=False, after_id=0) -> list:
         """轨迹列表（时间正序）；task_type 过滤、before_id 向前翻页"""
-        sql = 'SELECT * FROM api_log_entries'
+        columns = ('id,ts,duration_ms,ok,attempt,task_type,model,usage_json,meta_json'
+                   if summary else '*')
+        sql = f'SELECT {columns} FROM api_log_entries'
         conds, params = [], []
         if task_type:
             conds.append('task_type=?')
             params.append(task_type)
+        if after_id:
+            conds.append('id>?')
+            params.append(after_id)
         if before_id:
             conds.append('id<?')
             params.append(before_id)
@@ -379,8 +384,9 @@ class AppDatabase:
             d = dict(r)
             d['ok'] = bool(d['ok'])
             d['usage'] = json.loads(d.pop('usage_json') or '{}')
-            d['request'] = json.loads(d.pop('request_json') or 'null')
-            d['response'] = json.loads(d.pop('response_json') or 'null')
+            if not summary:
+                d['request'] = json.loads(d.pop('request_json') or 'null')
+                d['response'] = json.loads(d.pop('response_json') or 'null')
             d['meta'] = json.loads(d.pop('meta_json', None) or '{}')
             out.append(d)
         return out
