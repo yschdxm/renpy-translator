@@ -116,12 +116,18 @@ async def test_overlap_released_after_job(tmp_path):
     payload = {'_claim': ('demo', 'dialogue', [1, 2])}
     job = registry.create('texts.translate-all.dialogue', 'a', payload, run)
     try:
+        with pytest.raises(ApiError, match='条目'):
+            with registry.claim_one('demo', 'dialogue', 1):
+                pytest.fail('重复发送')
         for kind in ('texts.translate-page.dialogue', 'texts.failed-retry.dialogue'):
             with pytest.raises(ApiError, match='条目'):
                 registry.create(kind, 'b', {'_claim': ('demo', 'dialogue', [2, 3])}, run)
         gate.set()
         await asyncio.sleep(0)
         assert job.done
+        with registry.claim_one('demo', 'dialogue', 1):
+            with pytest.raises(ApiError, match='条目'):
+                registry.create('texts.translate-page.dialogue', 'b', payload, run)
         again = registry.create('texts.translate-page.dialogue', 'b', payload, run)
         await asyncio.sleep(0)
         assert again.done

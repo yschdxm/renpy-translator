@@ -138,24 +138,25 @@ async def get_context(content_type: str, item_id: int, n: int = 5,
 async def translate_one(content_type: str, item_id: int,
                         state: AppState = Depends(require_project)):
     _check_ct(content_type)
-    service = _service(state)
-    if content_type == 'dialogue':
-        item = await state.db_call(state.db.get_dialogue, item_id)
-    else:
-        item = await state.db_call(state.db.get_ui_text, item_id)
-    if not item:
-        raise ApiError(404, 'NOT_FOUND', f'条目不存在: {item_id}')
-    ok = await service.translate_single(
-        item_id=item_id, content_type=content_type,
-        original_text=item['original_text'],
-        character=item.get('character', '') or '')
-    if not ok:
-        raise ApiError(502, 'TRANSLATE_FAILED', '翻译失败（详见日志）')
-    if content_type == 'dialogue':
-        item = await state.db_call(state.db.get_dialogue, item_id)
-    else:
-        item = await state.db_call(state.db.get_ui_text, item_id)
-    return {'translated_text': item['translated_text']}
+    with state.jobs.claim_one(state.current_project, content_type, item_id):
+        service = _service(state)
+        if content_type == 'dialogue':
+            item = await state.db_call(state.db.get_dialogue, item_id)
+        else:
+            item = await state.db_call(state.db.get_ui_text, item_id)
+        if not item:
+            raise ApiError(404, 'NOT_FOUND', f'条目不存在: {item_id}')
+        ok = await service.translate_single(
+            item_id=item_id, content_type=content_type,
+            original_text=item['original_text'],
+            character=item.get('character', '') or '')
+        if not ok:
+            raise ApiError(502, 'TRANSLATE_FAILED', '翻译失败（详见日志）')
+        if content_type == 'dialogue':
+            item = await state.db_call(state.db.get_dialogue, item_id)
+        else:
+            item = await state.db_call(state.db.get_ui_text, item_id)
+        return {'translated_text': item['translated_text']}
 
 
 @router.post('/texts/{content_type}/translate-all')
@@ -179,6 +180,7 @@ async def translate_page(content_type: str, req: TranslatePageIn,
                          state: AppState = Depends(require_project)):
     _check_ct(content_type)
     _service(state)
+    db = state.db
     if content_type == 'dialogue':
         rows, _ = await state.db_call(
             state.db.get_dialogues_page,
@@ -187,6 +189,8 @@ async def translate_page(content_type: str, req: TranslatePageIn,
         rows, _ = await state.db_call(
             state.db.get_ui_texts_page,
             req.page, req.size, req.filter_mode, req.search)
+    if db is not state.db:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     items = [r for r in rows if not r.get('translated_text')]
     if not items:
         return {'job_id': None, 'message': '本页没有待翻译的内容'}

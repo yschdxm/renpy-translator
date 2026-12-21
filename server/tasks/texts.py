@@ -299,6 +299,7 @@ async def start_translate_all(rt, content_type: str,
     返回 {'job_id', 'message'?}；无待译内容时 job_id=None。
     """
     _service(rt)
+    db = rt.db
     scope = scope or TranslateAllIn()
     if content_type == 'dialogue':
         rows = await rt.db_call(rt.db.get_dialogues_filtered,
@@ -307,6 +308,8 @@ async def start_translate_all(rt, content_type: str,
     else:
         rows = await rt.db_call(rt.db.get_ui_texts_filtered,
                                 scope.filter_mode, scope.search)
+    if rt.db is not db:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     items = [r for r in rows if not (r.get('translated_text') or '').strip()]
     if not items:
         return {'job_id': None, 'message': '没有待翻译的内容'}

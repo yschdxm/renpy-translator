@@ -37,3 +37,32 @@ def test_scheduler_and_business_rules_do_not_import_routes():
             for name in names:
                 assert name.split('.')[0] != 'api', module
                 assert not name.startswith(('server.api', 'server.jobs')), module
+
+
+async def test_name_job_keeps_initial_config(sample_project, monkeypatch):
+    import asyncio
+    from unittest.mock import Mock
+    from services.name_translation import NameTranslationService
+    from server.tasks.names import start_names_all
+
+    async def call(fn, *args):
+        return fn(*args)
+
+    async def translate(service, *, mode, todo):
+        assert service.translator is frozen
+        assert service.max_context_tokens == 16384
+        assert todo == [('Anna', 'a', 'analyze')]
+        return dict(completed=1, total=1)
+
+    monkeypatch.setattr(NameTranslationService, 'translate_all', translate)
+    frozen = object()
+    config = SimpleNamespace(max_context=16384, max_tokens=2048)
+    rt = SimpleNamespace(db=sample_project, current_project='demo', db_call=call,
+                         jobs=Mock(), translator=object(), logger=Mock(),
+                         build_frozen_translator=lambda: (frozen, config))
+    await start_names_all(rt, 'both')
+    rt.translator = object()
+    config.max_context = 65536
+    job = Mock(cancel_event=asyncio.Event())
+    result = await rt.jobs.create.call_args.args[3](job)
+    assert result['completed'] == 1

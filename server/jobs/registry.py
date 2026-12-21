@@ -1,5 +1,6 @@
 """Job / JobRegistry：任务生命周期、事件发射、ask/answer、取消"""
 import asyncio
+from contextlib import contextmanager
 import logging
 import math
 import threading
@@ -161,6 +162,17 @@ class JobRegistry:
         # create 和任务 finally 都在同一事件循环，不跨 await 进行检查和登记。
         self._claimed: set[tuple[str, str, int]] = set()
 
+    @contextmanager
+    def claim_one(self, project, content, item_id):
+        key = (project, content, int(item_id))
+        if key in self._claimed:
+            raise ApiError(409, 'JOB_ACTIVE', '条目正在翻译，请等待当前任务完成')
+        self._claimed.add(key)
+        try:
+            yield
+        finally:
+            self._claimed.discard(key)
+
     def create(self, kind: str, label: str, payload: dict,
                body: Callable[[Job], Awaitable[Any]],
                exclusive: bool = False) -> Job:
@@ -223,7 +235,8 @@ class JobRegistry:
                     self._finalize(job, {'status': 'cancelled'},
                                    {'status': 'cancelled'})
                 else:
-                    _log.exception('任务失败 %s，进度 %.1f%%：%s', kind, job._last_progress[0] * 100, redact(e))
+                    _log.exception('任务失败 %s，进度 %.1f%%', kind, job._last_progress[0] * 100,
+                                   extra={'diagnostic_event': f'job.{kind}'})
                     message = f'{redact(e)}（错误编号 {job.id}）'
                     detail = redact(traceback.format_exc())
                     err = f'{message}\n\n{detail}'

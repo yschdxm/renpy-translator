@@ -24,7 +24,6 @@ async def start_names_all(rt, mode: str, *, rows=None):
         raise ApiError(400, 'BAD_MODE', f'不支持的操作模式：{mode}')
     if hasattr(rt, 'require_model_ready'):
         await rt.run_sync(rt.require_model_ready)
-    service = rt.get_name_service(max_context_tokens=await _max_context_tokens(rt))
 
     from ..jobs.scope import capture, remaining
     db = rt.db
@@ -34,7 +33,25 @@ async def start_names_all(rt, mode: str, *, rows=None):
     if rt.db is not db:
         raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
 
+    from .texts import _freeze_job_context
+    from services.name_translation import NameTranslationService
+
+    frozen, _, owned = _freeze_job_context(rt)
+
     async def body(job):
+        service = None
+        try:
+            service = NameTranslationService(
+                db=db, translator=frozen.translator, translation_service=frozen,
+                logger=rt.logger, max_context_tokens=frozen.max_context_tokens)
+            return await execute(job, service)
+        finally:
+            if service:
+                service.close()
+            if owned:
+                frozen.close()
+
+    async def execute(job, service):
         pending = await rt.db_call(remaining, db, rt.current_project, scope)
         todo = [(r['display_name'], r.get('variable') or None, r['resume_action']) for r in pending]
         service.on_progress = lambda i, total, text: job.emit_progress(
@@ -49,12 +66,19 @@ async def start_names_all(rt, mode: str, *, rows=None):
             await asyncio.sleep(0.3)
         result = await task
         job.check_cancelled()
+        if result['completed'] < result['total']:
+            raise RuntimeError(f"仍有 {result['total'] - result['completed']} 个角色未完成，可重试原任务")
         job.emit_progress(1.0, '完成')
         return result
 
     title = {'both': '全部翻译+分析（人名）', 'name': '全部翻译（人名）',
              'analyze': '全部分析（角色）'}[mode]
-    job = rt.jobs.create(f'names.translate-all.{mode}', title, {
-        '_scope': scope, '_claim': (rt.current_project, 'names', list(scope['entries']))}, body,
-                         exclusive=True)
+    try:
+        job = rt.jobs.create(f'names.translate-all.{mode}', title, {
+            '_scope': scope, '_claim': (rt.current_project, 'names', list(scope['entries']))}, body,
+                             exclusive=True)
+    except Exception:
+        if owned:
+            frozen.close()
+        raise
     return {'job_id': job.id}
