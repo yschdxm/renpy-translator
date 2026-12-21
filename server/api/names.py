@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 from typing import Literal
 
+from services.review_plan import ReviewIn, ReviewPageIn
 from ..deps import require_project
 from ..errors import ApiError
 from ..state import AppState
@@ -389,31 +390,6 @@ async def get_profile(display_name: str, variable: str = '',
     if not profile:
         raise ApiError(404, 'NO_PROFILE', '该角色尚未分析')
     return {'profile': profile}
-
-
-class ReviewIn(BaseModel):
-    deep: bool = False
-    pending: bool = False
-    keys: list[str] | None = None
-    smart: bool = False
-
-
-class ReviewPageIn(ReviewIn):
-    background_refresh: bool = False
-    rescan: bool = False
-    selection: bool = False
-    result_keys: list[str] | None = None
-    tab: Literal['', 'ready', 'check', 'conflict', 'ignore', 'more', 'done'] = ''
-    kind: Literal['', 'dialogue', 'ui'] = ''
-    confidence: str = ''
-    status: str = ''
-    reason_code: str = ''
-    action_scope: str = ''
-    source_lang: str = ''
-    tl_language: str = ''
-    search: str = ''
-    page: int = Field(1, ge=1)
-    size: int = Field(30, ge=1, le=100)
 
 
 def _readiness_snapshot(state: AppState, db) -> dict:

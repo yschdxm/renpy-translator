@@ -1610,7 +1610,7 @@ class NamePreparationCoordinator:
                             job.check_cancelled()
                             return res
                         except InterruptedError:
-                            from server.jobs.registry import JobCancelled
+                            from services.cancellation import JobCancelled
                             raise JobCancelled()
                         except asyncio.CancelledError:
                             entry.cancel_event.set()

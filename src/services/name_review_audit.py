@@ -384,7 +384,7 @@ def audit_real_entry(
     import tempfile
     import time
     from database import ProjectDatabase
-    from server.api.review import Request as ReviewRequest, plan as review_plan
+    from services.review_plan import Request as ReviewRequest, plan as review_plan
     from services.name_matching.analyzer import ANALYZER_VERSION
     from services.name_matching.resources import RESOURCE_VERSION
     from services.name_policy import build_role_report

@@ -8,6 +8,8 @@ import traceback
 import uuid
 from typing import Any, Awaitable, Callable
 
+from services.cancellation import JobCancelled
+
 from ..appdb import AppDatabase
 from ..errors import ApiError
 from .activity import JobActivityState
@@ -16,10 +18,6 @@ from .events import EventBus
 _log = logging.getLogger('renpy_translator.jobs')
 
 TERMINAL_STATUSES = ('succeeded', 'failed', 'cancelled', 'interrupted')
-
-
-class JobCancelled(Exception):
-    """任务被取消（ask 等待中或检查点触发）"""
 
 
 class Job:

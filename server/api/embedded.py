@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from typing import Literal
 
+from services.review_plan import ReviewFilter
 from ..deps import require_project
 from ..errors import ApiError
 from ..jobs import JobCancelled
@@ -71,16 +72,6 @@ async def snippet(file: str, line: int, ctx: int = 6,
         ]
 
     return {'file': file, 'line': line, 'lines': await state.run_sync(_read)}
-
-
-class ReviewFilter(BaseModel):
-    result_keys: list[str] | None = None
-    selection: bool = False
-    tab: Literal['', 'keep', 'check', 'risk', 'drop', 'selected', 'done'] = ''
-    search: str = ''
-    kind: str = ''
-    processed: Literal['', 'marked', 'skipped'] = ''
-    page: int = Field(1, ge=1)
 
 
 class ReviewAction(ReviewFilter):
