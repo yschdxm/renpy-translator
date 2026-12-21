@@ -31,6 +31,8 @@ def register_error_handlers(app: FastAPI):
     @app.exception_handler(ApiError)
     async def api_error_handler(request: Request, exc: ApiError):
         request.state.error_code = exc.code
+        if exc.status >= 500:
+            request.state.failure = exc.__cause__ or exc
         return JSONResponse(status_code=exc.status,
                             content=_payload(exc.code, exc.message, exc.detail))
 

@@ -50,7 +50,8 @@ async def client_fault(fault: ClientFault, state: AppState = Depends(get_state))
     from logger import begin_trace, end_trace
     token = begin_trace(fault.id)
     try:
-        state.logger.error(f'{fault.source} {fault.type} {fault.frame}', panel='web')
+        state.logger.error(f'{fault.source} {fault.type} {fault.frame}', panel='web',
+                           event=f'client.{fault.source} {fault.type}')
     finally:
         end_trace(token)
     return {'id': fault.id}

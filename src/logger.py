@@ -65,6 +65,8 @@ class _FileFormat(logging.Formatter):
     def format(self, record):
         item = dict(time=self.formatTime(record, '%Y-%m-%d %H:%M:%S'), level=record.levelname,
                     module=record.name, id=record.trace_id, message=record.msg[:4096])
+        if getattr(record, 'diagnostic_event', None):
+            item['event'] = redact(record.diagnostic_event)[:240]
         if record.steps:
             item['steps'] = record.steps
         if record.exc_info and record.exc_info[0]:
@@ -176,10 +178,10 @@ class TranslationLogger:
         logger = self._get_panel_logger(panel) if panel else self._logger
         logger.warning(msg)
 
-    def error(self, msg: str, panel: str = ""):
+    def error(self, msg: str, panel: str = "", *, event: str = ""):
         """错误 - API 调用失败、文件读写错误"""
         logger = self._get_panel_logger(panel) if panel else self._logger
-        logger.error(msg)
+        logger.error(msg, extra={"diagnostic_event": event})
 
     def exception(self, msg: str, panel: str = ""):
         """异常 - 包含堆栈信息"""

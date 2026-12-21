@@ -77,9 +77,10 @@ def create_app(root: Path = None) -> FastAPI:
             route = getattr(request.scope.get('route'), 'path', '<unknown>')
             if response.status_code >= 400:
                 # 使用路由模板，避免路径中的个人信息进入日志。
-                log = _req_logger.error if response.status_code >= 500 else _req_logger.warning
-                log('%s %s HTTP %s %s', request.method, route, response.status_code,
-                    getattr(request.state, 'error_code', ''))
+                code = getattr(request.state, 'error_code', '')
+                event = f'{request.method} {route} HTTP {response.status_code} {code}'.strip()
+                _req_logger.error('%s', event, extra={'diagnostic_event': event},
+                                  exc_info=getattr(request.state, 'failure', None))
                 response.headers['X-Error-ID'] = trace_id()
             return response
         except Exception:

@@ -61,6 +61,9 @@ async def test_failure_correlated(tmp_path):
         response = await client.post('/api/logs/client', json={})
         assert response.status_code == 422
         assert response.headers['X-Error-ID']
+        error_id = response.headers['X-Error-ID']
+        lines = (tmp_path / 'logs/app.log').read_text(encoding='utf-8').splitlines()
+        assert any(row['id'] == error_id and 'HTTP 422' in row['event'] for row in map(json.loads, lines))
     db = AppDatabase(tmp_path / 'jobs.db')
     jobs = JobRegistry(db, EventBus())
 
