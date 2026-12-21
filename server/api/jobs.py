@@ -45,8 +45,8 @@ async def answer_job(job_id: str, req: AnswerRequest,
 @router.post('/{job_id}/resume')
 async def resume_job(job_id: str, state: AppState = Depends(require_project)):
     from ..jobs.scope import remaining
-    from .texts import start_text_rows, _service
-    from .names import start_names_all
+    from ..tasks.texts import start_text_rows, _service
+    from ..tasks.names import start_names_all
 
     job = state.app_db.get_job(job_id)
     if not job or job['status'] not in ('failed', 'interrupted'):

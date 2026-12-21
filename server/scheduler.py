@@ -239,7 +239,7 @@ async def fire(state, task: dict) -> dict:
     result: dict
     try:
         if kind.startswith('texts.translate-all.'):
-            from .api.texts import TranslateAllIn, start_translate_all
+            from .tasks.texts import TranslateAllIn, start_translate_all
             ct = kind.rsplit('.', 1)[-1]
             scope = TranslateAllIn(
                 filter_mode=params.get('filter_mode', 'all'),
@@ -247,31 +247,31 @@ async def fire(state, task: dict) -> dict:
                 character=params.get('character', ''))
             result = await start_translate_all(rt, ct, scope)
         elif kind.startswith('names.translate-all.'):
-            from .api.names import start_names_all
+            from .tasks.names import start_names_all
             result = await start_names_all(rt, kind.rsplit('.', 1)[-1])
         elif kind.startswith('texts.failed-retry.'):
-            from .api.texts import start_failed_retry
+            from .tasks.texts import start_failed_retry
             ct = kind.rsplit('.', 1)[-1]
             result = await start_failed_retry(rt, ct, params.get('chunk_size', 10))
         elif kind == 'ui.hints-rebuild':
-            from .api.texts import start_hints_rebuild
+            from .tasks.texts import start_hints_rebuild
             result = await start_hints_rebuild(rt)
         elif kind == 'export.game':
-            from .api.export import start_export_game
+            from .tasks.export import start_export_game
             result = await start_export_game(rt, params.get('shell', True))
         elif kind == 'graph.story-build':
-            from .api.graph import start_story_build
+            from .tasks.graph import start_story_build
             result = await start_story_build(
                 rt, incremental=params.get('incremental', False),
                 engine_render=False)
         elif kind == 'graph.relations-build':
-            from .api.graph import start_relations_build
+            from .tasks.graph import start_relations_build
             result = await start_relations_build(rt, engine_render=False)
         elif kind == 'embedded.scan':
-            from .api.embedded import start_embedded_scan
+            from .tasks.embedded import start_embedded_scan
             result = await start_embedded_scan(rt)
         elif kind == 'project.export-zip':
-            from .api.projects import start_export_zip
+            from .tasks.projects import start_export_zip
             result = await start_export_zip(rt, task['project'])
         else:
             result = {'job_id': None, 'message': f'未知任务类型: {kind}'}

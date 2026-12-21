@@ -6,7 +6,7 @@ from server.errors import ApiError
 
 
 def test_freeze_error_does_not_fall_back_to_live_service(sample_project):
-    from server.api.texts import _freeze_job_context
+    from server.tasks.texts import _freeze_job_context
 
     def broken():
         raise ValueError("bad model")

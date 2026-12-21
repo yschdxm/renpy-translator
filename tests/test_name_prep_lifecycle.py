@@ -56,7 +56,7 @@ def test_scheduler_only_waits_for_existing_scan(tmp_path, monkeypatch, pending):
 
     monkeypatch.setattr(readiness, 'check_name_readiness_fast', unexpected)
     export = AsyncMock(return_value={'job_id': None})
-    monkeypatch.setattr('server.api.export.start_export_game', export)
+    monkeypatch.setattr('server.tasks.export.start_export_game', export)
     rt = Mock()
     rt.db.db_path = tmp_path / 'project.db'
     wait = AsyncMock(return_value={'state': 'deferred'} if pending else None)
