@@ -18,3 +18,4 @@
 - 后端从根目录运行 uv run python -m pytest -q。局部开发可指定测试文件。例：修改翻译失败处理，先运行 tests/test_translation_retry.py、tests/test_ai_audit_regressions.py 和对应的新回归，再验证完整套件。
 - 变更接口同时运行前端测试与构建。打包改动检查普通和深度健康端点、首次启动、重启和日志路径。
 - 列明变更范围、执行的命令、通过、失败、跳过与未运行项，附回退方法。模拟服务结果不能代替真实计费和平台实测。
+- 分阶段验证、模拟环境、平台实测范围和回退步骤见 docs/工程验收.md。列表页行为检查在前端构建后从根目录执行 uv run python scripts/smoke.py --layout。
