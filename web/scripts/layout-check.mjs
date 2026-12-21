@@ -21,6 +21,23 @@ const channelArg = args.find((a) => a.startsWith('--channel='))
 const channel = channelArg ? channelArg.split('=')[1] : (process.platform === 'win32' ? 'msedge' : '')
 
 // 有列表的四个页面；/names 用 DataTable 内置分页，其余用 .rt-page-pager
+// 仅对隔离样本校验。每个页面等待其独有的控件、数据或空状态。
+const ROUTES = {
+  '/projects': '重命名',
+  '/overview': '最近任务',
+  '/settings': '已激活',
+  '/paths': '数据目录',
+  '/fonts': '添加字体',
+  '/font-config': '默认替换字体',
+  '/schedule': '还没有定时任务',
+  '/backups': '没有符合条件的原游戏备份',
+  '/mcp-access': '启用',
+  '/prompts': '全部恢复默认',
+  '/sponsor': '请作者喝杯奶茶',
+  '/export': '开始导出',
+  '/story-graph': '尚未构建剧情图',
+  '/relations': '尚未生成人物关系图谱',
+}
 const PAGES = ['/strings', '/dialogue', '/glossary', '/names']
 // 1707×900 ≈ 2560×1380 最大化（150% 缩放）；1280×800 常见窗口；1100×700 = run.py 的 min_size
 const VIEWPORTS = [
@@ -66,7 +83,24 @@ function measure() {
   })
 }
 
-// 仅在 smoke.py 的合成项目上验证两次模型调用，不对已有数据执行清理。
+// 仅在 smoke.py 的合成项目上修改译文，每个主题使用独立的行。
+async function checkDialogueEdit(page, theme) {
+  const text = '校对样本-' + theme
+  const original = theme === 'light' ? 'Welcome 1' : 'Welcome 2'
+  const row = page.locator('tbody tr').filter({ has: page.getByText(original, { exact: true }) })
+  await row.getByText('（点击输入译文）', { exact: true }).click()
+  const modal = page.locator('.n-modal')
+  await modal.locator('textarea').first().fill(text)
+  await modal.getByRole('button', { name: '保存', exact: true }).click()
+  await row.getByText(text, { exact: true }).waitFor()
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await row.getByText(text, { exact: true }).click()
+  await modal.locator('textarea').first().fill('不应保存')
+  await modal.getByRole('button', { name: '取消', exact: true }).click()
+  await modal.waitFor({ state: 'hidden' })
+  await row.getByText(text, { exact: true }).waitFor()
+}
+
 async function checkDiagnostics(page) {
   page.setDefaultTimeout(8000)
   await page.goto(base + '/diagnostics', { waitUntil: 'domcontentloaded' })
@@ -95,6 +129,15 @@ const scenarios = themes.flatMap(theme => VIEWPORTS.map(vp => ({ theme, vp })))
 for (const { theme, vp } of scenarios) {
   const ctx = await browser.newContext({ viewport: vp, colorScheme: theme })
   const page = await ctx.newPage()
+  const errors = []
+  if (args.includes('--fixture')) {
+    await ctx.route('**/*', (route) => new URL(route.request().url()).origin === new URL(base).origin
+      ? route.continue() : route.abort())
+    page.on('pageerror', (error) => errors.push(error.name + ' ' + new URL(page.url()).pathname))
+    page.on('response', (response) => {
+      if (response.status() >= 500) errors.push(response.status() + ' ' + new URL(response.url()).pathname)
+    })
+  }
   for (const path of PAGES) {
     const label = `${path} @ ${vp.width}×${vp.height} ${theme}`
     try {
@@ -144,6 +187,17 @@ for (const { theme, vp } of scenarios) {
         await page.locator('.n-modal').getByRole('button', { name: '取消' }).click()
         await form.waitFor({ state: 'hidden' })
       }
+      if (args.includes('--fixture') && vp.width === 1280) {
+        if (path === '/dialogue') await checkDialogueEdit(page, theme)
+        const empty = { '/strings': '暂无文本', '/dialogue': '暂无文本', '/names': '暂无人名', '/glossary': '暂无术语' }
+        const search = page.locator('.list-search input')
+        await search.fill('rt-missing-fixture')
+        await search.press('Enter')
+        await page.getByText(empty[path], { exact: true }).waitFor({ timeout: 5000 })
+        await search.fill('')
+        await search.press('Enter')
+        await page.locator('.n-data-table-tbody .n-data-table-tr').first().waitFor({ timeout: 5000 })
+      }
       if (problems.length) {
         failed++
         console.log(`✗ ${label}（${m.rows} 行）：${problems.join('；')}`)
@@ -163,6 +217,22 @@ for (const { theme, vp } of scenarios) {
       failed++
       console.log('✗ 诊断与日志设置', theme, e.message.split('\n').slice(0, 4).join(' '))
     }
+    for (const [path, text] of Object.entries(ROUTES)) {
+      try {
+        await page.goto(base + path, { waitUntil: 'domcontentloaded', timeout: 15000 })
+        await page.getByText(text, { exact: true }).first().waitFor({ timeout: 8000 })
+        if (new URL(page.url()).pathname !== path) throw new Error('路由意外跳转')
+        if (await page.locator('html').getAttribute('data-theme') !== theme) throw new Error('主题未生效')
+        console.log('✓', path, theme)
+      } catch (e) {
+        failed++
+        console.log('✗', path, theme, e.message.split('\n').slice(0, 3).join(' '))
+      }
+    }
+  }
+  if (errors.length) {
+    failed++
+    console.log('✗ 浏览器异常或服务器错误', theme, errors)
   }
   await ctx.close()
 }
