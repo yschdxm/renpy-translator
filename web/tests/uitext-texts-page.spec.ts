@@ -1,0 +1,653 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import {
+  NCheckbox, NConfigProvider, NDataTable, NDialogProvider, NDropdown, NMessageProvider, NRadioGroup,
+} from 'naive-ui'
+import { defineComponent, h } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import TextsPage from '../src/pages/TextsPage.vue'
+import Pager from '../src/components/Pager.vue'
+import { useSessionStore } from '../src/stores/session'
+
+vi.mock('../src/components/PageHeader.vue', () => ({
+  default: defineComponent({
+    name: 'PageHeader',
+    props: { title: { type: String, default: '' } },
+    template: '<header>{{ title }}</header>',
+  }),
+}))
+
+vi.mock('../src/components/EmbeddedWorkspace.vue', () => ({
+  default: defineComponent({
+    name: 'EmbeddedWorkspace',
+    props: { initialTab: { type: String, default: undefined } },
+    emits: ['close', 'changed'],
+    template: '<div data-test="embedded-workspace" :data-tab="initialTab || \'\'"><button data-test="embedded-close" @click="$emit(\'close\')">close</button><button data-test="embedded-changed" @click="$emit(\'changed\')">changed</button></div>',
+  }),
+}))
+
+vi.mock('../src/components/ProjectLanguagePanel.vue', () => ({
+  default: defineComponent({
+    name: 'ProjectLanguagePanel',
+    props: { focusRow: { type: Object, required: true } },
+    emits: ['changed'],
+    template: '<div data-test="language-panel">{{ focusRow.original }}<button data-test="lang-changed" @click="$emit(\'changed\')">changed</button></div>',
+  }),
+}))
+
+vi.mock('../src/composables/usePageScroll', () => ({ usePageScroll: vi.fn() }))
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+interface TextRow {
+  id: number
+  character?: string
+  original_text: string
+  translated_text: string
+  file_path?: string
+  line_number?: number
+  label?: string
+}
+
+function makeRows(): TextRow[] {
+  return [
+    { id: 1, character: 'a', original_text: 'Hello world', translated_text: '你好世界', file_path: 'script.rpy', line_number: 10, label: 'start' },
+    { id: 2, character: '', original_text: 'A very long narration line for testing truncation', translated_text: '' },
+  ]
+}
+
+function defaultFetchHandler(overrides?: (url: string, init?: RequestInit) => Response | Promise<Response> | undefined) {
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const custom = overrides?.(url, init)
+    if (custom) return custom
+    if (url.startsWith('/api/current/texts/dialogue/failed-batches/count')
+      || url.startsWith('/api/current/texts/ui/failed-batches/count')) {
+      return jsonResponse({ count: 0 })
+    }
+    if (url.startsWith('/api/current/texts/dialogue/characters')) {
+      return jsonResponse({ characters: ['a', 'b'], variable_map: { a: 'Alice' } })
+    }
+    if (url.startsWith('/api/current/translate-options')) {
+      return jsonResponse({
+        preset: 'deep',
+        flags: {
+          term_extract: true, glossary: true, names: true, style_guide: true,
+          character_profile: 'full', context: true,
+        },
+        context_lines: 3,
+      })
+    }
+    if (url.startsWith('/api/current/texts/dialogue?') || url.startsWith('/api/current/texts/ui?')) {
+      return jsonResponse({ rows: makeRows(), total: 2 })
+    }
+    if (url === '/api/session') {
+      return jsonResponse({
+        current_project: 'demo',
+        has_translator: true,
+        stats: { dialogue: { total: 2, translated: 1, untranslated: 1 } },
+        project_version: '1',
+        project_update_needed: false,
+      })
+    }
+    return jsonResponse({})
+  }
+}
+
+async function mountTextsPage(
+  contentType: 'ui' | 'dialogue',
+  options: { hasTranslator?: boolean; route?: string; withKeepAlive?: boolean } = {},
+) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const session = useSessionStore()
+  session.currentProject = 'demo'
+  session.hasTranslator = options.hasTranslator ?? true
+  session.stats = {
+    dialogue: { total: 2, translated: 1, untranslated: 1 },
+    ui: { total: 2, translated: 1, untranslated: 1 },
+  }
+
+  const UiRoutePage = defineComponent({ name: 'UiRoutePage', render: () => h(TextsPage, { contentType: 'ui' }) })
+  const DialogueRoutePage = defineComponent({ name: 'DialogueRoutePage', render: () => h(TextsPage, { contentType: 'dialogue' }) })
+  const EmptyPage = defineComponent({ template: '<div data-test="other-page">other</div>' })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/strings', component: UiRoutePage },
+      { path: '/dialogue', component: DialogueRoutePage },
+      { path: '/settings', component: EmptyPage },
+      { path: '/export', component: EmptyPage },
+      { path: '/other', component: EmptyPage },
+    ],
+  })
+  await router.push(options.route ?? (contentType === 'dialogue' ? '/dialogue' : '/strings'))
+  await router.isReady()
+
+  const CachedRoutes = defineComponent({
+    template: '<router-view v-slot="{ Component }"><keep-alive><component :is="Component" /></keep-alive></router-view>',
+  })
+  const Host = defineComponent({
+    setup() {
+      if (options.withKeepAlive) {
+        return () => h(NConfigProvider, null, () =>
+          h(NMessageProvider, null, () =>
+            h(NDialogProvider, null, () =>
+              h(CachedRoutes))))
+      }
+      return () => h(NConfigProvider, null, () =>
+        h(NMessageProvider, null, () =>
+          h(NDialogProvider, null, () => h(TextsPage, { contentType }))))
+    },
+  })
+
+  const wrapper = mount(Host, {
+    attachTo: document.body,
+    global: { plugins: [pinia, router] },
+  })
+  await flushPromises()
+  return { wrapper, router, session, pinia }
+}
+
+function findButton(text: string): HTMLButtonElement | undefined {
+  return Array.from(document.body.querySelectorAll('button'))
+    .find(el => el.textContent?.trim() === text) as HTMLButtonElement | undefined
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
+})
+
+describe('TextsPage 列表、筛选、排序与分页', () => {
+  it('对话模式加载角色列表（含 variable_map 与旁白兜底）并忽略过期搜索响应', async () => {
+    let resolveFirst!: (r: Response) => void
+    let listCall = 0
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url) => {
+      if (url.startsWith('/api/current/texts/dialogue?')) {
+        listCall++
+        if (listCall === 1) {
+          return new Promise<Response>(res => { resolveFirst = res }) as unknown as Response
+        }
+        return jsonResponse({
+          rows: [{ id: 9, character: '', original_text: 'Fresh line', translated_text: '新台词' }],
+          total: 1,
+        })
+      }
+      return undefined
+    }))
+
+    const { wrapper } = await mountTextsPage('dialogue')
+    try {
+      // 字符映射已加载
+      const charCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/characters'))
+      expect(charCall).toBeTruthy()
+      const page = wrapper.findComponent(TextsPage)
+      expect(page.vm).toBeTruthy()
+
+      // 通过搜索输入回车立即触发第二次请求，旧请求随后返回应被丢弃
+      const searchInput = wrapper.get('.list-search input')
+      await searchInput.setValue('Fresh')
+      await searchInput.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('Fresh line')
+      expect(wrapper.text()).toContain('旁白')
+
+      resolveFirst(jsonResponse({
+        rows: [{ id: 1, character: 'a', original_text: 'Stale line', translated_text: '过期台词' }],
+        total: 1,
+      }))
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('Fresh line')
+      expect(wrapper.text()).not.toContain('Stale line')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('UI 模式加载失败提示错误，失败批次计数接口失败不阻断页面，搜索防抖 300ms 触发', async () => {
+    vi.useFakeTimers()
+    let listCall = 0
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url) => {
+      if (url.startsWith('/api/current/texts/ui?')) {
+        listCall++
+        if (listCall === 1) {
+          return jsonResponse({ error: { code: 'DB_ERR', message: '查询文本失败', detail: '' } }, 500)
+        }
+        return jsonResponse({ rows: [], total: 0 })
+      }
+      if (url.startsWith('/api/current/texts/ui/failed-batches/count')) {
+        return jsonResponse({}, 500)
+      }
+      return undefined
+    }))
+
+    const { wrapper } = await mountTextsPage('ui')
+    try {
+      expect(document.body.textContent).toContain('查询文本失败')
+
+      const searchInput = wrapper.get('.list-search input')
+      await searchInput.setValue('Menu')
+      expect(listCall).toBe(1)
+
+      vi.advanceTimersByTime(300)
+      await flushPromises()
+      expect(listCall).toBe(2)
+      const secondUrl = String(fetchMock.mock.calls.filter(([u]) => String(u).startsWith('/api/current/texts/ui?'))[1][0])
+      expect(secondUrl).toContain('search=Menu')
+      expect(wrapper.text()).toContain('暂无文本')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('切换状态筛选、排序与分页更新请求参数', async () => {
+    const requestedUrls: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url) => {
+      if (url.startsWith('/api/current/texts/dialogue?')) {
+        requestedUrls.push(url)
+        return jsonResponse({ rows: makeRows(), total: 120 })
+      }
+      return undefined
+    }))
+
+    const { wrapper } = await mountTextsPage('dialogue')
+    try {
+      // 状态筛选
+      const radioGroup = wrapper.findComponent(NRadioGroup)
+      radioGroup.vm.$emit('update:value', 'untranslated')
+      await flushPromises()
+      expect(requestedUrls.at(-1)).toContain('filter_mode=untranslated')
+      expect(requestedUrls.at(-1)).toContain('page=0')
+
+      // 服务端排序：升序 -> 降序 -> 取消
+      const table = wrapper.findComponent(NDataTable)
+      table.vm.$emit('update:sorter', { columnKey: 'original_text', order: 'ascend' })
+      await flushPromises()
+      expect(requestedUrls.at(-1)).toContain('sort_by=original_text')
+      expect(requestedUrls.at(-1)).toContain('sort_order=asc')
+
+      table.vm.$emit('update:sorter', { columnKey: 'character', order: 'descend' })
+      await flushPromises()
+      expect(requestedUrls.at(-1)).toContain('sort_by=character')
+      expect(requestedUrls.at(-1)).toContain('sort_order=desc')
+
+      table.vm.$emit('update:sorter', null)
+      await flushPromises()
+      expect(requestedUrls.at(-1)).toContain('sort_by=')
+
+      // 分页条切页和改每页大小
+      const pager = wrapper.findComponent(Pager)
+      pager.vm.$emit('update:page', 2)
+      await flushPromises()
+      expect(requestedUrls.at(-1)).toContain('page=1')
+
+      pager.vm.$emit('update:pageSize', 100)
+      await flushPromises()
+      expect(requestedUrls.at(-1)).toContain('page=0')
+      expect(requestedUrls.at(-1)).toContain('size=100')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})
+
+describe('TextsPage 编辑、单行翻译与行内菜单', () => {
+  it('点击译文弹出编辑窗，IME 回车不提交，Ctrl+Enter 保存成功，失败保留草稿', async () => {
+    let failPatch = true
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url === '/api/current/texts/dialogue/1' && init?.method === 'PATCH') {
+        if (failPatch) {
+          return jsonResponse({ error: { code: 'ERR', message: '写入失败', detail: '' } }, 500)
+        }
+        return jsonResponse({ ok: true })
+      }
+      return undefined
+    }))
+
+    const { wrapper } = await mountTextsPage('dialogue')
+    try {
+      // 点击第 1 行译文打开编辑窗
+      const cell = wrapper.findAll('span').find(el => el.text() === '你好世界')!
+      await cell.trigger('click')
+      await flushPromises()
+      expect(document.body.textContent).toContain('编辑译文')
+
+      const textarea = document.body.querySelector('textarea') as HTMLTextAreaElement
+      textarea.value = '新译文'
+      textarea.dispatchEvent(new Event('input'))
+      await flushPromises()
+
+      // IME 组合期间 Ctrl+Enter 不保存
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, isComposing: true, bubbles: true }))
+      await flushPromises()
+      expect(fetchMock.mock.calls.filter(([u]) => u === '/api/current/texts/dialogue/1')).toHaveLength(0)
+
+      // 真实 Ctrl+Enter 保存失败 -> 弹窗保持打开并保留草稿
+      textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }))
+      await flushPromises()
+      expect(document.body.textContent).toContain('写入失败')
+      expect(document.body.textContent).toContain('编辑译文')
+      expect((document.body.querySelector('textarea') as HTMLTextAreaElement).value).toBe('新译文')
+
+      // 再次点击「保存」成功 -> 关闭并提示
+      failPatch = false
+      findButton('保存')!.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain('译文已保存')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('单行 AI 翻译成功刷新会话，失败提示错误；无模型时禁用按钮', async () => {
+    let failTranslate = false
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url === '/api/current/texts/dialogue/2/translate' && init?.method === 'POST') {
+        if (failTranslate) {
+          return jsonResponse({ error: { code: 'API_ERR', message: '配额不足', detail: '' } }, 429)
+        }
+        return jsonResponse({ translated_text: '长旁白译文' })
+      }
+      return undefined
+    }))
+
+    const { wrapper } = await mountTextsPage('dialogue')
+    try {
+      const buttons = wrapper.findAll('tbody button').filter(b => b.text().trim() === 'AI翻译')
+      expect(buttons).toHaveLength(2)
+
+      await buttons[1].trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('长旁白译文')
+      expect(fetchMock.mock.calls.some(([u]) => u === '/api/session')).toBe(true)
+
+      failTranslate = true
+      await buttons[1].trigger('click')
+      await flushPromises()
+      expect(document.body.textContent).toContain('配额不足')
+    } finally {
+      wrapper.unmount()
+    }
+
+    const noModel = await mountTextsPage('dialogue', { hasTranslator: false })
+    try {
+      const btn = noModel.wrapper.findAll('tbody button').find(b => b.text().trim() === 'AI翻译')!
+      expect(btn.attributes('disabled')).toBeDefined()
+    } finally {
+      noModel.wrapper.unmount()
+    }
+  })
+
+  it('行内更多菜单支持查看上下文、语言详情弹窗与确认清空译文', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url === '/api/current/texts/dialogue/1/context?n=5') {
+        return jsonResponse({
+          before: [{ id: 0, character: '', original_text: 'Prev', translated_text: '前文' }],
+          after: [{ id: 2, character: 'b', original_text: 'Next', translated_text: '' }],
+        })
+      }
+      if (url === '/api/current/texts/dialogue/1' && init?.method === 'PATCH') {
+        return jsonResponse({ ok: true })
+      }
+      return undefined
+    }))
+
+    const { wrapper } = await mountTextsPage('dialogue')
+    try {
+      // 找到第一行操作列的 NDropdown
+      const rowDropdowns = wrapper.findAll('tbody').map(t => t.findAllComponents(NDropdown))[0]
+      // 打开上下文
+      rowDropdowns[0].vm.$emit('select', 'context')
+      await flushPromises()
+      expect(document.body.textContent).toContain('Prev')
+      expect(document.body.textContent).toContain('→ 前文')
+      expect(document.body.textContent).toContain('Next')
+      // 关闭上下文弹窗
+      const closeIcons = document.body.querySelectorAll('.n-base-close')
+      ;(closeIcons[closeIcons.length - 1] as HTMLElement)?.click()
+      await flushPromises()
+
+      // 打开语言详情弹窗并触发 changed
+      rowDropdowns[0].vm.$emit('select', 'language')
+      await flushPromises()
+      expect(document.body.textContent).toContain('本行语言详情')
+      const langChanged = document.body.querySelector('[data-test="lang-changed"]') as HTMLButtonElement
+      langChanged.click()
+      await flushPromises()
+      const langClose = document.body.querySelectorAll('.n-base-close')
+      ;(langClose[langClose.length - 1] as HTMLElement)?.click()
+      await flushPromises()
+
+      // 清空译文 -> 确认框点击「清空」
+      rowDropdowns[0].vm.$emit('select', 'clear')
+      await flushPromises()
+      expect(document.body.textContent).toContain('确定清空')
+      findButton('清空')!.click()
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/current/texts/dialogue/1',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: JSON.stringify({ translated_text: '' }),
+        }),
+      )
+      expect(document.body.textContent).toContain('译文已清空')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('查看上下文失败与清空译文失败均提示错误', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url.includes('/context?n=5')) {
+        return jsonResponse({ error: { code: 'ERR', message: '无法读取上下文', detail: '' } }, 500)
+      }
+      if (url === '/api/current/texts/dialogue/1' && init?.method === 'PATCH') {
+        return jsonResponse({ error: { code: 'ERR', message: '清空失败', detail: '' } }, 500)
+      }
+      return undefined
+    }))
+
+    const { wrapper } = await mountTextsPage('dialogue')
+    try {
+      const dd = wrapper.findAll('tbody')[0].findAllComponents(NDropdown)[0]
+      dd.vm.$emit('select', 'context')
+      await flushPromises()
+      expect(document.body.textContent).toContain('无法读取上下文')
+
+      dd.vm.$emit('select', 'clear')
+      await flushPromises()
+      findButton('清空')!.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain('清空失败')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})
+
+describe('TextsPage 多选与 keep-alive 路由联动', () => {
+  it('支持单行勾选、本页全选、全选筛选结果、Esc 清除与批量清空所选译文', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url.startsWith('/api/current/texts/dialogue/ids?')) {
+        return jsonResponse({ ids: [1, 2, 99] })
+      }
+      if (url === '/api/current/texts/dialogue/clear' && init?.method === 'POST') {
+        return jsonResponse({ cleared: 3 })
+      }
+      return undefined
+    }))
+
+    const { wrapper } = await mountTextsPage('dialogue', { withKeepAlive: true })
+    try {
+      // 勾选第一行 -> 进入选区态，隐藏行内按钮
+      const checkboxes = wrapper.findAllComponents(NCheckbox)
+      // checkboxes[0] 是表头全选，[1] 是第一行
+      checkboxes[1].vm.$emit('update:checked', true)
+      await flushPromises()
+      expect(wrapper.text()).toContain('已选 1 条（跨页）')
+      expect(wrapper.findAll('tbody button').filter(b => b.text().trim() === 'AI翻译')).toHaveLength(0)
+
+      // 编辑弹窗打开时按 Esc 不得清除选区
+      await wrapper.findAll('span').find(el => el.text() === '你好世界')!.trigger('click')
+      await flushPromises()
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await flushPromises()
+      expect(wrapper.text()).toContain('已选 1 条（跨页）')
+      findButton('取消')!.click()
+      await flushPromises()
+
+      // 无弹窗时 Esc 清除选区
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await flushPromises()
+      expect(wrapper.text()).not.toContain('已选 1 条（跨页）')
+
+      // 表头下拉选择「全选筛选结果」（按 options 精准定位，直接触发 onSelect）
+      const headerDropdown = wrapper.findComponent(NDataTable).findAllComponents(NDropdown)
+        .find(d => (d.props('options') as Array<{ key?: string }> | undefined)?.some(o => o.key === 'filtered'))!
+      ;(headerDropdown.props('onSelect') as (key: string) => void)('filtered')
+      await flushPromises()
+      await flushPromises()
+      expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/ids?'))).toBe(true)
+      await vi.waitFor(() => expect(wrapper.text()).toContain('已选 3 条（跨页）'))
+      expect(document.body.textContent).toContain('已选中 3 条')
+
+      // 批量清空所选译文
+      findButton('清空所选译文')!.click()
+      await flushPromises()
+      const confirmBtn = Array.from(document.body.querySelectorAll('.n-popconfirm__action button'))
+        .pop() as HTMLButtonElement
+      confirmBtn.click()
+      await flushPromises()
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/current/texts/dialogue/clear',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ ids: [1, 2, 99] }),
+        }),
+      )
+      expect(document.body.textContent).toContain('已清空 3 条译文')
+
+      // 表头下拉本页全选 & 清除
+      ;(headerDropdown.props('onSelect') as (key: string) => void)('page')
+      await flushPromises()
+      expect(wrapper.text()).toContain('已选 2 条（跨页）')
+      ;(headerDropdown.props('onSelect') as (key: string) => void)('clear')
+      await flushPromises()
+      expect(wrapper.text()).not.toContain('已选 2 条（跨页）')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('带 review=risk 路由进入字符串页自动打开内嵌文本审查并清理 query，失活后关闭', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler())
+    const { wrapper, router } = await mountTextsPage('ui', {
+      route: '/strings?review=risk',
+      withKeepAlive: true,
+    })
+    try {
+      const embedded = wrapper.find('[data-test="embedded-workspace"]')
+      expect(embedded.exists()).toBe(true)
+      expect(embedded.attributes('data-tab')).toBe('risk')
+      expect(router.currentRoute.value.fullPath).toBe('/strings')
+
+      // 切走失活后关闭内嵌审查弹窗
+      await router.push('/other')
+      await flushPromises()
+      expect(wrapper.find('[data-test="embedded-workspace"]').exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})
+
+it.each(['filter', 'manual'])('全选请求进行中 %s 改变后不允许旧结果覆盖当前选区', async action => {
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler(url =>
+    url.includes('/dialogue/ids?') ? pending : undefined))
+  const { wrapper } = await mountTextsPage('dialogue')
+  try {
+    const menu = wrapper.getComponent(NDataTable).findAllComponents(NDropdown)
+      .find(d => (d.props('options') as Array<{ key: string }>).some(o => o.key === 'filtered'))!
+    menu.vm.$emit('select', 'filtered')
+    if (action === 'filter') {
+      await wrapper.get('.list-search input').setValue('different')
+      await wrapper.get('.list-search input').trigger('keydown', { key: 'Enter' })
+    } else {
+      wrapper.findAllComponents(NCheckbox)[1].vm.$emit('update:checked', true)
+    }
+    await flushPromises()
+    finish(jsonResponse({ ids: [1, 2, 99] }))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('已选 3 条')
+    expect(wrapper.text().includes('已选 1 条')).toBe(action === 'manual')
+    expect(document.body.textContent).not.toContain('已选中 3 条')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('清空只发送确认时的选区，返回时保留之后手选的另一行', async () => {
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler(url =>
+    url.endsWith('/dialogue/clear') ? pending : undefined))
+  const { wrapper } = await mountTextsPage('dialogue')
+  try {
+    const check = async (row: number, value: boolean) => {
+      wrapper.findAllComponents(NCheckbox)[row].vm.$emit('update:checked', value)
+      await flushPromises()
+    }
+    await check(0, true)
+    await check(0, false)
+    expect(wrapper.text()).not.toContain('已选 2 条')
+    await check(1, true)
+    findButton('清空所选译文')!.click()
+    await flushPromises()
+    const buttons = document.body.querySelectorAll<HTMLButtonElement>('.n-popconfirm__action button')
+    buttons[buttons.length - 1].click()
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith('/api/current/texts/dialogue/clear',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ ids: [1] }) }))
+    await check(1, false)
+    await check(2, true)
+    finish(jsonResponse({ cleared: 1 }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('已选 1 条')
+    expect(wrapper.findAllComponents(NCheckbox)[2].props('checked')).toBe(true)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it.each([false, true])('全选请求返回错误时只显示当前操作的失败提示，旧请求已失效 %s', async obsolete => {
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>(resolve => { finish = resolve })
+  vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler(url =>
+    url.includes('/dialogue/ids?') ? pending : undefined))
+  const { wrapper } = await mountTextsPage('dialogue')
+  try {
+    const menu = wrapper.getComponent(NDataTable).findAllComponents(NDropdown)
+      .find(d => (d.props('options') as Array<{ key: string }>).some(o => o.key === 'filtered'))!
+    menu.vm.$emit('select', 'filtered')
+    if (obsolete) wrapper.findAllComponents(NCheckbox)[2].vm.$emit('update:checked', true)
+    finish(jsonResponse({ error: { code: 'BUSY', message: '选区读取失败' } }, 409))
+    await flushPromises()
+    expect(document.body.textContent?.includes('选区读取失败')).toBe(!obsolete)
+    expect(wrapper.text().includes('已选 1 条')).toBe(obsolete)
+  } finally {
+    wrapper.unmount()
+  }
+})

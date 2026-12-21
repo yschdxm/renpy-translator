@@ -68,6 +68,7 @@ const isDialogue = computed(() => props.contentType === 'dialogue')
 const title = computed(() => (isDialogue.value ? '对话翻译' : '字符串翻译'))
 let loadVersion = 0
 onUnmounted(() => {
+  selectionVersion++
   loadVersion++
   window.removeEventListener('keydown', onGlobalKeydown)
   window.clearTimeout(searchTimer)
@@ -176,10 +177,13 @@ async function clearText(row: Row) {
 }
 
 // ---- 多选清空：勾选跨页保持，可全选筛选结果 / 本页全选 / 逐行手选 ----
+// 只允许最近一次选择操作写回当前筛选范围。
+let selectionVersion = 0
 const selectedIds = ref<number[]>([])
 const selectedSet = computed(() => new Set(selectedIds.value))
 
 function toggleRow(id: number, v: boolean) {
+  selectionVersion++
   const s = new Set(selectedIds.value)
   if (v) s.add(id)
   else s.delete(id)
@@ -192,6 +196,7 @@ const pageIndeterminate = computed(() =>
   !pageChecked.value && rows.value.some((r) => selectedSet.value.has(r.id)))
 
 function togglePage(v: boolean) {
+  selectionVersion++
   const s = new Set(selectedIds.value)
   for (const r of rows.value) {
     if (v) s.add(r.id)
@@ -201,6 +206,7 @@ function togglePage(v: boolean) {
 }
 
 async function selectAllFiltered() {
+  const version = ++selectionVersion
   try {
     const params = new URLSearchParams({
       filter_mode: query.filter_mode, search: query.search,
@@ -208,21 +214,23 @@ async function selectAllFiltered() {
     })
     const data = await api.get<{ ids: number[] }>(
       `/api/current/texts/${props.contentType}/ids?${params}`)
+    if (version !== selectionVersion) return
     selectedIds.value = data.ids
     toastOk(message, `已选中 ${data.ids.length} 条（全部筛选结果，含未显示页）`)
   } catch (e) {
-    toastError(message, e)
+    if (version === selectionVersion) toastError(message, e)
   }
 }
 
 async function clearSelected() {
   if (!selectedIds.value.length) return
+  const version = ++selectionVersion
   try {
     const data = await api.post<{ cleared: number }>(
       `/api/current/texts/${props.contentType}/clear`,
       { ids: selectedIds.value })
     toastOk(message, `已清空 ${data.cleared} 条译文`)
-    selectedIds.value = []
+    if (version === selectionVersion) resetSelection()
     await load()
   } catch (e) {
     toastError(message, e)
@@ -230,13 +238,14 @@ async function clearSelected() {
 }
 
 function resetSelection() {
+  selectionVersion++
   selectedIds.value = []
 }
 
 function submitSearch() {
   window.clearTimeout(searchTimer)
   query.page = 0
-  selectedIds.value = []  // 搜索范围变了，旧选择作废
+  resetSelection()  // 搜索范围变了，旧选择作废
   void load()
 }
 
@@ -598,6 +607,7 @@ function onGlobalKeydown(e: KeyboardEvent) {
 // 搜索防抖（输入即搜，替代独立搜索按钮）
 let searchTimer: number | undefined
 watch(() => query.search, () => {
+  selectionVersion++
   window.clearTimeout(searchTimer)
   searchTimer = window.setTimeout(() => {
     query.page = 0
@@ -804,6 +814,7 @@ onActivated(() => {
   void loadTranslateOptions()
 })
 onDeactivated(() => {
+  selectionVersion++
   embeddedDialogVisible.value = false
   languageRow.value = null
   window.removeEventListener('keydown', onGlobalKeydown)
@@ -813,7 +824,7 @@ usePageScroll(load)
 
 watch(() => [query.filter_mode, query.character], () => {
   query.page = 0
-  selectedIds.value = []  // 筛选范围变了，旧选择作废
+  resetSelection()  // 筛选范围变了，旧选择作废
   load()
 })
 </script>
