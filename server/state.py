@@ -128,7 +128,7 @@ class AppState:
         self._load_global_prompts()
         self.project_manager = ProjectManager()
         self.sdk_manager = SDKManager()
-        self.logger = TranslationLogger()
+        self.logger = TranslationLogger(root=self.root)
         self.log_buffer = deque(maxlen=500)
         handler = _RingBufferHandler(self.log_buffer)
         handler.setFormatter(logging.Formatter())
@@ -790,6 +790,7 @@ class AppState:
         from config_manager import ConfigManager
         from project_manager import ProjectManager
         self.root = new_home
+        self.logger.relocate(new_home)
         self.app_db = AppDatabase(new_home / 'data' / 'app.db')
         # JobRegistry 内部缓存了 app_db 引用，重建后需同步刷新
         self.jobs.app_db = self.app_db

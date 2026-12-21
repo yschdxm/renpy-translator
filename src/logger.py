@@ -1,7 +1,7 @@
 """统一日志系统
 
 日志级别定义：
-    DEBUG    - 翻译 API 请求/响应详情、解析中间结果
+    DEBUG    - 请求元数据、解析阶段
     INFO     - 翻译完成、项目保存、导出进度
     WARNING  - 翻译失败重试、缺失配置
     ERROR    - API 调用失败、文件读写错误
@@ -10,6 +10,75 @@
 import logging
 import sys
 from logging.handlers import RotatingFileHandler
+
+
+import json
+import re
+import traceback
+import uuid
+from collections import deque
+from contextvars import ContextVar
+from pathlib import Path
+
+from rt_home import home, log_directories
+
+_trace = ContextVar('diagnostic_trace', default=None)
+
+
+def begin_trace(trace_id=None):
+    return _trace.set((trace_id or uuid.uuid4().hex[:12], deque(maxlen=16)))
+
+
+def end_trace(token):
+    _trace.reset(token)
+
+
+def trace_id():
+    current = _trace.get()
+    return current[0] if current else ''
+
+
+_AUTH = re.compile(r'(?i)(?:bearer\s+|sk-)[\w.+=/-]+')
+_FIELD = re.compile(r"(?i)([\"']?(?:api[_-]?key|access_token|authorization|password|secret|x-api-key|cookie)[\"']?\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s&,;]+)")
+
+
+def redact(text):
+    return _FIELD.sub(r'\1[已过滤]', _AUTH.sub('[已过滤]', str(text)))
+
+
+class _TraceFilter(logging.Filter):
+    def filter(self, record):
+        record.msg = redact(record.getMessage())
+        record.args = ()
+        current = _trace.get()
+        record.trace_id = trace_id() or getattr(record, 'error_id', '') or uuid.uuid4().hex[:12]
+        record.steps = []
+        if current:
+            if record.levelno < logging.ERROR:
+                current[1].append(record.msg[:240])
+            else:
+                record.steps = list(current[1])
+        return True
+
+
+class _FileFormat(logging.Formatter):
+    def format(self, record):
+        item = dict(time=self.formatTime(record, '%Y-%m-%d %H:%M:%S'), level=record.levelname,
+                    module=record.name, id=record.trace_id, message=record.msg[:4096])
+        if record.steps:
+            item['steps'] = record.steps
+        if record.exc_info and record.exc_info[0]:
+            item['exception'] = record.exc_info[0].__name__
+            item['frames'] = [f'{Path(frame.filename).name}:{frame.lineno}:{frame.name}'
+                              for frame in traceback.extract_tb(record.exc_info[2])[-30:]]
+        return json.dumps(item, ensure_ascii=False)
+
+
+class _LogFile(RotatingFileHandler):
+    failure = ''
+
+    def handleError(self, record):
+        self.failure = type(sys.exc_info()[1]).__name__
 
 
 class TranslationLogger:
@@ -34,60 +103,60 @@ class TranslationLogger:
     FILE_MAX_BYTES = 5 * 1024 * 1024  # 5MB
     FILE_BACKUP_COUNT = 3
 
-    def __init__(self, level: int = logging.DEBUG):
-        # 主日志器
-        self._logger = logging.getLogger("renpy_translator")
+    def __init__(self, level: int = logging.DEBUG, *, root=None, production=None):
+        self.production = bool(getattr(sys, 'frozen', False)) if production is None else production
+        self.verbose = not self.production
+        self._logger = logging.getLogger('renpy_translator')
+        self._logger.propagate = False
         self._logger.setLevel(level)
-        # 重复实例化时先关掉旧 handler（文件句柄不释放会导致轮转失败）
-        for h in self._logger.handlers[:]:
-            self._logger.removeHandler(h)
+        for handler in self._logger.handlers[:]:
+            self._logger.removeHandler(handler)
+            handler.close()
+        # 先记录并脱敏内存上下文，再按环境决定是否输出到控制台。
+        context = logging.StreamHandler(sys.stdout)
+        context.addFilter(_TraceFilter())
+        if self.production:
+            context.addFilter(lambda record: False)
+        context.setFormatter(logging.Formatter(self.FORMAT, self.DATE_FORMAT))
+        self._logger.addHandler(context)
+        self.file_handler = None
+        self.relocate(root or home())
+
+    def relocate(self, root):
+        if self.file_handler:
+            self._logger.removeHandler(self.file_handler)
+            self.file_handler.close()
+        self.file_handler = None
+        self.path_error = ''
+        for directory in log_directories(root):
             try:
-                h.close()
-            except Exception:
-                pass
+                directory.mkdir(parents=True, exist_ok=True)
+                handler = _LogFile(directory / 'app.log', maxBytes=self.FILE_MAX_BYTES,
+                                   backupCount=self.FILE_BACKUP_COUNT, encoding='utf-8')
+            except OSError as exc:
+                self.path_error = type(exc).__name__
+                continue
+            self.file_handler = handler
+            self.set_verbose(self.verbose)
+            handler.setFormatter(_FileFormat())
+            self._logger.addHandler(handler)
+            break
 
-        # 控制台 handler
-        console_handler = logging.StreamHandler(sys.stdout)
-        console_handler.setLevel(logging.DEBUG)
-        console_handler.setFormatter(logging.Formatter(self.FORMAT, self.DATE_FORMAT))
-        self._logger.addHandler(console_handler)
+    def set_verbose(self, enabled):
+        self.verbose = bool(enabled) or not self.production
+        if self.file_handler:
+            self.file_handler.setLevel(logging.DEBUG if self.verbose else logging.ERROR)
 
-        # 轮转文件 handler（数据根/logs/app.log；目录不可写时静默跳过，
-        # 不影响控制台与 ring buffer）
-        file_handler = self._make_file_handler()
-        if file_handler is not None:
-            self._logger.addHandler(file_handler)
+    def status(self):
+        handler = self.file_handler
+        return dict(production=self.production, verbose=self.verbose,
+                    path=str(Path(handler.baseFilename).parent) if handler else '',
+                    warning=(handler.failure if handler else '') or self.path_error)
 
-        # 独立的面板日志器缓存
-        self._panel_loggers: dict[str, logging.Logger] = {}
-
-    def _make_file_handler(self):
-        """构建轮转文件 handler；数据根解析/目录创建失败时返回 None"""
-        try:
-            from rt_home import home
-            log_dir = home() / 'logs'
-            log_dir.mkdir(parents=True, exist_ok=True)
-            handler = RotatingFileHandler(
-                log_dir / 'app.log', maxBytes=self.FILE_MAX_BYTES,
-                backupCount=self.FILE_BACKUP_COUNT, encoding='utf-8')
-            handler.setLevel(logging.DEBUG)
-            handler.setFormatter(
-                logging.Formatter(self.FILE_FORMAT, self.FILE_DATE_FORMAT))
-            return handler
-        except Exception as e:
-            print(f'[日志系统] 文件日志初始化失败（仅控制台输出）: {e}')
-            return None
-
-    def _get_panel_logger(self, panel: str) -> logging.Logger:
-        """获取面板专属日志器"""
-        if panel not in self._panel_loggers:
-            logger = self._logger.getChild(panel)
-            logger.setLevel(logging.DEBUG)
-            self._panel_loggers[panel] = logger
-        return self._panel_loggers[panel]
+    def _get_panel_logger(self, panel: str):
+        return self._logger.getChild(panel)
 
     def set_level(self, level: int):
-        """设置全局日志级别"""
         self._logger.setLevel(level)
 
     # ---- 便捷方法 ----

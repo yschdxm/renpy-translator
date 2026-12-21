@@ -1107,7 +1107,7 @@ class TranslationService:
     async def translate_single(self, item_id: int, content_type: str,
                                 original_text: str, character: str = '') -> bool:
         """翻译单条内容 -> 立即写入 SQLite"""
-        self.logger.info(f"开始翻译: {original_text[:30]}...", panel=content_type)
+        self.logger.info(f"开始翻译条目 #{item_id}", panel=content_type)
 
         async with self._semaphore:
             loop = asyncio.get_event_loop()
@@ -1253,19 +1253,19 @@ class TranslationService:
                     await loop.run_in_executor(None, _save)
 
                     self.logger.info(
-                        f"翻译完成: {original_text[:20]} -> {translated[:20]}",
+                        f"翻译完成 #{item_id}",
                         panel=content_type
                     )
                     return True
                 else:
-                    self.logger.warning(f"翻译返回空结果: {original_text[:30]}", panel=content_type)
+                    self.logger.warning(f"翻译返回空结果 #{item_id}", panel=content_type)
                     return False
 
             except FatalAPIError:
                 # 不可重试的致命错误（认证失败、余额不足等），向上传递以中止批量任务
                 raise
             except Exception as e:
-                self.logger.error(f"翻译失败: {original_text[:30]} - {e}", panel=content_type)
+                self.logger.error(f"翻译失败 #{item_id} - {type(e).__name__}", panel=content_type)
                 return False
 
     async def stop(self):
