@@ -326,7 +326,7 @@ async def schedule_tick(state) -> None:
         elif rt.stop_at is not None and now >= rt.stop_at:
             # 一次性计划在触发时已停用，运行中的任务仍需遵守原来的截止时间。
             try:
-                await state.jobs.cancel(jid)
+                state.jobs.cancel(jid)
             except Exception:
                 continue  # 保留截止时间，下轮重试
             rt.stop_at = None
@@ -340,7 +340,7 @@ async def schedule_tick(state) -> None:
         action = due_action(t, now, last_active)
         if action == 'stop' and t.get('last_job_id'):
             try:
-                await state.jobs.cancel(t['last_job_id'])
+                state.jobs.cancel(t['last_job_id'])
             except Exception:
                 pass
         elif action == 'fire':

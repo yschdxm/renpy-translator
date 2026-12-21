@@ -181,7 +181,7 @@ async def test_once_window_still_stops_after_schedule_disabled(monkeypatch, appd
     monkeypatch.setattr(scheduler, 'datetime', clock)
     task = _task('window', {'start': '09:00', 'end': '10:00'})
     tid = appdb.add_scheduled_task(task)
-    state = SimpleNamespace(app_db=appdb, _scheduled_runtimes={}, jobs=Mock(cancel=AsyncMock()))
+    state = SimpleNamespace(app_db=appdb, _scheduled_runtimes={}, jobs=Mock(cancel=Mock(return_value=True)))
     rt = scheduler.ProjectRuntime(state, 'p', Mock(), None, None)
     state.project_runtime = Mock(return_value=rt)
     launch = AsyncMock(return_value={'job_id': 'j1'})
@@ -192,10 +192,11 @@ async def test_once_window_still_stops_after_schedule_disabled(monkeypatch, appd
     assert not appdb.get_scheduled_task(tid)['enabled']
     clock.now.return_value = datetime(2026, 10, 17, 9, 59)
     await scheduler.schedule_tick(state)
-    state.jobs.cancel.assert_not_awaited()
+    state.jobs.cancel.assert_not_called()
     clock.now.return_value = datetime(2026, 10, 17, 10, 0)
     await scheduler.schedule_tick(state)
-    state.jobs.cancel.assert_awaited_once_with('j1')
+    state.jobs.cancel.assert_called_once_with('j1')
+    assert rt.stop_at is None
     launch.assert_awaited_once()
     get_job.return_value = {'status': 'cancelled'}
     await scheduler.schedule_tick(state)
