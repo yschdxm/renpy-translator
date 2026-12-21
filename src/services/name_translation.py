@@ -384,7 +384,7 @@ class NameTranslationService:
             self.logger.error(f'{label} 翻译+分析失败: {e}', panel='names')
             await self._emit_done(label)
 
-    async def translate_all(self, mode: str = 'both') -> dict:
+    async def translate_all(self, mode: str = 'both', *, todo=None) -> dict:
         """批量处理角色。mode: 'both' 翻译+分析 / 'name' 仅翻译 /
         'analyze' 仅分析。
 
@@ -397,26 +397,27 @@ class NameTranslationService:
         completed_count = 0
         action = {'both': '翻译+分析', 'name': '翻译', 'analyze': '分析'}[mode]
 
-        if mode == 'name':
-            chars_todo = await loop.run_in_executor(
-                None, self.db.get_untranslated_characters)
-            todo = [(c['display_name'], c['variable'] or None, 'name')
-                    for c in chars_todo]
-        else:
-            all_chars = await loop.run_in_executor(None, self.db.get_characters)
-            todo = []
-            for c in all_chars:
-                if c['is_placeholder']:
-                    continue
-                display = (c.get('display_name') or '').strip()
-                named = c.get('keep_original') or bool((c.get('cn_name') or '').strip())
-                if mode == 'both' and display and not named:
-                    # 缺人名：翻译+分析（画像也一并出）
-                    todo.append((c['display_name'], c['variable'] or None,
-                                 'both'))
-                elif not c.get('profile_json'):
-                    # 只缺画像（含无显示名角色）：仅分析，不动人名
-                    todo.append((display, c['variable'] or None, 'analyze'))
+        if todo is None:
+            if mode == 'name':
+                chars_todo = await loop.run_in_executor(
+                    None, self.db.get_untranslated_characters)
+                todo = [(c['display_name'], c['variable'] or None, 'name')
+                        for c in chars_todo]
+            else:
+                all_chars = await loop.run_in_executor(None, self.db.get_characters)
+                todo = []
+                for c in all_chars:
+                    if c['is_placeholder']:
+                        continue
+                    display = (c.get('display_name') or '').strip()
+                    named = c.get('keep_original') or bool((c.get('cn_name') or '').strip())
+                    if mode == 'both' and display and not named:
+                        # 缺人名：翻译+分析（画像也一并出）
+                        todo.append((c['display_name'], c['variable'] or None,
+                                     'both'))
+                    elif not c.get('profile_json'):
+                        # 只缺画像（含无显示名角色）：仅分析，不动人名
+                        todo.append((display, c['variable'] or None, 'analyze'))
 
         total = len(todo)
         if total == 0:

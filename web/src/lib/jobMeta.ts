@@ -56,7 +56,7 @@ export function jobReissue(
 ): ReissueFn | null {
   if (!job?.id || job.payload?.resume_version !== 1 ||
       !['failed', 'interrupted'].includes(job.status || '') ||
-      !/^texts\.translate-(all|page)\.(dialogue|ui)$/.test(kind)) return null
+      !/^(texts\.translate-(all|page)\.(dialogue|ui)|names\.translate-all\.(name|both|analyze))$/.test(kind)) return null
   return () => post(`/api/jobs/${encodeURIComponent(job.id)}/resume`)
 }
 

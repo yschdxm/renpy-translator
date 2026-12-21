@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
-from ..deps import get_state
+from ..deps import get_state, require_project
 from ..errors import ApiError
 from ..jobs import TERMINAL_STATUSES
 from ..state import AppState
@@ -40,6 +40,28 @@ async def answer_job(job_id: str, req: AnswerRequest,
         raise ApiError(409, 'STALE_QUESTION',
                        '问题已过期或任务不在等待输入（请刷新任务状态）')
     return {'ok': True}
+
+
+@router.post('/{job_id}/resume')
+async def resume_job(job_id: str, state: AppState = Depends(require_project)):
+    from ..jobs.scope import remaining
+    from .texts import start_text_rows, _service
+    from .names import start_names_all
+
+    job = state.app_db.get_job(job_id)
+    if not job or job['status'] not in ('failed', 'interrupted'):
+        raise ApiError(409, 'NOT_RESUMABLE', '仅可恢复失败或中断的翻译任务')
+    db = state.db
+    scope = await state.run_sync(state.app_db.job_scope, job_id)
+    rows = await state.db_call(remaining, db, state.current_project, scope)
+    if state.db is not db:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
+    if not rows:
+        return {'job_id': None, 'message': '原范围内没有可重试的未完成条目，已跳过已译或已变更项'}
+    if scope['content'] == 'names':
+        return await start_names_all(state, scope['mode'], rows=rows)
+    _service(state)
+    return await start_text_rows(state, scope['content'], rows, f'重试原任务未完成条目（{len(rows)} 条）')
 
 
 @router.post('/{job_id}/cancel')

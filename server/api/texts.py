@@ -12,6 +12,7 @@ from token_budget import SingleItemOverflowError
 
 from ..deps import require_project
 from ..errors import ApiError
+from ..jobs.scope import capture
 from ..state import AppState
 
 router = APIRouter(prefix='/current', tags=['texts'])
@@ -251,6 +252,13 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
     frozen_svc, frozen_opts, owns_svc = _freeze_job_context(state)
 
     async def body(job):
+        completed_ids: set = set()
+
+        def committed(results):
+            if results and hasattr(job, 'registry'):
+                job.registry.app_db.record_completed(job.id, results.keys())
+            completed_ids.update(results)
+
         service = frozen_svc
         try:
             if content_type == 'dialogue':
@@ -259,7 +267,6 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
             total_items = len(items)
             scope_ids = {it['id'] for it in items}
             remaining = list(items)
-            completed_ids: set = set()
             processed_ids: set = set()
             consecutive_empty = 0
             batch_no = 0
@@ -306,7 +313,7 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                 except (StreamInterruptedError, RetryExhaustedError) as exc:
                     saved_partial = getattr(exc, 'saved_results', None) or {}
                     if saved_partial:
-                        completed_ids.update(saved_partial.keys())
+                        committed(saved_partial)
                         processed_ids.update(it['id'] for it in batch)
                     unstarted = len(remaining) if use_dynamic else sum(map(len, preplanned))
                     stream_interrupted_err = _translation_stop_message(
@@ -314,7 +321,7 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                     job.emit_log(stream_interrupted_err)
                     break
 
-                completed_ids.update(results.keys())
+                committed(results)
                 processed_ids.update(it['id'] for it in batch)
 
                 # 连续整批失败熔断
@@ -375,14 +382,14 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                             service, batch, content_type,
                             stash_on_failure=False, opts=frozen_opts)
                         retry_results.update(got)
-                        completed_ids.update(got.keys())
+                        committed(got)
                     except (FatalAPIError, RequestCancelledError):
                         raise
                     except (StreamInterruptedError, RetryExhaustedError) as exc:
                         saved_partial = getattr(exc, 'saved_results', None) or {}
                         if saved_partial:
                             retry_results.update(saved_partial)
-                            completed_ids.update(saved_partial.keys())
+                            committed(saved_partial)
                         retry_interrupted_err = _translation_stop_message('收尾重试', exc)
                         job.emit_log(retry_interrupted_err)
                         break
@@ -456,12 +463,20 @@ async def start_translate_all(rt, content_type: str,
         label = f'翻译当前筛选（{len(items)} 条）'
     else:
         label = f'全部翻译（{"对话" if content_type == "dialogue" else "字符串"}，{len(items)} 条）'
-    job = rt.jobs.create(
-        f'texts.translate-all.{content_type}',
-        label,
-        {'content_type': content_type},
-        _make_translate_job(rt, content_type, items),
-        exclusive=True)
+    return await start_text_rows(rt, content_type, items, label)
+
+
+async def start_text_rows(rt, content_type, items, label, *, page=None):
+    db = rt.db
+    scope = await rt.db_call(capture, db, rt.current_project, content_type, items)
+    if rt.db is not db:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
+    payload = {'content_type': content_type, '_scope': scope}
+    if page is not None:
+        payload['page'] = page
+    kind = 'translate-page' if page is not None else 'translate-all'
+    job = rt.jobs.create(f'texts.{kind}.{content_type}', label, payload,
+                         _make_translate_job(rt, content_type, items), exclusive=True)
     return {'job_id': job.id}
 
 
@@ -498,12 +513,8 @@ async def translate_page(content_type: str, req: TranslatePageIn,
     if not items:
         return {'job_id': None, 'message': '本页没有待翻译的内容'}
 
-    job = state.jobs.create(
-        f'texts.translate-page.{content_type}',
-        f'翻译本页（{"对话" if content_type == "dialogue" else "字符串"}，{len(items)} 条）',
-        {'content_type': content_type, 'page': req.page},
-        _make_translate_job(state, content_type, items))
-    return {'job_id': job.id}
+    label = f'翻译本页（{"对话" if content_type == "dialogue" else "字符串"}，{len(items)} 条）'
+    return await start_text_rows(state, content_type, items, label, page=req.page)
 
 
 # ---- 失败条目（批次内未译出的暂存） ----

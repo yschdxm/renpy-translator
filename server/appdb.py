@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS jobs (
     created_at    TEXT NOT NULL,
     updated_at    TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS job_scopes (
+    job_id TEXT PRIMARY KEY,
+    scope_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS job_completed (
+    job_id TEXT NOT NULL,
+    item_id INTEGER NOT NULL,
+    PRIMARY KEY(job_id, item_id)
+);
 CREATE TABLE IF NOT EXISTS job_events (
     job_id    TEXT NOT NULL,
     seq       INTEGER NOT NULL,
@@ -119,14 +128,20 @@ class AppDatabase:
     # ---- jobs ----
 
     def create_job(self, kind: str, label: str, payload: dict) -> str:
+        payload = dict(payload)
+        scope = payload.pop('_scope', None)
+        if scope:
+            payload['resume_version'] = 1
         job_id = uuid.uuid4().hex[:12]
-        with self._lock:
+        with self._lock, self._conn:
             self._conn.execute(
                 'INSERT INTO jobs(id,kind,label,status,payload_json,created_at,updated_at) '
                 'VALUES(?,?,?,?,?,?,?)',
                 (job_id, kind, label, 'running', json.dumps(payload, ensure_ascii=False),
                  _now(), _now()))
-            self._conn.commit()
+            if scope:
+                self._conn.execute('INSERT INTO job_scopes VALUES (?, ?)', (
+                    job_id, json.dumps(scope, separators=(',', ':'))))
         return job_id
 
     def update_job(self, job_id: str, **fields):
@@ -149,6 +164,9 @@ class AppDatabase:
         with self._lock:
             self._conn.execute(
                 f'UPDATE jobs SET {", ".join(sets)} WHERE id=?', vals)
+            if fields.get('status') in ('succeeded', 'cancelled'):
+                self._conn.execute('DELETE FROM job_scopes WHERE job_id=?', (job_id,))
+                self._conn.execute('DELETE FROM job_completed WHERE job_id=?', (job_id,))
             self._conn.commit()
 
     def get_job(self, job_id: str) -> dict | None:
@@ -156,6 +174,22 @@ class AppDatabase:
             row = self._conn.execute(
                 'SELECT * FROM jobs WHERE id=?', (job_id,)).fetchone()
         return self._job_row(row) if row else None
+
+    def job_scope(self, job_id: str) -> dict | None:
+        with self._lock:
+            row = self._conn.execute('SELECT scope_json FROM job_scopes WHERE job_id=?', (job_id,)).fetchone()
+            if not row:
+                return None
+            scope = json.loads(row[0])
+            for completed in self._conn.execute(
+                    'SELECT item_id FROM job_completed WHERE job_id=?', (job_id,)):
+                scope['entries'].pop(str(completed[0]), None)
+            return scope
+
+    def record_completed(self, job_id, ids):
+        with self._lock, self._conn:
+            self._conn.executemany('INSERT OR IGNORE INTO job_completed VALUES (?,?)',
+                                   ((job_id, item) for item in ids))
 
     def list_jobs(self, active_only: bool = False, limit: int = 50) -> list:
         sql = 'SELECT * FROM jobs'
