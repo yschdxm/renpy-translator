@@ -164,3 +164,50 @@ async def test_unknown_scope_missing_event_and_missing_job(tmp_path):
         conflict(await client.post('jobs/' + old + '/resume'), 'NO_SCOPE')
         assert await replay(client, old) == [{'seq': 1, 'status': 'failed', 'stage': '断电', 'progress': .42}]
         assert not (await client.get('jobs?active=true')).json()
+
+
+async def test_single_translation_conflict_and_manual_edit_during_inference(tmp_path, monkeypatch):
+    async with running(tmp_path) as (client, state):
+        url = 'current/texts/'
+        conflict(await client.post(url + 'ui/1/translate'), 'NO_TRANSLATOR')
+        config = dict(name='offline', provider='custom', api_base='http://127.0.0.1:1/v1',
+                      api_key='fixture-only', model='mock', max_context=32768, max_tokens=4096)
+        (await client.post('configs', json=config)).raise_for_status()
+        (await client.post('configs/offline/activate', json={})).raise_for_status()
+        (await client.put('current/translate-options', json={'context_lines': 0})).raise_for_status()
+
+        entered = threading.Event()
+        release = threading.Event()
+
+        def translate(text, **options):
+            if text == 'Welcome 1':
+                entered.set()
+                assert release.wait(10)
+            return '模型译文', []
+
+        def translate_ui(text, **options):
+            return ('港口', []) if text == 'Harbor 1' else ('', [])
+
+        translator = state.translation_service.translator
+        monkeypatch.setattr(translator, 'translate_text', translate)
+        monkeypatch.setattr(translator, 'translate_ui', translate_ui)
+        assert (await client.post(url + 'ui/999/translate')).status_code == 404
+        assert (await client.post(url + 'ui/1/translate')).json()['translated_text'] == '港口'
+        failure = await client.post(url + 'ui/2/translate')
+        assert failure.status_code == 502 and failure.headers['x-error-id']
+        assert failure.json()['error']['code'] == 'TRANSLATE_FAILED'
+
+        pending = asyncio.create_task(client.post(url + 'dialogue/1/translate'))
+        try:
+            assert await asyncio.to_thread(entered.wait, 5)
+            conflict(await client.post(url + 'dialogue/1/translate'), 'JOB_ACTIVE')
+            (await client.patch(url + 'dialogue/1', json={'translated_text': '人工保留'})).raise_for_status()
+        finally:
+            release.set()
+            outcome = await pending
+        assert outcome.raise_for_status().json()['translated_text'] == '人工保留'
+        page = await client.post(url + 'dialogue/translate-page', json={'size': 1, 'character': 'a1'})
+        assert page.json()['job_id'] is None
+        assert (await client.post(url + 'dialogue/2/translate')).json()['translated_text'] == '模型译文'
+        rows = (await client.get(url + 'dialogue?size=2')).json()['rows']
+        assert [row['translated_text'] for row in rows] == ['人工保留', '模型译文']
