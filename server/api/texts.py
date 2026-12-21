@@ -52,8 +52,8 @@ def _freeze_job_context(state: AppState):
             return frozen_svc, opts, True
         except ApiError:
             raise
-        except Exception:
-            pass
+        except Exception as exc:
+            raise ApiError(500, 'MODEL_FREEZE_FAILED', '无法锁定翻译配置，请检查模型后重新发起') from exc
     return _service(state), opts, False
 
 
@@ -421,6 +421,7 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
         finally:
             if owns_svc:
                 service.close()
+    body.discard = frozen_svc.close if owns_svc else lambda: None
     return body
 
 
@@ -470,8 +471,12 @@ async def start_text_rows(rt, content_type, items, label, *, page=None):
     if page is not None:
         payload['page'] = page
     kind = 'translate-page' if page is not None else 'translate-all'
-    job = rt.jobs.create(f'texts.{kind}.{content_type}', label, payload,
-                         _make_translate_job(rt, content_type, items), exclusive=True)
+    body = _make_translate_job(rt, content_type, items)
+    try:
+        job = rt.jobs.create(f'texts.{kind}.{content_type}', label, payload, body, exclusive=True)
+    except Exception:
+        body.discard()
+        raise
     return {'job_id': job.id}
 
 
@@ -582,13 +587,14 @@ class RetryFailedIn(BaseModel):
 
 async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
     """启动「失败条目重试」任务（动态分批 + 冻结项目选项与模型配置）"""
-    frozen_svc, frozen_opts, owns_svc = _freeze_job_context(rt)
+    db = rt.db
     chunk_cap = max(1, min(chunk_size, 50))
     recs = await _prune_failed_batches(rt, content_type)
+    if rt.db is not db:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     if not recs:
-        if owns_svc:
-            frozen_svc.close()
         return {'job_id': None, 'message': '没有待核验的失败条目'}
+    frozen_svc, frozen_opts, owns_svc = _freeze_job_context(rt)
 
     async def body(job):
         service = frozen_svc
@@ -661,13 +667,18 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
                 service.close()
 
     total = sum(len(rec['items']) for rec in recs)
-    job = rt.jobs.create(
-        f'texts.failed-retry.{content_type}',
-        f'失败条目重试（{"对话" if content_type == "dialogue" else "字符串"}，'
-        f'{total} 条）',
-        {'content_type': content_type,
-         '_claim': (rt.current_project, content_type, [item['id'] for rec in recs for item in rec['items']])},
-        body, exclusive=True)
+    try:
+        job = rt.jobs.create(
+            f'texts.failed-retry.{content_type}',
+            f'失败条目重试（{"对话" if content_type == "dialogue" else "字符串"}，'
+            f'{total} 条）',
+            {'content_type': content_type,
+             '_claim': (rt.current_project, content_type, [item['id'] for rec in recs for item in rec['items']])},
+            body, exclusive=True)
+    except Exception:
+        if owns_svc:
+            frozen_svc.close()
+        raise
     return {'job_id': job.id}
 
 
