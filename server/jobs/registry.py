@@ -13,7 +13,7 @@ from ..errors import ApiError
 from .activity import JobActivityState
 from .events import EventBus
 
-_log = logging.getLogger(__name__)
+_log = logging.getLogger('renpy_translator.jobs')
 
 TERMINAL_STATUSES = ('succeeded', 'failed', 'cancelled', 'interrupted')
 
@@ -191,6 +191,9 @@ class JobRegistry:
 
         async def _run():
             from llm_client import RequestCancelledError, bind_request_context
+            from logger import begin_trace, end_trace, redact
+            token = begin_trace(job.id)
+            _log.info('任务开始 %s', kind)
             try:
                 with bind_request_context(
                     cancel_event=job.cancel_event,
@@ -202,6 +205,8 @@ class JobRegistry:
                     self._finalize(job, {'status': 'cancelled'},
                                    {'status': 'cancelled'})
                 else:
+                    if isinstance(result, dict) and (result.get('stashed') or result.get('failed')):
+                        _log.error('任务部分失败 %s，未完成 %s', kind, result.get('stashed') or result.get('failed'))
                     self._finalize(
                         job,
                         {'status': 'succeeded', 'result': result or {},
@@ -220,12 +225,16 @@ class JobRegistry:
                     self._finalize(job, {'status': 'cancelled'},
                                    {'status': 'cancelled'})
                 else:
-                    err = f'{e}\n\n{traceback.format_exc()}'
+                    _log.exception('任务失败 %s，进度 %.1f%%：%s', kind, job._last_progress[0] * 100, redact(e))
+                    message = f'{redact(e)}（错误编号 {job.id}）'
+                    detail = redact(traceback.format_exc())
+                    err = f'{message}\n\n{detail}'
                     self._finalize(
                         job, {'status': 'failed', 'error': err},
-                        {'status': 'failed', 'error': str(e),
-                         'detail': traceback.format_exc()})
+                        {'status': 'failed', 'error': message,
+                         'detail': detail})
             finally:
+                end_trace(token)
                 self._claimed.difference_update(keys)
                 job.done = True
                 # 句柄保留在内存中直到终态事件送达（前端可能立刻 answer/cancel 已结束的任务）

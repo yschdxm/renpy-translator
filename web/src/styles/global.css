@@ -75,3 +75,16 @@ body {
   max-height: 60vh;
   overflow-y: auto;
 }
+
+.rt-client-fault {
+  position: fixed;
+  z-index: 10000;
+  inset: auto 1rem 2rem;
+  padding: .75rem;
+  background: Canvas;
+  color: CanvasText;
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}

@@ -69,21 +69,25 @@ def create_app(root: Path = None) -> FastAPI:
 
     @app.middleware('http')
     async def request_status_log(request: Request, call_next):
-        """按状态码分级记录请求：4xx 警告、5xx 错误（替代 uvicorn 一刀切 INFO）"""
+        from logger import begin_trace, end_trace, trace_id
+        token = begin_trace()
+        request.state.error_id = trace_id()
         try:
             response = await call_next(request)
-        except Exception as e:
-            _req_logger.error('%s %s -> 异常: %s',
-                              request.method, request.url.path, e)
+            route = getattr(request.scope.get('route'), 'path', '<unknown>')
+            if response.status_code >= 400:
+                # 使用路由模板，避免路径中的个人信息进入日志。
+                log = _req_logger.error if response.status_code >= 500 else _req_logger.warning
+                log('%s %s HTTP %s %s', request.method, route, response.status_code,
+                    getattr(request.state, 'error_code', ''))
+                response.headers['X-Error-ID'] = trace_id()
+            return response
+        except Exception:
+            _req_logger.exception('%s %s 未捕获异常', request.method,
+                                  getattr(request.scope.get('route'), 'path', '<unknown>'))
             raise
-        status = response.status_code
-        if status >= 500:
-            _req_logger.error('%s %s -> %s',
-                              request.method, request.url.path, status)
-        elif status >= 400:
-            _req_logger.warning('%s %s -> %s',
-                                request.method, request.url.path, status)
-        return response
+        finally:
+            end_trace(token)
 
     register_error_handlers(app)
     app.add_middleware(

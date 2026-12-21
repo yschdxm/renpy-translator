@@ -40,7 +40,10 @@ function toApiError(status: number, statusText: string, data: unknown): ApiError
 async function throwResponseError(resp: Response): Promise<never> {
   let data: unknown = null
   try { data = await resp.json() } catch { /* 非 JSON 错误体 */ }
-  throw toApiError(resp.status, resp.statusText, data)
+  const error = toApiError(resp.status, resp.statusText, data)
+  const id = resp.headers?.get('X-Error-ID')
+  if (id) error.message += '（错误编号 ' + id + '）'
+  throw error
 }
 
 async function request<T>(method: string, url: string, body?: unknown, signal?: AbortSignal): Promise<T> {

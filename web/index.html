@@ -35,7 +35,15 @@
           var message = document.getElementById('boot-message');
           if (!message) return;
           message.textContent = '界面未能正常加载。请重新加载，若仍失败，请检查安装包是否完整，或在浏览器打开 ' + location.origin;
+          if (!retry.hidden) return;
           retry.hidden = false;
+          var id = Array.from(crypto.getRandomValues(new Uint8Array(6)), function (n) {
+            return n.toString(16).padStart(2, '0');
+          }).join('');
+          message.textContent += ' 错误编号 ' + id;
+          fetch('/api/logs/client', {method:'POST',headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({id:id,source:'boot',type:'ScriptLoadError'})})
+            .catch(function () { message.textContent += '（日志服务不可用）'; });
         }
         window.addEventListener('error', function (event) {
           if (event.target && event.target.tagName === 'SCRIPT') failed();

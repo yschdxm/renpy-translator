@@ -9,7 +9,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-logger = logging.getLogger('server.errors')
+logger = logging.getLogger('renpy_translator.errors')
 
 
 class ApiError(Exception):
@@ -29,17 +29,20 @@ def _payload(code: str, message: str, detail: str = '') -> dict:
 
 def register_error_handlers(app: FastAPI):
     @app.exception_handler(ApiError)
-    async def api_error_handler(_: Request, exc: ApiError):
+    async def api_error_handler(request: Request, exc: ApiError):
+        request.state.error_code = exc.code
         return JSONResponse(status_code=exc.status,
                             content=_payload(exc.code, exc.message, exc.detail))
 
     @app.exception_handler(Exception)
-    async def unhandled_handler(_: Request, exc: Exception):
-        logger.error('未捕获异常', exc_info=exc)
+    async def unhandled_handler(request: Request, exc: Exception):
+        error_id = getattr(request.state, 'error_id', '')
+        if not error_id:
+            logger.error('未捕获异常', exc_info=exc)
         return JSONResponse(
-            status_code=500,
+            status_code=500, headers={"X-Error-ID": error_id},
             content=_payload(
                 'INTERNAL',
-                str(exc) or '操作失败，请重试；若问题持续，请查看诊断日志',
+                '操作失败，请重试；若问题持续，请查看诊断日志',
                 ''),
         )
