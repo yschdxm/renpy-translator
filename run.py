@@ -49,7 +49,7 @@ if env_file.exists():
 
 # 用户数据根（rt_home 三级解析：指针 → 便携 exe 旁 → 平台默认；
 # 环境变量 RT_HOME 可覆盖，见 src/rt_home.py）
-from rt_home import home as _rt_home, ensure_usable_home  # noqa: E402
+from rt_home import home as _rt_home, ensure_usable_home, open_diagnostic_stream  # noqa: E402
 
 # 数据根失效自愈：指针指向已删除/离线路径时（v0.5.2 窗口版曾弹
 # PyInstaller 未处理异常框、直接无法启动），能重建则重建（空数据根 +
@@ -62,24 +62,18 @@ if _home_broken:
 elif _home_recreated:
     os.environ['RT_HOME_RECREATED'] = _home_recreated
 
-# 冻结且无控制台（windowed exe）：print 无处可去，重定向到启动器日志。
-# 落点逐级降级（数据根 → 系统 TEMP → devnull）——日志目录创建失败
-# 绝不能阻断启动
+# 打包版普通 print 不进入文件。仅保留标准错误、崩溃与应用错误。
+def _log_location(filename):
+    with open_diagnostic_stream(HOME, filename) as stream:
+        return stream.name if stream.name != os.devnull else '日志不可写，请检查数据目录与临时目录权限'
+
+
 if getattr(sys, 'frozen', False) and sys.stdout is None:
-    import tempfile
-    _log_file = None
-    for _base in (HOME, Path(tempfile.gettempdir()) / 'renpy-translator'):
-        try:
-            (_base / 'logs').mkdir(parents=True, exist_ok=True)
-            _log_file = open(_base / 'logs' / 'launcher.log', 'a',
-                             encoding='utf-8')
-            break
-        except OSError:
-            continue
-    if _log_file is None:
-        _log_file = open(os.devnull, 'a', encoding='utf-8')
-    sys.stdout = _log_file
-    sys.stderr = _log_file
+    sys.stdout = open(os.devnull, 'w', encoding='utf-8')
+    if sys.stderr is None:
+        filename = ('server.log' if 'server-detached' in sys.argv else
+                    'gui.log' if {'gui', 'gui-wait'}.intersection(sys.argv) else 'launcher.log')
+        sys.stderr = open_diagnostic_stream(HOME, filename)
 
 # 段错误/致命信号时把全线程 Python 栈打进 stderr（随启动器日志落盘）。
 # 2026-11-30 update 管线两次瞬时 Segmentation fault 无任何 OS 痕迹，
@@ -108,9 +102,7 @@ def _spawn_detached(args: list, log_name: str = None,
     base = home or HOME
     out = None
     if log_name:
-        log_file = base / 'logs' / log_name
-        log_file.parent.mkdir(exist_ok=True)
-        out = open(log_file, 'a', encoding='utf-8')
+        out = open_diagnostic_stream(base, log_name)
     if sys.platform == 'win32':
         if visible_console:
             flags = (subprocess.CREATE_NEW_CONSOLE
@@ -121,13 +113,13 @@ def _spawn_detached(args: list, log_name: str = None,
                      | subprocess.CREATE_NO_WINDOW)
         return subprocess.Popen(
             args,
-            stdout=out if out else None,
-            stderr=subprocess.STDOUT if out else None,
+            stdout=subprocess.DEVNULL if out else None,
+            stderr=out if out else None,
             creationflags=flags, cwd=str(base), close_fds=True)
     return subprocess.Popen(
         args,
-        stdout=out if out else None,
-        stderr=subprocess.STDOUT if out else None,
+        stdout=subprocess.DEVNULL if out else None,
+        stderr=out if out else None,
         start_new_session=True, cwd=str(base), close_fds=True)
 
 
@@ -148,7 +140,7 @@ def ensure_server(port: int, on_spawn=None):
             print(f"检测到后台服务已在运行: http://127.0.0.1:{port}")
             return
         raise SystemExit(
-            f"端口 {port} 已监听，但未收到有效的本地服务响应。请查看 logs/server.log 或检查端口占用。")
+            f"端口 {port} 已监听，但未收到有效的本地服务响应。请查看 {_log_location("server.log")} 或检查端口占用。")
 
     frozen = getattr(sys, 'frozen', False)
     if frozen:
@@ -162,7 +154,7 @@ def ensure_server(port: int, on_spawn=None):
         on_spawn()
     if not wait_ready(port):
         raise SystemExit(
-            f"后台服务启动超时（60 秒），请查看日志: logs/server.log")
+            f"后台服务启动超时（60 秒），请查看日志: {_log_location("server.log")}")
     print(f"后台服务已启动: http://127.0.0.1:{port}"
           f"（{'日志: logs/server.log' if frozen else '日志见新开的控制台窗口'}）")
 
@@ -262,7 +254,7 @@ def run_gui(port: int, *, wait_only=False):
             # 托盘冷启动已派生后台进程，窗口只等待，避免重复拉起服务。
             if wait_only:
                 if not wait_ready(port):
-                    raise SystemExit(f'无法连接本地服务，端口 {port} 在 60 秒内未就绪。请查看 logs/server.log')
+                    raise SystemExit(f'无法连接本地服务，端口 {port} 在 60 秒内未就绪。请查看 {_log_location("server.log")}')
             else:
                 ensure_server(port)
             window.events.loaded.wait(15)
@@ -271,13 +263,13 @@ def run_gui(port: int, *, wait_only=False):
                 threading.Thread(target=_watchdog, daemon=True).start()
         except (SystemExit, Exception) as exc:
             import html
-            print(f'启动失败：{exc}', flush=True)
+            print(f'启动失败：{exc}', file=sys.stderr, flush=True)
             window.events.loaded.wait(5)
             if not window.events.closed.is_set():
                 window.load_html(
                     '<meta charset="utf-8"><body style="background:#101014;color:#eee;'
                     'font:16px system-ui;padding:8%"><h2>启动失败</h2>'
-                    f'<p>{html.escape(str(exc))}</p><p>日志目录：{html.escape(str(HOME / "logs"))}</p>'
+                    f'<p>{html.escape(str(exc))}</p><p>错误输出：{html.escape(str(_log_location("gui.log")))}</p>'
                     '<p>请检查 server.log 和 gui.log，退出托盘服务后再重新启动。</p></body>')
 
     webview.start(connect)
@@ -378,7 +370,7 @@ def run_server(port: int, detached: bool = False):
         raise SystemExit(f"端口 {port} 已被占用（可用环境变量 PORT 指定其他端口）")
     config = uvicorn.Config(
         "server.app:create_app", factory=True,
-        host="127.0.0.1", port=port, log_level="info",
+        host="127.0.0.1", port=port, log_level="error" if getattr(sys, "frozen", False) else "info",
         access_log=False,  # 请求日志由 server.app 中间件按状态码分级
         # 优雅关闭的连接等待上限：SSE 长连接/半开 TCP 可能永不关闭，
         # 不设上限 uvicorn 会卡在 "Shutting down"（进程残留、控制台不关）
@@ -457,9 +449,7 @@ if __name__ == '__main__':
         # 无控制台环境下异常不能静默死：写启动器日志后原样抛出
         import traceback
         try:
-            (HOME / 'logs').mkdir(exist_ok=True)
-            with open(HOME / 'logs' / 'launcher.log', 'a',
-                      encoding='utf-8') as f:
+            with open_diagnostic_stream(HOME, 'launcher.log') as f:
                 f.write('\n' + traceback.format_exc() + '\n')
         except OSError:
             pass

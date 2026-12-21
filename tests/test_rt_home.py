@@ -53,3 +53,19 @@ def test_invalid_drive_falls_back(tmp_path):
     assert eff == tmp_path / 'fb'
     assert broken == str(h)
     assert recreated == ''
+
+
+def test_log_destination_falls_back_then_reports_unavailable(tmp_path, monkeypatch):
+    import os
+    import tempfile
+    import rt_home
+
+    broken = tmp_path / 'readonly'
+    broken.write_text('unwritable directory')
+    monkeypatch.setattr(tempfile, 'gettempdir', lambda: str(tmp_path))
+    with rt_home.open_diagnostic_stream(broken, 'launcher.log') as stream:
+        stream.write('startup failure')
+    assert (tmp_path / 'renpy-translator/logs/launcher.log').read_text() == 'startup failure'
+    monkeypatch.setattr(tempfile, 'gettempdir', lambda: str(broken))
+    with rt_home.open_diagnostic_stream(broken, 'server.log') as stream:
+        assert stream.name == os.devnull

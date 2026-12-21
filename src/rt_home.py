@@ -2,8 +2,8 @@
 
 解析顺序（home()）：
 1. 环境变量 RT_HOME（开发/调试覆盖）
-2. exe 旁指针文件 .rt_home（便携模式自定义 / 安装程序写入）
-3. 平台配置目录指针文件（只读安装后自定义）
+2. 平台配置目录指针文件（只读安装后自定义）
+3. exe 旁指针文件 .rt_home（便携模式自定义 / 安装程序写入）
 4. 冻结 & exe 目录可写 → exe 目录（便携）
 5. 冻结 & 不可写 → 平台数据目录（%APPDATA%/... 等）
 6. 开发态 → 仓库根
@@ -155,3 +155,23 @@ def temp_root() -> Path:
     p = home() / 'temp'
     p.mkdir(parents=True, exist_ok=True)
     return p
+
+
+def log_directories(root: Path):
+    """所有进程按相同顺序尝试。不要因首选位置不可写阻止应用启动。"""
+    import tempfile
+    yield Path(root) / 'logs'
+    try:
+        yield Path(tempfile.gettempdir()) / 'renpy-translator' / 'logs'
+    except OSError:
+        return
+
+
+def open_diagnostic_stream(root: Path, filename: str):
+    for folder in log_directories(root):
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            return (folder / filename).open('a', encoding='utf-8')
+        except OSError:
+            continue
+    return open(os.devnull, 'a', encoding='utf-8')
