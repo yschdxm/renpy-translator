@@ -256,8 +256,6 @@ def build_story_graph(db, game_root: str, cache_dir: str,
         'text_cn': e.text_cn,
         'expr': e.expr, 'line': e.line,
     } for e in edges]
-    db.replace_story_graph(node_rows, edge_rows)
-    db.replace_char_avatars(avatars, avatar_cands)
 
     # ---- 场景聚合 ----
     if progress:
@@ -322,7 +320,10 @@ def build_story_graph(db, game_root: str, cache_dir: str,
         'branch': e.branch, 'has_call': e.has_call,
         'unresolved': e.unresolved,
     } for e in scene_edges]
-    db.replace_story_scenes(scene_rows, scene_edge_rows)
+    if cancel_event is not None and cancel_event.is_set():
+        raise InterruptedError('剧情图构建已取消')
+    db.save_story_build(node_rows, edge_rows, avatars, avatar_cands,
+                        scene_rows, scene_edge_rows)
 
     stats = {'nodes': len(nodes), 'edges': len(edges),
              'unresolved': sum(1 for e in edges if e.target is None),

@@ -66,6 +66,8 @@ def summarize_scenes(scenes: list, translator,
         """重试 → 拆半递归 → 单场景仍失败跳过"""
         last_err = None
         for _ in range(MAX_RETRIES + 1):
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError('剧情图构建已取消')
             try:
                 return _call(batch)
             except Exception as e:  # 网络/解析/风控统一按可重试处理

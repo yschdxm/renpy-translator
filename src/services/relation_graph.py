@@ -58,7 +58,8 @@ def _cooccurrence(db) -> dict:
 
 
 def _call_ai(translator, chars: list, game_name: str,
-             progress: Callable[[float, str], None] = None) -> tuple[list, dict]:
+             progress: Callable[[float, str], None] = None,
+             cancel_event: threading.Event = None) -> tuple[list, dict]:
     """分批 AI 调用，返回 (显示名关系列表, {显示名: faction})；
     每批回报进度（批次 i/N + 角色区间），占 0.15~0.78 进度段。
     prompt 缓存：花名册常量前缀共享（见 _ROSTER_PREFIX_MAX），
@@ -90,6 +91,8 @@ def _call_ai(translator, chars: list, game_name: str,
         parsed = None
         last_err = None
         for _ in range(3):
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError('关系图谱构建已取消')
             try:
                 result = translator.analyze_text(prompt, task_type='graph')
                 m = re.search(r'\{.*\}', result, re.S)
@@ -147,7 +150,7 @@ def build_relations(db, translator, game_name: str,
         cards.append({'name': c['display_name'], 'cn': c['cn_name'] or '',
                       'lines': c['lines_count'], 'profile': profile_text})
     ai_edges, ai_factions = _call_ai(translator, cards, game_name,
-                                     progress=progress)
+                                     progress=progress, cancel_event=cancel_event)
 
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError('关系图谱构建已取消')
@@ -203,8 +206,9 @@ def build_relations(db, translator, game_name: str,
         if key and faction:
             faction_map[key] = faction[:30]
 
-    db.replace_ai_relations(relations)
-    db.set_character_factions(faction_map)
+    if cancel_event is not None and cancel_event.is_set():
+        raise InterruptedError('关系图谱构建已取消')
+    db.save_relation_build(relations, faction_map)
     if progress:
         progress(1.0, '完成')
     return {'relations': len(relations) - n_cooccur, 'cooccur': n_cooccur,

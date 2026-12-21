@@ -14,36 +14,53 @@ from .base import _auto_reconnect
 class GraphRepo:
     """剧情图与人物关系图表"""
 
+    def save_story_build(self, nodes, edges, avatars, candidates, scenes, scene_edges):
+        """一次提交同一轮构建的节点、立绘与场景，模型请求在事务外完成。"""
+        with self.exclusive_transaction() as conn:
+            self._replace_story_graph_conn(conn, nodes, edges)
+            self._replace_char_avatars_conn(conn, avatars, candidates)
+            self._replace_story_scenes_conn(conn, scenes, scene_edges)
+
+    def save_relation_build(self, relations, factions):
+        """阵营写入失败时保留上一版关系。"""
+        with self.exclusive_transaction() as conn:
+            self._replace_ai_relations_conn(conn, relations)
+            self._set_character_factions_conn(conn, factions)
+
     # ========== 剧情图 ==========
 
     @_auto_reconnect
     def replace_story_graph(self, nodes: list[dict], edges: list[dict]):
         """全量重建剧情图（事务内先清后插）"""
-        with self._transaction():
-            self._conn.execute("DELETE FROM story_nodes")
-            self._conn.execute("DELETE FROM story_edges")
-            self._conn.executemany(
-                """INSERT INTO story_nodes
-                   (label, file_path, line_start, line_end, speakers_json,
-                    dialogue_count, first_text, first_text_cn, is_entry,
-                    has_return, is_terminal, thumb_file)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                [(n['label'], n['file'], n['line_start'], n['line_end'],
-                  n['speakers_json'], n['dialogue_count'], n['first_text'],
-                  n.get('first_text_cn', ''),
-                  int(n['is_entry']), int(n['has_return']),
-                  int(n['is_terminal']), n.get('thumb_file', ''))
-                 for n in nodes])
-            self._conn.executemany(
-                """INSERT INTO story_edges
-                   (source, target, kind, branch, text, text_cn, expr, line)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                [(e['source'], e['target'], e['kind'], e['branch'],
-                  e['text'], e.get('text_cn', ''), e['expr'], e['line'])
-                 for e in edges])
-            self._conn.execute(
-                "INSERT OR REPLACE INTO project_meta (key, value) "
-                "VALUES ('graph_built_at', datetime('now', 'localtime'))")
+        with self.exclusive_transaction() as conn:
+            self._replace_story_graph_conn(conn, nodes, edges)
+
+    @staticmethod
+    def _replace_story_graph_conn(conn, nodes, edges):
+        conn.execute("DELETE FROM story_nodes")
+        conn.execute("DELETE FROM story_edges")
+        conn.executemany(
+            """INSERT INTO story_nodes
+               (label, file_path, line_start, line_end, speakers_json,
+                dialogue_count, first_text, first_text_cn, is_entry,
+                has_return, is_terminal, thumb_file)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [(n['label'], n['file'], n['line_start'], n['line_end'],
+              n['speakers_json'], n['dialogue_count'], n['first_text'],
+              n.get('first_text_cn', ''),
+              int(n['is_entry']), int(n['has_return']),
+              int(n['is_terminal']), n.get('thumb_file', ''))
+             for n in nodes])
+        conn.executemany(
+            """INSERT INTO story_edges
+               (source, target, kind, branch, text, text_cn, expr, line)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            [(e['source'], e['target'], e['kind'], e['branch'],
+              e['text'], e.get('text_cn', ''), e['expr'], e['line'])
+             for e in edges])
+        conn.execute(
+            "INSERT OR REPLACE INTO project_meta (key, value) "
+            "VALUES ('graph_built_at', datetime('now', 'localtime'))")
 
     @_auto_reconnect
     def get_story_graph(self) -> dict:
@@ -68,33 +85,37 @@ class GraphRepo:
 
     @_auto_reconnect
     def replace_story_scenes(self, scenes: list[dict], edges: list[dict]):
-        """全量重建场景图（与 label 级同事务，保持一致）"""
-        with self._transaction():
-            self._conn.execute("DELETE FROM story_scenes")
-            self._conn.execute("DELETE FROM story_scene_edges")
-            self._conn.executemany(
-                """INSERT INTO story_scenes
-                   (scene_id, title, summary, labels_json, speakers_json,
-                    first_text, first_text_cn, dialogue_count,
-                    translated_count, thumb_file, thumbs_json, is_entry,
-                    is_ending, is_return, file_path, line_start)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                [(s['scene_id'], s.get('title', ''), s.get('summary', ''),
-                  s['labels_json'], s['speakers_json'], s['first_text'],
-                  s['first_text_cn'], s['dialogue_count'],
-                  s.get('translated_count', 0), s['thumb_file'],
-                  s.get('thumbs_json', '[]'),
-                  int(s['is_entry']), int(s['is_ending']),
-                  int(s['is_return']), s['file_path'], s['line_start'])
-                 for s in scenes])
-            self._conn.executemany(
-                """INSERT INTO story_scene_edges
-                   (source, target, texts_json, texts_cn_json, branch,
-                    has_call, unresolved)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                [(e['source'], e['target'], e['texts_json'],
-                  e['texts_cn_json'], e['branch'], int(e['has_call']),
-                  int(e['unresolved'])) for e in edges])
+        """单独重建场景图，完整构建使用 save_story_build"""
+        with self.exclusive_transaction() as conn:
+            self._replace_story_scenes_conn(conn, scenes, edges)
+
+    @staticmethod
+    def _replace_story_scenes_conn(conn, scenes, edges):
+        conn.execute("DELETE FROM story_scenes")
+        conn.execute("DELETE FROM story_scene_edges")
+        conn.executemany(
+            """INSERT INTO story_scenes
+               (scene_id, title, summary, labels_json, speakers_json,
+                first_text, first_text_cn, dialogue_count,
+                translated_count, thumb_file, thumbs_json, is_entry,
+                is_ending, is_return, file_path, line_start)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [(s['scene_id'], s.get('title', ''), s.get('summary', ''),
+              s['labels_json'], s['speakers_json'], s['first_text'],
+              s['first_text_cn'], s['dialogue_count'],
+              s.get('translated_count', 0), s['thumb_file'],
+              s.get('thumbs_json', '[]'),
+              int(s['is_entry']), int(s['is_ending']),
+              int(s['is_return']), s['file_path'], s['line_start'])
+             for s in scenes])
+        conn.executemany(
+            """INSERT INTO story_scene_edges
+               (source, target, texts_json, texts_cn_json, branch,
+                has_call, unresolved)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            [(e['source'], e['target'], e['texts_json'],
+              e['texts_cn_json'], e['branch'], int(e['has_call']),
+              int(e['unresolved'])) for e in edges])
 
     # ========== 缩略图/头像候选与用户偏好 ==========
 
@@ -208,15 +229,19 @@ class GraphRepo:
                              candidates: dict[str, list] = None):
         """全量重建角色立绘映射 {变量名: 相对 source_root 的 posix 路径}；
         candidates: {变量名: [候选路径]}（手动换头像的备选）"""
-        with self._transaction():
-            self._conn.execute("DELETE FROM char_avatars")
-            import json as _json
-            self._conn.executemany(
-                "INSERT INTO char_avatars (variable, image_path, source, "
-                "candidates_json) VALUES (?, ?, 'auto', ?)",
-                [(v, p, _json.dumps(
-                    (candidates or {}).get(v, []), ensure_ascii=False))
-                 for v, p in avatars.items() if p])
+        with self.exclusive_transaction() as conn:
+            self._replace_char_avatars_conn(conn, avatars, candidates)
+
+    @staticmethod
+    def _replace_char_avatars_conn(conn, avatars, candidates):
+        conn.execute("DELETE FROM char_avatars")
+        import json as _json
+        conn.executemany(
+            "INSERT INTO char_avatars (variable, image_path, source, "
+            "candidates_json) VALUES (?, ?, 'auto', ?)",
+            [(v, p, _json.dumps(
+                (candidates or {}).get(v, []), ensure_ascii=False))
+             for v, p in avatars.items() if p])
 
     @_auto_reconnect
     def get_char_avatars(self) -> dict[str, str]:
@@ -229,18 +254,22 @@ class GraphRepo:
     @_auto_reconnect
     def replace_ai_relations(self, relations: list[dict]):
         """重建 AI 推断的关系（保留 source=manual 的人工编辑）"""
-        with self._transaction():
-            self._conn.execute(
-                "DELETE FROM char_relations WHERE source != 'manual'")
-            self._conn.executemany(
-                """INSERT INTO char_relations
-                   (source_var, target_var, relation, category, polarity,
-                    description, cooccurrence, source, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))""",
-                [(r['source_var'], r['target_var'], r['relation'],
-                  r.get('category', 'other'), r.get('polarity', ''),
-                  r.get('description', ''), r.get('cooccurrence', 0),
-                  r.get('source', 'ai')) for r in relations])
+        with self.exclusive_transaction() as conn:
+            self._replace_ai_relations_conn(conn, relations)
+
+    @staticmethod
+    def _replace_ai_relations_conn(conn, relations):
+        conn.execute(
+            "DELETE FROM char_relations WHERE source != 'manual'")
+        conn.executemany(
+            """INSERT INTO char_relations
+               (source_var, target_var, relation, category, polarity,
+                description, cooccurrence, source, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'))""",
+            [(r['source_var'], r['target_var'], r['relation'],
+              r.get('category', 'other'), r.get('polarity', ''),
+              r.get('description', ''), r.get('cooccurrence', 0),
+              r.get('source', 'ai')) for r in relations])
 
     @_auto_reconnect
     def get_relations(self) -> list[dict]:
@@ -283,9 +312,13 @@ class GraphRepo:
     @_auto_reconnect
     def set_character_factions(self, factions: dict[str, str]):
         """按角色身份键写入阵营（AI 关系生成附带产出）"""
-        with self._transaction():
-            for key, faction in factions.items():
-                self._conn.execute(
-                    "UPDATE characters SET faction=? "
-                    "WHERE variable=? OR (variable='' AND display_name=?)",
-                    (faction, key, key))
+        with self.exclusive_transaction() as conn:
+            self._set_character_factions_conn(conn, factions)
+
+    @staticmethod
+    def _set_character_factions_conn(conn, factions):
+        for key, faction in factions.items():
+            conn.execute(
+                "UPDATE characters SET faction=? "
+                "WHERE variable=? OR (variable='' AND display_name=?)",
+                (faction, key, key))
