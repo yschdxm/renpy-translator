@@ -1,0 +1,206 @@
+"""本地临时数据根 + 仅回环模拟模型的可重复验收。"""
+import argparse
+import io
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.request import Request, ProxyHandler, build_opener
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
+
+
+def seed(home):
+    from db import ProjectDatabase
+    from server.appdb import AppDatabase
+
+    folder = home / 'projects' / 'sample'
+    folder.mkdir(parents=True)
+    db = ProjectDatabase(folder / 'project.db')
+    db.connect()
+    try:
+        ids = range(1, 66)
+        db.set_meta('tl_target_language', 'chinese')
+        db.insert_characters([dict(variable=f'a{i}', display_name=f'Anna{i}', cn_name='') for i in ids])
+        db.insert_dialogues([dict(file_path='game/start.rpy', label='start', line_number=i,
+                                  character=f'a{i}', original_text=f'Welcome {i}') for i in ids])
+        db.insert_ui_texts([dict(file_path='game/ui.rpy', label='', line_number=i,
+                                 original_text=f'Harbor {i}') for i in ids])
+        for i in ids:
+            db.add_glossary_term(f'Example{i}', f'示例{i}')
+    finally:
+        db.close()
+    app = AppDatabase(home / 'data' / 'app.db')
+    from server.version import app_version
+    app.set_setting('current_project', 'sample')
+    app.set_setting('auto_update_check', '0')
+    app.set_setting('setup_done', 'kept')
+    app.set_setting('changelog_shown_version', app_version())
+    app.close()
+
+
+class Model(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        req = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        self.server.calls.append(req)
+        failure = len(self.server.calls) == 1
+        self.send_response(401 if failure else 200)
+        stream = req.get('stream') and not failure
+        self.send_header('Content-Type', 'text/event-stream' if stream else 'application/json')
+        self.end_headers()
+        if failure:
+            self.wfile.write(b'{"error":{"message":"fixture rejected","type":"invalid_api_key"}}')
+            return
+        args = dict(translations=[dict(id=1, translation='港口一')], terms=[])
+        fn = dict(name='submit_translations', arguments=json.dumps(args))
+        tool = dict(id='fixture', type='function', function=fn)
+        if stream:
+            tool['index'] = 0
+        msg = dict(role='assistant', content=None, tool_calls=[tool])
+        choice = dict(index=0, finish_reason='tool_calls')
+        choice['delta' if stream else 'message'] = msg
+        resp = dict(id='fixture', model='mock', created=0, choices=[choice],
+                    object='chat.completion.chunk' if stream else 'chat.completion',
+                    usage=dict(prompt_tokens=40, completion_tokens=20, total_tokens=60))
+        data = json.dumps(resp)
+        if stream:
+            data = 'data: ' + data + '\n\ndata: [DONE]\n\n'
+        self.wfile.write(data.encode())
+
+
+@contextmanager
+def service(home, exe):
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    url = f'http://127.0.0.1:{port}'
+    command = [str(exe)] if exe else [sys.executable, str(ROOT / 'run.py')]
+    opener = build_opener(ProxyHandler({}))
+
+    def api(path, body=None, method=None):
+        req = Request(url + '/api/' + path, method=method,
+                      data=None if body is None else json.dumps(body).encode(),
+                      headers={'Content-Type': 'application/json'})
+        with opener.open(req, timeout=30) as response:
+            return response.read() if path == 'logs/report' else json.load(response)
+
+    with (home / 'server.txt').open('ab') as log:
+        proc = subprocess.Popen(command + ['--mode', 'server-detached'], cwd=home,
+                                env=dict(os.environ, PORT=str(port), NO_PROXY='127.0.0.1,localhost'),
+                                stdout=log, stderr=log,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        ready = False
+        try:
+            for _ in range(120):
+                if proc.poll() is not None:
+                    raise RuntimeError((home / 'server.txt').read_text(errors='replace')[-1200:])
+                try:
+                    health = api('health')
+                    assert Path(health['home']).resolve() == home.resolve()
+                    ready = True
+                    break
+                except OSError:
+                    time.sleep(.25)
+            assert ready and api('health/deep')['ok']
+            status = api('logs/status')
+            assert status['production'] == bool(exe) and status['verbose'] != bool(exe)
+            print('health + deep', health['version'], 'production', bool(exe), flush=True)
+            yield api, url
+        finally:
+            if ready and proc.poll() is None:
+                try:
+                    api('shutdown', {})
+                    proc.wait(timeout=12)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=10)
+
+
+def job(api, path, expected='succeeded', body=None):
+    ident = api(path, body or {})['job_id']
+    assert ident
+    for _ in range(300):
+        result = api('jobs/' + ident)
+        if result['status'] in ('failed', 'cancelled', 'interrupted', 'succeeded'):
+            assert result['status'] == expected, (path, result.get('error'), result['status'])
+            print(path, expected, flush=True)
+            return ident
+        time.sleep(.1)
+    raise TimeoutError(path)
+
+
+def run(home, model, options):
+    os.environ['RT_HOME'] = str(home)
+    for key in ('OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY'):
+        os.environ.pop(key, None)
+    seed(home)
+    with service(home, options.exe) as (api, url):
+        api('logs/client', dict(id='aabbccddeeff', source='vue', type='Fixture'))
+        with ZipFile(io.BytesIO(api('logs/report'))) as report:
+            assert b'aabbccddeeff' in report.read('diagnostics.json')
+        api('logs/verbose?enabled=true', method='PUT')
+        api('configs', dict(name='sample', model='mock', api_key='fixture-only-secret',
+                            api_base=f'http://127.0.0.1:{model.server_port}/v1',
+                            provider='custom', max_context=32768, max_tokens=4096))
+        api('configs/sample/activate', {})
+        original = job(api, 'current/texts/ui/translate-page', 'failed', dict(size=1))
+        assert len(model.calls) == 1
+    with service(home, options.exe) as (api, url):
+        job(api, f'jobs/{original}/resume')
+        assert len(model.calls) == 2
+        with ZipFile(io.BytesIO(api('logs/report'))) as report:
+            record = report.read('diagnostics.json')
+            assert original.encode() in record and b'fixture-only-secret' not in record
+            assert b'Harbor' not in record
+        assert model.calls[0]['messages'] == model.calls[1]['messages']
+        assert not api(f'jobs/{original}/resume', {})['job_id']
+        entries = api('logs/api')['entries']
+        assert len(entries) == 2 and 'request' not in entries[0]
+        detail = api('logs/api/' + str(entries[-1]['id']))
+        assert detail['request']['messages'] and 'fixture-only-secret' not in json.dumps(detail)
+        assert detail['response'] and entries[-1]['ok'] and not entries[0]['ok']
+        job(api, 'projects/sample/export-zip')
+        with ZipFile(home / 'exports/sample/sample-project.zip') as package:
+            assert 'sample/project.db' in package.namelist() and package.testzip() is None
+            restored = home / 'restore.db'
+            restored.write_bytes(package.read('sample/project.db'))
+            from db import ProjectDatabase
+            recovered = ProjectDatabase(restored)
+            recovered.connect()
+            try:
+                assert recovered.get_ui_text_count()['translated'] == 1, '导出包丢失已确认译文'
+            finally:
+                recovered.close()
+        if options.layout:
+            subprocess.run(['node', str(ROOT / 'web/scripts/layout-check.mjs'), url, '--fixture'],
+                           check=True, cwd=ROOT, timeout=240)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--layout', action='store_true')
+    parser.add_argument('--exe', type=lambda p: Path(p).resolve(strict=True))
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix='rt-smoke-') as tmp:
+        with ThreadingHTTPServer(('127.0.0.1', 0), Model) as server:
+            server.calls = []
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                run(Path(tmp), server, args)
+            finally:
+                server.shutdown()
+    print('smoke passed')

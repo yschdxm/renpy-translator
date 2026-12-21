@@ -19,7 +19,13 @@ env:
   UNRPYC_VERSION: '2.0.4'
 
 jobs:
+  checks:
+    uses: ./.github/workflows/test.yml
+    permissions:
+      contents: read
+
   build:
+    needs: checks
     strategy:
       fail-fast: false
       matrix:
@@ -112,6 +118,8 @@ jobs:
         run: |
           if [ "$RUNNER_OS" == "Windows" ]; then EXE=dist/renpy-translator/renpy-translator.exe;
           else EXE=dist/renpy-translator/renpy-translator; fi
+          uv run python scripts/smoke.py --exe "$EXE"
+          export RT_HOME="$(mktemp -d)"
           "$EXE" --mode server-detached &
           ok=""
           for i in $(seq 1 30); do

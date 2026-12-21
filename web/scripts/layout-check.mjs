@@ -53,6 +53,7 @@ function measure() {
     const cover = hit && hit.closest('.page-shell__foot, .app-statusbar')
     return {
       rows: rows.length,
+      overflow: head.scrollWidth > head.clientWidth + 1,
       scrolledToEnd: sc.scrollTop >= sc.scrollHeight - sc.clientHeight - 1,
       lastRowBottom: lb.bottom,
       pagerTop: pb.top,
@@ -68,20 +69,28 @@ function measure() {
 const browser = await chromium.launch(channel ? { channel } : {})
 let failed = 0
 let checked = 0
+let skipped = 0
+const expected = VIEWPORTS.length * PAGES.length
 for (const vp of VIEWPORTS) {
   const ctx = await browser.newContext({ viewport: vp })
   const page = await ctx.newPage()
   for (const path of PAGES) {
     const label = `${path} @ ${vp.width}×${vp.height}`
     try {
+      const theme = (checked % 2 + VIEWPORTS.indexOf(vp)) % 2 ? 'dark' : 'light'
+      await page.emulateMedia({ colorScheme: theme })
       await page.goto(base + path, { waitUntil: 'domcontentloaded' })
       await page.waitForSelector('.n-data-table-tbody .n-data-table-tr', { timeout: 20000 })
       // 升级后的更新日志等模态层：Esc 关掉（不点「知道了」，避免写回服务端状态）
       await page.keyboard.press('Escape')
+      if (await page.locator('html').getAttribute('data-theme') !== theme) throw new Error('主题未生效')
+      await page.keyboard.press('Tab')
+      if (!await page.evaluate(() => document.activeElement !== document.body)) throw new Error('没有键盘焦点')
       const m = await page.evaluate(measure)
-      if (m.skip) { console.log(`  跳过 ${label}：${m.skip}`); continue }
+      if (m.skip) { skipped++; console.log(`  跳过 ${label}：${m.skip}`); continue }
       checked++
       const problems = []
+      if (m.overflow) problems.push('工具栏横向越界')
       if (!m.scrolledToEnd) problems.push('滚动容器无法滚到最底')
       if (m.lastRowBottom > m.pagerTop + 0.5) {
         problems.push(`最后一行被分页条压住 ${(m.lastRowBottom - m.pagerTop).toFixed(1)}px`)
@@ -96,6 +105,26 @@ for (const vp of VIEWPORTS) {
         problems.push('工具栏在滚动到底时未完整可见')
       }
       if (!m.lastRowNotCovered) problems.push('最后一行中心点被分页条或状态栏遮挡')
+      if (!problems.length && args.includes('--fixture') && path === '/glossary') {
+        // 只操作隔离样本。验证受控分页、搜索回到第一页、键盘提交及遮罩保护。
+        page.setDefaultTimeout(5000)
+        const pager = page.locator('.page-shell__foot')
+        await pager.getByText('2', { exact: true }).first().click()
+        await page.waitForFunction(() => document.querySelectorAll('.n-data-table-tbody .n-data-table-tr').length === 15, null, { timeout: 5000 })
+        const search = page.getByPlaceholder('搜索原文/译文', { exact: true })
+        await search.fill('Example65')
+        await search.press('Enter')
+        await page.waitForFunction(() => document.querySelectorAll('.n-data-table-tbody .n-data-table-tr').length === 1, null, { timeout: 5000 })
+        await page.getByText('Example65', { exact: true }).first().waitFor()
+        await page.getByRole('button', { name: '新增术语' }).click()
+        const form = page.getByPlaceholder('原文（必填）')
+        await form.waitFor()
+        await form.fill('unsaved')
+        await page.mouse.click(5, 5)
+        if (await form.inputValue() !== 'unsaved') throw new Error('遮罩点击丢失未保存编辑')
+        await page.locator('.n-modal').getByRole('button', { name: '取消' }).click()
+        await form.waitFor({ state: 'hidden' })
+      }
       if (problems.length) {
         failed++
         console.log(`✗ ${label}（${m.rows} 行）：${problems.join('；')}`)
@@ -104,11 +133,11 @@ for (const vp of VIEWPORTS) {
       }
     } catch (e) {
       failed++
-      console.log(`✗ ${label}：${e.message.split('\n')[0]}`)
+      console.log(`✗ ${label}：${e.message.split('\n').slice(0, 4).join(' ')}`)
     }
   }
   await ctx.close()
 }
 await browser.close()
-console.log(failed ? `\n${failed} 项未通过（共检查 ${checked} 项）` : `\n全部通过（共检查 ${checked} 项）`)
-process.exit(failed ? 1 : 0)
+console.log('布局检查', { expected, checked, skipped, failed })
+process.exitCode = !expected || checked !== expected || skipped || failed ? 1 : 0
