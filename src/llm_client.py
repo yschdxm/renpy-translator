@@ -594,14 +594,9 @@ def _extract_cache_info(response) -> Optional[tuple[int, int]]:
         usage = response.model_dump().get('usage') or {}
     except Exception:
         return None
-    total = usage.get('prompt_tokens') or 0
-    hit = usage.get('prompt_cache_hit_tokens')  # DeepSeek / AnthropicAdapter
-    if hit is None:
-        details = usage.get('prompt_tokens_details') or {}  # OpenAI
-        hit = details.get('cached_tokens')
-    if not hit:
-        return None
-    return int(hit), int(total)
+    from usage_accounting import normalized
+    counts = normalized(usage)
+    return None if counts['hit'] is None else (counts['hit'], counts['input'])
 
 
 def _extract_usage_dict(obj) -> Optional[dict]:
@@ -1106,6 +1101,10 @@ class LLMClient:
 
         def _log(req, resp, ok, attempt, error='', *, ttfb_ms=None,
                  finish_reason=None, streamed=True):
+            nonlocal recorded
+            if recorded:
+                return
+            recorded = True
             if not self.api_log_callback:
                 return
             try:
@@ -1118,8 +1117,12 @@ class LLMClient:
                     'ok': ok,
                     'attempt': attempt,
                     'error': error,
-                    'duration_ms': int((self._clock() - started) * 1000),
+                    'duration_ms': int((self._clock() - attempt_started) * 1000),
                     'request_id': request_id,
+                    'send_id': send_id,
+                    'job_id': ctx.get('job_id', ''),
+                    'batch_id': ctx.get('batch_id', ''),
+                    'provider': getattr(self.config, 'provider', '') or 'custom',
                     'streamed': streamed,
                 }
                 if ttfb_ms is not None:
@@ -1164,6 +1167,9 @@ class LLMClient:
                 raise RequestCancelledError('请求已取消')
 
             attempt += 1
+            recorded = False
+            send_id = uuid.uuid4().hex[:12]
+            response_body = None
             attempt_started = self._clock()
             _emit_activity({
                 'kind': 'waiting', 'text': '', 'attempt': attempt,
@@ -1325,7 +1331,8 @@ class LLMClient:
                         partial_message=message, finish_reason='length', usage=usage,
                     )
 
-                _log(kwargs, dumped, True, attempt, ttfb_ms=ttfb_ms,
+                empty = not return_message and message.content is None
+                _log(kwargs, dumped, not empty, attempt, '返回空内容' if empty else '', ttfb_ms=ttfb_ms,
                      finish_reason=finish_reason, streamed=streamed_used)
 
                 if return_message:
@@ -1366,12 +1373,16 @@ class LLMClient:
                         and compat_retries < 2):
                     if use_stream_opts and _STREAM_OPTIONS_UNSUPPORTED_RE.search(upstream or ''):
                         self._no_stream_options.add(endpoint_key)
+                        _log(kwargs, response_body or {'error': upstream}, False, attempt,
+                             '流式兼容回退', streamed=use_stream_now)
                         compat_retries += 1
                         attempt -= 1
                         continue
                     if _STREAM_UNSUPPORTED_RE.search(upstream or ''):
                         self._non_streaming_models.add(endpoint_key)
                         want_stream = False
+                        _log(kwargs, response_body or {'error': upstream}, False, attempt,
+                             '流式兼容回退', streamed=use_stream_now)
                         compat_retries += 1
                         attempt -= 1
                         _emit_activity({'kind': 'stage', 'text': '接口不支持流式，已回退兼容模式'})
@@ -1405,6 +1416,7 @@ class LLMClient:
                     ) from e
             except Exception as e:
                 if isinstance(e, FatalAPIError):
+                    _log(kwargs, {'error': str(e)}, False, attempt, str(e), streamed=use_stream_now)
                     raise
                 code = getattr(e, 'status_code', None)
                 if code is not None:
@@ -1440,8 +1452,11 @@ class LLMClient:
                             ) else 'connection',
                         ) from e
                 else:
+                    _log(kwargs, {'error': str(e)}, False, attempt, str(e), streamed=use_stream_now)
                     raise
 
+            _log(kwargs, response_body or {'error': reason}, False, attempt, reason,
+                 streamed=use_stream_now)
             if attempt < self.MAX_RETRIES:
                 delay = retry_after_delay if retry_after_delay is not None else min(2 ** attempt, 30)
                 _emit_activity({
@@ -1453,8 +1468,6 @@ class LLMClient:
                 _sleep_cancelable(delay)
 
         _emit_activity({'kind': 'done', 'attempt': max(1, attempt)})
-        _log(kwargs, {'error': reason}, False, self.MAX_RETRIES, reason,
-             streamed=want_stream)
         raise RetryExhaustedError(
             f'API 调用失败（已重试 {self.MAX_RETRIES} 次）：{reason}',
             attempts=self.MAX_RETRIES, reason=reason, retry_reasons=retry_reasons,

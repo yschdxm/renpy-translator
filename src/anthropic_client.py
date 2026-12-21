@@ -572,12 +572,18 @@ class AnthropicAdapter:
             finish_reason=stop_reason,
         )
         usage = getattr(message, 'usage', None)
-        usage_dict = {
-            'prompt_tokens': getattr(usage, 'input_tokens', 0) or 0,
-            'completion_tokens': getattr(usage, 'output_tokens', 0) or 0,
-            'prompt_cache_hit_tokens': getattr(usage, 'cache_read_input_tokens', 0) or 0,
-            'prompt_cache_miss_tokens': getattr(usage, 'cache_creation_input_tokens', 0) or 0,
+        counts = {
+            key: getattr(usage, key, None) if not isinstance(usage, dict) else usage.get(key)
+            for key in ('input_tokens', 'output_tokens', 'cache_read_input_tokens',
+                        'cache_creation_input_tokens')
         }
+        usage_dict = {key: value for key, value in counts.items() if value is not None}
+        from usage_accounting import normalized
+        tokens = normalized(usage_dict)
+        for field, key in [('prompt_tokens', 'input'), ('completion_tokens', 'output'),
+                           ('prompt_cache_hit_tokens', 'hit'), ('prompt_cache_miss_tokens', 'miss')]:
+            if tokens[key] is not None:
+                usage_dict[field] = tokens[key]
 
         if stop_reason == 'max_tokens':
             from llm_client import OutputTruncatedError

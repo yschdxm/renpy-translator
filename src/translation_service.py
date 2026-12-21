@@ -6,6 +6,7 @@
 """
 
 import asyncio
+import uuid
 import time
 from typing import Optional, Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -915,7 +916,7 @@ class TranslationService:
                         style_guide=style_guide,
                         characters_text=names_text,
                         context_window_tokens=self.max_context_tokens,
-                        extra_ctx={'stage': content_type, 'batch_size': len(items)},
+                        extra_ctx={'stage': content_type, 'batch_id': uuid.uuid4().hex[:12], 'batch_size': len(items)},
                     )
             except RequestCancelledError as exc:
                 cancel_exc = exc
@@ -1211,7 +1212,7 @@ class TranslationService:
                     style_guide=style_guide,
                     characters_text=names_text,
                     context_hint=context_hint,
-                    extra_ctx={'stage': content_type, 'batch_size': 1},
+                    extra_ctx={'stage': content_type, 'batch_id': uuid.uuid4().hex[:12], 'batch_size': 1},
                 )
 
                 # 解析结果：name 返回 str，ui/dialogue 返回 (str, list)

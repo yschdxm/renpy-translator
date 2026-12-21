@@ -172,6 +172,9 @@ def test_retry_exhaustion_logs_failure(monkeypatch):
     with pytest.raises(Exception, match='API 调用失败'):
         c.chat_completion([{'role': 'user', 'content': 'hi'}], task_type='test')
     assert len(comp.kwargs_seen) == LLMClient.MAX_RETRIES
+    assert len(logged) == LLMClient.MAX_RETRIES
+    assert len({entry[3]['send_id'] for entry in logged}) == len(logged)
+    assert len({entry[3]['request_id'] for entry in logged}) == 1
     req, resp, task_type, meta = logged[-1]
     assert not meta['ok'] and meta['attempt'] == LLMClient.MAX_RETRIES
     assert 'error' in resp and meta['error']

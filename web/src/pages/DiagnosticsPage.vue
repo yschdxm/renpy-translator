@@ -41,6 +41,7 @@ interface ApiLogEntry {
     job_id?: string
     provider?: string
     send_id?: string
+    batch_id?: string
     stage?: string
     batch_size?: number
     ttfb_ms?: number
@@ -306,6 +307,7 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
         <n-space align="center" style="margin-bottom: 6px">
           <n-text strong>#{{ selected.id }}</n-text>
           <n-text v-if="selected.meta?.job_id">任务 {{ selected.meta.job_id }}</n-text>
+          <n-text v-if="selected.meta?.batch_id">批次 {{ selected.meta.batch_id }}</n-text>
           <n-text v-if="selected.meta?.request_id">请求 {{ selected.meta.request_id }}</n-text>
           <n-tag size="small">{{ taskLabel(selected.task_type) }}</n-tag>
           <n-tag size="small" :type="selected.ok ? 'success' : 'warning'">

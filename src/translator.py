@@ -587,6 +587,7 @@ class AITranslator:
         current_user_prompt = user_prompt
         current_tools = tools
         last_usage: dict = {}
+        batch_usages = []
         hit_truncation = False
         def _clean_salvaged() -> Dict[int, str]:
             return {
@@ -648,6 +649,7 @@ class AITranslator:
                 hit_truncation = True
                 if exc.usage:
                     last_usage = exc.usage
+                    batch_usages.append(last_usage)
                 # 截断时先尝试抢救可完整解析且通过校验的条目，残缺 JSON 绝不入库
                 if exc.partial_message is not None:
                     placed, terms, _, _ = self._parse_tool_response(
@@ -701,6 +703,7 @@ class AITranslator:
             meta = getattr(self, 'last_response_meta', {}) or {}
             if meta.get('usage'):
                 last_usage = meta['usage']
+                batch_usages.append(last_usage)
             if meta.get('finish_reason') == 'length':
                 hit_truncation = True
 
@@ -767,7 +770,9 @@ class AITranslator:
         for idx, text in merged.items():
             merged[idx] = _strip_speaker_prefix(text, items[idx].get('character', ''))
 
+        from usage_accounting import aggregate
         self.last_batch_telemetry = {
+            'total_usage': aggregate(batch_usages),
             'sent': n,
             'missing': n - len(merged),
             'truncated': hit_truncation,
