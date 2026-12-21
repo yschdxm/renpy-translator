@@ -178,3 +178,22 @@ def test_retry_exhaustion_logs_failure(monkeypatch):
     req, resp, task_type, meta = logged[-1]
     assert not meta['ok'] and meta['attempt'] == LLMClient.MAX_RETRIES
     assert 'error' in resp and meta['error']
+
+
+def test_daily_counts_survive_detail_prune_and_clear(state):
+    db = state.app_db
+    db.API_LOG_BYTES = 1024
+    for i in range(20):
+        usage = {'prompt_tokens': 1000, 'completion_tokens': 25,
+                 'prompt_cache_hit_tokens': 800 if i % 2 else 0}
+        state._on_api_log({'model': 'm', 'messages': ['a' * 1000]},
+                          {'usage': usage}, 'dialogue', META)
+    assert len(_entries(state)) == 1
+    db.clear_api_details()
+    assert not _entries(state)
+    record, = db.daily_usage()
+    assert record['calls'] == 20 and record['known'] == 20
+    assert record['cached'] / record['measured'] == .4
+    assert record['input'] == 20000 and record['output'] == 500
+    state._on_api_log({}, {}, 'name', META)
+    assert db.daily_usage('name')[0]['known'] == 0

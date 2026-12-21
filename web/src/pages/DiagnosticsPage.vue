@@ -9,7 +9,7 @@
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   NButton, NEmpty, NSelect, NSpace, NSwitch, NTag, NText, NTooltip,
-  useMessage,
+  useMessage, useDialog,
 } from 'naive-ui'
 import { RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError } from '../api/client'
@@ -55,6 +55,33 @@ interface ApiLogEntry {
 const message = useMessage()
 const entries = ref<ApiLogEntry[]>([])
 const warning = ref('')
+const dialog = useDialog()
+interface Usage {
+  day: string; provider: string; model: string; task_type: string
+  calls: number; known: number; input: number; output: number
+  cached: number; measured: number; failed: number; cache_known: number
+}
+const daily = ref<Usage[]>([])
+const showDaily = ref(false)
+async function loadUsage() {
+  try {
+    daily.value = await api.get<Usage[]>('/api/logs/usage?task_type=' + encodeURIComponent(taskFilter.value))
+  } catch (e) { toastError(message, e) }
+}
+function clearDetails() {
+  dialog.warning({
+    title: '清空本地 AI 调用详情？', content: '请求与响应详情无法恢复。每日用量会保留，新请求仍会记录。',
+    maskClosable: false, positiveText: '清空详情', negativeText: '取消',
+    onPositiveClick: async () => {
+      try {
+        await api.del('/api/logs/api')
+        selectedId.value = 0
+        entries.value = []
+        await refresh()
+      } catch (e) { toastError(message, e) }
+    },
+  })
+}
 let revision = 0
 const loading = ref(false)
 const selectedId = ref(0)
@@ -110,6 +137,7 @@ async function refresh(selectNewest = false) {
     const data = await api.get<{entries: ApiLogEntry[]; warning?: string}>(
       '/api/logs/api?' + qs, AbortSignal.timeout(15000))
     if (rev !== revision) return
+    if (showDaily.value && (!cursor || data.entries.length)) void loadUsage()
     warning.value = data.warning || ''
     entries.value = cursor ? [...entries.value, ...data.entries].slice(-200) : data.entries
     if (follow.value && entries.value.length) {
@@ -246,6 +274,8 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
           <page-header title="诊断" help-section="14" />
         </template>
         <template #actions>
+          <n-button size="small" @click="showDaily = !showDaily; if (showDaily) loadUsage()">每日用量</n-button>
+          <n-button size="small" :disabled="!entries.length" @click="clearDetails">清空详情</n-button>
           <n-select v-model:value="taskFilter" size="small" style="width: 140px"
                     :options="taskOptions" />
           <n-space align="center" style="gap: 6px">
@@ -263,6 +293,14 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
       {{ warning ? '调用记录保存失败 · ' + warning : 'AI 调用始终记录在本地，详情包含游戏文本，请谨慎分享。' }}
     </n-text>
 
+    <div v-if="showDaily" class="usage-history">
+      <div v-for="u in daily" :key="JSON.stringify([u.day,u.provider,u.model,u.task_type])">
+        {{ u.day }} · {{ u.provider }} / {{ u.model }} · {{ taskLabel(u.task_type) }} · {{ u.calls }} 次（失败 {{ u.failed }}）·
+        用量完整 {{ u.known }}/{{ u.calls }} · 已知输入 {{ u.input }} / 输出 {{ u.output }} ·
+        缓存命中 {{ u.measured ? (100*u.cached/u.measured).toFixed(1) + '%' : '未知' }}（上报 {{ u.cache_known }}/{{ u.calls }}）
+      </div>
+      <n-text v-if="!daily.length" depth="3">暂无统计</n-text>
+    </div>
     <!-- Overview：一根条 = 一次调用的真实开始时间与耗时 -->
     <div v-if="filtered.length" class="overview">
       <n-tooltip v-for="e in filtered" :key="e.id" trigger="hover" placement="top">
@@ -371,6 +409,7 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
 </template>
 
 <style scoped>
+.usage-history { max-height: 10rem; overflow: auto; padding-block: .5rem; }
 .overview {
   position: relative;
   height: 34px;

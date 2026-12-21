@@ -33,3 +33,14 @@ async def detail(entry_id: int, response: Response, _: None = Depends(local_only
         raise ApiError(404, 'TRACE_EXPIRED', '该条记录已清理')
     response.headers['Cache-Control'] = 'no-store'
     return safe_value(rows[0])
+
+
+@router.get('/logs/usage')
+async def daily_usage(task_type: str = '', state: AppState = Depends(get_state)):
+    return await state.run_sync(state.app_db.daily_usage, task_type)
+
+
+@router.delete('/logs/api', include_in_schema=False)
+async def clear_details(_: None = Depends(local_only), state: AppState = Depends(get_state)):
+    await state.run_sync(state.app_db.clear_api_details)
+    return {'ok': True}

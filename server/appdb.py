@@ -47,6 +47,13 @@ CREATE TABLE IF NOT EXISTS job_events (
     PRIMARY KEY (job_id, seq)
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status);
+CREATE TABLE IF NOT EXISTS api_usage_daily (
+    day TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, task_type TEXT NOT NULL,
+    calls INTEGER NOT NULL, failed INTEGER NOT NULL, known INTEGER NOT NULL,
+    input INTEGER NOT NULL, output INTEGER NOT NULL, cached INTEGER NOT NULL,
+    measured INTEGER NOT NULL, written INTEGER NOT NULL, cache_known INTEGER NOT NULL,
+    PRIMARY KEY(day,provider,model,task_type)
+);
 CREATE TABLE IF NOT EXISTS api_log_entries (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     ts            TEXT NOT NULL,
@@ -329,12 +336,15 @@ class AppDatabase:
 
     # 轨迹保留上限：DB 体积上界 ≈ 单条均值 × 该值（请求体大时单条可达数十 KB）
     API_LOG_KEEP = 500
+    API_LOG_BYTES = 64 * 1024 * 1024
     # 每插入 N 条做一次裁剪（懒裁剪，避免每条都 DELETE）
     _API_LOG_PRUNE_EVERY = 20
 
     def insert_api_log_entry(self, record: dict) -> int:
         """插入一条轨迹记录（duration_ms 允许为 NULL=未知）；懒裁剪保留最近 N 条"""
-        with self._lock:
+        from usage_accounting import normalized
+        counts = normalized(record.get('usage'))
+        with self._lock, self._conn:
             cur = self._conn.execute(
                 'INSERT INTO api_log_entries('
                 'ts,duration_ms,ok,attempt,error,task_type,model,'
@@ -348,14 +358,44 @@ class AppDatabase:
                  json.dumps(record.get('request'), ensure_ascii=False),
                  json.dumps(record.get('response'), ensure_ascii=False),
                  json.dumps(record.get('meta') or {}, ensure_ascii=False)))
+            self._conn.execute('''
+                INSERT INTO api_usage_daily VALUES (?,?,?,?,1,?,?,?,?,?,?,?,?)
+                ON CONFLICT(day,provider,model,task_type) DO UPDATE SET
+                    calls=calls+1, failed=failed+excluded.failed, known=known+excluded.known,
+                    input=input+excluded.input, output=output+excluded.output,
+                    cached=cached+excluded.cached, measured=measured+excluded.measured,
+                    written=written+excluded.written, cache_known=cache_known+excluded.cache_known
+            ''', (record['ts'][:10], (record.get('meta') or {}).get('provider') or 'unknown',
+                  record.get('model') or '', record.get('task_type') or '',
+                  int(not record.get('ok', True)),
+                  int(counts['input'] is not None and counts['output'] is not None),
+                  counts['input'] or 0, counts['output'] or 0, counts['hit'] or 0,
+                  counts['input'] if counts['hit'] is not None else 0, counts['write'] or 0,
+                  int(counts['hit'] is not None)))
             if cur.lastrowid % self._API_LOG_PRUNE_EVERY == 0:
-                self._conn.execute(
-                    'DELETE FROM api_log_entries WHERE id <= ('
-                    'SELECT id FROM api_log_entries ORDER BY id DESC '
-                    'LIMIT 1 OFFSET ?)',
-                    (self.API_LOG_KEEP,))
-            self._conn.commit()
+                self._conn.execute('''
+                    DELETE FROM api_log_entries WHERE id IN (
+                        SELECT id FROM (
+                            SELECT id, ROW_NUMBER() OVER w AS n,
+                                SUM(length(CAST(request_json AS BLOB)) +
+                                    length(CAST(response_json AS BLOB))) OVER w AS size
+                            FROM api_log_entries WINDOW w AS (ORDER BY id DESC)
+                        ) WHERE n>? OR (n>1 AND size>?)
+                    )
+                ''', (self.API_LOG_KEEP, self.API_LOG_BYTES))
             return cur.lastrowid
+
+    def daily_usage(self, task_type=''):
+        with self._lock:
+            rows = self._conn.execute('''
+                SELECT * FROM api_usage_daily WHERE (?='' OR task_type=?)
+                ORDER BY day DESC, provider, model, task_type
+            ''', (task_type, task_type)).fetchall()
+        return [dict(row) for row in rows]
+
+    def clear_api_details(self):
+        with self._lock, self._conn:
+            self._conn.execute('DELETE FROM api_log_entries')
 
     def list_api_log_entries(self, limit: int = 50, task_type: str = '',
                              before_id: int = 0, *, summary=False, after_id=0) -> list:
