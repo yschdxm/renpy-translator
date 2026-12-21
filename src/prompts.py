@@ -152,10 +152,14 @@ def build_batch_user_prompt(items: List[dict],
             entry["hint"] = hint
         structured.append(entry)
 
+    # 只有标准传输使用紧凑 JSON。保留模板预览和自定义模板的排版。
+    from llm_client import get_request_context
+    compact = (get_request_context().get('stage') == content_type and
+               prompt_store.effective('dialogue.batch_user')[1] == 'default')
     return _render('dialogue.batch_user',
                    context_before_block=_context_block(context_before, content_type=content_type),
                    items_json=json.dumps(structured, ensure_ascii=False,
-                                         indent=None),
+                                         separators=(',', ':') if compact else None),
                    count=len(items))
 
 

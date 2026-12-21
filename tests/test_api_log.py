@@ -197,3 +197,29 @@ def test_daily_counts_survive_detail_prune_and_clear(state):
     assert record['input'] == 20000 and record['output'] == 500
     state._on_api_log({}, {}, 'name', META)
     assert db.daily_usage('name')[0]['known'] == 0
+
+
+def test_transport_matrix_has_stable_prefix_and_no_implicit_cache_fields():
+    from provider_presets import list_provider_presets
+    from prompts import build_system_prompt, build_batch_user_prompt
+    from translator import _submit_translations_tools
+    presets = list_provider_presets()
+    assert len(presets) >= 20
+    for p in presets + [dict(id='deepseek', api_base='https://custom.invalid', models=[])]:
+        comp = _FakeCompletions(response=_response())
+        logged = []
+        c = _client(lambda *args: logged.append(args), comp)
+        c.config.provider = p['id']
+        c.config.api_base = p['api_base']
+        c.config.model = (p['models'] or [{'id': 'other'}])[0]['id']
+        assert c._is_anthropic() == (p.get('protocol') == 'anthropic')
+        for value in ['Hello', 'Goodbye']:
+            msgs = [dict(role='system', content=build_system_prompt()),
+                    dict(role='user', content=build_batch_user_prompt([dict(original_text=value)]))]
+            c.chat_completion(msgs, tools=_submit_translations_tools(), task_type='dialogue')
+        first, second = comp.kwargs_seen
+        assert first['messages'][0] == second['messages'][0]
+        assert first['tools'] == second['tools']
+        assert first['messages'][1] != second['messages'][1]
+        assert not {'cache_control', 'prompt_cache_key', 'extra_body'} & first.keys()
+        assert logged[-1][3]['provider'] == (p['id'] if p in presets else 'custom')
