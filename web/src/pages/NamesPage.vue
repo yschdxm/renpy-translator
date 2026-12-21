@@ -3,7 +3,7 @@
 import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NDataTable, NDropdown, NEmpty, NIcon, NInput, NInputGroup, NModal,
+  NButton, NDataTable, NDropdown, NEmpty, NIcon, NInput, NModal,
   NSelect, NSpace, NSwitch, NTag, NText, useDialog, useMessage,
 } from 'naive-ui'
 import type { DropdownOption } from 'naive-ui'
@@ -19,6 +19,7 @@ import ExportTextsDialog from '../components/ExportTextsDialog.vue'
 import ImportFromProjectDialog from '../components/ImportFromProjectDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
 import PageHeader from '../components/PageHeader.vue'
+import ListSearch from '../components/ListSearch.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
@@ -628,13 +629,8 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       text="先翻译主要角色即可开始对话翻译，不必等全部角色完成——人名将用于之后的所有翻译。"
     />
 
-    <n-space align="center" style="margin-bottom: 10px" wrap>
-      <n-input-group style="width: 280px">
-        <n-input
-          v-model:value="searchText" size="small" clearable
-          placeholder="搜索人名/变量名/中文名"
-        />
-      </n-input-group>
+    <n-space align="center" class="rt-filters" wrap>
+      <list-search v-model:value="searchText" placeholder="搜索人名/变量名/中文名" />
       <n-select
         v-model:value="statusFilter" size="small" style="width: 130px"
         :options="[

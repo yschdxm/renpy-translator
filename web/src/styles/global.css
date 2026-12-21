@@ -88,3 +88,5 @@ body {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
+
+.rt-filters { margin-bottom: var(--rt-space-3); }

@@ -4,7 +4,7 @@ import PersistentConfirm from '../components/PersistentConfirm.vue'
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
-  NButton, NDataTable, NEmpty, NInput, NInputGroup, NModal,
+  NButton, NDataTable, NEmpty, NInput, NModal,
   NSelect, NSpace, NTag, useMessage,
 } from 'naive-ui'
 import type { DataTableColumns, DataTableSortState } from 'naive-ui'
@@ -14,6 +14,7 @@ import { renderIcon } from '../components/icons'
 import ExportTextsDialog from '../components/ExportTextsDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
 import PageHeader from '../components/PageHeader.vue'
+import ListSearch from '../components/ListSearch.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
@@ -255,7 +256,7 @@ watch(() => route.fullPath, () => {
       </page-toolbar>
     </template>
 
-    <n-space align="center" style="margin-bottom: 10px" wrap>
+    <n-space align="center" class="rt-filters" wrap>
       <n-select
         v-model:value="query.source" size="small" style="width: 130px"
         :options="[
@@ -265,13 +266,8 @@ watch(() => route.fullPath, () => {
           { label: '手动添加', value: 'manual' },
         ]"
       />
-      <n-input-group style="width: 280px">
-        <n-input
-          v-model:value="query.search" size="small" placeholder="搜索原文/译文"
-          @keydown.enter="!$event.isComposing && $event.keyCode !== 229 && (query.page = 0, load())"
-        />
-        <n-button size="small" @click="query.page = 0; load()">搜索</n-button>
-      </n-input-group>
+      <list-search v-model:value="query.search" explicit placeholder="搜索原文/译文"
+                   @submit="query.page = 0; load()" />
     </n-space>
 
     <p v-if="query.source === 'candidate'" class="rt-t2">

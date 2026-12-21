@@ -22,6 +22,7 @@ import FailedBatchesDialog from '../components/FailedBatchesDialog.vue'
 import ImportFromProjectDialog from '../components/ImportFromProjectDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
 import PageHeader from '../components/PageHeader.vue'
+import ListSearch from '../components/ListSearch.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
@@ -232,9 +233,7 @@ function resetSelection() {
   selectedIds.value = []
 }
 
-function searchKeydown(e: KeyboardEvent) {
-  // Enter 即时搜索（防抖 watch 对 IME 组合态的连续触发在这里打断）
-  if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return
+function submitSearch() {
   window.clearTimeout(searchTimer)
   query.page = 0
   selectedIds.value = []  // 搜索范围变了，旧选择作废
@@ -911,41 +910,41 @@ watch(() => [query.filter_mode, query.character], () => {
     <n-card v-if="tuneOpen" size="small" style="margin-bottom: 10px">
       <n-space vertical>
         <n-space align="center">
-          <n-text style="font-size: 12px">模式</n-text>
+          <n-text class="rt-fs12">模式</n-text>
           <n-select
             :value="translatePreset" size="small" style="width: 110px"
             :options="presetOptions" :disabled="savingOptions"
             @update:value="applyPreset"
           />
-          <n-text depth="3" style="font-size: 12px">{{ presetHints[translatePreset] }}</n-text>
+          <n-text depth="3" class="rt-fs12">{{ presetHints[translatePreset] }}</n-text>
         </n-space>
         <n-space align="center" wrap>
           <n-space align="center">
-            <n-text style="font-size: 12px">术语提取</n-text>
+            <n-text class="rt-fs12">术语提取</n-text>
             <n-switch :value="translateFlags.term_extract" size="small"
                       :disabled="savingOptions"
                       @update:value="(v: boolean) => setFlag('term_extract', v)" />
           </n-space>
         <n-space align="center">
-          <n-text style="font-size: 12px">术语表注入</n-text>
+          <n-text class="rt-fs12">术语表注入</n-text>
           <n-switch :value="translateFlags.glossary" size="small"
                     :disabled="savingOptions"
                     @update:value="(v: boolean) => setFlag('glossary', v)" />
         </n-space>
         <n-space align="center">
-          <n-text style="font-size: 12px">人名表</n-text>
+          <n-text class="rt-fs12">人名表</n-text>
           <n-switch :value="translateFlags.names" size="small"
                     :disabled="savingOptions"
                     @update:value="(v: boolean) => setFlag('names', v)" />
         </n-space>
         <n-space align="center">
-          <n-text style="font-size: 12px">风格指南</n-text>
+          <n-text class="rt-fs12">风格指南</n-text>
           <n-switch :value="translateFlags.style_guide" size="small"
                     :disabled="savingOptions"
                     @update:value="(v: boolean) => setFlag('style_guide', v)" />
         </n-space>
           <n-space align="center">
-            <n-text style="font-size: 12px">角色特征</n-text>
+            <n-text class="rt-fs12">角色特征</n-text>
             <n-select
               :value="translateFlags.character_profile" size="small" style="width: 120px"
               :options="profileOptions" :disabled="savingOptions"
@@ -955,13 +954,13 @@ watch(() => [query.filter_mode, query.character], () => {
         </n-space>
         <n-space align="center" wrap>
           <n-space align="center">
-            <n-text style="font-size: 12px">上下文</n-text>
+            <n-text class="rt-fs12">上下文</n-text>
             <n-switch :value="translateFlags.context" size="small"
                       :disabled="savingOptions"
                       @update:value="(v: boolean) => setFlag('context', v)" />
           </n-space>
           <n-space align="center">
-            <n-text style="font-size: 12px">{{ contextLinesLabel }}</n-text>
+            <n-text class="rt-fs12">{{ contextLinesLabel }}</n-text>
             <n-input-number
               :value="contextLines" size="small" style="width: 96px"
               :min="0" :max="200" :precision="0"
@@ -970,24 +969,20 @@ watch(() => [query.filter_mode, query.character], () => {
             />
           </n-space>
           <n-space align="center">
-            <n-text style="font-size: 12px">{{ batchLinesLabel }}</n-text>
-            <n-text depth="3" style="font-size: 12px">自动调整</n-text>
+            <n-text class="rt-fs12">{{ batchLinesLabel }}</n-text>
+            <n-text depth="3" class="rt-fs12">自动调整</n-text>
           </n-space>
         </n-space>
-        <n-text depth="3" style="font-size: 12px">
+        <n-text depth="3" class="rt-fs12">
           单句取前后各最多 {{ contextLines }} 条，批量只取批首前文。可用空间不足时会减少。
         </n-text>
       </n-space>
     </n-card>
 
     <!-- 筛选行：搜索优先（输入即搜）+ 状态分段 + 角色筛选（总数在底部分页条） -->
-    <n-space align="center" style="margin-bottom: 10px; gap: 10px" wrap>
-      <n-input
-        v-model:value="query.search" size="small" clearable
-        style="flex: 1; min-width: 220px; max-width: 420px"
-        placeholder="搜索原文/译文（输入即搜）"
-        @keydown="searchKeydown"
-      />
+    <n-space align="center" class="rt-filters" wrap>
+      <list-search v-model:value="query.search" placeholder="搜索原文/译文（输入即搜）"
+                   @submit="submitSearch" />
       <n-radio-group v-model:value="query.filter_mode" size="small">
         <n-radio-button value="all">全部</n-radio-button>
         <n-radio-button value="untranslated">未翻译</n-radio-button>
@@ -1023,7 +1018,7 @@ watch(() => [query.filter_mode, query.character], () => {
     <n-modal :mask-closable="false" v-model:show="roleModalVisible" preset="card" title="翻译指定角色"
              style="width: min(420px, 96vw)">
       <n-space vertical>
-        <n-text depth="3" style="font-size: 12px">
+        <n-text depth="3" class="rt-fs12">
           只翻译该角色的未翻译台词，其他角色与页面筛选都不受影响。
         </n-text>
         <n-select v-model:value="rolePick" :options="roleOptions" filterable
@@ -1086,7 +1081,7 @@ watch(() => [query.filter_mode, query.character], () => {
 
     <!-- 上下文对话框 -->
     <n-modal :mask-closable="false" v-model:show="contextVisible" preset="card" title="上下文" style="width: min(640px, 96vw)">
-      <div v-if="contextTarget" style="font-size: 13px">
+      <div v-if="contextTarget" class="rt-fs13">
         <div v-for="r in contextRows.before" :key="'b' + r.id" class="rt-t3" style="padding: 2px 0">
           {{ r.character || '旁白' }}: {{ r.original_text }}
           <span v-if="r.translated_text" class="rt-primary">→ {{ r.translated_text }}</span>
