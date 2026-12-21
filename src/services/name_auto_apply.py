@@ -227,7 +227,7 @@ def capture_action(db, batch_id, kind='advice', *, tables=None, _as_review=False
     """
     batch_id = _batch_id(batch_id)
     kind = str(kind or 'advice')
-    selected = tuple(CAPTURE_TABLES if tables is None else tables)
+    selected = CAPTURE_TABLES if tables is None else tables
     if isinstance(selected, str):
         selected = (selected,)
     selected = tuple(dict.fromkeys(selected))
