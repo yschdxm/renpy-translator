@@ -286,7 +286,8 @@ async def start_names_all(rt, mode: str, *, rows=None):
 
     title = {'both': '全部翻译+分析（人名）', 'name': '全部翻译（人名）',
              'analyze': '全部分析（角色）'}[mode]
-    job = rt.jobs.create(f'names.translate-all.{mode}', title, {'_scope': scope}, body,
+    job = rt.jobs.create(f'names.translate-all.{mode}', title, {
+        '_scope': scope, '_claim': (rt.current_project, 'names', list(scope['entries']))}, body,
                          exclusive=True)
     return {'job_id': job.id}
 

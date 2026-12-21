@@ -160,6 +160,8 @@ class JobRegistry:
         self.app_db = app_db
         self.bus = bus
         self._jobs: dict[str, Job] = {}
+        # create 和任务 finally 都在同一事件循环，不跨 await 进行检查和登记。
+        self._claimed: set[tuple[str, str, int]] = set()
 
     def create(self, kind: str, label: str, payload: dict,
                body: Callable[[Job], Awaitable[Any]],
@@ -174,7 +176,16 @@ class JobRegistry:
                     raise ApiError(
                         409, 'JOB_ACTIVE',
                         f'已有同类型任务正在进行: {rec["label"] or rec["id"]}')
+        payload = dict(payload)
+        claim = payload.pop('_claim', None)
+        keys = set()
+        if claim:
+            project, content, ids = claim
+            keys = {(project, content, int(item)) for item in ids}
+            if not self._claimed.isdisjoint(keys):
+                raise ApiError(409, 'ITEMS_ACTIVE', '所选条目正在翻译，请等待任务完成后再试')
         job_id = self.app_db.create_job(kind, label, payload)
+        self._claimed.update(keys)
         job = Job(self, job_id, kind, label)
         self._jobs[job_id] = job
 
@@ -215,6 +226,7 @@ class JobRegistry:
                         {'status': 'failed', 'error': str(e),
                          'detail': traceback.format_exc()})
             finally:
+                self._claimed.difference_update(keys)
                 job.done = True
                 # 句柄保留在内存中直到终态事件送达（前端可能立刻 answer/cancel 已结束的任务）
                 self._loop_gc(job_id)

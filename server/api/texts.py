@@ -403,17 +403,11 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                             f'重试批次失败 {len(batch)} 条: {e}', panel='texts')
                 still = [it for it in retry_items if it['id'] not in retry_results]
                 stashed = len(still)
-                for batch_id in touched:
-                    await state.db_call(state.db.delete_failed_batch, batch_id)
-                for batch_id, (_, rest, error) in touched.items():
-                    if rest:
-                        await state.db_call(
-                            state.db.add_failed_batch, content_type, rest,
-                            error or f'历史暂存 {len(rest)} 条')
+                groups = [(rest, error) for _, rest, error in touched.values() if rest]
                 if still:
-                    await state.db_call(
-                        state.db.add_failed_batch, content_type, still,
-                        f'自动重试后仍失败 {len(still)} 条')
+                    reason = retry_interrupted_err or f'自动重试后仍失败 {len(still)} 条'
+                    groups.append(([dict(it, reason=reason) for it in still], reason))
+                await state.db_call(state.db.replace_failures, content_type, list(touched), groups)
                 if retry_interrupted_err:
                     raise RuntimeError(retry_interrupted_err)
                 if still:
@@ -471,7 +465,8 @@ async def start_text_rows(rt, content_type, items, label, *, page=None):
     scope = await rt.db_call(capture, db, rt.current_project, content_type, items)
     if rt.db is not db:
         raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
-    payload = {'content_type': content_type, '_scope': scope}
+    payload = {'content_type': content_type, '_scope': scope,
+               '_claim': (rt.current_project, content_type, list(scope['entries']))}
     if page is not None:
         payload['page'] = page
     kind = 'translate-page' if page is not None else 'translate-all'
@@ -646,6 +641,7 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
                 job.emit_progress(
                     len(processed_ids) / max(1, len(hydrated)),
                     f'已核验 {len(processed_ids)}/{len(hydrated)}（第 {batch_no} 批）')
+            failed_ids.update(item['id'] for item in rem)
             for batch_id, remaining in remaining_map.items():
                 left = [it for it in remaining if it['id'] in failed_ids]
                 if left:
@@ -669,7 +665,8 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
         f'texts.failed-retry.{content_type}',
         f'失败条目重试（{"对话" if content_type == "dialogue" else "字符串"}，'
         f'{total} 条）',
-        {'content_type': content_type},
+        {'content_type': content_type,
+         '_claim': (rt.current_project, content_type, [item['id'] for rec in recs for item in rec['items']])},
         body, exclusive=True)
     return {'job_id': job.id}
 

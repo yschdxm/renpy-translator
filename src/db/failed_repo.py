@@ -55,6 +55,21 @@ class FailedRepo:
         self._conn.commit()
         return cur.lastrowid
 
+    @_auto_reconnect
+    def replace_failures(self, content_type, batch_ids, groups):
+        """一次性提交重试结果，不调用单独 commit 的增删接口。"""
+        now = datetime.now().isoformat(timespec='seconds')
+        with self.exclusive_transaction() as conn:
+            for batch_id in batch_ids:
+                cur = conn.execute('DELETE FROM failed_batches WHERE id=? AND content_type=?',
+                                   (batch_id, content_type))
+                if not cur.rowcount:
+                    raise RuntimeError('失败记录已变化，请刷新后核对')
+            conn.executemany(
+                'INSERT INTO failed_batches(content_type,items_json,error,created_at) VALUES(?,?,?,?)',
+                ((content_type, json.dumps(_slim_items(items), ensure_ascii=False), reason, now)
+                 for items, reason in groups if items))
+
     def _row_to_dict(self, row) -> dict:
         return {
             'id': row['id'],

@@ -83,3 +83,49 @@ async def test_resume_endpoint_preserves_original_subset(tmp_path, sample_projec
         assert app.job_scope(jid) is None
     finally:
         app.close()
+
+
+def test_stash_write_failure_preserves_original(sample_project):
+    import sqlite3
+    db = sample_project
+    rows = db.get_dialogues_filtered()[:3]
+    bid = db.add_failed_batch('dialogue', rows, '旧原因')
+    db._conn.execute("""CREATE TRIGGER simulate_failure BEFORE INSERT ON failed_batches
+        BEGIN SELECT RAISE(ABORT, '磁盘写入失败'); END""")
+    with pytest.raises(sqlite3.IntegrityError):
+        db.replace_failures('dialogue', [bid], [(rows[2:], '旧原因'), (rows[1:2], '新原因')])
+    assert [it['id'] for it in db.get_failed_batch(bid)['items']] == [1, 2, 3]
+    db._conn.execute('DROP TRIGGER simulate_failure')
+    db.replace_failures('dialogue', [bid], [(rows[2:], '旧原因'), (rows[1:2], '新原因')])
+    assert [(r['items'][0]['id'], r['error']) for r in db.list_failed_batches()] == [
+        (3, '旧原因'), (2, '新原因')]
+
+
+async def test_overlap_released_after_job(tmp_path):
+    import asyncio
+    from server.jobs.registry import JobRegistry
+    from server.jobs.events import EventBus
+    db = AppDatabase(tmp_path / 'jobs.db')
+    registry = JobRegistry(db, EventBus())
+    gate = asyncio.Event()
+
+    async def run(job):
+        await gate.wait()
+        return {}
+
+    payload = {'_claim': ('demo', 'dialogue', [1, 2])}
+    job = registry.create('texts.translate-all.dialogue', 'a', payload, run)
+    try:
+        for kind in ('texts.translate-page.dialogue', 'texts.failed-retry.dialogue'):
+            with pytest.raises(ApiError, match='条目'):
+                registry.create(kind, 'b', {'_claim': ('demo', 'dialogue', [2, 3])}, run)
+        gate.set()
+        await asyncio.sleep(0)
+        assert job.done
+        again = registry.create('texts.translate-page.dialogue', 'b', payload, run)
+        await asyncio.sleep(0)
+        assert again.done
+    finally:
+        gate.set()
+        await asyncio.sleep(0)
+        db.close()
