@@ -998,9 +998,10 @@ watch(() => [query.filter_mode, query.character], () => {
     <n-data-table
       :columns="columns" :data="rows" :loading="loading"
       :row-key="(r: Row) => r.id" size="small" :scroll-x="900"
-      :render-empty="() => h(NEmpty, { description: '暂无文本' })"
       @update:sorter="onSorterChange"
-    />
+    >
+      <template #empty><n-empty description="暂无文本" /></template>
+    </n-data-table>
 
     <embedded-workspace v-if="embeddedDialogVisible" :initial-tab="initialTab" @close="embeddedDialogVisible = false; initialTab = undefined" @changed="load" />
 

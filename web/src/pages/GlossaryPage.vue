@@ -54,7 +54,9 @@ function onPageSizeChange(size: number) {
   load()
 }
 
+let loadVersion = 0
 async function load() {
+  const version = ++loadVersion
   loading.value = true
   try {
     const params = new URLSearchParams({
@@ -64,12 +66,13 @@ async function load() {
     })
     const data = await api.get<{ rows: Row[]; total: number }>(
       `/api/current/glossary?${params}`)
+    if (version !== loadVersion) return
     rows.value = data.rows
     total.value = data.total
   } catch (e) {
-    toastError(message, e)
+    if (version === loadVersion) toastError(message, e)
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 
@@ -276,9 +279,10 @@ watch(() => route.fullPath, () => {
     <n-data-table
       :columns="columns" :data="rows" :loading="loading"
       :row-key="(r: Row) => r.en_term" size="small" :scroll-x="900"
-      :render-empty="() => h(NEmpty, { description: '暂无术语' })"
       @update:sorter="onSorterChange"
-    />
+    >
+      <template #empty><n-empty description="暂无术语" /></template>
+    </n-data-table>
 
     <!-- 导出翻译文本对话框 -->
     <export-texts-dialog v-model:show="exportVisible" :preset-types="['glossary']" />

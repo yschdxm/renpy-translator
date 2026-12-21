@@ -654,8 +654,9 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       :columns="columns" :data="pagedRows" :loading="loading"
       :row-key="(r: NameRow) => r.id" size="small" :scroll-x="1300"
       v-model:checked-row-keys="selected"
-      :render-empty="() => h(NEmpty, { description: '暂无人名' })"
-    />
+    >
+      <template #empty><n-empty description="暂无人名" /></template>
+    </n-data-table>
 
     <n-modal :mask-closable="false" :show="!!preview" preset="card" title="转换旧版保留原名"
              style="width: min(740px, 96vw)" @update:show="v => { if (!v) preview = null }">
