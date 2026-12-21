@@ -55,6 +55,9 @@ class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         req = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         self.server.calls.append(req)
+        self.reply(req)
+
+    def reply(self, req):
         failure = len(self.server.calls) == 1
         self.send_response(401 if failure else 200)
         stream = req.get('stream') and not failure
@@ -81,7 +84,7 @@ class Model(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def service(home, exe):
+def service(home, exe, *, portable=False):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -93,12 +96,16 @@ def service(home, exe):
         req = Request(url + '/api/' + path, method=method,
                       data=None if body is None else json.dumps(body).encode(),
                       headers={'Content-Type': 'application/json'})
-        with opener.open(req, timeout=30) as response:
+        with opener.open(req, timeout=90 if path == 'health/deep' else 30) as response:
             return response.read() if path == 'logs/report' else json.load(response)
 
+    env = dict(os.environ, PORT=str(port), NO_PROXY='127.0.0.1,localhost')
+    if portable:
+        env.pop('RT_HOME', None)
+        env['APPDATA'] = str(home.parent / 'profile')
     with (home / 'server.txt').open('ab') as log:
         proc = subprocess.Popen(command + ['--mode', 'server-detached'], cwd=home,
-                                env=dict(os.environ, PORT=str(port), NO_PROXY='127.0.0.1,localhost'),
+                                env=env,
                                 stdout=log, stderr=log,
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         ready = False
@@ -117,7 +124,7 @@ def service(home, exe):
             status = api('logs/status')
             assert status['production'] == bool(exe) and status['verbose'] != bool(exe)
             print('health + deep', health['version'], 'production', bool(exe), flush=True)
-            yield api, url
+            yield api, url, proc
         finally:
             if ready and proc.poll() is None:
                 try:
@@ -143,13 +150,25 @@ def job(api, path, expected='succeeded', body=None):
     raise TimeoutError(path)
 
 
+def verify_windows_tools(folder):
+    from rpyc_decompiler import _BOOTSTRAP
+    python = folder / 'tools/python-embed/python.exe'
+    unrpyc = folder / 'tools/unrpyc/unrpyc.py'
+    subprocess.run([str(python), '-c', _BOOTSTRAP, str(unrpyc), '--help'],
+                   cwd=folder, stdout=subprocess.DEVNULL, check=True, timeout=30,
+                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+
+
 def run(home, model, options):
     os.environ['RT_HOME'] = str(home)
     for key in ('OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY'):
         os.environ.pop(key, None)
     seed(home)
-    with service(home, options.exe) as (api, url):
+    with service(home, options.exe, portable=bool(options.portable_zip)) as (api, url, _):
         api('logs/client', dict(id='aabbccddeeff', source='vue', type='Fixture'))
+        folder = Path(api('logs/status')['path'])
+        assert folder.resolve() == (home / 'logs').resolve()
+        assert b'aabbccddeeff' in (folder / 'app.log').read_bytes()
         with ZipFile(io.BytesIO(api('logs/report'))) as report:
             assert b'aabbccddeeff' in report.read('diagnostics.json')
         api('logs/verbose?enabled=true', method='PUT')
@@ -159,7 +178,7 @@ def run(home, model, options):
         api('configs/sample/activate', {})
         original = job(api, 'current/texts/ui/translate-page', 'failed', dict(size=1))
         assert len(model.calls) == 1
-    with service(home, options.exe) as (api, url):
+    with service(home, options.exe, portable=bool(options.portable_zip)) as (api, url, _):
         job(api, f'jobs/{original}/resume')
         assert len(model.calls) == 2
         with ZipFile(io.BytesIO(api('logs/report'))) as report:
@@ -206,14 +225,28 @@ def run(home, model, options):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--layout', action='store_true')
-    parser.add_argument('--exe', type=lambda p: Path(p).resolve(strict=True))
+    package = parser.add_mutually_exclusive_group()
+    package.add_argument('--exe', type=lambda p: Path(p).resolve(strict=True))
+    package.add_argument('--portable-zip', type=lambda p: Path(p).resolve(strict=True),
+                         help='在 Windows 临时目录解压本次构建的便携包，不覆盖子进程 RT_HOME')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='rt-smoke-') as tmp:
+        home = Path(tmp)
+        if args.portable_zip:
+            if sys.platform != 'win32':
+                parser.error('--portable-zip 仅支持 Windows')
+            with ZipFile(args.portable_zip) as archive:
+                assert archive.testzip() is None
+                archive.extractall(home)
+            home = home / 'renpy-translator'
+            args.exe = (home / 'renpy-translator.exe').resolve(strict=True)
+            assert not (home / '.rt_home').exists()
+            verify_windows_tools(home)
         with ThreadingHTTPServer(('127.0.0.1', 0), Model) as server:
             server.calls = []
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
-                run(Path(tmp), server, args)
+                run(home, server, args)
             finally:
                 server.shutdown()
     print('smoke passed')
