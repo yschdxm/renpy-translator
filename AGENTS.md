@@ -22,8 +22,14 @@
 - 人工编辑优先。多步写入使用事务并测试中途失败。升级在旧库副本验证恢复。异步数据库操作经 `db_call` 和仓库接口，`src` 不依赖 HTTP 路由。
 - 应用日志开发态详细、生产态默认仅错误及脱敏上下文。AI 诊断始终在本地记录，过滤凭据。明细、诊断包、用量汇总独立，未知用量不得记作零。
 
+## 测试与验收
+
+- 从 [分阶段计划](docs/覆盖率实施计划.md) 和 [测试矩阵](contributing/testing.md) 选用户流程。复现时写清起始数据、触发动作、持久化结果与禁止发生的副作用。优先复用 `tests/live_app.py` 的真实应用生命周期、临时 SQLite 和回环模型。前端操作真实控件，跨请求验证过期响应与重复提交。
+- 行 / 分支下限为后端 90% / 85%，前端 80% / 75%。两端分别检查核心模块合计分支 ≥90% 和新增可执行行 ≥90%。分母包括未执行的源码。禁止通过删减范围、空断言、只导入或只挂载冲数。
+- 提交后按 [本地复验](contributing/testing.md#本地复验) 运行 `scripts/coverage_gate.py`，用目标分支共同祖先核对整个 PR。没有基准时不能声称增量达标。组件、浏览器、便携包与真实引擎分开报告。
+
 ## 完成检查
 
-按测试矩阵跑相关套件。根目录执行 `uv run --locked python -m pytest -q`，前端在 `web/` 执行 `npm test` 和 `npm run build`。接口改动两端都测，浏览器验收在构建后从根目录运行 `uv run --locked python scripts/smoke.py --layout`。
+按测试矩阵跑相关套件。根目录执行 `uv run --locked python -m pytest -q`，前端在 `web/` 执行 `npm run test:coverage` 和 `npm run build`。接口改动两端都测，浏览器验收在构建后从根目录运行 `uv run --locked python scripts/smoke.py --layout`。
 
 提交标题用 `type(scope): 中文摘要`，scope 可省略。提交前检查暂存差异和 `git diff --cached --check`。交付说明列出范围、命令、通过、失败、跳过、未运行项及回退方法。模拟结果与真实平台、计费结果分开报告。未经明确授权不推送、打标签或发布。

@@ -28,15 +28,30 @@
 
 从根目录执行。后端可先用 `uv run --locked python -m pytest -q tests/test_job_resume.py`，组件可先用 `npm --prefix web test -- tests/diagnostics.spec.ts`。
 
+先将 `RT_HOME` 指向专用临时目录，使用 Python 3.12 和 Node 22。当前锁文件使用阿里云镜像。若默认索引不同，在当前进程设置 `UV_DEFAULT_INDEX=https://mirrors.aliyun.com/pypi/simple` 后执行 `uv sync --locked`，CI 已设置同一值。不要为消除索引差异重写锁文件。
+
 ```sh
 uv sync --locked
 npm --prefix web ci
 uv run --locked python -m coverage run --branch --source=src,server -m pytest -q --tb=short
 uv run --locked python -m coverage report --skip-covered
+uv run --locked python -m coverage json -o coverage.json
 npm --prefix web run test:coverage
 npm --prefix web run build
 uv run --locked python scripts/smoke.py --layout
 ```
+
+提交后核对整个 PR。以下命令在 PowerShell 和 Bash 均可运行。示例使用本地 `master`，目标分支变化时替换为实际基准。门槛脚本比较基准与 `HEAD`，未提交的代码不在增量内。工作树变更后重新生成报告。
+
+```sh
+uv run --locked python scripts/coverage_gate.py backend coverage.json --base $(git merge-base HEAD master)
+uv run --locked python scripts/coverage_gate.py frontend web/coverage/coverage-final.json --base $(git merge-base HEAD master)
+```
+
+- 后端行 / 分支至少 90% / 85%，前端至少 80% / 75%。两端各自的核心分支、变更新增可执行行均至少 90%。分子、分母累加后用整数比较，显示百分比会四舍五入。核心文件见 [CORE](../scripts/coverage_gate.py)，调整范围须在评审中解释业务边界并补充验证。
+- PR 比较目标分支提交与合并结果，推送到 master 比较推送前后。标签、手动运行及新分支没有有效基准时只看全量和核心，新增行显示未提供基准。纯删除、文档或测试变更可能没有可计量的新增产品代码。不存在的基准、空报告、遗漏受控文件和映射不一致均应失败。
+- 调试时先看失败场景、未命中的新增行与核心模块，再看分母和统计范围。API 测试优先使用 [真实应用夹具](../tests/live_app.py) 并核实重载后的持久化值。异步交互用可控请求顺序重现，参考 [跨页选区](../web/tests/uitext-texts-page.spec.ts) 和 [并发翻译](../tests/test_live_job_contract.py)。修复后先跑针对性场景再跑上述完整流程。
+- 更改门槛脚本时额外执行 `uv run --locked python -m pytest -q tests/test_coverage_gate.py`。更改工作流时使用 `actionlint`。执行记录见 [覆盖率实施计划](../docs/覆盖率实施计划.md) 和 [验收记录](../docs/工程验收.md)。
 
 Windows 默认使用 Edge。Linux 首次在 `web/` 运行 `npx --no-install playwright-core install --with-deps chromium`。打包复验给 smoke 命令追加 `--exe` 和待测程序的绝对路径。模型成本变更另跑 `uv run --locked python scripts/translation_baseline.py`。
 
