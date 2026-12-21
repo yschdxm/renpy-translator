@@ -1,9 +1,10 @@
 """本地 AI 诊断。列表只读摘要，正文只在用户选中记录时读取。"""
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Response
 
 from ..deps import get_state
 from ..diagnostics import safe_value
 from ..errors import ApiError
+from ..local_access import local_only
 from ..state import AppState
 
 router = APIRouter(tags=['api-logs'])
@@ -16,13 +17,6 @@ async def get_api_logs(limit: int = 50, task_type: str = '', before_id: int = 0,
         state.app_db.list_api_log_entries, min(max(limit, 1), 200),
         task_type, max(before_id, 0), summary=True, after_id=max(after_id, 0))
     return {'entries': safe_value(entries), 'warning': state.api_log_error}
-
-
-def local_only(request: Request):
-    if request.headers.get('sec-fetch-site') == 'cross-site' or (
-            request.headers.get('origin') and
-            request.headers['origin'] != str(request.base_url).rstrip('/')):
-        raise ApiError(403, 'LOCAL_ONLY', '仅允许本地诊断页面访问')
 
 
 @router.get('/logs/api/{entry_id}', include_in_schema=False)

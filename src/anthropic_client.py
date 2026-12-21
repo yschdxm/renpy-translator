@@ -224,10 +224,10 @@ class AnthropicAdapter:
         blocks: dict[int, dict] = {}
         stop_reason = None
         saw_message_stop = False
-        usage_in = 0
-        usage_out = 0
-        cache_read = 0
-        cache_create = 0
+        usage_in = None
+        usage_out = None
+        cache_read = None
+        cache_create = None
 
         first_meaningful_at = None
         last_meaningful_at = attempt_started
@@ -282,12 +282,11 @@ class AnthropicAdapter:
                 u = getattr(msg, 'usage', None) or (
                     msg.get('usage') if isinstance(msg, dict) else None)
                 if u is not None:
-                    usage_in = int(getattr(u, 'input_tokens', None)
-                                   or (u.get('input_tokens', 0) if isinstance(u, dict) else 0) or 0)
-                    cache_read = int(getattr(u, 'cache_read_input_tokens', None)
-                                     or (u.get('cache_read_input_tokens', 0) if isinstance(u, dict) else 0) or 0)
-                    cache_create = int(getattr(u, 'cache_creation_input_tokens', None)
-                                       or (u.get('cache_creation_input_tokens', 0) if isinstance(u, dict) else 0) or 0)
+                    def value(key):
+                        return u.get(key) if isinstance(u, dict) else getattr(u, key, None)
+                    usage_in = value('input_tokens')
+                    cache_read = value('cache_read_input_tokens')
+                    cache_create = value('cache_creation_input_tokens')
                 continue
 
             if ev_type == 'content_block_start':

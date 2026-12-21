@@ -14,9 +14,10 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends
 
 from ..deps import get_state
+from ..local_access import local_only
 from ..state import AppState
 
-router = APIRouter(tags=['logs'])
+router = APIRouter(tags=['logs'], dependencies=[Depends(local_only)])
 
 
 @router.get('/logs')

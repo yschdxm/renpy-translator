@@ -70,8 +70,9 @@ async function loadUsage() {
 }
 function clearDetails() {
   dialog.warning({
+    maskClosable: false,
     title: '清空本地 AI 调用详情？', content: '请求与响应详情无法恢复。每日用量会保留，新请求仍会记录。',
-    maskClosable: false, positiveText: '清空详情', negativeText: '取消',
+    positiveText: '清空详情', negativeText: '取消',
     onPositiveClick: async () => {
       try {
         await api.del('/api/logs/api')
@@ -213,14 +214,9 @@ function taskLabel(t: string) {
 
 function usageSummary(u: Record<string, number> | null | undefined) {
   if (!u || !Object.keys(u).length) return '—'
-  const prompt = Number(u.prompt_tokens || 0)
-  const completion = Number(u.completion_tokens || 0)
-  // DeepSeek: prompt_cache_hit_tokens；OpenAI: prompt_tokens_details.cached_tokens
-  const cached = Number(u.prompt_cache_hit_tokens
-    || (u as Record<string, unknown>).prompt_tokens_details
-      && ((u as Record<string, unknown>).prompt_tokens_details as Record<string, number>).cached_tokens
-    || 0)
-  return `↑${prompt} ↓${completion}` + (cached ? ` 缓存${cached}` : '')
+  const details = (u as Record<string, unknown>).prompt_tokens_details as { cached_tokens?: number } | undefined
+  const cached = u.prompt_cache_hit_tokens ?? u.cache_read_input_tokens ?? details?.cached_tokens
+  return `↑${u.prompt_tokens ?? '—'} ↓${u.completion_tokens ?? '—'} 缓存${cached ?? '—'}`
 }
 
 function pretty(obj: unknown) {

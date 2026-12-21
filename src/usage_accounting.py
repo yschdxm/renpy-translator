@@ -16,8 +16,8 @@ def normalized(usage):
         detail = {}
     hit = count(u.get('prompt_cache_hit_tokens', detail.get('cached_tokens')))
     write = count(u.get('cache_creation_input_tokens', detail.get('cache_write_tokens')))
-    if 'cache_read_input_tokens' in u:
-        hit = count(u['cache_read_input_tokens'])
+    if 'cache_read_input_tokens' in u or 'cache_creation_input_tokens' in u:
+        hit = count(u.get('cache_read_input_tokens'))
         if 'prompt_tokens' not in u and total is not None:
             total += (hit or 0) + (write or 0)
     miss = count(u.get('prompt_cache_miss_tokens'))

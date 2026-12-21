@@ -172,7 +172,7 @@ def run_in_executor_with_context(loop, executor, fn: Callable, *args,
         ctx.update(extra_ctx)
     return loop.run_in_executor(
         executor,
-        partial(run_with_request_context, ctx, fn, *args, **kwargs),
+        partial(contextvars.copy_context().run, run_with_request_context, ctx, fn, *args, **kwargs),
     )
 
 
@@ -1122,7 +1122,9 @@ class LLMClient:
                     'send_id': send_id,
                     'job_id': ctx.get('job_id', ''),
                     'batch_id': ctx.get('batch_id', ''),
-                    'provider': getattr(self.config, 'provider', '') or 'custom',
+                    'provider': (resolve_provider(
+                        getattr(self.config, 'provider', ''), getattr(self.config, 'api_base', '')
+                    ) or {}).get('id', 'custom'),
                     'streamed': streamed,
                 }
                 if ttfb_ms is not None:

@@ -38,8 +38,8 @@ def trace_id():
     return current[0] if current else ''
 
 
-_AUTH = re.compile(r'(?i)(?:bearer\s+|sk-)[\w.+=/-]+')
-_FIELD = re.compile(r"(?i)([\"']?(?:api[_-]?key|access_token|authorization|password|secret|x-api-key|cookie)[\"']?\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s&,;]+)")
+_AUTH = re.compile(r'(?i)(?:\bbearer\s+|\bsk-)[\w.+=/-]+')
+_FIELD = re.compile(r"(?i)([\"']?(?:api[_-]?key|(?<=[?&])key|access_token|authorization|password|secret|x-api-key|cookie)[\"']?\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s&,;]+)")
 
 
 def redact(text):
