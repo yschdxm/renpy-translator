@@ -5,12 +5,18 @@ import re
 import struct
 import zlib
 import pickle
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Dict, List, Optional
 
 
 # rpa 条目里属于脚本的后缀：只有这些需要解出来翻译/反编译
 SCRIPT_SUFFIXES = ('.rpy', '.rpyc', '.rpym', '.rpymc')
+
+
+def _relative_entry(name: str) -> bool:
+    # 同一份归档在不同平台使用相同的相对路径规则。
+    path = PureWindowsPath(name)
+    return bool(path.parts) and not path.anchor and '..' not in path.parts
 
 
 def is_script_entry(name: str) -> bool:
@@ -124,8 +130,7 @@ class RPAExtractor:
 
                     # 防目录穿越：索引来自 pickle 反序列化，恶意 .rpa 可用
                     # ../ 或绝对路径把文件写出目标目录——拒绝非法条目
-                    _fparts = Path(filename.replace('\\', '/'))
-                    if _fparts.is_absolute() or '..' in _fparts.parts:
+                    if not _relative_entry(filename):
                         print(f"  跳过非法路径条目: {filename}")
                         continue
 
@@ -190,8 +195,7 @@ class RPAExtractor:
     def read_entry(self, rpa_path: str, name: str) -> bytes | None:
         """读取包内单个条目的字节；不存在、路径非法或索引无法解析时返回 None。"""
         target = str(name).replace('\\', '/')
-        target_parts = Path(target)
-        if target_parts.is_absolute() or '..' in target_parts.parts:
+        if not _relative_entry(target):
             return None
 
         with open(rpa_path, 'rb') as f:
