@@ -33,7 +33,7 @@ uv run --locked python scripts/check_delivery.py --base master
 ## 发布候选
 
 1. 从已验证提交创建候选。`pyproject.toml` 是程序版本来源，同步 `uv.lock` 和 `CHANGELOG.md`。新增 `## [vX.Y.Z] - YYYY-MM-DD` 最新版本小节，列用户可见变化、兼容性、备份需求与已知限制。未发布工作不要提前改正式版本。
-2. 运行 [测试矩阵](testing.md) 及 `uv run --locked python scripts/check_delivery.py --tag vX.Y.Z`，替换为实际版本。检查版本一致、最新章节唯一且非空。先手动触发 build 工作流试构建，分支运行产物名使用 dev，手动运行不创建 Release。
+2. 运行 [测试矩阵](testing.md) 及 `uv run --locked python scripts/check_delivery.py --tag vX.Y.Z`，替换为实际版本。检查版本一致、最新章节唯一且非空。先手动触发 build 工作流试构建，分支运行产物名使用 dev，手动运行不创建 Release。Windows 构建会检查解压后的便携 ZIP、静默安装和卸载时的数据保留。手动选择 `verify_engines` 可下载指定版本的官方 SDK，分别在 Windows 上执行合成游戏的建项、进程中断、恢复和成品试跑。
 3. 在隔离目录测试全新安装及旧库副本。Windows 先检验便携包与安装包，再验证 macOS 和 Linux 各架构。核对应用版本、首次设置、托盘、原生窗口、路径选择、升级、日志、模拟翻译与重启续跑、导出包恢复和卸载保留数据。涉及引擎时用获准样本验证导出游戏实际启动。记录未具备的环境。
 4. 获得明确发布授权后，才从验证过的提交创建并推送版本标签。推送 `v*` 触发 build。标签、程序版本和最新说明不一致时检查失败。构建依赖同一提交的 test 工作流。四个平台任务分别打包并执行隔离健康与恢复检查。
 5. 全部平台成功后，独立 release 任务汇集 Windows 两件、macOS 一件和两种 Linux 架构各四件产物。校验 11 个文件名及非零大小后才访问 Release。仅发布任务申请内容写权限。重跑可能覆盖同名附件，先确认标签和已上传内容。发布后核对下载、版本说明和安装结果。工作流本身不能证明安装成功。

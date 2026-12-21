@@ -155,8 +155,8 @@
 - **安装版**：默认位于系统数据目录（如 `%APPDATA%/renpy-translator`），安装向导与应用内「路径配置 → 数据目录」均可自定义，修改后自动迁移全部数据；重复运行安装包会自动识别现有版本，支持**原路径原地更新**（保留全部数据）或全新安装。
 
 #### 反编译依赖（仅无源码的 rpyc-only 游戏需要）
-- **Windows 安装包**：已内置 `unrpyc` 与 `python-embed`，开箱即用。
-- **便携版 / 开发版**：下载 [unrpyc v2.0.4](https://github.com/CensoredUsername/unrpyc/releases/tag/v2.0.4) 源码解压重命名为 `tools/unrpyc/`；冻结运行环境另需解压 [python-3.12-embed-amd64.zip](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) 至 `tools/python-embed/`。未配置时遇到 rpyc-only 游戏会在建项阶段明确提示安装方法。
+- Windows 安装包和便携 ZIP 均随包提供 `unrpyc` 与 `python-embed`。只有检测到缺少对应源码的 `.rpyc` 时才会调用它们。
+- 开发环境或缺少组件的旧版 Windows 便携包可下载 [unrpyc v2.0.4](https://github.com/CensoredUsername/unrpyc/releases/tag/v2.0.4) 源码解压重命名为 `tools/unrpyc/`；冻结运行环境另需解压 [python-3.12-embed-amd64.zip](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) 至 `tools/python-embed/`。未配置时遇到 rpyc-only 游戏会在建项阶段明确提示安装方法。
 
 </details>
 
@@ -225,12 +225,18 @@ renpy-translator-<ver>-linux-arm64.tar.gz         Linux 便携（ARM64）
 
 > 版本号自动取自 tag（如推送 `v0.3.0` → `0.3.0`）；手动触发测试构建使用 `dev` 占位。
 
-**本地构建（Windows）**：
+**本地构建（Windows）**
 
-```bash
-.venv/Scripts/pyinstaller renpy-translator.spec --noconfirm
-# 将 unrpyc 与 python-embed 放入 staging/tools/ 后：
-ISCC.exe installer\renpy-translator.iss    # Inno Setup 6
+在干净的构建工作区准备 `staging/tools/unrpyc` 和 `staging/tools/python-embed`。不要在已有用户项目、配置或日志的便携目录上执行打包。先生成安装包，再为便携 ZIP 加入解析组件。完整的依赖准备和跨平台步骤见 [构建工作流](.github/workflows/build.yml)。
+
+```powershell
+npm --prefix web run build
+uv run --locked python installer/make_icon.py
+uv run --locked python -m PyInstaller renpy-translator.spec
+ISCC.exe installer\renpy-translator.iss
+Copy-Item -LiteralPath staging\tools -Destination dist\renpy-translator\tools -Recurse -ErrorAction Stop
+Compress-Archive -Path dist\renpy-translator -DestinationPath dist\renpy-translator-dev-windows-portable.zip
+uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev-windows-portable.zip --layout
 ```
 
 **Linux 桌面窗口依赖**：`python3-gi gir1.2-webkit2-4.1 gir1.2-appindicator3-0.1`（`.deb` / `.rpm` 已声明自动安装；无 GTK/WebKit 环境仍可正常使用托盘/浏览器模式）。

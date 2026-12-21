@@ -40,6 +40,20 @@ uv run --locked python scripts/smoke.py --layout
 
 Windows 默认使用 Edge。Linux 首次在 `web/` 运行 `npx --no-install playwright-core install --with-deps chromium`。打包复验给 smoke 命令追加 `--exe` 和待测程序的绝对路径。模型成本变更另跑 `uv run --locked python scripts/translation_baseline.py`。
 
+## 成品与引擎验收
+
+下列命令在仓库根目录执行。Windows 解压验收会把受信任的本次构建放入临时目录，检查内置解释器和 unrpyc 能启动，再移除服务子进程的 `RT_HOME` 覆盖，验证数据和应用日志落到 exe 旁。命令中的路径按实际产物调整。
+
+```powershell
+uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev-windows-portable.zip --layout
+uv run --locked python scripts/game_smoke.py --sdk 7.4.11 --interrupt
+uv run --locked python scripts/game_smoke.py --sdk 8.5.3 --interrupt --compiled --exe dist/extracted/renpy-translator/renpy-translator.exe
+```
+
+- 两个 SDK 各自复验源码和成品。先在 `tools/renpy-<版本>-sdk` 准备对应 SDK。仅在临时副本运行合成脚本，从 SDK 复制测试所需的 SourceHanSansLite.ttf 到临时字体目录，不读取用户游戏。`--compiled` 让第二个文件只保留本次生成的编译产物，用于验证反编译。
+- `--interrupt` 在回环模型收到首个请求后结束测试服务进程。重启后任务必须标为中断，手动校对一条，再按原任务 ID 恢复，只发送另一条。省略该参数验证 401 失败路径。最终解压并让引擎执行两个文件，逐行核对模型译文、人工译文及源文件完整性。
+- `--layout` 在合成项目中检查列表搜索、无结果、分页、编辑、取消和重载，以及诊断、偏好和其他页面入口。新增路由同步扩展 `web/scripts/layout-check.mjs` 的行为断言，并为核心交互增加组件测试。禁止对日常项目传入浏览器脚本的 `--fixture`。
+
 ## 如何解释报告
 
 - coverage.py 的 `--branch` 合并百分比包含语句与分支。分别看 JSON 中的 `percent_statements_covered` 和 `percent_branches_covered`。当前范围为 `src` 与 `server`，不含启动器、脚本、打包程序或独立进程。
