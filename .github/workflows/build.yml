@@ -11,6 +11,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      verify_engines:
+        description: '下载 Ren’Py 7 和 8 SDK，实测 Windows 便携包建项、中断恢复和导出'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -217,8 +222,54 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          Copy-Item -LiteralPath staging\tools -Destination dist\renpy-translator\tools -Recurse -ErrorAction Stop
           Compress-Archive -Path dist\renpy-translator `
             -DestinationPath "dist\renpy-translator-${env:VERSION}-windows-portable.zip"
+
+      - name: Verify extracted portable ZIP and Edge workflows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          uv run --locked python scripts/smoke.py --portable-zip "dist/renpy-translator-${env:VERSION}-windows-portable.zip" --layout
+
+      - name: Run synthetic games against the extracted Windows package
+        if: runner.os == 'Windows' && inputs.verify_engines
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'rt-game-check'
+          Expand-Archive -LiteralPath "dist/renpy-translator-${env:VERSION}-windows-portable.zip" -DestinationPath $dir
+          foreach ($sdk in @('7.4.11', '8.5.3')) {
+            $zip = Join-Path $env:RUNNER_TEMP "renpy-$sdk-sdk.zip"
+            curl.exe -fsSL --retry 3 "https://www.renpy.org/dl/$sdk/renpy-$sdk-sdk.zip" -o $zip
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            python -m zipfile -e $zip tools/
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            uv run --locked python scripts/game_smoke.py --sdk $sdk --interrupt --compiled --exe "$dir/renpy-translator/renpy-translator.exe"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+      - name: Verify Windows silent install, application and uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP "rt-install-$([guid]::NewGuid())"
+          $setup = (Resolve-Path "dist/installer/renpy-translator-setup-${env:VERSION}-windows.exe").Path
+          $flags = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART')
+          $process = Start-Process -FilePath $setup -ArgumentList ($flags + "/DIR=`"$target`"") -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode) { throw "Install failed ($($process.ExitCode))" }
+          $pointer = Get-Content -LiteralPath (Join-Path $target '.rt_home') -Raw
+          $dataRoot = Join-Path $env:LOCALAPPDATA 'renpy-translator'
+          if ($pointer.Trim() -ne $dataRoot) { throw 'Unexpected installer data directory' }
+          $marker = Join-Path $dataRoot "preserve-$([guid]::NewGuid()).txt"
+          Set-Content -LiteralPath $marker -Value 'keep'
+          uv run --locked python scripts/smoke.py --exe (Join-Path $target 'renpy-translator.exe')
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $process = Start-Process -FilePath (Join-Path $target 'unins000.exe') -ArgumentList $flags -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -or (Test-Path -LiteralPath (Join-Path $target 'renpy-translator.exe'))) { throw 'Uninstall failed' }
+          if ((Get-Content -LiteralPath $marker -Raw).Trim() -ne 'keep') { throw 'Uninstall removed user data' }
 
       - name: Stage Windows installer alongside portable zip
         if: runner.os == 'Windows'

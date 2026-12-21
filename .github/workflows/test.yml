@@ -90,5 +90,5 @@ jobs:
       - name: Install test browser
         working-directory: web
         run: npx --no-install playwright-core install --with-deps chromium
-      - name: Isolated service, recovery, diagnostics and browser layouts
+      - name: Verify recovery, scheduling, diagnostics, page routes and editing
         run: uv run --locked python scripts/smoke.py --layout
