@@ -1,5 +1,14 @@
 """日志 API：全局环形缓冲（TranslationLogger 的内存 handler）"""
+import io
+import json
+import platform
+import zipfile
+from collections import deque
 from typing import Literal
+
+from fastapi.responses import Response
+
+from ..version import app_version
 
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends
@@ -44,3 +53,50 @@ async def client_fault(fault: ClientFault, state: AppState = Depends(get_state))
     finally:
         end_trace(token)
     return {'id': fault.id}
+
+
+@router.get('/logs/status', include_in_schema=False)
+async def log_status(state: AppState = Depends(get_state)):
+    return state.logger.status()
+
+
+@router.put('/logs/verbose', include_in_schema=False)
+async def set_verbose(enabled: bool, state: AppState = Depends(get_state)):
+    state.logger.set_verbose(enabled)
+    return state.logger.status()
+
+
+def build_report(logger):
+    """仅导出结构化诊断字段，绝不复制日志文件、数据库或自由文本。"""
+    errors = deque(maxlen=100)
+    folder = logger.status()['path']
+    if folder:
+        from pathlib import Path
+        for name in ('app.log.1', 'app.log'):
+            try:
+                with (Path(folder) / name).open(encoding='utf-8', errors='replace') as stream:
+                    for line in stream:
+                        try:
+                            row = json.loads(line)
+                        except ValueError:
+                            continue
+                        if not isinstance(row, dict) or row.get('level') not in ('ERROR', 'CRITICAL'):
+                            continue
+                        errors.append({key: row[key] for key in (
+                            'time', 'level', 'id', 'module', 'frames', 'exception', 'event'
+                        ) if key in row})
+            except OSError:
+                continue
+    data = dict(version=app_version(), system=platform.system(), python=platform.python_version(),
+                production=logger.production, errors=list(errors))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('diagnostics.json', json.dumps(data, ensure_ascii=False, indent=2))
+    return buffer.getvalue()
+
+
+@router.get('/logs/report', include_in_schema=False)
+async def export_report(state: AppState = Depends(get_state)):
+    return Response(await state.run_sync(build_report, state.logger), media_type='application/zip',
+                    headers={'Content-Disposition': 'attachment; filename="diagnostics.zip"',
+                             'Cache-Control': 'no-store'})

@@ -1,0 +1,45 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { NButton, NSpace, NSwitch, NText, useMessage } from 'naive-ui'
+import { api, copyWithFeedback, toastError } from '../api/client'
+import { nativeReady, openFolder } from '../api/native'
+
+interface LogStatus { production: boolean; verbose: boolean; path: string; warning: string }
+const status = ref<LogStatus>()
+const message = useMessage()
+async function update(enabled?: boolean) {
+  try {
+    status.value = enabled == null ? await api.get<LogStatus>('/api/logs/status')
+      : await api.put<LogStatus>('/api/logs/verbose?enabled=' + enabled)
+  } catch (e) { toastError(message, e) }
+}
+async function reveal() {
+  const path = status.value?.path
+  if (!path) return
+  try {
+    if (await nativeReady()) await openFolder(path)
+    else await copyWithFeedback(message, path)
+  } catch (e) { toastError(message, e) }
+}
+onMounted(() => update())
+</script>
+<template>
+  <n-space v-if="status" vertical class="rt-log-settings">
+    <n-text strong>应用错误日志</n-text>
+    <n-text v-if="status.warning" type="warning">日志写入异常（{{ status.warning }}），请检查目录权限。</n-text>
+    <n-text depth="3">{{ status.path || '当前没有可写目录' }}</n-text>
+    <n-space align="center">
+      <n-button v-if="status.path" size="small" @click="reveal">打开或复制目录</n-button>
+      <n-button size="small" tag="a" href="/api/logs/report" download="diagnostics.zip">导出脱敏诊断包</n-button>
+      <template v-if="status.production">
+        <n-switch :value="status.verbose" size="small" aria-label="临时详细日志" @update:value="update" />
+        <n-text>临时详细日志（服务重启后关闭）</n-text>
+      </template>
+      <n-text v-else>开发环境已启用详细日志</n-text>
+    </n-space>
+    <n-text depth="3">诊断包仅包含运行环境及最近错误的编号和堆栈位置，不含 AI 请求正文。</n-text>
+  </n-space>
+</template>
+<style scoped>
+.rt-log-settings { margin-block: 1rem; overflow-wrap: anywhere; }
+</style>

@@ -4,6 +4,7 @@ import { useMessage } from 'naive-ui'
 import { api, toastError } from '../api/client'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
+import LogSettings from '../components/LogSettings.vue'
 import PreferencesForm from '../components/PreferencesForm.vue'
 import type { Setup } from '../composables/preferences'
 
@@ -26,6 +27,7 @@ function saved(enabled: boolean) {
   <page-shell>
     <template #head><page-header title="偏好设置" /></template>
     <div style="max-width: 700px">
+      <log-settings />
       <preferences-form v-if="setup" :key="revision" :setup="setup" @done="saved" />
     </div>
   </page-shell>

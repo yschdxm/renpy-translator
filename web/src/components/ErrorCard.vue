@@ -74,6 +74,7 @@ function gotoPage() {
                 @click="copyWithFeedback(message, errParts.detail)">
         复制技术详情
       </n-button>
+      <n-button size="tiny" tag="a" href="/api/logs/report" download="diagnostics.zip">导出脱敏诊断包</n-button>
       <n-button v-if="meta().route" size="tiny" @click="gotoPage">打开页面</n-button>
       <n-button v-if="reissue()" size="tiny"
                 @click="onReissue">重试未完成条目</n-button>

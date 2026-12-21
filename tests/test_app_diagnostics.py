@@ -72,3 +72,22 @@ async def test_failure_correlated(tmp_path):
     db.close()
     data = (tmp_path / 'logs/app.log').read_text(encoding='utf-8')
     assert job.id in data and '123456789abc' in data and 'fake-secret' not in data
+
+
+def test_report_is_allowlisted(tmp_path):
+    import io
+    import zipfile
+    from server.api.logs import build_report
+    logger = TranslationLogger(root=tmp_path, production=True)
+    token = begin_trace('abc123')
+    try:
+        logger.info('user name and game content')
+        logger.error('api_key=fake-secret map text')
+    finally:
+        end_trace(token)
+    with zipfile.ZipFile(io.BytesIO(build_report(logger))) as z:
+        assert z.namelist() == ['diagnostics.json']
+        data = z.read('diagnostics.json').decode()
+    assert 'abc123' in data
+    for marker in ('fake-secret', 'game content', 'map text', str(tmp_path)):
+        assert marker not in data
