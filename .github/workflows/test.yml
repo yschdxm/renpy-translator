@@ -1,8 +1,5 @@
 name: test
 
-# 轻量测试：master 每次 push 与 PR 跑 pytest（不打包），给 README 的
-# Tests 徽章提供 master 分支上的真实运行记录；发版打包走 build.yml。
-
 on:
   push:
     branches: [master]
@@ -10,56 +7,88 @@ on:
   workflow_dispatch:
   workflow_call:
 
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: '1'
+
 jobs:
-  pytest:
+  conventions:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - uses: astral-sh/setup-uv@v5
         with:
-          version: latest
-
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check new non-merge commits
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/check_delivery.py --base "$BASE" --head "$HEAD_SHA"
+      - name: Check tag, package version and release notes
+        if: github.ref_type == 'tag'
+        run: python scripts/check_delivery.py --tag "$GITHUB_REF_NAME"
 
-      - name: Install dependencies
-        run: uv sync
-
-      - name: Run tests
-        run: uv run python -m pytest -q
+  pytest:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: uv sync --locked
+      - name: Backend tests with line and branch coverage
+        env:
+          RT_HOME: ${{ runner.temp }}/rt-tests
+        run: uv run --locked python -m coverage run --branch --source=src,server -m pytest -q --tb=short
+      - name: Coverage report
+        run: |
+          uv run --locked python -m coverage report --skip-covered
+          uv run --locked python -m coverage json -o coverage.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage-${{ matrix.os }}
+          path: coverage.json
+          if-no-files-found: error
+          retention-days: 14
 
   frontend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-
-      - name: Install dependencies
-        working-directory: web
-        run: npm ci
-
-      - name: Run unit tests
-        working-directory: web
-        run: npm test
-
-      - name: Type check + build
-        working-directory: web
-        run: npm run build
-
       - uses: astral-sh/setup-uv@v5
-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-
+      - run: uv sync --locked
+      - run: npm ci
+        working-directory: web
+      - name: Component tests and page coverage
+        working-directory: web
+        run: npm run test:coverage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: frontend-coverage
+          path: web/coverage/coverage-summary.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Type check and build
+        working-directory: web
+        run: npm run build
       - name: Install test browser
         working-directory: web
         run: npx --no-install playwright-core install --with-deps chromium
-
-      - name: Isolated service and layout checks
-        run: uv run python scripts/smoke.py --layout
+      - name: Isolated service, recovery, diagnostics and browser layouts
+        run: uv run --locked python scripts/smoke.py --layout
