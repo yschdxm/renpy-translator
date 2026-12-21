@@ -136,6 +136,9 @@ def create_app(root: Path = None) -> FastAPI:
 
         @app.get('/{full_path:path}', include_in_schema=False)
         async def spa_fallback(full_path: str):
+            if full_path == 'api' or full_path.startswith('api/'):
+                from .errors import ApiError
+                raise ApiError(404, 'NOT_FOUND', '接口不存在')
             # resolve 后必须仍在 dist 内，防止 %2e%2e/ 之类目录穿越读出任意文件
             target = (_WEB_DIST / full_path).resolve()
             if (full_path and target.is_relative_to(_WEB_DIST.resolve())
