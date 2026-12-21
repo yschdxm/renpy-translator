@@ -72,3 +72,10 @@ web/_*.txt
 
 # 开发文档（不入库、不随包发布；docs/ 仅放入库且被软件引用的文档）
 /notes/
+
+# 测试覆盖率与自动化报告
+.coverage
+.coverage.*
+/coverage.json
+/coverage/
+/web/coverage/

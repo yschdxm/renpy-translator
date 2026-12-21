@@ -23,6 +23,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "coverage>=7.18,<8",
     "httpx>=0.28.1",
     "pyinstaller>=6.21.0",
     "pytest>=9.1.1",

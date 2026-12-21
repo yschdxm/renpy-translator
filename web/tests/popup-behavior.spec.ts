@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { NodeTypes, parse, type TemplateChildNode } from '@vue/compiler-dom'
@@ -5,11 +7,13 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { NPopconfirm } from 'naive-ui'
 import PersistentConfirm from '../src/components/PersistentConfirm.vue'
 
-const sources = import.meta.glob<string>('../src/**/*.vue', { eager: true, query: '?raw', import: 'default' })
+// 仅枚举路径。?raw 模块会覆盖未加载页面的 V8 覆盖率分母。
+const paths = Object.keys(import.meta.glob('../src/**/*.vue'))
 
 it('所有模态框、抽屉和确认框均禁止点击空白关闭', () => {
   const violations: string[] = []
-  for (const [path, source] of Object.entries(sources)) {
+  for (const path of paths) {
+    const source = readFileSync(resolve(import.meta.dirname, path), 'utf8')
     function check(nodes: TemplateChildNode[]) {
       for (const node of nodes) {
         if (node.type !== NodeTypes.ELEMENT) continue
@@ -30,7 +34,7 @@ it('所有模态框、抽屉和确认框均禁止点击空白关闭', () => {
       violations.push(path + ' 对话框未禁用遮罩关闭')
     }
   }
-  expect(Object.keys(sources).length).toBeGreaterThan(0)
+  expect(paths.length).toBeGreaterThan(0)
   expect(violations).toEqual([])
 })
 
