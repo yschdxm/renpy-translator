@@ -101,14 +101,14 @@ usePageScroll(refresh)
 
     <n-card size="small">
       <n-space vertical>
-        <n-text depth="3" style="font-size: 12px">
+        <n-text depth="3" class="rt-fs12">
           让 Claude Code、Cursor 等 MCP 客户端直接操作本工具：翻译、导出、定时任务等全部功能。
           仅监听本机；可选 token 只保护 /mcp 端点（不影响 WebUI 的 /api）。
         </n-text>
         <n-space align="center">
-          <n-text style="font-size: 13px">启用</n-text>
+          <n-text class="rt-fs13">启用</n-text>
           <n-switch :value="mcp.enabled" @update:value="setMcpEnabled" />
-          <n-text v-if="mcp.endpoint" depth="3" style="font-size: 12px">
+          <n-text v-if="mcp.endpoint" depth="3" class="rt-fs12">
             端点：{{ mcp.endpoint }}
           </n-text>
           <n-button v-if="mcp.endpoint" size="tiny" quaternary
@@ -116,18 +116,18 @@ usePageScroll(refresh)
                     @click="copyText(mcp.endpoint)">复制</n-button>
         </n-space>
         <n-space align="center">
-          <n-text style="font-size: 13px">工具范围</n-text>
+          <n-text class="rt-fs13">工具范围</n-text>
           <n-select :value="mcp.tool_mode" size="small" style="width: 240px"
                     :options="[
                       { label: '精选（30 个高层工具，推荐）', value: 'curated' },
                       { label: '全量模式，提供全部上百个工具', value: 'full' },
                     ]" @update:value="setMcpMode" />
-          <n-text depth="3" style="font-size: 12px">
+          <n-text depth="3" class="rt-fs12">
             切换后客户端需重新连接刷新工具列表
           </n-text>
         </n-space>
         <n-space align="center" wrap>
-          <n-text style="font-size: 13px">Token</n-text>
+          <n-text class="rt-fs13">Token</n-text>
           <n-tag size="small" :type="mcp.has_token ? 'success' : 'default'">
             {{ mcp.has_token ? '已设置' : '未设置' }}
           </n-tag>
@@ -143,7 +143,7 @@ usePageScroll(refresh)
                     :render-icon="renderIcon(CopyOutline)"
                     @click="copyText(mcpTokenPlain)">复制</n-button>
         </n-space>
-        <n-text depth="3" style="font-size: 12px">
+        <n-text depth="3" class="rt-fs12">
           客户端配置示例（Claude Code）：claude mcp add --transport http renpy
           {{ mcp.endpoint || 'http://127.0.0.1:7861/mcp/' }}
           <template v-if="mcp.has_token">

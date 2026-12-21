@@ -216,7 +216,7 @@ usePageScroll(load)
                    marginTop: '2px',
                  }"
                  @click="select(p)">
-              <n-text style="font-size: 13px">{{ p.name }}</n-text>
+              <n-text class="rt-fs13">{{ p.name }}</n-text>
               <n-tag v-if="p.source !== 'default'" size="tiny" :type="sourceTag(p).type"
                      style="margin-left: 4px">{{ sourceTag(p).text }}</n-tag>
             </div>
@@ -260,7 +260,7 @@ usePageScroll(load)
           <!-- 保存警告（不阻断） -->
           <n-alert v-if="warnings.length" type="warning" title="保存警告"
                    style="margin-top: 10px">
-            <div v-for="(w, i) in warnings" :key="i" style="font-size: 12px">
+            <div v-for="(w, i) in warnings" :key="i" class="rt-fs12">
               · {{ w.message }}
             </div>
           </n-alert>
@@ -305,9 +305,9 @@ usePageScroll(load)
                   内容块标题随内容自动注入，模板里用注释标注即可）
                 </n-tooltip>
               </n-space>
-              <n-text v-else depth="3" style="font-size: 12px">（无占位符）</n-text>
+              <n-text v-else depth="3" class="rt-fs12">（无占位符）</n-text>
             </div>
-            <n-text depth="3" style="font-size: 12px">
+            <n-text depth="3" class="rt-fs12">
               语法只有两种标签：[[x]] 纯注入；[[?x]] 可选段落（值空时整个自然段连同一个空行消失）。
               # 开头的行是注释，发送前自动剔除。内容块标题（如【作品风格指南】）随内容自动注入，
               模板里用注释标给人看即可，不要写成正文——写正文会双重出现。换行就是模板里的普通换行。</n-text>
@@ -319,7 +319,7 @@ usePageScroll(load)
               <n-tag v-for="a in selected.contract_anchors" :key="a"
                      size="small" type="warning">{{ a }}</n-tag>
             </n-space>
-            <n-text depth="3" style="font-size: 12px">
+            <n-text depth="3" class="rt-fs12">
               程序依据这些标记识别模型返回内容，删除可能导致输出无法识别，保存时将给出警告。
             </n-text>
           </div>

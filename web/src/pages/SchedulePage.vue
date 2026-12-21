@@ -393,7 +393,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
           <n-input-number :value="Number(form.params.chunk_size || 10)" :min="1" :max="50"
                           style="width: 90px"
                           @update:value="(v: number | null) => { form.params.chunk_size = v ?? 10 }" />
-          <n-text depth="3" style="font-size: 12px">条</n-text>
+          <n-text depth="3" class="rt-fs12">条</n-text>
         </n-space>
 
         <!-- 执行计划 -->
@@ -413,7 +413,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
                       { label: '天后', value: 1440 },
                     ]"
                     @update:value="(v: number) => { form.delayUnit = v }" />
-          <n-text depth="3" style="font-size: 12px">之后触发一次，自动停用</n-text>
+          <n-text depth="3" class="rt-fs12">之后触发一次，自动停用</n-text>
         </n-space>
 
         <n-space v-else-if="form.schedule_type === 'at'" align="center" wrap>
@@ -437,14 +437,14 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
                     :disabled="form.schedule_type === 'delay'" style="width: 110px"
                     :options="REPEAT_OPTIONS"
                     @update:value="(v: 'once' | 'daily') => { form.repeat_policy = v }" />
-          <n-text depth="3" style="font-size: 12px">
+          <n-text depth="3" class="rt-fs12">
             {{ form.schedule_type === 'delay' ? '倒计时恒为一次'
                : form.schedule_type === 'window' ? '窗口结束自动取消进行中的任务'
                : '' }}
           </n-text>
         </n-space>
 
-        <n-text depth="3" style="font-size: 12px">
+        <n-text depth="3" class="rt-fs12">
           到点为目标项目独立执行；错过时间点/窗口不补跑。
         </n-text>
       </n-space>

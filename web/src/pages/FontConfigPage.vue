@@ -188,7 +188,7 @@ onActivated(() => {
     <n-spin :show="loading">
       <n-alert v-if="loaded && !software.length" type="warning" style="margin-bottom: 16px">
         <n-space align="center">
-          <n-text style="font-size: 13px">
+          <n-text class="rt-fs13">
             软件内还没有字体，无法替换游戏字体。请先添加字体。
           </n-text>
           <n-button size="small" @click="router.push('/fonts')">去添加</n-button>
@@ -197,7 +197,7 @@ onActivated(() => {
 
       <n-card size="small" title="默认替换字体" style="margin-bottom: 16px">
         <n-space vertical :size="10">
-          <n-text depth="3" style="font-size: 12px">
+          <n-text depth="3" class="rt-fs12">
             导出游戏时，检测到的每个字体默认都换成这个字体。下面可以单独调整。
           </n-text>
           <n-select v-model:value="defaultFont" :options="softwareOptions"
@@ -224,7 +224,7 @@ onActivated(() => {
                        :type="f.source === 'engine' ? 'default' : 'info'">
                   {{ SOURCE_LABEL[f.source] }}
                 </n-tag>
-                <n-text v-if="f.archive" depth="3" style="font-size: 12px">
+                <n-text v-if="f.archive" depth="3" class="rt-fs12">
                   {{ f.archive }}
                 </n-text>
               </n-space>
@@ -234,7 +234,7 @@ onActivated(() => {
             <font-preview :src="detectedFontUrl(f)" :available="f.preview"
                           :fallback-src="detectedPreviewUrl(f)" />
             <n-select v-model:value="choices[f.id]" :options="rowOptions" size="small" />
-            <n-text v-if="isKept(f.id)" depth="3" style="font-size: 12px">
+            <n-text v-if="isKept(f.id)" depth="3" class="rt-fs12">
               保持游戏原字体
             </n-text>
             <font-preview v-else :src="replacementUrl(f.id)"

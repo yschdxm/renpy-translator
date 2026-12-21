@@ -355,10 +355,10 @@ if (!props.embedded) usePageScroll(refresh)
           <n-tag v-if="c.is_active" size="small" type="success">已激活</n-tag>
           <n-tag v-if="c.capacity_valid === false" size="small" type="warning">需补全容量</n-tag>
           <n-tag size="small" :bordered="false">{{ c.model }}</n-tag>
-          <n-text depth="3" style="font-size: 12px">
+          <n-text depth="3" class="rt-fs12">
             窗口 {{ formatTokensBrief(c.max_context) }} · 输出 {{ formatTokensBrief(c.max_tokens) }}
           </n-text>
-          <n-text depth="3" style="font-size: 12px">{{ c.api_base }}</n-text>
+          <n-text depth="3" class="rt-fs12">{{ c.api_base }}</n-text>
         </n-space>
         <n-space>
           <n-button v-if="!c.is_active" size="small" type="primary" secondary

@@ -177,7 +177,7 @@ onActivated(refresh)
       <div class="page-narrow">
       <n-card size="small" style="margin-bottom: 16px">
         <n-space vertical :size="8">
-          <n-text depth="3" style="font-size: 12px">
+          <n-text depth="3" class="rt-fs12">
             软件不自带字体。添加的字体保存在数据目录的 fonts 文件夹，导出游戏时用来替换游戏自带的字体。
           </n-text>
           <n-space align="center" :size="12">
@@ -185,13 +185,13 @@ onActivated(refresh)
                       :render-icon="renderIcon(AddOutline)" @click="pickFiles">
               添加字体
             </n-button>
-            <n-text depth="3" style="font-size: 12px">
+            <n-text depth="3" class="rt-fs12">
               支持 .ttf、.otf、.ttc 格式，可一次选择多个文件，也可以把文件直接拖进页面
             </n-text>
             <input ref="fileInput" type="file" accept=".ttf,.otf,.ttc" multiple
                    class="font-file-input" @change="onFiles" />
           </n-space>
-          <n-text v-if="dir" depth="3" style="font-size: 12px">
+          <n-text v-if="dir" depth="3" class="rt-fs12">
             字体文件夹：{{ dir }}
           </n-text>
         </n-space>
@@ -200,7 +200,7 @@ onActivated(refresh)
       <n-spin :show="loading">
         <n-empty v-if="!fonts.length" description="软件内还没有字体" style="padding: 48px 0">
           <template #extra>
-            <n-text depth="3" style="font-size: 13px">
+            <n-text depth="3" class="rt-fs13">
               点击上方的「添加字体」，选择电脑上的字体文件
             </n-text>
           </template>
@@ -226,7 +226,7 @@ onActivated(refresh)
                 </template>
                 确定删除字体 {{ f.name }}？
               </PersistentConfirm>
-              <n-text v-else depth="3" style="font-size: 12px">程序目录的字体不能删除</n-text>
+              <n-text v-else depth="3" class="rt-fs12">程序目录的字体不能删除</n-text>
             </div>
             <font-preview :src="`/api/fonts/${encodeURIComponent(f.name)}/file`"
                           :available="f.format !== 'ttc'"
@@ -240,8 +240,8 @@ onActivated(refresh)
     <n-modal :mask-closable="false" :show="!!inUse" preset="card" title="该字体正在被项目使用"
              style="width: min(520px, 96vw)" @update:show="(v) => { if (!v) inUse = null }">
       <n-space vertical :size="12">
-        <n-text style="font-size: 13px">{{ inUse?.text }}</n-text>
-        <n-text depth="3" style="font-size: 12px">
+        <n-text class="rt-fs13">{{ inUse?.text }}</n-text>
+        <n-text depth="3" class="rt-fs12">
           删除后，这些项目导出会改用软件内的其他字体。仍要删除吗？
         </n-text>
         <n-space justify="end">

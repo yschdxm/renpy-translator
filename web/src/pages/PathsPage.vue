@@ -109,7 +109,7 @@ usePageScroll(refresh)
 
     <n-card size="small" title="Ren'Py SDK" style="margin-bottom: 16px">
       <n-space vertical>
-        <n-text depth="3" style="font-size: 12px">
+        <n-text depth="3" class="rt-fs12">
           创建、更新和导出项目时按游戏引擎版本精确匹配 SDK，缺少的精确版本会自动下载；
           无法取得精确版本时退回同大版本最新，并在任务日志中提示。SDK 固定安装在数据目录的 tools/ 下。
         </n-text>
@@ -117,16 +117,16 @@ usePageScroll(refresh)
           <n-space v-for="s in sdkList" :key="s.path" align="center">
             <n-tag size="small" type="success"
                    style="width: 66px; justify-content: center">{{ s.version }}</n-tag>
-            <n-text style="font-size: 13px">{{ s.path }}</n-text>
+            <n-text class="rt-fs13">{{ s.path }}</n-text>
           </n-space>
         </template>
-        <n-text v-else depth="3" style="font-size: 13px">未安装任何 SDK</n-text>
+        <n-text v-else depth="3" class="rt-fs13">未安装任何 SDK</n-text>
         <n-space align="center">
           <n-button size="small" :render-icon="renderIcon(CloudDownloadOutline)"
                     @click="downloadSdk('8.5.3')">下载 8.5.3</n-button>
           <n-button size="small" :render-icon="renderIcon(CloudDownloadOutline)"
                     @click="downloadSdk('7.4.11')">下载 7.4.11</n-button>
-          <n-text depth="3" style="font-size: 12px">其他版本：</n-text>
+          <n-text depth="3" class="rt-fs12">其他版本：</n-text>
           <n-input v-model:value="sdkVersion" size="small" style="width: 90px"
                    placeholder="如 8.4.1" />
           <n-button size="small" :disabled="!sdkVersion.trim()"
@@ -137,10 +137,10 @@ usePageScroll(refresh)
 
     <n-card size="small" title="数据目录">
       <n-space vertical>
-        <n-text depth="3" style="font-size: 12px">
+        <n-text depth="3" class="rt-fs12">
           项目、配置、日志、导出等全部数据的位置。修改后会把现有数据迁移过去（迁移期间请勿操作）。
         </n-text>
-        <n-text style="font-size: 13px">当前：{{ dataDir }}</n-text>
+        <n-text class="rt-fs13">当前：{{ dataDir }}</n-text>
         <n-input-group style="width: 560px">
           <n-input v-model:value="newDataDir" placeholder="新数据目录" />
           <n-button v-if="guiMode" size="small"

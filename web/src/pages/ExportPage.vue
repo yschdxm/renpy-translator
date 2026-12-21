@@ -131,13 +131,13 @@ usePageScroll(load)
         </template>
       </page-toolbar>
     </template>
-    <n-text depth="3" style="font-size: 12px">
+    <n-text depth="3" class="rt-fs12">
       导出为 {{ session.currentProject }}-translated.zip（与项目包同目录），解压即可运行
     </n-text>
 
     <div v-if="info" class="lang-switch">
       <n-space align="center" :size="12">
-        <n-text depth="3" style="font-size: 12px">语言切换方式</n-text>
+        <n-text depth="3" class="rt-fs12">语言切换方式</n-text>
         <n-radio-group v-model:value="languageSwitch" size="small">
           <n-radio-button value="default" :disabled="!isModeEnabled('default', info)">
             默认中文
@@ -151,10 +151,10 @@ usePageScroll(load)
         </n-radio-group>
       </n-space>
       <div class="lang-switch__hints">
-        <n-text v-if="isModeEnabled(languageSwitch, info)" depth="3" style="font-size: 12px">
+        <n-text v-if="isModeEnabled(languageSwitch, info)" depth="3" class="rt-fs12">
           {{ languageHint }}
         </n-text>
-        <n-text v-for="line in languageReasons" :key="line" depth="3" style="font-size: 12px">
+        <n-text v-for="line in languageReasons" :key="line" depth="3" class="rt-fs12">
           {{ line }}
         </n-text>
       </div>

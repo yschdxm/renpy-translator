@@ -1005,7 +1005,7 @@ async function saveAdd() {
         <n-space align="center">
           <n-text strong style="font-size: 15px">人物关系图谱</n-text>
           <n-tag size="small" type="warning">实验功能</n-tag>
-          <n-text v-if="data" depth="3" style="font-size: 12px">
+          <n-text v-if="data" depth="3" class="rt-fs12">
             {{ visibleRelations.length }} / {{ data.relations.length }} 条关系
           </n-text>
           <n-space :size="4">
@@ -1022,7 +1022,7 @@ async function saveAdd() {
           </n-switch>
           <n-space size="small" align="center">
             <n-switch v-model:value="engineRender" size="small" />
-            <n-text depth="3" style="font-size: 12px">引擎渲染（实验）</n-text>
+            <n-text depth="3" class="rt-fs12">引擎渲染（实验）</n-text>
           </n-space>
           <n-button size="small" :render-icon="renderIcon(AddOutline)"
                     :disabled="!data?.characters.length" @click="addOpen = true">
@@ -1040,7 +1040,7 @@ async function saveAdd() {
         </n-space>
       </n-space>
       <n-space v-if="factions.length" :size="6" style="margin-top: 8px">
-        <n-text depth="3" style="font-size: 12px">阵营：</n-text>
+        <n-text depth="3" class="rt-fs12">阵营：</n-text>
         <n-tag v-for="[f, n] in factions" :key="f" size="small"
                :color="{ borderColor: factionColor(f) }"
                :checked="factionFilter === f" checkable
@@ -1096,17 +1096,17 @@ async function saveAdd() {
           </n-space>
           <template v-if="cardProfile">
             <div v-for="(v, k) in cardProfile" :key="k">
-              <n-text strong style="font-size: 13px">{{ k }}</n-text>
+              <n-text strong class="rt-fs13">{{ k }}</n-text>
               <p style="margin: 3px 0; font-size: 12px; white-space: pre-wrap">
                 {{ v }}
               </p>
             </div>
           </template>
-          <n-text v-else depth="3" style="font-size: 12px">
+          <n-text v-else depth="3" class="rt-fs12">
             尚未生成 AI 档案，可在「人名与角色」页执行分析。
           </n-text>
           <div v-if="cardRelations.length">
-            <n-text strong style="font-size: 13px">
+            <n-text strong class="rt-fs13">
               关系（{{ cardRelations.length }}）
             </n-text>
             <div v-for="r in cardRelations" :key="r.id" class="rel-row">

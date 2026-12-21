@@ -526,7 +526,7 @@ function dismissFirstRun() {
           :value="p.progress_percent / 100"
           style="width: 280px"
         />
-        <n-text depth="3" style="font-size: 12px">{{ p.progress_text }}</n-text>
+        <n-text depth="3" class="rt-fs12">{{ p.progress_text }}</n-text>
       </n-space>
 
       <div style="margin-top: 8px">
@@ -572,7 +572,7 @@ function dismissFirstRun() {
                        :zip="createMethod === 'zip' ? createZip : null" :estimate="estimate" />
         <div v-if="createUpload">
           <n-space align="center" justify="space-between">
-            <n-text depth="3" style="font-size: 12px">
+            <n-text depth="3" class="rt-fs12">
               正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断
             </n-text>
             <n-button size="tiny" type="error" quaternary
@@ -599,11 +599,11 @@ function dismissFirstRun() {
       style="width: min(520px, 96vw)"
     >
       <n-space vertical>
-        <n-text v-if="updatePurpose === 'repair'" depth="3" style="font-size: 12px">
+        <n-text v-if="updatePurpose === 'repair'" depth="3" class="rt-fs12">
           {{ original ? '已找到关联备份，可直接修复。' : '请提供同版本原游戏目录或 ZIP，没有原游戏可取消并继续翻译。' }}
           不要使用本工具导出的游戏。修复前自动备份项目，沿用译文、人名、术语和风格指南。
         </n-text>
-        <n-text v-else depth="3" style="font-size: 12px">
+        <n-text v-else depth="3" class="rt-fs12">
           选择新版本游戏（目录或 zip）。现有译文、人名、术语、风格指南都会保留，
           已翻译文本按原文自动继承，只有新增/改动的文本需要翻译。更新前会自动备份，可回滚。
         </n-text>
@@ -635,7 +635,7 @@ function dismissFirstRun() {
                        :zip="updateMethod === 'zip' ? updateZip : null" :estimate="estimate" />
         <div v-if="updateUpload">
           <n-space align="center" justify="space-between">
-            <n-text depth="3" style="font-size: 12px">
+            <n-text depth="3" class="rt-fs12">
               正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断
             </n-text>
             <n-button size="tiny" type="error" quaternary
@@ -669,7 +669,7 @@ function dismissFirstRun() {
         />
         <div v-if="importUpload">
           <n-space align="center" justify="space-between">
-            <n-text depth="3" style="font-size: 12px">
+            <n-text depth="3" class="rt-fs12">
               正在上传项目包——关闭对话框不会中断
             </n-text>
             <n-button size="tiny" type="error" quaternary

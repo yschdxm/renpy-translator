@@ -1132,7 +1132,7 @@ function speakersOfFull(s: ApiScene) {
           <template v-if="hasGraph && data">
             <n-statistic label="场景" :value="data.scenes.length" />
             <n-statistic label="结局" :value="endings.length" />
-            <n-text depth="3" style="font-size: 12px">
+            <n-text depth="3" class="rt-fs12">
               构建于 {{ data.stats.built_at }} · 点卡片右侧 + 逐级展开分支
             </n-text>
           </template>
@@ -1166,7 +1166,7 @@ function speakersOfFull(s: ApiScene) {
           </n-button>
           <n-space size="small" align="center">
             <n-switch v-model:value="engineRender" size="small" />
-            <n-text depth="3" style="font-size: 12px">引擎渲染（实验）</n-text>
+            <n-text depth="3" class="rt-fs12">引擎渲染（实验）</n-text>
           </n-space>
           <page-help :section="'9'" />
         </n-space>
@@ -1202,7 +1202,7 @@ function speakersOfFull(s: ApiScene) {
                  style="width: 100%; border-radius: 6px" alt="场景" />
             <n-space justify="space-between" align="center"
                      style="margin-top: 6px">
-              <n-text depth="2" style="font-size: 12px">
+              <n-text depth="2" class="rt-fs12">
                 {{ sceneThumbs(selected).length
                   ? `候选画面 ${sceneThumbs(selected).length} 张`
                   : '该场景没有找到可用的画面语句' }}
@@ -1230,7 +1230,7 @@ function speakersOfFull(s: ApiScene) {
             {{ selected.summary }}
           </p>
           <div>
-            <n-space justify="space-between" style="font-size: 12px">
+            <n-space justify="space-between" class="rt-fs12">
               <n-text depth="2">翻译进度</n-text>
               <n-text depth="2">
                 {{ selected.translated_count }}/{{ selected.tl_total }}
@@ -1242,12 +1242,12 @@ function speakersOfFull(s: ApiScene) {
                 : selectedProgress > 0 ? 'warning' : 'default'"
             />
           </div>
-          <n-text depth="2" style="font-size: 12px">
+          <n-text depth="2" class="rt-fs12">
             {{ selected.file_path }}:{{ selected.line_start }} ·
             {{ parseJson(selected.labels_json).length }} 个脚本标签
           </n-text>
           <div v-if="speakersOfFull(selected).length">
-            <n-text strong style="font-size: 13px">出场人物</n-text>
+            <n-text strong class="rt-fs13">出场人物</n-text>
             <div class="speaker-list">
               <span v-for="s in speakersOfFull(selected)" :key="s.variable"
                     class="speaker">
@@ -1262,7 +1262,7 @@ function speakersOfFull(s: ApiScene) {
             </div>
           </div>
           <div>
-            <n-text strong style="font-size: 13px">
+            <n-text strong class="rt-fs13">
               完整台词（{{ dialogue.length }}）
             </n-text>
             <n-spin :show="dialogueLoading">
@@ -1288,7 +1288,7 @@ function speakersOfFull(s: ApiScene) {
             </n-spin>
           </div>
           <div>
-            <n-text strong style="font-size: 13px">内部脚本标签</n-text>
+            <n-text strong class="rt-fs13">内部脚本标签</n-text>
             <p style="margin: 4px 0; font-size: 12px">
               {{ parseJson(selected.labels_json).join(' → ') }}
             </p>
