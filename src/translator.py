@@ -95,7 +95,7 @@ def _submit_translations_tools() -> list:
     条数要求由 user prompt 文本承载（build_batch_user_prompt 的
     "共 n 条"），解析层按 id 对齐、容忍部分覆盖，不依赖 schema 强约束。
     """
-    return [{
+    tools = [{
         "type": "function",
         "function": {
             "name": "submit_translations",
@@ -132,6 +132,12 @@ def _submit_translations_tools() -> list:
             },
         },
     }]
+    from prompts import omit_extraction
+    if omit_extraction():
+        fn = tools[0]['function']
+        fn['description'] = '按 id 提交本批全部译文'
+        del fn['parameters']['properties']['terms']
+    return tools
 
 
 def clean_name_result(raw: str) -> str:

@@ -278,7 +278,7 @@ def _is_comment(line: str) -> bool:
     return s.startswith('#') and not s.startswith('##')
 
 
-def render(pid: str, **values) -> str:
+def render(pid: str, *, omit_terms=False, **values) -> str:
     """渲染生效模板：注释剔除 → 可选段落（[[?x]]）→ 简单占位符。
 
     内容块标题随标签注入（value_titles）：值非空时标题拼进值一起发，
@@ -287,7 +287,15 @@ def render(pid: str, **values) -> str:
     未注册/未提供的 token 原样保留（用户模板里的笔误会原样发给模型，
     保存时由 warnings_for 提示）。
     """
-    text, _ = effective(pid)
+    text, source = effective(pid)
+    if omit_terms and source == 'default':
+        # 在占位符替换前处理内置模板，不能扫描或修改用户文本。
+        if pid in ('dialogue.system', 'ui.system'):
+            text = re.sub(r'术语提取规则：\n(?:- [^\n]*\n)+\n?', '', text)
+        elif pid == 'dialogue.batch_user':
+            text = '\n'.join(line for line in text.splitlines() if '放入 terms 数组' not in line)
+        elif pid in ('dialogue.user', 'ui.user'):
+            text = text.partition('\n如果原文中有')[0]
     titles = REGISTRY[pid].value_titles
     if titles:
         values = dict(values)

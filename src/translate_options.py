@@ -9,8 +9,8 @@ context_lines = 3。
 设计约束：
 - 可关段都是提示词尾部的 [[?token]] 可选段，装配处传空串即整段消失
   （prompt_store.render_text），不要挪到模板前部——会打断前缀缓存；
-- term_extract 是例外（规则段是模板静态正文）：关闭=落库侧丢弃 terms，
-  不动默认模板（golden 不破）。
+- term_extract 是例外（规则段是模板静态正文）：关闭时落库侧仍丢弃 terms，
+  内置模板按请求移除术语提取要求，自定义模板保持原文。
 """
 import json
 from dataclasses import dataclass

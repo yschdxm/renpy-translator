@@ -14,8 +14,20 @@ ANALYSIS_SYSTEM_PROMPT_ID = 'analysis.system'
 STYLE_GUIDE_PROMPT_ID = 'style_guide'
 
 
+def omit_extraction():
+    """只简化内置翻译协议。自定义模板可能依赖完整的 terms 工具字段。"""
+    from llm_client import get_request_context
+    ctx = get_request_context()
+    stage = ctx.get('stage')
+    if ctx.get('term_extract', True) or stage not in ('ui', 'dialogue'):
+        return False
+    return all(prompt_store.effective(pid)[1] == 'default' for pid in
+               (stage + '.system', stage + '.user', 'dialogue.batch_user'))
+
+
 def _render(pid: str, **kwargs) -> str:
-    return prompt_store.render(pid, **kwargs)
+    relevant = pid in ('ui.system', 'dialogue.system', 'ui.user', 'dialogue.user', 'dialogue.batch_user')
+    return prompt_store.render(pid, omit_terms=relevant and omit_extraction(), **kwargs)
 
 
 # ========== 对话翻译 ==========
