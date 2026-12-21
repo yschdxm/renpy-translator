@@ -3,6 +3,7 @@ import shutil
 import tempfile
 import zipfile
 from pathlib import Path
+from db.snapshot import clone_sqlite_readonly
 from ..errors import ApiError
 from ..state import AppState
 
@@ -48,7 +49,7 @@ async def start_export_zip(state, name: str):
                 job.check_cancelled()
                 job.emit_progress(0.1, '正在备份项目数据...')
                 await state.run_sync(
-                    shutil.copy2, db_file, temp_project / 'project.db')
+                    clone_sqlite_readonly, db_file, temp_project / 'project.db')
 
                 game_dir = project_dir / 'game'
                 if game_dir.exists():
@@ -89,7 +90,7 @@ async def start_export_zip(state, name: str):
                             all_files.append(
                                 (Path(root) / f, Path(root).relative_to(temp_dir)))
                     total = len(all_files) or 1
-                    with zipfile.ZipFile(export_path, 'w', zipfile.ZIP_DEFLATED) as zf:
+                    with zipfile.ZipFile(staged, 'w', zipfile.ZIP_DEFLATED) as zf:
                         for i, (file_path, arc_dir) in enumerate(all_files, 1):
                             job.check_cancelled()
                             zf.write(file_path, arc_dir / file_path.name)
@@ -98,10 +99,12 @@ async def start_export_zip(state, name: str):
                                     0.6 + (i / total) * 0.38,
                                     f'正在打包... ({i}/{total})')
 
-                await state.run_sync(_create_zip)
+                with tempfile.TemporaryDirectory(dir=export_path.parent) as staging:
+                    staged = Path(staging) / export_path.name
+                    await state.run_sync(_create_zip)
+                    job.check_cancelled()
+                    staged.replace(export_path)
         except JobCancelled:
-            # 删除半成品 zip，避免被当成完整项目包下载
-            export_path.unlink(missing_ok=True)
             # 后台复制任务可能因临时目录已清理而失败：消费其异常，
             # 避免 'Task exception was never retrieved' 噪音
             if copy_task is not None and not copy_task.cancelled():

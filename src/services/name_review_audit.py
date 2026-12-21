@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import sqlite3
 from typing import Any
-from urllib.parse import quote
+from db.snapshot import clone_sqlite_readonly, open_readonly_sqlite
 
 from db.character_repo import CharacterRepo
 from services.name_matching.language import (
@@ -23,15 +23,6 @@ from services.name_template import NameTemplates
 PROBE_LOWER_WORDS = frozenset(
     'man boy you all girls baby thing mother father ?'.split()
 )
-
-
-def open_readonly_sqlite(db_path: str | Path) -> sqlite3.Connection:
-    """以严格只读 URI 打开 SQLite，避免触发 WAL 写入或 schema 迁移。"""
-    p = Path(db_path).resolve()
-    uri = f"file:{quote(p.as_posix(), safe='/:')}?mode=ro"
-    conn = sqlite3.connect(uri, uri=True)
-    conn.row_factory = sqlite3.Row
-    return conn
 
 
 def _table_exists(conn: sqlite3.Connection, name: str) -> bool:
@@ -353,20 +344,6 @@ def diff_audits(old_res: dict[str, Any], new_res: dict[str, Any], *,
             if len(diffs) >= limit:
                 break
     return diffs
-
-
-def clone_sqlite_readonly(src_db: str | Path, dst_db: str | Path) -> Path:
-    """以严格只读 URI 打开原库并通过 SQLite backup 复制到临时库，绝不写原库或 WAL。"""
-    src_conn = open_readonly_sqlite(src_db)
-    dst_path = Path(dst_db)
-    dst_path.parent.mkdir(parents=True, exist_ok=True)
-    dst_conn = sqlite3.connect(str(dst_path))
-    try:
-        src_conn.backup(dst_conn)
-    finally:
-        dst_conn.close()
-        src_conn.close()
-    return dst_path
 
 
 def audit_real_entry(
