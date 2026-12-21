@@ -66,19 +66,38 @@ function measure() {
   })
 }
 
+// 仅在 smoke.py 的合成项目上验证两次模型调用，不对已有数据执行清理。
+async function checkDiagnostics(page) {
+  page.setDefaultTimeout(8000)
+  await page.goto(base + '/diagnostics', { waitUntil: 'domcontentloaded' })
+  const details = page.locator('.inspector')
+  await details.getByText('成功', { exact: true }).waitFor()
+  await details.locator('pre').filter({ hasText: 'Harbor' }).first().waitFor()
+  await page.locator('.ledger').getByText('失败', { exact: true }).click()
+  await details.getByText('失败', { exact: true }).waitFor()
+  await page.getByRole('button', { name: '每日用量' }).click()
+  await page.getByText(/2 次（失败 1）/).waitFor()
+  await page.getByRole('button', { name: '清空详情' }).click()
+  await page.getByRole('button', { name: '取消', exact: true }).click()
+  await details.getByText('失败', { exact: true }).waitFor()
+  await page.goto(base + '/preferences', { waitUntil: 'domcontentloaded' })
+  await page.getByText('应用错误日志', { exact: true }).waitFor()
+  await page.getByText('导出脱敏诊断包', { exact: true }).first().waitFor()
+}
+
 const browser = await chromium.launch(channel ? { channel } : {})
 let failed = 0
 let checked = 0
 let skipped = 0
-const expected = VIEWPORTS.length * PAGES.length
-for (const vp of VIEWPORTS) {
-  const ctx = await browser.newContext({ viewport: vp })
+const themes = ['light', 'dark']
+const expected = VIEWPORTS.length * PAGES.length * themes.length
+const scenarios = themes.flatMap(theme => VIEWPORTS.map(vp => ({ theme, vp })))
+for (const { theme, vp } of scenarios) {
+  const ctx = await browser.newContext({ viewport: vp, colorScheme: theme })
   const page = await ctx.newPage()
   for (const path of PAGES) {
-    const label = `${path} @ ${vp.width}×${vp.height}`
+    const label = `${path} @ ${vp.width}×${vp.height} ${theme}`
     try {
-      const theme = (checked % 2 + VIEWPORTS.indexOf(vp)) % 2 ? 'dark' : 'light'
-      await page.emulateMedia({ colorScheme: theme })
       await page.goto(base + path, { waitUntil: 'domcontentloaded' })
       await page.waitForSelector('.n-data-table-tbody .n-data-table-tr', { timeout: 20000 })
       // 升级后的更新日志等模态层：Esc 关掉（不点「知道了」，避免写回服务端状态）
@@ -134,6 +153,15 @@ for (const vp of VIEWPORTS) {
     } catch (e) {
       failed++
       console.log(`✗ ${label}：${e.message.split('\n').slice(0, 4).join(' ')}`)
+    }
+  }
+  if (args.includes('--fixture') && vp.width === 1280) {
+    try {
+      await checkDiagnostics(page)
+      console.log('✓ 诊断与日志设置', theme)
+    } catch (e) {
+      failed++
+      console.log('✗ 诊断与日志设置', theme, e.message.split('\n').slice(0, 4).join(' '))
     }
   }
   await ctx.close()
