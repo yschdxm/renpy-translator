@@ -421,7 +421,7 @@ class RenpyParser:
             extract_rpa: 是否解包rpa文件
             work_dir: 工作目录（用于存放临时文件，不修改原游戏）
             decompile_rpyc: 是否反编译只有 .rpyc 的脚本（解包后、解析前执行）
-            python_exe: 运行 unrpyc 的 Python 解释器路径（decompile_rpyc=True 时必填）
+            python_exe: 运行 unrpyc 的 Python 解释器路径（默认在发现缺源码脚本后选择）
             progress_cb: 可选回调 progress_cb(已解析文件数, 总文件数, 文件路径)，
                 每解析完一个文件调用一次（可在工作线程里调用）
             cancel: 可选的 threading.Event；置位后在下一个文件前抛 ParseCancelled
@@ -500,7 +500,7 @@ class RenpyParser:
 
         # 反编译只有 .rpyc 的脚本（游戏只发布编译版时）
         decompiled = {'success': [], 'failed': [], 'decompiled': []}
-        if decompile_rpyc and python_exe:
+        if decompile_rpyc:
             from rpyc_decompiler import decompile_game_rpyc
             decompiled = decompile_game_rpyc(game_path / 'game', python_exe)
 

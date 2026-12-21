@@ -6,6 +6,7 @@ unrpyc v2.x 要求 Python 3.9+，支持 Ren'Py 8 ~ 6.18。
 """
 
 import subprocess
+import sys
 from pathlib import Path
 
 from rt_home import find_resource as _find_resource
@@ -84,7 +85,19 @@ def resolve_source_conflicts(game_subdir, generated_rpy: set) -> list:
     return removed
 
 
-def decompile_game_rpyc(game_subdir, python_exe: str, log=print, chunk_size: int = 100) -> dict:
+def _unrpyc_python_exe() -> str:
+    """仅在缺少源码时寻找独立解释器，冻结应用不能把自身当作 Python。"""
+    if not getattr(sys, 'frozen', False):
+        return sys.executable
+    from rt_home import find_resource
+    for rel in ('tools/python-embed/python.exe', 'tools/python-embed/bin/python3'):
+        embed = find_resource(rel)
+        if embed and embed.is_file():
+            return str(embed)
+    raise UnrpycMissingError('检测到只有 .rpyc 的脚本，缺少反编译解释器。请检查 tools/python-embed 目录。')
+
+
+def decompile_game_rpyc(game_subdir, python_exe: str | None = None, log=print, chunk_size: int = 100) -> dict:
     """反编译游戏目录下所有缺少 .rpy 的 .rpyc
 
     Args:
@@ -108,6 +121,7 @@ def decompile_game_rpyc(game_subdir, python_exe: str, log=print, chunk_size: int
             '需要 unrpyc 反编译，但未安装（tools/unrpyc/unrpyc.py 不存在）'
         )
 
+    python_exe = python_exe or _unrpyc_python_exe()
     for i in range(0, len(candidates), chunk_size):
         chunk = candidates[i:i + chunk_size]
         cmd = [python_exe, '-c', _BOOTSTRAP, str(UNRPYC)] + [str(p) for p in chunk]

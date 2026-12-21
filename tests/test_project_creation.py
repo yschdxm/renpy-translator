@@ -163,3 +163,30 @@ def test_generate_raises_when_unhealable(tmp_path, monkeypatch):
     with pytest.raises(Exception, match='生成翻译文件失败'):
         run_generate(work)
     assert FakeSDKManager.calls == 1
+
+
+@pytest.mark.parametrize('has_source', [True, False])
+async def test_frozen_source_only_game_needs_no_decompiler(tmp_path, sample_project, monkeypatch, has_source):
+    import sys
+    from unittest.mock import Mock
+    import rpyc_decompiler
+    from services.game_pipeline import unpack_and_decompile
+
+    async def invoke(fn, *args):
+        return fn(*args)
+
+    folder = tmp_path / 'game'
+    folder.mkdir()
+    (folder / 'intro.rpyc').write_bytes(b'fixture')
+    monkeypatch.setattr(sys, 'frozen', True, raising=False)
+    monkeypatch.setattr('rt_home.find_resource', lambda name: None)
+    monkeypatch.setattr(rpyc_decompiler, 'UNRPYC', None)
+    if has_source:
+        (folder / 'intro.rpy').write_text('label start:\n    "Hello"\n    return\n')
+        assert await unpack_and_decompile(invoke, tmp_path, sample_project, Mock(), Mock()) == []
+    else:
+        with pytest.raises(rpyc_decompiler.UnrpycMissingError, match='unrpyc'):
+            await unpack_and_decompile(invoke, tmp_path, sample_project, Mock(), Mock())
+        monkeypatch.setattr(rpyc_decompiler, 'UNRPYC', tmp_path / 'unrpyc.py')
+        with pytest.raises(rpyc_decompiler.UnrpycMissingError, match='python-embed'):
+            await unpack_and_decompile(invoke, tmp_path, sample_project, Mock(), Mock())

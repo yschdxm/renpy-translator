@@ -12,8 +12,9 @@ import json as _json
 import os
 import re
 import shutil
-import sys
 from pathlib import Path
+
+from rpyc_decompiler import _unrpyc_python_exe  # noqa: F401 兼容旧导入
 
 
 def resolve_game_root(game_dir) -> Path:
@@ -129,22 +130,6 @@ def _scan_quoted_speakers_from_tl(game_work_dir: Path) -> set:
     return out
 
 
-def _unrpyc_python_exe() -> str:
-    """unrpyc 子进程的解释器：冻结 exe 无 sys.executable 可用解释器，
-    回退到用户数据根的 tools/python-embed（缺失则响亮报错）"""
-    if getattr(sys, 'frozen', False):
-        from rt_home import find_resource
-        for rel in ('tools/python-embed/python.exe',
-                    'tools/python-embed/bin/python3'):
-            embed = find_resource(rel)
-            if embed:
-                return str(embed)
-        raise RuntimeError(
-            '程序缺少解析该游戏所需的组件，无法继续。'
-            '请重新下载安装本工具后重试')
-    return sys.executable
-
-
 def copy_game_files(src: Path, dst: Path, progress_state: dict):
     """逐文件复制游戏目录（同步，调用方放 executor 并轮询 progress_state）。
 
@@ -208,7 +193,7 @@ async def unpack_and_decompile(_rie, game_work_dir: Path, db, logger,
         return parser.parse_directory(
             str(game_work_dir), extract_rpa=True,
             work_dir=str(game_work_dir),
-            decompile_rpyc=True, python_exe=_unrpyc_python_exe()
+            decompile_rpyc=True
         )
 
     result = await _rie(_parse)
