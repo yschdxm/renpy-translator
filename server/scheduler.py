@@ -26,7 +26,7 @@ class ProjectRuntime:
     """
 
     __slots__ = ('_base', 'current_project', 'db', 'translator',
-                 'translation_service', '_name_service')
+                 'translation_service', '_name_service', 'stop_at')
 
     def __init__(self, base, current_project, db, translator,
                  translation_service):
@@ -36,6 +36,7 @@ class ProjectRuntime:
         self.translator = translator
         self.translation_service = translation_service
         self._name_service = None
+        self.stop_at = None
 
     def __getattr__(self, name):
         return getattr(self._base, name)
@@ -82,6 +83,12 @@ class ProjectRuntime:
 _FIRE_LOCKOUT = timedelta(minutes=20)   # 循环任务距上次触发的最小间隔（tick 30s 的防抖）
 
 
+def _local_time(value: str) -> datetime:
+    """浏览器发送 UTC ISO 时间，旧库及调度时钟使用本地墙上时间。"""
+    dt = datetime.fromisoformat(value)
+    return dt.astimezone().replace(tzinfo=None) if dt.tzinfo else dt
+
+
 def _minutes(now: datetime) -> int:
     return now.hour * 60 + now.minute
 
@@ -109,10 +116,10 @@ def next_run_at(task: dict, now: datetime):
     sch = task['schedule']
     try:
         if st == 'delay':
-            armed = datetime.fromisoformat(task.get('armed_at') or now.isoformat())
+            armed = _local_time(task.get('armed_at') or now.isoformat())
             return armed + timedelta(minutes=float(sch['minutes']))
         if st == 'at':
-            at = datetime.fromisoformat(sch['at'])
+            at = _local_time(sch['at'])
             if task.get('repeat_policy') == 'daily':
                 cand = now.replace(hour=at.hour, minute=at.minute,
                                    second=0, microsecond=0)
@@ -120,7 +127,7 @@ def next_run_at(task: dict, now: datetime):
             return at if at > now else None
         if st == 'window':
             if task.get('repeat_policy') == 'once':
-                armed = datetime.fromisoformat(
+                armed = _local_time(
                     task.get('armed_at') or now.isoformat())
                 if now.date() != armed.date() and now > armed:
                     return None
@@ -148,7 +155,7 @@ def due_action(task: dict, now: datetime, last_active: bool) -> str | None:
     fired_dt = None
     if last_fired:
         try:
-            fired_dt = datetime.fromisoformat(last_fired)
+            fired_dt = _local_time(last_fired)
         except ValueError:
             fired_dt = None
 
@@ -162,11 +169,11 @@ def due_action(task: dict, now: datetime, last_active: bool) -> str | None:
 
     try:
         if st == 'delay':
-            armed = datetime.fromisoformat(task.get('armed_at') or now.isoformat())
+            armed = _local_time(task.get('armed_at') or now.isoformat())
             if now >= armed + timedelta(minutes=float(sch['minutes'])):
                 return 'fire'
         elif st == 'at':
-            at = datetime.fromisoformat(sch['at'])
+            at = _local_time(sch['at'])
             if task.get('repeat_policy') == 'daily':
                 cand = now.replace(hour=at.hour, minute=at.minute,
                                    second=0, microsecond=0)
@@ -179,7 +186,7 @@ def due_action(task: dict, now: datetime, last_active: bool) -> str | None:
                 return 'fire'
         elif st == 'window':
             if task.get('repeat_policy') == 'once':
-                armed = datetime.fromisoformat(
+                armed = _local_time(
                     task.get('armed_at') or now.isoformat())
                 if now.date() != armed.date() and now > armed:
                     return None
@@ -307,6 +314,7 @@ async def fire(state, task: dict) -> dict:
 async def schedule_tick(state) -> None:
     """调度主循环单次扫描（默认 30s 一次；不并发、不补跑）"""
     # 释放已终结任务的项目运行时（db/翻译服务线程池随任务生命周期）
+    now = datetime.now()
     terminal = ('succeeded', 'failed', 'cancelled', 'interrupted')
     for jid, rt in list(state._scheduled_runtimes.items()):
         rec = state.app_db.get_job(jid)
@@ -315,7 +323,13 @@ async def schedule_tick(state) -> None:
                 rt.close()
             finally:
                 state._scheduled_runtimes.pop(jid, None)
-    now = datetime.now()
+        elif rt.stop_at is not None and now >= rt.stop_at:
+            # 一次性计划在触发时已停用，运行中的任务仍需遵守原来的截止时间。
+            try:
+                await state.jobs.cancel(jid)
+            except Exception:
+                continue  # 保留截止时间，下轮重试
+            rt.stop_at = None
     tasks = state.app_db.list_scheduled_tasks(enabled_only=True)
     for t in tasks:
         last_active = False
@@ -330,7 +344,14 @@ async def schedule_tick(state) -> None:
             except Exception:
                 pass
         elif action == 'fire':
-            await fire(state, t)
+            result = await fire(state, t)
+            if (t['schedule_type'] == 'window' and t.get('repeat_policy') == 'once'
+                    and result.get('job_id')):
+                end = _parse_hhmm(t['schedule']['end'])
+                deadline = now.replace(hour=end // 60, minute=end % 60, second=0, microsecond=0)
+                if deadline <= now:
+                    deadline += timedelta(days=1)
+                state._scheduled_runtimes[result['job_id']].stop_at = deadline
             # 一次性任务（delay/at once/window once）触发后停用
             if t.get('repeat_policy') != 'daily':
                 state.app_db.update_scheduled_task(t['id'], enabled=0)

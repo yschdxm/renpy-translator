@@ -1,5 +1,7 @@
 """定时任务：调度判定纯函数 + app.db 存储 CRUD"""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 
@@ -143,14 +145,59 @@ def test_validate_rejects_past_at():
         _validate_schedule('at', {'at': past}, 'once')
 
 
-def test_validate_rejects_window_once_ended_today():
-    from datetime import datetime, timedelta
+def test_validate_rejects_window_once_ended_today(monkeypatch):
+    from server.api import scheduled
     from server.api.scheduled import _validate_schedule
     from server.errors import ApiError
-    # 结束时间设为 1 分钟前（仅一次窗口今天已结束 → 永不执行）
-    end = (datetime.now() - timedelta(minutes=1)).strftime('%H:%M')
-    start = '00:00'
-    if end == '00:01':
-        pytest.skip('恰逢边界')
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = datetime(2026, 10, 17, 12, 0)
+    monkeypatch.setattr(scheduled, 'datetime', clock)
+    start, end = '00:00', '11:59'
     with pytest.raises(ApiError):
         _validate_schedule('window', {'start': start, 'end': end}, 'once')
+
+
+@pytest.mark.parametrize('kind', ['at', 'daily', 'delay'])
+def test_browser_iso_dates_are_compared_in_local_time(kind):
+    target = datetime(2026, 10, 17, 9, 15)
+    # 模拟浏览器 toISOString()，同时覆盖旧版本无时区的本地记录。
+    iso = target.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z')
+    if kind == 'delay':
+        task = _task('delay', {'minutes': 5}, armed=iso)
+        target += timedelta(minutes=5)
+    else:
+        task = _task('at', {'at': iso}, repeat='daily' if kind == 'daily' else 'once')
+    assert next_run_at(task, target - timedelta(minutes=1)) == target
+    assert due_action(task, target, False) == 'fire'
+    task['last_fired_at'] = target.isoformat()
+    assert due_action(task, target, False) is None
+
+
+@pytest.mark.parametrize('active_status', ['running', 'waiting_input'])
+async def test_once_window_still_stops_after_schedule_disabled(monkeypatch, appdb, active_status):
+    from server import scheduler
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = datetime(2026, 10, 17, 9, 5)
+    monkeypatch.setattr(scheduler, 'datetime', clock)
+    task = _task('window', {'start': '09:00', 'end': '10:00'})
+    tid = appdb.add_scheduled_task(task)
+    state = SimpleNamespace(app_db=appdb, _scheduled_runtimes={}, jobs=Mock(cancel=AsyncMock()))
+    rt = scheduler.ProjectRuntime(state, 'p', Mock(), None, None)
+    state.project_runtime = Mock(return_value=rt)
+    launch = AsyncMock(return_value={'job_id': 'j1'})
+    monkeypatch.setattr('server.tasks.texts.start_translate_all', launch)
+    get_job = Mock(return_value={'status': active_status})
+    monkeypatch.setattr(appdb, 'get_job', get_job)
+    await scheduler.schedule_tick(state)
+    assert not appdb.get_scheduled_task(tid)['enabled']
+    clock.now.return_value = datetime(2026, 10, 17, 9, 59)
+    await scheduler.schedule_tick(state)
+    state.jobs.cancel.assert_not_awaited()
+    clock.now.return_value = datetime(2026, 10, 17, 10, 0)
+    await scheduler.schedule_tick(state)
+    state.jobs.cancel.assert_awaited_once_with('j1')
+    launch.assert_awaited_once()
+    get_job.return_value = {'status': 'cancelled'}
+    await scheduler.schedule_tick(state)
+    rt.db.close.assert_called_once()
+    assert not state._scheduled_runtimes
