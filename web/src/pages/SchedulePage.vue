@@ -120,9 +120,7 @@ function fmtLastStatus(raw?: string | null): string {
   if (s.includes('失败') || s.includes('错误')) {
     return `失败：${s.length > 60 ? `${s.slice(0, 60)}…` : s}`
   }
-  if (s.startsWith('已触发') || s.includes('成功')) return '已触发'
-  if (s.startsWith('项目不存在')) return s
-  return '已触发'
+  return s
 }
 
 const formVisible = ref(false)
@@ -338,8 +336,9 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
     </n-text>
 
     <n-data-table :columns="columns" :data="tasks" size="small"
-                  :row-key="(r: SchedTask) => r.id"
-                  :render-empty="() => h(NEmpty, { description: '还没有定时任务' })" />
+                  :row-key="(r: SchedTask) => r.id">
+      <template #empty><n-empty description="还没有定时任务" /></template>
+    </n-data-table>
 
     <n-modal :mask-closable="false" v-model:show="formVisible" preset="card"
              :title="editingId ? '编辑定时任务' : '新建定时任务'"
