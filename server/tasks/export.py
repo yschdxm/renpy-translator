@@ -1,7 +1,3 @@
-from ..errors import ApiError
-from ..state import AppState
-
-
 async def start_export_game(state, include_shell: bool = True,
                            language_switch: str = 'inline'):
     """启动导出游戏任务（state 可为 AppState 或项目运行时）"""
@@ -21,12 +17,11 @@ async def start_export_game(state, include_shell: bool = True,
         import tempfile
         from pathlib import Path
         from services.game_export import (
-            ExportCancelled, GameExporter, load_decompiled_manifest,
+            GameExporter, load_decompiled_manifest,
             zip_directory)
         from services.game_pipeline import record_sdk_usage
         from services.original_rpyc import restore_original_rpyc
         from .projects import _exports_dir
-        from ..jobs import JobCancelled
         from ..sdk_download import ensure_sdk
         # 清单损坏提前拦下：认不出反编译产物就不能继续（详见
         # load_decompiled_manifest），不必等校验做完才失败
@@ -50,107 +45,104 @@ async def start_export_game(state, include_shell: bool = True,
 
         # 导出组装在临时目录完成（与导入/导出项目包一致），
         # 不再在项目下留 output/ 目录；最终产物只有 zip 包
-        zip_path = None
-        try:
-            with tempfile.TemporaryDirectory(prefix='export-') as tmp:
-                work_dir = Path(tmp) / 'out'
+        with tempfile.TemporaryDirectory(prefix='export-') as tmp:
+            work_dir = Path(tmp) / 'out'
 
-                def _export(start=.01, end=.75):
-                    # 取消时 exporter 抛 ExportCancelled（cancel_event 已置位），
-                    # 由 registry 统一归一化为 cancelled
-                    return exporter.export(
-                        state.current_project,
-                        log=lambda msg: job.emit_log(msg),
-                        progress=lambda v, t: job.emit_progress(start + v * (end - start), t),
-                        export_dir=work_dir,
-                        cancel_event=job.cancel_event,
-                        language_switch=language_switch,
-                    )
+            def _export(start=.01, end=.75):
+                # 取消时 exporter 抛 ExportCancelled（cancel_event 已置位），
+                # 由 registry 统一归一化为 cancelled
+                return exporter.export(
+                    state.current_project,
+                    log=lambda msg: job.emit_log(msg),
+                    progress=lambda v, t: job.emit_progress(start + v * (end - start), t),
+                    export_dir=work_dir,
+                    cancel_event=job.cancel_event,
+                    language_switch=language_switch,
+                )
 
-                result = await state.run_sync(_export)
+            result = await state.run_sync(_export)
+            job.check_cancelled()
+            if not result['success']:
+                raise RuntimeError(result['message'])
+
+            # 编译校验 + 自愈（译文修复需模型；内嵌拆除不需要）
+            from services.export_healer import ExportHealer
+            healer = ExportHealer(state.db, state.translator, str(project_dir),
+                                  sdk_path, state.logger, exporter)
+            for attempt in range(1, 3):
                 job.check_cancelled()
-                if not result['success']:
-                    raise RuntimeError(result['message'])
-
-                # 编译校验 + 自愈（译文修复需模型；内嵌拆除不需要）
-                from services.export_healer import ExportHealer
-                healer = ExportHealer(state.db, state.translator, str(project_dir),
-                                      sdk_path, state.logger, exporter)
-                for attempt in range(1, 3):
+                job.emit_progress(.75 if attempt == 1 else .88, '正在校验导出结果…')
+                status = await healer.validate_and_heal(
+                    work_dir, log=job.emit_log,
+                    cancel_check=job.check_cancelled,
+                    cancel_event=job.cancel_event)
+                if status == 'ok':
+                    break
+                if status == 'reexport' and attempt < 2:
+                    job.emit_log('译文自动修复后需要重新导出，正在重新组装')
+                    result = await state.run_sync(lambda: _export(.78, .88))
                     job.check_cancelled()
-                    job.emit_progress(.75 if attempt == 1 else .88, '正在校验导出结果…')
-                    status = await healer.validate_and_heal(
-                        work_dir, log=job.emit_log,
-                        cancel_check=job.check_cancelled,
-                        cancel_event=job.cancel_event)
-                    if status == 'ok':
-                        break
-                    if status == 'reexport' and attempt < 2:
-                        job.emit_log('译文自动修复后需要重新导出，正在重新组装')
-                        result = await state.run_sync(lambda: _export(.78, .88))
-                        job.check_cancelled()
-                        if not result['success']:
-                            raise RuntimeError(result['message'])
-                        continue
-                    raise RuntimeError(
-                        '导出后的编译校验未通过，自动修复未能解决。'
-                        '请打开任务日志查看报错译文，修订后重新导出')
+                    if not result['success']:
+                        raise RuntimeError(result['message'])
+                    continue
+                raise RuntimeError(
+                    '导出后的编译校验未通过，自动修复未能解决。'
+                    '请打开任务日志查看报错译文，修订后重新导出')
 
-                # 反编译源码留到校验之后才移除（校验用的 SDK 可能比编译项目
-                # 字节码的 SDK 旧），随后还原游戏原始 .rpyc。两者任一失败则
-                # 任务失败，不产出 zip——绝不能让 SDK 重编的字节码、反编译
-                # 源码或旁路备份文件进包
-                job.emit_progress(.90, '正在还原游戏原始文件…')
-                await state.run_sync(exporter.drop_decompiled_sources,
-                                     work_dir, job.emit_log)
-                decompiled = await state.db_call(
-                    load_decompiled_manifest, state.db, 'decompiled_rpy_files')
-                stats = await state.run_sync(
-                    restore_original_rpyc, work_dir, job.emit_log,
-                    len(decompiled))
-                job.emit_log(f"已还原 {stats['restored']} 个游戏原始 .rpyc")
+            # 反编译源码留到校验之后才移除（校验用的 SDK 可能比编译项目
+            # 字节码的 SDK 旧），随后还原游戏原始 .rpyc。两者任一失败则
+            # 任务失败，不产出 zip——绝不能让 SDK 重编的字节码、反编译
+            # 源码或旁路备份文件进包
+            job.emit_progress(.90, '正在还原游戏原始文件…')
+            await state.run_sync(exporter.drop_decompiled_sources,
+                                 work_dir, job.emit_log)
+            decompiled = await state.db_call(
+                load_decompiled_manifest, state.db, 'decompiled_rpy_files')
+            stats = await state.run_sync(
+                restore_original_rpyc, work_dir, job.emit_log,
+                len(decompiled))
+            job.emit_log(f"已还原 {stats['restored']} 个游戏原始 .rpyc")
 
-                # 打包为 {项目名}-translated.zip（exports/{项目名}/ 下，与项目包同目录）
-                # 带壳导出：工程落进 .app 壳的 Contents/Resources/autorun，
-                # zip 根即 Xxx.app（解压可双击）；无壳/不带壳则直接打包工程
-                pack_root = work_dir
-                shell_src = project_dir / 'app-shell'
-                if include_shell and shell_src.exists():
-                    job.emit_progress(.92, '正在组装应用壳…')
-                    from services.game_export import assemble_app_shell
+            # 打包为 {项目名}-translated.zip（exports/{项目名}/ 下，与项目包同目录）
+            # 带壳导出：工程落进 .app 壳的 Contents/Resources/autorun，
+            # zip 根即 Xxx.app（解压可双击）；无壳/不带壳则直接打包工程
+            pack_root = work_dir
+            shell_src = project_dir / 'app-shell'
+            if include_shell and shell_src.exists():
+                job.emit_progress(.92, '正在组装应用壳…')
+                from services.game_export import assemble_app_shell
 
-                    def _assemble():
-                        return assemble_app_shell(
-                            work_dir, shell_src,
-                            f'{state.current_project}.app')
+                def _assemble():
+                    return assemble_app_shell(
+                        work_dir, shell_src,
+                        f'{state.current_project}.app')
 
-                    pack_root = await state.run_sync(_assemble)
-                    job.emit_log('已组装 macOS 应用壳（解压后可双击运行）')
+                pack_root = await state.run_sync(_assemble)
+                job.emit_log('已组装 macOS 应用壳（解压后可双击运行）')
 
-                exports_dir = _exports_dir(state, state.current_project)
-                zip_path = exports_dir / f'{state.current_project}-translated.zip'
-                job.emit_log(f'打包导出结果: {zip_path.name}')
+            exports_dir = _exports_dir(state, state.current_project)
+            zip_path = exports_dir / f'{state.current_project}-translated.zip'
+            job.emit_log(f'打包导出结果: {zip_path.name}')
 
-                def _zip():
+            # 同目录暂存，取消或写盘失败时上一次完整包仍可用。
+            def _zip():
+                with tempfile.TemporaryDirectory(dir=exports_dir) as staging:
+                    staged = Path(staging) / zip_path.name
                     zip_directory(
-                        pack_root, zip_path,
+                        pack_root, staged,
                         progress=lambda v, t: job.emit_progress(
                             0.94 + v * 0.05, t),
                         cancel_event=job.cancel_event)
+                    job.check_cancelled()
+                    staged.replace(zip_path)
 
-                await state.run_sync(_zip)
-                job.emit_log(f'导出包: {zip_path}')
-                result['package'] = str(zip_path)
-                result['package_name'] = zip_path.name
-                result['message'] = f'导出包: {zip_path}'
-                job.emit_progress(1.0, '导出完成（编译校验通过）')
-                return result
-        except (JobCancelled, ExportCancelled):
-            # 删除半成品 zip，避免被当成完整导出包下载
-            # （ExportCancelled 由 registry 归一化为 cancelled，此处先清现场）
-            if zip_path is not None:
-                zip_path.unlink(missing_ok=True)
-            raise
+            await state.run_sync(_zip)
+            job.emit_log(f'导出包: {zip_path}')
+            result['package'] = str(zip_path)
+            result['package_name'] = zip_path.name
+            result['message'] = f'导出包: {zip_path}'
+            job.emit_progress(1.0, '导出完成（编译校验通过）')
+            return result
 
     job = state.jobs.create('export.game', f'导出游戏（{state.current_project}）',
                             {}, body, exclusive=True)
