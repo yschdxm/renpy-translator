@@ -164,6 +164,8 @@
 
 ## 开发与技术架构
 
+开始贡献前请阅读 [开发入口](CONTRIBUTING.md)。其中包含隔离启动、目录职责、[前端与 UI](contributing/ui.md)、[测试矩阵](contributing/testing.md) 和 [提交与发版](contributing/delivery.md)。
+
 **技术栈**：`FastAPI + SSE + SQLite (Python 3.12+)` 后端 · `Vue 3 + TypeScript + Naive UI + Pinia` 前端 · `pywebview + pystray` 三端形态（系统托盘 / 桌面窗口 / 浏览器 WebUI）。
 
 <details>
@@ -192,7 +194,10 @@ uv run python run.py --mode stop  # 停止后台服务
 **运行测试**：
 
 ```bash
-uv run pytest          # tests/ 正式测试（导出愈合 / 批次重试 / 迁移预检等）
+uv run --locked python -m pytest -q
+npm --prefix web run test:coverage
+npm --prefix web run build
+uv run --locked python scripts/smoke.py --layout
 ```
 
 </details>

@@ -1,0 +1,50 @@
+# 测试与验收
+
+## 新功能从什么测试开始
+
+先写出角色、起始状态、操作、预期结果和禁止发生的副作用。新增功能至少验证一条成功路径和一条不合法或失败路径。修复缺陷先用最小样例复现。每项变更叠加下表对应行，缺少环境时记录剩余风险与复验条件。
+
+| 变更 | 最低验证 | 参考位置 |
+|---|---|---|
+| 解析、提取、导入导出 | 空文件、重复输入、多语种、占位符、编码和往返读取。核对恢复后的内容与条数 | `tests/test_live_snapshot.py`、`tests/test_translation_editing.py` |
+| 表结构、批量写入 | 全新库和旧库副本、重复打开、并发人工编辑、部分写入后抛错、回滚及重启恢复。核对未提交内容未泄漏 | `tests/test_job_resume.py`、`tests/test_character_db.py` |
+| HTTP 或 MCP | 请求校验、无项目、权限与暴露范围、成功响应、错误码和前端兼容。验证敏感信息不进入响应、分享包或测试输出 | `tests/test_app_diagnostics.py`、`tests/test_api_log.py` |
+| 后台与定时任务 | 重复点击、取消、部分成功、重启、重试范围和终态事件。核对原始 ID 集合、写入和调用次数，比较交互与定时入口 | `tests/test_scheduler.py`、`tests/test_task_boundaries.py` |
+| 模型、提示词、预算 | 默认与自定义、术语和角色、静态前缀、标记保真。覆盖流式与非流式、兼容降级、401、429、截断、断流、解析缺项、取消和计量缺失 | `tests/test_translation_retry.py`、`tests/test_ai_audit_regressions.py`、`tests/test_prompts_golden.py`、`tests/test_usage_accounting.py` |
+| Vue 组件、页面、状态 | 断言可见状态、事件、请求参数和失败恢复。覆盖加载、空结果、错误、重复提交、失焦与过期响应。涉及列表补分页、筛选、选择和编辑保护 | `web/tests/diagnostics.spec.ts`、`web/tests/list-search.spec.ts` |
+| 布局与交互 | 真浏览器验证深浅主题、三个尺寸、键盘、遮罩与焦点。测量末行、工具栏、分页和状态栏。新增列表同时更新种子、场景和预期数量 | `scripts/smoke.py`、`web/scripts/layout-check.mjs` |
+| 启动、目录、依赖和打包 | 源码和受影响平台实包均验证首次启动、两级健康、重启、不可写目录、升级与回退。桌面系统交互另做原生验证 | `tests/test_rt_home.py`、[发版清单](delivery.md) |
+
+**示例**。恢复任务测试中，原范围 100 条，已完成 80 条，手动补译 3 条，随后又导入 5 条。断言只处理原范围余下 17 条。重复点击不增加并发请求，语言或内容版本改变时不扩大范围，完成后再恢复的调用增量为零。
+
+## 夹具与隔离
+
+- pytest 使用 `tmp_path`、`sample_project` 和 `model_script`。需要多进程时传递独立 `RT_HOME`，模型只监听回环地址。测试不依赖个人账户、桌面配置、启动顺序或付费 API。
+- 断言最终数据库、事件与模型请求，不只断言 HTTP 200。重复执行相同输入应得到相同结果。时间、异常和网络用可控夹具，等待可观察状态，避免固定睡眠。
+- jsdom 负责组件逻辑。浏览器优先按角色、标签、可见文案定位。专用几何断言可用骨架类名。缺数据、超时、跳过和零场景必须失败。仅在合成项目使用 `--fixture`。
+- CI 只保留覆盖率统计，禁止上传原始应用日志、数据库、真实模型正文、完整工作目录或未检查的截图。
+
+## 本地复验
+
+从根目录执行。后端可先用 `uv run --locked python -m pytest -q tests/test_job_resume.py`，组件可先用 `npm --prefix web test -- tests/diagnostics.spec.ts`。
+
+```sh
+uv sync --locked
+npm --prefix web ci
+uv run --locked python -m coverage run --branch --source=src,server -m pytest -q --tb=short
+uv run --locked python -m coverage report --skip-covered
+npm --prefix web run test:coverage
+npm --prefix web run build
+uv run --locked python scripts/smoke.py --layout
+```
+
+Windows 默认使用 Edge。Linux 首次在 `web/` 运行 `npx --no-install playwright-core install --with-deps chromium`。打包复验给 smoke 命令追加 `--exe` 和待测程序的绝对路径。模型成本变更另跑 `uv run --locked python scripts/translation_baseline.py`。
+
+## 如何解释报告
+
+- coverage.py 的 `--branch` 合并百分比包含语句与分支。分别看 JSON 中的 `percent_statements_covered` 和 `percent_branches_covered`。当前范围为 `src` 与 `server`，不含启动器、脚本、打包程序或独立进程。
+- Vitest 统计 `web/src` 的 TS 和 Vue 文件，排除声明文件。页面没有可执行行时检查失败，避免读取源码文本的测试产生虚假的 100%。页面有执行行也不代表所有交互已覆盖。
+- 本地浏览器与实包冒烟单独计数。模型为模拟服务，验证请求和恢复语义，无法推出真实缓存、成本、长时间并发稳定性或译文质量。不能用整体百分比替代高风险场景。
+- 报告包含提交、平台、测试命令、成功和失败、跳过原因、未测路径、已知警告与回退办法。优先补足本次改动涉及的未覆盖分支，避免为提高指标删除断言或缩小统计范围。
+
+依据 [Playwright 测试实践](https://playwright.dev/docs/best-practices)、[Vitest 覆盖率](https://vitest.dev/guide/coverage) 和 [coverage.py 分支度量](https://coverage.readthedocs.io/en/latest/branch.html)。
