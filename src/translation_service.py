@@ -177,7 +177,7 @@ class TranslationService:
         else:
             name_texts = list(all_texts)
 
-        # ---- 人名表 ----
+        # ---- 人名表（与统一位置分析器一致：已排除普通词不带入角色译名，真实说话人走独立元数据直通） ----
         characters_text = ''
         rows = [dict(c, cn_name=effective(c)) for c in self.db.get_characters()]
         excluded_body_ids = (
@@ -185,6 +185,50 @@ class TranslationService:
             | set(getattr(templates, 'anonymous_ids', ()))
             | conflict_char_ids
         ) if templates is not None else set()
+        proj_lang = 'und'
+        if templates is not None and getattr(templates, 'language_config', None) is not None:
+            proj_lang = templates.language_config.project_language or 'und'
+
+        # 通过统一位置分析器收集本批有效出现（auto 与 unresolved，绝不含 excluded 普通词）的角色 ID
+        analyzed_active_ids: set[str] = set()
+        analyzed_excluded_ids: set[str] = set()
+        used_analyzer = False
+        if templates is not None and hasattr(templates, 'analyze') and name_texts:
+            used_analyzer = True
+            kind = 'ui' if content_type == 'ui' else 'dialogue'
+            # 先按完整条目上下文分析（带 file_path / label / row_key）
+            analyzed_texts: set[str] = set()
+            for it in items:
+                txt = it.get('original_text', '')
+                if not txt or txt not in name_texts:
+                    continue
+                analyzed_texts.add(txt)
+                rkey = f"{kind}-{it['id']}" if it.get('id') is not None else ''
+                an = templates.analyze(
+                    txt, include_unknown=False, kind=kind,
+                    file_path=it.get('file_path', '') or '',
+                    label=it.get('label', '') or '',
+                    row_key=rkey,
+                )
+                for occ in an['occurrences']:
+                    if occ['decision'] != 'excluded':
+                        analyzed_active_ids.update(occ['effective_candidates'])
+                        if occ.get('auto_id'):
+                            analyzed_active_ids.add(str(occ['auto_id']))
+                    else:
+                        analyzed_excluded_ids.update(occ.get('effective_candidates') or occ.get('candidates') or ())
+            for t in name_texts:
+                if t in analyzed_texts:
+                    continue
+                an = templates.analyze(t, include_unknown=False, kind=kind)
+                for occ in an['occurrences']:
+                    if occ['decision'] != 'excluded':
+                        analyzed_active_ids.update(occ['effective_candidates'])
+                        if occ.get('auto_id'):
+                            analyzed_active_ids.add(str(occ['auto_id']))
+                    else:
+                        analyzed_excluded_ids.update(occ.get('effective_candidates') or occ.get('candidates') or ())
+
         name_entries = []
         eligible = set()   # 有可匹配条目的行号（阈值分母按行数算，不按条目数）
         for i, c in enumerate(rows):
@@ -196,8 +240,9 @@ class TranslationService:
             # speaker_only / 匿名符号 / 纯冲突 UI 涉及角色不参与正文词面匹配，但仍保留说话人直通路径
             if str(c.get('id', '')) in excluded_body_ids:
                 continue
-            name_entries.append({'i': i, 'en': display})
             eligible.add(i)
+            if not used_analyzer:
+                name_entries.append({'i': i, 'en': display})
             # 保留原名的角色：别名也是可匹配条目（台词只提到别名时
             # 同样要注入「别名 → 别名」，否则 AI 会自行音译）
             if c.get('cn_name') == c.get('display_name'):
@@ -208,10 +253,19 @@ class TranslationService:
         speaker_vars = {it.get('character') for it in items if it.get('character')}
         speakers = {var_map.get(v, '') for v in speaker_vars} | speaker_vars
         speakers.discard('')
-        if name_entries or speakers:
-            hits = {h['i'] for h in match_entries(name_texts, name_entries)} if (name_entries and name_texts) else set()
+        if eligible or speakers:
+            hits: set[int] = set()
+            if used_analyzer and analyzed_active_ids:
+                for i in eligible:
+                    cid = str(rows[i].get('id', ''))
+                    eff_cid = templates.resolve_id(cid) if templates is not None else cid
+                    if cid in analyzed_active_ids or eff_cid in analyzed_active_ids:
+                        hits.add(i)
+            if name_entries and name_texts:
+                hits.update(h['i'] for h in match_entries(name_texts, name_entries, lang=proj_lang))
             kept = [rows[i] for i in sorted(hits)]
             kept_ids = {c.get('id') for c in kept}
+            speaker_meta_only: list[dict] = []
             for c in rows:
                 if c.get('id') in kept_ids:
                     continue
@@ -219,29 +273,66 @@ class TranslationService:
                     continue
                 if ((c.get('display_name') or '').strip() in speakers
                         or (c.get('variable') or '') in speaker_vars):
-                    kept.append(c)
-                    kept_ids.add(c.get('id'))
-            if not excluded_body_ids and eligible and len(kept) >= len(eligible) * 0.95:
+                    cid_str = str(c.get('id', ''))
+                    # 第 6.2 节第 1 点：speaker_only 或正文已排除普通词的说话人走独立元数据，不混入正文强译人名表
+                    if cid_str in excluded_body_ids or cid_str in analyzed_excluded_ids:
+                        speaker_meta_only.append(c)
+                    else:
+                        kept.append(c)
+                        kept_ids.add(c.get('id'))
+            has_exclusions = bool(excluded_body_ids or analyzed_excluded_ids)
+            if not has_exclusions and eligible and len(kept) >= len(eligible) * 0.95:
                 characters_text = self.db.get_characters_for_prompt()
-            elif kept:
-                lines = ["人名对照表（翻译时请使用以下中文名，保持一致性）："]
-                for c in kept:
-                    lines.append(f"  {c['display_name']} → {c['cn_name']}")
-                    if c.get('cn_name') == c.get('display_name'):
-                        lines.extend(f"  {a} → {a}"
-                                     for a in (c.get('aliases') or []) if a)
+            else:
+                lines = []
+                if kept:
+                    lines.append("人名对照表（翻译时请使用以下中文名，保持一致性）：")
+                    for c in kept:
+                        lines.append(f"  {c['display_name']} → {c['cn_name']}")
+                        if c.get('cn_name') == c.get('display_name'):
+                            lines.extend(f"  {a} → {a}"
+                                         for a in (c.get('aliases') or []) if a)
+                if speaker_meta_only:
+                    lines.append("本批说话人元数据（仅作说话人身份与语气参考，正文中出现的普通词请按语境自然翻译，不要强行套用）：")
+                    for c in speaker_meta_only:
+                        lines.append(f"  说话人：{c['display_name']} → {c['cn_name']}")
                 characters_text = "\n".join(lines)
 
-        # ---- 术语表（静态 UI 参考译表 + 库内词条，同格式分节） ----
+        # ---- 术语表（静态 UI 参考译表 + 库内词条，按当前批有效语言作用域过滤，同格式分节） ----
         glossary_text = ''
         db_rows = self.db.get_glossary_rows_for_prompt()
         # 静态表已有的英文不重复注入（静态条目随后统一进 UI 分节）
         static_keys = set(self.db.UI_GLOSSARY)
-        # P2-2 & P3-1：纯冲突 UI 批过滤与冲突姓名完全匹配的未确认 AI/自动提取术语（保留手工新增与人工校正后的术语）
+        # 计算本批各行有效源语言集合（供术语表 source_lang 隔离与 match_entries 语言感知匹配）
+        from services.name_matching.resources import base_language as _base_lang
+        batch_langs: set[str] = set()
+        lc = getattr(templates, 'language_config', None) if templates is not None else None
+        if lc is not None:
+            kind = 'ui' if content_type == 'ui' else 'dialogue'
+            for it in items:
+                txt = it.get('original_text', '')
+                if not txt:
+                    continue
+                rkey = f"{kind}-{it['id']}" if it.get('id') is not None else ''
+                el, _ = lc.resolve(
+                    txt, kind=kind,
+                    file_path=it.get('file_path', '') or '',
+                    label=it.get('label', '') or '',
+                    row_key=rkey,
+                )
+                if el and el != 'und':
+                    batch_langs.add(_base_lang(el))
+        eff_match_lang = next(iter(batch_langs)) if len(batch_langs) == 1 else proj_lang
+        # P2-2 & P3-1：纯冲突 UI 批过滤与冲突姓名完全匹配的未确认 AI/自动提取术语（保留手工新增与人工校正后的术语）；
+        # 同时执行第 6.2 节第 4 点语言作用域隔离（避免西语 pan 与英语 pan 跨语种串用）
         filtered_glossary = False
         filtered_db_rows = []
         for r in db_rows:
             if r['en_term'] in static_keys:
+                continue
+            r_lang = _base_lang(r.get('source_lang') or '')
+            if r_lang != 'und' and batch_langs and r_lang not in batch_langs:
+                filtered_glossary = True
                 continue
             src = (r.get('source') or '').strip().lower()
             is_user_maintained = bool(r.get('user_confirmed')) or src == 'manual'
@@ -256,7 +347,7 @@ class TranslationService:
             [{'ui': True, 'en': en, 'cn': cn} for en, cn in self.db.UI_GLOSSARY.items()]
             + [{'ui': r.get('term_type') == 'ui', 'en': r['en_term'], 'cn': r['cn_term']}
                for r in filtered_db_rows])
-        hits = match_entries(all_texts, all_entries)
+        hits = match_entries(all_texts, all_entries, lang=eff_match_lang)
         if not filtered_glossary and all_entries and len(hits) >= len(all_entries) * 0.95:
             glossary_text = self.db.get_glossary_for_prompt()
         elif hits:
@@ -1058,6 +1149,19 @@ class TranslationService:
                 if opts.style_guide:
                     style_guide = await loop.run_in_executor(None, self._get_style_guide)
 
+                # 先读取当前行完整元数据（file_path / label / expected / context_hint），
+                # 确保 _matched_prompt_texts、prepare() 与 save_translation_if_unchanged() 处于同一上下文快照
+                current = None
+                expected = ''
+                context_hint = ''
+                if content_type != 'name':
+                    getter = self.db.get_ui_text if content_type == 'ui' else self.db.get_dialogue
+                    current = await loop.run_in_executor(None, getter, item_id)
+                    expected = (current or {}).get('translated_text', '')
+                    context_hint = (current or {}).get('context_hint', '') if content_type == 'ui' else ''
+                cur_file = (current or {}).get('file_path', '') or ''
+                cur_label = (current or {}).get('label', '') or ''
+
                 # 术语表 + 人名表：按本句+上下文匹配注入（name 类型保持全量——
                 # 人名翻译需要完整人名表做风格锚点）
                 names_text = glossary_text = ''
@@ -1068,26 +1172,30 @@ class TranslationService:
                     def _match():
                         extra = [r.get('original_text', '')
                                  for r in context_before + context_after]
-                        item = {'original_text': original_text, 'character': character}
+                        item = {
+                            'id': item_id,
+                            'original_text': original_text,
+                            'character': character,
+                            'file_path': cur_file,
+                            'label': cur_label,
+                        }
                         nt, gt = self._matched_prompt_texts([item], extra, content_type=content_type)
                         return (nt if opts.names else ''), (gt if opts.glossary else '')
                     names_text, glossary_text = await loop.run_in_executor(None, _match)
 
-                request = {'original_text': original_text}
-                expected = ''
-                context_hint = ''
+                request = {
+                    'id': item_id,
+                    'original_text': original_text,
+                    'file_path': cur_file,
+                    'label': cur_label,
+                }
                 if content_type != 'name' and hasattr(self.db, 'name_templates'):
                     templates = await loop.run_in_executor(None, self.db.name_templates)
                     approved = await loop.run_in_executor(
                         None, self.db.approved_names, content_type, [item_id])
-                    request['id'] = item_id
                     masked, names_text = templates.prepare(
                         [request], names_text, approved, content_type=content_type)
                     request = masked[0]
-                    getter = self.db.get_ui_text if content_type == 'ui' else self.db.get_dialogue
-                    current = await loop.run_in_executor(None, getter, item_id)
-                    expected = (current or {}).get('translated_text', '')
-                    context_hint = (current or {}).get('context_hint', '') if content_type == 'ui' else ''
                 # 翻译（透传当前任务请求上下文：取消信号、实时活动回调与诊断元数据）
                 result = await run_in_executor_with_context(
                     loop,

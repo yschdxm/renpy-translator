@@ -1,0 +1,35 @@
+.review-split {
+  flex: 1;
+  display: grid;
+  min-height: 0;
+  grid-template-columns: 36% minmax(0, 1fr);
+  border-top: 1px solid var(--rt-border);
+}
+.review-pages {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top: 1px solid var(--rt-border);
+}
+.review-example {
+  padding: 10px 12px;
+  border: 1px solid var(--rt-border);
+  border-radius: 8px;
+  background: var(--rt-surface1);
+  overflow-wrap: anywhere;
+  line-height: 1.75;
+}
+@media (max-width: 940px) {
+  .review-split { grid-template-columns: min(320px, 43%) minmax(0, 1fr); }
+}
+.review-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--rt-border);
+}

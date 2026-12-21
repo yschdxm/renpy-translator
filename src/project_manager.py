@@ -39,7 +39,7 @@ class ProjectInfo:
                       + self.translated_names)
         if total == 0:
             return 0
-        return round(translated / total * 100, 1)
+        return 100.0 if translated >= total else min(99.9, round(translated / total * 100, 1))
 
     @property
     def progress_text(self) -> str:

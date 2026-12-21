@@ -9,12 +9,13 @@ import {
   useMessage,
 } from 'naive-ui'
 import {
-  ArrowForwardOutline, RefreshOutline, SyncOutline, WarningOutline,
+  ArrowForwardOutline, RefreshOutline, WarningOutline,
 } from '@vicons/ionicons5'
 import { api, copyWithFeedback, toastError, toastOk } from '../api/client'
 import { renderIcon } from './icons'
 import LiveActivityLine from './LiveActivityLine.vue'
 import ProgressLine from './ProgressLine.vue'
+import { activeProgress } from '../lib/progress'
 import { useJobsStore, type JobRecord, type JobView } from '../stores/jobs'
 import { useUploadsStore } from '../stores/uploads'
 import { formatJobSummary, jobKindMeta, jobReissue } from '../lib/jobMeta'
@@ -96,6 +97,10 @@ watch(() => props.show, (v) => {
   }
 })
 
+watch(() => jobsStore.failedInView.length, count => {
+  if (props.show && count) jobsStore.markTasksSeen()
+})
+
 function openDetail(r: Row) {
   if (r.id.startsWith('up:')) {
     uploadsStore.openDialog(r.id.slice(3))
@@ -136,7 +141,7 @@ async function reissue(r: Row) {
 </script>
 
 <template>
-  <n-drawer :show="props.show" :width="460" placement="right"
+  <n-drawer :mask-closable="false" :show="props.show" :width="460" placement="right"
             @update:show="(v: boolean) => emit('update:show', v)">
     <n-drawer-content title="任务中心" closable>
       <div class="drawer-top">
@@ -166,13 +171,11 @@ async function reissue(r: Row) {
       <template v-if="running.length">
         <div class="section-title">进行中（{{ running.length }}）</div>
         <div v-for="r in running" :key="r.id" class="task-row">
-          <n-tag size="tiny" type="info">
-            <template #icon><n-icon><sync-outline /></n-icon></template>
-          </n-tag>
+          <n-spin size="small" />
           <div class="task-label">
             <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || r.label || '任务' }}</span>
             <span class="task-label__meta">
-              {{ Math.round((r.progress ?? 0) * 100) }}%<template v-if="r.stage"> · {{ r.stage }}</template>
+              {{ activeProgress(r.progress ?? 0) }}<template v-if="r.stage"> · {{ r.stage }}</template>
             </span>
             <progress-line :value="r.progress ?? 0" :show-text="false" :processing="true" />
             <live-activity-line

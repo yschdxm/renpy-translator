@@ -28,6 +28,7 @@ Thumbs.db
 .env
 
 # 项目数据（用户数据，不提交）
+backups/
 projects/
 exports/
 config/

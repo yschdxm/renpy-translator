@@ -39,6 +39,9 @@ _MASK_CAND_RE = re.compile(r'["\'#]')
 _SPECIAL_RE = re.compile(r'[\n;()\[\]{}#\\]')
 _HAS_ALNUM_RE = re.compile(r'[^\W_]')
 _UNESCAPE_QUOTE_RE = re.compile(r'\\(["\'])')
+_PLAYER_INPUT_RE = re.compile(r'\b(?:renpy\.input|InputValue|VariableInputValue)\s*\(')
+_VAR_INPUT_VALUE_RE = re.compile(r'\bVariableInputValue\s*\(\s*["\']((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*)["\']')
+_HIDDEN_NAME_VALUES = frozenset(('?', '??', '???', '????', '...', '…', 'unknown', 'desconocido', 'desconocida', '???'))
 
 
 @dataclass
@@ -64,12 +67,16 @@ class AssignmentTable:
 
     def __init__(self):
         self.vars: dict[str, list[Assignment]] = {}
+        self.player_input_vars: set[str] = set()
         self._order = 0
 
     def add(self, key: str, value: str, level: str, priority: int):
         self._order += 1
         self.vars.setdefault(key, []).append(
             Assignment(value, level, priority, self._order))
+
+    def mark_player_input(self, key: str):
+        self.player_input_vars.add(key)
 
     def merge(self, other: 'AssignmentTable'):
         """并入另一张表（order 接在当前表之后，保持文件先后）"""
@@ -79,7 +86,24 @@ class AssignmentTable:
             for a in items:
                 bucket.append(Assignment(a.value, a.level, a.priority,
                                          a.order + base))
+        self.player_input_vars.update(other.player_input_vars)
         self._order = base + other._order
+
+    def inspect_variable(self, key: str) -> tuple[list[str], bool, bool]:
+        """返回变量的全部观测候选值（去重保序）、是否存在隐藏态（如 ???）以及是否检测到玩家输入。"""
+        seen: list[str] = []
+        seen_set: set[str] = set()
+        has_hidden = False
+        for a in self.vars.get(key, ()):
+            v = (a.value or '').strip()
+            if not v:
+                continue
+            if v not in seen_set:
+                seen_set.add(v)
+                seen.append(v)
+            if v.lower() in _HIDDEN_NAME_VALUES or not _HAS_ALNUM_RE.search(v):
+                has_hidden = True
+        return seen, has_hidden, (key in self.player_input_vars)
 
     def resolve_dynamic(self, key: str) -> Optional[tuple]:
         """运行时名字变量的取值 → (主名, [别名])；解析不出返回 None。
@@ -137,6 +161,14 @@ class CharDef:
     aliases: list = field(default_factory=list)
     dynamic: bool = False
     pending_name: bool = False    # 自身没给名字，等 kind 继承
+    name_source_var: str = ''     # 动态名或变量引用指向的变量路径（如 Erik_name）
+    name_candidates: list = field(default_factory=list)  # 该变量观测到的全部字面量候选（含 ???）
+    has_hidden_state: bool = False  # 剧情中存在 ??? / Unknown 等隐藏状态
+    has_player_input: bool = False  # 静态检测到 renpy.input / InputValue 玩家可改名风险
+    player_input_state: str = 'unknown'  # 'true' | 'false' | 'unknown'
+    parse_completeness: str = 'complete'  # 'complete' | 'partial' | 'missing'
+    scope_conflict: bool = False  # 同变量多处不一致定义、不支持的动态表达式、kind 循环等
+    conflict_reason: str = ''
 
 
 # ---------------------------------------------------------------- 扫描
@@ -441,6 +473,11 @@ def _process_statement(raw: str, mask: str, level: str, priority: int,
             globals_set.update(
                 p.strip() for p in gm.group(1).split(',') if p.strip())
             return
+    # 静态检测 screen/语句中的 VariableInputValue("Hero_name")（如 input value VariableInputValue("Hero_name")）
+    for vm in _VAR_INPUT_VALUE_RE.finditer(raw):
+        vname = _strip_namespace(vm.group(1))
+        if vname:
+            table.mark_player_input(vname)
     am = _ASSIGN_RE.match(mask)
     if not am:
         return
@@ -453,6 +490,9 @@ def _process_statement(raw: str, mask: str, level: str, priority: int,
             globals_set is None or identity not in globals_set):
         return   # 函数/类体内的局部变量
     rhs_raw, rhs_mask = raw[am.end():], mask[am.end():]
+    # 静态检测玩家输入赋值（绝不执行脚本）
+    if _PLAYER_INPUT_RE.search(rhs_mask):
+        table.mark_player_input(identity)
     # 字面量赋值 → 变量取值表
     if rhs_mask.lstrip()[:1] in _QUOTES and rhs_mask.lstrip():
         offset = len(rhs_raw) - len(rhs_raw.lstrip())
@@ -556,45 +596,68 @@ def _own_dynamic(d: CharDef, by_var: dict) -> bool:
 
 
 def _own_name(d: CharDef, table: AssignmentTable, dynamic: bool):
-    """自身名字参数 → (名字, 别名)；没给名字返回 None（等 kind 继承）"""
+    """自身名字参数 → (名字, 别名, source_var, candidates, has_hidden, has_player_input)；没给名字返回 None"""
     kind = d.name_kind
     if kind == 'missing':
         return None
     if kind in ('none', 'expr'):
-        return '', []
+        return '', [], '', [], False, False
     if kind == 'literal':
         value = d.name_value
         if '[' in value:
-            return value, []          # 名字模板，运行时插值
+            return value, [], '', [], False, False          # 名字模板，运行时插值
         if not dynamic:
-            return (value if value.strip() else ''), []
+            return (value if value.strip() else ''), [], '', [], False, False
         expr = value.strip()
         if len(expr) >= 2 and expr[0] in _QUOTES and expr[-1] == expr[0]:
             lit = _read_literal(expr, 0)
             if lit is not None and lit[1] == len(expr):
                 inner = _UNESCAPE_QUOTE_RE.sub(r'\1', lit[0])
-                return (inner if inner.strip() else ''), []
+                return (inner if inner.strip() else ''), [], '', [], False, False
         if _IDENT_PATH_RE.match(expr):
-            hit = table.resolve_dynamic(_strip_namespace(expr))
-            return (hit[0], list(hit[1])) if hit else ('', [])
-        return '', []
+            ref_var = _strip_namespace(expr)
+            cands, has_hidden, has_input = table.inspect_variable(ref_var)
+            hit = table.resolve_dynamic(ref_var)
+            if hit:
+                return hit[0], list(hit[1]), ref_var, cands, has_hidden, has_input
+            return '', [], ref_var, cands, has_hidden, has_input
+        return '', [], '', [], False, False
     # ident：非字面量的名字参数
     key = _strip_namespace(d.name_value)
+    cands, has_hidden, has_input = table.inspect_variable(key)
     if dynamic:
         hit = table.resolve_dynamic(key)
-        return (hit[0], list(hit[1])) if hit else ('', [])
+        if hit:
+            return hit[0], list(hit[1]), key, cands, has_hidden, has_input
+        return '', [], key, cands, has_hidden, has_input
     value = table.resolve_static(key)
     if value is None:
-        return '', []
+        return '', [], key, cands, has_hidden, has_input
     if not value.strip():
-        return '', []
-    return value, []   # 含 [ 的值原样保留，由调用方按占位符处理
+        return '', [], key, cands, has_hidden, has_input
+    return value, [], key, cands, has_hidden, has_input   # 含 [ 的值原样保留，由调用方按占位符处理
+
+
+def _has_kind_cycle(d: CharDef, by_var: dict) -> bool:
+    seen = {d.variable}
+    cur = d
+    while cur.kind_given and cur.kind_ref:
+        kd = by_var.get(cur.kind_ref)
+        if kd is None:
+            return False
+        if kd.variable in seen:
+            return True
+        seen.add(kd.variable)
+        cur = kd
+    return False
 
 
 def resolve_definitions(defs: list, table: AssignmentTable):
-    """就地把 CharDef 的 name / aliases / dynamic 解析出来（含 kind 继承）"""
+    """就地把 CharDef 的 name / aliases / dynamic 及动态引用证据解析出来（含 kind 继承与冲突检测）"""
     by_var: dict = {}
+    defs_by_var: dict[str, list[CharDef]] = {}
     for d in defs:
+        defs_by_var.setdefault(d.variable, []).append(d)
         if d.in_character_store or d.variable not in by_var:
             by_var[d.variable] = d
     state = {}
@@ -615,45 +678,128 @@ def resolve_definitions(defs: list, table: AssignmentTable):
                         own = kd_own
                         state[id(d)] = (dynamic, own)
                         changed = True
-            if d.name != (own[0] if own else '') or d.dynamic != dynamic:
+            new_name = own[0] if own else ''
+            if d.name != new_name or d.dynamic != dynamic:
                 changed = True
             d.dynamic = dynamic
-            d.name = own[0] if own else ''
+            d.name = new_name
             d.aliases = list(own[1]) if own else []
+            d.name_source_var = own[2] if own else ''
+            d.name_candidates = list(own[3]) if own else []
+            d.has_hidden_state = bool(own[4]) if own else False
+            d.has_player_input = bool(own[5]) if own else False
             d.pending_name = own is None
         if not changed:
             break
+
+    # 检测同变量多处不一致定义（仅比较实质定义差异：dynamic / name_source_var / name / kind_ref）
+    inconsistent_vars: set[str] = set()
+    for var, items in defs_by_var.items():
+        if len(items) < 2:
+            continue
+        sigs = {
+            (bool(it.dynamic), it.name_source_var or '', it.name or '', it.name_kind or '')
+            for it in items
+        }
+        if len(sigs) > 1:
+            inconsistent_vars.add(var)
+
     for d in defs:
         dynamic, own = state[id(d)]
         d.dynamic = dynamic
         d.name = own[0] if own else ''
         d.aliases = list(own[1]) if own else []
+        d.name_source_var = own[2] if own else ''
+        d.name_candidates = list(own[3]) if own else []
+        d.has_hidden_state = bool(own[4]) if own else False
+        d.has_player_input = bool(own[5]) if own else False
         d.pending_name = own is None
+        d.scope_conflict = False
+        d.conflict_reason = ''
+        if _has_kind_cycle(d, by_var):
+            d.scope_conflict = True
+            d.conflict_reason = 'kind 继承链存在循环，暂不自动归组'
+        elif d.variable in inconsistent_vars:
+            d.scope_conflict = True
+            d.conflict_reason = '同一角色变量存在多处不一致定义，保持待定'
+        elif d.dynamic and not d.name_source_var and (
+            d.name_kind == 'expr' or (d.name_kind == 'literal' and d.name_value and not d.name)
+        ):
+            d.scope_conflict = True
+            d.conflict_reason = '动态名字表达式超出静态分析范围，保持待定'
+
+        if d.has_player_input:
+            d.player_input_state = 'true'
+        elif d.scope_conflict or (d.dynamic and not d.name_source_var and d.name_kind in ('expr', 'missing')):
+            d.player_input_state = 'unknown'
+        else:
+            d.player_input_state = 'false'
 
 
-def scan_directory(root: Path, skip_dirs=('tl',)) -> list:
-    """扫游戏目录（.rpy + _ren.py，排序、跳过 tl 与测试文件），返回解析后的定义"""
+def scan_directory_with_report(
+    root: Path,
+    *,
+    skip_dirs=('tl',),
+    cancel=None,
+    progress_cb=None,
+) -> dict:
+    """扫游戏目录（.rpy + _ren.py），返回解析后的定义、文件清单、失败文件及解析完整度。"""
     root = Path(root)
     if not root.is_dir():
-        return []
-    files = sorted(
+        return {
+            'defs': [],
+            'scanned_files': [],
+            'failed_files': [],
+            'parse_completeness': 'missing',
+        }
+    raw_files = sorted(
         {p for p in root.rglob('*.rpy')} | {p for p in root.rglob('*_ren.py')},
         key=lambda p: p.relative_to(root).as_posix())
-    all_defs: list = []
-    table = AssignmentTable()
-    for idx, path in enumerate(files):
+    files: list[tuple[Path, str]] = []
+    for path in raw_files:
         rel = path.relative_to(root)
         if any(part in skip_dirs for part in rel.parts):
             continue
         norm = rel.as_posix().lower()
         if 'unit_test' in norm or 'integration_test' in norm:
             continue
+        files.append((path, rel.as_posix()))
+
+    all_defs: list = []
+    scanned_files: list[str] = []
+    failed_files: list[dict] = []
+    table = AssignmentTable()
+    total = len(files)
+    for idx, (path, rel_posix) in enumerate(files):
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError('角色源码扫描已取消')
+        if progress_cb is not None:
+            progress_cb(idx, total, rel_posix)
         try:
             content = path.read_text(encoding='utf-8', errors='ignore')
-        except OSError:
+        except OSError as exc:
+            failed_files.append({'file': rel_posix, 'error': str(exc)})
             continue
         defs, file_table = extract_definitions(content, str(path), idx)
         all_defs.extend(defs)
         table.merge(file_table)
+        scanned_files.append(rel_posix)
+    if progress_cb is not None and total:
+        progress_cb(total, total, '')
     resolve_definitions(all_defs, table)
-    return all_defs
+    completeness = 'partial' if failed_files else 'complete'
+    for d in all_defs:
+        d.parse_completeness = completeness
+        if completeness == 'partial' and d.player_input_state == 'false':
+            d.player_input_state = 'unknown'
+    return {
+        'defs': all_defs,
+        'scanned_files': scanned_files,
+        'failed_files': failed_files,
+        'parse_completeness': completeness,
+    }
+
+
+def scan_directory(root: Path, skip_dirs=('tl',)) -> list:
+    """扫游戏目录（.rpy + _ren.py，排序、跳过 tl 与测试文件），返回解析后的定义"""
+    return scan_directory_with_report(root, skip_dirs=skip_dirs)['defs']

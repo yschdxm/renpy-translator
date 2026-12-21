@@ -4,10 +4,11 @@ const handledJobs = new Set<string>()
 </script>
 
 <script setup lang="ts">
+import PersistentConfirm from '../components/PersistentConfirm.vue'
 import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  NButton, NCard, NEmpty, NInput, NInputGroup, NModal, NPopconfirm,
+  NButton, NCard, NEmpty, NInput, NInputGroup, NModal,
   NRadioButton, NRadioGroup, NSpace, NTag, NText,
   useMessage,
 } from 'naive-ui'
@@ -511,12 +512,12 @@ function dismissFirstRun() {
           <n-button size="small" @click="openUpdate(p)">更新版本</n-button>
           <n-button size="small" @click="openRepair(p)">修复项目</n-button>
           <n-button size="small" @click="exportZip(p)">导出</n-button>
-          <n-popconfirm @positive-click="deleteProject(p)">
+          <PersistentConfirm @positive-click="deleteProject(p)">
             <template #trigger>
               <n-button size="small" type="error" quaternary>删除</n-button>
             </template>
             确定删除项目「{{ p.name }}」？此操作不可撤销。
-          </n-popconfirm>
+          </PersistentConfirm>
         </n-space>
       </n-space>
 
@@ -536,7 +537,7 @@ function dismissFirstRun() {
       </div>
     </n-card>
 
-    <n-modal v-model:show="editVisible" preset="card" title="重命名项目" style="width: min(420px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="editVisible" preset="card" title="重命名项目" style="width: min(420px, 96vw)">
       <n-input v-model:value="editName" placeholder="项目名称" />
       <template #footer>
         <n-space justify="end">
@@ -547,7 +548,7 @@ function dismissFirstRun() {
     </n-modal>
 
     <!-- 新建项目 -->
-    <n-modal v-model:show="createVisible" preset="card" title="新建项目" style="width: min(520px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" title="新建项目" style="width: min(520px, 96vw)">
       <n-space vertical>
         <n-input v-model:value="createName" placeholder="项目名称" />
         <n-radio-group v-model:value="createMethod" size="small">
@@ -592,7 +593,7 @@ function dismissFirstRun() {
     </n-modal>
 
     <!-- 更新版本 / 修复项目：共用更新管线，来源说明按用途区分 -->
-    <n-modal
+    <n-modal :mask-closable="false"
       v-model:show="updateVisible" preset="card"
       :title="`${updatePurpose === 'repair' ? '修复项目' : '更新版本'} — ${updateName}`"
       style="width: min(520px, 96vw)"
@@ -659,7 +660,7 @@ function dismissFirstRun() {
     <update-report-dialog v-model:show="reportVisible" :project-name="reportName" />
 
     <!-- 导入项目 -->
-    <n-modal v-model:show="importVisible" preset="card" title="导入项目" style="width: min(480px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="importVisible" preset="card" title="导入项目" style="width: min(480px, 96vw)">
       <n-space vertical>
         <n-input v-model:value="importName" placeholder="项目名称（留空则用包内名称）" />
         <file-drop-select

@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 模型配置页：仅 AI 模型（SDK/数据目录在路径配置，MCP 在 MCP 接入） */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NAlert, NButton, NCard, NCollapse, NCollapseItem, NEmpty, NForm, NFormItem, NInput,
-  NInputNumber, NModal, NPopconfirm, NSelect, NSpace, NTag, NText, useMessage,
+  NInputNumber, NModal, NSelect, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
@@ -363,19 +364,19 @@ if (!props.embedded) usePageScroll(refresh)
           <n-button v-if="!c.is_active" size="small" type="primary" secondary
                     @click="activateConfig(c)">激活</n-button>
           <n-button size="small" @click="openEdit(c)">编辑</n-button>
-          <n-popconfirm @positive-click="removeConfig(c)">
+          <PersistentConfirm @positive-click="removeConfig(c)">
             <template #trigger>
               <n-button size="small" type="error" quaternary>删除</n-button>
             </template>
             确定删除配置「{{ c.name }}」？
-          </n-popconfirm>
+          </PersistentConfirm>
         </n-space>
       </n-space>
     </n-card>
 
     </div>
   </page-shell>
-    <n-modal v-model:show="formVisible" preset="card"
+    <n-modal :mask-closable="false" v-model:show="formVisible" preset="card"
              :title="formEditing ? '编辑配置' : '新建配置'" style="width: min(560px, 96vw)">
       <n-form label-placement="left" label-width="110">
         <n-form-item label="名称">

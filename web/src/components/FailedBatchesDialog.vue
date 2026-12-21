@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import PersistentConfirm from './PersistentConfirm.vue'
 /** 失败条目核验对话框：批次翻译中未译出/存疑的条目，
  *  AI 曾返回但被拒的译文默认填进译文框（像翻译页一样行内直接修改），
  *  点「采用」或按 Enter 才落库——不自动保存，改错了关掉也不会误写。 */
 import { ref, watch } from 'vue'
 import {
-  NButton, NEmpty, NInput, NInputNumber, NModal, NPagination, NPopconfirm, NSpace, NTag,
+  NButton, NEmpty, NInput, NInputNumber, NModal, NPagination, NSpace, NTag,
   NText, useMessage,
 } from 'naive-ui'
 import { api, toastError, toastOk } from '../api/client'
@@ -136,7 +137,7 @@ async function clearAll() {
 </script>
 
 <template>
-  <n-modal
+  <n-modal :mask-closable="false"
     :show="show" preset="card" title="翻译失败的条目"
     style="width: min(820px, 96vw)" @update:show="emit('update:show', $event)"
   >
@@ -155,12 +156,12 @@ async function clearAll() {
       <n-button size="small" type="primary" secondary :disabled="adoptableCount() === 0" @click="adoptAll">
         采用本页（{{ adoptableCount() }} 条）
       </n-button>
-      <n-popconfirm @positive-click="clearAll">
+      <PersistentConfirm @positive-click="clearAll">
         <template #trigger>
           <n-button size="small" quaternary :disabled="total === 0">清空暂存</n-button>
         </template>
         清空后这些条目保持未翻译，可被下次「全部翻译」重新拾起。确定清空？
-      </n-popconfirm>
+      </PersistentConfirm>
       <n-button size="small" quaternary @click="load">刷新</n-button>
     </n-space>
 

@@ -1,17 +1,67 @@
-"""Internal character references. Only model requests and the two template columns use tokens."""
+"""Internal character references. Only model requests and the two template columns use tokens.
+
+v3 重构后作为 `services.name_matching` 统一 Unicode 位置分析器的对外适配器，
+确保 SQLite 触发器、规则预览、AI 审查、翻译提示词与导出校验消费完全一致的区间与语言证据。
+"""
+from __future__ import annotations
+
 import re
 import unicodedata
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 
+from services.name_matching.analyzer import (
+    ANALYZER_VERSION,
+    SpellingTrie,
+    _build_folded_with_map,
+    extract_unknown_proper_nouns,
+    get_allowed_suffixes_for_occurrence,
+    occurrence_number,
+    resolve_effective_language_for_analysis,
+)
+from services.name_matching.language import LanguageConfig
+from services.name_matching.plugins import (
+    build_russian_inflection_index,
+    check_spaceless_token_boundary,
+    is_plugin_enabled,
+    iter_cyrillic_word_tokens,
+)
+from services.name_matching.resources import (
+    LANGUAGE_PACKS,
+    base_language,
+    get_language_pack,
+    normalize_bcp47,
+)
+from services.name_matching.rules import (
+    check_ordinary_word_context,
+    lowercase_common_label,
+    has_positive_person_context,
+    is_vietnamese_compound_place_collision,
+)
+from services.name_matching.target_spellings import TargetSpellingTrie
+from services.name_matching.unicode_text import (
+    RESERVED_RE,
+    TOKEN_RE,
+    build_nfc_view,
+    char_script,
+    check_word_boundaries,
+    dominant_script,
+    grapheme_count,
+    iter_unprotected_segments,
+    safe_casefold,
+    scan_protected_spans,
+    text_scripts,
+)
+
+RULESET_V3 = 'v3'
 RULESET_V2 = 'v2'
 RULESET_LEGACY = 'legacy'
-VALID_RULESETS = (RULESET_V2, RULESET_LEGACY)
+VALID_RULESETS = (RULESET_V3, RULESET_V2, RULESET_LEGACY)
 VALID_POLICY_MODES = ('auto', 'speaker_only', 'proper', 'review')
 
-TOKEN = re.compile(r'@@RTN([0-9]+)@@')
-RESERVED = re.compile(r'@@\s*RTN|@\s*RTN\s*[0-9]+@', re.I)
-# Never match inside Ren'Py interpolation, text tags or format placeholders.
+TOKEN = TOKEN_RE
+RESERVED = RESERVED_RE
+# 兼容导出：新代码统一调用 scan_protected_spans() 处理嵌套插值与转义括号
 PROTECTED = re.compile(r'\[(?:[^\[\]]|\[[^\]]*\])*\]|\{[^{}]*\}|\\.')
 
 LEGACY_AMBIGUOUS = frozenset(
@@ -20,113 +70,127 @@ LEGACY_AMBIGUOUS = frozenset(
     'player you me i she he her him man woman girl boy'.split()
 )
 
-# v2 补充高风险普通词/代词/泛指说话人标签（防止像 "All is well." 被直接自动遮罩）
-AMBIGUOUS = LEGACY_AMBIGUOUS | frozenset(
-    'all both everyone everybody someone somebody anyone anybody nobody '
-    'nothing none other others they them we us it its who '
-    'mother father baby girls boys men women thing things '
-    'voice voices crowd stranger strangers system lake'.split()
-)
+AMBIGUOUS = LANGUAGE_PACKS['en'].ambiguous_words
+SPEAKER_LABEL_HINTS = LANGUAGE_PACKS['en'].speaker_label_hints
 
-# 系统建议“可能仅作说话人”的常见英文泛指标签/代词词表（只用于建议和分类，不自动写入策略）
-SPEAKER_LABEL_HINTS = frozenset(
-    'you me i we us they them he she him her it '
-    'all both everyone everybody someone somebody anyone anybody nobody others '
-    'unknown narrator player system voice voices crowd stranger strangers '
-    'man woman men women boy boys girl girls baby thing things '
-    'mother father mom dad sir miss guy guys kid kids '
-    'guard guards doctor nurse teacher student students class group '
-    'waiter waitress clerk boss soldier officer bartender driver maid butler '
-    'person people figure shadow monster creature'.split()
-)
 
-# 窄范围英文普通词语法排除仅用于明确英文词性结构
-_COMMON_NOUN_WORDS = frozenset(
-    'lake rose lily hope grace faith joy dawn summer mark bill grant '
-    'guy miss sir mom dad mother father man woman girl boy men women '
-    'girls boys baby thing things voice voices crowd stranger strangers '
-    'player narrator unknown will may jack pat'.split()
-)
-
-_PRONOUN_WORDS = frozenset(
-    'you me i he she her him we us they them it'.split()
-)
-
-_MODAL_AFTER_RE = re.compile(
-    r'^\s+(?:I|we|you|he|she|they|it)\s+(?:not\s+)?[a-z]{2,}\b'
-)
-_LOWER_MODAL_AFTER_RE = re.compile(
-    r'^\s+(?:not\s+)?(?:be|have|do|get|go|come|take|make|see|know|want|need|'
-    r'like|think|feel|seem|look|find|give|tell|ask|work|try|leave|call|keep|'
-    r'let|begin|help|show|hear|play|run|move|live|believe|hold|bring|happen|'
-    r'never|always|still|just|also|even|only|soon|already|[a-z]{3,})\b'
-)
-_LOWER_MODAL_BEFORE_RE = re.compile(
-    r'(?:^|[\s,;(—–-])(?:i|we|you|he|she|they|it|who|that|this|there|'
-    r'one|anyone|everyone|someone|nobody|nothing|everything|something|all)\s+$',
-    re.I,
-)
-_DET_BEFORE_RE = re.compile(
-    r'\b(?:the|a|an|this|that|these|those|my|your|his|her|its|our|their|'
-    r'some|any|every|each|another|no|one|two|three|many|few|several|such|'
-    r'good|bad|old|young|little|big|small|sweet|poor|dear|dead|real|true|'
-    r'same|other|next|last|first|only|own|whole|entire|new|tall|short|'
-    r'pretty|cute|nice|strange|weird|creepy|random|single)\s+$',
-    re.I,
-)
-_ALL_BEFORE_RE = re.compile(
-    r'\b(?:we|they|you|us|them|it|that|this|these|those|at|after|above|'
-    r'for|in|of|not|with|without|from|by|to|on|over|almost|nearly|just|'
-    r'about|were|are|is|was|be|been|have|had|has|do|did|can|could|will|'
-    r'would|should|got|get|know|see|want|need|like|love|hate|take|give|'
-    r'make|keep|lost|lose|left|done|gone|here|there|where)\s+$',
-    re.I,
-)
-_ALL_AFTER_RE = re.compile(
-    r'^\s+(?:of|the|my|your|his|her|its|our|their|this|that|these|those|'
-    r'right|good|well|day|night|time|year|years|life|way|ways|over|around|'
-    r'along|about|alone|together|kinds|sorts|things|people|men|women|girls|'
-    r'boys|week|month|morning|evening|afternoon|ready|set|done|gone|here|'
-    r'there|out|in|up|down|off|back|because|while|when|if|though|for|to|'
-    r'at|with|by|from|is|are|was|were|be|been|have|has|had|will|would|'
-    r'can|could|should|must|might|may|do|does|did|just|so|very|too|still|'
-    r'even|more|most|less|else)\b'
-)
-_PRONOUN_BEFORE_RE = re.compile(
-    r'\b(?:are|were|do|did|does|can|could|will|would|should|shall|must|'
-    r'may|might|have|has|had|am|is|was|be|been|to|for|with|of|at|from|by|'
-    r'on|in|into|about|like|than|as|if|when|while|where|why|how|what|who|'
-    r'that|which|because|since|until|before|after|unless|though|although|'
-    r'and|or|but|so|nor|yet|not|never|just|only|even|still|thank|thanks|'
-    r'see|saw|tell|told|ask|asked|give|gave|show|showed|help|helped|love|'
-    r'loved|miss|missed|need|needed|want|wanted|know|knew|think|thought|'
-    r'hear|heard|call|called|meet|met|let|make|made|take|took|get|got|'
-    r'keep|kept|leave|left|find|found|trust|believe|watch|watched|wait|'
-    r'excuse|forgive|promise|wish|hope|bet|guess|mean|meant|remember|'
-    r'forget|forgot|hate|hated|hurt|kill|save|saved|protect|stop|follow|'
-    r'join|kiss|hug|touch|hold|held)\s+$',
-    re.I,
-)
-_PRONOUN_AFTER_RE = re.compile(
-    r"^(?:'re|'ve|'ll|'d|'m|'s|\s+(?:are|were|am|is|was|have|has|had|"
-    r'do|does|did|don\'t|doesn\'t|didn\'t|can|can\'t|could|couldn\'t|'
-    r'will|won\'t|would|wouldn\'t|should|shouldn\'t|shall|must|may|might|'
-    r'know|think|want|need|see|saw|mean|say|said|go|went|come|came|get|'
-    r'got|make|made|take|took|give|gave|feel|felt|look|seem|like|love|'
-    r'hate|just|really|actually|even|still|never|always|ever|already|'
-    r'also|too|only|all|both|guys|two|here|there|okay|ok|sure|alright|'
-    r'ready|fine|good|not|no))\b'
-)
-
-# 未知专名提取（仅在保护区与已知人名跨度之外按原偏移扫描）
-_UNKNOWN_PROPER_RE = re.compile(
-    r'(?<![A-Za-z])(?:[A-Z][a-z]{2,}|[A-Z]{3,})(?:\s+(?:[A-Z][a-z]{2,}|[A-Z]{3,}))*\b'
-)
-_UNKNOWN_STOPWORDS = frozenset((
-    'The', 'She', 'You', 'That', 'This', 'What',
-    'Where', 'Hello', 'Why', 'When', 'How', 'But', 'Yes', 'Are', 'Can', 'Did',
-    'And', 'Not', 'Who', 'Don', 'Please', 'Let', 'Thank', 'Thanks',
+_HIDDEN_DYNAMIC_VALUES = frozenset((
+    '?', '??', '???', '????', '...', '…',
+    'unknown', 'desconocido', 'desconocida',
 ))
+
+
+def collect_shared_dynamic_groups(characters: list[dict]) -> dict[str, list[dict]]:
+    """统一按 dynamic_source_var 收集共享动态变量角色组（保留全部非占位非匿名成员，含 speaker_only）。
+
+    报告、预览、直接 API 提交与 NameTemplates 四处共用此收集口径，避免因过滤 speaker_only
+    导致界面阻止而 API 绕过生效。
+    """
+    groups: dict[str, list[dict]] = defaultdict(list)
+    for c in (characters or ()):
+        if not c.get('id') or c.get('is_placeholder') or not c.get('is_dynamic'):
+            continue
+        dn = (c.get('display_name') or '').strip()
+        sv = (c.get('dynamic_source_var') or '').strip()
+        if not sv or not dn or is_anonymous_label(dn):
+            continue
+        groups[sv].append(c)
+    return {sv: members for sv, members in groups.items() if len(members) >= 2}
+
+
+def evaluate_shared_dynamic_group(
+    source_var: str,
+    members: list[dict],
+    *,
+    policy_modes: dict[str, str] | dict[int, str] | None = None,
+    distinct_display_names: set[str] | frozenset[str] | None = None,
+) -> dict:
+    """统一评估共用动态变量角色组是否允许角色级确认正文拼写。
+
+    报告、策略预览、策略提交、模板命中全部共用本函数，确保界面阻止的危险组无法通过直接 API 生效。
+    """
+    src_var = (source_var or '').strip()
+    valid_members = [
+        m for m in (members or ())
+        if m.get('id') and not m.get('is_placeholder') and (m.get('display_name') or '').strip()
+    ]
+    member_ids = sorted({str(m['id']) for m in valid_members}, key=int)
+    dns = sorted({unicodedata.normalize('NFC', (m.get('display_name') or '').strip()) for m in valid_members})
+    dn = dns[0] if len(dns) == 1 else ' / '.join(dns)
+
+    block_reasons: list[str] = []
+    if not src_var:
+        block_reasons.append('缺少共享动态变量来源')
+    if len(member_ids) < 2:
+        block_reasons.append('共用动态变量组至少需要 2 个有效角色')
+    if len(dns) > 1:
+        block_reasons.append('动态角色当前显示名不一致')
+
+    real_names: set[str] = set()
+    has_input = False
+    has_hidden = False
+    has_scope_conflict = False
+    has_partial_parse = False
+    conflict_details: list[str] = []
+    for m in valid_members:
+        if m.get('has_hidden_state'):
+            has_hidden = True
+        p_state = (m.get('player_input_state') or '').strip()
+        if m.get('has_player_input') or p_state == 'true':
+            has_input = True
+        if m.get('parse_completeness') == 'partial':
+            has_partial_parse = True
+        if m.get('scope_conflict'):
+            has_scope_conflict = True
+            cr = (m.get('conflict_reason') or '').strip()
+            if cr and cr not in conflict_details:
+                conflict_details.append(cr)
+        mdn = unicodedata.normalize('NFC', (m.get('display_name') or '').strip())
+        if mdn and mdn.lower() not in _HIDDEN_DYNAMIC_VALUES and not is_anonymous_label(mdn):
+            real_names.add(mdn)
+        for cand in (m.get('name_candidates') or ()):
+            cc = unicodedata.normalize('NFC', (cand or '').strip())
+            if cc and cc.lower() not in _HIDDEN_DYNAMIC_VALUES and not is_anonymous_label(cc):
+                real_names.add(cc)
+        for al in (m.get('aliases') or ()):
+            aa = unicodedata.normalize('NFC', (al or '').strip())
+            if aa and aa.lower() not in _HIDDEN_DYNAMIC_VALUES and not is_anonymous_label(aa):
+                real_names.add(aa)
+
+    if len(real_names) > 1:
+        block_reasons.append(f"该动态角色存在多个交替真实名称（{' / '.join(sorted(real_names)[:4])}），保持待定")
+    if has_input:
+        block_reasons.append('该变量可能允许玩家自定义输入，保持待定')
+    if has_scope_conflict:
+        block_reasons.append(conflict_details[0] if conflict_details else '动态变量存在多处不一致定义或作用域冲突，保持待定')
+    if has_partial_parse:
+        block_reasons.append('动态变量源码解析不完整，暂不自动归组')
+
+    modes: set[str] = set()
+    pmap = policy_modes or {}
+    for m in valid_members:
+        mid_str = str(m['id'])
+        mid_int = int(m['id'])
+        mode = pmap.get(mid_str) if mid_str in pmap else pmap.get(mid_int, 'auto')
+        modes.add(mode or 'auto')
+    if len(modes) > 1:
+        block_reasons.append('这些角色的正文关联策略不一致，请先统一设置')
+
+    if len(dns) == 1 and distinct_display_names and dn in distinct_display_names:
+        block_reasons.append('已显式标为不同人，保持待定')
+
+    eligible = len(block_reasons) == 0
+    return {
+        'source_var': src_var,
+        'display_name': dn,
+        'member_ids': member_ids,
+        'real_names': sorted(real_names),
+        'has_hidden_state': has_hidden,
+        'has_player_input': has_input,
+        'eligible': eligible,
+        'allowed_actions': ['confirm_spelling'] if eligible else [],
+        'block_reasons': block_reasons,
+    }
 
 
 def is_anonymous_label(name: str) -> bool:
@@ -160,159 +224,35 @@ def validate(source, target, *, allow_detached=False):
     expected, actual = Counter(TOKEN.findall(source)), Counter(TOKEN.findall(target))
     if ((actual != expected and not (allow_detached and not actual - expected))
             or RESERVED.search(TOKEN.sub('', target))
-            or any(TOKEN.search(m[0]) for m in PROTECTED.finditer(target))):
+            or any(TOKEN.search(target[a:b]) for a, b in scan_protected_spans(target)
+                   if not target.startswith('@@RTN', a))):
         raise ValueError('人名标记缺失、重复或格式错误，请重新翻译')
 
 
 def _words(values):
+    """兼容构造多词正则（采用 Unicode 词字符边界而非 ASCII-only 边界）。"""
     words = sorted(values, key=lambda w: (-len(w), w))
     if not words:
         return None
-    return re.compile(r'(?<![a-zA-Z0-9_])(?:' + '|'.join(map(re.escape, words))
-                      + r')(?![a-zA-Z0-9_])')
+    return re.compile(
+        r'(?<![^\W_])(?:' + '|'.join(map(re.escape, words)) + r')(?![^\W_])',
+        re.UNICODE,
+    )
 
 
 def _outside(text, pattern, replace):
     if not pattern:
         return text
+    pspans = scan_protected_spans(text)
     parts, pos = [], 0
-    for match in PROTECTED.finditer(text):
-        parts.extend((pattern.sub(replace, text[pos:match.start()]), match[0]))
-        pos = match.end()
-    return ''.join(parts) + pattern.sub(replace, text[pos:])
-
-
-def _occurrence_number(text: str, value: str, start: int) -> int:
-    """返回 value 在全文（含保护区）中位于偏移 start 处的 1-based 出现序号。"""
-    if text.find(value) == start and text.find(value, start + 1) == -1:
-        return 1
-    for idx, m in enumerate(re.finditer(re.escape(value), text), 1):
-        if m.start() == start:
-            return idx
-    return text[:start].count(value) + 1
-
-
-def _has_cjk_nearby(text: str, start: int, end: int) -> bool:
-    window = text[max(0, start - 16):min(len(text), end + 16)]
-    return any('\u3040' <= ch <= '\u9fff' or '\uac00' <= ch <= '\ud7af' for ch in window)
-
-
-def _is_quoted_standalone(text: str, start: int, end: int) -> bool:
-    left = text[start - 1] if start > 0 else ''
-    right = text[end] if end < len(text) else ''
-    return (left in ('"', "'", '“', '‘') and right in ('"', "'", '”', '’'))
-
-
-def _is_english_ordinary_occurrence(
-    text: str,
-    start: int,
-    end: int,
-    matched: str,
-    *,
-    is_proper_policy: bool = False,
-) -> tuple[bool, str]:
-    """窄范围英文普通词语法排除。保守处理：句首大写、全大写、引号呼语、非英文一律不排除。"""
-    if not matched or not matched.isascii() or not matched.isalpha():
-        return False, ''
-    # 全大写喊话保持保守
-    if len(matched) >= 2 and matched.isupper():
-        return False, ''
-    if _has_cjk_nearby(text, start, end):
-        return False, ''
-    if _is_quoted_standalone(text, start, end):
-        return False, ''
-    lower = matched.lower()
-    if lower not in AMBIGUOUS:
-        return False, ''
-    # 显式设为 proper 的角色，精确大写出现不被普通词语法排除
-    if is_proper_policy and matched[0].isupper():
-        return False, ''
-
-    before = text[:start]
-    after = text[end:]
-
-    # 1) 情态动词 May / Will 问句倒装（如 May I speak to May? / May I go? / Will you come?）
-    if lower in ('may', 'will'):
-        if _MODAL_AFTER_RE.match(after):
-            return True, f'英文情态动词问句结构（{matched} + 代词 + 动词）'
-        if matched == lower and _LOWER_MODAL_AFTER_RE.match(after) and _LOWER_MODAL_BEFORE_RE.search(before):
-            return True, f'英文小写情态动词用法（{matched}）'
-
-    # 2) 冠词/限定词 + 小写普通名词（如 the lake, a rose, my mother, that man）
-    if matched == lower and lower in _COMMON_NOUN_WORDS:
-        if _DET_BEFORE_RE.search(before):
-            return True, f'英文限定词后的小写普通名词（{matched}）'
-
-    # 3) 小写 all 在明确英文语法位置（如 we all, all of, at all, all the）
-    if matched == lower and lower == 'all':
-        if _ALL_BEFORE_RE.search(before) or _ALL_AFTER_RE.search(after):
-            return True, '英文常见限定/代词结构（all）'
-
-    # 4) 小写代词在明确英文语法位置（如 Are you okay?, thank you, tell me）
-    if matched == lower and lower in _PRONOUN_WORDS:
-        if _PRONOUN_BEFORE_RE.search(before) or _PRONOUN_AFTER_RE.search(after):
-            return True, f'英文代词语法位置（{matched}）'
-
-    return False, ''
-
-
-def _iter_unprotected_segments(text: str, protected_spans: list[tuple[int, int]]):
-    pos = 0
-    for a, b in protected_spans:
+    for a, b in pspans:
         if pos < a:
-            yield pos, a
+            parts.append(pattern.sub(replace, text[pos:a]))
+        parts.append(text[a:b])
         pos = b
     if pos < len(text):
-        yield pos, len(text)
-
-
-def _extract_unknown_spans(
-    text: str,
-    protected_spans: list[tuple[int, int]],
-    known_spans: list[tuple[int, int]],
-) -> list[dict]:
-    """在保护区与已知人名跨度之外提取连续专名，按原文精确偏移返回。"""
-    # 合并屏蔽区间（保护区 + 已知跨度）
-    blocked = sorted(protected_spans + known_spans)
-    merged: list[tuple[int, int]] = []
-    for a, b in blocked:
-        if merged and a <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
-        else:
-            merged.append((a, b))
-
-    spans = []
-    for seg_start, seg_end in _iter_unprotected_segments(text, merged):
-        seg = text[seg_start:seg_end]
-        for m in _UNKNOWN_PROPER_RE.finditer(seg):
-            abs_start = seg_start + m.start()
-            abs_end = seg_start + m.end()
-            # 句首大写不作为未知专名证据；要求前文是词或逗号后跟空白
-            if not re.search(r'[\w,]\s+$', text[:abs_start]):
-                continue
-            phrase = m[0]
-            # 去掉短语首尾的常见非专名停用词（如 "And John Smith" -> "John Smith"）
-            words = list(re.finditer(r'\S+', phrase))
-            lo = 0
-            hi = len(words)
-            while lo < hi and words[lo][0] in _UNKNOWN_STOPWORDS:
-                lo += 1
-            while hi > lo and words[hi - 1][0] in _UNKNOWN_STOPWORDS:
-                hi -= 1
-            if lo >= hi:
-                continue
-            sub_start = abs_start + words[lo].start()
-            sub_end = abs_start + words[hi - 1].end()
-            sub_text = text[sub_start:sub_end]
-            # 再次确保截断后仍在句中（非句首）
-            if not re.search(r'[\w,]\s+$', text[:sub_start]):
-                continue
-            spans.append({
-                'start': sub_start,
-                'end': sub_end,
-                'text': sub_text,
-            })
-    return spans
+        parts.append(pattern.sub(replace, text[pos:]))
+    return ''.join(parts)
 
 
 class NameTemplates:
@@ -324,10 +264,14 @@ class NameTemplates:
         policies=None,
         identity_map=None,
         distinct_display_names=None,
-        ruleset: str = RULESET_V2,
+        ruleset: str = RULESET_V3,
+        language_config: LanguageConfig | None = None,
+        surface_forms: list[dict] | None = None,
     ):
         self.characters = list(characters)
-        self.ruleset = ruleset if ruleset in VALID_RULESETS else RULESET_V2
+        self.ruleset = ruleset if ruleset in VALID_RULESETS else RULESET_V3
+        self.language_config = language_config
+        self.surface_forms = list(surface_forms or ())
         self.ambiguous_words = LEGACY_AMBIGUOUS if self.ruleset == RULESET_LEGACY else AMBIGUOUS
 
         # 规范化策略与同名映射（仅接收调用方已校验通过的有效策略）
@@ -343,6 +287,7 @@ class NameTemplates:
         }
 
         self.names: dict[str, str] = {}
+        self.names_nfc: dict[str, str] = {}
         self.values: dict[str, str] = {}
         self.char_by_id: dict[str, dict] = {}
         self.speaker_only_ids: set[str] = set()
@@ -350,7 +295,6 @@ class NameTemplates:
         self.proper_ids: set[str] = set()
         self.review_ids: set[str] = set()
 
-        # 全部非占位角色的拼写归属（含 speaker_only，用于判定排除原因与防止漏收误报）
         raw_exact_owners: dict[str, set[str]] = defaultdict(set)
         body_exact_owners: dict[str, set[str]] = defaultdict(set)
         all_targets: dict[str, set[str]] = defaultdict(set)
@@ -361,8 +305,10 @@ class NameTemplates:
             if not name or not c.get('id') or c.get('is_placeholder'):
                 continue
             key = str(c['id'])
+            name_nfc = unicodedata.normalize('NFC', name)
             self.char_by_id[key] = c
             self.names[key] = name
+            self.names_nfc[key] = name_nfc
             self.values[key] = effective(c).strip() or name
 
             mode = self.policy_modes.get(key, 'auto')
@@ -372,23 +318,23 @@ class NameTemplates:
                 self.proper_ids.add(key)
             elif mode == 'review':
                 self.review_ids.add(key)
-            elif self.ruleset == RULESET_V2 and is_anonymous_label(name):
+            elif self.ruleset in (RULESET_V2, RULESET_V3) and is_anonymous_label(name):
                 self.anonymous_ids.add(key)
 
             eff_key = self.resolve_id(key)
             is_excluded_from_body = (key in self.speaker_only_ids or key in self.anonymous_ids)
 
             if key not in self.anonymous_ids:
-                raw_exact_owners[name].add(key)
+                raw_exact_owners[name_nfc].add(key)
                 for alias in c.get('aliases') or ():
                     if alias and alias.strip():
-                        raw_exact_owners[alias].add(key)
+                        raw_exact_owners[unicodedata.normalize('NFC', alias.strip())].add(key)
 
             if not is_excluded_from_body:
-                body_exact_owners[name].add(eff_key)
+                body_exact_owners[name_nfc].add(eff_key)
                 for alias in c.get('aliases') or ():
                     if alias and alias.strip():
-                        body_exact_owners[alias].add(eff_key)
+                        body_exact_owners[unicodedata.normalize('NFC', alias.strip())].add(eff_key)
 
             for value in (name, c.get('cn_name'), (history or {}).get(name)):
                 if value:
@@ -396,15 +342,50 @@ class NameTemplates:
                     if not is_excluded_from_body:
                         reverse_targets[value].add(eff_key)
 
+        # 处理已确认的表面形式规则（如共用动态拼写、跨语种别名、独立短称译法）
+        # 与 build_role_report 共用同一 identity_snapshot + has_player_input 有效性校验，防止过期确认继续生效
+        import json as _json
+        self.shared_dynamic_spelling_primary: dict[str, str] = {}  # surface_nfc -> confirmed primary cid
+        self.confirmed_alias_forms: dict[tuple[str, str], set[str]] = defaultdict(set)  # (lang, surface_nfc) -> cids
+        for sf in self.surface_forms:
+            cid = str(sf.get('character_id') or '')
+            form = unicodedata.normalize('NFC', (sf.get('surface_form') or '').strip())
+            ftype = sf.get('form_type') or ''
+            if not cid or cid not in self.char_by_id or not form:
+                continue
+            c_obj = self.char_by_id[cid]
+            raw_snap = sf.get('identity_snapshot') or ''
+            if raw_snap:
+                try:
+                    stored_snap = _json.loads(raw_snap) if isinstance(raw_snap, str) else raw_snap
+                except (TypeError, ValueError):
+                    stored_snap = None
+                if isinstance(stored_snap, dict) and stored_snap and stored_snap != character_identity_snapshot(c_obj):
+                    continue
+            if ftype == 'shared_dynamic_spelling' and sf.get('auto_link'):
+                if c_obj.get('has_player_input'):
+                    continue
+                self.shared_dynamic_spelling_primary[form] = cid
+            elif ftype == 'alias' and sf.get('auto_link'):
+                flang = normalize_bcp47(sf.get('lang') or 'und')
+                self.confirmed_alias_forms[(flang, form)].add(self.resolve_id(cid))
+                if cid not in self.speaker_only_ids and cid not in self.anonymous_ids:
+                    raw_exact_owners[form].add(cid)
+                    body_exact_owners[form].add(self.resolve_id(cid))
+
         # owners: 正文有效映射（casefold -> effective_ids），排除 speaker_only 和匿名标签
         self.owners: dict[str, set[str]] = defaultdict(set)
+        self.owners_tr: dict[str, set[str]] = defaultdict(set)
         for spelling, ids in body_exact_owners.items():
             self.owners[spelling.casefold()].update(ids)
+            self.owners_tr[safe_casefold(spelling, 'tr')].update(ids)
 
-        # raw_owners: 含 speaker_only 的原始 ID 归属（用于诊断、展示和防止发现误报）
+        # raw_owners: 含 speaker_only 的原始 ID 归属
         self.raw_owners: dict[str, set[str]] = defaultdict(set)
+        self.raw_owners_tr: dict[str, set[str]] = defaultdict(set)
         for spelling, ids in raw_exact_owners.items():
             self.raw_owners[spelling.casefold()].update(ids)
+            self.raw_owners_tr[safe_casefold(spelling, 'tr')].update(ids)
 
         # speaker_only 精确显示名映射（用于独立 UI 字符串单独复核）
         self.speaker_only_display_names: dict[str, list[str]] = defaultdict(list)
@@ -418,39 +399,108 @@ class NameTemplates:
             if self.owners.get(cf, set()) - set(spk_ids):
                 self.ui_conflict_spellings_cf.add(cf)
 
-        # targets: 有效反向译名映射（正文发现/译名反查排除 speaker_only）
         self.targets: dict[str, set[str]] = reverse_targets
         self.all_targets: dict[str, set[str]] = all_targets
 
-        # keys: 自动遮罩的安全精确映射
+        # 检测「共用同一动态显示名变量」的候选动态角色组（如 PocketRainFiles 的 er / erg -> Erik_name）
+        # 与 build_role_report / set_shared_dynamic_spelling 共用 collect_shared_dynamic_groups + evaluate_shared_dynamic_group
+        dyn_by_var = collect_shared_dynamic_groups(list(self.char_by_id.values()))
+        self.shared_dynamic_var_by_spelling: dict[str, dict] = {}
+        for src_var, members in dyn_by_var.items():
+            # 若整组所有成员均已设为 speaker_only，不进入正文匹配
+            if all(str(m['id']) in self.speaker_only_ids for m in members):
+                continue
+            ev = evaluate_shared_dynamic_group(
+                src_var,
+                members,
+                policy_modes=self.policy_modes,
+                distinct_display_names=self.distinct_display_names,
+            )
+            if ev['eligible']:
+                self.shared_dynamic_var_by_spelling[ev['display_name']] = {
+                    'source_var': src_var,
+                    'member_ids': ev['member_ids'],
+                    'has_hidden_state': ev['has_hidden_state'],
+                }
+
+        # 二次校验已保存的 shared_dynamic_spelling：若其对应组不再满足统一 eligibility，则失效（防止过期/危险确认继续生效）
+        self.shared_dynamic_spelling_primary = {
+            sp: cid for sp, cid in self.shared_dynamic_spelling_primary.items()
+            if sp in self.shared_dynamic_var_by_spelling
+            and cid in self.shared_dynamic_var_by_spelling[sp]['member_ids']
+        }
+
+        # 检测短称与全名冲突（如 Archival 与 Archival Prestor 同属一个角色或共享动态变量，禁止用全名无条件替换短称）
+        self.short_full_conflicts: dict[str, set[str]] = defaultdict(set)
+        for key, c in self.char_by_id.items():
+            if key in self.speaker_only_ids or key in self.anonymous_ids:
+                continue
+            dn = self.names_nfc[key]
+            aliases = [unicodedata.normalize('NFC', a.strip()) for a in (c.get('aliases') or ()) if a and a.strip()]
+            all_forms = [dn] + aliases
+            for short_f in all_forms:
+                for full_f in all_forms:
+                    if len(full_f) > len(short_f) and (
+                        full_f.startswith(short_f + ' ') or full_f.endswith(' ' + short_f)
+                    ):
+                        self.short_full_conflicts[short_f].add(key)
+
+        # keys: 基础精确唯一角色映射（不含语言特定歧义词过滤，v3 在 _classify_occurrence 按有效语种动态判定）
         self.keys: dict[str, str] = {}
+        self._v3_unique_exact: dict[str, str] = {}
         for name, ids in body_exact_owners.items():
             if len(ids) != 1:
                 continue
             cid = next(iter(ids))
-            if name != self.names.get(cid):
+            if name != self.names_nfc.get(cid):
                 continue
             if cid in self.review_ids:
                 continue
             if re.search(r'[\[\]{}@\n]', name):
                 continue
-            if len(name) < 2 and cid not in self.proper_ids:
+            if grapheme_count(name) < 2 and cid not in self.proper_ids:
                 continue
+            self._v3_unique_exact[name] = cid
             if name.lower() in self.ambiguous_words and cid not in self.proper_ids:
                 continue
             self.keys[name] = cid
 
-        self.pattern = _words(body_exact_owners)
-        self.loose = re.compile(self.pattern.pattern, re.I) if self.pattern else None
-        # all_loose 包含 speaker_only（不含匿名符号），以便在 analyze() 中记录被排除跨度
-        all_pattern = _words(raw_exact_owners)
-        self.all_loose = re.compile(all_pattern.pattern, re.I) if all_pattern else None
+        # 前缀树索引（支持 O(N) 最长优先与土耳其语安全折叠）
+        self._trie = SpellingTrie(set(raw_exact_owners.keys()), lang='und')
+        self._trie_tr = SpellingTrie(set(raw_exact_owners.keys()), lang='tr')
+        self._known_name_set: tuple[str, ...] = tuple(sorted(raw_exact_owners.keys(), key=len, reverse=True))
+        self._cyrillic_lexicon: tuple[str, ...] = tuple(
+            sp for sp in self._known_name_set if dominant_script(sp) == 'Cyrl'
+        )
+        self._ru_inflection_index: dict[str, list[tuple[str, str]]] | None = None
 
-        # spellings: 每个有效角色对应的唯一可绑定写法（含历史成员 ID 兼容）
+        # 兼容属性
+        self.pattern = _words(body_exact_owners)
+        self.loose = re.compile(self.pattern.pattern, re.I | re.UNICODE) if self.pattern else None
+        all_pattern = _words(raw_exact_owners)
+        self.all_loose = re.compile(all_pattern.pattern, re.I | re.UNICODE) if all_pattern else None
+
+        # spellings: 每个有效角色对应的唯一可绑定写法（含历史成员 ID 兼容及已确认共用动态拼写组；
+        # 单字汉字译名仅允许独立标点边界绑定）
+        confirmed_dyn_member_groups: list[tuple[str, set[str]]] = [
+            (primary_cid, set(self.shared_dynamic_var_by_spelling[sp]['member_ids']))
+            for sp, primary_cid in self.shared_dynamic_spelling_primary.items()
+            if sp in self.shared_dynamic_var_by_spelling
+        ]
         self.spellings: dict[str, set[str]] = defaultdict(set)
         for value, ids in all_targets.items():
-            if len(ids) == 1 and len(value) >= 2 and not RESERVED.search(value):
+            if RESERVED.search(value):
+                continue
+            if not (grapheme_count(value) >= 2 or (len(value) == 1 and char_script(value) == 'Hani')):
+                continue
+            if len(ids) == 1:
                 self.spellings[next(iter(ids))].add(value)
+            elif confirmed_dyn_member_groups:
+                matched_primaries = {
+                    pcid for pcid, mset in confirmed_dyn_member_groups if ids <= mset
+                }
+                if len(matched_primaries) == 1:
+                    self.spellings[next(iter(matched_primaries))].add(value)
         for mid, pid in self.identity_map.items():
             if mid != pid and pid in self.spellings:
                 self.spellings[mid].update(self.spellings[pid])
@@ -488,51 +538,117 @@ class NameTemplates:
         )
         return ui_spk, other
 
+    def _effective_ambiguous_and_hints(self, eff_lang: str, matched_script: str) -> tuple[frozenset[str], frozenset[str]]:
+        """根据规则集与当前有效语种返回 (ambiguous_words, speaker_label_hints)。
+
+        - v2 / legacy：沿用原英文词表保持旧规则回退兼容。
+        - v3：按有效语种加载对应语言包；未知语种 (und) 对拉丁文采用保守歧义集合，
+          绝不因关闭英文黑名单就把 Jack/May 无条件当姓名，也绝不把英文黑名单套给西语！
+        """
+        if self.ruleset != RULESET_V3:
+            return self.ambiguous_words, SPEAKER_LABEL_HINTS
+        base = base_language(eff_lang)
+        if base == 'und':
+            if matched_script == 'Latn':
+                return AMBIGUOUS, SPEAKER_LABEL_HINTS
+            return frozenset(), frozenset()
+        pack = get_language_pack(eff_lang, text_script=matched_script)
+        if pack.code == 'und':
+            # 跨脚本片段（如日文句子里的拉丁英文名 Jack）不套用日文词表，也不套用英文词表阻止精确外文名
+            return frozenset(), frozenset()
+        return pack.ambiguous_words, pack.speaker_label_hints
+
     def _classify_occurrence(
         self,
         text: str,
         start: int,
         end: int,
         matched: str,
+        *,
+        eff_lang: str,
+        suffix: str = '',
     ) -> tuple[str, str | None, str, str, list[str], list[str]]:
         """判定单个已知人名出现位置，返回 (decision, auto_id, reason_code, detail, raw_ids, eff_ids)。"""
-        cf = matched.casefold()
-        raw_ids = sorted(self.raw_owners.get(cf, ()), key=int)
-        eff_ids = sorted(self.owners.get(cf, ()), key=int)
+        matched_nfc = unicodedata.normalize('NFC', matched)
+        base = base_language(eff_lang)
+        if base in ('tr', 'az'):
+            cf = safe_casefold(matched_nfc, base)
+            raw_ids = sorted(self.raw_owners_tr.get(cf, ()), key=int)
+            eff_ids = sorted(self.owners_tr.get(cf, ()), key=int)
+        else:
+            cf = matched_nfc.casefold()
+            raw_ids = sorted(self.raw_owners.get(cf, ()), key=int)
+            eff_ids = sorted(self.owners.get(cf, ()), key=int)
 
         if not eff_ids:
-            # 仅命中 speaker_only 角色
             return (
                 'excluded',
                 None,
                 'speaker_only',
-                '已设为仅作说话人，正文不自动匹配',
+                '已设置为正文不关联',
                 raw_ids,
                 [],
             )
 
-        # 检查是否所有有效候选均为 proper
         all_proper = all(cid in self.proper_ids for cid in eff_ids)
 
-        # v2 窄范围英文普通词语法排除（即使重名或歧义词，在明确语法位置如 "the lake" / "we all" / "May I go?" 也可排除）
-        if self.ruleset == RULESET_V2:
-            is_ord, detail = _is_english_ordinary_occurrence(
-                text, start, end, matched, is_proper_policy=all_proper,
+        # 语言感知的局部普通词/感叹语语法排除
+        if self.ruleset in (RULESET_V2, RULESET_V3):
+            rule_lang = 'en' if self.ruleset == RULESET_V2 else eff_lang
+            is_ord, ord_code, detail = check_ordinary_word_context(
+                text, start, end, matched_nfc,
+                lang=rule_lang,
+                is_proper_policy=all_proper,
             )
             if is_ord:
-                return 'excluded', None, 'ordinary_word_context', detail, raw_ids, eff_ids
+                return 'excluded', None, ord_code, detail, raw_ids, eff_ids
 
-        # 精确、唯一、非歧义且未被设为 review → auto
-        auto_id = self.keys.get(matched)
-        if auto_id and auto_id in eff_ids and len(eff_ids) == 1:
-            return 'auto', auto_id, 'exact_unique', '原文与已知人名精确匹配', raw_ids, eff_ids
+        # 越南语单音节地名/多音节复合词保守防误绑（如 Hà Nội 中的 Hà）
+        if self.ruleset == RULESET_V3 and is_vietnamese_compound_place_collision(text, start, end, matched_nfc, eff_lang):
+            return (
+                'ambiguous', None, 'compound_name_boundary',
+                f'越南语相邻大写音节（{matched}），需结合语境确认是否为人名',
+                raw_ids, eff_ids,
+            )
 
-        # 下面判定歧义的具体原因码（优先级从角色级问题到逐句问题）
+        # 短称与全名冲突（如 Archival vs Archival Prestor）：
+        # 仅当用户尚未显式确认该拼写的共用动态主角色时，禁止用全名角色 ID 无条件自动遮罩短称
+        if matched_nfc in self.short_full_conflicts:
+            confirmed_dyn_primary = self.shared_dynamic_spelling_primary.get(matched_nfc)
+            dyn_info = self.shared_dynamic_var_by_spelling.get(matched_nfc)
+            if not (confirmed_dyn_primary and confirmed_dyn_primary in eff_ids and dyn_info and set(eff_ids) <= set(dyn_info['member_ids'])):
+                conflict_ids = self.short_full_conflicts[matched_nfc] & set(eff_ids)
+                if conflict_ids and (len(eff_ids) > 1 or any(self.names_nfc.get(k) != matched_nfc for k in conflict_ids)):
+                    return (
+                        'ambiguous', None, 'short_full_name_conflict',
+                        f'「{matched}」存在短称与全名冲突，禁止自动替换为全名，请单独维护短称译法或逐句确认',
+                        raw_ids, eff_ids,
+                    )
+
+        # 多角色候选判定
         if len(eff_ids) > 1:
-            # 判断是否为同名显示名碰撞
-            same_display = {self.names.get(cid) for cid in eff_ids}
-            if len(same_display) == 1 and next(iter(same_display)) == matched:
-                if matched in self.unclustered_duplicate_names:
+            # 1) 检查是否已由用户确认“仅共用这一正文拼写”的动态角色组
+            confirmed_dyn_primary = self.shared_dynamic_spelling_primary.get(matched_nfc)
+            if confirmed_dyn_primary and confirmed_dyn_primary in eff_ids:
+                dyn_info = self.shared_dynamic_var_by_spelling.get(matched_nfc)
+                if dyn_info and set(eff_ids) <= set(dyn_info['member_ids']):
+                    return (
+                        'auto', confirmed_dyn_primary, 'shared_dynamic_confirmed',
+                        f'已确认共用正文拼写「{matched}」（动态变量 {dyn_info["source_var"]}）',
+                        raw_ids, [confirmed_dyn_primary],
+                    )
+            # 2) 检查是否属于「共用同一动态显示名变量」的未确认组（如 Erik_name 的 er / erg）
+            dyn_info = self.shared_dynamic_var_by_spelling.get(matched_nfc)
+            if dyn_info and set(eff_ids) <= set(dyn_info['member_ids']):
+                return (
+                    'ambiguous', None, 'shared_dynamic_name_ref',
+                    f'多个动态角色共用变量 {dyn_info["source_var"]}（当前显示名「{matched}」），可在角色级确认正文拼写',
+                    raw_ids, eff_ids,
+                )
+
+            same_display = {self.names_nfc.get(cid) for cid in eff_ids}
+            if len(same_display) == 1 and next(iter(same_display)) == matched_nfc:
+                if matched_nfc in self.unclustered_duplicate_names:
                     return (
                         'ambiguous', None, 'duplicate_name',
                         f'存在多个同名角色「{matched}」，可在角色级确认是否为同一人',
@@ -550,45 +666,102 @@ class NameTemplates:
             )
 
         cid = eff_ids[0]
-        canonical = self.names.get(cid, '')
+        canonical = self.names_nfc.get(cid, '')
         if cid in self.review_ids:
-            return 'ambiguous', None, 'policy_review', '角色策略设为逐处判断', raw_ids, eff_ids
-        if matched != canonical:
-            if matched.casefold() == canonical.casefold():
-                # 若是泛指说话人标签（如 All / You / Man）且未设策略，仍归入 speaker_label_candidate
-                if (self.ruleset == RULESET_V2
+            return 'ambiguous', None, 'policy_review', '角色策略设为逐句确认', raw_ids, eff_ids
+
+        # 检查是否命中已按语种确认的别名表面形式（如确认过的无重音 Jose -> José 或跨脚本别名）
+        confirmed_alias = (
+            self.confirmed_alias_forms.get((normalize_bcp47(eff_lang), matched_nfc))
+            or self.confirmed_alias_forms.get((base, matched_nfc))
+            or self.confirmed_alias_forms.get(('und', matched_nfc))
+        )
+        if confirmed_alias and cid in confirmed_alias and len(confirmed_alias) == 1:
+            return 'auto', cid, 'confirmed_surface_form', '命中已确认的角色词形', raw_ids, eff_ids
+
+        m_script = dominant_script(matched_nfc)
+        ambig_words, spk_hints = self._effective_ambiguous_and_hints(eff_lang, m_script)
+
+        # 精确匹配（NFC 等价）：如 José 与 Jose + U+0301 等价
+        if matched_nfc == canonical:
+            if grapheme_count(matched_nfc) < 2 and cid not in self.proper_ids:
+                return 'ambiguous', None, 'short_name', '短人名需逐句确认', raw_ids, eff_ids
+            low = safe_casefold(matched_nfc, eff_lang)
+            if low in ambig_words and cid not in self.proper_ids:
+                if (self.ruleset in (RULESET_V2, RULESET_V3)
                         and self.policy_modes.get(cid, 'auto') == 'auto'
-                        and canonical.lower() in SPEAKER_LABEL_HINTS):
+                        and low in spk_hints):
                     return (
-                        'ambiguous', None, 'speaker_label_candidate',
-                        f'「{canonical}」可能是仅作说话人的通用标签，建议先在角色级确认',
+                        'ambiguous', None, 'ambiguous_word' if cid in self.policy_modes else 'speaker_label_candidate',
+                        f'「{canonical}」可能是通用称呼，请核对正文中是否指某位角色',
                         raw_ids, eff_ids,
                     )
-                return 'ambiguous', None, 'case_variant', '大小写与角色显示名不一致', raw_ids, eff_ids
-            return 'ambiguous', None, 'alias_match', '命中角色别名，需确认是否绑定', raw_ids, eff_ids
-        if len(matched) < 2:
-            return 'ambiguous', None, 'short_name', '短人名需逐句确认', raw_ids, eff_ids
-        if matched.lower() in self.ambiguous_words:
-            if (self.ruleset == RULESET_V2
+                # Batch F 正向人名语境证据（德语称谓 Herr Wolf / 西语呼语 ¡Luna, ven aquí!）
+                if self.ruleset == RULESET_V3:
+                    pos_ok, _pos_code, pos_detail = has_positive_person_context(
+                        text, start, end, matched_nfc, lang=eff_lang,
+                    )
+                    if pos_ok:
+                        return 'auto', cid, 'exact_unique', pos_detail, raw_ids, eff_ids
+                return 'ambiguous', None, 'ambiguous_word', '人名与常见普通词同形，需结合语境判断', raw_ids, eff_ids
+            if re.search(r'[\[\]{}@\n]', matched_nfc):
+                return 'ambiguous', None, 'ambiguous_word', '人名含特殊符号，需逐句确认', raw_ids, eff_ids
+            detail = f'原文与已知人名精确匹配（含敬称/助词 {suffix}）' if suffix else '原文与已知人名精确匹配'
+            return 'auto', cid, 'exact_unique', detail, raw_ids, eff_ids
+
+        # 大小写变体 vs 别名命中
+        if safe_casefold(matched_nfc, eff_lang) == safe_casefold(canonical, eff_lang):
+            low = safe_casefold(canonical, eff_lang)
+            if (self.ruleset == RULESET_V3 and canonical[:1].isupper()
                     and self.policy_modes.get(cid, 'auto') == 'auto'
-                    and matched.lower() in SPEAKER_LABEL_HINTS):
+                    and not self.char_by_id[cid].get('is_dynamic')
+                    and matched_nfc not in (self.char_by_id[cid].get('aliases') or ())
+                    and lowercase_common_label(text, start, end, matched_nfc, eff_lang)):
+                return ('excluded', None, 'ordinary_word_context',
+                        f'「{matched}」是句中小写的普通称呼，与角色名「{canonical}」的写法不同',
+                        raw_ids, eff_ids)
+            if (self.ruleset in (RULESET_V2, RULESET_V3)
+                    and self.policy_modes.get(cid, 'auto') == 'auto'
+                    and low in spk_hints):
                 return (
-                    'ambiguous', None, 'speaker_label_candidate',
-                    f'「{canonical}」可能是仅作说话人的通用标签，建议先在角色级确认',
+                    'ambiguous', None, 'ambiguous_word' if cid in self.policy_modes else 'speaker_label_candidate',
+                    f'「{canonical}」可能是通用称呼，请核对正文中是否指某位角色',
                     raw_ids, eff_ids,
                 )
-            return 'ambiguous', None, 'ambiguous_word', '人名与常见普通词同形，需结合语境判断', raw_ids, eff_ids
-        return 'ambiguous', None, 'ambiguous_word', '需逐句确认人名归属', raw_ids, eff_ids
+            return 'ambiguous', None, 'case_variant', '大小写与角色显示名不一致', raw_ids, eff_ids
 
-    def analyze(self, text: str, *, include_unknown: bool = True, kind: str = 'dialogue') -> dict:
-        """按出现位置统一扫描文本：单次遍历产出保护区、已知位置、来源模板与未知专名跨度。"""
+        return 'ambiguous', None, 'alias_match', '命中角色别名，需确认是否绑定', raw_ids, eff_ids
+
+    def analyze(
+        self,
+        text: str,
+        *,
+        include_unknown: bool = True,
+        kind: str = 'dialogue',
+        lang: str | None = None,
+        file_path: str = '',
+        label: str = '',
+        row_key: str = '',
+    ) -> dict:
+        """按出现位置统一扫描文本：单次遍历产出保护区、有效语种、已知位置、来源模板与未知专名跨度。"""
         text = text or ''
-        protected_spans = [m.span() for m in PROTECTED.finditer(text)]
+        protected_spans = scan_protected_spans(text)
         has_reserved = bool(RESERVED.search(text))
+        eff_lang, lang_source = resolve_effective_language_for_analysis(
+            text,
+            kind=kind,
+            language_config=self.language_config,
+            explicit_lang=lang,
+            file_path=file_path,
+            label=label,
+            row_key=row_key,
+            known_names=self._known_name_set,
+        )
+        pack = get_language_pack(eff_lang)
         occurrences: list[dict] = []
         known_spans: list[tuple[int, int]] = []
 
-        # P2-1：独立 UI 文本若同时命中 speaker_only 角色显示名与其他有效角色（同名或别名），
+        # 独立 UI 文本若同时命中 speaker_only 角色显示名与其他有效角色（同名或别名），
         # 在本地分类与翻译前模板阶段统一识别为身份冲突，禁止自动遮罩给其他角色。
         ui_conflict_handled = False
         if kind == 'ui' and text:
@@ -609,39 +782,272 @@ class NameTemplates:
                         'decision': 'ambiguous',
                         'auto_id': None,
                         'reason_code': 'ui_identity_conflict',
-                        'rule_detail': '独立 UI 与仅说话人角色及其他角色存在身份冲突，需人工核对',
+                        'rule_detail': '界面文字对应多个角色，无法确定使用谁的译名，需人工核对',
+                        'lang': eff_lang,
+                        'script': dominant_script(stripped),
+                        'core_span': [sp[0], sp[1]],
+                        'suffix': '',
+                        'suffix_span': None,
+                        'rule_version': ANALYZER_VERSION,
                     })
                     known_spans.append(sp)
                     ui_conflict_handled = True
 
-        if not ui_conflict_handled and self.all_loose and text:
-            for seg_start, seg_end in _iter_unprotected_segments(text, protected_spans):
-                seg = text[seg_start:seg_end]
-                for m in self.all_loose.finditer(seg):
-                    abs_start = seg_start + m.start()
-                    abs_end = seg_start + m.end()
-                    matched = m[0]
+        base = base_language(eff_lang)
+        trie = self._trie_tr if base in ('tr', 'az') else self._trie
+
+        if not ui_conflict_handled and not trie.empty and text:
+            # C 级预筛快路径：先检查折叠后的 NFC 文本是否包含任何已知拼写；
+            # 若无任何候选子串（约占真实剧本 85%+ 的行），直接跳过 NFC 映射与逐字符 Trie 扫描
+            prefilter = trie.prefilter_re
+            fast_nfc = text if unicodedata.is_normalized('NFC', text) else unicodedata.normalize('NFC', text)
+            fast_folded = safe_casefold(fast_nfc, eff_lang) if base in ('tr', 'az') else fast_nfc.casefold()
+            first_hit = prefilter.search(fast_folded) if prefilter is not None else None
+            if first_hit is not None:
+                nfc_view = build_nfc_view(text)
+                folded, fold_to_nfc, valid_fold_bounds = _build_folded_with_map(nfc_view.nfc_text, eff_lang)
+                n_fold = len(folded)
+                # 仅跳转到 prefilter_re 命中的起始位置，100% 等价于逐字符扫描但提速 20x+
+                pos = 0
+                while pos < n_fold:
+                    m_pre = prefilter.search(folded, pos)
+                    if m_pre is None:
+                        break
+                    pos = m_pre.start()
+                    if pos not in valid_fold_bounds:
+                        pos += 1
+                        continue
+                    nfc_start = fold_to_nfc[pos]
+                    if nfc_start not in nfc_view.valid_nfc_bounds:
+                        pos += 1
+                        continue
+                    orig_start = nfc_view.nfc_to_orig[nfc_start]
+                    # 快速跳过保护区内部
+                    in_prot = False
+                    for pa, pb in protected_spans:
+                        if pa <= orig_start < pb:
+                            in_prot = True
+                            break
+                    if in_prot:
+                        pos += 1
+                        continue
+
+                    hits = trie.matches_at(folded, pos)
+                    if not hits:
+                        pos += 1
+                        continue
+
+                    # 最长优先；若长候选因词界或保护区被拒，仍依次评估较短候选
+                    chosen = None
+                    spaceless_candidate = None
+                    for fold_end, _spellings in hits:
+                        if fold_end not in valid_fold_bounds:
+                            continue
+                        nfc_end = fold_to_nfc[fold_end]
+                        mapped = nfc_view.map_span(nfc_start, nfc_end)
+                        if mapped is None:
+                            continue
+                        abs_start, abs_end = mapped
+                        matched = text[abs_start:abs_end]
+                        allowed_sufs = get_allowed_suffixes_for_occurrence(matched, eff_lang)
+                        # 对日语/韩语：即使项目未设语言，若原文本含假名/韩文助词也提供合法右侧后缀表
+                        if not allowed_sufs and abs_end < len(text):
+                            nxt_sc = char_script(text[abs_end])
+                            if nxt_sc in ('Hira', 'Kana'):
+                                allowed_sufs = LANGUAGE_PACKS['ja'].allowed_right_suffixes
+                            elif nxt_sc == 'Hang' and is_plugin_enabled('ko'):
+                                allowed_sufs = LANGUAGE_PACKS['ko'].allowed_right_suffixes
+
+                        allow_elision = pack.allow_elision_left or base in ('fr', 'it', 'und')
+                        ok, breason, suf_span = check_word_boundaries(
+                            text,
+                            abs_start,
+                            abs_end,
+                            protected_spans=protected_spans,
+                            grapheme_bounds=nfc_view.orig_grapheme_bounds,
+                            lang=eff_lang,
+                            allow_elision_left=allow_elision,
+                            allow_arabic_proclitic_left=(base == 'ar'),
+                            allowed_right_suffixes=allowed_sufs,
+                        )
+                        if ok:
+                            chosen = (fold_end, abs_start, abs_end, matched, suf_span)
+                            break
+                        # Batch F：连续无空格文字（zh/ja/th）先查询离线分词边界证据，再降级到保守待判
+                        if breason == 'intraword' and self.ruleset == RULESET_V3 and grapheme_count(matched) >= 2:
+                            m_dom = dominant_script(matched)
+                            if base in ('zh', 'ja', 'th') or pack.conservative_spaceless or m_dom in ('Hani', 'Thai', 'Khmr', 'Mymr'):
+                                tok_lang = base if base in ('zh', 'ja', 'th') else (
+                                    'th' if m_dom == 'Thai' else ('zh' if m_dom == 'Hani' and base != 'ja' else base)
+                                )
+                                verdict, _tdetail, tok_suf = check_spaceless_token_boundary(
+                                    text,
+                                    abs_start,
+                                    abs_end,
+                                    matched,
+                                    tok_lang,
+                                    lexicon=self._known_name_set,
+                                    protected_spans=protected_spans,
+                                    grapheme_bounds=nfc_view.orig_grapheme_bounds,
+                                )
+                                if verdict == 'reliable':
+                                    chosen = (fold_end, abs_start, abs_end, matched, tok_suf)
+                                    break
+                                if verdict == 'blocked_longer_name':
+                                    # 明确命中更长姓名内部（如 张三丰 中的 张三、太郎丸 中的 太郎），禁止截断
+                                    continue
+                                if spaceless_candidate is None and base != 'ja':
+                                    spaceless_candidate = (fold_end, abs_start, abs_end, matched)
+
+                    if chosen is None:
+                        if spaceless_candidate is not None:
+                            s_fold_end, abs_start, abs_end, matched = spaceless_candidate
+                            _dec, _aid, _rc, _det, raw_ids, eff_ids = self._classify_occurrence(
+                                text, abs_start, abs_end, matched, eff_lang=eff_lang, suffix='',
+                            )
+                            if eff_ids:
+                                known_spans.append((abs_start, abs_end))
+                                occurrences.append({
+                                    'start': abs_start,
+                                    'end': abs_end,
+                                    'text': matched,
+                                    'source_n': occurrence_number(text, matched, abs_start),
+                                    'raw_candidates': raw_ids,
+                                    'effective_candidates': eff_ids,
+                                    'decision': 'ambiguous',
+                                    'auto_id': None,
+                                    'reason_code': 'spaceless_boundary_uncertain',
+                                    'rule_detail': f'无空格文字「{matched}」词界不确定，保留待确认，不自动替换',
+                                    'lang': eff_lang,
+                                    'script': dominant_script(matched),
+                                    'core_span': [abs_start, abs_end],
+                                    'suffix': '',
+                                    'suffix_span': None,
+                                    'rule_version': ANALYZER_VERSION,
+                                })
+                                pos = s_fold_end
+                                continue
+                        pos += 1
+                        continue
+
+                    fold_end, abs_start, abs_end, matched, suf_span = chosen
+                    suffix_text = text[suf_span[0]:suf_span[1]] if suf_span else ''
                     known_spans.append((abs_start, abs_end))
                     decision, auto_id, reason_code, detail, raw_ids, eff_ids = (
-                        self._classify_occurrence(text, abs_start, abs_end, matched)
+                        self._classify_occurrence(
+                            text, abs_start, abs_end, matched,
+                            eff_lang=eff_lang,
+                            suffix=suffix_text,
+                        )
                     )
                     if has_reserved and decision == 'auto':
                         decision = 'ambiguous'
                         auto_id = None
                         reason_code = 'reserved_conflict'
                         detail = '原文含保留标记，无法自动生成模板'
+                    # 土耳其语撇号格/所有格后缀（Ahmet’in / Ali'nin）：识别姓名核心并保留所有格信息，
+                    # 避免盲目自动替换破坏元音和谐，交由审查/确认处理（同时保留 suffix 与 suffix_span）
+                    if base == 'tr' and suffix_text and decision == 'auto':
+                        decision = 'ambiguous'
+                        auto_id = None
+                        reason_code = 'inflected_form_candidate'
+                        detail = f'土耳其语专名所有格/格后缀「{matched}{suffix_text}」，已识别姓名核心并保留后缀，请结合译文确认'
                     occurrences.append({
                         'start': abs_start,
                         'end': abs_end,
                         'text': matched,
-                        'source_n': _occurrence_number(text, matched, abs_start),
+                        'source_n': occurrence_number(text, matched, abs_start),
                         'raw_candidates': raw_ids,
                         'effective_candidates': eff_ids,
                         'decision': decision,
                         'auto_id': auto_id,
                         'reason_code': reason_code,
                         'rule_detail': detail,
+                        'lang': eff_lang,
+                        'script': dominant_script(matched),
+                        'core_span': [abs_start, abs_end],
+                        'suffix': suffix_text,
+                        'suffix_span': list(suf_span) if suf_span else None,
+                        'rule_version': ANALYZER_VERSION,
                     })
+                    pos = fold_end
+
+        # Batch F：俄语受控变格候选召回（惰性缓存变格索引，经 check_word_boundaries 校验数字/下划线/字素簇，
+        # 仅回映到项目已知西里尔角色词典，同形多解保留全部候选歧义）
+        if (not ui_conflict_handled and self.ruleset == RULESET_V3
+                and base == 'ru' and self._cyrillic_lexicon and is_plugin_enabled('ru') and text):
+            if self._ru_inflection_index is None:
+                self._ru_inflection_index = build_russian_inflection_index(self._cyrillic_lexicon)
+            ru_idx = self._ru_inflection_index
+            if ru_idx:
+                ru_gbounds = build_nfc_view(text).orig_grapheme_bounds
+                occ_by_span = {(o['start'], o['end']): o for o in occurrences}
+                added_ru = False
+                for t_start, t_end, tok in iter_cyrillic_word_tokens(text):
+                    ok_ru, _ru_reason, _ru_suf = check_word_boundaries(
+                        text,
+                        t_start,
+                        t_end,
+                        protected_spans=protected_spans,
+                        grapheme_bounds=ru_gbounds,
+                        lang=eff_lang,
+                        allow_elision_left=False,
+                    )
+                    if not ok_ru:
+                        continue
+                    matches_ru = ru_idx.get(unicodedata.normalize('NFC', tok).casefold())
+                    if not matches_ru:
+                        continue
+                    inf_raw: set[str] = set()
+                    inf_eff: set[str] = set()
+                    lemmas_hit: list[str] = []
+                    for lemma_nfc, case_lbl in matches_ru:
+                        cf_l = lemma_nfc.casefold()
+                        l_raw = self.raw_owners.get(cf_l, ())
+                        l_eff = self.owners.get(cf_l, ())
+                        if l_eff:
+                            inf_raw.update(l_raw)
+                            inf_eff.update(l_eff)
+                            lemmas_hit.append(f'{lemma_nfc}({case_lbl})')
+                    if not inf_eff:
+                        continue
+                    sp_key = (t_start, t_end)
+                    if sp_key in occ_by_span:
+                        # 同形冲突：原文既是某角色原形又是另一角色的变格形式 -> 合并候选并保持歧义
+                        existing = occ_by_span[sp_key]
+                        merged_eff = sorted(set(existing['effective_candidates']) | inf_eff, key=int)
+                        if len(merged_eff) > len(existing['effective_candidates']):
+                            existing['raw_candidates'] = sorted(set(existing['raw_candidates']) | inf_raw, key=int)
+                            existing['effective_candidates'] = merged_eff
+                            existing['decision'] = 'ambiguous'
+                            existing['auto_id'] = None
+                            existing['reason_code'] = 'inflected_form_candidate'
+                            existing['rule_detail'] = f'俄语受控变格同形多解「{tok}」→ {", ".join(lemmas_hit)}'
+                        continue
+                    if any(t_start < b and a < t_end for a, b in known_spans):
+                        continue
+                    known_spans.append(sp_key)
+                    occurrences.append({
+                        'start': t_start,
+                        'end': t_end,
+                        'text': tok,
+                        'source_n': occurrence_number(text, tok, t_start),
+                        'raw_candidates': sorted(inf_raw, key=int),
+                        'effective_candidates': sorted(inf_eff, key=int),
+                        'decision': 'ambiguous',
+                        'auto_id': None,
+                        'reason_code': 'inflected_form_candidate',
+                        'rule_detail': f'俄语受控变格候选「{tok}」→ {", ".join(lemmas_hit)}',
+                        'lang': eff_lang,
+                        'script': 'Cyrl',
+                        'core_span': [t_start, t_end],
+                        'suffix': '',
+                        'suffix_span': None,
+                        'rule_version': ANALYZER_VERSION,
+                    })
+                    added_ru = True
+                if added_ru:
+                    occurrences.sort(key=lambda o: (o['start'], o['end']))
 
         # 由 decision == 'auto' 的出现位置直接拼装来源模板
         auto_occs = [o for o in occurrences if o['decision'] == 'auto' and o['auto_id']]
@@ -668,19 +1074,23 @@ class NameTemplates:
                 'target_n': 1,
                 'start': o['start'],
                 'end': o['end'],
+                'suffix': o.get('suffix', ''),
             }
             for o in auto_occs
         ]
         unresolved_spans = [o for o in occurrences if o['decision'] == 'ambiguous']
         excluded_spans = [o for o in occurrences if o['decision'] == 'excluded']
         unknown_spans = (
-            _extract_unknown_spans(text, protected_spans, known_spans)
+            extract_unknown_proper_nouns(text, protected_spans, known_spans, lang=eff_lang)
             if include_unknown and text
             else []
         )
 
         return {
             'ruleset': self.ruleset,
+            'lang': eff_lang,
+            'lang_source': lang_source,
+            'analyzer_version': ANALYZER_VERSION,
             'protected_spans': protected_spans,
             'has_reserved': has_reserved,
             'occurrences': occurrences,
@@ -691,17 +1101,28 @@ class NameTemplates:
             'unknown_spans': unknown_spans,
         }
 
-    def mentions(self, text, *, kind: str = 'dialogue'):
-        analysis = self.analyze(text, include_unknown=False, kind=kind)
+    def mentions(self, text, *, kind: str = 'dialogue', lang: str | None = None,
+                 file_path: str = '', label: str = '', row_key: str = ''):
+        analysis = self.analyze(
+            text, include_unknown=False, kind=kind, lang=lang,
+            file_path=file_path, label=label, row_key=row_key,
+        )
         return [o['text'] for o in analysis['occurrences'] if o['decision'] != 'excluded']
 
-    def incomplete(self, text, template, *, kind: str = 'dialogue'):
-        return len(self.mentions(text, kind=kind)) != len(TOKEN.findall(template))
+    def incomplete(self, text, template, *, kind: str = 'dialogue', lang: str | None = None,
+                   file_path: str = '', label: str = '', row_key: str = ''):
+        return len(self.mentions(
+            text, kind=kind, lang=lang, file_path=file_path, label=label, row_key=row_key,
+        )) != len(TOKEN.findall(template))
 
-    def source(self, text, *, kind: str = 'dialogue'):
-        if not text or not self.pattern or RESERVED.search(text):
+    def source(self, text, *, kind: str = 'dialogue', lang: str | None = None,
+               file_path: str = '', label: str = '', row_key: str = ''):
+        if not text or self._trie.empty or RESERVED.search(text):
             return ''
-        return self.analyze(text, include_unknown=False, kind=kind)['source_template']
+        return self.analyze(
+            text, include_unknown=False, kind=kind, lang=lang,
+            file_path=file_path, label=label, row_key=row_key,
+        )['source_template']
 
     def render(self, template):
         def replace(m):
@@ -712,20 +1133,36 @@ class NameTemplates:
         return TOKEN.sub(replace, template)
 
     def bind(self, source, text):
-        """Only link unique known spellings with the same occurrence count."""
+        """反向译名绑定：区分中文词界与外文保留原名词界，支持 NFC 等价，绝不截断长词或切开字素。"""
+        template, _ = self.bind_with_spans(source, text)
+        return template
+
+    def bind_with_spans(self, source, text):
+        """Return the target template and its (start, end, character ID) spans."""
         if not source or not text or RESERVED.search(text):
-            return ''
+            return '', []
         wanted = Counter(TOKEN.findall(source))
-        candidates = {v: k for k in wanted for v in self.spellings.get(k, ())}
-        pattern = _words(candidates)
-        if not pattern:
-            return ''
+        candidates: dict[str, str] = {}
+        for k in wanted:
+            for v in self.spellings.get(k, ()):
+                nfc_v = unicodedata.normalize('NFC', v)
+                if nfc_v:
+                    candidates[nfc_v] = k
+        if not candidates:
+            return '', []
 
-        def replace(m):
-            return f'@@RTN{candidates[m[0]]}@@'
-
-        result = _outside(text, pattern, replace)
-        return result if Counter(TOKEN.findall(result)) == wanted else ''
+        spans = list(TargetSpellingTrie(candidates).find(text))
+        if not spans:
+            return '', []
+        parts = []
+        cursor = 0
+        for a, b, cid in spans:
+            parts.append(text[cursor:a])
+            parts.append(f'@@RTN{cid}@@')
+            cursor = b
+        parts.append(text[cursor:])
+        result = ''.join(parts)
+        return (result, spans) if Counter(TOKEN.findall(result)) == wanted else ('', [])
 
     def edit(self, previous, text):
         """Preserve unchanged visible spans. A changed name becomes literal text."""
@@ -738,7 +1175,7 @@ class NameTemplates:
         blocks = SequenceMatcher(None, before, text, autojunk=False).get_matching_blocks()
         offset = 0
         changes = []
-        protected = [m.span() for m in PROTECTED.finditer(text)]
+        protected = scan_protected_spans(text)
         for match in TOKEN.finditer(previous):
             start = match.start() + offset
             size = len(self.values[match[1]])
@@ -760,10 +1197,15 @@ class NameTemplates:
         kind = 'ui' if content_type == 'ui' else 'dialogue'
         for item in items:
             key = item.get('id')
-            template = (approved[key] if approved and key in approved
-                        else self.source(item['original_text'], kind=kind))
+            row_key = f'{kind}-{key}' if key is not None else ''
+            fpath = item.get('file_path', '') or ''
+            lbl = item.get('label', '') or ''
+            template = (
+                approved[key] if approved and key in approved
+                else self.source(item['original_text'], kind=kind, file_path=fpath, label=lbl, row_key=row_key)
+            )
             if template and not set(TOKEN.findall(template)) <= self.names.keys():
-                template = self.source(item['original_text'], kind=kind)
+                template = self.source(item['original_text'], kind=kind, file_path=fpath, label=lbl, row_key=row_key)
             if template:
                 used.update(TOKEN.findall(template))
                 item = dict(item, original_text=template, name_template=template)

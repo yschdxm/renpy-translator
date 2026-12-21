@@ -177,7 +177,7 @@ async function save(move = false) {
         </n-space>
       </n-space>
     </template>
-    <n-modal v-model:show="confirmMove" preset="dialog" title="迁移数据目录？" positive-text="保存并迁移" negative-text="返回" @positive-click="save(true)">
+    <n-modal :mask-closable="false" v-model:show="confirmMove" preset="dialog" title="迁移数据目录？" positive-text="保存并迁移" negative-text="返回" @positive-click="save(true)">
       将项目、设置和默认备份等迁移到 {{ home }}，期间请勿关闭软件。
     </n-modal>
   </n-card>

@@ -81,25 +81,49 @@ def _strip_tags(text: str) -> str:
 # ========== 继承合并（纯函数，便于脚本验证） ==========
 
 class _OldPool:
-    """旧条目索引：双键（character+原文 / 仅原文）+ 消费标记。
+    """旧条目索引：层隔离 + 单元主键优先 + 双键（character+原文 / 仅原文）+ 消费标记。
 
-    deque 按 (file_path, line_number, id) 序，命中即 popleft——
-    重复原文按出现顺序对位。
+    严格遵守第 4.1 节来源层隔离：
+    1. 优先按 (tl_language, tl_identifier, tl_seq, character, original_text) 精确单元对齐，
+       防止同原文多处台词在模板重排时互换译文。
+    2. 同层或兼容空层（旧库无 tl_language）内按 (character, 原文) / 原文按出现顺序对位。
+    3. 严禁跨非空语言层静默继承（如 `Chinese` 的译文绝不自动流入 `chinese`）。
     """
 
-    def __init__(self, rows: list[dict], with_character: bool):
-        self.by_char_text: dict[tuple, deque] = {}
-        self.by_text: dict[str, deque] = {}
+    def __init__(self, rows: list[dict], with_character: bool, *, allow_unlocated: bool):
+        self.by_unit_key: dict[str, deque] = {}
+        self.by_phys_unit: dict[tuple, deque] = {}
+        self.by_unit: dict[tuple, deque] = {}
+        self.by_lang_char_text: dict[tuple, deque] = {}
+        self.by_lang_text: dict[tuple, deque] = {}
         self.consumed: set[int] = set()
         self.rows = {r['id']: r for r in rows}
         self.with_character = with_character
+        self.allow_unlocated = allow_unlocated
         for r in rows:
-            self.by_text.setdefault(r['original_text'], deque()).append(r['id'])
+            tl_lang = r.get('tl_language') or ''
+            tl_file = r.get('tl_file') or ''
+            tl_id = r.get('tl_identifier') or ''
+            tl_occ = int(r.get('tl_block_occ') or 0)
+            tl_seq = int(r.get('tl_seq') or 0)
+            tl_uk = r.get('tl_unit_key') or ''
+            char = r.get('character', '') if with_character else ''
+            orig = r['original_text']
+            if tl_uk:
+                self.by_unit_key.setdefault(tl_uk, deque()).append(r['id'])
+            if tl_id and tl_id != 'strings':
+                if tl_file:
+                    self.by_phys_unit.setdefault((tl_lang, tl_file, tl_id, tl_occ, tl_seq, char, orig), deque()).append(r['id'])
+                self.by_unit.setdefault((tl_lang, tl_id, tl_occ, tl_seq, char, orig), deque()).append(r['id'])
+            elif tl_id == 'strings' and tl_file:
+                self.by_phys_unit.setdefault((tl_lang, tl_file, 'strings', tl_occ, tl_seq, '', orig), deque()).append(r['id'])
+            self.by_lang_text.setdefault((tl_lang, orig), deque()).append(r['id'])
             if with_character:
-                key = (r.get('character', ''), r['original_text'])
-                self.by_char_text.setdefault(key, deque()).append(r['id'])
+                self.by_lang_char_text.setdefault((tl_lang, char, orig), deque()).append(r['id'])
 
-    def _pop(self, dq: deque) -> dict | None:
+    def _pop(self, dq: deque | None) -> dict | None:
+        if not dq:
+            return None
         while dq:
             rid = dq.popleft()
             if rid not in self.consumed:
@@ -107,23 +131,73 @@ class _OldPool:
                 return self.rows[rid]
         return None
 
-    def take(self, character: str, original: str) -> dict | None:
-        """精确匹配：先 (character, 原文)，再仅原文"""
+    def _compatible_langs(self, tl_language: str) -> tuple[str, ...]:
+        """精确同层优先；仅在旧库无多层证据时允许空层回退，严禁跨非空层或在多层库中猜空层。"""
+        if not self.allow_unlocated:
+            return (tl_language,) if tl_language else ()
+        return (tl_language, '') if tl_language else ('',)
+
+    def take(self, character: str, original: str,
+             tl_language: str = '', tl_identifier: str = '', tl_seq: int = 0,
+             tl_file: str = '', tl_block_occ: int = 0, tl_unit_key: str = '') -> dict | None:
+        """精确匹配：物理键 → 物理单元(含文件与重复块) → 跨文件单元 → 同层 (character, 原文) → 同层原文。"""
+        char = character if self.with_character else ''
+        compat = self._compatible_langs(tl_language)
+        if tl_unit_key:
+            dq = self.by_unit_key.get(tl_unit_key)
+            if dq:
+                # 校验说话人与原文一致
+                for rid in list(dq):
+                    if rid in self.consumed:
+                        continue
+                    r0 = self.rows[rid]
+                    if ((r0.get('tl_language') or '') == tl_language and tl_language in compat
+                            and r0['original_text'] == original
+                            and (not self.with_character or r0.get('character', '') == char)):
+                        self.consumed.add(rid)
+                        return r0
+        occ = int(tl_block_occ or 0)
+        seq = int(tl_seq or 0)
+        if tl_identifier and tl_identifier != 'strings':
+            if tl_file:
+                for lang in compat:
+                    row = self._pop(self.by_phys_unit.get((lang, tl_file, tl_identifier, occ, seq, char, original)))
+                    if row is not None:
+                        return row
+            for lang in compat:
+                row = self._pop(self.by_unit.get((lang, tl_identifier, occ, seq, char, original)))
+                if row is not None:
+                    return row
+        elif tl_identifier == 'strings' and tl_file:
+            for lang in compat:
+                row = self._pop(self.by_phys_unit.get((lang, tl_file, 'strings', occ, seq, '', original)))
+                if row is not None:
+                    return row
         if self.with_character:
-            row = self._pop(self.by_char_text.get((character, original), deque()))
+            for lang in compat:
+                row = self._pop(self.by_lang_char_text.get((lang, char, original)))
+                if row is not None:
+                    return row
+        for lang in compat:
+            row = self._pop(self.by_lang_text.get((lang, original)))
             if row is not None:
                 return row
-        return self._pop(self.by_text.get(original, deque()))
+        return None
 
     def consume(self, row_id: int):
         self.consumed.add(row_id)
 
-    def unconsumed_translated(self, character: str = None) -> list[dict]:
-        """未消费的已翻译旧行（模糊匹配池）；传 character 时只看同角色"""
+    def unconsumed_translated(self, character: str = None, tl_language: str | None = None) -> list[dict]:
+        """未消费的已翻译旧行（模糊匹配池）；传 tl_language 时严禁跨层或在多层库中猜空层。"""
+        allowed_langs = set(self._compatible_langs(tl_language)) if tl_language is not None else None
         out = []
         for rid, r in self.rows.items():
             if rid in self.consumed or not r.get('is_translated'):
                 continue
+            if allowed_langs is not None:
+                old_lang = r.get('tl_language') or ''
+                if old_lang not in allowed_langs:
+                    continue
             if character is not None and r.get('character', '') != character:
                 continue
             out.append(r)
@@ -164,7 +238,8 @@ def _fuzzy_match(new_text: str, pool: list[dict],
 def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
                        new_tl_result: dict,
                        fuzzy_auto: float = _FUZZY_AUTO,
-                       fuzzy_review: float = _FUZZY_REVIEW) -> dict:
+                       fuzzy_review: float = _FUZZY_REVIEW, *,
+                       old_layer_languages=(), allow_unlocated: bool = True) -> dict:
     """把旧译文合并进新解析结果。
 
     Returns: {
@@ -177,8 +252,15 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
                   'obsolete', 'review'},
     }
     """
-    dlg_pool = _OldPool(old_dialogues, with_character=True)
-    ui_pool = _OldPool(old_ui, with_character=False)
+    layer_languages = set(old_layer_languages)
+    layer_languages.update(new_tl_result.get('layers') or {})
+    for rows in (old_dialogues, old_ui, new_tl_result.get('dialogues', []),
+                 new_tl_result.get('ui_texts', [])):
+        layer_languages.update(r['tl_language'] for r in rows if r.get('tl_language'))
+    layer_languages.discard('')
+    allow_unlocated = allow_unlocated and len(layer_languages) <= 1
+    dlg_pool = _OldPool(old_dialogues, with_character=True, allow_unlocated=allow_unlocated)
+    ui_pool = _OldPool(old_ui, with_character=False, allow_unlocated=allow_unlocated)
 
     stats = {'carried': 0, 'edited': 0, 'new': 0,
              'still_untranslated': 0, 'obsolete': 0, 'review': 0}
@@ -190,7 +272,17 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
             item = dict(item)
             character = item.get('character', '') if kind == 'dialogue' else ''
             original = item.get('original_text', '')
-            old = pool.take(character, original)
+            tl_lang = item.get('tl_language', '') or ''
+            tl_id = item.get('tl_identifier', '') or ''
+            tl_seq = int(item.get('tl_seq', 0) or 0)
+            tl_file = item.get('tl_file', '') or ''
+            tl_occ = int(item.get('tl_block_occ', 0) or 0)
+            tl_uk = item.get('tl_unit_key', '') or ''
+            old = pool.take(
+                character, original,
+                tl_language=tl_lang, tl_identifier=tl_id, tl_seq=tl_seq,
+                tl_file=tl_file, tl_block_occ=tl_occ, tl_unit_key=tl_uk,
+            )
             if old is not None:
                 # 精确命中：优先旧译（用户译文 > 新包官中）；旧行未译而
                 # 新条目自带官中译文时继承官中（不算新增待译）
@@ -199,6 +291,8 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
                 item['translated_text'] = trans
                 if '_name_binding' in old:
                     item['_name_binding'] = old['_name_binding']
+                if '_decision_row' in old:
+                    item['_decision_row'] = old['_decision_row']
                 item['is_translated'] = bool(trans)
                 if item['is_translated']:
                     stats['carried'] += 1
@@ -207,18 +301,18 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
                 out.append(item)
                 continue
 
-            # 模糊：对话先在同角色池找，找不到再全池
+            # 模糊：对话先在同角色同层池找，找不到再同层全池（绝不跨非空语言层）
             if kind == 'dialogue' and character:
-                pool_rows = pool.unconsumed_translated(character)
+                pool_rows = pool.unconsumed_translated(character, tl_language=tl_lang)
                 action, old, ratio = _fuzzy_match(
                     original, pool_rows, fuzzy_auto, fuzzy_review)
                 if action is None:
                     action, old, ratio = _fuzzy_match(
-                        original, pool.unconsumed_translated(),
+                        original, pool.unconsumed_translated(tl_language=tl_lang),
                         fuzzy_auto, fuzzy_review)
             else:
                 action, old, ratio = _fuzzy_match(
-                    original, pool.unconsumed_translated(),
+                    original, pool.unconsumed_translated(tl_language=tl_lang),
                     fuzzy_auto, fuzzy_review)
 
             if action == 'auto':
@@ -483,18 +577,51 @@ class ProjectUpdater:
             if not tl_exists:
                 raise RuntimeError('SDK 未生成翻译模板目录')
             progress(0.60, '正在解析新翻译模板...')
-            tl_result = await _rie(parse_tl_dir, tl_dir, game_work_dir,
-                                   self.logger)
+            import inspect
+            from services.tl_layer_isolation import review_layer_scope
+
+            def _old_layer_scope():
+                with db._lock:
+                    return review_layer_scope(db._conn)
+
+            old_scope = await _rie(_old_layer_scope)
+            target_lang = old_scope.target_language or 'chinese'
+            if 'target_language' in inspect.signature(parse_tl_dir).parameters:
+                tl_result = await _rie(
+                    partial(parse_tl_dir, tl_dir, game_work_dir, self.logger, target_language=target_lang)
+                )
+            else:
+                tl_result = await _rie(parse_tl_dir, tl_dir, game_work_dir, self.logger)
+            layer_selection = tl_result.get('layer_selection', {})
+            if layer_selection.get('ambiguous'):
+                candidates = '、'.join(layer_selection['candidates'])
+                raise ValueError(f'无法确定新版活动翻译层（{candidates}），更新已停止')
+            if not old_scope.target_language and not old_scope.allow_unlocated:
+                raise ValueError('旧项目的活动翻译层未确定，请先确认翻译层后再更新')
+            active_language = tl_result.get('active_language')
+            if layer_selection and not active_language and (old_dialogues or old_ui):
+                raise ValueError('新版模板中没有可用的活动翻译层，更新已停止')
+            if old_scope.target_language and active_language and active_language != target_lang:
+                raise ValueError(f'新版缺少当前活动翻译层「{target_lang}」，更新已停止')
 
             # 步骤9: 继承合并 + 重建表
             progress(0.70, '正在继承已有翻译...')
-            merged = await _rie(
-                merge_translations, old_dialogues, old_ui, tl_result)
+            merged = await _rie(partial(
+                merge_translations, old_dialogues, old_ui, tl_result,
+                old_layer_languages=old_scope.languages | ({old_scope.target_language} - {''}),
+                allow_unlocated=old_scope.allow_unlocated,
+            ))
             stats = merged['stats']
 
             def _save_merged():
                 dlg_ids = db.replace_dialogues(merged['dialogues'])
                 ui_ids = db.replace_ui_texts(merged['ui_texts'])
+                if hasattr(db, 'save_tl_units') and 'tl_units' in tl_result:
+                    db.save_tl_units(tl_result['tl_units'])
+                    if hasattr(db, 'link_tl_units_to_rows'):
+                        db.link_tl_units_to_rows()
+                if active_language:
+                    db.set_meta('tl_target_language', active_language)
                 # target_index → 新条目 id
                 id_map = {'dialogue': dlg_ids, 'ui': ui_ids}
                 review_rows = []
@@ -508,10 +635,15 @@ class ProjectUpdater:
             await _rie(_save_merged)
 
             # 步骤10: 角色重解析（insert_characters 按变量名合并，
-            # 保留 cn_name/profile；新版删除的角色保留不删）
+            # 保留 cn_name/profile；新版删除的角色保留不删；审查扫描由用户按需触发）
             progress(0.85, '正在更新角色信息...')
-            await _rie(refresh_characters, game_work_dir, db,
-                       merged['dialogues'], True)
+            import inspect as _inspect
+            _rc_fn = (
+                partial(refresh_characters, skip_template_refresh=True)
+                if 'skip_template_refresh' in _inspect.signature(refresh_characters).parameters
+                else refresh_characters
+            )
+            await _rie(_rc_fn, game_work_dir, db, merged['dialogues'], True)
 
             # 步骤11: UI 上下文定位
             progress(0.90, '正在定位字符串上下文...')

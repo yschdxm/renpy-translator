@@ -102,11 +102,148 @@ class CharacterRepo:
                         )
                     )
 
+    @staticmethod
+    def _write_character_name_sources_conn(conn, sources: list[dict], *,
+                                           replace_stale: bool = False,
+                                           now: str = '') -> int:
+        """无提交的事务内角色静态来源写入（供统一准备事务与 save_character_name_sources 共用）。"""
+        from datetime import datetime, timezone
+        ts = now or datetime.now(timezone.utc).isoformat(timespec='seconds')
+        var_to_id = {
+            r['variable']: r['id']
+            for r in conn.execute("SELECT id, variable FROM characters WHERE variable != ''").fetchall()
+        }
+        rows = []
+        seen_vars: set[str] = set()
+        for s in (sources or ()):
+            var = (s.get('variable') or '').strip()
+            if not var:
+                continue
+            seen_vars.add(var)
+            p_state = s.get('player_input_state')
+            if p_state not in ('true', 'false', 'unknown'):
+                p_state = 'true' if s.get('has_player_input') else 'false'
+            p_comp = s.get('parse_completeness') or 'complete'
+            if p_comp not in ('complete', 'partial', 'missing'):
+                p_comp = 'complete'
+            rows.append((
+                var,
+                int(var_to_id.get(var, s.get('character_id', 0) or 0)),
+                s.get('def_file', ''),
+                int(s.get('def_line', 0) or 0),
+                s.get('name_kind', ''),
+                s.get('name_source_var', ''),
+                s.get('kind_ref', ''),
+                json.dumps(s.get('candidates') or [], ensure_ascii=False),
+                1 if s.get('has_hidden_state') else 0,
+                1 if (s.get('has_player_input') or p_state == 'true') else 0,
+                p_comp,
+                p_state,
+                1 if s.get('scope_conflict') else 0,
+                s.get('conflict_reason', ''),
+                ts,
+            ))
+        if rows:
+            conn.executemany(
+                """INSERT OR REPLACE INTO character_name_sources
+                   (variable, character_id, def_file, def_line, name_kind,
+                    name_source_var, kind_ref, candidates_json,
+                    has_hidden_state, has_player_input,
+                    parse_completeness, player_input_state,
+                    scope_conflict, conflict_reason, updated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                rows,
+            )
+        if replace_stale:
+            existing_vars = [
+                r[0] for r in conn.execute("SELECT variable FROM character_name_sources").fetchall()
+            ]
+            stale = [(v,) for v in existing_vars if v not in seen_vars]
+            if stale:
+                conn.executemany("DELETE FROM character_name_sources WHERE variable=?", stale)
+        return len(rows)
+
+    @_auto_reconnect
+    def save_character_name_sources(self, sources: list[dict], *,
+                                    replace_stale: bool = False):
+        """保存角色静态定义与动态名变量引用来源（刷新角色时同步，不覆盖人工策略）。"""
+        with self._transaction():
+            self._write_character_name_sources_conn(
+                self._conn, sources, replace_stale=replace_stale,
+            )
+            if hasattr(self, '_templates'):
+                self._templates = None
+
+    @_auto_reconnect
+    def get_character_name_sources(self) -> dict[str, dict]:
+        """读取所有角色的动态引用与定义来源（按 variable 键索引）。"""
+        try:
+            rows = self._conn.execute("SELECT * FROM character_name_sources").fetchall()
+        except sqlite3.OperationalError:
+            return {}
+        out: dict[str, dict] = {}
+        for r in rows:
+            keys = r.keys()
+            try:
+                cands = json.loads(r['candidates_json'] or '[]')
+            except (TypeError, ValueError):
+                cands = []
+            has_pi = bool(r['has_player_input'])
+            p_state = (r['player_input_state'] if 'player_input_state' in keys else '') or ('true' if has_pi else 'unknown')
+            p_comp = (r['parse_completeness'] if 'parse_completeness' in keys else '') or 'complete'
+            scope_conflict = bool(r['scope_conflict']) if 'scope_conflict' in keys else False
+            conflict_reason = (r['conflict_reason'] if 'conflict_reason' in keys else '') or ''
+            out[r['variable']] = {
+                'variable': r['variable'],
+                'character_id': int(r['character_id'] or 0),
+                'def_file': r['def_file'] or '',
+                'def_line': int(r['def_line'] or 0),
+                'name_kind': r['name_kind'] or '',
+                'name_source_var': r['name_source_var'] or '',
+                'kind_ref': r['kind_ref'] or '',
+                'candidates': cands if isinstance(cands, list) else [],
+                'has_hidden_state': bool(r['has_hidden_state']),
+                'has_player_input': has_pi or p_state == 'true',
+                'player_input_state': p_state,
+                'parse_completeness': p_comp,
+                'scope_conflict': scope_conflict,
+                'conflict_reason': conflict_reason,
+            }
+        return out
+
     @_auto_reconnect
     def get_characters(self) -> list[dict]:
-        """获取所有角色"""
+        """获取所有角色（自动附加静态解析的动态引用来源元数据）"""
         rows = self._conn.execute("SELECT * FROM characters ORDER BY id").fetchall()
-        return [self._row_to_character_dict(r) for r in rows]
+        sources = self.get_character_name_sources()
+        out = []
+        for r in rows:
+            d = self._row_to_character_dict(r)
+            src = sources.get(d['variable']) if d['variable'] else None
+            if src:
+                d['dynamic_source_var'] = src['name_source_var']
+                d['name_candidates'] = src['candidates']
+                d['has_hidden_state'] = src['has_hidden_state']
+                d['has_player_input'] = src['has_player_input']
+                d['player_input_state'] = src['player_input_state']
+                d['parse_completeness'] = src['parse_completeness']
+                d['scope_conflict'] = src['scope_conflict']
+                d['conflict_reason'] = src['conflict_reason']
+                d['def_file'] = src['def_file']
+                d['def_line'] = src['def_line']
+            else:
+                d['dynamic_source_var'] = ''
+                d['name_candidates'] = []
+                d['has_hidden_state'] = False
+                d['has_player_input'] = False
+                d['player_input_state'] = 'unknown'
+                d['parse_completeness'] = 'missing'
+                d['scope_conflict'] = False
+                d['conflict_reason'] = ''
+                d['def_file'] = ''
+                d['def_line'] = 0
+            out.append(d)
+        return out
 
     @_auto_reconnect
     def get_character_by_name(self, display_name: str) -> Optional[dict]:

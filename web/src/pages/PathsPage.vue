@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 路径配置页：Ren'Py SDK + 数据目录 */
 import { onMounted, ref } from 'vue'
 import {
-  NButton, NCard, NInput, NInputGroup, NModal, NPopconfirm, NSpace, NSpin,
+  NButton, NCard, NInput, NInputGroup, NModal, NSpace, NSpin,
   NTag, NText, useMessage,
 } from 'naive-ui'
 import { CloudDownloadOutline, FolderOpenOutline, RefreshOutline } from '@vicons/ionicons5'
@@ -145,14 +146,14 @@ usePageScroll(refresh)
           <n-button v-if="guiMode" size="small"
                     :render-icon="renderIcon(FolderOpenOutline)"
                     @click="browseDataDir">浏览</n-button>
-          <n-popconfirm @positive-click="migrateDataDir">
+          <PersistentConfirm @positive-click="migrateDataDir">
             <template #trigger>
               <n-button size="small" type="warning" :disabled="migrating">
                 迁移并切换
               </n-button>
             </template>
             将把 {{ dataDir }} 的全部数据迁移到 {{ newDataDir }}，确定？
-          </n-popconfirm>
+          </PersistentConfirm>
         </n-input-group>
       </n-space>
     </n-card>

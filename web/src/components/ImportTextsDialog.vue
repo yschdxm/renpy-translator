@@ -109,7 +109,7 @@ async function submit() {
 
 <template>
   <n-modal :show="show" preset="card" title="导入翻译文本" style="width: min(640px, 96vw)"
-           :mask-closable="!importing" :closable="!importing" :close-on-esc="!importing"
+           :mask-closable="false" :closable="!importing" :close-on-esc="!importing"
            @update:show="emit('update:show', $event)">
     <div class="modal-scroll">
       <n-space vertical size="medium">

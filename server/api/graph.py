@@ -241,7 +241,8 @@ async def start_relations_build(state, engine_render: bool = False):
         def _build():
             from services.relation_graph import build_relations as _b
             return _b(state.db, translator, state.current_project,
-                      progress=job.emit_progress,
+                      progress=(lambda v, t: job.emit_progress(v * .89, t if v < 1 else '关系数据已保存'))
+                      if engine_render else job.emit_progress,
                       cancel_event=job.cancel_event)
         result = await state.run_sync(_build)
         job.check_cancelled()

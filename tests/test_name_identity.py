@@ -341,7 +341,7 @@ def test_r3_p3_1_identity_group_policy_consistency_sync_and_pause(tmp_path):
         apply_policy_changes(db, [{'op': 'set_identity_group', 'primary_id': 1, 'member_ids': [1, 2]}], pv_grp['digest'])
 
         pv_rev = preview_policy_changes(db, [{'op': 'set_policy', 'character_id': 2, 'mode': 'review'}])
-        assert '统一设为逐处判断' in pv_rev['summary']
+        assert '统一设为逐句确认' in pv_rev['summary']
         apply_policy_changes(db, [{'op': 'set_policy', 'character_id': 2, 'mode': 'review'}], pv_rev['digest'])
         assert db.name_templates().policy_modes == {'1': 'review', '2': 'review'}
         assert db.name_templates().source('I met Lake.') == ''

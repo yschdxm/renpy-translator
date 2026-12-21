@@ -47,6 +47,9 @@ interface NameRow {
   analyzed: boolean
   /** dynamic=True（或由 kind 继承）：说话人名由运行时变量决定，导出不会汉化 */
   is_dynamic: boolean
+  dynamic_source_var?: string
+  has_hidden_state?: boolean
+  has_player_input?: boolean
   /** 同一名字变量的其他取值（Spencer / Apollo / Solomon） */
   aliases: string[]
   policy_mode?: 'auto' | 'speaker_only' | 'proper' | 'review'
@@ -58,6 +61,10 @@ interface NameRow {
 
 const rows = ref<NameRow[]>([])
 const stats = ref({ total: 0, translated: 0, analyzed: 0 })
+const reviewSummary = ref<{
+  occurrence_check: number; role_issues: number; role_affected_rows: number
+  scanned: boolean; preparing: boolean; stale: boolean
+} | null>(null)
 const loading = ref(false)
 const processing = ref<Set<string>>(new Set())
 const exportVisible = ref(false)
@@ -73,12 +80,31 @@ const rowKey = (r: NameRow) => String(r.id)
 
 async function load() {
   loading.value = true
+  const projAtStart = session.currentProject
   try {
-    const data = await api.get<{
-      rows: NameRow[]; total: number; translated: number; analyzed: number
-    }>('/api/current/names')
+    const [data, rSummary] = await Promise.all([
+      api.get<{
+        rows: NameRow[]; total: number; translated: number; analyzed: number
+      }>('/api/current/names'),
+      api.get<{
+        occurrence_check?: number; count?: number; role_issues?: number; role_affected_rows?: number; role_check?: number
+        scanned?: boolean; preparing?: boolean; stale?: boolean
+      }>('/api/current/names/review/count').catch(() => null),
+    ])
+    if (session.currentProject !== projAtStart) return
     rows.value = data.rows
     stats.value = { total: data.total, translated: data.translated, analyzed: data.analyzed }
+    reviewSummary.value = null
+    if (rSummary) {
+      reviewSummary.value = {
+        occurrence_check: rSummary.occurrence_check ?? rSummary.count ?? 0,
+        role_issues: rSummary.role_issues ?? 0,
+        role_affected_rows: rSummary.role_affected_rows ?? rSummary.role_check ?? 0,
+        scanned: rSummary.scanned !== false,
+        preparing: Boolean(rSummary.preparing),
+        stale: Boolean(rSummary.stale),
+      }
+    }
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -142,6 +168,7 @@ async function askGroupAction(row: NameRow, label: string): Promise<{ action: 's
         if (!settled) { settled = true; resolve(v) }
       }
       dialog.warning({
+        maskClosable: false,
         title: `同名组内${label}`,
         content: `该角色属于已确认同名组（成员：${memberDesc}；共涉及 ${info.affected_rows} 行模板）。请选择同步更新全部成员，或先解组后仅修改当前角色。`,
         positiveText: '同步全部成员',
@@ -368,6 +395,7 @@ function onMoreMenu(key: string) {
     const enabled = key !== 'disableAll'
     const missing = key === 'keepMissing'
     dialog.warning({
+      maskClosable: false,
       title: missing ? '仅未翻译角色开启保留原名' : enabled ? '全部开启保留原名' : '全部关闭保留原名',
       content: '保留已填写的中文名。已关联的对话和字符串会随开关切换。旧项目可在“人名关联审查”中确认关联。',
       positiveText: '确认',
@@ -433,11 +461,25 @@ const columns: DataTableColumns<NameRow> = [
       if (r.is_dynamic) {
         children.push(h(NTag, {
           size: 'small', type: 'info', style: 'margin-left: 6px',
-          title: '名字由运行时变量决定，导出时说话人名保持原名',
-        }, () => '动态名'))
+          title: r.dynamic_source_var
+            ? `名字由运行时变量 ${r.dynamic_source_var} 决定，导出时说话人名保持原名`
+            : '名字由运行时变量决定，导出时说话人名保持原名',
+        }, () => r.dynamic_source_var ? `动态名 · ${r.dynamic_source_var}` : '动态名'))
+      }
+      if (r.has_hidden_state) {
+        children.push(h(NTag, {
+          size: 'small', type: 'default', style: 'margin-left: 4px',
+          title: '该角色在脚本中存在 ??? 等隐藏姓名阶段',
+        }, () => '含隐藏态'))
+      }
+      if (r.has_player_input) {
+        children.push(h(NTag, {
+          size: 'small', type: 'warning', style: 'margin-left: 4px',
+          title: '该动态变量可能允许玩家自定义输入，正文拼写保持待定',
+        }, () => '玩家可改名'))
       }
       if (r.policy_mode && r.policy_mode !== 'auto') {
-        const pmLabel = r.policy_mode === 'speaker_only' ? '仅说话人' : r.policy_mode === 'proper' ? '明确人名' : '逐处判断'
+        const pmLabel = r.policy_mode === 'speaker_only' ? '正文不关联' : r.policy_mode === 'proper' ? '优先按人名识别' : '逐句确认'
         children.push(h(NTag, {
           size: 'small', type: r.policy_mode === 'speaker_only' ? 'default' : 'success',
           style: 'margin-left: 6px',
@@ -567,6 +609,15 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
         </template>
         <template #meta>
           {{ stats.total }} 人名，已处理 {{ stats.translated }}，分析 {{ stats.analyzed }}
+          <template v-if="reviewSummary">
+            <template v-if="reviewSummary.preparing"> · 人名关联扫描中…</template>
+            <template v-else-if="!reviewSummary.scanned"> · 人名关联未扫描</template>
+            <template v-else-if="reviewSummary.stale"> · 人名关联结果待更新</template>
+            <template v-else>
+              <template v-if="reviewSummary.role_issues"> · 角色与称呼 {{ reviewSummary.role_issues }} 组</template>
+              · 需要判断 {{ reviewSummary.occurrence_check }} 条
+            </template>
+          </template>
         </template>
       </page-toolbar>
     </template>
@@ -610,7 +661,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       :render-empty="() => h(NEmpty, { description: '暂无人名' })"
     />
 
-    <n-modal :show="!!preview" preset="card" title="转换旧版保留原名"
+    <n-modal :mask-closable="false" :show="!!preview" preset="card" title="转换旧版保留原名"
              style="width: min(740px, 96vw)" @update:show="v => { if (!v) preview = null }">
       <div v-if="preview" class="modal-scroll">
         <p>可关联 {{ preview.count }} 条，跳过 {{ preview.skipped }} 条无法确认的候选。保留原始文本和已有中文名。</p>
@@ -634,7 +685,8 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       </div>
     </n-modal>
 
-    <name-review-dialog v-if="reviewVisible" :characters="rows" :initial-check="initialCheck" :initial-conflict="initialConflict" :initial-view="initialView" @close="reviewVisible = false; initialCheck = initialConflict = false; initialView = ''" @changed="onImported" />
+    <name-review-dialog v-if="reviewVisible" :characters="rows" :initial-check="initialCheck" :initial-conflict="initialConflict" :initial-view="initialView" @close="reviewVisible = false; initialCheck = initialConflict = false; initialView = ''; load()" @changed="onImported"
+      @open-candidates="router.push({ path: '/glossary', query: { source: 'candidate' } })" />
 
     <!-- 导出翻译文本对话框 -->
     <export-texts-dialog v-model:show="exportVisible" :preset-types="['names']" />
@@ -645,7 +697,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       v-model:show="crossImportVisible" :preset-types="['names']" @imported="onImported"
     />
 
-    <n-modal v-model:show="profileVisible" preset="card"
+    <n-modal :mask-closable="false" v-model:show="profileVisible" preset="card"
              :title="`${profileName} - 人物特征`" style="width: min(640px, 96vw)">
       <div class="modal-scroll">
         <div v-for="(value, key) in profileData" :key="key" style="margin-bottom: 10px">

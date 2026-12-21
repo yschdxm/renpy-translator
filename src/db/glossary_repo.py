@@ -28,30 +28,31 @@ class GlossaryRepo:
 
     @_auto_reconnect
     def get_glossary_rows(self) -> list[dict]:
-        """全量术语完整行（en/cn/类型/来源），翻译文本导出用"""
+        """全量术语完整行（en/cn/类型/来源/语言作用域），翻译文本导出用"""
         rows = self._conn.execute(
-            "SELECT en_term, cn_term, term_type, source "
+            "SELECT en_term, cn_term, term_type, source, source_lang "
             "FROM glossary ORDER BY en_term"
         ).fetchall()
         return [dict(r) for r in rows]
 
     @_auto_reconnect
     def add_glossary_term(self, en: str, cn: str, term_type: str = 'other',
-                           source: str = 'manual', user_confirmed: bool | None = None):
+                           source: str = 'manual', user_confirmed: bool | None = None,
+                           source_lang: str = ''):
         """添加或更新术语；手工新增默认 user_confirmed=1，编辑已有 AI 术语时保留原 source 并标记 user_confirmed=1。"""
         from datetime import datetime
         confirmed = 1 if (user_confirmed if user_confirmed is not None else source == 'manual') else 0
         self._conn.execute(
             """INSERT OR REPLACE INTO glossary
-               (en_term, cn_term, term_type, source, created_at, user_confirmed)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (en, cn, term_type, source, datetime.now().isoformat(), confirmed)
+               (en_term, cn_term, term_type, source, created_at, user_confirmed, source_lang)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (en, cn, term_type, source, datetime.now().isoformat(), confirmed, (source_lang or '').strip())
         )
         self._conn.commit()
 
     @_auto_reconnect
-    def add_glossary_batch(self, terms: list[dict]):
-        """批量添加术语（去重，不覆盖已有）"""
+    def add_glossary_batch(self, terms: list[dict], *, default_source_lang: str = ''):
+        """批量添加术语（去重，不覆盖已有，保留语言作用域）"""
         from datetime import datetime
         now = datetime.now().isoformat()
         with self._transaction():
@@ -67,12 +68,13 @@ class GlossaryRepo:
                 ).fetchone()
                 if existing:
                     continue
+                slang = (t.get("source_lang") or default_source_lang or "").strip()
                 self._conn.execute(
                     """INSERT OR REPLACE INTO glossary
-                       (en_term, cn_term, term_type, source, created_at)
-                       VALUES (?, ?, ?, ?, ?)""",
+                       (en_term, cn_term, term_type, source, created_at, source_lang)
+                       VALUES (?, ?, ?, ?, ?, ?)""",
                     (en, cn, t.get("term_type", "other"),
-                     t.get("source", "auto"), now)
+                     t.get("source", "auto"), now, slang)
                 )
 
     @_auto_reconnect
@@ -114,7 +116,9 @@ class GlossaryRepo:
                 "(LOWER(en_term) LIKE LOWER(?) OR LOWER(cn_term) LIKE LOWER(?))")
             params.extend([f"%{search}%", f"%{search}%"])
 
-        if source:
+        if source == 'candidate':
+            where_clauses.append("source='discovery' AND TRIM(COALESCE(cn_term,''))=''")
+        elif source:
             where_clauses.append("source=?")
             params.append(source)
 
@@ -131,7 +135,7 @@ class GlossaryRepo:
 
         offset = page * size
         rows = self._conn.execute(
-            f"SELECT en_term, cn_term, term_type, source, created_at, user_confirmed "
+            f"SELECT en_term, cn_term, term_type, source, created_at, user_confirmed, source_lang "
             f"FROM glossary{where_sql} ORDER BY {sort_col} {order} LIMIT ? OFFSET ?",
             params + [size, offset]
         ).fetchall()
@@ -141,7 +145,7 @@ class GlossaryRepo:
     def get_glossary_term(self, en_term: str) -> dict | None:
         """按主键取单条术语（编辑时用于保留原 source）"""
         row = self._conn.execute(
-            "SELECT en_term, cn_term, term_type, source, created_at, user_confirmed "
+            "SELECT en_term, cn_term, term_type, source, created_at, user_confirmed, source_lang "
             "FROM glossary WHERE en_term=?",
             (en_term,)
         ).fetchone()
@@ -155,9 +159,9 @@ class GlossaryRepo:
         self._conn.commit()
 
     def get_glossary_rows_for_prompt(self) -> list[dict]:
-        """全量术语行（rowid 序，与缓存前缀契约一致）：en/cn/type/source/user_confirmed"""
+        """全量术语行（rowid 序，与缓存前缀契约一致）：en/cn/type/source/user_confirmed/source_lang"""
         rows = self._conn.execute(
-            "SELECT en_term, cn_term, term_type, source, user_confirmed FROM glossary "
+            "SELECT en_term, cn_term, term_type, source, user_confirmed, source_lang FROM glossary "
             "WHERE cn_term != '' AND cn_term IS NOT NULL ORDER BY rowid"
         ).fetchall()
         return [dict(r) for r in rows]

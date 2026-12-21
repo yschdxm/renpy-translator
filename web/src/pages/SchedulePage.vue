@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 定时任务：倒计时 / 时间点 / 时间段（循环独立设置），指定项目独立执行 */
 import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref } from 'vue'
 import {
   NButton, NCheckbox, NDataTable, NDatePicker, NDivider, NEmpty, NInput,
-  NInputNumber, NModal, NPopconfirm, NRadioButton, NRadioGroup, NSelect,
+  NInputNumber, NModal, NRadioButton, NRadioGroup, NSelect,
   NSpace, NSwitch, NText, NTimePicker, useMessage,
 } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
@@ -309,7 +310,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
                    onClick: () => runNow(t) }, () => '立即执行'),
       h(NButton, { size: 'tiny', quaternary: true,
                    onClick: () => openEdit(t) }, () => '编辑'),
-      h(NPopconfirm, { onPositiveClick: () => removeTask(t) }, {
+      h(PersistentConfirm, { onPositiveClick: () => removeTask(t) }, {
         trigger: () => h(NButton, { size: 'tiny', type: 'error', quaternary: true }, () => '删除'),
         default: () => '确定删除该定时任务？',
       }),
@@ -340,7 +341,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
                   :row-key="(r: SchedTask) => r.id"
                   :render-empty="() => h(NEmpty, { description: '还没有定时任务' })" />
 
-    <n-modal v-model:show="formVisible" preset="card"
+    <n-modal :mask-closable="false" v-model:show="formVisible" preset="card"
              :title="editingId ? '编辑定时任务' : '新建定时任务'"
              style="width: min(560px, 96vw)">
       <n-space vertical size="small">

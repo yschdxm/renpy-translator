@@ -41,7 +41,7 @@ function onClose() {
       </n-space>
 
       <progress-line :value="task.pct" :processing="running"
-                     :status="running ? 'default' : 'error'" />
+                     :status="running ? 'default' : task.status === 'cancelled' ? 'warning' : 'error'" />
 
       <n-alert v-if="!running && task.error" type="warning" title="上传未完成">
         {{ task.error }}

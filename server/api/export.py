@@ -22,10 +22,13 @@ async def export_info(state: AppState = Depends(require_project)):
     n = await state.db_call(state.db.get_char_dict_count)
     total = d['total'] + u['total'] + n['total']
     translated = d['translated'] + u['translated'] + n['translated']
-    # 标记校验前置：这些译文导出时会被闸门拦截保留英文，提前列出让用户修订
-    markup_issues = await state.db_call(scan_markup_issues, state.db)
-    # 同名冲突前置：术语表/人名表与已译条目同名异值，导出以条目译文为准
-    override_conflicts = await state.db_call(scan_override_conflicts, state.db)
+    # 标记校验前置与同名冲突前置均为只读扫描，放 run_sync 执行（内部 DB 查询自带 db._lock），
+    # 避免持有全局 db_lock 阻塞 /api/session、/api/current/names 等高频页面读取
+    markup_issues = await state.run_sync(scan_markup_issues, state.db)
+    override_conflicts = await state.run_sync(scan_override_conflicts, state.db)
+    layer_summary = await state.run_sync(
+        lambda: state.db.get_tl_layer_summary() if hasattr(state.db, 'get_tl_layer_summary') else {}
+    )
     project_dir = state.project_manager.project_dir(state.current_project)
     # 旧项目前置提示：有反编译脚本却没有原始字节码备份——导出包只能带
     # SDK 重编的字节码（任务日志里同样会提示）
@@ -36,9 +39,10 @@ async def export_info(state: AppState = Depends(require_project)):
     return {
         'dialogue': d, 'ui': u, 'names': n,
         'total': total, 'translated': translated,
-        'percent': round(translated / total * 100, 1) if total else 0,
+        'percent': (100 if translated >= total else min(99.9, round(translated / total * 100, 1))) if total else 0,
         'markup_issues': markup_issues,
         'override_conflicts': override_conflicts,
+        'layer_summary': layer_summary,
         'legacy_no_backup': legacy_no_backup,
         # 导出产物只有 exports/{项目名}/{项目名}-translated.zip
         'exports_dir': str(_exports_dir(state, state.current_project)),
@@ -153,13 +157,13 @@ async def start_export_game(state, include_shell: bool = True,
             with tempfile.TemporaryDirectory(prefix='export-') as tmp:
                 work_dir = Path(tmp) / 'out'
 
-                def _export():
+                def _export(start=.01, end=.75):
                     # 取消时 exporter 抛 ExportCancelled（cancel_event 已置位），
                     # 由 registry 统一归一化为 cancelled
                     return exporter.export(
                         state.current_project,
                         log=lambda msg: job.emit_log(msg),
-                        progress=lambda v, t: job.emit_progress(v, t),
+                        progress=lambda v, t: job.emit_progress(start + v * (end - start), t),
                         export_dir=work_dir,
                         cancel_event=job.cancel_event,
                         language_switch=language_switch,
@@ -176,6 +180,7 @@ async def start_export_game(state, include_shell: bool = True,
                                       sdk_path, state.logger, exporter)
                 for attempt in range(1, 3):
                     job.check_cancelled()
+                    job.emit_progress(.75 if attempt == 1 else .88, '正在校验导出结果…')
                     status = await healer.validate_and_heal(
                         work_dir, log=job.emit_log,
                         cancel_check=job.check_cancelled,
@@ -184,7 +189,7 @@ async def start_export_game(state, include_shell: bool = True,
                         break
                     if status == 'reexport' and attempt < 2:
                         job.emit_log('译文自动修复后需要重新导出，正在重新组装')
-                        result = await state.run_sync(_export)
+                        result = await state.run_sync(lambda: _export(.78, .88))
                         job.check_cancelled()
                         if not result['success']:
                             raise RuntimeError(result['message'])
@@ -197,6 +202,7 @@ async def start_export_game(state, include_shell: bool = True,
                 # 字节码的 SDK 旧），随后还原游戏原始 .rpyc。两者任一失败则
                 # 任务失败，不产出 zip——绝不能让 SDK 重编的字节码、反编译
                 # 源码或旁路备份文件进包
+                job.emit_progress(.90, '正在还原游戏原始文件…')
                 await state.run_sync(exporter.drop_decompiled_sources,
                                      work_dir, job.emit_log)
                 decompiled = await state.db_call(
@@ -212,6 +218,7 @@ async def start_export_game(state, include_shell: bool = True,
                 pack_root = work_dir
                 shell_src = project_dir / 'app-shell'
                 if include_shell and shell_src.exists():
+                    job.emit_progress(.92, '正在组装应用壳…')
                     from services.game_export import assemble_app_shell
 
                     def _assemble():
@@ -230,7 +237,7 @@ async def start_export_game(state, include_shell: bool = True,
                     zip_directory(
                         pack_root, zip_path,
                         progress=lambda v, t: job.emit_progress(
-                            0.95 + v * 0.05, t),
+                            0.94 + v * 0.05, t),
                         cancel_event=job.cancel_event)
 
                 await state.run_sync(_zip)

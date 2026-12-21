@@ -1,17 +1,36 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { NAlert, NButton, NCheckbox, NIcon, NInput, NInputNumber, NModal, NPagination,
-  NSelect, NSpace, NTag, NText, useDialog, useMessage } from 'naive-ui'
+import { NAlert, NButton, NCheckbox, NIcon, NInput, NModal, NPagination,
+  NSelect, NSpace, NSpin, NTag, NText, useDialog, useMessage } from 'naive-ui'
 import { ArrowForwardOutline, CheckmarkOutline, LinkOutline, RefreshOutline, SearchOutline,
   OptionsOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { useJobTask } from '../composables/useJobTask'
+import NameAdvice from './NameAdvice.vue'
 import ReviewAI from './ReviewAI.vue'
+import NameDecisionHistory from './NameDecisionHistory.vue'
+import NameHighlight from './NameHighlight.vue'
+import NameReviewPositionEditor from './NameReviewPositionEditor.vue'
+import NameRolePolicyWorkspace from './NameRolePolicyWorkspace.vue'
 import { useSessionStore } from '../stores/session'
+import './nameReview.css'
+import LiveActivityLine from './LiveActivityLine.vue'
+import ProgressLine from './ProgressLine.vue'
+import {
+  buildContextHighlights,
+  buildDiscoverySpans,
+  buildRowHighlights,
+  legacyDiscoverySpans,
+  type HighlightSegment,
+  type HighlightSpan,
+  type HighlightablePosition,
+  type UnknownSpan,
+} from '../lib/nameHighlights'
+import { type NameReviewLink as Link, type NameReviewPosition } from '../lib/nameReviewPositions'
 
-interface Link { id: number; source: string; source_n: number; target: string; target_n: number }
 interface ExcludedSpan { start: number; end: number; text: string; source_n: number; reason_code: string; rule_detail: string }
 interface Entry {
+  discovery?: DiscoveryAction
   source_parts?: {text:string; marked:boolean}[]
   target_parts?: {text:string; marked:boolean}[]
   key: string; fingerprint: string; kind: string; file: string; line: number
@@ -19,13 +38,18 @@ interface Entry {
   status: string; confidence: string; reason: string; name?: string; proposed?: Record<number, string>
   bound?: number[]; candidates: number[]; links: Link[]; context: string[]; hits: string[]; linked: boolean
   reason_codes?: string[]; action_scope?: string; discovery_refs?: string[]
+  unknown_spans?: UnknownSpan[]
   excluded_spans?: ExcludedSpan[]
+  positions?: HighlightablePosition[]
+  invalid_binding?: boolean
+  is_translated?: boolean
+  source_lang?: string; lang_source?: string; tl_language?: string
 }
 interface RoleSample { key: string; kind: string; original: string; raw: string; speaker: string; file: string; line: number }
 interface RoleItem {
   id: number; variable: string; display_name: string; cn_name: string; keep_original: boolean
-  effective_name: string; is_dynamic: boolean; aliases: string[]; lines_count: number
-  is_anonymous: boolean; mention_rows: number
+  effective_name: string; is_dynamic: boolean; dynamic_source_var?: string; aliases: string[]; lines_count: number
+  is_anonymous: boolean; mention_rows: number; pending_rows?: number
   case_counts: { exact: number; lower: number; upper: number; other: number }
   samples: RoleSample[]; spoken_samples: string[]
   policy_mode: 'auto' | 'speaker_only' | 'proper' | 'review'
@@ -34,37 +58,57 @@ interface RoleItem {
   identity_paused: boolean; identity_paused_reason: string
   suggested_mode: string; suggest_reason: string
 }
+interface SharedDynamicGroup {
+  source_var: string; display_name: string; pending?: boolean; status: 'confirmed' | 'blocked' | 'suggested'
+  primary_id: number; can_confirm_spelling: boolean; block_reasons: string[]
+  has_hidden_state: boolean; has_player_input: boolean
+  impact_rows: number; pending_rows?: number; samples: RoleSample[]
+  members: { id: number; variable: string; display_name: string; cn_name: string; lines_count: number; def_file: string; def_line: number }[]
+}
 interface DuplicateGroup {
-  display_name: string; status: 'grouped' | 'paused' | 'distinct' | 'suggested'
+  display_name: string; pending?: boolean; status: 'grouped' | 'paused' | 'distinct' | 'suggested'
   primary_id: number | null; can_group: boolean; block_reasons: string[]
-  impact_rows: number; samples: RoleSample[]
+  impact_rows: number; pending_rows?: number; samples: RoleSample[]
   members: {
     id: number; variable: string; display_name: string; cn_name: string
     keep_original: boolean; effective_name: string; is_dynamic: boolean
     aliases: string[]; lines_count: number; policy_mode: string; spoken_samples: string[]
   }[]
 }
+interface ReadinessInfo {
+  status: string; persisted_status?: string; preparing: boolean; stale: boolean
+  needs_prepare?: boolean; job_id?: string; generation: number; scanned?: boolean
+  last_success_generation?: number; last_success_at?: string; last_error?: string
+  issues?: { code: string; message: string }[]
+}
 interface RoleReport {
-  revision: number; ruleset: 'v2' | 'legacy'; role_issues_count: number
+  revision: number
+  project_language?: string; role_issues_count: number
   speaker_suggestions: RoleItem[]; duplicate_groups: DuplicateGroup[]
+  shared_dynamic_groups?: SharedDynamicGroup[]
   paused_alerts: { kind: string; message: string; character_id?: number; primary_id?: number }[]
   roles: RoleItem[]
   history: { id: number; revision: number; action: string; summary: string; created_at: string }[]
 }
-interface PolicyPreview {
-  revision: number; summary: string; conflicts: string[]; can_apply: boolean; digest: string
-  history_id?: number
-  impact: {
-    affected_rows: number; source_refreshed: number; historical_bound_count: number
-    historical_bound_warnings: { key: string; original: string; raw: string; note: string }[]
-    samples: { key: string; original: string; before_source: string; after_source: string; before_unresolved: number; after_unresolved: number }[]
-  }
+interface LanguageSettings {
+  mode: 'auto' | 'locked' | 'und'
+  project_language: string
+  tl_target_language: string
+  detected: { summary: string; project: { language: string; confidence: string } }
+  supported_languages: { code: string; name_zh: string; support_tier: string }[]
 }
 interface DiscoveryItem {
   word: string; norm: string; variants: string[]; count: number; row_count: number
-  speakers: Record<string, number>; files: string[]; samples: RoleSample[]; row_keys: string[]
+  speakers: Record<string, number>; row_keys: string[]
+  samples?: { key: string; kind: string; original: string; raw: string; speaker: string; file: string; line: number; spans?: UnknownSpan[] }[]
+}
+interface DiscoveryAction {
+  id?: number; word: string; norm_word: string; updated_at: string
+  kind?: 'add' | 'dismiss' | 'to-glossary'; created?: boolean
 }
 interface DiscoverySummary {
+  compact?: boolean
+  sentences: Record<string, { original: string; kind: string; speaker: string; hits: Record<string, number>; spans?: UnknownSpan[] }>
   word_count: number; row_count: number; items: DiscoveryItem[]
   dismissed: { norm_word: string; word: string; updated_at: string }[]
 }
@@ -75,68 +119,215 @@ const props = defineProps<{
   initialView?: '' | 'roles' | 'discovery'
   characters: { id: number; original: string; variable: string; translated: string; keep_original: boolean }[]
 }>()
-const emit = defineEmits<{ close: []; changed: [] }>()
+const emit = defineEmits<{ close: []; changed: []; openCandidates: [] }>()
 const dialog = useDialog()
 const message = useMessage()
 const session = useSessionStore()
-const { runJob, isRunning } = useJobTask()
+const { runJob, isRunning, activeJob, showProgress } = useJobTask()
 
 const tabs = [
   { key: 'ready', title: '可直接关联', hint: '翻译时自动使用，确认可固定。核对右侧预览，确认后名字会随人名表和原名开关变化。' },
-  { key: 'check', title: '需要判断', hint: '指定这句话中的角色和译名，或选择忽略。可先在“角色策略”处理通用标签和重名，再对剩余歧义请 AI 建议。' },
+  { key: 'check', title: '需要判断', hint: '核对原文中提到的人物及其译名。相同称呼反复出现时，可先到“角色与称呼”统一设置。' },
   { key: 'conflict', title: '存在冲突', hint: '疑似错译或关联失效，请核对原文、现有译文及角色。' },
   { key: 'ignore', title: '建议忽略', hint: 'AI 高置信判断为普通词、代词或省略。确认忽略后可在已处理中撤销。' },
-  { key: 'more', title: '其他线索', hint: '包含规则已排除的普通词/仅说话人句及无已知人名的行，无需逐条处理；未收录专名请在“疑似新名”按词查看。' },
-  { key: 'done', title: '已处理', hint: '可跨页勾选并撤销处理。已关联项解除关联，已忽略项恢复忽略前的状态。' },
+  { key: 'more', title: '其他线索', hint: '包含规则已排除的普通词、设置为正文不关联的名称，以及未发现人名的句子。未收录的名称可在“疑似新名”中查看。' },
+  { key: 'done', title: '已处理', hint: '疑似新名、已关联和已忽略的文本都在这里。名称可逐项撤销，文本可跨页批量撤销。' },
 ] as const
 type Tab = typeof tabs[number]['key']
 type Choice = Pick<Entry, 'key' | 'fingerprint' | 'links' | 'proposed' | 'linked' | 'status'>
 interface Result {
+  selectable_total?: number
   chosen: Choice[]
   rows: Entry[]; total: number; page: number; tab: Tab; counts: Record<Tab, number>
+  buckets?: Record<string, number>; occurrence_check?: number; role_check?: number
+  role_issues?: number | null; discovery_words?: number | null
   reason_counts?: Record<string, number>; policy_revision?: number
   proposed: Record<number, string>; digest: string; ai_count: number; smart_count: number
+  readiness?: ReadinessInfo; preparing?: boolean; stale?: boolean; job_id?: string; generation?: number
 }
 const scopes = [
   { value: 0, label: '已译文本 · 人名候选' }, { value: 1, label: '含待翻译 · 人名候选' },
   { value: 2, label: '已译文本 · 全量' }, { value: 3, label: '全部文本（含待翻译）' },
 ]
 const labels: Record<string, string> = {
-  rule: '规则匹配', partial: '部分匹配', uncertain: '待核对', unknown: '未匹配',
+  discovery: '疑似新名处理', rule: '规则匹配', partial: '部分匹配', uncertain: '待核对', unknown: '未匹配',
   linked: '已关联', bind: 'AI 建议', ordinary: '普通词', omit: '代词或省略',
   wrong: '疑似错译', missing: '未收录角色', approved: '已确认', ignored: '已忽略',
 }
 const reasonLabels: Record<string, string> = {
+  legacy_coverage: '旧关联覆盖不全', position_pending: '位置待核对',
   invalid_binding: '关联失效', duplicate_name: '重名未分组', duplicate_name_distinct: '重名不同人',
-  name_collision: '名称碰撞', speaker_label_candidate: '疑似仅说话人', ambiguous_word: '普通词同形',
-  case_variant: '大小写变体', alias_match: '角色别名', short_name: '短人名',
-  policy_review: '策略逐处判断', target_mismatch: '译名不匹配', reverse_only: '仅译文命中',
-  linked_incomplete: '仍有未绑定', ui_speaker_label: 'UI 同形标签',
-  ui_identity_conflict: '独立 UI 身份冲突',
-  speaker_only_excluded: '仅说话人已排除', ordinary_word_excluded: '普通词已排除',
+  shared_dynamic_name_ref: '动态名称待确认', shared_dynamic_confirmed: '已指定动态名称的译名',
+  short_full_name_conflict: '短称与全名冲突', confirmed_surface_form: '已确认的姓名写法',
+  spaceless_boundary_uncertain: '无法确定姓名范围',
+  compound_name_boundary: '复合词边界待核对', cross_layer_unit: '跨翻译层单元',
+  name_collision: '多个角色共用此名称', speaker_label_candidate: '可能是通用称呼', ambiguous_word: '也可能是普通词',
+  case_variant: '大小写不同', alias_match: '角色别名', short_name: '短人名',
+  policy_review: '需逐句确认', target_mismatch: '译名不匹配', reverse_only: '仅译文命中',
+  linked_incomplete: '仍有未绑定', ui_speaker_label: '界面文字与角色同名',
+  ui_identity_conflict: '界面文字对应多个角色',
+  speaker_only_excluded: '已排除正文关联', ordinary_word_excluded: '普通词已排除',
   unknown_proper_noun: '含疑似新名', exact_unique: '规则精确匹配',
 }
-const policyOptions = [
-  { label: '自动', value: 'auto' },
-  { label: '仅作说话人', value: 'speaker_only' },
-  { label: '明确人名', value: 'proper' },
-  { label: '逐处判断', value: 'review' },
-]
-
+const projectEntry = ref(!props.initialCheck && !props.initialConflict && !props.initialView)
 const viewMode = ref<'rows' | 'roles' | 'discovery'>(props.initialView || 'rows')
-const roleReport = ref<RoleReport | null>(null)
+const roleReport = shallowRef<RoleReport | null>(null)
+const roleKeys = ref<string[]>([])
 const roleLoading = ref(false)
-const roleSearch = ref('')
-const dupPrimaryChoice = ref<Record<string, number>>({})
-const policyPreview = ref<{ ops?: Record<string, unknown>[]; undoId?: number | null; data: PolicyPreview } | null>(null)
+const langSettings = ref<LanguageSettings | null>(null)
+const layerAudit = ref<{db_summary: {layers: {tl_language:string}[]}} | null>(null)
 const policyBusy = ref(false)
+const readiness = ref<ReadinessInfo | null>(null)
+// The task window owns progress until the user sends the job to the background.
+const inlineJob = computed(() =>
+  isRunning.value && !activeJob.value?.dialogOpen ? activeJob.value : undefined)
+const isInitialPreparing = computed(() => Boolean(readiness.value?.preparing &&
+  (result.value?.preparing || !(readiness.value.scanned ?? readiness.value.generation))))
+let trackedPrepJobId = ''
 
-const discoveryData = ref<DiscoverySummary | null>(null)
+const discoveryData = shallowRef<DiscoverySummary | null>(null)
 const discoveryLoading = ref(false)
 const discoverySearch = ref('')
 const discoveryKind = ref('')
-const focusKeys = ref<string[] | null>(null)
-const focusWord = ref('')
+const discoveryPage = ref(1)
+const discoverySize = 30
+const discoveryBusy = ref(false)
+const discoveryIndex = ref(0)
+const discoveryQueue = ref<HTMLElement>()
+const discoveryDetail = ref<HTMLElement>()
+const sentencePage = ref(1)
+const sentenceSize = 20
+const visibleDiscovery = computed(() => {
+  const data = discoveryData.value
+  if (!data) return { items: [], rows: 0 }
+  const search = discoverySearch.value.trim().toLowerCase()
+  const kind = data.compact ? '' : discoveryKind.value
+  const seen = new Set<string>()
+  const items: DiscoveryItem[] = []
+  for (const item of data.items) {
+    if (search && !item.variants.some(v => v.toLowerCase().includes(search))) continue
+    const keys = kind ? item.row_keys.filter(k => data.sentences[k]?.kind === kind) : item.row_keys
+    if (!keys.length) continue
+    for (const key of keys) seen.add(key)
+    items.push(kind ? { ...item, row_keys: keys, row_count: keys.length,
+      count: keys.reduce((sum, k) => sum + (data.sentences[k]?.hits[item.norm] ?? 1), 0) } : item)
+  }
+  return { items, rows: seen.size }
+})
+const discoverySlice = computed(() => visibleDiscovery.value.items.slice(
+  (discoveryPage.value - 1) * discoverySize, discoveryPage.value * discoverySize,
+))
+const discoverySummaries = computed(() => discoverySlice.value.map(discoverySummarySentence))
+function discoverySummarySentence(item: DiscoveryItem) {
+  const firstKey = item.row_keys[0]
+  const sent = firstKey ? discoveryData.value?.sentences[firstKey] : undefined
+  if (sent) {
+    return {
+      text: sent.original,
+      spans: sent.spans !== undefined
+        ? buildDiscoverySpans(sent.spans, item.norm)
+        : legacyDiscoverySpans(sent.original, item.variants),
+    }
+  }
+  const sample = item.samples?.[0]
+  if (sample) {
+    return {
+      text: sample.original,
+      spans: sample.spans !== undefined
+        ? buildDiscoverySpans(sample.spans, item.norm)
+        : legacyDiscoverySpans(sample.original, item.variants),
+    }
+  }
+  return { text: '', spans: [] as HighlightSpan[] }
+}
+function sentencesFor(item: DiscoveryItem) {
+  const sentences = new Map<string, { text: string; repeats: number; spans: HighlightSpan[] }>()
+  for (const key of item.row_keys) {
+    const sent = discoveryData.value?.sentences[key]
+    const text = sent?.original
+    if (!text) continue
+    const existing = sentences.get(text)
+    if (existing) {
+      existing.repeats += 1
+    } else {
+      sentences.set(text, {
+        text,
+        repeats: 1,
+        spans: sent.spans !== undefined
+          ? buildDiscoverySpans(sent.spans, item.norm)
+          : legacyDiscoverySpans(text, item.variants),
+      })
+    }
+  }
+  return Array.from(sentences.values())
+}
+const inspected = computed(() => discoverySlice.value[discoveryIndex.value])
+const exampleRows = shallowRef<Entry[]>([])
+const example = shallowRef<Entry>()
+const exampleLoading = ref(false)
+const exampleCount = computed(() => discoveryData.value?.compact ? inspected.value?.row_count || 0 : oldExamples.value.length)
+const oldExamples = computed(() => inspected.value && !discoveryData.value?.compact ? sentencesFor(inspected.value) : [])
+const inspectedSentences = computed(() => {
+  if (discoveryData.value?.compact) {
+    return exampleRows.value.map(r => ({
+      text: r.original, repeats: 1, entry: r as Entry | undefined,
+      spans: buildDiscoverySpans(r.unknown_spans || [], inspected.value?.norm),
+    }))
+  }
+  return oldExamples.value.slice((sentencePage.value - 1) * sentenceSize, sentencePage.value * sentenceSize)
+    .map(s => ({ ...s, entry: undefined as Entry | undefined }))
+})
+async function readExamples(keys: string[], pending: boolean) {
+  const project = session.currentProject
+  const rows = await api.post<Entry[]>('/api/current/names/review/examples', { keys, pending })
+  return closed || project !== session.currentProject ? [] : rows
+}
+let exampleRequest = 0
+const exampleFocus = shallowRef<{ start: number; end: number }>()
+async function openExample(key: string, focus?: { start: number; end: number }) {
+  const request = ++exampleRequest
+  try {
+    const rows = await readExamples([key], true)
+    if (request !== exampleRequest || closed) return
+    if (rows.length) {
+      exampleFocus.value = focus
+      example.value = rows[0]
+    }
+    else message.warning('原句已变化，请刷新')
+  } catch (e) { toastError(message, e) }
+}
+watch([inspected, sentencePage], async ([item, page], _, onCleanup) => {
+  let active = true
+  onCleanup(() => { active = false })
+  exampleRows.value = []
+  exampleLoading.value = false
+  if (!item || !discoveryData.value?.compact) return
+  const keys = item.row_keys.slice((page - 1) * sentenceSize, page * sentenceSize)
+  if (!keys.length) return
+  exampleLoading.value = true
+  try {
+    const rows = await readExamples(keys, !!(scope.value % 2))
+    if (active) exampleRows.value = rows
+  } catch (e) { if (active) toastError(message, e) }
+  finally { if (active) exampleLoading.value = false }
+})
+function actionLabel(entry: DiscoveryAction) {
+  if (entry.kind === 'add') return '已加入角色'
+  if (entry.kind === 'to-glossary') return entry.created ? '已转为术语候选' : '已保留已有术语'
+  return entry.kind === 'dismiss' ? '已标为非人名' : '已忽略（旧记录）'
+}
+watch(() => inspected.value?.norm, () => { sentencePage.value = 1 })
+watch([sentencePage, () => inspected.value?.norm], () => {
+  if (discoveryDetail.value) discoveryDetail.value.scrollTop = 0
+})
+watch(discoveryPage, () => {
+  discoveryIndex.value = 0
+  if (discoveryQueue.value) discoveryQueue.value.scrollTop = 0
+})
+function openCandidates() {
+  emit('close')
+  emit('openCandidates')
+}
 
 const roles = computed(() => props.characters.filter(c => c.original).map(c => ({
   label: c.original + (c.variable ? ' (' + c.variable + ')' : '') + ' → ' + (c.keep_original ? c.original : c.translated || c.original),
@@ -148,6 +339,27 @@ const selected = ref(new Map<string, Choice>())
 const index = ref(0)
 const row = computed(() => result.value?.rows[index.value])
 const active = computed(() => tabs.find(t => t.key === result.value?.tab))
+const categories = [
+  ...tabs.slice(0, 2),
+  { key: 'roles', title: '角色与称呼' },
+  { key: 'discovery', title: '疑似新名' },
+  ...tabs.slice(2),
+] as const
+type Category = typeof categories[number]['key']
+function categoryCount(key: Category) {
+  if (isInitialPreparing.value) return '…'
+  const data = result.value
+  if (!data) return '–'
+  if (key === 'roles') {
+    const count = data.role_issues ?? roleReport.value?.role_issues_count
+    return count == null ? '–' : count + ' 组'
+  }
+  if (key === 'discovery') {
+    const count = data.discovery_words ?? discoveryData.value?.word_count
+    return count == null ? '–' : count + ' 词'
+  }
+  return (key === 'check' ? data.occurrence_check : undefined) ?? data.counts[key]
+}
 const list = ref<HTMLElement>()
 const panel = ref<HTMLElement>()
 const filters = ref(false)
@@ -157,145 +369,218 @@ const kind = ref('')
 const status = ref('')
 const confidence = ref('')
 const reasonCode = ref('')
+const sourceLang = ref('')
+const tlLanguage = ref('')
 const editing = ref('')
-const draft = ref<Link[]>([])
 const saving = ref(false)
 const fetching = ref(false)
 const slow = ref(false)
 const error = ref(false)
-const locked = computed(() => saving.value || fetching.value || isRunning.value || error.value)
+const hasActiveFilters = computed(() => Boolean(
+  search.value || kind.value || status.value || confidence.value || reasonCode.value
+  || sourceLang.value || tlLanguage.value,
+))
+function clearFilters() {
+  kind.value = status.value = confidence.value = reasonCode.value = sourceLang.value = tlLanguage.value = search.value = ''
+}
+const locked = computed(() => discoveryBusy.value || saving.value || fetching.value || isRunning.value || error.value)
 const scopeFlags = () => ({ pending: !!(scope.value % 2), deep: scope.value >= 2 })
 let resetting = false
 const query = () => ({
   ...scopeFlags(), search: search.value.trim(), kind: kind.value,
   confidence: confidence.value, status: status.value, reason_code: reasonCode.value,
-  ...(focusKeys.value ? { result_keys: focusKeys.value } : {}),
+  source_lang: sourceLang.value, tl_language: tlLanguage.value,
 })
 const eligible = computed(() => result.value?.tab === 'ready')
-const allSelected = computed(() => selected.value.size > 0 && selected.value.size === (result.value?.total ?? 0))
-const filteredRoleRows = computed(() => {
-  const kw = roleSearch.value.trim().toLowerCase()
-  const listRows = roleReport.value?.roles || []
-  if (!kw) return listRows
-  return listRows.filter(r =>
-    r.display_name.toLowerCase().includes(kw) || r.variable.toLowerCase().includes(kw)
-    || r.cn_name.toLowerCase().includes(kw))
-})
+const selectableTotal = computed(() => result.value?.selectable_total ?? result.value?.total ?? 0)
+const allSelected = computed(() => selected.value.size > 0 && selected.value.size === selectableTotal.value)
 let generation = 0
 let debounce: ReturnType<typeof setTimeout>
 let wait: ReturnType<typeof setTimeout>
 let closed = false
 
+const activeHighlightKeys = ref<string[] | null>(null)
+const hoveredHighlightKeys = ref<string[] | null>(null)
+const detailHighlights = computed(() =>
+  row.value ? buildRowHighlights(row.value, { targetMode: 'before' }) : { source: [], target: [] },
+)
+const highlightCache = new WeakMap<Entry, ReturnType<typeof buildRowHighlights>>()
+function rowHighlights(r: Entry) {
+  let spans = highlightCache.get(r)
+  if (!spans) {
+    spans = buildRowHighlights(r, { targetMode: 'before' })
+    highlightCache.set(r, spans)
+  }
+  return spans
+}
+const speakerNames = computed(() => new Map(props.characters.filter(c => c.variable && c.original)
+  .map(c => [c.variable, c.original])))
+function speakerName(variable: string) {
+  return speakerNames.value.get(variable) || variable
+}
+function contextHighlights(line: string, r: Entry) {
+  return buildContextHighlights(line, r)
+}
+function onDetailHighlightSelect(seg: HighlightSegment) {
+  const keys = seg.pairKeys.length ? seg.pairKeys : (seg.id ? [seg.id] : [])
+  if (!keys.length) return
+  const same = activeHighlightKeys.value?.length === keys.length
+    && activeHighlightKeys.value.every((k, idx) => k === keys[idx])
+  activeHighlightKeys.value = same ? null : keys
+}
+
 function focus(i: number) {
   index.value = i
   editing.value = ''
+  activeHighlightKeys.value = null
+  hoveredHighlightKeys.value = null
   if (panel.value) panel.value.scrollTop = 0
 }
 
+async function loadSettings() {
+  const projectAtStart = session.currentProject
+  const [lang, layers] = await Promise.all([
+    api.get<LanguageSettings>('/api/current/names/language').catch(() => null),
+    api.get<typeof layerAudit.value>('/api/current/names/layers').catch(() => null),
+  ])
+  if (closed || session.currentProject !== projectAtStart) return
+  langSettings.value = lang
+  layerAudit.value = layers
+}
+watch(filters, shown => {
+  if (shown && !readiness.value?.preparing && !langSettings.value) void loadSettings()
+})
+
+let roleRequest = 0
 async function loadRoleReport() {
+  if (readiness.value?.preparing || viewMode.value !== 'roles') return
+  const projectAtStart = session.currentProject
+  const id = ++roleRequest
   roleLoading.value = true
   try {
     const data = await api.get<RoleReport>('/api/current/names/policy/report')
+    if (id !== roleRequest || closed || session.currentProject !== projectAtStart) return
     roleReport.value = data
-    for (const g of data.duplicate_groups) {
-      if (g.primary_id && !dupPrimaryChoice.value[g.display_name]) {
-        dupPrimaryChoice.value[g.display_name] = g.primary_id
-      }
-    }
-  } catch (e) { toastError(message, e) }
-  finally { roleLoading.value = false }
+  } catch (e) {
+    if (!closed && session.currentProject === projectAtStart) toastError(message, e)
+  } finally {
+    if (id === roleRequest) roleLoading.value = false
+  }
 }
 
+let discoveryRequest = 0
 async function loadDiscovery() {
+  if (readiness.value?.preparing || viewMode.value !== 'discovery') return
+  const project = session.currentProject
+  const id = ++discoveryRequest
   discoveryLoading.value = true
   try {
-    discoveryData.value = await api.post<DiscoverySummary>('/api/current/names/review/discovery', {
-      pending: !!(scope.value % 2), kind: discoveryKind.value, search: discoverySearch.value.trim(),
+    const data = await api.post<DiscoverySummary>('/api/current/names/review/discovery', {
+      pending: !!(scope.value % 2), compact: true, kind: discoveryKind.value,
     })
-  } catch (e) { toastError(message, e) }
-  finally { discoveryLoading.value = false }
-}
-
-async function openPolicyPreview(operations: Record<string, unknown>[]) {
-  policyBusy.value = true
-  try {
-    const data = await api.post<PolicyPreview>('/api/current/names/policy/preview', { operations })
-    policyPreview.value = { ops: operations, data }
-  } catch (e) { toastError(message, e) }
-  finally { policyBusy.value = false }
-}
-
-async function openUndoPreview(historyId?: number) {
-  policyBusy.value = true
-  try {
-    const data = await api.post<PolicyPreview>('/api/current/names/policy/undo/preview', {
-      history_id: historyId ?? null,
-    })
-    policyPreview.value = { undoId: data.history_id ?? historyId ?? null, data }
-  } catch (e) { toastError(message, e) }
-  finally { policyBusy.value = false }
-}
-
-async function confirmPolicyPreview() {
-  const pv = policyPreview.value
-  if (!pv || !pv.data.can_apply || policyBusy.value) return
-  policyBusy.value = true
-  try {
-    if (pv.ops) {
-      await api.post('/api/current/names/policy/apply', { operations: pv.ops, digest: pv.data.digest })
-      toastOk(message, '已应用角色策略：' + (pv.data.summary || '完成'))
-    } else {
-      await api.post('/api/current/names/policy/undo/apply', { history_id: pv.undoId ?? null, digest: pv.data.digest })
-      toastOk(message, '已撤销策略变更')
+    if (!closed && project === session.currentProject && id === discoveryRequest) {
+      discoveryData.value = data
+      if (result.value) result.value = { ...result.value, discovery_words: data.items.length }
+      discoveryPage.value = 1
+      discoveryIndex.value = 0
     }
-    policyPreview.value = null
-    emit('changed')
-    await Promise.all([loadRoleReport(), load(result.value?.tab || '', 1, false, true)])
-  } catch (e) { toastError(message, e) }
-  finally { policyBusy.value = false }
+  } catch (e) { if (!closed && project === session.currentProject) toastError(message, e) }
+  finally { if (id === discoveryRequest) discoveryLoading.value = false }
 }
 
-async function dismissDiscoveryWord(word: string) {
+function onRolePolicyChanged() {
+  emit('changed')
+  void load(result.value?.tab || '', 1)
+}
+
+// 一次写入只移除当前候选。进入逐句视图时再读取最新关联，避免连续操作逐次重扫。
+function updateDiscovery(items: DiscoveryItem[]) {
+  const data = discoveryData.value!
+  discoveryData.value = { ...data, items, word_count: items.length,
+    row_count: new Set(items.flatMap(i => i.row_keys)).size }
+  if (result.value) result.value = { ...result.value, discovery_words: items.length }
+  discoveryPage.value = Math.min(discoveryPage.value, Math.max(1, Math.ceil(visibleDiscovery.value.items.length / discoverySize)))
+  discoveryIndex.value = Math.max(0, Math.min(discoveryIndex.value, discoverySlice.value.length - 1))
+}
+async function processDiscovery(item: DiscoveryItem, action: 'add' | 'dismiss' | 'to-glossary') {
+  if (discoveryBusy.value || discoveryLoading.value || !discoveryData.value) return
+  const project = session.currentProject
+  discoveryBusy.value = true
   try {
-    await api.post('/api/current/names/review/discovery/dismiss', { word })
-    toastOk(message, `已将「${word}」标为非人名`)
-    await Promise.all([loadDiscovery(), load(result.value?.tab || '', result.value?.page || 1, true)])
-  } catch (e) { toastError(message, e) }
+    const word = item.word
+    const reply = action === 'add'
+      ? await api.post<{ candidate?: boolean; action?: DiscoveryAction }>('/api/current/names/review/add', { name: word, discovery: true })
+      : await api.post<{ candidate?: boolean; action?: DiscoveryAction }>('/api/current/names/review/discovery/' + action, { word })
+    if (closed || project !== session.currentProject) return
+    const data = discoveryData.value
+    const original = data.items.find(i => i.norm === item.norm)
+    if (!original) return
+    updateDiscovery(data.items.filter(i => i.norm !== item.norm))
+    const current = result.value
+    if (current && !hasActiveFilters.value) {
+      result.value = { ...current, counts: { ...current.counts, done: (current.counts.done || 0) + 1 } }
+    }
+    if (action === 'add') {
+      emit('changed')
+      toastOk(message, '已将「' + word + '」加入角色')
+    } else if (action === 'to-glossary') {
+      toastOk(message, reply.candidate === false ? '术语表已有「' + word + '」，已保留原记录' :
+        '已转入“术语表 → 术语候选”，填写译文后即可使用')
+    } else toastOk(message, '已将「' + word + '」标为非人名')
+  } catch (e) { if (!closed && project === session.currentProject) toastError(message, e) }
+  finally { discoveryBusy.value = false }
 }
 
-async function restoreDiscoveryWord(word: string) {
+async function restoreDiscoveryWord(entry: DiscoveryAction) {
+  if (discoveryBusy.value || locked.value) return
+  const project = session.currentProject
+  discoveryBusy.value = true
   try {
-    await api.post('/api/current/names/review/discovery/restore', { word })
-    toastOk(message, `已恢复发现词条「${word}」`)
-    await Promise.all([loadDiscovery(), load(result.value?.tab || '', result.value?.page || 1, true)])
+    const reply = entry.id
+      ? await api.post<{ kept?: boolean }>('/api/current/names/review/discovery/undo', { action_id: entry.id })
+      : await api.post<{ kept?: boolean }>('/api/current/names/review/discovery/restore', { word: entry.word })
+    if (closed || project !== session.currentProject) return
+    if (entry.kind === 'add') emit('changed')
+    void load('done', result.value?.page, true)
+    toastOk(message, '已撤销对「' + entry.word + '」的处理' + (reply.kept ? '，已修改的术语已保留' : ''))
   } catch (e) { toastError(message, e) }
+  finally { discoveryBusy.value = false }
 }
 
-async function toGlossary(word: string) {
-  try {
-    await api.post('/api/current/names/review/discovery/to-glossary', { word })
-    toastOk(message, `已将「${word}」加入术语候选`)
-    await Promise.all([loadDiscovery(), load(result.value?.tab || '', result.value?.page || 1, true)])
-  } catch (e) { toastError(message, e) }
-}
-
-function inspectDiscoveryWord(item: DiscoveryItem) {
-  focusKeys.value = item.row_keys
-  focusWord.value = item.word
+function switchView(v: Category) {
+  projectEntry.value = false
+  if (v === 'roles' || v === 'discovery') {
+    if (fetching.value && result.value && !readiness.value?.preparing) {
+      ++generation
+      clearTimeout(debounce)
+      clearTimeout(wait)
+      fetching.value = slow.value = false
+    }
+    if (v === viewMode.value && (v === 'roles' ? roleReport.value || roleLoading.value : discoveryData.value || discoveryLoading.value)) return
+    selected.value.clear()
+    viewMode.value = v
+    if (v === 'roles') void loadRoleReport()
+    else if (!discoveryLoading.value) void loadDiscovery()
+    return
+  }
+  if ((v === 'done' && viewMode.value === 'discovery' && hasActiveFilters.value)
+      || (v !== 'done' && status.value === 'discovery')) {
+    resetting = true
+    if (v === 'done') clearFilters()
+    else status.value = ''
+    void nextTick(() => { resetting = false })
+  }
   viewMode.value = 'rows'
-  void load('', 1, false)
+  void load(v)
 }
 
-function clearDiscoveryFocus() {
-  focusKeys.value = null
-  focusWord.value = ''
-  void load(result.value?.tab || '', 1, false)
-}
-
-function switchView(v: 'rows' | 'roles' | 'discovery') {
-  viewMode.value = v
-  if (v === 'roles') void loadRoleReport()
-  else if (v === 'discovery') void loadDiscovery()
+async function loadCurrentView(tab: Tab | '' = '', page = 1, retain = false) {
+  const project = session.currentProject
+  await load(tab, page, retain)
+  if (closed || session.currentProject !== project || !result.value || readiness.value?.preparing || error.value) return
+  if (viewMode.value === 'roles') await loadRoleReport()
+  else if (viewMode.value === 'discovery') await loadDiscovery()
+  else if (filters.value) await loadSettings()
 }
 
 async function load(tab: Tab | '' = '', page = 1, retain = false, rescan = false, pick: 'all' | '' = '') {
@@ -304,24 +589,48 @@ async function load(tab: Tab | '' = '', page = 1, retain = false, rescan = false
   clearTimeout(debounce)
   clearTimeout(wait)
   const id = ++generation
+  const projectAtStart = session.currentProject
   fetching.value = true
   error.value = false
   wait = setTimeout(() => { slow.value = true }, 280)
   const key = row.value?.key
   try {
-    const data = await api.post<Result>('/api/current/names/review/page', { ...query(), tab, page, selection: !!pick, ...(rescan ? { rescan } : {}) })
-    if (id !== generation) return
+    const data = await api.post<Result>('/api/current/names/review/page', {
+      ...query(), tab, page, selection: !!pick, background_refresh: !result.value,
+      ...(rescan ? { rescan } : {}),
+    })
+    if (id !== generation || closed || session.currentProject !== projectAtStart) return
     if (pick === 'all') {
       selected.value = new Map(data.chosen.map(r => [r.key, r]))
     }
     result.value = data
+    if (data.readiness) {
+      readiness.value = data.readiness
+      if (data.readiness.preparing && data.readiness.job_id && data.readiness.job_id !== trackedPrepJobId) {
+        trackedPrepJobId = data.readiness.job_id
+        void runJob(
+          async () => ({ job_id: data.readiness!.job_id || null }),
+          async (st) => {
+            if (closed || session.currentProject !== projectAtStart) return
+            trackedPrepJobId = ''
+            if (st === 'succeeded') {
+              emit('changed')
+              await loadCurrentView(tab, page, true)
+            } else {
+              await loadReadiness()
+            }
+          },
+        )
+      }
+    }
     const same = retain ? data.rows.findIndex(r => r.key === key) : -1
     focus(Math.max(0, same >= 0 ? same : retain ? Math.min(index.value, data.rows.length - 1) : 0))
     await nextTick()
     if (!retain && list.value) list.value.scrollTop = 0
     else list.value?.querySelector('.current')?.scrollIntoView?.({ block: 'nearest' })
+    return true
   } catch (e) {
-    if (id === generation) { error.value = true; toastError(message, e) }
+    if (id === generation && !closed && session.currentProject === projectAtStart) { error.value = true; toastError(message, e) }
   } finally {
     if (id === generation) { clearTimeout(wait); fetching.value = false; slow.value = false }
   }
@@ -334,25 +643,64 @@ async function reviewed(_keys?: string[], all = false) {
     await nextTick()
     resetting = false
   }
-  return load(result.value?.tab || '', result.value?.page || 1, true)
+  emit('changed')
+  return loadCurrentView(result.value?.tab || '', result.value?.page || 1, true)
 }
 function refresh() {
   selected.value.clear()
   return load(result.value?.tab, result.value?.page, true)
 }
-function rescan() {
+async function loadReadiness() {
+  const projectAtStart = session.currentProject
+  try {
+    const data = await api.get<ReadinessInfo>('/api/current/names/readiness')
+    if (!closed && session.currentProject === projectAtStart) readiness.value = data
+  } catch { /* ignore */ }
+}
+
+async function rescan() {
   selected.value.clear()
-  if (viewMode.value === 'roles') return loadRoleReport()
-  if (viewMode.value === 'discovery') return loadDiscovery()
-  return load('', 1, false, true)
+  const projectAtStart = session.currentProject
+  let requested = false
+  let scheduledAsync = false
+  await runJob(
+    async () => {
+      const res = await api.post<{ job_id: string | null; generation: number; reused: boolean; state: string }>('/api/current/names/rescan')
+      requested = true
+      if (res.job_id) {
+        scheduledAsync = true
+        trackedPrepJobId = res.job_id
+        readiness.value = {
+          ...(readiness.value || { status: 'preparing', preparing: true, stale: true, generation: res.generation }),
+          status: 'preparing',
+          preparing: true,
+          stale: true,
+          job_id: res.job_id,
+        }
+      }
+      return { job_id: res.job_id || null, message: res.state === 'ready' ? '人名数据已完成核验' : undefined }
+    },
+    async (st) => {
+      if (closed || session.currentProject !== projectAtStart) return
+      trackedPrepJobId = ''
+      if (st === 'succeeded') {
+        emit('changed')
+        await loadCurrentView(result.value?.tab || '', result.value?.page || 1, true)
+      } else {
+        await loadReadiness()
+      }
+    },
+  )
+  if (requested && !scheduledAsync && !closed && session.currentProject === projectAtStart) {
+    emit('changed')
+    await loadCurrentView(result.value?.tab || '', result.value?.page || 1, true)
+  }
 }
 onMounted(() => {
-  void load(props.initialConflict ? 'conflict' : props.initialCheck ? 'check' : '')
-  void loadRoleReport()
-  if (viewMode.value === 'discovery') void loadDiscovery()
+  void loadCurrentView(props.initialConflict ? 'conflict' : props.initialCheck ? 'check' : '')
 })
 onUnmounted(() => { closed = true; generation++; clearTimeout(debounce); clearTimeout(wait) })
-watch([scope, search, kind, status, confidence, reasonCode], (now, prev) => {
+watch([scope, search, kind, status, confidence, reasonCode, sourceLang, tlLanguage], (now, prev) => {
   if (resetting) return
   generation++
   clearTimeout(debounce)
@@ -361,8 +709,11 @@ watch([scope, search, kind, status, confidence, reasonCode], (now, prev) => {
   debounce = setTimeout(() => load(result.value?.tab === 'done' ? 'done' : ''), now[1] === prev[1] ? 0 : 220)
   if (viewMode.value === 'discovery') void loadDiscovery()
 })
+watch(discoveryKind, () => { void loadDiscovery() })
 watch([discoverySearch, discoveryKind], () => {
-  if (viewMode.value === 'discovery') void loadDiscovery()
+  discoveryPage.value = 1
+  discoveryIndex.value = 0
+  if (discoveryQueue.value) discoveryQueue.value.scrollTop = 0
 })
 
 function select(r: Entry, v: boolean) {
@@ -371,81 +722,21 @@ function select(r: Entry, v: boolean) {
 }
 function edit(r: Entry) {
   editing.value = r.key
-  draft.value = r.links.map(l => ({ ...l }))
-  if (!draft.value.length) {
-    for (const hit of r.hits) {
-      const matches = props.characters.filter(c => c.original.toLowerCase() === hit.toLowerCase())
-      const role = matches.length === 1 ? matches[0] : undefined
-      const n = draft.value.filter(l => l.source === hit).length + 1
-      const target = [role?.translated, hit].find(t => t && r.raw.includes(t)) || ''
-      draft.value.push({ id: role?.id || (r.candidates.length === 1 ? r.candidates[0]! : 0), source: hit, source_n: n,
-        target, target_n: target ? draft.value.filter(l => l.target === target).length + 1 : 1 })
-    }
-    if (!draft.value.length) addLink(r)
-  }
 }
-function addLink(r: Entry) {
-  draft.value.push({ id: r.candidates.length === 1 ? r.candidates[0]! : 0, source: r.hits[0] || r.name || '',
-    source_n: 1, target: '', target_n: 1 })
+async function reloadRestoredPosition() {
+  const key = editing.value
+  if (await refresh() && row.value?.key === key) editing.value = key
 }
 
 function displayName(id: number, proposed?: Record<number, string>) {
   const c = people.value.get(id)
   return c ? (c.keep_original ? c.original : c.translated || proposed?.[id] || c.original) : ''
 }
-const preview = computed(() => {
-  const r = row.value
-  if (!r || !editing.value) return r?.after || ''
-  let text = r.raw || r.original
-  const spans: { start: number; end: number; value: string }[] = []
-  for (const l of draft.value) {
-    const word = r.raw ? l.target : l.source
-    const n = r.raw ? l.target_n : l.source_n
-    if (!word || !n || !displayName(l.id)) return ''
-    const parts = text.split(word)
-    if (n >= parts.length) return ''
-    const pos = parts.slice(0, n).join(word).length
-    spans.push({ start: pos, end: pos + word.length, value: displayName(l.id) })
-  }
-  let last = text.length
-  for (const part of spans.sort((a, b) => b.start - a.start)) {
-    if (part.end > last) return ''
-    text = text.slice(0, part.start) + part.value + text.slice(part.end)
-    last = part.start
-  }
-  return text
-})
-function segments(text: string, field: 'source' | 'target') {
-  if (!editing.value) {
-    const saved = field === 'source' ? row.value?.source_parts : row.value?.target_parts
-    if (saved?.length) return saved
-  }
-  const links = editing.value ? draft.value : row.value?.links || []
-  const spans = []
-  for (const link of links) {
-    const word = link[field]
-    const n = field === 'source' ? link.source_n : link.target_n
-    if (!word || !n) continue
-    const parts = text.split(word)
-    if (n >= parts.length) continue
-    const start = parts.slice(0, n).join(word).length
-    spans.push({ start, end: start + word.length })
-  }
-  let cursor = 0
-  const out = []
-  for (const span of spans.sort((a, b) => a.start - b.start)) {
-    if (span.start < cursor) continue
-    out.push({ text: text.slice(cursor, span.start), marked: false },
-      { text: text.slice(span.start, span.end), marked: true })
-    cursor = span.end
-  }
-  out.push({ text: text.slice(cursor), marked: false })
-  return out
-}
 function ignoreSelected() {
   const rows = [...selected.value.values()]
   const linked = rows.filter(r => r.linked).length
   dialog.warning({
+    maskClosable: false,
     title: '忽略所选 ' + rows.length + ' 条文本？',
     content: (linked ? '将解除其中 ' + linked + ' 条已有的关联，恢复保存的译文。' : '') +
       '所选文本将不再自动关联人名，可在已处理中撤销忽略。',
@@ -461,21 +752,22 @@ function confirmRows(rows: Choice[], all = false) {
   const count = all ? data.total : rows.length
   if (!all && count === 1 && !suggestions.length) return apply(rows)
   dialog.warning({
+    maskClosable: false,
     title: '确认关联 ' + count + ' 条文本？',
     content: (all ? '包含当前筛选下所有页面。' : '只处理已选条目。') + '保留原始译文。' +
       (suggestions.length ? '同时根据独立人名译文补全空白中文名：' + suggestions.join('、') : ''),
     positiveText: '确认关联', negativeText: '取消',
-    onPositiveClick: () => apply(rows, false, undefined, all),
+    onPositiveClick: () => apply(rows, false, all),
   })
 }
-async function apply(rows: Choice[], ignore = false, custom?: Link[], all = false) {
+async function apply(rows: Choice[], ignore = false, all = false) {
   if (locked.value) return
   const data = result.value!
   saving.value = true
   try {
     const changes = rows.map(r => ({
-      key: r.key, fingerprint: r.fingerprint, ignore, links: custom || r.links,
-      proposed: ignore || custom ? {} : r.proposed || {},
+      key: r.key, fingerprint: r.fingerprint, ignore, links: r.links,
+      proposed: ignore ? {} : r.proposed || {},
     }))
     const res = await api.post<{ updated: number }>('/api/current/names/review/apply',
       all ? { ...scopeFlags(), query: { ...query(), tab: data.tab }, digest: data.digest }
@@ -485,13 +777,35 @@ async function apply(rows: Choice[], ignore = false, custom?: Link[], all = fals
     else rows.forEach(r => selected.value.delete(r.key))
     if (filled) emit('changed')
     if (res.updated > 1) toastOk(message, (ignore ? '已忽略 ' : '已关联 ') + res.updated + ' 条')
-    await load(data.tab, data.page, true)
+    void load(data.tab, data.page, true)
+  } catch (e) { toastError(message, e) }
+  finally { saving.value = false }
+}
+async function savePositions(positions: NameReviewPosition[], partialSave: boolean, fromExample = false) {
+  const r = fromExample ? example.value : row.value
+  const data = result.value
+  if (locked.value || !data || !r?.positions || (!fromExample && editing.value !== r.key)) return
+  saving.value = true
+  try {
+    const res = await api.post<{ updated: number }>('/api/current/names/review/apply', {
+      ...(fromExample ? { pending: true, deep: true } : scopeFlags()),
+      changes: [{ key: r.key, fingerprint: r.fingerprint, positions, partial_save: partialSave }],
+    })
+    if (res.updated !== 1) throw new Error('这条文本未更新，审查草稿已保留。')
+    selected.value.delete(r.key)
+    toastOk(message, partialSave ? '已保存审查进度' : '已确认本句')
+    if (fromExample) {
+      example.value = undefined
+      emit('changed')
+      await loadCurrentView(data.tab, data.page, true)
+    } else await load(data.tab, data.page, true)
   } catch (e) { toastError(message, e) }
   finally { saving.value = false }
 }
 function undoProcessed(rows: Choice[]) {
   const ignored = rows.filter(r => r.status === 'ignored').length
   dialog.warning({
+    maskClosable: false,
     title: '撤销 ' + rows.length + ' 条人名处理？',
     content: [rows.length > ignored ? '解除 ' + (rows.length - ignored) + ' 条关联，恢复保存的译文并重新判断。' : '',
       ignored ? '撤销 ' + ignored + ' 条忽略，尽可能恢复忽略前的关联。' : '',
@@ -505,7 +819,7 @@ function undoProcessed(rows: Choice[]) {
           changes: rows.map(({ key, fingerprint }) => ({ key, fingerprint, undo_processed: true })) })
         selected.value.clear()
         toastOk(message, '已撤销 ' + rows.length + ' 条处理')
-        await load('done', result.value?.page, true)
+        void load('done', result.value?.page, true)
       } catch (e) { toastError(message, e) }
       finally { saving.value = false }
     },
@@ -518,23 +832,25 @@ async function undoIgnore(r: Entry) {
       ...scopeFlags(), changes: [{ key: r.key, fingerprint: r.fingerprint, undo_ignore: true }],
     })
     toastOk(message, '已撤销忽略，保留当前保存的译文')
-    await load(result.value?.tab, result.value?.page, true)
+    void load(result.value?.tab, result.value?.page, true)
   } catch (e) { toastError(message, e) }
   finally { saving.value = false }
 }
 function detach(r: Entry) {
   dialog.warning({
+    maskClosable: false,
     title: '解除本条全部关联？', content: '将忽略本条人名并恢复保存的译文 “' + r.raw + '”',
     positiveText: '解除并忽略', negativeText: '取消', onPositiveClick: () => apply([r], true),
   })
 }
-function addRole(name: string) {
-  dialog.warning({ title: '添加角色', content: '将 ' + name + ' 加入人名表，中文名留空，已有译文保持不变。',
+function addRole(name: string, item?: DiscoveryItem) {
+  dialog.warning({ maskClosable: false, title: '添加角色', content: '将 ' + name + ' 加入人名表，中文名留空，已有译文保持不变。',
     positiveText: '添加', negativeText: '取消', onPositiveClick: async () => {
       try {
+        if (item) return processDiscovery(item, 'add')
         await api.post('/api/current/names/review/add', { name })
         emit('changed')
-        await Promise.all([refresh(), loadRoleReport(), viewMode.value === 'discovery' ? loadDiscovery() : Promise.resolve()])
+        void refresh()
       } catch (e) { toastError(message, e) }
     } })
 }
@@ -545,297 +861,248 @@ function addRole(name: string) {
     :content-style="{ padding: '0' }" :mask-closable="false" @update:show="v => { if (!v) emit('close') }">
     <template #header-extra>
       <div class="tools">
-        <span v-if="slow && result" role="status" class="muted">正在更新…</span>
-        <n-button size="small" :type="viewMode === 'roles' ? 'primary' : 'default'" secondary @click="switchView(viewMode === 'roles' ? 'rows' : 'roles')">
-          角色策略<template v-if="roleReport?.role_issues_count"> ({{ roleReport.role_issues_count }})</template>
-        </n-button>
-        <n-button size="small" :type="viewMode === 'discovery' ? 'primary' : 'default'" secondary @click="switchView(viewMode === 'discovery' ? 'rows' : 'discovery')">
-          疑似新名<template v-if="discoveryData"> ({{ discoveryData.word_count }})</template>
-        </n-button>
-        <n-select v-model:value="scope" size="small" :options="scopes" style="width: 184px" :disabled="saving || isRunning" />
-        <n-button size="small" quaternary title="重新扫描" :disabled="fetching || saving || isRunning" @click="rescan()">
+        <n-button size="small" quaternary title="重新扫描" :disabled="fetching || saving || isRunning || readiness?.preparing" @click="rescan()">
           <template #icon><n-icon :component="RefreshOutline" /></template>重新扫描
         </n-button>
-        <ReviewAI v-if="viewMode === 'rows' && result?.tab !== 'done'" domain="names" :filters="{ ...query(), tab: result?.tab }" :selected="[...selected.keys()]"
-          :disabled="locked || !session.hasTranslator" :run-job="runJob" :finished="reviewed" />
+        <NameAdvice :run-job="runJob" :disabled="locked || !!readiness?.preparing" @changed="reviewed()" />
+        <ReviewAI v-if="viewMode !== 'rows' || result?.tab !== 'done'" domain="names"
+          :workspace="viewMode === 'roles' ? 'role' : viewMode === 'discovery' ? 'discovery' : projectEntry && !hasActiveFilters && !selected.size ? 'project' : 'occurrence'"
+          :filters="viewMode === 'discovery' ? {pending: !!(scope % 2), deep:true, kind:discoveryKind, search:discoverySearch}
+            : viewMode === 'roles' ? { role_keys:roleKeys } : { ...query(), tab: result?.tab }" :selected="[...selected.keys()]"
+          :disabled="locked || readiness?.preparing || !session.hasTranslator" :run-job="runJob" :finished="reviewed" />
       </div>
     </template>
 
-    <!-- 角色策略与同名组视图 -->
-    <div v-if="viewMode === 'roles'" class="workspace subview">
-      <div class="subview-head">
-        <div class="tools">
-          <strong>项目级角色策略</strong>
-          <span class="muted">先一次性处理常见说话人标签与同名变量，剩余语义歧义再逐句判断（零模型调用）。</span>
-        </div>
-        <div class="tools">
-          <n-select v-if="roleReport" size="small" style="width: 148px" :value="roleReport.ruleset"
-            :options="[{ label: '规则：新版 (v2)', value: 'v2' }, { label: '规则：旧版回退', value: 'legacy' }]"
-            @update:value="(v: string) => openPolicyPreview([{ op: 'set_ruleset', ruleset: v }])" />
-          <n-button v-if="roleReport?.history?.length" size="small" :disabled="policyBusy" @click="openUndoPreview()">撤销上次策略</n-button>
-          <n-button size="small" @click="switchView('rows')">返回逐句列表</n-button>
+    <div class="workspace">
+      <div class="toolbar">
+        <nav aria-label="人名审查分类">
+          <button v-for="category in categories" :key="category.key"
+            :aria-pressed="category.key === (viewMode === 'rows' ? result?.tab : viewMode)"
+            :disabled="!result || saving || readiness?.preparing || discoveryBusy || policyBusy"
+            @click="switchView(category.key)">
+            {{ category.title }} <span>{{ categoryCount(category.key) }}</span>
+          </button>
+        </nav>
+      </div>
+      <div v-if="viewMode === 'rows' && !isInitialPreparing" class="toolbar row-controls">
+        <n-select v-model:value="scope" size="small" :options="scopes" style="width: 190px" :disabled="saving || isRunning" />
+        <div class="tools find">
+          <n-input v-model:value="search" size="small" placeholder="搜索人名、文本或文件" clearable :disabled="saving">
+            <template #prefix><n-icon :component="SearchOutline" /></template>
+          </n-input>
+          <n-button size="small" :type="filters || hasActiveFilters ? 'primary' : 'default'" @click="filters = !filters">
+            <template #icon><n-icon :component="OptionsOutline" /></template>筛选
+          </n-button>
         </div>
       </div>
-
-      <div class="subview-body">
-        <div v-if="roleLoading && !roleReport" class="empty">正在本地统计角色使用情况…</div>
+      <div v-if="readiness?.status === 'partial'" class="hint" role="status">
+        <b>人名数据未完全核验</b>
+        <span v-for="issue in readiness.issues?.slice(0, 3)" :key="issue.code + issue.message">
+          {{ issue.code === 'ruleset_legacy_unknown' ? '已保留项目原有的人名匹配设置。' : issue.message }}
+        </span>
+        <n-button size="tiny" text type="primary" :disabled="fetching || saving || isRunning" @click="rescan()">重新核验</n-button>
+      </div>
+      <div v-if="!activeJob?.dialogOpen && (readiness?.preparing || inlineJob || slow || roleLoading || discoveryLoading)" class="scan-progress" :class="{ initial: isInitialPreparing }" role="status">
+        <div class="loading-label"><n-spin size="small" />
+        <span>{{ inlineJob?.stage || inlineJob?.label || (readiness?.preparing ? (isInitialPreparing ? '正在扫描人名关联…' : '正在重新扫描…')
+          : roleLoading ? '正在统计角色使用情况…' : discoveryLoading ? '正在整理疑似新名…'
+          : '正在读取审查列表…') }}</span>
+          <n-button v-if="inlineJob" size="tiny" text type="primary" @click="showProgress">查看任务进度</n-button>
+        </div>
+        <ProgressLine v-if="readiness?.preparing || inlineJob" :value="inlineJob?.progress ?? 0" processing />
+        <LiveActivityLine v-if="inlineJob?.activity" :activity="inlineJob.activity" :active="inlineJob.status === 'running' && !inlineJob.cancelling" />
+        <span v-if="isInitialPreparing">完成后将自动刷新，不会调用 AI。</span>
+      </div>
+      <div v-if="readiness?.status === 'failed'" class="hint" role="status">
+        人名扫描失败，{{ readiness.last_error || '请检查项目目录后重试' }}
+      </div>
+    <div v-if="!isInitialPreparing && viewMode === 'roles'" class="subview">
+      <div class="subview-body role-subview-body">
+        <div v-if="roleLoading && !roleReport" class="empty" aria-busy="true"></div>
         <template v-else-if="roleReport">
-          <n-alert v-for="(al, i) in roleReport.paused_alerts" :key="i" type="warning" style="margin-bottom: 10px">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap">
-              <span>{{ al.message }}</span>
-              <n-button v-if="al.kind === 'identity_group' && al.primary_id" size="tiny" :disabled="policyBusy"
-                @click="openPolicyPreview([{ op: 'ungroup_identity', primary_id: al.primary_id }])">
-                解除该暂停组
-              </n-button>
-            </div>
-          </n-alert>
-
-          <section v-if="roleReport.speaker_suggestions.length" class="card-sec">
-            <div class="sec-head">
-              <h4>系统建议：可能仅作说话人（按影响行数排序）</h4>
-              <n-button size="small" type="primary" secondary :disabled="policyBusy"
-                @click="openPolicyPreview(roleReport.speaker_suggestions.map(s => ({ op: 'set_policy', character_id: s.id, mode: 'speaker_only' })))">
-                预览全部设为仅说话人（{{ roleReport.speaker_suggestions.length }}）
-              </n-button>
-            </div>
-            <div v-for="s in roleReport.speaker_suggestions" :key="s.id" class="role-card">
-              <div class="role-card__main">
-                <div>
-                  <b>{{ s.display_name }}</b> <span class="muted">{{ s.variable ? `(${s.variable})` : '' }}</span>
-                  <n-tag size="small" style="margin-left: 6px">正文 {{ s.mention_rows }} 行</n-tag>
-                  <n-tag size="small" style="margin-left: 4px">台词 {{ s.lines_count }} 句</n-tag>
-                  <span class="muted" style="margin-left: 8px">精确 {{ s.case_counts.exact }} / 小写 {{ s.case_counts.lower }} / 全大写 {{ s.case_counts.upper }}</span>
-                </div>
-                <div class="muted" style="margin-top: 4px">{{ s.suggest_reason }}</div>
-                <div v-for="(smp, j) in s.samples.slice(0, 2)" :key="j" class="sample-line">示例：{{ smp.original }}</div>
-              </div>
-              <n-space>
-                <n-button size="small" type="primary" :disabled="policyBusy"
-                  @click="openPolicyPreview([{ op: 'set_policy', character_id: s.id, mode: 'speaker_only' }])">设为仅说话人</n-button>
-                <n-button size="small" :disabled="policyBusy"
-                  @click="openPolicyPreview([{ op: 'set_policy', character_id: s.id, mode: 'review' }])">保持逐句判断</n-button>
-              </n-space>
-            </div>
-          </section>
-
-          <section v-if="roleReport.duplicate_groups.length" class="card-sec">
-            <div class="sec-head">
-              <h4>同名角色变量组</h4>
-              <span class="muted">仅对显示名完全相同的静态角色提供分组建议，保留原变量与历史标记。</span>
-            </div>
-            <div v-for="g in roleReport.duplicate_groups" :key="g.display_name" class="role-card">
-              <div class="role-card__main">
-                <div>
-                  <b>{{ g.display_name }}</b>
-                  <n-tag size="small" style="margin-left: 6px" :type="g.status === 'grouped' ? 'success' : g.status === 'paused' ? 'warning' : 'default'">
-                    {{ g.status === 'grouped' ? '已确认同一人' : g.status === 'paused' ? '已暂停待复核' : g.status === 'distinct' ? '已标为不同人' : '待确认' }}
-                  </n-tag>
-                  <span class="muted" style="margin-left: 8px">正文命中 {{ g.impact_rows }} 行 · {{ g.members.length }} 个变量</span>
-                </div>
-                <div class="member-list">
-                  <div v-for="m in g.members" :key="m.id" class="member-item">
-                    <span>#{{ m.id }} <b>{{ m.variable || m.display_name }}</b> → {{ m.effective_name }}（台词 {{ m.lines_count }}）</span>
-                    <n-tag v-if="m.is_dynamic" size="tiny" type="info">动态名</n-tag>
-                    <span v-if="m.spoken_samples[0]" class="muted">「{{ m.spoken_samples[0] }}」</span>
-                  </div>
-                </div>
-                <div v-if="g.block_reasons.length" class="warn-text">暂不可建组：{{ g.block_reasons.join('；') }}</div>
-              </div>
-              <n-space vertical size="small" align="end">
-                <template v-if="g.status === 'grouped' || g.status === 'paused'">
-                  <n-button size="small" :type="g.status === 'paused' ? 'warning' : 'default'" :disabled="policyBusy"
-                    @click="openPolicyPreview([{ op: 'ungroup_identity', primary_id: g.primary_id }])">
-                    解除同名组
-                  </n-button>
-                </template>
-                <template v-else>
-                  <n-select v-if="g.can_group" size="small" style="width: 170px"
-                    :value="dupPrimaryChoice[g.display_name] || g.primary_id"
-                    :options="g.members.map(m => ({ label: `主角色：${m.variable || m.display_name} (#${m.id})`, value: m.id }))"
-                    @update:value="(v: number) => dupPrimaryChoice[g.display_name] = v" />
-                  <n-space>
-                    <n-button v-if="g.can_group" size="small" type="primary" :disabled="policyBusy"
-                      @click="openPolicyPreview([{ op: 'set_identity_group', primary_id: dupPrimaryChoice[g.display_name] || g.primary_id, member_ids: g.members.map(m => m.id) }])">
-                      同一人（共用主角色）
-                    </n-button>
-                    <n-button v-if="g.status !== 'distinct'" size="small" :disabled="policyBusy"
-                      @click="openPolicyPreview([{ op: 'mark_distinct', display_name: g.display_name, member_ids: g.members.map(m => m.id) }])">
-                      不同人（分别判断）
-                    </n-button>
-                  </n-space>
-                </template>
-              </n-space>
-            </div>
-          </section>
-
-          <section class="card-sec">
-            <div class="sec-head">
-              <h4>全部角色正文策略（{{ filteredRoleRows.length }}）</h4>
-              <n-input v-model:value="roleSearch" size="small" placeholder="筛选角色或变量" clearable style="width: 220px" />
-            </div>
-            <div v-for="r in filteredRoleRows.slice(0, 80)" :key="r.id" class="role-row">
-              <div class="role-row__info">
-                <b>{{ r.display_name }}</b>
-                <span class="muted">{{ r.variable ? `(${r.variable})` : '' }}</span>
-                <n-tag v-if="r.is_anonymous" size="tiny">匿名符号</n-tag>
-                <n-tag v-if="r.policy_paused" size="tiny" type="warning">策略暂停</n-tag>
-                <span class="muted">台词 {{ r.lines_count }} · 正文 {{ r.mention_rows }} 行</span>
-              </div>
-              <n-select size="small" style="width: 132px" :value="r.policy_mode" :options="policyOptions"
-                :disabled="policyBusy"
-                @update:value="(v: string) => openPolicyPreview([{ op: 'set_policy', character_id: r.id, mode: v }])" />
-            </div>
-          </section>
+          <details class="policy-help">
+            <summary>如何选择角色与称呼的处理方式？</summary>
+            <p>先确认原文语言，再检查通用称呼和重名角色。设置对整个项目生效，确认前可以预览受影响的句子。</p>
+            <p><b>自动判断</b>适合大多数角色。系统结合原文语言、拼写和上下文判断哪些词指向角色。</p>
+            <p><b>正文不关联</b>适合“守卫”“路人”等称呼。例如角色名称“守卫”仍可翻译，但“门口有两个守卫”中的“守卫”按普通词翻译，不随角色改名。</p>
+            <p><b>优先按人名识别</b>适合经常被当作普通词的人名，例如名叫 Rose 的角色。系统仍会检查拼写、词语边界和重名冲突。</p>
+            <p><b>逐句确认</b>适合既可能是人名、也可能是普通词的名称。遇到可能指向该角色的写法时，系统会保留相应句子供核对。</p>
+            <p><b>同名角色</b>如果是同一人物的不同造型，可选一个主角色共用译名。如果是不同人物，请保留各自的译名，按上下文区分。</p>
+            <p><b>共用动态名称</b>表示游戏从同一变量读取多个角色的名字。只需指定正文中该名字使用谁的译名。角色仍然独立，剧情中隐藏的姓名也会保留。</p>
+            <p><b>待处理数量</b>汇总需要确认的称呼、重名、动态名称和暂停提示。“台词”是角色说的话，“正文出现”包含已排除的普通词，“待确认”只统计尚未处理的句子。</p>
+            <p><b>设置暂停</b>表示角色信息发生变化，旧设置暂时失效。请核对成员后重新设置。已确认的关联和已有译文不会因切换设置而自动解除。</p>
+          </details>
+          <div class="role-workspace-host">
+            <NameRolePolicyWorkspace
+              v-model:report="roleReport"
+              :disabled="isRunning || roleLoading"
+              :context-key="session.currentProject"
+              @busy="policyBusy = $event"
+              @changed="onRolePolicyChanged"
+              @reload="loadRoleReport" @example="openExample" @scope="roleKeys = $event"
+            />
+          </div>
         </template>
       </div>
     </div>
 
     <!-- 独立未知专名发现视图 -->
-    <div v-else-if="viewMode === 'discovery'" class="workspace subview">
-      <div class="subview-head">
-        <div class="tools">
-          <strong>可能漏收的人名</strong>
-          <span v-if="discoveryData" class="muted">共 {{ discoveryData.word_count }} 个词条，涉及 {{ discoveryData.row_count }} 行（独立于已知人名判定）</span>
-        </div>
+    <div v-else-if="!isInitialPreparing && viewMode === 'discovery'" class="subview">
+      <div class="toolbar row-controls">
         <div class="tools">
           <n-select v-model:value="discoveryKind" size="small" style="width: 120px"
             :options="[{ label: '全部类型', value: '' }, { label: '对话', value: 'dialogue' }, { label: '字符串', value: 'ui' }]" />
-          <n-input v-model:value="discoverySearch" size="small" placeholder="搜索疑似新名" clearable style="width: 200px" />
-          <n-button size="small" @click="switchView('rows')">返回逐句列表</n-button>
+        </div>
+        <div class="tools">
+          <n-input v-model:value="discoverySearch" size="small" placeholder="搜索名称" clearable style="width: 210px">
+            <template #prefix><n-icon><SearchOutline /></n-icon></template>
+          </n-input>
+          <n-button size="small" @click="openCandidates">查看术语候选</n-button>
         </div>
       </div>
-
-      <div class="subview-body">
-        <div v-if="discoveryLoading && !discoveryData" class="empty">正在本地汇总未知专名…</div>
-        <template v-else-if="discoveryData">
-          <div v-if="!discoveryData.items.length" class="empty">当前没有待查看的疑似未收录专名。</div>
-          <div v-for="item in discoveryData.items.slice(0, 120)" :key="item.norm" class="role-card">
-            <div class="role-card__main">
-              <div>
-                <b>{{ item.word }}</b>
-                <n-tag size="small" style="margin-left: 6px">{{ item.row_count }} 行 / {{ item.count }} 次</n-tag>
-                <span v-if="item.variants.length > 1" class="muted" style="margin-left: 6px">变体：{{ item.variants.join('、') }}</span>
-              </div>
-              <div v-if="Object.keys(item.speakers).length" class="muted" style="margin-top: 3px">
-                常见说话人：{{ Object.entries(item.speakers).slice(0, 4).map(([k, v]) => `${k}(${v})`).join('、') }}
-              </div>
-              <div v-for="(smp, j) in item.samples" :key="j" class="sample-line">
-                [{{ smp.file }}:{{ smp.line }}] {{ smp.original }}
+      <div v-if="discoveryLoading && !discoveryData" class="empty" aria-busy="true"></div>
+      <template v-else-if="discoveryData">
+        <div class="hint">这些名称尚未收录。请根据原句判断是人名、术语还是普通词。处理后可在顶部“已处理”中查看或撤销。</div>
+        <div v-if="visibleDiscovery.items.length" class="panes review-split">
+          <aside>
+            <div class="list-head"><b>待确认 {{ visibleDiscovery.items.length }} 项</b><span class="muted">涉及 {{ visibleDiscovery.rows }} 行</span></div>
+            <div ref="discoveryQueue" class="queue">
+              <div v-for="(item, i) in discoverySlice" :key="item.norm" class="entry" :class="{ current: i === discoveryIndex }">
+                <button class="summary" :aria-current="i === discoveryIndex" :disabled="discoveryBusy" @click="discoveryIndex = i">
+                  <span class="mini"><strong>{{ item.word }}</strong><span>{{ item.row_count }} 行 · {{ item.count }} 次</span></span>
+                  <span><NameHighlight :text="discoverySummaries[i].text" :spans="discoverySummaries[i].spans" :max-length="72" /></span>
+                </button>
               </div>
             </div>
-            <n-space vertical size="small" align="end">
-              <n-space>
-                <n-button size="small" @click="inspectDiscoveryWord(item)">查看全部出现位置</n-button>
-                <n-button size="small" type="primary" secondary @click="addRole(item.word)">加入角色</n-button>
-              </n-space>
-              <n-space>
-                <n-button size="small" quaternary @click="toGlossary(item.word)">转术语候选</n-button>
-                <n-button size="small" quaternary @click="dismissDiscoveryWord(item.word)">标为非人名</n-button>
-              </n-space>
-            </n-space>
-          </div>
-
-          <details v-if="discoveryData.dismissed?.length" style="margin-top: 16px">
-            <summary>已标为非人名的词条（{{ discoveryData.dismissed.length }}，不影响后续正式录入的角色）</summary>
-            <div class="dismissed-list">
-              <n-tag v-for="d in discoveryData.dismissed" :key="d.norm_word" closable size="small"
-                @close="restoreDiscoveryWord(d.word)">{{ d.word }}</n-tag>
+            <div class="list-foot review-pages">
+              <n-pagination size="small" v-model:page="discoveryPage" :page-slot="5" :page-size="discoverySize"
+                :item-count="visibleDiscovery.items.length" :disabled="discoveryBusy" />
             </div>
-          </details>
-        </template>
-      </div>
+          </aside>
+          <main v-if="inspected">
+            <div class="list-head">
+              <b>{{ inspected.word }}</b>
+              <span class="muted">共 {{ exampleCount }} 条例句</span>
+            </div>
+            <div ref="discoveryDetail" class="detail">
+              <div v-if="inspected.variants.length > 1" class="muted">原文写法：{{ inspected.variants.join('、') }}</div>
+              <div v-if="exampleLoading" class="loading-label" role="status"><n-spin size="small" />正在加载例句…</div>
+              <div v-for="s in inspectedSentences" :key="s.entry?.key || s.text" class="discovery-sentence review-example">
+                <NameHighlight :text="s.text" :spans="s.spans" />
+                <template v-if="s.entry">
+                  <div v-if="s.entry.raw">{{ s.entry.raw }}</div>
+                  <n-button text size="small" type="primary" @click="openExample(s.entry.key)">审查本句 · {{ s.entry.file }}<template v-if="s.entry.line">:{{ s.entry.line }}</template></n-button>
+                </template>
+                <n-tag v-if="s.repeats > 1" size="tiny" style="margin-left: 8px">相同原文 {{ s.repeats }} 行</n-tag>
+              </div>
+            </div>
+            <div v-if="exampleCount > sentenceSize" class="list-foot review-pages">
+              <n-pagination v-model:page="sentencePage" size="small" :page-size="sentenceSize" :item-count="exampleCount" />
+            </div>
+            <footer class="review-actions">
+              <n-button :disabled="discoveryBusy" @click="processDiscovery(inspected, 'dismiss')">标为非人名</n-button>
+              <n-button :disabled="discoveryBusy" @click="processDiscovery(inspected, 'to-glossary')">转术语候选</n-button>
+              <n-button type="primary" :disabled="discoveryBusy" @click="addRole(inspected.word, inspected)">加入角色</n-button>
+            </footer>
+          </main>
+        </div>
+        <div v-else class="empty">{{ discoverySearch || discoveryKind ? '没有符合筛选条件的名称' : '没有待确认的名称' }}</div>
+      </template>
+      <div v-else class="empty">读取失败。<n-button @click="loadDiscovery">重试</n-button></div>
     </div>
 
     <!-- 主逐句审查视图 -->
-    <div v-else class="workspace">
-      <div class="toolbar">
-        <nav aria-label="按处理进度筛选">
-          <button v-for="tab in tabs" :key="tab.key" :aria-pressed="tab.key === result?.tab"
-                  :disabled="!result || fetching || saving" @click="load(tab.key)">
-            {{ tab.title }} <span>{{ result?.counts[tab.key] ?? '–' }}</span>
-          </button>
-        </nav>
-        <div class="tools find">
-          <n-input v-model:value="search" size="small" placeholder="搜索人名、文本或文件" clearable :disabled="saving">
-            <template #prefix><n-icon :component="SearchOutline" /></template>
-          </n-input>
-          <n-button size="small" :type="filters || kind || confidence || status || reasonCode ? 'primary' : 'default'" @click="filters = !filters">
-            <template #icon><n-icon :component="OptionsOutline" /></template>筛选
-          </n-button>
-        </div>
-      </div>
+    <div v-else-if="!isInitialPreparing" class="subview">
       <div v-if="filters" class="tools filters">
         <n-select v-model:value="kind" size="small" :options="[
           {label:'全部类型', value:''}, {label:'对话',value:'dialogue'}, {label:'字符串',value:'ui'}]" />
         <n-select v-model:value="status" size="small" :options="[{label:'全部判定',value:''},
-          ...Object.entries(labels).map(([value,label]) => ({value,label}))]" />
+          ...Object.entries(labels).filter(([value]) => value !== 'discovery' || result?.tab === 'done').map(([value,label]) => ({value,label}))]" />
         <n-select v-model:value="confidence" size="small" :options="[{label:'全部来源',value:''},
           {label:'本地规则',value:'rule'}, {label:'AI 高置信',value:'high'}, {label:'AI 低置信',value:'low'}]" />
         <n-select v-model:value="reasonCode" size="small" :options="[{label:'全部原因',value:''},
           ...Object.entries(reasonLabels).map(([value,label]) => ({value,label}))]" />
-        <n-button size="small" text @click="kind = status = confidence = reasonCode = search = ''">清除筛选</n-button>
+        <n-select v-model:value="sourceLang" size="small" filterable :options="[
+          {label:'全部语种', value:''}, {label:'未知 (und)', value:'und'},
+          ...(langSettings?.supported_languages || []).map(l => ({label:`${l.name_zh} (${l.code})`, value:l.code}))]" />
+        <n-select v-if="layerAudit?.db_summary?.layers?.length" v-model:value="tlLanguage" size="small" :options="[
+          {label:'全部翻译层', value:''},
+          ...layerAudit.db_summary.layers.map(l => ({label:l.tl_language, value:l.tl_language}))]" />
+        <n-button size="small" text @click="clearFilters">清除筛选</n-button>
       </div>
       <div class="hint" role="status">
-        <template v-if="focusWord">
-          正在查看疑似新名「<b>{{ focusWord }}</b>」的全部出现位置。
-          <n-button text type="primary" size="small" @click="clearDiscoveryFocus">返回全部列表</n-button>
-        </template>
-        <template v-else-if="error">更新失败，已保留当前页面。<n-button text type="primary" @click="refresh">重试</n-button></template>
+        <template v-if="error">更新失败，已保留当前页面。<n-button text type="primary" @click="refresh">重试</n-button></template>
         <template v-else-if="!result">正在本地查找人名，不会调用 AI。</template>
         <template v-else>{{ active?.hint }}</template>
       </div>
 
-      <div v-if="result && row" class="panes">
+      <div v-if="result && row" class="panes review-split">
         <aside>
           <div class="list-head">
-            <n-checkbox :checked="allSelected" :indeterminate="selected.size > 0 && !allSelected" :disabled="locked"
-              @update:checked="v => v ? load(result?.tab,result?.page,true,false,'all') : selected.clear()">全选筛选结果（{{ result.total }} 条）</n-checkbox>
+            <n-checkbox v-if="selectableTotal" :checked="allSelected" :indeterminate="selected.size > 0 && !allSelected" :disabled="locked"
+              @update:checked="v => v ? load(result?.tab,result?.page,true,false,'all') : selected.clear()">全选{{ result.tab === 'done' ? '文本' : '筛选结果' }}（{{ selectableTotal }} 条）</n-checkbox>
+            <span v-else>已处理 {{ result.total }} 项</span>
             <n-button v-if="eligible && !selected.size" size="small" text type="primary" :disabled="locked" @click="confirmRows([],true)">
               关联全部 {{ result.total }} 条
             </n-button>
           </div>
           <div ref="list" class="queue">
             <div v-for="(r,i) in result.rows" :key="r.key" class="entry" :class="{ current: i === index, picked:selected.has(r.key) }">
+              <button v-if="r.discovery" class="summary" :aria-current="i === index" @click="focus(i)">
+                <span class="mini"><span>疑似新名</span><n-tag size="small">{{ actionLabel(r.discovery) }}</n-tag></span>
+                <b>{{ r.discovery.word }}</b>
+                <span>{{ r.discovery.updated_at ? new Date(r.discovery.updated_at).toLocaleString() : '旧记录' }}</span>
+              </button>
+              <template v-else>
               <n-checkbox :checked="selected.has(r.key)" :disabled="locked"
                 :aria-label="'选择第' + (i+1) + '条'" @update:checked="v => select(r,v)" />
               <button class="summary" :aria-current="i === index" @click="focus(i)">
-                <span class="mini"><span>{{ r.kind === 'ui' ? '字符串' : r.speaker || '对话' }}</span>
+                <span class="mini"><span>{{ r.kind === 'ui' ? '字符串' : '对话' }}</span>
                   <n-tag size="small" :type="eligible ? 'success' : result.tab==='conflict' ? 'error' : result.tab==='check' ? 'warning' : 'default'">{{ ['approved','ignored'].includes(r.status) ? '人工' : r.confidence==='rule' ? '规则' : 'AI' }} · {{ r.status==='bind' ? '建议关联' : r.status==='rule' ? '匹配' : labels[r.status] }}</n-tag></span>
-                <b><template v-if="r.source_parts?.length"><span v-for="(part,j) in r.source_parts" :key="j" :class="{marked:part.marked}">{{ part.text }}</span></template>
-                  <template v-else>{{ r.original }}</template></b>
-                <span><template v-if="r.target_parts?.length"><span v-for="(part,j) in r.target_parts" :key="j" :class="{marked:part.marked}">{{ part.text }}</span></template>
-                  <template v-else>{{ r.before || '待翻译' }}</template></span>
+                <b><NameHighlight :text="r.original" :spans="rowHighlights(r).source" :max-length="72" /></b>
+                <span><NameHighlight v-if="r.before" :text="r.before" :spans="rowHighlights(r).target" :max-length="72" /><template v-else>待翻译</template></span>
               </button>
+              </template>
             </div>
           </div>
-          <div class="list-foot">
+          <div class="list-foot review-pages">
             <n-pagination size="small" :page="result.page" :page-size="30" :page-slot="5"
                           :item-count="result.total" :disabled="saving || fetching" @update:page="p => load(result?.tab,p)" />
           </div>
         </aside>
 
         <main>
-          <div ref="panel" class="detail" :key="row.key">
+          <div v-if="row.discovery" class="detail" :key="row.key">
+            <div class="meta"><n-tag size="small">疑似新名</n-tag>{{ actionLabel(row.discovery) }}</div>
+            <h3>{{ row.discovery.word }}</h3>
+            <p v-if="row.discovery.kind === 'add'">撤销将移除本次新增的角色。角色资料已修改或已有文本关联时，系统会保留角色并提示原因。</p>
+            <p v-else-if="row.discovery.kind === 'to-glossary'">撤销将恢复人名提示，并移除本次新建且未修改的术语候选。已有术语和已修改的术语会保留。</p>
+            <p v-else>恢复后，此名称可以再次出现在“疑似新名”中。已有术语不受影响。</p>
+          </div>
+          <div v-else ref="panel" class="detail" :key="row.key">
             <div class="meta">
               <n-tag size="small" :type="eligible ? 'success' : result.tab === 'done' ? 'default' : 'warning'">{{ labels[row.status] }}</n-tag>
+              <span v-if="row.kind === 'dialogue' && row.speaker">说话人 {{ speakerName(row.speaker) }}</span>
+              <n-tag v-if="row.source_lang" size="small" type="info">{{ row.source_lang }}</n-tag>
+              <n-tag v-if="row.tl_language" size="small">{{ row.tl_language }}</n-tag>
               <n-tag v-for="rc in (row.reason_codes || []).filter(c => c !== 'exact_unique')" :key="rc" size="small">
                 {{ reasonLabels[rc] || rc }}
               </n-tag>
               <span v-if="row.confidence !== 'rule'">AI {{ row.confidence === 'high' ? '高' : '低' }}置信</span>
               <span>{{ row.file }}<template v-if="row.line"> · 第 {{ row.line }} 行</template></span>
               <ReviewAI v-if="result.tab !== 'done' && !['approved','ignored'].includes(row.status) && !(row.reason_codes || []).includes('ui_identity_conflict')" domain="names" :one="row.key"
-                :filters="query()" :selected="[]" :disabled="locked || !session.hasTranslator"
+                :filters="query()" :selected="[]" :disabled="locked || !!editing || !session.hasTranslator"
                 :run-job="runJob" :finished="reviewed" />
               <n-text v-else-if="result.tab !== 'done' && (row.reason_codes || []).includes('ui_identity_conflict')" depth="3" style="font-size: 12px">
                 身份冲突需手动指定角色，不支持 AI 裁定
               </n-text>
             </div>
-            <div class="example">
-              <div><label>原文</label><p><span v-for="(part,i) in segments(row.original,'source')" :key="i" :class="{ marked: part.marked }">{{ part.text }}</span></p></div>
-              <div v-if="row.raw"><label>{{ editing ? '保存的译文' : '当前译文' }}</label><p><span v-for="(part,i) in segments(editing ? row.raw : row.before,'target')" :key="i" :class="{ marked: part.marked }">{{ part.text }}</span></p></div>
-              <div v-if="editing || row.links.length" class="after">
+            <div v-if="!editing" class="example">
+              <div><label>原文</label><p dir="auto"><NameHighlight :text="row.original" :spans="detailHighlights.source" :selected-key="activeHighlightKeys" :hovered-key="hoveredHighlightKeys" interactive @select="onDetailHighlightSelect" @hover="hoveredHighlightKeys = $event" /></p></div>
+              <div v-if="row.raw"><label>当前译文</label><p dir="auto"><NameHighlight :text="row.before" :spans="detailHighlights.target" :selected-key="activeHighlightKeys" :hovered-key="hoveredHighlightKeys" interactive @select="onDetailHighlightSelect" @hover="hoveredHighlightKeys = $event" /></p></div>
+              <div v-if="row.links.length" class="after">
                 <label>{{ row.raw ? '关联后' : '人名预览' }}</label>
-                <p>{{ preview || '请检查下方的人名片段和出现次数' }}</p>
+                <p dir="auto">{{ row.after }}</p>
               </div>
             </div>
             <template v-if="!editing">
@@ -858,7 +1125,7 @@ function addRole(name: string) {
               <p v-if="eligible && row.raw && row.before === row.after" class="muted">当前显示不变。翻译时已自动生效，确认可固定，以后修改角色名时会同步更新。</p>
               <p v-if="!eligible || row.confidence !== 'rule'" class="explain">{{ row.reason }}</p>
               <div v-if="row.action_scope === 'role'" style="margin-top: 8px">
-                <n-button size="small" secondary type="primary" @click="switchView('roles')">前往角色策略一次性设置</n-button>
+                <n-button size="small" secondary type="primary" @click="switchView('roles')">前往角色与称呼一次性设置</n-button>
               </div>
               <div v-if="row.excluded_spans?.length" class="excluded-box">
                 <div class="muted">已按规则排除的位置（如需例外可点击下方“手动关联”覆盖）：</div>
@@ -867,41 +1134,34 @@ function addRole(name: string) {
                 </div>
               </div>
               <div v-if="row.discovery_refs?.length" class="excluded-box">
-                <div class="muted">附带发现疑似未收录专名（不影响已知人名关联）：</div>
+                <div class="muted">原文中还有以下未收录的名称，可按需加入角色。</div>
                 <n-space size="small" style="margin-top: 4px">
                   <n-button v-for="w in row.discovery_refs" :key="w" size="tiny" dashed @click="addRole(w)">补录角色 {{ w }}</n-button>
                 </n-space>
               </div>
               <n-button v-if="row.name && row.status === 'missing'" size="small" :disabled="locked" @click="addRole(row.name)">补录角色 {{ row.name }}</n-button>
-              <details v-if="row.context.length"><summary>查看上下文</summary>
-                <p v-for="(line,i) in row.context" :key="i">{{ line }}</p>
-              </details>
             </template>
-            <template v-else>
-              <h4>指定人名</h4>
-              <p class="muted">填写句中实际出现的文字。只保留需要跟随人名表的部分，保存会替换本句原有关联。</p>
-              <div v-for="(l,i) in draft" :key="i" class="edit">
-                <div><label>对应角色</label><n-select filterable :value="l.id || null" @update:value="(id: number) => l.id = id" :options="roles" placeholder="选择角色" /></div>
-                <div><label>原文片段</label><n-input v-model:value="l.source" @update:value="l.source_n = 1" placeholder="如 Alice" />
-                  <n-input-number v-if="l.source && row.original.split(l.source).length > 2" v-model:value="l.source_n" :min="1" size="small">
-                    <template #prefix>第</template><template #suffix>处</template>
-                  </n-input-number>
-                </div>
-                <div v-if="row.raw"><label>译文片段</label><n-input v-model:value="l.target" @update:value="l.target_n = 1" placeholder="如 爱丽丝" />
-                  <n-input-number v-if="l.target && row.raw.split(l.target).length > 2" v-model:value="l.target_n" :min="1" size="small">
-                    <template #prefix>第</template><template #suffix>处</template>
-                  </n-input-number>
-                </div>
-                <n-button text @click="draft.splice(i,1)">移除</n-button>
-              </div>
-              <n-button size="small" dashed @click="addLink(row)">＋ 添加一处</n-button>
+            <details v-if="row.context.length"><summary>查看上下文</summary>
+              <p v-for="(line,i) in row.context" :key="i" dir="auto"><NameHighlight :text="line" :spans="contextHighlights(line, row)" /></p>
+            </details>
+            <template v-if="editing && row.positions">
+              <NameDecisionHistory :row="row" :pending="scopeFlags().pending" :deep="scopeFlags().deep"
+                :disabled="locked" @restored="reloadRestoredPosition" />
+              <name-review-position-editor :key="row.fingerprint"
+                :original="row.original" :raw="row.is_translated === false ? '' : row.raw" :positions="row.positions"
+                :existing-links="row.linked || row.status === 'approved' ? row.links : []"
+                :roles="roles" :display-name="displayName" :disabled="locked" :saving="saving"
+                :confirmed="row.linked || row.status === 'approved'"
+                @cancel="editing = ''" @save="savePositions" />
             </template>
+            <n-alert v-else-if="editing" type="warning">
+              这条文本缺少位置数据，请重新扫描后再编辑。
+              <n-button size="small" @click="editing = ''">返回</n-button>
+            </n-alert>
           </div>
-          <footer>
-            <template v-if="editing">
-              <n-button @click="editing = ''">取消</n-button>
-              <n-button type="primary" :disabled="locked || !draft.length || !preview" @click="apply([row], false, draft)">保存关联</n-button>
-            </template>
+          <footer v-if="!editing" class="review-actions">
+            <n-button v-if="row.discovery && !selected.size" type="primary" :disabled="locked" :loading="discoveryBusy"
+              @click="restoreDiscoveryWord(row.discovery)">{{ row.discovery.id ? '撤销处理' : '恢复提示' }}</n-button>
             <template v-else-if="selected.size">
               <span class="muted">已选 {{ selected.size }} 条（含跨页）</span>
               <n-button @click="selected.clear()">清空选择</n-button>
@@ -925,56 +1185,63 @@ function addRole(name: string) {
         </main>
       </div>
       <div v-else class="empty">
-        <n-icon size="30" :component="LinkOutline" />
+        <n-spin v-if="!result && !error && !slow" />
+        <n-icon v-else-if="result || error" size="30" :component="LinkOutline" />
         <template v-if="result">
-          <strong>{{ search || kind || status || confidence || reasonCode ? '没有符合筛选条件的文本' : '这里没有待处理的文本' }}</strong>
-          <n-button v-if="search || kind || status || confidence || reasonCode" @click="kind = status = confidence = reasonCode = search = ''">清除筛选</n-button>
+          <strong>{{ hasActiveFilters ? '没有符合筛选条件的文本' : '这里没有待处理的文本' }}</strong>
+          <n-button v-if="hasActiveFilters" @click="clearFilters">清除筛选</n-button>
           <template v-else>
-            <n-button v-for="t in tabs.filter(t => result?.counts[t.key])" :key="t.key" @click="load(t.key)">
-              查看{{ t.title }} · {{ result.counts[t.key] }}
+            <n-button v-for="t in tabs.filter(t => categoryCount(t.key))" :key="t.key" @click="load(t.key)">
+              查看{{ t.title }} · {{ categoryCount(t.key) }}
             </n-button>
-            <span v-if="!Object.values(result.counts).some(Boolean)">可在右上角切换范围，检查待翻译文本或全部内容。</span>
+            <span v-if="!Object.values(result.counts).some(Boolean)">可在上方切换范围，检查待翻译文本或全部内容。</span>
           </template>
         </template>
-        <span v-else>{{ error ? '未能读取文本' : '正在整理人名候选…' }}</span>
+        <span v-else-if="!slow">{{ error ? '未能读取文本' : '正在整理人名候选…' }}</span>
       </div>
     </div>
+    </div>
 
-    <!-- 策略变更/撤销预览确认弹窗 -->
-    <n-modal :show="!!policyPreview" preset="card" title="确认角色策略变更" style="width: min(680px, 95vw)"
-      :mask-closable="false" @update:show="v => { if (!v) policyPreview = null }">
-      <div v-if="policyPreview" class="preview-body">
-        <p><b>{{ policyPreview.data.summary }}</b></p>
-        <n-alert v-if="policyPreview.data.conflicts.length" type="error" style="margin-bottom: 10px">
-          {{ policyPreview.data.conflicts.join('；') }}
-        </n-alert>
-        <p class="muted">
-          影响 {{ policyPreview.data.impact.affected_rows }} 行 · 将刷新 {{ policyPreview.data.impact.source_refreshed }} 条未人工处理且未绑定的来源模板。已有译文绑定和人工决定保持不变。
-        </p>
-        <n-alert v-if="policyPreview.data.impact.historical_bound_count" type="warning" style="margin-bottom: 10px">
-          检测到 {{ policyPreview.data.impact.historical_bound_count }} 条已有译文绑定指向受影响角色（不会自动解绑，可随后人工核对）。
-        </n-alert>
-        <div v-if="policyPreview.data.impact.samples.length" class="preview-samples">
-          <div class="muted" style="margin-bottom: 6px">变更前后示例（最多 10 条）：</div>
-          <div v-for="s in policyPreview.data.impact.samples" :key="s.key" class="sample-card">
-            <div>{{ s.original }}</div>
-            <div class="muted">模板：{{ s.before_source || '（无）' }} → {{ s.after_source || '（无）' }} · 未决：{{ s.before_unresolved }} → {{ s.after_unresolved }}</div>
-          </div>
+  </n-modal>
+  <n-modal :show="!!example" preset="card" title="审查本句" :mask-closable="false" :closable="!saving" :close-on-esc="!saving" style="width:min(840px,95vw)" @update:show="v => { if (!v) example = undefined }">
+    <template v-if="example">
+      <div class="sentence-review">
+        <div class="muted">{{ example.kind === 'ui' ? '字符串' : '对话' }}
+          <span v-if="example.speaker"> · 说话人 {{ speakerName(example.speaker) }}</span>
+          · {{ example.file }}<span v-if="example.line">:{{ example.line }}</span>
         </div>
-        <n-space justify="end" style="margin-top: 14px">
-          <n-button :disabled="policyBusy" @click="policyPreview = null">取消</n-button>
-          <n-button type="primary" :loading="policyBusy" :disabled="!policyPreview.data.can_apply" @click="confirmPolicyPreview">确认应用</n-button>
-        </n-space>
+        <details v-if="example.context?.length" open>
+          <summary>相邻原文</summary>
+          <p v-for="(line,i) in example.context" :key="i"><NameHighlight :text="line" :spans="contextHighlights(line, example)" /></p>
+        </details>
+        <p class="muted">这里只修改本句的人名关联。要修改整个项目，请返回列表处理。</p>
+        <NameDecisionHistory :row="example" :pending="true" :deep="true" :disabled="locked" @restored="openExample(example.key)" />
+        <NameReviewPositionEditor v-if="example.positions" :key="example.fingerprint"
+          :focus-span="exampleFocus"
+          :discovery-spans="viewMode === 'discovery' ? example.unknown_spans?.filter(s => s.norm === inspected?.norm) : undefined"
+          :original="example.original" :raw="example.is_translated === false ? '' : example.raw" :positions="example.positions"
+          :existing-links="example.linked || example.status === 'approved' ? example.links : []"
+          :roles="roles" :display-name="displayName" :disabled="locked" :saving="saving"
+          :confirmed="example.linked || example.status === 'approved'"
+          @cancel="example = undefined" @save="(positions, partial) => savePositions(positions, partial, true)" />
+        <n-alert v-else type="warning">原句位置已变化，请重新扫描后再审查。</n-alert>
       </div>
-    </n-modal>
+    </template>
   </n-modal>
 </template>
 
 <style scoped>
+.sentence-review { max-height:70dvh; overflow:auto; padding-right:8px; }
+.scan-progress { flex:none; display: grid; gap: 6px; padding: 10px 22px; font-size: 13px; color: var(--rt-text2); }
+.scan-progress.initial { flex:1; align-content:center; width:min(460px, 85%); margin-inline:auto; text-align:center; gap:14px; }
+.loading-label { display:flex; align-items:center; gap:8px; }
+.scan-progress.initial .loading-label { justify-content:center; color:var(--rt-text1); font-size:16px; }
 .workspace { height: min(760px, calc(100dvh - 104px)); display: flex; flex-direction: column; color: var(--rt-text1); }
+.subview { flex:1; min-height:0; display:flex; flex-direction:column; }
 .tools, .toolbar, nav, .meta, .list-head, .list-foot, footer, .relation, .mini { display:flex; align-items:center; gap:10px; }
 .tools { gap: 6px; }
 .find { width: 260px; }
+.toolbar.row-controls { padding-block: 8px; }
 .toolbar, nav, .list-head, footer { flex-wrap:wrap; }
 nav { gap:3px; }
 nav button { white-space:nowrap; }
@@ -989,11 +1256,11 @@ nav button { padding: 11px 7px; border-bottom: 3px solid transparent; }
 nav button[aria-pressed=true] { color: var(--rt-primary); font-weight: 600; border-color: currentColor; }
 nav span { padding: 2px 7px; background: var(--rt-surface3); border-radius: 10px; font-size: 12px; }
 .hint { padding: 9px 24px; background: var(--rt-surface1); color: var(--rt-text2); font-size: 13px; }
-.panes { flex:1; display:grid; min-height:0; grid-template-columns: 36% 1fr; border-top:1px solid var(--rt-border); }
+
 aside, main { display:flex; flex-direction:column; min-height:0; min-width:0; }
 aside { background:var(--rt-surface1); border-right:1px solid var(--rt-border); }
 .list-head, .list-foot { min-height:46px; padding-inline:16px; border-bottom:1px solid var(--rt-border); font-size:13px; }
-.list-foot { justify-content:center; border-top:1px solid var(--rt-border); border-bottom:0; }
+.list-foot { border-bottom:0; }
 .queue, .detail { overflow:auto; flex:1; min-height:0; }
 .entry { display:flex; gap:10px; padding-inline:16px; align-items:center; border-bottom:1px solid var(--rt-border); }
 .entry.picked { background:color-mix(in srgb,var(--rt-primary) 8%,transparent); }
@@ -1022,17 +1289,15 @@ h4 { margin:18px 0 8px; }
 .sample-line { font-size: 12px; color: var(--rt-text2); margin-top: 4px; overflow-wrap: anywhere; }
 details { margin-top:18px; }
 summary { cursor:pointer; }
-.edit { display:flex; align-items:flex-start; gap:10px; margin-bottom:12px; }
-.edit > div { min-width:0; flex:1; }
-.edit > div:first-child { flex:1.5; }
-.edit .n-button { margin-top:32px; }
-footer { justify-content:flex-end; padding:14px 22px; border-top:1px solid var(--rt-border); }
+
 footer .muted { margin-right:auto; }
 .empty { flex:1; display:grid; justify-items:center; align-content:center; gap:16px; color:var(--rt-text2); }
 
-.subview-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 22px; border-bottom: 1px solid var(--rt-border); background: var(--rt-surface1); }
 .subview-body { flex: 1; overflow: auto; padding: 16px 22px; }
 .card-sec { margin-bottom: 20px; }
+.policy-help { margin: 0 0 18px; padding: 10px 14px; line-height: 1.7; background: var(--rt-surface1); border-radius: 8px; }
+.policy-help summary { color: var(--rt-primary); }
+.policy-help p { margin: 8px 0 0; }
 .sec-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
 .sec-head h4 { margin: 0; }
 .role-card { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 12px 14px; border: 1px solid var(--rt-border); border-radius: 8px; margin-bottom: 10px; background: var(--rt-surface1); }
@@ -1042,13 +1307,21 @@ footer .muted { margin-right:auto; }
 .warn-text { margin-top: 6px; font-size: 12px; color: var(--rt-warning, #e6a23c); }
 .role-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--rt-border); }
 .role-row__info { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.dismissed-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.discovery-sentence { margin-bottom:8px; white-space:pre-wrap; }
+.summary .mini strong { color: var(--rt-text1); font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
+.summary .mini span { flex: none; }
 .preview-samples { max-height: 260px; overflow: auto; margin-top: 8px; }
 .sample-card { padding: 8px 10px; border: 1px solid var(--rt-border); border-radius: 6px; margin-bottom: 6px; font-size: 13px; }
 
+.role-subview-body { display:flex; flex-direction:column; gap:0; overflow:hidden; padding:0; }
+.role-subview-body .policy-help { flex:none; margin:0; padding:7px 12px; line-height:1.65; }
+.role-language { flex:none; margin:0; }
+.role-language .role-card { margin-bottom:0; padding:9px 12px; }
+.role-workspace-host { flex:1; min-height:0; display:flex; overflow:hidden; background:var(--rt-surface0); }
+
 @media (max-width: 940px) {
   .toolbar { flex-wrap:wrap; gap:8px; padding-bottom:8px; }
-  .panes { grid-template-columns: 320px 1fr; }
+
   .detail { padding:12px; }
 }
 </style>

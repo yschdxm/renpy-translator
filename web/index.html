@@ -23,6 +23,26 @@
     </script>
   </head>
   <body>
+    <div id="boot-status" role="status" style="position:fixed;inset:0;z-index:99999;padding:12vh 8vw;background:#101014;color:#eee;font:16px system-ui">
+      <p id="boot-message">正在加载翻译工具…</p>
+      <button hidden id="boot-retry" type="button">重新加载</button>
+    </div>
+    <script>
+      (function () {
+        var retry = document.getElementById('boot-retry');
+        retry.onclick = function () { location.reload(); };
+        function failed() {
+          var message = document.getElementById('boot-message');
+          if (!message) return;
+          message.textContent = '界面未能正常加载。请重新加载，若仍失败，请检查安装包是否完整，或在浏览器打开 ' + location.origin;
+          retry.hidden = false;
+        }
+        window.addEventListener('error', function (event) {
+          if (event.target && event.target.tagName === 'SCRIPT') failed();
+        }, true);
+        setTimeout(failed, 15000);
+      })();
+    </script>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

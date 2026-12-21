@@ -22,8 +22,12 @@ import random
 import re
 from collections import Counter, defaultdict
 
-TOKEN_RE = re.compile(r"[a-z']+")
-PUNCT_TOKENS = ("!", "...", "?", "--")
+import unicodedata
+
+# Unicode 词元：支持全语种字母/附加记号（拉丁重音、西里尔、希腊、阿拉伯、印地、韩文等）
+# 英文撇号缩略（don't / it's）保留为整体词元；不含数字与下划线
+TOKEN_RE = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*", re.UNICODE)
+PUNCT_TOKENS = ("!", "...", "?", "--", "！", "？", "…", "¡", "¿")
 # 称谓/呼语启发式（英文原文）：my X、句首 Name, 两类覆盖大部分呼语形态
 ADDR_MY_RE = re.compile(r"\bmy (lord|lady|love|boy|dear|friend|captain|king|queen)\b")
 ADDR_NAME_RE = re.compile(r"^[A-Z][a-z]+[,!]")
@@ -45,8 +49,31 @@ TIC_PER_WORD_QUOTA = 4
 SHORT_LINE_CHARS = 10
 
 
-def tokenize(text: str) -> list:
-    return TOKEN_RE.findall((text or '').lower())
+def tokenize(text: str, *, casefold: bool = True) -> list:
+    """Unicode 感知分词：正确保留组合字符（Mn/Mc/Me，如印地/泰卢固/高棉/缅甸元音附标与变音符）
+    以及词内撇号，绝不在组合记号处错误拆词。
+    """
+    if not text:
+        return []
+    norm = unicodedata.normalize('NFC', text)
+    if casefold:
+        norm = norm.lower()
+    tokens: list[str] = []
+    buf: list[str] = []
+    n = len(norm)
+    for i, ch in enumerate(norm):
+        cat = unicodedata.category(ch)
+        if cat[0] in ('L', 'M'):
+            buf.append(ch)
+        elif ch in ("'", '\u2019') and buf and i + 1 < n and unicodedata.category(norm[i + 1])[0] in ('L', 'M'):
+            buf.append(ch)
+        else:
+            if buf:
+                tokens.append(''.join(buf))
+                buf = []
+    if buf:
+        tokens.append(''.join(buf))
+    return tokens
 
 
 def line_text(line) -> str:

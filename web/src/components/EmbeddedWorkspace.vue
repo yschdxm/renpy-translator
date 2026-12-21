@@ -148,7 +148,7 @@ function act(action: Action, bulk: boolean | 'checked' = false) {
     : action === 'undo' ? '将撤销所选条目的提取或跳过决定。涉及提取时统一重建翻译表，保留已有字符串及译文。其他位置仍可能使用同一文本。'
     : (chosen ? '仅处理已勾选的条目，包含其他页面。' : bulk ? '作用于本分类当前筛选的所有页面。' : '仅处理当前条目。') +
       (data.tab === 'risk' || (action === 'select' && data.tab === 'drop') ? '这些文本还用于逻辑、资源或键名，请先确认用途。' : '')
-  dialog.warning({ title: labels[action] + ' · ' + n + ' 条', content: warning,
+  dialog.warning({ maskClosable: false, title: labels[action] + ' · ' + n + ' 条', content: warning,
     positiveText:'确认', negativeText:'取消', onPositiveClick: submit })
 }
 </script>

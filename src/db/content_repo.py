@@ -31,7 +31,7 @@ class ContentRepo:
         table = 'dialogues' if content_type == 'dialogue' else 'ui_texts'
         with self._transaction():
             row = self._conn.execute(
-                f'SELECT original_text, translated_text FROM rendered_{table} WHERE id=?', (item_id,)).fetchone()
+                f'SELECT original_text, translated_text, file_path, label FROM rendered_{table} WHERE id=?', (item_id,)).fetchone()
             if row is None:
                 return ''
             current = row['translated_text'] or ''
@@ -42,7 +42,13 @@ class ContentRepo:
                 approved = self.approved_names(content_type, [item_id])
                 actual_src = approved.get(
                     item_id,
-                    self.name_templates().source(row['original_text'], kind=content_type),
+                    self.name_templates().source(
+                        row['original_text'],
+                        kind=content_type,
+                        file_path=row['file_path'] or '',
+                        label=row['label'] or '',
+                        row_key=f'{content_type}-{item_id}',
+                    ),
                 )
                 if expected_src != actual_src:
                     raise ValueError('人名匹配已变化，请重试')
@@ -103,6 +109,535 @@ class ContentRepo:
 
     # ========== 对话翻译 ==========
 
+    @staticmethod
+    def _save_tl_units_conn(conn, units: list[dict]) -> int:
+        """无提交版本：在当前事务内写入 tl_units，检测重复物理键碰撞并中止写入（禁止 INSERT OR REPLACE 静默覆盖）。"""
+        seen: dict[str, dict] = {}
+        collisions: list[str] = []
+        valid_units = [u for u in (units or ()) if u.get('unit_key')]
+        for u in valid_units:
+            uk = str(u['unit_key'])
+            if uk in seen:
+                collisions.append(uk)
+            else:
+                seen[uk] = u
+        if collisions:
+            sample = '、'.join(collisions[:5])
+            raise ValueError(f'检测到 {len(collisions)} 个重复物理单元键碰撞，已中止写入：{sample}')
+
+        conn.execute("DELETE FROM tl_units")
+        if not valid_units:
+            return 0
+        conn.executemany(
+            """INSERT INTO tl_units
+               (unit_key, legacy_unit_key, tl_file, tl_language, tl_identifier,
+                tl_block_type, tl_block_occ, tl_seq,
+                source_file, source_line, label, speaker, original_text, translated_text,
+                is_translated, row_kind, row_id, is_active_layer, source_fingerprint)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            [(
+                u.get('unit_key', ''),
+                u.get('legacy_unit_key', ''),
+                u.get('tl_file', ''),
+                u.get('tl_language', ''),
+                u.get('tl_identifier', ''),
+                u.get('tl_block_type', 'dialogue'),
+                int(u.get('tl_block_occ', 0) or 0),
+                int(u.get('tl_seq', 0) or 0),
+                u.get('source_file', ''),
+                int(u.get('source_line', 0) or 0),
+                u.get('label', ''),
+                u.get('speaker', ''),
+                u.get('original_text', ''),
+                u.get('translated_text', ''),
+                1 if u.get('is_translated') else 0,
+                u.get('row_kind', 'dialogue'),
+                int(u.get('row_id', 0) or 0),
+                1 if u.get('is_active_layer', True) else 0,
+                u.get('source_fingerprint', ''),
+            ) for u in valid_units]
+        )
+        return len(valid_units)
+
+    @_auto_reconnect
+    def save_tl_units(self, units: list[dict]):
+        """保存全部解析出的翻译来源单元（含活动层与非目标只读层，碰撞即中止不静默覆盖）。"""
+        with self._transaction():
+            self._save_tl_units_conn(self._conn, units)
+
+    @_auto_reconnect
+    def get_tl_layer_summary(self) -> dict:
+        """汇总库内记录的翻译来源层统计（区分大小写，零模型调用）。"""
+        rows = self._conn.execute(
+            """SELECT tl_language, is_active_layer, row_kind,
+                      COUNT(*) AS cnt, SUM(is_translated) AS tr_cnt
+               FROM tl_units
+               GROUP BY tl_language, is_active_layer, row_kind
+               ORDER BY tl_language"""
+        ).fetchall()
+        layers: dict[str, dict] = {}
+        for r in rows:
+            lang = r['tl_language'] or ''
+            st = layers.setdefault(lang, {
+                'tl_language': lang,
+                'is_active_layer': bool(r['is_active_layer']),
+                'dialogue_count': 0,
+                'dialogue_translated': 0,
+                'ui_count': 0,
+                'ui_translated': 0,
+                'total': 0,
+                'translated': 0,
+            })
+            c = int(r['cnt'] or 0)
+            tc = int(r['tr_cnt'] or 0)
+            if r['row_kind'] == 'ui':
+                st['ui_count'] += c
+                st['ui_translated'] += tc
+            else:
+                st['dialogue_count'] += c
+                st['dialogue_translated'] += tc
+            st['total'] += c
+            st['translated'] += tc
+            if r['is_active_layer']:
+                st['is_active_layer'] = True
+        return {
+            'target_language': self.get_meta('tl_target_language') or 'chinese',
+            'has_multiple_layers': len(layers) > 1,
+            'layers': list(layers.values()),
+        }
+
+    @staticmethod
+    def _link_tl_units_to_rows_conn(conn) -> dict:
+        """无提交版本：严格按多候选索引 (key -> list) 关联活动层 tl_units.row_id。
+
+        禁止 setdefault 取首条、禁止弱键回退、禁止空层猜层；双方唯一且说话人/原文一致才回填。
+        """
+        from collections import defaultdict
+
+        linked = 0
+        ambiguous_units: list[str] = []
+        unlinked_units: list[str] = []
+
+        for table, kind in (('dialogues', 'dialogue'), ('ui_texts', 'ui')):
+            spk_col = 'character' if kind == 'dialogue' else "'' AS character"
+            rows = conn.execute(
+                f"SELECT id, file_path, {spk_col}, original_text, tl_language, "
+                f"tl_identifier, tl_seq, tl_file, tl_block_occ, tl_block_type, tl_unit_key "
+                f"FROM {table} ORDER BY id"
+            ).fetchall()
+
+            by_unit_key: dict[str, list[dict]] = defaultdict(list)
+            by_phys: dict[tuple, list[dict]] = defaultdict(list)
+            by_legacy_file: dict[tuple, list[dict]] = defaultdict(list)
+            by_legacy_id: dict[tuple, list[dict]] = defaultdict(list)
+
+            for r in rows:
+                d = dict(r)
+                lang = d['tl_language'] or ''
+                tl_id = d['tl_identifier'] or ''
+                tl_seq = int(d['tl_seq'] or 0)
+                tl_file = d['tl_file'] or ''
+                occ = int(d['tl_block_occ'] or 0)
+                btype = d['tl_block_type'] or ('strings' if tl_id == 'strings' else 'dialogue')
+                uk = d['tl_unit_key'] or ''
+                spk = d['character'] or '' if kind == 'dialogue' else ''
+                orig = d['original_text'] or ''
+
+                if uk:
+                    by_unit_key[uk].append(d)
+                if lang and tl_id:
+                    by_phys[(lang, tl_file, btype, tl_id, occ, tl_seq, spk, orig)].append(d)
+                    if not uk and tl_file:
+                        by_legacy_file[(lang, tl_file, tl_id, tl_seq, spk, orig)].append(d)
+                    if not uk and not tl_file:
+                        by_legacy_id[(lang, tl_id, tl_seq, spk, orig)].append(d)
+
+            units = [
+                dict(u) for u in conn.execute(
+                    "SELECT unit_key, legacy_unit_key, tl_language, tl_file, tl_block_type, "
+                    "tl_identifier, tl_block_occ, tl_seq, speaker, original_text "
+                    "FROM tl_units WHERE is_active_layer=1 AND row_kind=? ORDER BY unit_key",
+                    (kind,),
+                ).fetchall()
+            ]
+            # 同样统计单元侧在各匹配键上的频次，保证“双方唯一”
+            u_cnt_phys: dict[tuple, int] = defaultdict(int)
+            u_cnt_legacy_file: dict[tuple, int] = defaultdict(int)
+            u_cnt_legacy_id: dict[tuple, int] = defaultdict(int)
+            for u in units:
+                lang = u['tl_language'] or ''
+                tl_file = u['tl_file'] or ''
+                btype = u['tl_block_type'] or 'dialogue'
+                tl_id = u['tl_identifier'] or ''
+                occ = int(u['tl_block_occ'] or 0)
+                seq = int(u['tl_seq'] or 0)
+                spk = u['speaker'] or '' if kind == 'dialogue' else ''
+                orig = u['original_text'] or ''
+                if lang and tl_id:
+                    u_cnt_phys[(lang, tl_file, btype, tl_id, occ, seq, spk, orig)] += 1
+                    if tl_file:
+                        u_cnt_legacy_file[(lang, tl_file, tl_id, seq, spk, orig)] += 1
+                    u_cnt_legacy_id[(lang, tl_id, seq, spk, orig)] += 1
+
+            pairs = []
+            for u in units:
+                uk = u['unit_key']
+                lang = u['tl_language'] or ''
+                tl_file = u['tl_file'] or ''
+                btype = u['tl_block_type'] or 'dialogue'
+                tl_id = u['tl_identifier'] or ''
+                occ = int(u['tl_block_occ'] or 0)
+                seq = int(u['tl_seq'] or 0)
+                spk = u['speaker'] or '' if kind == 'dialogue' else ''
+                orig = u['original_text'] or ''
+
+                matched_row = None
+                is_ambig = False
+
+                # Tier 1: 完整物理键精确 1-to-1
+                c1 = by_unit_key.get(uk, [])
+                if c1:
+                    if len(c1) == 1:
+                        r0 = c1[0]
+                        if (r0['original_text'] or '') == orig and (kind == 'ui' or (r0['character'] or '') == spk):
+                            matched_row = r0
+                        else:
+                            is_ambig = True
+                    else:
+                        is_ambig = True
+
+                # Tier 2: 物理元组精确 1-to-1
+                if matched_row is None and not is_ambig and lang and tl_id:
+                    pkey = (lang, tl_file, btype, tl_id, occ, seq, spk, orig)
+                    c2 = by_phys.get(pkey, [])
+                    if c2:
+                        if len(c2) == 1 and u_cnt_phys[pkey] == 1:
+                            matched_row = c2[0]
+                        else:
+                            is_ambig = True
+
+                # Tier 3: 旧版精确单元键（带 tl_file）双方唯一
+                if matched_row is None and not is_ambig and lang and tl_id and tl_file:
+                    lkey = (lang, tl_file, tl_id, seq, spk, orig)
+                    c3 = by_legacy_file.get(lkey, [])
+                    if c3:
+                        if len(c3) == 1 and u_cnt_legacy_file[lkey] == 1:
+                            matched_row = c3[0]
+                        else:
+                            is_ambig = True
+
+                # Tier 4: 旧版精确单元键（无 tl_file）双方唯一
+                if matched_row is None and not is_ambig and lang and tl_id:
+                    ikey = (lang, tl_id, seq, spk, orig)
+                    c4 = by_legacy_id.get(ikey, [])
+                    if c4:
+                        if len(c4) == 1 and u_cnt_legacy_id[ikey] == 1:
+                            matched_row = c4[0]
+                        else:
+                            is_ambig = True
+
+                if matched_row is not None:
+                    pairs.append((int(matched_row['id']), uk))
+                elif is_ambig:
+                    ambiguous_units.append(uk)
+                else:
+                    unlinked_units.append(uk)
+
+            conn.execute(
+                "UPDATE tl_units SET row_id=0 WHERE is_active_layer=1 AND row_kind=?",
+                (kind,),
+            )
+            if pairs:
+                conn.executemany("UPDATE tl_units SET row_id=? WHERE unit_key=?", pairs)
+                linked += len(pairs)
+
+        return {
+            'linked': linked,
+            'ambiguous_units': ambiguous_units,
+            'unlinked_units': unlinked_units,
+        }
+
+    @_auto_reconnect
+    def link_tl_units_to_rows_detailed(self) -> dict:
+        """严格按物理单元多候选索引关联活动层 tl_units.row_id，返回详细匹配与冲突报告。"""
+        with self._transaction():
+            return self._link_tl_units_to_rows_conn(self._conn)
+
+    @_auto_reconnect
+    def link_tl_units_to_rows(self) -> int:
+        """把活动层的 tl_units.row_id 关联回 dialogues.id / ui_texts.id（严格双方唯一匹配，禁止弱键回退）。"""
+        return int(self.link_tl_units_to_rows_detailed()['linked'])
+
+    def _has_multi_layer_evidence_conn(self, conn, target_lang: str) -> bool:
+        """判断库内是否存在多层证据（用于决定是否禁止把空 tl_language 视作目标层）。"""
+        for sql, params in (
+            ("SELECT 1 FROM tl_units WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
+            ("SELECT 1 FROM dialogues WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
+            ("SELECT 1 FROM ui_texts WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
+        ):
+            if conn.execute(sql, params).fetchone():
+                return True
+        return False
+
+    @_auto_reconnect
+    def preview_layer_migration(self, source_language: str, target_language: Optional[str] = None) -> dict:
+        """预览从非目标层（如 `Chinese`）向活动目标层（如 `chinese`）迁移已有译文的影响，绝不修改数据库。
+
+        严格约束（Batch D / Section 4.2.6）：
+        - 仅匹配明确属于活动目标层（tl_language = tgt_lang）的未译、未人工绑定/未审查行；
+          空 tl_language 的旧行不猜测为目标层。
+        - 所有索引均为 key -> list，多候选或上下文（说话人/原文/文件）不一致时记入 ambiguous_conflicts 并跳过，
+          禁止 setdefault 取首条、禁止无单元标识的弱键跨层复制。
+        - 摘要覆盖源目标内容、身份、模板、人工状态、策略修订与目标层，预览后修改目标即拒绝提交。
+        """
+        from collections import defaultdict
+        import hashlib
+        import json
+
+        src_lang = (source_language or '').strip()
+        tgt_lang = (target_language or self.get_meta('tl_target_language') or 'chinese').strip() or 'chinese'
+        active = (self.get_meta('tl_target_language') or '').strip() or 'chinese'
+        if not src_lang or src_lang == tgt_lang or active != tgt_lang:
+            return {
+                'source_language': src_lang, 'target_language': tgt_lang,
+                'migratable_translated': 0, 'skipped_already_translated': 0,
+                'skipped_manual_protected': 0, 'ambiguous_conflicts': 0,
+                'unique_in_source_only': 0, 'samples': [], 'conflict_samples': [], 'digest': '',
+            }
+
+        src_units = [dict(r) for r in self._conn.execute(
+            "SELECT unit_key, row_kind, tl_file, tl_block_type, tl_identifier, tl_block_occ, tl_seq, "
+            "speaker, original_text, translated_text, is_translated, source_file, source_line "
+            "FROM tl_units WHERE tl_language=? ORDER BY unit_key",
+            (src_lang,),
+        ).fetchall()]
+
+        # 严格只取显式属于 tgt_lang 的目标行（严禁 COALESCE(tl_language,'') IN ('', ?) 猜层）
+        tgt_dlg_by_phys: dict[tuple, list[dict]] = defaultdict(list)
+        for r in self._conn.execute(
+            "SELECT id, character, original_text, translated_text, is_translated, "
+            "original_template, translated_template, name_reviewed, ignored_binding, tl_unit_key, "
+            "tl_file, tl_block_type, tl_identifier, tl_block_occ, tl_seq "
+            "FROM dialogues WHERE tl_language=? ORDER BY id",
+            (tgt_lang,),
+        ).fetchall():
+            d = dict(r)
+            tl_id = d['tl_identifier'] or ''
+            if tl_id:
+                occ = int(d['tl_block_occ'] or 0)
+                seq = int(d['tl_seq'] or 0)
+                tl_file = d['tl_file'] or ''
+                spk = d['character'] or ''
+                orig = d['original_text'] or ''
+                if tl_file:
+                    tgt_dlg_by_phys[(tl_file, tl_id, occ, seq, spk, orig)].append(d)
+
+        tgt_ui_by_phys: dict[tuple, list[dict]] = defaultdict(list)
+        tgt_ui_by_file_orig: dict[tuple, list[dict]] = defaultdict(list)
+        for r in self._conn.execute(
+            "SELECT id, file_path, line_number, original_text, translated_text, is_translated, "
+            "original_template, translated_template, name_reviewed, ignored_binding, tl_unit_key, "
+            "tl_file, tl_block_type, tl_identifier, tl_block_occ, tl_seq "
+            "FROM ui_texts WHERE tl_language=? ORDER BY id",
+            (tgt_lang,),
+        ).fetchall():
+            d = dict(r)
+            tl_file = d['tl_file'] or ''
+            tl_id = d['tl_identifier'] or ''
+            occ = int(d['tl_block_occ'] or 0)
+            seq = int(d['tl_seq'] or 0)
+            orig = d['original_text'] or ''
+            if tl_id and tl_id != 'strings':
+                if tl_file:
+                    tgt_ui_by_phys[(tl_file, tl_id, occ, seq, orig)].append(d)
+            elif tl_file and tl_id == 'strings':
+                tgt_ui_by_file_orig[(tl_file, occ, seq, orig)].append(d)
+
+        # 统计源单元在各逻辑键上的出现频次，确保源侧同样唯一
+        src_dlg_phys_cnt: dict[tuple, int] = defaultdict(int)
+        src_ui_phys_cnt: dict[tuple, int] = defaultdict(int)
+        src_ui_file_cnt: dict[tuple, int] = defaultdict(int)
+        for u in src_units:
+            kind = u['row_kind'] or 'dialogue'
+            tl_file = u['tl_file'] or ''
+            tl_id = u['tl_identifier'] or ''
+            occ = int(u['tl_block_occ'] or 0)
+            seq = int(u['tl_seq'] or 0)
+            spk = u['speaker'] or ''
+            orig = u['original_text'] or ''
+            if kind == 'dialogue' and tl_id:
+                if tl_file:
+                    src_dlg_phys_cnt[(tl_file, tl_id, occ, seq, spk, orig)] += 1
+            elif kind == 'ui':
+                if tl_id and tl_id != 'strings' and tl_file:
+                    src_ui_phys_cnt[(tl_file, tl_id, occ, seq, orig)] += 1
+                elif tl_file and tl_id == 'strings':
+                    src_ui_file_cnt[(tl_file, occ, seq, orig)] += 1
+
+        migratable = []
+        skipped_already = 0
+        skipped_manual = 0
+        unique_only = 0
+        ambiguous_conflicts: list[dict] = []
+        claimed_targets: set[tuple[str, int]] = set()
+
+        for u in src_units:
+            kind = u['row_kind'] or 'dialogue'
+            tl_file = u['tl_file'] or ''
+            tl_id = u['tl_identifier'] or ''
+            occ = int(u['tl_block_occ'] or 0)
+            seq = int(u['tl_seq'] or 0)
+            spk = u['speaker'] or ''
+            orig = u['original_text'] or ''
+
+            cands: list[dict] = []
+            src_multi = False
+            if kind == 'dialogue':
+                if tl_id:
+                    pkey = (tl_file, tl_id, occ, seq, spk, orig)
+                    if tl_file and pkey in tgt_dlg_by_phys:
+                        cands = tgt_dlg_by_phys[pkey]
+                        src_multi = src_dlg_phys_cnt[pkey] > 1
+            else:
+                if tl_id and tl_id != 'strings' and tl_file:
+                    upkey = (tl_file, tl_id, occ, seq, orig)
+                    cands = tgt_ui_by_phys.get(upkey, [])
+                    src_multi = src_ui_phys_cnt[upkey] > 1
+                elif tl_file and tl_id == 'strings':
+                    ufkey = (tl_file, occ, seq, orig)
+                    cands = tgt_ui_by_file_orig.get(ufkey, [])
+                    src_multi = src_ui_file_cnt[ufkey] > 1
+
+            if not cands:
+                unique_only += 1
+                continue
+            if len(cands) > 1 or src_multi:
+                ambiguous_conflicts.append({
+                    'kind': kind,
+                    'unit_key': u['unit_key'],
+                    'original': orig[:120],
+                    'reason': '源或目标层存在多个候选匹配，已跳过避免错写',
+                })
+                continue
+
+            target = cands[0]
+            t_pair = (kind, int(target['id']))
+            if t_pair in claimed_targets:
+                ambiguous_conflicts.append({
+                    'kind': kind,
+                    'unit_key': u['unit_key'],
+                    'original': orig[:120],
+                    'reason': '多个源单元指向同一目标行，已跳过避免冲突',
+                })
+                continue
+
+            if not u.get('is_translated') or not (u.get('translated_text') or '').strip():
+                continue
+            if target.get('is_translated') or target.get('translated_text'):
+                skipped_already += 1
+                continue
+            if target.get('name_reviewed') or target.get('translated_template') or target.get('ignored_binding'):
+                skipped_manual += 1
+                continue
+
+            claimed_targets.add(t_pair)
+            migratable.append({
+                'kind': kind,
+                'target_id': int(target['id']),
+                'source_unit_key': u['unit_key'],
+                'unit_identity': (tl_file, tl_id, occ, seq, spk, u['tl_block_type'],
+                                  u['source_file'], u['source_line'], target['tl_unit_key'],
+                                  target['tl_block_type']),
+                'original': orig,
+                'translated': u['translated_text'],
+                'tl_identifier': tl_id,
+                'target_original_template': target.get('original_template') or '',
+                'target_translated_template': target.get('translated_template') or '',
+                'target_name_reviewed': int(target.get('name_reviewed') or 0),
+                'target_is_translated': int(bool(target.get('is_translated'))),
+                'target_translated_text': target.get('translated_text') or '',
+            })
+
+        policy_rev = 0
+        try:
+            row_pm = self._conn.execute("SELECT revision FROM name_policy_meta WHERE id=1").fetchone()
+            if row_pm:
+                policy_rev = int(row_pm[0] or 0)
+        except sqlite3.OperationalError:
+            policy_rev = 0
+
+        digest = hashlib.sha256(json.dumps({
+            'src': src_lang,
+            'tgt': tgt_lang,
+            'policy_rev': policy_rev,
+            'count': len(migratable),
+            'skipped_already': skipped_already,
+            'skipped_manual': skipped_manual,
+            'ambiguous': len(ambiguous_conflicts),
+            'plan': [
+                (
+                    m['kind'], m['target_id'], m['source_unit_key'], m['unit_identity'],
+                    m['original'], m['translated'],
+                    m['target_original_template'], m['target_translated_template'],
+                    m['target_name_reviewed'], m['target_is_translated'],
+                    m['target_translated_text'],
+                )
+                for m in migratable
+            ],
+        }, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
+
+        return {
+            'source_language': src_lang,
+            'target_language': tgt_lang,
+            'migratable_translated': len(migratable),
+            'skipped_already_translated': skipped_already,
+            'skipped_manual_protected': skipped_manual,
+            'ambiguous_conflicts': len(ambiguous_conflicts),
+            'unique_in_source_only': unique_only,
+            'samples': [
+                {'kind': m['kind'], 'target_id': m['target_id'],
+                 'original': m['original'][:120], 'translated': m['translated'][:120]}
+                for m in migratable[:15]
+            ],
+            'conflict_samples': ambiguous_conflicts[:15],
+            'digest': digest,
+            '_plan': migratable,
+        }
+
+    @_auto_reconnect
+    def apply_layer_migration(self, source_language: str, digest: str,
+                              target_language: Optional[str] = None) -> dict:
+        """在校验摘要后，把非目标层的已译文本安全迁入活动目标层未译条目（不覆盖已有译文或人工绑定）。"""
+        if not digest:
+            raise ValueError('缺少迁移预览摘要，请先预览后再确认迁移')
+        with self.exclusive_transaction() as conn:
+            pv = self.preview_layer_migration(source_language, target_language)
+            if pv['digest'] != digest:
+                raise ValueError('来源层或目标行状态已变化，请重新预览后再执行迁移')
+            plan = pv.get('_plan') or []
+            migrated = 0
+            for m in plan:
+                table = 'dialogues' if m['kind'] == 'dialogue' else 'ui_texts'
+                cur = conn.execute(
+                    f"UPDATE {table} SET translated_text=?, is_translated=1 "
+                    "WHERE id=? AND tl_language=? AND original_text=? "
+                    "AND is_translated=0 AND COALESCE(translated_text, '')='' "
+                    "AND COALESCE(translated_template, '')='' AND name_reviewed=0",
+                    (m['translated'], m['target_id'], pv['target_language'], m['original']),
+                )
+                if cur.rowcount != 1:
+                    raise ValueError(f'{table} #{m["target_id"]} 状态已变化，已中止整批迁移')
+                migrated += cur.rowcount
+            return {
+                'source_language': pv['source_language'],
+                'target_language': pv['target_language'],
+                'migrated': migrated,
+                'skipped_already_translated': pv['skipped_already_translated'],
+                'skipped_manual_protected': pv['skipped_manual_protected'],
+                'ambiguous_conflicts': pv['ambiguous_conflicts'],
+                'unique_in_source_only': pv['unique_in_source_only'],
+            }
+
     @_auto_reconnect
     def insert_dialogues(self, items: list[dict]):
         """批量插入对话"""
@@ -110,8 +645,9 @@ class ContentRepo:
             self._conn.executemany(
                 """INSERT INTO dialogues
                    (file_path, line_number, label, character, original_text,
-                    translated_text, is_translated)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    translated_text, is_translated, tl_language, tl_identifier, tl_seq, tl_file,
+                    tl_block_occ, tl_block_type, tl_unit_key)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [(
                     d.get("file_path", ""),
                     d.get("line_number", 0),
@@ -120,6 +656,13 @@ class ContentRepo:
                     d.get("original_text", ""),
                     d.get("translated_text", ""),
                     1 if d.get("is_translated") else 0,
+                    d.get("tl_language", ""),
+                    d.get("tl_identifier", ""),
+                    int(d.get("tl_seq", 0) or 0),
+                    d.get("tl_file", ""),
+                    int(d.get("tl_block_occ", 0) or 0),
+                    d.get("tl_block_type", ""),
+                    d.get("tl_unit_key", ""),
                 ) for d in items]
             )
 
@@ -324,7 +867,8 @@ class ContentRepo:
 
     @staticmethod
     def _row_to_dialogue_dict(row: sqlite3.Row) -> dict:
-        return {
+        keys = row.keys()
+        out = {
             "id": row["id"],
             "file_path": row["file_path"],
             "line_number": row["line_number"],
@@ -334,6 +878,16 @@ class ContentRepo:
             "translated_text": row["translated_text"],
             "is_translated": bool(row["is_translated"]),
         }
+        if "tl_language" in keys:
+            out["tl_language"] = row["tl_language"]
+            out["tl_identifier"] = row["tl_identifier"]
+            out["tl_seq"] = row["tl_seq"]
+            out["tl_file"] = row["tl_file"]
+        if "tl_block_occ" in keys:
+            out["tl_block_occ"] = row["tl_block_occ"]
+            out["tl_block_type"] = row["tl_block_type"]
+            out["tl_unit_key"] = row["tl_unit_key"]
+        return out
 
     @_auto_reconnect
     def get_all_dialogues(self) -> list[dict]:
@@ -364,8 +918,9 @@ class ContentRepo:
                 cur = self._conn.execute(
                     """INSERT INTO dialogues
                        (file_path, line_number, label, character, original_text,
-                        translated_text, is_translated)
-                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                        translated_text, is_translated, tl_language, tl_identifier, tl_seq, tl_file,
+                        tl_block_occ, tl_block_type, tl_unit_key)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         d.get("file_path", ""),
                         d.get("line_number", 0),
@@ -374,10 +929,18 @@ class ContentRepo:
                         d.get("original_text", ""),
                         d.get("translated_text", ""),
                         1 if d.get("is_translated") else 0,
+                        d.get("tl_language", ""),
+                        d.get("tl_identifier", ""),
+                        int(d.get("tl_seq", 0) or 0),
+                        d.get("tl_file", ""),
+                        int(d.get("tl_block_occ", 0) or 0),
+                        d.get("tl_block_type", ""),
+                        d.get("tl_unit_key", ""),
                     )
                 )
                 self._restore_binding('dialogues', cur.lastrowid, d)
                 ids.append(cur.lastrowid)
+            self._remap_decisions('dialogue', items, ids)
         return ids
 
     # ========== UI 字符串翻译 ==========
@@ -388,8 +951,10 @@ class ContentRepo:
         with self._transaction():
             self._conn.executemany(
                 """INSERT INTO ui_texts
-                   (file_path, line_number, label, original_text, translated_text, is_translated)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                   (file_path, line_number, label, original_text, translated_text, is_translated,
+                    tl_language, tl_identifier, tl_seq, tl_file,
+                    tl_block_occ, tl_block_type, tl_unit_key)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [(
                     d.get("file_path", ""),
                     d.get("line_number", 0),
@@ -397,30 +962,55 @@ class ContentRepo:
                     d.get("original_text", ""),
                     d.get("translated_text", ""),
                     1 if d.get("is_translated") else 0,
+                    d.get("tl_language", ""),
+                    d.get("tl_identifier", ""),
+                    int(d.get("tl_seq", 0) or 0),
+                    d.get("tl_file", ""),
+                    int(d.get("tl_block_occ", 0) or 0),
+                    d.get("tl_block_type", ""),
+                    d.get("tl_unit_key", ""),
                 ) for d in items]
             )
 
     @_auto_reconnect
     def insert_ui_texts_new_only(self, items: list[dict]) -> int:
-        """只插入库中不存在的 UI 字符串（按 original_text 判重），返回插入条数
+        """只插入库中同层不存在的 UI 字符串（按 (tl_language, original_text) 判重），完整保留全部 tl_* 定位列。
 
-        与 insert_ui_texts 的区别：预过滤已有项（避免重复建行），
-        且写入 context_hint 列。用于内嵌文本提取后的合并入库。
+        与 insert_ui_texts 的区别：预过滤已有项（避免重复建行），且写入 context_hint 与全部 tl_* 列。
+        用于内嵌文本提取后的合并入库；非目标层（如 Chinese）的已有条目不会阻断目标层（chinese）入库。
         """
         if not items:
             return 0
-        existing = {r[0] for r in self._conn.execute(
-            "SELECT original_text FROM rendered_ui_texts").fetchall()}
-        new_items = [d for d in items
-                     if d.get("original_text", "") and d["original_text"] not in existing]
+        target_lang = (self.get_meta('tl_target_language') or 'chinese').strip() or 'chinese'
+        strict_layer = self._has_multi_layer_evidence_conn(self._conn, target_lang)
+        existing_by_lang = {
+            ((r[0] or ''), r[1])
+            for r in self._conn.execute("SELECT tl_language, original_text FROM rendered_ui_texts").fetchall()
+        }
+        new_items = []
+        seen_new: set[tuple[str, str]] = set()
+        for d in items:
+            orig = d.get("original_text", "")
+            if not orig:
+                continue
+            lang = d.get("tl_language", "") or ""
+            # 同层已存在跳过；单层旧库允许空层与目标层视为同一原文集合防重复
+            if (lang, orig) in existing_by_lang or (lang, orig) in seen_new:
+                continue
+            if not strict_layer and (('', orig) in existing_by_lang or (target_lang, orig) in existing_by_lang):
+                continue
+            seen_new.add((lang, orig))
+            new_items.append(d)
         if not new_items:
             return 0
         with self._transaction():
             self._conn.executemany(
                 """INSERT INTO ui_texts
                    (file_path, line_number, label, original_text, translated_text,
-                    is_translated, context_hint)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    is_translated, context_hint,
+                    tl_language, tl_identifier, tl_seq, tl_file,
+                    tl_block_occ, tl_block_type, tl_unit_key)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [(
                     d.get("file_path", ""),
                     d.get("line_number", 0),
@@ -429,27 +1019,54 @@ class ContentRepo:
                     d.get("translated_text", ""),
                     1 if d.get("is_translated") else 0,
                     d.get("context_hint", ""),
+                    d.get("tl_language", ""),
+                    d.get("tl_identifier", ""),
+                    int(d.get("tl_seq", 0) or 0),
+                    d.get("tl_file", ""),
+                    int(d.get("tl_block_occ", 0) or 0),
+                    d.get("tl_block_type", ""),
+                    d.get("tl_unit_key", ""),
                 ) for d in new_items]
             )
         return len(new_items)
 
-    @_auto_reconnect
-    def find_dialogue_by_original(self, original_text: str) -> Optional[dict]:
-        """按原文查对话行（导出校验定位报错条目）"""
-        row = self._conn.execute(
-            "SELECT id, original_text, translated_text FROM rendered_dialogues "
-            "WHERE original_text = ? LIMIT 1", (original_text,)
-        ).fetchone()
-        return dict(row) if row else None
+    def _find_unique_by_original_conn(self, table: str, original_text: str,
+                                      tl_language: Optional[str] = None) -> Optional[dict]:
+        """在活动目标层按原文查行（导出自愈用）：多层库不纳空层，同层多条异译时返回 None 避免错改首条。"""
+        target_lang = (tl_language or self.get_meta('tl_target_language') or 'chinese').strip() or 'chinese'
+        strict_layer = self._has_multi_layer_evidence_conn(self._conn, target_lang)
+        if strict_layer:
+            rows = self._conn.execute(
+                f"SELECT id, original_text, translated_text, tl_language, tl_identifier, tl_seq "
+                f"FROM rendered_{table} WHERE original_text = ? AND tl_language = ? ORDER BY id",
+                (original_text, target_lang),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                f"SELECT id, original_text, translated_text, tl_language, tl_identifier, tl_seq "
+                f"FROM rendered_{table} "
+                "WHERE original_text = ? AND (COALESCE(tl_language, '') = '' OR tl_language = ?) "
+                "ORDER BY CASE WHEN tl_language = ? THEN 0 ELSE 1 END, id",
+                (original_text, target_lang, target_lang),
+            ).fetchall()
+        if not rows:
+            return None
+        distinct_trans = {r['translated_text'] for r in rows if (r['translated_text'] or '').strip()}
+        if len(distinct_trans) > 1:
+            return None
+        return dict(rows[0])
 
     @_auto_reconnect
-    def find_ui_text_by_original(self, original_text: str) -> Optional[dict]:
-        """按原文查 UI 字符串行（导出校验定位报错条目）"""
-        row = self._conn.execute(
-            "SELECT id, original_text, translated_text FROM rendered_ui_texts "
-            "WHERE original_text = ? LIMIT 1", (original_text,)
-        ).fetchone()
-        return dict(row) if row else None
+    def find_dialogue_by_original(self, original_text: str,
+                                  tl_language: Optional[str] = None) -> Optional[dict]:
+        """按原文查对话行（导出校验定位报错条目，严格限定活动目标层）"""
+        return self._find_unique_by_original_conn('dialogues', original_text, tl_language)
+
+    @_auto_reconnect
+    def find_ui_text_by_original(self, original_text: str,
+                                 tl_language: Optional[str] = None) -> Optional[dict]:
+        """按原文查 UI 字符串行（导出校验定位报错条目，严格限定活动目标层）"""
+        return self._find_unique_by_original_conn('ui_texts', original_text, tl_language)
 
     @_auto_reconnect
     def update_ui_text(self, item_id: int, translated_text: str):
@@ -549,7 +1166,8 @@ class ContentRepo:
 
     @staticmethod
     def _row_to_ui_dict(row: sqlite3.Row) -> dict:
-        return {
+        keys = row.keys()
+        out = {
             "id": row["id"],
             "file_path": row["file_path"],
             "line_number": row["line_number"],
@@ -557,8 +1175,18 @@ class ContentRepo:
             "original_text": row["original_text"],
             "translated_text": row["translated_text"],
             "is_translated": bool(row["is_translated"]),
-            "context_hint": row["context_hint"] if "context_hint" in row.keys() else "",
+            "context_hint": row["context_hint"] if "context_hint" in keys else "",
         }
+        if "tl_language" in keys:
+            out["tl_language"] = row["tl_language"]
+            out["tl_identifier"] = row["tl_identifier"]
+            out["tl_seq"] = row["tl_seq"]
+            out["tl_file"] = row["tl_file"]
+        if "tl_block_occ" in keys:
+            out["tl_block_occ"] = row["tl_block_occ"]
+            out["tl_block_type"] = row["tl_block_type"]
+            out["tl_unit_key"] = row["tl_unit_key"]
+        return out
 
     @_auto_reconnect
     def get_all_ui_texts(self) -> list[dict]:
@@ -617,8 +1245,10 @@ class ContentRepo:
                 cur = self._conn.execute(
                     """INSERT INTO ui_texts
                        (file_path, line_number, label, original_text,
-                        translated_text, is_translated, context_hint)
-                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                        translated_text, is_translated, context_hint,
+                        tl_language, tl_identifier, tl_seq, tl_file,
+                        tl_block_occ, tl_block_type, tl_unit_key)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         d.get("file_path", ""),
                         d.get("line_number", 0),
@@ -627,28 +1257,46 @@ class ContentRepo:
                         d.get("translated_text", ""),
                         1 if d.get("is_translated") else 0,
                         d.get("context_hint", ""),
+                        d.get("tl_language", ""),
+                        d.get("tl_identifier", ""),
+                        int(d.get("tl_seq", 0) or 0),
+                        d.get("tl_file", ""),
+                        int(d.get("tl_block_occ", 0) or 0),
+                        d.get("tl_block_type", ""),
+                        d.get("tl_unit_key", ""),
                     )
                 )
                 self._restore_binding('ui_texts', cur.lastrowid, d)
                 ids.append(cur.lastrowid)
+            self._remap_decisions('ui', items, ids)
         return ids
 
     # ========== 全量查询（绕分页的专用读取） ==========
 
     @_auto_reconnect
-    def iter_translated_pairs(self) -> list[tuple[str, str]]:
-        """已翻译条目的 (原文, 译文) 对（对话 + UI，各按 id 序）。
+    def iter_translated_pairs(self, target_language: Optional[str] = None) -> list[tuple[str, str]]:
+        """已翻译条目的 (原文, 译文) 对（对话 + UI，各按 id 序，严格限定活动目标层）。
 
-        导出构建翻译字典用：只取两列，替代 get_*_page(0, 999999) 绕分页
-        拉全量再逐行筛 translated_text 的做法。dict() 化时同原文后者
-        覆盖前者（对话在前 UI 在后，与原逐表循环语义一致）。
+        导出构建翻译字典与覆盖冲突检查共用：非目标层（如 `Chinese`）译文绝不流入活动层；
+        若库内存在多层证据，未定位空层也不静默视作目标层。
         """
+        target_lang = (target_language or self.get_meta('tl_target_language') or 'chinese').strip() or 'chinese'
+        strict_layer = self._has_multi_layer_evidence_conn(self._conn, target_lang)
         pairs = []
         for table in ('dialogues', 'ui_texts'):
-            rows = self._conn.execute(
-                f"SELECT original_text, translated_text FROM rendered_{table} "
-                "WHERE is_translated=1 AND translated_text != '' ORDER BY id"
-            ).fetchall()
+            if strict_layer:
+                rows = self._conn.execute(
+                    f"SELECT original_text, translated_text FROM rendered_{table} "
+                    "WHERE is_translated=1 AND translated_text != '' AND tl_language = ? ORDER BY id",
+                    (target_lang,),
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    f"SELECT original_text, translated_text FROM rendered_{table} "
+                    "WHERE is_translated=1 AND translated_text != '' "
+                    "AND (COALESCE(tl_language, '') = '' OR tl_language = ?) ORDER BY id",
+                    (target_lang,),
+                ).fetchall()
             pairs.extend(
                 (r["original_text"], r["translated_text"]) for r in rows)
         return pairs

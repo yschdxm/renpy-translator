@@ -8,6 +8,34 @@ from contextlib import contextmanager
 from functools import wraps
 
 
+class _TrackedRLock:
+    """可查询当前线程是否已持有锁的 RLock，避免单飞构建锁与 DB 锁交叉形成 AB-BA 死锁。"""
+
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._depth = threading.local()
+
+    def acquire(self, blocking: bool = True, timeout: float = -1) -> bool:
+        ok = self._lock.acquire(blocking, timeout) if timeout != -1 else self._lock.acquire(blocking)
+        if ok:
+            self._depth.n = getattr(self._depth, 'n', 0) + 1
+        return ok
+
+    def release(self):
+        self._depth.n = max(0, getattr(self._depth, 'n', 1) - 1)
+        self._lock.release()
+
+    def owned_by_current_thread(self) -> bool:
+        return getattr(self._depth, 'n', 0) > 0
+
+    def __enter__(self):
+        self.acquire()
+        return self
+
+    def __exit__(self, *exc):
+        self.release()
+
+
 def _auto_reconnect(method):
     """装饰器：方法执行前确保数据库连接有效，并全程持有实例锁
 
@@ -40,6 +68,22 @@ CREATE TABLE IF NOT EXISTS name_review_cache (
     result TEXT NOT NULL
 );
 
+-- 统计与明细分开，概览只读一行，不加载或重建审查索引。
+CREATE TABLE IF NOT EXISTS name_scan_summary (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    version TEXT NOT NULL,
+    dirty INTEGER NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS name_scan_edits (
+    row_key TEXT PRIMARY KEY,
+    payload BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS name_scan_pages (
+    seq INTEGER PRIMARY KEY,
+    payload BLOB NOT NULL
+);
+
 -- 项目内人名提及策略（空行表示 auto；重新提取角色时不覆盖）
 CREATE TABLE IF NOT EXISTS name_mention_policy (
     character_id INTEGER PRIMARY KEY,
@@ -64,14 +108,176 @@ CREATE TABLE IF NOT EXISTS name_identity_distinct (
     updated_at TEXT NOT NULL DEFAULT ''
 );
 
--- 策略元信息（单行：并发修订号与规则版本开关 v2 / legacy）
+-- 策略元信息（单行：并发修订号与规则版本开关 v3 / v2 / legacy）
 CREATE TABLE IF NOT EXISTS name_policy_meta (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     revision INTEGER NOT NULL DEFAULT 1,
-    ruleset TEXT NOT NULL DEFAULT 'v2',
+    ruleset TEXT NOT NULL DEFAULT 'v3',
+    ruleset_origin TEXT NOT NULL DEFAULT 'default',
+    ruleset_revision INTEGER NOT NULL DEFAULT 1,
+    lang_resource_version TEXT NOT NULL DEFAULT '',
+    analyzer_version TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT ''
 );
-INSERT OR IGNORE INTO name_policy_meta (id, revision, ruleset, updated_at) VALUES (1, 1, 'v2', '');
+INSERT OR IGNORE INTO name_policy_meta (id, revision, ruleset, updated_at) VALUES (1, 1, 'v3', '');
+
+-- 人名数据准备主状态（单行：仅完整提交递增 generation，历史成功版本独立保留）
+CREATE TABLE IF NOT EXISTS name_data_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    generation INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'unchecked',
+    last_success_generation INTEGER NOT NULL DEFAULT 0,
+    last_success_at TEXT NOT NULL DEFAULT '',
+    last_error TEXT NOT NULL DEFAULT '',
+    project_instance TEXT NOT NULL DEFAULT '',
+    coverage_json TEXT NOT NULL DEFAULT '{}',
+    issues_json TEXT NOT NULL DEFAULT '[]',
+    stats_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+INSERT OR IGNORE INTO name_data_state (id) VALUES (1);
+
+-- 人名数据各组件就绪与输入摘要（characters / language / analysis / layers / review）
+CREATE TABLE IF NOT EXISTS name_data_component (
+    component TEXT PRIMARY KEY,
+    version TEXT NOT NULL DEFAULT '',
+    input_digest TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'unchecked',
+    coverage_json TEXT NOT NULL DEFAULT '{}',
+    issues_json TEXT NOT NULL DEFAULT '[]',
+    stats_json TEXT NOT NULL DEFAULT '{}',
+    generation INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+
+-- 规则版本变更与系统升级独立事件表（与角色策略历史 name_policy_history 彻底解耦）
+CREATE TABLE IF NOT EXISTS name_ruleset_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    before_ruleset TEXT NOT NULL DEFAULT '',
+    after_ruleset TEXT NOT NULL DEFAULT '',
+    before_origin TEXT NOT NULL DEFAULT '',
+    after_origin TEXT NOT NULL DEFAULT '',
+    ruleset_revision INTEGER NOT NULL DEFAULT 1,
+    trigger TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    reverted_event_id INTEGER DEFAULT NULL,
+    created_at TEXT NOT NULL DEFAULT ''
+);
+
+-- 翻译来源单元与多语言层映射（严格区分块语言标识大小写，保留非目标层只读数据）
+CREATE TABLE IF NOT EXISTS tl_units (
+    unit_key TEXT PRIMARY KEY,
+    legacy_unit_key TEXT NOT NULL DEFAULT '',
+    tl_file TEXT NOT NULL DEFAULT '',
+    tl_language TEXT NOT NULL DEFAULT '',
+    tl_identifier TEXT NOT NULL DEFAULT '',
+    tl_block_type TEXT NOT NULL DEFAULT 'dialogue',
+    tl_block_occ INTEGER NOT NULL DEFAULT 0,
+    tl_seq INTEGER NOT NULL DEFAULT 0,
+    source_file TEXT NOT NULL DEFAULT '',
+    source_line INTEGER NOT NULL DEFAULT 0,
+    label TEXT NOT NULL DEFAULT '',
+    speaker TEXT NOT NULL DEFAULT '',
+    original_text TEXT NOT NULL DEFAULT '',
+    translated_text TEXT NOT NULL DEFAULT '',
+    is_translated INTEGER NOT NULL DEFAULT 0,
+    row_kind TEXT NOT NULL DEFAULT 'dialogue',
+    row_id INTEGER DEFAULT 0,
+    is_active_layer INTEGER NOT NULL DEFAULT 1,
+    source_fingerprint TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_tl_units_lang ON tl_units(tl_language);
+CREATE INDEX IF NOT EXISTS idx_tl_units_ident ON tl_units(tl_language, tl_identifier, tl_seq);
+CREATE INDEX IF NOT EXISTS idx_tl_units_active ON tl_units(is_active_layer);
+
+-- 旧库行与模板物理单元的一对多来源关系与冲突状态（不覆盖原行）
+CREATE TABLE IF NOT EXISTS tl_row_unit_links (
+    row_kind TEXT NOT NULL,
+    row_id INTEGER NOT NULL,
+    unit_key TEXT NOT NULL,
+    match_type TEXT NOT NULL DEFAULT 'exact',
+    conflict_status TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (row_kind, row_id, unit_key)
+);
+CREATE INDEX IF NOT EXISTS idx_tl_row_links_unit ON tl_row_unit_links(unit_key);
+
+-- 旧库混层整理归档批次（可逆恢复，普通重扫绝不写入）
+CREATE TABLE IF NOT EXISTS tl_layer_archive_batches (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_language TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'archived',
+    digest TEXT NOT NULL DEFAULT '',
+    summary_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT '',
+    restored_at TEXT NOT NULL DEFAULT ''
+);
+
+-- 已归档的非活动层旧行完整快照（保留原 ID、模板、人工状态、忽略与关联引用）
+CREATE TABLE IF NOT EXISTS tl_layer_archive (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id INTEGER NOT NULL,
+    row_kind TEXT NOT NULL,
+    original_row_id INTEGER NOT NULL,
+    tl_language TEXT NOT NULL DEFAULT '',
+    tl_unit_key TEXT NOT NULL DEFAULT '',
+    row_json TEXT NOT NULL,
+    refs_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_tl_archive_batch ON tl_layer_archive(batch_id);
+CREATE INDEX IF NOT EXISTS idx_tl_archive_orig ON tl_layer_archive(row_kind, original_row_id);
+
+-- 源语言配置与自动识别快照（project / file / scene / row 作用域，按相对路径与稳定单元定位）
+CREATE TABLE IF NOT EXISTS source_language_profiles (
+    scope_type TEXT NOT NULL,
+    scope_key TEXT NOT NULL DEFAULT '',
+    mode TEXT NOT NULL DEFAULT 'auto',
+    detected_lang TEXT NOT NULL DEFAULT 'und',
+    override_lang TEXT NOT NULL DEFAULT '',
+    candidates_json TEXT NOT NULL DEFAULT '[]',
+    evidence_json TEXT NOT NULL DEFAULT '[]',
+    detector_version TEXT NOT NULL DEFAULT '',
+    revision INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (scope_type, scope_key)
+);
+
+-- 角色定义与动态名引用来源（静态解析结果，不覆盖 characters 既有列）
+CREATE TABLE IF NOT EXISTS character_name_sources (
+    variable TEXT PRIMARY KEY,
+    character_id INTEGER DEFAULT 0,
+    def_file TEXT NOT NULL DEFAULT '',
+    def_line INTEGER NOT NULL DEFAULT 0,
+    name_kind TEXT NOT NULL DEFAULT '',
+    name_source_var TEXT NOT NULL DEFAULT '',
+    kind_ref TEXT NOT NULL DEFAULT '',
+    candidates_json TEXT NOT NULL DEFAULT '[]',
+    has_hidden_state INTEGER NOT NULL DEFAULT 0,
+    has_player_input INTEGER NOT NULL DEFAULT 0,
+    parse_completeness TEXT NOT NULL DEFAULT 'complete',
+    player_input_state TEXT NOT NULL DEFAULT 'unknown',
+    scope_conflict INTEGER NOT NULL DEFAULT 0,
+    conflict_reason TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_char_name_src_var ON character_name_sources(name_source_var);
+
+-- 按语种与词形维护的表面形式规则（共用动态拼写确认、独立短称译法、跨语种别名等）
+CREATE TABLE IF NOT EXISTS name_surface_forms (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    character_id INTEGER NOT NULL,
+    lang TEXT NOT NULL DEFAULT 'und',
+    surface_form TEXT NOT NULL,
+    form_type TEXT NOT NULL DEFAULT 'alias',
+    auto_link INTEGER NOT NULL DEFAULT 0,
+    confirmed_source TEXT NOT NULL DEFAULT '',
+    custom_cn_name TEXT NOT NULL DEFAULT '',
+    identity_snapshot TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT '',
+    UNIQUE (character_id, lang, surface_form, form_type)
+);
+CREATE INDEX IF NOT EXISTS idx_name_surface_form ON name_surface_forms(surface_form);
 
 -- 策略变更快照历史（供带校验的安全撤销）
 CREATE TABLE IF NOT EXISTS name_policy_history (
@@ -89,7 +295,18 @@ CREATE TABLE IF NOT EXISTS name_policy_history (
 CREATE TABLE IF NOT EXISTS name_discovery_dismissed (
     norm_word TEXT PRIMARY KEY,
     word TEXT NOT NULL DEFAULT '',
+    source_lang TEXT NOT NULL DEFAULT '',
     updated_at TEXT NOT NULL DEFAULT ''
+);
+
+-- 疑似新名的可撤销操作。仅记录本次创建的对象，已有术语不归此操作所有。
+CREATE TABLE IF NOT EXISTS name_discovery_actions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    norm_word TEXT NOT NULL UNIQUE,
+    word TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    snapshot TEXT NOT NULL DEFAULT ''
 );
 
 -- 对话翻译
@@ -146,7 +363,8 @@ CREATE TABLE IF NOT EXISTS glossary (
     term_type TEXT DEFAULT 'other',
     source TEXT DEFAULT '',
     created_at TEXT DEFAULT '',
-    user_confirmed INTEGER NOT NULL DEFAULT 0
+    user_confirmed INTEGER NOT NULL DEFAULT 0,
+    source_lang TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_glossary_type ON glossary(term_type);
 
@@ -322,7 +540,13 @@ class Base:
         self._conn: Optional[sqlite3.Connection] = None
         # 实例级可重入锁：串行化对共享连接的一切读写（含事务），
         # 所有经 @_auto_reconnect 的公共方法、connect/close/_transaction 都持有它
-        self._lock = threading.RLock()
+        self._lock = _TrackedRLock()
+        # 单飞构建锁：避免多并发页面请求重复全表扫描（不持有 DB 连接锁，不阻塞读写）
+        self._review_build_lock = threading.Lock()
+        self._review_save_lock = threading.Lock()
+        self._role_report_lock = threading.Lock()
+        self._role_report_cache = None
+        self._detected_lang_cache = None
 
     def connect(self):
         """连接数据库，启用 WAL 模式，创建表结构"""
@@ -383,6 +607,32 @@ class Base:
             ('characters', 'aliases', "TEXT DEFAULT '[]'"),
             ('story_scenes', 'thumbs_json', "TEXT DEFAULT '[]'"),
             ('char_avatars', 'candidates_json', "TEXT DEFAULT '[]'"),
+            ('dialogues', 'tl_language', "TEXT NOT NULL DEFAULT ''"),
+            ('dialogues', 'tl_identifier', "TEXT NOT NULL DEFAULT ''"),
+            ('dialogues', 'tl_seq', 'INTEGER NOT NULL DEFAULT 0'),
+            ('dialogues', 'tl_file', "TEXT NOT NULL DEFAULT ''"),
+            ('dialogues', 'tl_block_occ', 'INTEGER NOT NULL DEFAULT 0'),
+            ('dialogues', 'tl_block_type', "TEXT NOT NULL DEFAULT ''"),
+            ('dialogues', 'tl_unit_key', "TEXT NOT NULL DEFAULT ''"),
+            ('ui_texts', 'tl_language', "TEXT NOT NULL DEFAULT ''"),
+            ('ui_texts', 'tl_identifier', "TEXT NOT NULL DEFAULT ''"),
+            ('ui_texts', 'tl_seq', 'INTEGER NOT NULL DEFAULT 0'),
+            ('ui_texts', 'tl_file', "TEXT NOT NULL DEFAULT ''"),
+            ('ui_texts', 'tl_block_occ', 'INTEGER NOT NULL DEFAULT 0'),
+            ('ui_texts', 'tl_block_type', "TEXT NOT NULL DEFAULT ''"),
+            ('ui_texts', 'tl_unit_key', "TEXT NOT NULL DEFAULT ''"),
+            ('tl_units', 'legacy_unit_key', "TEXT NOT NULL DEFAULT ''"),
+            ('tl_units', 'tl_block_occ', 'INTEGER NOT NULL DEFAULT 0'),
+            ('name_policy_meta', 'ruleset_origin', "TEXT NOT NULL DEFAULT ''"),
+            ('name_policy_meta', 'ruleset_revision', 'INTEGER NOT NULL DEFAULT 1'),
+            ('name_policy_meta', 'lang_resource_version', "TEXT NOT NULL DEFAULT ''"),
+            ('name_policy_meta', 'analyzer_version', "TEXT NOT NULL DEFAULT ''"),
+            ('character_name_sources', 'parse_completeness', "TEXT NOT NULL DEFAULT 'complete'"),
+            ('character_name_sources', 'player_input_state', "TEXT NOT NULL DEFAULT 'unknown'"),
+            ('character_name_sources', 'scope_conflict', 'INTEGER NOT NULL DEFAULT 0'),
+            ('character_name_sources', 'conflict_reason', "TEXT NOT NULL DEFAULT ''"),
+            ('glossary', 'source_lang', "TEXT NOT NULL DEFAULT ''"),
+            ('name_discovery_dismissed', 'source_lang', "TEXT NOT NULL DEFAULT ''"),
         ]:
             existing = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})").fetchall()}
             if col not in existing:
@@ -436,6 +686,8 @@ class Base:
             if self._conn:
                 self._conn.close()
                 self._review_index = None
+                self._role_report_cache = None
+                self._detected_lang_cache = None
                 self._conn = None
 
     @_auto_reconnect
@@ -459,6 +711,34 @@ class Base:
             except Exception:
                 self._conn.rollback()
                 raise
+
+    @contextmanager
+    def exclusive_transaction(self):
+        """单库独占写事务入口：统一负责 BEGIN IMMEDIATE、一次 commit 与失败 rollback。
+
+        禁止在已有活动事务内嵌套调用，内层辅助函数必须仅接收 conn 且禁止自行 commit/rollback。
+        """
+        with self._lock:
+            if self._conn is None:
+                self.connect()
+            if self._conn.in_transaction:
+                raise RuntimeError('禁止在活动事务内嵌套启动 exclusive_transaction')
+            self._conn.execute('BEGIN IMMEDIATE')
+            try:
+                yield self._conn
+                self._conn.commit()
+            except Exception:
+                if self._conn is not None and self._conn.in_transaction:
+                    self._conn.rollback()
+                raise
+
+    @staticmethod
+    def _set_meta_conn(conn, key: str, value: str):
+        """无提交的事务内元数据写入辅助函数。"""
+        conn.execute(
+            "INSERT OR REPLACE INTO project_meta (key, value) VALUES (?, ?)",
+            (key, value),
+        )
 
     # ========== 项目元数据 ==========
 

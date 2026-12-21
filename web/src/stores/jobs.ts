@@ -1,6 +1,8 @@
 /** 任务 store：活跃任务跟踪 + SSE 通道（刷新后自动重连回放） */
 import { defineStore } from 'pinia'
+import { markRaw } from 'vue'
 import { api } from '../api/client'
+import { fraction } from '../lib/progress'
 
 export interface JobActivity {
   job_id?: string
@@ -62,6 +64,7 @@ export const useJobsStore = defineStore('jobs', {
   state: () => ({
     jobs: new Map<string, JobView>(),
     channels: new Map<string, EventSource>(),
+    seenFailures: new Set<string>(),
     /** 历史任务（GET /api/jobs?limit=50；打开抽屉/终态时刷新，不轮询） */
     history: [] as JobRecord[],
   }),
@@ -72,7 +75,7 @@ export const useJobsStore = defineStore('jobs', {
     /** 本会话内失败/中断的任务视图（状态栏红字来源） */
     failedInView(state): JobView[] {
       return [...state.jobs.values()].filter(
-        (j) => j.status === 'failed' || j.status === 'interrupted')
+        (j) => !state.seenFailures.has(j.id) && (j.status === 'failed' || j.status === 'interrupted'))
     },
     /** 等待确认的任务（状态栏/铃铛红点来源） */
     waitingJobs(): JobView[] {
@@ -98,6 +101,7 @@ export const useJobsStore = defineStore('jobs', {
     },
 
     markTasksSeen() {
+      for (const job of this.failedInView) this.seenFailures.add(job.id)
       try { localStorage.setItem(TASKS_SEEN_KEY, String(Date.now())) } catch { /* 忽略 */ }
     },
     /** 应用启动时：拉取活跃任务并接管（刷新恢复入口）。
@@ -119,6 +123,10 @@ export const useJobsStore = defineStore('jobs', {
      *  未传 initial 时先拉任务记录（补全 kind/label/payload——
      *  页面的按类刷新依赖 kind） */
     track(jobId: string, initial?: Partial<JobRecord>, open = true) {
+      // Opening a historical failure is an acknowledgement, not a new failure.
+      if (initial?.status === 'failed' || initial?.status === 'interrupted') {
+        this.seenFailures.add(jobId)
+      }
       if (!this.jobs.has(jobId)) {
         this.jobs.set(jobId, {
           id: jobId,
@@ -160,6 +168,10 @@ export const useJobsStore = defineStore('jobs', {
           view.payload = rec.payload
         }).catch(() => { /* 记录拉取失败不影响事件流 */ })
       }
+      view.progress = view.status === 'succeeded' ? 1 : fraction(view.progress)
+      if (TERMINAL.includes(view.status) && (view.status !== 'succeeded' || view.stage.startsWith('正在'))) {
+        view.stage = ''
+      }
       if (!TERMINAL.includes(view.status)) {
         this._connect(jobId, 0)
       }
@@ -168,8 +180,8 @@ export const useJobsStore = defineStore('jobs', {
     _connect(jobId: string, afterSeq: number, attempt = 0) {
       this.channels.get(jobId)?.close()
       const view = this.jobs.get(jobId)
-      if (!view) return
-      const es = new EventSource(`/api/jobs/${jobId}/events?after_seq=${afterSeq}`)
+      if (!view || TERMINAL.includes(view.status)) return
+      const es = markRaw(new EventSource(`/api/jobs/${jobId}/events?after_seq=${afterSeq}`))
       this.channels.set(jobId, es)
       let lastSeq = afterSeq
       // 重连计数放闭包变量：连接成功即归零，
@@ -179,6 +191,7 @@ export const useJobsStore = defineStore('jobs', {
       es.onopen = () => { retryAttempt = 0 }
 
       const onEvent = (kind: string) => (ev: MessageEvent) => {
+        if (this.channels.get(jobId) !== es || TERMINAL.includes(view.status)) return
         let data: Record<string, unknown>
         try {
           data = JSON.parse(ev.data)
@@ -214,7 +227,8 @@ export const useJobsStore = defineStore('jobs', {
           view.logs.push(data.text as string)
           if (view.logs.length > 2000) view.logs.splice(0, 500)
         } else if (kind === 'progress') {
-          view.progress = data.value as number
+          if (fraction(data.value) < view.progress) return
+          view.progress = fraction(data.value)
           view.stage = (data.text as string) || view.stage
         } else if (kind === 'stage') {
           view.stage = data.stage as string
@@ -230,6 +244,11 @@ export const useJobsStore = defineStore('jobs', {
           view.status = 'running'
           view.question = null
         } else if (kind === 'status') {
+          const success = data.status === 'succeeded'
+          const stage = typeof data.stage === 'string' ? data.stage : view.progress === 1 ? view.stage : ''
+          view.progress = success ? 1 : fraction(data.progress ?? view.progress)
+          view.stage = success && !stage.startsWith('正在') ? stage : ''
+          view.sseFailed = false
           view.status = data.status as string
           view.activity = null
           if (data.error) view.error = data.detail ? `${data.error}\n${data.detail}` : (data.error as string)
@@ -243,6 +262,7 @@ export const useJobsStore = defineStore('jobs', {
       }
 
       es.onerror = () => {
+        if (this.channels.get(jobId) !== es) return
         es.close()
         this.channels.delete(jobId)
         // SSE 断流：退避重连（after_seq 从 db 回放补齐）；连续失败 → 响亮报错
@@ -309,6 +329,7 @@ export const useJobsStore = defineStore('jobs', {
       this.channels.get(jobId)?.close()
       this.channels.delete(jobId)
       this.jobs.delete(jobId)
+      this.seenFailures.delete(jobId)
     },
   },
 })

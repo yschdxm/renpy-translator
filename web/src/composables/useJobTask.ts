@@ -14,6 +14,8 @@ interface JobStartResponse {
 }
 
 interface RunJobOptions {
+  /** 成功时由调用方展示专用结果，保留通用失败提示。 */
+  customSuccess?: boolean
   /** 后端返回 job_id=null（无待处理内容）时的提示，默认展示 data.message */
   emptyMessage?: string
 }
@@ -24,8 +26,9 @@ export function useJobTask() {
   const session = useSessionStore()
 
   const activeJobId = ref('')
+  const activeJob = computed(() => jobsStore.jobs.get(activeJobId.value))
   const isRunning = computed(() => {
-    const job = activeJobId.value ? jobsStore.jobs.get(activeJobId.value) : undefined
+    const job = activeJob.value
     return !!job && !JOB_TERMINAL_STATUS.includes(job.status)
   })
 
@@ -49,16 +52,26 @@ export function useJobTask() {
     const jobId = data.job_id
     activeJobId.value = jobId
     jobsStore.track(jobId)
-    const stop = watch(
-      () => jobsStore.jobs.get(jobId)?.status,
-      async (status) => {
-        if (status && JOB_TERMINAL_STATUS.includes(status)) {
-          stop()
-          await session.refresh()
-          await onTerminal?.(status, jobsStore.jobs.get(jobId)?.result ?? null)
-          toastTerminal(jobId, status)
-        }
-      })
+    const finish = async (status: string) => {
+      await session.refresh()
+      await onTerminal?.(status, jobsStore.jobs.get(jobId)?.result ?? null)
+      if (status === 'succeeded' && options.customSuccess && jobsStore.jobs.get(jobId)?.result) {
+        jobsStore.closeDialog(jobId)
+      } else {
+        toastTerminal(jobId, status)
+      }
+    }
+    const status = jobsStore.jobs.get(jobId)?.status
+    if (status && JOB_TERMINAL_STATUS.includes(status)) {
+      await finish(status)
+      return
+    }
+    const stop = watch(() => jobsStore.jobs.get(jobId)?.status, value => {
+      if (value && JOB_TERMINAL_STATUS.includes(value)) {
+        stop()
+        void finish(value)
+      }
+    })
   }
 
   /** 终态 toast：已结束的简报；失败带「查看任务」打开任务中心 */
@@ -81,5 +94,9 @@ export function useJobTask() {
     }
   }
 
-  return { activeJobId, isRunning, runJob }
+  function showProgress() {
+    if (activeJob.value) jobsStore.openDialog(activeJob.value.id)
+  }
+
+  return { activeJobId, activeJob, isRunning, runJob, showProgress }
 }

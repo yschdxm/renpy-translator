@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 导出游戏页：统计 + 一键导出（任务进度走全局对话框） */
 import { computed, onMounted, ref } from 'vue'
-import { NAlert, NButton, NCard, NCheckbox, NPopconfirm, NRadioButton, NRadioGroup, NSpace, NText, useMessage } from 'naive-ui'
+import { NAlert, NButton, NCard, NCheckbox, NRadioButton, NRadioGroup, NSpace, NText, useMessage } from 'naive-ui'
 import { FolderOpenOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
@@ -108,12 +109,12 @@ usePageScroll(load)
           <page-header title="导出游戏" help-section="11" />
         </template>
         <template #actions>
-          <n-popconfirm v-if="untranslated > 0" @positive-click="startExport">
+          <PersistentConfirm v-if="untranslated > 0" @positive-click="startExport">
             <template #trigger>
               <n-button size="small" type="primary" :render-icon="renderIcon(PlayOutline)">开始导出</n-button>
             </template>
             还有 {{ untranslated }} 条未翻译，导出包中这些内容将保持原文。确定导出？
-          </n-popconfirm>
+          </PersistentConfirm>
           <n-button
             v-else size="small" type="primary"
             :render-icon="renderIcon(PlayOutline)" @click="startExport"

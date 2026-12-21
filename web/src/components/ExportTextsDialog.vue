@@ -162,7 +162,7 @@ async function revealFile() {
 
 <template>
   <n-modal :show="show" preset="card" title="导出翻译文本" style="width: min(640px, 96vw)"
-           :mask-closable="!exporting" :closable="!exporting" :close-on-esc="!exporting"
+           :mask-closable="false" :closable="!exporting" :close-on-esc="!exporting"
            @update:show="emit('update:show', $event)">
     <div class="modal-scroll">
       <!-- 结果态 -->

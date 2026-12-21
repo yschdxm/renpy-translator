@@ -330,18 +330,61 @@ def iter_override_conflicts(db):
                    'source': inj['source']}
 
 
+def _translated_rows_for_export_check(db, kind: str) -> list[dict]:
+    """只读取已译条目做导出预检；12 万行未译项目可免去全表 rendered_* 视图扫描与长锁。"""
+    filtered_name = 'get_dialogues_filtered' if kind == 'dialogue' else 'get_ui_texts_filtered'
+    filtered_fn = getattr(db, filtered_name, None)
+    if callable(filtered_fn):
+        return filtered_fn(filter_mode='translated')
+    all_name = 'get_all_dialogues' if kind == 'dialogue' else 'get_all_ui_texts'
+    all_fn = getattr(db, all_name, None)
+    if callable(all_fn):
+        return all_fn()
+    return []
+
+
+def _has_multi_layer_evidence(db, target_lang: str, all_dlgs=None, all_uis=None) -> bool:
+    """判断项目库是否存在多层证据（用于统一决定是否禁止将空 tl_language 视作目标层）。"""
+    if all_dlgs is not None or all_uis is not None:
+        for rows in (all_dlgs or (), all_uis or ()):
+            if any((r.get('tl_language') or '') not in ('', target_lang) for r in rows):
+                return True
+    if callable(getattr(db, 'get_tl_layer_summary', None)):
+        try:
+            ls = db.get_tl_layer_summary()
+            if ls.get('has_multiple_layers') or any(
+                (l.get('tl_language') or '') not in ('', target_lang)
+                for l in (ls.get('layers') or ())
+            ):
+                return True
+        except Exception:
+            pass
+    return False
+
+
 def _effective_entry_rows(db) -> dict:
-    """原文 -> (kind, id)：已译条目中导出生效的那一行
+    """原文 -> (kind, id)：已译条目中导出生效的那一行（严格限定活动目标层）
 
     同原文取 id 最大，对话在前 UI 在后——与 iter_translated_pairs 同序。
     """
+    getter = getattr(db, 'get_meta', None)
+    target_lang = ((getter('tl_target_language') or '').strip() if callable(getter) else '') or 'chinese'
+    dlg_rows = _translated_rows_for_export_check(db, 'dialogue')
+    ui_rows = _translated_rows_for_export_check(db, 'ui')
+    strict_empty = _has_multi_layer_evidence(db, target_lang, dlg_rows, ui_rows)
     rows = {}
-    for kind, getter in (('dialogue', 'get_all_dialogues'),
-                         ('ui', 'get_all_ui_texts')):
-        fn = getattr(db, getter, None)
-        if not callable(fn):
+    for kind, src_rows in (('dialogue', dlg_rows), ('ui', ui_rows)):
+        all_name = 'get_all_dialogues' if kind == 'dialogue' else 'get_all_ui_texts'
+        if not callable(getattr(db, all_name, None)) and not callable(
+            getattr(db, 'get_dialogues_filtered' if kind == 'dialogue' else 'get_ui_texts_filtered', None)
+        ):
             return {}
-        for r in sorted(fn(), key=lambda r: r['id']):
+        for r in sorted(src_rows, key=lambda r: r.get('id', 0)):
+            tl_lang = r.get('tl_language') or ''
+            if tl_lang and tl_lang != target_lang:
+                continue
+            if not tl_lang and strict_empty:
+                continue
             if r.get('is_translated') and r.get('translated_text'):
                 rows[r['original_text']] = (kind, r['id'])
     return rows
@@ -368,15 +411,24 @@ def scan_override_conflicts(db, sample_limit: int = 20) -> dict:
 
 
 def iter_markup_issues(db):
-    """逐条产出库内已译条目的标记一致性问题（导出闸门同一套校验）
+    """逐条产出库内活动层已译条目的标记一致性问题（导出闸门同一套校验）
 
     每条 {'kind', 'id', 'file', 'line', 'original', 'translation',
     'reasons': [...]}。scan_markup_issues（导出页前置警告）与
     markup-issues 修订接口共用。
     """
-    for kind, rows in (('dialogue', db.get_all_dialogues()),
-                       ('ui', db.get_all_ui_texts())):
-        for r in rows:
+    getter = getattr(db, 'get_meta', None)
+    target_lang = ((getter('tl_target_language') or '').strip() if callable(getter) else '') or 'chinese'
+    dlg_rows = _translated_rows_for_export_check(db, 'dialogue')
+    ui_rows = _translated_rows_for_export_check(db, 'ui')
+    strict_empty = _has_multi_layer_evidence(db, target_lang, dlg_rows, ui_rows)
+    for kind, src_rows in (('dialogue', dlg_rows), ('ui', ui_rows)):
+        for r in src_rows:
+            tl_lang = r.get('tl_language') or ''
+            if tl_lang and tl_lang != target_lang:
+                continue
+            if not tl_lang and strict_empty:
+                continue
             orig = r.get('original_text') or ''
             trans = r.get('translated_text') or ''
             if not orig or not trans:
@@ -390,8 +442,10 @@ def iter_markup_issues(db):
                        'reasons': probs}
 
 
-def dedupe_string_tables(export_dir: Path, log) -> int:
+def dedupe_string_tables(export_dir: Path, log, target_language: str | None = 'chinese') -> int:
     """导出副本 tl 的 strings 表去重清扫（重复 old 是 Ren'Py 加载硬错误）
+
+    仅清理目标语言层（默认 'chinese'），非目标层（如 'Chinese'）保持字节级不改。
 
     重复的三个来源，全部只在导出副本运行时才会合流：
     - SDK 校验重新生成模板：源码中任何 _()（导出时包的 wrap、游戏
@@ -417,6 +471,7 @@ def dedupe_string_tables(export_dir: Path, log) -> int:
     _NEW_LINE_RE = re.compile(r'^\s+new\s+"(.*)"\s*$')
 
     # Windows 下 Chinese 和 chinese 可能共用文件，Ren'Py 按区分大小写的语言标识查表。
+    # 仅处理目标语言层（target_language 非空时跳过其他语言块，保证非目标层字节级不改）。
     groups: dict = {}
     for rpy in sorted(tl_dir.rglob('*.rpy')):
         try:
@@ -426,9 +481,11 @@ def dedupe_string_tables(export_dir: Path, log) -> int:
         language = None
         last_old = None  # (入库形态 old, 行号)
         for i, line in enumerate(lines):
-            if _TRANSLATE_HEAD_RE.match(line):
-                head = _STRINGS_HEAD_RE.match(line)
-                language = head.group(1) if head else None
+            head_line = line.lstrip('\ufeff') if i == 0 else line
+            if _TRANSLATE_HEAD_RE.match(head_line):
+                head = _STRINGS_HEAD_RE.match(head_line)
+                blk_lang = head.group(1) if head else None
+                language = blk_lang if (blk_lang and (target_language is None or blk_lang == target_language)) else None
                 last_old = None
                 continue
             if language is None:
@@ -490,7 +547,8 @@ def dedupe_string_tables(export_dir: Path, log) -> int:
         pruned = []
         i = 0
         while i < len(lines):
-            if not _STRINGS_HEAD_RE.match(lines[i]):
+            head_m = _STRINGS_HEAD_RE.match(lines[i])
+            if not head_m or (target_language is not None and head_m.group(1) != target_language):
                 pruned.append(lines[i])
                 i += 1
                 continue
@@ -732,24 +790,170 @@ class GameExporter:
                 log(f'  ...其余 {len(conflicts) - 10} 条同理')
         self._override_conflicts = []
 
+    def _active_target_language(self) -> str:
+        """获取当前项目写入的 Ren'Py 翻译块语言标识（区分大小写，默认 'chinese'）。"""
+        db = getattr(self, 'db', None)
+        getter = getattr(db, 'get_meta', None) if db is not None else None
+        if callable(getter):
+            val = (getter('tl_target_language') or '').strip()
+            if val:
+                return val
+        return 'chinese'
+
     def build_translation_dict(self) -> dict:
-        """从库构建 原文 -> 译文 字典（导出与导出后自愈重填共用）"""
-        # 只取已翻译条目的原文/译文两列，绕开分页拉全量
-        # 身份索引只使用真实文本 pairs，并在人名/术语/!t 别名注入前
-        # 建立；完整原文集合包含未翻译条目，供冲突检测使用。
+        """从库构建 原文 -> 译文 字典与精确物理单元索引（导出与导出后自愈重填共用）。
+
+        - 严格限定活动目标层：非目标层（如 `Chinese`）译文绝不经由全局原文字典流入 `chinese`。
+        - 若库内存在多层证据，未定位空层（tl_language=''）不静默视作目标层，而是记入
+          `self._unlocated_layer_rows` 并在导出报告中提示，安全可定位单元仍正常导出。
+        - 同时构建对白与 UI strings 的多候选物理索引（含 tl_file / tl_block_type / tl_block_occ / tl_seq），
+          同物理单元或同原文存在异译冲突时不静默覆盖。
+        """
+        from collections import defaultdict
         if hasattr(self.db, 'check_name_templates'):
             self.db.check_name_templates()
-        pairs = self.db.iter_translated_pairs()
-        translation_dict = dict(pairs)
-        if callable(getattr(self.db, 'get_all_dialogues', None)) \
-                and callable(getattr(self.db, 'get_all_ui_texts', None)):
+        target_lang = self._active_target_language()
+        self._unit_translations: dict[tuple[str, str, int], str] = {}
+        self._dlg_phys_index: dict[tuple, list[dict]] = defaultdict(list)
+        self._dlg_reloc_index: dict[tuple, list[dict]] = defaultdict(list)
+        self._dlg_speaker_index: dict[tuple[str, str, str], set[str]] = defaultdict(set)
+        self._dlg_speakers_by_orig: dict[str, set[str]] = defaultdict(set)
+        self._ui_phys_index: dict[tuple, list[dict]] = defaultdict(list)
+        self._ui_file_index: dict[tuple, list[dict]] = defaultdict(list)
+        self._ui_originals: set[str] = set()
+        self._ambiguous_originals: set[str] = set()
+        self._ambiguous_ui_originals: set[str] = set()
+        self._unit_conflicts: list[dict] = []
+        self._unlocated_layer_rows: int = 0
+        self._injected_keys: set[str] = set()
+
+        has_full_rows = (
+            callable(getattr(self.db, 'get_all_dialogues', None))
+            and callable(getattr(self.db, 'get_all_ui_texts', None))
+        )
+        if has_full_rows:
+            all_dlgs = self.db.get_all_dialogues()
+            all_uis = self.db.get_all_ui_texts()
+            has_other_layer_rows = any(
+                (r.get('tl_language') or '') not in ('', target_lang)
+                for rows in (all_dlgs, all_uis) for r in rows
+            )
+            has_multi_tl_units = False
+            if callable(getattr(self.db, 'get_tl_layer_summary', None)):
+                try:
+                    ls = self.db.get_tl_layer_summary()
+                    has_multi_tl_units = bool(
+                        ls.get('has_multiple_layers')
+                        or any(l.get('tl_language') not in ('', target_lang) for l in (ls.get('layers') or ()))
+                    )
+                except Exception:
+                    has_multi_tl_units = False
+            strict_empty_layer = has_other_layer_rows or has_multi_tl_units
+
+            active_dlgs = []
+            active_uis = []
+            for r in all_dlgs:
+                rl = r.get('tl_language') or ''
+                if rl == target_lang:
+                    active_dlgs.append(r)
+                elif rl == '':
+                    if strict_empty_layer:
+                        if r.get('is_translated') and r.get('translated_text'):
+                            self._unlocated_layer_rows += 1
+                    else:
+                        active_dlgs.append(r)
+            for r in all_uis:
+                rl = r.get('tl_language') or ''
+                if rl == target_lang:
+                    active_uis.append(r)
+                elif rl == '':
+                    if strict_empty_layer:
+                        if r.get('is_translated') and r.get('translated_text'):
+                            self._unlocated_layer_rows += 1
+                    else:
+                        active_uis.append(r)
+
+            has_row_trans = any(
+                'is_translated' in r or 'translated_text' in r
+                for rows in (active_dlgs, active_uis) for r in rows
+            )
+            pairs = []
+            seen_trans_by_orig: dict[str, set[str]] = {}
+            seen_ui_trans_by_orig: dict[str, set[str]] = {}
+            legacy_unit_vals: dict[tuple[str, str, int], set[str]] = defaultdict(set)
+
+            if has_row_trans:
+                for kind, rows in (
+                    ('dialogue', sorted(active_dlgs, key=lambda r: r.get('id', 0))),
+                    ('ui', sorted(active_uis, key=lambda r: r.get('id', 0))),
+                ):
+                    for r in rows:
+                        if not (r.get('is_translated') and r.get('translated_text')):
+                            continue
+                        orig = r['original_text']
+                        trans = r['translated_text']
+                        pairs.append((orig, trans))
+                        seen_trans_by_orig.setdefault(orig, set()).add(trans)
+                        u_lang = r.get('tl_language') or ('' if strict_empty_layer else target_lang)
+                        tl_id = r.get('tl_identifier') or ''
+                        tl_file = r.get('tl_file') or ''
+                        u_occ = int(r.get('tl_block_occ') or 0)
+                        u_seq = int(r.get('tl_seq') or 0)
+                        u_btype = r.get('tl_block_type') or ('strings' if tl_id == 'strings' else 'dialogue')
+
+                        if kind == 'dialogue':
+                            spk = r.get('character') or ''
+                            if u_lang:
+                                self._dlg_speaker_index[(u_lang, spk, orig)].add(trans)
+                            self._dlg_speakers_by_orig[orig].add(spk)
+                            if tl_id and tl_id != 'strings' and u_lang:
+                                rec = {'original_text': orig, 'translated_text': trans, 'character': spk, 'tl_file': tl_file}
+                                if tl_file:
+                                    self._dlg_phys_index[(u_lang, tl_file, 'dialogue', tl_id, u_occ, u_seq)].append(rec)
+                                self._dlg_reloc_index[(u_lang, 'dialogue', tl_id, u_occ, u_seq)].append(rec)
+                                legacy_unit_vals[(u_lang, tl_id, u_seq)].add(trans)
+                        else:
+                            self._ui_originals.add(orig)
+                            seen_ui_trans_by_orig.setdefault(orig, set()).add(trans)
+                            norm_orig = markup_check.normalize_interpolation_flags(orig)
+                            if u_lang and tl_file:
+                                rec = {'original_text': orig, 'translated_text': trans}
+                                if u_btype == 'strings' or tl_id == 'strings':
+                                    self._ui_phys_index[(u_lang, tl_file, 'strings', u_occ, u_seq, orig)].append(rec)
+                                    self._ui_file_index[(u_lang, tl_file, 'strings', orig)].append(rec)
+                                    if norm_orig != orig:
+                                        self._ui_phys_index[(u_lang, tl_file, 'strings', u_occ, u_seq, norm_orig)].append(rec)
+                                        self._ui_file_index[(u_lang, tl_file, 'strings', norm_orig)].append(rec)
+                                elif tl_id:
+                                    self._dlg_phys_index[(u_lang, tl_file, 'dialogue', tl_id, u_occ, u_seq)].append(
+                                        {'original_text': orig, 'translated_text': trans, 'character': '', 'tl_file': tl_file}
+                                    )
+                                    self._dlg_reloc_index[(u_lang, 'dialogue', tl_id, u_occ, u_seq)].append(
+                                        {'original_text': orig, 'translated_text': trans, 'character': '', 'tl_file': tl_file}
+                                    )
+                                    legacy_unit_vals[(u_lang, tl_id, u_seq)].add(trans)
+
+                for uk, vals in legacy_unit_vals.items():
+                    if len(vals) == 1:
+                        self._unit_translations[uk] = next(iter(vals))
+            elif callable(getattr(self.db, 'iter_translated_pairs', None)):
+                pairs = list(self.db.iter_translated_pairs())
+                for orig, trans in pairs:
+                    seen_trans_by_orig.setdefault(orig, set()).add(trans)
+            self._ambiguous_originals = {
+                orig for orig, vals in seen_trans_by_orig.items() if len(vals) > 1
+            }
+            self._ambiguous_ui_originals = {
+                orig for orig, vals in seen_ui_trans_by_orig.items() if len(vals) > 1
+            }
             all_originals = [
-                r['original_text'] for rows in (
-                    self.db.get_all_dialogues(), self.db.get_all_ui_texts())
-                for r in rows
+                r['original_text'] for rows in (active_dlgs, active_uis) for r in rows
             ]
         else:
+            pairs = self.db.iter_translated_pairs()
             all_originals = [original for original, _text in pairs]
+
+        translation_dict = dict(pairs)
         self._identity_index = build_identity_index(all_originals, pairs)
         # 人名表/术语表是兜底注入：条目已有译文时条目优先（术语表定位是
         # 提示词参考，不是条目译文的权威来源），同名异值记入冲突清单，
@@ -764,6 +968,7 @@ class GameExporter:
                 raise ValueError(f"人名或术语含有未解析标记：{inj['key']}")
             if inj['key'] not in conflicted:
                 translation_dict[inj['key']] = inj['value']
+                self._injected_keys.add(inj['key'])
         # !t 值通道键变体：_sweep_ttag 给 tl 的 old 行插值补 !t（对齐
         # 改写后源码的运行时查找键），库 key 仍是源码形态（无 !t）——
         # 补一份 add_tflag 键让填充查得中（值通道翻译的键对齐）。
@@ -871,6 +1076,11 @@ class GameExporter:
             translation_dict = self.build_translation_dict()
 
             log(f'翻译字典: {len(translation_dict)} 条')
+            if getattr(self, '_unlocated_layer_rows', 0):
+                log(
+                    f'⚠ 检测到 {self._unlocated_layer_rows} 条缺少翻译层标识（tl_language 为空）的已译旧行，'
+                    '因项目存在多层证据，导出时未猜测归属层并已跳过；可安全定位的活动层条目正常导出'
+                )
             self._report_override_conflicts(log)
 
             # 填充对话翻译
@@ -943,12 +1153,17 @@ class GameExporter:
     def _rewrite_tl_files(self, tl_dir: Path, line_handler, progress_cb=None) -> int:
         """填充骨架：rglob 所有 .rpy → 读入 → 行扫描状态机改写 → 写回 → 进度回调。
 
-        line_handler(lines) -> (new_lines, 本文件填充条数)：行匹配规则由
-        调用方提供（对话发言 / strings old-new 两种）。
+        line_handler(lines) 或 line_handler(lines, tl_rel) -> (new_lines, 本文件填充条数)。
         progress_cb(已处理文件数, 总文件数) 回报进度。返回总填充条数。
         """
+        import inspect
+        try:
+            accepts_rel = len(inspect.signature(line_handler).parameters) >= 2
+        except (TypeError, ValueError):
+            accepts_rel = False
+
         filled = 0
-        files = list(tl_dir.rglob('*.rpy'))
+        files = sorted(tl_dir.rglob('*.rpy'), key=lambda p: p.as_posix())
         total = len(files) or 1
         for file_idx, tl_file in enumerate(files, 1):
             self._check_cancel()
@@ -956,7 +1171,11 @@ class GameExporter:
                 with open(tl_file, 'r', encoding='utf-8') as f:
                     content = f.read()
 
-                new_lines, file_filled = line_handler(content.split('\n'))
+                tl_rel = tl_file.relative_to(tl_dir).as_posix()
+                if accepts_rel:
+                    new_lines, file_filled = line_handler(content.split('\n'), tl_rel)
+                else:
+                    new_lines, file_filled = line_handler(content.split('\n'))
                 filled += file_filled
 
                 with open(tl_file, 'w', encoding='utf-8') as f:
@@ -988,9 +1207,105 @@ class GameExporter:
         if identity is None:
             identity = build_identity_index(
                 translation_dict.keys(), translation_dict.items())
+        target_lang = self._active_target_language()
+        unit_translations = getattr(self, '_unit_translations', {}) or {}
+        dlg_phys_index = getattr(self, '_dlg_phys_index', {}) or {}
+        dlg_reloc_index = getattr(self, '_dlg_reloc_index', {}) or {}
+        dlg_speaker_index = getattr(self, '_dlg_speaker_index', {}) or {}
+        dlg_speakers_by_orig = getattr(self, '_dlg_speakers_by_orig', {}) or {}
+        ui_originals = getattr(self, '_ui_originals', set()) or set()
+        injected_keys = getattr(self, '_injected_keys', set()) or set()
+        ambiguous_originals = getattr(self, '_ambiguous_originals', set()) or set()
+
+        _HEAD_STRINGS_RE = re.compile(r'^translate\s+(\S+)\s+strings\s*:')
+        _HEAD_PYTHON_RE = re.compile(r'^translate\s+(\S+)\s+python\s*:')
+        _HEAD_STYLE_RE = re.compile(r'^translate\s+(\S+)\s+style\s+\S+\s*:')
+        _HEAD_DIALOGUE_RE = re.compile(r'^translate\s+(\S+)\s+(\w+)\s*:')
+
+        def _norm_speaker_key(raw_speaker: str) -> str:
+            s = (raw_speaker or '').strip()
+            if not s:
+                return ''
+            if s.startswith('"') and s.endswith('"') and len(s) >= 2:
+                return s[1:-1].replace('\\"', '"')
+            if s.startswith('character.'):
+                s = s[len('character.'):]
+            return s.split('.')[0].split('[')[0]
+
+        def _pick_from_recs(recs: list[dict], text: str, speaker_norm: str) -> tuple[str | None, str]:
+            if not recs:
+                return None, ''
+            exact_text = [r for r in recs if r['original_text'] == text]
+            if not exact_text:
+                return None, ''
+            spk_matched = [r for r in exact_text if (r.get('character') or '') == speaker_norm]
+            if not spk_matched:
+                return None, ''
+            vals = {r['translated_text'] for r in spk_matched if r.get('translated_text')}
+            if len(vals) == 1:
+                return next(iter(vals)), ''
+            if len(vals) > 1:
+                return None, '同一物理单元存在多个冲突译文，已跳过防覆盖'
+            return None, ''
+
+        def _lookup_dialogue_translation(
+            text: str,
+            speaker_norm: str,
+            tl_rel: str,
+            block_lang: str,
+            block_id: str,
+            block_occ: int,
+            seq: int,
+        ) -> tuple[str | None, str]:
+            """优先按完整物理键 (tl_language, tl_file, 'dialogue', tl_identifier, block_occ, seq) 查找；
+            其次按跨文件搬移唯一物理键、同层同说话人（含旁白 ''）唯一键查找；无冲突时再回退全局字典。
+            返回 (translated_or_None, conflict_reason_or_empty)。
+            """
+            if block_lang and block_id:
+                # 1) 完整物理键（含 tl_file 与重复块序号 block_occ）
+                if tl_rel:
+                    phys_recs = dlg_phys_index.get((block_lang, tl_rel, 'dialogue', block_id, block_occ, seq))
+                    if phys_recs:
+                        val, err = _pick_from_recs(phys_recs, text, speaker_norm)
+                        if val is not None or err:
+                            return val, err
+                # 2) 跨文件搬移/行号漂移后的物理单元回退（不含 tl_file，仍严格校验 block_occ/seq/说话人/原文）
+                reloc_recs = dlg_reloc_index.get((block_lang, 'dialogue', block_id, block_occ, seq))
+                if reloc_recs:
+                    val, err = _pick_from_recs(reloc_recs, text, speaker_norm)
+                    if val is not None or err:
+                        return val, err
+                # 兼容仅由测试手工注入 _unit_translations 的调用路径
+                if not dlg_phys_index and not dlg_reloc_index:
+                    exact = unit_translations.get((block_lang, block_id, seq))
+                    if exact is not None:
+                        return exact, ''
+
+            # 3) 同层同说话人（含旁白 speaker_norm=''）精确查，防止 dict[original] 在旁白与具名说话人间互覆
+            eff_lang = block_lang or target_lang
+            if eff_lang and dlg_speaker_index:
+                spk_vals = dlg_speaker_index.get((eff_lang, speaker_norm, text))
+                if spk_vals:
+                    if len(spk_vals) == 1:
+                        return next(iter(spk_vals)), ''
+                    return None, '同说话人同原文存在多个不同译文且缺少精确单元标识，已跳过防覆盖'
+                known_spks = dlg_speakers_by_orig.get(text)
+                if known_spks and speaker_norm not in known_spks and text not in ui_originals and text not in injected_keys:
+                    return None, ''
+
+            if text in ambiguous_originals:
+                return None, '同原文存在多个不同译文且缺少精确单元标识，已跳过防覆盖'
+            if text in translation_dict:
+                return translation_dict[text], ''
+            return None, ''
 
         def _fill_stmt(comment_text: str, stmt_line: str,
-                       allow_anchor: bool = True) -> tuple:
+                       allow_anchor: bool = True,
+                       tl_rel: str = '',
+                       block_lang: str = '',
+                       block_id: str = '',
+                       block_occ: int = 0,
+                       seq: int = 0) -> tuple:
             """单条目填充：注释文本（原文锚点来源）+ 语句行 → (新语句行, filled)
 
             支持 say/旁白形态；old/new 行与无法解析的语句原样返回。
@@ -1004,6 +1319,7 @@ class GameExporter:
 
             if content_match and content_match.group(1) not in ('old', 'new'):
                 statement_text = content_match.group(3).replace('\\"', '"')
+                speaker_norm = _norm_speaker_key(content_match.group(1))
                 # 可识别语句原文优先，当前译文通过唯一反查定位原文；
                 # 两者都无法识别时才使用位置锚点。
                 status, resolved = resolve_statement_identity(
@@ -1013,8 +1329,13 @@ class GameExporter:
                         (anchor or statement_text, '条目原文对应关系存在歧义'))
                     return stmt_line, 0
                 text = resolved if status == 'ok' else statement_text
-                if text in translation_dict:
-                    cn = translation_dict[text]
+                cn, conflict_err = _lookup_dialogue_translation(
+                    text, speaker_norm, tl_rel, block_lang, block_id, block_occ, seq
+                )
+                if conflict_err:
+                    self._extract_miss.append((text, conflict_err))
+                    return stmt_line, 0
+                if cn is not None:
                     probs = markup_check.check_pair(text, cn)
                     if probs:
                         # 初填保留英文；重填若保留旧坏译文会让编译错误继续
@@ -1039,7 +1360,10 @@ class GameExporter:
                             speaker = ('"' + cn_speaker.replace('"', '\\"')
                                        + '"')
                     return f'    {speaker}{attrs} "{translated}"{tail}', 1
-                if anchor and anchor in translation_dict:
+                if anchor and anchor in translation_dict and not (
+                    speaker_norm and dlg_speakers_by_orig.get(anchor)
+                    and speaker_norm not in dlg_speakers_by_orig[anchor]
+                ):
                     self._extract_miss.append(
                         (anchor, '条目文本提取异常（与注释锚点不一致）'))
                 return stmt_line, 0
@@ -1053,8 +1377,13 @@ class GameExporter:
                         (anchor or statement_text, '条目原文对应关系存在歧义'))
                     return stmt_line, 0
                 text = resolved if status == 'ok' else statement_text
-                if text in translation_dict:
-                    cn = translation_dict[text]
+                cn, conflict_err = _lookup_dialogue_translation(
+                    text, '', tl_rel, block_lang, block_id, block_occ, seq
+                )
+                if conflict_err:
+                    self._extract_miss.append((text, conflict_err))
+                    return stmt_line, 0
+                if cn is not None:
                     probs = markup_check.check_pair(text, cn)
                     if probs:
                         self._blocked.append((text, '；'.join(probs)))
@@ -1066,7 +1395,10 @@ class GameExporter:
                     translated = escape_translation(cn)
                     tail = narration_match.group(2) or ''
                     return f'    "{translated}"{tail}', 1
-                if anchor and anchor in translation_dict:
+                if anchor and anchor in translation_dict and not (
+                    dlg_speakers_by_orig.get(anchor)
+                    and '' not in dlg_speakers_by_orig[anchor]
+                ):
                     self._extract_miss.append(
                         (anchor, '条目文本提取异常（与注释锚点不一致）'))
                 return stmt_line, 0
@@ -1076,12 +1408,54 @@ class GameExporter:
                 self._extract_miss.append((anchor, '条目形态无法解析'))
             return stmt_line, 0
 
-        def _handle(lines):
+        def _handle(lines, tl_rel=''):
+            from collections import Counter
             filled = 0
             new_lines = []
+            # 跟踪当前 translate 块头与同文件重复块序号：仅修改精确匹配 target_lang 的对话块；
+            # 非目标层（如 Chinese）与 strings/python/style 块字节级原样保留！
+            # 无任何 translate 块头的测试片段保持兼容放行。
+            has_seen_header = False
+            block_active = True
+            block_lang = ''
+            block_id = ''
+            block_occ = 0
+            block_seq = 0
+            block_occ_counter: Counter[tuple[str, str]] = Counter()
             i = 0
             while i < len(lines):
                 line = lines[i]
+                head_line = line.lstrip('\ufeff') if i == 0 else line
+                if head_line and not head_line[0].isspace():
+                    if (_HEAD_STRINGS_RE.match(head_line) or _HEAD_PYTHON_RE.match(head_line)
+                            or _HEAD_STYLE_RE.match(head_line)):
+                        has_seen_header = True
+                        block_active = False
+                        block_lang = ''
+                        block_id = ''
+                        block_occ = 0
+                        block_seq = 0
+                        new_lines.append(line)
+                        i += 1
+                        continue
+                    hm = _HEAD_DIALOGUE_RE.match(head_line)
+                    if hm:
+                        has_seen_header = True
+                        block_lang = hm.group(1)
+                        block_id = hm.group(2)
+                        block_occ = block_occ_counter[(block_lang, block_id)]
+                        block_occ_counter[(block_lang, block_id)] += 1
+                        block_active = (block_lang == target_lang)
+                        block_seq = 0
+                        new_lines.append(line)
+                        i += 1
+                        continue
+
+                if has_seen_header and not block_active:
+                    new_lines.append(line)
+                    i += 1
+                    continue
+
                 comment_match = re.match(r'^\s+#\s+(.*)', line)
                 if not comment_match:
                     new_lines.append(line)
@@ -1097,11 +1471,6 @@ class GameExporter:
                     i += 1
                     continue
 
-                # 收集连续注释序列与随后的连续语句序列，位置一一配对填充。
-                # Ren'Py SDK 对多语句 translate 块的排布是注释全部在前、
-                # 语句全部在后（第 N 条注释对应第 N 条语句），单语句块即
-                # 1:1 特例——旧状态机只认「注释紧贴下一行」，多语句块的
-                # 文本条目全部漏填（游戏里显示原文）
                 cmts = []
                 j = i
                 while j < len(lines):
@@ -1134,19 +1503,25 @@ class GameExporter:
                     idx for idx, comment in enumerate(cmts)
                     if comment_anchor(comment) is not None
                 ]
-                # 正常 SDK 每个 translate 块至多一个 Say。只有块结构完整
-                # 且台词/锚点同位置唯一时才允许锚点兜底；多台词或畸形块
-                # 仅使用语句原文/唯一译文反查，无法消歧就安全跳过。
                 reliable_idx = -1
                 if (len(cmts) == len(stmts) and len(dialogue_indices) == 1
                         and dialogue_indices == anchor_indices):
                     reliable_idx = dialogue_indices[0]
                 for idx in range(n_pairs):
+                    cur_seq = block_seq
+                    if comment_anchor(cmts[idx]) is not None:
+                        block_seq += 1
                     new_stmt, n = _fill_stmt(
-                        cmts[idx], stmts[idx], allow_anchor=idx == reliable_idx)
+                        cmts[idx], stmts[idx],
+                        allow_anchor=idx == reliable_idx,
+                        tl_rel=tl_rel,
+                        block_lang=block_lang,
+                        block_id=block_id,
+                        block_occ=block_occ,
+                        seq=cur_seq,
+                    )
                     new_lines.append(new_stmt)
                     filled += n
-                # 数量不配对（历史注释双写等畸形排布）时多余语句原样保留
                 new_lines.extend(stmts[n_pairs:])
                 i = k
 
@@ -1168,15 +1543,27 @@ class GameExporter:
         """
         from services.embedded_table import ZZ_NAME
 
+        target_lang = self._active_target_language()
         zz = tl_dir / ZZ_NAME
-        # 收集全部 tl 文件（含 zz）的现有 old，避免写出重复条目
+        # 仅收集目标层（target_lang）的现有 old，避免非目标层（如 Chinese）干扰
         olds = set()
+        _head_re = re.compile(r'^translate\s+(\S+)\s+(\S+)\s*:')
         for rpy in tl_dir.rglob('*.rpy'):
             try:
-                text = rpy.read_text(encoding='utf-8', errors='ignore')
+                lines = rpy.read_text(encoding='utf-8', errors='ignore').split('\n')
             except OSError:
                 continue
-            olds.update(re.findall(r'^\s+old "(.*)"', text, re.M))
+            in_target_strings = False
+            for idx, line in enumerate(lines):
+                head_line = line.lstrip('\ufeff') if idx == 0 else line
+                if head_line and not head_line[0].isspace():
+                    hm = _head_re.match(head_line)
+                    in_target_strings = bool(hm and hm.group(1) == target_lang and hm.group(2) == 'strings')
+                    continue
+                if in_target_strings:
+                    om = re.match(r'^\s+old "(.*)"', line)
+                    if om:
+                        olds.add(om.group(1))
 
         additions = []
         seen = set(olds)
@@ -1204,7 +1591,7 @@ class GameExporter:
             return 0
         parts = []
         if not zz.exists():
-            parts.append('translate chinese strings:\n')
+            parts.append(f'translate {target_lang} strings:\n')
         for part_o, part_t in additions:
             # translation_dict 的 key/value 是入库形态（\n 字面、\ 双写、
             # 引号不转义）——写文件形态只需补引号转义。
@@ -1220,29 +1607,89 @@ class GameExporter:
         return len(additions)
 
     def _fill_strings(self, tl_dir: Path, translation_dict: dict, progress_cb=None) -> int:
-        """填充字符串翻译，progress_cb(已处理文件数, 总文件数) 回报进度"""
-        def _handle(lines):
+        """填充字符串翻译（严格限定活动目标层，支持 UI 物理单元定位与冲突保护，非目标层字节级原样保留）"""
+        from collections import Counter
+        target_lang = self._active_target_language()
+        ui_phys_index = getattr(self, '_ui_phys_index', {}) or {}
+        ui_file_index = getattr(self, '_ui_file_index', {}) or {}
+        ambiguous_ui = getattr(self, '_ambiguous_ui_originals', set()) or set()
+        _STR_HEAD_RE = re.compile(r'^translate\s+(\S+)\s+strings\s*:')
+        _ANY_HEAD_RE = re.compile(r'^translate\s+\S+\s+\S+')
+
+        def _lookup_ui_translation(old_text: str, tl_rel: str, cur_lang: str,
+                                   block_occ: int, seq: int) -> tuple[str | None, str]:
+            normalized = markup_check.normalize_interpolation_flags(old_text)
+            cands_keys = [old_text] + ([normalized] if normalized != old_text else [])
+            if cur_lang and tl_rel:
+                for key_txt in cands_keys:
+                    recs = ui_phys_index.get((cur_lang, tl_rel, 'strings', block_occ, seq, key_txt))
+                    if recs:
+                        vals = {r['translated_text'] for r in recs if r.get('translated_text')}
+                        if len(vals) == 1:
+                            return next(iter(vals)), ''
+                        if len(vals) > 1:
+                            return None, 'UI 物理单元存在多个冲突译文，已跳过防覆盖'
+                for key_txt in cands_keys:
+                    recs = ui_file_index.get((cur_lang, tl_rel, 'strings', key_txt))
+                    if recs:
+                        vals = {r['translated_text'] for r in recs if r.get('translated_text')}
+                        if len(vals) == 1:
+                            return next(iter(vals)), ''
+                        if len(vals) > 1:
+                            return None, '同文件同 UI 原文存在多个不同译文且无法唯一对应，已跳过防覆盖'
+            if old_text in ambiguous_ui or normalized in ambiguous_ui:
+                return None, '活动层同 UI 原文存在多个不同译文且缺少精确单元标识，已跳过防覆盖'
+            translated = translation_dict.get(old_text)
+            if translated is None and normalized != old_text:
+                translated = translation_dict.get(normalized)
+            return translated, ''
+
+        def _handle(lines, tl_rel=''):
             filled = 0
             new_lines = []
+            has_seen_header = False
+            in_target_strings = True
+            cur_lang = target_lang
+            cur_occ = 0
+            block_occ_counter: Counter[str] = Counter()
+            seq_counter: Counter[str] = Counter()
             i = 0
             while i < len(lines):
                 line = lines[i]
+                head_line = line.lstrip('\ufeff') if i == 0 else line
+                if head_line and not head_line[0].isspace() and _ANY_HEAD_RE.match(head_line):
+                    has_seen_header = True
+                    hm = _STR_HEAD_RE.match(head_line)
+                    if hm:
+                        cur_lang = hm.group(1)
+                        cur_occ = block_occ_counter[cur_lang]
+                        block_occ_counter[cur_lang] += 1
+                        in_target_strings = (cur_lang == target_lang)
+                    else:
+                        in_target_strings = False
+                    new_lines.append(line)
+                    i += 1
+                    continue
+                if has_seen_header and not in_target_strings:
+                    new_lines.append(line)
+                    i += 1
+                    continue
                 old_match = re.match(r'^\s+old\s+"(.*)"\s*$', line)
                 if old_match:
                     old_text = old_match.group(1).replace('\\"', '"')
                     new_lines.append(line)
-                    translated = translation_dict.get(old_text)
-                    if translated is None:
-                        # 仅真实插值需要 !t 键归一；字面 [[!t 保持原样，
-                        # 避免剥尾后错查成另一条原文。
-                        normalized = markup_check.normalize_interpolation_flags(old_text)
-                        if normalized != old_text:
-                            translated = translation_dict.get(normalized)
-
                     if i + 1 < len(lines):
                         new_match = re.match(r'^\s+new\s+"(.*)"\s*$', lines[i + 1])
                         if new_match:
-                            if translated:
+                            cur_seq = seq_counter[cur_lang]
+                            seq_counter[cur_lang] += 1
+                            translated, conflict_err = _lookup_ui_translation(
+                                old_text, tl_rel, cur_lang, cur_occ, cur_seq
+                            )
+                            if conflict_err:
+                                self._extract_miss.append((old_text, conflict_err))
+                                new_lines.append(lines[i + 1])
+                            elif translated:
                                 probs = markup_check.check_pair(old_text, translated)
                                 if probs:
                                     self._blocked.append(
@@ -1696,6 +2143,8 @@ class GameExporter:
                 rpy.write_text('\n'.join(lines), encoding='utf-8')
 
         fixed_tl = 0
+        target_lang = self._active_target_language()
+        _tl_head_re = re.compile(r'^translate\s+(\S+)\s+(\S+)\s*:')
         tl_dir = game_root / 'tl' / 'chinese'
         if tl_dir.is_dir():
             for rpy in tl_dir.rglob('*.rpy'):
@@ -1705,8 +2154,14 @@ class GameExporter:
                 except OSError:
                     continue
                 changed = False
+                in_target_strings = False
                 for i, line in enumerate(lines):
-                    if not re.match(r'^\s+old\s+"', line):
+                    head_line = line.lstrip('\ufeff') if i == 0 else line
+                    if head_line and not head_line[0].isspace():
+                        hm = _tl_head_re.match(head_line)
+                        in_target_strings = bool(hm and hm.group(1) == target_lang and hm.group(2) == 'strings')
+                        continue
+                    if not in_target_strings or not re.match(r'^\s+old\s+"', line):
                         continue
                     new_line = add_tflag(line)
                     if new_line != line:

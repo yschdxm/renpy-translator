@@ -1,5 +1,6 @@
 """任务进度事件：阶段切换与完成进度不得被节流吞掉"""
 import asyncio
+import pytest
 
 from server.appdb import AppDatabase
 from server.jobs.registry import Job, JobRegistry
@@ -43,3 +44,68 @@ def test_high_frequency_file_progress_is_throttled(tmp_path):
     db.close()
 
     assert len(events) < 5
+
+
+@pytest.mark.parametrize('status', ['succeeded', 'failed', 'cancelled'])
+def test_terminal_progress_persisted_and_streamed(tmp_path, status):
+    db = AppDatabase(tmp_path / 'app.db')
+    registry = JobRegistry(db, None)
+
+    async def body(job):
+        job.emit_progress(.2, '正在整理结果')
+        job.emit_progress(.5, '正在整理结果')
+        if status == 'failed':
+            raise ValueError('failed')
+        if status == 'cancelled':
+            job.cancel()
+
+    async def run():
+        job = registry.create('names.prepare', '扫描', {}, body)
+        while not job.done:
+            await asyncio.sleep(.001)
+        job.emit_progress(.8, '迟到的进度')
+        return job.id
+
+    try:
+        job_id = asyncio.run(run())
+        expected = 1 if status == 'succeeded' else .5
+        events = db.get_events(job_id)
+        assert events[-1]['kind'] == 'status'
+        for data in [events[-1]['data'], db.get_job(job_id)]:
+            assert data['status'] == status
+            assert data['progress'] == expected
+            assert data['stage'] == ''
+    finally:
+        db.close()
+
+
+def test_real_name_job_progress_after_halfway(tmp_path):
+    from services.name_readiness import NamePreparationCoordinator
+    from tests.test_name_readiness import _create_legacy_v2_db, _write_spanish_game_scripts
+    path = _create_legacy_v2_db(tmp_path / 'project.db')
+    _write_spanish_game_scripts(tmp_path / 'game')
+    db = AppDatabase(tmp_path / 'app.db')
+    registry = JobRegistry(db, None)
+    coord = NamePreparationCoordinator()
+
+    async def run():
+        task = coord.request(path, jobs=registry, trigger='rescan', force_verify=True)
+        await asyncio.wait_for(asyncio.wrap_future(task['future']), timeout=15)
+        for _ in range(100):
+            if db.get_job(task['job_id'])['status'] == 'succeeded':
+                break
+            await asyncio.sleep(.01)
+        return task['job_id']
+
+    try:
+        events = db.get_events(asyncio.run(run()))
+        updates = [e['data'] for e in events if e['kind'] == 'progress']
+        values = [e['value'] for e in updates]
+        assert values == sorted(values)
+        assert any(.5 < n < 1 for n in values)
+        assert any('匹配人名' in u['text'] and '/' in u['text'] for u in updates)
+        assert values[-1] == 1
+        assert events[-1]['data']['stage'] == '人名关联扫描完成'
+    finally:
+        coord.shutdown()
+        db.close()

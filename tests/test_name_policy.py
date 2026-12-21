@@ -514,6 +514,21 @@ def test_commit_verification_skips_stale_manual_edit_context_and_policy(tmp_path
 
 
 # =============================================================================
+def test_role_samples_skip_visible_duplicates_without_changing_counts(tmp_path):
+    db = ProjectDatabase(str(tmp_path / 'samples.db'))
+    try:
+        db.insert_characters([dict(variable='jk', display_name='Jack')])
+        texts = ['Hello Jack.', 'Hello Jack.', 'Hello  Jack.', 'Goodbye Jack.']
+        db.insert_dialogues([dict(file_path='script.rpy', line_number=i, character='jk',
+                                  original_text=t) for i, t in enumerate(texts)])
+        role = build_role_report(db)['roles'][0]
+        assert role['mention_rows'] == len(texts)
+        assert [r['original'] for r in role['samples']] == ['Hello Jack.', 'Goodbye Jack.']
+        assert role['spoken_samples'] == ['Hello Jack.', 'Goodbye Jack.']
+    finally:
+        db.close()
+
+
 # 6. API 层端到端：review/count、discovery、policy preview/apply/undo、rename-check
 # =============================================================================
 
@@ -547,9 +562,12 @@ def test_names_api_policy_discovery_and_counts(tmp_path):
 
         st = _State(db)
 
-        # 1) review_count 返回旧字段 + 新结构化计数
+        # 常规页面只读摘要，用户进入审查后才生成统计。
+        assert not asyncio.run(names_api.review_count(st))['scanned']
+        from services.name_snapshot import save_scan
+        save_scan(db)
         cnt = asyncio.run(names_api.review_count(st))
-        assert cnt['count'] == 2  # All is well. + I met Lake by the lake.
+        assert cnt['count'] == 0  # 两行均由角色策略集中处理
         assert cnt['occurrence_check'] == 0
         assert cnt['role_check'] == 2
         assert cnt['role_issues'] >= 2  # All 建议 + Lake 重名组
@@ -559,8 +577,24 @@ def test_names_api_policy_discovery_and_counts(tmp_path):
         # 2) discovery 汇总 / 转术语 / 标为非人名 / 恢复
         disc = asyncio.run(names_api.review_discovery(names_api.DiscoveryIn(), st))
         assert disc['word_count'] == 1 and disc['items'][0]['word'] == 'John Smith'
-        asyncio.run(names_api.discovery_to_glossary(names_api.DiscoveryWordIn(word='John Smith'), st))
+        sentences = asyncio.run(names_api.review_discovery(names_api.DiscoveryIn(include_sentences=True), st))
+        item = sentences['items'][0]
+        assert 'files' not in item and 'samples' not in item
+        assert set(sentences['sentences']) == set(item['row_keys'])
+        for sentence in sentences['sentences'].values():
+            assert 'John Smith' in sentence['original']
+            assert 'file' not in sentence and 'line' not in sentence
+        converted = asyncio.run(names_api.discovery_to_glossary(names_api.DiscoveryWordIn(word='John Smith'), st))
+        assert converted['candidate'] and converted['created']
         assert 'John Smith' in db.get_glossary()
+        candidates, total = db.get_glossary_page(source='candidate')
+        assert total == 1 and candidates[0]['en_term'] == 'John Smith'
+        assert all(r['en_term'] != 'John Smith' for r in db.get_glossary_rows_for_prompt())
+        db.add_glossary_term('John Smith', '约翰', source='discovery', user_confirmed=True)
+        assert db.get_glossary_page(source='candidate')[1] == 0
+        existing = asyncio.run(names_api.discovery_to_glossary(names_api.DiscoveryWordIn(word='john smith'), st))
+        assert not existing['created'] and not existing['candidate']
+        assert db.get_glossary()['John Smith'] == '约翰'
         disc2 = asyncio.run(names_api.review_discovery(names_api.DiscoveryIn(), st))
         assert disc2['word_count'] == 0 and len(disc2['dismissed']) == 1
         asyncio.run(names_api.restore_discovery(names_api.DiscoveryWordIn(word='John Smith'), st))
@@ -568,7 +602,7 @@ def test_names_api_policy_discovery_and_counts(tmp_path):
 
         # 3) policy report / preview / apply / undo
         rep = asyncio.run(names_api.policy_report(st))
-        assert rep['ruleset'] == 'v2'
+        assert rep['ruleset'] == 'v3'
         ops = [{'op': 'set_policy', 'character_id': 2, 'mode': 'speaker_only'}]
         pv = asyncio.run(names_api.policy_preview(names_api.PolicyOpsIn(operations=ops), st))
         assert pv['can_apply'] is True
@@ -828,32 +862,47 @@ def test_r2_p1_2_cache_reuses_strict_span_validation_and_keeps_valid_ordinary_hy
             dict(original_text='Alice met May.', translated_text='爱丽丝见到梅。', is_translated=True),
             dict(original_text='Alice saw May.'),  # 混合句，待解 May 判定为 ordinary，保留固定 Alice
         ])
+        from services.name_matching.analyzer import ANALYZER_VERSION
+        from services.name_matching.resources import RESOURCE_VERSION
+        from services.name_review import CACHE_SCHEMA_VERSION, current_prompt_version
         idx = db.review_index(True, True)
+        def _cache_meta(row_obj):
+            return dict(
+                cache_schema_version=CACHE_SCHEMA_VERSION,
+                cache_tier='high',
+                cache_algo_version=ALGO_VERSION,
+                cache_analyzer_version=ANALYZER_VERSION,
+                cache_resource_version=RESOURCE_VERSION,
+                cache_prompt_version=current_prompt_version(),
+                cache_model_id='unconfigured',
+                cache_review_stage='smart',
+                cache_task_type=row_obj['task_type'],
+            )
         db.cache_reviews({
             # 1) 关联已排除的第一个 May -> 不合规
             idx['dialogue-1']['ai_key']: dict(
                 status='bind', confidence='high', reason='bad1',
                 links=[_link(2, 'May', '我', source_n=1), _link(2, 'May', '梅', source_n=2)],
-                cache_tier='high', cache_algo_version=ALGO_VERSION,
+                **_cache_meta(idx['dialogue-1']),
             ),
             # 2) 混合句遗漏未对齐的 Alice -> 不合规
             idx['dialogue-2']['ai_key']: dict(
                 status='bind', confidence='high', reason='bad2',
                 links=[_link(2, 'May', '梅')],
-                cache_tier='high', cache_algo_version=ALGO_VERSION,
+                **_cache_meta(idx['dialogue-2']),
             ),
             # 3) 篡改固定链接 Alice->见到 -> 不合规
             idx['dialogue-3']['ai_key']: dict(
                 status='bind', confidence='high', reason='bad3',
                 links=[_link(1, 'Alice', '见到'), _link(2, 'May', '梅')],
-                cache_tier='high', cache_algo_version=ALGO_VERSION,
+                **_cache_meta(idx['dialogue-3']),
             ),
             # 4) 合法混合句（May 为普通词，仅保留固定链接 Alice）-> 合规
             idx['dialogue-4']['ai_key']: dict(
                 status='bind', confidence='high', reason='ok hybrid',
                 links=[_link(1, 'Alice', '')],
                 unresolved_ordinary=True,
-                cache_tier='high', cache_algo_version=ALGO_VERSION,
+                **_cache_meta(idx['dialogue-4']),
             ),
         })
 
@@ -1635,4 +1684,27 @@ def test_confirmed_import_keeps_conflicting_ui_term_after_reopen(tmp_path, exist
         assert 'Alice → 导入校正' in glossary
     finally:
         svc.close()
+        db.close()
+
+
+def test_confirm_auto_is_reviewable_and_undoable(tmp_path):
+    db = ProjectDatabase(str(tmp_path / 'confirm.db'))
+    try:
+        db.insert_characters([dict(variable='all', display_name='All', cn_name='众人')])
+        db.insert_dialogues([dict(character='all', original_text='All is well.')])
+        db.refresh_name_sources()
+        assert build_role_report(db)['speaker_suggestions']
+        ops = [dict(op='set_policy', character_id=1, mode='auto', confirm_auto=True)]
+        pv = preview_policy_changes(db, ops)
+        assert pv['can_apply']
+        apply_policy_changes(db, ops, pv['digest'])
+        report = build_role_report(db)
+        assert report['roles'][0]['auto_confirmed']
+        assert not report['speaker_suggestions']
+        row = db.review_index(True, True)['dialogue-1']
+        assert not row['role_unresolved_spans']
+        undo = preview_policy_undo(db)
+        apply_policy_undo(db, undo['history_id'], undo['digest'])
+        assert build_role_report(db)['speaker_suggestions']
+    finally:
         db.close()

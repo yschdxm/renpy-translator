@@ -11,12 +11,15 @@ from typing import Any
 from services.name_template import (
     NameTemplates,
     PROTECTED,
+    RULESET_V3,
     SPEAKER_LABEL_HINTS,
     TOKEN,
     VALID_POLICY_MODES,
     VALID_RULESETS,
     character_identity_snapshot,
+    collect_shared_dynamic_groups,
     effective,
+    evaluate_shared_dynamic_group,
     is_anonymous_label,
 )
 
@@ -146,7 +149,7 @@ def validate_policies(
     for row in policy_rows or ():
         cid = int(row['character_id'])
         mode = str(row.get('mode') or 'auto')
-        if mode == 'auto' or mode not in VALID_POLICY_MODES:
+        if mode not in VALID_POLICY_MODES:
             continue
         stored = _parse_snapshot(row.get('identity_snapshot') or '')
         c = chars_by_id.get(cid)
@@ -248,21 +251,31 @@ def validate_policies(
             for mid in member_ids:
                 active_identity_map[mid] = primary_id
 
-    # 校验“不同人”决策：只有当前同名静态成员集合签名一致时保持有效
+    # 校验“不同人”决策：同时支持同名静态成员、同名动态成员与全量同名成员集合签名
     static_by_name: dict[str, list[int]] = defaultdict(list)
+    dynamic_by_name: dict[str, list[int]] = defaultdict(list)
+    all_by_name: dict[str, list[int]] = defaultdict(list)
     for c in characters:
         dn = (c.get('display_name') or '').strip()
-        if not dn or c.get('is_placeholder') or c.get('is_dynamic'):
+        if not dn or c.get('is_placeholder'):
             continue
-        static_by_name[dn].append(int(c['id']))
+        cid_val = int(c['id'])
+        all_by_name[dn].append(cid_val)
+        if c.get('is_dynamic'):
+            dynamic_by_name[dn].append(cid_val)
+        else:
+            static_by_name[dn].append(cid_val)
 
     active_distinct_names: set[str] = set()
     for r in (distinct_rows or ()):
         dn = str(r.get('display_name') or '').strip()
         stored_sig = str(r.get('member_signature') or '')
-        cur_ids = static_by_name.get(dn, [])
-        if len(cur_ids) >= 2 and stored_sig and stored_sig == _member_signature(chars_by_id, cur_ids):
-            active_distinct_names.add(dn)
+        if not dn or not stored_sig:
+            continue
+        for cand_ids in (static_by_name.get(dn, []), dynamic_by_name.get(dn, []), all_by_name.get(dn, [])):
+            if len(cand_ids) >= 2 and stored_sig == _member_signature(chars_by_id, cand_ids):
+                active_distinct_names.add(dn)
+                break
 
     return {
         'active_policies': active_policies,
@@ -274,24 +287,42 @@ def validate_policies(
     }
 
 
-def _collect_mention_stats(characters: list[dict], text_rows: list[dict]) -> dict[str, dict]:
-    """按 display_name（casefold）统计正文出现行数、大小写分布与示例句（零模型调用）。"""
-    spellings = set()
+def _collect_mention_stats(
+    characters: list[dict],
+    text_rows: list[dict],
+    *,
+    language_config=None,
+    progress=None,
+) -> dict[str, dict]:
+    """使用统一的 Unicode 位置分析器按 display_name（casefold）统计正文出现行数、大小写分布与示例句（零模型调用）。"""
+    import unicodedata
+    from services.name_matching.analyzer import SpellingTrie, _build_folded_with_map
+    from services.name_matching.resources import LANGUAGE_PACKS
+    from services.name_matching.unicode_text import (
+        build_nfc_view, char_script, check_word_boundaries, scan_protected_spans,
+    )
+
+    spellings: set[str] = set()
     for c in characters:
         dn = (c.get('display_name') or '').strip()
         if dn and not c.get('is_placeholder') and not is_anonymous_label(dn):
-            spellings.add(dn)
+            spellings.add(unicodedata.normalize('NFC', dn))
     if not spellings:
         return {}
-    from services.name_template import _words
-    pat = _words(spellings)
-    loose = re.compile(pat.pattern, re.I) if pat else None
-    if not loose:
+
+    scan_lang = 'und'
+    if language_config is not None:
+        scan_lang = getattr(language_config, 'project_language', 'und') or 'und'
+
+    trie = SpellingTrie(spellings, lang=scan_lang)
+    if trie.empty:
         return {}
 
+    from services.name_matching.resources import base_language
+    from services.name_matching.unicode_text import safe_casefold
     stats: dict[str, dict] = {}
     for dn in spellings:
-        cf = dn.casefold()
+        cf = safe_casefold(dn, scan_lang)
         if cf not in stats:
             stats[cf] = {
                 'row_count': 0,
@@ -304,73 +335,267 @@ def _collect_mention_stats(characters: list[dict], text_rows: list[dict]) -> dic
                 '_canonical': dn,
             }
 
-    for r in text_rows:
+    import time
+    prefilter = trie.prefilter_re
+    is_tr_az = base_language(scan_lang) in ('tr', 'az')
+    for idx_r, r in enumerate(text_rows):
+        if progress and idx_r % 512 == 0:
+            progress(idx_r, len(text_rows))
+        if idx_r and (idx_r & 4095) == 0:
+            time.sleep(0.002)
         orig = r.get('original') or ''
         if not orig:
             continue
-        protected = [m.span() for m in PROTECTED.finditer(orig)]
-        pos = 0
+        # C 级预筛快路径：先检查折叠串是否包含任何角色拼写，跳过 85%+ 无关行
+        fast_nfc = orig if unicodedata.is_normalized('NFC', orig) else unicodedata.normalize('NFC', orig)
+        fast_folded = safe_casefold(fast_nfc, scan_lang) if is_tr_az else fast_nfc.casefold()
+        if prefilter is not None and prefilter.search(fast_folded) is None:
+            continue
+        pspans = scan_protected_spans(orig)
+        nfc_view = build_nfc_view(orig)
+        folded, fold_to_nfc, valid_fold = _build_folded_with_map(nfc_view.nfc_text, scan_lang)
         seen_in_row: set[str] = set()
-        segments = []
-        for a, b in protected:
-            if pos < a:
-                segments.append(orig[pos:a])
-            pos = b
-        if pos < len(orig):
-            segments.append(orig[pos:])
-
-        for seg in segments:
-            for m in loose.finditer(seg):
-                word = m[0]
-                cf = word.casefold()
-                st = stats.get(cf)
-                if st is None:
+        row_matches: dict[str, list[tuple[int, int]]] = defaultdict(list)
+        pos = 0
+        n_fold = len(folded)
+        while pos < n_fold:
+            if prefilter is not None:
+                m_pre = prefilter.search(folded, pos)
+                if m_pre is None:
+                    break
+                pos = m_pre.start()
+            if pos not in valid_fold:
+                pos += 1
+                continue
+            nfc_start = fold_to_nfc[pos]
+            if nfc_start not in nfc_view.valid_nfc_bounds:
+                pos += 1
+                continue
+            orig_start = nfc_view.nfc_to_orig[nfc_start]
+            if any(pa <= orig_start < pb for pa, pb in pspans):
+                pos += 1
+                continue
+            hits = trie.matches_at(folded, pos)
+            if not hits:
+                pos += 1
+                continue
+            chosen = None
+            for fold_end, _sp in hits:
+                if fold_end not in valid_fold:
                     continue
+                mapped = nfc_view.map_span(nfc_start, fold_to_nfc[fold_end])
+                if mapped is None:
+                    continue
+                a, b = mapped
+                allowed_sufs = ()
+                if b < len(orig):
+                    nxt_sc = char_script(orig[b])
+                    if nxt_sc in ('Hira', 'Kana'):
+                        allowed_sufs = LANGUAGE_PACKS['ja'].allowed_right_suffixes
+                    elif nxt_sc == 'Hang':
+                        allowed_sufs = LANGUAGE_PACKS['ko'].allowed_right_suffixes
+                ok, _reason, _suf = check_word_boundaries(
+                    orig, a, b,
+                    protected_spans=pspans,
+                    grapheme_bounds=nfc_view.orig_grapheme_bounds,
+                    lang=scan_lang,
+                    allow_elision_left=True,
+                    allowed_right_suffixes=allowed_sufs,
+                )
+                if ok:
+                    chosen = (fold_end, orig[a:b], a, b)
+                    break
+            if chosen is None:
+                pos += 1
+                continue
+            fold_end, word, match_start, match_end = chosen
+            word_nfc = unicodedata.normalize('NFC', word)
+            cf = safe_casefold(word_nfc, scan_lang)
+            st = stats.get(cf)
+            if st is not None:
                 st['occurrence_count'] += 1
-                if word == st['_canonical']:
+                if word_nfc == st['_canonical']:
                     st['exact'] += 1
-                elif word.islower():
+                elif word_nfc.islower():
                     st['lower'] += 1
-                elif word.isupper():
+                elif word_nfc.isupper():
                     st['upper'] += 1
                 else:
                     st['other'] += 1
                 if cf not in seen_in_row:
                     seen_in_row.add(cf)
                     st['row_count'] += 1
-                    if len(st['samples']) < 3:
-                        st['samples'].append({
-                            'key': f"{r['kind']}-{r['id']}",
-                            'kind': r['kind'],
-                            'original': orig[:160],
-                            'raw': (r.get('raw') or '')[:160],
-                            'speaker': r.get('speaker') or '',
-                            'file': r.get('file') or '',
-                            'line': r.get('line') or 0,
-                        })
+                row_matches[cf].append((match_start, match_end))
+            pos = fold_end
+        # 同一行的命中先收集完整，再为去重后的例句附带所有未跨截断边界的命中范围。
+        for cf, spans in row_matches.items():
+            st = stats[cf]
+            if len(st['samples']) >= 3:
+                continue
+            excerpt, highlights = _role_example(orig, spans)
+            sample_key = _sample_key(excerpt)
+            if any(_sample_key(sample['original']) == sample_key for sample in st['samples']):
+                continue
+            st['samples'].append({
+                'key': f"{r['kind']}-{r['id']}",
+                'kind': r['kind'],
+                'original': excerpt,
+                'raw': (r.get('raw') or '')[:ROLE_EXAMPLE_TEXT_LIMIT],
+                'speaker': r.get('speaker') or '',
+                'file': r.get('file') or '',
+                'line': r.get('line') or 0,
+                'highlights': highlights,
+            })
     return stats
 
 
-def build_role_report(db) -> dict[str, Any]:
-    """生成项目级角色使用统计、系统建议（speaker_only / 同名组）与暂停告警。"""
+def _sample_key(text: str) -> str:
+    """只对展示的例句去重，不影响位置统计、角色身份或审查范围。"""
+    import unicodedata
+    return ' '.join(unicodedata.normalize('NFC', text).split())
+
+
+ROLE_EXAMPLE_TEXT_LIMIT = 160
+ROLE_EXAMPLE_HIGHLIGHT_LIMIT = 12
+
+
+def _role_example(original: str, spans=()) -> tuple[str, list[dict[str, Any]]]:
+    """截取有上限的真实例句，并返回仅覆盖完整命中的码点范围。
+
+    start/end 是 Python/Unicode 码点偏移，相对于返回的 original。截断边界上的
+    半个命中不返回高亮，避免前端把姓名的一部分误标成完整证据；原句内容保持不变。
+    """
+    text = str(original or '')[:ROLE_EXAMPLE_TEXT_LIMIT]
+    highlights: list[dict[str, Any]] = []
+    previous_end = -1
+    parsed: list[tuple[int, int]] = []
+    for span in spans or ():
+        try:
+            start, end = int(span[0]), int(span[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        parsed.append((start, end))
+    for start, end in sorted(parsed):
+        if start < 0 or end <= start or end > len(text) or start < previous_end:
+            continue
+        fragment = text[start:end]
+        if not fragment:
+            continue
+        highlights.append({'start': start, 'end': end, 'text': fragment})
+        previous_end = end
+        if len(highlights) >= ROLE_EXAMPLE_HIGHLIGHT_LIMIT:
+            break
+    return text, highlights
+
+
+def build_role_report(db, *, progress=None) -> dict[str, Any]:
+    """生成项目级角色使用统计、系统建议（speaker_only / 同名组）与暂停告警（带单飞与缓存）。"""
+    import copy
+    meta = db.get_name_policy_meta()
+    stamp = (
+        id(getattr(db, '_conn', None)),
+        getattr(db, '_review_epoch', 0),
+        int(meta['revision']),
+        str(meta['ruleset']),
+    )
+    cached = getattr(db, '_role_report_cache', None)
+    if cached and cached[0] == stamp:
+        return copy.deepcopy(cached[1])
+
+    build_lock = getattr(db, '_role_report_lock', None)
+    db_lock = getattr(db, '_lock', None)
+    holds_db_lock = bool(getattr(db_lock, 'owned_by_current_thread', lambda: False)())
+    lock_acquired = False
+    if build_lock is not None:
+        if holds_db_lock:
+            lock_acquired = build_lock.acquire(blocking=False)
+        else:
+            build_lock.acquire()
+            lock_acquired = True
+    try:
+        # 二次检查缓存（单飞合并并发请求，避免重复扫描 12 万行）
+        meta = db.get_name_policy_meta()
+        stamp = (
+            id(getattr(db, '_conn', None)),
+            getattr(db, '_review_epoch', 0),
+            int(meta['revision']),
+            str(meta['ruleset']),
+        )
+        cached = getattr(db, '_role_report_cache', None)
+        if cached and cached[0] == stamp:
+            return copy.deepcopy(cached[1])
+        report = _build_role_report_uncached(db, meta, progress=progress)
+        if hasattr(db, '_role_report_cache'):
+            db._role_report_cache = (stamp, report)
+        return copy.deepcopy(report)
+    finally:
+        if lock_acquired and build_lock is not None:
+            build_lock.release()
+
+
+def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, Any]:
     characters = db.get_characters()
     policy_rows = db.get_name_mention_policies()
     identity_rows = db.get_name_identity_members()
     distinct_rows = db.get_name_identity_distinct()
-    meta = db.get_name_policy_meta()
     history = db.get_name_policy_history(limit=20)
     validation = validate_policies(characters, policy_rows, identity_rows, distinct_rows)
 
-    text_rows = db._review_rows(True)
-    mention_stats = _collect_mention_stats(characters, text_rows)
+    from services.name_review import group
+    # 与逐句审查复用同一份全量索引。正文出现次数仅供参考，不能据此把已确认、
+    # 已排除或由另一项策略负责的拼写再次列为待办。
+    text_rows = list(db.review_index(True, True).values())
+    pending_by_role = defaultdict(set)
+    pending_samples = defaultdict(list)
+    for row in text_rows:
+        if not row.get('role_unresolved_spans') or group(row) != 'check':
+            continue
+        pending_spans_by_role: dict[int, list[tuple[Any, Any]]] = defaultdict(list)
+        for span in row['role_unresolved_spans']:
+            for cid in span.get('effective_candidates') or ():
+                pending_by_role[(span['reason_code'], int(cid))].add(row['key'])
+                if span['reason_code'] == 'speaker_label_candidate':
+                    pending_spans_by_role[int(cid)].append((span.get('start'), span.get('end')))
+        for cid, spans in pending_spans_by_role.items():
+            examples = pending_samples[cid]
+            excerpt, highlights = _role_example(row.get('original') or '', spans)
+            sample_key = _sample_key(excerpt)
+            if len(examples) >= 2 or any(
+                _sample_key(sample['original']) == sample_key for sample in examples
+            ):
+                continue
+            examples.append({
+                **{k: row.get(k) for k in ('key', 'kind', 'speaker', 'file', 'line')},
+                'original': excerpt,
+                'raw': (row.get('raw') or '')[:ROLE_EXAMPLE_TEXT_LIMIT],
+                'highlights': highlights,
+            })
+
+    def pending_count(reason, members):
+        return len(set().union(*(pending_by_role.get((reason, m['id']), ()) for m in members)))
+
+    lang_cfg = db.build_language_config() if hasattr(db, 'build_language_config') else None
+    surface_forms = db.get_name_surface_forms() if hasattr(db, 'get_name_surface_forms') else []
+    mention_stats = _collect_mention_stats(characters, text_rows, language_config=lang_cfg, progress=progress)
     chars_by_id = {int(c['id']): c for c in characters if c.get('id')}
+
+    # 按项目有效语言加载对应说话人标签建议词表（不再只认英文）
+    from services.name_matching.resources import get_language_pack
+    from services.name_matching.unicode_text import safe_casefold
+    proj_lang = lang_cfg.project_language if lang_cfg else 'und'
+    lang_pack = get_language_pack(proj_lang)
+    active_speaker_hints = set(SPEAKER_LABEL_HINTS)
+    if lang_pack.speaker_label_hints:
+        active_speaker_hints |= set(lang_pack.speaker_label_hints)
 
     # 收集每个角色变量最多 2 条代表台词
     spoken_samples: dict[str, list[str]] = defaultdict(list)
     for r in text_rows:
         sp = r.get('speaker') or ''
         if sp and len(spoken_samples[sp]) < 2:
-            spoken_samples[sp].append((r.get('original') or '')[:120])
+            sample = (r.get('original') or '')[:120]
+            if sample.strip() and not any(_sample_key(s) == _sample_key(sample) for s in spoken_samples[sp]):
+                spoken_samples[sp].append(sample)
 
     paused_policy_by_id = {p['character_id']: p for p in validation['paused_policies']}
     paused_group_by_member = {}
@@ -388,7 +613,7 @@ def build_role_report(db) -> dict[str, Any]:
         dn = (c.get('display_name') or '').strip()
         if not dn:
             continue
-        st = mention_stats.get(dn.casefold(), {})
+        st = mention_stats.get(safe_casefold(dn, proj_lang), {})
         mode = validation['active_policies'].get(cid, 'auto')
         paused_p = paused_policy_by_id.get(cid)
         primary_id = validation['active_identity_map'].get(cid)
@@ -397,18 +622,19 @@ def build_role_report(db) -> dict[str, Any]:
         # 系统建议：常见代词/群体/通用说话人标签且当前为 auto、正文命中 > 0
         suggested_mode = ''
         suggest_reason = ''
-        if mode == 'auto' and not paused_p:
+        if mode == 'auto' and cid not in validation['active_policies'] and not paused_p:
             if is_anonymous_label(dn):
                 suggest_reason = '匿名符号标签，系统已自动排除正文匹配'
-            elif dn.lower() in SPEAKER_LABEL_HINTS and st.get('row_count', 0) > 0:
+            elif pending_by_role.get(('speaker_label_candidate', cid)) or (
+                dn.lower() in active_speaker_hints and st.get('row_count', 0) > 0
+            ):
                 suggested_mode = 'speaker_only'
                 suggest_reason = (
-                    f"「{dn}」属于常见泛指/代词说话人标签，正文命中 {st.get('row_count', 0)} 行"
+                    f"「{dn}」可能是称呼或代词，正文中共出现 {st.get('row_count', 0)} 行"
                     f"（小写 {st.get('lower', 0)} 次，精确 {st.get('exact', 0)} 次）"
                 )
             elif (st.get('row_count', 0) >= 10
-                  and st.get('lower', 0) >= max(5, st.get('exact', 0) * 3)
-                  and dn.isascii()):
+                  and st.get('lower', 0) >= max(5, st.get('exact', 0) * 3)):
                 suggested_mode = 'speaker_only'
                 suggest_reason = (
                     f"「{dn}」在正文中主要以小写普通词出现"
@@ -423,6 +649,9 @@ def build_role_report(db) -> dict[str, Any]:
             'keep_original': bool(c.get('keep_original')),
             'effective_name': effective(c).strip() or dn,
             'is_dynamic': bool(c.get('is_dynamic')),
+            'dynamic_source_var': c.get('dynamic_source_var') or '',
+            'has_hidden_state': bool(c.get('has_hidden_state')),
+            'has_player_input': bool(c.get('has_player_input')),
             'aliases': c.get('aliases') or [],
             'lines_count': int(c.get('lines_count') or 0),
             'is_anonymous': is_anonymous_label(dn),
@@ -436,6 +665,7 @@ def build_role_report(db) -> dict[str, Any]:
             'samples': st.get('samples', []),
             'spoken_samples': spoken_samples.get(c.get('variable') or '', []) or spoken_samples.get(dn, []),
             'policy_mode': mode,
+            'auto_confirmed': mode == 'auto' and cid in validation['active_policies'],
             'policy_paused': bool(paused_p),
             'policy_paused_reason': paused_p['message'] if paused_p else '',
             'identity_primary_id': primary_id,
@@ -446,8 +676,9 @@ def build_role_report(db) -> dict[str, Any]:
             'suggest_reason': suggest_reason,
         }
         role_items.append(item)
-        if suggested_mode == 'speaker_only':
-            speaker_suggestions.append(item)
+        item['pending_rows'] = len(pending_by_role.get(('speaker_label_candidate', cid), ()))
+        if suggested_mode == 'speaker_only' and item['pending_rows']:
+            speaker_suggestions.append(dict(item, samples=pending_samples[cid]))
 
     # 同名静态角色分组建议（按影响行数降序）
     by_display: dict[str, list[dict]] = defaultdict(list)
@@ -464,7 +695,7 @@ def build_role_report(db) -> dict[str, Any]:
         static_members = [m for m in members if not m.get('is_dynamic')]
         member_ids = [int(m['id']) for m in members]
         static_ids = [int(m['id']) for m in static_members]
-        st = mention_stats.get(dn.casefold(), {})
+        st = mention_stats.get(safe_casefold(dn, proj_lang), {})
         impact_rows = int(st.get('row_count', 0))
 
         # 检查是否已有激活组或暂停组
@@ -583,29 +814,190 @@ def build_role_report(db) -> dict[str, Any]:
     ))
     role_items.sort(key=lambda x: (-x['mention_rows'], -x['lines_count'], x['id']))
 
+    # 汇总共用同一动态显示名变量的动态角色组（与 NameTemplates / _simulate_operations 共用收集口径）
+    dyn_by_var = collect_shared_dynamic_groups(characters)
+
+    confirmed_dyn_map: dict[str, dict] = {}
+    for sf in surface_forms:
+        if sf.get('form_type') == 'shared_dynamic_spelling' and sf.get('auto_link'):
+            cid_sf = int(sf.get('character_id') or 0)
+            c_sf = chars_by_id.get(cid_sf)
+            stored_sf_snap = _parse_snapshot(sf.get('identity_snapshot') or '')
+            # 校验 surface_form 身份快照：若主角色已被删除或改名则不再视为有效确认
+            if not c_sf or (stored_sf_snap and stored_sf_snap != character_identity_snapshot(c_sf)):
+                continue
+            confirmed_dyn_map[(sf.get('surface_form') or '').strip()] = sf
+
+    shared_dynamic_groups = []
+    for sv, d_members in sorted(dyn_by_var.items()):
+        if len(d_members) < 2:
+            continue
+        ev = evaluate_shared_dynamic_group(
+            sv,
+            d_members,
+            policy_modes=validation['active_policies'],
+            distinct_display_names=validation['active_distinct_names'],
+        )
+        dn = ev['display_name']
+        st = mention_stats.get(safe_casefold(dn, proj_lang), {}) if dn and ' / ' not in dn else {}
+        block_reasons = list(ev['block_reasons'])
+        confirmed_sf = confirmed_dyn_map.get(dn) if (dn and ' / ' not in dn and ev['eligible']) else None
+        status = 'confirmed' if confirmed_sf else ('blocked' if block_reasons else 'suggested')
+        default_primary = (
+            int(confirmed_sf['character_id']) if confirmed_sf
+            else max(d_members, key=lambda m: (int(m.get('lines_count') or 0), -int(m['id'])))['id']
+        )
+        shared_dynamic_groups.append({
+            'source_var': sv,
+            'display_name': dn,
+            'status': status,
+            'primary_id': default_primary,
+            'can_confirm_spelling': ev['eligible'],
+            'allowed_actions': ev['allowed_actions'],
+            'block_reasons': block_reasons,
+            'has_hidden_state': ev['has_hidden_state'],
+            'has_player_input': ev['has_player_input'],
+            'impact_rows': int(st.get('row_count', 0)),
+            'samples': st.get('samples', []),
+            'members': [
+                {
+                    'id': int(m['id']),
+                    'variable': m.get('variable') or '',
+                    'display_name': (m.get('display_name') or '').strip(),
+                    'cn_name': m.get('cn_name') or '',
+                    'keep_original': bool(m.get('keep_original')),
+                    'lines_count': int(m.get('lines_count') or 0),
+                    'def_file': m.get('def_file') or '',
+                    'def_line': int(m.get('def_line') or 0),
+                }
+                for m in d_members
+            ],
+        })
+
     paused_alerts = validation['paused_policies'] + validation['paused_groups']
-    actionable_dup = [g for g in duplicate_groups if g['status'] == 'suggested' and g['impact_rows'] > 0]
-    actionable_role_issues = len(speaker_suggestions) + len(actionable_dup) + len(paused_alerts)
+    for g in duplicate_groups:
+        g['pending_rows'] = pending_count('duplicate_name', g['members'])
+        g['pending'] = g['status'] == 'suggested' and g['pending_rows'] > 0
+    for g in shared_dynamic_groups:
+        g['pending_rows'] = pending_count('shared_dynamic_name_ref', g['members'])
+        g['pending'] = g['status'] == 'suggested' and g['pending_rows'] > 0
+    # 暂停策略仍保留在 paused_alerts 中，按策略或主角色计一次。
+    actionable_role_issues = (
+        len(speaker_suggestions) + sum(g['pending'] for g in duplicate_groups)
+        + sum(g['pending'] for g in shared_dynamic_groups) + len(paused_alerts)
+    )
+    ruleset_events = db.get_name_ruleset_events(limit=20) if hasattr(db, 'get_name_ruleset_events') else []
+    cur_rs_rev = int(meta.get('ruleset_revision') or 1)
+    latest_revertible = next(
+        (
+            e for e in ruleset_events
+            if int(e.get('ruleset_revision') or 0) == cur_rs_rev
+            and e.get('reverted_event_id') is None
+            and (e.get('before_ruleset') or '') in VALID_RULESETS
+            and e.get('after_ruleset') == str(meta['ruleset'])
+            and e.get('before_ruleset') != e.get('after_ruleset')
+        ),
+        None,
+    )
+    role_history = [h for h in history if not _is_pure_ruleset_history(h)]
 
     return {
         'revision': int(meta['revision']),
         'ruleset': str(meta['ruleset']),
+        'ruleset_origin': str(meta.get('ruleset_origin') or 'default'),
+        'ruleset_revision': cur_rs_rev,
+        'ruleset_events': ruleset_events,
+        'latest_revertible_ruleset_event': latest_revertible,
+        'project_language': proj_lang,
         'role_issues_count': actionable_role_issues,
         'speaker_suggestions': speaker_suggestions,
         'duplicate_groups': duplicate_groups,
+        'shared_dynamic_groups': shared_dynamic_groups,
         'paused_alerts': paused_alerts,
         'roles': role_items,
-        'history': history,
+        'history': role_history,
     }
+
+
+def _canonical_policy_body(state: dict[str, Any]) -> dict[str, Any]:
+    """规范化策略主体（忽略 updated_at 与 ruleset 元数据），用于比对角色策略是否变化。"""
+    return {
+        'policies': sorted(
+            (
+                {
+                    'character_id': int(r['character_id']),
+                    'mode': str(r.get('mode') or 'auto'),
+                    'identity_snapshot': str(r.get('identity_snapshot') or ''),
+                }
+                for r in (state.get('policies') or ())
+            ),
+            key=lambda x: x['character_id'],
+        ),
+        'identities': sorted(
+            (
+                {
+                    'character_id': int(r['character_id']),
+                    'primary_id': int(r['primary_id']),
+                    'identity_snapshot': str(r.get('identity_snapshot') or ''),
+                }
+                for r in (state.get('identities') or ())
+            ),
+            key=lambda x: (x['primary_id'], x['character_id']),
+        ),
+        'distinct': sorted(
+            (
+                {
+                    'display_name': str(r.get('display_name') or ''),
+                    'member_signature': str(r.get('member_signature') or ''),
+                }
+                for r in (state.get('distinct') or ())
+            ),
+            key=lambda x: x['display_name'],
+        ),
+        'surface_forms': sorted(
+            (
+                {
+                    'character_id': int(r.get('character_id') or 0),
+                    'lang': str(r.get('lang') or 'und'),
+                    'surface_form': str(r.get('surface_form') or ''),
+                    'form_type': str(r.get('form_type') or 'alias'),
+                    'auto_link': int(bool(r.get('auto_link', 1))),
+                    'confirmed_source': str(r.get('confirmed_source') or 'manual'),
+                    'custom_cn_name': str(r.get('custom_cn_name') or ''),
+                    'identity_snapshot': str(r.get('identity_snapshot') or '{}'),
+                }
+                for r in (state.get('surface_forms') or ())
+            ),
+            key=lambda x: (x['character_id'], x['surface_form'], x['form_type'], x['lang']),
+        ),
+    }
+
+
+def _policy_body_only(state: dict[str, Any]) -> dict[str, Any]:
+    return _canonical_policy_body(state)
+
+
+def _is_pure_ruleset_history(entry: dict[str, Any]) -> bool:
+    try:
+        before = json.loads(entry.get('before_snapshot') or '{}')
+        after = json.loads(entry.get('after_snapshot') or '{}')
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return False
+    return _policy_body_only(before) == _policy_body_only(after) and before.get('ruleset') != after.get('ruleset')
 
 
 def _snapshot_policy_state(db) -> dict[str, Any]:
     meta = db.get_name_policy_meta()
     return {
         'ruleset': meta['ruleset'],
+        'ruleset_origin': meta.get('ruleset_origin') or '',
+        'ruleset_revision': int(meta.get('ruleset_revision') or 1),
         'policies': db.get_name_mention_policies(),
         'identities': db.get_name_identity_members(),
         'distinct': db.get_name_identity_distinct(),
+        'surface_forms': db.get_name_surface_forms() if hasattr(db, 'get_name_surface_forms') else [],
     }
 
 
@@ -619,7 +1011,11 @@ def _simulate_operations(
     policies_map = {int(r['character_id']): dict(r) for r in state['policies']}
     identities_map = {int(r['character_id']): dict(r) for r in state['identities']}
     distinct_map = {str(r['display_name']): dict(r) for r in state['distinct']}
+    surface_list = [dict(r) for r in (state.get('surface_forms') or ())]
     ruleset = str(state['ruleset'])
+    ruleset_origin = str(state.get('ruleset_origin') or 'default')
+    ruleset_revision = int(state.get('ruleset_revision') or 1)
+    ruleset_touched = False
 
     summary: list[str] = []
     conflicts: list[str] = []
@@ -664,7 +1060,7 @@ def _simulate_operations(
 
             for tid in target_ids:
                 tc = chars_by_id[tid]
-                if mode == 'auto':
+                if mode == 'auto' and op_item.get('confirm_auto') is not True:
                     policies_map.pop(tid, None)
                 else:
                     policies_map[tid] = {
@@ -674,13 +1070,15 @@ def _simulate_operations(
                         'updated_at': now,
                     }
 
-            if mode == 'auto':
+            if mode == 'auto' and op_item.get('confirm_auto') is True:
+                summary.append(f'确认「{dn}」使用自动判断（{len(target_ids)} 个变量），不再重复提示称呼策略，歧义用法仍逐句核对')
+            elif mode == 'auto':
                 if len(target_ids) > 1:
                     summary.append(f'将同名组「{dn}」（共 {len(target_ids)} 个变量）统一恢复为自动策略')
                 else:
                     summary.append(f'恢复「{dn}」为自动策略')
             else:
-                mode_label = {'speaker_only': '仅作说话人', 'proper': '明确人名', 'review': '逐处判断'}[mode]
+                mode_label = {'speaker_only': '正文不关联', 'proper': '优先按人名识别', 'review': '逐句确认'}[mode]
                 if len(target_ids) > 1:
                     summary.append(f'将同名组「{dn}」（共 {len(target_ids)} 个变量）统一设为{mode_label}')
                 else:
@@ -765,26 +1163,103 @@ def _simulate_operations(
             dn = str(op_item.get('display_name') or '').strip()
             distinct_map.pop(dn, None)
             summary.append(f'清除「{dn}」的不同人标记')
+        elif op == 'set_shared_dynamic_spelling':
+            primary_id = int(op_item.get('primary_id') or 0)
+            spelling = str(op_item.get('surface_form') or op_item.get('display_name') or '').strip()
+            c = chars_by_id.get(primary_id)
+            if not c or not spelling:
+                conflicts.append('请指定有效的主角色与正文拼写')
+                continue
+            src_var = (c.get('dynamic_source_var') or '').strip()
+            if not c.get('is_dynamic') or not src_var:
+                conflicts.append(f'角色 #{primary_id} 不是带共享变量的动态角色')
+                continue
+            # 与 build_role_report / NameTemplates 共用同一 collect_shared_dynamic_groups + evaluate_shared_dynamic_group，
+            # 绝不过滤 speaker_only，防止通过直接 API 为策略不一致/多真实名/玩家输入/作用域冲突/已标不同人的组生效
+            sim_val = validate_policies(
+                characters,
+                list(policies_map.values()),
+                list(identities_map.values()),
+                list(distinct_map.values()),
+            )
+            group_members = collect_shared_dynamic_groups(characters).get(src_var, [])
+            ev = evaluate_shared_dynamic_group(
+                src_var,
+                group_members,
+                policy_modes=sim_val['active_policies'],
+                distinct_display_names=sim_val['active_distinct_names'],
+            )
+            if not ev['eligible']:
+                conflicts.extend(ev['block_reasons'])
+                continue
+            if str(primary_id) not in ev['member_ids']:
+                conflicts.append(f'角色 #{primary_id} 不属于有效的共用动态变量组 {src_var}')
+                continue
+            if spelling != ev['display_name']:
+                conflicts.append(f"正文拼写「{spelling}」与动态组当前显示名「{ev['display_name']}」不一致")
+                continue
+            surface_list = [
+                sf for sf in surface_list
+                if not (sf.get('form_type') == 'shared_dynamic_spelling' and sf.get('surface_form') == spelling)
+            ]
+            surface_list.append({
+                'character_id': primary_id,
+                'lang': 'und',
+                'surface_form': spelling,
+                'form_type': 'shared_dynamic_spelling',
+                'auto_link': 1,
+                'confirmed_source': 'manual',
+                'custom_cn_name': '',
+                'identity_snapshot': json.dumps(character_identity_snapshot(c), ensure_ascii=False, sort_keys=True),
+                'updated_at': now,
+            })
+            summary.append(f'确认动态角色共用正文拼写「{spelling}」（绑定到 #{primary_id}，独立变量与导出不变）')
+        elif op == 'clear_shared_dynamic_spelling':
+            spelling = str(op_item.get('surface_form') or op_item.get('display_name') or '').strip()
+            surface_list = [
+                sf for sf in surface_list
+                if not (sf.get('form_type') == 'shared_dynamic_spelling' and sf.get('surface_form') == spelling)
+            ]
+            summary.append(f'撤销动态角色共用正文拼写「{spelling}」确认')
         elif op == 'set_ruleset':
             rs = str(op_item.get('ruleset') or '')
             if rs not in VALID_RULESETS:
                 conflicts.append(f'不支持的规则版本：{rs}')
                 continue
             ruleset = rs
+            ruleset_origin = 'user'
+            ruleset_touched = True
             summary.append(f'切换规则版本为 {rs}')
+        elif op == 'reset_ruleset_auto':
+            ruleset = RULESET_V3
+            ruleset_origin = 'default'
+            ruleset_touched = True
+            summary.append(f'恢复自动跟随默认规则（{RULESET_V3}）')
         else:
             conflicts.append(f'未知策略操作：{op}')
 
     next_state = {
         'ruleset': ruleset,
+        'ruleset_origin': ruleset_origin,
+        'ruleset_revision': ruleset_revision + (1 if ruleset_touched else 0),
+        '_ruleset_touched': ruleset_touched,
         'policies': sorted(policies_map.values(), key=lambda r: int(r['character_id'])),
         'identities': sorted(identities_map.values(), key=lambda r: int(r['character_id'])),
         'distinct': sorted(distinct_map.values(), key=lambda r: str(r['display_name'])),
+        'surface_forms': sorted(
+            surface_list,
+            key=lambda r: (int(r.get('character_id', 0)), str(r.get('surface_form', '')), str(r.get('form_type', ''))),
+        ),
     }
     return next_state, summary, conflicts
 
 
-def _build_templates_from_state(characters: list[dict], state: dict[str, Any]) -> NameTemplates:
+def _build_templates_from_state(
+    characters: list[dict],
+    state: dict[str, Any],
+    *,
+    language_config=None,
+) -> NameTemplates:
     val = validate_policies(characters, state['policies'], state['identities'], state['distinct'])
     return NameTemplates(
         characters,
@@ -792,6 +1267,8 @@ def _build_templates_from_state(characters: list[dict], state: dict[str, Any]) -
         identity_map=val['active_identity_map'],
         distinct_display_names=val['active_distinct_names'],
         ruleset=state['ruleset'],
+        language_config=language_config,
+        surface_forms=state.get('surface_forms') or [],
     )
 
 
@@ -800,26 +1277,39 @@ def _compute_impact(
     rows: list[dict],
     before_state: dict[str, Any],
     after_state: dict[str, Any],
+    *,
+    language_config=None,
+    collect_diffs: bool = False,
 ) -> dict[str, Any]:
-    before_names = _build_templates_from_state(characters, before_state)
-    after_names = _build_templates_from_state(characters, after_state)
+    before_names = _build_templates_from_state(characters, before_state, language_config=language_config)
+    after_names = _build_templates_from_state(characters, after_state, language_config=language_config)
 
     affected_rows = 0
     source_refreshed = 0
     historical_bound_count = 0
     historical_bound_warnings: list[dict] = []
     samples: list[dict] = []
+    template_diffs: list[tuple[str, int, str, str, str]] = []
     impact_hasher = hashlib.sha256()
 
     for r in rows:
         orig = r['original']
         kind = r.get('kind', 'dialogue')
-        b_an = before_names.analyze(orig, include_unknown=False, kind=kind)
-        a_an = after_names.analyze(orig, include_unknown=False, kind=kind)
+        fpath = r.get('file', '')
+        lbl = r.get('label', '')
+        rkey = f"{kind}-{r['id']}"
+        b_an = before_names.analyze(orig, include_unknown=False, kind=kind, file_path=fpath, label=lbl, row_key=rkey)
+        a_an = after_names.analyze(orig, include_unknown=False, kind=kind, file_path=fpath, label=lbl, row_key=rkey)
         b_src = b_an['source_template']
         a_src = a_an['source_template']
         b_unres = [(u['start'], u['end'], u['reason_code'], u['effective_candidates']) for u in b_an['unresolved_spans']]
         a_unres = [(u['start'], u['end'], u['reason_code'], u['effective_candidates']) for u in a_an['unresolved_spans']]
+
+        if collect_diffs and not r.get('dst') and int(r.get('reviewed') or 0) == 0:
+            old_src = r.get('src') or ''
+            if a_src != old_src:
+                table = 'dialogues' if kind == 'dialogue' else 'ui_texts'
+                template_diffs.append((table, int(r['id']), orig, old_src, a_src))
 
         # P2-3：独立维护历史绑定真实总数，仅样例列表限制 20 条
         is_hist_warn = False
@@ -834,7 +1324,7 @@ def _compute_impact(
                         'original': orig[:140],
                         'raw': (r.get('raw') or '')[:140],
                         'bound_ids': sorted(map(int, bound_ids & after_names.speaker_only_ids)),
-                        'note': '已有译文绑定指向新设为仅说话人的角色，不会自动解绑，请按需人工核对',
+                        'note': '已有译文与该角色的关联仍会保留，请核对是否需要解除',
                     })
 
         is_affected = (b_src != a_src or b_unres != a_unres)
@@ -866,7 +1356,7 @@ def _compute_impact(
         f'|tot={len(rows)}|aff={affected_rows}|ref={source_refreshed}|hist={historical_bound_count}'.encode('utf-8')
     )
 
-    return {
+    out = {
         'affected_rows': affected_rows,
         'source_refreshed': source_refreshed,
         'historical_bound_warnings': historical_bound_warnings,
@@ -874,17 +1364,30 @@ def _compute_impact(
         'samples': samples,
         'impact_digest': impact_hasher.hexdigest(),
     }
+    if collect_diffs:
+        out['_template_diffs'] = template_diffs
+    return out
 
 
-def preview_policy_changes(db, operations: list[dict]) -> dict[str, Any]:
-    """预览项目策略/同名组变更的影响行数、样例、历史绑定预警与并发摘要。"""
+def _read_db_stamp(db):
+    with db._lock:
+        if db._conn is None:
+            db.connect()
+        return db._review_stamp(True, True)
+
+
+def _preview_policy_changes_internal(db, operations: list[dict], *, collect_diffs: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     characters = db.get_characters()
     meta = db.get_name_policy_meta()
     before_state = _snapshot_policy_state(db)
     after_state, summary, conflicts = _simulate_operations(characters, before_state, operations)
 
+    lang_cfg = db.build_language_config() if hasattr(db, 'build_language_config') else None
     impact = (
-        _compute_impact(characters, db._review_rows(True), before_state, after_state)
+        _compute_impact(
+            characters, db._review_rows(True), before_state, after_state,
+            language_config=lang_cfg, collect_diffs=collect_diffs,
+        )
         if not conflicts
         else {
             'affected_rows': 0,
@@ -895,6 +1398,7 @@ def preview_policy_changes(db, operations: list[dict]) -> dict[str, Any]:
             'impact_digest': '',
         }
     )
+    diffs = impact.pop('_template_diffs', [])
     char_snaps = {str(c['id']): character_identity_snapshot(c) for c in characters}
     digest = _digest({
         'revision': int(meta['revision']),
@@ -903,7 +1407,7 @@ def preview_policy_changes(db, operations: list[dict]) -> dict[str, Any]:
         'char_snaps': char_snaps,
         'impact_digest': impact.get('impact_digest', ''),
     })
-    return {
+    preview = {
         'revision': int(meta['revision']),
         'summary': '；'.join(summary),
         'summary_items': summary,
@@ -912,92 +1416,205 @@ def preview_policy_changes(db, operations: list[dict]) -> dict[str, Any]:
         'impact': impact,
         'digest': digest,
     }
+    ctx = {
+        'before_state': before_state,
+        'after_state': after_state,
+        'char_snaps': char_snaps,
+        'template_diffs': diffs,
+    }
+    return preview, ctx
 
 
-def _write_policy_state(db, state: dict[str, Any], *, action: str, summary: str,
-                        before_state: dict[str, Any], char_snaps: dict) -> int:
-    """在当前事务内写入完整策略状态并递增 revision，只刷新未人工处理且无目标绑定的来源模板。"""
+def _prepared_policy(db, kind, arg):
+    """复用预览时的模板差异。连接、库版本或请求改变后重新计算；落库前仍校验摘要和版本。"""
+    import copy
+    with db._lock:
+        stamp = _read_db_stamp(db)
+        key = (stamp, db._conn.total_changes, kind, _digest(arg))
+        cached = getattr(db, '_prepared_policy', None)
+    if cached and cached[0] == key:
+        return cached[1]
+    compute = _preview_policy_changes_internal if kind == 'apply' else _preview_policy_undo_internal
+    result = compute(db, copy.deepcopy(arg), collect_diffs=True)
+    with db._lock:
+        if db._conn and _read_db_stamp(db) == stamp and db._conn.total_changes == key[1]:
+            if kind == 'undo' and arg is None and result[0].get('history_id'):
+                key = (*key[:-1], _digest(result[0]['history_id']))
+            db._prepared_policy = (key, result)
+    return result
+
+
+def preview_policy_changes(db, operations: list[dict]) -> dict[str, Any]:
+    """预览项目策略/同名组变更的影响行数、样例、历史绑定预警与并发摘要。"""
+    import copy
+    preview, _ = _prepared_policy(db, 'apply', operations)
+    return copy.deepcopy(preview)
+
+
+def _write_policy_state(
+    db,
+    state: dict[str, Any],
+    *,
+    action: str,
+    summary: str,
+    before_state: dict[str, Any],
+    char_snaps: dict,
+    ruleset_trigger: str = 'user',
+    reverted_event_id: int | None = None,
+    template_diffs: list | None = None,
+) -> int:
+    """在当前事务内写入策略状态，独立记录规则事件与角色策略历史，并仅更新发生变化的来源模板。"""
     now = _now_iso()
     conn = db._conn
-    cur_rev = int(conn.execute('SELECT revision FROM name_policy_meta WHERE id=1').fetchone()[0])
+    row_meta = conn.execute(
+        'SELECT revision, ruleset, ruleset_origin, ruleset_revision FROM name_policy_meta WHERE id=1'
+    ).fetchone()
+    cur_rev = int(row_meta[0])
+    cur_ruleset = str(row_meta[1] or RULESET_V3)
+    cur_origin = str(row_meta[2] or '')
+    cur_rs_rev = int(row_meta[3] or 1)
     new_rev = cur_rev + 1
 
-    conn.execute(
-        'INSERT INTO name_policy_history (revision, action, summary, before_snapshot, after_snapshot, char_snapshot, created_at) '
-        'VALUES (?, ?, ?, ?, ?, ?, ?)',
-        (
-            new_rev,
-            action,
-            summary,
-            json.dumps(before_state, ensure_ascii=False, sort_keys=True),
-            json.dumps(state, ensure_ascii=False, sort_keys=True),
-            json.dumps(char_snaps, ensure_ascii=False, sort_keys=True),
-            now,
-        ),
+    clean_state = {k: v for k, v in state.items() if not k.startswith('_')}
+    clean_before = {k: v for k, v in before_state.items() if not k.startswith('_')}
+    ruleset_touched = bool(state.get('_ruleset_touched')) or (
+        clean_state['ruleset'] != cur_ruleset
+        or (clean_state.get('ruleset_origin') and clean_state.get('ruleset_origin') != cur_origin)
     )
+    policy_body_changed = (_policy_body_only(clean_state) != _policy_body_only(clean_before))
+    write_role_history = policy_body_changed or action in ('undo', 'ungroup_on_rename')
 
-    conn.execute('DELETE FROM name_mention_policy')
-    if state['policies']:
-        conn.executemany(
-            'INSERT INTO name_mention_policy (character_id, mode, identity_snapshot, updated_at) VALUES (?, ?, ?, ?)',
-            [(int(r['character_id']), r['mode'], r['identity_snapshot'], r.get('updated_at') or now)
-             for r in state['policies']],
+    if write_role_history:
+        conn.execute(
+            'INSERT INTO name_policy_history (revision, action, summary, before_snapshot, after_snapshot, char_snapshot, created_at) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+            (
+                new_rev,
+                action,
+                summary,
+                json.dumps(clean_before, ensure_ascii=False, sort_keys=True),
+                json.dumps(clean_state, ensure_ascii=False, sort_keys=True),
+                json.dumps(char_snaps, ensure_ascii=False, sort_keys=True),
+                now,
+            ),
         )
 
-    conn.execute('DELETE FROM name_identity_member')
-    if state['identities']:
-        conn.executemany(
-            'INSERT INTO name_identity_member (character_id, primary_id, identity_snapshot, updated_at) VALUES (?, ?, ?, ?)',
-            [(int(r['character_id']), int(r['primary_id']), r['identity_snapshot'], r.get('updated_at') or now)
-             for r in state['identities']],
+    new_rs_rev = cur_rs_rev
+    new_origin = clean_state.get('ruleset_origin') or cur_origin or 'default'
+    if ruleset_touched:
+        new_rs_rev = cur_rs_rev + 1
+        conn.execute(
+            'INSERT INTO name_ruleset_events '
+            '(before_ruleset, after_ruleset, before_origin, after_origin, ruleset_revision, trigger, summary, reverted_event_id, created_at) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            (
+                cur_ruleset,
+                clean_state['ruleset'],
+                cur_origin or 'default',
+                new_origin,
+                new_rs_rev,
+                ruleset_trigger,
+                summary or f"切换规则版本为 {clean_state['ruleset']}",
+                reverted_event_id,
+                now,
+            ),
         )
 
-    conn.execute('DELETE FROM name_identity_distinct')
-    if state['distinct']:
-        conn.executemany(
-            'INSERT INTO name_identity_distinct (display_name, member_signature, updated_at) VALUES (?, ?, ?)',
-            [(r['display_name'], r['member_signature'], r.get('updated_at') or now)
-             for r in state['distinct']],
-        )
+    if write_role_history or action == 'apply':
+        conn.execute('DELETE FROM name_mention_policy')
+        if clean_state['policies']:
+            conn.executemany(
+                'INSERT INTO name_mention_policy (character_id, mode, identity_snapshot, updated_at) VALUES (?, ?, ?, ?)',
+                [(int(r['character_id']), r['mode'], r['identity_snapshot'], r.get('updated_at') or now)
+                 for r in clean_state['policies']],
+            )
+
+        conn.execute('DELETE FROM name_identity_member')
+        if clean_state['identities']:
+            conn.executemany(
+                'INSERT INTO name_identity_member (character_id, primary_id, identity_snapshot, updated_at) VALUES (?, ?, ?, ?)',
+                [(int(r['character_id']), int(r['primary_id']), r['identity_snapshot'], r.get('updated_at') or now)
+                 for r in clean_state['identities']],
+            )
+
+        conn.execute('DELETE FROM name_identity_distinct')
+        if clean_state['distinct']:
+            conn.executemany(
+                'INSERT INTO name_identity_distinct (display_name, member_signature, updated_at) VALUES (?, ?, ?)',
+                [(r['display_name'], r['member_signature'], r.get('updated_at') or now)
+                 for r in clean_state['distinct']],
+            )
+
+        if 'surface_forms' in clean_state:
+            conn.execute('DELETE FROM name_surface_forms')
+            if clean_state['surface_forms']:
+                conn.executemany(
+                    """INSERT INTO name_surface_forms
+                       (character_id, lang, surface_form, form_type, auto_link,
+                        confirmed_source, custom_cn_name, identity_snapshot, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    [(
+                        int(r['character_id']),
+                        r.get('lang') or 'und',
+                        r['surface_form'],
+                        r.get('form_type') or 'alias',
+                        int(bool(r.get('auto_link', 1))),
+                        r.get('confirmed_source') or 'manual',
+                        r.get('custom_cn_name') or '',
+                        r.get('identity_snapshot') or '{}',
+                        r.get('updated_at') or now,
+                    ) for r in clean_state['surface_forms']],
+                )
 
     conn.execute(
-        'UPDATE name_policy_meta SET revision=?, ruleset=?, updated_at=? WHERE id=1',
-        (new_rev, state['ruleset'], now),
+        'UPDATE name_policy_meta SET revision=?, ruleset=?, ruleset_origin=?, ruleset_revision=?, updated_at=? WHERE id=1',
+        (new_rev, clean_state['ruleset'], new_origin, new_rs_rev, now),
     )
-    # 失效内存模板并仅刷新未人工处理、无目标绑定的来源模板
+    # 失效内存模板，并仅更新实际发生变化的未人工锁定来源模板
     db._templates = None
     db._review_epoch += 1
-    for table, kind in (('dialogues', 'dialogue'), ('ui_texts', 'ui')):
-        conn.execute(
-            f"UPDATE {table} SET original_template=name_source_kind(original_text, ?) "
-            "WHERE translated_template='' AND name_reviewed=0",
-            (kind,),
-        )
+    if template_diffs is not None and hasattr(db, '_apply_template_diffs_conn'):
+        db._apply_template_diffs_conn(conn, template_diffs)
+    elif hasattr(db, 'compute_template_diffs') and hasattr(db, '_apply_template_diffs_conn'):
+        after_names = db.name_templates()
+        raw_rows = db._review_rows(True)
+        diffs = db.compute_template_diffs(after_names, raw_rows)
+        db._apply_template_diffs_conn(conn, diffs)
+    else:
+        for table, kind in (('dialogues', 'dialogue'), ('ui_texts', 'ui')):
+            conn.execute(
+                f"UPDATE {table} SET original_template=name_source_ctx_row(original_text, ?, file_path, label, id) "
+                "WHERE translated_template='' AND name_reviewed=0",
+                (kind,),
+            )
     return new_rev
 
 
 def apply_policy_changes(db, operations: list[dict], digest: str) -> dict[str, Any]:
-    """校验摘要后单事务应用策略变更。摘要过期或存在冲突则拒绝。"""
+    """锁外校验摘要并计算模板差异，再在极短独占写事务内校验快照并应用策略变更。"""
     if not digest:
         raise ValueError('缺少预览摘要，请先预览再确认应用')
-    with db._transaction():
-        db._conn.execute('BEGIN IMMEDIATE')
-        preview = preview_policy_changes(db, operations)
-        if preview['conflicts']:
-            raise ValueError('；'.join(preview['conflicts']))
-        if preview['digest'] != digest:
+    stamp_before = _read_db_stamp(db)
+    preview, ctx = _prepared_policy(db, 'apply', operations)
+    if preview['conflicts']:
+        raise ValueError('；'.join(preview['conflicts']))
+    if preview['digest'] != digest:
+        raise ValueError('项目状态或策略已变化，请重新预览后再应用')
+
+    with db.exclusive_transaction():
+        if db._review_stamp(True, True) != stamp_before:
             raise ValueError('项目状态或策略已变化，请重新预览后再应用')
-        characters = db.get_characters()
-        before_state = _snapshot_policy_state(db)
-        after_state, summary, _ = _simulate_operations(characters, before_state, operations)
-        char_snaps = {str(c['id']): character_identity_snapshot(c) for c in characters}
+        meta = db.get_name_policy_meta()
+        if int(meta['revision']) != int(preview['revision']):
+            raise ValueError('项目状态或策略已变化，请重新预览后再应用')
         new_rev = _write_policy_state(
             db,
-            after_state,
+            ctx['after_state'],
             action='apply',
-            summary='；'.join(summary),
-            before_state=before_state,
-            char_snaps=char_snaps,
+            summary=preview['summary'],
+            before_state=ctx['before_state'],
+            char_snaps=ctx['char_snaps'],
+            template_diffs=ctx['template_diffs'],
         )
     return {
         'revision': new_rev,
@@ -1006,42 +1623,70 @@ def apply_policy_changes(db, operations: list[dict], digest: str) -> dict[str, A
     }
 
 
-def preview_policy_undo(db, history_id: int | None = None) -> dict[str, Any]:
-    """预览撤销指定（或最近一条）策略变更，校验此后是否发生角色改动。"""
+def _preview_policy_undo_internal(db, history_id: int | None = None, *, collect_diffs: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
     hist = db.get_name_policy_history(limit=50)
-    if not hist:
-        return {
-            'can_apply': False,
-            'conflicts': ['没有可撤销的策略历史记录'],
-            'summary': '',
-            'digest': '',
-            'impact': {'affected_rows': 0, 'source_refreshed': 0, 'historical_bound_warnings': [], 'historical_bound_count': 0, 'samples': []},
-        }
-    target = next((h for h in hist if h['id'] == history_id), None) if history_id else hist[0]
+    role_hist = [h for h in hist if not _is_pure_ruleset_history(h)]
+    if history_id is not None:
+        raw_target = next((h for h in hist if h['id'] == history_id), None)
+        if raw_target and _is_pure_ruleset_history(raw_target):
+            return {
+                'can_apply': False,
+                'conflicts': ['该记录为纯规则版本变更，请使用独立的规则版本回退功能'],
+                'summary': '',
+                'digest': '',
+                'impact': {'affected_rows': 0, 'source_refreshed': 0, 'historical_bound_warnings': [], 'historical_bound_count': 0, 'samples': []},
+            }, {}
+        target = raw_target
+    else:
+        target = role_hist[0] if role_hist else None
+
     if not target:
         return {
             'can_apply': False,
-            'conflicts': [f'找不到策略历史记录 #{history_id}'],
+            'conflicts': ['没有可撤销的角色策略历史记录' if history_id is None else f'找不到策略历史记录 #{history_id}'],
             'summary': '',
             'digest': '',
             'impact': {'affected_rows': 0, 'source_refreshed': 0, 'historical_bound_warnings': [], 'historical_bound_count': 0, 'samples': []},
-        }
+        }, {}
 
     meta = db.get_name_policy_meta()
     characters = db.get_characters()
     cur_snaps = {str(c['id']): character_identity_snapshot(c) for c in characters}
     saved_snaps = json.loads(target['char_snapshot'] or '{}')
-    before_state = json.loads(target['before_snapshot'] or '{}')
+    before_raw = json.loads(target['before_snapshot'] or '{}')
+    after_raw = json.loads(target.get('after_snapshot') or '{}')
     current_state = _snapshot_policy_state(db)
 
+    # 关键解耦：保留当前 ruleset / ruleset_origin / ruleset_revision，仅恢复角色策略部分
+    target_state = {
+        'ruleset': current_state['ruleset'],
+        'ruleset_origin': current_state['ruleset_origin'],
+        'ruleset_revision': current_state['ruleset_revision'],
+        '_ruleset_touched': False,
+        'policies': before_raw.get('policies') or [],
+        'identities': before_raw.get('identities') or [],
+        'distinct': before_raw.get('distinct') or [],
+        'surface_forms': before_raw.get('surface_forms') or [],
+    }
+
     conflicts: list[str] = []
+    # 拒绝直接撤销较早历史（后续已有其他角色策略变更会静默被抹除），同时允许后续独立规则切换后仍可撤销最近一条角色策略
+    if isinstance(after_raw, dict) and _canonical_policy_body(after_raw) != _canonical_policy_body(current_state):
+        conflicts.append('后续已发生其他角色策略修改，无法直接撤销较早记录')
+
     # 检查恢复目标状态所涉及的角色是否发生过改名/删除/变更
     referenced_ids: set[int] = set()
-    for r in before_state.get('policies', ()):
+    for r in target_state.get('policies', ()):
         referenced_ids.add(int(r['character_id']))
-    for r in before_state.get('identities', ()):
+    for r in target_state.get('identities', ()):
         referenced_ids.add(int(r['character_id']))
         referenced_ids.add(int(r['primary_id']))
+    for r in target_state.get('surface_forms', ()):
+        if r.get('character_id'):
+            referenced_ids.add(int(r['character_id']))
+    for r in current_state.get('surface_forms', ()):
+        if r.get('character_id'):
+            referenced_ids.add(int(r['character_id']))
     for cid in sorted(referenced_ids):
         sc = str(cid)
         if sc not in cur_snaps:
@@ -1049,11 +1694,16 @@ def preview_policy_undo(db, history_id: int | None = None) -> dict[str, Any]:
         elif sc in saved_snaps and cur_snaps[sc] != saved_snaps[sc]:
             conflicts.append(f'角色 #{cid} 信息已发生变化，无法安全自动恢复')
 
+    lang_cfg = db.build_language_config() if hasattr(db, 'build_language_config') else None
     impact = (
-        _compute_impact(characters, db._review_rows(True), current_state, before_state)
+        _compute_impact(
+            characters, db._review_rows(True), current_state, target_state,
+            language_config=lang_cfg, collect_diffs=collect_diffs,
+        )
         if not conflicts
         else {'affected_rows': 0, 'source_refreshed': 0, 'historical_bound_warnings': [], 'historical_bound_count': 0, 'samples': [], 'impact_digest': ''}
     )
+    diffs = impact.pop('_template_diffs', [])
     digest = _digest({
         'undo_id': target['id'],
         'revision': int(meta['revision']),
@@ -1061,7 +1711,7 @@ def preview_policy_undo(db, history_id: int | None = None) -> dict[str, Any]:
         'cur_snaps': cur_snaps,
         'impact_digest': impact.get('impact_digest', ''),
     })
-    return {
+    preview = {
         'history_id': target['id'],
         'revision': int(meta['revision']),
         'summary': f"撤销：{target['summary']}",
@@ -1070,35 +1720,179 @@ def preview_policy_undo(db, history_id: int | None = None) -> dict[str, Any]:
         'impact': impact,
         'digest': digest,
     }
+    ctx = {
+        'current_state': current_state,
+        'target_state': target_state,
+        'char_snaps': cur_snaps,
+        'template_diffs': diffs,
+    }
+    return preview, ctx
+
+
+def preview_policy_undo(db, history_id: int | None = None) -> dict[str, Any]:
+    """预览撤销指定（或最近一条）角色策略变更。
+
+    严格排除 ruleset 及其来源：普通角色撤销始终按当前生效规则计算影响，
+    纯规则历史从角色撤销列表中跳过，旧混合历史仅撤销角色策略部分。
+    """
+    import copy
+    preview, _ = _prepared_policy(db, 'undo', history_id)
+    return copy.deepcopy(preview)
 
 
 def apply_policy_undo(db, history_id: int | None, digest: str) -> dict[str, Any]:
-    """校验摘要后撤销策略变更。"""
+    """锁外校验摘要并计算模板差异，再在极短独占写事务内撤销角色策略变更（绝不覆盖当前规则版本与来源）。"""
     if not digest:
         raise ValueError('缺少撤销预览摘要，请先预览再确认')
-    with db._transaction():
-        db._conn.execute('BEGIN IMMEDIATE')
-        preview = preview_policy_undo(db, history_id)
-        if preview['conflicts']:
-            raise ValueError('；'.join(preview['conflicts']))
-        if preview['digest'] != digest:
+    stamp_before = _read_db_stamp(db)
+    preview, ctx = _prepared_policy(db, 'undo', history_id)
+    if preview['conflicts']:
+        raise ValueError('；'.join(preview['conflicts']))
+    if preview['digest'] != digest:
+        raise ValueError('项目状态已变化，请重新预览撤销')
+
+    with db.exclusive_transaction():
+        if db._review_stamp(True, True) != stamp_before:
             raise ValueError('项目状态已变化，请重新预览撤销')
-        hist = db.get_name_policy_history(limit=50)
-        target = next(h for h in hist if h['id'] == preview['history_id'])
-        before_state = json.loads(target['before_snapshot'])
-        current_state = _snapshot_policy_state(db)
-        characters = db.get_characters()
-        char_snaps = {str(c['id']): character_identity_snapshot(c) for c in characters}
+        meta = db.get_name_policy_meta()
+        if int(meta['revision']) != int(preview['revision']):
+            raise ValueError('项目状态已变化，请重新预览撤销')
         new_rev = _write_policy_state(
             db,
-            before_state,
+            ctx['target_state'],
             action='undo',
             summary=preview['summary'],
-            before_state=current_state,
-            char_snaps=char_snaps,
+            before_state=ctx['current_state'],
+            char_snaps=ctx['char_snaps'],
+            template_diffs=ctx['template_diffs'],
         )
     return {
         'revision': new_rev,
+        'summary': preview['summary'],
+        'impact': preview['impact'],
+    }
+
+
+def _preview_ruleset_revert_internal(db, event_id: int | None = None, *, collect_diffs: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
+    events = db.get_name_ruleset_events(limit=50) if hasattr(db, 'get_name_ruleset_events') else []
+    meta = db.get_name_policy_meta()
+    cur_ruleset = str(meta['ruleset'])
+    cur_rs_rev = int(meta.get('ruleset_revision') or 1)
+    empty_impact = {
+        'affected_rows': 0, 'source_refreshed': 0,
+        'historical_bound_warnings': [], 'historical_bound_count': 0, 'samples': [], 'impact_digest': '',
+    }
+
+    if not events:
+        return {
+            'event_id': None, 'can_apply': False,
+            'conflicts': ['没有可回退的规则版本记录'], 'summary': '', 'digest': '',
+            'impact': empty_impact,
+        }, {}
+    target = next((e for e in events if e['id'] == event_id), None) if event_id is not None else events[0]
+    if not target:
+        return {
+            'event_id': event_id, 'can_apply': False,
+            'conflicts': [f'找不到规则事件 #{event_id}'], 'summary': '', 'digest': '',
+            'impact': empty_impact,
+        }, {}
+
+    conflicts: list[str] = []
+    if target.get('reverted_event_id') is not None:
+        conflicts.append('该记录本身是回退事件，不可再次回退')
+    if int(target.get('ruleset_revision') or 0) != cur_rs_rev:
+        conflicts.append('后续已发生其他规则版本修改，拒绝回退旧规则事件')
+    if target.get('after_ruleset') != cur_ruleset:
+        conflicts.append('当前生效规则与事件后值不一致，请刷新后确认')
+    restore_ruleset = str(target.get('before_ruleset') or '')
+    if restore_ruleset not in VALID_RULESETS:
+        conflicts.append(f'无法恢复无效的规则版本：{restore_ruleset}')
+
+    current_state = _snapshot_policy_state(db)
+    after_state = {
+        **current_state,
+        'ruleset': restore_ruleset or cur_ruleset,
+        'ruleset_origin': 'user',
+        'ruleset_revision': cur_rs_rev + 1,
+        '_ruleset_touched': True,
+    }
+    characters = db.get_characters()
+    lang_cfg = db.build_language_config() if hasattr(db, 'build_language_config') else None
+    impact = (
+        _compute_impact(
+            characters, db._review_rows(True), current_state, after_state,
+            language_config=lang_cfg, collect_diffs=collect_diffs,
+        )
+        if not conflicts else empty_impact
+    )
+    diffs = impact.pop('_template_diffs', [])
+    summary = f"回退规则版本：{cur_ruleset} → {restore_ruleset}（并锁定为用户选择）"
+    digest = _digest({
+        'revert_event_id': target['id'],
+        'ruleset_revision': cur_rs_rev,
+        'cur_ruleset': cur_ruleset,
+        'restore_ruleset': restore_ruleset,
+        'impact_digest': impact.get('impact_digest', ''),
+    })
+    preview = {
+        'event_id': target['id'],
+        'before_ruleset': cur_ruleset,
+        'after_ruleset': restore_ruleset,
+        'ruleset_revision': cur_rs_rev,
+        'summary': summary,
+        'conflicts': conflicts,
+        'can_apply': len(conflicts) == 0,
+        'impact': impact,
+        'digest': digest,
+    }
+    ctx = {
+        'current_state': current_state,
+        'after_state': after_state,
+        'char_snaps': {str(c['id']): character_identity_snapshot(c) for c in characters},
+        'template_diffs': diffs,
+    }
+    return preview, ctx
+
+
+def preview_ruleset_revert(db, event_id: int | None = None) -> dict[str, Any]:
+    """预览独立的规则版本回退（仅比较规则修订与事件后值，不动角色策略，回退后锁定旧规则）。"""
+    preview, _ = _preview_ruleset_revert_internal(db, event_id, collect_diffs=False)
+    return preview
+
+
+def apply_ruleset_revert(db, event_id: int | None, digest: str) -> dict[str, Any]:
+    """锁外校验摘要并计算模板差异，再在极短独占写事务内回退规则版本并锁定为 user。"""
+    if not digest:
+        raise ValueError('缺少规则回退预览摘要，请先预览再确认')
+    stamp_before = _read_db_stamp(db)
+    preview, ctx = _preview_ruleset_revert_internal(db, event_id, collect_diffs=True)
+    if preview['conflicts']:
+        raise ValueError('；'.join(preview['conflicts']))
+    if preview['digest'] != digest:
+        raise ValueError('规则或项目状态已变化，请重新预览回退')
+
+    with db.exclusive_transaction():
+        if db._review_stamp(True, True) != stamp_before:
+            raise ValueError('规则或项目状态已变化，请重新预览回退')
+        meta = db.get_name_policy_meta()
+        if int(meta.get('ruleset_revision') or 1) != int(preview['ruleset_revision']):
+            raise ValueError('规则或项目状态已变化，请重新预览回退')
+        new_rev = _write_policy_state(
+            db,
+            ctx['after_state'],
+            action='ruleset_revert',
+            summary=preview['summary'],
+            before_state=ctx['current_state'],
+            char_snaps=ctx['char_snaps'],
+            ruleset_trigger='revert',
+            reverted_event_id=preview['event_id'],
+            template_diffs=ctx['template_diffs'],
+        )
+    return {
+        'revision': new_rev,
+        'ruleset': preview['after_ruleset'],
+        'ruleset_origin': 'user',
+        'ruleset_revision': int(ctx['current_state']['ruleset_revision']) + 1,
         'summary': preview['summary'],
         'impact': preview['impact'],
     }

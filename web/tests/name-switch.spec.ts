@@ -120,7 +120,8 @@ it('审查预览不调用模型，确认关联提交原文指纹和出现序号'
   }
 })
 
-it.each(['names', 'embedded'] as const)('%s 先预览当前筛选，勾选范围重新预览，确认才提交', async domain => {
+it.each(['names', 'embedded'] as const)('%s 按工作区默认范围预览，已勾选可切换并提交', async domain => {
+  const names = domain === 'names'
   const runJob = vi.fn(async request => { await request() })
   api.post.mockClear().mockImplementation(async (_, body) => body.digest ? { job_id: 'demo' } :
     { total: 2, count: 1, manual: 1, cached: 0, digest: body.scope })
@@ -130,8 +131,10 @@ it.each(['names', 'embedded'] as const)('%s 先预览当前筛选，勾选范围
   await wrapper.get('button').trigger('click')
   await flushPromises()
   expect(api.post).toHaveBeenLastCalledWith('/api/current/review/ai', expect.objectContaining({
-    domain, scope: 'filtered', skip_cached: true, mode: 'smart', filters: { tab: 'check' },
+    domain, scope: names ? 'selected' : 'filtered', skip_cached: true, mode: 'smart', filters: { tab: 'check' },
+    ...(names ? { permission: 'balanced', token_budget: 0, workspace: 'occurrence' } : {}),
   }))
+  if (!names) expect(api.post.mock.calls.at(-1)![1]).not.toHaveProperty('permission')
   expect(document.body.textContent).toContain('实际送审 1 条')
   const inputs = document.body.querySelectorAll<HTMLInputElement>('input[type=radio]')
   inputs[2]!.click()

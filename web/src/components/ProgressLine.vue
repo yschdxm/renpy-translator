@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { NProgress } from 'naive-ui'
+import { percent } from '../lib/progress'
 
 interface Props {
   /** 进度值 0-1（超出范围自动 clamp） */
@@ -26,14 +27,10 @@ const props = withDefaults(defineProps<Props>(), {
   showText: true,
 })
 
-const percentage = computed(() => {
-  const v = Math.min(1, Math.max(0, props.value)) // clamp 到 0-1
-  return Math.round(v * 100)
-})
+const percentage = computed(() => percent(props.value, props.processing))
 </script>
 
 <template>
-  <!-- height 固定 8：全项目统一 8px 进度条 -->
   <NProgress
     type="line"
     :percentage="percentage"

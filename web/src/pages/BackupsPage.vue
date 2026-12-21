@@ -48,6 +48,7 @@ onActivated(refresh)
 function remove(items: Original[]) {
   const linked = items.some(r => r.current.length || r.history.length) || !!data.value?.unreadable.length
   dialog.warning({
+    maskClosable: false,
     title: '永久删除原游戏备份？',
     content: '将删除 ' + items.length + ' 份备份，预计释放 ' + sum(items) + '。' +
       (linked ? '存在关联项目或无法确认的关联，删除后可能需要重新提供原游戏才能修复。' : '') +
@@ -135,7 +136,7 @@ async function attach() {
         </n-space>
       </n-card>
     </n-space>
-    <n-modal v-model:show="attachVisible" preset="card" title="为已有项目补备份" style="width:min(520px,95vw)">
+    <n-modal :mask-closable="false" v-model:show="attachVisible" preset="card" title="为已有项目补备份" style="width:min(520px,95vw)">
       <n-space vertical>
         <n-text>请确认游戏与项目版本一致。将设为当前备份，原关联转为历史版本，不会重建项目。</n-text>
         <n-select v-model:value="project" :options="options(projects.list.map(p=>p.name))" placeholder="选择项目" />

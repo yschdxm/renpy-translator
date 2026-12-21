@@ -41,8 +41,12 @@ def escape_tl_old(text: str) -> str:
     return to_db_form(text).replace('"', '\\"')
 
 
-def existing_tl_olds(tl_dir: Path) -> set:
-    """其余 tl 文件的全部 old 文本（入库形态；排除 ZZ 自身——它是全量重写）"""
+_STRINGS_HEAD_RE = re.compile(r'^translate\s+(\S+)\s+strings\s*:')
+_TRANSLATE_HEAD_RE = re.compile(r'^translate\s+\S+\s+\S+')
+
+
+def existing_tl_olds(tl_dir: Path, *, target_language: str = 'chinese') -> set:
+    """其余 tl 文件中属于活动目标层（精确区分大小写）的全部 old 文本（排除 ZZ 自身）。"""
     olds = set()
     tl_dir = Path(tl_dir)
     if not tl_dir.is_dir():
@@ -51,10 +55,19 @@ def existing_tl_olds(tl_dir: Path) -> set:
         if rpy.name == ZZ_NAME:
             continue
         try:
-            lines = rpy.read_text(encoding='utf-8', errors='ignore').split('\n')
+            lines = rpy.read_text(encoding='utf-8-sig', errors='ignore').split('\n')
         except OSError:
             continue
+        in_target_strings = False
+        has_any_header = False
         for line in lines:
+            if _TRANSLATE_HEAD_RE.match(line):
+                has_any_header = True
+                hm = _STRINGS_HEAD_RE.match(line)
+                in_target_strings = bool(hm and hm.group(1) == target_language)
+                continue
+            if has_any_header and not in_target_strings:
+                continue
             m = _OLD_LINE_RE.match(line)
             if m:
                 olds.add(m.group(1).replace('\\"', '"'))
@@ -154,8 +167,10 @@ def regen_embedded_table(db, game_root: Path, logger=None) -> int:
             return 0
 
         # 解析回读（入库形态由解析器决定，与导出填充的 key 形态严格一致），
-        # 出处 hint 按入库形态回填 context_hint
-        tl_result = parse_translation_files(tl_dir, str(game_root), logger)
+        # 仅回读活动层 'chinese'，避免同目录内非目标层（如 Chinese）混入
+        tl_result = parse_translation_files(
+            tl_dir, str(game_root), logger, 'chinese'
+        )
         hint_map = {e['db_form']: e['hint'] for e in entries}
         new_items = []
         for it in tl_result.get('ui_texts', []):

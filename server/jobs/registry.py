@@ -1,6 +1,7 @@
 """Job / JobRegistry：任务生命周期、事件发射、ask/answer、取消"""
 import asyncio
 import logging
+import math
 import threading
 import time
 import traceback
@@ -32,6 +33,7 @@ class Job:
         self.cancel_event = threading.Event()
         self.done = False  # 任务体已结束（成功/失败/取消）
         self._last_progress = (0.0, '', 0.0)  # 进度节流状态
+        self._progress_lock = threading.RLock()
         self._loop = asyncio.get_running_loop()
         self._answer_future: asyncio.Future | None = None
         self._question_id: str = ''
@@ -73,21 +75,29 @@ class Job:
         - 累计型（翻译批处理等）：「已处理 {done}/{total}…」；
         - 终态：完成/结果句自由格式（「完成」「✅ 创建成功！…」）。
         """
-        # 节流：距上次 <0.3s 时，只有换新文本或进度跨过 0.5% 才发射
-        # （逐文件复制/解压每文件一次回调，不节流会刷爆事件表）。
-        # 1.0 是任务完成状态，必须绕过节流，否则阶段文本会停在最后一步。
-        now = time.monotonic()
-        last_v, last_t, last_time = self._last_progress
-        if (value < 1.0 and now - last_time < 0.3
-                and (text == last_t or abs(value - last_v) < 0.005)):
-            return
-        self._last_progress = (value, text, now)
-        self.registry.app_db.update_job(self.id, progress=round(value, 4))
-        self._emit('progress', {'value': round(value, 4), 'text': text})
+        with self._progress_lock:
+            if self.done or not math.isfinite(value):
+                return
+            now = time.monotonic()
+            last_v, last_t, last_time = self._last_progress
+            value = round(max(last_v, min(1.0, value)), 4)
+            if last_time and value < 1 and now - last_time < 0.3 and value - last_v < 0.005:
+                return
+            text = text or last_t
+            if last_time and value == last_v and text == last_t:
+                return
+            self._last_progress = (value, text, now)
+            self.registry.app_db.update_job(self.id, progress=value, stage=text)
+            self._emit('progress', {'value': value, 'text': text})
 
     def emit_stage(self, stage: str):
-        self.registry.app_db.update_job(self.id, stage=stage)
-        self._emit('stage', {'stage': stage})
+        with self._progress_lock:
+            if self.done:
+                return
+            value, _, ts = self._last_progress
+            self._last_progress = value, stage, ts
+            self.registry.app_db.update_job(self.id, stage=stage)
+            self._emit('stage', {'stage': stage})
 
     # ---- 取消 ----
 
@@ -218,6 +228,14 @@ class JobRegistry:
         关停窗口内库可能已关闭：失败仅记日志，shutdown 兜底会把
         残留活跃任务标为 interrupted。
         """
+        with job._progress_lock:
+            job.done = True
+            value, text, _ = job._last_progress
+            success = fields['status'] == 'succeeded'
+            # 只有明确的完成说明可以保留，避免终态仍显示“正在…”。
+            stage = text if success and value == 1 and not text.startswith('正在') else ''
+            fields.update(stage=stage, progress=1.0 if success else value)
+            event.update(stage=stage, progress=fields['progress'])
         job.clear_activity()
         try:
             self.app_db.update_job(job.id, **fields)
@@ -232,7 +250,7 @@ class JobRegistry:
                 try:
                     self.app_db.update_job(
                         job.id, status='failed',
-                        error=f'任务收尾失败: {e}')
+                        error=f'任务收尾失败: {e}', progress=value, stage='')
                     job._emit('status', {'status': 'failed',
                                          'error': f'任务收尾失败: {e}'})
                 except Exception:

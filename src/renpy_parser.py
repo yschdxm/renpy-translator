@@ -4,6 +4,7 @@ import re
 import os
 import sys
 import struct
+import unicodedata
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import List, Optional
@@ -40,6 +41,17 @@ class CharacterInfo:
     aliases: list = field(default_factory=list)  # 动态名变量的其他取值
     name_expr: str = ""     # 非字面量名字参数（仅记录）
     kind_ref: str = ""      # kind= 指向的角色变量
+    name_source_var: str = ""
+    name_candidates: list = field(default_factory=list)
+    has_hidden_state: bool = False
+    has_player_input: bool = False
+    player_input_state: str = "unknown"
+    parse_completeness: str = "complete"
+    scope_conflict: bool = False
+    conflict_reason: str = ""
+    def_file: str = ""
+    def_line: int = 0
+    name_kind: str = ""
     _def: object = field(default=None, repr=False, compare=False)
 
 
@@ -136,6 +148,17 @@ class RenpyParser:
         info.aliases = list(d.aliases)
         info.name_expr = d.name_value if d.name_kind == 'ident' else ''
         info.kind_ref = d.kind_ref
+        info.name_source_var = getattr(d, 'name_source_var', '') or ''
+        info.name_candidates = list(getattr(d, 'name_candidates', None) or [])
+        info.has_hidden_state = bool(getattr(d, 'has_hidden_state', False))
+        info.has_player_input = bool(getattr(d, 'has_player_input', False))
+        info.player_input_state = getattr(d, 'player_input_state', 'unknown') or 'unknown'
+        info.parse_completeness = getattr(d, 'parse_completeness', 'complete') or 'complete'
+        info.scope_conflict = bool(getattr(d, 'scope_conflict', False))
+        info.conflict_reason = getattr(d, 'conflict_reason', '') or ''
+        info.def_file = getattr(d, 'file', '') or ''
+        info.def_line = int(getattr(d, 'lineno', 0) or 0)
+        info.name_kind = getattr(d, 'name_kind', '') or ''
 
     def _register_def(self, d) -> CharacterInfo:
         """按身份键登记定义；同一身份键既有 define e 又有 define character.e
@@ -224,8 +247,9 @@ class RenpyParser:
         if re.match(r'^\{.*\}$', t):
             rem = re.sub(r'\{[^{}]*\}', '', t)
             rem = re.sub(r'\[[^\[\]]*\]', '', rem)
-            # 数字/标点余量（{b}123{/b}）视为占位拦下，防壳句漏进管线
-            return not re.search(r'[A-Za-z一-鿿]', rem)
+            # 任意 Unicode 字母（西里尔/阿拉伯/日韩/南亚/拉丁/汉字等）均视为可译正文；
+            # 仅剩数字/标点/空白（如 {b}123{/b}、{nw}）视为占位拦下。
+            return not any(unicodedata.category(ch).startswith('L') for ch in rem)
         return False
 
     def extract_dialogue(self, content: str, file_path: str) -> List[DialogueLine]:

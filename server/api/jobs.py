@@ -124,7 +124,8 @@ async def job_events(job_id: str, after_seq: int = 0,
             if not quiet:
                 continue
             yield {'event': 'status', 'data': json.dumps(
-                {'seq': last + 1, 'status': rec['status']},
+                {'seq': last + 1, 'status': rec['status'], 'progress': rec.get('progress', 0),
+                 'stage': rec.get('stage', '')},
                 ensure_ascii=False)}
             return
 

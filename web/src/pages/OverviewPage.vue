@@ -3,11 +3,12 @@
 import { computed, onMounted, onUnmounted, onDeactivated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NCard, NEmpty, NIcon, NSpace, NTag, NText, useMessage,
+  NButton, NCard, NEmpty, NIcon, NModal, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import ProgressLine from '../components/ProgressLine.vue'
+import ProjectLanguagePanel from '../components/ProjectLanguagePanel.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
 import { ArrowForwardOutline, RefreshOutline } from '@vicons/ionicons5'
@@ -36,6 +37,10 @@ function goRepair() {
 const markupCount = ref(0)
 const packageCount = ref(0)
 const reportVisible = ref(false)
+const showLanguage = ref(false)
+type LanguageSummary = { source: string; mode: 'auto' | 'locked' | 'und'; layer: string }
+const language = ref<LanguageSummary>()
+watch(() => session.currentProject, () => { showLanguage.value = false; language.value = undefined })
 const sdkVersion = ref('')
 const sdkExact = ref<boolean | null>(null)
 
@@ -56,11 +61,15 @@ const embeddedCounts = ref<Record<string, number>>({})
 const scanning = ref(false)
 let timer: ReturnType<typeof setTimeout>
 let request = 0
-function stopPolling() { ++request; clearTimeout(timer) }
+let nameTimer: ReturnType<typeof setTimeout>
+let nameRequest = 0
+function stopEmbeddedPolling() { ++request; clearTimeout(timer) }
+function stopNamePolling() { ++nameRequest; clearTimeout(nameTimer) }
+function stopPolling() { stopEmbeddedPolling(); stopNamePolling() }
 onUnmounted(stopPolling)
 onDeactivated(stopPolling)
 async function loadEmbedded(project: string) {
-  stopPolling()
+  stopEmbeddedPolling()
   const seq = request
   try {
     const res = await api.get<{counts:Record<string,number>;scanning:boolean}>('/api/current/embedded/review/count')
@@ -71,24 +80,44 @@ async function loadEmbedded(project: string) {
   } catch { /* 非阻塞提醒 */ }
 }
 
-const nameChecks = ref(0)
+const nameScanned = ref(false)
 const occurrenceChecks = ref(0)
 const roleIssues = ref(0)
 const discoveryWords = ref(0)
 const conflicts = ref(0)
-async function loadNameChecks(project: string) {
-  nameChecks.value = occurrenceChecks.value = roleIssues.value = discoveryWords.value = conflicts.value = 0
+const historicalRisk = ref(0)
+const namePreparing = ref(false)
+const nameStale = ref(false)
+async function loadNameChecks(project: string, isPoll = false) {
+  stopNamePolling()
+  const seq = nameRequest
+  if (!isPoll) {
+    nameScanned.value = false
+    occurrenceChecks.value = roleIssues.value = discoveryWords.value = conflicts.value = historicalRisk.value = 0
+    namePreparing.value = false
+    nameStale.value = false
+  }
   try {
     const res = await api.get<{
-      count: number; conflict: number; occurrence_check?: number
+      count: number; conflict: number; historical_risk?: number; occurrence_check?: number
+      role_check?: number; role_affected_rows?: number
       role_issues?: number; discovery_words?: number
+      scanned?: boolean
+      language_summary?: LanguageSummary
+      preparing?: boolean; stale?: boolean
     }>('/api/current/names/review/count')
-    if (session.currentProject === project) {
-      nameChecks.value = res.count
-      occurrenceChecks.value = res.occurrence_check ?? res.count
-      roleIssues.value = res.role_issues ?? 0
-      discoveryWords.value = res.discovery_words ?? 0
-      conflicts.value = res.conflict
+    if (seq !== nameRequest || session.currentProject !== project) return
+    nameScanned.value = res.scanned !== false
+    language.value = res.language_summary
+    occurrenceChecks.value = res.occurrence_check ?? res.count
+    roleIssues.value = res.role_issues ?? 0
+    discoveryWords.value = res.discovery_words ?? 0
+    conflicts.value = res.conflict
+    historicalRisk.value = res.historical_risk ?? 0
+    namePreparing.value = Boolean(res.preparing)
+    nameStale.value = Boolean(res.stale)
+    if (res.preparing) {
+      nameTimer = setTimeout(() => loadNameChecks(project, true), 2500)
     }
   } catch { /* 项目切换或统计暂不可用 */ }
 }
@@ -229,17 +258,29 @@ const progressRows = computed(() => {
           </div>
         </n-card>
 
+        <n-card size="small">
+          <n-space align="center" justify="space-between">
+            <span>原文 {{ language?.source || '未确定' }}（{{ language?.mode === 'locked' ? '手动指定' : language?.mode === 'und' ? '通用规则' : '自动识别' }}） · 写入层 {{ language?.layer || '未指定' }}</span>
+            <n-button size="small" @click="showLanguage = true">项目语言</n-button>
+          </n-space>
+        </n-card>
+        <n-modal v-model:show="showLanguage" preset="card" title="项目语言" style="width:min(960px,96vw)" :mask-closable="false">
+          <project-language-panel @changed="loadSideData" />
+        </n-modal>
+
         <n-card size="small" title="翻译前检查">
           <div class="checks">
             <div><span>人名翻译</span><b>{{ Math.max(0, (session.stats.names?.total || 0) - (session.stats.names?.translated || 0)) }} 个待翻译</b>
               <n-button size="small" text type="primary" @click="router.push('/names')">查看人名</n-button></div>
-            <div v-if="roleIssues"><span>角色设置</span><b>{{ roleIssues }} 组待设置</b>
-              <n-button size="small" text type="primary" @click="router.push('/names?review=roles')">设置角色</n-button></div>
-            <div><span>人名关联</span><b>{{ occurrenceChecks }} 条待逐句判断</b>
-              <n-button size="small" text type="primary" @click="router.push('/names?review=check')">核对人名</n-button></div>
-            <div v-if="conflicts"><span>人名冲突</span><b class="rt-warning">{{ conflicts }} 条存在冲突</b>
+            <div><span>人名关联</span><b>{{ namePreparing ? '扫描中…' : !nameScanned ? '未扫描' : nameStale ? '结果待更新' : occurrenceChecks + ' 条需要判断' }}</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=check')">人名关联审查</n-button></div>
+            <div v-if="roleIssues && !nameStale"><span>角色与称呼</span><b>{{ roleIssues }} 组待处理</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=roles')">查看策略</n-button></div>
+            <div v-if="historicalRisk && !nameStale"><span>历史误绑风险</span><b class="rt-warning">{{ historicalRisk }} 条需核对</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=conflict')">核对风险</n-button></div>
+            <div v-else-if="conflicts && !nameStale"><span>人名冲突</span><b class="rt-warning">{{ conflicts }} 条存在冲突</b>
               <n-button size="small" text type="primary" @click="router.push('/names?review=conflict')">查看冲突</n-button></div>
-            <div v-if="discoveryWords"><span>疑似新名</span><b>{{ discoveryWords }} 个词条</b>
+            <div v-if="discoveryWords && !nameStale"><span>疑似新名</span><b>{{ discoveryWords }} 个词条</b>
               <n-button size="small" text type="primary" @click="router.push('/names?review=discovery')">查看发现</n-button></div>
             <div><span>内嵌文本</span><b>{{ scanning ? '正在本地扫描…' : (embeddedCounts.check || 0) + ' 条需要判断' }}</b>
               <n-button size="small" text type="primary" @click="router.push(embeddedCounts.check ? '/strings?review=check' : '/strings?review=open')">查看候选</n-button></div>

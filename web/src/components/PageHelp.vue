@@ -29,7 +29,7 @@ const help = computed(() => {
     使用说明
   </n-tooltip>
 
-  <n-modal v-model:show="show" preset="card"
+  <n-modal :mask-closable="false" v-model:show="show" preset="card"
            :title="help?.map((h) => h.title).join(' · ') || '使用说明'"
            style="width: min(720px, 96vw)">
     <div class="modal-scroll">

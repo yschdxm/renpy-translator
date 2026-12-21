@@ -119,29 +119,32 @@ def normalize_official_chinese(game_work_dir: Path,
 
 
 def dedupe_translations(result: dict) -> dict:
-    """去掉「同 (file, 原文) 已有已译行」的未译重复块。
+    """去掉「同 (语言层, file, 原文) 已有已译行」的未译重复块。
 
     Ren'Py 以 identifier 决定是否重生成：保留官中重跑 SDK 时若
     identifier 与官方失配（反编译源码摘要差异），会给已译块追加一条
-    空译副本——同文件同原文存在已译行时丢弃未译行。两侧都已译
-    （原文重复的真实台词）或都未译（原文重复的两处台词）则都保留。
+    空译副本——同语言层同文件同原文存在已译行时丢弃未译行。
+    严格区分大小写语言标识（tl_language）：`Chinese` 层的已译行绝不静默删掉
+    `chinese` 层的未译行，避免跨层混用。两侧都已译或都未译则都保留。
     """
-    def _dedupe(rows: list) -> list:
-        translated_keys = {
-            (r.get('file_path', ''), r.get('original_text', ''))
-            for r in rows if r.get('translated_text')
-        }
+    def _dedupe(rows: list, *, with_char: bool = False) -> list:
+        def _k(r):
+            return (
+                r.get('tl_language', ''),
+                r.get('file_path', ''),
+                r.get('character', '') if with_char else '',
+                r.get('original_text', ''),
+            )
+        translated_keys = {_k(r) for r in rows if r.get('translated_text')}
         return [
             r for r in rows
-            if not (r.get('translated_text') == ''
-                    and (r.get('file_path', ''), r.get('original_text', ''))
-                    in translated_keys)
+            if not (r.get('translated_text') == '' and _k(r) in translated_keys)
         ]
 
     return {
         **result,
-        'dialogues': _dedupe(result.get('dialogues', [])),
-        'ui_texts': _dedupe(result.get('ui_texts', [])),
+        'dialogues': _dedupe(result.get('dialogues', []), with_char=True),
+        'ui_texts': _dedupe(result.get('ui_texts', []), with_char=False),
     }
 
 
@@ -338,12 +341,90 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
 
 
 def parse_tl_dir(tl_dir: Path, game_work_dir: Path,
-                 logger: TranslationLogger) -> dict:
-    """解析 SDK 生成的 tl/chinese 目录（同步，调用方放 executor）"""
+                 logger: TranslationLogger, *,
+                 target_language: str = 'chinese') -> dict:
+    """解析 SDK 生成的 tl 目录（同步，调用方放 executor）。
+
+    当目录内同时存在多个大小写不同的翻译层（如 PocketRainFiles 的 `Chinese` 与 `chinese`）时：
+    - 仅将精确匹配 `target_language` 的活动层入库到 dialogues / ui_texts；
+    - 非目标层单元完整保留在 `tl_units`（is_active_layer=False），绝不静默丢弃已有译文；
+    - 仅有一层时采用该层。多层无法确定目标时，只入库保留单元，业务表保持为空。
+    """
     from tl_parser import parse_translation_files
-    result = parse_translation_files(tl_dir, str(game_work_dir), logger=logger)
-    # 保留官中重跑时 identifier 失配会追加未译副本，按 (file, 原文) 去重
+    from services.tl_layer_isolation import determine_target_language
+    probe = parse_translation_files(tl_dir, str(game_work_dir), logger=logger)
+    layers = probe.get('layers') or {}
+    sel = determine_target_language(layers, target_language)
+    if sel['ambiguous']:
+        if logger:
+            logger.warning(
+                f"检测到多个翻译层（{'、'.join(sel['candidates'])}）且均不匹配配置目标层 "
+                f"'{target_language}'，已列出候选并保留全部层单元供人工确认，不静默择一",
+                panel='projects',
+            )
+    elif sel['target_language'] and len(layers) > 1:
+        eff_target = sel['target_language']
+        if logger:
+            other_desc = '、'.join(
+                f"{lang}({st['dialogue_count'] + st['ui_count']}条/已译{st['dialogue_translated'] + st['ui_translated']}条)"
+                for lang, st in sorted(layers.items()) if lang != eff_target
+            )
+            logger.warning(
+                f'检测到多个翻译语言层，当前活动目标层为 {eff_target}，'
+                f'非目标层已只读保留供对照迁移：{other_desc}',
+                panel='projects',
+            )
+    active_language = sel['target_language'] if sel['candidates'] else ''
+    result = {
+        **probe,
+        'active_language': active_language,
+        'dialogues': [row for row in probe['dialogues'] if row['tl_language'] == active_language],
+        'ui_texts': [row for row in probe['ui_texts'] if row['tl_language'] == active_language],
+    }
+    for unit in result['tl_units']:
+        unit['is_active_layer'] = bool(active_language and unit['tl_language'] == active_language)
+    result['layer_selection'] = sel
+    # 保留官中重跑时同层 identifier 失配会追加未译副本，按 (语言层, file, speaker, 原文) 去重
     return dedupe_translations(result)
+
+
+def _auto_detect_and_save_language_profiles(db, *, logger=None) -> dict | None:
+    """离线自动检测项目源语言与文件例外分桶（零模型调用、不覆盖人工锁定、区分无语料/低置信/失败）。"""
+    from services.name_matching.language import plan_language_profile_updates
+    try:
+        rows = db._review_rows(True) if hasattr(db, '_review_rows') else []
+        known = [c['display_name'] for c in db.get_characters() if c.get('display_name')]
+        existing = db.get_source_language_profiles() if hasattr(db, 'get_source_language_profiles') else []
+        plan = plan_language_profile_updates(rows, known_names=known, existing_profiles=existing)
+        if plan['status'] == 'no_corpus':
+            return None
+        if not hasattr(db, 'set_source_language_profile'):
+            return plan['detected']
+        if plan['changed']:
+            with db.exclusive_transaction() as conn:
+                for st, sk in plan['deletes']:
+                    db._delete_source_language_profile_conn(conn, st, sk)
+                for u in plan['upserts']:
+                    db._write_source_language_profile_conn(
+                        conn,
+                        u['scope_type'],
+                        u['scope_key'],
+                        mode=u['mode'],
+                        detected_lang=u['detected_lang'],
+                        override_lang=u['override_lang'],
+                        candidates=u.get('candidates'),
+                        evidence=u.get('evidence'),
+                        detector_version=u.get('detector_version', ''),
+                    )
+            if hasattr(db, 'invalidate_name_caches'):
+                db.invalidate_name_caches()
+            if hasattr(db, 'refresh_name_sources'):
+                db.refresh_name_sources()
+        return plan['detected']
+    except Exception as exc:
+        if logger:
+            logger.warning(f'自动识别原文语言失败: {exc}', panel='projects')
+        return None
 
 
 class ProjectCreator:
@@ -468,17 +549,28 @@ class ProjectCreator:
                 def _save_tl():
                     db.insert_dialogues(tl_result.get('dialogues', []))
                     db.insert_ui_texts(tl_result.get('ui_texts', []))
+                    if hasattr(db, 'save_tl_units') and tl_result.get('tl_units'):
+                        db.save_tl_units(tl_result['tl_units'])
+                        if hasattr(db, 'link_tl_units_to_rows'):
+                            db.link_tl_units_to_rows()
+                    if tl_result.get('active_language'):
+                        db.set_meta('tl_target_language', tl_result['active_language'])
 
                 await _rie(_save_tl)
 
-            # 步骤6: 解析角色 + 统计台词数（无模板时也保留角色清单）
+            # 步骤6: 解析角色 + 统计台词数（无模板时也保留角色清单；审查扫描由用户按需触发）
             progress(0.80, '正在解析角色信息...')
-            await _rie(refresh_characters, game_work_dir, db,
-                       tl_result.get('dialogues', []))
+            import inspect as _inspect
+            _rc_fn = (
+                partial(refresh_characters, skip_template_refresh=True)
+                if 'skip_template_refresh' in _inspect.signature(refresh_characters).parameters
+                else refresh_characters
+            )
+            await _rie(_rc_fn, game_work_dir, db, tl_result.get('dialogues', []))
 
             # 步骤6.5: 回扫源码定位 UI 字符串出处
             if tl_exists:
-                progress(0.90, '正在定位字符串上下文...')
+                progress(0.86, '正在定位字符串上下文...')
                 await locate_ui_hints(
                     _rie, game_work_dir, db, self.logger, '建项')
 
@@ -504,8 +596,11 @@ class ProjectCreator:
             db = None
 
             progress(1.0, f'✅ 创建成功，已提取 {d_count["total"]} 条对话与 {u_count["total"]} 条界面文本')
-            return {'success': True,
-                    'dialogues': d_count['total'], 'ui_texts': u_count['total']}
+            result = {'success': True,
+                      'dialogues': d_count['total'], 'ui_texts': u_count['total']}
+            if tl_result.get('layer_selection', {}).get('ambiguous'):
+                result['layer_selection'] = tl_result['layer_selection']
+            return result
 
         except Exception:
             if db is not None:

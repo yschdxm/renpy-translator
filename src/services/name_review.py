@@ -7,21 +7,52 @@ import json
 import re
 import threading
 import time
+import unicodedata
 
 import prompt_store
 from llm_client import (
     OutputTruncatedError, RequestCancelledError, get_request_context,
     run_with_request_context,
 )
+from prompts import get_analysis_system_prompt
+from services.name_matching.analyzer import (
+    ANALYZER_VERSION,
+    check_target_span_boundary,
+    get_allowed_suffixes_for_occurrence,
+    is_valid_standalone_translation_hint,
+    resolve_effective_language_for_analysis,
+    validate_target_name_fragment,
+)
+from services.name_matching.plugins import (
+    active_plugin_signature,
+    check_spaceless_token_boundary,
+    is_plugin_enabled,
+)
+from services.name_matching.resources import LANGUAGE_PACKS, RESOURCE_VERSION, base_language
+from services.name_matching.unicode_text import (
+    build_nfc_view,
+    char_script,
+    check_word_boundaries,
+    dominant_script,
+    scan_protected_spans,
+)
 from services.name_template import (
     NameTemplates, PROTECTED, RESERVED, TOKEN, _words, validate,
 )
+from services.name_positions import project, present_suggestions
+from services.name_review_positions import (
+    PENDING, describe_positions, enrich_positions_for_display, group_review_targets,
+    manual_lock, normalize_unknown_spans, overlaps, position_signature, position_span,
+    serialize_discovery_spans,
+)
 from token_budget import (
-    RUNTIME_TRACKER, SingleItemOverflowError, count_tokens, plan_dynamic_batch,
+    RUNTIME_TRACKER, SingleItemOverflowError, count_tokens, estimate_messages_tokens,
+    plan_dynamic_batch,
 )
 
-# 算法与缓存版本；变更时自动使旧缓存失效（历史缓存保留不删）
-ALGO_VERSION = '6'
+# 算法与语义缓存版本；变更时自动使旧缓存失效（历史缓存保留不删）
+ALGO_VERSION = '8'
+CACHE_SCHEMA_VERSION = 2
 NAME_REVIEW_PROMPTS = (
     'name_review.initial', 'name_review.refine', 'name_review.verify',
 )
@@ -30,31 +61,43 @@ NAME_REVIEW_CONCURRENCY = 2
 GLOBAL_REVIEW_SEMAPHORE = threading.Semaphore(NAME_REVIEW_CONCURRENCY)
 
 # 仅靠项目角色策略即可一次性解决的原因码（智能审查默认先跳过，待用户设策略）
-ROLE_LEVEL_REASON_CODES = frozenset(('duplicate_name', 'speaker_label_candidate'))
+ROLE_LEVEL_REASON_CODES = frozenset((
+    'duplicate_name',
+    'speaker_label_candidate',
+    'shared_dynamic_name_ref',
+))
 
 REASON_CODE_LABELS = {
     'invalid_binding': '关联失效或角色缺失',
     'manual_approved': '已人工确认',
     'manual_ignored': '已人工忽略',
     'exact_unique': '原文与已知人名精确匹配',
+    'shared_dynamic_confirmed': '已确认共用动态角色正文拼写',
+    'confirmed_surface_form': '已确认的词形或别名',
+    'spaceless_boundary_uncertain': '无空格文字词界待确认',
+    'inflected_form_candidate': '受控词形变格候选（需结合语境确认）',
     'duplicate_name': '重名角色未分组（可角色级设置）',
+    'shared_dynamic_name_ref': '共用动态显示名引用待确认（可角色级设置）',
+    'short_full_name_conflict': '短称与全名冲突（禁止用全名替换短称）',
+    'compound_name_boundary': '复合词或地名边界需结合语境确认',
     'duplicate_name_distinct': '已标为不同人的重名角色',
     'name_collision': '角色名或别名碰撞',
-    'speaker_label_candidate': '疑似仅作说话人的通用标签（可角色级设置）',
+    'speaker_label_candidate': '可能是通用称呼，可在角色策略中统一设置',
     'ambiguous_word': '与普通词同形',
     'case_variant': '大小写变体',
     'alias_match': '命中角色别名',
     'short_name': '短人名',
-    'policy_review': '角色策略设为逐处判断',
+    'policy_review': '角色策略设为逐句确认',
     'target_mismatch': '译名缺失、写法不同或次数不一致',
     'reverse_only': '仅译文命中已知人名',
     'linked_incomplete': '仍有未绑定的提及或人工改写',
-    'ui_speaker_label': '独立 UI 文本与仅说话人角色同名',
-    'ui_identity_conflict': '独立 UI 与仅说话人角色及其他角色存在身份冲突',
-    'speaker_only_excluded': '已设为仅作说话人（已排除）',
-    'ordinary_word_excluded': '英文普通词语法位置（已排除）',
+    'ui_speaker_label': '界面文字与已排除正文关联的角色同名',
+    'ui_identity_conflict': '界面文字对应多个角色，无法确定使用谁的译名',
+    'speaker_only_excluded': '已设为正文不关联（已排除）',
+    'ordinary_word_excluded': '普通词语法位置（已排除）',
     'unknown_proper_noun': '发现疑似未收录专名',
     'reserved_conflict': '原文含保留标记冲突',
+    'cross_layer_unit': '同一翻译单元跨语言层出现',
 }
 
 
@@ -66,11 +109,14 @@ def model_cache_id(translator) -> str:
     cfg = getattr(translator, 'config', None)
     if cfg is None:
         return ''
+    parts = [getattr(cfg, a, None) for a in ('config_name', 'provider', 'model', 'thinking')]
+    if not any(isinstance(v, str) and v for v in parts):
+        return ''
     return '|'.join([
-        str(getattr(cfg, 'config_name', '') or ''),
-        str(getattr(cfg, 'provider', '') or ''),
-        str(getattr(cfg, 'model', '') or ''),
-        str(getattr(cfg, 'thinking', 'default') or 'default'),
+        str(parts[0] or '') if isinstance(parts[0], str) else '',
+        str(parts[1] or '') if isinstance(parts[1], str) else '',
+        str(parts[2] or '') if isinstance(parts[2], str) else '',
+        str(parts[3] or 'default') if isinstance(parts[3], str) else 'default',
     ])
 
 
@@ -90,10 +136,38 @@ def canonical_links(links: list) -> list:
     )
 
 
+def _safe_pos_int(value, default: int = 1) -> int:
+    if type(value) is int and value >= 1:
+        return value
+    try:
+        iv = int(value)
+        return iv if iv >= 1 else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _canonical_ordinary_spans(spans: list | None) -> list:
+    if not isinstance(spans, list) or not spans:
+        return []
+    return sorted(
+        (
+            {'source': str(s.get('source', '')), 'source_n': _safe_pos_int(s.get('source_n'), 1)}
+            for s in spans if isinstance(s, dict)
+        ),
+        key=lambda s: (s['source'], s['source_n']),
+    )
+
+
 def _vote_key(item: dict) -> tuple:
     return (
         item['status'],
         fingerprint(canonical_links(item.get('links') or [])),
+        fingerprint(_canonical_ordinary_spans(item.get('ordinary_spans'))),
+        fingerprint([
+            (p['start'], p['end'], p['decision'], p['id'], p['target'], p['target_n'])
+            for p in item.get('ai_position_answers') or []
+        ]),
+        bool(item.get('occurrence_resolved')),
         item.get('name', ''),
     )
 
@@ -108,40 +182,65 @@ def has_substantive_conflict(first: dict, second: dict) -> bool:
 
 
 def _compute_cache_tier(item: dict) -> str:
-    if (item.get('confidence') == 'high'
-            and item.get('status') in ('bind', 'ordinary', 'omit', 'wrong', 'missing')):
+    if item.get('confidence') == 'high' and (
+        item.get('status') in ('bind', 'ordinary', 'omit', 'wrong', 'missing')
+        or (item.get('status') == 'partial' and bool(item.get('occurrence_resolved')))
+    ):
         return 'high'
     return 'low'
 
 
 def is_cache_reusable(row: dict, *, policy: str = 'skip_high',
                       mode: str = 'smart', model_id: str = '',
-                      prompt_ver: str = '') -> bool:
-    """按缓存策略、模型标识、提示词/算法版本与模式判断已有 AI 判定是否可复用。"""
+                      prompt_ver: str = '',
+                      expected_task_type: str = '') -> bool:
+    """按语义缓存必需字段、策略、模型标识、提示词/分析器/资源/算法版本与任务类型判断是否可复用。
+
+    严格遵守 Section 6.2.3：旧缓存缺少必要字段时一律视为不可复用（历史记录保留不删）。
+    """
     if mode == 'one' or policy == 'rerun':
         return False
     if row.get('confidence') == 'rule':
         return False
-    tier = row.get('cache_tier') or 'legacy'
+    # 必需字段完整性校验（缺任一字段视为旧缓存，不可复用）
+    if row.get('cache_schema_version') != CACHE_SCHEMA_VERSION:
+        return False
     cached_algo = row.get('cache_algo_version') or ''
-    if cached_algo and cached_algo != ALGO_VERSION:
+    if cached_algo != ALGO_VERSION:
+        return False
+    cached_analyzer = row.get('cache_analyzer_version') or ''
+    if cached_analyzer != ANALYZER_VERSION:
+        return False
+    cached_resource = row.get('cache_resource_version') or ''
+    if cached_resource != RESOURCE_VERSION:
         return False
     cached_prompt = row.get('cache_prompt_version') or ''
-    if prompt_ver and cached_prompt and cached_prompt != prompt_ver:
+    if not cached_prompt or (prompt_ver and cached_prompt != prompt_ver):
         return False
     cached_model = row.get('cache_model_id') or ''
-    if model_id and cached_model and cached_model != model_id:
+    if not cached_model or (model_id and cached_model != model_id):
         return False
     cached_stage = row.get('cache_review_stage') or ''
+    if cached_stage not in ('smart', 'deep', 'one'):
+        return False
     if mode == 'deep' and cached_stage == 'smart':
+        return False
+    cached_task_type = row.get('cache_task_type') or ''
+    if not cached_task_type:
+        return False
+    if expected_task_type and cached_task_type != expected_task_type:
         return False
     if policy == 'skip_all':
         return True
-    return tier == 'high' and bool(cached_algo)
+    tier = row.get('cache_tier') or ''
+    return tier == 'high'
+
+
+_FP_ENCODER = json.JSONEncoder(ensure_ascii=False, sort_keys=True)
 
 
 def fingerprint(value):
-    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha256(_FP_ENCODER.encode(value).encode()).hexdigest()
 
 
 def _resolve_link_span(text: str, value: str, number: int) -> tuple[int, int]:
@@ -154,20 +253,80 @@ def _resolve_link_span(text: str, value: str, number: int) -> tuple[int, int]:
     return matches[number - 1].span()
 
 
-def _replace(text, links, field):
+def _replace(
+    text,
+    links,
+    field,
+    *,
+    lang: str = 'und',
+    lexicon=None,
+    confirmed_uncertain_spans: set[tuple[int, int]] | None = None,
+):
+    """按原文/译文区间统一替换人名标记，与 analyze() 共用同一套保护区、字素簇和脚本词界校验。
+
+    修复 UI #473（\\nPedro 保护区边界不一致）与全语种词内截断（Anaïs/Иванов/علياء/आराम/张三丰/สมชาย）。
+    """
     if RESERVED.search(text):
         raise ValueError('文本与内部标记冲突')
     spans = []
-    protected = [m.span() for m in PROTECTED.finditer(text)]
+    protected = scan_protected_spans(text)
+    gbounds = build_nfc_view(text).orig_grapheme_bounds
+    occupied = list(protected)
     for link in links:
         value = link.get(field)
         number = link.get(field + '_n', 1)
         a, b = _resolve_link_span(text, value, number)
-        if any(a < y and x < b for x, y in protected):
+        if any(a < y and x < b for x, y in occupied):
             raise ValueError('人名范围与插值、标签或另一处关联重叠')
-        if field == 'source' and not _words([value]).match(text, a):
-            raise ValueError('不能关联单词的一部分')
-        protected.append((a, b))
+        if a not in gbounds or b not in gbounds:
+            raise ValueError('不能在组合字符或字素簇内部截断')
+        if field == 'source':
+            matched = text[a:b]
+            allowed_sufs = get_allowed_suffixes_for_occurrence(matched, lang)
+            if not allowed_sufs and b < len(text):
+                nxt_sc = char_script(text[b])
+                if nxt_sc in ('Hira', 'Kana'):
+                    allowed_sufs = LANGUAGE_PACKS['ja'].allowed_right_suffixes
+                elif nxt_sc == 'Hang' and is_plugin_enabled('ko'):
+                    allowed_sufs = LANGUAGE_PACKS['ko'].allowed_right_suffixes
+            ok, breason, _suf = check_word_boundaries(
+                text, a, b,
+                protected_spans=protected,
+                grapheme_bounds=gbounds,
+                lang=lang,
+                allow_elision_left=True,
+                allow_arabic_proclitic_left=(base_language(lang) == 'ar'),
+                allowed_right_suffixes=allowed_sufs,
+            )
+            if not ok and breason == 'intraword':
+                m_dom = dominant_script(matched)
+                b_lang = base_language(lang)
+                if b_lang in ('zh', 'ja', 'th') or m_dom in ('Hani', 'Thai', 'Khmr', 'Mymr'):
+                    tok_lang = b_lang if b_lang in ('zh', 'ja', 'th') else (
+                        'th' if m_dom == 'Thai' else ('zh' if m_dom == 'Hani' else b_lang)
+                    )
+                    verdict, _tdet, _tsuf = check_spaceless_token_boundary(
+                        text, a, b, matched, tok_lang,
+                        lexicon=lexicon,
+                        protected_spans=protected,
+                        grapheme_bounds=gbounds,
+                    )
+                    if verdict == 'reliable':
+                        ok = True
+                    elif (verdict == 'uncertain'
+                          and confirmed_uncertain_spans is not None
+                          and (a, b) in confirmed_uncertain_spans):
+                        # H2：允许 AI 或人工显式确认 analyze() 已标出的 spaceless_boundary_uncertain 位置
+                        # （blocked_longer_name 仍严格禁止；未经过审查确认的词内截断仍严格拒绝）
+                        ok = True
+            if not ok:
+                raise ValueError('不能关联单词的一部分')
+        else:
+            if not check_target_span_boundary(
+                text, a, b, protected_spans=protected, grapheme_bounds=gbounds, allow_single_han=True,
+            ):
+                raise ValueError('译文人名范围与词界或字素边界冲突')
+        occupied.append((a, b))
         spans.append((a, b, link['id']))
     for a, b, key in sorted(spans, reverse=True):
         text = text[:a] + f'@@RTN{key}@@' + text[b:]
@@ -188,50 +347,79 @@ def build_templates(row, links, names):
         if (not isinstance(link, dict) or type(link.get('id')) is not int
                 or str(link['id']) not in names.names):
             raise ValueError('角色不存在')
-    src = _replace(row['original'], links, 'source')
-    dst = _replace(row['raw'], links, 'target') if _has_translation(row) else ''
+    lexicon = getattr(names, '_known_name_set', None)
+    eff_lang = row.get('source_lang') or ''
+    if not eff_lang:
+        eff_lang, _ = resolve_effective_language_for_analysis(
+            row['original'],
+            kind=row.get('kind', 'dialogue'),
+            language_config=getattr(names, 'language_config', None),
+            explicit_lang=None,
+            file_path=row.get('file', ''),
+            label=row.get('label', ''),
+            row_key=row.get('key', ''),
+            known_names=lexicon or (),
+        )
+    confirmed_uncertain_spans: set[tuple[int, int]] | None = None
+    unres = row.get('unresolved_spans')
+    if unres:
+        unc = {
+            (int(u['start']), int(u['end']))
+            for u in unres
+            if isinstance(u, dict) and u.get('reason_code') == 'spaceless_boundary_uncertain'
+        }
+        if unc:
+            confirmed_uncertain_spans = unc
+    src = _replace(
+        row['original'], links, 'source',
+        lang=eff_lang,
+        lexicon=lexicon,
+        confirmed_uncertain_spans=confirmed_uncertain_spans,
+    )
+    dst = _replace(row['raw'], links, 'target', lang=eff_lang) if _has_translation(row) else ''
     if dst:
         validate(src, dst)
         names.render(dst)
     return src, dst
 
 
-def rule_links(original, raw, source, target, names):
-    """Reconstruct exact occurrence numbers for deterministic suggestions."""
-    def collect(text, template, values):
-        result, offset, start = [], 0, 0
-        for match in TOKEN.finditer(template):
-            offset += match.start() - start
-            key = match[1]
-            value = next((v for v in sorted(values[key], key=len, reverse=True)
-                          if text.startswith(v, offset)), None)
-            if not value:
-                return []
-            # 使用与 _replace 一致的全文非重叠正则出现序号
-            occ_n = 1
-            for idx, m in enumerate(re.finditer(re.escape(value), text), 1):
-                if m.start() == offset:
-                    occ_n = idx
-                    break
-            else:
-                occ_n = text[:offset].count(value) + 1
-            result.append((key, value, occ_n))
-            offset += len(value)
-            start = match.end()
-        return result
-    left = collect(original, source, {k: [names.names[k]] for k in TOKEN.findall(source)})
-    right = collect(raw, target, names.spellings)
-    out = []
-    for key, value, n in left:
-        entry = dict(id=int(key), source=value, source_n=n, target='', target_n=1)
+def rule_links(original, raw, auto_links, target_spans):
+    """Pair analyzed source spans with actual target matches in per-role order."""
+    if raw and len(auto_links) != len(target_spans):
+        return []
+
+    source_numbers: dict[str, dict[int, int]] = {}
+    target_numbers: dict[str, dict[int, int]] = {}
+
+    def number(text, numbers, value, start):
+        if value not in numbers:
+            numbers[value] = {
+                match.start(): n
+                for n, match in enumerate(re.finditer(re.escape(value), text), 1)
+            }
+        return numbers[value].get(start)
+
+    by_role = defaultdict(list)
+    for start, end, role_id in reversed(target_spans):
+        by_role[int(role_id)].append((start, end))
+    links = []
+    for link in auto_links:
+        if number(original, source_numbers, link['source'], link['start']) != link['source_n']:
+            return []
+        entry = dict(link)
         if raw:
-            pair = next((x for x in right if x[0] == key), None)
-            if not pair:
+            matches = by_role[entry['id']]
+            if not matches:
                 return []
-            right.remove(pair)
-            entry.update(target=pair[1], target_n=pair[2])
-        out.append(entry)
-    return out
+            start, end = matches.pop()
+            value = raw[start:end]
+            target_n = number(raw, target_numbers, value, start)
+            if target_n is None:
+                # A match overlapping an earlier literal occurrence cannot be saved by ordinal.
+                return []
+            entry.update(target=value, target_n=target_n, target_start=start, target_end=end)
+        links.append(entry)
+    return links
 
 
 def binding_parts(text, template, names, rendered=False):
@@ -273,6 +461,17 @@ def binding_parts(text, template, names, rendered=False):
 
 
 def _version(names):
+    lc = getattr(names, 'language_config', None)
+    lc_sig = (
+        lc.mode, lc.project_language, lc.ui_language, lc.engine_ui_language,
+        sorted(lc.file_overrides.items()), sorted(lc.scene_overrides.items()),
+        sorted(lc.row_overrides.items()),
+    ) if lc is not None else None
+    sf_sig = [
+        (sf.get('character_id'), sf.get('lang'), sf.get('surface_form'),
+         sf.get('form_type'), sf.get('auto_link'), sf.get('custom_cn_name'))
+        for sf in (getattr(names, 'surface_forms', None) or ())
+    ]
     return fingerprint([
         names.names,
         names.values,
@@ -281,13 +480,41 @@ def _version(names):
         getattr(names, 'policy_modes', {}),
         getattr(names, 'identity_map', {}),
         sorted(getattr(names, 'distinct_display_names', ())),
-        getattr(names, 'ruleset', 'v2'),
+        getattr(names, 'ruleset', 'v3'),
+        lc_sig,
+        sf_sig,
+        ANALYZER_VERSION,
     ])
 
 
-def _row_policy_signature(row: dict, names) -> str:
-    """与当前行相关的角色、策略、同名映射签名（供提交前并发校验使用）。"""
+def _row_policy_signature(row: dict, names, *, resolved_lang: str | None = None,
+                          empty_sig_cache: dict | None = None) -> str:
+    """与当前行相关的角色、策略、同名映射与源语言签名（供提交前并发校验使用）。"""
     cands = sorted({str(c) for c in (row.get('candidates') or ())})
+    if resolved_lang is not None:
+        row_lang = resolved_lang
+    else:
+        lc = getattr(names, 'language_config', None)
+        row_lang = row.get('source_lang', 'und')
+        if lc is not None:
+            row_lang, _ = lc.resolve(
+                row.get('original', ''),
+                kind=row.get('kind', 'dialogue'),
+                file_path=row.get('file', ''),
+                label=row.get('label', ''),
+                row_key=row.get('key', ''),
+            )
+    ruleset = getattr(names, 'ruleset', 'v3')
+    if not cands:
+        if empty_sig_cache is not None:
+            ck = (ruleset, row_lang)
+            cached = empty_sig_cache.get(ck)
+            if cached is None:
+                cached = fingerprint([[], ruleset, row_lang, [], []])
+                empty_sig_cache[ck] = cached
+            return cached
+        return fingerprint([[], ruleset, row_lang, [], []])
+    distinct_dns = getattr(names, 'distinct_display_names', ())
     rel = [
         (
             k,
@@ -295,27 +522,38 @@ def _row_policy_signature(row: dict, names) -> str:
             names.values.get(k),
             getattr(names, 'policy_modes', {}).get(k, 'auto'),
             getattr(names, 'identity_map', {}).get(k, k),
+            names.names.get(k) in distinct_dns,
         )
         for k in cands
     ]
-    return fingerprint([rel, getattr(names, 'ruleset', 'v2')])
+    sf_rel = sorted(
+        (k, v) for k, v in getattr(names, 'shared_dynamic_spelling_primary', {}).items()
+        if str(v) in cands or any(str(v) == getattr(names, 'identity_map', {}).get(c, c) for c in cands)
+    )
+    alias_rel = sorted(
+        (k[0], k[1], sorted(v)) for k, v in getattr(names, 'confirmed_alias_forms', {}).items()
+        if set(v) & set(cands)
+    )
+    return fingerprint([rel, ruleset, row_lang, sf_rel, alias_rel])
 
 
 def _suggestions(names, rows):
-    """独立人名条目有唯一中文译法时，在同一审查列表中提供补全建议。"""
+    """独立人名条目有唯一有效译法时，在同一审查列表中提供补全建议。"""
     history = defaultdict(set)
     for r in rows:
         n, t = r['original'], r['raw']
-        if (n in names.keys and t and not r['reviewed'] and not r['dst'] and len(t) <= 32
-                and all('\u3400' <= c <= '\u9fff' or c == '·' for c in t)):
+        if (n in getattr(names, '_v3_unique_exact', names.keys) and t and not r['reviewed'] and not r['dst']
+                and not r.get('_decisions')
+                and is_valid_standalone_translation_hint(t)):
             history[n].add(t)
     if not history:
         return names, {}
     proposed, spellings = {}, {}
     chars = []
+    exact_map = getattr(names, '_v3_unique_exact', names.keys)
     for c in names.characters:
         n = c['display_name']
-        if n in history and len(history[n]) == 1 and names.keys[n] == str(c['id']):
+        if n in history and len(history[n]) == 1 and exact_map.get(n) == str(c['id']):
             t = next(iter(history[n]))
             if not c['cn_name'] and not names.targets.get(t):
                 proposed[c['id']] = t
@@ -329,7 +567,9 @@ def _suggestions(names, rows):
         policies=getattr(names, 'policy_modes', None),
         identity_map=getattr(names, 'identity_map', None),
         distinct_display_names=getattr(names, 'distinct_display_names', None),
-        ruleset=getattr(names, 'ruleset', 'v2'),
+        ruleset=getattr(names, 'ruleset', 'v3'),
+        language_config=getattr(names, 'language_config', None),
+        surface_forms=getattr(names, 'surface_forms', None),
     ), proposed
 
 
@@ -339,7 +579,10 @@ def scan(db, include_pending=False, deep=False):
 
 def _auto_and_ambiguous_flags(row: dict, names) -> tuple[bool, bool]:
     """返回 (has_auto_names, has_source_ambiguous)：用于普通词/省略保护与缓存统一校验。"""
-    analysis = names.analyze(row['original'], include_unknown=False, kind=row.get('kind', 'dialogue'))
+    analysis = names.analyze(
+        row['original'], include_unknown=False, kind=row.get('kind', 'dialogue'),
+        file_path=row.get('file', ''), label=row.get('label', ''), row_key=row.get('key', ''),
+    )
     has_auto = bool(analysis['auto_links'])
     has_source_ambiguous = bool(analysis['unresolved_spans'])
     return has_auto, has_source_ambiguous
@@ -355,28 +598,75 @@ def _is_cached_payload_compatible(item: dict, cached_payload: dict, names) -> bo
     st = cached_payload.get('status')
     if st not in ('bind', 'uncertain', 'ordinary', 'omit', 'wrong', 'missing', 'partial'):
         return False
-    cached_algo = cached_payload.get('cache_algo_version') or ''
-    if cached_algo and cached_algo != ALGO_VERSION:
+    # Section 6.2.3：严格校验必需语义缓存字段；缺失或版本不匹配的旧记录绝不覆盖当前行状态（仅留 historical_ai）
+    if cached_payload.get('cache_schema_version') != CACHE_SCHEMA_VERSION:
+        return False
+    if (cached_payload.get('cache_algo_version') or '') != ALGO_VERSION:
+        return False
+    if (cached_payload.get('cache_analyzer_version') or '') != ANALYZER_VERSION:
+        return False
+    if (cached_payload.get('cache_resource_version') or '') != RESOURCE_VERSION:
+        return False
+    cached_prompt = cached_payload.get('cache_prompt_version') or ''
+    if not cached_prompt or cached_prompt != current_prompt_version():
+        return False
+    cached_model = cached_payload.get('cache_model_id')
+    if not isinstance(cached_model, str) or not cached_model:
+        return False
+    if (cached_payload.get('cache_review_stage') or '') not in ('smart', 'deep', 'one'):
+        return False
+    cached_task_type = cached_payload.get('cache_task_type') or ''
+    expected_task_type = item.get('task_type') or ''
+    if not cached_task_type or (expected_task_type and cached_task_type != expected_task_type):
+        return False
+
+    if cached_payload.get('ai_position_signature'):
+        try:
+            if position_signature(item) != cached_payload.get('ai_position_signature'):
+                return False
+            answers = cached_payload.get('ai_position_answers')
+            if answers is None:
+                return st in ('uncertain', 'wrong', 'missing') and not cached_payload.get('links')
+            verified, links, _, complete, _ = _validate_position_answers(
+                item, names, answers=answers, from_cache=True,
+            )
+            return (
+                st == verified and bool(cached_payload.get('occurrence_resolved')) == complete
+                and canonical_links(cached_payload.get('links') or []) == links
+            )
+        except ValueError:
+            return False
+    try:
+        positions, _ = describe_positions(item)
+    except ValueError:
+        return False
+    if positions and any(manual_lock(p) for p in positions.values()):
         return False
 
     has_tr = _has_translation(item)
     fixed_links = item.get('fixed_links') or []
     has_auto, has_source_ambiguous = _auto_and_ambiguous_flags(item, names)
 
-    # P1-1 & P2-2 & P3-2：含确定性人名时绝不允许整句 ordinary；
-    # 未译文本（含纯空白）、含固定链接或混合句绝不允许整句 omit
-    if st == 'ordinary' and (fixed_links or has_auto):
+    # P1-1 & P2-2 & P3-2 & R02：含确定性人名或角色级锁定位置时绝不允许整句 ordinary；
+    # 未译文本（含纯空白）、含固定链接、含角色级锁定位置或混合句绝不允许整句 omit
+    if st == 'ordinary' and (fixed_links or has_auto or item.get('has_locked_role_spans')):
         return False
-    if st == 'omit' and (not has_tr or fixed_links or (has_auto and has_source_ambiguous)):
+    if st == 'omit' and (
+        not has_tr or fixed_links or item.get('has_locked_role_spans')
+        or (has_auto and has_source_ambiguous)
+    ):
         return False
 
     links = cached_payload.get('links') or []
     if st in ('bind', 'partial'):
-        if not links:
-            return False
-        # P1-2：对混合句“待解位置为普通词、保留固定人名”的合法缓存做显式核验
-        if st == 'bind' and cached_payload.get('unresolved_ordinary'):
+        # P1-2 & R02：对混合句“待解逐句位置为普通词、保留固定人名或等待角色策略”的合法缓存做显式核验
+        if cached_payload.get('unresolved_ordinary'):
+            expected_st = 'partial' if item.get('has_locked_role_spans') else 'bind'
+            if st != expected_st:
+                return False
             if not fixed_links:
+                return bool(item.get('has_locked_role_spans')) and not links
+            if not links:
                 return False
             try:
                 build_templates(item, links, names)
@@ -404,12 +694,17 @@ def _is_cached_payload_compatible(item: dict, cached_payload: dict, names) -> bo
             ])
             return norm_cached == norm_fixed
 
-        # 与实时 AI 返回走完全相同的区间、排除位置、必选位置与固定目标校验
+        if not links and not (st == 'partial' and item.get('has_locked_role_spans') and cached_payload.get('ordinary_spans')):
+            return False
+
+        # 与实时 AI 返回走完全相同的区间、排除位置、锁定角色位置、必选位置与固定目标校验
         try:
-            v_status, v_links, _ = _merge_and_validate_ai_links(item, links, names)
+            v_status, v_links, override_reason, _occ_res = _merge_and_validate_ai_links(
+                item, links, names, ordinary_spans=cached_payload.get('ordinary_spans'), legacy=True,
+            )
         except ValueError:
             return False
-        if v_status != st:
+        if override_reason or v_status != st:
             return False
         norm_cached = canonical_links([
             dict(
@@ -427,21 +722,15 @@ def _is_cached_payload_compatible(item: dict, cached_payload: dict, names) -> bo
     return True
 
 
-def _reverse_candidates_outside_protected(raw: str, reverse_pat, names) -> set[str]:
-    """在译文保护区之外执行反向人名译名查找。"""
-    if not raw or not reverse_pat:
+def _reverse_candidates_outside_protected(raw: str, reverse_targets, names=None) -> set[str]:
+    """在译文保护区之外执行 NFC + Unicode 词界安全的反向人名译名查找。"""
+    if not raw or not reverse_targets:
         return set()
-    found: set[str] = set()
-    pos = 0
-    for pm in PROTECTED.finditer(raw):
-        seg = raw[pos:pm.start()]
-        for m in reverse_pat.finditer(seg):
-            found.update(names.targets[m[0]])
-        pos = pm.end()
-    if pos < len(raw):
-        for m in reverse_pat.finditer(raw[pos:]):
-            found.update(names.targets[m[0]])
-    return found
+    if isinstance(reverse_targets, dict):
+        from services.name_matching.target_spellings import TargetSpellingTrie
+
+        reverse_targets = TargetSpellingTrie(reverse_targets)
+    return {cid for _, _, cids in reverse_targets.find(raw) for cid in cids}
 
 
 def _summarize_unresolved_reason(reason_codes: list[str]) -> str:
@@ -454,19 +743,39 @@ def _summarize_unresolved_reason(reason_codes: list[str]) -> str:
 def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
              dismissed_discovery: set[str] | None = None,
              policy_revision: int = 1,
-             include_pending: bool = True):
+             include_pending: bool = True, progress=None):
+    from services.name_matching.target_spellings import TargetSpellingTrie
+
     version = _version(names)
     matcher, proposed = suggestions or (names, {})
     known = set(names.names.values())
-    reverse = _words([v for v in names.targets if len(v) >= 2 and v not in known])
+    reverse_targets: dict[str, list[str]] = {}
+    for v, cids in names.targets.items():
+        if len(v) >= 2 and v not in known:
+            nfc_v = unicodedata.normalize('NFC', v)
+            if nfc_v:
+                reverse_targets.setdefault(nfc_v, []).extend(cids)
+    reverse_trie = TargetSpellingTrie(reverse_targets)
     dismissed = {w.casefold() for w in (dismissed_discovery or ())}
     speaker_only_ui = getattr(names, 'speaker_only_display_names', {})
+    empty_pol_sig_cache: dict = {}
     result = []
 
     for i, r in enumerate(rows):
+        if progress and i % 512 == 0:
+            progress(i, len(rows))
+        if i and (i & 2047) == 0:
+            # 周期性让出 GIL 与线程时间片，防止 12 万行冷扫描饿死 FastAPI 事件循环与其他接口
+            time.sleep(0.002)
         original, raw = r['original'], r['raw'] or ''
         has_tr = _has_translation(r)
-        analysis = names.analyze(original, include_unknown=True, kind=r['kind'])
+        key = f"{r['kind']}-{r['id']}"
+        analysis = names.analyze(
+            original, include_unknown=True, kind=r['kind'],
+            file_path=r.get('file', ''), label=r.get('label', ''), row_key=key,
+        )
+        eff_lang = analysis.get('lang', 'und')
+        lang_source = analysis.get('lang_source', 'und')
         active_occs = [o for o in analysis['occurrences'] if o['decision'] != 'excluded']
         excluded_spans = analysis['excluded_spans']
         unresolved_spans = list(analysis['unresolved_spans'])
@@ -475,8 +784,8 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
         candidates: set[str] = set()
         for o in active_occs:
             candidates.update(o['effective_candidates'])
-        if reverse and has_tr:
-            candidates.update(_reverse_candidates_outside_protected(raw, reverse, names))
+        if reverse_trie and has_tr:
+            candidates.update(_reverse_candidates_outside_protected(raw, reverse_trie))
 
         # 独立 UI 字符串若精确等于 speaker_only 角色显示名（且未触发身份冲突），需按 UI 单独复核
         has_ui_conflict = any(o.get('reason_code') == 'ui_identity_conflict' for o in unresolved_spans)
@@ -487,37 +796,30 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             ui_speaker_ids = list(speaker_only_ui[original.strip()])
             candidates.update(ui_speaker_ids)
 
-        discovery_refs = [
-            u['text'] for u in analysis['unknown_spans']
-            if u['text'].casefold() not in dismissed
-        ]
+        unknown_spans = normalize_unknown_spans(
+            original, analysis.get('unknown_spans'), dismissed=dismissed,
+        )
+        discovery_refs = [u['text'] for u in unknown_spans]
 
-        if not (deep or candidates or r['dst'] or r['reviewed'] or discovery_refs):
+        if not (deep or candidates or r['dst'] or r['reviewed'] or discovery_refs or r.get('_decisions')):
             continue
 
-        key = f"{r['kind']}-{r['id']}"
         context = (
             contexts[key] if contexts is not None else [
                 item['original'] for item in rows[max(i - 1, 0):i + 2]
                 if item is not r and item['kind'] == r['kind']
                 and item['file'] == r['file'] and item['label'] == r['label']
+                and (item.get('tl_language', '') == r.get('tl_language', ''))
             ]
         )
         sig = fingerprint([version, r, context])
         source = analysis['source_template']
-        target = matcher.bind(source, raw) if (source and has_tr) else ''
-
-        # 确定性固定链接（混合句中已明确可绑定的位置，如 Alice）
-        fixed_links: list[dict] = []
-        if source:
-            if not has_tr:
-                fixed_links = [
-                    dict(id=l['id'], source=l['source'], source_n=l['source_n'],
-                         target='', target_n=1)
-                    for l in analysis['auto_links']
-                ]
-            elif target:
-                fixed_links = rule_links(original, raw, source, target, matcher)
+        _, target_spans = matcher.bind_with_spans(source, raw) if source and has_tr else ('', [])
+        fixed_links = (
+            rule_links(original, raw if has_tr else '', analysis['auto_links'], target_spans)
+            if source else []
+        )
+        target = bool(has_tr and fixed_links)
 
         links: list[dict] = []
         reason_codes: list[str] = []
@@ -526,10 +828,10 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
         if excluded_spans and not hits and not candidates:
             if all(e['reason_code'] == 'speaker_only' for e in excluded_spans):
                 reason_codes.append('speaker_only_excluded')
-                reason = '仅含已设为说话人专用的角色词，已排除'
+                reason = '该名称已设置为正文不关联'
             else:
                 reason_codes.append('ordinary_word_excluded')
-                reason = '仅含英文普通词语法用法，已按规则排除'
+                reason = '仅含普通词语法用法，已按规则排除'
 
         if discovery_refs:
             reason_codes.append('unknown_proper_noun')
@@ -539,7 +841,7 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
         if ui_speaker_ids:
             status = 'uncertain'
             reason_codes.append('ui_speaker_label')
-            reason = '独立 UI 文本与仅说话人角色同名，请单独核对'
+            reason = '界面文字与已排除正文关联的角色同名，请单独核对'
         elif candidates and not hits:
             status = 'uncertain'
             reason_codes.append('reverse_only')
@@ -556,11 +858,15 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
                 status = 'uncertain'
                 reason_codes.append('target_mismatch')
                 reason = '译名缺失、写法不同、重名或出现次数不一致'
+            elif not fixed_links:
+                status = 'uncertain'
+                reason_codes.append('invalid_binding')
+                reason = '原文位置无法自动关联，请手动核对'
             else:
                 status = 'rule'
                 reason_codes.append('exact_unique')
                 reason = '原文与已知人名匹配'
-                links = rule_links(original, raw if has_tr else '', source, target, matcher)
+                links = [dict(link) for link in fixed_links]
 
         # P1-2：若译文存在但自动命中的角色无法自动对齐译文，在 status 判定之后把这些自动位置也补入
         # unresolved_spans（标为 target_mismatch），保证 AI 提示和校验都不会漏掉它们。
@@ -595,8 +901,9 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
 
         # 注意：P1 不再因 discovery_refs（未知专名）将有效的 rule / linked 降级为 partial！
 
+        src_dst_combined = (r['src'] or '') + (r['dst'] or '')
         invalid_binding = bool(
-            set(TOKEN.findall((r['src'] or '') + (r['dst'] or ''))) - names.names.keys()
+            src_dst_combined and (set(TOKEN.findall(src_dst_combined)) - names.names.keys())
         )
         if invalid_binding:
             status = 'uncertain'
@@ -612,6 +919,42 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             fixed_links = []
 
         reason_codes = list(dict.fromkeys(reason_codes))
+        # 片段级拆分：区分角色级锁定片段（留给角色策略组）与逐句待回答片段（仅这部分允许 AI 回答）
+        role_unresolved_spans = [
+            u for u in unresolved_spans if u.get('reason_code') in ROLE_LEVEL_REASON_CODES
+        ]
+        occurrence_unresolved_spans = [
+            u for u in unresolved_spans if u.get('reason_code') not in ROLE_LEVEL_REASON_CODES
+        ]
+        # 依赖检测（Section 6.1）：若角色级未决片段的候选集合（或其译名）与逐句未决片段重叠，
+        # 说明角色级决定会直接改变逐句片段的候选或译名对齐，须先完成角色级决策，不提前发送不稳定逐句问题。
+        role_blocks_occurrence = False
+        if role_unresolved_spans and occurrence_unresolved_spans:
+            role_cand_ids = {
+                int(cid)
+                for u in role_unresolved_spans
+                for cid in (u.get('effective_candidates') or ())
+            }
+            occ_cand_ids = {
+                int(cid)
+                for u in occurrence_unresolved_spans
+                for cid in (u.get('effective_candidates') or ())
+            }
+            if role_cand_ids & occ_cand_ids:
+                role_blocks_occurrence = True
+            elif has_tr:
+                role_vals = {
+                    (names.values.get(str(cid)) or '').strip()
+                    for cid in role_cand_ids
+                    if (names.values.get(str(cid)) or '').strip()
+                }
+                occ_vals = {
+                    (names.values.get(str(cid)) or '').strip()
+                    for cid in occ_cand_ids
+                    if (names.values.get(str(cid)) or '').strip()
+                }
+                if role_vals & occ_vals:
+                    role_blocks_occurrence = True
         # 计算结构化 action_scope（role / occurrence / discovery / none）
         if status in ('approved', 'ignored', 'rule', 'linked'):
             action_scope = 'none'
@@ -619,12 +962,25 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             action_scope = 'discovery' if discovery_refs else 'none'
         elif invalid_binding:
             action_scope = 'occurrence'
+        elif role_blocks_occurrence:
+            action_scope = 'role'
         else:
             non_disc_codes = {rc for rc in reason_codes if rc != 'unknown_proper_noun'}
             if non_disc_codes and non_disc_codes <= ROLE_LEVEL_REASON_CODES:
                 action_scope = 'role'
             else:
                 action_scope = 'occurrence'
+
+        if role_blocks_occurrence:
+            task_type = 'role'
+        elif occurrence_unresolved_spans and (fixed_links or role_unresolved_spans or excluded_spans):
+            task_type = 'fragment'
+        elif occurrence_unresolved_spans:
+            task_type = 'occurrence'
+        elif role_unresolved_spans:
+            task_type = 'role'
+        else:
+            task_type = 'row'
 
         item = dict(
             key=key,
@@ -633,6 +989,11 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             file=r['file'],
             line=r['line'],
             label=r.get('label', ''),
+            tl_language=r.get('tl_language', ''),
+            tl_identifier=r.get('tl_identifier', ''),
+            tl_seq=int(r.get('tl_seq', 0) or 0),
+            source_lang=eff_lang,
+            lang_source=lang_source,
             original=original,
             raw=raw,
             is_translated=has_tr,
@@ -643,17 +1004,24 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             bound=list(dict.fromkeys(map(
                 int,
                 TOKEN.findall(r['dst'] or (r['src'] if r['reviewed'] > 0 and not has_tr else '')),
-            ))),
+            ))) if (r['dst'] or (r['reviewed'] > 0 and not has_tr and r['src'])) else [],
             candidates=sorted(map(int, candidates)),
             hits=hits,
             status=status,
             reason=reason,
             reason_codes=reason_codes,
             action_scope=action_scope,
+            task_type=task_type,
             unresolved_spans=unresolved_spans,
+            occurrence_unresolved_spans=occurrence_unresolved_spans,
+            role_unresolved_spans=role_unresolved_spans,
+            role_blocks_occurrence=role_blocks_occurrence,
+            pending_fragment_count=0 if role_blocks_occurrence else len(occurrence_unresolved_spans),
+            has_locked_role_spans=bool(role_unresolved_spans and occurrence_unresolved_spans),
             excluded_spans=excluded_spans,
             fixed_links=fixed_links,
             discovery_refs=discovery_refs,
+            unknown_spans=unknown_spans,
             policy_revision=policy_revision,
             links=links,
             linked=bool(r['dst']),
@@ -662,33 +1030,86 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             _src_template=r.get('src') or '',
             _dst_template=r.get('dst') or '',
             _include_pending=include_pending,
+            _decision_sig=fingerprint(r['_decisions']) if r.get('_decisions') else '',
         )
 
-        # AI 缓存键仅与本行有效角色、位置、原译文、上下文、说话人和规则集相关（不拼全局 revision）
+        # 语义缓存键（Section 6.2）：仅绑定本行有效语言、候选身份/策略/表面形式、上下文、说话人、
+        # 目标层、保护区、任务片段与分析器/资源版本，绝不纳入全局 generation 或无关角色变化！
+        id_map = getattr(names, 'identity_map', {})
+        distinct_dns = getattr(names, 'distinct_display_names', ())
+        pol_modes = getattr(names, 'policy_modes', {})
+        cand_strs = sorted(candidates)
+        cand_eff_set = set(cand_strs) | {id_map.get(k, k) for k in cand_strs}
         rel_roles = [
-            (k, names.names.get(k), names.values.get(k), getattr(names, 'policy_modes', {}).get(k, 'auto'))
-            for k in sorted(candidates)
+            (
+                k,
+                names.names.get(k),
+                names.values.get(k),
+                pol_modes.get(k, 'auto'),
+                id_map.get(k, k),
+                names.names.get(k) in distinct_dns,
+            )
+            for k in cand_strs
         ]
+        rel_surface_forms = sorted(
+            (
+                str(sf.get('character_id', '')),
+                str(sf.get('lang') or 'und'),
+                str(sf.get('surface_form') or ''),
+                str(sf.get('form_type') or ''),
+                int(bool(sf.get('auto_link', 0))),
+                str(sf.get('custom_cn_name') or ''),
+            )
+            for sf in (getattr(names, 'surface_forms', None) or ())
+            if str(sf.get('character_id', '')) in cand_eff_set
+        )
         span_sig = [
-            (o['start'], o['end'], o['text'], o['source_n'], o['decision'], o['effective_candidates'])
+            (o['start'], o['end'], o['text'], o['source_n'], o['decision'],
+             o.get('reason_code', ''), o['effective_candidates'], o.get('suffix', ''), o.get('script', ''))
             for o in active_occs
         ]
+        excl_sig = [
+            (e['start'], e['end'], e['text'], e['source_n'], e.get('reason_code', ''))
+            for e in excluded_spans
+        ]
+        task_sig = [
+            task_type,
+            [(fl['id'], fl['source'], fl['source_n'], fl.get('target', ''), fl.get('target_n', 1)) for fl in fixed_links],
+            [(u['start'], u['end'], u['text'], u['source_n'], u.get('reason_code', ''), u.get('effective_candidates', []))
+             for u in occurrence_unresolved_spans],
+            [(u['start'], u['end'], u['text'], u['source_n'], u.get('reason_code', ''))
+             for u in role_unresolved_spans],
+        ]
         ai_key = fingerprint([
-            r['kind'], r['file'], r['label'], r['speaker'], original, raw,
-            context, hits, status, item['bound'], rel_roles,
-            span_sig, getattr(names, 'ruleset', 'v2'),
+            CACHE_SCHEMA_VERSION,
+            r['kind'], r['file'], r['label'], r['speaker'], original, raw, has_tr,
+            context, hits, status, item['bound'], rel_roles, rel_surface_forms,
+            span_sig, excl_sig, task_sig, r.get('_decisions'),
+            getattr(names, 'ruleset', 'v3'),
+            eff_lang, r.get('tl_language', ''), analysis.get('protected_spans', []),
+            ANALYZER_VERSION, RESOURCE_VERSION, active_plugin_signature(),
         ])
         item['invalid_binding'] = invalid_binding or (status == 'uncertain' and bool(r['dst']))
+        project(item, analysis, r, names)
         item['ai_key'] = ai_key
-        item['_policy_sig'] = _row_policy_signature(item, names)
+        item['_policy_sig'] = _row_policy_signature(
+            item, names, resolved_lang=eff_lang, empty_sig_cache=empty_pol_sig_cache,
+        )
         item['smart_candidate'] = needs_ai(item, False)
 
-        if (ai_key in cache or sig in cache) and (not r['reviewed'] or status == 'uncertain'):
+        # A selection may contain only one of several semantically identical rows.
+        local_key = f"{ai_key}:{item['key']}"
+        if (local_key in cache or ai_key in cache or sig in cache) and (not r['reviewed'] or status == 'uncertain'):
+            raw_cached = cache.get(local_key, cache.get(ai_key))
+            from_legacy_sig = False
+            if raw_cached is None and sig in cache:
+                raw_cached = cache[sig]
+                from_legacy_sig = True
             try:
-                cached_payload = json.loads(cache.get(ai_key) or cache[sig])
+                cached_payload = json.loads(raw_cached)
             except (TypeError, ValueError):
                 cached_payload = None
-            if cached_payload and _is_cached_payload_compatible(item, cached_payload, names):
+            if cached_payload and not from_legacy_sig and _is_cached_payload_compatible(item, cached_payload, names):
                 cached_payload.setdefault('cache_tier', 'legacy')
                 item.update(cached_payload)
             elif cached_payload:
@@ -707,6 +1128,9 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
                 item.update(status='uncertain', reason=str(exc), links=[], proposed={}, invalid_binding=True)
         if item['status'] == 'rule' and item['links']:
             item['batch_key'] = fingerprint([sig, item['links'], item['proposed']])
+        # 深度审查缓存可能把原本无需操作的行改为低置信、待人工判断。
+        if item['action_scope'] in ('none', 'discovery') and group(item) == 'check':
+            item['action_scope'] = 'occurrence'
         if r['dst'] or r['reviewed'] > 0:
             item['source_parts'] = binding_parts(original, r['src'], names)
             item['target_parts'] = binding_parts(before, r['dst'], names, rendered=True)
@@ -773,9 +1197,18 @@ def evaluate_name_review_row(
     if _is_ai_forbidden_conflict(row):
         return False, 'manual', False
 
+    try:
+        positions, questions = describe_positions(row)
+    except ValueError:
+        return False, 'manual', False
+    if not questions and positions and any(manual_lock(p) for p in positions.values()):
+        return False, 'manual', False
+
     if mode == 'smart':
         # 先判断是否允许智能送审，再评估缓存复用；旧低置信缓存绝不把已排除项拉回队列
-        if not row.get('smart_candidate'):
+        if not row.get('smart_candidate') and not (
+            questions and row.get('action_scope') not in ('role', 'discovery')
+        ):
             scope = row.get('action_scope')
             if scope == 'discovery':
                 return False, 'discovery_only', False
@@ -785,12 +1218,17 @@ def evaluate_name_review_row(
 
     reusable = is_cache_reusable(
         row, policy=policy, mode=mode, model_id=model_id, prompt_ver=prompt_ver,
+        expected_task_type=row.get('task_type', ''),
     )
+    signature = row.get('ai_position_signature')
+    if signature:
+        reusable = reusable and signature == position_signature(row)
     uncertain_reusable = False
     has_ai = row.get('confidence') != 'rule'
     if has_ai and row.get('status') == 'uncertain' and not reusable and policy == 'skip_high':
-        if is_cache_reusable(
+        if (not signature or signature == position_signature(row)) and is_cache_reusable(
             row, policy='skip_all', mode=mode, model_id=model_id, prompt_ver=prompt_ver,
+            expected_task_type=row.get('task_type', ''),
         ):
             uncertain_reusable = True
 
@@ -847,11 +1285,14 @@ def build_discovery_summary(rows, *, search: str = '', kind: str = '') -> dict:
                     entry['samples'].append({
                         'key': r['key'],
                         'kind': r['kind'],
-                        'original': r['original'][:180],
+                        'original': r['original'],
                         'raw': (r.get('raw') or '')[:180],
                         'speaker': r.get('speaker') or '',
                         'file': r.get('file') or '',
                         'line': r.get('line') or 0,
+                        'spans': serialize_discovery_spans(
+                            r['original'], r.get('unknown_spans'), norm=norm,
+                        ),
                     })
 
     items = []
@@ -880,53 +1321,337 @@ def build_discovery_summary(rows, *, search: str = '', kind: str = '') -> dict:
     }
 
 
-def _strip_private(row: dict) -> dict:
-    return {k: v for k, v in row.items() if not k.startswith('_')}
+def _is_proper_short_form(spelling: str, full_name: str) -> bool:
+    """判断 spelling 是否为 full_name 的真短称/词元子序列（如 Archival ⊂ Archival Prestor、
+    Jean-Luc ⊂ Jean-Luc Picard、Mary Ann ⊂ Mary Ann Smith）。"""
+    sp = unicodedata.normalize('NFC', (spelling or '').strip()).casefold()
+    fn = unicodedata.normalize('NFC', (full_name or '').strip()).casefold()
+    if not sp or not fn or sp == fn or len(sp) >= len(fn):
+        return False
+    if fn.startswith(sp + ' ') or fn.endswith(' ' + sp) or (' ' + sp + ' ') in fn:
+        return True
+    fn_tokens = [t for t in re.split(r"[\s\-_'’·]+", fn) if t]
+    sp_tokens = [t for t in re.split(r"[\s\-_'’·]+", sp) if t]
+    if not sp_tokens or len(sp_tokens) >= len(fn_tokens):
+        return False
+    k = len(sp_tokens)
+    return any(fn_tokens[i:i + k] == sp_tokens for i in range(len(fn_tokens) - k + 1))
 
 
-def page(db, request, *, batch=False, review_scope=False):
+def build_short_name_diagnostics(
+    rows,
+    names,
+    *,
+    search: str = '',
+    source_lang: str = '',
+) -> dict:
+    """G1 只读短称/全名冲突诊断（Section 5.5 & 7.1）。
+
+    严格只读：仅展示拼写、候选身份冲突、动态来源、风险标记与多场景样例，
+    绝不生成新标记（@@RTNF），绝不执行短称批量绑定。
+    """
+    q = (search or '').strip().casefold()
+    lang_filter = (source_lang or '').strip().lower()
+    char_by_id = getattr(names, 'char_by_id', {}) if names is not None else {}
+
+    groups: dict[tuple, dict] = {}
+
+    for r in (rows or ()):
+        if r.get('status') in ('approved', 'ignored'):
+            continue
+        r_lang = (r.get('source_lang') or 'und').lower()
+        if lang_filter and r_lang != lang_filter:
+            continue
+        unres = r.get('unresolved_spans') or ()
+        if not unres:
+            continue
+        for u in unres:
+            rc = u.get('reason_code') or ''
+            spelling = (u.get('text') or '').strip()
+            if not spelling:
+                continue
+            eff_ids = sorted({int(x) for x in (u.get('effective_candidates') or ())})
+            if not eff_ids:
+                continue
+
+            # 判定是否属于短称诊断范围：
+            # 1) 显式 short_full_name_conflict
+            # 2) alias_match / short_name / name_collision 且该拼写为某候选全名的真短称
+            short_of_ids = [
+                cid for cid in eff_ids
+                if _is_proper_short_form(spelling, (char_by_id.get(str(cid), {}).get('display_name') or ''))
+            ]
+            exact_full_ids = [
+                cid for cid in eff_ids
+                if unicodedata.normalize('NFC', (char_by_id.get(str(cid), {}).get('display_name') or '').strip()).casefold()
+                == unicodedata.normalize('NFC', spelling).casefold()
+            ]
+            if rc == 'short_full_name_conflict':
+                if exact_full_ids and short_of_ids:
+                    conflict_kind = 'cross_character_short_conflict'
+                else:
+                    conflict_kind = 'short_full_name_conflict'
+            elif rc in ('alias_match', 'short_name', 'name_collision') and short_of_ids:
+                if exact_full_ids or (rc == 'name_collision' and len(eff_ids) > 1):
+                    conflict_kind = 'cross_character_short_conflict'
+                else:
+                    conflict_kind = 'short_alias_conflict'
+            else:
+                continue
+
+            dyn_vars = tuple(sorted({
+                (char_by_id.get(str(cid), {}).get('dynamic_source_var') or '').strip()
+                for cid in eff_ids
+                if (char_by_id.get(str(cid), {}).get('dynamic_source_var') or '').strip()
+            }))
+            norm_spelling = unicodedata.normalize('NFC', spelling).casefold()
+            g_tuple = (conflict_kind, r_lang, norm_spelling, tuple(eff_ids), dyn_vars)
+            entry = groups.get(g_tuple)
+            if entry is None:
+                cands_info = []
+                for cid in eff_ids:
+                    ch = char_by_id.get(str(cid), {})
+                    cands_info.append({
+                        'id': cid,
+                        'variable': ch.get('variable') or '',
+                        'display_name': (ch.get('display_name') or '').strip(),
+                        'cn_name': ch.get('cn_name') or '',
+                        'is_dynamic': bool(ch.get('is_dynamic')),
+                        'dynamic_source_var': (ch.get('dynamic_source_var') or '').strip(),
+                        'is_short_of_display_name': cid in short_of_ids,
+                    })
+                risk_flags = []
+                if short_of_ids:
+                    risk_flags.append('would_expand_short_to_full')
+                if len(eff_ids) > 1:
+                    risk_flags.append('multi_character_identity_conflict')
+                if dyn_vars:
+                    risk_flags.append('dynamic_shared_var')
+                if any(
+                    bool(char_by_id.get(str(cid), {}).get('has_player_input'))
+                    or str(char_by_id.get(str(cid), {}).get('player_input_state') or '').lower() == 'true'
+                    for cid in eff_ids
+                ):
+                    risk_flags.append('player_input_dynamic')
+                entry = {
+                    'group_key': fingerprint(list(g_tuple))[:16],
+                    'conflict_kind': conflict_kind,
+                    'source_lang': r_lang,
+                    'spellings': Counter(),
+                    'candidates': cands_info,
+                    'dynamic_source_vars': list(dyn_vars),
+                    'risk_flags': risk_flags,
+                    'occurrence_count': 0,
+                    'row_keys_set': set(),
+                    'row_keys': [],
+                    'scenes': set(),
+                    'files': set(),
+                    'speakers': Counter(),
+                    'samples': [],
+                    '_sample_scenes': set(),
+                }
+                groups[g_tuple] = entry
+
+            entry['spellings'][spelling] += 1
+            entry['occurrence_count'] += 1
+            rk = r['key']
+            if rk not in entry['row_keys_set']:
+                entry['row_keys_set'].add(rk)
+                entry['row_keys'].append(rk)
+                scene_key = (r.get('file') or '', r.get('label') or '')
+                entry['scenes'].add(scene_key)
+                if r.get('file'):
+                    entry['files'].add(r['file'])
+                if r.get('speaker'):
+                    entry['speakers'][r['speaker']] += 1
+                if len(entry['samples']) < 3 and (
+                    scene_key not in entry['_sample_scenes'] or not entry['samples']
+                ):
+                    entry['_sample_scenes'].add(scene_key)
+                    entry['samples'].append({
+                        'key': rk,
+                        'kind': r.get('kind', 'dialogue'),
+                        'file': r.get('file') or '',
+                        'line': int(r.get('line') or 0),
+                        'speaker': r.get('speaker') or '',
+                        'original': (r.get('original') or '')[:180],
+                        'raw': (r.get('raw') or '')[:180],
+                        'source_n': _safe_pos_int(u.get('source_n'), 1),
+                    })
+
+    items = []
+    filtered_row_keys: set[str] = set()
+    filtered_occurrences = 0
+    by_conflict_kind: Counter = Counter()
+    for entry in groups.values():
+        variants = [w for w, _ in entry['spellings'].most_common()]
+        canonical_spelling = variants[0]
+        if q:
+            hit_spelling = any(q in v.casefold() for v in variants)
+            hit_cand = any(
+                q in (c['display_name'] or '').casefold() or q in (c['variable'] or '').casefold()
+                for c in entry['candidates']
+            )
+            if not (hit_spelling or hit_cand):
+                continue
+        filtered_row_keys.update(entry['row_keys_set'])
+        filtered_occurrences += entry['occurrence_count']
+        by_conflict_kind[entry['conflict_kind']] += entry['occurrence_count']
+        items.append({
+            'group_key': entry['group_key'],
+            'spelling': canonical_spelling,
+            'variants': variants,
+            'source_lang': entry['source_lang'],
+            'conflict_kind': entry['conflict_kind'],
+            'candidates': entry['candidates'],
+            'dynamic_source_vars': entry['dynamic_source_vars'],
+            'risk_flags': entry['risk_flags'],
+            'row_count': len(entry['row_keys']),
+            'occurrence_count': entry['occurrence_count'],
+            'distinct_scenes': len(entry['scenes']),
+            'distinct_files': len(entry['files']),
+            'speakers': dict(entry['speakers'].most_common(8)),
+            'allowed_actions': ['inspect_rows', 'manual_per_row'],
+            'mode': 'diagnostic_only',
+            'samples': entry['samples'],
+            'row_keys': entry['row_keys'],
+        })
+
+    items.sort(key=lambda x: (-x['row_count'], -x['occurrence_count'], x['spelling']))
+    return {
+        'mode': 'diagnostic_only',
+        'group_count': len(items),
+        'row_count': len(filtered_row_keys),
+        'occurrence_count': filtered_occurrences,
+        'by_conflict_kind': dict(by_conflict_kind),
+        'items': items,
+    }
+
+
+def compute_mutually_exclusive_buckets(rows) -> dict[str, int]:
+    """按固定互斥优先级统计行分布（所有桶之和严格等于当前过滤范围行数）。
+
+    顺序：人工已定 → 阻断冲突 → 存在逐句歧义 → 仅角色级 → 仅发现 → 规则完成 → 无命中。
+    """
+    buckets = {
+        'manual': 0,
+        'conflict': 0,
+        'occurrence': 0,
+        'role_only': 0,
+        'discovery_only': 0,
+        'rule_done': 0,
+        'no_hit': 0,
+    }
+    for r in rows:
+        st = r.get('status')
+        g = group(r)
+        if st in ('approved', 'ignored'):
+            buckets['manual'] += 1
+        elif g == 'conflict':
+            buckets['conflict'] += 1
+        elif g == 'check' and r.get('action_scope') == 'occurrence':
+            buckets['occurrence'] += 1
+        elif g == 'check' and r.get('action_scope') == 'role':
+            buckets['role_only'] += 1
+        elif r.get('action_scope') == 'discovery' or (st == 'unknown' and bool(r.get('discovery_refs'))):
+            buckets['discovery_only'] += 1
+        elif (st in ('rule', 'linked') or g in ('ready', 'ignore')
+              or bool(r.get('excluded_spans'))):
+            buckets['rule_done'] += 1
+        else:
+            buckets['no_hit'] += 1
+    return buckets
+
+
+def _strip_private(row: dict, *, names=None) -> dict:
+    visible = {k: v for k, v in row.items() if not k.startswith('_')}
+    if row.get('positions') is not None:
+        visible['positions'] = [
+            dict(p, candidates=list(p.get('candidates') or ()))
+            for p in row['positions']
+        ]
+        if visible['positions'] and row.get('confidence') != 'rule':
+            present_suggestions(visible)
+        visible['positions'] = enrich_positions_for_display(
+            row, visible['positions'], names=names,
+        )
+    if row.get('unknown_spans') is not None:
+        visible['unknown_spans'] = serialize_discovery_spans(
+            row.get('original') or '', row.get('unknown_spans'),
+        )
+    return visible
+
+
+def page(db, request, *, batch=False, review_scope=False, processed_names=None):
     """只把当前页传给界面。跨页批量确认在服务端按相同条件重取并校验。"""
     index = db.review_index(request.pending, request.deep, getattr(request, 'rescan', False))
     q = request.search.strip().casefold()
     reason_filter = (getattr(request, 'reason_code', '') or '').strip()
     scope_filter = (getattr(request, 'action_scope', '') or '').strip()
+    lang_filter = (getattr(request, 'source_lang', '') or '').strip().lower()
+    layer_filter = (getattr(request, 'tl_language', '') or '').strip()
     roles = set()
     if q:
         for c in db.get_characters():
             if any(q in (c.get(k) or '').casefold() for k in ('display_name', 'variable', 'cn_name')):
                 roles.add(c['id'])
-    groups = {'ready': [], 'check': [], 'conflict': [], 'ignore': [], 'more': [], 'done': []}
     keys = getattr(request, 'result_keys', None)
-    if keys is not None:
-        keys = set(keys)
-    ai_count = smart_count = 0
-    reason_counts = Counter()
-    policy_revision = 1
-    for r in index.values():
-        policy_revision = r.get('policy_revision', policy_revision)
-        if keys is not None and r['key'] not in keys:
-            continue
-        if needs_ai(r, request.deep):
-            ai_count += 1
-        if needs_ai(r, False):
-            smart_count += 1
-        for rc in r.get('reason_codes') or ():
-            reason_counts[rc] += 1
-        if request.kind and r['kind'] != request.kind:
-            continue
-        if request.confidence and r['confidence'] != request.confidence:
-            continue
-        if request.status and r['status'] != request.status:
-            continue
-        if reason_filter and reason_filter not in (r.get('reason_codes') or ()):
-            continue
-        if scope_filter and r.get('action_scope') != scope_filter:
-            continue
-        if q and roles.isdisjoint(r['candidates']) and roles.isdisjoint(r['bound']) and not any(
-                q in (r.get(k) or '').casefold() for k in ('original', 'before', 'file', 'raw', 'reason', 'speaker')):
-            continue
-        groups[group(r)].append(r)
+    cache_key = (q, request.kind, request.confidence, request.status, reason_filter,
+                 scope_filter, lang_filter, layer_filter, frozenset(roles))
+    cache = getattr(db, '_review_page_cache', None)
+    if keys is None and cache and cache[0] is index and cache[1] == cache_key:
+        groups, ai_count, smart_count, reason_counts, policy_revision, buckets, summaries = cache[2]
+    else:
+        groups = {'ready': [], 'check': [], 'conflict': [], 'ignore': [], 'more': [], 'done': []}
+        summaries = {}
+        if keys is not None:
+            keys = set(keys)
+        ai_count = smart_count = 0
+        reason_counts = Counter()
+        policy_revision = 1
+        for r in index.values():
+            policy_revision = r.get('policy_revision', policy_revision)
+            if keys is not None and r['key'] not in keys:
+                continue
+            if request.kind and r['kind'] != request.kind:
+                continue
+            if request.confidence and r['confidence'] != request.confidence:
+                continue
+            if request.status and r['status'] != request.status:
+                continue
+            if reason_filter and reason_filter not in (r.get('reason_codes') or ()):
+                continue
+            if scope_filter and r.get('action_scope') != scope_filter:
+                continue
+            if lang_filter and (r.get('source_lang') or 'und').lower() != lang_filter:
+                continue
+            if layer_filter and (r.get('tl_language') or '') != layer_filter:
+                continue
+            if q and roles.isdisjoint(r['candidates']) and roles.isdisjoint(r['bound']) and not any(
+                    q in (r.get(k) or '').casefold() for k in ('original', 'before', 'file', 'raw', 'reason', 'speaker')):
+                continue
+            groups[group(r)].append(r)
+            if needs_ai(r, request.deep):
+                ai_count += 1
+            if needs_ai(r, False):
+                smart_count += 1
+            for rc in r.get('reason_codes') or ():
+                reason_counts[rc] += 1
+        filtered_rows = [r for grp in groups.values() for r in grp]
+        buckets = compute_mutually_exclusive_buckets(filtered_rows)
+        # 统计保留整份筛选范围，逐句列表、全选和筛选送审共用同一子集。
+        # 显式查看角色策略影响行时仍可单独分页。
+        if scope_filter != 'role':
+            groups['check'] = [r for r in groups['check'] if r.get('action_scope') == 'occurrence']
+        if keys is None and hasattr(db, '_review_index'):
+            db._review_page_cache = (index, cache_key, (groups, ai_count, smart_count,
+                                                        reason_counts, policy_revision, buckets, summaries))
+    occurrence_check = buckets['occurrence']
+    role_check = buckets['role_only']
     counts = {k: len(v) for k, v in groups.items()}
+    # 名称与逐句处理共用分页，但名称不参与文本批量操作、AI 范围或关联摘要。
+    if processed_names and not (batch or review_scope):
+        counts['done'] += len(processed_names)
     tab = request.tab or next((k for k in groups if counts[k]), 'ready')
     matches = groups[tab]
     if review_scope:
@@ -935,31 +1660,56 @@ def page(db, request, *, batch=False, review_scope=False):
         if tab != 'ready':
             raise ValueError('仅可批量确认可关联项')
         return matches
-    offset = min((request.page - 1) * request.size, max(0, (len(matches) - 1) // request.size * request.size))
+    records = processed_names if tab == 'done' and processed_names else []
+    total = counts[tab]
+    offset = min((request.page - 1) * request.size, max(0, (total - 1) // request.size * request.size))
+    visible = [dict(key='discovery:' + action['norm_word'], discovery=action,
+                    original=action['word'], status='discovery', kind='discovery')
+               for action in records[offset:offset + request.size]]
+    start = max(0, offset - len(records))
+    names = db.name_templates() if hasattr(db, 'name_templates') else None
+    visible.extend(
+        _strip_private(r, names=names)
+        for r in matches[start:start + request.size - len(visible)]
+    )
     chosen = []
     if getattr(request, 'selection', False):
         chosen = [{k: r[k] for k in ('key', 'fingerprint', 'links', 'proposed', 'linked', 'status')} for r in matches]
+    digest, proposed = '', {}
+    if tab == 'ready':
+        summary = summaries.get('ready')
+        if summary is None:
+            # 摘要只依赖筛选后的有序行，与页码和选择状态无关。
+            digest = batch_digest(matches, proposed=proposed)
+            summaries['ready'] = summary = (digest, proposed)
+        digest, proposed = summary
     return dict(
         chosen=chosen,
         ai_count=ai_count,
         smart_count=smart_count,
-        rows=[_strip_private(r) for r in matches[offset:offset + request.size]],
+        rows=visible,
+        selectable_total=len(matches),
         counts=counts,
+        buckets=dict(buckets),
+        occurrence_check=occurrence_check,
+        role_check=role_check,
         reason_counts=dict(reason_counts),
         policy_revision=policy_revision,
         tab=tab,
         page=offset // request.size + 1,
-        total=len(matches),
-        digest=batch_digest(matches) if tab == 'ready' else '',
-        proposed={i: v for r in matches for i, v in r['proposed'].items()} if tab == 'ready' else {},
+        total=total,
+        digest=digest,
+        proposed=proposed.copy(),
     )
 
 
-def batch_digest(rows):
+def batch_digest(rows, *, proposed=None):
     h = hashlib.sha256()
     for r in rows:
         h.update(r['fingerprint'].encode())
         h.update((r.get('batch_key') or fingerprint([r['links'], r['proposed']])).encode())
+        if proposed is not None and r['proposed']:
+            proposed.update(r['proposed'])
     return h.hexdigest()
 
 
@@ -971,26 +1721,205 @@ def _tracker_model_info(translator) -> tuple[str, str]:
     cfg = getattr(translator, 'config', None)
     raw_thinking = getattr(cfg, 'thinking', 'default')
     thinking = raw_thinking if isinstance(raw_thinking, str) else 'default'
-    return model_cache_id(translator) or 'default', thinking
+    mid = model_cache_id(translator)
+    return mid or f'anon:{id(translator)}', thinking
 
 
-def _merge_and_validate_ai_links(r: dict, model_links: list, names) -> tuple[str, list, str]:
-    """按位置（区间、全文序号、允许角色与固定目标译文）合并固定链接并校验模型建议。
+class _PositionReviewConflict(ValueError):
+    pass
 
-    返回 (status, canonical_links_or_empty, override_reason_or_empty)。
+
+def _validate_position_answers(
+    row, names, *, answers=None, model_links=(), ordinary_spans=None, from_cache=False,
+):
+    """Validate new and legacy responses against the same set of open positions."""
+    positions, questions = describe_positions(row)
+    original, raw = row['original'], row.get('raw', '')
+    has_tr = _has_translation(row)
+
+    def source_key(p):
+        return p.get('source', ''), p.get('source_n', 1)
+
+    def link(p):
+        return dict(id=p['id'], source=p['source'], source_n=p['source_n'],
+                    target=p.get('target', '') if has_tr else '',
+                    target_n=p.get('target_n', 1) if has_tr else 1)
+
+    def span_for(p):
+        return _resolve_link_span(original, *source_key(p))
+
+    locked = {position_span(p): p for p in positions.values() if p['decision'] not in PENDING}
+    fixed = {}
+    for p in row.get('fixed_links') or ():
+        sp = span_for(p)
+        if not any(overlaps(sp, other) and manual_lock(q) for other, q in locked.items()):
+            fixed[sp] = link(p)
+    reserved_targets = []
+    for sp, p in locked.items():
+        if span_for(p) != sp:
+            raise ValueError('已确定位置与原文不一致')
+        if p['decision'] == 'bind' and (not p['excluded'] or manual_lock(p)):
+            fixed[sp] = link(p)
+        elif has_tr and p['target']:
+            reserved_targets.append(_resolve_link_span(raw, p['target'], p['target_n']))
+
+    by_span = {position_span(p): p for p in questions.values()}
+    if answers is not None:
+        if not isinstance(answers, list) or model_links or ordinary_spans:
+            raise ValueError('逐位置结果格式无效')
+    else:
+        if not isinstance(model_links, (list, tuple)) or (
+            ordinary_spans is not None and not isinstance(ordinary_spans, list)
+        ):
+            raise ValueError('返回的人名关联格式无效')
+        answers = []
+        seen = set()
+        for entries, decision in ((model_links, 'bind'), (ordinary_spans or (), 'ordinary')):
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    raise ValueError('返回的人名关联格式无效')
+                sp = span_for(entry)
+                if sp in seen:
+                    raise ValueError('同一原文位置存在重复决定')
+                seen.add(sp)
+                if decision == 'bind' and type(entry.get('id')) is not int:
+                    raise ValueError('无效角色ID')
+                if decision == 'bind' and sp in fixed and has_tr:
+                    _resolve_link_span(raw, entry.get('target', ''), entry.get('target_n', 1))
+                if decision == 'bind' and sp in fixed and link(entry) == fixed[sp]:
+                    continue
+                if sp not in by_span:
+                    raise _PositionReviewConflict('模型尝试修改未送审的位置')
+                answers.append(dict(entry, occurrence_id=by_span[sp]['occurrence_id'],
+                                    decision=decision))
+
+    normalized = []
+    suggested_links = []
+    answered = set()
+    for a in answers:
+        if not isinstance(a, dict):
+            raise ValueError('无效的人名位置答案')
+        if from_cache:
+            p = by_span.get(span_for(a))
+        else:
+            oid = a.get('occurrence_id')
+            p = questions.get(oid) if isinstance(oid, str) else None
+        if p is None:
+            raise _PositionReviewConflict('人名位置未送审或已锁定')
+        if p['occurrence_id'] in answered or span_for(p) != position_span(p):
+            raise ValueError('人名位置不一致或重复')
+        if (any(k in a and a[k] != p[k] for k in ('source', 'source_n', 'start', 'end'))
+                or any(overlaps(position_span(p), position_span(q)) for q in questions.values()
+                       if q['occurrence_id'] in answered)):
+            raise ValueError('人名位置不一致或重叠')
+        decision = a.get('decision')
+        cid = a.get('id', 0)
+        target = a.get('target', '')
+        target_n = a.get('target_n', 1)
+        if decision not in ('bind', 'ordinary', 'omitted', 'pronoun'):
+            raise ValueError('无效的人名位置决定')
+        if decision != 'ordinary' and (
+            type(cid) is not int or cid not in p['candidates'] or str(cid) not in names.names
+        ):
+            raise ValueError('角色不在该位置的候选集合中')
+        if (not isinstance(target, str) or type(target_n) is not int or target_n < 1
+                or (target and (not has_tr or decision in ('ordinary', 'omitted')))
+                or (not has_tr and decision in ('omitted', 'pronoun'))):
+            raise ValueError('译文片段与位置决定不一致')
+        if decision == 'ordinary':
+            cid = 0
+        if decision == 'bind' and has_tr:
+            _resolve_link_span(raw, target, target_n)
+            ok, error = validate_target_name_fragment(p['source'], target, raw)
+            if not ok:
+                raise _PositionReviewConflict(error)
+        if decision == 'pronoun' and target:
+            a_dst, b_dst = _resolve_link_span(raw, target, target_n)
+            if not check_target_span_boundary(raw, a_dst, b_dst, allow_single_han=True):
+                raise ValueError('代词片段超出译文词界或位于保护区内')
+            reserved_targets.append((a_dst, b_dst))
+        answer = {k: p[k] for k in ('occurrence_id', 'source', 'source_n', 'start', 'end')}
+        answer.update(decision=decision, id=cid, target=target, target_n=target_n if target else 1,
+                      reason=str(a.get('reason') or '')[:240])
+        normalized.append(answer)
+        if decision == 'bind':
+            suggested_links.append(link(answer))
+        answered.add(p['occurrence_id'])
+
+    links = list(fixed.values()) + suggested_links
+    if links:
+        build_templates(row, links, names)
+        if has_tr and any(
+            overlaps(_resolve_link_span(raw, l['target'], l['target_n']), span)
+            for l in links for span in reserved_targets
+        ):
+            raise _PositionReviewConflict('模型试图将保留的译文片段用作人名')
+    normalized.sort(key=position_span)
+    complete = answered == questions.keys()
+    decisions = {p['decision'] for p in normalized}
+    if not complete or row.get('has_locked_role_spans'):
+        status = 'partial'
+    elif links:
+        status = 'bind'
+    elif any(manual_lock(p) for p in locked.values()):
+        status = 'partial'
+    elif decisions == {'ordinary'}:
+        status = 'ordinary'
+    elif decisions and decisions <= {'omitted', 'pronoun'}:
+        status = 'omit'
+    else:
+        status = 'partial'
+    return status, canonical_links(links), '', complete, normalized
+
+
+def _merge_and_validate_ai_links(
+    r: dict,
+    model_links: list,
+    names,
+    *,
+    ordinary_spans: list | None = None,
+    legacy: bool = False,
+) -> tuple[str, list, str, bool]:
+    """按位置（区间、全文序号、允许角色、角色级锁定与固定目标译文）合并固定链接并校验模型建议。
+
+    返回 (status, canonical_links_or_empty, override_reason_or_empty, occurrence_resolved)。
+    - 混合行中仅 occurrence_unresolved_spans 允许由 AI 回答，fixed_links / excluded_spans /
+      locked_role_spans 均锁定不可篡改。
+    - 若全部逐句未决位置已合法解决（含部分标记 ordinary_spans），但仍存在角色级锁定位置，
+      返回 status='partial' 且 occurrence_resolved=True，保留固定链接与已答片段，等待角色策略生效。
     """
+    positions, questions = describe_positions(r) if not legacy else (None, {})
+    if questions or (positions and any(manual_lock(p) for p in positions.values())):
+        try:
+            return _validate_position_answers(
+                r, names, model_links=model_links, ordinary_spans=ordinary_spans,
+            )[:4]
+        except _PositionReviewConflict as exc:
+            return 'uncertain', [], str(exc), False
     fixed_links = r.get('fixed_links') or []
     has_tr = _has_translation(r)
-    analysis = names.analyze(r['original'], include_unknown=False, kind=r.get('kind', 'dialogue'))
+    analysis = names.analyze(
+        r['original'], include_unknown=False, kind=r.get('kind', 'dialogue'),
+        file_path=r.get('file', ''), label=r.get('label', ''), row_key=r.get('key', ''),
+    )
 
     # P2-1：独立 UI 身份冲突必须由人工核对，禁止任何自动/AI 绑定
     if ('ui_identity_conflict' in (r.get('reason_codes') or ())
             or any(o.get('reason_code') == 'ui_identity_conflict' for o in analysis['occurrences'])):
-        return 'uncertain', [], '独立 UI 与仅说话人角色及其他角色存在身份冲突，请人工核对'
+        return 'uncertain', [], '界面文字对应多个角色，无法确定使用谁的译名，请人工核对', False
 
-    # P1-1 / P1-2：按原文区间建立允许关联的位置集合与被规则排除的位置集合
+    # P1-1 / P1-2 / R02：按原文区间建立允许关联位置、被规则排除位置与混合行角色级锁定位置
     allowed_span_ids: dict[tuple[int, int], set[int]] = {}
     excluded_spans_set: set[tuple[int, int]] = set()
+    occ_unresolved_set: set[tuple[int, int]] = {
+        (int(u['start']), int(u['end'])) for u in (r.get('occurrence_unresolved_spans') or ())
+    }
+    role_unresolved_set: set[tuple[int, int]] = {
+        (int(u['start']), int(u['end'])) for u in (r.get('role_unresolved_spans') or ())
+    }
+    # 混合行中存在逐句未决片段时，角色级未决片段严格锁定，禁止 AI 回答或篡改
+    locked_role_spans_set: set[tuple[int, int]] = role_unresolved_set if occ_unresolved_set else set()
+
     for o in analysis['occurrences']:
         sp = (int(o['start']), int(o['end']))
         if o['decision'] == 'excluded':
@@ -1012,7 +1941,7 @@ def _merge_and_validate_ai_links(r: dict, model_links: list, names) -> tuple[str
             sp_ui = (st_idx, st_idx + len(stripped))
             other_span_ids = allowed_span_ids.get(sp_ui, set()) - ui_ids
             if other_span_ids:
-                return 'uncertain', [], '独立 UI 与仅说话人角色及其他角色别名冲突，请人工核对'
+                return 'uncertain', [], '界面文字与其他角色的别名相同，请人工核对', False
             excluded_spans_set.discard(sp_ui)
             allowed_span_ids[sp_ui] = set(ui_ids)
 
@@ -1028,9 +1957,12 @@ def _merge_and_validate_ai_links(r: dict, model_links: list, names) -> tuple[str
         if sp in seen_model_spans:
             raise ValueError('同一原文位置存在重复关联')
         seen_model_spans.add(sp)
-        # P1-1：严禁 AI 关联已被规则排除的普通词或仅说话人位置
+        # P1-1：严禁 AI 关联已被规则排除的普通词或正文不关联位置
         if sp in excluded_spans_set:
-            return 'uncertain', [], '模型尝试关联已被规则排除的普通词或仅说话人位置，请人工核对'
+            return 'uncertain', [], '模型尝试关联已被规则排除的普通词或正文不关联位置，请人工核对', False
+        # R02：严禁 AI 在混合行中修改角色级锁定位置
+        if sp in locked_role_spans_set:
+            return 'uncertain', [], '模型尝试修改角色级锁定位置，请先在角色策略中处理或人工核对', False
         # 每个位置独立校验允许区间与允许角色 ID
         if sp not in allowed_span_ids or int(l['id']) not in allowed_span_ids[sp]:
             raise ValueError('原文位置或角色不在允许范围内')
@@ -1042,14 +1974,38 @@ def _merge_and_validate_ai_links(r: dict, model_links: list, names) -> tuple[str
             target_n=l.get('target_n', 1) if has_tr else 1,
         ))
 
-    # 先校验模型原始链接本身的合法性（编造不存在的译文片段、越界序号或重叠直接抛 ValueError 拒收重试）
-    build_templates(r, cleaned_model, names)
+    # 校验并解析可选的片段级普通词声明 ordinary_spans（仅允许指向逐句未决位置，禁止指向固定/锁定/已绑定位置）
+    declared_ordinary_spans: set[tuple[int, int]] = set()
+    if ordinary_spans is not None:
+        if not isinstance(ordinary_spans, list):
+            raise ValueError('ordinary_spans 必须为数组')
+        for os_item in ordinary_spans:
+            if not isinstance(os_item, dict):
+                raise ValueError('ordinary_spans 元素无效')
+            sp_ord = _resolve_link_span(r['original'], os_item.get('source', ''), os_item.get('source_n', 1))
+            if sp_ord in seen_model_spans:
+                raise ValueError('同一位置不能既关联又声明为普通词')
+            if sp_ord in locked_role_spans_set:
+                return 'uncertain', [], '模型尝试将角色级锁定位置判为普通词，请人工核对', False
+            allowed_ord_spans = occ_unresolved_set or set(allowed_span_ids.keys())
+            if sp_ord not in allowed_ord_spans:
+                raise ValueError('ordinary_spans 只能指向逐句待解或允许候选位置')
+            declared_ordinary_spans.add(sp_ord)
 
+    # 先校验模型原始链接本身的合法性（编造不存在的译文片段、越界序号或重叠直接抛 ValueError 拒收重试）
+    if cleaned_model:
+        build_templates(r, cleaned_model, names)
+    elif not declared_ordinary_spans:
+        build_templates(r, cleaned_model, names)
+
+    fixed_span_set: set[tuple[int, int]] = set()
     if fixed_links:
         fixed_entries = []
         fixed_span_map: dict[tuple[int, int], dict] = {}
         for fl in fixed_links:
             fspan = _resolve_link_span(r['original'], fl['source'], int(fl.get('source_n', 1)))
+            if fspan in declared_ordinary_spans:
+                return 'uncertain', [], '模型尝试将已确定人名位置判为普通词，请人工核对', False
             norm_fl = dict(
                 id=int(fl['id']),
                 source=fl['source'],
@@ -1059,6 +2015,7 @@ def _merge_and_validate_ai_links(r: dict, model_links: list, names) -> tuple[str
             )
             fixed_entries.append((fspan, norm_fl))
             fixed_span_map[fspan] = norm_fl
+            fixed_span_set.add(fspan)
 
         model_by_span = {
             _resolve_link_span(r['original'], ml['source'], ml['source_n']): ml
@@ -1075,7 +2032,7 @@ def _merge_and_validate_ai_links(r: dict, model_links: list, names) -> tuple[str
                         or int(ml['source_n']) != norm_fl['source_n']
                         or ml['target'] != norm_fl['target']
                         or int(ml['target_n']) != norm_fl['target_n']):
-                    return 'uncertain', [], '模型结果与已确定的人名位置或译文冲突，请人工核对'
+                    return 'uncertain', [], '模型结果与已确定的人名位置或译文冲突，请人工核对', False
             # 固定链接始终由服务端持有，不允许模型篡改
             merged.append(norm_fl)
         links = merged
@@ -1083,7 +2040,10 @@ def _merge_and_validate_ai_links(r: dict, model_links: list, names) -> tuple[str
         links = cleaned_model
 
     # 校验构建模板、保护区与重叠
-    build_templates(r, links, names)
+    if links:
+        build_templates(r, links, names)
+    elif not declared_ordinary_spans:
+        build_templates(r, links, names)
 
     # 再次核对每个位置的角色归属并收集覆盖区间
     allowed_candidates = set(r.get('candidates') or ())
@@ -1094,52 +2054,75 @@ def _merge_and_validate_ai_links(r: dict, model_links: list, names) -> tuple[str
             raise ValueError('角色不在候选集合中')
         sp = _resolve_link_span(r['original'], l['source'], l['source_n'])
         if sp in excluded_spans_set:
-            return 'uncertain', [], '模型尝试关联已被规则排除的位置，请人工核对'
+            return 'uncertain', [], '模型尝试关联已被规则排除的位置，请人工核对', False
+        if sp in locked_role_spans_set:
+            return 'uncertain', [], '模型尝试关联角色级锁定位置，请人工核对', False
         if sp not in allowed_span_ids or cid not in allowed_span_ids[sp]:
             raise ValueError('原文位置与角色不匹配')
         covered_spans.add(sp)
 
-    # 拦截整句译文或代词误绑
-    if has_tr and any(
-        (l['target'].strip() == r['raw'].strip()
-         and l['source'].strip() != r['original'].strip())
-        or len(l['target']) > max(10, len(l['source']) * 2)
-        or not re.fullmatch(r"[\w ·.'’-]+", l['target'])
-        or l['target'] in ('他', '她', '它', '你', '我', '他们', '她们')
-        for l in links
-    ):
-        return 'uncertain', [], '建议片段过长、含标点或疑似代词，请人工指定人名范围'
+    # 拦截整句译文、代词误绑与非法标点（支持全 Unicode 组合记号 Mn/Mc）
+    if has_tr:
+        for l in links:
+            ok_frag, frag_err = validate_target_name_fragment(l['source'], l['target'], r['raw'])
+            if not ok_frag:
+                return 'uncertain', [], frag_err, False
 
-    # P1-2：必要关联位置始终包含全部有效的自动命中与待判断位置（独立于译文是否成功自动对齐）
-    required_spans: set[tuple[int, int]] = set(allowed_span_ids.keys())
-    for fl in fixed_links:
-        required_spans.add(_resolve_link_span(r['original'], fl['source'], int(fl.get('source_n', 1))))
+    # P1-2 & R02：逐句必要位置 = 全部允许非锁定位置（减去已合法声明的 ordinary_spans）∪ fixed_links
+    required_occ_spans: set[tuple[int, int]] = (
+        (set(allowed_span_ids.keys()) - locked_role_spans_set - declared_ordinary_spans)
+        | fixed_span_set
+    )
+    occ_complete = (not required_occ_spans) or (required_occ_spans <= covered_spans)
+    if not occ_complete:
+        return 'partial', canonical_links(links), '', False
+    if locked_role_spans_set:
+        # 逐句未决片段全部解决，但仍有角色级锁定位置待角色策略生效
+        return 'partial', canonical_links(links), '', True
+    if not links and declared_ordinary_spans:
+        return 'ordinary', [], '', True
 
-    if required_spans and not (required_spans <= covered_spans):
-        return 'partial', canonical_links(links), ''
-
-    return 'bind', canonical_links(links), ''
+    return 'bind', canonical_links(links), '', True
 
 
-def _ask(translator, batch, names, refine=False, *, prompt_id=None,
-         stage_label='name_review_smart', include_context=False,
-         tracker=None, trunc_flag: list = None):
-    pid = prompt_id or ('name_review.refine' if refine else 'name_review.initial')
-    with_ctx = bool(refine or include_context)
+_POSITION_PROMPT = (
+    '条目有 positions 时，只回答其中 ask=true 的位置。'
+    '逐处返回 answers 数组，元素为 {"occurrence_id":"原样返回","decision":"bind",'
+    '"id":1,"target":"译文中的实际片段","target_n":1,"reason":"简短依据"}。'
+    'decision 可为 bind、ordinary（普通词）、omitted（译文省略）、pronoun（代词替代）。'
+    'omit 和代词只用于有译文的行，仍须指定原文角色。ordinary 无需角色。'
+    '省略、普通词、未翻译时 target 留空；代词可提供实际片段。'
+    '不能确定的位置留空不答。不要回答 ask=false 的位置，也不要为这些位置生成 links。'
+    '带 answers 的行仍需返回 key 和 confidence。没有 positions 的行使用原格式。\n'
+)
+
+
+def _name_review_prompt(batch, names, pid, with_ctx):
     data = []
-    src_tokens = 0
     for r in batch:
         record = {k: r[k] for k in ('key', 'original', 'raw', 'speaker', 'hits')}
+        if r.get('source_lang') and r.get('source_lang') != 'und':
+            record['source_lang'] = r['source_lang']
+        positions, questions = describe_positions(r)
+        character_ids = set(r['candidates'])
+        if questions:
+            record['positions'] = [dict(p, ask=oid in questions) for oid, p in positions.items()]
+            character_ids.update(cid for p in positions.values() for cid in (*p['candidates'], p['id']))
         record['characters'] = {
             str(k): [names.names[str(k)], names.values[str(k)]]
-            for k in r['candidates'] if str(k) in names.names
+            for k in sorted(character_ids) if str(k) in names.names
         }
         if r.get('fixed_links'):
             record['fixed_links'] = [
                 {k: fl[k] for k in ('id', 'source', 'source_n', 'target', 'target_n')}
                 for fl in r['fixed_links']
             ]
-        if r.get('unresolved_spans'):
+        # R02 片段级混合行：存在逐句未决片段时，仅把逐句未决位置交给 AI 回答，
+        # 角色级未决位置作为只读上下文 locked_role_spans 明确锁定！
+        occ_spans = r.get('occurrence_unresolved_spans')
+        role_spans = r.get('role_unresolved_spans')
+        send_spans = occ_spans if occ_spans else (r.get('unresolved_spans') or [])
+        if send_spans:
             record['unresolved_spans'] = [
                 {
                     'source': u['text'],
@@ -1149,8 +2132,28 @@ def _ask(translator, batch, names, refine=False, *, prompt_id=None,
                     'candidates': [int(x) for x in u.get('effective_candidates', ())],
                     'reason_code': u.get('reason_code', ''),
                 }
-                for u in r['unresolved_spans']
+                for u in send_spans
             ]
+        if occ_spans and role_spans:
+            record['locked_role_spans'] = [
+                {
+                    'source': u['text'],
+                    'source_n': u['source_n'],
+                    'start': u['start'],
+                    'end': u['end'],
+                    'reason_code': u.get('reason_code', ''),
+                }
+                for u in role_spans
+            ]
+        if questions:
+            legacy_spans = {position_span(p): p for p in record.get('unresolved_spans', [])}
+            record['unresolved_spans'] = [
+                legacy_spans.get(position_span(p)) or {
+                    k: p[k] for k in ('source', 'source_n', 'start', 'end', 'candidates')
+                }
+                for p in questions.values()
+            ]
+            record['is_translated'] = _has_translation(r)
         if with_ctx:
             record.update(context=r['context'], file=r['file'], reason=r['reason'])
             if r.get('excluded_spans'):
@@ -1160,9 +2163,18 @@ def _ask(translator, batch, names, refine=False, *, prompt_id=None,
                     for e in r['excluded_spans']
                 ]
         data.append(record)
-        src_tokens += count_tokens(r.get('original', '')) + count_tokens(r.get('raw', '')) + 24
     items_json = json.dumps(data, ensure_ascii=False)
     prompt = prompt_store.render(pid, items_json=items_json)
+    return (_POSITION_PROMPT + prompt) if any('positions' in r for r in data) else prompt
+
+
+def _ask(translator, batch, names, refine=False, *, prompt_id=None,
+         stage_label='name_review_smart', include_context=False,
+         tracker=None, trunc_flag: list = None, guard=None):
+    pid = prompt_id or ('name_review.refine' if refine else 'name_review.initial')
+    prompt = _name_review_prompt(batch, names, pid, bool(refine or include_context))
+    src_tokens = sum(count_tokens(r.get('original', '')) + count_tokens(r.get('raw', '')) + 24
+                     for r in batch)
 
     req_ctx = dict(get_request_context())
     req_ctx['stage'] = stage_label
@@ -1173,6 +2185,8 @@ def _ask(translator, batch, names, refine=False, *, prompt_id=None,
 
     try:
         with GLOBAL_REVIEW_SEMAPHORE:
+            if guard:
+                guard()
             response = run_with_request_context(
                 req_ctx,
                 translator.analyze_text,
@@ -1228,30 +2242,82 @@ def _ask(translator, batch, names, refine=False, *, prompt_id=None,
         if key not in by_key or counts[key] != 1:
             continue
         r = by_key[key]
-        status = e.get('status')
+        status = e.get('status', 'bind' if 'answers' in e else None)
         if status not in ('bind', 'uncertain', 'ordinary', 'omit', 'wrong', 'missing'):
             continue
         links = e.get('links') or []
+        ordinary_spans_raw = e.get('ordinary_spans')
         reason = str(e.get('reason') or '请人工确认')[:240]
         unresolved_ordinary = False
+        occurrence_resolved = False
         forced_low_conf = False
         has_tr = _has_translation(r)
         has_auto, has_source_ambiguous = _auto_and_ambiguous_flags(r, names)
+        positions, questions = describe_positions(r)
+        has_manual_lock = positions and any(manual_lock(p) for p in positions.values())
+        position_answers = None
+        positional = bool(questions and (
+            'answers' in e or status in ('bind', 'ordinary') or has_manual_lock
+        ))
 
         # P2-1：独立 UI 身份冲突在所有 AI 返回路径下统一强制转人工核对
         if 'ui_identity_conflict' in (r.get('reason_codes') or ()):
             status, links = 'uncertain', []
             forced_low_conf = True
-            reason = '独立 UI 与仅说话人角色及其他角色存在身份冲突，请人工核对'
-        # P1-1：含确定性人名时禁止整句 ordinary；含固定链接、未译或混合句禁止整句 omit
+            reason = '界面文字对应多个角色，无法确定使用谁的译名，请人工核对'
+        elif positional:
+            answers = e.get('answers')
+            try:
+                if 'answers' in e and not isinstance(answers, list):
+                    raise ValueError('answers 必须为数组')
+                if answers is None and status == 'ordinary':
+                    if links or (has_auto and not r.get('fixed_links')):
+                        raise _PositionReviewConflict('含确定性人名，不能整句判为普通词')
+                    if has_manual_lock and len(questions) > 1:
+                        if not ordinary_spans_raw:
+                            raise _PositionReviewConflict('请逐处说明哪些待审位置是普通词')
+                        status = 'bind'
+                    else:
+                        answers = [dict(occurrence_id=oid, decision='ordinary', reason=reason)
+                                   for oid in questions]
+                        ordinary_spans_raw = None
+                elif answers is None and status == 'omit':
+                    if links or not has_tr or len(questions) != 1:
+                        raise _PositionReviewConflict('请逐处说明哪个人名在译文中省略')
+                    oid, p = next(iter(questions.items()))
+                    if len(p['candidates']) != 1:
+                        raise _PositionReviewConflict('译文省略的位置仍须确定原文角色')
+                    answers = [dict(occurrence_id=oid, decision='omitted',
+                                    id=p['candidates'][0], reason=reason)]
+                if answers is not None or status == 'bind':
+                    status, links, _, occurrence_resolved, position_answers = _validate_position_answers(
+                        r, names, answers=answers, model_links=links, ordinary_spans=ordinary_spans_raw,
+                    )
+                    ordinary_spans_raw = [p for p in position_answers if p['decision'] == 'ordinary']
+                elif links or ordinary_spans_raw:
+                    continue
+            except _PositionReviewConflict as exc:
+                status, links, reason = 'uncertain', [], str(exc)
+                forced_low_conf = True
+            except ValueError:
+                continue
+        elif 'answers' in e:
+            continue
+        # P1-1 & R02：含确定性人名时禁止整句 ordinary；含固定链接、未译或混合句禁止整句 omit
         elif status == 'ordinary' and r.get('fixed_links'):
             if not links:
-                # 待解位置确认为普通词，其余已知固定链接仍有效（写入 unresolved_ordinary 语义标记供缓存复核）
+                # 待解逐句位置确认为普通词，其余已知固定链接仍有效（混合行若含锁定角色级位置则保持 partial）
                 try:
                     build_templates(r, r['fixed_links'], names)
-                    status = 'bind'
+                    status = 'partial' if r.get('has_locked_role_spans') else 'bind'
                     links = canonical_links(r['fixed_links'])
                     unresolved_ordinary = True
+                    occurrence_resolved = True
+                    # 统一由服务端填充合法 ordinary_spans，防止模型传入脏值并保证 _vote_key 与显式 ordinary_spans 等价
+                    ordinary_spans_raw = [
+                        {'source': u['text'], 'source_n': _safe_pos_int(u.get('source_n'), 1)}
+                        for u in (r.get('occurrence_unresolved_spans') or ())
+                    ]
                     reason = f'待解位置判定为普通词，保留已确定人名（{reason}）'[:240]
                 except ValueError:
                     status, links = 'uncertain', []
@@ -1263,9 +2329,22 @@ def _ask(translator, batch, names, refine=False, *, prompt_id=None,
                 continue
             status, links = 'uncertain', []
             reason = '句中含未对齐的确定性人名，不能整句判定为普通词，请人工核对'
+        elif status == 'ordinary' and r.get('has_locked_role_spans'):
+            if links:
+                continue
+            status = 'partial'
+            links = []
+            unresolved_ordinary = True
+            occurrence_resolved = True
+            ordinary_spans_raw = [
+                {'source': u['text'], 'source_n': int(u.get('source_n', 1))}
+                for u in (r.get('occurrence_unresolved_spans') or ())
+            ]
+            reason = f'待解逐句位置判定为普通词，仍含角色级锁定位置（{reason}）'[:240]
         elif status == 'omit' and (
             not has_tr
             or r.get('fixed_links')
+            or r.get('has_locked_role_spans')
             or (has_auto and has_source_ambiguous)
         ):
             if links:
@@ -1274,11 +2353,13 @@ def _ask(translator, batch, names, refine=False, *, prompt_id=None,
             reason = (
                 '未翻译文本不能判定为译文省略，请人工核对'
                 if not has_tr
-                else '句中含已确定人名，不能整句忽略，请人工核对'
+                else '句中含已确定或角色级锁定人名，不能整句忽略，请人工核对'
             )
         elif status == 'bind':
             try:
-                status, links, override_reason = _merge_and_validate_ai_links(r, links, names)
+                status, links, override_reason, occurrence_resolved = _merge_and_validate_ai_links(
+                    r, links, names, ordinary_spans=ordinary_spans_raw,
+                )
                 if override_reason:
                     reason = override_reason
             except ValueError:
@@ -1298,9 +2379,26 @@ def _ask(translator, batch, names, refine=False, *, prompt_id=None,
         )
         if unresolved_ordinary:
             entry_out['unresolved_ordinary'] = True
+        if occurrence_resolved:
+            entry_out['occurrence_resolved'] = True
+        if positional:
+            entry_out['ai_position_signature'] = position_signature(r)
+        if position_answers is not None:
+            entry_out['ai_position_answers'] = position_answers
+        if isinstance(ordinary_spans_raw, list) and ordinary_spans_raw and status in ('bind', 'partial'):
+            entry_out['ordinary_spans'] = _canonical_ordinary_spans(ordinary_spans_raw)
         valid[key] = entry_out
     _record_stats(len(valid))
     return valid
+
+
+def _position_payload(row) -> str:
+    """送审时实际下发的位置载荷，与 _name_review_prompt 的 positions 字段一致。"""
+    positions, questions = describe_positions(row)
+    if not questions:
+        return ''
+    return json.dumps([dict(p, ask=oid in questions) for oid, p in positions.items()],
+                      ensure_ascii=False)
 
 
 def _plan_next_name_batch(remaining: list, *, stage: str, translator,
@@ -1316,18 +2414,26 @@ def _plan_next_name_batch(remaining: list, *, stage: str, translator,
     model_key, thinking = _tracker_model_info(translator)
 
     def _item_tokens(r: dict) -> int:
+        # 输出额度按原文与译文估算，与 _ask 记录给运行时的 src_tokens 口径保持一致
         base = count_tokens(r.get('original', '')) + count_tokens(r.get('raw', '')) + 40
         if include_ctx:
             base += sum(count_tokens(c) for c in (r.get('context') or [])) + 24
         return base
+
+    def _position_tokens(r: dict, _seen: set) -> int:
+        # 位置载荷只增加输入，不参与按原文估算的输出额度，否则会凭空压缩批次
+        return count_tokens(_position_payload(r))
 
     try:
         return plan_dynamic_batch(
             remaining,
             window_tokens=int(window),
             max_output_tokens=int(max_out),
-            fixed_tokens=600,
+            fixed_tokens=600 + (
+                count_tokens(_POSITION_PROMPT) if describe_positions(remaining[0])[1] else 0
+            ),
             item_tokens_fn=_item_tokens,
+            profile_tokens_fn=_position_tokens,
             boundary_key_fn=lambda r: r.get('file', ''),
             stage=stage,
             model_key=model_key,
@@ -1359,6 +2465,34 @@ def _plan_name_batches(rows: list, *, stage: str, translator, include_ctx: bool,
         batches.append(b)
         rem = rem[len(b):]
     return batches
+
+
+def estimate_name_review_tokens(rows, names, translator, mode):
+    """Approximate first-pass usage with the actual prompt and deduplicated rows."""
+    if not rows:
+        return dict(input=0, output=0, requests=0)
+    with_ctx = mode in ('one', 'deep')
+    stage = {'one': 'name_review_r2', 'deep': 'name_review_deep'}.get(mode, 'name_review_smart')
+    pid = 'name_review.refine' if with_ctx else 'name_review.initial'
+    batches = [[r] for r in rows] if mode == 'one' else _plan_name_batches(
+        rows, stage=stage, translator=translator, include_ctx=with_ctx,
+    )
+    model_key, thinking = _tracker_model_info(translator)
+    limits = RUNTIME_TRACKER.current_limits(model_key, stage, thinking)
+    output_cap = getattr(getattr(translator, 'config', None), 'max_tokens', None)
+    system = get_analysis_system_prompt()
+    input_tokens = output_tokens = 0
+    for batch in batches:
+        prompt = _name_review_prompt(batch, names, pid, with_ctx)
+        input_tokens += estimate_messages_tokens([
+            {'role': 'system', 'content': system}, {'role': 'user', 'content': prompt},
+        ])
+        text_basis = sum(count_tokens(r['original']) + count_tokens(r['raw']) + 24 for r in batch)
+        # Prefer observed response size where available. The ratio includes model reasoning.
+        response = max(int(text_basis * limits['output_ratio']),
+                       int(len(batch) * limits['output_per_item_p85']))
+        output_tokens += min(response, output_cap) if type(output_cap) is int and output_cap > 0 else response
+    return dict(input=input_tokens, output=output_tokens, requests=len(batches))
 
 
 def _verify_unchanged_before_commit(db, pending_rows: list[tuple[dict, dict]]) -> tuple[dict, int, set[str]]:
@@ -1396,8 +2530,10 @@ def _verify_unchanged_before_commit(db, pending_rows: list[tuple[dict, dict]]) -
     return safe_map, skipped, safe_row_keys
 
 
-def review(db, translator, mode, pending, keys, job, full_scope=False):
+def review(db, translator, mode, pending, keys, job, full_scope=False, *, guard=None):
     """兼容旧入口 /review/start，与共享 plan 共用同一套 names 送审判定策略。"""
+    if guard:
+        guard()
     rows = scan(db, pending, full_scope or mode == 'deep')
     m_id = model_cache_id(translator) if translator else ''
     p_ver = current_prompt_version()
@@ -1421,14 +2557,22 @@ def review(db, translator, mode, pending, keys, job, full_scope=False):
         force=(eff_mode == 'deep'),
         mode=eff_mode,
         single=(eff_mode == 'one'),
+        guard=guard,
     )
 
 
 def review_targets(db, translator, targets, job, force=False, *,
-                   mode: str = '', single: bool = False):
+                   mode: str = '', single: bool = False, guard=None, return_failures=False,
+                   committed_out=None):
     """分阶段批量人名关联审查（并发默认 2，阶段结束/取消/异常前批量校验写库）。"""
     # P2-2 兜底：即使直接调用 review_targets，也绝不向模型发送强制人工判断的独立 UI 冲突项
-    targets = [r for r in (targets or ()) if not _is_ai_forbidden_conflict(r)]
+    if guard:
+        guard()
+    targets = [
+        r for r in (targets or ())
+        if not _is_ai_forbidden_conflict(r)
+        and evaluate_name_review_row(r, 'one', policy='rerun')[0]
+    ]
     names = db.name_templates()
     eff_mode = mode or ('one' if single else ('deep' if force else 'smart'))
     m_id = model_cache_id(translator)
@@ -1437,27 +2581,25 @@ def review_targets(db, translator, targets, job, force=False, *,
     if not total:
         return dict(reviewed=0, decided=0, manual_needed=0, failed=0, requests=0, skipped_stale=0)
 
-    def _stamp_item(item: dict) -> dict:
+    def _stamp_item(item: dict, *, task_type: str = 'row') -> dict:
         out = dict(item)
         out['links'] = canonical_links(out.get('links') or [])
+        out['cache_schema_version'] = CACHE_SCHEMA_VERSION
         out['cache_tier'] = _compute_cache_tier(out)
-        out['cache_model_id'] = m_id
+        out['cache_model_id'] = m_id or 'unconfigured'
         out['cache_prompt_version'] = p_ver
         out['cache_algo_version'] = ALGO_VERSION
+        out['cache_analyzer_version'] = ANALYZER_VERSION
+        out['cache_resource_version'] = RESOURCE_VERSION
         out['cache_review_stage'] = eff_mode
+        out['cache_task_type'] = task_type or 'row'
         out['reviewed_at'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
         return out
 
     # P2-1：按 ai_key 精确去重后再送审；相同依据仅询问模型一次，结论分发给全部对应行并逐行提交校验
-    groups_by_ai_key: dict[str, list[dict]] = {}
-    reps: list[dict] = []
-    for r in targets:
-        ak = r['ai_key']
-        if ak not in groups_by_ai_key:
-            groups_by_ai_key[ak] = [r]
-            reps.append(r)
-        else:
-            groups_by_ai_key[ak].append(r)
+    groups = list(group_review_targets(targets).values())
+    reps = [g[0] for g in groups]
+    members_by_key = {g[0]['key']: g for g in groups}
 
     pending_commit: list[tuple[dict, dict]] = []
     committed_keys: set[str] = set()
@@ -1471,14 +2613,23 @@ def review_targets(db, translator, targets, job, force=False, *,
         nonlocal pending_commit, skipped_stale, decided_count, manual_count
         if not pending_commit:
             return
-        safe_map, skipped, safe_row_keys = _verify_unchanged_before_commit(db, pending_commit)
+        if guard:
+            guard()
+        if callable(getattr(type(db), 'cache_verified_reviews', None)):
+            skipped, safe_row_keys = db.cache_verified_reviews(pending_commit, guard)
+        else:
+            safe_map, skipped, safe_row_keys = _verify_unchanged_before_commit(db, pending_commit)
+            if safe_map:
+                if guard:
+                    guard()
+                db.cache_reviews(safe_map)
         skipped_stale += skipped
-        if safe_map:
-            db.cache_reviews(safe_map)
         # P2-3：按精确行键 safe_row_keys 统计真正落库的条目，防止重复 ai_key 虚增完成数
         for r, stamped in pending_commit:
             if r['key'] in safe_row_keys:
                 committed_keys.add(r['key'])
+                if committed_out is not None:
+                    committed_out.add(r['key'])
                 if stamped['cache_tier'] == 'high' and stamped['status'] != 'uncertain':
                     decided_count += 1
                 else:
@@ -1486,8 +2637,11 @@ def review_targets(db, translator, targets, job, force=False, *,
         pending_commit = []
 
     def _record_final(r: dict, item: dict):
-        stamped = _stamp_item(item)
-        for member in groups_by_ai_key.get(r['ai_key'], (r,)):
+        stamped = _stamp_item(item, task_type=r.get('task_type', 'row'))
+        positions, _ = describe_positions(r)
+        if positions and any(manual_lock(p) for p in positions.values()):
+            stamped['ai_position_signature'] = position_signature(r)
+        for member in members_by_key[r['key']]:
             pending_commit.append((member, stamped))
 
     def _run_stage_batches(stage_rows: list, *, stage_name: str, prompt_id: str,
@@ -1501,6 +2655,10 @@ def review_targets(db, translator, targets, job, force=False, *,
         parent_ctx = get_request_context()
         remaining = list(stage_rows)
         total_rows = len(stage_rows)
+        if hasattr(job, 'emit_stage'):
+            job.emit_stage(f'{stage_label_cn} 0/{total_rows}')
+        else:
+            job.emit_progress(base_progress, f'{stage_label_cn} 0/{total_rows}')
         done_rows = 0
 
         def _exec(batch):
@@ -1511,6 +2669,7 @@ def review_targets(db, translator, targets, job, force=False, *,
                 prompt_id=prompt_id, stage_label=stage_name,
                 include_context=include_ctx,
                 trunc_flag=trunc_flag,
+                **({'guard': guard} if guard else {}),
             )
             return got, bool(trunc_flag)
 
@@ -1598,6 +2757,7 @@ def review_targets(db, translator, targets, job, force=False, *,
                     prompt_id='name_review.refine',
                     stage_label='name_review_r2',
                     include_context=True,
+                    **({'guard': guard} if guard else {}),
                 ).get(r['key'])
                 if not ans:
                     job.check_cancelled()
@@ -1607,9 +2767,10 @@ def review_targets(db, translator, targets, job, force=False, *,
                         prompt_id='name_review.refine',
                         stage_label='name_review_r2',
                         include_context=True,
+                        **({'guard': guard} if guard else {}),
                     ).get(r['key'])
                 if not ans:
-                    failed += len(groups_by_ai_key.get(r['ai_key'], (r,)))
+                    failed += len(members_by_key[r['key']])
                 else:
                     _record_final(r, ans)
                     _flush_commits()
@@ -1625,7 +2786,8 @@ def review_targets(db, translator, targets, job, force=False, *,
                 for r in batch:
                     first = got.get(r['key'])
                     if (first and first['confidence'] == 'high'
-                            and first['status'] not in ('uncertain', 'partial')):
+                            and (first['status'] not in ('uncertain', 'partial')
+                                 or (first['status'] == 'partial' and bool(first.get('occurrence_resolved'))))):
                         _record_final(r, first)
                     else:
                         r2_queue.append(r)
@@ -1655,7 +2817,7 @@ def review_targets(db, translator, targets, job, force=False, *,
                             if first:
                                 _record_final(r, first)
                             else:
-                                failed += len(groups_by_ai_key.get(r['ai_key'], (r,)))
+                                failed += len(members_by_key[r['key']])
                             continue
                         if first and has_substantive_conflict(first, second):
                             r3_queue.append((r, first, second))
@@ -1714,7 +2876,7 @@ def review_targets(db, translator, targets, job, force=False, *,
             pass
         raise
 
-    if failed:
+    if failed and not return_failures:
         raise ValueError(f'{failed} 条未获得有效的人名判定，其他结果已保存，可重新审查')
     return dict(
         reviewed=len(committed_keys),

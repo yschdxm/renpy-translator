@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 术语表：服务端分页/排序/筛选，译文行内编辑，手动新增/删除术语 */
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   NButton, NDataTable, NEmpty, NInput, NInputGroup, NModal,
-  NPopconfirm, NSelect, NSpace, NTag, useMessage,
+  NSelect, NSpace, NTag, useMessage,
 } from 'naive-ui'
 import type { DataTableColumns, DataTableSortState } from 'naive-ui'
 import { AddOutline, DownloadOutline, RefreshOutline, ShareOutline } from '@vicons/ionicons5'
@@ -20,6 +22,7 @@ import { usePageScroll } from '../composables/usePageScroll'
 import { hasActiveTextSelection } from '../lib/textSelection'
 
 const message = useMessage()
+const route = useRoute()
 
 interface Row {
   en_term: string
@@ -35,7 +38,7 @@ const loading = ref(false)
 const exportVisible = ref(false)
 const importVisible = ref(false)
 const query = reactive({
-  page: 0, size: 50, search: '', source: '',
+  page: 0, size: 50, search: '', source: route.query.source === 'candidate' ? 'candidate' : '',
   sort_by: 'en_term', sort_order: 'asc' as 'asc' | 'desc',
 })
 
@@ -78,6 +81,10 @@ const { editingText, isEditing, startEdit, commitEdit } = useInlineEdit<Row>(
       cn_term: value, term_type: row.term_type,
     })
     row.cn_term = value
+    if (query.source === 'candidate' && value.trim()) {
+      if (rows.value.length === 1 && query.page > 0) query.page--
+      await load()
+    }
   })
 
 async function onCommit(row: Row) {
@@ -193,6 +200,7 @@ const columns = computed<DataTableColumns<Row>>(() => [
     render: (r) => {
       if (r.source === 'ai') return h(NTag, { size: 'small' }, () => 'AI')
       if (r.source === 'manual') return h(NTag, { size: 'small', type: 'info' }, () => '手动')
+      if (r.source === 'discovery') return h(NTag, { size: 'small' }, () => r.cn_term ? '人名审查' : '术语候选')
       return r.source
     },
   },
@@ -207,7 +215,7 @@ const columns = computed<DataTableColumns<Row>>(() => [
   },
   {
     title: '操作', key: 'actions', width: 80,
-    render: (r) => h(NPopconfirm, {
+    render: (r) => h(PersistentConfirm, {
       onPositiveClick: () => deleteTerm(r),
     }, {
       trigger: () => h(NButton, {
@@ -222,6 +230,13 @@ onMounted(load)
 usePageScroll(load)  // keep-alive：返回保留页码/筛选并后台刷新
 
 watch(() => query.source, () => { query.page = 0; load() })
+watch(() => route.fullPath, () => {
+  if (route.path !== '/glossary' || route.query.source !== 'candidate') return
+  query.page = 0
+  query.search = ''
+  if (query.source === 'candidate') void load()
+  else query.source = 'candidate'
+})
 </script>
 
 <template>
@@ -245,6 +260,7 @@ watch(() => query.source, () => { query.page = 0; load() })
         v-model:value="query.source" size="small" style="width: 130px"
         :options="[
           { label: '全部', value: '' },
+          { label: '术语候选', value: 'candidate' },
           { label: 'AI 添加', value: 'ai' },
           { label: '手动添加', value: 'manual' },
         ]"
@@ -258,6 +274,9 @@ watch(() => query.source, () => { query.page = 0; load() })
       </n-input-group>
     </n-space>
 
+    <p v-if="query.source === 'candidate'" class="rt-t2">
+      这里列出从“疑似新名”转入、尚未填写译文的词。点击译文即可编辑，保存后可在“全部”中查看，翻译时会作为术语参考。
+    </p>
     <n-data-table
       :columns="columns" :data="rows" :loading="loading"
       :row-key="(r: Row) => r.en_term" size="small" :scroll-x="900"
@@ -272,7 +291,7 @@ watch(() => query.source, () => { query.page = 0; load() })
     <import-texts-dialog v-model:show="importVisible" :preset-types="['glossary']" @imported="load" />
 
     <!-- 新增术语 -->
-    <n-modal v-model:show="createVisible" preset="card" title="新增术语" style="width: min(480px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" title="新增术语" style="width: min(480px, 96vw)">
       <n-space vertical>
         <n-input v-model:value="createForm.en_term" placeholder="原文（必填）" />
         <n-input v-model:value="createForm.cn_term" placeholder="译文" />

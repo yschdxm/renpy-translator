@@ -21,6 +21,7 @@ import { MiniMap, makeChart } from '../components/echarts-utils'
 import PageHelp from '../components/PageHelp.vue'
 import PageShell from '../components/PageShell.vue'
 import ProgressLine from '../components/ProgressLine.vue'
+import { percent } from '../lib/progress'
 import { useJobsStore } from '../stores/jobs'
 import { useThemeStore } from '../theme/theme'
 import { usePageScroll } from '../composables/usePageScroll'
@@ -200,7 +201,7 @@ function speakersOf(s: ApiScene): string[] {
 
 function progressOf(s: ApiScene): number {
   if (!s.tl_total) return -1
-  return Math.round(100 * s.translated_count / s.tl_total)
+  return percent(s.translated_count / s.tl_total)
 }
 
 /** 剥掉 Ren'Py 文本标记（[color=…]/{w} 等），避免漏进图上的标签 */
@@ -1051,8 +1052,8 @@ async function openScene(sceneId: string) {
 
 const selectedProgress = computed(() => {
   const s = selected.value
-  if (!s || !s.tl_total) return 100
-  return Math.round(100 * s.translated_count / s.tl_total)
+  if (!s || !s.tl_total) return 0
+  return percent(s.translated_count / s.tl_total)
 })
 
 // ---- 手动更换缩略图（模态框随用随调，关闭即销毁） ----
@@ -1191,7 +1192,7 @@ function speakersOfFull(s: ApiScene) {
       <div v-show="hasGraph" ref="minimapEl" class="minimap" />
     </div>
 
-    <n-drawer v-model:show="drawerOpen" :width="440">
+    <n-drawer :mask-closable="false" v-model:show="drawerOpen" :width="440">
       <n-drawer-content v-if="selected" closable
                         :title="selected.title || selected.scene_id">
         <n-space vertical size="medium">
@@ -1297,7 +1298,7 @@ function speakersOfFull(s: ApiScene) {
     </n-drawer>
 
     <!-- 缩略图候选选择（随用随调，关闭即销毁） -->
-    <n-modal v-model:show="pickerOpen" preset="card" title="更换缩略图"
+    <n-modal :mask-closable="false" v-model:show="pickerOpen" preset="card" title="更换缩略图"
              style="width: min(760px, 96vw)">
       <div class="thumb-grid picker">
         <img v-for="f in pagedThumbs" :key="f"

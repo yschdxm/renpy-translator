@@ -367,10 +367,11 @@ def _make_update_body(state: AppState, name: str,
             if not Path(game_dir).exists():
                 raise RuntimeError(f'游戏目录不存在: {game_dir}')
 
-            # 更新会替换 game/ 与重建 db——当前打开的项目先关库（Windows 文件锁）
+            # 更新会替换 game/ 与重建 db——当前打开的项目先关库并排空后台准备任务（Windows 文件锁）
             if was_current:
                 await state.close_project()
                 closed = True
+
 
             async def _confirm(count: int) -> str:
                 ans = await job.ask('confirm', {
@@ -400,13 +401,14 @@ def _make_update_body(state: AppState, name: str,
                 if not game_dir_holder.get('backup_id'):
                     db.set_meta('game_dir', '' if 'zip_path' in game_dir_holder else game_dir)
 
-            result = await updater.update(
-                name, game_dir,
-                progress=_progress,
-                confirm_official_chinese=_confirm,
-                cancel_event=job.cancel_event,
-                on_updated=_updated,
-            )
+            async with state.pause_name_preparation(name):
+                result = await updater.update(
+                    name, game_dir,
+                    progress=_progress,
+                    confirm_official_chinese=_confirm,
+                    cancel_event=job.cancel_event,
+                    on_updated=_updated,
+                )
             if result.get('cancelled'):
                 raise JobCancelled()
             from .embedded import schedule_local_scan
@@ -672,30 +674,32 @@ async def edit_project(name: str, req: EditRequest,
     if not new_name:
         raise ApiError(400, 'BAD_NAME', '项目名称不能为空')
 
-    # 重命名当前打开的项目：先关库（Windows 目录改名要求无占用）
+    # 重命名当前打开的项目：先关库并排空后台准备任务（Windows 目录改名要求无占用）
     was_current = name == state.current_project
     if was_current:
         await state.close_project()
 
-    if name != new_name:
-        if await state.run_sync(state.project_manager.project_exists, new_name):
-            raise ApiError(409, 'NAME_EXISTS', f'项目名称已存在: {new_name}')
 
-        def _rename():
-            old_dir = state.project_manager.project_dir(name)
-            new_dir = state.project_manager.project_dir(new_name)
-            old_dir.rename(new_dir)
+    async with state.pause_name_preparation(name):
+        if name != new_name:
+            if await state.run_sync(state.project_manager.project_exists, new_name):
+                raise ApiError(409, 'NAME_EXISTS', f'项目名称已存在: {new_name}')
 
-        await state.run_sync(_rename)
+            def _rename():
+                old_dir = state.project_manager.project_dir(name)
+                new_dir = state.project_manager.project_dir(new_name)
+                old_dir.rename(new_dir)
 
-    def _update_meta():
-        db = state.project_manager.open_project(new_name)
-        if db:
-            db.set_meta('name', new_name)
-            db.set_meta('updated_at', datetime.now().isoformat())
-            db.close()
+            await state.run_sync(_rename)
 
-    await state.run_sync(_update_meta)
+        def _update_meta():
+            db = state.project_manager.open_project(new_name)
+            if db:
+                db.set_meta('name', new_name)
+                db.set_meta('updated_at', datetime.now().isoformat())
+                db.close()
+
+        await state.run_sync(_update_meta)
     if was_current:
         await state.open_project(new_name)
 
@@ -710,30 +714,32 @@ async def delete_project(name: str, state: AppState = Depends(get_state)):
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
 
     async def body(job):
-        # 若删除的是当前打开的项目，先关闭其数据库连接，避免文件被占用
+        # 若删除的是当前打开的项目，先关闭其数据库连接，并排空所有后台准备任务（释放 Windows 句柄）
         if name == state.current_project:
             await state.close_project()
 
-        project_dir = state.project_manager.project_dir(name)
 
-        def _delete():
-            all_files = [f for f in project_dir.rglob('*') if f.is_file()]
-            total = len(all_files) or 1
-            for i, f in enumerate(all_files, 1):
-                try:
-                    f.unlink()
-                except OSError:
-                    pass
-                if i % 20 == 0 or i == total:
-                    job.emit_progress((i / total) * 0.9,
-                                      f'正在删除... ({i}/{total})')
-            shutil.rmtree(project_dir, ignore_errors=True)
+        async with state.pause_name_preparation(name):
+            project_dir = state.project_manager.project_dir(name)
 
-        await state.run_sync(_delete)
-        if project_dir.exists():
-            raise RuntimeError(
-                f'项目目录删除失败，文件正被其他程序占用：{project_dir}。'
-                '请关闭占用该目录的程序后重试')
+            def _delete():
+                all_files = [f for f in project_dir.rglob('*') if f.is_file()]
+                total = len(all_files) or 1
+                for i, f in enumerate(all_files, 1):
+                    try:
+                        f.unlink()
+                    except OSError:
+                        pass
+                    if i % 20 == 0 or i == total:
+                        job.emit_progress((i / total) * 0.9,
+                                          f'正在删除... ({i}/{total})')
+                shutil.rmtree(project_dir, ignore_errors=True)
+
+            await state.run_sync(_delete)
+            if project_dir.exists():
+                raise RuntimeError(
+                    f'项目目录删除失败，文件正被其他程序占用：{project_dir}。'
+                    '请关闭占用该目录的程序后重试')
         state.logger.info(f'项目已删除: {name}', panel='projects')
         job.emit_progress(1.0, '删除完成')
         return {'deleted': name}

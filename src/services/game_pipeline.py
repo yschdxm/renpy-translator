@@ -292,9 +292,90 @@ async def resolve_sdk_or_raise(_rie, get_sdk_path, game_work_dir: Path,
         f'{hint}后重新{action}')
 
 
+def _build_source_record(c, game_work_dir: Path, *, parse_completeness: str = 'complete') -> dict:
+    def_rel = getattr(c, 'def_file', '') or getattr(c, 'file', '') or ''
+    try:
+        if def_rel:
+            def_rel = Path(def_rel).relative_to(game_work_dir).as_posix()
+    except ValueError:
+        def_rel = def_rel.replace('\\', '/')
+    has_pi = bool(getattr(c, 'has_player_input', False))
+    p_state = getattr(c, 'player_input_state', '') or ('true' if has_pi else 'false')
+    p_comp = getattr(c, 'parse_completeness', '') or parse_completeness
+    if p_comp == 'partial' and p_state == 'false':
+        p_state = 'unknown'
+    return {
+        'variable': c.variable,
+        'def_file': def_rel,
+        'def_line': int(getattr(c, 'def_line', 0) or getattr(c, 'lineno', 0) or 0),
+        'name_kind': getattr(c, 'name_kind', '') or '',
+        'name_source_var': getattr(c, 'name_source_var', '') or '',
+        'kind_ref': getattr(c, 'kind_ref', '') or '',
+        'candidates': list(getattr(c, 'name_candidates', None) or []),
+        'has_hidden_state': bool(getattr(c, 'has_hidden_state', False)),
+        'has_player_input': has_pi or p_state == 'true',
+        'player_input_state': p_state,
+        'parse_completeness': p_comp,
+        'scope_conflict': bool(getattr(c, 'scope_conflict', False)),
+        'conflict_reason': getattr(c, 'conflict_reason', '') or '',
+    }
+
+
+def extract_character_name_sources(
+    game_work_dir: Path,
+    *,
+    cancel=None,
+    progress=None,
+) -> dict:
+    """纯静态提取角色定义与动态名引用证据（零数据库写入，不重建角色清单、不改台词数）。"""
+    from character_defs import scan_directory_with_report
+    root = Path(game_work_dir)
+    if not root.is_dir():
+        return {
+            'status': 'missing',
+            'parse_completeness': 'missing',
+            'sources': [],
+            'scanned_files': [],
+            'failed_files': [],
+            'issues': [{'code': 'source_dir_missing', 'message': '项目游戏源码目录不存在'}],
+        }
+    report = scan_directory_with_report(root, cancel=cancel, progress_cb=progress)
+    completeness = report['parse_completeness']
+    # 与 resolve_definitions 保持一致：同名变量以最终解析代表为主，同时保留冲突标记
+    by_var: dict[str, dict] = {}
+    for d in report['defs']:
+        if not d.variable:
+            continue
+        if not (d.name_source_var or d.file or d.kind_ref or d.dynamic or d.scope_conflict):
+            continue
+        rec = _build_source_record(d, root, parse_completeness=completeness)
+        prev = by_var.get(d.variable)
+        if prev is None or getattr(d, 'in_character_store', False):
+            by_var[d.variable] = rec
+        elif rec['scope_conflict'] and not prev['scope_conflict']:
+            prev['scope_conflict'] = True
+            prev['conflict_reason'] = rec['conflict_reason']
+            if prev['player_input_state'] == 'false':
+                prev['player_input_state'] = 'unknown'
+
+    issues = [
+        {'code': 'source_file_unreadable', 'file': f['file'], 'message': f['error']}
+        for f in report['failed_files']
+    ]
+    status = 'partial' if report['failed_files'] else 'ready'
+    return {
+        'status': status,
+        'parse_completeness': completeness,
+        'sources': [by_var[k] for k in sorted(by_var)],
+        'scanned_files': report['scanned_files'],
+        'failed_files': report['failed_files'],
+        'issues': issues,
+    }
+
+
 def refresh_characters(game_work_dir: Path, db, dialogues: list,
                        reset_counts: bool = False, progress=None,
-                       cancel=None):
+                       cancel=None, *, skip_template_refresh: bool = False):
     """解析角色 + 统计各角色台词数（同步，调用方放 executor）。
 
     reset_counts: 更新管线重算前先清零（update_character_lines_count
@@ -321,6 +402,7 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
     # 具名角色：源码构造证据（Character/工厂函数），display_name 取
     # 名字字面量；动态名占位（[mc] 之类，玩家命名主角）标 is_placeholder
     characters = []
+    name_sources = []
     for c in char_result['characters']:
         row = {"variable": c.variable, "display_name": c.name,
                # dynamic=True（或由 kind 继承）：导出侧不写名字覆盖
@@ -330,6 +412,10 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
         if c.name.startswith('[') and c.name.endswith(']'):
             row["is_placeholder"] = True
         characters.append(row)
+        if (getattr(c, 'name_source_var', '') or getattr(c, 'def_file', '')
+                or getattr(c, 'kind_ref', '') or getattr(c, 'dynamic', False)
+                or getattr(c, 'scope_conflict', False)):
+            name_sources.append(_build_source_record(c, game_work_dir))
     # 其余说话人也全部入表。引号说话人（匿名角色）的字面量就是游戏内
     # 显示名，display_name 取字面量（可翻译）；泛指变量（动态游戏的
     # the_person、路人临时变量等运行时才绑定到具体人物）没有静态显示名，
@@ -348,7 +434,9 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
     if reset_counts:
         db.reset_character_lines_count()
     db.insert_characters(characters)
-    if hasattr(db, 'refresh_name_sources'):
+    if name_sources and hasattr(db, 'save_character_name_sources'):
+        db.save_character_name_sources(name_sources)
+    if not skip_template_refresh and hasattr(db, 'refresh_name_sources'):
         db.refresh_name_sources()
 
     # 统计每个角色的台词数并更新 characters 表

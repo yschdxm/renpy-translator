@@ -90,7 +90,7 @@ const pendingReview = () => review.value.filter((r) => r.status === 'pending')
 </script>
 
 <template>
-  <n-modal v-model:show="show" preset="card" :title="`版本更新报告 — ${projectName}`"
+  <n-modal :mask-closable="false" v-model:show="show" preset="card" :title="`版本更新报告 — ${projectName}`"
            style="width: min(860px, 96vw)">
     <div class="modal-scroll">
     <n-spin :show="loading">

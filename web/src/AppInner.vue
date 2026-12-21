@@ -22,6 +22,7 @@ import {
 import { useSessionStore } from './stores/session'
 import { useProjectsStore } from './stores/projects'
 import { useJobsStore, type JobView } from './stores/jobs'
+import { activeProgress, percent } from './lib/progress'
 import { useUploadsStore } from './stores/uploads'
 import JobProgressDialog from './components/JobProgressDialog.vue'
 import JobsDrawer from './components/JobsDrawer.vue'
@@ -203,7 +204,7 @@ const progressItems = computed(() => {
   return items
 })
 function progressPct(it: { done: number; total: number }) {
-  return `${Math.min(100, Math.round((it.done / it.total) * 100))}%`
+  return `${percent(it.done / it.total)}%`
 }
 
 // ---- 顶栏帮助/关于菜单（检查更新等低频维护收进这里） ----
@@ -274,7 +275,7 @@ const runningJob = computed(() =>
 const runningSummary = computed(() => {
   const j = runningJob.value
   if (!j) return ''
-  return `${j.label || '任务'} ${Math.round(j.progress * 100)}%${j.stage ? ' · ' + j.stage : ''}`
+  return `${j.label || '任务'} ${activeProgress(j.progress)}${j.stage ? ' · ' + j.stage : ''}`
 })
 
 /** 铃铛徽标：等待确认/本会话失败（红）；否则进行中任务数（蓝）——运行中也要可见 */
@@ -676,7 +677,7 @@ onUnmounted(() => {
     <!-- 内容区：每页 PageShell 自带滚动区；这里不滚动 -->
     <main class="app-main">
       <div v-if="runningJob" class="app-progress" :title="runningSummary">
-        <div class="app-progress__bar" :style="{ width: `${Math.round(runningJob.progress * 100)}%` }" />
+        <div class="app-progress__bar" :style="{ width: activeProgress(runningJob.progress) }" />
       </div>
       <!-- keep-alive 全页面：切走保留页码/筛选/滚动位置，返回时按当前查询
            后台刷新（usePageScroll）；key=path+项目+epoch 保证 /strings 与
@@ -746,7 +747,7 @@ onUnmounted(() => {
   </n-modal>
 
   <!-- 更新可用弹窗（手动/自动检查命中；下载在 GitHub Release 页） -->
-  <n-modal v-model:show="updateVisible" preset="card" title="发现新版本" style="width: min(520px, 96vw)">
+  <n-modal :mask-closable="false" v-model:show="updateVisible" preset="card" title="发现新版本" style="width: min(520px, 96vw)">
     <n-space vertical size="medium">
       <n-text>当前版本 v{{ updateInfo?.current }}，最新版本 {{ updateInfo?.latest }}</n-text>
       <n-text depth="3" style="font-size: 12px">
@@ -768,7 +769,7 @@ onUnmounted(() => {
   </n-modal>
 
   <!-- 升级后首次启动：更新日志（内容与 CHANGELOG.md 同源，构建时打包） -->
-  <n-modal v-model:show="changelogVisible" preset="card"
+  <n-modal :mask-closable="false" v-model:show="changelogVisible" preset="card"
            :title="`更新日志 v${changelogVersion}`" style="width: min(560px, 96vw)">
     <div class="modal-scroll rt-fs13 rt-t2" v-html="changelogHtml" />
     <template #footer>
@@ -778,14 +779,14 @@ onUnmounted(() => {
     </template>
   </n-modal>
 
-  <n-modal v-model:show="guideVisible" style="width: min(540px, 94vw)">
+  <n-modal :mask-closable="false" v-model:show="guideVisible" style="width: min(540px, 94vw)">
     <setup-checklist :items="guideItems" :current-key="guideItems.find(i => !i.done)?.key"
                      browse current-cta="前往" dismiss-label="关闭"
                      @action="goToGuideStep" @dismiss="guideVisible = false" />
   </n-modal>
 
   <!-- 数据根失效/重建警告（启动器自愈后的应用内提示，替代外置崩溃框） -->
-  <n-modal v-model:show="homeNoticeVisible" preset="card"
+  <n-modal :mask-closable="false" v-model:show="homeNoticeVisible" preset="card"
            :title="homeNotice?.title" style="width: min(480px, 96vw)">
     <n-text depth="2" style="white-space: pre-line">{{ homeNotice?.body }}</n-text>
     <template #footer>
@@ -803,7 +804,7 @@ onUnmounted(() => {
     </div>
   </n-modal>
   <!-- 关于（版本 + 自动检查开关 + 手动检查入口） -->
-  <n-modal v-model:show="aboutVisible" preset="card" title="关于" style="width: min(420px, 96vw)">
+  <n-modal :mask-closable="false" v-model:show="aboutVisible" preset="card" title="关于" style="width: min(420px, 96vw)">
     <n-space vertical size="medium">
       <n-text>
         Ren'Py 翻译工具
@@ -1019,6 +1020,7 @@ onUnmounted(() => {
 }
 /* 有任务在跑时内容区顶部的全局进度线 */
 .app-progress {
+  overflow: hidden;
   position: absolute;
   left: 0;
   right: 0;

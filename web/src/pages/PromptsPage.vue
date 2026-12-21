@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 提示词设置：全部 AI 提示词可改（全局/项目覆盖），单条/全部恢复默认 */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import {
-  NAlert, NButton, NCard, NDivider, NEmpty, NInput, NPopconfirm, NScrollbar,
+  NAlert, NButton, NCard, NDivider, NEmpty, NInput, NScrollbar,
   NSelect, NSpace, NTag, NText, NTooltip, useMessage,
 } from 'naive-ui'
 import { RefreshOutline } from '@vicons/ionicons5'
@@ -186,13 +187,13 @@ usePageScroll(load)
           <page-header title="提示词设置" help-section="13" />
         </template>
         <template #actions>
-          <n-popconfirm @positive-click="resetAll">
+          <PersistentConfirm @positive-click="resetAll">
             <template #trigger>
               <n-button size="small" type="error" quaternary
                         :loading="resettingAll">全部恢复默认</n-button>
             </template>
             将清除全部自定义提示词（全局 + 项目覆盖），回到内置默认。确定？
-          </n-popconfirm>
+          </PersistentConfirm>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
                     title="刷新" @click="load" />
         </template>
@@ -247,12 +248,12 @@ usePageScroll(load)
             <n-button size="small" type="primary" :loading="saving" @click="save">
               保存{{ scope === 'project' ? '（本项目）' : '（全局）' }}
             </n-button>
-            <n-popconfirm @positive-click="resetOne">
+            <PersistentConfirm @positive-click="resetOne">
               <template #trigger>
                 <n-button size="small">恢复默认</n-button>
               </template>
               清除该条的全局与项目覆盖，回到内置默认。确定？
-            </n-popconfirm>
+            </PersistentConfirm>
             <n-button size="small" quaternary @click="refreshEdit">撤销修改</n-button>
           </n-space>
 

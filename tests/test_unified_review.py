@@ -26,18 +26,38 @@ def test_names_scope_cache_and_stale_preview(tmp_path):
         assert plan(db, req)[0]['count'] == 1
         req.scope = 'selected'
         req.keys = [rows[0]['key']]
-        from services.name_review import ALGO_VERSION
+        from services.name_matching.analyzer import ANALYZER_VERSION
+        from services.name_matching.resources import RESOURCE_VERSION
+        from services.name_review import ALGO_VERSION, CACHE_SCHEMA_VERSION, current_prompt_version
         req.digest = plan(db, req)[0]['digest']
-        # 旧记录缺少 cache_tier 不可当作高置信跳过，但 skip_all 可复用
+        # Section 6.2.3：旧记录缺少必要语义缓存字段，在 skip_high 与 skip_all 下均不可复用（保留历史）
         db.cache_reviews({rows[0]['ai_key']: dict(status='omit', confidence='high', links=[], reason='省略')})
         assert plan(db, req)[0]['cached'] == 0
         req.cache_policy = 'skip_all'
+        assert plan(db, req)[0]['cached'] == 0
+        # 完整语义缓存记录：低置信在 skip_high 下不跳过，在 skip_all 下可复用
+        full_low = dict(
+            status='uncertain', confidence='low', links=[], reason='待核对',
+            cache_schema_version=CACHE_SCHEMA_VERSION,
+            cache_tier='low',
+            cache_algo_version=ALGO_VERSION,
+            cache_analyzer_version=ANALYZER_VERSION,
+            cache_resource_version=RESOURCE_VERSION,
+            cache_prompt_version=current_prompt_version(),
+            cache_model_id='unconfigured',
+            cache_review_stage='smart',
+            cache_task_type=rows[0]['task_type'],
+        )
+        db.cache_reviews({rows[0]['ai_key']: full_low})
+        req.cache_policy = 'skip_high'
+        assert plan(db, req)[0]['cached'] == 0
+        req.cache_policy = 'skip_all'
         assert plan(db, req)[0]['cached'] == 1
-        # 带高置信等级与算法版本的新记录在默认 skip_high 下可跳过
+        # 带高置信等级与完整语义版本字段的新记录在默认 skip_high 下可跳过
         req.cache_policy = 'skip_high'
         db.cache_reviews({rows[0]['ai_key']: dict(
-            status='omit', confidence='high', links=[], reason='省略',
-            cache_tier='high', cache_algo_version=ALGO_VERSION)})
+            full_low, status='omit', confidence='high', reason='省略', cache_tier='high',
+        )})
         assert plan(db, req)[0]['cached'] == 1
         state = Mock(db=db, run_sync=run_sync, translator=None)
         with pytest.raises(ApiError, match='重新预览'):
@@ -93,10 +113,27 @@ def test_names_result_categories_and_selection(tmp_path):
         db.insert_dialogues([dict(original_text=f'May {n}', translated_text='五月', is_translated=True)
                              for n in range(5)])
         db.insert_characters([dict(display_name='May', cn_name='梅')])
+        from services.name_matching.analyzer import ANALYZER_VERSION
+        from services.name_matching.resources import RESOURCE_VERSION
+        from services.name_review import ALGO_VERSION, CACHE_SCHEMA_VERSION, current_prompt_version
         rows = list(db.review_index(True, True).values())
-        db.cache_reviews({r['ai_key']: dict(status=status, confidence=confidence, links=[], reason='test')
-                          for r,(status,confidence) in zip(rows, [
-                              ('ordinary','high'), ('omit','high'), ('ordinary','low'), ('wrong','high')])})
+        db.cache_reviews({
+            r['ai_key']: dict(
+                status=status, confidence=confidence, links=[], reason='test',
+                cache_schema_version=CACHE_SCHEMA_VERSION,
+                cache_tier='high' if confidence == 'high' else 'low',
+                cache_algo_version=ALGO_VERSION,
+                cache_analyzer_version=ANALYZER_VERSION,
+                cache_resource_version=RESOURCE_VERSION,
+                cache_prompt_version=current_prompt_version(),
+                cache_model_id='unconfigured',
+                cache_review_stage='deep',
+                cache_task_type=r['task_type'],
+            )
+            for r, (status, confidence) in zip(rows, [
+                ('ordinary', 'high'), ('omit', 'high'), ('ordinary', 'low'), ('wrong', 'high'),
+            ])
+        })
         req = ReviewPageIn(deep=True, pending=True, selection=True, size=1, tab='ignore',
                            result_keys=[r['key'] for r in rows[:4]])
         result = page(db, req)

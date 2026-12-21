@@ -209,6 +209,33 @@ async def fire(state, task: dict) -> dict:
 
     kind = task['kind']
     params = task.get('params') or {}
+    # 只等待用户已启动的扫描。没有在途扫描时沿用已提交的数据，禁止定时任务触发新扫描。
+    needs_name_data = (
+        kind.startswith('texts.translate-all.')
+        or kind.startswith('names.translate-all.')
+        or kind.startswith('texts.failed-retry.')
+        or kind == 'export.game'
+    )
+    prep = getattr(state, 'name_prep', None)
+    if needs_name_data and prep is not None and getattr(rt.db, 'db_path', None) and str(rt.db.db_path) != ':memory:':
+        try:
+            result = await prep.wait_project_async(rt.db.db_path)
+            if result is not None:
+                if result.get('state') not in ('ready', 'partial'):
+                    raise RuntimeError('人名数据准备尚未完成')
+                if any(i.get('code') == 'source_changed_during_commit' for i in result.get('issues', ())):
+                    raise RuntimeError('准备期间源码已变化，请重新扫描')
+                if hasattr(rt.db, 'invalidate_name_caches'):
+                    rt.db.invalidate_name_caches()
+        except asyncio.CancelledError:
+            rt.close()
+            raise
+        except Exception as exc:
+            rt.close()
+            msg = f'人名数据准备失败：{exc}'
+            state.app_db.update_scheduled_task(
+                task['id'], last_status=msg, last_fired_at=datetime.now().isoformat(timespec='seconds'))
+            return {'error': msg}
     result: dict
     try:
         if kind.startswith('texts.translate-all.'):
@@ -249,11 +276,13 @@ async def fire(state, task: dict) -> dict:
         else:
             result = {'job_id': None, 'message': f'未知任务类型: {kind}'}
     except ApiError as e:
+        rt.close()
         state.app_db.update_scheduled_task(
             task['id'], last_status=f'启动失败：{e}',
             last_fired_at=datetime.now().isoformat(timespec='seconds'))
         return {'error': str(e)}
     except Exception as e:  # noqa: BLE001 — 调度循环不因单任务中断
+        rt.close()
         state.app_db.update_scheduled_task(
             task['id'], last_status=f'启动失败: {e}',
             last_fired_at=datetime.now().isoformat(timespec='seconds'))

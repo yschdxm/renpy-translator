@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 软件内字体页：展示已经放进软件的字体（带预览），添加与删除。
  *
  * 软件不自带字体：这里添加的字体保存在数据目录的 fonts 文件夹，
@@ -6,7 +7,7 @@
  */
 import { onActivated, onMounted, ref } from 'vue'
 import {
-  NButton, NCard, NEmpty, NModal, NPopconfirm, NSpace, NSpin, NTag, NText,
+  NButton, NCard, NEmpty, NModal, NSpace, NSpin, NTag, NText,
   useMessage,
 } from 'naive-ui'
 import { AddOutline, RefreshOutline, TrashOutline } from '@vicons/ionicons5'
@@ -218,13 +219,13 @@ onActivated(refresh)
                 {{ f.source === 'data' ? '数据目录' : '程序目录' }}
               </n-tag>
               <span class="font-item__spacer" />
-              <n-popconfirm v-if="f.source === 'data'" @positive-click="remove(f.name)">
+              <PersistentConfirm v-if="f.source === 'data'" @positive-click="remove(f.name)">
                 <template #trigger>
                   <n-button size="tiny" quaternary type="error"
                             :render-icon="renderIcon(TrashOutline)">删除</n-button>
                 </template>
                 确定删除字体 {{ f.name }}？
-              </n-popconfirm>
+              </PersistentConfirm>
               <n-text v-else depth="3" style="font-size: 12px">程序目录的字体不能删除</n-text>
             </div>
             <font-preview :src="`/api/fonts/${encodeURIComponent(f.name)}/file`"
@@ -236,7 +237,7 @@ onActivated(refresh)
       </div>
     </div>
 
-    <n-modal :show="!!inUse" preset="card" title="该字体正在被项目使用"
+    <n-modal :mask-closable="false" :show="!!inUse" preset="card" title="该字体正在被项目使用"
              style="width: min(520px, 96vw)" @update:show="(v) => { if (!v) inUse = null }">
       <n-space vertical :size="12">
         <n-text style="font-size: 13px">{{ inUse?.text }}</n-text>

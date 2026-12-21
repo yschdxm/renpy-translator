@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 人物关系图谱（ECharts graph series layout:'none' + 手算圆环坐标：
  *  节点沿圆环排列，阵营分组排序，标签按角度朝外旋转；原生 roam 整体
  *  缩放。头像阵营色环 = 同系列矢量 circle 节点（任意缩放都清晰，
@@ -7,7 +8,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   NButton, NCard, NDrawer, NDrawerContent, NEmpty, NForm, NFormItem,
-  NInput, NModal, NPagination, NPopconfirm, NSelect, NSpace, NSpin,
+  NInput, NModal, NPagination, NSelect, NSpace, NSpin,
   NSwitch, NTag,
   NText, useMessage,
 } from 'naive-ui'
@@ -1027,14 +1028,14 @@ async function saveAdd() {
                     :disabled="!data?.characters.length" @click="addOpen = true">
             添加关系
           </n-button>
-          <n-popconfirm @positive-click="build">
+          <PersistentConfirm @positive-click="build">
             <template #trigger>
               <n-button size="small" :render-icon="renderIcon(RefreshOutline)">
                 {{ data?.relations.length ? 'AI 重新生成' : 'AI 生成关系图谱' }}
               </n-button>
             </template>
             AI 重算会替换自动生成的关系（人工添加的保留），继续？
-          </n-popconfirm>
+          </PersistentConfirm>
           <page-help :section="'10'" />
         </n-space>
       </n-space>
@@ -1069,7 +1070,7 @@ async function saveAdd() {
     </div>
 
     <!-- 角色卡抽屉 -->
-    <n-drawer v-model:show="cardOpen" :width="360">
+    <n-drawer :mask-closable="false" v-model:show="cardOpen" :width="360">
       <n-drawer-content v-if="cardChar" closable
                         :title="cardChar.cn_name || cardChar.display_name">
         <n-space vertical size="medium">
@@ -1128,7 +1129,7 @@ async function saveAdd() {
     </n-drawer>
 
     <!-- 立绘候选选择（随用随调，关闭即销毁） -->
-    <n-modal v-model:show="avatarPickerOpen" preset="card" title="更换立绘"
+    <n-modal :mask-closable="false" v-model:show="avatarPickerOpen" preset="card" title="更换立绘"
              style="width: min(560px, 96vw)">
       <div class="avatar-grid picker">
         <img v-for="p in pagedAvatars" :key="p"
@@ -1154,7 +1155,7 @@ async function saveAdd() {
     </n-modal>
 
     <!-- 边编辑抽屉 -->
-    <n-drawer v-model:show="drawerOpen" :width="340">
+    <n-drawer :mask-closable="false" v-model:show="drawerOpen" :width="340">
       <n-drawer-content v-if="editing" closable
                         :title="`${charName(editing.source_var)} ↔ ${charName(editing.target_var)}`">
         <n-space vertical size="medium">
@@ -1195,18 +1196,18 @@ async function saveAdd() {
             <n-button type="primary" size="small" @click="saveEdit">
               保存（改为手动添加）
             </n-button>
-            <n-popconfirm @positive-click="removeEdge">
+            <PersistentConfirm @positive-click="removeEdge">
               <template #trigger>
                 <n-button size="small" type="error" quaternary>删除</n-button>
               </template>
               删除这条关系？
-            </n-popconfirm>
+            </PersistentConfirm>
           </n-space>
         </n-space>
       </n-drawer-content>
     </n-drawer>
 
-    <n-modal v-model:show="addOpen" preset="card" title="添加关系"
+    <n-modal :mask-closable="false" v-model:show="addOpen" preset="card" title="添加关系"
              style="width: min(440px, 96vw)">
       <n-form label-placement="top" size="small">
         <n-form-item label="角色 A">

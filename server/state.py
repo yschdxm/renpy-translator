@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 from collections import deque
+from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
 
@@ -148,6 +149,8 @@ class AppState:
         self.interrupted_count = 0    # 启动时标记的中断任务数（前端汇总提示用）
         self._sched_task = None       # 定时任务调度循环（startup 创建）
         self._scheduled_runtimes = {}  # 定时任务项目运行时（job_id → ProjectRuntime，终态释放）
+        from services.name_readiness import NamePreparationCoordinator
+        self.name_prep = NamePreparationCoordinator()
 
         # 临时文件统一进数据根/temp（系统 TEMP 删除失败会撑爆），
         # 并通过 tempfile.tempdir 覆盖所有 stdlib 临时文件落点
@@ -301,6 +304,11 @@ class AppState:
             self.logger.warning(
                 f'关停等待超时，{len(leftover)} 个任务被标记为 interrupted')
         self._close_session_services()
+        if hasattr(self, 'name_prep') and self.name_prep is not None:
+            try:
+                await loop.run_in_executor(None, self.name_prep.shutdown)
+            except Exception as e:
+                self.logger.warning(f'关停人名准备协调器失败: {e}')
         if self.db is not None:
             db = self.db
             self.db = None
@@ -417,6 +425,101 @@ class AppState:
         gv = detect_engine_version(Path(game_dir)) if game_dir is not None else None
         return pick_sdk(find_installed_sdks(), gv)
 
+    def _notify_name_data_committed(self, project_key: str, _result: dict):
+        """人名准备任务提交后，通知指向同一数据库的存活连接立即失效内存缓存。"""
+        from services.name_readiness import normalize_project_key
+        db = self.db
+        if db is not None and getattr(db, 'db_path', None) and str(db.db_path) != ':memory:':
+            try:
+                if normalize_project_key(db.db_path) == project_key:
+                    db.invalidate_name_caches()
+            except Exception:
+                pass
+        for rt in list(self._scheduled_runtimes.values()):
+            rdb = getattr(rt, 'db', None)
+            if rdb is not None and getattr(rdb, 'db_path', None) and str(rdb.db_path) != ':memory:':
+                try:
+                    if normalize_project_key(rdb.db_path) == project_key:
+                        rdb.invalidate_name_caches()
+                except Exception:
+                    pass
+
+    def _adopt_name_index(self, project_key, source):
+        """只接收刚提交且仍属于当前项目的索引，不跨线程转移连接。"""
+        from services.name_readiness import normalize_project_key
+        db = self.db
+        if db is None or normalize_project_key(db.db_path) != project_key:
+            return
+        with db._lock:
+            if self.db is not db or db._conn is None or not source._review_index:
+                return
+            # 先取接收端版本，再验证构建端未观察到额外提交。之后的写入按正常版本机制失效。
+            stamp = db._review_stamp(True, True)
+            old, index, _ = source._review_index
+            if source._review_stamp(True, True) != old:
+                return
+            db._review_index = stamp, index, None
+            report = source._role_report_cache
+            if report and report[0][:2] == old[:2]:
+                db._role_report_cache = (stamp[:2] + report[0][2:], report[1])
+
+    def schedule_name_preparation(
+        self,
+        db_path: str | Path,
+        *,
+        game_work_dir: str | Path | None = None,
+        trigger: str = 'open',
+        force_verify: bool = False,
+        subscriber: str = 'ui',
+        start_generation: int = 0,
+        project_label: str = '',
+    ) -> dict:
+        """为指定项目登记或复用人名数据后台准备任务（独占连接、按路径单飞、跨项目不冲突）。"""
+        return self.name_prep.request(
+            db_path,
+            game_work_dir=game_work_dir,
+            trigger=trigger,
+            force_verify=force_verify,
+            subscriber=subscriber,
+            start_generation=start_generation,
+            jobs=self.jobs,
+            on_committed=self._notify_name_data_committed,
+            on_index_ready=self._adopt_name_index,
+            project_label=project_label,
+        )
+
+    async def drain_project_preparation(self, name: str):
+        """项目删除/改名/更新/覆盖恢复前排空该项目的人名准备任务，释放 Windows 文件句柄。"""
+        if not hasattr(self, 'name_prep') or self.name_prep is None:
+            return
+        from .errors import ApiError
+        db_path = Path(self.project_manager.project_dir(name)) / 'project.db'
+        if not await self.name_prep.drain_project_async(db_path):
+            raise ApiError(409, 'NAME_PREP_BUSY', '人名准备任务尚未退出，请稍后重试')
+
+    @asynccontextmanager
+    async def pause_name_preparation(self, name: str | None):
+        """目录变更期间禁止在同一路径上创建新准备任务。"""
+        from .errors import ApiError
+        prep = getattr(self, 'name_prep', None)
+        if prep is None:
+            yield
+            return
+        path = Path(self.project_manager.project_dir(name)) / 'project.db' if name is not None else None
+        try:
+            key = prep.reserve_mutation(path)
+        except RuntimeError as exc:
+            raise ApiError(409, 'NAME_PREP_BUSY', str(exc)) from exc
+        try:
+            if name is None:
+                if not await prep.drain_all_async():
+                    raise ApiError(409, 'NAME_PREP_BUSY', '人名准备任务尚未退出，请稍后重试')
+            else:
+                await self.drain_project_preparation(name)
+            yield
+        finally:
+            prep.release_mutation(key)
+
     # ---- 项目会话 ----
 
     async def open_project(self, name: str):
@@ -425,6 +528,13 @@ class AppState:
         if not self.project_manager.project_exists(name):
             from .errors import ApiError
             raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
+
+        # 切换项目前解除旧项目的界面订阅（无定时任务订阅时自动取消旧准备任务）
+        if self.db is not None and getattr(self.db, 'db_path', None) and str(self.db.db_path) != ':memory:':
+            try:
+                self.name_prep.release_subscriber(self.db.db_path, 'ui')
+            except Exception:
+                pass
 
         # 先关旧会话服务（释放线程池）与旧库（Windows 上不关会导致文件锁）
         self._close_session_services()
@@ -463,6 +573,7 @@ class AppState:
         await loop.run_in_executor(None, self._set_project_prompts, db)
         await loop.run_in_executor(
             None, self.app_db.set_setting, 'current_project', name)
+        # 打开项目只恢复已有状态。人名扫描由审查页首次进入或用户重新扫描触发。
         self.logger.info(f'已打开项目: {name}')
 
     def _migrate_project_context_lines(self, db, cfg=None):
@@ -555,6 +666,11 @@ class AppState:
 
     async def close_project(self):
         loop = asyncio.get_event_loop()
+        if self.db is not None and getattr(self.db, 'db_path', None) and str(self.db.db_path) != ':memory:':
+            try:
+                self.name_prep.release_subscriber(self.db.db_path, 'ui')
+            except Exception:
+                pass
         self._close_session_services()
         if self.db is not None:
             db = self.db
@@ -627,30 +743,36 @@ class AppState:
         was_open = self.current_project
         loop = asyncio.get_event_loop()
 
-        # 关库（顺序：项目库 → 应用库）
-        if self.db is not None:
-            await self.close_project()
-        await loop.run_in_executor(None, self.app_db.close)
-
-        def _migrate():
-            new_home.mkdir(parents=True, exist_ok=True)
-            moved, leftover = [], []
-            for name in self.MIGRATABLE_DIRS:
-                src = old_home / name
-                if not src.exists():
-                    continue
-                dst = new_home / name
-                if dst.exists():  # 空目录直接替换
-                    dst.rmdir()
-                for rel in _move_tree(src, dst):
-                    leftover.append((f'{name}/{rel}', str(src / rel)))
-                moved.append(name)
-            return moved, leftover
-
+        # 关库前先排空所有人名后台准备任务，避免 Windows 文件句柄占用导致目录迁移失败
         from .appdb import AppDatabase
+        app_db_closed = False
         try:
-            moved, leftover = await loop.run_in_executor(None, _migrate)
+            async with self.pause_name_preparation(None):
+                # 关库（顺序：项目库 → 应用库）
+                if self.db is not None:
+                    await self.close_project()
+                await loop.run_in_executor(None, self.app_db.close)
+                app_db_closed = True
+
+                def _migrate():
+                    new_home.mkdir(parents=True, exist_ok=True)
+                    moved, leftover = [], []
+                    for name in self.MIGRATABLE_DIRS:
+                        src = old_home / name
+                        if not src.exists():
+                            continue
+                        dst = new_home / name
+                        if dst.exists():  # 空目录直接替换
+                            dst.rmdir()
+                        for rel in _move_tree(src, dst):
+                            leftover.append((f'{name}/{rel}', str(src / rel)))
+                        moved.append(name)
+                    return moved, leftover
+
+                moved, leftover = await loop.run_in_executor(None, _migrate)
         except Exception:
+            if not app_db_closed:
+                raise
             # 迁移中途失败（权限/杀软占用等）：重开旧应用库恢复可用状态，
             # 否则 self.app_db 指向已关闭的库，后续接口全部 500
             self.app_db = AppDatabase(old_home / 'data' / 'app.db')

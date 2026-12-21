@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 文本翻译页（UI 字符串 / 对话共用，contentType 区分） */
 import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NButton, NCard, NCheckbox, NDataTable, NDropdown, NEmpty, NIcon, NInput, NInputNumber, NModal,
-  NPopconfirm, NRadioButton, NRadioGroup, NSelect, NSpace, NSwitch,
+  NRadioButton, NRadioGroup, NSelect, NSpace, NSwitch,
   NText, NTooltip, useDialog, useMessage,
 } from 'naive-ui'
 import type { DataTableColumns, DataTableSortState } from 'naive-ui'
@@ -25,6 +26,7 @@ import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
 import ContextHint from '../components/ContextHint.vue'
+import ProjectLanguagePanel from '../components/ProjectLanguagePanel.vue'
 import { useJobTask } from '../composables/useJobTask'
 import { usePageActivation } from '../composables/pageActivation'
 import { usePageScroll } from '../composables/usePageScroll'
@@ -543,10 +545,12 @@ function onMoreMenu(key: string) {
   else if (key === 'hints') void rebuildHints()
 }
 
-// ---- 行内「更多」（上下文/清空；选区态下行内动作整体隐藏） ----
+// ---- 行内「更多」（上下文/源语言详情/清空；选区态下行内动作整体隐藏） ----
+const languageRow = ref<Row | null>(null)
 function rowMenu(r: Row): DropdownOption[] {
   return [
     { key: 'context', label: '上下文' },
+    { key: 'language', label: '语言详情 / 纠正源语言' },
     ...(r.translated_text ? [{ key: 'clear', label: '清空译文' }] : []),
   ]
 }
@@ -554,8 +558,11 @@ function rowMenu(r: Row): DropdownOption[] {
 function onRowMenu(key: string, r: Row) {
   if (key === 'context') {
     void showContext(r)
+  } else if (key === 'language') {
+    languageRow.value = r
   } else if (key === 'clear') {
     dialog.warning({
+      maskClosable: false,
       title: '清空译文',
       content: `确定清空「${r.original_text.slice(0, 24)}${r.original_text.length > 24 ? '…' : ''}」的译文？清空后回到未翻译。`,
       positiveText: '清空',
@@ -584,7 +591,8 @@ function onGlobalKeydown(e: KeyboardEvent) {
   if (e.key !== 'Escape' || !selectedIds.value.length) return
   if (editRow.value || roleModalVisible.value || replaceVisible.value
     || contextVisible.value || guideVisible.value || failedDialogVisible.value
-    || crossImportVisible.value || importVisible.value || exportVisible.value) return
+    || crossImportVisible.value || importVisible.value || exportVisible.value
+    || languageRow.value) return
   resetSelection()
 }
 
@@ -602,6 +610,7 @@ watch(() => query.search, () => {
 function confirmTranslate(title: string, content: string, request: () => Promise<{ job_id: string | null; message?: string }>, emptyMessage: string) {
   if (!ensureModel()) return
   dialog.warning({
+    maskClosable: false,
     title,
     content,
     positiveText: '开始翻译',
@@ -797,6 +806,7 @@ onActivated(() => {
 })
 onDeactivated(() => {
   embeddedDialogVisible.value = false
+  languageRow.value = null
   window.removeEventListener('keydown', onGlobalKeydown)
   window.clearTimeout(searchTimer)
 })
@@ -820,12 +830,12 @@ watch(() => [query.filter_mode, query.character], () => {
           <!-- L4 选区态：整组动作替换为上下文条（Esc 可清除） -->
           <template v-if="selectedIds.length">
             <n-text strong class="rt-primary">已选 {{ selectedIds.length }} 条（跨页）</n-text>
-            <n-popconfirm @positive-click="clearSelected">
+            <PersistentConfirm @positive-click="clearSelected">
               <template #trigger>
                 <n-button size="small" type="warning">清空所选译文</n-button>
               </template>
               确认清空所选 {{ selectedIds.length }} 条译文？清空后回到「未翻译」，可重新翻译。
-            </n-popconfirm>
+            </PersistentConfirm>
             <n-button size="small" quaternary @click="resetSelection">取消选择（Esc）</n-button>
           </template>
 
@@ -999,7 +1009,18 @@ watch(() => [query.filter_mode, query.character], () => {
 
     <embedded-workspace v-if="embeddedDialogVisible" :initial-tab="initialTab" @close="embeddedDialogVisible = false; initialTab = undefined" @changed="load" />
 
-    <n-modal v-model:show="roleModalVisible" preset="card" title="翻译指定角色"
+    <n-modal :show="!!languageRow" preset="card" title="本行语言详情"
+             style="width: min(1040px, 96vw)" :mask-closable="false"
+             @update:show="v => { if (!v) languageRow = null }">
+      <project-language-panel v-if="languageRow"
+        :focus-row="{
+          contentType: props.contentType, id: languageRow.id, original: languageRow.original_text,
+          file: languageRow.file_path, line: languageRow.line_number, label: languageRow.label,
+        }"
+        @changed="load" />
+    </n-modal>
+
+    <n-modal :mask-closable="false" v-model:show="roleModalVisible" preset="card" title="翻译指定角色"
              style="width: min(420px, 96vw)">
       <n-space vertical>
         <n-text depth="3" style="font-size: 12px">
@@ -1064,7 +1085,7 @@ watch(() => [query.filter_mode, query.character], () => {
     </n-modal>
 
     <!-- 上下文对话框 -->
-    <n-modal v-model:show="contextVisible" preset="card" title="上下文" style="width: min(640px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="contextVisible" preset="card" title="上下文" style="width: min(640px, 96vw)">
       <div v-if="contextTarget" style="font-size: 13px">
         <div v-for="r in contextRows.before" :key="'b' + r.id" class="rt-t3" style="padding: 2px 0">
           {{ r.character || '旁白' }}: {{ r.original_text }}
@@ -1104,7 +1125,7 @@ watch(() => [query.filter_mode, query.character], () => {
     />
 
     <!-- 风格指南对话框 -->
-    <n-modal v-model:show="guideVisible" preset="card" title="翻译风格指南" style="width: min(720px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="guideVisible" preset="card" title="翻译风格指南" style="width: min(720px, 96vw)">
       <n-input
         v-model:value="guideText" type="textarea" :autosize="{ minRows: 12, maxRows: 24 }"
         placeholder="描述译文的整体风格要求，AI 翻译时会遵循..."

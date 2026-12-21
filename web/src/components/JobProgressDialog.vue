@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 任务进度对话框：进度条 + 阶段 + 滚动日志 + 结果/traceback + 取消/继续 */
 import { computed, nextTick, ref, watch } from 'vue'
-import { NAlert, NButton, NModal, NScrollbar, NSpace, NTag, useMessage } from 'naive-ui'
+import { NAlert, NButton, NModal, NScrollbar, NSpace, NSpin, NTag, useMessage } from 'naive-ui'
 import { useJobsStore, type JobView } from '../stores/jobs'
 import { toastError } from '../api/client'
 import { formatJobSummary } from '../lib/jobMeta'
@@ -73,16 +73,18 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
   >
     <div class="job-dialog__body">
       <n-space align="center">
+        <n-spin v-if="job.status === 'running'" size="small" />
         <n-tag :type="statusType" size="small">{{ statusText }}</n-tag>
-        <span class="rt-fs13 rt-t2">{{ job.stage }}</span>
+        <span v-if="job.stage && (!isTerminal || (job.status === 'succeeded' && !job.stage.startsWith('正在')))"
+              class="rt-fs13 rt-t2">{{ job.stage }}</span>
         <span v-if="isTerminal && formatJobSummary(job.result)" class="rt-fs12 rt-t3">
           {{ formatJobSummary(job.result) }}
         </span>
       </n-space>
 
       <progress-line
-        :value="job.progress"
-        :status="job.status === 'failed' ? 'error' : job.status === 'succeeded' ? 'success' : 'default'"
+        :value="job.status === 'succeeded' ? 1 : job.progress"
+        :status="statusType === 'info' ? 'default' : statusType"
         :processing="job.status === 'running'"
       />
       <live-activity-line

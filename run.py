@@ -20,7 +20,6 @@ import sys
 import threading
 import time
 import urllib.parse
-import urllib.request
 import webbrowser
 from pathlib import Path
 
@@ -36,6 +35,7 @@ else:
     BUNDLE = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(BUNDLE / "src"))
+from local_service import request_local, server_alive as _server_alive, wait_ready
 
 # 加载 .env（若存在；位置随程序：exe/仓库根旁）
 env_file = (Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
@@ -96,25 +96,6 @@ def _port_open(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
-def _wait_port(port: int, timeout: float = 60) -> bool:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if _port_open(port):
-            return True
-        time.sleep(0.08)
-    return False
-
-
-def _server_alive(port: int) -> bool:
-    """端口开着且确实是本服务（而非被其他程序占用）"""
-    try:
-        with urllib.request.urlopen(
-                f"http://127.0.0.1:{port}/api/health", timeout=3) as resp:
-            return resp.status == 200
-    except Exception:
-        return False
-
-
 def _spawn_detached(args: list, log_name: str = None,
                     visible_console: bool = False, home: Path = None):
     """以分离进程启动（父进程退出后存活）
@@ -163,12 +144,11 @@ def ensure_server(port: int, on_spawn=None):
     开发模式给服务一个可见的日志控制台（实时日志）；打包版隐藏+写文件。
     """
     if _port_open(port):
-        if _server_alive(port):
+        if wait_ready(port, timeout=6):
             print(f"检测到后台服务已在运行: http://127.0.0.1:{port}")
             return
         raise SystemExit(
-            f"端口 {port} 被其他程序占用（/api/health 无响应），"
-            f"请释放端口或用环境变量 PORT 指定其他端口")
+            f"端口 {port} 已监听，但未收到有效的本地服务响应。请查看 logs/server.log 或检查端口占用。")
 
     frozen = getattr(sys, 'frozen', False)
     if frozen:
@@ -180,7 +160,7 @@ def ensure_server(port: int, on_spawn=None):
 
     if on_spawn:
         on_spawn()
-    if not _wait_port(port):
+    if not wait_ready(port):
         raise SystemExit(
             f"后台服务启动超时（60 秒），请查看日志: logs/server.log")
     print(f"后台服务已启动: http://127.0.0.1:{port}"
@@ -281,21 +261,24 @@ def run_gui(port: int, *, wait_only=False):
         try:
             # 托盘冷启动已派生后台进程，窗口只等待，避免重复拉起服务。
             if wait_only:
-                if not _wait_port(port):
-                    raise SystemExit('后台服务启动超时，请查看 logs/server.log')
+                if not wait_ready(port):
+                    raise SystemExit(f'无法连接本地服务，端口 {port} 在 60 秒内未就绪。请查看 logs/server.log')
             else:
                 ensure_server(port)
-            if not _server_alive(port):
-                raise SystemExit(f'无法连接本地服务，请检查端口 {port} 和 logs/server.log')
             window.events.loaded.wait(15)
             if not window.events.closed.is_set():
                 window.load_url(url)
                 threading.Thread(target=_watchdog, daemon=True).start()
         except (SystemExit, Exception) as exc:
             import html
-            print(f'启动失败：{exc}')
+            print(f'启动失败：{exc}', flush=True)
+            window.events.loaded.wait(5)
             if not window.events.closed.is_set():
-                window.load_html(f'<h3>启动失败</h3><p>{html.escape(str(exc))}</p>')
+                window.load_html(
+                    '<meta charset="utf-8"><body style="background:#101014;color:#eee;'
+                    'font:16px system-ui;padding:8%"><h2>启动失败</h2>'
+                    f'<p>{html.escape(str(exc))}</p><p>日志目录：{html.escape(str(HOME / "logs"))}</p>'
+                    '<p>请检查 server.log 和 gui.log，退出托盘服务后再重新启动。</p></body>')
 
     webview.start(connect)
     # 窗口关闭：服务留在后台，任务不受影响
@@ -431,10 +414,8 @@ def stop_server(port: int):
     if not _server_alive(port):
         print("后台服务未在运行")
         return
-    req = urllib.request.Request(
-        f"http://127.0.0.1:{port}/api/shutdown", method='POST')
     try:
-        urllib.request.urlopen(req, timeout=5)
+        request_local(port, 'POST', '/api/shutdown', timeout=5)
     except Exception:
         pass  # 服务可能已开始退出，连接断开属正常
     deadline = time.time() + 10

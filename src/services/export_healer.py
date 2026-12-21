@@ -123,7 +123,8 @@ class ExportHealer:
                 # 能覆盖"校验时才生成的模板"的防线。
                 from services.game_export import dedupe_string_tables
                 await loop.run_in_executor(
-                    None, dedupe_string_tables, export_dir, log)
+                    None, dedupe_string_tables, export_dir, log,
+                    self._active_target_language())
                 log('编译校验通过')
                 return 'ok'
             log(f'发现 {len(errors)} 处报错，开始自动修复:')
@@ -224,9 +225,18 @@ class ExportHealer:
                 None, self.db.get_marked_embedded)
             identity = await loop.run_in_executor(
                 None, self._build_identity_index)
+            target_lang = self._active_target_language()
             for e in tl_errors:
-                entry = self._locate_entry(
-                    export_dir / e['file'], e['line'], identity)
+                tl_path = export_dir / e['file']
+                try:
+                    tl_lines = tl_path.read_text(encoding='utf-8', errors='ignore').split('\n')
+                    blk_lang = self._block_language_at(tl_lines, int(e['line']) - 1)
+                except OSError:
+                    blk_lang = ''
+                if blk_lang and blk_lang != target_lang:
+                    log(f"  {e['file']}:{e['line']} 位于非目标层 ({blk_lang})，跳过不影响活动层")
+                    continue
+                entry = self._locate_entry(tl_path, e['line'], identity)
                 hit = self._match_embedded(entry[1] if entry else None, marked)
                 if hit:
                     embedded_rows.append(hit)
@@ -265,27 +275,70 @@ class ExportHealer:
     # ========== 译文修复（tl 模板内的错误） ==========
 
     def _build_identity_index(self):
-        """真实库包含全部原文；轻量测试/旧调用以真实 pairs 原文回退。"""
+        """真实库包含全部活动层原文；轻量测试/旧调用以真实 pairs 原文回退。"""
+        target_lang = self._active_target_language()
         pairs = self.db.iter_translated_pairs()
         if callable(getattr(self.db, 'get_all_dialogues', None)) \
                 and callable(getattr(self.db, 'get_all_ui_texts', None)):
-            originals = [r['original_text'] for rows in (
-                self.db.get_all_dialogues(), self.db.get_all_ui_texts())
-                         for r in rows]
+            all_dlgs = self.db.get_all_dialogues()
+            all_uis = self.db.get_all_ui_texts()
+            has_other = any(
+                (r.get('tl_language') or '') not in ('', target_lang)
+                for rows in (all_dlgs, all_uis) for r in rows
+            )
+            if not has_other and callable(getattr(self.db, 'get_tl_layer_summary', None)):
+                try:
+                    ls = self.db.get_tl_layer_summary()
+                    has_other = bool(
+                        ls.get('has_multiple_layers')
+                        or any((l.get('tl_language') or '') not in ('', target_lang) for l in (ls.get('layers') or ()))
+                    )
+                except Exception:
+                    pass
+            originals = [
+                r['original_text']
+                for rows in (all_dlgs, all_uis)
+                for r in rows
+                if r.get('tl_language') == target_lang or (not has_other and not r.get('tl_language'))
+            ]
         else:
             originals = [original for original, _text in pairs]
         return build_identity_index(originals, pairs)
 
+    def _active_target_language(self) -> str:
+        getter = getattr(self.db, 'get_meta', None)
+        if callable(getter):
+            val = (getter('tl_target_language') or '').strip()
+            if val:
+                return val
+        return 'chinese'
+
+    @staticmethod
+    def _block_language_at(lines: list[str], idx: int) -> str:
+        """向上查找 idx 所属的 translate 块语言标识（区分大小写，兼容首行 UTF-8 BOM），无块头返回 ''。"""
+        head_re = re.compile(r'^translate\s+(\S+)\s+\S+')
+        for j in range(min(idx, len(lines) - 1), -1, -1):
+            line = lines[j].lstrip('\ufeff') if j == 0 else lines[j]
+            if line and not line[0].isspace():
+                m = head_re.match(line)
+                if m:
+                    return m.group(1)
+        return ''
+
     @staticmethod
     def _write_entry_text(tl_file: Path, err_line: int, kind: str,
-                          text: str) -> bool:
-        """按已定位报错行定向写入 fix/blank 结果，避免畸形块全局重填错位。"""
+                          text: str, target_language: str | None = None) -> bool:
+        """按已定位报错行定向写入 fix/blank 结果，严格遵守活动目标层约束，绝不改写非目标层。"""
         try:
             lines = tl_file.read_text(encoding='utf-8', errors='ignore').split('\n')
         except OSError:
             return False
         idx = err_line - 1
         if not 0 <= idx < len(lines):
+            return False
+        blk_lang = ExportHealer._block_language_at(lines, idx)
+        expected_lang = (target_language or 'chinese').strip() or 'chinese'
+        if blk_lang and blk_lang != expected_lang:
             return False
         if kind == 'dialogue':
             new_line = rewrite_dialogue_statement(lines[idx], text)
@@ -310,6 +363,15 @@ class ExportHealer:
         for e in errors:
             self._check_cancel()
             tl_file = export_dir / e['file']
+            target_lang = self._active_target_language()
+            try:
+                tl_lines = tl_file.read_text(encoding='utf-8', errors='ignore').split('\n')
+                blk_lang = self._block_language_at(tl_lines, int(e['line']) - 1)
+            except OSError:
+                blk_lang = ''
+            if blk_lang and blk_lang != target_lang:
+                log(f"  {e['file']}:{e['line']} 位于非目标层 ({blk_lang})，保持只读不改写")
+                continue
             entry = self._locate_entry(tl_file, e['line'], identity)
             if not entry:
                 log(f"  {e['file']}:{e['line']} 无法定位出错条目，跳过")
@@ -318,11 +380,16 @@ class ExportHealer:
             file_original = original
             finder = (self.db.find_dialogue_by_original if kind == 'dialogue'
                       else self.db.find_ui_text_by_original)
-            row = await loop.run_in_executor(None, finder, original)
+            def _find_scoped(orig_txt: str):
+                try:
+                    return finder(orig_txt, tl_language=target_lang)
+                except TypeError:
+                    return finder(orig_txt)
+            row = await loop.run_in_executor(None, _find_scoped, original)
             if not row and kind == 'ui':
                 normalized = markup_check.normalize_interpolation_flags(original)
                 if normalized != original:
-                    row = await loop.run_in_executor(None, finder, normalized)
+                    row = await loop.run_in_executor(None, _find_scoped, normalized)
             if not row or not row.get('translated_text'):
                 log(f"  {e['file']}:{e['line']} 库中未找到对应译文，跳过")
                 continue
@@ -346,7 +413,7 @@ class ExportHealer:
                 replacement = new_text if action == 'fix' else file_original
                 written = await loop.run_in_executor(
                     None, self._write_entry_text, tl_file, e['line'], kind,
-                    replacement)
+                    replacement, self._active_target_language())
                 if not written:
                     log(f"  {e['file']}:{e['line']} 无法定向写回条目，跳过")
                     continue
