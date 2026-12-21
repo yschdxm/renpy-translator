@@ -41,6 +41,8 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@v5
       - uses: actions/setup-python@v5
         with:
@@ -60,11 +62,23 @@ jobs:
           path: coverage.json
           if-no-files-found: error
           retention-days: 14
+      - name: Check overall, core and changed-line coverage
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: |
+          args=()
+          if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]]; then
+            args=(--base "$BASE")
+          fi
+          uv run --locked python scripts/coverage_gate.py backend coverage.json "${args[@]}"
 
   frontend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -92,3 +106,13 @@ jobs:
         run: npx --no-install playwright-core install --with-deps chromium
       - name: Verify recovery, scheduling, diagnostics, page routes and editing
         run: uv run --locked python scripts/smoke.py --layout
+      - name: Check overall, core and changed-line coverage
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+        run: |
+          args=()
+          if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]]; then
+            args=(--base "$BASE")
+          fi
+          uv run --locked python scripts/coverage_gate.py frontend web/coverage/coverage-final.json "${args[@]}"
