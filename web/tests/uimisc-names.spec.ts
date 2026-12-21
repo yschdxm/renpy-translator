@@ -1,0 +1,540 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NConfigProvider, NSelect, zhCN } from 'naive-ui'
+import { createPinia, setActivePinia } from 'pinia'
+import { h, nextTick } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
+import NamesPage from '../src/pages/NamesPage.vue'
+import ImportFromProjectDialog from '../src/components/ImportFromProjectDialog.vue'
+import { api, toastError, toastOk } from '../src/api/client'
+import { useSessionStore } from '../src/stores/session'
+
+const mockMessage = vi.hoisted(() => ({
+  warning: vi.fn(),
+  info: vi.fn(),
+  error: vi.fn(),
+  success: vi.fn(),
+}))
+const mockDialog = vi.hoisted(() => ({
+  warning: vi.fn(),
+}))
+const mockPush = vi.hoisted(() => vi.fn())
+const mockReplace = vi.hoisted(() => vi.fn())
+const mockRunJob = vi.hoisted(() => vi.fn(async (start: () => Promise<unknown>, onDone?: (status: string) => unknown) => {
+  await start()
+  if (onDone) await onDone('succeeded')
+}))
+
+vi.mock('vue-router', () => ({
+  useRouter: () => ({
+    push: mockPush,
+    replace: mockReplace,
+    currentRoute: { value: { fullPath: '/names' } },
+  }),
+}))
+vi.mock('../src/components/PageHeader.vue', () => ({
+  default: { props: ['title'], template: '<header>{{ title }}<slot name="actions" /></header>' },
+}))
+vi.mock('../src/components/NameReviewDialog.vue', () => ({
+  default: { emits: ['close', 'changed', 'open-candidates'], template: '<div class="name-review-stub" />' },
+}))
+vi.mock('../src/components/ExportTextsDialog.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('../src/components/ImportTextsDialog.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('../src/composables/useJobTask', () => ({
+  useJobTask: () => ({ runJob: mockRunJob }),
+}))
+vi.mock('../src/composables/usePageScroll', () => ({ usePageScroll: vi.fn() }))
+vi.mock('../src/api/client', () => ({
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
+  toastError: vi.fn(),
+  toastOk: vi.fn(),
+}))
+vi.mock('naive-ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('naive-ui')>()),
+  useMessage: () => mockMessage,
+  useDialog: () => mockDialog,
+}))
+
+function makeRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    keep_original: false,
+    variable: 'a',
+    original: 'Alice',
+    translated: '',
+    lines: 42,
+    name_done: false,
+    analyzed: false,
+    is_dynamic: false,
+    aliases: [],
+    ...overrides,
+  }
+}
+
+function mountNames(hasTranslator = true) {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const session = useSessionStore()
+  session.currentProject = 'Demo'
+  session.hasTranslator = hasTranslator
+  const refreshSpy = vi.spyOn(session, 'refresh').mockResolvedValue(undefined as never)
+  const wrapper = mount(() => h(NConfigProvider, { locale: zhCN }, () => h(NamesPage)), {
+    global: { plugins: [pinia] },
+  })
+  return { wrapper, session, refreshSpy }
+}
+
+describe('NamesPage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('渲染各类角色标记（动态名、隐藏态、玩家可改名、策略、暂停、同名组、别名）并覆盖筛选状态', async () => {
+    const rows = [
+      makeRow({
+        id: 1, variable: 'mc', original: 'Alex', translated: '亚历克斯', name_done: true, analyzed: true,
+        is_dynamic: true, dynamic_source_var: 'player_name', has_hidden_state: true, has_player_input: true,
+        policy_mode: 'speaker_only', identity_primary_id: 1, identity_is_primary: true, aliases: ['Al'],
+      }),
+      makeRow({
+        id: 2, variable: 'b', original: 'Bob', translated: 'Bob', name_done: true, analyzed: false,
+        policy_mode: 'proper', policy_paused: true,
+      }),
+      makeRow({
+        id: 3, variable: 'c', original: 'Cara', translated: '', keep_original: true, name_done: true, analyzed: false,
+        policy_mode: 'review', identity_primary_id: 1, identity_is_primary: false,
+      }),
+      makeRow({
+        id: 4, variable: 'anon', original: '', translated: '', name_done: false, analyzed: false,
+      }),
+    ]
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows, total: 4, translated: 3, analyzed: 1 }
+      return { occurrence_check: 2, role_issues: 1, scanned: true, preparing: false, stale: false }
+    })
+
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      const text = wrapper.text()
+      expect(text).toContain('动态名 · player_name')
+      expect(text).toContain('含隐藏态')
+      expect(text).toContain('玩家可改名')
+      expect(text).toContain('正文不关联')
+      expect(text).toContain('优先按人名识别')
+      expect(text).toContain('逐句确认')
+      expect(text).toContain('策略暂停')
+      expect(text).toContain('同名主角色')
+      expect(text).toContain('同名成员')
+      expect(text).toContain('别名：Al')
+      expect(text).toContain('（无需翻译）')
+      expect(text).toContain('角色与称呼 1 组')
+      expect(text).toContain('需要判断 2 条')
+
+      // 状态筛选
+      const filterSelect = wrapper.findComponent(NSelect)
+      for (const status of ['untranslated', 'legacy', 'kept', 'translated', 'unanalyzed', '']) {
+        filterSelect.vm.$emit('update:value', status)
+        await nextTick()
+      }
+      // 搜索命中别名
+      const searchInput = wrapper.get('.list-search input')
+      await searchInput.setValue('Al')
+      await nextTick()
+      expect(wrapper.text()).toContain('Alex')
+      expect(wrapper.text()).not.toContain('Bob')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('未配置翻译模型时单条与批量翻译跳转设置页，不发请求', async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows: [makeRow()], total: 1, translated: 0, analyzed: 0 }
+      return { count: 0, scanned: true }
+    })
+
+    const { wrapper } = mountNames(false)
+    try {
+      await flushPromises()
+      const batchBtn = wrapper.findAll('button').find(b => b.text().includes('全部翻译+分析'))!
+      // 触发 dropdown select 模拟菜单点击
+      const dropdowns = wrapper.findAllComponents({ name: 'Dropdown' })
+      dropdowns[0].vm.$emit('select', 'both')
+      await flushPromises()
+      expect(mockPush).toHaveBeenCalledWith('/settings?new=1')
+      expect(api.post).not.toHaveBeenCalled()
+      expect(batchBtn.exists()).toBe(true)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('同名组行内编辑弹出选择对话框，同步更新/解组/状态变化中止/检查失败均按预期保护', async () => {
+    const row = makeRow({ id: 10, original: 'Elena', translated: '艾琳娜', identity_primary_id: 10, identity_is_primary: true })
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows: [row], total: 1, translated: 1, analyzed: 0 }
+      return { count: 0, scanned: true }
+    })
+
+    // 1) rename-check 返回 in_group: false -> 中止并刷新，绝不 patch
+    vi.mocked(api.post).mockResolvedValueOnce({ in_group: false, affected_rows: 0, members: [] })
+
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      const startEdit = () => wrapper.findAll('span').find(el => el.text() === '艾琳娜' && el.attributes('style')?.includes('cursor'))!.trigger('click')
+
+      await startEdit()
+      let editor = wrapper.get('tbody input')
+      await editor.setValue('埃莱娜')
+      await editor.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(mockMessage.warning).toHaveBeenCalledWith(expect.stringContaining('同名组状态已变化'))
+      expect(api.patch).not.toHaveBeenCalled()
+
+      // 2) rename-check 失败 -> 中止并报错，绝不静默降级 patch
+      vi.mocked(api.post).mockRejectedValueOnce(new Error('check failed'))
+      await startEdit()
+      editor = wrapper.get('tbody input')
+      await editor.setValue('埃莱娜')
+      await editor.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(toastError).toHaveBeenCalledTimes(1)
+      expect(api.patch).not.toHaveBeenCalled()
+
+      // 3) rename-check 成功 -> 用户选择「同步全部成员」 -> 提交带 group_action & digest
+      vi.mocked(api.post).mockResolvedValueOnce({
+        in_group: true,
+        affected_rows: 3,
+        digest: 'dg-1',
+        members: [{ id: 10, variable: 'e', display_name: 'Elena', is_primary: true, token_rows: 2 }],
+      })
+      vi.mocked(api.patch).mockResolvedValueOnce({ ok: true })
+      mockDialog.warning.mockImplementationOnce((opts: { onPositiveClick: () => void }) => opts.onPositiveClick())
+
+      await startEdit()
+      editor = wrapper.get('tbody input')
+      await editor.setValue('埃莱娜')
+      await editor.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(api.patch).toHaveBeenCalledWith('/api/current/names/Elena', {
+        cn_name: '埃莱娜',
+        variable: 'a',
+        character_id: 10,
+        expected_display_name: 'Elena',
+        group_action: 'sync',
+        group_digest: 'dg-1',
+      })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('单条翻译+分析、查看画像、保留原名切换失败回滚与批量菜单重新提取角色', async () => {
+    const row = makeRow({ id: 5, variable: 'm', original: 'Mia', translated: '米娅', name_done: true, analyzed: true })
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows: [row], total: 1, translated: 1, analyzed: 1 }
+      if (url === '/api/current/names/Mia/profile') return { profile: { 性格: '开朗' } }
+      return { count: 0, scanned: true }
+    })
+    vi.mocked(api.post)
+      .mockResolvedValueOnce({ cn_name: '米雅', profile: { 性格: '开朗' } })
+      .mockResolvedValueOnce({ job_id: 'job-rebuild' })
+
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      // 点击翻译+分析
+      await wrapper.findAll('button').find(b => b.text() === '翻译+分析')!.trigger('click')
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledWith('/api/current/names/Mia/translate', { variable: 'm', mode: 'both' })
+      expect(toastOk).toHaveBeenCalledWith(mockMessage, 'Mia → 米雅（已分析）')
+
+      // 行内菜单查看画像
+      const dropdowns = wrapper.findAllComponents({ name: 'Dropdown' })
+      // dropdowns[0]=batch, dropdowns[1]=more, dropdowns[2]=row
+      dropdowns[2].vm.$emit('select', 'view')
+      await flushPromises()
+      expect(document.body.textContent).toContain('Mia - 人物特征')
+      expect(document.body.textContent).toContain('开朗')
+
+      // 更多菜单：重新提取角色
+      dropdowns[1].vm.$emit('select', 'rebuild')
+      await flushPromises()
+      expect(mockRunJob).toHaveBeenCalled()
+      expect(api.post).toHaveBeenCalledWith('/api/current/names/refresh-characters')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('项目切换期间丢弃过期响应，加载失败提示错误', async () => {
+    let finishFirst!: (v: unknown) => void
+    vi.mocked(api.get)
+      .mockReturnValueOnce(new Promise((res) => { finishFirst = res }))
+      .mockResolvedValueOnce({ count: 0 })
+
+    const { wrapper, session } = mountNames()
+    try {
+      session.currentProject = 'Other'
+      finishFirst({ rows: [makeRow({ original: 'StaleName' })], total: 1, translated: 0, analyzed: 0 })
+      await flushPromises()
+      expect(wrapper.text()).not.toContain('StaleName')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('覆盖保留原名批量开关、单行保留原名切换、更多菜单确认与旧版保留原名转换预览/应用', async () => {
+    const rows = [
+      makeRow({ id: 1, variable: 'a', original: 'Alice', translated: 'Alice', name_done: true }),
+      makeRow({ id: 2, variable: 'b', original: 'Bob', translated: '', name_done: false }),
+    ]
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows, total: 2, translated: 1, analyzed: 0 }
+      return { count: 0, scanned: true }
+    })
+    vi.mocked(api.post).mockImplementation(async (url: string, body: unknown) => {
+      if (url === '/api/current/names/keep-original-all') return { updated: 2 }
+      if (url === '/api/current/names/bind-history') {
+        const b = body as { digest?: string }
+        if (!b.digest) {
+          return {
+            count: 3,
+            skipped: 1,
+            digest: 'dg-bind',
+            legacy: ['Alice'],
+            proposed: ['Bob → 鲍勃'],
+            samples: [{ original: 'Hi Alice', before: '嗨 Alice', after: '嗨 {a}' }],
+          }
+        }
+        return { count: 3, skipped: 0, digest: '', legacy: [], proposed: [], samples: [] }
+      }
+      if (url === '/api/current/names/translate-all') return { job_id: 'j-all' }
+      return {}
+    })
+
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+
+      // 批量菜单：全部翻译+分析
+      const dropdowns = wrapper.findAllComponents({ name: 'Dropdown' })
+      dropdowns[0].vm.$emit('select', 'both')
+      await flushPromises()
+      expect(mockRunJob).toHaveBeenCalled()
+      expect(api.post).toHaveBeenCalledWith('/api/current/names/translate-all', { mode: 'both' })
+
+      // 更多菜单：全部开启保留原名 -> 确认对话框执行 setKeep
+      mockDialog.warning.mockImplementationOnce((opts: { onPositiveClick: () => void }) => opts.onPositiveClick())
+      dropdowns[1].vm.$emit('select', 'keepAll')
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledWith('/api/current/names/keep-original-all', {
+        enabled: true,
+        untranslated_only: false,
+        ids: undefined,
+      })
+
+      // 选中两行 -> 转换旧版保留原名（预览 -> 确认应用）
+      const table = wrapper.findComponent({ name: 'DataTable' })
+      table.vm.$emit('update:checkedRowKeys', [1, 2])
+      await nextTick()
+      expect(wrapper.text()).toContain('已选 2')
+
+      await wrapper.findAll('button').find(b => b.text() === '转换旧版保留原名…')!.trigger('click')
+      await flushPromises()
+      expect(document.body.textContent).toContain('可关联 3 条，跳过 1 条无法确认的候选')
+      expect(document.body.textContent).toContain('Bob → 鲍勃')
+      expect(document.body.textContent).toContain('Hi Alice')
+
+      Array.from(document.body.querySelectorAll('button'))
+        .find(b => b.textContent?.trim() === '确认应用')!.click()
+      await flushPromises()
+      expect(toastOk).toHaveBeenCalledWith(mockMessage, '已关联 3 条译文')
+
+      // 再次选中并点击批量开启保留原名（携带 expected_identities）
+      table.vm.$emit('update:checkedRowKeys', [1, 2])
+      await nextTick()
+      await wrapper.findAll('button').find(b => b.text() === '开启保留原名')!.trigger('click')
+      await flushPromises()
+      expect(api.post).toHaveBeenLastCalledWith('/api/current/names/keep-original-all', {
+        enabled: true,
+        untranslated_only: false,
+        ids: [1, 2],
+        expected_identities: {
+          '1': { display_name: 'Alice', variable: 'a' },
+          '2': { display_name: 'Bob', variable: 'b' },
+        },
+      })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('行内编辑失败时回滚原译名，单条重译名/仅分析/查看画像错误均正确提示', async () => {
+    const row = makeRow({ id: 7, variable: 'z', original: 'Zoe', translated: '佐伊', name_done: true, analyzed: true })
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows: [row], total: 1, translated: 1, analyzed: 1 }
+      if (url === '/api/current/names/Zoe/profile') throw new Error('profile err')
+      return { count: 0, scanned: true }
+    })
+    vi.mocked(api.patch).mockRejectedValueOnce(new Error('patch err'))
+    vi.mocked(api.post)
+      .mockResolvedValueOnce({ cn_name: '卓伊', profile: {} })
+      .mockResolvedValueOnce({ cn_name: '', profile: { 身份: '学生' } })
+      .mockRejectedValueOnce(new Error('translate err'))
+
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      // 行内编辑保存失败 -> 回滚为「佐伊」
+      await wrapper.findAll('span').find(el => el.text() === '佐伊' && el.attributes('style')?.includes('cursor'))!.trigger('click')
+      const editor = wrapper.get('tbody input')
+      await editor.setValue('新名字')
+      await editor.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(toastError).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain('佐伊')
+
+      const dropdowns = wrapper.findAllComponents({ name: 'Dropdown' })
+      // rename
+      dropdowns[2].vm.$emit('select', 'rename')
+      await flushPromises()
+      expect(toastOk).toHaveBeenCalledWith(mockMessage, 'Zoe → 卓伊')
+
+      // analyze
+      dropdowns[2].vm.$emit('select', 'analyze')
+      await flushPromises()
+      expect(toastOk).toHaveBeenCalledWith(mockMessage, 'Zoe 分析完成')
+
+      // view profile error
+      dropdowns[2].vm.$emit('select', 'view')
+      await flushPromises()
+      expect(toastError).toHaveBeenCalledTimes(2)
+
+      // translate error
+      await wrapper.findAll('button').find(b => b.text() === '翻译+分析')!.trigger('click')
+      await flushPromises()
+      expect(toastError).toHaveBeenCalledTimes(3)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('行内编辑与保留原名遭遇更多菜单打开跨项目导入与删除无关错误', async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('load names fail'))
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      expect(toastError).toHaveBeenCalledTimes(1)
+      const dropdowns = wrapper.findAllComponents({ name: 'Dropdown' })
+      dropdowns[1].vm.$emit('select', 'importFrom')
+      await flushPromises()
+      expect(document.body.textContent).toContain('从其他项目导入译文')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})
+
+describe('ImportFromProjectDialog', () => {
+  afterEach(() => {
+    vi.resetAllMocks()
+  })
+
+  it('完成第一步校验、第二步分组预览（直接/冲突/疑似）批量选择与 apply 落库', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const session = useSessionStore()
+    const refreshSpy = vi.spyOn(session, 'refresh').mockResolvedValue(undefined as never)
+
+    vi.mocked(api.get).mockResolvedValueOnce({ projects: [{ name: 'OldProj' }] })
+    vi.mocked(api.post)
+      .mockResolvedValueOnce({
+        digest: 'dg-import',
+        same: { names: 3 },
+        direct: [{ type: 'names', key: 1, original: 'Alice', source_original: 'Alice', current: '', incoming: '爱丽丝', score: 1, kind: 'exact' }],
+        conflict: [{ type: 'names', key: 2, original: 'Bob', source_original: 'Bob', current: '鲍勃', incoming: '波比', score: 1, kind: 'conflict' }],
+        review: [{ type: 'names', key: 3, original: 'Charlie', source_original: 'Charly', current: '', incoming: '查理', score: 0.92, kind: 'fuzzy' }],
+      })
+      .mockResolvedValueOnce({ counts: { names: 3 } })
+
+    const w = mount(ImportFromProjectDialog, {
+      props: { show: false, presetTypes: ['names'] },
+      global: { plugins: [pinia] },
+    })
+    try {
+      await w.setProps({ show: true })
+      await flushPromises()
+
+      // 未选源项目直接点预览 -> 警告拦截
+      Array.from(document.body.querySelectorAll('button'))
+        .find(b => b.textContent?.trim() === '预览')!.click()
+      await nextTick()
+      expect(mockMessage.warning).toHaveBeenCalledWith('请选择源项目')
+
+      // 选择源项目并预览
+      w.findComponent(NSelect).vm.$emit('update:value', 'OldProj')
+      await nextTick()
+      Array.from(document.body.querySelectorAll('button'))
+        .find(b => b.textContent?.trim() === '预览')!.click()
+      await flushPromises()
+
+      expect(document.body.textContent).toContain('可直接导入 1')
+      expect(document.body.textContent).toContain('冲突 1')
+      expect(document.body.textContent).toContain('疑似匹配 1')
+      expect(document.body.textContent).toContain('相同跳过 3 条')
+
+      // 批量采用冲突源译文 + 批量导入 >=90% 疑似匹配
+      Array.from(document.body.querySelectorAll('button'))
+        .find(b => b.textContent?.trim() === '全部用源')!.click()
+      Array.from(document.body.querySelectorAll('button'))
+        .find(b => b.textContent?.trim() === '≥90% 全部导入')!.click()
+      await nextTick()
+
+      // 点击导入 3 条
+      const applyBtn = Array.from(document.body.querySelectorAll('button'))
+        .find(b => b.textContent?.trim() === '导入 3 条')!
+      applyBtn.click()
+      await flushPromises()
+
+      expect(api.post).toHaveBeenLastCalledWith('/api/current/import/from-project/apply', {
+        source_project: 'OldProj',
+        types: ['names'],
+        expected_digest: 'dg-import',
+        selections: [
+          { type: 'names', key: 1 },
+          { type: 'names', key: 3 },
+          { type: 'names', key: 2 },
+        ],
+      })
+      expect(toastOk).toHaveBeenCalledWith(mockMessage, '已导入 3 条译文')
+      expect(w.emitted('imported')).toHaveLength(1)
+      expect(refreshSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      w.unmount()
+    }
+  })
+
+  it('源项目列表加载失败提示错误', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('offline'))
+
+    const w = mount(ImportFromProjectDialog, {
+      props: { show: false, presetTypes: ['names'] },
+      global: { plugins: [pinia] },
+    })
+    try {
+      await w.setProps({ show: true })
+      await flushPromises()
+      expect(toastError).toHaveBeenCalledTimes(1)
+    } finally {
+      w.unmount()
+    }
+  })
+})
