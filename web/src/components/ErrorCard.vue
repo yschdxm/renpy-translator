@@ -6,7 +6,7 @@ import { useRouter } from 'vue-router'
 import { NAlert, NButton, NSpace, useMessage } from 'naive-ui'
 import { api, copyWithFeedback, toastError, toastOk } from '../api/client'
 import { useJobsStore, type JobView } from '../stores/jobs'
-import { jobKindMeta, jobReissue } from '../lib/jobMeta'
+import { jobKindMeta, jobReissue, needsNewSelection } from '../lib/jobMeta'
 
 const props = defineProps<{ job: JobView }>()
 const emit = defineEmits<{ handled: [] }>()
@@ -28,7 +28,7 @@ const errParts = computed(() => {
 const showDetail = ref(false)
 
 const meta = () => jobKindMeta(props.job.kind || '')
-const reissue = () => jobReissue(props.job.kind || '', api.post)
+const reissue = () => jobReissue(props.job.kind || '', api.post, props.job)
 
 async function onReissue() {
   const fn = reissue()
@@ -75,8 +75,9 @@ function gotoPage() {
         复制技术详情
       </n-button>
       <n-button v-if="meta().route" size="tiny" @click="gotoPage">打开页面</n-button>
-      <n-button v-if="job.status === 'failed' && reissue()" size="tiny"
-                @click="onReissue">重新发起</n-button>
+      <n-button v-if="reissue()" size="tiny"
+                @click="onReissue">重试未完成条目</n-button>
+      <span v-else-if="needsNewSelection(job.kind)">无法核实原范围，请打开页面重新选择。</span>
     </n-space>
   </n-alert>
 </template>

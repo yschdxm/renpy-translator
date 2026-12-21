@@ -2,7 +2,7 @@
  *
  * 精确表优先，其次前缀规则；未知 kind 原样显示、不给「打开页面」
  * （避免瞎猜导航）。可重新发起的 kind 单列白名单——重发=按原语义
- * 重新 POST，不是通用能力。 */
+ * 提交原任务编号，禁止客户端重建范围。 */
 
 export interface KindMeta {
   label?: string
@@ -52,18 +52,16 @@ export type ReissueFn = () => Promise<unknown>
 export function jobReissue(
   kind: string,
   post: <T>(url: string, data?: unknown) => Promise<T>,
+  job?: { id: string; status?: string; payload?: Record<string, unknown> | null },
 ): ReissueFn | null {
-  if (kind === 'texts.translate-all.dialogue') {
-    return () => post('/api/current/texts/dialogue/translate-all')
-  }
-  if (kind === 'texts.translate-all.ui') {
-    return () => post('/api/current/texts/ui/translate-all')
-  }
-  if (kind.startsWith('names.translate-all.')) {
-    const mode = kind.split('.').pop() || 'both'
-    return () => post('/api/current/names/translate-all', { mode })
-  }
-  return null
+  if (!job?.id || job.payload?.resume_version !== 1 ||
+      !['failed', 'interrupted'].includes(job.status || '') ||
+      !/^texts\.translate-(all|page)\.(dialogue|ui)$/.test(kind)) return null
+  return () => post(`/api/jobs/${encodeURIComponent(job.id)}/resume`)
+}
+
+export function needsNewSelection(kind = '') {
+  return /^(texts\.translate-(all|page)|names\.translate-all)\./.test(kind)
 }
 
 /** 格式化任务中心/进度弹窗的结构化结果摘要（审查统计与翻译统计）。 */

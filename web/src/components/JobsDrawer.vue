@@ -18,7 +18,7 @@ import ProgressLine from './ProgressLine.vue'
 import { activeProgress } from '../lib/progress'
 import { useJobsStore, type JobRecord, type JobView } from '../stores/jobs'
 import { useUploadsStore } from '../stores/uploads'
-import { formatJobSummary, jobKindMeta, jobReissue } from '../lib/jobMeta'
+import { formatJobSummary, jobKindMeta, jobReissue, needsNewSelection } from '../lib/jobMeta'
 
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits<{ 'update:show': [boolean] }>()
@@ -122,7 +122,7 @@ function copyError(r: Row) {
 }
 
 async function reissue(r: Row) {
-  const fn = jobReissue(r.kind || '', api.post)
+  const fn = jobReissue(r.kind || '', api.post, r)
   if (!fn) return
   try {
     const data = await fn() as { job_id: string | null; message?: string }
@@ -209,8 +209,9 @@ async function reissue(r: Row) {
                         @click="openPage(r)">页面</n-button>
               <n-button v-if="r.status === 'failed' && r.error" size="tiny" quaternary
                         @click="copyError(r)">复制</n-button>
-              <n-button v-if="r.status === 'failed' && jobReissue(r.kind || '', api.post)"
-                        size="tiny" quaternary @click="reissue(r)">重发</n-button>
+              <n-button v-if="jobReissue(r.kind || '', api.post, r)"
+                        size="tiny" quaternary @click="reissue(r)">重试未完成条目</n-button>
+              <n-text v-else-if="(r.status === 'failed' || r.status === 'interrupted') && needsNewSelection(r.kind)" depth="3">请在原页面重新选择范围</n-text>
             </div>
           </div>
         </template>
