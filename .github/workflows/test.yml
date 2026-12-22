@@ -50,6 +50,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: uv sync --locked
+      - name: Measure synthetic prompt prefixes without API credentials
+        env:
+          RT_HOME: ${{ runner.temp }}/rt-baseline
+        run: uv run --locked python scripts/translation_baseline.py
       - name: Backend tests with line and branch coverage
         env:
           RT_HOME: ${{ runner.temp }}/rt-tests

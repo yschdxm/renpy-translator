@@ -119,7 +119,7 @@ jobs:
           fi
 
       - name: PyInstaller build
-        run: uv run pyinstaller renpy-translator.spec --noconfirm
+        run: uv run --locked python -m PyInstaller renpy-translator.spec --noconfirm
 
       # 合成项目两次启动均校验 /health 和 /health/deep，端口随机，数据根隔离。
       - name: Smoke test packaged application

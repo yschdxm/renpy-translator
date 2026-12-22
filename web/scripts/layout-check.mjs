@@ -101,16 +101,40 @@ async function checkDialogueEdit(page, theme) {
   await row.getByText(text, { exact: true }).waitFor()
 }
 
+async function checkCacheSetting(page) {
+  await page.goto(base + '/settings', { waitUntil: 'domcontentloaded' })
+  const card = page.locator('.n-card').filter({ hasText: 'cache-fixture' })
+  const modal = page.locator('.n-modal')
+  async function edit() {
+    await card.getByRole('button', { name: '编辑' }).click()
+    await modal.getByText('高级设置', { exact: true }).click()
+    await modal.getByText(/最低长度/).waitFor()
+    return modal.getByRole('switch')
+  }
+  const toggle = await edit()
+  const old = await toggle.getAttribute('aria-checked')
+  if (!['true', 'false'].includes(old)) throw Error('未读取到缓存开关状态')
+  await toggle.click()
+  await modal.getByRole('button', { name: '保存', exact: true }).click()
+  await modal.waitFor({ state: 'hidden' })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  const saved = await edit()
+  if (await saved.getAttribute('aria-checked') !== String(old === 'false')) throw Error('显式缓存未持久化')
+  await modal.getByRole('button', { name: '取消', exact: true }).click()
+}
+
 async function checkDiagnostics(page) {
   page.setDefaultTimeout(8000)
   await page.goto(base + '/diagnostics', { waitUntil: 'domcontentloaded' })
   const details = page.locator('.inspector')
   await details.getByText('成功', { exact: true }).waitFor()
+  await details.getByText(/缓存写入 18.*输出中思考 6/).first().waitFor()
   await details.locator('pre').filter({ hasText: 'Harbor' }).first().waitFor()
   await page.locator('.ledger').getByText('失败', { exact: true }).click()
   await details.getByText('失败', { exact: true }).waitFor()
   await page.getByRole('button', { name: '每日用量' }).click()
   await page.getByText(/2 次（失败 1）/).waitFor()
+  await page.locator('.usage-history').getByText(/缓存命中 30.0%.*可计量请求 50.0%/).waitFor()
   await page.getByRole('button', { name: '清空详情' }).click()
   await page.getByRole('button', { name: '取消', exact: true }).click()
   await details.getByText('失败', { exact: true }).waitFor()
@@ -212,6 +236,7 @@ for (const { theme, vp } of scenarios) {
   if (args.includes('--fixture') && vp.width === 1280) {
     try {
       await checkDiagnostics(page)
+      await checkCacheSetting(page)
       console.log('✓ 诊断与日志设置', theme)
     } catch (e) {
       failed++

@@ -76,7 +76,9 @@ class Model(BaseHTTPRequestHandler):
         choice['delta' if stream else 'message'] = msg
         resp = dict(id='fixture', model='mock', created=0, choices=[choice],
                     object='chat.completion.chunk' if stream else 'chat.completion',
-                    usage=dict(prompt_tokens=40, completion_tokens=20, total_tokens=60))
+                    usage=dict(prompt_tokens=40, completion_tokens=20, total_tokens=60,
+                               prompt_tokens_details=dict(cached_tokens=12, cache_creation_input_tokens=18),
+                               completion_tokens_details=dict(reasoning_tokens=6)))
         data = json.dumps(resp)
         if stream:
             data = 'data: ' + data + '\n\ndata: [DONE]\n\n'
@@ -176,6 +178,11 @@ def run(home, model, options):
                             api_base=f'http://127.0.0.1:{model.server_port}/v1',
                             provider='custom', max_context=32768, max_tokens=4096))
         api('configs/sample/activate', {})
+        if options.layout:
+            api('configs', dict(name='cache-fixture', model='qwen3.8-flash', provider='dashscope',
+                                api_base='https://dashscope.aliyuncs.com/compatible-mode/v1',
+                                max_context=32768, max_tokens=4096))
+            assert not next(c for c in api('configs') if c['name'] == 'cache-fixture')['explicit_cache']
         original = job(api, 'current/texts/ui/translate-page', 'failed', dict(size=1))
         assert len(model.calls) == 1
     with service(home, options.exe, portable=bool(options.portable_zip)) as (api, url, _):
@@ -192,6 +199,11 @@ def run(home, model, options):
         detail = api('logs/api/' + str(entries[-1]['id']))
         assert detail['request']['messages'] and 'fixture-only-secret' not in json.dumps(detail)
         assert detail['response'] and entries[-1]['ok'] and not entries[0]['ok']
+        assert detail['tokens'] == dict(input=40, output=20, hit=12, write=18, uncached=10,
+                                        reasoning=6, miss=28)
+        assert entries[0]['tokens']['hit'] is None
+        assert all('prompt_cache_key' not in call and 'cache_control' not in json.dumps(call)
+                   for call in model.calls)
         job(api, 'projects/sample/export-zip')
         with ZipFile(home / 'exports/sample/sample-project.zip') as package:
             assert 'sample/project.db' in package.namelist() and package.testzip() is None
