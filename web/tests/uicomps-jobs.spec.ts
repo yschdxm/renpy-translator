@@ -317,6 +317,27 @@ describe('JobsDrawer', () => {
 })
 
 describe('JobProgressDialog', () => {
+  it('导出任务只提供普通取消，等待接口返回期间防止重复提交', async () => {
+    const store = useJobsStore()
+    store.track('export', { kind: 'export.game', label: '导出游戏' })
+    const wrapper = mountInProviders(JobProgressDialog, { job: store.jobs.get('export') })
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('立即中止')
+    const cancel = Array.from(document.body.querySelectorAll('button'))
+      .find(b => b.textContent?.trim() === '取消任务')!
+    let resolve!: () => void
+    apiMocks.post.mockReturnValueOnce(new Promise<void>(done => { resolve = done }))
+    cancel.click()
+    cancel.click()
+    await flushPromises()
+    expect(cancel.disabled).toBe(true)
+    expect(apiMocks.post).toHaveBeenCalledExactlyOnceWith('/api/jobs/export/cancel')
+    resolve()
+    await flushPromises()
+    expect(cancel.textContent).toContain('取消中…')
+    wrapper.unmount()
+  })
+
   it('renders running translation job, activity, sseFailed retry, cancelling and cancel action', async () => {
     const jobsStore = useJobsStore()
     jobsStore.track('t1', makeJob({

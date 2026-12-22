@@ -104,6 +104,9 @@ describe('promptUtils', () => {
     expect(types).toContain('anchor')
     expect(types).toContain('error')
 
+    const invalid = tokenizePromptHighlight('[[?bad field]] [[src]]', basePrompt.placeholders, [], [])
+    expect(invalid.map(s => s.type)).toEqual(['error', 'text', 'token'])
+
     const plain = tokenizePromptHighlight('普通 [[src]]', basePrompt.placeholders, [], [])
     expect(plain.some(s => s.type === 'token')).toBe(true)
   })

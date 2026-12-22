@@ -512,6 +512,40 @@ describe('AppInner 项目切换、主题、帮助与关于弹窗', () => {
 })
 
 describe('AppInner 任务中心、问答确认、心跳与服务状态遮罩', () => {
+  it('准备窗口收起后可从状态栏恢复，重叠的创建请求全部返回后才就绪', async () => {
+    const { wrapper } = await mountApp()
+    const store = useJobsStore()
+    const start = () => {
+      let finish!: () => void
+      const pending = store.prepare(() => new Promise<void>(resolve => { finish = resolve }))
+      return async () => { finish(); await pending; await flushPromises() }
+    }
+    const button = (name: string) => Array.from(document.body.querySelectorAll('button'))
+      .find(b => b.textContent?.trim() === name)!
+    const visible = () => wrapper.findAllComponents(NModal)
+      .some(dialog => dialog.props('title') === '正在准备任务' && dialog.props('show'))
+    const first = start()
+    await flushPromises()
+    expect(visible()).toBe(true)
+    button('收起进度').click()
+    await flushPromises()
+    expect(visible()).toBe(false)
+    button('任务准备中').click()
+    await flushPromises()
+    expect(visible()).toBe(true)
+    button('收起进度').click()
+    await flushPromises()
+    expect(visible()).toBe(false)
+    const second = start()
+    await flushPromises()
+    await first()
+    expect(visible()).toBe(true)
+    await second()
+    expect(visible()).toBe(false)
+    expect(wrapper.get('.app-statusbar').text()).toContain('就绪')
+    wrapper.unmount()
+  })
+
   it('状态栏按等待>运行>就绪展示，Ctrl+J 与 rt:open-jobs 控制抽屉，支持三动作和二动作确认', async () => {
     const { wrapper, postSpy } = await mountApp({ path: '/overview' })
     const jobsStore = useJobsStore()
