@@ -14,6 +14,7 @@ import hashlib
 import json
 
 import prompt_store
+from prompt_protocols import SCREENER_TOOLS as _TOOLS
 import random
 import re
 import threading
@@ -68,41 +69,17 @@ def model_cache_id(translator) -> str:
         str(getattr(cfg, 'thinking', 'default') or 'default'),
     ])
 
-# agentic 精审工具 schema
-_TOOLS = [
-    {"type": "function", "function": {
-        "name": "read_code",
-        "description": "读取游戏源码文件的一段（按行区间，带行号返回）。用于查看字符串候选周边的完整上下文（函数定义、数据结构、屏幕布局等）。",
-        "parameters": {"type": "object", "properties": {
-            "file": {"type": "string", "description": "相对游戏 game/ 目录的文件路径，如 definitions/phone.rpy"},
-            "start_line": {"type": "integer", "description": "起始行（1-based）"},
-            "end_line": {"type": "integer", "description": "结束行（含），单次最多 200 行"}},
-         "required": ["file", "start_line", "end_line"]}}},
-    {"type": "function", "function": {
-        "name": "search_code",
-        "description": "在游戏全部源码中做子串搜索，返回匹配行及前后各 2 行上下文（文件:行号:内容）。用于查清一个字符串在哪里被使用、是否会被显示给玩家。注意：是纯子串匹配（短词会命中更长的字符串），结果超过 20 处时会显示总数并截断，此时应用更长或带引号的 query 重搜。",
-        "parameters": {"type": "object", "properties": {
-            "query": {"type": "string", "description": "搜索子串（建议用候选的完整原文，短词容易误命中）"}},
-         "required": ["query"]}}},
-    {"type": "function", "function": {
-        "name": "trace_symbol",
-        "description": "追踪一个符号（变量/screen/函数名）的定义点与全部引用点，每个引用点带用途分类（display=显示/nondisplay=逻辑/容器传递/函数参数等）。用于回答『这个字符串经过变量传递最终流向了哪里』——比反复 search_code 拼数据流更直接。",
-        "parameters": {"type": "object", "properties": {
-            "name": {"type": "string", "description": "符号名（标识符），如 mood_text、stats_screen"}},
-         "required": ["name"]}}},
-    {"type": "function", "function": {
-        "name": "submit_verdicts",
-        "description": "提交本批候选字符串的最终判定",
-        "parameters": {"type": "object", "properties": {
-            "verdicts": {"type": "array", "items": {"type": "object", "properties": {
-                "id": {"type": "integer"},
-                "keep": {"type": "boolean", "description": "true=玩家可见应当翻译，false=噪音不翻译"},
-                "reason": {"type": "string", "description": "一句话中文理由"},
-                "evidence": {"type": "string", "description": "判定依据的代码位置（file:line，可空格分隔多个），必须来自工具实际查到的代码"},
-                "apply": {"type": "string", "enum": ["table", "wrap"], "description": "可选。仅当你有明确证据表明该字符串会被拼接/格式化进更大文本（翻译表整串匹配会失效）时填 wrap；其余情况不要填"}},
-             "required": ["id", "keep", "reason", "evidence"]}}},
-         "required": ["verdicts"]}}},
-]
+
+def refine_messages(items, anchored):
+    system = (prompt_store.render('screener.refine_system')
+              + (prompt_store.render('screener.anchor_section')
+                 if anchored else ''))
+    user_payload = '本批候选（JSON 数组）：\n' + json.dumps(items, ensure_ascii=False)
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user_payload},
+    ]
+
 
 # 粗筛提示词三变体（任务等价、措辞不同）：票间去相关性来自输入差异
 # （确定性洗牌 + 变体），而非温度——判定任务全部 temperature=0。
@@ -963,14 +940,7 @@ class AIScreener:
                 item['prior_reason'] = anchored[idx]['reason']
             items.append(item)
 
-        system = (prompt_store.render('screener.refine_system')
-                  + (prompt_store.render('screener.anchor_section')
-                     if anchored else ''))
-        user_payload = '本批候选（JSON 数组）：\n' + json.dumps(items, ensure_ascii=False)
-        messages = [
-            {"role": "system", "content": system},
-            {"role": "user", "content": user_payload},
-        ]
+        messages = refine_messages(items, anchored)
 
         cfg = getattr(self.translator, 'config', None)
         raw_win = getattr(cfg, 'max_context', None)
@@ -978,7 +948,7 @@ class AIScreener:
         raw_out = getattr(cfg, 'max_tokens', None)
         output_reserve = min(raw_out, 4096) if (type(raw_out) is int and raw_out > 0) else 2048
         m_key, thinking = self._tracker_key()
-        src_tokens = count_tokens(user_payload)
+        src_tokens = count_tokens(messages[1]['content'])
         started_at = time.monotonic()
         totals = {}
         hit_truncation = False

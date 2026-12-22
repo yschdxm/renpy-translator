@@ -10,6 +10,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 
+from prompt_protocols import NAME_MARKERS
 from services.name_matching.analyzer import (
     ANALYZER_VERSION,
     SpellingTrie,
@@ -1213,7 +1214,7 @@ class NameTemplates:
                 item = dict(item, name_template='')
             masked.append(item)
         if used:
-            prompt += '\n人名标记必须逐字保留，允许调整语序，不得增删、翻译或写入术语表：\n'
+            prompt += NAME_MARKERS
             prompt += '\n'.join(f'@@RTN{k}@@ = {self.names[k]}' for k in sorted(used))
         return masked, prompt
 

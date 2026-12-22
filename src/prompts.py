@@ -117,22 +117,23 @@ def build_ui_user_prompt(text: str,
                          context_after: List[dict] = None,
                          context_hint: str = "") -> str:
     base = _render('ui.user', text=text)
-    sections = []
     before_blk = _context_block(context_before, content_type='ui')
     after_blk = _context_block(context_after, content_type='ui')
-    if context_hint:
-        sections.append(f"【出处提示】\n{context_hint}")
-    if before_blk:
-        sections.append(f"【前文参考（仅帮助理解，勿输出其译文）】\n{before_blk}")
-    if after_blk:
-        sections.append(f"【后文参考（仅帮助理解，勿输出其译文）】\n{after_blk}")
-    if not sections:
+    if not (context_hint or before_blk or after_blk):
+        return base
+    context = prompt_store.render(
+        'ui.context',
+        context_hint=context_hint,
+        context_before_block=before_blk,
+        context_after_block=after_blk,
+    ).strip('\n')
+    if not context:
         return base
     marker = '\n\n请翻译：\n'
     if prompt_store.effective('ui.user')[1] == 'default' and marker in base:
         head, tail = base.split(marker, 1)
-        return head + '\n\n' + '\n\n'.join(sections) + marker + tail
-    return "\n\n".join(sections) + "\n\n" + base
+        return head + '\n\n' + context + marker + tail
+    return context + "\n\n" + base
 
 
 # ========== 批次翻译 ==========

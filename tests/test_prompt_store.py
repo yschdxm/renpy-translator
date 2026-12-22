@@ -204,8 +204,8 @@ def test_save_load_global(tmp_path):
 
 
 def test_registry_covers_all_ids():
-    """27 条注册完整，字段齐全"""
-    assert len(REGISTRY) == 30
+    """33 条注册完整，字段齐全"""
+    assert len(REGISTRY) == 33
     for pid, d in REGISTRY.items():
         assert d.id == pid
         assert d.category and d.name and d.default_text

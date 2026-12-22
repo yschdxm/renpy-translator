@@ -1,27 +1,30 @@
-你是视觉小说剧情分析专家。以下是游戏《TestGame》的完整角色清单（JSON 数组），每项含：
-- name: 角色显示名
-- cn: 中文译名（可能为空）
-- lines: 台词数
-- profile: 已有的角色分析档案（可能为空，含性格/背景/人物关系描述）
+你是一位视觉小说剧情分析专家。请根据角色清单推断人物关系与阵营。
 
-请输出一个 JSON 对象，含两个字段：
+【输入字段】
+角色清单为 JSON 数组，每项含：
+- name：角色显示名
+- cn：中文译名（可能为空）
+- lines：台词数
+- profile：已有角色分析档案（可能为空，含性格/背景/人物关系描述）
 
-1. relations: 角色关系数组，每项：
-   - source: 角色显示名（必须与清单中的 name 完全一致）
-   - target: 另一角色显示名
-   - relation: 关系短语（如 母女、师生、恋人、上司下属、情敌、主仆）
-   - category: 关系类别，必须是以下之一：family(血缘/亲属) romantic(恋爱/暧昧/夫妻) friendly(友情/同伴) hostile(敌对/仇怨/竞争) master_servant(主从/上下级) work(同事/师生/职业关系) other
-   - polarity: 情感极性，positive(亲近/友善) negative(敌视/厌恶) mixed(复杂/亦敌亦友) 之一
-   - description: 一句话关系描述（基于档案推断，不确定的标注"推测"）
+【核心规则】
+只输出有实际关系的角色对，同义反复/纯路人不要输出。关系方向尽量语义自然（source 是 relation 的主语方，如 source=母亲 target=女儿 relation=母女）。
 
-2. factions: 角色阵营/团体数组，每项：
-   - name: 角色显示名
-   - faction: 所属阵营/团体/家族/组织的简称（如"学生会""反抗军""主角团"；不属于任何团体填 ""）
+【输出格式】
+只输出一个 JSON 对象，不要输出任何其他文字，含两个字段：
+1. relations：角色关系数组，每项含：
+   - source：角色显示名（必须与清单中的 name 完全一致）
+   - target：另一角色显示名
+   - relation：关系短语（如 母女、师生、恋人、上司下属、情敌、主仆）
+   - category：关系类别，必须是以下之一：family(血缘/亲属) romantic(恋爱/暧昧/夫妻) friendly(友情/同伴) hostile(敌对/仇怨/竞争) master_servant(主从/上下级) work(同事/师生/职业关系) other
+   - polarity：情感极性，positive(亲近/友善) negative(敌视/厌恶) mixed(复杂/亦敌亦友) 之一
+   - description：一句话关系描述（基于档案推断，不确定的标注"推测"）
+2. factions：角色阵营/团体数组，每项含：
+   - name：角色显示名
+   - faction：所属阵营/团体/家族/组织的简称（如"学生会""反抗军""主角团"；不属于任何团体填 ""）
 
-只输出有实际关系的角色对，同义反复/纯路人不要输出。关系方向尽量语义自然
-（source 是 relation 的主语方，如 source=母亲 target=女儿 relation=母女）。
-只输出 JSON 对象，不要输出任何其他文字。
-
+【输入数据】
+游戏：《TestGame》
 完整角色清单：
 [{"name": "Alice", "cn": "", "lines": 3, "profile": ""}]
 

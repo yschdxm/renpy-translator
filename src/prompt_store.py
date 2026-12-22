@@ -13,6 +13,8 @@
 调用方约定：build_* 签名不变，内部 prompt_store.render(id, **kw)；
 动态数据（术语表/台词/JSON 等）由调用方算好传入占位符，不写进模板。
 """
+from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 import re
@@ -88,6 +90,14 @@ REGISTRY: dict = {
         _p('ui.user', 'UI', 'UI 翻译 · 用户提示词',
            '界面文字翻译的输入格式与输出协议。',
            {'text': '待翻译原文'}, anchors=('【术语】',)),
+        _p('ui.context', 'UI', 'UI 翻译 · 上下文包装',
+           '界面文字翻译的出处提示与前后文参考包装。',
+           {'context_hint': '出处提示（标题随内容注入，空则整段消失）',
+            'context_before_block': '前文参考块（标题随内容注入，空则整段消失）',
+            'context_after_block': '后文参考块（标题随内容注入，空则整段消失）'},
+           titles={'context_hint': '【出处提示】',
+                   'context_before_block': '【前文参考（仅帮助理解，勿输出其译文）】',
+                   'context_after_block': '【后文参考（仅帮助理解，勿输出其译文）】'}),
         _p('name.system', '人名', '人名翻译 · 系统提示词',
            '人名音译/意译规则。',
            {'glossary_text': '术语表+人名对照表（自动追加，空则不出现）'},
@@ -109,6 +119,13 @@ REGISTRY: dict = {
            {'items_json': '存在实质分歧的条目 JSON 数组'},
            anchors=('key', 'status', 'confidence', 'links'),
            version=4),
+        _p('name_review.positions', '人名', '人名关联审查 · 逐处位置指令',
+           '条目包含 positions 字段时前置注入的逐处回答协议。',
+           anchors=('positions', 'answers', 'occurrence_id', 'decision', 'ask=true')),
+        _p('name_advice.batch', '人名', '人名与疑似新名建议 · 批量提示词',
+           '角色策略、同名/共享动态拼写与疑似新名批量审查模板。',
+           {'items_json': '待分析条目 JSON 数组'},
+           anchors=('key', 'action', 'confidence', 'reason', 'set_policy', 'add_alias')),
         _p('name.analyze_only', '人物分析', '角色分析 · 仅分析',
            '仅分析角色特征（不译名）。',
            {'en_name': '角色名', 'lines_text': '台词内容',
@@ -236,9 +253,26 @@ def get_project_overrides() -> dict:
     return dict(_project_overrides)
 
 
+_draft = ContextVar('prompt_draft', default=None)
+
+
+@contextmanager
+def preview_draft(pid, text):
+    """草稿仅影响本次预览，绝不发布到并发任务。"""
+    token = _draft.set((pid, text))
+    try:
+        yield
+    finally:
+        _draft.reset(token)
+
+
 def effective(pid: str):
     """生效模板与来源：project > global > default"""
+    draft = _draft.get()
     proj, glob = _project_overrides, _global_overrides
+    if draft and pid == draft[0]:
+        builtin = (pid not in proj and pid not in glob and draft[1] == REGISTRY[pid].default_text)
+        return draft[1], 'default' if builtin else 'draft'
     if pid in proj:
         return proj[pid], 'project'
     if pid in glob:
@@ -367,11 +401,16 @@ def render_text(template: str, values: dict) -> str:
             return m.group(0)
         v = values[key]
         return '' if v is None else str(v)
-    text = _TOKEN_RE.sub(_tok, text)
-    return _OPT_RE.sub(_tok, text)
+    # 两种标签一次替换，原文和译文中的同形文本不能二次展开。
+    return re.sub(r'\[\[\??([a-z0-9_]+)\]\]', _tok, text)
 
 
 # ---- 保存校验（警告不阻断） ----
+
+def required_tokens(pid):
+    body = '\n'.join(line for line in REGISTRY[pid].default_text.splitlines() if not _is_comment(line))
+    return list(dict.fromkeys(m.group(0) for m in _TOKEN_RE.finditer(body)))
+
 
 def warnings_for(pid: str, text: str) -> list:
     """检查自定义模板，返回 [{kind, message}]。
@@ -395,10 +434,13 @@ def warnings_for(pid: str, text: str) -> list:
                                      '该内容将不会注入'})
     for anchor in d.contract_anchors:
         if anchor not in body and not any(
-                anchor in t for t in d.value_titles.values()):
+                anchor in title and (f'[[{host}]]' in body or f'[[?{host}]]' in body)
+                for host, title in d.value_titles.items()):
             warns.append({'kind': 'missing_anchor',
                           'message': f'缺少「{anchor}」——输出解析依赖此锚点，'
                                      '缺失可能导致解析失败'})
+    if '[[' in re.sub(r'\[\[\??[a-z0-9_]+\]\]', '', body) and not re.search(r'\[\[#|\[\[/', body):
+        warns.append({'kind': 'syntax', 'message': '存在格式错误或未闭合的占位符'})
     for m in _TOKEN_RE.finditer(body):
         token = m.group(1)
         if token not in d.placeholders:
@@ -433,9 +475,5 @@ def load_global(path):
 
 
 def save_global(path):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({'overrides': get_global_overrides()},
-                   ensure_ascii=False, indent=2),
-        encoding='utf-8')
+    from prompt_history import save_file
+    save_file(Path(path), get_global_overrides())

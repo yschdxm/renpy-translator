@@ -55,6 +55,7 @@ ALGO_VERSION = '8'
 CACHE_SCHEMA_VERSION = 2
 NAME_REVIEW_PROMPTS = (
     'name_review.initial', 'name_review.refine', 'name_review.verify',
+    'name_review.positions',
 )
 # 默认并发 2，与内嵌审查及其他审查任务共享全局并发限额
 NAME_REVIEW_CONCURRENCY = 2
@@ -2085,18 +2086,6 @@ def _merge_and_validate_ai_links(
     return 'bind', canonical_links(links), '', True
 
 
-_POSITION_PROMPT = (
-    '条目有 positions 时，只回答其中 ask=true 的位置。'
-    '逐处返回 answers 数组，元素为 {"occurrence_id":"原样返回","decision":"bind",'
-    '"id":1,"target":"译文中的实际片段","target_n":1,"reason":"简短依据"}。'
-    'decision 可为 bind、ordinary（普通词）、omitted（译文省略）、pronoun（代词替代）。'
-    'omit 和代词只用于有译文的行，仍须指定原文角色。ordinary 无需角色。'
-    '省略、普通词、未翻译时 target 留空；代词可提供实际片段。'
-    '不能确定的位置留空不答。不要回答 ask=false 的位置，也不要为这些位置生成 links。'
-    '带 answers 的行仍需返回 key 和 confidence。没有 positions 的行使用原格式。\n'
-)
-
-
 def _name_review_prompt(batch, names, pid, with_ctx):
     data = []
     for r in batch:
@@ -2165,7 +2154,12 @@ def _name_review_prompt(batch, names, pid, with_ctx):
         data.append(record)
     items_json = json.dumps(data, ensure_ascii=False)
     prompt = prompt_store.render(pid, items_json=items_json)
-    return (_POSITION_PROMPT + prompt) if any('positions' in r for r in data) else prompt
+    if any('positions' in r for r in data):
+        pos_prompt = prompt_store.render('name_review.positions')
+        if pos_prompt and not pos_prompt.endswith('\n'):
+            pos_prompt += '\n'
+        return pos_prompt + prompt
+    return prompt
 
 
 def _ask(translator, batch, names, refine=False, *, prompt_id=None,
@@ -2420,18 +2414,23 @@ def _plan_next_name_batch(remaining: list, *, stage: str, translator,
             base += sum(count_tokens(c) for c in (r.get('context') or [])) + 24
         return base
 
-    def _position_tokens(r: dict, _seen: set) -> int:
-        # 位置载荷只增加输入，不参与按原文估算的输出额度，否则会凭空压缩批次
-        return count_tokens(_position_payload(r))
+    def _position_tokens(r: dict, seen: set) -> int:
+        # 第一条需要逐处判断的记录才引入协议，每批只计一次，不挤占输出估算。
+        payload = _position_payload(r)
+        if not payload:
+            return 0
+        cost = count_tokens(payload)
+        if 'name_review.positions' not in seen:
+            seen.add('name_review.positions')
+            cost += count_tokens(prompt_store.render('name_review.positions'))
+        return cost
 
     try:
         return plan_dynamic_batch(
             remaining,
             window_tokens=int(window),
             max_output_tokens=int(max_out),
-            fixed_tokens=600 + (
-                count_tokens(_POSITION_PROMPT) if describe_positions(remaining[0])[1] else 0
-            ),
+            fixed_tokens=600,
             item_tokens_fn=_item_tokens,
             profile_tokens_fn=_position_tokens,
             boundary_key_fn=lambda r: r.get('file', ''),

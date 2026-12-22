@@ -304,8 +304,9 @@ class AppState:
     def save_global_prompts(self, overrides: dict):
         """写全局提示词覆盖并热生效（阻塞，调用方 run_sync）"""
         import prompt_store
+        from prompt_history import save_file
+        save_file(self._prompts_config_path(), overrides)
         prompt_store.set_global_overrides(overrides)
-        prompt_store.save_global(self._prompts_config_path())
 
     def _set_project_prompts(self, db):
         """项目覆盖随会话切换（阻塞，调用方 run_sync）：project_meta JSON"""
@@ -320,10 +321,9 @@ class AppState:
 
     def save_project_prompts(self, overrides: dict):
         """写项目提示词覆盖并热生效（阻塞，调用方 run_sync）"""
-        import json
         import prompt_store
-        self.db.set_meta('prompt_overrides',
-                         json.dumps(overrides, ensure_ascii=False))
+        from prompt_history import save_project
+        save_project(self.db, overrides)
         prompt_store.set_project_overrides(overrides)
 
     def _close_session_services(self):
@@ -499,6 +499,11 @@ class AppState:
     # ---- 项目会话 ----
 
     async def open_project(self, name: str):
+        # 与 db_call 内的版本比对和写入互斥，防止项目在保存中途被替换。
+        async with self.db_lock:
+            await self._open_project(name)
+
+    async def _open_project(self, name: str):
         """移植自旧 main.py::_open_project（去掉 UI 部分）"""
         loop = asyncio.get_event_loop()
         if not self.project_manager.project_exists(name):
@@ -641,6 +646,11 @@ class AppState:
         self.logger.info('模型配置已生效，翻译器已就绪')
 
     async def close_project(self):
+        # 与 db_call 内的版本比对和写入互斥，防止项目在保存中途被替换。
+        async with self.db_lock:
+            await self._close_project()
+
+    async def _close_project(self):
         loop = asyncio.get_event_loop()
         if self.db is not None and getattr(self.db, 'db_path', None) and str(self.db.db_path) != ':memory:':
             try:

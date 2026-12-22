@@ -30,6 +30,7 @@ class BatchSplitRequired(Exception):
 import markup_check
 from services.name_template import validate_result
 import prompt_store
+from prompt_protocols import CONNECTION_TEST, translation_tools
 from provider_presets import resolve_provider
 from prompts import (
     batch_messages, build_batch_user_prompt,
@@ -88,58 +89,7 @@ _MARKUP_FIX_TEMPERATURE = 0.3
 
 
 def _submit_translations_tools() -> list:
-    """批翻译的 submit_translations 工具 schema（按 id 对齐提交全部译文）
-
-    schema 必须对所有调用字节一致：OpenAI/DeepSeek 的 prompt 缓存按
-    token 0 起严格前缀匹配且 tools 段计入前缀（通常还在 messages 之前
-    渲染）——此前把批次大小 n 插进 description/minItems/maxItems，
-    整批与重试子批的 schema 不同，从 token 0 就断掉全部缓存前缀。
-    条数要求由 user prompt 文本承载（build_batch_user_prompt 的
-    "共 n 条"），解析层按 id 对齐、容忍部分覆盖，不依赖 schema 强约束。
-    """
-    tools = [{
-        "type": "function",
-        "function": {
-            "name": "submit_translations",
-            "description": "按 id 提交本批全部译文，以及原文中新出现的游戏专有名词术语",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "translations": {
-                        "type": "array",
-                        "description": "本批全部译文，每条用 id 对应输入条目的 text 译文",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "id": {"type": "integer", "description": "输入条目的 id"},
-                                "translation": {"type": "string", "description": "该条 text 的译文"},
-                            },
-                            "required": ["id", "translation"],
-                        },
-                    },
-                    "terms": {
-                        "type": "array",
-                        "description": "原文中新出现且术语表中没有的游戏专有名词，没有则为空数组",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "en_term": {"type": "string"},
-                                "cn_term": {"type": "string"},
-                            },
-                            "required": ["en_term", "cn_term"],
-                        },
-                    },
-                },
-                "required": ["translations"],
-            },
-        },
-    }]
-    from prompts import omit_extraction
-    if omit_extraction():
-        fn = tools[0]['function']
-        fn['description'] = '按 id 提交本批全部译文'
-        del fn['parameters']['properties']['terms']
-    return tools
+    return translation_tools()
 
 
 def clean_name_result(raw: str) -> str:
@@ -844,7 +794,7 @@ class AITranslator:
                 getattr(self.config, 'provider', ''), self.config.api_base)
             is_anthropic = preset and preset.get('protocol') == 'anthropic'
             content = self._call_api(
-                messages=[{"role": "user", "content": "Hello, this is a test."}],
+                messages=[{"role": "user", "content": CONNECTION_TEST}],
                 temperature=0.0,
                 max_tokens=1024 if is_anthropic else 10,
                 task_type='test',

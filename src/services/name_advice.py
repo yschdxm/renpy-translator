@@ -29,6 +29,7 @@ from services.name_template import (
     RESERVED,
     character_identity_snapshot,
 )
+import prompt_store
 from prompts import get_analysis_system_prompt
 from token_budget import count_tokens, estimate_messages_tokens
 
@@ -449,23 +450,6 @@ def collect(db, workspace: str, rows) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 
-_ANALYSIS_PROMPT = """你是视觉小说项目的人名审查助手。请只依据用户给出的证据判断，不要编造项目内容。
-输入是一个 JSON 数组，每项都有 key、kind、task_type、allowed_actions 和证据。
-
-按 task_type 处理：
-- speaker_policy：判断该角色名在正文中主要指普通词/称呼、专名人物，还是需要逐句确认。必须选 allowed_actions 中的 set_policy，并额外给出 mode，mode 只能是 speaker_only（角色只作说话人标签，正文不关联）、proper（优先按人名识别）或 review（逐句确认）。
-- duplicate_names：判断同名角色组是同一人物还是不同人物。只能从 allowed_actions 选择 set_identity_group（同一人物、共享身份）或 mark_distinct（不同人物、各自逐句判断）。这两个动作只返回 key、action、confidence、reason，禁止返回 mode。
-- shared_dynamic_spelling：判断多个动态角色是否确实共用正文中的这个专名拼写；只能选择 allowed_actions 中的 set_shared_dynamic_spelling。
-- unknown_name：判断未知词条是应加入角色表的新角色（add_character）、现有某个角色的别名/昵称/拼写变体（add_alias）、普通术语/专有名词但非人名（to_glossary），还是普通词/误识别而应忽略提示（dismiss）。add_alias 时必须额外提供 character_id，从该项 candidates 中复制数字 id，禁止使用姓名、变量、空值或自行编造编号。没有可靠候选时不得选择 add_alias。
-
-每个输入项必须返回且只能返回一个结果。只输出一个 JSON 数组，不要 markdown 代码块，不要解释文字。每个元素必须严格是对象：
-{"key":"原样返回输入 key","action":"allowed_actions 中的一个值","confidence":"high|medium|low","reason":"非空简短理由"}
-仅当 action 为 set_policy 时增加且只增加字段 "mode"；仅当 action 为 add_alias 时增加且只增加字段 "character_id"（整数）。其他动作不得增加字段。不要输出重复 key、未知 key、额外字段或缺失项。证据不足时选择最可能动作并把 confidence 设为 low，不要猜测高置信。
-
-待分析输入：
-"""
-
-
 def _shrink(value: Any, *, depth: int = 0, str_limit: int = 520, item_limit: int = 10) -> Any:
     if value is None or isinstance(value, (bool, int, float)):
         return value
@@ -680,7 +664,7 @@ def _make_batches(items: list[dict]) -> list[list[tuple[dict, str]]]:
 
 def _batch_prompt(batch: list[tuple[dict, str]]) -> str:
     batch_json = '[' + ','.join(rendered for _, rendered in batch) + ']'
-    return _ANALYSIS_PROMPT + batch_json
+    return prompt_store.render('name_advice.batch', items_json=batch_json)
 
 
 def _output_skeleton(item: dict) -> dict:

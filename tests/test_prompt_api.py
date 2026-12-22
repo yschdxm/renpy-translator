@@ -27,6 +27,10 @@ class _StubState:
     async def run_sync(self, fn, *args, **kwargs):
         return fn(*args, **kwargs)
 
+    db_call = run_sync
+
+    current_project = ""
+
     def save_global_prompts(self, overrides):
         prompt_store.set_global_overrides(overrides)
 
@@ -49,7 +53,8 @@ class _StubDB:
 
 
 @pytest.fixture(autouse=True)
-def _clean():
+def _clean(tmp_path, monkeypatch):
+    monkeypatch.setattr(_StubState, "_prompts_config_path", lambda self: tmp_path / "prompts.json", raising=False)
     prompt_store.reset_state()
     yield
     prompt_store.reset_state()
@@ -64,7 +69,7 @@ def _run(coro):
 def test_list_structure():
     state = _StubState()
     data = _run(prompts_api.list_prompts(state))
-    assert len(data['prompts']) == 30
+    assert len(data['prompts']) == 37
     assert data['has_project'] is False
     assert '对话' in data['categories']
     p = next(x for x in data['prompts'] if x['id'] == 'name.user')
