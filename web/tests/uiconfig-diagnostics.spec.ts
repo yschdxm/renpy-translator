@@ -202,6 +202,8 @@ describe('DiagnosticsPage 诊断页扩展覆盖', () => {
             day: '2026-12-21', provider: 'deepseek', model: 'm1', task_type: 'dialogue',
             calls: 5, known: 4, input: 1000, output: 200,
             cached: 250, measured: 500, failed: 1, cache_known: 4,
+            input_total: 1000, output_total: 200, cached_total: 250, uncached_total: 210,
+            written_total: 40, reasoning_total: 33, measurable_ratio: 0.8,
           },
           {
             day: '2026-12-20', provider: 'custom', model: 'm2', task_type: 'ui',
@@ -221,6 +223,10 @@ describe('DiagnosticsPage 诊断页扩展覆盖', () => {
     await findButton(wrapper, '每日用量')!.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('缓存命中 50.0%（上报 4/5）')
+    expect(wrapper.text()).toContain('缓存写入 40')
+    expect(wrapper.text()).toContain('输出中思考 33')
+    expect(wrapper.text()).toContain('可计量请求 80.0%')
+    expect(wrapper.text()).toContain('已知输入 未知 / 输出 未知')
     expect(wrapper.text()).toContain('缓存命中 未知（上报 0/2）')
 
     // 切换任务类型筛选

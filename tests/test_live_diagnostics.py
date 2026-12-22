@@ -63,3 +63,37 @@ async def test_detail_visibility_pagination_and_usage_survive_purge(tmp_path):
         expired = await client.get(path)
         assert expired.status_code == 404 and expired.json()['error']['code'] == 'TRACE_EXPIRED'
         assert (await client.get('logs/usage?task_type=dialogue')).json() == usage
+
+
+async def test_usage_api_exposes_breakdown_and_ratios_without_double_counting(tmp_path):
+    async with running(tmp_path) as (client, state):
+        await state.run_sync(state.app_db.insert_api_log_entry, dict(
+            ts='2026-12-22T01:00:00', duration_ms=15, ok=True, attempt=1,
+            task_type='dialogue', model='fixture',
+            request={'model': 'fixture'}, response={}, meta={'provider': 'custom'},
+            usage={
+                'prompt_tokens': 100,
+                'prompt_tokens_details': {'cached_tokens': 30, 'cache_creation_input_tokens': 10},
+                'completion_tokens': 40,
+                'completion_tokens_details': {'reasoning_tokens': 12},
+            }))
+        await state.run_sync(state.app_db.insert_api_log_entry, dict(
+            ts='2026-12-22T01:01:00', duration_ms=10, ok=True, attempt=1,
+            task_type='dialogue', model='fixture',
+            request={'model': 'fixture'}, response={}, meta={'provider': 'custom'},
+            usage={'prompt_tokens': 50, 'completion_tokens': 10}))
+        rows = (await client.get('logs/usage?task_type=dialogue')).raise_for_status().json()
+        assert len(rows) == 1
+        row = rows[0]
+        assert row['input_total'] == 150
+        assert row['output_total'] == 50
+        assert row['cached_total'] == 30
+        assert row['written_total'] == 10
+        assert row['uncached_total'] == 60
+        assert row['reasoning_total'] == 12
+        assert row['measured'] == 100
+        assert row['cache_hit_rate'] == 0.3
+        assert row['measurable_ratio'] == 0.5
+        assert row['usage_known_ratio'] == 1.0
+        assert (await client.delete('logs/api')).json()['ok']
+        assert (await client.get('logs/usage?task_type=dialogue')).json() == rows

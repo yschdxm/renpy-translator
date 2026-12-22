@@ -21,7 +21,8 @@ it('诊断页只取选中详情，迟到的响应不能盖掉手动选择，零�
   const pending = new Promise(resolve => { finish = resolve })
   vi.mocked(api.get).mockResolvedValueOnce({ entries })
     .mockReturnValueOnce(pending)
-    .mockResolvedValueOnce({ ...entries[0], error: '模拟断流' })
+    .mockResolvedValueOnce({ ...entries[0], error: '模拟断流',
+      tokens: { input: 120, hit: 35, write: 80, uncached: 5, output: 11, reasoning: 0 } })
   const wrapper = mount(DiagnosticsPage)
   try {
     await flushPromises()
@@ -33,6 +34,9 @@ it('诊断页只取选中详情，迟到的响应不能盖掉手动选择，零�
     await flushPromises()
     expect(api.get).toHaveBeenLastCalledWith('/api/logs/api/1')
     expect(wrapper.get('.inspector').text()).toContain('模拟断流')
+    expect(wrapper.get('.inspector').text()).toContain('↑120 ↓11 缓存35')
+    expect(wrapper.get('.inspector').text()).toContain('缓存写入 80')
+    expect(wrapper.get('.inspector').text()).toContain('输出中思考 0')
     finish(entries[1])
     await flushPromises()
     expect(wrapper.get('.inspector').text()).toContain('模拟断流')

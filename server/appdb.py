@@ -52,6 +52,10 @@ CREATE TABLE IF NOT EXISTS api_usage_daily (
     calls INTEGER NOT NULL, failed INTEGER NOT NULL, known INTEGER NOT NULL,
     input INTEGER NOT NULL, output INTEGER NOT NULL, cached INTEGER NOT NULL,
     measured INTEGER NOT NULL, written INTEGER NOT NULL, cache_known INTEGER NOT NULL,
+    input_known INTEGER NOT NULL DEFAULT 0, output_known INTEGER NOT NULL DEFAULT 0,
+    uncached INTEGER NOT NULL DEFAULT 0, uncached_known INTEGER NOT NULL DEFAULT 0,
+    write_known INTEGER NOT NULL DEFAULT 0, reasoning INTEGER NOT NULL DEFAULT 0,
+    reasoning_known INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY(day,provider,model,task_type)
 );
 CREATE TABLE IF NOT EXISTS api_log_entries (
@@ -89,6 +93,16 @@ CREATE TABLE IF NOT EXISTS scheduled_tasks (
 # 每任务保留的最近事件条数
 EVENT_KEEP = 2000
 
+_USAGE_MIGRATIONS = (
+    ('input_known', 'INTEGER NOT NULL DEFAULT 0'),
+    ('output_known', 'INTEGER NOT NULL DEFAULT 0'),
+    ('uncached', 'INTEGER NOT NULL DEFAULT 0'),
+    ('uncached_known', 'INTEGER NOT NULL DEFAULT 0'),
+    ('write_known', 'INTEGER NOT NULL DEFAULT 0'),
+    ('reasoning', 'INTEGER NOT NULL DEFAULT 0'),
+    ('reasoning_known', 'INTEGER NOT NULL DEFAULT 0'),
+)
+
 
 def _now() -> str:
     return datetime.now().isoformat(timespec='seconds')
@@ -110,6 +124,20 @@ class AppDatabase:
             if 'meta_json' not in cols:
                 self._conn.execute(
                     "ALTER TABLE api_log_entries ADD COLUMN meta_json TEXT DEFAULT '{}'")
+                self._conn.commit()
+            usage_cols = {r[1] for r in self._conn.execute(
+                'PRAGMA table_info(api_usage_daily)').fetchall()}
+            migrated_usage = False
+            for col, col_def in _USAGE_MIGRATIONS:
+                if col not in usage_cols:
+                    self._conn.execute(
+                        f'ALTER TABLE api_usage_daily ADD COLUMN {col} {col_def}')
+                    migrated_usage = True
+            if migrated_usage:
+                if 'input_known' not in usage_cols:
+                    self._conn.execute(
+                        'UPDATE api_usage_daily SET input_known=known, output_known=known '
+                        'WHERE input_known=0 AND output_known=0 AND known>0')
                 self._conn.commit()
 
     def close(self):
@@ -344,6 +372,10 @@ class AppDatabase:
         """插入一条轨迹记录（duration_ms 允许为 NULL=未知）；懒裁剪保留最近 N 条"""
         from usage_accounting import normalized
         counts = normalized(record.get('usage'))
+        meta = record.get('meta') or {}
+        provider = (meta.get('provider') or '').strip() or 'unknown'
+        model = (record.get('model') or '').strip() or 'unknown'
+        task_type = (record.get('task_type') or '').strip() or 'unknown'
         with self._lock, self._conn:
             cur = self._conn.execute(
                 'INSERT INTO api_log_entries('
@@ -357,21 +389,38 @@ class AppDatabase:
                  json.dumps(record.get('usage') or {}, ensure_ascii=False),
                  json.dumps(record.get('request'), ensure_ascii=False),
                  json.dumps(record.get('response'), ensure_ascii=False),
-                 json.dumps(record.get('meta') or {}, ensure_ascii=False)))
+                 json.dumps(meta, ensure_ascii=False)))
             self._conn.execute('''
-                INSERT INTO api_usage_daily VALUES (?,?,?,?,1,?,?,?,?,?,?,?,?)
+                INSERT INTO api_usage_daily(
+                    day, provider, model, task_type,
+                    calls, failed, known,
+                    input, output, cached, measured, written, cache_known,
+                    input_known, output_known, uncached, uncached_known,
+                    write_known, reasoning, reasoning_known
+                ) VALUES (?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(day,provider,model,task_type) DO UPDATE SET
                     calls=calls+1, failed=failed+excluded.failed, known=known+excluded.known,
                     input=input+excluded.input, output=output+excluded.output,
                     cached=cached+excluded.cached, measured=measured+excluded.measured,
-                    written=written+excluded.written, cache_known=cache_known+excluded.cache_known
-            ''', (record['ts'][:10], (record.get('meta') or {}).get('provider') or 'unknown',
-                  record.get('model') or '', record.get('task_type') or '',
+                    written=written+excluded.written, cache_known=cache_known+excluded.cache_known,
+                    input_known=input_known+excluded.input_known,
+                    output_known=output_known+excluded.output_known,
+                    uncached=uncached+excluded.uncached,
+                    uncached_known=uncached_known+excluded.uncached_known,
+                    write_known=write_known+excluded.write_known,
+                    reasoning=reasoning+excluded.reasoning,
+                    reasoning_known=reasoning_known+excluded.reasoning_known
+            ''', (record['ts'][:10], provider, model, task_type,
                   int(not record.get('ok', True)),
                   int(counts['input'] is not None and counts['output'] is not None),
                   counts['input'] or 0, counts['output'] or 0, counts['hit'] or 0,
-                  counts['input'] if counts['hit'] is not None else 0, counts['write'] or 0,
-                  int(counts['hit'] is not None)))
+                  counts['input'] if counts['hit'] is not None else 0,
+                  counts['write'] or 0, int(counts['hit'] is not None),
+                  int(counts['input'] is not None),
+                  int(counts['output'] is not None),
+                  counts['uncached'] or 0, int(counts['uncached'] is not None),
+                  int(counts['write'] is not None),
+                  counts['reasoning'] or 0, int(counts['reasoning'] is not None)))
             if cur.lastrowid % self._API_LOG_PRUNE_EVERY == 0:
                 self._conn.execute('''
                     DELETE FROM api_log_entries WHERE id IN (
@@ -391,7 +440,22 @@ class AppDatabase:
                 SELECT * FROM api_usage_daily WHERE (?='' OR task_type=?)
                 ORDER BY day DESC, provider, model, task_type
             ''', (task_type, task_type)).fetchall()
-        return [dict(row) for row in rows]
+        out = []
+        for row in rows:
+            d = dict(row)
+            calls = d['calls']
+            measured = d['measured']
+            d['input_total'] = d['input'] if d['input_known'] > 0 else None
+            d['output_total'] = d['output'] if d['output_known'] > 0 else None
+            d['cached_total'] = d['cached'] if d['cache_known'] > 0 else None
+            d['written_total'] = d['written'] if d['write_known'] > 0 else None
+            d['uncached_total'] = d['uncached'] if d['uncached_known'] > 0 else None
+            d['reasoning_total'] = d['reasoning'] if d['reasoning_known'] > 0 else None
+            d['cache_hit_rate'] = d['cached'] / measured if measured > 0 else None
+            d['measurable_ratio'] = d['cache_known'] / calls if calls > 0 else None
+            d['usage_known_ratio'] = d['known'] / calls if calls > 0 else None
+            out.append(d)
+        return out
 
     def clear_api_details(self):
         with self._lock, self._conn:
@@ -423,7 +487,9 @@ class AppDatabase:
         for r in reversed(rows):
             d = dict(r)
             d['ok'] = bool(d['ok'])
+            from usage_accounting import normalized
             d['usage'] = json.loads(d.pop('usage_json') or '{}')
+            d['tokens'] = normalized(d['usage'])
             if not summary:
                 d['request'] = json.loads(d.pop('request_json') or 'null')
                 d['response'] = json.loads(d.pop('response_json') or 'null')

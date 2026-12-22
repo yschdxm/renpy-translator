@@ -21,18 +21,33 @@ def safe_value(obj):
     return redact(str(obj))
 
 
+def _normalize_label(value, default: str = 'unknown') -> str:
+    if isinstance(value, str):
+        text = value.strip()
+        if text:
+            return text
+    return default
+
+
 def record_call(db, request, response, task_type, meta=None):
     meta = meta or {}
     request = safe_value(request or {})
     response = safe_value(response or {})
+    if not isinstance(request, dict):
+        request = {}
+    if not isinstance(response, dict):
+        response = {}
     details = {k: meta[k] for k in (
         'stage', 'batch_size', 'ttfb_ms', 'tool_rounds', 'retry_reason', 'finish_reason',
         'streamed', 'request_id', 'job_id', 'provider', 'send_id', 'batch_id'
     ) if meta.get(k) is not None}
+    details['provider'] = _normalize_label(details.get('provider'), 'unknown')
+    model = request.get('model') or response.get('model') or meta.get('model') or ''
+    usage = response.get('usage') if isinstance(response.get('usage'), dict) else {}
     db.insert_api_log_entry(dict(
         ts=datetime.now().isoformat(sep=' ', timespec='seconds'),
         ok=bool(meta.get('ok', True)), duration_ms=meta.get('duration_ms'),
         attempt=meta.get('attempt', 1), error=redact(meta.get('error') or ''),
-        task_type=task_type, model=request.get('model', ''),
-        usage=response.get('usage') or {}, request=request, response=response,
+        task_type=_normalize_label(task_type, 'unknown'), model=model,
+        usage=usage, request=request, response=response,
         meta=safe_value(details)))

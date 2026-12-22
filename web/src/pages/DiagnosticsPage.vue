@@ -29,6 +29,7 @@ interface ApiLogEntry {
   task_type: string
   model: string
   usage: Record<string, number> | null
+  tokens?: Record<'input' | 'output' | 'hit' | 'uncached' | 'write' | 'reasoning', number | null>
   request: {
     model?: string
     messages?: Array<Record<string, unknown>>
@@ -58,7 +59,9 @@ const warning = ref('')
 const dialog = useDialog()
 interface Usage {
   day: string; provider: string; model: string; task_type: string
-  calls: number; known: number; input: number; output: number
+  calls: number; known: number; input_total: number | null; output_total: number | null
+  written_total: number | null; uncached_total: number | null; reasoning_total: number | null
+  cached_total: number | null; measurable_ratio: number | null
   cached: number; measured: number; failed: number; cache_known: number
 }
 const daily = ref<Usage[]>([])
@@ -96,7 +99,7 @@ let timer: number | null = null
 const TASK_LABELS: Record<string, string> = {
   name: '人名翻译', name_analysis: '人物分析', ui: '字符串翻译',
   dialogue: '对话翻译', analysis: '分析', screener: '内嵌提取审查',
-  name_review: '人名关联审查',
+  name_review: '人名关联审查', name_advice: '人名建议', fragment: '片段审查', role: '角色审查',
   graph: '关系图谱', scene: '场景摘要', export_fix: '导出修复',
   style_guide: '风格指南', test: '连接测试',
 }
@@ -212,7 +215,11 @@ function taskLabel(t: string) {
   return TASK_LABELS[t] || t || '其他'
 }
 
-function usageSummary(u: Record<string, number> | null | undefined) {
+function usageSummary(entry: ApiLogEntry) {
+  const { tokens, usage: u } = entry
+  if (tokens) {
+    return `↑${tokens.input ?? '—'} ↓${tokens.output ?? '—'} 缓存${tokens.hit ?? '—'}`
+  }
   if (!u || !Object.keys(u).length) return '—'
   const details = (u as Record<string, unknown>).prompt_tokens_details as { cached_tokens?: number } | undefined
   const cached = u.prompt_cache_hit_tokens ?? u.cache_read_input_tokens ?? details?.cached_tokens
@@ -292,8 +299,11 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
     <div v-if="showDaily" class="usage-history">
       <div v-for="u in daily" :key="JSON.stringify([u.day,u.provider,u.model,u.task_type])">
         {{ u.day }} · {{ u.provider }} / {{ u.model }} · {{ taskLabel(u.task_type) }} · {{ u.calls }} 次（失败 {{ u.failed }}）·
-        用量完整 {{ u.known }}/{{ u.calls }} · 已知输入 {{ u.input }} / 输出 {{ u.output }} ·
+        用量完整 {{ u.known }}/{{ u.calls }} · 已知输入 {{ u.input_total ?? '未知' }} / 输出 {{ u.output_total ?? '未知' }} ·
+        普通输入 {{ u.uncached_total ?? '未知' }} · 缓存读取 {{ u.cached_total ?? '未知' }} ·
+        缓存写入 {{ u.written_total ?? '未知' }} · 输出中思考 {{ u.reasoning_total ?? '未知' }} ·
         缓存命中 {{ u.measured ? (100*u.cached/u.measured).toFixed(1) + '%' : '未知' }}（上报 {{ u.cache_known }}/{{ u.calls }}）
+        · 可计量请求 {{ u.measurable_ratio == null ? '未知' : (100 * u.measurable_ratio).toFixed(1) + '%' }}
       </div>
       <n-text v-if="!daily.length" depth="3">暂无统计</n-text>
     </div>
@@ -329,7 +339,7 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
             </n-tag>
           </span>
           <span class="c-task">{{ taskLabel(e.task_type) }}</span>
-          <span class="c-usage">{{ usageSummary(e.usage) }}</span>
+          <span class="c-usage">{{ usageSummary(e) }}</span>
           <span class="c-dur">{{ fmtDur(e.duration_ms) }}</span>
           <span class="c-preview">{{ e.model }} · {{ e.meta?.request_id || '#' + e.id }}</span>
         </div>
@@ -354,7 +364,12 @@ usePageScroll()  // 数据由轮询刷新，滚动位置仍按路由保留
         <n-text depth="3" style="display: block; font-size: 12px; margin-bottom: 8px">
           {{ selected.ts }} · {{ selected.model || selected.request?.model || '—' }}
           · {{ fmtDur(selected.duration_ms) }} · 尝试 {{ selected.attempt }} 次
-          · {{ usageSummary(selected.usage) }}
+          · {{ usageSummary(selected) }}
+          <template v-if="selected.tokens">
+            · 普通输入 {{ selected.tokens.uncached ?? '未知' }}
+            · 缓存写入 {{ selected.tokens.write ?? '未知' }}
+            · 输出中思考 {{ selected.tokens.reasoning ?? '未知' }}
+          </template>
           <template v-if="selected.meta?.stage"> · 阶段 {{ selected.meta.stage }}</template>
           <template v-if="selected.meta?.batch_size != null"> · 批量 {{ selected.meta.batch_size }}</template>
           <template v-if="selected.meta?.ttfb_ms != null"> · 首包 {{ fmtDur(selected.meta.ttfb_ms) }}</template>

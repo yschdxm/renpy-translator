@@ -223,3 +223,122 @@ def test_transport_matrix_has_stable_prefix_and_no_implicit_cache_fields():
         assert first['messages'][1] != second['messages'][1]
         assert not {'cache_control', 'prompt_cache_key', 'extra_body'} & first.keys()
         assert logged[-1][3]['provider'] == (p['id'] if p in presets else 'custom')
+
+
+def test_diagnostics_fills_missing_labels_and_handles_non_dict_response(state):
+    from server.diagnostics import record_call
+
+    record_call(state.app_db, {'model': ''}, {'model': 'resp-model', 'usage': 'invalid'}, '  ', {})
+    row = _entries(state)[-1]
+    assert row['task_type'] == 'unknown'
+    assert row['model'] == 'resp-model'
+    assert row['meta']['provider'] == 'unknown'
+    assert row['usage'] == {}
+
+    record_call(state.app_db, 'bad-req', 'bad-resp', None, {'provider': '  '})
+    row2 = _entries(state)[-1]
+    assert row2['task_type'] == 'unknown'
+    assert row2['meta']['provider'] == 'unknown'
+    assert row2['usage'] == {}
+
+    usage_rows = state.app_db.daily_usage('unknown')
+    assert len(usage_rows) == 2
+    by_model = {r['model']: r for r in usage_rows}
+    assert by_model['resp-model']['input_total'] is None
+    assert by_model['unknown']['input_total'] is None
+    assert by_model['unknown']['cache_hit_rate'] is None
+    assert by_model['unknown']['measurable_ratio'] == 0.0
+
+
+def test_daily_usage_weighted_ratios_breakdown_and_old_db_migration(tmp_path):
+    import sqlite3
+    from server.appdb import AppDatabase
+
+    db_path = tmp_path / 'legacy.db'
+    conn = sqlite3.connect(str(db_path))
+    conn.executescript('''
+        CREATE TABLE api_log_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts TEXT NOT NULL, duration_ms INTEGER, ok INTEGER NOT NULL DEFAULT 1,
+            attempt INTEGER NOT NULL DEFAULT 1, error TEXT, task_type TEXT,
+            model TEXT, usage_json TEXT, request_json TEXT, response_json TEXT
+        );
+        CREATE TABLE api_usage_daily (
+            day TEXT NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL, task_type TEXT NOT NULL,
+            calls INTEGER NOT NULL, failed INTEGER NOT NULL, known INTEGER NOT NULL,
+            input INTEGER NOT NULL, output INTEGER NOT NULL, cached INTEGER NOT NULL,
+            measured INTEGER NOT NULL, written INTEGER NOT NULL, cache_known INTEGER NOT NULL,
+            PRIMARY KEY(day,provider,model,task_type)
+        );
+        INSERT INTO api_usage_daily VALUES
+            ('2026-12-01','openai','gpt-old','dialogue',2,0,2,1000,200,300,1000,0,2),
+            ('2026-12-01','custom','m-unknown','name',1,1,0,0,0,0,0,0,0);
+    ''')
+    conn.commit()
+    conn.close()
+
+    # 重复打开旧库应幂等且保留历史数据
+    db = AppDatabase(db_path)
+    db.close()
+    db = AppDatabase(db_path)
+    try:
+        old_dialogue, = db.daily_usage('dialogue')
+        assert old_dialogue['input_known'] == 2 and old_dialogue['output_known'] == 2
+        assert old_dialogue['input_total'] == 1000 and old_dialogue['output_total'] == 200
+        assert old_dialogue['cached_total'] == 300
+        assert old_dialogue['uncached_total'] is None
+        assert old_dialogue['written_total'] is None
+        assert old_dialogue['reasoning_total'] is None
+        assert old_dialogue['cache_hit_rate'] == pytest.approx(0.3)
+        assert old_dialogue['measurable_ratio'] == pytest.approx(1.0)
+
+        old_name, = db.daily_usage('name')
+        assert old_name['input_total'] is None
+        assert old_name['output_total'] is None
+        assert old_name['cached_total'] is None
+        assert old_name['cache_hit_rate'] is None
+        assert old_name['measurable_ratio'] == 0.0
+
+        # 写入新记录：验证加权命中率、可计量比例、思考量与不重复计算
+        db.insert_api_log_entry({
+            'ts': '2026-12-02T10:00:00', 'ok': True, 'task_type': 'dialogue', 'model': 'm-new',
+            'meta': {'provider': 'custom'},
+            'usage': {
+                'prompt_tokens': 1000,
+                'prompt_tokens_details': {'cached_tokens': 800, 'cache_creation_input_tokens': 50},
+                'completion_tokens': 100,
+                'completion_tokens_details': {'reasoning_tokens': 40},
+            },
+            'request': {}, 'response': {},
+        })
+        db.insert_api_log_entry({
+            'ts': '2026-12-02T10:01:00', 'ok': True, 'task_type': 'dialogue', 'model': 'm-new',
+            'meta': {'provider': 'custom'},
+            'usage': {'prompt_tokens': 200, 'prompt_tokens_details': {'cached_tokens': 0}},
+            'request': {}, 'response': {},
+        })
+        db.insert_api_log_entry({
+            'ts': '2026-12-02T10:02:00', 'ok': True, 'task_type': 'dialogue', 'model': 'm-new',
+            'meta': {'provider': 'custom'},
+            'usage': {'prompt_tokens': 500, 'completion_tokens': 50},
+            'request': {}, 'response': {},
+        })
+        new_row = [r for r in db.daily_usage('dialogue') if r['day'] == '2026-12-02'][0]
+        assert new_row['calls'] == 3
+        assert new_row['input_total'] == 1700
+        assert new_row['output_total'] == 150
+        assert new_row['cached_total'] == 800
+        assert new_row['written_total'] == 50
+        assert new_row['uncached_total'] == 350  # (1000-800-50) + 200
+        assert new_row['reasoning_total'] == 40
+        assert new_row['measured'] == 1200
+        assert new_row['cache_hit_rate'] == pytest.approx(800 / 1200)
+        assert new_row['measurable_ratio'] == pytest.approx(2 / 3)
+        assert new_row['usage_known_ratio'] == pytest.approx(2 / 3)
+
+        db.clear_api_details()
+        assert db.list_api_log_entries() == []
+        after = [r for r in db.daily_usage('dialogue') if r['day'] == '2026-12-02'][0]
+        assert after == new_row
+    finally:
+        db.close()
