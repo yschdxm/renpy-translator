@@ -50,10 +50,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: uv sync --locked
-      - name: Measure synthetic prompt prefixes without API credentials
+      - name: Verify all offline prompt samples and measure synthetic prefixes
         env:
           RT_HOME: ${{ runner.temp }}/rt-baseline
-        run: uv run --locked python scripts/translation_baseline.py
+        run: uv run --locked python scripts/translation_baseline.py --catalog
       - name: Backend tests with line and branch coverage
         env:
           RT_HOME: ${{ runner.temp }}/rt-tests
@@ -110,7 +110,7 @@ jobs:
       - name: Install test browser
         working-directory: web
         run: npx --no-install playwright-core install --with-deps chromium
-      - name: Verify recovery, scheduling, diagnostics, page routes and editing
+      - name: Verify recovery, scheduling, diagnostics, page routes and prompt history in Chromium
         run: uv run --locked python scripts/smoke.py --layout
       - name: Check overall, core and changed-line coverage
         shell: bash

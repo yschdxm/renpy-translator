@@ -10,6 +10,7 @@
 | 表结构、批量写入 | 全新库和旧库副本、重复打开、并发人工编辑、部分写入后抛错、回滚及重启恢复。核对未提交内容未泄漏 | `tests/test_job_resume.py`、`tests/test_character_db.py` |
 | HTTP 或 MCP | 请求校验、无项目、权限与暴露范围、成功响应、错误码和前端兼容。验证敏感信息不进入响应、分享包或测试输出 | `tests/test_app_diagnostics.py`、`tests/test_api_log.py` |
 | 后台与定时任务 | 重复点击、取消、部分成功、重启、重试范围和终态事件。核对原始 ID 集合、写入和调用次数，比较交互与定时入口 | `tests/test_scheduler.py`、`tests/test_task_boundaries.py` |
+| 提示词工作台 | 默认、全局、项目三层优先级，旧格式、冲突保存、双层恢复中途失败、草稿隔离、注释和固定标记、只读规则、离线请求及工具、历史与 JSON 往返 | `tests/test_prompt_workbench.py`、`tests/test_prompt_extras.py`、`tests/test_prompt_style.py`、`web/tests/uiconfig-prompts.spec.ts`、浏览器隔离样本 |
 | 模型、提示词、预算 | 默认与自定义、术语和角色、静态前缀、标记保真。覆盖流式与非流式、兼容降级、401、429、截断、断流、解析缺项、取消和计量缺失 | `tests/test_translation_retry.py`、`tests/test_ai_audit_regressions.py`、`tests/test_prompts_golden.py`、`tests/test_usage_accounting.py` |
 | Vue 组件、页面、状态 | 断言可见状态、事件、请求参数和失败恢复。覆盖加载、空结果、错误、重复提交、失焦与过期响应。涉及列表补分页、筛选、选择和编辑保护 | `web/tests/diagnostics.spec.ts`、`web/tests/list-search.spec.ts` |
 | 布局与交互 | 真浏览器验证深浅主题、三个尺寸、键盘、遮罩与焦点。测量末行、工具栏、分页和状态栏。新增列表同时更新种子、场景和预期数量 | `scripts/smoke.py`、`web/scripts/layout-check.mjs` |
@@ -56,6 +57,8 @@ uv run --locked python scripts/coverage_gate.py frontend web/coverage/coverage-f
 Windows 默认使用 Edge。Linux 首次在 `web/` 运行 `npx --no-install playwright-core install --with-deps chromium`。打包复验给 smoke 命令追加 `--exe` 和待测程序的绝对路径。模型成本变更另跑 `uv run --locked python scripts/translation_baseline.py`。
 
 ## 模型缓存和成本
+
+执行 `uv run --locked python scripts/translation_baseline.py --catalog` 检查全目录离线装配。用两份不同输入确认公共前缀停在首个差异，并对照真实构造函数或回环请求核对消息、角色和工具。此估算无法验证供应商命中或实际费用。更新黄金文件前逐条审查语义、解析字段和固定标记，禁止只为通过测试重录样例。
 
 - 从相同游戏片段构造两批合成台词，替换条数、术语、人名、变量和前文。对比 SDK 实际发送的消息和工具，遇到第一处差异停止计算公共前缀。分别验证关闭术语提取和自定义模板，确认解析重试只包含缺失项。
 - 运行 `uv run --locked python scripts/translation_baseline.py`，再执行 `uv run --locked python -m pytest -q tests/test_efficiency.py tests/test_prompt_cache.py tests/test_gemini_cache.py tests/test_trial_budget.py tests/test_live_settings.py tests/test_live_diagnostics.py tests/test_api_log.py tests/test_usage_accounting.py`。覆盖凭据切换、旧客户端省略字段、并发创建、取消、重启、零命中及缺失尾包。

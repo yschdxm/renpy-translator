@@ -136,7 +136,27 @@ def per_thousand(events, accepted):
             'cost': rate([e.get('cost') for e in events])}
 
 
+def check_catalog():
+    """校验每个注册模板的离线样例，CI 只输出编号与估算数，不输出正文。"""
+    import prompt_store
+    from prompt_preview import preview_request
+    from prompt_protocols import protected_entries
+
+    samples = {pid: d.default_text for pid, d in prompt_store.REGISTRY.items()}
+    samples.update({pid: row[2] for pid, row in protected_entries().items()})
+    if set(prompt_store.DEFAULT_TEXTS) != set(prompt_store.REGISTRY):
+        raise ValueError('存在未注册的默认提示词')
+    for pid, text in samples.items():
+        result = preview_request(pid, text)
+        if (result['warnings'] or '[[' in json.dumps(result['messages'])
+                or not (result['messages'] or result['tools'])):
+            raise ValueError(f'离线预览校验失败 {pid}')
+        print(pid, result['input_tokens'], result['prefix_tokens'])
+
+
 if __name__ == '__main__':
+    if '--catalog' in sys.argv:
+        check_catalog()
     print(json.dumps({'tokenizer': tokenizer_mode(), 'sample': 'harbor-v2',
                       'cases': [dict(task=kind, size=n, terms_on=measure(kind, n, True),
                                      terms_off=measure(kind, n, False))
