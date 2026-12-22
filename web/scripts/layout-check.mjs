@@ -182,6 +182,53 @@ async function checkDiagnostics(page) {
   await page.getByText('导出脱敏诊断包', { exact: true }).first().waitFor()
 }
 
+// 仅在 smoke.py 的隔离样本执行写入，验证真实模板目录、预览与历史恢复。
+async function checkPrompts(page, theme) {
+  const search = page.getByPlaceholder('搜索名称 / 分类 / 场景')
+  const editor = page.getByRole('textbox', { name: '提示词正文编辑区' })
+  const button = name => page.getByRole('button', { name, exact: true })
+  await search.fill('protected.translation')
+  await page.locator('.prompts-item').filter({ hasText: '批翻译提交工具' }).click()
+  if (await editor.isEditable() || await button('保存（全局）').isEnabled()) throw new Error('只读保护失效')
+  await search.fill('name_review.positions')
+  await page.locator('.prompts-item').filter({ hasText: '逐处位置指令' }).click()
+  if (await editor.isEditable()) throw new Error('协议编辑未锁定')
+  await button('解锁高级编辑').click()
+  if (!(await editor.isEditable()) || !(await button('保存（全局）').isEnabled())) {
+    throw new Error('有效协议被误拦截')
+  }
+  await editor.fill('缺少协议字段')
+  if (await button('保存（全局）').isEnabled()) throw new Error('无效协议可保存')
+  await button('撤销修改').click()
+  await search.fill('name.user')
+  await page.locator('.prompts-item').filter({ hasText: '人名翻译' }).click()
+  const draft = '合成样例-' + theme + ' [[name]]'
+  await editor.fill(draft)
+  await button('预览请求').click()
+  await page.locator('.prompt-preview__msg').filter({ hasText: draft.replace('[[name]]', 'Ada') }).waitFor()
+  const save = async () => {
+    const reload = page.waitForResponse(r => r.url().endsWith('/api/prompts') && r.ok())
+    await button('保存（全局）').click()
+    await reload
+    await page.getByText('未保存', { exact: true }).first().waitFor({ state: 'hidden' })
+  }
+  await save()
+  await editor.fill('第二稿 [[name]]')
+  await save()
+  await page.getByText('历史记录', { exact: true }).last().click()
+  await page.locator('.prompt-history__item').filter({ hasText: draft }).first()
+    .getByText('恢复到草稿', { exact: true }).click()
+  if (await editor.inputValue() !== draft || !(await button('撤销修改').isEnabled())) {
+    throw new Error('历史恢复未保留为草稿')
+  }
+  await button('撤销修改').click()
+  if (await editor.inputValue() !== '第二稿 [[name]]') throw new Error('恢复草稿意外落盘')
+  await button('恢复默认').click()
+  const reset = page.waitForResponse(r => r.url().endsWith('/api/prompts/name.user/reset') && r.ok())
+  await page.locator('.n-popconfirm__action button').last().click()
+  await reset
+}
+
 const browser = await chromium.launch(channel ? { channel } : {})
 let failed = 0
 let checked = 0
@@ -286,6 +333,7 @@ for (const { theme, vp } of scenarios) {
       try {
         await page.goto(base + path, { waitUntil: 'domcontentloaded', timeout: 15000 })
         await page.getByText(text, { exact: true }).first().waitFor({ timeout: 8000 })
+        if (path === '/prompts') await checkPrompts(page, theme)
         if (new URL(page.url()).pathname !== path) throw new Error('路由意外跳转')
         if (await page.locator('html').getAttribute('data-theme') !== theme) throw new Error('主题未生效')
         console.log('✓', path, theme)

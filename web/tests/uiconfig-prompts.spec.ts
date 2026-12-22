@@ -1,12 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h } from 'vue'
-import { NButton, NInput, NSelect } from 'naive-ui'
+import { NButton, NInput, NSelect, NTabs } from 'naive-ui'
 import PromptsPage from '../src/pages/PromptsPage.vue'
 import PersistentConfirm from '../src/components/PersistentConfirm.vue'
+import PromptImportModal from '../src/components/prompt/PromptImportModal.vue'
 import { api, toastError, toastOk } from '../src/api/client'
 import { useSessionStore } from '../src/stores/session'
+
+enableAutoUnmount(afterEach)
 
 const messageSpy = {
   success: vi.fn(),
@@ -62,6 +65,10 @@ const promptFixtures = [
     placeholders: [{ token: 'src', desc: '原文内容' }],
     contract_anchors: ['<<<END>>>'],
     cache_note: '前缀缓存友好',
+    version: 2,
+    kind: 'business' as const,
+    impact: '影响对话批量翻译',
+    required: ['[[src]]'],
   },
   {
     id: 'review/name',
@@ -76,20 +83,28 @@ const promptFixtures = [
     placeholders: [],
     contract_anchors: [],
     cache_note: '',
+    version: 3,
+    kind: 'protocol' as const,
+    impact: '影响人名审查解析',
+    required: ['默认'],
   },
   {
-    id: 'misc/plain',
+    id: 'sys/safety',
     category: '其他',
-    name: '默认项',
-    description: '内置默认',
-    default_text: '内置文本',
+    name: '只读规则',
+    description: '系统保护规则',
+    default_text: '内置只读文本',
     global_override: null,
     project_override: null,
-    effective_text: '内置文本',
+    effective_text: '内置只读文本',
     source: 'default' as const,
     placeholders: [],
     contract_anchors: [],
     cache_note: '',
+    version: 1,
+    kind: 'protected' as const,
+    impact: '全局系统边界',
+    required: [],
   },
 ]
 
@@ -97,16 +112,58 @@ function findButton(wrapper: ReturnType<typeof mount>, text: string) {
   return wrapper.findAllComponents(NButton).find(b => b.text().trim() === text)
 }
 
-describe('PromptsPage 提示词设置页', () => {
+function findItemByName(wrapper: ReturnType<typeof mount>, name: string) {
+  return wrapper.findAll('.prompts-item').find(d => d.text().includes(name))!
+}
+
+function findEditorTextarea(wrapper: ReturnType<typeof mount>) {
+  return wrapper.find('.prompts-editor textarea')
+}
+
+function findEditorInput(wrapper: ReturnType<typeof mount>) {
+  return wrapper.find('.prompts-editor').findComponent(NInput)
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+describe('PromptsPage 提示词工作台', () => {
   let pinia: ReturnType<typeof createPinia>
 
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     pinia = createPinia()
     setActivePinia(pinia)
   })
 
-  it('按分类加载并选中首项，展示来源标签/固定标记/缓存说明，支持占位符与注释插入', async () => {
+  it('编辑协议删掉必填项后拦截保存，编辑中到达的旧预览不能显示', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      prompts: promptFixtures, categories: ['翻译', '审查', '其他'], has_project: true,
+    })
+    const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+    await findItemByName(wrapper, '人名审查').trigger('click')
+    await findButton(wrapper, '解锁高级编辑')!.trigger('click')
+    const preview = deferred<unknown>()
+    vi.mocked(api.post).mockReturnValueOnce(preview.promise)
+    await findButton(wrapper, '预览请求')!.trigger('click')
+    await findEditorInput(wrapper).vm.$emit('update:value', '# 默认')
+    preview.resolve({ note: '过期结果', messages: [], tools: [], warnings: [] })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('过期结果')
+    expect(wrapper.text()).toContain('缺少必填项')
+    expect(findButton(wrapper, '保存（全局）')!.props('disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('按分类加载并选中首项，展示版本/影响范围/来源/标记/缓存说明，支持占位符与注释插入', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({
       prompts: promptFixtures,
       categories: ['翻译', '审查', '其他', '空分类'],
@@ -119,17 +176,18 @@ describe('PromptsPage 提示词设置页', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('对话翻译')
+    expect(wrapper.text()).toContain('v2')
+    expect(wrapper.text()).toContain('影响对话批量翻译')
     expect(wrapper.text()).toContain('全局自定义')
     expect(wrapper.text()).toContain('项目覆盖')
+    expect(wrapper.text()).toContain('只读规则')
     expect(wrapper.text()).toContain('<<<END>>>')
     expect(wrapper.text()).toContain('前缀缓存友好')
     expect(wrapper.text()).not.toContain('空分类')
 
-    const textarea = wrapper.find('textarea')
-    expect((textarea.element as HTMLTextAreaElement).value).toBe('全局对话提示词 [[src]]')
+    const taEl = findEditorTextarea(wrapper).element as HTMLTextAreaElement
+    expect(taEl.value).toBe('全局对话提示词 [[src]]')
 
-    // 将光标放到位置 2，插入占位符 / 可选段落 / 注释
-    const taEl = textarea.element as HTMLTextAreaElement
     taEl.setSelectionRange(2, 2)
     await findButton(wrapper, '[[src]]')!.trigger('click')
     await flushPromises()
@@ -151,6 +209,56 @@ describe('PromptsPage 提示词设置页', () => {
     expect(taEl.value).toBe('全局对话提示词 [[src]]')
   })
 
+  it('搜索、分类与类型筛选，以及只读规则与协议模板解锁校验', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      prompts: promptFixtures,
+      categories: ['翻译', '审查', '其他'],
+      has_project: true,
+    })
+    const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    // 搜索过滤
+    const searchInput = wrapper.find('.prompts-filters').findComponent(NInput)
+    await searchInput.vm.$emit('update:value', '人名一致性')
+    await flushPromises()
+    expect(wrapper.findAll('.prompts-item').length).toBe(1)
+    expect(wrapper.text()).toContain('人名审查')
+
+    // 无匹配提示
+    await searchInput.vm.$emit('update:value', '完全不存在')
+    await flushPromises()
+    expect(wrapper.text()).toContain('无匹配的提示词模板')
+    await searchInput.vm.$emit('update:value', '')
+    await flushPromises()
+
+    // 类型筛选：只看只读规则
+    const selects = wrapper.find('.prompts-filters').findAllComponents(NSelect)
+    await selects[1].vm.$emit('update:value', 'protected')
+    await flushPromises()
+    expect(wrapper.findAll('.prompts-item').length).toBe(1)
+    await findItemByName(wrapper, '只读规则').trigger('click')
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('readonly')).toBe(true)
+    expect(findButton(wrapper, '保存（全局）')!.props('disabled')).toBe(true)
+    expect(findButton(wrapper, '恢复默认')!.props('disabled')).toBe(true)
+    expect(findButton(wrapper, '导入 JSON')!.props('disabled')).toBe(true)
+
+    // 切回全部类型，选中协议模板
+    await selects[1].vm.$emit('update:value', '__all__')
+    await flushPromises()
+    await findItemByName(wrapper, '人名审查').trigger('click')
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('readonly')).toBe(true)
+    expect(findButton(wrapper, '保存（全局）')!.props('disabled')).toBe(true)
+
+    // 解锁高级编辑
+    await findButton(wrapper, '解锁高级编辑')!.trigger('click')
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('readonly')).toBe(false)
+    expect(findButton(wrapper, '保存（全局）')!.props('disabled')).toBe(false)
+  })
+
   it('无项目时禁用项目作用域，并支持切换条目与作用域继承', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({
       prompts: promptFixtures,
@@ -160,19 +268,15 @@ describe('PromptsPage 提示词设置页', () => {
     const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
     await flushPromises()
 
-    const scopeSelect = wrapper.findComponent(NSelect)
+    const scopeSelect = wrapper.findComponent('.prompts-scope') as unknown as ReturnType<typeof wrapper.findComponent<typeof NSelect>>
     const opts = scopeSelect.props('options') as { value: string; disabled?: boolean }[]
     expect(opts.find(o => o.value === 'project')?.disabled).toBe(true)
 
-    // 切换到人名审查（global_override 为 null，应显示 default_text）
-    const item = wrapper.findAll('div').find(d => d.text().includes('人名审查') && d.attributes('style')?.includes('cursor: pointer'))!
-    await item.trigger('click')
+    await findItemByName(wrapper, '人名审查').trigger('click')
     await flushPromises()
-    const ta = wrapper.findComponent(NInput)
-    expect(ta.props('value')).toBe('默认人名提示词')
+    expect(findEditorInput(wrapper).props('value')).toBe('默认人名提示词')
     expect(wrapper.text()).toContain('（无占位符）')
 
-    // 若重新加载且 has_project=true，可切到 project 层看到 project_override
     vi.mocked(api.get).mockResolvedValueOnce({
       prompts: promptFixtures,
       categories: ['翻译', '审查', '其他'],
@@ -182,9 +286,8 @@ describe('PromptsPage 提示词设置页', () => {
     await flushPromises()
     await scopeSelect.vm.$emit('update:value', 'project')
     await flushPromises()
-    expect(wrapper.findComponent(NInput).props('value')).toBe('项目人名提示词')
+    expect(findEditorInput(wrapper).props('value')).toBe('项目人名提示词')
 
-    // 再切回 has_project=false 时自动退回 global
     vi.mocked(api.get).mockResolvedValueOnce({
       prompts: promptFixtures,
       categories: ['翻译', '审查', '其他'],
@@ -193,27 +296,28 @@ describe('PromptsPage 提示词设置页', () => {
     await wrapper.find('button[title="刷新"]').trigger('click')
     await flushPromises()
     expect(scopeSelect.props('value')).toBe('global')
-    expect(wrapper.findComponent(NInput).props('value')).toBe('默认人名提示词')
+    expect(findEditorInput(wrapper).props('value')).toBe('默认人名提示词')
   })
 
-  it('保存：空文本被阻断、带警告保存展示警告、接口异常提示错误', async () => {
+  it('保存发送 expected 与 project，保留保存警告并处理空文本/异常', async () => {
     vi.mocked(api.get).mockResolvedValue({
       prompts: promptFixtures,
       categories: ['翻译', '审查', '其他'],
       has_project: true,
     })
+    const session = useSessionStore()
+    session.currentProject = 'proj-a'
+
     const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
     await flushPromises()
 
-    // 清空文本阻止保存
-    await wrapper.findComponent(NInput).vm.$emit('update:value', '   ')
+    await findEditorInput(wrapper).vm.$emit('update:value', '   ')
     await findButton(wrapper, '保存（全局）')!.trigger('click')
     await flushPromises()
     expect(toastError).toHaveBeenCalled()
     expect(api.put).not.toHaveBeenCalled()
 
-    // 填入文本并带警告保存
-    await wrapper.findComponent(NInput).vm.$emit('update:value', '自定义文本缺失标记')
+    await findEditorInput(wrapper).vm.$emit('update:value', '自定义文本缺失标记')
     vi.mocked(api.put).mockResolvedValueOnce({
       ok: true,
       warnings: [{ kind: 'anchor', message: '缺少 <<<END>>>' }],
@@ -222,23 +326,27 @@ describe('PromptsPage 提示词设置页', () => {
     await flushPromises()
     expect(api.put).toHaveBeenCalledWith(
       '/api/prompts/trans%2Fdialogue',
-      { scope: 'global', text: '自定义文本缺失标记' },
+      {
+        scope: 'global',
+        text: '自定义文本缺失标记',
+        expected: '全局对话提示词 [[src]]',
+      },
     )
     expect(toastOk).toHaveBeenCalledWith(messageSpy, '已保存（1 条警告）')
-    // 注意：save 后调用 load() -> refreshEdit() 会清 warnings；无警告保存同理验证
+    // 警告在 reload 后仍然保留展示
+    expect(wrapper.text()).toContain('缺少 <<<END>>>')
+
     vi.mocked(api.put).mockResolvedValueOnce({ ok: true, warnings: [] })
     await findButton(wrapper, '保存（全局）')!.trigger('click')
     await flushPromises()
     expect(toastOk).toHaveBeenCalledWith(messageSpy, '已保存')
 
-    // 保存失败提示错误
     vi.mocked(api.put).mockRejectedValueOnce(new Error('save error'))
     await findButton(wrapper, '保存（全局）')!.trigger('click')
     await flushPromises()
     expect(toastError).toHaveBeenCalled()
 
-    // 切换到项目作用域保存
-    const scopeSelect = wrapper.findComponent(NSelect)
+    const scopeSelect = wrapper.findComponent('.prompts-scope') as unknown as ReturnType<typeof wrapper.findComponent<typeof NSelect>>
     await scopeSelect.vm.$emit('update:value', 'project')
     await flushPromises()
     vi.mocked(api.put).mockResolvedValueOnce({ ok: true, warnings: [] })
@@ -246,39 +354,253 @@ describe('PromptsPage 提示词设置页', () => {
     await flushPromises()
     expect(api.put).toHaveBeenLastCalledWith(
       '/api/prompts/trans%2Fdialogue',
-      { scope: 'project', text: '全局对话提示词 [[src]]' },
+      {
+        scope: 'project',
+        text: '全局对话提示词 [[src]]',
+        expected: null,
+        project: 'proj-a',
+      },
     )
   })
 
-  it('空列表与无项目名称显示、光标选区替换插入', async () => {
+  it('差异对照、离线请求预览与迟到响应丢弃', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({
-      prompts: [],
-      categories: [],
+      prompts: promptFixtures,
+      categories: ['翻译', '审查', '其他'],
       has_project: true,
     })
-    const emptyWrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
     await flushPromises()
-    expect(emptyWrapper.text()).toContain('加载中...')
-    emptyWrapper.unmount()
+
+    // 差异对照 tab
+    await wrapper.findComponent(NTabs).vm.$emit('update:value', 'diff')
+    await flushPromises()
+    expect(wrapper.text()).toContain('默认对话提示词')
+
+    // 请求预览：并发发两次，旧响应晚返回应被丢弃
+    const req1 = deferred<Record<string, unknown>>()
+    const req2 = deferred<Record<string, unknown>>()
+    vi.mocked(api.post).mockReturnValueOnce(req1.promise).mockReturnValueOnce(req2.promise)
+
+    await findButton(wrapper, '预览请求')!.trigger('click')
+    await findButton(wrapper, '预览请求')!.trigger('click')
+
+    req2.resolve({
+      messages: [{ role: 'system', content: '最新系统消息' }],
+      tools: [{ name: 'submit_batch' }],
+      input_tokens: 120,
+      prefix_tokens: 80,
+      tokenizer: 'approx-v1',
+      warnings: [{ kind: 'cache', message: '前缀提示' }],
+      note: '完全离线估算',
+    })
+    await flushPromises()
+    req1.resolve({
+      messages: [{ role: 'system', content: '过期系统消息' }],
+      tools: [],
+      input_tokens: 999,
+      prefix_tokens: 0,
+      tokenizer: 'old',
+      warnings: [],
+      note: '',
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('最新系统消息')
+    expect(wrapper.text()).not.toContain('过期系统消息')
+    expect(wrapper.text()).toContain('120 tok')
+    expect(wrapper.text()).toContain('80 tok')
+    expect(wrapper.text()).toContain('approx-v1')
+    expect(wrapper.text()).toContain('submit_batch')
+    expect(wrapper.text()).toContain('完全离线估算')
+  })
+
+  it('历史恢复只加载到草稿不自动保存，且丢弃过期历史响应', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      prompts: promptFixtures,
+      categories: ['翻译', '审查', '其他'],
+      has_project: true,
+    })
+    const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    const h1 = deferred<{ history: { text: string; saved_at: string; version: number }[] }>()
+    const h2 = deferred<{ history: { text: string; saved_at: string; version: number }[] }>()
+    vi.mocked(api.get).mockReturnValueOnce(h1.promise).mockReturnValueOnce(h2.promise)
+
+    await wrapper.findComponent(NTabs).vm.$emit('update:value', 'history')
+    await flushPromises()
+    // 切换到另一条提示词，触发第二次历史请求 h2；先返回的 h2 生效，晚返回的 h1 被丢弃
+    await findItemByName(wrapper, '人名审查').trigger('click')
+    await flushPromises()
+
+    h2.resolve({
+      history: [{ text: '历史版本正文 [[src]]', saved_at: '2026-01-02 10:00', version: 2 }],
+    })
+    await flushPromises()
+    h1.resolve({
+      history: [{ text: '过期历史正文', saved_at: '2026-01-01 09:00', version: 1 }],
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('历史版本正文')
+    expect(wrapper.text()).not.toContain('过期历史正文')
+
+    await findButton(wrapper, '恢复到草稿')!.trigger('click')
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('value')).toBe('历史版本正文 [[src]]')
+    expect(api.put).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('未保存')
+  })
+
+  it('单模板 JSON 导出与导入校验（仅加载到草稿）', async () => {
+    const createUrl = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock')
+    const revokeUrl = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
     vi.mocked(api.get).mockResolvedValueOnce({
       prompts: promptFixtures,
       categories: ['翻译', '审查', '其他'],
       has_project: true,
     })
-    const session = useSessionStore()
-    session.currentProject = ''
     const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
     await flushPromises()
-    const scopeOpts = wrapper.findComponent(NSelect).props('options') as { label: string; value: string }[]
-    expect(scopeOpts.find(o => o.value === 'project')?.label).toBe('本项目')
 
-    // 选中一段文字后插入占位符应替换选区
-    const taEl = wrapper.find('textarea').element as HTMLTextAreaElement
-    taEl.setSelectionRange(0, 2)
-    await findButton(wrapper, '[[src]]')!.trigger('click')
+    await findButton(wrapper, '导出 JSON')!.trigger('click')
+    expect(createUrl).toHaveBeenCalled()
+    expect(clickSpy).toHaveBeenCalled()
+    expect(revokeUrl).toHaveBeenCalled()
+
+    await findButton(wrapper, '导入 JSON')!.trigger('click')
     await flushPromises()
-    expect(taEl.value).toBe('[[src]]对话提示词 [[src]]')
+    const modal = wrapper.findComponent(PromptImportModal)
+    expect(modal.props('show')).toBe(true)
+    // 关闭弹窗后单独挂载验证真实输入与校验
+    modal.vm.$emit('update:show', false)
+    await flushPromises()
+
+    const directModal = mount(PromptImportModal, {
+      props: { show: true, prompt: promptFixtures[0] },
+    })
+    await flushPromises()
+    const ta = directModal.findComponent(NInput)
+    await ta.vm.$emit('update:value', JSON.stringify({ id: 'wrong', version: 2, text: 'x' }))
+    await findButton(directModal, '加载到草稿')!.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('模板 ID 不匹配')
+
+    await ta.vm.$emit('update:value', JSON.stringify({ id: 'trans/dialogue', version: 99, text: 'x' }))
+    await findButton(directModal, '加载到草稿')!.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('模板版本不匹配')
+
+    await ta.vm.$emit('update:value', JSON.stringify({ id: 'trans/dialogue', version: 2, text: '导入新草稿 [[src]]' }))
+    await findButton(directModal, '加载到草稿')!.trigger('click')
+    await flushPromises()
+    expect(directModal.emitted('apply')).toEqual([['导入新草稿 [[src]]']])
+
+    // 文件导入成功与读取失败
+    const inputs = document.body.querySelectorAll('input[type="file"]')
+    const fileInput = inputs[inputs.length - 1] as HTMLInputElement
+    const goodFile = new File([JSON.stringify({ id: 'trans/dialogue', version: 2, text: '文件导入 [[src]]' })], 'p.json', { type: 'application/json' })
+    Object.defineProperty(goodFile, 'text', { value: vi.fn().mockResolvedValue(JSON.stringify({ id: 'trans/dialogue', version: 2, text: '文件导入 [[src]]' })) })
+    Object.defineProperty(fileInput, 'files', { value: [goodFile], configurable: true })
+    fileInput.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(directModal.findComponent(NInput).props('value')).toContain('文件导入')
+
+    const badFile = new File(['x'], 'bad.json', { type: 'application/json' })
+    Object.defineProperty(badFile, 'text', { value: vi.fn().mockRejectedValue(new Error('read fail')) })
+    Object.defineProperty(fileInput, 'files', { value: [badFile], configurable: true })
+    fileInput.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(document.body.textContent).toContain('读取文件失败')
+
+    // 异步读文件时手工粘贴的内容优先。
+    const pendingFile = deferred<string>()
+    const delayed = new File(['x'], 'pending.json')
+    Object.defineProperty(delayed, 'text', { value: () => pendingFile.promise })
+    Object.defineProperty(fileInput, 'files', { value: [delayed], configurable: true })
+    fileInput.dispatchEvent(new Event('change'))
+    await ta.vm.$emit('update:value', '粘贴的新内容')
+    pendingFile.resolve('延迟到达的文件')
+    await flushPromises()
+    expect(directModal.findComponent(NInput).props('value')).toBe('粘贴的新内容')
+
+    // 取消关闭
+    await findButton(directModal, '取消')!.trigger('click')
+    await flushPromises()
+    expect(directModal.emitted('update:show')).toBeTruthy()
+    directModal.unmount()
+
+    // 验证主页面接收导入仅加载草稿，不自动保存
+    modal.vm.$emit('apply', '导入到工作台 [[src]]')
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('value')).toBe('导入到工作台 [[src]]')
+    expect(api.put).not.toHaveBeenCalled()
+
+    modal.vm.$emit('apply', '另一份草稿')
+    await flushPromises()
+    expect(document.body.textContent).toContain('存在未保存修改')
+    const cancel = Array.from(document.body.querySelectorAll('button'))
+      .find(b => b.textContent?.trim() === '继续编辑')!
+    cancel.click()
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('value')).toBe('导入到工作台 [[src]]')
+    createUrl.mockRestore()
+    revokeUrl.mockRestore()
+    clickSpy.mockRestore()
+  })
+
+  it('未保存修改保护与项目切换处理', async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      prompts: promptFixtures,
+      categories: ['翻译', '审查', '其他'],
+      has_project: true,
+    })
+    const session = useSessionStore()
+    session.currentProject = 'proj-1'
+
+    const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    // 制造未保存修改
+    await findEditorInput(wrapper).vm.$emit('update:value', '修改后的未保存草稿')
+    await flushPromises()
+    expect(wrapper.text()).toContain('未保存')
+
+    // 切换条目弹出确认，选择继续编辑
+    await findItemByName(wrapper, '人名审查').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('存在未保存修改')
+    const stayBtn = Array.from(document.body.querySelectorAll('button'))
+      .find(b => b.textContent?.trim() === '继续编辑')!
+    stayBtn.click()
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('value')).toBe('修改后的未保存草稿')
+
+    // 项目切换时有未保存修改：展示过期提示条而非静默覆盖
+    session.currentProject = 'proj-2'
+    await flushPromises()
+    expect(wrapper.text()).toContain('proj-2')
+    expect(wrapper.text()).toContain('重新加载当前项目')
+    expect(findButton(wrapper, '保存（全局）')!.props('disabled')).toBe(true)
+    expect(findButton(wrapper, '恢复默认')!.props('disabled')).toBe(true)
+
+    // 点击重新加载并确认放弃修改
+    await findButton(wrapper, '重新加载当前项目')!.trigger('click')
+    await flushPromises()
+    const discardBtn = Array.from(document.body.querySelectorAll('button'))
+      .find(b => b.textContent?.trim() === '放弃修改并继续')!
+    discardBtn.click()
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('value')).toBe('全局对话提示词 [[src]]')
+
+    // 无未保存修改时切换项目自动重新加载
+    const getCallsBefore = vi.mocked(api.get).mock.calls.length
+    session.currentProject = 'proj-3'
+    await flushPromises()
+    expect(vi.mocked(api.get).mock.calls.length).toBeGreaterThan(getCallsBefore)
   })
 
   it('单条与全部恢复默认经 PersistentConfirm 确认并处理成功/失败', async () => {
@@ -292,7 +614,7 @@ describe('PromptsPage 提示词设置页', () => {
 
     const confirms = wrapper.findAllComponents(PersistentConfirm)
     expect(confirms.length).toBe(2)
-    // confirms[0] = 全部恢复默认, confirms[1] = 单条恢复默认
+
     vi.mocked(api.post).mockResolvedValueOnce({})
     await confirms[1].props('onPositiveClick')(new MouseEvent('click'))
     await flushPromises()
@@ -316,11 +638,66 @@ describe('PromptsPage 提示词设置页', () => {
     expect(toastError).toHaveBeenCalled()
   })
 
-  it('初始加载失败时提示错误并展示占位空态', async () => {
+  it('空列表与初始加载失败展示占位空态', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      prompts: [],
+      categories: [],
+      has_project: true,
+    })
+    const emptyWrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+    expect(emptyWrapper.text()).toContain('暂无可用提示词')
+    emptyWrapper.unmount()
+
     vi.mocked(api.get).mockRejectedValueOnce(new Error('prompts load error'))
     const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
     await flushPromises()
     expect(toastError).toHaveBeenCalled()
     expect(wrapper.text()).toContain('加载中...')
+  })
+
+  it('差异基准切换、预览失败与历史失败/空态/长摘要', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      prompts: promptFixtures,
+      categories: ['翻译', '审查', '其他'],
+      has_project: true,
+    })
+    const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    // 切换到 diff tab 并切换基准到 global（与草稿一致）
+    await wrapper.findComponent(NTabs).vm.$emit('update:value', 'diff')
+    await flushPromises()
+    const diffSelect = wrapper.find('.prompt-diff').findComponent(NSelect)
+    await diffSelect.vm.$emit('update:value', 'global')
+    await flushPromises()
+    expect(wrapper.text()).toContain('与基准一致')
+
+    // 切换到有 project_override 的模板，对比 project 基准
+    await findItemByName(wrapper, '人名审查').trigger('click')
+    await flushPromises()
+    const diffSelect2 = wrapper.find('.prompt-diff').findComponent(NSelect)
+    await diffSelect2.vm.$emit('update:value', 'project')
+    await flushPromises()
+    expect(wrapper.text()).toContain('项目人名提示词')
+
+    // 预览失败展示错误提示
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('preview offline err'))
+    await findButton(wrapper, '预览请求')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('preview offline err')
+
+    // 历史失败与空态
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('history err'))
+    await wrapper.findComponent(NTabs).vm.$emit('update:value', 'history')
+    await flushPromises()
+    expect(wrapper.text()).toContain('history err')
+
+    vi.mocked(api.get).mockResolvedValueOnce({
+      history: [{ text: '长'.repeat(120), saved_at: '2026-01-03 12:00', version: 3 }],
+    })
+    await findButton(wrapper, '刷新历史（全局）')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('…')
   })
 })

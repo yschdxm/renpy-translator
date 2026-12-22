@@ -1,0 +1,109 @@
+<script setup lang="ts">
+/** 单模板 JSON 导入弹窗：严格校验 ID 和版本，仅加载到草稿不自动保存 */
+import { ref, watch } from 'vue'
+import { NAlert, NButton, NInput, NModal, NSpace, NText } from 'naive-ui'
+import type { PromptItem } from './promptUtils'
+import { getPromptVersion, parsePromptImport } from './promptUtils'
+
+const props = defineProps<{
+  show: boolean
+  prompt: PromptItem | null
+}>()
+
+const emit = defineEmits<{
+  'update:show': [value: boolean]
+  apply: [text: string]
+}>()
+
+const rawJson = ref('')
+const errorText = ref('')
+const fileInput = ref<HTMLInputElement | null>(null)
+
+let fileSeq = 0
+function invalidateRead() { fileSeq++ }
+watch(() => props.show, (open) => {
+  fileSeq++
+  if (open) {
+    rawJson.value = ''
+    errorText.value = ''
+  }
+})
+
+function onPickFile() {
+  fileInput.value?.click()
+}
+
+async function onFileChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  const seq = ++fileSeq
+  try {
+    const text = await file.text()
+    if (seq !== fileSeq) return
+    rawJson.value = text
+    errorText.value = ''
+  } catch {
+    if (seq !== fileSeq) return
+    errorText.value = '读取文件失败，请重试或直接粘贴 JSON'
+  } finally {
+    input.value = ''
+  }
+}
+
+function submit() {
+  if (!props.prompt) return
+  const res = parsePromptImport(rawJson.value, props.prompt)
+  if (!res.ok) {
+    errorText.value = res.error
+    return
+  }
+  emit('apply', res.text)
+  emit('update:show', false)
+}
+
+function close() {
+  emit('update:show', false)
+}
+</script>
+
+<template>
+  <n-modal :show="show" preset="card" :mask-closable="false"
+           title="导入单模板 JSON" style="width: min(560px, 96vw)"
+           @update:show="v => { if (!v) close() }">
+    <div v-if="prompt" class="prompt-import">
+      <n-text depth="3" class="rt-fs12">
+        目标：{{ prompt.name }}（{{ prompt.id }}，v{{ getPromptVersion(prompt) }}）。
+        导入仅加载到草稿，需明确点击「保存」才会生效。
+      </n-text>
+
+      <div class="prompt-import__file">
+        <input ref="fileInput" type="file" accept=".json,application/json"
+               class="prompt-import__hidden" aria-label="选择模板 JSON 文件"
+               @change="onFileChange" />
+        <n-button size="small" @click="onPickFile">选择 JSON 文件</n-button>
+      </div>
+
+      <n-input v-model:value="rawJson" @update:value="invalidateRead" type="textarea" :rows="10"
+               aria-label="模板 JSON 内容"
+               placeholder='粘贴导出 JSON，需包含匹配的 "id"、"version" 和 "text" 字段'
+               class="rt-mono" />
+
+      <n-alert v-if="errorText" type="error" :show-icon="true" class="rt-fs12">
+        {{ errorText }}
+      </n-alert>
+
+      <n-space justify="end">
+        <n-button size="small" @click="close">取消</n-button>
+        <n-button size="small" type="primary" :disabled="!rawJson.trim()" @click="submit">
+          加载到草稿
+        </n-button>
+      </n-space>
+    </div>
+  </n-modal>
+</template>
+
+<style scoped>
+.prompt-import { display: flex; flex-direction: column; gap: var(--rt-space-3); }
+.prompt-import__hidden { display: none; }
+</style>
