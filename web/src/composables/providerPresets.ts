@@ -2,10 +2,17 @@ import type { SelectOption as NaiveSelectOption } from 'naive-ui'
 
 export type SelectOption = NaiveSelectOption
 
+export interface ExplicitCachePolicy {
+  min_tokens: number
+  ttl_seconds: number
+  pricing: string
+}
+
 export interface ProviderModel {
   id: string
   max_context: number
   thinking_modes: string[]
+  explicit_cache?: ExplicitCachePolicy
 }
 
 export interface ProviderPreset {
@@ -28,6 +35,7 @@ interface ProviderDefaultsForm {
   model: string
   max_context?: number | null
   thinking: string
+  explicit_cache?: boolean
 }
 
 const THINKING_LABELS: Record<string, string> = {
@@ -44,6 +52,7 @@ export function applyProviderDefaults(
   form.api_base = preset.api_base
   form.model = preset.models[0]?.id ?? ''
   form.thinking = 'default'
+  if ('explicit_cache' in form) form.explicit_cache = false
 }
 
 export function modelOptions(
@@ -86,4 +95,47 @@ export function normalizeThinkingForModel(
 ): void {
   const allowed = thinkingOptions(preset, model).map((o) => o.value)
   if (!allowed.includes(form.thinking)) form.thinking = 'default'
+}
+
+function normalizeEndpointKey(raw: string): string | null {
+  const trimmed = (raw || '').trim()
+  if (!trimmed) return null
+  let parsed: URL
+  try {
+    parsed = new URL(trimmed)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) return null
+  const path = parsed.pathname.replace(/\/+$/, '')
+  return `${parsed.protocol}//${parsed.host.toLowerCase()}${path}`
+}
+
+/** 仅当端点与预设一致、协议一致且模型声明了完整策略时返回显式缓存策略。 */
+export function explicitCachePolicy(
+  preset: ProviderPreset | null,
+  apiBase: string,
+  model: string,
+): ExplicitCachePolicy | null {
+  if (!preset) return null
+  const expectedBase = normalizeEndpointKey(preset.api_base)
+  const actualBase = normalizeEndpointKey(apiBase)
+  if (!expectedBase || !actualBase || expectedBase !== actualBase) return null
+  const policy = preset.models.find((m) => m.id === (model || '').trim())?.explicit_cache
+  if (!policy) return null
+  if (
+    typeof policy.min_tokens !== 'number' || !Number.isFinite(policy.min_tokens) || policy.min_tokens <= 0
+    || typeof policy.ttl_seconds !== 'number' || !Number.isFinite(policy.ttl_seconds) || policy.ttl_seconds <= 0
+    || typeof policy.pricing !== 'string' || !policy.pricing.trim()
+  ) {
+    return null
+  }
+  return policy
+}
+
+export function formatCacheTtl(seconds: number): string {
+  if (seconds >= 3600 && seconds % 3600 === 0) return `${seconds / 3600} 小时`
+  if (seconds >= 60 && seconds % 60 === 0) return `${seconds / 60} 分钟`
+  return `${seconds} 秒`
 }

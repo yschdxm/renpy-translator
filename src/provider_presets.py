@@ -119,7 +119,8 @@ _PRESETS = [
         'api_base': 'https://generativelanguage.googleapis.com/v1beta/openai/',
         'api_key_url': 'https://aistudio.google.com/app/apikey',
         'models_url': 'https://generativelanguage.googleapis.com/v1beta/openai/models',
-        'models': [], 'thinking_style': '', 'thinking_modes': ['default'],
+        'independent_output_limit': True,
+        'models': [_model('gemini-2.5-flash', 1000)], 'thinking_style': '', 'thinking_modes': ['default'],
     },
     {
         'id': 'xai', 'name': 'xAI Grok',
@@ -214,7 +215,19 @@ _PRESETS = [
 
 def list_provider_presets() -> list[dict]:
     """返回预设副本，调用方不得修改注册表。"""
-    return copy.deepcopy(_PRESETS)
+    presets = copy.deepcopy(_PRESETS)
+    for preset in presets:
+        provider = preset['id']
+        preset['cache'] = {
+            'mode': _CACHE_MODES[provider],
+            'protocol': preset.get('protocol', 'openai'),
+            'independent_output': bool(preset.get('independent_output_limit')),
+        }
+        for model in preset['models']:
+            policy = explicit_cache_policy(provider, preset['api_base'], model['id'])
+            if policy:
+                model['explicit_cache'] = policy
+    return presets
 
 
 def _base_key(api_base: str) -> str:
@@ -295,4 +308,48 @@ def thinking_extra_body(provider_id: str, api_base: str, model: str,
         return {'thinking': {'type': flag}}
     if style == 'thinking_object':
         return {'thinking': {'type': thinking}}
+    return None
+
+# 当前协议可用的优化方式。unknown 仍使用稳定公共前缀，不猜测网关行为。
+_CACHE_MODES = {
+    'deepseek': 'automatic', 'dashscope': 'marker', 'bigmodel': 'automatic',
+    'kimi-cn': 'automatic', 'kimi-global': 'automatic', 'minimax': 'automatic',
+    'volcengine': 'routing', 'siliconflow': 'unknown', 'openrouter': 'unknown',
+    'openai': 'routing', 'gemini': 'resource', 'xai': 'automatic',
+    'mistral': 'routing', 'baidu': 'unknown', 'hunyuan': 'unknown',
+    'stepfun': 'unknown', '01ai': 'unknown', 'cohere': 'unknown',
+    'anthropic': 'marker', 'mimo': 'unknown',
+}
+
+
+def cache_provider(provider: str, base_url: str, model: str) -> str:
+    """仅给确认过的 HTTPS 官方端点及型号发送扩展字段。"""
+    parts = urlsplit(base_url or '')
+    if parts.scheme != 'https' or parts.username is not None or parts.query or parts.fragment:
+        return ''
+    preset = resolve_provider(provider, base_url)
+    if not preset:
+        return ''
+    if not model or model.strip() != model:
+        return ''
+    if preset['id'] == 'openai' and model in {
+        'gpt-4.1', 'gpt-4.1-mini', 'gpt-4.1-nano', 'gpt-4o', 'gpt-4o-mini',
+        'gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-5.1', 'gpt-5.2', 'gpt-5.4',
+    }:
+        return 'openai'
+    return preset['id'] if _model_capability(preset, model) else ''
+
+
+def explicit_cache_policy(provider: str, base_url: str, model: str) -> dict | None:
+    """返回显式缓存的最低估算长度、有效秒数和费用提示。未核实返回 None。"""
+    key = cache_provider(provider, base_url, model)
+    if key == 'dashscope':
+        return dict(min_tokens=1024, ttl_seconds=300,
+                    pricing='写入与命中分别计费，写入可能高于普通输入。按北京区该模型的显式缓存价格计算。')
+    if key == 'anthropic':
+        return dict(min_tokens=512, ttl_seconds=300,
+                    pricing='5 分钟写入按普通输入的 1.25 倍计费，读取按 0.1 倍计费。')
+    if key == 'gemini':
+        return dict(min_tokens=2048, ttl_seconds=300,
+                    pricing='仅用于整段固定的系统指令与兼容工具。远端保存内容，按缓存读取量及存储时长计费。')
     return None

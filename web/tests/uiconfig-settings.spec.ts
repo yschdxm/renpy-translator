@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { defineComponent, h } from 'vue'
-import { NButton, NCollapse, NCollapseItem, NInput, NInputNumber, NModal, NSelect } from 'naive-ui'
+import { NButton, NCollapse, NCollapseItem, NInput, NInputNumber, NModal, NSelect, NSwitch } from 'naive-ui'
 import SettingsPage from '../src/pages/SettingsPage.vue'
 import PersistentConfirm from '../src/components/PersistentConfirm.vue'
 import { api, toastError, toastOk } from '../src/api/client'
@@ -76,6 +76,33 @@ const presetFixtures: ProviderPreset[] = [
     models_url: 'https://api.openai.com/v1/models',
     models: [],
     thinking_style: 'none',
+    thinking_modes: ['default'],
+    temperature_managed: false,
+  },
+  {
+    id: 'dashscope',
+    name: '阿里云百炼',
+    api_base: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    api_key_url: '',
+    models_url: '',
+    models: [
+      {
+        id: 'qwen3.8-flash',
+        max_context: 131072,
+        thinking_modes: ['default', 'enabled', 'disabled'],
+        explicit_cache: {
+          min_tokens: 1024,
+          ttl_seconds: 300,
+          pricing: '按标准输入单价 125% 计费',
+        },
+      },
+      {
+        id: 'qwen-plus',
+        max_context: 131072,
+        thinking_modes: ['default'],
+      },
+    ],
+    thinking_style: 'dashscope',
     thinking_modes: ['default'],
     temperature_managed: false,
   },
@@ -382,5 +409,170 @@ describe('SettingsPage 模型配置页', () => {
     await confirms[0].props('onPositiveClick')(new MouseEvent('click'))
     await flushPromises()
     expect(toastError).toHaveBeenCalled()
+  })
+
+  it('显式缓存：支持端点默认关闭，切换模型/服务商/Key 时自动复位', async () => {
+    const router = makeRouter()
+    await router.push('/settings')
+    await router.isReady()
+    const wrapper = mount(SettingsPage, { global: { plugins: [router] } })
+    await flushPromises()
+
+    await findButton(wrapper, '新建配置')!.trigger('click')
+    await flushPromises()
+    const modal = wrapper.findComponent(NModal)
+    const collapseHeader = document.body.querySelector('.n-collapse-item__header-main') as HTMLElement | null
+    collapseHeader?.click()
+    await flushPromises()
+
+    // deepseek 不支持显式缓存
+    expect(modal.findAllComponents(NSwitch)).toHaveLength(0)
+
+    // 切到 dashscope 官方预设与 qwen3.8-flash，开关出现且默认关闭
+    const providerSelect = modal.findAllComponents(NSelect)[0]
+    await providerSelect.vm.$emit('update:value', 'dashscope')
+    await flushPromises()
+    const cacheSwitch = modal.findComponent(NSwitch)
+    expect(cacheSwitch.exists()).toBe(true)
+    expect(cacheSwitch.props('value')).toBe(false)
+    expect(document.body.textContent).toContain('1,024 Tokens')
+    expect(document.body.textContent).toContain('5 分钟')
+    expect(document.body.textContent).toContain('按标准输入单价 125% 计费')
+
+    // 手动开启后切换模型 -> 隐藏并复位
+    await cacheSwitch.vm.$emit('update:value', true)
+    await flushPromises()
+    expect(modal.findComponent(NSwitch).props('value')).toBe(true)
+
+    const modelSelect = modal.findAllComponents(NSelect)[1]
+    await modelSelect.vm.$emit('update:value', 'qwen-plus')
+    await flushPromises()
+    expect(modal.findAllComponents(NSwitch)).toHaveLength(0)
+
+    // 切回支持模型仍应为关闭态
+    await modelSelect.vm.$emit('update:value', 'qwen3.8-flash')
+    await flushPromises()
+    expect(modal.findComponent(NSwitch).props('value')).toBe(false)
+
+    // 再次开启后切换服务商再切回 -> 应保持关闭态
+    await modal.findComponent(NSwitch).vm.$emit('update:value', true)
+    await providerSelect.vm.$emit('update:value', 'custom')
+    await flushPromises()
+    expect(modal.findAllComponents(NSwitch)).toHaveLength(0)
+    await providerSelect.vm.$emit('update:value', 'dashscope')
+    await flushPromises()
+    expect(modal.findComponent(NSwitch).props('value')).toBe(false)
+
+    // 填容量并开启后保存，payload 必须包含 explicit_cache: true
+    await modal.findComponent(NSwitch).vm.$emit('update:value', true)
+    const numInputs = modal.findAllComponents(NInputNumber)
+    await numInputs[0].vm.$emit('update:value', 32)
+    await numInputs[1].vm.$emit('update:value', 4)
+    vi.mocked(api.post).mockResolvedValueOnce({})
+    await findButton(wrapper, '保存')!.trigger('click')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/configs',
+      expect.objectContaining({
+        provider: 'dashscope',
+        model: 'qwen3.8-flash',
+        explicit_cache: true,
+      }),
+    )
+  })
+
+  it('显式缓存：编辑保留已开启态、改 Key 自动关闭、过期 /key 响应不覆盖新输入', async () => {
+    const cachedConfigs = [
+      {
+        name: '缓存配置',
+        provider: 'dashscope',
+        api_base: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+        api_key: '***',
+        model: 'qwen3.8-flash',
+        temperature: null,
+        max_tokens: 4096,
+        max_context: 32768,
+        thinking: 'default',
+        explicit_cache: true,
+        is_active: false,
+        capacity_valid: true,
+      },
+      {
+        name: '脏缓存配置',
+        provider: 'openai',
+        api_base: 'https://api.openai.com/v1',
+        api_key: '***',
+        model: 'gpt-4o',
+        temperature: null,
+        max_tokens: 4096,
+        max_context: 32768,
+        thinking: 'default',
+        explicit_cache: true,
+        is_active: false,
+        capacity_valid: true,
+      },
+    ]
+
+    let resolveKey!: (val: { api_key: string }) => void
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/configs') return cachedConfigs
+      if (url === '/api/config-presets') return presetFixtures
+      if (url.includes('%E7%BC%93%E5%AD%98%E9%85%8D%E7%BD%AE/key')) {
+        return new Promise<{ api_key: string }>((resolve) => { resolveKey = resolve })
+      }
+      return { api_key: 'sk-synthetic-other-key' }
+    })
+
+    const router = makeRouter()
+    await router.push('/settings')
+    await router.isReady()
+    const wrapper = mount(SettingsPage, { global: { plugins: [router] } })
+    await flushPromises()
+
+    const editBtns = wrapper.findAllComponents(NButton).filter(b => b.text().trim() === '编辑')
+    await editBtns[0].trigger('click')
+    await flushPromises()
+    const modal = wrapper.findComponent(NModal)
+    const collapseHeader = document.body.querySelector('.n-collapse-item__header-main') as HTMLElement | null
+    collapseHeader?.click()
+    await flushPromises()
+
+    // 已有配置且支持端点，初始应为开启态
+    expect(modal.findComponent(NSwitch).props('value')).toBe(true)
+
+    // 在 /key 返回前用户修改了 API Key -> explicit_cache 立即关闭，且过期响应不得覆盖新 Key
+    const keyInput = modal.findAllComponents(NInput).find(i => i.props('type') === 'password')!
+    await keyInput.vm.$emit('update:value', 'sk-user-new-key')
+    await flushPromises()
+    expect(modal.findComponent(NSwitch).props('value')).toBe(false)
+
+    resolveKey({ api_key: 'sk-stale-old-key' })
+    await flushPromises()
+    expect(keyInput.props('value')).toBe('sk-user-new-key')
+
+    vi.mocked(api.put).mockResolvedValueOnce({})
+    await findButton(wrapper, '保存')!.trigger('click')
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledWith(
+      '/api/configs/%E7%BC%93%E5%AD%98%E9%85%8D%E7%BD%AE',
+      expect.objectContaining({
+        api_key: 'sk-user-new-key',
+        explicit_cache: false,
+      }),
+    )
+
+    // 编辑不支持但残留 explicit_cache: true 的配置 -> 隐藏开关并提交 false
+    await editBtns[1].trigger('click')
+    await flushPromises()
+    expect(modal.findAllComponents(NSwitch)).toHaveLength(0)
+    vi.mocked(api.put).mockResolvedValueOnce({})
+    await findButton(wrapper, '保存')!.trigger('click')
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledWith(
+      '/api/configs/%E8%84%8F%E7%BC%93%E5%AD%98%E9%85%8D%E7%BD%AE',
+      expect.objectContaining({
+        explicit_cache: false,
+      }),
+    )
   })
 })

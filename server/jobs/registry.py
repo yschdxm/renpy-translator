@@ -211,6 +211,7 @@ class JobRegistry:
                     cancel_event=job.cancel_event,
                     on_activity=job.make_activity_callback(),
                     job_id=job.id,
+                    extra={'cache_scope': (payload.get('_scope') or {}).get('context', '')},
                 ):
                     result = await body(job)
                 if job.cancel_event.is_set():

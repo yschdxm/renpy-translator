@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyProviderDefaults, modelOptions, modelSelectionError, normalizeThinkingForModel, thinkingOptions,
+  applyProviderDefaults, explicitCachePolicy, formatCacheTtl, modelOptions,
+  modelSelectionError, normalizeThinkingForModel, thinkingOptions,
   type ProviderPreset,
 } from '../src/composables/providerPresets'
 
@@ -66,5 +67,42 @@ describe('服务商预设表单', () => {
     normalizeThinkingForModel(form, preset, 'online-unknown')
     expect(form.thinking).toBe('default')
     expect(form.max_context).toBe(8)
+  })
+
+  it('切换服务商预设时重置 explicit_cache 为 false', () => {
+    const form = {
+      name: '', api_base: '', model: '', max_context: null as number | null,
+      thinking: 'default', explicit_cache: true,
+    }
+    applyProviderDefaults(form, preset)
+    expect(form.explicit_cache).toBe(false)
+  })
+
+  it('explicitCachePolicy 仅在端点一致且策略完整时返回', () => {
+    const policy = { min_tokens: 1024, ttl_seconds: 300, pricing: '按输入 125% 计费' }
+    const cachedPreset: ProviderPreset = {
+      ...preset,
+      models: [
+        { id: 'qwen3.8-flash', max_context: 128, thinking_modes: ['default'], explicit_cache: policy },
+        { id: 'qwen-bad', max_context: 128, thinking_modes: ['default'], explicit_cache: { min_tokens: 0, ttl_seconds: 300, pricing: 'x' } },
+        { id: 'qwen-empty-pricing', max_context: 128, thinking_modes: ['default'], explicit_cache: { min_tokens: 1024, ttl_seconds: 300, pricing: '  ' } },
+      ],
+    }
+    expect(explicitCachePolicy(cachedPreset, 'HTTPS://DASHSCOPE.ALIYUNCS.COM/compatible-mode/v1/', 'qwen3.8-flash')).toEqual(policy)
+    expect(explicitCachePolicy(null, cachedPreset.api_base, 'qwen3.8-flash')).toBeNull()
+    expect(explicitCachePolicy(cachedPreset, 'http://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen3.8-flash')).toBeNull()
+    expect(explicitCachePolicy(cachedPreset, `${cachedPreset.api_base}?proxy=1`, 'qwen3.8-flash')).toBeNull()
+    expect(explicitCachePolicy(cachedPreset, `${cachedPreset.api_base}#frag`, 'qwen3.8-flash')).toBeNull()
+    expect(explicitCachePolicy(cachedPreset, 'not-a-url', 'qwen3.8-flash')).toBeNull()
+    expect(explicitCachePolicy(cachedPreset, cachedPreset.api_base, 'qwen-plus')).toBeNull()
+    expect(explicitCachePolicy(cachedPreset, cachedPreset.api_base, 'qwen-bad')).toBeNull()
+    expect(explicitCachePolicy(cachedPreset, cachedPreset.api_base, 'qwen-empty-pricing')).toBeNull()
+  })
+
+  it('formatCacheTtl 正确格式化秒、分钟、小时', () => {
+    expect(formatCacheTtl(45)).toBe('45 秒')
+    expect(formatCacheTtl(300)).toBe('5 分钟')
+    expect(formatCacheTtl(3600)).toBe('1 小时')
+    expect(formatCacheTtl(90)).toBe('90 秒')
   })
 })

@@ -221,7 +221,11 @@ def test_transport_matrix_has_stable_prefix_and_no_implicit_cache_fields():
         assert first['messages'][0] == second['messages'][0]
         assert first['tools'] == second['tools']
         assert first['messages'][1] != second['messages'][1]
-        assert not {'cache_control', 'prompt_cache_key', 'extra_body'} & first.keys()
+        assert not {'cache_control', 'extra_body', '_cache_prefix'} & first.keys()
+        if p['id'] in ('volcengine', 'mistral'):
+            assert first['prompt_cache_key'] == second['prompt_cache_key']
+        else:
+            assert 'prompt_cache_key' not in first
         assert logged[-1][3]['provider'] == (p['id'] if p in presets else 'custom')
 
 

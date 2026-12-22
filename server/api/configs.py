@@ -5,9 +5,9 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 from model_catalog import ModelCatalogError, fetch_model_ids
-from provider_presets import list_provider_presets, resolve_provider
+from provider_presets import explicit_cache_policy, list_provider_presets, resolve_provider
 
 from ..deps import get_state
 from ..errors import ApiError
@@ -26,6 +26,7 @@ class ConfigIn(BaseModel):
     max_tokens: Optional[int] = None     # 单次最大输出（整数 Token，必填）
     max_context: Optional[int] = None    # 上下文窗口（整数 Token，必填）
     thinking: str = 'default'  # default/enabled/disabled
+    explicit_cache: StrictBool = False  # 省略时保留同配置（端点/模型/账号未变）；显式传入必须为严格 bool
     # 兼容旧客户端字段（仅兼容读取，不再控制运行）
     context_lines: Optional[int] = None
     timeout: Optional[int] = None
@@ -57,11 +58,43 @@ def _validate(req: 'ConfigIn'):
         raise ApiError(400, 'BAD_TEMPERATURE', '温度不能为负数（留空为模型默认）')
 
 
+def _resolve_explicit_cache(
+    req: ConfigIn, *, provider: str, api_base: str, api_key: str,
+    old_cfg=None, inherit_allowed: bool = False,
+) -> bool:
+    if 'explicit_cache' in req.model_fields_set:
+        enabled = req.explicit_cache
+        if enabled and not explicit_cache_policy(provider, api_base, req.model):
+            raise ApiError(
+                400, 'EXPLICIT_CACHE_UNSUPPORTED',
+                '当前服务商、端点或模型不支持显式缓存',
+            )
+        return enabled
+    if not inherit_allowed or old_cfg is None:
+        return False
+    old_preset = resolve_provider(
+        getattr(old_cfg, 'provider', ''), getattr(old_cfg, 'api_base', ''))
+    new_preset = resolve_provider(provider, api_base)
+    old_pid = old_preset['id'] if old_preset else 'custom'
+    new_pid = new_preset['id'] if new_preset else 'custom'
+    # 同一已验证型号只能匹配注册表内唯一的官方地址，拒绝从代理或含查询串的端点继承。
+    same_endpoint = old_pid == new_pid and explicit_cache_policy(
+        old_pid, old_cfg.api_base, old_cfg.model) is not None
+    same_model = (getattr(old_cfg, 'model', '') or '').strip() == (req.model or '').strip()
+    same_account = getattr(old_cfg, 'api_key', '') == api_key
+    if not (same_endpoint and same_model and same_account):
+        return False
+    if not bool(getattr(old_cfg, 'explicit_cache', False)):
+        return False
+    return explicit_cache_policy(provider, api_base, req.model) is not None
+
+
 def _mask(cfg, active_name: str = '') -> dict:
     from config_manager import check_model_config_ready
     d = asdict(cfg)
     preset = resolve_provider(d.get('provider', ''), d['api_base'])
     d['provider'] = preset['id'] if preset else 'custom'
+    d['explicit_cache'] = bool(getattr(cfg, 'explicit_cache', False))
     d['api_key'] = '***' if cfg.api_key else ''
     d['is_active'] = cfg.name == active_name
     ok, err = check_model_config_ready(cfg)
@@ -70,7 +103,7 @@ def _mask(cfg, active_name: str = '') -> dict:
     return d
 
 
-def _to_model_config(req: ConfigIn, old_cfg=None):
+def _to_model_config(req: ConfigIn, old_cfg=None, *, explicit_cache: bool = False):
     from config_manager import ModelConfig
     preset = resolve_provider(req.provider, req.api_base)
     # 保留旧配置中的 context_lines 供未打开项目做一次性迁移
@@ -83,6 +116,7 @@ def _to_model_config(req: ConfigIn, old_cfg=None):
         model=req.model, temperature=req.temperature,
         max_tokens=req.max_tokens, max_context=req.max_context,
         thinking=req.thinking,
+        explicit_cache=explicit_cache,
         context_lines=legacy_cl,
         timeout=req.timeout if req.timeout is not None else getattr(old_cfg, 'timeout', None),
         batch_lines=req.batch_lines if req.batch_lines is not None else getattr(old_cfg, 'batch_lines', None),
@@ -152,7 +186,12 @@ async def add_config(req: ConfigIn, state: AppState = Depends(get_state)):
     if await state.run_sync(
             state.config_manager.get_config_by_name, req.name.strip()):
         raise ApiError(409, 'NAME_EXISTS', f'配置已存在: {req.name}')
-    ok = await state.run_sync(state.config_manager.add_config, _to_model_config(req))
+    explicit_cache = _resolve_explicit_cache(
+        req, provider=req.provider, api_base=req.api_base, api_key=req.api_key)
+    ok = await state.run_sync(
+        state.config_manager.add_config,
+        _to_model_config(req, explicit_cache=explicit_cache),
+    )
     if not ok:
         raise ApiError(500, 'SAVE_FAILED', '配置保存失败')
     await state.run_sync(state.refresh_translator)
@@ -168,10 +207,12 @@ async def update_config(name: str, req: ConfigIn,
     old = await state.run_sync(state.config_manager.get_config_by_name, name)
     if not old:
         raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
-    cfg = _to_model_config(req, old_cfg=old)
-    if req.api_key == '***':
-        # 掩码原样提交 = 未修改，保留旧 key
-        cfg.api_key = old.api_key
+    effective_key = old.api_key if req.api_key == '***' else req.api_key
+    explicit_cache = _resolve_explicit_cache(
+        req, provider=req.provider, api_base=req.api_base, api_key=effective_key,
+        old_cfg=old, inherit_allowed=True)
+    cfg = _to_model_config(req, old_cfg=old, explicit_cache=explicit_cache)
+    cfg.api_key = effective_key
     ok = await state.run_sync(state.config_manager.update_config, name, cfg)
     if not ok:
         raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
@@ -203,12 +244,15 @@ async def test_config(req: ConfigIn, state: AppState = Depends(get_state)):
         api_key = old.api_key
         # 掩码回退只允许使用已保存端点，防止凭据随伪造地址外发
         provider, api_base = old.provider, old.api_base
+    explicit_cache = _resolve_explicit_cache(
+        req, provider=provider, api_base=api_base, api_key=api_key)
     from translator import AITranslator, TranslationConfig
     translator = AITranslator(TranslationConfig(
         api_base=api_base, api_key=api_key, model=req.model,
         provider=provider, temperature=req.temperature,
         max_tokens=req.max_tokens, max_context=req.max_context,
-        thinking=req.thinking, config_name=req.name.strip(),
+        thinking=req.thinking, explicit_cache=explicit_cache,
+        config_name=req.name.strip(),
     ))
     # 连接测试同样进轨迹面板（此前是唯一漏挂回调的 LLM 路径）
     translator.api_log_callback = state._on_api_log

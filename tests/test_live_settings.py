@@ -184,3 +184,122 @@ async def test_spa_handles_navigation_but_missing_api_returns_json(tmp_path, mon
         assert index.text == '<main>fixture</main>'
         assert index.headers['cache-control'] == 'no-cache'
         assert (await client.get('http://127.0.0.1/icon.svg')).text == '<svg/>'
+
+
+async def test_explicit_cache_config_contract_and_inheritance(tmp_path, monkeypatch):
+    import json
+    import translator as translator_mod
+
+    dashscope_base = 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    base_cfg = dict(
+        name='cache-test',
+        provider='dashscope',
+        api_base=dashscope_base,
+        api_key='sk-synthetic-cache-key-1',
+        model='qwen3.8-flash',
+        max_context=32768,
+        max_tokens=4096,
+    )
+
+    captured_configs = []
+
+    class FakeTranslator:
+        def __init__(self, config):
+            self.config = config
+            captured_configs.append(config)
+            self.api_log_callback = None
+
+        def update_config(self, config):
+            self.config = config
+
+        def test_connection(self):
+            return {'success': True, 'model': self.config.model, 'response': 'ok'}
+
+    monkeypatch.setattr(translator_mod, 'AITranslator', FakeTranslator)
+
+    async with running(tmp_path) as (client, state):
+        # 非严格布尔值必须拒绝
+        for bad_value in ('true', 1, 0, None, []):
+            assert (await client.post('configs', json=base_cfg | {'explicit_cache': bad_value})).status_code == 422
+            assert (await client.post('configs/test', json=base_cfg | {'explicit_cache': bad_value})).status_code == 422
+
+        # 不支持的端点或模型显式开启必须拒绝
+        for unsupported in (
+            {'model': 'qwen-plus'},
+            {'provider': 'custom', 'api_base': 'http://127.0.0.1:9999/v1'},
+            {'api_base': dashscope_base + '?proxy=1'},
+        ):
+            rejected(
+                await client.post('configs', json=base_cfg | unsupported | {'explicit_cache': True}),
+                'EXPLICIT_CACHE_UNSUPPORTED',
+            )
+            rejected(
+                await client.post('configs/test', json=base_cfg | unsupported | {'explicit_cache': True}),
+                'EXPLICIT_CACHE_UNSUPPORTED',
+            )
+
+        # 省略时默认关闭
+        assert (await client.post('configs', json=base_cfg | {'name': 'default-off'})).json()['ok']
+        items = {c['name']: c for c in (await client.get('configs')).json()}
+        assert items['default-off']['explicit_cache'] is False
+
+        # 支持的官方端点与模型开启后持久化并同步到激活的翻译器
+        assert (await client.post('configs', json=base_cfg | {'explicit_cache': True})).json()['ok']
+        assert (await client.post('configs/cache-test/activate')).json()['ok']
+        items = {c['name']: c for c in (await client.get('configs')).json()}
+        assert items['cache-test']['explicit_cache'] is True
+        assert state.translator.config.explicit_cache is True
+
+        # PUT 非布尔值必须拒绝且不破坏已有配置
+        assert (await client.put('configs/cache-test', json=base_cfg | {'explicit_cache': 'yes'})).status_code == 422
+        # PUT 不支持模型显式开启必须拒绝
+        rejected(
+            await client.put('configs/cache-test', json=base_cfg | {'model': 'qwen-plus', 'explicit_cache': True}),
+            'EXPLICIT_CACHE_UNSUPPORTED',
+        )
+
+        # PUT 省略 explicit_cache 且端点（含尾斜杠/大小写归一化）、模型、账号均未变 -> 继承 True
+        same_cfg = base_cfg | {
+            'api_base': 'HTTPS://DASHSCOPE.ALIYUNCS.COM/compatible-mode/v1/',
+            'api_key': '***',
+            'max_tokens': 2048,
+        }
+        assert (await client.put('configs/cache-test', json=same_cfg)).json()['ok']
+        items = {c['name']: c for c in (await client.get('configs')).json()}
+        assert items['cache-test']['explicit_cache'] is True
+        assert state.translator.config.explicit_cache is True
+
+        # POST /configs/test 省略 explicit_cache 时不继承已保存配置
+        assert (await client.post('configs/test', json=base_cfg | {'api_key': '***'})).json()['success'] is True
+        assert captured_configs[-1].explicit_cache is False
+        # POST /configs/test 显式传 True 时透传给翻译器
+        assert (
+            await client.post('configs/test', json=base_cfg | {'api_key': '***', 'explicit_cache': True})
+        ).json()['success'] is True
+        assert captured_configs[-1].explicit_cache is True
+
+        # PUT 省略 explicit_cache 时若模型/端点/账号任一变化，则必须复位为 False
+        for mutation in (
+            {'model': 'qwen-plus'},
+            {'api_base': dashscope_base + '?x=1'},
+            {'api_key': 'sk-synthetic-cache-key-2'},
+        ):
+            # 先恢复为开启态
+            assert (await client.put('configs/cache-test', json=base_cfg | {'explicit_cache': True})).json()['ok']
+            assert (await client.put('configs/cache-test', json=base_cfg | mutation)).json()['ok']
+            items = {c['name']: c for c in (await client.get('configs')).json()}
+            assert items['cache-test']['explicit_cache'] is False
+            assert state.translator.config.explicit_cache is False
+
+        # ConfigManager 读取损坏的非布尔 explicit_cache 字段时安全回退为 False
+        cfg_file = state.config_manager.config_file
+        raw = json.loads(cfg_file.read_text(encoding='utf-8'))
+        for entry in raw['models']:
+            if entry['name'] == 'cache-test':
+                entry['explicit_cache'] = 'true'
+            elif entry['name'] == 'default-off':
+                entry['explicit_cache'] = 1
+        cfg_file.write_text(json.dumps(raw), encoding='utf-8')
+        reloaded = {c.name: c for c in state.config_manager.load_all_configs()}
+        assert reloaded['cache-test'].explicit_cache is False
+        assert reloaded['default-off'].explicit_cache is False

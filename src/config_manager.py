@@ -29,6 +29,8 @@ class ModelConfig:
     max_context: Optional[int] = None    # 上下文窗口（整数 Token，发起生成前必填）
     # 思考模式：default=不发参数（跟随模型默认）；enabled/disabled=显式开/关
     thinking: str = 'default'
+    # 显式上下文缓存：仅在官方预设端点与模型明确支持时允许开启（默认关闭）
+    explicit_cache: bool = False
     # 以下字段仅用于旧版配置兼容读取与未打开项目的一次性迁移，不再控制运行
     context_lines: Optional[int] = None
     timeout: Optional[int] = None
@@ -191,6 +193,9 @@ class ConfigManager:
             item["api_key"] = self._decode_api_key(item["api_key_encoded"])
         item.pop("api_key_encoded", None)
         filtered = {k: v for k, v in item.items() if k in _MODEL_CONFIG_FIELDS}
+        if "explicit_cache" in filtered:
+            val = filtered["explicit_cache"]
+            filtered["explicit_cache"] = val if type(val) is bool else False
         return ModelConfig(**filtered)
 
     def load_all_configs(self) -> List[ModelConfig]:

@@ -172,7 +172,7 @@ class AppState:
 
         self._sched_task = asyncio.get_event_loop().create_task(_schedule_loop())
 
-    def _build_translation_config(self, cfg):
+    def _build_translation_config(self, cfg, project=None):
         from translator import TranslationConfig
         return TranslationConfig(
             api_base=cfg.api_base, api_key=cfg.api_key,
@@ -181,7 +181,9 @@ class AppState:
             max_tokens=cfg.max_tokens,
             max_context=getattr(cfg, 'max_context', None),
             thinking=getattr(cfg, 'thinking', 'default'),
+            explicit_cache=bool(getattr(cfg, 'explicit_cache', False)),
             config_name=getattr(cfg, 'name', ''),
+            cache_project=project if project is not None else self.current_project,
         )
 
     def require_model_ready(self, db=None):
@@ -221,7 +223,7 @@ class AppState:
         self._migrate_project_context_lines(db, cfg)
         if cfg:
             from translator import AITranslator
-            translator = AITranslator(self._build_translation_config(cfg))
+            translator = AITranslator(self._build_translation_config(cfg, name))
             translator.api_log_callback = self._on_api_log
             from translation_service import TranslationService
             tsvc = TranslationService(
@@ -527,7 +529,7 @@ class AppState:
         cfg = await loop.run_in_executor(None, self._current_model_config, db)
         await loop.run_in_executor(None, self._migrate_project_context_lines, db, cfg)
         if cfg:
-            translator = AITranslator(self._build_translation_config(cfg))
+            translator = AITranslator(self._build_translation_config(cfg, name))
             translator.api_log_callback = self._on_api_log
             max_context_tokens = getattr(cfg, 'max_context', None)
             max_tokens = getattr(cfg, 'max_tokens', None)

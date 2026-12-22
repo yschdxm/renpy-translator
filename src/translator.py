@@ -69,6 +69,8 @@ class TranslationConfig:
     timeout: int = 600
     thinking: str = 'default'  # default/enabled/disabled，见 ModelConfig.thinking
     config_name: str = ''      # 模型配置名称（缓存键、统计与诊断分桶）
+    explicit_cache: bool = False
+    cache_project: str = ''
 
 
 def _strip_speaker_prefix(text: str, character: str) -> str:

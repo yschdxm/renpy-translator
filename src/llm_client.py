@@ -621,18 +621,19 @@ def _extract_usage_dict(obj) -> Optional[dict]:
     out = {}
     for k in ('prompt_tokens', 'completion_tokens', 'total_tokens',
               'prompt_cache_hit_tokens', 'prompt_cache_miss_tokens',
-              'reasoning_tokens'):
+              'cache_creation_input_tokens', 'cache_read_input_tokens', 'reasoning_tokens'):
         v = getattr(usage, k, None)
         if v is not None:
             out[k] = v
     details = getattr(usage, 'prompt_tokens_details', None)
     if details is not None:
-        cached = getattr(details, 'cached_tokens', None)
-        if cached is not None:
-            out['prompt_tokens_details'] = {'cached_tokens': cached}
+        fields = ('cached_tokens', 'cache_creation_input_tokens', 'cache_write_tokens')
+        values = {key: _get_field(details, key) for key in fields if _get_field(details, key) is not None}
+        if values:
+            out['prompt_tokens_details'] = values
     comp_details = getattr(usage, 'completion_tokens_details', None)
     if comp_details is not None:
-        rt = getattr(comp_details, 'reasoning_tokens', None)
+        rt = _get_field(comp_details, 'reasoning_tokens')
         if rt is not None:
             out['completion_tokens_details'] = {'reasoning_tokens': rt}
     return out or None
@@ -735,6 +736,8 @@ class LLMClient:
         self.api_log_callback = api_log_callback
         self._clock = clock
         self._opencode_session = f'ses_{uuid.uuid4().hex[:26]}'
+        from prompt_cache import PromptCache
+        self.prompt_cache = PromptCache()
         self._local = threading.local()
         self._init_client()
 
@@ -798,6 +801,7 @@ class LLMClient:
             install_cancelable_backend(getattr(self.client, '_client', None))
 
     def update_config(self, config):
+        self.prompt_cache.close()
         self.config = config
         self._init_client()
 
@@ -1162,6 +1166,7 @@ class LLMClient:
         reason = '未知错误'
         kwargs: dict[str, Any] = {}
         attempt = 0
+        skip_cache = False
         compat_retries = 0  # 流式兼容回退不占用业务重试次数
 
         while attempt < self.MAX_RETRIES:
@@ -1191,6 +1196,7 @@ class LLMClient:
             retry_after_delay: Optional[float] = None
 
             attempt_request_sent = False
+            cache_field = ''
             try:
                 req_messages = (
                     messages if is_anthropic
@@ -1235,6 +1241,17 @@ class LLMClient:
                 if tools:
                     kwargs['tools'] = tools
                     kwargs['tool_choice'] = tool_choice
+
+                if not skip_cache:
+                    from gemini_cache import GeminiCacheCancelledError, GeminiCacheError
+                    try:
+                        cache_field = self.prompt_cache.prepare(
+                            self.config, kwargs, ctx, task_type, cancel_event)
+                    except GeminiCacheCancelledError as exc:
+                        raise RequestCancelledError('缓存创建已取消') from exc
+                    except GeminiCacheError:
+                        # 资源创建异常不可作为生成请求的 HTTP 状态触发重试。
+                        raise FatalAPIError(400, '远端缓存创建失败，请检查模型权限或关闭显式缓存') from None
 
                 if is_anthropic:
                     # AnthropicAdapter 原生支持流式、请求生命周期监控与内部控制参数
@@ -1370,6 +1387,15 @@ class LLMClient:
             except openai.APIStatusError as e:
                 code = e.status_code
                 response_body, upstream = _upstream_error(e)
+                if (not skip_cache and cache_field and code in (400, 422)
+                        and cache_field in (upstream or '').lower()
+                        and re.search(r'unsupported|not supported|unknown parameter|unrecognized|不支持',
+                                      upstream, re.I)):
+                    skip_cache = True
+                    _log(kwargs, response_body or {'error': upstream}, False, attempt,
+                         '缓存参数被拒绝', streamed=use_stream_now)
+                    attempt -= 1
+                    continue
                 # 仅在明确不支持 stream_options 或 streaming 且尚未执行输出时回退
                 if (not is_anthropic and use_stream_now and code in (400, 404, 422, 501)
                         and compat_retries < 2):

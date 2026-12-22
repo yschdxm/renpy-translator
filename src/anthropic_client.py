@@ -488,6 +488,11 @@ class AnthropicAdapter:
         }
         if system_parts:
             params['system'] = '\n\n'.join(system_parts)
+            if kwargs.get('_cache_prefix'):
+                blocks = list(kwargs['_cache_prefix'])
+                if len(system_parts) > 1:
+                    blocks.append({'type': 'text', 'text': '\n\n' + '\n\n'.join(system_parts[1:])})
+                params['system'] = blocks
         if kwargs.get('timeout') is not None:
             params['timeout'] = _to_httpx2_timeout(kwargs['timeout'])
         tools = []

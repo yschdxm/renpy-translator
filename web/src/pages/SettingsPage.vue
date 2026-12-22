@@ -5,13 +5,14 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NAlert, NButton, NCard, NCollapse, NCollapseItem, NEmpty, NForm, NFormItem, NInput,
-  NInputNumber, NModal, NSelect, NSpace, NTag, NText, useMessage,
+  NInputNumber, NModal, NSelect, NSpace, NSwitch, NTag, NText, useMessage,
 } from 'naive-ui'
 import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { openUrl } from '../api/native'
 import {
-  applyProviderDefaults, modelOptions, modelSelectionError, normalizeThinkingForModel, thinkingOptions,
+  applyProviderDefaults, explicitCachePolicy, formatCacheTtl, modelOptions,
+  modelSelectionError, normalizeThinkingForModel, thinkingOptions,
   type ProviderPreset,
 } from '../composables/providerPresets'
 import {
@@ -41,6 +42,7 @@ interface ModelConfig {
   max_tokens: number | null
   max_context: number | null
   thinking: string
+  explicit_cache?: boolean
   is_active?: boolean
   capacity_valid?: boolean
   capacity_error?: string
@@ -51,7 +53,7 @@ const configs = ref<ModelConfig[]>([])
 const emptyForm = (): ModelConfig => ({
   name: 'DeepSeek', provider: 'deepseek', api_base: 'https://api.deepseek.com',
   api_key: '', model: 'deepseek-flash', temperature: null, max_tokens: null,
-  max_context: null, thinking: 'default',
+  max_context: null, thinking: 'default', explicit_cache: false,
 })
 
 const formVisible = ref(false)
@@ -59,6 +61,7 @@ const formVisible = ref(false)
 // 停用时关掉表单（渲染在 body 下，不随实例 DOM 一起被摘掉）
 const { isActive } = usePageActivation(() => { formVisible.value = false })
 const formEditing = ref('')   // 非空 = 编辑已有配置
+const editingOriginalKey = ref('')
 const form = reactive<ModelConfig>(emptyForm())
 const testing = ref(false)
 const presets = ref<ProviderPreset[]>([])
@@ -83,6 +86,8 @@ const currentModelOptions = computed(() => modelOptions(
   currentPreset.value, onlineModels.value, form.model))
 const currentThinkingOptions = computed(() => thinkingOptions(
   currentPreset.value, form.model))
+const currentCachePolicy = computed(() => explicitCachePolicy(
+  currentPreset.value, form.api_base, form.model))
 const temperatureManaged = computed(() => currentPreset.value?.temperature_managed === true)
 
 function syncCapacityInputsFromForm() {
@@ -143,6 +148,7 @@ function onProviderChange(provider: string) {
   onlineModels.value = []
   thinkingNormalized.value = false
   modelVerifyHint.value = true
+  form.explicit_cache = false
   if (provider === 'custom') {
     form.provider = 'custom'
     if (!formEditing.value) form.name = '自定义配置'
@@ -152,8 +158,19 @@ function onProviderChange(provider: string) {
   if (preset) applyProviderDefaults(form, preset, !!formEditing.value)
 }
 
+function onApiBaseChange() {
+  form.explicit_cache = false
+}
+
+function onApiKeyChange(value: string) {
+  if (formEditing.value && value !== editingOriginalKey.value) {
+    form.explicit_cache = false
+  }
+}
+
 function onModelChange() {
   form.thinking = 'default'
+  form.explicit_cache = false
   thinkingNormalized.value = false
   modelVerifyHint.value = true
 }
@@ -180,6 +197,7 @@ async function refresh() {
 function openCreate() {
   Object.assign(form, emptyForm())
   formEditing.value = ''
+  editingOriginalKey.value = ''
   onlineModels.value = []
   thinkingNormalized.value = false
   modelVerifyHint.value = false
@@ -206,20 +224,27 @@ async function openEdit(c: ModelConfig) {
     max_tokens: c.max_tokens ?? null,
     max_context: c.max_context ?? null,
     thinking: c.thinking || 'default',
+    explicit_cache: false,
   })
   formEditing.value = c.name
+  editingOriginalKey.value = c.api_key
   onlineModels.value = []
   modelVerifyHint.value = false
   const previousThinking = form.thinking
   normalizeThinkingForModel(form, currentPreset.value, form.model)
   thinkingNormalized.value = form.thinking !== previousThinking
+  form.explicit_cache = currentCachePolicy.value ? c.explicit_cache === true : false
   syncCapacityInputsFromForm()
   formVisible.value = true
+  const editingName = c.name
   try {
     // 列表里的是掩码，编辑时回显真实 key
     const { api_key } = await api.get<{ api_key: string }>(
       `/api/configs/${encodeURIComponent(c.name)}/key`)
-    form.api_key = api_key
+    if (formEditing.value === editingName && form.api_key === editingOriginalKey.value) {
+      editingOriginalKey.value = api_key
+      form.api_key = api_key
+    }
   } catch (e) {
     toastError(message, e)
   }
@@ -262,6 +287,7 @@ function submitPayload() {
     max_context: form.max_context,
     max_tokens: form.max_tokens,
     thinking: form.thinking,
+    explicit_cache: currentCachePolicy.value ? form.explicit_cache === true : false,
   }
 }
 
@@ -389,11 +415,11 @@ if (!props.embedded) usePageScroll(refresh)
           />
         </n-form-item>
         <n-form-item v-if="form.provider === 'custom'" label="API Base">
-          <n-input v-model:value="form.api_base" />
+          <n-input v-model:value="form.api_base" @update:value="onApiBaseChange" />
         </n-form-item>
         <n-form-item label="API Key">
           <n-input v-model:value="form.api_key" type="password" show-password-on="click"
-                   placeholder="sk-..." />
+                   placeholder="sk-..." @update:value="onApiKeyChange" />
           <n-button
             v-if="currentPreset?.api_key_url" text size="tiny" type="primary"
             style="margin-left: 8px" @click="openUrl(currentPreset.api_key_url)"
@@ -461,30 +487,41 @@ if (!props.embedded) usePageScroll(refresh)
         </n-text>
         <n-collapse>
           <n-collapse-item title="高级设置" name="advanced">
-        <n-form-item label="温度">
-          <n-input-number v-model:value="form.temperature" :step="0.05" clearable
-                          :disabled="temperatureManaged"
-                          placeholder="留空则使用模型默认值" style="width: 100%" />
-        </n-form-item>
-        <n-text v-if="temperatureManaged" depth="3" style="display: block; font-size: 12px; margin: -12px 0 16px">
-          当前服务商的思考模式由模型管理采样温度，此设置不会发送。
-        </n-text>
-        <n-form-item label="思考模式">
-          <n-select v-model:value="form.thinking" :options="currentThinkingOptions" />
-        </n-form-item>
-        <n-text depth="3" style="display: block; font-size: 12px; margin-top: -12px">
-          <template v-if="form.provider === 'custom'">
-            自定义接口使用通用 thinking 参数。接口不支持时『测试连接』会报错，
-            改回默认值即可。
-          </template>
-          <template v-else>
-            仅当前模型明确支持的思考模式可选，未验证模型跟随默认行为。
-          </template>
-          思考内容计入最大输出长度，所有翻译与审查功能均沿用此设置。
-        </n-text>
-        <n-text v-if="thinkingNormalized" type="warning" style="display: block; font-size: 12px; margin-top: 6px">
-          原配置的思考模式不适用于当前模型，已改为跟随默认。
-        </n-text>
+            <n-form-item label="温度">
+              <n-input-number v-model:value="form.temperature" :step="0.05" clearable
+                              :disabled="temperatureManaged"
+                              placeholder="留空则使用模型默认值" style="width: 100%" />
+            </n-form-item>
+            <n-text v-if="temperatureManaged" depth="3" style="display: block; font-size: 12px; margin: -12px 0 16px">
+              当前服务商的思考模式由模型管理采样温度，此设置不会发送。
+            </n-text>
+            <n-form-item label="思考模式">
+              <n-select v-model:value="form.thinking" :options="currentThinkingOptions" />
+            </n-form-item>
+            <n-text depth="3" style="display: block; font-size: 12px; margin-top: -12px">
+              <template v-if="form.provider === 'custom'">
+                自定义接口使用通用 thinking 参数。接口不支持时『测试连接』会报错，
+                改回默认值即可。
+              </template>
+              <template v-else>
+                仅当前模型明确支持的思考模式可选，未验证模型跟随默认行为。
+              </template>
+              思考内容计入最大输出长度，所有翻译与审查功能均沿用此设置。
+            </n-text>
+            <n-text v-if="thinkingNormalized" type="warning" style="display: block; font-size: 12px; margin-top: 6px">
+              原配置的思考模式不适用于当前模型，已改为跟随默认。
+            </n-text>
+            <template v-if="currentCachePolicy">
+              <n-form-item label="显式缓存" style="margin-top: 12px">
+                <n-switch v-model:value="form.explicit_cache" />
+              </n-form-item>
+              <n-text depth="3" style="display: block; font-size: 12px; margin-top: -12px">
+                默认关闭。可复用前缀达到估算门槛后才启用，实际计量由服务商决定。
+                最低长度 {{ currentCachePolicy.min_tokens.toLocaleString() }} Token，
+                有效期 {{ formatCacheTtl(currentCachePolicy.ttl_seconds) }}。
+                {{ currentCachePolicy.pricing }}
+              </n-text>
+            </template>
           </n-collapse-item>
         </n-collapse>
       </n-form>
