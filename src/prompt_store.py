@@ -294,8 +294,14 @@ def render(pid: str, *, omit_terms=False, **values) -> str:
             text = re.sub(r'术语提取规则：\n(?:- [^\n]*\n)+\n?', '', text)
         elif pid == 'dialogue.batch_user':
             text = '\n'.join(line for line in text.splitlines() if '放入 terms 数组' not in line)
-        elif pid in ('dialogue.user', 'ui.user'):
-            text = text.partition('\n如果原文中有')[0]
+        elif pid == 'dialogue.user':
+            text = re.sub(
+                r'\n如果原文中有新的游戏专有名词[\s\S]*?不输出【术语】部分。',
+                '', text, count=1)
+        elif pid == 'ui.user':
+            text = re.sub(
+                r'\n如果原文中有专有名词[\s\S]*?不输出【术语】部分。',
+                '', text, count=1)
     titles = REGISTRY[pid].value_titles
     if titles:
         values = dict(values)
@@ -378,7 +384,12 @@ def warnings_for(pid: str, text: str) -> list:
     body = '\n'.join(l for l in text.split('\n') if not _is_comment(l))
     warns = []
     for token, desc in d.placeholders.items():
-        if f'[[{token}]]' not in body and f'[[?{token}]]' not in body:
+        in_body = f'[[{token}]]' in body or f'[[?{token}]]' in body
+        in_title = any(
+            f'[[{token}]]' in title and (f'[[{host}]]' in body or f'[[?{host}]]' in body)
+            for host, title in d.value_titles.items()
+        )
+        if not in_body and not in_title:
             warns.append({'kind': 'missing_placeholder',
                           'message': f'缺少占位符 [[{token}]]（{desc}），'
                                      '该内容将不会注入'})

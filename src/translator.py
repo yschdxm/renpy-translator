@@ -32,7 +32,7 @@ from services.name_template import validate_result
 import prompt_store
 from provider_presets import resolve_provider
 from prompts import (
-    build_batch_user_prompt,
+    batch_messages, build_batch_user_prompt,
     build_name_system_prompt,
     build_name_user_prompt,
     build_style_guide_prompt,
@@ -604,10 +604,7 @@ class AITranslator:
         for attempt in range(1, self.MAX_RETRIES + 1):
             try:
                 message = self._call_api(
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": current_user_prompt}
-                    ],
+                    messages=batch_messages(system_prompt, current_user_prompt, content_type, style_guide),
                     temperature=self.config.temperature,
                     max_tokens=max_tokens,
                     tools=current_tools,

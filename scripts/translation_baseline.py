@@ -6,9 +6,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 
 from llm_client import bind_request_context
-from prompts import build_system_prompt, build_ui_system_prompt, build_batch_user_prompt
-from token_budget import estimate_messages_tokens, tokenizer_mode
+from prompts import (
+    build_batch_user_prompt, build_system_prompt, build_ui_system_prompt,
+    build_ui_user_prompt, build_user_prompt,
+)
+from token_budget import count_tokens, estimate_messages_tokens, tokenizer_mode
 from translator import _submit_translations_tools
+
+
+def common_prefix(a: str, b: str) -> str:
+    """返回两个字符串的最长公共前缀。"""
+    limit = min(len(a), len(b))
+    i = 0
+    while i < limit and a[i] == b[i]:
+        i += 1
+    return a[:i]
 
 
 def measure(content_type, size, extract):
@@ -16,9 +28,66 @@ def measure(content_type, size, extract):
             for i in range(size)]
     with bind_request_context(extra={'term_extract': extract, 'stage': content_type}):
         system = build_ui_system_prompt if content_type == 'ui' else build_system_prompt
-        messages = [{'role': 'system', 'content': system('Harbor → 港口')},
-                    {'role': 'user', 'content': build_batch_user_prompt(rows, None, content_type)}]
+        from prompts import batch_messages
+        messages = batch_messages(system('Harbor → 港口'), build_batch_user_prompt(
+            rows, None, content_type), content_type)
         return estimate_messages_tokens(messages, _submit_translations_tools())
+
+
+def measure_prefix(content_type, extract):
+    """测量同任务不同批次（不同条数、正文、上下文、术语表）下的公共前缀。"""
+    rows_a = [dict(original_text=f'Welcome to Harbor, [player]! {i}', character='a')
+              for i in range(20)]
+    rows_b = [dict(original_text=f'Meet Alice at Market, [player]! {i}', character='b')
+              for i in range(5)]
+    ctx_a = [dict(original_text='Morning.', translated_text='早上好。', character='a')]
+    ctx_b = [dict(original_text='Evening.', translated_text='晚上好。', character='b')]
+    style = '轻松日常，口语化，避免书面腔'
+    chars = '人名对照表：\n  Alice → 爱丽丝'
+    with bind_request_context(extra={'term_extract': extract, 'stage': content_type}):
+        if content_type == 'ui':
+            sys_a = build_ui_system_prompt('Harbor → 港口', style_guide=style,
+                                           characters_text=chars)
+            sys_b = build_ui_system_prompt('Market → 集市', style_guide=style,
+                                           characters_text=chars)
+            single_a = build_ui_user_prompt('Start Game', context_before=ctx_a,
+                                            context_hint='title menu')
+            single_b = build_ui_user_prompt('Load Save', context_before=ctx_b,
+                                            context_hint='pause menu')
+        else:
+            sys_a = build_system_prompt('Harbor → 港口', character_profile='角色A：急躁',
+                                        style_guide=style, characters_text=chars)
+            sys_b = build_system_prompt('Market → 集市', character_profile='角色B：冷静',
+                                        style_guide=style, characters_text=chars)
+            single_a = build_user_prompt('Welcome!', character='a', context_before=ctx_a)
+            single_b = build_user_prompt('Goodbye!', character='b', context_before=ctx_b)
+        user_a = build_batch_user_prompt(rows_a, ctx_a, content_type)
+        user_b = build_batch_user_prompt(rows_b, ctx_b, content_type)
+        tools_a = json.dumps(_submit_translations_tools(), ensure_ascii=False, sort_keys=True)
+        tools_b = json.dumps(_submit_translations_tools(), ensure_ascii=False, sort_keys=True)
+        from prompts import batch_messages
+        first = batch_messages(sys_a, user_a, content_type, style)
+        second = batch_messages(sys_b, user_b, content_type, style)
+        sys_a, user_a = (row['content'] for row in first)
+        sys_b, user_b = (row['content'] for row in second)
+    sys_prefix = common_prefix(sys_a, sys_b)
+    user_prefix = common_prefix(user_a, user_b)
+    single_prefix = common_prefix(single_a, single_b)
+    tools_same = tools_a == tools_b
+    tools_tokens = count_tokens(tools_a) if tools_same else 0
+    return {
+        'task': content_type,
+        'terms': extract,
+        'tools_identical': tools_same,
+        'tools_tokens': tools_tokens,
+        'system_common_chars': len(sys_prefix),
+        'system_common_tokens': count_tokens(sys_prefix),
+        'batch_user_common_chars': len(user_prefix),
+        'batch_user_common_tokens': count_tokens(user_prefix),
+        'single_user_common_chars': len(single_prefix),
+        'single_user_common_tokens': count_tokens(single_prefix),
+        'batch_total_common_tokens': tools_tokens + count_tokens(sys_prefix) + (count_tokens(user_prefix) if sys_a == sys_b else 0),
+    }
 
 
 def auxiliary():
@@ -59,7 +128,7 @@ def per_thousand(events, accepted):
     def rate(values):
         if accepted and values and None not in values:
             return round(sum(values) * 1000 / accepted, 3)
-    return {**{k: rate([u[k] for u in usage]) for k in ('input', 'hit', 'miss', 'output')},
+    return {**{k: rate([u.get(k) for u in usage]) for k in ('input', 'hit', 'write', 'uncached', 'miss', 'output', 'reasoning')},
             'calls': rate([1] * len(events)),
             'retry_fraction': (sum(e.get('attempt', 1) > 1 for e in events) / len(events)
                                if events else None),
@@ -72,4 +141,7 @@ if __name__ == '__main__':
                       'cases': [dict(task=kind, size=n, terms_on=measure(kind, n, True),
                                      terms_off=measure(kind, n, False))
                                 for kind in ('dialogue', 'ui') for n in (1, 20, 50)]
-                                + list(auxiliary())}))
+                                + list(auxiliary()),
+                      'prefixes': [measure_prefix(kind, extract)
+                                   for kind in ('dialogue', 'ui')
+                                   for extract in (True, False)]}))

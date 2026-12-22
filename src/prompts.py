@@ -27,7 +27,15 @@ def omit_extraction():
 
 def _render(pid: str, **kwargs) -> str:
     relevant = pid in ('ui.system', 'dialogue.system', 'ui.user', 'dialogue.user', 'dialogue.batch_user')
-    return prompt_store.render(pid, omit_terms=relevant and omit_extraction(), **kwargs)
+    omit = relevant and omit_extraction()
+    rendered = prompt_store.render(pid, omit_terms=omit, **kwargs)
+    if pid in ('ui.system', 'dialogue.system', 'name.system'):
+        text = _SystemText(rendered)
+        fixed = {k: v if k == 'style_guide' else '' for k, v in kwargs.items()}
+        prefix = prompt_store.render(pid, omit_terms=omit, **fixed)
+        text.cache_prefix = prefix if rendered.startswith(prefix) else ''
+        return text
+    return rendered
 
 
 # ========== 对话翻译 ==========
@@ -120,6 +128,10 @@ def build_ui_user_prompt(text: str,
         sections.append(f"【后文参考（仅帮助理解，勿输出其译文）】\n{after_blk}")
     if not sections:
         return base
+    marker = '\n\n请翻译：\n'
+    if prompt_store.effective('ui.user')[1] == 'default' and marker in base:
+        head, tail = base.split(marker, 1)
+        return head + '\n\n' + '\n\n'.join(sections) + marker + tail
     return "\n\n".join(sections) + "\n\n" + base
 
 
@@ -205,3 +217,26 @@ def build_merge_summaries_prompt(name, summaries):
     summaries_text = '\n\n'.join(
         [f'第{i + 1}批分析：\n{s}' for i, s in enumerate(summaries)])
     return _render('name.merge', name=name, summaries_text=summaries_text)
+
+class _SystemText(str):
+    """标记可复用的前缀边界，序列化仍为普通字符串。"""
+    cache_prefix: str
+
+
+def batch_messages(system: str, user: str, kind: str, style: str = '') -> list[dict]:
+    """只重排内置指令。每次拆批重新组装，不能对自定义文本按关键字拆分。"""
+    pid = kind + '.system'
+    result = _SystemText(system)
+    result.cache_prefix = ''
+    if (pid in ('dialogue.system', 'ui.system')
+            and prompt_store.effective(pid)[1] == 'default'
+            and prompt_store.effective('dialogue.batch_user')[1] == 'default'):
+        base = _render(pid, style_guide='', glossary_text='', characters_text='', character_profile='')
+        stable = _render(pid, style_guide=style, glossary_text='', characters_text='', character_profile='')
+        rules = _render('dialogue.batch_user', context_before_block='', items_json='', count=0).rstrip()
+        if rules and user.startswith(rules) and system.startswith(stable) and stable.startswith(base):
+            head = base + '\n\n' + rules
+            result = _SystemText(head + system[len(base):])
+            result.cache_prefix = head + stable[len(base):]
+            user = user[len(rules):].lstrip('\n')
+    return [{'role': 'system', 'content': result}, {'role': 'user', 'content': user}]
