@@ -55,6 +55,13 @@ uv run --locked python scripts/coverage_gate.py frontend web/coverage/coverage-f
 
 Windows 默认使用 Edge。Linux 首次在 `web/` 运行 `npx --no-install playwright-core install --with-deps chromium`。打包复验给 smoke 命令追加 `--exe` 和待测程序的绝对路径。模型成本变更另跑 `uv run --locked python scripts/translation_baseline.py`。
 
+## 模型缓存和成本
+
+- 从相同游戏片段构造两批合成台词，替换条数、术语、人名、变量和前文。对比 SDK 实际发送的消息和工具，遇到第一处差异停止计算公共前缀。分别验证关闭术语提取和自定义模板，确认解析重试只包含缺失项。
+- 运行 `uv run --locked python scripts/translation_baseline.py`，再执行 `uv run --locked python -m pytest -q tests/test_efficiency.py tests/test_prompt_cache.py tests/test_gemini_cache.py tests/test_trial_budget.py tests/test_live_settings.py tests/test_live_diagnostics.py tests/test_api_log.py tests/test_usage_accounting.py`。覆盖凭据切换、旧客户端省略字段、并发创建、取消、重启、零命中及缺失尾包。
+- 在浏览器使用独立合成项目检查高级设置开关，保存并重载，核对每日用量与明细中的缓存读写和思考量。模拟 401 后恢复，验证已有人工译文不会被重新发送。
+- 只有获得用户对具体配置和金额的授权才运行付费对照。先按最坏情况预留每次调用上限，服务端状态未知时保留预留。计价、样本与证据限制见[模型缓存与成本验收](../docs/模型缓存与成本验收.md)。没有报表或可信价格时仅报告已知值。
+
 ## 成品与引擎验收
 
 下列命令在仓库根目录执行。Windows 解压验收会把受信任的本次构建放入临时目录，检查内置解释器和 unrpyc 能启动，再移除服务子进程的 `RT_HOME` 覆盖，验证数据和应用日志落到 exe 旁。命令中的路径按实际产物调整。
