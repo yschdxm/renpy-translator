@@ -1,7 +1,11 @@
 """组织请求所需的上下文、名称模板与提示词预算。"""
 import asyncio
+import math
 
-from token_budget import count_tokens, estimate_messages_tokens, trim_context_to_budget
+from token_budget import (
+    RUNTIME_TRACKER, count_tokens, estimate_messages_tokens,
+    estimate_safety_margin_ratio, trim_context_to_budget,
+)
 
 
 async def prepare_request(service, items, content_type, eff_opts):
@@ -31,6 +35,18 @@ async def prepare_request(service, items, content_type, eff_opts):
             return service.db.get_dialogue_context(first_id, content_type, count=req_lines)
 
         context_before, _ = await loop.run_in_executor(None, _get_context)
+        if context_before:
+            batch_ids = {it.get('id') for it in items if it.get('id') is not None}
+            seen_ctx_ids = set()
+            deduped_ctx = []
+            for row in context_before:
+                rid = row.get('id')
+                if rid is not None:
+                    if rid in batch_ids or rid in seen_ctx_ids:
+                        continue
+                    seen_ctx_ids.add(rid)
+                deduped_ctx.append(row)
+            context_before = deduped_ctx
 
     # 术语表 + 人名表：按批内容（含上下文行）匹配注入
     names_text = glossary_text = ''
@@ -67,10 +83,18 @@ async def prepare_request(service, items, content_type, eff_opts):
                 tools=_submit_translations_tools(),
             )
             src_tok = sum(count_tokens(it.get('original_text', '')) for it in request_items)
-            out_reserve = 0 if service._is_independent_output() else (
-                min(service.max_tokens or 10**9, int(src_tok * 1.35) + 300)
-            )
-            avail_ctx = service.max_context_tokens - base_in - out_reserve - 256
+            if service._is_independent_output():
+                out_reserve = 0
+            else:
+                model_key, thinking = service._model_tracker_key()
+                limits = RUNTIME_TRACKER.current_limits(model_key, content_type, thinking)
+                by_ratio = int(math.ceil(src_tok * limits['output_ratio'])) + 300
+                p85_item = limits['output_per_item_p85']
+                by_item = int(math.ceil(len(request_items) * p85_item)) + 64 if p85_item > 0 else 0
+                est_out = max(by_ratio, by_item)
+                out_reserve = min(service.max_tokens or 10**9, est_out)
+            margin = max(256, int(math.ceil(base_in * estimate_safety_margin_ratio())))
+            avail_ctx = service.max_context_tokens - base_in - out_reserve - margin
             return trim_context_to_budget(
                 context_before, available_tokens=avail_ctx, prefer_recent=True)
 

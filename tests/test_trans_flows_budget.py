@@ -330,3 +330,78 @@ def test_matched_prompt_texts_ui_conflict_extra_text_and_empty_original(tmp_path
         assert '菜单' not in glossary_text
     finally:
         db.close()
+
+
+async def test_prepare_request_dedups_context_and_trims_to_budget(service, project_db):
+    all_rows = project_db.get_dialogues_filtered('all', '', '')
+    target_items = all_rows[4:6]
+    # 构造包含重复行与批内同 id 行的上下文
+    raw_ctx = [
+        all_rows[0],
+        all_rows[1],
+        all_rows[1],          # 重复上下文 id
+        all_rows[2],
+        all_rows[3],
+        target_items[0],      # 与批内条目同 id，应剔除
+    ]
+    orig_get_ctx = project_db.get_dialogue_context
+    try:
+        project_db.get_dialogue_context = lambda first_id, ct, count=0: (list(raw_ctx), [])
+        service.max_context_tokens = 12000
+        service.max_tokens = 2048
+        _, _, _, _, _, ctx_wide = await prepare_request(
+            service, target_items, 'dialogue',
+            TranslateOptions(style_guide=False, glossary=False, names=False,
+                             context=True, context_lines=10, character_profile='off'),
+        )
+        assert [r['id'] for r in ctx_wide] == [
+            all_rows[0]['id'], all_rows[1]['id'], all_rows[2]['id'], all_rows[3]['id']
+        ]
+
+        # 独立输出窗口相比同尺寸共享窗口保留不少于后者的上下文
+        service.max_context_tokens = 1900
+        service.max_tokens = 1024
+        service.translator.config.provider = 'openai'
+        service.translator.config.api_base = 'https://api.openai.com/v1'
+        _, _, _, _, _, ctx_shared = await prepare_request(
+            service, target_items, 'dialogue',
+            TranslateOptions(style_guide=False, glossary=False, names=False,
+                             context=True, context_lines=10, character_profile='off'),
+        )
+        service.translator.config.provider = 'anthropic'
+        service.translator.config.api_base = 'https://api.anthropic.com'
+        _, _, _, _, _, ctx_indep = await prepare_request(
+            service, target_items, 'dialogue',
+            TranslateOptions(style_guide=False, glossary=False, names=False,
+                             context=True, context_lines=10, character_profile='off'),
+        )
+        assert len(ctx_indep) >= len(ctx_shared)
+        if ctx_shared:
+            # 优先保留离批首最近的参考行
+            assert ctx_shared[-1]['id'] == all_rows[3]['id']
+    finally:
+        project_db.get_dialogue_context = orig_get_ctx
+
+
+def test_group_into_batches_respects_independent_output_budget(service, monkeypatch):
+    import translation_service as mod
+
+    items = [
+        dict(id=i, original_text='Long dialogue sentence for budget check. ' * 8, character='a')
+        for i in range(12)
+    ]
+    service.max_context_tokens = 2500
+    service.max_tokens = 0
+    service.batch_lines = 100
+
+    monkeypatch.setattr(mod, 'is_independent_output_limit', lambda p, b: p == 'indep-mock')
+    service.translator.config.provider = 'openai'
+    service.translator.config.api_base = 'https://api.openai.com/v1'
+    shared_batches = service.group_into_batches(items)
+
+    service.translator.config.provider = 'indep-mock'
+    service.translator.config.api_base = 'https://example.test/v1'
+    indep_batches = service.group_into_batches(items)
+
+    # 独立输出窗口不从输入预算中扣除输出预留，批数应少于共享窗口
+    assert len(indep_batches) < len(shared_batches)

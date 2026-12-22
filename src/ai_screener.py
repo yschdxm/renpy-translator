@@ -21,6 +21,7 @@ import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
+from config_manager import is_independent_output_limit
 from llm_client import (
     ContextLengthError, FatalAPIError, OutputTruncatedError,
     RequestCancelledError, RetryExhaustedError, StreamInterruptedError,
@@ -28,7 +29,8 @@ from llm_client import (
 )
 from token_budget import (
     RUNTIME_TRACKER, SingleItemOverflowError, count_tokens,
-    estimate_messages_tokens, plan_dynamic_batch,
+    estimate_messages_tokens, estimate_safety_margin_ratio,
+    extract_effective_usage, plan_dynamic_batch,
 )
 
 _EVIDENCE_LOCAL = threading.local()
@@ -303,6 +305,13 @@ class AIScreener:
                                  'line': s['text']})
         return {'panorama': panorama, 'examples': examples[:8]}
 
+    def _is_independent_output(self) -> bool:
+        cfg = getattr(self.translator, 'config', None)
+        return is_independent_output_limit(
+            getattr(cfg, 'provider', '') or '',
+            getattr(cfg, 'api_base', '') or '',
+        )
+
     def _coarse_screen(self, candidates: list, progress: dict):
         items = []
         for i, c in enumerate(candidates):
@@ -346,6 +355,7 @@ class AIScreener:
                     stage='embedded_coarse',
                     model_key=m_key,
                     thinking=thinking,
+                    independent_output=self._is_independent_output(),
                     tracker=RUNTIME_TRACKER,
                 )
             except SingleItemOverflowError as exc:
@@ -561,6 +571,7 @@ class AIScreener:
                     stage='embedded_refine',
                     model_key=m_key,
                     thinking=thinking,
+                    independent_output=self._is_independent_output(),
                     tracker=RUNTIME_TRACKER,
                 )
             except SingleItemOverflowError as exc:
@@ -969,29 +980,17 @@ class AIScreener:
         m_key, thinking = self._tracker_key()
         src_tokens = count_tokens(user_payload)
         started_at = time.monotonic()
-        total_in_tok = 0
-        total_out_tok = 0
-        any_usage = False
+        totals = {}
         hit_truncation = False
 
         def _acc_usage(usage_dict):
-            nonlocal total_in_tok, total_out_tok, any_usage
-            if not isinstance(usage_dict, dict) or not usage_dict:
-                return
-            in_v = usage_dict.get('prompt_tokens') or usage_dict.get('input_tokens') or 0
-            out_v = usage_dict.get('completion_tokens') or usage_dict.get('output_tokens') or 0
-            if isinstance(in_v, int) and in_v > 0:
-                total_in_tok += in_v
-                any_usage = True
-            if isinstance(out_v, int) and out_v > 0:
-                total_out_tok += out_v
-                any_usage = True
+            for key, value in zip(('prompt_tokens', 'completion_tokens'),
+                                  extract_effective_usage(usage_dict)):
+                if value is not None:
+                    totals[key] = totals.get(key, 0) + value
 
         def _record_refine(accepted_cnt: int, *, truncated: bool = False):
-            usage_agg = (
-                {'prompt_tokens': total_in_tok, 'completion_tokens': total_out_tok}
-                if any_usage else None
-            )
+            usage_agg = totals or None
             RUNTIME_TRACKER.record(
                 m_key, 'embedded_refine', thinking,
                 sent_items=len(batch),
@@ -1002,11 +1001,44 @@ class AIScreener:
                 latency_ms=int((time.monotonic() - started_at) * 1000),
             )
 
+        compressed_msg_ids: set[int] = set()
+        tool_result_msgs: dict[tuple[str, str], dict] = {}
+
+        def _tool_cache_key(name: str, arguments: str) -> tuple[str, str]:
+            try:
+                norm = json.dumps(json.loads(arguments or '{}'), sort_keys=True, ensure_ascii=False)
+            except (TypeError, ValueError):
+                norm = (arguments or '').strip()
+            return name, norm
+
+        def _append_tool_result(tc):
+            tkey = _tool_cache_key(tc.function.name, tc.function.arguments)
+            prev_msg = tool_result_msgs.get(tkey)
+            if prev_msg is not None and id(prev_msg) not in compressed_msg_ids:
+                messages.append({
+                    "role": "tool", "tool_call_id": tc.id,
+                    "content": f'（{tc.function.name} 相同参数的查询结果已在前文返回，已去重省略）',
+                })
+                return
+            content = self._execute_tool(
+                tc.function.name, tc.function.arguments,
+                obs_ranges=obs_ranges, traced_sites=traced_sites)
+            tool_msg = {
+                "role": "tool", "tool_call_id": tc.id,
+                "content": content,
+            }
+            tool_result_msgs[tkey] = tool_msg
+            messages.append(tool_msg)
+
         def _ensure_context_capacity() -> bool:
             """多轮工具调用期间检查剩余上下文容量；超阈值先压缩早期工具结果，仍紧张则提前收敛提交。"""
             if not max_context:
                 return True
-            budget_limit = max(1024, int((max_context - output_reserve) * 0.85))
+            avail = max_context if self._is_independent_output() else (max_context - output_reserve)
+            margin_ratio = estimate_safety_margin_ratio()
+            budget_limit = int(avail * (1.0 - margin_ratio))
+            if budget_limit <= 0:
+                return False
             used = estimate_messages_tokens(messages, tools=_TOOLS)
             if used <= budget_limit:
                 return True
@@ -1019,6 +1051,7 @@ class AIScreener:
                         msg_i['content'] = (
                             content_i[:160] + '\n...[早期工具输出已按上下文预算压缩]...'
                         )
+                        compressed_msg_ids.add(id(msg_i))
             used_after = estimate_messages_tokens(messages, tools=_TOOLS)
             return used_after <= budget_limit
 
@@ -1080,27 +1113,19 @@ class AIScreener:
                                 total_count=len(id_map),
                                 err_note=err or '',
                                 missing_ids=missing)
+                            messages.append({
+                                "role": "tool", "tool_call_id": tc.id,
+                                "content": content,
+                            })
                         else:
-                            content = self._execute_tool(
-                                tc.function.name, tc.function.arguments,
-                                obs_ranges=obs_ranges, traced_sites=traced_sites)
-                        messages.append({
-                            "role": "tool", "tool_call_id": tc.id,
-                            "content": content,
-                        })
+                            _append_tool_result(tc)
                     continue
 
                 self._log(f'精审第 {round_no} 轮: ' +
                           ', '.join(tc.function.name for tc in message.tool_calls))
                 messages.append(message)
                 for tc in message.tool_calls:
-                    result = self._execute_tool(
-                        tc.function.name, tc.function.arguments,
-                        obs_ranges=obs_ranges, traced_sites=traced_sites)
-                    messages.append({
-                        "role": "tool", "tool_call_id": tc.id,
-                        "content": result,
-                    })
+                    _append_tool_result(tc)
                 continue
 
             # 无 tool call：兜底从文本解析（允许部分覆盖，累计后追问缺失）
@@ -1117,6 +1142,9 @@ class AIScreener:
                 messages.append({"role": "user", "content":
                     prompt_store.render('screener.verdict_text_followup',
                                         missing_ids=missing)})
+            else:
+                self._log(f'精审第 {round_no} 轮返回空内容且无工具调用，提前进入最终判决提交')
+                break
 
         # 达到轮数上限或上下文接近上限：强制要求用纯文本输出判决，再做最后一轮解析
         missing = [n for n, idx in id_map.items() if idx not in accepted]

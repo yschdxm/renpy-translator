@@ -91,6 +91,9 @@ class TranslationService:
         """
         self._closed = True
         self._executor.shutdown(wait=False)
+        cache = getattr(getattr(self.translator, '_llm', None), 'prompt_cache', None)
+        if cache is not None:
+            cache.close()
 
     def _check_open(self):
         """executor 关闭后继续翻译是全局不可恢复错误（项目切换/服务停止
@@ -293,6 +296,7 @@ class TranslationService:
                 glossary_tokens=glossary_tokens,
                 profile_tokens=profile_size,
                 declared_max_tokens=self.max_tokens or 0,
+                independent_output=self._is_independent_output(),
             )
 
         batches, current, used = [], [], 0
