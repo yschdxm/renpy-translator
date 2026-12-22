@@ -47,7 +47,7 @@ def _build_client(db: ProjectDatabase, tmp_path: Path, *, translator=None, with_
         db_call=_db_call,
         get_name_service=lambda max_context_tokens=0: SimpleNamespace(
             begin_single=lambda: None,
-            translate_and_analyze=AsyncMock(return_value=None),
+            translate_and_analyze=AsyncMock(return_value=True),
         ),
         require_model_ready=lambda: None,
     )

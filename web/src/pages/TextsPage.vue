@@ -4,7 +4,7 @@ import PersistentConfirm from '../components/PersistentConfirm.vue'
 import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NCard, NCheckbox, NDataTable, NDropdown, NEmpty, NIcon, NInput, NInputNumber, NModal,
+  NButton, NCard, NDataTable, NDropdown, NEmpty, NIcon, NInput, NInputNumber, NModal,
   NRadioButton, NRadioGroup, NSelect, NSpace, NSwitch,
   NText, NTooltip, useDialog, useMessage,
 } from 'naive-ui'
@@ -28,6 +28,7 @@ import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
 import ContextHint from '../components/ContextHint.vue'
 import ProjectLanguagePanel from '../components/ProjectLanguagePanel.vue'
+import { useTranslationSelection } from '../composables/useTranslationSelection'
 import { useJobTask } from '../composables/useJobTask'
 import { usePageActivation } from '../composables/pageActivation'
 import { usePageScroll } from '../composables/usePageScroll'
@@ -38,7 +39,7 @@ const props = defineProps<{ contentType: 'ui' | 'dialogue' }>()
 const message = useMessage()
 const router = useRouter()
 const session = useSessionStore()
-const { runJob } = useJobTask()
+const { runJob, isRunning } = useJobTask()
 
 interface Row {
   id: number
@@ -68,9 +69,7 @@ const isDialogue = computed(() => props.contentType === 'dialogue')
 const title = computed(() => (isDialogue.value ? '对话翻译' : '字符串翻译'))
 let loadVersion = 0
 onUnmounted(() => {
-  selectionVersion++
   loadVersion++
-  window.removeEventListener('keydown', onGlobalKeydown)
   window.clearTimeout(searchTimer)
 })
 
@@ -176,70 +175,63 @@ async function clearText(row: Row) {
   }
 }
 
-// ---- 多选清空：勾选跨页保持，可全选筛选结果 / 本页全选 / 逐行手选 ----
-// 只允许最近一次选择操作写回当前筛选范围。
-let selectionVersion = 0
-const selectedIds = ref<number[]>([])
-const selectedSet = computed(() => new Set(selectedIds.value))
-
-function toggleRow(id: number, v: boolean) {
-  selectionVersion++
-  const s = new Set(selectedIds.value)
-  if (v) s.add(id)
-  else s.delete(id)
-  selectedIds.value = [...s]
-}
-
-const pageChecked = computed(() =>
-  rows.value.length > 0 && rows.value.every((r) => selectedSet.value.has(r.id)))
-const pageIndeterminate = computed(() =>
-  !pageChecked.value && rows.value.some((r) => selectedSet.value.has(r.id)))
-
-function togglePage(v: boolean) {
-  selectionVersion++
-  const s = new Set(selectedIds.value)
-  for (const r of rows.value) {
-    if (v) s.add(r.id)
-    else s.delete(r.id)
-  }
-  selectedIds.value = [...s]
-}
-
-async function selectAllFiltered() {
-  const version = ++selectionVersion
-  try {
+const { selectedIds, selectionColumn, resetSelection, beginSelection } = useTranslationSelection<Row>({
+  unit: '条',
+  pageRows: () => rows.value,
+  filteredIds: async () => {
     const params = new URLSearchParams({
-      filter_mode: query.filter_mode, search: query.search,
-      character: query.character,
+      filter_mode: query.filter_mode, search: query.search, character: query.character,
     })
     const data = await api.get<{ ids: number[] }>(
       `/api/current/texts/${props.contentType}/ids?${params}`)
-    if (version !== selectionVersion) return
-    selectedIds.value = data.ids
-    toastOk(message, `已选中 ${data.ids.length} 条（全部筛选结果，含未显示页）`)
-  } catch (e) {
-    if (version === selectionVersion) toastError(message, e)
+    return data.ids
+  },
+  escapeBlocked: () => !!(editRow.value || selectionConfirm.value || roleModalVisible.value || replaceVisible.value ||
+    contextVisible.value || guideVisible.value || failedDialogVisible.value ||
+    crossImportVisible.value || importVisible.value || exportVisible.value ||
+    embeddedDialogVisible.value || languageRow.value),
+})
+
+const selectionConfirm = ref(false)
+const startingSelected = ref(false)
+watch(selectedIds, () => { selectionConfirm.value = false })
+watch(() => session.currentProject, resetSelection)
+
+function confirmSelected() {
+  if (!selectedIds.value.length || startingSelected.value || isRunning.value || !ensureModel()) return
+  beginSelection() // 使之前尚未返回的「全选筛选结果」失效
+  selectionConfirm.value = true
+}
+
+async function translateSelected() {
+  if (!selectionConfirm.value || startingSelected.value || !selectedIds.value.length) return
+  selectionConfirm.value = false
+  if (!ensureModel()) return
+  const body = { project: session.currentProject, ids: [...selectedIds.value] }
+  startingSelected.value = true
+  try {
+    await runJob(
+      () => api.post(`/api/current/texts/${props.contentType}/translate-selected`, body),
+      onTranslateJobDone,
+      { emptyMessage: '选中项中没有待翻译的内容' })
+  } finally {
+    startingSelected.value = false
   }
 }
 
 async function clearSelected() {
   if (!selectedIds.value.length) return
-  const version = ++selectionVersion
+  const current = beginSelection()
   try {
     const data = await api.post<{ cleared: number }>(
       `/api/current/texts/${props.contentType}/clear`,
       { ids: selectedIds.value })
     toastOk(message, `已清空 ${data.cleared} 条译文`)
-    if (version === selectionVersion) resetSelection()
+    if (current()) resetSelection()
     await load()
   } catch (e) {
     toastError(message, e)
   }
-}
-
-function resetSelection() {
-  selectionVersion++
-  selectedIds.value = []
 }
 
 function submitSearch() {
@@ -580,34 +572,10 @@ function onRowMenu(key: string, r: Row) {
   }
 }
 
-// ---- 表头勾选旁的下拉：本页全选 / 全选筛选结果 / 清除 ----
-const selMenuOptions: DropdownOption[] = [
-  { key: 'page', label: '本页全选' },
-  { key: 'filtered', label: '全选筛选结果' },
-  { type: 'divider', key: 'd' },
-  { key: 'clear', label: '清除选择' },
-]
-
-function onSelMenu(key: string) {
-  if (key === 'page') togglePage(!pageChecked.value)
-  else if (key === 'filtered') void selectAllFiltered()
-  else resetSelection()
-}
-
-// Esc 清除选区（有弹窗打开时不抢）
-function onGlobalKeydown(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || !selectedIds.value.length) return
-  if (editRow.value || roleModalVisible.value || replaceVisible.value
-    || contextVisible.value || guideVisible.value || failedDialogVisible.value
-    || crossImportVisible.value || importVisible.value || exportVisible.value
-    || languageRow.value) return
-  resetSelection()
-}
-
 // 搜索防抖（输入即搜，替代独立搜索按钮）
 let searchTimer: number | undefined
 watch(() => query.search, () => {
-  selectionVersion++
+  resetSelection()
   window.clearTimeout(searchTimer)
   searchTimer = window.setTimeout(() => {
     query.page = 0
@@ -736,26 +704,7 @@ async function saveGuide() {
 // ---- 表格列 ----
 const columns = computed<DataTableColumns<Row>>(() => {
   const cols: DataTableColumns<Row> = [
-    {
-      key: '_sel', width: 56, align: 'center',
-      // 表头：勾选=本页全选；旁侧 ▾ 提供「全选筛选结果 / 清除」
-      title: () => h('span', { style: 'display: inline-flex; align-items: center; gap: 2px' }, [
-        h(NCheckbox, {
-          checked: pageChecked.value,
-          indeterminate: pageIndeterminate.value,
-          'onUpdate:checked': (v: boolean) => togglePage(v),
-        }),
-        h(NDropdown, { options: selMenuOptions, onSelect: onSelMenu }, () =>
-          h(NButton, {
-            size: 'tiny', quaternary: true, style: 'padding: 0 2px',
-            renderIcon: renderIcon(ChevronDownOutline), title: '全选筛选结果 / 清除',
-          })),
-      ]),
-      render: (r) => h(NCheckbox, {
-        checked: selectedSet.value.has(r.id),
-        'onUpdate:checked': (v: boolean) => toggleRow(r.id, v),
-      }),
-    },
+    selectionColumn,
     { title: '#', key: 'id', width: 60 },
   ]
   if (isDialogue.value) {
@@ -807,17 +756,14 @@ onMounted(() => {
   void loadTranslateOptions()
 })
 
-// keep-alive 生命周期：隐藏页不得响应 Esc（会清掉不可见的跨页选择）；
-// 失活解绑监听/清防抖，激活重新注册并后台刷新当前页（查询状态不动）
+// 切走时清防抖，返回时保留查询和分页。
 onActivated(() => {
-  window.addEventListener('keydown', onGlobalKeydown)
   void loadTranslateOptions()
 })
 onDeactivated(() => {
-  selectionVersion++
+  selectionConfirm.value = false
   embeddedDialogVisible.value = false
   languageRow.value = null
-  window.removeEventListener('keydown', onGlobalKeydown)
   window.clearTimeout(searchTimer)
 })
 usePageScroll(load)
@@ -840,6 +786,10 @@ watch(() => [query.filter_mode, query.character], () => {
           <!-- L4 选区态：整组动作替换为上下文条（Esc 可清除） -->
           <template v-if="selectedIds.length">
             <n-text strong class="rt-primary">已选 {{ selectedIds.length }} 条（跨页）</n-text>
+            <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
+                      :loading="startingSelected" :disabled="isRunning || loading" @click="confirmSelected">
+              翻译选中（{{ selectedIds.length }}）
+            </n-button>
             <PersistentConfirm @positive-click="clearSelected">
               <template #trigger>
                 <n-button size="small" type="warning">清空所选译文</n-button>
@@ -1025,6 +975,12 @@ watch(() => [query.filter_mode, query.character], () => {
           file: languageRow.file_path, line: languageRow.line_number, label: languageRow.label,
         }"
         @changed="load" />
+    </n-modal>
+
+    <n-modal v-model:show="selectionConfirm" preset="dialog" title="翻译选中"
+             :mask-closable="false" positive-text="开始翻译" negative-text="取消"
+             @positive-click="translateSelected">
+      仅翻译选中的 {{ selectedIds.length }} 条{{ isDialogue ? '对话' : '字符串' }}中尚未翻译的内容，保留已有译文。
     </n-modal>
 
     <n-modal :mask-closable="false" v-model:show="roleModalVisible" preset="card" title="翻译指定角色"

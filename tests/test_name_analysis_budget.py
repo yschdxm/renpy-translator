@@ -156,3 +156,72 @@ def test_format_style_signals_sections():
     assert '低于 3000 词' in text
     assert 'solo' in text
     assert format_style_signals({}, {'words': 0}) == ''
+
+
+def test_large_dictionary_preserves_evidence_and_output_space():
+    from prompts import get_analysis_system_prompt
+    from token_budget import estimate_messages_tokens, compute_effective_max_tokens
+    db, tr = _StubDB(_rows(160)), _StubTranslator()
+    db.get_characters_for_prompt = lambda: '\n'.join(f'Person{i} → 角色{i}' for i in range(1600))
+    svc = _service(db, tr)
+    _run(svc.translate_and_analyze('Ricardo', variable='r', mode='both'))
+    assert tr.calls and '【人名翻译】' in tr.calls[0]['prompt']
+    assert tr.calls[0]['prompt'].count('"') >= 200
+    for call in tr.calls:
+        messages = [dict(role='system', content=get_analysis_system_prompt()),
+                    dict(role='user', content=call['prompt'])]
+        assert estimate_messages_tokens(messages) < 6192
+        assert compute_effective_max_tokens(messages, None, window_tokens=8192,
+                                            requested_max_tokens=2000) == 2000
+
+
+def test_empty_name_does_not_capture_next_section():
+    from services.name_translation import extract_name
+    assert not extract_name('【人名翻译】\n中文名：  \n【人物分析】\n性格特点：温和')
+    assert not parse_profile('性格特点：\n说话风格：')
+
+
+def test_long_lines_preserve_whole_evidence_or_skip_call():
+    db, tr = _StubDB(_rows(10)), _StubTranslator()
+    svc = _service(db, tr)
+    rows = [dict(original_text='example ' * 900 + str(i)) for i in range(12)]
+    prompt = svc._fit_lines(rows, lambda text, _: text)
+    assert prompt.endswith('"') and 0 < len(prompt.splitlines()) < 12
+    assert svc._fits(prompt)
+    svc.max_context_tokens = 128
+    assert not _run(svc.translate_and_analyze('Ricardo', 'r'))
+    assert not tr.calls and not db.cn_saved and not db.profiles_saved
+
+
+def test_large_name_only_dictionary_and_analysis_exception():
+    from prompts import build_name_system_prompt, build_name_user_prompt
+    from token_budget import estimate_messages_tokens
+    db, tr = _StubDB(_rows(1)), _StubTranslator()
+    db.get_characters_for_prompt = lambda: '\n'.join(f'P{i} → 名{i}' for i in range(2000))
+    seen = []
+    def name_only(name, glossary_text):
+        seen.append(estimate_messages_tokens([
+            dict(role='system', content=build_name_system_prompt(glossary_text)),
+            dict(role='user', content=build_name_user_prompt(name))]))
+        return '里卡多'
+    tr.translate_name = name_only
+    svc = _service(db, tr)
+    assert _run(svc.translate_name_only('Ricardo', 'r'))
+    assert len(seen) == 1 and seen[0] < 8000
+    def fail(_):
+        raise RuntimeError('mock unavailable')
+    tr.on_call = fail
+    assert _run(svc.translate_all(mode='both'))['completed'] == 0
+    assert not db.profiles_saved
+
+
+def test_partial_second_pass_keeps_name_only():
+    def fail(n):
+        if n == 2:
+            raise RuntimeError('fixture')
+
+    db, tr = _StubDB(_rows(500)), _StubTranslator(on_call=fail)
+    svc = _service(db, tr)
+    assert not _run(svc.translate_and_analyze('Ricardo', 'r'))
+    assert len(tr.calls) == 2
+    assert db.cn_saved == [('Ricardo', '里卡多', 'r')] and not db.profiles_saved

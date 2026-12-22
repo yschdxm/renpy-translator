@@ -477,6 +477,79 @@ describe('TextsPage 编辑、单行翻译与行内菜单', () => {
 })
 
 describe('TextsPage 多选与 keep-alive 路由联动', () => {
+  it('无模型时翻译选中跳转配置，不创建付费任务', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler())
+    const { wrapper, router } = await mountTextsPage('ui', { hasTranslator: false })
+    try {
+      await wrapper.get('tbody .n-checkbox').trigger('click')
+      findButton('翻译选中（1）')!.click()
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/settings?new=1')
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('重复确认只提交一次，启动失败保留选区，切换项目后丢弃原选区', async () => {
+    let finish!: (res: Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    const submit = vi.fn(() => pending)
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler(url =>
+      url.endsWith('/translate-selected') ? submit() : undefined))
+    const { wrapper, session } = await mountTextsPage('dialogue')
+    try {
+      await wrapper.get('thead .n-checkbox').trigger('click')
+      findButton('翻译选中（2）')!.click()
+      await flushPromises()
+      const start = findButton('开始翻译')!
+      start.click()
+      start.click()
+      await flushPromises()
+      expect(submit).toHaveBeenCalledTimes(1)
+      finish(jsonResponse({ error: { code: 'JOB_ACTIVE', message: '任务仍在运行' } }, 409))
+      await flushPromises()
+      expect(document.body.textContent).toContain('任务仍在运行')
+      expect(findButton('翻译选中（2）')!.disabled).toBe(false)
+      session.currentProject = 'other'
+      await flushPromises()
+      expect(findButton('翻译选中（2）')).toBeUndefined()
+      expect(submit).toHaveBeenCalledTimes(1)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.each(['ui', 'dialogue'] as const)('%s 跨页勾选后确认翻译只提交选中 ID，保留已有译文', async kind => {
+    const posts: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url.includes('/ids?')) return jsonResponse({ ids: [1, 2, 99] })
+      if (init?.method === 'POST') {
+        posts.push([url, JSON.parse(String(init.body))])
+        return jsonResponse({ job_id: null })
+      }
+    }))
+    const { wrapper } = await mountTextsPage(kind)
+    try {
+      const dropdown = wrapper.findComponent(NDataTable).findComponent(NDropdown)
+      dropdown.vm.$emit('select', 'filtered')
+      await flushPromises()
+      wrapper.findAllComponents(NCheckbox)[1].vm.$emit('update:checked', false)
+      await flushPromises()
+      expect(findButton('翻译选中（2）')).toBeDefined()
+      findButton('翻译选中（2）')!.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain('保留已有译文')
+      expect(posts).toEqual([])
+      findButton('开始翻译')!.click()
+      await flushPromises()
+      expect(posts).toEqual([[`/api/current/texts/${kind}/translate-selected`, { project: 'demo', ids: [2, 99] }]])
+      expect(document.body.textContent).toContain('选中项中没有待翻译的内容')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('支持单行勾选、本页全选、全选筛选结果、Esc 清除与批量清空所选译文', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
       if (url.startsWith('/api/current/texts/dialogue/ids?')) {
@@ -572,7 +645,7 @@ describe('TextsPage 多选与 keep-alive 路由联动', () => {
   })
 })
 
-it.each(['filter', 'manual'])('全选请求进行中 %s 改变后不允许旧结果覆盖当前选区', async action => {
+it.each(['filter', 'manual', 'escape'])('全选请求进行中 %s 改变后不允许旧结果覆盖当前选区', async action => {
   let finish!: (response: Response) => void
   const pending = new Promise<Response>(resolve => { finish = resolve })
   vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler(url =>
@@ -585,6 +658,8 @@ it.each(['filter', 'manual'])('全选请求进行中 %s 改变后不允许旧结
     if (action === 'filter') {
       await wrapper.get('.list-search input').setValue('different')
       await wrapper.get('.list-search input').trigger('keydown', { key: 'Enter' })
+    } else if (action === 'escape') {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     } else {
       wrapper.findAllComponents(NCheckbox)[1].vm.$emit('update:checked', true)
     }

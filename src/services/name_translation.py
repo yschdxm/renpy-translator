@@ -6,7 +6,9 @@ UI 层通过 hooks 接收行状态/进度回调：
     service.on_progress = lambda i, total, text: ...
 """
 import asyncio
+import math
 import re
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 import line_sampling
@@ -14,8 +16,9 @@ from database import ProjectDatabase
 from llm_client import RequestCancelledError, run_in_executor_with_context
 from logger import TranslationLogger
 from prompts import (build_analyze_only_prompt, build_continue_prompt,
-                     build_merge_summaries_prompt, build_translate_analyze_prompt)
-from token_budget import TokenBudget
+                     build_merge_summaries_prompt, build_translate_analyze_prompt,
+                     build_name_system_prompt, build_name_user_prompt, get_analysis_system_prompt)
+from token_budget import TokenBudget, estimate_messages_tokens, estimate_safety_margin_ratio
 from translation_service import TranslationService
 from translator import AITranslator, FatalAPIError, clean_name_result
 
@@ -63,9 +66,9 @@ def format_style_signals(signals: dict, evidence: dict) -> str:
 
 def extract_name(text: str) -> str:
     """从 AI 返回中提取人名翻译"""
-    match = re.search(r'【人名翻译】\s*\n\s*中文名[：:]\s*(.+)', text)
+    match = re.search(r'【人名翻译】\s*\n\s*中文名[：:][^\S\r\n]*([^\r\n]+)', text)
     if match:
-        return clean_name_result(match.group(1).strip())
+        return clean_name_result(match.group(1)).strip()
     return ''
 
 
@@ -94,7 +97,7 @@ def parse_profile(text: str) -> dict:
 
     if current_key:
         profile[current_key] = '\n'.join(current_value).strip()
-    return profile if profile else None
+    return profile if any(profile.values()) else None
 
 
 class NameTranslationService:
@@ -168,221 +171,210 @@ class NameTranslationService:
             text += glossary_text
         return text
 
-    async def translate_name_only(self, en_name: str, variable: str = None):
-        """仅翻译人名（不分析）。
+    def _fits(self, prompt: str, *, system: str | None = None, output: int = TokenBudget.NAME_OUTPUT_RESERVE) -> bool:
+        """按实际消息估算，给共享上下文中的分析输出和分词误差留空间。"""
+        messages = [dict(role='system', content=get_analysis_system_prompt() if system is None else system),
+                    dict(role='user', content=prompt)]
+        size = estimate_messages_tokens(messages)
+        reserve = min(output, self.max_context_tokens // 3)
+        margin = max(64, math.ceil(size * estimate_safety_margin_ratio()))
+        return size + margin + reserve <= self.max_context_tokens
 
-        落库必须带 variable：同名显示名的角色靠它精确定位
-        （translation_service.translate_single 的 name 保存不带
-        variable，同名会串行，不能复用）。
-        """
-        loop = asyncio.get_event_loop()
-        # 无显示名角色（泛指形参/玩家命名主角）：前端以变量名兜底
-        # 回传，这里按库中真实显示名核实
-        if en_name and variable:
-            row = next((c for c in self.db.get_characters()
-                        if c.get('variable') == variable), None)
+    @staticmethod
+    def _fit_prefix(length: int, fits: Callable[[int], bool]) -> int:
+        """保留能放入窗口的最长前缀。调用方已验证空前缀可用。"""
+        low, high = 0, length
+        while low < high:
+            mid = (low + high + 1) // 2
+            if fits(mid):
+                low = mid
+            else:
+                high = mid - 1
+        return low
+
+    def _fit_lines(self, rows: list, build: Callable, dictionary: str = '') -> str:
+        """优先保留抽样证据。只按整条词条或整句削减，不截断模板或台词。"""
+        lines = format_lines(rows)
+        prompt = build(lines, dictionary)
+        if self._fits(prompt):
+            return prompt
+        if dictionary and self._fits(build(lines, '')):
+            entries = dictionary.splitlines()
+            n = self._fit_prefix(len(entries), lambda i: self._fits(build(lines, '\n'.join(entries[:i]))))
+            return build(lines, '\n'.join(entries[:n]))
+        n = self._fit_prefix(len(rows), lambda i: self._fits(build(format_lines(rows[:i]), '')))
+        if not n:
+            raise ValueError('分析提示和一条台词已超过模型上下文，请增大上下文窗口')
+        return build(format_lines(rows[:n]), '')
+
+    def _name_dictionary(self, en_name: str) -> str:
+        prompt = build_name_user_prompt(en_name)
+
+        def fits(text):
+            return self._fits(prompt, system=build_name_system_prompt(text), output=128)
+
+        dictionary = self._dict_text()
+        if fits(dictionary):
+            return dictionary
+        if not fits(''):
+            raise ValueError('人名翻译提示已超过模型上下文')
+        entries = dictionary.splitlines()
+        n = self._fit_prefix(len(entries), lambda i: fits('\n'.join(entries[:i])))
+        return '\n'.join(entries[:n])
+
+    async def _request_name(self, en_name: str) -> str:
+        loop = asyncio.get_running_loop()
+        dictionary = await loop.run_in_executor(None, self._name_dictionary, en_name)
+        cn = await run_in_executor_with_context(
+            loop, self._executor, self.translator.translate_name,
+            en_name, glossary_text=dictionary,
+            extra_ctx={'stage': 'name', 'batch_size': 1})
+        return clean_name_result(cn or '').strip()
+
+    async def translate_name_only(self, en_name: str, variable: str = None) -> bool:
+        """仅翻译人名，未提取到有效译名时返回 False。"""
+        return await self.translate_and_analyze(en_name, variable, 'name')
+
+    async def translate_and_analyze(self, en_name: str, variable: str = None,
+                                    mode: str = 'both', *, target: dict | None = None) -> bool:
+        """返回本次要求的字段是否齐全。批量按角色快照补缺，单条允许主动重新分析。"""
+        loop = asyncio.get_running_loop()
+        if en_name and variable and target is None:
+            chars = await loop.run_in_executor(None, self.db.get_characters)
+            row = next((c for c in chars if c.get('variable') == variable), None)
             if row is not None and not (row.get('display_name') or '').strip():
                 en_name = ''
-        label = en_name or (variable or '')
-        if (not en_name.strip()
-                or (en_name.startswith('[') and en_name.endswith(']'))):
-            self.logger.info(f'占位符 {label}，跳过人名翻译', panel='names')
-            return
-        await self._emit_busy(en_name)
-        try:
-            dict_text = await loop.run_in_executor(None, self._dict_text)
-            cn = await run_in_executor_with_context(
-                loop, self._executor,
-                self.translator.translate_name,
-                en_name, glossary_text=dict_text,
-                extra_ctx={'stage': 'name', 'batch_size': 1},
-            )
-            cn = clean_name_result(cn or '')
+        label = en_name or variable or ''
+        placeholder = not en_name.strip() or (en_name.startswith('[') and en_name.endswith(']'))
+        needs_name = mode != 'analyze' and not placeholder
+        if mode == 'name' and not needs_name:
+            return False
+
+        def save(cn, profile):
+            if target is not None:
+                return self.db.save_character_result(target, cn, profile)
             if cn:
-                await loop.run_in_executor(
-                    None, lambda: self.db.update_character_cn_name(
-                        en_name, cn, variable=variable))
-                self.logger.info(f'人名: {en_name} -> {cn}', panel='names')
+                self.db.update_character_cn_name(en_name, cn, variable=variable)
+            if profile:
+                self.db.save_profile(en_name, profile, variable=variable)
+            return (not needs_name or bool(cn)) and (mode == 'name' or bool(profile))
+
+        def load_rows():
+            var = variable
+            if not var:
+                var = next((key for key, value in self.db.get_variable_map().items()
+                            if value == en_name), None)
+            return self.db.get_dialogues_by_character(var) if var else []
+
+        await self._emit_busy(label)
+        try:
+            cn = en_name if placeholder and mode == 'both' else ''
+            profile = None
+            if mode == 'name':
+                cn = await self._request_name(en_name)
+            else:
+                char_rows = await loop.run_in_executor(None, load_rows)
+                if not char_rows:
+                    if needs_name:
+                        cn = await self._request_name(en_name)
+                    profile = {'性格特征': '该角色没有台词', '说话风格': '无', '背景': '无'}
+                else:
+                    name, profile = await self._analyze(label, char_rows, needs_name)
+                    if needs_name:
+                        cn = name
+            if self._cancel:
+                return False
+            complete = await loop.run_in_executor(None, save, cn, profile)
+            if not complete:
+                self.logger.error('角色结果不完整，请检查译名、画像格式和角色是否变更', panel='names')
+            return complete
         except (FatalAPIError, RequestCancelledError):
             raise
-        except Exception as e:
-            self.logger.error(f'{label} 人名翻译失败: {e}', panel='names')
+        except Exception as exc:
+            self.logger.error(f'角色处理失败（{type(exc).__name__}）', panel='names')
+            return False
         finally:
             await self._emit_done(label)
 
-    async def translate_and_analyze(self, en_name: str, variable: str = None,
-                                    mode: str = 'both'):
-        """翻译人名 + 分析角色。台词超长自动分段：
-        第1段翻译人名+分析，后续段补充分析，最终合并。
+    async def _analyze(self, label: str, char_rows: list, needs_name: bool) -> tuple[str, dict | None]:
+        loop = asyncio.get_running_loop()
 
-        mode: 'both'（翻译+分析）/ 'name'（仅翻译人名，委托
-        translate_name_only）/ 'analyze'（仅分析，不动人名）。
-        variable：角色变量名（同名显示名的角色靠它精确定位）
-        FatalAPIError 向上抛出以中止批量任务；其他错误记日志后返回。
-        """
-        if mode == 'name':
-            await self.translate_name_only(en_name, variable)
-            return
-        loop = asyncio.get_event_loop()
+        # 零 LLM 预筛 + 槽位抽样（调研结论：均匀抽样漏稀缺口癖）；
+        # 预算 = 上限 300 句，且 Pass1（core ≈ 60%）要装进单次调用窗口
+        def _sample():
+            all_rows = self.db.get_all_dialogues()
+            per_call = TokenBudget(self.max_context_tokens).name_batch_size(
+                len(char_rows))
+            budget = min(TokenBudget.NAME_MAX_INPUT_LINES,
+                         max(20, int(per_call / 0.6)))
+            return line_sampling.sample_for_analysis(
+                char_rows, all_rows, budget=budget)
 
-        # 无显示名角色（泛指形参/玩家命名主角，display_name 留空）：
-        # 前端以变量名兜底显示/回传，这里按库中真实显示名核实
-        if en_name and variable:
-            row = next((c for c in self.db.get_characters()
-                        if c.get('variable') == variable), None)
-            if row is not None and not (row.get('display_name') or '').strip():
-                en_name = ''
+        sample = await loop.run_in_executor(None, _sample)
+        style_signals = format_style_signals(sample['signals'],
+                                             sample['evidence'])
+        core_rows, support_rows = sample['core'], sample['support']
+        if not core_rows and not support_rows:
+            # 全是极短句/模板句时打分会清空池：退回原始台词兜底
+            core_rows = char_rows[:30]
+        stats = sample['stats']
+        self.logger.info(
+            f'{label} 台词 {stats["total"]} 条（去重后 {stats["after_dedup"]}），'
+            f'抽样 {len(core_rows) + len(support_rows)} 条'
+            + ('（两段分析）' if support_rows else '（单次分析）'),
+            panel='names')
 
-        # 占位符（如 [mc_name]、[hero]）或无显示名角色不翻译人名，
-        # 仅分析角色
-        is_placeholder = (
-            not en_name.strip()
-            or (en_name.startswith('[') and en_name.endswith(']')))
-        label = en_name or (variable or '')
-        if is_placeholder:
-            self.logger.info(f'占位符 {label}，跳过人名翻译，仅分析角色', panel='names')
-            # cn_name=原名 的标记只在带翻译的模式做（仅分析不动人名）
-            if en_name and mode != 'analyze':
-                await loop.run_in_executor(
-                    None, lambda: self.db.update_character_cn_name(en_name, en_name, variable=variable)
-                )
+        cn_name = ''
+        summaries = []
+        total_passes = 2 if support_rows else 1
 
-        await self._emit_busy(en_name)
+        def first_pass():
+            if not needs_name:
+                return self._fit_lines(core_rows, lambda lines, _: self._build_analyze_only_prompt(
+                    label, lines, 0, total_passes, style_signals))
+            return self._fit_lines(core_rows, lambda lines, terms: self._build_translate_analyze_prompt(
+                label, lines, 0, total_passes, terms, style_signals), self._dict_text())
 
+        prompt = await loop.run_in_executor(None, first_pass)
+        result = await run_in_executor_with_context(
+            loop, self._executor,
+            self.translator.analyze_text,
+            prompt=prompt, task_type='name_analysis',
+            extra_ctx={'stage': 'name_analysis', 'batch_size': 1},
+        )
+        if needs_name:
+            cn_name = extract_name(result)
+        summaries.append(result)
+
+        if not support_rows:
+            return cn_name, parse_profile(split_self_check(result)[0])
+
+        # 补样失败不丢掉已经核验的译名。取消仍丢弃整次未完成的分析。
         try:
-            # 加载该角色的台词（有变量名直接查，同名显示名不会串）
-            def _load_rows():
-                var_name = variable
-                if not var_name:
-                    variable_map = self.db.get_variable_map()
-                    for var, display in variable_map.items():
-                        if display == en_name:
-                            var_name = var
-                            break
-                if var_name:
-                    return self.db.get_dialogues_by_character(var_name)
-                return []
-
-            char_rows = await loop.run_in_executor(None, _load_rows)
-
-            if not char_rows:
-                # 无台词角色：仅分析模式只留空档案；翻译经
-                # translate_name_only（带 variable 落库，同名不串）
-                self.logger.info(f'{label} 没有台词，仅翻译人名', panel='names')
-                if en_name and mode != 'analyze':
-                    await self.translate_name_only(en_name, variable)
-                empty_profile = {'性格特征': '该角色没有台词', '说话风格': '无', '背景': '无'}
-                await loop.run_in_executor(
-                    None, lambda: self.db.save_profile(en_name, empty_profile, variable=variable)
-                )
-                await self._emit_done(label)
-                return
-
-            dict_text = await loop.run_in_executor(None, self._dict_text)
-
-            # 零 LLM 预筛 + 槽位抽样（调研结论：均匀抽样漏稀缺口癖）；
-            # 预算 = 上限 300 句，且 Pass1（core ≈ 60%）要装进单次调用窗口
-            def _sample():
-                all_rows = self.db.get_all_dialogues()
-                per_call = TokenBudget(self.max_context_tokens).name_batch_size(
-                    len(char_rows))
-                budget = min(TokenBudget.NAME_MAX_INPUT_LINES,
-                             max(20, int(per_call / 0.6)))
-                return line_sampling.sample_for_analysis(
-                    char_rows, all_rows, budget=budget)
-
-            sample = await loop.run_in_executor(None, _sample)
-            style_signals = format_style_signals(sample['signals'],
-                                                 sample['evidence'])
-            core_rows, support_rows = sample['core'], sample['support']
-            if not core_rows and not support_rows:
-                # 全是极短句/模板句时打分会清空池：退回原始台词兜底
-                core_rows = char_rows[:30]
-            stats = sample['stats']
-            self.logger.info(
-                f'{label} 台词 {stats["total"]} 条（去重后 {stats["after_dedup"]}），'
-                f'抽样 {len(core_rows) + len(support_rows)} 条'
-                + ('（两段分析）' if support_rows else '（单次分析）'),
-                panel='names')
-
-            cn_name = ''
-            summaries = []
-            total_passes = 2 if support_rows else 1
-
-            # Pass1：core（口癖配额 + 通用启发式），带风格线索
-            action = '分析' if (is_placeholder or mode == 'analyze') else '翻译+分析'
-            self.logger.info(f'[1/{total_passes}] {action} {label}',
-                             panel='names')
-            lines_text = format_lines(core_rows)
-            if is_placeholder or mode == 'analyze':
-                prompt = self._build_analyze_only_prompt(
-                    label, lines_text, 0, total_passes, style_signals)
-            else:
-                prompt = self._build_translate_analyze_prompt(
-                    en_name, lines_text, 0, total_passes, dict_text,
-                    style_signals)
-
+            if self._cancel:
+                self.logger.info(f'{label} 已取消，丢弃未完成分析', panel='names')
+                return '', None
+            self.logger.info(f'[2/{total_passes}] 补充分析 {label}', panel='names')
+            prompt = await loop.run_in_executor(
+                None, self._fit_lines, support_rows, lambda lines, _: self._build_continue_prompt(
+                    label, lines, 1, 2, summaries))
             result = await run_in_executor_with_context(
                 loop, self._executor,
                 self.translator.analyze_text,
                 prompt=prompt, task_type='name_analysis',
                 extra_ctx={'stage': 'name_analysis', 'batch_size': 1},
             )
-            if mode != 'analyze':
-                cn_name = extract_name(result)
+            if self._cancel:
+                self.logger.info(f'{label} 已取消，丢弃未完成分析', panel='names')
+                return '', None
             summaries.append(result)
 
-            # Pass2：support（剧情覆盖 + 探索槽），按 Pass1 自检定向补足。
-            # 取消即止：已成的 Pass1 是完整草稿，但计划要求取消不落库，
-            # 避免半截档案整覆盖已有档案
-            if support_rows:
-                if self._cancel:
-                    self.logger.info(f'{label} 已取消，丢弃未完成分析', panel='names')
-                    await self._emit_done(label)
-                    return
-                self.logger.info(f'[2/{total_passes}] 补充分析 {label}', panel='names')
-                prompt = self._build_continue_prompt(
-                    label, format_lines(support_rows), 1, 2, summaries)
-                result = await run_in_executor_with_context(
-                    loop, self._executor,
-                    self.translator.analyze_text,
-                    prompt=prompt, task_type='name_analysis',
-                    extra_ctx={'stage': 'name_analysis', 'batch_size': 1},
-                )
-                if self._cancel:
-                    self.logger.info(f'{label} 已取消，丢弃未完成分析', panel='names')
-                    await self._emit_done(label)
-                    return
-                summaries.append(result)
-
-            # 保存人名翻译（占位符与仅分析模式不翻译）
-            if cn_name and not is_placeholder and mode != 'analyze':
-                await loop.run_in_executor(
-                    None, lambda: self.db.update_character_cn_name(en_name, cn_name, variable=variable)
-                )
-                self.logger.info(f'人名: {en_name} -> {cn_name}', panel='names')
-
-            # 解析/合并档案（【自检】段不进 profile 解析）
-            if len(summaries) == 1:
-                head, _tail = split_self_check(summaries[0])
-                profile = parse_profile(head)
-            else:
-                profile = await self._merge_summaries(label, summaries)
-
-            if profile:
-                await loop.run_in_executor(
-                    None, lambda: self.db.save_profile(en_name, profile, variable=variable)
-                )
-                self.logger.info(f'{label} 分析完成', panel='names')
-
-            await self._emit_done(label)
-
+            return cn_name, await self._merge_summaries(label, summaries)
         except (FatalAPIError, RequestCancelledError):
-            await self._emit_done(label)
             raise
-        except Exception as e:
-            self.logger.error(f'{label} 翻译+分析失败: {e}', panel='names')
-            await self._emit_done(label)
+        except Exception as exc:
+            self.logger.error(f'补充分析失败（{type(exc).__name__}）', panel='names')
+            return cn_name, None
 
     async def translate_all(self, mode: str = 'both', *, todo=None) -> dict:
         """批量处理角色。mode: 'both' 翻译+分析 / 'name' 仅翻译 /
@@ -424,15 +416,19 @@ class NameTranslationService:
             return {'completed': 0, 'total': 0, 'stopped': False, 'nothing': True}
         self.logger.info(f'开始{action} {total} 个角色', panel='names')
 
-        for i, (name, var, row_mode) in enumerate(todo):
+        for i, item in enumerate(todo):
+            target = item if isinstance(item, dict) else None
+            if target is None:
+                name, var, row_mode = item
+            else:
+                name, var, row_mode = target['display_name'], target['variable'], target['resume_action']
             if self._cancel:
                 break
             if self.on_progress:
                 self.on_progress(i, total, f'正在{action}... ({i+1}/{total}) {name}')
             try:
-                await self.translate_and_analyze(name, variable=var,
-                                                 mode=row_mode)
-                completed_count += 1
+                if await self.translate_and_analyze(name, variable=var, mode=row_mode, target=target):
+                    completed_count += 1
             except RequestCancelledError:
                 self._cancel = True
                 raise
@@ -440,17 +436,17 @@ class NameTranslationService:
                 self.logger.error(f'API 致命错误，批量任务中止: {e}', panel='names')
                 self._cancel = True
                 raise
-            except Exception as e:
-                self.logger.error(f'{name} {action}失败: {e}', panel='names')
 
         self.logger.info(f'{action}完成: {completed_count}/{total}', panel='names')
         return {'completed': completed_count, 'total': total,
                 'stopped': self._cancel, 'nothing': False}
 
-    async def _merge_summaries(self, name: str, summaries: list) -> dict:
+    async def _merge_summaries(self, name: str, summaries: list) -> dict | None:
         """合并多段分析结果为最终人物特征"""
         loop = asyncio.get_event_loop()
         prompt = build_merge_summaries_prompt(name, summaries)
+        if not self._fits(prompt):
+            raise ValueError('合并画像所需上下文不足')
 
         result = await run_in_executor_with_context(
             loop, self._executor,
@@ -458,7 +454,7 @@ class NameTranslationService:
             prompt=prompt, task_type='name_analysis',
             extra_ctx={'stage': 'name_analysis', 'batch_size': 1},
         )
-        return parse_profile(result)
+        return parse_profile(split_self_check(result)[0])
 
     # ---- 提示词构建（实现在 prompts.py） ----
 

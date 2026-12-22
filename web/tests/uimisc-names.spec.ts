@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { NConfigProvider, NSelect, zhCN } from 'naive-ui'
+import { NCheckbox, NConfigProvider, NDropdown, NSelect, zhCN } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { h, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import NamesPage from '../src/pages/NamesPage.vue'
 import ImportFromProjectDialog from '../src/components/ImportFromProjectDialog.vue'
 import { api, toastError, toastOk } from '../src/api/client'
+import { useJobsStore } from '../src/stores/jobs'
 import { useSessionStore } from '../src/stores/session'
 
 const mockMessage = vi.hoisted(() => ({
@@ -40,7 +41,7 @@ vi.mock('../src/components/NameReviewDialog.vue', () => ({
 vi.mock('../src/components/ExportTextsDialog.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../src/components/ImportTextsDialog.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../src/composables/useJobTask', () => ({
-  useJobTask: () => ({ runJob: mockRunJob }),
+  useJobTask: () => ({ runJob: mockRunJob, isRunning: { value: false }, activeJobId: { value: '' } }),
 }))
 vi.mock('../src/composables/usePageScroll', () => ({ usePageScroll: vi.fn() }))
 vi.mock('../src/api/client', () => ({
@@ -90,6 +91,117 @@ describe('NamesPage', () => {
 
   afterEach(() => {
     vi.resetAllMocks()
+  })
+
+  it('人名表头区分本页和全部筛选结果，支持半选、跨页取消及 Esc', async () => {
+    const rows = Array.from({ length: 53 }, (_, i) => makeRow({
+      id: i + 1, variable: 'v' + i, original: i === 0 ? '' : 'Name' + i,
+      analyzed: i === 52,
+    }))
+    vi.mocked(api.get).mockResolvedValue({ rows, total: rows.length, translated: 0, analyzed: 1 })
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      const header = () => wrapper.get('thead .n-checkbox')
+      const selected = () => wrapper.get('.page-toolbar__actions').text()
+      const selectMenu = async (key: string) => {
+        wrapper.get('thead').getComponent(NDropdown).vm.$emit('select', key)
+        await flushPromises()
+      }
+      await wrapper.findAll('tbody .n-checkbox')[1].trigger('click')
+      expect(wrapper.get('thead').getComponent(NCheckbox).props('indeterminate')).toBe(true)
+      expect(selected()).toContain('已选 1 人（跨页）')
+      expect(wrapper.findAll('tbody button').some(b => b.text() === '翻译+分析')).toBe(false)
+      await header().trigger('click')
+      expect(selected()).toContain('已选 49 人（跨页）')
+      wrapper.getComponent({ name: 'Pager' }).vm.$emit('update:page', 2)
+      await nextTick()
+      await header().trigger('click')
+      expect(selected()).toContain('已选 52 人（跨页）')
+      await header().trigger('click')
+      expect(selected()).toContain('已选 49 人（跨页）')
+      wrapper.getComponent(NSelect).vm.$emit('update:value', 'unanalyzed')
+      await flushPromises()
+      expect(selected()).not.toContain('已选')
+      await selectMenu('filtered')
+      expect(selected()).toContain('已选 51 人（跨页）')
+      await wrapper.get('.list-search input').setValue('Name51')
+      expect(selected()).not.toContain('已选')
+      await selectMenu('filtered')
+      expect(selected()).toContain('已选 1 人（跨页）')
+      wrapper.get('.page-toolbar__actions').getComponent(NDropdown).vm.$emit('select', 'selected-analyze')
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledWith('/api/current/names/translate-all', {
+        mode: 'analyze', ids: [52], project: 'Demo',
+        expected_identities: { '52': { display_name: 'Name51', variable: 'v51' } },
+      })
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await nextTick()
+      expect(selected()).not.toContain('已选')
+      await selectMenu('page')
+      await selectMenu('clear')
+      expect(selected()).not.toContain('已选')
+    } finally { wrapper.unmount() }
+  })
+
+  it('勾选后只提交所选 ID，重复点击不重复提交', async () => {
+    const rows = [makeRow({ id: 11 }), makeRow({ id: 22, original: 'Bob' })]
+    vi.mocked(api.get).mockResolvedValue({ rows, total: 2, translated: 0, analyzed: 0 })
+    let finish!: () => void
+    vi.mocked(api.post).mockReturnValue(new Promise(resolve => { finish = () => resolve({ job_id: 'j' }) }))
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      await wrapper.findAll('tbody .n-checkbox')[1].trigger('click')
+      expect(wrapper.text()).toContain('翻译选中')
+      const menu = wrapper.findAllComponents({ name: 'Dropdown' })[0]
+      menu.vm.$emit('select', 'selected-both')
+      menu.vm.$emit('select', 'selected-both')
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledTimes(1)
+      expect(api.post).toHaveBeenCalledWith('/api/current/names/translate-all',
+        { mode: 'both', ids: [22], project: 'Demo', expected_identities: { '22': { display_name: 'Bob', variable: 'a' } } })
+      finish()
+      await flushPromises()
+    } finally { wrapper.unmount() }
+  })
+
+  it('恢复的人名任务部分失败时刷新，迟到的旧列表不能覆盖新结果', async () => {
+    let resolveOld!: (data: unknown) => void
+    vi.mocked(api.get).mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }))
+      .mockResolvedValue({ rows: [makeRow({ translated: '新译名', name_done: true })],
+        total: 1, translated: 1, analyzed: 0 })
+    const { wrapper } = mountNames()
+    try {
+      const jobs = useJobsStore()
+      vi.spyOn(jobs, '_connect').mockImplementation(() => {})
+      jobs.track('restored', { kind: 'names.translate-all.both', status: 'running' }, false)
+      await nextTick()
+      jobs.jobs.get('restored')!.status = 'failed'
+      await flushPromises()
+      resolveOld({ rows: [makeRow()], total: 1, translated: 0, analyzed: 0 })
+      await flushPromises()
+      expect(wrapper.text()).toContain('新译名')
+    } finally { wrapper.unmount() }
+  })
+
+  it('更新角色列表后清掉已换身份的选择，不允许过期菜单扩大为全部', async () => {
+    const data = (original: string) => ({ rows: [makeRow({ original })], total: 1, translated: 0, analyzed: 0 })
+    vi.mocked(api.get).mockResolvedValueOnce(data('Alice')).mockResolvedValueOnce({})
+      .mockResolvedValue(data('Bob'))
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      await wrapper.get('tbody .n-checkbox').trigger('click')
+      expect(wrapper.text()).toContain('翻译选中')
+      await wrapper.get('button[title="刷新"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('全部翻译+分析')
+      expect(mockMessage.warning).toHaveBeenCalled()
+      wrapper.findAllComponents({ name: 'Dropdown' })[0].vm.$emit('select', 'selected-name')
+      await flushPromises()
+      expect(api.post).not.toHaveBeenCalled()
+    } finally { wrapper.unmount() }
   })
 
   it('渲染各类角色标记（动态名、隐藏态、玩家可改名、策略、暂停、同名组、别名）并覆盖筛选状态', async () => {
@@ -256,8 +368,7 @@ describe('NamesPage', () => {
 
       // 行内菜单查看画像
       const dropdowns = wrapper.findAllComponents({ name: 'Dropdown' })
-      // dropdowns[0]=batch, dropdowns[1]=more, dropdowns[2]=row
-      dropdowns[2].vm.$emit('select', 'view')
+      wrapper.get('tbody').getComponent(NDropdown).vm.$emit('select', 'view')
       await flushPromises()
       expect(document.body.textContent).toContain('Mia - 人物特征')
       expect(document.body.textContent).toContain('开朗')
@@ -340,14 +451,16 @@ describe('NamesPage', () => {
       })
 
       // 选中两行 -> 转换旧版保留原名（预览 -> 确认应用）
-      const table = wrapper.findComponent({ name: 'DataTable' })
-      table.vm.$emit('update:checkedRowKeys', [1, 2])
+      await wrapper.get('thead .n-checkbox').trigger('click')
       await nextTick()
       expect(wrapper.text()).toContain('已选 2')
 
       await wrapper.findAll('button').find(b => b.text() === '转换旧版保留原名…')!.trigger('click')
       await flushPromises()
       expect(document.body.textContent).toContain('可关联 3 条，跳过 1 条无法确认的候选')
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await nextTick()
+      expect(wrapper.text()).toContain('已选 2 人（跨页）')
       expect(document.body.textContent).toContain('Bob → 鲍勃')
       expect(document.body.textContent).toContain('Hi Alice')
 
@@ -357,7 +470,7 @@ describe('NamesPage', () => {
       expect(toastOk).toHaveBeenCalledWith(mockMessage, '已关联 3 条译文')
 
       // 再次选中并点击批量开启保留原名（携带 expected_identities）
-      table.vm.$emit('update:checkedRowKeys', [1, 2])
+      await wrapper.get('thead .n-checkbox').trigger('click')
       await nextTick()
       await wrapper.findAll('button').find(b => b.text() === '开启保留原名')!.trigger('click')
       await flushPromises()
@@ -402,17 +515,17 @@ describe('NamesPage', () => {
 
       const dropdowns = wrapper.findAllComponents({ name: 'Dropdown' })
       // rename
-      dropdowns[2].vm.$emit('select', 'rename')
+      wrapper.get('tbody').getComponent(NDropdown).vm.$emit('select', 'rename')
       await flushPromises()
       expect(toastOk).toHaveBeenCalledWith(mockMessage, 'Zoe → 卓伊')
 
       // analyze
-      dropdowns[2].vm.$emit('select', 'analyze')
+      wrapper.get('tbody').getComponent(NDropdown).vm.$emit('select', 'analyze')
       await flushPromises()
       expect(toastOk).toHaveBeenCalledWith(mockMessage, 'Zoe 分析完成')
 
       // view profile error
-      dropdowns[2].vm.$emit('select', 'view')
+      wrapper.get('tbody').getComponent(NDropdown).vm.$emit('select', 'view')
       await flushPromises()
       expect(toastError).toHaveBeenCalledTimes(2)
 

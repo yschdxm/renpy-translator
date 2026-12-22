@@ -1207,6 +1207,22 @@ class ContentRepo:
         return [self._row_to_ui_dict(row) for row in rows]
 
     @_auto_reconnect
+    def get_selected_texts(self, content_type: str, ids: list[int]) -> list[dict]:
+        """只读所选 ID，按原文顺序返回现存条目。空列表不匹配任何行。"""
+        import json
+
+        if content_type == 'dialogue':
+            view, convert = 'rendered_dialogues', self._row_to_dialogue_dict
+        elif content_type == 'ui':
+            view, convert = 'rendered_ui_texts', self._row_to_ui_dict
+        else:
+            raise ValueError('未知内容类型')
+        rows = self._conn.execute(
+            f"SELECT * FROM {view} WHERE id IN (SELECT value FROM json_each(?)) "
+            "ORDER BY file_path, line_number, id", (json.dumps(ids),))
+        return [convert(row) for row in rows]
+
+    @_auto_reconnect
     def get_ids_filtered(self, content_type: str, filter_mode: str = 'all',
                          search: str = '', character: str = '') -> list:
         """按筛选条件取全量 id（多选「全选筛选结果」用，只取 id 很轻）"""

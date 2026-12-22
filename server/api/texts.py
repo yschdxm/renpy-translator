@@ -1,5 +1,5 @@
 """文本翻译 API：UI 字符串与对话（分页/编辑/单翻/批翻任务/上下文/风格指南/重建出处）"""
-from typing import Optional
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
@@ -165,6 +165,31 @@ async def translate_all(content_type: str,
                         state: AppState = Depends(require_project)):
     _check_ct(content_type)
     return await start_translate_all(state, content_type, req)
+
+
+class TranslateSelectedIn(BaseModel):
+    project: str = Field(min_length=1)
+    ids: list[Annotated[int, Field(strict=True, gt=0, le=2**63 - 1)]] = Field(
+        min_length=1, max_length=100000)
+
+
+@router.post('/texts/{content_type}/translate-selected')
+async def translate_selected(content_type: str, req: TranslateSelectedIn,
+                             state: AppState = Depends(require_project)) -> dict:
+    """仅为当前项目选中的未译条目创建任务。选区失效时拒绝整次提交。"""
+    _check_ct(content_type)
+    _service(state)
+    db = state.db
+    if req.project != state.current_project:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
+    rows = await state.db_call(db.get_selected_texts, content_type, req.ids)
+    if db is not state.db or len(rows) != len(req.ids):
+        raise ApiError(409, 'SCOPE_CHANGED', '选中条目已变化，请刷新后重新选择')
+    items = [row for row in rows if not row['is_translated'] and not (row['translated_text'] or '').strip()]
+    if not items:
+        return {'job_id': None, 'message': '选中项中没有待翻译的内容'}
+    label = f'翻译选中（{"对话" if content_type == "dialogue" else "字符串"}，{len(items)} 条）'
+    return await start_text_rows(state, content_type, items, label)
 
 
 class TranslatePageIn(BaseModel):

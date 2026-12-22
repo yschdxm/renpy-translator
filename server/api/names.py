@@ -2,7 +2,7 @@
 import asyncio
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 from typing import Literal
 
 from services.review_plan import ReviewIn, ReviewPageIn
@@ -60,9 +60,8 @@ async def list_names(state: AppState = Depends(require_project)):
             'identity_paused': cid in paused_group_ids,
         })
     counts = await state.db_call(state.db.get_char_dict_count)
-    profiles = await state.db_call(state.db.get_all_profiles)
     return {'rows': rows, 'total': counts['total'],
-            'translated': counts['translated'], 'analyzed': len(profiles)}
+            'translated': counts['translated'], 'analyzed': sum(r['analyzed'] for r in rows)}
 
 
 class UpdateNameIn(BaseModel):
@@ -231,21 +230,35 @@ async def translate_one(display_name: str, req: TranslateOneIn,
     # 服务实例随项目会话缓存复用：清掉上次批量任务的残留状态
     # （取消标记与指向已结束 job 的 hooks），理由见 begin_single()
     service.begin_single()
-    await service.translate_and_analyze(
-        display_name, variable=req.variable or None, mode=req.mode)
+    if not await service.translate_and_analyze(
+            display_name, variable=req.variable or None, mode=req.mode):
+        raise ApiError(422, 'INCOMPLETE_NAME', '角色处理未完成，请检查模型输出格式和上下文设置')
     c = await state.db_call(state.db.get_character_by_name, display_name)
     profile = await state.db_call(state.db.get_profile, display_name)
     return {'cn_name': (c['cn_name'] if c else '') or '', 'profile': profile}
 
 
 class TranslateAllIn(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
     mode: str = 'both'
+    ids: list[PositiveInt] | None = Field(default=None, min_length=1)
+    project: str | None = None
+    expected_identities: dict[str, dict[str, str]] | None = None
+
+    @model_validator(mode='after')
+    def validate_selection(self) -> 'TranslateAllIn':
+        # 只有省略选区才是旧版全量请求，显式 null 或空列表不能扩大范围。
+        if self.model_fields_set - {'mode'}:
+            if not self.ids or not self.project or len(set(self.ids)) != len(self.ids):
+                raise ValueError('请重新选择项目中的角色')
+        return self
 
 
 @router.post('/translate-all')
 async def translate_all(req: TranslateAllIn = TranslateAllIn(),
                         state: AppState = Depends(require_project)):
-    return await start_names_all(state, req.mode)
+    return await start_names_all(state, req.mode, ids=req.ids, project=req.project,
+                                 expected_identities=req.expected_identities)
 
 
 class KeepNamesIn(BaseModel):

@@ -1,11 +1,14 @@
-import { expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { h, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDataTable, NDialogProvider, NMessageProvider, NSwitch } from 'naive-ui'
+import { NDialogProvider, NMessageProvider, NSwitch } from 'naive-ui'
 import EmbeddedWorkspace from '../src/components/EmbeddedWorkspace.vue'
 import ReviewAI from '../src/components/ReviewAI.vue'
 import NameReviewDialog from '../src/components/NameReviewDialog.vue'
 import NamesPage from '../src/pages/NamesPage.vue'
+
+beforeEach(() => { setActivePinia(createPinia()) })
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }))
 const toastError = vi.hoisted(() => vi.fn())
@@ -58,15 +61,20 @@ it('原名开关按角色 ID 更新，中文名仍可见', async () => {
 
     // 批量选择含已消失的角色时不能仅提交剩余角色的快照。
     api.post.mockClear()
-    const table = wrapper.getComponent(NDataTable)
-    table.vm.$emit('update:checked-row-keys', [12, 99])
+    api.get.mockResolvedValue({
+      rows: [row, { ...row, id: 99, original: 'Bob', variable: 'b' }],
+      total: 2, translated: 1, analyzed: 0,
+    })
+    await wrapper.get('button[title="刷新"]').trigger('click')
     await flushPromises()
-    const toggle = wrapper.findAll('button').find(b => b.text() === '关闭保留原名')
-    expect(toggle).toBeDefined()
-    await toggle!.trigger('click')
+    await wrapper.get('thead .n-checkbox').trigger('click')
+    expect(wrapper.text()).toContain('已选 2 人')
+    api.get.mockResolvedValue({ rows: [row], total: 1, translated: 1, analyzed: 0 })
+    await wrapper.get('button[title="刷新"]').trigger('click')
     await flushPromises()
     expect(api.post).not.toHaveBeenCalled()
-    expect(table.props('checkedRowKeys')).toEqual([])
+    expect(wrapper.text()).not.toContain('关闭保留原名')
+    expect(wrapper.text()).not.toContain('已选 1 人')
   } finally {
     wrapper.unmount()
   }

@@ -101,6 +101,45 @@ async function checkDialogueEdit(page, theme) {
   await row.getByText(text, { exact: true }).waitFor()
 }
 
+async function checkTranslationSelection(page, path) {
+  const names = path === '/names'
+  const unit = names ? '人' : '条'
+  const selected = count => page.getByText(`已选 ${count} ${unit}（跨页）`, { exact: true })
+  const pager = page.locator('.page-shell__foot')
+  const first = page.locator('tbody .n-checkbox').first()
+  await first.click()
+  await selected(1).waitFor()
+  await pager.getByText('2', { exact: true }).first().click()
+  await page.locator('tbody .n-data-table-tr').nth(15).waitFor({ state: 'detached' })
+  await first.click()
+  await selected(2).waitFor()
+  if (names) {
+    await page.getByRole('button', { name: '翻译选中（2）' }).hover()
+    for (const label of ['翻译并分析选中角色', '仅翻译选中人名', '仅分析选中角色']) {
+      await page.getByText(label, { exact: true }).waitFor()
+    }
+  } else {
+    await page.getByRole('button', { name: '翻译选中（2）' }).click()
+    const confirm = page.locator('.n-dialog').filter({ hasText: '保留已有译文' })
+    await confirm.getByRole('button', { name: '开始翻译' }).waitFor()
+    await confirm.getByRole('button', { name: '取消' }).click()
+    await confirm.waitFor({ state: 'hidden' })
+    await selected(2).waitFor()
+  }
+  const cancel = page.getByRole('button', { name: '取消选择（Esc）' })
+  await cancel.click()
+  await page.locator('thead .n-checkbox').first().click()
+  await selected(15).waitFor()
+  await page.getByTitle('全选筛选结果 / 清除').hover()
+  await page.getByText('全选筛选结果', { exact: true }).click()
+  await selected(65).waitFor()
+  await page.locator('thead .n-checkbox').first().click()
+  await selected(50).waitFor()
+  await page.keyboard.press('Escape')
+  await cancel.waitFor({ state: 'hidden' })
+  if (names) await page.getByRole('button', { name: '全部翻译+分析' }).waitFor()
+}
+
 async function checkCacheSetting(page) {
   await page.goto(base + '/settings', { waitUntil: 'domcontentloaded' })
   const card = page.locator('.n-card').filter({ hasText: 'cache-fixture' })
@@ -213,6 +252,7 @@ for (const { theme, vp } of scenarios) {
       }
       if (args.includes('--fixture') && vp.width === 1280) {
         if (path === '/dialogue') await checkDialogueEdit(page, theme)
+        if (path !== '/glossary') await checkTranslationSelection(page, path)
         const empty = { '/strings': '暂无文本', '/dialogue': '暂无文本', '/names': '暂无人名', '/glossary': '暂无术语' }
         const search = page.locator('.list-search input')
         await search.fill('rt-missing-fixture')

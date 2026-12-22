@@ -256,6 +256,25 @@ class CharacterRepo:
         return self._row_to_character_dict(row) if row else None
 
     @_auto_reconnect
+    def save_character_result(self, original: dict, cn_name: str, profile: dict | None) -> bool:
+        """按任务快照补空缺。原角色已变更时放弃，模型执行期间写入的人工结果优先。"""
+        with self._transaction() as conn:
+            saved = conn.execute("""
+                UPDATE characters SET
+                    cn_name=CASE WHEN keep_original=0 AND trim(coalesce(cn_name, ''))='' AND ?!=''
+                                 THEN ? ELSE cn_name END,
+                    profile_json=CASE WHEN coalesce(profile_json,'')='' THEN ? ELSE profile_json END
+                WHERE id=? AND variable=? AND display_name=? AND is_placeholder=0
+                RETURNING cn_name, keep_original, profile_json
+            """, (cn_name, cn_name, json.dumps(profile, ensure_ascii=False) if profile else '',
+                  original['id'], original['variable'], original['display_name'])).fetchone()
+        if not saved:
+            return False
+        action = original['resume_action']
+        return (action == 'analyze' or bool((saved['cn_name'] or '').strip() or saved['keep_original'])) and (
+            action == 'name' or bool(saved['profile_json']))
+
+    @_auto_reconnect
     def update_cn_names_batch(self, updates: list[tuple[int, str]]):
         """批量按 id 更新译名（翻译文本导入用）"""
         with self._transaction():

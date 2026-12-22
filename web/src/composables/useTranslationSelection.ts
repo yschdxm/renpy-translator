@@ -1,0 +1,102 @@
+import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
+import { NButton, NCheckbox, NDropdown, useMessage } from 'naive-ui'
+import type { DataTableColumns, DropdownOption } from 'naive-ui'
+import { ChevronDownOutline } from '@vicons/ionicons5'
+import { renderIcon } from '../components/icons'
+import { toastError, toastOk } from '../api/client'
+
+/** 翻页只改变可见范围。筛选、手选和离开页面都会使在途的全选请求失效。 */
+export function useTranslationSelection<Row extends { id: number }>(options: {
+  pageRows: () => Row[]
+  filteredIds: () => number[] | Promise<number[]>
+  selectable?: (row: Row) => boolean
+  escapeBlocked: () => boolean
+  unit: '条' | '人'
+}) {
+  const message = useMessage()
+  const selectedIds = ref<number[]>([])
+  const selected = computed(() => new Set(selectedIds.value))
+  const selectable = options.selectable ?? (() => true)
+  const pageIds = computed(() => options.pageRows().filter(selectable).map(row => row.id))
+  const checked = computed(() => pageIds.value.length > 0 && pageIds.value.every(id => selected.value.has(id)))
+  const partial = computed(() => !checked.value && pageIds.value.some(id => selected.value.has(id)))
+  let version = 0
+
+  function beginSelection() {
+    const current = ++version
+    return () => current === version
+  }
+
+  function toggle(ids: number[], value: boolean) {
+    version++
+    const next = new Set(selectedIds.value)
+    for (const id of ids) {
+      if (value) next.add(id)
+      else next.delete(id)
+    }
+    selectedIds.value = [...next]
+  }
+
+  function resetSelection() {
+    version++
+    selectedIds.value = []
+  }
+
+  async function selectFiltered() {
+    const current = beginSelection()
+    try {
+      const ids = await options.filteredIds()
+      if (!current()) return
+      selectedIds.value = ids
+      toastOk(message, `已选中 ${ids.length} ${options.unit}（全部筛选结果，含未显示页）`)
+    } catch (error) {
+      if (current()) toastError(message, error)
+    }
+  }
+
+  const menu = computed<DropdownOption[]>(() => [
+    { key: 'page', label: checked.value ? '取消本页选择' : '本页全选', disabled: !pageIds.value.length },
+    { key: 'filtered', label: '全选筛选结果' },
+    { key: 'divider', type: 'divider' },
+    { key: 'clear', label: '清除选择' },
+  ])
+  function onSelect(key: string) {
+    if (key === 'page') toggle(pageIds.value, !checked.value)
+    else if (key === 'filtered') void selectFiltered()
+    else if (key === 'clear') resetSelection()
+  }
+
+  const selectionColumn: DataTableColumns<Row>[number] = {
+    key: '_sel', width: 56, align: 'center',
+    title: () => h('span', { style: 'display: inline-flex; align-items: center; gap: 2px' }, [
+      h(NCheckbox, {
+        checked: checked.value, indeterminate: partial.value, disabled: !pageIds.value.length,
+        'aria-label': checked.value ? '取消本页选择' : '本页全选',
+        'onUpdate:checked': (value: boolean) => toggle(pageIds.value, value),
+      }),
+      h(NDropdown, { options: menu.value, onSelect }, () => h(NButton, {
+        size: 'tiny', quaternary: true, style: 'padding: 0 2px',
+        renderIcon: renderIcon(ChevronDownOutline), title: '全选筛选结果 / 清除',
+      })),
+    ]),
+    render: row => h(NCheckbox, {
+      checked: selected.value.has(row.id), disabled: !selectable(row),
+      'aria-label': `选择第 ${row.id} 项`,
+      'onUpdate:checked': (value: boolean) => toggle([row.id], value),
+    }),
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key === 'Escape' && !event.defaultPrevented && !options.escapeBlocked()) resetSelection()
+  }
+  function activate() { window.addEventListener('keydown', onKeydown) }
+  function deactivate() {
+    version++
+    window.removeEventListener('keydown', onKeydown)
+  }
+  onMounted(activate)
+  onActivated(activate)
+  onDeactivated(deactivate)
+  onUnmounted(deactivate)
+  return { selectedIds, selectionColumn, resetSelection, beginSelection }
+}

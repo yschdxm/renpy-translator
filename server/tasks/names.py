@@ -18,20 +18,38 @@ async def _max_context_tokens(state: AppState) -> int:
 _MODES = {'name', 'analyze', 'both'}
 
 
-async def start_names_all(rt, mode: str, *, rows=None):
+async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = None,
+                          project: str | None = None,
+                          expected_identities: dict[str, dict[str, str]] | None = None) -> dict:
     """启动人名批量任务（rt 可为 AppState 或项目运行时）"""
     if mode not in _MODES:
         raise ApiError(400, 'BAD_MODE', f'不支持的操作模式：{mode}')
+    db = rt.db
+    initial_project = rt.current_project
+    selected = ids is not None or rows is not None
+    if ids is not None and (not ids or project != initial_project):
+        raise ApiError(409, 'SCOPE_CHANGED', '项目或选区已变化，请重新选择')
     if hasattr(rt, 'require_model_ready'):
         await rt.run_sync(rt.require_model_ready)
 
     from ..jobs.scope import capture, remaining
-    db = rt.db
-    if rows is None:
-        rows = await rt.db_call(db.get_characters)
-    scope = await rt.db_call(capture, db, rt.current_project, 'names', rows, mode)
     if rt.db is not db:
         raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
+    if rows is None:
+        rows = await rt.db_call(db.get_characters)
+        if ids is not None:
+            requested = set(ids)
+            rows = [r for r in rows if r['id'] in requested and not r['is_placeholder']]
+            snapshots = {str(r['id']): {'display_name': r['display_name'] or '',
+                                        'variable': r['variable'] or ''} for r in rows}
+            if len(rows) != len(ids) or snapshots != expected_identities:
+                raise ApiError(409, 'SCOPE_CHANGED', '角色已变化，请刷新后重新选择')
+    scope = await rt.db_call(capture, db, initial_project, 'names', rows, mode)
+    if rt.db is not db or rt.current_project != initial_project:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
+
+    if not scope['entries']:
+        return {'job_id': None, 'message': '范围内没有待处理的角色'}
 
     from .texts import _freeze_job_context
     from services.name_translation import NameTranslationService
@@ -53,13 +71,12 @@ async def start_names_all(rt, mode: str, *, rows=None):
 
     async def execute(job, service):
         pending = await rt.db_call(remaining, db, rt.current_project, scope)
-        todo = [(r['display_name'], r.get('variable') or None, r['resume_action']) for r in pending]
         service.on_progress = lambda i, total, text: job.emit_progress(
             i / max(total, 1), text)
         service.on_row_busy = lambda n: job.emit_log(f'开始: {n}')
         # 取消传播：轮询 job.cancel_event → service.stop()（服务内部
         # 分批循环会检查 _cancel；批量任务体内不能随意 raise，会被吞）
-        task = asyncio.create_task(service.translate_all(mode=mode, todo=todo))
+        task = asyncio.create_task(service.translate_all(mode=mode, todo=pending))
         while not task.done():
             if job.cancel_event.is_set():
                 service.stop()
@@ -67,12 +84,16 @@ async def start_names_all(rt, mode: str, *, rows=None):
         result = await task
         job.check_cancelled()
         if result['completed'] < result['total']:
-            raise RuntimeError(f"仍有 {result['total'] - result['completed']} 个角色未完成，可重试原任务")
+            raise RuntimeError(
+                f"已完成 {result['completed']}/{result['total']}，仍有 {result['total'] - result['completed']} 个角色未完成。"
+                "已保留有效结果，请检查模型输出格式和上下文设置，再重试原任务。")
         job.emit_progress(1.0, '完成')
         return result
 
     title = {'both': '全部翻译+分析（人名）', 'name': '全部翻译（人名）',
              'analyze': '全部分析（角色）'}[mode]
+    if selected:
+        title = title.replace('全部', '选中') + f" · {len(scope['entries'])} 人"
     try:
         job = rt.jobs.create(f'names.translate-all.{mode}', title, {
             '_scope': scope, '_claim': (rt.current_project, 'names', list(scope['entries']))}, body,

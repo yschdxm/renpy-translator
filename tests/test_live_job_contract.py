@@ -107,6 +107,40 @@ async def test_cancel_and_answer_same_turn_no_double_completion(tmp_path):
         assert len([e for e in await replay(client, task.id) if 'status' in e]) == 1
 
 
+@pytest.mark.parametrize('kind, prefix', [('ui', 'Harbor'), ('dialogue', 'Welcome')])
+async def test_translate_selected_only_untranslated_across_pages(tmp_path, monkeypatch, kind, prefix):
+    async with running(tmp_path) as (client, state):
+        base = f'current/texts/{kind}/'
+        path = base + 'translate-selected'
+        body = {'project': 'sample', 'ids': [61, 2, 4]}
+        for ids in ([], None, [0], [True], ['1']):
+            assert (await client.post(path, json=dict(body, ids=ids))).status_code == 422
+        conflict(await client.post(path, json=body), 'NO_TRANSLATOR')
+        config = dict(name='offline', provider='custom', api_base='http://127.0.0.1:1/v1',
+                      api_key='fixture-only', model='mock', max_context=32768, max_tokens=4096)
+        (await client.post('configs', json=config)).raise_for_status()
+        (await client.post('configs/offline/activate', json={})).raise_for_status()
+        sent = []
+
+        def translate(self, items, **kwargs):
+            sent.extend(item['original_text'] for item in items)
+            return {i: '已翻译' for i in range(len(items))}, [], {}, {}
+
+        monkeypatch.setattr(type(state.translation_service.translator), 'translate_batch', translate)
+        conflict(await client.post(path, json=dict(body, project='other')), 'SCOPE_CHANGED')
+        conflict(await client.post(path, json=dict(body, ids=[1, 9999])), 'SCOPE_CHANGED')
+        (await client.patch(base + '2', json={'translated_text': '人工'})).raise_for_status()
+        job = (await client.post(path, json=body)).raise_for_status().json()['job_id']
+        result = await wait_job(client, job, 'succeeded', 'failed')
+        assert result['status'] == 'succeeded' and result['result']['translated'] == 2
+        assert '翻译选中' in result['label']
+        assert (await client.post(path, json=body)).raise_for_status().json()['job_id'] is None
+        assert sent == [f'{prefix} 4', f'{prefix} 61']
+        rows = (await client.get(base[:-1] + '?size=100')).json()['rows']
+        assert {r['id']: r['translated_text'] for r in rows if r['translated_text']} == {
+            2: '人工', 4: '已翻译', 61: '已翻译'}
+
+
 async def test_resume_interrupted_only_requests_unfinished_original_ids(tmp_path):
     async with running(tmp_path) as (client, state):
         db = state.db

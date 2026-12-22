@@ -51,7 +51,8 @@ async def test_name_job_keeps_initial_config(sample_project, monkeypatch):
     async def translate(service, *, mode, todo):
         assert service.translator is frozen
         assert service.max_context_tokens == 16384
-        assert todo == [('Anna', 'a', 'analyze')]
+        assert [(r['id'], r['display_name'], r['variable'], r['resume_action'])
+                for r in todo] == [(1, 'Anna', 'a', 'analyze')]
         return dict(completed=1, total=1)
 
     monkeypatch.setattr(NameTranslationService, 'translate_all', translate)
