@@ -190,6 +190,17 @@ async function checkPrompts(page, theme) {
   await search.fill('protected.translation')
   await page.locator('.prompts-item').filter({ hasText: '批翻译提交工具' }).click()
   if (await editor.isEditable() || await button('保存（全局）').isEnabled()) throw new Error('只读保护失效')
+  await search.fill('name_advice.batch')
+  await page.locator('.prompts-item').filter({ hasText: '人名与疑似新名建议' }).click()
+  const highlights = page.locator('.prompt-hl__body .hl-anchor')
+  await highlights.first().waitFor()
+  if (await highlights.evaluateAll(nodes => nodes.some(node =>
+    node.textContent === 'action' && node.previousSibling?.textContent?.endsWith('allowed_')))) {
+    throw new Error('部分字段被错误高亮')
+  }
+  await search.fill('retry.must_fix')
+  await page.locator('.prompts-item').filter({ hasText: '标记校验重试' }).click()
+  if (!(await editor.inputValue()).startsWith('【必须修正】')) throw new Error('纠正指令首行留白')
   await search.fill('name_review.positions')
   await page.locator('.prompts-item').filter({ hasText: '逐处位置指令' }).click()
   if (await editor.isEditable()) throw new Error('协议编辑未锁定')

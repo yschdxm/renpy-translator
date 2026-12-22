@@ -158,10 +158,12 @@ export function validatePromptDraft(p: PromptItem, text: string): PromptWarning[
       issues.push({ kind: 'required', message: `缺少必填项：${req}` })
     }
   }
+  const found = new Set(tokenizePromptHighlight(text, p.placeholders, required, p.contract_anchors)
+    .filter(seg => seg.type === 'anchor').map(seg => seg.text))
   for (const anchor of p.contract_anchors) {
     const injected = Object.entries(p.value_titles ?? {}).some(([token, title]) =>
       title.includes(anchor) && (text.includes(`[[${token}]]`) || text.includes(`[[?${token}]]`)))
-    if (!injected && !text.includes(anchor)) {
+    if (!injected && !found.has(anchor)) {
       issues.push({ kind: 'anchor', message: `缺少固定标记：${anchor}` })
     }
   }
@@ -211,7 +213,12 @@ export function tokenizePromptHighlight(
     let pos = 0
     while (pos < line.length) {
       // 检查固定标记（锚点）
-      const matchedAnchor = anchors.find(a => line.startsWith(a, pos))
+      const matchedAnchor = anchors.find(a => {
+        if (!line.startsWith(a, pos)) return false
+        if (!/^[\x00-\x7F]+$/.test(a)) return true
+        return !/[a-zA-Z0-9_]/.test(line[pos - 1] ?? '')
+          && !/[a-zA-Z0-9_]/.test(line[pos + a.length] ?? '')
+      })
       if (matchedAnchor) {
         segments.push({
           type: 'anchor',
@@ -236,13 +243,15 @@ export function tokenizePromptHighlight(
         const inner = line.slice(pos + 2, end)
         const isOpt = inner.startsWith('?')
         const tok = isOpt ? inner.slice(1) : inner
-        if (reqSet.has(raw) || reqSet.has(tok)) {
+        if (!/^[a-z0-9_]+$/.test(tok)) {
+          segments.push({ type: 'error', text: raw, title: '占位符格式错误' })
+        } else if (reqSet.has(raw) || reqSet.has(tok)) {
           segments.push({
             type: 'required-token',
             text: raw,
             title: `必填变量：${descMap.get(tok) ?? tok}`,
           })
-        } else if (known.size && !known.has(tok)) {
+        } else if (!known.has(tok)) {
           segments.push({
             type: 'unknown-token',
             text: raw,
@@ -269,7 +278,7 @@ export function tokenizePromptHighlight(
       const nextBracket = line.indexOf('[[', pos)
       if (nextBracket >= 0 && nextBracket < next) next = nextBracket
       for (const a of anchors) {
-        const idx = line.indexOf(a, pos)
+        const idx = line.indexOf(a, pos + 1)
         if (idx >= 0 && idx < next) next = idx
       }
       segments.push({ type: 'text', text: line.slice(pos, next) })

@@ -160,3 +160,16 @@ it('超长导入文件的整段对比保留全部行和行号', () => {
   expect(result.removed).toBe(1001)
   expect(result.lines[1001]).toEqual({ type: 'add', text: '译文', newLine: 1 })
 })
+
+it('仅标出完整协议字段，保留原文并忽略变量内部与注释中的同名片段', () => {
+  const anchors = ['links', 'action', 'id', 'translations', 'submit_translations']
+  const text = '# action\nfixed_links allowed_actions identity [[id]] 提交submit_translations，"links"：action / id'
+  const parts = tokenizePromptHighlight(text, [], [], anchors)
+  expect(parts.map(p => p.text).join('')).toBe(text)
+  expect(parts.filter(p => p.type === 'anchor').map(p => p.text))
+    .toEqual(['submit_translations', 'links', 'action', 'id'])
+  expect(parts.find(p => p.text === '[[id]]')?.type).toBe('unknown-token')
+  const warnings = validatePromptDraft({ ...basePrompt, contract_anchors: anchors },
+    '# action\nfixed_links allowed_actions identity [[id]] submit_translations')
+  expect(warnings.filter(w => w.kind === 'anchor')).toHaveLength(4)
+})

@@ -71,9 +71,9 @@ def model_cache_id(translator) -> str:
 
 
 def refine_messages(items, anchored):
-    system = (prompt_store.render('screener.refine_system')
-              + (prompt_store.render('screener.anchor_section')
-                 if anchored else ''))
+    system = prompt_store.render('screener.refine_system')
+    if anchored:
+        system = prompt_store.append_fragment(system, 'screener.anchor_section')
     user_payload = '本批候选（JSON 数组）：\n' + json.dumps(items, ensure_ascii=False)
     return [
         {"role": "system", "content": system},

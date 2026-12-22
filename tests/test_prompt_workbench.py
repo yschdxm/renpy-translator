@@ -146,3 +146,17 @@ def test_preview_matches_real_builder_and_stops_at_first_difference():
     long = preview_request('name.system', '[[glossary_text]]' + '固定文本' * 50)
     assert long['input_tokens'] > short['input_tokens']
     assert long['prefix_tokens'] == short['prefix_tokens']
+
+
+def test_complete_anchor_names_and_clean_fragment_defaults():
+    for pid, anchor, longer in [('name_advice.batch', 'action', 'allowed_actions'),
+                                ('name_review.initial', 'links', 'fixed_links'),
+                                ('dialogue.batch_user', 'translations', 'submit_translations')]:
+        warnings = ps.warnings_for(pid, f'# {anchor}\n{longer} [[{anchor}]]')
+        assert any(w['kind'] == 'missing_anchor' and f'「{anchor}」' in w['message'] for w in warnings)
+    assert all(not d.default_text.startswith('\n') for d in ps.REGISTRY.values())
+    from prompt_preview import preview_request
+    for pid, role in [('retry.must_fix', 1), ('screener.anchor_section', 0)]:
+        for draft in ('单独片段', '\n\n单独片段'):
+            msg = preview_request(pid, draft)['messages'][role]['content']
+            assert msg.endswith('\n\n单独片段') and not msg.endswith('\n\n\n单独片段')

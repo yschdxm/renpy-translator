@@ -226,9 +226,8 @@ class AITranslator:
             raw = self._call_api(
                 messages=[
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt +
-                     prompt_store.render(
-                         'retry.must_fix', problems='；'.join(probs))},
+                    {"role": "user", "content": prompt_store.append_fragment(
+                         user_prompt, 'retry.must_fix', problems='；'.join(probs))},
                 ],
                 temperature=_MARKUP_FIX_TEMPERATURE,
                 max_tokens=self.config.max_tokens,
@@ -366,9 +365,8 @@ class AITranslator:
             raw = self._call_api(
                 messages=[
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt +
-                     prompt_store.render(
-                         'retry.must_fix', problems='；'.join(probs))},
+                    {"role": "user", "content": prompt_store.append_fragment(
+                         user_prompt, 'retry.must_fix', problems='；'.join(probs))},
                 ],
                 temperature=_MARKUP_FIX_TEMPERATURE,
                 max_tokens=self.config.max_tokens,

@@ -19,7 +19,7 @@ const segments = computed(() =>
 const requiredStatus = computed(() =>
   props.required.map(token => ({
     token,
-    present: props.text.includes(token),
+    present: segments.value.some(seg => seg.type === 'required-token' && seg.text === token),
   })),
 )
 </script>

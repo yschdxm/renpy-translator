@@ -350,6 +350,14 @@ def render(pid: str, *, omit_terms=False, **values) -> str:
     return render_text(text, values)
 
 
+def append_fragment(base, pid, **values):
+    """分段属于组装规则。旧覆盖已显式指定换行时尊重原样。"""
+    fragment = render(pid, **values)
+    if not fragment or not base or fragment.startswith(('\n', '\r')):
+        return base + fragment
+    return base + '\n\n' + fragment
+
+
 def render_text(template: str, values: dict) -> str:
     # 0) 注释行剔除（# 开头、## 除外）
     lines = [l for l in template.split('\n') if not _is_comment(l)]
@@ -432,8 +440,12 @@ def warnings_for(pid: str, text: str) -> list:
             warns.append({'kind': 'missing_placeholder',
                           'message': f'缺少占位符 [[{token}]]（{desc}），'
                                      '该内容将不会注入'})
+    literal = re.sub(r'\[\[[^\]\n]*\]\]', ' ', body)
     for anchor in d.contract_anchors:
-        if anchor not in body and not any(
+        pattern = re.escape(anchor)
+        if anchor.isascii():
+            pattern = r'(?<![a-zA-Z0-9_])' + pattern + r'(?![a-zA-Z0-9_])'
+        if not re.search(pattern, literal) and not any(
                 anchor in title and (f'[[{host}]]' in body or f'[[?{host}]]' in body)
                 for host, title in d.value_titles.items()):
             warns.append({'kind': 'missing_anchor',

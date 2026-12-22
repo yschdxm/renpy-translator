@@ -98,7 +98,7 @@ def _sample(pid, other=False):
             return build.batch_messages(system, user, 'dialogue', '现代口语'), translation_tools()
         user = build.build_user_prompt(line, name, before, [dict(original_text='Go!')])
         if pid == 'retry.must_fix':
-            user += store.render(pid, problems='缺少 [player]')
+            user = store.append_fragment(user, pid, problems='缺少 [player]')
         return _pair(system, user), []
     if pid.startswith('screener.') and not pid.startswith('screener.coarse'):
         return _refine(pid, line)

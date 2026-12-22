@@ -160,7 +160,9 @@ def test_golden_screener_coarse():
 def test_golden_screener_refine():
     from prompt_store import render
     _golden('screener_refine_system', render('screener.refine_system'))
-    _golden('screener_anchor_section', render('screener.anchor_section'))
+    from ai_screener import refine_messages
+    base = refine_messages([], False)[0]['content']
+    _golden('screener_anchor_section', refine_messages([], True)[0]['content'][len(base):])
 
 
 # ---- relation_graph / scene_summarizer / export_healer ----
@@ -194,13 +196,13 @@ def test_golden_export_fix():
 
 # ---- translator 内联重试 hint（拼接文案契约） ----
 
-RETRY_MUST_FIX = '\n\n【必须修正】上一版译文未通过校验：'
 RETRY_BATCH_HINT = '上一版译文未通过校验，必须修正：'
 
 
 def test_golden_retry_hints():
     """重试 hint 是拼接字面量，钉住模板段文案（Step 3 抽模板后不得变）"""
-    _golden('retry_must_fix', RETRY_MUST_FIX + '占位符不一致')
+    from prompt_store import append_fragment
+    _golden('retry_must_fix', append_fragment('原文', 'retry.must_fix', problems='占位符不一致')[2:])
     _golden('retry_batch_hint', RETRY_BATCH_HINT + '占位符不一致')
     # 模板段文案锚点：默认模板须含同款文案（token 可变，句式不变）
     from prompt_store import REGISTRY

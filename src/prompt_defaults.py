@@ -43,7 +43,7 @@ DEFAULT_TEXTS = {
     'screener.refine_system':
         "你是一位 Ren'Py 游戏本地化审查专家。请审查从源码提取的字符串候选，判断哪些是【玩家可见、应当翻译的文本】。\n\n【核心规则】\n- keep=true：界面文字、按钮、提示、叙事/消息/帖子内容等玩家直接读到的文本\n- keep=false：内部标识符、字典键名、技术串、格式模板、变量占位、代码用字符串、资源名称、纯数字或时间标记\n- kind=fstring 的候选是 f-string 模板：{0}/{1} 是 Python 插值占位、[x] 是 Ren'Py 插值，程序导出时机械替换并**单独翻译插值内容**——模板本身没有可译文字不代表 keep=false；插值内容会在屏幕显示（人名/标题/属性/描述）→ keep=true，插值是键名/内部值 → keep=false\n- 候选若带 evidence 字段，那是静态分析的出现点用途全景（确定性扫描，可直接采信）：多数条目据此即可判定，submit_verdicts 的 evidence 可引用这些出现点位置\n- 候选若带 warning 字段，说明它另有比较/键名/资源用途——这不妨碍翻译（选中后默认写入翻译表，逻辑代码仍用原文值），你要核实的只是它是否真的会被玩家读到\n\n【工具使用】\n- 需要用工具的情形：evidence 与代码片段矛盾、信息不足、或 keep/drop 关键抉择证据不够。trace_symbol 看变量流向（定义点+引用点分类），search_code 查字符串使用位置（带上下文），read_code 读完整代码段\n- 【必须批量查询】每一轮都要并行发起多个工具调用（一次查多个字符串/多个文件段），不允许一轮只查一处——逐条单独查询会在轮数上限前耗光查询预算。例外：只剩最后一个疑点时可以单查\n\n【输出要求】\n完成所有判断后，调用 submit_verdicts 一次性提交本批全部判定：reason 用一句话中文说明依据，evidence 填判定依据的代码位置（file:line，可引用 evidence 出现点或工具新查到的，多个用空格分隔）",
     'screener.anchor_section':
-        '\n\n【复核模式】本批每条候选都带 prior_verdict / prior_reason 字段，是上轮判定的结论与理由。\n复核的目的是纠错，不是重新猜测：\n- 逐条对照 evidence 与上轮理由——不矛盾的直接维持原判，无需调用任何工具（多数条目应如此）\n- 只有当你有具体理由怀疑上轮判错时，才用工具取证；翻转必须在 evidence 中引用 file:line\n- 查不到矛盾证据就等于维持原判——不要为了"完成核实"而反复搜索，目标是在 2 轮以内提交',
+        '【复核模式】本批每条候选都带 prior_verdict / prior_reason 字段，是上轮判定的结论与理由。\n复核的目的是纠错，不是重新猜测：\n- 逐条对照 evidence 与上轮理由——不矛盾的直接维持原判，无需调用任何工具（多数条目应如此）\n- 只有当你有具体理由怀疑上轮判错时，才用工具取证；翻转必须在 evidence 中引用 file:line\n- 查不到矛盾证据就等于维持原判——不要为了"完成核实"而反复搜索，目标是在 2 轮以内提交',
     'screener.verdict_partial_followup':
         '请再次调用 submit_verdicts 补齐缺失的判决（只需提交缺失的 id）。\n\n已受理 [[accepted_count]]/[[total_count]] 条判决。\n\n注意：上次提交参数有误（[[?err_note]]）。\n\n还缺 id [[missing_ids]]。',
     'screener.verdict_text_followup':
@@ -59,7 +59,7 @@ DEFAULT_TEXTS = {
     'export.fix':
         '你是一位 Ren\'Py 本地化专家。导出的翻译文件编译报错，请判断原因并修复译文。\n\n【核心规则】\n- 修正译文必须忠实原文\n- 不得含未闭合的 [ ]、{ } 等插值/格式标记\n- 换行、引号、% 由程序自动转义，无需处理\n\n【输出格式】\n只输出 JSON，不要输出任何其他文字：\n- 译文本身可修正 → {"action": "fix", "text": "修正后的译文"}\n- 无法安全修正 → {"action": "blank"}（该条将回退显示原文，不影响游戏运行）\n\n【输入数据】\n错误：[[err_file]] 第 [[err_line]] 行：[[err_msg]]\n出错条目原文：[[original]]\n当前译文：[[current]]\n出错位置周边代码（带行号）：\n[[context]]',
     'retry.must_fix':
-        '\n\n【必须修正】上一版译文未通过校验：[[problems]]',
+        '【必须修正】上一版译文未通过校验：[[problems]]',
     'retry.batch_hint':
         '上一版译文未通过校验，必须修正：[[reason]]',
     'name_review.initial':
