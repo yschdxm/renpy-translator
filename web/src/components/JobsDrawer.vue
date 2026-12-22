@@ -125,7 +125,7 @@ async function reissue(r: Row) {
   const fn = jobReissue(r.kind || '', api.post, r)
   if (!fn) return
   try {
-    const data = await fn() as { job_id: string | null; message?: string }
+    const data = await jobsStore.prepare(fn) as { job_id: string | null; message?: string }
     if (!data?.job_id) {
       message.info(data?.message || '没有需要处理的内容')
     } else {

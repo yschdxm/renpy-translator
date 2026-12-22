@@ -89,9 +89,9 @@ watch(engineRender, (v) => {
 
 async function build() {
   try {
-    const d = await api.post<{ job_id: string }>(
+    const d = await jobsStore.prepare(() => api.post<{ job_id: string }>(
       '/api/current/graph/relations/build',
-      { engine_render: engineRender.value })
+      { engine_render: engineRender.value }))
     jobsStore.track(d.job_id)
   } catch (e) {
     toastError(message, e)

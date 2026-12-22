@@ -80,8 +80,8 @@ async function load() {
 
 async function startExport() {
   try {
-    const data = await api.post<{ job_id: string }>('/api/current/export/game',
-      { shell: withShell.value, language_switch: languageSwitch.value })
+    const data = await jobsStore.prepare(() => api.post<{ job_id: string }>('/api/current/export/game',
+      { shell: withShell.value, language_switch: languageSwitch.value }))
     jobsStore.track(data.job_id)
   } catch (e) {
     toastError(message, e)

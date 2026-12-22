@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
 import { NConfigProvider, NModal, NSelect, zhCN } from 'naive-ui'
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -47,6 +48,7 @@ describe('scheduledKinds', () => {
 
 describe('SchedulePage', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     vi.clearAllMocks()
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-22T10:00:00'))

@@ -115,18 +115,19 @@ async function submitCreate() {
   try {
     let jobId: string
     if (createMethod.value === 'archive' && original.value) {
-      const data = await api.post<{job_id:string}>('/api/projects/create', {
-        name:createName.value, backup_id:original.value.id,
-      })
+      const backupId = original.value.id
+      const data = await jobsStore.prepare(() => api.post<{job_id:string}>('/api/projects/create', {
+        name:createName.value, backup_id:backupId,
+      }))
       jobId = data.job_id
     } else if (createMethod.value === 'path') {
       if (!createDir.value.trim()) {
         message.warning('请填写游戏目录')
         return
       }
-      const data = await api.post<{ job_id: string }>('/api/projects/create', {
+      const data = await jobsStore.prepare(() => api.post<{ job_id: string }>('/api/projects/create', {
         name: createName.value, game_dir: createDir.value, backup: backup.value, version:versionLabel.value,
-      })
+      }))
       jobId = data.job_id
     } else {
       if (!createZip.value) {
@@ -219,8 +220,9 @@ async function submitUpdate() {
     let jobId: string
     const encName = encodeURIComponent(updateName.value)
     if (updateMethod.value === 'archive' && original.value) {
-      const data = await api.post<{job_id:string}>(
-        `/api/projects/${encName}/update`, {backup_id: original.value.id})
+      const backupId = original.value.id
+      const data = await jobsStore.prepare(() => api.post<{job_id:string}>(
+        `/api/projects/${encName}/update`, {backup_id: backupId}))
       jobId = data.job_id
     } else if (updateMethod.value === 'path') {
       if (!updateDir.value.trim()) {
@@ -228,8 +230,8 @@ async function submitUpdate() {
           ? '请选择原始游戏目录' : '请填写新版本游戏目录')
         return
       }
-      const data = await api.post<{ job_id: string }>(
-        `/api/projects/${encName}/update`, { game_dir: updateDir.value, backup: backup.value, version:versionLabel.value })
+      const data = await jobsStore.prepare(() => api.post<{ job_id: string }>(
+        `/api/projects/${encName}/update`, { game_dir: updateDir.value, backup: backup.value, version:versionLabel.value }))
       jobId = data.job_id
     } else {
       if (!updateZip.value) {
@@ -367,8 +369,8 @@ async function openProject(p: ProjectItem) {
 
 async function deleteProject(p: ProjectItem) {
   try {
-    const data = await api.del<{ job_id: string }>(
-      `/api/projects/${encodeURIComponent(p.name)}`)
+    const data = await jobsStore.prepare(() => api.del<{ job_id: string }>(
+      `/api/projects/${encodeURIComponent(p.name)}`))
     jobsStore.track(data.job_id)  // 进度/失败走任务对话框（含 traceback）
   } catch (e) {
     toastError(message, e)
@@ -377,8 +379,8 @@ async function deleteProject(p: ProjectItem) {
 
 async function exportZip(p: ProjectItem) {
   try {
-    const data = await api.post<{ job_id: string }>(
-      `/api/projects/${encodeURIComponent(p.name)}/export-zip`)
+    const data = await jobsStore.prepare(() => api.post<{ job_id: string }>(
+      `/api/projects/${encodeURIComponent(p.name)}/export-zip`))
     jobsStore.track(data.job_id)
   } catch (e) {
     toastError(message, e)

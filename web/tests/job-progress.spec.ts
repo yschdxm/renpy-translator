@@ -94,6 +94,33 @@ it('查看后清除失败气泡，保留记录和正在运行的任务，后续�
   expect(store.failedInView.map(job => job.id)).toEqual(['new'])
 })
 
+it('任务 ID 尚未返回就显示准备状态，拒绝重复提交，空结果和失败不残留假任务', async () => {
+  const store = useJobsStore()
+  let task!: ReturnType<typeof useJobTask>
+  const child = { setup() { task = useJobTask(); return () => null } }
+  const wrapper = mount(NMessageProvider, { slots: { default: () => h(child) } })
+  let release!: (data: { job_id: string | null }) => void
+  const request = vi.fn(() => new Promise<{job_id: string | null}>(r => { release = r }))
+  const pending = task.runJob(request)
+  expect(task.isRunning.value).toBe(true)
+  expect(store.startingCount).toBe(1)
+  expect(store.jobs.size).toBe(0)
+  await task.runJob(request)
+  expect(request).toHaveBeenCalledTimes(1)
+  release({ job_id: null })
+  await pending
+  expect(task.isRunning.value).toBe(false)
+  await task.runJob(async () => { throw new Error('无法创建任务') })
+  expect(store.startingCount).toBe(0)
+  expect(store.jobs.size).toBe(0)
+  const success = task.runJob(request)
+  release({ job_id: 'next' })
+  await success
+  expect(store.startingCount).toBe(0)
+  expect(store.jobs.get('next')?.dialogOpen).toBe(true)
+  wrapper.unmount()
+})
+
 it('重连回放等待和强停状态，迟到的普通停止不能覆盖强停', () => {
   const store = useJobsStore()
   store.track('running', { kind: 'texts.translate-all.ui' })

@@ -25,11 +25,12 @@ export function useJobTask() {
   const jobsStore = useJobsStore()
   const session = useSessionStore()
 
+  const starting = ref(false)
   const activeJobId = ref('')
   const activeJob = computed(() => jobsStore.jobs.get(activeJobId.value))
   const isRunning = computed(() => {
     const job = activeJob.value
-    return !!job && !JOB_TERMINAL_STATUS.includes(job.status)
+    return starting.value || (!!job && !JOB_TERMINAL_STATUS.includes(job.status))
   })
 
   /** 发起任务并跟踪；终态时自动 session.refresh() 后回调 onTerminal(status) */
@@ -38,12 +39,16 @@ export function useJobTask() {
     onTerminal?: (status: string, result: Record<string, unknown> | null) => void | Promise<void>,
     options: RunJobOptions = {},
   ): Promise<void> {
+    if (starting.value) return
+    starting.value = true
     let data: JobStartResponse
     try {
-      data = await request()
+      data = await jobsStore.prepare(request)
     } catch (e) {
       toastError(message, e)
       return
+    } finally {
+      starting.value = false
     }
     if (!data.job_id) {
       message.info(data.message ?? options.emptyMessage ?? '没有待处理的内容')

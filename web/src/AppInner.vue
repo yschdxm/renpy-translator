@@ -7,7 +7,7 @@
 import { computed, defineAsyncComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  NBadge, NButton, NDropdown, NEllipsis, NIcon, NMenu, NModal, NSpace, NSwitch,
+  NBadge, NButton, NDropdown, NEllipsis, NIcon, NMenu, NModal, NSpace, NSpin, NSwitch,
   NTag, NText, useMessage,
 } from 'naive-ui'
 import type { DropdownOption, MenuOption } from 'naive-ui'
@@ -263,6 +263,10 @@ const jobsDrawerOpen = ref(false)
 watch(() => session.currentProject, () => { jobsStore.clearActivities() })
 
 /** 状态栏「现在正在发生什么」：等待确认 > 运行摘要 > 就绪 */
+const preparationHidden = ref(false)
+watch(() => jobsStore.startingCount, (count, previous) => {
+  if (count > previous) preparationHidden.value = false
+})
 const waitingJobs = computed(() => jobsStore.waitingJobs)
 const failedInView = computed(() => jobsStore.failedInView)
 const activeCount = computed(() =>
@@ -698,6 +702,8 @@ onUnmounted(() => {
             {{ waitingJobs.length }} 个任务等待确认
           </n-button>
         </template>
+        <n-button v-else-if="jobsStore.startingCount" size="tiny" quaternary type="info"
+                  @click="preparationHidden = false">任务准备中</n-button>
         <template v-else-if="activeCount">
           <n-tag size="tiny" type="info">{{ activeCount }} 进行中</n-tag>
           <n-text depth="3" class="rt-fs12">{{ runningSummary || '后台运行中' }}</n-text>
@@ -830,6 +836,20 @@ onUnmounted(() => {
 
   <!-- 全局上传进度对话框（zip 传输阶段；顶栏任务列表点开） -->
   <upload-progress-dialog />
+
+  <n-modal :show="jobsStore.startingCount > 0 && !preparationHidden" preset="card" title="正在准备任务"
+           :mask-closable="false" :closable="false" :close-on-esc="false"
+           style="width: min(420px, 96vw)">
+    <n-space align="center" role="status">
+      <n-spin size="small" />
+      <n-text>正在确认任务范围，创建后将显示实时进度。</n-text>
+    </n-space>
+    <template #footer>
+      <n-space justify="end">
+        <n-button size="small" @click="preparationHidden = true">收起进度</n-button>
+      </n-space>
+    </template>
+  </n-modal>
 
   <!-- 全局任务进度对话框（刷新/切路由后自动重开） -->
   <job-progress-dialog v-for="j in dialogJobs" :key="j.id" :job="j">

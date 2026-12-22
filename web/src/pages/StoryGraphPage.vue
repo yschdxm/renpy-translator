@@ -153,9 +153,9 @@ async function load() {
 
 async function build(incremental: boolean) {
   try {
-    const d = await api.post<{ job_id: string }>(
+    const d = await jobsStore.prepare(() => api.post<{ job_id: string }>(
       '/api/current/graph/story/build',
-      { incremental, engine_render: engineRender.value })
+      { incremental, engine_render: engineRender.value }))
     jobsStore.track(d.job_id)
   } catch (e) {
     toastError(message, e)

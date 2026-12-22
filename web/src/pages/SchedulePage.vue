@@ -14,6 +14,7 @@ import { renderIcon } from '../components/icons'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import { useProjectsStore } from '../stores/projects'
+import { useJobsStore } from '../stores/jobs'
 import { useSessionStore } from '../stores/session'
 import {
   KIND_META, REPEAT_OPTIONS, defaultParams, kindLabel, type ParamKind,
@@ -40,6 +41,7 @@ interface SchedTask {
 const message = useMessage()
 const projects = useProjectsStore()
 const session = useSessionStore()
+const jobsStore = useJobsStore()
 
 const tasks = ref<SchedTask[]>([])
 const nowMs = ref(Date.now())
@@ -247,8 +249,9 @@ async function submitForm() {
 
 async function runNow(t: SchedTask) {
   try {
-    const data = await api.post<{ job_id: string | null; message: string }>(
-      `/api/scheduled/${t.id}/run-now`)
+    const data = await jobsStore.prepare(() => api.post<{ job_id: string | null; message: string }>(
+      `/api/scheduled/${t.id}/run-now`))
+    if (data.job_id) jobsStore.track(data.job_id)
     message.info(data.message)
     await load()
   } catch (e) {

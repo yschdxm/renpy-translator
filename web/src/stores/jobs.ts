@@ -64,6 +64,8 @@ export const TASKS_SEEN_KEY = 'rt.tasks.lastSeenJobAt'
 
 export const useJobsStore = defineStore('jobs', {
   state: () => ({
+    // 创建请求尚无 ID，不能进入任务列表或建立 SSE。
+    startingCount: 0,
     jobs: new Map<string, JobView>(),
     channels: new Map<string, EventSource>(),
     seenFailures: new Set<string>(),
@@ -85,6 +87,15 @@ export const useJobsStore = defineStore('jobs', {
     },
   },
   actions: {
+    async prepare<T>(request: () => Promise<T>): Promise<T> {
+      this.startingCount++
+      try {
+        return await request()
+      } finally {
+        this.startingCount--
+      }
+    },
+
     /** 拉取历史任务列表（与 SSE 活跃任务按 id 在展示层合并） */
     async loadHistory() {
       try {

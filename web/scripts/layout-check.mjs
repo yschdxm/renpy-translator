@@ -125,6 +125,34 @@ async function checkTranslationSelection(page, path) {
     await confirm.getByRole('button', { name: '取消' }).click()
     await confirm.waitFor({ state: 'hidden' })
     await selected(2).waitFor()
+    // 阻塞创建响应，验证进度提示先于 job_id，且不实际创建翻译任务。
+    if (path === '/dialogue') {
+      const endpoint = '**/api/current/texts/dialogue/translate-selected'
+      let release
+      const waiting = new Promise(resolve => { release = resolve })
+      let calls = 0
+      await page.route(endpoint, async route => {
+        calls++
+        await waiting
+        await route.fulfill({ json: { job_id: null, message: '测试范围为空' } })
+      })
+      const preparing = page.getByText('正在准备任务', { exact: true })
+      try {
+        await page.getByRole('button', { name: '翻译选中（2）' }).click()
+        await confirm.getByRole('button', { name: '开始翻译' }).click()
+        await preparing.waitFor({ timeout: 3000 })
+        await page.getByRole('button', { name: '收起进度' }).click()
+        await preparing.waitFor({ state: 'hidden' })
+        await page.getByRole('button', { name: '任务准备中' }).click()
+        await preparing.waitFor({ timeout: 3000 })
+      } finally {
+        release()
+      }
+      await page.getByText('测试范围为空', { exact: true }).waitFor()
+      await preparing.waitFor({ state: 'hidden' })
+      await page.unroute(endpoint)
+      if (calls !== 1) throw new Error('启动请求重复或未发出')
+    }
   }
   const cancel = page.getByRole('button', { name: '取消选择（Esc）' })
   await cancel.click()

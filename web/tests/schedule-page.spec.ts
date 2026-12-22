@@ -1,6 +1,8 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { NConfigProvider } from 'naive-ui'
 import { h } from 'vue'
+import { createPinia, setActivePinia } from 'pinia'
+import { useJobsStore } from '../src/stores/jobs'
 import { flushPromises, mount } from '@vue/test-utils'
 import SchedulePage from '../src/pages/SchedulePage.vue'
 import { api, toastError } from '../src/api/client'
@@ -24,7 +26,30 @@ const task = {
   id: 'task1', kind: 'texts.translate-all.ui', project: 'sample', name: '夜间翻译',
   schedule_type: 'delay', schedule: { minutes: 10 }, repeat_policy: 'once', enabled: false,
 }
-afterEach(() => vi.resetAllMocks())
+beforeEach(() => setActivePinia(createPinia()))
+afterEach(() => {
+  vi.resetAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it('定时任务立即执行后打开本次进度，不等待刷新列表', async () => {
+  vi.stubGlobal('EventSource', EventTarget)
+  vi.mocked(api.get).mockResolvedValueOnce({ tasks: [task] })
+    .mockResolvedValueOnce({ kind: task.kind, label: task.name })
+    .mockResolvedValueOnce({ tasks: [task] })
+  vi.mocked(api.post).mockResolvedValueOnce({ job_id: 'scheduled', message: '已发起执行' })
+  const wrapper = mount(() => h(NConfigProvider, null, () => h(SchedulePage)))
+  try {
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === '立即执行')!.trigger('click')
+    await flushPromises()
+    expect(useJobsStore().jobs.get('scheduled')).toMatchObject({
+      kind: task.kind, dialogOpen: true, status: 'running',
+    })
+  } finally {
+    wrapper.unmount()
+  }
+})
 
 it('手动刷新失败后可以重新加载空列表', async () => {
   vi.mocked(api.get).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ tasks: [] })

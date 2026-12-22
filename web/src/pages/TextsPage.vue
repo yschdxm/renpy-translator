@@ -592,7 +592,7 @@ function confirmTranslate(title: string, content: string, request: () => Promise
     content,
     positiveText: '开始翻译',
     negativeText: '取消',
-    onPositiveClick: () => runJob(request, onTranslateJobDone, { emptyMessage }),
+    onPositiveClick: () => void runJob(request, onTranslateJobDone, { emptyMessage }),
   })
 }
 
