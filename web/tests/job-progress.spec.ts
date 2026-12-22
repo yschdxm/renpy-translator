@@ -93,3 +93,16 @@ it('查看后清除失败气泡，保留记录和正在运行的任务，后续�
   finish('new')
   expect(store.failedInView.map(job => job.id)).toEqual(['new'])
 })
+
+it('重连回放等待和强停状态，迟到的普通停止不能覆盖强停', () => {
+  const store = useJobsStore()
+  store.track('running', { kind: 'texts.translate-all.ui' })
+  const stream = store.channels.get('running') as unknown as Events
+  const view = store.jobs.get('running')!
+  stream.send('stopping', { immediate: false })
+  expect(view.cancelling).toBe(true)
+  expect(view.aborting).toBe(false)
+  stream.send('stopping', { immediate: true })
+  stream.send('stopping', { immediate: false })
+  expect(view.aborting).toBe(true)
+})

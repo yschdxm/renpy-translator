@@ -1253,10 +1253,15 @@ class LLMClient:
                         # 资源创建异常不可作为生成请求的 HTTP 状态触发重试。
                         raise FatalAPIError(400, '远端缓存创建失败，请检查模型权限或关闭显式缓存') from None
 
+                # 排队、缓存准备和重试都响应普通停止。只有已经发出的本次调用可收尾。
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RequestCancelledError('请求已取消')
+                in_flight = (ctx.get('abort_event', cancel_event)
+                             if cancel_event is ctx.get('cancel_event') else cancel_event)
                 if is_anthropic:
                     # AnthropicAdapter 原生支持流式、请求生命周期监控与内部控制参数
                     call_kwargs = dict(kwargs)
-                    call_kwargs['_cancel_event'] = cancel_event
+                    call_kwargs['_cancel_event'] = in_flight
                     call_kwargs['_on_activity'] = _attempt_activity
                     call_kwargs['_clock'] = self._clock
                     call_kwargs['_first_token_timeout'] = eff_first_timeout
@@ -1272,7 +1277,7 @@ class LLMClient:
                             call_kwargs['stream_options'] = {'include_usage': True}
                     abort_handle = _RequestAbortHandle(attempt_started)
                     monitor_stop = _start_lifecycle_monitor(
-                        abort_handle, cancel_event=cancel_event, clock=self._clock,
+                        abort_handle, cancel_event=in_flight, clock=self._clock,
                         attempt_started=attempt_started,
                         first_timeout=eff_first_timeout, idle_timeout=eff_idle_timeout,
                     )
@@ -1280,7 +1285,7 @@ class LLMClient:
                         raw_resp = _call_with_abort_monitor(
                             lambda: self.client.chat.completions.create(**call_kwargs),
                             abort_handle,
-                            cancel_event=cancel_event,
+                            cancel_event=in_flight,
                             clock=self._clock,
                             attempt_started=attempt_started,
                             first_timeout=eff_first_timeout,
@@ -1292,7 +1297,7 @@ class LLMClient:
                         elif hasattr(raw_resp, '__iter__'):
                             response = self._consume_openai_stream(
                                 raw_resp,
-                                cancel_event=cancel_event,
+                                cancel_event=in_flight,
                                 on_activity=_attempt_activity,
                                 attempt_started=attempt_started,
                                 first_timeout=eff_first_timeout,
@@ -1307,7 +1312,7 @@ class LLMClient:
                         attempt_request_sent = abort_handle.request_sent
                         monitor_stop.set()
 
-                if cancel_event is not None and cancel_event.is_set():
+                if in_flight is not None and in_flight.is_set():
                     raise RequestCancelledError('请求已取消')
 
                 self.last_cache_info = _extract_cache_info(response)

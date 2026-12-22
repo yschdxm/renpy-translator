@@ -252,7 +252,7 @@ class AppState:
             sched.cancel()
         # 先取消所有未完成任务并等其退出，再关库（否则任务收尾写库撞关库）
         for rec in self.app_db.list_jobs(active_only=True):
-            self.jobs.cancel(rec['id'])
+            self.jobs.cancel(rec['id'], immediate=True)
         # 长命引擎子进程（渲染沙盒 / SDK translate 的 renpy.exe）不随
         # 服务退出：detached 模式收尾走 os._exit，Windows 下不连带杀子
         # 进程——主动杀进程树，顺带让卡在 communicate(timeout)/轮询里的

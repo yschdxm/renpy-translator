@@ -74,11 +74,10 @@ async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = N
         service.on_progress = lambda i, total, text: job.emit_progress(
             i / max(total, 1), text)
         service.on_row_busy = lambda n: job.emit_log(f'开始: {n}')
-        # 取消传播：轮询 job.cancel_event → service.stop()（服务内部
-        # 分批循环会检查 _cancel；批量任务体内不能随意 raise，会被吞）
+        # 只有强停才丢弃未完成分析。普通停止允许本次返回结果入库。
         task = asyncio.create_task(service.translate_all(mode=mode, todo=pending))
         while not task.done():
-            if job.cancel_event.is_set():
+            if getattr(job, 'abort_event', job.cancel_event).is_set():
                 service.stop()
             await asyncio.sleep(0.3)
         result = await task

@@ -245,3 +245,57 @@ async def test_single_translation_conflict_and_manual_edit_during_inference(tmp_
         assert (await client.post(url + 'dialogue/2/translate')).json()['translated_text'] == '模型译文'
         rows = (await client.get(url + 'dialogue?size=2')).json()['rows']
         assert [row['translated_text'] for row in rows] == ['人工保留', '模型译文']
+
+
+@pytest.mark.parametrize('mode', ['finish', 'abort', 'escalate'])
+async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode):
+    """在真实 HTTP 请求到达、模型尚未返回时停止。强停必须在放行前终结。"""
+    started, release = threading.Event(), threading.Event()
+
+    class SlowModel(Model):
+        def reply(self, req):
+            started.set()
+            if release.wait(12):
+                try:
+                    super().reply(req)
+                except OSError:
+                    pass  # 主动关闭的客户端
+
+    async with running(tmp_path) as (client, state):
+        with ThreadingHTTPServer(('127.0.0.1', 0), SlowModel) as model:
+            model.calls = [None]  # 跳过 smoke 夹具故意返回的首个 401
+            threading.Thread(target=model.serve_forever, daemon=True).start()
+            try:
+                (await client.post('configs', json=dict(name='slow', provider='custom', model='mock',
+                    api_key='fixture', api_base=f'http://127.0.0.1:{model.server_port}/v1',
+                    max_context=32768, max_tokens=4096))).raise_for_status()
+                (await client.post('configs/slow/activate')).raise_for_status()
+
+                async def one_per_batch(self, items, *args, **kwargs):
+                    return items[:1]
+
+                monkeypatch.setattr(type(state.translation_service), 'plan_next_batch', one_per_batch)
+                ident = (await client.post('current/texts/ui/translate-selected',
+                    json={'project': 'sample', 'ids': [1, 2]})).raise_for_status().json()['job_id']
+                assert await asyncio.to_thread(started.wait, 5)
+                url = f'jobs/{ident}/cancel'
+                if mode != 'abort':
+                    (await client.post(url)).raise_for_status()
+                    await asyncio.sleep(.3)
+                    assert (await client.get('jobs/' + ident)).json()['status'] == 'running'
+                if mode == 'finish':
+                    release.set()
+                else:
+                    (await client.post(url + '?immediate=true')).raise_for_status()
+                async with asyncio.timeout(4):
+                    await wait_job(client, ident, 'cancelled')
+                rows = (await client.get('current/texts/ui?size=100')).json()['rows']
+                saved = {r['id']: r['translated_text'] for r in rows if r['translated_text']}
+                assert saved == ({1: '港口一'} if mode == 'finish' else {})
+                assert len(model.calls) == 2
+                events = await replay(client, ident)
+                stops = [e['immediate'] for e in events if 'immediate' in e]
+                assert stops == {'finish': [False], 'abort': [True], 'escalate': [False, True]}[mode]
+            finally:
+                release.set()
+                await asyncio.to_thread(model.shutdown)

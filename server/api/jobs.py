@@ -65,8 +65,8 @@ async def resume_job(job_id: str, state: AppState = Depends(require_project)):
 
 
 @router.post('/{job_id}/cancel')
-async def cancel_job(job_id: str, state: AppState = Depends(get_state)):
-    if not state.jobs.cancel(job_id):
+async def cancel_job(job_id: str, state: AppState = Depends(get_state), immediate: bool = False):
+    if not state.jobs.cancel(job_id, immediate=immediate):
         raise ApiError(409, 'NOT_CANCELLABLE', '任务不在运行中（或已结束）')
     return {'ok': True}
 

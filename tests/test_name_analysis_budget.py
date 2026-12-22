@@ -2,6 +2,8 @@
 import asyncio
 import random
 
+import pytest
+
 from services.name_translation import (
     NameTranslationService, format_style_signals, parse_profile,
     split_self_check,
@@ -224,4 +226,25 @@ def test_partial_second_pass_keeps_name_only():
     svc = _service(db, tr)
     assert not _run(svc.translate_and_analyze('Ricardo', 'r'))
     assert len(tr.calls) == 2
+    assert db.cn_saved == [('Ricardo', '里卡多', 'r')] and not db.profiles_saved
+
+
+@pytest.mark.parametrize('stop_at', ['first', 'queued', 'supplement'])
+def test_stop_saves_name_without_partial_profile_or_new_calls(stop_at):
+    from threading import Event
+    from llm_client import bind_request_context, RequestCancelledError
+
+    stop = Event()
+
+    def on_call(n):
+        if (n == 1 and stop_at == 'first') or n == 2:
+            stop.set()
+            if stop_at == 'queued':
+                raise RequestCancelledError('补样排队期间已停止')
+
+    db, tr = _StubDB(_rows(500)), _StubTranslator(on_call=on_call)
+    svc = _service(db, tr)
+    with bind_request_context(cancel_event=stop, extra={'abort_event': Event()}):
+        assert not _run(svc.translate_and_analyze('Ricardo', 'r'))
+    assert len(tr.calls) == (1 if stop_at == 'first' else 2)
     assert db.cn_saved == [('Ricardo', '里卡多', 'r')] and not db.profiles_saved

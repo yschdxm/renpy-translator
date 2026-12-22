@@ -33,8 +33,10 @@ export interface JobView {
   /** 前端本地状态 */
   dialogOpen: boolean
   sseFailed: boolean
-  /** 已发取消请求、正在中止请求并停止后续批次 */
+  /** 已请求停止。aborting 区分主动断开与等待当前请求，stopPending 仅表示接口提交中。 */
   cancelling: boolean
+  aborting?: boolean
+  stopPending?: boolean
 }
 
 export interface JobRecord {
@@ -230,6 +232,10 @@ export const useJobsStore = defineStore('jobs', {
           if (fraction(data.value) < view.progress) return
           view.progress = fraction(data.value)
           view.stage = (data.text as string) || view.stage
+        } else if (kind === 'stopping') {
+          view.cancelling = true
+          view.aborting = view.aborting === true || data.immediate === true
+          view.activity = null
         } else if (kind === 'stage') {
           view.stage = data.stage as string
         } else if (kind === 'question') {
@@ -257,7 +263,7 @@ export const useJobsStore = defineStore('jobs', {
           this.channels.delete(jobId)
         }
       }
-      for (const kind of ['log', 'progress', 'stage', 'question', 'answered', 'status', 'activity']) {
+      for (const kind of ['log', 'progress', 'stage', 'question', 'answered', 'status', 'activity', 'stopping']) {
         es.addEventListener(kind, onEvent(kind))
       }
 
@@ -291,17 +297,19 @@ export const useJobsStore = defineStore('jobs', {
       await api.post(`/api/jobs/${jobId}/answer`, { question_id: questionId, answer })
     },
 
-    async cancel(jobId: string) {
+    async cancel(jobId: string, immediate = false) {
       const view = this.jobs.get(jobId)
-      if (view) {
-        view.cancelling = true
-        view.activity = null
-      }
+      if (view?.stopPending || view?.aborting || (view?.cancelling && !immediate)) return
+      if (view) view.stopPending = true
       try {
-        await api.post(`/api/jobs/${jobId}/cancel`)
-      } catch (e) {
-        if (view) view.cancelling = false
-        throw e
+        await api.post('/api/jobs/' + jobId + '/cancel' + (immediate ? '?immediate=true' : ''))
+        if (view) {
+          view.cancelling = true
+          view.aborting = !!view.aborting || immediate
+          view.activity = null
+        }
+      } finally {
+        if (view) view.stopPending = false
       }
     },
 

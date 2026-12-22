@@ -489,7 +489,7 @@ async function translatePage() {
 }
 
 // ---- 全部翻译二级菜单：全部 / 当前筛选 / 指定角色，启动前先确认 ----
-//（任务取消要等当前批次结束，点错代价大——确认框是主要防呆）
+//（已发出的请求可能计费，点错代价大——确认框是主要防呆）
 const dialog = useDialog()
 const roleModalVisible = ref(false)
 const rolePick = ref('')
@@ -600,7 +600,7 @@ function onTranslateMenu(key: string) {
   if (key === 'all') {
     confirmTranslate(
       '全部翻译',
-      '将翻译所有未翻译的文本。任务较大，取消需等待当前批次结束。如需中止，请在任务进度对话框中点击「取消任务」。',
+      '将翻译所有未翻译的文本。可在任务进度中选择「本批完成后停止」或「立即中止」。已发出的请求可能计费。',
       () => api.post(`/api/current/texts/${props.contentType}/translate-all`),
       '没有待翻译的内容')
   } else if (key === 'filtered') {

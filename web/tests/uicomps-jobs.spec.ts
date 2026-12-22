@@ -350,17 +350,28 @@ describe('JobProgressDialog', () => {
     expect(retrySpy).toHaveBeenCalledWith('t1')
 
     const cancelBtn = Array.from(document.body.querySelectorAll('button'))
-      .find((b) => b.textContent?.trim() === '取消任务')!
+      .find((b) => b.textContent?.trim() === '本批完成后停止')!
     cancelBtn.click()
     await flushPromises()
     expect(cancelSpy).toHaveBeenCalledWith('t1')
     expect(apiMocks.toastError).toHaveBeenCalled()
 
-    // Cancelling state
-    job.cancelling = true
+    cancelBtn.click()
     await flushPromises()
+    expect(apiMocks.post).toHaveBeenCalledWith('/api/jobs/t1/cancel')
+    expect(document.body.textContent).toContain('等待本批完成…')
+    const abort = Array.from(document.body.querySelectorAll('button'))
+      .find((b) => b.textContent?.trim() === '立即中止')!
+    apiMocks.post.mockRejectedValueOnce(new Error('abort err'))
+    abort.click()
+    await flushPromises()
+    expect(job.cancelling).toBe(true)
+    expect(abort.disabled).toBe(false)
+    abort.click()
+    await flushPromises()
+    expect(apiMocks.post).toHaveBeenCalledWith('/api/jobs/t1/cancel?immediate=true')
+    expect(abort.disabled).toBe(true)
     expect(document.body.textContent).toContain('正在取消')
-    expect(document.body.textContent).toContain('取消中…')
 
     wrapper.unmount()
   })

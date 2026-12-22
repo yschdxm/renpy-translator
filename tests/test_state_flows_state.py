@@ -260,7 +260,7 @@ async def test_shutdown_cancels_active_jobs_and_marks_leftover_interrupted(
     await state.shutdown()
     monkeypatch.setattr(state_mod.asyncio, 'sleep', real_sleep)
 
-    state.jobs.cancel.assert_called_once_with(jid)
+    state.jobs.cancel.assert_called_once_with(jid, immediate=True)
     # 关停后重开 app.db 校验兜底状态已持久化
     from server.appdb import AppDatabase
     reopened = AppDatabase(tmp_path / 'data' / 'app.db')

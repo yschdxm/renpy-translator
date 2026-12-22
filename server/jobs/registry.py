@@ -30,6 +30,9 @@ class Job:
         self.kind = kind
         self.label = label
         self.cancel_event = threading.Event()
+        # 翻译停止时先禁止新请求；强停才关闭已发出的流。其他任务沿用立即取消。
+        self.can_drain = kind.startswith(('texts.translate-', 'texts.failed-retry.', 'names.translate-all.'))
+        self.abort_event = threading.Event() if self.can_drain else self.cancel_event
         self.done = False  # 任务体已结束（成功/失败/取消）
         self._last_progress = (0.0, '', 0.0)  # 进度节流状态
         self._progress_lock = threading.RLock()
@@ -104,16 +107,23 @@ class Job:
         if self.cancel_event.is_set():
             raise JobCancelled()
 
-    def cancel(self):
+    def cancel(self, *, immediate=False):
         already = self.cancel_event.is_set()
+        aborted = self.abort_event.is_set()
         self.cancel_event.set()
+        if immediate:
+            self.abort_event.set()
         self.clear_activity()
-        if not already:
-            # 立即关闭在途流并停止排队与退避；保留已校验提交的结果
-            self.emit_stage('正在取消（中止当前请求）…')
-            self.emit_log(
-                '收到取消请求：正在中止在途模型请求并停止后续批次'
-                '（客户端断开不能保证服务端立即停止计费）')
+        if not already or (immediate and not aborted):
+            hard = self.abort_event.is_set()
+            self._emit('stopping', {'immediate': hard})
+            if hard:
+                self.emit_stage('正在取消（中止当前请求）…')
+                self.emit_log('收到取消请求：正在中止在途模型请求并停止后续批次'
+                              '（客户端断开不能保证服务端立即停止计费）')
+            else:
+                self.emit_stage('正在停止，等待当前批次返回并保存…')
+                self.emit_log('停止后续批次和重试，等待已发请求返回并保存有效结果。')
         fut = self._answer_future
         if not already and fut is not None and not fut.done():
             def wake_cancelled():
@@ -211,7 +221,8 @@ class JobRegistry:
                     cancel_event=job.cancel_event,
                     on_activity=job.make_activity_callback(),
                     job_id=job.id,
-                    extra={'cache_scope': (payload.get('_scope') or {}).get('context', '')},
+                    extra={'abort_event': job.abort_event,
+                           'cache_scope': (payload.get('_scope') or {}).get('context', '')},
                 ):
                     result = await body(job)
                 if job.cancel_event.is_set():
@@ -307,9 +318,9 @@ class JobRegistry:
             return False
         return job.try_answer(question_id, answer)
 
-    def cancel(self, job_id: str) -> bool:
+    def cancel(self, job_id: str, *, immediate=False) -> bool:
         job = self._jobs.get(job_id)
         if not job or job.done:
             return False
-        job.cancel()
+        job.cancel(immediate=immediate)
         return True

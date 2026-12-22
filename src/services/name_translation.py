@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import line_sampling
 from database import ProjectDatabase
-from llm_client import RequestCancelledError, run_in_executor_with_context
+from llm_client import RequestCancelledError, get_request_context, run_in_executor_with_context
 from logger import TranslationLogger
 from prompts import (build_analyze_only_prompt, build_continue_prompt,
                      build_merge_summaries_prompt, build_translate_analyze_prompt,
@@ -349,11 +349,19 @@ class NameTranslationService:
         if not support_rows:
             return cn_name, parse_profile(split_self_check(result)[0])
 
-        # 补样失败不丢掉已经核验的译名。取消仍丢弃整次未完成的分析。
+        # 普通停止保留已提取的译名，不再发起补样或合并，也不保存半份画像。
+        ctx = get_request_context()
+        stop, abort = ctx.get('cancel_event'), ctx.get('abort_event')
+
+        def draining():
+            return stop is not None and stop.is_set() and abort is not None and not abort.is_set()
+
         try:
             if self._cancel:
                 self.logger.info(f'{label} 已取消，丢弃未完成分析', panel='names')
                 return '', None
+            if draining():
+                return cn_name, None
             self.logger.info(f'[2/{total_passes}] 补充分析 {label}', panel='names')
             prompt = await loop.run_in_executor(
                 None, self._fit_lines, support_rows, lambda lines, _: self._build_continue_prompt(
@@ -369,8 +377,14 @@ class NameTranslationService:
                 return '', None
             summaries.append(result)
 
+            if draining():
+                return cn_name, None
             return cn_name, await self._merge_summaries(label, summaries)
-        except (FatalAPIError, RequestCancelledError):
+        except RequestCancelledError:
+            if draining():
+                return cn_name, None
+            raise
+        except FatalAPIError:
             raise
         except Exception as exc:
             self.logger.error(f'补充分析失败（{type(exc).__name__}）', panel='names')
@@ -422,7 +436,9 @@ class NameTranslationService:
                 name, var, row_mode = item
             else:
                 name, var, row_mode = target['display_name'], target['variable'], target['resume_action']
-            if self._cancel:
+            stop = get_request_context().get('cancel_event')
+            if self._cancel or (stop is not None and stop.is_set()):
+                self._cancel = True
                 break
             if self.on_progress:
                 self.on_progress(i, total, f'正在{action}... ({i+1}/{total}) {name}')
