@@ -197,10 +197,13 @@ def test_screen_undecided_empty_missing_translator_and_cancel(tmp_path, monkeypa
         row['ai_keep'] = -1
         row['candidate'].ai_keep = None
 
+        started = []
+
         class _SlowScreener:
             def __init__(self, *a, **kw):
                 pass
             def screen_all(self, targets, progress, cancel_event, skip):
+                started.append('coarse')
                 raise RuntimeError('stopped')
             def close(self):
                 pass
@@ -210,6 +213,7 @@ def test_screen_undecided_empty_missing_translator_and_cancel(tmp_path, monkeypa
         ev.set()
         with pytest.raises(ai_screener.ScreeningCancelled):
             asyncio.run(pipe.screen_undecided([row], cancel_event=ev))
+        assert not started
     finally:
         db.close()
 
@@ -270,10 +274,13 @@ def test_recheck_and_refine_cancel(tmp_path, monkeypatch):
         pipe = EmbeddedPipeline(db, object(), str(proj_dir), '', _FakeLogger())
         rows = [pipe.saved_row(db.get_embedded_candidate(id1))]
 
+        started = []
+
         class _HangScreener:
             def __init__(self, *a, **kw):
                 pass
             def _refine_screen(self, cands, progress, cancel_event, anchored=None):
+                started.append('refine')
                 raise RuntimeError('cancelled')
             def close(self):
                 pass
@@ -285,6 +292,7 @@ def test_recheck_and_refine_cancel(tmp_path, monkeypatch):
             asyncio.run(pipe.recheck_grayzone(rows, cancel_event=ev))
         with pytest.raises(ai_screener.ScreeningCancelled):
             asyncio.run(pipe.refine_rows(rows, cancel_event=ev))
+        assert not started
     finally:
         db.close()
 

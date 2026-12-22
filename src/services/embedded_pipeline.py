@@ -175,6 +175,8 @@ class EmbeddedPipeline:
         if not undecided:
             return
 
+        if cancel_event is not None and cancel_event.is_set():
+            raise ScreeningCancelled('AI 预筛已取消')
         screener = AIScreener(self.translator, str(self.base_dir), self.logger)
         # 第一个阶段就是规则分流；初值与它一致，免得首轮轮询显示成「粗筛」
         progress = {'phase': '规则分流', 'done': 0, 'total': len(undecided),
@@ -257,6 +259,8 @@ class EmbeddedPipeline:
             UsageAnalyzer(str(self.base_dir), files=tree.as_dict()).classify_all,
             cands)
 
+        if cancel_event is not None and cancel_event.is_set():
+            raise ScreeningCancelled('灰区复核已取消')
         screener = AIScreener(self.translator, str(self.base_dir), self.logger,
                               source_tree=tree)
         anchored = {i: {'keep': bool(r['ai_keep']), 'reason': r['ai_reason']}
@@ -339,6 +343,8 @@ class EmbeddedPipeline:
             UsageAnalyzer(str(self.base_dir), files=tree.as_dict()).classify_all,
             cands)
 
+        if cancel_event is not None and cancel_event.is_set():
+            raise ScreeningCancelled('AI 精判已取消')
         screener = AIScreener(self.translator, str(self.base_dir), self.logger,
                               source_tree=tree)
         progress = {'phase': '精审', 'done': 0, 'total': len(cands),
