@@ -1082,11 +1082,15 @@ class LLMClient:
         request_id = uuid.uuid4().hex[:12]
         seq_counter = 0
 
+        # 已发请求的输出和底层连接使用同一个中止信号，普通停止仅阻止新请求。
+        in_flight = (ctx.get('abort_event', cancel_event)
+                     if cancel_event is ctx.get('cancel_event') else cancel_event)
+
         def _emit_activity(event: dict):
             nonlocal seq_counter
             if not on_activity:
                 return
-            if cancel_event is not None and cancel_event.is_set():
+            if in_flight is not None and in_flight.is_set():
                 return
             seq_counter += 1
             enriched = dict(event)
@@ -1256,8 +1260,6 @@ class LLMClient:
                 # 排队、缓存准备和重试都响应普通停止。只有已经发出的本次调用可收尾。
                 if cancel_event is not None and cancel_event.is_set():
                     raise RequestCancelledError('请求已取消')
-                in_flight = (ctx.get('abort_event', cancel_event)
-                             if cancel_event is ctx.get('cancel_event') else cancel_event)
                 if is_anthropic:
                     # AnthropicAdapter 原生支持流式、请求生命周期监控与内部控制参数
                     call_kwargs = dict(kwargs)

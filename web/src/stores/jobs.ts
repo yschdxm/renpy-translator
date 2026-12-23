@@ -28,7 +28,7 @@ export interface JobView {
   result: Record<string, unknown> | null
   error: string | null
   logs: string[]
-  /** 内存临时态实时 AI 活动（不入库、不回放，终态/取消/切项目时清空） */
+  /** 内存临时态实时 AI 活动（不入库、不回放，终态/立即中止/切项目时清空） */
   activity: JobActivity | null
   /** 前端本地状态 */
   dialogOpen: boolean
@@ -37,6 +37,18 @@ export interface JobView {
   cancelling: boolean
   aborting?: boolean
   stopPending?: boolean
+}
+
+export function canDrainJob(kind: string) {
+  return ['texts.translate-', 'texts.failed-retry.', 'names.translate-all.']
+    .some(prefix => kind.startsWith(prefix))
+}
+
+// HTTP 确认和 SSE 回放到达顺序不固定，普通停止不能覆盖强停。
+function markStopping(view: JobView, immediate: boolean) {
+  view.cancelling = true
+  view.aborting = !!view.aborting || immediate
+  if (view.aborting) view.activity = null
 }
 
 export interface JobRecord {
@@ -212,7 +224,7 @@ export const useJobsStore = defineStore('jobs', {
           return
         }
         if (kind === 'activity') {
-          if (TERMINAL.includes(view.status) || view.cancelling) {
+          if (TERMINAL.includes(view.status) || view.aborting) {
             view.activity = null
             return
           }
@@ -244,9 +256,7 @@ export const useJobsStore = defineStore('jobs', {
           view.progress = fraction(data.value)
           view.stage = (data.text as string) || view.stage
         } else if (kind === 'stopping') {
-          view.cancelling = true
-          view.aborting = view.aborting === true || data.immediate === true
-          view.activity = null
+          markStopping(view, data.immediate === true)
         } else if (kind === 'stage') {
           view.stage = data.stage as string
         } else if (kind === 'question') {
@@ -314,11 +324,7 @@ export const useJobsStore = defineStore('jobs', {
       if (view) view.stopPending = true
       try {
         await api.post('/api/jobs/' + jobId + '/cancel' + (immediate ? '?immediate=true' : ''))
-        if (view) {
-          view.cancelling = true
-          view.aborting = !!view.aborting || immediate
-          view.activity = null
-        }
+        if (view) markStopping(view, immediate || (!!view.kind && !canDrainJob(view.kind)))
       } finally {
         if (view) view.stopPending = false
       }

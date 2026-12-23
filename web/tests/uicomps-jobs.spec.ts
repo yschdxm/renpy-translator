@@ -232,8 +232,10 @@ describe('JobsDrawer', () => {
       status: 'running',
       progress: 0.55,
       stage: '批次 2/4',
-      activity: { kind: 'streaming', label: '生成中', text: 'hello world' },
     }, false)
+    const stream = jobsStore.channels.get('live-dup') as unknown as FakeEventSource
+    stream.send('activity', { kind: 'content', label: '生成中', text: '首段译文', request_id: 'a', seq: 1, version: 1 })
+    stream.send('stopping', { immediate: false })
 
     const router = makeRouter()
     const onShow = vi.fn()
@@ -252,6 +254,10 @@ describe('JobsDrawer', () => {
     expect(text).toContain('进行中（2）')
     expect(text).toContain('demo.zip（上传中）')
     expect(text).toContain('批次 2/4')
+    expect(text).toContain('首段译文')
+    stream.send('activity', { kind: 'content', label: '生成中', text: '后续译文', request_id: 'a', seq: 2, version: 2 })
+    await flushPromises()
+    expect(document.body.textContent).toContain('后续译文')
     expect(text).toContain('今天')
     expect(text).toContain('昨天')
     expect(text).toContain('更早')
@@ -381,6 +387,13 @@ describe('JobProgressDialog', () => {
     await flushPromises()
     expect(apiMocks.post).toHaveBeenCalledWith('/api/jobs/t1/cancel')
     expect(document.body.textContent).toContain('等待本批完成…')
+    expect(document.body.textContent).toContain('译文片段')
+    const stream = jobsStore.channels.get('t1') as unknown as FakeEventSource
+    stream.send('stopping', { immediate: false })
+    const next = { ...job.activity, kind: 'content', text: '本批仍在生成', seq: 2, version: 2 }
+    stream.send('activity', next)
+    await flushPromises()
+    expect(document.body.textContent).toContain('本批仍在生成')
     const abort = Array.from(document.body.querySelectorAll('button'))
       .find((b) => b.textContent?.trim() === '立即中止')!
     apiMocks.post.mockRejectedValueOnce(new Error('abort err'))
@@ -388,10 +401,15 @@ describe('JobProgressDialog', () => {
     await flushPromises()
     expect(job.cancelling).toBe(true)
     expect(abort.disabled).toBe(false)
+    expect(document.body.textContent).toContain('本批仍在生成')
     abort.click()
     await flushPromises()
     expect(apiMocks.post).toHaveBeenCalledWith('/api/jobs/t1/cancel?immediate=true')
     expect(abort.disabled).toBe(true)
+    stream.send('activity', { ...next, seq: 3, version: 3 })
+    await flushPromises()
+    expect(job.activity).toBeNull()
+    expect(document.body.textContent).not.toContain('本批仍在生成')
     expect(document.body.textContent).toContain('正在取消')
 
     wrapper.unmount()

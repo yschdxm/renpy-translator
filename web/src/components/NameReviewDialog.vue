@@ -910,7 +910,7 @@ function addRole(name: string, item?: DiscoveryItem) {
           <n-button v-if="inlineJob" size="tiny" text type="primary" @click="showProgress">查看任务进度</n-button>
         </div>
         <ProgressLine v-if="readiness?.preparing || inlineJob" :value="inlineJob?.progress ?? 0" processing />
-        <LiveActivityLine v-if="inlineJob?.activity" :activity="inlineJob.activity" :active="inlineJob.status === 'running' && !inlineJob.cancelling" />
+        <LiveActivityLine v-if="inlineJob?.activity" :activity="inlineJob.activity" :active="inlineJob.status === 'running' && !inlineJob.aborting" />
         <span v-if="isInitialPreparing">完成后将自动刷新，不会调用 AI。</span>
       </div>
       <div v-if="readiness?.status === 'failed'" class="hint" role="status">

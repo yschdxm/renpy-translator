@@ -250,16 +250,37 @@ async def test_single_translation_conflict_and_manual_edit_during_inference(tmp_
 @pytest.mark.parametrize('mode', ['finish', 'abort', 'escalate'])
 async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode):
     """在真实 HTTP 请求到达、模型尚未返回时停止。强停必须在放行前终结。"""
-    started, release = threading.Event(), threading.Event()
+    started, release, resume_stream = threading.Event(), threading.Event(), threading.Event()
 
     class SlowModel(Model):
+        def chunk(self, delta, finish=None):
+            data = dict(id='slow', model='mock', created=0, object='chat.completion.chunk',
+                        choices=[dict(index=0, delta=delta, finish_reason=finish)])
+            self.wfile.write(('data: ' + json.dumps(data) + '\n\n').encode())
+            self.wfile.flush()
+
         def reply(self, req):
             started.set()
-            if release.wait(12):
-                try:
-                    super().reply(req)
-                except OSError:
-                    pass  # 主动关闭的客户端
+            try:
+                if mode == 'abort':
+                    if release.wait(12):
+                        super().reply(req)
+                    return
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                self.chunk(dict(role='assistant', content='港口'))
+                if not resume_stream.wait(12):
+                    return
+                self.chunk(dict(content='一'))
+                if release.wait(12):
+                    args = dict(translations=[dict(id=1, translation='港口一')], terms=[])
+                    tool = dict(index=0, id='t', type='function',
+                                function=dict(name='submit_translations', arguments=json.dumps(args)))
+                    self.chunk(dict(tool_calls=[tool]), 'tool_calls')
+                    self.wfile.write(b'data: [DONE]\n\n')
+            except OSError:
+                pass  # 主动关闭的客户端
 
     async with running(tmp_path) as (client, state):
         with ThreadingHTTPServer(('127.0.0.1', 0), SlowModel) as model:
@@ -279,9 +300,19 @@ async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode
                     json={'project': 'sample', 'ids': [1, 2]})).raise_for_status().json()['job_id']
                 assert await asyncio.to_thread(started.wait, 5)
                 url = f'jobs/{ident}/cancel'
+                job = state.jobs.get(ident)
                 if mode != 'abort':
+                    async with asyncio.timeout(4):
+                        while (job.get_activity_snapshot() or {}).get('text') != '港口':
+                            await asyncio.sleep(.02)
+                    snapshot = job.get_activity_snapshot()
                     (await client.post(url)).raise_for_status()
-                    await asyncio.sleep(.3)
+                    assert job.get_activity_snapshot() == snapshot
+                    resume_stream.set()
+                    async with asyncio.timeout(4):
+                        while (job.get_activity_snapshot() or {}).get('text') != '港口一':
+                            await asyncio.sleep(.02)
+                    assert job.get_activity_snapshot()['request_id'] == snapshot['request_id']
                     assert (await client.get('jobs/' + ident)).json()['status'] == 'running'
                 if mode == 'finish':
                     release.set()
@@ -289,6 +320,7 @@ async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode
                     (await client.post(url + '?immediate=true')).raise_for_status()
                 async with asyncio.timeout(4):
                     await wait_job(client, ident, 'cancelled')
+                assert job.get_activity_snapshot() is None
                 rows = (await client.get('current/texts/ui?size=100')).json()['rows']
                 saved = {r['id']: r['translated_text'] for r in rows if r['translated_text']}
                 assert saved == ({1: '港口一'} if mode == 'finish' else {})
@@ -297,5 +329,6 @@ async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode
                 stops = [e['immediate'] for e in events if 'immediate' in e]
                 assert stops == {'finish': [False], 'abort': [True], 'escalate': [False, True]}[mode]
             finally:
+                resume_stream.set()
                 release.set()
                 await asyncio.to_thread(model.shutdown)

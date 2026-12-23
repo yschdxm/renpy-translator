@@ -360,6 +360,23 @@ def test_3_non_stream_fallback_and_cancel_closes_stream():
 # 4. 实时活动行：并发防串流、思考/摘要/工具/脱敏、过期丢弃
 # =============================================================================
 
+def test_last_chunk_during_throttle_is_visible_on_next_sse_poll():
+    clock = _FakeClock(10.0)
+    act = JobActivityState('job-1', clock=clock)
+    act.update(dict(request_id='r', seq=1, kind='waiting'))
+    before = act.version
+    for i, piece in enumerate(['港口', '一'], start=2):
+        clock.advance(.02)
+        act.update(dict(request_id='r', seq=i, kind='content', text=piece))
+        assert act.version == before
+    # 不依赖下一段输出触发推送。空闲期间只更新一次。
+    clock.advance(.2)
+    assert act.version == before + 1
+    assert act.snapshot()['text'] == '港口一'
+    clock.advance(.2)
+    assert act.version == before + 1
+
+
 def test_4_live_activity_isolation_sanitization_and_switching():
     clock = _FakeClock(10.0)
     act = JobActivityState('job-1', clock=clock)

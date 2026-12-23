@@ -95,8 +95,8 @@ async def job_events(job_id: str, after_seq: int = 0,
         last_activity_ver = -1
         live_job = state.jobs.get(job_id)
         if live_job is not None and not live_job.done:
-            snap = live_job.get_activity_snapshot()
             last_activity_ver = live_job.activity_version
+            snap = live_job.get_activity_snapshot()
             if snap is not None:
                 yield {'event': 'activity', 'data': json.dumps(snap, ensure_ascii=False)}
 

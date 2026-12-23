@@ -2,7 +2,7 @@
 /** 任务进度对话框：进度条 + 阶段 + 滚动日志 + 结果/traceback + 取消/继续 */
 import { computed, nextTick, ref, watch } from 'vue'
 import { NAlert, NButton, NModal, NScrollbar, NSpace, NSpin, NTag, useMessage } from 'naive-ui'
-import { useJobsStore, type JobView } from '../stores/jobs'
+import { canDrainJob, useJobsStore, type JobView } from '../stores/jobs'
 import { toastError } from '../api/client'
 import { formatJobSummary } from '../lib/jobMeta'
 import ErrorCard from './ErrorCard.vue'
@@ -39,8 +39,7 @@ watch(() => props.job.logs.length, async () => {
   logRef.value?.scrollTo({ top: 1e8 })
 })
 
-const canDrain = computed(() => ['texts.translate-', 'texts.failed-retry.', 'names.translate-all.']
-  .some(prefix => props.job.kind.startsWith(prefix)))
+const canDrain = computed(() => canDrainJob(props.job.kind))
 const draining = computed(() => canDrain.value && props.job.cancelling && !props.job.aborting)
 
 async function onCancel(immediate = false) {
@@ -94,7 +93,7 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
       />
       <live-activity-line
         :activity="job.activity"
-        :active="job.status === 'running' && !job.cancelling"
+        :active="job.status === 'running' && !job.aborting"
       />
 
       <n-alert v-if="job.sseFailed" type="error" title="进度推送连接中断">

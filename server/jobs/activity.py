@@ -80,11 +80,22 @@ class JobActivityState:
         self._active_req_id: str = ''
         self._version: int = 0
         self._last_published_at: float = 0.0
+        self._pending = False
         self._cleared: bool = True
+
+    def _publish_locked(self, now: float):
+        self._version += 1
+        self._last_published_at = now
+        self._pending = False
 
     @property
     def version(self) -> int:
         with self._lock:
+            # 模型可能在节流窗口内输出最后一段后停顿，由 SSE 轮询补发这次变化。
+            if self._pending:
+                now = self._clock()
+                if now - self._last_published_at >= MIN_PUSH_INTERVAL:
+                    self._publish_locked(now)
             return self._version
 
     def update(self, event: dict) -> bool:
@@ -137,8 +148,7 @@ class JobActivityState:
                 slot['finished'] = True
                 if self._active_req_id == req_id:
                     self._pick_next_active_locked(now)
-                self._version += 1
-                self._last_published_at = now
+                self._publish_locked(now)
                 return True
 
             if kind == 'waiting':
@@ -219,9 +229,9 @@ class JobActivityState:
             if self._active_req_id == req_id:
                 force_push = kind in ('waiting', 'tool', 'retry', 'stage', 'thinking_state')
                 if force_push or (now - self._last_published_at) >= MIN_PUSH_INTERVAL:
-                    self._version += 1
-                    self._last_published_at = now
+                    self._publish_locked(now)
                     return True
+                self._pending = True
             return False
 
     def _pick_next_active_locked(self, now: float):
@@ -240,8 +250,7 @@ class JobActivityState:
             self._requests.clear()
             self._active_req_id = ''
             self._cleared = True
-            self._version += 1
-            self._last_published_at = self._clock()
+            self._publish_locked(self._clock())
 
     def snapshot(self) -> Optional[dict]:
         """返回当前活跃请求的只读快照（无活动时返回 None）。"""

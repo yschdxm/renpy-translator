@@ -55,9 +55,10 @@ class Job:
 
     def make_activity_callback(self):
         def _on_activity(event: dict):
-            if self.done or self.cancel_event.is_set():
-                return
-            self._activity.update(event)
+            with self._progress_lock:
+                if self.done or self.abort_event.is_set():
+                    return
+                self._activity.update(event)
         return _on_activity
 
     # ---- 事件发射（线程安全；落库即唯一事实源，SSE 端轮询回放） ----
@@ -113,9 +114,11 @@ class Job:
         self.cancel_event.set()
         if immediate:
             self.abort_event.set()
-        self.clear_activity()
+        hard = self.abort_event.is_set()
+        if hard:
+            with self._progress_lock:
+                self.clear_activity()
         if not already or (immediate and not aborted):
-            hard = self.abort_event.is_set()
             self._emit('stopping', {'immediate': hard})
             if hard:
                 self.emit_stage('正在取消（中止当前请求）…')

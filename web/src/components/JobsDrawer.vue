@@ -29,7 +29,7 @@ const router = useRouter()
 const message = useMessage()
 const loading = ref(false)
 
-type Row = Partial<JobRecord> & { id: string; activity?: JobView['activity']; cancelling?: boolean }
+type Row = Partial<JobRecord> & { id: string; activity?: JobView['activity']; aborting?: boolean }
 
 /** 活跃 + 历史合并去重（同 id 以活跃视图为准）+ 上传任务同列展示 */
 const rows = computed<Row[]>(() => {
@@ -180,7 +180,7 @@ async function reissue(r: Row) {
             <progress-line :value="r.progress ?? 0" :show-text="false" :processing="true" />
             <live-activity-line
               :activity="r.activity"
-              :active="r.status === 'running' && !r.cancelling"
+              :active="r.status === 'running' && !r.aborting"
             />
           </div>
           <n-button size="tiny" quaternary @click="openDetail(r)">详情</n-button>
