@@ -39,7 +39,7 @@ interface ApiLogEntry {
   }
 }
 
-const props = defineProps<{ id: number }>()
+const props = defineProps<{ id: number; embedded?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const selected = ref<ApiLogEntry | null>(null)
 const failed = ref(false)
@@ -109,8 +109,8 @@ const toolCalls = computed(() => {
 </script>
 
 <template>
-  <section class="request-detail" @keydown.esc="emit('close')">
-    <div class="detail-head">
+  <section class="request-detail" :class="{ embedded }" @keydown.esc="emit('close')">
+    <div v-if="!embedded" class="detail-head">
       <strong>{{ tr('请求详情') }}</strong>
       <n-button size="tiny" @click="emit('close')">{{ tr('关闭') }}</n-button>
     </div>
@@ -189,16 +189,26 @@ const toolCalls = computed(() => {
 </template>
 
 <style scoped>
-.request-detail { min-width: 0; overflow-wrap: anywhere; }
+.request-detail {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-wrap: anywhere;
+}
 .detail-head { display: flex; align-items: center; justify-content: space-between; margin-block-end: 6px; }
 .inspector {
   flex: 1;
   min-width: 0;
-  max-height: 45vh;
+  min-height: 0;
   border: 1px solid var(--rt-border);
   border-radius: var(--rt-radius-md);
-  padding: 10px;
+  padding: var(--rt-space-3);
   overflow-y: auto;
+}
+.request-detail:not(.embedded) .inspector {
+  max-height: 45vh;
 }
 .section {
   margin-bottom: 12px;
@@ -208,11 +218,12 @@ const toolCalls = computed(() => {
 }
 .json {
   margin: 0;
-  padding: 6px 8px;
-  font-size: 12px;
-  line-height: 1.5;
+  padding: var(--rt-space-2) var(--rt-space-3);
+  font-size: var(--rt-fs-sm);
+  line-height: 1.55;
   font-family: var(--rt-font-mono);
   background: var(--rt-surface1);
+  border: 1px solid var(--rt-border);
   border-radius: var(--rt-radius-sm);
   overflow-x: auto;
   white-space: pre;

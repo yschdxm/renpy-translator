@@ -26,10 +26,13 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); vi.resetAllMocks() })
 async function open() {
-  const wrapper = mount(UsagePage, { global: { plugins: [createPinia()] } })
+  const wrapper = mount(UsagePage, { attachTo: document.body, global: { plugins: [createPinia()] } })
   await flushPromises()
   return wrapper
 }
+const detailModal = () => document.querySelector<HTMLElement>('.request-detail-modal')
+const detailInspector = () => document.querySelector<HTMLElement>('.request-detail-modal .inspector')
+const detailClose = () => document.querySelector<HTMLElement>('.request-detail-modal .n-base-close')
 
 it('时间线可选跨页请求，仅请求选中项，迟到的响应不能覆盖下一次选择', async () => {
   const page = await open()
@@ -48,27 +51,61 @@ it('时间线可选跨页请求，仅请求选中项，迟到的响应不能覆�
   expect(signal?.aborted).toBe(true)
   finish(entry(1))
   await flushPromises()
-  expect(page.get('.inspector').text()).toContain('#2')
-  await page.get('.detail-head button').trigger('click')
-  expect(page.find('.inspector').exists()).toBe(false)
+  expect(detailModal()).not.toBeNull()
+  expect(detailInspector()?.textContent).toContain('#2')
+  const modal = page.findAllComponents({ name: 'Modal' }).find(m => String(m.props('title') || '').startsWith('请求详情'))!
+  expect(modal.props('maskClosable')).toBe(false)
+  expect(modal.props('closeOnEsc')).toBe(true)
+  detailClose()!.click()
+  await flushPromises()
+  expect(detailInspector()).toBeNull()
+  expect(page.get('.usage-requests tbody tr').attributes('aria-selected')).toBe('true')
   await page.get('select[aria-label="任务"]').setValue('name_review')
   expect(get.mock.lastCall![0]).toContain('task=name_review')
+})
+
+it('详情弹窗支持 Esc 与关闭按钮，禁止遮罩关闭，关闭后保持选中并恢复滚动位置', async () => {
+  const page = await open()
+  const scroller = page.get('.page-shell__body').element as HTMLElement
+  scroller.scrollTop = 180
+  await page.get('.usage-requests tbody tr').trigger('click')
+  await flushPromises()
+  expect(detailInspector()?.textContent).toContain('#2')
+  document.querySelector<HTMLElement>('.n-modal-mask')?.click()
+  await flushPromises()
+  expect(detailInspector()?.textContent).toContain('#2')
+  scroller.scrollTop = 0
+  detailInspector()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await flushPromises()
+  expect(detailInspector()).toBeNull()
+  expect(page.get('.usage-requests tbody tr').attributes('aria-selected')).toBe('true')
+  expect(scroller.scrollTop).toBe(180)
+  // 再次点击同一行可重新打开
+  await page.get('.usage-requests tbody tr').trigger('click')
+  await flushPromises()
+  expect(detailInspector()?.textContent).toContain('#2')
+  scroller.scrollTop = 25
+  detailClose()!.click()
+  await flushPromises()
+  expect(detailInspector()).toBeNull()
+  expect(scroller.scrollTop).toBe(180)
 })
 
 it('保留旧链接的跨页选中项，拒绝无效编号，筛选变化时收起详情', async () => {
   route.query.logId = ['42']
   const page = await open()
-  expect(page.get('.inspector').text()).toContain('#42')
+  expect(detailInspector()?.textContent).toContain('#42')
   route.query.logId = '3'
   await flushPromises()
-  expect(page.get('.inspector').text()).toContain('#3')
+  expect(detailInspector()?.textContent).toContain('#3')
   get.mockClear()
   route.query.logId = '-2'
   await flushPromises()
   expect(get).not.toHaveBeenCalled()
   await page.get('select[aria-label="状态"]').setValue('error')
   await flushPromises()
-  expect(page.find('.inspector').exists()).toBe(false)
+  expect(detailInspector()).toBeNull()
+  expect(page.find('.usage-requests tbody tr[aria-selected="true"]').exists()).toBe(false)
   expect(get.mock.lastCall![0]).toContain('status=error')
 })
 
@@ -86,13 +123,13 @@ it('保存警告、确认清理、失败重试与只剩汇总的状态', async (
   await button('确认清空').trigger('click')
   await flushPromises()
   expect(page.text()).toContain('清空失败')
-  expect(page.get('.inspector').text()).toContain('#1')
+  expect(detailInspector()?.textContent).toContain('#1')
   del.mockResolvedValueOnce({})
   get.mockResolvedValueOnce({ ...data, requests: [], timeline: [], total: 0 })
   await button('确认清空').trigger('click')
   await flushPromises()
   expect(del).toHaveBeenCalledWith('/api/logs/api')
-  expect(page.find('.inspector').exists()).toBe(false)
+  expect(detailInspector()).toBeNull()
   expect(page.text()).toContain('请求明细已清理')
   expect(button('清空详情').attributes('disabled')).toBeDefined()
   expect(page.get('.overview').text()).toContain('24')

@@ -8,6 +8,11 @@ const router = createRouter({
     { path: '/preferences', component: () => import('./pages/PreferencesPage.vue') },
     { path: '/backups', component: () => import('./pages/BackupsPage.vue') },
     { path: '/overview', component: () => import('./pages/OverviewPage.vue') },
+    {
+      path: '/project-language',
+      component: () => import('./pages/ProjectLanguagePage.vue'),
+      meta: { needsProject: true },
+    },
     { path: '/schedule', component: () => import('./pages/SchedulePage.vue') },
     { path: '/projects', component: () => import('./pages/ProjectsPage.vue') },
     {

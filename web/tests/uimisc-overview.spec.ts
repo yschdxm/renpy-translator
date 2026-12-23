@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { NConfigProvider, NModal } from 'naive-ui'
+import { NConfigProvider } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { h, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -23,12 +23,6 @@ vi.mock('vue-router', () => ({
 }))
 vi.mock('../src/components/PageHeader.vue', () => ({
   default: { props: ['title'], template: '<header>{{ title }}<slot name="actions" /></header>' },
-}))
-vi.mock('../src/components/ProjectLanguagePanel.vue', () => ({
-  default: {
-    emits: ['changed'],
-    template: '<div class="lang-panel-stub"><button class="emit-changed" @click="$emit(\'changed\')">change</button></div>',
-  },
 }))
 vi.mock('../src/composables/usePageScroll', () => ({
   usePageScroll: vi.fn(),
@@ -83,7 +77,7 @@ describe('OverviewPage', () => {
     }
   })
 
-  it('展示项目进度、语言摘要、翻译前检查、最近任务与操作入口，并支持切换项目清空弹窗状态', async () => {
+  it('展示项目进度、语言摘要、翻译前检查、最近任务与操作入口，并支持跳转项目语言页面', async () => {
     const now = new Date('2026-12-22T12:00:00Z').getTime()
     vi.setSystemTime(now)
 
@@ -188,23 +182,18 @@ describe('OverviewPage', () => {
       await flushPromises()
       expect(api.post).toHaveBeenCalledWith('/api/projects/Demo/packages/reveal')
 
-      // 打开项目语言弹窗并触发 changed
+      // 点击项目语言导航至独立页面
       await wrapper.findAll('button').find(b => b.text() === '项目语言')!.trigger('click')
-      await nextTick()
-      const emitBtn = document.body.querySelector('.emit-changed') as HTMLButtonElement
-      expect(emitBtn).not.toBeNull()
-      emitBtn.click()
-      await flushPromises()
+      expect(mockPush).toHaveBeenLastCalledWith('/project-language')
 
       // 手动刷新
       await wrapper.get('button[title="刷新"]').trigger('click')
       await flushPromises()
       expect(refreshSpy).toHaveBeenCalledTimes(1)
 
-      // 切换项目后关闭语言弹窗
+      // 切换项目后清空语言摘要并重新加载
       session.currentProject = 'Other'
       await nextTick()
-      expect(wrapper.findComponent(NModal).props('show')).toBe(false)
     } finally {
       wrapper.unmount()
     }

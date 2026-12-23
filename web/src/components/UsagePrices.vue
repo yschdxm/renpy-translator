@@ -1,15 +1,26 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
 import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
-import { NButton, NSelect } from 'naive-ui'
+import { NButton, NSelect, NSwitch } from 'naive-ui'
 import { api, ApiError } from '../api/client'
-import { localTime, units, type Price } from '../lib/usage'
+import { localTime, units, type Price, type PricePeriod } from '../lib/usage'
+
+interface PeriodDraft extends PricePeriod {
+  id: number
+}
+const MAX_PERIODS = 24
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+const baseOffsetValues = Array.from({ length: (840 + 720) / 15 + 1 }, (_, i) => -720 + i * 15)
+let nextPeriodId = 1
 
 const props = defineProps<{ targets?: Pick<Price, 'config' | 'model'>[] }>()
 const emit = defineEmits<{ repriced: [] }>()
 const items = ref<Price[]>([])
 const index = ref(0)
 const draft = ref<Price>()
+const tiered = ref(false)
+const draftOffset = ref<number | null>(null)
+const draftPeriods = ref<PeriodDraft[]>([])
 const current = computed(() => items.value[index.value])
 const options = computed(() => items.value.map((p, value) => ({
   label: p.config + ' · ' + p.model, value,
@@ -31,17 +42,74 @@ const currencies = computed(() => [...new Set([
   ...(Intl.supportedValuesOf?.('currency') ?? []), current.value?.currency,
 ])].filter(Boolean))
 const fields = Object.keys(units) as (keyof typeof units)[]
+
+function formatOffset(minutes: number) {
+  const sign = minutes < 0 ? '-' : '+'
+  const abs = Math.abs(minutes)
+  return `UTC${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`
+}
+const offsetOptions = computed(() => {
+  const currentOffset = current.value?.utc_offset
+  const values = currentOffset != null && !baseOffsetValues.includes(currentOffset)
+    ? [...baseOffsetValues, currentOffset].sort((a, b) => a - b)
+    : baseOffsetValues
+  return values.map(value => ({ value: String(value), label: formatOffset(value) }))
+})
+const offsetValue = computed(() => draftOffset.value == null ? '' : String(draftOffset.value))
+
+function samePeriod(a: PricePeriod, b: PricePeriod) {
+  return a.start.trim() === b.start.trim()
+    && a.end.trim() === b.end.trim()
+    && fields.every(k => (a[k]?.trim() || '') === (b[k]?.trim() || ''))
+}
+const periodsDirty = computed(() => {
+  const basePeriods = current.value?.periods ?? []
+  const baseTiered = basePeriods.length > 0
+  if (tiered.value !== baseTiered) return true
+  if (!tiered.value) return false
+  const baseOffset = current.value?.utc_offset ?? null
+  if (draftOffset.value !== baseOffset) return true
+  if (draftPeriods.value.length !== basePeriods.length) return true
+  return draftPeriods.value.some((p, i) => !samePeriod(p, basePeriods[i]))
+})
 const dirty = computed(() => !!draft.value && (overwrite.value || draft.value.currency !== current.value.currency
-  || fields.some(k => (draft.value![k] || '') !== (current.value[k] || ''))))
+  || fields.some(k => (draft.value![k] || '') !== (current.value[k] || '')) || periodsDirty.value))
 defineExpose({ dirty, saving })
 
 function select(value: number) {
   index.value = value
   draft.value = current.value && { ...current.value }
+  tiered.value = !!current.value?.periods?.length
+  draftOffset.value = current.value?.utc_offset ?? null
+  draftPeriods.value = (current.value?.periods ?? []).map(p => ({ ...p, id: nextPeriodId++ }))
   error.value = ''
   confirming.value = overwrite.value = false
   historyUpdated.value = historySkipped.value = undefined
   conflict.value = success.value = false
+}
+function toggleTiered(enabled: boolean) {
+  if (locked.value) return
+  success.value = false
+  tiered.value = enabled
+  if (enabled && draftPeriods.value.length === 0) addPeriod()
+}
+function addPeriod() {
+  if (locked.value || draftPeriods.value.length >= MAX_PERIODS) return
+  success.value = false
+  draftPeriods.value.push({
+    id: nextPeriodId++, start: '', end: '',
+    input: null, output: null, cache_read: null, cache_write: null,
+  })
+}
+function removePeriod(id: number) {
+  if (locked.value) return
+  success.value = false
+  draftPeriods.value = draftPeriods.value.filter(p => p.id !== id)
+}
+function onOffsetChange(event: Event) {
+  success.value = false
+  const raw = (event.target as HTMLSelectElement).value
+  draftOffset.value = raw === '' ? null : Number(raw)
 }
 let loadedFor = props.targets
 async function load() {
@@ -87,7 +155,48 @@ onActivated(() => {
 function invalid(value: string | null) {
   return !!value?.trim() && !/^\d{1,12}(\.\d{1,12})?$/.test(value.trim())
 }
-const invalidPrice = computed(() => !draft.value || fields.some(k => invalid(draft.value![k])))
+function toMinutes(time: string) {
+  const [h, m] = time.trim().split(':').map(Number)
+  return h * 60 + m
+}
+function toSegments(start: string, end: string): [number, number][] {
+  const a = toMinutes(start)
+  const b = toMinutes(end)
+  return a < b ? [[a, b]] : [[a, 1440], [0, b]]
+}
+function overlaps(a: [number, number][], b: [number, number][]) {
+  return a.some(([a1, a2]) => b.some(([b1, b2]) => a1 < b2 && b1 < a2))
+}
+const periodErrors = computed(() => {
+  if (!tiered.value) return []
+  const list = draftPeriods.value
+  const errors = list.map(p => {
+    const start = p.start.trim()
+    const end = p.end.trim()
+    if (!TIME_RE.test(start) || !TIME_RE.test(end)) return tr('时间格式须为 HH:MM。')
+    if (start === end) return tr('起止时间不能相同。')
+    return ''
+  })
+  const segments = list.map((p, i) => (errors[i] ? null : toSegments(p.start, p.end)))
+  for (let i = 0; i < list.length; i++) {
+    if (!segments[i]) continue
+    for (let j = i + 1; j < list.length; j++) {
+      if (!segments[j]) continue
+      if (overlaps(segments[i]!, segments[j]!)) {
+        errors[i] = tr('时段区间重叠。')
+        errors[j] = tr('时段区间重叠。')
+      }
+    }
+  }
+  return errors
+})
+const invalidPeriods = computed(() => tiered.value && (
+  draftPeriods.value.length === 0
+  || draftPeriods.value.length > MAX_PERIODS
+  || periodErrors.value.some(Boolean)
+  || draftPeriods.value.some(p => fields.some(k => invalid(p[k])))
+))
+const invalidPrice = computed(() => !draft.value || fields.some(k => invalid(draft.value![k])) || invalidPeriods.value)
 function cancelConfirmation() {
   if (!confirming.value || saving.value) return
   confirming.value = false
@@ -103,9 +212,26 @@ async function save(confirmed = false) {
     cancelButton.value?.$el.focus()
     return
   }
-  const price = { ...draft.value, ...(confirmed && { overwrite_history: true }) }
-  for (const key of fields) price[key] = price[key]?.trim() || null
+  const price: Price & { overwrite_history?: true } = {
+    ...draft.value,
+    ...(confirmed && { overwrite_history: true }),
+  }
+  for (const key of fields) price[key] = draft.value[key]?.trim() || null
   delete price.effective_at
+  if (tiered.value) {
+    price.periods = draftPeriods.value.map(p => ({
+      start: p.start.trim(),
+      end: p.end.trim(),
+      input: p.input?.trim() || null,
+      output: p.output?.trim() || null,
+      cache_read: p.cache_read?.trim() || null,
+      cache_write: p.cache_write?.trim() || null,
+    }))
+    price.utc_offset = draftOffset.value
+  } else {
+    delete price.periods
+    delete price.utc_offset
+  }
   saving.value = true
   error.value = ''
   try {
@@ -159,6 +285,57 @@ async function save(confirmed = false) {
           <span v-if="invalid(draft[key])" class="rt-error rt-fs12">{{ tr('请输入非负数，整数和小数各最多 12 位。') }}</span>
         </label>
       </div>
+      <div class="period-switch">
+        <n-switch :value="tiered" size="small" :disabled="locked" :aria-label="tr('分时计价')"
+                  @update:value="toggleTiered" />
+        <span>{{ tr('分时计价') }}</span>
+        <span v-if="tiered" class="rt-t2 rt-fs12">{{ tr('按请求开始时间计价。含开始、不含结束，可跨午夜，其余时间使用默认单价。') }}</span>
+      </div>
+      <section v-if="tiered" class="price-periods">
+        <div class="period-toolbar">
+          <label class="period-offset">{{ tr('时间基准') }}
+            <select :value="offsetValue" :aria-label="tr('时间基准')" :disabled="locked" @change="onOffsetChange">
+              <option value="">{{ tr('本地时间') }}</option>
+              <option v-for="opt in offsetOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+            </select>
+          </label>
+          <n-button size="small" attr-type="button" :disabled="locked || draftPeriods.length >= MAX_PERIODS"
+                    @click="addPeriod">{{ tr('添加时段') }}</n-button>
+        </div>
+        <div v-if="draftPeriods.length === 0" class="rt-error rt-fs12" role="alert">
+          {{ tr('请至少添加一个时段，或关闭分时计价。') }}
+        </div>
+        <div v-else-if="draftPeriods.length > MAX_PERIODS" class="rt-error rt-fs12" role="alert">
+          {{ tr('最多支持 24 个时段。') }}
+        </div>
+        <div v-for="(period, i) in draftPeriods" :key="period.id" class="period-card">
+          <div class="period-row-head">
+            <span class="period-title">{{ tr('时段') }} {{ i + 1 }}</span>
+            <span v-if="fields.every(key => !period[key]?.trim())" class="rt-t2 rt-fs12">{{ tr('尚未配置') }}</span>
+            <div class="period-times">
+              <input v-model="period.start" type="time"
+                     :aria-label="tr('时段') + ' ' + (i + 1) + ' ' + tr('开始')" :disabled="locked"
+                     :aria-invalid="!!periodErrors[i]" />
+              <span class="rt-t2">–</span>
+              <input v-model="period.end" type="time"
+                     :aria-label="tr('时段') + ' ' + (i + 1) + ' ' + tr('结束')" :disabled="locked"
+                     :aria-invalid="!!periodErrors[i]" />
+            </div>
+            <n-button size="tiny" quaternary attr-type="button" :disabled="locked"
+                      :aria-label="tr('删除') + ' ' + tr('时段') + ' ' + (i + 1)"
+                      @click="removePeriod(period.id)">{{ tr('删除') }}</n-button>
+          </div>
+          <div v-if="periodErrors[i]" class="rt-error rt-fs12">{{ periodErrors[i] }}</div>
+          <div class="price-fields">
+            <label v-for="key in fields" :key="key">{{ tr(units[key]) }}
+              <input v-model="period[key]" :aria-label="tr('时段') + ' ' + (i + 1) + ' ' + tr(units[key])"
+                     inputmode="decimal" :placeholder="tr('未配置')" :disabled="locked"
+                     :aria-invalid="invalid(period[key])" />
+              <span v-if="invalid(period[key])" class="rt-error rt-fs12">{{ tr('请输入非负数，整数和小数各最多 12 位。') }}</span>
+            </label>
+          </div>
+        </div>
+      </section>
       <label class="price-history">
         <input v-model="overwrite" type="checkbox" :disabled="locked" />
         {{ tr('覆盖历史费用') }}
@@ -209,6 +386,51 @@ async function save(confirmed = false) {
 .price-target, .price-fields { display: grid; gap: var(--rt-space-3); }
 .price-target { grid-template-columns: minmax(0, 1fr) 90px; }
 .price-fields { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+.period-switch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--rt-space-2);
+}
+.price-periods {
+  display: grid;
+  gap: var(--rt-space-2);
+  min-width: 0;
+}
+.period-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--rt-space-2);
+}
+.period-offset {
+  flex: 1 1 180px;
+  max-width: 240px;
+}
+.period-card {
+  display: grid;
+  gap: var(--rt-space-2);
+  min-width: 0;
+  padding: var(--rt-space-2) var(--rt-space-3);
+  border: 1px solid var(--rt-inputBorder);
+  border-radius: var(--rt-radius-sm);
+}
+.period-row-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--rt-space-2);
+}
+.period-title { font-weight: 500; white-space: nowrap; }
+.period-times {
+  display: flex;
+  align-items: center;
+  gap: var(--rt-space-1);
+  min-width: 0;
+}
+.period-times input { width: 134px; text-align: center; }
+.period-row-head > :last-child { margin-left: auto; }
 .price-actions {
   display: flex;
   align-items: center;

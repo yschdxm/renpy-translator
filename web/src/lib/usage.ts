@@ -7,6 +7,7 @@ export interface Metrics {
   input: Amount
   output: Amount
   tokens: Amount
+  uncached?: Amount
   cache_read: Amount
   cache_write: Amount
   cache_rate: Amount
@@ -59,12 +60,18 @@ export interface UsageReport {
 }
 
 export const units = { input: '普通输入', output: '输出', cache_read: '缓存读取', cache_write: '缓存写入' }
+export interface PricePeriod extends Record<keyof typeof units, string | null> {
+  start: string
+  end: string
+}
 export interface Price extends Record<keyof typeof units, string | null> {
   config: string
   model: string
   currency: string
   version: number
   effective_at?: string
+  periods?: PricePeriod[]
+  utc_offset?: number | null
 }
 
 import { uiLocale } from '../i18n'

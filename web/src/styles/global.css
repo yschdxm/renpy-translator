@@ -113,6 +113,28 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* 默认操作和多选操作共用一个网格槽，按较高的一组预留空间。 */
+.toolbar-actions-stack {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.toolbar-actions-group {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--rt-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.toolbar-actions-group--inactive {
+  visibility: hidden;
+  pointer-events: none;
+}
 /* 页级筛选位于 PageToolbar 下方，随可用宽度换行。 */
 .page-filters {
   display: flex;

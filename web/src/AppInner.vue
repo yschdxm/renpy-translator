@@ -89,6 +89,7 @@ const menuOptions = computed<MenuOption[]>(() => {
   const flowChildren: MenuOption[] = hasProject
     ? [
         nav(tr('概览'), '/overview', GridOutline),
+        nav(tr('项目语言'), '/project-language', LanguageOutline),
         nav(tr('人名与角色'), '/names', PeopleOutline),
         nav(tr('UI 字符串'), '/strings', TextOutline),
         nav(tr('对话'), '/dialogue', ChatbubblesOutline),

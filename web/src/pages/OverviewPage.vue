@@ -4,13 +4,12 @@ import { tr } from '../i18n'
 import { computed, onMounted, onUnmounted, onDeactivated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NCard, NEmpty, NIcon, NModal, NSpace, NTag, NText, useMessage,
+  NButton, NCard, NEmpty, NIcon, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import ProgressLine from '../components/ProgressLine.vue'
-import ProjectLanguagePanel from '../components/ProjectLanguagePanel.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
 import { ArrowForwardOutline, RefreshOutline } from '@vicons/ionicons5'
@@ -39,10 +38,9 @@ function goRepair() {
 const markupCount = ref(0)
 const packageCount = ref(0)
 const reportVisible = ref(false)
-const showLanguage = ref(false)
 type LanguageSummary = { source: string; mode: 'auto' | 'locked' | 'und'; layer: string }
 const language = ref<LanguageSummary>()
-watch(() => session.currentProject, () => { showLanguage.value = false; language.value = undefined })
+watch(() => session.currentProject, () => { language.value = undefined })
 const sdkVersion = ref('')
 const sdkExact = ref<boolean | null>(null)
 
@@ -266,12 +264,9 @@ const progressRows = computed(() => {
         <n-card size="small">
           <n-space align="center" justify="space-between">
             <span>{{ tr('原文') }} {{ language?.source || tr('未确定') }}（{{ language?.mode === 'locked' ? tr('手动指定') : language?.mode === 'und' ? tr('通用规则') : tr('自动识别') }}{{ tr('） · 写入层') }} {{ language?.layer || tr('未指定') }}</span>
-            <n-button size="small" @click="showLanguage = true">{{ tr('项目语言') }}</n-button>
+            <n-button size="small" @click="router.push('/project-language')">{{ tr('项目语言') }}</n-button>
           </n-space>
         </n-card>
-        <n-modal v-model:show="showLanguage" preset="card" :title="tr('项目语言')" style="width:min(960px,96vw)" :mask-closable="false">
-          <project-language-panel @changed="loadSideData" />
-        </n-modal>
 
         <n-card size="small" :title="tr('翻译前检查')">
           <div class="checks">

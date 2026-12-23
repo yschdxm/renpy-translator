@@ -56,7 +56,8 @@ it('原名开关按角色 ID 更新，中文名仍可见', async () => {
     expect(wrapper.getComponent(NSwitch).props('value')).toBe(true)
     expect(wrapper.text()).toContain('爱丽丝')
     expect(wrapper.text()).not.toContain('快速关联已有译文')
-    const actions = wrapper.get('.page-toolbar__actions').findAll('button').map(b => b.text())
+    const actions = wrapper.get('.page-toolbar__actions').findAll('button')
+      .filter(b => !b.element.closest('[inert]')).map(b => b.text())
     expect(actions.slice(1, 4)).toEqual(['导出', '导入', '人名关联审查'])
 
     // 批量选择含已消失的角色时不能仅提交剩余角色的快照。
@@ -73,7 +74,8 @@ it('原名开关按角色 ID 更新，中文名仍可见', async () => {
     await wrapper.get('button[title="刷新"]').trigger('click')
     await flushPromises()
     expect(api.post).not.toHaveBeenCalled()
-    expect(wrapper.text()).not.toContain('关闭保留原名')
+    expect(wrapper.get('.toolbar-actions-group[inert][aria-hidden=true]').text()).toContain('关闭保留原名')
+    expect(wrapper.get('.toolbar-actions-group:not([inert])').text()).not.toContain('关闭保留原名')
     expect(wrapper.text()).not.toContain('已选 1 人')
   } finally {
     wrapper.unmount()

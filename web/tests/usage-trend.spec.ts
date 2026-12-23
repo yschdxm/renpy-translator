@@ -263,3 +263,16 @@ it('仅匹配当前查询的成功快照能替换图表与日期，慢响应和�
   expect(state.report.value).toBe(next)
   expect(state.shownRange.value).toEqual({ ...dateRange(1825), bucket: 'day' })
 })
+
+
+it('无独立缓存写入时保留已知普通输入，混合样本仅把未归属部分单列', async () => {
+  const bucket = { ...point, input: 4865, output: 5345, uncached: 4481,
+    cache_read: 384, cache_write: null, tokens: 10210 }
+  const w = open([bucket])
+  await w.get('[aria-label="趋势分组"]').setValue('token')
+  const breakdown = () => Object.fromEntries(option().series.map((s: any) => [s.name, s.data[1]]))
+  expect(breakdown()).toEqual({ 普通输入: 4481, 缓存读取: 384, 缓存写入: null, 输出: 5345 })
+  await w.setProps({ series: [{ ...bucket, count: 3, input: 4900, tokens: 10245 }] })
+  expect(breakdown()).toMatchObject({ 普通输入: 4481, 未细分输入: 35 })
+  expect(option().tooltip.formatter([{ dataIndex: 1 }])).toMatch(/缓存读取.*384/)
+})

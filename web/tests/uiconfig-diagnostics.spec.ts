@@ -63,3 +63,17 @@ it('详情失效允许重试，错误详情、未知用量、零命中和分钟�
   expect(page.text()).toContain('12min')
   expect(page.text()).toContain('缓存8')
 })
+
+it('嵌入弹窗模式隐藏重复头部，保留加载错误重试与 Esc 关闭', async () => {
+  get.mockRejectedValueOnce(new Error('missing'))
+  const page = mount(RequestInspector, { props: { id: 5, embedded: true } })
+  await flushPromises()
+  expect(page.find('.detail-head').exists()).toBe(false)
+  expect(page.get('[role=alert]').text()).toContain('请求详情不可用')
+  get.mockResolvedValueOnce({ ...entry, id: 5 })
+  await page.get('[role=alert] button').trigger('click')
+  await flushPromises()
+  expect(page.get('.inspector').text()).toContain('#5')
+  await page.get('.request-detail').trigger('keydown.esc')
+  expect(page.emitted('close')).toHaveLength(1)
+})

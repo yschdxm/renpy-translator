@@ -1,6 +1,7 @@
 """应用库的无正文用量统计。调用方持应用库锁并负责提交或回滚。"""
 import hashlib
 import json
+import re
 import sqlite3
 from collections import Counter, defaultdict
 from datetime import datetime
@@ -54,14 +55,33 @@ def _initialize_hours(conn: sqlite3.Connection) -> None:
             previous,amount,calls,retries,priced,known,cache_known,measured,input,output,cached,written)
             SELECT * FROM old_usage_hourly''')
         conn.execute('DROP TABLE old_usage_hourly')
+    columns = {r[1] for r in conn.execute('PRAGMA table_info(usage_hourly)')}
+    if 'minute' not in columns:
+        # -1 表示仅保留小时。明细完整且都落在同一分钟，才能还原到分钟。
+        conn.execute('ALTER TABLE usage_hourly ADD COLUMN minute INTEGER NOT NULL DEFAULT -1')
+        conn.execute('DROP INDEX IF EXISTS usage_open_hours')
+    if 'uncached' not in columns:
+        conn.execute('ALTER TABLE usage_hourly ADD COLUMN uncached INTEGER')
+        # measured 是上报缓存命中的请求的总输入。旧组混有未报告命中的写入时无法归属。
+        conn.execute('''UPDATE usage_hourly SET uncached=measured-cached-coalesce(written,0)
+                        WHERE cached IS NOT NULL AND (cache_known=calls OR coalesce(written,0)=0)
+                        AND measured>=cached+coalesce(written,0)''')
     conn.execute('''CREATE UNIQUE INDEX IF NOT EXISTS usage_open_hours ON usage_hourly(
         day,hour,offset,provider,model,task_type,project_id,config,ok,status,version,currency,
-        previous,scope,mask) WHERE override_version IS NULL''')
+        previous,scope,mask,minute) WHERE override_version IS NULL''')
     conn.execute('CREATE INDEX IF NOT EXISTS usage_period ON usage_hourly(day)')
     conn.execute('CREATE INDEX IF NOT EXISTS usage_target ON usage_hourly(config,model,scope)')
     if 'usage_hour_id' not in {r[1] for r in conn.execute('PRAGMA table_info(api_log_entries)')}:
         conn.execute('ALTER TABLE api_log_entries ADD COLUMN usage_hour_id INTEGER')
         _link_original_hours(conn)
+    if 'minute' not in columns:
+        conn.execute('''WITH exact AS (
+                            SELECT usage_hour_id, count(*) n, min(substr(ts,15,2)) minute
+                            FROM api_log_entries WHERE usage_hour_id IS NOT NULL
+                            GROUP BY usage_hour_id HAVING minute=max(substr(ts,15,2))
+                        )
+                        UPDATE usage_hourly SET minute=CAST(exact.minute AS INTEGER) FROM exact
+                        WHERE id=usage_hour_id AND calls=n AND exact.minute GLOB '[0-5][0-9]' ''')
 
 
 def _link_original_hours(conn):
@@ -127,6 +147,8 @@ def initialize(conn: sqlite3.Connection) -> None:
             ), 0)
             WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key='usage_daily_last_id')
         ''')
+        if 'schedule' not in {row[1] for row in conn.execute('PRAGMA table_info(usage_prices)')}:
+            conn.execute('ALTER TABLE usage_prices ADD COLUMN schedule TEXT')
         _initialize_hours(conn)
     conn.create_function('add_units', 2, lambda a, b: str(int(a) + int(b)))
 
@@ -134,11 +156,13 @@ def initialize(conn: sqlite3.Connection) -> None:
 def price_for(conn: sqlite3.Connection, config: str, model: str) -> dict:
     """读取最新版本。未设价的配置返回空白模板，不落库。"""
     row = conn.execute('''SELECT config,model,version,effective_at,currency,
-                                 input,output,cache_read,cache_write
+                                 input,output,cache_read,cache_write,schedule
                           FROM usage_prices WHERE config=? AND model=? AND retired=0
                           ORDER BY version DESC LIMIT 1''', (config, model)).fetchone()
     price = dict(row) if row else dict(config=config, model=model, version=0,
                                        currency='CNY', **dict.fromkeys(PRICE_FIELDS))
+    if schedule := price.pop('schedule', None):
+        price.update(json.loads(schedule))
     scope = conn.execute('SELECT scope FROM usage_scopes WHERE config=?', (config,)).fetchone()
     if scope:
         price['scope'] = scope[0]
@@ -157,11 +181,16 @@ def save_price(conn: sqlite3.Connection, price: dict) -> dict | None:
         return None
     last = conn.execute('SELECT max(version) FROM usage_prices WHERE config=? AND model=?',
                         (price['config'], price['model'])).fetchone()[0]
+    periods = price.pop('periods', [])
+    utc_offset = price.pop('utc_offset', None)
+    schedule = dict(periods=periods, utc_offset=utc_offset) if periods else {}
     saved = dict(price, effective_at=datetime.now().astimezone().isoformat(), version=(last or 0) + 1)
     conn.execute('''INSERT INTO usage_prices(config,model,version,effective_at,currency,
-                    input,output,cache_read,cache_write)
+                    input,output,cache_read,cache_write,schedule)
                     VALUES(:config,:model,:version,:effective_at,:currency,
-                           :input,:output,:cache_read,:cache_write)''', saved)
+                           :input,:output,:cache_read,:cache_write,:schedule)''',
+                 dict(saved, schedule=json.dumps(schedule) if schedule else None))
+    saved.update(schedule)
     if 'scope' in current:
         saved['scope'] = current['scope']
     if overwrite:
@@ -169,12 +198,59 @@ def save_price(conn: sqlite3.Connection, price: dict) -> dict | None:
     return saved
 
 
+def _rates_at(price: dict, hour: str, minute: int, offset: str) -> dict | None:
+    """按请求发起时的墙钟或指定 UTC 偏移选择单价；旧小时跨价时保留原值。"""
+    periods = price.get('periods')
+    if not periods:
+        return price
+    if not re.fullmatch(r'(?:[01][0-9]|2[0-3])', hour):
+        return None
+    target = price.get('utc_offset')
+    shift = 0
+    if target is not None:
+        if not re.fullmatch(r'[+-](?:[01][0-9]|2[0-3]):[0-5][0-9]', offset):
+            return None
+        recorded = (int(offset[1:3]) * 60 + int(offset[4:])) * (-1 if offset[0] == '-' else 1)
+        shift = target - recorded
+
+    def rates(m):
+        h, m = divmod((int(hour) * 60 + m + shift) % 1440, 60)
+        clock = f'{h:02}:{m:02}'
+        for period in periods:
+            start, end = period['start'], period['end']
+            if (start <= clock < end if start < end else clock >= start or clock < end):
+                return period
+        return price
+
+    selected = rates(max(0, minute))
+    if minute < 0:
+        for m in range(1, 60):
+            other = rates(m)
+            if other is not selected and any(other[k] != selected[k] for k in PRICE_FIELDS):
+                return None
+    return {k: selected[k] for k in PRICE_FIELDS}
+
+
+def _minute(ts: str) -> int:
+    return int(ts[14:16]) if re.fullmatch(r':[0-5][0-9]', ts[13:16]) else -1
+
+
+def effective_price(price: dict, ts: str) -> dict:
+    """只把生效的四个单价放入请求快照，不在每条记录复制整天的时段。"""
+    if not price.get('periods'):
+        return price
+    rates = _rates_at(price, ts[11:13], _minute(ts), _offset(ts))
+    base = {k: v for k, v in price.items() if k not in ('periods', 'utc_offset')}
+    return base | (rates if rates is not None else dict.fromkeys(PRICE_FIELDS))
+
+
 def _reprice(conn: sqlite3.Connection, price: dict) -> tuple[int, int]:
     """仅改变报表采用的版本，原始金额、单价和明细均不变。"""
     # 旧库的 scope=-1 可能是计量不完整，也可能无法确认归属。仅有效的价格版本
     # 能证明前者属于当前端点，此类请求只计入未重算数量，绝不套用新价。
     scope = price.get('scope', 0)
-    rows = conn.execute('''SELECT id,calls,input,output,cached,written,scope,mask FROM usage_hourly h
+    rows = conn.execute('''SELECT id,calls,input,output,cached,written,scope,mask,hour,minute,offset
+                           FROM usage_hourly h
                            WHERE config=? AND model=? AND scope IN (?,-1)
                            AND ((version=0 AND scope=?) OR EXISTS (
                                SELECT 1 FROM usage_prices p WHERE p.config=h.config AND p.model=h.model
@@ -189,7 +265,8 @@ def _reprice(conn: sqlite3.Connection, price: dict) -> tuple[int, int]:
         counts = normalized(dict(prompt_tokens=row['input'], completion_tokens=row['output'],
                                  prompt_cache_hit_tokens=row['cached'],
                                  cache_creation_input_tokens=row['written']))
-        amount = cost_units(counts, price, read_only_cache=True)
+        rates = _rates_at(price, row['hour'], row['minute'], row['offset'])
+        amount = cost_units(counts, rates, read_only_cache=True)
         if amount is None:
             continue
         conn.execute('''UPDATE usage_hourly SET override_version=?,override_amount=?,
@@ -213,7 +290,9 @@ def record_hour(conn: sqlite3.Connection, record: dict, meta: dict, counts: dict
         digest = hashlib.sha256(send_id.encode()).digest()
         if not conn.execute('INSERT OR IGNORE INTO usage_sends VALUES(?)', (digest,)).rowcount:
             return 0
-    price = meta.get('price') or {}
+    price = effective_price(meta.get('price') or {}, record['ts'])
+    if price:
+        meta['price'] = price
     read_only = record.get('read_only_cache', False)
     amount = cost_units(counts, price, read_only_cache=read_only)
     if price.get('version') and price.get('config') == meta.get('config') and price.get('model') == model:
@@ -234,8 +313,8 @@ def record_hour(conn: sqlite3.Connection, record: dict, meta: dict, counts: dict
         INSERT INTO usage_hourly(
             day,hour,offset,provider,model,task_type,project_id,config,ok,status,version,currency,
             previous,amount,calls,retries,priced,known,cache_known,measured,input,output,cached,written,
-            scope,mask)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?)
+            scope,mask,minute,uncached)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT DO UPDATE SET
             calls=calls+1, retries=retries+excluded.retries, priced=priced+excluded.priced,
             amount=add_units(amount,excluded.amount),
@@ -244,7 +323,8 @@ def record_hour(conn: sqlite3.Connection, record: dict, meta: dict, counts: dict
             input=coalesce(input+excluded.input,input,excluded.input),
             output=coalesce(output+excluded.output,output,excluded.output),
             cached=coalesce(cached+excluded.cached,cached,excluded.cached),
-            written=coalesce(written+excluded.written,written,excluded.written)
+            written=coalesce(written+excluded.written,written,excluded.written),
+            uncached=coalesce(uncached+excluded.uncached,uncached,excluded.uncached)
         RETURNING id
     ''', (ts[:10], ts[11:13], _offset(ts),
           provider, model, task, project_id, meta.get('config', ''),
@@ -253,7 +333,8 @@ def record_hour(conn: sqlite3.Connection, record: dict, meta: dict, counts: dict
           str(amount or 0), retry, int(amount is not None),
           int(counts['input'] is not None and counts['output'] is not None),
           int(counts['hit'] is not None), counts['input'] if counts['hit'] is not None else 0,
-          counts['input'], counts['output'], counts['hit'], counts['write'], scope, mask)).fetchone()[0]
+          counts['input'], counts['output'], counts['hit'], counts['write'], scope, mask,
+          _minute(ts), counts['uncached'])).fetchone()[0]
 
 
 def snapshot(conn: sqlite3.Connection, start: str, end: str) -> tuple:
@@ -261,14 +342,14 @@ def snapshot(conn: sqlite3.Connection, start: str, end: str) -> tuple:
     conn.execute('BEGIN')
     bounds = (start, end or '9999-12-31')
     hours = conn.execute('''SELECT day,hour,offset,provider,model,task_type,project_id,config,ok,status,
-                                   previous,calls,retries,known,cache_known,measured,input,output,cached,written,
+                                   previous,calls,retries,known,cache_known,measured,input,output,cached,written,uncached,
                                    coalesce(override_amount,amount) AS amount,
                                    coalesce(override_currency,currency) AS currency,
                                    CASE WHEN override_version IS NULL THEN priced ELSE calls END AS priced
                             FROM usage_hourly WHERE day BETWEEN ? AND ?''', bounds).fetchall()
     old = conn.execute('SELECT * FROM api_usage_baseline WHERE day BETWEEN ? AND ?', bounds).fetchall()
     details = conn.execute('''SELECT l.id,ts,duration_ms,l.ok,attempt,l.task_type,l.model,usage_json,meta_json,
-                                     p.currency,p.input,p.output,p.cache_read,p.cache_write,
+                                     p.currency,p.input,p.output,p.cache_read,p.cache_write,p.schedule,
                                      l.id <= (SELECT CAST(value AS INTEGER) FROM settings
                                             WHERE key='usage_daily_last_id') AS daily_only
                               FROM api_log_entries l LEFT JOIN usage_hourly h ON h.id=l.usage_hour_id
@@ -286,6 +367,8 @@ def _legacy(row):
                         ('cached', 'cache_known'), ('written', 'write_known')):
         if not d[known]:
             d[name] = None
+    if not d.get('uncached_known'):
+        d['uncached'] = None
     return dict(d, project_id='legacy', config='', hour='', status=0, retries=None, priced=0)
 
 
@@ -298,6 +381,8 @@ def _detail(row):
     currency = (meta.get('price') or {}).get('currency')
     if row['currency']:
         price = {field: row[field] for field in PRICE_FIELDS}
+        if row['schedule']:
+            price = effective_price(price | json.loads(row['schedule']), row['ts'])
         units = cost_units(counts, price, read_only_cache=True)
         if units is not None:
             cost, currency = format_cost(units), row['currency']
@@ -315,7 +400,7 @@ def _detail(row):
 class _Metrics:
     def __init__(self):
         self.values = dict(count=0, failed=0, measured=0, cache_measured=0, priced=0,
-                           input=None, output=None, cache_read=None, cache_write=None, retries=0, logical=0)
+                           input=None, output=None, uncached=None, cache_read=None, cache_write=None, retries=0, logical=0)
         self.denominator = 0
         self.amounts = defaultdict(int)
 
@@ -327,7 +412,7 @@ class _Metrics:
         v['cache_measured'] += row['cache_known']
         self.denominator += row['measured']
         for field, source in (('input', 'input'), ('output', 'output'),
-                              ('cache_read', 'cached'), ('cache_write', 'written')):
+                              ('cache_read', 'cached'), ('cache_write', 'written'), ('uncached', 'uncached')):
             if row[source] is not None:
                 v[field] = (v[field] or 0) + row[source]
         if row['retries'] is None:
@@ -440,7 +525,7 @@ def report(data: tuple, *, group='provider', bucket='day', project='', provider=
                 continue
             if count != row['calls']:
                 legacy.update(calls=count, failed=count if failed else 0, known=0, measured=0,
-                              cache_known=0, input=None, output=None, cached=None, written=None)
+                              cache_known=0, input=None, output=None, cached=None, written=None, uncached=None)
             legacy['ok'] = not failed
         accumulate(legacy)
 

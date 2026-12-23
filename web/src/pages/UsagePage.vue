@@ -84,34 +84,60 @@ const groupRows = computed(() => groups.value.flatMap(group => {
 }))
 const requestMode = computed(() => tab.value === 'requests')
 const route = useRoute()
+const ledger = ref<HTMLElement>()
 const selected = ref<number>()
-const detail = ref<HTMLElement>()
+const detailOpen = ref(false)
+let detailScrollTop: number | null = null
 const following = ref(false)
 const clearing = ref(false)
 const confirmClear = ref(false)
 const clearFailed = ref(false)
 const events = computed(() => (report.value?.timeline ?? report.value?.requests ?? []).flatMap(row =>
   row.id == null ? [] : [{ ...row, id: row.id, label: taskLabel(row.task) + ' · ' + row.model }]))
-async function inspect(raw: unknown) {
+function saveDetailScroll() {
+  if (detailOpen.value) return
+  const el = ledger.value?.closest<HTMLElement>('.page-shell__body')
+  detailScrollTop = el ? el.scrollTop : null
+}
+async function restoreDetailScroll() {
+  const top = detailScrollTop
+  detailScrollTop = null
+  if (top === null) return
+  await nextTick()
+  const el = ledger.value?.closest<HTMLElement>('.page-shell__body')
+  if (el) el.scrollTop = top
+}
+function closeDetail() {
+  if (!detailOpen.value) return
+  detailOpen.value = false
+  void restoreDetailScroll()
+}
+function inspect(raw: unknown) {
   const id = Number(Array.isArray(raw) ? raw[0] : raw)
   if (!Number.isSafeInteger(id) || id <= 0) return
+  saveDetailScroll()
   following.value = false
   tab.value = 'requests'
   selected.value = id
-  await nextTick()
-  detail.value?.scrollIntoView?.({ block: 'nearest' })
+  detailOpen.value = true
 }
 watch(() => route.path === '/usage' && route.query.logId, raw => {
-  if (raw) void inspect(raw)
+  if (raw) inspect(raw)
 }, { immediate: true })
 watch([filters, tab], () => {
   selected.value = undefined
+  detailOpen.value = false
+  detailScrollTop = null
   confirmClear.value = false
 }, { flush: 'sync' })
 
 const active = ref(true)
 onActivated(() => { active.value = true })
-onDeactivated(() => { active.value = false })
+onDeactivated(() => {
+  active.value = false
+  detailOpen.value = false
+  detailScrollTop = null
+})
 onUnmounted(() => { active.value = false })
 watch([following, active, requestMode], ([follow, visible, requests], _, cleanup) => {
   if (!follow || !visible || !requests) return
@@ -133,6 +159,8 @@ async function clearDetails() {
   try {
     await api.del('/api/logs/api')
     selected.value = undefined
+    detailOpen.value = false
+    detailScrollTop = null
     confirmClear.value = false
     if (report.value) report.value = { ...report.value, requests: [], timeline: [], total: 0 }
     page.value = 1
@@ -143,7 +171,6 @@ async function clearDetails() {
     clearing.value = false
   }
 }
-const ledger = ref<HTMLElement>()
 watch([report, page], () => {
   if (report.value && (history.value.length || page.value > 1)) {
     ledger.value?.scrollIntoView?.({ block: 'nearest' })
@@ -247,9 +274,6 @@ watch([report, page], () => {
           <n-button size="small" type="error" :loading="clearing" @click="clearDetails">{{ tr('确认清空') }}</n-button>
         </div>
         <event-timeline v-if="events.length" :events="events" :selected="selected" @select="inspect" />
-        <div v-if="selected" ref="detail">
-          <request-inspector :id="selected" @close="selected = undefined" />
-        </div>
       </section>
       <div ref="ledger" class="ledger">
         <div class="tools">
@@ -311,6 +335,14 @@ watch([report, page], () => {
         <pager v-model:page="page" :page-size="size" :item-count="count || 0" :show-size-picker="false" />
       </div>
     </template>
+    <n-modal :show="detailOpen && selected != null" class="request-detail-modal"
+             :mask-closable="false" :close-on-esc="true" preset="card"
+             :title="selected != null ? tr('请求详情') + ' #' + selected : tr('请求详情')"
+             style="width: min(1120px, 94vw); height: min(86vh, 920px); max-height: 90vh; display: flex; flex-direction: column"
+             :content-style="{ display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden', padding: 'var(--rt-space-3) var(--rt-space-4)' }"
+             @update:show="v => { if (!v) closeDetail() }">
+      <request-inspector v-if="detailOpen && selected != null" :id="selected" embedded @close="closeDetail" />
+    </n-modal>
     <n-modal :show="pricesOpen" :mask-closable="false" preset="card" :title="tr('用量计价')"
              style="width: min(650px, 96vw)" @update:show="closePrices">
       <div v-show="!confirmDiscard" class="modal-scroll"><usage-prices ref="prices" @repriced="reloadAfterWrite" /></div>

@@ -24,6 +24,7 @@ const channel = channelArg ? channelArg.split('=')[1] : (process.platform === 'w
 const ROUTES = {
   '/projects': '重命名',
   '/overview': '最近任务',
+  '/project-language': '项目语言与翻译层',
   '/settings': '已激活',
   '/paths': '数据目录',
   '/fonts': '添加字体',
@@ -101,12 +102,36 @@ async function checkDialogueEdit(page, theme) {
   await row.getByText(text, { exact: true }).waitFor()
 }
 
-async function checkTranslationSelection(page, path) {
+async function checkTranslationSelection(page, path, full = true) {
   const names = path === '/names'
   const unit = names ? '人' : '条'
-  const selected = count => page.getByText(`已选 ${count} ${unit}（跨页）`, { exact: true })
+  const english = await page.locator('html').getAttribute('lang') === 'en'
+  const selected = count => page.locator(names ? '.toolbar-meta-slot' : '.selection-count').getByText(english
+    ? `Selected ${count} ${names ? 'characters' : 'entries'} (all pages)`
+    : `已选 ${count} ${unit}（跨页）`, { exact: true })
   const pager = page.locator('.page-shell__foot')
   const first = page.locator('tbody .n-checkbox').first()
+  // measure() 已滚到底部，先让第一行回到视口，避免把浏览器自动滚动当成工具栏跳动。
+  await page.locator('.page-shell__body').evaluate(el => { el.scrollTop = 0 })
+  await first.scrollIntoViewIfNeeded()
+  const tableY = () => page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    return ['.page-shell__body', 'thead'].map(selector => document.querySelector(selector).getBoundingClientRect().top)
+  })
+  const initialY = await tableY()
+  await first.click()
+  await selected(1).waitFor()
+  const checkStable = async action => {
+    const y = await tableY()
+    if (y.some((pos, i) => Math.abs(pos - initialY[i]) > 1)) {
+      throw new Error(action + '表格位置跳动 ' + initialY + ' → ' + y)
+    }
+  }
+  await checkStable('勾选后')
+  await first.click()
+  await selected(1).waitFor({ state: 'hidden' })
+  await checkStable('取消后')
+  if (!full) return
   await first.click()
   await selected(1).waitFor()
   await pager.getByText('2', { exact: true }).first().click()
@@ -195,15 +220,21 @@ async function checkDiagnostics(page) {
   await page.goto(base + '/diagnostics', { waitUntil: 'domcontentloaded' })
   await page.waitForURL('**/usage')
   await page.locator('.event-timeline .timeline-event:not(.failed)').first().click()
-  const details = page.locator('.inspector')
+  const details = page.locator('.request-detail-modal .inspector')
   await details.getByText('成功', { exact: true }).waitFor()
   await details.getByText(/缓存写入 18.*输出中思考 6/).first().waitFor()
   await details.locator('pre').filter({ hasText: 'Harbor' }).first().waitFor()
+  await page.mouse.click(4, 4)
+  await details.getByText('成功', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await details.waitFor({ state: 'hidden' })
   await page.locator('.usage-requests tbody').getByText('失败', { exact: true }).click()
   await details.getByText('失败', { exact: true }).waitFor()
+  await page.locator('.request-detail-modal .n-base-close').click()
+  await details.waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: '清空详情' }).click()
   await page.getByRole('button', { name: '取消', exact: true }).click()
-  await details.getByText('失败', { exact: true }).waitFor()
+  await page.locator('.usage-requests tbody tr[aria-selected=true]').getByText('失败', { exact: true }).waitFor()
   await page.goto(base + '/logs', { waitUntil: 'domcontentloaded' })
   const search = page.getByPlaceholder('搜索日志')
   await search.fill('rt-never-matches-fixture')
@@ -257,8 +288,14 @@ async function checkUsage(page) {
   const open = panel.getByRole('button', { name: '配置价格' })
   await open.click()
   const form = page.locator('.n-modal .usage-prices')
-  const input = form.getByLabel('普通输入')
+  const input = form.getByLabel('普通输入', { exact: true })
   await input.fill('0.0123')
+  await form.getByRole('switch', { name: '分时计价' }).click()
+  await form.getByLabel('时段 1 开始').fill('22:30')
+  await form.getByLabel('时段 1 结束').fill('06:00')
+  await form.getByLabel('时段 1 普通输入').fill('0.001')
+  await form.getByLabel('时间基准').selectOption('480')
+  if (!await form.getByRole('button', { name: '保存价格' }).isEnabled()) throw new Error('有效跨午夜时段未通过校验')
   await page.mouse.click(5, 5)
   if (!await form.isVisible()) throw new Error('价格弹窗被遮罩关闭')
   await page.keyboard.press('Escape')
@@ -402,6 +439,8 @@ for (const { theme, vp } of scenarios) {
           problems.push('用量页横向越界')
         }
         await checkUsage(page)
+      } else if (args.includes('--fixture') && vp.width !== 1280 && path !== '/glossary') {
+        await checkTranslationSelection(page, path, false)
       } else if (args.includes('--fixture') && vp.width === 1280) {
         if (path === '/dialogue') await checkDialogueEdit(page, theme)
         if (path !== '/glossary') await checkTranslationSelection(page, path)
@@ -462,6 +501,13 @@ if (args.includes('--fixture')) {
       ? route.continue() : route.abort())
     const page = await ctx.newPage()
     page.setDefaultTimeout(9000)
+    for (const path of ['/names', '/dialogue', '/strings']) {
+      await page.goto(base + path, { waitUntil: 'domcontentloaded' })
+      await page.locator('html[lang="en"][dir="ltr"]').waitFor()
+      await page.locator('tbody .n-checkbox').first().waitFor()
+      await checkTranslationSelection(page, path, false)
+    }
+    console.log('✓ 英文窄屏三页勾选与取消布局')
     await page.goto(base + '/preferences', { waitUntil: 'domcontentloaded' })
     await page.locator('html[lang="en"][dir="ltr"]').waitFor()
     await page.locator('.preferences').getByText('App Language', { exact: false }).first().waitFor()

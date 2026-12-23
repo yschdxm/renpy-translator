@@ -113,7 +113,7 @@ async function openPage() {
 }
 function query() { return new URL(get.mock.lastCall![0], 'http://localhost').searchParams }
 
-it('任务入口保留口径、币种和明细覆盖，点击时间就地检查诊断', async () => {
+it('任务入口保留口径、币种和明细覆盖，点击时间弹窗检查诊断并保持选中', async () => {
   get.mockResolvedValue(report)
   const page = await openPage()
   expect(query().get('task')).toBe('ui')
@@ -126,7 +126,13 @@ it('任务入口保留口径、币种和明细覆盖，点击时间就地检查�
   await page.get('.usage-requests tbody button').trigger('click')
   await flushPromises()
   expect(get).toHaveBeenLastCalledWith('/api/logs/api/11', expect.any(AbortSignal))
-  expect(page.find('.inspector').exists()).toBe(true)
+  expect(document.querySelector('.request-detail-modal .inspector')).not.toBeNull()
+  const modal = page.findAllComponents({ name: 'Modal' }).find(m => String(m.props('title') || '').startsWith('请求详情'))!
+  expect(modal.props('maskClosable')).toBe(false)
+  document.querySelector<HTMLElement>('.request-detail-modal .n-base-close')!.click()
+  await flushPromises()
+  expect(document.querySelector('.request-detail-modal .inspector')).toBeNull()
+  expect(page.get('.usage-requests tbody tr').attributes('aria-selected')).toBe('true')
   expect(page.get('option[value="ui"]').text()).toBe('字符串翻译')
   expect(push).not.toHaveBeenCalled()
 })

@@ -73,6 +73,20 @@ const reviewSummary = ref<{
   occurrence_check: number; role_issues: number; role_affected_rows: number
   scanned: boolean; preparing: boolean; stale: boolean
 } | null>(null)
+const metaSummaryText = computed(() => {
+  const parts = [`${stats.value.total} ${tr('人名，已处理')} ${stats.value.translated}${tr('，分析')} ${stats.value.analyzed}`]
+  const s = reviewSummary.value
+  if (s) {
+    if (s.preparing) parts.push(tr('· 人名关联扫描中…'))
+    else if (!s.scanned) parts.push(tr('· 人名关联未扫描'))
+    else if (s.stale) parts.push(tr('· 人名关联结果待更新'))
+    else {
+      if (s.role_issues) parts.push(`${tr('· 角色与称呼')} ${s.role_issues} ${tr('组')}`)
+      parts.push(`${tr('· 需要判断')} ${s.occurrence_check} ${tr('条')}`)
+    }
+  }
+  return parts.join(' ')
+})
 const loading = ref(false)
 const processing = ref<Set<string>>(new Set())
 const exportVisible = ref(false)
@@ -666,43 +680,57 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
           <page-header :title="tr('人名与角色')" help-section="4,8" />
         </template>
         <template #actions>
-          <!-- L1 主操作 -->
-          <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
-            <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
-              :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
-              {{ selected.length ? `${tr('翻译选中（')}${selected.length}）` : tr('全部翻译+分析') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
-            </n-button>
-          </n-dropdown>
-          <template v-if="selected.length">
-            <n-button size="small" :disabled="saving" @click="setKeep(true, false, selected)">{{ tr('开启保留原名') }}</n-button>
-            <n-button size="small" :disabled="saving" @click="setKeep(false, false, selected)">{{ tr('关闭保留原名') }}</n-button>
-            <n-button size="small" :disabled="saving" @click="convertLegacy()">{{ tr('转换旧版保留原名…') }}</n-button>
-            <n-button size="small" quaternary @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
-          </template>
-          <template v-else>
-            <!-- L2 次操作 -->
-            <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
-            <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
-            <n-button size="small" type="primary" secondary @click="reviewVisible = true">{{ tr('人名关联审查') }}</n-button>
-            <!-- L3 更多 -->
-            <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
-              <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
+          <div class="toolbar-actions-row">
+            <!-- L1 主操作 -->
+            <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
+              <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
+                :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
+                <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
+                  <span>{{ selected.length ? `${tr('翻译选中（')}${selected.length}）` : tr('全部翻译+分析') }}</span>
+                </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+              </n-button>
             </n-dropdown>
-          </template>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
+            <div class="toolbar-actions-stack">
+              <div
+                class="toolbar-actions-group"
+                :class="{ 'toolbar-actions-group--inactive': !selected.length }"
+                :aria-hidden="!selected.length ? 'true' : undefined"
+                :inert="!selected.length || undefined"
+              >
+                <n-button size="small" :disabled="saving" @click="setKeep(true, false, selected)">{{ tr('开启保留原名') }}</n-button>
+                <n-button size="small" :disabled="saving" @click="setKeep(false, false, selected)">{{ tr('关闭保留原名') }}</n-button>
+                <n-button size="small" :disabled="saving" @click="convertLegacy()">{{ tr('转换旧版保留原名…') }}</n-button>
+                <n-button size="small" quaternary @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
+              </div>
+              <div
+                class="toolbar-actions-group"
+                :class="{ 'toolbar-actions-group--inactive': Boolean(selected.length) }"
+                :aria-hidden="selected.length ? 'true' : undefined"
+                :inert="Boolean(selected.length) || undefined"
+              >
+                <!-- L2 次操作 -->
+                <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
+                <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
+                <n-button size="small" type="primary" secondary @click="reviewVisible = true">{{ tr('人名关联审查') }}</n-button>
+                <!-- L3 更多 -->
+                <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
+                  <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
+                </n-dropdown>
+              </div>
+            </div>
+            <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
+          </div>
         </template>
         <template #meta>
-          <n-text v-if="selected.length" strong class="rt-primary">{{ tr('已选') }} {{ selected.length }} {{ tr('人（跨页）') }}</n-text>
-          {{ stats.total }} {{ tr('人名，已处理') }} {{ stats.translated }}{{ tr('，分析') }} {{ stats.analyzed }}
-          <template v-if="reviewSummary">
-            <template v-if="reviewSummary.preparing"> {{ tr('· 人名关联扫描中…') }}</template>
-            <template v-else-if="!reviewSummary.scanned"> {{ tr('· 人名关联未扫描') }}</template>
-            <template v-else-if="reviewSummary.stale"> {{ tr('· 人名关联结果待更新') }}</template>
-            <template v-else>
-              <template v-if="reviewSummary.role_issues"> {{ tr('· 角色与称呼') }} {{ reviewSummary.role_issues }} {{ tr('组') }}</template>
-              {{ tr('· 需要判断') }} {{ reviewSummary.occurrence_check }} {{ tr('条') }}
-            </template>
-          </template>
+          <div class="toolbar-meta-slot" aria-live="polite">
+            <n-text v-if="selected.length" strong class="rt-primary toolbar-meta-text"
+                    :title="`${tr('已选')} ${selected.length} ${tr('人（跨页）')}`">
+              {{ tr('已选') }} {{ selected.length }} {{ tr('人（跨页）') }}
+            </n-text>
+            <span v-else class="toolbar-meta-text" :title="metaSummaryText">
+              {{ metaSummaryText }}
+            </span>
+          </div>
         </template>
       </page-toolbar>
       <div class="page-filters">
@@ -785,3 +813,37 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
     </template>
   </page-shell>
 </template>
+
+<style scoped>
+.primary-label { display: grid; }
+.primary-label span, .primary-label::before, .primary-label::after { grid-area: 1 / 1; }
+.primary-label::before { content: attr(data-default); visibility: hidden; }
+.primary-label::after { content: attr(data-selected); visibility: hidden; }
+.toolbar-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--rt-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.toolbar-meta-slot {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: calc(var(--rt-fs-xs) * 1.6);
+  line-height: 1.6;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.toolbar-meta-text {
+  display: block;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+</style>

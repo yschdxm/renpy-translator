@@ -59,7 +59,7 @@ describe('router 导航守卫与错误恢复', () => {
     const session = useSessionStore()
     session.loaded = true
     session.currentProject = ''
-    for (const path of ['/names', '/strings', '/dialogue', '/glossary', '/story-graph', '/relations', '/font-config', '/export']) {
+    for (const path of ['/project-language', '/names', '/strings', '/dialogue', '/glossary', '/story-graph', '/relations', '/font-config', '/export']) {
       await router.push(path)
       expect(router.currentRoute.value.path).toBe('/projects')
     }
@@ -73,6 +73,9 @@ describe('router 导航守卫与错误恢复', () => {
 
     // 有项目时正常进入并保留路由 props
     session.currentProject = 'demo-game'
+    await router.push('/project-language')
+    expect(router.currentRoute.value.path).toBe('/project-language')
+
     await router.push('/strings')
     expect(router.currentRoute.value.path).toBe('/strings')
     expect(router.currentRoute.value.matched[0].props.default).toEqual({ contentType: 'ui' })

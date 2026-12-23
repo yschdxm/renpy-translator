@@ -109,7 +109,7 @@ interface FocusRow {
   label?: string
 }
 
-const props = defineProps<{ focusRow?: FocusRow }>()
+const props = defineProps<{ focusRow?: FocusRow; standalone?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const session = useSessionStore()
 const message = useMessage()
@@ -589,6 +589,8 @@ async function onLayersChanged() {
 async function openAdvanced() {
   advancedOpen.value = !advancedOpen.value
 }
+
+defineExpose({ refresh: refreshPanel, loading, busy })
 </script>
 
 <template>
@@ -601,7 +603,7 @@ async function openAdvanced() {
         </n-tag>
       </div>
     </template>
-    <template #header-extra>
+    <template v-if="!standalone" #header-extra>
       <n-button size="tiny" quaternary :loading="loading" :render-icon="renderIcon(RefreshOutline)"
         :disabled="!!busy || loading" :title="tr('刷新语言设置')" @click="refreshPanel" />
     </template>

@@ -61,15 +61,18 @@ export function stacks(points: ReturnType<typeof calendar>, metric: TrendMetric,
     if (!row) return
     if (group === 'token' && (metric === 'tokens' || metric === 'input')) {
       const { input, cache_read: read, cache_write: write } = row
-      // 输入已含缓存读写。缺少任一分项时，剩余输入不能认定为普通输入。
+      // 优先用每条请求归一化后的普通输入。旧接口只在分项完整时回推。
       const cached = (read ?? 0) + (write ?? 0)
       const valid = input != null && cached <= input
-      const known = valid && read != null && write != null && row.cache_measured === row.count
-      put(i, 'input', tr('普通输入'), known ? input - cached : null)
+      const ordinary = row.uncached !== undefined ? row.uncached
+        : valid && read != null && write != null && row.cache_measured === row.count ? input - cached : null
+      const known = valid && ordinary != null && ordinary + cached <= input ? ordinary : null
+      put(i, 'input', tr('普通输入'), known)
       put(i, 'cache_read', tr('缓存读取'), valid ? read : null)
       put(i, 'cache_write', tr('缓存写入'), valid ? write : null)
       if (metric === 'tokens') put(i, 'output', tr('输出'), row.output)
-      if (!known && input != null) put(i, 'remainder', tr('未细分输入'), valid ? input - cached : input)
+      const remainder = (input ?? 0) - (valid ? cached : 0) - (known ?? 0)
+      if (remainder > 0) put(i, 'remainder', tr('未细分输入'), remainder)
       return
     }
     const groups = group === 'model' ? row.models : group === 'project' ? row.projects : undefined

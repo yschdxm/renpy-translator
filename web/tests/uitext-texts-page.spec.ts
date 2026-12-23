@@ -158,7 +158,7 @@ async function mountTextsPage(
 
 function findButton(text: string): HTMLButtonElement | undefined {
   return Array.from(document.body.querySelectorAll('button'))
-    .find(el => el.textContent?.trim() === text) as HTMLButtonElement | undefined
+    .find(el => !el.closest('[inert]') && el.textContent?.trim() === text) as HTMLButtonElement | undefined
 }
 
 afterEach(() => {
@@ -646,7 +646,7 @@ describe('TextsPage 多选与 keep-alive 路由联动', () => {
       await flushPromises()
       wrapper.findAllComponents(NCheckbox)[1].vm.$emit('update:checked', false)
       await flushPromises()
-      expect(wrapper.get('.page-toolbar__meta').text()).toContain('已选 2 条（跨页）')
+      expect(wrapper.get('.selection-count').text()).toContain('已选 2 条（跨页）')
       expect(wrapper.get('.page-toolbar__actions').text()).toContain('翻译选中（2）')
       findButton('翻译选中（2）')!.click()
       await flushPromises()
@@ -833,6 +833,54 @@ it.each([false, true])('全选请求返回错误时只显示当前操作的失�
     await flushPromises()
     expect(document.body.textContent?.includes('选区读取失败')).toBe(!obsolete)
     expect(wrapper.text().includes('已选 1 条')).toBe(obsolete)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it.each([
+  { kind: 'ui' as const, locale: 'zh-Hans' as const, expected: '已选 1 条（跨页）' },
+  { kind: 'dialogue' as const, locale: 'zh-Hans' as const, expected: '已选 1 条（跨页）' },
+  { kind: 'ui' as const, locale: 'en' as const, expected: 'Selected 1 entries (all pages)' },
+  { kind: 'dialogue' as const, locale: 'en' as const, expected: 'Selected 1 entries (all pages)' },
+])('$kind ($locale) 勾选与取消保持工具栏槽位常驻，动态按钮共享同一网格槽位', async ({ kind, locale, expected }) => {
+  await applyPreferences({ ui_locale: locale })
+  vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler())
+  const { wrapper } = await mountTextsPage(kind)
+  try {
+    const metaSlot = wrapper.get('.selection-count')
+    const announcement = wrapper.get('.selection-announcement[role=status]')
+    expect(announcement.element.closest('[inert]')).toBeNull()
+    const stack = wrapper.get('.page-toolbar__actions .toolbar-actions-stack')
+    const [selectedGroup, defaultGroup] = stack.findAll('.toolbar-actions-group')
+
+    expect(metaSlot.text().trim()).toBe('')
+    expect(announcement.text()).toBe('')
+    expect(selectedGroup.attributes('aria-hidden')).toBe('true')
+    expect(selectedGroup.attributes('inert')).toBeDefined()
+    expect(defaultGroup.attributes('aria-hidden')).toBeUndefined()
+    expect(defaultGroup.attributes('inert')).toBeUndefined()
+
+    wrapper.findAllComponents(NCheckbox)[1].vm.$emit('update:checked', true)
+    await flushPromises()
+
+    expect(wrapper.get('.selection-count').element).toBe(metaSlot.element)
+    expect(metaSlot.text()).toContain(expected)
+    expect(announcement.text()).toBe(expected)
+    expect(selectedGroup.attributes('aria-hidden')).toBeUndefined()
+    expect(selectedGroup.attributes('inert')).toBeUndefined()
+    expect(defaultGroup.attributes('aria-hidden')).toBe('true')
+    expect(defaultGroup.attributes('inert')).toBeDefined()
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+
+    expect(metaSlot.text().trim()).toBe('')
+    expect(announcement.text()).toBe('')
+    expect(selectedGroup.attributes('aria-hidden')).toBe('true')
+    expect(selectedGroup.attributes('inert')).toBeDefined()
+    expect(defaultGroup.attributes('aria-hidden')).toBeUndefined()
+    expect(defaultGroup.attributes('inert')).toBeUndefined()
   } finally {
     wrapper.unmount()
   }

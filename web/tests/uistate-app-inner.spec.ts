@@ -48,6 +48,7 @@ function makeRouter(initialPath = '/overview') {
   const routes = [
     { path: '/', redirect: '/overview' },
     { path: '/overview', component: PageStub, props: { label: 'overview' } },
+    { path: '/project-language', component: PageStub, props: { label: 'project-language' } },
     { path: '/projects', component: PageStub, props: { label: 'projects' } },
     { path: '/names', component: PageStub, props: { label: 'names' } },
     { path: '/strings', component: PageStub, props: { label: 'strings' } },
@@ -239,6 +240,7 @@ describe('AppInner 启动、导航与菜单', () => {
       .flatMap((g) => (g.children ?? []).map((c) => c.key))
     expect(optionKeys).toContain('/projects')
     expect(optionKeys).not.toContain('/overview')
+    expect(optionKeys).not.toContain('/project-language')
     expect(optionKeys).not.toContain('/story-graph')
     expect(wrapper.text()).toContain('就绪')
 
@@ -299,6 +301,12 @@ describe('AppInner 启动、导航与菜单', () => {
     await wrapper.get('.header-warn').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/settings?new=1')
+
+    // 流程组中 /project-language 紧跟在 /overview 后
+    const flowGroup = (wrapper.getComponent(NMenu).props('options') as { key: string; children?: { key: string }[] }[])
+      .find((g) => g.key === 'g-flow')
+    const flowKeys = (flowGroup?.children ?? []).map((c) => c.key)
+    expect(flowKeys.indexOf('/project-language')).toBe(flowKeys.indexOf('/overview') + 1)
 
     // 通过左侧菜单跳转 /glossary
     wrapper.getComponent(NMenu).vm.$emit('update:value', '/glossary')

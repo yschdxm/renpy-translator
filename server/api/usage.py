@@ -4,7 +4,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..deps import get_state
 from ..errors import ApiError
@@ -19,19 +19,12 @@ def _no_store(response: Response):
 router = APIRouter(dependencies=[Depends(local_only), Depends(_no_store)])
 
 
-class Price(BaseModel):
+class Rates(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
-    config: str = Field(min_length=1)
-    model: str = Field(min_length=1)
-    currency: str = Field(pattern='^[A-Z]{3}$')
     input: str | None = None
     output: str | None = None
     cache_read: str | None = None
     cache_write: str | None = None
-    version: int = Field(strict=True, ge=0)
-    effective_at: str | None = None
-    scope: int | None = Field(default=None, strict=True, ge=0)
-    overwrite_history: bool = Field(default=False, strict=True)
 
     @field_validator('input', 'output', 'cache_read', 'cache_write')
     @classmethod
@@ -41,6 +34,40 @@ class Price(BaseModel):
         if not re.fullmatch(r'[0-9]{1,12}(?:\.[0-9]{1,12})?', value):
             raise ValueError('请填写非负十进制单价，整数和小数各最多 12 位')
         return value
+
+
+class Period(Rates):
+    start: str = Field(pattern=r'^([01][0-9]|2[0-3]):[0-5][0-9]$')
+    end: str = Field(pattern=r'^([01][0-9]|2[0-3]):[0-5][0-9]$')
+
+
+class Price(Rates):
+    config: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    currency: str = Field(pattern='^[A-Z]{3}$')
+    version: int = Field(strict=True, ge=0)
+    effective_at: str | None = None
+    scope: int | None = Field(default=None, strict=True, ge=0)
+    overwrite_history: bool = Field(default=False, strict=True)
+
+    periods: list[Period] = Field(default_factory=list, max_length=24)
+    utc_offset: int | None = Field(default=None, strict=True, ge=-720, le=840, multiple_of=15)
+
+    @model_validator(mode='after')
+    def disjoint_periods(self):
+        ranges = []
+        for period in self.periods:
+            start, end = period.start, period.end
+            if start == end:
+                raise ValueError('时段起止时间不能相同')
+            if start < end:
+                ranges.append((start, end))
+            else:
+                ranges.extend([(start, '24:00'), ('00:00', end)])
+        ranges.sort()
+        if any(prev[1] > curr[0] for prev, curr in zip(ranges, ranges[1:])):
+            raise ValueError('计价时段不能重叠')
+        return self
 
 
 @router.get('/prices')

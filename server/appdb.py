@@ -188,7 +188,7 @@ class AppDatabase:
                 self._unpriced[config, model, started_at] = price.get('scope', 0)
                 if len(self._unpriced) > 4096:
                     self._unpriced.popitem(last=False)
-            return dict(started_at=started_at, price=price if price['version'] else None)
+            return dict(started_at=started_at, price=usage.effective_price(price, started_at) if price['version'] else None)
 
     def usage_report(self, start: str = '', end: str = '', **filters) -> dict:
         """查询本地日期（两端包含），释放锁后再计算和排序。"""
