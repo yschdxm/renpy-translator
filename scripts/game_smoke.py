@@ -80,6 +80,48 @@ def play(sdk, game, expected):
     assert marker.read_text(encoding='utf-8-sig').splitlines() == expected, '引擎执行结果不匹配'
 
 
+def verify_language_matrix(home, sdk):
+    """在一次引擎启动中逐层查表，检查变量和切回原版。无界面，不验证字形。"""
+    from services.embedded_table import write_strings_table
+    from services.translation_targets import TARGETS
+
+    root = home / 'matrix'
+    game = root / 'game'
+    game.mkdir(parents=True)
+    probe = 'Probe 0123 [slot] !'
+    expected = []
+    layers = []
+    for target in TARGETS.values():
+        path = write_strings_table(game / 'tl' / target.directory,
+                                   [dict(file='probe.rpy', line=1, text=probe)], target.layer)
+        value = target.native + ' 0123 [slot] !'
+        template = path.read_text(encoding='utf-8')
+        assert template.count('new ""') == 1
+        path.write_text(template.replace('new ""', 'new ' + json.dumps(value, ensure_ascii=False)),
+                        encoding='utf-8')
+        expected.extend([value, probe])
+        layers.extend([target.layer, None])
+
+    (game / 'script.rpy').write_text(f'''
+define config.save_directory = None
+define config.name = "Offline locale matrix"
+init python:
+    from renpy.arguments import register_command
+    def run_probe():
+        import io, os
+        with io.open(os.path.join(config.basedir, "observed.txt"), "w", encoding="utf-8") as f:
+            for layer in {layers!r}:
+                renpy.game.preferences.language = layer
+                f.write(renpy.translate_string(u"{probe}") + u"\\n")
+        return False
+    register_command("rt_probe", run_probe)
+label start:
+    return
+''', encoding='utf-8')
+    play(sdk, root, expected)
+    print(f'{sdk.name} passed {len(TARGETS)} target and original round trips', flush=True)
+
+
 def install_font(home, sdk, version, font=None):
     fonts_dir = home / 'fonts'
     fonts_dir.mkdir(parents=True, exist_ok=True)
@@ -152,6 +194,7 @@ def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
     sdk = home / 'tools' / original.name
     shutil.copytree(original, sdk)
     install_font(home, sdk, version, font)
+    verify_language_matrix(home, sdk)
     game_script = make_game(target)
     source = home / 'source'
     (source / 'game').mkdir(parents=True)

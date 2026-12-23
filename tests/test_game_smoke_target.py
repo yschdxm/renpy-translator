@@ -38,6 +38,28 @@ def _write_synthetic_export(play_dir: Path, target, *, layer=None, pref_layer=No
         )
 
 
+def test_smoke_matrix_uses_all_native_labels(tmp_path, monkeypatch):
+    from services.translation_targets import TARGETS
+    calls = []
+
+    def check(sdk, root, expected):
+        calls.append(sdk.name)
+        assert len(expected) == 82
+        script = (root / 'game/script.rpy').read_text('utf8')
+        for index, target in enumerate(TARGETS.values()):
+            table = root / 'game/tl' / target.directory / 'zz_embedded.rpy'
+            source = table.read_text('utf8')
+            assert f'translate {target.layer} strings:' in source
+            assert expected[2 * index] == target.native + ' 0123 [slot] !'
+            assert expected[2 * index] in source
+            assert expected[2 * index + 1] == 'Probe 0123 [slot] !'
+            assert f"'{target.layer}', None" in script
+
+    monkeypatch.setattr(game_smoke, 'play', check)
+    game_smoke.verify_language_matrix(tmp_path, tmp_path / 'sdk')
+    assert calls == ['sdk']
+
+
 def test_parse_args_defaults_and_custom_target(tmp_path):
     default_args = game_smoke.parse_args(['--sdk', '8.5.3'])
     assert default_args.target_locale == DEFAULT == 'zh-Hans'
