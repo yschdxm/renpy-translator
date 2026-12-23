@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { ref, watch, type Ref } from 'vue'
 import {
   buildPromptExport, parsePromptImport, type PromptItem, type PromptScope,
@@ -34,7 +35,7 @@ export function usePromptTransfer(
       const text = await file.text()
       if (seq === fileSeq) update(text)
     } catch {
-      if (seq === fileSeq) error.value = '读取文件失败，请重试或直接粘贴 JSON'
+      if (seq === fileSeq) error.value = tr('读取文件失败，请重试或直接粘贴 JSON')
     }
   }
 
@@ -47,11 +48,11 @@ export function usePromptTransfer(
     }
     const { template_locale = 'zh-Hans' } = JSON.parse(raw.value)
     if (typeof template_locale !== 'string' || !template_locale.trim()) {
-      error.value = '模板语言格式无效'
+      error.value = tr('请选择支持的语言')
       return
     }
     if (!selected.value.id.startsWith('target.') && template_locale !== locale.value) {
-      error.value = `模板语言不匹配，请切换至文件对应的语言（${template_locale}）再导入。`
+      error.value = tr('模板语言不匹配，请切换至文件对应的语言（') + template_locale + tr('）再导入。')
       return
     }
     show.value = false

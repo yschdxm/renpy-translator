@@ -4,6 +4,7 @@ import { h } from 'vue'
 import { NCheckbox, NConfigProvider, NRadioGroup } from 'naive-ui'
 import { flushPromises, mount } from '@vue/test-utils'
 import ExportPage from '../src/pages/ExportPage.vue'
+import * as fonts from '../src/composables/useFontFace'
 import { api, toastError } from '../src/api/client'
 import { useJobsStore } from '../src/stores/jobs'
 import { useSessionStore } from '../src/stores/session'
@@ -134,6 +135,110 @@ describe('ExportPage 导出游戏页', () => {
     await wrapper.get('[data-test="markup-changed"]').trigger('click')
     await flushPromises()
     expect(api.get).toHaveBeenCalledTimes(2)
+    wrapper.unmount()
+  })
+
+  it('刷新泰语字体时从示例切换到实际预览，确认覆盖后仍保留排版提醒', async () => {
+    const target = { locale: 'th', name: '泰语', native: 'ไทย' }
+    const src = '/api/fonts/thai.ttf/file'
+    const info = { ...fullInfo, target }
+    const preview = { name: 'thai.ttf', src }
+    vi.mocked(api.get)
+      .mockResolvedValueOnce({ ...info, font_preview: { src: null } })
+      .mockResolvedValueOnce({ ...info, font_preview: { ...preview, coverage: 'unknown' } })
+      .mockResolvedValueOnce({ ...info, font_preview: { ...preview, coverage: 'unverified' } })
+      .mockResolvedValueOnce({ ...info, font_preview: { ...preview, coverage: 'covered' } })
+
+    const load = vi.spyOn(fonts, 'loadFontFace').mockResolvedValue('fixture-thai')
+    const check = vi.spyOn(fonts, 'checkGlyphCoverage').mockReturnValue('covered')
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
+    const refresh = async () => {
+      await wrapper.get('button[title="刷新"]').trigger('click')
+      await flushPromises()
+    }
+    const unverified = '[data-testid="export-font-unverified"]'
+    try {
+      await flushPromises()
+      expect(wrapper.get('[data-testid="export-font-sample"]').text()).toContain('สวัสดีชาวโลก')
+      expect(wrapper.get(unverified).text()).toContain('尚未确认当前字体对泰语')
+      expect(load).not.toHaveBeenCalled()
+
+      await refresh()
+      expect(load).toHaveBeenCalledWith(src)
+      expect(wrapper.find('[data-testid="export-font-sample"]').exists()).toBe(false)
+      expect(wrapper.get('.font-preview__sample').text()).toContain('สวัสดีชาวโลก')
+      expect(wrapper.get('.font-preview__sample').attributes('dir')).toBe('ltr')
+      expect(wrapper.get('[data-testid="export-font-check"]').text()).toContain('thai.ttf')
+      expect(wrapper.find(unverified).exists()).toBe(true)
+
+      await refresh()
+      expect(wrapper.get(unverified).text()).toContain('请勿假定字体可用')
+      expect(wrapper.find('[data-testid="export-font-missing"]').exists()).toBe(false)
+
+      await refresh()
+      expect(wrapper.find(unverified).exists()).toBe(false)
+      expect(wrapper.get('[data-testid="export-script-warning"]').text()).toContain('泰语含声调')
+      expect(wrapper.find('[data-testid="export-rtl-warning"]').exists()).toBe(false)
+      expect(api.post).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+      load.mockRestore()
+      check.mockRestore()
+    }
+  })
+
+  it('刷新为空项目后清除旧统计，四条进度归零且不提示未翻译', async () => {
+    const empty = { total: 0, translated: 0 }
+    vi.mocked(api.get).mockResolvedValueOnce(fullInfo).mockResolvedValueOnce({
+      ...fullInfo, ...empty, percent: 0, dialogue: empty, ui: empty, names: empty,
+    })
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
+    await flushPromises()
+    const progress = () => wrapper.findAll('[role="progressbar"]').map(bar => bar.attributes('aria-valuenow'))
+    expect(progress()).toEqual(['100', '100', '100', '100'])
+
+    await wrapper.get('button[title="刷新"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('总体进度: 0/0')
+    expect(wrapper.text()).toContain('对话翻译: 0/0')
+    expect(progress()).toEqual(['0', '0', '0', '0'])
+    expect(wrapper.text()).not.toContain('条未翻译')
+    expect(api.post).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('刷新后切换方式全部禁用时只解释原因，恢复内嵌模式后按新选择导出', async () => {
+    const native = { ...fullInfo, language_native_switch: true }
+    vi.mocked(api.get).mockResolvedValueOnce(fullInfo)
+      .mockResolvedValueOnce({ ...native, language_inline_available: false })
+      .mockResolvedValueOnce(native)
+    vi.mocked(api.post).mockResolvedValueOnce({ job_id: 'exp-native' })
+    const track = vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
+    await flushPromises()
+    const hints = () => wrapper.get('.lang-switch__hints').text()
+    await wrapper.get('input[type="radio"][value="float"]').setValue()
+    expect(hints()).toContain('可拖动的语言浮标')
+
+    await wrapper.get('button[title="刷新"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('input[type="radio"]:disabled')).toHaveLength(3)
+    expect(hints()).toContain('默认中文不可用')
+    expect(hints()).toContain('浮标不可用')
+    expect(hints()).toContain('内嵌按钮不可用')
+    expect(hints()).not.toContain('可拖动的语言浮标')
+    expect(hints()).not.toContain('游戏启动即中文')
+
+    await wrapper.get('button[title="刷新"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('input[type="radio"]:checked').attributes('value')).toBe('inline')
+    expect(hints()).toContain('沿用游戏自带的语言切换按钮')
+    expect(hints()).not.toContain('内嵌按钮不可用')
+    expect(api.post).not.toHaveBeenCalled()
+    await wrapper.findAll('button').find(b => b.text() === '开始导出')!.trigger('click')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/current/export/game', { shell: true, language_switch: 'inline' })
+    expect(track).toHaveBeenCalledWith('exp-native')
     wrapper.unmount()
   })
 

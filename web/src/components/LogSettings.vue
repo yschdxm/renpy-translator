@@ -28,7 +28,7 @@ onMounted(() => update())
   <n-space v-if="status" vertical class="rt-log-settings">
     <n-text strong>{{ tr('应用错误日志') }}</n-text>
     <n-text v-if="status.warning" type="warning">{{ tr('日志写入异常（') }}{{ status.warning }}{{ tr('），请检查目录权限。') }}</n-text>
-    <n-text depth="3">{{ status.path || '当前没有可写目录' }}</n-text>
+    <n-text depth="3">{{ status.path || tr('当前没有可写目录') }}</n-text>
     <n-space align="center">
       <n-button v-if="status.path" size="small" @click="reveal">{{ tr('打开或复制目录') }}</n-button>
       <n-button size="small" tag="a" href="/api/logs/report" download="diagnostics.zip">{{ tr('导出脱敏诊断包') }}</n-button>

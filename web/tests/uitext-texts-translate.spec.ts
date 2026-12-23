@@ -7,6 +7,7 @@ import {
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import TextsPage from '../src/pages/TextsPage.vue'
+import { applyPreferences } from '../src/i18n'
 import { useJobsStore } from '../src/stores/jobs'
 import { useSessionStore } from '../src/stores/session'
 
@@ -152,11 +153,165 @@ function stubSucceededJob(jobs: ReturnType<typeof useJobsStore>, jobId: string) 
 }
 
 afterEach(() => {
+  applyPreferences({ ui_locale: 'zh-Hans' })
   vi.restoreAllMocks()
   document.body.innerHTML = ''
 })
 
 describe('TextsPage 翻译门禁、模式与微调', () => {
+  it('英文字符串页微调兼容缺少参考行数的旧响应，保留默认值并跳过无效修改', async () => {
+    await applyPreferences({ ui_locale: 'en' })
+    const writes: unknown[] = []
+    const flags = {
+      glossary: true, term_extract: true, style_guide: true, names: true,
+      character_profile: 'full', context: true,
+    }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url !== '/api/current/translate-options') return
+      if (init?.method !== 'PUT') return jsonResponse({ preset: 'deep', flags })
+      const body = JSON.parse(String(init.body))
+      writes.push(body)
+      return jsonResponse({ preset: body.preset ?? 'custom', flags: { ...flags, ...body.flags } })
+    }))
+    const { wrapper } = await mountPage('ui')
+    try {
+      expect(wrapper.text()).toContain('String translation')
+      expect(wrapper.get('.list-search input').attributes('placeholder')).toBe('Search source or translation as you type')
+      findLastButton('Fine-tune')!.click()
+      await flushPromises()
+      for (const label of ['Reference text count', 'Entries per batch', 'Auto-adjust', 'Character traits']) {
+        expect(wrapper.text()).toContain(label)
+      }
+      const lines = wrapper.getComponent(NInputNumber)
+      expect(lines.props('value')).toBe(3)
+      lines.vm.$emit('update:value', null)
+      lines.vm.$emit('update:value', 3)
+      await flushPromises()
+      expect(writes).toEqual([])
+
+      const preset = wrapper.getComponent(NSelect)
+      preset.vm.$emit('update:value', 'light')
+      await flushPromises()
+      expect(preset.props('value')).toBe('light')
+      expect(lines.props('value')).toBe(3)
+      const profile = wrapper.findAllComponents(NSelect).find(c => c.props('value') === 'full')!
+      profile.vm.$emit('update:value', 'advice_only')
+      await flushPromises()
+      expect(profile.text()).toContain('Translation tips only')
+      expect(preset.text()).toContain('Custom')
+      preset.vm.$emit('update:value', 'custom')
+      await wrapper.findAllComponents(NSwitch).at(-1)!.trigger('click')
+      await flushPromises()
+      expect(lines.props('disabled')).toBe(true)
+      expect(lines.props('value')).toBe(3)
+      expect(writes).toEqual([
+        { preset: 'light' }, { flags: { character_profile: 'advice_only' } }, { flags: { context: false } },
+      ])
+      findLastButton('Hide adjustments')!.click()
+      await flushPromises()
+      expect(wrapper.findComponent(NInputNumber).exists()).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('开关请求未返回时不重复保存，失败后重新加载服务端配置并允许重试', async () => {
+    let finish!: (r: Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    const writes: unknown[] = []
+    let reads = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url !== '/api/current/translate-options') return
+      if (init?.method !== 'PUT') {
+        reads++
+        return
+      }
+      writes.push(JSON.parse(String(init.body)))
+      if (writes.length === 1) return pending
+    }))
+    const { wrapper } = await mountPage('dialogue')
+    try {
+      findLastButton('微调')!.click()
+      await flushPromises()
+      const [terms, glossary] = wrapper.findAllComponents(NSwitch)
+      const lines = wrapper.getComponent(NInputNumber)
+      const preset = wrapper.getComponent(NSelect)
+      // 在 Vue 把禁用状态渲染到控件前连续操作。
+      terms.element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      glossary.element.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      lines.vm.$emit('update:value', 9)
+      preset.vm.$emit('update:value', 'bulk')
+      await flushPromises()
+      expect(writes).toEqual([{ flags: { term_extract: false } }])
+      expect(lines.props('disabled')).toBe(true)
+      expect(preset.props('disabled')).toBe(true)
+      finish(jsonResponse({ error: { code: 'SAVE_FAILED', message: '开关保存失败' } }, 500))
+      await flushPromises()
+      expect(document.body.textContent).toContain('开关保存失败')
+      expect(reads).toBe(2)
+      expect(terms.props('value')).toBe(true)
+      expect(lines.props('value')).toBe(3)
+      expect(preset.props('disabled')).toBe(false)
+      await glossary.trigger('click')
+      await flushPromises()
+      expect(writes).toEqual([{ flags: { term_extract: false } }, { flags: { glossary: false } }])
+      expect(glossary.props('value')).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.each(['selected', 'role'])('确认 %s 翻译前模型已移除，跳转设置且不启动任务', async scope => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler())
+    const { wrapper, router, session, jobs } = await mountPage('dialogue')
+    const track = vi.spyOn(jobs, 'track')
+    try {
+      if (scope === 'selected') {
+        await wrapper.get('tbody .n-checkbox').trigger('click')
+        findLastButton('翻译选中（1）')!.click()
+        await flushPromises()
+        expect(document.body.textContent).toContain('保留已有译文')
+      } else {
+        wrapper.getComponent(NDropdown).vm.$emit('select', 'role')
+        await flushPromises()
+        expect(findLastButton('开始翻译')!.disabled).toBe(true)
+        const picker = wrapper.findAllComponents(NSelect).find(c => c.props('placeholder') === '选择角色')!
+        picker.vm.$emit('update:value', 'a')
+        await flushPromises()
+      }
+      session.hasTranslator = false
+      await flushPromises()
+      const confirm = findLastButton('开始翻译')!
+      expect(confirm.closest('.n-modal')).not.toBeNull()
+      confirm.click()
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/settings?new=1')
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
+      expect(track).not.toHaveBeenCalled()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it.each(['page', 'filtered', 'all', 'row'])('模型失效后仍在屏幕上的 %s 操作不能发起付费请求', async scope => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler())
+    const { wrapper, router, session } = await mountPage('dialogue')
+    try {
+      const menu = wrapper.getComponent(NDropdown)
+      const row = findLastButton('AI翻译')!
+      expect(row.disabled).toBe(false)
+      session.hasTranslator = false
+      if (scope === 'row') row.click()
+      else menu.vm.$emit('select', scope)
+      await flushPromises()
+      expect(router.currentRoute.value.fullPath).toBe('/settings?new=1')
+      expect(document.querySelector('.n-dialog')).toBeNull()
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('未配置模型时点击开始翻译跳转设置页且不发翻译请求', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler())
     const { wrapper, router } = await mountPage('dialogue', false)

@@ -52,7 +52,7 @@ export function useJobTask() {
       starting.value = false
     }
     if (!data.job_id) {
-      message.info(data.message ?? options.emptyMessage ?? '没有待处理的内容')
+      message.info(tr(data.message ?? options.emptyMessage ?? '没有待处理的内容'))
       return
     }
     const jobId = data.job_id
@@ -82,7 +82,7 @@ export function useJobTask() {
 
   /** 终态 toast：已结束的简报；失败带「查看任务」打开任务中心 */
   function toastTerminal(jobId: string, status: string) {
-    const label = jobsStore.jobs.get(jobId)?.label || '任务'
+    const label = tr(jobsStore.jobs.get(jobId)?.label || '任务')
     if (status === 'succeeded') {
       message.success(`${label}${tr(' 已完成')}`, { duration: 2500 })
     } else if (status === 'failed') {

@@ -155,7 +155,7 @@ function onProviderChange(provider: string) {
   form.explicit_cache = false
   if (provider === 'custom') {
     form.provider = 'custom'
-    if (!formEditing.value) form.name = '自定义配置'
+    if (!formEditing.value) form.name = tr('自定义配置')
     return
   }
   const preset = presets.value.find((p) => p.id === provider)
@@ -265,12 +265,12 @@ function validateBeforeSubmit(): boolean {
   }
   const ctxParsed = parseTokensInput(contextValue.value, contextUnit.value, '上下文窗口')
   if (ctxParsed.error || ctxParsed.tokens === null) {
-    message.warning(ctxParsed.error || '请填写有效的「上下文窗口」')
+    message.warning(ctxParsed.error || tr('请填写有效的「上下文窗口」'))
     return false
   }
   const outParsed = parseTokensInput(outputValue.value, outputUnit.value, '最大输出长度')
   if (outParsed.error || outParsed.tokens === null) {
-    message.warning(outParsed.error || '请填写有效的「最大输出长度」')
+    message.warning(outParsed.error || tr('请填写有效的「最大输出长度」'))
     return false
   }
   const pairErr = validateCapacityPair(ctxParsed.tokens, outParsed.tokens)

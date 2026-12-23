@@ -1,8 +1,47 @@
 import { afterEach, expect, it } from 'vitest'
 import { applyPreferences, defaultTarget, detectLanguage, languageLabel, rtl, tr, uiLocale } from '../src/i18n'
 import { componentLocale, dateLocale, isRTL } from '../src/i18n/naive'
+import { jobKindMeta } from '../src/lib/jobMeta'
+import { REPEAT_OPTIONS, SCHEDULE_TYPE_OPTIONS } from '../src/lib/scheduledKinds'
+import { MAX_TOKEN_LIMIT, parseTokensInput, validateCapacityPair } from '../src/lib/tokenUnits'
 
 afterEach(() => { applyPreferences({ ui_locale: 'zh-Hans' }) })
+
+it('打开的任务中心和定时表单随软件切换，原任务、路由与循环设置不变', async () => {
+  const cases = [
+    ['project.create', '创建项目', 'Create Project', '/projects'],
+    ['project.import', '导入项目', 'Import project', '/projects'],
+    ['project.update', '更新版本', 'Update project', '/projects'],
+    ['project.delete', '删除项目', 'Delete project', '/projects'],
+    ['project.export-zip', '导出项目包', 'Export project package', '/projects'],
+    ['texts.translate-page.ui', '翻译本页（字符串）', 'Translate this page (strings)', '/strings'],
+    ['names.review', '人名关联审查', 'Review name links', '/names'],
+    ['names.refresh-characters', '刷新角色列表', 'Refresh character list', '/names'],
+    ['embedded.scan', '内嵌提取审查', 'Embedded text extraction review', '/strings'],
+    ['embedded.auto', '扫描内嵌文本', 'Scan for embedded text', '/strings'],
+    ['ui.hints-rebuild', '重建字符串上下文', 'Rebuild string context', '/strings'],
+    ['settings.sdk-download', 'SDK 下载', 'Download SDK', '/settings'],
+  ]
+  const menu = cases.map(([kind]) => jobKindMeta(kind))
+  expect(menu.map(m => m.label)).toEqual(cases.map(row => row[1]))
+  await applyPreferences({ ui_locale: 'en' })
+  expect(menu.map(m => [m.label, m.route])).toEqual(cases.map(row => row.slice(2)))
+  expect(SCHEDULE_TYPE_OPTIONS.map(o => [o.value, o.label])).toEqual([
+    ['delay', 'Countdown'], ['at', 'Specific time'], ['window', 'Time range'],
+  ])
+  expect(REPEAT_OPTIONS.map(o => [o.value, o.label])).toEqual([['once', 'Once'], ['daily', 'Repeat daily']])
+})
+
+it('英文模式的模型容量错误保留具体字段和上限，拒绝非整数 Token', async () => {
+  await applyPreferences({ ui_locale: 'en' })
+  expect(parseTokensInput(Infinity, 'K', '上下文窗口').error).toMatch(/context window.*invalid/i)
+  expect(parseTokensInput(0.00000001, 'K', '最大输出长度').error).toMatch(/maximum output.*whole number/i)
+  for (const [window, output, label] of [[0, 256, /context window/i], [1024, 0, /output/i],
+    [MAX_TOKEN_LIMIT + 1, 12, /context window.*limit/i], [1024, MAX_TOKEN_LIMIT + 1, /output.*limit/i]] as const)
+    expect(validateCapacityPair(window, output)).toMatch(label)
+  expect(validateCapacityPair(1, 1024, true)).toMatch(/at least.*256/)
+  expect(validateCapacityPair(1024, 2048, true)).toBe('')
+})
 
 it.each([
   [['fr_CA', 'de'], 'fr'], [['zh-Hans-TW'], 'zh-Hans'], [['zh-Hant-CN'], 'zh-Hant'],

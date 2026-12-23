@@ -251,7 +251,7 @@ function selectPrompt(p: PromptItem) {
 
 function onScopeChange(nextScope: PromptScope) {
   if (blocked.value || nextScope === scope.value) return
-  guardDirty(`${tr('切换到')}${nextScope === 'project' ? '本项目' : '全局'}${tr('作用域')}`, () => {
+  guardDirty(`${tr('切换到')}${nextScope === 'project' ? tr('本项目') : tr('全局')}${tr('作用域')}`, () => {
     scope.value = nextScope
     refreshEdit()
   })
@@ -722,7 +722,7 @@ usePageScroll(() => {
           <n-alert v-if="projectStale" type="warning" class="prompts-alert">
             <div class="prompts-alert__row">
               <span class="rt-fs12">
-                {{ tr('项目已切换为「') }}{{ session.currentProject || '未打开' }}{{ tr('」，当前草稿仍基于旧项目。') }}
+                {{ tr('项目已切换为「') }}{{ session.currentProject || tr('未打开') }}{{ tr('」，当前草稿仍基于旧项目。') }}
               </span>
               <n-button size="tiny" @click="requestRefresh">{{ tr('重新加载当前项目') }}</n-button>
             </div>

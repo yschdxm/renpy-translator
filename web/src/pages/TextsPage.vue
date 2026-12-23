@@ -313,7 +313,7 @@ async function applyPreset(v: string) {
     if (typeof data.context_lines === 'number') {
       contextLines.value = data.context_lines
     }
-    toastOk(message, `${tr('翻译模式：')}${presetLabels[v] || v}`)
+    toastOk(message, `${tr('翻译模式：')}${tr(presetLabels[v] || v)}`)
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -711,7 +711,7 @@ const columns = computed<DataTableColumns<Row>>(() => {
   if (isDialogue.value) {
     cols.push({ get title() { return tr('角色') }, key: 'character', width: 90,
                 sorter: true, sortOrder: sortOrderOf('character'),
-                render: (r) => r.character || '旁白' })
+                render: (r) => r.character || tr('旁白') })
   }
   cols.push({
     get title() { return tr('原文') }, key: 'original_text',
@@ -878,7 +878,7 @@ watch(() => [query.filter_mode, query.character], () => {
             :options="presetOptions" :disabled="savingOptions"
             @update:value="applyPreset"
           />
-          <n-text depth="3" class="rt-fs12">{{ presetHints[translatePreset] }}</n-text>
+          <n-text depth="3" class="rt-fs12">{{ tr(presetHints[translatePreset]) }}</n-text>
         </n-space>
         <n-space align="center" wrap>
           <n-space align="center">
@@ -1052,14 +1052,14 @@ watch(() => [query.filter_mode, query.character], () => {
     <n-modal :mask-closable="false" v-model:show="contextVisible" preset="card" :title="tr('上下文')" style="width: min(640px, 96vw)">
       <div v-if="contextTarget" class="rt-fs13">
         <div v-for="r in contextRows.before" :key="'b' + r.id" class="rt-t3" style="padding: 2px 0">
-          {{ r.character || '旁白' }}: {{ r.original_text }}
+          {{ r.character || tr('旁白') }}: {{ r.original_text }}
           <span v-if="r.translated_text" class="rt-primary">→ {{ r.translated_text }}</span>
         </div>
         <div style="background: var(--rt-warningBg); padding: 4px 6px; border-radius: 4px; margin: 4px 0">
-          <b>{{ contextTarget.character || '旁白' }}: {{ contextTarget.original_text }}</b>
+          <b>{{ contextTarget.character || tr('旁白') }}: {{ contextTarget.original_text }}</b>
         </div>
         <div v-for="r in contextRows.after" :key="'a' + r.id" class="rt-t3" style="padding: 2px 0">
-          {{ r.character || '旁白' }}: {{ r.original_text }}
+          {{ r.character || tr('旁白') }}: {{ r.original_text }}
           <span v-if="r.translated_text" class="rt-primary">→ {{ r.translated_text }}</span>
         </div>
       </div>

@@ -261,7 +261,7 @@ const progressRows = computed(() => {
 
         <n-card size="small">
           <n-space align="center" justify="space-between">
-            <span>{{ tr('原文') }} {{ language?.source || '未确定' }}（{{ language?.mode === 'locked' ? tr('手动指定') : language?.mode === 'und' ? tr('通用规则') : tr('自动识别') }}{{ tr('） · 写入层') }} {{ language?.layer || '未指定' }}</span>
+            <span>{{ tr('原文') }} {{ language?.source || tr('未确定') }}（{{ language?.mode === 'locked' ? tr('手动指定') : language?.mode === 'und' ? tr('通用规则') : tr('自动识别') }}{{ tr('） · 写入层') }} {{ language?.layer || tr('未指定') }}</span>
             <n-button size="small" @click="showLanguage = true">{{ tr('项目语言') }}</n-button>
           </n-space>
         </n-card>
@@ -334,7 +334,7 @@ const progressRows = computed(() => {
         <!-- 项目操作 -->
         <n-card size="small" :title="tr('项目操作')">
           <n-text depth="3" class="rt-fs12" style="display: block; margin-bottom: 8px">
-            {{ tr('使用的 SDK：') }}{{ sdkVersion || '未记录' }}{{ sdkExact === false ? tr(' · 与游戏引擎版本不一致') : '' }}
+            {{ tr('使用的 SDK：') }}{{ sdkVersion || tr('未记录') }}{{ sdkExact === false ? tr(' · 与游戏引擎版本不一致') : '' }}
           </n-text>
           <n-text v-if="session.projectUpdateNeeded" type="warning" class="rt-fs12"
                   style="display: block; margin-bottom: 10px">

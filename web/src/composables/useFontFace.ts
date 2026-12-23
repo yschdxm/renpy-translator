@@ -179,7 +179,7 @@ export function fontSampleFor(target?: FontTargetInfo | null): TargetSample {
     rtl,
     label,
     verifiable: true,
-    riskNote: entry.riskNote || (rtl ? `${label}${tr('为右向文字（RTL）；导出前请确认字体与引擎排版支持。')}` : ''),
+    riskNote: tr(entry.riskNote || '') || (rtl ? `${label}${tr('为右向文字（RTL）；导出前请确认字体与引擎排版支持。')}` : ''),
   }
 }
 

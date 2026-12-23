@@ -7,6 +7,7 @@ import {
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import TextsPage from '../src/pages/TextsPage.vue'
+import { applyPreferences } from '../src/i18n'
 import Pager from '../src/components/Pager.vue'
 import { useSessionStore } from '../src/stores/session'
 
@@ -161,12 +162,44 @@ function findButton(text: string): HTMLButtonElement | undefined {
 }
 
 afterEach(() => {
+  applyPreferences({ ui_locale: 'zh-Hans' })
   vi.useRealTimers()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
 })
 
 describe('TextsPage 列表、筛选、排序与分页', () => {
+  it('英文字符串页按原文排序后，迟到的失败数不能覆盖新结果', async () => {
+    await applyPreferences({ ui_locale: 'en' })
+    let finish!: (r: Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    let counts = 0
+    const queries: URLSearchParams[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler(url => {
+      if (url.startsWith('/api/current/texts/ui?')) {
+        queries.push(new URL(url, 'http://localhost').searchParams)
+      }
+      if (url === '/api/current/texts/ui/failed-batches/count') {
+        return ++counts === 1 ? pending : jsonResponse({ count: 2 })
+      }
+    }))
+    const { wrapper } = await mountTextsPage('ui')
+    try {
+      expect(counts).toBe(1)
+      await wrapper.findAll('thead th').find(th => th.text().includes('Source text'))!.trigger('click')
+      await flushPromises()
+      expect(queries.at(-1)?.get('sort_by')).toBe('original_text')
+      expect(queries.at(-1)?.get('page')).toBe('0')
+      expect(counts).toBe(2)
+      expect(findButton('Failed entries (2)')).toBeDefined()
+      finish(jsonResponse({ count: 0 }))
+      await flushPromises()
+      expect(findButton('Failed entries (2)')).toBeDefined()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('对话模式加载角色列表（含 variable_map 与旁白兜底）并忽略过期搜索响应', async () => {
     let resolveFirst!: (r: Response) => void
     let listCall = 0
@@ -302,6 +335,83 @@ describe('TextsPage 列表、筛选、排序与分页', () => {
 })
 
 describe('TextsPage 编辑、单行翻译与行内菜单', () => {
+  it('英文界面的旁白上下文区分未译前文与已译后文，不翻译游戏文本', async () => {
+    await applyPreferences({ ui_locale: 'en' })
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler(url => {
+      if (url === '/api/current/texts/dialogue/2/context?n=5') {
+        return jsonResponse({
+          before: [{ id: 1, character: 'Ada', original_text: '开始翻译', translated_text: '' }],
+          after: [{ id: 3, character: '', original_text: 'The end', translated_text: '终章' }],
+        })
+      }
+    }))
+    const { wrapper, session } = await mountTextsPage('dialogue')
+    try {
+      expect(wrapper.text()).toContain('test 10 entries first')
+      session.stats = {}
+      await flushPromises()
+      expect(wrapper.text()).not.toContain('test 10 entries first')
+      expect(wrapper.text()).toContain('Dialogue translation')
+      expect(wrapper.text()).toContain('Translation (click to edit)')
+      const menu = wrapper.findAll('tbody tr')[1].getComponent(NDropdown)
+      expect(menu.props('options')!.map(o => o.label)).toEqual(['Context', 'Language details / Correct source language'])
+      menu.vm.$emit('select', 'context')
+      await flushPromises()
+      const modal = document.querySelector('.n-modal')!
+      expect(modal.textContent).toContain('Context')
+      expect(modal.textContent).toContain('Ada: 开始翻译')
+      expect(Array.from(modal.querySelectorAll('.rt-primary'), el => el.textContent?.trim())).toEqual(['→ 终章'])
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+      await flushPromises()
+      expect(modal.textContent).toContain('上下文')
+      expect(modal.querySelector('b')!.textContent).toBe('旁白: ' + makeRows()[1].original_text)
+      expect(modal.textContent).toContain('旁白: The end')
+      expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/context?'))).toHaveLength(1)
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('未翻译行从空草稿开始，⌘+Enter 连按两次只保存一次，并刷新英文界面', async () => {
+    await applyPreferences({ ui_locale: 'en' })
+    let finish!: (r: Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    const rows = makeRows()
+    const writes: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url.startsWith('/api/current/texts/ui?')) return jsonResponse({ rows, total: rows.length })
+      if (init?.method === 'PATCH') {
+        writes.push([url, JSON.parse(String(init.body))])
+        return pending
+      }
+    }))
+    const { wrapper } = await mountTextsPage('ui')
+    try {
+      const row = wrapper.findAll('tbody tr')[1]
+      await row.get('span.rt-t3').trigger('click')
+      await flushPromises()
+      expect(document.body.textContent).toContain('Edit translation')
+      const input = document.querySelector('textarea')!
+      expect(input.value).toBe('')
+      input.value = '手动输入'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await flushPromises()
+      for (let i = 0; i < 2; i++) {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }))
+      }
+      await flushPromises()
+      expect(writes).toEqual([['/api/current/texts/ui/2', { translated_text: '手动输入' }]])
+      rows[1].translated_text = '手动输入'
+      finish(jsonResponse({ ok: true }))
+      await flushPromises()
+      expect(document.body.textContent).toContain('Translation saved')
+      expect(wrapper.get('tbody').text()).toContain('手动输入')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('点击译文弹出编辑窗，IME 回车不提交，Ctrl+Enter 保存成功，失败保留草稿', async () => {
     let failPatch = true
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {

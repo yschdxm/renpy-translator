@@ -57,10 +57,10 @@ export function bytes(n: number | null) {
   return (n / 1024 ** unit).toFixed(1) + ' ' + ['B', 'KiB', 'MiB', 'GiB'][unit]
 }
 export function status(row: Original) {
-  if (row.missing) return tr('缺失')
-  if (row.verified === false) return tr('损坏')
-  if (row.current.length) return tr('当前使用')
-  if (row.retained.length) return tr('历史版本')
-  if (row.history.length) return tr('可清理历史')
-  return tr('未关联')
+  if (row.missing) return '缺失'
+  if (row.verified === false) return '损坏'
+  if (row.current.length) return '当前使用'
+  if (row.retained.length) return '历史版本'
+  if (row.history.length) return '可清理历史'
+  return '未关联'
 }

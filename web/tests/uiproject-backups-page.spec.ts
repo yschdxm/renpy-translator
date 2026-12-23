@@ -4,6 +4,7 @@ import { KeepAlive, h } from 'vue'
 import { NCheckbox, NConfigProvider, NSelect } from 'naive-ui'
 import { flushPromises, mount } from '@vue/test-utils'
 import BackupsPage from '../src/pages/BackupsPage.vue'
+import { applyPreferences } from '../src/i18n'
 import { api, toastError } from '../src/api/client'
 import { isGui, openFolder, pickDirectory } from '../src/api/native'
 import type { Inventory } from '../src/composables/preferences'
@@ -106,6 +107,28 @@ afterEach(() => {
 })
 
 describe('BackupsPage 游戏备份管理', () => {
+  it('语言切换保留筛选语义和按大小排序，备份名称原样显示', async () => {
+    vi.mocked(api.get).mockImplementation(async url => url === '/api/backups' ? sampleInventory : [])
+    const wrapper = mountPage()
+    try {
+      await flushPromises()
+      const [filter, sort] = wrapper.findAllComponents(NSelect)
+      filter.vm.$emit('update:value', '当前使用')
+      await applyPreferences({ ui_locale: 'en' })
+      await flushPromises()
+      expect(wrapper.text()).toContain('Alpha')
+      expect(wrapper.text()).not.toContain('Beta')
+      expect(filter.props('options')).toContainEqual({ label: 'In use', value: '当前使用' })
+      filter.vm.$emit('update:value', '全部')
+      sort.vm.$emit('update:value', '大小')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Beta')
+      expect(wrapper.text().indexOf('Beta')).toBeLessThan(wrapper.text().indexOf('Gamma'))
+    } finally {
+      wrapper.unmount()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
+  })
   it('加载备份列表、指标、不可读项目警告，并支持搜索过滤空态', async () => {
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url === '/api/backups') return sampleInventory

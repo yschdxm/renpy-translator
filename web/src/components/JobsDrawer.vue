@@ -128,7 +128,7 @@ async function reissue(r: Row) {
   try {
     const data = await jobsStore.prepare(fn) as { job_id: string | null; message?: string }
     if (!data?.job_id) {
-      message.info(data?.message || '没有需要处理的内容')
+      message.info(data?.message || tr('没有需要处理的内容'))
     } else {
       jobsStore.track(data.job_id, undefined, true)
       toastOk(message, tr('已重新发起任务'))
@@ -159,7 +159,7 @@ async function reissue(r: Row) {
             <template #icon><n-icon><warning-outline /></n-icon></template>
           </n-tag>
           <div class="task-label">
-            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || '任务') }}</span>
+            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || tr('任务')) }}</span>
             <span v-if="timeOf(r.created_at)" class="task-label__meta">{{ timeOf(r.created_at) }}</span>
           </div>
           <n-button size="tiny" type="primary" @click="openDetail(r)">
@@ -174,7 +174,7 @@ async function reissue(r: Row) {
         <div v-for="r in running" :key="r.id" class="task-row">
           <n-spin size="small" />
           <div class="task-label">
-            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || '任务') }}</span>
+            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || tr('任务')) }}</span>
             <span class="task-label__meta">
               {{ activeProgress(r.progress ?? 0) }}<template v-if="r.stage"> · {{ tr(r.stage) }}</template>
             </span>
@@ -197,7 +197,7 @@ async function reissue(r: Row) {
           <div v-for="r in historyGroups[group]" :key="r.id" class="task-row">
             <n-tag size="tiny" :type="statusTag(r.status)">{{ statusText(r.status) }}</n-tag>
             <div class="task-label">
-              <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || '任务') }}</span>
+              <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || tr('任务')) }}</span>
               <span v-if="timeOf(r.created_at) || formatJobSummary(r.result)" class="task-label__meta">
                 <template v-if="timeOf(r.created_at)">{{ timeOf(r.created_at) }}</template>
                 <template v-if="timeOf(r.created_at) && formatJobSummary(r.result)"> · </template>

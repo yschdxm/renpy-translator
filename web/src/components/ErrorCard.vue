@@ -24,7 +24,7 @@ const errParts = computed(() => {
   const idx = raw.indexOf('Traceback (most recent call last):')
   if (idx < 0) return { msg: raw, detail: '' }
   const msg = raw.slice(0, idx).trimEnd()
-  return { msg: msg || '任务失败', detail: raw.slice(idx) }
+  return { msg: msg || tr('任务失败'), detail: raw.slice(idx) }
 })
 const showDetail = ref(false)
 
@@ -37,7 +37,7 @@ async function onReissue() {
   try {
     const data = await jobsStore.prepare(fn) as { job_id: string | null; message?: string }
     if (!data?.job_id) {
-      message.info(data?.message || '没有需要处理的内容')
+      message.info(data?.message || tr('没有需要处理的内容'))
     } else {
       jobsStore.track(data.job_id, undefined, true)
       toastOk(message, tr('已重新发起任务'))

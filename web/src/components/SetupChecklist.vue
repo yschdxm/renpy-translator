@@ -26,7 +26,7 @@ const doneCount = () => props.items.filter((i) => i.done).length
 <template>
   <n-card size="small" :title="tr('新手引导')">
     <template #header-extra>
-      <n-button size="tiny" quaternary @click="emit('dismiss')">{{ dismissLabel || '不再显示' }}</n-button>
+      <n-button size="tiny" quaternary @click="emit('dismiss')">{{ dismissLabel || tr('不再显示') }}</n-button>
     </template>
     <div style="display: flex; flex-direction: column; gap: 10px">
       <div v-for="(item, idx) in items" :key="item.key"

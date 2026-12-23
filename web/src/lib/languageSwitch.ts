@@ -1,4 +1,4 @@
-import { tr } from '../i18n'
+import { tr, languageLabel, uiLocale } from '../i18n'
 /** 导出页「语言切换方式」的可选性与说明 */
 
 export type LanguageSwitchMode = 'default' | 'float' | 'inline'
@@ -25,9 +25,16 @@ export function isZhHansTarget(info?: Pick<LanguageSwitchInfo, 'target'>): boole
   return !info?.target?.locale || info.target.locale === 'zh-Hans'
 }
 
+export function targetLabel(target?: TranslationTarget): string {
+  if (!target) return tr('译文')
+  if (uiLocale.value !== 'zh-Hans' && target.locale && target.native)
+    return languageLabel(target.locale, target.native)
+  return target.name || target.native || target.locale
+}
+
 export function defaultModeLabel(info?: Pick<LanguageSwitchInfo, 'target'>): string {
   if (isZhHansTarget(info)) return tr('默认中文')
-  const name = info?.target?.name || info?.target?.native || info?.target?.locale || '译文'
+  const name = targetLabel(info?.target)
   return `${tr('默认')}${name}`
 }
 
@@ -62,7 +69,7 @@ export function modeHint(mode: LanguageSwitchMode,
       : tr('把按钮加进游戏自己的设置界面')
   }
   if (isZhHansTarget(info)) return tr('游戏启动即中文，不加切换按钮')
-  const name = info.target?.name || info.target?.native || info.target?.locale || '译文'
+  const name = targetLabel(info.target)
   return `${tr('游戏启动即')}${name}${tr('，不加切换按钮')}`
 }
 

@@ -283,7 +283,7 @@ const runningJob = computed(() =>
 const runningSummary = computed(() => {
   const j = runningJob.value
   if (!j) return ''
-  return `${j.label || '任务'} ${activeProgress(j.progress)}${j.stage ? ' · ' + j.stage : ''}`
+  return `${j.label || tr('任务')} ${activeProgress(j.progress)}${j.stage ? ' · ' + j.stage : ''}`
 })
 
 /** 铃铛徽标：等待确认/本会话失败（红）；否则进行中任务数（蓝）——运行中也要可见 */
@@ -651,7 +651,7 @@ onUnmounted(() => {
         <n-button size="small" class="project-btn">
           <template #icon><n-icon><folder-open-outline /></n-icon></template>
           <n-ellipsis style="max-width: 220px">
-            {{ session.currentProject || '选择项目' }}
+            {{ session.currentProject || tr('选择项目') }}
           </n-ellipsis>
           <n-icon style="margin-left: 4px; opacity: 0.6"><chevron-down-outline /></n-icon>
         </n-button>
@@ -715,7 +715,7 @@ onUnmounted(() => {
                   @click="preparationHidden = false">{{ tr('任务准备中') }}</n-button>
         <template v-else-if="activeCount">
           <n-tag size="tiny" type="info">{{ activeCount }} {{ tr('进行中') }}</n-tag>
-          <n-text depth="3" class="rt-fs12">{{ runningSummary || '后台运行中' }}</n-text>
+          <n-text depth="3" class="rt-fs12">{{ runningSummary || tr('后台运行中') }}</n-text>
         </template>
         <template v-else>
           <n-text depth="3" class="rt-fs12">{{ tr('就绪') }}</n-text>

@@ -206,8 +206,8 @@ async function previewRestore(batch: ArchiveBatch) {
       title: `${tr('预览恢复归档批次 #')}${pv.batch_id ?? batch.id}`,
       metrics: [
         { get label() { return tr('原样恢复条目') }, value: Number(pv.restore_count || 0) },
-        { get label() { return tr('恢复目标层') }, value: pv.target_language || batch.target_language || '未记录' },
-        { get label() { return tr('归档时间') }, value: batch.created_at || '未记录' },
+        { get label() { return tr('恢复目标层') }, value: pv.target_language || batch.target_language || tr('未记录') },
+        { get label() { return tr('归档时间') }, value: batch.created_at || tr('未记录') },
       ],
       notes: ['恢复会按批次快照原样还原原 ID、模板、译文、人工确认及关联引用；不会覆盖后来新增的数据。'],
       warnings: conflicts, samples: [], digest: pv.digest || '',
@@ -349,7 +349,7 @@ async function applyPreview() {
         <div class="modal-actions">
           <n-button :disabled="applying" @click="closedConfirm">{{ tr('关闭') }}</n-button>
           <n-button type="primary" :loading="applying" :disabled="!confirm?.canApply || applying" @click="applyPreview">
-            {{ confirm?.applyLabel || '确认应用' }}
+            {{ confirm?.applyLabel || tr('确认应用') }}
           </n-button>
         </div>
       </template>

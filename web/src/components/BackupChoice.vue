@@ -23,7 +23,7 @@ const version = defineModel<string>('version', {required:true})
     <n-text depth="3" class="rt-fs12">
       <template v-if="!backup">{{ tr('请自行保留原游戏，日后修复项目时可能需要。') }}</template>
       <template v-else-if="zip">{{ tr('ZIP 大小') }} {{ bytes(zip.size) }}{{ tr('，备份约占解压后一份游戏的空间。') }}</template>
-      <template v-else>{{ estimate || '完整备份约占一份原游戏的空间。' }}</template>
+      <template v-else>{{ estimate || tr('完整备份约占一份原游戏的空间。') }}</template>
     </n-text>
   </n-space>
 </template>

@@ -117,6 +117,13 @@ function setBodyInput(placeholderSub: string, value: string) {
   input.dispatchEvent(new Event('input'))
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (error: unknown) => void
+  const promise = new Promise<T>((ok, fail) => { resolve = ok; reject = fail })
+  return { promise, resolve, reject }
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.clear()
@@ -568,4 +575,216 @@ it('明确标记当前项目，匹配游戏版本的 SDK 不显示兼容性警�
   } finally {
     wrapper.unmount()
   }
+})
+
+describe('ProjectsPage 修复来源与异步弹窗隔离', () => {
+  it('上次建项成功不会关闭重新打开的弹窗，取消目录选择保留新草稿', async () => {
+    const first = deferred<{ job_id: string }>()
+    const get = defaultGet()
+    vi.mocked(api.get).mockImplementation(async url => {
+      if (url === '/api/preferences') return { values: { backup: false } }
+      if (url === '/api/projects/translation-targets') return {
+        targets: [{ locale: 'zh-Hans', name: '简体中文', native: '简体中文', layer: 'chinese' }],
+      }
+      return get(url)
+    })
+    vi.mocked(nativeReady).mockResolvedValue(true)
+    vi.mocked(pickDirectory).mockResolvedValueOnce(null)
+    vi.mocked(api.post).mockReturnValueOnce(first.promise).mockResolvedValueOnce({ job_id: 'new-create' })
+    const track = vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+    const wrapper = mountPage()
+    try {
+      await flushPromises()
+      clickBodyButton('新建项目')
+      await flushPromises()
+      setBodyInput('项目名称', 'first')
+      setBodyInput('游戏目录', 'D:/first')
+      clickBodyButton('创建')
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledWith('/api/projects/create', expect.objectContaining({ name: 'first' }))
+      clickBodyButton('取消')
+      await flushPromises()
+      clickBodyButton('新建项目')
+      await flushPromises()
+      setBodyInput('项目名称', 'second')
+      setBodyInput('游戏目录', 'D:/second')
+      clickBodyButton('浏览…')
+      await flushPromises()
+      expect(pickDirectory).toHaveBeenCalledOnce()
+      first.resolve({ job_id: 'old-create' })
+      await flushPromises()
+      expect(track).toHaveBeenCalledWith('old-create')
+      clickBodyButton('创建')
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledTimes(2)
+      expect(api.post).toHaveBeenLastCalledWith('/api/projects/create', expect.objectContaining({
+        name: 'second', game_dir: 'D:/second', backup: false, target_locale: 'zh-Hans',
+      }))
+      expect(track).toHaveBeenLastCalledWith('new-create')
+    } finally { wrapper.unmount() }
+  })
+
+  it('从概览进入时等待项目列表，无关联备份时要求原始目录或 ZIP，取消上传不启动修复', async () => {
+    const projects = deferred<ProjectItem[]>()
+    const upload = deferred<{ job_id: string }>()
+    const abort = vi.fn(() => upload.reject({ code: 'UPLOAD_CANCELLED' }))
+    const get = defaultGet()
+    vi.mocked(api.get).mockImplementation(async url => {
+      if (url === '/api/projects') return projects.promise
+      if (url === '/api/backups') return { items: [] }
+      return get(url)
+    })
+    vi.mocked(api.postFormProgress).mockReturnValueOnce({ abort, promise: upload.promise })
+    vi.mocked(nativeReady).mockResolvedValue(true)
+    vi.mocked(pickDirectory).mockResolvedValueOnce(null)
+    const track = vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+    route.query = { repair: 'alpha' }
+    const wrapper = mountPage()
+    try {
+      await flushPromises()
+      expect(replace).not.toHaveBeenCalled()
+      expect(api.get).not.toHaveBeenCalledWith('/api/backups')
+      projects.resolve([projAlpha])
+      await flushPromises()
+      expect(replace).toHaveBeenCalledWith({ query: {} })
+      expect(document.body.textContent).toContain('请提供同版本原游戏目录或 ZIP')
+      expect(warning).not.toHaveBeenCalled()
+      clickBodyButton('浏览…')
+      await flushPromises()
+      expect(pickDirectory).toHaveBeenCalledOnce()
+      clickBodyButton('开始修复')
+      expect(warning).toHaveBeenCalledWith('请选择原始游戏目录')
+
+      const zip = [...document.querySelectorAll('label')].find(el => el.textContent?.trim() === '上传 zip')!
+      zip.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain('点击或拖拽选择原始游戏 zip')
+      clickBodyButton('开始修复')
+      expect(warning).toHaveBeenCalledWith('请先选择原始游戏 zip 文件')
+      expect(api.postFormProgress).not.toHaveBeenCalled()
+      const input = document.querySelector<HTMLInputElement>('input[type="file"]')!
+      const file = new File(['original'], 'original.zip', { type: 'application/zip' })
+      Object.defineProperty(input, 'files', { value: [file] })
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      await flushPromises()
+      expect(document.body.textContent).toContain(file.name)
+      clickBodyButton('开始修复')
+      await flushPromises()
+      const [url, form] = vi.mocked(api.postFormProgress).mock.calls[0]
+      expect(url).toBe('/api/projects/alpha/update-zip')
+      expect(form.get('file')).toBe(file)
+      expect(form.get('backup')).toBe('true')
+      expect(useUploadsStore().ofKind('update')?.label).toContain('修复项目')
+      clickBodyButton('取消上传')
+      await flushPromises()
+      expect(abort).toHaveBeenCalledOnce()
+      expect(track).not.toHaveBeenCalled()
+      expect(toastError).not.toHaveBeenCalled()
+      expect(document.body.textContent).toContain('修复项目 — alpha')
+      expect(document.body.textContent).not.toContain('正在上传 zip')
+    } finally { wrapper.unmount() }
+  })
+
+  it('取消修复后重开，旧偏好返回时不能解除加载锁或发起旧备份查询', async () => {
+    const old = deferred<typeof setupPrefs>()
+    const current = deferred<typeof setupPrefs>()
+    const get = defaultGet()
+    let reads = 0
+    vi.mocked(api.get).mockImplementation(async url =>
+      url === '/api/preferences' ? (++reads === 1 ? old : current).promise : get(url))
+    const wrapper = mountPage()
+    try {
+      await flushPromises()
+      clickBodyButton('修复项目')
+      await flushPromises()
+      clickBodyButton('取消')
+      await flushPromises()
+      clickBodyButton('修复项目')
+      await flushPromises()
+      expect(reads).toBe(2)
+      old.resolve({ values: { backup: false } })
+      await flushPromises()
+      expect(api.get).not.toHaveBeenCalledWith('/api/backups')
+      expect(document.body.textContent).toContain('正在读取备份设置')
+      clickBodyButton('开始修复')
+      expect(warning).not.toHaveBeenCalled()
+      expect(api.post).not.toHaveBeenCalled()
+      current.resolve(setupPrefs)
+      await flushPromises()
+      expect(document.body.textContent).toContain('Alpha · 1.0')
+      expect(document.body.textContent).not.toContain('正在读取备份设置')
+    } finally { wrapper.unmount() }
+  })
+
+  it('切换修复项目后旧备份清单晚到，仍只提交新项目的关联备份', async () => {
+    const old = deferred<{ items: typeof validBackup[] }>()
+    const beta = { ...projAlpha, name: 'beta', game_dir: 'D:/games/beta' }
+    const newer = { ...validBackup, id: 'bk-2', name: 'Beta', current: ['beta'] }
+    const get = defaultGet([projAlpha, beta])
+    let reads = 0
+    vi.mocked(api.get).mockImplementation(async url => {
+      if (url === '/api/backups') return ++reads === 1 ? old.promise : { items: [newer] }
+      return get(url)
+    })
+    vi.mocked(api.post).mockResolvedValueOnce({ job_id: 'repair-beta' })
+    const track = vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+    const wrapper = mountPage()
+    try {
+      await flushPromises()
+      const repair = wrapper.findAll('button').filter(b => b.text() === '修复项目')
+      await repair[0].trigger('click')
+      await flushPromises()
+      expect(reads).toBe(1)
+      clickBodyButton('取消')
+      await flushPromises()
+      await repair[1].trigger('click')
+      await flushPromises()
+      expect(document.body.textContent).toContain('Beta · 1.0')
+      old.resolve({ items: [validBackup] })
+      await flushPromises()
+      expect(document.body.textContent).not.toContain('Alpha · 1.0')
+      clickBodyButton('开始修复')
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledTimes(1)
+      expect(api.post).toHaveBeenCalledWith('/api/projects/beta/update', { backup_id: 'bk-2' })
+      expect(track).toHaveBeenCalledWith('repair-beta')
+    } finally { wrapper.unmount() }
+  })
+
+  it('修改目录只展示最后一次磁盘预估，过期的空间不足与失败响应均不回填', async () => {
+    vi.useFakeTimers()
+    vi.mocked(api.get).mockImplementation(defaultGet())
+    const first = deferred<{ size: number; free: number }>()
+    const second = deferred<{ size: number; free: number }>()
+    vi.mocked(api.post).mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+      .mockResolvedValueOnce({ size: 2048, free: 2048 })
+    const wrapper = mountPage()
+    try {
+      await flushPromises()
+      clickBodyButton('更新版本')
+      await flushPromises()
+      setBodyInput('新版本游戏目录', 'D:/typing')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(300)
+      expect(api.post).not.toHaveBeenCalled()
+      for (const dir of ['D:/first', 'D:/second', 'D:/latest']) {
+        setBodyInput('新版本游戏目录', dir)
+        await flushPromises()
+        await vi.advanceTimersByTimeAsync(450)
+      }
+      expect(api.post).toHaveBeenCalledTimes(3)
+      expect(api.post).toHaveBeenLastCalledWith('/api/backups/estimate', { game_dir: 'D:/latest' })
+      const estimate = '预计额外占用 2.0 KiB，磁盘可用 2.0 KiB'
+      expect(document.body.textContent).toContain(estimate)
+      expect(document.body.textContent).not.toContain('空间不足')
+      first.resolve({ size: 4096, free: 0 })
+      await flushPromises()
+      expect(document.body.textContent).toContain(estimate)
+      second.reject(new Error('old directory unavailable'))
+      await flushPromises()
+      expect(document.body.textContent).toContain(estimate)
+      expect(document.body.textContent).not.toContain('无法预估')
+      expect(toastError).not.toHaveBeenCalled()
+    } finally { wrapper.unmount() }
+  })
 })

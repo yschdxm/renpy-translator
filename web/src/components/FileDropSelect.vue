@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 文件选择拖拽区：n-upload + dragger 的封装——只选不传（:default-upload="false"），
  *  由调用方在提交时上传。v-model 绑定选中的 File。 */
 import { NText, NUpload, NUploadDragger } from 'naive-ui'
@@ -21,7 +22,7 @@ function onChange(o: { fileList: UploadFileInfo[] }) {
             :accept="accept" @change="onChange">
     <n-upload-dragger>
       <div style="padding: 12px">
-        <n-text>{{ modelValue?.name || placeholder || '点击或拖拽选择文件' }}</n-text>
+        <n-text>{{ modelValue?.name || placeholder || tr('点击或拖拽选择文件') }}</n-text>
       </div>
     </n-upload-dragger>
   </n-upload>

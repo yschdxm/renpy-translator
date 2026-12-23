@@ -21,7 +21,7 @@ import { useJobsStore } from '../stores/jobs'
 import { useSessionStore } from '../stores/session'
 import { usePageScroll } from '../composables/usePageScroll'
 import {
-  defaultModeLabel, disabledReasons, isModeEnabled, modeHint, resolveMode,
+  defaultModeLabel, disabledReasons, isModeEnabled, modeHint, resolveMode, targetLabel,
   type LanguageSwitchMode, type TranslationTarget,
 } from '../lib/languageSwitch'
 
@@ -160,7 +160,7 @@ usePageScroll(load)
     </template>
     <n-text depth="3" class="rt-fs12">
       {{ tr('导出为') }} {{ session.currentProject }}{{ tr('-translated.zip（与项目包同目录），解压即可运行') }}
-      <template v-if="info?.target"> {{ tr('· 目标语言：') }}{{ info.target.name }}（{{ info.target.locale }}）</template>
+      <template v-if="info?.target"> {{ tr('· 目标语言：') }}{{ targetLabel(info.target) }}（{{ info.target.locale }}）</template>
     </n-text>
 
     <div v-if="info" class="lang-switch">
@@ -230,7 +230,7 @@ usePageScroll(load)
     <n-card v-if="info && info.target" size="small" style="margin: 0 0 16px" :title="tr('目标字体与排版检查')" data-testid="export-font-check">
       <n-space vertical :size="8">
         <n-text depth="3" class="rt-fs12">
-          {{ tr('目标：') }}{{ info.target.name }}（{{ info.target.locale }}{{ tr('）· 方向：') }}{{ fontSample.rtl ? tr('右向（RTL）') : tr('左向（LTR）') }}
+          {{ tr('目标：') }}{{ targetLabel(info.target) }}（{{ info.target.locale }}{{ tr('）· 方向：') }}{{ fontSample.rtl ? tr('右向（RTL）') : tr('左向（LTR）') }}
           <template v-if="info.font_preview?.name"> {{ tr('· 字体：') }}{{ info.font_preview.name }}</template>
         </n-text>
         <div v-if="!info.font_preview?.src" class="rt-fs13" :dir="fontSample.dir" data-testid="export-font-sample">

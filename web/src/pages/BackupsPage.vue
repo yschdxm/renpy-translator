@@ -37,7 +37,7 @@ const rows = computed(() => (data.value?.items ?? []).filter(r =>
   ? a.name.localeCompare(b.name) : b.created.localeCompare(a.created)))
 const chosen = computed(() => rows.value.filter(r => selected.value.includes(r.id)))
 const sum = (items: Original[] = []) => bytes(items.reduce((n,r) => n + (r.missing ? 0 : r.size), 0))
-const options = (labels:string[]) => labels.map(value => ({label:value, value}))
+const options = (labels: string[]) => labels.map(value => ({ label: tr(value), value }))
 async function refresh() {
   try {
     data.value = await api.get<Inventory>('/api/backups')
@@ -112,8 +112,8 @@ async function attach() {
       <n-text v-if="data.unreadable.length" type="warning" class="rt-path-text">{{ tr('无法读取以下项目，关联状态可能不完整：') }}{{ data.unreadable.join('、') }}</n-text>
       <n-space align="center" wrap>
         <n-input v-model:value="search" clearable :placeholder="tr('查找游戏、版本或项目')" class="backups-search" />
-        <n-select v-model:value="filter" :options="options([tr('全部'),tr('当前使用'),tr('历史版本'),tr('可清理历史'),tr('未关联'),tr('损坏'),tr('缺失')])" class="backups-filter" />
-        <n-select v-model:value="sort" :options="options([tr('时间'),tr('大小'),tr('游戏')])" class="backups-sort" />
+        <n-select v-model:value="filter" :options="options(['全部','当前使用','历史版本','可清理历史','未关联','损坏','缺失'])" class="backups-filter" />
+        <n-select v-model:value="sort" :options="options(['时间','大小','游戏'])" class="backups-sort" />
         <n-checkbox :checked="!!rows.length && chosen.length === rows.length" @update:checked="v=>selected=v?rows.map(r=>r.id):[]">{{ tr('全选当前列表') }}</n-checkbox>
         <n-button size="small" :disabled="!chosen.length" type="error" secondary @click="remove(chosen)">{{ tr('删除所选 ·') }} {{ sum(chosen) }}</n-button>
       </n-space>
@@ -122,7 +122,7 @@ async function attach() {
         <n-space align="center" wrap>
           <n-checkbox :checked="selected.includes(r.id)" @update:checked="v => selected = v ? [...selected,r.id] : selected.filter(id=>id!==r.id)" />
           <strong class="rt-path-text">{{ r.name }}</strong><n-text class="rt-path-text">{{ r.version }}</n-text>
-          <n-tag size="small" :type="r.missing || r.verified===false ? 'error' : 'default'">{{ status(r) }}</n-tag>
+          <n-tag size="small" :type="r.missing || r.verified===false ? 'error' : 'default'">{{ tr(status(r)) }}</n-tag>
           <n-text>{{ bytes(r.size) }}</n-text>
           <n-text depth="3" class="rt-fs12">{{ r.created.replace('T',' ') }} · {{ r.verified ? tr('上次校验通过') : r.verified === false ? tr('校验失败') : tr('未校验') }}</n-text>
         </n-space>
@@ -140,7 +140,7 @@ async function attach() {
     <n-modal :mask-closable="false" v-model:show="attachVisible" preset="card" :title="tr('为已有项目补备份')" style="inline-size: min(520px, 96vw)">
       <n-space vertical>
         <n-text class="rt-field-hint">{{ tr('请确认游戏与项目版本一致。将设为当前备份，原关联转为历史版本，不会重建项目。') }}</n-text>
-        <n-select v-model:value="project" :options="options(projects.list.map(p=>p.name))" :placeholder="tr('选择项目')" />
+        <n-select v-model:value="project" :options="projects.list.map(p => ({ label: p.name, value: p.name }))" :placeholder="tr('选择项目')" />
         <n-input v-model:value="label" :placeholder="tr('版本说明（可选）')" />
         <n-input-group v-if="!zip" class="backups-input-group"><n-input v-model:value="source" :placeholder="tr('原游戏目录')" /><n-button v-if="isGui()" @click="browse">{{ tr('浏览') }}</n-button></n-input-group>
         <n-button v-if="zip" size="small" @click="zip = null">{{ tr('清除 ZIP 选择') }}</n-button>
