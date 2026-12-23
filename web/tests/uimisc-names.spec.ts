@@ -98,7 +98,7 @@ describe('NamesPage', () => {
   it.each([
     { locale: 'zh-Hans' as const, selectedText: '已选 1 人（跨页）' },
     { locale: 'en' as const, selectedText: 'Selected 1 characters (all pages)' },
-  ])('$locale 勾选与取消保持 meta 单行槽位常驻，动态按钮共享同一网格槽位', async ({ locale, selectedText }) => {
+  ])('$locale 勾选和取消时计数紧邻主操作，筛选栏始终显示统计，不新增状态行', async ({ locale, selectedText }) => {
     await applyPreferences({ ui_locale: locale })
     const rows = [
       makeRow({ id: 1, variable: 'a', original: 'Alice', translated: '爱丽丝', name_done: true, analyzed: true }),
@@ -111,13 +111,16 @@ describe('NamesPage', () => {
     const { wrapper } = mountNames()
     try {
       await flushPromises()
-      const metaSlot = wrapper.get('.page-toolbar__meta .toolbar-meta-slot')
+      expect(wrapper.find('.page-toolbar__meta').exists()).toBe(false)
+      const summary = wrapper.get('.page-filters .name-summary')
+      const count = wrapper.get('.page-toolbar__actions .selection-count[aria-live=polite]')
+      expect(count.element.nextElementSibling?.tagName).toBe('BUTTON')
       const stack = wrapper.get('.page-toolbar__actions .toolbar-actions-stack')
       const [selectedGroup, defaultGroup] = stack.findAll('.toolbar-actions-group')
 
-      expect(metaSlot.text()).not.toContain(selectedText)
-      expect(metaSlot.text()).toContain('2')
-      expect(metaSlot.get('.toolbar-meta-text').attributes('title')).toBe(metaSlot.text().trim())
+      expect(count.text()).toBe('')
+      expect(summary.text()).toContain('2')
+      expect(summary.attributes('title')).toBe(summary.text().trim())
       expect(selectedGroup.attributes('aria-hidden')).toBe('true')
       expect(selectedGroup.attributes('inert')).toBeDefined()
       expect(defaultGroup.attributes('aria-hidden')).toBeUndefined()
@@ -126,9 +129,11 @@ describe('NamesPage', () => {
       await wrapper.findAll('tbody .n-checkbox')[0].trigger('click')
       await nextTick()
 
-      expect(wrapper.get('.page-toolbar__meta .toolbar-meta-slot').element).toBe(metaSlot.element)
-      expect(metaSlot.text()).toBe(selectedText)
-      expect(metaSlot.get('.toolbar-meta-text').attributes('title')).toBe(selectedText)
+      expect(wrapper.find('.page-toolbar__meta').exists()).toBe(false)
+      expect(wrapper.get('.selection-count').element).toBe(count.element)
+      expect(count.text()).toBe(selectedText)
+      expect(wrapper.get('.page-filters .name-summary').element).toBe(summary.element)
+      expect(summary.text()).toContain('2')
       expect(selectedGroup.attributes('aria-hidden')).toBeUndefined()
       expect(selectedGroup.attributes('inert')).toBeUndefined()
       expect(defaultGroup.attributes('aria-hidden')).toBe('true')
@@ -137,8 +142,8 @@ describe('NamesPage', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
       await nextTick()
 
-      expect(metaSlot.text()).not.toContain(selectedText)
-      expect(metaSlot.text()).toContain('2')
+      expect(count.text()).toBe('')
+      expect(summary.text()).toContain('2')
       expect(selectedGroup.attributes('aria-hidden')).toBe('true')
       expect(selectedGroup.attributes('inert')).toBeDefined()
       expect(defaultGroup.attributes('aria-hidden')).toBeUndefined()
@@ -162,7 +167,7 @@ describe('NamesPage', () => {
       await flushPromises()
       expect(wrapper.findAll('tbody tr')).toHaveLength(20)
       const header = () => wrapper.get('thead .n-checkbox')
-      const selected = () => wrapper.get('.page-toolbar__meta').text()
+      const selected = () => wrapper.get('.selection-count').text()
       const selectMenu = async (key: string) => {
         wrapper.get('thead').getComponent(NDropdown).vm.$emit('select', key)
         await flushPromises()

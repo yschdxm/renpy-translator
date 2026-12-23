@@ -681,15 +681,21 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
         </template>
         <template #actions>
           <div class="toolbar-actions-row">
-            <!-- L1 主操作 -->
-            <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
-              <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
-                :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
-                <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
-                  <span>{{ selected.length ? `${tr('翻译选中（')}${selected.length}）` : tr('全部翻译+分析') }}</span>
-                </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
-              </n-button>
-            </n-dropdown>
+            <div class="batch-primary">
+              <span class="selection-count rt-primary rt-fs12" aria-live="polite"
+                    :data-reserve="`${tr('已选')} 8888 ${tr('人（跨页）')}`">
+                <strong v-if="selected.length">{{ tr('已选') }} {{ selected.length }} {{ tr('人（跨页）') }}</strong>
+              </span>
+              <!-- L1 主操作 -->
+              <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
+                <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
+                  :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
+                  <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
+                    <span>{{ selected.length ? `${tr('翻译选中（')}${selected.length}）` : tr('全部翻译+分析') }}</span>
+                  </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+                </n-button>
+              </n-dropdown>
+            </div>
             <div class="toolbar-actions-stack">
               <div
                 class="toolbar-actions-group"
@@ -721,17 +727,6 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
             <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
           </div>
         </template>
-        <template #meta>
-          <div class="toolbar-meta-slot" aria-live="polite">
-            <n-text v-if="selected.length" strong class="rt-primary toolbar-meta-text"
-                    :title="`${tr('已选')} ${selected.length} ${tr('人（跨页）')}`">
-              {{ tr('已选') }} {{ selected.length }} {{ tr('人（跨页）') }}
-            </n-text>
-            <span v-else class="toolbar-meta-text" :title="metaSummaryText">
-              {{ metaSummaryText }}
-            </span>
-          </div>
-        </template>
       </page-toolbar>
       <div class="page-filters">
         <list-search v-model:value="searchText" :placeholder="tr('搜索人名/变量名/译名')" />
@@ -746,6 +741,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
             { label: tr('未分析'), value: 'unanalyzed' },
           ]"
         />
+        <span class="name-summary rt-t3 rt-fs12" :title="metaSummaryText">{{ metaSummaryText }}</span>
       </div>
     </template>
 
@@ -828,20 +824,23 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
   min-inline-size: 0;
   max-inline-size: 100%;
 }
-.toolbar-meta-slot {
+.batch-primary {
   display: flex;
   align-items: center;
-  inline-size: 100%;
-  min-inline-size: 0;
-  block-size: calc(var(--rt-fs-xs) * 1.6);
-  line-height: 1.6;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.toolbar-meta-text {
-  display: block;
-  min-inline-size: 0;
+  gap: var(--rt-space-2);
   max-inline-size: 100%;
+}
+.selection-count {
+  display: grid;
+  text-align: end;
+  font-weight: bold;
+}
+.selection-count::before, .selection-count strong { grid-area: 1 / 1; }
+.selection-count::before { content: attr(data-reserve); visibility: hidden; }
+.name-summary {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  text-align: end;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

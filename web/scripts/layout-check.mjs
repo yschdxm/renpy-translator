@@ -43,6 +43,7 @@ if (args.includes('--fixture')) PAGES.push('/usage')
 // 1707×900 ≈ 2560×1380 最大化（150% 缩放）；1280×800 常见窗口；1100×700 = run.py 的 min_size
 const VIEWPORTS = [
   { width: 1707, height: 900 },
+  { width: 1318, height: 862 }, // 1318 × 893 桌面窗口扣除标题栏
   { width: 1280, height: 800 },
   { width: 1100, height: 700 },
 ]
@@ -106,7 +107,7 @@ async function checkTranslationSelection(page, path, full = true) {
   const names = path === '/names'
   const unit = names ? '人' : '条'
   const english = await page.locator('html').getAttribute('lang') === 'en'
-  const selected = count => page.locator(names ? '.toolbar-meta-slot' : '.selection-count').getByText(english
+  const selected = count => page.locator('.selection-count').getByText(english
     ? `Selected ${count} ${names ? 'characters' : 'entries'} (all pages)`
     : `已选 ${count} ${unit}（跨页）`, { exact: true })
   const pager = page.locator('.page-shell__foot')
@@ -128,6 +129,16 @@ async function checkTranslationSelection(page, path, full = true) {
     }
   }
   await checkStable('勾选后')
+  if (names) {
+    const inline = await selected(1).evaluate(label => {
+      const primary = document.querySelector('.page-toolbar__actions .batch-primary button')
+      const text = label.getBoundingClientRect()
+      const button = primary?.getBoundingClientRect()
+      return button && text.width > 0 && text.top >= button.top - 1 && text.bottom <= button.bottom + 1
+        && !document.querySelector('.page-toolbar__meta')
+    })
+    if (!inline) throw new Error('人名多选计数未与翻译按钮同行')
+  }
   await first.click()
   await selected(1).waitFor({ state: 'hidden' })
   await checkStable('取消后')
