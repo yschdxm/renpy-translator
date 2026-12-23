@@ -125,7 +125,9 @@ class AppState:
         self._load_global_prompts()
         self.project_manager = ProjectManager()
         self.sdk_manager = SDKManager()
-        self.logger = TranslationLogger(root=self.root)
+        days = self.app_db.get_setting('log_retention_days', '30')
+        self.logger = TranslationLogger(root=self.root, retention_days=(
+            int(days) if days.isdecimal() and len(days) <= 4 and 1 <= int(days) <= 3650 else 30))
         self.log_buffer = deque(maxlen=500)
         handler = _RingBufferHandler(self.log_buffer)
         handler.setFormatter(logging.Formatter())

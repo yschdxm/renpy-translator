@@ -13,8 +13,10 @@ import Pager from '../components/Pager.vue'
 
 type EventId = string | number
 interface LogEntry { id?: EventId; ts?: string; time: string; level: string; panel: string; message: string }
+interface LogHistory { more?: boolean; entries: LogEntry[]; cursor: string; reset: boolean; retention_days: number }
 interface Row extends LogEntry { id: EventId }
 const entries = shallowRef<Row[]>([])
+const retentionDays = ref(30)
 const level = ref<string | null>(null)
 const panel = ref<string | null>(null)
 const query = ref('')
@@ -48,29 +50,78 @@ const newest = computed(() => [...filtered.value].reverse())
 const selected = computed(() => newest.value.find(row => row.id === selectedId.value))
 const visible = computed(() => newest.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 
+function dayKey(row: LogEntry) {
+  const s = row.ts?.trim()
+  return s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : ''
+}
+const multiDay = computed(() => {
+  const days = new Set<string>()
+  for (const row of entries.value) {
+    const day = dayKey(row)
+    if (day) days.add(day)
+    if (days.size > 1) return true
+  }
+  return false
+})
+function formatRowTime(row: LogEntry) {
+  const ts = row.ts
+  if (!ts) return row.time
+  const time = ts.slice(11, 23) || row.time
+  if (multiDay.value && /^\d{4}-\d{2}-\d{2}/.test(ts)) return `${ts.slice(0, 10)} ${time}`
+  return time
+}
+
 // 仅旧服务端缺少 ID 时按相邻快照匹配，临时键与服务端的 UUID 分开。
 let serial = 0
 function signature(e: LogEntry) {
   return JSON.stringify([e.ts || e.time, e.level, e.panel, e.message])
 }
-function accept(snapshot: LogEntry[]) {
-  const ids = new Map<string, string[]>()
-  if (snapshot.some(row => row.id == null)) {
-    for (const row of entries.value) {
-      if (typeof row.id !== 'string' || !row.id.startsWith('legacy:')) continue
-      const key = signature(row)
-      if (!ids.has(key)) ids.set(key, [])
-      ids.get(key)!.push(row.id)
-    }
+function normalize(row: LogEntry, legacyIds?: Map<string, string[]>): Row {
+  return {
+    ...row,
+    id: row.id ?? legacyIds?.get(signature(row))?.shift() ?? 'legacy:' + ++serial,
   }
-  const rows = snapshot.map(row => ({
-    ...row, id: row.id ?? ids.get(signature(row))?.shift() ?? 'legacy:' + ++serial,
-  }))
-  if (rows.length === entries.value.length && rows.every((row, i) => row.id === entries.value[i].id)) return
-  entries.value = rows
+}
+function accept(data: LogHistory) {
+  retentionDays.value = data.retention_days
+  cursor = data.cursor
+  const incoming = data.entries
+  if (data.reset) {
+    const ids = new Map<string, string[]>()
+    if (incoming.some(row => row.id == null)) {
+      for (const row of entries.value) {
+        if (typeof row.id !== 'string' || !row.id.startsWith('legacy:')) continue
+        const key = signature(row)
+        if (!ids.has(key)) ids.set(key, [])
+        ids.get(key)!.push(row.id)
+      }
+    }
+    const seen = new Set<EventId>()
+    const rows: Row[] = []
+    for (const raw of incoming) {
+      const row = normalize(raw, ids)
+      if (seen.has(row.id)) continue
+      seen.add(row.id)
+      rows.push(row)
+    }
+    if (rows.length === entries.value.length && rows.every((row, i) => row.id === entries.value[i].id)) return
+    entries.value = rows
+  } else {
+    if (!incoming.length) return
+    const existing = new Set(entries.value.map(row => row.id))
+    const added: Row[] = []
+    for (const raw of incoming) {
+      const row = normalize(raw)
+      if (existing.has(row.id)) continue
+      existing.add(row.id)
+      added.push(row)
+    }
+    if (!added.length) return
+    entries.value = [...entries.value, ...added]
+  }
   const index = following.value || selectedId.value == null ? 0 : newest.value.findIndex(row => row.id === selectedId.value)
   if (index < 0 && newest.value.length) {
-    // 暂停查看时缓冲滚动淘汰了原记录，不能把相同文案的新行当作原记录。
+    // 暂停查看时保留期裁剪淘汰了原记录，不能把相同文案的新行当作原记录。
     page.value = 1
     return
   }
@@ -106,17 +157,27 @@ function resize(value: number) {
   top()
 }
 
+let cursor = ''
 let pending: AbortController | undefined
 let timer: number | undefined
-async function refresh() {
-  if (pending) return
+async function refresh(force = false) {
+  if (pending) {
+    if (!force) return
+    pending.abort()
+    pending = undefined
+  }
+  if (force) cursor = ''
   const controller = new AbortController()
   pending = controller
   loading.value = true
   try {
-    const rows = await api.get<LogEntry[]>('/api/logs?limit=500', controller.signal)
-    if (pending !== controller) return
-    accept(rows)
+    while (true) {
+      const url = cursor ? '/api/logs/history?cursor=' + encodeURIComponent(cursor) : '/api/logs/history'
+      const data = await api.get<LogHistory>(url, controller.signal)
+      if (pending !== controller) return
+      accept(data)
+      if (!data.more) break
+    }
     failed.value = false
   } catch {
     if (pending === controller) failed.value = true
@@ -137,7 +198,7 @@ function stop() {
 function start() {
   if (timer !== undefined) return
   void refresh()
-  if (following.value) timer = window.setInterval(refresh, 3000)
+  if (following.value) timer = window.setInterval(() => refresh(), 3000)
 }
 function follow(value: boolean) {
   following.value = value
@@ -160,14 +221,14 @@ onUnmounted(stop)
       <page-toolbar>
         <template #title><page-header :title="tr('应用日志')" help-section="14" /></template>
         <template #actions>
-          <n-button size="small" :aria-label="tr('刷新')" :loading="loading" @click="refresh">{{ tr('刷新') }}</n-button>
+          <n-button size="small" :aria-label="tr('刷新')" :loading="loading" @click="refresh()">{{ tr('刷新') }}</n-button>
           <n-switch size="small" :value="following" :aria-label="tr('跟随最新日志')" @update:value="follow" />
           <span>{{ tr('跟随最新日志') }}</span>
           <n-button size="small" :aria-label="tr('日志设置')" :aria-expanded="settings"
                     @click="settings = !settings; top()">{{ tr('日志设置') }}</n-button>
         </template>
         <template #meta>
-          <span>{{ tr('仅显示本次运行最近 500 条内存日志') }}</span>
+          <span>{{ tr('日志保留天数') }}：{{ retentionDays }} {{ tr('天') }}</span>
           <span>{{ filtered.length }} / {{ entries.length }}</span>
           <n-text v-if="failed" type="error" role="alert">{{ tr('日志加载失败') }}</n-text>
         </template>
@@ -183,13 +244,14 @@ onUnmounted(stop)
       </div>
     </template>
     <div ref="pageContent" class="log-content">
-      <div v-if="settings" class="settings"><log-settings /></div>
+      <div v-if="settings" class="settings"><log-settings @changed="refresh(true)" /></div>
+      <n-text depth="3" class="rt-fs12">{{ tr('在「应用日志」中搜索保留期内的日志，按级别和模块筛选。点时间线或列表中的事件查看详情。开启「跟随最新日志」可自动刷新。') }}</n-text>
       <event-timeline :events="events" :selected="selectedId" @select="choose" />
       <div v-if="visible.length" class="log-grid">
         <div ref="list" class="log-list">
           <button v-for="row in visible" :key="row.id" class="log-row" type="button"
                   :aria-pressed="row.id === selectedId" @click="choose(row.id)">
-            <time class="rt-mono rt-t3" :datetime="row.ts || row.time" :title="row.ts">{{ row.ts?.slice(11, 23) || row.time }}</time>
+            <time class="rt-mono rt-t3" :datetime="row.ts || row.time" :title="row.ts">{{ formatRowTime(row) }}</time>
             <strong :class="'level-' + row.level">{{ row.level }}</strong>
             <span class="rt-truncate rt-t2" :title="row.panel">{{ row.panel || tr('通用') }}</span>
             <span class="rt-truncate" dir="auto">{{ row.message }}</span>

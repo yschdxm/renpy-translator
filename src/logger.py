@@ -7,17 +7,17 @@
     ERROR    - API 调用失败、文件读写错误
 """
 
-import logging
-import sys
-from logging.handlers import RotatingFileHandler
-
-
+import hashlib
 import json
+import logging
 import re
+import sys
+import time
 import traceback
 import uuid
 from collections import deque
 from contextvars import ContextVar
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from rt_home import home, log_directories
@@ -38,8 +38,10 @@ def trace_id():
     return current[0] if current else ''
 
 
-_AUTH = re.compile(r'(?i)(?:\bbearer\s+|\bsk-)[\w.+=/-]+')
-_FIELD = re.compile(r"(?i)([\"']?(?:api[_-]?key|(?<=[?&])key|access_token|authorization|password|secret|x-api-key|cookie)[\"']?\s*[:=]\s*)(?:\"[^\"]*\"|'[^']*'|[^\s&,;]+)")
+_AUTH = re.compile(r'(?i)(?:\b(?:bearer|basic)\s+|\bsk-)[\w.+=/-]+')
+_FIELD = re.compile(
+    r"""(?i)(["']?(?:api[_-]?key|(?<=[?&])key|access_token|authorization|password|secret|x-api-key|cookie)["']?\s*[:=]\s*)"""
+    r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\r\n&]+)""")
 
 
 def redact(text):
@@ -63,7 +65,8 @@ class _TraceFilter(logging.Filter):
 
 class _FileFormat(logging.Formatter):
     def format(self, record):
-        item = dict(time=self.formatTime(record, '%Y-%m-%d %H:%M:%S'), level=record.levelname,
+        item = dict(uid=uuid.uuid4().hex, ts=datetime.fromtimestamp(record.created).astimezone().isoformat(timespec='milliseconds'),
+                    time=self.formatTime(record, '%Y-%m-%d %H:%M:%S'), level=record.levelname,
                     module=record.name, id=record.trace_id, message=record.msg[:4096])
         if getattr(record, 'diagnostic_event', None):
             item['event'] = redact(record.diagnostic_event)[:240]
@@ -76,8 +79,119 @@ class _FileFormat(logging.Formatter):
         return json.dumps(item, ensure_ascii=False)
 
 
-class _LogFile(RotatingFileHandler):
+class _LogFile(logging.FileHandler):
+    """当天写 app.log，跨天封存。保留期限按本地日历计算，含今天。"""
+
+    batch_size = 2048
     failure = ''
+
+    def __init__(self, path, days):
+        self.days = days
+        self.day = date.fromtimestamp(path.stat().st_mtime) if path.exists() else date.today()
+        self.generation = uuid.uuid4().hex
+        super().__init__(path, encoding='utf-8')
+        self.maintain(force=True)
+
+    @staticmethod
+    def _saved(path):
+        if path.name.startswith('app.log.'):
+            return str(date.fromtimestamp(path.stat().st_mtime))
+        return path.name[4:14]
+
+    def archives(self, *, expired=False):
+        folder = Path(self.baseFilename).parent
+        legacy = [folder / f'app.log.{i}' for i in (3, 2, 1)]
+        dated = sorted(p for p in folder.glob('app.????-??-??*.log')
+                       if re.fullmatch(r'app\.\d{4}-\d{2}-\d{2}(?:\.\d+)?\.log', p.name))
+        cutoff = str(date.today() - timedelta(days=self.days - 1))
+        return [p for p in legacy + dated if p.is_file() and not p.is_symlink()
+                and (self._saved(p) < cutoff) == expired]
+
+    def maintain(self, force=False):
+        try:
+            self._rotate(force)
+        except OSError as exc:
+            # 归档受占用时保留当前写入能力，下一次写入再重试。
+            self.failure = type(exc).__name__
+
+    def _rotate(self, force):
+        today = date.today()
+        if today == self.day and not force:
+            return
+        path = Path(self.baseFilename)
+        if self.day != today:
+            if self.stream:
+                self.stream.close()
+                self.stream = None
+            if path.exists() and path.stat().st_size:
+                target = path.with_name(f'app.{self.day}.log')
+                if target.exists():
+                    target = path.with_name(f'app.{self.day}.{time.time_ns()}.log')
+                path.rename(target)
+            self.stream = self._open()
+            self.day = today
+        self.generation = uuid.uuid4().hex
+        for archive in self.archives(expired=True):
+            try:
+                archive.unlink()
+            except OSError as exc:
+                self.failure = type(exc).__name__
+
+    def emit(self, record):
+        self.maintain()
+        super().emit(record)
+
+    def _batch(self, cursor):
+        """游标只含代次、剩余归档数和字节偏移。锁内限量读取，锁外解析。"""
+        self.maintain()
+        path = Path(self.baseFilename)
+        match = re.fullmatch(self.generation + r':(\d{1,6}):(\d{1,18})', cursor)
+        remaining, start = map(int, match.groups()) if match else (0, 0)
+        paths = self.archives() if remaining else []
+        active = paths[-remaining] if 0 < remaining <= len(paths) else path
+        reset = not match or remaining > len(paths) or start > active.stat().st_size
+        if reset:
+            paths = self.archives()
+            remaining, start = len(paths), 0
+        raw = []
+        size = 0
+        for source in paths[len(paths) - remaining:] + [path]:
+            with source.open('rb') as stream:
+                stream.seek(start)
+                for line in stream:
+                    raw.append((start, line))
+                    start += len(line)
+                    size += len(line)
+                    if len(raw) >= self.batch_size or size >= 4 * 1024 * 1024:
+                        return raw, reset, f'{self.generation}:{remaining}:{start}', True
+            if remaining:
+                remaining -= 1
+                start = 0
+        return raw, reset, f'{self.generation}:0:{start}', False
+
+    def snapshot(self, cursor):
+        self.acquire()
+        try:
+            raw, reset, marker, more = self._batch(cursor)
+            days = self.days
+            cutoff = date.today() - timedelta(days=days - 1)
+        finally:
+            self.release()
+        entries = []
+        for offset, line in raw:
+            try:
+                row = json.loads(line)
+                stamp = datetime.fromisoformat(row['time'])
+                if stamp.date() < cutoff:
+                    continue
+                module = row['module']
+                ident = row.get('uid') or hashlib.sha256(str(offset).encode() + line).hexdigest()
+                entries.append(dict(id=ident, ts=row.get('ts') or stamp.astimezone().isoformat(),
+                                    time=stamp.strftime('%H:%M:%S'), level=row['level'],
+                                    panel=module.partition('.')[2], message=redact(row['message'])))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+        return dict(entries=entries, reset=reset, cursor=marker, more=more, retention_days=days)
 
     def handleError(self, record):
         self.failure = type(sys.exc_info()[1]).__name__
@@ -102,10 +216,9 @@ class TranslationLogger:
     # 文件日志带日期与面板名（renpy_translator.<panel>）
     FILE_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
     FILE_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
-    FILE_MAX_BYTES = 5 * 1024 * 1024  # 5MB
-    FILE_BACKUP_COUNT = 3
 
-    def __init__(self, level: int = logging.DEBUG, *, root=None, production=None):
+    def __init__(self, level: int = logging.DEBUG, *, root=None, production=None, retention_days=30):
+        self.retention_days = retention_days
         self.production = bool(getattr(sys, 'frozen', False)) if production is None else production
         self.verbose = not self.production
         self._logger = logging.getLogger('renpy_translator')
@@ -133,8 +246,7 @@ class TranslationLogger:
         for directory in log_directories(root):
             try:
                 directory.mkdir(parents=True, exist_ok=True)
-                handler = _LogFile(directory / 'app.log', maxBytes=self.FILE_MAX_BYTES,
-                                   backupCount=self.FILE_BACKUP_COUNT, encoding='utf-8')
+                handler = _LogFile(directory / 'app.log', self.retention_days)
             except OSError as exc:
                 self.path_error = type(exc).__name__
                 continue
@@ -144,6 +256,24 @@ class TranslationLogger:
             self._logger.addHandler(handler)
             break
 
+    def history(self, cursor: str = '') -> dict:
+        """读取保留期内的脱敏记录，游标失效时返回完整快照。"""
+        if not self.file_handler:
+            raise OSError('应用日志目录不可用')
+        return self.file_handler.snapshot(cursor)
+
+    def set_retention(self, days: int) -> None:
+        """调整保留天数并立即清理过期归档。"""
+        self.retention_days = days
+        handler = self.file_handler
+        if handler:
+            handler.acquire()
+            try:
+                handler.days = days
+                handler.maintain(force=True)
+            finally:
+                handler.release()
+
     def set_verbose(self, enabled):
         self.verbose = bool(enabled) or not self.production
         if self.file_handler:
@@ -151,7 +281,7 @@ class TranslationLogger:
 
     def status(self):
         handler = self.file_handler
-        return dict(production=self.production, verbose=self.verbose,
+        return dict(production=self.production, verbose=self.verbose, retention_days=self.retention_days,
                     path=str(Path(handler.baseFilename).parent) if handler else '',
                     warning=(handler.failure if handler else '') or self.path_error)
 

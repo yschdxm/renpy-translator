@@ -289,7 +289,17 @@ async function checkDiagnostics(page) {
   await page.locator('.log-detail').getByText(/project\.export-zip/).first().waitFor()
   await page.locator('.event-timeline .timeline-event').first().waitFor()
   await page.getByRole('button', { name: '日志设置', exact: true }).click()
-  await page.getByText('应用错误日志', { exact: true }).waitFor()
+  const settings = page.locator('.rt-log-settings')
+  await settings.getByText('日志保留天数', { exact: true }).waitFor()
+  const days = settings.locator('input').first()
+  const nextDays = (await days.inputValue()) === '31' ? '32' : '31'
+  await days.fill(nextDays)
+  await days.press('Enter')
+  await settings.getByRole('button', { name: '保存' }).click()
+  await page.getByText('日志保留天数：' + nextDays + ' 天', { exact: true }).waitFor()
+  await page.reload()
+  await page.getByText('日志保留天数：' + nextDays + ' 天', { exact: true }).waitFor()
+  await page.getByRole('button', { name: '日志设置', exact: true }).click()
   await page.getByText('导出脱敏诊断包', { exact: true }).first().waitFor()
 }
 

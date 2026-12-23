@@ -68,7 +68,9 @@ const current = computed(() => items.value.find(item => item.id === props.select
 const scale = computed(() => bounds.value.span / range.value.span)
 const clamp = (x: number, min: number, max: number) => Math.min(max, Math.max(min, x))
 
+const scrollY = ref(0)
 function reset() {
+  scrollY.value = 0
   view.value = null
   if (track.value) track.value.scrollTop = 0
 }
@@ -124,18 +126,35 @@ function choose(e: MouseEvent, id: Id) {
 const bars = computed(() => {
   const { start, span } = range.value
   const lanes: number[] = []
+  // 应用日志均为等宽时间点，按结束位置排队，避免同秒大量事件反复从第一行扫描。
+  const points = items.value.every(item => item.end === item.start)
+  const order: number[] = []
+  let head = 0
   const min = Math.min(100, 1000 / width.value)
   return items.value.flatMap(item => {
     if (item.end < start || item.start > start + span) return []
     const left = clamp(100 * (item.start - start) / span, 0, 100 - min)
     const size = Math.max(min, Math.min(100, 100 * (item.end - start) / span) - left)
-    const free = lanes.findIndex(right => right <= left)
+    if (points && order.length && lanes[order[order.length - 1]] <= left) {
+      // 一个密集区已完全结束，后续稀疏点从顶行重新排布。
+      lanes.length = order.length = head = 0
+    }
+    const free = points
+      ? head < order.length && lanes[order[head]] <= left ? order[head++] : -1
+      : lanes.findIndex(right => right <= left)
     const row = free < 0 ? lanes.length : free
+    if (points) order.push(row)
     lanes[row] = left + size + 200 / width.value
     return [{ ...item, left, size, row }]
   })
 })
 const height = computed(() => bars.value.reduce((h, bar) => Math.max(h, (bar.row + 1) * 20), 40))
+// 轨道最多展示 5 行，长历史只挂载附近的按钮，完整数据仍用于缩放、定位和键盘导航。
+const visibleBars = computed(() => {
+  if (bars.value.length <= 1000) return bars.value
+  const top = Math.floor(clamp(scrollY.value, 0, height.value - 40) / 20)
+  return bars.value.filter(bar => bar.row >= top - 5 && bar.row < top + 10)
+})
 const tabStop = computed(() => bars.value.find(bar => bar.id === props.selected)?.id ?? bars.value[0]?.id)
 function locate(force = true) {
   const event = current.value
@@ -150,6 +169,7 @@ function locate(force = true) {
     if (!el || !bar) return
     const y = bar.row * 20
     if (y < el.scrollTop || y + 20 > el.scrollTop + el.clientHeight) el.scrollTop = y
+    scrollY.value = el.scrollTop
   })
 }
 watch(bounds, () => {
@@ -212,10 +232,10 @@ const ticks = computed(() => {
     </div>
     <div ref="track" class="timeline-track" tabindex="0" dir="ltr" role="group" :aria-label="tr('时间线')"
          aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Home End + -"
-         @keydown="keydown" @wheel.prevent="wheel" @pointerdown="pointerDown" @pointermove="pointerMove"
+         @scroll="scrollY = track?.scrollTop ?? 0" @keydown="keydown" @wheel.prevent="wheel" @pointerdown="pointerDown" @pointermove="pointerMove"
          @pointerup="stopDrag" @pointercancel="stopDrag" @lostpointercapture="stopDrag">
       <div class="lanes" :style="{ height: height + 'px' }">
-        <button v-for="bar in bars" :key="bar.id" type="button" class="timeline-event"
+        <button v-for="bar in visibleBars" :key="bar.id" type="button" class="timeline-event"
                 :tabindex="tabStop === bar.id ? 0 : -1"
                 :class="{ failed: bar.ok === false }" :aria-pressed="bar.id === selected"
                 :title="bar.ts + ' · ' + bar.label + (bar.duration_ms == null ? '' : ' · ' + bar.duration_ms + ' ms')"

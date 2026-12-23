@@ -140,3 +140,23 @@ it('密集日志延后重排，避免在 ResizeObserver 回调内改变轨道高
   }
   expect(frames.size).toBe(0)
 })
+
+it('密集应用日志只渲染可视行，滚动和定位能到达全部记录', async () => {
+  const many = Array.from({ length: 2100 }, (_, id) => ({ id, ts: '10:00:00', label: 'entry-' + id }))
+  many.push({ id: 2100, ts: '11:00:00', label: 'late' })
+  const w = mount(EventTimeline, { props: { events: many } })
+  expect((w.get('button[title$="late"]').element as HTMLElement).style.top).toBe('0px')
+  expect(w.findAll('.timeline-event').length).toBeLessThan(30)
+  const track = w.get('.timeline-track')
+  track.element.scrollTop = 30000
+  await track.trigger('scroll')
+  await w.get('button[title$="entry-1500"]').trigger('click')
+  expect(w.emitted('select')).toEqual([[1500]])
+  await w.setProps({ selected: 2099 })
+  await nextTick()
+  await nextTick()
+  expect(w.get('button[title$="entry-2099"]').attributes('aria-pressed')).toBe('true')
+  await w.get('button[aria-label="重置"]').trigger('click')
+  expect(w.find('button[title$="entry-0"]').exists()).toBe(true)
+  w.unmount()
+})

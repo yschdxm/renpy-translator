@@ -1,4 +1,4 @@
-"""日志 API：全局环形缓冲（TranslationLogger 的内存 handler）"""
+"""日志 API：持久化应用日志与兼容旧客户端的内存缓冲"""
 import io
 import json
 import platform
@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends
 
 from ..deps import get_state
+from ..errors import ApiError
 from ..local_access import local_only
 from ..state import AppState
 
@@ -36,6 +37,29 @@ async def get_logs(limit: int = 200, panel: str = '',
     if panel:
         entries = [e for e in entries if e['panel'] == panel]
     return entries[-limit:]
+
+
+@router.get('/logs/history', include_in_schema=False)
+async def history(response: Response, cursor: str = '', state: AppState = Depends(get_state)) -> dict:
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        return await state.run_sync(state.logger.history, cursor)
+    except OSError as exc:
+        raise ApiError(503, 'LOG_UNAVAILABLE', '日志加载失败') from exc
+
+
+class Retention(BaseModel):
+    days: int = Field(strict=True, ge=1, le=3650)
+
+
+@router.put('/logs/retention', include_in_schema=False)
+async def retention(req: Retention, state: AppState = Depends(get_state)) -> dict:
+    def save():
+        state.app_db.set_setting('log_retention_days', str(req.days))
+        state.logger.set_retention(req.days)
+        return state.logger.status()
+
+    return await state.db_call(save)
 
 
 class ClientFault(BaseModel):
@@ -74,7 +98,9 @@ def build_report(logger):
     folder = logger.status()['path']
     if folder:
         from pathlib import Path
-        for name in ('app.log.1', 'app.log'):
+        from datetime import date, timedelta
+        cutoff = str(date.today() - timedelta(days=logger.retention_days - 1))
+        for name in [*logger.file_handler.archives(), 'app.log']:
             try:
                 with (Path(folder) / name).open(encoding='utf-8', errors='replace') as stream:
                     for line in stream:
@@ -83,6 +109,8 @@ def build_report(logger):
                         except ValueError:
                             continue
                         if not isinstance(row, dict) or row.get('level') not in ('ERROR', 'CRITICAL'):
+                            continue
+                        if str(row.get('time', cutoff))[:10] < cutoff:
                             continue
                         errors.append({key: row[key] for key in (
                             'time', 'level', 'id', 'module', 'frames', 'exception', 'event'
