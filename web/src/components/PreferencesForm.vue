@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+import { tr, uiLocale } from '../i18n'
+import { computed, defineAsyncComponent, onDeactivated, onMounted, ref, watch } from 'vue'
 import { NButton, NCard, NInput, NInputGroup, NInputNumber, NModal, NSelect, NSpace, NSwitch, NText, useMessage } from 'naive-ui'
 import { api, toastError } from '../api/client'
 import { isGui, pickDirectory } from '../api/native'
-import { modes, switches, type Defaults, type Setup } from '../composables/preferences'
+import { modes, switches, type Setup } from '../composables/preferences'
 import { useTranslationTargets } from '../composables/useTranslationTargets'
-import { uiLocale } from '../i18n'
-import { savePreferences } from '../i18n/sync'
+import { usePreferenceAutosave } from '../composables/usePreferenceAutosave'
 import { useThemeStore, type ThemeMode } from '../theme/theme'
 import { useSessionStore } from '../stores/session'
 
@@ -21,11 +20,8 @@ const wizard = ref(!!props.initial)
 const welcome = ref(!!props.initial && props.setup.existing)
 const steps = ['翻译偏好', '存储与备份', '软件偏好', '模型配置', '确认设置']
 const step = ref(0)
-const values = ref<Defaults>({
-  ...props.setup.values, flags: { ...props.setup.values.flags },
-  ui_locale: props.setup.values.ui_locale ?? 'system',
-  default_target: props.setup.values.default_target ?? 'ui',
-})
+const { values, baseline, saving, status, failed: saveFailed, invalid, flush, reset } =
+  usePreferenceAutosave(props.setup, wizard, enabled => emit('done', enabled), e => toastError(message, e))
 const { targets, options, loading, failed, load } = useTranslationTargets()
 const uiOptions = computed(() => [{ get label() { return tr('跟随系统') }, value: 'system' }, ...options.value])
 const targetOptions = computed(() => [{ get label() { return tr('跟随软件语言') }, value: 'ui' }, ...options.value])
@@ -33,13 +29,13 @@ function languageName(code: string) {
   return targets.value.find(t => t.locale === code)?.native ?? code
 }
 onMounted(load)
-function syncAutoCheck(e: Event) {
-  values.value.auto_check = (e as CustomEvent<boolean>).detail
-}
-onMounted(() => window.addEventListener('rt:auto-check', syncAutoCheck))
-onUnmounted(() => window.removeEventListener('rt:auto-check', syncAutoCheck))
 const mode = ref<ThemeMode>(theme.mode)
 watch(() => theme.mode, v => { mode.value = v })
+function selectMode(value: ThemeMode) {
+  mode.value = value
+  if (!wizard.value) theme.setMode(value)
+}
+const currentHome = ref(props.setup.home)
 const home = ref(props.setup.home)
 const busy = ref(false)
 const custom = computed(() => values.value.preset === 'custom')
@@ -48,9 +44,28 @@ const styleEnabled = computed(() => {
   return (p.preset === 'custom' ? p.flags : props.setup.presets[p.preset]).style_guide
 })
 const themes = [{get label() { return tr('跟随系统') }, value:'system'}, {get label() { return tr('浅色') }, value:'light'}, {get label() { return tr('深色') }, value:'dark'}]
-const migrating = computed(() => home.value.trim() !== props.setup.home)
+const migrating = computed(() => home.value.trim() !== currentHome.value)
 const model = ref<{openCreate: () => void}>()
 const confirmMove = ref(false)
+onDeactivated(() => { confirmMove.value = false })
+let previousHome = ''
+async function startWizard() {
+  if (busy.value || wizard.value || saving.value || saveFailed.value) return
+  busy.value = true
+  try {
+    if (!await flush()) return
+    previousHome = home.value
+    step.value = 0
+    wizard.value = true
+  } finally { busy.value = false }
+}
+function cancelWizard() {
+  reset()
+  home.value = previousHome
+  mode.value = theme.mode
+  wizard.value = false
+}
+defineExpose({ startWizard, wizard, saving, status, saveFailed, busy, invalid })
 function show(i: number) { return !wizard.value || i === step.value }
 async function browse(data: boolean) {
   const path = await pickDirectory()
@@ -60,13 +75,13 @@ async function browse(data: boolean) {
   }
 }
 function skip() {
-  const p = props.setup.values
+  const p = baseline.value
   if (step.value === 0) Object.assign(values.value, {
     preset:p.preset, flags:{...p.flags}, keep_names:p.keep_names, style:p.style,
   })
   if (step.value === 1) {
     Object.assign(values.value, {backup:p.backup, directory:p.directory, history:p.history})
-    home.value = props.setup.home
+    home.value = currentHome.value
   }
   if (step.value === 2) {
     mode.value = theme.mode
@@ -81,33 +96,38 @@ async function keep() {
   busy.value = true
   try {
     await api.post('/api/preferences/keep')
-    emit('done', props.setup.values.auto_check)
+    emit('done', baseline.value.auto_check)
   } catch (e) { toastError(message,e) }
   finally { busy.value = false }
 }
 async function save(move = false) {
   if (busy.value) return
+  const path = home.value.trim()
+  if (invalid.value || !path) {
+    message.warning(tr('请填写数据目录和历史版本保留数量'))
+    return
+  }
   if (migrating.value && !move) { confirmMove.value = true; return }
   busy.value = true
   confirmMove.value = false
   try {
-    if (values.value.history == null || !home.value.trim()) {
-      message.warning(tr('请填写数据目录和历史版本保留数量'))
-      return
-    }
-    await savePreferences(values.value, props.setup.system_locale)
-    theme.setMode(mode.value)
-    if (migrating.value) {
+    if (!await flush(wizard.value)) return
+    if (wizard.value) theme.setMode(mode.value)
+    if (move && path !== currentHome.value) {
       try {
-        await api.put('/api/settings/data-dir', {path:home.value.trim()})
+        const result = await api.put<{ home: string }>('/api/settings/data-dir', { path })
+        home.value = currentHome.value = result.home
       } catch (e) {
         message.warning(tr('偏好已保存，数据迁移未完成。请检查路径配置。'))
         toastError(message,e)
+        return
       }
     }
-    wizard.value = false
-    message.success(tr('已保存偏好'))
-    emit('done', values.value.auto_check)
+    if (wizard.value) {
+      wizard.value = false
+      message.success(tr('已保存偏好'))
+      emit('done', values.value.auto_check)
+    }
   } catch (e) { toastError(message,e) }
   finally { busy.value = false }
 }
@@ -115,10 +135,9 @@ async function save(move = false) {
 
 <template>
   <!-- 保持同一个弹窗根节点，避免欢迎页与向导同时参与 Modal 的进出场布局。 -->
-  <n-card :class="{ settings: !initial && !wizard }" :title="welcome ? tr('欢迎回来') : wizard ? tr('初始设置 · ') + tr(steps[step]) : tr('偏好设置')">
-    <template v-if="!welcome" #header-extra>
-      <n-text v-if="wizard" depth="3">{{ step + 1 }} / {{ steps.length }}</n-text>
-      <n-button v-else size="small" @click="step = 0; wizard = true">{{ tr('重新运行向导') }}</n-button>
+  <n-card :title="welcome ? tr('欢迎回来') : wizard ? tr('初始设置 · ') + tr(steps[step]) : undefined">
+    <template v-if="wizard && !welcome" #header-extra>
+      <n-text depth="3">{{ step + 1 }} / {{ steps.length }}</n-text>
     </template>
     <template v-if="welcome">
       <p>{{ tr('检测到已有数据。可以保留现有设置，也可以为今后新建的项目设置默认值。已有项目和模型配置会保留。') }}</p>
@@ -128,7 +147,11 @@ async function save(move = false) {
       <div v-if="wizard" class="step-line" aria-hidden="true">
         <i v-for="(_,i) in steps" :key="i" :class="{active:i<=step}" />
       </div>
-      <div class="preferences" :class="{ 'modal-scroll': initial }">
+      <div class="preferences" :class="{ 'modal-scroll': initial }" :inert="busy">
+        <n-space v-if="saveFailed && !wizard" align="center" role="alert">
+          <n-text type="error">{{ tr('偏好保存失败') }}</n-text>
+          <n-button size="small" @click="flush()">{{ tr('重试保存') }}</n-button>
+        </n-space>
         <section v-if="show(2)">
           <strong>{{ tr('软件偏好') }}</strong>
           <label>{{ tr('软件语言') }}
@@ -145,7 +168,7 @@ async function save(move = false) {
             {{ tr('无法加载语言列表，已保留原设置。') }}<n-button text type="primary" @click="load">{{ tr('重试') }}</n-button>
           </n-text>
           <label>{{ tr('启动时自动检查更新') }}<n-switch v-model:value="values.auto_check" /></label>
-          <label>{{ tr('界面主题') }}<n-select v-model:value="mode" :options="themes" /></label>
+          <label>{{ tr('界面主题') }}<n-select :value="mode" :options="themes" @update:value="selectMode" /></label>
         </section>
         <section v-if="show(0)">
           <strong v-if="!wizard">{{ tr('新项目默认值') }}</strong>
@@ -166,13 +189,17 @@ async function save(move = false) {
           <strong>{{ tr('存储与备份') }}</strong>
           <span>{{ tr('数据目录') }}</span>
           <n-input-group><n-input v-model:value="home" /><n-button v-if="isGui()" @click="browse(true)">{{ tr('浏览') }}</n-button></n-input-group>
-          <n-text v-if="migrating" type="warning">{{ tr('保存时需要迁移已有数据，可能重启服务。') }}</n-text>
+          <n-space v-if="migrating" align="center">
+            <n-text type="warning">{{ tr('更改数据目录需确认迁移，可能重启服务。') }}</n-text>
+            <n-button v-if="!wizard" size="small" :loading="busy" @click="save()">{{ tr('迁移数据目录') }}</n-button>
+          </n-space>
           <label>{{ tr('备份原游戏') }}<n-switch v-model:value="values.backup" /></label>
           <n-text depth="3">{{ tr('创建或更新时保存完整原游戏，约占一份游戏的空间。每次可单独选择。关闭后仍可手动补备份。') }}</n-text>
           <span>{{ tr('备份位置') }}</span>
           <n-input-group><n-input v-model:value="values.directory" clearable :placeholder="setup.default_dir" /><n-button v-if="isGui()" @click="browse(false)">{{ tr('浏览') }}</n-button></n-input-group>
           <n-text depth="3">{{ tr('留空随数据目录迁移。指定外部目录后存入其 rt-originals 子目录，已存备份保持原位。') }}</n-text>
           <label>{{ tr('每个项目保留的历史版本数') }}<n-input-number v-model:value="values.history" :min="0" :max="100" :precision="0" :clearable="false" /></label>
+          <n-text v-if="invalid" type="error">{{ tr('请填写数据目录和历史版本保留数量') }}</n-text>
           <n-text depth="3">{{ tr('超出数量的旧版本在「游戏备份」中标为可清理，删除前会请你确认。') }}</n-text>
         </section>
         <section v-if="wizard && step === 3">
@@ -193,22 +220,21 @@ async function save(move = false) {
         </section>
       </div>
     </template>
-    <template #footer>
+    <template v-if="wizard" #footer>
       <n-space v-if="welcome" justify="end">
         <n-button :loading="busy" @click="keep">{{ tr('保留原配置') }}</n-button>
         <n-button type="primary" :disabled="busy" @click="welcome = false">{{ tr('进入设置向导') }}</n-button>
       </n-space>
       <n-space v-else justify="space-between" align="center">
         <n-button v-if="initial" quaternary :disabled="busy" @click="keep">{{ setup.existing ? tr('保留原配置') : tr('跳过，使用默认值') }}</n-button>
-        <n-button v-else-if="wizard" quaternary @click="wizard = false">{{ tr('返回偏好设置') }}</n-button>
-        <span v-else />
+        <n-button v-else quaternary :disabled="busy" @click="cancelWizard">{{ tr('返回偏好设置') }}</n-button>
         <n-space>
           <n-button v-if="wizard && step" :disabled="busy" @click="step--">{{ tr('上一步') }}</n-button>
           <template v-if="wizard && step < 4">
             <n-button @click="skip">{{ tr('跳过此步') }}</n-button>
             <n-button type="primary" @click="step++">{{ tr('下一步') }}</n-button>
           </template>
-          <n-button v-else type="primary" :loading="busy" @click="save()">{{ wizard ? tr('完成设置') : tr('保存偏好') }}</n-button>
+          <n-button v-else type="primary" :loading="busy" @click="save()">{{ tr('完成设置') }}</n-button>
         </n-space>
       </n-space>
     </template>
@@ -226,14 +252,6 @@ section { display:grid; gap:12px; min-width:0 }
 section + section { border-top:1px solid var(--rt-border); padding-top:18px }
 label { display:flex; align-items:center; justify-content:space-between; gap:12px }
 label .n-select, label .n-input-number { inline-size: 46%; min-inline-size: 0 }
-.settings :deep(.n-card__footer) {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  background: var(--rt-surface1);
-  border-block-start: 1px solid var(--rt-border);
-  padding-block: var(--rt-space-3);
-}
 @media (max-width: 760px) {
   label { flex-wrap: wrap; gap: var(--rt-space-2); }
   label .n-select, label .n-input-number { inline-size: 100%; }

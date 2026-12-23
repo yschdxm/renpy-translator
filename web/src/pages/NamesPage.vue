@@ -666,7 +666,6 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
           <page-header :title="tr('人名与角色')" help-section="4,8" />
         </template>
         <template #actions>
-          <n-text v-if="selected.length" strong class="rt-primary">{{ tr('已选') }} {{ selected.length }} {{ tr('人（跨页）') }}</n-text>
           <!-- L1 主操作 -->
           <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
             <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
@@ -687,12 +686,13 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
             <n-button size="small" type="primary" secondary @click="reviewVisible = true">{{ tr('人名关联审查') }}</n-button>
             <!-- L3 更多 -->
             <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
-              <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" />
+              <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
             </n-dropdown>
           </template>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" @click="load" />
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
         </template>
         <template #meta>
+          <n-text v-if="selected.length" strong class="rt-primary">{{ tr('已选') }} {{ selected.length }} {{ tr('人（跨页）') }}</n-text>
           {{ stats.total }} {{ tr('人名，已处理') }} {{ stats.translated }}{{ tr('，分析') }} {{ stats.analyzed }}
           <template v-if="reviewSummary">
             <template v-if="reviewSummary.preparing"> {{ tr('· 人名关联扫描中…') }}</template>
@@ -705,6 +705,20 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
           </template>
         </template>
       </page-toolbar>
+      <div class="page-filters">
+        <list-search v-model:value="searchText" :placeholder="tr('搜索人名/变量名/译名')" />
+        <n-select
+          v-model:value="statusFilter" size="small" style="width: 130px"
+          :options="[
+            { label: tr('全部'), value: '' },
+            { label: tr('未翻译'), value: 'untranslated' },
+            { label: tr('译名等于原名'), value: 'legacy' },
+            { label: tr('保留原名'), value: 'kept' },
+            { label: tr('已翻译'), value: 'translated' },
+            { label: tr('未分析'), value: 'unanalyzed' },
+          ]"
+        />
+      </div>
     </template>
 
     <context-hint
@@ -712,21 +726,6 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       storage-key="rt.hint.names.first"
       :text="tr('先翻译主要角色即可开始对话翻译，不必等全部角色完成——人名将用于之后的所有翻译。')"
     />
-
-    <n-space align="center" class="rt-filters" wrap>
-      <list-search v-model:value="searchText" :placeholder="tr('搜索人名/变量名/译名')" />
-      <n-select
-        v-model:value="statusFilter" size="small" style="width: 130px"
-        :options="[
-          { label: tr('全部'), value: '' },
-          { label: tr('未翻译'), value: 'untranslated' },
-          { label: tr('译名等于原名'), value: 'legacy' },
-          { label: tr('保留原名'), value: 'kept' },
-          { label: tr('已翻译'), value: 'translated' },
-          { label: tr('未分析'), value: 'unanalyzed' },
-        ]"
-      />
-    </n-space>
 
     <n-data-table
       :columns="columns" :data="pagedRows" :loading="loading"

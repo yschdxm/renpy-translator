@@ -64,9 +64,12 @@ describe('router 导航守卫与错误恢复', () => {
       expect(router.currentRoute.value.path).toBe('/projects')
     }
 
-    // /api-logs 重定向到 /diagnostics
-    await router.push('/api-logs')
-    expect(router.currentRoute.value.path).toBe('/diagnostics')
+    for (const path of ['/api-logs', '/diagnostics']) {
+      await router.push(path + '?logId=42')
+      expect(router.currentRoute.value.fullPath).toBe('/usage?logId=42')
+    }
+    await router.push('/logs')
+    expect(router.currentRoute.value.path).toBe('/logs')
 
     // 有项目时正常进入并保留路由 props
     session.currentProject = 'demo-game'

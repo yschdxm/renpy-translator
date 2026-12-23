@@ -115,7 +115,8 @@ describe('SchedulePage', () => {
     const wrapper = mount(() => h(NConfigProvider, { locale: zhCN }, () => h(SchedulePage)))
     try {
       await flushPromises()
-      await wrapper.findAll('button').find(b => b.text() === '新建定时任务')!.trigger('click')
+      const actions = wrapper.get('.page-shell__head .page-toolbar__actions')
+      await actions.findAll('button').find(b => b.text() === '新建定时任务')!.trigger('click')
       await nextTick()
 
       const submitBtn = () => Array.from(document.body.querySelectorAll('button'))

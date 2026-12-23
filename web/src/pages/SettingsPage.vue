@@ -23,6 +23,7 @@ import {
 import { renderIcon } from '../components/icons'
 import UsagePrices from '../components/UsagePrices.vue'
 import PageHeader from '../components/PageHeader.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import { usePageScroll } from '../composables/usePageScroll'
 import { usePageActivation } from '../composables/pageActivation'
@@ -52,7 +53,7 @@ interface ModelConfig {
 
 const configs = ref<ModelConfig[]>([])
 const priceEditor = ref<InstanceType<typeof UsagePrices>>()
-const priceTargets = computed(() => configs.value.map(({ name, model }) => ({ config: name, model })))
+const priceTargets = computed(() => configs.value.map(({ name, model }) => ({ config: name, model: model.trim() })))
 
 const emptyForm = (): ModelConfig => ({
   name: 'DeepSeek', provider: 'deepseek', api_base: 'https://api.deepseek.com',
@@ -363,14 +364,17 @@ if (!props.embedded) usePageScroll(refresh)
 <template>
   <page-shell v-if="!embedded">
     <template #head>
-      <page-header :title="tr('模型配置')" help-section="1">
+      <page-toolbar>
+        <template #title>
+          <page-header :title="tr('模型配置')" help-section="1" />
+        </template>
         <template #actions>
           <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)"
                     @click="openCreate">{{ tr('新建配置') }}</n-button>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" @click="refresh" />
+                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="refresh" />
         </template>
-      </page-header>
+      </page-toolbar>
     </template>
 
     <div class="page-narrow page-stack">

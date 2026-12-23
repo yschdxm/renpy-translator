@@ -145,7 +145,7 @@ describe('BackupsPage 游戏备份管理', () => {
     expect(wrapper.text()).toContain('校验失败')
     expect(wrapper.text()).toContain('未校验')
 
-    const search = wrapper.get('input[placeholder="查找游戏、版本或项目"]')
+    const search = wrapper.get('.page-shell__head .page-toolbar + .page-filters input[placeholder="查找游戏、版本或项目"]')
     await search.setValue('nonexistent')
     await flushPromises()
     expect(wrapper.text()).toContain('没有符合条件的原游戏备份')

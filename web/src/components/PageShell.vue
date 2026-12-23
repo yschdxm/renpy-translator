@@ -28,23 +28,41 @@ withDefaults(defineProps<{
 
 <style scoped>
 .page-shell {
+  --page-inset: var(--rt-space-6);
   height: 100%;
   min-height: 0;
+  min-inline-size: 0;
   display: flex;
   flex-direction: column;
 }
-.page-shell__head { flex: none; }
-.page-shell__head--pad { padding: var(--rt-space-4) var(--rt-space-6) 0; }
+.page-shell__head {
+  flex: none;
+  /* 仅在短窗或多行筛选占满视区时让页头独立滚动，给正文留出操作空间。 */
+  max-block-size: 50%;
+  overflow: auto;
+}
+.page-shell__head--pad {
+  /* 为底部控件的焦点环留出空间，避免焦点或边框触发滚动条。 */
+  padding: var(--rt-space-4) var(--page-inset) var(--rt-space-1);
+}
 .page-shell__body {
   flex: 1;
   min-height: 0;
+  min-inline-size: 0;
   overflow: auto;
 }
-.page-shell__body--pad { padding: var(--rt-space-4) var(--rt-space-6) var(--rt-space-6); }
+.page-shell__body--pad { padding: var(--rt-space-4) var(--page-inset) var(--page-inset); }
+.page-shell__head--pad + .page-shell__body--pad { padding-block-start: var(--rt-space-3); }
 .page-shell__foot {
   flex: none;
-  padding: var(--rt-space-2) var(--rt-space-6);
+  padding: var(--rt-space-2) var(--page-inset);
   border-top: 1px solid var(--rt-border);
   background: var(--rt-surface0);
+}
+@media (max-width: 960px), (max-height: 600px) {
+  .page-shell { --page-inset: var(--rt-space-3); }
+  .page-shell__head--pad,
+  .page-shell__body--pad { padding-block-start: var(--rt-space-3); }
+  .page-shell__head--pad + .page-shell__body--pad { padding-block-start: var(--rt-space-2); }
 }
 </style>

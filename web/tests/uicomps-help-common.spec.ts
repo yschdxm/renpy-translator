@@ -455,10 +455,10 @@ describe('PreferencesForm', () => {
     await flushPromises()
     browseBtns[1].click()
     await flushPromises()
-    expect(w.text()).toContain('保存时需要迁移已有数据')
+    expect(w.text()).toContain('更改数据目录需确认迁移')
 
-    // Click save -> opens migration confirm dialog
-    clickButton('保存偏好')
+    // Only explicit migration opens the confirmation dialog.
+    clickButton('迁移数据目录')
     await flushPromises()
     expect(document.body.textContent).toContain('迁移数据目录？')
 
@@ -472,13 +472,10 @@ describe('PreferencesForm', () => {
     expect(apiMocks.toastError).toHaveBeenCalled()
     expect(done).toHaveBeenCalled()
 
-    // Re-enter wizard from non-initial view and return
-    clickButton('重新运行向导')
-    await flushPromises()
-    expect(document.body.textContent).toContain('初始设置 · 翻译偏好')
-    clickButton('返回偏好设置')
-    await flushPromises()
-    expect(document.body.textContent).toContain('新项目默认值')
+    expect(apiMocks.put).toHaveBeenCalledWith('/api/preferences', expect.objectContaining({
+      preset: 'custom', directory: 'E:\\backups',
+    }))
+    expect(w.text()).toContain('迁移数据目录')
 
     w.unmount()
   })

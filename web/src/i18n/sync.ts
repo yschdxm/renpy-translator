@@ -25,6 +25,11 @@ async function sync(values: Defaults, system: string, runtime = system) {
   await applyPreferences(values, locale)
 }
 
+/** 打开表单只读取设置，等待前一个页面实例已提交的修改，不重新切换界面语言。 */
+export function readPreferences() {
+  return inOrder(() => api.get<Setup & Runtime>('/api/preferences'))
+}
+
 export function loadPreferences(report: Report) {
   return inOrder(async () => {
     const setup = await api.get<Setup & Runtime>('/api/preferences')
@@ -35,8 +40,9 @@ export function loadPreferences(report: Report) {
 }
 
 export function savePreferences(values: Defaults, system: string) {
-  const draft = { ...values, flags: { ...values.flags } }
   return inOrder(async () => {
+    // 排队期间表单会把其他页面已保存的更新检查开关同步到本次快照。
+    const draft = { ...values, flags: { ...values.flags } }
     const saved = await api.put<Runtime>('/api/preferences', draft)
     // 跟随系统时 PUT 已重新检测桌面语言，表单打开后系统语言可能有变化。
     const desktop = draft.ui_locale === 'system' ? saved?.runtime_locale ?? system : system

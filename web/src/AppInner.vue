@@ -121,7 +121,7 @@ const menuOptions = computed<MenuOption[]>(() => {
       nav(tr('MCP 接入'), '/mcp-access', ExtensionPuzzleOutline),
       nav(tr('提示词设置'), '/prompts', DocumentTextOutline),
       nav(tr('用量统计'), '/usage', BarChartOutline),
-      nav(tr('诊断'), '/diagnostics', PulseOutline),
+      nav(tr('应用日志'), '/logs', PulseOutline),
     ],
   })
   // 支持：与项目无关的独立入口（无项目时也可见）

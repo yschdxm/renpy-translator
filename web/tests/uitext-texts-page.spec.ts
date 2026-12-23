@@ -296,7 +296,7 @@ describe('TextsPage 列表、筛选、排序与分页', () => {
     const { wrapper } = await mountTextsPage('dialogue')
     try {
       // 状态筛选
-      const radioGroup = wrapper.findComponent(NRadioGroup)
+      const radioGroup = wrapper.get('.page-shell__head .page-toolbar + .page-filters').getComponent(NRadioGroup)
       radioGroup.vm.$emit('update:value', 'untranslated')
       await flushPromises()
       expect(requestedUrls.at(-1)).toContain('filter_mode=untranslated')
@@ -646,7 +646,8 @@ describe('TextsPage 多选与 keep-alive 路由联动', () => {
       await flushPromises()
       wrapper.findAllComponents(NCheckbox)[1].vm.$emit('update:checked', false)
       await flushPromises()
-      expect(findButton('翻译选中（2）')).toBeDefined()
+      expect(wrapper.get('.page-toolbar__meta').text()).toContain('已选 2 条（跨页）')
+      expect(wrapper.get('.page-toolbar__actions').text()).toContain('翻译选中（2）')
       findButton('翻译选中（2）')!.click()
       await flushPromises()
       expect(document.body.textContent).toContain('保留已有译文')

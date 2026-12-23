@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { NButton, NCard, NInput, NInputNumber, NModal, NSelect, NSwitch } from 'naive-ui'
 import PreferencesPage from '../src/pages/PreferencesPage.vue'
 import PreferencesForm from '../src/components/PreferencesForm.vue'
@@ -11,6 +11,7 @@ import { isGui, nativeReady, openFolder, pickDirectory } from '../src/api/native
 import { useThemeStore } from '../src/theme/theme'
 import { useSessionStore } from '../src/stores/session'
 import type { Setup } from '../src/composables/preferences'
+import { usePreferenceAutosave } from '../src/composables/usePreferenceAutosave'
 
 const messageSpy = {
   success: vi.fn(),
@@ -229,7 +230,132 @@ describe('PreferencesForm 偏好表单与向导', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     document.body.innerHTML = ''
+  })
+
+  it('普通编辑防抖，外部主题与更新检查只同步，慢请求期间继续编辑只提交最后草稿', async () => {
+    vi.useFakeTimers()
+    let finish!: () => void
+    vi.mocked(api.put).mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({})
+    const wrapper = mount(PreferencesForm, { props: { setup: makeSetup() } })
+    try {
+      useThemeStore().setMode('dark')
+      window.dispatchEvent(new CustomEvent('rt:auto-check', { detail: false }))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(api.put).not.toHaveBeenCalled()
+      const style = wrapper.get('textarea')
+      await style.setValue('一')
+      await vi.advanceTimersByTimeAsync(200)
+      await style.setValue('一稿')
+      await vi.advanceTimersByTimeAsync(250)
+      expect(api.put).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(api.put).toHaveBeenCalledTimes(1)
+      expect(api.put).toHaveBeenCalledWith('/api/preferences', expect.objectContaining({ style: '一稿', auto_check: false }))
+      await style.setValue('二稿')
+      await style.setValue('终稿')
+      await vi.advanceTimersByTimeAsync(800)
+      expect(api.put).toHaveBeenCalledTimes(1)
+      finish()
+      await flushPromises()
+      expect(api.put).toHaveBeenCalledTimes(2)
+      expect(api.put).toHaveBeenLastCalledWith('/api/preferences', expect.objectContaining({ style: '终稿' }))
+      expect(findButton(wrapper, '保存偏好')).toBeUndefined()
+      expect(wrapper.get('textarea').element.value).toBe('终稿')
+    } finally { wrapper.unmount() }
+  })
+
+  it('普通表单卸载会提交最后编辑的偏好，但绝不自动迁移目录', async () => {
+    vi.useFakeTimers()
+    const wrapper = mount(PreferencesForm, { props: { setup: makeSetup() } })
+    await wrapper.get('textarea').setValue('离开前的修改')
+    await wrapper.findAllComponents(NInput).find(i => i.props('value') === makeSetup().home)!.vm.$emit('update:value', 'D:/other')
+    wrapper.unmount()
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledWith('/api/preferences', expect.objectContaining({ style: '离开前的修改' }))
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(api.put).toHaveBeenCalledTimes(1)
+  })
+
+  it('旧请求失败时继续提交已排队的新内容，不把后来的外部开关写回旧值', async () => {
+    vi.useFakeTimers()
+    let fail!: (error: Error) => void
+    vi.mocked(api.put).mockReturnValueOnce(new Promise((_, reject) => { fail = reject }))
+      .mockResolvedValueOnce({})
+    const wrapper = mount(PreferencesForm, { props: { setup: makeSetup() } })
+    try {
+      const style = wrapper.get('textarea')
+      await style.setValue('旧草稿')
+      await vi.advanceTimersByTimeAsync(500)
+      await style.setValue('最新修改')
+      window.dispatchEvent(new CustomEvent('rt:auto-check', { detail: false }))
+      await vi.advanceTimersByTimeAsync(500)
+      fail(new Error('old request'))
+      await flushPromises()
+      expect(api.put).toHaveBeenCalledTimes(2)
+      expect(api.put).toHaveBeenLastCalledWith('/api/preferences', expect.objectContaining({
+        style: '最新修改', auto_check: false,
+      }))
+      expect(wrapper.emitted('done')).toEqual([[false]])
+      expect(wrapper.text()).not.toContain('重试保存')
+    } finally { wrapper.unmount() }
+  })
+
+  it('完成向导等待旧请求后仍提交最新草稿，并发完成只提交同一份草稿一次', async () => {
+    const wizard = ref(false)
+    let prefs!: ReturnType<typeof usePreferenceAutosave>
+    const wrapper = mount(defineComponent({
+      setup() {
+        prefs = usePreferenceAutosave(makeSetup(), wizard, vi.fn(), vi.fn())
+        return () => null
+      },
+    }))
+    let release!: () => void
+    vi.mocked(api.put).mockReturnValueOnce(new Promise<void>(resolve => { release = resolve }))
+      .mockResolvedValueOnce({})
+    try {
+      prefs.values.value.style = '旧偏好'
+      const previous = prefs.flush()
+      await flushPromises()
+      expect(api.put).toHaveBeenCalledTimes(1)
+      wizard.value = true
+      prefs.values.value.style = '向导最终设置'
+      const first = prefs.flush(true)
+      const second = prefs.flush(true)
+      release()
+      expect(await Promise.all([previous, first, second])).toEqual([true, true, true])
+      expect(api.put).toHaveBeenCalledTimes(2)
+      expect(api.put).toHaveBeenLastCalledWith('/api/preferences', expect.objectContaining({ style: '向导最终设置' }))
+      expect(prefs.baseline.value.style).toBe('向导最终设置')
+    } finally {
+      release()
+      wrapper.unmount()
+    }
+  })
+
+  it('向导无修改时双击完成只写一次，失败不退出，重试成功只通知一次', async () => {
+    let fail!: (error: Error) => void
+    vi.mocked(api.put).mockReturnValueOnce(new Promise<void>((_, reject) => { fail = reject }))
+      .mockResolvedValueOnce({})
+    const wrapper = mount(PreferencesForm, { props: { setup: makeSetup(), initial: true } })
+    try {
+      for (let i = 0; i < 4; i++) await findButton(wrapper, '下一步')!.trigger('click')
+      const finish = findButton(wrapper, '完成设置')!
+      await Promise.all([finish.trigger('click'), finish.trigger('click')])
+      await flushPromises()
+      expect(api.put).toHaveBeenCalledTimes(1)
+      expect(wrapper.emitted('done')).toBeUndefined()
+      fail(new Error('offline'))
+      await flushPromises()
+      expect(wrapper.emitted('done')).toBeUndefined()
+      expect(api.put).toHaveBeenCalledTimes(1)
+      await findButton(wrapper, '完成设置')!.trigger('click')
+      await flushPromises()
+      expect(api.put).toHaveBeenCalledTimes(2)
+      expect(wrapper.emitted('done')).toEqual([[true]])
+    } finally { wrapper.unmount() }
   })
 
   it('已有数据初始欢迎页：保留原配置调 keep 并通知 done，或进入向导', async () => {
@@ -308,7 +434,7 @@ describe('PreferencesForm 偏好表单与向导', () => {
     await browseBtns[0].trigger('click')
     await browseBtns[1].trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('保存时需要迁移已有数据')
+    expect(wrapper.text()).toContain('更改数据目录需确认迁移')
 
     // 跳过步骤 1 应还原目录和备份配置
     await findButton(wrapper, '跳过此步')!.trigger('click')
@@ -361,12 +487,8 @@ describe('PreferencesForm 偏好表单与向导', () => {
     const homeInput = inputs.find(i => i.props('value') === 'C:\\rt-test-home')!
     await homeInput.vm.$emit('update:value', '   ')
     await flushPromises()
-    await findButton(wrapper, '保存偏好')!.trigger('click')
-    await flushPromises()
-    // 由于 migrating=true，会先弹确认框
-    const modal = wrapper.findComponent(NModal)
-    expect(modal.props('show')).toBe(true)
-    await modal.vm.$emit('positive-click')
+    await findButton(wrapper, '迁移数据目录')!.trigger('click')
+    expect(wrapper.findComponent(NModal).props('show')).toBe(false)
     await flushPromises()
     expect(messageSpy.warning).toHaveBeenCalledWith('请填写数据目录和历史版本保留数量')
     expect(api.put).not.toHaveBeenCalled()
@@ -377,7 +499,8 @@ describe('PreferencesForm 偏好表单与向导', () => {
     vi.mocked(api.put)
       .mockResolvedValueOnce({})
       .mockRejectedValueOnce(new Error('目标盘只读'))
-    await findButton(wrapper, '保存偏好')!.trigger('click')
+    await wrapper.get('textarea').setValue('待提交的偏好')
+    await findButton(wrapper, '迁移数据目录')!.trigger('click')
     await flushPromises()
     expect(wrapper.findComponent(NModal).props('show')).toBe(true)
     await wrapper.findComponent(NModal).vm.$emit('positive-click')
@@ -391,36 +514,42 @@ describe('PreferencesForm 偏好表单与向导', () => {
     expect(toastError).toHaveBeenCalled()
     expect(wrapper.emitted('done')).toEqual([[false]])
 
-    // 可重新进入向导并取消返回偏好设置
-    await findButton(wrapper, '重新运行向导')!.trigger('click')
+    // 失败后路径仍保留。重试只执行确认过的迁移，不重复提交普通偏好。
+    expect(homeInput.props('value')).toBe('D:\\migrated-home')
+    vi.mocked(api.put).mockResolvedValueOnce({ home: 'D:\\migrated-home' })
+    await findButton(wrapper, '迁移数据目录')!.trigger('click')
+    await wrapper.findComponent(NModal).vm.$emit('positive-click')
     await flushPromises()
-    expect(wrapper.findComponent(NCard).props('title')).toBe('初始设置 · 翻译偏好')
-    await findButton(wrapper, '返回偏好设置')!.trigger('click')
-    await flushPromises()
-    expect(wrapper.findComponent(NCard).props('title')).toBe('偏好设置')
-    expect(wrapper.text()).toContain('新项目默认值')
+    expect(api.put).toHaveBeenCalledTimes(3)
+    expect(findButton(wrapper, '迁移数据目录')).toBeUndefined()
 
     wrapper.unmount()
   })
 
   it('历史版本为空时阻断保存，偏好保存接口异常时提示错误', async () => {
+    vi.useFakeTimers()
     const setup = makeSetup()
     const wrapper = mount(PreferencesForm, {
       props: { setup },
       global: { plugins: [pinia] },
     })
     await wrapper.findComponent(NInputNumber).vm.$emit('update:value', null)
-    await findButton(wrapper, '保存偏好')!.trigger('click')
-    await flushPromises()
-    expect(messageSpy.warning).toHaveBeenCalledWith('请填写数据目录和历史版本保留数量')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wrapper.text()).toContain('请填写数据目录和历史版本保留数量')
     expect(api.put).not.toHaveBeenCalled()
 
     await wrapper.findComponent(NInputNumber).vm.$emit('update:value', 5)
     vi.mocked(api.put).mockRejectedValueOnce(new Error('save failed'))
-    await findButton(wrapper, '保存偏好')!.trigger('click')
+    await vi.advanceTimersByTimeAsync(500)
     await flushPromises()
     expect(toastError).toHaveBeenCalled()
     expect(wrapper.emitted('done')).toBeUndefined()
+    expect(wrapper.findComponent(NInputNumber).props('value')).toBe(5)
+    await findButton(wrapper, '重试保存')!.trigger('click')
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledTimes(2)
+    expect(wrapper.emitted('done')).toEqual([[true]])
+    wrapper.unmount()
   })
 })
 
@@ -434,7 +563,41 @@ describe('PreferencesPage 偏好设置页', () => {
     setActivePinia(createPinia())
   })
 
-  it('激活时加载偏好，保存后派发 rt:preferences 事件并刷新', async () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('离开缓存页立即提交，失败后重新进入可恢复并重试，关闭窗口前保护草稿', async () => {
+    vi.useFakeTimers()
+    vi.mocked(api.get).mockResolvedValue(makeSetup())
+    vi.mocked(api.put).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({})
+    const host = defineComponent({
+      components: { PreferencesPage },
+      data: () => ({ active: true }),
+      template: '<button id="toggle" @click="active = !active">切页</button><keep-alive><PreferencesPage v-if="active" /></keep-alive>',
+    })
+    const wrapper = mount(host)
+    const close = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    try {
+      await flushPromises()
+      expect(close()).toBe(true)
+      await wrapper.get('textarea').setValue('切页前的修改')
+      expect(close()).toBe(false)
+      await wrapper.get('#toggle').trigger('click')
+      await flushPromises()
+      expect(api.put).toHaveBeenCalledTimes(1)
+      await wrapper.get('#toggle').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('textarea').element.value).toBe('切页前的修改')
+      expect(wrapper.get('[role="status"]').text()).toBe('偏好保存失败')
+      await findButton(wrapper, '重试保存')!.trigger('click')
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(api.put).toHaveBeenCalledTimes(2)
+      expect(close()).toBe(true)
+    } finally { wrapper.unmount() }
+  })
+
+  it('激活时加载偏好，自动保存后派发 rt:preferences，保留表单和焦点，不加载日志', async () => {
+    vi.useFakeTimers()
     const setup = makeSetup()
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url === '/api/logs/status') {
@@ -451,17 +614,49 @@ describe('PreferencesPage 偏好设置页', () => {
       template: '<keep-alive><PreferencesPage /></keep-alive>',
     })
     const wrapper = mount(Host, {
-      global: { plugins: [createPinia()] },
+      global: { plugins: [createPinia()] }, attachTo: document.body,
     })
     await flushPromises()
     expect(api.get).toHaveBeenCalledWith('/api/preferences')
     expect(wrapper.findComponent(PreferencesForm).exists()).toBe(true)
 
-    await findButton(wrapper, '保存偏好')!.trigger('click')
+    expect(api.get).not.toHaveBeenCalledWith('/api/logs/status')
+    expect(wrapper.findComponent(LogSettings).exists()).toBe(false)
+    const style = wrapper.get('textarea')
+    style.element.focus()
+    await style.setValue('即时保存')
+    await vi.advanceTimersByTimeAsync(500)
     await flushPromises()
     expect(eventSpy).toHaveBeenCalledTimes(1)
     expect((eventSpy.mock.calls[0][0] as CustomEvent<boolean>).detail).toBe(true)
+    expect(wrapper.get('textarea').element).toBe(style.element)
+    expect(document.activeElement).toBe(style.element)
+    expect(vi.mocked(api.get).mock.calls.filter(([url]) => url === '/api/preferences')).toHaveLength(1)
+    expect(wrapper.get('[role="status"]').text()).toBe('已保存偏好')
     window.removeEventListener('rt:preferences', eventSpy)
+    wrapper.unmount()
+  })
+
+  it('从工具栏重跑向导以最近保存值为准，跳过或取消均不自动提交向导草稿', async () => {
+    vi.useFakeTimers()
+    vi.mocked(api.get).mockResolvedValue(makeSetup())
+    const wrapper = mount(PreferencesPage)
+    await flushPromises()
+    await wrapper.get('textarea').setValue('已保存的风格')
+    await findButton(wrapper, '重新运行向导')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent(NCard).props('title')).toBe('初始设置 · 翻译偏好')
+    await wrapper.get('textarea').setValue('跳过此项')
+    await findButton(wrapper, '跳过此步')!.trigger('click')
+    await findButton(wrapper, '上一步')!.trigger('click')
+    expect(wrapper.get('textarea').element.value).toBe('已保存的风格')
+    await wrapper.get('textarea').setValue('向导草稿')
+    await vi.advanceTimersByTimeAsync(500)
+    await findButton(wrapper, '返回偏好设置')!.trigger('click')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wrapper.get('textarea').element.value).toBe('已保存的风格')
+    expect(api.put).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
   })
 
   it('激活加载失败时提示错误且不渲染表单', async () => {

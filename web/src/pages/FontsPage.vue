@@ -16,6 +16,7 @@ import { api, ApiError, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import FontPreview from '../components/FontPreview.vue'
 import PageHeader from '../components/PageHeader.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import { formatFontSize, isFontFile } from '../lib/fontConfig'
 
@@ -165,12 +166,19 @@ onActivated(refresh)
     @dragleave="onDragLeave" @drop="onDrop"
   >
     <template #head>
-      <page-header :title="tr('软件内字体')" help-section="17">
-        <template #actions>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" @click="refresh" />
+      <page-toolbar>
+        <template #title>
+          <page-header :title="tr('软件内字体')" help-section="17" />
         </template>
-      </page-header>
+        <template #actions>
+          <n-button size="small" type="primary" :loading="uploading"
+                    :render-icon="renderIcon(AddOutline)" @click="pickFiles">
+            {{ tr('添加字体') }}
+          </n-button>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
+                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="refresh" />
+        </template>
+      </page-toolbar>
     </template>
 
     <div class="fonts-page">
@@ -182,10 +190,6 @@ onActivated(refresh)
             {{ tr('软件不自带字体。添加的字体保存在数据目录的 fonts 文件夹，导出游戏时用来替换游戏自带的字体。') }}
           </n-text>
           <n-space align="center" :size="12" wrap>
-            <n-button size="small" type="primary" :loading="uploading"
-                      :render-icon="renderIcon(AddOutline)" @click="pickFiles">
-              {{ tr('添加字体') }}
-            </n-button>
             <n-text depth="3" class="rt-field-hint">
               {{ tr('支持 .ttf、.otf、.ttc 格式，可一次选择多个文件，也可以把文件直接拖进页面') }}
             </n-text>

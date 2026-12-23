@@ -786,7 +786,6 @@ watch(() => [query.filter_mode, query.character], () => {
         <template #actions>
           <!-- L4 选区态：整组动作替换为上下文条（Esc 可清除） -->
           <template v-if="selectedIds.length">
-            <n-text strong class="rt-primary">{{ tr('已选') }} {{ selectedIds.length }} {{ tr('条（跨页）') }}</n-text>
             <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
                       :loading="startingSelected" :disabled="isRunning || loading" @click="confirmSelected">
               {{ tr('翻译选中（') }}{{ selectedIds.length }}）
@@ -846,19 +845,36 @@ watch(() => [query.filter_mode, query.character], () => {
 
             <!-- 手动刷新（每页常驻可见） -->
             <n-button size="small" quaternary :loading="loading"
-                      :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" @click="load" />
+                      :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
 
             <!-- L3 更多：低频/高级 -->
             <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
               <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)"
-                        :title="tr('更多')" />
+                        :title="tr('更多')" :aria-label="tr('更多')" />
             </n-dropdown>
           </template>
         </template>
+        <template v-if="selectedIds.length" #meta>
+          <n-text strong class="rt-primary">{{ tr('已选') }} {{ selectedIds.length }} {{ tr('条（跨页）') }}</n-text>
+        </template>
       </page-toolbar>
+      <div class="page-filters">
+        <list-search v-model:value="query.search" :placeholder="tr('搜索原文/译文（输入即搜）')"
+                     @submit="submitSearch" />
+        <n-radio-group v-model:value="query.filter_mode" size="small">
+          <n-radio-button value="all">{{ tr('全部') }}</n-radio-button>
+          <n-radio-button value="untranslated">{{ tr('未翻译') }}</n-radio-button>
+          <n-radio-button value="translated">{{ tr('已翻译') }}</n-radio-button>
+        </n-radio-group>
+        <n-select
+          v-if="isDialogue"
+          v-model:value="query.character" size="small" style="width: 200px"
+          :options="characters" :placeholder="tr('角色筛选')"
+        />
+      </div>
     </template>
 
-    <n-text v-if="isDialogue" depth="3" style="display: block; margin-bottom: 10px; font-size: 12px">
+    <n-text v-if="isDialogue" depth="3" class="page-hint">
       {{ tr('人名和角色分析可逐步补充，不必全员完成即可翻译；建议先设定主要角色的译名，减少人名不一致。') }}
     </n-text>
 
@@ -940,22 +956,6 @@ watch(() => [query.filter_mode, query.character], () => {
         </n-text>
       </n-space>
     </n-card>
-
-    <!-- 筛选行：搜索优先（输入即搜）+ 状态分段 + 角色筛选（总数在底部分页条） -->
-    <n-space align="center" class="rt-filters" wrap>
-      <list-search v-model:value="query.search" :placeholder="tr('搜索原文/译文（输入即搜）')"
-                   @submit="submitSearch" />
-      <n-radio-group v-model:value="query.filter_mode" size="small">
-        <n-radio-button value="all">{{ tr('全部') }}</n-radio-button>
-        <n-radio-button value="untranslated">{{ tr('未翻译') }}</n-radio-button>
-        <n-radio-button value="translated">{{ tr('已翻译') }}</n-radio-button>
-      </n-radio-group>
-      <n-select
-        v-if="isDialogue"
-        v-model:value="query.character" size="small" style="width: 200px"
-        :options="characters" :placeholder="tr('角色筛选')"
-      />
-    </n-space>
 
     <n-data-table
       :columns="columns" :data="rows" :loading="loading"

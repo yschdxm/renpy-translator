@@ -400,7 +400,10 @@ describe('RelationGraphPage 人物关系图谱', () => {
     expect(chart).toBeTruthy()
     const series = chart.option.series[0]
     // 默认不显示 cooccur：可见 3 / 4 条关系（id=4 缺角色在渲染图时过滤），涉及 alice/bob/cara
-    expect(wrapper.text()).toContain('3 / 4 条关系')
+    const head = wrapper.get('.page-shell__head')
+    expect(head.get('.page-toolbar__title h2').text()).toBe('人物关系图谱')
+    expect(head.get('.page-toolbar__actions').text()).toContain('添加关系')
+    expect(head.get('.page-toolbar__meta').text()).toContain('3 / 4 条关系')
     // alice 与 cara 有头像 -> 包含 __ring_alice / __ring_cara
     const nodeIds = series.data.map((n: any) => n.id)
     expect(nodeIds).toContain('__ring_alice')
@@ -413,7 +416,8 @@ describe('RelationGraphPage 人物关系图谱', () => {
     expect(aliceNode.name).toBe('★ 爱丽丝')
 
     // 阵营聚焦：点击学院 chip 高亮，再点一次取消
-    const collegeTag = wrapper.findAll('.n-tag').find((t) => t.text().includes('学院（2）'))
+    const filters = head.get('.page-toolbar + .page-filters')
+    const collegeTag = filters.findAll('.n-tag').find((t) => t.text().includes('学院（2）'))
     expect(collegeTag).toBeTruthy()
     await collegeTag!.trigger('click')
     expect(chart.dispatchAction).toHaveBeenCalledWith(expect.objectContaining({ type: 'highlight', seriesIndex: 0 }))
@@ -422,10 +426,10 @@ describe('RelationGraphPage 人物关系图谱', () => {
 
     // 开启共现边开关后显示 dave，并包含 cooccur 关系
     await collegeTag!.trigger('click') // 保持阵营聚焦，验证重渲染后恢复高亮
-    const cooccurSwitch = wrapper.findAll('.n-switch')[0]
+    const cooccurSwitch = filters.get('.n-switch')
     await cooccurSwitch.trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('4 / 4 条关系')
+    expect(head.get('.page-toolbar__meta').text()).toContain('4 / 4 条关系')
     expect(chart.option.series[0].data.map((n: any) => n.id)).toContain('dave')
 
     // 主题切换触发重建

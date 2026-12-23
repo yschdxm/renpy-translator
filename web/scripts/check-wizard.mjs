@@ -82,7 +82,7 @@ try {
         await form.locator('.n-input-number input').first().fill('3')
       } else if (i === 2) {
         await form.locator('.n-switch').click()
-        await select(0,'深色')
+        await select(2,'深色')
       } else if (i === 3) {
         await click('添加模型配置')
         await click('取消')
@@ -111,7 +111,11 @@ try {
     await click('上一步')
     assert.equal(await form.locator('.n-select').first().innerText(), '自定义')
     await click('返回偏好设置')
-    await click('保存偏好')
+    assert.equal(await page.getByRole('button', { name: '保存偏好', exact: true }).count(), 0)
+    const autosave = page.waitForResponse(r => r.url().endsWith('/api/preferences') && r.request().method() === 'PUT')
+    await form.locator('textarea').first().fill('返回偏好后自动保存')
+    await autosave
+    assert.equal(saved.style, '返回偏好后自动保存')
     assert.deepEqual(errors, [])
     console.log('通过',width,height,scale,existing ? '老用户' : '新用户')
     await page.close()

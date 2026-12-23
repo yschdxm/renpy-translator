@@ -66,8 +66,6 @@ const requiredStatus = computed(() =>
   background: var(--rt-surface0);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 260px;
-  overflow-y: auto;
   line-height: 1.55;
 }
 .hl-seg { border-radius: 3px; padding: 0 2px; }

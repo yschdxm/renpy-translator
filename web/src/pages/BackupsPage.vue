@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { NButton, NCard, NCheckbox, NEmpty, NInput, NInputGroup, NModal, NSelect, NSpace, NTag, NText, useDialog, useMessage } from 'naive-ui'
 import PageShell from '../components/PageShell.vue'
 import PageHeader from '../components/PageHeader.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import FileDropSelect from '../components/FileDropSelect.vue'
 import { api, toastError } from '../api/client'
 import { isGui, openFolder, pickDirectory } from '../api/native'
@@ -92,12 +93,22 @@ async function attach() {
 <template>
   <page-shell>
     <template #head>
-      <page-header :title="tr('游戏备份')">
+      <page-toolbar>
+        <template #title>
+          <page-header :title="tr('游戏备份')" />
+        </template>
         <template #actions>
+          <n-button v-if="data" size="small" :disabled="!chosen.length" type="error" secondary @click="remove(chosen)">{{ tr('删除所选 ·') }} {{ sum(chosen) }}</n-button>
           <n-button size="small" @click="refresh">{{ tr('刷新') }}</n-button>
           <n-button size="small" type="primary" @click="attachVisible = true">{{ tr('为项目补备份') }}</n-button>
         </template>
-      </page-header>
+      </page-toolbar>
+      <div v-if="data" class="page-filters">
+        <n-input size="small" v-model:value="search" clearable :placeholder="tr('查找游戏、版本或项目')" class="backups-search" />
+        <n-select size="small" v-model:value="filter" :options="options(['全部','当前使用','历史版本','可清理历史','未关联','损坏','缺失'])" class="backups-filter" />
+        <n-select size="small" v-model:value="sort" :options="options(['时间','大小','游戏'])" class="backups-sort" />
+        <n-checkbox :checked="!!rows.length && chosen.length === rows.length" @update:checked="v=>selected=v?rows.map(r=>r.id):[]">{{ tr('全选当前列表') }}</n-checkbox>
+      </div>
     </template>
     <n-space v-if="data" vertical :size="16">
       <n-card size="small">
@@ -110,13 +121,6 @@ async function attach() {
         <n-text depth="3" class="rt-field-hint rt-path-text">{{ tr('新备份位置 ·') }} {{ data.folder }}</n-text>
       </n-card>
       <n-text v-if="data.unreadable.length" type="warning" class="rt-path-text">{{ tr('无法读取以下项目，关联状态可能不完整：') }}{{ data.unreadable.join('、') }}</n-text>
-      <n-space align="center" wrap>
-        <n-input v-model:value="search" clearable :placeholder="tr('查找游戏、版本或项目')" class="backups-search" />
-        <n-select v-model:value="filter" :options="options(['全部','当前使用','历史版本','可清理历史','未关联','损坏','缺失'])" class="backups-filter" />
-        <n-select v-model:value="sort" :options="options(['时间','大小','游戏'])" class="backups-sort" />
-        <n-checkbox :checked="!!rows.length && chosen.length === rows.length" @update:checked="v=>selected=v?rows.map(r=>r.id):[]">{{ tr('全选当前列表') }}</n-checkbox>
-        <n-button size="small" :disabled="!chosen.length" type="error" secondary @click="remove(chosen)">{{ tr('删除所选 ·') }} {{ sum(chosen) }}</n-button>
-      </n-space>
       <n-empty v-if="!rows.length" :description="tr('没有符合条件的原游戏备份')" />
       <n-card v-for="r in rows" :key="r.id" size="small">
         <n-space align="center" wrap>

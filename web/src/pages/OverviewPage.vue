@@ -7,6 +7,7 @@ import {
   NButton, NCard, NEmpty, NIcon, NModal, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
 import PageHeader from '../components/PageHeader.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import ProgressLine from '../components/ProgressLine.vue'
 import ProjectLanguagePanel from '../components/ProjectLanguagePanel.vue'
@@ -233,12 +234,15 @@ const progressRows = computed(() => {
 <template>
   <page-shell>
     <template #head>
-      <page-header :title="session.currentProject || '项目概览'">
+      <page-toolbar>
+        <template #title>
+          <page-header :title="session.currentProject || tr('项目概览')" />
+        </template>
         <template #actions>
           <n-button size="small" :loading="sideLoading" :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" @click="reload" />
+                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="reload" />
         </template>
-      </page-header>
+      </page-toolbar>
     </template>
 
     <n-empty v-if="!session.currentProject" :description="tr('未打开项目')">

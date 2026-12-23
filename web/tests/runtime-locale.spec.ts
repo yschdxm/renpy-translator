@@ -7,7 +7,7 @@ import { nativeReady } from '../src/api/native'
 import PreferencesForm from '../src/components/PreferencesForm.vue'
 import type { Setup } from '../src/composables/preferences'
 import { applyPreferences, defaultTarget, uiLocale } from '../src/i18n'
-import { loadPreferences, watchRuntimeLocale } from '../src/i18n/sync'
+import { loadPreferences, readPreferences, watchRuntimeLocale } from '../src/i18n/sync'
 
 vi.mock('../src/api/client', () => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn() }, toastError: vi.fn(),
@@ -42,7 +42,7 @@ beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue({ ...setup, runtime_locale: 'de' })
   vi.mocked(api.put).mockResolvedValue({ ok: true, runtime_locale: 'de' })
 })
-afterEach(() => { vi.restoreAllMocks() })
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 it('真实语言包加载后，界面、默认建项目标与同步请求使用同一代码', async () => {
   const actual = await vi.importActual<typeof import('../src/i18n')>('../src/i18n')
@@ -114,27 +114,72 @@ it('已一致时不重复提交，启动同步失败仍可显示向导', async (
 })
 
 it('保存等待运行时同步和语言包，加载失败保留草稿，重试完成才通知外层', async () => {
+  vi.useFakeTimers()
   vi.mocked(api.get).mockResolvedValue({ targets: [{ locale: 'ja', name: '日语', native: '日本語' }] })
   const wrapper = mount(PreferencesForm, { props: { setup }, global: { plugins: [createPinia()] } })
   await flushPromises()
   const target = wrapper.findAll('label').find(l => l.text().startsWith('默认翻译目标'))!.getComponent(NSelect)
   target.vm.$emit('update:value', 'ja')
-  const save = wrapper.findAllComponents(NButton).find(b => b.text() === '保存偏好')!
   let fail!: (error: Error) => void
   vi.mocked(applyPreferences).mockReturnValueOnce(new Promise<void>((_, reject) => { fail = reject }))
-  await save.trigger('click')
+  await vi.advanceTimersByTimeAsync(500)
   await flushPromises()
   expect(api.post).toHaveBeenCalledWith(endpoint, { locale: 'zh-Hans' })
   expect(api.put).toHaveBeenCalledWith('/api/preferences', expect.objectContaining({ ui_locale: 'system' }))
   expect(wrapper.emitted('done')).toBeUndefined()
-  expect(save.props('loading')).toBe(true)
+  expect(wrapper.findAllComponents(NButton).some(b => b.text() === '保存偏好')).toBe(false)
   fail(new Error('pack unavailable'))
   await flushPromises()
   expect(toastError).toHaveBeenCalled()
   expect(target.props('value')).toBe('ja')
   expect(wrapper.emitted('done')).toBeUndefined()
-  await save.trigger('click')
+  await wrapper.findAllComponents(NButton).find(b => b.text() === '重试保存')!.trigger('click')
   await flushPromises()
   expect(wrapper.emitted('done')).toEqual([[false]])
   wrapper.unmount()
+})
+
+it('写入成功后语言包加载失败，手动改回原值仍需写回服务端', async () => {
+  vi.useFakeTimers()
+  vi.mocked(api.get).mockResolvedValue({ targets: [{ locale: 'ja', name: '日语', native: '日本語' }] })
+  vi.mocked(applyPreferences).mockRejectedValueOnce(new Error('pack unavailable'))
+  const wrapper = mount(PreferencesForm, { props: { setup }, global: { plugins: [createPinia()] } })
+  try {
+    await flushPromises()
+    const ui = wrapper.findAll('label').find(l => l.text().startsWith('软件语言'))!.getComponent(NSelect)
+    ui.vm.$emit('update:value', 'ja')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wrapper.text()).toContain('重试保存')
+    ui.vm.$emit('update:value', 'system')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(api.put).toHaveBeenCalledTimes(2)
+    expect(api.put).toHaveBeenLastCalledWith('/api/preferences', expect.objectContaining({ ui_locale: 'system' }))
+    expect(wrapper.emitted('done')).toEqual([[false]])
+  } finally { wrapper.unmount() }
+})
+
+it('偏好写入仍在等待其他请求时，外部更新检查开关不会被旧快照覆盖', async () => {
+  vi.useFakeTimers()
+  const wrapper = mount(PreferencesForm, { props: { setup }, global: { plugins: [createPinia()] } })
+  await flushPromises()
+  let release!: (value: Setup) => void
+  vi.mocked(api.get).mockReturnValueOnce(new Promise<Setup>(resolve => { release = resolve }))
+  const reading = readPreferences()
+  try {
+    await wrapper.get('textarea').setValue('保留这次编辑')
+    await vi.advanceTimersByTimeAsync(500)
+    expect(api.put).not.toHaveBeenCalled()
+    window.dispatchEvent(new CustomEvent('rt:auto-check', { detail: true }))
+    release(setup)
+    await reading
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledTimes(1)
+    expect(api.put).toHaveBeenCalledWith('/api/preferences', expect.objectContaining({
+      auto_check: true, style: '保留这次编辑',
+    }))
+    expect(wrapper.emitted('done')).toEqual([[true]])
+  } finally {
+    release(setup)
+    wrapper.unmount()
+  }
 })

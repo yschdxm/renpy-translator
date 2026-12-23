@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
+import { languageLabel, tr, uiLocale } from '../i18n'
 /** 提示词工作台：搜索筛选 / 版本与影响范围 / 只读规则 / 协议高级编辑与校验 /
  *  变量高亮 / 差异对照 / 离线请求预览 / 历史恢复 / 单模板 JSON 导入导出 */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  NAlert, NButton, NCard, NDivider, NDropdown, NEmpty, NInput, NModal, NScrollbar,
+  NAlert, NButton, NDivider, NDropdown, NEmpty, NInput, NModal,
   NSelect, NSpace, NTabPane, NTabs, NTag, NText, NTooltip, useMessage,
 } from 'naive-ui'
-import { RefreshOutline } from '@vicons/ionicons5'
+import { ContractOutline, ExpandOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
-import { uiLocale } from '../i18n'
 import { renderIcon } from '../components/icons'
 import ListSearch from '../components/ListSearch.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -52,7 +51,13 @@ const loadedOnce = ref(false)
 const previewLocale = ref<string | null>(null)
 const templateLocale = ref(uiLocale.value)
 const languageOptions = computed(() => prompts.value.filter(p => p.id.startsWith('target.'))
-  .map(p => ({ label: p.name, value: p.id.slice(7) })))
+  .map(p => {
+    const value = p.id.slice(7)
+    // 目录中的语言规则名由中文名与自称组成。选择器按当前界面语言显示，避免重复。
+    const [, native] = p.name.split(' · ')
+    if (!native) return { value, label: p.name }
+    return { value, label: value === uiLocale.value ? native : languageLabel(value, native) }
+  }))
 function languageName(code: string) {
   return languageOptions.value.find(o => o.value === code)?.label ?? code
 }
@@ -74,8 +79,14 @@ const kindFilter = ref('__all__')
 // 协议高级编辑解锁状态
 const protocolUnlocked = ref(false)
 
-// 底部辅助面板 Tab
-const activeTab = ref<'highlight' | 'diff' | 'preview' | 'history'>('highlight')
+// 辅助面板 Tab
+const activeTab = ref<'highlight' | 'insert' | 'details' | 'diff' | 'preview' | 'history'>('highlight')
+const expanded = ref(false)
+const expandLabel = computed(() => expanded.value ? tr('还原编辑区') : tr('扩大编辑区'))
+const noticeProps = {
+  showIcon: false,
+  themeOverrides: { padding: 'var(--rt-space-1) var(--rt-space-2)' },
+}
 
 // 离线预览状态
 const previewResult = ref<PromptPreviewResult | null>(null)
@@ -448,6 +459,7 @@ async function loadPreview() {
 }
 
 function openPreview() {
+  expanded.value = false
   activeTab.value = 'preview'
   void loadPreview()
   void nextTick(() => {
@@ -498,7 +510,7 @@ function exportJson() {
   const p = selected.value
   if (!p) return
   transfer.download(p, editText.value, scope.value)
-  toastOk(message, `${tr('已导出 ')}${p.name}（${templateLocale.value} · v${getPromptVersion(p)}）`)
+  toastOk(message, `${tr('已导出 ')}${p.name}（${templateLocale.value}）`)
 }
 
 async function copyDraft(locale: string) {
@@ -615,10 +627,11 @@ usePageScroll(() => {
           <page-header :title="tr('提示词设置')" help-section="13" />
         </template>
         <template #actions>
-          <n-text v-if="languageOptions.length" class="rt-fs13">{{ tr('编辑模板语言') }}</n-text>
-          <n-select v-if="languageOptions.length" :value="templateLocale" :options="languageOptions"
-                    size="small" filterable :aria-label="tr('编辑模板语言')" style="inline-size: min(100%, 220px)"
-                    :disabled="blocked" @update:value="changeLocale" />
+          <template v-if="selected">
+            <n-button size="small" :title="selected.name" @click="exportJson">{{ tr('导出 JSON') }}</n-button>
+            <n-button size="small" :title="selected.name" :disabled="isProtected || blocked"
+                      @click="importModalShow = true">{{ tr('导入 JSON') }}</n-button>
+          </template>
           <PersistentConfirm :key="`all-${templateLocale}-${revision}`" @positive-click="resetAll">
             <template #trigger>
               <n-button size="small" type="error" quaternary
@@ -632,94 +645,92 @@ usePageScroll(() => {
         </template>
         <template #meta>
           {{ tr('当前生效语言跟随软件语言（') }}{{ languageName(uiLocale) }}）
+          <span>{{ tr('共') }} {{ filteredCount }} / {{ prompts.length }} {{ tr('项') }}</span>
         </template>
       </page-toolbar>
+      <div class="page-filters prompts-filters">
+        <list-search v-model:value="searchQuery" :placeholder="tr('搜索名称 / 分类 / 场景')" />
+        <n-select v-model:value="categoryFilter" :options="categoryOptions"
+                  size="small" :aria-label="tr('按分类筛选')" />
+        <n-select v-model:value="kindFilter" :options="kindOptions"
+                  size="small" :aria-label="tr('按模板类型筛选')" />
+        <div v-if="languageOptions.length" class="prompts-language">
+          <n-text class="rt-fs13">{{ tr('编辑模板语言') }}</n-text>
+          <n-select :value="templateLocale" :options="languageOptions" size="small" filterable
+                    :aria-label="tr('编辑模板语言')" :disabled="blocked" @update:value="changeLocale" />
+        </div>
+      </div>
     </template>
 
     <div class="prompts-layout">
-      <!-- 左栏：搜索筛选 + 分类清单 -->
-      <n-card size="small" class="prompts-sidebar">
-        <div class="prompts-filters">
-          <list-search v-model:value="searchQuery" :placeholder="tr('搜索名称 / 分类 / 场景')" />
-          <div class="prompts-filters__row">
-            <n-select v-model:value="categoryFilter" :options="categoryOptions"
-                      size="small" :aria-label="tr('按分类筛选')" />
-            <n-select v-model:value="kindFilter" :options="kindOptions"
-                      size="small" :aria-label="tr('按模板类型筛选')" />
-          </div>
-          <n-text depth="3" class="rt-fs12">{{ tr('共') }} {{ filteredCount }} / {{ prompts.length }} {{ tr('项') }}</n-text>
+      <aside class="prompts-sidebar">
+        <div v-for="g in grouped" :key="g.category" class="prompts-group">
+          <n-text depth="3" class="prompts-group__title rt-fs12">{{ tr(g.category) }}</n-text>
+          <button v-for="p in g.items" :key="p.id" type="button"
+                  :aria-pressed="p.id === selectedId" :title="p.name"
+                  class="prompts-item" :class="{ 'is-selected': p.id === selectedId }"
+                  @click="selectPrompt(p)">
+            <span class="prompts-item__name rt-fs13">{{ p.name }}</span>
+            <span class="prompts-item__tags">
+              <n-tag v-if="getPromptKind(p) !== 'business'" size="tiny"
+                     :type="promptKindMeta(getPromptKind(p)).type">
+                {{ promptKindMeta(getPromptKind(p)).label }}
+              </n-tag>
+              <n-tag v-if="p.source !== 'default'" size="tiny"
+                     :type="promptSourceMeta(p.source).type">
+                {{ promptSourceMeta(p.source).text }}
+              </n-tag>
+              <n-tag v-if="p.id === selectedId && isDirty" size="tiny" type="warning">
+                {{ tr('未保存') }}
+              </n-tag>
+            </span>
+          </button>
         </div>
+        <n-empty v-if="loadedOnce && !grouped.length" size="small"
+                 :description="tr('无匹配的提示词模板')" />
+      </aside>
 
-        <n-scrollbar style="max-height: min(66vh, calc(100vh - 300px))">
-          <div v-for="g in grouped" :key="g.category" class="prompts-group">
-            <n-text depth="3" class="prompts-group__title rt-fs12">{{ tr(g.category) }}</n-text>
-            <div v-for="p in g.items" :key="p.id"
-                 role="button" tabindex="0" :aria-pressed="p.id === selectedId" :title="p.name"
-                 class="prompts-item"
-                 :class="{ 'is-selected': p.id === selectedId }"
-                 @click="selectPrompt(p)"
-                 @keydown.enter="selectPrompt(p)"
-                 @keydown.space.prevent="selectPrompt(p)">
-              <div class="prompts-item__top">
-                <n-text class="rt-fs13 prompts-item__name">{{ p.name }}</n-text>
-                <n-tag size="tiny" :bordered="false">v{{ getPromptVersion(p) }}</n-tag>
-              </div>
-              <div class="prompts-item__tags">
-                <n-tag v-if="getPromptKind(p) !== 'business'" size="tiny"
-                       :type="promptKindMeta(getPromptKind(p)).type">
-                  {{ promptKindMeta(getPromptKind(p)).label }}
-                </n-tag>
-                <n-tag v-if="p.source !== 'default'" size="tiny"
-                       :type="promptSourceMeta(p.source).type">
-                  {{ promptSourceMeta(p.source).text }}
-                </n-tag>
-                <n-tag v-if="p.id === selectedId && isDirty" size="tiny" type="warning">
-                  {{ tr('未保存') }}
-                </n-tag>
-              </div>
-            </div>
-          </div>
-          <n-empty v-if="loadedOnce && !grouped.length" size="small"
-                   :description="tr('无匹配的提示词模板')" />
-        </n-scrollbar>
-      </n-card>
-
-      <!-- 右栏：编辑器与辅助工具 -->
-      <div class="prompts-main">
-        <n-card v-if="selected" size="small">
+      <div v-if="selected" class="prompts-main" :class="{ 'is-expanded': expanded }">
+        <section class="prompts-workspace">
           <div class="prompts-head">
-            <div class="prompts-head__info">
-              <n-space size="small" align="center" wrap>
-                <n-text strong class="rt-fs16">{{ selected.name }}</n-text>
-                <n-tag size="small" :bordered="false">v{{ getPromptVersion(selected) }}</n-tag>
-                <n-tag size="small" :type="promptKindMeta(selectedKind).type">
-                  {{ promptKindMeta(selectedKind).label }}
-                </n-tag>
-                <n-tag size="small" :type="promptSourceMeta(selected.source).type">
-                  {{ promptSourceMeta(selected.source).text }}
-                </n-tag>
-                <n-tag v-if="isDirty" size="small" type="warning">{{ tr('未保存') }}</n-tag>
-              </n-space>
-              <n-text depth="3" class="rt-fs12 prompts-head__desc">
-                {{ selected.description }}
-                <template v-if="selected.impact && selected.impact !== selected.description && selected.impact !== selected.cache_note"> {{ tr('· 影响范围：') }}{{ selected.impact }}</template>
-              </n-text>
-            </div>
-            <n-select v-if="languageOptions.length && selected.placeholders.some(t => t.token === 'target_language')"
-                      v-model:value="previewLocale" :options="languageOptions" size="small" clearable filterable
-                      :placeholder="tr('预览语言（默认）')" :aria-label="tr('仅切换预览语言')" style="inline-size: min(100%, 220px)" />
+            <n-text strong class="rt-fs16 prompts-head__info">{{ selected.name }}</n-text>
+            <n-tag size="small" :type="promptKindMeta(selectedKind).type">
+              {{ promptKindMeta(selectedKind).label }}
+            </n-tag>
+            <n-tag size="small" :type="promptSourceMeta(selected.source).type">
+              {{ promptSourceMeta(selected.source).text }}
+            </n-tag>
+            <n-tag v-if="isDirty" size="small" type="warning">{{ tr('未保存') }}</n-tag>
+            <n-button size="small" quaternary class="prompts-expand"
+                      :aria-label="expandLabel" :title="expandLabel"
+                      :render-icon="renderIcon(expanded ? ContractOutline : ExpandOutline)"
+                      @click="expanded = !expanded" />
+          </div>
+          <div class="prompts-tools">
             <n-select :value="scope" :options="scopeOptions" :disabled="blocked" size="small"
                       :aria-label="tr('选择编辑作用域')" class="prompts-scope"
                       @update:value="onScopeChange" />
+            <n-dropdown v-if="!sharedRule && !isProtected && copyOptions.length" trigger="click"
+                        :disabled="blocked" :options="copyOptions" scrollable @select="copyDraft">
+              <n-button size="small" quaternary :disabled="blocked" :loading="copying"
+                        :title="tr('从其他语言复制同一作用域的模板')">{{ tr('复制为草稿') }}</n-button>
+            </n-dropdown>
+            <PersistentConfirm :key="`${selected.id}-${templateLocale}-${revision}`" @positive-click="resetOne">
+              <template #trigger>
+                <n-button size="small" quaternary :disabled="isProtected || blocked">{{ tr('恢复默认') }}</n-button>
+              </template>
+              {{ tr('清除') }}{{ sharedRule ? tr('所有模板语言共享的这条规则') : languageName(templateLocale) + tr('此模板') }}{{ tr('的全局与项目覆盖。') }}
+              <template v-if="isDirty">{{ tr('当前草稿也将丢弃。') }}</template>{{ tr('确定？') }}
+            </PersistentConfirm>
           </div>
 
-          <n-alert v-if="sharedRule" type="info" class="prompts-alert">
+          <n-alert v-if="sharedRule" type="info" v-bind="noticeProps" class="rt-fs12">
             {{ tr('这条目标语言规则及其历史由所有模板语言共享。仅翻译到该目标语言时使用。') }}
           </n-alert>
-          <n-alert v-else-if="templateLocale !== uiLocale && !isProtected" type="warning" class="prompts-alert">
+          <n-alert v-else-if="templateLocale !== uiLocale && !isProtected" type="warning" v-bind="noticeProps" class="rt-fs12">
             {{ tr('当前编辑「') }}{{ languageName(templateLocale) }}{{ tr('」，保存后仅当软件语言切换为该语言时生效。') }}
           </n-alert>
-          <n-alert v-if="projectStale" type="warning" class="prompts-alert">
+          <n-alert v-if="projectStale" type="warning" v-bind="noticeProps" class="rt-fs12">
             <div class="prompts-alert__row">
               <span class="rt-fs12">
                 {{ tr('项目已切换为「') }}{{ session.currentProject || tr('未打开') }}{{ tr('」，当前草稿仍基于旧项目。') }}
@@ -728,11 +739,11 @@ usePageScroll(() => {
             </div>
           </n-alert>
 
-          <n-alert v-if="isProtected" type="info" class="prompts-alert">
+          <n-alert v-if="isProtected" type="info" v-bind="noticeProps" class="rt-fs12">
             {{ tr('该条目属于只读规则，仅供查看、对比与离线预览，不可保存或恢复默认。') }}
           </n-alert>
 
-          <n-alert v-else-if="isProtocol" type="warning" class="prompts-alert">
+          <n-alert v-else-if="isProtocol" type="warning" v-bind="noticeProps" class="rt-fs12">
             <div class="prompts-alert__row">
               <span class="rt-fs12">
                 {{ tr('修改协议可能影响解析和缓存。保存前请保留必填变量和固定标记。') }}
@@ -744,60 +755,50 @@ usePageScroll(() => {
           </n-alert>
 
           <div ref="editorBox" class="prompts-editor">
-            <n-input v-model:value="editText" type="textarea" :rows="12"
+            <n-input v-model:value="editText" type="textarea" :resizable="false"
                      :readonly="isEditorReadonly"
                      :input-props="{ 'aria-label': tr('提示词正文编辑区') }"
                      class="rt-mono" />
           </div>
 
-          <n-space size="small" wrap class="prompts-actions">
+          <div class="prompts-actions">
             <n-button size="small" type="primary" :loading="saving"
                       :disabled="isEditorReadonly || (isProtocol && !!liveIssues.length)"
                       @click="save">
               {{ tr('保存') }}{{ scope === 'project' ? tr('（本项目）') : tr('（全局）') }}
             </n-button>
-            <PersistentConfirm :key="`${selected.id}-${templateLocale}-${revision}`" @positive-click="resetOne">
-              <template #trigger>
-                <n-button size="small" :disabled="isProtected || blocked">{{ tr('恢复默认') }}</n-button>
-              </template>
-              {{ tr('清除') }}{{ sharedRule ? tr('所有模板语言共享的这条规则') : languageName(templateLocale) + tr('此模板') }}{{ tr('的全局与项目覆盖。') }}
-              <template v-if="isDirty">{{ tr('当前草稿也将丢弃。') }}</template>{{ tr('确定？') }}
-            </PersistentConfirm>
             <n-button size="small" quaternary :disabled="!isDirty || blocked" @click="refreshEdit()">
               {{ tr('撤销修改') }}
             </n-button>
-            <n-divider vertical />
-            <n-button size="small" quaternary :disabled="projectStale" @click="openPreview">{{ tr('预览请求') }}</n-button>
-            <n-dropdown v-if="!sharedRule && !isProtected && copyOptions.length" trigger="click"
-                        :disabled="blocked" :options="copyOptions" scrollable @select="copyDraft">
-              <n-button size="small" quaternary :disabled="blocked" :loading="copying"
-                        :title="tr('从其他语言复制同一作用域的模板')">{{ tr('复制为草稿') }}</n-button>
-            </n-dropdown>
-            <n-button size="small" quaternary @click="exportJson">{{ tr('导出 JSON') }}</n-button>
-            <n-button size="small" quaternary :disabled="isProtected || blocked"
-                      @click="importModalShow = true">
-              {{ tr('导入 JSON') }}
-            </n-button>
-          </n-space>
+            <n-select v-if="languageOptions.length && selected.placeholders.some(t => t.token === 'target_language')"
+                      v-model:value="previewLocale" :options="languageOptions" size="small" clearable filterable
+                      :placeholder="tr('预览语言（默认）')" :aria-label="tr('仅切换预览语言')" class="prompts-preview-locale" />
+            <n-button size="small" :disabled="projectStale" @click="openPreview">{{ tr('预览请求') }}</n-button>
+          </div>
 
-          <!-- 保存警告（不阻断） -->
-          <n-alert v-if="warnings.length" type="warning" :title="tr('保存警告')"
-                   class="prompts-alert">
-            <div v-for="(w, i) in warnings" :key="i" class="rt-fs12">
-              · {{ w.message }}
+          <div v-if="warnings.length || liveIssues.length" class="prompts-issues rt-fs12" role="status">
+            <div v-if="warnings.length">
+              <strong>{{ tr('保存警告') }}</strong>
+              <span v-for="(warning, i) in warnings" :key="i"> · {{ warning.message }}</span>
             </div>
-          </n-alert>
-
-          <!-- 实时校验提示 -->
-          <n-alert v-if="liveIssues.length" type="warning" :title="tr('草稿校验提示')"
-                   class="prompts-alert">
-            <div v-for="(issue, i) in liveIssues" :key="i" class="rt-fs12">
-              · {{ issue.message }}
+            <div v-if="liveIssues.length">
+              <strong>{{ tr('草稿校验提示') }}</strong>
+              <span v-for="(issue, i) in liveIssues" :key="i"> · {{ issue.message }}</span>
             </div>
-          </n-alert>
+          </div>
+        </section>
 
-          <!-- 占位符 / 固定标记 / 缓存说明 -->
-          <div class="prompts-meta">
+        <n-tabs v-show="!expanded" :key="selected.id" :value="activeTab" type="line" size="small" class="prompts-tabs"
+                :theme-overrides="{ tabGapSmallLine: 'var(--rt-space-4)' }"
+                :pane-style="{ overflow: 'auto', flex: '1', paddingTop: 'var(--rt-space-2)' }"
+                @update:value="onTabChange">
+          <n-tab-pane name="highlight" :tab="tr('变量高亮')">
+            <prompt-highlight :text="editText"
+                              :placeholders="selected.placeholders"
+                              :required="getPromptRequired(selected)"
+                              :contract-anchors="selected.contract_anchors" />
+          </n-tab-pane>
+          <n-tab-pane name="insert" :tab="tr('插入变量')">
             <n-text depth="3" class="rt-fs12 prompts-meta__label">
               {{ tr('占位符（点击插入到光标处）') }}
             </n-text>
@@ -835,59 +836,60 @@ usePageScroll(() => {
               </n-space>
               <n-text v-else depth="3" class="rt-fs12">{{ tr('（无占位符）') }}</n-text>
             </div>
+          </n-tab-pane>
+          <n-tab-pane name="details" :tab="tr('模板详情')">
+            <div class="prompts-details">
+              <n-text>{{ selected.description }}</n-text>
+              <div class="prompts-version rt-fs12">
+                <n-text strong>{{ tr('模板格式版本') }} v{{ getPromptVersion(selected) }}</n-text>
+                <code class="rt-mono rt-t3">{{ selected.id }}</code>
+                <div class="rt-t2">{{ tr('版本号用于校验导入文件是否兼容，也用于判断审查缓存能否复用。它不代表修改次数。') }}</div>
+              </div>
+              <n-text v-if="selected.impact && selected.impact !== selected.description && selected.impact !== selected.cache_note">
+                {{ tr('影响范围') }} · {{ selected.impact }}
+              </n-text>
+              <div v-if="selected.contract_anchors.length" class="prompts-meta__block">
+                <n-text depth="3" class="rt-fs12 prompts-meta__label">{{ tr('固定标记') }}</n-text>
+                <n-space size="small" wrap>
+                  <n-tag v-for="a in selected.contract_anchors" :key="a"
+                         size="small" type="warning">{{ a }}</n-tag>
+                </n-space>
+              </div>
 
-            <div v-if="selected.contract_anchors.length" class="prompts-meta__block">
-              <n-text depth="3" class="rt-fs12 prompts-meta__label">{{ tr('固定标记') }}</n-text>
-              <n-space size="small" wrap>
-                <n-tag v-for="a in selected.contract_anchors" :key="a"
-                       size="small" type="warning">{{ a }}</n-tag>
-              </n-space>
+              <div v-if="selected.cache_note" class="prompts-meta__block">
+                <n-text depth="3" class="rt-fs12 prompts-meta__label">{{ tr('缓存说明') }}</n-text>
+                <n-text depth="3" class="rt-fs12">{{ selected.cache_note }}</n-text>
+              </div>
             </div>
-
-            <div v-if="selected.cache_note" class="prompts-meta__block">
-              <n-text depth="3" class="rt-fs12 prompts-meta__label">{{ tr('缓存说明') }}</n-text>
-              <n-text depth="3" class="rt-fs12">{{ selected.cache_note }}</n-text>
-            </div>
-          </div>
-
-          <!-- 辅助工作台面板 -->
-          <n-tabs :value="activeTab" type="line" size="small" class="prompts-tabs"
-                  @update:value="onTabChange">
-            <n-tab-pane name="highlight" :tab="tr('变量高亮')">
-              <prompt-highlight :text="editText"
-                                :placeholders="selected.placeholders"
-                                :required="getPromptRequired(selected)"
-                                :contract-anchors="selected.contract_anchors" />
-            </n-tab-pane>
-            <n-tab-pane name="diff" :tab="tr('差异对照')">
-              <prompt-diff-panel :key="templateLocale" :prompt="selected" :draft="editText" />
-            </n-tab-pane>
-            <n-tab-pane name="preview" :tab="tr('请求预览')">
-              <prompt-preview-panel :result="previewResult"
-                                    :loading="previewLoading"
-                                    :error="previewError"
-                                    @refresh="loadPreview" />
-            </n-tab-pane>
-            <n-tab-pane name="history" :tab="tr('历史记录')">
-              <prompt-history-panel :scope="scope"
-                                    :items="historyItems"
-                                    :loading="historyLoading"
-                                    :error="historyError"
-                                    :readonly="isProtected || blocked"
-                                    @refresh="loadHistory"
-                                    @restore="restoreFromHistory" />
-            </n-tab-pane>
-          </n-tabs>
-        </n-card>
-        <n-empty v-else :description="loadedOnce ? tr('暂无可用提示词') : tr('加载中...')" />
+          </n-tab-pane>
+          <n-tab-pane name="diff" :tab="tr('差异对照')">
+            <prompt-diff-panel :key="templateLocale" :prompt="selected" :draft="editText" />
+          </n-tab-pane>
+          <n-tab-pane name="preview" :tab="tr('请求预览')">
+            <prompt-preview-panel :result="previewResult"
+                                  :loading="previewLoading"
+                                  :error="previewError"
+                                  @refresh="loadPreview" />
+          </n-tab-pane>
+          <n-tab-pane name="history" :tab="tr('历史记录')">
+            <prompt-history-panel :scope="scope"
+                                  :items="historyItems"
+                                  :loading="historyLoading"
+                                  :error="historyError"
+                                  :readonly="isProtected || blocked"
+                                  @refresh="loadHistory"
+                                  @restore="restoreFromHistory" />
+          </n-tab-pane>
+        </n-tabs>
       </div>
+      <n-empty v-else :description="loadedOnce ? tr('暂无可用提示词') : tr('加载中...')" />
     </div>
 
     <n-modal v-model:show="importModalShow" preset="card" :mask-closable="false"
              :title="tr('导入单模板 JSON')" style="width: min(560px, 96vw)">
       <n-space v-if="selected" vertical>
         <n-text depth="3" class="rt-fs12">
-          {{ selected.name }}（{{ selected.id }} · v{{ getPromptVersion(selected) }} ·
+          {{ selected.name }}（{{ selected.id }} ·
           {{ sharedRule ? tr('共享语言规则') : templateLocale }}{{ tr('）。旧版无语言文件按简中处理，导入后请检查草稿再保存。') }}
         </n-text>
         <input ref="fileInput" type="file" accept=".json,application/json" hidden
@@ -925,93 +927,136 @@ usePageScroll(() => {
 </template>
 
 <style scoped>
-.prompts-layout {
+.prompts-filters > .list-search { flex: 1 1 180px; max-inline-size: 360px; }
+.prompts-filters > .n-select { flex: 0 1 128px; }
+.prompts-language {
   display: flex;
+  align-items: center;
+  gap: var(--rt-space-2);
+  margin-inline-start: auto;
+  flex: 0 1 300px;
+}
+.prompts-language .n-select { flex: 1; min-inline-size: 128px; }
+
+.prompts-layout {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: clamp(196px, 24%, 316px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--rt-space-3);
-  align-items: flex-start;
+  block-size: 100%;
+}
+.prompts-sidebar,
+.prompts-workspace,
+.prompts-tabs {
+  min-inline-size: 0;
+  border: 1px solid var(--rt-border);
+  border-radius: var(--rt-radius-md);
+  background: var(--rt-surface1);
 }
 .prompts-sidebar {
-  inline-size: clamp(236px, 25vw, 316px);
-  min-inline-size: 0;
-  position: sticky;
-  top: 0;
-  flex-shrink: 0;
+  overflow: auto;
+  padding: var(--rt-space-2);
 }
-.prompts-filters {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-block-end: var(--rt-space-2);
+.prompts-group + .prompts-group { margin-block-start: var(--rt-space-2); }
+.prompts-group__title {
+  display: block;
+  font-weight: 600;
+  padding: var(--rt-space-1) var(--rt-space-2);
 }
-.prompts-filters__row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-.prompts-group { margin-block-end: var(--rt-space-2); }
-.prompts-group__title { font-weight: 600; display: block; margin-block-end: 2px; }
 .prompts-item {
-  padding: 5px 8px;
-  border-radius: var(--rt-radius-sm);
-  cursor: pointer;
-  margin-block-start: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rt-space-1) var(--rt-space-2);
+  inline-size: 100%;
+  padding: 6px var(--rt-space-2);
   border: 1px solid transparent;
+  border-radius: var(--rt-radius-sm);
+  color: var(--rt-text2);
+  font: inherit;
+  text-align: start;
+  background: transparent;
+  cursor: pointer;
 }
-.prompts-item:focus-visible { outline: 2px solid var(--rt-focus); }
 .prompts-item:hover { background: var(--rt-surface3); }
 .prompts-item.is-selected {
+  color: var(--rt-primary);
   background: var(--rt-primaryBg);
   border-color: var(--rt-focus);
 }
-.prompts-item__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.prompts-item__name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.prompts-item__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-block-start: 2px;
-}
-.prompts-main { flex: 1; min-width: 0; }
-.prompts-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--rt-space-2);
-}
-.prompts-head__info { min-width: 0; flex: 1; }
-.prompts-head__desc { display: block; margin-block-start: 4px; }
-.prompts-scope { width: 220px; flex-shrink: 0; }
-.prompts-alert { margin-block-start: var(--rt-space-2); }
-.prompts-alert__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--rt-space-2);
-}
-.prompts-editor { margin-block-start: var(--rt-space-2); }
-.prompts-actions { margin-block-start: var(--rt-space-2); }
-.prompts-meta { margin-block-start: var(--rt-space-3); }
-.prompts-meta__label { font-weight: 600; margin-inline-end: 6px; }
-.prompts-meta__row { margin-block-start: 4px; }
-.prompts-meta__block { margin-block-start: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.prompts-tabs { margin-block-start: var(--rt-space-3); }
+.prompts-item__name { overflow-wrap: anywhere; }
+.prompts-item__tags { display: flex; flex-wrap: wrap; gap: var(--rt-space-1); }
+.prompts-item__tags:empty { display: none; }
 
-@media (max-width: 900px) {
-  .prompts-layout { flex-direction: column; }
-  .prompts-sidebar { inline-size: 100%; position: static; max-height: 40vh; overflow-y: auto; }
-  .prompts-main { width: 100%; }
-  .prompts-scope { width: 100%; }
+.prompts-main {
+  display: grid;
+  grid-template-rows: minmax(min-content, 5fr) minmax(112px, 3fr);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--rt-space-3);
+  overflow: auto;
+}
+.prompts-main.is-expanded { grid-template: minmax(min-content, 1fr) / minmax(0, 1fr); }
+.prompts-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rt-space-2);
+  padding: var(--rt-space-3);
+}
+.prompts-head,
+.prompts-tools,
+.prompts-actions,
+.prompts-alert__row,
+.prompts-meta__block {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--rt-space-2);
+}
+.prompts-head__info { overflow-wrap: anywhere; }
+.prompts-expand { margin-inline-start: auto; }
+.prompts-tools { gap: var(--rt-space-1); }
+.prompts-scope { flex: 0 1 180px; margin-inline-end: auto; }
+.prompts-preview-locale { flex: 0 1 192px; margin-inline-start: auto; }
+.prompts-alert__row { justify-content: space-between; }
+.prompts-alert__row > span { flex: 1 1 240px; }
+.prompts-issues {
+  max-block-size: 52px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--rt-warning);
+  background: var(--rt-warningBg);
+  padding: var(--rt-space-1) var(--rt-space-2);
+  border-radius: var(--rt-radius-sm);
+}
+.prompts-editor { flex: 1; min-block-size: 132px; }
+.prompts-editor .n-input { block-size: 100%; }
+
+.prompts-tabs {
+  min-block-size: 0;
+  padding: 0 var(--rt-space-3) var(--rt-space-3);
+  overflow-wrap: anywhere;
+}
+.prompts-details { display: grid; gap: var(--rt-space-2); }
+.prompts-meta__label { font-weight: 600; }
+.prompts-meta__row { margin-block-start: var(--rt-space-1); }
+.prompts-version { padding: var(--rt-space-2); background: var(--rt-surface0); border-radius: var(--rt-radius-sm); }
+.prompts-version code { margin-inline-start: var(--rt-space-2); }
+
+@container (min-width: 1320px) {
+  .prompts-main {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: 100%;
+  }
+}
+@media (max-height: 740px) {
+  .prompts-workspace { gap: var(--rt-space-1); padding-block: var(--rt-space-2); }
+  .prompts-main { gap: var(--rt-space-2); }
+  .prompts-editor { min-block-size: 120px; }
+}
+@media (max-width: 960px) {
+  .prompts-layout { grid-template-rows: 160px auto; }
+  .prompts-sidebar { grid-column: 1 / -1; max-block-size: 160px; }
+  .prompts-main { grid-column: 1 / -1; min-block-size: 520px; }
 }
 </style>

@@ -16,7 +16,8 @@ export interface Metrics {
   costs: Record<string, string>
 }
 
-export type UsageBucket = Metrics & { bucket: string }
+export type BucketUnit = 'hour' | 'day' | 'month' | 'year'
+export type UsageBucket = Metrics & { bucket: string, models?: UsageGroup[], projects?: UsageGroup[] }
 export type UsageGroup = Metrics & { key: string, label: string, configs?: UsageGroup[] }
 export type GroupBy = 'provider' | 'model' | 'project'
 export type SortBy = 'time' | 'cost' | 'input' | 'output' | 'duration_ms'
@@ -24,6 +25,7 @@ export interface UsageRequest {
   id: number | string | null
   ts: string
   project: string | null
+  project_id?: string
   provider: string
   model: string
   task: string
@@ -44,6 +46,9 @@ export interface UsageRequest {
 }
 
 export interface UsageReport {
+  bucket?: BucketUnit
+  timeline?: Pick<UsageRequest, 'id' | 'ts' | 'duration_ms' | 'ok' | 'model' | 'task'>[]
+  warning?: string
   summary: Metrics
   series: UsageBucket[]
   groups: UsageGroup[]

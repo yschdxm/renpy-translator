@@ -18,6 +18,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { NButton, NCard, NIcon, NText } from 'naive-ui'
 import { HeartOutline, OpenOutline } from '@vicons/ionicons5'
 import PageHeader from '../components/PageHeader.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import { openUrl } from '../api/native'
 import alipayQr from '../../../.github/assets/alipay.png?url'
@@ -42,7 +43,11 @@ onUnmounted(() => {
 <template>
   <page-shell>
     <template #head>
-      <page-header :title="tr('支持开发')" :subtitle="tr('本工具完全免费、开源')" />
+      <page-toolbar>
+        <template #title>
+          <page-header :title="tr('支持开发')" :subtitle="tr('本工具完全免费、开源')" />
+        </template>
+      </page-toolbar>
     </template>
 
     <div class="page-narrow sponsor">

@@ -1,37 +1,52 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
-import { onActivated, ref } from 'vue'
-import { useMessage } from 'naive-ui'
-import { api, toastError } from '../api/client'
+import { onActivated, onMounted, ref } from 'vue'
+import { NButton, NSpin, useMessage } from 'naive-ui'
+import { toastError } from '../api/client'
+import { readPreferences } from '../i18n/sync'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
-import LogSettings from '../components/LogSettings.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import PreferencesForm from '../components/PreferencesForm.vue'
 import type { Setup } from '../composables/preferences'
 
 const setup = ref<Setup>()
 const message = useMessage()
-const revision = ref(0)
+const form = ref<InstanceType<typeof PreferencesForm>>()
+const loading = ref(false)
 async function refresh() {
+  if (setup.value || loading.value) return
+  loading.value = true
   try {
-    if (setup.value) return
-    setup.value = await api.get<Setup>('/api/preferences')
-    revision.value++
+    setup.value = await readPreferences()
   } catch (e) { toastError(message, e) }
+  finally { loading.value = false }
 }
+onMounted(refresh)
 onActivated(refresh)
 function saved(enabled: boolean) {
   window.dispatchEvent(new CustomEvent('rt:preferences', {detail: enabled}))
-  setup.value = undefined
-  void refresh()
 }
 </script>
 <template>
   <page-shell>
-    <template #head><page-header :title="tr('偏好设置')" help-section="20" /></template>
+    <template #head>
+      <page-toolbar>
+        <template #title><page-header :title="tr('偏好设置')" help-section="20" /></template>
+        <template #actions>
+          <n-button v-if="form && !form.wizard" size="small"
+                    :disabled="form.busy || form.saving || form.saveFailed || form.invalid"
+                    @click="form.startWizard()">{{ tr('重新运行向导') }}</n-button>
+          <n-button v-if="!setup && !loading" size="small" @click="refresh">{{ tr('重试') }}</n-button>
+        </template>
+        <template #meta>
+          <n-spin v-if="loading" size="small" />
+          <span v-else-if="form?.status" role="status">{{ form.status }}</span>
+        </template>
+      </page-toolbar>
+    </template>
     <div class="page-narrow page-stack">
-      <preferences-form v-if="setup" :key="revision" :setup="setup" @done="saved" />
-      <log-settings />
+      <preferences-form v-if="setup" ref="form" :setup="setup" @done="saved" />
     </div>
   </page-shell>
 </template>

@@ -52,9 +52,10 @@ const router = createRouter({
     { path: '/mcp-access', component: () => import('./pages/McpPage.vue') },
     { path: '/prompts', component: () => import('./pages/PromptsPage.vue') },
     { path: '/usage', component: () => import('./pages/UsagePage.vue') },
-    { path: '/diagnostics', component: () => import('./pages/DiagnosticsPage.vue') },
+    { path: '/logs', component: () => import('./pages/LogsPage.vue') },
+    { path: '/diagnostics', redirect: '/usage' },
     { path: '/sponsor', component: () => import('./pages/SponsorPage.vue') },
-    { path: '/api-logs', redirect: '/diagnostics' },
+    { path: '/api-logs', redirect: '/usage' },
   ],
 })
 

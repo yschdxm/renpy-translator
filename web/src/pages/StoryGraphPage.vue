@@ -7,8 +7,8 @@ import { tr } from '../i18n'
  *  默认全部收起，点卡片右侧 + 逐级展开分支 */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  NButton, NCard, NDrawer, NDrawerContent, NEmpty, NInput, NPagination,
-  NModal, NSelect, NSpace, NSpin, NStatistic, NSwitch, NTag,
+  NButton, NDrawer, NDrawerContent, NEmpty, NInput, NPagination,
+  NModal, NSelect, NSpace, NSpin, NSwitch, NTag,
   NText, useMessage,
 } from 'naive-ui'
 import { PlayOutline, RefreshOutline } from '@vicons/ionicons5'
@@ -19,7 +19,8 @@ import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
 import { GT } from '../components/graph-theme'
 import { MiniMap, makeChart } from '../components/echarts-utils'
-import PageHelp from '../components/PageHelp.vue'
+import PageHeader from '../components/PageHeader.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import ProgressLine from '../components/ProgressLine.vue'
 import { percent } from '../lib/progress'
@@ -1123,56 +1124,53 @@ function speakersOfFull(s: ApiScene) {
 </script>
 
 <template>
-  <page-shell :padded="false">
+  <page-shell>
     <template #head>
-      <n-card size="small" class="graph-toolbar">
-      <n-space align="center" justify="space-between" style="width: 100%">
-        <n-space align="center">
-          <n-text strong style="font-size: 15px">{{ tr('剧情分支图') }}</n-text>
+      <page-toolbar>
+        <template #title>
+          <page-header :title="tr('剧情分支图')" help-section="9" />
+        </template>
+        <template #actions>
+          <n-button size="small" :render-icon="renderIcon(RefreshOutline)" @click="build(false)">
+            {{ hasGraph ? tr('重新构建') : tr('构建剧情图') }}
+          </n-button>
+          <n-button v-if="hasGraph" size="small" quaternary @click="build(true)">
+            {{ tr('增量更新') }}
+          </n-button>
+        </template>
+        <template #meta>
           <n-tag size="small" type="warning">{{ tr('实验功能') }}</n-tag>
           <template v-if="hasGraph && data">
-            <n-statistic :label="tr('场景')" :value="data.scenes.length" />
-            <n-statistic :label="tr('结局')" :value="endings.length" />
-            <n-text depth="3" class="rt-fs12">
-              {{ tr('构建于') }} {{ data.stats.built_at }} {{ tr('· 点卡片右侧 + 逐级展开分支') }}
-            </n-text>
+            <span>{{ tr('场景') }} {{ data.scenes.length }}</span>
+            <span>{{ tr('结局') }} {{ endings.length }}</span>
+            <span>{{ tr('构建于') }} {{ data.stats.built_at }} {{ tr('· 点卡片右侧 + 逐级展开分支') }}</span>
           </template>
           <n-tag size="small" type="success">{{ tr('绿=全译') }}</n-tag>
           <n-tag size="small" type="warning">{{ tr('黄=部分') }}</n-tag>
           <n-tag size="small">{{ tr('灰=未译') }}</n-tag>
+        </template>
+      </page-toolbar>
+      <div class="page-filters">
+        <template v-if="hasGraph">
+          <n-select :options="endingOptions" :placeholder="tr('跳转到结局…')"
+                    size="small" style="width: 200px" clearable filterable
+                    @update:value="(v: string) => v && gotoEnding(v)" />
+          <n-input v-model:value="searchInput" :input-props="{ 'aria-label': tr('搜索标题/摘要/标签') }"
+                   :placeholder="tr('搜索标题/摘要/标签')"
+                   clearable size="small" style="width: 180px" />
+          <n-select v-model:value="fileFilter" :options="fileOptions"
+                    :placeholder="tr('按文件过滤')" clearable size="small"
+                    style="width: 200px" />
+          <n-switch v-model:value="showUnresolved" size="small" :aria-label="tr('未决跳转')">
+            <template #checked>{{ tr('未决跳转') }}</template>
+            <template #unchecked>{{ tr('未决跳转') }}</template>
+          </n-switch>
+        </template>
+        <n-space size="small" align="center">
+          <n-switch v-model:value="engineRender" size="small" :aria-label="tr('引擎渲染（实验）')" />
+          <n-text depth="3" class="rt-fs12">{{ tr('引擎渲染（实验）') }}</n-text>
         </n-space>
-        <n-space align="center">
-          <template v-if="hasGraph">
-            <n-select :options="endingOptions" :placeholder="tr('跳转到结局…')"
-                      size="small" style="width: 200px" clearable filterable
-                      @update:value="(v: string) => v && gotoEnding(v)" />
-            <n-input v-model:value="searchInput"
-                     :placeholder="tr('搜索标题/摘要/标签')"
-                     clearable size="small" style="width: 180px" />
-            <n-select v-model:value="fileFilter" :options="fileOptions"
-                      :placeholder="tr('按文件过滤')" clearable size="small"
-                      style="width: 200px" />
-            <n-switch v-model:value="showUnresolved" size="small">
-              <template #checked>{{ tr('未决跳转') }}</template>
-              <template #unchecked>{{ tr('未决跳转') }}</template>
-            </n-switch>
-          </template>
-          <n-button size="small" :render-icon="renderIcon(RefreshOutline)"
-                    @click="build(false)">
-            {{ hasGraph ? tr('重新构建') : tr('构建剧情图') }}
-          </n-button>
-          <n-button v-if="hasGraph" size="small" quaternary
-                    @click="build(true)">
-            {{ tr('增量更新') }}
-          </n-button>
-          <n-space size="small" align="center">
-            <n-switch v-model:value="engineRender" size="small" />
-            <n-text depth="3" class="rt-fs12">{{ tr('引擎渲染（实验）') }}</n-text>
-          </n-space>
-          <page-help :section="'9'" />
-        </n-space>
-      </n-space>
-      </n-card>
+      </div>
     </template>
 
     <div class="page">
@@ -1328,13 +1326,11 @@ function speakersOfFull(s: ApiScene) {
 </template>
 
 <style scoped>
-.graph-toolbar { margin: var(--rt-space-4) var(--rt-space-4) 0; }
 .page {
   display: flex;
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  padding: 0 var(--rt-space-4) var(--rt-space-4);
 }
 .body { flex: 1; min-height: 0; display: flex; position: relative; }
 .empty-wrap {
@@ -1343,13 +1339,13 @@ function speakersOfFull(s: ApiScene) {
   align-items: center;
   justify-content: center;
 }
-.flow { flex: 1; min-height: 0; border-radius: 8px; overflow: hidden; }
+.flow { flex: 1; min-height: 0; min-width: 0; border-radius: var(--rt-radius-md); overflow: hidden; }
 .minimap {
   position: absolute;
   right: 10px;
   bottom: 10px;
-  width: 200px;
-  height: 130px;
+  width: min(200px, 40%);
+  height: min(130px, 40%);
   border-radius: 6px;
   border: 1px solid var(--rt-border);
   background: var(--rt-surface2);

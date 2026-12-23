@@ -1,163 +1,149 @@
-import { beforeEach, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import { reactive } from 'vue'
-import { NButton, NSelect, NSwitch } from 'naive-ui'
-import DiagnosticsPage from '../src/pages/DiagnosticsPage.vue'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, reactive, ref } from 'vue'
+import { createPinia } from 'pinia'
+import UsagePage from '../src/pages/UsagePage.vue'
 import { api } from '../src/api/client'
 
-const route = reactive<{ query: Record<string, unknown> }>({ query: {} })
-const routerPush = vi.fn()
-const dialogWarning = vi.fn()
-
-vi.mock('vue-router', () => ({
-  useRoute: () => route,
-  useRouter: () => ({ push: routerPush }),
+const route = reactive({ path: '/usage', query: {} as Record<string, unknown> })
+vi.mock('vue-router', () => ({ useRoute: () => route }))
+vi.mock('../src/components/echarts-utils', () => ({
+  makeChart: () => ({ on: vi.fn(), setOption: vi.fn(), dispose: vi.fn() }),
 }))
-vi.mock('../src/components/PageHeader.vue', () => ({ default: { template: '<header />' } }))
-vi.mock('../src/api/client', () => ({ api: { get: vi.fn(), del: vi.fn() }, toastError: vi.fn() }))
-vi.mock('../src/composables/usePageScroll', () => ({ usePageScroll: vi.fn() }))
-vi.mock('naive-ui', async importOriginal => ({
-  ...await importOriginal<typeof import('naive-ui')>(),
-  useMessage: () => ({}),
-  useDialog: () => ({ warning: dialogWarning }),
-}))
-
+const get = vi.spyOn(api, 'get')
+const del = vi.spyOn(api, 'del')
+const entry = (id: number) => ({ id, ts: '2026-12-19T09:00:0' + id, task: 'ui', model: 'local',
+  ok: true, duration_ms: 120, task_type: 'ui', attempt: 1, request: {}, response: {} })
+const data = {
+  timeline: [entry(1), entry(2)], requests: [entry(2)], total: 2,
+  groups: [], series: [], filters: { providers: [], models: [], tasks: ['ui','name_review','custom'], projects: [] },
+  summary: { count: 2, costs: {}, priced: 0, tokens: 24 },
+}
+enableAutoUnmount(afterEach)
 beforeEach(() => {
   route.query = {}
-  routerPush.mockReset()
-  dialogWarning.mockReset()
-  vi.mocked(api.get).mockReset()
-  vi.mocked(api.del).mockReset()
+  get.mockImplementation(async path => path.startsWith('/api/usage/report?') ? data : entry(Number(path.split('/').pop())))
 })
-
-function findButton(wrapper: ReturnType<typeof mount>, text: string) {
-  return wrapper.findAllComponents(NButton).find(b => b.text().trim() === text)
+afterEach(() => { vi.useRealTimers(); vi.resetAllMocks() })
+async function open() {
+  const wrapper = mount(UsagePage, { global: { plugins: [createPinia()] } })
+  await flushPromises()
+  return wrapper
 }
 
-it('诊断页只取选中详情，迟到的响应不能盖掉手动选择，零命中与未知分开显示', async () => {
-  const entries = [1, 2].map(id => ({
-    id, model: 'fixture-' + id, task_type: 'ui', ok: id === 2, attempt: 1,
-    ts: '2026-12-21 12:00:00', duration_ms: 90,
-    usage: { prompt_tokens: 12, completion_tokens: 3, prompt_cache_hit_tokens: id === 2 ? 0 : undefined },
-  }))
+it('时间线可选跨页请求，仅请求选中项，迟到的响应不能覆盖下一次选择', async () => {
+  const page = await open()
+  expect(get).toHaveBeenCalledTimes(1)
+  expect(page.findAll('.timeline-event')).toHaveLength(2)
+  expect(page.get('option[value="name_review"]').text()).toBe('人名关联审查')
+  expect(page.get('option[value="custom"]').text()).toBe('其他')
+  expect(page.get('td.task').text()).toBe('字符串翻译')
   let finish!: (value: unknown) => void
-  const pending = new Promise(resolve => { finish = resolve })
-  vi.mocked(api.get).mockResolvedValueOnce({ entries })
-    .mockReturnValueOnce(pending)
-    .mockResolvedValueOnce({ ...entries[0], error: '模拟断流',
-      tokens: { input: 120, hit: 35, write: 80, uncached: 5, output: 11, reasoning: 0 } })
-  const wrapper = mount(DiagnosticsPage)
-  try {
-    await flushPromises()
-    expect(api.get).toHaveBeenCalledTimes(2)
-    expect(api.get).toHaveBeenLastCalledWith('/api/logs/api/2')
-    expect(wrapper.text()).toContain('缓存0')
-    expect(wrapper.text()).toContain('缓存—')
-    await wrapper.findAll('.ledger .row').find(item => item.text().includes('fixture-1'))!.trigger('click')
-    await flushPromises()
-    expect(api.get).toHaveBeenLastCalledWith('/api/logs/api/1')
-    expect(wrapper.get('.inspector').text()).toContain('模拟断流')
-    expect(wrapper.get('.inspector').text()).toContain('↑120 ↓11 缓存35')
-    expect(wrapper.get('.inspector').text()).toContain('缓存写入 80')
-    expect(wrapper.get('.inspector').text()).toContain('输出中思考 0')
-    finish(entries[1])
-    await flushPromises()
-    expect(wrapper.get('.inspector').text()).toContain('模拟断流')
-  } finally {
-    wrapper.unmount()
-  }
+  get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await page.get('.timeline-event').trigger('click')
+  const [url, signal] = get.mock.lastCall!
+  expect(url).toBe('/api/logs/api/1')
+  await page.get('.usage-requests tbody tr').trigger('click')
+  await flushPromises()
+  expect(signal?.aborted).toBe(true)
+  finish(entry(1))
+  await flushPromises()
+  expect(page.get('.inspector').text()).toContain('#2')
+  await page.get('.detail-head button').trigger('click')
+  expect(page.find('.inspector').exists()).toBe(false)
+  await page.get('select[aria-label="任务"]').setValue('name_review')
+  expect(get.mock.lastCall![0]).toContain('task=name_review')
 })
 
-it('每日用量入口跳转 /usage 并携带当前任务筛选，不在诊断页请求用量接口', async () => {
-  vi.mocked(api.get).mockImplementation(async (url: string) => {
-    if (url.startsWith('/api/logs/api?')) return { entries: [] }
-    return {}
-  })
-  const wrapper = mount(DiagnosticsPage)
-  try {
-    await flushPromises()
-    await findButton(wrapper, '每日用量')!.trigger('click')
-    expect(routerPush).toHaveBeenLastCalledWith({ path: '/usage' })
-    expect(wrapper.find('.usage-history').exists()).toBe(false)
-    expect(vi.mocked(api.get).mock.calls.some(([url]) => String(url).includes('/api/logs/usage'))).toBe(false)
-
-    await wrapper.findComponent(NSelect).vm.$emit('update:value', 'dialogue')
-    await flushPromises()
-    await findButton(wrapper, '每日用量')!.trigger('click')
-    expect(routerPush).toHaveBeenLastCalledWith({ path: '/usage', query: { task: 'dialogue' } })
-  } finally {
-    wrapper.unmount()
-  }
+it('保留旧链接的跨页选中项，拒绝无效编号，筛选变化时收起详情', async () => {
+  route.query.logId = ['42']
+  const page = await open()
+  expect(page.get('.inspector').text()).toContain('#42')
+  route.query.logId = '3'
+  await flushPromises()
+  expect(page.get('.inspector').text()).toContain('#3')
+  get.mockClear()
+  route.query.logId = '-2'
+  await flushPromises()
+  expect(get).not.toHaveBeenCalled()
+  await page.get('select[aria-label="状态"]').setValue('error')
+  await flushPromises()
+  expect(page.find('.inspector').exists()).toBe(false)
+  expect(get.mock.lastCall![0]).toContain('status=error')
 })
 
-it('支持通过路由 query logId 打开指定详情（即使不在最新列表中）并暂停跟随', async () => {
-  const entries = [1, 2].map(id => ({
-    id, model: 'fixture-' + id, task_type: 'ui', ok: true, attempt: 1,
-    ts: '2026-12-21 12:00:00', duration_ms: 90, usage: null, request: {}, response: {},
-  }))
-  const targetDetail = {
-    id: 99, model: 'older-model', task_type: 'dialogue', ok: false, attempt: 2,
-    ts: '2026-12-20 09:00:00', duration_ms: 150, error: '历史断流',
-    usage: null, request: { model: 'older-model' }, response: {},
-  }
-  route.query = { logId: '99' }
-  vi.mocked(api.get).mockImplementation(async (url: string) => {
-    if (url.startsWith('/api/logs/api?')) return { entries }
-    if (url === '/api/logs/api/99') return targetDetail
-    return entries[0]
-  })
-  const wrapper = mount(DiagnosticsPage)
-  try {
-    await flushPromises()
-    expect(api.get).toHaveBeenCalledWith('/api/logs/api/99')
-    expect(wrapper.findComponent(NSwitch).props('value')).toBe(false)
-    expect(wrapper.get('.inspector').text()).toContain('#99')
-    expect(wrapper.get('.inspector').text()).toContain('历史断流')
-
-    // 刷新列表后仍保留路由指定的旧记录详情
-    await wrapper.find('button[title="刷新"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.get('.inspector').text()).toContain('#99')
-
-    // 清理详情确认弹窗语义保留
-    vi.mocked(api.del).mockResolvedValueOnce({})
-    await findButton(wrapper, '清空详情')!.trigger('click')
-    expect(dialogWarning).toHaveBeenCalledWith(expect.objectContaining({
-      maskClosable: false,
-      title: '清空本地 AI 调用详情？',
-    }))
-    await dialogWarning.mock.calls[0][0].onPositiveClick()
-    await flushPromises()
-    expect(api.del).toHaveBeenCalledWith('/api/logs/api')
-  } finally {
-    wrapper.unmount()
-  }
+it('保存警告、确认清理、失败重试与只剩汇总的状态', async () => {
+  get.mockResolvedValueOnce({ ...data, warning: 'IOError' })
+  const page = await open()
+  const button = (label: string) => page.findAll('button').find(b => b.text() === label)!
+  expect(page.text()).toContain('调用记录保存失败 · IOError')
+  await page.get('.timeline-event').trigger('click')
+  await button('清空详情').trigger('click')
+  await button('取消').trigger('click')
+  expect(del).not.toHaveBeenCalled()
+  await button('清空详情').trigger('click')
+  del.mockRejectedValueOnce(new Error('error'))
+  await button('确认清空').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('清空失败')
+  expect(page.get('.inspector').text()).toContain('#1')
+  del.mockResolvedValueOnce({})
+  get.mockResolvedValueOnce({ ...data, requests: [], timeline: [], total: 0 })
+  await button('确认清空').trigger('click')
+  await flushPromises()
+  expect(del).toHaveBeenCalledWith('/api/logs/api')
+  expect(page.find('.inspector').exists()).toBe(false)
+  expect(page.text()).toContain('请求明细已清理')
+  expect(button('清空详情').attributes('disabled')).toBeDefined()
+  expect(page.get('.overview').text()).toContain('24')
 })
 
-it('路由 query logId 变化时切换详情，无效 logId 保持默认跟随最新', async () => {
-  const entries = [1, 2].map(id => ({
-    id, model: 'fixture-' + id, task_type: 'ui', ok: true, attempt: 1,
-    ts: '2026-12-21 12:00:00', duration_ms: 90, usage: null, request: {}, response: {},
-  }))
-  route.query = { logId: 'invalid' }
-  vi.mocked(api.get).mockImplementation(async (url: string) => {
-    if (url.startsWith('/api/logs/api?')) return { entries }
-    if (url === '/api/logs/api/2') return { ...entries[1], error: '最新记录' }
-    if (url === '/api/logs/api/1') return { ...entries[0], ok: false, error: '切换记录' }
-    return {}
-  })
-  const wrapper = mount(DiagnosticsPage)
-  try {
-    await flushPromises()
-    expect(wrapper.findComponent(NSwitch).props('value')).toBe(true)
-    expect(api.get).toHaveBeenCalledWith('/api/logs/api/2')
+it('跟随最新仅在页面激活时轮询，手动选中后停止', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval','clearInterval'] })
+  const show = ref(true)
+  const wrapper = mount(defineComponent({
+    components: { UsagePage }, setup: () => ({ show }),
+    template: '<keep-alive><UsagePage v-if="show" /></keep-alive>',
+  }), { global: { plugins: [createPinia()] } })
+  await flushPromises()
+  await wrapper.get('.inspect-tools input').setValue(true)
+  get.mockClear()
+  await vi.advanceTimersByTimeAsync(2500)
+  expect(get).toHaveBeenCalledTimes(1)
+  show.value = false
+  await flushPromises()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(get).toHaveBeenCalledTimes(1)
+  show.value = true
+  await flushPromises()
+  get.mockClear()
+  await vi.advanceTimersByTimeAsync(2500)
+  expect(get).toHaveBeenCalledTimes(1)
+  await wrapper.get('.timeline-event').trigger('click')
+  await flushPromises()
+  get.mockClear()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(get).not.toHaveBeenCalled()
+})
 
-    route.query.logId = '1'
-    await flushPromises()
-    expect(api.get).toHaveBeenCalledWith('/api/logs/api/1')
-    expect(wrapper.findComponent(NSwitch).props('value')).toBe(false)
-    expect(wrapper.get('.inspector').text()).toContain('切换记录')
-  } finally {
-    wrapper.unmount()
-  }
+
+it('清空时废弃仍在传输的查询，旧时间线不得重新出现', async () => {
+  const page = await open()
+  const click = async (name: string) => page.findAll('button').find(b => b.text() === name)!.trigger('click')
+  let finish!: (value: unknown) => void
+  get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await click('刷新')
+  await flushPromises()
+  const signal = get.mock.lastCall![1]
+  await click('清空详情')
+  del.mockResolvedValueOnce({})
+  get.mockResolvedValueOnce({ ...data, total: 0, requests: [], timeline: [] })
+  await click('确认清空')
+  await flushPromises()
+  finish(data)
+  await flushPromises()
+  expect(signal?.aborted).toBe(true)
+  expect(page.find('.timeline-event').exists()).toBe(false)
+  expect(page.find('tbody').exists()).toBe(false)
+  expect(page.get('.overview').text()).toContain('24')
 })

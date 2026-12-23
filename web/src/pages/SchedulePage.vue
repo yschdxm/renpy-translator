@@ -13,6 +13,7 @@ import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import PageHeader from '../components/PageHeader.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import { useProjectsStore } from '../stores/projects'
 import { useJobsStore } from '../stores/jobs'
@@ -324,21 +325,24 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
 <template>
   <page-shell>
     <template #head>
-      <page-header :title="tr('定时任务')" help-section="15">
+      <page-toolbar>
+        <template #title>
+          <page-header :title="tr('定时任务')" help-section="15" />
+        </template>
         <template #actions>
           <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)"
                     @click="openCreate">{{ tr('新建定时任务') }}</n-button>
           <n-button size="small" quaternary :loading="listLoading" :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" @click="load()" />
+                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="load()" />
         </template>
-      </page-header>
+      </page-toolbar>
     </template>
 
     <n-text depth="3" class="page-hint">
       {{ tr('到点为目标项目独立执行（不依赖当前打开的页面）；错过时间点/窗口不补跑， 时间段结束会取消进行中的任务（当前批次收尾）。') }}
     </n-text>
 
-    <n-data-table :columns="columns" :data="tasks" size="small"
+    <n-data-table :columns="columns" :data="tasks" size="small" :scroll-x="1060"
                   :row-key="(r: SchedTask) => r.id">
       <template #empty><n-empty :description="tr('还没有定时任务')" /></template>
     </n-data-table>

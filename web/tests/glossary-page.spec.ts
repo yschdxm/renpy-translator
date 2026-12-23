@@ -30,7 +30,7 @@ it.each(['成功', '失败'])('搜索后忽略首屏迟到的%s响应', async mo
   vi.mocked(api.get).mockReturnValueOnce(first).mockResolvedValueOnce(result('Harbor'))
   const wrapper = mount(() => h(NConfigProvider, null, () => h(GlossaryPage)))
   try {
-    const input = wrapper.get('.list-search input')
+    const input = wrapper.get('.page-shell__head .page-toolbar + .page-filters .list-search input')
     await input.setValue('Harbor')
     await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()

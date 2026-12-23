@@ -80,8 +80,6 @@ const isIdentical = computed(() => result.value.added === 0 && result.value.remo
   border: 1px solid var(--rt-border);
   border-radius: var(--rt-radius-md);
   background: var(--rt-surface0);
-  max-height: 260px;
-  overflow: auto;
 }
 .prompt-diff__line { display: flex; gap: var(--rt-space-2); padding: 1px var(--rt-space-2); }
 .prompt-diff__line.is-add { background: var(--rt-successBg); color: var(--rt-success); }

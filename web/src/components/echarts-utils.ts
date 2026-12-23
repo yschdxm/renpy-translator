@@ -7,8 +7,18 @@ import { GT } from './graph-theme'
  *  HiDPI/resize 管线，不需要额外 hack）。dispose 时自动断开观察器 */
 export function makeChart(el: HTMLElement): echarts.ECharts {
   const chart = echarts.init(el, undefined, { renderer: 'canvas' })
-  const ro = new ResizeObserver(() => {
-    if (!chart.isDisposed()) chart.resize()
+  let width = el.clientWidth
+  let height = el.clientHeight
+  const ro = new ResizeObserver(([entry]) => {
+    if (chart.isDisposed()) return
+    if (entry) {
+      const w = Math.round(entry.contentRect.width)
+      const h = Math.round(entry.contentRect.height)
+      if (!w || !h || (w === width && h === height)) return
+      width = w
+      height = h
+    }
+    chart.resize()
   })
   ro.observe(el)
   const dispose = chart.dispose.bind(chart)

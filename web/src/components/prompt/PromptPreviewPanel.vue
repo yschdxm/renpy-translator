@@ -85,7 +85,5 @@ const toolsJson = computed(() => {
   margin: 6px 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 180px;
-  overflow-y: auto;
 }
 </style>

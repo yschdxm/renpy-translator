@@ -389,14 +389,17 @@ describe('StoryGraphPage 剧情分支图', () => {
     expect(document.body.textContent).not.toContain('完整台词')
 
     // 关闭未决跳转开关
-    const unresolvedSwitch = wrapper.findAll('.n-switch')[0]
+    const head = wrapper.get('.page-shell__head')
+    expect(head.get('.page-toolbar__title h2').text()).toBe('剧情分支图')
+    expect(head.get('.page-toolbar__meta').text()).toContain('构建于')
+    const unresolvedSwitch = head.get('.page-toolbar + .page-filters .n-switch')
     await unresolvedSwitch.trigger('click')
     await flushPromises()
     expect(chart.option.series[0].data.map((n: any) => n.id)).not.toContain('__unresolved__')
 
     // 增量更新按钮触发 incremental: true
     vi.mocked(api.post).mockResolvedValueOnce({ job_id: 'inc-job' })
-    const incBtn = wrapper.findAll('button').find((b) => b.text().includes('增量更新'))
+    const incBtn = head.get('.page-toolbar__actions').findAll('button').find((b) => b.text().includes('增量更新'))
     await incBtn!.trigger('click')
     await flushPromises()
     expect(api.post).toHaveBeenCalledWith('/api/current/graph/story/build', {

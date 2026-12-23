@@ -89,14 +89,13 @@ it('语言目录加载失败可重试，保存失败保留两项草稿，重试�
   ui.vm.$emit('update:value', 'de')
   target.vm.$emit('update:value', 'ja')
   vi.mocked(api.put).mockRejectedValueOnce(new Error('save failed')).mockResolvedValueOnce({})
-  await click('保存偏好')
-  expect(toastError).toHaveBeenCalled()
+  await vi.waitFor(() => expect(toastError).toHaveBeenCalled())
   expect(wrapper.emitted('done')).toBeUndefined()
   expect(uiLocale.value).toBe('ja')
   expect(ui.props('value')).toBe('de')
   expect(target.props('value')).toBe('ja')
   expect(setup.values.ui_locale).toBe('system')
-  await click('保存偏好')
+  await click('重试保存')
   expect(api.put).toHaveBeenLastCalledWith('/api/preferences', {
     ...setup.values, ui_locale: 'de', default_target: 'ja',
   })
@@ -104,6 +103,29 @@ it('语言目录加载失败可重试，保存失败保留两项草稿，重试�
   expect(uiLocale.value).toBe('de')
   expect(defaultTarget.value).toBe('ja')
   wrapper.unmount()
+})
+
+it('语言切换返回期间编辑风格，切换后保留输入并按新语言保存最后草稿', async () => {
+  let finish!: () => void
+  vi.mocked(api.put).mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    .mockResolvedValueOnce({})
+  const { wrapper, select } = form()
+  try {
+    await flushPromises()
+    const style = wrapper.get('textarea')
+    select('软件语言').vm.$emit('update:value', 'de')
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(1))
+    await style.setValue('切换时继续输入')
+    expect(uiLocale.value).toBe('ja')
+    finish()
+    await vi.waitFor(() => expect(uiLocale.value).toBe('de'))
+    expect(wrapper.get('textarea').element).toBe(style.element)
+    expect(style.element.value).toBe('切换时继续输入')
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledTimes(2))
+    expect(api.put).toHaveBeenLastCalledWith('/api/preferences', expect.objectContaining({
+      ui_locale: 'de', style: '切换时继续输入',
+    }))
+  } finally { wrapper.unmount() }
 })
 
 function button(text: string) {

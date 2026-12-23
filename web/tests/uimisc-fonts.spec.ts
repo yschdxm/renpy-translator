@@ -123,7 +123,8 @@ describe('FontsPage', () => {
       await flushPromises()
       const input = wrapper.get('input[type="file"]')
       const clickSpy = vi.spyOn(input.element as HTMLInputElement, 'click')
-      await wrapper.findAll('button').find(b => b.text().includes('添加字体'))!.trigger('click')
+      const actions = wrapper.get('.page-shell__head .page-toolbar__actions')
+      await actions.findAll('button').find(b => b.text().includes('添加字体'))!.trigger('click')
       expect(clickSpy).toHaveBeenCalledTimes(1)
 
       const bad = new File(['bad'], 'bad.ttf', { type: 'font/ttf' })

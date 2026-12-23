@@ -149,12 +149,10 @@ usePageScroll(load)
           <n-button v-if="info" size="small" :render-icon="renderIcon(FolderOpenOutline)" @click="revealExports">
             {{ tr('打开导出目录') }}
           </n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" @click="load" />
-        </template>
-        <template #meta>
-          <n-checkbox v-if="info && info.has_shell" v-model:checked="withShell">
+          <n-checkbox v-if="info?.has_shell" v-model:checked="withShell">
             {{ tr('带 macOS 应用壳（解压后可双击运行）') }}
           </n-checkbox>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
         </template>
       </page-toolbar>
     </template>

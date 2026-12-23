@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import EventTimeline from '../components/EventTimeline.vue'
+import RequestInspector from '../components/RequestInspector.vue'
+import { api } from '../api/client'
+import { taskLabel } from '../lib/taskLabel'
 import { NButton, NIcon, NModal, NSpin } from 'naive-ui'
 import {
   CashOutline, LayersOutline, PieChartOutline, PulseOutline, RefreshOutline, PricetagsOutline,
@@ -18,7 +23,7 @@ import { costs, formatNumber, percent, type UsageGroup } from '../lib/usage'
 
 const {
   report, filters, page, count, groups, projects, options, tab, sort, order, loading, error,
-  valid, range, setBucket, pickTime, pickGroup, reset, sortBy, refresh, history,
+  valid, range, shownRange, switchBucket, pickTime, pickGroup, reset, sortBy, refresh, reloadAfterWrite, history,
 } = useUsageReport()
 const summary = computed(() => report.value?.summary)
 const tabs = { requests: '请求日志', provider: '供应商', model: '模型', project: '项目' }
@@ -27,6 +32,20 @@ const choices = computed(() => ({
   project: options.value.projects, provider: options.value.providers,
   model: options.value.models, task: options.value.tasks,
 }))
+function labelFor(key: string, value: string) {
+  if (key === 'task') return value ? taskLabel(value) : ''
+  if (key === 'project') {
+    const label = projects.get(value) || value
+    if (value === 'legacy' || value === 'none' || label === '非项目请求' || label === '历史未知项目') return tr(label)
+    return label
+  }
+  return value
+}
+function groupLabel(row: UsageGroup) {
+  if (tab.value === 'project' && ['none', 'legacy'].includes(row.key)) return tr(row.label)
+  if (!row.key && row.label === '未知配置') return tr('未知配置')
+  return row.label
+}
 const status = ref('')
 const code = computed({
   get: () => status.value === 'http' || /^\d/.test(filters.status) ? 'http' : filters.status,
@@ -64,6 +83,66 @@ const groupRows = computed(() => groups.value.flatMap(group => {
   return rows
 }))
 const requestMode = computed(() => tab.value === 'requests')
+const route = useRoute()
+const selected = ref<number>()
+const detail = ref<HTMLElement>()
+const following = ref(false)
+const clearing = ref(false)
+const confirmClear = ref(false)
+const clearFailed = ref(false)
+const events = computed(() => (report.value?.timeline ?? report.value?.requests ?? []).flatMap(row =>
+  row.id == null ? [] : [{ ...row, id: row.id, label: taskLabel(row.task) + ' · ' + row.model }]))
+async function inspect(raw: unknown) {
+  const id = Number(Array.isArray(raw) ? raw[0] : raw)
+  if (!Number.isSafeInteger(id) || id <= 0) return
+  following.value = false
+  tab.value = 'requests'
+  selected.value = id
+  await nextTick()
+  detail.value?.scrollIntoView?.({ block: 'nearest' })
+}
+watch(() => route.path === '/usage' && route.query.logId, raw => {
+  if (raw) void inspect(raw)
+}, { immediate: true })
+watch([filters, tab], () => {
+  selected.value = undefined
+  confirmClear.value = false
+}, { flush: 'sync' })
+
+const active = ref(true)
+onActivated(() => { active.value = true })
+onDeactivated(() => { active.value = false })
+onUnmounted(() => { active.value = false })
+watch([following, active, requestMode], ([follow, visible, requests], _, cleanup) => {
+  if (!follow || !visible || !requests) return
+  page.value = 1
+  sort.value = 'time'
+  order.value = 'desc'
+  const timer = setInterval(() => {
+    if (!document.hidden && !loading.value && !clearing.value) void refresh()
+  }, 2500)
+  cleanup(() => clearInterval(timer))
+})
+watch([page, sort, order], () => {
+  if (page.value !== 1 || sort.value !== 'time' || order.value !== 'desc') following.value = false
+})
+async function clearDetails() {
+  if (clearing.value) return
+  clearing.value = true
+  clearFailed.value = false
+  try {
+    await api.del('/api/logs/api')
+    selected.value = undefined
+    confirmClear.value = false
+    if (report.value) report.value = { ...report.value, requests: [], timeline: [], total: 0 }
+    page.value = 1
+    await reloadAfterWrite()
+  } catch {
+    clearFailed.value = true
+  } finally {
+    clearing.value = false
+  }
+}
 const ledger = ref<HTMLElement>()
 watch([report, page], () => {
   if (report.value && (history.value.length || page.value > 1)) {
@@ -77,29 +156,28 @@ watch([report, page], () => {
     <template #head>
       <page-toolbar>
         <template #title><page-header :title="tr('用量统计')" help-section="19" /></template>
-        <template #meta>
+        <template #actions>
           <n-button size="small" :loading="loading" :render-icon="renderIcon(RefreshOutline)" @click="refresh">{{ tr('刷新') }}</n-button>
           <n-button size="small" type="primary" :render-icon="renderIcon(PricetagsOutline)"
                     @click="confirmDiscard = false; pricesOpen = true">{{ tr('配置价格') }}</n-button>
         </template>
       </page-toolbar>
-      <div class="filters">
+      <div class="page-filters filters">
         <select v-model.number="filters.days" :aria-label="tr('统计范围')" @change="range(filters.days)">
           <option :value="1">{{ tr('今天') }}</option><option :value="-1">{{ tr('昨天') }}</option>
-          <option :value="7">{{ tr('近 7 天') }}</option><option :value="30">{{ tr('近 30 天') }}</option><option :value="0">{{ tr('自定义') }}</option>
+          <option :value="7">{{ tr('近 7 天') }}</option><option :value="30">{{ tr('近 30 天') }}</option><option :value="365">{{ tr('近一年') }}</option>
+          <option :value="1825">{{ tr('近五年') }}</option><option :value="0">{{ tr('自定义') }}</option>
         </select>
-        <template v-if="!filters.days">
-          <input v-model="filters.start" type="date" :aria-label="tr('开始日期')" @change="setBucket" />
-          <span>{{ tr('至') }}</span>
-          <input v-model="filters.end" type="date" :aria-label="tr('结束日期')" @change="setBucket" />
-        </template>
+        <input v-model="filters.start" type="date" :aria-label="tr('开始日期')" @change="range(0)" />
+        <span>{{ tr('至') }}</span>
+        <input v-model="filters.end" type="date" :aria-label="tr('结束日期')" @change="range(0)" />
         <select v-for="(label, key) in dimensions" :key="key" v-model="filters[key]" :aria-label="tr(label)"
-                :title="filters[key]" @change="key === 'provider' && (filters.config = '')">
+                :title="labelFor(key, filters[key])" @change="key === 'provider' && (filters.config = '')">
           <option value="">{{ tr('全部') }} {{ tr(label) }}</option>
           <option v-if="filters[key] && !choices[key].includes(filters[key])" :value="filters[key]">
-            {{ key === 'project' ? projects.get(filters.project) || filters.project : filters[key] }}
+            {{ labelFor(key, filters[key]) }}
           </option>
-          <option v-for="item in choices[key]" :key="item" :value="item">{{ item }}</option>
+          <option v-for="item in choices[key]" :key="item" :value="item">{{ labelFor(key, item) }}</option>
         </select>
         <n-button v-if="filters.hour" size="small" secondary type="primary" @click="filters.hour = ''">
           {{ filters.hour }}:00 ×
@@ -150,8 +228,29 @@ watch([report, page], () => {
           <span v-if="report.missing_hours">{{ report.missing_hours }} {{ tr('次历史请求仅有日汇总，未绘入小时趋势。') }}</span>
         </div>
       </template>
-      <usage-trend v-show="!!summary?.count" v-model:bucket="filters.bucket" :start="filters.start"
-                   :end="filters.end" :series="report?.series || []" @pick="pickTime" />
+      <usage-trend v-show="!!summary?.count" :bucket="shownRange.bucket" :start="shownRange.start" @update:bucket="switchBucket"
+                   :end="shownRange.end" :series="report?.series || []" @pick="pickTime" />
+      <section v-if="requestMode" class="inspect-tools">
+        <div class="tools">
+          <span class="rt-t2 rt-fs12">{{ tr('AI 调用始终记录在本地，详情包含游戏文本，请谨慎分享。') }}</span>
+          <label><input v-model="following" type="checkbox" /> {{ tr('跟随最新') }}</label>
+          <n-button size="small" :disabled="!events.length || clearing" @click="confirmClear = true; clearFailed = false">
+            {{ tr('清空详情') }}
+          </n-button>
+        </div>
+        <div v-if="report?.warning" role="alert" class="rt-error">{{ tr('调用记录保存失败 · ') + report.warning }}</div>
+        <div v-if="confirmClear" class="tools" role="alert">
+          <strong>{{ tr('清空本地 AI 调用详情？') }}</strong>
+          {{ tr('请求与响应详情无法恢复。每日用量会保留，新请求仍会记录。') }}
+          <span v-if="clearFailed" class="rt-error">{{ tr('清空失败') }}</span>
+          <n-button size="small" :disabled="clearing" @click="confirmClear = false">{{ tr('取消') }}</n-button>
+          <n-button size="small" type="error" :loading="clearing" @click="clearDetails">{{ tr('确认清空') }}</n-button>
+        </div>
+        <event-timeline v-if="events.length" :events="events" :selected="selected" @select="inspect" />
+        <div v-if="selected" ref="detail">
+          <request-inspector :id="selected" @close="selected = undefined" />
+        </div>
+      </section>
       <div ref="ledger" class="ledger">
         <div class="tools">
           <div class="tabs">
@@ -167,7 +266,7 @@ watch([report, page], () => {
         </div>
         <keep-alive>
           <usage-requests v-if="requestMode" :rows="report?.requests || []"
-                          :sort="sort" :order="order" @sort="sortBy" />
+                          :active="selected" :sort="sort" :order="order" @sort="sortBy" @select="inspect" />
         </keep-alive>
         <div v-if="!requestMode && groups.length" class="usage-scroll">
           <table :aria-label="tr(tabs[tab]) + tr('汇总')">
@@ -178,14 +277,14 @@ watch([report, page], () => {
             <tbody>
               <tr v-for="{ row, parent } in groupRows" :key="JSON.stringify([parent?.key, row.key])"
                   :class="{ child: parent, drillable: row.key }" @click="drillGroup({ row, parent })">
-                <td :title="row.label">
+                <td :title="groupLabel(row)">
                   <button v-if="row.configs?.length" type="button" :aria-expanded="expanded.has(row.key)"
                           :aria-label="tr('配置 · ') + row.label" @click.stop="toggle(row.key)">
                     {{ expanded.has(row.key) ? '▾' : '▸' }}
                   </button>
                   <button v-if="row.key" class="rt-primary" type="button"
-                          @click.stop="drillGroup({ row, parent })">{{ row.label }}</button>
-                  <template v-else>{{ row.label }}</template>
+                          @click.stop="drillGroup({ row, parent })">{{ groupLabel(row) }}</button>
+                  <template v-else>{{ groupLabel(row) }}</template>
                 </td>
                 <td>{{ formatNumber(row.count) }}</td><td>{{ formatNumber(row.failed) }}</td>
                 <td><div v-for="amount in costs(row)" :key="amount">{{ amount }}</div></td>
@@ -214,7 +313,7 @@ watch([report, page], () => {
     </template>
     <n-modal :show="pricesOpen" :mask-closable="false" preset="card" :title="tr('用量计价')"
              style="width: min(650px, 96vw)" @update:show="closePrices">
-      <div v-show="!confirmDiscard" class="modal-scroll"><usage-prices ref="prices" /></div>
+      <div v-show="!confirmDiscard" class="modal-scroll"><usage-prices ref="prices" @repriced="reloadAfterWrite" /></div>
       <div v-if="confirmDiscard" class="footer" role="alert">
         {{ tr('放弃未保存的价格修改？') }}
         <n-button @click="confirmDiscard = false">{{ tr('继续编辑') }}</n-button>
@@ -227,7 +326,9 @@ watch([report, page], () => {
 <style scoped>
 .usage { container: usage / inline-size; font-variant-numeric: tabular-nums; }
 .filters, .tools, .footer { display: flex; align-items: center; flex-wrap: wrap; gap: var(--rt-space-2); }
-.filters { margin-top: var(--rt-space-3); }
+.inspect-tools { display: grid; gap: var(--rt-space-2); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.inspect-tools .tools > span:first-child { margin-inline-end: auto; }
+.inspect-tools label { display: inline-flex; gap: 4px; align-items: center; }
 .usage :deep(select), .usage input:not([type=checkbox]) {
   height: 28px;
   padding: 0 var(--rt-space-2);
@@ -241,7 +342,7 @@ watch([report, page], () => {
 .usage :deep(select) { cursor: pointer; min-width: 96px; max-width: 180px; }
 .filters select:not(:first-child) { flex: 1 1 112px; }
 .usage :deep(select:hover) { border-color: var(--rt-primary); }
-.tools input { width: 72px; }
+.ledger .tools input { width: 72px; }
 .content { display: grid; gap: var(--rt-space-3); grid-template-columns: minmax(0, 1fr); }
 .overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--rt-space-3); }
 .overview section, .trend, .ledger {

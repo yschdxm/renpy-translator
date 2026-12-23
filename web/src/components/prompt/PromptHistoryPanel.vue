@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { tr } from '../../i18n'
 /** 历史版本列表：仅恢复到草稿，由用户明确点击保存才生效 */
-import { NAlert, NButton, NEmpty, NSpin, NTag, NText } from 'naive-ui'
+import { NAlert, NButton, NEmpty, NSpin, NText } from 'naive-ui'
 import type { PromptHistoryItem, PromptScope } from './promptUtils'
 
 defineProps<{
@@ -43,7 +43,6 @@ function formatExcerpt(text: string): string {
         <div v-for="(item, idx) in items" :key="`${item.version}-${item.saved_at}-${idx}`"
              class="prompt-history__item">
           <div class="prompt-history__meta">
-            <n-tag size="tiny" type="info">v{{ item.version }}</n-tag>
             <n-text depth="3" class="rt-fs12">{{ item.saved_at }}</n-text>
             <n-button size="tiny" :disabled="readonly" @click="emit('restore', item)">
               {{ tr('恢复到草稿') }}
@@ -62,7 +61,7 @@ function formatExcerpt(text: string): string {
 <style scoped>
 .prompt-history { display: flex; flex-direction: column; gap: var(--rt-space-2); }
 .prompt-history__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--rt-space-2); }
-.prompt-history__list { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; }
+.prompt-history__list { display: flex; flex-direction: column; gap: 6px; }
 .prompt-history__item {
   padding: var(--rt-space-2);
   border: 1px solid var(--rt-border);

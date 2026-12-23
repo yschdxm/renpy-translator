@@ -113,7 +113,24 @@ body {
   overflow-wrap: anywhere;
 }
 
-.rt-filters { margin-block-end: var(--rt-space-3); }
+/* 页级筛选位于 PageToolbar 下方，随可用宽度换行。 */
+.page-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--rt-space-2) var(--rt-space-3);
+  margin-block-start: var(--rt-space-3);
+  min-inline-size: 0;
+}
+.page-filters > *,
+.page-toolbar__actions > *,
+.page-toolbar__meta > * {
+  max-inline-size: 100%;
+}
+.page-filters > .n-radio-group {
+  display: flex;
+  flex-wrap: wrap;
+}
 
 /* 用户输入和代码保留自己的双向文本顺序。 */
 :root[dir="rtl"] :is(code, pre, .rt-mono, .rt-path-text, input[type="number"], input[type="date"]) {

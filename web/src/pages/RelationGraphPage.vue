@@ -8,7 +8,7 @@ import PersistentConfirm from '../components/PersistentConfirm.vue'
  *  zoom 手动补偿） */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  NButton, NCard, NDrawer, NDrawerContent, NEmpty, NForm, NFormItem,
+  NButton, NDrawer, NDrawerContent, NEmpty, NForm, NFormItem,
   NInput, NModal, NPagination, NSelect, NSpace, NSpin,
   NSwitch, NTag,
   NText, useMessage,
@@ -22,7 +22,8 @@ import {
   CATEGORY_META, FACTION_PALETTE, GT,
 } from '../components/graph-theme'
 import { MiniMap, makeChart } from '../components/echarts-utils'
-import PageHelp from '../components/PageHelp.vue'
+import PageHeader from '../components/PageHeader.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import { useJobsStore } from '../stores/jobs'
 import { useThemeStore } from '../theme/theme'
@@ -999,32 +1000,13 @@ async function saveAdd() {
 </script>
 
 <template>
-  <page-shell :padded="false">
+  <page-shell>
     <template #head>
-      <n-card size="small" class="graph-toolbar">
-      <n-space align="center" justify="space-between" style="width: 100%">
-        <n-space align="center">
-          <n-text strong style="font-size: 15px">{{ tr('人物关系图谱') }}</n-text>
-          <n-tag size="small" type="warning">{{ tr('实验功能') }}</n-tag>
-          <n-text v-if="data" depth="3" class="rt-fs12">
-            {{ visibleRelations.length }} / {{ data.relations.length }} {{ tr('条关系') }}
-          </n-text>
-          <n-space :size="4">
-            <span v-for="(m, cat) in CATEGORY_META" :key="cat"
-                  class="legend-chip">
-              <span class="dot" :style="{ background: m.color }" />{{ m.label }}
-            </span>
-          </n-space>
-        </n-space>
-        <n-space>
-          <n-switch v-model:value="showCooccur" size="small">
-            <template #checked>{{ tr('共同出场') }}</template>
-            <template #unchecked>{{ tr('共同出场') }}</template>
-          </n-switch>
-          <n-space size="small" align="center">
-            <n-switch v-model:value="engineRender" size="small" />
-            <n-text depth="3" class="rt-fs12">{{ tr('引擎渲染（实验）') }}</n-text>
-          </n-space>
+      <page-toolbar>
+        <template #title>
+          <page-header :title="tr('人物关系图谱')" help-section="10" />
+        </template>
+        <template #actions>
           <n-button size="small" :render-icon="renderIcon(AddOutline)"
                     :disabled="!data?.characters.length" @click="addOpen = true">
             {{ tr('添加关系') }}
@@ -1037,19 +1019,34 @@ async function saveAdd() {
             </template>
             {{ tr('AI 重算会替换自动生成的关系（人工添加的保留），继续？') }}
           </PersistentConfirm>
-          <page-help :section="'10'" />
+        </template>
+        <template #meta>
+          <n-tag size="small" type="warning">{{ tr('实验功能') }}</n-tag>
+          <span v-if="data">{{ visibleRelations.length }} / {{ data.relations.length }} {{ tr('条关系') }}</span>
+          <span v-for="(m, cat) in CATEGORY_META" :key="cat" class="legend-chip">
+            <span class="dot" :style="{ background: m.color }" />{{ m.label }}
+          </span>
+        </template>
+      </page-toolbar>
+      <div class="page-filters">
+        <n-switch v-model:value="showCooccur" size="small" :aria-label="tr('共同出场')">
+          <template #checked>{{ tr('共同出场') }}</template>
+          <template #unchecked>{{ tr('共同出场') }}</template>
+        </n-switch>
+        <n-space size="small" align="center">
+          <n-switch v-model:value="engineRender" size="small" :aria-label="tr('引擎渲染（实验）')" />
+          <n-text depth="3" class="rt-fs12">{{ tr('引擎渲染（实验）') }}</n-text>
         </n-space>
-      </n-space>
-      <n-space v-if="factions.length" :size="6" style="margin-top: 8px">
-        <n-text depth="3" class="rt-fs12">{{ tr('阵营：') }}</n-text>
-        <n-tag v-for="[f, n] in factions" :key="f" size="small"
-               :color="{ borderColor: factionColor(f) }"
-               :checked="factionFilter === f" checkable
-               @click="highlightFaction(f)">
-          {{ f }}（{{ n }}）
-        </n-tag>
-      </n-space>
-      </n-card>
+        <template v-if="factions.length">
+          <n-text depth="3" class="rt-fs12">{{ tr('阵营：') }}</n-text>
+          <n-tag v-for="[f, n] in factions" :key="f" size="small"
+                 :color="{ borderColor: factionColor(f) }"
+                 :checked="factionFilter === f" checkable
+                 @click="highlightFaction(f)">
+            <span class="faction-name rt-truncate" :title="f">{{ f }}</span>（{{ n }}）
+          </n-tag>
+        </template>
+      </div>
     </template>
 
     <div class="page">
@@ -1244,13 +1241,11 @@ async function saveAdd() {
 </template>
 
 <style scoped>
-.graph-toolbar { margin: var(--rt-space-4) var(--rt-space-4) 0; }
 .page {
   display: flex;
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  padding: 0 var(--rt-space-4) var(--rt-space-4);
 }
 .body { flex: 1; min-height: 0; display: flex; position: relative; }
 .empty-wrap {
@@ -1259,18 +1254,23 @@ async function saveAdd() {
   align-items: center;
   justify-content: center;
 }
-.flow { flex: 1; min-height: 0; border-radius: 8px; overflow: hidden; }
+.flow { flex: 1; min-height: 0; min-width: 0; border-radius: var(--rt-radius-md); overflow: hidden; }
 .minimap {
   position: absolute;
   right: 10px;
   bottom: 10px;
-  width: 200px;
-  height: 130px;
+  width: min(200px, 40%);
+  height: min(130px, 40%);
   border-radius: 6px;
   border: 1px solid var(--rt-border);
   background: var(--rt-surface2);
   overflow: hidden;
   z-index: 5;
+}
+.faction-name {
+  display: inline-block;
+  max-inline-size: min(18rem, 50vw);
+  vertical-align: middle;
 }
 .legend-chip {
   display: inline-flex;

@@ -107,7 +107,7 @@ describe('NamesPage', () => {
       await flushPromises()
       expect(wrapper.findAll('tbody tr')).toHaveLength(20)
       const header = () => wrapper.get('thead .n-checkbox')
-      const selected = () => wrapper.get('.page-toolbar__actions').text()
+      const selected = () => wrapper.get('.page-toolbar__meta').text()
       const selectMenu = async (key: string) => {
         wrapper.get('thead').getComponent(NDropdown).vm.$emit('select', key)
         await flushPromises()
@@ -129,7 +129,7 @@ describe('NamesPage', () => {
       expect(selected()).toContain('已选 52 人（跨页）')
       await header().trigger('click')
       expect(selected()).toContain('已选 39 人（跨页）')
-      wrapper.getComponent(NSelect).vm.$emit('update:value', 'unanalyzed')
+      wrapper.get('.page-shell__head .page-toolbar + .page-filters').getComponent(NSelect).vm.$emit('update:value', 'unanalyzed')
       await flushPromises()
       expect(selected()).not.toContain('已选')
       await selectMenu('filtered')

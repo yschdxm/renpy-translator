@@ -15,6 +15,7 @@ import { renderIcon } from '../components/icons'
 import FontPreview from '../components/FontPreview.vue'
 import { fontSampleFor, type FontTargetInfo } from '../composables/useFontFace'
 import PageHeader from '../components/PageHeader.vue'
+import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import {
   CHOICE_DEFAULT, CHOICE_KEEP, choiceOf, replacementsOf,
@@ -181,14 +182,17 @@ onActivated(() => {
 <template>
   <page-shell>
     <template #head>
-      <page-header :title="tr('字体配置')" help-section="18">
+      <page-toolbar>
+        <template #title>
+          <page-header :title="tr('字体配置')" help-section="18" />
+        </template>
         <template #actions>
           <n-button size="small" type="primary" :disabled="!dirty" :loading="saving"
                     @click="save">{{ tr('保存配置') }}</n-button>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" @click="refresh" />
+                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="refresh" />
         </template>
-      </page-header>
+      </page-toolbar>
     </template>
 
     <n-spin :show="loading">

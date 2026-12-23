@@ -1,11 +1,11 @@
 import { computed, nextTick, onBeforeUnmount, onDeactivated, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api/client'
-import { dateRange, type UsageReport, type GroupBy, type SortBy, type UsageGroup } from '../lib/usage'
+import { dateRange, type BucketUnit, type UsageReport, type GroupBy, type SortBy, type UsageGroup } from '../lib/usage'
 import { usePageScroll } from './usePageScroll'
 
 const defaults = () => ({
-  ...dateRange(1), days: 1, bucket: 'hour' as 'hour' | 'day', hour: '',
+  ...dateRange(1), days: 1, bucket: 'hour' as BucketUnit, hour: '',
   provider: '', model: '', project: '', task: '', status: '', config: '',
 })
 export const size = 20
@@ -17,6 +17,8 @@ export function useUsageReport() {
   const sort = ref<SortBy>('time')
   const order = ref<'asc' | 'desc'>('desc')
   const report = shallowRef<UsageReport>()
+  // 编辑中的筛选条件不能用于解释上一次成功返回的时间序列。
+  const shownRange = ref({ start: filters.start, end: filters.end, bucket: filters.bucket })
   const options = shallowRef<UsageReport['filters']>({ projects: [], providers: [], models: [], tasks: [] })
   const history = ref<ReturnType<typeof defaults>[]>([])
   const loading = ref(false)
@@ -36,7 +38,16 @@ export function useUsageReport() {
     setBucket()
   }
   function setBucket() {
-    filters.bucket = filters.start === filters.end ? 'hour' : 'day'
+    filters.bucket = filters.days === 1825 ? 'year' : filters.days === 365 ? 'month'
+      : filters.start === filters.end ? 'hour' : 'day'
+    filters.hour = ''
+  }
+  function switchBucket(unit: BucketUnit) {
+    if (filters.days && (unit === 'month' || unit === 'year')) {
+      range(unit === 'month' ? 365 : 1825)
+      return
+    }
+    filters.bucket = unit
     filters.hour = ''
   }
   function drill(patch: Partial<typeof filters>) {
@@ -46,6 +57,17 @@ export function useUsageReport() {
     page.value = 1
   }
   function pickTime(time: string) {
+    if (/^\d{4}$/.test(time)) {
+      drill({ days: 0, start: time + '-01-01', end: time + '-12-31', bucket: 'month', hour: '' })
+      return
+    }
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(time)) {
+      const start = time + '-01'
+      const last = new Date(start)
+      last.setUTCMonth(last.getUTCMonth() + 1, 0)
+      drill({ days: 0, start, end: last.toISOString().slice(0, 10), bucket: 'day', hour: '' })
+      return
+    }
     const date = time.slice(0, 10)
     drill({ days: 0, start: date, end: date, bucket: 'hour', hour: time.slice(11, 13) })
   }
@@ -96,7 +118,6 @@ export function useUsageReport() {
   })
   let controller: AbortController | undefined
   let pending: Promise<void> | undefined
-  let last = ''
   function stop() {
     controller?.abort()
     loading.value = false
@@ -104,21 +125,21 @@ export function useUsageReport() {
   async function load() {
     stop()
     error.value = ''
-    if (last !== url.value) report.value = undefined
     if (!valid.value) return
     controller = new AbortController()
     const { signal } = controller
     const query = url.value
+    const { start, end, bucket } = filters
     loading.value = true
     try {
       const result = await api.get<UsageReport>('/api/usage/report?' + query, signal)
       if (signal.aborted || query !== url.value) return
-      last = query
+      shownRange.value = { start, end, bucket: result.bucket ?? bucket }
       report.value = result
       options.value = result.filters
       if (page.value > 1 && offset.value >= (count.value || 0)) page.value = 1
     } catch (e) {
-      if (!signal.aborted) error.value = String(e)
+      if (!signal.aborted && query === url.value) error.value = String(e)
     } finally {
       if (!signal.aborted) loading.value = false
     }
@@ -132,9 +153,14 @@ export function useUsageReport() {
     if (url.value !== before || loading.value) return pending
     return load()
   }
+  function reloadAfterWrite() {
+    // 写入之前发起的查询不能在清空详情或覆盖价格之后重新发布旧快照。
+    stop()
+    return refresh()
+  }
   usePageScroll(refresh)
   onDeactivated(stop)
   onBeforeUnmount(stop)
   return { report, filters, page, count, groups, projects, options, tab, sort, order, loading, error, valid,
-    range, setBucket, pickTime, pickGroup, reset, sortBy, refresh, history }
+    range, setBucket, shownRange, switchBucket, pickTime, pickGroup, reset, sortBy, refresh, reloadAfterWrite, history }
 }

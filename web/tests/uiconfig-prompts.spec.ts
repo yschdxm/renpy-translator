@@ -121,6 +121,13 @@ function findEditorTextarea(wrapper: ReturnType<typeof mount>) {
   return wrapper.find('.prompts-editor textarea')
 }
 
+async function openPanel(wrapper: ReturnType<typeof mount>, label: string) {
+  const tab = wrapper.findAll('.n-tabs-tab').find(item => item.text() === label)
+  expect(tab, label).toBeDefined()
+  await tab!.trigger('click')
+  await flushPromises()
+}
+
 function findEditorInput(wrapper: ReturnType<typeof mount>) {
   return wrapper.find('.prompts-editor').findComponent(NInput)
 }
@@ -240,7 +247,9 @@ describe('PromptsPage 提示词工作台', () => {
   it('预览目标与模板语言独立，项目切换后丢弃仍在读取的复制结果', async () => {
     const data = {
       prompts: [{ ...promptFixtures[0], placeholders: [{ token: 'target_language', desc: '语言' }] },
-        ...['zh-Hans', 'ja', 'en'].map(code => ({ ...promptFixtures[0], id: 'target.' + code, name: code }))],
+        ...['zh-Hans', 'ja', 'en'].map(code => ({
+          ...promptFixtures[0], id: 'target.' + code, name: code === 'en' ? '英语 · English' : code,
+        }))],
       categories: ['翻译'], has_project: true,
     }
     vi.mocked(api.get).mockResolvedValue(data)
@@ -248,6 +257,9 @@ describe('PromptsPage 提示词工作台', () => {
     const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
     await flushPromises()
     const preview = wrapper.findAllComponents(NSelect).find(c => c.attributes('aria-label') === '仅切换预览语言')!
+    expect(wrapper.get('.page-toolbar__meta').text()).toContain('English')
+    expect(wrapper.get('.page-toolbar__meta').text()).not.toContain('英语 · English')
+    expect(preview.props('options')).toContainEqual({ label: 'English', value: 'en' })
     preview.vm.$emit('update:value', 'ja')
     await findButton(wrapper, '预览请求')!.trigger('click')
     expect(api.post).toHaveBeenCalledWith('/api/prompts/trans%2Fdialogue/preview',
@@ -288,6 +300,63 @@ describe('PromptsPage 提示词工作台', () => {
     wrapper.unmount()
   })
 
+  it('筛选与编辑分区，格式版本只在详情解释，切换辅助面板保留正文和选中模板', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      prompts: promptFixtures, categories: ['翻译', '审查', '其他'], has_project: true,
+    })
+    const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+
+    expect(wrapper.get('.prompts-sidebar').text()).not.toMatch(/v\d+/)
+    expect(wrapper.get('.prompts-head').text()).not.toContain('v2')
+    const search = wrapper.get('.page-shell__head .page-filters input')
+    await search.setValue('人名审查')
+    expect(wrapper.findAll('.prompts-item')).toHaveLength(1)
+    await openPanel(wrapper, '模板详情')
+    expect(wrapper.get('.prompts-tabs').text()).toContain('模板格式版本 v2')
+    expect(wrapper.get('.prompts-tabs').text()).toContain('导入')
+    expect(wrapper.get('.prompts-tabs').text()).toContain('审查缓存')
+    expect(wrapper.get('.prompts-tabs').text()).toContain('不代表修改次数')
+    await findItemByName(wrapper, '人名审查').trigger('click')
+    expect(wrapper.get('.prompts-tabs').text()).toContain('模板格式版本 v3')
+    expect(wrapper.get('.prompts-tabs').text()).toContain('核对人名一致性')
+    expect(wrapper.get('.prompts-tabs').text()).not.toContain('翻译角色对话')
+    await findButton(wrapper, '解锁高级编辑')!.trigger('click')
+    await findEditorTextarea(wrapper).setValue('默认协议草稿')
+    await openPanel(wrapper, '差异对照')
+    expect(wrapper.get('.prompt-diff').text()).toContain('默认协议草稿')
+    await openPanel(wrapper, '模板详情')
+    expect(findEditorInput(wrapper).props('value')).toBe('默认协议草稿')
+    expect(wrapper.get('.prompts-head').text()).toContain('未保存')
+    expect(api.put).not.toHaveBeenCalled()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('扩大编辑区保留草稿，预览请求自动恢复辅助面板并显示当前草稿的结果', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      prompts: promptFixtures, categories: ['翻译', '审查', '其他'], has_project: false,
+    })
+    const wrapper = mount(PromptsPage, { attachTo: document.body, global: { plugins: [pinia] } })
+    await flushPromises()
+    const editor = findEditorTextarea(wrapper)
+    await editor.setValue('离线样例 [[src]]')
+    await wrapper.get('button[aria-label="扩大编辑区"]').trigger('click')
+    expect(wrapper.get('.prompts-tabs').isVisible()).toBe(false)
+    await wrapper.get('button[aria-label="还原编辑区"]').trigger('click')
+    expect(wrapper.get('.prompts-tabs').isVisible()).toBe(true)
+    await wrapper.get('button[aria-label="扩大编辑区"]').trigger('click')
+    vi.mocked(api.post).mockResolvedValueOnce({
+      messages: [{ role: 'user', content: '离线样例 ABC' }], warnings: [],
+    })
+    await findButton(wrapper, '预览请求')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.prompt-preview__msg').isVisible()).toBe(true)
+    expect(wrapper.get('.prompt-preview__msg').text()).toContain('离线样例 ABC')
+    expect(findEditorTextarea(wrapper).element).toBe(editor.element)
+    expect(findEditorInput(wrapper).props('value')).toBe('离线样例 [[src]]')
+    expect(api.put).not.toHaveBeenCalled()
+  })
+
   it('按分类加载并选中首项，展示版本/影响范围/来源/标记/缓存说明，支持占位符与注释插入', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({
       prompts: promptFixtures,
@@ -301,6 +370,7 @@ describe('PromptsPage 提示词工作台', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('对话翻译')
+    await openPanel(wrapper, '模板详情')
     expect(wrapper.text()).toContain('v2')
     expect(wrapper.text()).toContain('影响对话批量翻译')
     expect(wrapper.text()).toContain('全局自定义')
@@ -314,6 +384,7 @@ describe('PromptsPage 提示词工作台', () => {
     expect(taEl.value).toBe('全局对话提示词 [[src]]')
 
     taEl.setSelectionRange(2, 2)
+    await openPanel(wrapper, '插入变量')
     await findButton(wrapper, '[[src]]')!.trigger('click')
     await flushPromises()
     expect(taEl.value).toContain('全局[[src]]对话提示词')
@@ -400,6 +471,7 @@ describe('PromptsPage 提示词工作台', () => {
     await findItemByName(wrapper, '人名审查').trigger('click')
     await flushPromises()
     expect(findEditorInput(wrapper).props('value')).toBe('默认人名提示词')
+    await openPanel(wrapper, '插入变量')
     expect(wrapper.text()).toContain('（无占位符）')
 
     vi.mocked(api.get).mockResolvedValueOnce({
@@ -571,6 +643,8 @@ describe('PromptsPage 提示词工作台', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('历史版本正文')
+    expect(wrapper.get('.prompt-history__meta').text()).toContain('2026-01-02 10:00')
+    expect(wrapper.get('.prompt-history__meta').text()).not.toContain('v2')
     expect(wrapper.text()).not.toContain('过期历史正文')
 
     await findButton(wrapper, '恢复到草稿')!.trigger('click')

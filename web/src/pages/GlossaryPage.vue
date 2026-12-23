@@ -255,24 +255,23 @@ watch(() => route.fullPath, () => {
           <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">{{ tr('新增术语') }}</n-button>
           <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
           <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" @click="load" />
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
         </template>
       </page-toolbar>
+      <div class="page-filters">
+        <n-select
+          v-model:value="query.source" size="small" style="width: 130px"
+          :options="[
+            { label: tr('全部'), value: '' },
+            { label: tr('术语候选'), value: 'candidate' },
+            { label: tr('AI 添加'), value: 'ai' },
+            { label: tr('手动添加'), value: 'manual' },
+          ]"
+        />
+        <list-search v-model:value="query.search" explicit :placeholder="tr('搜索原文/译文')"
+                     @submit="query.page = 0; load()" />
+      </div>
     </template>
-
-    <n-space align="center" class="rt-filters" wrap>
-      <n-select
-        v-model:value="query.source" size="small" style="width: 130px"
-        :options="[
-          { label: tr('全部'), value: '' },
-          { label: tr('术语候选'), value: 'candidate' },
-          { label: tr('AI 添加'), value: 'ai' },
-          { label: tr('手动添加'), value: 'manual' },
-        ]"
-      />
-      <list-search v-model:value="query.search" explicit :placeholder="tr('搜索原文/译文')"
-                   @submit="query.page = 0; load()" />
-    </n-space>
 
     <p v-if="query.source === 'candidate'" class="rt-t2">
       {{ tr('这里列出从“疑似新名”转入、尚未填写译文的词。点击译文即可编辑，保存后可在“全部”中查看，翻译时会作为术语参考。') }}
