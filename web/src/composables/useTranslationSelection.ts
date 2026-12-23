@@ -1,5 +1,5 @@
 import { tr } from '../i18n'
-import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
+import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, shallowRef } from 'vue'
 import { NButton, NCheckbox, NDropdown, useMessage } from 'naive-ui'
 import type { DataTableColumns, DropdownOption } from 'naive-ui'
 import { ChevronDownOutline } from '@vicons/ionicons5'
@@ -7,15 +7,18 @@ import { renderIcon } from '../components/icons'
 import { toastError, toastOk } from '../api/client'
 
 /** 翻页只改变可见范围。筛选、手选和离开页面都会使在途的全选请求失效。 */
-export function useTranslationSelection<Row extends { id: number }>(options: {
+export function useTranslationSelection<Row extends { id: number | string }>(options: {
   pageRows: () => Row[]
-  filteredIds: () => number[] | Promise<number[]>
+  filteredIds: () => Row['id'][] | Promise<Row['id'][]>
+  label?: (row: Row) => string
+  disabled?: () => boolean
   selectable?: (row: Row) => boolean
   escapeBlocked: () => boolean
   unit: '条' | '人'
 }) {
   const message = useMessage()
-  const selectedIds = ref<number[]>([])
+  const selectedIds = shallowRef<Row['id'][]>([])
+  const locked = () => options.disabled?.() ?? false
   const selected = computed(() => new Set(selectedIds.value))
   const selectable = options.selectable ?? (() => true)
   const pageIds = computed(() => options.pageRows().filter(selectable).map(row => row.id))
@@ -28,7 +31,8 @@ export function useTranslationSelection<Row extends { id: number }>(options: {
     return () => current === version
   }
 
-  function toggle(ids: number[], value: boolean) {
+  function toggle(ids: Row['id'][], value: boolean) {
+    if (locked()) return
     version++
     const next = new Set(selectedIds.value)
     for (const id of ids) {
@@ -56,12 +60,13 @@ export function useTranslationSelection<Row extends { id: number }>(options: {
   }
 
   const menu = computed<DropdownOption[]>(() => [
-    { key: 'page', label: checked.value ? tr('取消本页选择') : tr('本页全选'), disabled: !pageIds.value.length },
+    { key: 'page', label: checked.value ? tr('取消本页选择') : tr('本页全选'), disabled: locked() || !pageIds.value.length },
     { key: 'filtered', get label() { return tr('全选筛选结果') } },
     { key: 'divider', type: 'divider' },
     { key: 'clear', get label() { return tr('清除选择') } },
   ])
   function onSelect(key: string) {
+    if (locked()) return
     if (key === 'page') toggle(pageIds.value, !checked.value)
     else if (key === 'filtered') void selectFiltered()
     else if (key === 'clear') resetSelection()
@@ -71,18 +76,18 @@ export function useTranslationSelection<Row extends { id: number }>(options: {
     key: '_sel', width: 56, align: 'center',
     title: () => h('span', { style: 'display: inline-flex; align-items: center; gap: 2px' }, [
       h(NCheckbox, {
-        checked: checked.value, indeterminate: partial.value, disabled: !pageIds.value.length,
+        checked: checked.value, indeterminate: partial.value, disabled: locked() || !pageIds.value.length,
         'aria-label': checked.value ? tr('取消本页选择') : tr('本页全选'),
         'onUpdate:checked': (value: boolean) => toggle(pageIds.value, value),
       }),
-      h(NDropdown, { options: menu.value, onSelect }, () => h(NButton, {
+      h(NDropdown, { options: menu.value, disabled: locked(), onSelect }, () => h(NButton, {
         size: 'tiny', quaternary: true, style: 'padding: 0 2px',
         renderIcon: renderIcon(ChevronDownOutline), get title() { return tr('全选筛选结果 / 清除') },
       })),
     ]),
     render: row => h(NCheckbox, {
-      checked: selected.value.has(row.id), disabled: !selectable(row),
-      'aria-label': `${tr('选择第 ')}${row.id}${tr(' 项')}`,
+      checked: selected.value.has(row.id), disabled: locked() || !selectable(row),
+      'aria-label': options.label?.(row) ?? `${tr('选择第 ')}${row.id}${tr(' 项')}`,
       'onUpdate:checked': (value: boolean) => toggle([row.id], value),
     }),
   }

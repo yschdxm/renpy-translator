@@ -1,6 +1,10 @@
 """术语表 API：分页列表/新增/编辑/删除（编辑用 INSERT OR REPLACE 覆盖语义）"""
+from typing import Literal
+
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from db.glossary_repo import GlossarySelectionChanged, glossary_selection_id
 
 from ..deps import require_project
 from ..errors import ApiError
@@ -14,10 +18,55 @@ async def list_glossary(page: int = 0, size: int = 50, search: str = '',
                         source: str = '', sort_by: str = 'en_term',
                         sort_order: str = 'asc',
                         state: AppState = Depends(require_project)):
-    rows, total = await state.db_call(
-        state.db.get_glossary_page, page, size, search, source,
-        sort_by, sort_order)
-    return {'rows': rows, 'total': total}
+    project, db = state.current_project, state.db
+
+    def read():
+        rows, total = db.get_glossary_page(page, size, search, source, sort_by, sort_order)
+        return dict(project=project, total=total, rows=[dict(r, id=glossary_selection_id(r)) for r in rows])
+
+    return await state.db_call(read)
+
+
+@router.get('/selection')
+async def selection(search: str = '', source: str = '', state: AppState = Depends(require_project)) -> dict:
+    """全选沿用列表过滤规则，只返回选择标识，不把整张表发给前端。"""
+    project, db = state.current_project, state.db
+
+    def read():
+        rows, _ = db.get_glossary_page(0, -1, search, source)
+        return dict(project=project, ids=[glossary_selection_id(row) for row in rows])
+
+    return await state.db_call(read)
+
+
+class BatchIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    project: str = Field(min_length=1)
+    action: Literal['clear', 'delete']
+    ids: list[str] = Field(min_length=1, max_length=100000)
+
+    @field_validator('ids')
+    @classmethod
+    def distinct(cls, ids: list[str]) -> list[str]:
+        if len(ids) != len(set(ids)):
+            raise ValueError('不能重复选择同一术语')
+        return ids
+
+
+@router.post('/batch')
+async def batch(req: BatchIn, state: AppState = Depends(require_project)) -> dict:
+    """只修改指定项目的显式选区，等待项目锁后再次核对数据库实例。"""
+    db = state.db
+
+    def apply():
+        if db is not state.db or req.project != state.current_project:
+            raise GlossarySelectionChanged
+        return db.apply_glossary_selection(req.ids, req.action)
+
+    try:
+        return {'affected': await state.db_call(apply)}
+    except GlossarySelectionChanged as exc:
+        raise ApiError(409, 'SCOPE_CHANGED', '术语已变化，请刷新后重新选择。') from exc
 
 
 class AddTermIn(BaseModel):
@@ -51,7 +100,7 @@ async def update_term(en_term: str, req: UpdateTermIn,
         raise ApiError(404, 'NOT_FOUND', f'术语不存在: {en_term}')
     await state.db_call(
         state.db.add_glossary_term, en_term, req.cn_term, req.term_type,
-        existing['source'], True)
+        existing['source'], True, existing['source_lang'])
     return {'ok': True}
 
 

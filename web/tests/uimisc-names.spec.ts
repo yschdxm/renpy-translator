@@ -113,11 +113,19 @@ describe('NamesPage', () => {
       await flushPromises()
       expect(wrapper.find('.page-toolbar__meta').exists()).toBe(false)
       const summary = wrapper.get('.page-filters .name-summary')
-      const count = wrapper.get('.page-toolbar__actions .selection-count[aria-live=polite]')
-      expect(count.element.nextElementSibling?.tagName).toBe('BUTTON')
+      const announce = wrapper.get('.page-toolbar__actions .selection-announcement[role=status][aria-live=polite]')
       const stack = wrapper.get('.page-toolbar__actions .toolbar-actions-stack')
       const [selectedGroup, defaultGroup] = stack.findAll('.toolbar-actions-group')
+      const count = selectedGroup.get('.batch-primary .selection-count')
+      expect(count.element.nextElementSibling?.tagName).toBe('BUTTON')
+      expect(count.attributes('aria-hidden')).toBe('true')
+      // 默认态主操作与导出同处一个操作组，避免隐藏选区组撑开间距
+      expect(defaultGroup.findAll('button').map(b => b.text()).slice(0, 4))
+        .toEqual(locale === 'en' ? ['Translate and analyze all', 'Export', 'Import', 'Review name links']
+          : ['全部翻译+分析', '导出', '导入', '人名关联审查'])
+      expect(selectedGroup.find('.batch-primary button').exists()).toBe(true)
 
+      expect(announce.text()).toBe('')
       expect(count.text()).toBe('')
       expect(summary.text()).toContain('2')
       expect(summary.attributes('title')).toBe(summary.text().trim())
@@ -131,6 +139,7 @@ describe('NamesPage', () => {
 
       expect(wrapper.find('.page-toolbar__meta').exists()).toBe(false)
       expect(wrapper.get('.selection-count').element).toBe(count.element)
+      expect(announce.text()).toBe(selectedText)
       expect(count.text()).toBe(selectedText)
       expect(wrapper.get('.page-filters .name-summary').element).toBe(summary.element)
       expect(summary.text()).toContain('2')
@@ -142,6 +151,7 @@ describe('NamesPage', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
       await nextTick()
 
+      expect(announce.text()).toBe('')
       expect(count.text()).toBe('')
       expect(summary.text()).toContain('2')
       expect(selectedGroup.attributes('aria-hidden')).toBe('true')
@@ -436,7 +446,7 @@ describe('NamesPage', () => {
       expect(toastOk).toHaveBeenCalledWith(mockMessage, 'Mia → 米雅（已分析）')
 
       // 行内菜单查看画像
-      const dropdowns = wrapper.findAllComponents({ name: 'Dropdown' })
+      const dropdowns = wrapper.get('.toolbar-actions-group:not([inert])').findAllComponents(NDropdown)
       wrapper.get('tbody').getComponent(NDropdown).vm.$emit('select', 'view')
       await flushPromises()
       expect(document.body.textContent).toContain('Mia - 人物特征')
@@ -503,7 +513,7 @@ describe('NamesPage', () => {
       await flushPromises()
 
       // 批量菜单：全部翻译+分析
-      const dropdowns = wrapper.findAllComponents({ name: 'Dropdown' })
+      const dropdowns = wrapper.get('.toolbar-actions-group:not([inert])').findAllComponents(NDropdown)
       dropdowns[0].vm.$emit('select', 'both')
       await flushPromises()
       expect(mockRunJob).toHaveBeenCalled()
@@ -613,10 +623,25 @@ describe('NamesPage', () => {
     try {
       await flushPromises()
       expect(toastError).toHaveBeenCalledTimes(1)
-      const dropdowns = wrapper.findAllComponents({ name: 'Dropdown' })
+      const dropdowns = wrapper.get('.toolbar-actions-group:not([inert])').findAllComponents(NDropdown)
       dropdowns[1].vm.$emit('select', 'importFrom')
       await flushPromises()
       expect(document.body.textContent).toContain('从其他项目导入译文')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+  it('表格操作列固定在右侧且紧凑 scroll-x，避免窄屏截断', async () => {
+    vi.mocked(api.get).mockResolvedValue({ rows: [makeRow()], total: 1, translated: 0, analyzed: 0 })
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      const table = wrapper.getComponent({ name: 'DataTable' })
+      expect(table.props('scrollX')).toBe(1046)
+      const cols = table.props('columns') as Array<{ key: string; fixed?: string; width?: number }>
+      const actionsCol = cols.find(c => c.key === 'actions')
+      expect(actionsCol?.fixed).toBe('right')
+      expect(actionsCol?.width).toBe(152)
     } finally {
       wrapper.unmount()
     }

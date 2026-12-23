@@ -58,7 +58,9 @@ it('原名开关按角色 ID 更新，中文名仍可见', async () => {
     expect(wrapper.text()).not.toContain('快速关联已有译文')
     const actions = wrapper.get('.page-toolbar__actions').findAll('button')
       .filter(b => !b.element.closest('[inert]')).map(b => b.text())
-    expect(actions.slice(1, 4)).toEqual(['导出', '导入', '人名关联审查'])
+    expect(actions.slice(0, 4)).toEqual(['全部翻译+分析', '导出', '导入', '人名关联审查'])
+    expect(wrapper.get('.toolbar-actions-group:not([inert])').findAll('button').map(b => b.text()).slice(0, 4))
+      .toEqual(['全部翻译+分析', '导出', '导入', '人名关联审查'])
 
     // 批量选择含已消失的角色时不能仅提交剩余角色的快照。
     api.post.mockClear()

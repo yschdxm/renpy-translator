@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { NConfigProvider, NDataTable, zhCN } from 'naive-ui'
+import { NConfigProvider, NDataTable, NDropdown, NModal, NSelect, zhCN } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { h, nextTick, reactive } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -222,5 +222,115 @@ describe('GlossaryPage', () => {
     } finally {
       wrapper.unmount()
     }
+  })
+
+  const term = (id: string) => ({ id, en_term: id, cn_term: '译文', term_type: 'ui', source: 'manual', created_at: '' })
+  const page = (...ids: string[]) => ({ rows: ids.map(term), project: 'Demo', total: 51 })
+  it.each(['clear', 'delete'])('%s 限定跨页选区，确认前可取消，防重发，末页删除后回退', async action => {
+    vi.mocked(api.get).mockResolvedValueOnce(page('A', 'B')).mockResolvedValueOnce(page('C'))
+      .mockResolvedValueOnce({ rows: [], total: 49 }).mockResolvedValueOnce({ rows: [term('B')], total: 49 })
+    let finish!: () => void
+    vi.mocked(api.post).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ affected: 2 }) }))
+    const w = mountGlossary()
+    try {
+      await flushPromises()
+      const label = action === 'clear' ? '清空所选译文' : '删除所选术语'
+      const open = () => w.findAll('.page-toolbar button').find(b => b.text() === label)!.trigger('click')
+      await w.get('tbody .n-checkbox').trigger('click')
+      w.getComponent({ name: 'Pager' }).vm.$emit('update:page', 2)
+      await flushPromises()
+      await w.get('thead .n-checkbox').trigger('click')
+      expect(w.get('.selection-count').text()).toContain('已选 2 条（跨页）')
+      expect(w.text()).not.toContain('翻译选中')
+      await open()
+      const modal = () => w.findAllComponents(NModal).find(m => m.props('preset') === 'dialog')!
+      expect(modal().props('maskClosable')).toBe(false)
+      expect(document.body.textContent).toContain(action === 'clear' ? '保留原文、类型和来源' : '永久删除所选术语')
+      modal().vm.$emit('update:show', false)
+      await nextTick()
+      expect(api.post).not.toHaveBeenCalled()
+      await open()
+      modal().vm.$emit('positive-click')
+      modal().vm.$emit('positive-click')
+      expect(api.post).toHaveBeenCalledTimes(1)
+      expect(api.post).toHaveBeenCalledWith('/api/current/glossary/batch', { project: 'Demo', action, ids: ['A', 'C'] })
+      finish()
+      await flushPromises()
+      expect(w.get('.selection-count').text()).toBe('')
+      expect(vi.mocked(api.get).mock.calls.at(-1)?.[0]).toContain('page=0')
+      expect(w.get('tbody').text()).toContain('B')
+    } finally { w.unmount() }
+  })
+
+  it('筛选全选复用已提交的搜索，手选和换项目阻止过期响应，失效选区拒绝重试', async () => {
+    vi.mocked(api.get).mockResolvedValue(page('A', 'B'))
+    const w = mountGlossary()
+    try {
+      await flushPromises()
+      const search = w.get('.list-search input')
+      await search.setValue('A/B')
+      await search.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      w.get('.page-filters').getComponent(NSelect).vm.$emit('update:value', 'manual')
+      await flushPromises()
+      const all = () => w.get('thead').getComponent(NDropdown).vm.$emit('select', 'filtered')
+      let finish!: () => void
+      vi.mocked(api.get).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ project: 'Demo', ids: ['B'] }) }))
+      all()
+      expect(api.get).toHaveBeenLastCalledWith('/api/current/glossary/selection?search=A%2FB&source=manual')
+      await w.get('tbody .n-checkbox').trigger('click')
+      finish()
+      await flushPromises()
+      expect(w.get('tbody .n-checkbox').classes()).toContain('n-checkbox--checked')
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await nextTick()
+      expect(w.get('.selection-count').text()).toBe('')
+      vi.mocked(api.get).mockResolvedValueOnce({ project: 'Demo', ids: ['A', 'B', 'C'] })
+      all()
+      await flushPromises()
+      expect(w.get('.selection-count').text()).toContain('已选 3 条')
+      vi.mocked(api.post).mockRejectedValueOnce({ code: 'SCOPE_CHANGED' })
+      await w.findAll('button').find(b => b.text() === '删除所选术语')!.trigger('click')
+      w.findAllComponents(NModal).find(m => m.props('preset') === 'dialog')!.vm.$emit('positive-click')
+      await flushPromises()
+      expect(w.get('.selection-count').text()).toBe('')
+      expect(mockMessage.error).toHaveBeenCalledWith('术语已变化，请刷新后重新选择。')
+      await w.get('tbody .n-checkbox').trigger('click')
+      useSessionStore().currentProject = 'Other'
+      await flushPromises()
+      expect(w.get('.selection-count').text()).toBe('')
+      expect(w.find('tbody .n-checkbox').exists()).toBe(false)
+    } finally { w.unmount() }
+  })
+
+  it('切换项目后旧写入和旧加载不能锁住新项目或改变新选区', async () => {
+    let finish!: () => void
+    vi.mocked(api.get).mockResolvedValueOnce(page('A'))
+      .mockResolvedValueOnce({ ...page('B'), project: 'New' })
+    vi.mocked(api.post).mockReturnValueOnce(new Promise(resolve => { finish = () => resolve({ affected: 1 }) }))
+    const w = mountGlossary()
+    try {
+      await flushPromises()
+      await w.get('tbody .n-checkbox').trigger('click')
+      await w.findAll('button').find(b => b.text() === '清空所选译文')!.trigger('click')
+      w.findAllComponents(NModal).find(m => m.props('preset') === 'dialog')!.vm.$emit('positive-click')
+      useSessionStore().currentProject = 'New'
+      await flushPromises()
+      await w.get('tbody .n-checkbox').trigger('click')
+      expect(w.get('.selection-count').text()).toContain('已选 1 条')
+      finish()
+      await flushPromises()
+      expect(w.get('.selection-count').text()).toContain('已选 1 条')
+      expect(toastOk).not.toHaveBeenCalled()
+      let resolve!: (v: unknown) => void
+      vi.mocked(api.get).mockReturnValueOnce(new Promise(r => { resolve = r }))
+      w.getComponent({ name: 'Pager' }).vm.$emit('update:page', 2)
+      await nextTick()
+      useSessionStore().currentProject = ''
+      resolve({ ...page('C'), project: 'New' })
+      await flushPromises()
+      expect(w.getComponent(NDataTable).props('loading')).toBe(false)
+      expect(w.find('tbody .n-checkbox').exists()).toBe(false)
+    } finally { w.unmount() }
   })
 })

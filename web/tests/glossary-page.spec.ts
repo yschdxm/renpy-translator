@@ -1,4 +1,5 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NConfigProvider } from 'naive-ui'
 import { h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -20,6 +21,7 @@ vi.mock('naive-ui', async importOriginal => ({
 function result(en_term: string) {
   return { total: 1, rows: [{ en_term, cn_term: '港口', source: 'manual', term_type: 'ui', created_at: '' }] }
 }
+beforeEach(() => { setActivePinia(createPinia()) })
 afterEach(() => vi.resetAllMocks())
 
 it.each(['成功', '失败'])('搜索后忽略首屏迟到的%s响应', async mode => {
@@ -47,7 +49,7 @@ it.each(['成功', '失败'])('搜索后忽略首屏迟到的%s响应', async mo
 })
 
 it('术语编辑保留类型，中文输入法确认不提前提交', async () => {
-  vi.mocked(api.get).mockResolvedValueOnce(result('Port #1'))
+  vi.mocked(api.get).mockResolvedValueOnce(result('Port #1')).mockResolvedValueOnce({ total: 1, rows: [{ ...result('Port #1').rows[0], cn_term: '码头' }] })
   const wrapper = mount(() => h(NConfigProvider, null, () => h(GlossaryPage)))
   try {
     await flushPromises()

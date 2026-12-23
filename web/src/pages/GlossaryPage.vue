@@ -2,7 +2,7 @@
 import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 术语表：服务端分页/排序/筛选，译文行内编辑，手动新增/删除术语 */
-import { computed, h, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   NButton, NDataTable, NEmpty, NInput, NModal,
@@ -19,6 +19,8 @@ import ListSearch from '../components/ListSearch.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
+import { useSessionStore } from '../stores/session'
+import { useTranslationSelection } from '../composables/useTranslationSelection'
 import { useInlineEdit } from '../composables/useInlineEdit'
 import { usePageScroll } from '../composables/usePageScroll'
 import { hasActiveTextSelection } from '../lib/textSelection'
@@ -27,6 +29,7 @@ const message = useMessage()
 const route = useRoute()
 
 interface Row {
+  id: string
   en_term: string
   cn_term: string
   term_type: string
@@ -34,6 +37,8 @@ interface Row {
   created_at: string
 }
 
+const session = useSessionStore()
+const searchInput = ref('')
 const rows = ref<Row[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -43,6 +48,70 @@ const query = reactive({
   page: 0, size: 50, search: '', source: route.query.source === 'candidate' ? 'candidate' : '',
   sort_by: 'en_term', sort_order: 'asc' as 'asc' | 'desc',
 })
+
+type BatchAction = 'clear' | 'delete'
+const pending = ref<BatchAction | null>(null)
+const writing = ref(false)
+let projectVersion = 0
+const { selectedIds, selectionColumn, resetSelection, beginSelection } = useTranslationSelection<Row>({
+  pageRows: () => rows.value,
+  label: row => tr('选择') + ' ' + row.en_term,
+  selectable: row => !!row.id,
+  disabled: () => loading.value || writing.value || !!pending.value,
+  escapeBlocked: () => !!pending.value || writing.value || !!editingKey.value,
+  unit: '条',
+  async filteredIds() {
+    const params = new URLSearchParams({ search: query.search, source: query.source })
+    const data = await api.get<{ project: string; ids: string[] }>(`/api/current/glossary/selection?${params}`)
+    if (data.project !== session.currentProject) throw new Error(tr('术语已变化，请刷新后重新选择。'))
+    return data.ids
+  },
+})
+const selectionLabel = computed(() => selectedIds.value.length
+  ? `${tr('已选')} ${selectedIds.value.length} ${tr('条（跨页）')}` : '')
+
+function clearScope() {
+  pending.value = null
+  resetSelection()
+  cancelEdit()
+}
+function submitSearch() {
+  query.search = searchInput.value
+  query.page = 0
+  clearScope()
+  void load()
+}
+function confirmBatch(action: BatchAction) {
+  if (!selectedIds.value.length || loading.value || writing.value) return
+  beginSelection() // 冻结待确认的选区，丢弃迟到的筛选全选结果。
+  pending.value = action
+}
+
+async function applyBatch() {
+  const action = pending.value
+  const version = projectVersion
+  const project = session.currentProject
+  const ids = selectedIds.value
+  if (!action || !project || !ids.length || writing.value) return false
+  writing.value = true
+  try {
+    await api.post('/api/current/glossary/batch', { project, action, ids })
+    if (projectVersion !== version || ids !== selectedIds.value) return
+    toastOk(message, action === 'clear' ? tr('译文已清空') : tr('已删除所选术语'))
+    clearScope()
+    await load()
+  } catch (e) {
+    if (projectVersion !== version || ids !== selectedIds.value) return
+    pending.value = null
+    if ((e as { code?: string })?.code === 'SCOPE_CHANGED') {
+      message.error(tr('术语已变化，请刷新后重新选择。'))
+      clearScope()
+      await load()
+    } else toastError(message, e)
+  } finally {
+    if (version === projectVersion) writing.value = false
+  }
+}
 
 // 分页条（Pager 受控、页码从 1 起；服务端分页，改页即重查）
 function onPageChange(p: number) {
@@ -56,7 +125,7 @@ function onPageSizeChange(size: number) {
 }
 
 let loadVersion = 0
-async function load() {
+async function load(): Promise<void> {
   const version = ++loadVersion
   loading.value = true
   try {
@@ -65,38 +134,60 @@ async function load() {
       search: query.search, source: query.source,
       sort_by: query.sort_by, sort_order: query.sort_order,
     })
-    const data = await api.get<{ rows: Row[]; total: number }>(
+    const data = await api.get<{ rows: Row[]; total: number; project: string }>(
       `/api/current/glossary?${params}`)
     if (version !== loadVersion) return
+    if (data.project && data.project !== session.currentProject) {
+      clearScope()
+      rows.value = []
+      total.value = 0
+      return
+    }
+    const last = Math.max(0, Math.ceil(data.total / query.size) - 1)
+    if (!data.rows.length && query.page > last) {
+      query.page = last
+      return await load()
+    }
     rows.value = data.rows
     total.value = data.total
   } catch (e) {
-    if (version === loadVersion) toastError(message, e)
+    if (version === loadVersion) {
+      rows.value = []
+      total.value = 0
+      clearScope()
+      toastError(message, e)
+    }
   } finally {
     if (version === loadVersion) loading.value = false
   }
 }
 
 // ---- 行内编辑（译文） ----
-const { editingText, isEditing, startEdit, commitEdit } = useInlineEdit<Row>(
+const { editingKey, editingText, isEditing, startEdit, commitEdit, cancelEdit } = useInlineEdit<Row>(
   (row) => row.en_term,
   (row) => row.cn_term || '',
   async (row, value) => {
+    const version = projectVersion
     await api.patch(`/api/current/glossary/${encodeURIComponent(row.en_term)}`, {
       cn_term: value, term_type: row.term_type,
     })
+    if (version !== projectVersion) return
     row.cn_term = value
-    if (query.source === 'candidate' && value.trim()) {
-      if (rows.value.length === 1 && query.page > 0) query.page--
-      await load()
-    }
+    // 编辑会产生新的选择标识，重新获取快照后才允许批量操作。
+    if (query.source === 'candidate' && value.trim() && rows.value.length === 1 && query.page > 0) query.page--
+    await load()
   })
 
 async function onCommit(row: Row) {
+  if (!isEditing(row)) return
+  const version = projectVersion
+  writing.value = true
   try {
     await commitEdit(row)
   } catch (e) {
-    toastError(message, e)
+    if (version === projectVersion) toastError(message, e)
+  } finally {
+    if (version === projectVersion) writing.value = false
   }
 }
 
@@ -172,6 +263,7 @@ function fmtTime(s: string): string {
 
 // ---- 表格列 ----
 const columns = computed<DataTableColumns<Row>>(() => [
+  selectionColumn,
   {
     get title() { return tr('原文') }, key: 'en_term', ellipsis: { tooltip: true },
     sorter: true, sortOrder: sortOrderOf('en_term'),
@@ -194,9 +286,9 @@ const columns = computed<DataTableColumns<Row>>(() => [
       }
       return h('span', {
         class: r.cn_term ? undefined : 'rt-t3',
-        style: 'cursor: text; display: block; min-height: 20px',
-        onClick: () => { if (!hasActiveTextSelection()) startEdit(r) },
-      }, r.cn_term || '（点击输入译文）')
+        style: selectedIds.value.length ? '' : 'cursor: text; display: block; min-height: 20px',
+        onClick: () => { if (!selectedIds.value.length && !writing.value && !hasActiveTextSelection()) startEdit(r) },
+      }, r.cn_term || (selectedIds.value.length ? '—' : tr('（点击输入译文）')))
     },
   },
   {
@@ -220,7 +312,7 @@ const columns = computed<DataTableColumns<Row>>(() => [
   },
   {
     get title() { return tr('操作') }, key: 'actions', width: 80,
-    render: (r) => h(PersistentConfirm, {
+    render: (r) => selectedIds.value.length ? null : h(PersistentConfirm, {
       onPositiveClick: () => deleteTerm(r),
     }, {
       trigger: () => h(NButton, {
@@ -234,11 +326,23 @@ const columns = computed<DataTableColumns<Row>>(() => [
 onMounted(load)
 usePageScroll(load)  // keep-alive：返回保留页码/筛选并后台刷新
 
-watch(() => query.source, () => { query.page = 0; load() })
+onDeactivated(clearScope)
+watch(() => session.currentProject, project => {
+  ++loadVersion
+  ++projectVersion
+  loading.value = writing.value = false
+  clearScope()
+  rows.value = []
+  total.value = 0
+  query.page = 0
+  if (project && route.path === '/glossary') void load()
+}, { flush: 'sync' })
+watch(() => query.source, () => { clearScope(); query.page = 0; load() })
 watch(() => route.fullPath, () => {
   if (route.path !== '/glossary' || route.query.source !== 'candidate') return
   query.page = 0
-  query.search = ''
+  clearScope()
+  searchInput.value = query.search = ''
   if (query.source === 'candidate') void load()
   else query.source = 'candidate'
 })
@@ -252,10 +356,24 @@ watch(() => route.fullPath, () => {
           <page-header :title="tr('术语表')" help-section="7,8" />
         </template>
         <template #actions>
-          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">{{ tr('新增术语') }}</n-button>
-          <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
-          <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
+          <div class="toolbar-actions-stack">
+            <span class="selection-announcement" role="status" aria-live="polite">{{ selectionLabel }}</span>
+            <div class="toolbar-actions-group" :class="{ 'toolbar-actions-group--inactive': !selectedIds.length }"
+                 :inert="!selectedIds.length || undefined" :aria-hidden="!selectedIds.length || undefined">
+              <span class="selection-count rt-primary" aria-hidden="true"
+                    :data-reserve="`${tr('已选')} 8888 ${tr('条（跨页）')}`"><strong>{{ selectionLabel }}</strong></span>
+              <n-button size="small" type="warning" :disabled="loading || writing" @click="confirmBatch('clear')">{{ tr('清空所选译文') }}</n-button>
+              <n-button size="small" type="error" :disabled="loading || writing" @click="confirmBatch('delete')">{{ tr('删除所选术语') }}</n-button>
+              <n-button size="small" quaternary :disabled="writing" @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
+            </div>
+            <div class="toolbar-actions-group" :class="{ 'toolbar-actions-group--inactive': !!selectedIds.length }"
+                 :inert="!!selectedIds.length || undefined" :aria-hidden="!!selectedIds.length || undefined">
+              <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">{{ tr('新增术语') }}</n-button>
+              <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
+              <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
+              <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
+            </div>
+          </div>
         </template>
       </page-toolbar>
       <div class="page-filters">
@@ -268,8 +386,8 @@ watch(() => route.fullPath, () => {
             { label: tr('手动添加'), value: 'manual' },
           ]"
         />
-        <list-search v-model:value="query.search" explicit :placeholder="tr('搜索原文/译文')"
-                     @submit="query.page = 0; load()" />
+        <list-search v-model:value="searchInput" explicit :placeholder="tr('搜索原文/译文')"
+                     @submit="submitSearch" />
       </div>
     </template>
 
@@ -283,6 +401,17 @@ watch(() => route.fullPath, () => {
     >
       <template #empty><n-empty :description="tr('暂无术语')" /></template>
     </n-data-table>
+
+    <n-modal :show="!!pending" preset="dialog" :mask-closable="false" :closable="!writing"
+             :close-on-esc="!writing" :loading="writing"
+             :type="pending === 'delete' ? 'error' : 'warning'"
+             :title="pending === 'delete' ? tr('删除所选术语') : tr('清空所选译文')"
+             :positive-text="pending === 'delete' ? tr('确认删除') : tr('确认清空')"
+             :negative-text="tr('取消')" :negative-button-props="{ disabled: writing }"
+             @update:show="v => { if (!v && !writing) pending = null }" @positive-click="applyBatch">
+      <strong>{{ selectionLabel }}</strong>
+      <p>{{ pending === 'delete' ? tr('将永久删除所选术语及其译文，此操作无法撤销。') : tr('仅清空所选术语的译文，保留原文、类型和来源。') }}</p>
+    </n-modal>
 
     <!-- 导出翻译文本对话框 -->
     <export-texts-dialog v-model:show="exportVisible" :preset-types="['glossary']" />

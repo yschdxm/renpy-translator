@@ -43,6 +43,7 @@ if (args.includes('--fixture')) PAGES.push('/usage')
 // 1707×900 ≈ 2560×1380 最大化（150% 缩放）；1280×800 常见窗口；1100×700 = run.py 的 min_size
 const VIEWPORTS = [
   { width: 1707, height: 900 },
+  { width: 1426, height: 862 },
   { width: 1318, height: 862 }, // 1318 × 893 桌面窗口扣除标题栏
   { width: 1280, height: 800 },
   { width: 1100, height: 700 },
@@ -119,6 +120,23 @@ async function checkTranslationSelection(page, path, full = true) {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     return ['.page-shell__body', 'thead'].map(selector => document.querySelector(selector).getBoundingClientRect().top)
   })
+  if (names) {
+    const layout = await page.evaluate(() => {
+      const [primary, next] = Array.from(document.querySelectorAll('.page-toolbar__actions button'))
+        .filter(b => !b.closest('[inert]')).map(el => el.getBoundingClientRect())
+      const table = document.querySelector('.n-data-table').getBoundingClientRect()
+      const cell = document.querySelector('tbody tr td:last-child')
+      const actions = cell.getBoundingClientRect()
+      const buttons = Array.from(cell.querySelectorAll('button')).map(b => b.getBoundingClientRect())
+      return { gap: next.left - primary.right, dy: Math.abs(primary.top - next.top),
+        overflow: Math.max(actions.right - table.right, ...buttons.map(b =>
+          Math.max(actions.left - b.left, b.right - actions.right))) }
+    })
+    if (!english && (layout.gap > 12 || layout.gap < 0 || layout.dy > 1)) {
+      throw new Error('人名批量翻译和导出未紧邻 ' + JSON.stringify(layout))
+    }
+    if (layout.overflow > 1) throw new Error('人名操作列被截断 ' + layout.overflow)
+  }
   const initialY = await tableY()
   await first.click()
   await selected(1).waitFor()
@@ -149,7 +167,14 @@ async function checkTranslationSelection(page, path, full = true) {
   await page.locator('tbody .n-data-table-tr').nth(15).waitFor({ state: 'detached' })
   await first.click()
   await selected(2).waitFor()
-  if (names) {
+  if (path === '/glossary') {
+    await page.getByRole('button', { name: '删除所选术语' }).click()
+    const dialog = page.locator('.n-dialog')
+    await dialog.getByText(/永久删除所选术语/).waitFor()
+    await dialog.getByRole('button', { name: '取消' }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await selected(2).waitFor()
+  } else if (names) {
     await page.getByRole('button', { name: '翻译选中（2）' }).hover()
     for (const label of ['翻译并分析选中角色', '仅翻译选中人名', '仅分析选中角色']) {
       await page.getByText(label, { exact: true }).waitFor()
@@ -425,6 +450,11 @@ for (const { theme, vp } of scenarios) {
       }
       if (!m.lastRowNotCovered) problems.push('最后一行中心点被分页条或状态栏遮挡')
       if (!problems.length && args.includes('--fixture') && path === '/glossary') {
+        await checkTranslationSelection(page, path, vp.width === 1280)
+        if (vp.width === 1280) {
+          await page.locator('.page-shell__foot').getByText('1', { exact: true }).first().click()
+          await page.locator('tbody .n-data-table-tr').nth(15).waitFor()
+        }
         // 只操作隔离样本。验证受控分页、搜索回到第一页、键盘提交及遮罩保护。
         page.setDefaultTimeout(5000)
         const pager = page.locator('.page-shell__foot')
@@ -443,6 +473,29 @@ for (const { theme, vp } of scenarios) {
         if (await form.inputValue() !== 'unsaved') throw new Error('遮罩点击丢失未保存编辑')
         await page.locator('.n-modal').getByRole('button', { name: '取消' }).click()
         await form.waitFor({ state: 'hidden' })
+        if (vp.width === 1426) {
+          // 新建独立样本。清空后保留术语，删除后回到初始数据集。
+          const probe = 'BatchProbe-' + theme
+          await page.getByRole('button', { name: '新增术语' }).click()
+          await form.fill(probe)
+          const modal = page.locator('.n-modal')
+          await modal.getByPlaceholder('译文', { exact: true }).fill('临时译文')
+          await modal.getByRole('button', { name: '保存' }).click()
+          await form.waitFor({ state: 'hidden' })
+          await search.fill(probe)
+          await search.press('Enter')
+          const row = page.locator('tbody tr').filter({ hasText: probe })
+          await row.getByText('临时译文', { exact: true }).first().waitFor()
+          for (const [action, confirm] of [['清空所选译文', '确认清空'], ['删除所选术语', '确认删除']]) {
+            await row.locator('.n-checkbox').click()
+            await page.getByRole('button', { name: action, exact: true }).click()
+            const dialog = page.locator('.n-dialog')
+            await dialog.getByRole('button', { name: confirm, exact: true }).click()
+            await dialog.waitFor({ state: 'hidden' })
+            if (confirm === '确认清空') await row.getByText('（点击输入译文）').first().waitFor()
+            else await page.getByText('暂无术语').waitFor()
+          }
+        }
       }
       if (path === '/usage') {
         if (m.rows !== 2) problems.push('用量明细应包含两次模拟发送')
@@ -512,13 +565,13 @@ if (args.includes('--fixture')) {
       ? route.continue() : route.abort())
     const page = await ctx.newPage()
     page.setDefaultTimeout(9000)
-    for (const path of ['/names', '/dialogue', '/strings']) {
+    for (const path of ['/names', '/dialogue', '/strings', '/glossary']) {
       await page.goto(base + path, { waitUntil: 'domcontentloaded' })
       await page.locator('html[lang="en"][dir="ltr"]').waitFor()
       await page.locator('tbody .n-checkbox').first().waitFor()
       await checkTranslationSelection(page, path, false)
     }
-    console.log('✓ 英文窄屏三页勾选与取消布局')
+    console.log('✓ 英文窄屏四页勾选与取消布局')
     await page.goto(base + '/preferences', { waitUntil: 'domcontentloaded' })
     await page.locator('html[lang="en"][dir="ltr"]').waitFor()
     await page.locator('.preferences').getByText('App Language', { exact: false }).first().waitFor()

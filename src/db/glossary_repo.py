@@ -1,7 +1,20 @@
 """术语仓库：glossary 表（静态 UI 参考译表见 prompt_data.UI_GLOSSARY）"""
 
+import hashlib
+import json
+
 from .base import _auto_reconnect
 from prompt_data import UI_GLOSSARY
+
+
+class GlossarySelectionChanged(ValueError):
+    """选中术语不存在或已被改写，调用方应重新载入后再选择。"""
+
+
+def glossary_selection_id(row: dict) -> str:
+    """原文是主键。前缀绑定整行快照，防止同名术语被重建或编辑后仍被旧选区覆盖。"""
+    payload = json.dumps(row, sort_keys=True, ensure_ascii=False).encode('utf-8')
+    return hashlib.sha256(payload).hexdigest() + ':' + row['en_term']
 
 
 class GlossaryRepo:
@@ -136,10 +149,26 @@ class GlossaryRepo:
         offset = page * size
         rows = self._conn.execute(
             f"SELECT en_term, cn_term, term_type, source, created_at, user_confirmed, source_lang "
-            f"FROM glossary{where_sql} ORDER BY {sort_col} {order} LIMIT ? OFFSET ?",
+            f"FROM glossary{where_sql} ORDER BY {sort_col} {order}, en_term LIMIT ? OFFSET ?",
             params + [size, offset]
         ).fetchall()
         return [dict(r) for r in rows], total
+
+    def apply_glossary_selection(self, ids: list[str], action: str) -> int:
+        """按完整快照清空译文或删除术语。无效、重复或过期选择会回滚整批。返回匹配数。"""
+        if not ids or len(ids) != len(set(ids)) or action not in ('clear', 'delete'):
+            raise GlossarySelectionChanged
+        sql = ("UPDATE glossary SET cn_term='' WHERE en_term=?" if action == 'clear'
+               else "DELETE FROM glossary WHERE en_term=?")
+        with self.exclusive_transaction() as conn:
+            for key in ids:
+                term = key.partition(':')[2]
+                row = self.get_glossary_term(term)
+                if not row or glossary_selection_id(row) != key:
+                    raise GlossarySelectionChanged
+                if conn.execute(sql, (term,)).rowcount != 1:
+                    raise GlossarySelectionChanged
+        return len(ids)
 
     @_auto_reconnect
     def get_glossary_term(self, en_term: str) -> dict | None:

@@ -1125,22 +1125,3 @@ watch(() => [query.filter_mode, query.character], () => {
     </template>
   </page-shell>
 </template>
-
-<style scoped>
-.selection-announcement {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-.selection-count {
-  display: grid;
-  font-size: var(--rt-fs-xs);
-  text-align: end;
-  font-weight: bold;
-}
-.selection-count::before, .selection-count strong { grid-area: 1 / 1; }
-.selection-count::before { content: attr(data-reserve); visibility: hidden; }
-</style>
