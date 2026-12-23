@@ -7,11 +7,13 @@
 拒答只丢极少数场景，不再整图构建中断。
 """
 
-import prompt_store
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextvars import copy_context
 from typing import Callable
+
+import prompt_store
 
 BATCH = 25
 CONCURRENCY = 3
@@ -86,7 +88,8 @@ def summarize_scenes(scenes: list, translator,
     cache_before = (translator.cache_hit_total,
                     translator.cache_prompt_total)
     with ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
-        futures = {pool.submit(_run_batch, b): b for b in batches}
+        # 每批复制独立上下文，线程池里的模型调用也能找到所属任务。
+        futures = {pool.submit(copy_context().run, _run_batch, b): b for b in batches}
         done = 0
         for fut in as_completed(futures):
             if cancel_event is not None and cancel_event.is_set():

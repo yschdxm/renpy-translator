@@ -40,6 +40,7 @@ class Job:
         self._answer_future: asyncio.Future | None = None
         self._question_id: str = ''
         self._activity = JobActivityState(job_id)
+        self._activity_changed = asyncio.Event()
 
     # ---- 实时 AI 活动（仅内存，不写库、不进回放历史） ----
 
@@ -50,15 +51,28 @@ class Job:
     def get_activity_snapshot(self) -> dict | None:
         return self._activity.snapshot()
 
+    async def wait_activity(self, version: int, timeout: float):
+        # 信号只唤醒订阅者，不排队保存模型片段。先清信号再核对版本，避免错过更新。
+        self._activity_changed.clear()
+        if self.activity_version != version or self.done:
+            return
+        try:
+            async with asyncio.timeout(timeout):
+                await self._activity_changed.wait()
+        except TimeoutError:
+            pass
+
     def clear_activity(self):
         self._activity.clear()
+        self._loop.call_soon_threadsafe(self._activity_changed.set)
 
     def make_activity_callback(self):
         def _on_activity(event: dict):
             with self._progress_lock:
                 if self.done or self.abort_event.is_set():
                     return
-                self._activity.update(event)
+                if self._activity.update(event):
+                    self._loop.call_soon_threadsafe(self._activity_changed.set)
         return _on_activity
 
     # ---- 事件发射（线程安全；落库即唯一事实源，SSE 端轮询回放） ----

@@ -289,6 +289,56 @@ def test_network_error_classification_and_helpers():
     }
 
 
+def test_streamed_tool_split_unicode_is_safe_for_sse():
+    from llm_client import stream_tool_preview
+    from server.jobs.activity import JobActivityState
+
+    act = JobActivityState('translate')
+    partial = ''
+    for piece in [r'{"translation":"\u4', r'e2d\ud83d', r'\ude0a"}']:
+        partial += piece
+        preview = stream_tool_preview('submit_translations', partial)
+        act.update(dict(request_id='t', kind='tool', tool_name='submit_translations',
+                        preview=preview))
+        payload = json.dumps(act.snapshot(), ensure_ascii=False).encode('utf-8')
+    assert json.loads(payload)['text'] == '中😊'
+    assert not stream_tool_preview('read_code', partial)
+    assert not stream_tool_preview('submit_verdicts', partial)
+
+
+def test_live_translation_tool_shows_only_streamed_translation():
+    from server.jobs.activity import JobActivityState
+
+    pieces = ['{"translations":[{"id":1,"translation":"港', '口"}],"terms":[]}']
+    def tool_chunk(i, piece):
+        fn = dict(arguments=piece)
+        if i == 0:
+            fn['name'] = 'submit_translations'
+        delta = dict(tool_calls=[dict(index=0, function=fn)])
+        return _openai_sse(dict(choices=[dict(index=0, delta=delta)]))
+
+    chunks = [tool_chunk(i, part) for i, part in enumerate(pieces)]
+    chunks.extend([_openai_sse({'choices': [{'index': 0, 'delta': {}, 'finish_reason': 'tool_calls'}]}),
+                   _openai_sse('[DONE]')])
+    srv = _LoopbackOpenAIServer(lambda h, _b, _n: _send_sse(h, chunks))
+    act = JobActivityState('translate')
+    previews = []
+
+    def observe(event):
+        act.update(event)
+        if event['kind'] == 'tool':
+            previews.append(act.snapshot()['text'])
+
+    try:
+        msg = LLMClient(_cfg(srv.base_url)).chat_completion(
+            [{'role': 'user', 'content': 'translate'}], return_message=True, on_activity=observe)
+    finally:
+        srv.close()
+    assert previews == ['港', '港口']
+    assert act.snapshot() is None
+    assert msg.tool_calls[0].function.arguments == ''.join(pieces)
+
+
 def test_real_sdk_loopback_stream_reasoning_tools_and_usage():
     chunks = [
         _openai_sse({'choices': []}),  # 心跳

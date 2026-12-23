@@ -219,7 +219,7 @@ class AnthropicAdapter:
                         first_timeout, idle_timeout, on_emit, close_stream,
                         abort_handle=None):
         """逐事件消费 Anthropic SSE 流，组装文本/思考/签名/工具调用与用量。"""
-        from llm_client import RequestCancelledError, StreamInterruptedError
+        from llm_client import RequestCancelledError, StreamInterruptedError, stream_tool_preview
 
         blocks: dict[int, dict] = {}
         stop_reason = None
@@ -365,7 +365,9 @@ class AnthropicAdapter:
                         blk['partial_json'] = blk.get('partial_json', '') + piece
                         if piece:
                             _mark_meaningful()
-                            on_emit('tool', blk.get('name', ''), tool_name=blk.get('name', ''))
+                            name = blk.get('name', '')
+                            on_emit('tool', name, tool_name=name,
+                                    preview=stream_tool_preview(name, blk['partial_json']))
                 continue
 
             if ev_type == 'message_delta':

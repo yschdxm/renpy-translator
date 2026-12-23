@@ -247,6 +247,50 @@ async def test_single_translation_conflict_and_manual_edit_during_inference(tmp_
         assert [row['translated_text'] for row in rows] == ['人工保留', '模型译文']
 
 
+async def test_live_names_stream_only_during_request(tmp_path, monkeypatch):
+    from server.api.jobs import job_events
+    from llm_client import get_request_context
+
+    # 故意拉长普通任务轮询，确保流式输出不依赖数据库下一次轮询。
+    monkeypatch.setattr('server.api.jobs._DB_POLL_INTERVAL', 10)
+    release = asyncio.Event()
+    ready = asyncio.Event()
+
+    async def body(job):
+        emit = get_request_context()['on_activity']
+        await asyncio.to_thread(emit, dict(kind='waiting', request_id='n', seq=1))
+        ready.set()
+        await release.wait()
+
+    async with running(tmp_path) as (client, state):
+        job = state.jobs.create('names.translate-all.name', '批量译名', {}, body)
+        await ready.wait()
+        stream = (await job_events(job.id, state=state)).body_iterator
+        assert json.loads((await anext(stream))['data'])['kind'] == 'waiting'
+        try:
+            # 在进度的数据库轮询间隙，模型线程送出首个片段，订阅方应立即收到。
+            read = asyncio.create_task(anext(stream))
+            await asyncio.sleep(.02)
+            await asyncio.to_thread(job.make_activity_callback(),
+                                    dict(kind='content', request_id='n', seq=2, text='安'))
+            event = await asyncio.wait_for(read, 2)
+            assert event['event'] == 'activity' and json.loads(event['data'])['text'] == '安'
+            emit = job.make_activity_callback()
+            await asyncio.to_thread(emit, dict(kind='content', request_id='n', seq=3, text='娜'))
+            second = await asyncio.wait_for(anext(stream), 2)
+            assert json.loads(second['data'])['text'] == '安娜'
+            await asyncio.to_thread(emit, dict(kind='done', request_id='n', seq=4))
+            clear = await asyncio.wait_for(anext(stream), 2)
+            assert json.loads(clear['data'])['kind'] == 'clear'
+            assert not job.done and job.get_activity_snapshot() is None
+        finally:
+            release.set()
+            await stream.aclose()
+        await wait_job(client, job.id, 'succeeded')
+        assert job.get_activity_snapshot() is None
+        assert '安' not in str(await replay(client, job.id))
+
+
 @pytest.mark.parametrize('mode', ['finish', 'abort', 'escalate'])
 async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode):
     """在真实 HTTP 请求到达、模型尚未返回时停止。强停必须在放行前终结。"""

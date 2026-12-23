@@ -3,7 +3,7 @@
 - 按 (job_id, request_id, attempt, seq) 隔离并发请求，丢弃过期事件
 - 单请求仅保留最近 ~200 字符纯文本尾部，去除控制字符/换行/敏感凭据
 - 并发时固定展示一条活跃请求，完成或停滞后才切换，严禁交叉拼接
-- 至多每 150ms 推送一次快照，重连只发当前快照
+- 首个片段立即推送，同阶段后续片段合并为 50ms 快照，重连只发当前快照
 """
 import re
 import threading
@@ -11,11 +11,11 @@ import time
 from typing import Callable, Optional
 
 TAIL_MAX = 200
-MIN_PUSH_INTERVAL = 0.15
+MIN_PUSH_INTERVAL = 0.05
 STALL_SWITCH_SECONDS = 5.0
 
 _ANSI_RE = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
-_CTRL_RE = re.compile(r'[\x00-\x1f\x7f]+')
+_CTRL_RE = re.compile(r'[\x00-\x1f\x7f\ud800-\udfff]+')
 _SECRET_RE = re.compile(
     r'(?:sk-[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9._-]{10,}|'
     r'(?:api[_-]?key|authorization|token)\s*[:=]\s*["\']?[A-Za-z0-9._-]{8,}["\']?)',
@@ -23,7 +23,7 @@ _SECRET_RE = re.compile(
 )
 # 从结构化 JSON 响应尾部提取最新一条译文或判定理由片段
 _JSON_SNIPPET_RE = re.compile(
-    r'"(?:translation|reason)"\s*:\s*"((?:[^"\\]|\\.)*)(?:"|$)', re.S)
+    r'"(?:translation|reason|summary|title|description|relation|faction|decision|action|status)"\s*:\s*"((?:[^"\\]|\\.)*)(?:"|$)', re.S)
 
 TOOL_LABELS = {
     'read_code': '查看源码',
@@ -146,11 +146,14 @@ class JobActivityState:
 
             if kind == 'done':
                 slot['finished'] = True
+                slot['raw_tail'] = slot['text'] = ''
                 if self._active_req_id == req_id:
                     self._pick_next_active_locked(now)
                 self._publish_locked(now)
                 return True
 
+            previous_kind = slot['kind']
+            previous_label = slot['label']
             if kind == 'waiting':
                 slot['kind'] = 'waiting'
                 slot['label'] = '等待模型响应'
@@ -205,8 +208,9 @@ class JobActivityState:
             elif kind == 'tool':
                 tname = str(event.get('tool_name') or event.get('text') or '')
                 slot['kind'] = 'tool'
-                slot['label'] = '调用工具'
-                slot['text'] = format_tool_label(tname)
+                preview = sanitize_preview_text(event.get('preview') or '')
+                slot['label'] = format_tool_label(tname) if preview else '调用工具'
+                slot['text'] = preview or format_tool_label(tname)
                 slot['updated_mono'] = now
             elif kind in ('retry', 'stage'):
                 slot['kind'] = kind
@@ -225,9 +229,10 @@ class JobActivityState:
                 if cur['finished'] or (now - cur['updated_mono']) >= STALL_SWITCH_SECONDS:
                     self._active_req_id = req_id
 
-            # 控制推送频率：同一活跃请求每 150ms 至多推进一次快照版本
+            # 首个译名/分析片段不应被刚发出的等待或思考状态限流。
             if self._active_req_id == req_id:
-                force_push = kind in ('waiting', 'tool', 'retry', 'stage', 'thinking_state')
+                force_push = (previous_kind != slot['kind'] or previous_label != slot['label']
+                              or kind in ('waiting', 'retry', 'stage'))
                 if force_push or (now - self._last_published_at) >= MIN_PUSH_INTERVAL:
                     self._publish_locked(now)
                     return True

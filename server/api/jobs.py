@@ -9,9 +9,11 @@ from sse_starlette.sse import EventSourceResponse
 from ..deps import get_state, require_project
 from ..errors import ApiError
 from ..jobs import TERMINAL_STATUSES
+from ..jobs.activity import MIN_PUSH_INTERVAL
 from ..state import AppState
 
 router = APIRouter(prefix='/jobs', tags=['jobs'])
+_DB_POLL_INTERVAL = 0.15
 
 
 class AnswerRequest(BaseModel):
@@ -113,8 +115,13 @@ async def job_events(job_id: str, after_seq: int = 0,
             if terminal_sent:
                 return
 
+            if events:
+                continue  # 先读完已落库的进度事件
+            rec = await state.run_sync(state.app_db.get_job, job_id)
             live_job = state.jobs.get(job_id)
-            if live_job is not None and not live_job.done:
+            # 数据库仍按原频率轮询。模型线程可在这段时间内直接唤醒 SSE。
+            deadline = asyncio.get_running_loop().time() + _DB_POLL_INTERVAL
+            while live_job is not None and not live_job.done:
                 cur_ver = live_job.activity_version
                 if cur_ver != last_activity_ver:
                     last_activity_ver = cur_ver
@@ -127,17 +134,20 @@ async def job_events(job_id: str, after_seq: int = 0,
                             {'job_id': job_id, 'kind': 'clear', 'version': cur_ver},
                             ensure_ascii=False)}
 
-            if events:
-                continue  # 事件还在写入，立刻再拉
-            rec = await state.run_sync(state.app_db.get_job, job_id)
+                remaining = deadline - asyncio.get_running_loop().time()
+                if remaining <= 0:
+                    break
+                await live_job.wait_activity(last_activity_ver, min(remaining, MIN_PUSH_INTERVAL))
+
             if not (rec and rec['status'] in TERMINAL_STATUSES):
-                await asyncio.sleep(0.15)
+                if live_job is None:
+                    await asyncio.sleep(_DB_POLL_INTERVAL)
                 continue
             # 记录已终态但终态事件未出现：收尾是「先 update_job 后落事件」，
             # 撞微窗口时多确认两轮（仍无新事件说明事件写库失败）再兜底关流
             quiet = True
             for _ in range(2):
-                await asyncio.sleep(0.15)
+                await asyncio.sleep(_DB_POLL_INTERVAL)
                 more = await state.run_sync(
                     state.app_db.get_events, job_id, last)
                 if more:

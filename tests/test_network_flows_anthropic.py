@@ -287,6 +287,25 @@ def test_real_sdk_loopback_non_fallback_pre_cancelled_and_refusal():
     assert resp.choices[0].finish_reason == 'refusal'
 
 
+def test_stream_submission_only_previews_partial_reason():
+    parts = ['{"verdicts":[{"evidence":"private","reason":"保', '留"}]}']
+    events = [
+        {'type': 'content_block_start', 'index': 0, 'content_block': {
+            'type': 'tool_use', 'id': 't1', 'name': 'submit_verdicts', 'input': {}}},
+        *[{'type': 'content_block_delta', 'index': 0,
+           'delta': {'type': 'input_json_delta', 'partial_json': part}} for part in parts],
+        {'type': 'message_delta', 'delta': {'stop_reason': 'tool_use'}},
+        {'type': 'message_stop'},
+    ]
+    seen = []
+    adapter = AnthropicAdapter('test-key', client=_FakeClient(_FakeStream(events)))
+    response = adapter.create(model='claude-3-5-haiku-latest', messages=[{'role': 'user', 'content': 'hi'}],
+                              _on_activity=seen.append)
+    assert [e['preview'] for e in seen if e.get('preview')] == ['保', '保留']
+    assert 'private' not in str(seen)
+    assert 'private' in response.choices[0].message.tool_calls[0].function.arguments
+
+
 def test_stream_dict_events_and_activity_error_ignored():
     """dict 事件流（无 content_block_start 的增量容错）与活动回调异常不影响主流程。"""
     events = [

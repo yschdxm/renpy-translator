@@ -718,6 +718,26 @@ def _serialize_openai_message(msg) -> dict:
     return out
 
 
+_TOOL_PREVIEWS = {
+    'submit_translations': re.compile(r'"translation"\s*:\s*"((?:[^"\\]|\\.)*)(?:"|$)'),
+    'submit_verdicts': re.compile(r'"reason"\s*:\s*"((?:[^"\\]|\\.)*)(?:"|$)'),
+}
+
+
+def stream_tool_preview(name: str, partial: str) -> str:
+    """仅提取正在生成的译文或判定理由，不传递工具参数、源码和检索条件。"""
+    pattern = _TOOL_PREVIEWS.get(name)
+    if not pattern:
+        return ''
+    matches = pattern.findall(partial[-2048:])
+    if not matches:
+        return ''
+    try:
+        return json.loads('"' + matches[-1] + '"')
+    except ValueError:
+        return ''  # 转义序列可能跨片，等下一片
+
+
 class LLMClient:
     """统一 AI 客户端（默认流式消费、独立超时、主动取消、统一重试与兼容回退）"""
 
@@ -938,7 +958,8 @@ class LLMClient:
                         if isinstance(fn_args, str) and fn_args:
                             slot['arguments'] += fn_args
                     _mark_meaningful()
-                    _emit('tool', slot['name'] or 'tool_call', tool_name=slot['name'])
+                    _emit('tool', slot['name'] or 'tool_call', tool_name=slot['name'],
+                          preview=stream_tool_preview(slot['name'], slot['arguments']))
                     had_progress = True
 
                 if not had_progress and not fr:

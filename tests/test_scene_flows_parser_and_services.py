@@ -149,7 +149,11 @@ def test_scene_summarizer_retries_splits_skips_and_handles_cancel():
     model = Mock(cache_hit_total=10, cache_prompt_total=100)
     model.cache_stats_delta.return_value = (10, 100)
 
+    from llm_client import bind_request_context, get_request_context
+    seen = []
+
     def responder(prompt, task_type='scene'):
+        seen.append(get_request_context().get('job_id'))
         if '"s2"' in prompt and '"s3"' in prompt:
             return 'no json here'
         if '"s2"' in prompt:
@@ -168,8 +172,10 @@ def test_scene_summarizer_retries_splits_skips_and_handles_cancel():
 
     model.analyze_text.side_effect = responder
     progress = []
-    out = summarize_scenes(scenes, model, lambda v: f'角色-{v}',
-                           progress=lambda f, t: progress.append((f, t)))
+    with bind_request_context(job_id='story-build'):
+        out = summarize_scenes(scenes, model, lambda v: f'角色-{v}',
+                               progress=lambda f, t: progress.append((f, t)))
+    assert set(seen) == {'story-build'}
     assert set(out.keys()) == {'s0', 's1', 's3'}
     assert out['s0']['title'] == '开场'
     assert progress and progress[-1][0] == 1.0

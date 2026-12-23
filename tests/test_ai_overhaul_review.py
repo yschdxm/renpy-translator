@@ -360,10 +360,21 @@ def test_3_non_stream_fallback_and_cancel_closes_stream():
 # 4. 实时活动行：并发防串流、思考/摘要/工具/脱敏、过期丢弃
 # =============================================================================
 
+def test_first_visible_chunk_does_not_wait_for_next_progress_poll():
+    clock = _FakeClock(10)
+    act = JobActivityState('names', clock=clock)
+    act.update(dict(request_id='n', kind='waiting'))
+    assert act.update(dict(request_id='n', kind='thinking', text='思考中'))
+    assert act.update(dict(request_id='n', kind='content', text='安'))
+    assert act.snapshot()['text'] == '安'
+    act.update(dict(request_id='n', kind='done'))
+    assert act.snapshot() is None
+
+
 def test_last_chunk_during_throttle_is_visible_on_next_sse_poll():
     clock = _FakeClock(10.0)
     act = JobActivityState('job-1', clock=clock)
-    act.update(dict(request_id='r', seq=1, kind='waiting'))
+    act.update(dict(request_id='r', seq=1, kind='content', text='新'))
     before = act.version
     for i, piece in enumerate(['港口', '一'], start=2):
         clock.advance(.02)
@@ -372,7 +383,7 @@ def test_last_chunk_during_throttle_is_visible_on_next_sse_poll():
     # 不依赖下一段输出触发推送。空闲期间只更新一次。
     clock.advance(.2)
     assert act.version == before + 1
-    assert act.snapshot()['text'] == '港口一'
+    assert act.snapshot()['text'] == '新港口一'
     clock.advance(.2)
     assert act.version == before + 1
 
