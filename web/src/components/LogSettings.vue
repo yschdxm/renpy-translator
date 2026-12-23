@@ -23,13 +23,15 @@ async function update(enabled?: boolean) {
   if (busy.value) return
   busy.value = true
   try {
-    const prev = status.value
-    const next = enabled == null ? await api.get<LogStatus>('/api/logs/status')
-      : await api.put<LogStatus>('/api/logs/verbose?enabled=' + enabled)
-    status.value = next
-    if (enabled == null || !prev || retentionDays.value === prev.retention_days) {
-      retentionDays.value = next.retention_days
+    if (enabled == null) {
+      status.value = await api.get<LogStatus>('/api/logs/status')
+      retentionDays.value = status.value.retention_days
+      return
     }
+    // 临时详细日志开关与未保存的保留天数相互独立。
+    const keepDraft = status.value && retentionDays.value !== status.value.retention_days
+    status.value = await api.put<LogStatus>('/api/logs/verbose?enabled=' + enabled)
+    if (!keepDraft) retentionDays.value = status.value.retention_days
   } catch (e) { toastError(message, e) }
   finally { busy.value = false }
 }
