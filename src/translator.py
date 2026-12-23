@@ -264,8 +264,9 @@ class AITranslator:
         terms = []
 
         # 检查是否有术语部分
-        if '【术语】' in raw:
-            parts = raw.split('【术语】', 1)
+        marker = re.search(r'【术语】|(?m:^[ \t]*\[TERMS\][ \t]*\r?$)', raw)
+        if marker:
+            parts = raw.split(marker.group(), 1)
             translated = parts[0].strip()
             terms_text = parts[1].strip()
 

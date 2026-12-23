@@ -18,13 +18,19 @@ def read_file(path):
 
 
 def _updated(history, before, after):
-    from prompt_store import REGISTRY
+    import prompt_store as ps
     result = history.copy()
     now = datetime.now(timezone.utc).isoformat()
-    for pid, old in before.items():
-        if pid in REGISTRY and old != after.get(pid) and isinstance(old, str):
-            entry = {'version': REGISTRY[pid].version, 'saved_at': now, 'text': old}
-            result[pid] = [entry, *history.get(pid, [])[:LIMIT - 1]]
+    for key, old in before.items():
+        if old == after.get(key) or not isinstance(old, str):
+            continue
+        locale, sep, pid = key.rpartition(':')
+        if not sep:
+            locale = 'zh-Hans'
+        if pid not in ps.REGISTRY or locale not in ps.TARGETS or key != ps.storage_key(pid, locale):
+            continue
+        entry = {'version': ps.localized(pid, locale).version, 'saved_at': now, 'text': old}
+        result[key] = [entry, *history.get(key, [])[:LIMIT - 1]]
     return result
 
 

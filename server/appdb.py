@@ -193,12 +193,15 @@ class AppDatabase:
         return row['value'] if row else default
 
     def set_setting(self, key: str, value: str):
-        with self._lock:
-            self._conn.execute(
+        self.set_settings({key: value})
+
+    def set_settings(self, values: dict[str, str]):
+        """同一次保存的相关设置一起提交，任意一项失败时全部回滚。"""
+        with self._lock, self._conn:
+            self._conn.executemany(
                 'INSERT INTO settings(key,value) VALUES(?,?) '
                 'ON CONFLICT(key) DO UPDATE SET value=excluded.value',
-                (key, value))
-            self._conn.commit()
+                values.items())
 
     # ---- jobs ----
 

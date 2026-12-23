@@ -29,10 +29,20 @@ PROFILE_KEYS = ['性格特点', '外貌特征', '说话风格', '口癖与口头
                 '语气词建议', '翻译建议']
 
 
+# 模型输出的协议字段映射回现有库键，显示时再本地化。
+_PROFILE_FIELDS = dict(zip([
+    'Personality', 'Appearance', 'Speech', 'Verbal tics', 'Forms of address',
+    'Habits', 'Relationships', 'Backstory', 'Role', 'Sample lines',
+    'Tone advice', 'Translation advice',
+], PROFILE_KEYS, strict=True))
+
+
 def split_self_check(text: str) -> tuple:
     """切出【自检】段：其行会被 parse_profile 误并入上一个键的值，
     解析档案前必须剥掉；补样/合并时保留全文（自检是定向补样的依据）。"""
     idx = (text or '').find('【自检】')
+    if idx < 0:
+        idx = (text or '').find('[SELF-CHECK]')
     if idx < 0:
         return text or '', ''
     return text[:idx], text[idx:]
@@ -68,7 +78,7 @@ def format_style_signals(signals: dict, evidence: dict) -> str:
 
 def extract_name(text: str) -> str:
     """从 AI 返回中提取人名翻译"""
-    match = re.search(r'【人名翻译】\s*\n\s*(?:中文名|译名)[：:][^\S\r\n]*([^\r\n]+)', text)
+    match = re.search(r'(?:【人名翻译】|\[NAME\])\s*\n\s*(?:中文名|译名|Translation)[：:][^\S\r\n]*([^\r\n]+)', text)
     if match:
         return clean_name_result(match.group(1)).strip()
     return ''
@@ -85,12 +95,12 @@ def parse_profile(text: str) -> dict:
         if not line:
             continue
         found_key = False
-        for key in PROFILE_KEYS:
+        for key in (*PROFILE_KEYS, *_PROFILE_FIELDS):
             if line.startswith(key + '：') or line.startswith(key + ':'):
                 if current_key:
                     profile[current_key] = '\n'.join(current_value).strip()
-                current_key = key
-                value_part = line.split('：', 1)[-1].split(':', 1)[-1].strip()
+                current_key = _PROFILE_FIELDS.get(key, key)
+                value_part = line[len(key) + 1:].strip()
                 current_value = [value_part] if value_part else []
                 found_key = True
                 break

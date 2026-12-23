@@ -18,7 +18,8 @@ from contextvars import ContextVar
 import hashlib
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path
 
 from prompt_defaults import DEFAULT_TEXTS
@@ -228,6 +229,62 @@ REGISTRY: dict = {
 }
 
 # ---- 覆盖层（不可变映射整体换引用；仅模块内单例替换） ----
+_ui_locale = DEFAULT
+
+
+def ui_locale() -> str:
+    """任务启动时捕获的语言优先，避免运行中切换界面导致批次混用语言。"""
+    from llm_client import get_request_context
+    return get_request_context().get('template_locale', _ui_locale)
+
+
+def storage_key(pid: str, locale: str) -> str:
+    """简中兼容旧库原键。目标规则由目标语言唯一标识，跨界面语言共用。"""
+    if resolve(locale).locale == DEFAULT or pid.startswith('target.'):
+        return pid
+    return f'{locale}:{pid}'
+
+
+@lru_cache(maxsize=41)
+def _language_pack(locale: str) -> dict[str, PromptDef]:
+    path = Path(__file__).with_name('prompt_templates') / (resolve(locale).locale + '.json')
+    try:
+        data = json.loads(path.read_text(encoding='utf8'))
+        result = {}
+        for pid, original in REGISTRY.items():
+            if pid.startswith('target.'):
+                continue
+            item = data[pid]
+            if not item['default_text'].strip() or item['placeholders'].keys() != original.placeholders.keys():
+                raise ValueError(pid)
+            result[pid] = replace(original, **{**item, 'contract_anchors': tuple(item['contract_anchors'])})
+        return result
+    except (KeyError, TypeError, ValueError, OSError, AttributeError) as exc:
+        raise ValueError(f'提示词语言包缺失或损坏 ({locale})') from exc
+
+
+def localized(pid: str, locale: str) -> PromptDef:
+    """读取内置模板，失败时拒绝拼接其他语言的模板。"""
+    if locale == DEFAULT or pid.startswith('target.'):
+        return REGISTRY[pid]
+    return _language_pack(locale)[pid]
+
+
+def set_ui_locale(locale: str) -> None:
+    global _ui_locale
+    if locale != DEFAULT:
+        _language_pack(locale)
+    _ui_locale = locale
+
+
+@contextmanager
+def using_language(locale: str):
+    """离线预览和校验使用独立上下文，不更改软件偏好。"""
+    from llm_client import bind_request_context
+    with bind_request_context(extra={'template_locale': resolve(locale).locale}):
+        yield
+
+
 _global_overrides: dict = {}
 _project_overrides: dict = {}
 _project_locale = DEFAULT
@@ -236,6 +293,7 @@ _project_locale = DEFAULT
 def reset_state():
     """清空两层覆盖（测试与全部恢复默认用）"""
     global _global_overrides, _project_overrides, _project_locale
+    set_ui_locale(DEFAULT)
     _project_locale = DEFAULT
     _global_overrides = {}
     _project_overrides = {}
@@ -288,13 +346,15 @@ def request_snapshot(db=None) -> dict:
     from llm_client import get_request_context
     ctx = get_request_context()
     if db is None and 'prompt_layers' in ctx:
-        return {'prompt_layers': ctx['prompt_layers'], 'target_lang': current_locale()}
+        return {'prompt_layers': ctx['prompt_layers'], 'target_lang': current_locale(),
+                'template_locale': ui_locale()}
     project = _project_overrides
     if db is not None:
         project = json.loads(db.get_meta('prompt_overrides') or '{}')
         if not isinstance(project, dict) or any(not isinstance(t, str) for t in project.values()):
             raise ValueError('项目提示词配置无效，请先修复后再运行')
     return {'prompt_layers': (dict(project), dict(_global_overrides)),
+            'template_locale': ui_locale(),
             'target_lang': from_db(db).locale if db is not None else current_locale()}
 
 
@@ -303,19 +363,22 @@ def effective(pid: str):
     draft = _draft.get()
     from llm_client import get_request_context
     proj, glob = get_request_context().get('prompt_layers', (_project_overrides, _global_overrides))
+    locale = ui_locale()
+    key = storage_key(pid, locale)
+    default = localized(pid, locale).default_text
     if draft and pid == draft[0]:
-        builtin = (pid not in proj and pid not in glob and draft[1] == REGISTRY[pid].default_text)
+        builtin = key not in proj and key not in glob and draft[1] == default
         return draft[1], 'default' if builtin else 'draft'
-    if pid in proj:
-        return proj[pid], 'project'
-    if pid in glob:
-        return glob[pid], 'global'
-    return REGISTRY[pid].default_text, 'default'
+    if key in proj:
+        return proj[key], 'project'
+    if key in glob:
+        return glob[key], 'global'
+    return default, 'default'
 
 
 def prompt_signature(*pids: str) -> str:
     """计算一组提示词当前生效内容与版本的摘要（供审查缓存键使用）。"""
-    h = hashlib.sha256()
+    h = hashlib.sha256(ui_locale().encode())
     if any('target_language' in REGISTRY[pid].placeholders for pid in pids):
         pids = (*pids, 'target.' + current_locale())
     for pid in pids:
@@ -347,7 +410,7 @@ def _is_comment(line: str) -> bool:
     return s.startswith('#') and not s.startswith('##')
 
 
-def render(pid: str, *, omit_terms=False, **values) -> str:
+def render(pid: str, *, omit_terms=False, ui_context='', **values) -> str:
     """渲染生效模板：注释剔除 → 可选段落（[[?x]]）→ 简单占位符。
 
     内容块标题随标签注入（value_titles）：值非空时标题拼进值一起发，
@@ -357,25 +420,19 @@ def render(pid: str, *, omit_terms=False, **values) -> str:
     保存时由 warnings_for 提示）。
     """
     text, source = effective(pid)
+    locale = ui_locale()
+    definition = localized(pid, locale)
     if omit_terms and source == 'default':
-        # 在占位符替换前处理内置模板，不能扫描或修改用户文本。
-        if pid in ('dialogue.system', 'ui.system'):
-            text = re.sub(r'术语提取规则：\n(?:- [^\n]*\n)+\n?', '', text)
-        elif pid == 'dialogue.batch_user':
-            text = '\n'.join(line for line in text.splitlines() if '放入 terms 数组' not in line)
-        elif pid == 'dialogue.user':
-            text = re.sub(
-                r'\n如果原文中有新的游戏专有名词[\s\S]*?不输出【术语】部分。',
-                '', text, count=1)
-        elif pid == 'ui.user':
-            text = re.sub(
-                r'\n如果原文中有专有名词[\s\S]*?不输出【术语】部分。',
-                '', text, count=1)
+        text = re.sub(r'^# @terms\n.*?^# @end(?:\n|\Z)', '', text, flags=re.M | re.S)
+        text = re.sub(r'\n{3,}', '\n\n', text)
+    if ui_context and source == 'default' and pid == 'ui.user':
+        text = text.replace('# @context', '[[ui_context]]\n')
+        values['ui_context'] = ui_context
     if 'target_language' in REGISTRY[pid].placeholders:
         target = resolve(current_locale())
-        values.update(target_language=target.name,
+        values.update(target_language=target.name if locale == DEFAULT else target.native,
                       target_language_rules=render('target.' + target.locale))
-    titles = REGISTRY[pid].value_titles
+    titles = definition.value_titles
     if titles:
         values = dict(values)
         for token, title in titles.items():
@@ -455,7 +512,7 @@ def render_text(template: str, values: dict) -> str:
 # ---- 保存校验（警告不阻断） ----
 
 def required_tokens(pid):
-    body = '\n'.join(line for line in REGISTRY[pid].default_text.splitlines() if not _is_comment(line))
+    body = '\n'.join(line for line in localized(pid, ui_locale()).default_text.splitlines() if not _is_comment(line))
     return list(dict.fromkeys(m.group(0) for m in _TOKEN_RE.finditer(body)))
 
 
@@ -465,7 +522,7 @@ def warnings_for(pid: str, text: str) -> list:
     kind: missing_placeholder / missing_anchor / unknown_token /
     legacy_conditional
     """
-    d = REGISTRY[pid]
+    d = localized(pid, ui_locale())
     # 注释行不参与检查（发送前会剔除；注释里提一嘴占位符不算数）
     body = '\n'.join(l for l in text.split('\n') if not _is_comment(l))
     warns = []

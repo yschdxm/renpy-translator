@@ -32,7 +32,7 @@ def _inspect(db, project, keys, identity=None):
     pending = []
     with bind_request_context(extra=context):
         for key in keys:
-            template = ps.REGISTRY[key]
+            template = ps.localized(key, ps.ui_locale())
             body, source = ps.effective(key)
             if source == 'default':
                 continue
@@ -43,9 +43,9 @@ def _inspect(db, project, keys, identity=None):
             if not missing:
                 continue
             fields = [identity or db.get_meta('translation_project_id'), project, target.locale,
-                      target.layer, key, source, template.version, body]
+                      target.layer, ps.storage_key(key, ps.ui_locale()), source, template.version, body]
             digest = hashlib.sha256(json.dumps(fields).encode()).hexdigest()
-            if saved.get(key) != digest:
+            if saved.get(ps.storage_key(key, ps.ui_locale())) != digest:
                 pending.append(dict(id=key, name=template.name, source=source,
                                     missing=missing, digest=digest))
     return context, saved, pending
@@ -86,10 +86,12 @@ def confirm(state, req):
         raise stale from exc
     if not pending or pending != previous[3]:
         raise stale
+    locale = context['template_locale']
     if req.choice == 'builtin':
         # 使用项目级副本屏蔽全局旧模板，历史由 save_project 保留。
         project = context['prompt_layers'][0].copy()
-        project.update({row['id']: ps.REGISTRY[row['id']].default_text for row in pending})
+        project.update({ps.storage_key(row['id'], locale): ps.localized(row['id'], locale).default_text
+                        for row in pending})
         state.save_project_prompts(project)
     elif req.choice == 'continue':
         updates = {}
@@ -97,7 +99,7 @@ def confirm(state, req):
             # 首次单条请求也固定项目身份，避免后续批量任务分配 ID 后重复询问。
             identity = updates['translation_project_id'] = uuid.uuid4().hex
             _, _, pending = _inspect(state.db, req.project, previous[2], identity)
-        saved.update({row['id']: row['digest'] for row in pending})
+        saved.update({ps.storage_key(row['id'], locale): row['digest'] for row in pending})
         updates[_KEY] = json.dumps(saved)
         state.db.set_meta_many(updates)
     state.pending_target_prompt = None

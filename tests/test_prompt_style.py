@@ -140,7 +140,8 @@ def test_name_review_items_json_stays_on_last_line():
 
 
 def test_dialogue_and_ui_protocols_and_omit_terms_preserved():
-    assert '\n\n请翻译：\n' in DEFAULT_TEXTS['ui.user']
+    assert '\n\n# @context\n请翻译：\n' in DEFAULT_TEXTS['ui.user']
+    assert '\n\n请翻译：\n' in build_ui_user_prompt('Start')
     with bind_request_context(extra={'term_extract': False, 'stage': 'dialogue'}):
         d_sys = build_system_prompt()
         d_usr = build_user_prompt('Hello')

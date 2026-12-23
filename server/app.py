@@ -50,6 +50,13 @@ async def lifespan(app: FastAPI):
     # 挂到 uvicorn 主循环：客户端断开的收尾异常不再刷屏控制台
     asyncio.get_running_loop().set_exception_handler(_quiet_disconnect_errors)
     app.state.app_state = AppState(app.state.root)
+    from .api.preferences import _system_locale, preferences
+    import prompt_store
+    prefs = preferences(app.state.app_state)
+    locale = prefs.ui_locale
+    if locale == 'system':
+        locale = await asyncio.to_thread(_system_locale)
+    prompt_store.set_ui_locale(locale)
     await app.state.app_state.startup()
     # mount 会禁用 MCP 子应用内置 lifespan：宿主必须自己跑 session_manager
     mcp = getattr(app.state, 'mcp', None)
@@ -60,6 +67,7 @@ async def lifespan(app: FastAPI):
         yield
     # 关停广播在 /api/shutdown 端点里做（lifespan 退出时连接已被 uvicorn 断开）
     await app.state.app_state.shutdown()
+    prompt_store.set_ui_locale('zh-Hans')
 
 
 def create_app(root: Path = None) -> FastAPI:

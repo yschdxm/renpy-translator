@@ -135,3 +135,15 @@ async def test_overlap_released_after_job(tmp_path):
         gate.set()
         await asyncio.sleep(0)
         db.close()
+
+
+def test_resume_requires_same_prompt_language_and_content(sample_project):
+    import prompt_store as ps
+    db = sample_project
+    with ps.using_language('en'):
+        scope = capture(db, 'demo', 'ui', [db.get_ui_text(1)])
+    with ps.using_language('ja'), pytest.raises(ApiError, match='提示词'):
+        remaining(db, 'demo', scope)
+    db.set_meta('prompt_overrides', '{"en:ui.user":"Custom [[text]]"}')
+    with ps.using_language('en'), pytest.raises(ApiError, match='提示词'):
+        remaining(db, 'demo', scope)

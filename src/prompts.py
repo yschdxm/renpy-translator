@@ -129,10 +129,8 @@ def build_ui_user_prompt(text: str,
     ).strip('\n')
     if not context:
         return base
-    marker = '\n\n请翻译：\n'
-    if prompt_store.effective('ui.user')[1] == 'default' and marker in base:
-        head, tail = base.split(marker, 1)
-        return head + '\n\n' + context + marker + tail
+    if prompt_store.effective('ui.user')[1] == 'default':
+        return _render('ui.user', text=text, ui_context=context)
     return context + "\n\n" + base
 
 

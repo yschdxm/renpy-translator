@@ -89,7 +89,7 @@ SCREENER_TOOLS = [
             "verdicts": {"type": "array", "items": {"type": "object", "properties": {
                 "id": {"type": "integer"},
                 "keep": {"type": "boolean", "description": "true=玩家可见应当翻译，false=噪音不翻译"},
-                "reason": {"type": "string", "description": "一句话中文理由"},
+                "reason": {"type": "string", "description": "One sentence in the requested analysis language"},
                 "evidence": {"type": "string", "description": "判定依据的代码位置（file:line，可空格分隔多个），必须来自工具实际查到的代码"},
                 "apply": {"type": "string", "enum": ["table", "wrap"], "description": "可选。仅当你有明确证据表明该字符串会被拼接/格式化进更大文本（翻译表整串匹配会失效）时填 wrap；其余情况不要填"}},
              "required": ["id", "keep", "reason", "evidence"]}}},
