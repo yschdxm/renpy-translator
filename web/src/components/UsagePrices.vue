@@ -111,6 +111,7 @@ async function save() {
         {{ current.version ? tr('版本 ') + current.version : tr('尚未配置') }}
         <span v-if="current.effective_at"> · {{ localTime(current.effective_at) }} {{ tr('生效') }}</span>
         {{ tr('· 更换模型后请重新核对价格。') }}
+        {{ tr('更换供应商或 API 地址后，请重新设置单价。') }}
       </div>
       <div class="price-fields">
         <label v-for="key in fields" :key="key">{{ tr(units[key]) }}

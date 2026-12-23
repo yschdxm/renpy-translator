@@ -23,6 +23,30 @@ async def report(client, **params):
     return res.raise_for_status().json()
 
 
+async def test_endpoint_change_separates_prices_and_queued_requests(tmp_path):
+    async with running(tmp_path) as (client, state):
+        cfg = await add_config(client)
+        old = state.translator._llm.config
+        price = dict(config='channel', model='mock', version=0, currency='USD', input='5')
+        (await client.put('usage/prices', json=price)).raise_for_status()
+        previous = old.usage_snapshot('channel', 'mock')
+        assert previous['price']['input'] == '5'
+        (await client.put('configs/channel', json=dict(cfg, temperature=0.3))).raise_for_status()
+        assert old.usage_snapshot('channel', 'mock')['price']['input'] == '5'
+        changed = dict(cfg, api_base='http://127.0.0.1:8081/v1')
+        (await client.put('configs/channel', json=changed)).raise_for_status()
+        assert (await client.get('usage/prices')).json()['items'][0]['version'] == 0
+        (await client.put('usage/prices', json=dict(price, input='8'))).raise_for_status()
+        assert previous['price']['input'] == '5'
+        assert old.usage_snapshot('channel', 'mock').get('price') is None
+        assert state.translator._llm.config.usage_snapshot('channel', 'mock')['price']['input'] == '8'
+        queued = state.translator._llm.config
+        (await client.delete('configs/channel')).raise_for_status()
+        (await client.post('configs', json=changed)).raise_for_status()
+        (await client.put('usage/prices', json=dict(price, input='6'))).raise_for_status()
+        assert queued.usage_snapshot('channel', 'mock').get('price') is None
+
+
 def response(**usage):
     return SimpleNamespace(model_dump=lambda: dict(usage=usage), choices=[
         SimpleNamespace(message=SimpleNamespace(content='ok', tool_calls=None))])

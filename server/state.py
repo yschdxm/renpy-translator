@@ -112,6 +112,7 @@ class AppState:
         self.jobs = JobRegistry(self.app_db, self.bus)
         self.config_manager = ConfigManager(str(self.root / 'config'))
         self._config_lock = threading.Lock()
+        self._price_generations: dict[str, int] = {}
         self._load_global_prompts()
         self.project_manager = ProjectManager()
         self.sdk_manager = SDKManager()
@@ -183,6 +184,25 @@ class AppState:
 
         self._sched_task = asyncio.get_event_loop().create_task(_schedule_loop())
 
+    def retire_config_prices(self, name: str):
+        """配置写锁内调用。旧任务即使在同名配置重建后才发送，也不能借用新价。"""
+        self.app_db.retire_usage_prices(name)
+        self._price_generations[name] = self._price_generations.get(name, 0) + 1
+
+    def price_reader(self, name: str, provider: str, api_base: str):
+        generation = self._price_generations.get(name, 0)
+
+        def snapshot(config: str, model: str):
+            with self._config_lock:
+                if config != name or self._price_generations.get(name, 0) != generation:
+                    return {}
+                current = self.config_manager.get_config_by_name(name)
+                if not current or (current.provider, current.api_base) != (provider, api_base):
+                    return {}
+                return self.app_db.usage_snapshot(config, model)
+
+        return snapshot
+
     def _build_translation_config(self, cfg, project=None, db=None):
         import uuid
         if db is None:
@@ -203,7 +223,8 @@ class AppState:
             thinking=getattr(cfg, 'thinking', 'default'),
             explicit_cache=bool(getattr(cfg, 'explicit_cache', False)),
             config_name=getattr(cfg, 'name', ''),
-            usage_project_id=identity, usage_snapshot=self.app_db.usage_snapshot,
+            usage_project_id=identity,
+            usage_snapshot=self.price_reader(getattr(cfg, 'name', ''), getattr(cfg, 'provider', ''), cfg.api_base),
             cache_project=project if project is not None else self.current_project,
         )
 

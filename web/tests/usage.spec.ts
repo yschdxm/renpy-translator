@@ -390,10 +390,13 @@ it('页面弹窗使用独立价格接口，要求明确放弃修改且不重算�
   const editor = page.getComponent(UsagePrices)
   const input = editor.get('[aria-label="缓存写入"]')
   await input.setValue('1.5')
-  const modal = page.getComponent({ name: 'Modal' })
+  const modal = page.findAllComponents({ name: 'Modal' }).find(m => m.props('title') === '用量计价')!
   const close = document.querySelector<HTMLElement>('.n-modal .n-base-close')!
   close.click()
   await flushPromises()
+  close.click()
+  await flushPromises()
+  expect(modal.props('show')).toBe(true)
   const button = (name: string) => Array.from(document.querySelectorAll<HTMLButtonElement>('.n-modal button'))
     .find(item => item.textContent?.trim() === name)!
   button('继续编辑').click()

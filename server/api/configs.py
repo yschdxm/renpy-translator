@@ -215,7 +215,10 @@ async def update_config(name: str, req: ConfigIn,
             old_cfg=old, inherit_allowed=True)
         cfg = _to_model_config(req, old_cfg=old, explicit_cache=explicit_cache)
         cfg.api_key = effective_key
-        return state.config_manager.update_config(name, cfg)
+        saved = state.config_manager.update_config(name, cfg)
+        if saved and (cfg.provider, cfg.api_base) != (old.provider, old.api_base):
+            state.retire_config_prices(name)
+        return saved
 
     ok = await state.config_call(update)
     if not ok:
@@ -230,7 +233,7 @@ async def delete_config(name: str, state: AppState = Depends(get_state)):
     def delete():
         if not state.config_manager.delete_config(name):
             raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
-        state.app_db.retire_usage_prices(name)
+        state.retire_config_prices(name)
 
     await state.config_call(delete)
     await state.run_sync(state.refresh_translator)
@@ -260,7 +263,8 @@ async def test_config(req: ConfigIn, state: AppState = Depends(get_state)):
         max_tokens=req.max_tokens, max_context=req.max_context,
         thinking=req.thinking, explicit_cache=explicit_cache,
         config_name=req.name.strip(),
-        usage_snapshot=getattr(getattr(state, 'app_db', None), 'usage_snapshot', None),
+        usage_snapshot=state.price_reader(req.name.strip(), provider, api_base)
+        if hasattr(state, 'price_reader') else None,
     ))
     # 连接测试同样进轨迹面板（此前是唯一漏挂回调的 LLM 路径）
     translator.api_log_callback = state._on_api_log

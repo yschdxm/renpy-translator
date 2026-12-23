@@ -44,7 +44,7 @@ const prices = ref<InstanceType<typeof UsagePrices>>()
 const confirmDiscard = ref(false)
 function closePrices() {
   if (prices.value?.saving) return
-  if (prices.value?.dirty) confirmDiscard.value = !confirmDiscard.value
+  if (prices.value?.dirty) confirmDiscard.value = true
   else pricesOpen.value = false
 }
 const expanded = ref(new Set<string>())
