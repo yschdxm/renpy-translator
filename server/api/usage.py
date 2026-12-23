@@ -30,6 +30,8 @@ class Price(BaseModel):
     cache_write: str | None = None
     version: int = Field(strict=True, ge=0)
     effective_at: str | None = None
+    scope: int | None = Field(default=None, strict=True, ge=0)
+    overwrite_history: bool = Field(default=False, strict=True)
 
     @field_validator('input', 'output', 'cache_read', 'cache_write')
     @classmethod
@@ -45,7 +47,7 @@ class Price(BaseModel):
 async def prices(state: AppState = Depends(get_state)) -> dict:
     def read_prices():
         configs = state.config_manager.load_all_configs()
-        return state.app_db.usage_prices([(cfg.name, cfg.model) for cfg in configs])
+        return state.app_db.usage_prices([(cfg.name, cfg.model.strip()) for cfg in configs])
 
     return {'items': await state.config_call(read_prices)}
 
@@ -54,7 +56,7 @@ async def prices(state: AppState = Depends(get_state)) -> dict:
 async def set_price(price: Price, state: AppState = Depends(get_state)) -> dict:
     def save_checked():
         cfg = state.config_manager.get_config_by_name(price.config)
-        if not cfg or cfg.model != price.model:
+        if not cfg or cfg.model.strip() != price.model:
             raise ApiError(409, 'USAGE_MODEL_CHANGED', '模型配置已变更，请刷新后重新设置价格')
         return state.app_db.save_usage_price(price.model_dump())
 
@@ -74,7 +76,7 @@ class UsageQuery(BaseModel):
     task: str = ''
     status: str = Field(default='', pattern='^(success|error|[1-5][0-9]{2})?$')
     group: Literal['provider', 'model', 'project'] = 'provider'
-    bucket: Literal['hour', 'day'] = 'day'
+    bucket: Literal['hour', 'day', 'month', 'year'] = 'day'
     hour: str = ''
     page: int = Field(default=1, ge=1)
     size: int = Field(default=20, ge=1, le=200)
@@ -107,4 +109,5 @@ class UsageQuery(BaseModel):
 async def usage_report(query: Annotated[UsageQuery, Query()], state: AppState = Depends(get_state)) -> dict:
     if query.start and query.end and query.start > query.end:
         raise ApiError(400, 'USAGE_DATE_RANGE', '开始日期不能晚于结束日期')
-    return await state.run_sync(state.app_db.usage_report, **query.model_dump())
+    result = await state.run_sync(state.app_db.usage_report, **query.model_dump())
+    return dict(result, warning=state.api_log_error)

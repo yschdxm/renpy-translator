@@ -346,3 +346,39 @@ def test_daily_usage_weighted_ratios_breakdown_and_old_db_migration(tmp_path):
         assert after == new_row
     finally:
         db.close()
+
+
+def test_legacy_import_retry_preserves_distinct_lines(state, monkeypatch):
+    logs = state.root / 'logs'
+    logs.mkdir(exist_ok=True)
+    entry = json.dumps({'ts': '2025-12-12T12:21:22Z', 'model': 'm', 'task_type': 'ui',
+                        'meta': {'provider': 'mock'}, 'request': {'token': 'sensitive'}})
+    (logs / 'api.log.jsonl').write_text(entry + '\n' + entry + '\nnull\n{}\n', encoding='utf8')
+    insert = state.app_db.insert_api_log_entry
+    with monkeypatch.context() as patch:
+        def interrupted(record):
+            if _entries(state):
+                raise OSError('interrupted')
+            return insert(record)
+        patch.setattr(state.app_db, 'insert_api_log_entry', interrupted)
+        state._import_legacy_api_jsonl()
+        assert len(_entries(state)) == 1
+    state._import_legacy_api_jsonl()
+    assert len(_entries(state)) == 2
+    assert state.app_db.get_setting('api_log_imported') == '1'
+    assert 'sensitive' not in json.dumps(_entries(state))
+    assert state.app_db.usage_report()['summary']['count'] == 2
+    assert state.app_db._conn.execute('SELECT offset FROM usage_hourly').fetchone()[0] == '+00:00'
+
+
+def test_untrusted_model_and_token_keys(state):
+    state._on_api_log({'model': ['invalid'], 'X-Auth-Token': 'sensitive', 'tokens': 14,
+                       'OpenAI-API-Key': 'sensitive', 'X-Goog-Api-Key': 'sensitive',
+                       'anthropic_api_key': 'sensitive', 'Bearer': 'sensitive',
+                       'credentials': 'sensitive', 'credential': 'sensitive',
+                       'Bearer sensitive': {'id_token': 'sensitive', 'private_key': 'sensitive'}},
+                      {'model': ' safe ', 'secret_key': 'sensitive'}, 'ui', META)
+    record, = _entries(state)
+    assert record['model'] == 'safe'
+    assert record['request']['tokens'] == 14
+    assert 'sensitive' not in json.dumps(record)

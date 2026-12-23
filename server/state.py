@@ -27,14 +27,23 @@ class _RingBufferHandler(logging.Handler):
         self._buffer = buffer
 
     def emit(self, record: logging.LogRecord):
+        from datetime import datetime
+        from uuid import uuid4
+
+        from logger import redact
+
         try:
             name = record.name  # renpy_translator.<panel>
             panel = name.split('.', 1)[1] if '.' in name else ''
+            stamp = datetime.fromtimestamp(record.created).astimezone()
             self._buffer.append({
-                'time': self.formatter.formatTime(record, '%H:%M:%S'),
+                # 同一调用链、同一毫秒也可能重复写入，不能用 trace_id 或消息作为事件标识。
+                'id': uuid4().hex,
+                'ts': stamp.isoformat(timespec='milliseconds'),
+                'time': stamp.strftime('%H:%M:%S'),
                 'level': record.levelname,
                 'panel': panel,
-                'message': record.getMessage(),
+                'message': redact(record.getMessage()),
             })
         except Exception:
             pass
@@ -917,6 +926,7 @@ class AppState:
         旧条目的 duration_ms 是迁移产物（文本日志无法恢复），一律置
         NULL——前端显示为「—」，不冒充真实耗时。
         """
+        import hashlib
         import json
         try:
             if self.app_db.get_setting('api_log_imported', '0') == '1':
@@ -926,7 +936,7 @@ class AppState:
                 self.app_db.set_setting('api_log_imported', '1')
                 return
             with open(path, 'r', encoding='utf-8') as f:
-                for line in f:
+                for number, line in enumerate(f):
                     line = line.strip()
                     if not line:
                         continue
@@ -934,9 +944,20 @@ class AppState:
                         rec = json.loads(line)
                     except ValueError:
                         continue
+                    if not isinstance(rec, dict) or not isinstance(rec.get('ts'), str):
+                        continue
+                    if not isinstance(rec.get('attempt'), int):
+                        rec['attempt'] = 1
+                    for key in ('model', 'task_type', 'error'):
+                        if not isinstance(rec.get(key), str):
+                            rec[key] = ''
+                    meta = rec.get('meta')
+                    provider = meta.get('provider') if isinstance(meta, dict) else None
                     rec['duration_ms'] = None
-                    rec['meta'] = {'provider': (rec.get('meta') or {}).get('provider') or 'unknown',
-                                   'project_id': 'legacy'}
+                    # 标记写入前崩溃可逐条续传，同一文件中内容相同的两行仍分别计数。
+                    digest = hashlib.sha256(line.encode()).hexdigest()
+                    rec['meta'] = {'provider': provider if isinstance(provider, str) else 'unknown',
+                                   'project_id': 'legacy', 'send_id': f'legacy:{number}:{digest}'}
                     self.app_db.insert_api_log_entry(_api_json_safe(rec))
             self.app_db.set_setting('api_log_imported', '1')
             self.logger.info('已导入历史 API 轨迹（api.log.jsonl → app.db）')

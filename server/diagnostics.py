@@ -5,14 +5,16 @@ from logger import redact
 
 _SENSITIVE = {'apikey', 'xapikey', 'authorization', 'proxyauthorization', 'cookie',
               'setcookie', 'password', 'accesstoken', 'refreshtoken', 'secret',
-              'extraheaders', 'headers', 'authtoken', 'clientsecret'}
+              'extraheaders', 'headers', 'authtoken', 'clientsecret', 'token', 'xauthtoken',
+              'secretkey', 'privatekey', 'idtoken', 'sessiontoken', 'sessionid',
+              'openaiapikey', 'anthropicapikey', 'xgoogapikey', 'bearer', 'credential', 'credentials'}
 
 
 def safe_value(obj):
     if hasattr(obj, 'model_dump'):
         obj = obj.model_dump()
     if isinstance(obj, dict):
-        return {k: safe_value(v) for k, v in obj.items()
+        return {redact(k) if isinstance(k, str) else k: safe_value(v) for k, v in obj.items()
                 if str(k).lower().replace('_', '').replace('-', '') not in _SENSITIVE}
     if isinstance(obj, (list, tuple)):
         return [safe_value(v) for v in obj]
@@ -50,7 +52,8 @@ def record_call(db, request, response, task_type, meta=None):
         'first_text_ms', 'config', 'project', 'project_id', 'price', 'status'
     ) if meta.get(k) is not None}
     details['provider'] = _normalize_label(details.get('provider'), 'unknown')
-    model = request.get('model') or response.get('model') or meta.get('model') or ''
+    model = next((name.strip() for part in (request, response, meta)
+                  if isinstance(name := part.get('model'), str) and name.strip()), '')
     usage = response.get('usage') if isinstance(response.get('usage'), dict) else {}
     db.insert_api_log_entry(dict(
         ts=meta.get('started_at') or datetime.now().astimezone().isoformat(),

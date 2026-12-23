@@ -8,7 +8,8 @@ import json
 import sqlite3
 import threading
 import uuid
-from datetime import datetime
+from collections import OrderedDict
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import usage
@@ -119,6 +120,9 @@ class AppDatabase:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute('PRAGMA journal_mode=WAL')
         self._lock = threading.Lock()
+        # 未定价仍保持 price=None。只承认通过当前配置校验的发送，排队的旧端点
+        # 或查价失败不会在完成时被归入同名新配置。取消等无回调路径限制内存占用。
+        self._unpriced: OrderedDict[tuple[str, str, str], int] = OrderedDict()
         with self._lock:
             self._conn.executescript(_SCHEMA)
             cols = {r[1] for r in self._conn.execute(
@@ -158,6 +162,8 @@ class AppDatabase:
         """删除配置后保留历史快照，同名新建的配置不沿用旧价格。"""
         with self._lock, self._conn:
             self._conn.execute('UPDATE usage_prices SET retired=1 WHERE config=?', (config,))
+            self._conn.execute('''INSERT INTO usage_scopes VALUES(?,1)
+                                  ON CONFLICT(config) DO UPDATE SET scope=scope+1''', (config,))
 
     def rename_usage_project(self, identity: str, name: str) -> None:
         """项目改名后更新显示名，不更改历史分组或费用。"""
@@ -169,10 +175,20 @@ class AppDatabase:
 
     def usage_snapshot(self, config: str, model: str) -> dict:
         """在价格写锁边界冻结本次发送的本地时间和单价。"""
+        model = model.strip()  # 价格接口与调用诊断使用同一模型标识，不改变发送载荷。
         with self._lock:
             price = usage.price_for(self._conn, config, model)
-            return dict(started_at=datetime.now().astimezone().isoformat(),
-                        price=price if price['version'] else None)
+            now = datetime.now().astimezone()
+            started_at = now.isoformat()
+            if not price['version']:
+                # 同一时钟刻度内可有多个并发发送。
+                while (config, model, started_at) in self._unpriced:
+                    now += timedelta(microseconds=1)
+                    started_at = now.isoformat()
+                self._unpriced[config, model, started_at] = price.get('scope', 0)
+                if len(self._unpriced) > 4096:
+                    self._unpriced.popitem(last=False)
+            return dict(started_at=started_at, price=price if price['version'] else None)
 
     def usage_report(self, start: str = '', end: str = '', **filters) -> dict:
         """查询本地日期（两端包含），释放锁后再计算和排序。"""
@@ -420,13 +436,16 @@ class AppDatabase:
         model = (record.get('model') or '').strip() or 'unknown'
         task_type = (record.get('task_type') or '').strip() or 'unknown'
         with self._lock, self._conn:
-            if not usage.record_hour(self._conn, record, meta, counts, provider, model, task_type):
+            key = (meta.get('config'), model, record['ts'])
+            scope = self._unpriced.get(key, -1) if not meta.get('price') else -1
+            hour_id = usage.record_hour(self._conn, record, meta, counts, provider, model, task_type, scope)
+            if not hour_id:
                 return 0
             cur = self._conn.execute(
                 'INSERT INTO api_log_entries('
                 'ts,duration_ms,ok,attempt,error,task_type,model,'
-                'usage_json,request_json,response_json,meta_json) '
-                'VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                'usage_json,request_json,response_json,meta_json,usage_hour_id) '
+                'VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
                 (record['ts'], record.get('duration_ms'),
                  1 if record.get('ok', True) else 0,
                  record.get('attempt', 1), record.get('error', '') or '',
@@ -434,7 +453,7 @@ class AppDatabase:
                  json.dumps(record.get('usage') or {}, ensure_ascii=False),
                  json.dumps(record.get('request'), ensure_ascii=False),
                  json.dumps(record.get('response'), ensure_ascii=False),
-                 json.dumps(meta, ensure_ascii=False)))
+                 json.dumps(meta, ensure_ascii=False), hour_id))
             self._conn.execute('''
                 INSERT INTO api_usage_daily(
                     day, provider, model, task_type,
@@ -477,6 +496,8 @@ class AppDatabase:
                         ) WHERE n>? OR (n>1 AND size>?)
                     )
                 ''', (self.API_LOG_KEEP, self.API_LOG_BYTES))
+            if scope >= 0:
+                self._unpriced.pop(key, None)
             return cur.lastrowid
 
     def daily_usage(self, task_type=''):
@@ -531,6 +552,7 @@ class AppDatabase:
         out = []
         for r in reversed(rows):
             d = dict(r)
+            d.pop('usage_hour_id', None)
             d['ok'] = bool(d['ok'])
             from usage_accounting import normalized
             d['usage'] = json.loads(d.pop('usage_json') or '{}')
