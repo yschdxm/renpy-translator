@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
 /** 人名翻译页：翻译+分析融合流程 */
-import { computed, h, onMounted, ref, watch } from 'vue'
+import { computed, h, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NButton, NDataTable, NDropdown, NEmpty, NIcon, NInput, NModal,
@@ -46,6 +46,7 @@ const batchBusy = computed(() => starting.value || isRunning.value ||
 
 interface NameRow {
   id: number
+  revision?: string
   keep_original: boolean
   variable: string
   original: string
@@ -120,8 +121,10 @@ async function load() {
       const before = new Map(rows.value.map(r => [r.id, r]))
       const after = new Map(data.rows.map(r => [r.id, r]))
       if (selected.value.some(id => {
-        const old = before.get(id), row = after.get(id)
+        const old = selectedSnapshots.value.get(id) ?? before.get(id)
+        const row = after.get(id)
         return !row || old?.original !== row.original || old.variable !== row.variable
+          || (old?.revision ?? '') !== (row.revision ?? '')
       })) {
         resetSelection()
         message.warning(tr('选中的角色已变化，请重新选择'))
@@ -244,7 +247,7 @@ const { editingKey, editingText, isEditing, startEdit, commitEdit } = useInlineE
       }
       await api.patch(`/api/current/names/${encodeURIComponent(row.original || row.variable)}`, body)
       row.name_done = row.keep_original || !!value.trim()
-      if (action) await load()
+      await load()
       await session.refresh()
     } catch (e) {
       row.translated = old
@@ -290,6 +293,7 @@ async function runOne(row: NameRow, mode: RunMode) {
       // 占位符/无显示名角色不译名，仅出画像
       toastOk(message, `${row.original || row.variable}${tr(' 分析完成')}`)
     }
+    await load()
     await session.refresh()
   } catch (e) {
     toastError(message, e)
@@ -337,6 +341,119 @@ async function translateAll(mode: RunMode, onlySelected: boolean) {
 }
 
 const saving = ref(false)
+type ClearField = 'translation' | 'analysis'
+interface ClearTarget {
+  id: number
+  revision: string
+  original: string
+  variable: string
+}
+const selectedSnapshots = shallowRef(new Map<number, ClearTarget>())
+let clearEpoch = 0
+let clearDialogActive = false
+
+function snapshotClearTargets(singleRow?: NameRow): ClearTarget[] | null {
+  if (singleRow) {
+    if (!singleRow.revision) {
+      message.warning(tr('角色已变化或正在处理，请刷新后重试。'))
+      return null
+    }
+    return [{
+      id: singleRow.id,
+      revision: singleRow.revision,
+      original: singleRow.original,
+      variable: singleRow.variable,
+    }]
+  }
+  const targets: ClearTarget[] = []
+  for (const id of selected.value) {
+    const snap = selectedSnapshots.value.get(id)
+    if (!snap || !snap.revision) {
+      resetSelection()
+      message.warning(tr('选中的角色已变化，请刷新后重新选择'))
+      void load()
+      return null
+    }
+    targets.push({ ...snap })
+  }
+  return targets.length ? targets : null
+}
+
+function isTargetsStillCurrent(targets: ClearTarget[], projectAtStart: string, epochAtStart: number): boolean {
+  if (session.currentProject !== projectAtStart || clearEpoch !== epochAtStart) return false
+  const byId = new Map(rows.value.map(r => [r.id, r]))
+  return targets.every(t => {
+    const row = byId.get(t.id)
+    return !!row && (row.revision ?? '') === t.revision
+      && row.original === t.original && row.variable === t.variable
+  })
+}
+
+async function executeClear(field: ClearField, targets: ClearTarget[], projectAtStart: string, epochAtStart: number) {
+  if (!isTargetsStillCurrent(targets, projectAtStart, epochAtStart)) {
+    message.warning(tr('角色已变化或正在处理，请刷新后重试。'))
+    return
+  }
+  if (saving.value || batchBusy.value || loading.value || processing.value.size > 0) return
+  saving.value = true
+  try {
+    const data = await api.post<{ updated: number }>('/api/current/names/clear', {
+      project: projectAtStart,
+      field,
+      targets: targets.map(({ id, revision }) => ({ id, revision })),
+    })
+    if (session.currentProject !== projectAtStart || clearEpoch !== epochAtStart) return
+    resetSelection()
+    toastOk(message, `${tr('已更新')} ${data.updated} ${tr('个角色')}`)
+    await onImported()
+  } catch (e) {
+    if (session.currentProject !== projectAtStart || clearEpoch !== epochAtStart) return
+    const code = (e && typeof e === 'object' && 'code' in e) ? String((e as { code?: unknown }).code) : ''
+    if (code === 'SCOPE_CHANGED') {
+      resetSelection()
+      message.warning(tr('角色已变化或正在处理，请刷新后重试。'))
+      await load()
+    } else if (code === 'GROUP_ACTION_REQUIRED') {
+      message.warning(tr('请选中同名组的全部成员后再清除翻译。'))
+    } else {
+      toastError(message, e)
+    }
+  } finally {
+    if (clearEpoch === epochAtStart) saving.value = false
+  }
+}
+
+function confirmClear(field: ClearField, singleRow?: NameRow) {
+  if (saving.value || batchBusy.value || loading.value || processing.value.size > 0 || clearDialogActive) return
+  if (singleRow && processing.value.has(rowKey(singleRow))) return
+  const projectAtOpen = session.currentProject
+  if (!projectAtOpen) {
+    message.warning(tr('角色已变化或正在处理，请刷新后重试。'))
+    return
+  }
+  const targets = snapshotClearTargets(singleRow)
+  if (!targets) return
+  const epochAtOpen = clearEpoch
+  const label = field === 'translation' ? tr('清除翻译') : tr('清除分析')
+  const detail = field === 'translation'
+    ? tr('清除所选角色的译名，包括手工译名。保留原名开关、分析和已有对话译文不变。')
+    : tr('清除所选角色的分析档案。译名和已有对话译文不变。')
+  clearDialogActive = true
+  dialog.warning({
+    maskClosable: false,
+    title: `${label}（${targets.length} ${tr('人')}）`,
+    content: `${tr('已选')} ${targets.length} ${tr('人')}。${detail}`,
+    positiveText: tr('确认'),
+    negativeText: tr('取消'),
+    onPositiveClick: () => {
+      clearDialogActive = false
+      return executeClear(field, targets, projectAtOpen, epochAtOpen)
+    },
+    onNegativeClick: () => { clearDialogActive = false },
+    onClose: () => { clearDialogActive = false },
+    onEsc: () => { clearDialogActive = false },
+  })
+}
 
 async function setKeep(enabled: boolean, untranslatedOnly = false, ids?: number[]) {
   let groupAction = ''
@@ -386,6 +503,7 @@ const initialCheck = ref(false)
 const initialConflict = ref(false)
 const initialView = ref<'' | 'roles' | 'discovery'>('')
 const { isActive } = usePageActivation(() => {
+  clearDialogActive = false
   reviewVisible.value = false
   initialCheck.value = initialConflict.value = false
   initialView.value = ''
@@ -466,11 +584,40 @@ function onMoreMenu(key: string) {
   else if (key === 'importFrom') crossImportVisible.value = true
 }
 
+const selectedMoreMenuOptions = computed<DropdownOption[]>(() => [
+  {
+    key: 'clear-translation',
+    get label() { return tr('清除翻译') },
+    disabled: batchBusy.value || saving.value || processing.value.size > 0 || loading.value || !selected.value.length,
+  },
+  {
+    key: 'clear-analysis',
+    get label() { return tr('清除分析') },
+    disabled: batchBusy.value || saving.value || processing.value.size > 0 || loading.value || !selected.value.length,
+  },
+])
+
+function onSelectedMoreMenu(key: string) {
+  if (key === 'clear-translation') confirmClear('translation')
+  else if (key === 'clear-analysis') confirmClear('analysis')
+}
+
 function rowMenu(r: NameRow): DropdownOption[] {
   return [
     { key: 'analyze', get label() { return tr('仅分析') }, disabled: batchBusy.value || !session.hasTranslator },
     { key: 'rename', get label() { return tr('重译名') }, disabled: batchBusy.value || !r.original || !session.hasTranslator },
     { key: 'view', get label() { return tr('查看画像') }, disabled: !r.analyzed },
+    { type: 'divider', key: 'clear-divider' },
+    {
+      key: 'clear-translation',
+      get label() { return tr('清除翻译') },
+      disabled: batchBusy.value || saving.value || processing.value.has(rowKey(r)) || !r.original || !r.translated.trim() || !r.revision,
+    },
+    {
+      key: 'clear-analysis',
+      get label() { return tr('清除分析') },
+      disabled: batchBusy.value || saving.value || processing.value.has(rowKey(r)) || !r.analyzed || !r.revision,
+    },
   ]
 }
 
@@ -478,6 +625,8 @@ function onRowMenu(key: string, r: NameRow) {
   if (key === 'analyze') void runOne(r, 'analyze')
   else if (key === 'rename') void runOne(r, 'name')
   else if (key === 'view') void viewProfile(r)
+  else if (key === 'clear-translation') confirmClear('translation', r)
+  else if (key === 'clear-analysis') confirmClear('analysis', r)
 }
 
 // 重新提取角色：修复引号说话人（"Ricardo" "..." 匿名角色）历史上
@@ -515,9 +664,30 @@ const { selectedIds: selected, selectionColumn, resetSelection, beginSelection }
   pageRows: () => pagedRows.value,
   selectable: canSelect,
   filteredIds: () => filteredRows.value.filter(canSelect).map(row => row.id),
-  escapeBlocked: () => editingKey.value !== null || !!(reviewVisible.value || preview.value ||
+  escapeBlocked: () => editingKey.value !== null || clearDialogActive || !!(reviewVisible.value || preview.value ||
     profileVisible.value || exportVisible.value || importVisible.value || crossImportVisible.value),
 })
+watch(selected, (ids) => {
+  const next = new Map<number, ClearTarget>()
+  const byId = new Map(rows.value.map(r => [r.id, r]))
+  for (const id of ids) {
+    const frozen = selectedSnapshots.value.get(id)
+    if (frozen) {
+      next.set(id, frozen)
+      continue
+    }
+    const row = byId.get(id)
+    if (row) {
+      next.set(id, {
+        id: row.id,
+        revision: row.revision ?? '',
+        original: row.original,
+        variable: row.variable,
+      })
+    }
+  }
+  selectedSnapshots.value = next
+}, { flush: 'sync' })
 watch([searchText, statusFilter], () => {
   page.value = 1
   resetSelection()
@@ -665,6 +835,9 @@ watch(() => [...jobs.jobs.values()]
   void session.refresh().catch(e => toastError(message, e))
 })
 watch(() => session.currentProject, () => {
+  clearEpoch++
+  clearDialogActive = false
+  saving.value = false
   resetSelection()
   rows.value = []
   stats.value = { total: 0, translated: 0, analyzed: 0 }
@@ -713,6 +886,10 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
                 <n-button size="small" :disabled="saving" @click="setKeep(true, false, selected)">{{ tr('开启保留原名') }}</n-button>
                 <n-button size="small" :disabled="saving" @click="setKeep(false, false, selected)">{{ tr('关闭保留原名') }}</n-button>
                 <n-button size="small" :disabled="saving" @click="convertLegacy()">{{ tr('转换旧版保留原名…') }}</n-button>
+                <n-dropdown :disabled="batchBusy || saving || loading || processing.size > 0" :options="selectedMoreMenuOptions" @select="onSelectedMoreMenu">
+                  <n-button size="small" quaternary :disabled="batchBusy || saving || loading || processing.size > 0"
+                    :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
+                </n-dropdown>
                 <n-button size="small" quaternary @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
               </div>
               <div

@@ -175,6 +175,13 @@ async function checkTranslationSelection(page, path, full = true) {
     await dialog.waitFor({ state: 'hidden' })
     await selected(2).waitFor()
   } else if (names) {
+    await page.locator('.page-toolbar__actions').getByRole('button', { name: '更多', exact: true }).first().hover()
+    await page.getByText('清除翻译', { exact: true }).waitFor()
+    await page.getByText('清除分析', { exact: true }).click()
+    const dialog = page.locator('.n-dialog').filter({ hasText: '清除分析（2 人）' })
+    await dialog.getByRole('button', { name: '取消' }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await selected(2).waitFor()
     await page.getByRole('button', { name: '翻译选中（2）' }).hover()
     for (const label of ['翻译并分析选中角色', '仅翻译选中人名', '仅分析选中角色']) {
       await page.getByText(label, { exact: true }).waitFor()

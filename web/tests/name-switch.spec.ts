@@ -18,7 +18,7 @@ vi.mock('../src/components/PageHeader.vue', () => ({ default: {} }))
 vi.mock('../src/helpContent', () => ({}))
 vi.mock('../src/api/client', () => ({ api, toastError, toastOk }))
 vi.mock('../src/stores/session', () => ({
-  useSessionStore: () => ({ hasTranslator: false, refresh: vi.fn() }),
+  useSessionStore: () => ({ hasTranslator: false, currentProject: 'Demo', refresh: vi.fn() }),
 }))
 vi.mock('../src/composables/useJobTask', () => ({ useJobTask: () => ({ isRunning: ref(false), activeJob: ref(null) }) }))
 vi.mock('../src/composables/usePageScroll', () => ({ usePageScroll: vi.fn() }))
@@ -357,4 +357,32 @@ it('同名组成员切换原名开关支持同步、解组、取消，检查失�
     expect(api.post).not.toHaveBeenCalledWith('/api/current/names/keep-original-all', expect.anything())
     expect(api.get.mock.calls.length).toBeGreaterThan(getsBefore)
   } finally { wrapper.unmount() }
+})
+
+it('刷新返回同 ID 新 revision 时清空已选角色，不残留旧选择', async () => {
+  const baseRow = {
+    id: 12, original: 'Alice', translated: '爱丽丝', variable: 'a', lines: 3,
+    keep_original: false, name_done: true, analyzed: true, aliases: [], revision: 'rev-1',
+  }
+  api.get.mockResolvedValue({ rows: [baseRow], total: 1, translated: 1, analyzed: 1 })
+  const wrapper = mount({
+    render: () => h(NMessageProvider, null, {
+      default: () => h(NDialogProvider, null, { default: () => h(NamesPage) }),
+    }),
+  }, { global: { stubs: {
+    PageHeader: true, ExportTextsDialog: true, ImportTextsDialog: true,
+    ImportFromProjectDialog: true, Pager: true, ContextHint: true,
+  } } })
+  try {
+    await flushPromises()
+    await wrapper.get('tbody .n-checkbox').trigger('click')
+    expect(wrapper.text()).toContain('已选 1 人')
+    api.get.mockResolvedValue({ rows: [{ ...baseRow, revision: 'rev-2' }], total: 1, translated: 1, analyzed: 1 })
+    await wrapper.get('button[title="刷新"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('已选 1 人')
+    expect(wrapper.get('.toolbar-actions-group:not([inert])').text()).toContain('全部翻译+分析')
+  } finally {
+    wrapper.unmount()
+  }
 })

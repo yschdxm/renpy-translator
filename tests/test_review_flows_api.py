@@ -1,6 +1,7 @@
 """Integration tests for server/api/names.py using real SQLite projects and FastAPI TestClient."""
 from __future__ import annotations
 
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -41,7 +42,7 @@ def _build_client(db: ProjectDatabase, tmp_path: Path, *, translator=None, with_
         current_project='proj',
         project_manager=SimpleNamespace(project_dir=lambda _name: proj_dir),
         name_prep=coord,
-        jobs=SimpleNamespace(create=_create_job),
+        jobs=SimpleNamespace(create=_create_job, claim_one=lambda *_: nullcontext()),
         logger=SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None),
         run_sync=_run_sync,
         db_call=_db_call,

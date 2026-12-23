@@ -646,6 +646,291 @@ describe('NamesPage', () => {
       wrapper.unmount()
     }
   })
+
+  it('行内更多菜单支持单条清除翻译与清除分析，遵守禁用条件与二次确认', async () => {
+    const rows = [
+      makeRow({ id: 1, variable: 'a', original: 'Alice', translated: '爱丽丝', name_done: true, analyzed: true, revision: 'rev-1' }),
+      makeRow({ id: 2, variable: 'b', original: 'Bob', translated: '', name_done: false, analyzed: false, revision: '' }),
+    ]
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows, total: 2, translated: 1, analyzed: 1 }
+      return { count: 0, scanned: true }
+    })
+    vi.mocked(api.post).mockResolvedValue({ updated: 1 })
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      const rowDropdowns = wrapper.get('tbody').findAllComponents(NDropdown)
+      expect(rowDropdowns).toHaveLength(2)
+
+      // 有效行菜单：清除翻译、清除分析均启用
+      const opts1 = rowDropdowns[0].props('options') as Array<{ key: string; disabled?: boolean }>
+      expect(opts1.find(o => o.key === 'clear-translation')?.disabled).toBe(false)
+      expect(opts1.find(o => o.key === 'clear-analysis')?.disabled).toBe(false)
+
+      // 无译名、无分析、无 revision 行菜单：均禁用
+      const opts2 = rowDropdowns[1].props('options') as Array<{ key: string; disabled?: boolean }>
+      expect(opts2.find(o => o.key === 'clear-translation')?.disabled).toBe(true)
+      expect(opts2.find(o => o.key === 'clear-analysis')?.disabled).toBe(true)
+
+      // 缺少 revision 直接触发 -> 警示并拒绝弹窗
+      rowDropdowns[1].vm.$emit('select', 'clear-translation')
+      await flushPromises()
+      expect(mockMessage.warning).toHaveBeenCalledWith('角色已变化或正在处理，请刷新后重试。')
+      expect(mockDialog.warning).not.toHaveBeenCalled()
+
+      // 清除翻译 -> 取消不发请求
+      rowDropdowns[0].vm.$emit('select', 'clear-translation')
+      expect(mockDialog.warning).toHaveBeenCalledTimes(1)
+      const cancelOpts = mockDialog.warning.mock.calls[0][0]
+      expect(cancelOpts.maskClosable).toBe(false)
+      expect(cancelOpts.title).toContain('清除翻译')
+      expect(cancelOpts.title).toContain('1')
+      expect(cancelOpts.content).toContain('清除所选角色的译名，包括手工译名。保留原名开关、分析和已有对话译文不变。')
+      cancelOpts.onNegativeClick()
+      expect(api.post).not.toHaveBeenCalled()
+
+      // 清除翻译 -> 关闭弹窗解锁后可再次确认
+      rowDropdowns[0].vm.$emit('select', 'clear-translation')
+      mockDialog.warning.mock.calls[1][0].onClose()
+      expect(api.post).not.toHaveBeenCalled()
+
+      rowDropdowns[0].vm.$emit('select', 'clear-translation')
+      await mockDialog.warning.mock.calls[2][0].onPositiveClick()
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledWith('/api/current/names/clear', {
+        project: 'Demo',
+        field: 'translation',
+        targets: [{ id: 1, revision: 'rev-1' }],
+      })
+      expect(toastOk).toHaveBeenCalledWith(mockMessage, '已更新 1 个角色')
+
+      // 清除分析 -> 确认提交
+      rowDropdowns[0].vm.$emit('select', 'clear-analysis')
+      const analyzeOpts = mockDialog.warning.mock.calls[3][0]
+      expect(analyzeOpts.maskClosable).toBe(false)
+      expect(analyzeOpts.title).toContain('清除分析')
+      expect(analyzeOpts.content).toContain('清除所选角色的分析档案。译名和已有对话译文不变。')
+      await analyzeOpts.onPositiveClick()
+      await flushPromises()
+      expect(api.post).toHaveBeenLastCalledWith('/api/current/names/clear', {
+        project: 'Demo',
+        field: 'analysis',
+        targets: [{ id: 1, revision: 'rev-1' }],
+      })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('多选批量清除冻结 revision，防止重复弹窗与重复提交', async () => {
+    const rows = [
+      makeRow({ id: 1, variable: 'a', original: 'Alice', translated: '爱丽丝', analyzed: true, revision: 'r1' }),
+      makeRow({ id: 2, variable: 'b', original: 'Bob', translated: '鲍勃', analyzed: true, revision: 'r2' }),
+    ]
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows, total: 2, translated: 2, analyzed: 2 }
+      return { count: 0, scanned: true }
+    })
+    let finishClear!: (v: unknown) => void
+    vi.mocked(api.post).mockReturnValueOnce(new Promise(res => { finishClear = res }))
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      await wrapper.get('thead .n-checkbox').trigger('click')
+      await nextTick()
+
+      const selectedGroup = wrapper.get('.toolbar-actions-group:not([inert])')
+      const selectedDropdowns = selectedGroup.findAllComponents(NDropdown)
+      const moreMenu = selectedDropdowns[1]
+
+      // 连续触发只弹一次确认框
+      moreMenu.vm.$emit('select', 'clear-translation')
+      moreMenu.vm.$emit('select', 'clear-translation')
+      expect(mockDialog.warning).toHaveBeenCalledTimes(1)
+      const dlgOpts = mockDialog.warning.mock.calls[0][0]
+      expect(dlgOpts.maskClosable).toBe(false)
+      expect(dlgOpts.title).toContain('2')
+      expect(dlgOpts.content).toContain('已选 2 人')
+
+      // 连续确认只提交一次
+      const p1 = dlgOpts.onPositiveClick()
+      const p2 = dlgOpts.onPositiveClick()
+      expect(api.post).toHaveBeenCalledTimes(1)
+      expect(api.post).toHaveBeenCalledWith('/api/current/names/clear', {
+        project: 'Demo',
+        field: 'translation',
+        targets: [
+          { id: 1, revision: 'r1' },
+          { id: 2, revision: 'r2' },
+        ],
+      })
+      finishClear({ updated: 2 })
+      await Promise.all([p1, p2])
+      await flushPromises()
+      expect(toastOk).toHaveBeenCalledWith(mockMessage, '已更新 2 个角色')
+      expect(wrapper.get('.selection-count').text()).toBe('')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('多选清除缺失 revision 时清空选区并刷新提示', async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') {
+        return { rows: [makeRow({ id: 1, original: 'Alice', translated: '爱丽丝' })], total: 1, translated: 1, analyzed: 0 }
+      }
+      return { count: 0, scanned: true }
+    })
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      await wrapper.get('tbody .n-checkbox').trigger('click')
+      await nextTick()
+      const moreMenu = wrapper.get('.toolbar-actions-group:not([inert])').findAllComponents(NDropdown)[1]
+      moreMenu.vm.$emit('select', 'clear-analysis')
+      await flushPromises()
+      expect(mockDialog.warning).not.toHaveBeenCalled()
+      expect(api.post).not.toHaveBeenCalled()
+      expect(mockMessage.warning).toHaveBeenCalledWith('选中的角色已变化，请刷新后重新选择')
+      expect(wrapper.get('.selection-count').text()).toBe('')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('清除确认框打开后若刷新返回同 id 新 revision，中止提交不盲清', async () => {
+    const first = [makeRow({ id: 1, original: 'Alice', translated: '爱丽丝', revision: 'rev-1' })]
+    const updated = [makeRow({ id: 1, original: 'Alice', translated: '爱丽丝新', revision: 'rev-2' })]
+    let currentRows = first
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows: currentRows, total: 1, translated: 1, analyzed: 0 }
+      return { count: 0, scanned: true }
+    })
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      await wrapper.get('tbody .n-checkbox').trigger('click')
+      await nextTick()
+      const moreMenu = wrapper.get('.toolbar-actions-group:not([inert])').findAllComponents(NDropdown)[1]
+      moreMenu.vm.$emit('select', 'clear-translation')
+      expect(mockDialog.warning).toHaveBeenCalledTimes(1)
+      const dlgOpts = mockDialog.warning.mock.calls[0][0]
+
+      // 弹窗打开期间后端数据更新（同 id，新 revision）
+      currentRows = updated
+      await wrapper.get('button[title="刷新"]').trigger('click')
+      await flushPromises()
+      expect(mockMessage.warning).toHaveBeenCalledWith('选中的角色已变化，请重新选择')
+
+      // 用户仍点击旧弹窗确认 -> 中止提交，绝不对 rev-2 盲清
+      await dlgOpts.onPositiveClick()
+      await flushPromises()
+      expect(api.post).not.toHaveBeenCalled()
+      expect(mockMessage.warning).toHaveBeenCalledWith('角色已变化或正在处理，请刷新后重试。')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('清除接口返回 SCOPE_CHANGED / GROUP_ACTION_REQUIRED / 其它错误均显示对应文案', async () => {
+    const rows = [makeRow({ id: 1, original: 'Alice', translated: '爱丽丝', revision: 'rev-1' })]
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows, total: 1, translated: 1, analyzed: 0 }
+      return { count: 0, scanned: true }
+    })
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      const selectAndClear = async () => {
+        await wrapper.get('tbody .n-checkbox').trigger('click')
+        await nextTick()
+        const moreMenu = wrapper.get('.toolbar-actions-group:not([inert])').findAllComponents(NDropdown)[1]
+        moreMenu.vm.$emit('select', 'clear-translation')
+        const opts = mockDialog.warning.mock.calls.at(-1)![0]
+        await opts.onPositiveClick()
+        await flushPromises()
+      }
+
+      // 1) GROUP_ACTION_REQUIRED -> 提示且保留选区
+      vi.mocked(api.post).mockRejectedValueOnce({ code: 'GROUP_ACTION_REQUIRED' })
+      await selectAndClear()
+      expect(mockMessage.warning).toHaveBeenCalledWith('请选中同名组的全部成员后再清除翻译。')
+      expect(wrapper.get('.selection-count').text()).toContain('已选 1')
+
+      // 2) SCOPE_CHANGED -> 清空选区、提示并刷新
+      const getsBefore = vi.mocked(api.get).mock.calls.length
+      vi.mocked(api.post).mockRejectedValueOnce({ code: 'SCOPE_CHANGED' })
+      const moreMenu = wrapper.get('.toolbar-actions-group:not([inert])').findAllComponents(NDropdown)[1]
+      moreMenu.vm.$emit('select', 'clear-translation')
+      await mockDialog.warning.mock.calls.at(-1)![0].onPositiveClick()
+      await flushPromises()
+      expect(mockMessage.warning).toHaveBeenCalledWith('角色已变化或正在处理，请刷新后重试。')
+      expect(wrapper.get('.selection-count').text()).toBe('')
+      expect(vi.mocked(api.get).mock.calls.length).toBeGreaterThan(getsBefore)
+
+      // 3) 其它错误 -> toastError
+      vi.mocked(api.post).mockRejectedValueOnce(new Error('server boom'))
+      await selectAndClear()
+      expect(toastError).toHaveBeenCalledTimes(1)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('项目切换或无当前项目时阻止提交并丢弃在途清除响应', async () => {
+    const rows = [makeRow({ id: 1, original: 'Alice', translated: '爱丽丝', revision: 'rev-1' })]
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/names') return { rows, total: 1, translated: 1, analyzed: 0 }
+      return { count: 0, scanned: true }
+    })
+    const { wrapper, session } = mountNames()
+    try {
+      await flushPromises()
+      const rowDropdown = wrapper.get('tbody').getComponent(NDropdown)
+
+      // 1) 在途请求完成前切换项目 -> 忽略过期成功
+      let resolveReq!: (v: unknown) => void
+      vi.mocked(api.post).mockReturnValueOnce(new Promise(res => { resolveReq = res }))
+      rowDropdown.vm.$emit('select', 'clear-translation')
+      const p1 = mockDialog.warning.mock.calls.at(-1)![0].onPositiveClick()
+      session.currentProject = 'Other'
+      await nextTick()
+      resolveReq({ updated: 1 })
+      await p1
+      await flushPromises()
+      expect(toastOk).not.toHaveBeenCalled()
+
+      // 2) 在途请求拒绝前切换项目 -> 忽略过期错误
+      let rejectReq!: (e: unknown) => void
+      vi.mocked(api.post).mockReturnValueOnce(new Promise((_, rej) => { rejectReq = rej }))
+      await flushPromises()
+      const rowDropdown2 = wrapper.get('tbody').getComponent(NDropdown)
+      rowDropdown2.vm.$emit('select', 'clear-translation')
+      const p2 = mockDialog.warning.mock.calls.at(-1)![0].onPositiveClick()
+      session.currentProject = 'Third'
+      await nextTick()
+      rejectReq({ code: 'SCOPE_CHANGED' })
+      await p2
+      await flushPromises()
+      expect(toastError).not.toHaveBeenCalled()
+
+      // 3) 确认弹窗打开后切换项目，再点击确认 -> 中止提交并提示
+      await flushPromises()
+      const rowDropdown3 = wrapper.get('tbody').getComponent(NDropdown)
+      const postsBefore = vi.mocked(api.post).mock.calls.length
+      rowDropdown3.vm.$emit('select', 'clear-translation')
+      const staleOpts = mockDialog.warning.mock.calls.at(-1)![0]
+      session.currentProject = 'Fourth'
+      await nextTick()
+      await staleOpts.onPositiveClick()
+      await flushPromises()
+      expect(vi.mocked(api.post).mock.calls.length).toBe(postsBefore)
+      expect(mockMessage.warning).toHaveBeenCalledWith('角色已变化或正在处理，请刷新后重试。')
+    } finally {
+      wrapper.unmount()
+    }
+  })
 })
 
 describe('ImportFromProjectDialog', () => {

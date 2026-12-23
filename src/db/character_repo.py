@@ -1,5 +1,6 @@
 """角色仓库：characters 表（含分析档案 profile 与变量名映射）"""
 
+import hashlib
 import json
 import sqlite3
 from typing import Optional
@@ -20,8 +21,42 @@ def _parse_aliases(raw) -> list:
     return [str(v) for v in value if isinstance(v, str) and v.strip()]
 
 
+class CharacterSelectionChanged(ValueError):
+    """角色身份或待保护的角色内容已变化。"""
+
+
+class PartialNameGroup(ValueError):
+    """已确认的同名组必须整体修改译名。"""
+
+
+def character_revision(row: dict) -> str:
+    """将选择绑定到角色身份、译名、保留原名状态及分析内容。"""
+    fields = ('id', 'variable', 'display_name', 'created_at', 'cn_name', 'profile_json', 'keep_original')
+    return hashlib.sha256(json.dumps([row.get(k) for k in fields], ensure_ascii=False).encode()).hexdigest()
+
+
 class CharacterRepo:
     """characters 表（合并 characters + char_dict + char_profiles）"""
+
+    def clear_character_fields(self, targets: dict[int, str], field: str) -> int:
+        """显式选区单事务清除。冲突整批回滚，不改变原名开关或关联文本。"""
+        if not targets or field not in ('translation', 'analysis'):
+            raise CharacterSelectionChanged
+        column = 'cn_name' if field == 'translation' else 'profile_json'
+        with self.exclusive_transaction() as conn:
+            rows = {r['id']: r for r in self.get_characters() if not r['is_placeholder']}
+            if any(cid not in rows or character_revision(rows[cid]) != rev for cid, rev in targets.items()):
+                raise CharacterSelectionChanged
+            if field == 'translation':
+                for members in self.validated_name_policies()['active_groups'].values():
+                    group = set(members)
+                    if group.intersection(targets) and not group.issubset(targets):
+                        raise PartialNameGroup
+            result = conn.executemany(
+                f"UPDATE characters SET {column}='' WHERE id=? AND {column}!=''",
+                [(cid,) for cid in targets])
+        self.invalidate_name_caches()
+        return result.rowcount
 
     def _find_character_id(self, key: str) -> Optional[int]:
         """按变量名或显示名查找角色 id（变量名优先，精确匹配身份）"""

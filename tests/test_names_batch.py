@@ -152,6 +152,9 @@ async def test_batch_modes_and_malformed_single(tmp_path, monkeypatch):
             row = await state.db_call(state.db.get_character_by_name, 'a2')
             assert row['cn_name'] == '安娜'
             assert bool(row['profile_json']) == (mode == 'analyze')
+        with state.jobs.claim_one('sample', 'names', 2):
+            busy = await client.post('current/names/Anna2/translate', json={'mode': 'analyze', 'variable': 'a2'})
+            assert busy.status_code == 409 and busy.json()['error']['code'] == 'JOB_ACTIVE'
         res = await client.post('current/names/Anna2/translate', json={'mode': 'analyze', 'variable': 'a2'})
         assert res.status_code == 422 and res.json()['error']['code'] == 'INCOMPLETE_NAME'
         assert calls == ['Anna2', 'analysis', 'analysis']

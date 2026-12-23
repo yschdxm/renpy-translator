@@ -1,10 +1,12 @@
 """人名 API：列表/改名/单条翻译+分析/批量任务/画像"""
 import asyncio
+from contextlib import ExitStack
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 from typing import Literal
 
+from db.character_repo import CharacterSelectionChanged, PartialNameGroup, character_revision
 from services.review_plan import ReviewIn, ReviewPageIn
 from ..target_prompts import checked, name_templates
 from ..deps import require_project
@@ -38,6 +40,7 @@ async def list_names(state: AppState = Depends(require_project)):
         primary_id = active_identity_map.get(cid)
         rows.append({
             'id': cid,
+            'revision': character_revision(c),
             'keep_original': c.get('keep_original', False),
             'variable': c['variable'] or '',
             # 无显示名角色（泛指形参/玩家命名主角）original 留空——
@@ -63,6 +66,47 @@ async def list_names(state: AppState = Depends(require_project)):
     counts = await state.db_call(state.db.get_char_dict_count)
     return {'rows': rows, 'total': counts['total'],
             'translated': counts['translated'], 'analyzed': sum(r['analyzed'] for r in rows)}
+
+
+class ClearTarget(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    id: int = Field(strict=True, gt=0, le=2**63 - 1)
+    revision: str = Field(min_length=1, max_length=64)
+
+
+class ClearNamesIn(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    project: str = Field(min_length=1)
+    field: Literal['translation', 'analysis']
+    targets: list[ClearTarget] = Field(min_length=1, max_length=100000)
+
+    @model_validator(mode='after')
+    def distinct(self):
+        if len({t.id for t in self.targets}) != len(self.targets):
+            raise ValueError('角色不能重复')
+        return self
+
+
+@router.post('/clear')
+async def clear_names(req: ClearNamesIn, state: AppState = Depends(require_project)) -> dict:
+    """单条和跨页清除共用显式范围及任务占用检查。"""
+    db = state.db
+    targets = {t.id: t.revision for t in req.targets}
+
+    def write():
+        if state.db is not db or req.project != state.current_project:
+            raise CharacterSelectionChanged
+        return db.clear_character_fields(targets, req.field)
+
+    try:
+        with ExitStack() as stack:
+            for cid in targets:
+                stack.enter_context(state.jobs.claim_one(req.project, 'names', cid))
+            return {'updated': await state.db_call(write)}
+    except PartialNameGroup as exc:
+        raise ApiError(409, 'GROUP_ACTION_REQUIRED', '请选中同名组的全部成员后再清除翻译。') from exc
+    except (CharacterSelectionChanged, ApiError) as exc:
+        raise ApiError(409, 'SCOPE_CHANGED', '角色已变化或正在处理，请刷新后重试。') from exc
 
 
 class UpdateNameIn(BaseModel):
@@ -225,18 +269,23 @@ async def translate_one(display_name: str, req: TranslateOneIn,
     """单条翻译/分析（同步；分段台词时可能较久）。mode 见 TranslateOneIn"""
     if req.mode not in _MODES:
         raise ApiError(400, 'BAD_MODE', f'不支持的操作模式：{req.mode}')
-    if hasattr(state, 'require_model_ready'):
-        await state.run_sync(state.require_model_ready)
-    service = state.get_name_service(max_context_tokens=await _max_context_tokens(state))
-    # 服务实例随项目会话缓存复用：清掉上次批量任务的残留状态
-    # （取消标记与指向已结束 job 的 hooks），理由见 begin_single()
-    service.begin_single()
-    with await checked(state, *name_templates(req.mode)):
-        if not await service.translate_and_analyze(
-                display_name, variable=req.variable or None, mode=req.mode):
-            raise ApiError(422, 'INCOMPLETE_NAME', '角色处理未完成，请检查模型输出格式和上下文设置')
-        c = await state.db_call(state.db.get_character_by_name, display_name)
-        profile = await state.db_call(state.db.get_profile, display_name)
+    db, project = state.db, state.current_project
+    cid, error = await state.db_call(_resolve_target_char, db, display_name, req.variable)
+    if error or not cid or db is not state.db:
+        raise ApiError(409, 'SCOPE_CHANGED', '角色已变化或正在处理，请刷新后重试。')
+    with state.jobs.claim_one(project, 'names', cid):
+        if hasattr(state, 'require_model_ready'):
+            await state.run_sync(state.require_model_ready)
+        service = state.get_name_service(max_context_tokens=await _max_context_tokens(state))
+        # 服务实例随项目会话缓存复用：清掉上次批量任务的残留状态
+        # （取消标记与指向已结束 job 的 hooks），理由见 begin_single()
+        service.begin_single()
+        with await checked(state, *name_templates(req.mode)):
+            if not await service.translate_and_analyze(
+                    display_name, variable=req.variable or None, mode=req.mode):
+                raise ApiError(422, 'INCOMPLETE_NAME', '角色处理未完成，请检查模型输出格式和上下文设置')
+            c = await state.db_call(state.db.get_character_by_name, display_name)
+            profile = await state.db_call(state.db.get_profile, display_name)
     return {'cn_name': (c['cn_name'] if c else '') or '', 'profile': profile}
 
 
