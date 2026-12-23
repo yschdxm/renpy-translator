@@ -1,4 +1,5 @@
 import asyncio
+from ..target_prompts import checked, name_templates
 from ..errors import ApiError
 from ..state import AppState
 
@@ -54,6 +55,7 @@ async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = N
     from .texts import _freeze_job_context
     from services.name_translation import NameTranslationService
 
+    snapshot = await checked(rt, *name_templates(mode))
     frozen, _, owned = _freeze_job_context(rt)
 
     async def body(job):
@@ -98,9 +100,10 @@ async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = N
     if selected:
         title = title.replace('全部', '选中') + f" · {len(scope['entries'])} 人"
     try:
-        job = rt.jobs.create(f'names.translate-all.{mode}', title, {
-            '_scope': scope, '_claim': (rt.current_project, 'names', list(scope['entries']))}, body,
-                             exclusive=True)
+        with snapshot:
+            job = rt.jobs.create(f'names.translate-all.{mode}', title, {
+                '_scope': scope, '_claim': (rt.current_project, 'names', list(scope['entries']))}, body,
+                                 exclusive=True)
     except Exception:
         if owned:
             frozen.close()

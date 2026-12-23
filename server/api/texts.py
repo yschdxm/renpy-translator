@@ -4,6 +4,7 @@ from typing import Annotated, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from ..target_prompts import checked
 from ..deps import require_project
 from ..errors import ApiError
 from ..state import AppState
@@ -146,10 +147,11 @@ async def translate_one(content_type: str, item_id: int,
             item = await state.db_call(state.db.get_ui_text, item_id)
         if not item:
             raise ApiError(404, 'NOT_FOUND', f'条目不存在: {item_id}')
-        ok = await service.translate_single(
-            item_id=item_id, content_type=content_type,
-            original_text=item['original_text'],
-            character=item.get('character', '') or '')
+        with await checked(state, content_type + '.system'):
+            ok = await service.translate_single(
+                item_id=item_id, content_type=content_type,
+                original_text=item['original_text'],
+                character=item.get('character', '') or '')
         if not ok:
             raise ApiError(502, 'TRANSLATE_FAILED', '翻译失败（详见日志）')
         if content_type == 'dialogue':
@@ -326,7 +328,8 @@ async def generate_style_guide(state: AppState = Depends(require_project)):
     sample = await state.db_call(state.db.sample_dialogue_texts, 30000)
     if not sample:
         raise ApiError(409, 'NO_DIALOGUES', '项目暂无对话文本，无法生成风格指南')
-    guide = await state.run_sync(state.translator.generate_style_guide, sample)
+    with await checked(state, 'style_guide'):
+        guide = await state.run_sync(state.translator.generate_style_guide, sample)
     if not guide:
         raise ApiError(502, 'GENERATE_FAILED',
                        '风格指南生成失败，模型未返回内容。请稍后重试或检查模型配置')

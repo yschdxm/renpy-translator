@@ -69,7 +69,7 @@ def _run(coro):
 def test_list_structure():
     state = _StubState()
     data = _run(prompts_api.list_prompts(state))
-    assert len(data['prompts']) == 37
+    assert len(data['prompts']) == 37 + 41
     assert data['has_project'] is False
     assert '对话' in data['categories']
     p = next(x for x in data['prompts'] if x['id'] == 'name.user')
@@ -95,7 +95,7 @@ def test_list_shows_overrides_and_source():
 def test_save_global():
     state = _StubState()
     out = _run(prompts_api.save_prompt(
-        'name.user', prompts_api.PromptSaveIn(scope='global', text='你好 [[name]]'),
+        'name.user', prompts_api.PromptSaveIn(scope='global', text='你好 [[name]]，译成[[target_language]]'),
         state))
     assert out['ok'] and out['warnings'] == []
     assert prompt_store.effective('name.user')[1] == 'global'

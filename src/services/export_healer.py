@@ -30,6 +30,7 @@ from services.game_export import (build_identity_index, dialogue_statement_text,
                                   resolve_statement_identity,
                                   rewrite_dialogue_statement,
                                   rewrite_string_new_statement)
+from services.translation_targets import Target, from_db as target_from_db
 
 # Ren'Py 报错中的文件/行号（traceback 与 parser 错误都含此格式）
 _ERR_RE = re.compile(r'File "([^"]+\.rpy)", line (\d+)[,:]?\s*(.*)')
@@ -122,9 +123,11 @@ class ExportHealer:
                 # 硬错误）。必须在打包前清扫——这是最后一道也是唯一一道
                 # 能覆盖"校验时才生成的模板"的防线。
                 from services.game_export import dedupe_string_tables
+                target = self._target()
                 await loop.run_in_executor(
-                    None, dedupe_string_tables, export_dir, log,
-                    self._active_target_language())
+                    None, lambda: dedupe_string_tables(
+                        export_dir, log, target.layer,
+                        target_dir=target.directory))
                 log('编译校验通过')
                 return 'ok'
             log(f'发现 {len(errors)} 处报错，开始自动修复:')
@@ -145,7 +148,8 @@ class ExportHealer:
         sdk = SDKManager()
         sdk.sdk_path = Path(self.sdk_path)
         result = sdk.generate_translations(
-            str(export_dir), 'chinese', cancel_event=self._sdk_cancel_event)
+            str(export_dir), self._target().layer,
+            cancel_event=self._sdk_cancel_event)
         if result.get('cancelled'):
             # 子进程因取消被终止：有 cancel_check 时抛取消异常，否则响亮失败
             self._check_cancel()
@@ -305,13 +309,11 @@ class ExportHealer:
             originals = [original for original, _text in pairs]
         return build_identity_index(originals, pairs)
 
+    def _target(self) -> Target:
+        return target_from_db(getattr(self, 'db', None))
+
     def _active_target_language(self) -> str:
-        getter = getattr(self.db, 'get_meta', None)
-        if callable(getter):
-            val = (getter('tl_target_language') or '').strip()
-            if val:
-                return val
-        return 'chinese'
+        return self._target().layer
 
     @staticmethod
     def _block_language_at(lines: list[str], idx: int) -> str:
@@ -432,7 +434,7 @@ class ExportHealer:
             log('重新填充导出的翻译文件...')
             translation_dict = await loop.run_in_executor(
                 None, self.exporter.build_translation_dict)
-            tl_dir = export_dir / 'game' / 'tl' / 'chinese'
+            tl_dir = export_dir / 'game' / 'tl' / self._target().directory
             await loop.run_in_executor(
                 None, self.exporter._fill_dialogue, tl_dir,
                 translation_dict, None)

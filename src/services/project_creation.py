@@ -36,6 +36,7 @@ from services.game_pipeline import (  # noqa: F401（_unrpyc_python_exe/copy_gam
     unpack_and_decompile,
 )
 from services.original_rpyc import backup_original_rpyc
+from services.translation_targets import Target, from_db, infer_locale, resolve, save_target
 
 # 中文相关语言目录名（小写匹配）
 CHINESE_LANG_NAMES = {
@@ -43,6 +44,41 @@ CHINESE_LANG_NAMES = {
     'schinese', 'tchinese', 'cn', 'zh-cn', 'zh-tw', 'zh-hans', 'zh-hant',
     'simplified_chinese', 'traditional_chinese',
 }
+
+
+def existing_target_files(game_work_dir: Path, target: Target, normalize=False) -> int:
+    """只检查所选译本，禁止删除混层目录或凭单个不匹配的层猜测。"""
+    root = game_work_dir / 'game' / 'tl'
+    if not root.is_dir():
+        return 0
+    candidates = [p for p in root.iterdir() if p.is_dir() and
+                  (p.name == target.directory or infer_locale(p.name) == target.locale)
+                  and (any(p.rglob('*.rpy')) or any(p.rglob('*.rpyc')))]
+    if not candidates:
+        return 0
+    if len(candidates) != 1:
+        raise ValueError('存在多个目标语言目录，请核对后重试')
+    folder = candidates[0]
+    files = list(folder.rglob('*.rpy'))
+    for path in files:
+        layers = set(re.findall(r'(?m)^[ \t]*translate[ \t]+(?!None[ \t]+python[ \t]*:)(\w+)[ \t]+',
+                                path.read_text(encoding='utf-8-sig', errors='replace')))
+        if layers - {target.layer}:
+            raise ValueError(f'tl/{target.directory} 中有其他翻译层，请核对后重试')
+    dest = root / target.directory
+    if folder.name != dest.name:
+        if not files or (dest.exists() and not dest.samefile(folder)):
+            raise ValueError('目标目录归属不明，请核对后重试')
+        if normalize:
+            folder.rename(dest)
+            folder = dest
+    return len(files) + sum(1 for _ in folder.rglob('*.rpyc'))
+
+
+def remove_target_files(game_work_dir: Path, target: Target) -> None:
+    """仅在确认后移除工作副本内的指定目标目录。"""
+    if existing_target_files(game_work_dir, target, normalize=True):
+        shutil.rmtree(game_work_dir / 'game' / 'tl' / target.directory)
 
 
 def detect_official_chinese(game_work_dir: Path) -> int:
@@ -262,8 +298,10 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
     sdk = SDKManager()
     sdk.sdk_path = Path(sdk_path)
 
+    target = await run_in_executor(from_db, db)
+
     def _sdk():
-        return sdk.generate_translations(str(game_work_dir), 'chinese',
+        return sdk.generate_translations(str(game_work_dir), target.layer,
                                          cancel_event=cancel_event)
 
     # 反编译产物可能有语法瑕疵（unrpyc 对部分语句还原不完美，
@@ -329,7 +367,7 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
     # 继续走只会得到一个没有任何对话的空项目。
     # 注意模板目录镜像游戏脚本的子目录结构（脚本在 game/scripts/ 下时
     # 模板落在 tl/chinese/scripts/），必须递归查找。
-    tl_out = game_work_dir / 'game' / 'tl' / 'chinese'
+    tl_out = game_work_dir / 'game' / 'tl' / target.directory
     has_templates = tl_out.exists() and any(
         p.name != 'common.rpy' for p in tl_out.rglob('*.rpy'))
     if not has_templates:
@@ -443,7 +481,8 @@ class ProjectCreator:
 
     async def create(self, name: str, game_dir: str,
                      progress, confirm_official_chinese=None,
-                     cancel_event=None, initialize=None) -> dict:
+                     cancel_event=None, initialize=None,
+                     target_locale: str | None = None) -> dict:
         """执行创建。progress(pct, text) 同步回调；confirm_official_chinese
         为 async (file_count) -> str：'delete' 删除官中重译、'keep' 保留
         官中续译、'cancel' 取消创建（旧布尔 True/False 等价 delete/cancel）。
@@ -467,6 +506,9 @@ class ProjectCreator:
             db = await _rie(
                 self.project_manager.create_project, name, game_dir
             )
+            target = resolve(target_locale or 'zh-Hans')
+            if target_locale:
+                await _rie(save_target, db, target)
             project_dir = self.project_manager.project_dir(name)
             if app_root:
                 progress(0.055, '正在保留 macOS 应用壳...')
@@ -486,11 +528,11 @@ class ProjectCreator:
 
             # 步骤3.5: 检测官方中文翻译，确认后处理（删除重译 / 保留续译）
             # 必须在解包后（官中可能在 rpa 里）、SDK 生成前检测
-            official_tl = await _rie(detect_official_chinese, game_work_dir)
+            official_tl = await _rie(existing_target_files, game_work_dir, target)
             if official_tl:
-                progress(0.50, '检测到游戏自带中文翻译...')
+                progress(0.50, '检测到游戏自带目标语言翻译...')
                 if confirm_official_chinese is None:
-                    raise RuntimeError('检测到官方中文翻译但未提供确认回调')
+                    raise RuntimeError('检测到目标语言译本但未提供确认回调')
                 action = await confirm_official_chinese(official_tl)
                 # 兼容旧布尔契约：True=删除继续，False=取消
                 if action is True:
@@ -503,22 +545,14 @@ class ProjectCreator:
                     await _rie(db.close)
                     db = None
                     await _rie(self.project_manager.delete_project, name)
-                    self.logger.info('用户取消创建：检测到游戏自带中文翻译', panel='projects')
+                    self.logger.info('用户取消创建：检测到游戏自带目标语言翻译', panel='projects')
                     return {'cancelled': True}
                 if action == 'delete':
-                    progress(0.50, '正在删除官方中文翻译...')
-                    await _rie(remove_official_chinese, game_work_dir, self.logger)
-                    self.logger.info(f'已删除官方中文翻译（{official_tl} 个文件）', panel='projects')
+                    await _rie(remove_target_files, game_work_dir, target)
+                elif action == 'keep':
+                    await _rie(existing_target_files, game_work_dir, target, True)
                 else:
-                    # 保留官中：语言目录归一到 chinese，SDK 追加未译条目，
-                    # 官方译文经 parse_tl_dir 直接入库为已译
-                    progress(0.50, '保留官方中文翻译，继续...')
-                    renamed = await _rie(normalize_official_chinese,
-                                          game_work_dir, self.logger)
-                    msg = f'保留官方中文翻译（{official_tl} 个文件）'
-                    if renamed:
-                        msg += f'，tl/{renamed} 归并为 tl/chinese'
-                    self.logger.info(msg, panel='projects')
+                    raise ValueError('未知翻译处理方式')
 
             # 步骤4: SDK 生成翻译文件（自愈重试）
             # SDK 加载 .rpy 时会就地重写同名 .rpyc（反编译产物、游戏自带源码
@@ -538,13 +572,16 @@ class ProjectCreator:
             progress(0.60, 'SDK 模板就绪')
 
             # 步骤5: 解析翻译文件
-            tl_dir = game_work_dir / 'game' / 'tl' / 'chinese'
+            tl_dir = game_work_dir / 'game' / 'tl' / target.directory
             tl_exists = await _rie(tl_dir.exists)
             tl_result = {}
             if tl_exists:
                 progress(0.70, '正在解析翻译文件...')
                 tl_result = await _rie(
-                    parse_tl_dir, tl_dir, game_work_dir, self.logger)
+                    partial(parse_tl_dir, target_language=target.layer)
+                    if target.layer != 'chinese' else parse_tl_dir, tl_dir, game_work_dir, self.logger)
+                if target_locale and tl_result.get('layers') and tl_result.get('active_language') != target.layer:
+                    raise ValueError('未找到指定目标翻译层，请检查游戏的翻译文件')
 
                 def _save_tl():
                     db.insert_dialogues(tl_result.get('dialogues', []))

@@ -8,7 +8,7 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -73,6 +73,21 @@ class GameSource(BaseModel):
 
 class CreateRequest(GameSource):
     name: str
+    target_locale: str = 'zh-Hans'
+
+
+def _check_target(locale: str) -> str:
+    from services.translation_targets import TARGETS
+    if locale not in TARGETS:
+        raise ApiError(400, 'BAD_TARGET', '请选择有效的翻译目标语言')
+    return locale
+
+
+@router.get('/translation-targets')
+async def translation_targets() -> dict:
+    """列出建项可选的译入语言，无需已打开的项目。"""
+    from services.translation_targets import TARGETS
+    return {'targets': [target.public() for target in TARGETS.values()]}
 
 
 async def _prepare_original(state, job, name, source, cleanup):
@@ -141,12 +156,12 @@ def _make_create_body(state: AppState, name: str,
 
             async def _confirm(count: int) -> str:
                 ans = await job.ask('confirm', {
-                    'title': '检测到游戏自带中文翻译',
-                    'body': f'该游戏的 tl 目录下已存在中文翻译（{count} 个文件），'
-                            '可能是官方中文或第三方汉化。\n\n'
-                            '删除官中：移除该中文目录，用 SDK 模板重新翻译。\n'
-                            '保留官中：把已有译文导入为已翻译条目，在此基础上继续翻译。',
-                    'keep_label': '保留官中继续翻译',
+                    'title': '检测到游戏自带目标语言翻译',
+                    'body': f'该游戏的 tl 目录下已存在所选语言的翻译（{count} 个文件），'
+                            '可能是官方或第三方译本。\n\n'
+                            '删除译本：仅移除工作副本中的目标目录，用 SDK 模板重新翻译。\n'
+                            '保留译本：把已有译文导入为已翻译条目，在此基础上继续翻译。',
+                    'keep_label': '保留译本继续翻译',
                 })
                 action = ans.get('action')
                 if action in ('delete', 'keep', 'cancel'):
@@ -173,6 +188,7 @@ def _make_create_body(state: AppState, name: str,
                 confirm_official_chinese=_confirm,
                 cancel_event=job.cancel_event,
                 initialize=_created,
+                target_locale=game_dir_holder.get('target_locale', 'zh-Hans'),
             )
             if result.get('cancelled'):
                 from ..jobs import JobCancelled
@@ -217,7 +233,8 @@ async def create_project(req: CreateRequest,
         'project.create', f'创建项目 {name}',
         {'name': name, 'game_dir': req.game_dir},
         _make_create_body(state, name, {'dir': req.game_dir, 'backup': req.backup,
-                                       'backup_id': req.backup_id, 'version': req.version}, []))
+                                       'backup_id': req.backup_id, 'version': req.version,
+                                       'target_locale': _check_target(req.target_locale)}, []))
     return {'job_id': job.id}
 
 
@@ -229,10 +246,16 @@ async def _save_upload(file: UploadFile, dest: Path):
 
 
 @router.post('/create-zip')
-async def create_project_zip(file: UploadFile = File(...),
+async def create_project_zip(request: Request, file: UploadFile = File(...),
                              name: str = Form(...),
                              backup: bool | None = Form(None), version: str = Form(''),
-                             state: AppState = Depends(get_state)):
+                             state: AppState = Depends(get_state),
+                             target_locale: str = Form('zh-Hans')):
+    # FastAPI 把空表单字段折叠为默认值。只有省略字段的旧客户端可使用默认值。
+    supplied = (await request.form()).getlist('target_locale')
+    if supplied and supplied != [target_locale]:
+        raise ApiError(400, 'BAD_TARGET', '请指定一个有效的翻译目标语言')
+    _check_target(target_locale)
     name = name.strip()
     if not name:
         raise ApiError(400, 'BAD_NAME', '请填写项目名称')
@@ -246,7 +269,7 @@ async def create_project_zip(file: UploadFile = File(...),
         'project.create', f'创建项目 {name}',
         {'name': name, 'zip': file.filename},
         _make_create_body(state, name,
-                          {'zip_path': str(zip_path), 'backup': backup,
+                          {'zip_path': str(zip_path), 'backup': backup, 'target_locale': target_locale,
                            'version': version or Path(file.filename or 'ZIP').stem},
                           [zip_path]))  # 解压目录由任务体生成（带 uuid）并自行登记清理
     return {'job_id': job.id}
@@ -362,12 +385,12 @@ def _make_update_body(state: AppState, name: str,
 
             async def _confirm(count: int) -> str:
                 ans = await job.ask('confirm', {
-                    'title': '新版本自带中文翻译',
-                    'body': f'新版本的 tl 目录下已存在中文翻译（{count} 个文件），'
-                            '可能是官方中文或第三方汉化。\n\n'
-                            '删除官中：移除该中文目录，继续使用现有翻译。\n'
-                            '保留官中：把新包已有译文导入，在此基础上继续翻译。',
-                    'keep_label': '保留官中继续翻译',
+                    'title': '新版本自带目标语言翻译',
+                    'body': f'新版本的 tl 目录下已存在所选语言的翻译（{count} 个文件），'
+                            '可能是官方或第三方译本。\n\n'
+                            '删除译本：仅移除工作副本中的目标目录，继续使用现有翻译。\n'
+                            '保留译本：把新包已有译文导入，在此基础上继续翻译。',
+                    'keep_label': '保留译本继续翻译',
                 })
                 action = ans.get('action')
                 if action in ('delete', 'keep', 'cancel'):

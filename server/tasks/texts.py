@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from llm_client import FatalAPIError, RequestCancelledError, RetryExhaustedError, StreamInterruptedError
 from token_budget import SingleItemOverflowError
 from ..jobs.scope import capture
+from ..target_prompts import checked
 from ..errors import ApiError
 from ..state import AppState
 
@@ -334,12 +335,13 @@ async def start_text_rows(rt, content_type, items, label, *, page=None):
     if page is not None:
         payload['page'] = page
     kind = 'translate-page' if page is not None else 'translate-all'
-    body = _make_translate_job(rt, content_type, items)
-    try:
-        job = rt.jobs.create(f'texts.{kind}.{content_type}', label, payload, body, exclusive=True)
-    except Exception:
-        body.discard()
-        raise
+    with await checked(rt, content_type + '.system'):
+        body = _make_translate_job(rt, content_type, items)
+        try:
+            job = rt.jobs.create(f'texts.{kind}.{content_type}', label, payload, body, exclusive=True)
+        except Exception:
+            body.discard()
+            raise
     return {'job_id': job.id}
 
 
@@ -378,6 +380,7 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
         raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     if not recs:
         return {'job_id': None, 'message': '没有待核验的失败条目'}
+    snapshot = await checked(rt, content_type + '.system')
     frozen_svc, frozen_opts, owns_svc = _freeze_job_context(rt)
 
     async def body(job):
@@ -452,13 +455,14 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
 
     total = sum(len(rec['items']) for rec in recs)
     try:
-        job = rt.jobs.create(
-            f'texts.failed-retry.{content_type}',
-            f'失败条目重试（{"对话" if content_type == "dialogue" else "字符串"}，'
-            f'{total} 条）',
-            {'content_type': content_type,
-             '_claim': (rt.current_project, content_type, [item['id'] for rec in recs for item in rec['items']])},
-            body, exclusive=True)
+        with snapshot:
+            job = rt.jobs.create(
+                f'texts.failed-retry.{content_type}',
+                f'失败条目重试（{"对话" if content_type == "dialogue" else "字符串"}，'
+                f'{total} 条）',
+                {'content_type': content_type,
+                 '_claim': (rt.current_project, content_type, [item['id'] for rec in recs for item in rec['items']])},
+                body, exclusive=True)
     except Exception:
         if owns_svc:
             frozen_svc.close()

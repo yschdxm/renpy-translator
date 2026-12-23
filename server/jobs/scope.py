@@ -21,8 +21,13 @@ def _context(db, project, *, create=False):
     if not identity and create:
         identity = uuid.uuid4().hex
         db.set_meta('translation_project_id', identity)
-    return _digest([identity, project, db.get_meta('tl_target_language') or 'chinese',
-                    db.get_source_language_profiles()])
+    context = [identity, project, db.get_meta('tl_target_language') or 'chinese',
+               db.get_source_language_profiles()]
+    # 旧库保持历史摘要算法，新项目额外绑定目标代码和精确目录。
+    locale = db.get_meta('translation_target_locale')
+    if locale:
+        context.extend(['target-v2', locale, db.get_meta('tl_target_dir')])
+    return _digest(context)
 
 
 def name_actions(row, mode):

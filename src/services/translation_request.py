@@ -2,6 +2,8 @@
 import asyncio
 import math
 
+from llm_client import run_in_executor_with_context
+
 from token_budget import (
     RUNTIME_TRACKER, count_tokens, estimate_messages_tokens,
     estimate_safety_margin_ratio, trim_context_to_budget,
@@ -98,5 +100,5 @@ async def prepare_request(service, items, content_type, eff_opts):
             return trim_context_to_budget(
                 context_before, available_tokens=avail_ctx, prefer_recent=True)
 
-        context_before = await loop.run_in_executor(None, _fit_context)
+        context_before = await run_in_executor_with_context(loop, None, _fit_context)
     return request_items, names_text, glossary_text, character_profiles, style_guide, context_before

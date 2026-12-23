@@ -361,7 +361,7 @@ class TranslationService:
                 items, glossary_tokens, profile_tokens_by_character=profiles)
 
         # 大项目分词与分组也放在线程池，避免准备阶段阻塞 API 事件循环。
-        return await loop.run_in_executor(None, prepare)
+        return await run_in_executor_with_context(loop, None, prepare)
 
     # 二分拆批硬边界：防止异常场景无限递归
     MAX_SPLIT_DEPTH = 4

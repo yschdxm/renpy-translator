@@ -29,7 +29,7 @@ def _isolated_rt_home(monkeypatch, tmp_path):
 
 
 def test_all_defaults_clean_and_registered():
-    assert len(DEFAULT_TEXTS) == 33
+    assert len(DEFAULT_TEXTS) == 33 + 41
     assert set(DEFAULT_TEXTS) == set(prompt_store.REGISTRY)
     for pid, tpl in DEFAULT_TEXTS.items():
         assert prompt_store.warnings_for(pid, tpl) == [], pid

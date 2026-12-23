@@ -39,8 +39,25 @@ interface PreviewRow {
   kind: string
 }
 
+interface TargetInfo {
+  locale: string
+  name: string
+  native: string
+  layer: string
+  directory: string
+  rtl?: boolean
+}
+
+interface SourceProjectOption {
+  label: string
+  value: string
+  disabled?: boolean
+}
+
 const step = ref<1 | 2>(1)
-const projects = ref<Array<{ label: string; value: string }>>([])
+const projects = ref<SourceProjectOption[]>([])
+const currentTarget = ref<TargetInfo | null>(null)
+const previewTarget = ref<TargetInfo | null>(null)
 const source = ref('')
 const types = ref<ImportType[]>([])
 const loading = ref(false)
@@ -61,12 +78,36 @@ watch(() => props.show, async (v) => {
   source.value = ''
   types.value = [...props.presetTypes]
   digest.value = ''
+  currentTarget.value = null
+  previewTarget.value = null
   direct.value = conflict.value = review.value = []
   same.value = {}
   try {
-    const data = await api.get<{ projects: Array<{ name: string }> }>(
-      '/api/current/import/from-projects')
-    projects.value = data.projects.map((p) => ({ label: p.name, value: p.name }))
+    const data = await api.get<{
+      projects: Array<{
+        name: string
+        target_locale?: string
+        target_name?: string
+        compatible?: boolean
+        target_error?: string
+      }>
+      current_target?: TargetInfo
+    }>('/api/current/import/from-projects')
+    currentTarget.value = data.current_target || null
+    projects.value = data.projects.map((p) => {
+      const targetText = p.target_name && p.target_locale
+        ? `${p.target_name} · ${p.target_locale}`
+        : (p.target_error ? '目标语言异常' : '')
+      const incompatible = p.compatible === false
+      const suffix = targetText
+        ? `（${targetText}${incompatible ? '，不兼容' : ''}）`
+        : ''
+      return {
+        label: `${p.name}${suffix}`,
+        value: p.name,
+        disabled: incompatible,
+      }
+    })
   } catch (e) {
     toastError(message, e)
   }
@@ -90,6 +131,7 @@ async function preview() {
     const data = await api.post<{
       direct: PreviewRow[]; conflict: PreviewRow[]; review: PreviewRow[]
       same: Record<string, number>; digest: string
+      target?: TargetInfo
     }>('/api/current/import/from-project/preview', {
       source_project: source.value, types: types.value,
     })
@@ -98,6 +140,7 @@ async function preview() {
     review.value = data.review
     same.value = data.same || {}
     digest.value = data.digest
+    previewTarget.value = data.target || currentTarget.value
     for (const r of direct.value) picked[keyOf(r)] = true       // 默认导入
     for (const r of review.value) picked[keyOf(r)] = false      // 疑似默认不导
     for (const r of conflict.value) conflictChoice[keyOf(r)] = 'keep'
@@ -180,9 +223,18 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
     <div class="modal-scroll">
     <!-- 第一步：选源 -->
     <n-space v-if="step === 1" vertical>
+      <n-space v-if="currentTarget" align="center">
+        <n-text>当前目标</n-text>
+        <n-tag size="small" type="info">
+          {{ currentTarget.name }}（{{ currentTarget.locale }}）
+        </n-tag>
+        <n-text depth="3" style="font-size: 12px">
+          仅可从同目标语言项目导入，异目标（含简繁）已禁用
+        </n-text>
+      </n-space>
       <n-space align="center">
         <n-text>源项目</n-text>
-        <n-select v-model:value="source" style="width: 280px"
+        <n-select v-model:value="source" style="width: 360px"
                   :options="projects" placeholder="选择要复用译文的项目" />
       </n-space>
       <n-space align="center">
@@ -203,6 +255,9 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
     <!-- 第二步：分组预览 -->
     <n-space v-else vertical>
       <n-space align="center">
+        <n-tag v-if="previewTarget" size="small" type="info">
+          {{ previewTarget.name }}（{{ previewTarget.locale }}）
+        </n-tag>
         <n-tag size="small" type="success">可直接导入 {{ direct.length }}</n-tag>
         <n-tag size="small" type="warning">冲突 {{ conflict.length }}</n-tag>
         <n-tag size="small">疑似匹配 {{ review.length }}</n-tag>

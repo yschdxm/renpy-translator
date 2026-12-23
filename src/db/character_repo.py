@@ -361,7 +361,7 @@ class CharacterRepo:
         ).fetchall()
         if not rows:
             return ""
-        lines = ["人名对照表（翻译时请使用以下中文名，保持一致性）："]
+        lines = ["人名对照表（翻译时请使用以下译名，保持一致性）："]
         for r in rows:
             lines.append(f"  {r['display_name']} → {r['cn_name']}")
             # 保留原名（译名等于原名）的角色：别名（动态名变量的其他取值）

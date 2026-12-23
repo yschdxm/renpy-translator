@@ -10,16 +10,186 @@ export const PREVIEW_SAMPLE = `${PREVIEW_CJK} ${PREVIEW_LATIN}`
 /** 判定字体有没有中文字形用的探针文字 */
 export const CJK_PROBE = '天地玄黄宇宙洪荒'
 
-/** 字体本身是否提供这些字符的字形（缺字时浏览器会悄悄回退到系统字体）。
- *
- * 量宽度分不出回退；这里把同一段文字分别配三种回退字体画到画布上逐像素
- * 比较：字体自己有字形时三次完全一致，缺字时回退到的系统字体不同、画面
- * 也就不同。画布不可用时按「有」处理，不拦预览。 */
-export function hasGlyphs(family: string, text: string): boolean {
+export interface FontTargetInfo {
+  locale: string
+  name?: string
+  native?: string
+  layer?: string
+  directory?: string
+  rtl?: boolean
+}
+
+export interface TargetSample {
+  /** 示例文字（目标文字部分，用于缺字方框展示） */
+  text: string
+  /** 探针文字（不含空格，用于字形覆盖检测） */
+  probe: string
+  /** 完整预览文字（目标示例 + 拉丁/数字） */
+  sample: string
+  /** 排版方向 */
+  dir: 'ltr' | 'rtl'
+  /** 是否右向文字 */
+  rtl: boolean
+  /** 目标文字显示标签 */
+  label: string
+  /** 是否具备针对该目标的探针（false 表示无法自动检测，不能声称可用） */
+  verifiable: boolean
+  /** 方向或复杂排版风险提示 */
+  riskNote: string
+}
+
+const TARGET_SAMPLES: Record<string, {
+  text: string
+  label: string
+  rtl?: boolean
+  riskNote?: string
+}> = {
+  'zh-Hans': { text: PREVIEW_CJK, label: '中文' },
+  'zh-Hant': { text: '天地玄黃 宇宙洪荒', label: '繁体中文' },
+  ja: { text: 'こんにちは 世界', label: '日语' },
+  ko: { text: '안녕하세요 세계', label: '韩语' },
+  en: { text: 'Hello world', label: '英语' },
+  es: { text: '¡Hola, mañana!', label: '西班牙语' },
+  fr: { text: 'Bonjour, déjà été', label: '法语' },
+  pt: { text: 'Olá, coração', label: '葡萄牙语' },
+  it: { text: 'Ciao, perché sì', label: '意大利语' },
+  de: { text: 'Hallo, Grüße schön', label: '德语' },
+  nl: { text: 'Hallo, wereld', label: '荷兰语' },
+  sv: { text: 'Hej, åäö värld', label: '瑞典语' },
+  da: { text: 'Hej, æøå verden', label: '丹麦语' },
+  no: { text: 'Hei, æøå verden', label: '挪威语' },
+  fi: { text: 'Hei, ääkköset', label: '芬兰语' },
+  pl: { text: 'Zażółć gęślą', label: '波兰语' },
+  cs: { text: 'Příliš žluťoučký', label: '捷克语' },
+  ro: { text: 'Bună, țară școală', label: '罗马尼亚语' },
+  hu: { text: 'Helló, árvíztűrő', label: '匈牙利语' },
+  tr: { text: 'Merhaba, çağrı ışığı', label: '土耳其语' },
+  vi: { text: 'Xin chào thế giới', label: '越南语' },
+  id: { text: 'Halo dunia', label: '印度尼西亚语' },
+  ms: { text: 'Helo dunia', label: '马来语' },
+  fil: { text: 'Kamusta mundo', label: '菲律宾语' },
+  ru: { text: 'Привет мир', label: '俄语' },
+  uk: { text: 'Привіт світ', label: '乌克兰语' },
+  bg: { text: 'Здравей свят', label: '保加利亚语' },
+  sr: { text: 'Здраво свете', label: '塞尔维亚语' },
+  el: { text: 'Γεια σου κόσμε', label: '希腊语' },
+  ar: {
+    text: 'مرحبا بالعالم',
+    label: '阿拉伯语',
+    rtl: true,
+    riskNote: '阿拉伯语为右向文字（RTL）且需连字整形；导出前请确认字体与引擎排版支持。',
+  },
+  fa: {
+    text: 'سلام دنیا',
+    label: '波斯语',
+    rtl: true,
+    riskNote: '波斯语为右向文字（RTL）且需连字整形；导出前请确认字体与引擎排版支持。',
+  },
+  he: {
+    text: 'שלום עולם',
+    label: '希伯来语',
+    rtl: true,
+    riskNote: '希伯来语为右向文字（RTL）；导出前请确认字体与引擎方向支持。',
+  },
+  ur: {
+    text: 'سلام دنیا',
+    label: '乌尔都语',
+    rtl: true,
+    riskNote: '乌尔都语为右向文字（RTL）且需连字整形；导出前请确认字体与引擎排版支持。',
+  },
+  hi: {
+    text: 'नमस्ते दुनिया',
+    label: '印地语',
+    riskNote: '印地语为天城文复杂排版脚本；导出前请确认字体连写与元音标记正常。',
+  },
+  mr: {
+    text: 'नमस्कार जग',
+    label: '马拉地语',
+    riskNote: '马拉地语为天城文复杂排版脚本；导出前请确认字体连写与元音标记正常。',
+  },
+  bn: {
+    text: 'হ্যালো বিশ্ব',
+    label: '孟加拉语',
+    riskNote: '孟加拉语为复杂排版脚本；导出前请确认字体连写与元音标记正常。',
+  },
+  ta: {
+    text: 'வணக்கம் உலகம்',
+    label: '泰米尔语',
+    riskNote: '泰米尔语为复杂排版脚本；导出前请确认字体连写与元音标记正常。',
+  },
+  te: {
+    text: 'నమస్కారం ప్రపంచం',
+    label: '泰卢固语',
+    riskNote: '泰卢固语为复杂排版脚本；导出前请确认字体连写与元音标记正常。',
+  },
+  th: {
+    text: 'สวัสดีชาวโลก',
+    label: '泰语',
+    riskNote: '泰语含声调与上下标组合字符，且无空格分词；导出前请确认换行与字形正常。',
+  },
+  km: {
+    text: 'សួស្តីពិភពលោក',
+    label: '高棉语',
+    riskNote: '高棉语含复杂组合字形，且无空格分词；导出前请确认字体与排版正常。',
+  },
+  my: {
+    text: 'မင်္ဂလာပါ ကမ္ဘာ',
+    label: '缅甸语',
+    riskNote: '缅甸语含复杂组合字形；导出前请确认字体与引擎排版支持。',
+  },
+}
+
+/** 按项目目标返回字体预览示例、探针与风险提示。缺省视为 zh-Hans。 */
+export function fontSampleFor(target?: FontTargetInfo | null): TargetSample {
+  if (!target || !target.locale || target.locale === 'zh-Hans') {
+    return {
+      text: PREVIEW_CJK,
+      probe: CJK_PROBE,
+      sample: PREVIEW_SAMPLE,
+      dir: 'ltr',
+      rtl: false,
+      label: target?.name || '中文',
+      verifiable: true,
+      riskNote: '',
+    }
+  }
+  const entry = TARGET_SAMPLES[target.locale]
+  const rtl = Boolean(target.rtl ?? entry?.rtl)
+  const label = target.name || entry?.label || target.native || target.locale
+  if (!entry) {
+    return {
+      text: target.native || PREVIEW_LATIN,
+      probe: '',
+      sample: `${target.native || PREVIEW_LATIN} ${PREVIEW_LATIN}`.trim(),
+      dir: rtl ? 'rtl' : 'ltr',
+      rtl,
+      label,
+      verifiable: false,
+      riskNote: rtl
+        ? `${label}为右向文字（RTL）；当前无法自动检测缺字，导出前请确认字体与引擎排版支持。`
+        : `当前无法自动检测${label}的字形覆盖，请勿仅凭预览判定字体可用。`,
+    }
+  }
+  return {
+    text: entry.text,
+    probe: entry.text.replace(/\s+/g, ''),
+    sample: `${entry.text} ${PREVIEW_LATIN}`,
+    dir: rtl ? 'rtl' : 'ltr',
+    rtl,
+    label,
+    verifiable: true,
+    riskNote: entry.riskNote || (rtl ? `${label}为右向文字（RTL）；导出前请确认字体与引擎排版支持。` : ''),
+  }
+}
+
+export type GlyphCoverage = 'covered' | 'missing' | 'unknown'
+
+/** 检测字体对探针字符的覆盖情况；画布不可用或无探针时返回 'unknown'（不误判为可用）。 */
+export function checkGlyphCoverage(family: string, text: string): GlyphCoverage {
+  if (!text) return 'unknown'
   const canvas = document.createElement('canvas')
-  // 画完要读回像素：声明 willReadFrequently，走软件画布（浏览器不再为此告警）
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
-  if (!ctx) return true
+  if (!ctx) return 'unknown'
   const size = 48
   const width = Math.max(64, size * text.length * 2)
   const height = size * 2
@@ -36,10 +206,19 @@ export function hasGlyphs(family: string, text: string): boolean {
   for (const fallback of ['sans-serif', 'monospace']) {
     const other = draw(fallback)
     for (let i = 0; i < base.length; i++) {
-      if (base[i] !== other[i]) return false
+      if (base[i] !== other[i]) return 'missing'
     }
   }
-  return true
+  return 'covered'
+}
+
+/** 字体本身是否提供这些字符的字形（缺字时浏览器会悄悄回退到系统字体）。
+ *
+ * 量宽度分不出回退；这里把同一段文字分别配三种回退字体画到画布上逐像素
+ * 比较：字体自己有字形时三次完全一致，缺字时回退到的系统字体不同、画面
+ * 也就不同。画布不可用时按「有」处理，不拦预览。 */
+export function hasGlyphs(family: string, text: string): boolean {
+  return checkGlyphCoverage(family, text) !== 'missing'
 }
 
 const families = new Map<string, string>()

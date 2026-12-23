@@ -380,6 +380,86 @@ class ContentRepo:
         return False
 
     @_auto_reconnect
+    def has_multi_layer_evidence(self, target_lang: str) -> bool:
+        """判断库内是否存在非 target_lang 的多层证据（严格区分大小写）。"""
+        return self._has_multi_layer_evidence_conn(self._conn, target_lang)
+
+    def apply_cross_project_import_batch(
+        self,
+        items: list[dict],
+        *,
+        target_layer: str,
+        allow_empty_layer: Optional[bool] = None,
+    ) -> dict[str, int]:
+        """跨项目导入单事务原子写回（复用 exclusive_transaction）。
+
+        - 仅写活动层（多层库严格区分大小写匹配 tl_language；纯旧单层库兼容空 tl_language）；
+        - 对带 expected_current 的条目，按 rendered_dialogues / rendered_ui_texts
+          （与预览同源，兼容姓名模板渲染）及 characters.cn_name 校验未变更，
+          防止覆盖并发人工译文；
+        - 角色保护 keep_original=0；
+        - 写入语句与 update_cn_names_batch / update_dialogues_batch /
+          update_ui_texts_batch 一致，正常触发模板绑定与缓存失效触发器；
+        - 任一条目校验失败或写入异常，整批回滚。
+        """
+        table_map = {'dialogue': 'dialogues', 'ui': 'ui_texts'}
+        counts: dict[str, int] = {}
+        with self.exclusive_transaction() as conn:
+            if allow_empty_layer is None:
+                allow_empty_layer = not self._has_multi_layer_evidence_conn(conn, target_layer)
+            for item in items:
+                t = item.get('type')
+                if t not in ('dialogue', 'ui', 'names'):
+                    raise ValueError('跨项目导入仅支持对话/UI/人名')
+                key = item['key']
+                translated = item['translated']
+                has_expected = 'expected_current' in item
+                expected = item.get('expected_current') or ''
+                if t == 'names':
+                    if has_expected:
+                        cur = conn.execute(
+                            "UPDATE characters SET cn_name=? "
+                            "WHERE id=? AND COALESCE(cn_name, '')=? "
+                            "AND COALESCE(keep_original, 0)=0",
+                            (translated, key, expected),
+                        )
+                    else:
+                        cur = conn.execute(
+                            "UPDATE characters SET cn_name=? "
+                            "WHERE id=? AND COALESCE(keep_original, 0)=0",
+                            (translated, key),
+                        )
+                    if cur.rowcount != 1:
+                        raise ValueError('预览后角色数据已变化，导入已全部回滚')
+                else:
+                    table = table_map[t]
+                    rendered = f'rendered_{table}'
+                    if has_expected:
+                        row = conn.execute(
+                            f"SELECT tl_language, translated_text FROM {rendered} WHERE id=?",
+                            (key,),
+                        ).fetchone()
+                        if row is None:
+                            raise ValueError('预览后目标数据或活动层已变化，导入已全部回滚')
+                        row_lang = row['tl_language'] or ''
+                        in_layer = row_lang == target_layer or (allow_empty_layer and row_lang == '')
+                        if not in_layer or (row['translated_text'] or '') != expected:
+                            raise ValueError('预览后目标数据或活动层已变化，导入已全部回滚')
+                    layer_sql = (
+                        "(tl_language=? OR COALESCE(tl_language, '')='')"
+                        if allow_empty_layer else "tl_language=?"
+                    )
+                    cur = conn.execute(
+                        f"UPDATE {table} SET translated_text=?, is_translated=? "
+                        f"WHERE id=? AND {layer_sql}",
+                        (translated, _translated_flag(translated), key, target_layer),
+                    )
+                    if cur.rowcount != 1:
+                        raise ValueError('预览后目标数据或活动层已变化，导入已全部回滚')
+                counts[t] = counts.get(t, 0) + 1
+        return counts
+
+    @_auto_reconnect
     def preview_layer_migration(self, source_language: str, target_language: Optional[str] = None) -> dict:
         """预览从非目标层（如 `Chinese`）向活动目标层（如 `chinese`）迁移已有译文的影响，绝不修改数据库。
 
@@ -397,7 +477,9 @@ class ContentRepo:
         src_lang = (source_language or '').strip()
         tgt_lang = (target_language or self.get_meta('tl_target_language') or 'chinese').strip() or 'chinese'
         active = (self.get_meta('tl_target_language') or '').strip() or 'chinese'
-        if not src_lang or src_lang == tgt_lang or active != tgt_lang:
+        from services.translation_targets import infer_locale
+        same_locale = infer_locale(src_lang) and infer_locale(src_lang) == infer_locale(tgt_lang)
+        if not same_locale or src_lang == tgt_lang or active != tgt_lang:
             return {
                 'source_language': src_lang, 'target_language': tgt_lang,
                 'migratable_translated': 0, 'skipped_already_translated': 0,
@@ -911,36 +993,39 @@ class ContentRepo:
     @_auto_reconnect
     def replace_dialogues(self, items: list[dict]) -> list[int]:
         """单事务清空并重建对话表，返回与 items 对齐的新 id 列表"""
+        with self._transaction() as conn:
+            return self._replace_dialogues_conn(conn, items)
+
+    def _replace_dialogues_conn(self, conn, items):
         ids = []
-        with self._transaction():
-            self._conn.execute("DELETE FROM dialogues")
-            for d in items:
-                cur = self._conn.execute(
-                    """INSERT INTO dialogues
-                       (file_path, line_number, label, character, original_text,
-                        translated_text, is_translated, tl_language, tl_identifier, tl_seq, tl_file,
-                        tl_block_occ, tl_block_type, tl_unit_key)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        d.get("file_path", ""),
-                        d.get("line_number", 0),
-                        d.get("label", ""),
-                        d.get("character", ""),
-                        d.get("original_text", ""),
-                        d.get("translated_text", ""),
-                        1 if d.get("is_translated") else 0,
-                        d.get("tl_language", ""),
-                        d.get("tl_identifier", ""),
-                        int(d.get("tl_seq", 0) or 0),
-                        d.get("tl_file", ""),
-                        int(d.get("tl_block_occ", 0) or 0),
-                        d.get("tl_block_type", ""),
-                        d.get("tl_unit_key", ""),
-                    )
+        conn.execute("DELETE FROM dialogues")
+        for d in items:
+            cur = conn.execute(
+                """INSERT INTO dialogues
+                   (file_path, line_number, label, character, original_text,
+                    translated_text, is_translated, tl_language, tl_identifier, tl_seq, tl_file,
+                    tl_block_occ, tl_block_type, tl_unit_key)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    d.get("file_path", ""),
+                    d.get("line_number", 0),
+                    d.get("label", ""),
+                    d.get("character", ""),
+                    d.get("original_text", ""),
+                    d.get("translated_text", ""),
+                    1 if d.get("is_translated") else 0,
+                    d.get("tl_language", ""),
+                    d.get("tl_identifier", ""),
+                    int(d.get("tl_seq", 0) or 0),
+                    d.get("tl_file", ""),
+                    int(d.get("tl_block_occ", 0) or 0),
+                    d.get("tl_block_type", ""),
+                    d.get("tl_unit_key", ""),
                 )
-                self._restore_binding('dialogues', cur.lastrowid, d)
-                ids.append(cur.lastrowid)
-            self._remap_decisions('dialogue', items, ids)
+            )
+            self._restore_binding('dialogues', cur.lastrowid, d)
+            ids.append(cur.lastrowid)
+        self._remap_decisions('dialogue', items, ids)
         return ids
 
     # ========== UI 字符串翻译 ==========
@@ -1254,37 +1339,40 @@ class ContentRepo:
     @_auto_reconnect
     def replace_ui_texts(self, items: list[dict]) -> list[int]:
         """单事务清空并重建 UI 字符串表，返回与 items 对齐的新 id 列表"""
+        with self._transaction() as conn:
+            return self._replace_ui_texts_conn(conn, items)
+
+    def _replace_ui_texts_conn(self, conn, items):
         ids = []
-        with self._transaction():
-            self._conn.execute("DELETE FROM ui_texts")
-            for d in items:
-                cur = self._conn.execute(
-                    """INSERT INTO ui_texts
-                       (file_path, line_number, label, original_text,
-                        translated_text, is_translated, context_hint,
-                        tl_language, tl_identifier, tl_seq, tl_file,
-                        tl_block_occ, tl_block_type, tl_unit_key)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        d.get("file_path", ""),
-                        d.get("line_number", 0),
-                        d.get("label", ""),
-                        d.get("original_text", ""),
-                        d.get("translated_text", ""),
-                        1 if d.get("is_translated") else 0,
-                        d.get("context_hint", ""),
-                        d.get("tl_language", ""),
-                        d.get("tl_identifier", ""),
-                        int(d.get("tl_seq", 0) or 0),
-                        d.get("tl_file", ""),
-                        int(d.get("tl_block_occ", 0) or 0),
-                        d.get("tl_block_type", ""),
-                        d.get("tl_unit_key", ""),
-                    )
+        conn.execute("DELETE FROM ui_texts")
+        for d in items:
+            cur = conn.execute(
+                """INSERT INTO ui_texts
+                   (file_path, line_number, label, original_text,
+                    translated_text, is_translated, context_hint,
+                    tl_language, tl_identifier, tl_seq, tl_file,
+                    tl_block_occ, tl_block_type, tl_unit_key)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    d.get("file_path", ""),
+                    d.get("line_number", 0),
+                    d.get("label", ""),
+                    d.get("original_text", ""),
+                    d.get("translated_text", ""),
+                    1 if d.get("is_translated") else 0,
+                    d.get("context_hint", ""),
+                    d.get("tl_language", ""),
+                    d.get("tl_identifier", ""),
+                    int(d.get("tl_seq", 0) or 0),
+                    d.get("tl_file", ""),
+                    int(d.get("tl_block_occ", 0) or 0),
+                    d.get("tl_block_type", ""),
+                    d.get("tl_unit_key", ""),
                 )
-                self._restore_binding('ui_texts', cur.lastrowid, d)
-                ids.append(cur.lastrowid)
-            self._remap_decisions('ui', items, ids)
+            )
+            self._restore_binding('ui_texts', cur.lastrowid, d)
+            ids.append(cur.lastrowid)
+        self._remap_decisions('ui', items, ids)
         return ids
 
     # ========== 全量查询（绕分页的专用读取） ==========

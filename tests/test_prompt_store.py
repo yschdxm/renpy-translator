@@ -28,13 +28,13 @@ def _clean_state():
 
 def test_render_simple_token():
     text = render('name.user', name='Ricardo')
-    assert text == '请将以下人名翻译成中文，只返回中文名：\nRicardo'
+    assert text == '请只返回以下人名的简体中文译名：\nRicardo'
 
 
 def test_render_missing_token_leaves_empty():
     """模板保留占位符但调用方没给值 → 注入空串（不炸）"""
     out = render('name.user', name='')
-    assert out == '请将以下人名翻译成中文，只返回中文名：\n'
+    assert out == '请只返回以下人名的简体中文译名：\n'
 
 
 def test_render_conditional_dropped_when_empty():
@@ -137,7 +137,7 @@ def test_reset_returns_default():
     reset_state()
     text, source = effective('name.user')
     assert source == 'default'
-    assert '请将以下人名翻译成中文' in text
+    assert '请只返回以下人名的[[target_language]]译名' in text
 
 
 # ---- 解析顺序与不可变换引用 ----
@@ -204,8 +204,8 @@ def test_save_load_global(tmp_path):
 
 
 def test_registry_covers_all_ids():
-    """33 条注册完整，字段齐全"""
-    assert len(REGISTRY) == 33
+    """业务模板和 41 份规则注册完整，字段齐全"""
+    assert len(REGISTRY) == 33 + 41
     for pid, d in REGISTRY.items():
         assert d.id == pid
         assert d.category and d.name and d.default_text

@@ -94,6 +94,14 @@ interface LanguageSettings {
   mode: 'auto' | 'locked' | 'und'
   project_language: string
   tl_target_language: string
+  target?: {
+    locale: string
+    name: string
+    native: string
+    layer: string
+    directory: string
+    rtl?: boolean
+  }
   detected: { summary: string; project: { language: string; confidence: string } }
   supported_languages: { code: string; name_zh: string; support_tier: string }[]
 }
@@ -755,7 +763,7 @@ function confirmRows(rows: Choice[], all = false) {
     maskClosable: false,
     title: '确认关联 ' + count + ' 条文本？',
     content: (all ? '包含当前筛选下所有页面。' : '只处理已选条目。') + '保留原始译文。' +
-      (suggestions.length ? '同时根据独立人名译文补全空白中文名：' + suggestions.join('、') : ''),
+      (suggestions.length ? '同时根据独立人名译文补全空白译名：' + suggestions.join('、') : ''),
     positiveText: '确认关联', negativeText: '取消',
     onPositiveClick: () => apply(rows, false, all),
   })
@@ -809,7 +817,7 @@ function undoProcessed(rows: Choice[]) {
     title: '撤销 ' + rows.length + ' 条人名处理？',
     content: [rows.length > ignored ? '解除 ' + (rows.length - ignored) + ' 条关联，恢复保存的译文并重新判断。' : '',
       ignored ? '撤销 ' + ignored + ' 条忽略，尽可能恢复忽略前的关联。' : '',
-      '保留角色表中的中文名。'].join(''),
+      '保留角色表中的译名。'].join(''),
     positiveText: '确认撤销', negativeText: '取消',
     onPositiveClick: async () => {
       if (locked.value) return
@@ -844,7 +852,7 @@ function detach(r: Entry) {
   })
 }
 function addRole(name: string, item?: DiscoveryItem) {
-  dialog.warning({ maskClosable: false, title: '添加角色', content: '将 ' + name + ' 加入人名表，中文名留空，已有译文保持不变。',
+  dialog.warning({ maskClosable: false, title: '添加角色', content: '将 ' + name + ' 加入人名表，译名留空，已有译文保持不变。',
     positiveText: '添加', negativeText: '取消', onPositiveClick: async () => {
       try {
         if (item) return processDiscovery(item, 'add')
@@ -1119,7 +1127,7 @@ function addRole(name: string, item?: DiscoveryItem) {
                 <b>{{ l.source }}</b><span v-if="l.target">译作「{{ l.target }}」</span>
                 <n-icon :component="ArrowForwardOutline" />
                 <strong>{{ displayName(l.id, row.proposed) }}</strong>
-                <small v-if="row.proposed?.[l.id]">将补全中文名 {{ row.proposed[l.id] }}</small>
+                <small v-if="row.proposed?.[l.id]">将补全译名 {{ row.proposed[l.id] }}</small>
                 <small v-else-if="people.get(l.id)?.keep_original">保留原名</small>
               </div>
               <p v-if="eligible && row.raw && row.before === row.after" class="muted">当前显示不变。翻译时已自动生效，确认可固定，以后修改角色名时会同步更新。</p>

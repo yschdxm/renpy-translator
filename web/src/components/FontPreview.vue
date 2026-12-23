@@ -7,9 +7,10 @@
  * 系统字体，游戏里没有回退，中文会显示为方框）/ 引擎渲染（浏览器解析不了的字体，
  * 改用后端用 FreeType 画出的预览图）。
  */
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  CJK_PROBE, PREVIEW_CJK, PREVIEW_LATIN, PREVIEW_SAMPLE, hasGlyphs, loadFontFace,
+  CJK_PROBE, PREVIEW_LATIN, checkGlyphCoverage, fontSampleFor, hasGlyphs, loadFontFace,
+  type FontTargetInfo,
 } from '../composables/useFontFace'
 
 const props = withDefaults(defineProps<{
@@ -21,15 +22,19 @@ const props = withDefaults(defineProps<{
   size?: number
   /** 引擎渲染预览图的地址：浏览器解析不了该字体时改用它 */
   fallbackSrc?: string | null
-}>(), { src: null, available: true, size: 20, fallbackSrc: null })
+  /** 项目固定目标语言；缺省按 zh-Hans 处理以兼容旧调用 */
+  target?: FontTargetInfo | null
+}>(), { src: null, available: true, size: 20, fallbackSrc: null, target: null })
 
 type Status = 'idle' | 'loading' | 'ready' | 'rendered' | 'empty'
-  | 'unsupported' | 'failed' | 'no-cjk'
+  | 'unsupported' | 'failed' | 'no-cjk' | 'unverified'
 
 const root = ref<HTMLElement | null>(null)
 const status = ref<Status>('idle')
 const family = ref('')
-const cjkChars = Array.from(PREVIEW_CJK)
+const isLegacyZhHans = computed(() => !props.target?.locale || props.target.locale === 'zh-Hans')
+const targetSpec = computed(() => fontSampleFor(props.target))
+const probeChars = computed(() => Array.from(targetSpec.value.text))
 let visible = false
 let observer: IntersectionObserver | null = null
 
@@ -62,7 +67,19 @@ function start() {
     // 加载期间换了字体：旧字体的结果作废
     if (url !== props.src) return
     family.value = loaded
-    status.value = hasGlyphs(loaded, CJK_PROBE) ? 'ready' : 'no-cjk'
+    if (isLegacyZhHans.value) {
+      status.value = hasGlyphs(loaded, CJK_PROBE) ? 'ready' : 'no-cjk'
+      return
+    }
+    const spec = targetSpec.value
+    if (!spec.verifiable) {
+      status.value = 'unverified'
+      return
+    }
+    const coverage = checkGlyphCoverage(loaded, spec.probe)
+    if (coverage === 'missing') status.value = 'no-cjk'
+    else if (coverage === 'unknown') status.value = 'unverified'
+    else status.value = 'ready'
   }).catch(() => {
     if (url !== props.src) return
     if (props.fallbackSrc) showRendered(props.fallbackSrc)
@@ -90,7 +107,7 @@ function observe() {
   if (root.value) observer.observe(root.value)
 }
 
-watch(() => [props.src, props.available, props.fallbackSrc], () => {
+watch(() => [props.src, props.available, props.fallbackSrc, props.target?.locale, props.target?.rtl], () => {
   if (visible) start()
 })
 
@@ -101,7 +118,11 @@ onBeforeUnmount(() => observer?.disconnect())
 <template>
   <div ref="root" class="font-preview" :style="{ fontSize: `${size}px` }">
     <span v-if="status === 'ready'" class="font-preview__sample"
-          :style="{ fontFamily: `'${family}'` }">{{ PREVIEW_SAMPLE }}</span>
+          :dir="targetSpec.dir"
+          :style="{ fontFamily: `'${family}'` }">{{ targetSpec.sample }}</span>
+    <span v-else-if="status === 'unverified'" class="font-preview__sample"
+          :dir="targetSpec.dir"
+          :style="{ fontFamily: `'${family}'` }">{{ targetSpec.sample }}</span>
     <img v-else-if="status === 'rendered'" class="font-preview__image"
          :src="fallbackSrc || undefined" alt=""
          title="浏览器无法解析此字体，预览由游戏引擎渲染" />
@@ -113,15 +134,25 @@ onBeforeUnmount(() => observer?.disconnect())
     </span>
     <span v-else-if="status === 'no-cjk'" class="font-preview__sample"
           :style="{ fontFamily: `'${family}'` }">
-      <!-- 字体没有中文字形：中文按游戏里的实际效果画成方框，只预览拉丁部分 -->
-      <span v-for="(ch, i) in cjkChars" :key="i" class="font-preview__tofu"
+      <!-- 字体缺少目标文字字形：按游戏里的实际效果画成方框，只预览拉丁部分 -->
+      <span v-for="(ch, i) in probeChars" :key="i" class="font-preview__tofu"
             :class="{ 'font-preview__tofu--space': ch === ' ' }" />
       {{ PREVIEW_LATIN }}
     </span>
     <span v-if="status === 'no-cjk'" class="font-preview__hint font-preview__hint--warn">
-      该字体不含中文字形，中文会显示为方框
+      <template v-if="isLegacyZhHans">该字体不含中文字形，中文会显示为方框</template>
+      <template v-else>该字体缺少{{ targetSpec.label }}字形，{{ targetSpec.label }}可能显示为方框，请勿视为可用</template>
+    </span>
+    <span v-else-if="status === 'unverified'" class="font-preview__hint font-preview__hint--warn">
+      当前环境无法确认{{ targetSpec.label }}字形覆盖，请勿仅凭预览判定字体可用
     </span>
     <span v-else-if="status === 'failed'" class="font-preview__hint">字体加载失败，无法预览</span>
+    <span v-if="targetSpec.rtl" class="font-preview__hint font-preview__hint--warn" data-testid="font-preview-rtl">
+      右向文字（RTL）
+    </span>
+    <span v-if="targetSpec.riskNote" class="font-preview__hint font-preview__hint--warn" data-testid="font-preview-risk">
+      {{ targetSpec.riskNote }}
+    </span>
   </div>
 </template>
 

@@ -48,6 +48,9 @@ const hasProject = ref(false)
 const loading = ref(false)
 const loadedOnce = ref(false)
 
+const previewLocale = ref<string | null>(null)
+const languageOptions = computed(() => prompts.value.filter(p => p.id.startsWith('target.'))
+  .map(p => ({ label: p.name, value: p.id.slice(7) })))
 const selectedId = ref('')
 const scope = ref<PromptScope>('global')
 const editText = ref('')
@@ -251,7 +254,10 @@ async function load(opts?: { preserveWarnings?: boolean; force?: boolean }) {
 
     if (!hasProject.value && scope.value === 'project') scope.value = 'global'
     if (!selectedId.value && data.prompts.length) {
-      applySelection(data.prompts[0])
+      const params = new URLSearchParams(window.location.hash.split('?')[1] || window.location.search)
+      const requested = data.prompts.find(p => p.id === params.get('template'))
+      if (requested && hasProject.value && params.get('scope') === 'project') scope.value = 'project'
+      applySelection(requested ?? data.prompts[0])
     } else if (selectedId.value && !data.prompts.some(p => p.id === selectedId.value)) {
       if (data.prompts.length) applySelection(data.prompts[0])
       else {
@@ -366,7 +372,8 @@ async function loadPreview() {
   try {
     const data = await api.post<PromptPreviewResult>(
       `/api/prompts/${encodeURIComponent(reqId)}/preview`,
-      { text: editText.value },
+      { text: editText.value, ...(!reqId.startsWith('target.') && previewLocale.value
+        ? { target_locale: previewLocale.value } : {}) },
     )
     if (seq !== previewSeq || selectedId.value !== reqId) return
     previewResult.value = data
@@ -483,7 +490,7 @@ const insertToken = (token: string) => insertAtCursor(`[[${token}]]`)
 const insertOpt = (token: string) => insertAtCursor(`[[?${token}]]`)
 const insertComment = () => insertAtCursor('# ')
 
-watch(editText, () => {
+watch([editText, previewLocale], () => {
   if (!saving.value) warnings.value = []
   previewSeq++
   previewResult.value = null
@@ -606,6 +613,9 @@ usePageScroll(() => {
                 <template v-if="selected.impact && selected.impact !== selected.description && selected.impact !== selected.cache_note"> · 影响范围：{{ selected.impact }}</template>
               </n-text>
             </div>
+            <n-select v-if="languageOptions.length && selected.placeholders.some(t => t.token === 'target_language')"
+                      v-model:value="previewLocale" :options="languageOptions" size="small" clearable filterable
+                      placeholder="预览语言（默认）" aria-label="仅切换预览语言" style="width: 176px" />
             <n-select :value="scope" :options="scopeOptions" size="small"
                       aria-label="选择编辑作用域" class="prompts-scope"
                       @update:value="onScopeChange" />

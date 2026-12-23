@@ -68,7 +68,7 @@ def format_style_signals(signals: dict, evidence: dict) -> str:
 
 def extract_name(text: str) -> str:
     """从 AI 返回中提取人名翻译"""
-    match = re.search(r'【人名翻译】\s*\n\s*中文名[：:][^\S\r\n]*([^\r\n]+)', text)
+    match = re.search(r'【人名翻译】\s*\n\s*(?:中文名|译名)[：:][^\S\r\n]*([^\r\n]+)', text)
     if match:
         return clean_name_result(match.group(1)).strip()
     return ''
@@ -228,7 +228,7 @@ class NameTranslationService:
 
     async def _request_name(self, en_name: str) -> str:
         loop = asyncio.get_running_loop()
-        dictionary = await loop.run_in_executor(None, self._name_dictionary, en_name)
+        dictionary = await run_in_executor_with_context(loop, None, self._name_dictionary, en_name)
         cn = await run_in_executor_with_context(
             loop, self._executor, self.translator.translate_name,
             en_name, glossary_text=dictionary,
@@ -352,7 +352,7 @@ class NameTranslationService:
             return self._fit_lines(core_rows, lambda lines, terms: self._build_translate_analyze_prompt(
                 label, lines, 0, total_passes, terms, style_signals), self._dict_text())
 
-        prompt = await loop.run_in_executor(None, first_pass)
+        prompt = await run_in_executor_with_context(loop, None, first_pass)
         if self.on_stage:
             self.on_stage('')
         result = await run_in_executor_with_context(
@@ -382,7 +382,7 @@ class NameTranslationService:
             if draining():
                 return cn_name, None
             self.logger.info(f'[2/{total_passes}] 补充分析 {label}', panel='names')
-            prompt = await loop.run_in_executor(
+            prompt = await run_in_executor_with_context(loop,
                 None, self._fit_lines, support_rows, lambda lines, _: self._build_continue_prompt(
                     label, lines, 1, 2, summaries))
             result = await run_in_executor_with_context(

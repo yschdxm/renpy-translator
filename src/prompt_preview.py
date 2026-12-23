@@ -39,7 +39,7 @@ def _analysis(pid, name, line):
     if pid == 'name.analyze_only':
         return build.build_analyze_only_prompt(name, line, 0, 1, '语气直接')
     if pid == 'name.translate_analyze':
-        return build.build_translate_analyze_prompt(name, line, 0, 1, 'Kit → 基特', '语气直接')
+        return build.build_translate_analyze_prompt(name, line, 0, 1, 'Kit → Kit', '语气直接')
     if pid == 'name.continue':
         return build.build_continue_prompt(name, line, 1, 2, ['语气直接'])
     if pid == 'name.merge':
@@ -81,7 +81,7 @@ def _sample(pid, other=False):
     name, label = ('Ben', 'Load') if other else ('Ada', 'Save')
     line = name + ', wait for [player]!'
     before = [dict(original_text='Ready?' if other else 'Hello.')]
-    glossary = name + ' → 小安'
+    glossary = name + ' → ' + ('小安' if store.current_locale() == store.DEFAULT else name)
     if pid in ('name.system', 'name.user'):
         return _pair(build.build_name_system_prompt(glossary), build.build_name_user_prompt(name)), []
     if pid.startswith('ui.'):
@@ -117,12 +117,19 @@ def _prefix(first, second, tools):
     return result
 
 
-def preview_request(pid, text):
+def preview_request(pid, text, target_locale=None):
     protected = pid.startswith('protected.')
     stage = 'ui' if pid.startswith('ui.') else 'dialogue'
-    with store.preview_draft(pid, text), bind_request_context(stage=stage):
-        messages, tools = _sample(pid)
-        second, _ = _sample(pid, other=True)
+    rule = pid.startswith('target.')
+    locale = pid.split('.', 1)[1] if rule else target_locale or store.current_locale()
+    extra = {'target_lang': store.resolve(locale).locale}
+    if rule:
+        # 即使旧自定义系统模板缺少规则插槽，也可以独立预览这条规则。
+        extra['prompt_layers'] = ({}, {})
+    sample = 'dialogue.system' if rule else pid
+    with store.preview_draft(pid, text), bind_request_context(stage=stage, extra=extra):
+        messages, tools = _sample(sample)
+        second, _ = _sample(sample, other=True)
     total = estimate_messages_tokens(messages, tools)
     note = '合成单条样例，未联网。按工具在前估算两份样例的连续公共前缀，不代表实际缓存命中或计费。'
     if protected:

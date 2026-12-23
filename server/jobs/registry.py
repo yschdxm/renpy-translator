@@ -223,6 +223,8 @@ class JobRegistry:
             keys = {(project, content, int(item)) for item in ids}
             if not self._claimed.isdisjoint(keys):
                 raise ApiError(409, 'ITEMS_ACTIVE', '所选条目正在翻译，请等待任务完成后再试')
+        from prompt_store import request_snapshot
+        prompt_context = request_snapshot()
         job_id = self.app_db.create_job(kind, label, payload)
         self._claimed.update(keys)
         job = Job(self, job_id, kind, label)
@@ -238,7 +240,7 @@ class JobRegistry:
                     cancel_event=job.cancel_event,
                     on_activity=job.make_activity_callback(),
                     job_id=job.id,
-                    extra={'abort_event': job.abort_event,
+                    extra={**prompt_context, 'abort_event': job.abort_event,
                            'cache_scope': (payload.get('_scope') or {}).get('context', '')},
                 ):
                     result = await body(job)

@@ -55,13 +55,20 @@ def _export(tmp_path, fonts=SILEO_FILES, meta=None, user_fonts=('MiSans.ttf',)):
     return override, logs
 
 
-def _run(override):
+def _run(override, language='chinese'):
     """执行 override 里的 python 块，返回 config.font_replacement_map"""
     block = textwrap.dedent(override.split('init python:\n', 1)[1])
     compile(block, '<font_override>', 'exec')
-    ns = {'config': SimpleNamespace(font_replacement_map={})}
+    ns = {'config': SimpleNamespace(font_replacement_map={}),
+          '_preferences': SimpleNamespace(language=language)}
     exec(block, ns)
     return ns['config'].font_replacement_map
+
+
+def test_font_map_inactive_for_original_and_other_languages(tmp_path):
+    override, _ = _export(tmp_path)
+    for language in (None, 'japanese', 'Chinese'):
+        assert _run(override, language).get((SILEO_REFS[0], False, False)) is None
 
 
 def test_override_source_compiles_and_normalizes(tmp_path):

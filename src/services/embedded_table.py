@@ -109,7 +109,7 @@ def collect_table_entries(rows: list, source_root: Path,
     return entries, vanished, duped
 
 
-def write_strings_table(tl_dir: Path, entries: list) -> Path:
+def write_strings_table(tl_dir: Path, entries: list, target_language: str = 'chinese') -> Path:
     """全量重写 ZZ 文件（格式与 SDK 模板一致，_fill_strings/_parse_strings_block
     已验证可读）；entries 为空时删除文件（无条目不留空壳）。返回文件路径。"""
     tl_dir = Path(tl_dir)
@@ -118,7 +118,8 @@ def write_strings_table(tl_dir: Path, entries: list) -> Path:
         out.unlink(missing_ok=True)
         return out
     tl_dir.mkdir(parents=True, exist_ok=True)
-    parts = ['translate chinese strings:\n']
+    from services.translation_targets import checked_identifier
+    parts = [f'translate {checked_identifier(target_language)} strings:\n']
     for e in entries:
         parts.append(f'\n    # {e["file"]}:{e["line"]}\n'
                      f'    old "{escape_tl_old(e["text"])}"\n'
@@ -146,11 +147,13 @@ def regen_embedded_table(db, game_root: Path, logger=None) -> int:
     from tl_parser import parse_translation_files
     game_root = Path(game_root)
     source_root = resolve_source_root(game_root)
-    tl_dir = game_root / 'game' / 'tl' / 'chinese'
+    from services.translation_targets import from_db
+    target = from_db(db)
+    tl_dir = game_root / 'game' / 'tl' / target.directory
 
     rows = db.get_all_marked_embedded()
     entries, vanished, duped = collect_table_entries(
-        rows, source_root, existing_tl_olds(tl_dir))
+        rows, source_root, existing_tl_olds(tl_dir, target_language=target.layer))
     if duped and logger:
         logger.info(
             f'内嵌翻译表: {duped} 条文本已有现有 old 条目（译文由其提供，'
@@ -162,14 +165,14 @@ def regen_embedded_table(db, game_root: Path, logger=None) -> int:
     out = tl_dir / ZZ_NAME
     previous = out.read_bytes() if out.exists() else None
     try:
-        out = write_strings_table(tl_dir, entries)
+        out = write_strings_table(tl_dir, entries, target.layer)
         if not entries:
             return 0
 
         # 解析回读（入库形态由解析器决定，与导出填充的 key 形态严格一致），
         # 仅回读活动层 'chinese'，避免同目录内非目标层（如 Chinese）混入
         tl_result = parse_translation_files(
-            tl_dir, str(game_root), logger, 'chinese'
+            tl_dir, str(game_root), logger, target.layer
         )
         hint_map = {e['db_form']: e['hint'] for e in entries}
         new_items = []

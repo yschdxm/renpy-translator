@@ -317,7 +317,8 @@ class AppState:
             overrides = json.loads(raw) if raw else {}
         except ValueError:
             overrides = {}
-        prompt_store.set_project_overrides(overrides or {})
+        from services.translation_targets import target_info, DEFAULT
+        prompt_store.set_project_overrides(overrides or {}, locale=target_info(db)['locale'] or DEFAULT)
 
     def save_project_prompts(self, overrides: dict):
         """写项目提示词覆盖并热生效（阻塞，调用方 run_sync）"""

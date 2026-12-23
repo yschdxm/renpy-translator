@@ -66,8 +66,8 @@ COLUMN_DEFS = {
         ('lines', 'lines_count', '台词数'),
     ],
     'glossary': [
-        ('en', 'en_term', '英文术语'),
-        ('cn', 'cn_term', '中文术语'),
+        ('en', 'en_term', '原术语'),
+        ('cn', 'cn_term', '译术语'),
         ('type', 'term_type', '类型'),
         ('source', 'source', '来源'),
     ],

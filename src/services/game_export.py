@@ -15,6 +15,7 @@ from logger import TranslationLogger
 from project_manager import ProjectManager
 import markup_check
 from services.name_template import effective, RESERVED
+from services.translation_targets import Target, from_db as target_from_db
 
 # Ren'Py 对台词和菜单选项做 % 格式化（sayexports/menuexports 中的
 # what % tag_quoting_dict），裸 % 会抛 ValueError，必须写成 %%。
@@ -31,7 +32,7 @@ _STRING_PROTECT_RE = re.compile(
 )
 
 # ---- 语言切换方式（导出选项）----
-# default：只让游戏默认以中文启动，不加切换按钮
+# default：只让游戏默认以目标语言启动，不加切换按钮
 # float：独立的语言切换浮标（不改游戏脚本）
 # inline：把按钮注入游戏自己的设置界面（找不到位置时退回 default）
 LANGUAGE_SWITCH_MODES = ('default', 'float', 'inline')
@@ -49,10 +50,15 @@ _NATIVE_LANGUAGE_SWITCH_RE = re.compile(
 # 两种接口都没有的引擎上这段代码不起作用，游戏仍默认以中文启动。
 # 按钮放进不可拖动的 drag，把手是另一个可拖动的 drag，两者联动：
 # 可拖动的 drag 里的子按钮点不动（鼠标按下被拖拽抢走），所以分开。
-_LANGUAGE_FLOAT_SOURCE = '''# 语言切换浮标（导出工具自动生成）
+def _build_language_float_source(target: Target) -> str:
+    """生成独立的语言切换浮标脚本；旧简中保留既有按钮文案，其他语言用原版和 native。"""
+    is_legacy_zh = target.locale == 'zh-Hans'
+    orig_label = _json.dumps('EN' if is_legacy_zh else '原版', ensure_ascii=False)
+    target_label = _json.dumps('中文' if is_legacy_zh else target.native, ensure_ascii=False)
+    return '''# 语言切换浮标（导出工具自动生成）
 #
 # 不修改游戏自己的屏幕脚本：浮标只在主菜单和设置界面显示，游戏进行中隐藏，
-# 可以拖动，位置会被记住。引擎不支持时这段代码不起作用，游戏仍默认以中文启动。
+# 可以拖动，位置会被记住。引擎不支持时这段代码不起作用，游戏仍默认以目标语言启动。
 
 init 999 python:
     if hasattr(config, "always_shown_screens"):
@@ -113,21 +119,26 @@ screen rt_language_switch():
                     padding (int(config.screen_height * 0.006), int(config.screen_height * 0.003))
                     hbox:
                         spacing int(config.screen_height * 0.006)
-                        textbutton "EN" action Language(None):
+                        textbutton __ORIG_LABEL__ action Language(None):
                             text_size _rt_lang_size
                             text_color "#ffffffd8"
                             text_hover_color "#ffffff"
                             background None
                             hover_background "#ffffff26"
                             padding (int(config.screen_height * 0.005), 0)
-                        textbutton "中文" action Language("chinese"):
+                        textbutton __TARGET_LABEL__ action Language("__TARGET_LAYER__"):
                             text_size _rt_lang_size
                             text_color "#ffffffd8"
                             text_hover_color "#ffffff"
                             background None
                             hover_background "#ffffff26"
                             padding (int(config.screen_height * 0.005), 0)
-'''
+'''.replace('__ORIG_LABEL__', orig_label).replace(
+        '__TARGET_LABEL__', target_label
+    ).replace('__TARGET_LAYER__', target.layer)
+
+
+_LANGUAGE_FLOAT_SOURCE = _build_language_float_source(target_from_db(None))
 
 # 旧版内嵌包装 bug 的遗留：f"..." 被在引号处插入 _() 变成 f_("...")。
 # 这在语法上是"调用函数 f_"，编译校验拦不住，运行时才 NameError。
@@ -367,8 +378,7 @@ def _effective_entry_rows(db) -> dict:
 
     同原文取 id 最大，对话在前 UI 在后——与 iter_translated_pairs 同序。
     """
-    getter = getattr(db, 'get_meta', None)
-    target_lang = ((getter('tl_target_language') or '').strip() if callable(getter) else '') or 'chinese'
+    target_lang = target_from_db(db).layer
     dlg_rows = _translated_rows_for_export_check(db, 'dialogue')
     ui_rows = _translated_rows_for_export_check(db, 'ui')
     strict_empty = _has_multi_layer_evidence(db, target_lang, dlg_rows, ui_rows)
@@ -417,8 +427,7 @@ def iter_markup_issues(db):
     'reasons': [...]}。scan_markup_issues（导出页前置警告）与
     markup-issues 修订接口共用。
     """
-    getter = getattr(db, 'get_meta', None)
-    target_lang = ((getter('tl_target_language') or '').strip() if callable(getter) else '') or 'chinese'
+    target_lang = target_from_db(db).layer
     dlg_rows = _translated_rows_for_export_check(db, 'dialogue')
     ui_rows = _translated_rows_for_export_check(db, 'ui')
     strict_empty = _has_multi_layer_evidence(db, target_lang, dlg_rows, ui_rows)
@@ -442,7 +451,8 @@ def iter_markup_issues(db):
                        'reasons': probs}
 
 
-def dedupe_string_tables(export_dir: Path, log, target_language: str | None = 'chinese') -> int:
+def dedupe_string_tables(export_dir: Path, log, target_language: str | None = 'chinese',
+                         target_dir: str | None = None) -> int:
     """导出副本 tl 的 strings 表去重清扫（重复 old 是 Ren'Py 加载硬错误）
 
     仅清理目标语言层（默认 'chinese'），非目标层（如 'Chinese'）保持字节级不改。
@@ -462,7 +472,8 @@ def dedupe_string_tables(export_dir: Path, log, target_language: str | None = 'c
     """
     from services.embedded_table import ZZ_NAME, _OLD_LINE_RE
 
-    tl_dir = Path(export_dir) / 'game' / 'tl' / 'chinese'
+    dir_name = (target_dir or target_language or 'chinese').strip() or 'chinese'
+    tl_dir = Path(export_dir) / 'game' / 'tl' / dir_name
     if not tl_dir.is_dir():
         return 0
 
@@ -619,8 +630,8 @@ def _py_ustr(s: str) -> str:
     return f'u"{body}"'
 
 
-def build_font_override(table: dict) -> str:
-    """生成 tl/chinese/font_override.rpy 的源码。
+def build_font_override(table: dict, layer: str = 'chinese') -> str:
+    """生成目标目录中的 font_override.rpy 的源码。
 
     table: {(规范化字体名, 粗体, 斜体): (替换字体路径, 粗体, 斜体)}。
     引擎按 (字体名, 粗体, 斜体) 精确查 config.font_replacement_map。游戏里的
@@ -629,10 +640,10 @@ def build_font_override(table: dict) -> str:
     源码只用 ASCII 字符串字面量，兼容 Ren'Py 7.x 的 Python 2.7。
     """
     lines = [
-        '# 中文字体映射（导出工具自动生成）',
+        '# 译文字体映射（导出工具自动生成）',
         '# 查找时先把字体名规范化：大小写、前导斜杠、./、game/ 前缀、重复斜杠、',
-        '# 反斜杠、Unicode 组合形式都不影响匹配。游戏自带字体通常不含中文字形，',
-        '# 不映射时中文会显示为方框。',
+        '# 反斜杠、Unicode 组合形式都不影响匹配。游戏自带字体可能不含译文所需字形，',
+        '# 不映射时译文可能显示为方框。',
         'init python:',
         '    import unicodedata',
         '',
@@ -663,6 +674,8 @@ def build_font_override(table: dict) -> str:
         '',
         '    class _RtFontReplacementMap(dict):',
         '        def get(self, key, default=None):',
+        f'            if _preferences.language != {_py_ustr(layer)}:',
+        '                return dict.get(self, key, default)',
         '            try:',
         '                name, bold, italic = key',
         '            except (TypeError, ValueError):',
@@ -790,15 +803,13 @@ class GameExporter:
                 log(f'  ...其余 {len(conflicts) - 10} 条同理')
         self._override_conflicts = []
 
+    def _target(self) -> Target:
+        """读取当前项目译入目标配置（区分 layer 与 directory）。"""
+        return target_from_db(getattr(self, 'db', None))
+
     def _active_target_language(self) -> str:
-        """获取当前项目写入的 Ren'Py 翻译块语言标识（区分大小写，默认 'chinese'）。"""
-        db = getattr(self, 'db', None)
-        getter = getattr(db, 'get_meta', None) if db is not None else None
-        if callable(getter):
-            val = (getter('tl_target_language') or '').strip()
-            if val:
-                return val
-        return 'chinese'
+        """获取当前项目写入的 Ren'Py 翻译块语言标识（区分大小写）。"""
+        return self._target().layer
 
     def build_translation_dict(self) -> dict:
         """从库构建 原文 -> 译文 字典与精确物理单元索引（导出与导出后自愈重填共用）。
@@ -1003,7 +1014,7 @@ class GameExporter:
             # 预检：中文字体由用户自行放置（软件不携带字体，版权原因），
             # 缺失时尽早终止，不要等复制/填充完才失败
             font_files = self._require_user_fonts()
-            log(f'中文字体: {font_files[0].name}')
+            log(f'请在字体设置中检查{self._target().name}字形覆盖和实际游戏排版')
 
             project_dir = self.project_manager.project_dir(project_name)
             game_work_dir = project_dir / 'game'
@@ -1084,7 +1095,8 @@ class GameExporter:
             self._report_override_conflicts(log)
 
             # 填充对话翻译
-            tl_dir = export_dir / 'game' / 'tl' / 'chinese'
+            target = self._target()
+            tl_dir = export_dir / 'game' / 'tl' / target.directory
             if tl_dir.exists():
                 log('填充对话翻译...')
                 d_count = self._fill_dialogue(
@@ -1128,8 +1140,8 @@ class GameExporter:
             self._write_rt_helpers(export_dir, log)
 
             # 添加中文字体
-            progress(0.95, '正在添加中文字体支持...')
-            log('添加中文字体支持...')
+            progress(0.95, '正在添加译文字体支持...')
+            log('添加译文字体支持...')
             self._add_chinese_font(export_dir, log, font_files)
 
             # 生成角色名翻译（Character("Name") 未包 _()，不在翻译系统内）
@@ -1783,19 +1795,21 @@ class GameExporter:
                 '可在人名页手动翻译后重新导出')
             return 0
 
+        target = self._target()
         lines = [
             '# 角色名翻译（导出工具自动生成）',
             '# Character() 名字未包 _()，不在翻译系统内，',
             '# 用 translate python 块在语言切换时覆盖/还原 .name。',
         ]
-        for lang, use_cn in (('chinese', True), ('None', False)):
+        for lang, use_cn in ((target.layer, True), ('None', False)):
             lines.append(f'translate {lang} python:')
             for lhs, en, cn in assigns:
                 name = (cn if use_cn else en).replace('"', '\\"')
                 lines.append(f'    {lhs}.name = "{name}"')
             lines.append('')
 
-        out = export_dir / 'game' / 'tl' / 'chinese' / 'zz_char_names.rpy'
+        out = export_dir / 'game' / 'tl' / target.directory / 'zz_char_names.rpy'
+        out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text('\n'.join(lines), encoding='utf-8')
         return len(assigns)
 
@@ -1821,12 +1835,13 @@ class GameExporter:
         返回 (path, lines, insert_index)：lines 为 None 表示该文件已注入过；
         所有候选都不可注入（无 screen preferences 块或无锚点）返回 None。
         """
+        target_lang = self._target().layer
         for path in self._screens_candidates(export_dir):
             try:
                 lines = path.read_text(encoding='utf-8').split('\n')
             except OSError:
                 continue
-            if any('Language("chinese")' in l for l in lines):
+            if any(f'Language("{target_lang}")' in l for l in lines):
                 return path, None, None
 
             # 定位 screen preferences 块：顶级语句到下一个顶级语句之间
@@ -2143,9 +2158,10 @@ class GameExporter:
                 rpy.write_text('\n'.join(lines), encoding='utf-8')
 
         fixed_tl = 0
-        target_lang = self._active_target_language()
+        target = self._target()
+        target_lang = target.layer
         _tl_head_re = re.compile(r'^translate\s+(\S+)\s+(\S+)\s*:')
-        tl_dir = game_root / 'tl' / 'chinese'
+        tl_dir = game_root / 'tl' / target.directory
         if tl_dir.is_dir():
             for rpy in tl_dir.rglob('*.rpy'):
                 try:
@@ -2250,7 +2266,7 @@ class GameExporter:
         return removed
 
     def _apply_language_switch(self, export_dir: Path, log, mode: str):
-        """按导出选项添加语言切换，并让游戏默认以中文启动。
+        """按导出选项添加语言切换，并让游戏默认以目标语言启动。
 
         default：只默认中文；float：加独立浮标；inline：注入游戏设置界面。
         游戏自带语言切换按钮时，浮标与默认中文都不做（界面会禁用这两个
@@ -2258,7 +2274,7 @@ class GameExporter:
         默认中文。
         """
         if mode not in LANGUAGE_SWITCH_MODES:
-            log(f'未知的语言切换方式 {mode}，按默认中文处理')
+            log(f'未知的语言切换方式 {mode}，按默认目标语言处理')
             mode = 'default'
         native = self._game_has_language_switch(export_dir / 'game')
         if mode == 'float':
@@ -2269,25 +2285,29 @@ class GameExporter:
         elif mode == 'inline':
             if self._find_injectable_screens(export_dir) is None:
                 log('警告：未找到可添加内嵌语言按钮的位置，本次不带语言切换按钮，'
-                    '游戏默认以中文启动')
+                    '游戏默认以目标语言启动')
             else:
                 self._add_language_selector(export_dir, log)
         if native:
-            log('游戏自带语言切换按钮，不设置默认中文')
+            log('游戏自带语言切换按钮，不设置默认目标语言')
+            layer = self._target().layer
+            if not self._game_has_language_switch(export_dir / 'game', layer):
+                log(f'警告：未检测到切换至 {layer} 的按钮。请核对游戏菜单，或使用内嵌按钮重新导出。')
         else:
             # 默认以中文启动（没有切换按钮的游戏也无需手动切换）
             self._set_default_language(export_dir, log)
 
     def _add_language_float(self, export_dir: Path, log):
         """写独立的语言切换浮标文件（不改游戏任何屏幕脚本）"""
+        target = self._target()
         game = export_dir / 'game'
-        target = game / 'tl' / 'chinese' / 'zz_rt_language.rpy'
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(_LANGUAGE_FLOAT_SOURCE, encoding='utf-8')
+        file_path = game / 'tl' / target.directory / 'zz_rt_language.rpy'
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        file_path.write_text(_build_language_float_source(target), encoding='utf-8')
         log('已添加语言切换浮标（主菜单与设置界面左上角，可拖动）')
 
     @staticmethod
-    def _game_has_language_switch(game: Path) -> bool:
+    def _game_has_language_switch(game: Path, layer: str | None = None) -> bool:
         """游戏自己的脚本里是否自带语言切换按钮（Language 动作）"""
         if not game.is_dir():
             return False
@@ -2298,7 +2318,11 @@ class GameExporter:
                 text = rpy.read_text(encoding='utf-8', errors='ignore')
             except OSError:
                 continue
-            if _NATIVE_LANGUAGE_SWITCH_RE.search(text):
+            if layer is not None:
+                if re.search(r"""(?<![\w.])Language\(\s*["']""" + re.escape(layer)
+                             + r"""["']\s*\)""", text):
+                    return True
+            elif _NATIVE_LANGUAGE_SWITCH_RE.search(text):
                 return True
         return False
 
@@ -2319,13 +2343,17 @@ class GameExporter:
             log('语言选择已存在')
             return
 
+        target = self._target()
+        is_legacy_zh = target.locale == 'zh-Hans'
+        orig_label = _json.dumps('English' if is_legacy_zh else '原版', ensure_ascii=False)
+        target_label = _json.dumps('中文' if is_legacy_zh else target.native, ensure_ascii=False)
         anchor_line = lines[insert_at]
         indent = anchor_line[:len(anchor_line) - len(anchor_line.lstrip())]
         insert = [
             f'{indent}vbox:',
             f'{indent}    label _("Language")',
-            f'{indent}    textbutton "English" action Language(None)',
-            f'{indent}    textbutton "中文" action Language("chinese")',
+            f'{indent}    textbutton {orig_label} action Language(None)',
+            f'{indent}    textbutton {target_label} action Language("{target.layer}")',
             '',
         ]
         lines[insert_at:insert_at] = insert
@@ -2336,20 +2364,21 @@ class GameExporter:
         log(f'已添加语言选择（{source.relative_to(export_dir)}）')
 
     def _set_default_language(self, export_dir: Path, log):
-        """默认以中文启动（追加到已有的 tl/chinese 骨架文件，不新增文件）。
+        """默认以目标语言启动（追加到已有的 tl/<directory> 骨架文件，不新增文件）。
 
         仅首次生效：玩家之后用 Language 按钮切换的选择会被保留
         （persistent 标记记录是否已应用过默认值；Language(None) 会把
         _preferences.language 重置为 None，不能仅靠它判断是否首次）。
         """
-        tl_dir = export_dir / 'game' / 'tl' / 'chinese'
+        target = self._target()
+        tl_dir = export_dir / 'game' / 'tl' / target.directory
         if not tl_dir.exists():
-            log('警告：没有 tl/chinese 目录，跳过默认语言设置')
+            log(f'警告：没有 tl/{target.directory} 目录，跳过默认语言设置')
             return
 
         files = list(tl_dir.rglob('*.rpy'))
         if not files:
-            log('警告：tl/chinese 下没有骨架文件，跳过默认语言设置')
+            log(f'警告：tl/{target.directory} 下没有骨架文件，跳过默认语言设置')
             return
 
         marker = '_rt_default_lang'
@@ -2361,25 +2390,29 @@ class GameExporter:
             except OSError:
                 pass
 
-        target = next(
+        target_file = next(
             (p for p in files if p.name == 'common.rpy'),
             next((p for p in files if p.name == 'screens.rpy'), files[0]))
+        lang_label = '中文' if target.locale == 'zh-Hans' else target.native
         block = (
-            '\n\n# 默认以中文启动（导出工具自动生成）。仅首次生效，\n'
+            f'\n\n# 默认以{lang_label}启动（导出工具自动生成）。仅首次生效，\n'
             '# 玩家之后在设置界面切换的语言选择会被保留。\n'
             'init -10 python:\n'
             f'    if not getattr(persistent, "{marker}", False):\n'
             f'        persistent.{marker} = True\n'
             '        if _preferences.language is None:\n'
-            '            _preferences.language = "chinese"\n'
+            f'            _preferences.language = "{target.layer}"\n'
         )
-        with open(target, 'a', encoding='utf-8') as f:
+        with open(target_file, 'a', encoding='utf-8') as f:
             f.write(block)
 
-        log(f'已设置默认中文启动（追加到 {target.name}）')
+        if target.locale == 'zh-Hans':
+            log(f'已设置默认{lang_label}启动（追加到 {target_file.name}）')
+        else:
+            log(f'已设置默认 {target.native} 启动（追加到 {target_file.name}）')
 
     def _write_rt_helpers(self, export_dir: Path, log) -> None:
-        """写运行时助手文件（tl/chinese/zz_rt_helpers.rpy，每次全量重写）
+        """写运行时助手文件（tl/<directory>/zz_rt_helpers.rpy，每次全量重写）
 
         rt_translate(s)：安全立即翻译。__() 直调 translate_string，内部
         re.sub 收到 float/int 即 TypeError（显示层替换式会先 str()，直调
@@ -2389,7 +2422,8 @@ class GameExporter:
         init python 在 tl 文件里不受语言门控（只有 translate 块受门控），
         任何语言下都可用。
         """
-        tl_dir = export_dir / 'game' / 'tl' / 'chinese'
+        target = self._target()
+        tl_dir = export_dir / 'game' / 'tl' / target.directory
         tl_dir.mkdir(parents=True, exist_ok=True)
         content = (
             '# 导出工具运行时助手（自动生成，每次导出全量重写）\n'
@@ -2400,8 +2434,7 @@ class GameExporter:
         (tl_dir / 'zz_rt_helpers.rpy').write_text(content, encoding='utf-8')
         log('已写入导出辅助脚本')
 
-    @staticmethod
-    def _require_user_fonts() -> list:
+    def _require_user_fonts(self) -> list:
         """用户放置的中文字体列表；未放置时抛错终止导出。
 
         软件不携带字体（版权原因）：用户在 数据根/fonts/ 自行放置
@@ -2412,17 +2445,19 @@ class GameExporter:
 
         font_files = list_software_fonts()
         if not font_files:
+            target = self._target()
+            name = '中文' if target.locale == 'zh-Hans' else target.name
             raise RuntimeError(
-                '未找到中文字体，导出已终止。软件不自带字体：请将一个'
-                '中文字体文件（.ttf/.otf/.ttc）放入 '
+                f'未找到{name}字体，导出已终止。请将支持{name}的'
+                '字体文件（.ttf/.otf/.ttc）放入 '
                 f'{home() / "fonts"}/ 后重新导出'
-                '（没有字体的导出包中文将无法显示）')
+                '（没有合适的字体可能导致译文无法显示）')
         return font_files
 
     def _add_chinese_font(self, export_dir: Path, log, font_files: list):
-        """添加中文字体支持（字体清单由 _require_user_fonts 预检提供）
+        """添加译文字体支持（字体清单由 _require_user_fonts 预检提供）
 
-        游戏自带字体通常不含中文字形：写一份字体替换表，把游戏里的字体
+        游戏自带字体可能不含译文所需字形：写一份字体替换表，把游戏里的字体
         （引擎内置、散文件、rpa 包内）映射到中文字体。替换关系按项目的
         字体配置决定（meta font_default / font_replacements）。
         """
@@ -2470,8 +2505,9 @@ class GameExporter:
                 log(f'已配置 {gui_file.name}')
                 break
 
-        tl_chinese_dir = export_dir / 'game' / 'tl' / 'chinese'
-        if not tl_chinese_dir.exists():
+        target_obj = self._target()
+        tl_target_dir = export_dir / 'game' / 'tl' / target_obj.directory
+        if not tl_target_dir.exists():
             return
 
         available = {f.name for f in font_files}
@@ -2519,7 +2555,7 @@ class GameExporter:
                     table.setdefault((key, bold, italic),
                                      (f'fonts/{target}', False, False))
 
-        override_file = tl_chinese_dir / 'font_override.rpy'
-        override_file.write_text(build_font_override(table), encoding='utf-8')
-        log(f'已写入字体映射: tl/chinese/{override_file.name}'
-            f'（{replaced} 个字体替换为中文字体，{kept} 个不替换）')
+        override_file = tl_target_dir / 'font_override.rpy'
+        override_file.write_text(build_font_override(table, target_obj.layer), encoding='utf-8')
+        log(f'已写入字体映射: tl/{target_obj.directory}/{override_file.name}'
+            f'（{replaced} 个字体替换为译文字体，{kept} 个不替换）')

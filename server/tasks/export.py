@@ -1,3 +1,4 @@
+from ..target_prompts import checked
 async def start_export_game(state, include_shell: bool = True,
                            language_switch: str = 'inline'):
     """启动导出游戏任务（state 可为 AppState 或项目运行时）"""
@@ -144,6 +145,7 @@ async def start_export_game(state, include_shell: bool = True,
             job.emit_progress(1.0, '导出完成（编译校验通过）')
             return result
 
-    job = state.jobs.create('export.game', f'导出游戏（{state.current_project}）',
-                            {}, body, exclusive=True)
+    with await checked(state, *(['export.fix'] if state.translator else [])):
+        job = state.jobs.create('export.game', f'导出游戏（{state.current_project}）',
+                                {}, body, exclusive=True)
     return {'job_id': job.id}

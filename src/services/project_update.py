@@ -49,7 +49,9 @@ from services.game_pipeline import (
     sync_app_shell, unpack_and_decompile,
 )
 from services.original_rpyc import backup_original_rpyc
+from services.translation_targets import from_db
 from services.project_creation import (
+    existing_target_files, remove_target_files,
     cleanup_conflicts, detect_official_chinese, generate_tl_templates,
     normalize_official_chinese, parse_tl_dir, remove_official_chinese,
 )
@@ -509,11 +511,12 @@ class ProjectUpdater:
                 _rie, game_work_dir, db, self.logger, progress)
 
             # 步骤5: 新版本官中重检（删除重译 / 保留续译 / 取消）
-            official_tl = await _rie(detect_official_chinese, game_work_dir)
+            target = await _rie(from_db, db)
+            official_tl = await _rie(existing_target_files, game_work_dir, target)
             if official_tl:
-                progress(0.50, '检测到新版本自带中文翻译...')
+                progress(0.50, '检测到新版本自带目标语言翻译...')
                 if confirm_official_chinese is None:
-                    raise RuntimeError('检测到官方中文翻译但未提供确认回调')
+                    raise RuntimeError('检测到目标语言译本但未提供确认回调')
                 action = await confirm_official_chinese(official_tl)
                 # 兼容旧布尔契约：True=删除继续，False=取消
                 if action is True:
@@ -524,22 +527,14 @@ class ProjectUpdater:
                     progress(0.50, '已取消更新')
                     await _rie(_restore)
                     self.logger.info(
-                        '用户取消更新：新版本自带中文翻译', panel='projects')
+                        '用户取消更新：新版本自带目标语言翻译', panel='projects')
                     return {'cancelled': True}
                 if action == 'delete':
-                    await _rie(remove_official_chinese, game_work_dir,
-                               self.logger)
-                    self.logger.info(
-                        f'已删除新版本自带中文翻译（{official_tl} 个文件）',
-                        panel='projects')
+                    await _rie(remove_target_files, game_work_dir, target)
+                elif action == 'keep':
+                    await _rie(existing_target_files, game_work_dir, target, True)
                 else:
-                    # 保留官中：归一语言目录，官方译文经解析/merge 入库
-                    renamed = await _rie(normalize_official_chinese,
-                                          game_work_dir, self.logger)
-                    msg = f'保留新版本官方中文翻译（{official_tl} 个文件）'
-                    if renamed:
-                        msg += f'，tl/{renamed} 归并为 tl/chinese'
-                    self.logger.info(msg, panel='projects')
+                    raise ValueError('未知翻译处理方式')
 
             # 步骤6: （原"内嵌 _() 重标记"已删除——源码只读原则：标记不再
             # 改工作副本，wrap 包裹在导出时于导出副本应用，行号漂移由导出
@@ -572,7 +567,7 @@ class ProjectUpdater:
             await _rie(regen_embedded_table, db, game_work_dir, self.logger)
 
             # 步骤8: 解析新模板
-            tl_dir = game_work_dir / 'game' / 'tl' / 'chinese'
+            tl_dir = game_work_dir / 'game' / 'tl' / target.directory
             tl_exists = await _rie(tl_dir.exists)
             if not tl_exists:
                 raise RuntimeError('SDK 未生成翻译模板目录')
@@ -585,7 +580,7 @@ class ProjectUpdater:
                     return review_layer_scope(db._conn)
 
             old_scope = await _rie(_old_layer_scope)
-            target_lang = old_scope.target_language or 'chinese'
+            target_lang = old_scope.target_language or target.layer
             if 'target_language' in inspect.signature(parse_tl_dir).parameters:
                 tl_result = await _rie(
                     partial(parse_tl_dir, tl_dir, game_work_dir, self.logger, target_language=target_lang)
@@ -613,26 +608,7 @@ class ProjectUpdater:
             ))
             stats = merged['stats']
 
-            def _save_merged():
-                dlg_ids = db.replace_dialogues(merged['dialogues'])
-                ui_ids = db.replace_ui_texts(merged['ui_texts'])
-                if hasattr(db, 'save_tl_units') and 'tl_units' in tl_result:
-                    db.save_tl_units(tl_result['tl_units'])
-                    if hasattr(db, 'link_tl_units_to_rows'):
-                        db.link_tl_units_to_rows()
-                if active_language:
-                    db.set_meta('tl_target_language', active_language)
-                # target_index → 新条目 id
-                id_map = {'dialogue': dlg_ids, 'ui': ui_ids}
-                review_rows = []
-                for r in merged['review']:
-                    review_rows.append({
-                        **{k: v for k, v in r.items() if k != 'target_index'},
-                        'target_id': id_map[r['target_kind']][r['target_index']],
-                    })
-                db.save_update_review(review_rows)
-                db.save_obsolete(merged['obsolete'])
-            await _rie(_save_merged)
+            await _rie(db.replace_updated_content, merged, tl_result.get('tl_units'), active_language)
 
             # 步骤10: 角色重解析（insert_characters 按变量名合并，
             # 保留 cn_name/profile；新版删除的角色保留不删；审查扫描由用户按需触发）

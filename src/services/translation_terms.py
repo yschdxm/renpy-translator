@@ -155,7 +155,7 @@ def matched_prompt_texts(db, items: list, extra_texts=None, *, content_type: str
         else:
             lines = []
             if kept:
-                lines.append("人名对照表（翻译时请使用以下中文名，保持一致性）：")
+                lines.append("人名对照表（翻译时请使用以下译名，保持一致性）：")
                 for c in kept:
                     lines.append(f"  {c['display_name']} → {c['cn_name']}")
                     if c.get('cn_name') == c.get('display_name'):
@@ -171,7 +171,9 @@ def matched_prompt_texts(db, items: list, extra_texts=None, *, content_type: str
     glossary_text = ''
     db_rows = db.get_glossary_rows_for_prompt()
     # 静态表已有的英文不重复注入（静态条目随后统一进 UI 分节）
-    static_keys = set(db.UI_GLOSSARY)
+    from services.translation_targets import ui_reference
+    static = ui_reference(db)
+    static_keys = set(static)
     # 计算本批各行有效源语言集合（供术语表 source_lang 隔离与 match_entries 语言感知匹配）
     from services.name_matching.resources import base_language as _base_lang
     batch_langs: set[str] = set()
@@ -213,7 +215,7 @@ def matched_prompt_texts(db, items: list, extra_texts=None, *, content_type: str
             continue
         filtered_db_rows.append(r)
     all_entries = (
-        [{'ui': True, 'en': en, 'cn': cn} for en, cn in db.UI_GLOSSARY.items()]
+        [{'ui': True, 'en': en, 'cn': cn} for en, cn in static.items()]
         + [{'ui': r.get('term_type') == 'ui', 'en': r['en_term'], 'cn': r['cn_term']}
            for r in filtered_db_rows])
     hits = match_entries(all_texts, all_entries, lang=eff_match_lang)

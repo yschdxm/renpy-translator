@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from prompt_defaults import DEFAULT_TEXTS
+from services.translation_targets import DEFAULT, TARGETS, from_db, resolve
 
 
 @dataclass(frozen=True)
@@ -39,11 +40,16 @@ class PromptDef:
 
 
 # 分类顺序即设置页展示顺序
-_CATEGORIES = ('对话', 'UI', '人名', '人物分析', '分析', '预筛', '图谱', '导出', '重试')
+_CATEGORIES = ('对话', 'UI', '人名', '人物分析', '分析', '预筛', '图谱', '导出', '重试', '语言规则')
 
 
 def _p(pid, category, name, description, placeholders=None,
        titles=None, anchors=(), cache_note='', version=1):
+    if '[[target_language]]' in DEFAULT_TEXTS[pid]:
+        placeholders = dict(placeholders or {}, target_language='项目目标语言')
+        if '[[target_language_rules]]' in DEFAULT_TEXTS[pid]:
+            placeholders['target_language_rules'] = '所选目标的语言规则'
+        version += 1
     return PromptDef(
         id=pid, category=category, name=name, description=description,
         default_text=DEFAULT_TEXTS[pid], placeholders=placeholders or {},
@@ -101,7 +107,7 @@ REGISTRY: dict = {
         _p('name.system', '人名', '人名翻译 · 系统提示词',
            '人名音译/意译规则。',
            {'glossary_text': '术语表+人名对照表（自动追加，空则不出现）'},
-           anchors=('只返回中文名',)),
+           anchors=('只返回译名',)),
         _p('name.user', '人名', '人名翻译 · 用户提示词',
            '单个人名的翻译请求。', {'name': '待翻译人名'}),
         _p('name_review.initial', '人名', '人名关联审查 · 初审提示词',
@@ -141,7 +147,7 @@ REGISTRY: dict = {
             'style_signals': '风格线索（自动统计，标题随内容注入，空则整段消失）'},
            titles={'dict_block': '已有的人名翻译（供参考）：',
                    'style_signals': '【检测到的风格线索】（自动统计，供重点核对）：'},
-           anchors=('【人名翻译】', '中文名', '【人物分析】', '翻译建议')),
+           anchors=('【人名翻译】', '译名', '【人物分析】', '翻译建议')),
         _p('name.continue', '人物分析', '角色分析 · 续段补充',
            '多批台词时后续批次的补充分析。',
            {'en_name': '角色名', 'lines_text': '台词内容',
@@ -216,17 +222,21 @@ REGISTRY: dict = {
         _p('retry.batch_hint', '重试', '批翻译重试 · 纠正 hint',
            '批翻译重试时写入条目 hint 字段的纠正指令。',
            {'reason': '校验失败原因'}),
+        *(_p('target.' + t.locale, '语言规则', t.name + ' · ' + t.native,
+             '仅在翻译到该语言时注入。预览使用对话翻译样例。') for t in TARGETS.values()),
     ]
 }
 
 # ---- 覆盖层（不可变映射整体换引用；仅模块内单例替换） ----
 _global_overrides: dict = {}
 _project_overrides: dict = {}
+_project_locale = DEFAULT
 
 
 def reset_state():
     """清空两层覆盖（测试与全部恢复默认用）"""
-    global _global_overrides, _project_overrides
+    global _global_overrides, _project_overrides, _project_locale
+    _project_locale = DEFAULT
     _global_overrides = {}
     _project_overrides = {}
 
@@ -236,13 +246,15 @@ def set_global_overrides(overrides: dict):
     _global_overrides = dict(overrides or {})
 
 
-def set_project_overrides(overrides: dict):
-    global _project_overrides
+def set_project_overrides(overrides: dict, *, locale=None):
+    global _project_overrides, _project_locale
+    if locale is not None:
+        _project_locale = resolve(locale).locale
     _project_overrides = dict(overrides or {})
 
 
 def clear_project_overrides():
-    set_project_overrides({})
+    set_project_overrides({}, locale=DEFAULT)
 
 
 def get_global_overrides() -> dict:
@@ -266,10 +278,31 @@ def preview_draft(pid, text):
         _draft.reset(token)
 
 
+def current_locale():
+    from llm_client import get_request_context
+    return get_request_context().get('target_lang', _project_locale)
+
+
+def request_snapshot(db=None) -> dict:
+    """捕获任务的提示词覆盖。后台任务从自身项目读取，快照只保留在内存中。"""
+    from llm_client import get_request_context
+    ctx = get_request_context()
+    if db is None and 'prompt_layers' in ctx:
+        return {'prompt_layers': ctx['prompt_layers'], 'target_lang': current_locale()}
+    project = _project_overrides
+    if db is not None:
+        project = json.loads(db.get_meta('prompt_overrides') or '{}')
+        if not isinstance(project, dict) or any(not isinstance(t, str) for t in project.values()):
+            raise ValueError('项目提示词配置无效，请先修复后再运行')
+    return {'prompt_layers': (dict(project), dict(_global_overrides)),
+            'target_lang': from_db(db).locale if db is not None else current_locale()}
+
+
 def effective(pid: str):
     """生效模板与来源：project > global > default"""
     draft = _draft.get()
-    proj, glob = _project_overrides, _global_overrides
+    from llm_client import get_request_context
+    proj, glob = get_request_context().get('prompt_layers', (_project_overrides, _global_overrides))
     if draft and pid == draft[0]:
         builtin = (pid not in proj and pid not in glob and draft[1] == REGISTRY[pid].default_text)
         return draft[1], 'default' if builtin else 'draft'
@@ -283,6 +316,8 @@ def effective(pid: str):
 def prompt_signature(*pids: str) -> str:
     """计算一组提示词当前生效内容与版本的摘要（供审查缓存键使用）。"""
     h = hashlib.sha256()
+    if any('target_language' in REGISTRY[pid].placeholders for pid in pids):
+        pids = (*pids, 'target.' + current_locale())
     for pid in pids:
         d = REGISTRY[pid]
         text, src = effective(pid)
@@ -336,6 +371,10 @@ def render(pid: str, *, omit_terms=False, **values) -> str:
             text = re.sub(
                 r'\n如果原文中有专有名词[\s\S]*?不输出【术语】部分。',
                 '', text, count=1)
+    if 'target_language' in REGISTRY[pid].placeholders:
+        target = resolve(current_locale())
+        values.update(target_language=target.name,
+                      target_language_rules=render('target.' + target.locale))
     titles = REGISTRY[pid].value_titles
     if titles:
         values = dict(values)

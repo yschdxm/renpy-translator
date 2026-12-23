@@ -15,6 +15,7 @@ router = APIRouter(prefix='/current/export', tags=['export'])
 
 @router.get('/info')
 async def export_info(state: AppState = Depends(require_project)):
+    from services.translation_targets import target_info
     from .projects import _exports_dir
     from services.game_export import (game_has_language_switch,
                                       language_inline_available,
@@ -44,6 +45,7 @@ async def export_info(state: AppState = Depends(require_project)):
         'dialogue': d, 'ui': u, 'names': n,
         'total': total, 'translated': translated,
         'percent': (100 if translated >= total else min(99.9, round(translated / total * 100, 1))) if total else 0,
+        'target': await state.db_call(target_info, state.db),
         'markup_issues': markup_issues,
         'override_conflicts': override_conflicts,
         'layer_summary': layer_summary,

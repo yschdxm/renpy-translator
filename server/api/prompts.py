@@ -3,6 +3,7 @@ import hashlib
 import json
 
 from fastapi import APIRouter, Depends
+from typing import Literal
 from pydantic import BaseModel
 
 import prompt_history
@@ -88,15 +89,30 @@ async def list_prompts(state: AppState = Depends(get_state)):
             'revision': _revision(state, layers)}
 
 
+class TargetConfirmation(BaseModel):
+    project: str
+    ticket: str
+    choice: Literal['continue', 'builtin', 'cancel']
+
+
+@router.post('/confirm-target', include_in_schema=False)
+async def confirm_target(req: TargetConfirmation, state: AppState = Depends(get_state)):
+    from ..target_prompts import confirm
+    return await state.db_call(confirm, state, req)
+
+
 class PromptDraft(BaseModel):
     text: str
+    target_locale: str | None = None
 
 
 @router.post('/{pid}/preview')
 async def preview(pid: str, req: PromptDraft, state: AppState = Depends(get_state)):
     from prompt_preview import preview_request
     _check_pid(pid)
-    return await state.run_sync(preview_request, pid, req.text)
+    if req.target_locale is not None and req.target_locale not in ps.TARGETS:
+        raise ApiError(400, 'BAD_TARGET', '不支持的预览语言')
+    return await state.run_sync(preview_request, pid, req.text, req.target_locale)
 
 
 def _check_scope(scope, *, both=False):

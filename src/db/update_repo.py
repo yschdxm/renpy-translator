@@ -9,25 +9,43 @@ from .base import _auto_reconnect
 class UpdateRepo:
     """版本更新相关表（失效译文 / 模糊复核）与 JSON 导出"""
 
+    def replace_updated_content(self, merged, units, active_language):
+        """将新版内容、层关联、复核和归档作为一次写入提交。"""
+        with self.exclusive_transaction() as conn:
+            ids = {'dialogue': self._replace_dialogues_conn(conn, merged['dialogues']),
+                   'ui': self._replace_ui_texts_conn(conn, merged['ui_texts'])}
+            if units is not None:
+                self._save_tl_units_conn(conn, units)
+                self._link_tl_units_to_rows_conn(conn)
+            if active_language:
+                self._set_meta_conn(conn, 'tl_target_language', active_language)
+            reviews = [dict(row, target_id=ids[row['target_kind']][row['target_index']])
+                       for row in merged['review']]
+            self._save_update_review_conn(conn, reviews)
+            self._save_obsolete_conn(conn, merged['obsolete'])
+
     @_auto_reconnect
     def save_obsolete(self, rows: list[dict]):
         """全量重建失效译文表（每轮版本更新重写）"""
+        with self._transaction() as conn:
+            return self._save_obsolete_conn(conn, rows)
+
+    def _save_obsolete_conn(self, conn, rows):
         now = datetime.now().isoformat()
-        with self._transaction():
-            self._conn.execute("DELETE FROM obsolete_translations")
-            self._conn.executemany(
-                """INSERT INTO obsolete_translations
-                   (kind, file_path, character, original_text, translated_text, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                [(
-                    r.get("kind", ""),
-                    r.get("file_path", ""),
-                    r.get("character", ""),
-                    r.get("original_text", ""),
-                    r.get("translated_text", ""),
-                    now,
-                ) for r in rows]
-            )
+        conn.execute("DELETE FROM obsolete_translations")
+        conn.executemany(
+            """INSERT INTO obsolete_translations
+               (kind, file_path, character, original_text, translated_text, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            [(
+                r.get("kind", ""),
+                r.get("file_path", ""),
+                r.get("character", ""),
+                r.get("original_text", ""),
+                r.get("translated_text", ""),
+                now,
+            ) for r in rows]
+        )
 
     @_auto_reconnect
     def get_obsolete(self) -> list[dict]:
@@ -39,23 +57,26 @@ class UpdateRepo:
     @_auto_reconnect
     def save_update_review(self, rows: list[dict]):
         """全量重建模糊复核表（每轮版本更新重写）"""
-        with self._transaction():
-            self._conn.execute("DELETE FROM update_review")
-            self._conn.executemany(
-                """INSERT INTO update_review
-                   (target_kind, target_id, new_original, old_original,
-                    old_translation, ratio, status)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                [(
-                    r.get("target_kind", ""),
-                    r.get("target_id", 0),
-                    r.get("new_original", ""),
-                    r.get("old_original", ""),
-                    r.get("old_translation", ""),
-                    r.get("ratio", 0),
-                    r.get("status", "pending"),
-                ) for r in rows]
-            )
+        with self._transaction() as conn:
+            return self._save_update_review_conn(conn, rows)
+
+    def _save_update_review_conn(self, conn, rows):
+        conn.execute("DELETE FROM update_review")
+        conn.executemany(
+            """INSERT INTO update_review
+               (target_kind, target_id, new_original, old_original,
+                old_translation, ratio, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            [(
+                r.get("target_kind", ""),
+                r.get("target_id", 0),
+                r.get("new_original", ""),
+                r.get("old_original", ""),
+                r.get("old_translation", ""),
+                r.get("ratio", 0),
+                r.get("status", "pending"),
+            ) for r in rows]
+        )
 
     @_auto_reconnect
     def get_update_review(self, status: str = None) -> list[dict]:

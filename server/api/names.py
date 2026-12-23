@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 from typing import Literal
 
 from services.review_plan import ReviewIn, ReviewPageIn
+from ..target_prompts import checked, name_templates
 from ..deps import require_project
 from ..errors import ApiError
 from ..state import AppState
@@ -230,11 +231,12 @@ async def translate_one(display_name: str, req: TranslateOneIn,
     # 服务实例随项目会话缓存复用：清掉上次批量任务的残留状态
     # （取消标记与指向已结束 job 的 hooks），理由见 begin_single()
     service.begin_single()
-    if not await service.translate_and_analyze(
-            display_name, variable=req.variable or None, mode=req.mode):
-        raise ApiError(422, 'INCOMPLETE_NAME', '角色处理未完成，请检查模型输出格式和上下文设置')
-    c = await state.db_call(state.db.get_character_by_name, display_name)
-    profile = await state.db_call(state.db.get_profile, display_name)
+    with await checked(state, *name_templates(req.mode)):
+        if not await service.translate_and_analyze(
+                display_name, variable=req.variable or None, mode=req.mode):
+            raise ApiError(422, 'INCOMPLETE_NAME', '角色处理未完成，请检查模型输出格式和上下文设置')
+        c = await state.db_call(state.db.get_character_by_name, display_name)
+        profile = await state.db_call(state.db.get_profile, display_name)
     return {'cn_name': (c['cn_name'] if c else '') or '', 'profile': profile}
 
 
@@ -974,10 +976,35 @@ async def policy_rename_check(req: RenameCheckIn, state: AppState = Depends(requ
 
 # ==================== 源语言配置与模板层审计（零模型调用） ====================
 
+class LegacyTargetIn(BaseModel):
+    project: str
+    layer: str
+    locale: str
+
+
+@router.post('/language/confirm-target', include_in_schema=False)
+async def confirm_legacy_target(req: LegacyTargetIn, state: AppState = Depends(require_project)):
+    from services.translation_targets import confirm_legacy, target_info
+    db = state.db
+
+    def apply():
+        if db is not state.db or state.current_project != req.project:
+            raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新核对')
+        try:
+            confirm_legacy(db, req.layer, req.locale)
+        except ValueError as exc:
+            raise ApiError(409, 'TARGET_CHANGED', str(exc)) from exc
+        state._set_project_prompts(db)
+        return target_info(db)
+
+    return await state.db_call(apply)
+
+
 @router.get('/language')
 async def get_language_settings(state: AppState = Depends(require_project)):
     """获取当前项目的源语言配置、离线检测摘要与 40 语种清单（优先复用已保存快照，避免重复扫全表）。"""
     from services.name_matching.language import detect_project_language_profiles
+    from services.translation_targets import target_info
     from services.name_matching.resources import LANGUAGE_PACKS, base_language, list_supported_languages
 
     def _run():
@@ -1054,6 +1081,7 @@ async def get_language_settings(state: AppState = Depends(require_project)):
             'profiles': profiles,
             'detected': detected,
             'tl_target_language': db.get_meta('tl_target_language') or '',
+            'target': target_info(db),
             'supported_languages': list_supported_languages(),
         }
     return await state.run_sync(_run)

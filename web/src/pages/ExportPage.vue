@@ -9,17 +9,19 @@ import { renderIcon } from '../components/icons'
 import MarkupIssuesDialog from '../components/MarkupIssuesDialog.vue'
 import OverrideConflictsAlert, { type OverrideConflict } from '../components/OverrideConflictsAlert.vue'
 import OverrideConflictsDialog from '../components/OverrideConflictsDialog.vue'
+import FontPreview from '../components/FontPreview.vue'
 import ProgressLine from '../components/ProgressLine.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import ContextHint from '../components/ContextHint.vue'
+import { fontSampleFor } from '../composables/useFontFace'
 import { useJobsStore } from '../stores/jobs'
 import { useSessionStore } from '../stores/session'
 import { usePageScroll } from '../composables/usePageScroll'
 import {
-  disabledReasons, isModeEnabled, modeHint, resolveMode,
-  type LanguageSwitchMode,
+  defaultModeLabel, disabledReasons, isModeEnabled, modeHint, resolveMode,
+  type LanguageSwitchMode, type TranslationTarget,
 } from '../lib/languageSwitch'
 
 const message = useMessage()
@@ -31,6 +33,15 @@ interface MarkupIssue {
   original: string
   translation: string
   reason: string
+}
+
+interface ExportFontPreview {
+  name?: string
+  src?: string | null
+  available?: boolean
+  fallback_src?: string | null
+  coverage?: 'covered' | 'missing' | 'unverified' | 'unknown'
+  missing_chars?: string[]
 }
 
 interface ExportInfo {
@@ -49,6 +60,10 @@ interface ExportInfo {
   language_inline_available: boolean
   /** 游戏是否自带语言切换按钮 */
   language_native_switch: boolean
+  /** 项目固定目标语言 */
+  target?: TranslationTarget
+  /** 可选：后端提供的当前默认字体预览与缺字覆盖状态 */
+  font_preview?: ExportFontPreview | null
 }
 
 const info = ref<ExportInfo | null>(null)
@@ -56,8 +71,19 @@ const showMarkupDialog = ref(false)
 const showConflictsDialog = ref(false)
 /** macOS 项目导出带 .app 壳（默认带；无壳项目此值无意义） */
 const withShell = ref(true)
-/** 语言切换方式：default 只默认中文 / float 浮标 / inline 内嵌按钮 */
+/** 语言切换方式：default 只默认目标语言 / float 浮标 / inline 内嵌按钮 */
 const languageSwitch = ref<LanguageSwitchMode>('default')
+
+const defaultSwitchLabel = computed(() => defaultModeLabel(info.value ?? undefined))
+const fontSample = computed(() => fontSampleFor(info.value?.target))
+const missingFontChars = computed(() => info.value?.font_preview?.missing_chars || [])
+const hasFontCoverageGap = computed(() =>
+  info.value?.font_preview?.coverage === 'missing' || missingFontChars.value.length > 0)
+const hasUnverifiedFont = computed(() => {
+  const fp = info.value?.font_preview
+  if (!fp || !fp.src) return true
+  return fp.coverage === 'unknown' || fp.coverage === 'unverified'
+})
 
 const languageHint = computed(() =>
   info.value ? modeHint(languageSwitch.value, info.value) : '')
@@ -133,6 +159,7 @@ usePageScroll(load)
     </template>
     <n-text depth="3" class="rt-fs12">
       导出为 {{ session.currentProject }}-translated.zip（与项目包同目录），解压即可运行
+      <template v-if="info?.target"> · 目标语言：{{ info.target.name }}（{{ info.target.locale }}）</template>
     </n-text>
 
     <div v-if="info" class="lang-switch">
@@ -140,7 +167,7 @@ usePageScroll(load)
         <n-text depth="3" class="rt-fs12">语言切换方式</n-text>
         <n-radio-group v-model:value="languageSwitch" size="small">
           <n-radio-button value="default" :disabled="!isModeEnabled('default', info)">
-            默认中文
+            {{ defaultSwitchLabel }}
           </n-radio-button>
           <n-radio-button value="float" :disabled="!isModeEnabled('float', info)">
             浮标
@@ -199,12 +226,43 @@ usePageScroll(load)
       </n-space>
     </n-card>
 
+    <n-card v-if="info && info.target" size="small" style="margin: 0 0 16px" title="目标字体与排版检查" data-testid="export-font-check">
+      <n-space vertical :size="8">
+        <n-text depth="3" class="rt-fs12">
+          目标：{{ info.target.name }}（{{ info.target.locale }}）· 方向：{{ fontSample.rtl ? '右向（RTL）' : '左向（LTR）' }}
+          <template v-if="info.font_preview?.name"> · 字体：{{ info.font_preview.name }}</template>
+        </n-text>
+        <div v-if="!info.font_preview?.src" class="rt-fs13" :dir="fontSample.dir" data-testid="export-font-sample">
+          示例：{{ fontSample.sample }}
+        </div>
+        <font-preview
+          v-else
+          :src="info.font_preview.src"
+          :available="info.font_preview.available ?? true"
+          :fallback-src="info.font_preview.fallback_src ?? null"
+          :target="info.target"
+        />
+        <n-alert v-if="fontSample.rtl" type="warning" size="small" data-testid="export-rtl-warning">
+          右向文字（RTL）提示：{{ fontSample.riskNote }}
+        </n-alert>
+        <n-alert v-else-if="fontSample.riskNote" type="warning" size="small" data-testid="export-script-warning">
+          {{ fontSample.riskNote }}
+        </n-alert>
+        <n-alert v-if="hasFontCoverageGap" type="warning" size="small" data-testid="export-font-missing">
+          检测到当前字体可能缺少{{ fontSample.label }}字形<template v-if="missingFontChars.length">（示例：{{ missingFontChars.slice(0, 12).join(' ') }}）</template>，未覆盖前请勿视为可用字体。软件不会自动下载或引入字体。
+        </n-alert>
+        <n-alert v-else-if="hasUnverifiedFont" type="info" size="small" data-testid="export-font-unverified">
+          尚未确认当前字体对{{ fontSample.label }}的字形覆盖，请勿假定字体可用。可前往「字体配置」核对或手动添加本地字体；软件不会自动下载或引入字体。
+        </n-alert>
+      </n-space>
+    </n-card>
+
     <n-alert
       v-if="info && info.markup_issues.count > 0"
       type="warning" size="small" style="margin: 0 0 16px"
     >
       <div style="margin-bottom: 6px">
-        {{ info.markup_issues.count }} 条译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时这些条目将保留英文原文。
+        {{ info.markup_issues.count }} 条译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时这些条目将保留原文。
         <n-button size="tiny" type="warning" secondary
           style="margin-left: 8px" @click="showMarkupDialog = true">
           逐条修订

@@ -9,7 +9,7 @@ import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NButton, NCard, NEmpty, NInput, NInputGroup, NModal,
-  NRadioButton, NRadioGroup, NSpace, NTag, NText,
+  NRadioButton, NRadioGroup, NSelect, NSpace, NTag, NText,
   useMessage,
 } from 'naive-ui'
 import { useSessionStore } from '../stores/session'
@@ -61,12 +61,68 @@ interface PackageInfo {
 
 const packages = ref<Record<string, PackageInfo[]>>({})
 
+interface TranslationTarget {
+  locale: string
+  name: string
+  native: string
+  layer: string
+  directory: string
+  rtl?: boolean
+}
+
+type ProjectRow = ProjectItem & { target?: TranslationTarget }
+
+function projectTarget(p: ProjectItem): TranslationTarget | undefined {
+  return (p as ProjectRow).target
+}
+
 // ---- 新建项目 ----
 const createVisible = ref(false)
 const createName = ref('')
 const createMethod = ref<'path' | 'zip' | 'archive'>('path')
 const createDir = ref('')
 const createZip = ref<File | null>(null)
+const targetOptions = ref<TranslationTarget[]>([])
+const targetLoading = ref(false)
+const creating = ref(false)
+const targetError = ref('')
+const createTargetLocale = ref('zh-Hans')
+let targetRequest = 0
+
+const targetSelectOptions = computed(() =>
+  targetOptions.value.map(t => ({
+    label: `${t.name} · ${t.native}（${t.locale}）`,
+    value: t.locale,
+  })),
+)
+const selectedTarget = computed(() =>
+  targetOptions.value.find(t => t.locale === createTargetLocale.value),
+)
+function includeTargetLocale(): boolean {
+  return targetOptions.value.length > 0 || createTargetLocale.value !== 'zh-Hans'
+}
+
+async function loadTargets() {
+  const seq = ++targetRequest
+  targetLoading.value = true
+  targetError.value = ''
+  try {
+    const data = await api.get<{ targets?: TranslationTarget[] }>('/api/projects/translation-targets')
+    if (seq !== targetRequest) return
+    targetOptions.value = Array.isArray(data?.targets) ? data.targets : []
+    if (!targetOptions.value.some(t => t.locale === createTargetLocale.value) && targetOptions.value.length) {
+      createTargetLocale.value = targetOptions.value.some(t => t.locale === 'zh-Hans')
+        ? 'zh-Hans'
+        : targetOptions.value[0].locale
+    }
+  } catch {
+    if (seq !== targetRequest) return
+    targetOptions.value = []
+    targetError.value = '无法加载目标语言列表，将默认使用简体中文'
+  } finally {
+    if (seq === targetRequest) targetLoading.value = false
+  }
+}
 
 const backup = ref(false)
 const versionLabel = ref('')
@@ -100,34 +156,47 @@ async function loadSource(name = '', id = '') {
 
 function openCreate(id = '') {
   void loadSource('', id)
+  void loadTargets()
   createName.value = ''
   createDir.value = ''
   createZip.value = null
   createMethod.value = 'path'
+  createTargetLocale.value = 'zh-Hans'
   createVisible.value = true
 }
 
 async function submitCreate() {
+  if (createUpload.value || creating.value || targetLoading.value || loadingSource.value) return
   if (!createName.value.trim()) {
     message.warning('请填写项目名称')
     return
   }
+  creating.value = true
+  const request = targetRequest
   try {
     let jobId: string
     if (createMethod.value === 'archive' && original.value) {
       const backupId = original.value.id
-      const data = await jobsStore.prepare(() => api.post<{job_id:string}>('/api/projects/create', {
-        name:createName.value, backup_id:backupId,
-      }))
+      const payload: Record<string, unknown> = {
+        name: createName.value,
+        backup_id: backupId,
+      }
+      if (includeTargetLocale()) payload.target_locale = createTargetLocale.value
+      const data = await jobsStore.prepare(() => api.post<{job_id:string}>('/api/projects/create', payload))
       jobId = data.job_id
     } else if (createMethod.value === 'path') {
       if (!createDir.value.trim()) {
         message.warning('请填写游戏目录')
         return
       }
-      const data = await jobsStore.prepare(() => api.post<{ job_id: string }>('/api/projects/create', {
-        name: createName.value, game_dir: createDir.value, backup: backup.value, version:versionLabel.value,
-      }))
+      const payload: Record<string, unknown> = {
+        name: createName.value,
+        game_dir: createDir.value,
+        backup: backup.value,
+        version: versionLabel.value,
+      }
+      if (includeTargetLocale()) payload.target_locale = createTargetLocale.value
+      const data = await jobsStore.prepare(() => api.post<{ job_id: string }>('/api/projects/create', payload))
       jobId = data.job_id
     } else {
       if (!createZip.value) {
@@ -141,16 +210,19 @@ async function submitCreate() {
       form.append('file', createZip.value)
       form.append('backup', String(backup.value))
       form.append('version', versionLabel.value)
+      if (includeTargetLocale()) form.append('target_locale', createTargetLocale.value)
       const data = await uploadsStore.upload<{ job_id: string }>(
         'create', `上传 ${createZip.value.name}（新建项目）`,
         '/api/projects/create-zip', form)
       jobId = data.job_id
     }
-    createVisible.value = false
+    if (request === targetRequest) createVisible.value = false
     jobsStore.track(jobId)
   } catch (e) {
     if (isUploadCancelled(e)) return // 用户取消，无需报错
     toastError(message, e)
+  } finally {
+    creating.value = false
   }
 }
 
@@ -501,6 +573,9 @@ function dismissFirstRun() {
         <n-space align="center">
           <n-text strong style="font-size: 15px">{{ p.name }}</n-text>
           <n-tag v-if="p.is_current" size="small" type="success">当前项目</n-tag>
+          <n-tag v-if="projectTarget(p)" size="small" type="info" data-testid="project-target-tag">
+            译成 {{ projectTarget(p)!.name }}
+          </n-tag>
           <n-tag v-if="p.sdk_version" size="small"
                  :type="p.sdk_exact === false ? 'warning' : 'default'">
             SDK {{ p.sdk_version }}{{ p.sdk_exact === false ? ' · 与游戏引擎版本不一致' : '' }}
@@ -553,6 +628,27 @@ function dismissFirstRun() {
     <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" title="新建项目" style="width: min(520px, 96vw)">
       <n-space vertical>
         <n-input v-model:value="createName" placeholder="项目名称" />
+        <div style="display: flex; align-items: center; gap: 8px">
+          <label for="create-target-locale" style="flex: none; font-size: 13px">译成</label>
+          <n-select
+            id="create-target-locale"
+            v-model:value="createTargetLocale"
+            filterable
+            size="small"
+            style="flex: 1; min-width: 0"
+            data-testid="create-target-select"
+            :loading="targetLoading"
+            :options="targetSelectOptions"
+            :disabled="creating || !!createUpload"
+            placeholder="搜索或选择目标语言"
+          />
+        </div>
+        <n-text v-if="selectedTarget" depth="3" class="rt-fs12">
+          目标：{{ selectedTarget.name }}（{{ selectedTarget.native }} · {{ selectedTarget.locale }}），写入层 {{ selectedTarget.layer }}，建项后固定不可修改。
+        </n-text>
+        <n-text v-else-if="targetError" type="warning" class="rt-fs12">
+          {{ targetError }}
+        </n-text>
         <n-radio-group v-model:value="createMethod" size="small">
           <n-radio-button v-if="original" value="archive">原游戏备份</n-radio-button>
           <n-radio-button value="path">路径输入</n-radio-button>
@@ -588,7 +684,7 @@ function dismissFirstRun() {
           <n-button @click="createVisible = false">
             {{ createUpload ? '关闭（后台继续）' : '取消' }}
           </n-button>
-          <n-button type="primary" :loading="!!createUpload" :disabled="loadingSource || !!createUpload"
+          <n-button type="primary" :loading="creating || !!createUpload" :disabled="loadingSource || targetLoading || creating || !!createUpload"
                     @click="submitCreate">创建</n-button>
         </n-space>
       </template>

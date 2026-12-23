@@ -24,6 +24,7 @@ import { useProjectsStore } from './stores/projects'
 import { useJobsStore, type JobView } from './stores/jobs'
 import { activeProgress, percent } from './lib/progress'
 import { useUploadsStore } from './stores/uploads'
+import TargetPromptConfirm from './components/TargetPromptConfirm.vue'
 import JobProgressDialog from './components/JobProgressDialog.vue'
 import JobsDrawer from './components/JobsDrawer.vue'
 import UploadProgressDialog from './components/UploadProgressDialog.vue'
@@ -606,6 +607,7 @@ onUnmounted(() => {
 </script>
 
 <template>
+  <TargetPromptConfirm />
   <div class="app-shell" :class="{ 'app-shell--collapsed': siderCollapsed }">
     <!-- 侧栏：品牌 + 导航；可折叠为纯图标 -->
     <aside class="app-sider">
@@ -864,7 +866,7 @@ onUnmounted(() => {
             <n-button size="small" type="primary" @click="answerConfirm(j, 'keep')">
               {{ question.payload.keep_label }}
             </n-button>
-            <n-button size="small" type="error" @click="answerConfirm(j, 'delete')">删除官中</n-button>
+            <n-button size="small" type="error" @click="answerConfirm(j, 'delete')">删除译本</n-button>
           </template>
           <template v-else>
             <n-button size="small" @click="answerConfirm(j, false)">取消</n-button>

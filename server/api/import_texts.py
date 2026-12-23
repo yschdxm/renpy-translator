@@ -68,29 +68,73 @@ class ApplyFromProjectIn(FromProjectIn):
     selections: list[dict] = []  # [{type, key}]：用户选择「用源」的条目
 
 
-def _load_source_pairs(state: AppState, source_project: str, types: list):
-    from services import text_import
-    if source_project == state.current_project:
+def _open_source_project(state: AppState, source_project: str, current_project: str):
+    if source_project == current_project:
         raise ApiError(400, 'SAME_PROJECT', '不能从当前项目导入')
     if not state.project_manager.project_exists(source_project):
         raise ApiError(404, 'NOT_FOUND', f'项目不存在: {source_project}')
     src = state.project_manager.open_project(source_project)
     if not src:
         raise ApiError(404, 'NOT_FOUND', f'项目不存在: {source_project}')
-    try:
-        return text_import.read_translated_pairs(src, types)
-    finally:
-        src.close()
+    return src
 
 
 @router.get('/from-projects')
 async def list_source_projects(state: AppState = Depends(require_project)):
-    """可选的源项目（不含当前项目）"""
-    projects = await state.run_sync(state.project_manager.list_projects)
-    return {'projects': [
-        {'name': p.name} for p in projects
-        if getattr(p, 'name', '') != state.current_project
-    ]}
+    """可选的源项目（不含当前项目），附带目标语言与兼容性。"""
+    from services import translation_targets
+
+    cur_db = state.db
+    cur_project = state.current_project
+
+    def _work():
+        cur_target = translation_targets.from_db(cur_db)
+        projects = state.project_manager.list_projects()
+        out = []
+        for p in projects:
+            name = getattr(p, 'name', '')
+            if name == cur_project:
+                continue
+            item = {'name': name, 'compatible': False}
+            if hasattr(p, 'target'):
+                target = getattr(p, 'target')
+                if isinstance(target, dict) and target.get('locale'):
+                    item.update({
+                        'target_locale': target.get('locale', ''),
+                        'target_name': target.get('name', ''),
+                        'target_native': target.get('native', ''),
+                        'target_layer': target.get('layer', ''),
+                        'compatible': target.get('locale') == cur_target.locale,
+                    })
+                else:
+                    error = getattr(p, 'target_error', '')
+                    if error:
+                        item['target_error'] = error
+            else:
+                src = None
+                try:
+                    src = state.project_manager.open_project(name)
+                    if src:
+                        t = translation_targets.from_db(src)
+                        item.update({
+                            'target_locale': t.locale,
+                            'target_name': t.name,
+                            'target_native': t.native,
+                            'target_layer': t.layer,
+                            'compatible': t.locale == cur_target.locale,
+                        })
+                except Exception as e:
+                    item['target_error'] = str(e)
+                finally:
+                    if src is not None:
+                        src.close()
+            out.append(item)
+        return {'projects': out, 'current_target': cur_target.public()}
+
+    try:
+        return await state.db_call(_work)
+    except ValueError as e:
+        raise ApiError(400, 'BAD_IMPORT', str(e)) from e
 
 
 @router.post('/from-project/preview')
@@ -99,12 +143,28 @@ async def preview_from_project(req: FromProjectIn,
     """分组预览：direct/conflict/review + same 计数 + digest"""
     from services import text_import
 
+    cur_db = state.db
+    cur_project = state.current_project
+
     def _work():
-        pairs = _load_source_pairs(state, req.source_project, req.types)
-        return text_import.build_cross_project_plan(state.db, pairs, req.types)
+        src = _open_source_project(state, req.source_project, cur_project)
+        try:
+            src_target, tgt_target = text_import.ensure_compatible_targets(src, cur_db)
+            pairs = text_import.read_translated_pairs(
+                src, req.types, source_target=src_target, target_locale=tgt_target.locale)
+            return text_import.build_cross_project_plan(
+                cur_db, pairs, req.types,
+                source_db=src,
+                source_project=req.source_project,
+                target_project=cur_project,
+                source_target=src_target,
+                target_target=tgt_target,
+            )
+        finally:
+            src.close()
 
     try:
-        return await state.run_sync(_work)
+        return await state.db_call(_work)
     except ValueError as e:
         raise ApiError(400, 'BAD_IMPORT', str(e)) from e
 
@@ -116,24 +176,48 @@ async def apply_from_project(req: ApplyFromProjectIn,
     只写用户选「用源」的条目，译文取源项目值（不信任客户端回传文本）"""
     from services import text_import
 
+    cur_db = state.db
+    cur_project = state.current_project
+
     def _work():
-        pairs = _load_source_pairs(state, req.source_project, req.types)
-        rebuilt = text_import.build_cross_project_plan(state.db, pairs, req.types)
+        src = _open_source_project(state, req.source_project, cur_project)
+        try:
+            src_target, tgt_target = text_import.ensure_compatible_targets(src, cur_db)
+            pairs = text_import.read_translated_pairs(
+                src, req.types, source_target=src_target, target_locale=tgt_target.locale)
+            rebuilt = text_import.build_cross_project_plan(
+                cur_db, pairs, req.types,
+                source_db=src,
+                source_project=req.source_project,
+                target_project=cur_project,
+                source_target=src_target,
+                target_target=tgt_target,
+            )
+        finally:
+            src.close()
         if not req.expected_digest or rebuilt['digest'] != req.expected_digest:
             raise ApiError(409, 'IMPORT_CONFLICT',
                            '预览后项目数据已变化，请重新预览再导入')
-        incoming = {(r['type'], r['key']): r['incoming'] for r in
-                    rebuilt['direct'] + rebuilt['conflict'] + rebuilt['review']}
+        available = {(r['type'], r['key']): r for r in
+                     rebuilt['direct'] + rebuilt['conflict'] + rebuilt['review']}
         plan = []
+        seen = set()
         for sel in req.selections:
             key = (sel.get('type'), sel.get('key'))
-            if key in incoming:
-                plan.append({'type': sel['type'], 'key': sel['key'],
-                             'translated': incoming[key]})
-        return text_import.apply_plan(state.db, plan)
+            if key in available and key not in seen:
+                seen.add(key)
+                row = available[key]
+                plan.append({
+                    'type': row['type'],
+                    'key': row['key'],
+                    'translated': row['incoming'],
+                    'expected_current': row['current'],
+                })
+        return text_import.apply_cross_project_plan(
+            cur_db, plan, target_layer=tgt_target.layer)
 
     try:
-        counts = await state.run_sync(_work)
+        counts = await state.db_call(_work)
     except ValueError as e:
         raise ApiError(400, 'BAD_IMPORT', str(e)) from e
     return {'counts': counts}

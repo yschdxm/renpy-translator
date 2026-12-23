@@ -66,7 +66,7 @@ class Model(BaseHTTPRequestHandler):
         if failure:
             self.wfile.write(b'{"error":{"message":"fixture rejected","type":"invalid_api_key"}}')
             return
-        args = dict(translations=[dict(id=1, translation='港口一')], terms=[])
+        args = dict(translations=[dict(id=1, translation=getattr(self.server, 'translation', '港口一'))], terms=[])
         fn = dict(name='submit_translations', arguments=json.dumps(args))
         tool = dict(id='fixture', type='function', function=fn)
         if stream:

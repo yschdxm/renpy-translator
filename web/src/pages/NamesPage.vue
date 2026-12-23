@@ -164,7 +164,7 @@ watch([filteredRows, pageSize], () => {
   if (page.value > max) page.value = max
 })
 
-// ---- 行内编辑（中文名） ----
+// ---- 行内编辑（译名） ----
 async function askGroupAction(row: NameRow, label: string): Promise<{ action: 'sync' | 'ungroup' | 'cancel' | ''; digest: string }> {
   if (!row.identity_primary_id) return { action: '', digest: '' }
   try {
@@ -442,7 +442,7 @@ function onMoreMenu(key: string) {
     dialog.warning({
       maskClosable: false,
       title: missing ? '仅未翻译角色开启保留原名' : enabled ? '全部开启保留原名' : '全部关闭保留原名',
-      content: '保留已填写的中文名。已关联的对话和字符串会随开关切换。旧项目可在“人名关联审查”中确认关联。',
+      content: '保留已填写的译名。已关联的对话和字符串会随开关切换。旧项目可在“人名关联审查”中确认关联。',
       positiveText: '确认',
       negativeText: '取消',
       onPositiveClick: () => setKeep(enabled, missing),
@@ -563,7 +563,7 @@ const columns: DataTableColumns<NameRow> = [
     },
   },
   {
-    title: '中文名（点击编辑）', key: 'translated', width: 160,
+    title: '译名（点击编辑）', key: 'translated', width: 160,
     render: (r) => {
       if (isEditing(r)) {
         return h(NInput, {
@@ -586,7 +586,7 @@ const columns: DataTableColumns<NameRow> = [
         class: r.translated ? undefined : 'rt-t3',
         style: 'cursor: text; display: block; min-height: 20px',
         onClick: () => { if (!hasActiveTextSelection()) startEdit(r) },
-      }, r.translated || '（点击输入中文名）')
+      }, r.translated || '（点击输入译名）')
     },
   },
   {
@@ -713,7 +713,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
     />
 
     <n-space align="center" class="rt-filters" wrap>
-      <list-search v-model:value="searchText" placeholder="搜索人名/变量名/中文名" />
+      <list-search v-model:value="searchText" placeholder="搜索人名/变量名/译名" />
       <n-select
         v-model:value="statusFilter" size="small" style="width: 130px"
         :options="[
@@ -737,13 +737,13 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
     <n-modal :mask-closable="false" :show="!!preview" preset="card" title="转换旧版保留原名"
              style="width: min(740px, 96vw)" @update:show="v => { if (!v) preview = null }">
       <div v-if="preview" class="modal-scroll">
-        <p>可关联 {{ preview.count }} 条，跳过 {{ preview.skipped }} 条无法确认的候选。保留原始文本和已有中文名。</p>
+        <p>可关联 {{ preview.count }} 条，跳过 {{ preview.skipped }} 条无法确认的候选。保留原始文本和已有译名。</p>
         <n-button v-if="preview.skipped" size="small" @click="preview = null; reviewVisible = true">查看审查明细</n-button>
         <template v-if="preview.legacy.length">
-          <p>以下选中角色的中文名等于原名，可能包含手工设置。确认后将清空这些同名值并开启原名开关，同时关联全项目已有译文。</p>
+          <p>以下选中角色的译名等于原名，可能包含手工设置。确认后将清空这些同名值并开启原名开关，同时关联全项目已有译文。</p>
           <div v-for="(name, i) in preview.legacy" :key="i">{{ name }}</div>
         </template>
-        <p v-if="preview.proposed.length">将根据独立人名译文补全以下空白中文名（请核对）</p>
+        <p v-if="preview.proposed.length">将根据独立人名译文补全以下空白译名（请核对）</p>
         <div v-for="name in preview.proposed" :key="name">{{ name }}</div>
         <p>下方最多展示 20 条。关联后将随人名表和原名开关变化。</p>
         <div v-for="(row, i) in preview.samples" :key="i" style="margin-bottom: 12px; overflow-wrap: anywhere">

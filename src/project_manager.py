@@ -7,6 +7,8 @@
 import json
 import os
 import shutil
+import tempfile
+import uuid
 from pathlib import Path
 from datetime import datetime
 from typing import List, Optional, Dict, Any
@@ -31,6 +33,7 @@ class ProjectInfo:
     sdk_version: str = ""
     # True 与游戏引擎版本一致；False 不一致；None 引擎版本不可靠或无 SDK
     sdk_exact: bool | None = None
+    target: dict | None = None
 
     @property
     def progress_percent(self) -> float:
@@ -93,10 +96,12 @@ class ProjectManager:
                 dialogue_stats = db.get_dialogue_count()
                 ui_stats = db.get_ui_text_count()
                 name_stats = db.get_char_dict_count()
+                from services.translation_targets import target_info
+                target = target_info(db)
                 db.close()
 
                 projects.append(ProjectInfo(
-                    name=meta.get("name", item.name),
+                    name=meta.get("name", item.name), target=target,
                     game_dir=meta.get("game_dir", ""),
                     total_dialogues=dialogue_stats["total"],
                     translated_dialogues=dialogue_stats["translated"],
@@ -188,7 +193,6 @@ class ProjectManager:
         Returns:
             {'success': bool, 'message': str, 'project_name': str}
         """
-        import shutil
         extract_path = Path(zip_extract_dir)
 
         # 查找 project.db（新格式）
@@ -203,12 +207,18 @@ class ProjectManager:
                     'message': '无法识别该项目包，请选择本工具导出的 zip 项目包'}
 
         try:
-            if not project_name:
-                # 从 db 读取名称
-                temp_db = ProjectDatabase(str(db_file))
-                temp_db.connect()
-                project_name = temp_db.get_meta("name", "imported_project")
+            from services.translation_targets import from_db
+            temp_db = ProjectDatabase(str(db_file))
+            temp_db.connect()
+            try:
+                if temp_db.get_meta("translation_target_locale") or temp_db.get_meta("tl_target_dir"):
+                    from_db(temp_db)
+                if not project_name:
+                    project_name = temp_db.get_meta("name", "imported_project")
+            finally:
                 temp_db.close()
+            if self.project_dir(project_name).resolve().parent != self.projects_dir.resolve():
+                raise ValueError('项目名称无效')
 
             # 检查是否已存在
             if self.project_exists(project_name):
@@ -220,15 +230,23 @@ class ProjectManager:
             # db_file 所在目录就是项目包的根目录
             package_dir = db_file.parent
 
-            # 复制数据库文件
+            # 在同一文件系统内暂存，完整复制后才发布，失败时不留下半个项目。
             project_dir = self.project_dir(project_name)
-            project_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(db_file, project_dir / "project.db")
-
-            # 复制游戏文件
-            game_src = package_dir / "game"
-            if game_src.exists():
-                shutil.copytree(game_src, project_dir / "game")
+            with tempfile.TemporaryDirectory(dir=self.projects_dir) as tmp:
+                staged = Path(tmp) / "project"
+                staged.mkdir()
+                shutil.copy2(db_file, staged / "project.db")
+                copy = ProjectDatabase(str(staged / "project.db"))
+                copy.connect()
+                try:
+                    copy.set_meta_many({"name": project_name,
+                                        "translation_project_id": uuid.uuid4().hex})
+                finally:
+                    copy.close()
+                game_src = package_dir / "game"
+                if game_src.exists():
+                    shutil.copytree(game_src, staged / "game")
+                staged.rename(project_dir)
 
             return {
                 'success': True,

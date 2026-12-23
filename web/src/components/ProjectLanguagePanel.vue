@@ -14,6 +14,16 @@ type SourceMode = 'auto' | 'locked' | 'und'
 type ScopeType = 'project' | 'file' | 'scene' | 'row'
 
 interface SupportedLanguage { code: string; name_zh: string; support_tier?: string }
+interface TranslationTarget {
+  locale: string
+  name: string
+  native: string
+  layer: string
+  directory: string
+  rtl?: boolean
+  needs_review?: boolean
+  can_confirm?: boolean
+}
 interface DetectionProfile {
   language?: string
   confidence?: string
@@ -40,6 +50,7 @@ interface LanguageSettings {
     engine_ui?: DetectionProfile
   }
   tl_target_language?: string
+  target?: TranslationTarget
   supported_languages?: SupportedLanguage[]
 }
 interface LayerItem {
@@ -176,6 +187,40 @@ const evidenceItems = computed(() => {
 
 const activeLayer = computed<LayerItem | undefined>(() => (layers.value?.db_summary?.layers || []).find(l => l.is_active_layer))
 const writeLayer = computed(() => settings.value?.tl_target_language || '')
+const targetInfo = computed<TranslationTarget | null>(() => settings.value?.target || null)
+const targetDisplayName = computed(() => {
+  const t = targetInfo.value
+  if (!t) return '简体中文（内置提示词）'
+  return t.native && t.native !== t.name ? `${t.name}（${t.native}）` : t.name
+})
+const targetLocaleText = computed(() => targetInfo.value?.locale || '待核对')
+const legacyOptions = ref<{ label: string; value: string }[]>([])
+const legacyChoice = ref<string | null>(null)
+const legacyBusy = ref(false)
+async function legacyTarget(commit = false) {
+  const project = session.currentProject
+  if (legacyBusy.value || !project || !targetInfo.value?.can_confirm) return
+  legacyBusy.value = true
+  try {
+    if (!commit) {
+      const result = await api.get<{ targets: TranslationTarget[] }>('/api/projects/translation-targets')
+      if (project === session.currentProject) legacyOptions.value = result.targets.map(t => ({
+        value: t.locale, label: t.name + ' · ' + t.native,
+      }))
+    } else if (legacyChoice.value) {
+      await api.post('/api/current/names/language/confirm-target', {
+        project, layer: writeLayer.value, locale: legacyChoice.value,
+      })
+      if (project === session.currentProject) await loadAll()
+    }
+  } catch (err) {
+    if (project === session.currentProject) toastError(message, err)
+  } finally { legacyBusy.value = false }
+}
+watch(() => session.currentProject, () => {
+  legacyChoice.value = null
+  legacyOptions.value = []
+})
 const writeLayerStats = computed(() => {
   const ly = activeLayer.value
   if (!ly) return writeLayer.value ? '活动层统计暂不可用' : '尚未读取到写入层'
@@ -585,15 +630,42 @@ async function openAdvanced() {
         <section class="fact" data-testid="language-write-layer">
           <span class="fact-label">活动写入层</span>
           <b class="fact-value mono">{{ writeLayer || '未指定' }}</b>
-          <n-tag size="tiny" type="success" v-if="writeLayer">只写活动层</n-tag>
+          <div class="fact-tags">
+            <n-tag size="tiny" type="success" v-if="writeLayer">只写活动层</n-tag>
+            <n-tag size="tiny" v-if="targetInfo?.directory">目录 {{ targetInfo.directory }}</n-tag>
+          </div>
           <n-text depth="3" class="fact-note">{{ writeLayerStats }}</n-text>
         </section>
 
         <section class="fact" data-testid="language-target">
           <span class="fact-label">译文语言</span>
-          <b class="fact-value">简体中文（内置提示词）</b>
-          <n-tag size="tiny" type="primary">翻译目标</n-tag>
-          <n-text depth="3" class="fact-note">使用自定义提示词时，以提示词指定的目标语言为准。</n-text>
+          <b class="fact-value">{{ targetDisplayName }}</b>
+          <template v-if="targetInfo?.needs_review">
+            <n-text type="warning">核对旧译本的实际语言。确认后固定，不转换现有译文。</n-text>
+            <template v-if="targetInfo.can_confirm">
+              <n-select v-if="legacyOptions.length" v-model:value="legacyChoice" filterable
+                        :options="legacyOptions" placeholder="选择旧译本语言" :disabled="legacyBusy" />
+              <n-button size="small" :loading="legacyBusy"
+                        :disabled="!!legacyOptions.length && !legacyChoice"
+                        @click="legacyTarget(!!legacyOptions.length)">
+                {{ legacyOptions.length ? '确认并固定' : '核对旧译本' }}
+              </n-button>
+            </template>
+            <n-text v-else>目录与脚本标识不一致，请检查项目备份。</n-text>
+          </template>
+          <div v-else class="fact-tags">
+            <n-tag size="tiny" type="primary">{{ targetInfo ? '只读 · 建项固定' : '翻译目标' }}</n-tag>
+            <n-tag v-if="targetInfo" size="tiny">{{ targetLocaleText }}</n-tag>
+            <n-tag v-if="targetInfo?.rtl" size="tiny" type="warning">RTL</n-tag>
+          </div>
+          <n-text depth="3" class="fact-note">
+            <template v-if="targetInfo">
+              请确保自定义提示词与项目翻译目标一致。
+            </template>
+            <template v-else>
+              使用自定义提示词时，以提示词指定的目标语言为准。
+            </template>
+          </n-text>
         </section>
       </div>
 

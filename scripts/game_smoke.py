@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,9 +13,12 @@ from http.server import ThreadingHTTPServer
 from zipfile import ZipFile
 
 from smoke import Model, ROOT, job, service
+from services.translation_targets import DEFAULT, resolve
 
 
-GAME = '''
+def make_game(target):
+    layer_literal = json.dumps(target.layer)
+    return f'''
 define config.save_directory = None
 define config.name = "Local probe"
 
@@ -27,7 +31,7 @@ init python:
             out.write(what + u"\\n")
 
     def run_probe():
-        renpy.game.preferences.language = "chinese"
+        renpy.game.preferences.language = {layer_literal}
         renpy.call_in_new_context("start")
         return False
     register_command("rt_probe", run_probe)
@@ -36,6 +40,9 @@ label start:
     record_line "Harbor one"
     jump harbor_two
 '''
+
+
+GAME = make_game(resolve(DEFAULT))
 
 
 SECOND = '''
@@ -73,21 +80,82 @@ def play(sdk, game, expected):
     assert marker.read_text(encoding='utf-8-sig').splitlines() == expected, '引擎执行结果不匹配'
 
 
-def run(home, version, exe, model, compiled):
+def install_font(home, sdk, version, font=None):
+    fonts_dir = home / 'fonts'
+    fonts_dir.mkdir(parents=True, exist_ok=True)
+    if font is not None:
+        source_font = Path(font)
+        if not source_font.is_file():
+            raise FileNotFoundError(f'合成测试字体不存在: {source_font}')
+        dest = fonts_dir / source_font.name
+        shutil.copyfile(source_font, dest)
+        return dest
+    # 正式版不分发字体。只将测试 SDK 附带的中文字体放入本次临时数据目录。
+    font_dir = 'launcher/game/fonts' if version.startswith('7.') else 'sdk-fonts'
+    dest = fonts_dir / 'SourceHanSansLite.ttf'
+    shutil.copyfile(sdk / font_dir / 'SourceHanSansLite.ttf', dest)
+    return dest
+
+
+def build_create_payload(source, target):
+    return dict(
+        name='probe',
+        game_dir=str(source),
+        backup=False,
+        target_locale=target.locale,
+    )
+
+
+def verify_export(play_dir, target, language_switch='default'):
+    """校验导出目录、翻译层与语言切换脚本与所选目标一致。"""
+    tl_root = Path(play_dir) / 'game' / 'tl'
+    tl_dirs = sorted(p.name for p in tl_root.iterdir() if p.is_dir()) if tl_root.is_dir() else []
+    assert target.directory in tl_dirs, f'缺少目标目录 game/tl/{target.directory}，实际: {tl_dirs}'
+    extra_dirs = [name for name in tl_dirs if name != target.directory]
+    assert not extra_dirs, f'存在非目标语言目录: {extra_dirs}'
+
+    tl_dir = tl_root / target.directory
+    rpy_files = sorted(tl_dir.rglob('*.rpy'))
+    assert rpy_files, f'目标目录缺少 .rpy 文件: {tl_dir}'
+    combined = '\n'.join(p.read_text(encoding='utf-8', errors='replace') for p in rpy_files)
+
+    translate_re = re.compile(r'^\s*translate\s+([A-Za-z_][A-Za-z0-9_]*)\b', re.MULTILINE)
+    layers = translate_re.findall(combined)
+    assert layers, f'缺少 translate {target.layer} 块'
+    wrong = sorted({layer for layer in layers if layer != target.layer})
+    assert not wrong, f'导出层与目标语言不一致: 期望 {target.layer}，发现 {wrong}'
+
+    pref_re = re.compile(rf'_preferences\.language\s*=\s*["\']{re.escape(target.layer)}["\']')
+    assert pref_re.search(combined), f'未找到默认语言设置: _preferences.language = "{target.layer}"'
+
+    if language_switch == 'float':
+        float_file = tl_dir / 'zz_rt_language.rpy'
+        assert float_file.is_file(), f'缺少浮标切换文件: {float_file}'
+        float_text = float_file.read_text(encoding='utf-8', errors='replace')
+        switch_re = re.compile(rf'Language\(\s*["\']{re.escape(target.layer)}["\']\s*\)')
+        assert switch_re.search(float_text), f'浮标未切换到目标层 {target.layer}'
+
+
+def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
+    target = resolve(target_locale)
     from sdk_manager import SDKManager
+    import prompt_store
+    model.translation, manual = {
+        'zh-Hans': ('港口一', '手动校对'),
+        'zh-Hant': ('第一港口', '手動校對'),
+        'ja': ('第一の港', '手動で校正'),
+        'ar': ('الميناء الأول', 'مراجعة يدوية'),
+    }.get(target.locale, (target.native + ' 1', target.native + ' 2'))
     original = ROOT / 'tools' / f'renpy-{version}-sdk'
     if not SDKManager().is_valid_sdk(original):
         raise SystemExit(f'本机未安装 SDK {version}')
     sdk = home / 'tools' / original.name
     shutil.copytree(original, sdk)
-    # 正式版不分发字体。只将测试 SDK 附带的中文字体放入本次临时数据目录。
-    font_dir = 'launcher/game/fonts' if version.startswith('7.') else 'sdk-fonts'
-    (home / 'fonts').mkdir()
-    shutil.copyfile(sdk / font_dir / 'SourceHanSansLite.ttf',
-                    home / 'fonts/SourceHanSansLite.ttf')
+    install_font(home, sdk, version, font)
+    game_script = make_game(target)
     source = home / 'source'
     (source / 'game').mkdir(parents=True)
-    (source / 'game/script.rpy').write_text(GAME, encoding='utf-8')
+    (source / 'game/script.rpy').write_text(game_script, encoding='utf-8')
     (source / 'game/script_version.txt').write_text(str(tuple(map(int, version.split('.')))))
     # 分开运行原始副本，确保缓存、存档与执行标记不会被导入。
     raw = home / 'raw'
@@ -99,7 +167,7 @@ def run(home, version, exe, model, compiled):
     (source / second_file).write_bytes(before)
     print('original game passed', version, flush=True)
     with service(home, exe) as (api, _, proc):
-        job(api, 'projects/create', body=dict(name='probe', game_dir=str(source), backup=False))
+        job(api, 'projects/create', body=build_create_payload(source, target))
         for _ in range(100):
             if not api('jobs?active=true'):
                 break
@@ -133,28 +201,30 @@ def run(home, version, exe, model, compiled):
         assert api('jobs/' + failed)['status'] == expected
         assert len(model.calls) == 1
         second = next(row for row in rows if row['original_text'] == 'Harbor two')
-        api('current/texts/dialogue/' + str(second['id']), dict(translated_text='手动校对'), 'PATCH')
+        api('current/texts/dialogue/' + str(second['id']), dict(translated_text=manual), 'PATCH')
         job(api, f'jobs/{failed}/resume')
         assert not api(f'jobs/{failed}/resume', {})['job_id']
         assert len(model.calls) == 2
         sent = json.dumps(model.calls[-1]['messages'], ensure_ascii=False)
+        assert sent.count(prompt_store.REGISTRY['target.' + target.locale].default_text) == 1
         assert 'Harbor one' in sent and 'Harbor two' not in sent
         translated = {r['original_text']: r['translated_text'] for r in api('current/texts/dialogue')['rows']}
-        assert translated == {'Harbor one': '港口一', 'Harbor two': '手动校对'}
+        assert translated == {'Harbor one': model.translation, 'Harbor two': manual}
         job(api, 'current/export/game', body=dict(shell=False, language_switch='default'))
         assert len(model.calls) == 2
     with ZipFile(home / 'exports/probe/probe-translated.zip') as package:
         assert package.testzip() is None
         package.extractall(home / 'play')
-    play(sdk, home / 'play', ['港口一', '手动校对'])
-    assert (source / 'game/script.rpy').read_text(encoding='utf-8') == GAME
+    verify_export(home / 'play', target, language_switch='default')
+    play(sdk, home / 'play', [model.translation, manual])
+    assert (source / 'game/script.rpy').read_text(encoding='utf-8') == game_script
     assert (source / second_file).read_bytes() == before
     if compiled:
         assert not (source / 'game/second.rpy').exists()
-    print(f'exported game passed {version} (recovered from {expected})', flush=True)
+    print(f'exported game passed {version} [{target.locale}] (recovered from {expected})', flush=True)
 
 
-if __name__ == '__main__':
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sdk', required=True, choices=['7.4.11', '8.5.3'])
     parser.add_argument('--exe', type=lambda p: Path(p).resolve(strict=True))
@@ -162,7 +232,16 @@ if __name__ == '__main__':
                         help='模型收到请求后中断临时服务进程，默认模拟 401')
     parser.add_argument('--compiled', action='store_true',
                         help='第二个脚本只提供本次合成游戏的 .rpyc，验证包内反编译环境')
-    args = parser.parse_args()
+    parser.add_argument('--target-locale', default=DEFAULT,
+                        help=f'目标语言代码（默认 {DEFAULT}）')
+    parser.add_argument('--font', type=lambda p: Path(p).resolve(strict=True), default=None,
+                        help='合成测试字体文件路径；省略时使用测试 SDK 附带字体')
+    return parser.parse_args(argv)
+
+
+if __name__ == '__main__':
+    args = parse_args()
+    target = resolve(args.target_locale)
     with tempfile.TemporaryDirectory(prefix='rt-game-') as tmp:
         home = Path(tmp)
         os.environ.update(RT_HOME=tmp, APPDATA=str(home / 'profile'), RENPY_DISABLE_SOUND='1',
@@ -177,6 +256,7 @@ if __name__ == '__main__':
             model.calls = []
             threading.Thread(target=model.serve_forever, daemon=True).start()
             try:
-                run(home, args.sdk, args.exe, model, args.compiled)
+                run(home, args.sdk, args.exe, model, args.compiled,
+                    target_locale=target.locale, font=args.font)
             finally:
                 model.shutdown()

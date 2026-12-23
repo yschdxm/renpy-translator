@@ -12,7 +12,9 @@
 import hashlib
 import io
 import json
+from pathlib import Path
 
+from . import translation_targets
 from .text_export import EXPORT_TYPES
 
 # json 导出文件的顶层键与行内字段（见 text_export.SECTION_KEYS / COLUMN_DEFS）
@@ -196,8 +198,50 @@ def plan_digest(kind: str, plan: list[dict]) -> str:
 _CROSS_TYPES = ('dialogue', 'ui', 'names')  # 术语表不在范围（维护者红线）
 
 
-def read_translated_pairs(source_db, types: list[str]) -> dict:
-    """从源项目库读已翻译对：{type: [(原文/显示名, 译文)]}，同 key 取最后"""
+def _has_multi_layer_evidence(db, active_layer: str) -> bool:
+    """通过仓库接口判断库内是否存在多层证据（含大小写差异的非活动层）。"""
+    return bool(db.has_multi_layer_evidence(active_layer))
+
+
+def _row_in_active_layer(row: dict, active_layer: str, allow_empty: bool) -> bool:
+    """严格区分大小写匹配活动层；仅在纯旧单层库中允许空 tl_language。"""
+    lang = row.get('tl_language') or ''
+    return lang == active_layer or (allow_empty and lang == '')
+
+
+def _project_identity(db, project_name: str = '') -> dict:
+    """生成用于摘要绑定的项目身份。"""
+    getter = getattr(db, 'get_meta', None)
+    name = project_name or (getter('name') if callable(getter) else '') or ''
+    db_path = getattr(db, 'db_path', None)
+    resolved = str(Path(db_path).resolve()) if db_path else ''
+    return {'name': name, 'db_path': resolved}
+
+
+def ensure_compatible_targets(source_db, target_db):
+    """校验源项目与目标项目是否为同一目标语言（严格区分简繁与全部 41 项）。"""
+    src_target = translation_targets.from_db(source_db)
+    tgt_target = translation_targets.from_db(target_db)
+    if src_target.locale != tgt_target.locale:
+        raise ValueError(
+            f'目标语言不一致：源项目为 {src_target.name}（{src_target.locale}），'
+            f'当前项目为 {tgt_target.name}（{tgt_target.locale}）'
+        )
+    return src_target, tgt_target
+
+
+def read_translated_pairs(source_db, types: list[str], *,
+                          source_target=None,
+                          target_locale: str | None = None) -> dict:
+    """从源项目库活动层读已翻译对：{type: [(原文/显示名, 译文)]}，同 key 取最后"""
+    src_target = source_target or translation_targets.from_db(source_db)
+    if target_locale is not None and src_target.locale != target_locale:
+        tgt_target = translation_targets.resolve(target_locale)
+        raise ValueError(
+            f'目标语言不一致：源项目为 {src_target.name}（{src_target.locale}），'
+            f'当前项目为 {tgt_target.name}（{tgt_target.locale}）'
+        )
+    allow_empty = not _has_multi_layer_evidence(source_db, src_target.layer)
     out = {}
     for t in types:
         if t not in _CROSS_TYPES:
@@ -205,10 +249,14 @@ def read_translated_pairs(source_db, types: list[str]) -> dict:
         pairs = []
         if t == 'dialogue':
             for r in source_db.get_all_dialogues():
+                if not _row_in_active_layer(r, src_target.layer, allow_empty):
+                    continue
                 if r.get('is_translated') and (r.get('translated_text') or '').strip():
                     pairs.append((r['original_text'], r['translated_text']))
         elif t == 'ui':
             for r in source_db.get_all_ui_texts():
+                if not _row_in_active_layer(r, src_target.layer, allow_empty):
+                    continue
                 if r.get('is_translated') and (r.get('translated_text') or '').strip():
                     pairs.append((r['original_text'], r['translated_text']))
         else:
@@ -223,7 +271,12 @@ def read_translated_pairs(source_db, types: list[str]) -> dict:
     return out
 
 
-def build_cross_project_plan(db, source_pairs: dict, types: list[str]) -> dict:
+def build_cross_project_plan(db, source_pairs: dict, types: list[str], *,
+                             source_db=None,
+                             source_project: str = '',
+                             target_project: str = '',
+                             source_target=None,
+                             target_target=None) -> dict:
     """跨项目导入预览分组（不落库）。分组语义：
 
     - direct  自动匹配且当前未译 → 默认导入
@@ -234,6 +287,26 @@ def build_cross_project_plan(db, source_pairs: dict, types: list[str]) -> dict:
     每项 {type, key, original, current, incoming, score, kind}。
     """
     from text_fuzzy import match_texts
+
+    tgt_target = target_target or translation_targets.from_db(db)
+    if source_db is not None:
+        src_target = source_target or translation_targets.from_db(source_db)
+        if src_target.locale != tgt_target.locale:
+            raise ValueError(
+                f'目标语言不一致：源项目为 {src_target.name}（{src_target.locale}），'
+                f'当前项目为 {tgt_target.name}（{tgt_target.locale}）'
+            )
+    elif source_target is not None:
+        src_target = source_target
+        if src_target.locale != tgt_target.locale:
+            raise ValueError(
+                f'目标语言不一致：源项目为 {src_target.name}（{src_target.locale}），'
+                f'当前项目为 {tgt_target.name}（{tgt_target.locale}）'
+            )
+    else:
+        src_target = tgt_target
+
+    allow_empty = not _has_multi_layer_evidence(db, tgt_target.layer)
     direct, conflict, review = [], [], []
     same_count = {}
     digest_plan = []
@@ -264,16 +337,19 @@ def build_cross_project_plan(db, source_pairs: dict, types: list[str]) -> dict:
         if t == 'dialogue':
             targets = [{'key': r['id'], 'original': r['original_text'],
                         'translated': r.get('translated_text') or ''}
-                       for r in db.get_all_dialogues()]
+                       for r in db.get_all_dialogues()
+                       if _row_in_active_layer(r, tgt_target.layer, allow_empty)]
         elif t == 'ui':
             targets = [{'key': r['id'], 'original': r['original_text'],
                         'translated': r.get('translated_text') or ''}
-                       for r in db.get_all_ui_texts()]
+                       for r in db.get_all_ui_texts()
+                       if _row_in_active_layer(r, tgt_target.layer, allow_empty)]
         else:
             targets = [{'key': c['id'], 'original': c.get('display_name') or '',
                         'translated': c.get('cn_name') or ''}
                        for c in db.get_characters()
-                       if (c.get('display_name') or '').strip()]
+                       if (c.get('display_name') or '').strip()
+                       and not c.get('keep_original')]
 
         if t == 'names':
             # 人名是短标识：只认精确匹配，不做模糊
@@ -293,10 +369,37 @@ def build_cross_project_plan(db, source_pairs: dict, types: list[str]) -> dict:
                           row['source_translated'], row['score'], row['kind'],
                           source_original=row.get('source_original', ''))
 
-    digest = plan_digest('cross_project', sorted(
-        digest_plan, key=lambda r: (r['type'], r['key'])))
+    digest_context = {
+        'source_project': (_project_identity(source_db, source_project)
+                           if source_db is not None
+                           else {'name': source_project, 'db_path': ''}),
+        'target_project': _project_identity(db, target_project),
+        'source_locale': src_target.locale,
+        'target_locale': tgt_target.locale,
+        'source_layer': src_target.layer,
+        'target_layer': tgt_target.layer,
+        'source_directory': src_target.directory,
+        'target_directory': tgt_target.directory,
+        'types': sorted(set(types)),
+    }
+    digest = plan_digest('cross_project', {
+        'context': digest_context,
+        'plan': sorted(digest_plan, key=lambda r: (r['type'], r['key'])),
+    })
     return {'direct': direct, 'conflict': conflict, 'review': review,
-            'same': same_count, 'digest': digest}
+            'same': same_count, 'digest': digest,
+            'target': tgt_target.public(),
+            'source_target': src_target.public()}
+
+
+def apply_cross_project_plan(db, plan: list[dict], *,
+                             target_layer: str = '',
+                             allow_empty_layer: bool | None = None) -> dict:
+    """跨项目导入单事务原子写回：委托仓库接口执行，仅写活动层、保护人工译文。"""
+    tgt_layer = target_layer or translation_targets.from_db(db).layer
+    return db.apply_cross_project_import_batch(
+        plan, target_layer=tgt_layer, allow_empty_layer=allow_empty_layer,
+    )
 
 
 # ---- 应用（确认） ----

@@ -41,6 +41,13 @@ async function throwResponseError(resp: Response): Promise<never> {
   let data: unknown = null
   try { data = await resp.json() } catch { /* 非 JSON 错误体 */ }
   const error = toApiError(resp.status, resp.statusText, data)
+  if (error.code === 'PROMPT_CONFIRM_REQUIRED') {
+    try {
+      const question = JSON.parse(error.detail)
+      window.dispatchEvent(new CustomEvent('rt-prompt-confirm', { detail: question }))
+      error.detail = ''
+    } catch { /* 无法识别时保留原始错误提示 */ }
+  }
   const id = resp.headers?.get('X-Error-ID')
   if (id) error.message += '（错误编号 ' + id + '）'
   throw error
@@ -140,6 +147,7 @@ export function errorText(e: unknown): string {
 
 /** 统一错误提示：10000ms + closable + 复制按钮（全项目规范，不再逐页写 duration） */
 export function toastError(message: MessageApi, e: unknown): void {
+  if (e instanceof ApiError && e.code === 'PROMPT_CONFIRM_REQUIRED' && !e.detail) return
   const text = errorText(e)
   message.error(() => h('div', {
     style: 'display: flex; align-items: flex-start; gap: 8px; max-width: 560px',

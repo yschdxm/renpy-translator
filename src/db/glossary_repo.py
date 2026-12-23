@@ -181,10 +181,12 @@ class GlossaryRepo:
         # 静态 UI 术语 + 翻译 UI 字符串时提取的术语（term_type=ui）
         lines.append("")
         lines.append("【UI/菜单文字】")
-        for en, cn in self.UI_GLOSSARY.items():
+        from services.translation_targets import ui_reference
+        static = ui_reference(self)
+        for en, cn in static.items():
             lines.append(f"  {en} → {cn}")
         for r in db_rows:
-            if r["term_type"] == "ui" and r["en_term"] not in self.UI_GLOSSARY:
+            if r["term_type"] == "ui" and r["en_term"] not in static:
                 lines.append(f"  {r['en_term']} → {r['cn_term']}")
 
         # 数据库中的游戏术语

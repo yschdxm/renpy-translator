@@ -205,8 +205,6 @@ async def fire(state, task: dict) -> dict:
     返回 {job_id?, error?}；错误写入 task.last_status（不抛——调度循环
     不应因单个任务失败而中断）。
     """
-    from .errors import ApiError
-
     rt = state.project_runtime(task['project'])
     if rt is None:
         state.app_db.update_scheduled_task(
@@ -214,6 +212,24 @@ async def fire(state, task: dict) -> dict:
             last_fired_at=datetime.now().isoformat(timespec='seconds'))
         return {'error': 'project-missing'}
 
+    from llm_client import bind_request_context
+    from prompt_store import request_snapshot
+    try:
+        context = await rt.db_call(request_snapshot, rt.db) if rt.translator is not None else {}
+    except BaseException as exc:
+        rt.close()
+        if not isinstance(exc, Exception):
+            raise
+        state.app_db.update_scheduled_task(
+            task['id'], last_status='无法读取目标项目提示词配置',
+            last_fired_at=datetime.now().isoformat(timespec='seconds'))
+        return {'error': 'prompt-snapshot-failed'}
+    with bind_request_context(extra=context):
+        return await _dispatch(state, task, rt)
+
+
+async def _dispatch(state, task: dict, rt: ProjectRuntime) -> dict:
+    from .errors import ApiError
     kind = task['kind']
     params = task.get('params') or {}
     # 只等待用户已启动的扫描。没有在途扫描时沿用已提交的数据，禁止定时任务触发新扫描。

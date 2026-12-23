@@ -52,7 +52,7 @@ const COLUMN_OPTIONS: Record<ExportType, Array<{ label: string; value: string }>
     { label: '变量名', value: 'variable' }, { label: '台词数', value: 'lines' },
   ],
   glossary: [
-    { label: '英文术语', value: 'en' }, { label: '中文术语', value: 'cn' },
+    { label: '原术语', value: 'en' }, { label: '译术语', value: 'cn' },
     { label: '类型', value: 'type' }, { label: '来源', value: 'source' },
   ],
 }

@@ -73,7 +73,8 @@ def build_font_config(game_root: Path, db) -> dict:
     ids = {d['id'] for d in detected}
     replacements = {k: v for k, v in _load_replacements(db).items()
                     if k in ids}
-    return {'detected': detected, 'software': software, 'default': default,
+    from services.translation_targets import target_info
+    return {'target': target_info(db), 'detected': detected, 'software': software, 'default': default,
             'replacements': replacements}
 
 
