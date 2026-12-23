@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr, uiLocale } from '../i18n'
 /** 任务中心抽屉：等待确认 / 进行中 / 按天历史 + 行操作
  *  数据：活跃任务走现有 SSE（jobs store），历史 GET /api/jobs?limit=50
  *  （仅打开抽屉/终态/手动刷新时拉取，不轮询）。 */
@@ -37,7 +38,7 @@ const rows = computed<Row[]>(() => {
   const liveIds = new Set(live.map((j) => j.id))
   const hist: Row[] = jobsStore.history.filter((h) => !liveIds.has(h.id))
   const uploads: Row[] = uploadsStore.backgroundTasks.map((t) => ({
-    id: 'up:' + t.id, kind: 'upload', label: `${t.label}（上传中）`,
+    id: 'up:' + t.id, kind: 'upload', label: `${t.label}${tr('（上传中）')}`,
     status: 'running', progress: t.pct, stage: 'zip 传输', payload: null,
     error: null,
   }))
@@ -80,7 +81,7 @@ function timeOf(iso?: string): string {
   if (!iso) return ''
   const t = Date.parse(iso)
   if (!Number.isFinite(t)) return ''
-  return new Date(t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  return new Date(t).toLocaleTimeString(uiLocale.value, { hour: '2-digit', minute: '2-digit' })
 }
 
 async function refresh() {
@@ -130,7 +131,7 @@ async function reissue(r: Row) {
       message.info(data?.message || '没有需要处理的内容')
     } else {
       jobsStore.track(data.job_id, undefined, true)
-      toastOk(message, '已重新发起任务')
+      toastOk(message, tr('已重新发起任务'))
       emit('update:show', false)
     }
     await refresh()
@@ -143,39 +144,39 @@ async function reissue(r: Row) {
 <template>
   <n-drawer :mask-closable="false" :show="props.show" :width="460" placement="right"
             @update:show="(v: boolean) => emit('update:show', v)">
-    <n-drawer-content title="任务中心" closable>
+    <n-drawer-content :title="tr('任务中心')" closable>
       <div class="drawer-top">
-        <n-text depth="3" class="rt-fs12">关闭进度框不会停止任务，历史记录在刷新后仍然保留</n-text>
+        <n-text depth="3" class="rt-fs12">{{ tr('关闭进度框不会停止任务，历史记录在刷新后仍然保留') }}</n-text>
         <n-button size="tiny" quaternary :loading="loading" :render-icon="renderIcon(RefreshOutline)"
-                  title="刷新" @click="refresh" />
+                  :title="tr('刷新')" @click="refresh" />
       </div>
 
       <!-- 等待你确认 -->
       <template v-if="waiting.length">
-        <div class="section-title">等待你确认（{{ waiting.length }}）</div>
+        <div class="section-title">{{ tr('等待你确认（') }}{{ waiting.length }}）</div>
         <div v-for="r in waiting" :key="r.id" class="task-row task-row--waiting">
           <n-tag size="tiny" type="warning">
             <template #icon><n-icon><warning-outline /></n-icon></template>
           </n-tag>
           <div class="task-label">
-            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || r.label || '任务' }}</span>
+            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || '任务') }}</span>
             <span v-if="timeOf(r.created_at)" class="task-label__meta">{{ timeOf(r.created_at) }}</span>
           </div>
           <n-button size="tiny" type="primary" @click="openDetail(r)">
-            打开确认<n-icon style="margin-left: 4px"><arrow-forward-outline /></n-icon>
+            {{ tr('打开确认') }}<n-icon style="margin-left: 4px"><arrow-forward-outline /></n-icon>
           </n-button>
         </div>
       </template>
 
       <!-- 进行中 -->
       <template v-if="running.length">
-        <div class="section-title">进行中（{{ running.length }}）</div>
+        <div class="section-title">{{ tr('进行中（') }}{{ running.length }}）</div>
         <div v-for="r in running" :key="r.id" class="task-row">
           <n-spin size="small" />
           <div class="task-label">
-            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || r.label || '任务' }}</span>
+            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || '任务') }}</span>
             <span class="task-label__meta">
-              {{ activeProgress(r.progress ?? 0) }}<template v-if="r.stage"> · {{ r.stage }}</template>
+              {{ activeProgress(r.progress ?? 0) }}<template v-if="r.stage"> · {{ tr(r.stage) }}</template>
             </span>
             <progress-line :value="r.progress ?? 0" :show-text="false" :processing="true" />
             <live-activity-line
@@ -183,7 +184,7 @@ async function reissue(r: Row) {
               :active="r.status === 'running' && !r.aborting"
             />
           </div>
-          <n-button size="tiny" quaternary @click="openDetail(r)">详情</n-button>
+          <n-button size="tiny" quaternary @click="openDetail(r)">{{ tr('详情') }}</n-button>
         </div>
       </template>
 
@@ -191,12 +192,12 @@ async function reissue(r: Row) {
       <template v-for="group in ['today', 'yesterday', 'earlier']" :key="group">
         <template v-if="historyGroups[group].length">
           <div class="section-title">
-            {{ group === 'today' ? '今天' : group === 'yesterday' ? '昨天' : '更早' }}
+            {{ group === 'today' ? tr('今天') : group === 'yesterday' ? tr('昨天') : tr('更早') }}
           </div>
           <div v-for="r in historyGroups[group]" :key="r.id" class="task-row">
             <n-tag size="tiny" :type="statusTag(r.status)">{{ statusText(r.status) }}</n-tag>
             <div class="task-label">
-              <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || r.label || '任务' }}</span>
+              <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || '任务') }}</span>
               <span v-if="timeOf(r.created_at) || formatJobSummary(r.result)" class="task-label__meta">
                 <template v-if="timeOf(r.created_at)">{{ timeOf(r.created_at) }}</template>
                 <template v-if="timeOf(r.created_at) && formatJobSummary(r.result)"> · </template>
@@ -204,20 +205,20 @@ async function reissue(r: Row) {
               </span>
             </div>
             <div class="task-actions">
-              <n-button size="tiny" quaternary @click="openDetail(r)">详情</n-button>
+              <n-button size="tiny" quaternary @click="openDetail(r)">{{ tr('详情') }}</n-button>
               <n-button v-if="jobKindMeta(r.kind || '').route" size="tiny" quaternary
-                        @click="openPage(r)">页面</n-button>
+                        @click="openPage(r)">{{ tr('页面') }}</n-button>
               <n-button v-if="r.status === 'failed' && r.error" size="tiny" quaternary
-                        @click="copyError(r)">复制</n-button>
+                        @click="copyError(r)">{{ tr('复制') }}</n-button>
               <n-button v-if="jobReissue(r.kind || '', api.post, r)"
-                        size="tiny" quaternary @click="reissue(r)">重试未完成条目</n-button>
-              <n-text v-else-if="(r.status === 'failed' || r.status === 'interrupted') && needsNewSelection(r.kind)" depth="3">请在原页面重新选择范围</n-text>
+                        size="tiny" quaternary @click="reissue(r)">{{ tr('重试未完成条目') }}</n-button>
+              <n-text v-else-if="(r.status === 'failed' || r.status === 'interrupted') && needsNewSelection(r.kind)" depth="3">{{ tr('请在原页面重新选择范围') }}</n-text>
             </div>
           </div>
         </template>
       </template>
 
-      <n-empty v-if="!rows.length && !loading" description="还没有任务记录" size="small"
+      <n-empty v-if="!rows.length && !loading" :description="tr('还没有任务记录')" size="small"
                style="margin-top: 48px" />
       <n-spin v-if="loading" style="width: 100%; text-align: center; margin-top: 24px" />
     </n-drawer-content>

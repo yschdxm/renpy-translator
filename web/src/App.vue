@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { NConfigProvider, NGlobalStyle, NMessageProvider, NDialogProvider, zhCN, dateZhCN } from 'naive-ui'
+import { NConfigProvider, NGlobalStyle, NMessageProvider, NDialogProvider } from 'naive-ui'
+import { componentLocale, dateLocale, isRTL } from './i18n/naive'
 import AppInner from './AppInner.vue'
 import { useThemeStore } from './theme/theme'
 
@@ -10,7 +11,7 @@ const theme = useThemeStore()
 
 <template>
   <n-config-provider :theme="theme.naiveTheme" :theme-overrides="theme.themeOverrides"
-                     :locale="zhCN" :date-locale="dateZhCN">
+                     :locale="componentLocale" :date-locale="dateLocale" :rtl="isRTL">
     <n-global-style />
     <n-message-provider>
       <n-dialog-provider>

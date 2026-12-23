@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 项目概览：现在到哪了、下一步做什么、最近发生了什么 */
 import { computed, onMounted, onUnmounted, onDeactivated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -192,7 +193,7 @@ function dismissChecklist() {
   if (!session.currentProject) return
   setChecklistDismissed(session.currentProject, true)
   checklistDismissed.value = true
-  toastOk(message, '已收起新手引导（可从右上角「帮助与关于」重新打开）')
+  toastOk(message, tr('已收起新手引导（可从右上角「帮助与关于」重新打开）'))
 }
 
 async function revealPackages() {
@@ -211,20 +212,20 @@ function jobAge(iso?: string) {
   const t = Date.parse(iso)
   if (!Number.isFinite(t)) return ''
   const min = Math.floor((Date.now() - t) / 60000)
-  if (min < 1) return '刚刚'
-  if (min < 60) return `${min} 分钟前`
+  if (min < 1) return tr('刚刚')
+  if (min < 60) return `${min}${tr(' 分钟前')}`
   const h = Math.floor(min / 60)
-  if (h < 24) return `${h} 小时前`
-  return `${Math.floor(h / 24)} 天前`
+  if (h < 24) return `${h}${tr(' 小时前')}`
+  return `${Math.floor(h / 24)}${tr(' 天前')}`
 }
 
 // ---- 统计行 ----
 const progressRows = computed(() => {
   const s = session.stats
   return [
-    { label: '人名与角色', st: s.names },
-    { label: 'UI 字符串', st: s.ui },
-    { label: '对话', st: s.dialogue },
+    { get label() { return tr('人名与角色') }, st: s.names },
+    { get label() { return tr('UI 字符串') }, st: s.ui },
+    { get label() { return tr('对话') }, st: s.dialogue },
   ].filter((r) => !!r.st?.total)
 })
 </script>
@@ -235,21 +236,21 @@ const progressRows = computed(() => {
       <page-header :title="session.currentProject || '项目概览'">
         <template #actions>
           <n-button size="small" :loading="sideLoading" :render-icon="renderIcon(RefreshOutline)"
-                    title="刷新" @click="reload" />
+                    :title="tr('刷新')" @click="reload" />
         </template>
       </page-header>
     </template>
 
-    <n-empty v-if="!session.currentProject" description="未打开项目">
+    <n-empty v-if="!session.currentProject" :description="tr('未打开项目')">
       <template #extra>
-        <n-button type="primary" @click="router.push('/projects')">前往项目库</n-button>
+        <n-button type="primary" @click="router.push('/projects')">{{ tr('前往项目库') }}</n-button>
       </template>
     </n-empty>
 
     <div v-else class="overview-grid">
       <div class="overview-col">
         <!-- 下一步 -->
-        <n-card size="small" :title="`下一步：${stepMeta.title}`">
+        <n-card size="small" :title="`${tr('下一步：')}${stepMeta.title}`">
           <div class="next-step">
             <n-text depth="2" class="rt-fs13">{{ stepMeta.desc }}</n-text>
             <n-button type="primary" size="small" @click="runStepAction">
@@ -260,47 +261,47 @@ const progressRows = computed(() => {
 
         <n-card size="small">
           <n-space align="center" justify="space-between">
-            <span>原文 {{ language?.source || '未确定' }}（{{ language?.mode === 'locked' ? '手动指定' : language?.mode === 'und' ? '通用规则' : '自动识别' }}） · 写入层 {{ language?.layer || '未指定' }}</span>
-            <n-button size="small" @click="showLanguage = true">项目语言</n-button>
+            <span>{{ tr('原文') }} {{ language?.source || '未确定' }}（{{ language?.mode === 'locked' ? tr('手动指定') : language?.mode === 'und' ? tr('通用规则') : tr('自动识别') }}{{ tr('） · 写入层') }} {{ language?.layer || '未指定' }}</span>
+            <n-button size="small" @click="showLanguage = true">{{ tr('项目语言') }}</n-button>
           </n-space>
         </n-card>
-        <n-modal v-model:show="showLanguage" preset="card" title="项目语言" style="width:min(960px,96vw)" :mask-closable="false">
+        <n-modal v-model:show="showLanguage" preset="card" :title="tr('项目语言')" style="width:min(960px,96vw)" :mask-closable="false">
           <project-language-panel @changed="loadSideData" />
         </n-modal>
 
-        <n-card size="small" title="翻译前检查">
+        <n-card size="small" :title="tr('翻译前检查')">
           <div class="checks">
-            <div><span>人名翻译</span><b>{{ Math.max(0, (session.stats.names?.total || 0) - (session.stats.names?.translated || 0)) }} 个待翻译</b>
-              <n-button size="small" text type="primary" @click="router.push('/names')">查看人名</n-button></div>
-            <div><span>人名关联</span><b>{{ namePreparing ? '扫描中…' : !nameScanned ? '未扫描' : nameStale ? '结果待更新' : occurrenceChecks + ' 条需要判断' }}</b>
-              <n-button size="small" text type="primary" @click="router.push('/names?review=check')">人名关联审查</n-button></div>
-            <div v-if="roleIssues && !nameStale"><span>角色与称呼</span><b>{{ roleIssues }} 组待处理</b>
-              <n-button size="small" text type="primary" @click="router.push('/names?review=roles')">查看策略</n-button></div>
-            <div v-if="historicalRisk && !nameStale"><span>历史误绑风险</span><b class="rt-warning">{{ historicalRisk }} 条需核对</b>
-              <n-button size="small" text type="primary" @click="router.push('/names?review=conflict')">核对风险</n-button></div>
-            <div v-else-if="conflicts && !nameStale"><span>人名冲突</span><b class="rt-warning">{{ conflicts }} 条存在冲突</b>
-              <n-button size="small" text type="primary" @click="router.push('/names?review=conflict')">查看冲突</n-button></div>
-            <div v-if="discoveryWords && !nameStale"><span>疑似新名</span><b>{{ discoveryWords }} 个词条</b>
-              <n-button size="small" text type="primary" @click="router.push('/names?review=discovery')">查看发现</n-button></div>
-            <div><span>内嵌文本</span><b>{{ scanning ? '正在本地扫描…' : (embeddedCounts.check || 0) + ' 条需要判断' }}</b>
-              <n-button size="small" text type="primary" @click="router.push(embeddedCounts.check ? '/strings?review=check' : '/strings?review=open')">查看候选</n-button></div>
-            <div><span>内嵌风险</span><b :class="embeddedCounts.risk ? 'rt-warning' : ''">{{ embeddedCounts.risk || 0 }} 条存在风险</b>
-              <n-button size="small" text type="primary" @click="router.push('/strings?review=risk')">查看风险</n-button></div>
-            <div v-if="embeddedCounts.selected"><span>待应用</span><b>{{ embeddedCounts.selected }} 条已选</b>
-              <n-button size="small" text type="primary" @click="router.push('/strings?review=selected')">核对清单</n-button></div>
+            <div><span>{{ tr('人名翻译') }}</span><b>{{ Math.max(0, (session.stats.names?.total || 0) - (session.stats.names?.translated || 0)) }} {{ tr('个待翻译') }}</b>
+              <n-button size="small" text type="primary" @click="router.push('/names')">{{ tr('查看人名') }}</n-button></div>
+            <div><span>{{ tr('人名关联') }}</span><b>{{ namePreparing ? tr('扫描中…') : !nameScanned ? tr('未扫描') : nameStale ? tr('结果待更新') : occurrenceChecks + tr(' 条需要判断') }}</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=check')">{{ tr('人名关联审查') }}</n-button></div>
+            <div v-if="roleIssues && !nameStale"><span>{{ tr('角色与称呼') }}</span><b>{{ roleIssues }} {{ tr('组待处理') }}</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=roles')">{{ tr('查看策略') }}</n-button></div>
+            <div v-if="historicalRisk && !nameStale"><span>{{ tr('历史误绑风险') }}</span><b class="rt-warning">{{ historicalRisk }} {{ tr('条需核对') }}</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=conflict')">{{ tr('核对风险') }}</n-button></div>
+            <div v-else-if="conflicts && !nameStale"><span>{{ tr('人名冲突') }}</span><b class="rt-warning">{{ conflicts }} {{ tr('条存在冲突') }}</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=conflict')">{{ tr('查看冲突') }}</n-button></div>
+            <div v-if="discoveryWords && !nameStale"><span>{{ tr('疑似新名') }}</span><b>{{ discoveryWords }} {{ tr('个词条') }}</b>
+              <n-button size="small" text type="primary" @click="router.push('/names?review=discovery')">{{ tr('查看发现') }}</n-button></div>
+            <div><span>{{ tr('内嵌文本') }}</span><b>{{ scanning ? tr('正在本地扫描…') : (embeddedCounts.check || 0) + tr(' 条需要判断') }}</b>
+              <n-button size="small" text type="primary" @click="router.push(embeddedCounts.check ? '/strings?review=check' : '/strings?review=open')">{{ tr('查看候选') }}</n-button></div>
+            <div><span>{{ tr('内嵌风险') }}</span><b :class="embeddedCounts.risk ? 'rt-warning' : ''">{{ embeddedCounts.risk || 0 }} {{ tr('条存在风险') }}</b>
+              <n-button size="small" text type="primary" @click="router.push('/strings?review=risk')">{{ tr('查看风险') }}</n-button></div>
+            <div v-if="embeddedCounts.selected"><span>{{ tr('待应用') }}</span><b>{{ embeddedCounts.selected }} {{ tr('条已选') }}</b>
+              <n-button size="small" text type="primary" @click="router.push('/strings?review=selected')">{{ tr('核对清单') }}</n-button></div>
           </div>
         </n-card>
         <!-- 新手检查单（全部完成或手动收起后隐藏） -->
         <setup-checklist
           v-if="!checklistDismissed && checklistItems.some((i) => !i.done)"
           :items="checklistItems" :current-key="checklistCurrent"
-          :current-cta="checklistCurrent === 'export' ? '去导出' : '去完成'"
+          :current-cta="checklistCurrent === 'export' ? tr('去导出') : tr('去完成')"
           @action="onChecklistAction" @dismiss="dismissChecklist"
         />
 
         <!-- 进度 -->
-        <n-card size="small" title="进度">
-          <n-empty v-if="!progressRows.length" description="还没有可翻译的内容" size="small" />
+        <n-card size="small" :title="tr('进度')">
+          <n-empty v-if="!progressRows.length" :description="tr('还没有可翻译的内容')" size="small" />
           <div v-else class="progress-list">
             <div v-for="r in progressRows" :key="r.label" class="progress-row">
               <span class="progress-row__label">{{ r.label }}</span>
@@ -314,40 +315,39 @@ const progressRows = computed(() => {
 
       <div class="overview-col">
         <!-- 最近任务 -->
-        <n-card size="small" title="最近任务">
-          <n-empty v-if="!recentJobs.length" description="还没有任务记录" size="small" />
+        <n-card size="small" :title="tr('最近任务')">
+          <n-empty v-if="!recentJobs.length" :description="tr('还没有任务记录')" size="small" />
           <div v-else class="job-list">
             <div v-for="j in recentJobs" :key="j.id" class="job-row">
               <n-tag size="tiny"
                      :type="j.status === 'failed' ? 'error'
                        : j.status === 'running' ? 'info' : 'success'">
-                {{ j.status === 'failed' ? '失败' : j.status === 'running' ? '进行中' : '完成' }}
+                {{ j.status === 'failed' ? tr('失败') : j.status === 'running' ? tr('进行中') : tr('完成') }}
               </n-tag>
               <n-text class="job-row__label rt-truncate">{{ j.label || j.kind }}</n-text>
               <n-text depth="3" class="rt-fs12 rt-nowrap">{{ jobAge(j.created_at) }}</n-text>
-              <n-button size="tiny" quaternary @click="openJob(j)">详情</n-button>
+              <n-button size="tiny" quaternary @click="openJob(j)">{{ tr('详情') }}</n-button>
             </div>
           </div>
         </n-card>
 
         <!-- 项目操作 -->
-        <n-card size="small" title="项目操作">
+        <n-card size="small" :title="tr('项目操作')">
           <n-text depth="3" class="rt-fs12" style="display: block; margin-bottom: 8px">
-            使用的 SDK：{{ sdkVersion || '未记录' }}{{ sdkExact === false ? ' · 与游戏引擎版本不一致' : '' }}
+            {{ tr('使用的 SDK：') }}{{ sdkVersion || '未记录' }}{{ sdkExact === false ? tr(' · 与游戏引擎版本不一致') : '' }}
           </n-text>
           <n-text v-if="session.projectUpdateNeeded" type="warning" class="rt-fs12"
                   style="display: block; margin-bottom: 10px">
-            此项目可能使用旧资源布局。没有原游戏也可继续翻译，建议先导出并试运行。
-            若游戏无法启动或缺少资源，可用同版本原游戏修复。
+            {{ tr('此项目可能使用旧资源布局。没有原游戏也可继续翻译，建议先导出并试运行。 若游戏无法启动或缺少资源，可用同版本原游戏修复。') }}
           </n-text>
           <n-space>
-            <n-button size="small" @click="router.push('/export')">导出游戏</n-button>
-            <n-button size="small" @click="router.push('/projects')">更新版本 / 管理</n-button>
-            <n-button size="small" @click="goRepair">修复项目</n-button>
+            <n-button size="small" @click="router.push('/export')">{{ tr('导出游戏') }}</n-button>
+            <n-button size="small" @click="router.push('/projects')">{{ tr('更新版本 / 管理') }}</n-button>
+            <n-button size="small" @click="goRepair">{{ tr('修复项目') }}</n-button>
             <n-button v-if="packageCount" size="small" @click="revealPackages">
-              打开导出目录（{{ packageCount }} 个包）
+              {{ tr('打开导出目录（') }}{{ packageCount }} {{ tr('个包）') }}
             </n-button>
-            <n-button size="small" @click="reportVisible = true">更新报告</n-button>
+            <n-button size="small" @click="reportVisible = true">{{ tr('更新报告') }}</n-button>
           </n-space>
         </n-card>
       </div>

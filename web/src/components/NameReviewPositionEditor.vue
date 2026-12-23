@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, ref } from 'vue'
 import { NAlert, NButton, NCheckbox, NInput, NSelect } from 'naive-ui'
 import NameHighlight from './NameHighlight.vue'
@@ -241,7 +242,7 @@ function matchLabel(text: string, match: TextOccurrence) {
   const before = chars.slice(Math.max(0, match.start - 10), match.start).join('')
   const fragment = chars.slice(match.start, match.end).join('')
   const after = chars.slice(match.end, match.end + 10).join('')
-  return `第 ${match.n} 处 · ${before}【${fragment}】${after}`
+  return `${tr('第 ')}${match.n}${tr(' 处 · ')}${before}【${fragment}】${after}`
 }
 
 function save(partialSave: boolean) {
@@ -251,9 +252,9 @@ function save(partialSave: boolean) {
 </script>
 
 <template>
-  <section class="position-editor" aria-label="按位置审查人名">
+  <section class="position-editor" :aria-label="tr('按位置审查人名')">
     <div class="position-text">
-      <div class="caption">原文</div>
+      <div class="caption">{{ tr('原文') }}</div>
       <p ref="originalText" dir="auto"><NameHighlight
         :text="original"
         :spans="editorHighlights.source"
@@ -265,7 +266,7 @@ function save(partialSave: boolean) {
         @hover="hoveredKeys = $event"
       /></p>
       <template v-if="raw">
-        <div class="caption">保存的译文</div>
+        <div class="caption">{{ tr('保存的译文') }}</div>
         <p ref="targetText" dir="auto"><NameHighlight
           :text="raw"
           :spans="editorHighlights.target"
@@ -279,50 +280,50 @@ function save(partialSave: boolean) {
       </template>
     </div>
     <div class="position-toolbar">
-      <span role="status">已处理 {{ positions.length - remaining }} / {{ positions.length }} 处</span>
-      <n-button size="small" dashed :disabled="disabled" @click="adding = !adding">手动补位置</n-button>
+      <span role="status">{{ tr('已处理') }} {{ positions.length - remaining }} / {{ positions.length }} {{ tr('处') }}</span>
+      <n-button size="small" dashed :disabled="disabled" @click="adding = !adding">{{ tr('手动补位置') }}</n-button>
     </div>
     <div v-if="adding" class="position-card">
-      <n-button size="small" :disabled="disabled" @mousedown.prevent @click="pickSource">添加原文选区</n-button>
+      <n-button size="small" :disabled="disabled" @mousedown.prevent @click="pickSource">{{ tr('添加原文选区') }}</n-button>
       <label>
-        <span>查找原文片段</span>
+        <span>{{ tr('查找原文片段') }}</span>
         <n-input :value="sourceQuery" :disabled="disabled" @update:value="changeSourceQuery" />
       </label>
       <label v-if="sourceMatches.length">
-        <span>原文位置</span>
+        <span>{{ tr('原文位置') }}</span>
         <select v-model="sourceNumber" :disabled="disabled">
-          <option :value="null" disabled>请选择具体位置</option>
+          <option :value="null" disabled>{{ tr('请选择具体位置') }}</option>
           <option v-for="match in sourceMatches" :key="match.n" :value="match.n">{{ matchLabel(original, match) }}</option>
         </select>
       </label>
-      <div v-else-if="sourceQuery" role="status">原文中没有完全相同的片段。</div>
+      <div v-else-if="sourceQuery" role="status">{{ tr('原文中没有完全相同的片段。') }}</div>
       <n-alert v-if="addError" type="warning">{{ addError }}</n-alert>
-      <n-button size="small" :disabled="disabled || !sourceMatch" @click="sourceMatch && addPosition(sourceMatch)">添加所选位置</n-button>
+      <n-button size="small" :disabled="disabled || !sourceMatch" @click="sourceMatch && addPosition(sourceMatch)">{{ tr('添加所选位置') }}</n-button>
     </div>
-    <ul v-if="positions.length" class="positions" aria-label="人名位置">
+    <ul v-if="positions.length" class="positions" :aria-label="tr('人名位置')">
       <li v-for="p in positions" :key="p.occurrence_id">
         <button type="button" :disabled="disabled" :aria-pressed="activeId === p.occurrence_id" @click="choose(p)">
-          <strong>{{ p.source }} · 第 {{ p.source_n }} 处</strong>
+          <strong>{{ p.source }} {{ tr('· 第') }} {{ p.source_n }} {{ tr('处') }}</strong>
           <span>{{ decisions[p.decision] }}<template v-if="needsRole(p.decision) && p.id && displayName(p.id)"> · {{ displayName(p.id) }}</template></span>
-          <span v-if="p.decision === 'bind' && p.target">译文「{{ p.target }}」第 {{ p.target_n }} 处</span>
+          <span v-if="p.decision === 'bind' && p.target">{{ tr('译文「') }}{{ p.target }}{{ tr('」第') }} {{ p.target_n }} {{ tr('处') }}</span>
         </button>
       </li>
     </ul>
     <div v-if="active" :key="active.occurrence_id" class="position-card">
       <div class="position-toolbar">
-        <strong>{{ active.source }} · 第 {{ active.source_n }} 处</strong>
+        <strong>{{ active.source }} {{ tr('· 第') }} {{ active.source_n }} {{ tr('处') }}</strong>
         <n-button v-if="addedIds.has(active.occurrence_id)" size="small" :disabled="disabled"
-          @click="removeAdded(active)">移除新增位置</n-button>
+          @click="removeAdded(active)">{{ tr('移除新增位置') }}</n-button>
         <n-button v-else size="small" :disabled="disabled || active.decision === 'pending'"
-          @click="setDecision(active, 'pending')">重置此处为待判断</n-button>
+          @click="setDecision(active, 'pending')">{{ tr('重置此处为待判断') }}</n-button>
       </div>
       <span>
         {{ origins[active.origin] }}
-        <template v-if="active.evidence && active.evidence !== active.origin">（依据{{ origins[active.evidence] }}）</template>
+        <template v-if="active.evidence && active.evidence !== active.origin">{{ tr('（依据') }}{{ origins[active.evidence] }}）</template>
         <template v-if="active.reason"> · {{ active.reason }}</template>
       </span>
       <label>
-        <span>处理方式</span>
+        <span>{{ tr('处理方式') }}</span>
         <select :value="active.decision" :disabled="disabled"
           @change="setDecision(active, ($event.target as HTMLSelectElement).value as PositionDecision)">
           <option v-for="(label, decision) in decisions" :key="decision" :value="decision"
@@ -331,29 +332,29 @@ function save(partialSave: boolean) {
       </label>
       <template v-if="needsRole(active.decision)">
         <n-select :value="active.id || null" :options="roleOptions" :disabled="disabled" filterable clearable
-          placeholder="选择对应角色" :input-props="{ 'aria-label': '对应角色' }" @update:value="id => active && setRole(active, id)" />
-        <n-checkbox v-if="active.candidates.length" v-model:checked="showAllRoles" :disabled="disabled">显示全部角色</n-checkbox>
+          :placeholder="tr('选择对应角色')" :input-props="{ 'aria-label': tr('对应角色') }" @update:value="id => active && setRole(active, id)" />
+        <n-checkbox v-if="active.candidates.length" v-model:checked="showAllRoles" :disabled="disabled">{{ tr('显示全部角色') }}</n-checkbox>
         <template v-if="raw && (active.decision === 'bind' || active.decision === 'pronoun')">
-          <n-button size="small" :disabled="disabled" @mousedown.prevent @click="pickTarget(active)">使用译文选区</n-button>
+          <n-button size="small" :disabled="disabled" @mousedown.prevent @click="pickTarget(active)">{{ tr('使用译文选区') }}</n-button>
           <label>
-            <span>{{ active.decision === 'pronoun' ? '代词片段（可选，不随角色改名）' : '译文片段' }}</span>
+            <span>{{ active.decision === 'pronoun' ? tr('代词片段（可选，不随角色改名）') : tr('译文片段') }}</span>
             <n-input :value="targetQuery" :disabled="disabled" @update:value="value => active && updateTarget(active, value)" />
           </label>
           <label v-if="targetMatches.length">
-            <span>译文位置</span>
+            <span>{{ tr('译文位置') }}</span>
             <select :value="active.target ? active.target_n : ''" :disabled="disabled"
               @change="setTarget(active, Number(($event.target as HTMLSelectElement).value) || null)">
-              <option value="">请选择具体位置</option>
+              <option value="">{{ tr('请选择具体位置') }}</option>
               <option v-for="match in targetMatches" :key="match.n" :value="match.n">{{ matchLabel(raw, match) }}</option>
             </select>
           </label>
-          <div v-else-if="targetQuery" role="status">译文中没有完全相同的片段。</div>
+          <div v-else-if="targetQuery" role="status">{{ tr('译文中没有完全相同的片段。') }}</div>
           <n-alert v-if="targetSelectionError" type="warning">{{ targetSelectionError }}</n-alert>
         </template>
       </template>
     </div>
     <div v-if="positions.length" class="position-text">
-      <div class="caption">原文关联预览</div>
+      <div class="caption">{{ tr('原文关联预览') }}</div>
       <p dir="auto"><NameHighlight
         v-if="previewHighlights.sourceText !== null"
         :text="previewHighlights.sourceText"
@@ -364,9 +365,9 @@ function save(partialSave: boolean) {
         interactive
         @select="selectByHighlight"
         @hover="hoveredKeys = $event"
-      /><template v-else>原文片段重叠</template></p>
+      /><template v-else>{{ tr('原文片段重叠') }}</template></p>
       <template v-if="raw">
-        <div class="caption">译文关联预览</div>
+        <div class="caption">{{ tr('译文关联预览') }}</div>
         <p dir="auto"><NameHighlight
           v-if="previewHighlights.targetText !== null"
           :text="previewHighlights.targetText"
@@ -377,21 +378,21 @@ function save(partialSave: boolean) {
           interactive
           @select="selectByHighlight"
           @hover="hoveredKeys = $event"
-        /><template v-else>译文片段重叠</template></p>
+        /><template v-else>{{ tr('译文片段重叠') }}</template></p>
       </template>
     </div>
     <n-alert v-if="preview.error" type="warning">{{ preview.error }}</n-alert>
     <n-alert v-if="active && needsOverride(active)" type="warning">
-      <div>{{ active.occurrence_id.startsWith('manual:') ? '此处位于规则识别范围之外。'
-        : active.excluded ? '此处已被规则排除。' : '所选角色在此处的候选范围之外。' }}</div>
+      <div>{{ active.occurrence_id.startsWith('manual:') ? tr('此处位于规则识别范围之外。')
+        : active.excluded ? tr('此处已被规则排除。') : tr('所选角色在此处的候选范围之外。') }}</div>
       <n-checkbox :checked="!!active.override" :disabled="disabled || !!preview.error"
-        @update:checked="checked => { if (active) { active.override = checked; markEdited(active) } }">已核对预览，确认覆盖此处判断</n-checkbox>
+        @update:checked="checked => { if (active) { active.override = checked; markEdited(active) } }">{{ tr('已核对预览，确认覆盖此处判断') }}</n-checkbox>
     </n-alert>
-    <div v-else-if="preview.unconfirmedOverride" role="status">还有位置需要确认覆盖。</div>
+    <div v-else-if="preview.unconfirmedOverride" role="status">{{ tr('还有位置需要确认覆盖。') }}</div>
     <div class="position-actions">
-      <n-button :disabled="saving" @click="emit('cancel')">取消</n-button>
-      <n-button :disabled="!canSave" :loading="saving" @click="save(true)">保存进度</n-button>
-      <n-button type="primary" :disabled="!canSave || !!remaining" :loading="saving" @click="save(false)">确认本句</n-button>
+      <n-button :disabled="saving" @click="emit('cancel')">{{ tr('取消') }}</n-button>
+      <n-button :disabled="!canSave" :loading="saving" @click="save(true)">{{ tr('保存进度') }}</n-button>
+      <n-button type="primary" :disabled="!canSave || !!remaining" :loading="saving" @click="save(false)">{{ tr('确认本句') }}</n-button>
     </div>
   </section>
 </template>

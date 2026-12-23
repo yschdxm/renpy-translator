@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NModal, NSpace, NText, useMessage } from 'naive-ui'
@@ -36,7 +37,7 @@ async function answer(choice: 'continue' | 'builtin' | 'cancel' | 'edit') {
       const first = question.items[0]
       await router.push({ path: '/prompts', query: { template: first.id, scope: first.source } })
     } else if (choice !== 'cancel') {
-      message.success('已保存本项目的选择，请重新发起操作。')
+      message.success(tr('已保存本项目的选择，请重新发起操作。'))
     }
   } catch (error) {
     if (question === pending.value) pending.value = undefined
@@ -52,21 +53,21 @@ onUnmounted(() => window.removeEventListener('rt-prompt-confirm', open))
 </script>
 
 <template>
-  <n-modal :show="!!pending" preset="card" title="核对旧提示词" :closable="false"
+  <n-modal :show="!!pending" preset="card" :title="tr('核对旧提示词')" :closable="false"
            :mask-closable="false" :close-on-esc="!busy" style="width: min(540px, 94vw)"
            @esc="answer('cancel')">
     <n-space v-if="pending" vertical>
-      <div>「{{ pending.project }}」译成 <strong>{{ pending.target }}</strong>。以下模板缺少目标变量，沿用可能译成其他语言。</div>
+      <div>「{{ pending.project }}{{ tr('」译成') }} <strong>{{ pending.target }}</strong>{{ tr('。以下模板缺少目标变量，沿用可能译成其他语言。') }}</div>
       <div v-for="item in pending.items" :key="item.id">
-        <strong>{{ item.name }}</strong>（{{ item.source === 'project' ? '项目' : '全局' }}）
-        <div><n-text depth="3">不会注入{{ item.missing.map(k => k === 'target_language' ? '目标语言' : '语言规则').join('、') }}</n-text></div>
+        <strong>{{ item.name }}</strong>（{{ item.source === 'project' ? tr('项目') : tr('全局') }}）
+        <div><n-text depth="3">{{ tr('不会注入') }}{{ item.missing.map(k => k === 'target_language' ? tr('目标语言') : tr('语言规则')).join('、') }}</n-text></div>
       </div>
-      <div>本次尚未发送请求。改用内置会在此项目保存内置模板副本，旧项目模板可从历史恢复。</div>
+      <div>{{ tr('本次尚未发送请求。改用内置会在此项目保存内置模板副本，旧项目模板可从历史恢复。') }}</div>
       <n-space justify="end">
-        <n-button :disabled="busy" @click="answer('cancel')">取消</n-button>
-        <n-button :disabled="busy" @click="answer('edit')">去编辑</n-button>
-        <n-button :disabled="busy" @click="answer('continue')">确认沿用</n-button>
-        <n-button type="primary" :disabled="busy" @click="answer('builtin')">改用内置</n-button>
+        <n-button :disabled="busy" @click="answer('cancel')">{{ tr('取消') }}</n-button>
+        <n-button :disabled="busy" @click="answer('edit')">{{ tr('去编辑') }}</n-button>
+        <n-button :disabled="busy" @click="answer('continue')">{{ tr('确认沿用') }}</n-button>
+        <n-button type="primary" :disabled="busy" @click="answer('builtin')">{{ tr('改用内置') }}</n-button>
       </n-space>
     </n-space>
   </n-modal>

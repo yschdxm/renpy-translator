@@ -57,13 +57,37 @@ body {
 .rt-prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rt-nowrap { white-space: nowrap; }
 
-/* 表单/说明类页面的内容宽度上限（列表页满宽，不用这个） */
-.page-narrow { max-width: 960px; }
+/* 表单/说明类页面的内容宽度上限（列表页与宽编辑器满宽，不用这个） */
+.page-narrow {
+  max-inline-size: 960px;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+/* 表单/设置页卡片与分区统一垂直间距 */
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rt-space-4);
+  min-inline-size: 0;
+}
 /* 页面正文顶部的说明行 */
 .page-hint {
   display: block;
-  margin-bottom: var(--rt-space-3);
+  margin-block-end: var(--rt-space-3);
   font-size: var(--rt-fs-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+/* 表单项辅助说明与长路径/长文案安全换行 */
+.rt-field-hint {
+  display: block;
+  font-size: var(--rt-fs-xs);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rt-path-text {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* 模态框长列表统一约定：
@@ -89,4 +113,13 @@ body {
   overflow-wrap: anywhere;
 }
 
-.rt-filters { margin-bottom: var(--rt-space-3); }
+.rt-filters { margin-block-end: var(--rt-space-3); }
+
+/* 用户输入和代码保留自己的双向文本顺序。 */
+:root[dir="rtl"] :is(code, pre, .rt-mono, .rt-path-text, input[type="number"], input[type="date"]) {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+}
+:root[dir="rtl"] :is(input[type="text"], textarea) { unicode-bidi: plaintext; }
+:root[dir="rtl"] .sider-toggle svg { transform: scaleX(-1); }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 统一分页条：左侧总数、右侧页码 + 每页条数
  *
  * 受控组件（page 从 1 起）。服务端分页（TextsPage/GlossaryPage）与客户端
@@ -26,7 +27,7 @@ const emit = defineEmits<{
 
 <template>
   <div class="pager">
-    <span class="pager__total">共 {{ itemCount }} 条</span>
+    <span class="pager__total">{{ tr('共') }} {{ itemCount }} {{ tr('条') }}</span>
     <n-pagination
       :page="page" :item-count="itemCount" :page-size="pageSize"
       :page-slot="7" :show-size-picker="showSizePicker" :page-sizes="pageSizes"

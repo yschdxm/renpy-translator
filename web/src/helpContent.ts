@@ -6,6 +6,7 @@
  * 渲染用轻量 markdown→HTML（标题/列表/粗体/行内代码/表格/围栏代码）；
  * 截图引用（docs/screenshots/…）在应用内不显示，整行丢弃。
  */
+import { tr } from './i18n'
 import manual from '../../docs/使用说明.md?raw'
 
 interface Section {
@@ -45,7 +46,10 @@ const SECTIONS = splitSections(manual)
 export function pageHelp(num: string): { title: string; html: string } | null {
   const sec = SECTIONS.find((s) => s.num === num)
   if (!sec) return null
-  return { title: sec.title, html: renderMd(sec.body) }
+  // 先翻译受信任的手册文字，保留代码和 Markdown 结构，再统一转义。
+  const body = sec.body.split('\n').map(line => line.split(/(\x60[^\x60]+\x60|[|*#]+|(?:^|\s)- )/)
+    .map(piece => piece.startsWith('\x60') ? piece : tr(piece)).join('')).join('\n')
+  return { title: tr(sec.title), html: renderMd(body) }
 }
 
 // ---- 轻量 markdown 渲染（仅说明书用到的语法）----

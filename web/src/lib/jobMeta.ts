@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /** 任务 kind 的展示与导航元数据（任务中心 / 错误块 / 状态栏共用）
  *
  * 精确表优先，其次前缀规则；未知 kind 原样显示、不给「打开页面」
@@ -10,35 +11,35 @@ export interface KindMeta {
 }
 
 const EXACT: Record<string, KindMeta> = {
-  'project.create': { label: '创建项目', route: '/projects' },
-  'project.import': { label: '导入项目', route: '/projects' },
-  'project.update': { label: '更新版本', route: '/projects' },
-  'project.delete': { label: '删除项目', route: '/projects' },
-  'project.export-zip': { label: '导出项目包', route: '/projects' },
-  'texts.translate-all.dialogue': { label: '对话翻译', route: '/dialogue' },
-  'texts.translate-all.ui': { label: 'UI 字符串翻译', route: '/strings' },
-  'texts.translate-page.dialogue': { label: '翻译本页（对话）', route: '/dialogue' },
-  'texts.translate-page.ui': { label: '翻译本页（字符串）', route: '/strings' },
-  'names.review': { label: '人名关联审查', route: '/names' },
-  'names.refresh-characters': { label: '刷新角色列表', route: '/names' },
-  'embedded.scan': { label: '内嵌提取审查', route: '/strings' },
-  'embedded.auto': { label: '扫描内嵌文本', route: '/strings' },
-  'ui.hints-rebuild': { label: '重建字符串上下文', route: '/strings' },
-  'export.game': { label: '导出游戏', route: '/export' },
-  'settings.sdk-download': { label: 'SDK 下载', route: '/settings' },
+  'project.create': { get label() { return tr('创建项目') }, route: '/projects' },
+  'project.import': { get label() { return tr('导入项目') }, route: '/projects' },
+  'project.update': { get label() { return tr('更新版本') }, route: '/projects' },
+  'project.delete': { get label() { return tr('删除项目') }, route: '/projects' },
+  'project.export-zip': { get label() { return tr('导出项目包') }, route: '/projects' },
+  'texts.translate-all.dialogue': { get label() { return tr('对话翻译') }, route: '/dialogue' },
+  'texts.translate-all.ui': { get label() { return tr('UI 字符串翻译') }, route: '/strings' },
+  'texts.translate-page.dialogue': { get label() { return tr('翻译本页（对话）') }, route: '/dialogue' },
+  'texts.translate-page.ui': { get label() { return tr('翻译本页（字符串）') }, route: '/strings' },
+  'names.review': { get label() { return tr('人名关联审查') }, route: '/names' },
+  'names.refresh-characters': { get label() { return tr('刷新角色列表') }, route: '/names' },
+  'embedded.scan': { get label() { return tr('内嵌提取审查') }, route: '/strings' },
+  'embedded.auto': { get label() { return tr('扫描内嵌文本') }, route: '/strings' },
+  'ui.hints-rebuild': { get label() { return tr('重建字符串上下文') }, route: '/strings' },
+  'export.game': { get label() { return tr('导出游戏') }, route: '/export' },
+  'settings.sdk-download': { get label() { return tr('SDK 下载') }, route: '/settings' },
 }
 
 /** 前缀规则（mode 藏在 kind 尾部的、实验图谱类） */
 function byPrefix(kind: string): KindMeta | undefined {
   if (kind.startsWith('names.translate-all.')) {
-    return { label: '人名翻译与分析', route: '/names' }
+    return { get label() { return tr('人名翻译与分析') }, route: '/names' }
   }
   if (kind.startsWith('texts.failed-retry.')) {
     const ct = kind.endsWith('.ui') ? 'ui' : 'dialogue'
-    return { label: '失败条目重试', route: ct === 'ui' ? '/strings' : '/dialogue' }
+    return { get label() { return tr('失败条目重试') }, route: ct === 'ui' ? '/strings' : '/dialogue' }
   }
-  if (kind.startsWith('graph.story')) return { label: '剧情分支图', route: '/story-graph' }
-  if (kind.startsWith('graph.relation')) return { label: '人物关系图谱', route: '/relations' }
+  if (kind.startsWith('graph.story')) return { get label() { return tr('剧情分支图') }, route: '/story-graph' }
+  if (kind.startsWith('graph.relation')) return { get label() { return tr('人物关系图谱') }, route: '/relations' }
   return undefined
 }
 
@@ -77,12 +78,12 @@ export function formatJobSummary(result: Record<string, unknown> | null | undefi
     const decided = num('decided')
     const manualNeeded = num('manual_needed')
     const failed = num('failed')
-    if (manual) parts.push(`人工跳过 ${manual}`)
-    if (cached) parts.push(`缓存复用 ${cached}`)
-    parts.push(`送审 ${sent}`)
-    if (decided !== null) parts.push(`明确 ${decided}`)
-    if (manualNeeded !== null) parts.push(`待判断 ${manualNeeded}`)
-    if (failed) parts.push(`失败 ${failed}`)
+    if (manual) parts.push(`${tr('人工跳过 ')}${manual}`)
+    if (cached) parts.push(`${tr('缓存复用 ')}${cached}`)
+    parts.push(`${tr('送审 ')}${sent}`)
+    if (decided !== null) parts.push(`${tr('明确 ')}${decided}`)
+    if (manualNeeded !== null) parts.push(`${tr('待判断 ')}${manualNeeded}`)
+    if (failed) parts.push(`${tr('失败 ')}${failed}`)
     return parts.join(' · ')
   }
   const translated = num('translated')
@@ -90,8 +91,8 @@ export function formatJobSummary(result: Record<string, unknown> | null | undefi
   if (translated !== null && total !== null) {
     const stashed = num('stashed') ?? 0
     return stashed
-      ? `成功 ${translated}/${total} · 待重试 ${stashed}`
-      : `成功 ${translated}/${total}`
+      ? `${tr('成功 ')}${translated}/${total}${tr(' · 待重试 ')}${stashed}`
+      : `${tr('成功 ')}${translated}/${total}`
   }
   return ''
 }

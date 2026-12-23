@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 字体配置页：默认替换字体 + 每个检测到的字体单独替换或不替换，原字体与
  *  替换后的字体都带预览。配置保存在项目里，导出游戏时生成字体替换表。
  */
@@ -120,12 +121,12 @@ const softwareOptions = computed(
   () => software.value.map((f) => ({ label: f.name, value: f.name })))
 
 const defaultLabel = computed(
-  () => (defaultFont.value ? `跟随默认字体（${defaultFont.value}）` : '跟随默认字体'))
+  () => (defaultFont.value ? `${tr('跟随默认字体（')}${defaultFont.value}）` : tr('跟随默认字体')))
 
 function optionsFor(): { label: string; value: string }[] {
   return [
     { label: defaultLabel.value, value: CHOICE_DEFAULT },
-    { label: '不替换', value: CHOICE_KEEP },
+    { get label() { return tr('不替换') }, value: CHOICE_KEEP },
     ...softwareOptions.value,
   ]
 }
@@ -161,7 +162,7 @@ async function save() {
       replacements: replacementsOf(rows),
     })
     apply(cfg)
-    toastOk(message, '字体配置已保存，重新导出后生效')
+    toastOk(message, tr('字体配置已保存，重新导出后生效'))
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -180,12 +181,12 @@ onActivated(() => {
 <template>
   <page-shell>
     <template #head>
-      <page-header title="字体配置" help-section="18">
+      <page-header :title="tr('字体配置')" help-section="18">
         <template #actions>
           <n-button size="small" type="primary" :disabled="!dirty" :loading="saving"
-                    @click="save">保存配置</n-button>
+                    @click="save">{{ tr('保存配置') }}</n-button>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    title="刷新" @click="refresh" />
+                    :title="tr('刷新')" @click="refresh" />
         </template>
       </page-header>
     </template>
@@ -194,9 +195,9 @@ onActivated(() => {
       <n-alert v-if="loaded && !software.length" type="warning" style="margin-bottom: 16px">
         <n-space align="center">
           <n-text class="rt-fs13">
-            软件内还没有字体，无法替换游戏字体。请先添加字体。
+            {{ tr('软件内还没有字体，无法替换游戏字体。请先添加字体。') }}
           </n-text>
-          <n-button size="small" @click="router.push('/fonts')">去添加</n-button>
+          <n-button size="small" @click="router.push('/fonts')">{{ tr('去添加') }}</n-button>
         </n-space>
       </n-alert>
 
@@ -204,27 +205,27 @@ onActivated(() => {
         {{ targetSample.riskNote }}
       </n-alert>
 
-      <n-card size="small" title="默认替换字体" style="margin-bottom: 16px">
+      <n-card size="small" :title="tr('默认替换字体')" style="margin-bottom: 16px">
         <n-space vertical :size="10">
           <n-text depth="3" class="rt-fs12">
-            导出游戏时，检测到的每个字体默认都换成这个字体。下面可以单独调整。
+            {{ tr('导出游戏时，检测到的每个字体默认都换成这个字体。下面可以单独调整。') }}
           </n-text>
           <n-select v-model:value="defaultFont" :options="softwareOptions"
-                    placeholder="软件内没有字体" style="width: min(360px, 100%)" />
+                    :placeholder="tr('软件内没有字体')" style="width: min(360px, 100%)" />
           <font-preview v-if="defaultFont" :src="softwareFontUrl(defaultFont)"
                         :fallback-src="softwarePreviewUrl(defaultFont)"
                         :target="targetInfo" />
         </n-space>
       </n-card>
 
-      <n-card size="small" title="检测到的字体">
-        <n-empty v-if="!detected.length" description="没有检测到字体" />
+      <n-card size="small" :title="tr('检测到的字体')">
+        <n-empty v-if="!detected.length" :description="tr('没有检测到字体')" />
         <div v-else class="font-rows">
           <div class="font-row font-row--head">
-            <span>字体</span>
-            <span>原字体</span>
-            <span>替换为</span>
-            <span>替换后</span>
+            <span>{{ tr('字体') }}</span>
+            <span>{{ tr('原字体') }}</span>
+            <span>{{ tr('替换为') }}</span>
+            <span>{{ tr('替换后') }}</span>
           </div>
           <div v-for="f in detected" :key="f.id" class="font-row">
             <div class="font-row__info">
@@ -246,7 +247,7 @@ onActivated(() => {
                           :target="targetInfo" />
             <n-select v-model:value="choices[f.id]" :options="rowOptions" size="small" />
             <n-text v-if="isKept(f.id)" depth="3" class="rt-fs12">
-              保持游戏原字体
+              {{ tr('保持游戏原字体') }}
             </n-text>
             <font-preview v-else :src="replacementUrl(f.id)"
                           :fallback-src="replacementPreviewUrl(f.id)"
@@ -256,7 +257,7 @@ onActivated(() => {
       </n-card>
 
       <n-text v-if="dirty" depth="3" style="font-size: 12px; display: block; margin-top: 12px">
-        有未保存的修改。保存后重新导出游戏，字体替换才会生效。
+        {{ tr('有未保存的修改。保存后重新导出游戏，字体替换才会生效。') }}
       </n-text>
     </n-spin>
   </page-shell>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, ref, watch } from 'vue'
 import ProgressLine from './ProgressLine.vue'
 import {
@@ -92,9 +93,9 @@ let seq = 0
 const tokenFormat = new Intl.NumberFormat('zh-CN')
 
 const cachePolicyOptions = [
-  { label: '跳过已有高置信判定（推荐）', value: 'skip_high' },
-  { label: '跳过所有有效 AI 判定', value: 'skip_all' },
-  { label: '重新审查（忽略已有 AI 缓存）', value: 'rerun' },
+  { get label() { return tr('跳过已有高置信判定（推荐）') }, value: 'skip_high' },
+  { get label() { return tr('跳过所有有效 AI 判定') }, value: 'skip_all' },
+  { get label() { return tr('重新审查（忽略已有 AI 缓存）') }, value: 'rerun' },
 ]
 
 const permissionHints: Record<PermissionMode, string> = {
@@ -109,12 +110,12 @@ const workspaceScopes: Partial<Record<ReviewWorkspace, ReviewScope[]>> = {
 }
 
 const resultStats: Array<{ key: keyof ReviewStats; label: string }> = [
-  { key: 'applied', label: '已应用' },
-  { key: 'skipped_apply', label: '跳过应用' },
-  { key: 'failed', label: '无效或缺失结果' },
-  { key: 'skipped_stale', label: '数据变化已跳过' },
-  { key: 'manual_needed', label: '待人工确认' },
-  { key: 'advice_count', label: '审查建议' },
+  { key: 'applied', get label() { return tr('已应用') } },
+  { key: 'skipped_apply', get label() { return tr('跳过应用') } },
+  { key: 'failed', get label() { return tr('无效或缺失结果') } },
+  { key: 'skipped_stale', get label() { return tr('数据变化已跳过') } },
+  { key: 'manual_needed', get label() { return tr('待人工确认') } },
+  { key: 'advice_count', get label() { return tr('审查建议') } },
 ]
 
 const requestMode = computed<ReviewMode>(() => (
@@ -122,9 +123,9 @@ const requestMode = computed<ReviewMode>(() => (
 ))
 
 const modalTitle = computed(() => {
-  if (mode.value === 'one') return 'AI 核对本条'
-  if (props.domain === 'names') return 'AI 自动审查'
-  return mode.value === 'smart' ? 'AI 智能审查' : 'AI 深度审查'
+  if (mode.value === 'one') return tr('AI 核对本条')
+  if (props.domain === 'names') return tr('AI 自动审查')
+  return mode.value === 'smart' ? tr('AI 智能审查') : tr('AI 深度审查')
 })
 
 const hasBatchId = computed(() => {
@@ -279,7 +280,7 @@ async function start() {
             tokens_used: tokensUsed,
           }
           let summary = resultStats
-            .map(({ key, label }) => `${label} ${stats[key]} 条`)
+            .map(({ key, label }) => `${label} ${stats[key]}${tr(' 条')}`)
             .join(' · ')
           if (budgetReached) {
             summary += ` · 预算已耗尽（已使用 ${tokenFormat.format(tokensUsed)} Token）`
@@ -308,8 +309,8 @@ function markUndone(result: Record<string, unknown> | null | undefined) {
   if (!current || current.undone) return
   const conflicts = Number(result?.conflicts || 0)
   current.undone = !conflicts
-  if (conflicts) message.warning(`已还原 ${result?.restored ?? 0} 项，另有 ${conflicts} 项存在后续修改，已保留`)
-  else message.success('已撤销本次 AI 自动应用', { duration: 5000 })
+  if (conflicts) message.warning(`${tr('已还原 ')}${result?.restored ?? 0}${tr(' 项，另有 ')}${conflicts}${tr(' 项存在后续修改，已保留')}`)
+  else message.success(tr('已撤销本次 AI 自动应用'), { duration: 5000 })
   props.finished(
     Array.isArray(result?.keys) ? result.keys : undefined,
     false,
@@ -348,13 +349,13 @@ async function undoApplied() {
 </script>
 
 <template>
-  <n-button v-if="one" size="small" text type="primary" :disabled="disabled" @click="open('one')">AI 核对本条</n-button>
+  <n-button v-if="one" size="small" text type="primary" :disabled="disabled" @click="open('one')">{{ tr('AI 核对本条') }}</n-button>
   <template v-else-if="domain === 'names'">
-    <n-button size="small" secondary :disabled="disabled" @click="open('smart')">AI 自动审查</n-button>
+    <n-button size="small" secondary :disabled="disabled" @click="open('smart')">{{ tr('AI 自动审查') }}</n-button>
   </template>
   <template v-else>
-    <n-button size="small" secondary :disabled="disabled" @click="open('smart')">AI 智能审查</n-button>
-    <n-button size="small" :disabled="disabled" @click="open('deep')">AI 深度审查</n-button>
+    <n-button size="small" secondary :disabled="disabled" @click="open('smart')">{{ tr('AI 智能审查') }}</n-button>
+    <n-button size="small" :disabled="disabled" @click="open('deep')">{{ tr('AI 深度审查') }}</n-button>
   </template>
   <n-modal :show="!!mode" preset="card" style="width:min(540px,95vw)" :mask-closable="false"
     :title="modalTitle"
@@ -362,32 +363,32 @@ async function undoApplied() {
     <n-space vertical size="large">
       <template v-if="mode !== 'one'">
         <div v-if="domain === 'names'">
-          {{ requestMode === 'deep' ? '逐条深入核对指定范围，包括规则已判定的内容。' : '自动核对范围内条目，并按应用权限生成建议或自动应用。' }}
+          {{ requestMode === 'deep' ? tr('逐条深入核对指定范围，包括规则已判定的内容。') : tr('自动核对范围内条目，并按应用权限生成建议或自动应用。') }}
         </div>
-        <div v-else>{{ mode==='smart' ? '仅检查疑难、遗漏或有冲突的候选。' : '逐条深入核对指定范围，包括规则已判定的内容。' }}</div>
+        <div v-else>{{ mode==='smart' ? tr('仅检查疑难、遗漏或有冲突的候选。') : tr('逐条深入核对指定范围，包括规则已判定的内容。') }}</div>
         <n-radio-group v-model:value="scope" :disabled="starting">
           <n-space vertical>
-            <n-radio value="filtered" :disabled="starting || !scopeAllowed('filtered')">当前分类和筛选结果（跨页）</n-radio>
-            <n-radio value="all" :disabled="starting || !scopeAllowed('all')">{{ domain === 'names' ? '全项目（不受分类和筛选限制）' : (mode === 'smart' ? '全项目智能审查（不受分类和筛选限制）' : '全项目深度核查（含弱线索与已排除句）') }}</n-radio>
-            <n-radio value="selected" :disabled="starting || !scopeAllowed('selected') || !selected.length">已勾选 {{ selected.length }} 条</n-radio>
+            <n-radio value="filtered" :disabled="starting || !scopeAllowed('filtered')">{{ tr('当前分类和筛选结果（跨页）') }}</n-radio>
+            <n-radio value="all" :disabled="starting || !scopeAllowed('all')">{{ domain === 'names' ? tr('全项目（不受分类和筛选限制）') : (mode === 'smart' ? tr('全项目智能审查（不受分类和筛选限制）') : tr('全项目深度核查（含弱线索与已排除句）')) }}</n-radio>
+            <n-radio value="selected" :disabled="starting || !scopeAllowed('selected') || !selected.length">{{ tr('已勾选') }} {{ selected.length }} {{ tr('条') }}</n-radio>
           </n-space>
         </n-radio-group>
         <n-text v-if="domain === 'names' && !scopeAllowed('all')" depth="3" style="font-size: 12px">
-          当前工作区只按页面筛选范围审查，不支持改为全项目或已勾选范围。
+          {{ tr('当前工作区只按页面筛选范围审查，不支持改为全项目或已勾选范围。') }}
         </n-text>
         <n-space v-if="domain === 'names'" vertical :size="4">
-          <n-text depth="2" style="font-size: 12px">自动应用权限</n-text>
-          <n-radio-group v-model:value="permission" :disabled="starting" aria-label="自动应用权限">
+          <n-text depth="2" style="font-size: 12px">{{ tr('自动应用权限') }}</n-text>
+          <n-radio-group v-model:value="permission" :disabled="starting" :aria-label="tr('自动应用权限')">
             <n-space>
-              <n-radio value="suggest">仅生成建议</n-radio>
-              <n-radio value="balanced">平衡（推荐）</n-radio>
-              <n-radio value="auto">自动应用</n-radio>
+              <n-radio value="suggest">{{ tr('仅生成建议') }}</n-radio>
+              <n-radio value="balanced">{{ tr('平衡（推荐）') }}</n-radio>
+              <n-radio value="auto">{{ tr('自动应用') }}</n-radio>
             </n-space>
           </n-radio-group>
           <n-text depth="3" style="font-size: 12px">{{ permissionHints[permission] }}</n-text>
         </n-space>
         <n-space vertical :size="4">
-          <n-text depth="2" style="font-size: 12px">已有 AI 判定处理策略</n-text>
+          <n-text depth="2" style="font-size: 12px">{{ tr('已有 AI 判定处理策略') }}</n-text>
           <n-select
             v-model:value="cachePolicy"
             size="small"
@@ -397,14 +398,14 @@ async function undoApplied() {
         </n-space>
         <template v-if="domain === 'names'">
           <n-button text size="small" type="primary" :disabled="starting" @click="showAdvanced = !showAdvanced">
-            {{ showAdvanced ? '收起高级选项' : '高级选项' }}
+            {{ showAdvanced ? tr('收起高级选项') : tr('高级选项') }}
           </n-button>
           <n-space v-if="showAdvanced" vertical size="medium" class="advanced-options">
             <n-checkbox v-model:checked="deepReview" :disabled="starting">
-              深度复查（逐条深入核对指定范围，包括规则已判定的内容）
+              {{ tr('深度复查（逐条深入核对指定范围，包括规则已判定的内容）') }}
             </n-checkbox>
             <n-space vertical :size="4">
-              <n-text depth="2" style="font-size: 12px">Token 预算（0 表示不限）</n-text>
+              <n-text depth="2" style="font-size: 12px">{{ tr('Token 预算（0 表示不限）') }}</n-text>
               <n-input-number
                 v-model:value="tokenBudget"
                 size="small"
@@ -412,11 +413,11 @@ async function undoApplied() {
                 :step="1000"
                 :precision="0"
                 :disabled="starting"
-                aria-label="Token 预算"
+                :aria-label="tr('Token 预算')"
                 style="width: 200px"
               />
               <n-text depth="3" style="font-size: 12px">
-                预算在每次请求前按估算值检查，达到预算后不再发起新请求；已发出的在途请求仍可能使实际 Token 用量超过预算。0 表示不限。
+                {{ tr('预算在每次请求前按估算值检查，达到预算后不再发起新请求；已发出的在途请求仍可能使实际 Token 用量超过预算。0 表示不限。') }}
               </n-text>
             </n-space>
           </n-space>
@@ -424,52 +425,51 @@ async function undoApplied() {
       </template>
       <div v-if="preview" class="estimate">
         <div v-if="preview.readiness_preparing" style="color: var(--rt-warning, #d97706); font-size: 12px; margin-bottom: 6px">
-          人名数据正在后台准备或重新扫描，当前预览基于旧版本（v{{ preview.generation ?? 0 }}），请等待完成后再重新预览发送。
+          {{ tr('人名数据正在后台准备或重新扫描，当前预览基于旧版本（v') }}{{ preview.generation ?? 0 }}{{ tr('），请等待完成后再重新预览发送。') }}
         </div>
-        <strong>实际送审 {{ preview.count }} 条</strong>
+        <strong>{{ tr('实际送审') }} {{ preview.count }} {{ tr('条') }}</strong>
         <div v-if="domain === 'names'" style="font-size: 12px; margin-top: 2px">
-          其中审查建议 {{ preview.advice_count ?? 0 }} 条，已计入实际送审数量
+          {{ tr('其中审查建议') }} {{ preview.advice_count ?? 0 }} {{ tr('条，已计入实际送审数量') }}
         </div>
         <div v-if="domain === 'names' && preview.dedup_reused" style="font-size: 12px; margin-top: 2px">
-          涉及文本 {{ preview.affected_count }} 条 · 重复复用 {{ preview.dedup_reused }} 条 · 实际送审 {{ preview.count }} 条
+          {{ tr('涉及文本') }} {{ preview.affected_count }} {{ tr('条 · 重复复用') }} {{ preview.dedup_reused }} {{ tr('条 · 实际送审') }} {{ preview.count }} {{ tr('条') }}
         </div>
-        <div>范围内 {{ preview.total }} 条 · 人工跳过 {{ preview.manual }} 条 · 缓存命中 {{ preview.cached }} 条</div>
+        <div>{{ tr('范围内') }} {{ preview.total }} {{ tr('条 · 人工跳过') }} {{ preview.manual }} {{ tr('条 · 缓存命中') }} {{ preview.cached }} {{ tr('条') }}</div>
         <div v-if="domain === 'names'" style="font-size: 12px; margin-top: 4px">
-          纯发现跳过 {{ preview.discovery_only || 0 }} 条 · 仅角色级待定 {{ preview.role_pending || 0 }} 条 · 规则已解决 {{ preview.rule_resolved || 0 }} 条
+          {{ tr('纯发现跳过') }} {{ preview.discovery_only || 0 }} {{ tr('条 · 仅角色级待定') }} {{ preview.role_pending || 0 }} {{ tr('条 · 规则已解决') }} {{ preview.rule_resolved || 0 }} {{ tr('条') }}
         </div>
         <div v-if="preview.uncertain_reusable" style="font-size: 12px; margin-top: 4px">
-          其中 {{ preview.uncertain_reusable }} 条已有依据未变的低置信/不确定判定，如需跳过可切换为「跳过所有有效 AI 判定」。
+          {{ tr('其中') }} {{ preview.uncertain_reusable }} {{ tr('条已有依据未变的低置信/不确定判定，如需跳过可切换为「跳过所有有效 AI 判定」。') }}
         </div>
         <div v-if="preview.token_estimate" class="token-estimate">
-          首轮预计 {{ preview.token_estimate.requests }} 次请求 · 输入约 {{ tokenFormat.format(preview.token_estimate.input) }} Token ·
-          输出约 {{ tokenFormat.format(preview.token_estimate.output) }} Token
-          <div>精审、复核和重试会增加消耗。</div>
+          {{ tr('首轮预计') }} {{ preview.token_estimate.requests }} {{ tr('次请求 · 输入约') }} {{ tokenFormat.format(preview.token_estimate.input) }} {{ tr('Token · 输出约') }} {{ tokenFormat.format(preview.token_estimate.output) }} Token
+          <div>{{ tr('精审、复核和重试会增加消耗。') }}</div>
         </div>
         <div v-if="preview.token_estimate_overflow" class="token-estimate" role="alert">
-          部分文本超过当前模型的容量，请调整模型配置或缩小送审范围。
+          {{ tr('部分文本超过当前模型的容量，请调整模型配置或缩小送审范围。') }}
         </div>
-        <div v-if="!preview.count">没有符合条件的条目，可更换范围、策略或审查方式。</div>
+        <div v-if="!preview.count">{{ tr('没有符合条件的条目，可更换范围、策略或审查方式。') }}</div>
       </div>
-      <n-space v-else align="center" role="status"><n-spin size="small" />正在核对范围…</n-space>
-      <div class="rt-t2">将向当前模型发送{{ domain==='names'?'原文、译文、角色和必要上下文':'相关候选和源码' }}，可能产生费用。{{ domain === 'names' && permission !== 'suggest' ? '符合条件的结果会自动写入，可在审查结果中撤销。' : '仅更新建议。' }}人工决定始终保留。</div>
+      <n-space v-else align="center" role="status"><n-spin size="small" />{{ tr('正在核对范围…') }}</n-space>
+      <div class="rt-t2">{{ tr('将向当前模型发送') }}{{ domain==='names'?tr('原文、译文、角色和必要上下文'):tr('相关候选和源码') }}{{ tr('，可能产生费用。') }}{{ domain === 'names' && permission !== 'suggest' ? tr('符合条件的结果会自动写入，可在审查结果中撤销。') : tr('仅更新建议。') }}{{ tr('人工决定始终保留。') }}</div>
       <n-space justify="end">
-        <n-button :disabled="starting" @click="mode=''">取消</n-button>
-        <n-button type="primary" :loading="starting" :disabled="!canStart" @click="start">开始审查</n-button>
+        <n-button :disabled="starting" @click="mode=''">{{ tr('取消') }}</n-button>
+        <n-button type="primary" :loading="starting" :disabled="!canStart" @click="start">{{ tr('开始审查') }}</n-button>
       </n-space>
     </n-space>
   </n-modal>
-  <n-modal :mask-closable="false" :show="!!completion" preset="card" style="width:min(560px,95vw)" title="AI 自动审查结果"
+  <n-modal :mask-closable="false" :show="!!completion" preset="card" style="width:min(560px,95vw)" :title="tr('AI 自动审查结果')"
     @update:show="v => { if(!v) completion = null }">
     <n-space v-if="completion" vertical size="large">
       <ProgressLine v-if="!completion.budget_reached" :value="1" status="success" />
       <div class="review-result" :class="{ warning: completion.stats.failed > 0 || completion.stats.skipped_stale > 0 || completion.stats.skipped_apply > 0 || completion.budget_reached }">
         <div v-for="item in resultStats" :key="item.key" class="result-stat" :data-stat="item.key">
           <span>{{ item.label }}</span>
-          <strong>{{ completion.stats[item.key] }} 条</strong>
+          <strong>{{ completion.stats[item.key] }} {{ tr('条') }}</strong>
         </div>
       </div>
       <details v-if="completion.adviceErrors.length" open>
-        <summary>以下项目未写入，请人工核对（最多显示 20 项）</summary>
+        <summary>{{ tr('以下项目未写入，请人工核对（最多显示 20 项）') }}</summary>
         <ul style="max-height: 18vh; overflow: auto">
           <li v-for="(reason,i) in completion.adviceErrors" :key="i">{{ reason }}</li>
         </ul>
@@ -477,17 +477,17 @@ async function undoApplied() {
       <div class="budget-result" :class="{ exhausted: completion.budget_reached }"
         :data-budget-reached="completion.budget_reached" :data-tokens-used="completion.tokens_used">
         <div class="budget-line">
-          <span>已使用 Token <strong>{{ tokenFormat.format(completion.tokens_used) }}</strong></span>
-          <strong>{{ completion.budget_reached ? '预算已耗尽，已停止发起后续请求' : '预算未耗尽' }}</strong>
+          <span>{{ tr('已使用 Token') }} <strong>{{ tokenFormat.format(completion.tokens_used) }}</strong></span>
+          <strong>{{ completion.budget_reached ? tr('预算已耗尽，已停止发起后续请求') : tr('预算未耗尽') }}</strong>
         </div>
-        <div class="budget-note">预算按请求前的估算值检查，已发出的在途请求仍可能使实际用量超过预算。</div>
+        <div class="budget-note">{{ tr('预算按请求前的估算值检查，已发出的在途请求仍可能使实际用量超过预算。') }}</div>
       </div>
       <n-space justify="end">
         <n-button v-if="hasBatchId" type="warning" secondary :loading="undoing" :disabled="undoing || completion.undone"
           @click="undoApplied">
-          {{ completion.undone ? '已撤销' : '撤销自动应用' }}
+          {{ completion.undone ? tr('已撤销') : tr('撤销自动应用') }}
         </n-button>
-        <n-button @click="completion = null">关闭</n-button>
+        <n-button @click="completion = null">{{ tr('关闭') }}</n-button>
       </n-space>
     </n-space>
   </n-modal>

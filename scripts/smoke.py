@@ -217,8 +217,11 @@ def run(home, model, options):
             finally:
                 recovered.close()
         if options.layout:
+            target = next(p['target'] for p in api('projects') if p['is_current'])
             subprocess.run(['node', str(ROOT / 'web/scripts/layout-check.mjs'), url, '--fixture'],
                            check=True, cwd=ROOT, timeout=240)
+            assert api('prompts')['template_locale'] == 'ar'
+            assert next(p['target'] for p in api('projects') if p['is_current']) == target
         task = api('scheduled', dict(name='fixture', kind='texts.translate-all.ui',
                                      project='sample', params=dict(search='Harbor 65'),
                                      schedule_type='delay', schedule=dict(minutes=360)))

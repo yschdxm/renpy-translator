@@ -1,34 +1,35 @@
+import { tr } from '../i18n'
 /** 可定时任务类型：展示名 + 参数表单形态（细粒度与直接执行一致） */
 
 export type ParamKind = 'scope' | 'mode' | 'shell' | 'chunk' | 'none'
 
 export const KIND_META: Record<string, { label: string; paramKind: ParamKind }> = {
-  'texts.translate-all.dialogue': { label: '对话批量翻译', paramKind: 'scope' },
-  'texts.translate-all.ui': { label: 'UI 字符串翻译', paramKind: 'scope' },
-  'names.translate-all.both': { label: '人名翻译+分析', paramKind: 'mode' },
-  'names.translate-all.name': { label: '人名翻译', paramKind: 'mode' },
-  'names.translate-all.analyze': { label: '角色分析', paramKind: 'mode' },
-  'export.game': { label: '导出游戏', paramKind: 'shell' },
-  'embedded.scan': { label: '提取内嵌文本', paramKind: 'none' },
-  'ui.hints-rebuild': { label: '重建字符串上下文', paramKind: 'none' },
-  'graph.story-build': { label: '构建剧情图', paramKind: 'none' },
-  'graph.relations-build': { label: '构建关系图', paramKind: 'none' },
-  'texts.failed-retry.dialogue': { label: '失败条目重试（对话）', paramKind: 'chunk' },
-  'texts.failed-retry.ui': { label: '失败条目重试（字符串）', paramKind: 'chunk' },
-  'project.export-zip': { label: '导出项目包', paramKind: 'none' },
+  'texts.translate-all.dialogue': { get label() { return tr('对话批量翻译') }, paramKind: 'scope' },
+  'texts.translate-all.ui': { get label() { return tr('UI 字符串翻译') }, paramKind: 'scope' },
+  'names.translate-all.both': { get label() { return tr('人名翻译+分析') }, paramKind: 'mode' },
+  'names.translate-all.name': { get label() { return tr('人名翻译') }, paramKind: 'mode' },
+  'names.translate-all.analyze': { get label() { return tr('角色分析') }, paramKind: 'mode' },
+  'export.game': { get label() { return tr('导出游戏') }, paramKind: 'shell' },
+  'embedded.scan': { get label() { return tr('提取内嵌文本') }, paramKind: 'none' },
+  'ui.hints-rebuild': { get label() { return tr('重建字符串上下文') }, paramKind: 'none' },
+  'graph.story-build': { get label() { return tr('构建剧情图') }, paramKind: 'none' },
+  'graph.relations-build': { get label() { return tr('构建关系图') }, paramKind: 'none' },
+  'texts.failed-retry.dialogue': { get label() { return tr('失败条目重试（对话）') }, paramKind: 'chunk' },
+  'texts.failed-retry.ui': { get label() { return tr('失败条目重试（字符串）') }, paramKind: 'chunk' },
+  'project.export-zip': { get label() { return tr('导出项目包') }, paramKind: 'none' },
 }
 
 export type ScheduleType = 'delay' | 'at' | 'window'
 
 export const SCHEDULE_TYPE_OPTIONS = [
-  { label: '倒计时', value: 'delay' },
-  { label: '时间点', value: 'at' },
-  { label: '时间段', value: 'window' },
+  { get label() { return tr('倒计时') }, value: 'delay' },
+  { get label() { return tr('时间点') }, value: 'at' },
+  { get label() { return tr('时间段') }, value: 'window' },
 ]
 
 export const REPEAT_OPTIONS = [
-  { label: '仅一次', value: 'once' },
-  { label: '每天循环', value: 'daily' },
+  { get label() { return tr('仅一次') }, value: 'once' },
+  { get label() { return tr('每天循环') }, value: 'daily' },
 ]
 
 /** 各类型的默认参数 */

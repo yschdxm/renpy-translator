@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import NameHighlight from './NameHighlight.vue'
 import { buildRowHighlights, type HighlightableRow } from '../lib/nameHighlights'
 import { computed, ref } from 'vue'
@@ -72,7 +73,7 @@ async function resolve(dismiss: boolean) {
     const result = await api.post<{applied:number; skipped:number; batch_id:string}>('/api/current/review/advice', {ids:selected.value, dismiss})
     if (!dismiss) {
       if (result.applied) batch.value = result.batch_id
-      message.info(`已应用 ${result.applied} 项，跳过 ${result.skipped} 项`)
+      message.info(`${tr('已应用 ')}${result.applied}${tr(' 项，跳过 ')}${result.skipped}${tr(' 项')}`)
       emit('changed')
     }
     await load()
@@ -84,7 +85,7 @@ async function undo() {
   try {
     await props.runJob(() => api.post('/api/current/review/undo', {batch_id:batch.value}), (status,result) => {
       if (status !== 'succeeded') return
-      message.info(`已还原 ${result?.restored ?? 0} 项，保留冲突 ${result?.conflicts ?? 0} 项`)
+      message.info(`${tr('已还原 ')}${result?.restored ?? 0}${tr(' 项，保留冲突 ')}${result?.conflicts ?? 0}${tr(' 项')}`)
       batch.value = ''
       emit('changed')
       void load()
@@ -93,29 +94,29 @@ async function undo() {
 }
 </script>
 <template>
-  <n-button size="small" :loading="busy && !visible" :disabled="disabled || busy" @click="load">待确认建议</n-button>
-  <n-modal :mask-closable="false" v-model:show="visible" preset="card" title="角色与新名建议" style="width:min(780px,95vw)">
-    <n-alert type="warning">确认后会修改整个项目的角色或称呼规则，可能影响原先勾选范围外的句子。已过期或依据不足的建议请重新核对。</n-alert>
+  <n-button size="small" :loading="busy && !visible" :disabled="disabled || busy" @click="load">{{ tr('待确认建议') }}</n-button>
+  <n-modal :mask-closable="false" v-model:show="visible" preset="card" :title="tr('角色与新名建议')" style="width:min(780px,95vw)">
+    <n-alert type="warning">{{ tr('确认后会修改整个项目的角色或称呼规则，可能影响原先勾选范围外的句子。已过期或依据不足的建议请重新核对。') }}</n-alert>
     <div class="advice-list">
       <details v-if="history.length">
-        <summary>最近可撤销批次（{{ history.length }}）</summary>
+        <summary>{{ tr('最近可撤销批次（') }}{{ history.length }}）</summary>
         <article v-for="record in history" :key="record.batch_id">
           {{ new Date(record.created_at).toLocaleString() }} · {{ record.batch_id.slice(0,8) }}
-          <span v-if="record.conflict_count">保留 {{ record.conflict_count }} 项冲突</span>
-          <n-button size="small" :disabled="busy || disabled" @click="batch=record.batch_id; undo()">撤销该批次</n-button>
+          <span v-if="record.conflict_count">{{ tr('保留') }} {{ record.conflict_count }} {{ tr('项冲突') }}</span>
+          <n-button size="small" :disabled="busy || disabled" @click="batch=record.batch_id; undo()">{{ tr('撤销该批次') }}</n-button>
         </article>
       </details>
-      <p v-if="!list.length">暂无待确认建议</p>
+      <p v-if="!list.length">{{ tr('暂无待确认建议') }}</p>
       <article v-for="row in list" :key="row.id">
         <n-checkbox :checked="selected.includes(row.id)" :disabled="busy"
           @update:checked="v => selected = v ? [...selected, row.id] : selected.filter(id => id !== row.id)">
           <b>{{ title(row.item) }}</b> · {{ actions[String(row.item.payload?.mode)] || actions[row.item.action] || row.item.action }}
         </n-checkbox>
-        <n-tag v-if="!usable(row)" size="small">{{ row.stale ? '已过期' : '需人工判断' }}</n-tag>
+        <n-tag v-if="!usable(row)" size="small">{{ row.stale ? tr('已过期') : tr('需人工判断') }}</n-tag>
         <p>{{ row.item.reason }}</p>
         <details>
-          <summary>查看依据 · 范围内 {{ row.item.evidence?.row_count ?? 0 }} 行
-            <span v-if="row.item.evidence?.impact != null"> · 全项目涉及 {{ row.item.evidence.impact }} 行</span>
+          <summary>{{ tr('查看依据 · 范围内') }} {{ row.item.evidence?.row_count ?? 0 }} {{ tr('行') }}
+            <span v-if="row.item.evidence?.impact != null"> {{ tr('· 全项目涉及') }} {{ row.item.evidence.impact }} {{ tr('行') }}</span>
           </summary>
           <div v-for="sample in row.item.evidence?.rows" :key="sample.key">
             <p><NameHighlight :text="sample.original" :spans="evidenceHighlights(sample).source" /></p>
@@ -127,9 +128,9 @@ async function undo() {
     </div>
     <template #footer>
       <div class="advice-actions">
-        <n-button v-if="batch" :disabled="busy || disabled" @click="undo">撤销上次应用</n-button>
-        <n-button :disabled="!selected.length || busy || disabled" @click="resolve(true)">移除建议</n-button>
-        <n-button type="primary" :disabled="!selected.length || busy || disabled || !chosen.every(usable)" @click="resolve(false)">确认并应用到全项目（{{ selected.length }}）</n-button>
+        <n-button v-if="batch" :disabled="busy || disabled" @click="undo">{{ tr('撤销上次应用') }}</n-button>
+        <n-button :disabled="!selected.length || busy || disabled" @click="resolve(true)">{{ tr('移除建议') }}</n-button>
+        <n-button type="primary" :disabled="!selected.length || busy || disabled || !chosen.every(usable)" @click="resolve(false)">{{ tr('确认并应用到全项目（') }}{{ selected.length }}）</n-button>
       </div>
     </template>
   </n-modal>

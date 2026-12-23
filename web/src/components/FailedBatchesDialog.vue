@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import PersistentConfirm from './PersistentConfirm.vue'
 /** 失败条目核验对话框：批次翻译中未译出/存疑的条目，
  *  AI 曾返回但被拒的译文默认填进译文框（像翻译页一样行内直接修改），
@@ -101,7 +102,7 @@ async function commitEdit(it: FailedItem) {
   try {
     await api.patch(`/api/current/texts/${props.contentType}/${it.id}`,
                     { translated_text: value })
-    toastOk(message, '已保存')
+    toastOk(message, tr('已保存'))
     onItemDone(it.id)
   } catch (e) {
     toastError(message, e)
@@ -129,7 +130,7 @@ async function clearAll() {
     await api.del(`/api/current/texts/${props.contentType}/failed-batches`)
     items.value = []
     emit('changed')
-    toastOk(message, '暂存已清空，条目保持未翻译')
+    toastOk(message, tr('暂存已清空，条目保持未翻译'))
   } catch (e) {
     toastError(message, e)
   }
@@ -138,34 +139,32 @@ async function clearAll() {
 
 <template>
   <n-modal :mask-closable="false"
-    :show="show" preset="card" title="翻译失败的条目"
+    :show="show" preset="card" :title="tr('翻译失败的条目')"
     style="width: min(820px, 96vw)" @update:show="emit('update:show', $event)"
   >
     <n-text depth="3" style="font-size: 12px; display: block; margin-bottom: 10px">
-      以下条目在批次翻译中未译出（模型未返回或译文存疑）。AI 曾返回的译文已填进译文框，
-      可直接修改，点击「采用」或按回车后保存，不会自动保存。
-      直接关闭则保持未翻译，下次「全部翻译」会重新拾起。
+      {{ tr('以下条目在批次翻译中未译出（模型未返回或译文存疑）。AI 曾返回的译文已填进译文框， 可直接修改，点击「采用」或按回车后保存，不会自动保存。 直接关闭则保持未翻译，下次「全部翻译」会重新拾起。') }}
     </n-text>
 
     <n-space align="center" style="margin-bottom: 10px" wrap>
-      <n-text depth="3" style="font-size: 12px">每批</n-text>
+      <n-text depth="3" style="font-size: 12px">{{ tr('每批') }}</n-text>
       <n-input-number v-model:value="chunkSize" size="small" :min="1" :max="50" style="width: 90px" />
       <n-button size="small" type="primary" :disabled="total === 0" @click="retryAll">
-        全部重试（{{ total }} 条）
+        {{ tr('全部重试（') }}{{ total }} {{ tr('条）') }}
       </n-button>
       <n-button size="small" type="primary" secondary :disabled="adoptableCount() === 0" @click="adoptAll">
-        采用本页（{{ adoptableCount() }} 条）
+        {{ tr('采用本页（') }}{{ adoptableCount() }} {{ tr('条）') }}
       </n-button>
       <PersistentConfirm @positive-click="clearAll">
         <template #trigger>
-          <n-button size="small" quaternary :disabled="total === 0">清空暂存</n-button>
+          <n-button size="small" quaternary :disabled="total === 0">{{ tr('清空暂存') }}</n-button>
         </template>
-        清空后这些条目保持未翻译，可被下次「全部翻译」重新拾起。确定清空？
+        {{ tr('清空后这些条目保持未翻译，可被下次「全部翻译」重新拾起。确定清空？') }}
       </PersistentConfirm>
-      <n-button size="small" quaternary @click="load">刷新</n-button>
+      <n-button size="small" quaternary @click="load">{{ tr('刷新') }}</n-button>
     </n-space>
 
-    <n-empty v-if="!loading && total === 0" description="没有翻译失败的条目" />
+    <n-empty v-if="!loading && total === 0" :description="tr('没有翻译失败的条目')" />
 
     <div class="modal-scroll">
       <div v-for="it in items" :key="it.id"
@@ -180,18 +179,18 @@ async function clearAll() {
             <n-button
               size="tiny" type="primary" quaternary
               :loading="translatingIds.has(it.id)" @click="translateOne(it)"
-            >AI翻译</n-button>
+            >{{ tr('AI翻译') }}</n-button>
             <n-button
               size="tiny" type="success" :disabled="!it.draft.trim()"
               :loading="savingIds.has(it.id)" @click="commitEdit(it)"
-            >采用</n-button>
+            >{{ tr('采用') }}</n-button>
           </n-space>
         </n-space>
         <div style="font-size: 13px; white-space: pre-wrap">{{ it.original_text }}</div>
         <n-input
           v-model:value="it.draft" type="textarea" size="small"
           :autosize="{ minRows: 1, maxRows: 4 }"
-          :placeholder="it.rejected ? 'AI 译文（未通过校验），可直接修改' : '输入译文'"
+          :placeholder="it.rejected ? tr('AI 译文（未通过校验），可直接修改') : tr('输入译文')"
           style="margin-top: 6px"
           @keydown.enter.prevent="commitEdit(it)"
         />

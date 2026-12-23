@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 人名翻译页：翻译+分析融合流程 */
 import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -109,7 +110,7 @@ async function load() {
         return !row || old?.original !== row.original || old.variable !== row.variable
       })) {
         resetSelection()
-        message.warning('选中的角色已变化，请重新选择')
+        message.warning(tr('选中的角色已变化，请重新选择'))
       }
     }
     rows.value = data.rows
@@ -174,7 +175,7 @@ async function askGroupAction(row: NameRow, label: string): Promise<{ action: 's
     }>('/api/current/names/policy/rename-check', { character_id: row.id })
     if (!info.in_group) {
       // P2-2：旧页面认为角色仍在同名组而后端已失效/暂停时，中止操作并自动刷新列表，绝不退化为单人修改
-      message.warning('该角色的同名组状态已变化，已自动刷新列表，请确认后重试')
+      message.warning(tr('该角色的同名组状态已变化，已自动刷新列表，请确认后重试'))
       await load()
       return { action: 'cancel', digest: '' }
     }
@@ -189,10 +190,10 @@ async function askGroupAction(row: NameRow, label: string): Promise<{ action: 's
       }
       dialog.warning({
         maskClosable: false,
-        title: `同名组内${label}`,
-        content: `该角色属于已确认同名组（成员：${memberDesc}；共涉及 ${info.affected_rows} 行模板）。请选择同步更新全部成员，或先解组后仅修改当前角色。`,
-        positiveText: '同步全部成员',
-        negativeText: '解组后仅改此人',
+        title: `${tr('同名组内')}${label}`,
+        content: `${tr('该角色属于已确认同名组（成员：')}${memberDesc}${tr('；共涉及 ')}${info.affected_rows}${tr(' 行模板）。请选择同步更新全部成员，或先解组后仅修改当前角色。')}`,
+        positiveText: tr('同步全部成员'),
+        negativeText: tr('解组后仅改此人'),
         onPositiveClick: () => done('sync'),
         onNegativeClick: () => done('ungroup'),
         onClose: () => done('cancel'),
@@ -268,12 +269,12 @@ async function runOne(row: NameRow, mode: RunMode) {
     if (mode === 'name') {
       toastOk(message, `${row.original} → ${data.cn_name}`)
     } else if (mode === 'analyze') {
-      toastOk(message, `${row.original || row.variable} 分析完成`)
+      toastOk(message, `${row.original || row.variable}${tr(' 分析完成')}`)
     } else if (data.cn_name) {
-      toastOk(message, `${row.original} → ${data.cn_name}（已分析）`)
+      toastOk(message, `${row.original} → ${data.cn_name}${tr('（已分析）')}`)
     } else {
       // 占位符/无显示名角色不译名，仅出画像
-      toastOk(message, `${row.original || row.variable} 分析完成`)
+      toastOk(message, `${row.original || row.variable}${tr(' 分析完成')}`)
     }
     await session.refresh()
   } catch (e) {
@@ -290,7 +291,7 @@ function identities(ids: number[]) {
     const row = byId.get(id)
     if (!row) {
       resetSelection()
-      message.warning('选中的角色已变化，请刷新后重新选择')
+      message.warning(tr('选中的角色已变化，请刷新后重新选择'))
       void load()
       return
     }
@@ -349,7 +350,7 @@ async function setKeep(enabled: boolean, untranslatedOnly = false, ids?: number[
       body.expected_identities = expectedIdentities
     }
     const data = await api.post<{ updated: number }>('/api/current/names/keep-original-all', body)
-    toastOk(message, '已更新 ' + data.updated + ' 个角色的原名开关')
+    toastOk(message, tr('已更新 ') + data.updated + tr(' 个角色的原名开关'))
     await onImported()
   } catch (e) {
     toastError(message, e)
@@ -399,7 +400,7 @@ async function convertLegacy(digest = '') {
     }
     preview.value = null
     if (current()) resetSelection()
-    toastOk(message, '已关联 ' + data.count + ' 条译文')
+    toastOk(message, tr('已关联 ') + data.count + tr(' 条译文'))
     await onImported()
   } catch (e) {
     preview.value = null
@@ -411,12 +412,12 @@ async function convertLegacy(digest = '') {
 
 // ---- 工具栏收纳：L1 批量菜单 / L3 更多 / 行内 ⋯ ----
 const batchMenuOptions = computed<DropdownOption[]>(() => selected.value.length ? [
-  { key: 'selected-both', label: '翻译并分析选中角色' },
-  { key: 'selected-name', label: '仅翻译选中人名' },
-  { key: 'selected-analyze', label: '仅分析选中角色' },
+  { key: 'selected-both', get label() { return tr('翻译并分析选中角色') } },
+  { key: 'selected-name', get label() { return tr('仅翻译选中人名') } },
+  { key: 'selected-analyze', get label() { return tr('仅分析选中角色') } },
 ] : [
-  { key: 'both', label: '全部翻译+分析' },
-  { key: 'analyze', label: '全部分析' },
+  { key: 'both', get label() { return tr('全部翻译+分析') } },
+  { key: 'analyze', get label() { return tr('全部分析') } },
 ])
 
 function onBatchMenu(key: string) {
@@ -427,12 +428,12 @@ function onBatchMenu(key: string) {
 }
 
 const moreMenuOptions: DropdownOption[] = [
-  { key: 'keepMissing', label: '仅未翻译角色开启保留原名…' },
-  { key: 'keepAll', label: '全部开启保留原名…' },
-  { key: 'disableAll', label: '全部关闭保留原名…' },
+  { key: 'keepMissing', get label() { return tr('仅未翻译角色开启保留原名…') } },
+  { key: 'keepAll', get label() { return tr('全部开启保留原名…') } },
+  { key: 'disableAll', get label() { return tr('全部关闭保留原名…') } },
   { type: 'divider', key: 'd' },
-  { key: 'rebuild', label: '重新提取角色' },
-  { key: 'importFrom', label: '从其他项目导入…' },
+  { key: 'rebuild', get label() { return tr('重新提取角色') } },
+  { key: 'importFrom', get label() { return tr('从其他项目导入…') } },
 ]
 
 function onMoreMenu(key: string) {
@@ -441,10 +442,10 @@ function onMoreMenu(key: string) {
     const missing = key === 'keepMissing'
     dialog.warning({
       maskClosable: false,
-      title: missing ? '仅未翻译角色开启保留原名' : enabled ? '全部开启保留原名' : '全部关闭保留原名',
-      content: '保留已填写的译名。已关联的对话和字符串会随开关切换。旧项目可在“人名关联审查”中确认关联。',
-      positiveText: '确认',
-      negativeText: '取消',
+      title: missing ? tr('仅未翻译角色开启保留原名') : enabled ? tr('全部开启保留原名') : tr('全部关闭保留原名'),
+      content: tr('保留已填写的译名。已关联的对话和字符串会随开关切换。旧项目可在“人名关联审查”中确认关联。'),
+      positiveText: tr('确认'),
+      negativeText: tr('取消'),
       onPositiveClick: () => setKeep(enabled, missing),
     })
   } else if (key === 'rebuild') void refreshCharacters()
@@ -453,9 +454,9 @@ function onMoreMenu(key: string) {
 
 function rowMenu(r: NameRow): DropdownOption[] {
   return [
-    { key: 'analyze', label: '仅分析', disabled: batchBusy.value || !session.hasTranslator },
-    { key: 'rename', label: '重译名', disabled: batchBusy.value || !r.original || !session.hasTranslator },
-    { key: 'view', label: '查看画像', disabled: !r.analyzed },
+    { key: 'analyze', get label() { return tr('仅分析') }, disabled: batchBusy.value || !session.hasTranslator },
+    { key: 'rename', get label() { return tr('重译名') }, disabled: batchBusy.value || !r.original || !session.hasTranslator },
+    { key: 'view', get label() { return tr('查看画像') }, disabled: !r.analyzed },
   ]
 }
 
@@ -512,9 +513,9 @@ watch(pageSize, () => { page.value = 1 })
 const columns: DataTableColumns<NameRow> = [
   selectionColumn,
   { title: '#', key: 'index', width: 50, render: (_, i) => i + 1 },
-  { title: '变量名', key: 'variable', width: 110 },
+  { get title() { return tr('变量名') }, key: 'variable', width: 110 },
   {
-    title: '原文人名', key: 'original', width: 170,
+    get title() { return tr('原文人名') }, key: 'original', width: 170,
     sorter: (a, b) => a.original.localeCompare(b.original),
     render: (r) => {
       const children: Array<string | ReturnType<typeof h>> = [r.original]
@@ -522,24 +523,24 @@ const columns: DataTableColumns<NameRow> = [
         children.push(h(NTag, {
           size: 'small', type: 'info', style: 'margin-left: 6px',
           title: r.dynamic_source_var
-            ? `名字由运行时变量 ${r.dynamic_source_var} 决定，导出时说话人名保持原名`
-            : '名字由运行时变量决定，导出时说话人名保持原名',
-        }, () => r.dynamic_source_var ? `动态名 · ${r.dynamic_source_var}` : '动态名'))
+            ? `${tr('名字由运行时变量 ')}${r.dynamic_source_var}${tr(' 决定，导出时说话人名保持原名')}`
+            : tr('名字由运行时变量决定，导出时说话人名保持原名'),
+        }, () => r.dynamic_source_var ? `${tr('动态名 · ')}${r.dynamic_source_var}` : tr('动态名')))
       }
       if (r.has_hidden_state) {
         children.push(h(NTag, {
           size: 'small', type: 'default', style: 'margin-left: 4px',
-          title: '该角色在脚本中存在 ??? 等隐藏姓名阶段',
-        }, () => '含隐藏态'))
+          get title() { return tr('该角色在脚本中存在 ??? 等隐藏姓名阶段') },
+        }, () => tr('含隐藏态')))
       }
       if (r.has_player_input) {
         children.push(h(NTag, {
           size: 'small', type: 'warning', style: 'margin-left: 4px',
-          title: '该动态变量可能允许玩家自定义输入，正文拼写保持待定',
-        }, () => '玩家可改名'))
+          get title() { return tr('该动态变量可能允许玩家自定义输入，正文拼写保持待定') },
+        }, () => tr('玩家可改名')))
       }
       if (r.policy_mode && r.policy_mode !== 'auto') {
-        const pmLabel = r.policy_mode === 'speaker_only' ? '正文不关联' : r.policy_mode === 'proper' ? '优先按人名识别' : '逐句确认'
+        const pmLabel = r.policy_mode === 'speaker_only' ? tr('正文不关联') : r.policy_mode === 'proper' ? tr('优先按人名识别') : tr('逐句确认')
         children.push(h(NTag, {
           size: 'small', type: r.policy_mode === 'speaker_only' ? 'default' : 'success',
           style: 'margin-left: 6px',
@@ -548,22 +549,22 @@ const columns: DataTableColumns<NameRow> = [
       if (r.policy_paused || r.identity_paused) {
         children.push(h(NTag, {
           size: 'small', type: 'warning', style: 'margin-left: 6px',
-          title: '角色信息已变化，策略或同名组已暂停待复核',
-        }, () => '策略暂停'))
+          get title() { return tr('角色信息已变化，策略或同名组已暂停待复核') },
+        }, () => tr('策略暂停')))
       } else if (r.identity_primary_id) {
         children.push(h(NTag, {
           size: 'small', type: 'info', style: 'margin-left: 6px',
-        }, () => r.identity_is_primary ? '同名主角色' : '同名成员'))
+        }, () => r.identity_is_primary ? tr('同名主角色') : tr('同名成员')))
       }
       if (r.aliases?.length) {
         children.push(h('div', { class: 'rt-t3', style: 'font-size: 12px' },
-          `别名：${r.aliases.join('、')}`))
+          `${tr('别名：')}${r.aliases.join('、')}`))
       }
       return h('div', {}, children)
     },
   },
   {
-    title: '译名（点击编辑）', key: 'translated', width: 160,
+    get title() { return tr('译名（点击编辑）') }, key: 'translated', width: 160,
     render: (r) => {
       if (isEditing(r)) {
         return h(NInput, {
@@ -580,7 +581,7 @@ const columns: DataTableColumns<NameRow> = [
       // 无显示名角色没有可翻译的名字：不允许手动输入翻译
       if (!r.original) {
         return h('span', { class: 'rt-t3', style: 'display: block; min-height: 20px' },
-          '（无需翻译）')
+          tr('（无需翻译）'))
       }
       return h('span', {
         class: r.translated ? undefined : 'rt-t3',
@@ -590,36 +591,36 @@ const columns: DataTableColumns<NameRow> = [
     },
   },
   {
-    title: '保留原名', key: 'keep_original', width: 90,
+    get title() { return tr('保留原名') }, key: 'keep_original', width: 90,
     render: r => r.original ? h(NSwitch, {
       value: r.keep_original, size: 'small', disabled: saving.value,
       'onUpdate:value': (v: boolean) => setKeep(v, false, [r.id]),
     }) : null,
   },
-  { title: '实际使用', key: 'effective', width: 130,
+  { get title() { return tr('实际使用') }, key: 'effective', width: 130,
     render: r => r.keep_original ? r.original : r.translated || r.original },
-  { title: '台词数', key: 'lines', width: 80, sorter: (a, b) => a.lines - b.lines },
+  { get title() { return tr('台词数') }, key: 'lines', width: 80, sorter: (a, b) => a.lines - b.lines },
   {
-    title: '翻译', key: 'name_status', width: 90,
+    get title() { return tr('翻译') }, key: 'name_status', width: 90,
     render: (r) => h(NTag, {
       size: 'small',
       type: processing.value.has(rowKey(r)) ? 'warning' : r.name_done ? 'success' : 'default',
     }, () => {
       // 无显示名角色（泛指形参/玩家命名主角）没有可翻译的名字，不算待翻译
-      if (!r.original) return '无需翻译'
-      if (r.keep_original) return '原名'
-      return processing.value.has(rowKey(r)) ? '处理中' : r.name_done ? '完成' : '待翻译'
+      if (!r.original) return tr('无需翻译')
+      if (r.keep_original) return tr('原名')
+      return processing.value.has(rowKey(r)) ? tr('处理中') : r.name_done ? tr('完成') : tr('待翻译')
     }),
   },
   {
-    title: '分析', key: 'analysis_status', width: 90,
+    get title() { return tr('分析') }, key: 'analysis_status', width: 90,
     render: (r) => h(NTag, {
       size: 'small',
       type: processing.value.has(rowKey(r)) ? 'warning' : r.analyzed ? 'success' : 'default',
-    }, () => processing.value.has(rowKey(r)) ? '处理中' : r.analyzed ? '已完成' : '未分析'),
+    }, () => processing.value.has(rowKey(r)) ? tr('处理中') : r.analyzed ? tr('已完成') : tr('未分析')),
   },
   {
-    title: '操作', key: 'actions', width: 190,
+    get title() { return tr('操作') }, key: 'actions', width: 190,
     render: (r) => selected.value.length ? null : h(NSpace, { size: 4 }, () => [
       // 主操作：译名+画像一次出（名字带台词上下文，质量高于单独盲译）
       h(NButton, {
@@ -627,12 +628,12 @@ const columns: DataTableColumns<NameRow> = [
         disabled: batchBusy.value || (!r.original && !r.variable) || !session.hasTranslator,
         loading: processing.value.has(rowKey(r)),
         onClick: () => runOne(r, 'both'),
-      }, () => '翻译+分析'),
+      }, () => tr('翻译+分析')),
       // 其余操作收进「⋯」（频率低，且多数字对模型门禁敏感）
       h(NDropdown, { options: rowMenu(r), onSelect: (k: string) => onRowMenu(k, r) }, () =>
         h(NButton, {
           size: 'tiny', quaternary: true,
-          renderIcon: renderIcon(EllipsisHorizontalOutline), title: '更多',
+          renderIcon: renderIcon(EllipsisHorizontalOutline), get title() { return tr('更多') },
         })),
     ]),
   },
@@ -662,44 +663,44 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
     <template #head>
       <page-toolbar>
         <template #title>
-          <page-header title="人名与角色" help-section="4,8" />
+          <page-header :title="tr('人名与角色')" help-section="4,8" />
         </template>
         <template #actions>
-          <n-text v-if="selected.length" strong class="rt-primary">已选 {{ selected.length }} 人（跨页）</n-text>
+          <n-text v-if="selected.length" strong class="rt-primary">{{ tr('已选') }} {{ selected.length }} {{ tr('人（跨页）') }}</n-text>
           <!-- L1 主操作 -->
           <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
             <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
               :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
-              {{ selected.length ? `翻译选中（${selected.length}）` : '全部翻译+分析' }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+              {{ selected.length ? `${tr('翻译选中（')}${selected.length}）` : tr('全部翻译+分析') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
             </n-button>
           </n-dropdown>
           <template v-if="selected.length">
-            <n-button size="small" :disabled="saving" @click="setKeep(true, false, selected)">开启保留原名</n-button>
-            <n-button size="small" :disabled="saving" @click="setKeep(false, false, selected)">关闭保留原名</n-button>
-            <n-button size="small" :disabled="saving" @click="convertLegacy()">转换旧版保留原名…</n-button>
-            <n-button size="small" quaternary @click="resetSelection">取消选择（Esc）</n-button>
+            <n-button size="small" :disabled="saving" @click="setKeep(true, false, selected)">{{ tr('开启保留原名') }}</n-button>
+            <n-button size="small" :disabled="saving" @click="setKeep(false, false, selected)">{{ tr('关闭保留原名') }}</n-button>
+            <n-button size="small" :disabled="saving" @click="convertLegacy()">{{ tr('转换旧版保留原名…') }}</n-button>
+            <n-button size="small" quaternary @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
           </template>
           <template v-else>
             <!-- L2 次操作 -->
-            <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">导出</n-button>
-            <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入</n-button>
-            <n-button size="small" type="primary" secondary @click="reviewVisible = true">人名关联审查</n-button>
+            <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
+            <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
+            <n-button size="small" type="primary" secondary @click="reviewVisible = true">{{ tr('人名关联审查') }}</n-button>
             <!-- L3 更多 -->
             <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
-              <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" title="更多" />
+              <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" />
             </n-dropdown>
           </template>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="load" />
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" @click="load" />
         </template>
         <template #meta>
-          {{ stats.total }} 人名，已处理 {{ stats.translated }}，分析 {{ stats.analyzed }}
+          {{ stats.total }} {{ tr('人名，已处理') }} {{ stats.translated }}{{ tr('，分析') }} {{ stats.analyzed }}
           <template v-if="reviewSummary">
-            <template v-if="reviewSummary.preparing"> · 人名关联扫描中…</template>
-            <template v-else-if="!reviewSummary.scanned"> · 人名关联未扫描</template>
-            <template v-else-if="reviewSummary.stale"> · 人名关联结果待更新</template>
+            <template v-if="reviewSummary.preparing"> {{ tr('· 人名关联扫描中…') }}</template>
+            <template v-else-if="!reviewSummary.scanned"> {{ tr('· 人名关联未扫描') }}</template>
+            <template v-else-if="reviewSummary.stale"> {{ tr('· 人名关联结果待更新') }}</template>
             <template v-else>
-              <template v-if="reviewSummary.role_issues"> · 角色与称呼 {{ reviewSummary.role_issues }} 组</template>
-              · 需要判断 {{ reviewSummary.occurrence_check }} 条
+              <template v-if="reviewSummary.role_issues"> {{ tr('· 角色与称呼') }} {{ reviewSummary.role_issues }} {{ tr('组') }}</template>
+              {{ tr('· 需要判断') }} {{ reviewSummary.occurrence_check }} {{ tr('条') }}
             </template>
           </template>
         </template>
@@ -709,20 +710,20 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
     <context-hint
       v-if="stats.total && stats.translated < stats.total"
       storage-key="rt.hint.names.first"
-      text="先翻译主要角色即可开始对话翻译，不必等全部角色完成——人名将用于之后的所有翻译。"
+      :text="tr('先翻译主要角色即可开始对话翻译，不必等全部角色完成——人名将用于之后的所有翻译。')"
     />
 
     <n-space align="center" class="rt-filters" wrap>
-      <list-search v-model:value="searchText" placeholder="搜索人名/变量名/译名" />
+      <list-search v-model:value="searchText" :placeholder="tr('搜索人名/变量名/译名')" />
       <n-select
         v-model:value="statusFilter" size="small" style="width: 130px"
         :options="[
-          { label: '全部', value: '' },
-          { label: '未翻译', value: 'untranslated' },
-          { label: '译名等于原名', value: 'legacy' },
-          { label: '保留原名', value: 'kept' },
-          { label: '已翻译', value: 'translated' },
-          { label: '未分析', value: 'unanalyzed' },
+          { label: tr('全部'), value: '' },
+          { label: tr('未翻译'), value: 'untranslated' },
+          { label: tr('译名等于原名'), value: 'legacy' },
+          { label: tr('保留原名'), value: 'kept' },
+          { label: tr('已翻译'), value: 'translated' },
+          { label: tr('未分析'), value: 'unanalyzed' },
         ]"
       />
     </n-space>
@@ -731,29 +732,29 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       :columns="columns" :data="pagedRows" :loading="loading"
       :row-key="(r: NameRow) => r.id" size="small" :scroll-x="1300"
     >
-      <template #empty><n-empty description="暂无人名" /></template>
+      <template #empty><n-empty :description="tr('暂无人名')" /></template>
     </n-data-table>
 
-    <n-modal :mask-closable="false" :show="!!preview" preset="card" title="转换旧版保留原名"
+    <n-modal :mask-closable="false" :show="!!preview" preset="card" :title="tr('转换旧版保留原名')"
              style="width: min(740px, 96vw)" @update:show="v => { if (!v) preview = null }">
       <div v-if="preview" class="modal-scroll">
-        <p>可关联 {{ preview.count }} 条，跳过 {{ preview.skipped }} 条无法确认的候选。保留原始文本和已有译名。</p>
-        <n-button v-if="preview.skipped" size="small" @click="preview = null; reviewVisible = true">查看审查明细</n-button>
+        <p>{{ tr('可关联') }} {{ preview.count }} {{ tr('条，跳过') }} {{ preview.skipped }} {{ tr('条无法确认的候选。保留原始文本和已有译名。') }}</p>
+        <n-button v-if="preview.skipped" size="small" @click="preview = null; reviewVisible = true">{{ tr('查看审查明细') }}</n-button>
         <template v-if="preview.legacy.length">
-          <p>以下选中角色的译名等于原名，可能包含手工设置。确认后将清空这些同名值并开启原名开关，同时关联全项目已有译文。</p>
+          <p>{{ tr('以下选中角色的译名等于原名，可能包含手工设置。确认后将清空这些同名值并开启原名开关，同时关联全项目已有译文。') }}</p>
           <div v-for="(name, i) in preview.legacy" :key="i">{{ name }}</div>
         </template>
-        <p v-if="preview.proposed.length">将根据独立人名译文补全以下空白译名（请核对）</p>
+        <p v-if="preview.proposed.length">{{ tr('将根据独立人名译文补全以下空白译名（请核对）') }}</p>
         <div v-for="name in preview.proposed" :key="name">{{ name }}</div>
-        <p>下方最多展示 20 条。关联后将随人名表和原名开关变化。</p>
+        <p>{{ tr('下方最多展示 20 条。关联后将随人名表和原名开关变化。') }}</p>
         <div v-for="(row, i) in preview.samples" :key="i" style="margin-bottom: 12px; overflow-wrap: anywhere">
           <n-text depth="3">{{ row.original }}</n-text>
           <div>{{ row.before }} → {{ row.after }}</div>
         </div>
         <n-space justify="end">
-          <n-button @click="preview = null">取消</n-button>
+          <n-button @click="preview = null">{{ tr('取消') }}</n-button>
           <n-button type="primary" :loading="saving" :disabled="!preview.count && !preview.legacy.length"
-                    @click="convertLegacy(preview.digest)">确认应用</n-button>
+                    @click="convertLegacy(preview.digest)">{{ tr('确认应用') }}</n-button>
         </n-space>
       </div>
     </n-modal>
@@ -771,7 +772,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
     />
 
     <n-modal :mask-closable="false" v-model:show="profileVisible" preset="card"
-             :title="`${profileName} - 人物特征`" style="width: min(640px, 96vw)">
+             :title="`${profileName}${tr(' - 人物特征')}`" style="width: min(640px, 96vw)">
       <div class="modal-scroll">
         <div v-for="(value, key) in profileData" :key="key" style="margin-bottom: 10px">
           <n-text strong class="rt-info">【{{ key }}】</n-text>

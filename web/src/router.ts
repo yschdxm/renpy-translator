@@ -51,6 +51,7 @@ const router = createRouter({
     // 注意：不能用 /mcp——与后端 MCP 端点冲突（会 307 到 /mcp/ 协议端点）
     { path: '/mcp-access', component: () => import('./pages/McpPage.vue') },
     { path: '/prompts', component: () => import('./pages/PromptsPage.vue') },
+    { path: '/usage', component: () => import('./pages/UsagePage.vue') },
     { path: '/diagnostics', component: () => import('./pages/DiagnosticsPage.vue') },
     { path: '/sponsor', component: () => import('./pages/SponsorPage.vue') },
     { path: '/api-logs', redirect: '/diagnostics' },

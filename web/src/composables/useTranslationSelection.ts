@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, ref } from 'vue'
 import { NButton, NCheckbox, NDropdown, useMessage } from 'naive-ui'
 import type { DataTableColumns, DropdownOption } from 'naive-ui'
@@ -48,17 +49,17 @@ export function useTranslationSelection<Row extends { id: number }>(options: {
       const ids = await options.filteredIds()
       if (!current()) return
       selectedIds.value = ids
-      toastOk(message, `已选中 ${ids.length} ${options.unit}（全部筛选结果，含未显示页）`)
+      toastOk(message, `${tr('已选中 ')}${ids.length} ${tr(options.unit)}${tr('（全部筛选结果，含未显示页）')}`)
     } catch (error) {
       if (current()) toastError(message, error)
     }
   }
 
   const menu = computed<DropdownOption[]>(() => [
-    { key: 'page', label: checked.value ? '取消本页选择' : '本页全选', disabled: !pageIds.value.length },
-    { key: 'filtered', label: '全选筛选结果' },
+    { key: 'page', label: checked.value ? tr('取消本页选择') : tr('本页全选'), disabled: !pageIds.value.length },
+    { key: 'filtered', get label() { return tr('全选筛选结果') } },
     { key: 'divider', type: 'divider' },
-    { key: 'clear', label: '清除选择' },
+    { key: 'clear', get label() { return tr('清除选择') } },
   ])
   function onSelect(key: string) {
     if (key === 'page') toggle(pageIds.value, !checked.value)
@@ -71,17 +72,17 @@ export function useTranslationSelection<Row extends { id: number }>(options: {
     title: () => h('span', { style: 'display: inline-flex; align-items: center; gap: 2px' }, [
       h(NCheckbox, {
         checked: checked.value, indeterminate: partial.value, disabled: !pageIds.value.length,
-        'aria-label': checked.value ? '取消本页选择' : '本页全选',
+        'aria-label': checked.value ? tr('取消本页选择') : tr('本页全选'),
         'onUpdate:checked': (value: boolean) => toggle(pageIds.value, value),
       }),
       h(NDropdown, { options: menu.value, onSelect }, () => h(NButton, {
         size: 'tiny', quaternary: true, style: 'padding: 0 2px',
-        renderIcon: renderIcon(ChevronDownOutline), title: '全选筛选结果 / 清除',
+        renderIcon: renderIcon(ChevronDownOutline), get title() { return tr('全选筛选结果 / 清除') },
       })),
     ]),
     render: row => h(NCheckbox, {
       checked: selected.value.has(row.id), disabled: !selectable(row),
-      'aria-label': `选择第 ${row.id} 项`,
+      'aria-label': `${tr('选择第 ')}${row.id}${tr(' 项')}`,
       'onUpdate:checked': (value: boolean) => toggle([row.id], value),
     }),
   }

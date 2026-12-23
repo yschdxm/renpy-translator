@@ -4,6 +4,7 @@ const handledJobs = new Set<string>()
 </script>
 
 <script setup lang="ts">
+import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -27,6 +28,9 @@ import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import { projectChecklist } from '../composables/onboarding'
 import { bytes, type Original, type Inventory, type Setup } from '../composables/preferences'
+import { useTranslationTargets } from '../composables/useTranslationTargets'
+import { defaultTarget, uiLocale, languageLabel } from '../i18n'
+import type { TranslationTarget } from '../lib/languageSwitch'
 import BackupChoice from '../components/BackupChoice.vue'
 import SetupChecklist from '../components/SetupChecklist.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
@@ -61,17 +65,11 @@ interface PackageInfo {
 
 const packages = ref<Record<string, PackageInfo[]>>({})
 
-interface TranslationTarget {
-  locale: string
-  name: string
-  native: string
-  layer: string
-  directory: string
-  rtl?: boolean
-}
-
 type ProjectRow = ProjectItem & { target?: TranslationTarget }
 
+function targetLabel(target: TranslationTarget) {
+  return uiLocale.value === 'zh-Hans' ? target.name : languageLabel(target.locale, target.native)
+}
 function projectTarget(p: ProjectItem): TranslationTarget | undefined {
   return (p as ProjectRow).target
 }
@@ -82,46 +80,24 @@ const createName = ref('')
 const createMethod = ref<'path' | 'zip' | 'archive'>('path')
 const createDir = ref('')
 const createZip = ref<File | null>(null)
-const targetOptions = ref<TranslationTarget[]>([])
-const targetLoading = ref(false)
+const {
+  targets: targetOptions, options: targetSelectOptions, loading: targetLoading,
+  failed: targetError, load: loadTargets,
+} = useTranslationTargets()
 const creating = ref(false)
-const targetError = ref('')
-const createTargetLocale = ref('zh-Hans')
-let targetRequest = 0
+// 直接进入建项路由时，启动偏好可能晚于弹窗。手选后只使用本次选择。
+const targetOverride = ref<string>()
+const createTargetLocale = computed({
+  get: () => targetOverride.value ?? defaultTarget.value,
+  set: (locale: string) => { targetOverride.value = locale },
+})
+let createDialog = 0
 
-const targetSelectOptions = computed(() =>
-  targetOptions.value.map(t => ({
-    label: `${t.name} · ${t.native}（${t.locale}）`,
-    value: t.locale,
-  })),
-)
 const selectedTarget = computed(() =>
   targetOptions.value.find(t => t.locale === createTargetLocale.value),
 )
 function includeTargetLocale(): boolean {
   return targetOptions.value.length > 0 || createTargetLocale.value !== 'zh-Hans'
-}
-
-async function loadTargets() {
-  const seq = ++targetRequest
-  targetLoading.value = true
-  targetError.value = ''
-  try {
-    const data = await api.get<{ targets?: TranslationTarget[] }>('/api/projects/translation-targets')
-    if (seq !== targetRequest) return
-    targetOptions.value = Array.isArray(data?.targets) ? data.targets : []
-    if (!targetOptions.value.some(t => t.locale === createTargetLocale.value) && targetOptions.value.length) {
-      createTargetLocale.value = targetOptions.value.some(t => t.locale === 'zh-Hans')
-        ? 'zh-Hans'
-        : targetOptions.value[0].locale
-    }
-  } catch {
-    if (seq !== targetRequest) return
-    targetOptions.value = []
-    targetError.value = '无法加载目标语言列表，将默认使用简体中文'
-  } finally {
-    if (seq === targetRequest) targetLoading.value = false
-  }
 }
 
 const backup = ref(false)
@@ -148,31 +124,32 @@ async function loadSource(name = '', id = '') {
         original.value = row
         if (name) updateMethod.value = 'archive'
         else createMethod.value = 'archive'
-      } else if (row || id) message.warning('原游戏备份不可用，请重新选择游戏来源')
+      } else if (row || id) message.warning(tr('原游戏备份不可用，请重新选择游戏来源'))
     }
   } catch (e) { toastError(message,e) }
   finally { if (seq === sourceRequest) loadingSource.value = false }
 }
 
 function openCreate(id = '') {
+  createDialog++
+  targetOverride.value = undefined
   void loadSource('', id)
   void loadTargets()
   createName.value = ''
   createDir.value = ''
   createZip.value = null
   createMethod.value = 'path'
-  createTargetLocale.value = 'zh-Hans'
   createVisible.value = true
 }
 
 async function submitCreate() {
   if (createUpload.value || creating.value || targetLoading.value || loadingSource.value) return
   if (!createName.value.trim()) {
-    message.warning('请填写项目名称')
+    message.warning(tr('请填写项目名称'))
     return
   }
   creating.value = true
-  const request = targetRequest
+  const request = createDialog
   try {
     let jobId: string
     if (createMethod.value === 'archive' && original.value) {
@@ -186,7 +163,7 @@ async function submitCreate() {
       jobId = data.job_id
     } else if (createMethod.value === 'path') {
       if (!createDir.value.trim()) {
-        message.warning('请填写游戏目录')
+        message.warning(tr('请填写游戏目录'))
         return
       }
       const payload: Record<string, unknown> = {
@@ -200,7 +177,7 @@ async function submitCreate() {
       jobId = data.job_id
     } else {
       if (!createZip.value) {
-        message.warning('请先选择 zip 文件')
+        message.warning(tr('请先选择 zip 文件'))
         return
       }
       // 大 zip 上传是主要等待段：任务化——对话框内联进度，关闭对话框
@@ -212,11 +189,11 @@ async function submitCreate() {
       form.append('version', versionLabel.value)
       if (includeTargetLocale()) form.append('target_locale', createTargetLocale.value)
       const data = await uploadsStore.upload<{ job_id: string }>(
-        'create', `上传 ${createZip.value.name}（新建项目）`,
+        'create', `${tr('上传 ')}${createZip.value.name}${tr('（新建项目）')}`,
         '/api/projects/create-zip', form)
       jobId = data.job_id
     }
-    if (request === targetRequest) createVisible.value = false
+    if (request === createDialog) createVisible.value = false
     jobsStore.track(jobId)
   } catch (e) {
     if (isUploadCancelled(e)) return // 用户取消，无需报错
@@ -299,7 +276,7 @@ async function submitUpdate() {
     } else if (updateMethod.value === 'path') {
       if (!updateDir.value.trim()) {
         message.warning(updatePurpose.value === 'repair'
-          ? '请选择原始游戏目录' : '请填写新版本游戏目录')
+          ? tr('请选择原始游戏目录') : tr('请填写新版本游戏目录'))
         return
       }
       const data = await jobsStore.prepare(() => api.post<{ job_id: string }>(
@@ -308,16 +285,16 @@ async function submitUpdate() {
     } else {
       if (!updateZip.value) {
         message.warning(updatePurpose.value === 'repair'
-          ? '请先选择原始游戏 zip 文件' : '请先选择 zip 文件')
+          ? tr('请先选择原始游戏 zip 文件') : tr('请先选择 zip 文件'))
         return
       }
       const form = new FormData()
       form.append('file', updateZip.value)
       form.append('backup', String(backup.value))
       form.append('version', versionLabel.value)
-      const actionLabel = updatePurpose.value === 'repair' ? '修复项目' : '更新版本'
+      const actionLabel = updatePurpose.value === 'repair' ? tr('修复项目') : tr('更新版本')
       const data = await uploadsStore.upload<{ job_id: string }>(
-        'update', `上传 ${updateZip.value.name}（${actionLabel}）`,
+        'update', `${tr('上传 ')}${updateZip.value.name}（${actionLabel}）`,
         `/api/projects/${encName}/update-zip`, form)
       jobId = data.job_id
     }
@@ -331,7 +308,7 @@ async function submitUpdate() {
 
 async function submitImport() {
   if (!importZip.value) {
-    message.warning('请先选择 zip 文件')
+    message.warning(tr('请先选择 zip 文件'))
     return
   }
   try {
@@ -339,7 +316,7 @@ async function submitImport() {
     form.append('name', importName.value)
     form.append('file', importZip.value)
     const data = await uploadsStore.upload<{ job_id: string }>(
-      'import', `上传 ${importZip.value.name}（导入项目）`,
+      'import', `${tr('上传 ')}${importZip.value.name}${tr('（导入项目）')}`,
       '/api/projects/import', form)
     importVisible.value = false
     jobsStore.track(data.job_id)
@@ -375,7 +352,7 @@ async function handleTerminalJobs() {
         try {
           await session.open(name)
           await store.refresh()
-          toastOk(message, `项目 "${name}" 创建成功！`)
+          toastOk(message, `${tr('项目 "')}${name}${tr('" 创建成功！')}`)
           // 建项即进入下一步：落到概览（检查单/下一步卡）
           void router.push('/overview')
         } catch (e) {
@@ -420,7 +397,7 @@ async function saveEdit() {
       new_name: editName.value,
     })
     editVisible.value = false
-    toastOk(message, '项目已重命名')
+    toastOk(message, tr('项目已重命名'))
     await session.refresh()
     await store.refresh()
   } catch (e) {
@@ -433,7 +410,7 @@ async function openProject(p: ProjectItem) {
   try {
     await session.open(p.name)
     await store.refresh()
-    toastOk(message, `已打开项目: ${p.name}`)
+    toastOk(message, `${tr('已打开项目: ')}${p.name}`)
   } catch (e) {
     toastError(message, e)
   }
@@ -519,9 +496,9 @@ watch(() => {
   const timer = setTimeout(async () => {
     try {
       const data = await api.post<{size:number;free:number}>('/api/backups/estimate',{game_dir:dir})
-      if (!stale) estimate.value = '预计额外占用 ' + bytes(data.size) + '，磁盘可用 ' + bytes(data.free)
-        + (data.size > data.free ? '，空间不足' : '')
-    } catch { if (!stale) estimate.value = '无法预估，请检查游戏路径和备份目录' }
+      if (!stale) estimate.value = tr('预计额外占用 ') + bytes(data.size) + tr('，磁盘可用 ') + bytes(data.free)
+        + (data.size > data.free ? tr('，空间不足') : '')
+    } catch { if (!stale) estimate.value = tr('无法预估，请检查游戏路径和备份目录') }
   }, 450)
   cleanup(() => {stale = true; clearTimeout(timer)})
 })
@@ -531,7 +508,7 @@ const firstRunDismissed = ref(
   (() => { try { return localStorage.getItem('rt.onboarding.firstRun.dismissed') === '1' } catch { return false } })())
 const firstRunItems = computed(() => projectChecklist(session, false))
 const firstRunStep = computed(() => (session.hasTranslator ? 'project' : 'model'))
-const firstRunCta = computed(() => (firstRunStep.value === 'model' ? '配置模型' : '新建项目'))
+const firstRunCta = computed(() => (firstRunStep.value === 'model' ? tr('配置模型') : tr('新建项目')))
 
 function onFirstRunAction(key: string) {
   if (key === 'model') void router.push('/settings?new=1')
@@ -549,18 +526,18 @@ function dismissFirstRun() {
     <template #head>
       <page-toolbar>
         <template #title>
-          <page-header title="项目管理" help-section="3,12" />
+          <page-header :title="tr('项目管理')" help-section="3,12" />
         </template>
         <template #actions>
-          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate()">新建项目</n-button>
-          <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入项目</n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="store.refresh()" />
+          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate()">{{ tr('新建项目') }}</n-button>
+          <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入项目') }}</n-button>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" @click="store.refresh()" />
         </template>
       </page-toolbar>
     </template>
 
     <div v-if="!store.list.length" style="margin-top: 40px; max-width: 560px">
-      <n-empty v-if="firstRunDismissed" description="暂无项目" />
+      <n-empty v-if="firstRunDismissed" :description="tr('暂无项目')" />
       <setup-checklist
         v-else :items="firstRunItems" :current-key="firstRunStep"
         :current-cta="firstRunCta" @action="onFirstRunAction"
@@ -572,28 +549,28 @@ function dismissFirstRun() {
       <n-space align="center" justify="space-between">
         <n-space align="center">
           <n-text strong style="font-size: 15px">{{ p.name }}</n-text>
-          <n-tag v-if="p.is_current" size="small" type="success">当前项目</n-tag>
+          <n-tag v-if="p.is_current" size="small" type="success">{{ tr('当前项目') }}</n-tag>
           <n-tag v-if="projectTarget(p)" size="small" type="info" data-testid="project-target-tag">
-            译成 {{ projectTarget(p)!.name }}
+            {{ tr('译成') }} {{ targetLabel(projectTarget(p)!) }}
           </n-tag>
           <n-tag v-if="p.sdk_version" size="small"
                  :type="p.sdk_exact === false ? 'warning' : 'default'">
-            SDK {{ p.sdk_version }}{{ p.sdk_exact === false ? ' · 与游戏引擎版本不一致' : '' }}
+            SDK {{ p.sdk_version }}{{ p.sdk_exact === false ? tr(' · 与游戏引擎版本不一致') : '' }}
           </n-tag>
         </n-space>
         <n-space>
           <n-button size="small" type="primary" :disabled="p.is_current" @click="openProject(p)">
-            打开
+            {{ tr('打开') }}
           </n-button>
-          <n-button size="small" @click="openEdit(p)">重命名</n-button>
-          <n-button size="small" @click="openUpdate(p)">更新版本</n-button>
-          <n-button size="small" @click="openRepair(p)">修复项目</n-button>
-          <n-button size="small" @click="exportZip(p)">导出</n-button>
+          <n-button size="small" @click="openEdit(p)">{{ tr('重命名') }}</n-button>
+          <n-button size="small" @click="openUpdate(p)">{{ tr('更新版本') }}</n-button>
+          <n-button size="small" @click="openRepair(p)">{{ tr('修复项目') }}</n-button>
+          <n-button size="small" @click="exportZip(p)">{{ tr('导出') }}</n-button>
           <PersistentConfirm @positive-click="deleteProject(p)">
             <template #trigger>
-              <n-button size="small" type="error" quaternary>删除</n-button>
+              <n-button size="small" type="error" quaternary>{{ tr('删除') }}</n-button>
             </template>
-            确定删除项目「{{ p.name }}」？此操作不可撤销。
+            {{ tr('确定删除项目「') }}{{ p.name }}{{ tr('」？此操作不可撤销。') }}
           </PersistentConfirm>
         </n-space>
       </n-space>
@@ -608,28 +585,28 @@ function dismissFirstRun() {
 
       <div style="margin-top: 8px">
         <n-button v-if="packages[p.name]?.length" size="small" quaternary @click="revealPackages(p.name)">
-          打开导出目录（{{ packages[p.name].length }} 个包）
+          {{ tr('打开导出目录（') }}{{ packages[p.name].length }} {{ tr('个包）') }}
         </n-button>
-        <n-button size="small" quaternary @click="openReport(p.name)">更新报告</n-button>
+        <n-button size="small" quaternary @click="openReport(p.name)">{{ tr('更新报告') }}</n-button>
       </div>
     </n-card>
 
-    <n-modal :mask-closable="false" v-model:show="editVisible" preset="card" title="重命名项目" style="width: min(420px, 96vw)">
-      <n-input v-model:value="editName" placeholder="项目名称" />
+    <n-modal :mask-closable="false" v-model:show="editVisible" preset="card" :title="tr('重命名项目')" style="width: min(420px, 96vw)">
+      <n-input v-model:value="editName" :placeholder="tr('项目名称')" />
       <template #footer>
         <n-space justify="end">
-          <n-button @click="editVisible = false">取消</n-button>
-          <n-button type="primary" @click="saveEdit">保存</n-button>
+          <n-button @click="editVisible = false">{{ tr('取消') }}</n-button>
+          <n-button type="primary" @click="saveEdit">{{ tr('保存') }}</n-button>
         </n-space>
       </template>
     </n-modal>
 
     <!-- 新建项目 -->
-    <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" title="新建项目" style="width: min(520px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" :title="tr('新建项目')" style="width: min(520px, 96vw)">
       <n-space vertical>
-        <n-input v-model:value="createName" placeholder="项目名称" />
+        <n-input v-model:value="createName" :placeholder="tr('项目名称')" />
         <div style="display: flex; align-items: center; gap: 8px">
-          <label for="create-target-locale" style="flex: none; font-size: 13px">译成</label>
+          <label for="create-target-locale" style="flex: none; font-size: 13px">{{ tr('译成') }}</label>
           <n-select
             id="create-target-locale"
             v-model:value="createTargetLocale"
@@ -639,31 +616,32 @@ function dismissFirstRun() {
             data-testid="create-target-select"
             :loading="targetLoading"
             :options="targetSelectOptions"
-            :disabled="creating || !!createUpload"
-            placeholder="搜索或选择目标语言"
+            :disabled="creating || !!createUpload || targetLoading || targetError"
+            :placeholder="tr('搜索或选择目标语言')"
           />
         </div>
         <n-text v-if="selectedTarget" depth="3" class="rt-fs12">
-          目标：{{ selectedTarget.name }}（{{ selectedTarget.native }} · {{ selectedTarget.locale }}），写入层 {{ selectedTarget.layer }}，建项后固定不可修改。
+          {{ tr('目标：') }}{{ targetLabel(selectedTarget) }}（{{ selectedTarget.native }} · {{ selectedTarget.locale }}{{ tr('），写入层') }} {{ selectedTarget.layer }}{{ tr('，建项后固定不可修改。') }}
         </n-text>
         <n-text v-else-if="targetError" type="warning" class="rt-fs12">
-          {{ targetError }}
+          {{ tr('无法加载目标语言列表，本次将使用') }} {{ createTargetLocale }}。
+          <n-button text type="primary" :disabled="creating || !!createUpload" @click="loadTargets">{{ tr('重试') }}</n-button>
         </n-text>
         <n-radio-group v-model:value="createMethod" size="small">
-          <n-radio-button v-if="original" value="archive">原游戏备份</n-radio-button>
-          <n-radio-button value="path">路径输入</n-radio-button>
-          <n-radio-button value="zip">上传 zip</n-radio-button>
+          <n-radio-button v-if="original" value="archive">{{ tr('原游戏备份') }}</n-radio-button>
+          <n-radio-button value="path">{{ tr('路径输入') }}</n-radio-button>
+          <n-radio-button value="zip">{{ tr('上传 zip') }}</n-radio-button>
         </n-radio-group>
         <n-input-group v-if="createMethod === 'path'">
           <n-input
             v-model:value="createDir"
-            placeholder="游戏目录（含 game/ 的上一级或游戏根目录）"
+            :placeholder="tr('游戏目录（含 game/ 的上一级或游戏根目录）')"
           />
-          <n-button v-if="guiMode" size="small" @click="browseDir">浏览…</n-button>
+          <n-button v-if="guiMode" size="small" @click="browseDir">{{ tr('浏览…') }}</n-button>
         </n-input-group>
         <file-drop-select
           v-else-if="createMethod === 'zip'" v-model="createZip" accept=".zip"
-          placeholder="点击或拖拽选择游戏 zip"
+          :placeholder="tr('点击或拖拽选择游戏 zip')"
         />
         <backup-choice v-model:backup="backup" v-model:version="versionLabel" :loading="loadingSource"
                        :original="createMethod === 'archive' ? original : undefined"
@@ -671,10 +649,10 @@ function dismissFirstRun() {
         <div v-if="createUpload">
           <n-space align="center" justify="space-between">
             <n-text depth="3" class="rt-fs12">
-              正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断
+              {{ tr('正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断') }}
             </n-text>
             <n-button size="tiny" type="error" quaternary
-                      @click="uploadsStore.cancel(createUpload.id)">取消上传</n-button>
+                      @click="uploadsStore.cancel(createUpload.id)">{{ tr('取消上传') }}</n-button>
           </n-space>
           <progress-line :value="createUpload.pct" processing />
         </div>
@@ -682,10 +660,10 @@ function dismissFirstRun() {
       <template #footer>
         <n-space justify="end">
           <n-button @click="createVisible = false">
-            {{ createUpload ? '关闭（后台继续）' : '取消' }}
+            {{ createUpload ? tr('关闭（后台继续）') : tr('取消') }}
           </n-button>
           <n-button type="primary" :loading="creating || !!createUpload" :disabled="loadingSource || targetLoading || creating || !!createUpload"
-                    @click="submitCreate">创建</n-button>
+                    @click="submitCreate">{{ tr('创建') }}</n-button>
         </n-space>
       </template>
     </n-modal>
@@ -693,40 +671,39 @@ function dismissFirstRun() {
     <!-- 更新版本 / 修复项目：共用更新管线，来源说明按用途区分 -->
     <n-modal :mask-closable="false"
       v-model:show="updateVisible" preset="card"
-      :title="`${updatePurpose === 'repair' ? '修复项目' : '更新版本'} — ${updateName}`"
+      :title="`${updatePurpose === 'repair' ? tr('修复项目') : tr('更新版本')} — ${updateName}`"
       style="width: min(520px, 96vw)"
     >
       <n-space vertical>
         <n-text v-if="updatePurpose === 'repair'" depth="3" class="rt-fs12">
-          {{ original ? '已找到关联备份，可直接修复。' : '请提供同版本原游戏目录或 ZIP，没有原游戏可取消并继续翻译。' }}
-          不要使用本工具导出的游戏。修复前自动备份项目，沿用译文、人名、术语和风格指南。
+          {{ original ? tr('已找到关联备份，可直接修复。') : tr('请提供同版本原游戏目录或 ZIP，没有原游戏可取消并继续翻译。') }}
+          {{ tr('不要使用本工具导出的游戏。修复前自动备份项目，沿用译文、人名、术语和风格指南。') }}
         </n-text>
         <n-text v-else depth="3" class="rt-fs12">
-          选择新版本游戏（目录或 zip）。现有译文、人名、术语、风格指南都会保留，
-          已翻译文本按原文自动继承，只有新增/改动的文本需要翻译。更新前会自动备份，可回滚。
+          {{ tr('选择新版本游戏（目录或 zip）。现有译文、人名、术语、风格指南都会保留， 已翻译文本按原文自动继承，只有新增/改动的文本需要翻译。更新前会自动备份，可回滚。') }}
         </n-text>
         <n-radio-group v-model:value="updateMethod" size="small">
-          <n-radio-button v-if="original" value="archive">原游戏备份</n-radio-button>
-          <n-radio-button value="path">路径输入</n-radio-button>
-          <n-radio-button value="zip">上传 zip</n-radio-button>
+          <n-radio-button v-if="original" value="archive">{{ tr('原游戏备份') }}</n-radio-button>
+          <n-radio-button value="path">{{ tr('路径输入') }}</n-radio-button>
+          <n-radio-button value="zip">{{ tr('上传 zip') }}</n-radio-button>
         </n-radio-group>
         <n-text v-if="previousDir && updateMethod === 'path'" depth="3" class="rt-fs12" style="overflow-wrap:anywhere">
-          上次目录 · {{ previousDir }}
-          <n-button text type="primary" @click="updateDir = previousDir">确认版本相同并填入</n-button>
+          {{ tr('上次目录 ·') }} {{ previousDir }}
+          <n-button text type="primary" @click="updateDir = previousDir">{{ tr('确认版本相同并填入') }}</n-button>
         </n-text>
         <n-input-group v-if="updateMethod === 'path'">
           <n-input
             v-model:value="updateDir"
             :placeholder="updatePurpose === 'repair'
-              ? '原始游戏目录（含 game/ 的上一级或游戏根目录）'
-              : '新版本游戏目录（含 game/ 的上一级或游戏根目录）'"
+              ? tr('原始游戏目录（含 game/ 的上一级或游戏根目录）')
+              : tr('新版本游戏目录（含 game/ 的上一级或游戏根目录）')"
           />
-          <n-button v-if="guiMode" size="small" @click="browseUpdateDir">浏览…</n-button>
+          <n-button v-if="guiMode" size="small" @click="browseUpdateDir">{{ tr('浏览…') }}</n-button>
         </n-input-group>
         <file-drop-select
           v-else-if="updateMethod === 'zip'" v-model="updateZip" accept=".zip"
           :placeholder="updatePurpose === 'repair'
-            ? '点击或拖拽选择原始游戏 zip' : '点击或拖拽选择新版本 zip'"
+            ? tr('点击或拖拽选择原始游戏 zip') : tr('点击或拖拽选择新版本 zip')"
         />
         <backup-choice v-model:backup="backup" v-model:version="versionLabel" :loading="loadingSource"
                        :original="updateMethod === 'archive' ? original : undefined"
@@ -734,10 +711,10 @@ function dismissFirstRun() {
         <div v-if="updateUpload">
           <n-space align="center" justify="space-between">
             <n-text depth="3" class="rt-fs12">
-              正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断
+              {{ tr('正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断') }}
             </n-text>
             <n-button size="tiny" type="error" quaternary
-                      @click="uploadsStore.cancel(updateUpload.id)">取消上传</n-button>
+                      @click="uploadsStore.cancel(updateUpload.id)">{{ tr('取消上传') }}</n-button>
           </n-space>
           <progress-line :value="updateUpload.pct" processing />
         </div>
@@ -745,11 +722,11 @@ function dismissFirstRun() {
       <template #footer>
         <n-space justify="end">
           <n-button @click="updateVisible = false">
-            {{ updateUpload ? '关闭（后台继续）' : '取消' }}
+            {{ updateUpload ? tr('关闭（后台继续）') : tr('取消') }}
           </n-button>
           <n-button type="primary" :loading="!!updateUpload" :disabled="loadingSource || !!updateUpload"
                     @click="submitUpdate">
-            {{ updatePurpose === 'repair' ? '开始修复' : '开始更新' }}
+            {{ updatePurpose === 'repair' ? tr('开始修复') : tr('开始更新') }}
           </n-button>
         </n-space>
       </template>
@@ -758,20 +735,20 @@ function dismissFirstRun() {
     <update-report-dialog v-model:show="reportVisible" :project-name="reportName" />
 
     <!-- 导入项目 -->
-    <n-modal :mask-closable="false" v-model:show="importVisible" preset="card" title="导入项目" style="width: min(480px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="importVisible" preset="card" :title="tr('导入项目')" style="width: min(480px, 96vw)">
       <n-space vertical>
-        <n-input v-model:value="importName" placeholder="项目名称（留空则用包内名称）" />
+        <n-input v-model:value="importName" :placeholder="tr('项目名称（留空则用包内名称）')" />
         <file-drop-select
           v-model="importZip" accept=".zip"
-          placeholder="点击或拖拽选择项目包 zip"
+          :placeholder="tr('点击或拖拽选择项目包 zip')"
         />
         <div v-if="importUpload">
           <n-space align="center" justify="space-between">
             <n-text depth="3" class="rt-fs12">
-              正在上传项目包——关闭对话框不会中断
+              {{ tr('正在上传项目包——关闭对话框不会中断') }}
             </n-text>
             <n-button size="tiny" type="error" quaternary
-                      @click="uploadsStore.cancel(importUpload.id)">取消上传</n-button>
+                      @click="uploadsStore.cancel(importUpload.id)">{{ tr('取消上传') }}</n-button>
           </n-space>
           <progress-line :value="importUpload.pct" processing />
         </div>
@@ -779,10 +756,10 @@ function dismissFirstRun() {
       <template #footer>
         <n-space justify="end">
           <n-button @click="importVisible = false">
-            {{ importUpload ? '关闭（后台继续）' : '取消' }}
+            {{ importUpload ? tr('关闭（后台继续）') : tr('取消') }}
           </n-button>
           <n-button type="primary" :loading="!!importUpload" :disabled="!!importUpload"
-                    @click="submitImport">导入</n-button>
+                    @click="submitImport">{{ tr('导入') }}</n-button>
         </n-space>
       </template>
     </n-modal>

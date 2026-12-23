@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 跨项目导入已翻译文段：选源项目 → 分组预览（直接导入/冲突对比/疑似匹配）→ 落库
  *
  * 冲突（双方译文不同）逐条对比选择 + 批量操作；模糊匹配（相似但差距较大）
@@ -97,7 +98,7 @@ watch(() => props.show, async (v) => {
     projects.value = data.projects.map((p) => {
       const targetText = p.target_name && p.target_locale
         ? `${p.target_name} · ${p.target_locale}`
-        : (p.target_error ? '目标语言异常' : '')
+        : (p.target_error ? tr('目标语言异常') : '')
       const incompatible = p.compatible === false
       const suffix = targetText
         ? `（${targetText}${incompatible ? '，不兼容' : ''}）`
@@ -119,11 +120,11 @@ function close() {
 
 async function preview() {
   if (!source.value) {
-    message.warning('请选择源项目')
+    message.warning(tr('请选择源项目'))
     return
   }
   if (!types.value.length) {
-    message.warning('请选择内容类型')
+    message.warning(tr('请选择内容类型'))
     return
   }
   loading.value = true
@@ -176,7 +177,7 @@ async function apply() {
     ...conflict.value.filter((r) => conflictChoice[keyOf(r)] === 'source'),
   ].map((r) => ({ type: r.type, key: r.key }))
   if (!selections.length) {
-    message.warning('没有选择任何条目')
+    message.warning(tr('没有选择任何条目'))
     return
   }
   loading.value = true
@@ -187,7 +188,7 @@ async function apply() {
         expected_digest: digest.value, selections,
       })
     const n = Object.values(data.counts).reduce((a, b) => a + b, 0)
-    toastOk(message, `已导入 ${n} 条译文`)
+    toastOk(message, `${tr('已导入 ')}${n}${tr(' 条译文')}`)
     emit('update:show', false)
     emit('imported')
     await session.refresh()
@@ -199,46 +200,46 @@ async function apply() {
 }
 
 const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
-  { title: '原文', key: 'original', ellipsis: { tooltip: true },
+  { get title() { return tr('原文') }, key: 'original', ellipsis: { tooltip: true },
     render: (r) => h('span', { style: 'white-space: pre-wrap' }, r.original) },
-  { title: '当前译文', key: 'current', ellipsis: { tooltip: true } },
-  { title: `源项目译文（${source.value}）`, key: 'incoming', ellipsis: { tooltip: true } },
+  { get title() { return tr('当前译文') }, key: 'current', ellipsis: { tooltip: true } },
+  { title: `${tr('源项目译文（')}${source.value}）`, key: 'incoming', ellipsis: { tooltip: true } },
   {
-    title: '采用', key: 'choice', width: 190,
+    get title() { return tr('采用') }, key: 'choice', width: 190,
     render: (r) => h(NRadioGroup, {
       value: conflictChoice[keyOf(r)],
       'onUpdate:value': (v: 'source' | 'keep') => { conflictChoice[keyOf(r)] = v },
     }, () => [
-      h(NRadioButton, { value: 'source' }, () => '用源'),
-      h(NRadioButton, { value: 'keep' }, () => '保留当前'),
+      h(NRadioButton, { value: 'source' }, () => tr('用源')),
+      h(NRadioButton, { value: 'keep' }, () => tr('保留当前')),
     ]),
   },
 ])
 </script>
 
 <template>
-  <n-modal :show="props.show" preset="card" title="从其他项目导入译文"
+  <n-modal :show="props.show" preset="card" :title="tr('从其他项目导入译文')"
            style="width: min(1080px, 96vw)" :mask-closable="false"
            @update:show="(v: boolean) => !v && close()">
     <div class="modal-scroll">
     <!-- 第一步：选源 -->
     <n-space v-if="step === 1" vertical>
       <n-space v-if="currentTarget" align="center">
-        <n-text>当前目标</n-text>
+        <n-text>{{ tr('当前目标') }}</n-text>
         <n-tag size="small" type="info">
           {{ currentTarget.name }}（{{ currentTarget.locale }}）
         </n-tag>
         <n-text depth="3" style="font-size: 12px">
-          仅可从同目标语言项目导入，异目标（含简繁）已禁用
+          {{ tr('仅可从同目标语言项目导入，异目标（含简繁）已禁用') }}
         </n-text>
       </n-space>
       <n-space align="center">
-        <n-text>源项目</n-text>
+        <n-text>{{ tr('源项目') }}</n-text>
         <n-select v-model:value="source" style="width: 360px"
-                  :options="projects" placeholder="选择要复用译文的项目" />
+                  :options="projects" :placeholder="tr('选择要复用译文的项目')" />
       </n-space>
       <n-space align="center">
-        <n-text>内容类型</n-text>
+        <n-text>{{ tr('内容类型') }}</n-text>
         <n-checkbox-group v-model:value="types">
           <n-space>
             <n-checkbox v-for="(label, t) in TYPE_LABELS" :key="t"
@@ -247,8 +248,7 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
         </n-checkbox-group>
       </n-space>
       <n-text depth="3" style="font-size: 12px">
-        按原文匹配复用源项目的已翻译条目（术语表不在范围内）。
-        匹配时忽略标记、变量名与空格的差异；相似但无法确定的条目归入疑似匹配，由人工筛选。
+        {{ tr('按原文匹配复用源项目的已翻译条目（术语表不在范围内）。 匹配时忽略标记、变量名与空格的差异；相似但无法确定的条目归入疑似匹配，由人工筛选。') }}
       </n-text>
     </n-space>
 
@@ -258,19 +258,19 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
         <n-tag v-if="previewTarget" size="small" type="info">
           {{ previewTarget.name }}（{{ previewTarget.locale }}）
         </n-tag>
-        <n-tag size="small" type="success">可直接导入 {{ direct.length }}</n-tag>
-        <n-tag size="small" type="warning">冲突 {{ conflict.length }}</n-tag>
-        <n-tag size="small">疑似匹配 {{ review.length }}</n-tag>
+        <n-tag size="small" type="success">{{ tr('可直接导入') }} {{ direct.length }}</n-tag>
+        <n-tag size="small" type="warning">{{ tr('冲突') }} {{ conflict.length }}</n-tag>
+        <n-tag size="small">{{ tr('疑似匹配') }} {{ review.length }}</n-tag>
         <n-text depth="3" style="font-size: 12px">
-          相同跳过 {{ Object.values(same).reduce((a, b) => a + b, 0) }} 条 · 已选 {{ selectedCount }} 条
+          {{ tr('相同跳过') }} {{ Object.values(same).reduce((a, b) => a + b, 0) }} {{ tr('条 · 已选') }} {{ selectedCount }} {{ tr('条') }}
         </n-text>
       </n-space>
 
       <template v-if="direct.length">
         <n-space align="center">
-          <n-text strong>可直接导入（当前未译）</n-text>
-          <n-button size="tiny" quaternary @click="batchDirect(true)">全选</n-button>
-          <n-button size="tiny" quaternary @click="batchDirect(false)">全不选</n-button>
+          <n-text strong>{{ tr('可直接导入（当前未译）') }}</n-text>
+          <n-button size="tiny" quaternary @click="batchDirect(true)">{{ tr('全选') }}</n-button>
+          <n-button size="tiny" quaternary @click="batchDirect(false)">{{ tr('全不选') }}</n-button>
         </n-space>
         <div v-for="r in direct" :key="keyOf(r)" class="row">
           <n-checkbox v-model:checked="picked[keyOf(r)]" />
@@ -281,9 +281,9 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
 
       <template v-if="conflict.length">
         <n-space align="center">
-          <n-text strong>冲突对比（双方译文不同，默认保留当前）</n-text>
-          <n-button size="tiny" quaternary @click="batchConflict('source')">全部用源</n-button>
-          <n-button size="tiny" quaternary @click="batchConflict('keep')">全部保留当前</n-button>
+          <n-text strong>{{ tr('冲突对比（双方译文不同，默认保留当前）') }}</n-text>
+          <n-button size="tiny" quaternary @click="batchConflict('source')">{{ tr('全部用源') }}</n-button>
+          <n-button size="tiny" quaternary @click="batchConflict('keep')">{{ tr('全部保留当前') }}</n-button>
         </n-space>
         <n-data-table size="small" :columns="conflictColumns" :data="conflict"
                       :row-key="(r: PreviewRow) => keyOf(r)" :max-height="240" />
@@ -291,10 +291,10 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
 
       <template v-if="review.length">
         <n-space align="center">
-          <n-text strong>疑似匹配（相似但差距较大，请逐条确认）</n-text>
-          <n-button size="tiny" quaternary @click="batchReview(true, 0.9)">≥90% 全部导入</n-button>
-          <n-button size="tiny" quaternary @click="batchReview(true)">全部导入</n-button>
-          <n-button size="tiny" quaternary @click="batchReview(false)">全部不导</n-button>
+          <n-text strong>{{ tr('疑似匹配（相似但差距较大，请逐条确认）') }}</n-text>
+          <n-button size="tiny" quaternary @click="batchReview(true, 0.9)">{{ tr('≥90% 全部导入') }}</n-button>
+          <n-button size="tiny" quaternary @click="batchReview(true)">{{ tr('全部导入') }}</n-button>
+          <n-button size="tiny" quaternary @click="batchReview(false)">{{ tr('全部不导') }}</n-button>
         </n-space>
         <div v-for="r in review" :key="keyOf(r)" class="row">
           <n-checkbox v-model:checked="picked[keyOf(r)]" />
@@ -308,20 +308,20 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
       </template>
 
       <n-empty v-if="!direct.length && !conflict.length && !review.length"
-               description="没有可导入的条目" />
+               :description="tr('没有可导入的条目')" />
     </n-space>
     </div>
 
     <template #footer>
       <n-space v-if="step === 1" justify="end">
-        <n-button @click="close">取消</n-button>
-        <n-button type="primary" :loading="loading" @click="preview">预览</n-button>
+        <n-button @click="close">{{ tr('取消') }}</n-button>
+        <n-button type="primary" :loading="loading" @click="preview">{{ tr('预览') }}</n-button>
       </n-space>
       <n-space v-else justify="end">
-        <n-button @click="step = 1">返回</n-button>
+        <n-button @click="step = 1">{{ tr('返回') }}</n-button>
         <n-button type="primary" :loading="loading" :disabled="!selectedCount"
                   @click="apply">
-          导入 {{ selectedCount }} 条
+          {{ tr('导入') }} {{ selectedCount }} {{ tr('条') }}
         </n-button>
       </n-space>
     </template>

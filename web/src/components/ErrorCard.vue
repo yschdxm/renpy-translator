@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 统一错误块：每条错误至少给三个出口——复制 / 打开对应页面 / 重新发起
  *  （可重发 kind 由 jobMeta 白名单决定，未知 kind 不瞎猜） */
 import { computed, ref } from 'vue'
@@ -39,7 +40,7 @@ async function onReissue() {
       message.info(data?.message || '没有需要处理的内容')
     } else {
       jobsStore.track(data.job_id, undefined, true)
-      toastOk(message, '已重新发起任务')
+      toastOk(message, tr('已重新发起任务'))
       emit('handled')
     }
   } catch (e) {
@@ -57,28 +58,28 @@ function gotoPage() {
 </script>
 
 <template>
-  <n-alert type="error" :title="`任务失败${job.status === 'interrupted' ? '（服务重启中断）' : ''}`">
+  <n-alert type="error" :title="`${tr('任务失败')}${job.status === 'interrupted' ? '（服务重启中断）' : ''}`">
     <pre style="white-space: pre-wrap; font-size: 12px; max-height: 200px; overflow: auto; margin: 0">{{ errParts.msg }}</pre>
     <div v-if="errParts.detail" style="margin-top: 6px">
       <n-button size="tiny" quaternary @click="showDetail = !showDetail">
-        {{ showDetail ? '隐藏技术详情' : '技术详情' }}
+        {{ showDetail ? tr('隐藏技术详情') : tr('技术详情') }}
       </n-button>
       <pre v-if="showDetail"
            style="white-space: pre-wrap; font-size: 12px; max-height: 240px; overflow: auto; margin: 6px 0 0">{{ errParts.detail }}</pre>
     </div>
     <n-space size="small" style="margin-top: 8px">
       <n-button size="tiny" @click="copyWithFeedback(message, errParts.msg)">
-        复制错误信息
+        {{ tr('复制错误信息') }}
       </n-button>
       <n-button v-if="showDetail && errParts.detail" size="tiny"
                 @click="copyWithFeedback(message, errParts.detail)">
-        复制技术详情
+        {{ tr('复制技术详情') }}
       </n-button>
-      <n-button size="tiny" tag="a" href="/api/logs/report" download="diagnostics.zip">导出脱敏诊断包</n-button>
-      <n-button v-if="meta().route" size="tiny" @click="gotoPage">打开页面</n-button>
+      <n-button size="tiny" tag="a" href="/api/logs/report" download="diagnostics.zip">{{ tr('导出脱敏诊断包') }}</n-button>
+      <n-button v-if="meta().route" size="tiny" @click="gotoPage">{{ tr('打开页面') }}</n-button>
       <n-button v-if="reissue()" size="tiny"
-                @click="onReissue">重试未完成条目</n-button>
-      <span v-else-if="needsNewSelection(job.kind)">无法核实原范围，请打开页面重新选择。</span>
+                @click="onReissue">{{ tr('重试未完成条目') }}</n-button>
+      <span v-else-if="needsNewSelection(job.kind)">{{ tr('无法核实原范围，请打开页面重新选择。') }}</span>
     </n-space>
   </n-alert>
 </template>

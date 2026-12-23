@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import type { SelectOption as NaiveSelectOption } from 'naive-ui'
 
 export type SelectOption = NaiveSelectOption
@@ -87,7 +88,7 @@ export function thinkingOptions(
 }
 
 export function modelSelectionError(model: string): string {
-  return model.trim() ? '' : '请获取模型列表或手动输入模型 ID'
+  return model.trim() ? '' : tr('请获取模型列表或手动输入模型 ID')
 }
 
 export function normalizeThinkingForModel(
@@ -135,7 +136,7 @@ export function explicitCachePolicy(
 }
 
 export function formatCacheTtl(seconds: number): string {
-  if (seconds >= 3600 && seconds % 3600 === 0) return `${seconds / 3600} 小时`
-  if (seconds >= 60 && seconds % 60 === 0) return `${seconds / 60} 分钟`
-  return `${seconds} 秒`
+  if (seconds >= 3600 && seconds % 3600 === 0) return `${seconds / 3600}${tr(' 小时')}`
+  if (seconds >= 60 && seconds % 60 === 0) return `${seconds / 60}${tr(' 分钟')}`
+  return `${seconds}${tr(' 秒')}`
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { NAlert, NButton, NCheckbox, NIcon, NInput, NModal, NPagination,
   NSelect, NSpace, NSpin, NTag, NText, useDialog, useMessage } from 'naive-ui'
@@ -134,12 +135,12 @@ const session = useSessionStore()
 const { runJob, isRunning, activeJob, showProgress } = useJobTask()
 
 const tabs = [
-  { key: 'ready', title: '可直接关联', hint: '翻译时自动使用，确认可固定。核对右侧预览，确认后名字会随人名表和原名开关变化。' },
-  { key: 'check', title: '需要判断', hint: '核对原文中提到的人物及其译名。相同称呼反复出现时，可先到“角色与称呼”统一设置。' },
-  { key: 'conflict', title: '存在冲突', hint: '疑似错译或关联失效，请核对原文、现有译文及角色。' },
-  { key: 'ignore', title: '建议忽略', hint: 'AI 高置信判断为普通词、代词或省略。确认忽略后可在已处理中撤销。' },
-  { key: 'more', title: '其他线索', hint: '包含规则已排除的普通词、设置为正文不关联的名称，以及未发现人名的句子。未收录的名称可在“疑似新名”中查看。' },
-  { key: 'done', title: '已处理', hint: '疑似新名、已关联和已忽略的文本都在这里。名称可逐项撤销，文本可跨页批量撤销。' },
+  { key: 'ready', get title() { return tr('可直接关联') }, get hint() { return tr('翻译时自动使用，确认可固定。核对右侧预览，确认后名字会随人名表和原名开关变化。') } },
+  { key: 'check', get title() { return tr('需要判断') }, get hint() { return tr('核对原文中提到的人物及其译名。相同称呼反复出现时，可先到“角色与称呼”统一设置。') } },
+  { key: 'conflict', get title() { return tr('存在冲突') }, get hint() { return tr('疑似错译或关联失效，请核对原文、现有译文及角色。') } },
+  { key: 'ignore', get title() { return tr('建议忽略') }, get hint() { return tr('AI 高置信判断为普通词、代词或省略。确认忽略后可在已处理中撤销。') } },
+  { key: 'more', get title() { return tr('其他线索') }, get hint() { return tr('包含规则已排除的普通词、设置为正文不关联的名称，以及未发现人名的句子。未收录的名称可在“疑似新名”中查看。') } },
+  { key: 'done', get title() { return tr('已处理') }, get hint() { return tr('疑似新名、已关联和已忽略的文本都在这里。名称可逐项撤销，文本可跨页批量撤销。') } },
 ] as const
 type Tab = typeof tabs[number]['key']
 type Choice = Pick<Entry, 'key' | 'fingerprint' | 'links' | 'proposed' | 'linked' | 'status'>
@@ -154,8 +155,8 @@ interface Result {
   readiness?: ReadinessInfo; preparing?: boolean; stale?: boolean; job_id?: string; generation?: number
 }
 const scopes = [
-  { value: 0, label: '已译文本 · 人名候选' }, { value: 1, label: '含待翻译 · 人名候选' },
-  { value: 2, label: '已译文本 · 全量' }, { value: 3, label: '全部文本（含待翻译）' },
+  { value: 0, get label() { return tr('已译文本 · 人名候选') } }, { value: 1, get label() { return tr('含待翻译 · 人名候选') } },
+  { value: 2, get label() { return tr('已译文本 · 全量') } }, { value: 3, get label() { return tr('全部文本（含待翻译）') } },
 ]
 const labels: Record<string, string> = {
   discovery: '疑似新名处理', rule: '规则匹配', partial: '部分匹配', uncertain: '待核对', unknown: '未匹配',
@@ -301,7 +302,7 @@ async function openExample(key: string, focus?: { start: number; end: number }) 
       exampleFocus.value = focus
       example.value = rows[0]
     }
-    else message.warning('原句已变化，请刷新')
+    else message.warning(tr('原句已变化，请刷新'))
   } catch (e) { toastError(message, e) }
 }
 watch([inspected, sentencePage], async ([item, page], _, onCleanup) => {
@@ -320,9 +321,9 @@ watch([inspected, sentencePage], async ([item, page], _, onCleanup) => {
   finally { if (active) exampleLoading.value = false }
 })
 function actionLabel(entry: DiscoveryAction) {
-  if (entry.kind === 'add') return '已加入角色'
-  if (entry.kind === 'to-glossary') return entry.created ? '已转为术语候选' : '已保留已有术语'
-  return entry.kind === 'dismiss' ? '已标为非人名' : '已忽略（旧记录）'
+  if (entry.kind === 'add') return tr('已加入角色')
+  if (entry.kind === 'to-glossary') return entry.created ? tr('已转为术语候选') : tr('已保留已有术语')
+  return entry.kind === 'dismiss' ? tr('已标为非人名') : tr('已忽略（旧记录）')
 }
 watch(() => inspected.value?.norm, () => { sentencePage.value = 1 })
 watch([sentencePage, () => inspected.value?.norm], () => {
@@ -349,8 +350,8 @@ const row = computed(() => result.value?.rows[index.value])
 const active = computed(() => tabs.find(t => t.key === result.value?.tab))
 const categories = [
   ...tabs.slice(0, 2),
-  { key: 'roles', title: '角色与称呼' },
-  { key: 'discovery', title: '疑似新名' },
+  { key: 'roles', get title() { return tr('角色与称呼') } },
+  { key: 'discovery', get title() { return tr('疑似新名') } },
   ...tabs.slice(2),
 ] as const
 type Category = typeof categories[number]['key']
@@ -360,11 +361,11 @@ function categoryCount(key: Category) {
   if (!data) return '–'
   if (key === 'roles') {
     const count = data.role_issues ?? roleReport.value?.role_issues_count
-    return count == null ? '–' : count + ' 组'
+    return count == null ? '–' : count + tr(' 组')
   }
   if (key === 'discovery') {
     const count = data.discovery_words ?? discoveryData.value?.word_count
-    return count == null ? '–' : count + ' 词'
+    return count == null ? '–' : count + tr(' 词')
   }
   return (key === 'check' ? data.occurrence_check : undefined) ?? data.counts[key]
 }
@@ -530,11 +531,11 @@ async function processDiscovery(item: DiscoveryItem, action: 'add' | 'dismiss' |
     }
     if (action === 'add') {
       emit('changed')
-      toastOk(message, '已将「' + word + '」加入角色')
+      toastOk(message, tr('已将「') + word + tr('」加入角色'))
     } else if (action === 'to-glossary') {
-      toastOk(message, reply.candidate === false ? '术语表已有「' + word + '」，已保留原记录' :
-        '已转入“术语表 → 术语候选”，填写译文后即可使用')
-    } else toastOk(message, '已将「' + word + '」标为非人名')
+      toastOk(message, reply.candidate === false ? tr('术语表已有「') + word + tr('」，已保留原记录') :
+        tr('已转入“术语表 → 术语候选”，填写译文后即可使用'))
+    } else toastOk(message, tr('已将「') + word + tr('」标为非人名'))
   } catch (e) { if (!closed && project === session.currentProject) toastError(message, e) }
   finally { discoveryBusy.value = false }
 }
@@ -550,7 +551,7 @@ async function restoreDiscoveryWord(entry: DiscoveryAction) {
     if (closed || project !== session.currentProject) return
     if (entry.kind === 'add') emit('changed')
     void load('done', result.value?.page, true)
-    toastOk(message, '已撤销对「' + entry.word + '」的处理' + (reply.kept ? '，已修改的术语已保留' : ''))
+    toastOk(message, tr('已撤销对「') + entry.word + tr('」的处理') + (reply.kept ? tr('，已修改的术语已保留') : ''))
   } catch (e) { toastError(message, e) }
   finally { discoveryBusy.value = false }
 }
@@ -686,7 +687,7 @@ async function rescan() {
           job_id: res.job_id,
         }
       }
-      return { job_id: res.job_id || null, message: res.state === 'ready' ? '人名数据已完成核验' : undefined }
+      return { job_id: res.job_id || null, message: res.state === 'ready' ? tr('人名数据已完成核验') : undefined }
     },
     async (st) => {
       if (closed || session.currentProject !== projectAtStart) return
@@ -745,10 +746,10 @@ function ignoreSelected() {
   const linked = rows.filter(r => r.linked).length
   dialog.warning({
     maskClosable: false,
-    title: '忽略所选 ' + rows.length + ' 条文本？',
-    content: (linked ? '将解除其中 ' + linked + ' 条已有的关联，恢复保存的译文。' : '') +
-      '所选文本将不再自动关联人名，可在已处理中撤销忽略。',
-    positiveText: '确认忽略', negativeText: '取消',
+    title: tr('忽略所选 ') + rows.length + tr(' 条文本？'),
+    content: (linked ? tr('将解除其中 ') + linked + tr(' 条已有的关联，恢复保存的译文。') : '') +
+      tr('所选文本将不再自动关联人名，可在已处理中撤销忽略。'),
+    positiveText: tr('确认忽略'), negativeText: tr('取消'),
     onPositiveClick: () => apply(rows, true),
   })
 }
@@ -761,10 +762,10 @@ function confirmRows(rows: Choice[], all = false) {
   if (!all && count === 1 && !suggestions.length) return apply(rows)
   dialog.warning({
     maskClosable: false,
-    title: '确认关联 ' + count + ' 条文本？',
-    content: (all ? '包含当前筛选下所有页面。' : '只处理已选条目。') + '保留原始译文。' +
-      (suggestions.length ? '同时根据独立人名译文补全空白译名：' + suggestions.join('、') : ''),
-    positiveText: '确认关联', negativeText: '取消',
+    title: tr('确认关联 ') + count + tr(' 条文本？'),
+    content: (all ? tr('包含当前筛选下所有页面。') : tr('只处理已选条目。')) + tr('保留原始译文。') +
+      (suggestions.length ? tr('同时根据独立人名译文补全空白译名：') + suggestions.join('、') : ''),
+    positiveText: tr('确认关联'), negativeText: tr('取消'),
     onPositiveClick: () => apply(rows, false, all),
   })
 }
@@ -784,7 +785,7 @@ async function apply(rows: Choice[], ignore = false, all = false) {
     if (all || filled) selected.value.clear()
     else rows.forEach(r => selected.value.delete(r.key))
     if (filled) emit('changed')
-    if (res.updated > 1) toastOk(message, (ignore ? '已忽略 ' : '已关联 ') + res.updated + ' 条')
+    if (res.updated > 1) toastOk(message, (ignore ? tr('已忽略 ') : tr('已关联 ')) + res.updated + tr(' 条'))
     void load(data.tab, data.page, true)
   } catch (e) { toastError(message, e) }
   finally { saving.value = false }
@@ -799,9 +800,9 @@ async function savePositions(positions: NameReviewPosition[], partialSave: boole
       ...(fromExample ? { pending: true, deep: true } : scopeFlags()),
       changes: [{ key: r.key, fingerprint: r.fingerprint, positions, partial_save: partialSave }],
     })
-    if (res.updated !== 1) throw new Error('这条文本未更新，审查草稿已保留。')
+    if (res.updated !== 1) throw new Error(tr('这条文本未更新，审查草稿已保留。'))
     selected.value.delete(r.key)
-    toastOk(message, partialSave ? '已保存审查进度' : '已确认本句')
+    toastOk(message, partialSave ? tr('已保存审查进度') : tr('已确认本句'))
     if (fromExample) {
       example.value = undefined
       emit('changed')
@@ -814,11 +815,11 @@ function undoProcessed(rows: Choice[]) {
   const ignored = rows.filter(r => r.status === 'ignored').length
   dialog.warning({
     maskClosable: false,
-    title: '撤销 ' + rows.length + ' 条人名处理？',
-    content: [rows.length > ignored ? '解除 ' + (rows.length - ignored) + ' 条关联，恢复保存的译文并重新判断。' : '',
-      ignored ? '撤销 ' + ignored + ' 条忽略，尽可能恢复忽略前的关联。' : '',
+    title: tr('撤销 ') + rows.length + tr(' 条人名处理？'),
+    content: [rows.length > ignored ? tr('解除 ') + (rows.length - ignored) + tr(' 条关联，恢复保存的译文并重新判断。') : '',
+      ignored ? tr('撤销 ') + ignored + tr(' 条忽略，尽可能恢复忽略前的关联。') : '',
       '保留角色表中的译名。'].join(''),
-    positiveText: '确认撤销', negativeText: '取消',
+    positiveText: tr('确认撤销'), negativeText: tr('取消'),
     onPositiveClick: async () => {
       if (locked.value) return
       saving.value = true
@@ -826,7 +827,7 @@ function undoProcessed(rows: Choice[]) {
         await api.post('/api/current/names/review/apply', { ...scopeFlags(),
           changes: rows.map(({ key, fingerprint }) => ({ key, fingerprint, undo_processed: true })) })
         selected.value.clear()
-        toastOk(message, '已撤销 ' + rows.length + ' 条处理')
+        toastOk(message, tr('已撤销 ') + rows.length + tr(' 条处理'))
         void load('done', result.value?.page, true)
       } catch (e) { toastError(message, e) }
       finally { saving.value = false }
@@ -839,7 +840,7 @@ async function undoIgnore(r: Entry) {
     await api.post('/api/current/names/review/apply', {
       ...scopeFlags(), changes: [{ key: r.key, fingerprint: r.fingerprint, undo_ignore: true }],
     })
-    toastOk(message, '已撤销忽略，保留当前保存的译文')
+    toastOk(message, tr('已撤销忽略，保留当前保存的译文'))
     void load(result.value?.tab, result.value?.page, true)
   } catch (e) { toastError(message, e) }
   finally { saving.value = false }
@@ -847,13 +848,13 @@ async function undoIgnore(r: Entry) {
 function detach(r: Entry) {
   dialog.warning({
     maskClosable: false,
-    title: '解除本条全部关联？', content: '将忽略本条人名并恢复保存的译文 “' + r.raw + '”',
-    positiveText: '解除并忽略', negativeText: '取消', onPositiveClick: () => apply([r], true),
+    get title() { return tr('解除本条全部关联？') }, content: tr('将忽略本条人名并恢复保存的译文 “') + r.raw + '”',
+    positiveText: tr('解除并忽略'), negativeText: tr('取消'), onPositiveClick: () => apply([r], true),
   })
 }
 function addRole(name: string, item?: DiscoveryItem) {
-  dialog.warning({ maskClosable: false, title: '添加角色', content: '将 ' + name + ' 加入人名表，译名留空，已有译文保持不变。',
-    positiveText: '添加', negativeText: '取消', onPositiveClick: async () => {
+  dialog.warning({ maskClosable: false, get title() { return tr('添加角色') }, content: tr('将 ') + name + tr(' 加入人名表，译名留空，已有译文保持不变。'),
+    positiveText: tr('添加'), negativeText: tr('取消'), onPositiveClick: async () => {
       try {
         if (item) return processDiscovery(item, 'add')
         await api.post('/api/current/names/review/add', { name })
@@ -865,12 +866,12 @@ function addRole(name: string, item?: DiscoveryItem) {
 </script>
 
 <template>
-  <n-modal :show="true" preset="card" title="人名关联审查" style="width: min(1160px, 96vw)"
+  <n-modal :show="true" preset="card" :title="tr('人名关联审查')" style="width: min(1160px, 96vw)"
     :content-style="{ padding: '0' }" :mask-closable="false" @update:show="v => { if (!v) emit('close') }">
     <template #header-extra>
       <div class="tools">
-        <n-button size="small" quaternary title="重新扫描" :disabled="fetching || saving || isRunning || readiness?.preparing" @click="rescan()">
-          <template #icon><n-icon :component="RefreshOutline" /></template>重新扫描
+        <n-button size="small" quaternary :title="tr('重新扫描')" :disabled="fetching || saving || isRunning || readiness?.preparing" @click="rescan()">
+          <template #icon><n-icon :component="RefreshOutline" /></template>{{ tr('重新扫描') }}
         </n-button>
         <NameAdvice :run-job="runJob" :disabled="locked || !!readiness?.preparing" @changed="reviewed()" />
         <ReviewAI v-if="viewMode !== 'rows' || result?.tab !== 'done'" domain="names"
@@ -883,7 +884,7 @@ function addRole(name: string, item?: DiscoveryItem) {
 
     <div class="workspace">
       <div class="toolbar">
-        <nav aria-label="人名审查分类">
+        <nav :aria-label="tr('人名审查分类')">
           <button v-for="category in categories" :key="category.key"
             :aria-pressed="category.key === (viewMode === 'rows' ? result?.tab : viewMode)"
             :disabled="!result || saving || readiness?.preparing || discoveryBusy || policyBusy"
@@ -895,50 +896,50 @@ function addRole(name: string, item?: DiscoveryItem) {
       <div v-if="viewMode === 'rows' && !isInitialPreparing" class="toolbar row-controls">
         <n-select v-model:value="scope" size="small" :options="scopes" style="width: 190px" :disabled="saving || isRunning" />
         <div class="tools find">
-          <n-input v-model:value="search" size="small" placeholder="搜索人名、文本或文件" clearable :disabled="saving">
+          <n-input v-model:value="search" size="small" :placeholder="tr('搜索人名、文本或文件')" clearable :disabled="saving">
             <template #prefix><n-icon :component="SearchOutline" /></template>
           </n-input>
           <n-button size="small" :type="filters || hasActiveFilters ? 'primary' : 'default'" @click="filters = !filters">
-            <template #icon><n-icon :component="OptionsOutline" /></template>筛选
+            <template #icon><n-icon :component="OptionsOutline" /></template>{{ tr('筛选') }}
           </n-button>
         </div>
       </div>
       <div v-if="readiness?.status === 'partial'" class="hint" role="status">
-        <b>人名数据未完全核验</b>
+        <b>{{ tr('人名数据未完全核验') }}</b>
         <span v-for="issue in readiness.issues?.slice(0, 3)" :key="issue.code + issue.message">
-          {{ issue.code === 'ruleset_legacy_unknown' ? '已保留项目原有的人名匹配设置。' : issue.message }}
+          {{ issue.code === 'ruleset_legacy_unknown' ? tr('已保留项目原有的人名匹配设置。') : issue.message }}
         </span>
-        <n-button size="tiny" text type="primary" :disabled="fetching || saving || isRunning" @click="rescan()">重新核验</n-button>
+        <n-button size="tiny" text type="primary" :disabled="fetching || saving || isRunning" @click="rescan()">{{ tr('重新核验') }}</n-button>
       </div>
       <div v-if="!activeJob?.dialogOpen && (readiness?.preparing || inlineJob || slow || roleLoading || discoveryLoading)" class="scan-progress" :class="{ initial: isInitialPreparing }" role="status">
         <div class="loading-label"><n-spin size="small" />
-        <span>{{ inlineJob?.stage || inlineJob?.label || (readiness?.preparing ? (isInitialPreparing ? '正在扫描人名关联…' : '正在重新扫描…')
-          : roleLoading ? '正在统计角色使用情况…' : discoveryLoading ? '正在整理疑似新名…'
-          : '正在读取审查列表…') }}</span>
-          <n-button v-if="inlineJob" size="tiny" text type="primary" @click="showProgress">查看任务进度</n-button>
+        <span>{{ inlineJob?.stage || inlineJob?.label || (readiness?.preparing ? (isInitialPreparing ? tr('正在扫描人名关联…') : tr('正在重新扫描…'))
+          : roleLoading ? tr('正在统计角色使用情况…') : discoveryLoading ? tr('正在整理疑似新名…')
+          : tr('正在读取审查列表…')) }}</span>
+          <n-button v-if="inlineJob" size="tiny" text type="primary" @click="showProgress">{{ tr('查看任务进度') }}</n-button>
         </div>
         <ProgressLine v-if="readiness?.preparing || inlineJob" :value="inlineJob?.progress ?? 0" processing />
         <LiveActivityLine v-if="inlineJob?.activity" :activity="inlineJob.activity" :active="inlineJob.status === 'running' && !inlineJob.aborting" />
-        <span v-if="isInitialPreparing">完成后将自动刷新，不会调用 AI。</span>
+        <span v-if="isInitialPreparing">{{ tr('完成后将自动刷新，不会调用 AI。') }}</span>
       </div>
       <div v-if="readiness?.status === 'failed'" class="hint" role="status">
-        人名扫描失败，{{ readiness.last_error || '请检查项目目录后重试' }}
+        {{ tr('人名扫描失败，') }}{{ readiness.last_error || '请检查项目目录后重试' }}
       </div>
     <div v-if="!isInitialPreparing && viewMode === 'roles'" class="subview">
       <div class="subview-body role-subview-body">
         <div v-if="roleLoading && !roleReport" class="empty" aria-busy="true"></div>
         <template v-else-if="roleReport">
           <details class="policy-help">
-            <summary>如何选择角色与称呼的处理方式？</summary>
-            <p>先确认原文语言，再检查通用称呼和重名角色。设置对整个项目生效，确认前可以预览受影响的句子。</p>
-            <p><b>自动判断</b>适合大多数角色。系统结合原文语言、拼写和上下文判断哪些词指向角色。</p>
-            <p><b>正文不关联</b>适合“守卫”“路人”等称呼。例如角色名称“守卫”仍可翻译，但“门口有两个守卫”中的“守卫”按普通词翻译，不随角色改名。</p>
-            <p><b>优先按人名识别</b>适合经常被当作普通词的人名，例如名叫 Rose 的角色。系统仍会检查拼写、词语边界和重名冲突。</p>
-            <p><b>逐句确认</b>适合既可能是人名、也可能是普通词的名称。遇到可能指向该角色的写法时，系统会保留相应句子供核对。</p>
-            <p><b>同名角色</b>如果是同一人物的不同造型，可选一个主角色共用译名。如果是不同人物，请保留各自的译名，按上下文区分。</p>
-            <p><b>共用动态名称</b>表示游戏从同一变量读取多个角色的名字。只需指定正文中该名字使用谁的译名。角色仍然独立，剧情中隐藏的姓名也会保留。</p>
-            <p><b>待处理数量</b>汇总需要确认的称呼、重名、动态名称和暂停提示。“台词”是角色说的话，“正文出现”包含已排除的普通词，“待确认”只统计尚未处理的句子。</p>
-            <p><b>设置暂停</b>表示角色信息发生变化，旧设置暂时失效。请核对成员后重新设置。已确认的关联和已有译文不会因切换设置而自动解除。</p>
+            <summary>{{ tr('如何选择角色与称呼的处理方式？') }}</summary>
+            <p>{{ tr('先确认原文语言，再检查通用称呼和重名角色。设置对整个项目生效，确认前可以预览受影响的句子。') }}</p>
+            <p><b>{{ tr('自动判断') }}</b>{{ tr('适合大多数角色。系统结合原文语言、拼写和上下文判断哪些词指向角色。') }}</p>
+            <p><b>{{ tr('正文不关联') }}</b>{{ tr('适合“守卫”“路人”等称呼。例如角色名称“守卫”仍可翻译，但“门口有两个守卫”中的“守卫”按普通词翻译，不随角色改名。') }}</p>
+            <p><b>{{ tr('优先按人名识别') }}</b>{{ tr('适合经常被当作普通词的人名，例如名叫 Rose 的角色。系统仍会检查拼写、词语边界和重名冲突。') }}</p>
+            <p><b>{{ tr('逐句确认') }}</b>{{ tr('适合既可能是人名、也可能是普通词的名称。遇到可能指向该角色的写法时，系统会保留相应句子供核对。') }}</p>
+            <p><b>{{ tr('同名角色') }}</b>{{ tr('如果是同一人物的不同造型，可选一个主角色共用译名。如果是不同人物，请保留各自的译名，按上下文区分。') }}</p>
+            <p><b>{{ tr('共用动态名称') }}</b>{{ tr('表示游戏从同一变量读取多个角色的名字。只需指定正文中该名字使用谁的译名。角色仍然独立，剧情中隐藏的姓名也会保留。') }}</p>
+            <p><b>{{ tr('待处理数量') }}</b>{{ tr('汇总需要确认的称呼、重名、动态名称和暂停提示。“台词”是角色说的话，“正文出现”包含已排除的普通词，“待确认”只统计尚未处理的句子。') }}</p>
+            <p><b>{{ tr('设置暂停') }}</b>{{ tr('表示角色信息发生变化，旧设置暂时失效。请核对成员后重新设置。已确认的关联和已有译文不会因切换设置而自动解除。') }}</p>
           </details>
           <div class="role-workspace-host">
             <NameRolePolicyWorkspace
@@ -959,25 +960,25 @@ function addRole(name: string, item?: DiscoveryItem) {
       <div class="toolbar row-controls">
         <div class="tools">
           <n-select v-model:value="discoveryKind" size="small" style="width: 120px"
-            :options="[{ label: '全部类型', value: '' }, { label: '对话', value: 'dialogue' }, { label: '字符串', value: 'ui' }]" />
+            :options="[{ label: tr('全部类型'), value: '' }, { label: tr('对话'), value: 'dialogue' }, { label: tr('字符串'), value: 'ui' }]" />
         </div>
         <div class="tools">
-          <n-input v-model:value="discoverySearch" size="small" placeholder="搜索名称" clearable style="width: 210px">
+          <n-input v-model:value="discoverySearch" size="small" :placeholder="tr('搜索名称')" clearable style="width: 210px">
             <template #prefix><n-icon><SearchOutline /></n-icon></template>
           </n-input>
-          <n-button size="small" @click="openCandidates">查看术语候选</n-button>
+          <n-button size="small" @click="openCandidates">{{ tr('查看术语候选') }}</n-button>
         </div>
       </div>
       <div v-if="discoveryLoading && !discoveryData" class="empty" aria-busy="true"></div>
       <template v-else-if="discoveryData">
-        <div class="hint">这些名称尚未收录。请根据原句判断是人名、术语还是普通词。处理后可在顶部“已处理”中查看或撤销。</div>
+        <div class="hint">{{ tr('这些名称尚未收录。请根据原句判断是人名、术语还是普通词。处理后可在顶部“已处理”中查看或撤销。') }}</div>
         <div v-if="visibleDiscovery.items.length" class="panes review-split">
           <aside>
-            <div class="list-head"><b>待确认 {{ visibleDiscovery.items.length }} 项</b><span class="muted">涉及 {{ visibleDiscovery.rows }} 行</span></div>
+            <div class="list-head"><b>{{ tr('待确认') }} {{ visibleDiscovery.items.length }} {{ tr('项') }}</b><span class="muted">{{ tr('涉及') }} {{ visibleDiscovery.rows }} {{ tr('行') }}</span></div>
             <div ref="discoveryQueue" class="queue">
               <div v-for="(item, i) in discoverySlice" :key="item.norm" class="entry" :class="{ current: i === discoveryIndex }">
                 <button class="summary" :aria-current="i === discoveryIndex" :disabled="discoveryBusy" @click="discoveryIndex = i">
-                  <span class="mini"><strong>{{ item.word }}</strong><span>{{ item.row_count }} 行 · {{ item.count }} 次</span></span>
+                  <span class="mini"><strong>{{ item.word }}</strong><span>{{ item.row_count }} {{ tr('行 ·') }} {{ item.count }} {{ tr('次') }}</span></span>
                   <span><NameHighlight :text="discoverySummaries[i].text" :spans="discoverySummaries[i].spans" :max-length="72" /></span>
                 </button>
               </div>
@@ -990,57 +991,57 @@ function addRole(name: string, item?: DiscoveryItem) {
           <main v-if="inspected">
             <div class="list-head">
               <b>{{ inspected.word }}</b>
-              <span class="muted">共 {{ exampleCount }} 条例句</span>
+              <span class="muted">{{ tr('共') }} {{ exampleCount }} {{ tr('条例句') }}</span>
             </div>
             <div ref="discoveryDetail" class="detail">
-              <div v-if="inspected.variants.length > 1" class="muted">原文写法：{{ inspected.variants.join('、') }}</div>
-              <div v-if="exampleLoading" class="loading-label" role="status"><n-spin size="small" />正在加载例句…</div>
+              <div v-if="inspected.variants.length > 1" class="muted">{{ tr('原文写法：') }}{{ inspected.variants.join('、') }}</div>
+              <div v-if="exampleLoading" class="loading-label" role="status"><n-spin size="small" />{{ tr('正在加载例句…') }}</div>
               <div v-for="s in inspectedSentences" :key="s.entry?.key || s.text" class="discovery-sentence review-example">
                 <NameHighlight :text="s.text" :spans="s.spans" />
                 <template v-if="s.entry">
                   <div v-if="s.entry.raw">{{ s.entry.raw }}</div>
-                  <n-button text size="small" type="primary" @click="openExample(s.entry.key)">审查本句 · {{ s.entry.file }}<template v-if="s.entry.line">:{{ s.entry.line }}</template></n-button>
+                  <n-button text size="small" type="primary" @click="openExample(s.entry.key)">{{ tr('审查本句 ·') }} {{ s.entry.file }}<template v-if="s.entry.line">:{{ s.entry.line }}</template></n-button>
                 </template>
-                <n-tag v-if="s.repeats > 1" size="tiny" style="margin-left: 8px">相同原文 {{ s.repeats }} 行</n-tag>
+                <n-tag v-if="s.repeats > 1" size="tiny" style="margin-left: 8px">{{ tr('相同原文') }} {{ s.repeats }} {{ tr('行') }}</n-tag>
               </div>
             </div>
             <div v-if="exampleCount > sentenceSize" class="list-foot review-pages">
               <n-pagination v-model:page="sentencePage" size="small" :page-size="sentenceSize" :item-count="exampleCount" />
             </div>
             <footer class="review-actions">
-              <n-button :disabled="discoveryBusy" @click="processDiscovery(inspected, 'dismiss')">标为非人名</n-button>
-              <n-button :disabled="discoveryBusy" @click="processDiscovery(inspected, 'to-glossary')">转术语候选</n-button>
-              <n-button type="primary" :disabled="discoveryBusy" @click="addRole(inspected.word, inspected)">加入角色</n-button>
+              <n-button :disabled="discoveryBusy" @click="processDiscovery(inspected, 'dismiss')">{{ tr('标为非人名') }}</n-button>
+              <n-button :disabled="discoveryBusy" @click="processDiscovery(inspected, 'to-glossary')">{{ tr('转术语候选') }}</n-button>
+              <n-button type="primary" :disabled="discoveryBusy" @click="addRole(inspected.word, inspected)">{{ tr('加入角色') }}</n-button>
             </footer>
           </main>
         </div>
-        <div v-else class="empty">{{ discoverySearch || discoveryKind ? '没有符合筛选条件的名称' : '没有待确认的名称' }}</div>
+        <div v-else class="empty">{{ discoverySearch || discoveryKind ? tr('没有符合筛选条件的名称') : tr('没有待确认的名称') }}</div>
       </template>
-      <div v-else class="empty">读取失败。<n-button @click="loadDiscovery">重试</n-button></div>
+      <div v-else class="empty">{{ tr('读取失败。') }}<n-button @click="loadDiscovery">{{ tr('重试') }}</n-button></div>
     </div>
 
     <!-- 主逐句审查视图 -->
     <div v-else-if="!isInitialPreparing" class="subview">
       <div v-if="filters" class="tools filters">
         <n-select v-model:value="kind" size="small" :options="[
-          {label:'全部类型', value:''}, {label:'对话',value:'dialogue'}, {label:'字符串',value:'ui'}]" />
-        <n-select v-model:value="status" size="small" :options="[{label:'全部判定',value:''},
+          {label:tr('全部类型'), value:''}, {label:tr('对话'),value:'dialogue'}, {label:tr('字符串'),value:'ui'}]" />
+        <n-select v-model:value="status" size="small" :options="[{label:tr('全部判定'),value:''},
           ...Object.entries(labels).filter(([value]) => value !== 'discovery' || result?.tab === 'done').map(([value,label]) => ({value,label}))]" />
-        <n-select v-model:value="confidence" size="small" :options="[{label:'全部来源',value:''},
-          {label:'本地规则',value:'rule'}, {label:'AI 高置信',value:'high'}, {label:'AI 低置信',value:'low'}]" />
-        <n-select v-model:value="reasonCode" size="small" :options="[{label:'全部原因',value:''},
+        <n-select v-model:value="confidence" size="small" :options="[{label:tr('全部来源'),value:''},
+          {label:tr('本地规则'),value:'rule'}, {label:tr('AI 高置信'),value:'high'}, {label:tr('AI 低置信'),value:'low'}]" />
+        <n-select v-model:value="reasonCode" size="small" :options="[{label:tr('全部原因'),value:''},
           ...Object.entries(reasonLabels).map(([value,label]) => ({value,label}))]" />
         <n-select v-model:value="sourceLang" size="small" filterable :options="[
-          {label:'全部语种', value:''}, {label:'未知 (und)', value:'und'},
+          {label:tr('全部语种'), value:''}, {label:tr('未知 (und)'), value:'und'},
           ...(langSettings?.supported_languages || []).map(l => ({label:`${l.name_zh} (${l.code})`, value:l.code}))]" />
         <n-select v-if="layerAudit?.db_summary?.layers?.length" v-model:value="tlLanguage" size="small" :options="[
-          {label:'全部翻译层', value:''},
+          {label:tr('全部翻译层'), value:''},
           ...layerAudit.db_summary.layers.map(l => ({label:l.tl_language, value:l.tl_language}))]" />
-        <n-button size="small" text @click="clearFilters">清除筛选</n-button>
+        <n-button size="small" text @click="clearFilters">{{ tr('清除筛选') }}</n-button>
       </div>
       <div class="hint" role="status">
-        <template v-if="error">更新失败，已保留当前页面。<n-button text type="primary" @click="refresh">重试</n-button></template>
-        <template v-else-if="!result">正在本地查找人名，不会调用 AI。</template>
+        <template v-if="error">{{ tr('更新失败，已保留当前页面。') }}<n-button text type="primary" @click="refresh">{{ tr('重试') }}</n-button></template>
+        <template v-else-if="!result">{{ tr('正在本地查找人名，不会调用 AI。') }}</template>
         <template v-else>{{ active?.hint }}</template>
       </div>
 
@@ -1048,27 +1049,27 @@ function addRole(name: string, item?: DiscoveryItem) {
         <aside>
           <div class="list-head">
             <n-checkbox v-if="selectableTotal" :checked="allSelected" :indeterminate="selected.size > 0 && !allSelected" :disabled="locked"
-              @update:checked="v => v ? load(result?.tab,result?.page,true,false,'all') : selected.clear()">全选{{ result.tab === 'done' ? '文本' : '筛选结果' }}（{{ selectableTotal }} 条）</n-checkbox>
-            <span v-else>已处理 {{ result.total }} 项</span>
+              @update:checked="v => v ? load(result?.tab,result?.page,true,false,'all') : selected.clear()">{{ tr('全选') }}{{ result.tab === 'done' ? tr('文本') : tr('筛选结果') }}（{{ selectableTotal }} {{ tr('条）') }}</n-checkbox>
+            <span v-else>{{ tr('已处理') }} {{ result.total }} {{ tr('项') }}</span>
             <n-button v-if="eligible && !selected.size" size="small" text type="primary" :disabled="locked" @click="confirmRows([],true)">
-              关联全部 {{ result.total }} 条
+              {{ tr('关联全部') }} {{ result.total }} {{ tr('条') }}
             </n-button>
           </div>
           <div ref="list" class="queue">
             <div v-for="(r,i) in result.rows" :key="r.key" class="entry" :class="{ current: i === index, picked:selected.has(r.key) }">
               <button v-if="r.discovery" class="summary" :aria-current="i === index" @click="focus(i)">
-                <span class="mini"><span>疑似新名</span><n-tag size="small">{{ actionLabel(r.discovery) }}</n-tag></span>
+                <span class="mini"><span>{{ tr('疑似新名') }}</span><n-tag size="small">{{ actionLabel(r.discovery) }}</n-tag></span>
                 <b>{{ r.discovery.word }}</b>
-                <span>{{ r.discovery.updated_at ? new Date(r.discovery.updated_at).toLocaleString() : '旧记录' }}</span>
+                <span>{{ r.discovery.updated_at ? new Date(r.discovery.updated_at).toLocaleString() : tr('旧记录') }}</span>
               </button>
               <template v-else>
               <n-checkbox :checked="selected.has(r.key)" :disabled="locked"
-                :aria-label="'选择第' + (i+1) + '条'" @update:checked="v => select(r,v)" />
+                :aria-label="tr('选择第') + (i+1) + tr('条')" @update:checked="v => select(r,v)" />
               <button class="summary" :aria-current="i === index" @click="focus(i)">
-                <span class="mini"><span>{{ r.kind === 'ui' ? '字符串' : '对话' }}</span>
-                  <n-tag size="small" :type="eligible ? 'success' : result.tab==='conflict' ? 'error' : result.tab==='check' ? 'warning' : 'default'">{{ ['approved','ignored'].includes(r.status) ? '人工' : r.confidence==='rule' ? '规则' : 'AI' }} · {{ r.status==='bind' ? '建议关联' : r.status==='rule' ? '匹配' : labels[r.status] }}</n-tag></span>
+                <span class="mini"><span>{{ r.kind === 'ui' ? tr('字符串') : tr('对话') }}</span>
+                  <n-tag size="small" :type="eligible ? 'success' : result.tab==='conflict' ? 'error' : result.tab==='check' ? 'warning' : 'default'">{{ ['approved','ignored'].includes(r.status) ? tr('人工') : r.confidence==='rule' ? tr('规则') : 'AI' }} · {{ r.status==='bind' ? tr('建议关联') : r.status==='rule' ? tr('匹配') : labels[r.status] }}</n-tag></span>
                 <b><NameHighlight :text="r.original" :spans="rowHighlights(r).source" :max-length="72" /></b>
-                <span><NameHighlight v-if="r.before" :text="r.before" :spans="rowHighlights(r).target" :max-length="72" /><template v-else>待翻译</template></span>
+                <span><NameHighlight v-if="r.before" :text="r.before" :spans="rowHighlights(r).target" :max-length="72" /><template v-else>{{ tr('待翻译') }}</template></span>
               </button>
               </template>
             </div>
@@ -1081,75 +1082,75 @@ function addRole(name: string, item?: DiscoveryItem) {
 
         <main>
           <div v-if="row.discovery" class="detail" :key="row.key">
-            <div class="meta"><n-tag size="small">疑似新名</n-tag>{{ actionLabel(row.discovery) }}</div>
+            <div class="meta"><n-tag size="small">{{ tr('疑似新名') }}</n-tag>{{ actionLabel(row.discovery) }}</div>
             <h3>{{ row.discovery.word }}</h3>
-            <p v-if="row.discovery.kind === 'add'">撤销将移除本次新增的角色。角色资料已修改或已有文本关联时，系统会保留角色并提示原因。</p>
-            <p v-else-if="row.discovery.kind === 'to-glossary'">撤销将恢复人名提示，并移除本次新建且未修改的术语候选。已有术语和已修改的术语会保留。</p>
-            <p v-else>恢复后，此名称可以再次出现在“疑似新名”中。已有术语不受影响。</p>
+            <p v-if="row.discovery.kind === 'add'">{{ tr('撤销将移除本次新增的角色。角色资料已修改或已有文本关联时，系统会保留角色并提示原因。') }}</p>
+            <p v-else-if="row.discovery.kind === 'to-glossary'">{{ tr('撤销将恢复人名提示，并移除本次新建且未修改的术语候选。已有术语和已修改的术语会保留。') }}</p>
+            <p v-else>{{ tr('恢复后，此名称可以再次出现在“疑似新名”中。已有术语不受影响。') }}</p>
           </div>
           <div v-else ref="panel" class="detail" :key="row.key">
             <div class="meta">
               <n-tag size="small" :type="eligible ? 'success' : result.tab === 'done' ? 'default' : 'warning'">{{ labels[row.status] }}</n-tag>
-              <span v-if="row.kind === 'dialogue' && row.speaker">说话人 {{ speakerName(row.speaker) }}</span>
+              <span v-if="row.kind === 'dialogue' && row.speaker">{{ tr('说话人') }} {{ speakerName(row.speaker) }}</span>
               <n-tag v-if="row.source_lang" size="small" type="info">{{ row.source_lang }}</n-tag>
               <n-tag v-if="row.tl_language" size="small">{{ row.tl_language }}</n-tag>
               <n-tag v-for="rc in (row.reason_codes || []).filter(c => c !== 'exact_unique')" :key="rc" size="small">
                 {{ reasonLabels[rc] || rc }}
               </n-tag>
-              <span v-if="row.confidence !== 'rule'">AI {{ row.confidence === 'high' ? '高' : '低' }}置信</span>
-              <span>{{ row.file }}<template v-if="row.line"> · 第 {{ row.line }} 行</template></span>
+              <span v-if="row.confidence !== 'rule'">AI {{ row.confidence === 'high' ? tr('高') : tr('低') }}{{ tr('置信') }}</span>
+              <span>{{ row.file }}<template v-if="row.line"> {{ tr('· 第') }} {{ row.line }} {{ tr('行') }}</template></span>
               <ReviewAI v-if="result.tab !== 'done' && !['approved','ignored'].includes(row.status) && !(row.reason_codes || []).includes('ui_identity_conflict')" domain="names" :one="row.key"
                 :filters="query()" :selected="[]" :disabled="locked || !!editing || !session.hasTranslator"
                 :run-job="runJob" :finished="reviewed" />
               <n-text v-else-if="result.tab !== 'done' && (row.reason_codes || []).includes('ui_identity_conflict')" depth="3" style="font-size: 12px">
-                身份冲突需手动指定角色，不支持 AI 裁定
+                {{ tr('身份冲突需手动指定角色，不支持 AI 裁定') }}
               </n-text>
             </div>
             <div v-if="!editing" class="example">
-              <div><label>原文</label><p dir="auto"><NameHighlight :text="row.original" :spans="detailHighlights.source" :selected-key="activeHighlightKeys" :hovered-key="hoveredHighlightKeys" interactive @select="onDetailHighlightSelect" @hover="hoveredHighlightKeys = $event" /></p></div>
-              <div v-if="row.raw"><label>当前译文</label><p dir="auto"><NameHighlight :text="row.before" :spans="detailHighlights.target" :selected-key="activeHighlightKeys" :hovered-key="hoveredHighlightKeys" interactive @select="onDetailHighlightSelect" @hover="hoveredHighlightKeys = $event" /></p></div>
+              <div><label>{{ tr('原文') }}</label><p dir="auto"><NameHighlight :text="row.original" :spans="detailHighlights.source" :selected-key="activeHighlightKeys" :hovered-key="hoveredHighlightKeys" interactive @select="onDetailHighlightSelect" @hover="hoveredHighlightKeys = $event" /></p></div>
+              <div v-if="row.raw"><label>{{ tr('当前译文') }}</label><p dir="auto"><NameHighlight :text="row.before" :spans="detailHighlights.target" :selected-key="activeHighlightKeys" :hovered-key="hoveredHighlightKeys" interactive @select="onDetailHighlightSelect" @hover="hoveredHighlightKeys = $event" /></p></div>
               <div v-if="row.links.length" class="after">
-                <label>{{ row.raw ? '关联后' : '人名预览' }}</label>
+                <label>{{ row.raw ? tr('关联后') : tr('人名预览') }}</label>
                 <p dir="auto">{{ row.after }}</p>
               </div>
             </div>
             <template v-if="!editing">
               <template v-if="row.bound?.length">
-                <h4>已关联角色</h4>
+                <h4>{{ tr('已关联角色') }}</h4>
                 <div v-for="id in row.bound" :key="id" class="relation">
                   <b>{{ people.get(id)?.original || '角色已失效' }}</b>
                   <n-icon :component="ArrowForwardOutline" />
                   <strong>{{ displayName(id) || '请重新指定角色' }}</strong>
                 </div>
               </template>
-              <h4 v-if="row.links.length">{{ row.linked ? '建议的对应关系' : '人名对应关系' }}</h4>
+              <h4 v-if="row.links.length">{{ row.linked ? tr('建议的对应关系') : tr('人名对应关系') }}</h4>
               <div v-for="(l,i) in row.links" :key="i" class="relation">
-                <b>{{ l.source }}</b><span v-if="l.target">译作「{{ l.target }}」</span>
+                <b>{{ l.source }}</b><span v-if="l.target">{{ tr('译作「') }}{{ l.target }}」</span>
                 <n-icon :component="ArrowForwardOutline" />
                 <strong>{{ displayName(l.id, row.proposed) }}</strong>
-                <small v-if="row.proposed?.[l.id]">将补全译名 {{ row.proposed[l.id] }}</small>
-                <small v-else-if="people.get(l.id)?.keep_original">保留原名</small>
+                <small v-if="row.proposed?.[l.id]">{{ tr('将补全译名') }} {{ row.proposed[l.id] }}</small>
+                <small v-else-if="people.get(l.id)?.keep_original">{{ tr('保留原名') }}</small>
               </div>
-              <p v-if="eligible && row.raw && row.before === row.after" class="muted">当前显示不变。翻译时已自动生效，确认可固定，以后修改角色名时会同步更新。</p>
+              <p v-if="eligible && row.raw && row.before === row.after" class="muted">{{ tr('当前显示不变。翻译时已自动生效，确认可固定，以后修改角色名时会同步更新。') }}</p>
               <p v-if="!eligible || row.confidence !== 'rule'" class="explain">{{ row.reason }}</p>
               <div v-if="row.action_scope === 'role'" style="margin-top: 8px">
-                <n-button size="small" secondary type="primary" @click="switchView('roles')">前往角色与称呼一次性设置</n-button>
+                <n-button size="small" secondary type="primary" @click="switchView('roles')">{{ tr('前往角色与称呼一次性设置') }}</n-button>
               </div>
               <div v-if="row.excluded_spans?.length" class="excluded-box">
-                <div class="muted">已按规则排除的位置（如需例外可点击下方“手动关联”覆盖）：</div>
+                <div class="muted">{{ tr('已按规则排除的位置（如需例外可点击下方“手动关联”覆盖）：') }}</div>
                 <div v-for="(ex, i) in row.excluded_spans" :key="i" class="sample-line">
-                  <b>{{ ex.text }}</b>（第 {{ ex.source_n }} 处）— {{ ex.rule_detail }}
+                  <b>{{ ex.text }}</b>{{ tr('（第') }} {{ ex.source_n }} {{ tr('处）—') }} {{ ex.rule_detail }}
                 </div>
               </div>
               <div v-if="row.discovery_refs?.length" class="excluded-box">
-                <div class="muted">原文中还有以下未收录的名称，可按需加入角色。</div>
+                <div class="muted">{{ tr('原文中还有以下未收录的名称，可按需加入角色。') }}</div>
                 <n-space size="small" style="margin-top: 4px">
-                  <n-button v-for="w in row.discovery_refs" :key="w" size="tiny" dashed @click="addRole(w)">补录角色 {{ w }}</n-button>
+                  <n-button v-for="w in row.discovery_refs" :key="w" size="tiny" dashed @click="addRole(w)">{{ tr('补录角色') }} {{ w }}</n-button>
                 </n-space>
               </div>
-              <n-button v-if="row.name && row.status === 'missing'" size="small" :disabled="locked" @click="addRole(row.name)">补录角色 {{ row.name }}</n-button>
+              <n-button v-if="row.name && row.status === 'missing'" size="small" :disabled="locked" @click="addRole(row.name)">{{ tr('补录角色') }} {{ row.name }}</n-button>
             </template>
-            <details v-if="row.context.length"><summary>查看上下文</summary>
+            <details v-if="row.context.length"><summary>{{ tr('查看上下文') }}</summary>
               <p v-for="(line,i) in row.context" :key="i" dir="auto"><NameHighlight :text="line" :spans="contextHighlights(line, row)" /></p>
             </details>
             <template v-if="editing && row.positions">
@@ -1163,30 +1164,30 @@ function addRole(name: string, item?: DiscoveryItem) {
                 @cancel="editing = ''" @save="savePositions" />
             </template>
             <n-alert v-else-if="editing" type="warning">
-              这条文本缺少位置数据，请重新扫描后再编辑。
-              <n-button size="small" @click="editing = ''">返回</n-button>
+              {{ tr('这条文本缺少位置数据，请重新扫描后再编辑。') }}
+              <n-button size="small" @click="editing = ''">{{ tr('返回') }}</n-button>
             </n-alert>
           </div>
           <footer v-if="!editing" class="review-actions">
             <n-button v-if="row.discovery && !selected.size" type="primary" :disabled="locked" :loading="discoveryBusy"
-              @click="restoreDiscoveryWord(row.discovery)">{{ row.discovery.id ? '撤销处理' : '恢复提示' }}</n-button>
+              @click="restoreDiscoveryWord(row.discovery)">{{ row.discovery.id ? tr('撤销处理') : tr('恢复提示') }}</n-button>
             <template v-else-if="selected.size">
-              <span class="muted">已选 {{ selected.size }} 条（含跨页）</span>
-              <n-button @click="selected.clear()">清空选择</n-button>
-              <n-button v-if="result.tab==='done'" type="primary" :disabled="locked" @click="undoProcessed([...selected.values()])">撤销所选</n-button>
-              <n-button v-else :type="result.tab==='ignore' ? 'primary':'default'" :disabled="locked" @click="ignoreSelected">忽略所选</n-button>
-              <n-button v-if="eligible" type="primary" :disabled="locked" @click="confirmRows([...selected.values()])">关联所选 {{ selected.size }} 条</n-button>
+              <span class="muted">{{ tr('已选') }} {{ selected.size }} {{ tr('条（含跨页）') }}</span>
+              <n-button @click="selected.clear()">{{ tr('清空选择') }}</n-button>
+              <n-button v-if="result.tab==='done'" type="primary" :disabled="locked" @click="undoProcessed([...selected.values()])">{{ tr('撤销所选') }}</n-button>
+              <n-button v-else :type="result.tab==='ignore' ? 'primary':'default'" :disabled="locked" @click="ignoreSelected">{{ tr('忽略所选') }}</n-button>
+              <n-button v-if="eligible" type="primary" :disabled="locked" @click="confirmRows([...selected.values()])">{{ tr('关联所选') }} {{ selected.size }} {{ tr('条') }}</n-button>
             </template>
             <template v-else>
-              <n-button v-if="result.tab==='done' && row.status!=='ignored'" :disabled="locked" @click="undoProcessed([row])">撤销关联</n-button>
-              <n-button v-if="row.status === 'ignored'" type="primary" :disabled="locked" @click="undoIgnore(row)">撤销忽略</n-button>
-              <n-button v-else-if="row.linked || row.status === 'approved'" :disabled="locked" @click="detach(row)">解除并忽略</n-button>
-              <n-button v-else :disabled="locked" title="保留原文和译文，本句不再自动关联人名" @click="apply([row],true)">忽略本句</n-button>
+              <n-button v-if="result.tab==='done' && row.status!=='ignored'" :disabled="locked" @click="undoProcessed([row])">{{ tr('撤销关联') }}</n-button>
+              <n-button v-if="row.status === 'ignored'" type="primary" :disabled="locked" @click="undoIgnore(row)">{{ tr('撤销忽略') }}</n-button>
+              <n-button v-else-if="row.linked || row.status === 'approved'" :disabled="locked" @click="detach(row)">{{ tr('解除并忽略') }}</n-button>
+              <n-button v-else :disabled="locked" :title="tr('保留原文和译文，本句不再自动关联人名')" @click="apply([row],true)">{{ tr('忽略本句') }}</n-button>
               <n-button :type="eligible || row.status === 'ignored' ? 'default' : 'primary'" :disabled="locked" @click="edit(row)">
-                {{ row.linked || row.bound?.length || row.links.length ? '修改关联' : '手动关联' }}
+                {{ row.linked || row.bound?.length || row.links.length ? tr('修改关联') : tr('手动关联') }}
               </n-button>
               <n-button v-if="eligible" type="primary" :disabled="locked" @click="confirmRows([row])">
-                <template #icon><n-icon :component="CheckmarkOutline" /></template>确认关联
+                <template #icon><n-icon :component="CheckmarkOutline" /></template>{{ tr('确认关联') }}
               </n-button>
             </template>
           </footer>
@@ -1196,33 +1197,33 @@ function addRole(name: string, item?: DiscoveryItem) {
         <n-spin v-if="!result && !error && !slow" />
         <n-icon v-else-if="result || error" size="30" :component="LinkOutline" />
         <template v-if="result">
-          <strong>{{ hasActiveFilters ? '没有符合筛选条件的文本' : '这里没有待处理的文本' }}</strong>
-          <n-button v-if="hasActiveFilters" @click="clearFilters">清除筛选</n-button>
+          <strong>{{ hasActiveFilters ? tr('没有符合筛选条件的文本') : tr('这里没有待处理的文本') }}</strong>
+          <n-button v-if="hasActiveFilters" @click="clearFilters">{{ tr('清除筛选') }}</n-button>
           <template v-else>
             <n-button v-for="t in tabs.filter(t => categoryCount(t.key))" :key="t.key" @click="load(t.key)">
-              查看{{ t.title }} · {{ categoryCount(t.key) }}
+              {{ tr('查看') }}{{ t.title }} · {{ categoryCount(t.key) }}
             </n-button>
-            <span v-if="!Object.values(result.counts).some(Boolean)">可在上方切换范围，检查待翻译文本或全部内容。</span>
+            <span v-if="!Object.values(result.counts).some(Boolean)">{{ tr('可在上方切换范围，检查待翻译文本或全部内容。') }}</span>
           </template>
         </template>
-        <span v-else-if="!slow">{{ error ? '未能读取文本' : '正在整理人名候选…' }}</span>
+        <span v-else-if="!slow">{{ error ? tr('未能读取文本') : tr('正在整理人名候选…') }}</span>
       </div>
     </div>
     </div>
 
   </n-modal>
-  <n-modal :show="!!example" preset="card" title="审查本句" :mask-closable="false" :closable="!saving" :close-on-esc="!saving" style="width:min(840px,95vw)" @update:show="v => { if (!v) example = undefined }">
+  <n-modal :show="!!example" preset="card" :title="tr('审查本句')" :mask-closable="false" :closable="!saving" :close-on-esc="!saving" style="width:min(840px,95vw)" @update:show="v => { if (!v) example = undefined }">
     <template v-if="example">
       <div class="sentence-review">
-        <div class="muted">{{ example.kind === 'ui' ? '字符串' : '对话' }}
-          <span v-if="example.speaker"> · 说话人 {{ speakerName(example.speaker) }}</span>
+        <div class="muted">{{ example.kind === 'ui' ? tr('字符串') : tr('对话') }}
+          <span v-if="example.speaker"> {{ tr('· 说话人') }} {{ speakerName(example.speaker) }}</span>
           · {{ example.file }}<span v-if="example.line">:{{ example.line }}</span>
         </div>
         <details v-if="example.context?.length" open>
-          <summary>相邻原文</summary>
+          <summary>{{ tr('相邻原文') }}</summary>
           <p v-for="(line,i) in example.context" :key="i"><NameHighlight :text="line" :spans="contextHighlights(line, example)" /></p>
         </details>
-        <p class="muted">这里只修改本句的人名关联。要修改整个项目，请返回列表处理。</p>
+        <p class="muted">{{ tr('这里只修改本句的人名关联。要修改整个项目，请返回列表处理。') }}</p>
         <NameDecisionHistory :row="example" :pending="true" :deep="true" :disabled="locked" @restored="openExample(example.key)" />
         <NameReviewPositionEditor v-if="example.positions" :key="example.fingerprint"
           :focus-span="exampleFocus"
@@ -1232,7 +1233,7 @@ function addRole(name: string, item?: DiscoveryItem) {
           :roles="roles" :display-name="displayName" :disabled="locked" :saving="saving"
           :confirmed="example.linked || example.status === 'approved'"
           @cancel="example = undefined" @save="(positions, partial) => savePositions(positions, partial, true)" />
-        <n-alert v-else type="warning">原句位置已变化，请重新扫描后再审查。</n-alert>
+        <n-alert v-else type="warning">{{ tr('原句位置已变化，请重新扫描后再审查。') }}</n-alert>
       </div>
     </template>
   </n-modal>

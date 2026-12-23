@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 模型配置页：仅 AI 模型（SDK/数据目录在路径配置，MCP 在 MCP 接入） */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -20,6 +21,7 @@ import {
   switchDisplayUnit, validateCapacityPair, type TokenUnit,
 } from '../lib/tokenUnits'
 import { renderIcon } from '../components/icons'
+import UsagePrices from '../components/UsagePrices.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import { usePageScroll } from '../composables/usePageScroll'
@@ -49,6 +51,8 @@ interface ModelConfig {
 }
 
 const configs = ref<ModelConfig[]>([])
+const priceEditor = ref<InstanceType<typeof UsagePrices>>()
+const priceTargets = computed(() => configs.value.map(({ name, model }) => ({ config: name, model })))
 
 const emptyForm = (): ModelConfig => ({
   name: 'DeepSeek', provider: 'deepseek', api_base: 'https://api.deepseek.com',
@@ -80,7 +84,7 @@ const currentPreset = computed(() => form.provider === 'custom'
   ? null : presets.value.find((p) => p.id === form.provider) ?? null)
 const providerOptions = computed(() => [
   ...presets.value.map((p) => ({ label: p.name, value: p.id })),
-  { label: '自定义 OpenAI 兼容接口', value: 'custom' },
+  { get label() { return tr('自定义 OpenAI 兼容接口') }, value: 'custom' },
 ])
 const currentModelOptions = computed(() => modelOptions(
   currentPreset.value, onlineModels.value, form.model))
@@ -118,7 +122,7 @@ function onContextUnitChange(nextUnit: TokenUnit) {
   contextUnit.value = converted.unit
   form.max_context = currentTokens
   if (converted.fellBackToTokens) {
-    message.info('当前数值无法在该单位下精确整除，已保留为 Tokens 显示')
+    message.info(tr('当前数值无法在该单位下精确整除，已保留为 Tokens 显示'))
   }
 }
 
@@ -140,7 +144,7 @@ function onOutputUnitChange(nextUnit: TokenUnit) {
   outputUnit.value = converted.unit
   form.max_tokens = currentTokens
   if (converted.fellBackToTokens) {
-    message.info('当前数值无法在该单位下精确整除，已保留为 Tokens 显示')
+    message.info(tr('当前数值无法在该单位下精确整除，已保留为 Tokens 显示'))
   }
 }
 
@@ -181,8 +185,8 @@ async function fetchModels() {
     const data = await api.post<{ models: string[] }>(
       '/api/configs/models', { ...form })
     onlineModels.value = data.models
-    if (data.models.length) toastOk(message, `已获取 ${data.models.length} 个模型`)
-    else message.info('接口返回的模型列表为空，请手动输入模型 ID')
+    if (data.models.length) toastOk(message, `${tr('已获取 ')}${data.models.length}${tr(' 个模型')}`)
+    else message.info(tr('接口返回的模型列表为空，请手动输入模型 ID'))
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -190,8 +194,11 @@ async function fetchModels() {
   }
 }
 
+let refreshId = 0
 async function refresh() {
-  configs.value = await api.get<ModelConfig[]>('/api/configs')
+  const id = ++refreshId
+  const list = await api.get<ModelConfig[]>('/api/configs')
+  if (id === refreshId) configs.value = list
 }
 
 function openCreate() {
@@ -301,7 +308,7 @@ async function saveForm() {
     }
     formVisible.value = false
     emit('saved')
-    toastOk(message, '配置已保存')
+    toastOk(message, tr('配置已保存'))
     await refresh()
   } catch (e) {
     toastError(message, e)
@@ -311,7 +318,7 @@ async function saveForm() {
 async function removeConfig(c: ModelConfig) {
   try {
     await api.del(`/api/configs/${encodeURIComponent(c.name)}`)
-    toastOk(message, '配置已删除')
+    toastOk(message, tr('配置已删除'))
     await refresh()
   } catch (e) {
     toastError(message, e)
@@ -321,7 +328,7 @@ async function removeConfig(c: ModelConfig) {
 async function activateConfig(c: ModelConfig) {
   try {
     await api.post(`/api/configs/${encodeURIComponent(c.name)}/activate`)
-    toastOk(message, `已激活: ${c.name}`)
+    toastOk(message, `${tr('已激活: ')}${c.name}`)
     await refresh()
   } catch (e) {
     toastError(message, e)
@@ -334,7 +341,7 @@ async function testConnection() {
   try {
     const result = await api.post<{ model: string; response: string }>(
       '/api/configs/test', submitPayload())
-    toastOk(message, `连接成功（${result.model}）`)
+    toastOk(message, `${tr('连接成功（')}${result.model}）`)
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -356,59 +363,64 @@ if (!props.embedded) usePageScroll(refresh)
 <template>
   <page-shell v-if="!embedded">
     <template #head>
-      <page-header title="模型配置" help-section="1">
+      <page-header :title="tr('模型配置')" help-section="1">
         <template #actions>
           <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)"
-                    @click="openCreate">新建配置</n-button>
+                    @click="openCreate">{{ tr('新建配置') }}</n-button>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    title="刷新" @click="refresh" />
+                    :title="tr('刷新')" @click="refresh" />
         </template>
       </page-header>
     </template>
 
-    <div class="page-narrow">
+    <div class="page-narrow page-stack">
     <n-text depth="3" class="page-hint">
-      已激活的配置对所有项目全局生效，保存后立即应用。
-      Ren'Py SDK 与数据目录见「路径配置」；AI 编程助手接入见「MCP 接入」。
+      {{ tr('已激活的配置对所有项目全局生效，保存后立即应用。 Ren\'Py SDK 与数据目录见「路径配置」；AI 编程助手接入见「MCP 接入」。') }}
     </n-text>
 
-    <n-empty v-if="!configs.length" description="暂无模型配置" style="margin: 40px 0" />
+    <n-empty v-if="!configs.length" :description="tr('暂无模型配置')" style="margin-block: var(--rt-space-8)" />
 
-    <n-card v-for="c in configs" :key="c.name" size="small" style="margin-bottom: 8px">
-      <n-space align="center" justify="space-between">
-        <n-space align="center">
-          <n-text strong>{{ c.name }}</n-text>
-          <n-tag v-if="c.is_active" size="small" type="success">已激活</n-tag>
-          <n-tag v-if="c.capacity_valid === false" size="small" type="warning">需补全容量</n-tag>
+    <div v-else class="settings-list">
+    <n-card v-for="c in configs" :key="c.name" size="small">
+      <div class="settings-card__row">
+        <n-space align="center" wrap class="settings-card__info">
+          <n-text strong class="rt-path-text">{{ c.name }}</n-text>
+          <n-tag v-if="c.is_active" size="small" type="success">{{ tr('已激活') }}</n-tag>
+          <n-tag v-if="c.capacity_valid === false" size="small" type="warning">{{ tr('需补全容量') }}</n-tag>
           <n-tag size="small" :bordered="false">{{ c.model }}</n-tag>
           <n-text depth="3" class="rt-fs12">
-            窗口 {{ formatTokensBrief(c.max_context) }} · 输出 {{ formatTokensBrief(c.max_tokens) }}
+            {{ tr('窗口') }} {{ formatTokensBrief(c.max_context) }} {{ tr('· 输出') }} {{ formatTokensBrief(c.max_tokens) }}
           </n-text>
-          <n-text depth="3" class="rt-fs12">{{ c.api_base }}</n-text>
+          <n-text depth="3" class="rt-fs12 rt-path-text">{{ c.api_base }}</n-text>
         </n-space>
-        <n-space>
+        <n-space class="settings-card__actions">
           <n-button v-if="!c.is_active" size="small" type="primary" secondary
-                    @click="activateConfig(c)">激活</n-button>
-          <n-button size="small" @click="openEdit(c)">编辑</n-button>
+                    @click="activateConfig(c)">{{ tr('激活') }}</n-button>
+          <n-button size="small" @click="openEdit(c)">{{ tr('编辑') }}</n-button>
           <PersistentConfirm @positive-click="removeConfig(c)">
             <template #trigger>
-              <n-button size="small" type="error" quaternary>删除</n-button>
+              <n-button size="small" type="error" quaternary>{{ tr('删除') }}</n-button>
             </template>
-            确定删除配置「{{ c.name }}」？
+            <span class="rt-path-text">{{ tr('确定删除配置「') }}{{ c.name }}」？</span>
           </PersistentConfirm>
         </n-space>
-      </n-space>
+      </div>
     </n-card>
+    </div>
 
+    <n-card v-if="configs.length || priceEditor?.dirty || priceEditor?.saving" :title="tr('用量计价')" size="small">
+      <usage-prices ref="priceEditor" :targets="priceTargets" />
+    </n-card>
     </div>
   </page-shell>
     <n-modal :mask-closable="false" v-model:show="formVisible" preset="card"
-             :title="formEditing ? '编辑配置' : '新建配置'" style="width: min(560px, 96vw)">
-      <n-form label-placement="left" label-width="110">
-        <n-form-item label="名称">
+             :title="formEditing ? tr('编辑配置') : tr('新建配置')" style="inline-size: min(640px, 96vw)">
+      <div class="modal-scroll">
+      <n-form label-placement="top" class="settings-form">
+        <n-form-item :label="tr('名称')">
           <n-input v-model:value="form.name" :disabled="!!formEditing" />
         </n-form-item>
-        <n-form-item label="服务商">
+        <n-form-item :label="tr('服务商')">
           <n-select
             v-model:value="form.provider" :options="providerOptions"
             @update:value="onProviderChange"
@@ -418,119 +430,178 @@ if (!props.embedded) usePageScroll(refresh)
           <n-input v-model:value="form.api_base" @update:value="onApiBaseChange" />
         </n-form-item>
         <n-form-item label="API Key">
-          <n-input v-model:value="form.api_key" type="password" show-password-on="click"
-                   placeholder="sk-..." @update:value="onApiKeyChange" />
-          <n-button
-            v-if="currentPreset?.api_key_url" text size="tiny" type="primary"
-            style="margin-left: 8px" @click="openUrl(currentPreset.api_key_url)"
-          >获取 API Key</n-button>
+          <div class="settings-inline-field">
+            <n-input v-model:value="form.api_key" type="password" show-password-on="click"
+                     placeholder="sk-..." class="settings-flex-input" @update:value="onApiKeyChange" />
+            <n-button
+              v-if="currentPreset?.api_key_url" text size="tiny" type="primary"
+              class="settings-key-link" @click="openUrl(currentPreset.api_key_url)"
+            >{{ tr('获取 API Key') }}</n-button>
+          </div>
         </n-form-item>
-        <n-form-item label="模型">
-          <n-space align="center" style="width: 100%">
+        <n-form-item :label="tr('模型')">
+          <div class="settings-inline-field">
             <n-select
               v-model:value="form.model" :options="currentModelOptions"
-              filterable tag placeholder="选择或输入模型 ID" style="width: 260px"
+              filterable tag :placeholder="tr('选择或输入模型 ID')" class="settings-flex-input"
               @update:value="onModelChange"
             />
             <n-button size="small" :loading="modelsLoading" @click="fetchModels">
-              获取模型列表
+              {{ tr('获取模型列表') }}
             </n-button>
-          </n-space>
+          </div>
         </n-form-item>
-        <n-text v-if="!form.model.trim()" depth="3" style="display: block; font-size: 12px; margin: -12px 0 12px">
-          当前服务商没有内置默认模型，请获取模型列表或手动输入模型 ID。
+        <n-text v-if="!form.model.trim()" depth="3" class="rt-field-hint settings-field-hint">
+          {{ tr('当前服务商没有内置默认模型，请获取模型列表或手动输入模型 ID。') }}
         </n-text>
-        <n-alert v-if="modelVerifyHint" type="info" :show-icon="false" style="margin-bottom: 12px">
-          已切换服务商或模型，请核对下方的上下文窗口与最大输出长度（程序不会按模型名称猜测容量）。
+        <n-alert v-if="modelVerifyHint" type="info" :show-icon="false" class="settings-alert">
+          {{ tr('已切换服务商或模型，请核对下方的上下文窗口与最大输出长度（程序不会按模型名称猜测容量）。') }}
+          {{ tr('· 更换模型后请重新核对价格。') }}
         </n-alert>
-        <n-form-item label="上下文窗口" required>
-          <n-space :wrap="false" style="width: 100%">
+        <n-form-item :label="tr('上下文窗口')" required>
+          <n-space :wrap="false" class="settings-pair">
             <n-input-number
               :value="contextValue"
               :min="0"
               :show-button="false"
-              placeholder="按模型服务实际容量填写"
-              style="flex: 1"
+              :placeholder="tr('按模型服务实际容量填写')"
+              style="flex: 1; min-inline-size: 0"
               @update:value="onContextValueChange"
             />
             <n-select
               :value="contextUnit"
               :options="TOKEN_UNIT_OPTIONS"
-              style="width: 96px"
+              class="settings-unit-select"
               @update:value="onContextUnitChange"
             />
           </n-space>
         </n-form-item>
-        <n-text depth="3" style="display: block; margin: -14px 0 12px 110px; font-size: 12px">
-          模型服务实际提供的总窗口容量（1 K = 1,024 Tokens，1 M = 1,048,576 Tokens）；本地模型按实际加载值填写。
+        <n-text depth="3" class="rt-field-hint settings-field-hint">
+          {{ tr('模型服务实际提供的总窗口容量（1 K = 1,024 Tokens，1 M = 1,048,576 Tokens）；本地模型按实际加载值填写。') }}
         </n-text>
-        <n-form-item label="最大输出长度" required>
-          <n-space :wrap="false" style="width: 100%">
+        <n-form-item :label="tr('最大输出长度')" required>
+          <n-space :wrap="false" class="settings-pair">
             <n-input-number
               :value="outputValue"
               :min="0"
               :show-button="false"
-              placeholder="单次允许的最大输出"
-              style="flex: 1"
+              :placeholder="tr('单次允许的最大输出')"
+              style="flex: 1; min-inline-size: 0"
               @update:value="onOutputValueChange"
             />
             <n-select
               :value="outputUnit"
               :options="TOKEN_UNIT_OPTIONS"
-              style="width: 96px"
+              class="settings-unit-select"
               @update:value="onOutputUnitChange"
             />
           </n-space>
         </n-form-item>
-        <n-text depth="3" style="display: block; margin: -14px 0 14px 110px; font-size: 12px">
-          单次请求允许的最大输出 Token 数（包含服务商计入额度的思考消耗），用于生成上限与动态分批约束。
+        <n-text depth="3" class="rt-field-hint settings-field-hint">
+          {{ tr('单次请求允许的最大输出 Token 数（包含服务商计入额度的思考消耗），用于生成上限与动态分批约束。') }}
         </n-text>
         <n-collapse>
-          <n-collapse-item title="高级设置" name="advanced">
-            <n-form-item label="温度">
+          <n-collapse-item :title="tr('高级设置')" name="advanced">
+            <n-form-item :label="tr('温度')">
               <n-input-number v-model:value="form.temperature" :step="0.05" clearable
                               :disabled="temperatureManaged"
-                              placeholder="留空则使用模型默认值" style="width: 100%" />
+                              :placeholder="tr('留空则使用模型默认值')" style="inline-size: 100%" />
             </n-form-item>
-            <n-text v-if="temperatureManaged" depth="3" style="display: block; font-size: 12px; margin: -12px 0 16px">
-              当前服务商的思考模式由模型管理采样温度，此设置不会发送。
+            <n-text v-if="temperatureManaged" depth="3" class="rt-field-hint settings-field-hint">
+              {{ tr('当前服务商的思考模式由模型管理采样温度，此设置不会发送。') }}
             </n-text>
-            <n-form-item label="思考模式">
+            <n-form-item :label="tr('思考模式')">
               <n-select v-model:value="form.thinking" :options="currentThinkingOptions" />
             </n-form-item>
-            <n-text depth="3" style="display: block; font-size: 12px; margin-top: -12px">
+            <n-text depth="3" class="rt-field-hint settings-field-hint">
               <template v-if="form.provider === 'custom'">
-                自定义接口使用通用 thinking 参数。接口不支持时『测试连接』会报错，
-                改回默认值即可。
+                {{ tr('自定义接口使用通用 thinking 参数。接口不支持时『测试连接』会报错， 改回默认值即可。') }}
               </template>
               <template v-else>
-                仅当前模型明确支持的思考模式可选，未验证模型跟随默认行为。
+                {{ tr('仅当前模型明确支持的思考模式可选，未验证模型跟随默认行为。') }}
               </template>
-              思考内容计入最大输出长度，所有翻译与审查功能均沿用此设置。
+              {{ tr('思考内容计入最大输出长度，所有翻译与审查功能均沿用此设置。') }}
             </n-text>
-            <n-text v-if="thinkingNormalized" type="warning" style="display: block; font-size: 12px; margin-top: 6px">
-              原配置的思考模式不适用于当前模型，已改为跟随默认。
+            <n-text v-if="thinkingNormalized" type="warning" class="rt-field-hint settings-field-hint">
+              {{ tr('原配置的思考模式不适用于当前模型，已改为跟随默认。') }}
             </n-text>
             <template v-if="currentCachePolicy">
-              <n-form-item label="显式缓存" style="margin-top: 12px">
+              <n-form-item :label="tr('显式缓存')" class="settings-cache-item">
                 <n-switch v-model:value="form.explicit_cache" />
               </n-form-item>
-              <n-text depth="3" style="display: block; font-size: 12px; margin-top: -12px">
-                默认关闭。可复用前缀达到估算门槛后才启用，实际计量由服务商决定。
-                最低长度 {{ currentCachePolicy.min_tokens.toLocaleString() }} Token，
-                有效期 {{ formatCacheTtl(currentCachePolicy.ttl_seconds) }}。
+              <n-text depth="3" class="rt-field-hint settings-field-hint">
+                {{ tr('默认关闭。可复用前缀达到估算门槛后才启用，实际计量由服务商决定。 最低长度') }} {{ currentCachePolicy.min_tokens.toLocaleString() }} {{ tr('Token， 有效期') }} {{ formatCacheTtl(currentCachePolicy.ttl_seconds) }}。
                 {{ currentCachePolicy.pricing }}
               </n-text>
             </template>
           </n-collapse-item>
         </n-collapse>
       </n-form>
+      </div>
       <template #footer>
-        <n-space justify="end">
-          <n-button :loading="testing" @click="testConnection">测试连接</n-button>
-          <n-button @click="formVisible = false">取消</n-button>
-          <n-button type="primary" @click="saveForm">保存</n-button>
+        <n-space justify="end" wrap>
+          <n-button :loading="testing" @click="testConnection">{{ tr('测试连接') }}</n-button>
+          <n-button @click="formVisible = false">{{ tr('取消') }}</n-button>
+          <n-button type="primary" @click="saveForm">{{ tr('保存') }}</n-button>
         </n-space>
       </template>
     </n-modal>
 </template>
+
+<style scoped>
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--rt-space-2);
+}
+.settings-card__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--rt-space-3);
+  min-inline-size: 0;
+}
+.settings-card__info {
+  min-inline-size: 0;
+  flex: 1 1 280px;
+}
+.settings-card__actions {
+  flex-shrink: 0;
+}
+.settings-form {
+  padding-inline-end: var(--rt-space-1);
+}
+.settings-inline-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--rt-space-2);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.settings-flex-input {
+  flex: 1 1 220px;
+  min-inline-size: 0;
+}
+.settings-key-link {
+  flex-shrink: 0;
+}
+.settings-pair {
+  inline-size: 100%;
+}
+.settings-unit-select {
+  inline-size: 96px;
+  flex-shrink: 0;
+}
+.settings-alert {
+  margin-block-end: var(--rt-space-3);
+}
+.settings-field-hint {
+  margin-block-start: calc(-1 * var(--rt-space-2));
+  margin-block-end: var(--rt-space-3);
+}
+.settings-cache-item {
+  margin-block-start: var(--rt-space-3);
+}
+</style>

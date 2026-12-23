@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 import {
   isPending,
   needsOverride,
@@ -302,7 +303,7 @@ export function buildDiscoverySpans(
       state: 'discovery',
       pairKey: `discovery:${sp.start}:${sp.end}`,
       label: sp.text,
-      ariaLabel: `疑似新名 ${sp.text}`,
+      ariaLabel: `${tr('疑似新名 ')}${sp.text}`,
     })
   }
   return out
@@ -326,7 +327,7 @@ export function legacyDiscoverySpans(text: string, variants: readonly string[]):
       state: 'discovery',
       pairKey: id,
       label: match[0],
-      ariaLabel: `疑似新名 ${match[0]}`,
+      ariaLabel: `${tr('疑似新名 ')}${match[0]}`,
     })
   }
   return spans
@@ -453,7 +454,7 @@ export function buildRowHighlights(
         state,
         pairKey: key,
         label: p.source,
-        ariaLabel: `${p.source} 第 ${p.source_n} 处`,
+        ariaLabel: `${p.source}${tr(' 第 ')}${p.source_n}${tr(' 处')}`,
       })
       if (targetText && (p.decision === 'bind' || p.decision === 'pronoun')) {
         const range = resolvePositionTargetRange(p, targetText, targetMode, rawText)
@@ -465,7 +466,7 @@ export function buildRowHighlights(
             state,
             pairKey: key,
             label: p.target || Array.from(targetText).slice(range.start, range.end).join(''),
-            ariaLabel: `译文对应 ${p.source} 第 ${p.source_n} 处`,
+            ariaLabel: `${tr('译文对应 ')}${p.source}${tr(' 第 ')}${p.source_n}${tr(' 处')}`,
           })
         }
       }
@@ -506,7 +507,7 @@ export function buildRowHighlights(
             state: fallbackState,
             pairKey: key,
             label: link.source,
-            ariaLabel: `${link.source} 第 ${link.source_n} 处`,
+            ariaLabel: `${link.source}${tr(' 第 ')}${link.source_n}${tr(' 处')}`,
           })
         }
         if (targetText && targetText === rawText && link.target && link.target_n >= 1) {
@@ -519,7 +520,7 @@ export function buildRowHighlights(
               state: fallbackState,
               pairKey: key,
               label: link.target,
-              ariaLabel: `译文对应 ${link.source} 第 ${link.source_n} 处`,
+              ariaLabel: `${tr('译文对应 ')}${link.source}${tr(' 第 ')}${link.source_n}${tr(' 处')}`,
             })
           }
         }
@@ -587,7 +588,7 @@ export function buildEditorHighlights(
       state,
       pairKey: p.occurrence_id,
       label: p.source,
-      ariaLabel: `${p.source} 第 ${p.source_n} 处`,
+      ariaLabel: `${p.source}${tr(' 第 ')}${p.source_n}${tr(' 处')}`,
     })
     if (raw && (p.decision === 'bind' || (p.decision === 'pronoun' && p.target))) {
       const match = textOccurrences(raw, p.target)[p.target_n - 1]
@@ -599,7 +600,7 @@ export function buildEditorHighlights(
           state,
           pairKey: p.occurrence_id,
           label: p.target,
-          ariaLabel: `译文 ${p.target} 第 ${p.target_n} 处`,
+          ariaLabel: `${tr('译文 ')}${p.target}${tr(' 第 ')}${p.target_n}${tr(' 处')}`,
         })
       }
     }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 内嵌文本复核（嵌在 JobProgressDialog 的 question 插槽中）
  *
  * 行：勾选 + 原文 + 出处 + AI 判定标记（理由 tooltip）+ 单句精判 + 源码查看
@@ -95,27 +96,27 @@ const filteredRows = computed(() => rows.value.filter((r) => {
 }))
 
 const verdictOptions = [
-  { label: '全部判定', value: 'all' },
-  { label: '建议保留', value: 'keep' },
-  { label: '建议丢弃', value: 'drop' },
-  { label: '未判定', value: 'undecided' },
+  { get label() { return tr('全部判定') }, value: 'all' },
+  { get label() { return tr('建议保留') }, value: 'keep' },
+  { get label() { return tr('建议丢弃') }, value: 'drop' },
+  { get label() { return tr('未判定') }, value: 'undecided' },
 ]
 const sourceOptions = [
-  { label: '全部来源', value: 'all' },
-  { label: '规则判定', value: 'rule' },
-  { label: 'AI 判定', value: 'ai' },
-  { label: '未判定', value: 'pending' },
+  { get label() { return tr('全部来源') }, value: 'all' },
+  { get label() { return tr('规则判定') }, value: 'rule' },
+  { get label() { return tr('AI 判定') }, value: 'ai' },
+  { get label() { return tr('未判定') }, value: 'pending' },
 ]
 const kindOptions = [
-  { label: '全部类型', value: 'all' },
-  { label: '屏幕语言', value: 'screen' },
-  { label: '脚本数据', value: 'python' },
-  { label: '插值模板', value: 'fstring' },
+  { get label() { return tr('全部类型') }, value: 'all' },
+  { get label() { return tr('屏幕语言') }, value: 'screen' },
+  { get label() { return tr('脚本数据') }, value: 'python' },
+  { get label() { return tr('插值模板') }, value: 'fstring' },
 ]
 const dangerOptions = [
-  { label: '全部风险', value: 'all' },
-  { label: '仅 ⚠ 风险', value: 'danger' },
-  { label: '无 ⚠ 风险', value: 'safe' },
+  { get label() { return tr('全部风险') }, value: 'all' },
+  { get label() { return tr('仅 ⚠ 风险') }, value: 'danger' },
+  { get label() { return tr('无 ⚠ 风险') }, value: 'safe' },
 ]
 
 // ---- 分页（候选可达数千行，全量渲染 checkbox/tag/按钮会卡死对话框） ----
@@ -221,15 +222,15 @@ function truncate(s: string, n: number): string {
 <template>
   <div style="border-top: 1px solid var(--rt-border); padding-top: 10px">
     <n-space align="center" style="margin-bottom: 8px" wrap>
-      <span style="font-weight: 600">界面文字复核，共 {{ rows.length }} 条候选</span>
-      <n-tag size="small">已选 {{ chosenCount }}/{{ rows.length }}</n-tag>
-      <n-button size="tiny" quaternary @click="setAll(true)">全选</n-button>
-      <n-button size="tiny" quaternary @click="setAll(false)">全不选</n-button>
-      <n-button size="tiny" quaternary @click="setAi">{{ aiPrescreenRun ? '仅选 AI 建议' : '仅选保留建议' }}</n-button>
+      <span style="font-weight: 600">{{ tr('界面文字复核，共') }} {{ rows.length }} {{ tr('条候选') }}</span>
+      <n-tag size="small">{{ tr('已选') }} {{ chosenCount }}/{{ rows.length }}</n-tag>
+      <n-button size="tiny" quaternary @click="setAll(true)">{{ tr('全选') }}</n-button>
+      <n-button size="tiny" quaternary @click="setAll(false)">{{ tr('全不选') }}</n-button>
+      <n-button size="tiny" quaternary @click="setAi">{{ aiPrescreenRun ? tr('仅选 AI 建议') : tr('仅选保留建议') }}</n-button>
     </n-space>
     <n-space align="center" style="margin-bottom: 8px" wrap size="small">
       <n-input
-        v-model:value="search" size="tiny" clearable placeholder="搜索文本/出处"
+        v-model:value="search" size="tiny" clearable :placeholder="tr('搜索文本/出处')"
         style="width: 180px"
       />
       <n-select v-model:value="verdictFilter" size="tiny" :options="verdictOptions" style="width: 110px" />
@@ -237,15 +238,15 @@ function truncate(s: string, n: number): string {
       <n-select v-model:value="kindFilter" size="tiny" :options="kindOptions" style="width: 110px" />
       <n-select v-model:value="dangerFilter" size="tiny" :options="dangerOptions" style="width: 110px" />
       <span v-if="filteredRows.length !== rows.length" class="rt-fs12 rt-t3">
-        筛出 {{ filteredRows.length }} 条
+        {{ tr('筛出') }} {{ filteredRows.length }} {{ tr('条') }}
       </span>
     </n-space>
     <div v-if="!aiPrescreenRun" class="rt-fs12 rt-info" style="margin-bottom: 8px">
-      本次未运行 AI 预筛，仅通过内置规则完成初筛，不消耗模型额度。未判定的条目需要人工确认，默认不勾选。
+      {{ tr('本次未运行 AI 预筛，仅通过内置规则完成初筛，不消耗模型额度。未判定的条目需要人工确认，默认不勾选。') }}
     </div>
     <div class="rt-fs12 rt-warning" style="margin-bottom: 8px">
-      ✓/✗ 为判定结论：规则判定由静态分析得出，AI 判定由模型多次投票得出；已判定条目默认不再重新筛选。⚠ 表示该文本除显示外还用于比较、键名或资源查找，翻译后相关功能可能失效。复核灰区仅针对结论与证据冲突的条目进行纠错，最终以人工勾选为准。<br>
-      「表」仅写入翻译表，不修改游戏代码；「包」为原文添加翻译函数，适用于拼接或格式化生成的文本；「模板」将拼接文本改写为固定模板，在导出时替换。部分数据在游戏启动时求值，运行中切换语言不会更新，需在开局选定语言或重启游戏后生效。
+      {{ tr('✓/✗ 为判定结论：规则判定由静态分析得出，AI 判定由模型多次投票得出；已判定条目默认不再重新筛选。⚠ 表示该文本除显示外还用于比较、键名或资源查找，翻译后相关功能可能失效。复核灰区仅针对结论与证据冲突的条目进行纠错，最终以人工勾选为准。') }}<br>
+      {{ tr('「表」仅写入翻译表，不修改游戏代码；「包」为原文添加翻译函数，适用于拼接或格式化生成的文本；「模板」将拼接文本改写为固定模板，在导出时替换。部分数据在游戏启动时求值，运行中切换语言不会更新，需在开局选定语言或重启游戏后生效。') }}
     </div>
 
     <div class="embedded-review__list">
@@ -265,39 +266,39 @@ function truncate(s: string, n: number): string {
           <n-tag
             v-if="r.ai_keep === 1 && r.apply_path" size="tiny" :bordered="false"
             :type="r.apply_path === 'wrap' ? 'info' : (r.apply_path === 'fstring' ? 'warning' : 'default')"
-            :title="r.apply_path === 'wrap' ? '添加翻译函数，用于拼接或格式化的文本' : (r.apply_path === 'fstring' ? '改写为固定模板，导出时替换，不修改比较逻辑' : '写入翻译表（不改源码）')"
-          >{{ r.apply_path === 'wrap' ? '包' : (r.apply_path === 'fstring' ? '模板' : '表') }}</n-tag>
+            :title="r.apply_path === 'wrap' ? tr('添加翻译函数，用于拼接或格式化的文本') : (r.apply_path === 'fstring' ? tr('改写为固定模板，导出时替换，不修改比较逻辑') : tr('写入翻译表（不改源码）'))"
+          >{{ r.apply_path === 'wrap' ? tr('包') : (r.apply_path === 'fstring' ? tr('模板') : tr('表')) }}</n-tag>
           <n-tag
             v-if="r.ai_keep !== -1" size="tiny"
             :type="r.ai_keep ? 'success' : 'error'" :bordered="false"
           >
-            {{ (r.ai_keep ? '✓' : '✗') + (r.source === 'rule' ? '规则' : 'AI') }}
+            {{ (r.ai_keep ? '✓' : '✗') + (r.source === 'rule' ? tr('规则') : 'AI') }}
           </n-tag>
           <n-button
             v-if="r.ai_reason || r.ai_danger" size="tiny" quaternary
             @click="reasonFor = reasonFor === r.id ? null : r.id"
-          >理由</n-button>
+          >{{ tr('理由') }}</n-button>
           <n-button
             size="tiny" quaternary :loading="refining.has(r.id)"
             :disabled="!session.hasTranslator"
-            :title="session.hasTranslator ? '' : 'AI 精判需要先配置模型'"
+            :title="session.hasTranslator ? '' : tr('AI 精判需要先配置模型')"
             :render-icon="renderIcon(SparklesOutline)" @click="refineOne(r)"
-          >精判</n-button>
+          >{{ tr('精判') }}</n-button>
           <n-button
             size="tiny" quaternary :render-icon="renderIcon(CodeOutline)"
             @click="snippetFor = snippetFor === r.id ? null : r.id"
-          >源码</n-button>
+          >{{ tr('源码') }}</n-button>
         </n-space>
         <div
           v-if="reasonFor === r.id && (r.ai_reason || r.ai_danger)"
           class="rt-t3" style="font-size: 12px; margin: 2px 0 2px 24px; word-break: break-all; max-height: 120px; overflow-y: auto"
         >
           <span v-if="r.ai_danger" class="rt-warning">
-            ⚠ 静态分析发现该文本还用于比较、键名或资源查找，翻译后相关功能可能失效。
+            {{ tr('⚠ 静态分析发现该文本还用于比较、键名或资源查找，翻译后相关功能可能失效。') }}
           </span>
           {{ r.ai_reason }}
           <span v-if="r.ai_evidence" class="rt-info">
-            <br>证据：{{ r.ai_evidence }}
+            <br>{{ tr('证据：') }}{{ r.ai_evidence }}
           </span>
         </div>
         <code-snippet
@@ -312,23 +313,23 @@ function truncate(s: string, n: number): string {
     />
 
     <n-space justify="end" class="embedded-review__actions">
-      <n-button size="small" :disabled="answering" @click="answer({ action: 'cancel' })">取消</n-button>
+      <n-button size="small" :disabled="answering" @click="answer({ action: 'cancel' })">{{ tr('取消') }}</n-button>
       <n-button
         size="small" type="warning" :disabled="answering || !!refining.size || !filteredRows.length || !session.hasTranslator"
-        :title="session.hasTranslator ? '' : 'AI 复核需要先配置模型'"
+        :title="session.hasTranslator ? '' : tr('AI 复核需要先配置模型')"
         @click="answer({ action: 'recheck', row_ids: filteredRows.map((r) => r.id) })"
       >
-        重新判定 {{ filteredRows.length }} 条
+        {{ tr('重新判定') }} {{ filteredRows.length }} {{ tr('条') }}
       </n-button>
       <n-button
         size="small" type="warning" :disabled="answering || !!refining.size || !filteredRows.length || !session.hasTranslator"
-        :title="session.hasTranslator ? '' : 'AI 精判需要先配置模型'"
+        :title="session.hasTranslator ? '' : tr('AI 精判需要先配置模型')"
         @click="answer({ action: 'refine_all', row_ids: filteredRows.map((r) => r.id) })"
       >
-        对筛选出的 {{ filteredRows.length }} 条执行精判
+        {{ tr('对筛选出的') }} {{ filteredRows.length }} {{ tr('条执行精判') }}
       </n-button>
       <n-button size="small" type="primary" :disabled="answering || !!refining.size" @click="confirm">
-        标记并重新生成模板
+        {{ tr('标记并重新生成模板') }}
       </n-button>
     </n-space>
   </div>

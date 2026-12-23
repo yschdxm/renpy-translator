@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from './i18n'
 /** 应用主体（在 message/dialog provider 内，可用 useMessage）
  *
  * 骨架是流式 CSS Grid：侧栏 | 顶栏 / 内容区 / 状态栏，全部占位、没有 fixed
@@ -12,7 +13,7 @@ import {
 } from 'naive-ui'
 import type { DropdownOption, MenuOption } from 'naive-ui'
 import {
-  AddOutline, BookOutline, ChatbubblesOutline, ChevronBackOutline, ChevronDownOutline,
+  BarChartOutline, AddOutline, BookOutline, ChatbubblesOutline, ChevronBackOutline, ChevronDownOutline,
   ChevronForwardOutline, CloseOutline, CloudUploadOutline, ColorPaletteOutline, DesktopOutline,
   DocumentTextOutline, DownloadOutline, ExtensionPuzzleOutline, FolderOpenOutline,
   ArchiveOutline, SettingsOutline, FolderOutline, GitBranchOutline, GridOutline, HeartOutline, HelpCircleOutline, LanguageOutline,
@@ -34,6 +35,7 @@ import { useThemeStore, type ThemeMode } from './theme/theme'
 import { api, toastError } from './api/client'
 import { openUrl } from './api/native'
 import { clearPageScrollPositions, recordActiveScrollPosition } from './composables/usePageScroll'
+import { loadPreferences, watchRuntimeLocale } from './i18n/sync'
 import type { Setup } from './composables/preferences'
 import SetupChecklist from './components/SetupChecklist.vue'
 import { projectChecklist, checklistRoute } from './composables/onboarding'
@@ -86,45 +88,46 @@ const menuOptions = computed<MenuOption[]>(() => {
   const hasProject = !!session.currentProject
   const flowChildren: MenuOption[] = hasProject
     ? [
-        nav('概览', '/overview', GridOutline),
-        nav('人名与角色', '/names', PeopleOutline),
-        nav('UI 字符串', '/strings', TextOutline),
-        nav('对话', '/dialogue', ChatbubblesOutline),
-        nav('术语表', '/glossary', BookOutline),
-        nav('字体配置', '/font-config', LanguageOutline),
-        nav('导出游戏', '/export', DownloadOutline),
-        nav('定时任务', '/schedule', TimeOutline),
+        nav(tr('概览'), '/overview', GridOutline),
+        nav(tr('人名与角色'), '/names', PeopleOutline),
+        nav(tr('UI 字符串'), '/strings', TextOutline),
+        nav(tr('对话'), '/dialogue', ChatbubblesOutline),
+        nav(tr('术语表'), '/glossary', BookOutline),
+        nav(tr('字体配置'), '/font-config', LanguageOutline),
+        nav(tr('导出游戏'), '/export', DownloadOutline),
+        nav(tr('定时任务'), '/schedule', TimeOutline),
       ]
-    : [nav('项目库', '/projects', FolderOpenOutline)]
+    : [nav(tr('项目库'), '/projects', FolderOpenOutline)]
   const groups: MenuOption[] = [
-    { type: 'group', key: 'g-flow', label: '流程', children: flowChildren },
+    { type: 'group', key: 'g-flow', get label() { return tr('流程') }, children: flowChildren },
   ]
   if (hasProject) {
     groups.push({
-      type: 'group', key: 'g-analysis', label: '分析', children: [
-        nav('剧情分支图', '/story-graph', GitBranchOutline, '实验'),
-        nav('人物关系图谱', '/relations', ShareSocialOutline, '实验'),
+      type: 'group', key: 'g-analysis', get label() { return tr('分析') }, children: [
+        nav(tr('剧情分支图'), '/story-graph', GitBranchOutline, tr('实验')),
+        nav(tr('人物关系图谱'), '/relations', ShareSocialOutline, tr('实验')),
       ],
     })
   }
   groups.push({
-    type: 'group', key: 'g-settings', label: '设置', children: [
+    type: 'group', key: 'g-settings', get label() { return tr('设置') }, children: [
       // 未配置 = 提示标（可点击性由主操作禁用+本页入口承担）
-      nav('偏好设置', '/preferences', SettingsOutline),
-      nav('游戏备份', '/backups', ArchiveOutline),
-      nav('模型配置', '/settings', SparklesOutline, session.hasTranslator ? undefined
-        : () => h(NTag, { size: 'tiny', type: 'warning' }, () => '未配置')),
-      nav('路径配置', '/paths', FolderOutline),
-      nav('软件内字体', '/fonts', ColorPaletteOutline),
-      nav('MCP 接入', '/mcp-access', ExtensionPuzzleOutline),
-      nav('提示词设置', '/prompts', DocumentTextOutline),
-      nav('诊断', '/diagnostics', PulseOutline),
+      nav(tr('偏好设置'), '/preferences', SettingsOutline),
+      nav(tr('游戏备份'), '/backups', ArchiveOutline),
+      nav(tr('模型配置'), '/settings', SparklesOutline, session.hasTranslator ? undefined
+        : () => h(NTag, { size: 'tiny', type: 'warning' }, () => tr('未配置'))),
+      nav(tr('路径配置'), '/paths', FolderOutline),
+      nav(tr('软件内字体'), '/fonts', ColorPaletteOutline),
+      nav(tr('MCP 接入'), '/mcp-access', ExtensionPuzzleOutline),
+      nav(tr('提示词设置'), '/prompts', DocumentTextOutline),
+      nav(tr('用量统计'), '/usage', BarChartOutline),
+      nav(tr('诊断'), '/diagnostics', PulseOutline),
     ],
   })
   // 支持：与项目无关的独立入口（无项目时也可见）
   groups.push({
-    type: 'group', key: 'g-support', label: '支持', children: [
-      nav('赞助开发', '/sponsor', HeartOutline),
+    type: 'group', key: 'g-support', get label() { return tr('支持') }, children: [
+      nav(tr('赞助开发'), '/sponsor', HeartOutline),
     ],
   })
   return groups
@@ -146,18 +149,18 @@ watch([siderCollapsed, menuOptions], async () => {
 // ---- 顶栏：项目上下文（切换/新建/导入/管理/关闭全收进下拉） ----
 const projectMenuOptions = computed<DropdownOption[]>(() => {
   const list: DropdownOption[] = projectsStore.list.map((p) => ({
-    label: p.name === session.currentProject ? `${p.name}（当前）` : p.name,
+    label: p.name === session.currentProject ? `${p.name}${tr('（当前）')}` : p.name,
     key: 'open:' + p.name,
     disabled: p.name === session.currentProject,
   }))
   const actions: DropdownOption[] = [
     { type: 'divider', key: 'd1' },
-    { label: '新建项目…', key: 'create', icon: renderIcon(AddOutline) },
-    { label: '导入项目包…', key: 'import', icon: renderIcon(CloudUploadOutline) },
-    { label: '管理项目（项目库）', key: 'manage', icon: renderIcon(FolderOpenOutline) },
+    { get label() { return tr('新建项目…') }, key: 'create', icon: renderIcon(AddOutline) },
+    { get label() { return tr('导入项目包…') }, key: 'import', icon: renderIcon(CloudUploadOutline) },
+    { get label() { return tr('管理项目（项目库）') }, key: 'manage', icon: renderIcon(FolderOpenOutline) },
   ]
   if (session.currentProject) {
-    actions.push({ label: '关闭当前项目', key: 'close', icon: renderIcon(CloseOutline) })
+    actions.push({ get label() { return tr('关闭当前项目') }, key: 'close', icon: renderIcon(CloseOutline) })
   }
   return [...list, ...actions]
 })
@@ -194,13 +197,13 @@ const progressItems = computed(() => {
   const s = session.stats
   const items: { label: string; done: number; total: number; to: string }[] = []
   if (s.dialogue?.total) {
-    items.push({ label: '对话', done: s.dialogue.translated, total: s.dialogue.total, to: '/dialogue' })
+    items.push({ get label() { return tr('对话') }, done: s.dialogue.translated, total: s.dialogue.total, to: '/dialogue' })
   }
   if (s.ui?.total) {
-    items.push({ label: '字符串', done: s.ui.translated, total: s.ui.total, to: '/strings' })
+    items.push({ get label() { return tr('字符串') }, done: s.ui.translated, total: s.ui.total, to: '/strings' })
   }
   if (s.names?.total) {
-    items.push({ label: '人物', done: s.names.translated, total: s.names.total, to: '/names' })
+    items.push({ get label() { return tr('人物') }, done: s.names.translated, total: s.names.total, to: '/names' })
   }
   return items
 })
@@ -233,9 +236,9 @@ function goToGuideStep(key: string) {
 }
 
 const helpMenuOptions: DropdownOption[] = [
-  { label: '新手引导', key: 'guide' },
-  { label: '检查更新', key: 'check-update' },
-  { label: '关于', key: 'about' },
+  { get label() { return tr('新手引导') }, key: 'guide' },
+  { get label() { return tr('检查更新') }, key: 'check-update' },
+  { get label() { return tr('关于') }, key: 'about' },
 ]
 
 function onHelpMenuSelect(key: string) {
@@ -246,9 +249,9 @@ function onHelpMenuSelect(key: string) {
 
 // ---- 主题：跟随系统 / 深色 / 浅色（持久化在 localStorage['rt.theme']） ----
 const themeOptions: DropdownOption[] = [
-  { label: '跟随系统', key: 'system', icon: renderIcon(DesktopOutline) },
-  { label: '深色', key: 'dark', icon: renderIcon(MoonOutline) },
-  { label: '浅色', key: 'light', icon: renderIcon(SunnyOutline) },
+  { get label() { return tr('跟随系统') }, key: 'system', icon: renderIcon(DesktopOutline) },
+  { get label() { return tr('深色') }, key: 'dark', icon: renderIcon(MoonOutline) },
+  { get label() { return tr('浅色') }, key: 'light', icon: renderIcon(SunnyOutline) },
 ]
 const themeLabel = computed(() =>
   themeOptions.find((o) => o.key === themeStore.mode)?.label ?? '跟随系统')
@@ -363,6 +366,8 @@ const checkingUpdate = ref(false)
 const autoUpdateCheck = ref(true)
 const PreferencesForm = defineAsyncComponent(() => import('./components/PreferencesForm.vue'))
 const initialSetup = ref<Setup>()
+let stopLocaleSync: (() => void) | undefined
+const reportLocaleError = (error: unknown) => toastError(message, error)
 function preferencesChanged(e: Event) {
   autoUpdateCheck.value = (e as CustomEvent<boolean>).detail
 }
@@ -382,7 +387,7 @@ async function checkUpdate(silent: boolean) {
       updateInfo.value = info
       updateVisible.value = true
     } else if (!silent) {
-      message.success(`已是最新版本（v${info.current}）`)
+      message.success(`${tr('已是最新版本（v')}${info.current}）`)
     }
   } catch (e) {
     if (!silent) toastError(message, e)
@@ -463,19 +468,19 @@ function maybeShowHomeNotice(data: {
   if (data.home_broken) {
     homeNoticeShown = true
     homeNotice.value = {
-      title: '数据目录不可用',
+      get title() { return tr('数据目录不可用') },
       body: `程序找不到原数据文件夹 ${data.home_broken}。该文件夹可能已被移动或删除，`
         + `也可能所在磁盘未连接。程序已临时改用 ${data.home || '默认数据目录'} 作为数据位置，`
-        + '该位置当前没有项目。若原有数据仍在，请将文件夹恢复至原位置后重新启动程序。',
+        + tr('该位置当前没有项目。若原有数据仍在，请将文件夹恢复至原位置后重新启动程序。'),
     }
     homeNoticeVisible.value = true
   } else if (data.home_recreated) {
     homeNoticeShown = true
     homeNotice.value = {
-      title: '数据目录已重建',
+      get title() { return tr('数据目录已重建') },
       body: `数据文件夹 ${data.home_recreated} 不存在，程序已创建该文件夹。`
         + `若项目数据位于其他位置，请将其移动至 ${data.home_recreated} 后重新启动程序；`
-        + '若无需恢复数据，关闭本提示即可继续使用。',
+        + tr('若无需恢复数据，关闭本提示即可继续使用。'),
     }
     homeNoticeVisible.value = true
   }
@@ -549,6 +554,7 @@ onMounted(async () => {
   window.addEventListener('rt:open-jobs', onOpenJobsEvent)
 
   window.addEventListener('rt:preferences', preferencesChanged)
+  stopLocaleSync = watchRuntimeLocale(reportLocaleError)
   heartbeatTimer = setInterval(heartbeat, 5000)
   // 首次路由的异步组件可能晚于会话返回，等重定向完成再分流。
   await Promise.all([session.refresh(), router.isReady()])
@@ -557,7 +563,7 @@ onMounted(async () => {
   await jobsStore.restore()
   // 首次设置结束前不向外部发起更新检查。
   try {
-    const setup = await api.get<Setup>('/api/preferences')
+    const setup = await loadPreferences(reportLocaleError)
     autoUpdateCheck.value = setup.values.auto_check
     if (!setup.completed) initialSetup.value = setup
     else if (setup.values.auto_check) void checkUpdate(true)
@@ -566,7 +572,7 @@ onMounted(async () => {
   if (session.interruptedJobs > 0) {
     message.warning(
       `上次服务退出时有 ${session.interruptedJobs} 个任务未跑完，已标记为中断。`
-      + '重新发起即可（已翻译的部分会自动跳过）',
+      + tr('重新发起即可（已翻译的部分会自动跳过）'),
       { duration: 8000 })
   }
   if (initialSetup.value) {
@@ -598,6 +604,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  stopLocaleSync?.()
   window.removeEventListener('rt:preferences', preferencesChanged)
   clearInterval(heartbeatTimer)
   appEvents?.close()
@@ -617,7 +624,7 @@ onUnmounted(() => {
           <path d="M62 63H78.5L96 96H79.5L62 63Z" fill="#93C5FD" />
           <path d="M36 32H69C82.8 32 92 40.2 92 52.5C92 63.6 84.5 71 72.5 72.5H51V96H36V32ZM51 44.5V60H67.5C73.4 60 77 57 77 52.3C77 47.5 73.4 44.5 67.5 44.5H51Z" fill="#FFFFFF" />
         </svg>
-        <span v-show="!siderCollapsed" class="sider-name">Ren'Py 翻译工具</span>
+        <span v-show="!siderCollapsed" class="sider-name">{{ tr('Ren\'Py 翻译工具') }}</span>
       </div>
       <div class="sider-menu">
         <n-menu
@@ -629,11 +636,11 @@ onUnmounted(() => {
       <!-- 折叠开关放底部：折叠态品牌区只留居中的 logo，不再挤两个控件 -->
       <div class="sider-foot">
         <n-button quaternary size="small" class="sider-toggle"
-                  :title="siderCollapsed ? '展开侧栏' : '收起侧栏'" @click="toggleSider">
+                  :title="siderCollapsed ? tr('展开侧栏') : tr('收起侧栏')" @click="toggleSider">
           <template #icon>
             <n-icon><chevron-forward-outline v-if="siderCollapsed" /><chevron-back-outline v-else /></n-icon>
           </template>
-          <template v-if="!siderCollapsed">收起侧栏</template>
+          <template v-if="!siderCollapsed">{{ tr('收起侧栏') }}</template>
         </n-button>
       </div>
     </aside>
@@ -659,24 +666,24 @@ onUnmounted(() => {
       </div>
       <n-tag v-if="session.currentProject && !session.hasTranslator" size="small" type="warning"
              class="header-warn" @click="router.push('/settings?new=1')">
-        未配置模型 · 去配置
+        {{ tr('未配置模型 · 去配置') }}
       </n-tag>
       <span style="flex: 1" />
       <!-- 铃铛：入口常驻（才能被学会），徽标=等待确认/失败数 -->
       <n-badge :value="bellBadge" :max="99" :show="bellBadge > 0" :type="bellType">
         <n-button size="small" quaternary :render-icon="renderIcon(NotificationsOutline)"
-                  @click="openJobsDrawer">任务中心</n-button>
+                  @click="openJobsDrawer">{{ tr('任务中心') }}</n-button>
       </n-badge>
       <n-dropdown trigger="click" placement="bottom-end"
                   :options="themeOptions" @select="onThemeSelect">
         <n-button size="small" quaternary :render-icon="renderIcon(themeIcon)"
-                  :title="`主题：${themeLabel}`">{{ themeLabel }}</n-button>
+                  :title="`${tr('主题：')}${themeLabel}`">{{ themeLabel }}</n-button>
       </n-dropdown>
       <!-- 帮助/关于：低频维护不再占黄金位 -->
       <n-dropdown trigger="click" placement="bottom-end"
                   :options="helpMenuOptions" @select="onHelpMenuSelect">
         <n-button size="small" quaternary circle :render-icon="renderIcon(HelpCircleOutline)"
-                  title="帮助与关于" />
+                  :title="tr('帮助与关于')" />
       </n-dropdown>
     </header>
 
@@ -701,31 +708,31 @@ onUnmounted(() => {
         <template v-if="waitingJobs.length">
           <n-button size="tiny" quaternary type="warning" :render-icon="renderIcon(WarningOutline)"
                     @click="openFirstWaiting">
-            {{ waitingJobs.length }} 个任务等待确认
+            {{ waitingJobs.length }} {{ tr('个任务等待确认') }}
           </n-button>
         </template>
         <n-button v-else-if="jobsStore.startingCount" size="tiny" quaternary type="info"
-                  @click="preparationHidden = false">任务准备中</n-button>
+                  @click="preparationHidden = false">{{ tr('任务准备中') }}</n-button>
         <template v-else-if="activeCount">
-          <n-tag size="tiny" type="info">{{ activeCount }} 进行中</n-tag>
+          <n-tag size="tiny" type="info">{{ activeCount }} {{ tr('进行中') }}</n-tag>
           <n-text depth="3" class="rt-fs12">{{ runningSummary || '后台运行中' }}</n-text>
         </template>
         <template v-else>
-          <n-text depth="3" class="rt-fs12">就绪</n-text>
+          <n-text depth="3" class="rt-fs12">{{ tr('就绪') }}</n-text>
         </template>
         <n-button v-if="failedInView.length" size="tiny" quaternary class="rt-error"
                   @click="openJobsDrawer">
-          {{ failedInView.length }} 个任务失败
+          {{ failedInView.length }} {{ tr('个任务失败') }}
         </n-button>
         <n-button v-if="session.interruptedJobs" size="tiny" quaternary class="rt-warning"
                   @click="openJobsDrawer">
-          {{ session.interruptedJobs }} 个任务被中断
+          {{ session.interruptedJobs }} {{ tr('个任务被中断') }}
         </n-button>
       </n-space>
       <span style="flex: 1" />
       <n-text v-if="appVersion" depth="3" class="rt-fs12">v{{ appVersion }}</n-text>
       <n-text depth="3" class="rt-fs12">Ctrl+J</n-text>
-      <n-button size="tiny" quaternary @click="openJobsDrawer">任务中心</n-button>
+      <n-button size="tiny" quaternary @click="openJobsDrawer">{{ tr('任务中心') }}</n-button>
     </footer>
   </div>
 
@@ -733,36 +740,36 @@ onUnmounted(() => {
   <jobs-drawer v-model:show="jobsDrawerOpen" />
 
   <!-- 自动重启遮罩（迁移后清理占用文件）：服务恢复后自动刷新页面 -->
-  <n-modal :show="restarting" preset="card" title="正在重启服务" style="width: min(400px, 96vw)"
+  <n-modal :show="restarting" preset="card" :title="tr('正在重启服务')" style="width: min(400px, 96vw)"
            :mask-closable="false" :closable="false">
     <n-space vertical>
       <span class="rt-fs13 rt-t2">
-        为释放被占用的文件并完成迁移清理，服务正在自动重启。<br>
-        恢复后页面会自动刷新，请稍候...
+        {{ tr('为释放被占用的文件并完成迁移清理，服务正在自动重启。') }}<br>
+        {{ tr('恢复后页面会自动刷新，请稍候...') }}
       </span>
     </n-space>
   </n-modal>
 
   <!-- 服务停止遮罩（浏览器模式；GUI 窗口由看门狗自动关闭） -->
-  <n-modal :show="serverDown && !restarting" preset="card" title="服务已停止" style="width: min(400px, 96vw)"
+  <n-modal :show="serverDown && !restarting" preset="card" :title="tr('服务已停止')" style="width: min(400px, 96vw)"
            :mask-closable="false" :closable="false">
     <n-space vertical>
       <span class="rt-fs13 rt-t2">
-        后台服务已退出，可能的原因是在托盘菜单中执行了退出操作。请点击下方按钮重新连接；若仍无法连接，请重新启动本工具。
+        {{ tr('后台服务已退出，可能的原因是在托盘菜单中执行了退出操作。请点击下方按钮重新连接；若仍无法连接，请重新启动本工具。') }}
       </span>
-      <n-button type="primary" @click="heartbeat">重新连接</n-button>
+      <n-button type="primary" @click="heartbeat">{{ tr('重新连接') }}</n-button>
     </n-space>
   </n-modal>
 
   <!-- 更新可用弹窗（手动/自动检查命中；下载在 GitHub Release 页） -->
-  <n-modal :mask-closable="false" v-model:show="updateVisible" preset="card" title="发现新版本" style="width: min(520px, 96vw)">
+  <n-modal :mask-closable="false" v-model:show="updateVisible" preset="card" :title="tr('发现新版本')" style="width: min(520px, 96vw)">
     <n-space vertical size="medium">
-      <n-text>当前版本 v{{ updateInfo?.current }}，最新版本 {{ updateInfo?.latest }}</n-text>
+      <n-text>{{ tr('当前版本 v') }}{{ updateInfo?.current }}{{ tr('，最新版本') }} {{ updateInfo?.latest }}</n-text>
       <n-text depth="3" style="font-size: 12px">
-        前往 GitHub Release 下载最新安装包，直接安装即可沿用原路径与数据。
+        {{ tr('前往 GitHub Release 下载最新安装包，直接安装即可沿用原路径与数据。') }}
       </n-text>
       <div v-if="updateInfo?.notes">
-        <div style="font-weight: 600; margin: 8px 0 4px">更新说明</div>
+        <div style="font-weight: 600; margin: 8px 0 4px">{{ tr('更新说明') }}</div>
         <div class="modal-scroll rt-fs13 rt-t2" style="white-space: pre-line">
           {{ updateInfo.notes }}
         </div>
@@ -770,26 +777,26 @@ onUnmounted(() => {
     </n-space>
     <template #footer>
       <n-space justify="end">
-        <n-button @click="updateVisible = false">稍后再说</n-button>
-        <n-button type="primary" @click="gotoDownload">前往下载</n-button>
+        <n-button @click="updateVisible = false">{{ tr('稍后再说') }}</n-button>
+        <n-button type="primary" @click="gotoDownload">{{ tr('前往下载') }}</n-button>
       </n-space>
     </template>
   </n-modal>
 
   <!-- 升级后首次启动：更新日志（内容与 CHANGELOG.md 同源，构建时打包） -->
   <n-modal :mask-closable="false" v-model:show="changelogVisible" preset="card"
-           :title="`更新日志 v${changelogVersion}`" style="width: min(560px, 96vw)">
+           :title="`${tr('更新日志 v')}${changelogVersion}`" style="width: min(560px, 96vw)">
     <div class="modal-scroll rt-fs13 rt-t2" v-html="changelogHtml" />
     <template #footer>
       <n-space justify="end">
-        <n-button type="primary" @click="dismissChangelog">知道了</n-button>
+        <n-button type="primary" @click="dismissChangelog">{{ tr('知道了') }}</n-button>
       </n-space>
     </template>
   </n-modal>
 
   <n-modal :mask-closable="false" v-model:show="guideVisible" style="width: min(540px, 94vw)">
     <setup-checklist :items="guideItems" :current-key="guideItems.find(i => !i.done)?.key"
-                     browse current-cta="前往" dismiss-label="关闭"
+                     browse :current-cta="tr('前往')" :dismiss-label="tr('关闭')"
                      @action="goToGuideStep" @dismiss="guideVisible = false" />
   </n-modal>
 
@@ -799,7 +806,7 @@ onUnmounted(() => {
     <n-text depth="2" style="white-space: pre-line">{{ homeNotice?.body }}</n-text>
     <template #footer>
       <n-space justify="end">
-        <n-button type="primary" @click="homeNoticeVisible = false">知道了</n-button>
+        <n-button type="primary" @click="homeNoticeVisible = false">{{ tr('知道了') }}</n-button>
       </n-space>
     </template>
   </n-modal>
@@ -807,31 +814,31 @@ onUnmounted(() => {
   <!-- NModal 会将首个子节点用作下拉菜单的挂载点。异步表单加载前是注释节点，
        因此始终提供一个同步、稳定的 DOM 容器。 -->
   <n-modal v-if="initialSetup" :show="true" :mask-closable="false" :close-on-esc="false">
-    <div role="dialog" aria-modal="true" aria-label="初始设置" style="width:min(620px,96vw)">
+    <div role="dialog" aria-modal="true" :aria-label="tr('初始设置')" style="width:min(620px,96vw)">
       <preferences-form :setup="initialSetup" initial @done="finishSetup" />
     </div>
   </n-modal>
   <!-- 关于（版本 + 自动检查开关 + 手动检查入口） -->
-  <n-modal :mask-closable="false" v-model:show="aboutVisible" preset="card" title="关于" style="width: min(420px, 96vw)">
+  <n-modal :mask-closable="false" v-model:show="aboutVisible" preset="card" :title="tr('关于')" style="width: min(420px, 96vw)">
     <n-space vertical size="medium">
       <n-text>
-        Ren'Py 翻译工具
+        {{ tr('Ren\'Py 翻译工具') }}
         <n-text v-if="appVersion" depth="3">v{{ appVersion }}</n-text>
       </n-text>
       <n-text depth="3" style="font-size: 12px">
-        AI 翻译 + 手动校对的 Ren'Py 视觉小说汉化工具。
+        {{ tr('AI 翻译 + 手动校对的 Ren\'Py 视觉小说汉化工具。') }}
       </n-text>
       <n-button size="small" :render-icon="renderIcon(HeartOutline)"
                 @click="aboutVisible = false; router.push('/sponsor')">
-        支持开发
+        {{ tr('支持开发') }}
       </n-button>
       <n-space align="center">
-        <n-text depth="3" style="font-size: 12px">启动时自动检查更新</n-text>
+        <n-text depth="3" style="font-size: 12px">{{ tr('启动时自动检查更新') }}</n-text>
         <n-switch size="small" :value="autoUpdateCheck"
                   @update:value="onAutoCheckChange" />
       </n-space>
       <n-button size="small" :loading="checkingUpdate" @click="checkUpdate(false)">
-        立即检查更新
+        {{ tr('立即检查更新') }}
       </n-button>
     </n-space>
   </n-modal>
@@ -839,16 +846,16 @@ onUnmounted(() => {
   <!-- 全局上传进度对话框（zip 传输阶段；顶栏任务列表点开） -->
   <upload-progress-dialog />
 
-  <n-modal :show="jobsStore.startingCount > 0 && !preparationHidden" preset="card" title="正在准备任务"
+  <n-modal :show="jobsStore.startingCount > 0 && !preparationHidden" preset="card" :title="tr('正在准备任务')"
            :mask-closable="false" :closable="false" :close-on-esc="false"
            style="width: min(420px, 96vw)">
     <n-space align="center" role="status">
       <n-spin size="small" />
-      <n-text>正在确认任务范围，创建后将显示实时进度。</n-text>
+      <n-text>{{ tr('正在确认任务范围，创建后将显示实时进度。') }}</n-text>
     </n-space>
     <template #footer>
       <n-space justify="end">
-        <n-button size="small" @click="preparationHidden = true">收起进度</n-button>
+        <n-button size="small" @click="preparationHidden = true">{{ tr('收起进度') }}</n-button>
       </n-space>
     </template>
   </n-modal>
@@ -862,15 +869,15 @@ onUnmounted(() => {
         <n-space justify="end" style="margin-top: 10px">
           <!-- 官中三动作：keep_label 存在时展示 取消/保留/删除 -->
           <template v-if="question.payload.keep_label">
-            <n-button size="small" @click="answerConfirm(j, 'cancel')">取消</n-button>
+            <n-button size="small" @click="answerConfirm(j, 'cancel')">{{ tr('取消') }}</n-button>
             <n-button size="small" type="primary" @click="answerConfirm(j, 'keep')">
               {{ question.payload.keep_label }}
             </n-button>
-            <n-button size="small" type="error" @click="answerConfirm(j, 'delete')">删除译本</n-button>
+            <n-button size="small" type="error" @click="answerConfirm(j, 'delete')">{{ tr('删除译本') }}</n-button>
           </template>
           <template v-else>
-            <n-button size="small" @click="answerConfirm(j, false)">取消</n-button>
-            <n-button size="small" type="error" @click="answerConfirm(j, true)">确认</n-button>
+            <n-button size="small" @click="answerConfirm(j, false)">{{ tr('取消') }}</n-button>
+            <n-button size="small" type="error" @click="answerConfirm(j, true)">{{ tr('确认') }}</n-button>
           </template>
         </n-space>
       </div>

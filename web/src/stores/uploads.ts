@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /** 上传任务 store：大文件 zip 上传的前端传输阶段（服务端任务在上传
  *  完成后才建立）。与后台任务同款交互：进度在对话框里可见（表单对话框
  *  内联 / 顶栏任务列表点开的全局对话框），对话框一关任务转入顶栏
@@ -72,7 +73,7 @@ export const useUploadsStore = defineStore('uploads', {
       } catch (e) {
         view.status = isUploadCancelled(e) ? 'cancelled' : 'failed'
         view.error = view.status === 'cancelled'
-          ? '已取消上传'
+          ? tr('已取消上传')
           : (e instanceof Error ? e.message : String(e))
         if (!view.dialogOpen) this.tasks.delete(id)
         else setTimeout(() => {

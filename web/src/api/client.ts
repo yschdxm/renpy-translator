@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /** API 客户端：统一错误形状（响亮失败——含 detail/traceback 直达 UI） */
 import { h } from 'vue'
 import { NButton } from 'naive-ui'
@@ -33,7 +34,7 @@ function toApiError(status: number, statusText: string, data: unknown): ApiError
   } else if (body?.detail != null) {
     message = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
   }
-  return new ApiError(status, code, message, detail)
+  return new ApiError(status, code, tr(message), detail)
 }
 
 /** 读取 fetch 错误响应体并抛出 ApiError（非 JSON 体退化为 HTTP_状态码） */
@@ -49,7 +50,7 @@ async function throwResponseError(resp: Response): Promise<never> {
     } catch { /* 无法识别时保留原始错误提示 */ }
   }
   const id = resp.headers?.get('X-Error-ID')
-  if (id) error.message += '（错误编号 ' + id + '）'
+  if (id) error.message += tr('（错误编号 ') + id + '）'
   throw error
 }
 
@@ -100,8 +101,8 @@ export const api = {
         }
       }
       xhr.onabort = () =>
-        reject(new ApiError(0, 'UPLOAD_CANCELLED', '上传已取消', ''))
-      xhr.onerror = () => reject(new ApiError(0, 'NETWORK', '网络错误', ''))
+        reject(new ApiError(0, 'UPLOAD_CANCELLED', tr('上传已取消'), ''))
+      xhr.onerror = () => reject(new ApiError(0, 'NETWORK', tr('网络错误'), ''))
       xhr.send(form)
     })
     return { promise, abort: () => xhr.abort() }
@@ -135,8 +136,8 @@ export async function copyText(text: string): Promise<boolean> {
 
 /** 带复制按钮的复制操作 + 结果提示（alert 内复制按钮共用） */
 export async function copyWithFeedback(message: MessageApi, text: string): Promise<void> {
-  if (await copyText(text)) message.success('已复制')
-  else message.warning('复制失败，请手动选择文本复制')
+  if (await copyText(text)) message.success(tr('已复制'))
+  else message.warning(tr('复制失败，请手动选择文本复制'))
 }
 
 /** 在 message.error 中展示错误（含可折叠 detail） */
@@ -158,7 +159,7 @@ export function toastError(message: MessageApi, e: unknown): void {
     h(NButton, {
       size: 'tiny', quaternary: true, style: 'flex-shrink: 0',
       onClick: () => copyWithFeedback(message, text),
-    }, () => '复制'),
+    }, () => tr('复制')),
   ]), { duration: 10000, closable: true })
 }
 

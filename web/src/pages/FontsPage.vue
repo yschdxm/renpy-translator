@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 软件内字体页：展示已经放进软件的字体（带预览），添加与删除。
  *
@@ -75,7 +76,7 @@ async function uploadFiles(files: File[]) {
         toastError(message, err)
       }
     }
-    if (added) toastOk(message, `已添加 ${added} 个字体`)
+    if (added) toastOk(message, `${tr('已添加 ')}${added}${tr(' 个字体')}`)
   } finally {
     uploading.value = false
     await refresh()
@@ -126,11 +127,11 @@ function onDrop(e: DragEvent) {
   const all = Array.from(e.dataTransfer?.files || [])
   const fonts = all.filter((f) => isFontFile(f.name))
   if (!fonts.length) {
-    message.warning('只支持 .ttf、.otf、.ttc 字体文件')
+    message.warning(tr('只支持 .ttf、.otf、.ttc 字体文件'))
     return
   }
   if (fonts.length < all.length) {
-    message.warning(`已忽略 ${all.length - fonts.length} 个非字体文件`)
+    message.warning(`${tr('已忽略 ')}${all.length - fonts.length}${tr(' 个非字体文件')}`)
   }
   void uploadFiles(fonts)
 }
@@ -139,7 +140,7 @@ async function remove(name: string, force = false) {
   deleting.value = true
   try {
     await api.del(`/api/fonts/${encodeURIComponent(name)}${force ? '?force=true' : ''}`)
-    toastOk(message, `已删除字体 ${name}`)
+    toastOk(message, `${tr('已删除字体 ')}${name}`)
     inUse.value = null
     await refresh()
   } catch (e) {
@@ -164,44 +165,44 @@ onActivated(refresh)
     @dragleave="onDragLeave" @drop="onDrop"
   >
     <template #head>
-      <page-header title="软件内字体" help-section="17">
+      <page-header :title="tr('软件内字体')" help-section="17">
         <template #actions>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    title="刷新" @click="refresh" />
+                    :title="tr('刷新')" @click="refresh" />
         </template>
       </page-header>
     </template>
 
     <div class="fonts-page">
-      <div v-if="dragging" class="fonts-page__drop">松开鼠标添加字体</div>
-      <div class="page-narrow">
-      <n-card size="small" style="margin-bottom: 16px">
+      <div v-if="dragging" class="fonts-page__drop">{{ tr('松开鼠标添加字体') }}</div>
+      <div class="page-narrow page-stack">
+      <n-card size="small">
         <n-space vertical :size="8">
-          <n-text depth="3" class="rt-fs12">
-            软件不自带字体。添加的字体保存在数据目录的 fonts 文件夹，导出游戏时用来替换游戏自带的字体。
+          <n-text depth="3" class="rt-field-hint">
+            {{ tr('软件不自带字体。添加的字体保存在数据目录的 fonts 文件夹，导出游戏时用来替换游戏自带的字体。') }}
           </n-text>
-          <n-space align="center" :size="12">
+          <n-space align="center" :size="12" wrap>
             <n-button size="small" type="primary" :loading="uploading"
                       :render-icon="renderIcon(AddOutline)" @click="pickFiles">
-              添加字体
+              {{ tr('添加字体') }}
             </n-button>
-            <n-text depth="3" class="rt-fs12">
-              支持 .ttf、.otf、.ttc 格式，可一次选择多个文件，也可以把文件直接拖进页面
+            <n-text depth="3" class="rt-field-hint">
+              {{ tr('支持 .ttf、.otf、.ttc 格式，可一次选择多个文件，也可以把文件直接拖进页面') }}
             </n-text>
             <input ref="fileInput" type="file" accept=".ttf,.otf,.ttc" multiple
                    class="font-file-input" @change="onFiles" />
           </n-space>
-          <n-text v-if="dir" depth="3" class="rt-fs12">
-            字体文件夹：{{ dir }}
+          <n-text v-if="dir" depth="3" class="rt-field-hint rt-path-text">
+            {{ tr('字体文件夹：') }}{{ dir }}
           </n-text>
         </n-space>
       </n-card>
 
       <n-spin :show="loading">
-        <n-empty v-if="!fonts.length" description="软件内还没有字体" style="padding: 48px 0">
+        <n-empty v-if="!fonts.length" :description="tr('软件内还没有字体')" style="padding-block: var(--rt-space-8)">
           <template #extra>
             <n-text depth="3" class="rt-fs13">
-              点击上方的「添加字体」，选择电脑上的字体文件
+              {{ tr('点击上方的「添加字体」，选择电脑上的字体文件') }}
             </n-text>
           </template>
         </n-empty>
@@ -216,17 +217,17 @@ onActivated(refresh)
               </n-tag>
               <n-tag size="small" :bordered="false"
                      :type="f.source === 'data' ? 'success' : 'default'">
-                {{ f.source === 'data' ? '数据目录' : '程序目录' }}
+                {{ f.source === 'data' ? tr('数据目录') : tr('程序目录') }}
               </n-tag>
               <span class="font-item__spacer" />
               <PersistentConfirm v-if="f.source === 'data'" @positive-click="remove(f.name)">
                 <template #trigger>
                   <n-button size="tiny" quaternary type="error"
-                            :render-icon="renderIcon(TrashOutline)">删除</n-button>
+                            :render-icon="renderIcon(TrashOutline)">{{ tr('删除') }}</n-button>
                 </template>
-                确定删除字体 {{ f.name }}？
+                <span class="rt-path-text">{{ tr('确定删除字体') }} {{ f.name }}？</span>
               </PersistentConfirm>
-              <n-text v-else depth="3" class="rt-fs12">程序目录的字体不能删除</n-text>
+              <n-text v-else depth="3" class="rt-fs12">{{ tr('程序目录的字体不能删除') }}</n-text>
             </div>
             <font-preview :src="`/api/fonts/${encodeURIComponent(f.name)}/file`"
                           :available="f.format !== 'ttc'"
@@ -237,17 +238,17 @@ onActivated(refresh)
       </div>
     </div>
 
-    <n-modal :mask-closable="false" :show="!!inUse" preset="card" title="该字体正在被项目使用"
-             style="width: min(520px, 96vw)" @update:show="(v) => { if (!v) inUse = null }">
+    <n-modal :mask-closable="false" :show="!!inUse" preset="card" :title="tr('该字体正在被项目使用')"
+             style="inline-size: min(520px, 96vw)" @update:show="(v) => { if (!v) inUse = null }">
       <n-space vertical :size="12">
-        <n-text class="rt-fs13">{{ inUse?.text }}</n-text>
-        <n-text depth="3" class="rt-fs12">
-          删除后，这些项目导出会改用软件内的其他字体。仍要删除吗？
+        <n-text class="rt-fs13 rt-path-text">{{ inUse?.text }}</n-text>
+        <n-text depth="3" class="rt-field-hint">
+          {{ tr('删除后，这些项目导出会改用软件内的其他字体。仍要删除吗？') }}
         </n-text>
         <n-space justify="end">
-          <n-button size="small" @click="inUse = null">取消</n-button>
+          <n-button size="small" @click="inUse = null">{{ tr('取消') }}</n-button>
           <n-button size="small" type="error" :loading="deleting"
-                    @click="inUse && remove(inUse.name, true)">仍要删除</n-button>
+                    @click="inUse && remove(inUse.name, true)">{{ tr('仍要删除') }}</n-button>
         </n-space>
       </n-space>
     </n-modal>
@@ -256,7 +257,7 @@ onActivated(refresh)
 
 <style scoped>
 .font-file-input { display: none; }
-.fonts-page { position: relative; min-height: 100%; }
+.fonts-page { position: relative; min-block-size: 100%; }
 /* 拖拽提示盖住整页内容区，不拦截鼠标事件（拖放由页面骨架接收） */
 .fonts-page__drop {
   position: absolute;
@@ -282,7 +283,8 @@ onActivated(refresh)
   align-items: center;
   flex-wrap: wrap;
   gap: var(--rt-space-2);
-  margin-bottom: var(--rt-space-2);
+  margin-block-end: var(--rt-space-2);
+  min-inline-size: 0;
 }
 .font-item__name {
   font-size: var(--rt-fs-md);
@@ -290,7 +292,8 @@ onActivated(refresh)
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 .font-item__spacer { flex: 1; }
 </style>

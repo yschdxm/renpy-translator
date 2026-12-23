@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../../i18n'
 /** 合成单条测试与最终离线请求预览 */
 import { computed } from 'vue'
 import { NAlert, NButton, NEmpty, NSpin, NTag, NText } from 'naive-ui'
@@ -22,12 +23,12 @@ const toolsJson = computed(() => {
   <div class="prompt-preview">
     <div class="prompt-preview__bar">
       <n-button size="small" :loading="loading" @click="emit('refresh')">
-        生成离线预览
+        {{ tr('生成离线预览') }}
       </n-button>
       <template v-if="result">
-        <n-tag size="small" type="info">输入估算 {{ result.input_tokens }} tok</n-tag>
-        <n-tag size="small" type="success">连续前缀 {{ result.prefix_tokens }} tok</n-tag>
-        <n-tag size="small" :bordered="false">分词器：{{ result.tokenizer }}</n-tag>
+        <n-tag size="small" type="info">{{ tr('输入估算') }} {{ result.input_tokens }} tok</n-tag>
+        <n-tag size="small" type="success">{{ tr('连续前缀') }} {{ result.prefix_tokens }} tok</n-tag>
+        <n-tag size="small" :bordered="false">{{ tr('分词器：') }}{{ result.tokenizer }}</n-tag>
       </template>
     </div>
 
@@ -37,7 +38,7 @@ const toolsJson = computed(() => {
 
     <n-spin :show="loading">
       <template v-if="result">
-        <n-alert v-if="result.warnings.length" type="warning" title="预览警告"
+        <n-alert v-if="result.warnings.length" type="warning" :title="tr('预览警告')"
                  class="prompt-preview__gap">
           <div v-for="(w, i) in result.warnings" :key="i" class="rt-fs12">
             · {{ w.message }}
@@ -49,7 +50,7 @@ const toolsJson = computed(() => {
         </div>
 
         <div class="prompt-preview__section">
-          <n-text depth="3" class="rt-fs12">消息列表（{{ result.messages.length }}）</n-text>
+          <n-text depth="3" class="rt-fs12">{{ tr('消息列表（') }}{{ result.messages.length }}）</n-text>
           <div v-for="(msg, i) in result.messages" :key="i" class="prompt-preview__msg">
             <n-tag size="tiny" :type="msg.role === 'system' ? 'warning' : 'info'">
               {{ msg.role }}
@@ -59,12 +60,12 @@ const toolsJson = computed(() => {
         </div>
 
         <div v-if="toolsJson" class="prompt-preview__section">
-          <n-text depth="3" class="rt-fs12">工具定义（{{ result.tools.length }}）</n-text>
+          <n-text depth="3" class="rt-fs12">{{ tr('工具定义（') }}{{ result.tools.length }}）</n-text>
           <pre class="prompt-preview__code rt-mono rt-fs12">{{ toolsJson }}</pre>
         </div>
       </template>
       <n-empty v-else-if="!loading && !error" size="small"
-               description="点击「生成离线预览」查看合成单条请求（不调用真实模型）" />
+               :description="tr('点击「生成离线预览」查看合成单条请求（不调用真实模型）')" />
     </n-spin>
   </div>
 </template>

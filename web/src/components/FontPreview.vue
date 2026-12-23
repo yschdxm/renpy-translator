@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 字体预览：把固定示例文字用指定字体渲染出来。
  *
  * 进入视口才加载字体（IntersectionObserver），列表里几十行不会同时请求。
@@ -125,12 +126,12 @@ onBeforeUnmount(() => observer?.disconnect())
           :style="{ fontFamily: `'${family}'` }">{{ targetSpec.sample }}</span>
     <img v-else-if="status === 'rendered'" class="font-preview__image"
          :src="fallbackSrc || undefined" alt=""
-         title="浏览器无法解析此字体，预览由游戏引擎渲染" />
-    <span v-else-if="status === 'loading'" class="font-preview__hint">字体加载中</span>
-    <span v-else-if="status === 'idle'" class="font-preview__hint">滚动到此处后加载预览</span>
-    <span v-else-if="status === 'empty'" class="font-preview__hint">没有可预览的字体文件</span>
+         :title="tr('浏览器无法解析此字体，预览由游戏引擎渲染')" />
+    <span v-else-if="status === 'loading'" class="font-preview__hint">{{ tr('字体加载中') }}</span>
+    <span v-else-if="status === 'idle'" class="font-preview__hint">{{ tr('滚动到此处后加载预览') }}</span>
+    <span v-else-if="status === 'empty'" class="font-preview__hint">{{ tr('没有可预览的字体文件') }}</span>
     <span v-else-if="status === 'unsupported'" class="font-preview__hint">
-      浏览器无法预览该字体格式
+      {{ tr('浏览器无法预览该字体格式') }}
     </span>
     <span v-else-if="status === 'no-cjk'" class="font-preview__sample"
           :style="{ fontFamily: `'${family}'` }">
@@ -140,15 +141,15 @@ onBeforeUnmount(() => observer?.disconnect())
       {{ PREVIEW_LATIN }}
     </span>
     <span v-if="status === 'no-cjk'" class="font-preview__hint font-preview__hint--warn">
-      <template v-if="isLegacyZhHans">该字体不含中文字形，中文会显示为方框</template>
-      <template v-else>该字体缺少{{ targetSpec.label }}字形，{{ targetSpec.label }}可能显示为方框，请勿视为可用</template>
+      <template v-if="isLegacyZhHans">{{ tr('该字体不含中文字形，中文会显示为方框') }}</template>
+      <template v-else>{{ tr('该字体缺少') }}{{ targetSpec.label }}{{ tr('字形，') }}{{ targetSpec.label }}{{ tr('可能显示为方框，请勿视为可用') }}</template>
     </span>
     <span v-else-if="status === 'unverified'" class="font-preview__hint font-preview__hint--warn">
-      当前环境无法确认{{ targetSpec.label }}字形覆盖，请勿仅凭预览判定字体可用
+      {{ tr('当前环境无法确认') }}{{ targetSpec.label }}{{ tr('字形覆盖，请勿仅凭预览判定字体可用') }}
     </span>
-    <span v-else-if="status === 'failed'" class="font-preview__hint">字体加载失败，无法预览</span>
+    <span v-else-if="status === 'failed'" class="font-preview__hint">{{ tr('字体加载失败，无法预览') }}</span>
     <span v-if="targetSpec.rtl" class="font-preview__hint font-preview__hint--warn" data-testid="font-preview-rtl">
-      右向文字（RTL）
+      {{ tr('右向文字（RTL）') }}
     </span>
     <span v-if="targetSpec.riskNote" class="font-preview__hint font-preview__hint--warn" data-testid="font-preview-risk">
       {{ targetSpec.riskNote }}

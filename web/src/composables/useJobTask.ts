@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /** 任务入口 composable：api.post 拿 job_id → track → 终态 watch → 刷新会话。
  *  每个 jobId 独立 watch（触发后自动 stop），替代页面共用一个 watch 源的写法。
  *  终态通知规则（任务中心三渠道之一）：toast 只用于「已经结束」——
@@ -83,19 +84,19 @@ export function useJobTask() {
   function toastTerminal(jobId: string, status: string) {
     const label = jobsStore.jobs.get(jobId)?.label || '任务'
     if (status === 'succeeded') {
-      message.success(`${label} 已完成`, { duration: 2500 })
+      message.success(`${label}${tr(' 已完成')}`, { duration: 2500 })
     } else if (status === 'failed') {
-      message.error(`${label} 失败`, {
+      message.error(`${label}${tr(' 失败')}`, {
         duration: 8000,
         render: () => h(NButton, {
           size: 'tiny', quaternary: true, type: 'error',
           onClick: () => window.dispatchEvent(new CustomEvent('rt:open-jobs')),
-        }, () => '查看任务'),
+        }, () => tr('查看任务')),
       })
     } else if (status === 'interrupted') {
-      message.warning(`${label} 被中断（服务重启）`, { duration: 5000 })
+      message.warning(`${label}${tr(' 被中断（服务重启）')}`, { duration: 5000 })
     } else if (status === 'cancelled') {
-      message.info(`${label} 已取消`, { duration: 2500 })
+      message.info(`${label}${tr(' 已取消')}`, { duration: 2500 })
     }
   }
 

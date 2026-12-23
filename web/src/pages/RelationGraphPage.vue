@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 人物关系图谱（ECharts graph series layout:'none' + 手算圆环坐标：
  *  节点沿圆环排列，阵营分组排序，标签按角度朝外旋转；原生 roam 整体
@@ -937,7 +938,7 @@ async function saveEdit() {
       target_var: editing.value.target_var,
       ...editForm.value,
     })
-    message.success('关系已保存')
+    message.success(tr('关系已保存'))
     drawerOpen.value = false
     await load()
   } catch (e) {
@@ -949,7 +950,7 @@ async function removeEdge() {
   if (!editing.value) return
   try {
     await api.del(`/api/current/graph/relations/edge/${editing.value.id}`)
-    message.success('关系已删除')
+    message.success(tr('关系已删除'))
     drawerOpen.value = false
     await load()
   } catch (e) {
@@ -970,11 +971,11 @@ const charOptions = computed(() =>
 
 async function saveAdd() {
   if (!addForm.value.source || !addForm.value.target) {
-    message.warning('请选择两个角色')
+    message.warning(tr('请选择两个角色'))
     return
   }
   if (addForm.value.source === addForm.value.target) {
-    message.warning('不能选择同一个角色')
+    message.warning(tr('不能选择同一个角色'))
     return
   }
   try {
@@ -985,7 +986,7 @@ async function saveAdd() {
       category: addForm.value.category,
       description: addForm.value.description,
     })
-    message.success('关系已添加')
+    message.success(tr('关系已添加'))
     addOpen.value = false
     addForm.value = {
       source: '', target: '', relation: '', category: 'other', description: '',
@@ -1003,10 +1004,10 @@ async function saveAdd() {
       <n-card size="small" class="graph-toolbar">
       <n-space align="center" justify="space-between" style="width: 100%">
         <n-space align="center">
-          <n-text strong style="font-size: 15px">人物关系图谱</n-text>
-          <n-tag size="small" type="warning">实验功能</n-tag>
+          <n-text strong style="font-size: 15px">{{ tr('人物关系图谱') }}</n-text>
+          <n-tag size="small" type="warning">{{ tr('实验功能') }}</n-tag>
           <n-text v-if="data" depth="3" class="rt-fs12">
-            {{ visibleRelations.length }} / {{ data.relations.length }} 条关系
+            {{ visibleRelations.length }} / {{ data.relations.length }} {{ tr('条关系') }}
           </n-text>
           <n-space :size="4">
             <span v-for="(m, cat) in CATEGORY_META" :key="cat"
@@ -1017,30 +1018,30 @@ async function saveAdd() {
         </n-space>
         <n-space>
           <n-switch v-model:value="showCooccur" size="small">
-            <template #checked>共同出场</template>
-            <template #unchecked>共同出场</template>
+            <template #checked>{{ tr('共同出场') }}</template>
+            <template #unchecked>{{ tr('共同出场') }}</template>
           </n-switch>
           <n-space size="small" align="center">
             <n-switch v-model:value="engineRender" size="small" />
-            <n-text depth="3" class="rt-fs12">引擎渲染（实验）</n-text>
+            <n-text depth="3" class="rt-fs12">{{ tr('引擎渲染（实验）') }}</n-text>
           </n-space>
           <n-button size="small" :render-icon="renderIcon(AddOutline)"
                     :disabled="!data?.characters.length" @click="addOpen = true">
-            添加关系
+            {{ tr('添加关系') }}
           </n-button>
           <PersistentConfirm @positive-click="build">
             <template #trigger>
               <n-button size="small" :render-icon="renderIcon(RefreshOutline)">
-                {{ data?.relations.length ? 'AI 重新生成' : 'AI 生成关系图谱' }}
+                {{ data?.relations.length ? tr('AI 重新生成') : tr('AI 生成关系图谱') }}
               </n-button>
             </template>
-            AI 重算会替换自动生成的关系（人工添加的保留），继续？
+            {{ tr('AI 重算会替换自动生成的关系（人工添加的保留），继续？') }}
           </PersistentConfirm>
           <page-help :section="'10'" />
         </n-space>
       </n-space>
       <n-space v-if="factions.length" :size="6" style="margin-top: 8px">
-        <n-text depth="3" class="rt-fs12">阵营：</n-text>
+        <n-text depth="3" class="rt-fs12">{{ tr('阵营：') }}</n-text>
         <n-tag v-for="[f, n] in factions" :key="f" size="small"
                :color="{ borderColor: factionColor(f) }"
                :checked="factionFilter === f" checkable
@@ -1056,11 +1057,11 @@ async function saveAdd() {
     <div class="body">
       <div v-if="loading" class="empty-wrap"><n-spin size="large" /></div>
       <div v-else-if="!hasGraph" class="empty-wrap">
-        <n-empty description="尚未生成人物关系图谱">
+        <n-empty :description="tr('尚未生成人物关系图谱')">
           <template #extra>
             <n-button type="primary" :render-icon="renderIcon(PlayOutline)"
                       @click="build">
-              AI 生成关系图谱
+              {{ tr('AI 生成关系图谱') }}
             </n-button>
           </template>
         </n-empty>
@@ -1080,18 +1081,18 @@ async function saveAdd() {
                  class="card-avatar" :alt="cardChar.display_name" />
             <div v-if="avatarCands(cardChar).length" style="margin-top: 8px">
               <n-button size="tiny" @click="openAvatarPicker">
-                更换立绘
+                {{ tr('更换立绘') }}
               </n-button>
             </div>
           </div>
           <n-space>
             <n-tag v-if="cardChar.key === protagonistKey" type="warning"
-                   size="small">主角</n-tag>
+                   size="small">{{ tr('主角') }}</n-tag>
             <n-tag v-if="cardChar.faction" size="small"
                    :color="{ borderColor: factionColor(cardChar.faction) }">
               {{ cardChar.faction }}
             </n-tag>
-            <n-tag size="small">{{ cardChar.lines }} 句台词</n-tag>
+            <n-tag size="small">{{ cardChar.lines }} {{ tr('句台词') }}</n-tag>
             <n-tag size="small" type="default">{{ cardChar.display_name }}</n-tag>
           </n-space>
           <template v-if="cardProfile">
@@ -1103,11 +1104,11 @@ async function saveAdd() {
             </div>
           </template>
           <n-text v-else depth="3" class="rt-fs12">
-            尚未生成 AI 档案，可在「人名与角色」页执行分析。
+            {{ tr('尚未生成 AI 档案，可在「人名与角色」页执行分析。') }}
           </n-text>
           <div v-if="cardRelations.length">
             <n-text strong class="rt-fs13">
-              关系（{{ cardRelations.length }}）
+              {{ tr('关系（') }}{{ cardRelations.length }}）
             </n-text>
             <div v-for="r in cardRelations" :key="r.id" class="rel-row">
               <span class="dot"
@@ -1120,7 +1121,7 @@ async function saveAdd() {
               <n-button text size="tiny" type="primary"
                         @click="gotoChar(r.source_var === cardChar!.key
                           ? r.target_var : r.source_var)">
-                定位
+                {{ tr('定位') }}
               </n-button>
             </div>
           </div>
@@ -1129,14 +1130,14 @@ async function saveAdd() {
     </n-drawer>
 
     <!-- 立绘候选选择（随用随调，关闭即销毁） -->
-    <n-modal :mask-closable="false" v-model:show="avatarPickerOpen" preset="card" title="更换立绘"
+    <n-modal :mask-closable="false" v-model:show="avatarPickerOpen" preset="card" :title="tr('更换立绘')"
              style="width: min(560px, 96vw)">
       <div class="avatar-grid picker">
         <img v-for="p in pagedAvatars" :key="p"
              :src="`/api/current/graph/avatar_circle/${encodeURIComponent(cardChar?.key || '')}?path=${encodeURIComponent(p)}`"
              loading="lazy" class="avatar-cand"
              :class="{ active: p === pickAvatar }"
-             alt="候选"
+             :alt="tr('候选')"
              @click="pickAvatar = p" />
       </div>
       <n-space v-if="avatarTotal > 12" justify="center" style="margin-top: 12px">
@@ -1145,10 +1146,10 @@ async function saveAdd() {
       </n-space>
       <template #footer>
         <n-space justify="end">
-          <n-button @click="avatarPickerOpen = false">取消</n-button>
+          <n-button @click="avatarPickerOpen = false">{{ tr('取消') }}</n-button>
           <n-button type="primary" :disabled="!pickAvatar"
                     @click="applyAvatarPref">
-            确定
+            {{ tr('确定') }}
           </n-button>
         </n-space>
       </template>
@@ -1163,78 +1164,78 @@ async function saveAdd() {
             <n-tag size="small"
                    :type="editing.source === 'manual' ? 'success'
                      : editing.source === 'ai' ? 'info' : 'default'">
-              {{ editing.source === 'manual' ? '人工' :
-                 editing.source === 'ai' ? 'AI 推断' : '共同出场统计' }}
+              {{ editing.source === 'manual' ? tr('人工') :
+                 editing.source === 'ai' ? tr('AI 推断') : tr('共同出场统计') }}
             </n-tag>
             <n-tag v-if="editing.cooccurrence" size="small">
-              共同出场 {{ editing.cooccurrence }} 次
+              {{ tr('共同出场') }} {{ editing.cooccurrence }} {{ tr('次') }}
             </n-tag>
           </n-space>
           <n-form label-placement="top" size="small">
-            <n-form-item label="关系">
+            <n-form-item :label="tr('关系')">
               <n-input v-model:value="editForm.relation"
-                       placeholder="如：母女、师生、恋人" />
+                       :placeholder="tr('如：母女、师生、恋人')" />
             </n-form-item>
-            <n-form-item label="类别">
+            <n-form-item :label="tr('类别')">
               <n-select v-model:value="editForm.category"
                         :options="CATEGORY_OPTIONS" />
             </n-form-item>
-            <n-form-item label="极性">
+            <n-form-item :label="tr('极性')">
               <n-select v-model:value="editForm.polarity" clearable
                         :options="[
-                          { label: '亲近/友善', value: 'positive' },
-                          { label: '敌视/厌恶', value: 'negative' },
-                          { label: '复杂/亦敌亦友', value: 'mixed' },
+                          { label: tr('亲近/友善'), value: 'positive' },
+                          { label: tr('敌视/厌恶'), value: 'negative' },
+                          { label: tr('复杂/亦敌亦友'), value: 'mixed' },
                         ]" />
             </n-form-item>
-            <n-form-item label="描述">
+            <n-form-item :label="tr('描述')">
               <n-input v-model:value="editForm.description" type="textarea"
-                       :rows="4" placeholder="一句话关系描述" />
+                       :rows="4" :placeholder="tr('一句话关系描述')" />
             </n-form-item>
           </n-form>
           <n-space>
             <n-button type="primary" size="small" @click="saveEdit">
-              保存（改为手动添加）
+              {{ tr('保存（改为手动添加）') }}
             </n-button>
             <PersistentConfirm @positive-click="removeEdge">
               <template #trigger>
-                <n-button size="small" type="error" quaternary>删除</n-button>
+                <n-button size="small" type="error" quaternary>{{ tr('删除') }}</n-button>
               </template>
-              删除这条关系？
+              {{ tr('删除这条关系？') }}
             </PersistentConfirm>
           </n-space>
         </n-space>
       </n-drawer-content>
     </n-drawer>
 
-    <n-modal :mask-closable="false" v-model:show="addOpen" preset="card" title="添加关系"
+    <n-modal :mask-closable="false" v-model:show="addOpen" preset="card" :title="tr('添加关系')"
              style="width: min(440px, 96vw)">
       <n-form label-placement="top" size="small">
-        <n-form-item label="角色 A">
+        <n-form-item :label="tr('角色 A')">
           <n-select v-model:value="addForm.source" :options="charOptions"
-                    filterable placeholder="选择角色" />
+                    filterable :placeholder="tr('选择角色')" />
         </n-form-item>
-        <n-form-item label="角色 B">
+        <n-form-item :label="tr('角色 B')">
           <n-select v-model:value="addForm.target" :options="charOptions"
-                    filterable placeholder="选择角色" />
+                    filterable :placeholder="tr('选择角色')" />
         </n-form-item>
-        <n-form-item label="关系">
+        <n-form-item :label="tr('关系')">
           <n-input v-model:value="addForm.relation"
-                   placeholder="如：母女、师生、恋人" />
+                   :placeholder="tr('如：母女、师生、恋人')" />
         </n-form-item>
-        <n-form-item label="类别">
+        <n-form-item :label="tr('类别')">
           <n-select v-model:value="addForm.category"
                     :options="CATEGORY_OPTIONS" />
         </n-form-item>
-        <n-form-item label="描述">
+        <n-form-item :label="tr('描述')">
           <n-input v-model:value="addForm.description" type="textarea"
-                   :rows="3" placeholder="一句话关系描述（可选）" />
+                   :rows="3" :placeholder="tr('一句话关系描述（可选）')" />
         </n-form-item>
       </n-form>
       <template #footer>
         <n-space justify="end">
-          <n-button size="small" @click="addOpen = false">取消</n-button>
-          <n-button size="small" type="primary" @click="saveAdd">添加</n-button>
+          <n-button size="small" @click="addOpen = false">{{ tr('取消') }}</n-button>
+          <n-button size="small" type="primary" @click="saveAdd">{{ tr('添加') }}</n-button>
         </n-space>
       </template>
     </n-modal>

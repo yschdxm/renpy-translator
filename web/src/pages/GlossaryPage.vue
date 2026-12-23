@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 术语表：服务端分页/排序/筛选，译文行内编辑，手动新增/删除术语 */
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
@@ -103,7 +104,7 @@ async function onCommit(row: Row) {
 async function deleteTerm(row: Row) {
   try {
     await api.del(`/api/current/glossary/${encodeURIComponent(row.en_term)}`)
-    toastOk(message, `已删除术语「${row.en_term}」`)
+    toastOk(message, `${tr('已删除术语「')}${row.en_term}」`)
     // 删的是本页最后一条且不在第一页时，回退一页避免空白页
     if (rows.value.length === 1 && query.page > 0) query.page--
     await load()
@@ -126,7 +127,7 @@ function openCreate() {
 
 async function submitCreate() {
   if (!createForm.en_term.trim()) {
-    message.warning('请填写原文')
+    message.warning(tr('请填写原文'))
     return
   }
   creating.value = true
@@ -136,7 +137,7 @@ async function submitCreate() {
       cn_term: createForm.cn_term.trim(),
       term_type: createForm.term_type,
     })
-    toastOk(message, `已添加术语「${createForm.en_term.trim()}」`)
+    toastOk(message, `${tr('已添加术语「')}${createForm.en_term.trim()}」`)
     createVisible.value = false
     await load()
   } catch (e) {
@@ -172,11 +173,11 @@ function fmtTime(s: string): string {
 // ---- 表格列 ----
 const columns = computed<DataTableColumns<Row>>(() => [
   {
-    title: '原文', key: 'en_term', ellipsis: { tooltip: true },
+    get title() { return tr('原文') }, key: 'en_term', ellipsis: { tooltip: true },
     sorter: true, sortOrder: sortOrderOf('en_term'),
   },
   {
-    title: '译文（点击编辑）', key: 'cn_term', ellipsis: { tooltip: true },
+    get title() { return tr('译文（点击编辑）') }, key: 'cn_term', ellipsis: { tooltip: true },
     sorter: true, sortOrder: sortOrderOf('cn_term'),
     render: (r) => {
       if (isEditing(r)) {
@@ -199,33 +200,33 @@ const columns = computed<DataTableColumns<Row>>(() => [
     },
   },
   {
-    title: '来源', key: 'source', width: 90,
+    get title() { return tr('来源') }, key: 'source', width: 90,
     sorter: true, sortOrder: sortOrderOf('source'),
     render: (r) => {
       if (r.source === 'ai') return h(NTag, { size: 'small' }, () => 'AI')
-      if (r.source === 'manual') return h(NTag, { size: 'small', type: 'info' }, () => '手动')
-      if (r.source === 'discovery') return h(NTag, { size: 'small' }, () => r.cn_term ? '人名审查' : '术语候选')
+      if (r.source === 'manual') return h(NTag, { size: 'small', type: 'info' }, () => tr('手动'))
+      if (r.source === 'discovery') return h(NTag, { size: 'small' }, () => r.cn_term ? tr('人名审查') : tr('术语候选'))
       return r.source
     },
   },
   {
-    title: '类型', key: 'term_type', width: 90,
-    render: (r) => r.term_type === 'ui' ? 'UI' : '游戏',
+    get title() { return tr('类型') }, key: 'term_type', width: 90,
+    render: (r) => r.term_type === 'ui' ? 'UI' : tr('游戏'),
   },
   {
-    title: '创建时间', key: 'created_at', width: 140,
+    get title() { return tr('创建时间') }, key: 'created_at', width: 140,
     sorter: true, sortOrder: sortOrderOf('created_at'),
     render: (r) => fmtTime(r.created_at),
   },
   {
-    title: '操作', key: 'actions', width: 80,
+    get title() { return tr('操作') }, key: 'actions', width: 80,
     render: (r) => h(PersistentConfirm, {
       onPositiveClick: () => deleteTerm(r),
     }, {
       trigger: () => h(NButton, {
         type: 'error', quaternary: true, size: 'tiny',
-      }, () => '删除'),
-      default: () => `确定删除术语「${r.en_term}」？`,
+      }, () => tr('删除')),
+      default: () => `${tr('确定删除术语「')}${r.en_term}」？`,
     }),
   },
 ])
@@ -248,13 +249,13 @@ watch(() => route.fullPath, () => {
     <template #head>
       <page-toolbar>
         <template #title>
-          <page-header title="术语表" help-section="7,8" />
+          <page-header :title="tr('术语表')" help-section="7,8" />
         </template>
         <template #actions>
-          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">新增术语</n-button>
-          <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">导出</n-button>
-          <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">导入</n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="load" />
+          <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">{{ tr('新增术语') }}</n-button>
+          <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
+          <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" @click="load" />
         </template>
       </page-toolbar>
     </template>
@@ -263,25 +264,25 @@ watch(() => route.fullPath, () => {
       <n-select
         v-model:value="query.source" size="small" style="width: 130px"
         :options="[
-          { label: '全部', value: '' },
-          { label: '术语候选', value: 'candidate' },
-          { label: 'AI 添加', value: 'ai' },
-          { label: '手动添加', value: 'manual' },
+          { label: tr('全部'), value: '' },
+          { label: tr('术语候选'), value: 'candidate' },
+          { label: tr('AI 添加'), value: 'ai' },
+          { label: tr('手动添加'), value: 'manual' },
         ]"
       />
-      <list-search v-model:value="query.search" explicit placeholder="搜索原文/译文"
+      <list-search v-model:value="query.search" explicit :placeholder="tr('搜索原文/译文')"
                    @submit="query.page = 0; load()" />
     </n-space>
 
     <p v-if="query.source === 'candidate'" class="rt-t2">
-      这里列出从“疑似新名”转入、尚未填写译文的词。点击译文即可编辑，保存后可在“全部”中查看，翻译时会作为术语参考。
+      {{ tr('这里列出从“疑似新名”转入、尚未填写译文的词。点击译文即可编辑，保存后可在“全部”中查看，翻译时会作为术语参考。') }}
     </p>
     <n-data-table
       :columns="columns" :data="rows" :loading="loading"
       :row-key="(r: Row) => r.en_term" size="small" :scroll-x="900"
       @update:sorter="onSorterChange"
     >
-      <template #empty><n-empty description="暂无术语" /></template>
+      <template #empty><n-empty :description="tr('暂无术语')" /></template>
     </n-data-table>
 
     <!-- 导出翻译文本对话框 -->
@@ -291,22 +292,22 @@ watch(() => route.fullPath, () => {
     <import-texts-dialog v-model:show="importVisible" :preset-types="['glossary']" @imported="load" />
 
     <!-- 新增术语 -->
-    <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" title="新增术语" style="width: min(480px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" :title="tr('新增术语')" style="width: min(480px, 96vw)">
       <n-space vertical>
-        <n-input v-model:value="createForm.en_term" placeholder="原文（必填）" />
-        <n-input v-model:value="createForm.cn_term" placeholder="译文" />
+        <n-input v-model:value="createForm.en_term" :placeholder="tr('原文（必填）')" />
+        <n-input v-model:value="createForm.cn_term" :placeholder="tr('译文')" />
         <n-select
           v-model:value="createForm.term_type"
           :options="[
-            { label: '游戏术语', value: 'other' },
-            { label: 'UI 术语', value: 'ui' },
+            { label: tr('游戏术语'), value: 'other' },
+            { label: tr('UI 术语'), value: 'ui' },
           ]"
         />
       </n-space>
       <template #footer>
         <n-space justify="end">
-          <n-button :disabled="creating" @click="createVisible = false">取消</n-button>
-          <n-button type="primary" :loading="creating" @click="submitCreate">保存</n-button>
+          <n-button :disabled="creating" @click="createVisible = false">{{ tr('取消') }}</n-button>
+          <n-button type="primary" :loading="creating" @click="submitCreate">{{ tr('保存') }}</n-button>
         </n-space>
       </template>
     </n-modal>

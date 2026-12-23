@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 剧情分支图：场景级故事图（ECharts graph series layout:'none' + 离线
  *  dagre 坐标，原生 roam 平移缩放——坐标/符号/连线/展开点在同一视图里
  *  整体缩放，不存在分离问题；展开点 = 同系列的圆形节点。
@@ -182,7 +183,7 @@ const endings = computed(() =>
 
 const endingOptions = computed(() =>
   endings.value.map((s) => ({
-    label: `${s.title || s.scene_id}（${s.dialogue_count} 句）`,
+    label: `${s.title || s.scene_id}（${s.dialogue_count}${tr(' 句）')}`,
     value: s.scene_id,
   })))
 
@@ -451,7 +452,7 @@ function allNodeData(): any[] {
 function nodeDatum(n: NodeItem, f: number): any {
   return {
     id: n.id,
-    name: n.unresolved ? '未决跳转' : n.title,
+    name: n.unresolved ? tr('未决跳转') : n.title,
     x: n.x,
     y: n.y,
     symbol: n.thumbUrl ? `image://${n.thumbUrl}` : ROUND_RECT_PATH,
@@ -538,16 +539,16 @@ function storyTooltip(n: NodeItem): string {
   if (n.summary) {
     lines.push(`<div style="max-width:280px;white-space:normal;margin:4px 0">${n.summary}</div>`)
   }
-  const meta: string[] = [`${n.dialogueCount} 句`]
-  if (n.progress >= 0) meta.push(`翻译 ${n.progress}%`)
-  if (n.isEntry) meta.push('入口')
-  if (n.isEnding) meta.push('结局')
+  const meta: string[] = [`${n.dialogueCount} ${tr('句')}`]
+  if (n.progress >= 0) meta.push(`${tr('翻译 ')}${n.progress}%`)
+  if (n.isEntry) meta.push(tr('入口'))
+  if (n.isEnding) meta.push(tr('结局'))
   lines.push(`<span style="opacity:.65">${meta.join(' · ')}</span>`)
   if (n.speakers.length) {
-    lines.push(`<span style="opacity:.65">出场：${n.speakers.join('、')}</span>`)
+    lines.push(`<span style="opacity:.65">${tr('出场：')}${n.speakers.join('、')}</span>`)
   }
   if (n.expandCount) {
-    lines.push('<span style="opacity:.45">点右侧 + 展开分支，双击卡片同效</span>')
+    lines.push('<span style="opacity:.45">' + tr('· 点卡片右侧 + 逐级展开分支') + '</span>')
   }
   return lines.join('')
 }
@@ -626,7 +627,7 @@ async function buildRenderData(): Promise<void> {
   if (needUnresolved) {
     nodes.push({
       id: UNRESOLVED_ID, x: 0, y: 0, h: 40,
-      title: '未决跳转', summary: '', thumbUrl: '', progress: -1,
+      get title() { return tr('未决跳转') }, summary: '', thumbUrl: '', progress: -1,
       dialogueCount: 0, speakers: [], isEntry: false, isEnding: false,
       expandCount: 0, expanded: false, unresolved: true,
     })
@@ -814,7 +815,7 @@ async function renderGraph() {
   try {
     await renderGraphInner()
   } catch (e) {
-    console.error('[剧情图] 渲染失败:', e)
+    console.error(tr('[剧情图] 渲染失败:'), e)
   }
 }
 
@@ -1127,46 +1128,46 @@ function speakersOfFull(s: ApiScene) {
       <n-card size="small" class="graph-toolbar">
       <n-space align="center" justify="space-between" style="width: 100%">
         <n-space align="center">
-          <n-text strong style="font-size: 15px">剧情分支图</n-text>
-          <n-tag size="small" type="warning">实验功能</n-tag>
+          <n-text strong style="font-size: 15px">{{ tr('剧情分支图') }}</n-text>
+          <n-tag size="small" type="warning">{{ tr('实验功能') }}</n-tag>
           <template v-if="hasGraph && data">
-            <n-statistic label="场景" :value="data.scenes.length" />
-            <n-statistic label="结局" :value="endings.length" />
+            <n-statistic :label="tr('场景')" :value="data.scenes.length" />
+            <n-statistic :label="tr('结局')" :value="endings.length" />
             <n-text depth="3" class="rt-fs12">
-              构建于 {{ data.stats.built_at }} · 点卡片右侧 + 逐级展开分支
+              {{ tr('构建于') }} {{ data.stats.built_at }} {{ tr('· 点卡片右侧 + 逐级展开分支') }}
             </n-text>
           </template>
-          <n-tag size="small" type="success">绿=全译</n-tag>
-          <n-tag size="small" type="warning">黄=部分</n-tag>
-          <n-tag size="small">灰=未译</n-tag>
+          <n-tag size="small" type="success">{{ tr('绿=全译') }}</n-tag>
+          <n-tag size="small" type="warning">{{ tr('黄=部分') }}</n-tag>
+          <n-tag size="small">{{ tr('灰=未译') }}</n-tag>
         </n-space>
         <n-space align="center">
           <template v-if="hasGraph">
-            <n-select :options="endingOptions" placeholder="跳转到结局…"
+            <n-select :options="endingOptions" :placeholder="tr('跳转到结局…')"
                       size="small" style="width: 200px" clearable filterable
                       @update:value="(v: string) => v && gotoEnding(v)" />
             <n-input v-model:value="searchInput"
-                     placeholder="搜索标题/摘要/标签"
+                     :placeholder="tr('搜索标题/摘要/标签')"
                      clearable size="small" style="width: 180px" />
             <n-select v-model:value="fileFilter" :options="fileOptions"
-                      placeholder="按文件过滤" clearable size="small"
+                      :placeholder="tr('按文件过滤')" clearable size="small"
                       style="width: 200px" />
             <n-switch v-model:value="showUnresolved" size="small">
-              <template #checked>未决跳转</template>
-              <template #unchecked>未决跳转</template>
+              <template #checked>{{ tr('未决跳转') }}</template>
+              <template #unchecked>{{ tr('未决跳转') }}</template>
             </n-switch>
           </template>
           <n-button size="small" :render-icon="renderIcon(RefreshOutline)"
                     @click="build(false)">
-            {{ hasGraph ? '重新构建' : '构建剧情图' }}
+            {{ hasGraph ? tr('重新构建') : tr('构建剧情图') }}
           </n-button>
           <n-button v-if="hasGraph" size="small" quaternary
                     @click="build(true)">
-            增量更新
+            {{ tr('增量更新') }}
           </n-button>
           <n-space size="small" align="center">
             <n-switch v-model:value="engineRender" size="small" />
-            <n-text depth="3" class="rt-fs12">引擎渲染（实验）</n-text>
+            <n-text depth="3" class="rt-fs12">{{ tr('引擎渲染（实验）') }}</n-text>
           </n-space>
           <page-help :section="'9'" />
         </n-space>
@@ -1179,11 +1180,11 @@ function speakersOfFull(s: ApiScene) {
     <div class="body">
       <div v-if="loading" class="empty-wrap"><n-spin size="large" /></div>
       <div v-else-if="!hasGraph" class="empty-wrap">
-        <n-empty description="尚未构建剧情图">
+        <n-empty :description="tr('尚未构建剧情图')">
           <template #extra>
             <n-button type="primary" :render-icon="renderIcon(PlayOutline)"
                       @click="build(false)">
-              构建剧情图
+              {{ tr('构建剧情图') }}
             </n-button>
           </template>
         </n-empty>
@@ -1199,31 +1200,31 @@ function speakersOfFull(s: ApiScene) {
           <div>
             <img v-if="selected.thumb_file"
                  :src="`/api/current/graph/story/thumb/${encodeURIComponent(selected.thumb_file)}`"
-                 style="width: 100%; border-radius: 6px" alt="场景" />
+                 style="width: 100%; border-radius: 6px" :alt="tr('场景')" />
             <n-space justify="space-between" align="center"
                      style="margin-top: 6px">
               <n-text depth="2" class="rt-fs12">
                 {{ sceneThumbs(selected).length
-                  ? `候选画面 ${sceneThumbs(selected).length} 张`
-                  : '该场景没有找到可用的画面语句' }}
+                  ? `${tr('候选画面 ')}${sceneThumbs(selected).length}${tr(' 张')}`
+                  : tr('该场景没有找到可用的画面语句') }}
               </n-text>
               <n-space size="small">
                 <n-button v-if="selected.thumb_file !== autoThumb(selected)"
                           quaternary size="tiny"
                           @click="setSceneThumb(selected, '')">
-                  恢复自动
+                  {{ tr('恢复自动') }}
                 </n-button>
                 <n-button v-if="sceneThumbs(selected).length" size="tiny"
                           @click="openThumbPicker">
-                  更换缩略图
+                  {{ tr('更换缩略图') }}
                 </n-button>
               </n-space>
             </n-space>
           </div>
           <n-space>
-            <n-tag v-if="selected.is_entry" type="success" size="small">入口</n-tag>
-            <n-tag v-if="selected.is_ending" type="warning" size="small">结局</n-tag>
-            <n-tag v-if="selected.is_return" size="small">子流程返回点</n-tag>
+            <n-tag v-if="selected.is_entry" type="success" size="small">{{ tr('入口') }}</n-tag>
+            <n-tag v-if="selected.is_ending" type="warning" size="small">{{ tr('结局') }}</n-tag>
+            <n-tag v-if="selected.is_return" size="small">{{ tr('子流程返回点') }}</n-tag>
             <n-tag size="small">{{ selected.scene_id }}</n-tag>
           </n-space>
           <p v-if="selected.summary" style="margin: 0; font-size: 13px; line-height: 1.6">
@@ -1231,7 +1232,7 @@ function speakersOfFull(s: ApiScene) {
           </p>
           <div>
             <n-space justify="space-between" class="rt-fs12">
-              <n-text depth="2">翻译进度</n-text>
+              <n-text depth="2">{{ tr('翻译进度') }}</n-text>
               <n-text depth="2">
                 {{ selected.translated_count }}/{{ selected.tl_total }}
               </n-text>
@@ -1244,10 +1245,10 @@ function speakersOfFull(s: ApiScene) {
           </div>
           <n-text depth="2" class="rt-fs12">
             {{ selected.file_path }}:{{ selected.line_start }} ·
-            {{ parseJson(selected.labels_json).length }} 个脚本标签
+            {{ parseJson(selected.labels_json).length }} {{ tr('个脚本标签') }}
           </n-text>
           <div v-if="speakersOfFull(selected).length">
-            <n-text strong class="rt-fs13">出场人物</n-text>
+            <n-text strong class="rt-fs13">{{ tr('出场人物') }}</n-text>
             <div class="speaker-list">
               <span v-for="s in speakersOfFull(selected)" :key="s.variable"
                     class="speaker">
@@ -1263,7 +1264,7 @@ function speakersOfFull(s: ApiScene) {
           </div>
           <div>
             <n-text strong class="rt-fs13">
-              完整台词（{{ dialogue.length }}）
+              {{ tr('完整台词（') }}{{ dialogue.length }}）
             </n-text>
             <n-spin :show="dialogueLoading">
               <div class="dialogue-list">
@@ -1272,7 +1273,7 @@ function speakersOfFull(s: ApiScene) {
                   <span v-if="line.character" class="dlg-speaker">
                     {{ line.character_cn }}
                   </span>
-                  <span v-else class="dlg-speaker narrator">旁白</span>
+                  <span v-else class="dlg-speaker narrator">{{ tr('旁白') }}</span>
                   <div class="dlg-texts">
                     <div class="dlg-cn">
                       {{ line.translated_text || line.original_text }}
@@ -1283,12 +1284,12 @@ function speakersOfFull(s: ApiScene) {
                   </div>
                 </div>
                 <n-empty v-if="!dialogueLoading && !dialogue.length"
-                         description="该场景没有台词记录" size="small" />
+                         :description="tr('该场景没有台词记录')" size="small" />
               </div>
             </n-spin>
           </div>
           <div>
-            <n-text strong class="rt-fs13">内部脚本标签</n-text>
+            <n-text strong class="rt-fs13">{{ tr('内部脚本标签') }}</n-text>
             <p style="margin: 4px 0; font-size: 12px">
               {{ parseJson(selected.labels_json).join(' → ') }}
             </p>
@@ -1298,14 +1299,14 @@ function speakersOfFull(s: ApiScene) {
     </n-drawer>
 
     <!-- 缩略图候选选择（随用随调，关闭即销毁） -->
-    <n-modal :mask-closable="false" v-model:show="pickerOpen" preset="card" title="更换缩略图"
+    <n-modal :mask-closable="false" v-model:show="pickerOpen" preset="card" :title="tr('更换缩略图')"
              style="width: min(760px, 96vw)">
       <div class="thumb-grid picker">
         <img v-for="f in pagedThumbs" :key="f"
              :src="`/api/current/graph/story/thumb/${encodeURIComponent(f)}`"
              loading="lazy" class="thumb-cand"
              :class="{ active: f === pickThumb }"
-             alt="候选"
+             :alt="tr('候选')"
              @click="pickThumb = f" />
       </div>
       <n-space v-if="pickTotal > 9" justify="center" style="margin-top: 12px">
@@ -1314,10 +1315,10 @@ function speakersOfFull(s: ApiScene) {
       </n-space>
       <template #footer>
         <n-space justify="end">
-          <n-button @click="pickerOpen = false">取消</n-button>
+          <n-button @click="pickerOpen = false">{{ tr('取消') }}</n-button>
           <n-button type="primary" :disabled="!pickThumb"
                     @click="applyThumb">
-            确定
+            {{ tr('确定') }}
           </n-button>
         </n-space>
       </template>

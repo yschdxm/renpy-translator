@@ -20,7 +20,6 @@ const base = (args.find((a) => a.startsWith('http')) || 'http://127.0.0.1:7900')
 const channelArg = args.find((a) => a.startsWith('--channel='))
 const channel = channelArg ? channelArg.split('=')[1] : (process.platform === 'win32' ? 'msedge' : '')
 
-// 有列表的四个页面；/names 用 DataTable 内置分页，其余用 .rt-page-pager
 // 仅对隔离样本校验。每个页面等待其独有的控件、数据或空状态。
 const ROUTES = {
   '/projects': '重命名',
@@ -39,6 +38,7 @@ const ROUTES = {
   '/relations': '尚未生成人物关系图谱',
 }
 const PAGES = ['/strings', '/dialogue', '/glossary', '/names']
+if (args.includes('--fixture')) PAGES.push('/usage')
 // 1707×900 ≈ 2560×1380 最大化（150% 缩放）；1280×800 常见窗口；1100×700 = run.py 的 min_size
 const VIEWPORTS = [
   { width: 1707, height: 900 },
@@ -54,7 +54,7 @@ function measure() {
   const pager = document.querySelector('.page-shell__foot')
   const head = document.querySelector('.page-shell__head')
   const bar = document.querySelector('.app-statusbar')
-  const rows = document.querySelectorAll('.n-data-table-tbody .n-data-table-tr')
+  const rows = document.querySelectorAll('.n-data-table-tbody .n-data-table-tr, .usage-requests tbody tr')
   if (!sc || !pager || !head || !bar || !rows.length) return { skip: '页面缺少骨架槽位/状态栏/数据行' }
   const box = (el) => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom } }
   sc.scrollTop = sc.scrollHeight
@@ -199,15 +199,43 @@ async function checkDiagnostics(page) {
   await details.locator('pre').filter({ hasText: 'Harbor' }).first().waitFor()
   await page.locator('.ledger').getByText('失败', { exact: true }).click()
   await details.getByText('失败', { exact: true }).waitFor()
-  await page.getByRole('button', { name: '每日用量' }).click()
-  await page.getByText(/2 次（失败 1）/).waitFor()
-  await page.locator('.usage-history').getByText(/缓存命中 30.0%.*可计量请求 50.0%/).waitFor()
   await page.getByRole('button', { name: '清空详情' }).click()
   await page.getByRole('button', { name: '取消', exact: true }).click()
   await details.getByText('失败', { exact: true }).waitFor()
   await page.goto(base + '/preferences', { waitUntil: 'domcontentloaded' })
   await page.getByText('应用错误日志', { exact: true }).waitFor()
   await page.getByText('导出脱敏诊断包', { exact: true }).first().waitFor()
+}
+
+// smoke.py 的两个本地发送中仅成功请求上报缓存。验证新入口，不改动价格。
+async function checkUsage(page) {
+  page.setDefaultTimeout(6000)
+  const panel = page.locator('.usage')
+  const summary = panel.locator('.overview')
+  await summary.getByText('30.0%', { exact: true }).waitFor()
+  await summary.getByText('可计量 1/2', { exact: true }).waitFor()
+  await summary.getByText(/含失败 1 次/).waitFor()
+  await panel.locator('.usage-chart canvas').first().waitFor()
+  await panel.getByRole('button', { name: '趋势读数' }).press('Enter')
+  await panel.getByRole('table', { name: '趋势读数' }).getByRole('button').first().press('Enter')
+  await panel.getByRole('button', { name: '撤销筛选' }).click()
+  await panel.getByRole('combobox', { name: '状态', exact: true }).selectOption('error')
+  await panel.getByText(/可查看 1 条明细/).waitFor()
+  await panel.locator('.usage-requests tbody').getByText('失败', { exact: true }).waitFor()
+  const open = panel.getByRole('button', { name: '配置价格' })
+  await open.click()
+  const form = page.locator('.n-modal .usage-prices')
+  const input = form.getByLabel('普通输入')
+  await input.fill('0.0123')
+  await page.mouse.click(5, 5)
+  if (!await form.isVisible()) throw new Error('价格弹窗被遮罩关闭')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '继续编辑', exact: true }).click()
+  if (await input.inputValue() !== '0.0123') throw new Error('取消关闭后价格草稿丢失')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '放弃并关闭' }).click()
+  await form.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === '配置价格')
 }
 
 // 仅在 smoke.py 的隔离样本执行写入，验证真实模板目录、预览与历史恢复。
@@ -276,7 +304,7 @@ const themes = ['light', 'dark']
 const expected = VIEWPORTS.length * PAGES.length * themes.length
 const scenarios = themes.flatMap(theme => VIEWPORTS.map(vp => ({ theme, vp })))
 for (const { theme, vp } of scenarios) {
-  const ctx = await browser.newContext({ viewport: vp, colorScheme: theme })
+  const ctx = await browser.newContext({ viewport: vp, colorScheme: theme, locale: 'zh-CN' })
   const page = await ctx.newPage()
   const errors = []
   if (args.includes('--fixture')) {
@@ -291,7 +319,7 @@ for (const { theme, vp } of scenarios) {
     const label = `${path} @ ${vp.width}×${vp.height} ${theme}`
     try {
       await page.goto(base + path, { waitUntil: 'domcontentloaded' })
-      await page.waitForSelector('.n-data-table-tbody .n-data-table-tr', { timeout: 20000 })
+      await page.waitForSelector(path === '/usage' ? '.usage-requests tbody tr' : '.n-data-table-tbody .n-data-table-tr', { timeout: 20000 })
       // 升级后的更新日志等模态层：Esc 关掉（不点「知道了」，避免写回服务端状态）
       await page.keyboard.press('Escape')
       if (await page.locator('html').getAttribute('data-theme') !== theme) throw new Error('主题未生效')
@@ -336,7 +364,13 @@ for (const { theme, vp } of scenarios) {
         await page.locator('.n-modal').getByRole('button', { name: '取消' }).click()
         await form.waitFor({ state: 'hidden' })
       }
-      if (args.includes('--fixture') && vp.width === 1280) {
+      if (path === '/usage') {
+        if (m.rows !== 2) problems.push('用量明细应包含两次模拟发送')
+        if (await page.locator('.page-shell__body').evaluate(el => el.scrollWidth > el.clientWidth + 1)) {
+          problems.push('用量页横向越界')
+        }
+        await checkUsage(page)
+      } else if (args.includes('--fixture') && vp.width === 1280) {
         if (path === '/dialogue') await checkDialogueEdit(page, theme)
         if (path !== '/glossary') await checkTranslationSelection(page, path)
         const empty = { '/strings': '暂无文本', '/dialogue': '暂无文本', '/names': '暂无人名', '/glossary': '暂无术语' }
@@ -387,6 +421,37 @@ for (const { theme, vp } of scenarios) {
     console.log('✗ 浏览器异常或服务器错误', theme, errors)
   }
   await ctx.close()
+}
+// 独立浏览器按自身语言协商，手动切换应同步重绘，保留当前项目的目标。
+if (args.includes('--fixture')) {
+  const ctx = await browser.newContext({ locale: 'en-US', viewport: { width: 1100, height: 700 } })
+  try {
+    await ctx.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
+      ? route.continue() : route.abort())
+    const page = await ctx.newPage()
+    page.setDefaultTimeout(9000)
+    await page.goto(base + '/preferences', { waitUntil: 'domcontentloaded' })
+    await page.locator('html[lang="en"][dir="ltr"]').waitFor()
+    await page.locator('.preferences').getByText('App Language', { exact: false }).first().waitFor()
+    const ui = page.locator('.preferences .n-select').first()
+    await ui.click()
+    await ui.locator('input').fill('العربية')
+    await page.locator('.n-base-select-option').filter({ hasText: '(ar)' }).first().click()
+    await page.getByRole('button', { name: 'Save Preferences', exact: true }).click()
+    await page.locator('html[lang="ar"][dir="rtl"]').waitFor()
+    await page.goto(base + '/usage', { waitUntil: 'domcontentloaded' })
+    await page.locator('html[lang="ar"][dir="rtl"] .usage-requests tbody tr').first().waitFor()
+    if (await page.locator('.page-shell__body').evaluate(el => el.scrollWidth > el.clientWidth + 1))
+      throw new Error('RTL 用量页横向越界')
+    if (/[\u4e00-\u9fff]/.test(await page.locator('.usage-requests thead').innerText()))
+      throw new Error('RTL 请求表头残留中文')
+    console.log('✓ 系统语言 en-US → 手动 ar → 刷新保留 RTL 用量页')
+  } catch (e) {
+    failed++
+    console.log('✗ 语言切换', e.message.split('\n').slice(0, 5).join(' '))
+  } finally {
+    await ctx.close()
+  }
 }
 await browser.close()
 console.log('布局检查', { expected, checked, skipped, failed })

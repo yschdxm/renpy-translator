@@ -397,7 +397,8 @@ describe('PreferencesForm 偏好表单与向导', () => {
     expect(wrapper.findComponent(NCard).props('title')).toBe('初始设置 · 翻译偏好')
     await findButton(wrapper, '返回偏好设置')!.trigger('click')
     await flushPromises()
-    expect(wrapper.findComponent(NCard).props('title')).toBe('新项目默认值')
+    expect(wrapper.findComponent(NCard).props('title')).toBe('偏好设置')
+    expect(wrapper.text()).toContain('新项目默认值')
 
     wrapper.unmount()
   })

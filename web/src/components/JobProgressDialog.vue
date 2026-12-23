@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 任务进度对话框：进度条 + 阶段 + 滚动日志 + 结果/traceback + 取消/继续 */
 import { computed, nextTick, ref, watch } from 'vue'
 import { NAlert, NButton, NModal, NScrollbar, NSpace, NSpin, NTag, useMessage } from 'naive-ui'
@@ -27,7 +28,7 @@ const statusType = computed(() => ({
   failed: 'error', cancelled: 'warning', interrupted: 'error',
 }[props.job.status] ?? 'default') as 'info' | 'warning' | 'success' | 'error' | 'default')
 
-const statusText = computed(() => ({
+const statusText = computed(() => tr({
   running: '运行中', waiting_input: '等待确认', succeeded: '已完成',
   failed: '失败', cancelled: '已取消', interrupted: '被中断（服务重启）',
 }[props.job.status] ?? props.job.status))
@@ -64,7 +65,7 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
   <n-modal
     :show="job.dialogOpen"
     preset="card"
-    :title="job.label || '任务'"
+    :title="tr(job.label || '任务')"
     :class="{ 'job-dialog--review': isReview }"
     :content-scrollable="isReview"
     :content-style="isReview ? reviewContentStyle : undefined"
@@ -80,7 +81,7 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
         <n-spin v-if="job.status === 'running'" size="small" />
         <n-tag :type="statusType" size="small">{{ statusText }}</n-tag>
         <span v-if="job.stage && (!isTerminal || (job.status === 'succeeded' && !job.stage.startsWith('正在')))"
-              class="rt-fs13 rt-t2">{{ job.stage }}</span>
+              class="rt-fs13 rt-t2">{{ tr(job.stage) }}</span>
         <span v-if="isTerminal && formatJobSummary(job.result)" class="rt-fs12 rt-t3">
           {{ formatJobSummary(job.result) }}
         </span>
@@ -96,30 +97,29 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
         :active="job.status === 'running' && !job.aborting"
       />
 
-      <n-alert v-if="job.sseFailed" type="error" title="进度推送连接中断">
-        实时进度已断开（任务本身可能仍在运行）。
-        <n-button size="tiny" style="margin-left: 8px" @click="jobsStore.retry(job.id)">重连</n-button>
+      <n-alert v-if="job.sseFailed" type="error" :title="tr('进度推送连接中断')">
+        {{ tr('实时进度已断开（任务本身可能仍在运行）。') }}
+        <n-button size="tiny" style="margin-left: 8px" @click="jobsStore.retry(job.id)">{{ tr('重连') }}</n-button>
       </n-alert>
 
-      <n-alert v-if="draining && !isTerminal" type="warning" title="正在等待当前批次">
-        已停止后续批次和重试。当前请求返回后将保存有效结果，也可以立即中止。
+      <n-alert v-if="draining && !isTerminal" type="warning" :title="tr('正在等待当前批次')">
+        {{ tr('已停止后续批次和重试。当前请求返回后将保存有效结果，也可以立即中止。') }}
       </n-alert>
-      <n-alert v-else-if="job.cancelling && !isTerminal" type="warning" title="正在取消">
-        取消请求已收到：正在主动中止当前模型请求并停止后续排队与重试，已校验并提交的结果会保留。
-        客户端断开不能保证服务端立即停止计费。
+      <n-alert v-else-if="job.cancelling && !isTerminal" type="warning" :title="tr('正在取消')">
+        {{ tr('取消请求已收到：正在主动中止当前模型请求并停止后续排队与重试，已校验并提交的结果会保留。 客户端断开不能保证服务端立即停止计费。') }}
       </n-alert>
 
-      <n-alert v-if="canDrain && !job.cancelling && !isTerminal" type="info" title="停止与重试">
-        默认等待已发请求返回并保存，不再发起新批次和重试。立即中止会断开请求，服务商仍可能计费。
+      <n-alert v-if="canDrain && !job.cancelling && !isTerminal" type="info" :title="tr('停止与重试')">
+        {{ tr('默认等待已发请求返回并保存，不再发起新批次和重试。立即中止会断开请求，服务商仍可能计费。') }}
       </n-alert>
       <n-alert v-if="job.status === 'cancelled' && job.kind.startsWith('texts.')" type="info">
-        已保存的译文会保留。已暂存的条目可在「失败条目」中重试，尚未开始的文本请按原范围重新发起翻译。
+        {{ tr('已保存的译文会保留。已暂存的条目可在「失败条目」中重试，尚未开始的文本请按原范围重新发起翻译。') }}
       </n-alert>
 
       <error-card v-if="job.error" :job="job" @handled="onClose" />
 
-      <n-alert v-if="job.status === 'interrupted'" type="warning" title="服务重启导致任务中断">
-        可重新发起同一操作——翻译类任务会自动跳过已完成部分继续。
+      <n-alert v-if="job.status === 'interrupted'" type="warning" :title="tr('服务重启导致任务中断')">
+        {{ tr('可重新发起同一操作——翻译类任务会自动跳过已完成部分继续。') }}
       </n-alert>
 
       <n-scrollbar v-if="job.logs.length" ref="logRef"
@@ -138,17 +138,17 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
         <template v-if="!isTerminal && job.status !== 'waiting_input'">
           <n-button v-if="canDrain" type="error" quaternary
                     :disabled="job.aborting || job.stopPending" @click="onCancel(true)">
-            立即中止
+            {{ tr('立即中止') }}
           </n-button>
           <n-button v-if="canDrain" :disabled="job.cancelling || job.stopPending" @click="onCancel()">
-            {{ job.aborting ? '正在中止…' : draining ? '等待本批完成…' : '本批完成后停止' }}
+            {{ job.aborting ? tr('正在中止…') : draining ? tr('等待本批完成…') : tr('本批完成后停止') }}
           </n-button>
           <n-button v-else type="error" quaternary
                     :disabled="job.cancelling || job.stopPending" @click="onCancel()">
-            {{ job.cancelling ? '取消中…' : '取消任务' }}
+            {{ job.cancelling ? tr('取消中…') : tr('取消任务') }}
           </n-button>
         </template>
-        <n-button v-if="isTerminal" @click="onClose">关闭</n-button>
+        <n-button v-if="isTerminal" @click="onClose">{{ tr('关闭') }}</n-button>
       </n-space>
     </template>
   </n-modal>

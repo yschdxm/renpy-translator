@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { NButton, NInput, NInputGroup } from 'naive-ui'
 
 defineProps<{ placeholder: string, explicit?: boolean }>()
@@ -15,7 +16,7 @@ function onKeydown(event: KeyboardEvent) {
     <n-input v-model:value="value" size="small" :clearable="!explicit"
              :placeholder="placeholder" :input-props="{ 'aria-label': placeholder }"
              @keydown="onKeydown" />
-    <n-button v-if="explicit" size="small" @click="emit('submit')">搜索</n-button>
+    <n-button v-if="explicit" size="small" @click="emit('submit')">{{ tr('搜索') }}</n-button>
   </n-input-group>
 </template>
 

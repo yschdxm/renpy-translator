@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 导出游戏页：统计 + 一键导出（任务进度走全局对话框） */
 import { computed, onMounted, ref } from 'vue'
@@ -132,48 +133,48 @@ usePageScroll(load)
     <template #head>
       <page-toolbar>
         <template #title>
-          <page-header title="导出游戏" help-section="11" />
+          <page-header :title="tr('导出游戏')" help-section="11" />
         </template>
         <template #actions>
           <PersistentConfirm v-if="untranslated > 0" @positive-click="startExport">
             <template #trigger>
-              <n-button size="small" type="primary" :render-icon="renderIcon(PlayOutline)">开始导出</n-button>
+              <n-button size="small" type="primary" :render-icon="renderIcon(PlayOutline)">{{ tr('开始导出') }}</n-button>
             </template>
-            还有 {{ untranslated }} 条未翻译，导出包中这些内容将保持原文。确定导出？
+            {{ tr('还有') }} {{ untranslated }} {{ tr('条未翻译，导出包中这些内容将保持原文。确定导出？') }}
           </PersistentConfirm>
           <n-button
             v-else size="small" type="primary"
             :render-icon="renderIcon(PlayOutline)" @click="startExport"
-          >开始导出</n-button>
+          >{{ tr('开始导出') }}</n-button>
           <n-button v-if="info" size="small" :render-icon="renderIcon(FolderOpenOutline)" @click="revealExports">
-            打开导出目录
+            {{ tr('打开导出目录') }}
           </n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="load" />
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" @click="load" />
         </template>
         <template #meta>
           <n-checkbox v-if="info && info.has_shell" v-model:checked="withShell">
-            带 macOS 应用壳（解压后可双击运行）
+            {{ tr('带 macOS 应用壳（解压后可双击运行）') }}
           </n-checkbox>
         </template>
       </page-toolbar>
     </template>
     <n-text depth="3" class="rt-fs12">
-      导出为 {{ session.currentProject }}-translated.zip（与项目包同目录），解压即可运行
-      <template v-if="info?.target"> · 目标语言：{{ info.target.name }}（{{ info.target.locale }}）</template>
+      {{ tr('导出为') }} {{ session.currentProject }}{{ tr('-translated.zip（与项目包同目录），解压即可运行') }}
+      <template v-if="info?.target"> {{ tr('· 目标语言：') }}{{ info.target.name }}（{{ info.target.locale }}）</template>
     </n-text>
 
     <div v-if="info" class="lang-switch">
       <n-space align="center" :size="12">
-        <n-text depth="3" class="rt-fs12">语言切换方式</n-text>
+        <n-text depth="3" class="rt-fs12">{{ tr('语言切换方式') }}</n-text>
         <n-radio-group v-model:value="languageSwitch" size="small">
           <n-radio-button value="default" :disabled="!isModeEnabled('default', info)">
             {{ defaultSwitchLabel }}
           </n-radio-button>
           <n-radio-button value="float" :disabled="!isModeEnabled('float', info)">
-            浮标
+            {{ tr('浮标') }}
           </n-radio-button>
           <n-radio-button value="inline" :disabled="!isModeEnabled('inline', info)">
-            内嵌按钮
+            {{ tr('内嵌按钮') }}
           </n-radio-button>
         </n-radio-group>
       </n-space>
@@ -190,33 +191,33 @@ usePageScroll(load)
     <context-hint
       v-if="untranslated > 0"
       storage-key="rt.hint.export.untranslated"
-      :text="`还有 ${untranslated} 条未翻译；导出包中这些将保留原文。可回「对话翻译」用搜索筛「未翻译」继续。`"
+      :text="`${tr('还有 ')}${untranslated}${tr(' 条未翻译；导出包中这些将保留原文。可回「对话翻译」用搜索筛「未翻译」继续。')}`"
     />
 
     <n-card size="small" style="margin: 16px 0" v-if="info">
       <n-space vertical>
         <n-space align="center">
-          <n-text strong>总体进度: {{ info.translated }}/{{ info.total }}</n-text>
+          <n-text strong>{{ tr('总体进度:') }} {{ info.translated }}/{{ info.total }}</n-text>
           <n-text depth="3">({{ info.percent }}%)</n-text>
         </n-space>
         <progress-line :value="info.percent / 100" />
         <n-space size="large" align="center">
           <n-space align="center" size="small">
-            <n-text>对话翻译: {{ info.dialogue.translated }}/{{ info.dialogue.total }}</n-text>
+            <n-text>{{ tr('对话翻译:') }} {{ info.dialogue.translated }}/{{ info.dialogue.total }}</n-text>
             <progress-line
               :value="info.dialogue.total ? info.dialogue.translated / info.dialogue.total : 0"
               :show-text="false" style="width: 120px"
             />
           </n-space>
           <n-space align="center" size="small">
-            <n-text>字符串翻译: {{ info.ui.translated }}/{{ info.ui.total }}</n-text>
+            <n-text>{{ tr('字符串翻译:') }} {{ info.ui.translated }}/{{ info.ui.total }}</n-text>
             <progress-line
               :value="info.ui.total ? info.ui.translated / info.ui.total : 0"
               :show-text="false" style="width: 120px"
             />
           </n-space>
           <n-space align="center" size="small">
-            <n-text>人名翻译: {{ info.names.translated }}/{{ info.names.total }}</n-text>
+            <n-text>{{ tr('人名翻译:') }} {{ info.names.translated }}/{{ info.names.total }}</n-text>
             <progress-line
               :value="info.names.total ? info.names.translated / info.names.total : 0"
               :show-text="false" style="width: 120px"
@@ -226,14 +227,14 @@ usePageScroll(load)
       </n-space>
     </n-card>
 
-    <n-card v-if="info && info.target" size="small" style="margin: 0 0 16px" title="目标字体与排版检查" data-testid="export-font-check">
+    <n-card v-if="info && info.target" size="small" style="margin: 0 0 16px" :title="tr('目标字体与排版检查')" data-testid="export-font-check">
       <n-space vertical :size="8">
         <n-text depth="3" class="rt-fs12">
-          目标：{{ info.target.name }}（{{ info.target.locale }}）· 方向：{{ fontSample.rtl ? '右向（RTL）' : '左向（LTR）' }}
-          <template v-if="info.font_preview?.name"> · 字体：{{ info.font_preview.name }}</template>
+          {{ tr('目标：') }}{{ info.target.name }}（{{ info.target.locale }}{{ tr('）· 方向：') }}{{ fontSample.rtl ? tr('右向（RTL）') : tr('左向（LTR）') }}
+          <template v-if="info.font_preview?.name"> {{ tr('· 字体：') }}{{ info.font_preview.name }}</template>
         </n-text>
         <div v-if="!info.font_preview?.src" class="rt-fs13" :dir="fontSample.dir" data-testid="export-font-sample">
-          示例：{{ fontSample.sample }}
+          {{ tr('示例：') }}{{ fontSample.sample }}
         </div>
         <font-preview
           v-else
@@ -243,16 +244,16 @@ usePageScroll(load)
           :target="info.target"
         />
         <n-alert v-if="fontSample.rtl" type="warning" size="small" data-testid="export-rtl-warning">
-          右向文字（RTL）提示：{{ fontSample.riskNote }}
+          {{ tr('右向文字（RTL）提示：') }}{{ fontSample.riskNote }}
         </n-alert>
         <n-alert v-else-if="fontSample.riskNote" type="warning" size="small" data-testid="export-script-warning">
           {{ fontSample.riskNote }}
         </n-alert>
         <n-alert v-if="hasFontCoverageGap" type="warning" size="small" data-testid="export-font-missing">
-          检测到当前字体可能缺少{{ fontSample.label }}字形<template v-if="missingFontChars.length">（示例：{{ missingFontChars.slice(0, 12).join(' ') }}）</template>，未覆盖前请勿视为可用字体。软件不会自动下载或引入字体。
+          {{ tr('检测到当前字体可能缺少') }}{{ fontSample.label }}{{ tr('字形') }}<template v-if="missingFontChars.length">{{ tr('（示例：') }}{{ missingFontChars.slice(0, 12).join(' ') }}）</template>{{ tr('，未覆盖前请勿视为可用字体。软件不会自动下载或引入字体。') }}
         </n-alert>
         <n-alert v-else-if="hasUnverifiedFont" type="info" size="small" data-testid="export-font-unverified">
-          尚未确认当前字体对{{ fontSample.label }}的字形覆盖，请勿假定字体可用。可前往「字体配置」核对或手动添加本地字体；软件不会自动下载或引入字体。
+          {{ tr('尚未确认当前字体对') }}{{ fontSample.label }}{{ tr('的字形覆盖，请勿假定字体可用。可前往「字体配置」核对或手动添加本地字体；软件不会自动下载或引入字体。') }}
         </n-alert>
       </n-space>
     </n-card>
@@ -262,10 +263,10 @@ usePageScroll(load)
       type="warning" size="small" style="margin: 0 0 16px"
     >
       <div style="margin-bottom: 6px">
-        {{ info.markup_issues.count }} 条译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时这些条目将保留原文。
+        {{ info.markup_issues.count }} {{ tr('条译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时这些条目将保留原文。') }}
         <n-button size="tiny" type="warning" secondary
           style="margin-left: 8px" @click="showMarkupDialog = true">
-          逐条修订
+          {{ tr('逐条修订') }}
         </n-button>
       </div>
       <div
@@ -278,7 +279,7 @@ usePageScroll(load)
       <div v-if="info.markup_issues.count > info.markup_issues.samples.length"
         style="font-size: 12px; opacity: 0.75; margin-top: 4px"
       >
-        …其余 {{ info.markup_issues.count - info.markup_issues.samples.length }} 条同理，点「逐条修订」查看完整清单
+        {{ tr('…其余') }} {{ info.markup_issues.count - info.markup_issues.samples.length }} {{ tr('条同理，点「逐条修订」查看完整清单') }}
       </div>
     </n-alert>
 
@@ -286,7 +287,7 @@ usePageScroll(load)
       v-if="info && info.legacy_no_backup"
       type="warning" size="small" style="margin: 0 0 16px"
     >
-      该项目创建时未备份游戏原始脚本字节码，导出包将携带 SDK 重编的字节码；建议用原始游戏重新建项或更新项目。
+      {{ tr('该项目创建时未备份游戏原始脚本字节码，导出包将携带 SDK 重编的字节码；建议用原始游戏重新建项或更新项目。') }}
     </n-alert>
 
     <override-conflicts-alert

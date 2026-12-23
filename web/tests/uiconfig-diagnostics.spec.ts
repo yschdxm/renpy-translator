@@ -13,6 +13,11 @@ const messageSpy = {
 }
 
 const dialogWarningSpy = vi.fn()
+const push = vi.fn()
+vi.mock('vue-router', () => ({
+  useRoute: () => ({ query: {} }),
+  useRouter: () => ({ push }),
+}))
 
 vi.mock('../src/api/client', () => ({
   api: {
@@ -194,24 +199,8 @@ describe('DiagnosticsPage 诊断页扩展覆盖', () => {
     await flushPromises()
   })
 
-  it('每日用量展开区分已知与未知缓存命中，筛选触发重载，清空详情弹出确认并执行删除', async () => {
+  it('每日用量跳转统计页，筛选触发重载，清空详情弹出确认并执行删除', async () => {
     vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url.startsWith('/api/logs/usage')) {
-        return [
-          {
-            day: '2026-12-21', provider: 'deepseek', model: 'm1', task_type: 'dialogue',
-            calls: 5, known: 4, input: 1000, output: 200,
-            cached: 250, measured: 500, failed: 1, cache_known: 4,
-            input_total: 1000, output_total: 200, cached_total: 250, uncached_total: 210,
-            written_total: 40, reasoning_total: 33, measurable_ratio: 0.8,
-          },
-          {
-            day: '2026-12-20', provider: 'custom', model: 'm2', task_type: 'ui',
-            calls: 2, known: 0, input: 0, output: 0,
-            cached: 0, measured: 0, failed: 0, cache_known: 0,
-          },
-        ]
-      }
       if (url.startsWith('/api/logs/api?')) return { entries: [sampleEntries[0]] }
       return sampleEntries[0]
     })
@@ -222,12 +211,8 @@ describe('DiagnosticsPage 诊断页扩展覆盖', () => {
 
     await findButton(wrapper, '每日用量')!.trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('缓存命中 50.0%（上报 4/5）')
-    expect(wrapper.text()).toContain('缓存写入 40')
-    expect(wrapper.text()).toContain('输出中思考 33')
-    expect(wrapper.text()).toContain('可计量请求 80.0%')
-    expect(wrapper.text()).toContain('已知输入 未知 / 输出 未知')
-    expect(wrapper.text()).toContain('缓存命中 未知（上报 0/2）')
+    expect(push).toHaveBeenCalledWith({ path: '/usage' })
+    expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining('/api/logs/usage'))
 
     // 切换任务类型筛选
     await wrapper.findComponent(NSelect).vm.$emit('update:value', 'dialogue')
@@ -297,7 +282,7 @@ describe('DiagnosticsPage 诊断页扩展覆盖', () => {
     wrapper.unmount()
   })
 
-  it('覆盖空用量/失败详情、duration 为 null、时间条点击、刷新后选中项消失及清空/用量接口异常', async () => {
+  it('覆盖空用量/失败详情、duration 为 null、时间条点击、刷新后选中项消失及清空接口异常', async () => {
     const edgeEntries = [
       {
         id: 10,
@@ -327,7 +312,6 @@ describe('DiagnosticsPage 诊断页扩展覆盖', () => {
       },
     ]
     vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url.startsWith('/api/logs/usage')) return []
       if (url.startsWith('/api/logs/api?')) return { entries: edgeEntries }
       if (url === '/api/logs/api/10') return edgeEntries[0]
       if (url === '/api/logs/api/11') return edgeEntries[1]
@@ -345,13 +329,7 @@ describe('DiagnosticsPage 诊断页扩展覆盖', () => {
     await flushPromises()
     expect(wrapper.get('.inspector').text()).toContain('fallback-model')
 
-    // 展开每日用量空态 -> 再验证用量接口异常
-    await findButton(wrapper, '每日用量')!.trigger('click')
-    await flushPromises()
-    expect(wrapper.text()).toContain('暂无统计')
-
     vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url.startsWith('/api/logs/usage')) throw new Error('usage err')
       if (url.startsWith('/api/logs/api?')) return { entries: [edgeEntries[1]] }
       return edgeEntries[1]
     })
@@ -359,7 +337,7 @@ describe('DiagnosticsPage 诊断页扩展覆盖', () => {
     await flushPromises()
     // 之前选中的 id=10 不在新列表里，inspector 应清空
     expect(wrapper.find('.inspector').exists()).toBe(false)
-    expect(toastError).toHaveBeenCalled()
+    expect(toastError).not.toHaveBeenCalled()
 
     // 清空详情失败提示错误
     vi.mocked(api.del).mockRejectedValueOnce(new Error('clear fail'))

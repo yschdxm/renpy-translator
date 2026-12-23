@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /** 会话 store：当前项目 + 统计 + 活跃任务 */
 import { defineStore } from 'pinia'
 import { api } from '../api/client'
@@ -31,9 +32,9 @@ export const useSessionStore = defineStore('session', {
       const d = state.stats.dialogue
       const u = state.stats.ui
       const n = state.stats.names
-      if (d?.total) parts.push(`对话 ${d.translated}/${d.total}`)
-      if (u?.total) parts.push(`字符串 ${u.translated}/${u.total}`)
-      if (n?.total) parts.push(`人物 ${n.translated}/${n.total}`)
+      if (d?.total) parts.push(`${tr('对话 ')}${d.translated}/${d.total}`)
+      if (u?.total) parts.push(`${tr('字符串 ')}${u.translated}/${u.total}`)
+      if (n?.total) parts.push(`${tr('人物 ')}${n.translated}/${n.total}`)
       return parts.length ? parts.join(' · ') : ''
     },
   },

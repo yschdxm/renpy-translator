@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../../i18n'
 /** 变量与固定标记高亮预览（只读，安全渲染无 v-html） */
 import { computed } from 'vue'
 import { NEmpty, NTag, NText } from 'naive-ui'
@@ -27,28 +28,28 @@ const requiredStatus = computed(() =>
 <template>
   <div class="prompt-hl">
     <div v-if="requiredStatus.length" class="prompt-hl__req">
-      <n-text depth="3" class="rt-fs12">必填检查：</n-text>
+      <n-text depth="3" class="rt-fs12">{{ tr('必填检查：') }}</n-text>
       <n-tag v-for="item in requiredStatus" :key="item.token" size="tiny"
              :type="item.present ? 'success' : 'error'">
-        {{ item.present ? '已含' : '缺失' }} {{ item.token }}
+        {{ item.present ? tr('已含') : tr('缺失') }} {{ item.token }}
       </n-tag>
     </div>
 
     <div class="prompt-hl__legend rt-fs12 rt-t3">
-      <span class="hl-chip hl-token">[[变量]]</span>
-      <span class="hl-chip hl-opt-token">[[?可选段落]]</span>
-      <span class="hl-chip hl-required-token">必填变量</span>
-      <span class="hl-chip hl-anchor">固定标记</span>
-      <span class="hl-chip hl-comment"># 注释</span>
-      <span class="hl-chip hl-unknown-token">未声明</span>
-      <span class="hl-chip hl-error">语法错误</span>
+      <span class="hl-chip hl-token">{{ tr('[[变量]]') }}</span>
+      <span class="hl-chip hl-opt-token">{{ tr('[[?可选段落]]') }}</span>
+      <span class="hl-chip hl-required-token">{{ tr('必填变量') }}</span>
+      <span class="hl-chip hl-anchor">{{ tr('固定标记') }}</span>
+      <span class="hl-chip hl-comment">{{ tr('# 注释') }}</span>
+      <span class="hl-chip hl-unknown-token">{{ tr('未声明') }}</span>
+      <span class="hl-chip hl-error">{{ tr('语法错误') }}</span>
     </div>
 
     <pre v-if="text" class="prompt-hl__body rt-mono rt-fs12"><span
       v-for="(seg, idx) in segments" :key="idx"
       :class="seg.type === 'text' ? '' : `hl-seg hl-${seg.type}`"
       :title="seg.title">{{ seg.text }}</span></pre>
-    <n-empty v-else size="small" description="当前草稿为空" />
+    <n-empty v-else size="small" :description="tr('当前草稿为空')" />
   </div>
 </template>
 

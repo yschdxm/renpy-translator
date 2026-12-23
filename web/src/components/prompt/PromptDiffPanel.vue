@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../../i18n'
 /** 草稿与内置默认 / 全局覆盖 / 项目覆盖的行级差异对照 */
 import { computed, ref, watch } from 'vue'
 import { NSelect, NTag } from 'naive-ui'
@@ -15,14 +16,14 @@ const props = defineProps<{
 const target = ref<DiffTarget>('default')
 
 const options = computed(() => [
-  { label: '对照：内置默认', value: 'default' },
+  { get label() { return tr('对照：内置默认') }, value: 'default' },
   {
-    label: props.prompt.global_override !== null ? '对照：全局覆盖' : '对照：全局覆盖（无）',
+    label: props.prompt.global_override !== null ? tr('对照：全局覆盖') : tr('对照：全局覆盖（无）'),
     value: 'global',
     disabled: props.prompt.global_override === null,
   },
   {
-    label: props.prompt.project_override !== null ? '对照：项目覆盖' : '对照：项目覆盖（无）',
+    label: props.prompt.project_override !== null ? tr('对照：项目覆盖') : tr('对照：项目覆盖（无）'),
     value: 'project',
     disabled: props.prompt.project_override === null,
   },
@@ -46,8 +47,8 @@ const isIdentical = computed(() => result.value.added === 0 && result.value.remo
   <div class="prompt-diff">
     <div class="prompt-diff__bar">
       <n-select v-model:value="target" :options="options" size="small"
-                aria-label="选择差异对照基准" style="width: 210px" />
-      <n-tag v-if="isIdentical" size="small" type="success">与基准一致</n-tag>
+                :aria-label="tr('选择差异对照基准')" style="width: 210px" />
+      <n-tag v-if="isIdentical" size="small" type="success">{{ tr('与基准一致') }}</n-tag>
       <template v-else>
         <n-tag size="small" type="success">+{{ result.added }}</n-tag>
         <n-tag size="small" type="error">-{{ result.removed }}</n-tag>
@@ -55,7 +56,7 @@ const isIdentical = computed(() => result.value.added === 0 && result.value.remo
     </div>
 
     <div v-if="isIdentical" class="prompt-diff__same rt-fs12 rt-t3">
-      当前草稿与所选基准内容完全一致。
+      {{ tr('当前草稿与所选基准内容完全一致。') }}
     </div>
     <div v-else class="prompt-diff__lines rt-mono rt-fs12">
       <div v-for="(line, idx) in result.lines" :key="idx"

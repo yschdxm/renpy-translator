@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 页面帮助：顶部右侧 ? 按钮，弹出说明书对应章节（与 docs/使用说明.md 同源）
  *  section 支持逗号分隔多章节（如 '3,7'） */
 import { computed, ref } from 'vue'
@@ -26,7 +27,7 @@ const help = computed(() => {
         </template>
       </n-button>
     </template>
-    使用说明
+    {{ tr('使用说明') }}
   </n-tooltip>
 
   <n-modal :mask-closable="false" v-model:show="show" preset="card"
@@ -39,7 +40,7 @@ const help = computed(() => {
           <div class="help-body" v-html="h.html" />
         </template>
       </template>
-      <n-text v-else depth="3">暂无本页说明</n-text>
+      <n-text v-else depth="3">{{ tr('暂无本页说明') }}</n-text>
     </div>
   </n-modal>
 </template>

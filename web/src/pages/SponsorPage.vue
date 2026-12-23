@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 支持开发：爱发电嵌入卡片 + 支付宝/微信收款码（内容与 README「支持开发」同源）
  *
  * 爱发电嵌入用的是官方「前端嵌入」方案（ifdian.net/p/010ff078177211eca44f52540025c377）：
@@ -41,20 +42,19 @@ onUnmounted(() => {
 <template>
   <page-shell>
     <template #head>
-      <page-header title="支持开发" subtitle="本工具完全免费、开源" />
+      <page-header :title="tr('支持开发')" :subtitle="tr('本工具完全免费、开源')" />
     </template>
 
     <div class="page-narrow sponsor">
-      <n-card size="small" title="请作者喝杯奶茶">
+      <n-card size="small" :title="tr('请作者喝杯奶茶')">
         <n-text depth="2">
-          本工具完全免费、开源。如果它为你的汉化工作节省了时间，欢迎通过下面任意一种方式请作者喝杯咖啡——
-          你的每一份支持都会化作后续的功能更新与问题修复。
+          {{ tr('本工具完全免费、开源。如果它为你的汉化工作节省了时间，欢迎通过下面任意一种方式请作者喝杯咖啡—— 你的每一份支持都会化作后续的功能更新与问题修复。') }}
         </n-text>
       </n-card>
 
-      <n-card size="small" title="爱发电">
+      <n-card size="small" :title="tr('爱发电')">
         <n-text depth="3" class="rt-fs12">
-          在爱发电支持可以留下你想看的功能需求。
+          {{ tr('在爱发电支持可以留下你想看的功能需求。') }}
         </n-text>
         <div v-if="online" class="leaflet">
           <!-- 第三方页面跑在特权 WebView（pywebview 桥）里，必须加 sandbox：
@@ -62,26 +62,26 @@ onUnmounted(() => {
                卡片是纯展示，点击由下面的透明按钮统一走 openUrl。否则第三方页面一旦
                把顶层窗口导航到它自己，就能在顶层拿到 window.pywebview 桥接口。 -->
           <iframe :src="LEAFLET_URL" class="leaflet__frame" width="640" height="232"
-                  scrolling="no" frameborder="0" title="爱发电"
+                  scrolling="no" frameborder="0" :title="tr('爱发电')"
                   sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" />
-          <button class="leaflet__overlay" :aria-label="`在浏览器中打开 ${AFDIAN_URL}`"
-                  title="在浏览器中打开爱发电主页" @click="openUrl(AFDIAN_URL)" />
+          <button class="leaflet__overlay" :aria-label="`${tr('在浏览器中打开 ')}${AFDIAN_URL}`"
+                  :title="tr('在浏览器中打开爱发电主页')" @click="openUrl(AFDIAN_URL)" />
         </div>
         <n-text v-else depth="3" class="rt-fs12">
-          当前处于离线状态，爱发电卡片需要联网才能显示；可以直接扫码，或联网后点击下方按钮。
+          {{ tr('当前处于离线状态，爱发电卡片需要联网才能显示；可以直接扫码，或联网后点击下方按钮。') }}
         </n-text>
         <n-button type="primary" @click="openUrl(AFDIAN_URL)">
           <template #icon><n-icon><heart-outline /></n-icon></template>
-          在爱发电支持我<n-icon style="margin-left: 6px"><open-outline /></n-icon>
+          {{ tr('在爱发电支持我') }}<n-icon style="margin-left: 6px"><open-outline /></n-icon>
         </n-button>
       </n-card>
 
       <div class="qr-grid">
-        <n-card size="small" title="支付宝">
-          <img :src="alipayQr" class="qr" alt="支付宝收款码" />
+        <n-card size="small" :title="tr('支付宝')">
+          <img :src="alipayQr" class="qr" :alt="tr('支付宝收款码')" />
         </n-card>
-        <n-card size="small" title="微信支付">
-          <img :src="wechatQr" class="qr" alt="微信支付收款码" />
+        <n-card size="small" :title="tr('微信支付')">
+          <img :src="wechatQr" class="qr" :alt="tr('微信支付收款码')" />
         </n-card>
       </div>
     </div>

@@ -443,8 +443,8 @@ describe('PreferencesForm', () => {
     expect(document.body.textContent).toContain('新项目默认值')
 
     // Switch preset to custom
-    const selects = w.findAllComponents({ name: 'Select' })
-    selects[0].vm.$emit('update:value', 'custom')
+    const mode = w.findAll('label').find(l => l.text().startsWith('翻译模式'))!
+    mode.getComponent({ name: 'Select' }).vm.$emit('update:value', 'custom')
     await flushPromises()
     expect(w.text()).toContain('人物特征')
 

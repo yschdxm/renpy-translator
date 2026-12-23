@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { ref, watch } from 'vue'
 import {
   NButton, NCollapse, NCollapseItem, NEmpty, NModal, NSpace,
@@ -72,7 +73,7 @@ async function reviewAction(row: ReviewRow, action: 'apply' | 'dismiss') {
       `/api/projects/${encodeURIComponent(props.projectName)}/update-review/${row.id}`,
       { action })
     row.status = action === 'apply' ? 'applied' : 'dismissed'
-    if (action === 'apply') toastOk(message, '已应用旧译文')
+    if (action === 'apply') toastOk(message, tr('已应用旧译文'))
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -81,43 +82,43 @@ async function reviewAction(row: ReviewRow, action: 'apply' | 'dismiss') {
 }
 
 function statusTag(status: string) {
-  if (status === 'applied') return { type: 'success' as const, text: '已应用' }
-  if (status === 'dismissed') return { type: 'default' as const, text: '已忽略' }
-  return { type: 'warning' as const, text: '待复核' }
+  if (status === 'applied') return { type: 'success' as const, text: tr('已应用') }
+  if (status === 'dismissed') return { type: 'default' as const, text: tr('已忽略') }
+  return { type: 'warning' as const, text: tr('待复核') }
 }
 
 const pendingReview = () => review.value.filter((r) => r.status === 'pending')
 </script>
 
 <template>
-  <n-modal :mask-closable="false" v-model:show="show" preset="card" :title="`版本更新报告 — ${projectName}`"
+  <n-modal :mask-closable="false" v-model:show="show" preset="card" :title="`${tr('版本更新报告 — ')}${projectName}`"
            style="width: min(860px, 96vw)">
     <div class="modal-scroll">
     <n-spin :show="loading">
-      <n-empty v-if="!loading && !report" description="该项目还没有执行过版本更新" />
+      <n-empty v-if="!loading && !report" :description="tr('该项目还没有执行过版本更新')" />
       <n-space v-else-if="report" vertical size="medium">
         <n-space>
-          <n-statistic label="精确继承" :value="report.carried" />
-          <n-statistic label="微改自动继承" :value="report.edited" />
-          <n-statistic label="新增待翻译" :value="report.new" />
-          <n-statistic label="原本待翻译" :value="report.still_untranslated" />
-          <n-statistic label="失效旧译文" :value="report.obsolete" />
+          <n-statistic :label="tr('精确继承')" :value="report.carried" />
+          <n-statistic :label="tr('微改自动继承')" :value="report.edited" />
+          <n-statistic :label="tr('新增待翻译')" :value="report.new" />
+          <n-statistic :label="tr('原本待翻译')" :value="report.still_untranslated" />
+          <n-statistic :label="tr('失效旧译文')" :value="report.obsolete" />
         </n-space>
         <n-text depth="3" style="font-size: 12px">
-          更新时间 {{ report.updated_at?.replace('T', ' ').slice(0, 19) }}
+          {{ tr('更新时间') }} {{ report.updated_at?.replace('T', ' ').slice(0, 19) }}
         </n-text>
 
         <!-- 微改复核：自动继承的留痕 + 待人工确认的近似句 -->
         <div v-if="review.length">
-          <h3 style="margin: 0 0 8px">微改复核（{{ pendingReview().length }} 条待处理 / 共 {{ review.length }} 条）</h3>
+          <h3 style="margin: 0 0 8px">{{ tr('微改复核（') }}{{ pendingReview().length }} {{ tr('条待处理 / 共') }} {{ review.length }} {{ tr('条）') }}</h3>
           <n-table size="small" :bordered="false" single-line>
             <thead>
               <tr>
-                <th style="width: 28%">新版原文</th>
-                <th style="width: 28%">旧版原文</th>
-                <th style="width: 24%">旧译文</th>
-                <th style="width: 8%">相似度</th>
-                <th style="width: 12%">操作</th>
+                <th style="width: 28%">{{ tr('新版原文') }}</th>
+                <th style="width: 28%">{{ tr('旧版原文') }}</th>
+                <th style="width: 24%">{{ tr('旧译文') }}</th>
+                <th style="width: 8%">{{ tr('相似度') }}</th>
+                <th style="width: 12%">{{ tr('操作') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -129,9 +130,9 @@ const pendingReview = () => review.value.filter((r) => r.status === 'pending')
                 <td>
                   <n-space v-if="r.status === 'pending'" :size="4">
                     <n-button size="tiny" type="primary" :loading="acting === r.id"
-                              @click="reviewAction(r, 'apply')">应用</n-button>
+                              @click="reviewAction(r, 'apply')">{{ tr('应用') }}</n-button>
                     <n-button size="tiny" quaternary :disabled="acting === r.id"
-                              @click="reviewAction(r, 'dismiss')">忽略</n-button>
+                              @click="reviewAction(r, 'dismiss')">{{ tr('忽略') }}</n-button>
                   </n-space>
                   <n-tag v-else size="small" :type="statusTag(r.status).type" :bordered="false">
                     {{ statusTag(r.status).text }}
@@ -144,19 +145,19 @@ const pendingReview = () => review.value.filter((r) => r.status === 'pending')
 
         <!-- 失效旧译文 -->
         <n-collapse v-if="obsolete.length">
-          <n-collapse-item :title="`失效旧译文（${obsolete.length} 条，新版游戏中已不存在）`" name="obsolete">
+          <n-collapse-item :title="`${tr('失效旧译文（')}${obsolete.length}${tr(' 条，新版游戏中已不存在）')}`" name="obsolete">
             <n-table size="small" :bordered="false" single-line>
               <thead>
                 <tr>
-                  <th style="width: 10%">类型</th>
-                  <th style="width: 12%">角色</th>
-                  <th style="width: 39%">原文</th>
-                  <th style="width: 39%">译文</th>
+                  <th style="width: 10%">{{ tr('类型') }}</th>
+                  <th style="width: 12%">{{ tr('角色') }}</th>
+                  <th style="width: 39%">{{ tr('原文') }}</th>
+                  <th style="width: 39%">{{ tr('译文') }}</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="o in obsolete" :key="o.id">
-                  <td>{{ o.kind === 'dialogue' ? '对话' : '字符串' }}</td>
+                  <td>{{ o.kind === 'dialogue' ? tr('对话') : tr('字符串') }}</td>
                   <td>{{ o.character }}</td>
                   <td>{{ o.original_text }}</td>
                   <td>{{ o.translated_text }}</td>
@@ -170,7 +171,7 @@ const pendingReview = () => review.value.filter((r) => r.status === 'pending')
     </div>
     <template #footer>
       <n-space justify="end">
-        <n-button @click="show = false">关闭</n-button>
+        <n-button @click="show = false">{{ tr('关闭') }}</n-button>
       </n-space>
     </template>
   </n-modal>

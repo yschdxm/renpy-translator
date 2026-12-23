@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 新手检查单：建议而非门禁——每步可独立完成，关闭后可从帮助找回
  *  （首启空态与项目概览共用；完成态来自 session/stats，由父级计算传入） */
 import { NButton, NCard, NText } from 'naive-ui'
@@ -23,7 +24,7 @@ const doneCount = () => props.items.filter((i) => i.done).length
 </script>
 
 <template>
-  <n-card size="small" title="新手引导">
+  <n-card size="small" :title="tr('新手引导')">
     <template #header-extra>
       <n-button size="tiny" quaternary @click="emit('dismiss')">{{ dismissLabel || '不再显示' }}</n-button>
     </template>
@@ -51,7 +52,7 @@ const doneCount = () => props.items.filter((i) => i.done).length
         </n-button>
       </div>
       <n-text v-if="doneCount() === items.length" depth="3" style="font-size: 12px">
-        已完成 {{ doneCount() }}/{{ items.length }}，可以自由探索任何功能。
+        {{ tr('已完成') }} {{ doneCount() }}/{{ items.length }}{{ tr('，可以自由探索任何功能。') }}
       </n-text>
     </div>
   </n-card>

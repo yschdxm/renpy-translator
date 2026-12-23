@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../../i18n'
 /** 历史版本列表：仅恢复到草稿，由用户明确点击保存才生效 */
 import { NAlert, NButton, NEmpty, NSpin, NTag, NText } from 'naive-ui'
 import type { PromptHistoryItem, PromptScope } from './promptUtils'
@@ -26,10 +27,10 @@ function formatExcerpt(text: string): string {
   <div class="prompt-history">
     <div class="prompt-history__bar">
       <n-button size="small" :loading="loading" @click="emit('refresh')">
-        刷新历史（{{ scope === 'project' ? '本项目' : '全局' }}）
+        {{ tr('刷新历史（') }}{{ scope === 'project' ? tr('本项目') : tr('全局') }}）
       </n-button>
       <n-text depth="3" class="rt-fs12">
-        恢复仅加载到草稿，点击「保存」后才会生效。
+        {{ tr('恢复仅加载到草稿，点击「保存」后才会生效。') }}
       </n-text>
     </div>
 
@@ -45,7 +46,7 @@ function formatExcerpt(text: string): string {
             <n-tag size="tiny" type="info">v{{ item.version }}</n-tag>
             <n-text depth="3" class="rt-fs12">{{ item.saved_at }}</n-text>
             <n-button size="tiny" :disabled="readonly" @click="emit('restore', item)">
-              恢复到草稿
+              {{ tr('恢复到草稿') }}
             </n-button>
           </div>
           <div class="prompt-history__excerpt rt-mono rt-fs12 rt-t2">
@@ -53,7 +54,7 @@ function formatExcerpt(text: string): string {
           </div>
         </div>
       </div>
-      <n-empty v-else-if="!loading && !error" size="small" description="暂无历史记录" />
+      <n-empty v-else-if="!loading && !error" size="small" :description="tr('暂无历史记录')" />
     </n-spin>
   </div>
 </template>

@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /** 模型上下文窗口与最大输出长度的 Token / K / M 无损换算与校验。
  *
  * 约定：1 K = 1,024 Tokens，1 M = 1,048,576 Tokens。
@@ -50,13 +51,13 @@ export function parseTokensInput(
   label: string,
 ): { tokens: number | null; error: string } {
   if (value === null || value === undefined || Number.isNaN(value)) {
-    return { tokens: null, error: `请填写「${label}」` }
+    return { tokens: null, error: `${tr('请填写「')}${tr(label)}」` }
   }
   if (!Number.isFinite(value)) {
-    return { tokens: null, error: `「${label}」数值无效` }
+    return { tokens: null, error: `「${tr(label)}${tr('」数值无效')}` }
   }
   if (value <= 0) {
-    return { tokens: null, error: `「${label}」必须大于 0` }
+    return { tokens: null, error: `「${tr(label)}${tr('」必须大于 0')}` }
   }
   const factor = UNIT_FACTORS[unit]
   // 使用字符串精确缩放避免浮点尾数误差（如 0.125 * 1048576）
@@ -72,23 +73,23 @@ export function parseTokensInput(
       const intVal = Number(rawStr.replace('.', ''))
       const prod = intVal * factor
       if (prod % scale !== 0) {
-        return { tokens: null, error: `「${label}」换算后不是整数 Token，请改用 Tokens 输入精确值` }
+        return { tokens: null, error: `「${tr(label)}${tr('」换算后不是整数 Token，请改用 Tokens 输入精确值')}` }
       }
       exact = prod / scale
     }
   } else {
     exact = value * factor
     if (!Number.isInteger(exact)) {
-      return { tokens: null, error: `「${label}」换算后不是整数 Token，请改用 Tokens 输入精确值` }
+      return { tokens: null, error: `「${tr(label)}${tr('」换算后不是整数 Token，请改用 Tokens 输入精确值')}` }
     }
   }
   if (!Number.isSafeInteger(exact) || exact <= 0) {
-    return { tokens: null, error: `「${label}」必须为正整数 Token` }
+    return { tokens: null, error: `「${tr(label)}${tr('」必须为正整数 Token')}` }
   }
   if (exact > MAX_TOKEN_LIMIT) {
     return {
       tokens: null,
-      error: `「${label}」超出上限（最大 ${MAX_TOKEN_LIMIT.toLocaleString()} Tokens）`,
+      error: `「${tr(label)}${tr('」超出上限（最大 ')}${MAX_TOKEN_LIMIT.toLocaleString()} Tokens）`,
     }
   }
   return { tokens: exact, error: '' }
@@ -127,34 +128,34 @@ export function validateCapacityPair(
   independentOutputLimit = false,
 ): string {
   if (maxContext === null || !Number.isInteger(maxContext) || maxContext <= 0) {
-    return '请填写有效的「上下文窗口」（正整数 Token）'
+    return tr('请填写有效的「上下文窗口」（正整数 Token）')
   }
   if (maxContext > MAX_TOKEN_LIMIT) {
-    return `「上下文窗口」超出上限（最大 ${MAX_TOKEN_LIMIT.toLocaleString()} Tokens）`
+    return `${tr('「上下文窗口」超出上限（最大 ')}${MAX_TOKEN_LIMIT.toLocaleString()} Tokens）`
   }
   if (maxTokens === null || !Number.isInteger(maxTokens) || maxTokens <= 0) {
-    return '请填写有效的「最大输出长度」（正整数 Token）'
+    return tr('请填写有效的「最大输出长度」（正整数 Token）')
   }
   if (maxTokens > MAX_TOKEN_LIMIT) {
-    return `「最大输出长度」超出上限（最大 ${MAX_TOKEN_LIMIT.toLocaleString()} Tokens）`
+    return `${tr('「最大输出长度」超出上限（最大 ')}${MAX_TOKEN_LIMIT.toLocaleString()} Tokens）`
   }
   if (independentOutputLimit) {
     if (maxContext < MIN_SHARED_REQUEST_HEADROOM) {
-      return `「上下文窗口」至少需要 ${MIN_SHARED_REQUEST_HEADROOM} Tokens 以容纳最小请求`
+      return `${tr('「上下文窗口」至少需要 ')}${MIN_SHARED_REQUEST_HEADROOM}${tr(' Tokens 以容纳最小请求')}`
     }
     return ''
   }
   if (maxTokens >= maxContext) {
-    return '「最大输出长度」必须小于「上下文窗口」'
+    return tr('「最大输出长度」必须小于「上下文窗口」')
   }
   if (maxContext - maxTokens < MIN_SHARED_REQUEST_HEADROOM) {
-    return `「上下文窗口」减去「最大输出长度」至少需保留 ${MIN_SHARED_REQUEST_HEADROOM} Tokens 以容纳最小请求`
+    return `${tr('「上下文窗口」减去「最大输出长度」至少需保留 ')}${MIN_SHARED_REQUEST_HEADROOM}${tr(' Tokens 以容纳最小请求')}`
   }
   return ''
 }
 
 export function formatTokensBrief(tokens: number | null | undefined): string {
-  if (tokens == null || tokens <= 0) return '未设置'
+  if (tokens == null || tokens <= 0) return tr('未设置')
   if (tokens % UNIT_FACTORS.M === 0) return `${tokens / UNIT_FACTORS.M}M`
   if (tokens % UNIT_FACTORS.K === 0) return `${tokens / UNIT_FACTORS.K}K`
   return `${tokens.toLocaleString()} Tokens`

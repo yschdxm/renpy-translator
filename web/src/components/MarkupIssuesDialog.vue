@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 标记违规逐条修订对话框：导出预检扫出的破坏插值/标签的译文，
  *  行内直接修改（点「保存」或按 Enter 才落库），或单条/全部 AI 重译；
  *  每次落库后单条复核，通过即从清单移除。 */
@@ -91,9 +92,9 @@ async function commitEdit(it: IssueItem) {
     await api.patch(`/api/current/texts/${it.kind}/${it.id}`,
                     { translated_text: value })
     if (await recheck(it)) {
-      toastOk(message, '已保存，校验通过')
+      toastOk(message, tr('已保存，校验通过'))
     } else {
-      message.warning('已保存，但仍未通过校验，请继续修订')
+      message.warning(tr('已保存，但仍未通过校验，请继续修订'))
     }
   } catch (e) {
     toastError(message, e)
@@ -129,8 +130,8 @@ async function translateAll() {
       if (await translateOne(snapshot[i])) fixed++
     }
     bulkProgress.value = bulkCancel
-      ? `已停止（修复 ${fixed} 条）`
-      : `完成：修复 ${fixed}/${snapshot.length} 条，剩余请手动修订`
+      ? `${tr('已停止（修复 ')}${fixed}${tr(' 条）')}`
+      : `${tr('完成：修复 ')}${fixed}/${snapshot.length}${tr(' 条，剩余请手动修订')}`
   } finally {
     bulkRunning.value = false
   }
@@ -147,28 +148,27 @@ function shortFile(f: string) {
 <template>
   <n-modal
     :show="show" preset="card" style="width: min(900px, 96vw)"
-    title="修订标记违规译文" :mask-closable="false"
+    :title="tr('修订标记违规译文')" :mask-closable="false"
     @update:show="(v: boolean) => emit('update:show', v)"
   >
     <n-space vertical size="medium">
       <n-text depth="3" style="font-size: 12px">
-        以下译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时将保留英文原文。
-        行内修改后点「保存」（或按 Enter），或让 AI 重译——通过校验的条目会自动从清单移除。
+        {{ tr('以下译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时将保留英文原文。 行内修改后点「保存」（或按 Enter），或让 AI 重译——通过校验的条目会自动从清单移除。') }}
       </n-text>
 
       <n-space align="center">
         <n-button
           size="small" type="primary" :disabled="bulkRunning || items.length === 0"
           @click="translateAll"
-        >全部 AI 重译（{{ items.length }}）</n-button>
-        <n-button v-if="bulkRunning" size="small" @click="stopBulk">停止</n-button>
+        >{{ tr('全部 AI 重译（') }}{{ items.length }}）</n-button>
+        <n-button v-if="bulkRunning" size="small" @click="stopBulk">{{ tr('停止') }}</n-button>
         <n-text v-if="bulkProgress" depth="3" style="font-size: 12px">{{ bulkProgress }}</n-text>
       </n-space>
 
       <n-spin :show="loading">
         <n-empty
           v-if="!loading && items.length === 0"
-          description="没有违规条目，可以直接导出"
+          :description="tr('没有违规条目，可以直接导出')"
         />
         <div v-else class="modal-scroll">
         <n-space vertical size="medium">
@@ -178,21 +178,21 @@ function shortFile(f: string) {
           >
             <n-space align="center" size="small" style="margin-bottom: 6px">
               <n-tag size="small" :type="it.kind === 'dialogue' ? 'info' : 'default'">
-                {{ it.kind === 'dialogue' ? '对话' : '字符串' }}
+                {{ it.kind === 'dialogue' ? tr('对话') : tr('字符串') }}
               </n-tag>
               <n-text depth="3" style="font-size: 12px">
                 {{ shortFile(it.file) }}:{{ it.line }}
               </n-text>
             </n-space>
             <div style="font-size: 13px; margin-bottom: 4px; opacity: 0.85">
-              原文：{{ it.original }}
+              {{ tr('原文：') }}{{ it.original }}
             </div>
             <div class="rt-fs12 rt-error" style="margin-bottom: 6px">
               {{ it.reasons.join('；') }}
             </div>
             <n-space align="center" size="small">
               <n-input
-                v-model:value="it.draft" size="small" placeholder="修订译文"
+                v-model:value="it.draft" size="small" :placeholder="tr('修订译文')"
                 style="min-width: 480px" :disabled="translatingIds.has(it.id)"
                 @keyup.enter="commitEdit(it)"
               />
@@ -201,13 +201,13 @@ function shortFile(f: string) {
                 :loading="savingIds.has(it.id)"
                 :disabled="!it.draft.trim() || translatingIds.has(it.id)"
                 @click="commitEdit(it)"
-              >保存</n-button>
+              >{{ tr('保存') }}</n-button>
               <n-button
                 size="small"
                 :loading="translatingIds.has(it.id)"
                 :disabled="savingIds.has(it.id)"
                 @click="translateOne(it)"
-              >AI 重译</n-button>
+              >{{ tr('AI 重译') }}</n-button>
             </n-space>
           </div>
         </n-space>

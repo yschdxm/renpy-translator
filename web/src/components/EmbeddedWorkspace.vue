@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { NButton, NCheckbox, NInput, NModal, NPagination, NSelect, NTag, useDialog, useMessage } from 'naive-ui'
 import { api, toastError } from '../api/client'
@@ -38,8 +39,8 @@ const methods: Record<string, string[]> = {
   wrap: ['源码翻译标记', '导出时在副本中包裹拼接片段，使其在拼接前翻译。'],
   fstring: ['动态文本模板', '导出时把插值文本改写为可翻译模板，保留动态参数。'],
 }
-const kinds = [{label:'全部类型',value:''},{label:'屏幕文字',value:'screen'},
-  {label:'脚本数据',value:'python'},{label:'动态模板',value:'fstring'}]
+const kinds = [{get label() { return tr('全部类型') },value:''},{get label() { return tr('屏幕文字') },value:'screen'},
+  {get label() { return tr('脚本数据') },value:'python'},{get label() { return tr('动态模板') },value:'fstring'}]
 const result = shallowRef<Page>()
 const position = ref(0)
 const search = ref('')
@@ -58,11 +59,11 @@ let timer: ReturnType<typeof setTimeout>
 let closed = false
 const allChecked = computed(() => checked.value.size > 0 && checked.value.size === total.value)
 function verdict(item: Row) {
-  if (item.status === 'marked') return '人工 · 已提取'
-  if (item.status === 'skipped') return '人工 · 已跳过'
-  if (item.status === 'selected') return '人工 · 待应用'
-  if (item.ai_keep === -1) return '未判定'
-  return (item.ai_reason.startsWith('规则: ') ? '规则' : 'AI') + (item.ai_keep ? ' · 建议提取' : ' · 建议跳过')
+  if (item.status === 'marked') return tr('人工 · 已提取')
+  if (item.status === 'skipped') return tr('人工 · 已跳过')
+  if (item.status === 'selected') return tr('人工 · 待应用')
+  if (item.ai_keep === -1) return tr('未判定')
+  return (item.ai_reason.startsWith('规则: ') ? tr('规则') : 'AI') + (item.ai_keep ? tr(' · 建议提取') : tr(' · 建议跳过'))
 }
 async function load(bucket: Tab | '' = '', page = 1, retain = false, pick: 'all' | '' = '') {
   if (closed) return
@@ -144,26 +145,26 @@ function act(action: Action, bulk: boolean | 'checked' = false) {
   }
   if (action === 'scan' || (!bulk && action !== 'apply' && action !== 'undo'
       && !(action === 'select' && row.value?.ai_danger))) return submit()
-  const warning = action === 'apply' ? '将应用全部待应用项（含其他筛选范围），其中有 ' + data.risk + ' 条风险项。将更新翻译表和字符串列表。'
-    : action === 'undo' ? '将撤销所选条目的提取或跳过决定。涉及提取时统一重建翻译表，保留已有字符串及译文。其他位置仍可能使用同一文本。'
-    : (chosen ? '仅处理已勾选的条目，包含其他页面。' : bulk ? '作用于本分类当前筛选的所有页面。' : '仅处理当前条目。') +
-      (data.tab === 'risk' || (action === 'select' && data.tab === 'drop') ? '这些文本还用于逻辑、资源或键名，请先确认用途。' : '')
-  dialog.warning({ maskClosable: false, title: labels[action] + ' · ' + n + ' 条', content: warning,
-    positiveText:'确认', negativeText:'取消', onPositiveClick: submit })
+  const warning = action === 'apply' ? tr('将应用全部待应用项（含其他筛选范围），其中有 ') + data.risk + tr(' 条风险项。将更新翻译表和字符串列表。')
+    : action === 'undo' ? tr('将撤销所选条目的提取或跳过决定。涉及提取时统一重建翻译表，保留已有字符串及译文。其他位置仍可能使用同一文本。')
+    : (chosen ? tr('仅处理已勾选的条目，包含其他页面。') : bulk ? tr('作用于本分类当前筛选的所有页面。') : tr('仅处理当前条目。')) +
+      (data.tab === 'risk' || (action === 'select' && data.tab === 'drop') ? tr('这些文本还用于逻辑、资源或键名，请先确认用途。') : '')
+  dialog.warning({ maskClosable: false, title: labels[action] + ' · ' + n + tr(' 条'), content: warning,
+    positiveText:tr('确认'), negativeText:tr('取消'), onPositiveClick: submit })
 }
 </script>
 
 <template>
-  <n-modal :show="true" preset="card" title="内嵌文本审查" :mask-closable="false"
+  <n-modal :show="true" preset="card" :title="tr('内嵌文本审查')" :mask-closable="false"
     style="width:min(1140px,96vw)" :content-style="{padding: '0'}" @update:show="v => { if (!v) emit('close') }">
     <template #header-extra>
       <div class="bar">
-        <span v-if="auto">正在本地扫描…</span>
-        <span v-else-if="isRunning">任务进行中，可在任务中心查看</span>
-        <n-button size="small" :disabled="loading" @click="load(tab, result?.page, true)">刷新</n-button>
-        <n-button size="small" :disabled="locked" @click="act('scan')">重新扫描</n-button>
+        <span v-if="auto">{{ tr('正在本地扫描…') }}</span>
+        <span v-else-if="isRunning">{{ tr('任务进行中，可在任务中心查看') }}</span>
+        <n-button size="small" :disabled="loading" @click="load(tab, result?.page, true)">{{ tr('刷新') }}</n-button>
+        <n-button size="small" :disabled="locked" @click="act('scan')">{{ tr('重新扫描') }}</n-button>
         <n-button size="small" type="primary" :disabled="locked || !result?.selected" @click="act('apply')">
-          应用提取 {{ result?.selected || 0 }} 条
+          {{ tr('应用提取') }} {{ result?.selected || 0 }} {{ tr('条') }}
         </n-button>
       </div>
     </template>
@@ -173,37 +174,37 @@ function act(action: Action, bulk: boolean | 'checked' = false) {
                 @click="load(key)">{{ title }} <span>{{ result?.counts[key] || 0 }}</span></button>
       </nav>
       <div class="bar toolbar">
-        <n-input v-model:value="search" clearable size="small" style="width:240px" placeholder="搜索文字、文件或出处" />
+        <n-input v-model:value="search" clearable size="small" style="width:240px" :placeholder="tr('搜索文字、文件或出处')" />
         <n-select v-model:value="kind" :options="kinds" size="small" style="width:128px" />
         <template v-if="row && tab !== 'done' && tab !== 'selected'">
-          <n-button v-if="tab === 'keep' && !checked.size" size="small" :disabled="locked" @click="act('select',true)">全部加入 {{ total }} 条</n-button>
-          <n-button v-if="tab === 'drop' && !checked.size" size="small" :disabled="locked" @click="act('skip',true)">全部跳过 {{ total }} 条</n-button>
-          <span v-if="checked.size">已选 {{ checked.size }}</span>
+          <n-button v-if="tab === 'keep' && !checked.size" size="small" :disabled="locked" @click="act('select',true)">{{ tr('全部加入') }} {{ total }} {{ tr('条') }}</n-button>
+          <n-button v-if="tab === 'drop' && !checked.size" size="small" :disabled="locked" @click="act('skip',true)">{{ tr('全部跳过') }} {{ total }} {{ tr('条') }}</n-button>
+          <span v-if="checked.size">{{ tr('已选') }} {{ checked.size }}</span>
         </template>
         <n-select v-if="tab==='done'" v-model:value="processed" size="small" style="width:140px"
-          :options="[{label:'全部处理方式',value:''},{label:'已提取',value:'marked'},{label:'已跳过',value:'skipped'}]" />
+          :options="[{label:tr('全部处理方式'),value:''},{label:tr('已提取'),value:'marked'},{label:tr('已跳过'),value:'skipped'}]" />
         <ReviewAI v-if="result && tab !== 'done' && tab !== 'selected'"  domain="embedded" :filters="{tab,search,kind}" :selected="[...checked]"
           :disabled="locked || !session.hasTranslator" :run-job="runJob" :finished="reviewed" />
-        <n-button v-if="row && tab === 'selected' && !checked.size" size="small" :disabled="locked" @click="act('reset',true)">移出筛选内 {{ total }} 条</n-button>
+        <n-button v-if="row && tab === 'selected' && !checked.size" size="small" :disabled="locked" @click="act('reset',true)">{{ tr('移出筛选内') }} {{ total }} {{ tr('条') }}</n-button>
       </div>
-      <div v-if="tab==='done'" class="hint">可按已提取、已跳过筛选，也可跨页勾选后一起撤销。撤销提取会保留已保存的译文。</div>
-      <div v-else class="hint">扫描只运行本地规则。加入或跳过会自动保存，关闭后可继续。点击“应用提取”才会更新翻译表。</div>
-      <div v-if="error" class="empty">读取失败，请刷新重试。</div>
+      <div v-if="tab==='done'" class="hint">{{ tr('可按已提取、已跳过筛选，也可跨页勾选后一起撤销。撤销提取会保留已保存的译文。') }}</div>
+      <div v-else class="hint">{{ tr('扫描只运行本地规则。加入或跳过会自动保存，关闭后可继续。点击“应用提取”才会更新翻译表。') }}</div>
+      <div v-if="error" class="empty">{{ tr('读取失败，请刷新重试。') }}</div>
       <div v-else-if="row && result" class="panes">
         <aside>
           <div class="bar list-head">
             <n-checkbox :checked="allChecked" :indeterminate="checked.size > 0 && !allChecked" :disabled="locked"
-              @update:checked="v => v ? load(tab,result?.page,true,'all') : checked.clear()">全选筛选结果（{{ total }} 条）</n-checkbox>
+              @update:checked="v => v ? load(tab,result?.page,true,'all') : checked.clear()">{{ tr('全选筛选结果（') }}{{ total }} {{ tr('条）') }}</n-checkbox>
           </div>
           <div ref="list"  class="queue">
             <div class="entry" :class="{current:position===i, picked:checked.has(String(item.id))}" v-for="(item,i) in result.rows" :key="item.id">
               <n-checkbox :disabled="locked" :checked="checked.has(String(item.id))"
-                :aria-label="'勾选 ' + item.text" @update:checked="v => v ? checked.add(String(item.id)) : checked.delete(String(item.id))" />
+                :aria-label="tr('勾选 ') + item.text" @update:checked="v => v ? checked.add(String(item.id)) : checked.delete(String(item.id))" />
             <button :aria-current="position === i" @click="position=i">
               <span>{{ item.file }} · {{ item.line }}</span>
               <b>{{ item.text }}</b>
               <span class="verdict"><n-tag size="small" :type="item.ai_keep===1 && item.status==='pending' ? 'success' : item.ai_keep===-1 ? 'warning' : 'default'">{{ verdict(item) }}</n-tag>
-                <n-tag v-if="tab==='risk'" size="small" type="error">存在风险</n-tag>
+                <n-tag v-if="tab==='risk'" size="small" type="error">{{ tr('存在风险') }}</n-tag>
                 <span v-else>{{ item.hint }}</span></span>
             </button>
             </div>
@@ -216,48 +217,48 @@ function act(action: Action, bulk: boolean | 'checked' = false) {
         <main>
           <div :key="row.id" class="detail">
             <div class="bar">
-              <n-tag size="small" :type="row.ai_keep === 1 ? 'success' : 'default'">{{ row.ai_keep === 1 ? '建议提取' : row.ai_keep === 0 ? '建议跳过' : '未判定' }}</n-tag>
-              <span>{{ row.file }} · 第 {{ row.line }} 行</span>
+              <n-tag size="small" :type="row.ai_keep === 1 ? 'success' : 'default'">{{ row.ai_keep === 1 ? tr('建议提取') : row.ai_keep === 0 ? tr('建议跳过') : tr('未判定') }}</n-tag>
+              <span>{{ row.file }} {{ tr('· 第') }} {{ row.line }} {{ tr('行') }}</span>
             </div>
             <h3>{{ row.text }}</h3>
-            <div v-if="row.ai_danger" class="risk">{{ tab === 'drop' ? '非显示用途' : '存在风险' }} · 同一文本可能参与条件判断、资源查找或用作键名，请核对源码后再加入。</div>
+            <div v-if="row.ai_danger" class="risk">{{ tab === 'drop' ? tr('非显示用途') : tr('存在风险') }} {{ tr('· 同一文本可能参与条件判断、资源查找或用作键名，请核对源码后再加入。') }}</div>
             <p>{{ row.ai_reason || '规则无法确定该文本是否会显示给玩家。可查看源码或使用 AI 精审。' }}</p>
-            <p v-if="row.ai_evidence">判定依据 · {{ row.ai_evidence }}</p>
-            <h4>源码上下文</h4>
+            <p v-if="row.ai_evidence">{{ tr('判定依据 ·') }} {{ row.ai_evidence }}</p>
+            <h4>{{ tr('源码上下文') }}</h4>
             <code-snippet :file="row.file" :line="row.line" :literal="row.raw" />
             <h4>{{ method[0] }}</h4>
             <p>{{ method[1] }}</p>
           </div>
           <footer class="bar">
             <template v-if="checked.size">
-              <n-button text @click="checked.clear()">清空选择</n-button>
-              <n-button v-if="tab==='done'" type="primary" :disabled="locked" @click="act('undo','checked')">撤销所选 {{ checked.size }} 条</n-button>
-              <n-button v-else-if="tab==='selected'" :disabled="locked" @click="act('reset','checked')">移出所选 {{ checked.size }} 条</n-button>
-              <n-button v-else :disabled="locked" @click="act('skip','checked')">跳过所选 {{ checked.size }}</n-button>
-              <n-button v-if="tab!=='done' && tab!=='selected'" type="primary" :disabled="locked" @click="act('select','checked')">加入待应用 {{ checked.size }}</n-button>
+              <n-button text @click="checked.clear()">{{ tr('清空选择') }}</n-button>
+              <n-button v-if="tab==='done'" type="primary" :disabled="locked" @click="act('undo','checked')">{{ tr('撤销所选') }} {{ checked.size }} {{ tr('条') }}</n-button>
+              <n-button v-else-if="tab==='selected'" :disabled="locked" @click="act('reset','checked')">{{ tr('移出所选') }} {{ checked.size }} {{ tr('条') }}</n-button>
+              <n-button v-else :disabled="locked" @click="act('skip','checked')">{{ tr('跳过所选') }} {{ checked.size }}</n-button>
+              <n-button v-if="tab!=='done' && tab!=='selected'" type="primary" :disabled="locked" @click="act('select','checked')">{{ tr('加入待应用') }} {{ checked.size }}</n-button>
             </template>
             <template v-else>
             <ReviewAI v-if="tab !== 'done' && tab !== 'selected'" domain="embedded" :one="String(row.id)"
               :filters="{}" :selected="[]" :disabled="locked || !session.hasTranslator"
               :run-job="runJob" :finished="reviewed" />
             <template v-if="tab === 'done'">
-              <n-button v-if="row.status === 'marked'" :disabled="locked" @click="act('undo')">撤销提取</n-button>
-              <n-button v-else :disabled="locked" @click="act('reset')">撤销跳过</n-button>
+              <n-button v-if="row.status === 'marked'" :disabled="locked" @click="act('undo')">{{ tr('撤销提取') }}</n-button>
+              <n-button v-else :disabled="locked" @click="act('reset')">{{ tr('撤销跳过') }}</n-button>
             </template>
-            <n-button v-else-if="tab === 'selected'" :disabled="locked" @click="act('reset')">移出待应用</n-button>
+            <n-button v-else-if="tab === 'selected'" :disabled="locked" @click="act('reset')">{{ tr('移出待应用') }}</n-button>
             <template v-else>
-              <n-button :disabled="locked" @click="act('skip')">跳过</n-button>
-              <n-button type="primary" :disabled="locked" @click="act('select')">加入待应用</n-button>
+              <n-button :disabled="locked" @click="act('skip')">{{ tr('跳过') }}</n-button>
+              <n-button type="primary" :disabled="locked" @click="act('select')">{{ tr('加入待应用') }}</n-button>
             </template>
             </template>
           </footer>
         </main>
       </div>
       <div v-else class="empty">
-        <strong>{{ loading ? '正在读取候选…' : search || kind ? '当前筛选没有匹配的文本' : '当前分类没有候选' }}</strong>
-        <n-button v-if="search || kind || (tab==='done' && processed)" @click="search = kind = processed = ''">清除筛选</n-button>
-        <n-button v-else-if="result && !Object.keys(result.counts).length" type="primary" :disabled="locked" @click="act('scan')">扫描游戏源码</n-button>
-        <n-button v-else-if="result?.selected" @click="load('selected')">查看待应用 {{ result.selected }} 条</n-button>
+        <strong>{{ loading ? tr('正在读取候选…') : search || kind ? tr('当前筛选没有匹配的文本') : tr('当前分类没有候选') }}</strong>
+        <n-button v-if="search || kind || (tab==='done' && processed)" @click="search = kind = processed = ''">{{ tr('清除筛选') }}</n-button>
+        <n-button v-else-if="result && !Object.keys(result.counts).length" type="primary" :disabled="locked" @click="act('scan')">{{ tr('扫描游戏源码') }}</n-button>
+        <n-button v-else-if="result?.selected" @click="load('selected')">{{ tr('查看待应用') }} {{ result.selected }} {{ tr('条') }}</n-button>
       </div>
     </div>
   </n-modal>

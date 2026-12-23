@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 进度条下方的一行实时 AI 活动内容（纯文本、12px、次级文字、左侧裁切保留尾部）。
  *
  * - 仅在 AI 请求活跃阶段显示；非 AI 阶段、任务结束、立即中止或无活动时不占位
@@ -52,11 +53,11 @@ const displayPrefix = computed(() => {
   if (!act || !props.active) return ''
   if (act.kind === 'waiting' || act.kind === 'heartbeat') {
     const elapsed = formatDuration(nowSec.value - (act.started_at || nowSec.value))
-    return `等待模型响应 · 已等待 ${elapsed}`
+    return `${tr('等待模型响应 · 已等待 ')}${elapsed}`
   }
   if (act.kind === 'thinking_state') {
     const elapsed = formatDuration(nowSec.value - (act.started_at || nowSec.value))
-    return `${act.label || '模型思考中'} · 已等待 ${elapsed}`
+    return `${act.label || '模型思考中'}${tr(' · 已等待 ')}${elapsed}`
   }
   return act.label || ''
 })

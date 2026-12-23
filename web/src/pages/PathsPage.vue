@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 路径配置页：Ren'Py SDK + 数据目录 */
 import { onMounted, ref } from 'vue'
@@ -50,7 +51,7 @@ async function browseDataDir() {
 
 async function migrateDataDir() {
   if (!newDataDir.value.trim() || newDataDir.value.trim() === dataDir.value) {
-    message.warning('请输入与当前不同的新目录')
+    message.warning(tr('请输入与当前不同的新目录'))
     return
   }
   migrating.value = true
@@ -62,11 +63,11 @@ async function migrateDataDir() {
     dataDir.value = result.home
     newDataDir.value = result.home
     await session.refresh()
-    toastOk(message, `数据目录已迁移（${result.moved.length} 项）`)
+    toastOk(message, `${tr('数据目录已迁移（')}${result.moved.length}${tr(' 项）')}`)
     if (result.leftover?.length) {
       message.info(
         `${result.leftover.length} 个被占用的日志文件已复制到新目录，`
-        + '程序将自动重启以完成清理，恢复后页面会自动刷新',
+        + tr('程序将自动重启以完成清理，恢复后页面会自动刷新'),
         { duration: 12000, closable: true })
     }
   } catch (e) {
@@ -82,7 +83,7 @@ async function downloadSdk(version: string) {
     async (status) => {
       if (status === 'succeeded') {
         await refresh()
-        toastOk(message, 'SDK 下载完成')
+        toastOk(message, tr('SDK 下载完成'))
       }
     })
 }
@@ -97,74 +98,99 @@ usePageScroll(refresh)
 <template>
   <page-shell>
     <template #head>
-      <page-header title="路径配置" help-section="2">
+      <page-header :title="tr('路径配置')" help-section="2">
         <template #actions>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    title="刷新" @click="refresh" />
+                    :title="tr('刷新')" @click="refresh" />
         </template>
       </page-header>
     </template>
 
-    <div class="page-narrow">
+    <div class="page-narrow page-stack">
 
-    <n-card size="small" title="Ren'Py SDK" style="margin-bottom: 16px">
-      <n-space vertical>
-        <n-text depth="3" class="rt-fs12">
-          创建、更新和导出项目时按游戏引擎版本精确匹配 SDK，缺少的精确版本会自动下载；
-          无法取得精确版本时退回同大版本最新，并在任务日志中提示。SDK 固定安装在数据目录的 tools/ 下。
+    <n-card size="small" title="Ren'Py SDK">
+      <n-space vertical :size="12">
+        <n-text depth="3" class="rt-field-hint">
+          {{ tr('创建、更新和导出项目时按游戏引擎版本精确匹配 SDK，缺少的精确版本会自动下载； 无法取得精确版本时退回同大版本最新，并在任务日志中提示。SDK 固定安装在数据目录的 tools/ 下。') }}
         </n-text>
         <template v-if="sdkList.length">
-          <n-space v-for="s in sdkList" :key="s.path" align="center">
-            <n-tag size="small" type="success"
-                   style="width: 66px; justify-content: center">{{ s.version }}</n-tag>
-            <n-text class="rt-fs13">{{ s.path }}</n-text>
-          </n-space>
+          <div v-for="s in sdkList" :key="s.path" class="path-sdk-row">
+            <n-tag size="small" type="success" class="path-sdk-tag">{{ s.version }}</n-tag>
+            <n-text class="rt-fs13 rt-path-text">{{ s.path }}</n-text>
+          </div>
         </template>
-        <n-text v-else depth="3" class="rt-fs13">未安装任何 SDK</n-text>
-        <n-space align="center">
+        <n-text v-else depth="3" class="rt-fs13">{{ tr('未安装任何 SDK') }}</n-text>
+        <n-space align="center" wrap>
           <n-button size="small" :render-icon="renderIcon(CloudDownloadOutline)"
-                    @click="downloadSdk('8.5.3')">下载 8.5.3</n-button>
+                    @click="downloadSdk('8.5.3')">{{ tr('下载 8.5.3') }}</n-button>
           <n-button size="small" :render-icon="renderIcon(CloudDownloadOutline)"
-                    @click="downloadSdk('7.4.11')">下载 7.4.11</n-button>
-          <n-text depth="3" class="rt-fs12">其他版本：</n-text>
-          <n-input v-model:value="sdkVersion" size="small" style="width: 90px"
-                   placeholder="如 8.4.1" />
+                    @click="downloadSdk('7.4.11')">{{ tr('下载 7.4.11') }}</n-button>
+          <n-text depth="3" class="rt-fs12">{{ tr('其他版本：') }}</n-text>
+          <n-input v-model:value="sdkVersion" size="small" class="path-version-input"
+                   :placeholder="tr('如 8.4.1')" />
           <n-button size="small" :disabled="!sdkVersion.trim()"
-                    @click="downloadSdk(sdkVersion.trim())">下载</n-button>
+                    @click="downloadSdk(sdkVersion.trim())">{{ tr('下载') }}</n-button>
         </n-space>
       </n-space>
     </n-card>
 
-    <n-card size="small" title="数据目录">
-      <n-space vertical>
-        <n-text depth="3" class="rt-fs12">
-          项目、配置、日志、导出等全部数据的位置。修改后会把现有数据迁移过去（迁移期间请勿操作）。
+    <n-card size="small" :title="tr('数据目录')">
+      <n-space vertical :size="12">
+        <n-text depth="3" class="rt-field-hint">
+          {{ tr('项目、配置、日志、导出等全部数据的位置。修改后会把现有数据迁移过去（迁移期间请勿操作）。') }}
         </n-text>
-        <n-text class="rt-fs13">当前：{{ dataDir }}</n-text>
-        <n-input-group style="width: 560px">
-          <n-input v-model:value="newDataDir" placeholder="新数据目录" />
+        <n-text class="rt-fs13 rt-path-text">{{ tr('当前：') }}{{ dataDir }}</n-text>
+        <n-input-group class="path-input-group">
+          <n-input v-model:value="newDataDir" :placeholder="tr('新数据目录')" class="path-dir-input" />
           <n-button v-if="guiMode" size="small"
                     :render-icon="renderIcon(FolderOpenOutline)"
-                    @click="browseDataDir">浏览</n-button>
+                    @click="browseDataDir">{{ tr('浏览') }}</n-button>
           <PersistentConfirm @positive-click="migrateDataDir">
             <template #trigger>
               <n-button size="small" type="warning" :disabled="migrating">
-                迁移并切换
+                {{ tr('迁移并切换') }}
               </n-button>
             </template>
-            将把 {{ dataDir }} 的全部数据迁移到 {{ newDataDir }}，确定？
+            <span class="rt-path-text">{{ tr('将把') }} {{ dataDir }} {{ tr('的全部数据迁移到') }} {{ newDataDir }}{{ tr('，确定？') }}</span>
           </PersistentConfirm>
         </n-input-group>
       </n-space>
     </n-card>
 
-    <n-modal :show="migrating" preset="card" title="正在迁移数据目录"
-             style="width: min(380px, 96vw)" :mask-closable="false" :closable="false">
+    <n-modal :show="migrating" preset="card" :title="tr('正在迁移数据目录')"
+             style="inline-size: min(380px, 96vw)" :mask-closable="false" :closable="false">
       <n-space align="center">
         <n-spin size="small" />
-        <n-text>正在迁移全部数据，请勿关闭应用...</n-text>
+        <n-text>{{ tr('正在迁移全部数据，请勿关闭应用...') }}</n-text>
       </n-space>
     </n-modal>
     </div>
   </page-shell>
 </template>
+
+<style scoped>
+.path-sdk-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--rt-space-2);
+  min-inline-size: 0;
+}
+.path-sdk-tag {
+  min-inline-size: 66px;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.path-version-input {
+  inline-size: 96px;
+  max-inline-size: 100%;
+}
+.path-input-group {
+  inline-size: 100%;
+  max-inline-size: 100%;
+}
+.path-dir-input {
+  min-inline-size: 0;
+  flex: 1;
+}
+</style>

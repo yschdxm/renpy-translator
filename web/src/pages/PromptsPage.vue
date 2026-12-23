@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 提示词工作台：搜索筛选 / 版本与影响范围 / 只读规则 / 协议高级编辑与校验 /
  *  变量高亮 / 差异对照 / 离线请求预览 / 历史恢复 / 单模板 JSON 导入导出 */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
-  NAlert, NButton, NCard, NDivider, NEmpty, NInput, NModal, NScrollbar,
+  NAlert, NButton, NCard, NDivider, NDropdown, NEmpty, NInput, NModal, NScrollbar,
   NSelect, NSpace, NTabPane, NTabs, NTag, NText, NTooltip, useMessage,
 } from 'naive-ui'
 import { RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
+import { uiLocale } from '../i18n'
 import { renderIcon } from '../components/icons'
 import ListSearch from '../components/ListSearch.vue'
 import PageHeader from '../components/PageHeader.vue'
@@ -17,10 +19,8 @@ import PersistentConfirm from '../components/PersistentConfirm.vue'
 import PromptDiffPanel from '../components/prompt/PromptDiffPanel.vue'
 import PromptHighlight from '../components/prompt/PromptHighlight.vue'
 import PromptHistoryPanel from '../components/prompt/PromptHistoryPanel.vue'
-import PromptImportModal from '../components/prompt/PromptImportModal.vue'
 import PromptPreviewPanel from '../components/prompt/PromptPreviewPanel.vue'
 import {
-  buildPromptExport,
   getPromptKind,
   getPromptRequired,
   getPromptVersion,
@@ -37,6 +37,7 @@ import {
   type PromptWarning,
 } from '../components/prompt/promptUtils'
 import { usePageScroll } from '../composables/usePageScroll'
+import { usePromptTransfer } from '../composables/usePromptTransfer'
 import { useSessionStore } from '../stores/session'
 
 const message = useMessage()
@@ -49,8 +50,15 @@ const loading = ref(false)
 const loadedOnce = ref(false)
 
 const previewLocale = ref<string | null>(null)
+const templateLocale = ref(uiLocale.value)
 const languageOptions = computed(() => prompts.value.filter(p => p.id.startsWith('target.'))
   .map(p => ({ label: p.name, value: p.id.slice(7) })))
+function languageName(code: string) {
+  return languageOptions.value.find(o => o.value === code)?.label ?? code
+}
+const copyOptions = computed(() => languageOptions.value
+  .filter(o => o.value !== templateLocale.value)
+  .map(o => ({ key: o.value, label: `${tr('从')}${o.label}${tr('复制')}` })))
 const selectedId = ref('')
 const scope = ref<PromptScope>('global')
 const editText = ref('')
@@ -79,19 +87,18 @@ const historyItems = ref<PromptHistoryItem[]>([])
 const historyLoading = ref(false)
 const historyError = ref('')
 
-// 单模板 JSON 导入弹窗
-const importModalShow = ref(false)
-
 // 未保存修改确认弹窗
 const unsavedModalShow = ref(false)
 const unsavedReason = ref('')
+const pendingLocale = ref('')
 let pendingAction: (() => void) | null = null
 
 // 项目切换监测
 const loadedProject = ref(session.currentProject)
 const projectStale = ref(false)
 const revision = ref<string>()
-const writing = computed(() => saving.value || resettingAll.value)
+const copying = ref(false)
+const writing = computed(() => saving.value || resettingAll.value || copying.value)
 const blocked = computed(() => projectStale.value || loading.value || writing.value)
 
 // 请求序号与 AbortController（防迟到响应覆盖当前界面）
@@ -108,6 +115,9 @@ function isAbortError(e: unknown): boolean {
 
 const selected = computed(() =>
   prompts.value.find(p => p.id === selectedId.value) || null)
+const sharedRule = computed(() => selected.value?.id.startsWith('target.'))
+const transfer = usePromptTransfer(selected, templateLocale, applyImportedDraft)
+const { show: importModalShow, fileInput, raw: importJson, error: importError } = transfer
 
 const selectedKind = computed(() =>
   selected.value ? getPromptKind(selected.value) : 'business')
@@ -129,15 +139,15 @@ const liveIssues = computed(() => {
 })
 
 const categoryOptions = computed(() => [
-  { label: '全部分类', value: '__all__' },
-  ...categories.value.map(c => ({ label: c, value: c })),
+  { get label() { return tr('全部分类') }, value: '__all__' },
+  ...categories.value.map(c => ({ label: tr(c), value: c })),
 ])
 
 const kindOptions = [
-  { label: '全部类型', value: '__all__' },
-  { label: '业务模板', value: 'business' },
-  { label: '协议模板', value: 'protocol' },
-  { label: '只读规则', value: 'protected' },
+  { get label() { return tr('全部类型') }, value: '__all__' },
+  { get label() { return tr('业务模板') }, value: 'business' },
+  { get label() { return tr('协议模板') }, value: 'protocol' },
+  { get label() { return tr('只读规则') }, value: 'protected' },
 ]
 
 // 左栏按分类分组（保留后端分类顺序，过滤后隐藏空组）
@@ -153,9 +163,9 @@ const filteredCount = computed(() =>
   grouped.value.reduce((acc, g) => acc + g.items.length, 0))
 
 const scopeOptions = computed(() => [
-  { label: '全局（所有项目）', value: 'global' },
+  { get label() { return tr('全局（所有项目）') }, value: 'global' },
   {
-    label: `本项目${session.currentProject ? `（${session.currentProject}）` : ''}`,
+    label: `${tr('本项目')}${session.currentProject ? `（${session.currentProject}）` : ''}`,
     value: 'project',
     disabled: !hasProject.value,
   },
@@ -175,13 +185,29 @@ function clearAuxState() {
   historyError.value = ''
 }
 
+// 仅在用户选择保留时暂存。共享规则不按语言拆分，也不写入浏览器存储。
+const drafts = new Map<string, { text: string; baseline: string }>()
+function draftKey() {
+  return JSON.stringify([loadedProject.value, sharedRule.value ? '*' : templateLocale.value,
+    selectedId.value, scope.value])
+}
+
+function resumeDraft() {
+  const key = draftKey()
+  const draft = drafts.get(key)
+  if (!draft) return
+  drafts.delete(key)
+  if (isProtocol.value) protocolUnlocked.value = true
+  editText.value = draft.text
+  if (baselineText.value !== draft.baseline) {
+    message.warning(tr('保存版本已变化，已保留原草稿，请先对照差异再保存。'))
+  }
+}
+
 function applySelection(p: PromptItem) {
   selectedId.value = p.id
   protocolUnlocked.value = false
-  warnings.value = []
-  editText.value = getScopeBaseline(p, scope.value)
-  clearAuxState()
-  if (activeTab.value === 'history') void loadHistory()
+  refreshEdit()
 }
 
 function refreshEdit(preserveWarnings = false) {
@@ -189,6 +215,7 @@ function refreshEdit(preserveWarnings = false) {
   if (!p) return
   editText.value = getScopeBaseline(p, scope.value)
   if (!preserveWarnings) warnings.value = []
+  resumeDraft()
   clearAuxState()
   if (activeTab.value === 'history') void loadHistory()
 }
@@ -198,12 +225,13 @@ function guardDirty(reason: string, action: () => void) {
     action()
     return
   }
-  unsavedReason.value = reason
+  unsavedReason.value = tr(reason)
   pendingAction = action
   unsavedModalShow.value = true
 }
 
 function confirmDiscard() {
+  pendingLocale.value = ''
   unsavedModalShow.value = false
   const action = pendingAction
   pendingAction = null
@@ -211,39 +239,71 @@ function confirmDiscard() {
 }
 
 function cancelDiscard() {
+  pendingLocale.value = ''
   unsavedModalShow.value = false
   pendingAction = null
 }
 
 function selectPrompt(p: PromptItem) {
-  if (writing.value || p.id === selectedId.value) return
-  guardDirty(`切换到「${p.name}」`, () => applySelection(p))
+  if (blocked.value || p.id === selectedId.value) return
+  guardDirty(`${tr('切换到「')}${p.name}」`, () => applySelection(p))
 }
 
 function onScopeChange(nextScope: PromptScope) {
-  if (writing.value || nextScope === scope.value) return
-  guardDirty(`切换到${nextScope === 'project' ? '本项目' : '全局'}作用域`, () => {
+  if (blocked.value || nextScope === scope.value) return
+  guardDirty(`${tr('切换到')}${nextScope === 'project' ? '本项目' : '全局'}${tr('作用域')}`, () => {
     scope.value = nextScope
     refreshEdit()
   })
 }
 
-async function load(opts?: { preserveWarnings?: boolean; force?: boolean }) {
+function changeLocale(locale: string) {
+  if (blocked.value || locale === templateLocale.value) return
+  if (isDirty.value) pendingLocale.value = locale
+  guardDirty(`${tr('切换到')}${languageName(locale)}${tr('模板')}`, () => { void load({ locale }) })
+}
+
+function keepAndSwitch() {
+  const locale = pendingLocale.value
+  cancelDiscard()
+  void load({ locale, keepDraft: true })
+}
+
+interface Catalog {
+  prompts: PromptItem[]
+  categories: string[]
+  has_project: boolean
+  project?: string
+  revision?: string
+  template_locale?: string
+}
+
+async function fetchCatalog(locale: string, signal?: AbortSignal) {
+  const query = locale === uiLocale.value ? '' : '?template_locale=' + encodeURIComponent(locale)
+  const data = await api.get<Catalog>('/api/prompts' + query, signal)
+  if (data.template_locale && data.template_locale !== locale) throw new Error(tr('软件语言已变化，请重新加载'))
+  return data
+}
+
+async function load(opts?: { preserveWarnings?: boolean; locale?: string; keepDraft?: boolean }) {
+  const locale = opts?.locale ?? templateLocale.value
   loadAbort?.abort()
   const controller = new AbortController()
   loadAbort = controller
   const seq = ++loadSeq
   loading.value = true
   try {
-    const data = await api.get<{
-      prompts: PromptItem[]
-      categories: string[]
-      has_project: boolean
-      project?: string
-      revision?: string
-    }>('/api/prompts', controller.signal)
+    const data = await fetchCatalog(locale, controller.signal)
     if (seq !== loadSeq) return
 
+    if (opts?.keepDraft) {
+      drafts.set(draftKey(), { text: editText.value, baseline: baselineText.value })
+    }
+    if (templateLocale.value !== locale) {
+      protocolUnlocked.value = false
+      templateLocale.value = locale
+      if (!data.categories.includes(categoryFilter.value)) categoryFilter.value = '__all__'
+    }
     prompts.value = data.prompts
     categories.value = data.categories
     hasProject.value = data.has_project
@@ -277,7 +337,7 @@ async function load(opts?: { preserveWarnings?: boolean; force?: boolean }) {
 }
 
 function requestRefresh() {
-  guardDirty('刷新列表', () => { void load({ force: true }) })
+  guardDirty('刷新列表', () => { void load() })
 }
 
 async function save() {
@@ -285,37 +345,32 @@ async function save() {
   if (!p) return
   if (blocked.value || (isProtocol.value && (!protocolUnlocked.value || liveIssues.value.length))) return
   if (isProtected.value) {
-    toastError(message, new Error('只读规则不可保存修改'))
+    toastError(message, new Error(tr('只读规则不可保存修改')))
     return
   }
   if (!editText.value.trim()) {
-    toastError(message, new Error('提示词不能为空；要恢复默认请点「恢复默认」'))
+    toastError(message, new Error(tr('提示词不能为空；要恢复默认请点「恢复默认」')))
     return
   }
   saving.value = true
+  const seq = loadSeq
   try {
-    const body: {
-      scope: PromptScope
-      text: string
-      expected: string | null
-      project?: string
-    } = {
+    const body = {
+      ...writeGuard(),
       scope: scope.value,
       text: editText.value,
       expected: getScopeExpected(p, scope.value),
-    }
-    if (scope.value === 'project' && loadedProject.value) {
-      body.project = loadedProject.value
+      ...(scope.value === 'project' && loadedProject.value ? { project: loadedProject.value } : {}),
     }
     const data = await api.put<{ ok: boolean; warnings?: PromptWarning[] }>(
       `/api/prompts/${encodeURIComponent(p.id)}`,
       body,
     )
-    if (projectStale.value || selectedId.value !== p.id) return
+    if (seq !== loadSeq || projectStale.value || selectedId.value !== p.id) return
     const nextWarnings = data.warnings || []
     warnings.value = nextWarnings
     toastOk(message, nextWarnings.length
-      ? `已保存（${nextWarnings.length} 条警告）` : '已保存')
+      ? `${tr('已保存（')}${nextWarnings.length}${tr(' 条警告）')}` : tr('已保存'))
     await load({ preserveWarnings: true })
   } catch (e) {
     toastError(message, e)
@@ -324,8 +379,8 @@ async function save() {
   }
 }
 
-function resetGuard() {
-  return revision.value ? { revision: revision.value } : {}
+function writeGuard() {
+  return { template_locale: templateLocale.value, ...(revision.value ? { revision: revision.value } : {}) }
 }
 
 async function resetOne() {
@@ -333,13 +388,15 @@ async function resetOne() {
   const p = selected.value
   if (!p) return
   if (isProtected.value) {
-    toastError(message, new Error('只读规则不可恢复默认'))
+    toastError(message, new Error(tr('只读规则不可恢复默认')))
     return
   }
   saving.value = true
+  const seq = loadSeq
   try {
-    await api.post(`/api/prompts/${encodeURIComponent(p.id)}/reset`, resetGuard())
-    toastOk(message, `${p.name} 已恢复默认`)
+    await api.post(`/api/prompts/${encodeURIComponent(p.id)}/reset`, writeGuard())
+    if (seq !== loadSeq) return
+    toastOk(message, `${p.name}${tr(' 已恢复默认')}`)
     await load()
   } catch (e) {
     toastError(message, e)
@@ -351,10 +408,12 @@ async function resetOne() {
 async function resetAll() {
   if (blocked.value) return
   resettingAll.value = true
+  const seq = loadSeq
   try {
-    await api.post('/api/prompts/reset', resetGuard())
-    toastOk(message, '全部提示词已恢复默认')
-    await load()
+    await api.post('/api/prompts/reset', writeGuard())
+    if (seq !== loadSeq) return
+    toastOk(message, `${languageName(templateLocale.value)}${tr('模板已恢复默认，保留共享语言规则')}`)
+    await load({ keepDraft: sharedRule.value && isDirty.value })
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -372,8 +431,11 @@ async function loadPreview() {
   try {
     const data = await api.post<PromptPreviewResult>(
       `/api/prompts/${encodeURIComponent(reqId)}/preview`,
-      { text: editText.value, ...(!reqId.startsWith('target.') && previewLocale.value
-        ? { target_locale: previewLocale.value } : {}) },
+      {
+        text: editText.value,
+        template_locale: templateLocale.value,
+        ...(!sharedRule.value && previewLocale.value ? { target_locale: previewLocale.value } : {}),
+      },
     )
     if (seq !== previewSeq || selectedId.value !== reqId) return
     previewResult.value = data
@@ -403,12 +465,13 @@ async function loadHistory() {
   const seq = ++historySeq
   const reqId = p.id
   const reqScope = scope.value
-  const projectParam = reqScope === 'project' ? '&project=' + encodeURIComponent(loadedProject.value) : ''
+  const params = new URLSearchParams({ scope: reqScope, template_locale: templateLocale.value })
+  if (reqScope === 'project') params.set('project', loadedProject.value)
   historyLoading.value = true
   historyError.value = ''
   try {
     const data = await api.get<{ history: PromptHistoryItem[] }>(
-      `/api/prompts/${encodeURIComponent(reqId)}/history?scope=${encodeURIComponent(reqScope)}${projectParam}`,
+      `/api/prompts/${encodeURIComponent(reqId)}/history?${params}`,
       controller.signal,
     )
     if (seq !== historySeq || selectedId.value !== reqId || scope.value !== reqScope) return
@@ -427,24 +490,38 @@ function restoreFromHistory(item: PromptHistoryItem) {
   guardDirty('恢复历史版本', () => {
     if (isProtocol.value) protocolUnlocked.value = true
     editText.value = item.text
-    toastOk(message, '已加载历史版本，点击「保存」后生效')
+    toastOk(message, tr('已加载历史版本，请检查后保存'))
   })
 }
 
 function exportJson() {
   const p = selected.value
   if (!p) return
-  const payload = buildPromptExport(p, editText.value, scope.value)
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${p.id.replace(/[^a-zA-Z0-9_-]/g, '_')}-v${payload.version}.json`
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  URL.revokeObjectURL(url)
-  toastOk(message, `已导出 ${p.name}（v${payload.version}）`)
+  transfer.download(p, editText.value, scope.value)
+  toastOk(message, `${tr('已导出 ')}${p.name}（${templateLocale.value} · v${getPromptVersion(p)}）`)
+}
+
+async function copyDraft(locale: string) {
+  const target = selected.value
+  if (!target || blocked.value || isProtected.value || sharedRule.value) return
+  copying.value = true
+  const seq = loadSeq
+  try {
+    const data = await fetchCatalog(locale)
+    if (seq !== loadSeq || projectStale.value) return
+    if (data.project !== undefined && data.project !== loadedProject.value) throw new Error(tr('项目已切换，请刷新'))
+    const source = data.prompts.find(p => p.id === target.id)
+    if (!source || getPromptVersion(source) !== getPromptVersion(target)) throw new Error(tr('模板版本不匹配'))
+    guardDirty(`${tr('从')}${languageName(locale)}${tr('复制')}`, () => {
+      if (isProtocol.value) protocolUnlocked.value = true
+      editText.value = getScopeBaseline(source, scope.value)
+      toastOk(message, tr('已复制为草稿，请检查后保存'))
+    })
+  } catch (e) {
+    if (seq === loadSeq) toastError(message, e)
+  } finally {
+    copying.value = false
+  }
 }
 
 function applyImportedDraft(text: string) {
@@ -453,7 +530,7 @@ function applyImportedDraft(text: string) {
   guardDirty('导入模板', () => {
     if (isProtocol.value) protocolUnlocked.value = true
     editText.value = text
-    toastOk(message, '已导入到草稿，点击「保存」后生效')
+    toastOk(message, tr('已导入到草稿，请检查后保存'))
   })
 }
 
@@ -499,24 +576,34 @@ watch([editText, previewLocale], () => {
 }, { flush: 'sync' })
 
 watch(() => session.currentProject, (next, prev) => {
-  if (next === prev || !loadedOnce.value) return
+  if (next === prev) return
+  loadSeq++
+  loadAbort?.abort()
+  loading.value = false
   cancelDiscard()
   importModalShow.value = false
   clearAuxState()
+  projectStale.value = loadedProject.value !== next
   if (isDirty.value) {
-    projectStale.value = true
     return
   }
-  void load({ force: true })
+  void load()
+})
+
+watch(uiLocale, (locale, previous) => {
+  if (templateLocale.value === previous && !isDirty.value && !writing.value && !importModalShow.value) {
+    void load({ locale })
+  }
 })
 
 onMounted(() => { void load() })
 onBeforeUnmount(() => {
+  loadSeq++
   loadAbort?.abort()
   historyAbort?.abort()
 })
 usePageScroll(() => {
-  if (!isDirty.value) void load()
+  if (!isDirty.value && !writing.value && !loading.value && !importModalShow.value) void load()
 })
 </script>
 
@@ -525,21 +612,26 @@ usePageScroll(() => {
     <template #head>
       <page-toolbar>
         <template #title>
-          <page-header title="提示词设置" help-section="13" />
+          <page-header :title="tr('提示词设置')" help-section="13" />
         </template>
         <template #actions>
-          <PersistentConfirm @positive-click="resetAll">
+          <n-text v-if="languageOptions.length" class="rt-fs13">{{ tr('编辑模板语言') }}</n-text>
+          <n-select v-if="languageOptions.length" :value="templateLocale" :options="languageOptions"
+                    size="small" filterable :aria-label="tr('编辑模板语言')" style="inline-size: min(100%, 220px)"
+                    :disabled="blocked" @update:value="changeLocale" />
+          <PersistentConfirm :key="`all-${templateLocale}-${revision}`" @positive-click="resetAll">
             <template #trigger>
               <n-button size="small" type="error" quaternary
-                        :disabled="blocked" :loading="resettingAll">全部恢复默认</n-button>
+                        :disabled="blocked" :loading="resettingAll">{{ tr('全部恢复默认') }}</n-button>
             </template>
-            将清除全部自定义提示词（全局 + 项目覆盖），回到内置默认。确定？
+            {{ tr('仅清除「') }}{{ languageName(templateLocale) }}{{ tr('」的全局和当前项目覆盖，保留共享语言规则及其他语言模板。') }}
+            <template v-if="isDirty && !sharedRule">{{ tr('当前草稿也将丢弃。') }}</template>{{ tr('确定？') }}
           </PersistentConfirm>
-          <n-button size="small" quaternary :disabled="writing" :render-icon="renderIcon(RefreshOutline)"
-                    title="刷新" aria-label="刷新提示词列表" @click="requestRefresh" />
+          <n-button size="small" quaternary :disabled="writing || loading" :render-icon="renderIcon(RefreshOutline)"
+                    :title="tr('刷新')" :aria-label="tr('刷新提示词列表')" @click="requestRefresh" />
         </template>
         <template #meta>
-          保存后从下次请求起生效。协议模板需解锁高级编辑。
+          {{ tr('当前生效语言跟随软件语言（') }}{{ languageName(uiLocale) }}）
         </template>
       </page-toolbar>
     </template>
@@ -548,19 +640,19 @@ usePageScroll(() => {
       <!-- 左栏：搜索筛选 + 分类清单 -->
       <n-card size="small" class="prompts-sidebar">
         <div class="prompts-filters">
-          <list-search v-model:value="searchQuery" placeholder="搜索名称 / 分类 / 场景" />
+          <list-search v-model:value="searchQuery" :placeholder="tr('搜索名称 / 分类 / 场景')" />
           <div class="prompts-filters__row">
             <n-select v-model:value="categoryFilter" :options="categoryOptions"
-                      size="small" aria-label="按分类筛选" />
+                      size="small" :aria-label="tr('按分类筛选')" />
             <n-select v-model:value="kindFilter" :options="kindOptions"
-                      size="small" aria-label="按模板类型筛选" />
+                      size="small" :aria-label="tr('按模板类型筛选')" />
           </div>
-          <n-text depth="3" class="rt-fs12">共 {{ filteredCount }} / {{ prompts.length }} 项</n-text>
+          <n-text depth="3" class="rt-fs12">{{ tr('共') }} {{ filteredCount }} / {{ prompts.length }} {{ tr('项') }}</n-text>
         </div>
 
         <n-scrollbar style="max-height: min(66vh, calc(100vh - 300px))">
           <div v-for="g in grouped" :key="g.category" class="prompts-group">
-            <n-text depth="3" class="prompts-group__title rt-fs12">{{ g.category }}</n-text>
+            <n-text depth="3" class="prompts-group__title rt-fs12">{{ tr(g.category) }}</n-text>
             <div v-for="p in g.items" :key="p.id"
                  role="button" tabindex="0" :aria-pressed="p.id === selectedId" :title="p.name"
                  class="prompts-item"
@@ -582,13 +674,13 @@ usePageScroll(() => {
                   {{ promptSourceMeta(p.source).text }}
                 </n-tag>
                 <n-tag v-if="p.id === selectedId && isDirty" size="tiny" type="warning">
-                  未保存
+                  {{ tr('未保存') }}
                 </n-tag>
               </div>
             </div>
           </div>
           <n-empty v-if="loadedOnce && !grouped.length" size="small"
-                   description="无匹配的提示词模板" />
+                   :description="tr('无匹配的提示词模板')" />
         </n-scrollbar>
       </n-card>
 
@@ -606,41 +698,47 @@ usePageScroll(() => {
                 <n-tag size="small" :type="promptSourceMeta(selected.source).type">
                   {{ promptSourceMeta(selected.source).text }}
                 </n-tag>
-                <n-tag v-if="isDirty" size="small" type="warning">未保存</n-tag>
+                <n-tag v-if="isDirty" size="small" type="warning">{{ tr('未保存') }}</n-tag>
               </n-space>
               <n-text depth="3" class="rt-fs12 prompts-head__desc">
                 {{ selected.description }}
-                <template v-if="selected.impact && selected.impact !== selected.description && selected.impact !== selected.cache_note"> · 影响范围：{{ selected.impact }}</template>
+                <template v-if="selected.impact && selected.impact !== selected.description && selected.impact !== selected.cache_note"> {{ tr('· 影响范围：') }}{{ selected.impact }}</template>
               </n-text>
             </div>
             <n-select v-if="languageOptions.length && selected.placeholders.some(t => t.token === 'target_language')"
                       v-model:value="previewLocale" :options="languageOptions" size="small" clearable filterable
-                      placeholder="预览语言（默认）" aria-label="仅切换预览语言" style="width: 176px" />
-            <n-select :value="scope" :options="scopeOptions" size="small"
-                      aria-label="选择编辑作用域" class="prompts-scope"
+                      :placeholder="tr('预览语言（默认）')" :aria-label="tr('仅切换预览语言')" style="inline-size: min(100%, 220px)" />
+            <n-select :value="scope" :options="scopeOptions" :disabled="blocked" size="small"
+                      :aria-label="tr('选择编辑作用域')" class="prompts-scope"
                       @update:value="onScopeChange" />
           </div>
 
+          <n-alert v-if="sharedRule" type="info" class="prompts-alert">
+            {{ tr('这条目标语言规则及其历史由所有模板语言共享。仅翻译到该目标语言时使用。') }}
+          </n-alert>
+          <n-alert v-else-if="templateLocale !== uiLocale && !isProtected" type="warning" class="prompts-alert">
+            {{ tr('当前编辑「') }}{{ languageName(templateLocale) }}{{ tr('」，保存后仅当软件语言切换为该语言时生效。') }}
+          </n-alert>
           <n-alert v-if="projectStale" type="warning" class="prompts-alert">
             <div class="prompts-alert__row">
               <span class="rt-fs12">
-                项目已切换为「{{ session.currentProject || '未打开' }}」，当前草稿仍基于旧项目。
+                {{ tr('项目已切换为「') }}{{ session.currentProject || '未打开' }}{{ tr('」，当前草稿仍基于旧项目。') }}
               </span>
-              <n-button size="tiny" @click="requestRefresh">重新加载当前项目</n-button>
+              <n-button size="tiny" @click="requestRefresh">{{ tr('重新加载当前项目') }}</n-button>
             </div>
           </n-alert>
 
           <n-alert v-if="isProtected" type="info" class="prompts-alert">
-            该条目属于只读规则，仅供查看、对比与离线预览，不可保存或恢复默认。
+            {{ tr('该条目属于只读规则，仅供查看、对比与离线预览，不可保存或恢复默认。') }}
           </n-alert>
 
           <n-alert v-else-if="isProtocol" type="warning" class="prompts-alert">
             <div class="prompts-alert__row">
               <span class="rt-fs12">
-                修改协议可能影响解析和缓存。保存前请保留必填变量和固定标记。
+                {{ tr('修改协议可能影响解析和缓存。保存前请保留必填变量和固定标记。') }}
               </span>
               <n-button size="tiny" @click="protocolUnlocked = !protocolUnlocked">
-                {{ protocolUnlocked ? '锁定编辑' : '解锁高级编辑' }}
+                {{ protocolUnlocked ? tr('锁定编辑') : tr('解锁高级编辑') }}
               </n-button>
             </div>
           </n-alert>
@@ -648,7 +746,7 @@ usePageScroll(() => {
           <div ref="editorBox" class="prompts-editor">
             <n-input v-model:value="editText" type="textarea" :rows="12"
                      :readonly="isEditorReadonly"
-                     :input-props="{ 'aria-label': '提示词正文编辑区' }"
+                     :input-props="{ 'aria-label': tr('提示词正文编辑区') }"
                      class="rt-mono" />
           </div>
 
@@ -656,28 +754,34 @@ usePageScroll(() => {
             <n-button size="small" type="primary" :loading="saving"
                       :disabled="isEditorReadonly || (isProtocol && !!liveIssues.length)"
                       @click="save">
-              保存{{ scope === 'project' ? '（本项目）' : '（全局）' }}
+              {{ tr('保存') }}{{ scope === 'project' ? tr('（本项目）') : tr('（全局）') }}
             </n-button>
-            <PersistentConfirm @positive-click="resetOne">
+            <PersistentConfirm :key="`${selected.id}-${templateLocale}-${revision}`" @positive-click="resetOne">
               <template #trigger>
-                <n-button size="small" :disabled="isProtected || blocked">恢复默认</n-button>
+                <n-button size="small" :disabled="isProtected || blocked">{{ tr('恢复默认') }}</n-button>
               </template>
-              清除该条的全局与项目覆盖，回到内置默认。确定？
+              {{ tr('清除') }}{{ sharedRule ? tr('所有模板语言共享的这条规则') : languageName(templateLocale) + tr('此模板') }}{{ tr('的全局与项目覆盖。') }}
+              <template v-if="isDirty">{{ tr('当前草稿也将丢弃。') }}</template>{{ tr('确定？') }}
             </PersistentConfirm>
-            <n-button size="small" quaternary :disabled="!isDirty || writing" @click="refreshEdit()">
-              撤销修改
+            <n-button size="small" quaternary :disabled="!isDirty || blocked" @click="refreshEdit()">
+              {{ tr('撤销修改') }}
             </n-button>
             <n-divider vertical />
-            <n-button size="small" quaternary :disabled="projectStale" @click="openPreview">预览请求</n-button>
-            <n-button size="small" quaternary @click="exportJson">导出 JSON</n-button>
+            <n-button size="small" quaternary :disabled="projectStale" @click="openPreview">{{ tr('预览请求') }}</n-button>
+            <n-dropdown v-if="!sharedRule && !isProtected && copyOptions.length" trigger="click"
+                        :disabled="blocked" :options="copyOptions" scrollable @select="copyDraft">
+              <n-button size="small" quaternary :disabled="blocked" :loading="copying"
+                        :title="tr('从其他语言复制同一作用域的模板')">{{ tr('复制为草稿') }}</n-button>
+            </n-dropdown>
+            <n-button size="small" quaternary @click="exportJson">{{ tr('导出 JSON') }}</n-button>
             <n-button size="small" quaternary :disabled="isProtected || blocked"
                       @click="importModalShow = true">
-              导入 JSON
+              {{ tr('导入 JSON') }}
             </n-button>
           </n-space>
 
           <!-- 保存警告（不阻断） -->
-          <n-alert v-if="warnings.length" type="warning" title="保存警告"
+          <n-alert v-if="warnings.length" type="warning" :title="tr('保存警告')"
                    class="prompts-alert">
             <div v-for="(w, i) in warnings" :key="i" class="rt-fs12">
               · {{ w.message }}
@@ -685,7 +789,7 @@ usePageScroll(() => {
           </n-alert>
 
           <!-- 实时校验提示 -->
-          <n-alert v-if="liveIssues.length" type="warning" title="草稿校验提示"
+          <n-alert v-if="liveIssues.length" type="warning" :title="tr('草稿校验提示')"
                    class="prompts-alert">
             <div v-for="(issue, i) in liveIssues" :key="i" class="rt-fs12">
               · {{ issue.message }}
@@ -695,7 +799,7 @@ usePageScroll(() => {
           <!-- 占位符 / 固定标记 / 缓存说明 -->
           <div class="prompts-meta">
             <n-text depth="3" class="rt-fs12 prompts-meta__label">
-              占位符（点击插入到光标处）
+              {{ tr('占位符（点击插入到光标处）') }}
             </n-text>
             <div class="prompts-meta__row">
               <n-space v-if="selected.placeholders.length" size="small" wrap>
@@ -706,7 +810,7 @@ usePageScroll(() => {
                       [[{{ ph.token }}]]
                     </n-button>
                   </template>
-                  纯注入：{{ ph.desc }}——值为空就填空，周围文字照常发
+                  {{ tr('纯注入：') }}{{ ph.desc }}{{ tr('——值为空就填空，周围文字照常发') }}
                 </n-tooltip>
                 <n-divider vertical />
                 <n-tooltip v-for="ph in selected.placeholders" :key="'o' + ph.token" trigger="hover">
@@ -716,24 +820,24 @@ usePageScroll(() => {
                       [[?{{ ph.token }}]]
                     </n-button>
                   </template>
-                  可选段落：{{ ph.desc }}——值为空时整个自然段连同一个空行消失
+                  {{ tr('可选段落：') }}{{ ph.desc }}{{ tr('——值为空时整个自然段连同一个空行消失') }}
                 </n-tooltip>
                 <n-divider vertical />
                 <n-tooltip trigger="hover">
                   <template #trigger>
                     <n-button size="tiny" quaternary :disabled="isEditorReadonly"
                               @click="insertComment">
-                      # 注释
+                      {{ tr('# 注释') }}
                     </n-button>
                   </template>
-                  插入注释行：发送给 AI 前自动剔除（## 开头为正文小标题）
+                  {{ tr('插入注释行：发送给 AI 前自动剔除（## 开头为正文小标题）') }}
                 </n-tooltip>
               </n-space>
-              <n-text v-else depth="3" class="rt-fs12">（无占位符）</n-text>
+              <n-text v-else depth="3" class="rt-fs12">{{ tr('（无占位符）') }}</n-text>
             </div>
 
             <div v-if="selected.contract_anchors.length" class="prompts-meta__block">
-              <n-text depth="3" class="rt-fs12 prompts-meta__label">固定标记</n-text>
+              <n-text depth="3" class="rt-fs12 prompts-meta__label">{{ tr('固定标记') }}</n-text>
               <n-space size="small" wrap>
                 <n-tag v-for="a in selected.contract_anchors" :key="a"
                        size="small" type="warning">{{ a }}</n-tag>
@@ -741,7 +845,7 @@ usePageScroll(() => {
             </div>
 
             <div v-if="selected.cache_note" class="prompts-meta__block">
-              <n-text depth="3" class="rt-fs12 prompts-meta__label">缓存说明</n-text>
+              <n-text depth="3" class="rt-fs12 prompts-meta__label">{{ tr('缓存说明') }}</n-text>
               <n-text depth="3" class="rt-fs12">{{ selected.cache_note }}</n-text>
             </div>
           </div>
@@ -749,22 +853,22 @@ usePageScroll(() => {
           <!-- 辅助工作台面板 -->
           <n-tabs :value="activeTab" type="line" size="small" class="prompts-tabs"
                   @update:value="onTabChange">
-            <n-tab-pane name="highlight" tab="变量高亮">
+            <n-tab-pane name="highlight" :tab="tr('变量高亮')">
               <prompt-highlight :text="editText"
                                 :placeholders="selected.placeholders"
                                 :required="getPromptRequired(selected)"
                                 :contract-anchors="selected.contract_anchors" />
             </n-tab-pane>
-            <n-tab-pane name="diff" tab="差异对照">
-              <prompt-diff-panel :prompt="selected" :draft="editText" />
+            <n-tab-pane name="diff" :tab="tr('差异对照')">
+              <prompt-diff-panel :key="templateLocale" :prompt="selected" :draft="editText" />
             </n-tab-pane>
-            <n-tab-pane name="preview" tab="请求预览">
+            <n-tab-pane name="preview" :tab="tr('请求预览')">
               <prompt-preview-panel :result="previewResult"
                                     :loading="previewLoading"
                                     :error="previewError"
                                     @refresh="loadPreview" />
             </n-tab-pane>
-            <n-tab-pane name="history" tab="历史记录">
+            <n-tab-pane name="history" :tab="tr('历史记录')">
               <prompt-history-panel :scope="scope"
                                     :items="historyItems"
                                     :loading="historyLoading"
@@ -775,22 +879,46 @@ usePageScroll(() => {
             </n-tab-pane>
           </n-tabs>
         </n-card>
-        <n-empty v-else :description="loadedOnce ? '暂无可用提示词' : '加载中...'" />
+        <n-empty v-else :description="loadedOnce ? tr('暂无可用提示词') : tr('加载中...')" />
       </div>
     </div>
 
-    <prompt-import-modal v-model:show="importModalShow" :prompt="selected"
-                         @apply="applyImportedDraft" />
+    <n-modal v-model:show="importModalShow" preset="card" :mask-closable="false"
+             :title="tr('导入单模板 JSON')" style="width: min(560px, 96vw)">
+      <n-space v-if="selected" vertical>
+        <n-text depth="3" class="rt-fs12">
+          {{ selected.name }}（{{ selected.id }} · v{{ getPromptVersion(selected) }} ·
+          {{ sharedRule ? tr('共享语言规则') : templateLocale }}{{ tr('）。旧版无语言文件按简中处理，导入后请检查草稿再保存。') }}
+        </n-text>
+        <input ref="fileInput" type="file" accept=".json,application/json" hidden
+               :aria-label="tr('选择模板 JSON 文件')" @change="transfer.readFile" />
+        <n-button size="small" @click="fileInput?.click()">{{ tr('选择 JSON 文件') }}</n-button>
+        <n-input :value="importJson" type="textarea" :rows="10" class="rt-mono"
+                 :input-props="{ 'aria-label': tr('模板 JSON 内容') }"
+                 :placeholder="tr('粘贴包含 id、version、template_locale 和 text 的 JSON')"
+                 @update:value="transfer.update" />
+        <n-alert v-if="importError" type="error">{{ importError }}</n-alert>
+        <n-space justify="end">
+          <n-button size="small" @click="importModalShow = false">{{ tr('取消') }}</n-button>
+          <n-button size="small" type="primary" :disabled="!importJson.trim() || blocked" @click="transfer.submit">
+            {{ tr('加载到草稿') }}
+          </n-button>
+        </n-space>
+      </n-space>
+    </n-modal>
 
     <n-modal :show="unsavedModalShow" preset="card" :mask-closable="false"
-             title="存在未保存修改" style="width: min(440px, 96vw)"
+             :title="tr('存在未保存修改')" style="width: min(440px, 96vw)"
              @update:show="v => { if (!v) cancelDiscard() }">
       <n-text class="rt-fs13">
-        当前草稿有未保存的修改。继续「{{ unsavedReason }}」将丢弃这些改动，确定吗？
+        {{ tr('当前草稿有未保存的修改。') }}
+        <template v-if="pendingLocale">「{{ unsavedReason }}{{ tr('」前可在本页保留草稿，关闭页面后清除。') }}</template>
+        <template v-else>{{ tr('继续「') }}{{ unsavedReason }}{{ tr('」将丢弃这些改动，确定吗？') }}</template>
       </n-text>
-      <n-space justify="end" style="margin-top: var(--rt-space-4)">
-        <n-button size="small" @click="cancelDiscard">继续编辑</n-button>
-        <n-button size="small" type="warning" @click="confirmDiscard">放弃修改并继续</n-button>
+      <n-space justify="end" style="margin-block-start: var(--rt-space-4)">
+        <n-button size="small" @click="cancelDiscard">{{ tr('继续编辑') }}</n-button>
+        <n-button v-if="pendingLocale" size="small" type="primary" @click="keepAndSwitch">{{ tr('保留草稿并切换') }}</n-button>
+        <n-button size="small" type="warning" @click="confirmDiscard">{{ tr('放弃修改并继续') }}</n-button>
       </n-space>
     </n-modal>
   </page-shell>
@@ -803,7 +931,8 @@ usePageScroll(() => {
   align-items: flex-start;
 }
 .prompts-sidebar {
-  width: 268px;
+  inline-size: clamp(236px, 25vw, 316px);
+  min-inline-size: 0;
   position: sticky;
   top: 0;
   flex-shrink: 0;
@@ -812,20 +941,20 @@ usePageScroll(() => {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-bottom: var(--rt-space-2);
+  margin-block-end: var(--rt-space-2);
 }
 .prompts-filters__row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
 }
-.prompts-group { margin-bottom: var(--rt-space-2); }
-.prompts-group__title { font-weight: 600; display: block; margin-bottom: 2px; }
+.prompts-group { margin-block-end: var(--rt-space-2); }
+.prompts-group__title { font-weight: 600; display: block; margin-block-end: 2px; }
 .prompts-item {
   padding: 5px 8px;
   border-radius: var(--rt-radius-sm);
   cursor: pointer;
-  margin-top: 2px;
+  margin-block-start: 2px;
   border: 1px solid transparent;
 }
 .prompts-item:focus-visible { outline: 2px solid var(--rt-focus); }
@@ -850,7 +979,7 @@ usePageScroll(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-top: 2px;
+  margin-block-start: 2px;
 }
 .prompts-main { flex: 1; min-width: 0; }
 .prompts-head {
@@ -861,9 +990,9 @@ usePageScroll(() => {
   gap: var(--rt-space-2);
 }
 .prompts-head__info { min-width: 0; flex: 1; }
-.prompts-head__desc { display: block; margin-top: 4px; }
+.prompts-head__desc { display: block; margin-block-start: 4px; }
 .prompts-scope { width: 220px; flex-shrink: 0; }
-.prompts-alert { margin-top: var(--rt-space-2); }
+.prompts-alert { margin-block-start: var(--rt-space-2); }
 .prompts-alert__row {
   display: flex;
   flex-wrap: wrap;
@@ -871,17 +1000,17 @@ usePageScroll(() => {
   justify-content: space-between;
   gap: var(--rt-space-2);
 }
-.prompts-editor { margin-top: var(--rt-space-2); }
-.prompts-actions { margin-top: var(--rt-space-2); }
-.prompts-meta { margin-top: var(--rt-space-3); }
-.prompts-meta__label { font-weight: 600; margin-right: 6px; }
-.prompts-meta__row { margin-top: 4px; }
-.prompts-meta__block { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.prompts-tabs { margin-top: var(--rt-space-3); }
+.prompts-editor { margin-block-start: var(--rt-space-2); }
+.prompts-actions { margin-block-start: var(--rt-space-2); }
+.prompts-meta { margin-block-start: var(--rt-space-3); }
+.prompts-meta__label { font-weight: 600; margin-inline-end: 6px; }
+.prompts-meta__row { margin-block-start: 4px; }
+.prompts-meta__block { margin-block-start: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.prompts-tabs { margin-block-start: var(--rt-space-3); }
 
 @media (max-width: 900px) {
   .prompts-layout { flex-direction: column; }
-  .prompts-sidebar { width: 100%; position: static; }
+  .prompts-sidebar { inline-size: 100%; position: static; max-height: 40vh; overflow-y: auto; }
   .prompts-main { width: 100%; }
   .prompts-scope { width: 100%; }
 }

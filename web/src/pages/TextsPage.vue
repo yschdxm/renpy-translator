@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 文本翻译页（UI 字符串 / 对话共用，contentType 区分） */
 import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
@@ -66,7 +67,7 @@ const failedDialogVisible = ref(false)
 const crossImportVisible = ref(false)
 
 const isDialogue = computed(() => props.contentType === 'dialogue')
-const title = computed(() => (isDialogue.value ? '对话翻译' : '字符串翻译'))
+const title = computed(() => (isDialogue.value ? tr('对话翻译') : tr('字符串翻译')))
 let loadVersion = 0
 onUnmounted(() => {
   loadVersion++
@@ -121,7 +122,7 @@ async function loadCharacters() {
   const data = await api.get<{ characters: string[]; variable_map: Record<string, string> }>(
     `/api/current/texts/${props.contentType}/characters`)
   characters.value = [
-    { label: '全部角色', value: '' },
+    { get label() { return tr('全部角色') }, value: '' },
     ...data.characters.map((v) => ({
       label: data.variable_map[v] ? `${data.variable_map[v]} (${v})` : v,
       value: v,
@@ -146,7 +147,7 @@ async function saveEdit() {
     })
     editRow.value.translated_text = editingText.value
     editRow.value = null
-    toastOk(message, '译文已保存')
+    toastOk(message, tr('译文已保存'))
     await load()
   } catch (e) {
     toastError(message, e)
@@ -168,7 +169,7 @@ async function clearText(row: Row) {
       translated_text: '',
     })
     row.translated_text = ''
-    toastOk(message, '译文已清空')
+    toastOk(message, tr('译文已清空'))
     await load()
   } catch (e) {
     toastError(message, e)
@@ -226,7 +227,7 @@ async function clearSelected() {
     const data = await api.post<{ cleared: number }>(
       `/api/current/texts/${props.contentType}/clear`,
       { ids: selectedIds.value })
-    toastOk(message, `已清空 ${data.cleared} 条译文`)
+    toastOk(message, `${tr('已清空 ')}${data.cleared}${tr(' 条译文')}`)
     if (current()) resetSelection()
     await load()
   } catch (e) {
@@ -264,8 +265,8 @@ const contextLines = ref(3)
 const tuneOpen = ref(false)
 const savingOptions = ref(false)
 
-const contextLinesLabel = computed(() => isDialogue.value ? '参考台词数' : '参考文本数')
-const batchLinesLabel = computed(() => isDialogue.value ? '每批句数' : '每批条数')
+const contextLinesLabel = computed(() => isDialogue.value ? tr('参考台词数') : tr('参考文本数'))
+const batchLinesLabel = computed(() => isDialogue.value ? tr('每批句数') : tr('每批条数'))
 
 const presetLabels: Record<string, string> = {
   deep: '深度', light: '轻量', bulk: '纯批量', custom: '自定义',
@@ -277,16 +278,16 @@ const presetHints: Record<string, string> = {
   custom: '自定义：手动微调了开关',
 }
 const presetOptions = computed(() => [
-  { label: '深度', value: 'deep' },
-  { label: '轻量', value: 'light' },
-  { label: '纯批量', value: 'bulk' },
+  { get label() { return tr('深度') }, value: 'deep' },
+  { get label() { return tr('轻量') }, value: 'light' },
+  { get label() { return tr('纯批量') }, value: 'bulk' },
   ...(translatePreset.value === 'custom'
-    ? [{ label: '自定义', value: 'custom' }] : []),
+    ? [{ get label() { return tr('自定义') }, value: 'custom' }] : []),
 ])
 const profileOptions = [
-  { label: '全量', value: 'full' },
-  { label: '仅翻译建议', value: 'advice_only' },
-  { label: '关闭', value: 'off' },
+  { get label() { return tr('全量') }, value: 'full' },
+  { get label() { return tr('仅翻译建议') }, value: 'advice_only' },
+  { get label() { return tr('关闭') }, value: 'off' },
 ]
 
 async function loadTranslateOptions() {
@@ -312,7 +313,7 @@ async function applyPreset(v: string) {
     if (typeof data.context_lines === 'number') {
       contextLines.value = data.context_lines
     }
-    toastOk(message, `翻译模式：${presetLabels[v] || v}`)
+    toastOk(message, `${tr('翻译模式：')}${presetLabels[v] || v}`)
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -385,7 +386,7 @@ async function replaceTexts(apply = false) {
     const data = await api.post<ReplacementPreview>(
       `/api/current/texts/${props.contentType}/replace`, request)
     if (apply) {
-      toastOk(message, `已替换 ${data.count} 条译文中的 ${data.occurrences} 处文字`)
+      toastOk(message, `${tr('已替换 ')}${data.count}${tr(' 条译文中的 ')}${data.occurrences}${tr(' 处文字')}`)
       replacePreview.value = null
       await load()
     } else {
@@ -498,10 +499,10 @@ const roleOptions = computed(() =>
   characters.value.filter((c) => c.value))
 
 const translateMenuOptions = computed(() => [
-  { key: 'all', label: '翻译全部未翻译' },
-  { key: 'filtered', label: `翻译当前筛选（共 ${total.value} 条）`, disabled: total.value === 0 },
-  ...(isDialogue.value ? [{ key: 'role', label: '翻译指定角色…' }] : []),
-  { key: 'page', label: `翻译本页（${rows.value.length} 条）` },
+  { key: 'all', get label() { return tr('翻译全部未翻译') } },
+  { key: 'filtered', label: `${tr('翻译当前筛选（共 ')}${total.value}${tr(' 条）')}`, disabled: total.value === 0 },
+  ...(isDialogue.value ? [{ key: 'role', get label() { return tr('翻译指定角色…') } }] : []),
+  { key: 'page', label: `${tr('翻译本页（')}${rows.value.length}${tr(' 条）')}` },
 ])
 
 // ---- 导出/导入/更多（L2/L3 收纳） ----
@@ -511,8 +512,8 @@ function onTranslateExtra(key: string) {
 }
 
 const exportMenuOptions = [
-  { key: 'texts', label: '导出译文…' },
-  { key: 'game', label: '去导出游戏' },
+  { key: 'texts', get label() { return tr('导出译文…') } },
+  { key: 'game', get label() { return tr('去导出游戏') } },
 ]
 
 function onExportMenu(key: string) {
@@ -521,8 +522,8 @@ function onExportMenu(key: string) {
 }
 
 const importMenuOptions = [
-  { key: 'texts', label: '导入译文…' },
-  { key: 'project', label: '从其他项目导入…' },
+  { key: 'texts', get label() { return tr('导入译文…') } },
+  { key: 'project', get label() { return tr('从其他项目导入…') } },
 ]
 
 function onImportMenu(key: string) {
@@ -531,11 +532,11 @@ function onImportMenu(key: string) {
 }
 
 const moreMenuOptions = computed<DropdownOption[]>(() => [
-  ...(isDialogue.value ? [{ key: 'style', label: '风格指南' }] : []),
-  { key: 'replace', label: '查找并替换译文' },
+  ...(isDialogue.value ? [{ key: 'style', get label() { return tr('风格指南') } }] : []),
+  { key: 'replace', get label() { return tr('查找并替换译文') } },
   ...(isDialogue.value ? [] : [
     { type: 'divider', key: 'd-more' },
-    { key: 'hints', label: '高级：重建上下文' },
+    { key: 'hints', get label() { return tr('高级：重建上下文') } },
   ]),
 ])
 
@@ -549,9 +550,9 @@ function onMoreMenu(key: string) {
 const languageRow = ref<Row | null>(null)
 function rowMenu(r: Row): DropdownOption[] {
   return [
-    { key: 'context', label: '上下文' },
-    { key: 'language', label: '语言详情 / 纠正源语言' },
-    ...(r.translated_text ? [{ key: 'clear', label: '清空译文' }] : []),
+    { key: 'context', get label() { return tr('上下文') } },
+    { key: 'language', get label() { return tr('语言详情 / 纠正源语言') } },
+    ...(r.translated_text ? [{ key: 'clear', get label() { return tr('清空译文') } }] : []),
   ]
 }
 
@@ -563,10 +564,10 @@ function onRowMenu(key: string, r: Row) {
   } else if (key === 'clear') {
     dialog.warning({
       maskClosable: false,
-      title: '清空译文',
-      content: `确定清空「${r.original_text.slice(0, 24)}${r.original_text.length > 24 ? '…' : ''}」的译文？清空后回到未翻译。`,
-      positiveText: '清空',
-      negativeText: '取消',
+      get title() { return tr('清空译文') },
+      content: `${tr('确定清空「')}${r.original_text.slice(0, 24)}${r.original_text.length > 24 ? '…' : ''}${tr('」的译文？清空后回到未翻译。')}`,
+      positiveText: tr('清空'),
+      negativeText: tr('取消'),
       onPositiveClick: () => clearText(r),
     })
   }
@@ -590,8 +591,8 @@ function confirmTranslate(title: string, content: string, request: () => Promise
     maskClosable: false,
     title,
     content,
-    positiveText: '开始翻译',
-    negativeText: '取消',
+    positiveText: tr('开始翻译'),
+    negativeText: tr('取消'),
     onPositiveClick: () => void runJob(request, onTranslateJobDone, { emptyMessage }),
   })
 }
@@ -606,7 +607,7 @@ function onTranslateMenu(key: string) {
   } else if (key === 'filtered') {
     confirmTranslate(
       '翻译当前筛选',
-      `将翻译当前筛选结果（共 ${total.value} 条）中未翻译的部分。确定开始？`,
+      `${tr('将翻译当前筛选结果（共 ')}${total.value}${tr(' 条）中未翻译的部分。确定开始？')}`,
       () => api.post(`/api/current/texts/${props.contentType}/translate-all`, {
         filter_mode: query.filter_mode, search: query.search, character: query.character,
       }),
@@ -622,7 +623,7 @@ function onTranslateMenu(key: string) {
 async function startRoleTranslate() {
   if (!ensureModel()) return
   if (!rolePick.value) {
-    message.warning('请选择角色')
+    message.warning(tr('请选择角色'))
     return
   }
   roleModalVisible.value = false
@@ -687,7 +688,7 @@ async function generateGuide() {
     const data = await api.post<{ style_guide: string }>(
       '/api/current/style-guide/generate')
     guideText.value = data.style_guide
-    toastOk(message, '风格指南已生成，可编辑后保存')
+    toastOk(message, tr('风格指南已生成，可编辑后保存'))
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -697,7 +698,7 @@ async function generateGuide() {
 
 async function saveGuide() {
   await api.put('/api/current/style-guide', { style_guide: guideText.value })
-  toastOk(message, '风格指南已保存，后续翻译将按此风格执行')
+  toastOk(message, tr('风格指南已保存，后续翻译将按此风格执行'))
   guideVisible.value = false
 }
 
@@ -708,17 +709,17 @@ const columns = computed<DataTableColumns<Row>>(() => {
     { title: '#', key: 'id', width: 60 },
   ]
   if (isDialogue.value) {
-    cols.push({ title: '角色', key: 'character', width: 90,
+    cols.push({ get title() { return tr('角色') }, key: 'character', width: 90,
                 sorter: true, sortOrder: sortOrderOf('character'),
                 render: (r) => r.character || '旁白' })
   }
   cols.push({
-    title: '原文', key: 'original_text',
+    get title() { return tr('原文') }, key: 'original_text',
     sorter: true, sortOrder: sortOrderOf('original_text'),
     render: (r) => h('span', { style: 'white-space: pre-wrap' }, r.original_text),
   })
   cols.push({
-    title: '译文（点击编辑）', key: 'translated_text',
+    get title() { return tr('译文（点击编辑）') }, key: 'translated_text',
     render: (r) => {
       return h('span', {
         class: r.translated_text ? undefined : 'rt-t3',
@@ -728,7 +729,7 @@ const columns = computed<DataTableColumns<Row>>(() => {
     },
   })
   cols.push({
-    title: '操作', key: 'actions', width: 130,
+    get title() { return tr('操作') }, key: 'actions', width: 130,
     render: (r) => {
       // 选区态隐藏行内动作（避免与批量操作混淆）
       if (selectedIds.value.length) return null
@@ -738,11 +739,11 @@ const columns = computed<DataTableColumns<Row>>(() => {
           loading: translatingIds.value.has(r.id),
           disabled: !session.hasTranslator,
           onClick: () => translateOne(r),
-        }, () => 'AI翻译'),
+        }, () => tr('AI翻译')),
         h(NDropdown, { options: rowMenu(r), onSelect: (k: string) => onRowMenu(k, r) }, () =>
           h(NButton, {
             size: 'tiny', quaternary: true,
-            renderIcon: renderIcon(EllipsisHorizontalOutline), title: '更多',
+            renderIcon: renderIcon(EllipsisHorizontalOutline), get title() { return tr('更多') },
           })),
       ])
     },
@@ -785,18 +786,18 @@ watch(() => [query.filter_mode, query.character], () => {
         <template #actions>
           <!-- L4 选区态：整组动作替换为上下文条（Esc 可清除） -->
           <template v-if="selectedIds.length">
-            <n-text strong class="rt-primary">已选 {{ selectedIds.length }} 条（跨页）</n-text>
+            <n-text strong class="rt-primary">{{ tr('已选') }} {{ selectedIds.length }} {{ tr('条（跨页）') }}</n-text>
             <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
                       :loading="startingSelected" :disabled="isRunning || loading" @click="confirmSelected">
-              翻译选中（{{ selectedIds.length }}）
+              {{ tr('翻译选中（') }}{{ selectedIds.length }}）
             </n-button>
             <PersistentConfirm @positive-click="clearSelected">
               <template #trigger>
-                <n-button size="small" type="warning">清空所选译文</n-button>
+                <n-button size="small" type="warning">{{ tr('清空所选译文') }}</n-button>
               </template>
-              确认清空所选 {{ selectedIds.length }} 条译文？清空后回到「未翻译」，可重新翻译。
+              {{ tr('确认清空所选') }} {{ selectedIds.length }} {{ tr('条译文？清空后回到「未翻译」，可重新翻译。') }}
             </PersistentConfirm>
-            <n-button size="small" quaternary @click="resetSelection">取消选择（Esc）</n-button>
+            <n-button size="small" quaternary @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
           </template>
 
           <template v-else>
@@ -806,14 +807,14 @@ watch(() => [query.filter_mode, query.character], () => {
                 <n-button size="small" type="warning"
                           :render-icon="renderIcon(LanguageOutline)"
                           @click="router.push('/settings?new=1')">
-                  开始翻译
+                  {{ tr('开始翻译') }}
                 </n-button>
               </template>
-              还没配置模型，点击去配置（翻译质量与成本都由模型决定）
+              {{ tr('还没配置模型，点击去配置（翻译质量与成本都由模型决定）') }}
             </n-tooltip>
             <n-dropdown v-else :options="translateMenuOptions" @select="onTranslateMenu">
               <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)">
-                开始翻译<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+                {{ tr('开始翻译') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
               </n-button>
             </n-dropdown>
             <!-- 翻译模式：可见可点（藏进菜单会被当成纯文本标签） -->
@@ -823,34 +824,34 @@ watch(() => [query.filter_mode, query.character], () => {
               @update:value="applyPreset"
             />
             <n-button size="small" quaternary @click="tuneOpen = !tuneOpen">
-              {{ tuneOpen ? '收起微调' : '微调' }}
+              {{ tuneOpen ? tr('收起微调') : tr('微调') }}
             </n-button>
 
             <!-- L2 次操作：数据交换与事件 -->
             <n-dropdown :options="exportMenuOptions" @select="onExportMenu">
               <n-button size="small" :render-icon="renderIcon(ShareOutline)">
-                导出<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+                {{ tr('导出') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
               </n-button>
             </n-dropdown>
             <n-dropdown :options="importMenuOptions" @select="onImportMenu">
               <n-button size="small" :render-icon="renderIcon(DownloadOutline)">
-                导入<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+                {{ tr('导入') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
               </n-button>
             </n-dropdown>
-            <n-button v-if="!isDialogue" size="small" type="primary" secondary @click="embeddedDialogVisible = true">内嵌文本审查</n-button>
+            <n-button v-if="!isDialogue" size="small" type="primary" secondary @click="embeddedDialogVisible = true">{{ tr('内嵌文本审查') }}</n-button>
             <n-button
               v-if="failedBatchCount > 0" size="small" type="warning"
               :render-icon="renderIcon(WarningOutline)" @click="failedDialogVisible = true"
-            >失败条目 ({{ failedBatchCount }})</n-button>
+            >{{ tr('失败条目 (') }}{{ failedBatchCount }})</n-button>
 
             <!-- 手动刷新（每页常驻可见） -->
             <n-button size="small" quaternary :loading="loading"
-                      :render-icon="renderIcon(RefreshOutline)" title="刷新" @click="load" />
+                      :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" @click="load" />
 
             <!-- L3 更多：低频/高级 -->
             <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
               <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)"
-                        title="更多" />
+                        :title="tr('更多')" />
             </n-dropdown>
           </template>
         </template>
@@ -858,20 +859,20 @@ watch(() => [query.filter_mode, query.character], () => {
     </template>
 
     <n-text v-if="isDialogue" depth="3" style="display: block; margin-bottom: 10px; font-size: 12px">
-      人名和角色分析可逐步补充，不必全员完成即可翻译；建议先设定主要角色的译名，减少人名不一致。
+      {{ tr('人名和角色分析可逐步补充，不必全员完成即可翻译；建议先设定主要角色的译名，减少人名不一致。') }}
     </n-text>
 
     <context-hint
       v-if="isDialogue && session.hasTranslator && (session.stats.dialogue?.untranslated ?? 0) > 0"
       storage-key="rt.hint.dialogue.trial"
-      text="建议先「翻译指定角色」或试译 10 条确认效果，再用「全部翻译」批量推进——先花几分钱验证，避免一次性大量消耗。"
+      :text="tr('建议先「翻译指定角色」或试译 10 条确认效果，再用「全部翻译」批量推进——先花几分钱验证，避免一次性大量消耗。')"
     />
 
     <!-- 本次翻译设置（L1 菜单/模式 chip 打开；模式选择已并入 L1 菜单底部） -->
     <n-card v-if="tuneOpen" size="small" style="margin-bottom: 10px">
       <n-space vertical>
         <n-space align="center">
-          <n-text class="rt-fs12">模式</n-text>
+          <n-text class="rt-fs12">{{ tr('模式') }}</n-text>
           <n-select
             :value="translatePreset" size="small" style="width: 110px"
             :options="presetOptions" :disabled="savingOptions"
@@ -881,31 +882,31 @@ watch(() => [query.filter_mode, query.character], () => {
         </n-space>
         <n-space align="center" wrap>
           <n-space align="center">
-            <n-text class="rt-fs12">术语提取</n-text>
+            <n-text class="rt-fs12">{{ tr('术语提取') }}</n-text>
             <n-switch :value="translateFlags.term_extract" size="small"
                       :disabled="savingOptions"
                       @update:value="(v: boolean) => setFlag('term_extract', v)" />
           </n-space>
         <n-space align="center">
-          <n-text class="rt-fs12">术语表注入</n-text>
+          <n-text class="rt-fs12">{{ tr('术语表注入') }}</n-text>
           <n-switch :value="translateFlags.glossary" size="small"
                     :disabled="savingOptions"
                     @update:value="(v: boolean) => setFlag('glossary', v)" />
         </n-space>
         <n-space align="center">
-          <n-text class="rt-fs12">人名表</n-text>
+          <n-text class="rt-fs12">{{ tr('人名表') }}</n-text>
           <n-switch :value="translateFlags.names" size="small"
                     :disabled="savingOptions"
                     @update:value="(v: boolean) => setFlag('names', v)" />
         </n-space>
         <n-space align="center">
-          <n-text class="rt-fs12">风格指南</n-text>
+          <n-text class="rt-fs12">{{ tr('风格指南') }}</n-text>
           <n-switch :value="translateFlags.style_guide" size="small"
                     :disabled="savingOptions"
                     @update:value="(v: boolean) => setFlag('style_guide', v)" />
         </n-space>
           <n-space align="center">
-            <n-text class="rt-fs12">角色特征</n-text>
+            <n-text class="rt-fs12">{{ tr('角色特征') }}</n-text>
             <n-select
               :value="translateFlags.character_profile" size="small" style="width: 120px"
               :options="profileOptions" :disabled="savingOptions"
@@ -915,7 +916,7 @@ watch(() => [query.filter_mode, query.character], () => {
         </n-space>
         <n-space align="center" wrap>
           <n-space align="center">
-            <n-text class="rt-fs12">上下文</n-text>
+            <n-text class="rt-fs12">{{ tr('上下文') }}</n-text>
             <n-switch :value="translateFlags.context" size="small"
                       :disabled="savingOptions"
                       @update:value="(v: boolean) => setFlag('context', v)" />
@@ -931,28 +932,28 @@ watch(() => [query.filter_mode, query.character], () => {
           </n-space>
           <n-space align="center">
             <n-text class="rt-fs12">{{ batchLinesLabel }}</n-text>
-            <n-text depth="3" class="rt-fs12">自动调整</n-text>
+            <n-text depth="3" class="rt-fs12">{{ tr('自动调整') }}</n-text>
           </n-space>
         </n-space>
         <n-text depth="3" class="rt-fs12">
-          单句取前后各最多 {{ contextLines }} 条，批量只取批首前文。可用空间不足时会减少。
+          {{ tr('单句取前后各最多') }} {{ contextLines }} {{ tr('条，批量只取批首前文。可用空间不足时会减少。') }}
         </n-text>
       </n-space>
     </n-card>
 
     <!-- 筛选行：搜索优先（输入即搜）+ 状态分段 + 角色筛选（总数在底部分页条） -->
     <n-space align="center" class="rt-filters" wrap>
-      <list-search v-model:value="query.search" placeholder="搜索原文/译文（输入即搜）"
+      <list-search v-model:value="query.search" :placeholder="tr('搜索原文/译文（输入即搜）')"
                    @submit="submitSearch" />
       <n-radio-group v-model:value="query.filter_mode" size="small">
-        <n-radio-button value="all">全部</n-radio-button>
-        <n-radio-button value="untranslated">未翻译</n-radio-button>
-        <n-radio-button value="translated">已翻译</n-radio-button>
+        <n-radio-button value="all">{{ tr('全部') }}</n-radio-button>
+        <n-radio-button value="untranslated">{{ tr('未翻译') }}</n-radio-button>
+        <n-radio-button value="translated">{{ tr('已翻译') }}</n-radio-button>
       </n-radio-group>
       <n-select
         v-if="isDialogue"
         v-model:value="query.character" size="small" style="width: 200px"
-        :options="characters" placeholder="角色筛选"
+        :options="characters" :placeholder="tr('角色筛选')"
       />
     </n-space>
 
@@ -961,12 +962,12 @@ watch(() => [query.filter_mode, query.character], () => {
       :row-key="(r: Row) => r.id" size="small" :scroll-x="900"
       @update:sorter="onSorterChange"
     >
-      <template #empty><n-empty description="暂无文本" /></template>
+      <template #empty><n-empty :description="tr('暂无文本')" /></template>
     </n-data-table>
 
     <embedded-workspace v-if="embeddedDialogVisible" :initial-tab="initialTab" @close="embeddedDialogVisible = false; initialTab = undefined" @changed="load" />
 
-    <n-modal :show="!!languageRow" preset="card" title="本行语言详情"
+    <n-modal :show="!!languageRow" preset="card" :title="tr('本行语言详情')"
              style="width: min(1040px, 96vw)" :mask-closable="false"
              @update:show="v => { if (!v) languageRow = null }">
       <project-language-panel v-if="languageRow"
@@ -977,78 +978,78 @@ watch(() => [query.filter_mode, query.character], () => {
         @changed="load" />
     </n-modal>
 
-    <n-modal v-model:show="selectionConfirm" preset="dialog" title="翻译选中"
-             :mask-closable="false" positive-text="开始翻译" negative-text="取消"
+    <n-modal v-model:show="selectionConfirm" preset="dialog" :title="tr('翻译选中')"
+             :mask-closable="false" :positive-text="tr('开始翻译')" :negative-text="tr('取消')"
              @positive-click="translateSelected">
-      仅翻译选中的 {{ selectedIds.length }} 条{{ isDialogue ? '对话' : '字符串' }}中尚未翻译的内容，保留已有译文。
+      {{ tr('仅翻译选中的') }} {{ selectedIds.length }} {{ tr('条') }}{{ isDialogue ? tr('对话') : tr('字符串') }}{{ tr('中尚未翻译的内容，保留已有译文。') }}
     </n-modal>
 
-    <n-modal :mask-closable="false" v-model:show="roleModalVisible" preset="card" title="翻译指定角色"
+    <n-modal :mask-closable="false" v-model:show="roleModalVisible" preset="card" :title="tr('翻译指定角色')"
              style="width: min(420px, 96vw)">
       <n-space vertical>
         <n-text depth="3" class="rt-fs12">
-          只翻译该角色的未翻译台词，其他角色与页面筛选都不受影响。
+          {{ tr('只翻译该角色的未翻译台词，其他角色与页面筛选都不受影响。') }}
         </n-text>
         <n-select v-model:value="rolePick" :options="roleOptions" filterable
-                  placeholder="选择角色" />
+                  :placeholder="tr('选择角色')" />
       </n-space>
       <template #footer>
         <n-space justify="end">
-          <n-button @click="roleModalVisible = false">取消</n-button>
+          <n-button @click="roleModalVisible = false">{{ tr('取消') }}</n-button>
           <n-button type="primary" :disabled="!rolePick" @click="startRoleTranslate">
-            开始翻译
+            {{ tr('开始翻译') }}
           </n-button>
         </n-space>
       </template>
     </n-modal>
 
-    <n-modal :show="!!editRow" preset="card" title="编辑译文"
+    <n-modal :show="!!editRow" preset="card" :title="tr('编辑译文')"
              style="width: min(960px, 96vw)" :mask-closable="false" :close-on-esc="false"
              :closable="false">
       <n-space vertical>
-        <n-text depth="3">原文 · #{{ editRow?.id }}</n-text>
+        <n-text depth="3">{{ tr('原文 · #') }}{{ editRow?.id }}</n-text>
         <div style="white-space: pre-wrap; overflow-wrap: anywhere; max-height: 25vh; overflow: auto">{{ editRow?.original_text }}</div>
         <n-input v-model:value="editingText" type="textarea" autofocus :disabled="saving"
                  :autosize="{ minRows: 8, maxRows: 18 }" @keydown="editKeydown" />
-        <n-text depth="3">Enter 换行，Ctrl / ⌘ + Enter 保存。保存失败时保留草稿。</n-text>
+        <n-text depth="3">{{ tr('Enter 换行，Ctrl / ⌘ + Enter 保存。保存失败时保留草稿。') }}</n-text>
       </n-space>
       <template #footer>
         <n-space justify="end">
-          <n-button :disabled="saving" @click="editRow = null">取消</n-button>
-          <n-button type="primary" :loading="saving" @click="saveEdit">保存</n-button>
+          <n-button :disabled="saving" @click="editRow = null">{{ tr('取消') }}</n-button>
+          <n-button type="primary" :loading="saving" @click="saveEdit">{{ tr('保存') }}</n-button>
         </n-space>
       </template>
     </n-modal>
 
-    <n-modal v-model:show="replaceVisible" preset="card" title="查找并替换译文"
+    <n-modal v-model:show="replaceVisible" preset="card" :title="tr('查找并替换译文')"
              style="width: min(960px, 96vw)" :mask-closable="false" :closable="!replacing"
              :close-on-esc="!replacing">
       <n-space vertical>
-        <n-text>范围：当前{{ title }}的筛选结果（所有页）。只替换译文，按字面匹配、区分大小写。</n-text>
-        <n-input v-model:value="replaceForm.find" :disabled="replacing" placeholder="查找，例如：阿米" />
-        <n-input v-model:value="replaceForm.replacement" :disabled="replacing" placeholder="替换为，例如：亚美（留空即删除匹配文字）" />
-        <n-text v-if="replacePreview">匹配 {{ replacePreview.count }} 条译文，共 {{ replacePreview.occurrences }} 处。下方预览前 30 条，请检查人名、变量和标签是否会被误改。</n-text>
+        <n-text>{{ tr('范围：当前') }}{{ title }}{{ tr('的筛选结果（所有页）。只替换译文，按字面匹配、区分大小写。') }}</n-text>
+        <n-input v-model:value="replaceForm.find" :disabled="replacing" :placeholder="tr('查找，例如：阿米')" />
+        <n-input v-model:value="replaceForm.replacement" :disabled="replacing" :placeholder="tr('替换为，例如：亚美（留空即删除匹配文字）')" />
+        <n-text v-if="replacePreview">{{ tr('匹配') }} {{ replacePreview.count }} {{ tr('条译文，共') }} {{ replacePreview.occurrences }} {{ tr('处。下方预览前 30 条，请检查人名、变量和标签是否会被误改。') }}</n-text>
         <div v-if="replacePreview" class="modal-scroll">
           <div v-for="sample in replacePreview.samples" :key="sample.id"
                style="padding: 10px 0; border-bottom: 1px solid var(--rt-border); white-space: pre-wrap; overflow-wrap: anywhere">
             <div>#{{ sample.id }} · {{ sample.original_text }}</div>
-            <div>替换前：{{ sample.before }}</div>
-            <div>替换后：{{ sample.after }}</div>
+            <div>{{ tr('替换前：') }}{{ sample.before }}</div>
+            <div>{{ tr('替换后：') }}{{ sample.after }}</div>
           </div>
         </div>
       </n-space>
       <template #footer>
         <n-space justify="end">
-          <n-button :disabled="replacing" @click="replaceVisible = false">关闭</n-button>
-          <n-button :loading="replacing" :disabled="!replaceForm.find" @click="replaceTexts()">预览</n-button>
+          <n-button :disabled="replacing" @click="replaceVisible = false">{{ tr('关闭') }}</n-button>
+          <n-button :loading="replacing" :disabled="!replaceForm.find" @click="replaceTexts()">{{ tr('预览') }}</n-button>
           <n-button type="primary" :loading="replacing" :disabled="!replacePreview?.count"
-                    @click="replaceTexts(true)">确认替换 {{ replacePreview?.count || 0 }} 条</n-button>
+                    @click="replaceTexts(true)">{{ tr('确认替换') }} {{ replacePreview?.count || 0 }} {{ tr('条') }}</n-button>
         </n-space>
       </template>
     </n-modal>
 
     <!-- 上下文对话框 -->
-    <n-modal :mask-closable="false" v-model:show="contextVisible" preset="card" title="上下文" style="width: min(640px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="contextVisible" preset="card" :title="tr('上下文')" style="width: min(640px, 96vw)">
       <div v-if="contextTarget" class="rt-fs13">
         <div v-for="r in contextRows.before" :key="'b' + r.id" class="rt-t3" style="padding: 2px 0">
           {{ r.character || '旁白' }}: {{ r.original_text }}
@@ -1088,16 +1089,16 @@ watch(() => [query.filter_mode, query.character], () => {
     />
 
     <!-- 风格指南对话框 -->
-    <n-modal :mask-closable="false" v-model:show="guideVisible" preset="card" title="翻译风格指南" style="width: min(720px, 96vw)">
+    <n-modal :mask-closable="false" v-model:show="guideVisible" preset="card" :title="tr('翻译风格指南')" style="width: min(720px, 96vw)">
       <n-input
         v-model:value="guideText" type="textarea" :autosize="{ minRows: 12, maxRows: 24 }"
-        placeholder="描述译文的整体风格要求，AI 翻译时会遵循..."
+        :placeholder="tr('描述译文的整体风格要求，AI 翻译时会遵循...')"
       />
       <template #footer>
         <n-space justify="end">
-          <n-button :loading="guideGenerating" :render-icon="renderIcon(SparklesOutline)" @click="generateGuide">AI 生成</n-button>
-          <n-button @click="guideVisible = false">取消</n-button>
-          <n-button type="primary" @click="saveGuide">保存</n-button>
+          <n-button :loading="guideGenerating" :render-icon="renderIcon(SparklesOutline)" @click="generateGuide">{{ tr('AI 生成') }}</n-button>
+          <n-button @click="guideVisible = false">{{ tr('取消') }}</n-button>
+          <n-button type="primary" @click="saveGuide">{{ tr('保存') }}</n-button>
         </n-space>
       </template>
     </n-modal>

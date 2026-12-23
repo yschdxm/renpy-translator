@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** 项目翻译层：迁移、归档、恢复全部先预览影响，再按摘要确认应用。 */
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { NAlert, NButton, NModal, NTag, NText, useMessage } from 'naive-ui'
@@ -98,8 +99,8 @@ async function checkDisk() {
     const data = await api.get<LayerAudit>('/api/current/names/layers?include_disk=true')
     if (!isCurrent(seq, project)) return
     emit('updated', data)
-    if (!data.disk_audit) message.info('当前活动层目录暂不可核对')
-    else toastOk(message, '已完成磁盘翻译层核对')
+    if (!data.disk_audit) message.info(tr('当前活动层目录暂不可核对'))
+    else toastOk(message, tr('已完成磁盘翻译层核对'))
   } catch (e) {
     if (isCurrent(seq, project)) toastError(message, e)
   } finally {
@@ -121,16 +122,16 @@ async function previewMigrate(source: string) {
     const count = Number(pv.migratable_translated || 0)
     confirm.value = {
       action: 'migrate',
-      title: `预览迁移：${pv.source_language} → ${pv.target_language}`,
+      title: `${tr('预览迁移：')}${pv.source_language} → ${pv.target_language}`,
       metrics: [
-        { label: '可安全迁入活动层的已译条目', value: count },
-        { label: '活动层已有译文（跳过）', value: Number(pv.skipped_already_translated || 0) },
-        { label: '仅来源层独有（只读保留）', value: Number(pv.unique_in_source_only || 0) },
+        { get label() { return tr('可安全迁入活动层的已译条目') }, value: count },
+        { get label() { return tr('活动层已有译文（跳过）') }, value: Number(pv.skipped_already_translated || 0) },
+        { get label() { return tr('仅来源层独有（只读保留）') }, value: Number(pv.unique_in_source_only || 0) },
       ],
       notes: ['只补入活动层的未译条目，不覆盖已有译文或人工绑定；来源层独有条目和原非目标层文件保持只读保留。'],
       warnings: [], samples: [], digest: pv.digest || '', canApply: count > 0 && !!pv.digest,
       payload: { source_language: pv.source_language || source, digest: pv.digest || '' },
-      applyLabel: count > 0 ? `确认迁入 ${count} 条` : '没有可迁入条目',
+      applyLabel: count > 0 ? `${tr('确认迁入 ')}${count}${tr(' 条')}` : tr('没有可迁入条目'),
     }
   } catch (e) {
     if (isCurrent(seq, project)) toastError(message, e)
@@ -158,17 +159,17 @@ async function previewArchive() {
       if (b.reason) conflicts.push(`${b.table}${b.batch_id ? ' #' + b.batch_id : ''}：${b.reason}`)
     }
     const byLayer = Object.entries(pv.by_layer || {}).map(([name, st]) => ({
-      label: `非活动层 ${name}`, value: `${Number(st.dialogue || 0) + Number(st.ui || 0)} 条（对话 ${Number(st.dialogue || 0)} / UI ${Number(st.ui || 0)}，已译 ${Number(st.translated || 0)}）`,
+      label: `${tr('非活动层 ')}${name}`, value: `${Number(st.dialogue || 0) + Number(st.ui || 0)}${tr(' 条（对话 ')}${Number(st.dialogue || 0)} / UI ${Number(st.ui || 0)}${tr('，已译 ')}${Number(st.translated || 0)}）`,
     }))
     confirm.value = {
       action: 'archive',
-      title: `预览归档非活动层 → 保留活动层 ${pv.target_language || target.value}`,
+      title: `${tr('预览归档非活动层 → 保留活动层 ')}${pv.target_language || target.value}`,
       metrics: [
-        { label: '活动层保留', value: Number(pv.active_rows || 0) },
-        { label: '待归档旧层条目', value: Number(pv.archive_count || 0) },
-        { label: '其中已译', value: Number(pv.archive_translated || 0) },
-        { label: '人工核对或已绑定', value: Number(pv.archive_manual_or_bound || 0) },
-        { label: '无法定位层（保留）', value: Number(pv.unlocated_rows || 0) },
+        { get label() { return tr('活动层保留') }, value: Number(pv.active_rows || 0) },
+        { get label() { return tr('待归档旧层条目') }, value: Number(pv.archive_count || 0) },
+        { get label() { return tr('其中已译') }, value: Number(pv.archive_translated || 0) },
+        { get label() { return tr('人工核对或已绑定') }, value: Number(pv.archive_manual_or_bound || 0) },
+        { get label() { return tr('无法定位层（保留）') }, value: Number(pv.unlocated_rows || 0) },
         ...byLayer,
       ],
       notes: ['归档仅把已确认的非活动层旧行移出主表，并保存完整恢复快照；活动层不被改写，普通重扫不会执行归档。'],
@@ -176,7 +177,7 @@ async function previewArchive() {
       samples: pv.samples || [], digest: pv.digest || '',
       canApply: Boolean(pv.can_apply) && Number(pv.archive_count || 0) > 0 && !!pv.digest,
       payload: { target_language: pv.target_language || target.value, digest: pv.digest || '' },
-      applyLabel: `确认归档 ${Number(pv.archive_count || 0)} 条`,
+      applyLabel: `${tr('确认归档 ')}${Number(pv.archive_count || 0)}${tr(' 条')}`,
     }
   } catch (e) {
     if (isCurrent(seq, project)) toastError(message, e)
@@ -198,21 +199,21 @@ async function previewRestore(batch: ArchiveBatch) {
     }>('/api/current/names/layers/restore/preview', { batch_id: batch.id })
     if (!isCurrent(seq, project)) return
     const conflicts = [...(pv.conflicts || [])]
-    if (pv.id_conflicts?.length) conflicts.push(`主表 ID 被占用：${pv.id_conflicts.length} 项`)
-    if (pv.ref_conflicts?.length) conflicts.push(`关联记录冲突：${pv.ref_conflicts.length} 项`)
+    if (pv.id_conflicts?.length) conflicts.push(`${tr('主表 ID 被占用：')}${pv.id_conflicts.length}${tr(' 项')}`)
+    if (pv.ref_conflicts?.length) conflicts.push(`${tr('关联记录冲突：')}${pv.ref_conflicts.length}${tr(' 项')}`)
     confirm.value = {
       action: 'restore',
-      title: `预览恢复归档批次 #${pv.batch_id ?? batch.id}`,
+      title: `${tr('预览恢复归档批次 #')}${pv.batch_id ?? batch.id}`,
       metrics: [
-        { label: '原样恢复条目', value: Number(pv.restore_count || 0) },
-        { label: '恢复目标层', value: pv.target_language || batch.target_language || '未记录' },
-        { label: '归档时间', value: batch.created_at || '未记录' },
+        { get label() { return tr('原样恢复条目') }, value: Number(pv.restore_count || 0) },
+        { get label() { return tr('恢复目标层') }, value: pv.target_language || batch.target_language || '未记录' },
+        { get label() { return tr('归档时间') }, value: batch.created_at || '未记录' },
       ],
       notes: ['恢复会按批次快照原样还原原 ID、模板、译文、人工确认及关联引用；不会覆盖后来新增的数据。'],
       warnings: conflicts, samples: [], digest: pv.digest || '',
       canApply: Boolean(pv.can_apply) && Number(pv.restore_count || 0) > 0 && !!pv.digest,
       payload: { batch_id: pv.batch_id ?? batch.id, digest: pv.digest || '' },
-      applyLabel: `确认恢复 ${Number(pv.restore_count || 0)} 条`,
+      applyLabel: `${tr('确认恢复 ')}${Number(pv.restore_count || 0)}${tr(' 条')}`,
     }
   } catch (e) {
     if (isCurrent(seq, project)) toastError(message, e)
@@ -233,17 +234,17 @@ async function applyPreview() {
       const res = await api.post<{ migrated: number; target_language?: string }>(
         '/api/current/names/layers/migrate/apply', current.payload)
       if (!isCurrent(seq, project)) return
-      toastOk(message, `已安全迁入 ${Number(res.migrated || 0)} 条译文${res.target_language ? `到 ${res.target_language}` : ''}`)
+      toastOk(message, `${tr('已安全迁入 ')}${Number(res.migrated || 0)}${tr(' 条译文')}${res.target_language ? `到 ${res.target_language}` : ''}`)
     } else if (current.action === 'archive') {
       const res = await api.post<{ batch_id: number; archived_count: number }>(
         '/api/current/names/layers/archive/apply', current.payload)
       if (!isCurrent(seq, project)) return
-      toastOk(message, `已归档 ${Number(res.archived_count || 0)} 条，批次 #${res.batch_id} 可恢复`)
+      toastOk(message, `${tr('已归档 ')}${Number(res.archived_count || 0)}${tr(' 条，批次 #')}${res.batch_id}${tr(' 可恢复')}`)
     } else {
       const res = await api.post<{ restored_count: number; batch_id: number }>(
         '/api/current/names/layers/restore/apply', current.payload)
       if (!isCurrent(seq, project)) return
-      toastOk(message, `已从批次 #${res.batch_id} 原样恢复 ${Number(res.restored_count || 0)} 条`)
+      toastOk(message, `${tr('已从批次 #')}${res.batch_id}${tr(' 原样恢复 ')}${Number(res.restored_count || 0)}${tr(' 条')}`)
     }
     confirm.value = null
     emit('changed')
@@ -252,7 +253,7 @@ async function applyPreview() {
       toastError(message, e)
       const stale = Number((e as { status?: number })?.status) === 409
       confirm.value = null
-      if (stale) message.warning('状态已变化，请重新预览后再应用')
+      if (stale) message.warning(tr('状态已变化，请重新预览后再应用'))
       emit('changed')
     }
   } finally {
@@ -265,15 +266,15 @@ async function applyPreview() {
 </script>
 
 <template>
-  <section class="layer-section" aria-label="翻译层管理" data-testid="language-layers">
+  <section class="layer-section" :aria-label="tr('翻译层管理')" data-testid="language-layers">
     <div class="section-head">
       <div>
-        <h4>翻译层管理</h4>
-        <n-text depth="3" class="hint">活动层区分大小写。只读旧层可供审阅和迁移，非活动层可预演归档与恢复。</n-text>
+        <h4>{{ tr('翻译层管理') }}</h4>
+        <n-text depth="3" class="hint">{{ tr('活动层区分大小写。只读旧层可供审阅和迁移，非活动层可预演归档与恢复。') }}</n-text>
       </div>
       <div class="actions">
-        <n-button size="tiny" :loading="busy === 'disk'" :disabled="!!busy || disabled" @click="checkDisk">核对磁盘层</n-button>
-        <n-button size="tiny" type="warning" secondary :disabled="!!busy || disabled || !hasArchiveCandidates" @click="previewArchive">预览归档非活动层</n-button>
+        <n-button size="tiny" :loading="busy === 'disk'" :disabled="!!busy || disabled" @click="checkDisk">{{ tr('核对磁盘层') }}</n-button>
+        <n-button size="tiny" type="warning" secondary :disabled="!!busy || disabled || !hasArchiveCandidates" @click="previewArchive">{{ tr('预览归档非活动层') }}</n-button>
       </div>
     </div>
 
@@ -281,46 +282,46 @@ async function applyPreview() {
       <div v-for="ly in layers" :key="ly.tl_language" class="layer-row" :class="{ active: ly.is_active_layer }">
         <div class="layer-main">
           <n-tag size="small" :type="ly.is_active_layer ? 'success' : 'warning'">{{ ly.tl_language }}</n-tag>
-          <span class="layer-role">{{ ly.is_active_layer ? '活动写入层' : '只读保留层' }}</span>
-          <span class="muted">共 {{ ly.total }} 条 · 对话 {{ ly.dialogue_count }} · UI {{ ly.ui_count }} · 已译 {{ ly.translated }}</span>
+          <span class="layer-role">{{ ly.is_active_layer ? tr('活动写入层') : tr('只读保留层') }}</span>
+          <span class="muted">{{ tr('共') }} {{ ly.total }} {{ tr('条 · 对话') }} {{ ly.dialogue_count }} · UI {{ ly.ui_count }} {{ tr('· 已译') }} {{ ly.translated }}</span>
         </div>
         <n-button v-if="!ly.is_active_layer" size="tiny" type="primary" secondary
           :loading="busy === `migrate:${ly.tl_language}`" :disabled="!!busy || disabled || ly.translated <= 0"
-          :title="ly.translated <= 0 ? '该层没有已译条目可迁移' : '先预览可安全迁入活动层的条目'"
-          @click="previewMigrate(ly.tl_language)">预览迁移</n-button>
+          :title="ly.translated <= 0 ? tr('该层没有已译条目可迁移') : tr('先预览可安全迁入活动层的条目')"
+          @click="previewMigrate(ly.tl_language)">{{ tr('预览迁移') }}</n-button>
       </div>
     </div>
-    <n-alert v-else type="info" :show-icon="false" class="compact">暂无可统计的翻译层记录。</n-alert>
+    <n-alert v-else type="info" :show-icon="false" class="compact">{{ tr('暂无可统计的翻译层记录。') }}</n-alert>
 
     <n-alert v-if="db.has_multiple_layers && !hasInactiveTranslated" type="info" :show-icon="false" class="compact tip">
-      检测到多个大小写不同的翻译层，但非活动层暂无可迁入的已译内容；仍可按需预览归档保留快照。
+      {{ tr('检测到多个大小写不同的翻译层，但非活动层暂无可迁入的已译内容；仍可按需预览归档保留快照。') }}
     </n-alert>
 
     <details v-if="diskText" class="disk-audit">
-      <summary>磁盘层核对结果</summary>
+      <summary>{{ tr('磁盘层核对结果') }}</summary>
       <pre>{{ diskText }}</pre>
     </details>
 
     <div class="archive-head">
-      <span>归档批次</span>
-      <n-text depth="3" class="hint">每个批次都保留可核验的恢复快照。</n-text>
+      <span>{{ tr('归档批次') }}</span>
+      <n-text depth="3" class="hint">{{ tr('每个批次都保留可核验的恢复快照。') }}</n-text>
     </div>
     <div v-if="batches.length" class="batch-list">
       <div v-for="b in batches" :key="b.id" class="batch-row">
         <div class="batch-main">
-          <b>批次 #{{ b.id }}</b>
+          <b>{{ tr('批次 #') }}{{ b.id }}</b>
           <n-tag size="tiny" :type="b.status === 'archived' ? 'warning' : 'success'">
-            {{ b.status === 'archived' ? '已归档 · 可恢复' : b.status === 'restored' ? '已恢复' : b.status }}
+            {{ b.status === 'archived' ? tr('已归档 · 可恢复') : b.status === 'restored' ? tr('已恢复') : b.status }}
           </n-tag>
-          <span class="muted">{{ b.summary?.archive_count ?? '—' }} 条 · 目标 {{ b.target_language }}</span>
+          <span class="muted">{{ b.summary?.archive_count ?? '—' }} {{ tr('条 · 目标') }} {{ b.target_language }}</span>
         </div>
         <n-button v-if="b.status === 'archived'" size="tiny" type="primary" secondary
           :loading="busy === `restore:${b.id}`" :disabled="!!busy || disabled"
-          @click="previewRestore(b)">预览恢复</n-button>
-        <n-text v-else depth="3" class="hint">{{ b.restored_at ? `恢复于 ${b.restored_at}` : '不可再次恢复' }}</n-text>
+          @click="previewRestore(b)">{{ tr('预览恢复') }}</n-button>
+        <n-text v-else depth="3" class="hint">{{ b.restored_at ? `${tr('恢复于 ')}${b.restored_at}` : tr('不可再次恢复') }}</n-text>
       </div>
     </div>
-    <n-alert v-else type="info" :show-icon="false" class="compact">暂无归档批次。</n-alert>
+    <n-alert v-else type="info" :show-icon="false" class="compact">{{ tr('暂无归档批次。') }}</n-alert>
 
     <n-modal :show="!!confirm" preset="card" :title="confirm?.title" class="preview-modal"
       :style="{ width: 'min(720px, 96vw)' }" :mask-closable="false" :closable="!applying"
@@ -334,19 +335,19 @@ async function applyPreview() {
         <p v-for="n in confirm.notes" :key="n" class="note">{{ n }}</p>
         <n-alert v-for="w in confirm.warnings" :key="w" type="error" :show-icon="false" class="feedback">{{ w }}</n-alert>
         <div v-if="confirm.samples.length" class="samples">
-          <div class="samples-title">影响样例（前 {{ confirm.samples.length }} 条）</div>
+          <div class="samples-title">{{ tr('影响样例（前') }} {{ confirm.samples.length }} {{ tr('条）') }}</div>
           <div v-for="s in confirm.samples" :key="`${s.kind}-${s.id}`" class="sample">
-            <n-tag size="tiny" :type="s.is_translated ? 'success' : 'default'">{{ s.tl_language }} · #{{ s.id }} · {{ s.is_translated ? '已译' : '未译' }}</n-tag>
+            <n-tag size="tiny" :type="s.is_translated ? 'success' : 'default'">{{ s.tl_language }} · #{{ s.id }} · {{ s.is_translated ? tr('已译') : tr('未译') }}</n-tag>
             <span>{{ s.original }}</span>
           </div>
         </div>
         <n-text v-if="!confirm.canApply" type="error" class="blocked">
-          {{ confirm.warnings.length ? '存在冲突或没有可执行内容，当前不能应用。' : '没有可执行内容。' }}
+          {{ confirm.warnings.length ? tr('存在冲突或没有可执行内容，当前不能应用。') : tr('没有可执行内容。') }}
         </n-text>
       </div>
       <template #footer>
         <div class="modal-actions">
-          <n-button :disabled="applying" @click="closedConfirm">关闭</n-button>
+          <n-button :disabled="applying" @click="closedConfirm">{{ tr('关闭') }}</n-button>
           <n-button type="primary" :loading="applying" :disabled="!confirm?.canApply || applying" @click="applyPreview">
             {{ confirm?.applyLabel || '确认应用' }}
           </n-button>

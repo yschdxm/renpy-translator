@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h } from 'vue'
-import { NButton, NInput, NSelect, NTabs } from 'naive-ui'
+import { NButton, NDropdown, NInput, NSelect, NTabs } from 'naive-ui'
 import PromptsPage from '../src/pages/PromptsPage.vue'
 import PersistentConfirm from '../src/components/PersistentConfirm.vue'
-import PromptImportModal from '../src/components/prompt/PromptImportModal.vue'
+import { uiLocale } from '../src/i18n'
 import { api, toastError, toastOk } from '../src/api/client'
 import { useSessionStore } from '../src/stores/session'
 
@@ -17,6 +17,7 @@ const messageSpy = {
   error: vi.fn(),
   info: vi.fn(),
 }
+
 
 vi.mock('../src/api/client', () => ({
   api: {
@@ -139,8 +140,132 @@ describe('PromptsPage 提示词工作台', () => {
 
   beforeEach(() => {
     vi.resetAllMocks()
+    uiLocale.value = 'zh-Hans'
     pinia = createPinia()
     setActivePinia(pinia)
+  })
+
+  it('切换模板语言保留草稿，预览、历史和保存独立于软件语言', async () => {
+    const catalog = (locale: string) => ({
+      prompts: [{ ...promptFixtures[0], global_override: locale + ' text' },
+        ...['zh-Hans', 'en', 'ja'].map(code => ({ ...promptFixtures[0], id: 'target.' + code, name: code }))],
+      template_locale: locale, revision: 'rev-' + locale, categories: ['翻译'], has_project: true,
+    })
+    const history = deferred<unknown>()
+    vi.mocked(api.get).mockImplementation(async url => {
+      if (url.includes('/history')) return url.endsWith('=en') ? history.promise : { history: [] }
+      return catalog(new URL(url, 'http://localhost').searchParams.get('template_locale') ?? 'zh-Hans')
+    })
+    const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+    const picker = wrapper.findAllComponents(NSelect).find(c => c.attributes('aria-label') === '编辑模板语言')!
+    const change = async (code: string) => {
+      picker.vm.$emit('update:value', code)
+      await flushPromises()
+    }
+    await findEditorTextarea(wrapper).setValue('简中草稿')
+    await change('en')
+    expect(picker.props('value')).toBe('zh-Hans')
+    await findButton(wrapper, '保留草稿并切换')!.trigger('click')
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('value')).toBe('en text')
+    expect(wrapper.text()).toContain('仅当软件语言切换')
+    await findButton(wrapper, '预览请求')!.trigger('click')
+    expect(api.post).toHaveBeenCalledWith('/api/prompts/trans%2Fdialogue/preview',
+      { text: 'en text', template_locale: 'en' })
+    await wrapper.findComponent(NTabs).vm.$emit('update:value', 'history')
+    expect(api.get).toHaveBeenCalledWith('/api/prompts/trans%2Fdialogue/history?scope=global&template_locale=en',
+      expect.any(AbortSignal))
+    await change('zh-Hans')
+    history.resolve({ history: [{ text: 'late', saved_at: 'old', version: 2 }] })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('late')
+    expect(findEditorInput(wrapper).props('value')).toBe('简中草稿')
+    await findButton(wrapper, '撤销修改')!.trigger('click')
+    await change('en')
+    await wrapper.getComponent(NDropdown).vm.$emit('select', 'ja')
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('value')).toBe('ja text')
+    expect(api.put).not.toHaveBeenCalled()
+    vi.mocked(api.put).mockResolvedValueOnce({ ok: true })
+    await findButton(wrapper, '保存（全局）')!.trigger('click')
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledWith('/api/prompts/trans%2Fdialogue', {
+      scope: 'global', text: 'ja text', expected: 'en text', template_locale: 'en', revision: 'rev-en',
+    })
+  })
+
+  it('切换失败保留原语言和输入，软件语言变化不覆盖草稿，全部恢复保留共享规则草稿', async () => {
+    const data = {
+      prompts: [promptFixtures[0], ...['zh-Hans', 'en'].map(code => ({
+        ...promptFixtures[0], id: 'target.' + code, name: code + ' 规则',
+      }))], categories: ['翻译'], has_project: true, revision: 'rev',
+    }
+    vi.mocked(api.get).mockResolvedValue(data)
+    const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+    const picker = wrapper.findAllComponents(NSelect).find(c => c.attributes('aria-label') === '编辑模板语言')!
+    await findEditorTextarea(wrapper).setValue('draft')
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('offline'))
+    picker.vm.$emit('update:value', 'en')
+    await flushPromises()
+    await findButton(wrapper, '保留草稿并切换')!.trigger('click')
+    await flushPromises()
+    expect(toastError).toHaveBeenCalled()
+    expect(picker.props('value')).toBe('zh-Hans')
+    uiLocale.value = 'en'
+    await flushPromises()
+    expect(picker.props('value')).toBe('zh-Hans')
+    expect(findEditorInput(wrapper).props('value')).toBe('draft')
+    expect(wrapper.text()).toContain('仅当软件语言切换')
+    await findButton(wrapper, '撤销修改')!.trigger('click')
+    picker.vm.$emit('update:value', 'en')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('仅当软件语言切换')
+    await findItemByName(wrapper, 'en 规则').trigger('click')
+    expect(wrapper.text()).toContain('所有模板语言共享')
+    expect(findButton(wrapper, '复制为草稿')).toBeUndefined()
+    await findEditorTextarea(wrapper).setValue('shared draft')
+    await wrapper.findAllComponents(PersistentConfirm)[0].props('onPositiveClick')(new MouseEvent('click'))
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/prompts/reset', { template_locale: 'en', revision: 'rev' })
+    expect(findEditorInput(wrapper).props('value')).toBe('shared draft')
+    expect(api.put).not.toHaveBeenCalled()
+    await findButton(wrapper, '撤销修改')!.trigger('click')
+    uiLocale.value = 'zh-Hans'
+    await flushPromises()
+    expect(picker.props('value')).toBe('zh-Hans')
+  })
+
+  it('预览目标与模板语言独立，项目切换后丢弃仍在读取的复制结果', async () => {
+    const data = {
+      prompts: [{ ...promptFixtures[0], placeholders: [{ token: 'target_language', desc: '语言' }] },
+        ...['zh-Hans', 'ja', 'en'].map(code => ({ ...promptFixtures[0], id: 'target.' + code, name: code }))],
+      categories: ['翻译'], has_project: true,
+    }
+    vi.mocked(api.get).mockResolvedValue(data)
+    uiLocale.value = 'en'
+    const wrapper = mount(PromptsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+    const preview = wrapper.findAllComponents(NSelect).find(c => c.attributes('aria-label') === '仅切换预览语言')!
+    preview.vm.$emit('update:value', 'ja')
+    await findButton(wrapper, '预览请求')!.trigger('click')
+    expect(api.post).toHaveBeenCalledWith('/api/prompts/trans%2Fdialogue/preview',
+      { text: promptFixtures[0].global_override, template_locale: 'en', target_locale: 'ja' })
+    const late = deferred<unknown>()
+    vi.mocked(api.get).mockReturnValueOnce(late.promise)
+    wrapper.getComponent(NDropdown).vm.$emit('select', 'ja')
+    useSessionStore().currentProject = 'new-project'
+    await flushPromises()
+    late.resolve({ ...data, prompts: [{ ...promptFixtures[0], global_override: 'old project' }] })
+    await flushPromises()
+    expect(findEditorInput(wrapper).props('value')).toBe(promptFixtures[0].global_override)
+    expect(api.put).not.toHaveBeenCalled()
+    vi.mocked(api.get).mockResolvedValueOnce({ ...data, prompts: [{ ...promptFixtures[0], version: 99 }] })
+    wrapper.getComponent(NDropdown).vm.$emit('select', 'ja')
+    await flushPromises()
+    expect(toastError).toHaveBeenCalledWith(messageSpy, expect.objectContaining({ message: '模板版本不匹配' }))
+    expect(findEditorInput(wrapper).props('value')).toBe(promptFixtures[0].global_override)
   })
 
   it('编辑协议删掉必填项后拦截保存，编辑中到达的旧预览不能显示', async () => {
@@ -329,6 +454,7 @@ describe('PromptsPage 提示词工作台', () => {
       {
         scope: 'global',
         text: '自定义文本缺失标记',
+        template_locale: 'zh-Hans',
         expected: '全局对话提示词 [[src]]',
       },
     )
@@ -357,6 +483,7 @@ describe('PromptsPage 提示词工作台', () => {
       {
         scope: 'project',
         text: '全局对话提示词 [[src]]',
+        template_locale: 'zh-Hans',
         expected: null,
         project: 'proj-a',
       },
@@ -470,34 +597,34 @@ describe('PromptsPage 提示词工作台', () => {
     expect(createUrl).toHaveBeenCalled()
     expect(clickSpy).toHaveBeenCalled()
     expect(revokeUrl).toHaveBeenCalled()
+    const exported = createUrl.mock.calls[0][0] as Blob
+    const serialized = await new Promise<string>(resolve => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result))
+      reader.readAsText(exported)
+    })
+    expect(JSON.parse(serialized)).toMatchObject({
+      template_locale: 'zh-Hans', version: 2, id: 'trans/dialogue', text: promptFixtures[0].global_override,
+    })
 
     await findButton(wrapper, '导入 JSON')!.trigger('click')
     await flushPromises()
-    const modal = wrapper.findComponent(PromptImportModal)
-    expect(modal.props('show')).toBe(true)
-    // 关闭弹窗后单独挂载验证真实输入与校验
-    modal.vm.$emit('update:show', false)
-    await flushPromises()
-
-    const directModal = mount(PromptImportModal, {
-      props: { show: true, prompt: promptFixtures[0] },
-    })
-    await flushPromises()
-    const ta = directModal.findComponent(NInput)
+    const ta = wrapper.findAllComponents(NInput).find(i => i.props('placeholder')?.includes('JSON'))!
     await ta.vm.$emit('update:value', JSON.stringify({ id: 'wrong', version: 2, text: 'x' }))
-    await findButton(directModal, '加载到草稿')!.trigger('click')
+    await findButton(wrapper, '加载到草稿')!.trigger('click')
     await flushPromises()
     expect(document.body.textContent).toContain('模板 ID 不匹配')
 
     await ta.vm.$emit('update:value', JSON.stringify({ id: 'trans/dialogue', version: 99, text: 'x' }))
-    await findButton(directModal, '加载到草稿')!.trigger('click')
+    await findButton(wrapper, '加载到草稿')!.trigger('click')
     await flushPromises()
     expect(document.body.textContent).toContain('模板版本不匹配')
 
-    await ta.vm.$emit('update:value', JSON.stringify({ id: 'trans/dialogue', version: 2, text: '导入新草稿 [[src]]' }))
-    await findButton(directModal, '加载到草稿')!.trigger('click')
+    await ta.vm.$emit('update:value', serialized.replace('zh-Hans', 'en'))
+    await findButton(wrapper, '加载到草稿')!.trigger('click')
     await flushPromises()
-    expect(directModal.emitted('apply')).toEqual([['导入新草稿 [[src]]']])
+    expect(document.body.textContent).toContain('模板语言不匹配')
+    expect(findEditorInput(wrapper).props('value')).toBe(promptFixtures[0].global_override)
 
     // 文件导入成功与读取失败
     const inputs = document.body.querySelectorAll('input[type="file"]')
@@ -507,7 +634,7 @@ describe('PromptsPage 提示词工作台', () => {
     Object.defineProperty(fileInput, 'files', { value: [goodFile], configurable: true })
     fileInput.dispatchEvent(new Event('change'))
     await flushPromises()
-    expect(directModal.findComponent(NInput).props('value')).toContain('文件导入')
+    expect(ta.props('value')).toContain('文件导入')
 
     const badFile = new File(['x'], 'bad.json', { type: 'application/json' })
     Object.defineProperty(badFile, 'text', { value: vi.fn().mockRejectedValue(new Error('read fail')) })
@@ -525,22 +652,26 @@ describe('PromptsPage 提示词工作台', () => {
     await ta.vm.$emit('update:value', '粘贴的新内容')
     pendingFile.resolve('延迟到达的文件')
     await flushPromises()
-    expect(directModal.findComponent(NInput).props('value')).toBe('粘贴的新内容')
+    expect(ta.props('value')).toBe('粘贴的新内容')
 
     // 取消关闭
-    await findButton(directModal, '取消')!.trigger('click')
+    await findButton(wrapper, '取消')!.trigger('click')
     await flushPromises()
-    expect(directModal.emitted('update:show')).toBeTruthy()
-    directModal.unmount()
 
     // 验证主页面接收导入仅加载草稿，不自动保存
-    modal.vm.$emit('apply', '导入到工作台 [[src]]')
-    await flushPromises()
+    const importText = async (text: string) => {
+      await findButton(wrapper, '导入 JSON')!.trigger('click')
+      await flushPromises()
+      const input = wrapper.findAllComponents(NInput).find(i => i.props('placeholder')?.includes('JSON'))!
+      await input.vm.$emit('update:value', text)
+      await findButton(wrapper, '加载到草稿')!.trigger('click')
+      await flushPromises()
+    }
+    await importText(JSON.stringify({ id: 'trans/dialogue', version: 2, text: '导入到工作台 [[src]]' }))
     expect(findEditorInput(wrapper).props('value')).toBe('导入到工作台 [[src]]')
     expect(api.put).not.toHaveBeenCalled()
 
-    modal.vm.$emit('apply', '另一份草稿')
-    await flushPromises()
+    await importText(serialized)
     expect(document.body.textContent).toContain('存在未保存修改')
     const cancel = Array.from(document.body.querySelectorAll('button'))
       .find(b => b.textContent?.trim() === '继续编辑')!
@@ -618,7 +749,7 @@ describe('PromptsPage 提示词工作台', () => {
     vi.mocked(api.post).mockResolvedValueOnce({})
     await confirms[1].props('onPositiveClick')(new MouseEvent('click'))
     await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/api/prompts/trans%2Fdialogue/reset', {})
+    expect(api.post).toHaveBeenCalledWith('/api/prompts/trans%2Fdialogue/reset', { template_locale: 'zh-Hans' })
     expect(toastOk).toHaveBeenCalledWith(messageSpy, '对话翻译 已恢复默认')
 
     vi.mocked(api.post).mockRejectedValueOnce(new Error('reset one fail'))
@@ -629,8 +760,8 @@ describe('PromptsPage 提示词工作台', () => {
     vi.mocked(api.post).mockResolvedValueOnce({})
     await confirms[0].props('onPositiveClick')(new MouseEvent('click'))
     await flushPromises()
-    expect(api.post).toHaveBeenCalledWith('/api/prompts/reset', {})
-    expect(toastOk).toHaveBeenCalledWith(messageSpy, '全部提示词已恢复默认')
+    expect(api.post).toHaveBeenCalledWith('/api/prompts/reset', { template_locale: 'zh-Hans' })
+    expect(toastOk).toHaveBeenCalledWith(messageSpy, expect.stringContaining('保留共享语言规则'))
 
     vi.mocked(api.post).mockRejectedValueOnce(new Error('reset all fail'))
     await confirms[0].props('onPositiveClick')(new MouseEvent('click'))

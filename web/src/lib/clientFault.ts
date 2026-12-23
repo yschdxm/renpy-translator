@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 // 只发送错误类别与资源位置，不带页面内容、完整 URL、异常消息或参数。
 let last = 0
 
@@ -12,7 +13,7 @@ export function reportClientFault(source: string, error: unknown, _info?: string
   notice.className = 'rt-client-fault'
   notice.type = 'button'
   notice.setAttribute('role', 'alert')
-  notice.textContent = '界面异常 · 错误编号 ' + id + ' · 点击关闭'
+  notice.textContent = tr('界面异常 · 错误编号 ') + id + tr(' · 点击关闭')
   notice.onclick = () => notice.remove()
   document.querySelector('.rt-client-fault')?.remove()
   document.body.appendChild(notice)
@@ -22,6 +23,6 @@ export function reportClientFault(source: string, error: unknown, _info?: string
   }).then(response => {
     if (!response.ok) throw new Error()
   }).catch(() => {
-    notice.textContent = '日志服务不可用，请保留此信息 · ' + id + ' ' + source + ' ' + type + ' ' + (frame || '')
+    notice.textContent = tr('日志服务不可用，请保留此信息 · ') + id + ' ' + source + ' ' + type + ' ' + (frame || '')
   })
 }

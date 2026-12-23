@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { onMounted, ref } from 'vue'
 import { NButton, NSpace, NSwitch, NText, useMessage } from 'naive-ui'
 import { api, copyWithFeedback, toastError } from '../api/client'
@@ -25,19 +26,19 @@ onMounted(() => update())
 </script>
 <template>
   <n-space v-if="status" vertical class="rt-log-settings">
-    <n-text strong>应用错误日志</n-text>
-    <n-text v-if="status.warning" type="warning">日志写入异常（{{ status.warning }}），请检查目录权限。</n-text>
+    <n-text strong>{{ tr('应用错误日志') }}</n-text>
+    <n-text v-if="status.warning" type="warning">{{ tr('日志写入异常（') }}{{ status.warning }}{{ tr('），请检查目录权限。') }}</n-text>
     <n-text depth="3">{{ status.path || '当前没有可写目录' }}</n-text>
     <n-space align="center">
-      <n-button v-if="status.path" size="small" @click="reveal">打开或复制目录</n-button>
-      <n-button size="small" tag="a" href="/api/logs/report" download="diagnostics.zip">导出脱敏诊断包</n-button>
+      <n-button v-if="status.path" size="small" @click="reveal">{{ tr('打开或复制目录') }}</n-button>
+      <n-button size="small" tag="a" href="/api/logs/report" download="diagnostics.zip">{{ tr('导出脱敏诊断包') }}</n-button>
       <template v-if="status.production">
-        <n-switch :value="status.verbose" size="small" aria-label="临时详细日志" @update:value="update" />
-        <n-text>临时详细日志（服务重启后关闭）</n-text>
+        <n-switch :value="status.verbose" size="small" :aria-label="tr('临时详细日志')" @update:value="update" />
+        <n-text>{{ tr('临时详细日志（服务重启后关闭）') }}</n-text>
       </template>
-      <n-text v-else>开发环境已启用详细日志</n-text>
+      <n-text v-else>{{ tr('开发环境已启用详细日志') }}</n-text>
     </n-space>
-    <n-text depth="3">诊断包仅包含运行环境及最近错误的编号和堆栈位置，不含 AI 请求正文。</n-text>
+    <n-text depth="3">{{ tr('诊断包仅包含运行环境及最近错误的编号和堆栈位置，不含 AI 请求正文。') }}</n-text>
   </n-space>
 </template>
 <style scoped>

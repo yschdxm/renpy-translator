@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import NameHighlight from './NameHighlight.vue'
 import type { HighlightSpan } from '../lib/nameHighlights'
@@ -88,16 +89,16 @@ const emit = defineEmits<{
 const message = useMessage()
 
 const GROUPS: { key: PolicyGroupKey; label: string; hint: string }[] = [
-  { key: 'addressing', label: '称呼与职业', hint: '判断正文里是在称呼谁，还是普通职业词。' },
-  { key: 'shared', label: '共用名字', hint: '几个角色从同一变量取名，先确定正文使用谁的译名。' },
-  { key: 'duplicate', label: '重名角色', hint: '确认同名角色是否共用译名。' },
-  { key: 'individual', label: '需要单独处理', hint: '逐个设置角色名称在正文中的识别方式。' },
+  { key: 'addressing', get label() { return tr('称呼与职业') }, get hint() { return tr('判断正文里是在称呼谁，还是普通职业词。') } },
+  { key: 'shared', get label() { return tr('共用名字') }, get hint() { return tr('几个角色从同一变量取名，先确定正文使用谁的译名。') } },
+  { key: 'duplicate', get label() { return tr('重名角色') }, get hint() { return tr('确认同名角色是否共用译名。') } },
+  { key: 'individual', get label() { return tr('需要单独处理') }, get hint() { return tr('逐个设置角色名称在正文中的识别方式。') } },
 ]
 const MODES: { value: PolicyMode; label: string; description: string }[] = [
-  { value: 'auto', label: '自动判断', description: '按语言、拼写和上下文判断。确认后不再提示该称呼，歧义仍逐句核对。' },
-  { value: 'speaker_only', label: '正文不关联', description: '角色名仍可翻译，正文中的称呼或普通词不随角色改名。' },
-  { value: 'proper', label: '优先按人名识别', description: '适合常被当作普通词的人名，仍会检查拼写边界与重名。' },
-  { value: 'review', label: '逐句确认', description: '遇到可能指向该角色的写法时，保留句子供人工核对。' },
+  { value: 'auto', get label() { return tr('自动判断') }, get description() { return tr('按语言、拼写和上下文判断。确认后不再提示该称呼，歧义仍逐句核对。') } },
+  { value: 'speaker_only', get label() { return tr('正文不关联') }, get description() { return tr('角色名仍可翻译，正文中的称呼或普通词不随角色改名。') } },
+  { value: 'proper', get label() { return tr('优先按人名识别') }, get description() { return tr('适合常被当作普通词的人名，仍会检查拼写边界与重名。') } },
+  { value: 'review', get label() { return tr('逐句确认') }, get description() { return tr('遇到可能指向该角色的写法时，保留句子供人工核对。') } },
 ]
 const MODE_LABEL: Record<PolicyMode, string> = {
   auto: '自动判断', speaker_only: '正文不关联', proper: '优先按人名识别', review: '逐句确认',
@@ -169,8 +170,8 @@ const items = computed<PolicyItem[]>(() => {
     ;(dg.members || []).forEach(member => covered.add(member.id))
     const pending = dg.status === 'suggested' && dg.pending !== false
     const pendingRows = dg.pending_rows ?? dg.impact_rows
-    const statusLabel = dg.status === 'confirmed' ? '已指定译名来源'
-      : dg.status === 'blocked' ? '暂不能统一设置' : pending ? '待确认' : '无需处理'
+    const statusLabel = dg.status === 'confirmed' ? tr('已指定译名来源')
+      : dg.status === 'blocked' ? tr('暂不能统一设置') : pending ? tr('待确认') : tr('无需处理')
     add({
       key: 'shared:' + dg.source_var, kind: 'shared', title: dg.display_name || dg.source_var,
       variable: dg.source_var, status: pending ? 'pending' : dg.status === 'confirmed' ? 'processed' : 'inactive', statusLabel,
@@ -186,8 +187,8 @@ const items = computed<PolicyItem[]>(() => {
     ;(g.members || []).forEach(member => covered.add(member.id))
     const pending = g.status === 'paused' || (g.status === 'suggested' && g.pending !== false)
     const pendingRows = g.pending_rows ?? g.impact_rows
-    const statusLabel = g.status === 'grouped' ? '已确认同一人' : g.status === 'paused' ? '已暂停待复核'
-      : g.status === 'distinct' ? '已标为不同人' : pending ? '待确认' : '无需处理'
+    const statusLabel = g.status === 'grouped' ? tr('已确认同一人') : g.status === 'paused' ? tr('已暂停待复核')
+      : g.status === 'distinct' ? tr('已标为不同人') : pending ? tr('待确认') : tr('无需处理')
     add({
       key: 'duplicate:' + g.display_name, kind: 'duplicate', title: g.display_name,
       variable: '', status: pending ? 'pending' : g.status === 'suggested' ? 'inactive' : 'processed', statusLabel,
@@ -204,7 +205,7 @@ const items = computed<PolicyItem[]>(() => {
     covered.add(r.id)
     add({
       key: 'addressing:' + r.id, kind: 'addressing', title: r.display_name, variable: r.variable,
-      status: r.policy_paused ? 'pending' : 'processed', statusLabel: r.policy_paused ? '设置暂停' : MODE_LABEL[r.policy_mode],
+      status: r.policy_paused ? 'pending' : 'processed', statusLabel: r.policy_paused ? tr('设置暂停') : MODE_LABEL[r.policy_mode],
       impact: r.mention_rows || r.lines_count, pendingRows: r.pending_rows ?? 0, impactRows: r.mention_rows,
       mentionRows: r.mention_rows, linesCount: r.lines_count, role: r, speaker: r,
       searchText: normalizedSearch([r.display_name, r.variable, r.cn_name, r.effective_name, ...(r.aliases || []), MODE_LABEL[r.policy_mode]].join(' ')),
@@ -216,7 +217,7 @@ const items = computed<PolicyItem[]>(() => {
     covered.add(r.id)
     const paused = r.policy_paused
     const anonymous = r.is_anonymous && r.policy_mode === 'auto'
-    const statusLabel = paused ? '设置暂停' : anonymous ? '匿名符号 · 自动排除' : MODE_LABEL[r.policy_mode]
+    const statusLabel = paused ? tr('设置暂停') : anonymous ? tr('匿名符号 · 自动排除') : MODE_LABEL[r.policy_mode]
     add({
       key: 'individual:' + r.id, kind: 'individual', title: r.display_name, variable: r.variable,
       status: paused ? 'pending' : r.policy_mode === 'auto' ? 'inactive' : 'processed', statusLabel,
@@ -273,16 +274,16 @@ watch([
 
 const selectedItem = computed(() => items.value.find(item => item.key === selectedKey.value) || null)
 const canUndo = computed(() => Boolean(currentReport.value.history?.length))
-const undoLabel = computed(() => lastAction.value?.kind === 'apply' ? '撤销刚应用的变更' : '撤销上次策略')
+const undoLabel = computed(() => lastAction.value?.kind === 'apply' ? tr('撤销刚应用的变更') : tr('撤销上次策略'))
 const busyText = computed(() => {
-  if (busyKind.value === 'preview' || busyKind.value === 'undo-preview') return '正在计算影响范围…'
-  if (busyKind.value === 'apply' || busyKind.value === 'undo') return '正在保存策略…'
-  if (busyKind.value === 'refresh') return '正在更新角色列表…'
+  if (busyKind.value === 'preview' || busyKind.value === 'undo-preview') return tr('正在计算影响范围…')
+  if (busyKind.value === 'apply' || busyKind.value === 'undo') return tr('正在保存策略…')
+  if (busyKind.value === 'refresh') return tr('正在更新角色列表…')
   return ''
 })
 const activeNotice = computed(() => {
-  if (lastAction.value?.kind === 'apply') return '已应用：' + lastAction.value.summary
-  if (lastAction.value?.kind === 'undo') return '已撤销：' + lastAction.value.summary
+  if (lastAction.value?.kind === 'apply') return tr('已应用：') + lastAction.value.summary
+  if (lastAction.value?.kind === 'undo') return tr('已撤销：') + lastAction.value.summary
   return ''
 })
 
@@ -442,7 +443,7 @@ const freshBulkPreview = computed<PreviewState | null>(() => {
   return pv
 })
 const canApplyPreview = computed(() => Boolean(freshApplyPreview.value?.data.can_apply))
-const primaryActionLabel = computed(() => selectedItem.value?.status === 'pending' ? '应用并下一项' : '应用修改')
+const primaryActionLabel = computed(() => selectedItem.value?.status === 'pending' ? tr('应用并下一项') : tr('应用修改'))
 const safeExamples = computed<RoleSample[]>(() => {
   const item = selectedItem.value
   if (!item) return []
@@ -592,7 +593,7 @@ async function applyPreview() {
     const summary = applied.summary || pv.data.summary || '完成'
     lastAction.value = { kind: 'apply', summary }
     activePreview.value = null
-    toastOk(message, '已应用角色策略：' + summary)
+    toastOk(message, tr('已应用角色策略：') + summary)
   } catch (error) {
     if (isCurrent(token, context)) activePreview.value = null
     onRequestError(error, token, context)
@@ -624,7 +625,7 @@ async function applyBulkPreview() {
     const summary = applied.summary || pv.data.summary || '完成'
     lastAction.value = { kind: 'apply', summary }
     activePreview.value = null
-    toastOk(message, '已应用批量角色策略：' + summary)
+    toastOk(message, tr('已应用批量角色策略：') + summary)
   } catch (error) {
     if (isCurrent(token, context)) activePreview.value = null
     onRequestError(error, token, context)
@@ -651,7 +652,7 @@ async function confirmUndo() {
     if (!isCurrent(token, context)) return
     lastAction.value = { kind: 'undo', summary: pv.data.summary || '完成' }
     activePreview.value = null
-    toastOk(message, '已撤销策略变更')
+    toastOk(message, tr('已撤销策略变更'))
   } catch (error) {
     if (isCurrent(token, context)) activePreview.value = null
     onRequestError(error, token, context)
@@ -687,16 +688,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="role-policy" aria-label="角色与称呼工作台">
+  <section class="role-policy" :aria-label="tr('角色与称呼工作台')">
     <div class="role-status-bar">
       <div class="role-status-copy" role="status" aria-live="polite">
         <span v-if="busyText"><n-spin size="small" /> {{ busyText }}</span>
         <span v-else-if="activeNotice">{{ activeNotice }}</span>
-        <span v-else>按影响从高到低排列。先在右侧选择处理方式并预览，再应用到下一项。</span>
+        <span v-else>{{ tr('按影响从高到低排列。先在右侧选择处理方式并预览，再应用到下一项。') }}</span>
       </div>
       <div class="role-status-actions">
         <NButton v-if="bulkOps.length" size="small" secondary class="bulk-action" :disabled="locked" @click="loadBulkPreview">
-          批量预览：正文不关联（{{ bulkOps.length }}）
+          {{ tr('批量预览：正文不关联（') }}{{ bulkOps.length }}）
         </NButton>
         <NButton size="small" secondary class="undo-global" :disabled="!canUndo || locked" @click="loadUndoPreview(null)">
           {{ undoLabel }}
@@ -704,34 +705,34 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="currentReport.paused_alerts?.length" class="alert-strip" aria-label="暂停与复核提示">
+    <div v-if="currentReport.paused_alerts?.length" class="alert-strip" :aria-label="tr('暂停与复核提示')">
       <div v-for="(alert, index) in currentReport.paused_alerts" :key="index" class="alert-item">
         <span>{{ alert.message }}</span>
-        <NButton size="small" text type="primary" class="link-button" :disabled="locked" @click="focusAlert(alert)">前往处理</NButton>
+        <NButton size="small" text type="primary" class="link-button" :disabled="locked" @click="focusAlert(alert)">{{ tr('前往处理') }}</NButton>
       </div>
     </div>
 
     <div class="role-layout review-split">
-      <aside class="role-list" aria-label="角色与称呼列表">
+      <aside class="role-list" :aria-label="tr('角色与称呼列表')">
         <div class="search-box">
-          <label class="sr-only" for="role-policy-search">搜索角色、称呼、变量或别名</label>
-          <input id="role-policy-search" v-model="search" type="search" placeholder="搜索角色、称呼、变量或别名" autocomplete="off" />
+          <label class="sr-only" for="role-policy-search">{{ tr('搜索角色、称呼、变量或别名') }}</label>
+          <input id="role-policy-search" v-model="search" type="search" :placeholder="tr('搜索角色、称呼、变量或别名')" autocomplete="off" />
         </div>
-        <div class="view-tabs" role="group" aria-label="处理状态">
+        <div class="view-tabs" role="group" :aria-label="tr('处理状态')">
           <button type="button" :aria-pressed="viewFilter === 'pending'" @click="viewFilter = 'pending'">
-            待处理 <span>{{ viewCounts.pending }}</span>
+            {{ tr('待处理') }} <span>{{ viewCounts.pending }}</span>
           </button>
           <button type="button" :aria-pressed="viewFilter === 'processed'" @click="viewFilter = 'processed'">
-            已处理 <span>{{ viewCounts.processed }}</span>
+            {{ tr('已处理') }} <span>{{ viewCounts.processed }}</span>
           </button>
           <button type="button" :aria-pressed="viewFilter === 'all'" @click="viewFilter = 'all'">
-            全部角色 <span>{{ viewCounts.all }}</span>
+            {{ tr('全部角色') }} <span>{{ viewCounts.all }}</span>
           </button>
         </div>
         <div class="role-queue" :key="page">
           <div v-if="!groupedSections.length" class="role-empty">
-            <strong>这里没有符合条件的项目</strong>
-            <span>可以切换处理状态或清空搜索词。</span>
+            <strong>{{ tr('这里没有符合条件的项目') }}</strong>
+            <span>{{ tr('可以切换处理状态或清空搜索词。') }}</span>
           </div>
           <section v-for="section in groupedSections" :key="section.key" class="role-group" :aria-labelledby="'role-group-' + section.key">
             <div class="role-group__head">
@@ -744,14 +745,14 @@ onBeforeUnmount(() => {
               <span class="entry-main">
                 <strong>{{ item.title }}</strong>
                 <small v-if="item.variable">{{ item.variable }}</small>
-                <small v-if="item.kind === 'shared'">共用变量</small>
-                <small v-if="item.kind === 'duplicate'">{{ item.duplicate?.members.length || 0 }} 个角色</small>
-                <small v-if="item.kind === 'addressing' && item.role?.cn_name">译名 {{ item.role.cn_name }}</small>
+                <small v-if="item.kind === 'shared'">{{ tr('共用变量') }}</small>
+                <small v-if="item.kind === 'duplicate'">{{ item.duplicate?.members.length || 0 }} {{ tr('个角色') }}</small>
+                <small v-if="item.kind === 'addressing' && item.role?.cn_name">{{ tr('译名') }} {{ item.role.cn_name }}</small>
               </span>
               <span class="entry-meta">
                 <em :class="'state-' + item.status">{{ item.statusLabel }}</em>
-                <small v-if="item.pendingRows">待处理 {{ item.pendingRows }} 行 · </small>
-                <small>影响 {{ item.impactRows }} 行 · {{ item.linesCount }} 句台词</small>
+                <small v-if="item.pendingRows">{{ tr('待处理') }} {{ item.pendingRows }} {{ tr('行 ·') }} </small>
+                <small>{{ tr('影响') }} {{ item.impactRows }} {{ tr('行 ·') }} {{ item.linesCount }} {{ tr('句台词') }}</small>
               </span>
             </button>
           </section>
@@ -765,19 +766,19 @@ onBeforeUnmount(() => {
       <main class="role-main">
         <div ref="detail" class="role-detail" aria-live="polite">
         <div v-if="!selectedItem" class="role-empty detail-empty">
-          <strong>{{ viewFilter === 'pending' ? '待处理项已清空' : '请选择左侧项目' }}</strong>
-          <span v-if="viewFilter === 'pending'">可以查看“已处理”回顾设置，或在“全部角色”中逐项检查。</span>
-          <span v-else>选中后会在右侧显示例句、依据和可用处理方式。</span>
+          <strong>{{ viewFilter === 'pending' ? tr('待处理项已清空') : tr('请选择左侧项目') }}</strong>
+          <span v-if="viewFilter === 'pending'">{{ tr('可以查看“已处理”回顾设置，或在“全部角色”中逐项检查。') }}</span>
+          <span v-else>{{ tr('选中后会在右侧显示例句、依据和可用处理方式。') }}</span>
         </div>
         <template v-else>
           <header class="detail-head">
             <div>
               <h3>{{ selectedItem.title }}</h3>
               <div class="detail-subtitle">
-                <span v-if="selectedItem.role">变量 {{ selectedItem.variable || '（无）' }}</span>
-                <span v-if="selectedItem.role?.cn_name">译名 {{ selectedItem.role.cn_name }}</span>
-                <span v-if="selectedItem.kind === 'shared'">共用变量 {{ selectedItem.variable }}</span>
-                <span v-if="selectedItem.kind === 'duplicate'">{{ selectedItem.duplicate?.members.length || 0 }} 个同名角色</span>
+                <span v-if="selectedItem.role">{{ tr('变量') }} {{ selectedItem.variable || '（无）' }}</span>
+                <span v-if="selectedItem.role?.cn_name">{{ tr('译名') }} {{ selectedItem.role.cn_name }}</span>
+                <span v-if="selectedItem.kind === 'shared'">{{ tr('共用变量') }} {{ selectedItem.variable }}</span>
+                <span v-if="selectedItem.kind === 'duplicate'">{{ selectedItem.duplicate?.members.length || 0 }} {{ tr('个同名角色') }}</span>
               </div>
             </div>
             <span class="detail-state" :class="'state-' + selectedItem.status">{{ selectedItem.statusLabel }}</span>
@@ -785,92 +786,92 @@ onBeforeUnmount(() => {
 
           <section class="detail-section" aria-labelledby="role-example-title">
             <div class="section-title">
-              <h4 id="role-example-title">正文例句</h4>
-              <span>{{ safeExamples.length }} 条真实语料</span>
+              <h4 id="role-example-title">{{ tr('正文例句') }}</h4>
+              <span>{{ safeExamples.length }} {{ tr('条真实语料') }}</span>
             </div>
             <div v-if="safeExamples.length" class="example-list">
               <article v-for="(sample, index) in safeExamples" :key="sample.key || index" class="example-card review-example">
                 <p class="example-source">
                   <NameHighlight :text="sample.original" :spans="exampleSpans(sample)" />
                 </p>
-                <p v-if="sample.raw" class="example-translation"><span>现有译文</span>{{ sample.raw }}</p>
+                <p v-if="sample.raw" class="example-translation"><span>{{ tr('现有译文') }}</span>{{ sample.raw }}</p>
                 <footer>
-                  <NButton v-if="sample.key" size="small" text type="primary" @click="emit('example', sample.key, sample.highlights?.[0])">审查本句</NButton>
-                  <span v-if="sample.speaker">说话人 {{ sample.speaker }}</span>
+                  <NButton v-if="sample.key" size="small" text type="primary" @click="emit('example', sample.key, sample.highlights?.[0])">{{ tr('审查本句') }}</NButton>
+                  <span v-if="sample.speaker">{{ tr('说话人') }} {{ sample.speaker }}</span>
                   <span v-if="sample.file">{{ sample.file }}{{ sample.line ? ':' + sample.line : '' }}</span>
                   <span v-if="!sample.speaker && !sample.file">{{ sample.kind || '角色语料' }}</span>
                 </footer>
               </article>
             </div>
-            <p v-else class="muted-note">这个角色暂时没有可展示的正文命中例句，可参考下方台词与统计。</p>
+            <p v-else class="muted-note">{{ tr('这个角色暂时没有可展示的正文命中例句，可参考下方台词与统计。') }}</p>
           </section>
 
           <section class="detail-section" aria-labelledby="role-evidence-title">
             <div class="section-title">
-              <h4 id="role-evidence-title">判断依据</h4>
+              <h4 id="role-evidence-title">{{ tr('判断依据') }}</h4>
             </div>
 
             <template v-if="selectedItem.kind === 'addressing' && selectedItem.role">
               <p class="reason-text">{{ selectedItem.speaker?.suggest_reason || selectedItem.role.suggest_reason || '已为这个称呼设置正文处理方式。' }}</p>
               <div class="metric-grid">
-                <div><strong>{{ selectedItem.pendingRows }}</strong><span>待确认行</span></div>
-                <div><strong>{{ selectedItem.mentionRows }}</strong><span>正文出现行</span></div>
-                <div><strong>{{ selectedItem.linesCount }}</strong><span>台词句数</span></div>
-                <div><strong>{{ selectedItem.role.case_counts.exact + selectedItem.role.case_counts.lower + selectedItem.role.case_counts.upper + selectedItem.role.case_counts.other }}</strong><span>正文命中次数</span></div>
+                <div><strong>{{ selectedItem.pendingRows }}</strong><span>{{ tr('待确认行') }}</span></div>
+                <div><strong>{{ selectedItem.mentionRows }}</strong><span>{{ tr('正文出现行') }}</span></div>
+                <div><strong>{{ selectedItem.linesCount }}</strong><span>{{ tr('台词句数') }}</span></div>
+                <div><strong>{{ selectedItem.role.case_counts.exact + selectedItem.role.case_counts.lower + selectedItem.role.case_counts.upper + selectedItem.role.case_counts.other }}</strong><span>{{ tr('正文命中次数') }}</span></div>
               </div>
-              <p class="case-note">写法分布：原样 {{ selectedItem.role.case_counts.exact }} · 小写 {{ selectedItem.role.case_counts.lower }} · 大写 {{ selectedItem.role.case_counts.upper }} · 其他 {{ selectedItem.role.case_counts.other }}</p>
+              <p class="case-note">{{ tr('写法分布：原样') }} {{ selectedItem.role.case_counts.exact }} {{ tr('· 小写') }} {{ selectedItem.role.case_counts.lower }} {{ tr('· 大写') }} {{ selectedItem.role.case_counts.upper }} {{ tr('· 其他') }} {{ selectedItem.role.case_counts.other }}</p>
             </template>
 
             <template v-else-if="selectedItem.kind === 'shared' && selectedItem.shared">
-              <p class="reason-text">游戏从同一个变量读取这些角色的名字。指定正文中使用谁的译名即可，角色仍保持独立，剧情中隐藏的姓名也会保留。</p>
+              <p class="reason-text">{{ tr('游戏从同一个变量读取这些角色的名字。指定正文中使用谁的译名即可，角色仍保持独立，剧情中隐藏的姓名也会保留。') }}</p>
               <div class="metric-grid">
-                <div><strong>{{ selectedItem.pendingRows }}</strong><span>待确认行</span></div>
-                <div><strong>{{ selectedItem.impactRows }}</strong><span>正文出现行</span></div>
-                <div><strong>{{ selectedItem.shared.members.length }}</strong><span>绑定变量数</span></div>
+                <div><strong>{{ selectedItem.pendingRows }}</strong><span>{{ tr('待确认行') }}</span></div>
+                <div><strong>{{ selectedItem.impactRows }}</strong><span>{{ tr('正文出现行') }}</span></div>
+                <div><strong>{{ selectedItem.shared.members.length }}</strong><span>{{ tr('绑定变量数') }}</span></div>
               </div>
               <ul class="member-list">
                 <li v-for="member in selectedItem.shared.members" :key="member.id">
                   <b>#{{ member.id }} {{ member.variable }}</b>
-                  <span>台词 {{ member.lines_count }} 句</span>
+                  <span>{{ tr('台词') }} {{ member.lines_count }} {{ tr('句') }}</span>
                   <small v-if="member.def_file">{{ member.def_file }}{{ member.def_line ? ':' + member.def_line : '' }}</small>
                 </li>
               </ul>
-              <p v-if="selectedItem.shared.has_hidden_state" class="info-note">剧情揭示姓名前会保留隐藏称呼，例如“???”。</p>
-              <p v-if="selectedItem.shared.has_player_input" class="info-note">这个名称还包含玩家输入内容。</p>
-              <p v-if="selectedItem.shared.block_reasons.length" class="warning-note">暂不能统一设置：{{ selectedItem.shared.block_reasons.join('；') }}</p>
+              <p v-if="selectedItem.shared.has_hidden_state" class="info-note">{{ tr('剧情揭示姓名前会保留隐藏称呼，例如“???”。') }}</p>
+              <p v-if="selectedItem.shared.has_player_input" class="info-note">{{ tr('这个名称还包含玩家输入内容。') }}</p>
+              <p v-if="selectedItem.shared.block_reasons.length" class="warning-note">{{ tr('暂不能统一设置：') }}{{ selectedItem.shared.block_reasons.join('；') }}</p>
             </template>
 
             <template v-else-if="selectedItem.kind === 'duplicate' && selectedItem.duplicate">
-              <p class="reason-text">同名角色可能是同一人物的不同造型，也可能是不同人物。共用译名后角色记录仍会保留，不同人物则分别按上下文确认。</p>
+              <p class="reason-text">{{ tr('同名角色可能是同一人物的不同造型，也可能是不同人物。共用译名后角色记录仍会保留，不同人物则分别按上下文确认。') }}</p>
               <div class="metric-grid">
-                <div><strong>{{ selectedItem.pendingRows }}</strong><span>待确认行</span></div>
-                <div><strong>{{ selectedItem.impactRows }}</strong><span>正文出现行</span></div>
-                <div><strong>{{ selectedItem.duplicate.members.length }}</strong><span>同名角色</span></div>
+                <div><strong>{{ selectedItem.pendingRows }}</strong><span>{{ tr('待确认行') }}</span></div>
+                <div><strong>{{ selectedItem.impactRows }}</strong><span>{{ tr('正文出现行') }}</span></div>
+                <div><strong>{{ selectedItem.duplicate.members.length }}</strong><span>{{ tr('同名角色') }}</span></div>
               </div>
               <ul class="member-list">
                 <li v-for="member in selectedItem.duplicate.members" :key="member.id">
                   <b>#{{ member.id }} {{ member.variable || member.display_name }}</b>
-                  <span>→ {{ member.effective_name }} · 台词 {{ member.lines_count }} 句</span>
-                  <small v-if="member.is_dynamic">动态名</small>
+                  <span>→ {{ member.effective_name }} {{ tr('· 台词') }} {{ member.lines_count }} {{ tr('句') }}</span>
+                  <small v-if="member.is_dynamic">{{ tr('动态名') }}</small>
                   <small v-if="member.spoken_samples[0]">「{{ member.spoken_samples[0] }}」</small>
                 </li>
               </ul>
-              <p v-if="selectedItem.duplicate.block_reasons.length" class="warning-note">暂不可建组：{{ selectedItem.duplicate.block_reasons.join('；') }}</p>
+              <p v-if="selectedItem.duplicate.block_reasons.length" class="warning-note">{{ tr('暂不可建组：') }}{{ selectedItem.duplicate.block_reasons.join('；') }}</p>
             </template>
 
             <template v-else-if="selectedItem.role">
               <p class="reason-text">{{ selectedItem.role.policy_paused_reason || selectedItem.role.suggest_reason || '按项目需要设置这个角色名称在正文中的识别方式。' }}</p>
               <div class="metric-grid">
-                <div><strong>{{ selectedItem.role.mention_rows }}</strong><span>正文出现行</span></div>
-                <div><strong>{{ selectedItem.linesCount }}</strong><span>台词句数</span></div>
-                <div><strong>{{ selectedItem.role.case_counts.exact }}</strong><span>原样写法</span></div>
-                <div><strong>{{ selectedItem.role.case_counts.lower }}</strong><span>小写写法</span></div>
+                <div><strong>{{ selectedItem.role.mention_rows }}</strong><span>{{ tr('正文出现行') }}</span></div>
+                <div><strong>{{ selectedItem.linesCount }}</strong><span>{{ tr('台词句数') }}</span></div>
+                <div><strong>{{ selectedItem.role.case_counts.exact }}</strong><span>{{ tr('原样写法') }}</span></div>
+                <div><strong>{{ selectedItem.role.case_counts.lower }}</strong><span>{{ tr('小写写法') }}</span></div>
               </div>
-              <p class="case-note">有效名称：{{ selectedItem.role.effective_name || selectedItem.role.display_name }}
-                <span v-if="selectedItem.role.is_dynamic"> · 动态名称{{ selectedItem.role.dynamic_source_var ? '（' + selectedItem.role.dynamic_source_var + '）' : '' }}</span>
-                <span v-if="selectedItem.role.aliases.length"> · 别名：{{ selectedItem.role.aliases.join('、') }}</span>
+              <p class="case-note">{{ tr('有效名称：') }}{{ selectedItem.role.effective_name || selectedItem.role.display_name }}
+                <span v-if="selectedItem.role.is_dynamic"> {{ tr('· 动态名称') }}{{ selectedItem.role.dynamic_source_var ? '（' + selectedItem.role.dynamic_source_var + '）' : '' }}</span>
+                <span v-if="selectedItem.role.aliases.length"> {{ tr('· 别名：') }}{{ selectedItem.role.aliases.join('、') }}</span>
               </p>
-              <p v-if="selectedItem.role.is_anonymous" class="info-note">匿名符号标签，系统默认不把它当作正文人名。</p>
+              <p v-if="selectedItem.role.is_anonymous" class="info-note">{{ tr('匿名符号标签，系统默认不把它当作正文人名。') }}</p>
               <p v-if="selectedItem.role.identity_paused_reason" class="warning-note">{{ selectedItem.role.identity_paused_reason }}</p>
               <p v-if="selectedItem.role.policy_paused_reason" class="warning-note">{{ selectedItem.role.policy_paused_reason }}</p>
             </template>
@@ -878,11 +879,11 @@ onBeforeUnmount(() => {
 
           <section class="detail-section option-section" aria-labelledby="role-option-title">
             <div class="section-title">
-              <h4 id="role-option-title">处理方式</h4>
-              <span>选项改变后需重新预览</span>
+              <h4 id="role-option-title">{{ tr('处理方式') }}</h4>
+              <span>{{ tr('选项改变后需重新预览') }}</span>
             </div>
 
-            <div v-if="selectedItem.kind === 'addressing' || selectedItem.kind === 'individual'" class="option-list" role="radiogroup" aria-label="正文识别策略">
+            <div v-if="selectedItem.kind === 'addressing' || selectedItem.kind === 'individual'" class="option-list" role="radiogroup" :aria-label="tr('正文识别策略')">
               <label v-for="mode in MODES" :key="mode.value" class="option-card" :class="{ selected: selectedMode === mode.value, disabled: locked }">
                 <input type="radio" :name="'role-mode-' + selectedItem.key" :value="mode.value"
                   :checked="selectedMode === mode.value" :disabled="locked" @change="setMode(mode.value)" />
@@ -895,27 +896,27 @@ onBeforeUnmount(() => {
 
             <template v-else-if="selectedItem.kind === 'shared' && selectedItem.shared">
               <template v-if="selectedItem.shared.status === 'confirmed'">
-                <p class="reason-text">当前正文中的「{{ selectedItem.shared.display_name }}」使用角色 #{{ selectedItem.shared.primary_id }} 的译名。取消后，这个名字会重新进入待确认。</p>
+                <p class="reason-text">{{ tr('当前正文中的「') }}{{ selectedItem.shared.display_name }}{{ tr('」使用角色 #') }}{{ selectedItem.shared.primary_id }} {{ tr('的译名。取消后，这个名字会重新进入待确认。') }}</p>
               </template>
               <template v-else-if="selectedItem.shared.can_confirm_spelling">
                 <label class="select-field" :for="'shared-primary-' + selectedItem.key">
-                  <span>正文中这个名字使用谁的译名</span>
+                  <span>{{ tr('正文中这个名字使用谁的译名') }}</span>
                   <select :id="'shared-primary-' + selectedItem.key" :value="selectedPrimaryId ?? undefined" :disabled="locked"
                     @change="setPrimary(Number(($event.target as HTMLSelectElement).value))">
                     <option v-for="member in selectedItem.shared.members" :key="member.id" :value="member.id">
-                      {{ member.variable }} (#{{ member.id }}) · 台词 {{ member.lines_count }} 句
+                      {{ member.variable }} (#{{ member.id }}{{ tr(') · 台词') }} {{ member.lines_count }} {{ tr('句') }}
                     </option>
                   </select>
                 </label>
-                <p class="info-note">只决定正文显示哪份译名，不会合并角色记录。</p>
+                <p class="info-note">{{ tr('只决定正文显示哪份译名，不会合并角色记录。') }}</p>
               </template>
-              <p v-else class="warning-note">当前条件不足以统一指定译名，请先处理上方阻塞原因。</p>
+              <p v-else class="warning-note">{{ tr('当前条件不足以统一指定译名，请先处理上方阻塞原因。') }}</p>
             </template>
 
             <template v-else-if="selectedItem.kind === 'duplicate' && selectedItem.duplicate">
               <label v-if="selectedItem.duplicate.can_group && !['grouped', 'paused'].includes(selectedItem.duplicate.status)"
                 class="select-field" :for="'duplicate-primary-' + selectedItem.key">
-                <span>共用译名时以谁为主角色</span>
+                <span>{{ tr('共用译名时以谁为主角色') }}</span>
                 <select :id="'duplicate-primary-' + selectedItem.key" :value="selectedPrimaryId ?? undefined" :disabled="locked"
                   @change="setPrimary(Number(($event.target as HTMLSelectElement).value))">
                   <option v-for="member in selectedItem.duplicate.members" :key="member.id" :value="member.id">
@@ -923,77 +924,77 @@ onBeforeUnmount(() => {
                   </option>
                 </select>
               </label>
-              <div class="option-list" role="radiogroup" aria-label="同名角色处理方式">
+              <div class="option-list" role="radiogroup" :aria-label="tr('同名角色处理方式')">
                 <label v-if="selectedItem.duplicate.can_group" class="option-card"
                   :class="{ selected: selectedDuplicateAction === 'group', disabled: locked || ['grouped', 'paused'].includes(selectedItem.duplicate.status) }">
                   <input type="radio" :name="'duplicate-action-' + selectedItem.key" value="group"
                     :checked="selectedDuplicateAction === 'group'" :disabled="locked || ['grouped', 'paused'].includes(selectedItem.duplicate.status)"
                     @change="setDuplicateAction('group')" />
-                  <span><b>同一人，共用译名</b><small>这些造型视为同一人物，正文统一使用主角色译名。</small></span>
+                  <span><b>{{ tr('同一人，共用译名') }}</b><small>{{ tr('这些造型视为同一人物，正文统一使用主角色译名。') }}</small></span>
                 </label>
                 <label v-if="selectedItem.duplicate.status !== 'distinct'" class="option-card"
                   :class="{ selected: selectedDuplicateAction === 'distinct', disabled: locked || ['grouped', 'paused'].includes(selectedItem.duplicate.status) }">
                   <input type="radio" :name="'duplicate-action-' + selectedItem.key" value="distinct"
                     :checked="selectedDuplicateAction === 'distinct'" :disabled="locked || ['grouped', 'paused'].includes(selectedItem.duplicate.status)"
                     @change="setDuplicateAction('distinct')" />
-                  <span><b>不同人，分别确认</b><small>保留各自译名，正文中同名处按上下文或逐句核对。</small></span>
+                  <span><b>{{ tr('不同人，分别确认') }}</b><small>{{ tr('保留各自译名，正文中同名处按上下文或逐句核对。') }}</small></span>
                 </label>
                 <label v-if="['grouped', 'paused'].includes(selectedItem.duplicate.status)" class="option-card"
                   :class="{ selected: selectedDuplicateAction === 'ungroup', disabled: locked }">
                   <input type="radio" :name="'duplicate-action-' + selectedItem.key" value="ungroup"
                     :checked="selectedDuplicateAction === 'ungroup'" :disabled="locked" @change="setDuplicateAction('ungroup')" />
-                  <span><b>解除同名组</b><small>取消当前共用关系，让每个角色重新独立决定正文关联。</small></span>
+                  <span><b>{{ tr('解除同名组') }}</b><small>{{ tr('取消当前共用关系，让每个角色重新独立决定正文关联。') }}</small></span>
                 </label>
               </div>
-              <p v-if="selectedItem.duplicate.status === 'distinct'" class="info-note">当前已标为不同人。若确认是同一人物，仍可改回共用译名。</p>
+              <p v-if="selectedItem.duplicate.status === 'distinct'" class="info-note">{{ tr('当前已标为不同人。若确认是同一人物，仍可改回共用译名。') }}</p>
             </template>
           </section>
 
         </template>
           <section v-if="selectedItem || activePreview || previewError" ref="previewPanel" class="action-section">
-            <p v-if="!selectedOps && selectedItem?.status === 'processed'" class="muted-note">当前选项已是生效设置。调整选项后可预览新的影响。</p>
-            <p v-else-if="selectedItem && !selectedOps" class="muted-note">请选择一个可执行的处理方式。</p>
+            <p v-if="!selectedOps && selectedItem?.status === 'processed'" class="muted-note">{{ tr('当前选项已是生效设置。调整选项后可预览新的影响。') }}</p>
+            <p v-else-if="selectedItem && !selectedOps" class="muted-note">{{ tr('请选择一个可执行的处理方式。') }}</p>
             <p v-if="previewError" class="error-note" role="alert">{{ previewError }}</p>
 
             <div v-if="activePreview" class="preview-panel" :class="'preview-' + activePreview.mode" role="region" aria-live="polite" aria-labelledby="role-preview-title">
               <div class="preview-head">
-                <h4 id="role-preview-title">{{ activePreview.mode === 'undo' ? '撤销预览' : activePreview.mode === 'bulk' ? '批量预览' : '变更预览' }}</h4>
-                <NButton size="small" text type="primary" class="link-button" :disabled="busy" @click="clearPreview">收起</NButton>
+                <h4 id="role-preview-title">{{ activePreview.mode === 'undo' ? tr('撤销预览') : activePreview.mode === 'bulk' ? tr('批量预览') : tr('变更预览') }}</h4>
+                <NButton size="small" text type="primary" class="link-button" :disabled="busy" @click="clearPreview">{{ tr('收起') }}</NButton>
               </div>
               <p class="preview-summary"><b>{{ activePreview.data.summary }}</b></p>
               <p v-for="conflict in activePreview.data.conflicts" :key="conflict" class="error-note" role="alert">{{ conflict }}</p>
               <p class="impact-line">
-                影响 {{ activePreview.data.impact.affected_rows }} 行 · 其中 {{ activePreview.data.impact.source_refreshed }} 条将更新自动关联。已确认的关联和已有译文保持不变。
+                {{ tr('影响') }} {{ activePreview.data.impact.affected_rows }} {{ tr('行 · 其中') }} {{ activePreview.data.impact.source_refreshed }} {{ tr('条将更新自动关联。已确认的关联和已有译文保持不变。') }}
               </p>
               <p v-if="activePreview.data.impact.historical_bound_count" class="warning-note">
-                有 {{ activePreview.data.impact.historical_bound_count }} 条已有译文仍与这些角色关联，请核对是否需要手动解除。
+                {{ tr('有') }} {{ activePreview.data.impact.historical_bound_count }} {{ tr('条已有译文仍与这些角色关联，请核对是否需要手动解除。') }}
               </p>
               <ul v-if="activePreview.data.impact.historical_bound_warnings?.length" class="warning-list">
                 <li v-for="warning in activePreview.data.impact.historical_bound_warnings.slice(0, 3)" :key="warning.key">{{ warning.note }}</li>
               </ul>
               <div v-if="activePreview.data.impact.samples.length" class="preview-samples">
-                <span class="samples-caption">变更前后示例（最多 10 条）</span>
+                <span class="samples-caption">{{ tr('变更前后示例（最多 10 条）') }}</span>
                 <div v-for="sample in activePreview.data.impact.samples" :key="sample.key" class="preview-sample">
                   <p>{{ sample.original }}</p>
-                  <small>关联角色：{{ previewNames(sample.before_source) }} → {{ previewNames(sample.after_source) }} · 待确认：{{ sample.before_unresolved }} 处 → {{ sample.after_unresolved }} 处</small>
+                  <small>{{ tr('关联角色：') }}{{ previewNames(sample.before_source) }} → {{ previewNames(sample.after_source) }} {{ tr('· 待确认：') }}{{ sample.before_unresolved }} {{ tr('处 →') }} {{ sample.after_unresolved }} {{ tr('处') }}</small>
                 </div>
               </div>
               <div class="preview-footer">
-                <span v-if="!activePreview.data.can_apply" class="error-note">存在冲突，当前不可应用。</span>
+                <span v-if="!activePreview.data.can_apply" class="error-note">{{ tr('存在冲突，当前不可应用。') }}</span>
                 <NButton v-if="activePreview.mode === 'bulk'" size="small" type="primary" class="primary" :disabled="!activePreview.data.can_apply || locked" @click="applyBulkPreview">
-                  确认批量应用
+                  {{ tr('确认批量应用') }}
                 </NButton>
                 <NButton v-else-if="activePreview.mode === 'undo'" size="small" type="error" class="danger" :disabled="!activePreview.data.can_apply || locked" @click="confirmUndo">
-                  确认撤销
+                  {{ tr('确认撤销') }}
                 </NButton>
-                <span v-else-if="freshApplyPreview" class="ready-note">预览已是最新，可{{ primaryActionLabel }}。</span>
-                <span v-else class="muted-note">选项已变化，请重新预览。</span>
+                <span v-else-if="freshApplyPreview" class="ready-note">{{ tr('预览已是最新，可') }}{{ primaryActionLabel }}。</span>
+                <span v-else class="muted-note">{{ tr('选项已变化，请重新预览。') }}</span>
               </div>
             </div>
           </section>
         </div>
         <footer v-if="selectedItem" class="review-actions">
-          <NButton :disabled="!selectedOps || locked" @click="loadApplyPreview">预览影响</NButton>
+          <NButton :disabled="!selectedOps || locked" @click="loadApplyPreview">{{ tr('预览影响') }}</NButton>
           <NButton type="primary" :disabled="!canApplyPreview || locked" @click="applyPreview">{{ primaryActionLabel }}</NButton>
         </footer>
       </main>

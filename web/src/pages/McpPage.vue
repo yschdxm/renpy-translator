@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '../i18n'
 /** MCP 接入页：让 AI 编程助手（Claude Code 等）经 Streamable HTTP 操作本工具 */
 import { onMounted, ref } from 'vue'
 import {
@@ -29,7 +30,7 @@ async function refresh() {
 async function setMcpEnabled(v: boolean) {
   try {
     mcp.value = await api.put<McpSettings>('/api/settings/mcp', { enabled: v })
-    toastOk(message, v ? 'MCP 已启用' : 'MCP 已关闭')
+    toastOk(message, v ? tr('MCP 已启用') : tr('MCP 已关闭'))
   } catch (e) {
     toastError(message, e)
     await refresh()
@@ -40,8 +41,8 @@ async function setMcpMode(v: string) {
   try {
     mcp.value = await api.put<McpSettings>('/api/settings/mcp', { tool_mode: v })
     toastOk(message, v === 'full'
-      ? '已切到全量工具：客户端需重新连接才能看到新列表'
-      : '已切回精选工具：客户端需重新连接才能看到新列表')
+      ? tr('已切到全量工具：客户端需重新连接才能看到新列表')
+      : tr('已切回精选工具：客户端需重新连接才能看到新列表'))
   } catch (e) {
     toastError(message, e)
     await refresh()
@@ -55,7 +56,7 @@ async function genMcpToken() {
       '/api/settings/mcp/token')
     mcpTokenPlain.value = data.token
     mcp.value = { ...mcp.value, has_token: true }
-    toastOk(message, 'Token 已生成（仅显示这一次，请立即复制保存）')
+    toastOk(message, tr('Token 已生成（仅显示这一次，请立即复制保存）'))
   } catch (e) {
     toastError(message, e)
   } finally {
@@ -67,7 +68,7 @@ async function clearMcpToken() {
   try {
     mcp.value = await api.del<McpSettings>('/api/settings/mcp/token')
     mcpTokenPlain.value = ''
-    toastOk(message, 'Token 已清除（当前无 token，仅本机可直连）')
+    toastOk(message, tr('Token 已清除（当前无 token，仅本机可直连）'))
   } catch (e) {
     toastError(message, e)
   }
@@ -76,9 +77,9 @@ async function clearMcpToken() {
 async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text)
-    toastOk(message, '已复制')
+    toastOk(message, tr('已复制'))
   } catch {
-    message.warning('剪贴板不可用，请手动复制')
+    message.warning(tr('剪贴板不可用，请手动复制'))
   }
 }
 
@@ -89,70 +90,78 @@ usePageScroll(refresh)
 <template>
   <page-shell>
     <template #head>
-      <page-header title="MCP 接入" help-section="16">
+      <page-header :title="tr('MCP 接入')" help-section="16">
         <template #actions>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    title="刷新" @click="refresh" />
+                    :title="tr('刷新')" @click="refresh" />
         </template>
       </page-header>
     </template>
 
-    <div class="page-narrow">
+    <div class="page-narrow page-stack">
 
     <n-card size="small">
-      <n-space vertical>
-        <n-text depth="3" class="rt-fs12">
-          让 Claude Code、Cursor 等 MCP 客户端直接操作本工具：翻译、导出、定时任务等全部功能。
-          仅监听本机；可选 token 只保护 /mcp 端点（不影响 WebUI 的 /api）。
+      <n-space vertical :size="12">
+        <n-text depth="3" class="rt-field-hint">
+          {{ tr('让 Claude Code、Cursor 等 MCP 客户端直接操作本工具：翻译、导出、定时任务等全部功能。 仅监听本机；可选 token 只保护 /mcp 端点（不影响 WebUI 的 /api）。') }}
         </n-text>
-        <n-space align="center">
-          <n-text class="rt-fs13">启用</n-text>
+        <n-space align="center" wrap>
+          <n-text class="rt-fs13">{{ tr('启用') }}</n-text>
           <n-switch :value="mcp.enabled" @update:value="setMcpEnabled" />
-          <n-text v-if="mcp.endpoint" depth="3" class="rt-fs12">
-            端点：{{ mcp.endpoint }}
+          <n-text v-if="mcp.endpoint" depth="3" class="rt-fs12 rt-path-text">
+            {{ tr('端点：') }}{{ mcp.endpoint }}
           </n-text>
           <n-button v-if="mcp.endpoint" size="tiny" quaternary
                     :render-icon="renderIcon(CopyOutline)"
-                    @click="copyText(mcp.endpoint)">复制</n-button>
+                    @click="copyText(mcp.endpoint)">{{ tr('复制') }}</n-button>
         </n-space>
-        <n-space align="center">
-          <n-text class="rt-fs13">工具范围</n-text>
-          <n-select :value="mcp.tool_mode" size="small" style="width: 240px"
+        <n-space align="center" wrap>
+          <n-text class="rt-fs13">{{ tr('工具范围') }}</n-text>
+          <n-select :value="mcp.tool_mode" size="small" class="mcp-mode-select"
                     :options="[
-                      { label: '精选（30 个高层工具，推荐）', value: 'curated' },
-                      { label: '全量模式，提供全部上百个工具', value: 'full' },
+                      { label: tr('精选（30 个高层工具，推荐）'), value: 'curated' },
+                      { label: tr('全量模式，提供全部上百个工具'), value: 'full' },
                     ]" @update:value="setMcpMode" />
-          <n-text depth="3" class="rt-fs12">
-            切换后客户端需重新连接刷新工具列表
+          <n-text depth="3" class="rt-field-hint">
+            {{ tr('切换后客户端需重新连接刷新工具列表') }}
           </n-text>
         </n-space>
         <n-space align="center" wrap>
           <n-text class="rt-fs13">Token</n-text>
           <n-tag size="small" :type="mcp.has_token ? 'success' : 'default'">
-            {{ mcp.has_token ? '已设置' : '未设置' }}
+            {{ mcp.has_token ? tr('已设置') : tr('未设置') }}
           </n-tag>
           <n-button size="small" :loading="mcpBusy" @click="genMcpToken">
-            {{ mcp.has_token ? '重新生成' : '生成' }}
+            {{ mcp.has_token ? tr('重新生成') : tr('生成') }}
           </n-button>
           <n-button v-if="mcp.has_token" size="small" quaternary
-                    @click="clearMcpToken">清除</n-button>
+                    @click="clearMcpToken">{{ tr('清除') }}</n-button>
           <n-input v-if="mcpTokenPlain" :value="mcpTokenPlain" readonly
-                   size="small" style="width: 320px"
+                   size="small" class="mcp-token-input"
                    @focus="($event.target as HTMLInputElement).select()" />
           <n-button v-if="mcpTokenPlain" size="tiny" quaternary
                     :render-icon="renderIcon(CopyOutline)"
-                    @click="copyText(mcpTokenPlain)">复制</n-button>
+                    @click="copyText(mcpTokenPlain)">{{ tr('复制') }}</n-button>
         </n-space>
-        <n-text depth="3" class="rt-fs12">
-          客户端配置示例（Claude Code）：claude mcp add --transport http renpy
+        <n-text depth="3" class="rt-field-hint rt-path-text">
+          {{ tr('客户端配置示例（Claude Code）：claude mcp add --transport http renpy') }}
           {{ mcp.endpoint || 'http://127.0.0.1:7861/mcp/' }}
           <template v-if="mcp.has_token">
             --header "Authorization: Bearer &lt;token&gt;"
           </template>
-          ，详见说明书第 16 章。
+          {{ tr('，详见说明书第 16 章。') }}
         </n-text>
       </n-space>
     </n-card>
     </div>
   </page-shell>
 </template>
+
+<style scoped>
+.mcp-mode-select {
+  inline-size: min(260px, 100%);
+}
+.mcp-token-input {
+  inline-size: min(340px, 100%);
+}
+</style>

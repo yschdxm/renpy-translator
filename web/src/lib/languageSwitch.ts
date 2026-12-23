@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /** 导出页「语言切换方式」的可选性与说明 */
 
 export type LanguageSwitchMode = 'default' | 'float' | 'inline'
@@ -25,9 +26,9 @@ export function isZhHansTarget(info?: Pick<LanguageSwitchInfo, 'target'>): boole
 }
 
 export function defaultModeLabel(info?: Pick<LanguageSwitchInfo, 'target'>): string {
-  if (isZhHansTarget(info)) return '默认中文'
+  if (isZhHansTarget(info)) return tr('默认中文')
   const name = info?.target?.name || info?.target?.native || info?.target?.locale || '译文'
-  return `默认${name}`
+  return `${tr('默认')}${name}`
 }
 
 export const MODE_LABEL: Record<LanguageSwitchMode, string> = {
@@ -54,26 +55,26 @@ export function resolveMode(mode: LanguageSwitchMode,
 /** 选中项的说明 */
 export function modeHint(mode: LanguageSwitchMode,
                          info: LanguageSwitchInfo): string {
-  if (mode === 'float') return '主菜单和设置界面左上角显示可拖动的语言浮标'
+  if (mode === 'float') return tr('主菜单和设置界面左上角显示可拖动的语言浮标')
   if (mode === 'inline') {
     return info.language_native_switch
-      ? '沿用游戏自带的语言切换按钮，不添加任何内容'
-      : '把按钮加进游戏自己的设置界面'
+      ? tr('沿用游戏自带的语言切换按钮，不添加任何内容')
+      : tr('把按钮加进游戏自己的设置界面')
   }
-  if (isZhHansTarget(info)) return '游戏启动即中文，不加切换按钮'
+  if (isZhHansTarget(info)) return tr('游戏启动即中文，不加切换按钮')
   const name = info.target?.name || info.target?.native || info.target?.locale || '译文'
-  return `游戏启动即${name}，不加切换按钮`
+  return `${tr('游戏启动即')}${name}${tr('，不加切换按钮')}`
 }
 
 /** 每个不可选项各一条原因 */
 export function disabledReasons(info: LanguageSwitchInfo): string[] {
   const out: string[] = []
   if (info.language_native_switch) {
-    out.push(`${defaultModeLabel(info)}不可用：游戏自带语言切换按钮，语言由玩家在游戏里选择。`)
-    out.push('浮标不可用：游戏自带语言切换按钮，再加浮标会重复。')
+    out.push(`${defaultModeLabel(info)}${tr('不可用：游戏自带语言切换按钮，语言由玩家在游戏里选择。')}`)
+    out.push(tr('浮标不可用：游戏自带语言切换按钮，再加浮标会重复。'))
   }
   if (!info.language_inline_available) {
-    out.push('内嵌按钮不可用：这个游戏里找不到可以注入按钮的设置界面。')
+    out.push(tr('内嵌按钮不可用：这个游戏里找不到可以注入按钮的设置界面。'))
   }
   return out
 }

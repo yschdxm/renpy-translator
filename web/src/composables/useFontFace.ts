@@ -1,3 +1,4 @@
+import { tr } from '../i18n'
 /** 字体预览用：按 URL 把字体加载进浏览器，页面用唯一字体族名引用。
  *
  * 同一个 URL 只加载一次（各页面、各行共用）；加载失败不缓存，重试会重新请求。
@@ -44,97 +45,97 @@ const TARGET_SAMPLES: Record<string, {
   rtl?: boolean
   riskNote?: string
 }> = {
-  'zh-Hans': { text: PREVIEW_CJK, label: '中文' },
-  'zh-Hant': { text: '天地玄黃 宇宙洪荒', label: '繁体中文' },
-  ja: { text: 'こんにちは 世界', label: '日语' },
-  ko: { text: '안녕하세요 세계', label: '韩语' },
-  en: { text: 'Hello world', label: '英语' },
-  es: { text: '¡Hola, mañana!', label: '西班牙语' },
-  fr: { text: 'Bonjour, déjà été', label: '法语' },
-  pt: { text: 'Olá, coração', label: '葡萄牙语' },
-  it: { text: 'Ciao, perché sì', label: '意大利语' },
-  de: { text: 'Hallo, Grüße schön', label: '德语' },
-  nl: { text: 'Hallo, wereld', label: '荷兰语' },
-  sv: { text: 'Hej, åäö värld', label: '瑞典语' },
-  da: { text: 'Hej, æøå verden', label: '丹麦语' },
-  no: { text: 'Hei, æøå verden', label: '挪威语' },
-  fi: { text: 'Hei, ääkköset', label: '芬兰语' },
-  pl: { text: 'Zażółć gęślą', label: '波兰语' },
-  cs: { text: 'Příliš žluťoučký', label: '捷克语' },
-  ro: { text: 'Bună, țară școală', label: '罗马尼亚语' },
-  hu: { text: 'Helló, árvíztűrő', label: '匈牙利语' },
-  tr: { text: 'Merhaba, çağrı ışığı', label: '土耳其语' },
-  vi: { text: 'Xin chào thế giới', label: '越南语' },
-  id: { text: 'Halo dunia', label: '印度尼西亚语' },
-  ms: { text: 'Helo dunia', label: '马来语' },
-  fil: { text: 'Kamusta mundo', label: '菲律宾语' },
-  ru: { text: 'Привет мир', label: '俄语' },
-  uk: { text: 'Привіт світ', label: '乌克兰语' },
-  bg: { text: 'Здравей свят', label: '保加利亚语' },
-  sr: { text: 'Здраво свете', label: '塞尔维亚语' },
-  el: { text: 'Γεια σου κόσμε', label: '希腊语' },
+  'zh-Hans': { text: PREVIEW_CJK, get label() { return tr('中文') } },
+  'zh-Hant': { text: tr('天地玄黃 宇宙洪荒'), get label() { return tr('繁体中文') } },
+  ja: { text: tr('こんにちは 世界'), get label() { return tr('日语') } },
+  ko: { text: '안녕하세요 세계', get label() { return tr('韩语') } },
+  en: { text: 'Hello world', get label() { return tr('英语') } },
+  es: { text: '¡Hola, mañana!', get label() { return tr('西班牙语') } },
+  fr: { text: 'Bonjour, déjà été', get label() { return tr('法语') } },
+  pt: { text: 'Olá, coração', get label() { return tr('葡萄牙语') } },
+  it: { text: 'Ciao, perché sì', get label() { return tr('意大利语') } },
+  de: { text: 'Hallo, Grüße schön', get label() { return tr('德语') } },
+  nl: { text: 'Hallo, wereld', get label() { return tr('荷兰语') } },
+  sv: { text: 'Hej, åäö värld', get label() { return tr('瑞典语') } },
+  da: { text: 'Hej, æøå verden', get label() { return tr('丹麦语') } },
+  no: { text: 'Hei, æøå verden', get label() { return tr('挪威语') } },
+  fi: { text: 'Hei, ääkköset', get label() { return tr('芬兰语') } },
+  pl: { text: 'Zażółć gęślą', get label() { return tr('波兰语') } },
+  cs: { text: 'Příliš žluťoučký', get label() { return tr('捷克语') } },
+  ro: { text: 'Bună, țară școală', get label() { return tr('罗马尼亚语') } },
+  hu: { text: 'Helló, árvíztűrő', get label() { return tr('匈牙利语') } },
+  tr: { text: 'Merhaba, çağrı ışığı', get label() { return tr('土耳其语') } },
+  vi: { text: 'Xin chào thế giới', get label() { return tr('越南语') } },
+  id: { text: 'Halo dunia', get label() { return tr('印度尼西亚语') } },
+  ms: { text: 'Helo dunia', get label() { return tr('马来语') } },
+  fil: { text: 'Kamusta mundo', get label() { return tr('菲律宾语') } },
+  ru: { text: 'Привет мир', get label() { return tr('俄语') } },
+  uk: { text: 'Привіт світ', get label() { return tr('乌克兰语') } },
+  bg: { text: 'Здравей свят', get label() { return tr('保加利亚语') } },
+  sr: { text: 'Здраво свете', get label() { return tr('塞尔维亚语') } },
+  el: { text: 'Γεια σου κόσμε', get label() { return tr('希腊语') } },
   ar: {
     text: 'مرحبا بالعالم',
-    label: '阿拉伯语',
+    get label() { return tr('阿拉伯语') },
     rtl: true,
     riskNote: '阿拉伯语为右向文字（RTL）且需连字整形；导出前请确认字体与引擎排版支持。',
   },
   fa: {
     text: 'سلام دنیا',
-    label: '波斯语',
+    get label() { return tr('波斯语') },
     rtl: true,
     riskNote: '波斯语为右向文字（RTL）且需连字整形；导出前请确认字体与引擎排版支持。',
   },
   he: {
     text: 'שלום עולם',
-    label: '希伯来语',
+    get label() { return tr('希伯来语') },
     rtl: true,
     riskNote: '希伯来语为右向文字（RTL）；导出前请确认字体与引擎方向支持。',
   },
   ur: {
     text: 'سلام دنیا',
-    label: '乌尔都语',
+    get label() { return tr('乌尔都语') },
     rtl: true,
     riskNote: '乌尔都语为右向文字（RTL）且需连字整形；导出前请确认字体与引擎排版支持。',
   },
   hi: {
     text: 'नमस्ते दुनिया',
-    label: '印地语',
+    get label() { return tr('印地语') },
     riskNote: '印地语为天城文复杂排版脚本；导出前请确认字体连写与元音标记正常。',
   },
   mr: {
     text: 'नमस्कार जग',
-    label: '马拉地语',
+    get label() { return tr('马拉地语') },
     riskNote: '马拉地语为天城文复杂排版脚本；导出前请确认字体连写与元音标记正常。',
   },
   bn: {
     text: 'হ্যালো বিশ্ব',
-    label: '孟加拉语',
+    get label() { return tr('孟加拉语') },
     riskNote: '孟加拉语为复杂排版脚本；导出前请确认字体连写与元音标记正常。',
   },
   ta: {
     text: 'வணக்கம் உலகம்',
-    label: '泰米尔语',
+    get label() { return tr('泰米尔语') },
     riskNote: '泰米尔语为复杂排版脚本；导出前请确认字体连写与元音标记正常。',
   },
   te: {
     text: 'నమస్కారం ప్రపంచం',
-    label: '泰卢固语',
+    get label() { return tr('泰卢固语') },
     riskNote: '泰卢固语为复杂排版脚本；导出前请确认字体连写与元音标记正常。',
   },
   th: {
     text: 'สวัสดีชาวโลก',
-    label: '泰语',
+    get label() { return tr('泰语') },
     riskNote: '泰语含声调与上下标组合字符，且无空格分词；导出前请确认换行与字形正常。',
   },
   km: {
     text: 'សួស្តីពិភពលោក',
-    label: '高棉语',
+    get label() { return tr('高棉语') },
     riskNote: '高棉语含复杂组合字形，且无空格分词；导出前请确认字体与排版正常。',
   },
   my: {
     text: 'မင်္ဂလာပါ ကမ္ဘာ',
-    label: '缅甸语',
+    get label() { return tr('缅甸语') },
     riskNote: '缅甸语含复杂组合字形；导出前请确认字体与引擎排版支持。',
   },
 }
@@ -166,8 +167,8 @@ export function fontSampleFor(target?: FontTargetInfo | null): TargetSample {
       label,
       verifiable: false,
       riskNote: rtl
-        ? `${label}为右向文字（RTL）；当前无法自动检测缺字，导出前请确认字体与引擎排版支持。`
-        : `当前无法自动检测${label}的字形覆盖，请勿仅凭预览判定字体可用。`,
+        ? `${label}${tr('为右向文字（RTL）；当前无法自动检测缺字，导出前请确认字体与引擎排版支持。')}`
+        : `${tr('当前无法自动检测')}${label}${tr('的字形覆盖，请勿仅凭预览判定字体可用。')}`,
     }
   }
   return {
@@ -178,7 +179,7 @@ export function fontSampleFor(target?: FontTargetInfo | null): TargetSample {
     rtl,
     label,
     verifiable: true,
-    riskNote: entry.riskNote || (rtl ? `${label}为右向文字（RTL）；导出前请确认字体与引擎排版支持。` : ''),
+    riskNote: entry.riskNote || (rtl ? `${label}${tr('为右向文字（RTL）；导出前请确认字体与引擎排版支持。')}` : ''),
   }
 }
 
@@ -250,7 +251,7 @@ export function loadFontFace(url: string): Promise<string> {
   const task = (async () => {
     if (typeof FontFace === 'undefined' || typeof document === 'undefined'
         || !document.fonts) {
-      throw new Error('当前环境不支持字体预览')
+      throw new Error(tr('当前环境不支持字体预览'))
     }
     const face = new FontFace(family, `url("${cssUrl(url)}")`)
     await face.load()
