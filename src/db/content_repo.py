@@ -1318,6 +1318,11 @@ class ContentRepo:
         return pairs
 
     @_auto_reconnect
+    def get_dialogue_original_texts(self) -> list[str]:
+        """按原文统计项目词频，不加载译文、不渲染人名模板，空库返回空列表。"""
+        return [row[0] for row in self._conn.execute('SELECT original_text FROM dialogues')]
+
+    @_auto_reconnect
     def get_dialogues_by_character(self, variable: str) -> list[dict]:
         """某角色（speaker 变量名）的全部台词（人名翻译加载台词用，
         绕开分页拿全量）"""

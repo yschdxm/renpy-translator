@@ -155,36 +155,54 @@ def dedup_lines(lines, sim_thresh=0.85) -> list:
         exact_kept.append(ln)
 
     token_sets = [set(tokenize(line_text(ln))) for ln in exact_kept]
-    # 块键：只用出现于 1~30% 行的词（全库高频词做键没有区分度）
+    # 块键：跳过出现在超过 30% 台词中的高频词，小语料至少容许两句共享。
     n = len(exact_kept) or 1
     df = Counter()
     for s in token_sets:
         df.update(s)
-    index = defaultdict(list)
-    for i, s in enumerate(token_sets):
-        for w in s:
-            if 1 <= df[w] <= max(2, int(n * 0.30)):
-                index[w].append(i)
+    # Jaccard > t 意味着交集大于本句词数的 t 倍。每组都比允许缺失的
+    # 词数多一个，故每组必须至少命中一词。先交低频组，最后精确校验。
+    cutoff = max(2, int(n * 0.30))
+    # 用位图批量筛选候选句。每 128 行至多命中一次的词只存行号，避免稀疏位图。
+    dense = {w: 0 for w, count in df.items() if max(1, n // 128) < count <= cutoff}
+    sparse = defaultdict(list)
 
-    kept_sets = {}
+    def hits(words: list[str]) -> int:
+        mask = 0
+        for w in words:
+            if w in dense:
+                mask |= dense[w]
+            else:
+                for j in sparse[w]:
+                    mask |= 1 << j
+        return mask
+
     kept_idx = []
     for i in sorted(range(len(exact_kept)),
                     key=lambda j: -len(line_text(exact_kept[j]))):
         s = token_sets[i]
-        cand = set()
-        for w in s:
-            for j in index.get(w, ()):
-                if j in kept_sets:
-                    cand.add(j)
-        dup = False
-        for j in cand:
-            k = kept_sets[j]
-            if k and len(s & k) / max(1, len(s | k)) > sim_thresh:
-                dup = True
+        size = len(s)
+        group = max(1, size - math.floor(sim_thresh * size))
+        keys = sorted((w for w in s if df[w] <= cutoff), key=df.get)
+        candidates = hits(keys[:group])
+        for start in range(group, len(keys) - group + 1, group):
+            if not candidates:
                 break
-        if not dup:
+            candidates &= hits(keys[start:start + group])
+        while candidates:
+            j = candidates.bit_length() - 1
+            k = token_sets[j]
+            common = len(s & k)
+            if common / (size + len(k) - common) > sim_thresh:
+                break
+            candidates ^= 1 << j
+        else:
             kept_idx.append(i)
-            kept_sets[i] = s
+            for w in keys:
+                if w in dense:
+                    dense[w] |= 1 << i
+                else:
+                    sparse[w].append(i)
     return [exact_kept[i] for i in kept_idx]
 
 
@@ -363,18 +381,22 @@ def sample_for_analysis(char_lines, all_lines, budget=300, rng=None) -> dict:
     all_lines:  全项目台词（log-odds 背景基线）
     返回 {selected, core, support, signals, evidence, stats}
     """
+    return sample_with_background(char_lines, corpus_background(all_lines), budget, rng)
+
+
+def sample_with_background(char_lines: list, bg: Counter, budget: int = 300,
+                           rng: random.Random | None = None) -> dict:
+    """按句数预算抽样，复用本次任务的只读项目词频，结果同 sample_for_analysis。"""
     rng = rng or random.Random(0)
     lines = dedup_lines(char_lines)
-    bg = corpus_background(all_lines)
     word_z = log_odds_distinctiveness(lines, bg)
     rare_cands = rare_distinctive_words(word_z, lines)
 
     tic_scenes = defaultdict(set)
     for ln in lines:
         toks = set(tokenize(line_text(ln)))
-        for w in rare_cands:
-            if w in toks:
-                tic_scenes[w].add(line_scene(ln))
+        for w in toks & rare_cands.keys():
+            tic_scenes[w].add(line_scene(ln))
 
     scored = score_lines(lines, word_z, rare_cands)
     n_scenes = len({line_scene(ln) for ln in lines})

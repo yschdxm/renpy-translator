@@ -247,6 +247,80 @@ async def test_single_translation_conflict_and_manual_edit_during_inference(tmp_
         assert [row['translated_text'] for row in rows] == ['人工保留', '模型译文']
 
 
+@pytest.mark.parametrize('stop_preparing', [True, False])
+async def test_all_names_preparation_then_live_output(tmp_path, monkeypatch, stop_preparing):
+    """全量入口区分本地准备和模型输出。第二个角色复用词频，普通停止仍收完本次请求。"""
+    import line_sampling
+
+    scans = []
+    started, proceed = threading.Event(), threading.Event()
+    finish = threading.Event()
+    background = line_sampling.corpus_background
+
+    def scan(rows):
+        scans.append(len(rows))
+        started.set()
+        assert proceed.wait(10)
+        return background(rows)
+
+    class NamesModel(Model):
+        def reply(self, req):
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.end_headers()
+            for part in ['【人名翻译】\n中文名：安娜', '\n性格特点：沉稳', '']:
+                event = dict(id='test', model='mock', created=0, object='chat.completion.chunk',
+                             choices=[dict(index=0, delta=dict(content=part),
+                                           finish_reason=None if part else 'stop')])
+                self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
+                self.wfile.flush()
+                if len(self.server.calls) == 2 and '中文名' in part:
+                    assert finish.wait(10)
+            self.wfile.write(b'data: [DONE]\n\n')
+
+    monkeypatch.setattr(line_sampling, 'corpus_background', scan)
+    async with running(tmp_path) as (client, state):
+        with ThreadingHTTPServer(('127.0.0.1', 0), NamesModel) as model:
+            model.calls = []
+            threading.Thread(target=model.serve_forever, daemon=True).start()
+            try:
+                (await client.post('configs', json=dict(name='local', provider='custom', model='mock',
+                    api_key='fixture', api_base=f'http://127.0.0.1:{model.server_port}/v1',
+                    max_context=32768, max_tokens=4096))).raise_for_status()
+                (await client.post('configs/local/activate')).raise_for_status()
+                ident = (await client.post('current/names/translate-all',
+                         json={'mode': 'both'})).raise_for_status().json()['job_id']
+                job = state.jobs.get(ident)
+                assert await asyncio.to_thread(started.wait, 5)
+                stage = (await client.get('jobs/' + ident)).json()['stage']
+                assert '统计' in stage and '词频' in stage and '1/65' in stage
+                assert not model.calls and job.get_activity_snapshot() is None
+                if stop_preparing:
+                    (await client.post('jobs/' + ident + '/cancel')).raise_for_status()
+                    proceed.set()
+                    await wait_job(client, ident, 'cancelled')
+                    assert not model.calls
+                    assert not any(r['cn_name'] for r in await state.db_call(state.db.get_characters))
+                    return
+                proceed.set()
+                async with asyncio.timeout(15):
+                    while len(model.calls) < 2 or '安娜' not in (job.get_activity_snapshot() or {}).get('text', ''):
+                        await asyncio.sleep(.01)
+                assert scans == [65]
+                assert all(req['stream'] for req in model.calls)
+                assert '2/65' in (await client.get('jobs/' + ident)).json()['stage']
+                (await client.post('jobs/' + ident + '/cancel')).raise_for_status()
+                finish.set()
+                await wait_job(client, ident, 'cancelled')
+                assert len(model.calls) == 2 and job.get_activity_snapshot() is None
+                rows = await state.db_call(state.db.get_characters)
+                assert len([r for r in rows if r['cn_name'] == '安娜' and r['profile_json']]) == 2
+            finally:
+                proceed.set()
+                finish.set()
+                model.shutdown()
+
+
 async def test_live_names_stream_only_during_request(tmp_path, monkeypatch):
     from server.api.jobs import job_events
     from llm_client import get_request_context

@@ -40,8 +40,8 @@ class _StubDB:
     def get_dialogues_by_character(self, var):
         return self._rows
 
-    def get_all_dialogues(self):
-        return self._rows
+    def get_dialogue_original_texts(self):
+        return [row['original_text'] for row in self._rows]
 
     def update_character_cn_name(self, display_name, cn_name, variable=None):
         self.cn_saved.append((display_name, cn_name, variable))

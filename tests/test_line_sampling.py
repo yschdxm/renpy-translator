@@ -62,6 +62,34 @@ def test_exact_and_near_dedupe():
     assert texts == ['This is a completely different sentence altogether.', 'Yes.']
 
 
+def test_dedup_matches_exhaustive_block_comparison():
+    """保留原有低频词块、严格阈值和长句优先规则，包含近重复、同词乱序及无词台词。"""
+    from collections import Counter
+    from line_sampling import tokenize
+
+    rng = random.Random(81)
+    texts = ['...', '?!', 'yes', 'YES ', 'A unique test here', 'here unique test A']
+    # 保证同一语料内同时出现只命中两行的稀疏词和可用于去重的中频词。
+    texts.extend(f'背景句{i}' for i in range(100))
+    for _ in range(60):
+        words = rng.sample(FILLER, rng.randint(3, 20))
+        texts.extend([' '.join(words), ' '.join(reversed(words)), ' '.join(words[1:])])
+    lines = [_line(i, t) for i, t in enumerate(texts)]
+    unique = {}
+    for row in lines:
+        unique.setdefault(row['original_text'].strip().lower(), row)
+    tokens = {key: set(tokenize(key)) for key in unique}
+    freq = Counter(t for group in tokens.values() for t in group)
+    keys = {t for t in freq if freq[t] <= max(2, int(len(unique) * .30))}
+    for threshold in (.5, .85, 1.0):
+        kept = []
+        for text in sorted(unique, key=lambda t: -len(unique[t]['original_text'])):
+            s = tokens[text]
+            if not any(s & k & keys and len(s & k) / len(s | k) > threshold for _, k in kept):
+                kept.append((unique[text], s))
+        assert dedup_lines(lines, threshold) == [row for row, _ in kept]
+
+
 def test_short_and_junk_lines_dropped_by_scoring():
     lines = [_line(1, '...'), _line(2, 'Hi'), _line(3, 'Okay'),
              _line(4, 'This sentence has enough tokens to be scored properly today.')]

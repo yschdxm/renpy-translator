@@ -8,8 +8,10 @@ UI 层通过 hooks 接收行状态/进度回调：
 import asyncio
 import math
 import re
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 
 import line_sampling
 from database import ProjectDatabase
@@ -125,6 +127,7 @@ class NameTranslationService:
         self.on_row_busy = None    # (en_name) -> None
         self.on_row_done = None    # (en_name) -> coroutine
         self.on_progress = None    # (i, total, text) -> None
+        self.on_stage = None       # 本地处理阶段，空串恢复角色进度
 
     def stop(self):
         self._cancel = True
@@ -145,6 +148,7 @@ class NameTranslationService:
         """
         self._cancel = False
         self.on_progress = None
+        self.on_stage = None
         self.on_row_busy = None
         self.on_row_done = None
 
@@ -236,7 +240,8 @@ class NameTranslationService:
         return await self.translate_and_analyze(en_name, variable, 'name')
 
     async def translate_and_analyze(self, en_name: str, variable: str = None,
-                                    mode: str = 'both', *, target: dict | None = None) -> bool:
+                                    mode: str = 'both', *, target: dict | None = None,
+                                    background: Callable[[], Counter] | None = None) -> bool:
         """返回本次要求的字段是否齐全。批量按角色快照补缺，单条允许主动重新分析。"""
         loop = asyncio.get_running_loop()
         if en_name and variable and target is None:
@@ -279,7 +284,7 @@ class NameTranslationService:
                         cn = await self._request_name(en_name)
                     profile = {'性格特征': '该角色没有台词', '说话风格': '无', '背景': '无'}
                 else:
-                    name, profile = await self._analyze(label, char_rows, needs_name)
+                    name, profile = await self._analyze(label, char_rows, needs_name, background)
                     if needs_name:
                         cn = name
             if self._cancel:
@@ -296,19 +301,31 @@ class NameTranslationService:
         finally:
             await self._emit_done(label)
 
-    async def _analyze(self, label: str, char_rows: list, needs_name: bool) -> tuple[str, dict | None]:
+    def _load_background(self) -> Counter:
+        if self.on_stage:
+            self.on_stage('正在统计项目台词词频')
+        return line_sampling.corpus_background(self.db.get_dialogue_original_texts())
+
+    async def _analyze(self, label: str, char_rows: list, needs_name: bool,
+                       background: Callable[[], Counter] | None) -> tuple[str, dict | None]:
         loop = asyncio.get_running_loop()
 
         # 零 LLM 预筛 + 槽位抽样（调研结论：均匀抽样漏稀缺口癖）；
         # 预算 = 上限 300 句，且 Pass1（core ≈ 60%）要装进单次调用窗口
+        stop = get_request_context().get('cancel_event')
+
         def _sample():
-            all_rows = self.db.get_all_dialogues()
+            bg = (background or self._load_background)()
+            if self._cancel or (stop is not None and stop.is_set()):
+                raise RequestCancelledError('已停止角色分析')
+            if self.on_stage:
+                self.on_stage(f'正在去重和抽样（{len(char_rows)} 条台词）')
             per_call = TokenBudget(self.max_context_tokens).name_batch_size(
                 len(char_rows))
             budget = min(TokenBudget.NAME_MAX_INPUT_LINES,
                          max(20, int(per_call / 0.6)))
-            return line_sampling.sample_for_analysis(
-                char_rows, all_rows, budget=budget)
+            return line_sampling.sample_with_background(
+                char_rows, bg, budget=budget)
 
         sample = await loop.run_in_executor(None, _sample)
         style_signals = format_style_signals(sample['signals'],
@@ -336,6 +353,8 @@ class NameTranslationService:
                 label, lines, 0, total_passes, terms, style_signals), self._dict_text())
 
         prompt = await loop.run_in_executor(None, first_pass)
+        if self.on_stage:
+            self.on_stage('')
         result = await run_in_executor_with_context(
             loop, self._executor,
             self.translator.analyze_text,
@@ -430,6 +449,8 @@ class NameTranslationService:
             return {'completed': 0, 'total': 0, 'stopped': False, 'nothing': True}
         self.logger.info(f'开始{action} {total} 个角色', panel='names')
 
+        # 懒加载且仅本次顺序批处理共享，单条、跨任务及切换项目后均重新读取。
+        background = cache(self._load_background)
         for i, item in enumerate(todo):
             target = item if isinstance(item, dict) else None
             if target is None:
@@ -443,7 +464,8 @@ class NameTranslationService:
             if self.on_progress:
                 self.on_progress(i, total, f'正在{action}... ({i+1}/{total}) {name}')
             try:
-                if await self.translate_and_analyze(name, variable=var, mode=row_mode, target=target):
+                if await self.translate_and_analyze(name, variable=var, mode=row_mode,
+                                                    target=target, background=background):
                     completed_count += 1
             except RequestCancelledError:
                 self._cancel = True

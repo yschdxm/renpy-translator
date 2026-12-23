@@ -203,8 +203,8 @@ class _NameStubDB:
     def get_dialogues_by_character(self, var):
         return [{'original_text': t} for t in self._lines]
 
-    def get_all_dialogues(self):
-        return [{'original_text': t} for t in self._lines]
+    def get_dialogue_original_texts(self):
+        return self._lines
 
     def update_character_cn_name(self, display_name, cn_name, variable=None):
         self.cn_saved.append((display_name, cn_name, variable))
@@ -290,8 +290,8 @@ class _MultiStubDB(_NameStubDB):
     def get_dialogues_by_character(self, var):
         return [{'original_text': t} for t in self._lines]
 
-    def get_all_dialogues(self):
-        return [{'original_text': t} for t in self._lines]
+    def get_dialogue_original_texts(self):
+        return self._lines
 
     def update_character_cn_name(self, display_name, cn_name, variable=None):
         self.cn_saved.append((display_name, cn_name, variable))
