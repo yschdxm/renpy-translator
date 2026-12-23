@@ -611,9 +611,13 @@ async def edit_project(name: str, req: EditRequest,
         def _update_meta():
             db = state.project_manager.open_project(new_name)
             if db:
-                db.set_meta('name', new_name)
-                db.set_meta('updated_at', datetime.now().isoformat())
-                db.close()
+                try:
+                    db.set_meta('name', new_name)
+                    db.set_meta('updated_at', datetime.now().isoformat())
+                    if name != new_name:
+                        state.app_db.rename_usage_project(db.get_meta('translation_project_id'), new_name)
+                finally:
+                    db.close()
 
         await state.run_sync(_update_meta)
     if was_current:

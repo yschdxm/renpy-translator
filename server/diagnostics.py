@@ -29,6 +29,13 @@ def _normalize_label(value, default: str = 'unknown') -> str:
     return default
 
 
+def _has_write_field(usage: dict) -> bool:
+    # 显式 null 或非法数量仍是未知，不能套用协议省略写入字段时的口径。
+    return any(isinstance(part, dict) and ('cache_creation_input_tokens' in part or
+                                         'cache_write_tokens' in part)
+               for part in (usage, usage.get('prompt_tokens_details'), usage.get('input_tokens_details')))
+
+
 def record_call(db, request, response, task_type, meta=None):
     meta = meta or {}
     request = safe_value(request or {})
@@ -39,15 +46,17 @@ def record_call(db, request, response, task_type, meta=None):
         response = {}
     details = {k: meta[k] for k in (
         'stage', 'batch_size', 'ttfb_ms', 'tool_rounds', 'retry_reason', 'finish_reason',
-        'streamed', 'request_id', 'job_id', 'provider', 'send_id', 'batch_id'
+        'streamed', 'request_id', 'job_id', 'provider', 'send_id', 'batch_id',
+        'first_text_ms', 'config', 'project', 'project_id', 'price', 'status'
     ) if meta.get(k) is not None}
     details['provider'] = _normalize_label(details.get('provider'), 'unknown')
     model = request.get('model') or response.get('model') or meta.get('model') or ''
     usage = response.get('usage') if isinstance(response.get('usage'), dict) else {}
     db.insert_api_log_entry(dict(
-        ts=datetime.now().isoformat(sep=' ', timespec='seconds'),
+        ts=meta.get('started_at') or datetime.now().astimezone().isoformat(),
         ok=bool(meta.get('ok', True)), duration_ms=meta.get('duration_ms'),
         attempt=meta.get('attempt', 1), error=redact(meta.get('error') or ''),
         task_type=_normalize_label(task_type, 'unknown'), model=model,
         usage=usage, request=request, response=response,
-        meta=safe_value(details)))
+        read_only_cache=meta.get('read_only_cache') is True and not _has_write_field(usage),
+        previous_attempts=meta.get('previous_attempts', []), meta=safe_value(details)))

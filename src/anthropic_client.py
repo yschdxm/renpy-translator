@@ -56,6 +56,7 @@ class AnthropicAdapter:
 
         cancel_event: Optional[threading.Event] = kwargs.pop('_cancel_event', None)
         on_activity: Optional[Callable[[dict], None]] = kwargs.pop('_on_activity', None)
+        measurement = kwargs.pop('_measurement', {})
         clock: Callable[[], float] = kwargs.pop('_clock', time.monotonic)
         first_timeout: float = kwargs.pop('_first_token_timeout', FIRST_TOKEN_TIMEOUT)
         idle_timeout: float = kwargs.pop('_idle_timeout', IDLE_TIMEOUT)
@@ -128,6 +129,7 @@ class AnthropicAdapter:
             )
             entered = True
             active_stream = stream
+            measurement['status'] = getattr(getattr(stream, 'response', None), 'status_code', 200)
             handle.raise_if_aborted()
             if cancel_event is not None and cancel_event.is_set():
                 handle.abort('cancelled', '请求已取消')
@@ -141,7 +143,7 @@ class AnthropicAdapter:
                         attempt_started=attempt_started,
                         first_timeout=first_timeout, idle_timeout=idle_timeout,
                         on_emit=_emit, close_stream=_close_stream,
-                        abort_handle=handle,
+                        abort_handle=handle, measurement=measurement,
                     )
                 finally:
                     _ABORT_HANDLE_CTX.reset(abort_token)
@@ -217,10 +219,12 @@ class AnthropicAdapter:
 
     def _consume_stream(self, stream, *, cancel_event, clock, attempt_started,
                         first_timeout, idle_timeout, on_emit, close_stream,
-                        abort_handle=None):
+                        abort_handle=None, measurement=None):
         """逐事件消费 Anthropic SSE 流，组装文本/思考/签名/工具调用与用量。"""
         from llm_client import RequestCancelledError, StreamInterruptedError, stream_tool_preview
 
+        if measurement is None:
+            measurement = {}
         blocks: dict[int, dict] = {}
         stop_reason = None
         saw_message_stop = False
@@ -262,6 +266,7 @@ class AnthropicAdapter:
             if not received_meaningful:
                 received_meaningful = True
                 first_meaningful_at = now
+                measurement['ttfb_ms'] = int((now - attempt_started) * 1000)
             last_meaningful_at = now
             if abort_handle is not None:
                 abort_handle.mark_meaningful(now)
@@ -287,6 +292,8 @@ class AnthropicAdapter:
                     usage_in = value('input_tokens')
                     cache_read = value('cache_read_input_tokens')
                     cache_create = value('cache_creation_input_tokens')
+                    measurement['usage'] = dict(input_tokens=usage_in, cache_read_input_tokens=cache_read,
+                                                cache_creation_input_tokens=cache_create)
                 continue
 
             if ev_type == 'content_block_start':
@@ -302,6 +309,8 @@ class AnthropicAdapter:
                     blocks[idx] = {'type': 'text', 'text': initial}
                     if initial:
                         _mark_meaningful()
+                        if initial.strip():
+                            measurement.setdefault('first_text_ms', int((last_meaningful_at - attempt_started) * 1000))
                         on_emit('content', initial)
                 elif cb_type == 'thinking':
                     initial = getattr(cb, 'thinking', '') or (cb.get('thinking', '') if isinstance(cb, dict) else '')
@@ -344,6 +353,8 @@ class AnthropicAdapter:
                     blk['text'] += piece
                     if piece:
                         _mark_meaningful()
+                        if piece.strip():
+                            measurement.setdefault('first_text_ms', int((last_meaningful_at - attempt_started) * 1000))
                         on_emit('content', piece)
                 elif d_type == 'thinking_delta':
                     piece = getattr(delta, 'thinking', '') or (delta.get('thinking', '') if isinstance(delta, dict) else '')
@@ -385,6 +396,7 @@ class AnthropicAdapter:
                         out_val = u.get('output_tokens')
                     if out_val is not None:
                         usage_out = int(out_val)
+                        measurement.setdefault('usage', {})['output_tokens'] = usage_out
                 continue
 
             if ev_type == 'message_stop':

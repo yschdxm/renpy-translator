@@ -17,11 +17,12 @@ import threading
 import time
 import uuid
 from contextlib import contextmanager
+from datetime import datetime
 from functools import partial
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
-from provider_presets import resolve_provider, thinking_extra_body
+from provider_presets import cache_provider, resolve_provider, thinking_extra_body
 
 if TYPE_CHECKING:
     from openai import OpenAI
@@ -588,6 +589,24 @@ def _needs_opencode_session(api_base: str) -> bool:
     return 'opencode.ai' in (api_base or '').lower()
 
 
+def _usage_snapshot(config, model: str) -> dict:
+    """在缓存准备与取消检查之后、每次调用 SDK 之前读取单价，失败时保留未知。"""
+    name = getattr(config, 'config_name', '')
+    provider, base = getattr(config, 'provider', ''), getattr(config, 'api_base', '')
+    snapshot = dict(config=name, project=getattr(config, 'cache_project', ''),
+                    project_id=getattr(config, 'usage_project_id', 'none'),
+                    started_at=datetime.now().astimezone().isoformat(),
+                    provider=(resolve_provider(provider, base) or {}).get('id', 'custom'),
+                    read_only_cache=cache_provider(provider, base, model) in ('openai', 'deepseek'))
+    lookup = getattr(config, 'usage_snapshot', None)
+    if name and lookup:
+        try:
+            snapshot.update(lookup(name, model))
+        except Exception:
+            pass  # 计价不可用不能改变发送或重试行为
+    return snapshot
+
+
 def _extract_cache_info(response) -> Optional[tuple[int, int]]:
     """从响应 usage 提取 prompt 缓存命中信息，返回 (命中 tokens, 总输入 tokens)。"""
     try:
@@ -829,9 +848,12 @@ class LLMClient:
                                on_activity: Optional[Callable[[dict], None]],
                                attempt_started: float,
                                first_timeout: float, idle_timeout: float,
-                               abort_handle: Optional[_RequestAbortHandle] = None):
+                               abort_handle: Optional[_RequestAbortHandle] = None,
+                               measurement: Optional[dict] = None):
         """流式消费 OpenAI 兼容接口分片，组装文本、工具调用、结束原因、用量与缓存统计。"""
         clock = self._clock
+        if measurement is None:
+            measurement = {}
         text_parts: list[str] = []
         # tool_calls 按 index 组装，支持多个工具及跨分片 JSON 参数
         tools_by_index: dict[int, dict[str, str]] = {}
@@ -890,6 +912,7 @@ class LLMClient:
             if not received_meaningful:
                 received_meaningful = True
                 first_meaningful_at = now
+                measurement['ttfb_ms'] = int((now - attempt_started) * 1000)
             last_meaningful_at = now
             handle.mark_meaningful(now)
 
@@ -900,6 +923,7 @@ class LLMClient:
                 u = _extract_usage_dict(chunk)
                 if u:
                     usage_dict = u
+                    measurement['usage'] = u
 
                 choices = _get_field(chunk, 'choices') or []
                 if not choices:
@@ -936,6 +960,8 @@ class LLMClient:
                 if isinstance(content_piece, str) and content_piece:
                     text_parts.append(content_piece)
                     _mark_meaningful()
+                    if content_piece.strip() and 'first_text_ms' not in measurement:
+                        measurement['first_text_ms'] = int((last_meaningful_at - attempt_started) * 1000)
                     _emit('content', content_piece)
                     had_progress = True
 
@@ -1100,7 +1126,8 @@ class LLMClient:
             else (TEST_CONNECTION_TIMEOUT if is_test else IDLE_TIMEOUT)
         )
 
-        request_id = uuid.uuid4().hex[:12]
+        request_id = uuid.uuid4().hex
+        previous_attempts = []
         seq_counter = 0
 
         # 已发请求的输出和底层连接使用同一个中止信号，普通停止仅阻止新请求。
@@ -1131,7 +1158,7 @@ class LLMClient:
         def _log(req, resp, ok, attempt, error='', *, ttfb_ms=None,
                  finish_reason=None, streamed=True):
             nonlocal recorded
-            if recorded:
+            if recorded or not snapshot:
                 return
             recorded = True
             if not self.api_log_callback:
@@ -1144,18 +1171,21 @@ class LLMClient:
                     ]
                 meta = {
                     'ok': ok,
-                    'attempt': attempt,
+                    **snapshot,
+                    **measurement,
+                    'attempt': len(previous_attempts) + 1,
+                    'previous_attempts': list(previous_attempts),
                     'error': error,
                     'duration_ms': int((self._clock() - attempt_started) * 1000),
                     'request_id': request_id,
                     'send_id': send_id,
                     'job_id': ctx.get('job_id', ''),
                     'batch_id': ctx.get('batch_id', ''),
-                    'provider': (resolve_provider(
-                        getattr(self.config, 'provider', ''), getattr(self.config, 'api_base', '')
-                    ) or {}).get('id', 'custom'),
                     'streamed': streamed,
                 }
+                partial_usage = meta.pop('usage', None)
+                if partial_usage and not resp.get('usage'):
+                    resp = dict(resp, usage=partial_usage)
                 if ttfb_ms is not None:
                     meta['ttfb_ms'] = ttfb_ms
                 if finish_reason is not None:
@@ -1168,6 +1198,8 @@ class LLMClient:
                     meta['batch_size'] = ctx['batch_size']
                 if ctx.get('tool_rounds') is not None:
                     meta['tool_rounds'] = ctx['tool_rounds']
+                # 只保留重试前各次的小时和状态，用于筛选后按逻辑请求去重。
+                previous_attempts.append((snapshot['started_at'][:13], ok, meta.get('status')))
                 self.api_log_callback(req_clean, resp, task_type, meta)
             except Exception:
                 pass  # 日志失败不影响翻译
@@ -1200,7 +1232,9 @@ class LLMClient:
 
             attempt += 1
             recorded = False
-            send_id = uuid.uuid4().hex[:12]
+            send_id = uuid.uuid4().hex
+            snapshot = {}
+            measurement = {}
             response_body = None
             attempt_started = self._clock()
             _emit_activity({
@@ -1220,6 +1254,7 @@ class LLMClient:
             )
             retry_after_delay: Optional[float] = None
 
+            attempt_config, attempt_client = self.config, self.client
             attempt_request_sent = False
             cache_field = ''
             try:
@@ -1228,7 +1263,7 @@ class LLMClient:
                     else [_serialize_openai_message(m) for m in messages]
                 )
                 kwargs = dict(
-                    model=self.config.model,
+                    model=attempt_config.model,
                     messages=req_messages,
                 )
                 if is_test:
@@ -1239,11 +1274,11 @@ class LLMClient:
                 if max_tokens is not None:
                     from config_manager import is_independent_output_limit
                     from token_budget import compute_effective_max_tokens
-                    raw_win = getattr(self.config, 'max_context', None)
+                    raw_win = getattr(attempt_config, 'max_context', None)
                     win_tok = raw_win if (type(raw_win) is int and raw_win > 0) else None
                     indep = is_independent_output_limit(
-                        getattr(self.config, 'provider', ''),
-                        getattr(self.config, 'api_base', ''),
+                        getattr(attempt_config, 'provider', ''),
+                        getattr(attempt_config, 'api_base', ''),
                     )
                     eff_max_tokens = compute_effective_max_tokens(
                         req_messages, tools,
@@ -1255,12 +1290,12 @@ class LLMClient:
                         kwargs['max_tokens'] = eff_max_tokens
                 if temperature is not None:
                     kwargs['temperature'] = temperature
-                thinking = getattr(self.config, 'thinking', 'default')
+                thinking = getattr(attempt_config, 'thinking', 'default')
                 if thinking in ('enabled', 'disabled'):
                     extra_body = thinking_extra_body(
-                        getattr(self.config, 'provider', ''),
-                        getattr(self.config, 'api_base', ''),
-                        self.config.model, thinking)
+                        getattr(attempt_config, 'provider', ''),
+                        getattr(attempt_config, 'api_base', ''),
+                        attempt_config.model, thinking)
                     if extra_body is not None:
                         kwargs['extra_body'] = extra_body
                 if tools:
@@ -1271,7 +1306,7 @@ class LLMClient:
                     from gemini_cache import GeminiCacheCancelledError, GeminiCacheError
                     try:
                         cache_field = self.prompt_cache.prepare(
-                            self.config, kwargs, ctx, task_type, cancel_event)
+                            attempt_config, kwargs, ctx, task_type, cancel_event)
                     except GeminiCacheCancelledError as exc:
                         raise RequestCancelledError('缓存创建已取消') from exc
                     except GeminiCacheError:
@@ -1281,16 +1316,24 @@ class LLMClient:
                 # 排队、缓存准备和重试都响应普通停止。只有已经发出的本次调用可收尾。
                 if cancel_event is not None and cancel_event.is_set():
                     raise RequestCancelledError('请求已取消')
+                create = attempt_client.chat.completions.create
+                pending = _usage_snapshot(attempt_config, kwargs['model'])
+                # 查价可能等待应用库写锁，停止期间不能越过发送边界。
+                if cancel_event is not None and cancel_event.is_set():
+                    raise RequestCancelledError('请求已取消')
+                snapshot = pending
                 if is_anthropic:
                     # AnthropicAdapter 原生支持流式、请求生命周期监控与内部控制参数
                     call_kwargs = dict(kwargs)
                     call_kwargs['_cancel_event'] = in_flight
                     call_kwargs['_on_activity'] = _attempt_activity
                     call_kwargs['_clock'] = self._clock
+                    call_kwargs['_measurement'] = measurement
                     call_kwargs['_first_token_timeout'] = eff_first_timeout
                     call_kwargs['_idle_timeout'] = eff_idle_timeout
-                    raw_resp = self.client.chat.completions.create(**call_kwargs)
+                    raw_resp = create(**call_kwargs)
                     response = raw_resp
+                    measurement.setdefault('status', 200)
                     streamed_used = True
                 else:
                     call_kwargs = dict(kwargs)
@@ -1306,13 +1349,14 @@ class LLMClient:
                     )
                     try:
                         raw_resp = _call_with_abort_monitor(
-                            lambda: self.client.chat.completions.create(**call_kwargs),
+                            lambda: create(**call_kwargs),
                             abort_handle,
                             cancel_event=in_flight,
                             clock=self._clock,
                             attempt_started=attempt_started,
                             first_timeout=eff_first_timeout,
                         )
+                        measurement['status'] = getattr(getattr(raw_resp, 'response', None), 'status_code', 200)
                         # 兼容返回同步响应对象的测试桩或非流式回退
                         if hasattr(raw_resp, 'choices'):
                             response = raw_resp
@@ -1325,7 +1369,7 @@ class LLMClient:
                                 attempt_started=attempt_started,
                                 first_timeout=eff_first_timeout,
                                 idle_timeout=eff_idle_timeout,
-                                abort_handle=abort_handle,
+                                abort_handle=abort_handle, measurement=measurement,
                             )
                             streamed_used = True
                         else:
@@ -1340,6 +1384,7 @@ class LLMClient:
 
                 self.last_cache_info = _extract_cache_info(response)
                 dumped = response.model_dump()
+                measurement['usage'] = dumped.get('usage') or measurement.get('usage')
                 choice0 = response.choices[0]
                 message = choice0.message
                 finish_reason = (
@@ -1348,6 +1393,13 @@ class LLMClient:
                 )
                 ttfb_ms = getattr(response, '_ttfb_ms', None)
                 usage = dumped.get('usage') or {}
+                if not streamed_used and self.api_log_callback:
+                    elapsed = int((self._clock() - attempt_started) * 1000)
+                    content = getattr(message, 'content', None)
+                    if isinstance(content, str) and content.strip():
+                        measurement['first_text_ms'] = elapsed
+                    if content or getattr(message, 'tool_calls', None) or getattr(message, 'reasoning_content', None):
+                        ttfb_ms = elapsed
                 self._local.last_meta = {
                     'usage': usage,
                     'finish_reason': finish_reason,
@@ -1414,6 +1466,7 @@ class LLMClient:
                 raise
             except openai.APIStatusError as e:
                 code = e.status_code
+                measurement['status'] = code
                 response_body, upstream = _upstream_error(e)
                 if (not skip_cache and cache_field and code in (400, 422)
                         and cache_field in (upstream or '').lower()
@@ -1476,6 +1529,7 @@ class LLMClient:
                     raise
                 code = getattr(e, 'status_code', None)
                 if code is not None:
+                    measurement['status'] = code
                     response_body, upstream = _upstream_error(e)
                     if code == 400 and _CONTEXT_OVERFLOW_RE.search(upstream or ''):
                         err = f'上下文超限（HTTP 400）：{upstream or _FATAL_REASONS[400]}'

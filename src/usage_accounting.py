@@ -105,3 +105,34 @@ def aggregate(usages) -> dict:
         for key in _AGGREGATE_KEYS
         if any(row[key] is not None for row in rows)
     }
+
+# 单价最多 12 位小数，每百万 Token 计价。整数运算保留 18 位金额小数。
+PRICE_FIELDS = ('input', 'output', 'cache_read', 'cache_write')
+
+
+def cost_units(counts: dict, price: dict | None, *, read_only_cache: bool = False) -> int | None:
+    """按发送时的单价返回 10^-18 币种单位。分项不完整时不推算费用。"""
+    if not price or not any(price.get(key) is not None for key in PRICE_FIELDS):
+        return None
+    total, output, hit, write = (counts[k] for k in ('input', 'output', 'hit', 'write'))
+    if total is None or output is None:
+        return None
+    # 仅已确认没有独立写入计费项的协议可省略写入量，保留原始计量的未知值。
+    if total and (hit is None or (write is None and not read_only_cache)):
+        return None
+    ordinary = counts['uncached'] if total else 0
+    units = 0
+    for field, quantity in zip(PRICE_FIELDS, (ordinary, output, hit, write)):
+        if quantity:
+            rate = price.get(field)
+            if rate is None:
+                return None
+            whole, _, fraction = rate.partition('.')
+            units += quantity * int(whole + fraction.ljust(12, '0'))
+    return units
+
+
+def format_cost(units: int) -> str:
+    """将最小单位转换成十进制金额字符串，不舍入。"""
+    whole, fraction = divmod(units, 10 ** 18)
+    return f'{whole}.{fraction:018d}'.rstrip('0').rstrip('.')

@@ -99,7 +99,9 @@ def create_app(root: Path = None) -> FastAPI:
     )
 
     from .api import router as api_router
+    from .api.usage import router as usage_router
     app.include_router(api_router, prefix='/api')
+    app.include_router(usage_router, prefix='/api/usage', include_in_schema=False)
 
     # MCP：可选 token 只拦 /mcp（WebUI /api 保持既有信任级）
     @app.middleware('http')

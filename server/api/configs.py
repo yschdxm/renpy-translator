@@ -162,7 +162,7 @@ async def list_model_catalog(req: ModelListIn, state: AppState = Depends(get_sta
 @router.post('/configs/{name}/activate')
 async def activate_config(name: str, state: AppState = Depends(get_state)):
     """激活指定模型配置（全局生效，所有项目共用）"""
-    ok = await state.run_sync(state.config_manager.set_active, name)
+    ok = await state.config_call(lambda: state.config_manager.set_active(name))
     if not ok:
         raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
     await state.run_sync(state.refresh_translator)
@@ -183,15 +183,15 @@ async def add_config(req: ConfigIn, state: AppState = Depends(get_state)):
     _validate(req)
     if not req.name.strip():
         raise ApiError(400, 'BAD_NAME', '配置名称不能为空')
-    if await state.run_sync(
-            state.config_manager.get_config_by_name, req.name.strip()):
-        raise ApiError(409, 'NAME_EXISTS', f'配置已存在: {req.name}')
-    explicit_cache = _resolve_explicit_cache(
-        req, provider=req.provider, api_base=req.api_base, api_key=req.api_key)
-    ok = await state.run_sync(
-        state.config_manager.add_config,
-        _to_model_config(req, explicit_cache=explicit_cache),
-    )
+
+    def add():
+        if state.config_manager.get_config_by_name(req.name.strip()):
+            raise ApiError(409, 'NAME_EXISTS', f'配置已存在: {req.name}')
+        explicit_cache = _resolve_explicit_cache(
+            req, provider=req.provider, api_base=req.api_base, api_key=req.api_key)
+        return state.config_manager.add_config(_to_model_config(req, explicit_cache=explicit_cache))
+
+    ok = await state.config_call(add)
     if not ok:
         raise ApiError(500, 'SAVE_FAILED', '配置保存失败')
     await state.run_sync(state.refresh_translator)
@@ -204,16 +204,20 @@ async def update_config(name: str, req: ConfigIn,
     _validate(req)
     if req.name.strip() != name:
         raise ApiError(400, 'RENAME_NOT_ALLOWED', '配置名称不能修改')
-    old = await state.run_sync(state.config_manager.get_config_by_name, name)
-    if not old:
-        raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
-    effective_key = old.api_key if req.api_key == '***' else req.api_key
-    explicit_cache = _resolve_explicit_cache(
-        req, provider=req.provider, api_base=req.api_base, api_key=effective_key,
-        old_cfg=old, inherit_allowed=True)
-    cfg = _to_model_config(req, old_cfg=old, explicit_cache=explicit_cache)
-    cfg.api_key = effective_key
-    ok = await state.run_sync(state.config_manager.update_config, name, cfg)
+
+    def update():
+        old = state.config_manager.get_config_by_name(name)
+        if not old:
+            return False
+        effective_key = old.api_key if req.api_key == '***' else req.api_key
+        explicit_cache = _resolve_explicit_cache(
+            req, provider=req.provider, api_base=req.api_base, api_key=effective_key,
+            old_cfg=old, inherit_allowed=True)
+        cfg = _to_model_config(req, old_cfg=old, explicit_cache=explicit_cache)
+        cfg.api_key = effective_key
+        return state.config_manager.update_config(name, cfg)
+
+    ok = await state.config_call(update)
     if not ok:
         raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
     # 保存后立即刷新当前会话的翻译器，否则仍持旧 key 调用 LLM
@@ -223,9 +227,12 @@ async def update_config(name: str, req: ConfigIn,
 
 @router.delete('/configs/{name}')
 async def delete_config(name: str, state: AppState = Depends(get_state)):
-    ok = await state.run_sync(state.config_manager.delete_config, name)
-    if not ok:
-        raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
+    def delete():
+        if not state.config_manager.delete_config(name):
+            raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
+        state.app_db.retire_usage_prices(name)
+
+    await state.config_call(delete)
     await state.run_sync(state.refresh_translator)
     return {'ok': True}
 
@@ -253,6 +260,7 @@ async def test_config(req: ConfigIn, state: AppState = Depends(get_state)):
         max_tokens=req.max_tokens, max_context=req.max_context,
         thinking=req.thinking, explicit_cache=explicit_cache,
         config_name=req.name.strip(),
+        usage_snapshot=getattr(getattr(state, 'app_db', None), 'usage_snapshot', None),
     ))
     # 连接测试同样进轨迹面板（此前是唯一漏挂回调的 LLM 路径）
     translator.api_log_callback = state._on_api_log

@@ -11,6 +11,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from . import usage
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
@@ -139,6 +141,44 @@ class AppDatabase:
                         'UPDATE api_usage_daily SET input_known=known, output_known=known '
                         'WHERE input_known=0 AND output_known=0 AND known>0')
                 self._conn.commit()
+
+            usage.initialize(self._conn)
+
+    def usage_prices(self, pairs: list[tuple[str, str]]) -> list[dict]:
+        """读取每个现有配置和模型的最新价格，未设置时版本为零。"""
+        with self._lock:
+            return [usage.price_for(self._conn, *pair) for pair in pairs]
+
+    def save_usage_price(self, price: dict) -> dict | None:
+        """追加每百万 Token 单价，版本冲突返回 None。"""
+        with self._lock, self._conn:
+            return usage.save_price(self._conn, price)
+
+    def retire_usage_prices(self, config: str) -> None:
+        """删除配置后保留历史快照，同名新建的配置不沿用旧价格。"""
+        with self._lock, self._conn:
+            self._conn.execute('UPDATE usage_prices SET retired=1 WHERE config=?', (config,))
+
+    def rename_usage_project(self, identity: str, name: str) -> None:
+        """项目改名后更新显示名，不更改历史分组或费用。"""
+        if identity:
+            with self._lock, self._conn:
+                # 显式改名优先于改名前发出、改名后才返回的请求。
+                self._conn.execute('INSERT OR REPLACE INTO usage_projects VALUES(?,?,NULL)',
+                                   (identity, name))
+
+    def usage_snapshot(self, config: str, model: str) -> dict:
+        """在价格写锁边界冻结本次发送的本地时间和单价。"""
+        with self._lock:
+            price = usage.price_for(self._conn, config, model)
+            return dict(started_at=datetime.now().astimezone().isoformat(),
+                        price=price if price['version'] else None)
+
+    def usage_report(self, start: str = '', end: str = '', **filters) -> dict:
+        """查询本地日期（两端包含），释放锁后再计算和排序。"""
+        with self._lock, self._conn:
+            data = usage.snapshot(self._conn, start, end)
+        return usage.report(data, **filters)
 
     def close(self):
         with self._lock:
@@ -372,11 +412,13 @@ class AppDatabase:
         """插入一条轨迹记录（duration_ms 允许为 NULL=未知）；懒裁剪保留最近 N 条"""
         from usage_accounting import normalized
         counts = normalized(record.get('usage'))
-        meta = record.get('meta') or {}
+        meta = dict(record.get('meta') or {})
         provider = (meta.get('provider') or '').strip() or 'unknown'
         model = (record.get('model') or '').strip() or 'unknown'
         task_type = (record.get('task_type') or '').strip() or 'unknown'
         with self._lock, self._conn:
+            if not usage.record_hour(self._conn, record, meta, counts, provider, model, task_type):
+                return 0
             cur = self._conn.execute(
                 'INSERT INTO api_log_entries('
                 'ts,duration_ms,ok,attempt,error,task_type,model,'
@@ -494,5 +536,8 @@ class AppDatabase:
                 d['request'] = json.loads(d.pop('request_json') or 'null')
                 d['response'] = json.loads(d.pop('response_json') or 'null')
             d['meta'] = json.loads(d.pop('meta_json', None) or '{}')
+            if summary:
+                for field in ('price', 'project', 'project_id', 'config', 'cost'):
+                    d['meta'].pop(field, None)
             out.append(d)
         return out

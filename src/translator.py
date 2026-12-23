@@ -5,6 +5,7 @@ LLM 调用封装（client 生命周期、重试、错误分类）见 llm_client.
 """
 
 import json
+import re
 import difflib
 from dataclasses import dataclass
 from typing import List, Optional, Dict, Any, Callable
@@ -72,6 +73,8 @@ class TranslationConfig:
     config_name: str = ''      # 模型配置名称（缓存键、统计与诊断分桶）
     explicit_cache: bool = False
     cache_project: str = ''
+    usage_project_id: str = 'none'
+    usage_snapshot: Optional[Callable[[str, str], dict]] = None
 
 
 def _strip_speaker_prefix(text: str, character: str) -> str:

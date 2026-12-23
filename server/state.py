@@ -8,12 +8,15 @@ import logging
 import shutil
 import sys
 import tempfile
+import threading
 from collections import deque
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from functools import partial
 from pathlib import Path
 
 from .diagnostics import safe_value as _api_json_safe, record_call
+from .scheduler import ProjectRuntime
 
 
 class _RingBufferHandler(logging.Handler):
@@ -77,6 +80,13 @@ def _move_tree(src: Path, dst: Path) -> list:
     return leftover
 
 
+class _ScheduledProject(ProjectRuntime):
+    """冻结后台请求时也使用调度项目，避免委托给前台会话而记错项目。"""
+
+    def build_frozen_translator(self, cfg=None):
+        return self._base.build_frozen_translator(cfg, project=self.current_project, db=self.db)
+
+
 class AppState:
     def __init__(self, root: Path):
         self.root = Path(root)
@@ -101,6 +111,7 @@ class AppState:
         self.bus = EventBus()
         self.jobs = JobRegistry(self.app_db, self.bus)
         self.config_manager = ConfigManager(str(self.root / 'config'))
+        self._config_lock = threading.Lock()
         self._load_global_prompts()
         self.project_manager = ProjectManager()
         self.sdk_manager = SDKManager()
@@ -172,7 +183,16 @@ class AppState:
 
         self._sched_task = asyncio.get_event_loop().create_task(_schedule_loop())
 
-    def _build_translation_config(self, cfg, project=None):
+    def _build_translation_config(self, cfg, project=None, db=None):
+        import uuid
+        if db is None:
+            db = self.db
+        identity = 'none'
+        if db is not None:
+            identity = db.get_meta('translation_project_id')
+            if not identity:
+                identity = uuid.uuid4().hex
+                db.set_meta('translation_project_id', identity)
         from translator import TranslationConfig
         return TranslationConfig(
             api_base=cfg.api_base, api_key=cfg.api_key,
@@ -183,6 +203,7 @@ class AppState:
             thinking=getattr(cfg, 'thinking', 'default'),
             explicit_cache=bool(getattr(cfg, 'explicit_cache', False)),
             config_name=getattr(cfg, 'name', ''),
+            usage_project_id=identity, usage_snapshot=self.app_db.usage_snapshot,
             cache_project=project if project is not None else self.current_project,
         )
 
@@ -198,11 +219,11 @@ class AppState:
             raise ApiError(400, 'MODEL_CONFIG_INCOMPLETE', err)
         return cfg
 
-    def build_frozen_translator(self, cfg=None):
+    def build_frozen_translator(self, cfg=None, *, project=None, db=None):
         """为即将启动的后台任务冻结独立的翻译器快照，任务运行期间切换模型配置不影响在途请求。"""
         from translator import AITranslator
-        cfg = cfg or self.require_model_ready()
-        translator = AITranslator(self._build_translation_config(cfg))
+        cfg = cfg or self.require_model_ready(db)
+        translator = AITranslator(self._build_translation_config(cfg, project, db))
         translator.api_log_callback = self._on_api_log
         return translator, cfg
 
@@ -213,7 +234,6 @@ class AppState:
         替代 AppState 的 ProjectRuntime，用完 close() 释放资源。
         无该项目 / 无模型配置时 translator 为 None（任务体自查报错）。
         """
-        from .scheduler import ProjectRuntime
         db = self.project_manager.open_project(name)
         if db is None:
             return None
@@ -223,7 +243,7 @@ class AppState:
         self._migrate_project_context_lines(db, cfg)
         if cfg:
             from translator import AITranslator
-            translator = AITranslator(self._build_translation_config(cfg, name))
+            translator = AITranslator(self._build_translation_config(cfg, name, db))
             translator.api_log_callback = self._on_api_log
             from translation_service import TranslationService
             tsvc = TranslationService(
@@ -231,7 +251,7 @@ class AppState:
                 max_context_tokens=getattr(cfg, 'max_context', None),
                 max_tokens=getattr(cfg, 'max_tokens', None))
             tsvc.config_provider = self._make_config_provider()
-        return ProjectRuntime(self, name, db, translator, tsvc)
+        return _ScheduledProject(self, name, db, translator, tsvc)
 
     def _clean_temp(self):
         """清空临时目录内容（保留目录本身；占用中的文件跳过）"""
@@ -535,7 +555,7 @@ class AppState:
         cfg = await loop.run_in_executor(None, self._current_model_config, db)
         await loop.run_in_executor(None, self._migrate_project_context_lines, db, cfg)
         if cfg:
-            translator = AITranslator(self._build_translation_config(cfg, name))
+            translator = AITranslator(await self.run_sync(self._build_translation_config, cfg, name, db))
             translator.api_log_callback = self._on_api_log
             max_context_tokens = getattr(cfg, 'max_context', None)
             max_tokens = getattr(cfg, 'max_tokens', None)
@@ -680,6 +700,14 @@ class AppState:
                 None, partial(run_with_request_context, ctx, fn, *args, **kwargs))
         return await loop.run_in_executor(
             None, partial(fn, *args, **kwargs))
+
+    async def config_call[T](self, operation: Callable[[], T]) -> T:
+        """串行执行配置文件与单价的联合操作。工作线程持锁，避免请求取消时提前解锁。"""
+        def run_locked() -> T:
+            with self._config_lock:
+                return operation()
+
+        return await self.run_sync(run_locked)
 
     async def db_call(self, fn, *args, **kwargs):
         """项目库调用：executor + 锁，避免并发写"""
@@ -886,6 +914,8 @@ class AppState:
                     except ValueError:
                         continue
                     rec['duration_ms'] = None
+                    rec['meta'] = {'provider': (rec.get('meta') or {}).get('provider') or 'unknown',
+                                   'project_id': 'legacy'}
                     self.app_db.insert_api_log_entry(_api_json_safe(rec))
             self.app_db.set_setting('api_log_imported', '1')
             self.logger.info('已导入历史 API 轨迹（api.log.jsonl → app.db）')
