@@ -105,17 +105,19 @@ watchPostEffect(() => {
     tooltip: {
       trigger: 'axis', renderMode: 'richText', confine: true, showDelay: 0, hideDelay: 0,
       backgroundColor: p.surface2, borderColor: p.borderStrong,
-      textStyle: { color: p.text1, rich: Object.fromEntries(layers.map((s, i) => ['dot' + i, { color: s.color }])) },
+      textStyle: { color: p.text1 },
       axisPointer: { type: 'shadow', shadowStyle: { color: p.primaryBg } },
       formatter: (params: unknown) => {
-        const point = Array.isArray(params) && data[params[0]?.dataIndex]
+        if (!Array.isArray(params)) return ''
+        const point = data[params[0]?.dataIndex]
         if (!point) return ''
         const total = point.label + '   ' + heading + '   ' + point.text
         if (!detail) return total
         const lines = [total]
         layers.forEach(({ name, values }, i) => {
           const label = name.replace(/[{}\r\n]/g, ' ')
-          lines.push(`{dot${i}|●} ${label}   ${display(values[point.index], code)}`)
+          const marker = params.find(item => item.seriesIndex === i)?.marker || '●'
+          lines.push(`${marker} ${label}   ${display(values[point.index], code)}`)
         })
         return lines.join('\n')
       },
@@ -132,7 +134,7 @@ watchPostEffect(() => {
     series: layers.map(({ id, name, values, color }) => ({
       id, name, type: 'bar' as const, stack: 'usage', barMaxWidth: 38, barWidth: '66%',
       data: values.map(value => value == null ? null : Number(value)),
-      itemStyle: { color }, emphasis: { focus: 'series' as const },
+      itemStyle: { color },
     })),
   }, { notMerge: true })
   snapshot = next

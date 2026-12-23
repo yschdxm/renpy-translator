@@ -94,6 +94,8 @@ it('按键而非返回顺序堆叠，图例可切换，更新期间复用图表�
   expect(a.itemStyle.color).not.toEqual(b.itemStyle.color)
   const hover = () => option().tooltip.formatter([{ dataIndex: 1 }])
   expect(hover()).toMatch(/Alpha.*70/)
+  const marked = option().tooltip.formatter([{ dataIndex: 1, seriesIndex: 1, marker: '◆' }])
+  expect(marked).toContain('◆ Beta')
   expect(hover()).toMatch(/Beta.*30/)
   await w.setProps({ series: structuredClone(series) })
   expect(chart.setOption).toHaveBeenCalledTimes(1)

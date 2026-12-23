@@ -10,19 +10,31 @@ const emit = defineEmits<{ select: [id: Id] }>()
 const track = ref<HTMLElement>()
 const width = ref(600)
 let observer: ResizeObserver | undefined
+let frame: number | undefined
+function disconnect() {
+  observer?.disconnect()
+  if (frame !== undefined) cancelAnimationFrame(frame)
+  frame = undefined
+}
 onMounted(() => {
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width) width.value = entry.contentRect.width
+      // 宽度决定事件分行，分行又会改变高度。下一帧再布局，避免触发观察器循环。
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      const next = entry.contentRect.width
+      frame = next && next !== width.value ? requestAnimationFrame(() => {
+        width.value = next
+        frame = undefined
+      }) : undefined
     })
     if (track.value) observer.observe(track.value)
   }
 })
 watch(track, el => {
-  observer?.disconnect()
+  disconnect()
   if (el) observer?.observe(el)
 })
-onUnmounted(() => observer?.disconnect())
+onUnmounted(disconnect)
 
 // 新日志与用量使用完整时间戳。旧日志只有时分秒，按返回顺序推断跨午夜。
 const items = computed(() => {

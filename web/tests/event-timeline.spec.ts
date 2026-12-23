@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import EventTimeline from '../src/components/EventTimeline.vue'
 
 const events = [
@@ -105,4 +106,37 @@ it('按键逐条选择，拖动和平移按钮改变视窗，指针抬起后停�
   await w.get('[aria-label="缩小"]').trigger('click')
   expect(w.findAll('.timeline-event')).toHaveLength(3)
   w.unmount()
+})
+
+
+it('密集日志延后重排，避免在 ResizeObserver 回调内改变轨道高度', async () => {
+  let resize!: (entries: unknown[]) => void
+  const frames = new Map<number, FrameRequestCallback>()
+  let id = 0
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(cb: typeof resize) { resize = cb }
+    observe() {}
+    disconnect() {}
+  })
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frames.set(++id, cb); return id })
+  vi.stubGlobal('cancelAnimationFrame', (key: number) => frames.delete(key))
+  const w = mount(EventTimeline, { props: { events } })
+  try {
+    await nextTick() // 等待初始轨道挂载与观察器绑定
+    const bar = w.get('.timeline-event').element as HTMLElement
+    const before = bar.style.width
+    for (const width of [700, 1000]) resize([{ contentRect: { width } }])
+    await nextTick()
+    expect(bar.style.width).toBe(before)
+    expect(frames.size).toBe(1)
+    frames.forEach(cb => cb(10))
+    frames.clear()
+    await nextTick()
+    expect(bar.style.width).toBe('1%')
+    resize([{ contentRect: { width: 2000 } }])
+  } finally {
+    w.unmount()
+    vi.unstubAllGlobals()
+  }
+  expect(frames.size).toBe(0)
 })
