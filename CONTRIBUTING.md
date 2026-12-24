@@ -30,7 +30,9 @@ macOS 和 Linux 设置 `export RT_HOME="$(mktemp -d)"` 后执行相同的 uv 命
 | `web/src/` | 页面、组件、状态、接口和主题分层，详见 [前端入口](web/AGENTS.md) |
 | `tests/test_*.py`、`web/tests/*.spec.ts` | pytest 与 Vitest。测试按行为或模块命名，公共合成样本放测试夹具 |
 | `scripts/`、`web/scripts/` | 可重复执行的开发检查与浏览器脚本。提供帮助、确定退出码，输出到临时目录或忽略目录 |
-| `docs/`、`contributing/` | 用户说明、验收记录与开发规范分开维护。`docs/使用说明.md` 会参与界面构建 |
+| `docs/` | 用户手册、各语言 README 和配图。简体中文手册与 `<locale>/guide.md` 按编号提供软件内帮助 |
+| `contributing/` | 需要版本控制的长期开发规范 |
+| `notes/` | 仅本地保存开发临时文档、计划、审计与验收记录，已忽略，不随包发布 |
 | `.github/workflows/` | 合并验证与跨平台打包发布。工作流变更一并维护本地复验方法 |
 
 依赖变更使用 `uv add` 或在 `web/` 运行 `npm install`，同步提交对应清单与锁文件。不要编辑生成目录或提交 `config/`、`projects/`、`data/`、`logs/`、`exports/`、`dist/`、`staging/`、`tools/` 等本机内容。
@@ -39,4 +41,4 @@ macOS 和 Linux 设置 `export RT_HOME="$(mktemp -d)"` 后执行相同的 uv 命
 
 以新增列表筛选为例，先写同一项目内不同筛选结果、空结果和分页的测试。确认服务端查询与批量操作使用一致的范围，再接入页面。测试换筛选后旧响应不会覆盖新结果，选择不会越界。涉及用户可见操作时更新使用说明。
 
-继续查看 [后端](contributing/backend.md)、[前端与 UI](contributing/ui.md)、[测试矩阵](contributing/testing.md)、[提交与发版](contributing/delivery.md)。[工程验收记录](docs/工程验收.md) 保存历史测量，不作为本次改动的通过证明。
+继续查看 [后端](contributing/backend.md)、[前端与 UI](contributing/ui.md)、[测试矩阵](contributing/testing.md)、[提交与发版](contributing/delivery.md)。本地历史测量不能代替本次复验。

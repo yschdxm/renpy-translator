@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
-/** 页面帮助：顶部右侧 ? 按钮，弹出说明书对应章节（与 docs/使用说明.md 同源）
+import { tr, uiLocale } from '../i18n'
+/** 页面帮助：顶部右侧 ? 按钮，弹出说明书对应章节（与各语言手册同源）
  *  section 支持逗号分隔多章节（如 '3,7'） */
-import { computed, ref } from 'vue'
+import { ref, watch } from 'vue'
 import { NButton, NModal, NText, NTooltip } from 'naive-ui'
 import { HelpCircleOutline } from '@vicons/ionicons5'
 import { pageHelp } from '../helpContent'
@@ -10,18 +10,34 @@ import { pageHelp } from '../helpContent'
 const props = defineProps<{ section: string }>()
 
 const show = ref(false)
-const help = computed(() => {
-  const parts = props.section.split(',').map((s) => s.trim()).filter(Boolean)
-  const items = parts.map((p) => pageHelp(p)).filter(Boolean)
-  if (!items.length) return null
-  return items as { title: string; html: string }[]
+const help = ref<{ title: string; html: string }[]>([])
+const loading = ref(false)
+const failed = ref(false)
+const retry = ref(0)
+
+watch([show, uiLocale, () => props.section, retry], async (_, __, onCleanup) => {
+  if (!show.value) return
+  let stale = false
+  onCleanup(() => { stale = true })
+  help.value = []
+  failed.value = false
+  loading.value = true
+  try {
+    const parts = props.section.split(',').map(s => s.trim()).filter(Boolean)
+    const items = await Promise.all(parts.map(pageHelp))
+    if (!stale) help.value = items.filter(item => item !== null)
+  } catch {
+    if (!stale) failed.value = true
+  } finally {
+    if (!stale) loading.value = false
+  }
 })
 </script>
 
 <template>
   <n-tooltip trigger="hover">
     <template #trigger>
-      <n-button quaternary circle size="small" @click="show = true">
+      <n-button quaternary circle size="small" :aria-label="tr('使用说明')" @click="show = true">
         <template #icon>
           <HelpCircleOutline />
         </template>
@@ -31,10 +47,12 @@ const help = computed(() => {
   </n-tooltip>
 
   <n-modal :mask-closable="false" v-model:show="show" preset="card"
-           :title="help?.map((h) => h.title).join(' · ') || '使用说明'"
+           :title="help.map((h) => h.title).join(' · ') || tr('使用说明')"
            style="width: min(720px, 96vw)">
     <div class="modal-scroll">
-      <template v-if="help">
+      <n-text v-if="loading" role="status">{{ tr('加载中…') }}</n-text>
+      <n-button v-else-if="failed" @click="retry++">{{ tr('重试') }}</n-button>
+      <template v-else-if="help.length">
         <template v-for="(h, i) in help" :key="h.title">
           <div v-if="i > 0" style="border-top: 1px solid var(--rt-border); margin: 16px 0" />
           <div class="help-body" v-html="h.html" />
@@ -46,6 +64,9 @@ const help = computed(() => {
 </template>
 
 <style scoped>
+.help-body {
+  overflow-wrap: anywhere;
+}
 .help-body :deep(h4) {
   margin: 14px 0 6px;
   font-size: 14px;
@@ -58,7 +79,7 @@ const help = computed(() => {
 .help-body :deep(ul),
 .help-body :deep(ol) {
   margin: 6px 0;
-  padding-left: 22px;
+  padding-inline-start: 22px;
   font-size: 13px;
   line-height: 1.7;
 }
@@ -76,6 +97,7 @@ const help = computed(() => {
   border-radius: 6px;
   padding: 10px 12px;
   overflow-x: auto;
+  direction: ltr;
   font-size: 12px;
   line-height: 1.6;
 }
@@ -86,7 +108,7 @@ const help = computed(() => {
 .help-body :deep(blockquote) {
   margin: 8px 0;
   padding: 6px 12px;
-  border-left: 3px solid var(--rt-warning);
+  border-inline-start: 3px solid var(--rt-warning);
   background: var(--rt-warningBg);
   border-radius: 4px;
   font-size: 13px;
@@ -100,7 +122,7 @@ const help = computed(() => {
 .help-body :deep(td) {
   border: 1px solid var(--rt-borderStrong);
   padding: 4px 10px;
-  text-align: left;
+  text-align: start;
 }
 .help-body :deep(hr) {
   border: none;

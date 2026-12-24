@@ -1,16 +1,11 @@
-/**
- * 帮助内容：与 docs/使用说明.md 同源（构建时 ?raw 打入前端包）。
- * 说明书是唯一内容源——改说明书即同步全部页面帮助，不会漂移。
- *
- * 章节按「## N. 标题」切分；pageHelp 用章节号取内容。
- * 渲染用轻量 markdown→HTML（标题/列表/粗体/行内代码/表格/围栏代码）；
- * 截图引用（docs/screenshots/…）在应用内不显示，整行丢弃。
- */
-import { tr } from './i18n'
+import { uiLocale } from './i18n'
 import manual from '../../docs/使用说明.md?raw'
 
+// GitHub 上的说明书也是离线帮助源。按需加载当前语言，避免首页下载所有手册。
+const manuals = import.meta.glob<string>('../../docs/*/guide.md', { query: '?raw', import: 'default' })
+
 interface Section {
-  num: string   // 章节号（'1'..'12'）或特殊键（'overview'）
+  num: string
   title: string
   body: string  // markdown 正文（不含标题行）
 }
@@ -40,16 +35,14 @@ function splitSections(md: string): Section[] {
   return out
 }
 
-const SECTIONS = splitSections(manual)
+const chinese = splitSections(manual)
 
-/** 按章节号取帮助内容；无内容返回空串 */
-export function pageHelp(num: string): { title: string; html: string } | null {
-  const sec = SECTIONS.find((s) => s.num === num)
-  if (!sec) return null
-  // 先翻译受信任的手册文字，保留代码和 Markdown 结构，再统一转义。
-  const body = sec.body.split('\n').map(line => line.split(/(\x60[^\x60]+\x60|[|*#]+|(?:^|\s)- )/)
-    .map(piece => piece.startsWith('\x60') ? piece : tr(piece)).join('')).join('\n')
-  return { title: tr(sec.title), html: renderMd(body) }
+/** 章节编号是所有语言共用的稳定页面标识。 */
+export async function pageHelp(num: string) {
+  const load = manuals[`../../docs/${uiLocale.value}/guide.md`]
+  const sections = load ? splitSections(await load()) : chinese
+  const sec = sections.find(s => s.num === num)
+  return sec ? { title: sec.title, html: renderMd(sec.body) } : null
 }
 
 // ---- 轻量 markdown 渲染（仅说明书用到的语法）----
@@ -80,7 +73,7 @@ export function renderMd(md: string): string {
   const flushTable = () => {
     if (!tableBuf.length) return
     const rows = tableBuf
-      .filter((l) => !/^\|[\s:-]+\|$/.test(l.trim()))  // 分隔行
+      .filter((l) => !/^\|(?:[\s:-]+\|)+$/.test(l.trim()))  // 分隔行
       .map((l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim()))
     if (rows.length) {
       html.push('<table>')

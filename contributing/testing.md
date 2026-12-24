@@ -52,7 +52,7 @@ uv run --locked python scripts/coverage_gate.py frontend web/coverage/coverage-f
 - 后端行 / 分支至少 90% / 85%，前端至少 80% / 75%。两端各自的核心分支、变更新增可执行行均至少 90%。分子、分母累加后用整数比较，显示百分比会四舍五入。核心文件见 [CORE](../scripts/coverage_gate.py)，调整范围须在评审中解释业务边界并补充验证。
 - PR 比较目标分支提交与合并结果，推送到 master 比较推送前后。标签、手动运行及新分支没有有效基准时只看全量和核心，新增行显示未提供基准。纯删除、文档或测试变更可能没有可计量的新增产品代码。不存在的基准、空报告、遗漏受控文件和映射不一致均应失败。
 - 调试时先看失败场景、未命中的新增行与核心模块，再看分母和统计范围。API 测试优先使用 [真实应用夹具](../tests/live_app.py) 并核实重载后的持久化值。异步交互用可控请求顺序重现，参考 [跨页选区](../web/tests/uitext-texts-page.spec.ts) 和 [并发翻译](../tests/test_live_job_contract.py)。修复后先跑针对性场景再跑上述完整流程。
-- 更改门槛脚本时额外执行 `uv run --locked python -m pytest -q tests/test_coverage_gate.py`。更改工作流时使用 `actionlint`。执行记录见 [覆盖率实施计划](../docs/覆盖率实施计划.md) 和 [验收记录](../docs/工程验收.md)。
+- 更改门槛脚本时额外执行 `uv run --locked python -m pytest -q tests/test_coverage_gate.py`。更改工作流时使用 `actionlint`。执行记录保存在本地 `notes/`。
 
 Windows 默认使用 Edge。Linux 首次在 `web/` 运行 `npx --no-install playwright-core install --with-deps chromium`。打包复验给 smoke 命令追加 `--exe` 和待测程序的绝对路径。模型成本变更另跑 `uv run --locked python scripts/translation_baseline.py`。
 
@@ -63,7 +63,7 @@ Windows 默认使用 Edge。Linux 首次在 `web/` 运行 `npx --no-install play
 - 从相同游戏片段构造两批合成台词，替换条数、术语、人名、变量和前文。对比 SDK 实际发送的消息和工具，遇到第一处差异停止计算公共前缀。分别验证关闭术语提取和自定义模板，确认解析重试只包含缺失项。
 - 运行 `uv run --locked python scripts/translation_baseline.py`，再执行 `uv run --locked python -m pytest -q tests/test_efficiency.py tests/test_prompt_cache.py tests/test_gemini_cache.py tests/test_trial_budget.py tests/test_live_settings.py tests/test_live_diagnostics.py tests/test_api_log.py tests/test_usage_accounting.py`。覆盖凭据切换、旧客户端省略字段、并发创建、取消、重启、零命中及缺失尾包。
 - 在浏览器使用独立合成项目检查高级设置开关，保存并重载，核对每日用量与明细中的缓存读写和思考量。模拟 401 后恢复，验证已有人工译文不会被重新发送。
-- 只有获得用户对具体配置和金额的授权才运行付费对照。先按最坏情况预留每次调用上限，服务端状态未知时保留预留。计价、样本与证据限制见[模型缓存与成本验收](../docs/模型缓存与成本验收.md)。没有报表或可信价格时仅报告已知值。
+- 只有获得用户对具体配置和金额的授权才运行付费对照。先按最坏情况预留每次调用上限，服务端状态未知时保留预留。记录计价口径、样本范围与证据限制。没有报表或可信价格时仅报告已知值。
 
 ## 成品与引擎验收
 

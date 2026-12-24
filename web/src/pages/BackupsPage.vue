@@ -95,7 +95,7 @@ async function attach() {
     <template #head>
       <page-toolbar>
         <template #title>
-          <page-header :title="tr('游戏备份')" />
+          <page-header help-section="3" :title="tr('游戏备份')" />
         </template>
         <template #actions>
           <n-button v-if="data" size="small" :disabled="!chosen.length" type="error" secondary @click="remove(chosen)">{{ tr('删除所选 ·') }} {{ sum(chosen) }}</n-button>

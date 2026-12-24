@@ -32,7 +32,7 @@ usePageScroll(refresh)
     <template #head>
       <page-toolbar>
         <template #title>
-          <page-header :title="tr('项目语言')" :subtitle="session.currentProject || undefined" />
+          <page-header help-section="21" :title="tr('项目语言')" :subtitle="session.currentProject || undefined" />
         </template>
         <template #actions>
           <n-button v-if="session.currentProject" size="small"

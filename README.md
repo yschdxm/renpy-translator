@@ -6,7 +6,7 @@
 
 **面向视觉小说汉化的一站式 AI 翻译工作台**
 <br>
-<sub>从拖入游戏自动解包、角色画像上下文精翻、版本无痛继承，到编译自愈一键出包</sub>
+<sub>从导入游戏自动解包、角色画像上下文精翻、版本无痛继承，到编译自愈一键出包</sub>
 
 <br>
 
@@ -22,6 +22,14 @@
 [直击痛点](#为什么需要它) · [核心能力](#核心能力一览) · [汉化流程](#五步完成汉化) · [快速下载](#快速开始) · [完整使用说明](docs/使用说明.md) · [开发与架构](#开发与技术架构) · [支持开发](#-支持开发)
 
 <br>
+
+[简体中文](README.md) · [English](docs/en/README.md) · [繁體中文](docs/zh-Hant/README.md) · [日本語](docs/ja/README.md) · [한국어](docs/ko/README.md) · [Español](docs/es/README.md) · [Français](docs/fr/README.md) · [Deutsch](docs/de/README.md) · [Italiano](docs/it/README.md) · [Português](docs/pt/README.md) · [Nederlands](docs/nl/README.md)
+
+[Svenska](docs/sv/README.md) · [Dansk](docs/da/README.md) · [Norsk](docs/no/README.md) · [Suomi](docs/fi/README.md) · [Polski](docs/pl/README.md) · [Čeština](docs/cs/README.md) · [Română](docs/ro/README.md) · [Magyar](docs/hu/README.md) · [Türkçe](docs/tr/README.md) · [Ελληνικά](docs/el/README.md)
+
+[Русский](docs/ru/README.md) · [Українська](docs/uk/README.md) · [Български](docs/bg/README.md) · [Српски](docs/sr/README.md) · [العربية](docs/ar/README.md) · [فارسی](docs/fa/README.md) · [עברית](docs/he/README.md) · [اردو](docs/ur/README.md) · [हिन्दी](docs/hi/README.md) · [বাংলা](docs/bn/README.md)
+
+[मराठी](docs/mr/README.md) · [தமிழ்](docs/ta/README.md) · [తెలుగు](docs/te/README.md) · [Tiếng Việt](docs/vi/README.md) · [Bahasa Indonesia](docs/id/README.md) · [Bahasa Melayu](docs/ms/README.md) · [Filipino](docs/fil/README.md) · [ไทย](docs/th/README.md) · [ខ្មែរ](docs/km/README.md) · [မြန်မာ](docs/my/README.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/hero-showcase-dark.webp">
@@ -39,9 +47,9 @@
 
 | 传统 Ren'Py 汉化的噩梦 | Ren'Py 游戏翻译工具的解法 |
 | :--- | :--- |
-| **解包与环境地狱**<br>`.rpa` 打包、`.rpyc` 无源码、Ren'Py 7.x / 8.x SDK 版本不匹配 | **拖入目录或 zip 一键建项**：自动识别引擎版本、精确下载匹配 SDK、自动解包与反编译，开箱即用 |
+| **解包与环境地狱**<br>`.rpa` 打包、`.rpyc` 无源码、Ren'Py 7.x / 8.x SDK 版本不匹配 | **选择目录或拖入 zip 一键建项**：自动识别引擎版本、优先下载匹配的 SDK、自动解包与反编译，开箱即用 |
 | **机翻割裂出戏**<br>人名乱翻、专有名词前后打架、所有角色说话一个味 | **上下文感知 AI 精翻**：一次调用同步完成人名译法 + 角色性格/口癖画像，术语表自动沉淀，按批精准注入（更省 Token） |
-| **漏翻 & 导出崩引擎**<br>源码未包 `_()` 的按钮漏翻、裸 `%` 报错、写死英文字体显示方框 | **内嵌扫描 + 编译自愈出包**：AI 预筛源码内嵌文本、自动转义裸 `%` 与替换译文字体，导出后同版 SDK 校验 + 报错 AI 自动修复 |
+| **漏翻 & 导出崩引擎**<br>源码未包 `_()` 的按钮漏翻、裸 `%` 报错、写死英文字体显示方框 | **内嵌扫描 + 编译自愈出包**：本地扫描源码内嵌文本、可选 AI 审查、自动转义裸 `%` 与替换译文字体，导出时用 SDK 校验并尝试自动修复编译错误 |
 | **游戏一更新，汉化全白干**<br>作者发布新版后，数万句旧译文难以迁移对齐 | **一键「更新版本」就地升级**：已有译文按原文精确继承，微改句子模糊预填并生成复核表，升级失败/取消自动回滚旧版 |
 | **万句批翻耗神 / 关窗即断**<br>界面关了任务中断、半夜半价 API 没人守、难以交给 AI 助手操作 | **三端常驻 + 定时任务 + MCP 直连**：托盘/桌面/WebUI 独立后台运行，支持跨午夜定时批跑，可接入 Claude Code / Cursor 直接代操 |
 
@@ -49,7 +57,7 @@
 
 ## 核心能力一览
 
-新建项目时可选择 41 个翻译目标，包括简体中文和繁体中文。每个项目固定一个目标，同一游戏可从原游戏备份分别创建多个译本。中文通用提示词会按项目加载对应语言的规则，旧自定义模板首次使用时可核对后保留。
+新建项目时可选择 41 个翻译目标，包括简体中文和繁体中文。每个项目固定一个目标，同一游戏可从原游戏备份分别创建多个译本。界面语言可跟随系统或手动切换，提示词按界面语言和项目目标加载相应规则，旧自定义模板首次使用时可核对后保留。
 
 <div align="center">
   <picture>
@@ -67,7 +75,7 @@
 
 - **剧情分支图**：静态解析游戏脚本（菜单选项、跳转、调用、动态跳变静态恢复），AI 为每个场景生成摘要；场景卡片附带缩略图与翻译进度着色（`绿=全译` / `黄=部分` / `灰=未译`），支持结局跳转、搜索自动展开命中路径、按文件过滤与增量更新。
 - **人物关系图谱**：AI 通读台词推断角色阵营与关系网络（支持阵营筛选、共现边开关、手动增删改，AI 重算保留人工关系），角色卡展示立绘头像与关系列表。
-- **引擎渲染（实验）**：缩略图与立绘默认由 Pillow 合成；开启后改用游戏自身的 Ren'Py 引擎在沙盒中回放渲染，支持真实 ATL 动画、layeredimage 分层立绘与 CG。
+- **引擎渲染（实验）**：缩略图与立绘默认由 Pillow 合成；开启后会运行游戏代码，请仅对可信游戏使用。程序改用游戏自身的 Ren'Py 引擎在沙盒中回放渲染，支持真实 ATL 动画、layeredimage 分层立绘与 CG。
 
 > [!WARNING]
 > **实验功能说明**：剧情分支图由脚本静态解析 + AI 摘要生成，人物关系图谱由 AI 从台词推断，**未经完整验证，不能保证与游戏实际剧情/人物关系完全一致**，仅供参考浏览，不影响翻译与导出主流程。
@@ -82,15 +90,15 @@
   - 游戏目录或 zip 包一键建项，自动解包 `.rpa`、反编译 `.rpyc`（仅 rpyc-only 游戏需要 `unrpyc`）
   - Ren'Py 8.x / 7.x 双引擎自动检测并精确匹配 SDK（缺失时自动下载，无精确版本时退回同大版本并日志提示）
   - 自动检测游戏自带目标语言译本并弹窗提示处理，避免与 SDK 模板重复导入
-  - 支持项目整包导出/导入，以及跨项目按原文匹配复用译文（冲突逐条对比）
+  - 支持项目整包导出/导入，以及相同目标语言的项目间按原文匹配复用译文（冲突逐条对比）
 - **人名翻译 + 人物分析**
   - 自动提取角色定义（含 `DynamicCharacter` 与玩家可改名占位符）
   - 单次 AI 调用同时完成人名翻译 + 性格/说话风格/翻译建议分析；台词超长自动分段，按模型上下文窗口动态计算批量
 - **字符串 / 对话精翻与校对**
   - 搜索、状态筛选（全部 / 未翻译 / 已翻译 / 失败）、分页、排序、按角色过滤
   - 多行编辑窗精修、筛选范围预览并批量替换、多选/行内一键清空回退未翻译
-  - 单条 / 本页 / 全部 / 当前筛选 / 指定角色五种翻译粒度，启动前确认、全程可随时停止
-  - 三档翻译模式（深度全效果 / 轻量仅术语+建议 / 纯批量）一键切换 + 5 项细粒度上下文开关
+  - 单条 / 勾选项 / 本页 / 全部未译 / 当前筛选 / 指定角色等翻译范围，启动前确认、全程可随时停止
+  - 三档翻译模式（深度全效果 / 轻量含术语、人名和建议 / 纯批量）一键切换 + 5 项细粒度上下文开关
   - 风格指南支持手写或 AI 从台词抽样生成；术语表支持可视化增删改与按来源筛选
   - 内嵌文本提取支持查看源码上下文、单句精判、全部重判，原位标记后由 SDK 重生成模板入库
 - **游戏导出**
@@ -98,15 +106,15 @@
   - 自动处理 Ren'Py `%` 格式化陷阱（裸 `%` 转义，`strftime`/`%(name)s` 保留）
   - 自动移除反编译产生的 `.rpy` 让成品包运行游戏原生字节码（旧版项目无备份时会明确提示使用 SDK 重编字节码）
 - **AI 模型配置**
-  - 支持任意 OpenAI 兼容接口（DeepSeek、GPT、Claude、OpenRouter、OpenCode Go 等），多配置随时切换即时生效且不打断当前任务，支持「测试连接」
+  - 支持 OpenAI 兼容接口和 Anthropic Messages 协议（DeepSeek、GPT、Claude、OpenRouter、OpenCode Go 等），多配置随时切换即时生效且不打断当前任务，支持「测试连接」
   - 思考模式三态开关（跟随默认 / 开启 / 关闭，兼容 DeepSeek V4、GLM、豆包等同形 thinking 参数）；温度留空即不发送
   - OpenCode Go（`opencode.ai`）自动注入稳定 `x-opencode-session` 会话头
   - 应用内「检查更新」（GitHub Release），支持手动检查与启动时静默自动检测
 - **任务系统与诊断**
   - 后台持久化长任务 + 实时 SSE 日志，任务中心抽屉 + 状态栏 + 运行角标；刷新或重启自动重连回放
   - 交互式任务可挂起等待人工确认（已有译本检测、内嵌复核），刷新页面后对话框自动重开
-  - 同类任务互斥防重；取消操作即时透传至 AI 请求与 SDK 子进程；中断翻译重发自动跳过已完成条目
-  - 用量统计页可按模型、Token 类型和项目查看趋势，并在请求日志中定位调用和检查详情。应用日志页支持按关键词、级别和模块筛选
+  - 同类任务互斥防重；翻译可在本批完成后停止或立即中止；重试仅补原任务可确认范围内的未完成项
+  - 用量统计页可按模型、Token 类型和项目查看趋势，支持分时计价和历史费用重算，并可在请求日志中检查详情。应用日志支持按关键词、级别和模块筛选，默认保留 30 天
 
 </details>
 
@@ -137,15 +145,15 @@
 
 | 平台 | 推荐格式 | 说明 |
 | :--- | :--- | :--- |
-| **Windows** | `setup-*.exe` / `*-portable.zip` | 安装包免管理员权限、已内置反编译环境；便携版解压即用 |
-| **macOS** | `*.dmg` | 原生 `.app` 封装（支持 Apple Silicon / Intel） |
+| **Windows** | `*-setup-*-windows.exe` / `*-portable.zip` | 安装包免管理员权限、已内置反编译环境；便携版解压即用 |
+| **macOS** | `*.dmg` | 原生 `.app` 封装（架构以发布包为准） |
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | 提供 `x86_64` 与 `ARM64` 双架构 |
 
 ### 2. 三步上手
 
-1. **启动应用**：运行后常驻系统托盘，右键托盘菜单可随时切换 `打开桌面窗口` / `用浏览器打开` / `退出服务`（WebUI 默认地址 `http://localhost:7861`）。
-2. **配置 AI 模型**：进入「模型配置」添加任意 OpenAI 兼容接口（DeepSeek、Claude、GPT、OpenRouter、OpenCode Go 等），点击「测试连接」确认可用。
-3. **导入游戏开翻**：在「项目管理」中拖入游戏目录或 `.zip` 压缩包，首次建项会自动下载与游戏引擎版本一致的 Ren'Py SDK（也可在「路径配置」提前手动下载）。
+1. **启动应用**：运行后常驻系统托盘，右键托盘菜单可随时切换 `打开界面` / `用浏览器打开` / `退出服务`（WebUI 默认地址 `http://localhost:7861`）。
+2. **配置 AI 模型**：进入「模型配置」添加服务商或自定义 OpenAI 兼容接口（DeepSeek、Claude、GPT、OpenRouter、OpenCode Go 等），核对上下文窗口和最大输出长度，点击「测试连接」后保存并激活。
+3. **导入游戏开翻**：在「项目管理」中选择游戏目录、拖入 `.zip` 压缩包或使用原游戏备份，选择目标语言。建项时按需下载匹配的 Ren'Py SDK（也可在「路径配置」提前手动下载）。
 
 <details>
 <summary><b>📁 数据目录迁移与 rpyc-only 反编译依赖说明</b></summary>
@@ -153,8 +161,8 @@
 <br>
 
 #### 数据目录
-- **便携版**：数据默认存放在可执行文件同级目录，整目录拷走即可无痛迁移。
-- **安装版**：默认位于系统数据目录（如 `%APPDATA%/renpy-translator`），安装向导与应用内「路径配置 → 数据目录」均可自定义，修改后自动迁移全部数据；重复运行安装包会自动识别现有版本，支持**原路径原地更新**（保留全部数据）或全新安装。
+- **便携版**：没有自定义路径且目录可写时，数据默认存放在可执行文件同级目录。升级前请核对实际路径，退出服务并另存完整备份。
+- **安装版**：Windows 安装向导默认使用 `%LOCALAPPDATA%\renpy-translator`，安装向导与应用内「路径配置 → 数据目录」均可自定义，应用内迁移前请将备份放在新旧目录和安装目录之外；重复运行安装包会自动识别现有版本，支持**原路径原地更新**（沿用数据目录）或全新安装。安装时可手动选语言，首次默认跟随 Windows 显示语言，未匹配时使用英语。升级默认沿用上次选择，卸载使用安装时的语言。Windows 卸载默认保留数据。交互式卸载时可确认删除所示目录中的应用数据（含项目和本地备份）。静默卸载始终保留数据。
 
 #### 反编译依赖（仅无源码的 rpyc-only 游戏需要）
 - Windows 安装包和便携 ZIP 均随包提供 `unrpyc` 与 `python-embed`。只有检测到缺少对应源码的 `.rpyc` 时才会调用它们。
@@ -168,7 +176,7 @@
 
 开始贡献前请阅读 [开发入口](CONTRIBUTING.md)。其中包含隔离启动、目录职责、[前端与 UI](contributing/ui.md)、[测试矩阵](contributing/testing.md) 和 [提交与发版](contributing/delivery.md)。
 
-**技术栈**：`FastAPI + SSE + SQLite (Python 3.12+)` 后端 · `Vue 3 + TypeScript + Naive UI + Pinia` 前端 · `pywebview + pystray` 三端形态（系统托盘 / 桌面窗口 / 浏览器 WebUI）。
+**技术栈**：`FastAPI + SSE + SQLite (Python 3.12)` 后端 · `Vue 3 + TypeScript + Naive UI + Pinia` 前端 · `pywebview + pystray` 三端形态（系统托盘 / 桌面窗口 / 浏览器 WebUI）。
 
 <details>
 <summary><b>🛠️ 从源码运行与测试</b></summary>
@@ -214,7 +222,7 @@ PyInstaller 不支持交叉编译，GitHub Actions（`.github/workflows/build.ym
 ```text
 renpy-translator-setup-<ver>-windows.exe          Windows 安装包（Inno Setup）
 renpy-translator-<ver>-windows-portable.zip       Windows 免安装版
-renpy-translator-<ver>-macos.dmg                  macOS（.app 封装，Apple Silicon / Intel）
+renpy-translator-<ver>-macos.dmg                  macOS（.app 封装，架构以发布包为准）
 renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu（x86_64）
 renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu（ARM64）
 renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE（x86_64）
@@ -241,7 +249,7 @@ Compress-Archive -Path dist\renpy-translator -DestinationPath dist\renpy-transla
 uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev-windows-portable.zip --layout
 ```
 
-**Linux 桌面窗口依赖**：`python3-gi gir1.2-webkit2-4.1 gir1.2-appindicator3-0.1`（`.deb` / `.rpm` 已声明自动安装；无 GTK/WebKit 环境仍可正常使用托盘/浏览器模式）。
+**Linux 桌面窗口依赖**：`python3-gi gir1.2-webkit2-4.1 gir1.2-appindicator3-0.1`（`.deb` / `.rpm` 已声明自动安装；缺少桌面依赖时可使用前台服务和浏览器）。
 
 </details>
 
@@ -255,8 +263,8 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 - **托盘常驻**：服务、桌面窗口、浏览器均为独立进程，界面全关后台任务照常执行。
 - **任务持久化**：任务与事件流落盘 `data/app.db`，刷新重连自动回放；同类任务互斥；取消状态统一归一化（`cancelled` 不误标 `failed`）。
 - **SQLite 隔离**：每项目独立 `project.db`，WAL 模式 + 实例级可重入锁串行化并发读写，译文逐条落库。
-- **响亮失败**：拒绝静默降级，异常附完整 traceback 直达界面。
-- **数据根解析**：`rt_home` 优先级：指针文件 → 便携版 exe 旁 → 平台数据目录。
+- **错误诊断**：界面提示错误，应用日志记录脱敏上下文，可按需导出诊断包。
+- **数据根解析**：`rt_home` 优先级：`RT_HOME` → 平台指针 → 程序旁指针 → 可写的便携目录或平台数据目录。
 
 #### 项目结构
 
@@ -275,7 +283,7 @@ renpy-translator/
 ├── web/                       # Vue 3 + Vite + TS + Naive UI 前端
 │   └── src/{api,stores,pages,components,composables}/
 ├── src/                       # 纯逻辑核心（与 UI 无关）
-│   ├── db/                    # 项目库（base/content/character/glossary/embedded/update/graph 七模块组合）
+│   ├── db/                    # 项目库（基础表、内容、角色、术语、内嵌文本、更新、图谱等仓库）
 │   ├── database.py            # db 包门面（from db import ProjectDatabase）
 │   ├── translator.py          # AI 翻译门面（批次/单条/人名/分析）
 │   ├── llm_client.py          # OpenAI 兼容客户端（重试/错误分类）
@@ -286,14 +294,14 @@ renpy-translator/
 │   ├── flow_parser.py         # 剧情流静态解析（分支/场景/动态跳变恢复，实验功能）
 │   ├── scene_builder.py / scene_composer.py   # 剧情图构建 / 场景缩略图 Pillow 合成
 │   ├── render_sandbox.py      # Ren'Py 引擎渲染沙盒（实验性中的实验性）
-│   ├── ai_screener.py         # 内嵌文本 AI 预筛（agentic tool 循环）
+│   ├── ai_screener.py         # 内嵌文本 AI 审查
 │   ├── source_tree.py         # 源码树缓存（预筛/精判 IO 复用）
 │   ├── embedded_strings.py    # 内嵌文本提取/标记
 │   ├── rt_home.py             # 数据根解析
 │   ├── proc_registry.py       # 子进程注册表（退出统一杀进程树，防孤儿进程）
 │   ├── services/              # 业务服务层（建项/更新/导出/人名/内嵌/剧情图/关系图 + game_pipeline 公共编排）
 │   └── project_manager.py / config_manager.py / logger.py / sdk_manager.py
-└── data/  projects/  config/  fonts/  logs/  exports/  tools/   # 用户数据（不提交）
+└── data/  projects/  config/  fonts/  logs/  exports/  tools/  backups/   # 用户数据（不提交）
 ```
 
 #### 数据库表结构
@@ -303,14 +311,14 @@ renpy-translator/
 | `project_meta` | 项目元数据（键值对） |
 | `dialogues` | 对话翻译（含 label 归属） |
 | `ui_texts` | UI 字符串翻译 |
-| `characters` | 角色信息（人名 + 画像 + 台词数，变量名为主键） |
+| `characters` | 角色信息（人名 + 画像 + 台词数，以 `id` 为主键） |
 | `glossary` | 术语表 |
 | `embedded_candidates` | 内嵌文本候选（AI 判定持久化） |
 | `story_nodes` / `story_edges` | 剧情图场景节点与跳转边（实验功能） |
 | `story_scenes` / `story_scene_edges` | 场景卡片、缩略图候选与归属（实验功能） |
 | `char_relations` / `char_avatars` | 人物关系与立绘头像（实验功能） |
 | `data/app.db: jobs / job_events / settings` | 任务 / 事件流 / 全局设置 |
-| `data/app.db: scheduled_tasks / api_log_entries` | 定时任务 / LLM 调用轨迹 |
+| `data/app.db: scheduled_tasks / api_log_entries / api_usage_daily` | 定时任务 / LLM 调用轨迹 / 每日用量 |
 
 </details>
 
@@ -399,7 +407,7 @@ renpy-translator/
 
 ## 💝 支持开发
 
-本工具完全免费、开源。如果它为你的汉化工作节省了大量时间，欢迎点一颗 **Star**，或通过下方方式请作者喝杯咖啡——你的每一份支持都会化作后续的功能更新与问题修复：
+本工具免费、开源，使用第三方模型可能产生费用。如果它为你的汉化工作节省了大量时间，欢迎点一颗 **Star**，或通过下方方式请作者喝杯咖啡——你的每一份支持都会化作后续的功能更新与问题修复：
 
 <div align="center">
 

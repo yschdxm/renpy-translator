@@ -3,6 +3,7 @@
 先读根 [AGENTS.md](../AGENTS.md)，再按 [组件与 UI 规范](../contributing/ui.md) 和 [页面清单](../contributing/pages.md) 选择相邻实现。首次搭建见 [开发入口](../CONTRIBUTING.md)。
 
 - 新页面放 `src/pages/*Page.vue`，在 `src/router.ts` 注册，核对项目依赖、导航、激活刷新和帮助。跨页面状态归 `stores/`，可复用交互归 `composables/use*.ts`，纯计算归 `lib/`。
+- 页面帮助按标题中的章节号读取 `docs/使用说明.md` 与 `docs/<locale>/guide.md`。每章使用 `## N. 标题`，保留 ASCII 编号。新增语言时同步根 README 的入口和同目录的本地化 README，在 `web/` 运行 `npm test -- tests/guide.spec.ts`。
 - 列表参考 TextsPage 与 GlossaryPage。首选 PageShell、PageToolbar、PageHeader、ListSearch 和 Pager。头部与分页固定，仅 body 滚动。编辑器和图谱例外登记原因。
 - 请求走 `src/api/client.ts`。处理过期响应、空结果、未保存编辑、重复操作和取消。任务复用 useJobTask、JobProgressDialog 和 ErrorCard，重发只通过 jobReissue。
 - 先查 `src/theme/tokens.ts`、`overrides.ts` 与 `styles/global.css`。控件一致性在主题或公共组件解决，页面独有布局才用 scoped 样式。遵守深浅主题、键盘、焦点和无障碍名称要求。弹窗禁止遮罩误关。

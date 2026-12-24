@@ -234,7 +234,7 @@ const progressRows = computed(() => {
     <template #head>
       <page-toolbar>
         <template #title>
-          <page-header :title="session.currentProject || tr('项目概览')" />
+          <page-header help-section="22" :title="session.currentProject || tr('项目概览')" />
         </template>
         <template #actions>
           <n-button size="small" :loading="sideLoading" :render-icon="renderIcon(RefreshOutline)"

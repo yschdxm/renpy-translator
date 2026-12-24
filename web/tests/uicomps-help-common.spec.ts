@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { NMessageProvider } from 'naive-ui'
+import { pageHelp } from '../src/helpContent'
 import PageHelp from '../src/components/PageHelp.vue'
 import PageHeader from '../src/components/PageHeader.vue'
 import CodeSnippet from '../src/components/CodeSnippet.vue'
@@ -29,11 +30,11 @@ const nativeMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('../src/helpContent', () => ({
-  pageHelp: (num: string) => {
+  pageHelp: vi.fn((num: string) => {
     if (num === '1') return { title: '1. 快速开始', html: '<p>打开项目后点击 <strong>开始翻译</strong></p>' }
     if (num === '2') return { title: '2. 导出说明', html: '<p>导出前先运行标记检查。</p>' }
     return null
-  },
+  }),
 }))
 
 vi.mock('../src/api/client', async () => {
@@ -120,6 +121,30 @@ afterEach(() => {
 })
 
 describe('PageHelp', () => {
+  it('retries a failed manual load and ignores a late response for the previous page', async () => {
+    let resolveOld!: (value: { title: string; html: string }) => void
+    vi.mocked(pageHelp)
+      .mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve }))
+      .mockRejectedValueOnce(new Error('offline'))
+    const w = mount(PageHelp, { props: { section: '1' }, attachTo: document.body })
+    try {
+      await w.get('button').trigger('click')
+      await flushPromises()
+      expect(document.body.textContent).toContain('加载中…')
+      await w.setProps({ section: '2' })
+      await flushPromises()
+      clickButton('重试')
+      await flushPromises()
+      expect(document.body.textContent).toContain('导出前先运行标记检查。')
+      resolveOld({ title: '旧页', html: '<p>旧内容</p>' })
+      await flushPromises()
+      expect(document.body.textContent).not.toContain('旧内容')
+      expect(document.body.textContent).toContain('2. 导出说明')
+    } finally {
+      w.unmount()
+    }
+  })
+
   it('renders multiple manual sections and falls back when section is missing', async () => {
     const w = mount(PageHelp, { props: { section: '1,2' }, attachTo: document.body })
     w.find('button').trigger('click')

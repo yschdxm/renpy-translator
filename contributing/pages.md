@@ -15,8 +15,10 @@
 | BackupsPage | PageShell、NEmpty、NModal | 已复用，保留备份列表和恢复确认 |
 | PathsPage | PageShell、NInput、NModal | 统一说明字号，保留目录选择 |
 | SettingsPage | PageShell、NEmpty、NModal | 统一字号，保留模型参数表单 |
-| PreferencesPage | PageShell、LogSettings | 独立展示应用日志状态与临时开关 |
-| DiagnosticsPage | PageShell、PageToolbar、NEmpty | 复用骨架，保留调用时间线及按需加载的双栏详情 |
+| PreferencesPage | PageShell、PreferencesForm | 软件语言、默认目标、设置向导和自动保存 |
+| UsagePage | PageShell、PageToolbar、NModal | 用量趋势、分时计价、请求时间线和详情弹窗 |
+| LogsPage | PageShell、LogSettings、EventTimeline | 应用日志、详细日志开关与保留期限 |
+| ProjectLanguagePage | PageShell、PageToolbar、ProjectLanguagePanel | 原文识别、纠正和翻译层预览 |
 | SchedulePage | PageShell、NDataTable、NModal | 统一字号，保留任务周期和范围编辑 |
 | McpPage | PageShell、NInput | 统一字号，保留连接配置 |
 | PromptsPage | PageShell、PageToolbar、NEmpty | 统一字号，保留模板编辑器 |
