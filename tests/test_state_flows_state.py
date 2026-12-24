@@ -15,7 +15,7 @@ import pytest
 
 from server import state as state_mod
 from server.errors import ApiError
-from server.state import AppState, _RingBufferHandler, _move_tree
+from server.state import AppState, _RingBufferHandler, _copy_tree, _prune_tree
 
 
 def _make_model_config(name='mock-cfg', api_base='http://127.0.0.1:9/v1',
@@ -46,7 +46,7 @@ def _create_temp_project(state: AppState, name='demo'):
     return pdir
 
 
-# ---- _RingBufferHandler & _move_tree ----
+# ---- _RingBufferHandler & _copy_tree ----
 
 def test_ring_buffer_handler_formats_panel_and_swallows_errors():
     from collections import deque
@@ -73,8 +73,8 @@ def test_ring_buffer_handler_formats_panel_and_swallows_errors():
     assert len(buf) == 2
 
 
-def test_move_tree_fallback_copies_and_reports_leftover_files(tmp_path, monkeypatch):
-    """shutil.move 抛出 OSError 时逐文件复制；删除失败的文件记入 leftover 并保留其骨架目录。"""
+def test_copy_tree_preserves_locked_files_after_cutover(tmp_path, monkeypatch):
+    """切换前保留所有源文件，切换后删除失败时保留原文件和父目录。"""
     src = tmp_path / 'src'
     dst = tmp_path / 'dst'
     (src / 'sub' / 'empty_after').mkdir(parents=True)
@@ -90,13 +90,11 @@ def test_move_tree_fallback_copies_and_reports_leftover_files(tmp_path, monkeypa
             raise OSError('file in use')
         return real_unlink(self, *args, **kwargs)
 
-    def fail_move(*_args, **_kwargs):
-        raise OSError('cross-device link')
-
-    monkeypatch.setattr(shutil, 'move', fail_move)
     monkeypatch.setattr(Path, 'unlink', fake_unlink)
 
-    leftover = _move_tree(src, dst)
+    _copy_tree(src, dst)
+    assert ok_file.exists() and locked_file.exists()
+    leftover = _prune_tree(src, dst)
     assert leftover == ['locked.log']
     assert (dst / 'sub' / 'ok.txt').read_text(encoding='utf-8') == 'hello'
     assert (dst / 'locked.log').read_text(encoding='utf-8') == 'busy'
@@ -105,12 +103,13 @@ def test_move_tree_fallback_copies_and_reports_leftover_files(tmp_path, monkeypa
     assert not (src / 'sub' / 'empty_after').exists()
 
 
-def test_move_tree_direct_move_succeeds(tmp_path):
+def test_copy_tree_and_cleanup_succeed(tmp_path):
     src = tmp_path / 'src_ok'
     dst = tmp_path / 'dst_ok'
     src.mkdir()
     (src / 'a.txt').write_text('data', encoding='utf-8')
-    assert _move_tree(src, dst) == []
+    _copy_tree(src, dst)
+    assert _prune_tree(src, dst) == []
     assert not src.exists()
     assert (dst / 'a.txt').read_text(encoding='utf-8') == 'data'
 
@@ -120,7 +119,8 @@ def test_move_tree_direct_move_succeeds(tmp_path):
 async def test_startup_cleans_temp_marks_interrupted_imports_jsonl_and_opens_last_project(
     tmp_path, monkeypatch,
 ):
-    state = AppState(tmp_path)
+    monkeypatch.setenv('RT_HOME', str(tmp_path / 'new'))
+    state = AppState(tmp_path / 'new')
     # 1) 残留临时文件与目录
     stale_file = state.temp_dir / 'stale.tmp'
     stale_dir = state.temp_dir / 'stale_dir'
@@ -132,7 +132,7 @@ async def test_startup_cleans_temp_marks_interrupted_imports_jsonl_and_opens_las
     jid = state.app_db.create_job('translate', '未完成任务', {})
 
     # 3) 历史 api.log.jsonl 迁移（含一条损坏行）
-    jsonl = tmp_path / 'logs' / 'api.log.jsonl'
+    jsonl = state.root / 'logs' / 'api.log.jsonl'
     jsonl.parent.mkdir(parents=True, exist_ok=True)
     jsonl.write_text(
         '\n'.join([
@@ -161,6 +161,7 @@ async def test_startup_cleans_temp_marks_interrupted_imports_jsonl_and_opens_las
     leftover_file = old_home / 'logs' / 'old.log'
     leftover_file.parent.mkdir(parents=True)
     leftover_file.write_text('old', encoding='utf-8')
+    shutil.copy2(leftover_file, state.root / 'logs/old.log')
     state.app_db.set_setting('pending_cleanup', json.dumps({
         'old_home': str(old_home),
         'files': [str(leftover_file)],
@@ -216,12 +217,14 @@ async def test_startup_handles_corrupt_last_project_and_pending_cleanup_edge_cas
 
 
 def test_run_pending_cleanup_retains_locked_files(tmp_path, monkeypatch):
-    state = AppState(tmp_path)
+    monkeypatch.setenv('RT_HOME', str(tmp_path / 'new'))
+    state = AppState(tmp_path / 'new')
     try:
         old_home = tmp_path / 'old_locked'
         f = old_home / 'logs' / 'gui.log'
         f.parent.mkdir(parents=True)
         f.write_text('locked', encoding='utf-8')
+        shutil.copy2(f, state.root / 'logs/gui.log')
         state.app_db.set_setting('pending_cleanup', json.dumps({
             'old_home': str(old_home),
             'files': [str(f)],
@@ -530,11 +533,11 @@ async def test_relocate_home_prechecks_and_success_with_leftover_and_failure_rec
 
     # 5) 迁移中途失败（关库后）→ 恢复旧 app_db、jobs.app_db 和原项目
     fail_dst = tmp_path / 'home_fail'
-    orig_move_tree = state_mod._move_tree
-    monkeypatch.setattr(state_mod, '_move_tree', Mock(side_effect=OSError('disk full')))
+    orig_copy_tree = state_mod._copy_tree
+    monkeypatch.setattr(state_mod, '_copy_tree', Mock(side_effect=OSError('disk full')))
     with pytest.raises(OSError, match='disk full'):
         await state.relocate_home(fail_dst)
-    monkeypatch.setattr(state_mod, '_move_tree', orig_move_tree)
+    monkeypatch.setattr(state_mod, '_copy_tree', orig_copy_tree)
     assert state.jobs.app_db is state.app_db
     assert state.current_project == 'reloc_proj'
     assert pointer_calls == []
@@ -544,14 +547,14 @@ async def test_relocate_home_prechecks_and_success_with_leftover_and_failure_rec
     (old_home / 'logs').mkdir(parents=True, exist_ok=True)
     (old_home / 'logs' / 'busy.log').write_text('stay', encoding='utf-8')
 
-    def fake_move_with_leftover(src: Path, dst: Path):
-        if src.name == 'logs':
-            dst.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src / 'busy.log', dst / 'busy.log')
-            return ['busy.log']
-        return orig_move_tree(src, dst)
+    real_unlink = Path.unlink
 
-    monkeypatch.setattr(state_mod, '_move_tree', fake_move_with_leftover)
+    def locked_log(path, *args, **kwargs):
+        if path == old_home / 'logs' / 'busy.log':
+            raise PermissionError('in use')
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'unlink', locked_log)
     result = await state.relocate_home(new_home)
     assert result['home'] == str(new_home.resolve())
     assert 'logs/busy.log' in result['leftover']
@@ -646,7 +649,7 @@ async def test_relocate_home_failure_logs_when_reopen_also_fails(tmp_path, monke
         _create_temp_project(state, 'p_rf')
         await state.open_project('p_rf')
 
-        monkeypatch.setattr(state_mod, '_move_tree', Mock(side_effect=OSError('io boom')))
+        monkeypatch.setattr(state_mod, '_copy_tree', Mock(side_effect=OSError('io boom')))
         monkeypatch.setattr(state, 'open_project', AsyncMock(side_effect=RuntimeError('reopen boom')))
 
         with pytest.raises(OSError, match='io boom'):

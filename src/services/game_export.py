@@ -323,7 +323,7 @@ def _iter_injections(db):
                    'source': source}
 
 
-def iter_override_conflicts(db):
+def iter_override_conflicts(db, *, strict_layer: bool = False):
     """逐条产出术语表/人名表与已译条目的同名异值冲突
 
     每条 {'kind', 'label', 'original', 'entry', 'injected', 'variable',
@@ -331,7 +331,9 @@ def iter_override_conflicts(db):
     不同。导出以条目译文为准，注入值不生效——术语表定位是提示词参考，不是
     条目译文的权威来源。
     """
-    entries = dict(db.iter_translated_pairs())
+    pairs = (db.iter_translated_pairs(strict_layer=True) if strict_layer
+             else db.iter_translated_pairs())
+    entries = dict(pairs)
     for inj in _iter_injections(db):
         key = inj['key']
         if key in entries and entries[key] != inj['value']:
@@ -772,6 +774,7 @@ class GameExporter:
         self._blocked = []  # [(原文, 原因)] 标记校验拦截的译文（导出闸门）
         self._extract_miss = []  # [(原文, 原因)] 库有译文但条目解析异常
         self._override_conflicts = []  # 术语表/人名表与已译条目同名异值
+        self._disk_has_other_layer = False
 
     def _check_cancel(self):
         if self._cancel_event is not None and self._cancel_event.is_set():
@@ -811,7 +814,7 @@ class GameExporter:
         """获取当前项目写入的 Ren'Py 翻译块语言标识（区分大小写）。"""
         return self._target().layer
 
-    def build_translation_dict(self) -> dict:
+    def build_translation_dict(self, *, game_work_dir: Path | None = None) -> dict:
         """从库构建 原文 -> 译文 字典与精确物理单元索引（导出与导出后自愈重填共用）。
 
         - 严格限定活动目标层：非目标层（如 `Chinese`）译文绝不经由全局原文字典流入 `chinese`。
@@ -845,21 +848,22 @@ class GameExporter:
         if has_full_rows:
             all_dlgs = self.db.get_all_dialogues()
             all_uis = self.db.get_all_ui_texts()
-            has_other_layer_rows = any(
-                (r.get('tl_language') or '') not in ('', target_lang)
-                for rows in (all_dlgs, all_uis) for r in rows
+            has_db_evidence = _has_multi_layer_evidence(
+                self.db, target_lang, all_dlgs, all_uis,
             )
-            has_multi_tl_units = False
-            if callable(getattr(self.db, 'get_tl_layer_summary', None)):
-                try:
-                    ls = self.db.get_tl_layer_summary()
-                    has_multi_tl_units = bool(
-                        ls.get('has_multiple_layers')
-                        or any(l.get('tl_language') not in ('', target_lang) for l in (ls.get('layers') or ()))
-                    )
-                except Exception:
-                    has_multi_tl_units = False
-            strict_empty_layer = has_other_layer_rows or has_multi_tl_units
+            if game_work_dir is not None and not has_db_evidence and any(
+                not r.get('tl_language') and r.get('is_translated') and r.get('translated_text')
+                for rows in (all_dlgs, all_uis) for r in rows
+            ):
+                from tl_parser import parse_translation_files
+
+                # 老库可能还没有层索引。只检查本次填充的目录，避免影响独立的语言包。
+                tl_dir = game_work_dir / 'game' / 'tl' / self._target().directory
+                layers = parse_translation_files(
+                    tl_dir, str(game_work_dir), logger=self.logger, target_language=target_lang,
+                )['layers']
+                self._disk_has_other_layer = bool(layers.keys() - {target_lang})
+            strict_empty_layer = has_db_evidence or getattr(self, '_disk_has_other_layer', False)
 
             active_dlgs = []
             active_uis = []
@@ -947,7 +951,7 @@ class GameExporter:
                 for uk, vals in legacy_unit_vals.items():
                     if len(vals) == 1:
                         self._unit_translations[uk] = next(iter(vals))
-            elif callable(getattr(self.db, 'iter_translated_pairs', None)):
+            elif not strict_empty_layer and callable(getattr(self.db, 'iter_translated_pairs', None)):
                 pairs = list(self.db.iter_translated_pairs())
                 for orig, trans in pairs:
                     seen_trans_by_orig.setdefault(orig, set()).add(trans)
@@ -969,7 +973,9 @@ class GameExporter:
         # 人名表/术语表是兜底注入：条目已有译文时条目优先（术语表定位是
         # 提示词参考，不是条目译文的权威来源），同名异值记入冲突清单，
         # 由导出前校验与导出日志报告。注入之间的先后沿用旧语义（术语覆盖人名）。
-        self._override_conflicts = list(iter_override_conflicts(self.db))
+        self._override_conflicts = list(iter_override_conflicts(
+            self.db, strict_layer=getattr(self, '_disk_has_other_layer', False),
+        ))
         conflicted = {c['original'] for c in self._override_conflicts}
         kept = {c['display_name'] for c in self.db.get_characters() if c.get('keep_original')}
         for inj in _iter_injections(self.db):
@@ -1009,6 +1015,7 @@ class GameExporter:
         self._cancel_event = cancel_event
         self._blocked = []
         self._extract_miss = []
+        self._disk_has_other_layer = False
         try:
             self._check_cancel()
             # 预检：中文字体由用户自行放置（软件不携带字体，版权原因），
@@ -1019,6 +1026,14 @@ class GameExporter:
             project_dir = self.project_manager.project_dir(project_name)
             game_work_dir = project_dir / 'game'
             export_dir = Path(export_dir) if export_dir else project_dir / 'output'
+
+            translation_dict = self.build_translation_dict(game_work_dir=game_work_dir)
+            if self._unlocated_layer_rows:
+                log(
+                    f'⚠ {self._unlocated_layer_rows} 条未定位旧译文缺少翻译层标识，本次不会从项目库写入。'
+                    '可定位的活动层译文照常导出。请在「项目语言 → 核对磁盘层」核对大小写与归属，'
+                    '确认后在活动层的对话或界面字符串中补录对应译文，再重新导出。'
+                )
 
             # 清理旧输出
             if export_dir.exists():
@@ -1082,16 +1097,7 @@ class GameExporter:
             else:
                 self.db.set_meta('kept_decompiled_files', '[]')
 
-            # 构建翻译字典
-            progress(0.55, '正在构建翻译字典...')
-            translation_dict = self.build_translation_dict()
-
             log(f'翻译字典: {len(translation_dict)} 条')
-            if getattr(self, '_unlocated_layer_rows', 0):
-                log(
-                    f'⚠ 检测到 {self._unlocated_layer_rows} 条缺少翻译层标识（tl_language 为空）的已译旧行，'
-                    '因项目存在多层证据，导出时未猜测归属层并已跳过；可安全定位的活动层条目正常导出'
-                )
             self._report_override_conflicts(log)
 
             # 填充对话翻译

@@ -1116,10 +1116,11 @@ class ContentRepo:
         return len(new_items)
 
     def _find_unique_by_original_conn(self, table: str, original_text: str,
-                                      tl_language: Optional[str] = None) -> Optional[dict]:
+                                      tl_language: Optional[str] = None, *,
+                                      strict_layer: bool = False) -> Optional[dict]:
         """在活动目标层按原文查行（导出自愈用）：多层库不纳空层，同层多条异译时返回 None 避免错改首条。"""
         target_lang = (tl_language or self.get_meta('tl_target_language') or 'chinese').strip() or 'chinese'
-        strict_layer = self._has_multi_layer_evidence_conn(self._conn, target_lang)
+        strict_layer = strict_layer or self._has_multi_layer_evidence_conn(self._conn, target_lang)
         if strict_layer:
             rows = self._conn.execute(
                 f"SELECT id, original_text, translated_text, tl_language, tl_identifier, tl_seq "
@@ -1143,15 +1144,19 @@ class ContentRepo:
 
     @_auto_reconnect
     def find_dialogue_by_original(self, original_text: str,
-                                  tl_language: Optional[str] = None) -> Optional[dict]:
-        """按原文查对话行（导出校验定位报错条目，严格限定活动目标层）"""
-        return self._find_unique_by_original_conn('dialogues', original_text, tl_language)
+                                  tl_language: Optional[str] = None, *,
+                                  strict_layer: bool = False) -> Optional[dict]:
+        """只读定位对话行。strict_layer=True 时即使库内无多层证据也排除空层。"""
+        return self._find_unique_by_original_conn(
+            'dialogues', original_text, tl_language, strict_layer=strict_layer)
 
     @_auto_reconnect
     def find_ui_text_by_original(self, original_text: str,
-                                 tl_language: Optional[str] = None) -> Optional[dict]:
-        """按原文查 UI 字符串行（导出校验定位报错条目，严格限定活动目标层）"""
-        return self._find_unique_by_original_conn('ui_texts', original_text, tl_language)
+                                 tl_language: Optional[str] = None, *,
+                                 strict_layer: bool = False) -> Optional[dict]:
+        """只读定位 UI 字符串。strict_layer=True 时即使库内无多层证据也排除空层。"""
+        return self._find_unique_by_original_conn(
+            'ui_texts', original_text, tl_language, strict_layer=strict_layer)
 
     @_auto_reconnect
     def update_ui_text(self, item_id: int, translated_text: str):
@@ -1378,14 +1383,15 @@ class ContentRepo:
     # ========== 全量查询（绕分页的专用读取） ==========
 
     @_auto_reconnect
-    def iter_translated_pairs(self, target_language: Optional[str] = None) -> list[tuple[str, str]]:
+    def iter_translated_pairs(self, target_language: Optional[str] = None, *,
+                              strict_layer: bool = False) -> list[tuple[str, str]]:
         """已翻译条目的 (原文, 译文) 对（对话 + UI，各按 id 序，严格限定活动目标层）。
 
         导出构建翻译字典与覆盖冲突检查共用：非目标层（如 `Chinese`）译文绝不流入活动层；
-        若库内存在多层证据，未定位空层也不静默视作目标层。
+        若库内存在多层证据或 strict_layer=True，未定位空层也不静默视作目标层。
         """
         target_lang = (target_language or self.get_meta('tl_target_language') or 'chinese').strip() or 'chinese'
-        strict_layer = self._has_multi_layer_evidence_conn(self._conn, target_lang)
+        strict_layer = strict_layer or self._has_multi_layer_evidence_conn(self._conn, target_lang)
         pairs = []
         for table in ('dialogues', 'ui_texts'):
             if strict_layer:

@@ -76,7 +76,7 @@ async def test_relocate_dest_empty_dirs_no_conflict(state, tmp_path, monkeypatch
     def _boom(src, dst):
         raise RuntimeError('preflight-passed-sentinel')
 
-    monkeypatch.setattr('server.state._move_tree', _boom)
+    monkeypatch.setattr('server.state._copy_tree', _boom)
 
     with pytest.raises(RuntimeError, match='preflight-passed-sentinel'):
         await state.relocate_home(dest)

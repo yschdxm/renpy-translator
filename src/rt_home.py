@@ -17,8 +17,11 @@
 - macOS:   ~/Library/Application Support/renpy-translator
 - Linux:   ~/.local/share/renpy-translator
 """
+import codecs
+import locale
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 POINTER_NAME = '.rt_home'
@@ -56,10 +59,24 @@ def _writable(d: Path) -> bool:
 
 def _read_pointer(p: Path) -> Path | None:
     try:
-        text = p.read_text(encoding='utf-8').strip()
-        return Path(text) if text else None
+        raw = p.read_bytes()
     except OSError:
         return None
+    try:
+        if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            text = raw.decode('utf-16')
+        else:
+            try:
+                text = raw.decode('utf-8-sig')
+            except UnicodeDecodeError:
+                if sys.platform != 'win32' or raw.startswith(codecs.BOM_UTF8):
+                    return None
+                # 旧 Windows 安装器按系统 ANSI 代码页写入。
+                text = raw.decode(locale.getencoding())
+    except UnicodeDecodeError:
+        return None
+    text = text.strip()
+    return Path(text) if text and '\0' not in text else None
 
 
 def ensure_usable_home(h: Path, fallback: Path | None = None
@@ -94,7 +111,7 @@ def home() -> Path:
 
     平台指针优先于 exe 旁指针：只读安装（Program Files）时安装程序会写
     exe 旁指针，应用内迁移只能写平台指针——平台指针必须赢，否则迁移失效。
-    set_home 每次会清掉另一侧指针，常态下两侧不会同时存在。
+    set_home 若发现平台指针，会直接更新该指针。
     """
     rt = os.environ.get('RT_HOME')
     if rt:
@@ -112,18 +129,26 @@ def home() -> Path:
     return exe_dir()
 
 
-def set_home(new_home: Path):
-    """写自定义数据根指针（exe 旁可写则写 exe 旁，否则写平台配置目录）"""
-    target_exe_pointer = exe_dir() / POINTER_NAME
-    if _writable(exe_dir()):
-        target_exe_pointer.write_text(str(new_home), encoding='utf-8')
-        # 清掉平台侧指针，避免两处不一致
-        (platform_dir() / POINTER_NAME).unlink(missing_ok=True)
-    else:
-        platform_dir().mkdir(parents=True, exist_ok=True)
-        (platform_dir() / POINTER_NAME).write_text(str(new_home), encoding='utf-8')
-        # exe 旁指针（安装程序写入的）可能仍存在且只读删不掉——
-        # 没关系，home() 解析时平台指针优先
+def set_home(new_home: Path) -> None:
+    """以 UTF-8 原子替换数据根指针。写入失败时保留旧指针并抛出异常。"""
+    platform_pointer = platform_dir() / POINTER_NAME
+    install_dir = exe_dir()
+    # 已有平台指针时原地更新，整个切换只需一次替换。
+    target = platform_pointer
+    if not platform_pointer.exists() and _writable(install_dir):
+        target = install_dir / POINTER_NAME
+    target.parent.mkdir(parents=True, exist_ok=True)
+    pending = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', delete=False,
+                                         dir=target.parent) as stream:
+            pending = Path(stream.name)
+            stream.write(str(new_home))
+        os.replace(pending, target)
+        pending = None
+    finally:
+        if pending is not None:
+            pending.unlink(missing_ok=True)
 
 
 def resources() -> list[Path]:

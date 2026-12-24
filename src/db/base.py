@@ -551,23 +551,27 @@ class Base:
     def connect(self):
         """连接数据库，启用 WAL 模式，创建表结构"""
         with self._lock:
+            if self._conn is not None:
+                return
             self.db_path.parent.mkdir(parents=True, exist_ok=True)
             self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
-            self._conn.row_factory = sqlite3.Row
-            self._conn.execute("PRAGMA journal_mode=WAL")
-            self._conn.execute("PRAGMA synchronous=NORMAL")
-            self._conn.execute("PRAGMA cache_size=-64000")
-            self._conn.executescript(_SCHEMA_SQL)
-            # 迁移：拆除 characters.display_name 的 UNIQUE 约束。
-            # 必须在补列之前：重建表只带最初 8 列，先补的列会被丢掉
-            self._migrate_characters_unique()
-            # 迁移：给已有表补上缺失的列
-            self._migrate_columns()
-            self._install_name_templates()
-            # 迁移：旧库 marked 行的 apply_path=''（语义=table，但
-            # get_table_marked_embedded 查不到，导致这类标记从未生效）
-            self._migrate_embedded_apply_path()
-            self._conn.commit()
+            try:
+                self._conn.row_factory = sqlite3.Row
+                self._conn.execute("PRAGMA journal_mode=WAL")
+                self._conn.execute("PRAGMA synchronous=NORMAL")
+                self._conn.execute("PRAGMA cache_size=-64000")
+                # executescript 隐式提交已有事务，因此 BEGIN 必须在脚本内。
+                self._conn.executescript("BEGIN IMMEDIATE;\n" + _SCHEMA_SQL)
+                self._recover_characters_migration()
+                self._migrate_characters_unique()
+                self._migrate_columns()
+                self._install_name_templates()
+                self._migrate_embedded_apply_path()
+                self._conn.commit()
+            except BaseException:
+                # 关闭连接会回滚仍未提交的 DDL 和数据写入。
+                self.close()
+                raise
 
     def _migrate_columns(self):
         """给已有表补上缺失的列（兼容旧数据库）"""
@@ -650,36 +654,90 @@ class Base:
             "WHERE status='marked' AND (apply_path IS NULL OR apply_path='')"
         )
 
+    def _recover_characters_migration(self):
+        """恢复旧版留下的迁移表，遇到冲突时保留两张表。"""
+        conn = self._conn
+        staging = conn.execute("PRAGMA table_info(characters_mig)").fetchall()
+        if not staging:
+            return
+        if not conn.execute("SELECT 1 FROM characters_mig LIMIT 1").fetchone():
+            conn.execute("DROP TABLE characters_mig")
+            return
+
+        main_columns = {row['name'] for row in conn.execute("PRAGMA table_info(characters)")}
+        staging_columns = {row['name'] for row in staging}
+        if not {'id', 'variable', 'display_name', 'cn_name'} <= staging_columns:
+            raise sqlite3.DatabaseError("无法恢复角色表：characters_mig 缺少必要字段")
+        if not conn.execute("SELECT 1 FROM characters LIMIT 1").fetchone():
+            conn.execute("DROP TABLE characters")
+            self._promote_characters_migration()
+            return
+        if staging_columns <= main_columns:
+            columns = ', '.join(
+                self._quote_identifier(row['name']) + ' COLLATE BINARY' for row in staging
+            )
+            # 原表含有迁移表的每一行时，原表还可能保存额外字段或更新后的新增行。
+            if not conn.execute(
+                f"SELECT {columns} FROM characters_mig "
+                f"EXCEPT SELECT {columns} FROM characters LIMIT 1"
+            ).fetchone():
+                conn.execute("DROP TABLE characters_mig")
+                return
+        raise sqlite3.DatabaseError("无法恢复角色表：characters 与 characters_mig 数据冲突")
+
+    @staticmethod
+    def _quote_identifier(name: str) -> str:
+        return '"' + name.replace('"', '""') + '"'
+
+    def _promote_characters_migration(self):
+        conn = self._conn
+        conn.execute("ALTER TABLE characters_mig RENAME TO characters")
+        conn.execute("CREATE INDEX idx_characters_display ON characters(display_name)")
+        conn.execute("CREATE INDEX idx_characters_cn ON characters(cn_name)")
+
     def _migrate_characters_unique(self):
         """拆除旧库 characters.display_name 的 UNIQUE 约束
 
         同名不同角色（如两个 "Unknown"）需要并存，旧约束会导致
         按变量名插入同名角色时报错。SQLite 不能直接删约束，重建表。
         """
-        row = self._conn.execute(
-            "SELECT sql FROM sqlite_master WHERE type='table' AND name='characters'"
-        ).fetchone()
-        if not row or 'UNIQUE' not in (row['sql'] or '').upper():
+        conn = self._conn
+        for index in conn.execute("PRAGMA index_list(characters)"):
+            if index['origin'] != 'u':
+                continue
+            index_name = self._quote_identifier(index['name'])
+            columns = [row['name'] for row in conn.execute(f"PRAGMA index_info({index_name})")]
+            if columns == ['display_name']:
+                break
+        else:
             return
-        self._conn.executescript('''
-            CREATE TABLE characters_mig (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                variable TEXT DEFAULT '',
-                display_name TEXT NOT NULL,
-                cn_name TEXT DEFAULT '',
-                lines_count INTEGER DEFAULT 0,
-                profile_json TEXT DEFAULT '',
-                is_placeholder INTEGER DEFAULT 0,
-                created_at TEXT DEFAULT ''
-            );
-            INSERT INTO characters_mig
-                SELECT id, variable, display_name, cn_name, lines_count,
-                       profile_json, is_placeholder, created_at FROM characters;
-            DROP TABLE characters;
-            ALTER TABLE characters_mig RENAME TO characters;
-            CREATE INDEX IF NOT EXISTS idx_characters_display ON characters(display_name);
-            CREATE INDEX IF NOT EXISTS idx_characters_cn ON characters(cn_name);
-        ''')
+        names, definitions = [], []
+        for column in conn.execute("PRAGMA table_info(characters)"):
+            name = self._quote_identifier(column['name'])
+            names.append(name)
+            if column['name'] == 'id':
+                definitions.append(f"{name} INTEGER PRIMARY KEY AUTOINCREMENT")
+                continue
+            parts = [name]
+            if column['type']:
+                parts.append(self._quote_identifier(column['type']))
+            if column['notnull']:
+                parts.append("NOT NULL")
+            if column['dflt_value'] is not None:
+                parts.append(f"DEFAULT ({column['dflt_value']})")
+            definitions.append(' '.join(parts))
+
+        conn.execute(f"CREATE TABLE characters_mig ({', '.join(definitions)})")
+        columns = ', '.join(names)
+        conn.execute(f"INSERT INTO characters_mig ({columns}) SELECT {columns} FROM characters")
+        # 保留自增上限，避免重新使用仍可能被旧人工关联引用的 ID。
+        conn.execute("DELETE FROM sqlite_sequence WHERE name='characters_mig'")
+        conn.execute(
+            "INSERT INTO sqlite_sequence(name, seq) "
+            "SELECT 'characters_mig', seq FROM sqlite_sequence WHERE name='characters'"
+        )
+        conn.execute("DROP TABLE characters")
+        self._promote_characters_migration()
 
     def close(self):
         with self._lock:

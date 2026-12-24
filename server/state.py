@@ -5,6 +5,7 @@
 """
 import asyncio
 import logging
+import os
 import shutil
 import sys
 import tempfile
@@ -49,43 +50,60 @@ class _RingBufferHandler(logging.Handler):
             pass
 
 
-def _move_tree(src: Path, dst: Path) -> list:
-    """移动目录树；返回未能从源删除的文件相对路径列表（被占用等）。
+def _identical_files(src: Path, dst: Path) -> bool:
+    """不依赖时间戳或缓存，逐块确认副本内容。"""
+    if src.stat().st_size != dst.stat().st_size:
+        return False
+    with src.open('rb') as left, dst.open('rb') as right:
+        while True:
+            chunk = left.read(1024 * 1024)
+            if chunk != right.read(1024 * 1024):
+                return False
+            if not chunk:
+                return True
 
-    先尝试整体 shutil.move；失败（跨盘回退复制时撞到占用文件、
-    目录内有打开句柄等）则逐文件复制——读别的进程打开的文件没问题，
-    删不掉的（如本进程/GUI 持有的 logs/*.log）留在源目录。
-    """
-    try:
-        shutil.move(str(src), str(dst))
-        return []
-    except OSError:
-        pass
+
+def _copy_tree(src: Path, dst: Path) -> None:
+    """迁移提交前保留所有源文件，复制不完整时中止切换。"""
+    def copy_checked(source, target):
+        shutil.copy2(source, target)
+        if not _identical_files(Path(source), Path(target)):
+            raise OSError('迁移文件校验失败')
+        return target
+
+    if src.is_symlink() or src.is_junction():
+        raise OSError('不能迁移指向其他目录的数据子目录')
+    shutil.copytree(src, dst, symlinks=True, copy_function=copy_checked)
+
+
+def _remove_copy(src: Path, dst: Path) -> bool:
+    """仅删除拥有独立、相同副本的文件。无法确认时保留原件。"""
+    if src.is_symlink() or dst.is_symlink() or not src.is_file() or not dst.is_file():
+        return False
+    if src.resolve() != src or dst.resolve() != dst or src.samefile(dst) or not _identical_files(src, dst):
+        return False
+    src.unlink()
+    return True
+
+
+def _prune_tree(src: Path, dst: Path) -> list[str]:
+    """切换成功后逐个核对并清理旧文件，留下占用或有变化的文件。"""
     leftover = []
-    dst.mkdir(parents=True, exist_ok=True)
-    for p in src.rglob('*'):
-        rel = p.relative_to(src)
-        target = dst / rel
-        if p.is_dir():
-            target.mkdir(parents=True, exist_ok=True)
-            continue
-        target.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            shutil.copy2(p, target)
-            p.unlink()
-        except OSError:
+    for root, _, files in os.walk(src, topdown=False):
+        directory = Path(root)
+        for name in files:
+            file = directory / name
+            rel = file.relative_to(src)
+            try:
+                if _remove_copy(file, dst / rel):
+                    continue
+            except OSError:
+                pass
             leftover.append(str(rel))
-    # 能删的空目录清掉；含占用文件的骨架留在源目录
-    for d in sorted((d for d in src.rglob('*') if d.is_dir()),
-                    key=lambda x: len(x.parts), reverse=True):
         try:
-            d.rmdir()
+            directory.rmdir()
         except OSError:
             pass
-    try:
-        src.rmdir()
-    except OSError:
-        pass
     return leftover
 
 
@@ -143,6 +161,7 @@ class AppState:
         self.name_service = None      # NameTranslationService（随项目会话缓存）
         self._name_service_key = None
         self.db_lock = asyncio.Lock()
+        self._relocation_lock = asyncio.Lock()
         self.interrupted_count = 0    # 启动时标记的中断任务数（前端汇总提示用）
         self._sched_task = None       # 定时任务调度循环（startup 创建）
         self._scheduled_runtimes = {}  # 定时任务项目运行时（job_id → ProjectRuntime，终态释放）
@@ -752,10 +771,24 @@ class AppState:
                        'exports', 'fonts', 'tools', 'backups')
 
     async def relocate_home(self, new_home: Path) -> dict:
-        """迁移用户数据到新目录并切换。失败在动手前抛出（预检），不打断运行状态。
+        """串行迁移。客户端断线时仍等待后台文件操作及数据库切换完成。"""
+        from .errors import ApiError
+
+        if self._relocation_lock.locked():
+            raise ApiError(409, 'RELOCATION_BUSY', '数据目录正在迁移，请等待完成')
+        async with self._relocation_lock:
+            task = asyncio.create_task(self._relocate_home(new_home))
+            try:
+                return await asyncio.shield(task)
+            except asyncio.CancelledError:
+                await task
+                raise
+
+    async def _relocate_home(self, new_home: Path) -> dict:
+        """迁移用户数据到新目录并切换。预检失败不打断运行状态。
 
         流程：预检（活跃任务/路径合法性/目标冲突）→ 关项目库 → 关应用库 →
-        逐目录移动 → 写指针 → 重建管理器 → 重开项目。
+        复制校验 → 写指针 → 清理旧副本 → 重建管理器 → 重开项目。
         """
         from .errors import ApiError
         from rt_home import set_home
@@ -778,10 +811,10 @@ class AppState:
         # 目标冲突预检（不动手）
         conflicts = []
         for name in self.MIGRATABLE_DIRS:
-            src = old_home / name
             dst = new_home / name
-            if src.exists() and dst.exists() and any(dst.iterdir()):
-                conflicts.append(f'{name}（{dst} 非空）')
+            if (dst.is_symlink() or dst.is_junction()
+                    or dst.exists() and (not dst.is_dir() or any(dst.iterdir()))):
+                conflicts.append(name)
         if conflicts:
             raise ApiError(409, 'DEST_CONFLICT',
                            '目标目录已存在同名数据：' + '、'.join(conflicts)
@@ -802,21 +835,32 @@ class AppState:
                 app_db_closed = True
 
                 def _migrate():
+                    # 在目标盘创建独立的临时目录。准备或提交失败时源目录始终完整。
                     new_home.mkdir(parents=True, exist_ok=True)
-                    moved, leftover = [], []
-                    for name in self.MIGRATABLE_DIRS:
-                        src = old_home / name
-                        if not src.exists():
-                            continue
-                        dst = new_home / name
-                        if dst.exists():  # 空目录直接替换
-                            dst.rmdir()
-                        for rel in _move_tree(src, dst):
-                            leftover.append((f'{name}/{rel}', str(src / rel)))
-                        moved.append(name)
-                    return moved, leftover
+                    prepared = []
+                    published = []
+                    try:
+                        with tempfile.TemporaryDirectory(dir=new_home, prefix='.rt-migrate-') as tmp:
+                            for name in self.MIGRATABLE_DIRS:
+                                src = old_home / name
+                                if src.exists():
+                                    _copy_tree(src, Path(tmp) / name)
+                                    prepared.append(name)
+                            for name in prepared:
+                                dst = new_home / name
+                                if dst.exists():
+                                    dst.rmdir()  # 只允许替换空目录
+                                (Path(tmp) / name).rename(dst)
+                                published.append(name)
+                        set_home(new_home)
+                    except Exception:
+                        # 只回收本次发布且仍与源一致的副本，保留并发修改。
+                        for name in published:
+                            _prune_tree(new_home / name, old_home / name)
+                        raise
+                    return published
 
-                moved, leftover = await loop.run_in_executor(None, _migrate)
+                moved = await loop.run_in_executor(None, _migrate)
         except Exception:
             if not app_db_closed:
                 raise
@@ -824,14 +868,20 @@ class AppState:
             # 否则 self.app_db 指向已关闭的库，后续接口全部 500
             self.app_db = AppDatabase(old_home / 'data' / 'app.db')
             self.jobs.app_db = self.app_db
-            # 项目库迁移前已关，尽量恢复原项目（目录可能已部分搬走，失败仅记日志）
+            # 旧数据库尚未改动，恢复原项目
             if was_open:
                 try:
                     await self.open_project(was_open)
                 except Exception as e:
                     self.logger.error(f'迁移失败后恢复原项目失败: {was_open} - {e}')
             raise
-        set_home(new_home)
+        # 指针更新后才允许删除旧文件。此时两端数据库都未重新打开。
+        def _cleanup():
+            return [(f'{name}/{rel}', str(old_home / name / rel))
+                    for name in moved
+                    for rel in _prune_tree(old_home / name, new_home / name)]
+
+        leftover = await loop.run_in_executor(None, _cleanup)
 
         # 重建管理器与状态
         from config_manager import ConfigManager
@@ -843,7 +893,7 @@ class AppState:
         self.jobs.app_db = self.app_db
         self.config_manager = ConfigManager(str(self.root / 'config'))
         self._load_global_prompts()
-        self.project_manager = ProjectManager()
+        self.project_manager = ProjectManager(str(new_home / 'projects'))
         # 临时目录随数据根迁移
         self.temp_dir = new_home / 'temp'
         self.temp_dir.mkdir(parents=True, exist_ok=True)
@@ -855,11 +905,11 @@ class AppState:
         self.logger.info(f'数据目录已迁移: {old_home} -> {new_home}（{len(moved)} 项）')
         result = {'home': str(new_home), 'moved': moved}
         if leftover:
-            # 被自身/GUI 进程占用的文件（logs/*.log 等）：内容已复制到新目录，
+            # 占用或在迁移时发生变化的文件留在旧目录，
             # 记录待清理清单，由「自动重启 → 启动时清理」流程收尾
             names = [n for n, _ in leftover]
             self.logger.warning(
-                f'{len(names)} 个文件被占用未能从旧目录移除（已复制到新目录）: '
+                f'{len(names)} 个文件留在旧目录，重启时将核对副本: '
                 + '、'.join(names[:5]))
             result['leftover'] = names
             result['leftover_dir'] = str(old_home)
@@ -872,47 +922,58 @@ class AppState:
     # ---- 迁移残留清理（重启后启动时执行） ----
 
     def _run_pending_cleanup(self):
-        """清理上次迁移时被占用而留在旧目录的文件。
-
-        仍有文件被占用（如 GUI 进程持有的旧 gui.log）则保留记录，
-        下次启动再试；清完即删除记录。
-        """
+        """旧版会把复制失败的文件也列为残留。重新确认路径与副本，无法验证时保留。"""
         import json
         raw = self.app_db.get_setting('pending_cleanup', '')
         if not raw:
             return
         try:
             rec = json.loads(raw)
-        except ValueError:
+            old_home = Path(rec['old_home'])
+            files = rec['files']
+            if not old_home.is_absolute() or not isinstance(files, list):
+                raise ValueError
+            old_home = old_home.resolve()
+        except (ValueError, KeyError, TypeError, OSError, RuntimeError):
             self.app_db.set_setting('pending_cleanup', '')
             return
-        old_home = Path(rec.get('old_home', ''))
+
+        current = self.root.resolve()
         remaining = []
-        for f in rec.get('files', []):
+        for f in files:
             try:
-                Path(f).unlink(missing_ok=True)
+                src = Path(f)
+                rel = src.relative_to(old_home)
+                if len(rel.parts) < 2 or rel.parts[0] not in self.MIGRATABLE_DIRS or '..' in rel.parts:
+                    continue
+                dst = current / rel
+                if src.is_relative_to(current) or current.is_relative_to(old_home):
+                    continue
+                if not src.exists():
+                    continue
+                if not _remove_copy(src, dst):
+                    self.logger.warning('迁移副本缺失或已变更，保留旧文件')
+                    continue
+            except (TypeError, ValueError, RuntimeError):
+                continue
             except OSError:
                 remaining.append(f)
-        # 空目录自下而上修剪；含占用文件的骨架留下次
-        if old_home.is_dir():
-            for d in sorted((d for d in old_home.rglob('*') if d.is_dir()),
-                            key=lambda x: len(x.parts), reverse=True):
+                continue
+            # 仅尝试移除本次实际清理文件的空父目录，不扫描其他目录。
+            for parent in src.parents:
                 try:
-                    d.rmdir()
+                    parent.rmdir()
                 except OSError:
-                    pass
-            try:
-                old_home.rmdir()
-            except OSError:
-                pass
+                    break
+                if parent == old_home:
+                    break
+
         if remaining:
             self.app_db.set_setting('pending_cleanup', json.dumps(
                 {'old_home': str(old_home), 'files': remaining}))
-            self.logger.warning(
-                f'迁移残留清理：仍有 {len(remaining)} 个文件被占用，下次启动重试')
+            self.logger.warning(f'迁移残留清理：仍有 {len(remaining)} 个文件被占用，下次启动重试')
         else:
             self.app_db.set_setting('pending_cleanup', '')
-            self.logger.info(f'迁移残留已清理: {old_home}')
 
     def _on_api_log(self, request_body, response_body, task_type, meta=None):
         try:

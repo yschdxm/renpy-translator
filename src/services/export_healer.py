@@ -281,12 +281,14 @@ class ExportHealer:
     def _build_identity_index(self):
         """真实库包含全部活动层原文；轻量测试/旧调用以真实 pairs 原文回退。"""
         target_lang = self._active_target_language()
-        pairs = self.db.iter_translated_pairs()
+        disk_has_other = getattr(self.exporter, '_disk_has_other_layer', False) is True
+        pairs = (self.db.iter_translated_pairs(strict_layer=True) if disk_has_other
+                 else self.db.iter_translated_pairs())
         if callable(getattr(self.db, 'get_all_dialogues', None)) \
                 and callable(getattr(self.db, 'get_all_ui_texts', None)):
             all_dlgs = self.db.get_all_dialogues()
             all_uis = self.db.get_all_ui_texts()
-            has_other = any(
+            has_other = disk_has_other or any(
                 (r.get('tl_language') or '') not in ('', target_lang)
                 for rows in (all_dlgs, all_uis) for r in rows
             )
@@ -383,6 +385,8 @@ class ExportHealer:
             finder = (self.db.find_dialogue_by_original if kind == 'dialogue'
                       else self.db.find_ui_text_by_original)
             def _find_scoped(orig_txt: str):
+                if getattr(self.exporter, '_disk_has_other_layer', False) is True:
+                    return finder(orig_txt, tl_language=target_lang, strict_layer=True)
                 try:
                     return finder(orig_txt, tl_language=target_lang)
                 except TypeError:
