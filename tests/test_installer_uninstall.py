@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -112,6 +113,13 @@ def setup_exe(tmp_path_factory):
   if CurUninstallStep = usPostUninstall then ForceDirectories(ExpandConstant('{app}\remove-{language}'));
   if CurUninstallStep = usDone then ForceDirectories(ExpandConstant('{app}\done'));
   if CurUninstallStep <> usPostUninstall then Exit;""")
+    # Report the last reached guard on CI without weakening any uninstall checks.
+    for index, guard in enumerate(('if UninstallSilent and FileExists', "if GetEnv('RT_HOME')",
+                                   'PointerFile := ActivePointer();', 'if not SafeDataDir(Folder) then Exit;',
+                                   'if not (SuppressibleMsgBox(')):
+        assert raw.count(guard) == 1
+        marker = "ForceDirectories(ExpandConstant('{app}\\guard-" + str(index) + "'));"
+        raw = raw.replace(guard, marker + '\n  ' + guard)
     raw = raw.replace('SuppressibleMsgBox(', 'FixtureDialog(')
     raw = raw.replace('[Code]', r"""[Code]
 function FixtureDialog(Text: String; Kind: TMsgBoxType; Buttons, Default: Integer): Integer;
@@ -141,8 +149,8 @@ end;
     'silent', 'default-no', 'yes', 'moved', 'invalid', 'unmarked', 'mixed', 'junction', 'empty',
     'changed', 'override',
 ])
-def test_data_removal(setup_exe, tmp_path, monkeypatch, case):
-    base = tmp_path.resolve()
+def test_data_removal(setup_exe, uninstall_root, monkeypatch, case):
+    base = uninstall_root
     app = base / 'app'
     home = base / '项目数据'
     monkeypatch.delenv('RT_HOME', raising=False)
@@ -191,7 +199,10 @@ def test_data_removal(setup_exe, tmp_path, monkeypatch, case):
     assert (app / 'done').is_dir()
     assert (app / f'remove-{language}').is_dir()
     assert not (app / 'sample.txt').exists()
-    assert (app / 'asked').exists() == (case not in ('silent', 'invalid', 'unmarked', 'override'))
+    assert (app / 'asked').exists() == (case not in ('silent', 'invalid', 'unmarked', 'override')), (
+        sorted(p.name for p in app.glob('guard-*')),
+        [p.name for p in home.parents if p.is_junction() or p.is_symlink()],
+    )
     if (app / 'asked').exists():
         locale = {'zhHans': 'zh-Hans', 'zhHant': 'zh-Hant'}.get(language, language)
         expected = read_language(locale)['CustomMessages']['DeleteData']
@@ -210,3 +221,13 @@ def test_data_removal(setup_exe, tmp_path, monkeypatch, case):
         assert (app / '.rt_home').exists()
         for sub in ('data', 'projects', 'config', 'backups'):
             assert (home / sub / 'sample.txt').read_bytes() == b'keep'
+
+
+@pytest.fixture
+def uninstall_root(tmp_path):
+    # Keep the installer sandbox outside redirected user-profile folders on hosted runners.
+    if root := os.getenv('RUNNER_TEMP'):
+        with tempfile.TemporaryDirectory(prefix='rt-uninstall-', dir=root) as folder:
+            yield Path(folder).resolve()
+    else:
+        yield tmp_path.resolve()
