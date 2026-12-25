@@ -121,6 +121,25 @@ def setup_exe(tmp_path_factory):
         marker = "ForceDirectories(ExpandConstant('{app}\\guard-" + str(index) + "'));"
         raw = raw.replace(guard, marker + '\n  ' + guard)
     raw = raw.replace('SuppressibleMsgBox(', 'FixtureDialog(')
+    start = raw.index('function SafeDataDir(')
+    end = raw.index('function ProcessTree(', start)
+    guards = iter(range(1, 20))
+    traced = re.sub(r'then Exit;', lambda _: (
+        r"then begin ForceDirectories(ExpandConstant('{app}\reject-" +
+        str(next(guards)) + "')); Exit; end;"
+    ), raw[start:end])
+    raw = raw[:start] + traced + raw[end:]
+    raw = raw.replace('if not SafeDataDir(Folder) then Exit;', r"""
+  if not SafeDataDir(Folder) then begin
+    SaveStringToFile(ExpandConstant('{app}\rejected'), UTF8Encode(
+      'path=' + Folder + ' expanded=' + ExpandFileName(Folder) +
+      ' exists=' + IntToStr(Ord(DirExists(Folder))) +
+      ' attrs=' + IntToStr(GetFileAttributesW(Folder)) +
+      ' parent=' + IntToStr(GetFileAttributesW(ExtractFileDir(Folder))) +
+      ' app=' + ExpandConstant('{app}') +
+      ' marker=' + IntToStr(Ord(FileExists(AddBackslash(Folder) + 'data\app.db')))), False);
+    Exit;
+  end;""")
     raw = raw.replace('[Code]', r"""[Code]
 function FixtureDialog(Text: String; Kind: TMsgBoxType; Buttons, Default: Integer): Integer;
 var
@@ -201,6 +220,8 @@ def test_data_removal(setup_exe, uninstall_root, monkeypatch, case):
     assert not (app / 'sample.txt').exists()
     assert (app / 'asked').exists() == (case not in ('silent', 'invalid', 'unmarked', 'override')), (
         sorted(p.name for p in app.glob('guard-*')),
+        sorted(p.name for p in app.glob('reject-*')),
+        (app / 'rejected').read_text('utf8') if (app / 'rejected').exists() else '',
         [p.name for p in home.parents if p.is_junction() or p.is_symlink()],
     )
     if (app / 'asked').exists():
