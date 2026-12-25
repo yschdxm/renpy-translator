@@ -704,7 +704,7 @@ const columns: DataTableColumns<NameRow> = [
   { title: '#', key: 'index', width: 42, render: (_, i) => i + 1 },
   { get title() { return tr('变量名') }, key: 'variable', width: 125 },
   {
-    get title() { return tr('原文人名') }, key: 'original', width: 140,
+    get title() { return tr('原文人名') }, key: 'original', width: 124,
     sorter: (a, b) => a.original.localeCompare(b.original),
     render: (r) => {
       const children: Array<string | ReturnType<typeof h>> = [r.original]
@@ -753,7 +753,7 @@ const columns: DataTableColumns<NameRow> = [
     },
   },
   {
-    get title() { return tr('译名（点击编辑）') }, key: 'translated', width: 136,
+    get title() { return tr('译名（点击编辑）') }, key: 'translated', width: 122,
     render: (r) => {
       if (isEditing(r)) {
         return h(NInput, {
@@ -1051,6 +1051,8 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
   padding-inline: 12px 34px;
 }
 .names-search .list-search { inline-size: 100%; }
+.names-table :deep(.n-data-table-th),
+.names-table :deep(.n-data-table-td) { padding-inline: 4px; }
 .names-table :deep(.n-data-table-td) { overflow-wrap: anywhere; }
 .names-table :deep(.name-status .n-tag__content),
 .names-table :deep(.n-button__content) { white-space: nowrap; }

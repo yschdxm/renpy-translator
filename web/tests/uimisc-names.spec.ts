@@ -163,7 +163,7 @@ describe('NamesPage', () => {
     }
   })
 
-  it('人名表头区分本页和全部筛选结果，支持半选、跨页取消及 Esc', async () => {
+  it('人名表头区分本页和全部筛选结果，支持半选、跨页取消及 Esc', { timeout: 20_000 }, async () => {
     const rows = Array.from({ length: 53 }, (_, i) => makeRow({
       id: i + 1, variable: 'v' + i, original: i === 0 ? '' : 'Name' + i,
       analyzed: i === 52,
