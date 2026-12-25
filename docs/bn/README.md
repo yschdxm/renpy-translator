@@ -15,7 +15,7 @@
 [![সমর্থিত প্ল্যাটফর্ম](https://img.shields.io/badge/%E0%A6%B8%E0%A6%AE%E0%A6%B0%E0%A7%8D%E0%A6%A5%E0%A6%BF%E0%A6%A4%20%E0%A6%AA%E0%A7%8D%E0%A6%B2%E0%A7%8D%E0%A6%AF%E0%A6%BE%E0%A6%9F%E0%A6%AB%E0%A6%B0%E0%A7%8D%E0%A6%AE-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py ইঞ্জিন](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-%E0%A6%A1%E0%A7%87%E0%A6%AD%E0%A7%87%E0%A6%B2%E0%A6%AA%E0%A6%AE%E0%A7%87%E0%A6%A8%E0%A7%8D%E0%A6%9F%E0%A7%87%20%E0%A6%B8%E0%A6%B9%E0%A6%BE%E0%A6%AF%E0%A6%BC%E0%A6%A4%E0%A6%BE-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%E0%A6%A1%E0%A7%87%E0%A6%AD%E0%A7%87%E0%A6%B2%E0%A6%AA%E0%A6%AE%E0%A7%87%E0%A6%A8%E0%A7%8D%E0%A6%9F%E0%A7%87%20%E0%A6%B8%E0%A6%B9%E0%A6%BE%E0%A6%AF%E0%A6%BC%E0%A6%A4%E0%A6%BE-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ renpy-translator/
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Alipay পেমেন্টের QR কোড" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="WeChat Pay পেমেন্টের QR কোড" height="320"> |
-
-*QR কোড স্ক্যান করা সুবিধাজনক নয়? [Afdian](https://ifdian.net/a/yschdxm)-এও সমর্থন করতে পারেন। সেখানে নতুন সুবিধার অনুরোধ জানানো যায়।*
 
 </div>

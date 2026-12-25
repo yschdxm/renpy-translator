@@ -73,9 +73,10 @@ export async function render(rows, hiddenIds = '', request = fetch, provider = '
     width: 660, imageFormat: 'png',
     svgInlineCSS: `
       text { font-family: system-ui, sans-serif; font-size: 13px; fill: #475569 }
-      .count { font-size: 18px; font-weight: 600; fill: #be185d }
+      .count { font-size: 18px; font-weight: 600; fill: ${patreon ? '#cf303d' : '#7045c8'} }
       @media (prefers-color-scheme: dark) {
-        text { fill: #e2e8f0 } .count { fill: #f9a8d4 }
+        text { fill: #e2e8f0 }
+        .count { fill: ${patreon ? '#ff8088' : '#bda4ff'} }
       }`,
   })
   const visible = rows.filter(r => (patreon || eligible(r, now)) && !hidden.has(r.user.user_id))

@@ -15,7 +15,7 @@
 [![Υποστηριζόμενες πλατφόρμες](https://img.shields.io/badge/%CE%A5%CF%80%CE%BF%CF%83%CF%84%CE%B7%CF%81%CE%B9%CE%B6%CF%8C%CE%BC%CE%B5%CE%BD%CE%B5%CF%82%20%CF%80%CE%BB%CE%B1%CF%84%CF%86%CF%8C%CF%81%CE%BC%CE%B5%CF%82-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Μηχανή Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-%CE%A3%CF%84%CE%AE%CF%81%CE%B9%CE%BE%CE%B7%20%CF%84%CE%B7%CF%82%20%CE%B1%CE%BD%CE%AC%CF%80%CF%84%CF%85%CE%BE%CE%B7%CF%82-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%CE%A3%CF%84%CE%AE%CF%81%CE%B9%CE%BE%CE%B7%20%CF%84%CE%B7%CF%82%20%CE%B1%CE%BD%CE%AC%CF%80%CF%84%CF%85%CE%BE%CE%B7%CF%82-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ renpy-translator/
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Κωδικός είσπραξης Alipay" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="Κωδικός είσπραξης WeChat Pay" height="320"> |
-
-*Δεν σας βολεύει η σάρωση; Μπορείτε επίσης να στηρίξετε μέσω του [Afdian](https://ifdian.net/a/yschdxm) και να γράψετε εκεί ποιες λειτουργίες θέλετε να δείτε.*
 
 </div>

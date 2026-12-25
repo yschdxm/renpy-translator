@@ -15,7 +15,7 @@
 [![支援平台](https://img.shields.io/badge/%E6%94%AF%E6%8F%B4%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py 引擎](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![愛發電](https://img.shields.io/badge/Afdian-%E6%94%AF%E6%8F%B4%E9%96%8B%E7%99%BC-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![愛發電](https://img.shields.io/badge/Afdian-%E6%94%AF%E6%8F%B4%E9%96%8B%E7%99%BC-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ renpy-translator/
 | 支付寶 | 微信支付 |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="支付寶收款碼" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="微信支付收款碼" height="320"> |
-
-*不方便掃描 QR Code 嗎？也歡迎透過 [愛發電](https://ifdian.net/a/yschdxm) 支持，並留下希望新增的功能需求。*
 
 </div>

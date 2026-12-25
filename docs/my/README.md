@@ -15,7 +15,7 @@
 [![ပံ့ပိုးသည့် ပလက်ဖောင်းများ](https://img.shields.io/badge/%E1%80%95%E1%80%B6%E1%80%B7%E1%80%95%E1%80%AD%E1%80%AF%E1%80%B8%E1%80%9E%E1%80%8A%E1%80%B7%E1%80%BA%20%E1%80%95%E1%80%9C%E1%80%80%E1%80%BA%E1%80%96%E1%80%B1%E1%80%AC%E1%80%84%E1%80%BA%E1%80%B8%E1%80%99%E1%80%BB%E1%80%AC%E1%80%B8-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py အင်ဂျင်](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-%E1%80%86%E1%80%B1%E1%80%AC%E1%80%B7%E1%80%96%E1%80%BA%E1%80%9D%E1%80%B2%E1%80%96%E1%80%94%E1%80%BA%E1%80%90%E1%80%AE%E1%80%B8%E1%80%99%E1%80%BE%E1%80%AF%E1%80%80%E1%80%AD%E1%80%AF%20%E1%80%A1%E1%80%AC%E1%80%B8%E1%80%95%E1%80%B1%E1%80%B8%E1%80%95%E1%80%AB-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%E1%80%86%E1%80%B1%E1%80%AC%E1%80%B7%E1%80%96%E1%80%BA%E1%80%9D%E1%80%B2%E1%80%96%E1%80%94%E1%80%BA%E1%80%90%E1%80%AE%E1%80%B8%E1%80%99%E1%80%BE%E1%80%AF%E1%80%80%E1%80%AD%E1%80%AF%20%E1%80%A1%E1%80%AC%E1%80%B8%E1%80%95%E1%80%B1%E1%80%B8%E1%80%95%E1%80%AB-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ renpy-translator/
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Alipay ငွေလက်ခံ QR ကုဒ်" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="WeChat Pay ငွေလက်ခံ QR ကုဒ်" height="320"> |
-
-*QR ကုဒ် စကင်ဖတ်ရန် အဆင်မပြေဘူးလား။ [Afdian](https://ifdian.net/a/yschdxm) တွင်လည်း အားပေးနိုင်သည်။ သင်မြင်လိုသော လုပ်ဆောင်ချက်များကို ထိုနေရာ၌ တောင်းဆိုထားနိုင်သည်။*
 
 </div>

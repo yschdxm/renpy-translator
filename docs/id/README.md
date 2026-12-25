@@ -15,7 +15,7 @@
 [![Platform yang didukung](https://img.shields.io/badge/Platform%20yang%20didukung-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Engine Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-Dukung%20pengembangan-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Dukung%20pengembangan-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ Alat ini gratis dan bersumber terbuka. Pemakaian model pihak ketiga mungkin dike
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Kode penerimaan pembayaran Alipay" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="Kode penerimaan pembayaran WeChat Pay" height="320"> |
-
-*Sulit memindai kode? Anda juga dapat mendukung melalui [Afdian](https://ifdian.net/a/yschdxm) dan menuliskan usulan fitur yang ingin Anda lihat di sana.*
 
 </div>

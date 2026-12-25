@@ -15,7 +15,7 @@
 [![మద్దతు ఉన్న ప్లాట్‌ఫారమ్‌లు](https://img.shields.io/badge/%E0%B0%AE%E0%B0%A6%E0%B1%8D%E0%B0%A6%E0%B0%A4%E0%B1%81%20%E0%B0%89%E0%B0%A8%E0%B1%8D%E0%B0%A8%20%E0%B0%AA%E0%B1%8D%E0%B0%B2%E0%B0%BE%E0%B0%9F%E0%B1%8D%E2%80%8C%E0%B0%AB%E0%B0%BE%E0%B0%B0%E0%B0%AE%E0%B1%8D%E2%80%8C%E0%B0%B2%E0%B1%81-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py ఇంజిన్](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-%E0%B0%85%E0%B0%AD%E0%B0%BF%E0%B0%B5%E0%B1%83%E0%B0%A6%E0%B1%8D%E0%B0%A7%E0%B0%BF%E0%B0%95%E0%B0%BF%20%E0%B0%AE%E0%B0%A6%E0%B1%8D%E0%B0%A6%E0%B0%A4%E0%B1%81-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%E0%B0%85%E0%B0%AD%E0%B0%BF%E0%B0%B5%E0%B1%83%E0%B0%A6%E0%B1%8D%E0%B0%A7%E0%B0%BF%E0%B0%95%E0%B0%BF%20%E0%B0%AE%E0%B0%A6%E0%B1%8D%E0%B0%A6%E0%B0%A4%E0%B1%81-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ renpy-translator/
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Alipay చెల్లింపు స్వీకరణ QR కోడ్" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="WeChat Pay చెల్లింపు స్వీకరణ QR కోడ్" height="320"> |
-
-*QR కోడ్ స్కాన్ చేయడం కుదరడం లేదా? [Afdian](https://ifdian.net/a/yschdxm)లో కూడా మద్దతివ్వవచ్చు. మీకు కావాల్సిన ఫీచర్లను అక్కడ కోరవచ్చు.*
 
 </div>

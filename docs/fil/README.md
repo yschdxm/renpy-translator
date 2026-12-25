@@ -15,7 +15,7 @@
 [![Mga sinusuportahang platform](https://img.shields.io/badge/Mga%20sinusuportahang%20platform-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py engine](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-Suportahan%20ang%20development-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Suportahan%20ang%20development-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ Libre at open source ang tool. Maaaring magkaroon ng gastos sa paggamit ng third
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Alipay QR code para sa pagtanggap ng bayad" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="WeChat Pay QR code para sa pagtanggap ng bayad" height="320"> |
-
-*Hindi makapag-scan? Maaari ka ring sumuporta sa [Afdian](https://ifdian.net/a/yschdxm) at mag-iwan doon ng mungkahi para sa mga feature na gusto mong makita.*
 
 </div>

@@ -15,7 +15,7 @@
 [![지원 플랫폼](https://img.shields.io/badge/%EC%A7%80%EC%9B%90%20%ED%94%8C%EB%9E%AB%ED%8F%BC-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py 엔진](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-%EA%B0%9C%EB%B0%9C%20%ED%9B%84%EC%9B%90-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%EA%B0%9C%EB%B0%9C%20%ED%9B%84%EC%9B%90-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ renpy-translator/
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Alipay 결제 수신 코드" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="WeChat Pay 결제 수신 코드" height="320"> |
-
-*코드를 스캔하기 어렵다면 [Afdian](https://ifdian.net/a/yschdxm)에서도 후원할 수 있습니다. 원하는 기능을 그곳에 남겨 주세요.*
 
 </div>

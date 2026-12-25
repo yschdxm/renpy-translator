@@ -105,6 +105,17 @@ test('非爱发电头像地址不会被请求', async () => {
   await assert.rejects(render([row], '', () => assert.fail()))
 })
 
+test('赞助墙标题随平台和深浅主题切换颜色', async () => {
+  for (const [provider, light, dark] of [
+    ['afdian', '#7045c8', '#bda4ff'],
+    ['patreon', '#cf303d', '#ff8088'],
+  ]) {
+    const svg = await render([], '', fetch, provider)
+    assert.deepEqual([...svg.matchAll(/\.count\s*\{[^}]*fill:\s*(#[a-f0-9]+)/g)].map(m => m[1]), [light, dark])
+    assert.match(svg, /@media \(prefers-color-scheme: dark\)/)
+  }
+})
+
 test('所有语言的 README 只引用一次同一张图', async () => {
   const root = new URL('../../', import.meta.url)
   const dirs = await readdir(new URL('docs/', root))
@@ -116,6 +127,7 @@ test('所有语言的 README 只引用一次同一张图', async () => {
     })
     if (!doc) continue
     count++
+    assert.equal(doc.split('https://ifdian.net/a/yschdxm').length, 4, path)
     assert.equal(doc.split('https://raw.githubusercontent.com/yschdxm/renpy-translator/sponsors/sponsors.svg').length, 2, path)
     assert.equal(doc.split('https://www.patreon.com/c/yschdxm').length, 4, path)
     assert.match(doc, /sponsors\/patreon\.svg/)

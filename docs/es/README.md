@@ -15,7 +15,7 @@
 [![Plataformas compatibles](https://img.shields.io/badge/Plataformas%20compatibles-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Motor Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-Apoya%20el%20desarrollo-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Apoya%20el%20desarrollo-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ La herramienta es gratuita y de código abierto. El uso de modelos de terceros p
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Código de cobro de Alipay" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="Código de cobro de WeChat Pay" height="320"> |
-
-*Si no puedes escanear el código, también puedes colaborar en [Afdian](https://ifdian.net/a/yschdxm) y dejar allí tus sugerencias de funciones.*
 
 </div>

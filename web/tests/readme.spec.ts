@@ -15,6 +15,11 @@ function outline(md: string) {
 it('各语言 README 保留中文页的结构、命令与配图，并指向自己的说明书', async () => {
   const urls = (md: string) => md.match(/https:\/\/[^)\s"<>]+/g)
   const assets = (md: string) => md.match(/\.github\/assets\/[-\w.]+/g)
+  const badgeLabels = (md: string) => Array.from(
+    md.matchAll(/!\[([^\]]+)\]\(https:\/\/img\.shields\.io\//g), m => m[1],
+  )
+  const sourceBadges = badgeLabels(source)
+  expect(sourceBadges).toEqual(['最新版本', '总下载量', '支持平台', "Ren'Py 引擎", 'License: MIT', '爱发电', 'Patreon'])
   const languages = (md: string) => Array.from(
     md.matchAll(/\]\((?:docs|\.\.)\/([a-zA-Z-]+)\/README\.md\)/g), match => match[1],
   )
@@ -26,8 +31,9 @@ it('各语言 README 保留中文页的结构、命令与配图，并指向自�
     expect(languages(md), path).toEqual(languages(source))
     expect(assets(md), path).toEqual(assets(source))
     // 徽章的显示文字取自本语言的替代文本和支持章节。地址、样式、平台与所有其他链接逐字核对。
-    const badges = Array.from(md.matchAll(/!\[([^\]]+)\]\(https:\/\/img\.shields\.io\//g), m => m[1])
-    expect(badges, path).toHaveLength(6)
+    const badges = badgeLabels(md)
+    expect(badges, path).toHaveLength(sourceBadges.length)
+    expect(badges.at(-1), path).toBe('Patreon')
     const support = md.match(/^## 💝 (.+)$/m)?.[1]
     expect(support, path).toBeTruthy()
     const encoded = (label: string) => encodeURIComponent(label.trim()).replace(/[!'()*]/g,

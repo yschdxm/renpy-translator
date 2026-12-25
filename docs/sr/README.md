@@ -15,7 +15,7 @@
 [![Подржане платформе](https://img.shields.io/badge/%D0%9F%D0%BE%D0%B4%D1%80%D0%B6%D0%B0%D0%BD%D0%B5%20%D0%BF%D0%BB%D0%B0%D1%82%D1%84%D0%BE%D1%80%D0%BC%D0%B5-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py мотор](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-%D0%9F%D0%BE%D0%B4%D1%80%D0%B6%D0%B8%D1%82%D0%B5%20%D1%80%D0%B0%D0%B7%D0%B2%D0%BE%D1%98-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%D0%9F%D0%BE%D0%B4%D1%80%D0%B6%D0%B8%D1%82%D0%B5%20%D1%80%D0%B0%D0%B7%D0%B2%D0%BE%D1%98-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ renpy-translator/
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Код за плаћање преко Alipay" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="Код за плаћање преко WeChat Pay" height="320"> |
-
-*Не можете да скенирате код? Подржите пројекат на [Afdian](https://ifdian.net/a/yschdxm) и оставите предлог функције коју бисте желели да видите.*
 
 </div>

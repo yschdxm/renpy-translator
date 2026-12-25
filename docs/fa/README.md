@@ -15,7 +15,7 @@
 [![سکوهای پشتیبانی‌شده](https://img.shields.io/badge/%D8%B3%DA%A9%D9%88%D9%87%D8%A7%DB%8C%20%D9%BE%D8%B4%D8%AA%DB%8C%D8%A8%D8%A7%D9%86%DB%8C%E2%80%8C%D8%B4%D8%AF%D9%87-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![موتور Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-%D8%AD%D9%85%D8%A7%DB%8C%D8%AA%20%D8%A7%D8%B2%20%D8%AA%D9%88%D8%B3%D8%B9%D9%87-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%D8%AD%D9%85%D8%A7%DB%8C%D8%AA%20%D8%A7%D8%B2%20%D8%AA%D9%88%D8%B3%D8%B9%D9%87-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ renpy-translator/
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="کد دریافت وجه Alipay" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="کد دریافت وجه WeChat Pay" height="320"> |
-
-*اسکن کد برایتان مقدور نیست؟ در [Afdian](https://ifdian.net/a/yschdxm) هم می‌توانید حمایت کنید و قابلیت‌هایی را که دوست دارید ببینید پیشنهاد دهید.*
 
 </div>

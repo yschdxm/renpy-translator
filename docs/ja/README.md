@@ -15,7 +15,7 @@
 [![対応プラットフォーム](https://img.shields.io/badge/%E5%AF%BE%E5%BF%9C%E3%83%97%E3%83%A9%E3%83%83%E3%83%88%E3%83%95%E3%82%A9%E3%83%BC%E3%83%A0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py エンジン](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-%E9%96%8B%E7%99%BA%E3%82%92%E6%94%AF%E6%8F%B4-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%E9%96%8B%E7%99%BA%E3%82%92%E6%94%AF%E6%8F%B4-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ renpy-translator/
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Alipay の支払い用 QR コード" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="WeChat Pay の支払い用 QR コード" height="320"> |
-
-*QR コードを使えない場合は [Afdian](https://ifdian.net/a/yschdxm) からも支援できます。ご希望の機能もお知らせください。*
 
 </div>

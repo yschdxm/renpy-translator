@@ -15,7 +15,7 @@
 [![معاون پلیٹ فارم](https://img.shields.io/badge/%D9%85%D8%B9%D8%A7%D9%88%D9%86%20%D9%BE%D9%84%DB%8C%D9%B9%20%D9%81%D8%A7%D8%B1%D9%85-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py انجن](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-%DA%88%DB%8C%D9%88%D9%84%D9%BE%D9%85%D9%86%D9%B9%20%DA%A9%DB%8C%20%D9%85%D8%B9%D8%A7%D9%88%D9%86%D8%AA-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%DA%88%DB%8C%D9%88%D9%84%D9%BE%D9%85%D9%86%D9%B9%20%DA%A9%DB%8C%20%D9%85%D8%B9%D8%A7%D9%88%D9%86%D8%AA-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ renpy-translator/
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Alipay پر رقم وصول کرنے کا کوڈ" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="WeChat Pay پر رقم وصول کرنے کا کوڈ" height="320"> |
-
-*کوڈ اسکین کرنا آسان نہیں؟ [Afdian](https://ifdian.net/a/yschdxm) پر بھی مدد کر سکتے ہیں اور وہاں اپنی مطلوبہ سہولتوں کی درخواست چھوڑ سکتے ہیں۔*
 
 </div>

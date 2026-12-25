@@ -15,7 +15,7 @@
 [![Nền tảng hỗ trợ](https://img.shields.io/badge/N%E1%BB%81n%20t%E1%BA%A3ng%20h%E1%BB%97%20tr%E1%BB%A3-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Engine Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-%E1%BB%A6ng%20h%E1%BB%99%20ph%C3%A1t%20tri%E1%BB%83n-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%E1%BB%A6ng%20h%E1%BB%99%20ph%C3%A1t%20tri%E1%BB%83n-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ Công cụ miễn phí và mã nguồn mở. Việc dùng mô hình bên thứ b
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Mã nhận tiền Alipay" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="Mã nhận tiền WeChat Pay" height="320"> |
-
-*Không tiện quét mã? Bạn cũng có thể ủng hộ trên [Afdian](https://ifdian.net/a/yschdxm) và để lại đề xuất về tính năng mình muốn.*
 
 </div>

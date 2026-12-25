@@ -15,7 +15,7 @@
 [![Desteklenen platformlar](https://img.shields.io/badge/Desteklenen%20platformlar-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py motoru](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-Geli%C5%9Ftirmeyi%20destekleyin-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Geli%C5%9Ftirmeyi%20destekleyin-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ Bu araç ücretsiz ve açık kaynaklıdır. Üçüncü taraf modellerinin kullan
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Alipay ödeme alma kodu" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="WeChat Pay ödeme alma kodu" height="320"> |
-
-*Kodu taramak uygun değil mi? [Afdian](https://ifdian.net/a/yschdxm) üzerinden de destek olabilir, görmek istediğiniz özelliklerle ilgili istek bırakabilirsiniz.*
 
 </div>

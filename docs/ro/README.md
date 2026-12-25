@@ -15,7 +15,7 @@
 [![Platforme acceptate](https://img.shields.io/badge/Platforme%20acceptate-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Motorul Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/Afdian-Sus%C8%9Bine%C8%9Bi%20dezvoltarea-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Sus%C8%9Bine%C8%9Bi%20dezvoltarea-784bd1?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 [![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
@@ -434,7 +434,5 @@ Instrumentul este gratuit și cu sursă deschisă. Utilizarea modelelor terțe p
 | Alipay | WeChat Pay |
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Cod de încasare Alipay" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="Cod de încasare WeChat Pay" height="320"> |
-
-*Dacă nu puteți scana codul, puteți susține proiectul și pe [Afdian](https://ifdian.net/a/yschdxm), unde puteți lăsa sugestii privind funcțiile dorite.*
 
 </div>
