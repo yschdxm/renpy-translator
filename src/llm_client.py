@@ -13,6 +13,7 @@ import contextvars
 import email.utils
 import json
 import re
+import socket
 import threading
 import time
 import uuid
@@ -235,7 +236,8 @@ class _RequestAbortHandle:
             self.aborted = True
             self.abort_kind = kind
             self.abort_message = message
-            closers = list(self._closers)
+            # 先唤醒当前网络读写，再关闭上层响应，避免套接字先被释放。
+            closers = list(reversed(self._closers))
         for closer in closers:
             try:
                 closer()
@@ -278,11 +280,22 @@ class _TrackedSyncStream:
         if handle.aborted:
             self.close()
             raise OSError('request aborted')
-        handle.register_closer(self.close)
+        handle.register_closer(self._interrupt)
         try:
             return getattr(self._inner, method_name)(*args, **kwargs)
         finally:
-            handle.unregister_closer(self.close)
+            handle.unregister_closer(self._interrupt)
+
+    def _interrupt(self) -> None:
+        # Linux 上仅从另一线程 close 不一定会唤醒阻塞中的 recv。
+        try:
+            sock = self.get_extra_info('socket')
+            if sock is not None:
+                sock.shutdown(socket.SHUT_RDWR)
+        except (AttributeError, OSError, NotImplementedError):
+            pass
+        finally:
+            self.close()
 
     def read(self, max_bytes: int, timeout: Optional[float] = None) -> bytes:
         return self._run_tracked('read', max_bytes, timeout=timeout)

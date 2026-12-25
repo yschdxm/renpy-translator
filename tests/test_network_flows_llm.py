@@ -2,6 +2,7 @@
 import asyncio
 import email.utils
 import json
+import socket
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -705,3 +706,21 @@ def test_abort_monitor_lifecycle_and_remaining_serialization_edges():
             attempt_started=0.0, first_timeout=10.0, idle_timeout=10.0,
         )
     assert exc_abn.value.phase == 'eof'
+
+
+def test_abort_interrupts_read_before_closing_response():
+    from llm_client import _ABORT_HANDLE_CTX
+
+    events = []
+    handle = _RequestAbortHandle(time.monotonic())
+    sock = SimpleNamespace(shutdown=lambda how: events.append(how))
+    raw = SimpleNamespace(get_extra_info=lambda key: sock if key == 'socket' else None,
+                          close=lambda: events.append('close'),
+                          read=lambda *a, **kw: handle.abort('cancelled', 'stop'))
+    handle.register_closer(lambda: events.append('response'))
+    token = _ABORT_HANDLE_CTX.set(handle)
+    try:
+        _TrackedSyncStream(raw).read(1)
+    finally:
+        _ABORT_HANDLE_CTX.reset(token)
+    assert events == [socket.SHUT_RDWR, 'close', 'response']
