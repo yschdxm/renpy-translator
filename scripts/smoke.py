@@ -208,6 +208,10 @@ def run(home, model, options):
         assert entries[0]['tokens']['hit'] is None
         assert all('prompt_cache_key' not in call and 'cache_control' not in json.dumps(call)
                    for call in model.calls)
+        if options.layout:
+            # 便携版重启后恢复仅记录错误。日志页验收需要本次导出的正常任务事件。
+            api('logs/verbose?enabled=true', method='PUT')
+            assert api('logs/status')['verbose']
         job(api, 'projects/sample/export-zip')
         with ZipFile(home / 'exports/sample/sample-project.zip') as package:
             assert 'sample/project.db' in package.namelist() and package.testzip() is None
