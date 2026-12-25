@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Không thể hoàn tất tác vụ:",
   "无变更": "Không có thay đổi",
   "已选 {count} 人（跨页）": "Nhân vật đã chọn (tất cả các trang): {count}",
-  "已选 {count} 条（跨页）": "Mục đã chọn (tất cả các trang): {count}"
+  "已选 {count} 条（跨页）": "Mục đã chọn (tất cả các trang): {count}",
+  "已触发": "Đã kích hoạt",
+  "每天": "Hằng ngày",
+  "启动失败": "Không thể khởi chạy"
 }

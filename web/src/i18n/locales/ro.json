@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Finalizarea sarcinii a eșuat:",
   "无变更": "Nicio modificare",
   "已选 {count} 人（跨页）": "Personaje selectate (toate paginile): {count}",
-  "已选 {count} 条（跨页）": "Înregistrări selectate (toate paginile): {count}"
+  "已选 {count} 条（跨页）": "Înregistrări selectate (toate paginile): {count}",
+  "已触发": "Declanșată",
+  "每天": "Zilnic",
+  "启动失败": "Pornire eșuată"
 }

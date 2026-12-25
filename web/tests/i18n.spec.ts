@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { applyPreferences, defaultTarget, detectLanguage, languageLabel, rtl, tr, uiLocale } from '../src/i18n'
 import { componentLocale, dateLocale, isRTL } from '../src/i18n/naive'
 import { jobKindMeta } from '../src/lib/jobMeta'
@@ -101,5 +101,21 @@ it('定时任务的日期、时间和月份使用当前语言', async () => {
     expect(labels.DatePicker.clear, code).toBe(tr('清空'))
     expect(dateLocale.value.locale.localize.month(0, { width: 'wide' }), code)
       .toBe(new Intl.DateTimeFormat(code, { month: 'long' }).format(new Date(2026, 0, 1)))
+  }
+})
+
+it('已加载图谱图例和桌面窗口跟随语言切换', async () => {
+  const { CATEGORY_META } = await import('../src/components/graph-theme')
+  const change = vi.fn().mockResolvedValue(undefined)
+  vi.stubGlobal('pywebview', { api: { set_ui_locale: change } })
+  try {
+    await applyPreferences({ ui_locale: 'en' })
+    expect(CATEGORY_META.family.label).toBe('Family')
+    expect(change).toHaveBeenCalledWith('en')
+    await applyPreferences({ ui_locale: 'zh-Hans' })
+    expect(CATEGORY_META.family.label).toBe('亲属')
+    expect(change).toHaveBeenLastCalledWith('zh-Hans')
+  } finally {
+    vi.unstubAllGlobals()
   }
 })

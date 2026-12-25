@@ -15,6 +15,7 @@ vi.mock('../src/api/client', () => ({
 
 import ProjectLanguagePanel from '../src/components/ProjectLanguagePanel.vue'
 import { useSessionStore } from '../src/stores/session'
+import { applyPreferences } from '../src/i18n'
 
 function languageFixture(overrides: Record<string, unknown> = {}) {
   return {
@@ -116,6 +117,7 @@ describe('项目概览语言面板', () => {
   afterEach(() => {
     wrappers.splice(0).forEach(w => w.unmount())
     document.body.innerHTML = ''
+    applyPreferences({ ui_locale: 'zh-Hans' })
   })
 
   function setup(language = languageFixture(), layers = layerFixture(), scopes = scopesFixture()) {
@@ -149,6 +151,45 @@ describe('项目概览语言面板', () => {
     expect(text('language-target')).not.toContain('chinese')
     expect(text('language-target')).toContain('译文语言')
     expect(text('language-write-layer')).not.toContain('译文语言')
+  })
+
+  it('切换界面语言时翻译旧检测结果、候选和模式，保留原始层标识', async () => {
+    const wrapper = setup(languageFixture({
+      mode: 'locked',
+      target: { locale: 'zh-Hans', name: '简体中文', native: '简体中文', layer: 'chinese', directory: 'chinese' },
+      detected: {
+        summary: '正文主要为西班牙语，公共界面含英语',
+        project: {
+          language: 'es', confidence: 'high', script: 'Latn',
+          evidence: ['西语倒标点 ¡/¿ 4 处', '字符 ñ 6 处', '主脚本 Latn，功能词与特征字符领先'],
+          candidates: [{ lang: 'fr', score: 1.2 }],
+        },
+        engine_ui: { language: 'en' },
+      },
+    }))
+    await settle()
+    expect(wrapper.text()).toContain('西班牙语')
+    const reads = mockGet.mock.calls.length
+    await applyPreferences({ ui_locale: 'en' })
+    await settle()
+
+    const text = (id: string) => wrapper.get(`[data-testid="${id}"]`).text()
+    expect(text('language-detected')).toContain('Spanish (es)')
+    expect(text('language-detected')).toContain('High confidence')
+    expect(text('language-detected')).toContain('Main text is mostly Spanish')
+    expect(text('language-detected')).toContain('Common UI contains English')
+    expect(text('language-evidence')).toContain('Spanish inverted punctuation ¡/¿')
+    expect(text('language-evidence')).toContain('Character ñ')
+    expect(text('language-evidence')).toContain('Main script Latn')
+    expect(text('language-evidence')).toContain('French (fr) · 1.2')
+    expect(text('language-mode')).toContain('Specify manually')
+    expect(text('language-mode')).toContain('Always use Spanish (es)')
+    expect(text('language-target')).toContain('Simplified Chinese')
+    expect(text('language-target')).not.toContain('简体中文')
+    expect(text('language-write-layer')).toContain('chinese')
+    expect(text('reidentify-language')).toBe('Detect language again')
+    expect(mockGet.mock.calls).toHaveLength(reads)
+    expect(mockPost).not.toHaveBeenCalled()
   })
 
   it('重新识别会刷新证据，但保留手动锁定和人工设置', async () => {

@@ -9,6 +9,7 @@ import UpdateReportDialog from '../src/components/UpdateReportDialog.vue'
 import { api, toastError, toastOk } from '../src/api/client'
 import { useSessionStore } from '../src/stores/session'
 import { useJobsStore } from '../src/stores/jobs'
+import { applyPreferences } from '../src/i18n'
 
 const mockMessage = vi.hoisted(() => ({
   warning: vi.fn(),
@@ -59,6 +60,32 @@ describe('OverviewPage', () => {
   afterEach(() => {
     vi.resetAllMocks()
     vi.useRealTimers()
+    applyPreferences({ ui_locale: 'zh-Hans' })
+  })
+
+  it('localizes legacy source names and separates the English next-step heading', async () => {
+    await applyPreferences({ ui_locale: 'en' })
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === '/api/current/embedded/review/count') return { counts: {}, scanning: false }
+      if (url === '/api/current/names/review/count') {
+        return { occurrence_check: 0, language_summary: { source: '西班牙语', mode: 'locked', layer: '' } }
+      }
+      return {}
+    })
+    const { wrapper } = mountWithPinia(() => {
+      const session = useSessionStore()
+      session.currentProject = 'Demo'
+      session.hasTranslator = true
+      session.stats = { names: { total: 2, translated: 0 } } as typeof session.stats
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.text()).toContain('Spanish')
+      expect(wrapper.text()).toContain('Unspecified')
+      expect(wrapper.text()).toContain('Next step: Characters')
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('未打开项目时展示空状态并可跳转到项目库', async () => {
@@ -131,7 +158,7 @@ describe('OverviewPage', () => {
 
     try {
       await flushPromises()
-      expect(wrapper.text()).toContain('原文 en（手动指定） · 写入层 chinese')
+      expect(wrapper.text()).toContain('原文 英语（手动指定） · 写入层 chinese')
       expect(wrapper.text()).toContain('4 条需要判断')
       expect(wrapper.text()).toContain('2 组待处理')
       expect(wrapper.text()).toContain('1 条需核对')

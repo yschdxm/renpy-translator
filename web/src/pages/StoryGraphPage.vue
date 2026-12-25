@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
+import { tr, uiLocale } from '../i18n'
 /** 剧情分支图：场景级故事图（ECharts graph series layout:'none' + 离线
  *  dagre 坐标，原生 roam 平移缩放——坐标/符号/连线/展开点在同一视图里
  *  整体缩放，不存在分离问题；展开点 = 同系列的圆形节点。
@@ -541,12 +541,12 @@ function storyTooltip(n: NodeItem): string {
     lines.push(`<div style="max-width:280px;white-space:normal;margin:4px 0">${n.summary}</div>`)
   }
   const meta: string[] = [`${n.dialogueCount} ${tr('句')}`]
-  if (n.progress >= 0) meta.push(`${tr('翻译 ')}${n.progress}%`)
+  if (n.progress >= 0) meta.push(`${tr('已翻译')} ${n.progress}%`)
   if (n.isEntry) meta.push(tr('入口'))
   if (n.isEnding) meta.push(tr('结局'))
   lines.push(`<span style="opacity:.65">${meta.join(' · ')}</span>`)
   if (n.speakers.length) {
-    lines.push(`<span style="opacity:.65">${tr('出场：')}${n.speakers.join('、')}</span>`)
+    lines.push(`<span style="opacity:.65">${tr('出场：')}${n.speakers.join(uiLocale.value.startsWith('zh') ? '、' : ', ')}</span>`)
   }
   if (n.expandCount) {
     lines.push('<span style="opacity:.45">' + tr('· 点卡片右侧 + 逐级展开分支') + '</span>')
@@ -1003,7 +1003,7 @@ watch([search, fileFilter, showUnresolved, expanded, hasGraph], renderGraph,
   { flush: 'post' })
 // 深浅主题切换：GT/CATEGORY_META 已随 palette 更新，重建图表选项即可
 const themeStore = useThemeStore()
-watch(() => themeStore.resolved, () => { if (hasGraph.value) renderGraph() })
+watch([() => themeStore.resolved, uiLocale], () => { if (hasGraph.value) renderGraph() })
 onMounted(load)
 // keep-alive：图数据/缩放视口保留（不刷新重建），仅恢复页面滚动
 usePageScroll()

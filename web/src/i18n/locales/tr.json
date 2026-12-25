@@ -3363,5 +3363,8 @@
   "：预设只显示当前模型明确支持的选项，未验证模型跟随默认行为。": ": ön ayar yalnızca geçerli modelin açıkça desteklediği seçenekleri gösterir; doğrulanmamış modeller varsayılan davranışı izler.",
   "；「检查更新」按钮，": "; “Güncellemeleri denetle” düğmesi,",
   "；不勾选则与 PC 版一致只含游戏工程。": "; işaretlenmezse PC sürümüyle aynı olur ve yalnızca oyun projesini içerir.",
-  "；共涉及": "; toplam ilgili"
+  "；共涉及": "; toplam ilgili",
+  "已触发": "Tetiklendi",
+  "每天": "Her gün",
+  "启动失败": "Başlatılamadı"
 }

@@ -1,5 +1,6 @@
 """RPA文件解包器 - 解包Ren'Py的.rpa打包文件"""
 
+import io
 import os
 import re
 import struct
@@ -11,6 +12,21 @@ from typing import Dict, List, Optional
 
 # rpa 条目里属于脚本的后缀：只有这些需要解出来翻译/反编译
 SCRIPT_SUFFIXES = ('.rpy', '.rpyc', '.rpym', '.rpymc')
+_FONT_INDEX_LIMIT = 64 * 1024 * 1024
+
+
+def _legacy_index_bytes(value: str, encoding: str) -> bytes:
+    """Decode the bytes representation used by protocol-2 indexes."""
+    if encoding not in ('latin1', 'latin-1'):
+        raise pickle.UnpicklingError('Unexpected encoding in RPA index')
+    return str.encode(value, 'latin1')
+
+
+class _FontIndexUnpickler(pickle.Unpickler):
+    def find_class(self, module: str, name: str):
+        if (module, name) == ('_codecs', 'encode'):
+            return _legacy_index_bytes
+        raise pickle.UnpicklingError('Unexpected object in RPA index')
 
 
 def _relative_entry(name: str) -> bool:
@@ -327,13 +343,38 @@ class RPAExtractor:
             print(f"解压失败: {e}")
             return data
 
-    def list_files(self, rpa_path: str) -> List[str]:
-        """列出.rpa文件中的所有文件"""
+    def _list_index_data(self, stream, key: int) -> list[str]:
+        """Read a bounded index with an object allowlist for font detection."""
+        data = stream.read(_FONT_INDEX_LIMIT + 1)
+        if len(data) > _FONT_INDEX_LIMIT:
+            return []
+
+        def decompress(raw: bytes) -> bytes:
+            decoder = zlib.decompressobj()
+            decoded = decoder.decompress(raw, _FONT_INDEX_LIMIT + 1)
+            if len(decoded) > _FONT_INDEX_LIMIT or not decoder.eof:
+                raise ValueError('Invalid or oversized RPA index')
+            return decoded
+
+        try:
+            data = decompress(data)
+        except zlib.error:
+            if key:
+                data = decompress(self._decrypt_index(data, key))
+
+        index = _FontIndexUnpickler(io.BytesIO(data), encoding='bytes').load()
+        if not isinstance(index, dict):
+            return []
+        return [name.decode('utf-8', 'replace') if isinstance(name, bytes) else name
+                for name in index if isinstance(name, (str, bytes))]
+
+    def list_files(self, rpa_path: str, *, data_only: bool = False) -> List[str]:
+        """列出 .rpa 条目。字体检测可限制索引大小和允许的对象。"""
         rpa_path = Path(rpa_path)
 
         with open(rpa_path, 'rb') as f:
             # 读取文件头
-            header = f.readline().decode('utf-8').strip()
+            header = f.readline(512 if data_only else -1).decode('utf-8').strip()
 
             # 检查版本
             version = header.split()[0]
@@ -355,6 +396,8 @@ class RPAExtractor:
 
             # 读取索引
             f.seek(offset)
+            if data_only:
+                return self._list_index_data(f, key)
             index_data = f.read()
 
             # RPA-3.0索引通常是zlib压缩的，先尝试解压

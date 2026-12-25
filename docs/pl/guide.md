@@ -423,16 +423,16 @@ Po zmianie zakresu ponownie podłącz klienta i odśwież listę narzędzi.
 
 Program nie zawiera własnych czcionek. Dodaj czcionkę obsługującą znaki tłumaczenia i zezwalającą na jej dystrybucję.
 
-- Lista pokazuje wszystkie czcionki w aplikacji: nazwę, format, rozmiar i położenie. Pod każdą pozycją znajduje się stały przykład pokazujący wygląd czcionki.
+- Lista pokazuje wszystkie czcionki w aplikacji: nazwę, format, rozmiar i położenie. Pod każdą pozycją podgląd czcionki systemowej używa przykładu tekstowego w bieżącym języku interfejsu aplikacji.
 - **Dodaj czcionkę**: wybierz pliki `.ttf`, `.otf` lub `.ttc` z komputera; można wskazać kilka naraz. Czcionki są zapisywane w katalogu `fonts` katalogu danych.
 - **Usuń**: czcionki z katalogu danych można usuwać. Jeśli projekt używa ich jako zamienników, program najpierw wyświetla listę takich projektów i dopiero po potwierdzeniu usuwa czcionkę. Czcionek z katalogu programu nie można usuwać.
-- Czcionek `.ttf`, których nie da się wyświetlić w przeglądarce, nadal uczestniczą w zamianie podczas eksportu.
+- Dla czcionek, których przeglądarka nie może wyświetlić bezpośrednio, w tym `.ttc`, pode zostać użyty podgląd obrazowy z silnika. Wyświetlenie wszystkich glifów nie jest gwarantowane. Nadal można ich używać do zamiany podczas eksportu.
 
 Podczas eksportu gry w aplikacji musi znajdować się co najmniej jedna czcionka; jeśli jej nie ma, eksport zostaje przerwany z komunikatem.
 
 ## 18. Konfiguracja czcionek
 
-Najpierw obejrzyj przykłady języka docelowego i ostrzeżenia o brakujących znakach. Podgląd sprawdza tylko część znaków; po eksporcie w grze trzeba jeszcze sprawdzić łamanie wierszy, układ od prawej do lewego, łączenia znaczników, przycinanie menu i powrót do wersji oryginalnej.
+Konfiguracja czcionek projektu oraz podglądy eksportu z plikiem czcionki pokazują razem język docelowy i język interfejsu, a przy ich zgodności tylko raz. Stałe porównanie z angielskim zostało usunięte. Podgląd pokazuje tylko część znaków. Najpierw obejrzyj przykłady i ostrzeżenia o brakujących znakach; po eksporcie w grze trzeba jeszcze sprawdzić łamanie wierszy, układ od prawej do lewego, łączenia znaczników, przycinanie menu i powrót do wersji oryginalnej.
 
 Tutaj decydujesz, na jaką czcionkę zostanie zamieniona każda czcionka gry podczas eksportu. Konfiguracja jest zapisywana w projekcie; zmiany działają dopiero po ponownym eksporcie.
 
@@ -444,7 +444,7 @@ Tutaj decydujesz, na jaką czcionkę zostanie zamieniona każda czcionka gry pod
 - **Wskaż czcionkę**: zamień na inną czcionkę dostępną w aplikacji.
 - Jeśli zapis czcionki w skrypcie różni się od nazwy pliku, na przykład wielkością liter lub wstępnym ukośnikiem, eksport nadal dokonuje poprawnej zamiany.
 
-Jeśli nie ma pliku czcionki do podglądu albo formatu nie obsługuje przeglądarka, strona podaje tę informację; sama zamiana pozostaje bez zmian.
+Jeśli nie ma pliku czcionki do podglądu, strona podaje tę informację. Dla czcionek, których przeglądarka nie może bezpośrednio odczytać, w tym `.ttc`, próbowany jest obraz z silnika, bez gwarancji wszystkich glifów. Sama zamiana pozostaje bez zmian.
 
 ## 19. Statystyki użycia
 

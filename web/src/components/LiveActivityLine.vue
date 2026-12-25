@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
+import { tr, uiLocale } from '../i18n'
+import { jobActivityLabel } from '../i18n/jobActivityLabels'
 /** 进度条下方的一行实时 AI 活动内容（纯文本、12px、次级文字、左侧裁切保留尾部）。
  *
  * - 仅在 AI 请求活跃阶段显示；非 AI 阶段、任务结束、立即中止或无活动时不占位
@@ -57,9 +58,10 @@ const displayPrefix = computed(() => {
   }
   if (act.kind === 'thinking_state') {
     const elapsed = formatDuration(nowSec.value - (act.started_at || nowSec.value))
-    return `${act.label || '模型思考中'}${tr(' · 已等待 ')}${elapsed}`
+    const label = act.label || '模型思考中'
+    return `${jobActivityLabel(label, uiLocale.value) ?? tr(label)}${tr(' · 已等待 ')}${elapsed}`
   }
-  return act.label || ''
+  return jobActivityLabel(act.label, uiLocale.value) ?? tr(act.label || '')
 })
 
 const displayTail = computed(() => {

@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Kan de taak niet afronden:",
   "无变更": "Geen wijzigingen",
   "已选 {count} 人（跨页）": "Geselecteerde personages (alle pagina’s): {count}",
-  "已选 {count} 条（跨页）": "Geselecteerde items (alle pagina’s): {count}"
+  "已选 {count} 条（跨页）": "Geselecteerde items (alle pagina’s): {count}",
+  "已触发": "Geactiveerd",
+  "每天": "Dagelijks",
+  "启动失败": "Starten mislukt"
 }

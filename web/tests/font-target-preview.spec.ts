@@ -1,3 +1,4 @@
+import { applyPreferences } from '../src/i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { h } from 'vue'
@@ -154,6 +155,28 @@ describe('fontSampleFor 与 checkGlyphCoverage', () => {
 })
 
 describe('FontPreview 目标语言预览与缺字风险', () => {
+  it('软件字体只预览界面语言，项目字体同时预览目标，语言切换时去重', async () => {
+    const restore = stubCanvas(new Set())
+    const w = mount(FontPreview, { props: { src: '/api/fonts/switch.ttf' } })
+    const samples = () => w.findAll('.font-preview__sample').map(el => el.text())
+    try {
+      await applyPreferences({ ui_locale: 'ja' })
+      await flushPromises()
+      expect(samples()).toEqual(['こんにちは 世界'])
+      await w.setProps({ target: AR_TARGET })
+      await flushPromises()
+      expect(samples().sort()).toEqual(['こんにちは 世界', 'مرحبا بالعالم'].sort())
+      await applyPreferences({ ui_locale: 'ar' })
+      await flushPromises()
+      expect(samples()).toEqual(['مرحبا بالعالم'])
+      expect(w.get('.font-preview__sample').attributes('dir')).toBe('rtl')
+    } finally {
+      w.unmount()
+      restore()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
+  })
+
   it('阿拉伯语缺字时渲染方框与 RTL 提示，且不声称字体可用', async () => {
     const url = '/api/fonts/latin-for-ar.ttf'
     const restore = stubCanvas(new Set([fontFamilyFor(url)]))
@@ -193,7 +216,7 @@ describe('FontPreview 目标语言预览与缺字风险', () => {
 })
 
 describe('ExportPage 与 FontConfigPage 目标字体检查', () => {
-  it('ExportPage 展示阿拉伯语示例、RTL 风险与未覆盖提醒，不声称字体可用且说明不会下载字体', async () => {
+  it('ExportPage 未检测到字体时展示 RTL 风险与未覆盖提醒', async () => {
     useSessionStore().currentProject = 'ar-proj'
     vi.mocked(api.get).mockResolvedValueOnce({
       dialogue: { total: 4, translated: 4 },
@@ -216,8 +239,8 @@ describe('ExportPage 与 FontConfigPage 目标字体检查', () => {
     await flushPromises()
     const card = w.get('[data-testid="export-font-check"]')
     expect(card.text()).toContain('右向（RTL）')
-    expect(w.get('[data-testid="export-font-sample"]').attributes('dir')).toBe('rtl')
-    expect(w.get('[data-testid="export-font-sample"]').text()).toContain('مرحبا بالعالم')
+    expect(card.text()).not.toContain('مرحبا بالعالم')
+    expect(w.findComponent(FontPreview).exists()).toBe(false)
     expect(w.get('[data-testid="export-rtl-warning"]').text()).toContain('RTL')
     expect(w.get('[data-testid="export-font-unverified"]').text()).toContain('不会自动下载或引入字体')
     w.unmount()

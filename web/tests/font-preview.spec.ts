@@ -1,9 +1,12 @@
+import { applyPreferences } from '../src/i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import FontPreview from '../src/components/FontPreview.vue'
 import {
   CJK_PROBE, PREVIEW_SAMPLE, fontFamilyFor, hasGlyphs, loadFontFace,
 } from '../src/composables/useFontFace'
+
+enableAutoUnmount(afterEach)
 
 class FakeFontFace {
   static instances: FakeFontFace[] = []
@@ -164,8 +167,22 @@ describe('引擎渲染兜底', () => {
     await flushPromises()
     const img = w.find('img.font-preview__image')
     expect(img.exists()).toBe(true)
-    expect(img.attributes('src')).toBe('/api/fonts/odd.ttf/preview')
+    expect(new URL(img.attributes('src')!, 'http://localhost').searchParams.get('text')).toBe('天地玄黄 宇宙洪荒')
     expect(w.text()).not.toContain('加载失败')
+  })
+
+  it('仅提供引擎地址时按语言传递样本，保留字体 ID', async () => {
+    const w = mount(FontPreview, { props: { available: false, fallbackSrc: '/api/current/fonts/preview?id=file%3Aa' } })
+    try {
+      await applyPreferences({ ui_locale: 'ja' })
+      await flushPromises()
+      const url = new URL(w.get('img').attributes('src')!, 'http://localhost')
+      expect(url.searchParams.get('text')).toBe('こんにちは 世界')
+      expect(url.searchParams.get('id')).toBe('file:a')
+    } finally {
+      w.unmount()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
   })
 
   it('兜底图也取不到时说明加载失败', async () => {
@@ -216,15 +233,15 @@ describe('中文字形判定', () => {
     expect(hasGlyphs('rt-font-preview-x', CJK_PROBE)).toBe(true)
   })
 
-  it('不含中文字形的字体：中文画成方框，只预览拉丁部分', async () => {
+  it('不含中文字形的字体：中文画成方框，不附加拉丁对照', async () => {
     const url = '/api/fonts/latin-only.ttf'
     const restore = stubCanvas(new Set([fontFamilyFor(url)]))
     const w = mount(FontPreview, { props: { src: url } })
     await flushPromises()
     const sample = w.find('.font-preview__sample')
     expect(sample.exists()).toBe(true)
-    // 拉丁部分照常预览，中文不出现
-    expect(sample.text()).toContain('AaBb 0123')
+    // 不显示系统回退字形或固定英文
+    expect(sample.text()).not.toContain('AaBb 0123')
     expect(sample.text()).not.toMatch(/[一-鿿]/)
     // 八个汉字各一个方框（中间空格不画框）
     expect(sample.findAll('.font-preview__tofu:not(.font-preview__tofu--space)')).toHaveLength(8)

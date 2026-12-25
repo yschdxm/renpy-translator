@@ -413,16 +413,16 @@ Setelah mengganti cakupan, hubungkan ulang klien dan segarkan daftar alat.
 
 Aplikasi tidak menyertakan font. Tambahkan font yang mendukung karakter bahasa terjemahan dan boleh didistribusikan.
 
-- Daftar menampilkan semua font di dalam aplikasi: nama, format, ukuran, dan lokasi penyimpanan. Di bawah tiap item ada pratinjau efek font memakai teks contoh tetap
+- Daftar menampilkan semua font di dalam aplikasi: nama, format, ukuran, dan lokasi penyimpanan. Pratinjau setiap font sistem memakai teks contoh dalam bahasa antarmuka aplikasi yang sedang aktif.
 - **Tambahkan font**: pilih file `.ttf`, `.otf`, atau `.ttc` di komputer, dan beberapa file dapat dipilih sekaligus. Font disimpan di folder `fonts` di dalam direktori data
 - **Hapus**: font di direktori data dapat dihapus. Jika dipakai sebagai font pengganti oleh proyek, proyek-proyek itu akan ditampilkan lebih dulu dan baru dihapus setelah dikonfirmasi. Font di direktori program tidak dapat dihapus
-- Font `.ttc` tidak dapat dipratinjau oleh peramban, tetapi tetap ikut diganti saat mengekspor
+- Untuk font yang tidak dapat ditampilkan langsung oleh peramban, termasuk `.ttc`, sistem mencoba membuat pratinjau gambar dari mesin gim. Tidak semua glif dijamin tampil. Font tersebut tetap dapat digunakan sebagai pengganti saat mengekspor.
 
 Saat mengekspor gim, harus ada setidaknya satu font di dalam aplikasi. Jika tidak ada, ekspor akan berhenti dan memberi tahu Anda.
 
 ## 18. Konfigurasi font
 
-Lihat dulu contoh bahasa sasaran dan peringatan huruf yang hilang. Pratinjau hanya memeriksa sebagian karakter. Setelah diekspor, Anda tetap harus memeriksa pergantian baris, tata letak kanan-ke-kiri, huruf bersambung, pemotongan menu, dan hasil saat kembali ke versi asli di dalam gim.
+Konfigurasi font proyek dan pratinjau ekspor dengan file font menampilkan bahasa sasaran dan bahasa antarmuka sekaligus, hanya sekali jika keduanya sama. Perbandingan tetap dalam bahasa Inggris telah dihapus. Pratinjau hanya menampilkan sebagian karakter. Lihat dulu contoh dan peringatan huruf yang hilang. Setelah diekspor, Anda tetap harus memeriksa pergantian baris, tata letak kanan-ke-kiri, huruf bersambung, pemotongan menu, dan hasil saat kembali ke versi asli di dalam gim.
 
 Di sini Anda menentukan font pengganti untuk setiap font gim saat mengekspor. Konfigurasi disimpan di dalam proyek dan baru berlaku setelah diekspor ulang.
 
@@ -434,7 +434,7 @@ Di sini Anda menentukan font pengganti untuk setiap font gim saat mengekspor. Ko
 - **Tentukan font**: ganti dengan font lain di dalam aplikasi
 - Jika cara skrip gim merujuk font tidak sama dengan nama filenya, misalnya berbeda huruf besar-kecil atau memakai garis miring di depan, penggantian saat mengekspor tetap berjalan benar
 
-Jika tidak ada file font yang dapat dipratinjau, atau format font tidak dapat dipratinjau oleh peramban, halaman akan menjelaskannya secara langsung dan penggantiannya sendiri tidak terpengaruh.
+Jika tidak ada file font yang dapat dipratinjau, halaman akan menjelaskannya secara langsung. Untuk font yang tidak dapat diurai langsung oleh peramban, termasuk `.ttc`, sistem mencoba membuat pratinjau gambar dari mesin gim tanpa menjamin semua glif. Penggantian font itu sendiri tidak terpengaruh.
 
 ## 19. Statistik pemakaian
 

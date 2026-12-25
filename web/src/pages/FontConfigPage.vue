@@ -90,7 +90,7 @@ function apply(cfg: FontConfig) {
   detected.value = cfg.detected
   software.value = cfg.software
   defaultFont.value = cfg.default
-  targetInfo.value = cfg.target || null
+  targetInfo.value = cfg.target || { locale: 'zh-Hans' }
   const next: Record<string, string> = {}
   for (const f of cfg.detected) next[f.id] = choiceOf(f.id, cfg.replacements)
   choices.value = next
@@ -237,7 +237,7 @@ onActivated(() => {
               <n-space :size="6" align="center" wrap>
                 <n-tag size="small" :bordered="false"
                        :type="f.source === 'engine' ? 'default' : 'info'">
-                  {{ SOURCE_LABEL[f.source] }}
+                  {{ tr(SOURCE_LABEL[f.source]) }}
                 </n-tag>
                 <n-text v-if="f.archive" depth="3" class="rt-fs12">
                   {{ f.archive }}

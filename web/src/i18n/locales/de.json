@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Abschluss des Auftrags fehlgeschlagen:",
   "无变更": "Keine Änderungen",
   "已选 {count} 人（跨页）": "Ausgewählte Figuren (alle Seiten): {count}",
-  "已选 {count} 条（跨页）": "Ausgewählte Einträge (alle Seiten): {count}"
+  "已选 {count} 条（跨页）": "Ausgewählte Einträge (alle Seiten): {count}",
+  "已触发": "Ausgelöst",
+  "每天": "Täglich",
+  "启动失败": "Start fehlgeschlagen"
 }

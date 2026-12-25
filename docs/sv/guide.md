@@ -422,16 +422,16 @@ Anslut klienten på nytt efter att du har bytt omfång, så uppdateras verktygsl
 
 Programmet innehåller inga teckensnitt. Lägg till ett teckensnitt som täcker den översatta texten och som får spridas.
 
-- Listan visar alla teckensnitt i programmet med namn, format, storlek och lagringsplats, och under varje post visas en fast exempeltext som förhandsgranskning av teckensnittet.
+- Listan visar alla teckensnitt i programmet med namn, format, storlek och lagringsplats. Förhandsgranskningen av varje systemteckensnitt använder exempeltext på programmets aktuella gränssnittsspråk.
 - **Lägg till teckensnitt**: välj `.ttf`-, `.otf`- och `.ttc`-filer på datorn. Du kan välja flera på en gång. Teckensnitten sparas i mappen `fonts` i datamappen.
 - **Ta bort**: teckensnitt i datamappen kan tas bort. Om ett projekt använder ett teckensnitt som ersättning visas de projekten först, och borttagningen sker efter bekräftelse. Teckensnitt i programkatalogen kan inte tas bort.
-- `.ttc`-teckensnitt kan inte förhandsgranskas i webbläsaren men deltar ändå i ersättningen vid export.
+- För teckensnitt som webbläsaren inte kan visa direkt, inklusive `.ttc`, försöker programmet visa en motorbild. Alla glyfer visas inte nödvändigtvis. De kan fortfarande användas som ersättning vid export.
 
 För att exportera ett spel måste minst ett teckensnitt finnas i programmet. Om det saknas avbryts exporten med ett meddelande.
 
 ## 18. Teckensnittsinställningar
 
-Titta först på exemplen för målspråket och varningarna om saknade tecken. Förhandsgranskningen täcker bara en del av tecknen. Efter exporten behöver du dessutom kontrollera radbrytning, höger-till-vänster-layout, sammanskrivna bokstäver, avhuggna menyer och växling tillbaka till originalspråket i spelet.
+Projektets teckensnittsinställningar och exportförhandsvisningar med en teckensnittsfil visar både målspråket och gränssnittsspråket, bara en gång om de är samma. Den fasta engelska jämförelsen har tagits bort. Förhandsgranskningen visar bara en del av tecknen. Titta först på exemplen och varningarna om saknade tecken. Efter exporten behöver du dessutom kontrollera radbrytning, höger-till-vänster-layout, sammanskrivna bokstäver, avhuggna menyer och växling tillbaka till originalspråket i spelet.
 
 Här bestämmer du vad varje teckensnitt i spelet ska bytas ut mot vid export. Inställningarna sparas i projektet och börjar gälla först när du exporterar igen.
 
@@ -443,7 +443,7 @@ Här bestämmer du vad varje teckensnitt i spelet ska bytas ut mot vid export. I
 - **Ange teckensnitt**: byt till ett annat teckensnitt i programmet.
 - Teckensnitt byts fortfarande ut korrekt vid export om ett skript hänvisar till ett teckensnitt med en annan stavning än filnamnet, till exempel med annan versal- eller gemenformning eller ett inledande snedstreck.
 
-Om det inte finns några teckensnittsfiler att förhandsgranska, eller om webbläsaren inte kan visa formatet, förklarar sidan varför. Ersättningen i sig påverkas inte.
+Om det inte finns några teckensnittsfiler att förhandsgranska, förklarar sidan varför. För teckensnitt som webbläsaren inte kan tolka direkt, inklusive `.ttc`, försöker programmet visa en motorbild utan garanti för alla glyfer. Själva ersättningen påverkas inte.
 
 ## 19. Användningsstatistik
 

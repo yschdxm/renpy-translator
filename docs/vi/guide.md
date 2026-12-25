@@ -430,10 +430,10 @@ Bộ chọn lọc mặc định cung cấp các công cụ quy trình cấp cao.
 
 Ứng dụng không kèm phông chữ. Hãy thêm phông hỗ trợ ký tự của bản dịch và được phép phân phối.
 
-- Danh sách hiển thị toàn bộ phông trong ứng dụng: tên, định dạng, dung lượng, vị trí và văn bản mẫu dùng thử cho từng phông.
+- Danh sách hiển thị toàn bộ phông trong ứng dụng: tên, định dạng, dung lượng và vị trí. Bản xem trước của từng phông hệ thống dùng văn bản mẫu theo ngôn ngữ giao diện hiện tại của ứng dụng.
 - **Thêm phông**: chọn tệp `.ttf`, `.otf`, `.ttc` trên máy, có thể chọn nhiều tệp cùng lúc. Phông được lưu vào thư mục `fonts` trong thư mục dữ liệu.
 - **Xóa**: chỉ xóa được phông trong thư mục dữ liệu. Nếu phông được dùng làm phông thay thế, ứng dụng liệt kê các dự án đang dùng rồi yêu cầu xác nhận trước khi xóa. Phông trong thư mục chương trình không xóa được.
-- Tệp `.ttc` không xem trước được trong trình duyệt nhưng vẫn tham gia thay phông khi xuất.
+- Với phông mà trình duyệt không thể hiển thị trực tiếp, gồm `.ttc`, ứng dụng sẽ thử xem trước bằng ảnh từ engine. Không đảm bảo hiển thị mọi ký tự của phông. Các phông này vẫn có thể dùng để thay thế khi xuất.
 
 Nếu ứng dụng không có phông nào, tác vụ xuất sẽ dừng và báo lỗi.
 
@@ -441,7 +441,7 @@ Nếu ứng dụng không có phông nào, tác vụ xuất sẽ dừng và báo
 
 ## 18. Cấu hình phông chữ
 
-Kiểm tra ví dụ của ngôn ngữ đích và cảnh báo thiếu ký tự. Bản xem trước chỉ lấy mẫu một số ký tự. Sau khi xuất, hãy kiểm tra nối chữ, ngắt dòng, bố cục từ phải sang trái, chữ bị cắt trong menu và chuyển về bản gốc ngay trong trò chơi.
+Cấu hình phông của dự án và bản xem trước khi xuất có tệp phông hiển thị đồng thời ngôn ngữ đích và ngôn ngữ giao diện, chỉ một lần nếu giống nhau. Phần đối chiếu cố định bằng tiếng Anh đã được bỏ. Bản xem trước chỉ hiển thị một số ký tự. Kiểm tra ví dụ và cảnh báo thiếu ký tự trước. Sau khi xuất, hãy kiểm tra nối chữ, ngắt dòng, bố cục từ phải sang trái, chữ bị cắt trong menu và chuyển về bản gốc ngay trong trò chơi.
 
 Ở đây bạn quyết định mỗi phông của trò chơi sẽ đổi thành gì khi xuất. Cấu hình lưu trong dự án và chỉ có hiệu lực sau khi xuất lại.
 
@@ -453,7 +453,7 @@ Kiểm tra ví dụ của ngôn ngữ đích và cảnh báo thiếu ký tự. B
 - **Chọn phông riêng**: đổi sang một phông khác đã thêm vào ứng dụng.
 - Nếu cách ghi phông trong tập lệnh khác tên tệp, ví dụ khác chữ hoa/thường hoặc có dấu gạch chéo đầu đường dẫn, xuất vẫn thay đúng.
 
-Nếu thiếu tệp để xem trước hoặc trình duyệt không hỗ trợ định dạng, trang sẽ báo. Phông đó vẫn có thể được dùng khi xuất.
+Nếu thiếu tệp để xem trước, trang sẽ báo. Với phông mà trình duyệt không thể đọc trực tiếp, gồm `.ttc`, ứng dụng sẽ thử xem trước bằng ảnh từ engine nhưng không đảm bảo hiển thị mọi ký tự của phông. Việc thay phông không bị ảnh hưởng.
 
 ## 19. Thống kê mức sử dụng
 

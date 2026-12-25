@@ -410,16 +410,16 @@ Verbind de client opnieuw nadat je het bereik hebt gewisseld en vernieuw de tool
 
 De app bevat zelf geen lettertypen. Voeg een lettertype toe dat de tekens van de vertaling ondersteunt en dat je mag verspreiden.
 
-- De lijst toont alle lettertypen in de app: naam, indeling, grootte en opslaglocatie. Onder elk item zie je een voorbeeld met vaste tekst.
+- De lijst toont alle lettertypen in de app: naam, soort, grootte en opslaglocatie. Het voorbeeld van elk systeemlettertype gebruikt voorbeeldtekst in de huidige interfacetaal van de app.
 - **Lettertype toevoegen**: kies `.ttf`-, `.otf`- of `.ttc`-bestanden op je computer; je kunt er meerdere tegelijk kiezen. Lettertypen worden bewaard in de map `fonts` van de gegevensmap
 - **Verwijderen**: lettertypen in de gegevensmap kun je verwijderen. Gebruikt een project ze als vervangend lettertype, dan toont de app eerst die projecten en verwijdert pas na bevestiging. Lettertypen in de programmamap kunnen niet worden verwijderd
-- `.ttc`-lettertypen kan de browser niet als voorbeeld tonen; bij het exporteren doen ze gewoon mee in de vervanging
+- Voor lettertypen die de browser niet direct kan tonen, waaronder `.ttc`, wordt een afbeelding uit de engine geprobeerd. De weergave van alle tekenvormen is niet gegarandeerd. Ze kunnen bij het exporteren nog steeds voor vervanging worden gebruikt.
 
 Om een spel te exporteren moet er minstens één lettertype in de app aanwezig zijn; ontbreekt dat, dan stopt de export met een melding.
 
 ## 18. Lettertype-instellingen
 
-Bekijk eerst de voorbeelden voor de doeltaal en de meldingen over ontbrekende tekens. Het voorbeeld toont maar een deel van de tekens; controleer na het exporteren in het spel ook de regeleinden, de rechts-naar-links-opmaak, ligaturen, afgeknipte menu's en het terugschakelen naar de oorspronkelijke versie.
+De lettertype-instellingen van het project en exportvoorbeelden met een lettertypebestand tonen samen de doeltaal en de interfacetaal, één keer als ze gelijk zijn. De vaste Engelse vergelijking is vervallen. Het voorbeeld toont maar een deel van de tekens. Bekijk eerst de voorbeelden en de meldingen over ontbrekende tekens; controleer na het exporteren in het spel ook de regeleinden, de rechts-naar-links-opmaak, ligaturen, afgeknipte menu's en het terugschakelen naar de oorspronkelijke versie.
 
 Hier bepaal je waarmee elk lettertype van het spel bij het exporteren wordt vervangen. De configuratie wordt in het project bewaard en wordt pas actief als je opnieuw exporteert.
 
@@ -431,7 +431,7 @@ Hier bepaal je waarmee elk lettertype van het spel bij het exporteren wordt verv
 - **Opgegeven lettertype**: vervangen door een ander lettertype uit de app
 - Verwijst het spelscript naar een lettertype met een andere schrijfwijze dan de bestandsnaam, bijvoorbeeld met een ander hoofdlettergebruik of met een schuine streep ervoor, dan wordt het bij het exporteren toch correct vervangen
 
-Is er geen lettertypebestand om te bekijken of kan de browser het formaat niet tonen, dan zegt de pagina dat meteen; de vervanging zelf blijft ongewijzigd.
+Is er geen lettertypebestand om te bekijken, dan zegt de pagina dat meteen. Voor lettertypen die de browser niet direct kan verwerken, waaronder `.ttc`, wordt een afbeelding uit de engine geprobeerd zonder garantie voor alle tekenvormen. De vervanging zelf blijft ongewijzigd.
 
 ## 19. Gebruiksstatistieken
 

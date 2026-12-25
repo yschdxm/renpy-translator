@@ -71,7 +71,7 @@ def detect_game_fonts(game_root: Path) -> list[DetectedFont]:
     extractor = RPAExtractor()
     for rpa in sorted(game_dir.glob('*.rpa')):
         try:
-            entries = extractor.list_files(str(rpa))
+            entries = extractor.list_files(str(rpa), data_only=True)
         except Exception:
             continue
         for entry in entries:

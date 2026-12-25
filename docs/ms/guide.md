@@ -422,16 +422,16 @@ Selepas menukar skop, sambung semula klien untuk memuat semula senarai alat.
 
 Perisian tidak menyertakan fon. Sila tambah fon yang menyokong aksara terjemahan dan dibenarkan untuk diedarkan.
 
-- Senarai memaparkan semua fon dalam perisian, termasuk nama, format, saiz dan lokasi. Setiap item mempunyai pratonton teks contoh tetap di bawahnya.
+- Senarai memaparkan semua fon dalam perisian, termasuk nama, format, saiz dan lokasi. Pratonton setiap fon sistem menggunakan teks contoh dalam bahasa antara muka aplikasi semasa.
 - **Tambah fon**. Pilih fail `.ttf`, `.otf` atau `.ttc` pada komputer dan beberapa fail boleh dipilih sekali gus. Fon disimpan dalam folder `fonts` di bawah folder data.
 - **Padam**. Fon dalam folder data boleh dipadam. Jika digunakan sebagai fon pengganti oleh projek, projek berkaitan disenaraikan dahulu dan pemadaman memerlukan pengesahan. Fon dalam folder program tidak boleh dipadam.
-- Fon `.ttc` tidak dapat dipratonton oleh pelayar tetapi tetap digantikan seperti biasa semasa eksport.
+- Bagi fon yang tidak dapat dipaparkan secara langsung oleh pelayar, termasuk `.ttc`, sistem mencuba pratonton imej daripada enjin. Tidak semua glif dijamin dipaparkan. Fon ini masih boleh digunakan sebagai pengganti semasa eksport.
 
 Sekurang-kurangnya satu fon mesti wujud dalam perisian semasa mengeksport permainan. Jika tiada, eksport dihentikan dengan pemberitahuan.
 
 ## 18. Konfigurasi fon
 
-Semak contoh bahasa sasaran dan amaran aksara tiada dahulu. Pratonton hanya menyemak sebahagian aksara. Selepas eksport, semak pemisahan baris, susun atur kanan ke kiri, huruf bersambung, pemotongan menu dan kesan bertukar kembali kepada permainan asal.
+Konfigurasi fon projek dan pratonton eksport yang mempunyai fail fon memaparkan bahasa sasaran dan bahasa antara muka bersama-sama, sekali sahaja jika kedua-duanya sama. Perbandingan tetap dalam bahasa Inggeris telah dibatalkan. Pratonton hanya memaparkan sebahagian aksara. Semak dahulu contoh dan amaran aksara tiada. Selepas eksport, semak pemisahan baris, susun atur kanan ke kiri, huruf bersambung, pemotongan menu dan kesan bertukar kembali kepada permainan asal.
 
 Di sini anda menentukan penggantian bagi setiap fon permainan semasa eksport. Konfigurasi disimpan dalam projek dan perubahan hanya berkuat kuasa selepas eksport semula.
 
@@ -443,7 +443,7 @@ Di sini anda menentukan penggantian bagi setiap fon permainan semasa eksport. Ko
 - **Fon khusus** menggunakan fon lain dalam perisian.
 - Apabila cara skrip permainan merujuk fon tidak sepadan dengan nama fail, seperti huruf besar dan kecil berbeza atau mempunyai garis miring pada permulaan, penggantian tetap dilakukan dengan betul semasa eksport.
 
-Jika tiada fail fon boleh dipratonton atau pelayar tidak menyokong pratonton format fon, halaman menyatakannya secara terus. Penggantian fon tidak terjejas.
+Jika tiada fail fon boleh dipratonton, halaman menyatakannya secara terus. Bagi fon yang tidak dapat dihurai secara langsung oleh pelayar, termasuk `.ttc`, sistem mencuba pratonton imej enjin tanpa jaminan semua glif. Penggantian fon tidak terjejas.
 
 ## 19. Statistik penggunaan
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
+import { tr, uiLocale } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 人物关系图谱（ECharts graph series layout:'none' + 手算圆环坐标：
  *  节点沿圆环排列，阵营分组排序，标签按角度朝外旋转；原生 roam 整体
@@ -53,9 +53,9 @@ interface Relation {
 }
 interface RelationsData { characters: Character[]; relations: Relation[] }
 
-const CATEGORY_OPTIONS = Object.entries(CATEGORY_META)
+const CATEGORY_OPTIONS = computed(() => Object.entries(CATEGORY_META)
   .filter(([k]) => k !== 'cooccur')
-  .map(([value, m]) => ({ label: m.label, value }))
+  .map(([value, m]) => ({ label: m.label, value })))
 
 const message = useMessage()
 const jobsStore = useJobsStore()
@@ -258,7 +258,7 @@ function tooltipFormatter(p: any): string {
   if (p.dataType === 'edge') {
     const r = currentRels[p.dataIndex]
     if (!r) return ''
-    return `${charName(r.source_var)} ↔ ${charName(r.target_var)}：${r.relation || '（未命名）'}`
+    return `${charName(r.source_var)} ↔ ${charName(r.target_var)}：${r.relation || tr('（未命名）')}`
   }
   const key = p.data?.id as string
   const list = currentRels.filter(
@@ -267,7 +267,7 @@ function tooltipFormatter(p: any): string {
   const rows = list.map((r) => {
     const other = r.source_var === key ? r.target_var : r.source_var
     const color = (CATEGORY_META[r.category] ?? CATEGORY_META.other).color
-    return `<span style="color:${color}">●</span> ${r.relation || '（未命名）'} · ${charName(other)}`
+    return `<span style="color:${color}">●</span> ${r.relation || tr('（未命名）')} · ${charName(other)}`
   })
   return `<b>${charName(key)}</b><br/>${rows.join('<br/>')}`
 }
@@ -737,7 +737,7 @@ function onChartClick(params: any) {
 watch([data, showCooccur, hasGraph], renderGraph, { flush: 'post' })
 // 深浅主题切换：GT/CATEGORY_META 已随 palette 更新，重建图表选项即可
 const themeStore = useThemeStore()
-watch(() => themeStore.resolved, () => { if (hasGraph.value) renderGraph() })
+watch([() => themeStore.resolved, uiLocale], () => { if (hasGraph.value) renderGraph() })
 onMounted(load)
 // keep-alive：图数据/缩放视口保留（不刷新重建），仅恢复页面滚动
 usePageScroll()
@@ -1111,7 +1111,7 @@ async function saveAdd() {
               <span class="dot"
                     :style="{ background: (CATEGORY_META[r.category] ?? CATEGORY_META.other).color }" />
               <span class="rel-text">
-                {{ r.relation || '（未命名）' }} ·
+                {{ r.relation || tr('（未命名）') }} ·
                 {{ charName(r.source_var === cardChar.key
                   ? r.target_var : r.source_var) }}
               </span>

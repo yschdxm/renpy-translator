@@ -422,16 +422,16 @@ Muling ikonekta ang client pagkatapos palitan ang saklaw upang ma-refresh ang li
 
 Walang kasamang font ang app. Magdagdag ng mga font na sumusuporta sa mga karakter ng salin at pinapayagang ipamahagi.
 
-- Nagpapakita ang listahan ng lahat ng font sa app: pangalan, format, laki at lokasyon, na may fixed na sample text sa ilalim ng bawat item upang ma-preview ang hitsura.
+- Ipinapakita ng listahan ang pangalan, format, laki at lokasyon ng lahat ng font sa app. Sa ilalim ng bawat font ng system, sample text sa kasalukuyang wika ng interface ng app ang gamit sa preview.
 - **Magdagdag ng font**: pumili ng `.ttf`, `.otf`, o `.ttc` file (maaaring marami nang sabay-sabay). Sine-save ang mga ito sa folder na `fonts` sa data folder.
 - **Tanggalin**: maaaring burahin ang mga font sa data folder; kung ginagamit ito ng proyekto, ililista muna bago kumpirmahin. Hindi maaaring tanggalin ang mga font sa folder ng app.
-- Hindi ma-preview sa browser ang `.ttc`, pero normal itong gumagana sa export.
+- Para sa mga font na hindi direktang maipakita ng browser, kasama ang `.ttc`, susubuking gumamit ng preview na larawan mula sa engine. Hindi garantisadong makikita ang lahat ng glyph. Magagamit pa rin ang mga ito bilang kapalit sa pag-export.
 
 Kailangan ng kahit isang font sa app kapag nag-e-export ng laro; kung wala, ihihinto ang export at magpapakita ng abiso.
 
 ## 18. Mga Setting ng Font
 
-Suriin muna ang halimbawa ng target na wika at babala sa kulang na glyph. Bahagi lang ng karakter ang nasusuri ng preview; pagkatapos mag-export, suriin sa laro ang line break, RTL layout, ligatures, naputol na menu, at pagbalik sa orihinal.
+Ipinapakita ng configuration ng font sa proyekto at ng preview sa export kapag may file ng font ang parehong target na wika at wika ng interface, isang beses lang kung magkapareho. Inalis na ang fixed na paghahambing sa Ingles. Bahagi lang ng karakter ang ipinapakita ng preview. Suriin muna ang mga halimbawa at babala sa kulang na glyph. Pagkatapos mag-export, suriin sa laro ang line break, RTL layout, ligatures, naputol na menu, at pagbalik sa orihinal.
 
 Piliin dito ang ipapalit sa bawat font ng laro kapag nag-export. Sine-save ito sa proyekto; mag-export ulit upang magkabisa ang mga pagbabago.
 
@@ -443,7 +443,7 @@ Piliin dito ang ipapalit sa bawat font ng laro kapag nag-export. Sine-save ito s
 - **Pumili ng font**: palitan gamit ang ibang font sa app.
 - Kapag hindi tugma ang paraan ng pag-refer ng script sa pangalan ng file (halimbawa, magkaibang case o leading slash), tama pa rin ang replacement sa export.
 
-Kung walang font file na maaaring i-preview o hindi kayang i-preview ng browser ang format, direksiyong sasabihin ito ng pahina; hindi naman maapektuhan ang replacement.
+Kung walang font file na maaaring i-preview, diretsahang sasabihin ito ng pahina. Para sa mga font na hindi direktang ma-parse ng browser, kasama ang `.ttc`, susubuking gumamit ng preview na larawan mula sa engine, nang walang garantiya para sa lahat ng glyph. Hindi maapektuhan ang pagpapalit ng font.
 
 ## 19. Mga Istatistika ng Paggamit
 

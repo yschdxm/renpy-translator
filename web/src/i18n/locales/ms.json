@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Gagal memuktamadkan tugas:",
   "无变更": "Tiada perubahan",
   "已选 {count} 人（跨页）": "Watak dipilih (semua halaman): {count}",
-  "已选 {count} 条（跨页）": "Entri dipilih (semua halaman): {count}"
+  "已选 {count} 条（跨页）": "Entri dipilih (semua halaman): {count}",
+  "已触发": "Dicetuskan",
+  "每天": "Setiap hari",
+  "启动失败": "Gagal memulakan"
 }

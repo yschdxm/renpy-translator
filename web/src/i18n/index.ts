@@ -40,6 +40,7 @@ export function applyPreferences(values: LanguagePreferences, systemLocale = 'zh
     uiLocale.value = locale
     messages.value = pack
     document.title = tr("Ren'Py 翻译工具")
+    void window.pywebview?.api?.set_ui_locale?.(locale)?.catch(() => { /* 窗口已关闭 */ })
     // 仅供主脚本尚未加载时的首屏使用。实际语言仍由服务端偏好决定。
     try { localStorage.setItem('rt.bootLocale', locale) } catch { /* 存储不可用 */ }
     document.documentElement.lang = locale

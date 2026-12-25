@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
+import { jobTitle } from '../i18n/jobTitle'
+import { jobStage } from '../i18n/jobStage'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { NAlert, NButton, NCheckbox, NIcon, NInput, NModal, NPagination,
   NSelect, NSpace, NSpin, NTag, NText, useDialog, useMessage } from 'naive-ui'
@@ -190,6 +192,10 @@ const readiness = ref<ReadinessInfo | null>(null)
 // The task window owns progress until the user sends the job to the background.
 const inlineJob = computed(() =>
   isRunning.value && !activeJob.value?.dialogOpen ? activeJob.value : undefined)
+const inlineJobLabel = computed(() => {
+  const job = inlineJob.value
+  return jobStage(job?.stage) || (job?.label ? jobTitle(job) : '')
+})
 const isInitialPreparing = computed(() => Boolean(readiness.value?.preparing &&
   (result.value?.preparing || !(readiness.value.scanned ?? readiness.value.generation))))
 let trackedPrepJobId = ''
@@ -913,7 +919,7 @@ function addRole(name: string, item?: DiscoveryItem) {
       </div>
       <div v-if="!activeJob?.dialogOpen && (readiness?.preparing || inlineJob || slow || roleLoading || discoveryLoading)" class="scan-progress" :class="{ initial: isInitialPreparing }" role="status">
         <div class="loading-label"><n-spin size="small" />
-        <span>{{ inlineJob?.stage || inlineJob?.label || (readiness?.preparing ? (isInitialPreparing ? tr('正在扫描人名关联…') : tr('正在重新扫描…'))
+        <span>{{ inlineJobLabel || (readiness?.preparing ? (isInitialPreparing ? tr('正在扫描人名关联…') : tr('正在重新扫描…'))
           : roleLoading ? tr('正在统计角色使用情况…') : discoveryLoading ? tr('正在整理疑似新名…')
           : tr('正在读取审查列表…')) }}</span>
           <n-button v-if="inlineJob" size="tiny" text type="primary" @click="showProgress">{{ tr('查看任务进度') }}</n-button>

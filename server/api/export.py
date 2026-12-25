@@ -1,10 +1,16 @@
 """游戏导出 API：统计信息 + 导出任务"""
+from typing import Literal
+
 from fastapi import APIRouter, Depends
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from ..deps import require_project
 from ..errors import ApiError
 from ..state import AppState
+from .export_fonts import (EXPORT_FONT_SAMPLES, build_font_preview, font_revision,
+                           mapped_preview_font, read_preview_font)
+from .fonts import FONT_MEDIA, FontError, render_font_preview
 
 from ..tasks.export import (
     start_export_game,
@@ -22,36 +28,45 @@ async def export_info(state: AppState = Depends(require_project)):
                                       scan_markup_issues,
                                       scan_override_conflicts)
     from services.original_rpyc import has_original_backup
-    d = await state.db_call(state.db.get_dialogue_count)
-    u = await state.db_call(state.db.get_ui_text_count)
-    n = await state.db_call(state.db.get_char_dict_count)
+    project, db = state.current_project, state.db
+    project_dir = state.project_manager.project_dir(project)
+
+    def snapshot():
+        if state.db is not db:
+            raise ApiError(409, 'NO_PROJECT', '请先打开项目')
+        return (db.get_dialogue_count(), db.get_ui_text_count(), db.get_char_dict_count(),
+                target_info(db), db.get_meta('font_default'), db.get_meta('font_replacements'),
+                db.get_meta('decompiled_rpy_files'))
+
+    d, u, n, target, font_default, font_replacements, decompiled_meta = await state.db_call(snapshot)
     total = d['total'] + u['total'] + n['total']
     translated = d['translated'] + u['translated'] + n['translated']
     # 标记校验前置与同名冲突前置均为只读扫描，放 run_sync 执行（内部 DB 查询自带 db._lock），
     # 避免持有全局 db_lock 阻塞 /api/session、/api/current/names 等高频页面读取
-    markup_issues = await state.run_sync(scan_markup_issues, state.db)
-    override_conflicts = await state.run_sync(scan_override_conflicts, state.db)
+    markup_issues = await state.run_sync(scan_markup_issues, db)
+    override_conflicts = await state.run_sync(scan_override_conflicts, db)
     layer_summary = await state.run_sync(
-        lambda: state.db.get_tl_layer_summary() if hasattr(state.db, 'get_tl_layer_summary') else {}
+        lambda: db.get_tl_layer_summary() if hasattr(db, 'get_tl_layer_summary') else {}
     )
-    project_dir = state.project_manager.project_dir(state.current_project)
     # 旧项目前置提示：有反编译脚本却没有原始字节码备份——导出包只能带
     # SDK 重编的字节码（任务日志里同样会提示）
-    decompiled_meta = await state.db_call(
-        state.db.get_meta, 'decompiled_rpy_files')
     legacy_no_backup = bool(decompiled_meta) and not await state.run_sync(
         has_original_backup, project_dir / 'game')
+    font_preview = await state.run_sync(
+        build_font_preview, project, project_dir / 'game', target['locale'],
+        font_default, font_replacements)
     return {
         'dialogue': d, 'ui': u, 'names': n,
         'total': total, 'translated': translated,
         'percent': (100 if translated >= total else min(99.9, round(translated / total * 100, 1))) if total else 0,
-        'target': await state.db_call(target_info, state.db),
+        'target': target,
+        'font_preview': font_preview,
         'markup_issues': markup_issues,
         'override_conflicts': override_conflicts,
         'layer_summary': layer_summary,
         'legacy_no_backup': legacy_no_backup,
         # 导出产物只有 exports/{项目名}/{项目名}-translated.zip
-        'exports_dir': str(_exports_dir(state, state.current_project)),
+        'exports_dir': str(_exports_dir(state, project)),
         # macOS 来源项目建项时快照了 .app 壳：导出可选套壳产出可双击 .app
         'has_shell': (project_dir / 'app-shell').exists(),
         # 游戏里有没有可注入内嵌语言按钮的设置界面（没有则界面置灰该选项）
@@ -61,6 +76,48 @@ async def export_info(state: AppState = Depends(require_project)):
         'language_native_switch': await state.run_sync(
             game_has_language_switch, project_dir / 'game'),
     }
+
+
+@router.get('/font/{kind}', response_class=Response)
+async def export_font(kind: Literal['file', 'preview'], project: str, name: str,
+                      locale: str, revision: str, text: str = '',
+                      state: AppState = Depends(require_project)):
+    """返回当前导出映射中的预览字体或以同一字体渲染的目标文字。"""
+    from services.translation_targets import target_info
+
+    db = state.db
+    sample = EXPORT_FONT_SAMPLES.get(locale)
+    missing = ApiError(404, 'FONT_NOT_FOUND', '没有可预览的字体文件')
+
+    def snapshot():
+        if state.db is not db or state.current_project != project or not sample:
+            raise missing
+        if target_info(db)['locale'] != locale:
+            raise missing
+        return db.get_meta('font_default'), db.get_meta('font_replacements')
+
+    default, replacements = await state.db_call(snapshot)
+    game_root = state.project_manager.project_dir(project) / 'game'
+
+    def read():
+        path = mapped_preview_font(game_root, default, replacements)
+        if path is None or path.name != name:
+            raise missing
+        data = read_preview_font(path)
+        if data is None or font_revision(data) != revision:
+            raise missing
+        if kind == 'preview':
+            return render_font_preview(data, text or sample), 'image/png'
+        return data, FONT_MEDIA[path.suffix.lower()]
+
+    try:
+        data, content_type = await state.run_sync(read)
+    except FontError as e:
+        raise ApiError(e.status, e.code, e.message)
+    if state.db is not db:
+        raise missing
+    return Response(content=data, media_type=content_type,
+                    headers={'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 @router.get('/markup-issues')

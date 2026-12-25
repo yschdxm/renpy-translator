@@ -117,6 +117,7 @@ describe('BackupsPage 游戏备份管理', () => {
       await applyPreferences({ ui_locale: 'en' })
       await flushPromises()
       expect(wrapper.text()).toContain('Alpha')
+      expect(wrapper.text()).not.toContain('· 无')
       expect(wrapper.text()).not.toContain('Beta')
       expect(filter.props('options')).toContainEqual({ label: 'In use', value: '当前使用' })
       filter.vm.$emit('update:value', '全部')

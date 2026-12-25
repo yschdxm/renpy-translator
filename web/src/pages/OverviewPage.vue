@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
+import { jobTitle } from '../i18n/jobTitle'
+import { tr, uiLocale } from '../i18n'
+import { projectLanguageName } from '../i18n/projectLanguage'
 /** 项目概览：现在到哪了、下一步做什么、最近发生了什么 */
 import { computed, onMounted, onUnmounted, onDeactivated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -40,6 +42,10 @@ const packageCount = ref(0)
 const reportVisible = ref(false)
 type LanguageSummary = { source: string; mode: 'auto' | 'locked' | 'und'; layer: string }
 const language = ref<LanguageSummary>()
+const languageMode = computed(() => language.value?.mode === 'locked' ? tr('手动指定')
+  : language.value?.mode === 'und' ? tr('通用规则') : tr('自动识别'))
+const languageLayerLabel = computed(() => tr('） · 写入层'))
+const languageOpenParen = computed(() => languageLayerLabel.value.startsWith('）') ? '（' : ' (')
 watch(() => session.currentProject, () => { language.value = undefined })
 const sdkVersion = ref('')
 const sdkExact = ref<boolean | null>(null)
@@ -166,6 +172,10 @@ async function reload() {
 // ---- 下一步与检查单 ----
 const step = computed(() => nextStep(session, markupCount.value))
 const stepMeta = computed(() => NEXT_STEP_META[step.value])
+const stepTitle = computed(() => {
+  const prefix = tr('下一步：').trimEnd()
+  return prefix + (prefix.endsWith('：') ? '' : ' ') + stepMeta.value.title
+})
 const checklistDismissed = ref(false)
 watch(() => session.currentProject, (p) => {
   checklistDismissed.value = !!p && isChecklistDismissed(p)
@@ -212,6 +222,12 @@ function jobAge(iso?: string) {
   if (!Number.isFinite(t)) return ''
   const min = Math.floor((Date.now() - t) / 60000)
   if (min < 1) return tr('刚刚')
+  if (uiLocale.value !== 'zh-Hans') {
+    const relative = new Intl.RelativeTimeFormat(uiLocale.value)
+    if (min < 60) return relative.format(-min, 'minute')
+    if (min < 1440) return relative.format(-Math.floor(min / 60), 'hour')
+    return relative.format(-Math.floor(min / 1440), 'day')
+  }
   if (min < 60) return `${min}${tr(' 分钟前')}`
   const h = Math.floor(min / 60)
   if (h < 24) return `${h}${tr(' 小时前')}`
@@ -252,7 +268,7 @@ const progressRows = computed(() => {
     <div v-else class="overview-grid">
       <div class="overview-col">
         <!-- 下一步 -->
-        <n-card size="small" :title="`${tr('下一步：')}${stepMeta.title}`">
+        <n-card size="small" :title="stepTitle">
           <div class="next-step">
             <n-text depth="2" class="rt-fs13">{{ stepMeta.desc }}</n-text>
             <n-button type="primary" size="small" @click="runStepAction">
@@ -263,7 +279,7 @@ const progressRows = computed(() => {
 
         <n-card size="small">
           <n-space align="center" justify="space-between">
-            <span>{{ tr('原文') }} {{ language?.source || tr('未确定') }}（{{ language?.mode === 'locked' ? tr('手动指定') : language?.mode === 'und' ? tr('通用规则') : tr('自动识别') }}{{ tr('） · 写入层') }} {{ language?.layer || tr('未指定') }}</span>
+            <span>{{ tr('原文') }} {{ projectLanguageName(language?.source) }}{{ languageOpenParen }}{{ languageMode }}{{ languageLayerLabel }} <bdi>{{ language?.layer || tr('未指定') }}</bdi></span>
             <n-button size="small" @click="router.push('/project-language')">{{ tr('项目语言') }}</n-button>
           </n-space>
         </n-card>
@@ -323,7 +339,7 @@ const progressRows = computed(() => {
                        : j.status === 'running' ? 'info' : 'success'">
                 {{ j.status === 'failed' ? tr('失败') : j.status === 'running' ? tr('进行中') : tr('完成') }}
               </n-tag>
-              <n-text class="job-row__label rt-truncate">{{ j.label || j.kind }}</n-text>
+              <n-text class="job-row__label rt-truncate">{{ jobTitle(j) }}</n-text>
               <n-text depth="3" class="rt-fs12 rt-nowrap">{{ jobAge(j.created_at) }}</n-text>
               <n-button size="tiny" quaternary @click="openJob(j)">{{ tr('详情') }}</n-button>
             </div>

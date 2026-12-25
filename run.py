@@ -170,6 +170,10 @@ def run_gui(port: int, *, wait_only=False):
     class JsApi:
         """暴露给前端的原生能力（前端检测 window.pywebview 存在即用）"""
 
+        def set_ui_locale(self, locale: str):
+            if isinstance(locale, str) and locale in MESSAGES:
+                window.set_title(MESSAGES[locale]['title'])
+
         def pick_directory(self):
             result = window.create_file_dialog(webview.FOLDER_DIALOG)
             return result[0] if result else None

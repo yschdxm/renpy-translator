@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
+import { tr, uiLocale } from '../i18n'
 import { computed, onActivated, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NCard, NCheckbox, NEmpty, NInput, NInputGroup, NModal, NSelect, NSpace, NTag, NText, useDialog, useMessage } from 'naive-ui'
@@ -89,6 +89,12 @@ async function attach() {
     }, refresh)
   } finally { uploading.value = false }
 }
+
+function formatLinks(names: string[]) {
+  if (!names.length) return tr('无')
+  return uiLocale.value.startsWith('zh') ? names.join('、')
+    : new Intl.ListFormat(uiLocale.value, { type: 'unit' }).format(names)
+}
 </script>
 <template>
   <page-shell>
@@ -130,7 +136,7 @@ async function attach() {
           <n-text>{{ bytes(r.size) }}</n-text>
           <n-text depth="3" class="rt-fs12">{{ r.created.replace('T',' ') }} · {{ r.verified ? tr('上次校验通过') : r.verified === false ? tr('校验失败') : tr('未校验') }}</n-text>
         </n-space>
-        <p class="backups-links rt-path-text">{{ tr('当前项目 ·') }} {{ r.current.join('、') || '无' }}　{{ tr('历史关联 ·') }} {{ r.history.join('、') || '无' }}</p>
+        <p class="backups-links rt-path-text">{{ tr('当前项目 ·') }} {{ formatLinks(r.current) }}　{{ tr('历史关联 ·') }} {{ formatLinks(r.history) }}</p>
         <n-text depth="3" class="rt-field-hint rt-path-text">{{ r.folder }}/{{ r.id }}.zip</n-text>
         <n-space wrap class="backups-actions">
           <n-button size="small" @click="runJob(()=>api.post('/api/backups/'+r.id+'/verify'),refresh)">{{ tr('校验') }}</n-button>

@@ -92,14 +92,20 @@ usePageScroll(() => load(true))
 
 function scheduleSummary(t: SchedTask): string {
   if (t.schedule_type === 'delay') {
+    if (uiLocale.value !== 'zh-Hans') {
+      const delay = new Intl.RelativeTimeFormat(uiLocale.value).format(Number(t.schedule.minutes), 'minute')
+      return `${delay} (${tr('仅一次')})`
+    }
     return `${t.schedule.minutes}${tr(' 分钟后（一次性）')}`
   }
   if (t.schedule_type === 'at') {
     const at = new Date(String(t.schedule.at))
     const hm = at.toLocaleTimeString(uiLocale.value, { hour: '2-digit', minute: '2-digit' })
-    return `${hm}${t.repeat_policy === 'daily' ? '（每天）' : '（一次性）'}`
+    const daily = t.repeat_policy === 'daily'
+    if (uiLocale.value === 'zh-Hans') return hm + (daily ? '（每天）' : '（一次性）')
+    return `${hm} (${daily ? tr('每天') : tr('仅一次')})`
   }
-  return `${t.repeat_policy === 'daily' ? '每天' : '今天'} ${t.schedule.start}–${t.schedule.end}`
+  return `${t.repeat_policy === 'daily' ? tr('每天') : tr('今天')} ${t.schedule.start}–${t.schedule.end}`
 }
 
 function fmtNext(iso?: string | null): string {
@@ -112,15 +118,32 @@ function fmtNext(iso?: string | null): string {
   })
   if (diff <= 0) return abs
   const m = Math.round(diff / 60000)
+  if (uiLocale.value !== 'zh-Hans') {
+    const relative = new Intl.RelativeTimeFormat(uiLocale.value)
+    if (m < 60) return relative.format(m, 'minute')
+    if (m < 1440) return abs
+    return `${relative.format(Math.floor(m / 1440), 'day')} (${abs})`
+  }
   if (m < 60) return `${m}${tr(' 分钟后')}`
   const hh = Math.floor(m / 60)
   if (hh < 24) return `${hh}${tr(' 小时 ')}${m % 60}${tr(' 分后')}`
   return `${Math.floor(hh / 24)}${tr(' 天后（')}${abs}）`
 }
-/** 「上次」列：后端 last_status 原文 → 用户可见中文 */
+/** 「上次」列：保留自定义内容和项目名，只转换已知的调度器状态 */
 function fmtLastStatus(raw?: string | null): string {
   const s = (raw || '').trim()
   if (!s) return '—'
+  if (uiLocale.value !== 'zh-Hans') {
+    if (s === '已触发' || s === '已发起执行') return tr('已触发')
+    if (s === '已触发（无事可做）') return tr('已触发') + ' · ' + tr('无需处理')
+    if (s === '没有需要翻译的条目') return tr('无需翻译')
+    if (s === '未能发起（详见任务中心/上次状态）') return tr('启动失败') + ' · ' + tr('任务中心')
+    if (s.startsWith('项目不存在: ')) return tr('项目不存在:') + ' ' + s.slice('项目不存在: '.length)
+    const failure = /^(?:启动失败|人名数据准备失败|失败原因)[：:]\s*(.*)$/.exec(s)
+    if (failure) return tr('启动失败') + ' · ' + tr(failure[1])
+    if (s === '无法读取目标项目提示词配置') return tr('启动失败') + ' · ' + tr('提示词设置')
+    return tr(s)
+  }
   if (s.includes('失败') || s.includes('错误')) {
     return `${tr('失败：')}${s.length > 60 ? `${s.slice(0, 60)}…` : s}`
   }
@@ -254,7 +277,7 @@ async function runNow(t: SchedTask) {
     const data = await jobsStore.prepare(() => api.post<{ job_id: string | null; message: string }>(
       `/api/scheduled/${t.id}/run-now`))
     if (data.job_id) jobsStore.track(data.job_id)
-    message.info(data.message)
+    message.info(uiLocale.value === 'zh-Hans' ? data.message : fmtLastStatus(data.message))
     await load()
   } catch (e) {
     toastError(message, e)

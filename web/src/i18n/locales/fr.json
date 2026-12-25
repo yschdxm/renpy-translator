@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Échec de la finalisation de la tâche :",
   "无变更": "Aucune modification",
   "已选 {count} 人（跨页）": "Personnages sélectionnés (toutes pages) : {count}",
-  "已选 {count} 条（跨页）": "Entrées sélectionnées (toutes pages) : {count}"
+  "已选 {count} 条（跨页）": "Entrées sélectionnées (toutes pages) : {count}",
+  "已触发": "Déclenchée",
+  "每天": "Tous les jours",
+  "启动失败": "Échec du démarrage"
 }

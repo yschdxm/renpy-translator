@@ -8,6 +8,7 @@
  *
  * 用法（需先启动服务并打开一个有列表数据的项目）：
  *   node scripts/layout-check.mjs [baseUrl] [--channel=msedge|chrome|]
+ *   node scripts/layout-check.mjs [baseUrl] --fixture --names-only
  *   npm run check:layout -- http://127.0.0.1:7900
  *
  * 浏览器：默认走本机已装的 Edge（channel=msedge，免下载浏览器）；传
@@ -418,8 +419,105 @@ async function checkPrompts(page, theme) {
   await reset
 }
 
+async function checkNamesGeometry(page, english, wide) {
+  const variable = 'main_character_id'
+  await page.route('**/api/current/names', async route => {
+    const response = await route.fetch()
+    const data = await response.json()
+    data.rows.find(row => row.variable === 'a1').variable = variable
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto(base + '/names', { waitUntil: 'domcontentloaded' })
+  await page.locator(`html[lang="${english ? 'en' : 'zh-Hans'}"]`).waitFor()
+  const row = page.locator('tbody tr').filter({ hasText: variable })
+  await row.waitFor()
+  await page.evaluate(() => document.fonts.ready)
+  const issues = await row.evaluate((row, { english, wide, variable }) => {
+    const issues = []
+    const rect = el => el.getBoundingClientRect()
+    const center = el => (rect(el).top + rect(el).bottom) / 2
+    const textRects = el => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return Array.from(range.getClientRects())
+    }
+    const lines = el => new Set(textRects(el).map(r => r.top)).size
+    const check = (condition, message) => { if (!condition) issues.push(message) }
+    const head = document.querySelector('.page-shell__head')
+    const body = document.querySelector('.page-shell__body')
+    const toolbar = head.querySelector('.page-toolbar')
+    const buttons = Array.from(toolbar.querySelectorAll('button:not([inert] button)'))
+    check(head.scrollWidth <= head.clientWidth + 1, '页头横向溢出')
+    check(body.scrollWidth <= body.clientWidth + 1, '横向滚动超出表格区域')
+    if (wide) {
+      const primary = buttons.find(button => button.textContent.includes('Translate and analyze all'))
+      const refresh = buttons.find(button => button.getAttribute('aria-label') === 'Refresh')
+      check(primary && refresh && Math.abs(center(primary) - center(refresh)) <= 1, '刷新与主操作不同行')
+      check(primary && Math.abs(center(toolbar.querySelector('h2')) - center(primary)) <= 2, '标题与主操作未居中对齐')
+      const placeholder = head.querySelector('.list-search .n-input__placeholder')
+      check(placeholder.scrollWidth <= placeholder.clientWidth + 1, '搜索提示截断')
+      const linesHeader = body.querySelector('th[data-col-key="lines"]')
+      check(linesHeader && lines(linesHeader.querySelector('.n-data-table-th__title')) <= 2, '台词数表头超过两行')
+      const variableCell = Array.from(row.cells).find(td => td.textContent.trim() === variable)
+      check(variableCell && textRects(variableCell).every(r => r.right <= rect(variableCell).right)
+        && !Array.from(variableCell.querySelectorAll('.n-ellipsis')).some(el => el.scrollWidth > el.clientWidth + 1), '变量名截断')
+      const status = Array.from(row.querySelectorAll('.n-tag__content')).find(el => el.textContent === 'Not analyzed')
+      check(status && status.scrollWidth <= status.clientWidth + 1 && rect(status).right <= rect(status.closest('td')).right, '分析状态截断')
+      const action = row.querySelector('button:first-child .n-button__content')
+      check(action && lines(action) === 1, '行内翻译按钮换行')
+      const table = body.querySelector('.n-data-table')
+      check(rect(row).right <= rect(table).right + 1,
+        `宽屏需要横向滚动才能查看整行（${rect(row).width} / ${rect(table).width}px）`)
+    }
+    const editPrompt = english ? '(Click to enter a translated name)' : '（点击输入译名）'
+    check(row.textContent.includes(editPrompt), '空译名编辑提示未本地化')
+    return issues
+  }, { english, wide, variable })
+  if (issues.length) throw new Error(issues.join('；'))
+  await checkTranslationSelection(page, '/names', false)
+
+  await page.locator('thead .n-checkbox').first().click()
+  await page.getByTitle(english ? 'Select all filtered results / Clear selection' : '全选筛选结果 / 清除').hover()
+  await page.getByText(english ? 'Select all results' : '全选筛选结果', { exact: true }).click()
+  await page.locator('.selection-count').getByText(english
+    ? 'Characters selected (all pages): 65' : '已选 65 人（跨页）', { exact: true }).waitFor()
+  if (await page.locator('.page-shell__head').evaluate(el => el.scrollWidth > el.clientWidth + 1)) {
+    throw new Error('全选后页头横向溢出')
+  }
+  await page.keyboard.press('Escape')
+  await page.locator('.selection-count strong').waitFor({ state: 'detached' })
+  await page.locator('thead .n-checkbox--checked, tbody .n-checkbox--checked').first().waitFor({ state: 'detached' })
+}
+
+const namesOnly = args.includes('--names-only')
+if (namesOnly && !args.includes('--fixture')) throw new Error('--names-only 需要 --fixture 合成项目')
 const browser = await chromium.launch(channel ? { channel } : {})
 let failed = 0
+if (args.includes('--fixture')) {
+  for (const [locale, width, colorScheme] of [
+    ['en-US', 1428, 'light'], ['en-US', 1100, 'dark'], ['zh-CN', 1100, 'light'],
+  ]) {
+    const ctx = await browser.newContext({ locale, viewport: { width, height: 862 }, colorScheme })
+    const label = `/names ${locale} @ ${width} ${colorScheme}`
+    try {
+      await ctx.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
+        ? route.continue() : route.abort())
+      const page = await ctx.newPage()
+      page.setDefaultTimeout(9000)
+      await checkNamesGeometry(page, locale === 'en-US', width === 1428)
+      console.log('✓', label)
+    } catch (e) {
+      failed++
+      console.log('✗', label, e.message.split('\n').slice(0, 5).join(' '))
+    } finally {
+      await ctx.close()
+    }
+  }
+}
+if (namesOnly) {
+  await browser.close()
+  process.exit(failed ? 1 : 0)
+}
 let checked = 0
 let skipped = 0
 const themes = ['light', 'dark']
@@ -589,6 +687,27 @@ if (args.includes('--fixture')) {
       await checkTranslationSelection(page, path, false)
     }
     console.log('✓ 英文窄屏四页勾选与取消布局')
+    for (const path of ['/fonts', '/font-config', '/export']) {
+      await page.goto(base + path, { waitUntil: 'domcontentloaded' })
+      await page.locator('html[lang="en"]').waitFor()
+      const previews = page.locator(path === '/export'
+        ? '[data-testid="export-font-check"] .font-previews' : '.font-previews').first()
+      await previews.waitFor()
+      await previews.scrollIntoViewIfNeeded()
+      const expected = path === '/fonts' ? 'en' : 'zh-Hans,en'
+      const actual = await previews.locator('.font-preview').evaluateAll(nodes => nodes.map(n => n.lang).join(','))
+      if (actual !== expected) throw new Error(path + ' 字体样文语言不符 ' + actual)
+      if (path === '/export') {
+        await page.waitForFunction(() => {
+          const imgs = [...document.querySelectorAll('[data-testid="export-font-check"] .font-preview img')]
+          return imgs.length === 2 && imgs.every(i => i.complete && i.naturalWidth > 0)
+            && imgs.map(i => new URL(i.src).searchParams.get('text')).join('|') === '天地玄黄 宇宙洪荒|Hello world'
+        }, null, { timeout: 9000 })
+      } else {
+        await previews.locator('[lang="en"] .font-preview__sample').filter({ hasText: /^Hello world$/ }).waitFor()
+      }
+    }
+    console.log('✓ 软件与项目字体样文、导出预警图片实际加载')
     await page.goto(base + '/preferences', { waitUntil: 'domcontentloaded' })
     await page.locator('html[lang="en"][dir="ltr"]').waitFor()
     await page.locator('.preferences').getByText('App Language', { exact: false }).first().waitFor()

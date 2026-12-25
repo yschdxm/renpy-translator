@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Dokončení úlohy se nezdařilo:",
   "无变更": "Beze změn",
   "已选 {count} 人（跨页）": "Vybrané postavy (všechny stránky): {count}",
-  "已选 {count} 条（跨页）": "Vybrané položky (všechny stránky): {count}"
+  "已选 {count} 条（跨页）": "Vybrané položky (všechny stránky): {count}",
+  "已触发": "Spuštěno",
+  "每天": "Denně",
+  "启动失败": "Spuštění se nezdařilo"
 }

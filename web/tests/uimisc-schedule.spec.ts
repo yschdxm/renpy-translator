@@ -1,3 +1,4 @@
+import { applyPreferences } from '../src/i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { NConfigProvider, NModal, NSelect, zhCN } from 'naive-ui'
@@ -103,8 +104,15 @@ describe('SchedulePage', () => {
       expect(text).toContain('今天 01:00–05:00')
       expect(text).toContain('3 天后')
       expect(text).toContain('每天 22:00–23:00')
+      await applyPreferences({ ui_locale: 'en' })
+      await flushPromises()
+      expect(wrapper.text()).toContain('Triggered')
+      expect(wrapper.text()).toContain('Today 01:00–05:00')
+      expect(wrapper.text()).not.toContain('已触发')
+      expect(wrapper.text()).not.toContain('（每天）')
     } finally {
       wrapper.unmount()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
     }
   })
 

@@ -4,6 +4,7 @@
  *  图页监听 useThemeStore().resolved 后重绘（setOption 重建），模板里的图例
  *  直接跟着响应式刷新。色值只来自 theme/tokens.ts，不在这里另造一套。
  */
+import { tr } from '../i18n'
 import { reactive, watch } from 'vue'
 import { dark, type Palette } from '../theme/tokens'
 import { useThemeStore } from '../theme/theme'
@@ -64,7 +65,7 @@ export const GT: GraphTokens = reactive(graphTokens(dark)) as GraphTokens
 
 export const CATEGORY_META = reactive<Record<string, { color: string; label: string }>>(
   Object.fromEntries(Object.entries(CATEGORY_LABELS).map(([k, label]) =>
-    [k, { color: CATEGORY_COLORS.dark[k as keyof typeof CATEGORY_COLORS.dark], label }])))
+    [k, { color: CATEGORY_COLORS.dark[k as keyof typeof CATEGORY_COLORS.dark], get label() { return tr(label) } }])))
 
 export const FACTION_PALETTE = reactive<string[]>([...FACTION_COLORS.dark])
 

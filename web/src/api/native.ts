@@ -1,6 +1,7 @@
 /** pywebview 原生能力（GUI 模式可用；浏览器模式下全部退回 null/no-op） */
 
 interface PywebviewApi {
+  set_ui_locale?(locale: string): Promise<void>
   pick_directory(): Promise<string | null>
   pick_zip(): Promise<string | null>
   open_folder(path: string): Promise<void>

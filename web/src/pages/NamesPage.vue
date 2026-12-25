@@ -152,6 +152,7 @@ async function load() {
 
 // ---- 筛选（客户端：数据量小） ----
 const searchText = ref('')
+const searchPlaceholder = computed(() => tr('搜索人名/变量名/译名'))
 const statusFilter = ref('')
 
 const filteredRows = computed(() => {
@@ -701,9 +702,9 @@ watch(pageSize, () => { page.value = 1 })
 const columns: DataTableColumns<NameRow> = [
   selectionColumn,
   { title: '#', key: 'index', width: 42, render: (_, i) => i + 1 },
-  { get title() { return tr('变量名') }, key: 'variable', width: 90, ellipsis: { tooltip: true } },
+  { get title() { return tr('变量名') }, key: 'variable', width: 125 },
   {
-    get title() { return tr('原文人名') }, key: 'original', width: 172,
+    get title() { return tr('原文人名') }, key: 'original', width: 140,
     sorter: (a, b) => a.original.localeCompare(b.original),
     render: (r) => {
       const children: Array<string | ReturnType<typeof h>> = [r.original]
@@ -775,7 +776,7 @@ const columns: DataTableColumns<NameRow> = [
         class: r.translated ? undefined : 'rt-t3',
         style: 'cursor: text; display: block; min-height: 20px',
         onClick: () => { if (!hasActiveTextSelection()) startEdit(r) },
-      }, r.translated || '（点击输入译名）')
+      }, r.translated || tr('（点击输入译名）'))
     },
   },
   {
@@ -785,13 +786,13 @@ const columns: DataTableColumns<NameRow> = [
       'onUpdate:value': (v: boolean) => setKeep(v, false, [r.id]),
     }) : null,
   },
-  { get title() { return tr('实际使用') }, key: 'effective', width: 106, ellipsis: { tooltip: true },
+  { get title() { return tr('实际使用') }, key: 'effective', width: 98,
     render: r => r.keep_original ? r.original : r.translated || r.original },
-  { get title() { return tr('台词数') }, key: 'lines', width: 70, sorter: (a, b) => a.lines - b.lines },
+  { get title() { return tr('台词数') }, key: 'lines', width: 114, sorter: (a, b) => a.lines - b.lines },
   {
     get title() { return tr('翻译') }, key: 'name_status', width: 74,
     render: (r) => h(NTag, {
-      size: 'small',
+      size: 'small', class: 'name-status',
       type: processing.value.has(rowKey(r)) ? 'warning' : r.name_done ? 'success' : 'default',
     }, () => {
       // 无显示名角色（泛指形参/玩家命名主角）没有可翻译的名字，不算待翻译
@@ -803,7 +804,7 @@ const columns: DataTableColumns<NameRow> = [
   {
     get title() { return tr('分析') }, key: 'analysis_status', width: 74,
     render: (r) => h(NTag, {
-      size: 'small',
+      size: 'small', class: 'name-status',
       type: processing.value.has(rowKey(r)) ? 'warning' : r.analyzed ? 'success' : 'default',
     }, () => processing.value.has(rowKey(r)) ? tr('处理中') : r.analyzed ? tr('已完成') : tr('未分析')),
   },
@@ -815,11 +816,8 @@ const columns: DataTableColumns<NameRow> = [
         size: 'tiny', type: 'primary', quaternary: true,
         disabled: batchBusy.value || (!r.original && !r.variable) || !session.hasTranslator,
         loading: processing.value.has(rowKey(r)),
-        style: 'height: auto; min-height: 22px',
         onClick: () => runOne(r, 'both'),
-      }, () => h('span', {
-        style: 'max-inline-size: 94px; white-space: normal; line-height: 1.25; overflow-wrap: anywhere',
-      }, tr('翻译+分析'))),
+      }, () => tr('翻译+分析')),
       // 其余操作收进「⋯」（频率低，且多数字对模型门禁敏感）
       h(NDropdown, { options: rowMenu(r), onSelect: (k: string) => onRowMenu(k, r) }, () =>
         h(NButton, {
@@ -855,7 +853,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
 <template>
   <page-shell>
     <template #head>
-      <page-toolbar>
+      <page-toolbar class="names-toolbar">
         <template #title>
           <page-header :title="tr('人名与角色')" help-section="4,8" />
         </template>
@@ -926,7 +924,9 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
         </template>
       </page-toolbar>
       <div class="page-filters">
-        <list-search v-model:value="searchText" :placeholder="tr('搜索人名/变量名/译名')" />
+        <div class="names-search" :data-placeholder="searchPlaceholder" :title="searchPlaceholder">
+          <list-search v-model:value="searchText" :placeholder="searchPlaceholder" />
+        </div>
         <n-select
           v-model:value="statusFilter" size="small" style="width: 130px"
           :options="[
@@ -948,7 +948,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       :text="tr('先翻译主要角色即可开始对话翻译，不必等全部角色完成——人名将用于之后的所有翻译。')"
     />
 
-    <n-data-table
+    <n-data-table class="names-table"
       :columns="columns" :data="pagedRows" :loading="loading"
       :row-key="(r: NameRow) => r.id" size="small" :scroll-x="1046"
     >
@@ -1008,18 +1008,17 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
 </template>
 
 <style scoped>
+.names-toolbar { align-items: center; }
 .primary-label { display: grid; }
 .primary-label span, .primary-label::before, .primary-label::after { grid-area: 1 / 1; }
 .primary-label::before { content: attr(data-default); visibility: hidden; }
 .primary-label::after { content: attr(data-selected); visibility: hidden; }
 .toolbar-actions-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
   gap: var(--rt-space-2);
-  min-inline-size: 0;
-  max-inline-size: 100%;
+  inline-size: 100%;
 }
 .batch-primary {
   display: flex;
@@ -1038,4 +1037,21 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.names-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: min(280px, 100%);
+}
+.names-search::before, .names-search .list-search { grid-area: 1 / 1; }
+.names-search::before {
+  /* 输入框按本地化提示取宽，预留清除图标和输入框内边距。 */
+  content: attr(data-placeholder);
+  visibility: hidden;
+  white-space: nowrap;
+  padding-inline: 12px 34px;
+}
+.names-search .list-search { inline-size: 100%; }
+.names-table :deep(.n-data-table-td) { overflow-wrap: anywhere; }
+.names-table :deep(.name-status .n-tag__content),
+.names-table :deep(.n-button__content) { white-space: nowrap; }
 </style>

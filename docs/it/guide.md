@@ -420,16 +420,16 @@ Dopo aver cambiato ambito, riconnetti il client per aggiornare l’elenco degli 
 
 L’applicazione non include font preinstallati. Aggiungi font che supportino i caratteri della lingua di destinazione e siano legalmente distribuibili.
 
-- L’elenco mostra tutti i font disponibili nell’app: nome, formato, dimensione e posizione, con un’anteprima su testo campione fisso sotto ogni voce.
+- L’elenco mostra tutti i font disponibili nell’app: nome, formato, dimensione e posizione. L’anteprima di ogni font di sistema usa testo di esempio nella lingua attuale dell’interfaccia dell’app.
 - **Aggiungi font**: seleziona file `.ttf`, `.otf` o `.ttc` dal computer (anche più file alla volta). I font vengono copiati nella cartella `fonts` dentro la cartella dati.
 - **Elimina**: puoi eliminare i font presenti nella cartella dati. Se un font è usato come sostituto da qualche progetto, vengono prima elencati i progetti interessati per la conferma. I font nella cartella del programma non possono essere eliminati.
-- I font `.ttc` non possono essere visualizzati in anteprima dal browser, ma funzionano regolarmente come sostituti durante l’esportazione.
+- Per i font che il browser non può mostrare direttamente, inclusi `.ttc`, viene tentata un’anteprima come immagine del motore. Non è garantita la visualizzazione di tutti i glifi. Questi font possono comunque essere usati per la sostituzione durante l’esportazione.
 
 Per esportare il gioco occorre almeno un font nell’applicazione; se non ce ne sono, l’esportazione si interrompe con un avviso.
 
 ## 18. Configurazione font
 
-Controlla prima gli esempi nella lingua di destinazione e gli avvisi sui glifi mancanti. L’anteprima verifica solo un campione di caratteri; dopo l’esportazione controlla nel gioco a capo automatico, impaginazione da destra a sinistra, legature, troncamenti nei menu e ritorno alla lingua originale.
+La configurazione dei font del progetto e le anteprime di esportazione con un file di font mostrano insieme la lingua di destinazione e quella dell’interfaccia, una sola volta se coincidono. Il confronto fisso in inglese è stato rimosso. L’anteprima mostra solo un campione di caratteri. Controlla prima gli esempi e gli avvisi sui glifi mancanti; dopo l’esportazione controlla nel gioco a capo automatico, impaginazione da destra a sinistra, legature, troncamenti nei menu e ritorno alla lingua originale.
 
 Qui scegli con quale font sostituire ogni font del gioco durante l’esportazione. La configurazione viene salvata nel progetto e diventa effettiva dopo una nuova esportazione.
 
@@ -441,7 +441,7 @@ Qui scegli con quale font sostituire ogni font del gioco durante l’esportazion
 - **Font specifico**: sostituisce con un altro font presente nell’applicazione.
 - Anche se lo script del gioco richiama il font con maiuscole/minuscole diverse o con una barra iniziale rispetto al nome del file, l’esportazione lo sostituisce correttamente.
 
-Quando manca un file di font visualizzabile o il formato non è supportato dall’anteprima del browser, la pagina lo segnala esplicitamente senza compromettere la sostituzione.
+Quando manca un file di font per l’anteprima, la pagina lo segnala esplicitamente. Per i font che il browser non può interpretare direttamente, inclusi `.ttc`, viene tentata un’anteprima come immagine del motore, senza garanzia per tutti i glifi. La sostituzione dei font non viene compromessa.
 
 ## 19. Statistiche di utilizzo
 

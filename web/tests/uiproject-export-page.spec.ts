@@ -4,8 +4,10 @@ import { h } from 'vue'
 import { NCheckbox, NConfigProvider, NRadioGroup } from 'naive-ui'
 import { flushPromises, mount } from '@vue/test-utils'
 import ExportPage from '../src/pages/ExportPage.vue'
-import * as fonts from '../src/composables/useFontFace'
+import FontPreview from '../src/components/FontPreview.vue'
 import { api, toastError } from '../src/api/client'
+import { applyPreferences } from '../src/i18n'
+import { fontSampleFor } from '../src/composables/useFontFace'
 import { useJobsStore } from '../src/stores/jobs'
 import { useSessionStore } from '../src/stores/session'
 
@@ -55,7 +57,7 @@ const fullInfo = {
 
 beforeEach(() => {
   setActivePinia(createPinia())
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   const session = useSessionStore()
   session.currentProject = 'demo game'
 })
@@ -138,19 +140,27 @@ describe('ExportPage 导出游戏页', () => {
     wrapper.unmount()
   })
 
-  it('刷新泰语字体时从示例切换到实际预览，确认覆盖后仍保留排版提醒', async () => {
+  it('刷新泰语字体时从不可用状态切换到实际预览，确认覆盖后仍保留排版提醒', async () => {
     const target = { locale: 'th', name: '泰语', native: 'ไทย' }
-    const src = '/api/fonts/thai.ttf/file'
+    const src = '/api/current/export/font/file?name=thai.ttf'
+    const fallback = '/api/current/export/font/preview?name=thai.ttf&revision=fixture'
     const info = { ...fullInfo, target }
-    const preview = { name: 'thai.ttf', src }
+    const preview = { name: 'thai.ttf', src, fallback_src: fallback }
     vi.mocked(api.get)
       .mockResolvedValueOnce({ ...info, font_preview: { src: null } })
-      .mockResolvedValueOnce({ ...info, font_preview: { ...preview, coverage: 'unknown' } })
+      .mockResolvedValueOnce({ ...info, font_preview: { ...preview, src: null, coverage: 'unknown' } })
       .mockResolvedValueOnce({ ...info, font_preview: { ...preview, coverage: 'unverified' } })
       .mockResolvedValueOnce({ ...info, font_preview: { ...preview, coverage: 'covered' } })
+      .mockRejectedValueOnce(new Error('font info unavailable'))
 
-    const load = vi.spyOn(fonts, 'loadFontFace').mockResolvedValue('fixture-thai')
-    const check = vi.spyOn(fonts, 'checkGlyphCoverage').mockReturnValue('covered')
+    const imageLoaded = vi.fn()
+    vi.stubGlobal('Image', class {
+      onload: (() => void) | null = null
+      set src(url: string) {
+        imageLoaded(url)
+        queueMicrotask(() => this.onload?.())
+      }
+    })
     const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
     const refresh = async () => {
       await wrapper.get('button[title="刷新"]').trigger('click')
@@ -159,19 +169,36 @@ describe('ExportPage 导出游戏页', () => {
     const unverified = '[data-testid="export-font-unverified"]'
     try {
       await flushPromises()
-      expect(wrapper.get('[data-testid="export-font-sample"]').text()).toContain('สวัสดีชาวโลก')
+      expect(wrapper.find('.font-preview__sample').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="export-font-check"]').text()).not.toContain('สวัสดีชาวโลก')
       expect(wrapper.get(unverified).text()).toContain('尚未确认当前字体对泰语')
-      expect(load).not.toHaveBeenCalled()
+      expect(imageLoaded).not.toHaveBeenCalled()
 
       await refresh()
-      expect(load).toHaveBeenCalledWith(src)
-      expect(wrapper.find('[data-testid="export-font-sample"]').exists()).toBe(false)
-      expect(wrapper.get('.font-preview__sample').text()).toContain('สวัสดีชาวโลก')
-      expect(wrapper.get('.font-preview__sample').attributes('dir')).toBe('ltr')
+      expect(wrapper.getComponent(FontPreview).props()).toMatchObject({
+        target, src: null, fallbackSrc: fallback, available: false,
+      })
+      expect(wrapper.find('.font-preview__sample').exists()).toBe(false)
+      const images = wrapper.findAll('img.font-preview__image').map(
+        img => new URL(img.attributes('src')!, 'http://localhost'),
+      )
+      expect(images.map(url => url.searchParams.get('text'))).toEqual([
+        fontSampleFor(target).text, fontSampleFor({ locale: 'zh-Hans' }).text,
+      ])
+      expect(images.every(url => url.searchParams.get('revision') === 'fixture')).toBe(true)
       expect(wrapper.get('[data-testid="export-font-check"]').text()).toContain('thai.ttf')
       expect(wrapper.find(unverified).exists()).toBe(true)
 
+      await applyPreferences({ ui_locale: 'en' })
+      await flushPromises()
+      expect(wrapper.get('[data-testid="export-font-check"]').text()).toContain('Thai（th')
+      expect(wrapper.get(unverified).text()).toContain('Thai')
+      expect(wrapper.get(unverified).text()).not.toContain('ไทย')
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+      await flushPromises()
+
       await refresh()
+      expect(wrapper.getComponent(FontPreview).props('src')).toBe(src)
       expect(wrapper.get(unverified).text()).toContain('请勿假定字体可用')
       expect(wrapper.find('[data-testid="export-font-missing"]').exists()).toBe(false)
 
@@ -179,12 +206,38 @@ describe('ExportPage 导出游戏页', () => {
       expect(wrapper.find(unverified).exists()).toBe(false)
       expect(wrapper.get('[data-testid="export-script-warning"]').text()).toContain('泰语含声调')
       expect(wrapper.find('[data-testid="export-rtl-warning"]').exists()).toBe(false)
+      await refresh()
+      expect(wrapper.findComponent(FontPreview).exists()).toBe(false)
+      expect(wrapper.get(unverified).exists()).toBe(true)
       expect(api.post).not.toHaveBeenCalled()
     } finally {
       wrapper.unmount()
-      load.mockRestore()
-      check.mockRestore()
+      vi.unstubAllGlobals()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
     }
+  })
+
+  it('旧项目的慢响应和旧刷新失败均无法覆盖当前项目的字体', async () => {
+    const initial = { ...fullInfo, target: { locale: 'ja', name: '日语', native: '日本語' } }
+    const current = { ...fullInfo, target: { locale: 'ar', name: '阿拉伯语', native: 'العربية' } }
+    let finishOld!: (value: typeof initial) => void
+    let failRefresh!: (reason: Error) => void
+    vi.mocked(api.get)
+      .mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve }))
+      .mockImplementationOnce(() => new Promise((_, reject) => { failRefresh = reject }))
+      .mockResolvedValueOnce(current)
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
+    await wrapper.get('button[title="刷新"]').trigger('click')
+    useSessionStore().currentProject = 'other'
+    await flushPromises()
+
+    finishOld(initial)
+    failRefresh(new Error('obsolete request'))
+    await flushPromises()
+    expect(wrapper.get('[data-testid="export-font-check"]').text()).toContain('阿拉伯语')
+    expect(wrapper.find('[data-testid="export-rtl-warning"]').exists()).toBe(true)
+    expect(toastError).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   it('刷新为空项目后清除旧统计，四条进度归零且不提示未翻译', async () => {

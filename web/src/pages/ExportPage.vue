@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
+import { tr, uiLocale } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 导出游戏页：统计 + 一键导出（任务进度走全局对话框） */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NAlert, NButton, NCard, NCheckbox, NRadioButton, NRadioGroup, NSpace, NText, useMessage } from 'naive-ui'
 import { FolderOpenOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError } from '../api/client'
@@ -21,7 +21,7 @@ import { useJobsStore } from '../stores/jobs'
 import { useSessionStore } from '../stores/session'
 import { usePageScroll } from '../composables/usePageScroll'
 import {
-  defaultModeLabel, disabledReasons, isModeEnabled, modeHint, resolveMode, targetLabel,
+  defaultModeLabel, disabledReasons, isModeEnabled, modeHint, resolveMode,
   type LanguageSwitchMode, type TranslationTarget,
 } from '../lib/languageSwitch'
 
@@ -39,7 +39,6 @@ interface MarkupIssue {
 interface ExportFontPreview {
   name?: string
   src?: string | null
-  available?: boolean
   fallback_src?: string | null
   coverage?: 'covered' | 'missing' | 'unverified' | 'unknown'
   missing_chars?: string[]
@@ -76,15 +75,21 @@ const withShell = ref(true)
 const languageSwitch = ref<LanguageSwitchMode>('default')
 
 const defaultSwitchLabel = computed(() => defaultModeLabel(info.value ?? undefined))
-const fontSample = computed(() => fontSampleFor(info.value?.target))
-const missingFontChars = computed(() => info.value?.font_preview?.missing_chars || [])
-const hasFontCoverageGap = computed(() =>
-  info.value?.font_preview?.coverage === 'missing' || missingFontChars.value.length > 0)
-const hasUnverifiedFont = computed(() => {
-  const fp = info.value?.font_preview
-  if (!fp || !fp.src) return true
-  return fp.coverage === 'unknown' || fp.coverage === 'unverified'
+const targetLabel = computed(() => {
+  const target = info.value?.target
+  if (!target) return ''
+  const localized = target.locale
+    ? new Intl.DisplayNames([uiLocale.value], { type: 'language', fallback: 'none' }).of(target.locale)
+    : undefined
+  return localized || tr(target.name) || target.native || target.locale
 })
+const fontSample = computed(() => fontSampleFor(info.value?.target))
+const fontPreview = computed(() => info.value?.font_preview)
+const missingFontChars = computed(() => fontPreview.value?.missing_chars || [])
+const hasFontCoverageGap = computed(() =>
+  fontPreview.value?.coverage === 'missing' || missingFontChars.value.length > 0)
+const hasUnverifiedFont = computed(() =>
+  !fontPreview.value?.fallback_src || fontPreview.value.coverage !== 'covered')
 
 const languageHint = computed(() =>
   info.value ? modeHint(languageSwitch.value, info.value) : '')
@@ -95,12 +100,22 @@ const languageReasons = computed(() =>
 const untranslated = computed(() =>
   info.value ? info.value.total - info.value.translated : 0)
 
+let infoRequest: AbortController | undefined
+
 async function load() {
+  infoRequest?.abort()
+  const request = new AbortController()
+  infoRequest = request
+  const project = session.currentProject
   try {
-    info.value = await api.get<ExportInfo>('/api/current/export/info')
+    const result = await api.get<ExportInfo>('/api/current/export/info', request.signal)
+    if (request.signal.aborted || project !== session.currentProject) return
+    info.value = result
     // 当前选择在这个游戏里不可用（切换项目、刷新后）：退到可用项
     languageSwitch.value = resolveMode(languageSwitch.value, info.value)
   } catch (e) {
+    if (request.signal.aborted || project !== session.currentProject) return
+    if (info.value) info.value = { ...info.value, font_preview: null }
     toastError(message, e)
   }
 }
@@ -125,6 +140,12 @@ async function revealExports() {
 }
 
 onMounted(load)
+watch(() => session.currentProject, (project) => {
+  infoRequest?.abort()
+  info.value = null
+  if (project) void load()
+}, { flush: 'post' })
+onBeforeUnmount(() => infoRequest?.abort())
 usePageScroll(load)
 </script>
 
@@ -158,7 +179,7 @@ usePageScroll(load)
     </template>
     <n-text depth="3" class="rt-fs12">
       {{ tr('导出为') }} {{ session.currentProject }}{{ tr('-translated.zip（与项目包同目录），解压即可运行') }}
-      <template v-if="info?.target"> {{ tr('· 目标语言：') }}{{ targetLabel(info.target) }}（{{ info.target.locale }}）</template>
+      <template v-if="info?.target"> {{ tr('· 目标语言：') }}{{ targetLabel }}（{{ info.target.locale }}）</template>
     </n-text>
 
     <div v-if="info" class="lang-switch">
@@ -225,20 +246,17 @@ usePageScroll(load)
       </n-space>
     </n-card>
 
-    <n-card v-if="info && info.target" size="small" style="margin: 0 0 16px" :title="tr('目标字体与排版检查')" data-testid="export-font-check">
+    <n-card v-if="info?.target?.locale" size="small" style="margin: 0 0 16px" :title="tr('目标字体与排版检查')" data-testid="export-font-check">
       <n-space vertical :size="8">
         <n-text depth="3" class="rt-fs12">
-          {{ tr('目标：') }}{{ targetLabel(info.target) }}（{{ info.target.locale }}{{ tr('）· 方向：') }}{{ fontSample.rtl ? tr('右向（RTL）') : tr('左向（LTR）') }}
-          <template v-if="info.font_preview?.name"> {{ tr('· 字体：') }}{{ info.font_preview.name }}</template>
+          {{ tr('目标：') }}{{ targetLabel }}（{{ info.target.locale }}{{ tr('）· 方向：') }}{{ fontSample.rtl ? tr('右向（RTL）') : tr('左向（LTR）') }}
+          <template v-if="fontPreview?.name"> {{ tr('· 字体：') }}{{ fontPreview.name }}</template>
         </n-text>
-        <div v-if="!info.font_preview?.src" class="rt-fs13" :dir="fontSample.dir" data-testid="export-font-sample">
-          {{ tr('示例：') }}{{ fontSample.sample }}
-        </div>
         <font-preview
-          v-else
-          :src="info.font_preview.src"
-          :available="info.font_preview.available ?? true"
-          :fallback-src="info.font_preview.fallback_src ?? null"
+          v-if="fontPreview?.fallback_src"
+          :src="fontPreview.src"
+          :available="false"
+          :fallback-src="fontPreview.fallback_src"
           :target="info.target"
         />
         <n-alert v-if="fontSample.rtl" type="warning" size="small" data-testid="export-rtl-warning">
@@ -248,10 +266,10 @@ usePageScroll(load)
           {{ fontSample.riskNote }}
         </n-alert>
         <n-alert v-if="hasFontCoverageGap" type="warning" size="small" data-testid="export-font-missing">
-          {{ tr('检测到当前字体可能缺少') }}{{ fontSample.label }}{{ tr('字形') }}<template v-if="missingFontChars.length">{{ tr('（示例：') }}{{ missingFontChars.slice(0, 12).join(' ') }}）</template>{{ tr('，未覆盖前请勿视为可用字体。软件不会自动下载或引入字体。') }}
+          {{ tr('检测到当前字体可能缺少') }}{{ targetLabel }}{{ tr('字形') }}<template v-if="missingFontChars.length">{{ tr('（示例：') }}{{ missingFontChars.slice(0, 12).join(' ') }}）</template>{{ tr('，未覆盖前请勿视为可用字体。软件不会自动下载或引入字体。') }}
         </n-alert>
         <n-alert v-else-if="hasUnverifiedFont" type="info" size="small" data-testid="export-font-unverified">
-          {{ tr('尚未确认当前字体对') }}{{ fontSample.label }}{{ tr('的字形覆盖，请勿假定字体可用。可前往「字体配置」核对或手动添加本地字体；软件不会自动下载或引入字体。') }}
+          {{ tr('尚未确认当前字体对') }}{{ targetLabel }}{{ tr('的字形覆盖，请勿假定字体可用。可前往「字体配置」核对或手动添加本地字体；软件不会自动下载或引入字体。') }}
         </n-alert>
       </n-space>
     </n-card>

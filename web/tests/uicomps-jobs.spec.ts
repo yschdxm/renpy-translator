@@ -110,6 +110,43 @@ afterEach(() => {
 })
 
 describe('JobsDrawer', () => {
+  it('updates saved and running job titles when the UI language changes', async () => {
+    const jobsStore = useJobsStore()
+    apiMocks.get.mockResolvedValue([
+      makeJob({ id: 'saved', kind: 'texts.translate-all.ui', label: '全部翻译（字符串，921 条）', status: 'succeeded' }),
+      makeJob({ id: 'names', kind: 'names.translate-all.both', label: '全部翻译+分析（人名）', status: 'succeeded' }),
+      makeJob({ id: 'custom', label: '取消', status: 'succeeded' }),
+    ])
+    jobsStore.track('running', makeJob({ id: 'running', label: '全部翻译（对话，117455 条）' }), false)
+    const Host = defineComponent({
+      data: () => ({ open: false }),
+      template: '<NMessageProvider><JobsDrawer :show="open" /></NMessageProvider>',
+      components: { NMessageProvider, JobsDrawer },
+    })
+    const wrapper = mount(Host, { attachTo: document.body, global: { plugins: [makeRouter()] } })
+    try {
+      wrapper.vm.open = true
+      await flushPromises()
+      const titles = () => Array.from(document.querySelectorAll('.task-label__name'), node => node.textContent)
+      expect(titles()).toEqual([
+        '全部翻译（对话，117455 条）', '全部翻译（字符串，921 条）', '全部翻译+分析（人名）', '取消',
+      ])
+      await applyPreferences({ ui_locale: 'en' })
+      await flushPromises()
+      expect(titles()).toEqual([
+        'Translate all (Dialogue, 117,455 entries)', 'Translate all (Strings, 921 entries)',
+        'Translate and analyze all (Names)', '取消',
+      ])
+      expect(document.body.textContent).toContain('In progress (1)')
+      expect(document.body.textContent).toContain('Done')
+      expect(jobsStore.history[0].label).toBe('全部翻译（字符串，921 条）')
+      expect(apiMocks.get).toHaveBeenCalledExactlyOnceWith('/api/jobs?limit=50')
+    } finally {
+      wrapper.unmount()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
+  })
+
   it('opens empty, fetches history and marks failed tasks seen', async () => {
     apiMocks.get.mockResolvedValue([])
     const jobsStore = useJobsStore()
@@ -324,6 +361,35 @@ describe('JobsDrawer', () => {
 })
 
 describe('JobProgressDialog', () => {
+  it('relocalizes titles, progress from SSE and activity labels while preserving game text', async () => {
+    const jobsStore = useJobsStore()
+    jobsStore.track('localized', makeJob({
+      id: 'localized', label: '全部翻译（对话，117455 条）',
+    }), true)
+    const job = jobsStore.jobs.get('localized')!
+    const wrapper = mountInProviders(JobProgressDialog, { job })
+    try {
+      const stream = jobsStore.channels.get(job.id) as unknown as FakeEventSource
+      stream.send('progress', { value: 0.4, text: '已处理 4/10，成功 3，待重试 1（第 2 批 · 4 条）' })
+      stream.send('activity', { kind: 'content', label: '生成中', text: '取消', request_id: 'activity', seq: 1, version: 1 })
+      await flushPromises()
+      expect(document.body.textContent).toContain('全部翻译（对话，117455 条）')
+      expect(document.body.textContent).toContain('已处理 4/10，成功 3，待重试 1')
+
+      await applyPreferences({ ui_locale: 'en' })
+      await flushPromises()
+      expect(document.body.textContent).toContain('Translate all (Dialogue, 117,455 entries)')
+      expect(document.body.textContent).toContain('Processed 4/10')
+      expect(document.body.textContent).toContain('Batch 2')
+      expect(document.querySelector('.live-activity__label')?.textContent).not.toBe('生成中')
+      expect(document.querySelector('.live-activity__tail-inner')?.textContent).toBe('取消')
+      expect(job.stage).toBe('已处理 4/10，成功 3，待重试 1（第 2 批 · 4 条）')
+    } finally {
+      wrapper.unmount()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
+  })
+
   it('导出任务只提供普通取消，等待接口返回期间防止重复提交', async () => {
     const store = useJobsStore()
     store.track('export', { kind: 'export.game', label: '导出游戏' })

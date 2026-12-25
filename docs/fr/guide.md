@@ -423,16 +423,16 @@ Après avoir changé de périmètre, reconnectez le client et actualisez sa list
 
 L’application ne fournit pas de polices. Ajoutez des polices qui prennent en charge les caractères de la traduction et dont la redistribution est autorisée.
 
-- La liste affiche toutes les polices de l’application, avec leur nom, format, taille et emplacement. Un texte d’exemple fixe sous chaque entrée montre son apparence.
+- La liste affiche toutes les polices de l’application, avec leur nom, format, taille et emplacement. L’aperçu de chaque police système sous son entrée utilise un texte d’exemple dans la langue actuelle de l’interface.
 - **Ajouter une police.** Choisissez un ou plusieurs fichiers `.ttf`, `.otf` ou `.ttc` sur votre ordinateur. Les polices sont enregistrées dans le dossier `fonts` du dossier de données.
 - **Supprimer.** Les polices du dossier de données peuvent être supprimées. Si elles servent de police de remplacement à des projets, ces projets sont affichés avant la suppression et une confirmation est requise. Les polices du dossier de l’application ne peuvent pas être supprimées.
-- Le navigateur ne peut pas prévisualiser les polices `.ttc`, mais elles participent normalement au remplacement à l’exportation.
+- Pour les polices que le navigateur ne peut pas afficher directement, dont les `.ttc`, un aperçu en image par le moteur est tenté. L’affichage de tous les glyphes n’est pas garanti. Elles peuvent toujours servir au remplacement à l’exportation.
 
 L’application doit contenir au moins une police à l’exportation du jeu. Sinon, l’exportation s’arrête et un message est affiché.
 
 ## 18. Configuration des polices
 
-Consultez d’abord l’exemple de la langue cible et les avertissements sur les caractères manquants. L’aperçu ne contrôle qu’un échantillon de caractères. Après l’exportation, vérifiez dans le jeu les retours à la ligne, la disposition de droite à gauche, les ligatures, la troncature des menus et le retour à la langue d’origine.
+La configuration des polices du projet et les aperçus d’exportation disposant d’un fichier de police affichent ensemble la langue cible et celle de l’interface, une seule fois si elles sont identiques. La comparaison fixe en anglais est supprimée. L’aperçu ne montre qu’un échantillon de caractères. Consultez d’abord les exemples et les avertissements sur les caractères manquants. Après l’exportation, vérifiez dans le jeu les retours à la ligne, la disposition de droite à gauche, les ligatures, la troncature des menus et le retour à la langue d’origine.
 
 Cette page détermine la police utilisée pour remplacer chaque police du jeu à l’exportation. La configuration est enregistrée dans le projet. Toute modification nécessite une nouvelle exportation pour s’appliquer.
 
@@ -444,7 +444,7 @@ Cette page détermine la police utilisée pour remplacer chaque police du jeu à
 - **Police précise.** Utilise une autre police de l’application.
 - Si la référence à une police dans le script diffère du nom de fichier, notamment par la casse ou une barre oblique initiale, le remplacement fonctionne tout de même à l’exportation.
 
-Si aucun fichier n’est prévisualisable ou si le navigateur ne peut pas prévisualiser son format, la page l’indique directement, sans affecter le remplacement.
+Si aucun fichier n’est disponible pour l’aperçu, la page l’indique directement. Pour les polices que le navigateur ne peut pas interpréter directement, dont les `.ttc`, un aperçu en image par le moteur est tenté, sans garantie pour tous les glyphes. Le remplacement des polices n’est pas affecté.
 
 ## 19. Statistiques d’utilisation
 

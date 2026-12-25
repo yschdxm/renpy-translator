@@ -426,16 +426,16 @@ Verbinden Sie den Client nach einem Moduswechsel neu, damit seine Werkzeugliste 
 
 Die Anwendung bringt keine Schriftarten mit. Fügen Sie eine Schriftart hinzu, die die übersetzten Zeichen abdeckt und für die Weitergabe freigegeben ist.
 
-- Die Liste zeigt Name, Format, Größe und Speicherort jeder Schriftart. Unter jedem Eintrag erscheint derselbe Beispieltext, damit Sie die Schriftarten vergleichen können.
+- Die Liste zeigt Name, Format, Größe und Speicherort jeder Schriftart. Die Vorschau der Systemschriftart unter jedem Eintrag verwendet Beispieltext in der aktuellen Sprache der Anwendungsoberfläche.
 - **Schriftart hinzufügen** Wählen Sie eine oder mehrere lokale `.ttf`-, `.otf`- oder `.ttc`-Dateien. Die Anwendung speichert sie im Ordner `fonts` im Datenordner.
 - **Löschen** Sie können Schriftarten aus dem Datenordner löschen. Wenn Projekte eine Schriftart als Ersatz verwenden, listet die Anwendung diese Projekte zuerst auf und fragt nach einer Bestätigung. Schriftarten im Anwendungsordner können nicht gelöscht werden.
-- Der Browser kann `.ttc`-Schriftarten nicht anzeigen; beim Export können Sie sie dennoch als Ersatz verwenden.
+- Bei Schriftarten, die der Browser nicht direkt anzeigen kann, einschließlich `.ttc`, wird eine Bildvorschau der Engine versucht. Dabei werden nicht unbedingt alle Glyphen angezeigt. Beim Export können Sie diese Schriftarten weiterhin als Ersatz verwenden.
 
 Für den Spielexport muss in der Anwendung mindestens eine Schriftart verfügbar sein. Andernfalls bricht der Export ab und zeigt eine Meldung an.
 
 ## 18. Schriftartkonfiguration
 
-Prüfen Sie zuerst die Beispieltexte und Warnungen über fehlende Zeichen der Zielsprache. Die Vorschau zeigt nur einen Teil der Zeichen. Prüfen Sie nach dem Export im Spiel Zeilenumbrüche, Schrift von rechts nach links, Buchstabenverbindungen, abgeschnittene Menütexte und den Wechsel zur Originalsprache.
+Die Schriftartkonfiguration des Projekts und Exportvorschauen mit Schriftartdatei zeigen die Zielsprache und die Oberflächensprache, bei Übereinstimmung nur einmal. Der feste englische Vergleich entfällt. Die Vorschau zeigt nur einen Teil der Zeichen. Prüfen Sie zuerst die Beispiele und Warnungen über fehlende Zeichen. Prüfen Sie nach dem Export im Spiel Zeilenumbrüche, Schrift von rechts nach links, Buchstabenverbindungen, abgeschnittene Menütexte und den Wechsel zur Originalsprache.
 
 Hier legen Sie fest, womit jede Spielschriftart beim Export ersetzt wird. Die Einstellungen werden im Projekt gespeichert und erst nach einem erneuten Export wirksam.
 
@@ -447,7 +447,7 @@ Hier legen Sie fest, womit jede Spielschriftart beim Export ersetzt wird. Die Ei
 - **Schriftart festlegen** Eine andere Schriftart der Anwendung verwenden
 - Wenn ein Skriptreferenz einen Dateinamen anders schreibt als die Datei, etwa mit anderer Großschreibung oder führendem Schrägstrich, wird die Schriftart beim Export trotzdem korrekt ersetzt.
 
-Wenn keine Schriftartdateien für die Vorschau vorhanden sind oder der Browser das Format nicht unterstützt, erklärt die Seite das; die Ersetzung selbst funktioniert weiterhin.
+Wenn keine Schriftartdateien für die Vorschau vorhanden sind, erklärt die Seite das. Bei Schriftarten, die der Browser nicht direkt lesen kann, einschließlich `.ttc`, wird eine Bildvorschau der Engine versucht. Dabei werden nicht unbedingt alle Glyphen angezeigt. Die Ersetzung selbst funktioniert weiterhin.
 
 ## 19. Nutzungsstatistik
 

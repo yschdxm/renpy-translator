@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Kunne ikke fullføre oppgaven:",
   "无变更": "Ingen endringer",
   "已选 {count} 人（跨页）": "Valgte figurer (alle sider): {count}",
-  "已选 {count} 条（跨页）": "Valgte oppføringer (alle sider): {count}"
+  "已选 {count} 条（跨页）": "Valgte oppføringer (alle sider): {count}",
+  "已触发": "Utløst",
+  "每天": "Daglig",
+  "启动失败": "Kunne ikke starte"
 }

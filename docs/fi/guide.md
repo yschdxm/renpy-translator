@@ -422,16 +422,16 @@ Vaihda laajuutta ja yhdistä asiakas uudelleen, jotta työkaluluettelo päivitty
 
 Sovelluksessa ei ole valmiita fontteja. Lisää fontti, joka kattaa käännetyn tekstin merkit ja jonka jakaminen on sallittua.
 
-- Luettelossa näkyvät sovelluksen kaikki fontit: nimi, muoto, koko ja tallennuspaikka. Jokaisen fontin alla on sama esimerkkiteksti, joten voit verrata niiden ulkonäköä.
+- Luettelossa näkyvät sovelluksen kaikki fontit: nimi, muoto, koko ja tallennuspaikka. Kunkin järjestelmäfontin esikatselu käyttää esimerkkitekstiä sovelluksen käyttöliittymän nykyisellä kielellä.
 - **Lisää fontti**: valitse tietokoneeltasi `.ttf`-, `.otf`- tai `.ttc`-tiedostoja. Voit valita useita kerralla. Fontit tallennetaan datakansion `fonts`-kansioon.
 - **Poista**: datakansion fontit voi poistaa. Jos jokin projekti käyttää fonttia korvaajana, sovellus luettelee nämä projektit ensin ja pyytää vahvistuksen ennen poistoa. Ohjelmakansion fontteja ei voi poistaa.
-- `.ttc`-fontteja selain ei pysty esikatselemaan, mutta ne osallistuvat korvaamiseen viennissä normaalisti.
+- Fonteista, joita selain ei voi näyttää suoraan, myös `.ttc`-fonteista, yritetään näyttää moottorin luoma kuva. Kaikkia merkkejä ei välttämättä näytetä. Näitä fontteja voi edelleen käyttää korvaamiseen viennissä.
 
 Sovelluksessa on oltava vähintään yksi fontti, jotta pelin voi viedä. Jos fontteja ei ole, vienti keskeytyy ja näytetään ilmoitus.
 
 ## 18. Fonttimääritykset
 
-Tarkista ensin kohdekielen esimerkit ja puuttuvien merkkien varoitukset. Esikatselu kattaa vain osan merkeistä. Tarkista viennin jälkeen pelissä rivinvaihdot, oikealta vasemmalle kirjoitus, kirjainten yhdistäminen, valikoiden katkaisu ja paluu alkuperäiseen kieleen.
+Projektin fonttimääritykset ja fonttitiedostoa käyttävät vientiesikatselut näyttävät sekä kohdekielen että käyttöliittymän kielen, vain kerran jos kielet ovat samat. Kiinteä englanninkielinen vertailu on poistettu. Esikatselu näyttää vain osan merkeistä. Tarkista ensin esimerkit ja puuttuvien merkkien varoitukset. Tarkista viennin jälkeen pelissä rivinvaihdot, oikealta vasemmalle kirjoitus, kirjainten yhdistäminen, valikoiden katkaisu ja paluu alkuperäiseen kieleen.
 
 Täällä päätät, mikä fontti korvaa kunkin pelin fontin viennissä. Asetukset tallennetaan projektiin, ja ne tulevat voimaan vasta, kun viet pelin uudelleen.
 
@@ -443,7 +443,7 @@ Täällä päätät, mikä fontti korvaa kunkin pelin fontin viennissä. Asetuks
 - **Määritä fontti**: korvaa sovelluksen toisella fontilla
 - Jos peliskripti viittaa fonttiin eri kirjoitusasulla kuin tiedostonimessä, esimerkiksi eri kirjainkoolla tai alkuvinoviivalla, viennissä korvaus tehdään silti oikein.
 
-Jos esikatseltavia fonttitiedostoja ei ole tai selain ei pysty esikatselemaan fonttimuotoa, sivu kertoo sen suoraan, eikä itse korvaamiseen vaikuteta.
+Jos esikatseltavia fonttitiedostoja ei ole, sivu kertoo sen suoraan. Fonteista, joita selain ei pysty jäsentämään suoraan, myös `.ttc`-fonteista, yritetään näyttää moottorin luoma kuva, mutta kaikkien merkkien näyttämistä ei taata. Itse korvaamiseen tämä ei vaikuta.
 
 ## 19. Käyttötilastot
 

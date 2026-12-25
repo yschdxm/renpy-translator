@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Falha ao concluir a tarefa:",
   "无变更": "Nenhuma alteração",
   "已选 {count} 人（跨页）": "Personagens selecionados (todas as páginas): {count}",
-  "已选 {count} 条（跨页）": "Entradas selecionadas (todas as páginas): {count}"
+  "已选 {count} 条（跨页）": "Entradas selecionadas (todas as páginas): {count}",
+  "已触发": "Acionada",
+  "每天": "Diariamente",
+  "启动失败": "Falha ao iniciar"
 }

@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Opgaven kunne ikke afsluttes:",
   "无变更": "Ingen ændringer",
   "已选 {count} 人（跨页）": "Valgte figurer (alle sider): {count}",
-  "已选 {count} 条（跨页）": "Valgte poster (alle sider): {count}"
+  "已选 {count} 条（跨页）": "Valgte poster (alle sider): {count}",
+  "已触发": "Udløst",
+  "每天": "Dagligt",
+  "启动失败": "Kunne ikke starte"
 }

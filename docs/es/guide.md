@@ -422,16 +422,16 @@ Tras cambiar el alcance, reconecta el cliente para actualizar la lista de herram
 
 El programa no incluye fuentes integradas. Añade fuentes que admitan los caracteres del idioma traducido y cuya redistribución esté permitida.
 
-- La lista muestra todas las fuentes del programa: nombre, formato, tamaño y ubicación, con una vista previa de texto fijo bajo cada una.
+- La lista muestra todas las fuentes del programa: nombre, formato, tamaño y ubicación. La vista previa de cada fuente del sistema usa texto de ejemplo en el idioma actual de la interfaz de la aplicación.
 - **Añadir fuente**: elige archivos `.ttf`, `.otf` o `.ttc` en tu equipo (puedes elegir varios a la vez). Se guardan en la carpeta `fonts` dentro de la carpeta de datos.
 - **Eliminar**: puedes eliminar las fuentes de la carpeta de datos. Si algún proyecto las usa como reemplazo, se listarán primero y se pedirá confirmación. Las fuentes de la carpeta del programa no se pueden eliminar.
-- Las fuentes `.ttc` no se pueden previsualizar en el navegador, pero se usan con normalidad al exportar.
+- Si el navegador no puede mostrar directamente una fuente, incluida `.ttc`, se intenta generar una imagen con el motor. No se garantiza que aparezcan todos los glifos. Estas fuentes se pueden seguir usando al exportar.
 
 Para exportar un juego debe haber al menos una fuente en el programa; si no hay ninguna, la exportación se detendrá con un aviso.
 
 ## 18. Configuración de fuentes
 
-Revisa primero los ejemplos del idioma objetivo y los avisos de glifos faltantes. La vista previa solo comprueba un subconjunto de caracteres; tras exportar, prueba dentro del juego los saltos de línea, la dirección de derecha a izquierda, las ligaduras, el recorte de menús y el regreso al idioma original.
+La configuración de fuentes del proyecto y las vistas previas de exportación con un archivo de fuente muestran el idioma objetivo y el de la interfaz, solo una vez si coinciden. Se ha eliminado la comparación fija en inglés. Las vistas previas solo muestran algunos caracteres. Revisa primero los ejemplos y los avisos de glifos faltantes; tras exportar, prueba dentro del juego los saltos de línea, la dirección de derecha a izquierda, las ligaduras, el recorte de menús y el regreso al idioma original.
 
 Aquí decides por qué fuente reemplazar cada fuente del juego al exportar. La configuración se guarda en el proyecto y debes volver a exportar para que surta efecto.
 
@@ -443,7 +443,7 @@ Aquí decides por qué fuente reemplazar cada fuente del juego al exportar. La c
 - **Fuente específica**: usa otra fuente disponible en el programa.
 - Aunque el script del juego cite la fuente con mayúsculas distintas o una barra inicial, la exportación sigue reemplazándola correctamente.
 
-Si no hay archivo previsualizable o el navegador no soporta el formato, la página lo indicará directamente sin afectar al reemplazo.
+Si falta un archivo para la vista previa, la página lo indicará. Para las fuentes que el navegador no puede interpretar directamente, incluida `.ttc`, se intenta mostrar una imagen del motor sin garantizar todos los glifos. El reemplazo no se ve afectado.
 
 ## 19. Estadísticas de uso
 

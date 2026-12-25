@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "A feladat lezárása sikertelen:",
   "无变更": "Nincs változás",
   "已选 {count} 人（跨页）": "Kijelölt szereplők (minden oldalon): {count}",
-  "已选 {count} 条（跨页）": "Kijelölt bejegyzések (minden oldalon): {count}"
+  "已选 {count} 条（跨页）": "Kijelölt bejegyzések (minden oldalon): {count}",
+  "已触发": "Elindítva",
+  "每天": "Naponta",
+  "启动失败": "Sikertelen indítás"
 }

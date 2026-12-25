@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
+import {
+  projectDetectionComplete, projectDetectionSummary, projectLanguageConfidence, projectLanguageEvidence,
+  projectLanguageLabel as languageLabel, projectLanguageName,
+} from '../i18n/projectLanguage'
 /** 项目语言面板：基础识别/模式设置与按范围纠错、翻译层管理。 */
 import { computed, onUnmounted, ref, watch } from 'vue'
 import {
@@ -17,8 +21,6 @@ type ScopeType = 'project' | 'file' | 'scene' | 'row'
 interface SupportedLanguage { code: string; name_zh: string; support_tier?: string }
 interface TranslationTarget {
   locale: string
-  name: string
-  native: string
   layer: string
   directory: string
   rtl?: boolean
@@ -96,7 +98,6 @@ interface LanguagePreview {
   digest?: string
 }
 interface LanguageConfirm {
-  title: string
   payload: LanguagePayload
   preview: LanguagePreview
 }
@@ -147,7 +148,7 @@ const effectiveLanguage = computed(() => {
 })
 const supported = computed<SupportedLanguage[]>(() => settings.value?.supported_languages || [])
 const languageOptions = computed(() => supported.value.map(l => ({
-  label: `${l.name_zh}（${l.code}）`, value: l.code,
+  label: languageLabel(l.code), value: l.code,
 })))
 const modeOptions: { key: SourceMode; label: string }[] = [
   { key: 'auto', get label() { return tr('自动识别') } },
@@ -157,22 +158,21 @@ const modeOptions: { key: SourceMode; label: string }[] = [
 
 const modeMeta = computed(() => {
   if (activeMode.value === 'locked') return { get label() { return tr('手动指定') }, detail: `${tr('固定使用 ')}${languageLabel(effectiveLanguage.value)}` }
-  if (activeMode.value === 'und') return { get label() { return tr('未知（保守安全）') }, detail: '不假定项目主语言，按通用安全基线保守识别' }
-  return { get label() { return tr('自动识别') }, detail: `${tr('跟随离线识别结果：')}${languageLabel(effectiveLanguage.value)}` }
+  if (activeMode.value === 'und') return { get label() { return tr('未知（保守安全）') }, detail: tr('不假定项目主语言，按通用安全基线保守识别') }
+  return { get label() { return tr('自动识别') }, detail: `${tr('跟随离线识别结果： ')}${languageLabel(effectiveLanguage.value)}` }
 })
-const confidenceLabel = computed(() => ({
-  high: '高置信', medium: '中置信', low: '低置信', none: '暂无置信度',
-} as Record<string, string>)[detectedProject.value.confidence || 'none'] || detectedProject.value.confidence || '暂无置信度')
+const confidenceLabel = computed(() => projectLanguageConfidence(detectedProject.value.confidence))
 
 function asDisplayValue(value: unknown): string {
   if (value == null || value === '') return ''
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return String(value)
+  if (typeof value === 'string') return projectLanguageEvidence(value)
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
   if (typeof value === 'object') {
     const v = value as Record<string, unknown>
     if (v.lang || v.language) {
       const code = String(v.lang || v.language)
       const score = v.score ?? v.confidence
-      return `${languageLabel(code)}${score != null ? ` · ${score}` : ''}`
+      return `${languageLabel(code)}${score != null ? ` · ${String(score)}` : ''}`
     }
     try { return JSON.stringify(value) } catch { return String(value) }
   }
@@ -192,10 +192,12 @@ const targetInfo = computed<TranslationTarget | null>(() => settings.value?.targ
 const targetDisplayName = computed(() => {
   const t = targetInfo.value
   if (!t) return tr('简体中文（内置提示词）')
-  return t.native && t.native !== t.name ? `${t.name}（${t.native}）` : t.name
+  return t.locale ? projectLanguageName(t.locale) : tr('待核对')
 })
-const targetLocaleText = computed(() => targetInfo.value?.locale || '待核对')
-const legacyOptions = ref<{ label: string; value: string }[]>([])
+const legacyTargets = ref<TranslationTarget[]>([])
+const legacyOptions = computed(() => legacyTargets.value.map(t => ({
+  value: t.locale, label: projectLanguageName(t.locale),
+})))
 const legacyChoice = ref<string | null>(null)
 const legacyBusy = ref(false)
 async function legacyTarget(commit = false) {
@@ -205,9 +207,7 @@ async function legacyTarget(commit = false) {
   try {
     if (!commit) {
       const result = await api.get<{ targets: TranslationTarget[] }>('/api/projects/translation-targets')
-      if (project === session.currentProject) legacyOptions.value = result.targets.map(t => ({
-        value: t.locale, label: t.name + ' · ' + t.native,
-      }))
+      if (project === session.currentProject) legacyTargets.value = result.targets
     } else if (legacyChoice.value) {
       await api.post('/api/current/names/language/confirm-target', {
         project, layer: writeLayer.value, locale: legacyChoice.value,
@@ -220,7 +220,7 @@ async function legacyTarget(commit = false) {
 }
 watch(() => session.currentProject, () => {
   legacyChoice.value = null
-  legacyOptions.value = []
+  legacyTargets.value = []
 })
 const writeLayerStats = computed(() => {
   const ly = activeLayer.value
@@ -237,7 +237,8 @@ const scopeSourceLabels: Record<string, string> = {
 }
 function sourceLabel(source?: string) {
   if (!source) return tr('继承项目设置')
-  return scopeSourceLabels[source] || source
+  const key = scopeSourceLabels[source]
+  return typeof key === 'string' ? tr(key) : source
 }
 
 const focusRowKey = computed(() => props.focusRow ? `${props.focusRow.contentType}-${props.focusRow.id}` : '')
@@ -354,17 +355,14 @@ async function reidentify() {
       message.info(tr('暂无可用于识别的原文'))
       return
     }
-    const preserved = activeMode.value === 'locked' ? tr('已保留手动锁定') : ''
+    const locked = activeMode.value === 'locked'
     phase.value = '正在刷新语言设置…'
     await loadAll(true)
     if (seq !== opSeq || session.currentProject !== project) return
     if (advancedOpen.value) await loadScopes(props.focusRow ? focusRowKey.value : undefined)
-    if (res.changed) {
-      emit('changed')
-      success = `离线识别完成，原文语言与证据已更新${preserved ? `，${preserved}` : ''}`
-    } else {
-      success = `识别完成，结果无变化${preserved ? `，${preserved}` : ''}`
-    }
+    if (seq !== opSeq || session.currentProject !== project) return
+    if (res.changed) emit('changed')
+    success = projectDetectionComplete(!!res.changed, locked)
   } catch (e) {
     if (seq === opSeq && session.currentProject === project) toastError(message, e)
   } finally {
@@ -374,12 +372,6 @@ async function reidentify() {
       if (success) toastOk(message, success)
     }
   }
-}
-
-function languageLabel(code?: string) {
-  if (!code || code === 'und') return tr('未确定（und）')
-  const hit = supported.value.find(l => l.code.toLowerCase() === code.toLowerCase())
-  return hit ? `${hit.name_zh}（${code}）` : code
 }
 
 function projectPayload(mode: SourceMode): LanguagePayload {
@@ -414,7 +406,7 @@ async function previewLanguage(payload: LanguagePayload) {
   try {
     const pv = await api.post<LanguagePreview>('/api/current/names/language/preview', payload)
     if (seq !== opSeq || session.currentProject !== project) return
-    confirm.value = { title: previewTitle(payload), payload, preview: pv || {} }
+    confirm.value = { payload, preview: pv || {} }
   } catch (e) {
     if (seq === opSeq && session.currentProject === project) toastError(message, e)
   } finally {
@@ -449,7 +441,8 @@ async function applyLanguage() {
     if (seq !== opSeq || session.currentProject !== project) return
     const affected = Number(current.preview.affected_rows || 0)
     confirm.value = null
-    toastOk(message, `${tr('语言设置已应用')}${affected ? `，影响 ${affected} 行` : ''}`)
+    const impact = affected ? ` · ${tr('影响')} ${affected} ${tr('行')}` : ''
+    toastOk(message, tr('语言设置已应用') + impact)
     await loadAll(true)
     if (seq === opSeq && session.currentProject === project) {
       if (advancedOpen.value) await loadScopes(props.focusRow ? focusRowKey.value : undefined)
@@ -609,7 +602,7 @@ defineExpose({ refresh: refreshPanel, loading, busy })
     </template>
 
     <div v-if="loading && !settings" class="loading-line" role="status"><n-spin size="small" /> {{ tr('正在读取语言设置与写入层…') }}</div>
-    <n-alert v-else-if="loadError && !settings" type="warning" :show-icon="false">{{ loadError }}</n-alert>
+    <n-alert v-else-if="loadError && !settings" type="warning" :show-icon="false">{{ tr(loadError) }}</n-alert>
 
     <template v-if="settings">
       <div class="facts-grid">
@@ -620,7 +613,7 @@ defineExpose({ refresh: refreshPanel, loading, busy })
             <n-tag size="tiny" :type="detectedCode === 'und' ? 'warning' : 'info'">{{ confidenceLabel }}</n-tag>
             <n-tag v-if="detectedProject.script" size="tiny">{{ detectedProject.script }}</n-tag>
           </div>
-          <n-text depth="3" class="fact-note">{{ detected.summary || '尚未生成语言识别摘要' }}</n-text>
+          <n-text depth="3" class="fact-note">{{ projectDetectionSummary(detected) }}</n-text>
         </section>
 
         <section class="fact" data-testid="language-mode">
@@ -632,7 +625,7 @@ defineExpose({ refresh: refreshPanel, loading, busy })
 
         <section class="fact" data-testid="language-write-layer">
           <span class="fact-label">{{ tr('活动写入层') }}</span>
-          <b class="fact-value mono">{{ writeLayer || '未指定' }}</b>
+          <b class="fact-value" :class="{ 'rt-mono': writeLayer }" dir="auto">{{ writeLayer || tr('未指定') }}</b>
           <div class="fact-tags">
             <n-tag size="tiny" type="success" v-if="writeLayer">{{ tr('只写活动层') }}</n-tag>
             <n-tag size="tiny" v-if="targetInfo?.directory">{{ tr('目录') }} {{ targetInfo.directory }}</n-tag>
@@ -658,7 +651,7 @@ defineExpose({ refresh: refreshPanel, loading, busy })
           </template>
           <div v-else class="fact-tags">
             <n-tag size="tiny" type="primary">{{ targetInfo ? tr('只读 · 建项固定') : tr('翻译目标') }}</n-tag>
-            <n-tag v-if="targetInfo" size="tiny">{{ targetLocaleText }}</n-tag>
+            <n-tag v-if="targetInfo" size="tiny">{{ targetInfo.locale || tr('待核对') }}</n-tag>
             <n-tag v-if="targetInfo?.rtl" size="tiny" type="warning">RTL</n-tag>
           </div>
           <n-text depth="3" class="fact-note">
@@ -675,7 +668,7 @@ defineExpose({ refresh: refreshPanel, loading, busy })
       <section class="evidence" data-testid="language-evidence" :aria-label="tr('识别证据')">
         <div class="section-caption">{{ tr('识别证据') }}</div>
         <div v-if="evidenceItems.length" class="evidence-list">
-          <n-tag v-for="item in evidenceItems" :key="item" size="small" :bordered="false" type="default">{{ item }}</n-tag>
+          <n-tag v-for="item in evidenceItems" :key="item" class="evidence-item" size="small" :bordered="false" type="default">{{ item }}</n-tag>
         </div>
         <n-text v-else depth="3" class="fact-note">{{ tr('暂无详细证据条目，可在重新识别后查看离线脚本与词汇依据。') }}</n-text>
       </section>
@@ -694,7 +687,7 @@ defineExpose({ refresh: refreshPanel, loading, busy })
             @update:value="requestProjectLanguage" />
           <n-button v-if="!focusRow" size="small" type="primary" secondary :loading="busy === 'detect'"
             :disabled="!!busy" data-testid="reidentify-language" @click="reidentify">
-            {{ phase || '重新识别语言' }}
+            {{ tr(phase || '重新识别语言') }}
           </n-button>
         </div>
         <n-text depth="3" class="fact-note">
@@ -723,7 +716,7 @@ defineExpose({ refresh: refreshPanel, loading, busy })
           </div>
 
           <div v-if="scopesError" class="scope-error">
-            <n-alert type="warning" :show-icon="false">{{ scopesError }}</n-alert>
+            <n-alert type="warning" :show-icon="false">{{ tr(scopesError) }}</n-alert>
             <n-button size="tiny" @click="loadScopes(focusRow ? focusRowKey : undefined)">{{ tr('重试') }}</n-button>
           </div>
 
@@ -735,7 +728,7 @@ defineExpose({ refresh: refreshPanel, loading, busy })
                 <span v-if="focusedItem?.file || focusRow.file">{{ focusedItem?.file || focusRow.file }}</span>
                 <span v-if="focusedItem?.line || focusRow.line">{{ tr('第') }} {{ focusedItem?.line || focusRow.line }} {{ tr('行') }}</span>
               </div>
-              <div class="row-original">{{ focusedItem?.original || focusRow.original || '（原文暂不可用）' }}</div>
+              <div class="row-original" dir="auto">{{ focusedItem?.original || focusRow.original || tr('（原文暂不可用）') }}</div>
             </div>
           </template>
 
@@ -764,7 +757,7 @@ defineExpose({ refresh: refreshPanel, loading, busy })
                   <span>{{ r.file }}<template v-if="r.line"> {{ tr('· 第') }} {{ r.line }} {{ tr('行') }}</template></span>
                   <span v-if="r.speaker" class="row-speaker">{{ r.speaker }}</span>
                 </span>
-                <span class="row-option-text">{{ r.original }}</span>
+                <span class="row-option-text" dir="auto">{{ r.original }}</span>
               </button>
             </div>
             <n-text v-else-if="scopeTab === 'row' && !scopesLoading && scopeQuery.trim()" depth="3" class="fact-note">{{ tr('没有匹配的文本行。') }}</n-text>
@@ -800,7 +793,7 @@ defineExpose({ refresh: refreshPanel, loading, busy })
       </div>
     </template>
 
-    <n-modal :show="!!confirm" preset="card" :title="confirm?.title" :style="{ width: 'min(700px, 96vw)' }"
+    <n-modal :show="!!confirm" preset="card" :title="confirm ? previewTitle(confirm.payload) : undefined" :style="{ width: 'min(700px, 96vw)' }"
       :mask-closable="false" :closable="!applying" @update:show="v => { if (!v) closePreview() }">
       <div v-if="confirm" data-testid="language-preview">
         <n-alert type="warning" :show-icon="false" class="preview-lead">
@@ -818,8 +811,8 @@ defineExpose({ refresh: refreshPanel, loading, busy })
         <div v-if="confirm.preview.samples?.length" class="preview-samples">
           <div class="section-caption">{{ tr('影响样例') }}</div>
           <div v-for="(s, i) in confirm.preview.samples" :key="s.key || i" class="preview-sample">
-            <n-tag size="tiny" type="info">{{ s.before_lang || 'und' }} → {{ s.after_lang || 'und' }}</n-tag>
-            <span>{{ s.original }}</span>
+            <n-tag size="tiny" type="info">{{ languageLabel(s.before_lang) }} → {{ languageLabel(s.after_lang) }}</n-tag>
+            <span dir="auto">{{ s.original }}</span>
           </div>
         </div>
         <n-text v-else depth="3" class="fact-note">{{ tr('预览未返回变化样例；仍可依据影响数量确认是否应用。') }}</n-text>
@@ -844,11 +837,11 @@ defineExpose({ refresh: refreshPanel, loading, busy })
 .fact { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 10px; border: 1px solid var(--rt-border); border-radius: 9px; min-width: 0; background: var(--rt-bg-soft, transparent); }
 .fact-label, .section-caption { font-size: 11px; color: var(--rt-text3); font-weight: 600; letter-spacing: .02em; }
 .fact-value { font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
-.fact-value.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .fact-tags { display: flex; gap: 4px; flex-wrap: wrap; }
 .fact-note { font-size: 12px; line-height: 1.55; }
 .evidence { margin-top: 10px; padding: 9px 10px; border-radius: 8px; background: var(--rt-bg-soft, rgba(127,127,127,.06)); }
 .evidence-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.evidence-item { height: auto; min-height: var(--n-height); max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
 .basic-settings { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--rt-border); }
 .mode-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 7px 0 5px; }
 .mode-buttons { display: inline-flex; gap: 5px; flex-wrap: wrap; }

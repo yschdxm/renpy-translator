@@ -422,16 +422,16 @@ Genopret forbindelsen i klienten, og opdater værktøjslisten efter skift af omf
 
 Programmet leveres uden skrifttyper. Tilføj en skrifttype, der understøtter den oversatte tekst, og som må videredistribueres.
 
-- Listen viser alle skrifttyper i programmet med navn, format, størrelse og placering. Under hver post vises en forhåndsvisning med en fast eksempeltekst.
+- Listen viser alle skrifttyper i programmet med navn, format, størrelse og placering. Systemskrifttyperne forhåndsvises under hver post med eksempeltekst på programmets grænsefladesprog.
 - **Tilføj skrifttype**: Vælg `.ttf`-, `.otf`- og `.ttc`-filer på computeren. Flere filer kan vælges samtidig. Skrifttyperne gemmes i mappen `fonts` i datamappen.
 - **Slet**: Skrifttyper i datamappen kan slettes. Hvis projekter bruger en skrifttype som erstatning, vises de først, og skrifttypen slettes kun efter bekræftelse. Skrifttyper i programmappen kan ikke slettes.
-- `.ttc`-skrifttyper kan ikke forhåndsvises i browseren, men bruges stadig til erstatning ved eksport.
+- Skrifttyper, som browseren ikke kan vise direkte, herunder `.ttc`, forsøges vist som motorbilleder. Alle glyffer vises ikke nødvendigvis. De kan stadig bruges til erstatning ved eksport.
 
 Ved eksport af et spil skal der være mindst én skrifttype i programmet. Hvis der ikke er nogen, afbrydes eksporten med en meddelelse.
 
 ## 18. Skrifttypeindstillinger
 
-Kontrollér først eksemplerne for målsproget og advarslerne om manglende glyffer. Forhåndsvisningen dækker kun et udsnit af tegnene. Efter eksport skal du kontrollere linjeskift, højre-til-venstre-layout, bogstavsammenføjning, afskæring i menuer og skift tilbage til originalsproget i spillet.
+Projektets skrifttypeindstillinger og eksportforhåndsvisninger med en skrifttypefil viser både målsproget og grænsefladesproget, kun én gang hvis de er ens. Den faste engelske sammenligning er fjernet. Forhåndsvisningen viser kun et udsnit af tegnene. Kontrollér først eksemplerne og advarslerne om manglende glyffer. Efter eksport skal du kontrollere linjeskift, højre-til-venstre-layout, bogstavsammenføjning, afskæring i menuer og skift tilbage til originalsproget i spillet.
 
 Her bestemmes, hvilken skrifttype hver spilskrifttype erstattes med ved eksport. Konfigurationen gemmes i projektet; ændringer træder først i kraft ved ny eksport.
 
@@ -443,7 +443,7 @@ Her bestemmes, hvilken skrifttype hver spilskrifttype erstattes med ved eksport.
 - **Angiv skrifttype**: Erstat med en anden skrifttype i programmet.
 - Hvis et script henviser til et skrifttypenavn med forskellige store og små bogstaver eller med en indledende skråstreg, erstattes det stadig korrekt ved eksport.
 
-Hvis der ikke findes skrifttypefiler til forhåndsvisning, eller browseren ikke kan forhåndsvise formatet, forklarer siden hvorfor. Selve erstatningen påvirkes ikke.
+Hvis der ikke findes skrifttypefiler til forhåndsvisning, forklarer siden det. Skrifttyper, som browseren ikke kan fortolke direkte, herunder `.ttc`, forsøges vist som motorbilleder uden garanti for alle glyffer. Selve erstatningen påvirkes ikke.
 
 ## 19. Forbrugsstatistik
 

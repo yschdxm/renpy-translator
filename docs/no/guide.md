@@ -422,16 +422,16 @@ Koble klienten til på nytt og oppdater verktøylisten etter at du har byttet om
 
 Programmet har ingen innebygde skrifter. Legg til skrifter som støtter tegnene i oversettelsen og kan distribueres.
 
-- Listen viser alle skriftene i programmet med navn, format, størrelse og plassering. Hver skrift forhåndsvises med samme faste eksempeltekst nedenfor.
+- Listen viser alle skriftene i programmet med navn, format, størrelse og plassering. Forhåndsvisningen av hver systemskrift bruker eksempeltekst på programmets gjeldende grensesnittspråk.
 - **Legg til skrift**: velg `.ttf`-, `.otf`- eller `.ttc`-filer på datamaskinen. Du kan velge flere samtidig. Skriftene lagres i mappen `fonts` i datakatalogen.
 - **Slett**: skrifter i datakatalogen kan slettes. Hvis de brukes som erstatningsskrift i prosjekter, vises prosjektene først og sletting krever bekreftelse. Skrifter i programkatalogen kan ikke slettes.
-- Nettleseren kan ikke forhåndsvise `.ttc`-skrifter, men de kan fortsatt brukes som erstatning ved eksport.
+- Skrifter som nettleseren ikke kan vise direkte, inkludert `.ttc`, forsøkes vist som motorbilder. Det er ikke garantert at alle tegnformer vises. De kan fortsatt brukes som erstatning ved eksport.
 
 Programmet må ha minst én skrift for å eksportere et spill. Hvis ingen finnes, avbrytes eksporten og du får beskjed.
 
 ## 18. Skriftkonfigurasjon
 
-Se eksemplene for målspråket og varslene om manglende tegn først. Forhåndsvisningen kontrollerer bare noen tegn. Etter eksport må du også kontrollere linjebryting, høyre-til-venstre-oppsett, bokstavsammenføyning, avkuttede menyer og bytte tilbake til originalen i spillet.
+Prosjektets skriftkonfigurasjon og eksportforhåndsvisninger med en skriftfil viser både målspråket og grensesnittspråket, én gang hvis de er like. Den faste engelske sammenligningen er fjernet. Forhåndsvisningen viser bare noen tegn. Se eksemplene og varslene om manglende tegn først. Etter eksport må du også kontrollere linjebryting, høyre-til-venstre-oppsett, bokstavsammenføyning, avkuttede menyer og bytte tilbake til originalen i spillet.
 
 Her velger du hva hver spillskrift skal erstattes med ved eksport. Konfigurasjonen lagres i prosjektet, og endringene gjelder først etter ny eksport.
 
@@ -443,7 +443,7 @@ Her velger du hva hver spillskrift skal erstattes med ved eksport. Konfigurasjon
 - **Angi skrift**: erstattes med en annen skrift i programmet.
 - Skriftreferanser i spillskript kan avvike fra filnavnene, for eksempel i bruk av store og små bokstaver eller med en innledende skråstrek. Erstatningen fungerer likevel riktig ved eksport.
 
-Hvis ingen skriftfiler kan forhåndsvises, eller nettleseren ikke støtter formatet, forklarer siden dette direkte. Skriften kan fortsatt brukes til erstatning.
+Hvis ingen skriftfiler kan forhåndsvises, forklarer siden dette direkte. Skrifter som nettleseren ikke kan tolke direkte, inkludert `.ttc`, forsøkes vist som motorbilder uten garanti for alle tegnformer. Skriften kan fortsatt brukes til erstatning.
 
 ## 19. Bruksstatistikk
 

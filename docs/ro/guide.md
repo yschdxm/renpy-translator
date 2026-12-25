@@ -425,16 +425,16 @@ După schimbarea domeniului, reconectează clientul pentru a reîmprospăta list
 
 Aplicația nu include fonturi. Adaugă fonturi care acceptă caracterele traducerii și care pot fi distribuite.
 
-- Lista afișează toate fonturile din aplicație, cu numele, formatul, dimensiunea și locația. Sub fiecare intrare, un text fix de exemplu permite previzualizarea fontului.
+- Lista afișează toate fonturile din aplicație, cu numele, formatul, dimensiunea și locația. Previzualizarea fiecărui font de sistem folosește text de exemplu în limba actuală a interfeței aplicației.
 - **Adaugă un font**: alege unul sau mai multe fișiere `.ttf`, `.otf` sau `.ttc` de pe computer. Fonturile sunt păstrate în directorul `fonts` din directorul de date.
 - **Elimină**: fonturile din directorul de date pot fi șterse. Dacă un font este folosit pentru înlocuire în proiecte, acestea sunt enumerate mai întâi și fontul este șters numai după confirmare. Fonturile din directorul aplicației nu pot fi șterse.
-- Fișierele de font `.ttc` nu pot fi previzualizate în browser, dar sunt folosite normal pentru înlocuire la export.
+- Pentru fonturile pe care browserul nu le poate afișa direct, inclusiv `.ttc`, se încearcă o previzualizare sub formă de imagine din motor. Afișarea tuturor glifelor nu este garantată. Aceste fonturi pot fi folosite în continuare pentru înlocuire la export.
 
 La exportul jocului trebuie să existe cel puțin un font în aplicație. Dacă nu există, exportul se oprește și afișează un mesaj.
 
 ## 18. Configurarea fonturilor
 
-Consultă mai întâi exemplul în limba țintă și avertismentele privind caracterele lipsă. Previzualizarea verifică numai un eșantion de caractere. După export, verifică în joc despărțirea rândurilor, scrierea de la dreapta la stânga, ligaturile, trunchierea meniului și revenirea la limba originală.
+Configurarea fonturilor proiectului și previzualizările de export cu un fișier de font afișează împreună limba țintă și limba interfeței, o singură dată dacă sunt identice. Compararea fixă în engleză a fost eliminată. Previzualizarea afișează doar un eșantion de caractere. Consultă mai întâi exemplele și avertismentele privind caracterele lipsă. După export, verifică în joc despărțirea rândurilor, scrierea de la dreapta la stânga, ligaturile, trunchierea meniului și revenirea la limba originală.
 
 Aici alegi cu ce font este înlocuit fiecare font al jocului la export. Configurația se păstrează în proiect și intră în vigoare după un nou export.
 
@@ -446,7 +446,7 @@ Aici alegi cu ce font este înlocuit fiecare font al jocului la export. Configur
 - **Specifică fontul**: folosește alt font din aplicație.
 - Dacă un script al jocului indică un font altfel decât numele fișierului, de exemplu cu litere mari sau mici diferite ori cu bară oblică la început, exportul îl înlocuiește corect.
 
-Dacă nu există fișiere de font previzualizabile sau browserul nu poate previzualiza formatul, pagina precizează acest lucru. Înlocuirea fontului nu este afectată.
+Dacă nu există fișiere de font pentru previzualizare, pagina precizează acest lucru. Pentru fonturile pe care browserul nu le poate interpreta direct, inclusiv `.ttc`, se încearcă o imagine din motor, fără garanția tuturor glifelor. Înlocuirea fontului nu este afectată.
 
 ## 19. Statistici de utilizare
 

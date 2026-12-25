@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Det gick inte att slutföra uppgiften:",
   "无变更": "Inga ändringar",
   "已选 {count} 人（跨页）": "Valda karaktärer (alla sidor): {count}",
-  "已选 {count} 条（跨页）": "Valda poster (alla sidor): {count}"
+  "已选 {count} 条（跨页）": "Valda poster (alla sidor): {count}",
+  "已触发": "Utlöst",
+  "每天": "Dagligen",
+  "启动失败": "Kunde inte starta"
 }

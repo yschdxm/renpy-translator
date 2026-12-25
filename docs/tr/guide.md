@@ -411,16 +411,16 @@ Kapsamı değiştirdikten sonra istemciyi yeniden bağlayın ve araç listesini 
 
 Yazılım kendiliğinden yazı tipi getirmez. Lütfen çeviri karakterlerini destekleyen ve dağıtımına izin verilen bir yazı tipi ekleyin.
 
-- Liste, yazılımdaki tüm yazı tiplerini gösterir: ad, biçim, boyut, konum; her öğenin altında sabit örnek metinle yazı tipi etkisi önizlenir
+- Liste, yazılımdaki tüm yazı tiplerini gösterir: ad, biçim, boyut, konum. Her sistem yazı tipinin önizlemesi, uygulamanın geçerli arayüz dilinde örnek metin kullanır
 - **Yazı tipi ekle**: bilgisayarınızdaki `.ttf`, `.otf`, `.ttc` dosyalarını seçin; birden çok seçebilirsiniz. Yazı tipleri veri klasöründeki `fonts` klasöründe saklanır
 - **Sil**: veri klasöründeki yazı tipleri silinebilir. Bir proje bunları değiştirme yazı tipi olarak kullanıyorsa önce o projeler listelenir ve onaydan sonra silinir. Program klasöründeki yazı tipleri silinemez
-- `.ttc` yazı tipleri tarayıcıda önizlenemez; dışa aktarımda yine değiştirmeye katılır
+- Tarayıcının doğrudan gösteremediği yazı tipleri için, `.ttc` dahil, motordan görüntülü önizleme denenir. Tüm gliflerin görünmesi garanti edilmez. Bu yazı tipleri dışa aktarımda değiştirme için kullanılmaya devam edebilir
 
 Oyunu dışa aktarırken yazılımda en az bir yazı tipi bulunmalıdır; yoksa dışa aktarma durur ve uyarır.
 
 ## 18. Yazı tipi yapılandırması
 
-Önce hedef dil örneklerine ve eksik harf uyarılarına bakın. Önizleme karakterlerin yalnızca bir kısmını yoklar; dışa aktardıktan sonra oyun içinde satır kaydırmayı, sağdan sola dizgiyi, bağlantılı yazımı, menü kesilmesini ve özgün sürüme dönüşü de denetleyin.
+Proje yazı tipi yapılandırması ve yazı tipi dosyası bulunan dışa aktarma önizlemeleri hedef dili ve arayüz dilini birlikte gösterir, aynıysa bir kez. Sabit İngilizce karşılaştırması kaldırılmıştır. Önizleme karakterlerin yalnızca bir kısmını gösterir. Önce örneklere ve eksik harf uyarılarına bakın; dışa aktardıktan sonra oyun içinde satır kaydırmayı, sağdan sola dizgiyi, bağlantılı yazımı, menü kesilmesini ve özgün sürüme dönüşü de denetleyin.
 
 Dışa aktarımda her oyun yazı tipinin neyle değiştirileceğine burada karar verirsiniz. Yapılandırma projede saklanır; değişiklik ancak yeniden dışa aktarınca geçerli olur.
 
@@ -432,7 +432,7 @@ Dışa aktarımda her oyun yazı tipinin neyle değiştirileceğine burada karar
 - **Yazı tipi belirle**: yazılımdaki başka bir yazı tipiyle değiştir
 - Oyun betikleri yazı tipine dosya adından farklı bir yazımla başvuruyorsa, örneğin büyük/küçük harf farkı veya başta eğik çizgi varsa, dışa aktarım yine de doğru değiştirir
 
-Önizlenebilir yazı tipi dosyası yoksa veya yazı tipi biçimini tarayıcı önizleyemiyorsa sayfa bunu doğrudan belirtir; değiştirme işlemi etkilenmez.
+Önizlenebilir yazı tipi dosyası yoksa sayfa bunu doğrudan belirtir. Tarayıcının doğrudan işleyemediği yazı tipleri için, `.ttc` dahil, motordan görüntülü önizleme denenir, ancak tüm glifler garanti edilmez. Yazı tipini değiştirme işlemi etkilenmez.
 
 ## 19. Kullanım istatistikleri
 

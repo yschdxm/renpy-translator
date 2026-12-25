@@ -422,16 +422,16 @@ Após alternar o escopo, reconecte o cliente para atualizar a lista de ferrament
 
 O aplicativo não inclui fontes. Adicione fontes que cubram os caracteres do idioma de destino e permitam distribuição.
 
-- A lista exibe todas as fontes instaladas no aplicativo: nome, formato, tamanho, local e uma prévia com texto fixo.
+- A lista exibe todas as fontes do aplicativo: nome, formato, tamanho e local. A prévia de cada fonte do sistema usa texto de exemplo no idioma atual da interface do aplicativo.
 - **Adicionar fontes**: selecione arquivos `.ttf`, `.otf` ou `.ttc` no computador (aceita seleção múltipla). As fontes são salvas na pasta `fonts` dentro da pasta de dados.
 - **Excluir**: fontes na pasta de dados podem ser excluídas. Se algum projeto usar a fonte como substituta, esses projetos serão listados para confirmação antes da exclusão. Fontes na pasta do programa não podem ser excluídas.
-- Fontes `.ttc` não podem ser visualizadas no navegador, mas são substituídas normalmente na exportação.
+- Para fontes que o navegador não consegue exibir diretamente, incluindo `.ttc`, é tentada uma prévia em imagem pelo mecanismo. Não há garantia de todos os glifos. Essas fontes ainda podem ser usadas na substituição ao exportar.
 
 A exportação exige pelo menos uma fonte disponível no aplicativo; sem fontes, é interrompida com aviso.
 
 ## 18. Configuração de fontes
 
-Confira antes a amostra do idioma de destino e os avisos de caracteres ausentes. A prévia verifica apenas parte dos caracteres; após exportar, teste no próprio jogo as quebras de linha, a escrita da direita para a esquerda, as ligaturas, os cortes em menus e o retorno ao idioma original.
+A configuração de fontes do projeto e as prévias de exportação com um arquivo de fonte mostram juntas o idioma de destino e o da interface, apenas uma vez se forem iguais. A comparação fixa em inglês foi removida. A prévia mostra apenas parte dos caracteres. Confira antes as amostras e os avisos de caracteres ausentes; após exportar, teste no próprio jogo as quebras de linha, a escrita da direita para a esquerda, as ligaturas, os cortes em menus e o retorno ao idioma original.
 
 Aqui você define qual fonte substituirá cada fonte do jogo na exportação. A configuração fica salva no projeto e só entra em vigor após nova exportação.
 
@@ -443,7 +443,7 @@ Aqui você define qual fonte substituirá cada fonte do jogo na exportação. A 
   - **Fonte específica**: usa outra fonte disponível no aplicativo.
 - Mesmo quando o script referencia a fonte com grafia diferente do nome do arquivo (maiúsculas/minúsculas ou barra inicial), a exportação substitui corretamente.
 
-Quando não houver arquivo visualizável ou o navegador não suportar o formato, a página informa diretamente, sem afetar a substituição.
+Quando não houver arquivo para a prévia, a página informa diretamente. Para fontes que o navegador não consegue interpretar diretamente, incluindo `.ttc`, é tentada uma imagem do mecanismo, sem garantia de todos os glifos. A substituição não é afetada.
 
 ## 19. Estatísticas de uso
 

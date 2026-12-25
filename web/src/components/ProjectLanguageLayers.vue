@@ -234,7 +234,8 @@ async function applyPreview() {
       const res = await api.post<{ migrated: number; target_language?: string }>(
         '/api/current/names/layers/migrate/apply', current.payload)
       if (!isCurrent(seq, project)) return
-      toastOk(message, `${tr('已安全迁入 ')}${Number(res.migrated || 0)}${tr(' 条译文')}${res.target_language ? `到 ${res.target_language}` : ''}`)
+      const targetLayer = res.target_language ? ` · ${tr('活动写入层')} ${res.target_language}` : ''
+      toastOk(message, `${tr('已安全迁入 ')}${Number(res.migrated || 0)}${tr(' 条译文')}${targetLayer}`)
     } else if (current.action === 'archive') {
       const res = await api.post<{ batch_id: number; archived_count: number }>(
         '/api/current/names/layers/archive/apply', current.payload)
@@ -332,13 +333,13 @@ async function applyPreview() {
             <span>{{ m.label }}</span><b>{{ m.value }}</b>
           </div>
         </div>
-        <p v-for="n in confirm.notes" :key="n" class="note">{{ n }}</p>
+        <p v-for="n in confirm.notes" :key="n" class="note">{{ tr(n) }}</p>
         <n-alert v-for="w in confirm.warnings" :key="w" type="error" :show-icon="false" class="feedback">{{ w }}</n-alert>
         <div v-if="confirm.samples.length" class="samples">
           <div class="samples-title">{{ tr('影响样例（前') }} {{ confirm.samples.length }} {{ tr('条）') }}</div>
           <div v-for="s in confirm.samples" :key="`${s.kind}-${s.id}`" class="sample">
             <n-tag size="tiny" :type="s.is_translated ? 'success' : 'default'">{{ s.tl_language }} · #{{ s.id }} · {{ s.is_translated ? tr('已译') : tr('未译') }}</n-tag>
-            <span>{{ s.original }}</span>
+            <span dir="auto">{{ s.original }}</span>
           </div>
         </div>
         <n-text v-if="!confirm.canApply" type="error" class="blocked">

@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Hindi makumpleto ang gawain:",
   "无变更": "Walang pagbabago",
   "已选 {count} 人（跨页）": "Mga napiling tauhan sa lahat ng pahina: {count}",
-  "已选 {count} 条（跨页）": "Mga napiling entry sa lahat ng pahina: {count}"
+  "已选 {count} 条（跨页）": "Mga napiling entry sa lahat ng pahina: {count}",
+  "已触发": "Sinimulan",
+  "每天": "Araw-araw",
+  "启动失败": "Hindi masimulan"
 }

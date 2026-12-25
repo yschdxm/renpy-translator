@@ -419,16 +419,16 @@ A hatókör módosítása után csatlakoztassa újra a klienst, és frissítse a
 
 Az alkalmazás nem tartalmaz betűtípusokat. Adjon hozzá olyan betűtípust, amely lefedi a lefordított szöveg karaktereit, és terjeszthető.
 
-- A lista az alkalmazás összes betűtípusát mutatja: név, formátum, méret, tárolási hely, valamint minden elem alatt rögzített mintaszöveggel a betűtípus előnézete
+- A lista az alkalmazás összes betűtípusát mutatja: név, formátum, méret és tárolási hely. Az egyes rendszerbetűtípusok előnézete az alkalmazás felületének jelenlegi nyelvén mutat mintaszöveget.
 - **Betűtípus hozzáadása**: válasszon `.ttf`, `.otf` vagy `.ttc` fájlt a számítógépen, egyszerre többet is kiválaszthat. A betűtípusok az adatmappa `fonts` mappájában tárolódnak
 - **Törlés**: az adatmappában lévő betűtípusok törölhetők. Ha egy projekt cserebetűtípusként használja, a rendszer előbb kilistázza ezeket a projekteket, és csak megerősítés után töröl. Az alkalmazásmappában lévő betűtípusok nem törölhetők
-- A `.ttc` betűtípusokat a böngésző nem tudja előnézni, exportáláskor a szokásos módon részt vesznek a cserében
+- A böngésző által közvetlenül nem megjeleníthető betűtípusoknál, beleértve a `.ttc` formátumot, a program motorja által készített képes előnézetet próbál megjeleníteni. Nem garantált minden karakterforma megjelenése. Exportáláskor továbbra is használhatók cserére.
 
 A játék exportálásához legalább egy betűtípusnak lennie kell az alkalmazásban, különben az exportálás megszakad, és üzenet jelenik meg.
 
 ## 18. Betűtípus-beállítások
 
-Először tekintse meg a célnyelv mintáit és a hiányzó karakterekre vonatkozó figyelmeztetést. Az előnézet csak részleges karakterellenőrzésre alkalmas, exportálás után a játékban is ellenőrizze a sortöréseket, a jobbról balra írást, az összekapcsolt írást, a menük levágását és a visszaváltást az eredeti verzióra.
+A projekt betűtípus-beállításai és a betűtípusfájllal rendelkező export előnézetei együtt mutatják a célnyelvet és a felület nyelvét, ha a két nyelv azonos, csak egyszer. A rögzített angol összehasonlítás megszűnt. Az előnézet csak néhány karaktert mutat. Először tekintse meg a mintákat és a hiányzó karakterekre vonatkozó figyelmeztetést. Exportálás után a játékban is ellenőrizze a sortöréseket, a jobbról balra írást, az összekapcsolt írást, a menük levágását és a visszaváltást az eredeti verzióra.
 
 Itt döntheti el, hogy exportáláskor az egyes játékbetűtípusok helyett mi kerüljön. A beállítások a projektben tárolódnak, a módosítások csak az újbóli exportáláskor lépnek életbe.
 
@@ -440,7 +440,7 @@ Itt döntheti el, hogy exportáláskor az egyes játékbetűtípusok helyett mi 
 - **Betűtípus megadása**: cserélje az alkalmazás egy másik betűtípusára
 - Ha a játékszkript betűtípus-hivatkozásának írásmódja eltér a fájlnévtől, például a kis- és nagybetűk különböznek, vagy kezdő perjelet tartalmaz, az exportálás akkor is helyesen cserél
 
-Ha nincs előnézhető betűtípusfájl, vagy a böngésző nem tudja előnézni a betűtípus formátumát, az oldal ezt közvetlenül jelzi, a csere önmagában nem sérül.
+Ha nincs előnézhető betűtípusfájl, az oldal ezt közvetlenül jelzi. A böngésző által közvetlenül nem értelmezhető betűtípusoknál, beleértve a `.ttc` formátumot, a program motorja által készített képes előnézetet próbál megjeleníteni, de nem garantál minden karakterformát. Maga a csere nem sérül.
 
 ## 19. Használati statisztika
 

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
+import { jobTitle } from '../i18n/jobTitle'
+import { jobStage } from '../i18n/jobStage'
 /** 任务进度对话框：进度条 + 阶段 + 滚动日志 + 结果/traceback + 取消/继续 */
 import { computed, nextTick, ref, watch } from 'vue'
 import { NAlert, NButton, NModal, NScrollbar, NSpace, NSpin, NTag, useMessage } from 'naive-ui'
@@ -65,7 +67,7 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
   <n-modal
     :show="job.dialogOpen"
     preset="card"
-    :title="tr(job.label || '任务')"
+    :title="jobTitle(job)"
     :class="{ 'job-dialog--review': isReview }"
     :content-scrollable="isReview"
     :content-style="isReview ? reviewContentStyle : undefined"
@@ -81,7 +83,7 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
         <n-spin v-if="job.status === 'running'" size="small" />
         <n-tag :type="statusType" size="small">{{ statusText }}</n-tag>
         <span v-if="job.stage && (!isTerminal || (job.status === 'succeeded' && !job.stage.startsWith('正在')))"
-              class="rt-fs13 rt-t2">{{ tr(job.stage) }}</span>
+              class="rt-fs13 rt-t2">{{ jobStage(job.stage) }}</span>
         <span v-if="isTerminal && formatJobSummary(job.result)" class="rt-fs12 rt-t3">
           {{ formatJobSummary(job.result) }}
         </span>

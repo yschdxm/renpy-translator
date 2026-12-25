@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { tr } from './i18n'
+import { jobTitle } from './i18n/jobTitle'
+import { jobStage } from './i18n/jobStage'
 /** 应用主体（在 message/dialog provider 内，可用 useMessage）
  *
  * 骨架是流式 CSS Grid：侧栏 | 顶栏 / 内容区 / 状态栏，全部占位、没有 fixed
@@ -284,7 +286,7 @@ const runningJob = computed(() =>
 const runningSummary = computed(() => {
   const j = runningJob.value
   if (!j) return ''
-  return `${j.label || tr('任务')} ${activeProgress(j.progress)}${j.stage ? ' · ' + j.stage : ''}`
+  return `${jobTitle(j)} ${activeProgress(j.progress)}${j.stage ? ' · ' + jobStage(j.stage) : ''}`
 })
 
 /** 铃铛徽标：等待确认/本会话失败（红）；否则进行中任务数（蓝）——运行中也要可见 */

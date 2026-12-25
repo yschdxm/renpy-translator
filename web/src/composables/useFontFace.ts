@@ -4,10 +4,9 @@ import { tr } from '../i18n'
  * 同一个 URL 只加载一次（各页面、各行共用）；加载失败不缓存，重试会重新请求。
  */
 
-/** 预览用的固定示例文字：中文、拉丁字母与数字各占一部分 */
+/** 预览用的固定示例文字：供简中界面或简中目标使用 */
 export const PREVIEW_CJK = '天地玄黄 宇宙洪荒'
-export const PREVIEW_LATIN = 'AaBb 0123'
-export const PREVIEW_SAMPLE = `${PREVIEW_CJK} ${PREVIEW_LATIN}`
+export const PREVIEW_SAMPLE = PREVIEW_CJK
 /** 判定字体有没有中文字形用的探针文字 */
 export const CJK_PROBE = '天地玄黄宇宙洪荒'
 
@@ -25,7 +24,7 @@ export interface TargetSample {
   text: string
   /** 探针文字（不含空格，用于字形覆盖检测） */
   probe: string
-  /** 完整预览文字（目标示例 + 拉丁/数字） */
+  /** 预览文字 */
   sample: string
   /** 排版方向 */
   dir: 'ltr' | 'rtl'
@@ -46,8 +45,8 @@ const TARGET_SAMPLES: Record<string, {
   riskNote?: string
 }> = {
   'zh-Hans': { text: PREVIEW_CJK, get label() { return tr('中文') } },
-  'zh-Hant': { text: tr('天地玄黃 宇宙洪荒'), get label() { return tr('繁体中文') } },
-  ja: { text: tr('こんにちは 世界'), get label() { return tr('日语') } },
+  'zh-Hant': { text: '天地玄黃 宇宙洪荒', get label() { return tr('繁体中文') } },
+  ja: { text: 'こんにちは 世界', get label() { return tr('日语') } },
   ko: { text: '안녕하세요 세계', get label() { return tr('韩语') } },
   en: { text: 'Hello world', get label() { return tr('英语') } },
   es: { text: '¡Hola, mañana!', get label() { return tr('西班牙语') } },
@@ -149,19 +148,19 @@ export function fontSampleFor(target?: FontTargetInfo | null): TargetSample {
       sample: PREVIEW_SAMPLE,
       dir: 'ltr',
       rtl: false,
-      label: target?.name || '中文',
+      label: tr('中文'),
       verifiable: true,
       riskNote: '',
     }
   }
   const entry = TARGET_SAMPLES[target.locale]
   const rtl = Boolean(target.rtl ?? entry?.rtl)
-  const label = target.name || entry?.label || target.native || target.locale
+  const label = entry?.label || target.name || target.native || target.locale
   if (!entry) {
     return {
-      text: target.native || PREVIEW_LATIN,
+      text: target.native || label,
       probe: '',
-      sample: `${target.native || PREVIEW_LATIN} ${PREVIEW_LATIN}`.trim(),
+      sample: target.native || label,
       dir: rtl ? 'rtl' : 'ltr',
       rtl,
       label,
@@ -174,7 +173,7 @@ export function fontSampleFor(target?: FontTargetInfo | null): TargetSample {
   return {
     text: entry.text,
     probe: entry.text.replace(/\s+/g, ''),
-    sample: `${entry.text} ${PREVIEW_LATIN}`,
+    sample: entry.text,
     dir: rtl ? 'rtl' : 'ltr',
     rtl,
     label,

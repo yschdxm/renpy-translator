@@ -166,6 +166,10 @@ def run(home, model, options):
     for key in ('OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY'):
         os.environ.pop(key, None)
     seed(home)
+    if options.layout:
+        from PIL import ImageFont
+        (home / 'fonts').mkdir(exist_ok=True)
+        (home / 'fonts' / 'fixture-preview.ttf').write_bytes(ImageFont.load_default().font_bytes)
     with service(home, options.exe, portable=bool(options.portable_zip)) as (api, url, _):
         api('logs/client', dict(id='aabbccddeeff', source='vue', type='Fixture'))
         folder = Path(api('logs/status')['path'])

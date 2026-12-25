@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { tr, uiLocale } from '../i18n'
+import { jobNumber, jobTitle } from '../i18n/jobTitle'
+import { jobStage } from '../i18n/jobStage'
 /** 任务中心抽屉：等待确认 / 进行中 / 按天历史 + 行操作
  *  数据：活跃任务走现有 SSE（jobs store），历史 GET /api/jobs?limit=50
  *  （仅打开抽屉/终态/手动刷新时拉取，不轮询）。 */
@@ -73,9 +75,19 @@ const historyGroups = computed(() => {
 const statusTag = (s?: string) =>
   (({ succeeded: 'success', failed: 'error', interrupted: 'warning',
       cancelled: 'default', waiting_input: 'warning' } as Record<string, 'success' | 'error' | 'warning' | 'default'>)[s ?? ''] ?? 'default')
-const statusText = (s?: string) =>
-  (({ succeeded: '完成', failed: '失败', interrupted: '中断', cancelled: '已取消',
-      running: '进行中', waiting_input: '等待确认' } as Record<string, string>)[s ?? ''] ?? s ?? '')
+const statusLabels: Record<string, string> = {
+  succeeded: '完成', failed: '失败', interrupted: '中断', cancelled: '已取消',
+  running: '进行中', waiting_input: '等待确认',
+}
+const statusText = (s = '') => Object.hasOwn(statusLabels, s) ? tr(statusLabels[s]) : s
+
+function sectionTitle(key: string, count: number) {
+  const label = tr(key)
+  const number = jobNumber(String(count))
+  if (label.endsWith('（')) return `${label}${number}）`
+  if (label.endsWith('(')) return `${label}${number})`
+  return `${label} (${number})`
+}
 
 function timeOf(iso?: string): string {
   if (!iso) return ''
@@ -153,13 +165,13 @@ async function reissue(r: Row) {
 
       <!-- 等待你确认 -->
       <template v-if="waiting.length">
-        <div class="section-title">{{ tr('等待你确认（') }}{{ waiting.length }}）</div>
+        <div class="section-title">{{ sectionTitle('等待你确认（', waiting.length) }}</div>
         <div v-for="r in waiting" :key="r.id" class="task-row task-row--waiting">
           <n-tag size="tiny" type="warning">
             <template #icon><n-icon><warning-outline /></n-icon></template>
           </n-tag>
           <div class="task-label">
-            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || tr('任务')) }}</span>
+            <span class="task-label__name">{{ jobTitle(r) }}</span>
             <span v-if="timeOf(r.created_at)" class="task-label__meta">{{ timeOf(r.created_at) }}</span>
           </div>
           <n-button size="tiny" type="primary" @click="openDetail(r)">
@@ -170,13 +182,13 @@ async function reissue(r: Row) {
 
       <!-- 进行中 -->
       <template v-if="running.length">
-        <div class="section-title">{{ tr('进行中（') }}{{ running.length }}）</div>
+        <div class="section-title">{{ sectionTitle('进行中（', running.length) }}</div>
         <div v-for="r in running" :key="r.id" class="task-row">
           <n-spin size="small" />
           <div class="task-label">
-            <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || tr('任务')) }}</span>
+            <span class="task-label__name">{{ jobTitle(r) }}</span>
             <span class="task-label__meta">
-              {{ activeProgress(r.progress ?? 0) }}<template v-if="r.stage"> · {{ tr(r.stage) }}</template>
+              {{ activeProgress(r.progress ?? 0) }}<template v-if="r.stage"> · {{ jobStage(r.stage) }}</template>
             </span>
             <progress-line :value="r.progress ?? 0" :show-text="false" :processing="true" />
             <live-activity-line
@@ -197,7 +209,7 @@ async function reissue(r: Row) {
           <div v-for="r in historyGroups[group]" :key="r.id" class="task-row">
             <n-tag size="tiny" :type="statusTag(r.status)">{{ statusText(r.status) }}</n-tag>
             <div class="task-label">
-              <span class="task-label__name">{{ jobKindMeta(r.kind || '').label || tr(r.label || tr('任务')) }}</span>
+              <span class="task-label__name">{{ jobTitle(r) }}</span>
               <span v-if="timeOf(r.created_at) || formatJobSummary(r.result)" class="task-label__meta">
                 <template v-if="timeOf(r.created_at)">{{ timeOf(r.created_at) }}</template>
                 <template v-if="timeOf(r.created_at) && formatJobSummary(r.result)"> · </template>

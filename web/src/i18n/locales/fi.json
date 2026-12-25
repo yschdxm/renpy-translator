@@ -3363,5 +3363,8 @@
   "任务收尾失败:": "Tehtävän viimeistely epäonnistui:",
   "无变更": "Ei muutoksia",
   "已选 {count} 人（跨页）": "Valitut hahmot (kaikki sivut): {count}",
-  "已选 {count} 条（跨页）": "Valitut kohteet (kaikki sivut): {count}"
+  "已选 {count} 条（跨页）": "Valitut kohteet (kaikki sivut): {count}",
+  "已触发": "Käynnistetty",
+  "每天": "Päivittäin",
+  "启动失败": "Käynnistys epäonnistui"
 }

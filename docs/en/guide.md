@@ -416,16 +416,16 @@ Reconnect the client after switching modes to refresh its tool list.
 
 No fonts are bundled with the app. Add a font that covers the translated text and is licensed for redistribution.
 
-- The list shows each font's name, format, size, and location. The same sample text appears below each font so you can compare them.
+- The list shows each font's name, format, size, and location. Each system font's preview below its entry uses sample text in the current app interface language.
 - **Add font**: Select one or more local `.ttf`, `.otf`, or `.ttc` files. The app stores them in the `fonts` folder in the data folder.
 - **Delete**: You can delete fonts from the data folder. If any projects use a font as a replacement, the app lists them first and asks for confirmation. Fonts in the application folder can't be deleted
-- The browser cannot preview `.ttc` fonts, but you can still use them as replacements when exporting.
+- For fonts the browser cannot preview directly, including `.ttc`, the app tries to show engine-rendered images. Not all glyphs are guaranteed to appear. You can still use these fonts as replacements when exporting.
 
 At least one font must be available in the app to export a game. If none is available, the export stops and displays a message.
 
 ## 18. Font Config
 
-Check the target language samples and missing glyph warnings first. The preview covers only a subset of characters. After export, test line wrapping, right-to-left layout, letter joining, menu clipping, and switching back to the original language in the game.
+Project font configuration and export previews with a font file show both the target language and the interface language, only once if they are the same. The fixed English comparison has been removed. Previews show only a subset of characters. Check the samples and missing glyph warnings first. After export, test line wrapping, right-to-left layout, letter joining, menu clipping, and switching back to the original language in the game.
 
 Choose a replacement for each game font here. These settings are saved in the project. Export the game again for changes to take effect.
 
@@ -437,7 +437,7 @@ Choose a replacement for each game font here. These settings are saved in the pr
 - **Specify font**: Replace with another font in the app
 - Fonts are still replaced correctly on export if a script references a filename with different capitalization or a leading slash.
 
-If no font files are available to preview or the browser doesn't support the format, the page explains why. Font replacement still works.
+If no font files are available to preview, the page explains why. For fonts the browser cannot parse directly, including `.ttc`, the app tries engine-rendered image previews, without guaranteeing every glyph. Font replacement still works.
 
 ## 19. Usage
 

@@ -20,7 +20,7 @@ FONT_MEDIA = {'.ttf': 'font/ttf', '.otf': 'font/otf',
               '.ttc': 'font/collection'}
 MAX_FONT_BYTES = 200 * 1024 * 1024
 # 预览用的固定示例文字（与前端 useFontFace.ts 的 PREVIEW_SAMPLE 保持一致）
-PREVIEW_SAMPLE = '天地玄黄 宇宙洪荒 AaBb 0123'
+PREVIEW_SAMPLE = '天地玄黄 宇宙洪荒'
 PREVIEW_TEXT_MAX = 200
 PREVIEW_SIZE = 40
 

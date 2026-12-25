@@ -423,16 +423,16 @@ Po přepnutí rozsahu znovu připojte klienta a obnovte seznam nástrojů.
 
 Aplikace nemá přibalená žádná písma. Přidejte písma, která podporují znaky překladu a jejichž licence umožňuje šíření.
 
-- Seznam zobrazuje všechna písma v aplikaci: název, formát, velikost a umístění; pod každou položkou se pevným ukázkovým textem zobrazí náhled písma
+- Seznam zobrazuje všechna písma v aplikaci: název, formát, velikost a umístění. Náhled systémového písma pod každou položkou používá ukázkový text v jazyce rozhraní aplikace.
 - **Přidat písmo**: vyberte soubory `.ttf`, `.otf` nebo `.ttc` z počítače, lze vybrat více najednou. Písma se ukládají do složky `fonts` v datové složce
 - **Smazat**: písma v datové složce lze smazat. Pokud se písmo používá jako náhrada v některých projektech, nejprve se zobrazí seznam těchto projektů a smaže se až po potvrzení. Písma ve složce programu smazat nelze
-- Písma `.ttc` nelze v prohlížeči zobrazit jako náhled, při nahrazování při exportu se však použijí běžně
+- Písma, která prohlížeč neumí přímo zobrazit, včetně `.ttc`, se zkusí zobrazit jako obrázek z enginu. Zobrazení všech znaků není zaručeno. Při exportu lze tato písma stále použít k náhradě.
 
 Při exportu hry musí být v aplikaci alespoň jedno písmo; pokud chybí, export se přeruší a zobrazí upozornění.
 
 ## 18. Nastavení písem
 
-Nejprve zkontrolujte ukázku cílového jazyka a upozornění na chybějící znaky. Náhled prověřuje jen část znaků; po exportu je nutné ve hře ověřit zalamování řádků, sazbu zprava doleva, spojování písmen, oříznutí nabídek a návrat k původní verzi.
+Nastavení písem projektu a náhled exportu se souborem písma zobrazují cílový jazyk i jazyk rozhraní, při shodě jen jednou. Pevné anglické srovnání bylo zrušeno. Náhled ukazuje jen část znaků; nejprve zkontrolujte ukázky a upozornění na chybějící znaky. Po exportu je nutné ve hře ověřit zalamování řádků, sazbu zprava doleva, spojování písmen, oříznutí nabídek a návrat k původní verzi.
 
 Zde určíte, čím se při exportu nahradí každé písmo hry. Nastavení se ukládá do projektu a po změně se projeví až po novém exportu.
 
@@ -444,7 +444,7 @@ Zde určíte, čím se při exportu nahradí každé písmo hry. Nastavení se u
 - **Určené písmo**: nahradí se jiným písmem z aplikace
 - Pokud se zápis odkazu na písmo ve skriptu hry liší od názvu souboru, například velikostí písmen nebo počátečním lomítkem, export jej přesto správně nahradí
 
-Pokud není dostupný soubor písma k náhledu nebo formát písma prohlížeč neumí zobrazit, stránka to výslovně uvede; samotná náhrada tím není ovlivněna.
+Chybí-li soubor písma k náhledu, stránka to výslovně uvede. Písma, která prohlížeč neumí přímo načíst, včetně `.ttc`, se zkusí zobrazit jako obrázek z enginu bez záruky všech znaků. Samotná náhrada tím není ovlivněna.
 
 ## 19. Statistiky využití
 

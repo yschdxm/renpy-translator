@@ -632,6 +632,62 @@ def _py_ustr(s: str) -> str:
     return f'u"{body}"'
 
 
+def plan_font_replacements(game_root: Path, font_files: list[Path],
+                           configured_default: str, configured_replacements: str,
+                           log=None) -> tuple[dict, str, int, int]:
+    """生成导出映射和实际默认字体，并统计替换与保留的原字体。"""
+    from services.game_fonts import detect_game_fonts, normalize_font_name
+
+    font_name = font_files[0].name
+    available = {f.name for f in font_files}
+    default = configured_default or font_name
+    if default not in available:
+        if log:
+            log(f'默认替换字体 {default} 不在软件内字体里，改用 {font_name}')
+        default = font_name
+    try:
+        replacements = _json.loads(configured_replacements or '{}')
+    except ValueError:
+        replacements = {}
+    if not isinstance(replacements, dict):
+        replacements = {}
+
+    # 导出复制这些文件后，它们自己不参与映射，并遮蔽同路径的包内条目。
+    own_fonts = {f'fonts/{f.name}' for f in font_files}
+    packed_paths = {path.lower() for path in own_fonts}
+    table = {}
+    basename_targets = {}
+    replaced = kept = 0
+    for font in detect_game_fonts(game_root):
+        if ((font.source == 'file' and font.path in own_fonts)
+                or (font.source == 'rpa' and font.path.lower() in packed_paths)):
+            continue
+        target = replacements.get(font.id, default)
+        if target is None or target == '':
+            kept += 1
+            continue
+        if not isinstance(target, str) or target not in available:
+            if log:
+                log(f'{font.path} 配置的替换字体 {target} 不在软件内字体里，'
+                    f'改用 {default}')
+            target = default
+        value = (f'fonts/{target}', False, False)
+        for bold in (False, True):
+            for italic in (False, True):
+                table[(normalize_font_name(font.path), bold, italic)] = value
+        basename_targets.setdefault(
+            normalize_font_name(font.name), set()).add(target)
+        replaced += 1
+    # 路径键优先。同名文件的替换目标不一致时，裸文件名回退到默认值。
+    for key, targets in basename_targets.items():
+        target = default if len(targets) > 1 else next(iter(targets))
+        for bold in (False, True):
+            for italic in (False, True):
+                table.setdefault((key, bold, italic),
+                                 (f'fonts/{target}', False, False))
+    return table, default, replaced, kept
+
+
 def build_font_override(table: dict, layer: str = 'chinese') -> str:
     """生成目标目录中的 font_override.rpy 的源码。
 
@@ -2467,8 +2523,6 @@ class GameExporter:
         （引擎内置、散文件、rpa 包内）映射到中文字体。替换关系按项目的
         字体配置决定（meta font_default / font_replacements）。
         """
-        from services.game_fonts import detect_game_fonts, normalize_font_name
-
         dest = export_dir / 'game' / 'fonts'
         dest.mkdir(exist_ok=True)
 
@@ -2516,50 +2570,9 @@ class GameExporter:
         if not tl_target_dir.exists():
             return
 
-        available = {f.name for f in font_files}
-        default = self.db.get_meta('font_default') or font_name
-        if default not in available:
-            log(f'默认替换字体 {default} 不在软件内字体里，改用 {font_name}')
-            default = font_name
-        try:
-            replacements = _json.loads(
-                self.db.get_meta('font_replacements') or '{}')
-            if not isinstance(replacements, dict):
-                replacements = {}
-        except ValueError:
-            replacements = {}
-
-        # 刚复制进去的中文字体自身不参与映射（否则自我替换）
-        own_fonts = {f'fonts/{f.name}' for f in font_files}
-
-        table = {}
-        basename_targets = {}
-        replaced = kept = 0
-        for font in detect_game_fonts(export_dir):
-            if font.source == 'file' and font.path in own_fonts:
-                continue
-            target = replacements.get(font.id, default)
-            if target is None or target == '':
-                kept += 1
-                continue
-            if target not in available:
-                log(f'{font.path} 配置的替换字体 {target} 不在软件内字体里，'
-                    f'改用 {default}')
-                target = default
-            value = (f'fonts/{target}', False, False)
-            for bold in (False, True):
-                for italic in (False, True):
-                    table[(normalize_font_name(font.path), bold, italic)] = value
-            basename_targets.setdefault(
-                normalize_font_name(font.name), set()).add(target)
-            replaced += 1
-        # 只写文件名的引用：两个同名文件的替换不同时取默认，路径键不受影响
-        for key, targets in basename_targets.items():
-            target = default if len(targets) > 1 else next(iter(targets))
-            for bold in (False, True):
-                for italic in (False, True):
-                    table.setdefault((key, bold, italic),
-                                     (f'fonts/{target}', False, False))
+        table, _, replaced, kept = plan_font_replacements(
+            export_dir, font_files, self.db.get_meta('font_default'),
+            self.db.get_meta('font_replacements'), log)
 
         override_file = tl_target_dir / 'font_override.rpy'
         override_file.write_text(build_font_override(table, target_obj.layer), encoding='utf-8')
