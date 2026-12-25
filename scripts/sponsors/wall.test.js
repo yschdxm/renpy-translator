@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFile, readdir } from 'node:fs/promises'
+import { fetchList, render, eligible } from './wall.js'
+import { fetchPatreon } from './patreon.js'
+
+const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAIAAAACUFjqAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAFElEQVQYlWP4z8CABzGMSjNgCQMAt8pjnanKDKUAAAAASUVORK5CYII=', 'base64')
+const member = (id, tier, attrs = {}) => ({
+  id, attributes: { patron_status: 'active_patron', currently_entitled_amount_cents: 1500,
+    full_name: 'User ' + id, ...attrs },
+  relationships: { user: { data: { id } }, currently_entitled_tiers: { data: [{ id: tier }] } },
+})
+const endpoint = 'https://www.patreon.com/api/oauth2/v2/campaigns/17382679/members'
+function members(data, next = null) {
+  return Response.json({ data, links: { next }, included: data.map(({ id }) => ({
+    id, type: 'user', attributes: { image_url: 'https://c10.patreonusercontent.com/avatar.png' },
+  })) })
+}
+
+test('Patreon 按实际权益 ID 识别两档，跨页排除低档加价、过期、试用、赠送、隐藏身份和免费用户', async () => {
+  const tier = '30393641'
+  const pages = [members([
+    member('a', tier), member('b', '30393630', { currently_entitled_amount_cents: 5500 }),
+    ...[{ patron_status: 'former_patron' }, { patron_status: 'declined_patron' },
+      { is_free_trial: true }, { is_gifted: true }, { full_name: '' },
+      { currently_entitled_amount_cents: 0 }].map((attrs, i) => member(String(i), tier, attrs)),
+  ], endpoint + '?page=2'), members([member('z', '30393647')])]
+  const rows = await fetchPatreon('fixture', async (url, options) => {
+    assert.equal(new URL(url).pathname, new URL(endpoint).pathname)
+    assert.equal(options.headers.Authorization, 'Bearer fixture')
+    return pages.shift()
+  })
+  assert.deepEqual(rows.map(r => r.user.user_id), ['a', 'z'])
+  const svg = await render(rows, 'z', async () => new Response(image, { headers: { 'content-type': 'image/png' } }), 'patreon')
+  assert.match(svg, /Patreon ♥ 1[\s\S]*User a/)
+  assert.doesNotMatch(svg, /User z|patreonusercontent/)
+})
+
+test('Patreon 分页禁止把凭据发往其他站点，接口失败不能发布空名单', async () => {
+  let calls = 0
+  await assert.rejects(fetchPatreon('fixture', async () => {
+    calls++
+    return members([], 'https://example.org/')
+  }))
+  assert.equal(calls, 1)
+  await assert.rejects(fetchPatreon('fixture', async () => new Response(null, { status: 401 })))
+})
+
+const entry = (id, name, time = 0) => ({
+  user: { user_id: id, name, avatar: 'https://pic1.afdiancdn.com/avatar.png' },
+  current_plan: { name: '' }, last_pay_time: time, all_sum_amount: '123.45',
+})
+const first = entry('private-id', 'Hidden')
+const subscriber = (id, name, time, changes = {}) => ({
+  ...entry(id, name, time),
+  current_plan: { plan_id: 'plan', name: '几粒小麦', price: '15.00', product_type: 0,
+    expire_time: 4102444800, ...changes },
+})
+const second = subscriber('known-id', 'A<&', 0)
+
+test('仅展示两档有效订阅，到期移除，续费恢复，同价其他方案不入选', () => {
+  const accepts = plan => eligible(subscriber('id', 'Test', 0, plan), 100)
+  assert.equal(accepts({ expire_time: 100 }), false)
+  assert.equal(accepts({ expire_time: 101 }), true)
+  assert.equal(accepts({ name: '一把小麦', price: '55.00' }), true)
+  for (const plan of [{ name: '一粒小麦', price: '5.00' }, { name: '其他' }, { price: 5 },
+    { plan_id: '' }, { product_type: 1 }, { expire_time: undefined }])
+    assert.equal(accepts(plan), false)
+})
+const page = list => Response.json({ ec: 200, data: { list, total_count: 2, total_page: 2 } })
+
+test('完整读取分页，自选赞助及隐藏用户不计入展示人数且不请求头像', async () => {
+  const rows = await fetchList('fixture', 'token', async (url, { body }) => {
+    assert.equal(url, 'https://afdian.com/api/open/query-sponsor')
+    const request = JSON.parse(body)
+    assert.match(request.sign, /^[a-f0-9]{32}$/)
+    assert.equal(request.user_id, 'fixture')
+    return page([JSON.parse(request.params).page === 1 ? first : second])
+  })
+  assert.equal(rows.length, 2)
+  const svg = await render(rows, 'other, known-id', () => assert.fail())
+  assert.match(svg, /♥ 0/)
+  assert.doesNotMatch(svg, /Hidden|private-id|known-id|<image|123\.45/)
+})
+
+test('公开名单按最近打赏排序，昵称转义，不泄露 ID、金额及未授权信息', async () => {
+  const svg = await render([first, second, subscriber('new-id', 'New', 12, { name: '一把小麦', price: 55 })], '',
+    async () => new Response(image, { headers: { 'content-type': 'image/png' } }))
+  assert.match(svg, /♥ 2[\s\S]+New[\s\S]+A&lt;&amp;/)
+  assert.equal(svg.match(/<image /g).length, 2)
+  assert.doesNotMatch(svg, /Hidden|known-id|new-id|123\.45|afdiancdn/)
+})
+
+test('拒绝错误、缺页及跨页重复的结果，不发布残缺名单', async () => {
+  for (const last of [Response.json({ ec: 400 }), page([]), page([first])]) {
+    const pages = [page([first]), last]
+    await assert.rejects(fetchList('fixture', 'token', async () => pages.shift()))
+  }
+  await assert.rejects(fetchList('', '', () => assert.fail()))
+})
+
+test('非爱发电头像地址不会被请求', async () => {
+  const row = subscriber('id', 'Test', 0)
+  row.user.avatar = 'https://example.org/avatar'
+  await assert.rejects(render([row], '', () => assert.fail()))
+})
+
+test('所有语言的 README 只引用一次同一张图', async () => {
+  const root = new URL('../../', import.meta.url)
+  const dirs = await readdir(new URL('docs/', root))
+  const paths = ['README.md', ...dirs.map(d => 'docs/' + d + '/README.md')]
+  let count = 0
+  for (const path of paths) {
+    const doc = await readFile(new URL(path, root), 'utf8').catch(e => {
+      if (!['ENOTDIR', 'ENOENT'].includes(e.code)) throw e
+    })
+    if (!doc) continue
+    count++
+    assert.equal(doc.split('https://raw.githubusercontent.com/yschdxm/renpy-translator/sponsors/sponsors.svg').length, 2, path)
+    assert.equal(doc.split('https://www.patreon.com/c/yschdxm').length, 4, path)
+    assert.match(doc, /sponsors\/patreon\.svg/)
+  }
+  assert.ok(count >= 41)
+})

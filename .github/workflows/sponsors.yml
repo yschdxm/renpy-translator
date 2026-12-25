@@ -1,0 +1,95 @@
+name: Sponsors
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths: ['scripts/sponsors/**', '.github/workflows/sponsors.yml']
+
+permissions:
+  contents: write
+
+concurrency: readme-sponsors
+
+jobs:
+  sync:
+    if: github.repository == 'yschdxm/renpy-translator' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - provider: afdian
+            file: sponsors.svg
+          - provider: patreon
+            file: patreon.svg
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: scripts/sponsors
+    steps:
+      - name: Check configuration
+        id: config
+        working-directory: .
+        env:
+          CONFIGURED: ${{ (matrix.provider == 'patreon' && secrets.SPONSORKIT_PATREON_TOKEN != '') || (matrix.provider == 'afdian' && secrets.SPONSORKIT_AFDIAN_USER_ID != '' && secrets.SPONSORKIT_AFDIAN_TOKEN != '') }}
+        run: |
+          if [[ "$CONFIGURED" == true ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Keeping the last image or using the initial placeholder."
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts && npm test
+        if: steps.config.outputs.ready == 'true'
+      - name: Render Afdian
+        if: steps.config.outputs.ready == 'true' && matrix.provider == 'afdian'
+        env:
+          SPONSORKIT_AFDIAN_USER_ID: ${{ secrets.SPONSORKIT_AFDIAN_USER_ID }}
+          SPONSORKIT_AFDIAN_TOKEN: ${{ secrets.SPONSORKIT_AFDIAN_TOKEN }}
+          AFDIAN_HIDDEN_IDS: ${{ secrets.AFDIAN_HIDDEN_IDS }}
+        run: npm run generate
+      - name: Render Patreon
+        if: steps.config.outputs.ready == 'true' && matrix.provider == 'patreon'
+        env:
+          SPONSORKIT_PATREON_TOKEN: ${{ secrets.SPONSORKIT_PATREON_TOKEN }}
+          PATREON_HIDDEN_IDS: ${{ secrets.PATREON_HIDDEN_IDS }}
+        run: npm run generate -- patreon
+      - name: Publish only the SVG on the sponsors branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          READY: ${{ steps.config.outputs.ready }}
+          FILE: ${{ matrix.file }}
+        run: |
+          set -euo pipefail
+          source_dir=$PWD
+          wall=$(mktemp -d)
+          cd "$wall"
+          git init -q -b sponsors
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git config credential.helper '!gh auth git-credential'
+          ref=$(git ls-remote --heads origin refs/heads/sponsors)
+          if [[ -n "$ref" ]]; then
+            git fetch --depth=1 origin refs/heads/sponsors
+            git reset --mixed FETCH_HEAD
+            if [[ "$READY" != true ]] && git cat-file -e "HEAD:$FILE" 2>/dev/null; then exit 0; fi
+          fi
+          if [[ "$READY" == true ]]; then
+            test -s "$source_dir/$FILE"
+            cp "$source_dir/$FILE" .
+          else
+            echo '<svg xmlns="http://www.w3.org/2000/svg" width="660" height="32"><text x="330" y="23" text-anchor="middle" font-size="20" fill="#db2777">♥</text></svg>' > "$FILE"
+          fi
+          git add -- "$FILE"
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "docs(sponsors): 更新赞助墙 $FILE"
+          git push origin HEAD:refs/heads/sponsors

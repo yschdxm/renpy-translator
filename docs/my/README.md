@@ -16,6 +16,7 @@
 [![Ren'Py အင်ဂျင်](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
 [![Afdian](https://img.shields.io/badge/Afdian-%E1%80%86%E1%80%B1%E1%80%AC%E1%80%B7%E1%80%96%E1%80%BA%E1%80%9D%E1%80%B2%E1%80%96%E1%80%94%E1%80%BA%E1%80%90%E1%80%AE%E1%80%B8%E1%80%99%E1%80%BE%E1%80%AF%E1%80%80%E1%80%AD%E1%80%AF%20%E1%80%A1%E1%80%AC%E1%80%B8%E1%80%95%E1%80%B1%E1%80%B8%E1%80%95%E1%80%AB-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Patreon](https://img.shields.io/badge/Patreon-FF424D?style=flat-square&logo=patreon&logoColor=white)](https://www.patreon.com/c/yschdxm)
 
 <br>
 
@@ -419,7 +420,14 @@ renpy-translator/
 
 <br><br>
 
+<a href="https://ifdian.net/a/yschdxm"><img width="660" src="https://raw.githubusercontent.com/yschdxm/renpy-translator/sponsors/sponsors.svg" alt="♥ Afdian"></a>
+<br>
+<a href="https://www.patreon.com/c/yschdxm"><img width="660" src="https://raw.githubusercontent.com/yschdxm/renpy-translator/sponsors/patreon.svg" alt="Patreon"></a>
+
+<br>
+
 <a href="https://ifdian.net/a/yschdxm"><img width="200" src="https://pic1.afdiancdn.com/static/img/welcome/button-sponsorme.png" alt="Afdian တွင် ကျွန်ုပ်ကို အားပေးပါ"></a>
+<a href="https://www.patreon.com/c/yschdxm"><img width="200" src="https://img.shields.io/badge/Patreon-FF424D?style=for-the-badge&logo=patreon&logoColor=white" alt="Patreon"></a>
 
 <br>
 

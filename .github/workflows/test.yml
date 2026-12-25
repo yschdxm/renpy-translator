@@ -95,6 +95,8 @@ jobs:
       - run: uv sync --locked
       - run: npm ci
         working-directory: web
+      - run: npm ci --ignore-scripts && npm test
+        working-directory: scripts/sponsors
       - name: Component tests and page coverage
         working-directory: web
         run: npm run test:coverage

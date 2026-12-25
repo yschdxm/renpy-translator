@@ -60,6 +60,8 @@ dist/
 
 # 前端依赖（package-lock.json 要提交，CI npm ci 需要）
 node_modules/
+/scripts/sponsors/sponsors.svg
+/scripts/sponsors/patreon.svg
 
 # 数据目录指针（应用内迁移生成）
 .rt_home

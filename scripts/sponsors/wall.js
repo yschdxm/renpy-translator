@@ -1,0 +1,96 @@
+import { createHash } from 'node:crypto'
+import { SvgComposer } from 'sponsorkit'
+
+// SponsorKit 19 的内置适配器会在 ec 非 200 时返回此前收集的页面。
+// 先按官方协议校验全部分页，再交给 SvgComposer，避免覆盖上一份完整名单。
+export async function fetchList(userId, token, request = fetch) {
+  if (!userId || !token) throw new Error('Missing Afdian credentials')
+  const users = new Map()
+  let pages = 1
+  let total
+  for (let page = 1; page <= pages; page++) {
+    const params = JSON.stringify({ page })
+    const ts = Math.floor(Date.now() / 1000)
+    const sign = createHash('md5').update(token + 'params' + params + 'ts' + ts + 'user_id' + userId).digest('hex')
+    const response = await request('https://afdian.com/api/open/query-sponsor', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: userId, params, ts, sign }),
+    })
+    if (!response.ok) throw new Error('Afdian HTTP ' + response.status)
+    const { ec, data } = await response.json()
+    if (ec !== 200) throw new Error('Afdian API ' + ec)
+    if (!Array.isArray(data?.list) || !Number.isSafeInteger(data.total_count)
+      || !Number.isSafeInteger(data.total_page) || data.total_page < 0
+      || (page > 1 && (total !== data.total_count || pages !== data.total_page)))
+      throw new Error('Invalid Afdian page')
+    total = data.total_count
+    pages = data.total_page
+    for (const row of data.list) {
+      const id = row.user?.user_id
+      if (!id || users.has(id)) throw new Error('Invalid or duplicate sponsor')
+      users.set(id, row)
+    }
+  }
+  if (users.size !== total) throw new Error('Incomplete sponsor list')
+  return [...users.values()]
+}
+
+async function avatar(url, request, patreon) {
+  const source = new URL(url)
+  const allowed = patreon ? ['.patreonusercontent.com', '.patreon.com'] : ['.afdiancdn.com']
+  if (source.protocol !== 'https:' || !allowed.some(host => source.hostname.endsWith(host)))
+    throw new Error('Unexpected avatar host')
+  const res = await request(source, { redirect: 'error', signal: AbortSignal.timeout(10000) })
+  if (!res.ok) throw new Error('Avatar HTTP ' + res.status)
+  if (!/^image\/(png|jpeg|webp|gif)\b/i.test(res.headers.get('content-type')))
+    throw new Error('Invalid avatar')
+  const chunks = []
+  let bytes = 0
+  for await (const chunk of res.body) {
+    bytes += chunk.length
+    if (bytes > 5 * 1024 * 1024) throw new Error('Oversized avatar')
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks)
+}
+
+// 仅这两档承诺列入致谢。核对方案标价，不按折扣价、历史累计金额或自选金额推断。
+const tiers = new Map([['几粒小麦', 15], ['一把小麦', 55]])
+
+export function eligible(row, now) {
+  const plan = row.current_plan
+  return Boolean(plan?.plan_id && plan.product_type === 0
+    && tiers.get(plan.name) === Number(plan.price)
+    && Number(plan.expire_time) > now)
+}
+
+export async function render(rows, hiddenIds = '', request = fetch, provider = 'afdian') {
+  const patreon = provider === 'patreon'
+  const hidden = new Set(hiddenIds.split(/[,\s]+/).filter(Boolean))
+  const now = Math.floor(Date.now() / 1000)
+  const composer = new SvgComposer({
+    width: 660, imageFormat: 'png',
+    svgInlineCSS: `
+      text { font-family: system-ui, sans-serif; font-size: 13px; fill: #475569 }
+      .count { font-size: 18px; font-weight: 600; fill: #be185d }
+      @media (prefers-color-scheme: dark) {
+        text { fill: #e2e8f0 } .count { fill: #f9a8d4 }
+      }`,
+  })
+  const visible = rows.filter(r => (patreon || eligible(r, now)) && !hidden.has(r.user.user_id))
+    .sort((a, b) => b.last_pay_time - a.last_pay_time)
+  composer.addSpan(26).addText((patreon ? 'Patreon' : 'Afdian') + ' ♥ ' + visible.length, 'count')
+  for (let start = 0; start < visible.length; start += 6) {
+    const line = await Promise.all(visible.slice(start, start + 6).map(async ({ user }, i) => {
+      const chars = Array.from(user.name.trim().replace(/\p{C}/gu, ''))
+      const name = chars.length > 7 ? chars.slice(0, 6).join('') + '…' : chars.join('')
+      return { sponsor: {
+        type: 'User', login: 'supporter-' + (start + i), name: name || '♥',
+        avatarBuffer: await avatar(user.avatar, request, patreon),
+      } }
+    }))
+    await composer.addSponsorLine(line, { boxWidth: 110, boxHeight: 94, avatar: { size: 56 }, name: {} })
+  }
+  return composer.generateSvg()
+}

@@ -1,0 +1,12 @@
+{
+  "name": "renpy-translator-sponsors",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "generate": "node generate.js"
+  },
+  "dependencies": {
+    "sponsorkit": "19.0.0"
+  }
+}

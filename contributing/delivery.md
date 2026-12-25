@@ -38,6 +38,16 @@ uv run --locked python scripts/check_delivery.py --base master
 4. 获得明确发布授权后，才从验证过的提交创建并推送版本标签。推送 `v*` 触发 build。标签、程序版本和最新说明不一致时检查失败。构建依赖同一提交的 test 工作流。四个平台任务分别打包并执行隔离健康与恢复检查。
 5. 全部平台成功后，独立 release 任务汇集 Windows 两件、macOS 一件和两种 Linux 架构各四件产物。校验 11 个文件名及非零大小后才访问 Release。仅发布任务申请内容写权限。重跑可能覆盖同名附件，先确认标签和已上传内容。发布后核对下载、版本说明和安装结果。工作流本身不能证明安装成功。
 
+## README 爱发电与 Patreon 赞助墙
+
+[赞助墙工作流](../.github/workflows/sponsors.yml)在 master 合入生成器或工作流改动时运行，也可手动运行，每小时第 13 和 43 分钟定时同步。首次上线先确认仓库允许 Actions 写入独立的 sponsors 分支。各语言 README 共用该分支的 sponsors.svg 和 patreon.svg，GitHub 图片缓存可能延迟刷新。
+
+1. 在[爱发电开发者后台](https://ifdian.net/dashboard/dev)获取创作者 User ID 和 API Token，在 GitHub 仓库 Settings → Secrets and variables → Actions 中分别创建 `SPONSORKIT_AFDIAN_USER_ID` 和 `SPONSORKIT_AFDIAN_TOKEN`。未配置时只在首次运行创建爱心占位图，已有图片保持不变。
+2. 仅展示当前有效的「几粒小麦」（15 元/月）和「一把小麦」（55 元/月）订阅者，按方案名称和标价匹配，调整档位时同步修改 scripts/sponsors/wall.js 中的 tiers。自选金额、商品和过期订阅不展示。发布前确认公开致谢范围，昵称和头像会保留在 Git 历史中。需要隐藏时，将相关 `user.user_id` 用英文逗号分隔存入可选 Secret `AFDIAN_HIDDEN_IDS`，重新运行只更新当前图片。
+3. 在 [Patreon 开发者后台](https://www.patreon.com/portal/registration/register-clients)获取可读取本账号会员的 Creator's Access Token（`campaigns.members`），保存为仓库 Secret `SPONSORKIT_PATREON_TOKEN`。按[会员页](https://www.patreon.com/c/yschdxm/membership)同名两档的权益 ID 匹配，排除试用、赠送、隐藏身份和无有效付费权益的会员。重建档位时同步修改 scripts/sponsors/patreon.js。可在 `PATREON_HIDDEN_IDS` 中用英文逗号分隔需隐藏的 Patreon 用户 ID。
+4. 手动运行 Sponsors，检查图片分支和 README。[爱发电](https://guide.afdian.com/creator/developer)和 [Patreon](https://docs.patreon.com/) 分别同步，只发布 SponsorKit 渲染的图片，禁止上传原始响应。请求失败时保留对应平台上一次图片。
+5. 离线验证在 scripts/sponsors 下运行 `npm ci --ignore-scripts` 和 `npm test`。暂停更新可在 Actions 禁用该工作流，撤下展示需同步移除各语言 README 的图片引用。
+
 ## 失败与回退
 
 停止分发有问题的候选，记录版本、提交、平台、错误编号和受影响操作。保留新数据及原包，在副本验证旧版本能否安全读取新增字段和译文。共享分支以独立 revert 提交撤回问题变更，修复后使用新版本，禁止移动正式标签。若格式不向后兼容，优先向前修复。不得用历史备份覆盖新产生的译文。
