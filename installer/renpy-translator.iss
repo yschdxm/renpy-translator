@@ -297,13 +297,19 @@ function SafeDataDir(const Folder: String): Boolean;
 var
   Parent: String;
   Entry: TFindRec;
+  I: Integer;
+  Ch: String;
 begin
   Result := False;
   if (Length(Folder) <= 3) or (Copy(Folder, 2, 2) <> ':\') or
-     (Pos(Uppercase(Copy(Folder, 1, 1)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') = 0) or
-     (Pos(':', Copy(Folder, 3, Length(Folder))) <> 0) or
-     (Pos(#0, Folder) <> 0) or (Pos(#13, Folder) <> 0) or (Pos(#10, Folder) <> 0) or
-     (Pos('*', Folder) <> 0) or (Pos('?', Folder) <> 0) then Exit;
+     (Pos(Uppercase(Copy(Folder, 1, 1)), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') = 0) then Exit;
+  // 部分 Inno 版本的 Pos 会将代码页外的字符转换为问号，逐个比较 Unicode 字符。
+  for I := 3 to Length(Folder) do
+  begin
+    Ch := Copy(Folder, I, 1);
+    if (Ch = ':') or (Ch = #0) or (Ch = #13) or (Ch = #10) or
+       (Ch = '*') or (Ch = '?') then Exit;
+  end;
   if (ExpandFileName(Folder) <> Folder) or not DirExists(Folder) then Exit;
   if ContainsPath(Folder, ExpandConstant('{app}')) or
      ContainsPath(Folder, ExpandConstant('{localappdata}')) or

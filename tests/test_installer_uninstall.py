@@ -6,7 +6,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -113,33 +112,7 @@ def setup_exe(tmp_path_factory):
   if CurUninstallStep = usPostUninstall then ForceDirectories(ExpandConstant('{app}\remove-{language}'));
   if CurUninstallStep = usDone then ForceDirectories(ExpandConstant('{app}\done'));
   if CurUninstallStep <> usPostUninstall then Exit;""")
-    # Report the last reached guard on CI without weakening any uninstall checks.
-    for index, guard in enumerate(('if UninstallSilent and FileExists', "if GetEnv('RT_HOME')",
-                                   'PointerFile := ActivePointer();', 'if not SafeDataDir(Folder) then Exit;',
-                                   'if not (SuppressibleMsgBox(')):
-        assert raw.count(guard) == 1
-        marker = "ForceDirectories(ExpandConstant('{app}\\guard-" + str(index) + "'));"
-        raw = raw.replace(guard, marker + '\n  ' + guard)
     raw = raw.replace('SuppressibleMsgBox(', 'FixtureDialog(')
-    start = raw.index('function SafeDataDir(')
-    end = raw.index('function ProcessTree(', start)
-    guards = iter(range(1, 20))
-    traced = re.sub(r'then Exit;', lambda _: (
-        r"then begin ForceDirectories(ExpandConstant('{app}\reject-" +
-        str(next(guards)) + "')); Exit; end;"
-    ), raw[start:end])
-    raw = raw[:start] + traced + raw[end:]
-    raw = raw.replace('if not SafeDataDir(Folder) then Exit;', r"""
-  if not SafeDataDir(Folder) then begin
-    SaveStringToFile(ExpandConstant('{app}\rejected'), UTF8Encode(
-      'path=' + Folder + ' expanded=' + ExpandFileName(Folder) +
-      ' exists=' + IntToStr(Ord(DirExists(Folder))) +
-      ' attrs=' + IntToStr(GetFileAttributesW(Folder)) +
-      ' parent=' + IntToStr(GetFileAttributesW(ExtractFileDir(Folder))) +
-      ' app=' + ExpandConstant('{app}') +
-      ' marker=' + IntToStr(Ord(FileExists(AddBackslash(Folder) + 'data\app.db')))), False);
-    Exit;
-  end;""")
     raw = raw.replace('[Code]', r"""[Code]
 function FixtureDialog(Text: String; Kind: TMsgBoxType; Buttons, Default: Integer): Integer;
 var
@@ -168,10 +141,11 @@ end;
     'silent', 'default-no', 'yes', 'moved', 'invalid', 'unmarked', 'mixed', 'junction', 'empty',
     'changed', 'override',
 ])
-def test_data_removal(setup_exe, uninstall_root, monkeypatch, case):
-    base = uninstall_root
+def test_data_removal(setup_exe, tmp_path, monkeypatch, case):
+    base = tmp_path.resolve()
     app = base / 'app'
-    home = base / '项目数据'
+    # 同时使用中文和格鲁吉亚文，在不同系统代码页下覆盖不可表示的字符。
+    home = base / '项目数据-ქართული'
     monkeypatch.delenv('RT_HOME', raising=False)
     flags = ('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-')
     language = {'yes': 'zhHans', 'moved': 'zhHant', 'default-no': 'ar',
@@ -218,12 +192,7 @@ def test_data_removal(setup_exe, uninstall_root, monkeypatch, case):
     assert (app / 'done').is_dir()
     assert (app / f'remove-{language}').is_dir()
     assert not (app / 'sample.txt').exists()
-    assert (app / 'asked').exists() == (case not in ('silent', 'invalid', 'unmarked', 'override')), (
-        sorted(p.name for p in app.glob('guard-*')),
-        sorted(p.name for p in app.glob('reject-*')),
-        (app / 'rejected').read_text('utf8') if (app / 'rejected').exists() else '',
-        [p.name for p in home.parents if p.is_junction() or p.is_symlink()],
-    )
+    assert (app / 'asked').exists() == (case not in ('silent', 'invalid', 'unmarked', 'override'))
     if (app / 'asked').exists():
         locale = {'zhHans': 'zh-Hans', 'zhHant': 'zh-Hant'}.get(language, language)
         expected = read_language(locale)['CustomMessages']['DeleteData']
@@ -242,13 +211,3 @@ def test_data_removal(setup_exe, uninstall_root, monkeypatch, case):
         assert (app / '.rt_home').exists()
         for sub in ('data', 'projects', 'config', 'backups'):
             assert (home / sub / 'sample.txt').read_bytes() == b'keep'
-
-
-@pytest.fixture
-def uninstall_root(tmp_path):
-    # Keep the installer sandbox outside redirected user-profile folders on hosted runners.
-    if root := os.getenv('RUNNER_TEMP'):
-        with tempfile.TemporaryDirectory(prefix='rt-uninstall-', dir=root) as folder:
-            yield Path(folder).resolve()
-    else:
-        yield tmp_path.resolve()
