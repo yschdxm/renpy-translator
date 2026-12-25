@@ -2,242 +2,523 @@
 
 [README](README.md) · [Lataa](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
-Tuo pelikansio tai ZIP-tiedosto paikalliseen projektiin Ren'Py-käännöstyökalulla, tarkista käännökset ja vie pelistä testattava kopio.
+Tuo Ren'Py-käännöstyökalulla pelikansio tai ZIP-tiedosto paikalliseen projektiin, tarkista käännökset ja vie pelistä testattava kopio.
 
 > Tuo vain pelejä, joihin luotat ja joiden käsittelyyn sinulla on lupa. Mallille lähetettävät pyynnöt voivat sisältää lähdetekstiä, käännöksiä ja kontekstia, ja niistä voi aiheutua kuluja. Kokeile kääntää ensin pieni määrä tekstiä.
 
-Mallin asetukset → Projektien hallinta → Nimet ja hahmot → Käyttöliittymän tekstit → Vuoropuhelu → Fonttiasetukset → Pelin vienti
+**Ensimmäinen käyttökerta**　Valitse ohjelmiston kieli kohdasta ”Asetukset” ja testaa yhteys kohdasta ”Mallimääritykset”. Sivun otsikon vieressä oleva ”?” avaa vastaavan luvun. Kuvakaappaukset ovat vain suuntaa-antavia, ja painikkeiden tekstit voivat poiketa omasta versiostasi.
 
-## 1. Mallin asetukset
+Mallimääritykset → Uusi projekti → Nimet ja hahmot → Käyttöliittymämerkkijonot → Dialogit → Fonttimääritykset → Pelin vienti
 
-![Mallin asetukset](../screenshots/07-settings.png)
+**Muut kielet · Languages**
 
-Valitse palveluntarjoaja tai määritä oma yhteensopiva päätepiste. Anna avain ja mallin ID sekä tarkista konteksti-ikkuna ja tulosteen enimmäispituus. Testaa yhteys, tallenna määritys ja ota se käyttöön.
+[English](../en/guide.md) · [繁體中文](../zh-Hant/guide.md) · [日本語](../ja/guide.md) · [한국어](../ko/guide.md) · [Español](../es/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Italiano](../it/guide.md) · [Português](../pt/guide.md) · [Nederlands](../nl/guide.md)
 
-Aktiiviset asetukset koskevat kaikkia projekteja. Malliluetteloa haettaessa tehdään kysely vain mallihakemistoon. Anna palvelun todelliset rajat. Päättelyyn käytetyt tokenit voivat kuluttaa tulostekiintiötä. Jos tulosteen enimmäispituuden kenttä on päivityksen jälkeen tyhjä, täytä se uudelleen.
+[Svenska](../sv/guide.md) · [Dansk](../da/guide.md) · [Norsk](../no/guide.md) · [Suomi](../fi/guide.md) · [Polski](../pl/guide.md) · [Čeština](../cs/guide.md) · [Română](../ro/guide.md) · [Magyar](../hu/guide.md) · [Türkçe](../tr/guide.md) · [Ελληνικά](../el/guide.md)
 
-Lisäasetuksissa voit säätää lämpötilaa ja päättelytilaa. Eksplisiittinen välimuisti on oletuksena pois käytöstä ja toimii vain tietyillä päätepisteen ja mallin yhdistelmillä. Välimuistiin kirjoittaminen tai tietojen säilyttäminen siellä voi olla maksullista.
+[Русский](../ru/guide.md) · [Українська](../uk/guide.md) · [Български](../bg/guide.md) · [Српски](../sr/guide.md) · [العربية](../ar/guide.md) · [فارسی](../fa/guide.md) · [עברית](../he/guide.md) · [اردو](../ur/guide.md) · [हिन्दी](../hi/guide.md) · [বাংলা](../bn/guide.md)
 
-`1 K = 1,024 Tokens` · `1 M = 1,048,576 Tokens`
+[मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](../vi/guide.md) · [Bahasa Indonesia](../id/guide.md) · [Bahasa Melayu](../ms/guide.md) · [Filipino](../fil/guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
+
+## 1. Mallimääritykset
+
+![Mallimääritykset](../screenshots/07-settings.png)
+
+Valitse palveluntarjoaja tai mukautettu yhteensopiva päätepiste, syötä avain ja mallin tunnus sekä tarkista konteksti-ikkuna ja suurin tulosteen pituus. Testaa yhteys, tallenna määritys ja ota se käyttöön.
+
+Napsauttamalla ”Hae malliluettelo” voit lukea tilillesi käytettävissä olevat mallit verkosta ja yhdistää ne avattavaan valikkoon. Toiminto lukee vain malliluettelon eikä lähetä käännettävää sisältöä. Alustoilla, joissa on paljon malleja, kuten SiliconFlow ja OpenRouter, voit hakea luettelon verkosta ja valita mallin. Valitsemalla ”Mukautettu OpenAI-yhteensopiva päätepiste” voit syöttää Base URL -osoitteen ja mallin tunnuksen käsin, jolloin erityisten yhdyskäytävien yhteensopivuus säilyy.
+
+- **Konteksti-ikkuna** Mallipalvelun tarjoama ikkunan kokonaiskapasiteetti (1 K = 1 024 tokenia, 1 M = 1 048 576 tokenia). Paikallisilla malleilla syötä todellinen ladattu arvo.
+- **Suurin tulosteen pituus** Yksittäisen pyynnön suurin sallittu tulosteen tokenmäärä (mukaan lukien palveluntarjoajan kiintiöön laskema ajattelun kulutus). Arvo rajoittaa tuottamista ja ohjaa dynaamista eräkokoa.
+- Ajattelusisältö lasketaan suurimpaan tulosteen pituuteen, ja kaikki käännös- ja tarkistustoiminnot noudattavat tätä asetusta.
+
+Lisäasetuksissa voit säätää lämpötilaa ja ajattelutilaa. Nimenomainen välimuisti on oletuksena pois käytöstä ja toimii vain joillakin palveluosoitteen ja mallin yhdistelmillä. Välimuistiin kirjoittaminen tai tietojen säilyttäminen siellä voi olla maksullista.
+
+Kun vaihdat palveluntarjoajaa tai mallia, tarkista kapasiteetti ja yksikköhinnat uudelleen. Vanhojen mallien konteksti-ikkuna muunnetaan K-arvoista tokeneiksi. Vanhoissa versioissa arvo 1000 tarkoitti, ettei tulosteen rajaa ollut määritetty, ja päivityksen jälkeen kenttä jätetään tyhjäksi, joten se on täydennettävä todellisen kapasiteetin mukaan. Uusissa määrityksissä arvon 1000 voi syöttää nimenomaisesti.
+
+Aktiivinen määritys koskee kaikkia projekteja. SDK ja datakansio käsitellään luvussa 2, MCP-integraatio luvussa 16 ja käyttötilastot luvussa 19.
 
 ## 2. Polkuasetukset
 
 ![Polkuasetukset](../screenshots/11-paths.png)
 
-Ohjelma etsii pelimoottorin versiota vastaavan SDK:n ja yrittää ladata sen tarvittaessa. Jos käytössä on korvaava versio, tarkista tehtäväloki. Odota ennen tietojen siirtoa, että tehtävät ovat valmistuneet, ja valitse tyhjä kansio. Älä sulje ohjelmaa siirron aikana.
+### Ren'Py SDK
 
-`tools/` · `projects/` · `config/` · `data/` · `fonts/` · `backups/` · `exports/`
+Projektia luotaessa, päivitettäessä ja vietäessä sovellus etsii SDK-version, joka vastaa tarkasti pelin moottoriversiota, ja lataa sen, jos se puuttuu. Jos tarkkaa versiota ei ole saatavilla, käytetään saman pääversion uusinta julkaisua ja tästä kerrotaan tehtävälokissa. SDK asennetaan aina datakansion tools/-hakemistoon.
 
-Vie ennen päivitystä projektipaketti, sulje taustapalvelu ja kopioi koko tietokansio. Ota pelitiedostoista erillinen varmuuskopio. Kun palaat vanhaan versioon, avaa päivitystä edeltävä kopio vanhalla ohjelmaversiolla ja säilytä uudessa versiossa tehdyt käännökset erikseen.
+### Datakansio
 
-> Tallenna varmuuskopio molempien kansioiden ulkopuolelle ja varaa tilaa täydelle kopiolle. Sovellus kopioi ja tarkistaa tiedostot ennen vaihtoa ja poistaa sitten vain samanlaiset alkuperäistiedostot. Päivitys ei edellytä siirtoa.
+Tänne tallennetaan projektit, määritykset, lokit, vientitiedostot ja niin edelleen. Odota ennen siirtoa, että tehtävät ovat valmistuneet, tallenna täydellinen kopio ja valitse tyhjä kansio. Älä sulje palvelua siirron aikana. Ulkoisen alkuperäisen pelin varmuuskopion sijainnin vaihtaminen ei siirrä vanhoja varmuuskopioita.
+
+Ennen ohjelmiston päivitystä vie projektipaketti, sulje taustapalvelu ja kopioi koko datakansio. Tallenna myös ulkoiset pelivarmuuskopiot. Jos palaat vanhaan versioon, avaa päivitystä edeltävä kopio vanhalla ohjelmaversiolla ja säilytä uudessa versiossa syntyneet käännökset erikseen.
+
+> Säilytä ennen siirtoa täydellinen varmuuskopio vanhan ja uuden kansion ulkopuolella ja varaa lisätilaa koko datalle. Ohjelma kopioi ja tarkistaa tiedostot ensin ja poistaa yhtenevät vanhat kopiot vasta, kun vaihto on onnistunut. Itse ohjelmiston päivitys ei vaadi manuaalista siirtoa.
 
 ## 3. Projektien hallinta
 
 ![Projektien hallinta](../screenshots/01-projects.png)
 
-Valitse projektia luodessasi yksi 41 kohdekielestä. Oletuksena kohdekieli määräytyy käyttöliittymän kielen mukaan. Voit määrittää sen myös asetuksissa. Jos haluat kääntää pelin toiselle kielelle, luo alkuperäisestä pelistä uusi projekti.
+Projektipaketti tallentaa käännöstyön, alkuperäisen pelin varmuuskopiota käytetään korjaamiseen tai uuden projektin luomiseen, ja vietyä peliä käytetään koeajoon. Ne eivät korvaa toisiaan.
 
-Valitse alkuperäisen pelin kansio, jossa on game-alikansio. Voit myös ladata ZIP-tiedoston tai luoda projektin varmuuskopiosta. Jos lähdekoodi puuttuu, unrpyc voi olla tarpeen. Jos kohdekielinen käännös löytyy, voit säilyttää sen, poistaa sen vain työkopiosta tai peruuttaa toiminnon.
+### Uusi projekti
 
-![Projektien hallinta](../screenshots/08-new-project.png)
+![Uusi projekti](../screenshots/08-new-project.png)
 
-`.rpa` → `.rpyc` / `.rpy` → Ren'Py SDK → `game/tl/` → SQLite
+Kun luot uuden projektin, valitse yksi 41 kohteesta. Oletuskohde seuraa käyttöliittymän kieltä, ja sen voi määrittää myös asetuksissa. Jos haluat kääntää pelin toiselle kielelle, luo uusi projekti alkuperäisestä pelistä.
 
-Projektipaketti säilyttää käännöstyön. Alkuperäisen pelin varmuuskopiota käytetään korjaamiseen tai uuden projektin luomiseen. Viety peli on testausta varten. Nämä kolme eivät korvaa toisiaan.
+Valitse alkuperäisen pelin juurikansio, jossa on game/-alikansio, ZIP-tiedosto tai alkuperäisen pelin varmuuskopio. Olemassa olevan projektipaketin voi tuoda projektikirjastosta. Luotaessa ohjelma purkaa .rpa-paketit tarvittaessa, kutsuu unrpyc-ohjelmaa .rpyc-tiedostoille, joista puuttuu lähdekoodi, ja luo sitten Ren'Py SDK:lla käännösmallit sekä tuo ne SQLite-tietokantaan. Windows-julkaisupaketti sisältää dekompilointikomponentit.
 
-### Pelien varmuuskopiot
+Kun pelissä havaitaan jo olevan kohdekielinen käännös, voit valita jonkin seuraavista toiminnoista.
 
-Projektin poistaminen säilyttää alkuperäisen pelin varmuuskopion. Voit lisätä vanhaan projektiin saman version varmuuskopion. Ulkoisen varmuuskopiokansion vaihtaminen jättää vanhat kopiot alkuperäiseen sijaintiinsa. Tarkista niihin liitetyt projektit ennen siivousta.
+- **Säilytä käännös ja jatka kääntämistä** säilyttää olemassa olevat käännökset ja jatkaa tyhjien kohteiden kääntämistä. Jos kansiossa on useita eri käännöksiä, tarkista ensin skriptikerros ja kansio.
+- **Poista käännös** poistaa kohdekansion vain työkopioista ja luo mallit uudelleen.
+- **Peruuta**: luomisesta luopuminen
 
-`backups/originals/` · SHA-256
+Lähdekielen tunnistuksen korjaaminen ei muuta käännöksen kohdetta. Version päivitys, korjaus ja tuotu projektipaketti säilyttävät projektin alkuperäisen kohteen. Projektien välinen tuonti on mahdollista vain, kun kohteet ovat samat, eikä yksinkertaistetun ja perinteisen kiinan projekteja voi tuoda suoraan toisiinsa. Jos vanhassa projektissa on tunnistamaton käännöskerros, varmuuskopioi se ensin ja tarkista sitten olemassa olevien käännösten kieli projektin kielipaneelista. Vahvistus ei muunna olemassa olevia käännöksiä.
+
+### Pelivarmuuskopiot
+
+”Pelivarmuuskopiot” tallentaa alkuperäiset pelitiedostot ennen käsittelyä. ”Vie projektipaketti” tallentaa käännösprojektin, eikä alkuperäisen pelin varmuuskopiota viedä projektipaketin mukana.
+Varmuuskopioinnin voi ottaa käyttöön erikseen projektin luontia ja päivitystä varten. Varmuuskopio on pakkaamaton ZIP, joka vie suunnilleen pelin verran tilaa, ja ZIP-tiedoston lähettäminen vaatii lisäksi tilapäistä tilaa purkamiseen.
+Oletussijainti on datakansion backups/originals, ja sen voi vaihtaa ulkoiseen kansioon. Sijainnin vaihtaminen ei siirrä olemassa olevia ulkoisia varmuuskopioita.
+Sama arkisto säilytetään vain kerran. Jos projektin luonti tai päivitys jäi kesken, valmiit varmuuskopiot löytyvät kohdasta ”Yhdistämättömät”.
+
+- Vanhassa projektissa voit napsauttaa ”Lisää projektille varmuuskopio”, valita projektin ja antaa saman version alkuperäisen pelin kansion tai ZIP-tiedoston.
+- ”Korjaa projekti” valitsee ensisijaisesti yhdistetyn varmuuskopion ja tarkistaa sen SHA-256-tarkistussumman ennen käyttöä. Voit myös valita ”Luo projekti varmuuskopiosta”.
+- Projektin poistaminen säilyttää alkuperäisen pelin varmuuskopion. Oletuksena säilytetään kaksi uusinta historiallista versiota, ja vanhemmat merkitään ”Siivottavissa oleva historia” -merkinnällä. Tarkista ennen siivousta kaikki yhdistetyt projektit, valitse poistettavat varmuuskopiot ja vahvista poisto. Alkuperäisen pelin varmuuskopion poistaminen ei poista käännöksiä.
+- Jos varmuuskopion tarkistus epäonnistuu, voit toimittaa alkuperäisen pelin uudelleen. Jos lähteessä on symbolisia linkkejä tai hakemistoliitoksia, säilytä oma kopiosi ja poista varmuuskopiointi käytöstä tällä kertaa.
+
+### Projektien hallinta
+
+| Painike | Kuvaus |
+|---|---|
+| Avaa | Aseta nykyiseksi projektiksi (yläpalkki vaihtuu sen mukana) |
+| Nimeä uudelleen | Muuta projektin nimeä, kohdekieli ei muutu |
+| Päivitä versio | Päivitä projekti paikallaan, kun pelistä julkaistaan uusi versio (katso luku 12) |
+| Korjaa projekti | Päivitä vanha projekti alkuperäisestä pelistä ohjelmiston päivityksen jälkeen säilyttäen olemassa olevat käännöstiedot |
+| Vie | Vie projektipaketti (varmuuskopiointia tai siirtoa varten, voit toisella koneella käyttää ”Tuo projekti” -toimintoa) |
+| Poista | Poista projektin tiedot (alkuperäiseen peliin ei kosketa) |
 
 ## 4. Nimet ja hahmot
 
 ![Nimet ja hahmot](../screenshots/02-names.png)
 
-Päätä ensin päähenkilöiden käännetyt nimet. Joukkotoiminnot täydentävät vain puuttuvat tiedot. Alkuperäisen nimen säilyttäminen vaikuttaa teksteihin, jotka on jo linkitetty hahmoon. Käännettyjen nimien tyhjennys poistaa valittujen hahmojen käsin määritetyt nimet. Analyysin tyhjennys poistaa ainoastaan hahmoprofiilit.
+Nimiä ja hahmoanalyysia voi täydentää vähitellen, eikä käännöstä tarvitse aloittaa vasta, kun kaikki hahmot ovat valmiita. Aseta ensin päähahmojen käännetyt nimet, niin epäjohdonmukaisuudet vähenevät.
 
-### Nimien linkitysten tarkistus
+- **Käsittele hahmot erissä**　Valitse käsiteltävät hahmot, napsauta yläreunan ”Käännä valitut (määrä)” -painiketta ja valitse käännä ja analysoi, vain nimien käännös tai vain analyysi. Otsikon valintaruutu koskee vain tätä sivua, ja vieressä olevasta avattavasta valikosta voi valita ”Valitse kaikki suodatustulokset”. Hahmoja, joilla ei ole näyttönimeä, ei voi valita. Valinnat säilyvät sivun vaihtuessa, mutta haun tai suodattimien muuttaminen tyhjentää ne. Napsauta ”Tyhjennä valinnat” tai paina Esc palataksesi koko valikkoon. Erätoiminnot täyttävät vain puuttuvat tiedot, ja jo täytetyt käännetyt nimet, ”Säilytä alkuperäinen nimi” -asetukset ja olemassa olevat profiilit säilytetään.
 
-Vertaa alkuperäistä tekstiä ja käännöstä. Vahvista linkitys, tee se käsin tai ohita kohde. Voit kumota jo käsitellyille kohteille tehdyt toimet. Taulukon otsikkoriviltä tehty valinta kattaa kaikki suodatettujen tulosten sivut. Tarkista valittujen kohteiden määrä ennen lähettämistä.
+- **Tyhjennä käännös**　Tyhjentää valittujen hahmojen käännetyt nimet, mukaan lukien käsin tehdyt käännökset. Alkuperäisen nimen säilytyskytkin, analyysi ja olemassa olevat dialogikäännökset pysyvät ennallaan.
+- **Tyhjennä analyysi**　Tyhjentää valittujen hahmojen analyysiprofiilit. Käännetyt nimet ja olemassa olevat dialogikäännökset pysyvät ennallaan.
 
-Varmista ensin, mitä lähetetään tarkistettavaksi ja miten aiempia tuloksia käsitellään. Henkilönnimien tarkistuksessa voit pyytää pelkkiä ehdotuksia tai ottaa ehdot täyttävät tulokset käyttöön automaattisesti. Erän kumoaminen säilyttää myöhemmät muutokset.
+Valitse kaikki samannimisen ryhmän jäsenet ennen käännöksen tyhjentämistä.
 
-> Tuo vain pelejä, joihin luotat ja joiden käsittelyyn sinulla on lupa. Mallille lähetettävät pyynnöt voivat sisältää lähdetekstiä, käännöksiä ja kontekstia, ja niistä voi aiheutua kuluja. Kokeile kääntää ensin pieni määrä tekstiä.
+### Säilytä alkuperäinen nimi
 
-## 5. Käyttöliittymän tekstit
+Säilytä jo täytetyt käännetyt nimet. Yhdistetyt dialogit ja merkkijonot noudattavat tätä kytkintä. Vanhoissa projekteissa voit vahvistaa yhteydet kohdassa ”Nimiyhteyksien tarkistus”.
 
-![Käyttöliittymän tekstit](../screenshots/03-strings.png)
+Uudet käännetyt dialogit ja käyttöliittymämerkkijonot yhdistetään nimiin, jotka sovellus pystyy tunnistamaan yksiselitteisesti. Kun käännettyä nimeä muutetaan tai kytkintä vaihdetaan, yhdistetty teksti päivittyy. Jos vaihdat nimen lempinimeksi yhdessä paikassa, voit säilyttää siinä oman kirjoitusasun. Jos olet jo vienyt pelin, vie se uudelleen nähdäksesi muutoksen.
 
-Hae alkuperäisestä tekstistä tai käännöksestä. Voit valita nykyisen sivun taulukon otsikkoriviltä tai kaikki suodatetut tulokset valikosta. Valittujen kohteiden kääntäminen täydentää vain tyhjät kentät. Muokkaa napsauttamalla käännöstä ja tallenna painamalla Ctrl/⌘+Enter. Tarkista muuttujat ja merkinnät esikatselussa ennen joukkokorvausta.
+Käännetty nimi on sama kuin alkuperäinen → Muunna vanhan version ”Säilytä alkuperäinen nimi” -asetukset
 
-### Upotetut tekstit
+Valitse suodatuksen jälkeen vain ne hahmot, jotka haluat muuntaa, ja jätä pois käsin syötetyt samannimiset arvot, jotka haluat säilyttää. Vahvistus tyhjentää nämä arvot, ottaa ”Säilytä alkuperäinen nimi” -asetuksen käyttöön ja yhdistää koko projektin olemassa olevat käännökset.
 
-Paikallinen tarkistus ei kutsu mallia. Tarkista lähdekoodista, ettei pelilogiikan avaimia tulkita näytettäviksi teksteiksi. Tekoälytarkistuksessa lähetetään asiaankuuluva koodi. Kun otat poimitut tekstit käyttöön, toiminto käsittelee kaikki odottavat kohteet nykyisestä suodatuksesta riippumatta.
+### Nimiyhteyksien tarkistus
 
-Tarkista virheen tai keskeytyksen jälkeen ensin alkuperäinen tehtävä tehtäväkeskuksesta. Jos tehtävää voi yrittää uudelleen, käsitellään vain alkuperäisen rajauksen keskeneräiset kohteet. Jos rajausta ei voi varmistaa, palaa alkuperäiselle sivulle ja tee valinta uudelleen. Jo lähetetyistä pyynnöistä voidaan silti veloittaa.
+Yleiskatsauksesta pääset suoraan kohteisiin, jotka vaativat arviointia. Jos useat hahmot saavat nimensä samasta muuttujasta, voit määrittää kohdassa ”Hahmot ja puhuttelumuodot”, kenen käännettyä nimeä tekstissä käytetään, ja hahmot pysyvät silti erillisinä.
 
-## 6. Vuoropuhelu
+1. Valitse kohdassa **Suoraan yhdistettävät** vasemmalta lause, niin oikealla voit verrata lähdetekstiä, nykyistä käännöstä ja yhdistämisen tulosta. Kun vahvistat yhden, siirryt automaattisesti seuraavaan.
+2. Katso kohdassa **Vaatii arviointia** syy ja konteksti. Jos nimi todella viittaa hahmoon, napsauta **Yhdistä manuaalisesti**, valitse hahmo ja kirjoita lauseessa todellisuudessa esiintyvä nimi. Esiintymä täytyy valita vain, kun sama pätkä esiintyy useammin kuin kerran. Tallennus korvaa tämän lauseen kaikki yhteydet. Tavallisille sanoille tai lempinimille, joita et halua yhdistää, voit napsauttaa **Ohita tämä lause**.
+3. **Suositellaan ohitettavaksi** kokoaa kohteet, jotka tekoäly tunnisti suurella varmuudella tavallisiksi sanoiksi, pronomineiksi tai poisjätöiksi. Valitse kohteet ja napsauta **Ohita valitut**. **Ristiriitoja löytyi** kokoaa epäillyt virheelliset käännökset tai virheelliset yhteydet, jotka on tarkistettava ennen päätöstä.
+4. **Muut vihjeet** sisältää tekstin, joka ei osu yhteenkään tunnettuun hahmoon. **Käsitellyt**-kohdassa voit tarkistaa yhdistetyt ja ohitetut lauseet, ja ”Poista yhteys ja ohita” palauttaa tallennetun käännöksen.
 
-![Vuoropuhelu](../screenshots/04-dialogue.png)
+Valitse kohdassa ”Käsitellyt” kohteita useilta sivuilta ja napsauta ”Kumoa valitut”, jolloin yhteydet poistetaan ja tallennettu käännös palautetaan, mutta hahmotaulukon käännettyjä nimiä ei muuteta.
 
-Suodata hahmon mukaan. Lisätoimintojen valikossa voit kirjoittaa tai luoda tyylioppaan. Perusteellinen tila käyttää kaikkea viiteaineistoa. Kevyt tila säilyttää termit, nimet ja käännösehdotukset. Pelkkä erätila ei liitä mukaan viiteaineistoa.
+Suodata kohdassa **Käsitellyt** tila **Ohitettu**, valitse lauseet ja napsauta **Kumoa ohitus**. Jos aiempi yhteys on yhä voimassa eikä teksti ole muuttunut, aiempi yhteys palautetaan. Jos vanhempi versio ei tallentanut yhteyksiä, hahmo ei ole enää voimassa tai teksti on muuttunut, säilytä nykyinen teksti ja täsmäytä nimet uudelleen.
 
-### Hienosäätö ja pysäyttäminen
+Tarkistusluettelon otsikon valintaruutu kattaa kaikki nykyisen luokan sivut, jotka vastaavat suodattimia. Tarkista ennen tekoälytarkistuksen aloittamista lähetettävä määrä, olemassa olevien tulosten käsittelytapa ja lisäasetusten tokenbudjetti. Nimien tarkistus voi joko luoda vain ehdotuksia tai ottaa ehdot täyttävät tulokset automaattisesti käyttöön. Erän kumoaminen säilyttää sen jälkeen tehdyt muutokset.
 
-Viitekohteiden määräksi voi asettaa 0–200. Eräkäsittely käyttää vain kunkin erän ensimmäistä kohdetta edeltävää kontekstia. Erän koko säätyy automaattisesti. Kun valitset pysäytyksen nykyisen erän jälkeen, ohjelma odottaa vastauksia jo lähetettyihin pyyntöihin ja tallentaa kelvolliset käännökset.
+- Luo vain ehdotukset
+- Tasapainoinen (suositus) · Korkean varmuuden tulokset otetaan käyttöön automaattisesti, ja muut jäävät ehdotuksiksi tai odottamaan manuaalista vahvistusta.
+- Käytä automaattisesti · Turvarajojen puitteissa muutoksia sovelletaan mahdollisimman paljon automaattisesti, ja erät voi silti kumota.
 
-Tarkista virheen tai keskeytyksen jälkeen ensin alkuperäinen tehtävä tehtäväkeskuksesta. Jos tehtävää voi yrittää uudelleen, käsitellään vain alkuperäisen rajauksen keskeneräiset kohteet. Jos rajausta ei voi varmistaa, palaa alkuperäiselle sivulle ja tee valinta uudelleen. Jo lähetetyistä pyynnöistä voidaan silti veloittaa.
+Jos tehtävä epäonnistuu tai keskeytyy, tarkista ensin alkuperäinen tehtävä tehtäväkeskuksessa. Kun uudelleenyritys on mahdollinen, käsitellään vain alkuperäisen laajuuden keskeneräiset kohteet. Jos laajuutta ei voi varmistaa, palaa alkuperäiselle sivulle ja valitse kohteet uudelleen. Jo lähetetyt pyynnöt voivat yhä veloittaa.
+
+## 5. Käyttöliittymämerkkijonot
+
+![Käyttöliittymämerkkijonot](../screenshots/03-strings.png)
+
+Aloita käännös → Käännä kaikki kääntämättömät / Käännä nykyiset suodatustulokset / Käännä tämä sivu
+
+- **Avaa monirivinen muokkausikkuna napsauttamalla käännöstä**, jolloin näet samalla lähdetekstin. Enter tekee rivinvaihdon, ja tallenna napsauttamalla Tallenna tai painamalla Ctrl/⌘+Enter. Jos tallennus epäonnistuu, luonnos säilytetään, ja Peruuta hylkää tämän muokkauksen.
+- **Käännä tai tyhjennä valitut kohteet**　Rivien valinnat säilyvät sivun vaihtuessa. Otsikon valintaruutu koskee vain tätä sivua, ja sen vieressä oleva ”Valitse kaikki suodatustulokset” kattaa kaikki sivut. Napsauta ”Käännä valitut” ja vahvista, niin käännetään vain valittujen kohteiden kääntämättömät osat ja olemassa olevat käännökset säilytetään. Jos haluat kääntää uudelleen, tarkista ensin valinta ja napsauta sitten ”Tyhjennä valitut käännökset” ja vahvista.
+- **Etsi ja korvaa käännöksiä**: korvaa käännökset kirjaimellisesti ja kirjainkoon huomioiden nykyisen suodatuksen kaikilla sivuilla. Esikatsele ensin osumien määrä, esiintymien määrä ja 30 ensimmäisen kohteen ennen-jälkeen-vertailu, ja vahvista sitten käyttöönotto. Lähdeteksti ei muutu. Jos jokin vaikutuksen alainen käännös muuttuu esikatselun jälkeen, esikatselu on tehtävä uudelleen. Korvaukset voivat osua käännösten muuttujiin tai tunnisteisiin, joten tarkista esikatselu.
+- Jokaisen rivin ”Käännä tekoälyllä” kääntää kyseisen kohteen uudelleen, ja ”Konteksti” näyttää sen paikan lähdekoodissa
+
+### Upotetun tekstin tarkistus
+
+Kun projekti on luotu tai sen versio päivitetty, sovellus skannaa upotetun tekstin taustalla paikallisilla säännöillä eikä käytä mallia. Näet edistymisen yleiskatsauksesta tai avaat **Upotetun tekstin tarkistus** -näkymän merkkijonosivulta. Vanhoissa projekteissa ja projekteissa, joiden lähdekoodia on muokattu käsin, voit napsauttaa **Skannaa uudelleen**.
+
+1. Valitse teksti vasemmalta, niin oikealla näkyvät automaattisesti arvioinnin perusteet, lähdekoodin konteksti ja käyttötapa. Voit suodattaa tekstin, tiedoston ja tyypin mukaan.
+2. **Suositellaan poimittavaksi** -kohteita voi lisätä suodatustulosten perusteella useilta sivuilta. **Vaatii arviointia** tukee manuaalista käsittelyä tai tekoälyn alustavaa tarkistusta tarvittaessa. Teksti, jota käytetään vain resursseissa tai logiikassa ja joka on merkitty ohitettavaksi, siirretään kohtaan **Suositellaan ohitettavaksi**. **Riskejä löytyi** -kohdassa voi olla sekä näyttö- että logiikkakäyttöä, joten tarkista lähdekoodi. Valinnan jälkeen voit ohittaa kohteita tai lisätä ne odottaviin useilta sivuilta, ja riskikohteita lisättäessä näytetään lisävaroitus.
+3. **Lisää odottaviin** ja **Ohita** tallennetaan automaattisesti. Siirry kohtaan **Odottaa käyttöönottoa** tarkistaaksesi luettelon tai poistaaksesi ehdokkaita. Napsauttamalla **Käytä poimintaa** käsitellään kaikki odottavat kohteet suodattimista riippumatta. Kun tehtävä onnistuu, merkkijonosivulla näkyy uusia kohteita.
+4. **Käsitellyt**-kohdassa voit suodattaa poimittuihin tai ohitettuihin, valita kohteet ja napsauttaa **Kumoa valitut**, ja valintoja voi yhdistellä eri luokista ja sivuilta. Poiminnan kumoaminen rakentaa käännöstaulukon uudelleen säilyttäen olemassa olevat merkkijonot ja käännökset. Sama teksti voi yhä olla käytössä muissa paikoissa.
+
+Käännöstaulukon täsmäys jättää skriptit ennalleen. Lähdekoodin käännösmerkinnät ja dynaamiset tekstimallit kirjoitetaan uudelleen vain viedyssä kopiossa. Tekoälyn tarkistus lähettää ehdokkaat ja niihin liittyvän lähdekoodin, kun olet vahvistanut laajuuden.
+
+## 6. Dialogit
+
+![Dialogit](../screenshots/04-dialogue.png)
+
+Valitse kohdassa ”Aloita käännös” tämä sivu, suodatustulokset, kaikki kääntämättömät kohteet tai tietyt hahmot. Valinnan jälkeen ”Käännä valitut” täydentää vain valitut kääntämättömät kohteet. Napsauta käännöstä muokataksesi sitä käsin, ja tallenna painamalla Ctrl/⌘+Enter.
+
+Nimiä ja hahmoanalyysia voi täydentää vähitellen, eikä käännöstä tarvitse aloittaa vasta, kun kaikki hahmot ovat valmiita. Aseta ensin päähahmojen käännetyt nimet, niin epäjohdonmukaisuudet vähenevät.
+
+### Käännöstila
+
+- Syvä · täydet tehosteet: hahmojen piirteet + termien poiminta + tyyliopas + konteksti (laatu ensin)
+- Kevyt · sanasto + nimitaulukko + vain käännösehdotukset
+- Vain erä · käsittelee vain nykyisen erän lisäämättä ylimääräistä viiteaineistoa.
+
+### Tyyliopas
+
+Avaa tyyliopas kohdasta ”Lisää”, kirjoita vaatimukset itse tai anna tekoälyn luoda ne repliikkinäytteistä. Tallennuksen jälkeen tyyliopas lähetetään pyyntöjen mukana vasta, kun otat sen käyttöön kohdassa ”Hienosäätö”.
+
+### Hienosäätö
+
+- **Viite-repliikkien määrä** voidaan asettaa välille 0–200. Arvolla 0 viiterepliikkejä ei liitetä. Yksittäisen lauseen käännöksessä otetaan enintään määritetty määrä rivejä ennen ja jälkeen, ja erässä vain erän alun edeltävä teksti. Jos tilaa ei ole riittävästi, rivejä vähennetään.
+- **Rivejä erää kohden** säätyy automaattisesti konteksti-ikkunan, tulosteen rajan ja tekstin todellisen pituuden mukaan.
+
+- **Konteksti**: näet lauseen skriptitunnisteen ja ympäröivän tekstin, mikä helpottaa sävyn arvioimista
+
+Valitsemalla ”Pysäytä nykyisen erän jälkeen” sovellus odottaa lähetettyjen pyyntöjen palaamista ja tallentaa tulokset eikä aloita uusia eriä tai uudelleenyrityksiä. ”Keskeytä heti” katkaisee pyynnöt, mutta palveluntarjoaja voi silti veloittaa.
+
+Jos tehtävä epäonnistuu tai keskeytyy, tarkista ensin alkuperäinen tehtävä tehtäväkeskuksessa. Kun uudelleenyritys on mahdollinen, käsitellään vain alkuperäisen laajuuden keskeneräiset kohteet. Jos laajuutta ei voi varmistaa, palaa alkuperäiselle sivulle ja valitse kohteet uudelleen. Jo lähetetyt pyynnöt voivat yhä veloittaa.
 
 ## 7. Sanasto
 
 ![Sanasto](../screenshots/05-glossary.png)
 
-Lisää alkuperäinen teksti, käännös ja tyyppi. Suodata lähteen mukaan ja muokkaa käännöstä napsauttamalla sitä. Kun valinta ulottuu usealle sivulle, tyhjennys poistaa vain käännökset. Poistotoiminto poistaa valitut termit pysyvästi.
+Kun sanasto on käytössä, sen termejä voi käyttää myöhempien käännösten viitteenä. Termien muuttaminen ei kirjoita olemassa olevia käännöksiä uudelleen.
 
-Kun sanasto on käytössä, asiaankuuluvia termejä voi käyttää myöhempien käännösten tukena. Termien muuttaminen ei kirjoita aiempia käännöksiä uudelleen.
+- **Lisää termi**: syötä lähdeteksti (pakollinen), käännös ja tyyppi (pelin termi tai käyttöliittymätermi)
+- **Hae**: hae epätarkoilla osumilla lähdetekstistä tai käännöksestä. Napsauta sarakkeen otsikkoa ”Lähdeteksti”, ”Käännös”, ”Lähde” tai ”Luontiaika” järjestääksesi.
+- **Muokkaa käännöstä napsauttamalla**: kun huomaat tekoälyn kääntäneen termin väärin, napsauta sitä ja korjaa suoraan, jolloin muutos tulee voimaan heti seuraavissa käännöksissä
+- **Poista**: vaatii toisen vahvistuksen
 
-## 8. Käännösten vienti ja tuonti
+Rivien valinnat säilyvät sivun vaihtuessa. Otsikon valintaruutu koskee vain tätä sivua, ja sen vieressä oleva ”Valitse kaikki suodatustulokset” kattaa kaikki sivut.
 
-Voit viedä käännökset Excel-, Word-, TXT- tai JSON-muodossa. Kun tuot JSON-tiedoston takaisin, kohteet yhdistetään alkuperäisen tekstin perusteella. Kääntämiseen tarkoitettu Word-tiedosto tuodaan takaisin rivi kerrallaan. Säilytä tyyppi, laajuus, rivimäärä ja järjestys. Projektien välisessä tuonnissa kohdekielen on oltava sama. Esikatsele ristiriidat ensin.
+- **Tyhjennä valittujen käännökset**　Tyhjentää vain valittujen termien käännökset ja säilyttää lähdetekstin, tyypin ja lähteen.
+- **Poista valitut termit**　Poistaa valitut termit ja niiden käännökset pysyvästi, eikä toimintoa voi kumota.
 
-`exports/<project>/` · `.xlsx` · `.docx` · `.txt` · `.json`
+## 8. Vienti ja tuonti
 
-Projektipaketti säilyttää käännöstyön. Alkuperäisen pelin varmuuskopiota käytetään korjaamiseen tai uuden projektin luomiseen. Viety peli on testausta varten. Nämä kolme eivät korvaa toisiaan.
+Dialogien kääntämisen, merkkijonojen kääntämisen, nimien kääntämisen ja sanaston sivujen työkalupalkeissa on kaikissa **Vie**- ja **Tuo**-painikkeet. Dialogi-, merkkijono- ja nimisivuilla on lisäksi **Tuo toisesta projektista** (katso alla).
+
+**Vienti**: valitse vietävä sisältö (neljä luokkaa voi yhdistää vapaasti, ja nykyisen sivun luokka on valittu valmiiksi), muoto ja vietävät sarakkeet. Tiedostot tallennetaan hakemistoon exports/<projektin nimi>/, ja valintaikkunassa voit ladata tiedoston tai avata sen kansion:
+
+- **Excel (.xlsx)**: jokaiselle luokalle oma työarkki, jossa otsikot on lihavoitu ja ensimmäinen rivi on jäädytetty
+- **Word (.docx)**: jokaiselle luokalle oma osio ja taulukko
+- **Käännettävä Word (.docx)**: sisältää vain lähdetekstin, yhden kohteen riviä kohden eikä mitään muuta. Lähetä se kääntäjälle ja tuo käännetty tiedosto takaisin (katso alla oleva tuonti)
+- **Teksti (.txt)**: jäsennelty pelkkä teksti, jonka voi avata suoraan Windowsin Muistiolla
+- **JSON (.json)**: jäsenneltyä tietoa, jota voi käsitellä ohjelmallisesti tai tuoda takaisin
+
+Dialogi- ja merkkijonosivuilla voi lisäksi valita ”Vain nykyiset suodatustulokset”, jolloin viedään nykyisiä suodattimia, hahmoa ja hakua vastaavat kohteet.
+
+**Tuonti**: valitse tiedosto, niin käännökset kirjoitetaan heti takaisin ja näet kunkin luokan kirjoitettujen kohteiden määrät (myös täsmäämättömät kohteet ilmoitetaan):
+
+- **JSON** (tämän työkalun viemä muoto): kohteet täsmäytetään lähdetekstin mukaan järjestyksestä riippumatta, kaikki saman lähdetekstin kohteet kirjoitetaan takaisin, ja sanastosta puuttuvat termit lisätään automaattisesti
+- **Käännettävä Word**: kääntäjä korvaa jokaisen lähderivin käännöksellä ja tuo tiedoston takaisin, jolloin rivit täsmäytetään tietokannan kohteisiin järjestyksessä. **Tuonnissa valitun sisällön tyypin ja laajuuden on oltava täsmälleen samat kuin viennissä**, ja rivimäärän poikkeama aiheuttaa virheen. Lähdetekstin kanssa identtiset rivit katsotaan kääntämättömiksi ja ohitetaan. ⚠️ Väärän tyypin tai laajuuden valinta voi johtaa käännösten virheelliseen kohdistumiseen, joten tarkista ne ennen tuontia.
+
+**Tuo toisesta projektista** (dialogi-, merkkijono- ja nimisivut): saman sarjan pelit ja uudelleenjulkaisut sisältävät usein pitkiä toistuvia tekstijaksoja, joten voit käyttää suoraan toisen projektin valmiita käännöksiä. Kulku on kolmivaiheinen: valitse lähdeprojekti ja sisältötyyppi → esikatsele ryhmät → vahvista tuonti:
+
+- **Suoraan tuotavat**: nykyisen projektin kääntämättömät kohteet, valittu oletuksena
+- **Ristiriidat**: käännökset eroavat, joten vertaa jokaista kohdetta (lähdeteksti, nykyinen käännös ja lähdeprojektin käännös) ja valitse ”Käytä lähdettä” tai ”Säilytä nykyinen”. Käytettävissä on myös eräpainikkeet.
+- **Epäillyt osumat**: lähdetekstiltään samankaltaiset mutta selvästi muuttuneet kohteet (muutakin kuin muuttujien nimien tai merkintöjen erot), joille näytetään samankaltaisuus. Ne **vahvistetaan aina manuaalisesti**, eikä niitä tuoda oletuksena.
+- Kohteet, joissa on sama käännös, ohitetaan automaattisesti. Tuonti on kaksivaiheinen: jos projektin tiedot muuttuvat esikatselun jälkeen, esikatselu on tehtävä uudelleen ennen vahvistusta.
 
 ## 9. Juonen haarautumiskaavio
 
 ![Juonen haarautumiskaavio](../screenshots/09-story-graph.png)
 
-Kun kaavio on luotu, voit avata haaroja, etsiä kohtauksia tai siirtyä suoraan loppuratkaisuun. Kaavion luominen uudelleen voi kutsua mallia uudestaan. Dynaamisia siirtymiä voi puuttua. Tekoälyn yhteenvedot on tarkoitettu suuntaa antaviksi. Kokeellinen renderöinti pelimoottorilla suorittaa pelin koodia. Ota se käyttöön vain peleissä, joihin luotat.
+> ⚠️ **Kokeellista ominaisuutta ei ole täysin varmistettu, eikä sen tarkkuutta voida taata**: tarinakartta syntyy skriptin staattisesta jäsennyksestä ja tekoälyn tiivistelmistä. Monimutkaisten pelien dynaamisia siirtymiä (tapahtumasäkit, ohjelmallinen navigointi jne.) voidaan palauttaa vain staattisilla menetelmillä, joten **tulokset voivat poiketa pelin todellisesta juonesta** (puuttuvia haaroja, väärin yhdistettyjä kohtauksia, virheellisesti tunnistettuja loppuja jne.). Tätä sivua käytetään vain viitteenä käännettäessä, äläkä käytä sitä tarinan tosiasiallisena lähteenä.
 
-## 10. Hahmojen suhdekaavio
+Sovellus jäsentää peliskriptit ajamatta niitä ja järjestää tarinan kohtauksittain kartaksi. Jokainen kohtaus on kortti (tekoälyn tiivistelmäotsikko, kohtauksen pikkukuva, mukana olevat hahmot ja käännöksen edistyminen väreillä: vihreä = täysin käännetty / keltainen = osittain / harmaa = kääntämätön), ja korttien väliset viivat ovat tarinan siirtymiä.
 
-![Hahmojen suhdekaavio](../screenshots/10-relations.png)
+- **Rakenna tarinakartta**: staattinen jäsennys, tekoälyn kohtauskohtaiset tiivistelmät ja pikkukuvien koostaminen. Ensimmäinen rakentaminen kestää kauemmin. **Rakenna uudelleen** tarkoittaa täydellistä uudelleenrakennusta (tekoäly analysoi kaiken uudelleen), ja **Lisäpäivitys** lisää vain uuden sisällön ajamatta tekoälyä uudelleen.
+- **Laajenna taso kerrallaan**: napsauta kortin oikealla puolella olevaa `+`-merkkiä laajentaaksesi seuraavat haarat. **Hae** otsikoita, tiivistelmiä tai tunnisteita, jolloin osuman löytyessä lyhin polku laajenee automaattisesti. Valitse **Siirry loppuun** -valikosta loppu, jolloin kaavio keskittyy siihen ja polku laajenee.
+- **Suodata tiedoston mukaan** (vain suodatus). **Ratkaisemattomat siirtymät** -kytkin määrää, näytetäänkö dynaamisten siirtymien viivat, joita staattinen jäsennys ei ole pystynyt varmistamaan.
+- **Vaihda pikkukuva**: jokaisella kohtauksella on useita ehdokaskuvia, joista voi valita kortilla.
 
-Suodata ryhmittymän mukaan tai tarkastele, mitkä hahmot esiintyvät yhdessä. Tekoäly voi päätellä suhteita väärin. Voit lisätä suhteita käsin, ja ne säilyvät kaaviota luotaessa uudelleen. Pelimoottorilla renderöinnin asetus on yhteinen juonikaavion kanssa.
+**Moottorirenderöinti (kokeellinen)**: sivun yläreunan kytkin (jaettu hahmojen suhdekarttasivun kanssa, eli muutos kummalla tahansa sivulla vaikuttaa molempiin).
+
+> ⚠️ **Moottorirenderöinti suorittaa pelin koodia**, joten ota se käyttöön vain luotettavilla peleillä. Syvästi mukautetun alustuksen peleissä renderöinti voi epäonnistua tai kuva voi jäädä keskeneräiseksi. Epäonnistumisesta **ilmoitetaan selkeästi** (ei hiljaista varajärjestelmää). Kun kytkin suljetaan, palataan Pillow-koostamiseen, eivätkä muut toiminnot muutu.
+
+## 10. Hahmojen suhdekartta
+
+![Hahmojen suhdekartta](../screenshots/10-relations.png)
+
+> ⚠️ **Kokeellista ominaisuutta ei ole täysin varmistettu, eikä sen tarkkuutta voida taata**: suhteet päättelee tekoäly repliikeistä, joten ne **voivat poiketa pelin todellisista hahmosuhteista** (ohimenneet tapaukset, virheelliset tunnistukset, painotukset jne.). Ne ovat vain suuntaa-antavia.
+
+- **Luo suhdekartta tekoälyllä**: tekoäly lukee repliikit ja päättelee hahmojen väliset suhteet sekä värittää ne luokkakaavion mukaan. Voit suodattaa **Leiri**-tunnisteen mukaan ja ottaa käyttöön **Yhteisesiintymiset**-yhteydet.
+- **Luo uudelleen tekoälyllä** korvaa edellisen automaattisen tuloksen, ja **manuaalisesti lisätyt suhteet säilytetään**.
+- **Lisää suhde** täydentää suhteita käsin. Napsauta hahmon profiilikuvaa avataksesi hahmokortin (hahmokuva, repliikkien määrä ja suhteiden luettelo), ja hahmokuvan voi vaihtaa manuaalisesti ehdokkaiden joukosta.
+- **Moottorirenderöinti (kokeellinen)** -kytkin on jaettu tarinakarttasivun kanssa: kun se on käytössä, hahmokuvat renderöidään moottorin hiekkalaatikossa. Ota se käyttöön vain luotettavilla peleillä, ja sulje kytkin, jos renderöinti epäonnistuu.
 
 ## 11. Pelin vienti
 
 ![Pelin vienti](../screenshots/06-export.png)
 
-Lisää ensin fontit ja tarkista kääntämättömät kohteet ja vientivaroitukset. Pelin tuesta riippuen voit valita oletuskielen, kelluvan kuvakkeen tai peliin upotetun painikkeen. Jos pelissä on jo kielivalikko, testaa viety peli sen kautta.
+Korjaa vioittuneet muuttujat tai tunnisteet yksitellen, muuten nämä kohteet säilyttävät lähdetekstin viennissä. Kun käännös on ristiriidassa samannimisen termin tai nimen kanssa, kohteen oma käännös on etusijalla.
 
-Korjaa rikkoutuneet muuttujat tai tunnisteet kohde kerrallaan. Muuten kyseisissä kohteissa säilyy vietäessä lähdeteksti. Jos kohteen käännös on ristiriidassa samannimisen termin tai henkilönnimen kanssa, kohteen käännös on etusijalla.
+Tarkista yksitellen → Tallenna
 
-Viennin yhteydessä tarkistetaan käännösvirheet ohjelmakoodissa. Automaattinen korjaus voi tehdä mallikutsuja, muokata käännöksiä tai ohittaa ongelmallisen upotetun tekstin. Jos vienti ei vieläkään onnistu, etsi tarkistettava skripti tehtävälokista.
+### Kielenvaihtotapa
 
-`exports/<project>/<project>-translated.zip`
+- **Oletuskohdekieli** saa pelin käynnistymään ensimmäisellä kerralla valitulla kielellä ilman painiketta.
+- **Kelluva painike**: päävalikon ja asetusnäytön vasemmassa yläkulmassa näkyy vedettävä painike, jolla voi vaihtaa alkuperäisen ja kohdekielen välillä. Pelin omaa käyttöliittymää ei muuteta, ja painikkeen paikka muistetaan.
+- **Upotettu painike**: lisää painikkeen pelin omaan asetusnäyttöön. Vaihtoehto ei ole valittavissa, jos pelistä ei löydy sopivaa paikkaa painikkeelle.
+- Jos pelissä on oma kielenvaihtopainike, oletuskohdekieli ja kelluva painike eivät ole valittavissa. Tarkista, että alkuperäisestä valikosta voi vaihtaa uuteen käännökseen.
 
-Tarkista ensin henkilönnimet, termit ja tyyli. Käännä sitten käyttöliittymä ja vuoropuhelut erissä. Tarkista fontit, muuttujat ja tunnisteet ennen vientiä. Pura viety peli ja testaa valikot, tallennukset ja tarinan haarat itse pelissä.
+macOS-lähteisissä projekteissa voi valita **Sisällytä macOS-sovelluskuori** (valittu oletuksena): kun viedyn paketin purkaa, sen voi käynnistää kaksoisnapsautuksella `.app`-tiedostosta. Jos et valitse, paketti sisältää vain peliprojektin kuten PC-versiossa.
 
-## 12. Peliversion päivitys ja projektin korjaus
+### Aloita vienti
 
-Kun pelistä on saatavilla uusi versio, valitse version päivitys, osoita alkuperäisen pelin uusi versio ja tarkista päivitysraportti. Tavallinen ohjelmapäivitys päivittää projektitietokannan automaattisesti. Jos vanhan projektin vienti ei onnistu, korjaa projekti alkuperäisen pelin samalla versiolla tai projektiin liitetyllä varmuuskopiolla. Vältä jo käännetyn vientipaketin käyttämistä.
+1. Täytä dialogien ja merkkijonojen käännökset
+2. Kirjoita hahmojen nimet `translate python` -korvauslohkoon
+3. Lisää käännökselle fonttikuvaukset kohdassa ”Fonttimääritykset”
+4. Lisää kielenvaihtopainike valitulla tavalla
+
+Viennissä tarkistetaan käännösvirheet. Automaattinen korjaus voi kutsua mallia, kirjoittaa käännöksiä uudelleen tai ohittaa ongelmallisen upotetun tekstin. Jos vienti epäonnistuu silti, tarkista tehtävälokin perusteella vastaava skripti.
+
+Dekompiloinnin tuottamat `.rpy`-tiedostot poistetaan automaattisesti, ja viety paketti käyttää pelin omia skriptien tavukoodeja. Pelimoottori kääntää käännöstiedostot itse ensimmäisellä käynnistyksellä. Vanhemmilla sovellusversioilla luoduissa projekteissa ei ole tätä varmuuskopiota, joten viedyssä paketissa on SDK:n uudelleenkääntämät tavukoodit, ja vientisivu sekä tehtäväloki ilmoittavat tästä.
+
+Valmis zip on hakemistossa `exports/<projektin nimi>/<projektin nimi>-translated.zip`, ja sen voi purkaa ja käynnistää suoraan. Sivun ”Avaa vientikansio” -painike vie sinne suoraan.
+
+Tarkista ensin kohdekielen esimerkit ja puuttuvien merkkien varoitukset. Esikatselu kattaa vain osan merkeistä. Tarkista viennin jälkeen pelissä rivinvaihdot, oikealta vasemmalle kirjoitus, kirjainten yhdistäminen, valikoiden katkaisu ja paluu alkuperäiseen kieleen.
+
+## 12. Version päivitys / projektin korjaus
+
+### Päivitä versio
+
+Valitse uusi peliversio (kansio tai zip). Olemassa olevat käännökset, nimet, termit ja tyyliopas säilytetään. Lähdetekstiltään vastaava teksti perii käännöksensä automaattisesti, joten vain uusi tai muuttunut teksti tarvitsee kääntää. Ennen päivitystä tehdään automaattinen varmuuskopio, josta voi palata.
+
+Projektien hallinta → Päivitysraportti
 
 ### Päivitys ja paluu aiempaan versioon
 
-Vie ennen päivitystä projektipaketti, sulje taustapalvelu ja kopioi koko tietokansio. Ota pelitiedostoista erillinen varmuuskopio. Kun palaat vanhaan versioon, avaa päivitystä edeltävä kopio vanhalla ohjelmaversiolla ja säilytä uudessa versiossa tehdyt käännökset erikseen.
+Ennen ohjelmiston päivitystä vie projektipaketti, sulje taustapalvelu ja kopioi koko datakansio. Tallenna myös ulkoiset pelivarmuuskopiot. Jos palaat vanhaan versioon, avaa päivitystä edeltävä kopio vanhalla ohjelmaversiolla ja säilytä uudessa versiossa syntyneet käännökset erikseen.
 
-> Voit valita asennuskielen. Ensimmäisellä kerralla oletuksena on Windowsin näyttökieli tai englanti, jos näyttökieltä ei tueta. Päivityksessä ehdotetaan edellistä valintaa ja asennuksen poistossa käytetään asennuskieltä. Windowsissa tiedot säilytetään oletusarvoisesti asennusta poistettaessa. Vuorovaikutteisessa poistossa voit vahvistaa sovelluksen tietojen, myös projektien ja paikallisten varmuuskopioiden, poistamisen näytetystä kansiosta. Hiljaisessa poistossa tiedot säilytetään aina.
+Asennuksessa kielen voi valita käsin. Ensimmäisellä kerralla se seuraa Windowsin näyttökieltä, ja jos kieltä ei löydy, käytetään englantia. Päivitys säilyttää oletuksena edellisen valinnan, ja asennuksen poisto käyttää asennuksenaikaista kieltä. Windowsin asennuksen poisto säilyttää oletuksena tiedot. Vuorovaikutteisessa poistossa voit vahvistaa näytetyn kansion sovellustietojen poistamisen (mukaan lukien projektit ja paikalliset varmuuskopiot). Äänetön poisto säilyttää tiedot aina.
 
-**Windows · v0.1.0–v0.5.16**　Windowsissa asennuksen poistaminen poistaa koko asennuskansion. Säilytä tiedot ja varmuuskopiot sen ulkopuolella.
+**Windows · v0.1.0–v0.5.16**　Windowsin asennuksenpoisto-ohjelma poistaa koko asennuskansion. Säilytä tiedot ja varmuuskopiot tämän kansion ulkopuolella.
 
-Kun avaat vanhan projektin ensimmäistä kertaa, tarkista kohdekieli ja taso, jolle muutokset tallennetaan. Kielen vahvistaminen ei muunna käännöksiä. Esikatsele asianomaiset kohteet ennen kuin päätät niiden siirtämisestä, arkistoinnista tai palauttamisesta.
+Tarkista päivityksen jälkeen ensin kohdan ”Polkuasetukset” todellinen datakansio ja tarkista sitten käännökset, hahmojen määrä ja mallin kapasiteetti. Jos hahmoja katoaa tai käännöskerrosten tunnisteet eroavat vain kirjainkooltaan, säilytä alkuperäinen tietokanta ja päivityksen jälkeinen kopio ja keskeytä eräkirjoitukset.
+
+Kun avaat vanhan projektin ensimmäisen kerran, tarkista ensin kohdekieli ja kirjoituskerros. Vahvistus ei muunna käännöksiä. Esikatsele ensin vaikutuksen alaiset kohteet ja päätä sitten, siirrätkö, arkistoitko vai palautatko ne.
+
+### Korjaa projekti
+
+Tietokannan rakenne päivittyy automaattisesti, kun projekti avataan, eikä alkuperäistä peliä tarvita. Tavallinen ohjelmistopäivitys ei vaadi korjausta. Projektit, jotka on luotu ennen v0.5.12-versiota tai joiden versiota ei ole tallennettu, voivat käyttää vanhaa resurssirakennetta, ja yleiskatsaus ehdottaa koeajoa. Jos et löydä alkuperäistä peliä, voit jatkaa kääntämistä: vie ensin projektipaketti varmuuskopioksi ja vie sitten peli testattavaksi. Käännöksistä ei voi palauttaa vanhassa projektissa tallentamatta jäänyttä alkuperäistä tavukoodia tai resurssipakettien rakennetta. Jos viety peli ei toimi odotetusti, käytä ensisijaisesti yhdistettyä varmuuskopiota tai etsi saman version alkuperäinen peli ennen korjausta.
+
+Voit myös milloin tahansa napsauttaa projektien hallintasivulla kyseisen projektin ”Korjaa projekti” tai napsauttaa suoraan yleiskatsauksen ”Projektitoiminnot”-kohdassa ”Korjaa projekti”. Valitse **alkuperäisen pelin kansio tai zip**, ja pelin versio voi pysyä samana. Älä käytä tällä työkalulla vietyä peliä. Olemassa olevat käännökset, nimet, termit ja tyyliopas säilytetään, joten uutta projektia ei tarvita eikä kaikkea tarvitse kääntää uudelleen. Korjaus ja version päivitys käyttävät samoja varmuuskopiointi-, perintö- ja palautusmekanismeja.
 
 ## 13. Kehoteasetukset
 
-Projektikohtaiset pohjat ohittavat yleiset pohjat. Käyttöliittymän kieli määrää, mitä pohjia käytetään. Vanhat yksinkertaistetun kiinan mukautukset säilyvät kyseisen kielen alla. Jos kohdemuuttujia puuttuu, tarkista pohja ennen kuin vahvistat sen käytön tai vaihdat sisäiseen pohjaan. Esikatselu ilman verkkoyhteyttä käyttää synteettisiä esimerkkejä.
+Käyttöliittymän kieli määrää, mitä kehotesarjaa käytetään. Työtilassa voit esikatsella muiden kielten malleja, kopioida ne luonnoksiin, tuoda tai viedä yksittäisiä malleja ja tarkastella historiaa kielen mukaan. Tarkista ennen tallennusta muokkauskieli ja projektin laajuus. Kaikki käyttöliittymäkielet jakavat samat kohdekielisäännöt. Kielen vaihtaminen ei käännä eikä poista mukautettuja malleja.
 
-`[[target_language]]` · `[[target_language_rules]]`
+`[[target_language]]` täytetään projektin kohdekielellä ja `[[target_language_rules]]` kyseisen kielen omilla säännöillä. Luokassa ”Kielisäännöt” voit hakea, muokata, verrata tai palauttaa tietyn kielen sääntöjä. Offline-esikatselukielen vaihtaminen vaikuttaa vain esimerkkiin eikä muuta projektia.
 
-`[[text]]` · `[[?x]]` · `submit_translations`
+Kun käytät ensimmäisen kerran vanhaa mukautettua mallia, josta puuttuvat kohdekielimuuttujat, sovellus keskeyttää ja luettelee puuttuvat kohdat. Voit muokata mallia, käyttää vain tälle projektille sisäänrakennetun mallin kopiota, jatkaa sellaisenaan tai peruuttaa. Jatkamalla vanha teksti pysyy ennallaan, eikä puuttuvia muuttujia lisätä automaattisesti. Kun olet tallentanut valintasi, käynnistä toiminto uudelleen. Jos mallin sisältö tai lähde muuttuu, vahvistus voidaan joutua tekemään uudelleen.
+
+Ajastetut tehtävät käyttävät tehtävän oman projektin sääntöjä. Jos malli vaatii vahvistusta, tällä kertaa ei lähetetä mallipyyntöä. Tarkista tehtäväkeskuksesta edellisen ajon tila, avaa projekti ja käynnistä sama toiminto manuaalisesti tarkistaaksesi mallin.
+
+- **Tehtävämalleja** voi muokata suoraan. Kirjoita ensin kiinteät ohjeet ja tulosteen muoto ja lisää viiteaineisto sekä lähdeteksti loppuun.
+- **Protokollamallit** vaativat ensin ”Avaa lisämuokkaus” -painikkeen napsauttamisen. Jos pakollisia muuttujia tai kiinteitä merkintöjä puuttuu, korjaa ne ohjeiden mukaan ja tallenna.
+- **Vain luku -säännöt** sisältävät eräkäännöksen lähetystyökalun, tarkat tarkistustyökalut, nimimerkkien suojauksen ja yhteyden testauksen. Tuonti ei voi korvata niitä, eikä oletusten palautus vaikuta niihin.
+
+Napsauta ”Esikatsele pyyntöä”, niin näet synteettisen esimerkin viestit ja työkalut. Esikatselu tehdään paikallisesti käyttämättä pelin tekstiä ja lähettämättä pyyntöjä mallille. Syötteen koko ja yhteisen etuliitteen pituus arvioidaan kahden esimerkin perusteella. Todelliset välimuistiosumat ja kustannukset löytyvät käyttötilastoista ja palveluntarjoajan laskulta. Jatkoesikatseluissa välimallin vastaukset jätetään pois.
+
+Ennen tallennusta voit verrata luonnosta sisäänrakennettuun, yleiseen tai projektin versioon. Viety JSON sisältää nykyisen luonnoksen, joten tarkista mukautettu sisältö. Tuonti tarkistaa mallin tunnuksen ja version. Tuonti ja historian palautus korvaavat vain muokkauskentän sisällön, ja muutokset tulevat voimaan vasta, kun napsautat ”Tallenna”. Jokaiselle mallille säilytetään yleisellä ja nykyisen projektin tasolla erikseen 10 viimeisintä korvattua tai tyhjennettyä mukautettua versiota, ja historia tallennetaan tälle tietokoneelle. Jos toinen ikkuna on muuttanut mallia tai projekti on vaihtunut, vie luonnos ennen päivitystä.
+
+- **Yleinen (kaikki projektit)**: koskee kaikkia projekteja
+- **Tämä projekti**: koskee vain nykyistä projektia ja on etusijalla yleisiin asetuksiin nähden (kohteet, joissa ei ole projektiohitusta, käyttävät yhä yleisiä asetuksia)
+
+### Kiinteät merkinnät
+
+Protokollan muuttaminen voi vaikuttaa jäsennykseen ja välimuistiin. Säilytä pakolliset muuttujat ja kiinteät merkinnät ennen tallennusta.
+
+- `[[x]]` **suora lisäys**: lisää x:n arvon sellaisenaan. Jos arvo on tyhjä, se jätetään tyhjäksi ja ympäröivä teksti lähetetään normaalisti.
+- `[[?x]]` tarkoittaa valinnaista kappaletta. Jos arvo on tyhjä, koko kappale ja yksi tyhjä rivi poistuvat.
+- `#`-kommenttirivi: poistetaan automaattisesti ennen lähettämistä tekoälylle
+
+Käytä mallissa tavallisia rivinvaihtoja, tunnisteet eivät vaikuta taittoon. Napsauta alla olevaa paikkamerkkipainiketta lisätäksesi tunnisteen kursorin kohtaan. Jos poistat paikkamerkin, vastaavaa sisältöä ei enää lisätä, joten tarkista luonnoksen tarkistushuomautukset.
 
 ## 14. Sovellusloki
 
-Suodata hakusanan, lokitason ja moduulin mukaan. Lokiasetuksissa voit viedä diagnostiikkapaketin, josta arkaluonteiset tiedot on peitetty, tai ottaa yksityiskohtaisen lokituksen tilapäisesti käyttöön. Oletussäilytysaika on 30 päivää. Säilytysajan lyhentäminen poistaa vanhentuneet lokit pysyvästi. Mallipyyntöjen lokia hallitaan erikseen.
+Hae kohdassa ”Sovellusloki” säilytysajan sisällä olevia lokeja ja suodata tason ja moduulin mukaan. Napsauta aikajanan tai luettelon tapahtumaa nähdäksesi tiedot. Ota ”Seuraa uusimpia lokeja” käyttöön, niin näkymä päivittyy automaattisesti.
 
-`logs/` · `app.log`
+Sovelluslokit tallennetaan päivittäin tälle tietokoneelle. Oletussäilytysaika on 30 päivää, ja sitä voi muuttaa lokiasetuksissa.
 
-### Pyyntöloki
+Säilytysajan lyhentäminen poistaa vanhentuneet sovelluslokit pysyvästi, eikä sitä voi kumota.
 
-Noin 500 uusimman pyynnön tiedoissa voi olla alkuperäistä tekstiä ja käännöksiä. Tietojen tyhjentäminen poistaa kaikkien projektien pyynnöt ja vastaukset. Käyttöyhteenveto säilyy.
+Kohdassa ”Lokiasetukset” voit tarkastella lokikansiota, viedä arkaluonteiset tiedot poistavan diagnostiikkapaketin tai ottaa yksityiskohtaisen lokituksen tilapäisesti käyttöön. Yksityiskohtainen lokitus sulkeutuu automaattisesti, kun palvelu käynnistetään uudelleen. Tämä kytkin ei vaikuta mallikutsujen tietueisiin.
 
-## 15. Ajoitetut tehtävät
+Sovelluslokin ja pyyntölokin aikajanat tukevat zoomausta rullalla, siirtämistä vetämällä ja vieritystä Shift pohjassa. Valitse tapahtuma nuolinäppäimillä ja palaa valittuun kohteeseen napsauttamalla ”Paikanna”.
 
-Valitse projekti ja laajuus ja määritä ajastin, kellonaika tai aikaväli. Aikaväli voi jatkua yli keskiyön. Kun aikaväli päättyy, käynnissä olevat tehtävät peruutetaan. Palvelun ollessa pysäytettynä väliin jääneitä ajoja ei suoriteta jälkikäteen. Tarkista vahvistusta odottavat pohjat käsin ennen käynnistämistä.
+## 15. Ajastetut tehtävät
 
-`23:00–05:00`
+Anna tehtävien suoritua automaattisesti määritettynä aikana. Tyypillinen käyttötapa on eräkäännös silloin, kun mallipalvelun hinnat ovat edullisimmillaan: ajasta tehtävä ennen nukkumaanmenoa ja katso tulokset seuraavana päivänä. Luo tehtävä sivupalkin kohdassa ”Työnkulku → Ajastetut tehtävät”. Käytettävissä ovat samat asetukset kuin suoraan suoritettaessa (käännöksen laajuus, nimien käsittely, vientivaihtoehdot jne.), ja lisäksi määritetään **kohdeprojekti**: ajastettuna aikana tehtävä suoritetaan kohdeprojektille itsenäisesti rakennetuilla resursseilla riippumatta siitä, mikä projekti sovelluksessa on avoinna.
 
-Selaimen sulkemisen jälkeen tehtävät jatkuvat, kunhan taustapalvelu on käynnissä. Voit seurata edistymistä avaamalla käyttöliittymän uudelleen. Palvelun sulkeminen keskeyttää tehtävät.
+- **Lähtölaskenta**: aseta viive minuutteina, tunteina tai päivinä, ja tehtävä suoritetaan kerran, minkä jälkeen se poistuu automaattisesti käytöstä.
+- **Aika**: suoritetaan kerran määritettynä ajankohtana tai asetetaan **toistumaan päivittäin**.
+- **Aikaikkuna**: käynnistyy automaattisesti joka päivä ikkunassa HH:MM–HH:MM (voi ylittää keskiyön, esimerkiksi 23:00–05:00), ja **ikkunan päättyessä käynnissä olevat tehtävät peruutetaan automaattisesti** (nykyinen erä viedään loppuun). Voit valita joko kerran tai päivittäisen toiston.
 
-Tarkista virheen tai keskeytyksen jälkeen ensin alkuperäinen tehtävä tehtäväkeskuksesta. Jos tehtävää voi yrittää uudelleen, käsitellään vain alkuperäisen rajauksen keskeneräiset kohteet. Jos rajausta ei voi varmistaa, palaa alkuperäiselle sivulle ja tee valinta uudelleen. Jo lähetetyistä pyynnöistä voidaan silti veloittaa.
+- Ohitettua ajankohtaa tai ikkunaa **ei ajeta jälkikäteen** (ohitetaan, jos tietokone on sammutettu tai palvelu ei ole käynnissä).
+- Ajastetut tehtävät näkyvät tehtäväkeskuksessa (alapalkki tai kellokuvake), jossa käsitellään edistyminen, epäonnistumiset ja vahvistukset. Tehtävät, jotka vaativat manuaalista vahvistusta, kuten upotetun tekstin poiminta, pysähtyvät tehtäväkeskuksessa tilaan ”Odottaa vahvistusta”.
+- Tuetut tehtävätyypit: dialogien ja käyttöliittymän eräkäännös, nimien käännös ja analyysi, pelin vienti, upotetun tekstin poiminta, käyttöliittymätekstien lähteiden uudelleenrakentaminen, tarina- tai suhdekarttojen rakentaminen, projektipaketin vienti ja epäonnistuneiden kohteiden uudelleenyritys.
 
-## 16. MCP-yhteys
+Ajastetut tehtävät käyttävät tehtävän oman projektin sääntöjä. Jos malli vaatii vahvistusta, tällä kertaa ei lähetetä mallipyyntöä. Tarkista tehtäväkeskuksesta edellisen ajon tila, avaa projekti ja käynnistä sama toiminto manuaalisesti tarkistaaksesi mallin.
 
-![MCP-yhteys](../screenshots/12-mcp.png)
+## 16. MCP-integraatio
 
-Kopioi toiminnon käyttöönoton jälkeen käytössä oleva päätepiste ja valitse asiakasohjelmassa Streamable HTTP. Muodosta yhteys uudelleen, kun vaihdat valikoitujen työkalujen ja kaikkien työkalujen välillä. Käyttötunniste suojaa ainoastaan MCP-päätepistettä. Paikallinen Web API ei kuulu suojauksen piiriin. Salli käyttö vain luotetuille asiakasohjelmille.
+![MCP-integraatio](../screenshots/12-mcp.png)
 
-`http://127.0.0.1:7861/mcp/` · `Authorization: Bearer <token>` · `/api`
+Ota se käyttöön vasemman reunan kohdassa ”Asetukset → MCP-integraatio”. Päätepiste on muotoa:
+
+```
+http://127.0.0.1:7861/mcp/
+```
+
+Portti määräytyy ympäristömuuttujan `PORT` mukaan, ja oletus on 7861. Asetussivu näyttää todellisen osoitteen, ja sen voi kopioida yhdellä napsautuksella.
+
+Yleisellä MCP-asiakkaalla valitse siirtotavaksi Streamable HTTP ja syötä URL-osoitteeksi yllä oleva päätepiste. Jos token on asetettu, lisää pyyntöotsikkoon `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
 ```
 
+### Työkalujen laajuus
+
+Oletuksena ”Valikoidut” tarjoaa korkean tason työnkulkutyökalut. ”Täysi” tarjoaa lisäksi rajapinnasta luodut työkalut.
+
+Vaihda laajuutta ja yhdistä asiakas uudelleen, jotta työkaluluettelo päivittyy.
+
 `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
 
-`succeeded` → `result` → `path` / `download_url`
+### Pitkien tehtävien työnkulku
 
-## 17. Ohjelman fontit
+1. Kutsu `start_*`-työkalua → palauttaa `{job_id}`.
+2. Kutsu `wait_job(job_id)` ja odota (oletus enintään 60 sekuntia, voit jatkaa odottamista).
+3. Jos palautuu `waiting_input` (kuten mukana toimitettavan käännöksen vahvistus tai upotetun tekstin tarkistus), rakenna vastaus `question.type`-kentän mukaan ja kutsu `answer_job`, minkä jälkeen jatka `wait_job`-kutsulla.
+4. `succeeded` → `result` → `path` / `download_url`
 
-Lisää fontteja, joissa on tarvittavat merkit ja joiden jakelu on sallittu. Voit valita useita tiedostoja kerralla. Vienti keskeytyy, jos käyttökelpoista fonttia ei ole. Tarkista ennen fontin poistamista, mitkä projektit käyttävät sitä.
+### Vaaralliset toiminnot ja turvallisuus
 
-`fonts/` · `.ttf` · `.otf` · `.ttc`
+- Projektin poistaminen ja päällekirjoittava tuonti vaativat nimenomaisen `confirm=true`-arvon, muuten työkalu kieltäytyy toiminnosta ja kertoo seuraukset.
+- MCP-päätepiste kuuntelee vain tätä tietokonetta, ja valinnainen token tarkistaa vain `/mcp`-päätepisteen eikä **estä `/api`-rajapintaa** (WebUI ja muut paikalliset prosessit voivat yhä käyttää APIa suoraan, samalla luottamustasolla kuin silloin, kun MCP ei ole käytössä).
+- Kun token on asetettu, pyynnöt ilman oikeaa Bearer-tunnusta palauttavat 401, ja pyynnöt, joissa on selaimen Origin-otsikko, hylätään aina (estää haitallisia verkkosivustoja käyttämästä paikallista MCP-palvelua).
 
-## 18. Fonttiasetukset
+## 17. Sovelluksen fontit
 
-Määritä nykyiselle projektille oletusarvoinen korvaava fontti. Voit myös säilyttää alkuperäisen fontin tai valita muun korvaavan fontin kullekin fontille erikseen. Vie peli uudelleen muutosten jälkeen ja tarkista pelissä puuttuvat merkit, merkkien liittyminen toisiinsa, rivinvaihdot ja oikealta vasemmalle ladottu teksti.
+Sovelluksessa ei ole valmiita fontteja. Lisää fontti, joka kattaa käännetyn tekstin merkit ja jonka jakaminen on sallittua.
 
-Tarkista ensin henkilönnimet, termit ja tyyli. Käännä sitten käyttöliittymä ja vuoropuhelut erissä. Tarkista fontit, muuttujat ja tunnisteet ennen vientiä. Pura viety peli ja testaa valikot, tallennukset ja tarinan haarat itse pelissä.
+- Luettelossa näkyvät sovelluksen kaikki fontit: nimi, muoto, koko ja tallennuspaikka. Jokaisen fontin alla on sama esimerkkiteksti, joten voit verrata niiden ulkonäköä.
+- **Lisää fontti**: valitse tietokoneeltasi `.ttf`-, `.otf`- tai `.ttc`-tiedostoja. Voit valita useita kerralla. Fontit tallennetaan datakansion `fonts`-kansioon.
+- **Poista**: datakansion fontit voi poistaa. Jos jokin projekti käyttää fonttia korvaajana, sovellus luettelee nämä projektit ensin ja pyytää vahvistuksen ennen poistoa. Ohjelmakansion fontteja ei voi poistaa.
+- `.ttc`-fontteja selain ei pysty esikatselemaan, mutta ne osallistuvat korvaamiseen viennissä normaalisti.
+
+Sovelluksessa on oltava vähintään yksi fontti, jotta pelin voi viedä. Jos fontteja ei ole, vienti keskeytyy ja näytetään ilmoitus.
+
+## 18. Fonttimääritykset
+
+Tarkista ensin kohdekielen esimerkit ja puuttuvien merkkien varoitukset. Esikatselu kattaa vain osan merkeistä. Tarkista viennin jälkeen pelissä rivinvaihdot, oikealta vasemmalle kirjoitus, kirjainten yhdistäminen, valikoiden katkaisu ja paluu alkuperäiseen kieleen.
+
+Täällä päätät, mikä fontti korvaa kunkin pelin fontin viennissä. Asetukset tallennetaan projektiin, ja ne tulevat voimaan vasta, kun viet pelin uudelleen.
+
+- **Oletuskorvaava fontti**: viennissä jokainen havaittu fontti korvataan oletuksena tällä fontilla
+- **Havaitut fontit**: fontit ovat peräisin kolmesta paikasta: moottorin sisäänrakennetut fontit, pelikansion fonttitiedostot ja pelipaketin fontit. Jokaisella rivillä näkyvät alkuperäisen fontin esikatselu, korvaajan valinta ja korvauksen esikatselu.
+- Voit valita jokaiselle fontille erikseen jonkin seuraavista tavoista.
+- **Käytä oletusfonttia**: korvaa yllä valitulla oletuskorvaavalla fontilla
+- **Älä korvaa**: säilytä pelin alkuperäinen fontti, jos se sisältää jo kaikki tarvittavat merkit
+- **Määritä fontti**: korvaa sovelluksen toisella fontilla
+- Jos peliskripti viittaa fonttiin eri kirjoitusasulla kuin tiedostonimessä, esimerkiksi eri kirjainkoolla tai alkuvinoviivalla, viennissä korvaus tehdään silti oikein.
+
+Jos esikatseltavia fonttitiedostoja ei ole tai selain ei pysty esikatselemaan fonttimuotoa, sivu kertoo sen suoraan, eikä itse korvaamiseen vaikuteta.
 
 ## 19. Käyttötilastot
 
-Suodata ajanjakson, projektin, palveluntarjoajan ja mallin mukaan. Katso pyynnön tiedot napsauttamalla sitä. Hinta annetaan miljoonaa tokenia kohti. Tyhjä kenttä tarkoittaa tuntematonta hintaa ja nolla maksutonta käyttöä. Hintoja voi määrittää ajanjaksoittain. Aiempien kustannusten laskeminen uudelleen edellyttää erillistä vahvistusta.
+Valitse alkamis- ja päättymispäivät ja suodata projektin, palveluntarjoajan, mallin, tehtävän tai tilan mukaan. Voit tarkastella trendejä tunneittain, päivittäin, kuukausittain tai vuosittain. Valitse värit mallin, tokenin tyypin tai projektin mukaan ja vie kursori päälle nähdäksesi kunkin käytön. Napsauta palkkia tarkastellaksesi ajanjaksoa tarkemmin.
 
-### Pyyntöloki
+”Pyyntölokit”-näkymän aikajana kattaa kaikki suodattimia vastaavat säilytetyt tietueet. Napsauta aikajanaa tai taulukon riviä, niin näet valintaikkunassa pyynnön, vastauksen, käytön ja keston. Ota ”Seuraa uusimpia” käyttöön automaattista päivitystä varten, ja manuaalinen valinta keskeyttää seurannan.
 
-Noin 500 uusimman pyynnön tiedoissa voi olla alkuperäistä tekstiä ja käännöksiä. Tietojen tyhjentäminen poistaa kaikkien projektien pyynnöt ja vastaukset. Käyttöyhteenveto säilyy.
+Mallikutsujen tietueet tallennetaan paikallisesti app.db-tiedostoon. Noin 500 viimeisintä pyyntötietuetta voivat sisältää pelin tekstiä ja käännöksiä, joten jaa niitä varoen. Tietojen tyhjentäminen poistaa kaikkien projektien pyynnöt ja vastaukset, mutta käyttöyhteenveto säilyy.
 
-`data/app.db`
+Syöte jaetaan tavalliseen syötteeseen, välimuistin lukuun ja välimuistin kirjoitukseen. Osat, joiden luokkaa ei voida määrittää, näytetään erittelemättömänä syötteenä, ja raportoimattomat mittarit näytetään tuntemattomina.
 
-> Kun päivität versiosta v0.5.16, aiempien pyyntöjen tallennetut tiedot näkyvät edelleen, mutta niitä ei lasketa kokonaiskäyttöön. Tarkista aiemmat veloitukset palveluntarjoajan laskuista.
+Valitse kohdassa ”Määritä hinnat” valuutta ja syötä miljoonaa tokenia kohden yksikköhinnat tavalliselle syötteelle, tulosteelle, välimuistin lukemiselle ja välimuistin kirjoittamiselle. Jätä tyhjäksi, jos hinta on tuntematon, tai syötä 0, jos käyttö on ilmaista. Eri valuutat summataan erikseen.
+
+Kun aikaperusteinen hinnoittelu on käytössä, voit valita pyynnön paikallisen ajan tai kiinteän UTC-poikkeaman. Aikajaksot voivat ylittää keskiyön, sisältävät alkuminuutin mutta eivät päättymisminuuttia, eivätkä saa olla päällekkäisiä. Kattamattomina aikoina käytetään oletushintaa. Jos historiatiedosta puuttuu aikatarkkuus eikä sovellettavaa hintaa voida määrittää, alkuperäinen kustannus säilytetään.
+
+Oletuksena vain tallennuksen jälkeen lähetetyt pyynnöt hinnoitellaan. Kun valitset ”Korvaa aiemmat kustannukset” ja vahvistat, nykyisen määrityksen, päätepisteen ja mallin tarkasti hinnoiteltavat tietueet lasketaan uudelleen uusilla hinnoilla. Epävarmat tietueet säilyttävät alkuperäiset arvonsa, ja alkuperäiset hintatiedot säilytetään.
+
+Vaihda yksikköhinnat uudelleen, kun vaihdat palveluntarjoajaa tai API-osoitetta.
+
+> Jos päivität versiosta v0.5.16, säilyneet vanhat pyyntötiedot ovat nähtävillä, mutta niitä ei lisätä käyttöyhteenvetoon. Tarkista historialliset kustannukset palveluntarjoajan laskusta.
 
 ## 20. Asetukset
 
-Ohjelma käyttää oletuksena järjestelmän kieltä. Kielivalinta vaikuttaa myös kehotteisiin ja uusiin analyyseihin. Käyttöliittymän kielen vaihtaminen säilyttää olemassa olevat käännökset. Asetukset tallennetaan automaattisesti. Jos tallennus epäonnistuu, voit yrittää uudelleen. Tietokansion siirtäminen edellyttää erillistä vahvistusta.
+Sovellus seuraa oletuksena järjestelmän kieltä. Asetuksissa voit vaihtaa kieltä, jota käytetään käyttöliittymässä, koko kehotesarjassa ja uusissa analyysiselityksissä. Uusien projektien käännöksen kohde on oletuksena sovelluksen kieli, ja voit valita toisen kohteen asetuksissa tai projektia luotaessa. Olemassa olevat projektit säilyttävät kiinteän kohteensa. Kielen vaihtaminen ei kirjoita uudelleen pelin käännöksiä, aiempia analyyseja eikä käynnissä olevia tehtäviä. Seuraava ajastettu tehtävä käyttää käynnistyessään voimassa olevaa sovelluksen kieltä.
 
-Valitse projektia luodessasi yksi 41 kohdekielestä. Oletuksena kohdekieli määräytyy käyttöliittymän kielen mukaan. Voit määrittää sen myös asetuksissa. Jos haluat kääntää pelin toiselle kielelle, luo alkuperäisestä pelistä uusi projekti.
+Asetukset tallennetaan automaattisesti. Jos tallennus epäonnistuu, napsauta ”Yritä tallentaa uudelleen”. Datakansion siirto vaatii yhä erillisen vahvistuksen.
+
+Jos päivität vanhasta versiosta muussa kuin kiinalaisessa järjestelmässä, tarkista ensin ohjelmiston kieli. Vanhat yksinkertaistetun kiinan mukautetut mallit säilyvät yksinkertaistetun kiinan alla. Jos haluat jatkaa niiden käyttöä, palaa yksinkertaistettuun kiinaan tai kopioi ne kehoteasetuksissa nykyisen kielen luonnokseen, tarkista ne ja tallenna.
+
+Päivityksen jälkeen voit valita ”Säilytä nykyiset asetukset” tai ”Avaa asennusvelho”. Asetusten säilyttäminen ei ota alkuperäisen pelin automaattista varmuuskopiointia käyttöön.
+
+Muuta lokien säilytyspäiviä kohdassa ”Sovellusloki → Lokiasetukset”.
 
 ## 21. Projektin kieli
 
-Lähdekieli voidaan tunnistaa automaattisesti tai määrittää käsin. Rivikohtaiset korjaukset ohittavat tiedosto- ja kohtausasetukset. Kirjoituskohteena olevan käännöskerroksen nimessä isot ja pienet kirjaimet erotetaan toisistaan. Siirto täydentää vain puuttuvat tiedot ja säilyttää käsin tehdyt linkitykset. Kun käytöstä poistetut käännöskerrokset on arkistoitu, voit esikatsella palautusta eräkohtaisesti.
+Kun avaat vanhan projektin ensimmäisen kerran, tarkista ensin kohdekieli ja kirjoituskerros. Vahvistus ei muunna käännöksiä. Esikatsele ensin vaikutuksen alaiset kohteet ja päätä sitten, siirrätkö, arkistoitko vai palautatko ne.
 
-Kun avaat vanhan projektin ensimmäistä kertaa, tarkista kohdekieli ja taso, jolle muutokset tallennetaan. Kielen vahvistaminen ei muunna käännöksiä. Esikatsele asianomaiset kohteet ennen kuin päätät niiden siirtämisestä, arkistoinnista tai palauttamisesta.
+Lähdekielen tunnistuksen korjaaminen ei muuta käännöksen kohdetta. Version päivitys, korjaus ja tuotu projektipaketti säilyttävät projektin alkuperäisen kohteen. Projektien välinen tuonti on mahdollista vain, kun kohteet ovat samat, eikä yksinkertaistetun ja perinteisen kiinan projekteja voi tuoda suoraan toisiinsa. Jos vanhassa projektissa on tunnistamaton käännöskerros, varmuuskopioi se ensin ja tarkista sitten olemassa olevien käännösten kieli projektin kielipaneelista. Vahvistus ei muunna olemassa olevia käännöksiä.
 
-`game/tl/chinese/` · `game/tl/tchinese/`
+### Lähdekielen tila
+
+Automaattinen tunnistus → Määritä manuaalisesti / Tuntematon (varovainen)
+
+Uudelleentunnistus päivittää vain offline-tunnistuksen tulokset ja perusteet. Manuaalisesti lukitut kielet ja ohitukset säilytetään. Esikatsele vaikutukset ennen tilan tai kielen muuttamista.
+
+Yksittäisen rivin asetukset ovat etusijalla tiedosto- tai kohtauskohtaisiin manuaalisiin ohituksiin nähden, ja niiden jälkeen peritään projektin asetukset tai paikallinen automaattinen tunnistus.
+
+### Aktiivinen kirjoituskerros
+
+Aktiivinen kerros erottaa kirjainkoon. Vain luku -oikeudella olevia vanhoja kerroksia voi tarkastella ja siirtää, ja ei-aktiivisille kerroksille voi esikatsella arkistoinnin ja palautuksen.
+
+- Vain aktiivisen kerroksen kääntämättömät kohteet täydennetään, eikä olemassa olevia käännöksiä tai manuaalisia sidoksia korvata. Lähdekerroksen omat kohteet ja alkuperäiset muiden kuin kohdekerroksen tiedostot säilytetään vain lukuoikeudella.
+- Arkistointi siirtää päätaulukosta vain vahvistetut, ei-aktiivisten kerrosten vanhat rivit ja tallentaa täydellisen palautustilannekuvan. Aktiivista kerrosta ei kirjoiteta uudelleen, eikä tavallinen uudelleenskannaus arkistoi rivejä.
+- Palautus palauttaa erän tilannekuvan mukaisesti alkuperäiset tunnukset, mallit, käännökset, manuaaliset vahvistukset ja yhteysviittaukset. Myöhemmin lisättyjä tietoja ei korvata.
 
 ## 22. Projektin yleiskatsaus
 
-Katso käännöstyön edistyminen ja ehdotukset seuraaviksi toimiksi. Ennen kääntämistä tehtävästä tarkistuksesta voit siirtyä nimien linkityksiin tai upotettujen tekstien tarkistukseen. Voit avata aloitusoppaan uudelleen milloin tahansa Ohje-valikosta.
+Asetusten valmistuttua projektikirjasto näyttää tarkistuslistan, joka johdattaa mallin määrittämisestä pelin vientiin ja koeajoon. Avaa projekti jatkaaksesi yleiskatsauksesta, tai napsauta milloin tahansa oikean yläkulman ”Ohje ja tietoja → Aloitusopas” siirtyäksesi haluamaasi vaiheeseen.
 
-Tarkista ensin henkilönnimet, termit ja tyyli. Käännä sitten käyttöliittymä ja vuoropuhelut erissä. Tarkista fontit, muuttujat ja tunnisteet ennen vientiä. Pura viety peli ja testaa valikot, tallennukset ja tarinan haarat itse pelissä.
+Tarkistukset ennen käännöstä → Nimiyhteyksien tarkistus / Upotetun tekstin tarkistus
+
+Tarkista ensin nimet, termit ja tyyli, ja käännä sitten käyttöliittymä ja dialogit erissä. Tarkista ennen vientiä fontit, muuttujat ja tunnisteet. Kun olet purkanut valmiin paketin, testaa valikot, tallennukset ja haarat oikeasti.
 
 ### Tehtäväkeskus
 
-Päivitä sivu, niin näet tehtävät uudelleen. Jos tehtävä vaatii vahvistuksen, avaa se ja tarkista, mikä asia pitää selvittää ennen jatkamista.
+Kun suljet selaimen, tehtävät jatkuvat niin kauan kuin taustapalvelu on käynnissä. Avaa käyttöliittymä uudelleen nähdäksesi edistymisen. Palvelun sulkeminen keskeyttää tehtävät.
 
-Selaimen sulkemisen jälkeen tehtävät jatkuvat, kunhan taustapalvelu on käynnissä. Voit seurata edistymistä avaamalla käyttöliittymän uudelleen. Palvelun sulkeminen keskeyttää tehtävät.
+Jos tehtävä epäonnistuu tai keskeytyy, tarkista ensin alkuperäinen tehtävä tehtäväkeskuksessa. Kun uudelleenyritys on mahdollinen, käsitellään vain alkuperäisen laajuuden keskeneräiset kohteet. Jos laajuutta ei voi varmistaa, palaa alkuperäiselle sivulle ja valitse kohteet uudelleen. Jo lähetetyt pyynnöt voivat yhä veloittaa.
 
-Tarkista virheen tai keskeytyksen jälkeen ensin alkuperäinen tehtävä tehtäväkeskuksesta. Jos tehtävää voi yrittää uudelleen, käsitellään vain alkuperäisen rajauksen keskeneräiset kohteet. Jos rajausta ei voi varmistaa, palaa alkuperäiselle sivulle ja tee valinta uudelleen. Jo lähetetyistä pyynnöistä voidaan silti veloittaa.
+### Käyttötilastot
+
+Mallikutsujen tietueet tallennetaan paikallisesti app.db-tiedostoon. Noin 500 viimeisintä pyyntötietuetta voivat sisältää pelin tekstiä ja käännöksiä, joten jaa niitä varoen. Tietojen tyhjentäminen poistaa kaikkien projektien pyynnöt ja vastaukset, mutta käyttöyhteenveto säilyy.
+
+### Usein kysytyt kysymykset
+
+- **Projektiluettelo on tyhjä päivityksen jälkeen.** Tarkista ensin kohdasta ”Polkuasetukset” datakansio ja ulkoinen levy. Säilytä vanha ja uusi kansio ja varmista vanhojen projektien sijainti ennen siirtoa. Älä korvaa alkuperäistä dataa tyhjällä kansiolla.
+- **Käännös on olemassa, mutta viennin jälkeen näkyy lähdeteksti.** Vertaa kohdassa ”Projektin kieli” aktiivista kerrosta ja skriptin kielitunnistetta, huomioi kirjainkoko, ja tarkista sitten sijaintia vailla olevat kohteet sekä muuttuja- ja tunnistevaroitukset. Varmuuskopioi ensin ja esikatsele vaikutuksen alaiset kohteet, jotta vältyt maksulliselta uudelleenkäännökseltä.
+- **Vanhassa tehtävässä ei ole uudelleenyrityspainiketta.** Kun alkuperäisen tehtävän laajuus puuttuu, projektin sisältö on muuttunut tai täydennettäviä kohteita ei enää ole, tarkista ensin tallennetut tulokset ja palaa sitten alkuperäiselle sivulle valitsemaan vielä käännettävät kohteet.

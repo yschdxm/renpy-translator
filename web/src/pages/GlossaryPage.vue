@@ -68,7 +68,7 @@ const { selectedIds, selectionColumn, resetSelection, beginSelection } = useTran
   },
 })
 const selectionLabel = computed(() => selectedIds.value.length
-  ? `${tr('已选')} ${selectedIds.value.length} ${tr('条（跨页）')}` : '')
+  ? tr('已选 {count} 条（跨页）').replace('{count}', String(selectedIds.value.length)) : '')
 
 function clearScope() {
   pending.value = null
@@ -361,7 +361,7 @@ watch(() => route.fullPath, () => {
             <div class="toolbar-actions-group" :class="{ 'toolbar-actions-group--inactive': !selectedIds.length }"
                  :inert="!selectedIds.length || undefined" :aria-hidden="!selectedIds.length || undefined">
               <span class="selection-count rt-primary" aria-hidden="true"
-                    :data-reserve="`${tr('已选')} 8888 ${tr('条（跨页）')}`"><strong>{{ selectionLabel }}</strong></span>
+                    :data-reserve="tr('已选 {count} 条（跨页）').replace('{count}', '8888')"><strong>{{ selectionLabel }}</strong></span>
               <n-button size="small" type="warning" :disabled="loading || writing" @click="confirmBatch('clear')">{{ tr('清空所选译文') }}</n-button>
               <n-button size="small" type="error" :disabled="loading || writing" @click="confirmBatch('delete')">{{ tr('删除所选术语') }}</n-button>
               <n-button size="small" quaternary :disabled="writing" @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>

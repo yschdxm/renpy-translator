@@ -10,12 +10,12 @@
 
 <br>
 
-[![Versi terbaru](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Total unduhan](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Platform yang didukung](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Versi terbaru](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Versi%20terbaru)](https://github.com/yschdxm/renpy-translator/releases)
+[![Total unduhan](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Total%20unduhan)](https://github.com/yschdxm/renpy-translator/releases)
+[![Platform yang didukung](https://img.shields.io/badge/Platform%20yang%20didukung-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Engine Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Dukung%20pengembangan-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -49,7 +49,7 @@ Saat melokalkan novel visual Ren'Py dengan cara tradisional, 80% upaya sering ha
 | :--- | :--- |
 | **Kerumitan ekstraksi dan lingkungan kerja**<br>Arsip `.rpa`, `.rpyc` tanpa kode sumber, dan versi SDK Ren'Py 7.x / 8.x yang tidak cocok | **Buat proyek dengan sekali klik dengan memilih folder atau menyeret zip**. Alat mendeteksi versi engine, mengutamakan pengunduhan SDK yang cocok, mengekstrak paket, dan melakukan dekompilasi secara otomatis agar proyek langsung siap digunakan. |
 | **Terjemahan mesin tidak selaras dan merusak imersi**<br>Nama orang diterjemahkan sembarangan, istilah khusus berubah-ubah, dan semua karakter berbicara dengan gaya yang sama | **Terjemahan AI yang cermat dan peka konteks**. Satu panggilan sekaligus menerjemahkan nama dan menyusun profil kepribadian serta kebiasaan bicara karakter. Istilah otomatis terkumpul dalam glosarium dan dimasukkan secara tepat per batch agar lebih hemat Token. |
-| **Entri terlewat dan engine berhenti saat ekspor**<br>Tombol yang tidak dibungkus `_()` di kode sumber tidak ikut diterjemahkan, tanda `%` tanpa escape memicu galat, dan fon Inggris yang ditentukan langsung di kode menampilkan kotak. | **Pindai teks tersemat, perbaiki kompilasi, dan buat paket**. Alat memindai teks tersemat dalam kode sumber secara lokal, menyediakan peninjauan AI opsional, otomatis meng-escape tanda `%` yang lepas dan mengganti fon terjemahan. Saat ekspor, alat menggunakan SDK untuk memvalidasi dan mencoba memperbaiki galat kompilasi secara otomatis. |
+| **Entri terlewat dan engine berhenti saat ekspor**<br>Tombol yang tidak dibungkus `_()` di kode sumber tidak ikut diterjemahkan, tanda `%` tanpa escape memicu galat, dan font Inggris yang ditentukan langsung di kode menampilkan kotak. | **Pindai teks tersemat, perbaiki kompilasi, dan buat paket**. Alat memindai teks tersemat dalam kode sumber secara lokal, menyediakan peninjauan AI opsional, otomatis meng-escape tanda `%` yang lepas dan mengganti font terjemahan. Saat ekspor, alat menggunakan SDK untuk memvalidasi dan mencoba memperbaiki galat kompilasi secara otomatis. |
 | **Sekali gim diperbarui, semua kerja terjemahan terasa sia-sia**<br>Setelah pengembang merilis versi baru, puluhan ribu kalimat terjemahan lama sulit dipindahkan dan dicocokkan. | **Tingkatkan versi langsung dengan sekali klik pada “Perbarui versi”**. Terjemahan disalin jika teks sumber cocok persis. Kalimat yang sedikit berubah diisi terlebih dahulu berdasarkan kecocokan perkiraan dan dimasukkan ke daftar peninjauan. Jika peningkatan gagal atau dibatalkan, versi lama otomatis dipulihkan. |
 | **Menerjemahkan puluhan ribu kalimat melelahkan dan menutup jendela langsung menghentikan proses**<br>Menutup antarmuka memutus tugas, tidak ada yang berjaga saat harga API turun separuh pada tengah malam, dan tugas sulit diserahkan kepada asisten AI. | **Tiga antarmuka yang selalu tersedia, tugas terjadwal, dan koneksi MCP langsung**. Baki sistem, desktop, dan WebUI berjalan terpisah dari layanan latar belakang. Batch dapat dijadwalkan melewati tengah malam. Claude Code / Cursor dapat dihubungkan untuk mengoperasikan alat secara langsung. |
 
@@ -102,9 +102,9 @@ Selain alur utama penerjemahan dan ekspor, tersedia dua tampilan visual tambahan
   - Panduan gaya dapat ditulis sendiri atau dibuat oleh AI dari sampel dialog. Glosarium mendukung penambahan, penghapusan, penyuntingan secara visual, dan penyaringan berdasarkan sumber.
   - Ekstraksi teks tersemat mendukung peninjauan konteks kode sumber, penilaian terperinci satu kalimat, serta penilaian ulang semua kalimat. Setelah anotasi ditambahkan langsung di kode, SDK membuat ulang templat untuk dimasukkan ke basis data.
 - **Ekspor gim**
-  - Isi terjemahan dialog dan teks antarmuka dengan sekali klik, tulis blok penimpaan nama karakter `translate python`, sisipkan fon terjemahan (termasuk `font_replacement_map`), dan tambahkan akses ke pemilih bahasa.
+  - Isi terjemahan dialog dan teks antarmuka dengan sekali klik, tulis blok penimpaan nama karakter `translate python`, sisipkan font terjemahan (termasuk `font_replacement_map`), dan tambahkan akses ke pemilih bahasa.
   - Tangani jebakan format `%` Ren'Py secara otomatis (escape tanda `%` yang lepas, pertahankan `strftime`/`%(name)s`).
-  - Hapus `.rpy` hasil dekompilasi secara otomatis agar paket jadi menjalankan bytecode asli gim. Jika proyek lama tidak memiliki cadangan, aplikasi memberi petunjuk jelas untuk mengompilasi ulang bytecode dengan SDK.
+  - Hapus `.rpy` hasil dekompilasi secara otomatis agar paket jadi menjalankan bytecode asli gim. Jika proyek lama tidak memiliki cadangan bytecode skrip asli, paket ekspor akan membawa bytecode yang dikompilasi ulang oleh SDK, dan halaman ekspor serta log tugas akan memberitahukannya.
 - **Konfigurasi model AI**
   - Mendukung antarmuka yang kompatibel dengan OpenAI dan protokol seperti Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go, dan lain-lain). Konfigurasi dapat diganti kapan saja, langsung berlaku tanpa memutus tugas yang sedang berjalan, dan dapat diuji melalui “Uji koneksi.”
   - Sakelar mode penalaran tiga posisi (ikuti bawaan / aktif / nonaktif, kompatibel dengan parameter thinking yang bentuknya serupa di DeepSeek V4, GLM, Doubao, dan lain-lain). Parameter temperature tidak dikirim jika dikosongkan.
@@ -151,7 +151,7 @@ Buka [**halaman Releases**](https://github.com/yschdxm/renpy-translator/releases
 
 ### 2. Mulai dalam tiga langkah
 
-1. **Jalankan aplikasi**. Setelah dijalankan, aplikasi tetap aktif di baki sistem. Klik kanan menu baki untuk memilih `打开界面` (Buka jendela desktop), `用浏览器打开` (Buka di peramban), atau `退出服务` (Hentikan layanan) kapan saja. Alamat bawaan WebUI adalah `http://localhost:7861`.
+1. **Jalankan aplikasi**. Setelah dijalankan, aplikasi tetap aktif di baki sistem. Klik kanan menu baki untuk memilih `Buka antarmuka`, `Buka di peramban`, atau `Hentikan layanan` kapan saja. Alamat bawaan WebUI adalah `http://localhost:7861`.
 2. **Konfigurasikan model AI**. Buka “Konfigurasi model” untuk menambahkan penyedia atau antarmuka kustom yang kompatibel dengan OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, dan lain-lain). Periksa jendela konteks dan panjang keluaran maksimum, klik “Uji koneksi,” lalu simpan dan aktifkan.
 3. **Impor gim dan mulai menerjemahkan**. Di “Pengelolaan proyek,” pilih folder gim, seret paket `.zip`, atau gunakan cadangan gim asli, lalu pilih bahasa target. Ren'Py SDK yang cocok diunduh sesuai kebutuhan saat proyek dibuat. Anda juga dapat mengunduhnya secara manual terlebih dahulu di “Konfigurasi jalur.”
 

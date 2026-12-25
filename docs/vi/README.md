@@ -10,12 +10,12 @@
 
 <br>
 
-[![Phiên bản mới nhất](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Tổng lượt tải xuống](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Nền tảng hỗ trợ](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Phiên bản mới nhất](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Phi%C3%AAn%20b%E1%BA%A3n%20m%E1%BB%9Bi%20nh%E1%BA%A5t)](https://github.com/yschdxm/renpy-translator/releases)
+[![Tổng lượt tải xuống](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=T%E1%BB%95ng%20l%C6%B0%E1%BB%A3t%20t%E1%BA%A3i%20xu%E1%BB%91ng)](https://github.com/yschdxm/renpy-translator/releases)
+[![Nền tảng hỗ trợ](https://img.shields.io/badge/N%E1%BB%81n%20t%E1%BA%A3ng%20h%E1%BB%97%20tr%E1%BB%A3-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Engine Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%E1%BB%A6ng%20h%E1%BB%99%20ph%C3%A1t%20tri%E1%BB%83n-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -87,7 +87,7 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 <br>
 
 - **Quản lý dự án**
-  - Tạo dự án bằng một cú nhấp từ thư mục trò chơi hoặc gói zip, tự giải nén `.rpa` và dịch ngược `.rpyc` (chỉ trò chơi có mỗi rpyc cần `unrpyc`)
+  - Tạo dự án bằng một cú nhấp từ thư mục trò chơi hoặc gói zip, tự giải nén `.rpa` và dịch ngược `.rpyc` (chỉ trò chơi rpyc-only cần `unrpyc`)
   - Tự nhận diện hai dòng engine Ren'Py 8.x / 7.x và khớp chính xác SDK. Tự tải khi thiếu. Nếu không có đúng phiên bản, dùng SDK cùng phiên bản chính và ghi rõ trong nhật ký.
   - Tự phát hiện bản dịch sang ngôn ngữ đích đi kèm trò chơi và mở hộp thoại chọn cách xử lý để tránh nhập trùng với mẫu SDK
   - Xuất và nhập toàn bộ gói dự án. Tái sử dụng bản dịch giữa các dự án cùng ngôn ngữ đích bằng cách khớp văn bản gốc và so sánh từng trường hợp xung đột.
@@ -104,7 +104,7 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 - **Xuất trò chơi**
   - Điền bản dịch hội thoại và chuỗi giao diện bằng một cú nhấp, ghi khối ghi đè tên nhân vật `translate python`, chèn phông chữ bản dịch (gồm `font_replacement_map`) và thêm lối mở bộ chọn ngôn ngữ
   - Tự xử lý các vướng mắc định dạng `%` của Ren'Py (thoát dấu `%` trần, giữ nguyên `strftime`/`%(name)s`)
-  - Tự xóa các tệp `.rpy` tạo khi dịch ngược để gói thành phẩm chạy bytecode gốc của trò chơi. Với dự án cũ không có bản sao lưu, công cụ sẽ nhắc rõ cần dùng SDK biên dịch lại bytecode.
+  - Tự xóa các tệp `.rpy` tạo khi dịch ngược để gói thành phẩm chạy bytecode gốc của trò chơi. Với dự án cũ không có bản sao lưu bytecode gốc, gói xuất chứa bytecode do SDK biên dịch lại. Trang xuất và nhật ký tác vụ sẽ báo trường hợp này.
 - **Cấu hình mô hình AI**
   - Hỗ trợ API tương thích OpenAI và các giao thức như Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go, v.v.). Chuyển cấu hình bất cứ lúc nào, áp dụng ngay mà không gián đoạn tác vụ đang chạy. Có chức năng «Kiểm tra kết nối».
   - Ba trạng thái cho chế độ suy luận (theo mặc định / bật / tắt), tương thích các tham số thinking cùng định dạng của DeepSeek V4, GLM, Doubao, v.v. Bỏ trống nhiệt độ để không gửi tham số này.
@@ -113,7 +113,7 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 - **Hệ thống tác vụ và chẩn đoán**
   - Tác vụ dài chạy và lưu trạng thái ở nền cùng nhật ký SSE thời gian thực. Có ngăn Trung tâm tác vụ, thanh trạng thái và huy hiệu đang chạy. Khi làm mới hoặc khởi động lại, ứng dụng tự kết nối lại và phát lại sự kiện.
   - Tác vụ tương tác có thể tạm dừng chờ xác nhận thủ công, chẳng hạn khi phát hiện bản dịch có sẵn hoặc cần rà soát văn bản nhúng. Hộp thoại tự mở lại khi làm mới trang.
-  - Các tác vụ cùng loại loại trừ nhau để tránh trùng. Có thể dừng dịch sau lô hiện tại hoặc hủy ngay. Thử lại chỉ bổ sung các mục chưa xong trong phạm vi xác định được của tác vụ gốc.
+  - Các tác vụ cùng loại loại trừ nhau để tránh trùng. Có thể chọn **Dừng sau khi hoàn tất lô hiện tại** để chờ và lưu kết quả của các yêu cầu đã gửi, hoặc **Dừng ngay** để ngắt yêu cầu. Nhà cung cấp vẫn có thể tính phí cho yêu cầu đã gửi. Khi thử lại, ứng dụng chỉ xử lý các mục chưa hoàn tất trong phạm vi xác định được của tác vụ gốc.
   - Trang thống kê sử dụng hiển thị xu hướng theo mô hình, loại Token và dự án, hỗ trợ định giá theo khung giờ và tính lại chi phí lịch sử. Có thể xem chi tiết trong nhật ký yêu cầu. Nhật ký ứng dụng lọc được theo từ khóa, mức độ và mô-đun, mặc định giữ 30 ngày.
 
 </details>
@@ -151,7 +151,7 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 
 ### 2. Bắt đầu trong ba bước
 
-1. **Khởi động ứng dụng**. Sau khi chạy, ứng dụng thường trực trong khay hệ thống. Nhấp phải biểu tượng khay để chọn `打开界面` (Mở cửa sổ desktop), `用浏览器打开` (Mở bằng trình duyệt) hoặc `退出服务` (Thoát dịch vụ) bất cứ lúc nào. Địa chỉ WebUI mặc định là `http://localhost:7861`.
+1. **Khởi động ứng dụng**. Sau khi chạy, ứng dụng thường trực trong khay hệ thống. Nhấp phải biểu tượng khay để chọn **Mở giao diện**, **Mở trong trình duyệt** hoặc **Dừng dịch vụ** bất cứ lúc nào. Địa chỉ WebUI mặc định là `http://localhost:7861`.
 2. **Cấu hình mô hình AI**. Vào «Cấu hình mô hình» để thêm nhà cung cấp hoặc API tương thích OpenAI tùy chỉnh (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, v.v.). Kiểm tra cửa sổ ngữ cảnh và độ dài đầu ra tối đa, nhấp «Kiểm tra kết nối», rồi lưu và kích hoạt.
 3. **Nhập trò chơi và bắt đầu dịch**. Trong «Quản lý dự án», chọn thư mục trò chơi, kéo thả gói `.zip` hoặc dùng bản sao lưu trò chơi gốc, rồi chọn ngôn ngữ đích. Khi tạo dự án, công cụ tải Ren'Py SDK phù hợp nếu cần. Bạn cũng có thể tải thủ công trước trong «Cấu hình đường dẫn».
 
@@ -164,7 +164,7 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 - **Bản portable**. Nếu chưa đặt đường dẫn tùy chỉnh và thư mục có quyền ghi, dữ liệu mặc định nằm cùng thư mục với tệp thực thi. Trước khi nâng cấp, hãy kiểm tra đường dẫn thực tế, thoát dịch vụ và lưu riêng một bản sao lưu đầy đủ.
 - **Bản cài đặt**. Trình cài đặt Windows mặc định dùng `%LOCALAPPDATA%\renpy-translator`. Có thể đổi trong trình cài đặt hoặc trong «Cấu hình đường dẫn → Thư mục dữ liệu». Trước khi di chuyển bằng ứng dụng, lưu bản sao lưu bên ngoài thư mục cũ, thư mục mới và thư mục cài đặt. Chạy lại bộ cài sẽ tự nhận diện phiên bản hiện có và hỗ trợ **cập nhật tại chỗ theo đường dẫn cũ** (dùng lại thư mục dữ liệu) hoặc cài mới. Bạn có thể chọn ngôn ngữ cài đặt. Lần đầu, mặc định là ngôn ngữ hiển thị của Windows hoặc tiếng Anh nếu không hỗ trợ ngôn ngữ đó. Khi cập nhật, trình cài đặt đề xuất lựa chọn trước đó. Trình gỡ cài đặt dùng ngôn ngữ cài đặt. Trên Windows, quá trình gỡ cài đặt mặc định giữ lại dữ liệu. Ở chế độ tương tác, bạn có thể xác nhận xóa dữ liệu ứng dụng trong thư mục hiển thị, bao gồm các dự án và bản sao lưu cục bộ. Chế độ gỡ cài đặt im lặng luôn giữ lại dữ liệu.
 
-#### Thành phần dịch ngược (chỉ cần cho trò chơi có mỗi rpyc và thiếu mã nguồn)
+#### Thành phần dịch ngược (chỉ cần cho trò chơi chỉ có rpyc, thiếu mã nguồn — rpyc-only)
 - Bộ cài Windows và ZIP portable đều đi kèm `unrpyc` và `python-embed`. Chúng chỉ được gọi khi phát hiện `.rpyc` không có mã nguồn tương ứng.
 - Trong môi trường phát triển hoặc bản Windows portable cũ thiếu thành phần, tải mã nguồn [unrpyc v2.0.4](https://github.com/CensoredUsername/unrpyc/releases/tag/v2.0.4), giải nén và đổi tên thành `tools/unrpyc/`. Môi trường chạy đã đóng gói còn cần giải nén [python-3.12-embed-amd64.zip](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) vào `tools/python-embed/`. Nếu chưa cấu hình mà gặp trò chơi chỉ có rpyc, công cụ sẽ hướng dẫn cài đặt rõ ràng trong lúc tạo dự án.
 
@@ -176,7 +176,7 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 
 Trước khi đóng góp, hãy đọc [Hướng dẫn bắt đầu phát triển](../../CONTRIBUTING.md). Tài liệu trình bày cách khởi chạy cách ly, vai trò các thư mục, [frontend và UI](../../contributing/ui.md), [ma trận kiểm thử](../../contributing/testing.md) và [quy trình commit và phát hành](../../contributing/delivery.md).
 
-**Ngăn xếp kỹ thuật**. Backend `FastAPI + SSE + SQLite (Python 3.12)`, frontend `Vue 3 + TypeScript + Naive UI + Pinia`, ba giao diện dựa trên `pywebview + pystray` (khay hệ thống / cửa sổ desktop / WebUI trên trình duyệt).
+**Công nghệ sử dụng.** Backend `FastAPI + SSE + SQLite (Python 3.12)`, frontend `Vue 3 + TypeScript + Naive UI + Pinia`, ba giao diện dựa trên `pywebview + pystray` (khay hệ thống / cửa sổ desktop / WebUI trên trình duyệt).
 
 <details>
 <summary><b>🛠️ Chạy từ mã nguồn và kiểm thử</b></summary>
@@ -237,7 +237,7 @@ renpy-translator-<ver>-linux-arm64.tar.gz         Linux portable (ARM64)
 
 **Dựng bản cài cục bộ (Windows)**
 
-Chuẩn bị `staging/tools/unrpyc` và `staging/tools/python-embed` trong không gian dựng sạch. Không đóng gói trong thư mục portable đã chứa dự án người dùng, cấu hình hoặc nhật ký. Tạo bộ cài trước rồi thêm các thành phần phân tích vào ZIP portable. Xem [quy trình dựng](../../.github/workflows/build.yml) để biết cách chuẩn bị toàn bộ thành phần phụ thuộc và các bước đa nền tảng.
+Chuẩn bị `staging/tools/unrpyc` và `staging/tools/python-embed` trong không gian dựng sạch. Không đóng gói trong thư mục portable đã chứa dự án người dùng, cấu hình hoặc nhật ký. Tạo bộ cài trước rồi thêm các thành phần dịch ngược vào ZIP portable. Xem [quy trình dựng](../../.github/workflows/build.yml) để biết cách chuẩn bị toàn bộ thành phần phụ thuộc và các bước đa nền tảng.
 
 ```powershell
 npm --prefix web run build
@@ -262,7 +262,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 - **Tách frontend và backend**. FastAPI REST + SSE (máy chủ dùng cơ sở dữ liệu làm nguồn dữ liệu duy nhất cho sự kiện, truy vấn định kỳ rồi đẩy phần tăng thêm). Trình duyệt giữ trạng thái giao diện. Làm mới hoặc đóng trang không làm mất tác vụ.
 - **Thường trực trong khay**. Dịch vụ, cửa sổ desktop và trình duyệt là các tiến trình độc lập. Tác vụ nền vẫn chạy khi đóng mọi giao diện.
 - **Lưu trạng thái tác vụ**. Tác vụ và luồng sự kiện được ghi vào `data/app.db`. Khi làm mới và kết nối lại, sự kiện tự phát lại. Tác vụ cùng loại loại trừ nhau. Trạng thái hủy được chuẩn hóa (`cancelled` không bị đánh dấu nhầm thành `failed`).
-- **Cách ly SQLite**. Mỗi dự án có `project.db` riêng. Chế độ WAL và khóa tái nhập cấp phiên bản đối tượng tuần tự hóa việc đọc ghi đồng thời. Bản dịch được ghi vào cơ sở dữ liệu theo từng mục.
+- **Cách ly SQLite**. Mỗi dự án có `project.db` riêng. Chế độ WAL và khóa tái nhập của từng đối tượng cơ sở dữ liệu tuần tự hóa việc đọc ghi đồng thời. Bản dịch được ghi vào cơ sở dữ liệu theo từng mục.
 - **Chẩn đoán lỗi**. Giao diện báo lỗi và nhật ký ứng dụng ghi ngữ cảnh đã loại thông tin nhạy cảm. Có thể xuất gói chẩn đoán khi cần.
 - **Xác định thư mục gốc dữ liệu**. Thứ tự ưu tiên của `rt_home` là `RT_HOME` → con trỏ nền tảng → con trỏ cạnh chương trình → thư mục portable ghi được hoặc thư mục dữ liệu nền tảng.
 
@@ -313,7 +313,7 @@ renpy-translator/
 | `ui_texts` | Bản dịch chuỗi UI |
 | `characters` | Thông tin nhân vật (tên + hồ sơ + số lời thoại, khóa chính `id`) |
 | `glossary` | Bảng thuật ngữ |
-| `embedded_candidates` | Văn bản nhúng ứng viên (lưu kết quả đánh giá của AI) |
+| `embedded_candidates` | Ứng viên văn bản nhúng và kết quả rà soát bằng AI |
 | `story_nodes` / `story_edges` | Nút cảnh và cạnh bước nhảy của sơ đồ cốt truyện (thử nghiệm) |
 | `story_scenes` / `story_scene_edges` | Thẻ cảnh, ảnh thu nhỏ ứng viên và cảnh tương ứng (thử nghiệm) |
 | `char_relations` / `char_avatars` | Quan hệ nhân vật và ảnh đại diện từ sprite (thử nghiệm) |

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
+import { tr, uiLocale } from '../i18n'
 /** 统一错误块：每条错误至少给三个出口——复制 / 打开对应页面 / 重新发起
  *  （可重发 kind 由 jobMeta 白名单决定，未知 kind 不瞎猜） */
 import { computed, ref } from 'vue'
@@ -22,10 +22,15 @@ const message = useMessage()
 const errParts = computed(() => {
   const raw = props.job.error || ''
   const idx = raw.indexOf('Traceback (most recent call last):')
-  if (idx < 0) return { msg: raw, detail: '' }
-  const msg = raw.slice(0, idx).trimEnd()
-  return { msg: msg || tr('任务失败'), detail: raw.slice(idx) }
+  const summary = idx < 0 ? raw : raw.slice(0, idx).trimEnd()
+  const prefix = '任务收尾失败:'
+  const msg = summary.startsWith(prefix)
+    ? tr(prefix) + summary.slice(prefix.length)
+    : tr(summary || '任务失败')
+  return { msg, detail: idx < 0 ? '' : raw.slice(idx) }
 })
+const title = computed(() => props.job.status !== 'interrupted' ? tr('任务失败')
+  : uiLocale.value === 'zh-Hans' ? '任务失败（服务重启中断）' : tr('服务重启导致任务中断'))
 const showDetail = ref(false)
 
 const meta = () => jobKindMeta(props.job.kind || '')
@@ -58,7 +63,7 @@ function gotoPage() {
 </script>
 
 <template>
-  <n-alert type="error" :title="`${tr('任务失败')}${job.status === 'interrupted' ? '（服务重启中断）' : ''}`">
+  <n-alert type="error" :title="title">
     <pre style="white-space: pre-wrap; font-size: 12px; max-height: 200px; overflow: auto; margin: 0">{{ errParts.msg }}</pre>
     <div v-if="errParts.detail" style="margin-top: 6px">
       <n-button size="tiny" quaternary @click="showDetail = !showDetail">

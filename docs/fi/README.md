@@ -10,12 +10,12 @@
 
 <br>
 
-[![Uusin versio](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Latauksia yhteensä](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Tuetut alustat](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Uusin versio](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Uusin%20versio)](https://github.com/yschdxm/renpy-translator/releases)
+[![Latauksia yhteensä](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Latauksia%20yhteens%C3%A4)](https://github.com/yschdxm/renpy-translator/releases)
+[![Tuetut alustat](https://img.shields.io/badge/Tuetut%20alustat-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py-pelimoottori](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Tue%20kehityst%C3%A4-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -151,7 +151,7 @@ Lataa käyttöjärjestelmäsi asennuspaketti tai siirrettävä versio [**Release
 
 ### 2. Aloita kolmella vaiheella
 
-1. **Käynnistä ohjelma**. Ohjelma jää ilmaisinalueelle. Avaa hiiren oikealla painikkeella valikko, josta voit valita `打开界面` (avaa työpöytäikkuna), `用浏览器打开` (avaa selaimessa) tai `退出服务` (lopeta palvelu). WebUI:n oletusosoite on `http://localhost:7861`.
+1. **Käynnistä ohjelma**. Ohjelma jää ilmaisinalueelle. Avaa hiiren oikealla painikkeella valikko, josta voit valita `Avaa käyttöliittymä`, `Avaa selaimessa` tai `Sulje palvelu`. WebUI:n oletusosoite on `http://localhost:7861`.
 2. **Määritä tekoälymalli**. Lisää mallin asetuksissa palveluntarjoaja tai mukautettu OpenAI-yhteensopiva rajapinta, kuten DeepSeek, Claude, GPT, OpenRouter tai OpenCode Go. Varmista konteksti-ikkuna ja tulosteen enimmäispituus, testaa yhteys, tallenna asetukset ja ota ne käyttöön.
 3. **Tuo peli ja aloita kääntäminen**. Valitse projektien hallinnassa pelikansio, vedä ohjelmaan `.zip`-arkisto tai käytä alkuperäisen pelin varmuuskopiota. Valitse kohdekieli. Sopiva Ren'Py SDK ladataan projektia luotaessa tarvittaessa. Voit myös ladata sen käsin etukäteen polkuasetuksissa.
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
+import { tr, uiLocale } from '../i18n'
 /** 标记违规逐条修订对话框：导出预检扫出的破坏插值/标签的译文，
  *  行内直接修改（点「保存」或按 Enter 才落库），或单条/全部 AI 重译；
  *  每次落库后单条复核，通过即从清单移除。 */
@@ -34,7 +34,15 @@ const loading = ref(false)
 const savingIds = ref<Set<number>>(new Set())
 const translatingIds = ref<Set<number>>(new Set())
 const bulkRunning = ref(false)
-const bulkProgress = ref('')
+const progress = ref<{ current: number; total: number; fixed: number; state: 'running' | 'stopped' | 'done' }>()
+const bulkProgress = computed(() => {
+  if (!progress.value) return ''
+  const { current, total, fixed, state } = progress.value
+  if (state === 'stopped') return `${tr('已停止（修复 ')}${fixed}${tr(' 条）')}`
+  if (state === 'done') return `${tr('完成：修复 ')}${fixed}/${total}${tr(' 条，剩余请手动修订')}`
+  const close = ['zh-Hans', 'zh-Hant', 'ja'].includes(uiLocale.value) ? '）' : ')'
+  return `${tr('AI 重译中（')}${current}/${total}${tr('，已修复')} ${fixed}${close}`
+})
 let bulkCancel = false
 
 // ---- 分页（违规可能数百条，全渲染会卡） ----
@@ -126,12 +134,10 @@ async function translateAll() {
   try {
     for (let i = 0; i < snapshot.length; i++) {
       if (bulkCancel) break
-      bulkProgress.value = `AI 重译中（${i + 1}/${snapshot.length}，已修复 ${fixed}）`
+      progress.value = { current: i + 1, total: snapshot.length, fixed, state: 'running' }
       if (await translateOne(snapshot[i])) fixed++
     }
-    bulkProgress.value = bulkCancel
-      ? `${tr('已停止（修复 ')}${fixed}${tr(' 条）')}`
-      : `${tr('完成：修复 ')}${fixed}/${snapshot.length}${tr(' 条，剩余请手动修订')}`
+    progress.value = { current: snapshot.length, total: snapshot.length, fixed, state: bulkCancel ? 'stopped' : 'done' }
   } finally {
     bulkRunning.value = false
   }

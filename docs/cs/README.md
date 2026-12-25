@@ -10,12 +10,12 @@
 
 <br>
 
-[![Nejnovější verze](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Celkový počet stažení](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Podporované platformy](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Nejnovější verze](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Nejnov%C4%9Bj%C5%A1%C3%AD%20verze)](https://github.com/yschdxm/renpy-translator/releases)
+[![Celkový počet stažení](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Celkov%C3%BD%20po%C4%8Det%20sta%C5%BEen%C3%AD)](https://github.com/yschdxm/renpy-translator/releases)
+[![Podporované platformy](https://img.shields.io/badge/Podporovan%C3%A9%20platformy-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Herní engine Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Licence MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
+[![Afdian](https://img.shields.io/badge/Afdian-Podpo%C5%99te%20v%C3%BDvoj-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -47,7 +47,7 @@ Při tradiční lokalizaci vizuálního románu v Ren'Py často 80 % úsilí poh
 
 | Úskalí tradiční lokalizace her Ren'Py | Jak je řeší nástroj pro překlad her Ren'Py |
 | :--- | :--- |
-| **Potíže s rozbalováním a prostředím**<br>Archivy `.rpa`, soubory `.rpyc` bez zdrojového kódu a neodpovídající verze SDK Ren'Py 7.x / 8.x | **Vytvoření projektu jedním kliknutím z vybrané složky nebo přetaženého ZIP**. Program rozpozná verzi enginu, přednostně stáhne odpovídající SDK a automaticky rozbalí a dekompiluje soubory. Můžete se hned pustit do práce. |
+| **Potíže s rozbalováním a prostředím**<br>Archivy `.rpa`, soubory `.rpyc` bez zdrojového kódu a potíže s výběrem verze Ren'Py SDK 7.x / 8.x | **Vytvoření projektu jedním kliknutím z vybrané složky nebo přetaženého ZIP**. Program rozpozná verzi enginu, přednostně stáhne odpovídající SDK a automaticky rozbalí a dekompiluje soubory. Můžete se hned pustit do práce. |
 | **Strojový překlad narušuje prožitek z příběhu**<br>Jména jsou přeložena nahodile, vlastní názvy se mění a všechny postavy mluví stejně | **Pečlivý překlad pomocí AI se znalostí kontextu**. Jediné volání přeloží jména a vytvoří profily povahy a řečových návyků postav. Glosář se automaticky doplňuje a do každé dávky se vkládají jen odpovídající položky, což šetří tokeny. |
 | **Chybějící překlady a pády enginu po exportu**<br>Tlačítka bez `_()` ve zdrojovém kódu zůstávají nepřeložená, neescapované `%` způsobuje chyby a napevno nastavená latinková písma zobrazují čtverečky | **Vyhledávání vloženého textu a export s automatickou opravou kompilace**. Program lokálně projde kód, volitelně ověří nálezy pomocí AI, automaticky escapuje neescapované `%` a nahradí písma pro překlad. Při exportu ověří kompilaci pomocí SDK a pokusí se opravit chyby. |
 | **Aktualizace hry znehodnotí dosavadní práci na lokalizaci**<br>Po vydání nové verze je obtížné přiřadit desetitisíce starších překladů | **Aktualizace verze na místě jedním kliknutím**. Hotové překlady se přenesou při přesné shodě originálu. Mírně změněné věty se předvyplní podle podobnosti a zařadí do tabulky ke kontrole. Při selhání nebo zrušení se automaticky obnoví stará verze. |
@@ -96,7 +96,7 @@ Kromě hlavního procesu překladu a exportu jsou pro rozsáhlé vizuální rom�
   - Jediné volání AI překládá jména a analyzuje povahu, styl řeči a doporučení k překladu. Příliš dlouhé repliky se rozdělí automaticky a velikost dávky se vypočítá podle kontextového okna modelu
 - **Pečlivý překlad a korektury textů a dialogů**
   - Vyhledávání, filtrování podle stavu (vše / nepřeložené / přeložené / neúspěšné), stránkování, řazení a filtrování podle postav
-  - Víceřádkový editor, náhled filtrovaného rozsahu před hromadným nahrazením a vymazání překladu jediným kliknutím pro více vybraných položek nebo přímo v řádku
+  - Víceřádkový editor, náhled filtrovaného rozsahu před hromadným nahrazením a vymazání překladů vybraných položek nebo jedné položky přímo v řádku. Položky se vrátí do stavu „Nepřeloženo“
   - Překlad jedné položky, zaškrtnutých položek, aktuální stránky, všech nepřeložených, aktuálního filtru nebo vybrané postavy. Rozsah se před spuštěním potvrzuje a úlohu lze kdykoli zastavit
   - Přepínání jedním kliknutím mezi třemi režimy (plný podrobný / odlehčený s termíny, jmény a doporučeními / čistě dávkový) a pět samostatných nastavení kontextu
   - Stylistickou příručku lze napsat ručně nebo ji vygenerovat pomocí AI ze vzorku dialogů. Glosář nabízí vizuální přidávání, mazání a úpravy položek i filtrování podle zdroje
@@ -104,17 +104,17 @@ Kromě hlavního procesu překladu a exportu jsou pro rozsáhlé vizuální rom�
 - **Export hry**
   - Vyplnění překladů dialogů a textů jedním kliknutím, zápis bloků `translate python` pro přepsání jmen postav, přidání překladových písem včetně `font_replacement_map` a ovládání pro výběr jazyka
   - Automatické ošetření potíží s formátováním `%` v Ren'Py (escapování neescapovaných `%` a zachování `strftime` a `%(name)s`)
-  - Automatické odstranění dekompilací vytvořených souborů `.rpy`, aby balíček spouštěl původní bajtkód hry. Pokud starý projekt nemá zálohu, program výslovně upozorní na opětovnou kompilaci bajtkódu pomocí SDK
+  - Automatické odstranění dekompilací vytvořených souborů `.rpy`, aby balíček spouštěl původní bajtkód hry. Pokud starý projekt nemá zálohu původního bajtkódu, exportovaný balíček obsahuje bajtkód znovu zkompilovaný pomocí SDK. Aplikace na to při exportu upozorní
 - **Nastavení modelů AI**
   - Podpora rozhraní kompatibilních s OpenAI a protokolů jako Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go a další). Přepnutí konfigurace se projeví okamžitě bez přerušení běžící úlohy. Připojení lze otestovat
   - Tři stavy režimu uvažování (výchozí / zapnuto / vypnuto) s podporou stejně strukturovaného parametru thinking v DeepSeek V4, GLM, Doubao a dalších. Prázdná hodnota teploty se neposílá
   - OpenCode Go (`opencode.ai`) automaticky dostává stabilní hlavičku relace `x-opencode-session`
   - Kontrola aktualizací v aplikaci (GitHub Release) ručně nebo automaticky bez oznámení při spuštění
 - **Systém úloh a diagnostika**
-  - Dlouhé úlohy na pozadí s ukládáním stavu a živým protokolem SSE, vysouvací panel centra úloh, stavový řádek a odznak běhu. Po obnovení stránky nebo restartu se připojení automaticky obnoví a události se přehrají
+  - Dlouhé úlohy na pozadí s ukládáním stavu a živým protokolem SSE, vysouvací panel centra úloh, stavový řádek a odznak běhu. Po obnovení stránky se sledování automaticky znovu připojí a uložené události se přehrají. Po restartu služby se nedokončené úlohy označí jako přerušené
   - Interaktivní úlohy mohou čekat na potvrzení při zjištění existujícího překladu nebo při kontrole vloženého textu. Po obnovení stránky se dialog automaticky znovu otevře
-  - Úlohy stejného typu se vzájemně vylučují, aby se neduplikovaly. Překlad lze zastavit po aktuální dávce nebo ihned. Opakovaný pokus se týká jen nedokončených položek v potvrzeném rozsahu původní úlohy
-  - Statistiky využití ukazují trendy podle modelu, typu tokenů a projektu. Podporují ceny podle časových pásem a přepočet dřívějších nákladů. Podrobnosti jsou v protokolu požadavků. Protokol aplikace lze filtrovat podle klíčového slova, úrovně a modulu a ve výchozím nastavení se uchovává 30 dní
+  - Úlohy stejného typu se vzájemně vylučují, aby se neduplikovaly. Překlad lze zastavit po dokončení aktuální dávky nebo okamžitě přerušit. Již odeslané požadavky mohou být nadále účtovány. Opakování se týká jen nedokončených položek v ověřeném rozsahu původní úlohy
+  - Statistiky využití ukazují trendy podle modelu, typu tokenů a projektu. Podporují ceny podle denní doby a přepočet dřívějších nákladů. Podrobnosti jsou v protokolu požadavků. Protokol aplikace lze filtrovat podle klíčového slova, úrovně a modulu a ve výchozím nastavení se uchovává 30 dní
 
 </details>
 
@@ -151,18 +151,18 @@ Na [**stránce Releases**](https://github.com/yschdxm/renpy-translator/releases)
 
 ### 2. Začínáme ve třech krocích
 
-1. **Spusťte aplikaci**. Zůstává v oznamovací oblasti. Kliknutím pravým tlačítkem otevřete nabídku `打开界面` (otevřít okno), `用浏览器打开` (otevřít v prohlížeči) nebo `退出服务` (ukončit službu). Výchozí adresa WebUI je `http://localhost:7861`.
+1. **Spusťte aplikaci**. Zůstává v oznamovací oblasti. Kliknutím pravým tlačítkem otevřete nabídku `Otevřít rozhraní`, `Otevřít v prohlížeči` nebo `Ukončit službu`. Výchozí adresa WebUI je `http://localhost:7861`.
 2. **Nastavte model AI**. V nastavení modelu přidejte poskytovatele nebo vlastní rozhraní kompatibilní s OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go a další). Zkontrolujte kontextové okno a maximální délku výstupu, otestujte připojení a konfiguraci uložte a aktivujte.
-3. **Importujte hru a začněte překládat**. Ve správě projektů vyberte složku hry, přetáhněte archiv `.zip` nebo použijte zálohu původní hry a vyberte cílový jazyk. Při vytváření projektu se podle potřeby stáhne příslušný Ren'Py SDK. Můžete ho stáhnout také předem v nastavení cest.
+3. **Importujte hru a začněte překládat**. Ve správě projektů vyberte složku hry, přetáhněte archiv `.zip` nebo použijte zálohu původní hry a vyberte cílový jazyk. Při vytváření projektu se podle potřeby stáhne příslušný Ren'Py SDK. Můžete ho stáhnout také předem v části „Nastavení cest“.
 
 <details>
 <summary><b>📁 Přesun složky s daty a závislosti pro dekompilaci her obsahujících pouze rpyc</b></summary>
 
 <br>
 
-#### Složka s daty
+#### Datová složka
 - **Přenosná verze**. Pokud není nastavena vlastní cesta a do složky lze zapisovat, data se standardně ukládají vedle spustitelného souboru. Před aktualizací ověřte skutečnou cestu, ukončete službu a uložte samostatnou úplnou zálohu.
-- **Instalovaná verze**. Průvodce instalací ve Windows standardně používá `%LOCALAPPDATA%\renpy-translator`. Cestu lze upravit v průvodci nebo v nastavení cest a složky s daty v aplikaci. Před přesunem z aplikace uložte zálohu mimo starou, novou i instalační složku. Při opětovném spuštění instalátor rozpozná stávající verzi a nabídne **aktualizaci na původním místě** se zachováním složky s daty nebo čistou instalaci. Jazyk instalace lze zvolit ručně. Poprvé se předvolí jazyk zobrazení Windows, případně angličtina. Aktualizace nabídne poslední volbu a odinstalace použije jazyk instalace. Ve Windows se při odinstalaci data ve výchozím nastavení zachovají. V interaktivním režimu můžete potvrdit smazání dat aplikace ze zobrazené složky včetně projektů a místních záloh. Při tiché odinstalaci se data zachovají vždy.
+- **Instalovaná verze**. Průvodce instalací ve Windows standardně používá `%LOCALAPPDATA%\renpy-translator`. Cestu lze upravit v průvodci nebo v části „Nastavení cest → Datová složka“ v aplikaci. Před přesunem z aplikace uložte zálohu mimo starou, novou i instalační složku. Při opětovném spuštění instalátor rozpozná stávající verzi a nabídne **aktualizaci na původním místě** se zachováním složky s daty nebo čistou instalaci. Jazyk instalace lze zvolit ručně. Poprvé se předvolí jazyk zobrazení Windows, případně angličtina. Aktualizace nabídne poslední volbu a odinstalace použije jazyk instalace. Ve Windows se při odinstalaci data ve výchozím nastavení zachovají. V interaktivním režimu můžete potvrdit smazání dat aplikace ze zobrazené složky včetně projektů a místních záloh. Při tiché odinstalaci se data zachovají vždy.
 
 #### Závislosti pro dekompilaci (jen pro hry s rpyc bez zdrojů)
 - Instalátor pro Windows i přenosný ZIP obsahují `unrpyc` a `python-embed`. Spouštějí se, pouze pokud program zjistí `.rpyc` bez odpovídajících zdrojů.
@@ -223,10 +223,10 @@ PyInstaller nepodporuje kompilaci pro jinou platformu. GitHub Actions (`.github/
 renpy-translator-setup-<ver>-windows.exe          Instalátor pro Windows (Inno Setup)
 renpy-translator-<ver>-windows-portable.zip       Windows bez instalace
 renpy-translator-<ver>-macos.dmg                  macOS (balíček .app, architektura závisí na vydání)
-renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu（x86_64）
-renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu（ARM64）
-renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE（x86_64）
-renpy-translator-<ver>-linux-arm64.rpm            Fedora / RHEL / openSUSE（ARM64）
+renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu (x86_64)
+renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu (ARM64)
+renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE (x86_64)
+renpy-translator-<ver>-linux-arm64.rpm            Fedora / RHEL / openSUSE (ARM64)
 renpy-translator-<ver>-linux-x86_64.AppImage      Univerzální Linux bez instalace (x86_64)
 renpy-translator-<ver>-linux-aarch64.AppImage     Univerzální Linux bez instalace (ARM64)
 renpy-translator-<ver>-linux-amd64.tar.gz         Přenosný Linux (x86_64)
@@ -237,7 +237,7 @@ renpy-translator-<ver>-linux-arm64.tar.gz         Přenosný Linux (ARM64)
 
 **Místní sestavení (Windows)**
 
-V čistém pracovním prostoru připravte `staging/tools/unrpyc` a `staging/tools/python-embed`. Balíček nevytvářejte v přenosné složce s uživatelskými projekty, konfigurací nebo protokoly. Nejprve vytvořte instalátor a pak do přenosného ZIP přidejte komponenty analýzy. Úplnou přípravu závislostí a kroky pro všechny platformy popisuje [postup sestavení](../../.github/workflows/build.yml).
+V čistém pracovním prostoru připravte `staging/tools/unrpyc` a `staging/tools/python-embed`. Balíček nevytvářejte v přenosné složce s uživatelskými projekty, konfigurací nebo protokoly. Nejprve vytvořte instalátor a pak do přenosného ZIP přidejte součásti pro dekompilaci. Úplnou přípravu závislostí a kroky pro všechny platformy popisuje [postup sestavení](../../.github/workflows/build.yml).
 
 ```powershell
 npm --prefix web run build

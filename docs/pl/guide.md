@@ -1,243 +1,525 @@
 # Narzędzie do tłumaczenia gier Ren'Py · Podręcznik użytkownika
 
-[README](README.md) · [Pobierz](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
+[README](README.md) · [Releases](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
 Za pomocą tłumacza Ren'Py zaimportuj folder gry lub archiwum ZIP do lokalnego projektu, sprawdź tłumaczenia i wyeksportuj kopię gry do testów.
 
 > Importuj tylko gry z zaufanych źródeł, które możesz przetwarzać za zgodą. Żądania do modelu mogą zawierać tekst źródłowy, tłumaczenia i kontekst oraz wiązać się z opłatami. Zacznij od próbnego tłumaczenia krótkiego fragmentu.
 
-Konfiguracja modelu → Zarządzanie projektami → Imiona i postacie → Teksty interfejsu → Dialogi → Konfiguracja czcionek → Eksport gry
+**Pierwsze użycie** Wybierz język oprogramowania w „Preferencjach”, a w „Konfiguracji modelu” przetestuj połączenie. Znak „?” obok tytułu strony otwiera odpowiadający rozdział. Zrzuty ekranu pokazują tylko położenie elementów; tekst przycisków zależy od bieżącego interfejsu.
+
+Konfiguracja modelu → Nowy projekt → Imiona i postacie → Teksty interfejsu → Dialogi → Konfiguracja czcionek → Eksport gry
+
+**Inne języki · Languages**
+
+[English](../en/guide.md) · [繁體中文](../zh-Hant/guide.md) · [日本語](../ja/guide.md) · [한국어](../ko/guide.md) · [Español](../es/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Italiano](../it/guide.md) · [Português](../pt/guide.md) · [Nederlands](../nl/guide.md)
+
+[Svenska](../sv/guide.md) · [Dansk](../da/guide.md) · [Norsk](../no/guide.md) · [Suomi](../fi/guide.md) · [Polski](../pl/guide.md) · [Čeština](../cs/guide.md) · [Română](../ro/guide.md) · [Magyar](../hu/guide.md) · [Türkçe](../tr/guide.md) · [Ελληνικά](../el/guide.md)
+
+[Русский](../ru/guide.md) · [Українська](../uk/guide.md) · [Български](../bg/guide.md) · [Српски](../sr/guide.md) · [العربية](../ar/guide.md) · [فارسی](../fa/guide.md) · [עברית](../he/guide.md) · [اردو](../ur/guide.md) · [हिन्दी](../hi/guide.md) · [বাংলা](../bn/guide.md)
+
+[मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](../vi/guide.md) · [Bahasa Indonesia](../id/guide.md) · [Bahasa Melayu](../ms/guide.md) · [Filipino](../fil/guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
 
 ## 1. Konfiguracja modelu
 
 ![Konfiguracja modelu](../screenshots/07-settings.png)
 
-Wybierz dostawcę lub skonfiguruj własny zgodny interfejs API, wpisz klucz i ID modelu, a następnie sprawdź rozmiar okna kontekstu i maksymalną długość odpowiedzi. Przetestuj połączenie, zapisz i aktywuj konfigurację.
+Wybierz dostawcę lub wprowadź własny zgodny interfejs. Wpisz klucz i ID modelu, sprawdź okno kontekstu oraz maksymalną długość wyjścia. Przetestuj połączenie, zapisz konfigurację i ją aktywuj.
 
-Aktywna konfiguracja obowiązuje we wszystkich projektach. Pobranie listy modeli odpytuje wyłącznie katalog. Limity ustaw zgodnie z ograniczeniami usługi. Tokeny rozumowania mogą wliczać się do limitu wyjściowego. Jeśli po aktualizacji pole maksymalnej długości wyjścia jest puste, uzupełnij je ponownie.
+Kliknij „Pobierz listę modeli”, aby odczytać modele dostępne na bieżącym koncie i dodać je do listy. Operacja odczytuje wyłącznie katalog modeli i nie wysyła treści do przetłumaczenia. Na platformach z dużą liczbą modeli, takich jak SiliconFlow i OpenRouter, listę można pobrać online. Po wybraniu „Własny interfejs zgodny z OpenAI” możesz ręcznie wpisać adres Base URL i ID modelu, zachowując zgodność ze specjalnymi bramkami.
 
-W ustawieniach zaawansowanych możesz zmienić temperaturę i tryb rozumowania. Jawne buforowanie jest domyślnie wyłączone i dostępne tylko w przypadku niektórych połączeń adresu usługi i modelu. Zapis lub przechowywanie danych w pamięci podręcznej mogą być płatne.
+- **Okno kontekstu** Całkowita pojemność okna udostępniona przez usługę modelu (1 K = 1 024 tokeny, 1 M = 1 048 576 tokenów). W przypadku modelu lokalnego wpisz wartość faktycznie wczytaną.
+- **Maksymalna długość wyjścia** Maksymalna liczba tokenów wyjściowych w jednym żądaniu, w tym koszt myślenia liczony przez dostawcę. Wartość ogranicza generowanie i służy do dynamicznego doboru partii.
+- Tokeny myślenia wliczają się do maksymalnej długości wyjścia. To ustawienie dotyczy wszystkich funkcji tłumaczenia i przeglądu.
 
-`1 K = 1,024 Tokens` · `1 M = 1,048,576 Tokens`
+W ustawieniach zaawansowanych można zmienić temperaturę i tryb rozumowania. Jawne buforowanie jest domyślnie wyłączone i dostępne tylko dla zweryfikowanych połączeń adresu usługi i modelu. Zapis w pamięci podręcznej może wiązać się z opłatą.
+
+Po zmianie dostawcy lub modelu ponownie sprawdź limity i ceny. Starsze wartości okna kontekstu zapisane w K są przeliczane na tokeny. Stare wersje używały wartości 1000 na oznaczenie nieokreślonego limitu wyjścia; po uaktualnieniu pole pozostaje puste, aby można było uzupełnić faktyczną pojemność. W nowej wersji można jawnie wpisać 1000.
+
+Aktywna konfiguracja obowiązuje we wszystkich projektach. Ren'Py SDK i katalog danych opisano w rozdziale 2, dostęp klienta AI w rozdziale 16, a statystyki użycia w rozdziale 19.
 
 ## 2. Konfiguracja ścieżek
 
 ![Konfiguracja ścieżek](../screenshots/11-paths.png)
 
-Program szuka SDK zgodnego z wersją silnika. Jeśli go brakuje, próbuje go pobrać. Przy użyciu wersji zastępczej sprawdź dziennik zadania. Przed migracją poczekaj na zakończenie zadań i wybierz pusty katalog. Podczas migracji nie zamykaj programu.
+### Ren'Py SDK
 
-`tools/` · `projects/` · `config/` · `data/` · `fonts/` · `backups/` · `exports/`
+Podczas tworzenia, aktualizowania i eksportowania projektu program szuka SDK dokładnie odpowiadającego wersji silnika gry i pobiera brakującą wersję. Gdy dokładna wersja nie jest dostępna, używa najnowszego wydania z tej samej głównej gałęzi i zapisuje informację w dzienniku zadania. Każdy SDK jest instalowany w katalogu `tools/` katalogu danych.
 
-Przed aktualizacją programu wyeksportuj pakiet projektu, zatrzymaj usługę działającą w tle i skopiuj cały katalog danych. Kopię zapasową oryginalnej gry przechowuj osobno. Aby wrócić do starszej wersji, otwórz w niej kopię sprzed aktualizacji, a tłumaczenia wykonane w nowszej wersji zachowaj oddzielnie.
+### Katalog danych
 
-> Zapisz pełną kopię zapasową poza obydwoma folderami i zapewnij miejsce na kopię wszystkich danych. Aplikacja kopiuje i sprawdza pliki przed zmianą folderu, a następnie usuwa wyłącznie identyczne oryginały. Sama aktualizacja nie wymaga przenoszenia danych.
+Tutaj zapisywane są projekty, ustawienia, dzienniki, pliki wyeksportowane i inne dane. Przed migracją poczekaj na zakończenie zadań, zapisz pełną kopię w innym miejscu i wybierz pusty katalog. Nie zatrzymuj usługi podczas migracji. Zmiana zewnętrznego położenia kopii oryginalnej gry nie przenosi istniejących kopii.
+
+Przed uaktualnieniem wyeksportuj pakiet projektu, zatrzymaj usługę działającą w tle i skopiuj cały katalog danych. Oddzielnie zachowaj kopię oryginalnych plików gry. Aby cofnąć się do starszej wersji, otwórz nią kopię sprzed uaktualnienia, a tłumaczenia wykonane w nowszej wersji przechowuj osobno.
+
+> Przed zmianą katalogu zapisz pełną kopię zapasową poza starym i nowym katalogiem oraz zapewnij miejsce na drugą kopię wszystkich danych. Program najpierw kopiuje i sprawdza pliki, dopiero po udanej zmianie usuwa wyłącznie zgodne oryginały. Sama aktualizacja programu nie wymaga ręcznego przenoszenia danych.
 
 ## 3. Zarządzanie projektami
 
 ![Zarządzanie projektami](../screenshots/01-projects.png)
 
-Tworząc projekt, wybierz jeden z 41 języków docelowych. Domyślnie jest to język interfejsu, ale możesz go określić w preferencjach. Aby przetłumaczyć grę na inny język, utwórz osobny projekt z oryginalnej gry.
+Pakiet projektu przechowuje pracę nad tłumaczeniem. Kopia zapasowa oryginalnej gry służy do naprawy lub utworzenia kolejnego projektu. Wyeksportowana gra służy do próbnego uruchomienia. Te trzy elementy mają różne zastosowania i nie zastępują się nawzajem.
 
-Wybierz katalog oryginalnej gry zawierający podkatalog game, prześlij ZIP lub utwórz projekt z kopii zapasowej. Jeśli brakuje źródeł, może być potrzebny unrpyc. Jeśli wykryto tłumaczenie na język docelowy, możesz je zachować, usunąć tylko z kopii roboczej albo anulować operację.
+### Nowy projekt
 
-![Zarządzanie projektami](../screenshots/08-new-project.png)
+![Nowy projekt](../screenshots/08-new-project.png)
 
-`.rpa` → `.rpyc` / `.rpy` → Ren'Py SDK → `game/tl/` → SQLite
+Podczas tworzenia projektu wybierz jeden z 41 języków docelowych. Domyślny cel jest zgodny z językiem interfejsu i można go zmienić w preferencjach. Aby przetłumaczyć grę na inny język, utwórz kolejny projekt z oryginalnej gry.
 
-Pakiet projektu przechowuje wyniki pracy nad tłumaczeniem, kopia zapasowa oryginalnej gry służy do naprawy lub utworzenia nowego projektu, a wyeksportowana gra do próbnego uruchomienia. Nie zastępują się nawzajem.
+Wybierz katalog gry zawierający podkatalog `game/`, archiwum ZIP albo kopię zapasową oryginalnej gry. Istniejący pakiet projektu można zaimportować z biblioteki projektów. Podczas tworzenia program w razie potrzeby rozpakowuje `.rpa`, wywołuje unrpyc dla `.rpyc` bez źródeł, a następnie generuje szablony tłumaczenia przez Ren'Py SDK i importuje je do SQLite. Pakiet dla Windows zawiera składniki dekompilacji.
+
+Jeśli wykryte zostanie gotowe tłumaczenie na język docelowy, wybierz jedną z opcji:
+
+- **Zachowaj tłumaczenie i kontynuuj** zachowuje istniejące przekłady i uzupełnia tylko puste pozycje. Jeśli w katalogu znajdują się różne warstwy tłumaczenia, najpierw sprawdź poziom skryptów i strukturę katalogów.
+- **Usuń tłumaczenie** usuwa wyłącznie katalog docelowy z kopii roboczej i ponownie generuje szablony.
+- **Anuluj** rezygnuje z tworzenia projektu.
+
+Poprawienie wykrytego języka źródłowego nie zmienia języka docelowego projektu. Aktualizacja wersji, naprawa i import pakietu zachowują pierwotny cel projektu. Import między projektami działa tylko dla projektów o tym samym języku docelowym; chiński uproszczony i tradycyjny nie są importowane bezpośrednio między sobą. Jeśli starego projektu nie da się rozpoznać, najpierw zrób kopię zapasową, a potem w panelu języka projektu sprawdź język istniejących tłumaczeń. Potwierdzenie nie konwertuje istniejących przekładów.
 
 ### Kopie zapasowe gry
 
-Usunięcie projektu zachowuje kopię oryginalnej gry. Do starszego projektu możesz dodać kopię tej samej wersji. Zmiana zewnętrznego katalogu kopii nie przenosi starych kopii. Przed porządkowaniem sprawdź powiązane projekty.
+„Kopia zapasowa gry” zapisuje oryginalne pliki sprzed przetworzenia. „Eksport pakietu projektu” zapisuje projekt tłumaczeniowy; kopia oryginalnej gry nie wchodzi w skład pakietu projektu.
 
-`backups/originals/` · SHA-256
+Tworzenie projektu i aktualizację można osobno włączyć lub wyłączyć. Kopia zapasowa jest bezkompresowana ZIP i zajmuje mniej więcej tyle miejsca, co gra; dodatkowe miejsce jest potrzebne do tymczasowego rozpakowania przesłanego ZIP.
+
+Domyślne położenie to `backups/originals` w katalogu danych. Można użyć katalogu zewnętrznego. Zmiana położenia nie przenosi starych kopii zewnętrznych.
+
+Ten sam archiwum jest przechowywany tylko raz. Jeśli tworzenie lub aktualizacja zostanie przerwane, gotową kopię można znaleźć w sekcji „Niepowiązane”.
+
+- Dla starszego projektu kliknij „Dodaj kopię zapasową dla projektu”, wybierz projekt i podaj katalog lub ZIP oryginalnej gry tej samej wersji.
+- „Napraw projekt” najpierw wybiera powiązaną kopię i sprawdza SHA-256 przed użyciem. Można również użyć „Utwórz projekt z kopii”.
+- Usunięcie projektu zachowuje kopię oryginalnej gry. Domyślnie przechowywane są dwa ostatnie warianty historyczne, starsze są oznaczane jako „Do wyczyszczenia”. Przed wyczyszczeniem sprawdź wszystkie powiązane projekty, zaznacz je i potwierdź usunięcie. Usunięcie kopii gry nie usuwa tłumaczeń.
+- Jeśli walidacja kopii się nie powiedzie, podaj oryginalną grę ponownie. Gdy źródło zawiera dowiązania symboliczne lub łącza katalogów, zachowaj oryginały samodzielnie i zamknij to tworzenie kopii.
+
+### Zarządzanie projektami
+
+| Przycisk | Opis |
+|---|---|
+| Otwórz | Ustawia projekt jako bieżący; pasek górny zmienia się razem z nim |
+| Zmień nazwę | Zmienia nazwę projektu bez zmiany języka docelowego |
+| Aktualizuj wersję | Uaktualnia projekt po wydaniu nowej wersji gry (rozdział 12) |
+| Napraw projekt | Po uaktualnieniu programu odświeża stary projekt z oryginalnej gry, zachowując dane tłumaczenia |
+| Eksportuj | Eksportuje pakiet projektu do kopii zapasowej lub migracji; można go zaimportować na innym komputerze |
+| Usuń | Usuwa dane projektu, nie wpływając na oryginalną grę |
 
 ## 4. Imiona i postacie
 
 ![Imiona i postacie](../screenshots/02-names.png)
 
-Najpierw ustal tłumaczenia imion głównych postaci. Operacje zbiorcze uzupełniają tylko braki. Opcja zachowania oryginalnych imion wpływa na powiązane już teksty. Wyczyszczenie tłumaczeń imion usuwa ręcznie wpisane formy wybranych postaci, a wyczyszczenie analizy usuwa jedynie profile.
+Imiona i analizy postaci można uzupełniać stopniowo; tłumaczenie nie wymaga gotowych profili wszystkich postaci. Najpierw ustal tłumaczenia głównych postaci, aby zmniejszyć ryzyko niezgodności.
+
+- **Przetwarzanie postaci partiami** Zaznacz postacie, kliknij „Tłumacz wybrane (liczba)” i wybierz tłumaczenie z analizą, tylko tłumaczenie imion lub tylko analizę. Pole wyboru w nagłówku dotyczy bieżącej strony, a menu obok pozwala zaznaczyć wszystkie wyniki filtrowania. Postacie bez wyświetlanej nazwy nie są zaznaczane. Wybór jest zachowywany przy zmianie strony i usuwany po zmianie wyszukiwania lub filtra. „Anuluj wybór” lub Esc przywraca pełne menu. Operacje zbiorcze uzupełniają tylko braki; istniejące tłumaczenia, ustawienia zachowania oryginalnych nazw i analizy pozostają bez zmian.
+- **Wyczyść tłumaczenia** usuwa przetłumaczone nazwy wybranych postaci, również wpisane ręcznie. Przełącznik zachowania oryginalnych nazw, analizy i tłumaczenia dialogów pozostają bez zmian.
+- **Wyczyść analizy** usuwa profile analiz wybranych postaci. Tłumaczenia imion i istniejące tłumaczenia dialogów pozostają bez zmian.
+
+Przed wyczyszczeniem tłumaczeń zaznacz wszystkich członków grupy o tej samej nazwie.
+
+### Zachowanie oryginalnych nazw
+
+Zachowaj już wpisane tłumaczenia imion. Powiązane dialogi i teksty interfejsu reagują na przełącznik. W starych projektach powiązania można sprawdzić w „Weryfikacji powiązań imion”.
+
+Nowe dialogi i teksty interfejsu są powiązane z imionami, które da się jednoznacznie rozpoznać. Po zmianie tłumaczenia lub przełącznika zmieniają się również powiązane fragmenty. Jeśli ręcznie zmienisz wystąpienie imienia na przydomek, można zachować niezależną formę. Aby zobaczyć zmianę w już wyeksportowanej grze, wyeksportuj ją ponownie.
+
+Tłumaczenie równe oryginałowi → Konwersja zachowania oryginalnych nazw ze starej wersji
+
+Po filtrowaniu zaznacz tylko postacie wymagające konwersji i wyklucz ręczne wartości równe oryginałowi, które powinny pozostać. Po potwierdzeniu wartości te zostaną wyczyszczone, przełącznik zachowania oryginalnych nazw zostanie włączony, a istniejące tłumaczenia w całym projekcie zostaną powiązane.
 
 ### Weryfikacja powiązań imion
 
-Porównaj oryginał z tłumaczeniem i potwierdź powiązanie, ustaw je ręcznie lub pomiń pozycję. Decyzje dotyczące rozpatrzonych pozycji można cofnąć. Zaznaczenie w nagłówku tabeli obejmuje wszystkie strony filtrowanych wyników. Przed zatwierdzeniem sprawdź liczbę pozycji.
+Z poziomu przeglądu projektu można przejść bezpośrednio do pozycji wymagających decyzji. Jeśli kilka postaci pobiera imię z tej samej zmiennej, w „Postaciach i tytułach” można określić, którego tłumaczenia użyć w treści; postacie pozostają niezależne.
 
-Najpierw potwierdź zakres weryfikacji i sposób postępowania z istniejącymi wynikami. Weryfikacja imion może tylko generować sugestie lub automatycznie stosować wyniki spełniające warunki. Cofnięcie operacji zbiorczej zachowuje późniejsze zmiany.
+1. W **Można powiązać bezpośrednio** zaznacz po lewej jedno zdanie, a po prawej porównaj oryginał, bieżące tłumaczenie i efekt powiązania. Po potwierdzeniu lista automatycznie przechodzi do następnego zdania.
+2. W **Wymaga decyzji** sprawdź przyczynę i kontekst. Jeśli imię wskazuje na postać, kliknij **Powiąż ręcznie**, wybierz postać i wpisz imię faktycznie użyte w zdaniu. Wybór pozycji jest potrzebny tylko wtedy, gdy ten sam fragment występuje kilka razy. Zapis zastępuje wszystkie powiązania tego zdania. Dla zwykłych słów lub przydomków, których nie chcesz łączyć, kliknij **Pomiń to zdanie**.
+3. **Sugestia pominięcia** zbiera pozycje, które AI z dużą pewnością uznała za zwykłe słowa, zaimki lub opuszczenia. Po zaznaczeniu kliknij **Pomiń wybrane**. **Wykryto konflikt** pokazuje podejrzane błędy lub nieprawidłowe powiązania; sprawdź je przed decyzją.
+4. **Inne wskazówki** zawierają teksty, które nie pasują do znanych postaci. W **Przetworzone** można sprawdzić powiązane i pominięte zdania; cofnięcie powiązania lub pominięcia przywraca zapisane tłumaczenie.
 
-> Importuj tylko gry z zaufanych źródeł, które możesz przetwarzać za zgodą. Żądania do modelu mogą zawierać tekst źródłowy, tłumaczenia i kontekst oraz wiązać się z opłatami. Zacznij od próbnego tłumaczenia krótkiego fragmentu.
+Po zaznaczeniu pozycji na wielu stronach w **Przetworzone** kliknij **Cofnij wybrane**, aby usunąć powiązania i przywrócić zapisane tłumaczenia bez zmiany tabeli postaci.
+
+W **Przetworzone** wybierz filtr **Pominięte**, zaznacz zdania i kliknij **Cofnij pominięcie**. Jeśli poprzednie powiązanie nadal jest ważne i tekst się nie zmienił, zostanie ono przywrócone. Gdy stara wersja nie zapisała powiązania, postać jest nieaktywna lub tekst został zmieniony, zachowaj bieżący tekst i dopasuj go ponownie.
+
+Pole wyboru w nagłówku listy przeglądu obejmuje wszystkie strony bieżącej kategorii zgodne z filtrem. Przed uruchomieniem przeglądu AI sprawdź liczbę wysyłanych pozycji, sposób obsługi istniejących wyników oraz budżet tokenów w ustawieniach zaawansowanych. Przegląd imion może tylko generować sugestie albo automatycznie stosować wyniki spełniające warunki. Cofnięcie partii zachowuje późniejsze zmiany.
+
+- Tylko sugestie
+- Zrównoważone (zalecane) · Wyniki o wysokim prawdopodobieństwie są stosowane automatycznie, pozostałe pozostają sugestiami lub czekają na człowieka.
+- Automatycznie · Stosuj jak najwięcej wyników w bezpiecznych granicach, nadal zachowując partię do cofnięcia.
+
+Po niepowodzeniu lub przerwaniu najpierw sprawdź pierwotne zadanie w centrum zadań. Jeśli można je ponowić, uzupełnij tylko nieukończone pozycje z pierwotnego zakresu. Jeśli zakresu nie da się potwierdzić, wróć na pierwotną stronę i wybierz pozycje ponownie. Wysłane żądania mogą nadal zostać naliczone.
 
 ## 5. Teksty interfejsu
 
 ![Teksty interfejsu](../screenshots/03-strings.png)
 
-Szukaj w oryginale lub tłumaczeniu. Pole w nagłówku tabeli zaznacza bieżącą stronę, a menu pozwala zaznaczyć wszystkie wyniki filtrowania. Tłumaczenie zaznaczonych pozycji uzupełnia tylko braki. Kliknij tłumaczenie, aby je edytować, i zapisz przez Ctrl/⌘+Enter. Przed zbiorczą zamianą sprawdź zmienne i znaczniki w podglądzie.
+Rozpocznij tłumaczenie → Tłumacz wszystkie nieprzetłumaczone / Tłumacz bieżący filtr / Tłumacz tę stronę
 
-### Tekst osadzony
+- **Kliknięcie tłumaczenia w tabeli** otwiera edytor wielowierszowy z tekstem źródłowym obok. Enter dodaje nową linię. Kliknij „Zapisz” lub użyj Ctrl/⌘+Enter. Nieudany zapis zachowuje szkic, a anulowanie odrzuca edycję.
+- **Tłumaczenie lub czyszczenie wybranych pozycji** Zaznaczenia w wierszach są zachowywane między stronami. Pole wyboru w nagłówku dotyczy bieżącej strony, a „Zaznacz wszystkie wyniki filtra” obok obejmuje wszystkie strony. Kliknij „Tłumacz wybrane” i potwierdź, aby uzupełnić tylko nieprzetłumaczone pozycje; istniejące tłumaczenia pozostają. Aby przetłumaczyć ponownie, najpierw sprawdź zakres zaznaczenia, a następnie kliknij „Wyczyść wybrane tłumaczenia” i potwierdź.
+- **Znajdź i zamień w tłumaczeniach** Zamienia dosłowne, rozróżniające wielkość liter dopasowania we wszystkich stronach bieżącego filtra. Podgląd pokazuje liczbę pasujących pozycji, liczbę wystąpień oraz porównanie przed i po dla pierwszych 30 pozycji. Dopiero potwierdzenie stosuje zmiany. Tekst źródłowy pozostaje bez zmian. Jeśli po podglądzie któreś tłumaczenia się zmienią, wykonuj podgląd ponownie. Zamiana może dopasować zmienne i znaczniki w tłumaczeniach, więc sprawdź podgląd.
+- Kliknięcie **Tłumacz przez AI** w wierszu przetwarza pojedynczą pozycję, a **Kontekst** pokazuje jej miejsce w kodzie źródłowym.
 
-Skanowanie lokalne nie wywołuje modelu. Sprawdź kod źródłowy, aby nie pomylić kluczy używanych przez logikę gry z wyświetlanym tekstem. Weryfikacja AI wysyła odpowiednie fragmenty kodu. Zastosowanie wyników ekstrakcji obejmuje wszystkie oczekujące pozycje, niezależnie od bieżącego filtra.
+### Przegląd tekstu osadzonego
 
-Po niepowodzeniu lub przerwaniu najpierw sprawdź pierwotne zadanie w centrum zadań. Jeśli można je ponowić, przetwórz tylko nieukończone pozycje z pierwotnego zakresu. Jeśli nie można potwierdzić zakresu, wróć na stronę, z której uruchomiono zadanie, i dokonaj wyboru ponownie. Wysłane już żądania nadal mogą zostać naliczone.
+Po utworzeniu projektu lub zaktualizowaniu wersji program w tle skanuje tekst osadzony przy użyciu lokalnych reguł, bez wywoływania modelu. Postęp można sprawdzić w przeglądzie projektu albo otworzyć **Przegląd tekstu osadzonego** ze strony tekstów. W przypadku starych projektów lub ręcznie zmodyfikowanych źródeł kliknij **Skanuj ponownie**.
+
+1. Wybierz tekst po lewej, aby po prawej zobaczyć uzasadnienie decyzji, kontekst kodu i sposób zastosowania. Filtrowanie odbywa się według treści, pliku lub typu.
+2. **Sugestia wyodrębnienia** obejmuje wyniki filtrowania na wielu stronach. **Wymaga oceny** pozwala ocenić pozycje ręcznie lub poprosić AI o wstępną ocenę. Tekst używany wyłącznie dla zasobów lub logiki gry i oznaczony do pominięcia trafia do **Sugestii pominięcia**. W **Wykryto ryzyko** mogą znajdować się teksty używane jednocześnie na ekranie i w logice; sprawdź kod źródłowy. Zaznaczone pozycje można pominąć lub dodać do listy oczekujących na wielu stronach; dodanie pozycji ryzykownej powoduje dodatkowe ostrzeżenie.
+3. **Dodaj do oczekujących** i **Pomiń** są zapisywane automatycznie. Otwórz **Oczekujące**, aby sprawdzić listę lub usunąć kandydatów. Kliknięcie **Wyodrębnij wybrane** przetwarza wszystkie pozycje oczekujące niezależnie od filtra. Po udanej operacji nowe pozycje pojawią się na stronie tekstów.
+4. W **Przetworzone** można filtrować według wyodrębnionych lub pominiętych. Zaznacz pozycje i kliknij **Cofnij wybrane**; zaznaczenia mogą obejmować różne kategorie i strony. Cofnięcie wyodrębnienia odbudowuje tabelę tłumaczeń, zachowując istniejące ciągi i tłumaczenia. Ten sam tekst w innym miejscu może nadal obowiązywać.
+
+Dopasowanie w tabeli tłumaczeń nie zmienia skryptów. Znaczniki tłumaczenia i dynamiczne szablony tekstu są przepisywane wyłącznie w kopii eksportowanej. Przegląd AI wysyła kandydatów i powiązany kod źródłowy po potwierdzeniu zakresu.
 
 ## 6. Dialogi
 
 ![Dialogi](../screenshots/04-dialogue.png)
 
-Filtruj według postaci. W menu dodatkowych opcji napisz lub wygeneruj przewodnik stylistyczny. Tryb szczegółowy korzysta ze wszystkich materiałów referencyjnych, uproszczony zachowuje terminy, imiona i sugestie tłumaczenia, a tryb wyłącznie wsadowy nie dołącza materiałów referencyjnych.
+Rozpocznij tłumaczenie → Tłumacz wszystkie nieprzetłumaczone / Tłumacz bieżący filtr / Tłumacz tę stronę albo wskaż konkretną postać. Zaznacz pozycje i kliknij „Tłumacz wybrane”, aby uzupełnić tylko nieprzetłumaczone elementy. Kliknij tłumaczenie, aby poprawić je ręcznie, i zapisz przez Ctrl/⌘+Enter.
 
-### Dostrajanie i zatrzymywanie
+Imiona i analizy postaci można uzupełniać stopniowo; tłumaczenie może rozpocząć się przed gotowością wszystkich profili. Najpierw ustal tłumaczenia głównych postaci, aby zachować ich zgodność.
 
-Liczbę pozycji referencyjnych można ustawić w zakresie 0–200. Dla każdej partii kontekst pochodzi wyłącznie z tekstu poprzedzającego jej pierwszą pozycję. Rozmiar partii jest dobierany automatycznie. Zatrzymanie po bieżącej partii pozwala zaczekać na odpowiedzi na wysłane żądania i zapisać prawidłowe tłumaczenia.
+### Tryb tłumaczenia
 
-Po niepowodzeniu lub przerwaniu najpierw sprawdź pierwotne zadanie w centrum zadań. Jeśli można je ponowić, przetwórz tylko nieukończone pozycje z pierwotnego zakresu. Jeśli nie można potwierdzić zakresu, wróć na stronę, z której uruchomiono zadanie, i dokonaj wyboru ponownie. Wysłane już żądania nadal mogą zostać naliczone.
+- Głęboki · pełne efekty: profile postaci + wyodrębnianie terminów + przewodnik stylu + kontekst (priorytet jakości)
+- Lekki · słownik + lista imion + tylko wskazówki tłumaczenia
+- Tylko partie · przetwarzaj wyłącznie bieżącą partię bez dodatkowych materiałów referencyjnych.
 
-## 7. Glosariusz
+### Przewodnik stylu
 
-![Glosariusz](../screenshots/05-glossary.png)
+W sekcji „Więcej” otwórz przewodnik stylu, napisz wymagania ręcznie albo poproś AI o wygenerowanie go na podstawie próbki kwestii. Po zapisaniu włącz przełącznik przewodnika w „Dostrajaniu”, aby był dołączany do żądań.
 
-Dodaj oryginał, tłumaczenie i typ. Filtruj według źródła i kliknij tłumaczenie, aby je poprawić. Po zaznaczeniu pozycji na wielu stronach wyczyszczenie usuwa tylko tłumaczenia, a usunięcie trwale usuwa wybrane terminy.
+### Dostrajanie
 
-Po włączeniu glosariusza można korzystać z odpowiednich terminów przy kolejnych tłumaczeniach. Zmiana terminów nie nadpisuje istniejących tłumaczeń.
+- **Liczba wierszy kontekstu** może wynosić od 0 do 200. Przy wartości 0 nie dodawano wierszy kontekstu. Dla pojedynczego zdania program bierze kontekst przed i po nim, a dla partii tylko kontekst przed pierwszym wierszem. Gdy jest za mało miejsca, liczba wierszy jest zmniejszana.
+- **Liczba zdań w partii** jest automatycznie dobierana do okna kontekstu, limitu wyjścia i faktycznej długości tekstu.
+- **Kontekst** pokazuje etykietę skryptu należącą do zdania oraz tekst otaczający, co ułatwia ocenę tonu.
 
-## 8. Eksport i import tłumaczeń
+Wybór „Zatrzymaj po zakończeniu bieżącej partii” czeka na odpowiedzi już wysłanych żądań i zapisuje je bez uruchamiania kolejnych partii oraz ponowień. „Przerwij natychmiast” rozłącza żądania; dostawca może nadal naliczyć opłatę.
 
-Eksportuj do formatów Excel, Word, TXT lub JSON. Przy ponownym imporcie JSON pozycje są dopasowywane według oryginału. Plik Word do tłumaczenia jest wczytywany wiersz po wierszu. Zachowaj typ, zakres, liczbę i kolejność wierszy. Przy imporcie między projektami język docelowy musi być zgodny. Najpierw sprawdź konflikty w podglądzie.
+Po niepowodzeniu lub przerwaniu najpierw sprawdź pierwotne zadanie w centrum zadań. Jeśli można je ponowić, uzupełnij tylko nieukończone pozycje z pierwotnego zakresu. Jeśli zakresu nie da się potwierdzić, wróć na pierwotną stronę i wybierz pozycje ponownie. Wysłane żądania mogą nadal zostać naliczone.
 
-`exports/<project>/` · `.xlsx` · `.docx` · `.txt` · `.json`
+## 7. Słownik terminów
 
-Pakiet projektu przechowuje wyniki pracy nad tłumaczeniem, kopia zapasowa oryginalnej gry służy do naprawy lub utworzenia nowego projektu, a wyeksportowana gra do próbnego uruchomienia. Nie zastępują się nawzajem.
+![Słownik terminów](../screenshots/05-glossary.png)
+
+Po włączeniu słownika odpowiednie terminy są dostępne jako materiał referencyjny dla kolejnych tłumaczeń. Zmiana terminów nie przepisuje istniejących przekładów.
+
+- **Dodaj termin** wpisz oryginał (wymagany), tłumaczenie i typ (termin gry / termin interfejsu).
+- **Szukaj** wyszukuje przybliżone w oryginale lub tłumaczeniu; nagłówki kolumn „Oryginał”, „Tłumaczenie”, „Źródło” i „Utworzono” można kliknąć, aby sortować.
+- **Kliknij tłumaczenie, aby je edytować** poprawia termin bezpośrednio; zmiana działa w kolejnych tłumaczeniach.
+- **Usuń** wymaga potwierdzenia.
+
+Zaznaczenia w wierszach są zachowywane między stronami. Pole wyboru w nagłówku dotyczy bieżącej strony, a „Zaznacz wszystkie wyniki filtra” obok obejmuje wszystkie strony.
+
+- **Wyczyść wybrane tłumaczenia** usuwa tylko tłumaczenia wybranych terminów, zachowując oryginały, typy i źródła.
+- **Usuń wybrane terminy** trwale usuwa wybrane terminy wraz z tłumaczeniami; operacji nie można cofnąć.
+
+## 8. Eksport / import
+
+Na stronach dialogów, tekstów interfejsu, imion i słownika pasek narzędzi zawiera przyciski **Eksportuj** i **Importuj**. Strony dialogów, tekstów i imion mają dodatkowo **Import z innego projektu** (opis poniżej).
+
+**Eksportuj** Zaznacz zawartość (cztery typy można dowolnie łączyć; domyślnie zaznaczony jest typ bieżącej strony), format i kolumny. Plik jest zapisywany w `exports/<nazwa-projektu>/`; w oknie dialogowym można go pobrać lub otworzyć katalog:
+
+- **Excel (.xlsx)**: jeden arkusz na typ, pogrubiony nagłówek i pierwszy wiersz przypięty.
+- **Word (.docx)**: jedna tabela na typ w osobnym akapicie.
+- **Word do tłumaczenia (.docx)**: tylko oryginały, jedna pozycja w wierszu, bez innych treści; plik można przekazać tłumaczowi i zaimportować z powrotem (patrz import poniżej).
+- **Tekst (.txt)**: zwykły tekst podzielony na sekcje, otwierany bezpośrednio w Notatniku.
+- **JSON (.json)**: dane strukturalne do przetwarzania lub ponownego importu.
+
+Strony dialogów i tekstów mają dodatkową opcję **Tylko bieżący filtr**, która eksportuje zgodnie z bieżącym filtrem, postacią lub wyszukiwaniem.
+
+**Importuj** Po wyborze pliku dane są zapisywane bezpośrednio, a program podaje liczbę pozycji zapisanych dla każdego typu, również liczbę niedopasowanych:
+
+- **JSON** (format tego narzędzia): dopasowanie według oryginału, niezależnie od kolejności. Przy wielu wpisach o tym samym oryginale zapisywane są wszystkie; brakujące terminy są dodawane automatycznie.
+- **Word do tłumaczenia**: tłumacz zamienia każdy wiersz oryginału na tłumaczenie i plik jest importowany w kolejności wierszy. **Wybrany przy imporcie typ zawartości i zakres muszą być dokładnie takie same jak przy eksporcie**; inna liczba wierszy powoduje błąd. Wiersze identyczne z oryginałem są traktowane jako nieprzetłumaczone i pomijane. ⚠️ Błędny typ lub zakres powoduje nieprawidłowe dopasowanie tłumaczeń, więc potwierdź wybór przed importem.
+
+**Import z innego projektu** (strony dialogów, tekstów i imion): gry z tej samej serii lub wersje remake często zawierają duże bloki powtarzającego się tekstu, więc gotowe tłumaczenia można przenieść z innego projektu. Proces ma trzy kroki: wybierz projekt źródłowy i typ zawartości → podgląd grup → potwierdzenie importu:
+
+- **Można importować bezpośrednio**: pozycje jeszcze nieprzetłumaczone w bieżącym projekcie, domyślnie zaznaczone.
+- **Konflikt**: tłumaczenia stron różnią się — porównaj każdą pozycję (oryginał / bieżące tłumaczenie / tłumaczenie projektu źródłowego) i wybierz „Użyj źródłowego” albo „Zachowaj bieżące”; dostępne są przyciski zbiorcze.
+- **Podejrzane dopasowanie**: podobne oryginały z większymi różnicami niż tylko nazwy zmiennych lub znaczniki; pokazywana jest podobność. **Zawsze wymaga ręcznego potwierdzenia** i domyślnie nie jest importowane.
+- Pozycje o identycznych tłumaczeniach są pomijane. Import przebiega w dwóch krokach: po podglądzie, jeśli dane projektu się zmieniły, podgląd trzeba wykonać ponownie przed potwierdzeniem.
 
 ## 9. Mapa rozgałęzień fabuły
 
 ![Mapa rozgałęzień fabuły](../screenshots/09-story-graph.png)
 
-Po zbudowaniu mapy możesz rozwijać gałęzie, wyszukiwać sceny lub przechodzić do zakończeń. Odbudowanie mapy może ponownie wywołać model. Dynamiczne przejścia mogą zostać pominięte, a streszczenia AI mają charakter pomocniczy. Eksperymentalne renderowanie w silniku wykonuje kod gry. Włączaj je tylko dla zaufanych gier.
+> ⚠️ **Funkcja eksperymentalna nie została w pełni zweryfikowana i nie gwarantuje dokładności**: mapa fabuły powstaje ze statycznej analizy skryptów i streszczeń AI. Dynamiczne przejścia w złożonych grach (worki zdarzeń, nawigacja proceduralna) można odtworzyć wyłącznie metodami statycznymi, więc **wynik może odbiegać od faktycznej fabuły gry** (pominięte gałęzie, błędnie dopasowane sceny, mylne zakończenia). Strona służy wyłącznie do orientacji podczas tłumaczenia i nie jest źródłem faktów fabularnych.
+
+Statyczna analiza skryptów porządkuje fabułę w graf scen: każda scena ma kartę (tytuł ze streszczenia AI, miniaturę, obecne postacie i kolor postępu tłumaczenia — zielony=pełne, żółty=częściowe, szary=brak), a połączenia między kartami przedstawiają skoki fabularne.
+
+- **Zbuduj mapę**: statyczna analiza + streszczenie AI każdej sceny + kompozycja miniaturek; pierwsze budowanie może trwać długo. **Przebuduj** wykonuje pełne ponowne analizowanie przez AI, a **Aktualizuj przyrostowo** dodaje tylko nowe elementy bez ponownego wywoływania AI.
+- **Rozwijaj poziomami**: kliknij `+` po prawej stronie karty, aby rozwinąć kolejne gałęzie. **Szukaj** w tytułach, streszczeniach lub etykietach; trafienia automatycznie rozwijają najkrótszą ścieżkę. Po wybraniu pozycji w **Skocz do zakończenia** graf ustawia się na niej i rozwija ścieżkę.
+- **Filtruj według pliku** (tylko filtrowanie) oraz przełącznik **Nieustalone skoki**, który pokazuje lub ukrywa dynamiczne połączenia niepewne dla analizy statycznej.
+- **Zmień miniaturę**: dla każdej sceny dostępne są wieloklatkowi kandydaci; można wybrać je ręcznie na karcie.
+
+**Renderowanie w silniku (eksperymentalne)**: przełącznik na górze strony jest wspólny z mapą relacji; włączenie w jednym miejscu działa w obu.
+
+> ⚠️ **Renderowanie w silniku uruchamia kod gry**, więc włączaj je tylko dla zaufanych gier. Gry z głęboko zmodyfikowaną inicjalizacją mogą renderować się niepoprawnie lub niekompletnie. Niepowodzenie jest **wyraźnie zgłaszane** (bez cichego powrotu); wyłączenie przełącznika przywraca składanie przez Pillow, a pozostałe funkcje działają bez zmian.
 
 ## 10. Mapa relacji postaci
 
 ![Mapa relacji postaci](../screenshots/10-relations.png)
 
-Filtruj według frakcji lub sprawdzaj, które postacie występują razem. Wnioski AI mogą być błędne. Możesz ręcznie dodawać relacje, które zostaną zachowane przy ponownym generowaniu. Ustawienie renderowania w silniku jest wspólne z mapą fabuły.
+> ⚠️ **Funkcja eksperymentalna nie została w pełni zweryfikowana i nie gwarantuje dokładności**: relacje są wnioskowane przez AI na podstawie kwestii, więc **mogą odbiegać od faktycznych relacji w grze** (pominięte lub błędne wnioski, przesunięte stanowiska) i służą wyłącznie jako materiał pomocniczy.
+
+- **Wygeneruj mapę relacji AI**: AI analizuje wszystkie kwestie, ustala relacje między postaciami i koloruje je według legendy kategorii. Dostępne są filtrowanie według **frakcji** oraz przełącznik połączeń **wspólne występowanie**.
+- **Wygeneruj ponownie** zastępuje ostatni automatyczny wynik, a **relacje dodane ręcznie pozostają zachowane**.
+- **Dodaj relację** uzupełnia ją ręcznie. Kliknięcie portretu otwiera kartę postaci (ilustrację, liczbę kwestii i relacje); portret można ręcznie wybrać spośród kandydatów.
+- Przełącznik **Renderowanie w silniku (eksperymentalne)** jest wspólny z mapą fabuły. Po włączeniu ilustracje renderuje piaskownica silnika. Używaj tej opcji tylko dla zaufanych gier; w razie niepowodzenia możesz ją wyłączyć.
 
 ## 11. Eksport gry
 
 ![Eksport gry](../screenshots/06-export.png)
 
-Najpierw dodaj czcionki i sprawdź nieprzetłumaczone pozycje oraz ostrzeżenia eksportu. Zależnie od tego, co obsługuje gra, wybierz język domyślny, pływający lub osadzony przycisk. Jeśli gra ma menu wyboru języka, po eksporcie przetestuj tłumaczenie z tego menu.
+Popraw uszkodzone zmienne i znaczniki w każdej pozycji; w przeciwnym razie przy eksporcie w tych pozycjach pozostanie oryginał. Jeśli tłumaczenie koliduje z terminem lub imieniem o tej samej nazwie, pierwszeństwo ma tłumaczenie pozycji.
 
-Napraw uszkodzone zmienne lub znaczniki w każdej pozycji. W przeciwnym razie w tych pozycjach po eksporcie pozostanie tekst źródłowy. W razie konfliktu z terminem lub imieniem o tej samej nazwie pierwszeństwo ma tłumaczenie pozycji.
+Poprawiaj po kolei → Zapisz
 
-Podczas eksportu program sprawdza błędy kompilacji. Automatyczna naprawa może użyć modelu, zmienić tłumaczenia lub pominąć problematyczny osadzony tekst. Jeśli błąd nadal występuje, odszukaj odpowiedni skrypt na podstawie dziennika zadania i sprawdź go.
+### Sposób przełączania języka
 
-`exports/<project>/<project>-translated.zip`
+- **Domyślny język docelowy** sprawia, że gra po raz pierwszy uruchamia się w wybranym języku, bez dodawania przycisku.
+- **Domyślny pływający przycisk**: w lewym górnym rogu menu głównego i ustawień pojawia się przeciągalny przycisk wersji oryginalnej i docelowej; interfejs gry pozostaje bez zmian, a po przeciągnięciu pozycja jest zapamiętywana.
+- **Przycisk osadzony**: dodaje przycisk do własnego ekranu ustawień gry. Jeśli w grze nie ma miejsca do wstrzyknięcia, opcja jest niedostępna.
+- Jeśli gra ma własny przycisk wyboru języka, domyślny język docelowy i pływający przycisk są niedostępne; sprawdź, czy menu gry pozwala przełączyć na nowe tłumaczenie.
 
-Najpierw sprawdź imiona postaci, terminologię i styl, a potem tłumacz interfejs i dialogi partiami. Przed eksportem sprawdź czcionki, zmienne i znaczniki. Rozpakuj gotową grę i przetestuj w niej menu, zapisy gry i gałęzie fabuły.
+Projekty pochodzące z macOS można eksportować z **powłoką aplikacji macOS** (domyślnie włączoną): po rozpakowaniu powstaje gotowe do kliknięcia `.app`. Bez tej opcji pakiet zawiera wyłącznie projekt gry, jak w wersji PC.
 
-## 12. Aktualizacja wersji gry i naprawa projektu
+### Rozpocznij eksport
 
-Gdy ukaże się nowa wersja gry, wybierz aktualizację wersji, wskaż nowszą wersję oryginalnej gry i sprawdź raport. Zwykła aktualizacja programu automatycznie migruje bazę projektów. Problemy z eksportem starszego projektu napraw przy użyciu oryginalnej gry w tej samej wersji lub powiązanej kopii zapasowej. Unikaj korzystania z wyeksportowanego pakietu z tłumaczeniem.
+1. Uzupełnij tłumaczenia dialogów i tekstów interfejsu.
+2. Zapisz bloki nadpisujące imiona `translate python`.
+3. Dodaj mapowanie czcionek dla tłumaczenia zgodnie z „Konfiguracją czcionek”.
+4. Dodaj wejście do przełączania języka zgodnie z wybranym sposobem.
 
-### Aktualizacja i powrót do starszej wersji
+Podczas eksportu program sprawdza błędy kompilacji. Automatyczna naprawa może wywołać model, zmienić tłumaczenie lub pominąć problematyczny tekst osadzony. Jeśli błąd nadal występuje, sprawdź odpowiedni skrypt według dziennika zadania.
 
-Przed aktualizacją programu wyeksportuj pakiet projektu, zatrzymaj usługę działającą w tle i skopiuj cały katalog danych. Kopię zapasową oryginalnej gry przechowuj osobno. Aby wrócić do starszej wersji, otwórz w niej kopię sprzed aktualizacji, a tłumaczenia wykonane w nowszej wersji zachowaj oddzielnie.
+Wygenerowane przez dekompilację pliki `.rpy` są usuwane automatycznie, aby pakiet uruchamiał oryginalne bajty skryptu gry; pliki tłumaczenia są kompilowane przez silnik przy pierwszym uruchomieniu. Projekty utworzone przez starsze wersje nie mają tego backupu, więc pakiet zawiera bajty skompilowane ponownie przez SDK; strona eksportu i dziennik zadania wyświetlają ostrzeżenie.
 
-> Możesz wybrać język instalatora. Przy pierwszej instalacji domyślny jest język wyświetlania systemu Windows lub angielski, jeśli ten język jest niedostępny. Aktualizacja proponuje poprzedni wybór, a dezinstalator używa języka instalacji. W systemie Windows dezinstalacja domyślnie zachowuje dane. W trybie interaktywnym można potwierdzić usunięcie danych aplikacji ze wskazanego folderu, w tym projektów i lokalnych kopii zapasowych. Cicha dezinstalacja zawsze zachowuje dane.
+Gotowy ZIP znajduje się w `exports/<nazwa-projektu>/<nazwa-projektu>-translated.zip` i można go rozpakować i uruchomić. Przycisk „Otwórz katalog eksportu” prowadzi bezpośrednio do pliku.
 
-**Windows · v0.1.0–v0.5.16**　W systemie Windows deinstalator usuwa cały folder instalacyjny. Dane i kopie zapasowe przechowuj poza nim.
+Najpierw obejrzyj przykłady języka docelowego i ostrzeżenia o brakujących znakach. Podgląd sprawdza tylko część znaków; po eksporcie w grze trzeba jeszcze sprawdzić łamanie wierszy, układ od prawej do lewego, łączenia znaków, przycinanie menu i powrót do wersji oryginalnej.
 
-Przy pierwszym otwarciu starszego projektu sprawdź język docelowy i warstwę, do której są zapisywane zmiany. Potwierdzenie języka nie przekształca tłumaczeń. Obejrzyj podgląd pozycji objętych zmianami, zanim zdecydujesz o migracji, archiwizacji lub przywróceniu.
+## 12. Aktualizacja wersji / Naprawa projektu
+
+### Aktualizacja wersji
+
+Wybierz nowszą wersję gry (katalog lub ZIP). Istniejące tłumaczenia, imiona, terminy i przewodnik stylu pozostają zachowane. Przetłumaczone teksty są dziedziczone na podstawie zgodności oryginału; tylko nowe lub zmienione teksty wymagają tłumaczenia. Przed aktualizacją tworzona jest kopia zapasowa, dzięki której można przywrócić poprzedni stan.
+
+Zarządzanie projektami → Raport aktualizacji
+
+### Uaktualnianie i cofanie
+
+Przed uaktualnieniem wyeksportuj pakiet projektu, zatrzymaj usługę działającą w tle i skopiuj cały katalog danych. Oddzielnie zachowaj kopię oryginalnych plików gry. Aby cofnąć się do starszej wersji, otwórz nią kopię sprzed uaktualnienia, a tłumaczenia wykonane w nowszej wersji przechowuj osobno.
+
+Podczas instalacji można ręcznie wybrać język; przy pierwszej instalacji domyślnie używany jest język wyświetlania systemu Windows, a gdy nie pasuje — angielski. Uaktualnianie zachowuje poprzedni wybór, a dezinstalator używa języka instalacji. W systemie Windows dezinstalacja domyślnie zachowuje dane. W trybie interaktywnym można potwierdzić usunięcie danych aplikacji z pokazanego katalogu, w tym projektów i lokalnych kopii zapasowych. Cicha dezinstalacja zawsze zachowuje dane.
+
+**Windows · v0.1.0–v0.5.16** Dezinstalator Windows usuwa cały katalog instalacyjny. Przechowuj dane i kopie zapasowe poza tym katalogiem.
+
+Po uaktualnieniu najpierw sprawdź faktyczny katalog danych w „Konfiguracji ścieżek”, a następnie tłumaczenia, liczbę postaci i pojemność modelu. Jeśli postacie zniknęły albo identyfikatory warstw różnią się wyłącznie wielkością liter, zachowaj oryginalną bazę i kopię po uaktualnieniu, a zapisy zbiorcze wstrzymaj.
+
+Przy pierwszym otwarciu starego projektu sprawdź język docelowy i warstwę zapisu. Potwierdzenie języka nie konwertuje tłumaczeń. Najpierw obejrzyj podgląd zmienianych pozycji, a dopiero potem zdecyduj o migracji, archiwizacji lub przywróceniu.
+
+### Naprawa projektu
+
+Struktura bazy danych jest migrowana automatycznie podczas otwierania projektu; oryginalna gra nie jest potrzebna. Zwykła aktualizacja programu nie wymaga naprawy. Projekty wygenerowane przed v0.5.12 lub bez zapisanej wersji mogą używać starego układu zasobów, więc przegląd zgłasza ostrzeżenie o próbnym uruchomieniu. Jeśli oryginalnej gry nie można znaleźć, można kontynuować tłumaczenie: najpierw wyeksportuj pakiet projektu jako kopię, a następnie wyeksportuj grę do testu. Oryginalnych bajtów i układu paczki nie da się odtworzyć ze starych tłumaczeń. Jeśli wyeksportowana gra działa niepoprawnie, najpierw użyj powiązanej kopii zapasowej albo znajdź oryginalną grę tej samej wersji i dopiero potem napraw projekt.
+
+Naprawę można też uruchomić ręcznie ze strony zarządzania projektami albo z „Operacji projektu” w przeglądzie. Wybierz **katalog lub ZIP oryginalnej gry**; wersja gry może pozostać bez zmian. Nie używaj gry wyeksportowanej przez to narzędzie. Istniejące tłumaczenia, imiona, terminy i przewodnik stylu pozostają zachowane; nie trzeba tworzyć nowego projektu ani tłumaczyć wszystkiego ponownie. Naprawa i aktualizacja wersji korzystają z tych samych mechanizmów kopii zapasowych, dziedziczenia i wycofywania po błędzie.
 
 ## 13. Ustawienia promptów
 
-Szablony projektu mają pierwszeństwo przed globalnymi. Język interfejsu decyduje o używanym zestawie szablonów. Starsze własne treści w chińskim uproszczonym pozostają dostępne pod tym językiem. Jeśli brakuje wymaganej zmiennej, sprawdź szablon i potwierdź dalsze użycie lub wybierz wbudowany. Podgląd offline korzysta z syntetycznych przykładów.
+Język interfejsu określa używany zestaw promptów. W warsztacie można podejrzeć szablony innych języków, skopiować je do szkicu, importować i eksportować pojedyncze szablony oraz przeglądać historię według języka. Przed zapisem sprawdź język edycji i zakres projektu. Reguły języka docelowego są wspólne dla wszystkich języków interfejsu. Zmiana języka nie tłumaczy automatycznie ani nie usuwa istniejących szablonów własnych.
 
-`[[target_language]]` · `[[target_language_rules]]`
+`[[target_language]]` jest zastępowany językiem docelowym projektu, a `[[target_language_rules]]` jego odrębnymi regułami. W kategorii „Reguły języka” można wyszukiwać, edytować, porównywać i przywracać reguły danego języka. Zmiana języka podglądu offline wpływa tylko na przykłady, nie na projekt.
 
-`[[text]]` · `[[?x]]` · `submit_translations`
+Jeśli stary szablon własny nie zawiera wymaganej zmiennej, program najpierw się zatrzymuje i wyświetla brakujące elementy. Można go edytować, użyć kopii wbudowanego szablonu tylko dla tego projektu, potwierdzić dotychczasowe użycie albo anulować. Przy kontynuacji stary tekst pozostaje bez zmian, a brakujące zmienne nie są dodawane automatycznie. Po zapisaniu wyboru uruchom operację ponownie. Zmiana treści lub źródła szablonu może wymagać ponownego potwierdzenia.
+
+Zadania zaplanowane odczytują reguły z projektu, do którego należą. Gdy szablon nie został potwierdzony, żądanie modelu nie jest wysyłane. Sprawdź ostatni stan w centrum zadań, otwórz właściwy projekt, uruchom tę samą operację ręcznie i zweryfikuj szablony.
+
+- **Szablony biznesowe** można edytować bezpośrednio. Najpierw zapisz stałe instrukcje i format odpowiedzi, a na końcu materiały referencyjne i tekst źródłowy.
+- **Szablony protokołu** wymagają wcześniejszego kliknięcia „Odblokuj zaawansowaną edycję”. Brakujące zmienne lub stałe znaczniki trzeba poprawić zgodnie z komunikatem.
+- **Reguły tylko do odczytu** obejmują narzędzia wysyłania partii, przegląd szczegółowy, ochronę znaczników imion i test połączenia. Nie można ich nadpisać importem i nie są przywracane do wartości domyślnej.
+
+Kliknij „Podgląd żądania”, aby zobaczyć wiadomości i narzędzia na syntetycznych przykładach. Podgląd działa lokalnie, nie używa treści gry i nie wysyła żądań do modelu. Ilość danych oraz ciągły wspólny prefiks są szacowane na dwóch przykładach; rzeczywiste trafienia pamięci podręcznej i koszty sprawdź w statystykach użycia oraz na rachunku dostawcy. W pytaniu uzupełniającym pomijana jest odpowiedź modelu pomiędzy częściami.
+
+Przed zapisem można porównać różnice z tekstem wbudowanym, globalnym lub projektowym. Eksport JSON zawiera bieżący szkic, więc zwróć uwagę na treść własną. Import sprawdza ID i wersję szablonu. Import i przywracanie historii zastępują tylko pole edycji; zmiany zaczynają obowiązywać po kliknięciu „Zapisz”. Dla każdego szablonu przechowywane są na komputerze 10 ostatnich wersji własnych zastąpionych lub wyczyszczonych, osobno globalnie i dla projektu. Jeśli inne okna zmieniły szablon albo zmienił się projekt, najpierw wyeksportuj szkic, a potem odśwież.
+
+- **Globalnie (wszystkie projekty)**: obowiązuje dla wszystkich projektów.
+- **W tym projekcie**: obowiązuje tylko dla bieżącego projektu i ma pierwszeństwo nad ustawieniem globalnym; niezmienione pozycje nadal korzystają z wersji globalnej.
+
+### Stałe znaczniki
+
+Zmiana protokołu może wpłynąć na analizowanie i pamięć podręczną. Przed zapisem zachowaj wymagane zmienne i stałe znaczniki.
+
+- `[[x]]` **wstrzyknięcie**: wartość x jest wstawiana bez zmian. Pusta wartość pozostawia puste miejsce, a otaczający tekst jest wysyłany jak zwykle.
+- `[[?x]]` **akapit opcjonalny**: gdy wartość jest pusta, cały akapit i pusty wiersz po nim znikają.
+- Wiersz `#` to komentarz; jest automatycznie usuwany przed wysłaniem do AI.
+
+Nowe wiersze używają zwykłych podziałów szablonu, a znaczniki nie uczestniczą w formatowaniu. Kliknięcie przycisku znacznika poniżej wstawia go w miejscu kursora. Usunięcie znacznika powoduje, że odpowiednia treść nie będzie już wstrzykiwana; sprawdzaj komunikaty walidacji szkicu.
 
 ## 14. Dziennik aplikacji
 
-Filtruj według słowa kluczowego, poziomu i modułu. W ustawieniach dziennika możesz wyeksportować pakiet diagnostyczny oczyszczony z danych wrażliwych lub tymczasowo włączyć szczegółowe logowanie. Domyślny okres przechowywania to 30 dni. Skrócenie go trwale usuwa starsze wpisy. Rejestr żądań do modeli jest zarządzany osobno.
+W „Dzienniku aplikacji” przeszukuj logi z okresu retencji i filtruj według poziomu oraz modułu. Kliknij zdarzenie na osi czasu lub liście, aby zobaczyć szczegóły. Włączenie „Podążaj za najnowszymi” powoduje automatyczne odświeżanie.
 
-`logs/` · `app.log`
+Dziennik aplikacji jest zapisywany lokalnie według dni. Domyślnie przechowywany jest przez 30 dni; okres można zmienić w ustawieniach dziennika.
 
-### Dziennik żądań
+Skrócenie okresu usuwa wygasłe dzienniki aplikacji i nie da się tego cofnąć.
 
-Szczegóły około 500 najnowszych żądań mogą zawierać oryginały i tłumaczenia. Wyczyszczenie szczegółów usuwa żądania i odpowiedzi ze wszystkich projektów, zachowując podsumowania użycia.
+W „Ustawieniach dziennika” można sprawdzić katalog logów, wyeksportować pakiet diagnostyczny z oczyszczonymi danymi albo tymczasowo włączyć szczegółowe logowanie. Po ponownym uruchomieniu usługi szczegółowe logowanie jest automatycznie wyłączone. Przełącznik nie wpływa na rejestr wywołań modeli.
+
+Oś czasu dziennika aplikacji i rejestr żądań obsługuje przewijanie kółkiem, przeciąganie i przewijanie z Shiftem. Strzałki wybierają zdarzenia, a „Przejdź do” wraca do zaznaczonego elementu.
 
 ## 15. Zadania zaplanowane
 
-Wybierz projekt i zakres, następnie ustaw odliczanie, konkretną godzinę lub przedział czasowy. Przedział może obejmować północ. Po jego zakończeniu zadania w toku zostaną anulowane. Zadania pominięte podczas postoju usługi nie są uruchamiane później. Jeśli szablon wymaga potwierdzenia, sprawdź go ręcznie przed uruchomieniem.
+Pozwalają uruchamiać zadania o wyznaczonym czasie. Typowe zastosowanie to zbiorcze tłumaczenie w tańszych godzinach usługi modelowej: ustaw zadanie przed snem i sprawdź wynik następnego dnia. Nowe zadanie dodaje się w „Przepływ → Zadania zaplanowane”. Parametry są takie same jak przy uruchomieniu ręcznym (zakres tłumaczenia, tryb imion, opcje eksportu itd.), a **projekt docelowy** wskazuje się osobno. Po osiągnięciu czasu zasoby budowane są wyłącznie dla tego projektu, niezależnie od tego, który projekt jest otwarty w interfejsie.
 
-`23:00–05:00`
+- **Odliczanie**: opóźnienie w minutach, godzinach lub dniach; po jednym wykonaniu zadanie jest automatycznie dezaktywowane.
+- **Punkt czasowy**: jednorazowe uruchomienie o wyznaczonej godzinie albo **pętla codzienna**.
+- **Przedział czasowy**: automatyczne uruchomienie w codziennym oknie HH:MM–HH:MM, również przez północ, na przykład 23:00–05:00. **Po zakończeniu okna zadanie w toku jest anulowane**, przy czym bieżąca partia zostaje domknięta. Można wybrać jednorazowość albo pętlę.
 
-Po zamknięciu przeglądarki zadania są nadal wykonywane, dopóki działa usługa w tle. Otwórz ponownie interfejs, aby sprawdzić postęp. Zatrzymanie usługi przerywa zadania.
+- Pominięty punkt lub okno **nie jest uruchamiany ponownie**; jeśli komputer lub usługa były wyłączone, zadanie jest pomijane.
+- Uruchomione zadanie trafia do centrum zadań (pasek statusu lub dzwonek na dole). Postęp, błędy i potwierdzenia obsługuje się tam. Zadania wymagające człowieka, na przykład przegląd tekstu osadzonego, pozostają w centrum w stanie „Oczekuje na potwierdzenie”.
+- Obsługiwane typy: zbiorcze tłumaczenie dialogów/UI, tłumaczenie i analiza imion, eksport gry, wyodrębnianie tekstu osadzonego, odbudowa pochodzenia tekstów interfejsu, budowanie mapy fabuły lub relacji, eksport pakietu projektu oraz ponawianie nieudanych pozycji.
 
-Po niepowodzeniu lub przerwaniu najpierw sprawdź pierwotne zadanie w centrum zadań. Jeśli można je ponowić, przetwórz tylko nieukończone pozycje z pierwotnego zakresu. Jeśli nie można potwierdzić zakresu, wróć na stronę, z której uruchomiono zadanie, i dokonaj wyboru ponownie. Wysłane już żądania nadal mogą zostać naliczone.
+Zadania zaplanowane odczytują reguły z projektu, do którego należą. Gdy szablon nie został potwierdzony, żądanie modelu nie jest wysyłane. Sprawdź ostatni stan w centrum zadań, otwórz właściwy projekt, uruchom tę samą operację ręcznie i zweryfikuj szablony.
 
-## 16. Integracja MCP
+## 16. Dostęp MCP
 
-![Integracja MCP](../screenshots/12-mcp.png)
+![Dostęp MCP](../screenshots/12-mcp.png)
 
-Po włączeniu skopiuj rzeczywisty adres punktu końcowego i wybierz w kliencie Streamable HTTP. Po przełączeniu między wybranymi narzędziami a pełnym zestawem połącz się ponownie. Token chroni wyłącznie punkt końcowy MCP i nie zabezpiecza lokalnego Web API. Zezwalaj na operacje tylko zaufanym klientom.
+Włącz go na stronie „Ustawienia → Dostęp MCP”. Adres punktu końcowego ma postać:
 
-`http://127.0.0.1:7861/mcp/` · `Authorization: Bearer <token>` · `/api`
+```
+http://127.0.0.1:7861/mcp/
+```
+
+Port wynika ze zmiennej środowiskowej `PORT` i domyślnie wynosi 7861. Strona ustawień pokazuje faktyczny adres i umożliwia skopiowanie go jednym kliknięciem.
+
+W ogólnym kliencie MCP wybierz transport Streamable HTTP i wpisz powyższy adres URL. Jeśli ustawiono token, dodaj nagłówek `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
 ```
 
+### Zakres narzędzi
+
+Domyślny zakres **Wybrane** udostępnia narzędzia wysokopoziomowych przepływów. Zakres **Wszystkie** dodaje narzędzia generowane na podstawie interfejsów API.
+
+Po zmianie zakresu ponownie podłącz klienta i odśwież listę narzędzi.
+
 `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
 
-`succeeded` → `result` → `path` / `download_url`
+### Przepływ długich zadań
+
+1. Wywołaj narzędzie `start_*`; zwrócony wynik zawiera `{job_id}`.
+2. Wywołaj `wait_job(job_id)`, aby czekać; domyślnie maksymalnie 60 sekund, z możliwością kolejnego oczekiwania.
+3. Jeśli zwrócono `waiting_input`, na przykład przy potwierdzeniu gotowego tłumaczenia lub przeglądzie tekstu osadzonego, skonstruuj odpowiedź zgodnie z `question.type` i wywołaj `answer_job`, a następnie kontynuuj `wait_job`.
+4. Stan `succeeded` prowadzi do `result`, a następnie `path` lub `download_url`.
+
+### Operacje niebezpieczne i bezpieczeństwo
+
+- Usunięcie projektu lub import nadpisujący wymaga jawnego `confirm=true`; w przeciwnym razie narzędzie odmówi działania i opisze skutki.
+- Punkt końcowy MCP nasłuchuje wyłącznie na komputerze lokalnym. Opcjonalny token jest sprawdzanym tylko dla `/mcp` i **nie dotyczy `/api`**; interfejs WebUI i inne lokalne procesy mogą nadal łączyć się bezpośrednio z API, z tym samym poziomem zaufania co bez MCP.
+- Po ustawieniu tokena żądania bez poprawnego Bearer otrzymują 401. Żądania z nagłówkiem Origin przeglądarki są zawsze odrzucane, aby złośliwe strony nie mogły uzyskać dostępu do lokalnego MCP.
 
 ## 17. Czcionki w aplikacji
 
-Dodaj czcionki zawierające znaki języka docelowego i dopuszczone do dystrybucji. Możesz wybrać kilka plików naraz. Bez dostępnej czcionki eksport zostanie zatrzymany. Przed usunięciem czcionki sprawdź, które projekty jej używają.
+Program nie zawiera własnych czcionek. Dodaj czcionkę obsługującą znaki tłumaczenia i zezwalającą na jej dystrybucję.
 
-`fonts/` · `.ttf` · `.otf` · `.ttc`
+- Lista pokazuje wszystkie czcionki w aplikacji: nazwę, format, rozmiar i położenie. Pod każdą pozycją znajduje się stały przykład pokazujący wygląd czcionki.
+- **Dodaj czcionkę**: wybierz pliki `.ttf`, `.otf` lub `.ttc` z komputera; można wskazać kilka naraz. Czcionki są zapisywane w katalogu `fonts` katalogu danych.
+- **Usuń**: czcionki z katalogu danych można usuwać. Jeśli projekt używa ich jako zamienników, program najpierw wyświetla listę takich projektów i dopiero po potwierdzeniu usuwa czcionkę. Czcionek z katalogu programu nie można usuwać.
+- Czcionek `.ttf`, których nie da się wyświetlić w przeglądarce, nadal uczestniczą w zamianie podczas eksportu.
+
+Podczas eksportu gry w aplikacji musi znajdować się co najmniej jedna czcionka; jeśli jej nie ma, eksport zostaje przerwany z komunikatem.
 
 ## 18. Konfiguracja czcionek
 
-Ustaw domyślną czcionkę zastępczą dla bieżącego projektu. Dla każdej czcionki możesz zachować oryginał lub wskazać inną. Po zmianach wyeksportuj grę ponownie i sprawdź brakujące znaki, łączenie znaków, łamanie wierszy i układ od prawej do lewej.
+Najpierw obejrzyj przykłady języka docelowego i ostrzeżenia o brakujących znakach. Podgląd sprawdza tylko część znaków; po eksporcie w grze trzeba jeszcze sprawdzić łamanie wierszy, układ od prawej do lewego, łączenia znaczników, przycinanie menu i powrót do wersji oryginalnej.
 
-Najpierw sprawdź imiona postaci, terminologię i styl, a potem tłumacz interfejs i dialogi partiami. Przed eksportem sprawdź czcionki, zmienne i znaczniki. Rozpakuj gotową grę i przetestuj w niej menu, zapisy gry i gałęzie fabuły.
+Tutaj decydujesz, na jaką czcionkę zostanie zamieniona każda czcionka gry podczas eksportu. Konfiguracja jest zapisywana w projekcie; zmiany działają dopiero po ponownym eksporcie.
+
+- **Domyślna czcionka zamienna**: podczas eksportu każda wykryta czcionka jest domyślnie zamieniana na tę czcionkę.
+- **Wykryte czcionki**: pochodzą z trzech miejsc — czcionek wbudowanych w silnik, plików czcionek w katalogu gry oraz czcionek z paczki gry. Każdy wiersz pokazuje podgląd oryginalnej czcionki, wybór zamiennika i podgląd po zamianie.
+- Dla każdej czcionki można wybrać jedną z trzech metod:
+- **Zgodnie z domyślną czcionką**: zamień na wybraną powyżej czcionkę zamienną.
+- **Nie zamieniaj**: zachowaj czcionkę gry; odpowiednie, gdy oryginał już zawiera wymagane glify.
+- **Wskaż czcionkę**: zamień na inną czcionkę dostępną w aplikacji.
+- Jeśli zapis czcionki w skrypcie różni się od nazwy pliku, na przykład wielkością liter lub wstępnym ukośnikiem, eksport nadal dokonuje poprawnej zamiany.
+
+Jeśli nie ma pliku czcionki do podglądu albo formatu nie obsługuje przeglądarka, strona podaje tę informację; sama zamiana pozostaje bez zmian.
 
 ## 19. Statystyki użycia
 
-Filtruj według czasu, projektu, dostawcy i modelu. Kliknij żądanie, aby zobaczyć szczegóły. Cenę podawaj za milion tokenów (Token). Puste pole oznacza nieznaną stawkę, a zero oznacza brak opłat. Stawki można ustalać według okresu. Przeliczenie wcześniejszych kosztów wymaga osobnego potwierdzenia.
+Wybierz zakres dat i filtruj według projektu, dostawcy, modelu, zadania lub statusu. Trendy można oglądać co godzinę, dziennie, miesięcznie lub rocznie. Wybierz kolorowanie według modelu, typu tokena lub projektu i najedź kursorem, aby zobaczyć użycie. Kliknięcie słupka pokazuje szczegóły danego okresu.
 
-### Dziennik żądań
+„Dziennik żądań” zawiera oś czasu wszystkich zachowanych rekordów zgodnych z filtrem. Kliknij oś czasu lub wiersz tabeli, aby w oknie sprawdzić żądanie, odpowiedź, użycie i czas trwania. Włączenie „Podążaj za najnowszymi” powoduje automatyczne odświeżanie; ręczne wybór wstrzymuje podążanie.
 
-Szczegóły około 500 najnowszych żądań mogą zawierać oryginały i tłumaczenia. Wyczyszczenie szczegółów usuwa żądania i odpowiedzi ze wszystkich projektów, zachowując podsumowania użycia.
+Wywołania modeli są zapisywane lokalnie w `app.db`. Szczegóły około 500 najnowszych żądań mogą zawierać tekst gry i tłumaczenia, więc zachowaj ostrożność podczas udostępniania. Wyczyszczenie szczegółów usuwa żądania i odpowiedzi wszystkich projektów, ale podsumowania użycia pozostają.
 
-`data/app.db`
+Wejście jest dzielone na zwykłe wejście, odczyt pamięci podręcznej i zapis pamięci podręcznej. Nieokreślona przynależność jest pokazywana jako wejście nieskategoryzowane, a niewykryte wskaźniki jako nieznane.
+
+W „Konfiguracji cen” wybierz walutę i wpisz cenę za milion tokenów dla zwykłego wejścia, wyjścia, odczytu pamięci podręcznej i zapisu pamięci podręcznej. Puste pole oznacza nieznaną cenę, a zero oznacza usługę bezpłatną. Różne waluty są sumowane osobno.
+
+Po włączeniu rozliczenia według pory dnia można wybrać czas lokalny żądania albo stałe przesunięcie UTC. Przedziały mogą przekraczać północ, obejmują minutę początkową, nie obejmują minuty końcowej i nie mogą się nakładać. Niepokryte godziny używają ceny domyślnej. Jeśli historyczne rekordy nie mają wystarczającej precyzji czasu do ustalenia ceny, zachowywany jest pierwotny koszt.
+
+Domyślnie wyceniane są tylko żądania wysłane po zapisaniu. Po zaznaczeniu „Nadpisz historyczne koszty” i potwierdzeniu rekordy możliwe do dokładnej wyceny w bieżącej konfiguracji, punkcie końcowym i modelu zostaną przeliczone według nowych cen. Niepewne wpisy oraz oryginalny rekord rozliczeń pozostaną bez zmian.
+
+Po zmianie dostawcy lub adresu API ustaw ceny ponownie.
 
 > Po aktualizacji z v0.5.16 zapisane szczegóły wcześniejszych żądań pozostają widoczne, ale nie wliczają się do łącznego użycia. Wcześniejsze opłaty sprawdź na fakturach dostawcy.
 
 ## 20. Preferencje
 
-Domyślnie język programu odpowiada językowi systemu. Wpływa także na prompty i nowe analizy. Zmiana języka interfejsu nie modyfikuje istniejących tłumaczeń. Preferencje zapisują się automatycznie. W razie błędu możesz ponowić zapis. Migracja katalogu danych wymaga osobnego potwierdzenia.
+Język oprogramowania domyślnie odpowiada językowi systemu. W preferencjach można zmienić język interfejsu, pełnych promptów oraz nowo generowanych opisów analiz. Domyślny cel nowego projektu podąża za językiem oprogramowania i można go zmienić w preferencjach albo podczas tworzenia projektu. Istniejące projekty zachowują stały cel. Zmiana języka interfejsu nie przepisuje tłumaczeń gry, historycznych analiz ani zadań w toku. Przy następnym uruchomieniu zadania zaplanowanego obowiązuje bieżący język oprogramowania.
 
-Tworząc projekt, wybierz jeden z 41 języków docelowych. Domyślnie jest to język interfejsu, ale możesz go określić w preferencjach. Aby przetłumaczyć grę na inny język, utwórz osobny projekt z oryginalnej gry.
+Preferencje są zapisywane automatycznie. Jeśli zapis się nie powiedzie, kliknij „Zapisz ponownie”. Migracja katalogu danych wymaga osobnego potwierdzenia.
+
+Po uaktualnieniu ze starej wersji na systemie niechińskim najpierw sprawdź język oprogramowania. Własne szablony ze starej wersji chińskiej uproszczonej nadal pozostają pod tym językiem. Aby ich używać, przełącz się z powrotem na chiński uproszczony albo w ustawieniach promptów skopiuj je do szkicu bieżącego języka, sprawdź i zapisz.
+
+Po uaktualnieniu można wybrać „Zachowaj bieżącą konfigurację” albo „Wejdź do kreatora ustawień”. Zachowanie konfiguracji nie włącza automatycznej kopii zapasowej oryginalnej gry.
+
+Liczba dni retencji dziennika jest zmieniana w „Dziennik aplikacji → Ustawienia dziennika”.
 
 ## 21. Język projektu
 
-Język źródłowy można rozpoznać automatycznie lub wybrać ręcznie. Korekta pojedynczego wiersza ma pierwszeństwo przed ustawieniami pliku i sceny. W nazwie warstwy tłumaczenia, do której trafiają zapisy, wielkość liter ma znaczenie. Migracja tylko uzupełnia braki i zachowuje ręczne powiązania. Po zarchiwizowaniu nieaktywnej warstwy można przejrzeć partie przed przywróceniem.
+Przy pierwszym otwarciu starego projektu sprawdź język docelowy i warstwę zapisu. Potwierdzenie języka nie konwertuje tłumaczeń. Najpierw obejrzyj podgląd zmienianych pozycji, a dopiero potem zdecyduj o migracji, archiwizacji lub przywróceniu.
 
-Przy pierwszym otwarciu starszego projektu sprawdź język docelowy i warstwę, do której są zapisywane zmiany. Potwierdzenie języka nie przekształca tłumaczeń. Obejrzyj podgląd pozycji objętych zmianami, zanim zdecydujesz o migracji, archiwizacji lub przywróceniu.
+Poprawienie wykrytego języka źródłowego nie zmienia języka docelowego projektu. Aktualizacja wersji, naprawa i import pakietu zachowują pierwotny cel projektu. Import między projektami działa tylko dla projektów o tym samym języku docelowym; chiński uproszczony i tradycyjny nie są importowane bezpośrednio między sobą. Jeśli starego projektu nie da się rozpoznać, najpierw zrób kopię zapasową, a potem w panelu języka projektu sprawdź język istniejących tłumaczeń. Potwierdzenie nie konwertuje istniejących przekładów.
 
-`game/tl/chinese/` · `game/tl/tchinese/`
+### Tryb języka źródłowego
+
+Automatyczne rozpoznawanie → ręczne określenie / nieznany (ostrożny tryb)
+
+Ponowne rozpoznanie aktualizuje tylko wynik analizy offline i dowody; ręcznie zablokowane języki oraz nadpisania przez człowieka pozostają. Przed zmianą trybu lub języka zawsze wyświetlany jest podgląd wpływu.
+
+Pojedynczy wiersz ma pierwszeństwo przed ręcznym nadpisaniem pliku lub sceny, a następnie dziedziczona jest konfiguracja projektu albo automatyczne rozpoznanie lokalne.
+
+### Aktywna warstwa zapisu
+
+Aktywna warstwa rozróżnia wielkość liter. Stare warstwy tylko do odczytu służą do przeglądu i migracji, a nieaktywne warstwy można podejrzeć przed archiwizacją i przywróceniem.
+
+- Uzupełniane są tylko nieprzetłumaczone pozycje aktywnej warstwy; istniejące tłumaczenia i ręczne powiązania nie są nadpisywane. Pozycje dostępne wyłącznie w warstwie źródłowej oraz pliki pochodzące spoza aktywnego celu pozostają tylko do odczytu.
+- Archiwizacja usuwa wyłącznie potwierdzone stare wiersze nieaktywnej warstwy z tabeli głównej i zapisuje pełny podgląd przywrócenia. Aktywna warstwa nie jest przepisywana, a zwykły ponowny skan nie uruchamia archiwizacji.
+- Przywracanie odtwarza zapisane partie w niezmienionej postaci, w tym oryginalne ID, szablony, tłumaczenia, potwierdzenia ręczne i odwołania powiązań; nie nadpisywanych danych dodanych później.
 
 ## 22. Przegląd projektu
 
-Sprawdź postępy tłumaczenia i sugerowane kolejne kroki. Z kontroli przed tłumaczeniem przejdź do powiązań imion lub weryfikacji osadzonego tekstu. Przewodnik dla początkujących można w każdej chwili otworzyć ponownie z menu pomocy.
+Po skonfigurowaniu biblioteka projektów pokazuje listę kontrolną od modelu do eksportu i próbnego uruchomienia. Po otwarciu projektu można kontynuować przegląd, a w każdej chwili kliknąć „Pomoc i informacje → Przewodnik dla początkujących”, aby przejść do interesującego kroku.
 
-Najpierw sprawdź imiona postaci, terminologię i styl, a potem tłumacz interfejs i dialogi partiami. Przed eksportem sprawdź czcionki, zmienne i znaczniki. Rozpakuj gotową grę i przetestuj w niej menu, zapisy gry i gałęzie fabuły.
+Sprawdź przed tłumaczeniem → Weryfikacja powiązań imion / Przegląd tekstu osadzonego
+
+Najpierw sprawdź imiona, terminy i styl, a dopiero potem tłumacz interfejs i dialogi partiami. Przed eksportem sprawdź czcionki, zmienne i znaczniki. Po rozpakowaniu gotowego pliku przetestuj menu, zapisy gry i gałęzie fabularne.
 
 ### Centrum zadań
 
-Odśwież stronę, aby ponownie wyświetlić zadania. Jeśli konieczne jest potwierdzenie, otwórz odpowiednie zadanie i sprawdź zgłoszony problem przed kontynuowaniem.
+Po zamknięciu przeglądarki zadania nadal działają, dopóki działa usługa w tle. Ponowne otwarcie interfejsu pokazuje postęp. Zatrzymanie usługi przerywa zadanie.
 
-Po zamknięciu przeglądarki zadania są nadal wykonywane, dopóki działa usługa w tle. Otwórz ponownie interfejs, aby sprawdzić postęp. Zatrzymanie usługi przerywa zadania.
+Po niepowodzeniu lub przerwaniu najpierw sprawdź pierwotne zadanie w centrum zadań. Jeśli można je ponowić, uzupełnij tylko nieukończone pozycje z pierwotnego zakresu. Jeśli zakresu nie da się potwierdzić, wróć na pierwotną stronę i wybierz pozycje ponownie. Wysłane żądania mogą nadal zostać naliczone.
 
-Po niepowodzeniu lub przerwaniu najpierw sprawdź pierwotne zadanie w centrum zadań. Jeśli można je ponowić, przetwórz tylko nieukończone pozycje z pierwotnego zakresu. Jeśli nie można potwierdzić zakresu, wróć na stronę, z której uruchomiono zadanie, i dokonaj wyboru ponownie. Wysłane już żądania nadal mogą zostać naliczone.
+### Statystyki użycia
+
+Wywołania modeli są zapisywane lokalnie w `app.db`. Szczegóły około 500 najnowszych żądań mogą zawierać tekst gry i tłumaczenia, więc zachowaj ostrożność podczas udostępniania. Wyczyszczenie szczegółów usuwa żądania i odpowiedzi wszystkich projektów, ale podsumowania użycia pozostają.
+
+### Częste pytania
+
+- **Po uaktualnieniu lista projektów jest pusta.** Najpierw sprawdź katalog danych i dysk zewnętrzny w „Konfiguracji ścieżek”. Zachowaj stary i nowy katalog, a po potwierdzeniu położenia starych projektów wykonaj migrację. Nie nadpisuj pierwotnych danych pustym katalogiem.
+- **Tłumaczenia są, ale po eksporcie widać oryginał.** Porównaj w „Języku projektu” identyfikatory języka w warstwie aktywnej i w skrypcie, zwracając uwagę na wielkość liter, a potem sprawdź nieustalone pozycje oraz ostrzeżenia o zmiennych i znacznikach. Najpierw zrób kopię zapasową i podejrzyj objęte pozycje, aby nie płacić dwa razy za to samo tłumaczenie.
+- **Stare zadanie nie ma przycisku ponowienia.** Gdy brakuje zakresu pierwotnego zadania, treść projektu się zmieniła albo nie ma już pozycji do uzupełnienia, najpierw sprawdź zapisane wyniki, a potem wróć na pierwotną stronę i wybierz pozycje, które nadal wymagają tłumaczenia.

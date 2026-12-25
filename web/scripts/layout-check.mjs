@@ -109,7 +109,7 @@ async function checkTranslationSelection(page, path, full = true) {
   const unit = names ? '人' : '条'
   const english = await page.locator('html').getAttribute('lang') === 'en'
   const selected = count => page.locator('.selection-count').getByText(english
-    ? `Selected ${count} ${names ? 'characters' : 'entries'} (all pages)`
+    ? `${names ? 'Characters' : 'Entries'} selected (all pages): ${count}`
     : `已选 ${count} ${unit}（跨页）`, { exact: true })
   const pager = page.locator('.page-shell__foot')
   const first = page.locator('tbody .n-checkbox').first()
@@ -143,7 +143,7 @@ async function checkTranslationSelection(page, path, full = true) {
   const checkStable = async action => {
     const y = await tableY()
     if (y.some((pos, i) => Math.abs(pos - initialY[i]) > 1)) {
-      throw new Error(action + '表格位置跳动 ' + initialY + ' → ' + y)
+      throw new Error(path + ' ' + action + '表格位置跳动 ' + initialY + ' → ' + y)
     }
   }
   await checkStable('勾选后')

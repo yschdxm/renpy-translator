@@ -1,3 +1,4 @@
+import { applyPreferences } from '../src/i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isVNode } from 'vue'
 import type { MessageApi } from 'naive-ui'
@@ -139,6 +140,24 @@ describe('api/client request helpers', () => {
       headers: {},
       body: undefined,
     })
+  })
+
+  it('翻译已知错误和校验提示，保留用户配置名及原始校验详情', async () => {
+    const detail = [{ loc: ['body', 'ui_locale'], msg: 'Value error, 请选择支持的语言' }]
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ error: { code: 'NOT_FOUND', message: '配置不存在: 取消' } }, 404))
+      .mockResolvedValueOnce(jsonResponse({ detail }, 422))
+      .mockResolvedValueOnce(jsonResponse({ error: { code: 'UI_LOCALE_FIXED', message: '软件语言已更改，请重新加载偏好设置' } }, 409)))
+    try {
+      await applyPreferences({ ui_locale: 'en' })
+      await expect(api.get('/a')).rejects.toMatchObject({ message: 'Configuration not found: 取消' })
+      await expect(api.get('/b')).rejects.toMatchObject({
+        message: 'Select a supported language', detail: JSON.stringify(detail),
+      })
+      await expect(api.get('/c')).rejects.toMatchObject({ message: 'The app language has changed. Reload the page.' })
+    } finally {
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
   })
 
   it('解析标准 error 结构、FastAPI detail、非 JSON 响应和错误编号', async () => {

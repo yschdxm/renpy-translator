@@ -1,3 +1,4 @@
+import { applyPreferences } from '../src/i18n'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { NConfigProvider, NMessageProvider } from 'naive-ui'
@@ -116,6 +117,15 @@ describe('ExportTextsDialog', () => {
       expect(document.body.textContent).toContain('导出翻译文本')
       expect(document.body.textContent).toContain('对话翻译 · 导出列')
 
+      try {
+        await applyPreferences({ ui_locale: 'en' })
+        await flushPromises()
+        expect(document.body.textContent).toContain('UI Strings')
+        expect(document.body.textContent).not.toMatch(/人名表|对话翻译|术语表/)
+      } finally {
+        await applyPreferences({ ui_locale: 'zh-Hans' })
+        await flushPromises()
+      }
       // 选择仅当前筛选结果，校验筛选摘要
       clickRadio('仅当前筛选结果')
       await flushPromises()

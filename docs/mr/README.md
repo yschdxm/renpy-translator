@@ -10,12 +10,12 @@
 
 <br>
 
-[![नवीनतम आवृत्ती](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![एकूण डाउनलोड](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![समर्थित प्लॅटफॉर्म](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![नवीनतम आवृत्ती](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E0%A4%A8%E0%A4%B5%E0%A5%80%E0%A4%A8%E0%A4%A4%E0%A4%AE%20%E0%A4%86%E0%A4%B5%E0%A5%83%E0%A4%A4%E0%A5%8D%E0%A4%A4%E0%A5%80)](https://github.com/yschdxm/renpy-translator/releases)
+[![एकूण डाउनलोड](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E0%A4%8F%E0%A4%95%E0%A5%82%E0%A4%A3%20%E0%A4%A1%E0%A4%BE%E0%A4%89%E0%A4%A8%E0%A4%B2%E0%A5%8B%E0%A4%A1)](https://github.com/yschdxm/renpy-translator/releases)
+[![समर्थित प्लॅटफॉर्म](https://img.shields.io/badge/%E0%A4%B8%E0%A4%AE%E0%A4%B0%E0%A5%8D%E0%A4%A5%E0%A4%BF%E0%A4%A4%20%E0%A4%AA%E0%A5%8D%E0%A4%B2%E0%A5%85%E0%A4%9F%E0%A4%AB%E0%A5%89%E0%A4%B0%E0%A5%8D%E0%A4%AE-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py इंजिन](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%E0%A4%B5%E0%A4%BF%E0%A4%95%E0%A4%BE%E0%A4%B8%E0%A4%BE%E0%A4%B2%E0%A4%BE%20%E0%A4%AA%E0%A4%BE%E0%A4%A0%E0%A4%BF%E0%A4%82%E0%A4%AC%E0%A4%BE%20%E0%A4%A6%E0%A5%8D%E0%A4%AF%E0%A4%BE-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -104,7 +104,7 @@
 - **गेमची निर्यात**
   - एका क्लिकमध्ये संवाद व स्ट्रिंगची भाषांतरे भरणे, पात्रांची नावे बदलणारा `translate python` ब्लॉक लिहिणे आणि भाषांतराचे फॉन्ट (`font_replacement_map` सह) व भाषा निवडण्याचा पर्याय जोडणे
   - Ren'Py `%` फॉरमॅटिंगमधील अडचणी आपोआप हाताळते (एस्केप न केलेले `%` एस्केप होते आणि `strftime`/`%(name)s` कायम राहतात)
-  - डिकंपाइलेशनमधून तयार झालेले `.rpy` आपोआप हटवते, जेणेकरून अंतिम पॅकेज गेमचा मूळ बाइटकोड चालवेल. जुन्या प्रकल्पाचा बॅकअप नसल्यास SDK ने बाइटकोड पुन्हा कंपाइल करण्याची स्पष्ट सूचना मिळते
+  - डिकंपाइलेशनमधून तयार झालेले `.rpy` आपोआप हटवते, जेणेकरून अंतिम पॅकेज गेमचा मूळ बाइटकोड चालवेल. जुन्या प्रकल्पात मूळ स्क्रिप्ट बाइटकोडचा बॅकअप नसल्यास, निर्यात केलेल्या पॅकेजमध्ये SDK ने पुन्हा कंपाइल केलेला बाइटकोड समाविष्ट केला जातो
 - **AI मॉडेल संरचना**
   - OpenAI-सुसंगत इंटरफेस आणि Anthropic Messages इत्यादी प्रोटोकॉल (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go इत्यादी) समर्थित आहेत. सध्याचे कार्य न थांबवता कधीही संरचना बदलता येते आणि बदल तात्काळ लागू होतो. «जोडणी तपासा» उपलब्ध आहे
   - तर्कप्रक्रिया मोडच्या तीन स्थिती (डीफॉल्टनुसार / सुरू / बंद). DeepSeek V4, GLM, Doubao इत्यादींचे समान रचनेचे thinking पॅरामीटर समर्थित आहेत. टेम्परेचर रिकामे सोडल्यास पाठवले जात नाही
@@ -151,7 +151,7 @@
 
 ### 2. तीन टप्प्यांत सुरुवात
 
-1. **अ‍ॅप सुरू करा** — चालू झाल्यावर अ‍ॅप सिस्टम ट्रेमध्ये राहतो. ट्रे मेनूवर उजवे क्लिक करून कधीही `打开界面` (डेस्कटॉप विंडो उघडा) / `用浏览器打开` (ब्राउझरमध्ये उघडा) / `退出服务` (सेवा बंद करा) निवडा. WebUI चा डीफॉल्ट पत्ता `http://localhost:7861` आहे.
+1. **अ‍ॅप सुरू करा** — चालू झाल्यावर अ‍ॅप सिस्टम ट्रेमध्ये राहतो. ट्रे मेनूवर उजवे क्लिक करून कधीही `इंटरफेस उघडा` (डेस्कटॉप विंडो उघडा) / `ब्राउझरमध्ये उघडा` / `सेवा बंद करा` निवडा. WebUI चा डीफॉल्ट पत्ता `http://localhost:7861` आहे.
 2. **AI मॉडेल कॉन्फिगर करा** — «मॉडेल संरचना» येथे सेवा प्रदाता किंवा सानुकूल OpenAI-सुसंगत इंटरफेस (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go इत्यादी) जोडा. संदर्भ विंडो आणि कमाल आउटपुट लांबी तपासा. «जोडणी तपासा» क्लिक करून जतन व सक्रिय करा.
 3. **गेम आयात करून भाषांतर सुरू करा** — «प्रकल्प व्यवस्थापन» येथे गेम फोल्डर निवडा, `.zip` पॅकेज ड्रॅग करा किंवा मूळ गेमचा बॅकअप वापरा. लक्ष्य भाषा निवडा. प्रकल्प तयार करताना गरजेनुसार जुळणारा Ren'Py SDK डाउनलोड होतो. «पथ संरचना» येथे स्वतः आधीही डाउनलोड करता येतो.
 

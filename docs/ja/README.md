@@ -10,12 +10,12 @@
 
 <br>
 
-[![最新バージョン](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![累計ダウンロード数](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![対応プラットフォーム](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![最新バージョン](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E6%9C%80%E6%96%B0%E3%83%90%E3%83%BC%E3%82%B8%E3%83%A7%E3%83%B3)](https://github.com/yschdxm/renpy-translator/releases)
+[![累計ダウンロード数](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E7%B4%AF%E8%A8%88%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89%E6%95%B0)](https://github.com/yschdxm/renpy-translator/releases)
+[![対応プラットフォーム](https://img.shields.io/badge/%E5%AF%BE%E5%BF%9C%E3%83%97%E3%83%A9%E3%83%83%E3%83%88%E3%83%95%E3%82%A9%E3%83%BC%E3%83%A0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py エンジン](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%E9%96%8B%E7%99%BA%E3%82%92%E6%94%AF%E6%8F%B4-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -88,7 +88,7 @@
 
 - **プロジェクト管理**
   - ゲームフォルダーまたは ZIP からプロジェクトを作成。`.rpa` を自動展開し `.rpyc` を逆コンパイル（ソースがない場合のみ `unrpyc` が必要）。
-  - Ren'Py 8.x / 7.x を自動判別し、対応する SDK がなければダウンロード。一致する版がなければ同じメジャーバージョンを使用し、ログに記録。
+  - Ren'Py 8.x / 7.x を自動判別し、エンジンバージョンに完全一致する SDK がなければダウンロード。一致する版を取得できなければ同じメジャーバージョンの最新の SDK に切り替え、タスクログに記録。
   - 翻訳先の既存訳を自動検出して処理方法を確認し、SDK テンプレートとの重複取り込みを防止。
   - プロジェクト一式の書き出しと取り込み。翻訳先が同じプロジェクト間では原文で照合して訳文を再利用し、競合を個別に比較。
 - **人名翻訳と人物分析**
@@ -104,16 +104,16 @@
 - **ゲームの書き出し**
   - 会話と文字列の訳文を反映し、人名の `translate python` 上書きブロック、翻訳用フォント（`font_replacement_map` を含む）、言語選択機能を追加。
   - Ren'Py の `%` 書式に自動対応（単独の `%` はエスケープし、`strftime` と `%(name)s` は保持）。
-  - 逆コンパイルした `.rpy` を自動削除し、元のバイトコードで実行。バックアップがない旧プロジェクトでは SDK で再コンパイルする旨を表示。
+  - 逆コンパイルした `.rpy` を自動削除し、元のバイトコードで実行。元のバイトコードのバックアップがない旧プロジェクトでは、SDK で再コンパイルしたバイトコードをエクスポートするゲームに同梱し、画面とログで知らせます。
 - **AI モデル設定**
   - OpenAI 互換 API や Anthropic Messages などのプロトコルに対応（DeepSeek、GPT、Claude、OpenRouter、OpenCode Go など）。進行中のタスクを止めずに設定を即時切り替え。「接続テスト」に対応。
   - 思考モードは既定 / 有効 / 無効の 3 段階（DeepSeek V4、GLM、豆包などの互換 thinking パラメーターに対応）。温度が空欄なら送信しません。
   - OpenCode Go（`opencode.ai`）には固定の `x-opencode-session` セッションヘッダーを自動追加。
-  - アプリ内の「更新を確認」（GitHub Release）で手動確認と起動時のバックグラウンド確認に対応。
+  - アプリ内の「更新を確認」（GitHub Release）で手動確認と、起動時に通知せず自動で確認する機能に対応。
 - **タスクと診断**
   - 長時間タスクをバックグラウンドで永続化。リアルタイム SSE ログ、タスクセンターのドロワー、ステータスバー、実行中バッジ。再読み込みや再起動後は自動で再接続し履歴を再生。
   - 対話型タスクは既存訳の検出や埋め込みテキストの確認で一時停止でき、再読み込み後にダイアログを再表示。
-  - 同種のタスクは重複実行を防止。現在のバッチ終了後に停止するか即時中止を選択可能。再試行は元の範囲を確認できる未完了項目に限定。
+  - 同種のタスクは重複実行を防止。「現在のバッチ完了後に停止」と「今すぐ中止」を選べます。中止後も送信済みのリクエストは課金される場合があります。再試行は、範囲を確認できた元のタスクの未完了項目に限ります。
   - 使用量はモデル、トークン種別、プロジェクト別に推移を表示。時間帯別料金と過去の費用の再計算に対応し、リクエストログで詳細を確認。アプリログはキーワード、レベル、モジュールで絞り込みでき、既定の保存期間は 30 日。
 
 </details>
@@ -145,14 +145,14 @@
 
 | プラットフォーム | 推奨形式 | 説明 |
 | :--- | :--- | :--- |
-| **Windows** | `*-setup-*-windows.exe` / `*-portable.zip` | 管理者権限が不要で逆コンパイル環境を同梱。ポータブル版は展開して実行。 |
+| **Windows** | `*-setup-*-windows.exe` / `*-portable.zip` | インストーラーは管理者権限が不要で、逆コンパイル環境を同梱。ポータブル版は展開して実行。 |
 | **macOS** | `*.dmg` | ネイティブの `.app` 形式（対応アーキテクチャは配布物を参照） |
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | `x86_64` と `ARM64` の両方に対応 |
 
 ### 2. 最初の 3 ステップ
 
-1. **アプリを起動**。システムトレイに常駐します。右クリックで `打开界面` (デスクトップウィンドウを開く) / `用浏览器打开` (ブラウザーで開く) / `退出服务` (サービスを終了) を選べます。WebUI の既定のアドレスは `http://localhost:7861` です。
-2. **AI モデルを設定**。「モデル設定」でサービス提供元またはカスタム OpenAI 互換 API（DeepSeek、Claude、GPT、OpenRouter、OpenCode Go など）を追加。コンテキストウィンドウと最大出力長を確認し、「接続テスト」後に保存して有効化します。
+1. **アプリを起動**。システムトレイに常駐します。右クリックで `画面を開く` / `ブラウザーで開く` / `サービスを終了` を選べます。WebUI の既定のアドレスは `http://localhost:7861` です。
+2. **AI モデルを設定**。「モデル設定」でサービス提供元またはカスタム OpenAI 互換 API（DeepSeek、Claude、GPT、OpenRouter、OpenCode Go など）を追加。コンテキストウィンドウと最大出力長を確認し、「接続をテスト」した後、保存して有効にします。
 3. **ゲームを取り込んで翻訳**。「プロジェクト管理」でフォルダーを選択、`.zip` をドロップ、または元ゲームのバックアップを使用し、翻訳先を選択。作成時に必要な Ren'Py SDK がダウンロードされます。「パス設定」から事前に手動で入手することもできます。
 
 <details>
@@ -311,7 +311,7 @@ renpy-translator/
 | `project_meta` | プロジェクトのメタデータ（キーと値） |
 | `dialogues` | 会話の翻訳（所属ラベルを含む） |
 | `ui_texts` | UI 文字列の翻訳 |
-| `characters` | 人物情報（人名、人物像、台詞数。主キーは `id`） |
+| `characters` | 人物情報（人名、画像、台詞数。主キーは `id`） |
 | `glossary` | 用語集 |
 | `embedded_candidates` | 埋め込みテキスト候補（AI の判定を保存） |
 | `story_nodes` / `story_edges` | ストーリー分岐図のシーンノードと遷移エッジ（実験的機能） |
@@ -328,14 +328,14 @@ renpy-translator/
 
 本プロジェクトは **MIT ライセンス** で公開されています（[LICENSE](../../LICENSE) を参照）。以下のオープンソースプロジェクトに感謝します。
 
-- **[Ren'Py](https://github.com/renpy/renpy)**（[公式サイト](https://www.renpy.org/)）。翻訳テンプレートの生成と書き出したゲームの実行に SDK とエンジンを使用します。主に MIT、一部 LGPL で、著作権は Tom Rothamel 氏と貢献者に帰属します。SDK は同梱せず、アプリから公式サイトでのダウンロードを案内します。
+- **[Ren'Py](https://github.com/renpy/renpy)**（[公式サイト](https://www.renpy.org/)）。翻訳テンプレートの生成と書き出したゲームの実行に SDK とエンジンを使用します。主に MIT、一部 LGPL で、著作権は Tom Rothamel 氏と貢献者に帰属します。SDK は同梱されていません。必要に応じてアプリが公式サイトからダウンロードします。
 - **[unrpyc](https://github.com/CensoredUsername/unrpyc)**。`.rpyc` 逆コンパイラー（MIT ライセンス、Copyright © 2012-2024 Yuri K. Schlesner, CensoredUsername, Jackmcbarn）。ライセンス全文は配布物の `tools/unrpyc/LICENSE` に含まれます。
 - **Python Embeddable Package**（PSF ライセンス、`tools/python-embed/LICENSE.txt`）。Windows 版のみに同梱され、凍結環境で逆コンパイル用の子プロセスに使用します。
 
 > [!CAUTION]
 > **ご利用前に必ずご確認ください**
 > 1. 本ツールは**学習、研究、個人利用**専用です。正当な権利を持つか、原作者の明示的な許可を得たゲームだけを翻訳してください。権利を侵害する配布や商用利用は禁止します。
-> 2. 翻訳やバージョン更新の前に元のゲームファイルをバックアップしてください。
+> 2. 翻訳やバージョン更新の前に元のゲームファイルをバックアップすることをおすすめします。
 > 3. 本ツールを使用すると、以下の免責事項をすべて読み、同意し、法的責任および利用上の責任を負うことを了承したものとみなします。
 
 <details>
@@ -351,7 +351,7 @@ renpy-translator/
 - **現地法令の遵守**。お住まいの国や地域の法令に従って利用してください。
 - **知的財産権の尊重**。正当な権利または許可があるゲームだけを翻訳してください。
 - **正当な許可の取得**。ゲームの翻訳前に原作者または著作権者の明示的な許可を得てください。
-- **利用責任の負担**。本ツールの利用によるあらゆる結果について利用者がすべての法的責任を負います。
+- **利用責任の負担**。本ツールの利用によるあらゆる結果について、利用者が単独ですべての責任を負います。
 
 #### 3. 法令遵守
 以下に関する法令は国や地域によって異なります。

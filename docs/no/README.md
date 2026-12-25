@@ -4,18 +4,18 @@
 
 # Ren'Py-spilloversetteren
 
-**En komplett AI-arbeidsflate for oversettelse av visuelle romaner**
+**En samlet AI-arbeidsflate for oversettelse av visuelle romaner**
 <br>
 <sub>Fra spillimport med automatisk utpakking og kontekstbasert oversettelse med figurprofiler til sømløs videreføring ved versjonsoppdatering og eksport med ett klikk og automatisk retting av kompileringsfeil</sub>
 
 <br>
 
-[![Nyeste versjon](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Totalt antall nedlastinger](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Støttede plattformer](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Nyeste versjon](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Nyeste%20versjon)](https://github.com/yschdxm/renpy-translator/releases)
+[![Totalt antall nedlastinger](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Totalt%20antall%20nedlastinger)](https://github.com/yschdxm/renpy-translator/releases)
+[![Støttede plattformer](https://img.shields.io/badge/St%C3%B8ttede%20plattformer-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py-motoren](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-St%C3%B8tt%20utviklingen-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -51,7 +51,7 @@ Når en visuell Ren'Py-roman lokaliseres på tradisjonelt vis, går ofte 80 % av
 | **Maskinoversettelse ødelegger innlevelsen**<br>Navn oversettes vilkårlig, de samme faguttrykkene får ulike oversettelser, og alle figurene høres like ut. | **Kontekstbevisst AI-oversettelse**. Ett kall oversetter navn og lager profiler av figurenes personlighet og talemønstre. Ordlisten bygges opp automatisk, og relevante termer legges inn for hver batch for å spare tokener. |
 | **Uoversatte tekster og motorkrasj ved eksport**<br>Knapper uten `_()` i kildekoden blir oversett, ubeskyttede `%` gir feil, og hardkodede engelske skrifttyper gir firkanter. | **Søk etter innebygd tekst og rett kompileringsfeil automatisk ved eksport**. Programmet søker lokalt i kildekoden, tilbyr valgfri AI-gjennomgang, beskytter ubeskyttede `%` og erstatter skrifttyper for oversettelsen. Ved eksport validerer det med SDK-et og forsøker å rette kompileringsfeil automatisk. |
 | **En spilloppdatering gjør oversettelsesarbeidet bortkastet**<br>Når opphavspersonen gir ut en ny versjon, er det vanskelig å overføre og matche titusenvis av eksisterende oversettelser. | **Oppdater prosjektet på stedet med ett klikk på Oppdater versjon**. Oversettelser overføres ved nøyaktig samsvar med originalteksten. Linjer med små endringer forhåndsutfylles ut fra likhet og føres opp på en gjennomgangsliste. Ved feil eller avbrudd rulles prosjektet automatisk tilbake til forrige versjon. |
-| **Batchoversettelse av titusenvis av linjer krever tilsyn, og lukking av vinduet stopper oppgaven**<br>Oppgaver avbrytes når grensesnittet lukkes, ingen følger med på API-kjøringer til halv pris om natten, og det er vanskelig å overlate arbeidet til en AI-assistent. | **Tre grensesnitt med bakgrunnsdrift, planlagte oppgaver og direkte MCP-tilkobling**. Systemstatusfelt, skrivebord og WebUI fungerer uavhengig av bakgrunnstjenesten. Batchkjøringer kan planlegges over midnatt, og Claude Code eller Cursor kan styre programmet direkte. |
+| **Batchoversettelse av titusenvis av linjer krever tilsyn, og lukking av vinduet stopper oppgaven**<br>Oppgaver avbrytes når grensesnittet lukkes, ingen følger med på API-kjøringer til halv pris om natten, og det er vanskelig å overlate arbeidet til en AI-assistent. | **Tre grensesnitt med bakgrunnsdrift, planlagte oppgaver og direkte MCP-tilkobling**. Bakgrunnstjenesten kjører videre når du lukker systemstatusfeltet, skrivebordsvinduet eller WebUI. Batchkjøringer kan planlegges over midnatt, og Claude Code eller Cursor kan styre programmet direkte. |
 
 ---
 
@@ -96,7 +96,7 @@ I tillegg til hovedflyten for oversettelse og eksport følger det med to visuali
   - Ett AI-kall oversetter navn og analyserer personlighet, talestil og oversettelsesforslag. Svært lange replikker deles automatisk opp. Batchstørrelsen beregnes dynamisk ut fra modellens kontekstvindu.
 - **Oversett og korrekturles grensesnitttekster og dialoger**
   - Søk, statusfilter (alle, uoversatt, oversatt, mislykket), sideinndeling, sortering og filtrering etter figur
-  - Finpuss i en redigerer med flere linjer, forhåndsvis det filtrerte omfanget og erstatt tekst i flere oppføringer. Tøm oversettelser med ett klikk via flervalg eller direkte i raden for å sette dem tilbake til uoversatt.
+  - Rediger i et vindu med flere linjer, forhåndsvis det filtrerte omfanget og erstatt tekst i flere oppføringer. Tøm oversettelser med ett klikk via flervalg eller direkte i raden for å sette dem tilbake til uoversatt.
   - Oversett én oppføring, avmerkede oppføringer, gjeldende side, alle uoversatte oppføringer, gjeldende filter eller valgte figurer. Bekreft omfanget før start, og stopp når som helst.
   - Bytt med ett klikk mellom tre oversettelsesmoduser (grundig med alle funksjoner, lett med termer, navn og forslag, eller ren batchbehandling), med fem separate kontekstvalg.
   - Skriv stilguiden selv eller la AI lage en fra et utvalg replikker. Legg til, slett og rediger oppføringer i ordlisten via grensesnittet, og filtrer etter kilde.
@@ -104,17 +104,17 @@ I tillegg til hovedflyten for oversettelse og eksport følger det med to visuali
 - **Spilleksport**
   - Fyll ut dialoger og grensesnitttekster med ett klikk, skriv en `translate python`-blokk som overstyrer figurnavn, og legg til skrifttyper for oversettelsen, inkludert `font_replacement_map`, samt tilgang til språkvalg.
   - Håndterer automatisk formateringsfeller med `%` i Ren'Py. Ubeskyttede `%` beskyttes, mens `strftime` og `%(name)s` beholdes.
-  - Fjerner automatisk `.rpy` fra dekompileringen slik at den ferdige pakken kjører spillets opprinnelige bytekode. For eldre prosjekter uten sikkerhetskopi blir du uttrykkelig bedt om å kompilere bytekoden på nytt med SDK-et.
+  - Fjerner automatisk `.rpy` fra dekompileringen slik at den ferdige pakken kjører spillets opprinnelige bytekode. For eldre prosjekter uten sikkerhetskopi får du tydelig beskjed om at eksportpakken bruker bytekode som SDK-et har kompilert på nytt.
 - **AI-modelloppsett**
   - Støtter OpenAI-kompatible grensesnitt og protokoller som Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go med flere). Bytt mellom oppsett når som helst, med umiddelbar virkning og uten å avbryte pågående oppgaver. Tilkoblingen kan testes.
   - Tre valg for resonnering (følg standard, på og av), kompatible med thinking-parametere i samme format hos blant andre DeepSeek V4, GLM og Doubao. Et tomt temperaturfelt sendes ikke.
   - For OpenCode Go (`opencode.ai`) legges en stabil økthodeverdi `x-opencode-session` automatisk til.
   - Se etter oppdateringer i programmet via GitHub Releases, manuelt eller stille og automatisk ved oppstart.
 - **Oppgavesystem og diagnostikk**
-  - Langvarige bakgrunnsoppgaver lagres og gir sanntidslogger over SSE. Oppgavesenteret kan trekkes ut, og det finnes statuslinje og indikator for kjørende oppgaver. Etter oppdatering eller omstart kobles programmet til igjen og viser historikken automatisk.
-  - Interaktive oppgaver kan vente på manuell bekreftelse, for eksempel ved oppdagelse av eksisterende oversettelser eller gjennomgang av innebygd tekst. Dialogboksen åpnes på nytt etter oppdatering av siden.
+  - Langvarige bakgrunnsoppgaver lagres og gir sanntidslogger over SSE. Oppgavesenteret kan trekkes ut, og det finnes statuslinje og indikator for kjørende oppgaver. Etter oppdatering eller omstart kobles programmet til igjen og spiller av fremdriften automatisk.
+  - Interaktive oppgaver kan vente på manuell bekreftelse, for eksempel ved oppdagelse av eksisterende oversettelser eller gjennomgang av innebygd tekst. Dialogboksen åpnes automatisk igjen når du åpner nettleseren på nytt.
   - Oppgaver av samme type utelukker hverandre for å unngå duplikater. Oversettelse kan stoppes etter gjeldende batch eller avbrytes med en gang. Nye forsøk gjelder bare ufullførte oppføringer innenfor omfanget som kan bekreftes for den opprinnelige oppgaven.
-  - Bruksstatistikken viser utvikling etter modell, tokentype og prosjekt, med tidsavhengige priser og ny beregning av tidligere kostnader. Detaljer finnes i forespørselsloggen. Programloggen kan filtreres etter søkeord, nivå og modul og beholdes som standard i 30 dager.
+  - Bruksstatistikken viser utvikling etter modell, tokentype og prosjekt, med tidsbasert prising og ny beregning av tidligere kostnader. Detaljer finnes i forespørselsloggen. Programloggen kan filtreres etter søkeord, nivå og modul og beholdes som standard i 30 dager.
 
 </details>
 
@@ -146,12 +146,12 @@ Last ned installasjonspakken eller den portable utgaven for operativsystemet dit
 | Plattform | Anbefalt format | Beskrivelse |
 | :--- | :--- | :--- |
 | **Windows** | `*-setup-*-windows.exe` / `*-portable.zip` | Installasjonspakken krever ikke administratorrettigheter og har innebygd dekompileringsmiljø. Den portable utgaven er klar til bruk etter utpakking. |
-| **macOS** | `*.dmg` | Egen `.app`-pakke. Arkitekturen fremgår av utgivelsespakken. |
+| **macOS** | `*.dmg` | Klargjort som en `.app`-applikasjon. Arkitekturen fremgår av utgivelsespakken. |
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Tilgjengelig for både `x86_64` og `ARM64` |
 
 ### 2. Kom i gang på tre trinn
 
-1. **Start programmet**. Det blir værende i systemstatusfeltet. Høyreklikk der for å velge `打开界面` (åpne skrivebordsvinduet), `用浏览器打开` (åpne i nettleseren) eller `退出服务` (avslutt tjenesten). Standardadressen til WebUI er `http://localhost:7861`.
+1. **Start programmet**. Det blir værende i systemstatusfeltet. Høyreklikk der for å velge `Åpne grensesnittet` (åpne skrivebordsvinduet), `Åpne i nettleser` (åpne i nettleseren) eller `Avslutt tjenesten` (avslutt tjenesten). Standardadressen til WebUI er `http://localhost:7861`.
 2. **Sett opp AI-modellen**. Legg til en leverandør eller et tilpasset OpenAI-kompatibelt grensesnitt i modelloppsettet, for eksempel DeepSeek, Claude, GPT, OpenRouter eller OpenCode Go. Sjekk kontekstvindu og maksimal utdatalengde. Test tilkoblingen, lagre oppsettet og aktiver det.
 3. **Importer spillet og begynn å oversette**. Velg en spillmappe i prosjektadministrasjonen, dra inn et `.zip`-arkiv eller bruk en sikkerhetskopi av originalspillet. Velg målspråk. Riktig Ren'Py SDK lastes ned ved behov når prosjektet opprettes. Du kan også laste det ned manuelt på forhånd i stiinnstillingene.
 
@@ -162,7 +162,7 @@ Last ned installasjonspakken eller den portable utgaven for operativsystemet dit
 
 #### Datamappe
 - **Portabel utgave**. Hvis det ikke er angitt en egen sti og mappen kan skrives til, lagres data som standard ved siden av den kjørbare filen. Kontroller faktisk sti, avslutt tjenesten og lagre en full sikkerhetskopi på et annet sted før oppgradering.
-- **Installert utgave**. Installasjonsveiviseren for Windows bruker som standard `%LOCALAPPDATA%\renpy-translator`. Stien kan endres både i veiviseren og i programmet under Stiinnstillinger → Datamappe. Før flytting fra programmet må sikkerhetskopien ligge utenfor gammel og ny datamappe og installasjonsmappen. Når installasjonspakken kjøres på nytt, oppdages den eksisterende versjonen automatisk. Du kan velge **oppdatering på eksisterende sted** med samme datamappe eller ny installasjon. Du kan velge installasjonsspråk. Første gang er visningsspråket i Windows forhåndsvalgt, ellers engelsk. Oppdateringer foreslår forrige valg, og avinstallering bruker installasjonsspråket. I Windows beholdes data som standard ved avinstallering. Ved interaktiv avinstallering kan du bekrefte sletting av appdata i den viste mappen, inkludert prosjekter og lokale sikkerhetskopier. Ved stille avinstallering beholdes data alltid.
+- **Installert utgave**. Installasjonsveiviseren for Windows bruker som standard `%LOCALAPPDATA%\renpy-translator`. Stien kan endres både i veiviseren og i programmet under Stiinnstillinger → Datamappe. Før flytting fra programmet må sikkerhetskopien ligge utenfor gammel og ny datamappe og installasjonsmappen. Når installasjonspakken kjøres på nytt, oppdages den eksisterende versjonen automatisk. Du kan velge **oppdatering på stedet med samme sti** med samme datamappe eller ny installasjon. Du kan velge installasjonsspråk. Første gang brukes Windows-visningsspråket som standard, eller engelsk hvis det ikke støttes. Oppdateringer foreslår forrige valg, og avinstallering bruker installasjonsspråket. I Windows beholdes data som standard ved avinstallering. Ved interaktiv avinstallering kan du bekrefte sletting av appdata i den viste mappen, inkludert prosjekter og lokale sikkerhetskopier. Ved stille avinstallering beholdes data alltid.
 
 #### Dekompileringsavhengigheter (bare nødvendig for spill med rpyc-filer uten kildekode)
 - Windows-installasjonspakken og den portable ZIP-filen inneholder `unrpyc` og `python-embed`. De brukes bare hvis den tilhørende kildekoden til en `.rpyc`-fil mangler.
@@ -259,11 +259,11 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Kjernedesign
-- **Separat frontend og backend**. FastAPI REST og SSE. Databasen er serverens eneste autoritative kilde til hendelser. Serveren henter og sender endringene trinnvis. Nettleseren holder UI-tilstanden. Oppgaver går ikke tapt når siden oppdateres eller lukkes.
+- **Separat frontend og backend**. FastAPI REST og SSE. Databasen er serverens eneste autoritative kilde til hendelser. Serveren spør regelmessig etter endringer og sender dem trinnvis. Nettleseren holder UI-tilstanden. Oppgaver går ikke tapt når siden oppdateres eller lukkes.
 - **Vedvarende drift i systemstatusfeltet**. Tjenesten, skrivebordsvinduet og nettleseren er separate prosesser. Bakgrunnsoppgaver fortsetter også når alle grensesnitt er lukket.
-- **Vedvarende oppgaver**. Oppgaver og hendelsesstrømmer lagres i `data/app.db`. Etter oppdatering og ny tilkobling vises historikken automatisk. Oppgaver av samme type utelukker hverandre. Avbruddsstatus er standardisert slik at `cancelled` ikke feilmerkes som `failed`.
+- **Varig lagring av oppgaver**. Oppgaver og hendelsesstrømmer lagres i `data/app.db`. Etter oppdatering og ny tilkobling vises historikken automatisk. Oppgaver av samme type utelukker hverandre. Avbruddsstatus er standardisert slik at `cancelled` ikke feilmerkes som `failed`.
 - **SQLite-isolasjon**. Hvert prosjekt har sin egen `project.db`. WAL-modus og en gjeninntredbar lås per instans serialiserer samtidige lese- og skriveoperasjoner. Oversettelser lagres enkeltvis.
-- **Feildiagnostikk**. Grensesnittet viser feil, programloggen lagrer kontekst der følsomme opplysninger er skjult, og en diagnostikkpakke kan eksporteres ved behov.
+- **Feildiagnostikk**. Grensesnittet viser feil, programloggen lagrer kontekst der sensitive opplysninger er filtrert bort, og en diagnostikkpakke kan eksporteres ved behov.
 - **Bestemmelse av dataroten**. Prioritering for `rt_home`: `RT_HOME` → plattformens stihenvisning → stihenvisningen ved programmet → skrivbar portabel mappe eller plattformens datamappe.
 
 #### Prosjektstruktur
@@ -315,7 +315,7 @@ renpy-translator/
 | `glossary` | Ordliste |
 | `embedded_candidates` | Kandidater for innebygd tekst med lagrede AI-avgjørelser |
 | `story_nodes` / `story_edges` | Scenenoder og hoppkanter i handlingsdiagrammet (eksperimentelt) |
-| `story_scenes` / `story_scene_edges` | Scenekort, miniatyrkandidater og tilknytninger (eksperimentelt) |
+| `story_scenes` / `story_scene_edges` | Scenekort, miniatyrkandidater og tilhørighet til scener (eksperimentelt) |
 | `char_relations` / `char_avatars` | Figurrelasjoner og portretter (eksperimentelt) |
 | `data/app.db: jobs / job_events / settings` | Oppgaver, hendelsesstrøm og globale innstillinger |
 | `data/app.db: scheduled_tasks / api_log_entries / api_usage_daily` | Planlagte oppgaver, historikk for LLM-kall og daglig bruk |
@@ -328,7 +328,7 @@ renpy-translator/
 
 Prosjektet gis ut under **MIT-lisensen** (se [LICENSE](../../LICENSE)). En særlig takk til følgende prosjekter med åpen kildekode.
 
-- **[Ren'Py](https://github.com/renpy/renpy)** ([offisielt nettsted](https://www.renpy.org/)). Verktøyet bruker prosjektets SDK til å generere oversettelsesmaler og som kjøremotor for eksporterte spill. Lisensen er hovedsakelig MIT med enkelte LGPL-komponenter. Opphavsretten tilhører Tom Rothamel og bidragsyterne. Verktøyet distribuerer ikke SDK-et og viser til nedlasting fra det offisielle nettstedet.
+- **[Ren'Py](https://github.com/renpy/renpy)** ([offisielt nettsted](https://www.renpy.org/)). Verktøyet bruker Ren'Pys SDK til å generere oversettelsesmaler og som kjøremotor for eksporterte spill. Lisensen er hovedsakelig MIT med enkelte LGPL-komponenter. Opphavsretten tilhører Tom Rothamel og bidragsyterne. Verktøyet distribuerer ikke SDK-et og viser til nedlasting fra det offisielle nettstedet.
 - **[unrpyc](https://github.com/CensoredUsername/unrpyc)**. Dekompilerer for `.rpyc` (MIT-lisens, Copyright © 2012-2024 Yuri K. Schlesner, CensoredUsername, Jackmcbarn). Distribusjonspakkene inneholder hele lisensteksten i `tools/unrpyc/LICENSE`.
 - **Python Embeddable Package** (PSF-lisens, `tools/python-embed/LICENSE.txt`). Følger bare med Windows-pakkene og brukes av dekompileringens underprosess i det fryste kjøremiljøet.
 
@@ -344,7 +344,7 @@ Prosjektet gis ut under **MIT-lisensen** (se [LICENSE](../../LICENSE)). En særl
 <br>
 
 #### 1. Verktøyets formål
-Verktøyet (Ren'Py-spilloversetteren) er bare til **læring, forskning og personlig bruk**. Verktøyet skal hjelpe brukere med å oversette spill **som de har lovlige rettigheter til** eller **som de har fått uttrykkelig tillatelse til å oversette fra opphavspersonen**.
+Verktøyet (Ren'Py-spilloversetteren) er bare til **læring, forskning og personlig bruk**. Verktøyet skal hjelpe brukere med å oversette spill **de har lovlige rettigheter til** eller **de har fått uttrykkelig tillatelse til å oversette fra opphavspersonen**.
 
 #### 2. Brukerens ansvar
 Brukere av verktøyet skal følge kravene nedenfor.

@@ -10,12 +10,12 @@
 
 <br>
 
-[![Versão mais recente](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Total de downloads](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Plataformas compatíveis](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Versão mais recente](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Vers%C3%A3o%20mais%20recente)](https://github.com/yschdxm/renpy-translator/releases)
+[![Total de downloads](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Total%20de%20downloads)](https://github.com/yschdxm/renpy-translator/releases)
+[![Plataformas compatíveis](https://img.shields.io/badge/Plataformas%20compat%C3%ADveis-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Motor Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Apoie%20o%20desenvolvimento-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -104,7 +104,7 @@ Além do fluxo principal de tradução e exportação, há duas visualizações 
 - **Exportação do jogo**
   - Preencha traduções de diálogos e strings em um clique, escreva blocos de substituição de nomes `translate python` e inclua fontes para a tradução, entre elas `font_replacement_map`, e um seletor de idioma.
   - Trata automaticamente as particularidades da formatação `%` do Ren'Py. Aplica escape a sinais de `%` soltos e preserva `strftime` e `%(name)s`.
-  - Remove automaticamente os arquivos `.rpy` gerados pela descompilação para que o pacote exportado execute o bytecode nativo do jogo. Em projetos antigos sem backup, informa expressamente que é necessário recompilar o bytecode com o SDK.
+  - Remove automaticamente os arquivos `.rpy` gerados pela descompilação para que o pacote exportado execute o bytecode nativo do jogo. Em projetos antigos sem backup, informa expressamente que o pacote usa bytecode recompilado pelo SDK.
 - **Configuração de modelos de IA**
   - Compatível com interfaces OpenAI e protocolos como Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go e outros). Alterne configurações a qualquer momento, com efeito imediato e sem interromper a tarefa atual. Inclui o recurso Testar conexão.
   - Controle de raciocínio com três estados (seguir o padrão, ativar ou desativar), compatível com parâmetros thinking de mesmo formato em DeepSeek V4, GLM e Doubao, entre outros. Se a temperatura ficar em branco, o parâmetro não é enviado.
@@ -151,7 +151,7 @@ Acesse a [**página Releases**](https://github.com/yschdxm/renpy-translator/rele
 
 ### 2. Primeiros passos em três etapas
 
-1. **Inicie o aplicativo**. Ele fica na bandeja do sistema. Clique com o botão direito para escolher `打开界面` (abrir janela da área de trabalho), `用浏览器打开` (abrir no navegador) ou `退出服务` (encerrar o serviço). O endereço padrão da WebUI é `http://localhost:7861`.
+1. **Inicie o aplicativo**. Ele fica na bandeja do sistema. Clique com o botão direito para escolher `Abrir interface` (abrir janela da área de trabalho), `Abrir no navegador` (abrir no navegador) ou `Encerrar serviço` (encerrar o serviço). O endereço padrão da WebUI é `http://localhost:7861`.
 2. **Configure o modelo de IA**. Em Configuração do modelo, adicione um provedor ou uma interface personalizada compatível com OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go e outros), confira a janela de contexto e o comprimento máximo da saída, clique em Testar conexão e, em seguida, salve e ative.
 3. **Importe o jogo e comece a traduzir**. Em Gerenciamento de projetos, selecione a pasta do jogo, arraste um arquivo `.zip` ou use um backup do original e selecione o idioma de destino. Na criação do projeto, o SDK do Ren'Py correspondente é baixado quando necessário. Você também pode baixá-lo antes em Configuração de caminhos.
 
@@ -223,10 +223,10 @@ O PyInstaller não oferece compilação cruzada. O GitHub Actions (`.github/work
 renpy-translator-setup-<ver>-windows.exe          Instalador do Windows (Inno Setup)
 renpy-translator-<ver>-windows-portable.zip       Windows sem instalador
 renpy-translator-<ver>-macos.dmg                  macOS (pacote .app, com arquitetura indicada no pacote publicado)
-renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu（x86_64）
-renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu（ARM64）
-renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE（x86_64）
-renpy-translator-<ver>-linux-arm64.rpm            Fedora / RHEL / openSUSE（ARM64）
+renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu (x86_64)
+renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu (ARM64)
+renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE (x86_64)
+renpy-translator-<ver>-linux-arm64.rpm            Fedora / RHEL / openSUSE (ARM64)
 renpy-translator-<ver>-linux-x86_64.AppImage      Linux universal sem instalação (x86_64)
 renpy-translator-<ver>-linux-aarch64.AppImage     Linux universal sem instalação (ARM64)
 renpy-translator-<ver>-linux-amd64.tar.gz         Linux portátil (x86_64)

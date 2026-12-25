@@ -196,7 +196,7 @@ const { selectedIds, selectionColumn, resetSelection, beginSelection } = useTran
 const selectionConfirm = ref(false)
 const startingSelected = ref(false)
 const selectionLabel = computed(() => selectedIds.value.length
-  ? `${tr('已选')} ${selectedIds.value.length} ${tr('条（跨页）')}` : '')
+  ? tr('已选 {count} 条（跨页）').replace('{count}', String(selectedIds.value.length)) : '')
 watch(selectedIds, () => { selectionConfirm.value = false })
 watch(() => session.currentProject, resetSelection)
 
@@ -602,13 +602,13 @@ function confirmTranslate(title: string, content: string, request: () => Promise
 function onTranslateMenu(key: string) {
   if (key === 'all') {
     confirmTranslate(
-      '全部翻译',
-      '将翻译所有未翻译的文本。可在任务进度中选择「本批完成后停止」或「立即中止」。已发出的请求可能计费。',
+      tr('全部翻译'),
+      tr('将翻译所有未翻译的文本。可在任务进度中选择「本批完成后停止」或「立即中止」。已发出的请求可能计费。'),
       () => api.post(`/api/current/texts/${props.contentType}/translate-all`),
       '没有待翻译的内容')
   } else if (key === 'filtered') {
     confirmTranslate(
-      '翻译当前筛选',
+      tr('翻译当前筛选'),
       `${tr('将翻译当前筛选结果（共 ')}${total.value}${tr(' 条）中未翻译的部分。确定开始？')}`,
       () => api.post(`/api/current/texts/${props.contentType}/translate-all`, {
         filter_mode: query.filter_mode, search: query.search, character: query.character,
@@ -796,7 +796,7 @@ watch(() => [query.filter_mode, query.character], () => {
               :inert="!selectedIds.length || undefined"
             >
               <span class="selection-count rt-primary" aria-hidden="true"
-                    :data-reserve="`${tr('已选')} 8888 ${tr('条（跨页）')}`">
+                    :data-reserve="tr('已选 {count} 条（跨页）').replace('{count}', '8888')">
                 <strong>{{ selectionLabel }}</strong>
               </span>
               <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"

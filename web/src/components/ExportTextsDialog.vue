@@ -33,7 +33,10 @@ const session = useSessionStore()
 
 // 与后端 services/text_export.py COLUMN_DEFS 对齐（列 key + 中文表头）
 const TYPE_LABELS: Record<ExportType, string> = {
-  dialogue: '对话翻译', ui: 'UI 字符串', names: '人名表', glossary: '术语表',
+  get dialogue() { return tr('对话翻译') },
+  get ui() { return tr('UI 字符串') },
+  get names() { return tr('人名表') },
+  get glossary() { return tr('术语表') },
 }
 const COLUMN_OPTIONS: Record<ExportType, Array<{ label: string; value: string }>> = {
   dialogue: [

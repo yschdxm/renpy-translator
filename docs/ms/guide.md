@@ -1,243 +1,524 @@
-# Alat terjemahan Ren'Py · Panduan pengguna
+# Alat Terjemahan Ren'Py · Panduan Pengguna
 
-[README](README.md) · [Muat turun](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
+[README](README.md) · [Releases](https://github.com/yschdxm/renpy-translator/releases)
 
-Gunakan alat penterjemahan Ren'Py untuk mengimport folder permainan atau arkib ZIP ke dalam projek setempat, semak terjemahan, kemudian eksport salinan permainan untuk diuji.
+Gunakan Alat Terjemahan Ren'Py untuk mengimport folder permainan atau arkib ZIP ke dalam projek setempat, menyemak terjemahan, kemudian mengeksport salinan permainan yang boleh diuji.
 
-> Import hanya permainan daripada sumber yang dipercayai dan yang anda dibenarkan untuk memproses. Permintaan kepada model mungkin mengandungi teks asal, terjemahan dan konteks, serta mungkin dikenakan caj. Cuba terjemahkan sedikit teks dahulu.
+Import hanya permainan daripada sumber yang dipercayai dan yang anda dibenarkan untuk memproses. Permintaan kepada model mungkin mengandungi teks asal, terjemahan dan konteks, serta mungkin dikenakan caj. Cuba terjemahkan sedikit teks terlebih dahulu.
 
-Konfigurasi model → Pengurusan projek → Nama dan watak → Rentetan antara muka → Dialog → Konfigurasi fon → Eksport permainan
+**Penggunaan pertama**　Pilih bahasa perisian melalui 「Keutamaan」, dan uji sambungan dalam 「Konfigurasi Model」. Ikon 「?」 di sebelah tajuk halaman akan membuka bab yang sepadan. Tangkapan skrin hanya menunjukkan kedudukan kawalan; teks butang tertakluk kepada antara muka semasa.
+
+Konfigurasi model → Projek baharu → Nama dan watak → Rentetan UI → Dialog → Konfigurasi fon → Eksport permainan
+
+**Bahasa lain · Languages**
+
+[简体中文](../使用说明.md) · [English](../en/guide.md) · [繁體中文](../zh-Hant/guide.md) · [日本語](../ja/guide.md) · [한국어](../ko/guide.md) · [Español](../es/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Italiano](../it/guide.md) · [Português](../pt/guide.md) · [Nederlands](../nl/guide.md)
+
+[Svenska](../sv/guide.md) · [Dansk](../da/guide.md) · [Norsk](../no/guide.md) · [Suomi](../fi/guide.md) · [Polski](../pl/guide.md) · [Čeština](../cs/guide.md) · [Română](../ro/guide.md) · [Magyar](../hu/guide.md) · [Türkçe](../tr/guide.md) · [Ελληνικά](../el/guide.md)
+
+[Русский](../ru/guide.md) · [Українська](../uk/guide.md) · [Български](../bg/guide.md) · [Српски](../sr/guide.md) · [العربية](../ar/guide.md) · [فارسی](../fa/guide.md) · [עברית](../he/guide.md) · [اردو](../ur/guide.md) · [हिन्दी](../hi/guide.md) · [বাংলা](../bn/guide.md)
+
+[मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](../vi/guide.md) · [Bahasa Indonesia](../id/guide.md) · [Filipino](../fil/guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
 
 ## 1. Konfigurasi model
 
 ![Konfigurasi model](../screenshots/07-settings.png)
 
-Pilih penyedia perkhidmatan atau sediakan API serasi anda sendiri, masukkan kunci dan ID model, kemudian semak saiz tetingkap konteks dan panjang output maksimum. Uji sambungan, simpan dan aktifkan konfigurasi.
+Pilih penyedia perkhidmatan atau antara muka serasi tersuai, isikan kunci API dan ID model, kemudian semak tetingkap konteks dan panjang output maksimum. Uji sambungan, simpan dan aktifkan konfigurasi.
 
-Konfigurasi aktif digunakan untuk semua projek. Pengambilan senarai model hanya menyemak katalog. Isikan kapasiti mengikut had sebenar perkhidmatan. Token penaakulan mungkin menggunakan sebahagian daripada kuota output. Jika panjang output maksimum kosong selepas naik taraf, isikan semula.
+Klik 「Dapatkan senarai model」 untuk membaca model yang tersedia pada akaun semasa secara dalam talian dan menggabungkannya ke dalam menu lungsur. Tindakan ini hanya membaca katalog model dan tidak menghantar kandungan untuk diterjemahkan. Untuk platform yang mempunyai banyak model seperti SiliconFlow atau OpenRouter, anda boleh mendapatkan senarai secara dalam talian dan memilihnya. Apabila memilih 「Antara muka serasi OpenAI tersuai」, anda boleh memasukkan Base URL dan ID model secara manual untuk mengekalkan keserasian bagi get laluan khas.
 
-Dalam tetapan lanjutan, anda boleh melaraskan suhu dan mod penaakulan. Pencachean eksplisit dimatikan secara lalai dan hanya tersedia untuk gabungan alamat perkhidmatan dan model tertentu. Penulisan atau penyimpanan data dalam cache mungkin dikenakan caj.
+- **Tetingkap konteks**: jumlah kapasiti tetingkap sebenar yang disediakan oleh perkhidmatan model (`1 K = 1,024 Tokens`, `1 M = 1,048,576 Tokens`); bagi model setempat, isi mengikut nilai yang benar-benar dimuatkan.
+- **Panjang output maksimum**: bilangan token output maksimum yang dibenarkan bagi satu permintaan (termasuk penggunaan pemikiran yang dikira dalam kuota oleh penyedia), digunakan untuk had penjanaan dan kekangan kelompok dinamik.
+- Kandungan pemikiran dikira dalam panjang output maksimum. Semua fungsi terjemahan dan semakan mengikut tetapan ini.
 
-`1 K = 1,024 Tokens` · `1 M = 1,048,576 Tokens`
+Tetapan lanjutan membolehkan anda melaraskan suhu dan mod berfikir. Pencachean eksplisit dimatikan secara lalai dan hanya tersedia untuk gabungan alamat perkhidmatan dan model tertentu. Penulisan atau penyimpanan cache mungkin dikenakan caj.
+
+Selepas menukar penyedia atau model, semak semula kapasiti dan harga per unit. Tetingkap konteks bagi konfigurasi lama ditukar daripada unit K kepada Token. Versi lama menggunakan `1000` untuk menunjukkan tiada had output ditetapkan. Selepas naik taraf, nilai ini dibiarkan kosong dan perlu diisi semula mengikut kapasiti sebenar. Konfigurasi baharu boleh menetapkan `1000` secara eksplisit.
+
+Konfigurasi yang aktif digunakan untuk semua projek. Untuk SDK dan folder data, lihat Bab 2; untuk sambungan MCP, lihat Bab 16; untuk statistik penggunaan, lihat Bab 19.
 
 ## 2. Konfigurasi laluan
 
 ![Konfigurasi laluan](../screenshots/11-paths.png)
 
-Program mencari SDK mengikut versi enjin dan cuba memuat turunnya jika tiada. Jika versi alternatif digunakan, semak log tugas. Sebelum memindahkan data, tunggu sehingga tugas selesai dan pilih folder kosong. Jangan tutup program semasa pemindahan.
+### Ren'Py SDK
 
-`tools/` · `projects/` · `config/` · `data/` · `fonts/` · `backups/` · `exports/`
+Semasa mencipta, mengemas kini dan mengeksport projek, aplikasi akan memadankan SDK mengikut versi enjin permainan dengan tepat dan memuat turun versi tepat yang tiada secara automatik. Jika versi tepat tidak dapat diperoleh, ia akan berundur kepada versi terkini dalam versi utama yang sama dan memaklumkan dalam log tugas. SDK dipasang tetap dalam `tools/` di dalam folder data.
 
-Sebelum menaik taraf perisian, eksport pakej projek, hentikan perkhidmatan latar belakang, kemudian salin seluruh direktori data. Simpan salinan sandaran permainan asal secara berasingan. Untuk kembali ke versi terdahulu, buka salinan sebelum naik taraf dengan versi lama dan simpan secara berasingan terjemahan yang dihasilkan menggunakan versi baharu.
+### Folder data
 
-> Simpan sandaran penuh di luar kedua-dua folder dan sediakan ruang untuk salinan lengkap. Aplikasi menyalin dan menyemak fail sebelum bertukar folder, kemudian hanya memadamkan fail asal yang sepadan. Kemas kini sahaja tidak memerlukan pemindahan data.
+Di sini disimpan projek, konfigurasi, log, fail eksport dan sebagainya. Sebelum memindahkan data, tunggu sehingga semua tugas selesai, simpan salinan lengkap di lokasi lain dan pilih folder kosong. Jangan tutup perkhidmatan semasa pemindahan. Menukar lokasi sandaran permainan asal luaran tidak akan memindahkan sandaran lama.
+
+Sebelum menaik taraf perisian, eksport pakej projek, hentikan perkhidmatan latar belakang, kemudian salin keseluruhan folder data. Simpan sandaran permainan luaran secara berasingan. Untuk kembali ke versi lama, buka salinan sebelum naik taraf menggunakan versi lama dan simpan secara berasingan terjemahan yang terhasil dalam versi baharu.
+
+> Sebelum memindahkan data, simpan sandaran lengkap di luar kedua-dua folder lama dan baharu, serta sediakan ruang tambahan untuk keseluruhan data. Aplikasi menyalin dan mengesahkan fail terlebih dahulu, dan hanya membersihkan salinan lama yang sepadan selepas pertukaran berjaya. Menaik taraf perisian sahaja tidak memerlukan pemindahan data secara manual.
 
 ## 3. Pengurusan projek
 
 ![Pengurusan projek](../screenshots/01-projects.png)
 
-Apabila mencipta projek, pilih satu daripada 41 bahasa sasaran. Secara lalai, bahasa sasaran mengikut bahasa antara muka dan boleh ditetapkan dalam keutamaan. Untuk menterjemah ke bahasa lain, cipta projek berasingan daripada permainan asal.
+Pakej projek menyimpan kerja terjemahan, sandaran permainan asal digunakan untuk pembaikan atau mencipta projek baharu, dan permainan yang dieksport digunakan untuk uji lari. Ketiga-tiganya tidak boleh saling menggantikan.
 
-Pilih folder permainan asal yang mengandungi subfolder game, muat naik ZIP atau cipta projek daripada sandaran. Jika kod sumber tiada, anda mungkin memerlukan unrpyc. Jika terjemahan dalam bahasa sasaran dikesan, anda boleh mengekalkannya, memadamkan terjemahan lama daripada salinan kerja sahaja atau membatalkan operasi.
+### Projek baharu
 
-![Pengurusan projek](../screenshots/08-new-project.png)
+![Projek baharu](../screenshots/08-new-project.png)
 
-`.rpa` → `.rpyc` / `.rpy` → Ren'Py SDK → `game/tl/` → SQLite
+Semasa mencipta projek baharu, pilih satu daripada 41 bahasa sasaran. Sasaran lalai mengikut bahasa antara muka dan juga boleh ditetapkan dalam Keutamaan. Untuk menterjemah ke bahasa lain, cipta projek berasingan daripada permainan asal.
 
-Pakej projek menyimpan kerja penterjemahan, sandaran permainan asal digunakan untuk pembaikan atau untuk mencipta projek baharu, dan permainan yang dieksport digunakan untuk ujian. Ketiga-tiganya tidak boleh saling menggantikan.
+Pilih folder akar permainan asal yang mengandungi subfolder `game/`, fail ZIP atau sandaran permainan asal. Pakej projek sedia ada boleh diimport dalam pustaka projek. Semasa penciptaan, aplikasi mengekstrak `.rpa` mengikut keperluan, memanggil unrpyc untuk `.rpyc` yang tiada kod sumber, kemudian menggunakan Ren'Py SDK untuk menjana templat terjemahan dan mengimportnya ke SQLite. Pakej keluaran Windows menyertakan komponen nyahkompil.
+
+Jika terjemahan dalam bahasa sasaran sudah dikesan dalam permainan, anda boleh memilih tindakan berikut:
+
+- **Kekalkan terjemahan dan teruskan** akan mengekalkan terjemahan sedia ada dan terus menterjemah entri yang kosong. Jika folder mengandungi terjemahan berbeza yang bercampur, semak lapisan skrip dan folder terlebih dahulu.
+- **Padam terjemahan** hanya membuang folder sasaran daripada salinan kerja dan menjana semula templat.
+- **Batal** membatalkan penciptaan projek.
+
+Membetulkan bahasa pengecaman teks asal tidak mengubah sasaran terjemahan. Kemas kini versi, pembaikan dan import pakej projek mengekalkan sasaran asal projek. Import antara projek hanya tersedia untuk sasaran yang sama. Bahasa Cina Ringkas dan Tradisional tidak boleh diimport terus antara satu sama lain. Jika projek lama mempunyai lapisan terjemahan yang tidak dapat dikenal pasti, sandarkan dahulu dan semak bahasa terjemahan sedia ada dalam panel bahasa projek. Pengesahan tidak menukar bahasa terjemahan sedia ada.
 
 ### Sandaran permainan
 
-Apabila projek dipadamkan, sandaran permainan asal dikekalkan. Anda boleh menambah sandaran versi yang sama pada projek lama. Menukar folder sandaran luaran tidak memindahkan sandaran lama. Semak projek yang dipautkan sebelum membuat pembersihan.
+「Sandaran permainan」 menyimpan fail permainan asal sebelum diproses. «Eksport pakej projek» menyimpan projek terjemahan dan sandaran permainan asal tidak disertakan dalam pakej projek.
+Sandaran boleh dihidupkan atau dimatikan secara berasingan semasa penciptaan dan kemas kini projek. Sandaran menggunakan ZIP tanpa mampatan, kira-kira sebesar saiz permainan, dan memuat naik ZIP turut memerlukan ruang pengekstrakan sementara.
+Lokasi lalai ialah `backups/originals` di dalam folder data, dan boleh ditukar kepada folder luaran. Menukar lokasi tidak memindahkan sandaran luaran sedia ada.
+Arkib yang sama hanya disimpan sekali. Jika penciptaan atau kemas kini projek tidak selesai, sandaran yang telah siap boleh ditemui dalam 「Tidak dikaitkan」.
 
-`backups/originals/` · SHA-256
+- Untuk projek lama, anda boleh mengklik 「Tambah sandaran untuk projek」, pilih projek dan sediakan folder atau ZIP permainan asal versi yang sama.
+- «Baiki projek» mengutamakan sandaran berkaitan dan mengesahkan SHA-256 sebelum digunakan. Anda juga boleh memilih «Cipta projek daripada sandaran».
+- Memadam projek mengekalkan sandaran permainan asal. Dua versi sejarah terkini dikekalkan secara lalai dan versi lebih awal ditanda «Sejarah boleh dikosongkan». Sebelum mengosongkan, semak semua projek berkaitan, tandakan dan sahkan pemadaman. Memadam sandaran permainan asal tidak memadam terjemahan.
+- Jika pengesahan sandaran gagal, berikan semula permainan asal. Jika sumber sandaran mengandungi pautan simbolik atau simpang direktori, simpan salinan asal sendiri dan matikan sandaran untuk operasi ini.
+
+### Pengurusan projek
+
+| Butang | Penerangan |
+|---|---|
+| Buka | Tetapkan sebagai projek semasa (bar atas turut bertukar) |
+| Namakan semula | Tukar nama projek tanpa mengubah bahasa sasaran |
+| Kemas kini versi | Naik taraf projek di tempat yang sama apabila versi baharu permainan dikeluarkan (lihat Bab 12) |
+| Baiki projek | Segarkan semula projek lama menggunakan permainan asal selepas naik taraf perisian sambil mengekalkan data terjemahan sedia ada |
+| Eksport | Eksport pakej projek (untuk sandaran/pemindahan; gunakan 「Import projek」 pada komputer lain) |
+| Padam | Padam data projek (tidak menjejaskan permainan asal) |
 
 ## 4. Nama dan watak
 
 ![Nama dan watak](../screenshots/02-names.png)
 
-Tetapkan dahulu terjemahan nama watak utama. Operasi pukal hanya mengisi entri yang kosong. Pilihan untuk mengekalkan nama asal turut mempengaruhi teks yang sudah dipautkan. Apabila terjemahan nama dikosongkan, terjemahan yang dimasukkan secara manual untuk watak terpilih akan dibuang. Mengosongkan analisis hanya membuang profil watak.
+Nama dan analisis watak boleh dilengkapi secara berperingkat. Anda boleh menterjemah tanpa menyiapkan semua watak. Tetapkan nama terjemahan watak utama dahulu untuk mengurangkan ketidakkonsistenan.
 
-### Semakan pautan nama
+- **Proses watak secara berkelompok**. Tandakan watak yang hendak diproses, klik «Terjemahkan yang dipilih (bilangan watak)» di atas dan pilih terjemah serta analisis, terjemahkan nama watak sahaja atau analisis sahaja. Kotak semak pengepala hanya menukar pilihan halaman ini dan menu di sebelahnya boleh «Pilih semua hasil penapisan». Watak tanpa nama paparan tidak boleh ditanda. Penomboran halaman mengekalkan pilihan, tetapi menukar carian atau penapis mengosongkannya. Klik «Batalkan pilihan» atau tekan Esc untuk kembali kepada menu penuh. Operasi pukal hanya melengkapkan bahagian yang kosong. Nama terjemahan yang telah diisi, tetapan kekalkan nama asal dan profil sedia ada dikekalkan.
 
-Bandingkan teks asal dengan terjemahan untuk mengesahkan, memautkan secara manual atau mengabaikan entri. Tindakan pada entri yang sudah diproses boleh dibuat asal. Kotak pilihan pada pengepala senarai semakan memilih hasil tapisan pada semua halaman. Semak bilangannya sebelum menghantar.
+- **Kosongkan terjemahan** mengosongkan nama terjemahan watak dipilih, termasuk nama terjemahan manual. Suis kekalkan nama asal, analisis dan terjemahan dialog sedia ada tidak berubah.
+- **Kosongkan analisis**: memadam profil analisis bagi watak yang dipilih. Nama terjemahan dan terjemahan dialog sedia ada tidak berubah.
 
-Sahkan dahulu skop semakan dan cara mengendalikan hasil yang sedia ada. Untuk semakan nama orang, anda boleh menjana cadangan sahaja atau menggunakan secara automatik hasil yang memenuhi syarat. Membatalkan operasi berkelompok akan mengekalkan perubahan yang dibuat selepasnya.
+Sila pilih semua ahli kumpulan senama sebelum mengosongkan terjemahan.
 
-> Import hanya permainan daripada sumber yang dipercayai dan yang anda dibenarkan untuk memproses. Permintaan kepada model mungkin mengandungi teks asal, terjemahan dan konteks, serta mungkin dikenakan caj. Cuba terjemahkan sedikit teks dahulu.
+### Kekalkan nama asal
 
-## 5. Rentetan antara muka
+Nama terjemahan yang telah diisi akan dikekalkan. Dialog dan rentetan yang dikaitkan akan mengikut suis ini. Untuk projek lama, perkaitan boleh disahkan dalam 「Semakan Perkaitan Nama」.
 
-![Rentetan antara muka](../screenshots/03-strings.png)
+Dialog dan rentetan UI yang baru diterjemahkan akan dikaitkan dengan nama yang dapat dikenal pasti dengan jelas. Menukar nama terjemahan atau menogol suis akan mengemas kini teks yang dikaitkan. Jika sesuatu tempat diubah secara manual kepada nama panggilan, tempat tersebut boleh mengekalkan bentuk tersendiri. Permainan yang telah dieksport perlu dieksport semula untuk melihat perubahan.
 
-Cari teks asal atau terjemahan. Kotak pilihan dalam pengepala jadual memilih halaman semasa. Gunakan menu untuk memilih semua hasil tapisan. Penterjemahan entri terpilih hanya mengisi ruang kosong. Klik terjemahan untuk menyuntingnya dan tekan Ctrl/⌘+Enter untuk menyimpan. Semak pemboleh ubah dan tag dalam pratonton sebelum membuat penggantian pukal.
+Nama terjemahan sama dengan nama asal → Tukar kepada mod kekalkan nama asal versi lama
 
-### Teks terbenam
+Selepas menapis, tanda hanya watak yang perlu ditukar dan kecualikan nilai senama manual yang perlu dikekalkan. Selepas disahkan, nilai senama tersebut akan dikosongkan, suis kekalkan nama asal akan dihidupkan dan terjemahan sedia ada di seluruh projek akan dikaitkan.
 
-Imbasan setempat tidak memanggil model. Semak kod sumber supaya kunci logik tidak disalah anggap sebagai teks paparan. Semakan AI menghantar kod yang berkaitan. Apabila hasil pengekstrakan digunakan, semua entri yang menunggu akan diproses tanpa mengira tapisan semasa.
+### Semakan perkaitan nama
 
-Jika tugas gagal atau terganggu, semak tugas asal di pusat tugas terlebih dahulu. Jika boleh dicuba semula, proses hanya item yang belum selesai dalam skop asal. Jika skop tidak dapat disahkan, kembali ke halaman asal dan buat pilihan semula. Permintaan yang sudah dihantar masih mungkin dikenakan caj.
+Dalam gambaran keseluruhan, anda boleh membuka terus entri yang perlu dinilai. Jika beberapa watak memperoleh nama daripada pemboleh ubah yang sama, tentukan dalam «Watak dan sapaan» nama terjemahan yang digunakan dalam teks. Watak kekal berasingan.
+
+1. Dalam **Boleh dipautkan terus**, pilih satu ayat di sebelah kiri dan bandingkan teks asal, terjemahan semasa serta kesan perkaitan di sebelah kanan. Selepas satu entri disahkan, tumpuan beralih secara automatik kepada entri seterusnya.
+2. Dalam **Perlu pertimbangan**, lihat sebab dan konteks. Jika nama tersebut benar-benar merujuk kepada seorang watak, klik **Kaitkan secara manual**, pilih watak dan isi nama sebenar yang muncul dalam ayat. Hanya apabila serpihan yang sama muncul beberapa kali barulah anda perlu memilih kemunculan yang mana. Menyimpan akan menggantikan semua perkaitan bagi ayat tersebut. Untuk perkataan biasa atau nama panggilan yang tidak mahu dikaitkan, klik **Abaikan ayat ini**.
+3. **Cadangan untuk diabaikan** memaparkan secara berpusat entri yang dinilai AI dengan keyakinan tinggi sebagai perkataan biasa, kata ganti nama atau penghilangan. Tandakan dan klik **Abaikan yang dipilih**. **Terdapat konflik** memaparkan terjemahan salah disyaki atau perkaitan tidak sah yang perlu disemak sebelum membuat keputusan.
+4. **Petunjuk lain** mengandungi teks yang tidak sepadan dengan watak diketahui. **Diproses** membolehkan anda menyemak ayat yang telah dipautkan dan diabaikan. «Batalkan perkaitan dan abaikan» memulihkan terjemahan tersimpan.
+
+Dalam 「Telah diproses」, tanda merentas halaman dan klik 「Buat asal pilihan」 untuk membatalkan perkaitan dan memulihkan terjemahan yang disimpan tanpa mengubah nama terjemahan dalam jadual watak.
+
+Dalam **Telah diproses**, tapis **Diabaikan**, pilih ayat dan klik **Buat asal pengabaian**. Jika perkaitan asal masih sah dan teks tidak berubah, perkaitan asal akan dipulihkan. Bagi rekod lama yang tidak menyimpan perkaitan, watak yang tidak lagi sah atau teks yang telah diubah, teks semasa akan dikekalkan dan dipadankan semula.
+
+Kotak pilihan pengepala dalam senarai semakan meliputi semua halaman yang sepadan dengan penapis dalam kategori semasa. Sebelum memulakan semakan AI, semak bilangan entri yang dihantar, cara mengendalikan hasil sedia ada dan bajet Token dalam pilihan lanjutan. Semakan nama boleh menjana cadangan sahaja atau menggunakan hasil yang memenuhi syarat secara automatik. Membuat asal kelompok akan mengekalkan perubahan yang dibuat selepasnya.
+
+- Jana cadangan sahaja
+- Seimbang (disyorkan) · Hasil berkeyakinan tinggi digunakan secara automatik; selebihnya kekal sebagai cadangan atau menunggu pengesahan manual.
+- Guna automatik · Menggunakan hasil secara automatik dalam batasan keselamatan sambil mengekalkan kelompok yang boleh dibuat asal.
+
+Selepas kegagalan atau gangguan, semak tugas asal dalam Pusat Tugas terlebih dahulu. Jika boleh dicuba semula, hanya entri yang belum selesai dalam skop asal akan dilengkapi. Jika skop tidak dapat disahkan, kembali ke halaman asal dan pilih semula. Permintaan yang telah dihantar masih mungkin dikenakan caj.
+
+## 5. Rentetan UI
+
+![Rentetan UI](../screenshots/03-strings.png)
+
+Mula menterjemah → Terjemah semua yang belum diterjemahkan / Terjemah penapis semasa / Terjemah halaman ini
+
+- Dalam jadual, **klik terjemahan untuk membuka tetingkap suntingan berbilang baris** dan melihat teks asal pada masa sama. Enter menambah baris baharu. Klik Simpan atau tekan Ctrl/⌘+Enter untuk menyimpan. Jika penyimpanan gagal, draf dikekalkan dan Batal membuang suntingan ini.
+- **Terjemah dan kosongkan pilihan berganda**. Penandaan pada baris dikekalkan merentas halaman. Kotak semak pengepala hanya menukar pilihan halaman ini. «Pilih semua hasil penapisan» di sebelahnya merangkumi semua halaman. Klik «Terjemahkan yang dipilih» dan sahkan. Hanya entri belum diterjemahkan dalam pilihan diproses dan terjemahan sedia ada dikekalkan. Untuk menterjemah semula, semak skop pilihan dahulu, kemudian klik «Kosongkan terjemahan yang dipilih» dan sahkan.
+- **Cari dan ganti terjemahan**. Gantikan terjemahan secara literal dan peka huruf besar serta kecil dalam semua halaman yang sepadan dengan penapis semasa. Pratonton bilangan entri sepadan, bilangan kemunculan serta perbandingan sebelum dan selepas bagi 30 entri pertama, kemudian sahkan penggunaan. Teks asal tidak berubah. Perubahan pada terjemahan berkaitan selepas pratonton memerlukan pratonton baharu. Penggantian turut memadankan pemboleh ubah/penanda dalam terjemahan, jadi semak pratonton.
+- Setiap baris mempunyai 「Terjemahan AI」 untuk menterjemah semula satu entri dan 「Konteks」 untuk melihat kedudukannya dalam kod sumber.
+
+### Semakan teks terbenam
+
+Selepas mencipta projek baharu dan mengemas kini versi, latar belakang akan mengimbas teks terbenam menggunakan peraturan setempat secara automatik tanpa memanggil model. Lihat kemajuan dalam Gambaran Keseluruhan atau buka **Semakan Teks Terbenam** dari halaman Rentetan. Untuk projek lama dan projek yang kod sumbernya diubah secara manual, klik **Imbas semula**.
+
+1. Pilih teks di sebelah kiri. Bahagian kanan memaparkan asas penilaian, konteks kod sumber dan cara penggunaannya secara automatik. Tapis mengikut teks, fail atau jenis.
+2. **Cadangan: ekstrak** boleh ditambah merentas halaman mengikut hasil penapisan. **Perlu penilaian** menyokong pemprosesan manual atau semakan awal AI apabila diperlukan. Teks yang hanya digunakan untuk sumber atau logik serta dinilai perlu dilangkau dikumpulkan dalam **Cadangan: langkau**. **Risiko** mungkin mengandungi kegunaan paparan dan logik, jadi semak kod sumber. Entri ditanda boleh dilangkau atau ditambah ke senarai menunggu penggunaan merentas halaman. Peringatan tambahan dipaparkan apabila item berisiko ditambah.
+3. **Tambah untuk digunakan** dan **Langkau** disimpan secara automatik. Buka **Menunggu penggunaan** untuk menyemak senarai atau mengalih keluar calon. Mengklik **Gunakan pengekstrakan** memproses semua item menunggu penggunaan tanpa mengikut penapis. Entri baharu muncul pada halaman rentetan selepas tugas berjaya.
+4. Dalam **Diproses**, tapis mengikut diekstrak atau dilangkau, tandakan dan klik **Buat asal yang dipilih**. Pilihan bercampur dan tindakan merentas halaman disokong. Membuat asal pengekstrakan membina semula jadual terjemahan sambil mengekalkan rentetan dan terjemahan sedia ada. Teks sama mungkin masih digunakan di lokasi lain.
+
+Padanan jadual terjemahan mengekalkan skrip asal. Penanda terjemahan kod sumber dan templat teks dinamik hanya ditulis semula dalam salinan eksport. Semakan AI akan menghantar calon dan kod sumber berkaitan; skop akan disahkan sebelum digunakan.
 
 ## 6. Dialog
 
 ![Dialog](../screenshots/04-dialogue.png)
 
-Tapis mengikut watak. Dalam menu pilihan tambahan, anda boleh menulis atau menjana panduan gaya. Mod terperinci menggunakan rujukan lengkap. Mod ringan mengekalkan istilah, nama dan cadangan terjemahan. Mod kelompok sahaja tidak menyertakan bahan rujukan.
+Dalam 「Mula Menterjemah」, pilih halaman ini, hasil tapisan, semua yang belum diterjemahkan atau watak tertentu. Tandakan dan gunakan 「Terjemah pilihan」 untuk melengkapkan entri yang belum diterjemahkan sahaja. Klik terjemahan untuk menyunting secara manual dan tekan Ctrl/⌘+Enter untuk menyimpan.
 
-### Pelarasan dan pemberhentian
+Nama dan analisis watak boleh dilengkapi secara berperingkat. Anda boleh menterjemah tanpa menyiapkan semua watak. Tetapkan nama terjemahan watak utama dahulu untuk mengurangkan ketidakkonsistenan.
 
-Bilangan entri rujukan boleh ditetapkan antara 0–200. Setiap kelompok hanya mengambil konteks sebelum entri pertamanya. Bilangan entri bagi setiap kelompok dilaraskan secara automatik. Pilih untuk berhenti selepas kelompok semasa selesai agar respons bagi permintaan yang sudah dihantar dapat diterima dan terjemahan yang sah dapat disimpan.
+### Mod terjemahan
 
-Jika tugas gagal atau terganggu, semak tugas asal di pusat tugas terlebih dahulu. Jika boleh dicuba semula, proses hanya item yang belum selesai dalam skop asal. Jika skop tidak dapat disahkan, kembali ke halaman asal dan buat pilihan semula. Permintaan yang sudah dihantar masih mungkin dikenakan caj.
+- Mendalam · Kesan penuh: ciri watak + pengekstrakan istilah + panduan gaya + konteks (kualiti diutamakan)
+- Ringan · Glosari + jadual nama + cadangan terjemahan sahaja
+- Pukal sahaja · Memproses kelompok semasa sahaja tanpa menyertakan rujukan tambahan.
+
+### Panduan gaya
+
+Buka panduan gaya dalam «Lain-lain» untuk menulis keperluan secara manual atau meminta AI menjananya daripada sampel dialog. Selepas disimpan, hidupkan suis panduan gaya dalam «Halus» supaya ia dihantar bersama permintaan.
+
+### Halus
+
+- **Bilangan dialog rujukan** boleh ditetapkan dari 0 hingga 200. Nilai 0 tidak menyertakan dialog rujukan. Terjemahan satu ayat mengambil sehingga bilangan yang ditetapkan sebelum dan selepas, manakala kelompok hanya mengambil konteks sebelum entri pertama. Bilangan dikurangkan apabila ruang tidak mencukupi.
+- **Bilangan ayat setiap kelompok** dilaraskan secara automatik mengikut tetingkap konteks, had output dan panjang teks sebenar.
+
+- **Konteks** memaparkan tag skrip dan konteks sebelum serta selepas ayat untuk membantu menilai nada.
+
+Memilih 「Berhenti selepas kelompok ini」 akan menunggu permintaan yang telah dihantar kembali dan menyimpan hasilnya tanpa memulakan kelompok baharu atau cuba semula. 「Henti serta-merta」 akan memutuskan permintaan, tetapi penyedia perkhidmatan masih mungkin mengenakan caj.
+
+Selepas kegagalan atau gangguan, semak tugas asal dalam Pusat Tugas terlebih dahulu. Jika boleh dicuba semula, hanya entri yang belum selesai dalam skop asal akan dilengkapi. Jika skop tidak dapat disahkan, kembali ke halaman asal dan pilih semula. Permintaan yang telah dihantar masih mungkin dikenakan caj.
 
 ## 7. Glosari
 
 ![Glosari](../screenshots/05-glossary.png)
 
-Tambahkan teks asal, terjemahan dan jenis istilah. Tapis mengikut sumber dan klik terjemahan untuk menyuntingnya. Apabila entri dipilih merentas halaman, tindakan kosongkan hanya membuang terjemahan. Tindakan padam membuang istilah terpilih secara kekal.
+Selepas glosari diaktifkan, istilah berkaitan boleh dirujuk oleh terjemahan seterusnya. Mengubah istilah tidak akan menulis semula terjemahan sedia ada.
 
-Selepas glosari diaktifkan, istilah berkaitan boleh dijadikan rujukan untuk terjemahan seterusnya. Perubahan pada istilah tidak menulis ganti terjemahan yang sedia ada.
+- **Tambah istilah** menerima teks asal wajib, terjemahan dan jenis (istilah permainan / istilah UI)
+- **Carian** menggunakan carian kabur mengikut teks asal/terjemahan. Pengepala «Teks asal», «Terjemahan», «Sumber» dan «Masa penciptaan» boleh diklik untuk mengisih.
+- **Klik terjemahan untuk menyunting** membetulkan istilah yang diterjemahkan dengan tidak tepat oleh AI. Perubahan digunakan serta-merta dalam terjemahan berikutnya.
+- **Padam** memerlukan pengesahan kedua.
 
-## 8. Eksport dan import terjemahan
+Penandaan pada baris dikekalkan merentas halaman. Kotak semak pengepala hanya menukar pilihan halaman ini. «Pilih semua hasil penapisan» di sebelahnya merangkumi semua halaman.
 
-Anda boleh mengeksport dalam format Excel, Word, TXT atau JSON. Apabila JSON diimport semula, entri dipadankan berdasarkan teks asal. Isikan terjemahan dalam Word mengikut baris dan kekalkan jenis, skop, bilangan baris serta susunannya. Import antara projek memerlukan bahasa sasaran yang sama. Pratonton konflik terlebih dahulu.
+- **Kosongkan terjemahan pilihan**: hanya mengosongkan terjemahan bagi istilah yang dipilih sambil mengekalkan teks asal, jenis dan sumber.
+- **Padam istilah pilihan**: akan memadam istilah yang dipilih beserta terjemahannya secara kekal dan tidak boleh dibuat asal.
 
-`exports/<project>/` · `.xlsx` · `.docx` · `.txt` · `.json`
+## 8. Eksport / Import
 
-Pakej projek menyimpan kerja penterjemahan, sandaran permainan asal digunakan untuk pembaikan atau untuk mencipta projek baharu, dan permainan yang dieksport digunakan untuk ujian. Ketiga-tiganya tidak boleh saling menggantikan.
+Bar alat bagi empat halaman, iaitu terjemahan dialog, terjemahan rentetan, terjemahan nama watak dan glosari, mempunyai butang **Eksport** dan **Import**. Halaman dialog/rentetan/nama turut mempunyai **Import daripada projek lain** (lihat di bawah).
 
-## 9. Peta cabang cerita
+**Eksport**. Tandakan kandungan eksport daripada empat kategori yang boleh digabungkan. Jenis halaman semasa ditandakan terlebih dahulu. Pilih format dan lajur eksport. Fail disimpan dalam `exports/<nama projek>/` dan boleh dimuat turun atau dibuka foldernya secara terus dalam dialog.
 
-![Peta cabang cerita](../screenshots/09-story-graph.png)
+- **Excel (.xlsx)**: satu lembaran kerja bagi setiap kategori, pengepala tebal dan baris pertama dibekukan
+- **Word (.docx)**: satu bahagian dan satu jadual bagi setiap kategori
+- **Word terjemahan (.docx)** hanya mengandungi teks asal, satu entri setiap baris, tanpa kandungan lain. Hantar kepada penterjemah, kemudian import semula (lihat Import di bawah).
+- **Teks (.txt)**: teks biasa mengikut bahagian, boleh terus dibuka dengan Notepad Windows
+- **JSON (.json)**: data berstruktur yang boleh diproses oleh program atau diimport semula
 
-Selepas peta dibina, anda boleh mengembangkan cabang, mencari babak atau melompat ke pengakhiran. Membina semula peta mungkin memanggil model sekali lagi. Lompatan dinamik mungkin tertinggal dan ringkasan AI hanya untuk rujukan. Perenderan eksperimen dengan enjin menjalankan kod permainan, jadi dayakannya hanya untuk permainan yang dipercayai.
+Pada halaman Dialog/Rentetan, anda juga boleh memilih 「Hasil penapisan semasa sahaja」 untuk mengeksport mengikut penapis/watak/carian semasa.
 
-## 10. Peta hubungan watak
+**Import**. Selepas fail dipilih, data ditulis semula dan bilangan setiap jenis entri yang ditulis semula dipaparkan bersama bilangan yang tidak sepadan.
 
-![Peta hubungan watak](../screenshots/10-relations.png)
+- **JSON** (format yang dieksport oleh alat ini) dipadankan mengikut teks asal tanpa mengira susunan. Semua entri dengan teks asal sama ditulis semula dan istilah yang tiada dalam pangkalan data ditambah secara automatik.
+- **Word terjemahan**. Penterjemah menggantikan teks asal pada setiap baris dengan terjemahan, kemudian mengimportnya semula. Baris dipadankan satu demi satu dengan entri pangkalan data mengikut turutan. **Jenis kandungan dan skop yang dipilih semasa import mesti sama sepenuhnya seperti semasa eksport.** Ralat dipaparkan jika bilangan baris tidak sepadan. Baris yang sama dengan teks asal dianggap belum diterjemahkan dan dilangkau. ⚠️ Memilih jenis atau skop yang salah menyebabkan terjemahan tidak sepadan, jadi sahkan dahulu sebelum import.
 
-Tapis mengikut puak atau lihat watak yang muncul bersama. AI mungkin tersilap membuat inferens. Anda boleh menambah hubungan secara manual. Hubungan ini dikekalkan apabila peta dijana semula. Tetapan perenderan enjin dikongsi dengan peta cerita.
+**Import daripada projek lain** pada halaman dialog/rentetan/nama berguna apabila permainan dalam siri sama atau versi dibuat semula mempunyai banyak teks berulang. Gunakan terus terjemahan siap daripada projek lain melalui tiga langkah, iaitu pilih projek sumber dan jenis kandungan → pratonton kumpulan → sahkan import.
+
+- **Boleh diimport terus** ialah entri belum diterjemahkan dalam projek semasa dan ditanda secara lalai.
+- **Konflik** bermaksud terjemahan kedua-dua pihak berbeza. Bandingkan satu demi satu (teks asal / terjemahan semasa / terjemahan projek sumber) dan pilih «Gunakan sumber» atau «Kekalkan semasa». Butang operasi pukal tersedia.
+- **Padanan disyaki** ialah teks asal serupa tetapi mempunyai perbezaan ketara, selain perubahan nama pemboleh ubah atau penanda. Peratus persamaan dipaparkan dan **pengesahan manual sentiasa diperlukan**. Entri tidak diimport secara lalai.
+Entri dengan terjemahan sama dilangkau secara automatik. Import dilakukan dalam dua langkah. Selepas pratonton selesai, jika data projek telah berubah, jana semula pratonton sebelum mengesahkan.
+
+## 9. Graf cabang cerita
+
+![Graf cabang cerita](../screenshots/09-story-graph.png)
+
+> ⚠️ **Ciri eksperimen belum disahkan sepenuhnya dan ketepatannya tidak dapat dijamin.** Graf cerita dijana melalui penghuraian statik skrip dan ringkasan AI. Lompatan dinamik dalam permainan kompleks, seperti beg peristiwa dan navigasi berprogram, hanya boleh dipulihkan melalui kaedah statik dan **hasil mungkin tidak sepadan dengan cerita sebenar permainan**, termasuk cabang tertinggal, padanan adegan salah dan penilaian akhir tidak tepat. Halaman ini hanya untuk rujukan semasa menterjemah dan jangan gunakan sebagai sumber fakta cerita.
+
+Menghuraikan skrip permainan secara statik dan menyusun cerita sebagai graf mengikut adegan. Setiap adegan ialah kad dengan tajuk ringkasan AI, imej kecil adegan, watak yang muncul dan warna kemajuan terjemahan, iaitu hijau = lengkap diterjemahkan / kuning = separa / kelabu = belum diterjemahkan. Garis antara kad mewakili lompatan cerita.
+
+- **Bina graf cerita** menggunakan penghuraian statik, ringkasan AI setiap adegan dan gabungan imej kecil. Pembinaan pertama mengambil masa lebih lama. **Bina semula** ialah pembinaan penuh dengan analisis semula AI, manakala **Kemas kini tambahan** hanya melengkapkan kandungan baharu tanpa menjalankan semula AI.
+- **Kembangkan setiap peringkat**. Klik `+` di sebelah kanan kad untuk mengembangkan cabang berikutnya. **Carian** tajuk, ringkasan atau penanda mengembangkan laluan terpendek secara automatik apabila sepadan. **Lompat ke akhir cerita** membolehkan pilihan daripada senarai juntai bawah dan graf menumpukan paparan serta mengembangkan laluan secara automatik.
+- **Tapis mengikut fail** ialah penapisan sahaja. Suis **Lompatan belum selesai** menentukan sama ada garis lompatan dinamik yang tidak dapat dipastikan melalui penghuraian statik dipaparkan.
+- **Tukar lakaran kecil**: setiap adegan mempunyai beberapa calon bingkai yang boleh dipilih secara manual pada kad
+
+**Pemaparan enjin (eksperimen)** menggunakan suis di bahagian atas halaman dan dikongsi dengan halaman graf hubungan watak. Menghidupkannya di satu tempat menghidupkannya di kedua-duanya.
+
+> ⚠️ **Pemaparan enjin menjalankan kod permainan**, jadi aktifkan hanya untuk permainan yang dipercayai. Permainan dengan permulaan yang diubah suai secara mendalam mungkin gagal dipaparkan atau menghasilkan imej tidak lengkap. Kegagalan **dilaporkan dengan jelas** tanpa peralihan senyap. Mematikan suis kembali kepada penggabungan Pillow dan fungsi lain tidak terjejas.
+
+## 10. Graf hubungan watak
+
+![Graf hubungan watak](../screenshots/10-relations.png)
+
+> ⚠️ **Ciri eksperimen belum disahkan sepenuhnya dan ketepatannya tidak dapat dijamin.** Hubungan disimpulkan oleh AI daripada dialog dan **mungkin tidak sepadan dengan hubungan sebenar dalam permainan** kerana penilaian tertinggal, keputusan salah atau berat sebelah, untuk rujukan sahaja.
+
+- **Jana graf hubungan dengan AI** menggunakan bacaan menyeluruh dialog untuk menyimpulkan hubungan watak, dengan warna mengikut legenda kategori. Menyokong penapisan mengikut **puak** dan suis garis **kemunculan bersama**.
+- **Jana semula dengan AI** menggantikan hasil automatik sebelumnya dan **hubungan yang ditambah secara manual dikekalkan**.
+- **Tambah hubungan** melengkapkannya secara manual. Klik avatar watak untuk membuka kad watak dengan imej watak, bilangan dialog dan senarai hubungan. Avatar imej watak boleh ditukar secara manual daripada calon.
+- Suis **Pemaparan enjin (eksperimen)** dikongsi dengan halaman graf cerita. Apabila dihidupkan, imej watak dipaparkan oleh kotak pasir enjin. Hidupkan hanya untuk permainan yang dipercayai dan matikan suis jika gagal.
 
 ## 11. Eksport permainan
 
 ![Eksport permainan](../screenshots/06-export.png)
 
-Tambahkan fon dahulu, kemudian semak entri yang belum diterjemahkan dan amaran eksport. Pilih bahasa lalai, butang terapung atau butang terbina dalam mengikut sokongan permainan. Jika permainan sudah mempunyai menu bahasa, gunakan menu asal untuk menguji hasil eksport.
+Betulkan pemboleh ubah atau penanda yang rosak satu demi satu, kerana teks asal bagi entri ini akan dikekalkan semasa eksport. Jika terjemahan bercanggah dengan istilah atau nama watak bernama sama, terjemahan entri digunakan.
 
-Betulkan pemboleh ubah atau tag yang rosak bagi setiap item. Jika tidak dibetulkan, teks asal bagi item tersebut akan dikekalkan semasa eksport. Jika terjemahan bercanggah dengan istilah atau nama orang yang sepadan, terjemahan item diutamakan.
+Betulkan satu persatu → Simpan
 
-Semasa eksport, aplikasi menyemak ralat kompilasi. Pembaikan automatik mungkin memanggil model, menulis semula terjemahan atau melangkau teks terbenam yang bermasalah. Jika masih gagal, rujuk log tugas untuk menyemak skrip yang berkenaan.
+### Cara penukaran bahasa
 
-`exports/<project>/<project>-translated.zip`
+- **Bahasa sasaran lalai** memulakan permainan buat kali pertama dalam bahasa dipilih tanpa menambah butang.
+- **Penanda terapung** memaparkan butang bahasa asal serta sasaran yang boleh diseret di penjuru kiri atas menu utama dan antara muka tetapan, tanpa mengubah antara muka permainan sendiri. Kedudukan selepas diseret diingat.
+- **Butang terbenam** menambah butang pada antara muka tetapan permainan sendiri. Pilihan ini tidak tersedia jika lokasi suntikan tidak ditemui dalam permainan.
+Jika permainan sudah mempunyai butang penukaran bahasa sendiri, **Bahasa sasaran lalai** dan **Penanda terapung** kedua-duanya tidak boleh dipilih. Semak sama ada menu asal boleh bertukar kepada terjemahan baharu.
 
-Semak nama watak, istilah dan gaya terlebih dahulu, kemudian terjemahkan antara muka dan dialog secara berkelompok. Semak fon, pemboleh ubah dan tag sebelum mengeksport. Ekstrak hasil eksport dan jalankan permainan untuk menguji menu, fail simpanan dan cabang jalan cerita.
+Untuk projek daripada sumber macOS, anda boleh menanda **Dengan shell aplikasi macOS** yang ditanda secara lalai. Selepas diekstrak, pakej eksport ialah `.app` yang boleh dijalankan dengan klik dua kali. Jika tidak ditanda, pakej hanya mengandungi projek permainan seperti versi PC.
 
-## 12. Kemas kini versi dan pembaikan projek
+### Mula mengeksport
 
-Apabila versi permainan baharu tersedia, pilih kemas kini versi, sediakan permainan asal versi baharu dan semak laporan kemas kini. Naik taraf perisian biasa memindahkan pangkalan data projek secara automatik. Jika eksport projek lama bermasalah, baiki dengan permainan asal versi yang sama atau sandaran yang dipautkan. Elakkan pakej eksport yang sudah diterjemahkan.
+1. Isi terjemahan dialog/rentetan
+2. Tulis blok gantian `translate python` nama watak
+3. Tambah pemetaan fon bagi terjemahan mengikut 「Konfigurasi Fon」
+4. Tambah pilihan penukaran bahasa mengikut kaedah yang dipilih
 
-### Naik taraf dan kembali ke versi terdahulu
+Ralat kompilasi akan diperiksa semasa eksport. Pembaikan automatik mungkin memanggil model, menulis semula terjemahan atau melangkau teks terbenam yang bermasalah. Jika masih gagal, semak skrip yang berkenaan berdasarkan log tugas.
 
-Sebelum menaik taraf perisian, eksport pakej projek, hentikan perkhidmatan latar belakang, kemudian salin seluruh direktori data. Simpan salinan sandaran permainan asal secara berasingan. Untuk kembali ke versi terdahulu, buka salinan sebelum naik taraf dengan versi lama dan simpan secara berasingan terjemahan yang dihasilkan menggunakan versi baharu.
+Fail `.rpy` hasil penyahkompilan dialih keluar secara automatik dan pakej eksport menjalankan bytecode skrip asal permainan. Fail terjemahan dikompilkan oleh enjin permainan ketika dimulakan buat kali pertama. Projek yang dicipta oleh versi lama aplikasi tidak mempunyai sandaran ini. Pakej eksport membawa bytecode yang dikompilkan semula oleh SDK dan halaman eksport serta log tugas memaparkan notanya.
 
-> Anda boleh memilih bahasa pemasang. Pada kali pertama, bahasa paparan Windows dipilih secara lalai atau bahasa Inggeris jika tidak tersedia. Kemas kini mencadangkan pilihan terakhir dan penyahpasangan menggunakan bahasa pemasangan. Di Windows, data dikekalkan secara lalai apabila aplikasi dinyahpasang. Dalam mod interaktif, anda boleh mengesahkan pemadaman data aplikasi dalam folder yang dipaparkan, termasuk projek dan sandaran setempat. Penyahpasangan senyap sentiasa mengekalkan data.
+ZIP output berada di `exports/<nama projek>/<nama projek>-translated.zip`. Ekstrak untuk menjalankannya dan klik «Buka folder eksport» pada halaman untuk pergi terus ke folder.
 
-**Windows · v0.1.0–v0.5.16**　Pada Windows, penyahpasangan memadamkan seluruh folder pemasangan. Simpan data dan sandaran di luar folder itu.
+Semak contoh bahasa sasaran dan amaran aksara tiada dahulu. Pratonton hanya menyemak sebahagian aksara. Selepas eksport, semak pemisahan baris, susun atur kanan ke kiri, huruf bersambung, pemotongan menu dan kesan bertukar kembali kepada permainan asal.
 
-Apabila membuka projek lama buat kali pertama, semak bahasa sasaran dan lapisan tempat perubahan ditulis. Pengesahan bahasa tidak menukar terjemahan. Pratonton item yang terjejas sebelum memutuskan sama ada untuk memindahkan, mengarkibkan atau memulihkannya.
+## 12. Kemas kini versi / Baiki projek
 
-## 13. Tetapan gesaan
+### Kemas kini versi
 
-Templat projek didahulukan daripada templat global. Bahasa antara muka menentukan set templat yang digunakan. Kandungan tersuai lama untuk bahasa Cina Ringkas kekal tersedia di bawah bahasa itu. Jika pemboleh ubah sasaran tiada, semak templat sebelum mengesahkan penggunaannya atau beralih kepada templat terbina dalam. Pratonton luar talian menggunakan contoh sintetik.
+Pilih versi baharu permainan dalam folder atau ZIP. Terjemahan, nama watak, istilah dan panduan gaya sedia ada dikekalkan. Teks diterjemahkan diwarisi secara automatik berdasarkan teks asal dan hanya teks baharu atau berubah perlu diterjemahkan. Sandaran automatik dibuat sebelum kemas kini dan boleh digunakan untuk kembali kepada keadaan sebelumnya.
 
-`[[target_language]]` · `[[target_language_rules]]`
+Pengurusan Projek → Laporan Kemas Kini
 
-`[[text]]` · `[[?x]]` · `submit_translations`
+### Naik taraf dan berundur
+
+Sebelum menaik taraf perisian, eksport pakej projek, hentikan perkhidmatan latar belakang, kemudian salin keseluruhan folder data. Simpan sandaran permainan luaran secara berasingan. Untuk kembali ke versi lama, buka salinan sebelum naik taraf dengan versi lama dan simpan secara berasingan terjemahan yang terhasil dalam versi baharu.
+
+Bahasa boleh dipilih secara manual semasa pemasangan. Kali pertama, bahasa paparan Windows digunakan secara lalai dan bahasa Inggeris digunakan jika tiada padanan. Naik taraf mengekalkan pilihan terakhir secara lalai dan penyahpasangan menggunakan bahasa pemasangan. Penyahpasangan Windows mengekalkan data secara lalai. Semasa penyahpasangan interaktif, anda boleh mengesahkan pemadaman data aplikasi dalam folder yang dipaparkan, termasuk projek dan sandaran setempat. Penyahpasangan senyap sentiasa mengekalkan data.
+
+**Windows · v0.1.0–v0.5.16**　Penyahpasang Windows pada versi ini akan memadam keseluruhan folder pemasangan. Sila simpan data dan sandaran di luar folder tersebut.
+
+Selepas naik taraf, semak folder data sebenar dalam 「Konfigurasi Laluan」 terlebih dahulu, kemudian periksa terjemahan, bilangan watak dan kapasiti model. Jika watak hilang atau pengecam lapisan terjemahan hanya berbeza pada huruf besar/kecil, simpan kedua-dua salinan sebelum dan selepas naik taraf serta hentikan penulisan pukal buat sementara waktu.
+
+Apabila membuka projek lama buat pertama kali, semak bahasa sasaran dan lapisan penulisan terlebih dahulu. Mengesahkan bahasa tidak akan menukar terjemahan. Pratonton entri yang terjejas sebelum memutuskan sama ada untuk memindahkan, mengarkibkan atau memulihkan.
+
+### Baiki projek
+
+Struktur pangkalan data dipindahkan secara automatik apabila projek dibuka tanpa memerlukan permainan asal. Naik taraf perisian biasa tidak memerlukan pembaikan. Projek yang dijana sebelum v0.5.12 atau tanpa rekod versi mungkin menggunakan susun atur sumber lama dan Gambaran Keseluruhan akan mencadangkan uji lari. Jika permainan asal tidak ditemui, anda boleh terus menterjemah, mengeksport pakej projek sebagai sandaran terlebih dahulu, kemudian mengeksport permainan untuk ujian. Kod bait asal dan susun atur pakej sumber yang tidak disimpan dalam projek lama tidak boleh dipulihkan daripada terjemahan. Jika permainan yang dieksport berjalan tidak normal, utamakan penggunaan sandaran yang dikaitkan atau dapatkan semula permainan asal versi yang sama sebelum membaiki.
+
+Anda juga boleh mengklik «Baiki projek» bagi projek berkaitan pada halaman pengurusan projek pada bila-bila masa atau klik terus «Baiki projek» dalam «Tindakan projek» pada gambaran keseluruhan. Pilih **folder atau ZIP permainan asal**. Versi permainan boleh kekal sama dan jangan gunakan permainan yang dieksport oleh alat ini. Terjemahan, nama watak, istilah dan panduan gaya sedia ada dikekalkan tanpa mencipta projek baharu atau menterjemah semula semua kandungan. Pembaikan dan kemas kini versi menggunakan mekanisme sandaran, pewarisan dan pemulihan apabila gagal yang sama.
+
+## 13. Tetapan arahan
+
+Bahasa antara muka menentukan set arahan yang digunakan pada masa ini. Ruang kerja membolehkan anda melihat pratonton templat bahasa lain, menyalin ke draf, mengimport/mengeksport templat tunggal serta melihat sejarah mengikut bahasa. Sebelum menyimpan, semak bahasa suntingan dan skop projek. Peraturan bahasa sasaran dikongsi merentas semua bahasa antara muka. Menukar bahasa tidak akan menterjemah secara automatik atau memadam templat tersuai sedia ada.
+
+`[[target_language]]` akan diisi dengan bahasa sasaran projek dan `[[target_language_rules]]` akan diisi dengan peraturan tersendiri bagi bahasa tersebut. Masuk ke kategori 「Peraturan Bahasa」 untuk mencari, menyunting, membandingkan atau memulihkan peraturan bagi sesuatu bahasa. Menukar bahasa pratonton luar talian hanya menjejaskan contoh dan tidak mengubah projek.
+
+Apabila templat tersuai lama yang kekurangan pemboleh ubah sasaran digunakan buat pertama kali, program akan berhenti seketika dan menyenaraikan item yang hilang. Anda boleh menyuntingnya, menggunakan salinan templat terbina dalam untuk projek ini sahaja, mengesahkan untuk terus menggunakannya, atau membatalkan. Jika terus digunakan, teks lama dikekalkan seperti asal dan pemboleh ubah yang hilang tidak akan dimasukkan secara automatik. Selepas menyimpan pilihan, mulakan semula operasi. Pengesahan semula mungkin diperlukan jika kandungan atau sumber templat berubah.
+
+Tugas berjadual membaca peraturan daripada projek milik tugas tersebut. Apabila menemui templat yang belum disahkan, permintaan model tidak akan dihantar kali ini. Semak status terakhir dalam Pusat Tugas, buka projek berkaitan untuk memulakan operasi yang sama secara manual dan semak templat.
+
+- **Templat tugas terjemahan** boleh disunting secara terus. Tulis arahan tetap dan format output dahulu, kemudian letakkan bahan rujukan dan teks asal pada bahagian akhir.
+- **Templat protokol** memerlukan anda mengklik 「Buka kunci suntingan lanjutan」 terlebih dahulu. Jika pemboleh ubah wajib atau penanda tetap tiada, betulkan mengikut makluman sebelum menyimpan.
+- **Peraturan baca sahaja** termasuk alat penghantaran terjemahan kelompok, alat semakan terperinci, perlindungan penanda nama watak dan ujian sambungan. Alat ini tidak boleh diganti melalui import dan tidak terjejas oleh pemulihan lalai.
+
+Klik «Pratonton permintaan» untuk melihat mesej dan alat bagi sampel sintetik. Pratonton dijalankan setempat tanpa menggunakan teks permainan atau menghantar permintaan kepada model. Input dan awalan sepunya berterusan dianggarkan daripada dua sampel. Rujuk statistik penggunaan dan bil penyedia untuk cache hit dan kos sebenar. Pertanyaan susulan tidak menyertakan respons model di tengah perbualan.
+
+Sebelum menyimpan, bandingkan perbezaan dengan teks terbina dalam, global atau projek. Eksport JSON menyertakan draf semasa, jadi berhati-hati dengan kandungan tersuai. Import mengesahkan ID dan versi templat. Import dan pemulihan sejarah hanya menggantikan kandungan ruang penyuntingan. Klik «Simpan» untuk menggunakan perubahan. Bagi setiap templat, 10 versi tersuai terakhir yang diganti atau dikosongkan disimpan pada peringkat global dan projek semasa pada komputer ini. Jika tetingkap lain telah membuat perubahan atau projek bertukar, eksport draf dahulu sebelum memuat semula.
+
+- **Global (semua projek)** berkuat kuasa untuk semua projek
+- **Projek ini** hanya berkuat kuasa untuk projek semasa dan mengatasi tetapan global. Entri yang tidak ditindih masih menggunakan tetapan global.
+
+### Penanda tetap
+
+Mengubah protokol mungkin menjejaskan penghuraian dan cache. Kekalkan pemboleh ubah wajib dan penanda tetap sebelum menyimpan.
+
+- `[[x]]` **Suntikan sahaja** memasukkan nilai `x` secara terus. Jika kosong, ia dibiarkan kosong dan teks di sekeliling dihantar seperti biasa.
+- `[[?x]]` menandakan perenggan pilihan. Jika nilainya kosong, seluruh perenggan beserta satu baris kosong akan hilang.
+- Baris ulasan `#` digugurkan secara automatik sebelum dihantar kepada AI
+
+Gunakan pemisah baris biasa dalam templat dan penanda tidak mengubah susun atur. Klik butang pemegang tempat di bawah untuk menyisipkan penanda pada kedudukan kursor. Memadam pemegang tempat menyebabkan kandungan berkaitan tidak lagi disuntik, jadi beri perhatian kepada gesaan pengesahan draf.
 
 ## 14. Log aplikasi
 
-Tapis mengikut kata kunci, tahap dan modul. Dalam tetapan log, anda boleh mengeksport pakej diagnostik yang telah dibuang maklumat sensitifnya atau mendayakan log terperinci buat sementara waktu. Log disimpan selama 30 hari secara lalai. Memendekkan tempoh itu akan memadamkan log yang sudah luput secara kekal. Log permintaan model diurus secara berasingan.
+Dalam 「Log Aplikasi」, cari log dalam tempoh penyimpanan dan tapis mengikut tahap serta modul. Klik peristiwa pada garis masa atau senarai untuk melihat butiran. Hidupkan 「Ikut log terkini」 untuk muat semula secara automatik.
 
-`logs/` · `app.log`
+Log aplikasi disimpan secara setempat mengikut hari. Tempoh lalai ialah 30 hari dan boleh dilaraskan dalam Tetapan Log.
 
-### Log permintaan
+Memendekkan tempoh penyimpanan akan memadam log aplikasi yang tamat tempoh dan tidak boleh dibuat asal.
 
-Butiran kira-kira 500 permintaan terbaharu mungkin mengandungi teks asal dan terjemahan. Mengosongkan butiran akan memadamkan permintaan dan respons semua projek sambil mengekalkan ringkasan penggunaan.
+Dalam 「Tetapan Log」, anda boleh melihat folder log, mengeksport pakej diagnostik tanpa maklumat sensitif atau mengaktifkan log terperinci buat sementara waktu. Log terperinci akan dimatikan secara automatik apabila perkhidmatan dimulakan semula. Suis ini tidak menjejaskan rekod panggilan model.
+
+Garis masa bagi log aplikasi dan log permintaan menyokong zum menggunakan roda tetikus, menggerakkan paparan dengan menyeret dan menatal dengan Shift. Gunakan kekunci anak panah untuk memilih peristiwa, kemudian klik «Lokasi» untuk kembali kepada item dipilih.
 
 ## 15. Tugas berjadual
 
-Pilih projek dan skop, kemudian tetapkan kira detik, waktu mula atau julat masa. Julat masa boleh merentasi tengah malam. Tugas yang masih berjalan akan dibatalkan apabila julat itu tamat. Jadual yang terlepas ketika perkhidmatan dihentikan tidak akan dijalankan semula. Jika templat menunggu pengesahan, semak secara manual sebelum memulakan tugas.
+Jalankan tugas secara automatik pada masa ditetapkan. Kegunaan lazim ialah terjemahan pukal semasa penyedia model menawarkan harga rendah. Tetapkan sebelum tidur dan semak hasilnya keesokan harinya. Cipta melalui «Aliran → Tugas berjadual» di bar sisi dengan parameter sama seperti pelaksanaan terus, termasuk skop terjemahan, mod nama watak dan pilihan eksport. Tentukan **projek sasaran** kerana pada masa ditetapkan sumber dibina dan dijalankan secara berasingan untuk projek tersebut tanpa bergantung pada projek yang sedang dibuka dalam antara muka.
 
-`23:00–05:00`
+- **Kira detik** menetapkan kelewatan mengikut minit, jam atau hari. Tugas dinyahaktifkan secara automatik selepas dijalankan sekali.
+- **Masa tertentu** dicetuskan sekali pada masa ditetapkan atau ditetapkan sebagai **ulang setiap hari**.
+- **Tempoh harian** bermula secara automatik dalam tetingkap `HH:MM–HH:MM` setiap hari, termasuk merentas tengah malam seperti `23:00–05:00`. **Tugas yang sedang berjalan dibatalkan secara automatik apabila tempoh tamat** selepas kelompok semasa selesai. Pilih sekali sahaja atau ulang setiap hari.
 
-Selepas pelayar ditutup, tugas terus berjalan selagi perkhidmatan latar belakang masih aktif. Buka semula antara muka untuk melihat kemajuan. Menghentikan perkhidmatan akan mengganggu tugas yang sedang berjalan.
+- Masa atau tempoh yang terlepas **tidak dijalankan kemudian** dan dilangkau jika komputer tidak dihidupkan atau perkhidmatan tidak berjalan.
+- Tugas yang dicetuskan masuk ke pusat tugas melalui bar status bawah atau loceng. Kemajuan, kegagalan dan pengesahan semuanya dikendalikan di sana. Tugas yang memerlukan pengesahan manual, seperti teks terbenam, kekal dalam status «Menunggu pengesahan» dalam pusat tugas.
+- Jenis tugas disokong ialah terjemahan pukal dialog/UI, terjemahan dan analisis nama watak, eksport permainan, pengekstrakan teks terbenam, pembinaan semula sumber teks UI, pembinaan graf cerita/hubungan, eksport pakej projek dan percubaan semula entri gagal.
 
-Jika tugas gagal atau terganggu, semak tugas asal di pusat tugas terlebih dahulu. Jika boleh dicuba semula, proses hanya item yang belum selesai dalam skop asal. Jika skop tidak dapat disahkan, kembali ke halaman asal dan buat pilihan semula. Permintaan yang sudah dihantar masih mungkin dikenakan caj.
+Tugas berjadual membaca peraturan daripada projek milik tugas tersebut. Apabila menemui templat yang belum disahkan, permintaan model tidak akan dihantar kali ini. Semak status terakhir dalam Pusat Tugas, buka projek berkaitan untuk memulakan operasi yang sama secara manual dan semak templat.
 
 ## 16. Sambungan MCP
 
 ![Sambungan MCP](../screenshots/12-mcp.png)
 
-Selepas didayakan, salin alamat titik akhir sebenar dan pilih Streamable HTTP dalam klien. Sambung semula selepas bertukar antara set alat terpilih dengan set penuh. Token hanya melindungi titik akhir MCP. Web API setempat tidak dilindungi oleh token itu. Benarkan hanya klien yang dipercayai untuk beroperasi.
+Hidupkan pada halaman «Tetapan → Akses MCP» di sebelah kiri. Contoh titik akhir ialah
 
-`http://127.0.0.1:7861/mcp/` · `Authorization: Bearer <token>` · `/api`
+```
+http://127.0.0.1:7861/mcp/
+```
+
+Port mengikut pemboleh ubah persekitaran `PORT`, dengan nilai lalai `7861`. Halaman tetapan akan memaparkan alamat sebenar dan menyokong salinan satu klik.
+
+Bagi klien MCP umum, pilih `Streamable HTTP` untuk transport dan isi titik akhir di atas sebagai URL. Jika token ditetapkan, sertakan pengepala permintaan `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
 ```
 
+### Skop alat
+
+「Terpilih」 menyediakan alat aliran kerja peringkat tinggi secara lalai. 「Penuh」 turut membolehkan penggunaan alat yang dijana berdasarkan API.
+
+Selepas menukar skop, sambung semula klien untuk memuat semula senarai alat.
+
 `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
 
-`succeeded` → `result` → `path` / `download_url`
+### Aliran kerja tugas panjang
 
-## 17. Fon dalam aplikasi
+1. Panggil alat `start_*` dan terima `{job_id}`.
+2. Panggil `wait_job(job_id)` untuk menunggu. Had lalai ialah 60 saat dan tempoh menunggu boleh dilanjutkan.
+3. Jika `waiting_input` dikembalikan, seperti pengesahan terjemahan sedia ada atau semakan teks terbenam, bina jawapan berdasarkan `question.type`, panggil `answer_job` dan teruskan `wait_job`.
+4. `succeeded` → `result` → `path` / `download_url`
 
-Tambahkan fon yang mengandungi aksara sasaran dan dibenarkan untuk diedarkan. Anda boleh memilih beberapa fail serentak. Eksport akan berhenti jika tiada fon yang boleh digunakan. Sebelum memadamkan fon, semak projek yang sedang menggunakannya.
+### Operasi berbahaya dan keselamatan
 
-`fonts/` · `.ttf` · `.otf` · `.ttc`
+- Memadam projek dan import secara menimpa memerlukan `confirm=true` secara eksplisit. Jika tidak, alat menolak tindakan dan menerangkan akibatnya.
+- Titik akhir MCP hanya mendengar pada komputer setempat dan token pilihan hanya mengesahkan `/mcp`. **`/api` tidak disekat** kerana WebUI dan proses lain pada komputer ini masih boleh menyambung terus kepada API dengan tahap kepercayaan yang sama seperti apabila MCP tidak didayakan.
+- Selepas token ditetapkan, permintaan tanpa `Bearer` yang betul mengembalikan `401`. Permintaan dengan pengepala `Origin` pelayar sentiasa ditolak untuk menghalang laman web berniat jahat daripada mengakses MCP setempat.
+
+## 17. Fon dalam perisian
+
+Perisian tidak menyertakan fon. Sila tambah fon yang menyokong aksara terjemahan dan dibenarkan untuk diedarkan.
+
+- Senarai memaparkan semua fon dalam perisian, termasuk nama, format, saiz dan lokasi. Setiap item mempunyai pratonton teks contoh tetap di bawahnya.
+- **Tambah fon**. Pilih fail `.ttf`, `.otf` atau `.ttc` pada komputer dan beberapa fail boleh dipilih sekali gus. Fon disimpan dalam folder `fonts` di bawah folder data.
+- **Padam**. Fon dalam folder data boleh dipadam. Jika digunakan sebagai fon pengganti oleh projek, projek berkaitan disenaraikan dahulu dan pemadaman memerlukan pengesahan. Fon dalam folder program tidak boleh dipadam.
+- Fon `.ttc` tidak dapat dipratonton oleh pelayar tetapi tetap digantikan seperti biasa semasa eksport.
+
+Sekurang-kurangnya satu fon mesti wujud dalam perisian semasa mengeksport permainan. Jika tiada, eksport dihentikan dengan pemberitahuan.
 
 ## 18. Konfigurasi fon
 
-Tetapkan fon pengganti lalai untuk projek semasa. Bagi setiap fon, anda juga boleh mengekalkan fon asal atau memilih pengganti lain. Selepas mengubah tetapan, eksport semula dan semak dalam permainan jika ada aksara yang hilang atau masalah pada sambungan huruf, pemisahan baris dan susun atur kanan ke kiri.
+Semak contoh bahasa sasaran dan amaran aksara tiada dahulu. Pratonton hanya menyemak sebahagian aksara. Selepas eksport, semak pemisahan baris, susun atur kanan ke kiri, huruf bersambung, pemotongan menu dan kesan bertukar kembali kepada permainan asal.
 
-Semak nama watak, istilah dan gaya terlebih dahulu, kemudian terjemahkan antara muka dan dialog secara berkelompok. Semak fon, pemboleh ubah dan tag sebelum mengeksport. Ekstrak hasil eksport dan jalankan permainan untuk menguji menu, fail simpanan dan cabang jalan cerita.
+Di sini anda menentukan penggantian bagi setiap fon permainan semasa eksport. Konfigurasi disimpan dalam projek dan perubahan hanya berkuat kuasa selepas eksport semula.
+
+- **Fon pengganti lalai** menggantikan setiap fon yang dikesan dengan fon ini secara lalai semasa eksport.
+- **Fon dikesan** datang daripada tiga sumber, iaitu fon terbina dalam enjin, fail fon dalam folder permainan dan fon dalam pakej permainan. Setiap baris memaparkan pratonton fon asal, pilihan pengganti dan pratonton selepas penggantian.
+- Setiap fon boleh menggunakan salah satu daripada tiga cara berikut.
+- **Ikuti fon lalai** menggunakan fon pengganti lalai yang dipilih di atas.
+- **Jangan ganti** mengekalkan fon asal permainan dan sesuai apabila fon asal sudah mengandungi glif yang diperlukan.
+- **Fon khusus** menggunakan fon lain dalam perisian.
+- Apabila cara skrip permainan merujuk fon tidak sepadan dengan nama fail, seperti huruf besar dan kecil berbeza atau mempunyai garis miring pada permulaan, penggantian tetap dilakukan dengan betul semasa eksport.
+
+Jika tiada fail fon boleh dipratonton atau pelayar tidak menyokong pratonton format fon, halaman menyatakannya secara terus. Penggantian fon tidak terjejas.
 
 ## 19. Statistik penggunaan
 
-Tapis mengikut masa, projek, penyedia perkhidmatan dan model. Klik permintaan untuk melihat butiran. Tetapkan harga bagi setiap sejuta Token. Ruang kosong bermakna harga tidak diketahui, manakala sifar bermakna percuma. Harga boleh ditetapkan mengikut julat masa. Pengiraan semula kos terdahulu memerlukan pengesahan berasingan.
+Pilih tarikh mula dan tamat, kemudian tapis mengikut projek, penyedia, model, tugas atau status. Lihat trend mengikut jam, hari, bulan atau tahun. Warna boleh dibezakan mengikut model, jenis token atau projek. Tuding untuk melihat penggunaan dan klik bar untuk meneliti tempoh tersebut.
 
-### Log permintaan
+Garis masa dalam «Log permintaan» merangkumi semua rekod tersimpan yang sepadan dengan penapis. Klik garis masa atau baris jadual untuk memeriksa permintaan, respons, penggunaan dan tempoh dalam dialog. Hidupkan «Ikut terkini» untuk memuat semula secara automatik dan pemilihan manual akan menjeda ikutan.
 
-Butiran kira-kira 500 permintaan terbaharu mungkin mengandungi teks asal dan terjemahan. Mengosongkan butiran akan memadamkan permintaan dan respons semua projek sambil mengekalkan ringkasan penggunaan.
+Rekod panggilan model disimpan secara setempat dalam `app.db`. Kira-kira 500 butiran permintaan terkini mungkin mengandungi teks asal dan terjemahan permainan, jadi berhati-hati semasa berkongsi. Mengosongkan butiran akan memadam semua permintaan dan respons bagi semua projek tetapi masih mengekalkan ringkasan penggunaan.
 
-`data/app.db`
+Input dibahagikan kepada input biasa, bacaan cache dan penulisan cache. Bahagian yang tidak dapat dipastikan jenisnya dipaparkan sebagai input tidak terperinci, dan metrik yang tidak dilaporkan dipaparkan sebagai tidak diketahui.
 
-> Selepas naik taraf daripada v0.5.16, butiran permintaan lama yang disimpan masih boleh dilihat tetapi tidak termasuk dalam jumlah penggunaan. Semak caj terdahulu pada bil penyedia.
+Dalam «Konfigurasi harga», pilih mata wang dan isi harga setiap sejuta token untuk input biasa, output, pembacaan cache dan penulisan cache. Biarkan kosong jika tidak diketahui atau isi sifar jika percuma bagi komponen berkaitan sahaja. Setiap mata wang diringkaskan secara berasingan.
+
+Selepas mengaktifkan pengebilan mengikut masa, anda boleh memilih waktu tempatan permintaan atau ofset UTC tetap. Tempoh boleh merentas tengah malam, termasuk minit mula dan tidak termasuk minit tamat, serta tidak boleh bertindih. Tempoh yang tidak diliputi menggunakan harga lalai. Rekod sejarah yang kekurangan ketepatan masa dan tidak dapat ditentukan harga yang sesuai akan mengekalkan caj asal.
+
+Secara lalai, harga hanya digunakan untuk permintaan yang dihantar selepas disimpan. Apabila menandakan 「Ganti kos sejarah」 dan mengesahkan, rekod yang boleh dikira harganya dengan tepat di bawah konfigurasi, titik akhir dan model semasa akan dikira semula menggunakan harga baharu. Rekod yang tidak dapat dipastikan akan mengekalkan nilai asal dan rekod pengebilan asal tetap disimpan.
+
+Selepas menukar penyedia atau alamat API, sila tetapkan semula harga seunit.
+
+> Selepas naik taraf daripada v0.5.16, butiran permintaan lama yang dikekalkan boleh dilihat tetapi tidak akan dimasukkan ke dalam ringkasan penggunaan. Untuk menyemak caj sejarah, rujuk bil penyedia perkhidmatan.
 
 ## 20. Keutamaan
 
-Bahasa aplikasi mengikut bahasa sistem secara lalai. Bahasa ini turut mempengaruhi gesaan dan analisis yang baru dijana. Menukar bahasa antara muka tidak mengubah terjemahan sedia ada. Keutamaan disimpan secara automatik. Jika simpanan gagal, cuba lagi. Pemindahan folder data memerlukan pengesahan berasingan.
+Bahasa perisian mengikut sistem secara lalai. Anda boleh menukar bahasa antara muka, arahan penuh dan penerangan analisis yang baru dijana dalam Keutamaan. Sasaran terjemahan lalai projek baharu mengikut perisian dan juga boleh dipilih dalam Keutamaan atau semasa mencipta projek. Projek sedia ada mengekalkan sasaran tetapnya. Menukar bahasa antara muka tidak akan menulis semula terjemahan permainan, analisis sejarah atau tugas yang sedang berjalan. Tugas berjadual seterusnya akan menggunakan bahasa perisian semasa apabila dicetuskan.
 
-Apabila mencipta projek, pilih satu daripada 41 bahasa sasaran. Secara lalai, bahasa sasaran mengikut bahasa antara muka dan boleh ditetapkan dalam keutamaan. Untuk menterjemah ke bahasa lain, cipta projek berasingan daripada permainan asal.
+Keutamaan disimpan secara automatik. Jika gagal disimpan, klik 「Cuba semula simpan」. Memindahkan folder data masih memerlukan pengesahan berasingan.
+
+Pengguna versi lama yang menaik taraf pada sistem bukan berbahasa Cina perlu menyemak bahasa perisian dahulu. Templat tersuai Cina Ringkas lama masih disimpan di bawah Cina Ringkas. Untuk terus menggunakannya, tukar kembali kepada Cina Ringkas atau salin ke draf bahasa semasa dalam tetapan gesaan, semak dan simpan.
+
+Selepas naik taraf, pilih «Kekalkan konfigurasi asal» atau «Buka wizard tetapan». Mengekalkan konfigurasi asal tidak menghidupkan sandaran automatik permainan asal.
+
+Tempoh penyimpanan log boleh diubah dalam 「Log Aplikasi → Tetapan Log」.
 
 ## 21. Bahasa projek
 
-Bahasa sumber boleh dikesan secara automatik atau ditetapkan secara manual. Pembetulan pada satu baris didahulukan daripada tetapan fail dan babak. Nama lapisan terjemahan destinasi peka huruf besar dan kecil. Pemindahan hanya mengisi ruang kosong dan mengekalkan pautan manual. Selepas lapisan tidak aktif diarkibkan, anda boleh mempratonton pemulihan mengikut kelompok.
+Apabila membuka projek lama buat pertama kali, semak bahasa sasaran dan lapisan penulisan terlebih dahulu. Mengesahkan bahasa tidak akan menukar terjemahan. Pratonton entri yang terjejas sebelum memutuskan sama ada untuk memindahkan, mengarkibkan atau memulihkan.
 
-Apabila membuka projek lama buat kali pertama, semak bahasa sasaran dan lapisan tempat perubahan ditulis. Pengesahan bahasa tidak menukar terjemahan. Pratonton item yang terjejas sebelum memutuskan sama ada untuk memindahkan, mengarkibkan atau memulihkannya.
+Membetulkan bahasa pengecaman teks asal tidak mengubah sasaran terjemahan. Kemas kini versi, pembaikan dan import pakej projek mengekalkan sasaran asal projek. Import antara projek hanya tersedia untuk sasaran yang sama. Bahasa Cina Ringkas dan Tradisional tidak boleh diimport terus antara satu sama lain. Jika projek lama mempunyai lapisan terjemahan yang tidak dapat dikenal pasti, sandarkan dahulu dan semak bahasa terjemahan sedia ada dalam panel bahasa projek. Pengesahan bahasa tidak menukar bahasa terjemahan sedia ada.
 
-`game/tl/chinese/` · `game/tl/tchinese/`
+### Mod bahasa sumber
+
+Pengesanan automatik → Ditetapkan secara manual / Tidak diketahui (konservatif)
+
+Pengecaman semula hanya mengemas kini hasil dan bukti pengesanan luar talian. Bahasa yang dikunci secara manual dan tindihan manual dikekalkan. Pratonton kesan sebelum menukar mod atau bahasa.
+
+Keutamaan satu baris mengatasi gantian manual fail/adegan, kemudian mewarisi tetapan projek atau pengesanan automatik setempat.
+
+### Lapisan penulisan aktif
+
+Lapisan aktif membezakan huruf besar dan kecil. Lapisan lama baca sahaja boleh disemak dan dipindahkan. Lapisan tidak aktif boleh dipratonton untuk pengarkiban dan pemulihan.
+
+- Tambah hanya entri belum diterjemahkan ke lapisan aktif. Terjemahan sedia ada dan perkaitan manual tidak diganti. Entri khusus lapisan sumber dan fail yang asalnya bukan lapisan sasaran dikekalkan sebagai baca sahaja.
+- Pengarkiban hanya memindahkan baris lama lapisan tidak aktif yang telah disahkan keluar dari jadual utama sambil menyimpan petikan pemulihan lengkap. Lapisan aktif tidak diubah dan imbasan semula biasa tidak akan melaksanakan pengarkiban.
+Pemulihan mengembalikan ID, templat, terjemahan, pengesahan manual dan rujukan perkaitan mengikut petikan kelompok asal. Data yang ditambah kemudian tidak ditimpa.
 
 ## 22. Gambaran keseluruhan projek
 
-Lihat kemajuan terjemahan dan langkah seterusnya yang dicadangkan. Melalui semakan praterjemahan, buka pemautan nama atau semakan teks terbenam. Panduan permulaan boleh dibuka semula pada bila-bila masa melalui menu bantuan.
+Selepas tetapan selesai, pustaka projek memaparkan senarai semakan daripada konfigurasi model hingga ujian eksport. Buka projek dan teruskan dalam gambaran keseluruhan, atau klik «Bantuan dan perihal → Panduan pemula» di penjuru kanan atas pada bila-bila masa untuk pergi ke langkah yang dikehendaki.
 
-Semak nama watak, istilah dan gaya terlebih dahulu, kemudian terjemahkan antara muka dan dialog secara berkelompok. Semak fon, pemboleh ubah dan tag sebelum mengeksport. Ekstrak hasil eksport dan jalankan permainan untuk menguji menu, fail simpanan dan cabang jalan cerita.
+Semakan sebelum terjemahan → Semakan perkaitan nama / Semakan teks terbenam
+
+Semak nama watak, istilah dan gaya dahulu, kemudian terjemahkan UI dan dialog secara berkelompok. Sebelum eksport, semak fon, pemboleh ubah dan penanda. Selepas mengekstrak output, uji menu, simpanan dan cabang cerita dalam permainan sebenar.
 
 ### Pusat tugas
 
-Muat semula halaman untuk melihat tugas sekali lagi. Jika pengesahan diperlukan, buka tugas berkenaan dan semak isu sebelum meneruskan.
+Selepas pelayar ditutup, tugas terus berjalan selagi perkhidmatan latar belakang masih aktif. Buka semula antara muka untuk melihat kemajuan. Menghentikan perkhidmatan mengganggu tugas.
 
-Selepas pelayar ditutup, tugas terus berjalan selagi perkhidmatan latar belakang masih aktif. Buka semula antara muka untuk melihat kemajuan. Menghentikan perkhidmatan akan mengganggu tugas yang sedang berjalan.
+Selepas kegagalan atau gangguan, semak tugas asal dalam Pusat Tugas terlebih dahulu. Jika boleh dicuba semula, hanya entri yang belum selesai dalam skop asal akan dilengkapi. Jika skop tidak dapat disahkan, kembali ke halaman asal dan pilih semula. Permintaan yang telah dihantar masih mungkin dikenakan caj.
 
-Jika tugas gagal atau terganggu, semak tugas asal di pusat tugas terlebih dahulu. Jika boleh dicuba semula, proses hanya item yang belum selesai dalam skop asal. Jika skop tidak dapat disahkan, kembali ke halaman asal dan buat pilihan semula. Permintaan yang sudah dihantar masih mungkin dikenakan caj.
+### Statistik penggunaan
+
+Rekod panggilan model disimpan dalam `app.db` pada komputer ini. Kira-kira 500 butiran permintaan terkini mungkin mengandungi teks permainan dan terjemahan, jadi kongsikan dengan berhati-hati. Mengosongkan butiran memadam permintaan dan respons bagi semua projek sambil mengekalkan ringkasan penggunaan.
+
+### Soalan lazim
+
+- **Senarai projek kosong selepas naik taraf.** Semak folder data dan cakera luaran dalam «Tetapan laluan» dahulu. Kekalkan folder baharu dan lama serta sahkan lokasi projek lama sebelum memindahkan. Jangan timpa data asal dengan folder kosong.
+- **Terjemahan wujud, tetapi teks asal dipaparkan selepas eksport.** Dalam «Bahasa projek», bandingkan pengecam bahasa pada lapisan aktif dan skrip, beri perhatian kepada huruf besar serta kecil, kemudian semak entri yang lokasinya tidak dapat dikenal pasti dan amaran pemboleh ubah serta penanda. Sandarkan dan pratonton entri terjejas dahulu untuk mengelakkan caj berulang bagi terjemahan yang sama.
+- **Tugas lama tiada butang cuba semula.** Jika skop tugas asal tiada, kandungan projek telah berubah atau tiada lagi item yang perlu diterjemahkan, semak hasil tersimpan dahulu, kemudian kembali ke halaman asal untuk memilih entri yang masih memerlukan terjemahan.

@@ -35,6 +35,7 @@ else:
     BUNDLE = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(BUNDLE / "src"))
+from launcher_locale import failure_html, service_error, startup_html, startup_locale, startup_messages, MESSAGES
 from local_service import request_local, server_alive as _server_alive, wait_ready
 
 # 加载 .env（若存在；位置随程序：exe/仓库根旁）
@@ -140,7 +141,7 @@ def ensure_server(port: int, on_spawn=None):
             print(f"检测到后台服务已在运行: http://127.0.0.1:{port}")
             return
         raise SystemExit(
-            f"端口 {port} 已监听，但未收到有效的本地服务响应。请查看 {_log_location("server.log")} 或检查端口占用。")
+            service_error(startup_locale(HOME), 'invalid_service', port, str(_log_location('server.log'))))
 
     frozen = getattr(sys, 'frozen', False)
     if frozen:
@@ -154,7 +155,7 @@ def ensure_server(port: int, on_spawn=None):
         on_spawn()
     if not wait_ready(port):
         raise SystemExit(
-            f"后台服务启动超时（60 秒），请查看日志: {_log_location("server.log")}")
+            service_error(startup_locale(HOME), 'timeout', port, str(_log_location('server.log'))))
     print(f"后台服务已启动: http://127.0.0.1:{port}"
           f"（{'日志: logs/server.log' if frozen else '日志见新开的控制台窗口'}）")
 
@@ -175,7 +176,7 @@ def run_gui(port: int, *, wait_only=False):
 
         def pick_zip(self):
             result = window.create_file_dialog(
-                webview.OPEN_DIALOG, file_types=('ZIP 文件 (*.zip)',))
+                webview.OPEN_DIALOG, file_types=('ZIP (*.zip)',))
             return result[0] if result else None
 
         def open_folder(self, path):
@@ -202,9 +203,10 @@ def run_gui(port: int, *, wait_only=False):
             window.destroy()
 
     url = f"http://127.0.0.1:{port}"
+    language = startup_locale(HOME)
     window = webview.create_window(
-        "Ren'Py 翻译工具",
-        html=(BUNDLE / 'src' / 'startup.html').read_text(encoding='utf-8'),
+        MESSAGES[language]['title'],
+        html=startup_html(language),
         width=1440, height=900, min_size=(1100, 700),
         js_api=JsApi(),
         # 125% DPI 下 WebView2 内容与窗口边框可能有 1-2px 取整缝隙，
@@ -254,7 +256,7 @@ def run_gui(port: int, *, wait_only=False):
             # 托盘冷启动已派生后台进程，窗口只等待，避免重复拉起服务。
             if wait_only:
                 if not wait_ready(port):
-                    raise SystemExit(f'无法连接本地服务，端口 {port} 在 60 秒内未就绪。请查看 {_log_location("server.log")}')
+                    raise SystemExit(service_error(language, 'timeout', port, str(_log_location('server.log'))))
             else:
                 ensure_server(port)
             window.events.loaded.wait(15)
@@ -262,15 +264,10 @@ def run_gui(port: int, *, wait_only=False):
                 window.load_url(url)
                 threading.Thread(target=_watchdog, daemon=True).start()
         except (SystemExit, Exception) as exc:
-            import html
             print(f'启动失败：{exc}', file=sys.stderr, flush=True)
             window.events.loaded.wait(5)
             if not window.events.closed.is_set():
-                window.load_html(
-                    '<meta charset="utf-8"><body style="background:#101014;color:#eee;'
-                    'font:16px system-ui;padding:8%"><h2>启动失败</h2>'
-                    f'<p>{html.escape(str(exc))}</p><p>错误输出：{html.escape(str(_log_location("gui.log")))}</p>'
-                    '<p>请检查 server.log 和 gui.log，退出托盘服务后再重新启动。</p></body>')
+                window.load_html(failure_html(language, str(exc), str(_log_location('gui.log')), url))
 
     webview.start(connect)
     # 窗口关闭：服务留在后台，任务不受影响
@@ -340,13 +337,14 @@ def run_tray(port: int):
             kill_tree(p)
         icon.stop()
 
+    labels = startup_messages(HOME)
     icon = pystray.Icon(
-        'renpy-translator', _load_tray_icon_image(), "Ren'Py 翻译工具",
+        'renpy-translator', _load_tray_icon_image(), labels['title'],
         menu=pystray.Menu(
-            pystray.MenuItem('打开界面', open_window, default=True),
-            pystray.MenuItem('用浏览器打开', open_browser),
+            pystray.MenuItem(labels['open'], open_window, default=True),
+            pystray.MenuItem(labels['browser'], open_browser),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem('退出服务', quit_all),
+            pystray.MenuItem(labels['quit'], quit_all),
         ))
     # 启动时顺便开一个窗口（首次使用体验）
     if gui_launcher.process is None:

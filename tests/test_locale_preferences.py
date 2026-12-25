@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from live_app import running
+import launcher_locale
 import prompt_store
 from server.api import preferences
 from services.translation_targets import TARGETS, from_db
@@ -75,7 +76,7 @@ def test_every_project_locale_is_selectable():
     assert len(TARGETS) == 41
     for code in TARGETS:
         prefs = preferences.Preferences(ui_locale=code, default_target=code)
-        assert prefs.ui_locale == prefs.default_target == preferences._match_locale(code) == code
+        assert prefs.ui_locale == prefs.default_target == launcher_locale._match_locale(code) == code
 
 
 async def test_failed_preferences_save_keeps_settings_and_runtime(tmp_path, restore_ui_locale):
@@ -100,7 +101,7 @@ async def test_failed_preferences_save_keeps_settings_and_runtime(tmp_path, rest
     ('iw-IL', 'he'), ('in_ID', 'id'), ('tl-PH', 'fil'), ('C', 'en'), ('xx', 'en'), ('', 'en'),
 ])
 def test_desktop_tags(raw, expected):
-    assert preferences._match_locale(raw) == expected
+    assert launcher_locale._match_locale(raw) == expected
 
 
 def test_windows_uses_display_language(monkeypatch):
@@ -112,7 +113,7 @@ def test_windows_uses_display_language(monkeypatch):
         return len(name.value) + 1
 
     kernel = SimpleNamespace(GetUserDefaultUILanguage=lambda: 0x411, LCIDToLocaleName=to_name)
-    monkeypatch.setattr(preferences.sys, 'platform', 'win32')
+    monkeypatch.setattr(launcher_locale.sys, 'platform', 'win32')
     monkeypatch.setattr(ctypes, 'windll', SimpleNamespace(kernel32=kernel), raising=False)
     assert preferences._system_locale() == 'ja'
     kernel.LCIDToLocaleName = lambda *_: 0
@@ -120,19 +121,19 @@ def test_windows_uses_display_language(monkeypatch):
 
 
 def test_macos_languages_and_unavailable_command(monkeypatch):
-    monkeypatch.setattr(preferences.sys, 'platform', 'darwin')
-    monkeypatch.setattr(preferences.subprocess, 'check_output', lambda *a, **kw: '("zh-Hant-HK", en)')
+    monkeypatch.setattr(launcher_locale.sys, 'platform', 'darwin')
+    monkeypatch.setattr(launcher_locale.subprocess, 'check_output', lambda *a, **kw: '("zh-Hant-HK", en)')
     assert preferences._system_locale() == 'zh-Hant'
 
     def unavailable(*args, **kwargs):
         raise OSError
 
-    monkeypatch.setattr(preferences.subprocess, 'check_output', unavailable)
+    monkeypatch.setattr(launcher_locale.subprocess, 'check_output', unavailable)
     assert preferences._system_locale() == 'en'
 
 
 def test_linux_message_language_priority(monkeypatch):
-    monkeypatch.setattr(preferences.sys, 'platform', 'linux')
+    monkeypatch.setattr(launcher_locale.sys, 'platform', 'linux')
     for key in ('LANGUAGE', 'LC_ALL', 'LC_MESSAGES', 'LANG'):
         monkeypatch.delenv(key, raising=False)
     assert preferences._system_locale() == 'en'

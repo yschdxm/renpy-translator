@@ -818,7 +818,7 @@ function undoProcessed(rows: Choice[]) {
     title: tr('撤销 ') + rows.length + tr(' 条人名处理？'),
     content: [rows.length > ignored ? tr('解除 ') + (rows.length - ignored) + tr(' 条关联，恢复保存的译文并重新判断。') : '',
       ignored ? tr('撤销 ') + ignored + tr(' 条忽略，尽可能恢复忽略前的关联。') : '',
-      '保留角色表中的译名。'].join(''),
+      tr('保留角色表中的译名。')].join(''),
     positiveText: tr('确认撤销'), negativeText: tr('取消'),
     onPositiveClick: async () => {
       if (locked.value) return

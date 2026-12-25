@@ -10,12 +10,12 @@
 
 <br>
 
-[![Seneste version](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Samlet antal downloads](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Understøttede platforme](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Seneste version](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Seneste%20version)](https://github.com/yschdxm/renpy-translator/releases)
+[![Samlet antal downloads](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Samlet%20antal%20downloads)](https://github.com/yschdxm/renpy-translator/releases)
+[![Understøttede platforme](https://img.shields.io/badge/Underst%C3%B8ttede%20platforme-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py-motoren](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-St%C3%B8t%20udviklingen-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -151,7 +151,7 @@ Hent installationspakken eller den bærbare udgave til dit system på [**Release
 
 ### 2. Kom i gang i tre trin
 
-1. **Start programmet**. Det bliver kørende i systembakken. Højreklik dér for at vælge `打开界面` (åbn skrivebordsvindue), `用浏览器打开` (åbn i browser) eller `退出服务` (afslut tjenesten). Standardadressen for WebUI er `http://localhost:7861`.
+1. **Start programmet**. Det bliver kørende i systembakken. Højreklik dér for at vælge `Åbn brugerfladen` (åbn skrivebordsvindue), `Åbn i browser` eller `Afslut tjenesten`. Standardadressen for WebUI er `http://localhost:7861`.
 2. **Konfigurér AI-modellen**. Tilføj en udbyder eller en tilpasset OpenAI-kompatibel grænseflade i modelkonfigurationen, fx DeepSeek, Claude, GPT, OpenRouter eller OpenCode Go. Kontrollér kontekstvinduet og den maksimale outputlængde, test forbindelsen, og gem og aktivér konfigurationen.
 3. **Importér spillet og begynd at oversætte**. Vælg en spilmappe i Projektstyring, træk en `.zip`-fil ind, eller brug en sikkerhedskopi af originalspillet. Vælg målsprog. Det matchende Ren'Py SDK hentes efter behov ved projektoprettelse. Det kan også hentes manuelt på forhånd i Stiindstillinger.
 
@@ -425,7 +425,7 @@ Værktøjet er gratis og open source. Brug af tredjepartsmodeller kan medføre o
 
 | Alipay | WeChat Pay |
 | :---: | :---: |
-| <img src="../../.github/assets/alipay.png" alt="Betalingskode til Alipay" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="Betalingskode til WeChat Pay" height="320"> |
+| <img src="../../.github/assets/alipay.png" alt="Alipay QR-kode" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="WeChat Pay QR-kode" height="320"> |
 
 *Passer det ikke at scanne? Du er også velkommen til at støtte på [Afdian](https://ifdian.net/a/yschdxm), hvor du kan skrive, hvilke funktioner du ønsker.*
 

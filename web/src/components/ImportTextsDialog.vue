@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tr } from '../i18n'
+import { tr, uiLocale } from '../i18n'
 /** 翻译文本导入对话框（对话/UI/人名/术语四页共用）：
  *  支持 .json（本工具导出格式，按原文匹配）与翻译 .docx（仅原文每条一行，
  *  按段落顺序对齐——类型与范围需与导出时一致）。选择文件后直接导入。 */
@@ -32,7 +32,10 @@ const message = useMessage()
 const session = useSessionStore()
 
 const TYPE_LABELS: Record<ExportType, string> = {
-  dialogue: '对话翻译', ui: 'UI 字符串', names: '人名表', glossary: '术语表',
+  get dialogue() { return tr('对话翻译') },
+  get ui() { return tr('UI 字符串') },
+  get names() { return tr('人名表') },
+  get glossary() { return tr('术语表') },
 }
 
 const file = ref<File | null>(null)
@@ -94,9 +97,11 @@ async function submit() {
       .map(([t, n]) => `${TYPE_LABELS[t as ExportType]} ${n}${tr(' 条')}`)
     const unmatched = Object.values(data.stats)
       .reduce((s, st) => s + (st.unmatched || 0), 0)
-    toastOk(message,
-      `导入完成：${parts.join('，') || '无变更'}`
-      + (unmatched ? `${tr('（未匹配 ')}${unmatched}${tr(' 条）')}` : ''))
+    const compact = ['zh-Hans', 'zh-Hant', 'ja'].includes(uiLocale.value)
+    const gap = compact ? '' : ' '
+    const changes = parts.join(compact ? '，' : ', ') || tr('无变更')
+    const detail = unmatched ? `${gap}${tr('（未匹配 ')}${unmatched}${tr(' 条）')}` : ''
+    toastOk(message, `${tr('导入完成：').trimEnd()}${gap}${changes}${detail}`)
     emit('update:show', false)
     emit('imported')
     await session.refresh()

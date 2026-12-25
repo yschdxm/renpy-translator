@@ -30,20 +30,41 @@
     <script>
       (function () {
         var retry = document.getElementById('boot-retry');
+        var catalog = /* startup-messages */ {};
+        var code;
+        try { code = localStorage.getItem('rt.bootLocale'); } catch (e) {}
+        if (!Object.hasOwn(catalog, code)) {
+          var aliases = { nb: 'no', nn: 'no', tl: 'fil', iw: 'he', in: 'id' };
+          code = 'en';
+          for (var tag of navigator.languages) {
+            var base = tag.toLowerCase().split('-')[0];
+            var lang = aliases[base] || base;
+            if (base === 'zh') lang = !/-hans\b/i.test(tag) && /-(hant|tw|hk|mo|cht)\b/i.test(tag) ? 'zh-Hant' : 'zh-Hans';
+            if (Object.hasOwn(catalog, lang)) { code = lang; break; }
+          }
+        }
+        var labels = catalog[code];
+        // 首屏会在偏好读取完毕前移除。应用的语言和方向由 applyPreferences 一起发布。
+        var statusPanel = document.getElementById('boot-status');
+        statusPanel.lang = code;
+        statusPanel.dir = ['ar', 'fa', 'he', 'ur'].includes(code) ? 'rtl' : 'ltr';
+        document.title = labels.title;
+        document.getElementById('boot-message').textContent = labels.loading;
+        retry.textContent = labels.retry;
         retry.onclick = function () { location.reload(); };
         function failed() {
           var message = document.getElementById('boot-message');
           if (!message) return;
-          message.textContent = '界面未能正常加载。请重新加载，若仍失败，请检查安装包是否完整，或在浏览器打开 ' + location.origin;
           if (!retry.hidden) return;
+          message.textContent = labels.failed + '. ' + labels.hint + ': ' + location.origin;
           retry.hidden = false;
           var id = Array.from(crypto.getRandomValues(new Uint8Array(6)), function (n) {
             return n.toString(16).padStart(2, '0');
           }).join('');
-          message.textContent += ' 错误编号 ' + id;
+          message.textContent += ' · ' + labels.error + ' ' + id;
           fetch('/api/logs/client', {method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({id:id,source:'boot',type:'ScriptLoadError'})})
-            .catch(function () { message.textContent += '（日志服务不可用）'; });
+            .catch(function () { message.textContent += ' · ' + labels.log + ' ⚠'; });
         }
         window.addEventListener('error', function (event) {
           if (event.target && event.target.tagName === 'SCRIPT') failed();

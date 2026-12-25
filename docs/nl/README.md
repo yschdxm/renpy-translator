@@ -10,12 +10,12 @@
 
 <br>
 
-[![Nieuwste versie](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Totaal aantal downloads](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Ondersteunde platforms](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Nieuwste versie](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Nieuwste%20versie)](https://github.com/yschdxm/renpy-translator/releases)
+[![Totaal aantal downloads](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Totaal%20aantal%20downloads)](https://github.com/yschdxm/renpy-translator/releases)
+[![Ondersteunde platforms](https://img.shields.io/badge/Ondersteunde%20platforms-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py-engine](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Steun%20de%20ontwikkeling-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -69,17 +69,17 @@ Bij een nieuw project kun je uit 41 doeltalen kiezen, waaronder vereenvoudigd en
 
 <br>
 
-### Diagram met verhaalvertakkingen en relaties tussen personages (experimenteel)
+### Verhaaltakkenkaart en relatiegrafiek van personages (experimenteel)
 
 Naast het reguliere vertaal- en exportproces bevat de tool twee aanvullende visualisaties voor grote visual novels.
 
-- **Diagram met verhaalvertakkingen**. Analyseert spelscripts statisch, met menuopties, sprongen, aanroepen en statische reconstructie van dynamische sprongen. AI vat elke scène samen. Scènekaarten hebben miniaturen en voortgangskleuren (`groen=volledig` / `geel=gedeeltelijk` / `grijs=onvertaald`). Je kunt naar eindes springen, bij zoeken automatisch paden naar treffers uitklappen, op bestand filteren en incrementeel bijwerken.
-- **Relatiediagram van personages**. AI leest de dialogen en leidt daaruit facties en relaties af. Je kunt op factie filteren, lijnen voor gezamenlijk optreden aan- en uitzetten en relaties handmatig toevoegen, verwijderen en wijzigen. Handmatige relaties blijven behouden als AI het diagram opnieuw berekent. Personagekaarten tonen portretten uit het spel en een lijst met relaties.
-- **Engineweergave (experimenteel)**. Pillow stelt standaard de miniaturen en personageafbeeldingen samen. Als je engineweergave inschakelt, wordt spelcode uitgevoerd. Gebruik dit alleen voor vertrouwde spellen. De tool laat de Ren'Py-engine van het spel scènes opnieuw afspelen en renderen in een sandbox. Dit ondersteunt echte ATL-animaties, gelaagde personageafbeeldingen met layeredimage en CG-afbeeldingen.
+- **Verhaaltakkenkaart**. Analyseert spelscripts statisch, met menuopties, sprongen, aanroepen en statische reconstructie van dynamische sprongen. AI vat elke scène samen. Scènekaarten hebben miniaturen en voortgangskleuren (`groen=volledig` / `geel=gedeeltelijk` / `grijs=onvertaald`). Je kunt naar eindes springen, bij zoeken automatisch paden naar treffers uitklappen, op bestand filteren en incrementeel bijwerken.
+- **Relatiegrafiek van personages**. AI leest de dialogen en leidt daaruit facties en relaties af. Je kunt op factie filteren, lijnen voor gezamenlijk optreden aan- en uitzetten en relaties handmatig toevoegen, verwijderen en wijzigen. Handmatige relaties blijven behouden als AI het diagram opnieuw berekent. Personagekaarten tonen portretten uit het spel en een lijst met relaties.
+- **Engine-rendering (experimenteel)**. Pillow stelt standaard de miniaturen en personageafbeeldingen samen. Als je engine-rendering inschakelt, wordt spelcode uitgevoerd. Gebruik dit alleen voor vertrouwde spellen. De tool laat de Ren'Py-engine van het spel scènes opnieuw afspelen en renderen in een sandbox. Dit ondersteunt echte ATL-animaties, gelaagde personageafbeeldingen met layeredimage en CG-afbeeldingen.
 
 > [!WARNING]
-> **Over de experimentele functies**. Het verhaaldiagram is gebaseerd op statische scriptanalyse en AI-samenvattingen. Het relatiediagram volgt uit AI-analyse van de dialogen. Beide zijn **nog niet volledig gevalideerd en hoeven niet exact overeen te komen met het werkelijke verhaal of de relaties in het spel**. Ze dienen ter oriëntatie en beïnvloeden het vertalen en exporteren niet.
-> Engineweergave is in het bijzonder experimenteel. Bij spellen met sterk aangepaste initialisatie kan de weergave mislukken of onvolledig zijn. Fouten worden expliciet gemeld, zonder stilzwijgende terugval. Je kunt de optie altijd uitschakelen om weer Pillow te gebruiken.
+> **Over de experimentele functies**. De verhaaltakkenkaart is gebaseerd op statische scriptanalyse en AI-samenvattingen. De relatiegrafiek volgt uit AI-analyse van de dialogen. Beide zijn **nog niet volledig gevalideerd en hoeven niet exact overeen te komen met het werkelijke verhaal of de relaties in het spel**. Ze dienen ter oriëntatie en beïnvloeden het vertalen en exporteren niet.
+> Engine-rendering is in het bijzonder experimenteel. Bij spellen met sterk aangepaste initialisatie kan de weergave mislukken of onvolledig zijn. Fouten worden expliciet gemeld, zonder stilzwijgende terugval. Je kunt de optie altijd uitschakelen om weer Pillow te gebruiken.
 
 <details>
 <summary><b>📋 Klap alle functies uit (projectbeheer, vertaling bijwerken, AI-modellen en taakdiagnose)</b></summary>
@@ -104,7 +104,7 @@ Naast het reguliere vertaal- en exportproces bevat de tool twee aanvullende visu
 - **Spel exporteren**
   - Vul met één klik dialogen en interfaceteksten in, schrijf een `translate python`-blok dat de personagenamen overschrijft en voeg vertaallettertypen toe, inclusief `font_replacement_map`, samen met een optie om de taal te kiezen.
   - Handelt problemen met de Ren'Py-opmaakcode `%` automatisch af. Losse `%` worden ontsnapt, terwijl `strftime` en `%(name)s` behouden blijven.
-  - Verwijdert automatisch `.rpy` die door decompilatie zijn gemaakt, zodat het pakket de oorspronkelijke bytecode van het spel uitvoert. Bij oude projecten zonder back-up wordt uitdrukkelijk gevraagd de bytecode opnieuw met de SDK te compileren.
+  - Verwijdert automatisch `.rpy` die door decompilatie zijn gemaakt, zodat het pakket de oorspronkelijke bytecode van het spel uitvoert. Bij oude projecten zonder back-up vermeldt de app uitdrukkelijk dat het exportpakket bytecode bevat die de SDK opnieuw heeft gecompileerd.
 - **AI-modelconfiguratie**
   - Ondersteunt OpenAI-compatibele interfaces en protocollen zoals Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go en meer). Wissel op elk moment tussen configuraties. De wijziging gaat direct in en onderbreekt geen lopende taken. Een verbindingstest is beschikbaar.
   - Drie standen voor de redeneermodus (standaard volgen, aan of uit), compatibel met gelijkvormige thinking-parameters van onder meer DeepSeek V4, GLM en Doubao. Een lege temperatuurinstelling wordt niet verzonden.
@@ -151,8 +151,8 @@ Haal het installatiepakket of de draagbare versie voor je systeem op via de [**R
 
 ### 2. In drie stappen aan de slag
 
-1. **Start de app**. De app blijft actief in het systeemvak. Via het contextmenu kies je `打开界面` (desktopvenster openen), `用浏览器打开` (openen in de browser) of `退出服务` (dienst afsluiten). Het standaardadres van de WebUI is `http://localhost:7861`.
-2. **Configureer het AI-model**. Voeg bij Modelconfiguratie een aanbieder of een eigen OpenAI-compatibele interface toe, zoals DeepSeek, Claude, GPT, OpenRouter of OpenCode Go. Controleer het contextvenster en de maximale uitvoerlengte, test de verbinding en sla de configuratie op en activeer deze.
+1. **Start de app**. De app blijft actief in het systeemvak. Via het contextmenu kies je `Interface openen`, `In browser openen` of `Service afsluiten`. Het standaardadres van de WebUI is `http://localhost:7861`.
+2. **Configureer het AI-model**. Voeg bij Modelinstellingen een aanbieder of een eigen OpenAI-compatibele interface toe, zoals DeepSeek, Claude, GPT, OpenRouter of OpenCode Go. Controleer het contextvenster en de maximale uitvoerlengte, test de verbinding en sla de configuratie op en activeer deze.
 3. **Importeer het spel en begin te vertalen**. Kies in Projectbeheer een spelmap, sleep er een `.zip`-archief naartoe of gebruik een back-up van het originele spel. Kies de doeltaal. Bij het aanmaken van het project wordt zo nodig de passende Ren'Py SDK gedownload. Je kunt die ook vooraf handmatig downloaden in Padinstellingen.
 
 <details>
@@ -162,7 +162,7 @@ Haal het installatiepakket of de draagbare versie voor je systeem op via de [**R
 
 #### Gegevensmap
 - **Draagbare versie**. Als er geen aangepast pad is ingesteld en de map beschrijfbaar is, staan de gegevens standaard naast het uitvoerbare bestand. Controleer het werkelijke pad vóór een upgrade, sluit de dienst af en bewaar een volledige back-up op een aparte locatie.
-- **Geïnstalleerde versie**. De Windows-installatiewizard gebruikt standaard `%LOCALAPPDATA%\renpy-translator`. Je kunt het pad aanpassen in de wizard en in de app onder ‘Padinstellingen → Gegevensmap’. Bewaar vóór migratie via de app een back-up buiten de oude en nieuwe gegevensmap en de installatiemap. Als je het installatiepakket opnieuw uitvoert, wordt de bestaande versie automatisch gevonden. Je kunt **op dezelfde locatie bijwerken** met behoud van de gegevensmap of een nieuwe installatie uitvoeren. U kunt de installatietaal kiezen. De eerste keer is de weergavetaal van Windows voorgeselecteerd of anders Engels. Updates stellen de laatste keuze voor en bij het verwijderen wordt de installatietaal gebruikt. In Windows blijven de gegevens bij het verwijderen standaard behouden. In de interactieve modus kunt u bevestigen dat de appgegevens in de getoonde map mogen worden verwijderd, inclusief projecten en lokale back-ups. Bij stille verwijdering blijven de gegevens altijd behouden.
+- **Geïnstalleerde versie**. De Windows-installatiewizard gebruikt standaard `%LOCALAPPDATA%\renpy-translator`. Je kunt het pad aanpassen in de wizard en in de app onder ‘Padinstellingen → Gegevensmap’. Bewaar vóór migratie via de app een back-up buiten de oude en nieuwe gegevensmap en de installatiemap. Als je het installatiepakket opnieuw uitvoert, wordt de bestaande versie automatisch gevonden. Je kunt **op dezelfde locatie bijwerken** met behoud van de gegevensmap of een nieuwe installatie uitvoeren. Je kunt de installatietaal kiezen. De eerste keer is de weergavetaal van Windows voorgeselecteerd of anders Engels. Updates stellen de laatste keuze voor en bij het verwijderen wordt de installatietaal gebruikt. In Windows blijven de gegevens bij het verwijderen standaard behouden. In de interactieve modus kun je bevestigen dat de appgegevens in de getoonde map mogen worden verwijderd, inclusief projecten en lokale back-ups. Bij stille verwijdering blijven de gegevens altijd behouden.
 
 #### Decompileervereisten (alleen voor spellen met uitsluitend rpyc-bestanden en zonder broncode)
 - Het Windows-installatiepakket en de draagbare ZIP bevatten `unrpyc` en `python-embed`. Ze worden alleen aangeroepen als de bijbehorende broncode van een `.rpyc` ontbreekt.
@@ -263,7 +263,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 - **Actief in het systeemvak**. Dienst, desktopvenster en browser zijn afzonderlijke processen. Achtergrondtaken gaan door als alle interfaces gesloten zijn.
 - **Persistente taken**. Taken en gebeurtenissen worden opgeslagen in `data/app.db`. Na vernieuwen en opnieuw verbinden verschijnt de geschiedenis automatisch. Gelijksoortige taken sluiten elkaar uit. Annuleringsstatussen zijn gestandaardiseerd, zodat `cancelled` niet per ongeluk `failed` wordt.
 - **SQLite-isolatie**. Elk project heeft een eigen `project.db`. WAL-modus en een herintreedbaar slot per instantie serialiseren gelijktijdig lezen en schrijven. Vertalingen worden per item opgeslagen.
-- **Foutdiagnose**. De interface toont fouten, het applicatielogboek legt context vast met gevoelige gegevens afgeschermd, en je kunt zo nodig een diagnosepakket exporteren.
+- **Foutdiagnose**. De interface toont fouten, het app-logboek legt context vast met gevoelige gegevens afgeschermd, en je kunt zo nodig een diagnosepakket exporteren.
 - **Bepaling van de gegevenshoofdmap**. Volgorde voor `rt_home`: `RT_HOME` → locatieverwijzing van het platform → locatieverwijzing naast het programma → beschrijfbare draagbare map of platformgegevensmap.
 
 #### Projectstructuur
@@ -292,14 +292,14 @@ renpy-translator/
 │   ├── translation_service.py # Vertaalorkestratie voor batches, context en opslag in de database
 │   ├── renpy_parser.py / rpa_extractor.py / rpyc_decompiler.py / tl_parser.py
 │   ├── flow_parser.py         # Statische analyse van het verhaalverloop, met vertakkingen, scènes en reconstructie van dynamische sprongen (experimenteel)
-│   ├── scene_builder.py / scene_composer.py   # Verhaaldiagram opbouwen en scèneminiaturen samenstellen met Pillow
+│   ├── scene_builder.py / scene_composer.py   # Verhaaltakkenkaart opbouwen en scèneminiaturen samenstellen met Pillow
 │   ├── render_sandbox.py      # Sandbox voor Ren'Py-engineweergave (bijzonder experimenteel)
 │   ├── ai_screener.py         # AI-controle van ingesloten tekst
 │   ├── source_tree.py         # Cache van de broncodeboom om I/O tussen voorselectie en detailcontrole te hergebruiken
 │   ├── embedded_strings.py    # Ingesloten tekst extraheren en markeren
 │   ├── rt_home.py             # Gegevenshoofdmap bepalen
 │   ├── proc_registry.py       # Register van subprocessen dat bij afsluiten volledige procesbomen beëindigt om verweesde processen te voorkomen
-│   ├── services/              # Servicelaag voor projecten aanmaken, updates, export, namen, ingesloten tekst, verhaaldiagrammen en relaties, met gemeenschappelijke orkestratie via game_pipeline
+│   ├── services/              # Servicelaag voor projecten aanmaken, updates, export, namen, ingesloten tekst, verhaaltakkenkaarten en relaties, met gemeenschappelijke orkestratie via game_pipeline
 │   └── project_manager.py / config_manager.py / logger.py / sdk_manager.py
 └── data/  projects/  config/  fonts/  logs/  exports/  tools/  backups/   # Gebruikersgegevens (worden niet gecommit)
 ```
@@ -314,7 +314,7 @@ renpy-translator/
 | `characters` | Personagegegevens met naam, profiel en aantal dialoogregels. Primaire sleutel is `id`. |
 | `glossary` | Woordenlijst |
 | `embedded_candidates` | Kandidaten voor ingesloten tekst met opgeslagen AI-beslissingen |
-| `story_nodes` / `story_edges` | Scèneknooppunten en sprongverbindingen van het verhaaldiagram (experimenteel) |
+| `story_nodes` / `story_edges` | Scèneknooppunten en sprongverbindingen van de verhaaltakkenkaart (experimenteel) |
 | `story_scenes` / `story_scene_edges` | Scènekaarten, miniatuurkandidaten en hun toewijzingen (experimenteel) |
 | `char_relations` / `char_avatars` | Personagerelaties en portretten (experimenteel) |
 | `data/app.db: jobs / job_events / settings` | Taken, gebeurtenissenstroom en algemene instellingen |

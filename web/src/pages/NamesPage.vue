@@ -198,8 +198,12 @@ async function askGroupAction(row: NameRow, label: string): Promise<{ action: 's
     }
     const digest = info.digest || ''
     const memberDesc = info.members
-      .map(m => `${m.display_name}${m.variable ? ` (${m.variable})` : ''}${m.is_primary ? ' [主]' : ''}${m.token_rows ? ` · ${m.token_rows} 处历史标记` : ''}`)
-      .join('、')
+      .map(m => {
+        const primary = m.is_primary ? ` [${tr('同名主角色')}]` : ''
+        const markers = m.token_rows ? ` · ${tr('历史标记')}: ${m.token_rows}` : ''
+        return `${m.display_name}${m.variable ? ` (${m.variable})` : ''}${primary}${markers}`
+      })
+      .join(' / ')
     const action = await new Promise<'sync' | 'ungroup' | 'cancel'>((resolve) => {
       let settled = false
       const done = (v: 'sync' | 'ungroup' | 'cancel') => {
@@ -207,7 +211,7 @@ async function askGroupAction(row: NameRow, label: string): Promise<{ action: 's
       }
       dialog.warning({
         maskClosable: false,
-        title: `${tr('同名组内')}${label}`,
+        title: `${tr('同名组内')} · ${tr(label)}`,
         content: `${tr('该角色属于已确认同名组（成员：')}${memberDesc}${tr('；共涉及 ')}${info.affected_rows}${tr(' 行模板）。请选择同步更新全部成员，或先解组后仅修改当前角色。')}`,
         positiveText: tr('同步全部成员'),
         negativeText: tr('解组后仅改此人'),
@@ -859,7 +863,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
           <div class="toolbar-actions-row">
             <div class="toolbar-actions-stack">
               <span class="selection-announcement" role="status" aria-live="polite">
-                {{ selected.length ? `${tr('已选')} ${selected.length} ${tr('人（跨页）')}` : '' }}
+                {{ selected.length ? tr('已选 {count} 人（跨页）').replace('{count}', String(selected.length)) : '' }}
               </span>
               <!-- 选区态与默认态共享同一网格槽，避免隐藏操作组撑开主按钮与导出间距，且切换时不跳动高度 -->
               <div
@@ -870,8 +874,8 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
               >
                 <div class="batch-primary">
                   <span class="selection-count rt-primary rt-fs12" aria-hidden="true"
-                        :data-reserve="`${tr('已选')} 8888 ${tr('人（跨页）')}`">
-                    <strong v-if="selected.length">{{ tr('已选') }} {{ selected.length }} {{ tr('人（跨页）') }}</strong>
+                        :data-reserve="tr('已选 {count} 人（跨页）').replace('{count}', '8888')">
+                    <strong v-if="selected.length">{{ tr('已选 {count} 人（跨页）').replace('{count}', String(selected.length)) }}</strong>
                   </span>
                   <!-- L1 主操作（选区态） -->
                   <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">

@@ -10,12 +10,12 @@
 
 <br>
 
-[![Versi terkini](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Jumlah muat turun](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Platform yang disokong](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Versi terkini](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Versi%20terkini)](https://github.com/yschdxm/renpy-translator/releases)
+[![Jumlah muat turun](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Jumlah%20muat%20turun)](https://github.com/yschdxm/renpy-translator/releases)
+[![Platform yang disokong](https://img.shields.io/badge/Platform%20yang%20disokong-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Enjin Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Sokong%20pembangunan-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -50,8 +50,8 @@ Apabila novel visual Ren'Py disetempatkan dengan kaedah tradisional, lazimnya 80
 | **Kerumitan pengekstrakan dan persekitaran**<br>Pakej `.rpa`, `.rpyc` tanpa kod sumber dan versi SDK Ren'Py 7.x / 8.x yang tidak sepadan | **Cipta projek dengan satu klik daripada folder pilihan atau zip yang diseret masuk**. Alat mengesan versi enjin, mengutamakan muat turun SDK yang sepadan, mengekstrak dan menyahkompil secara automatik agar projek dapat digunakan terus. |
 | **Terjemahan mesin yang tidak seragam merosakkan penghayatan**<br>Nama diterjemahkan sewenang-wenangnya, istilah khas tidak konsisten dan semua watak bercakap dengan gaya yang sama | **Terjemahan AI terperinci yang mengambil kira konteks**. Satu panggilan menterjemah nama sekali gus membina profil personaliti dan kebiasaan tutur watak. Istilah terkumpul secara automatik dalam glosari dan disertakan dengan tepat mengikut kelompok untuk menjimatkan Token. |
 | **Terjemahan tertinggal dan enjin ranap semasa eksport**<br>Butang yang tidak dibalut dengan `_()` dalam kod sumber tidak diterjemah, tanda `%` tanpa aksara lepas mencetuskan ralat dan fon bahasa Inggeris yang ditetapkan dalam kod memaparkan petak. | **Imbas teks terbenam, baiki kompilasi dan bina pakej**. Imbas teks terbenam dalam kod sumber secara setempat dengan pilihan semakan AI. Alat melepaskan tanda `%` yang berdiri sendiri dan menggantikan fon terjemahan secara automatik. Semasa eksport, SDK digunakan untuk mengesahkan hasil dan mencuba membaiki ralat kompilasi secara automatik. |
-| **Sekali permainan dikemas kini, kerja terjemahan seolah-olah sia-sia**<br>Selepas pencipta mengeluarkan versi baharu, puluhan ribu ayat terjemahan lama sukar dipindahkan dan dipadankan. | **Naik taraf di tempat asal dengan satu klik pada “Kemas kini versi”**. Terjemahan sedia ada dibawa ke hadapan apabila teks sumber sepadan tepat. Ayat yang berubah sedikit dipraisi dengan padanan hampir dan dimasukkan dalam jadual semakan. Jika naik taraf gagal atau dibatalkan, versi lama dipulihkan secara automatik. |
-| **Menterjemah ribuan ayat dalam kelompok memenatkan, menutup tetingkap terus memutuskan kerja**<br>Menutup antara muka mengganggu tugas, tiada siapa yang menunggu harga API separuh pada tengah malam dan tugas sukar diserahkan kepada pembantu AI. | **Tiga antara muka sentiasa tersedia, tugas berjadual dan sambungan terus MCP**. Dulang sistem, desktop dan WebUI berjalan secara bebas daripada perkhidmatan latar. Kelompok boleh dijadualkan merentasi tengah malam. Sambungkan Claude Code / Cursor untuk mengendalikan alat secara langsung. |
+| **Sekali permainan dikemas kini, kerja terjemahan seolah-olah sia-sia**<br>Selepas pencipta mengeluarkan versi baharu, puluhan ribu ayat terjemahan lama sukar dipindahkan dan dipadankan. | **Naik taraf di lokasi sama dengan satu klik pada «Kemas kini versi»**. Terjemahan sedia ada diwarisi apabila teks sumber sepadan tepat. Ayat yang berubah sedikit diisi awal melalui padanan hampir dan jadual semakan dijana. Jika naik taraf gagal atau dibatalkan, versi lama dipulihkan secara automatik. |
+| **Menterjemah ribuan ayat dalam kelompok memenatkan dan menutup tetingkap memutuskan kerja**<br>Menutup antara muka mengganggu tugas, tiada siapa menunggu API separuh harga pada tengah malam dan tugas sukar diserahkan kepada pembantu AI. | **Tiga antara muka sentiasa tersedia, tugas berjadual dan sambungan terus MCP**. Dulang sistem, desktop dan WebUI berjalan dengan perkhidmatan latar belakang. Kelompok boleh dijadualkan merentasi tengah malam. Sambungkan Claude Code / Cursor untuk mengendalikan alat secara langsung. |
 
 ---
 
@@ -73,23 +73,23 @@ Semasa mencipta projek baharu, anda boleh memilih satu daripada 41 bahasa sasara
 
 Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan untuk novel visual berskala besar.
 
-- **Peta cabang cerita**. Alat menghurai skrip permainan secara statik, termasuk pilihan menu, lompatan, panggilan dan pemulihan statik lompatan dinamik. AI menjana ringkasan setiap babak. Kad babak disertakan lakaran kecil dan warna kemajuan terjemahan (`hijau=lengkap` / `kuning=sebahagian` / `kelabu=belum diterjemahkan`). Anda boleh melompat ke pengakhiran, membuka laluan yang ditemui secara automatik ketika mencari, menapis mengikut fail dan mengemas kini secara berperingkat.
+- **Graf cabang cerita**: menghuraikan skrip permainan secara statik, termasuk pilihan menu, lompatan, panggilan dan pemulihan statik lompatan dinamik. AI menjana ringkasan setiap adegan. Kad adegan disertakan imej kecil dan warna kemajuan terjemahan (`hijau=lengkap` / `kuning=separa` / `kelabu=belum diterjemahkan`). Anda boleh melompat ke akhir cerita, mengembangkan laluan sepadan secara automatik semasa mencari, menapis mengikut fail dan mengemas kini secara tambahan.
 - **Peta hubungan watak**. AI membaca semua dialog untuk merumuskan puak dan rangkaian hubungan watak. Anda boleh menapis mengikut puak, memaparkan atau menyembunyikan garis kemunculan bersama serta menambah, membuang atau menyunting hubungan secara manual. Hubungan manual dikekalkan apabila AI mengira semula. Kad watak memaparkan avatar daripada sprite dan senarai hubungan.
-- **Perenderan enjin (eksperimen)**. Secara lalai, lakaran kecil dan sprite digubah dengan Pillow. Jika pilihan ini didayakan, kod permainan akan dijalankan. Gunakannya hanya untuk permainan yang dipercayai. Program menggunakan enjin Ren'Py permainan itu sendiri untuk memainkan semula dan merender dalam kotak pasir dengan sokongan animasi ATL sebenar, sprite berlapis layeredimage dan CG.
+- **Pemaparan enjin (eksperimen)**: imej kecil dan imej watak digabungkan dengan Pillow secara lalai. Menghidupkannya menjalankan kod permainan, jadi gunakan hanya dengan permainan yang dipercayai. Program menggunakan enjin Ren'Py permainan sendiri untuk memainkan semula dan memaparkan dalam kotak pasir, dengan animasi ATL sebenar, imej watak berlapis layeredimage dan CG.
 
 > [!WARNING]
 > **Perihal ciri eksperimen**. Peta cabang cerita dihasilkan daripada penghuraian skrip statik dan ringkasan AI. Peta hubungan watak dirumuskan oleh AI daripada dialog. **Kedua-duanya belum disahkan sepenuhnya dan tidak dijamin menepati jalan cerita atau hubungan watak sebenar**. Paparan ini hanya untuk rujukan dan tidak mempengaruhi aliran utama terjemahan dan eksport.
-> Perenderan enjin ialah ciri yang sangat eksperimental. Permainan dengan pengawalan awal yang banyak disesuaikan mungkin gagal dirender atau dipaparkan separa sahaja. Jika gagal, mesej ralat dipaparkan dengan jelas dan tiada pertukaran senyap kepada kaedah lain. Anda boleh mematikan pilihan ini bila-bila masa untuk kembali kepada gubahan Pillow.
+> «Pemaparan enjin» ialah ciri yang masih sangat eksperimen. Permainan dengan permulaan yang diubah suai secara mendalam mungkin gagal dipaparkan atau menghasilkan imej tidak lengkap. Kegagalan dilaporkan dengan jelas tanpa peralihan senyap. Anda boleh mematikan suis pada bila-bila masa untuk kembali kepada penggabungan Pillow.
 
 <details>
-<summary><b>📋 Buka senarai penuh ciri (pengurusan projek / penghalusan terjemahan / model AI / diagnostik tugas)</b></summary>
+<summary><b>📋 Kembangkan senarai lengkap ciri (pengurusan projek / penghalusan terjemahan / model AI / diagnostik tugas)</b></summary>
 
 <br>
 
 - **Pengurusan projek**
   - Cipta projek dengan satu klik daripada folder permainan atau pakej zip. Ekstrak `.rpa` dan nyahkompil `.rpyc` secara automatik (`unrpyc` hanya diperlukan untuk permainan yang hanya mempunyai rpyc).
   - Kesan kedua-dua enjin Ren'Py 8.x / 7.x secara automatik dan padankan SDK dengan tepat. Muat turun SDK jika tiada. Jika versi tepat tiada, gunakan versi utama yang sama dan catat pemberitahuan dalam log.
-  - Kesan terjemahan bahasa sasaran yang disertakan dalam permainan secara automatik dan paparkan dialog untuk mengendalikannya supaya entri tidak diimport dua kali bersama templat SDK.
+  - Mengesan terjemahan bahasa sasaran yang sudah wujud dalam permainan secara automatik dan memaparkan pilihan tindakan supaya tidak diimport dua kali bersama templat SDK
   - Eksport atau import pakej projek lengkap, dan guna semula terjemahan antara projek dengan bahasa sasaran yang sama melalui padanan teks sumber dan perbandingan setiap konflik.
 - **Terjemahan nama dan analisis watak**
   - Ekstrak takrif watak secara automatik, termasuk `DynamicCharacter` dan ruang letak untuk nama yang boleh diubah pemain.
@@ -104,16 +104,16 @@ Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan
 - **Eksport permainan**
   - Isikan terjemahan dialog dan rentetan dengan satu klik, tulis blok tindihan nama watak `translate python`, suntik fon terjemahan (termasuk `font_replacement_map`) dan tambah akses kepada pemilih bahasa.
   - Tangani masalah pemformatan `%` Ren'Py secara automatik (lepaskan tanda `%` yang berdiri sendiri dan kekalkan `strftime`/`%(name)s`).
-  - Buang `.rpy` hasil penyahkompilan secara automatik supaya pakej akhir menjalankan kod bait asal permainan. Jika projek lama tiada sandaran, alat akan memaklumkan dengan jelas supaya kod bait dikompil semula menggunakan SDK.
+  - Buang `.rpy` hasil penyahkompilan secara automatik supaya pakej akhir menjalankan kod bait asal permainan. Bagi projek lama yang tiada sandaran asal, pakej eksport membawa kod bait yang dikompil semula oleh SDK dan memaparkan makluman dengan jelas.
 - **Konfigurasi model AI**
-  - Menyokong antara muka serasi OpenAI dan protokol seperti Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go dan lain-lain). Tukar konfigurasi pada bila-bila masa dan perubahan berkuat kuasa serta-merta tanpa mengganggu tugas semasa. Terdapat pilihan “Uji sambungan.”
+  - Menyokong antara muka serasi OpenAI dan protokol Anthropic Messages serta yang lain (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go). Konfigurasi boleh ditukar pada bila-bila masa dan berkuat kuasa serta-merta tanpa mengganggu tugas semasa, dengan «Uji sambungan».
   - Suis mod penaakulan tiga pilihan (ikut lalai / hidup / mati, serasi dengan parameter thinking yang serupa daripada DeepSeek V4, GLM, Doubao dan lain-lain). Parameter suhu tidak dihantar jika dibiarkan kosong.
   - OpenCode Go (`opencode.ai`) menyuntik pengepala sesi `x-opencode-session` yang stabil secara automatik.
   - “Semak kemas kini” dalam aplikasi menggunakan GitHub Release, dengan semakan manual dan pengesanan automatik tanpa pemberitahuan semasa aplikasi bermula.
 - **Sistem tugas dan diagnostik**
   - Tugas panjang kekal di latar dengan log SSE masa nyata, laci pusat tugas, bar status dan lencana tugas berjalan. Sambungan dipulihkan dan peristiwa dimainkan semula secara automatik selepas memuat semula atau memulakan semula.
   - Tugas interaktif boleh digantung sementara menunggu pengesahan manual, seperti pengesanan terjemahan sedia ada atau semakan teks terbenam. Dialog terbuka semula secara automatik selepas halaman dimuat semula.
-  - Tugas sejenis saling mengecualikan untuk mengelakkan pendua. Terjemahan boleh dihentikan selepas kelompok semasa atau dibatalkan serta-merta. Percubaan semula hanya melengkapkan entri belum selesai dalam skop tugas asal yang boleh disahkan.
+  - Tugas jenis sama tidak berjalan serentak. Terjemahan boleh dihentikan selepas kelompok semasa selesai atau dihentikan serta-merta. Percubaan semula hanya melengkapkan entri belum selesai dalam skop asal tugas yang dapat disahkan
   - Halaman statistik penggunaan menunjukkan trend mengikut model, jenis Token dan projek. Ia menyokong harga mengikut masa dan pengiraan semula kos terdahulu. Butiran boleh diperiksa dalam log permintaan. Log aplikasi boleh ditapis mengikut kata kunci, tahap dan modul, dengan tempoh simpanan lalai 30 hari.
 
 </details>
@@ -151,9 +151,9 @@ Pergi ke [**halaman Releases**](https://github.com/yschdxm/renpy-translator/rele
 
 ### 2. Bermula dalam tiga langkah
 
-1. **Mulakan aplikasi**. Selepas dilancarkan, aplikasi kekal aktif dalam dulang sistem. Klik kanan menu dulang untuk memilih `打开界面` (Buka tetingkap desktop), `用浏览器打开` (Buka dalam pelayar) atau `退出服务` (Hentikan perkhidmatan) pada bila-bila masa. Alamat WebUI lalai ialah `http://localhost:7861`.
-2. **Konfigurasikan model AI**. Buka “Konfigurasi model” untuk menambah penyedia atau antara muka tersuai serasi OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go dan lain-lain). Semak tetingkap konteks dan panjang output maksimum, klik “Uji sambungan”, kemudian simpan dan aktifkan.
-3. **Import permainan dan mula menterjemah**. Dalam “Pengurusan projek”, pilih folder permainan, seret pakej `.zip` atau gunakan sandaran permainan asal, kemudian pilih bahasa sasaran. Ren'Py SDK yang sepadan dimuat turun apabila diperlukan semasa penciptaan projek. Anda juga boleh memuat turunnya lebih awal secara manual dalam “Konfigurasi laluan”.
+1. **Mulakan aplikasi**. Selepas dilancarkan, aplikasi kekal dalam dulang sistem. Klik kanan menu dulang untuk memilih `Buka antara muka` / `Buka dalam pelayar` / `Hentikan perkhidmatan` pada bila-bila masa (alamat WebUI lalai ialah `http://localhost:7861`).
+2. **Konfigurasikan model AI**. Buka «Konfigurasi model» untuk menambah penyedia atau antara muka tersuai serasi OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go dan lain-lain). Semak tetingkap konteks dan panjang output maksimum, klik «Uji sambungan», kemudian simpan dan aktifkan.
+3. **Import permainan dan mula menterjemah**. Dalam «Pengurusan projek», pilih folder permainan, seret arkib `.zip` atau gunakan sandaran permainan asal, kemudian pilih bahasa sasaran. SDK Ren'Py yang sepadan dimuat turun apabila diperlukan semasa penciptaan projek. Anda juga boleh memuat turunnya secara manual terlebih dahulu dalam «Tetapan laluan».
 
 <details>
 <summary><b>📁 Pemindahan folder data dan kebergantungan penyahkompilan untuk permainan yang hanya mempunyai rpyc</b></summary>
@@ -162,7 +162,7 @@ Pergi ke [**halaman Releases**](https://github.com/yschdxm/renpy-translator/rele
 
 #### Folder data
 - **Versi mudah alih**. Jika tiada laluan tersuai dan folder boleh ditulis, data disimpan dalam folder yang sama dengan fail boleh laku secara lalai. Sebelum menaik taraf, semak laluan sebenar, hentikan perkhidmatan dan simpan sandaran lengkap secara berasingan.
-- **Versi pemasangan**. Pemasang Windows menggunakan `%LOCALAPPDATA%\renpy-translator` secara lalai. Laluan boleh disesuaikan dalam pemasang atau melalui “Konfigurasi laluan → Folder data” dalam aplikasi. Sebelum memindahkan data melalui aplikasi, letakkan sandaran di luar folder lama, folder baharu dan folder pemasangan. Menjalankan pemasang sekali lagi mengesan versi sedia ada secara automatik dan menyokong **kemas kini terus pada laluan asal** (menggunakan semula folder data) atau pemasangan baharu. Anda boleh memilih bahasa pemasang. Pada kali pertama, bahasa paparan Windows dipilih secara lalai atau bahasa Inggeris jika tidak tersedia. Kemas kini mencadangkan pilihan terakhir dan penyahpasangan menggunakan bahasa pemasangan. Di Windows, data dikekalkan secara lalai apabila aplikasi dinyahpasang. Dalam mod interaktif, anda boleh mengesahkan pemadaman data aplikasi dalam folder yang dipaparkan, termasuk projek dan sandaran setempat. Penyahpasangan senyap sentiasa mengekalkan data.
+- **Versi pemasangan**. Wizard pemasang Windows menggunakan `%LOCALAPPDATA%\renpy-translator` secara lalai. Laluan boleh disesuaikan dalam wizard atau melalui «Tetapan laluan → Folder data» dalam aplikasi. Sebelum pemindahan dalam aplikasi, letakkan sandaran di luar folder baharu, folder lama dan folder pemasangan. Menjalankan pemasang sekali lagi mengesan versi sedia ada secara automatik dan menyokong **kemas kini di lokasi asal** (menggunakan semula folder data) atau pemasangan baharu. Bahasa pemasang boleh dipilih secara manual. Kali pertama, bahasa paparan Windows digunakan secara lalai dan bahasa Inggeris digunakan jika tiada padanan. Naik taraf mengekalkan pilihan terakhir dan penyahpasangan menggunakan bahasa pemasangan. Penyahpasangan Windows mengekalkan data secara lalai. Dalam mod interaktif, anda boleh mengesahkan pemadaman data aplikasi dalam folder yang dipaparkan, termasuk projek dan sandaran setempat. Penyahpasangan senyap sentiasa mengekalkan data.
 
 #### Kebergantungan penyahkompilan (hanya untuk permainan yang hanya mempunyai rpyc tanpa kod sumber)
 - Pemasang Windows dan ZIP mudah alih kedua-duanya menyertakan `unrpyc` dan `python-embed`. Komponen ini hanya dipanggil jika `.rpyc` tanpa kod sumber yang sepadan dikesan.
@@ -174,9 +174,9 @@ Pergi ke [**halaman Releases**](https://github.com/yschdxm/renpy-translator/rele
 
 ## Pembangunan dan seni bina teknikal
 
-Sebelum menyumbang, baca [panduan permulaan pembangunan](../../CONTRIBUTING.md). Panduan merangkumi pelancaran terasing, peranan folder, [frontend dan UI](../../contributing/ui.md), [matriks ujian](../../contributing/testing.md) dan [commit serta keluaran](../../contributing/delivery.md).
+Sebelum menyumbang, baca [panduan permulaan pembangunan](../../CONTRIBUTING.md). Ia merangkumi pelancaran terasing, peranan folder, [frontend dan UI](../../contributing/ui.md), [matriks ujian](../../contributing/testing.md) dan [commit serta keluaran](../../contributing/delivery.md).
 
-**Teknologi yang digunakan**. Backend `FastAPI + SSE + SQLite (Python 3.12)`, frontend `Vue 3 + TypeScript + Naive UI + Pinia` dan `pywebview + pystray` untuk tiga antara muka (dulang sistem / tetingkap desktop / WebUI pelayar).
+**Timbunan teknologi**: backend `FastAPI + SSE + SQLite (Python 3.12)`, frontend `Vue 3 + TypeScript + Naive UI + Pinia` dan `pywebview + pystray` untuk tiga bentuk antara muka (dulang sistem / tetingkap desktop / WebUI pelayar).
 
 <details>
 <summary><b>🛠️ Menjalankan daripada kod sumber dan menguji</b></summary>
@@ -195,7 +195,7 @@ uv run python run.py
 
 ```bash
 uv run python run.py              # Mod dulang (lalai, membuka antara muka secara automatik dan menyediakan konsol log ketika pembangunan)
-uv run python run.py --mode gui   # Tetingkap desktop sahaja (antara muka ditutup apabila tetingkap ditutup, perkhidmatan kekal di latar)
+uv run python run.py --mode gui   # Tetingkap desktop sahaja (menutup tetingkap menamatkan aplikasi, perkhidmatan kekal berjalan di latar)
 uv run python run.py --mode web   # Buka pelayar sahaja
 uv run python run.py --mode server # Perkhidmatan latar depan (untuk nyahpepijat)
 uv run python run.py --mode stop  # Hentikan perkhidmatan latar
@@ -217,16 +217,16 @@ uv run --locked python scripts/smoke.py --layout
 
 <br>
 
-PyInstaller tidak menyokong kompilasi silang. GitHub Actions (`.github/workflows/build.yml`) membina secara automatik mengikut matriks platform apabila tag `v*` ditolak atau binaan dicetuskan secara manual:
+PyInstaller tidak menyokong kompilasi silang. GitHub Actions (`.github/workflows/build.yml`) membina secara automatik mengikut matriks platform apabila tag `v*` ditolak atau binaan dicetuskan secara manual.
 
 ```text
 renpy-translator-setup-<ver>-windows.exe          Pemasang Windows (Inno Setup)
 renpy-translator-<ver>-windows-portable.zip       Windows tanpa pemasangan
 renpy-translator-<ver>-macos.dmg                  macOS (pakej .app, seni bina mengikut pakej keluaran)
-renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu（x86_64）
-renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu（ARM64）
-renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE（x86_64）
-renpy-translator-<ver>-linux-arm64.rpm            Fedora / RHEL / openSUSE（ARM64）
+renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu (x86_64)
+renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu (ARM64)
+renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE (x86_64)
+renpy-translator-<ver>-linux-arm64.rpm            Fedora / RHEL / openSUSE (ARM64)
 renpy-translator-<ver>-linux-x86_64.AppImage      Linux umum tanpa pemasangan (x86_64)
 renpy-translator-<ver>-linux-aarch64.AppImage     Linux umum tanpa pemasangan (ARM64)
 renpy-translator-<ver>-linux-amd64.tar.gz         Linux mudah alih (x86_64)
@@ -283,25 +283,25 @@ renpy-translator/
 ├── web/                       # Frontend Vue 3 + Vite + TS + Naive UI
 │   └── src/{api,stores,pages,components,composables}/
 ├── src/                       # Teras logik tulen (bebas daripada UI)
-│   ├── db/                    # Pangkalan data projek (repositori jadual asas, kandungan, watak, istilah, teks terbenam, kemas kini, peta dan lain-lain)
+│   ├── db/                    # Pangkalan data projek (repositori jadual asas, kandungan, watak, istilah, teks terbenam, kemas kini, graf dan lain-lain)
 │   ├── database.py            # Fasad pakej db (from db import ProjectDatabase)
 │   ├── translator.py          # Fasad terjemahan AI (kelompok / entri tunggal / nama / analisis)
 │   ├── llm_client.py          # Klien serasi OpenAI (percubaan semula / pengelasan ralat)
 │   ├── prompts.py / prompt_data.py   # Templat prompt dan data rujukan statik
-│   ├── token_budget.py        # Pengiraan belanjawan token bersepadu (kelompok / konteks / had output)
+│   ├── token_budget.py        # Pengiraan bajet token bersepadu (kelompok / konteks / had output)
 │   ├── translation_service.py # Pengaturan terjemahan (pembahagian kelompok / konteks / penyimpanan dalam pangkalan data)
 │   ├── renpy_parser.py / rpa_extractor.py / rpyc_decompiler.py / tl_parser.py
 │   ├── flow_parser.py         # Penghuraian statik aliran cerita (cabang / babak / pemulihan lompatan dinamik, eksperimen)
-│   ├── scene_builder.py / scene_composer.py   # Pembinaan peta cerita / penggubahan lakaran kecil babak dengan Pillow
+│   ├── scene_builder.py / scene_composer.py   # Pembinaan graf cerita / penggabungan imej kecil adegan dengan Pillow
 │   ├── render_sandbox.py      # Kotak pasir perenderan enjin Ren'Py (sangat eksperimental)
 │   ├── ai_screener.py         # Semakan AI untuk teks terbenam
 │   ├── source_tree.py         # Cache pepohon kod sumber (guna semula I/O untuk pratapisan dan penilaian terperinci)
 │   ├── embedded_strings.py    # Pengekstrakan dan penandaan teks terbenam
 │   ├── rt_home.py             # Penentuan akar data
 │   ├── proc_registry.py       # Daftar subproses (menamatkan semua pepohon proses ketika keluar supaya tiada proses yatim)
-│   ├── services/              # Lapisan perkhidmatan aplikasi (penciptaan projek / kemas kini / eksport / nama / teks terbenam / peta cerita / peta hubungan + pengaturan bersama game_pipeline)
+│   ├── services/              # Lapisan perkhidmatan aplikasi (penciptaan projek / kemas kini / eksport / nama / teks terbenam / graf cerita / graf hubungan + pengaturan bersama game_pipeline)
 │   └── project_manager.py / config_manager.py / logger.py / sdk_manager.py
-└── data/  projects/  config/  fonts/  logs/  exports/  tools/  backups/   # Data pengguna (tidak di-commit)
+└── data/  projects/  config/  fonts/  logs/  exports/  tools/  backups/   # Data pengguna (tidak disertakan dalam repositori)
 ```
 
 #### Struktur jadual pangkalan data
@@ -314,8 +314,8 @@ renpy-translator/
 | `characters` | Maklumat watak (nama + profil + bilangan dialog, `id` sebagai kekunci utama) |
 | `glossary` | Glosari |
 | `embedded_candidates` | Calon teks terbenam (keputusan AI disimpan) |
-| `story_nodes` / `story_edges` | Nod babak dan sisi lompatan dalam peta cerita (eksperimen) |
-| `story_scenes` / `story_scene_edges` | Kad babak, calon lakaran kecil dan babak yang berkaitan (eksperimen) |
+| `story_nodes` / `story_edges` | Nod adegan dan sisi lompatan dalam graf cerita (ciri eksperimen) |
+| `story_scenes` / `story_scene_edges` | Kad adegan, calon imej kecil dan kepemilikan (ciri eksperimen) |
 | `char_relations` / `char_avatars` | Hubungan watak dan avatar daripada sprite (eksperimen) |
 | `data/app.db: jobs / job_events / settings` | Tugas / aliran peristiwa / tetapan global |
 | `data/app.db: scheduled_tasks / api_log_entries / api_usage_daily` | Tugas berjadual / jejak panggilan LLM / penggunaan harian |
@@ -326,14 +326,14 @@ renpy-translator/
 
 ## Penghargaan, lesen dan pernyataan pematuhan
 
-Projek ini dikeluarkan di bawah **lesen MIT** (lihat [LICENSE](../../LICENSE)). Terima kasih khas kepada projek sumber terbuka berikut:
+Projek ini dikeluarkan di bawah **lesen MIT** (lihat [LICENSE](../../LICENSE)). Terima kasih khas kepada projek sumber terbuka berikut.
 
 - **[Ren'Py](https://github.com/renpy/renpy)** ([laman rasmi](https://www.renpy.org/)). Alat ini menggunakan SDK projek tersebut untuk menjana templat terjemahan dan sebagai enjin bagi permainan yang dieksport. Lesennya terutamanya MIT dengan beberapa komponen LGPL. Hak cipta milik Tom Rothamel dan para penyumbang. SDK tidak diedarkan bersama alat. Aplikasi membimbing pengguna memuat turunnya daripada laman rasmi.
 - **[unrpyc](https://github.com/CensoredUsername/unrpyc)** ialah penyahkompil `.rpyc` (lesen MIT, Copyright © 2012-2024 Yuri K. Schlesner, CensoredUsername, Jackmcbarn). Pakej edaran mengandungi teks lesen penuh di `tools/unrpyc/LICENSE`.
 - **Python Embeddable Package** (lesen PSF, `tools/python-embed/LICENSE.txt`). Hanya disertakan dalam edaran Windows untuk subproses penyahkompilan dalam persekitaran beku.
 
 > [!CAUTION]
-> **Pastikan anda mengesahkan perkara ini sebelum menggunakan alat**:
+> **Pastikan anda mengesahkan perkara berikut sebelum menggunakan alat**
 > 1. Alat ini hanya untuk **pembelajaran, penyelidikan dan penggunaan peribadi**. Terjemah hanya permainan yang hak sahnya anda miliki atau yang dibenarkan secara nyata oleh pencipta asal. Jangan gunakan untuk pengedaran yang melanggar hak atau tujuan komersial.
 > 2. Anda disarankan membuat sandaran fail permainan asal sebelum menterjemah atau menaik taraf versi.
 > 3. Dengan menggunakan alat ini, anda mengesahkan bahawa anda telah membaca dan bersetuju dengan penafian penuh di bawah serta menanggung sendiri tanggungjawab undang-undang dan penggunaan yang berkenaan.
@@ -365,7 +365,7 @@ Perlu diingat bahawa negara dan wilayah mempunyai peruntukan undang-undang yang 
 #### 4. Penafian tanggungjawab pembangun
 Pembangun alat ini:
 - **Tidak menghasilkan, menyimpan atau menyebarkan** sebarang kandungan permainan
-- **Tidak menggalakkan atau menyokong sebarang bentuk pelanggaran**
+- **Tidak menggalakkan atau menyokong sebarang bentuk pelanggaran hak**
 - **Tidak menanggung apa-apa liabiliti undang-undang atas tindakan pengguna**
 - **Tidak bertanggungjawab terhadap apa-apa kerugian langsung atau tidak langsung akibat penggunaan alat ini**
 - **Berhak mengubah, mengemas kini atau menghentikan alat ini pada bila-bila masa**
@@ -385,13 +385,13 @@ Dilarang sama sekali menggunakan alat ini untuk:
 - Melakukan sebarang perbuatan yang menyalahi undang-undang
 
 #### 7. Klausa penafian tanggungjawab
-**Alat ini disediakan “seadanya” tanpa sebarang jaminan nyata atau tersirat. Dalam apa jua keadaan, pembangun tidak bertanggungjawab atas:**
+**Alat ini disediakan “seadanya” tanpa sebarang jaminan nyata atau tersirat. Dalam apa jua keadaan, pembangun tidak bertanggungjawab atas perkara berikut.**
 - Sebarang ganti rugi langsung, tidak langsung, sampingan, khas, punitif atau berbangkit
 - Sebarang akibat daripada pelanggaran undang-undang setempat
 - Sebarang tuntutan yang timbul daripada pelanggaran hak cipta
 
 #### 8. Penggunaan menandakan persetujuan
-Dengan menggunakan alat ini, anda:
+Dengan menggunakan alat ini, anda mengakui perkara berikut.
 - Telah membaca, memahami dan bersetuju dengan semua terma penafian ini
 - Mengesahkan bahawa wilayah anda membenarkan penggunaan alat ini
 - Berjanji untuk mematuhi semua undang-undang dan peraturan yang terpakai
@@ -399,7 +399,7 @@ Dengan menggunakan alat ini, anda:
 #### 9. Undang-undang yang terpakai
 Penafian ini hendaklah ditafsir dan dikuatkuasakan mengikut undang-undang wilayah pembangun. Sebarang pertikaian hendaklah diselesaikan melalui rundingan secara baik.
 
-*Peringatan akhir: Hormati hasil usaha pembangun permainan dan sokong permainan asli. Patuhi undang-undang dan peraturan setempat serta hormati harta intelek. Alat ini hanya untuk pembelajaran dan penyelidikan. Jangan gunakan untuk tujuan komersial.*
+*Peringatan akhir. Hormati hasil usaha pembangun permainan dan sokong permainan asli. Patuhi undang-undang dan peraturan setempat serta hormati harta intelek. Alat ini hanya untuk pembelajaran dan penyelidikan. Jangan gunakan untuk tujuan komersial.*
 
 </details>
 

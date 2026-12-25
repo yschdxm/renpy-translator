@@ -479,7 +479,7 @@ const roleNameById = computed(() => {
 })
 function previewNames(template: string) {
   const ids = [...String(template || '').matchAll(/@@RTN(\d+)@@/g)].map(match => Number(match[1]))
-  return [...new Set(ids.map(id => roleNameById.value.get(id) || '原角色已变更'))].join('、') || '无'
+  return [...new Set(ids.map(id => roleNameById.value.get(id) || tr('原角色已变更')))].join('、') || tr('无')
 }
 
 function isCurrent(token: number, context: string | number) {

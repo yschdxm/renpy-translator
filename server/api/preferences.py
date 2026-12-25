@@ -1,14 +1,11 @@
 """首次设置与新项目默认值。旧用户选择保留时只记录决定。"""
-import os
 from pathlib import Path
-import re
-import subprocess
-import sys
 from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
+from launcher_locale import system_locale as _system_locale
 from services.translation_targets import TARGETS, resolve
 from translate_options import PRESETS, TranslateOptions, options_from_preset, validate_flags
 from ..originals import folder
@@ -20,50 +17,6 @@ from ..state import AppState
 router = APIRouter(prefix='/preferences', tags=['preferences'])
 
 _LANGUAGES = {'ui_locale': ['system', *TARGETS], 'default_target': ['ui', *TARGETS]}
-
-
-def _match_locale(tag: str) -> str:
-    """把桌面语言标签映射到翻译目标目录。中文显式文字系统优先于地区。"""
-    base = tag.strip().lower().split('.')[0].split('@')[0]
-    language, *parts = base.replace('_', '-').split('-')
-    if language == 'zh':
-        if 'hans' in parts or 'chs' in parts:
-            return 'zh-Hans'
-        if {'hant', 'cht', 'tw', 'hk', 'mo'}.intersection(parts):
-            return 'zh-Hant'
-        return 'zh-Hans'
-    aliases = {'nb': 'no', 'nn': 'no', 'iw': 'he', 'in': 'id', 'tl': 'fil'}
-    code = aliases.get(language, language)
-    return code if code in TARGETS else 'en'
-
-
-def _desktop_language() -> str:
-    if sys.platform == 'win32':
-        import ctypes
-        import locale
-
-        # 用户显示语言可能与日期、数字使用的区域格式不同。
-        kernel = ctypes.windll.kernel32
-        lang_id = kernel.GetUserDefaultUILanguage()
-        name = ctypes.create_unicode_buffer(85)  # LOCALE_NAME_MAX_LENGTH
-        if kernel.LCIDToLocaleName(lang_id, name, len(name), 0):
-            return name.value
-        return locale.windows_locale.get(lang_id, '')
-    if sys.platform == 'darwin':
-        languages = subprocess.check_output(
-            ['/usr/bin/defaults', 'read', '-g', 'AppleLanguages'],
-            stderr=subprocess.DEVNULL, encoding='utf-8', timeout=2)
-        match = re.search(r'[a-zA-Z][a-zA-Z_-]*', languages)
-        return match[0] if match else ''
-    return (os.getenv('LANGUAGE', '').split(':')[0] or os.getenv('LC_ALL')
-            or os.getenv('LC_MESSAGES') or os.getenv('LANG', ''))
-
-
-def _system_locale() -> str:
-    try:
-        return _match_locale(_desktop_language())
-    except (OSError, subprocess.SubprocessError, UnicodeError):
-        return 'en'
 
 
 class Preferences(BaseModel):

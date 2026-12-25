@@ -25,7 +25,20 @@ it('各语言 README 保留中文页的结构、命令与配图，并指向自�
     expect(outline(md), path).toEqual(outline(source))
     expect(languages(md), path).toEqual(languages(source))
     expect(assets(md), path).toEqual(assets(source))
-    expect(urls(md), path).toEqual(urls(source))
+    // 徽章的显示文字取自本语言的替代文本和支持章节。地址、样式、平台与所有其他链接逐字核对。
+    const badges = Array.from(md.matchAll(/!\[([^\]]+)\]\(https:\/\/img\.shields\.io\//g), m => m[1])
+    expect(badges, path).toHaveLength(6)
+    const support = md.match(/^## 💝 (.+)$/m)?.[1]
+    expect(support, path).toBeTruthy()
+    const encoded = (label: string) => encodeURIComponent(label.trim()).replace(/[!'()*]/g,
+      c => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+    const expected = source
+      .replace('label=' + encoded('版本'), 'label=' + encoded(badges[0]))
+      .replace('label=' + encoded('下载量'), 'label=' + encoded(badges[1]))
+      .replace('/badge/' + encoded('平台') + '-', '/badge/' + encoded(badges[2]).replaceAll('-', '--') + '-')
+      .replace('/badge/' + encoded('爱发电') + '-' + encoded('请我喝杯奶茶') + '-',
+        '/badge/Afdian-' + encoded(support!).replaceAll('-', '--') + '-')
+    expect(urls(md), path).toEqual(urls(expected))
     expect(md.match(/\]\(guide\.md\)/g), path).toHaveLength(2)
     expect(md).not.toContain('docs/使用说明.md')
   }

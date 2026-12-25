@@ -10,12 +10,12 @@
 
 <br>
 
-[![Pinakabagong bersyon](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Kabuuang bilang ng download](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Mga sinusuportahang platform](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Pinakabagong bersyon](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Pinakabagong%20bersyon)](https://github.com/yschdxm/renpy-translator/releases)
+[![Kabuuang bilang ng download](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Kabuuang%20bilang%20ng%20download)](https://github.com/yschdxm/renpy-translator/releases)
+[![Mga sinusuportahang platform](https://img.shields.io/badge/Mga%20sinusuportahang%20platform-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py engine](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Suportahan%20ang%20development-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -104,7 +104,7 @@ Bukod sa pangunahing proseso ng pagsasalin at pag-export, may dalawang pantulong
 - **Pag-export ng laro**
   - Punan sa isang click ang mga salin ng diyalogo at string, isulat ang `translate python` override block para sa mga pangalan, idagdag ang mga font ng salin (kabilang ang `font_replacement_map`) at maglaan ng paraan sa pagpili ng wika
   - Awtomatikong hinahawakan ang mga problema sa pag-format ng `%` sa Ren'Py (ine-escape ang nakahiwalay na `%`, pinapanatili ang `strftime`/`%(name)s`)
-  - Awtomatikong inaalis ang `.rpy` na nabuo sa decompilation upang patakbuhin ng huling package ang orihinal na bytecode ng laro. Kung walang backup ang lumang proyekto, malinaw na ipaaalam na gamitin ang SDK upang muling i-compile ang bytecode.
+  - Awtomatikong inaalis ang `.rpy` na nabuo sa decompilation upang patakbuhin ng huling package ang orihinal na bytecode ng laro. Kung walang backup ng orihinal na bytecode ang lumang proyekto, isinasama sa export package ang bytecode na muling kino-compile ng SDK at may malinaw na paalala sa pahina ng export at task log.
 - **Configuration ng modelong AI**
   - Sinusuportahan ang mga interface na compatible sa OpenAI at mga protocol gaya ng Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go at iba pa). Maaaring magpalit ng configuration anumang oras nang may agarang epekto at hindi naaantala ang kasalukuyang gawain. May “Subukan ang koneksyon.”
   - Tatlong setting sa reasoning mode (sundin ang default / i-on / i-off, compatible sa kahawig na thinking parameter ng DeepSeek V4, GLM, Doubao at iba pa). Kapag blangko ang temperature, hindi ito ipinapadala.
@@ -151,7 +151,7 @@ Pumunta sa [**pahina ng Releases**](https://github.com/yschdxm/renpy-translator/
 
 ### 2. Magsimula sa tatlong hakbang
 
-1. **Simulan ang app**. Mananatili ito sa system tray pagkabukas. I-right-click ang tray menu upang piliin ang `打开界面` (Buksan ang desktop window), `用浏览器打开` (Buksan sa browser), o `退出服务` (Ihinto ang serbisyo) anumang oras. Ang default na WebUI address ay `http://localhost:7861`.
+1. **Simulan ang app**. Mananatili ito sa system tray pagkabukas. I-right-click ang tray menu upang piliin ang `Buksan ang interface`, `Buksan sa browser`, o `Ihinto ang serbisyo` anumang oras. Ang default na WebUI address ay `http://localhost:7861`.
 2. **I-configure ang modelong AI**. Sa “Configuration ng modelo,” magdagdag ng provider o pasadyang interface na compatible sa OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go at iba pa). Suriin ang context window at maximum na haba ng output, i-click ang “Subukan ang koneksyon,” saka i-save at i-activate.
 3. **I-import ang laro at magsimulang magsalin**. Sa “Pamamahala ng proyekto,” pumili ng folder ng laro, mag-drag ng `.zip` archive o gumamit ng backup ng orihinal na laro, at piliin ang target na wika. Dina-download ang tugmang Ren'Py SDK kung kailangan sa paggawa ng proyekto. Puwede rin itong i-download nang manu-mano nang maaga sa “Configuration ng mga path.”
 

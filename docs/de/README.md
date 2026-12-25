@@ -10,12 +10,12 @@
 
 <br>
 
-[![Neueste Version](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Downloads insgesamt](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Unterstützte Plattformen](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Neueste Version](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Neueste%20Version)](https://github.com/yschdxm/renpy-translator/releases)
+[![Downloads insgesamt](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Downloads%20insgesamt)](https://github.com/yschdxm/renpy-translator/releases)
+[![Unterstützte Plattformen](https://img.shields.io/badge/Unterst%C3%BCtzte%20Plattformen-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py-Engine](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Entwicklung%20unterst%C3%BCtzen-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -51,7 +51,7 @@ Bei der herkömmlichen Lokalisierung einer Ren'Py-Visual-Novel gehen oft 80 % de
 | **Maschinelle Übersetzung stört das Spielerlebnis**<br>Willkürlich übersetzte Namen, uneinheitliche Fachbegriffe und Figuren, die alle gleich klingen | **Kontextgestützte KI-Übersetzung**. Ein Aufruf übersetzt die Namen und erstellt Profile zu Persönlichkeit und Sprechgewohnheiten. Das Glossar füllt sich automatisch, und passende Einträge werden gezielt pro Stapel hinzugefügt, um Tokens zu sparen. |
 | **Fehlende Übersetzungen und Abstürze beim Export**<br>Schaltflächen ohne `_()` im Quellcode werden übersehen, ungeschützte `%` verursachen Fehler und fest vorgegebene englische Schriftarten zeigen Kästchen an. | **Eingebettete Texte scannen und beim Export Kompilierungsfehler automatisch beheben**. Das Tool durchsucht den Quellcode lokal nach eingebetteten Texten, bietet eine optionale KI-Prüfung, maskiert ungeschützte `%` und ersetzt Schriftarten für die Übersetzung. Beim Export prüft es das Ergebnis mit dem SDK und versucht, Kompilierungsfehler automatisch zu beheben. |
 | **Ein Spielupdate macht die Übersetzungsarbeit zunichte**<br>Nach der Veröffentlichung einer neuen Version lassen sich Zehntausende vorhandene Übersetzungen nur schwer zuordnen und übernehmen. | **Das Projekt mit „Version aktualisieren“ per Klick auf den neuen Stand bringen**. Vorhandene Übersetzungen werden bei exakt übereinstimmendem Originaltext übernommen. Bei leicht geänderten Sätzen werden mögliche Treffer vorbelegt und zur Prüfung aufgelistet. Bei Fehlern oder Abbruch wird automatisch die alte Version wiederhergestellt. |
-| **Zehntausende Sätze zu übersetzen kostet Zeit, und das Schließen des Fensters unterbricht die Arbeit**<br>Aufgaben brechen beim Schließen der Oberfläche ab, nächtliche API-Tarife zum halben Preis erfordern Aufsicht, und die Steuerung durch einen KI-Assistenten ist umständlich. | **Hintergrundbetrieb für drei Oberflächen, geplante Aufgaben und direkte MCP-Anbindung**. Infobereich, Desktop und WebUI arbeiten unabhängig vom Hintergrunddienst. Stapelläufe lassen sich über Mitternacht hinweg planen, und Claude Code oder Cursor können die Bedienung direkt übernehmen. |
+| **Zehntausende Sätze zu übersetzen kostet Zeit, und das Schließen des Fensters unterbricht die Arbeit**<br>Aufgaben brechen beim Schließen der Oberfläche ab, nächtliche API-Tarife zum halben Preis erfordern Aufsicht, und die Steuerung durch einen KI-Assistenten ist umständlich. | **Hintergrundbetrieb für drei Oberflächen, geplante Aufgaben und direkte MCP-Anbindung**. Der Hintergrunddienst arbeitet weiter, wenn Sie das Desktopfenster oder die WebUI schließen. Stapelläufe lassen sich über Mitternacht hinweg planen, und Claude Code oder Cursor können die Bedienung direkt übernehmen. |
 
 ---
 
@@ -96,7 +96,7 @@ Zusätzlich zum Übersetzen und Exportieren stehen für umfangreiche Visual Nove
   - Ein einzelner KI-Aufruf übersetzt die Namen und analysiert Persönlichkeit, Sprechstil und Übersetzungsempfehlungen. Sehr lange Dialoge werden automatisch aufgeteilt. Die Stapelgröße richtet sich dynamisch nach dem Kontextfenster des Modells.
 - **UI-Texte und Dialoge übersetzen und prüfen**
   - Suche, Statusfilter (alle, unübersetzt, übersetzt, fehlgeschlagen), Seitennavigation, Sortierung und Filter nach Figur
-  - Überarbeitung im mehrzeiligen Editor, Vorschau des gefilterten Bereichs und stapelweises Ersetzen. Übersetzungen lassen sich per Mehrfachauswahl oder direkt in der Zeile mit einem Klick leeren und auf „unübersetzt“ zurücksetzen.
+  - Überarbeitung im mehrzeiligen Editor, Vorschau des gefilterten Bereichs und stapelweises Ersetzen. Übersetzungen lassen sich nach Bestätigung für die Auswahl oder für eine einzelne Zeile löschen. Die Einträge erhalten wieder den Status „Nicht übersetzt“.
   - Übersetzung für einen Eintrag, markierte Einträge, die aktuelle Seite, alle unübersetzten Einträge, den aktuellen Filter oder bestimmte Figuren. Der Umfang wird vor dem Start bestätigt, und der Vorgang kann jederzeit gestoppt werden.
   - Drei mit einem Klick wechselbare Übersetzungsmodi (ausführlich mit allen Funktionen, leicht mit Begriffen, Namen und Vorschlägen, sowie reine Stapelverarbeitung) und fünf separate Kontextschalter
   - Stilleitfaden manuell schreiben oder von der KI aus Dialogstichproben erstellen lassen. Glossareinträge über die Oberfläche hinzufügen, löschen, bearbeiten und nach Quelle filtern.
@@ -104,14 +104,14 @@ Zusätzlich zum Übersetzen und Exportieren stehen für umfangreiche Visual Nove
 - **Spiel exportieren**
   - Mit einem Klick Dialog- und UI-Übersetzungen einsetzen, einen Override-Block `translate python` für Figurennamen schreiben und Schriftarten für die Übersetzung einschließlich `font_replacement_map` sowie einen Zugang zur Sprachwahl einfügen
   - Automatischer Umgang mit Stolperfallen der Ren'Py-Formatierung mit `%`. Ungeschützte `%` werden maskiert, `strftime` und `%(name)s` bleiben erhalten.
-  - Beim Dekompilieren erzeugte `.rpy` werden automatisch entfernt, damit das fertige Paket den nativen Bytecode des Spiels verwendet. Bei älteren Projekten ohne Sicherung weist das Tool ausdrücklich darauf hin, den Bytecode mit dem SDK neu zu kompilieren.
+  - Beim Dekompilieren erzeugte `.rpy` werden automatisch entfernt, damit das fertige Paket den nativen Bytecode des Spiels verwendet. Fehlt bei älteren Projekten die Sicherung des Originalbytecodes, enthält das Exportpaket den vom SDK neu kompilierten Bytecode. Die Exportseite und das Aufgabenprotokoll weisen darauf hin.
 - **KI-Modellkonfiguration**
-  - Unterstützung für OpenAI-kompatible Schnittstellen und Protokolle wie Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go und weitere). Der Wechsel zwischen Konfigurationen wird sofort wirksam und unterbricht laufende Aufgaben nicht. Ein Verbindungstest steht zur Verfügung.
+  - Unterstützung für OpenAI-kompatible Schnittstellen und das Anthropic-Messages-Protokoll (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go und weitere). Der Wechsel zwischen Konfigurationen wird sofort wirksam und unterbricht laufende Aufgaben nicht. Ein Verbindungstest steht zur Verfügung.
   - Dreistufiger Schalter für den Denkmodus (Standard übernehmen, ein oder aus), kompatibel mit gleich aufgebauten thinking-Parametern etwa von DeepSeek V4, GLM und Doubao. Bei leerem Temperaturfeld wird der Parameter nicht gesendet.
   - Für OpenCode Go (`opencode.ai`) wird automatisch ein stabiler Sitzungsheader `x-opencode-session` hinzugefügt.
   - Updates in der Anwendung über GitHub Releases prüfen, manuell oder automatisch und im Hintergrund beim Start
 - **Aufgabensystem und Diagnose**
-  - Länger laufende Hintergrundaufgaben werden dauerhaft gespeichert und liefern Echtzeitprotokolle per SSE. Aufgabenübersicht zum Ausklappen, Statusleiste und Anzeige laufender Aufgaben. Nach Aktualisierung oder Neustart wird die Verbindung automatisch wiederhergestellt und der bisherige Verlauf angezeigt.
+  - Länger laufende Hintergrundaufgaben werden dauerhaft gespeichert und liefern Echtzeitprotokolle per SSE. Aufgabenübersicht zum Ausklappen, Statusleiste und Anzeige laufender Aufgaben. Nach Aktualisierung oder Neustart wird die Verbindung automatisch wiederhergestellt und der gespeicherte Verlauf angezeigt. Aufgaben, die durch einen Dienstneustart unterbrochen wurden, erscheinen als unterbrochen.
   - Interaktive Aufgaben können auf eine manuelle Bestätigung warten, etwa bei erkannten vorhandenen Übersetzungen oder der Prüfung eingebetteter Texte. Nach dem Aktualisieren der Seite öffnet sich der Dialog erneut.
   - Gleichartige Aufgaben sind gegen parallele Duplikate gesperrt. Übersetzungen können nach dem aktuellen Stapel gestoppt oder sofort abgebrochen werden. Ein neuer Versuch ergänzt nur unerledigte Einträge im eindeutig bestimmbaren Umfang der ursprünglichen Aufgabe.
   - Die Nutzungsstatistik zeigt Trends nach Modell, Tokentyp und Projekt. Sie unterstützt zeitabhängige Preise und die Neuberechnung früherer Kosten. Details stehen im Anfrageprotokoll. Das Anwendungsprotokoll lässt sich nach Suchbegriff, Stufe und Modul filtern und wird standardmäßig 30 Tage aufbewahrt.
@@ -151,18 +151,18 @@ Laden Sie auf der [**Releases-Seite**](https://github.com/yschdxm/renpy-translat
 
 ### 2. In drei Schritten loslegen
 
-1. **Anwendung starten**. Sie bleibt im Infobereich aktiv. Über das Kontextmenü können Sie jederzeit `打开界面` (Desktopfenster öffnen), `用浏览器打开` (im Browser öffnen) oder `退出服务` (Dienst beenden) wählen. Die Standardadresse der WebUI ist `http://localhost:7861`.
+1. **Anwendung starten**. Sie bleibt im Infobereich aktiv. Über das Kontextmenü können Sie jederzeit „Oberfläche öffnen“, „Im Browser öffnen“ oder „Dienst beenden“ wählen. Die Standardadresse der WebUI ist `http://localhost:7861`.
 2. **KI-Modell einrichten**. Fügen Sie in der Modellkonfiguration einen Anbieter oder eine benutzerdefinierte OpenAI-kompatible Schnittstelle hinzu, etwa DeepSeek, Claude, GPT, OpenRouter oder OpenCode Go. Prüfen Sie Kontextfenster und maximale Ausgabelänge, testen Sie die Verbindung und speichern und aktivieren Sie die Konfiguration.
-3. **Spiel importieren und mit der Übersetzung beginnen**. Wählen Sie in der Projektverwaltung einen Spielordner, ziehen Sie ein `.zip`-Archiv hinein oder verwenden Sie eine Sicherung des Originalspiels. Wählen Sie anschließend die Zielsprache. Das passende Ren'Py-SDK wird beim Erstellen des Projekts bei Bedarf heruntergeladen. In den Pfadeinstellungen können Sie es vorab auch manuell herunterladen.
+3. **Spiel importieren und mit der Übersetzung beginnen**. Wählen Sie in der Projektverwaltung einen Spielordner, ziehen Sie ein `.zip`-Archiv hinein oder verwenden Sie eine Sicherung des Originalspiels. Wählen Sie anschließend die Zielsprache. Das passende Ren'Py-SDK wird beim Erstellen des Projekts bei Bedarf heruntergeladen. Unter „Pfade“ können Sie es vorab auch manuell herunterladen.
 
 <details>
-<summary><b>📁 Datenverzeichnis verschieben und Voraussetzungen für das Dekompilieren reiner rpyc-Spiele</b></summary>
+<summary><b>📁 Datenordner verschieben und Voraussetzungen für das Dekompilieren reiner rpyc-Spiele</b></summary>
 
 <br>
 
-#### Datenverzeichnis
+#### Datenordner
 - **Portable Version**. Ist kein benutzerdefinierter Pfad gesetzt und das Verzeichnis beschreibbar, werden die Daten standardmäßig neben der ausführbaren Datei gespeichert. Prüfen Sie vor einem Upgrade den tatsächlichen Pfad, beenden Sie den Dienst und legen Sie eine vollständige Sicherung an einem separaten Ort ab.
-- **Installierte Version**. Der Windows-Assistent verwendet standardmäßig `%LOCALAPPDATA%\renpy-translator`. Der Pfad ist im Assistenten und in der Anwendung unter „Pfadeinstellungen → Datenverzeichnis“ anpassbar. Legen Sie vor einer Migration in der Anwendung die Sicherung außerhalb des alten und neuen Datenverzeichnisses und des Installationsverzeichnisses ab. Bei erneutem Start des Installationspakets wird die vorhandene Version automatisch erkannt. Möglich sind ein **Update am bisherigen Installationsort** mit Beibehaltung des Datenverzeichnisses und eine Neuinstallation. Die Installationssprache ist wählbar. Beim ersten Mal ist die Windows-Anzeigesprache voreingestellt, ersatzweise Englisch. Updates schlagen die letzte Auswahl vor. Die Deinstallation verwendet die Installationssprache. Unter Windows bleiben die Daten bei der Deinstallation standardmäßig erhalten. Im interaktiven Modus können Sie das Löschen der Anwendungsdaten im angezeigten Ordner einschließlich der Projekte und lokalen Sicherungen bestätigen. Bei der unbeaufsichtigten Deinstallation bleiben die Daten immer erhalten.
+- **Installierte Version**. Der Windows-Assistent verwendet standardmäßig `%LOCALAPPDATA%\renpy-translator`. Der Pfad ist im Assistenten und in der Anwendung unter „Pfade → Datenordner“ anpassbar. Legen Sie vor einer Migration in der Anwendung die Sicherung außerhalb des alten und neuen Datenordners und des Installationsverzeichnisses ab. Bei erneutem Start des Installationspakets wird die vorhandene Version automatisch erkannt. Möglich sind ein **Update am bisherigen Installationsort** mit Beibehaltung des Datenordners und eine Neuinstallation. Die Installationssprache ist wählbar. Beim ersten Mal ist die Windows-Anzeigesprache voreingestellt, ersatzweise Englisch. Updates schlagen die letzte Auswahl vor. Die Deinstallation verwendet die Installationssprache. Unter Windows bleiben die Daten bei der Deinstallation standardmäßig erhalten. Im interaktiven Modus können Sie das Löschen der Anwendungsdaten im angezeigten Ordner einschließlich der Projekte und lokalen Sicherungen bestätigen. Bei der unbeaufsichtigten Deinstallation bleiben die Daten immer erhalten.
 
 #### Dekompilierabhängigkeiten (nur für Spiele ohne Quellcode, die ausschließlich rpyc-Dateien enthalten)
 - Das Windows-Installationspaket und das portable ZIP enthalten `unrpyc` und `python-embed`. Sie werden nur aufgerufen, wenn zu einer `.rpyc`-Datei der passende Quellcode fehlt.
@@ -262,7 +262,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 - **Getrenntes Frontend und Backend**. FastAPI REST und SSE. Der Server verwendet die Datenbank als maßgebliche Ereignisquelle, fragt Änderungen ab und überträgt sie inkrementell. Der Browser hält den UI-Zustand. Aufgaben laufen beim Aktualisieren oder Schließen der Seite weiter.
 - **Dauerbetrieb im Infobereich**. Dienst, Desktopfenster und Browser laufen als getrennte Prozesse. Hintergrundaufgaben laufen auch dann weiter, wenn alle Oberflächen geschlossen sind.
 - **Persistente Aufgaben**. Aufgaben und Ereignisstrom werden in `data/app.db` gespeichert. Nach Aktualisierung und Wiederverbindung wird der Verlauf automatisch abgespielt. Gleichartige Aufgaben schließen einander aus. Abbruchzustände sind vereinheitlicht, sodass `cancelled` nicht fälschlich als `failed` erscheint.
-- **SQLite-Isolation**. Jedes Projekt hat eine eigene `project.db`. WAL-Modus und eine wiedereintrittsfähige Sperre pro Instanz serialisieren gleichzeitige Zugriffe. Übersetzungen werden einzeln gespeichert.
+- **SQLite-Isolation**. Jedes Projekt hat eine eigene `project.db`. WAL-Modus und eine reentrante Sperre pro Instanz serialisieren gleichzeitige Zugriffe. Übersetzungen werden einzeln gespeichert.
 - **Fehlerdiagnose**. Die Oberfläche zeigt Fehler an, das Anwendungsprotokoll erfasst bereinigten Kontext, und bei Bedarf kann ein Diagnosepaket exportiert werden.
 - **Ermittlung des Datenstammverzeichnisses**. Reihenfolge für `rt_home`: `RT_HOME` → plattformspezifischer Pfadverweis → Pfadverweis neben dem Programm → beschreibbares portables Verzeichnis oder Plattform-Datenverzeichnis.
 

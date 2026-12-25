@@ -10,12 +10,12 @@
 
 <br>
 
-[![Legújabb verzió](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Letöltések száma](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Támogatott platformok](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Legújabb verzió](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Leg%C3%BAjabb%20verzi%C3%B3)](https://github.com/yschdxm/renpy-translator/releases)
+[![Letöltések száma](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Let%C3%B6lt%C3%A9sek%20sz%C3%A1ma)](https://github.com/yschdxm/renpy-translator/releases)
+[![Támogatott platformok](https://img.shields.io/badge/T%C3%A1mogatott%20platformok-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py motor](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-A%20fejleszt%C3%A9s%20t%C3%A1mogat%C3%A1sa-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -50,14 +50,14 @@ Egy Ren'Py vizuális regény hagyományos lokalizálásakor a munka 80%-át gyak
 | **Kibontási és környezeti problémák**<br>`.rpa` csomagok, forráskód nélküli `.rpyc` fájlok, eltérő Ren'Py 7.x / 8.x SDK-verziók | **Projekt létrehozása egy kattintással, mappa kiválasztásával vagy zip behúzásával**. Az eszköz automatikusan felismeri a motor verzióját, elsőként a hozzá illő SDK-t próbálja letölteni, majd automatikusan kibontja és visszafejti a fájlokat, így a projekt azonnal használható. |
 | **A következetlen gépi fordítás megtöri az élményt**<br>Ötletszerű névfordítások, következetlenül használt tulajdonnevek és szakkifejezések, egyformán beszélő szereplők | **Igényes, kontextusérzékeny AI-fordítás**. Egyetlen hívás egyszerre ad névfordításokat és készít profilt a szereplők személyiségéről, jellegzetes fordulatairól. A kifejezések automatikusan bekerülnek a szójegyzékbe, és kötegenként a megfelelő helyre kerülnek, így kevesebb Token fogy. |
 | **Kimaradt fordítások és exportáláskor összeomló motor**<br>A forrásban `_()` hívásba nem ágyazott gombok kimaradnak, az escape nélküli `%` hibát okoz, a kódba égetett angol betűtípus pedig négyzeteket jelenít meg. | **Beágyazott szövegek keresése, a fordítási hibák önjavítása és csomagolás**. Helyben megkeresi a forrásba ágyazott szöveget, igény szerint AI-val ellenőrzi, automatikusan escape-eli az önálló `%` jelet és lecseréli a fordítás betűtípusát. Exportáláskor az SDK-val ellenőrzi a csomagot, és megkísérli automatikusan kijavítani a fordítási hibákat. |
-| **Egy játékfrissítés, és kárba vész a lokalizálás**<br>Az új játékverzió megjelenése után több tízezer régi fordítást nehéz átvinni és helyesen párosítani. | **Helyben frissítés egy kattintással a „Verziófrissítés” funkcióval**. A meglévő fordítás pontos forrásszöveg-egyezés alapján öröklődik. A kissé módosult mondatok fordítása közelítő egyezés alapján előre kitöltődik, és ellenőrzőlistára kerül. A frissítés hibája vagy megszakítása esetén automatikusan visszaáll a korábbi verzió. |
+| **Egy játékfrissítés, és kárba vész a lokalizálás**<br>Az új játékverzió megjelenése után több tízezer régi fordítást nehéz átvinni és helyesen párosítani. | **Helyben frissítés egy kattintással a „Verzió frissítése” funkcióval**. A meglévő fordítás pontos forrásszöveg-egyezés alapján öröklődik. A kissé módosult mondatok fordítása közelítő egyezés alapján előre kitöltődik, és ellenőrzőlistára kerül. A frissítés hibája vagy megszakítása esetén automatikusan visszaáll a korábbi verzió. |
 | **Több tízezer mondat kötegelt fordítása fárasztó, az ablak bezárása pedig megszakítja**<br>A kezelőfelület bezárásakor leáll a feladat, éjfélkor nincs, aki kihasználja a féláras API-t, és nehéz egy AI-asszisztensre bízni a műveleteket. | **Három folyamatosan elérhető felület, ütemezett feladatok és közvetlen MCP-kapcsolat**. A rendszertálca, az asztali ablak és a WebUI a háttérszolgáltatástól függetlenül működik. Éjfélen átnyúló kötegelt futások is ütemezhetők, a Claude Code / Cursor pedig közvetlenül csatlakoztatható a műveletek végrehajtásához. |
 
 ---
 
 ## A fő funkciók áttekintése
 
-Új projekt létrehozásakor 41 célnyelv közül választhat, köztük az egyszerűsített és a hagyományos kínai közül. A célnyelv projektenként rögzített. Ugyanahhoz a játékhoz külön fordítások készíthetők az eredeti játék biztonsági mentéséből. A felület nyelve követheti a rendszerét, vagy kézzel választható. A promptok a felület nyelvének és a projekt célnyelvének megfelelő szabályokat töltik be. A korábbi egyéni sablon az első használat előtt ellenőrizhető és megtartható.
+Új projekt létrehozásakor 41 célnyelv közül választhat, beleértve az egyszerűsített és a hagyományos kínai változatot is. A célnyelv projektenként rögzített. Ugyanahhoz a játékhoz külön fordítások készíthetők az eredeti játék biztonsági mentéséből. A felület nyelve követheti a rendszerét, vagy kézzel választható. A promptok a felület nyelvének és a projekt célnyelvének megfelelő szabályokat töltik be. A korábbi egyéni sablon az első használat előtt ellenőrizhető és megtartható.
 
 <div align="center">
   <picture>
@@ -89,11 +89,11 @@ A fő fordítási és exportálási folyamat mellett két kiegészítő vizualiz
 - **Projektkezelés**
   - Projekt létrehozása egy kattintással a játék mappájából vagy zip csomagból, a `.rpa` automatikus kibontásával és a `.rpyc` visszafejtésével (`unrpyc` csak a kizárólag rpyc-t tartalmazó játékokhoz kell).
   - A Ren'Py 8.x / 7.x motor automatikus felismerése és pontos SDK-párosítás. A hiányzó SDK-t automatikusan letölti. Pontos egyezés híján azonos főverzióra vált, és ezt naplózza.
-  - A játékba épített célnyelvi fordítás automatikus felismerése, párbeszédablakkal a kezeléséhez, hogy az SDK-sablonokkal együtt ne kerüljön be kétszer.
+  - A játékba épített célnyelvi fordítás automatikus felismerésekor a kezeléséhez párbeszédablak jelenik meg, hogy az SDK-sablonokkal együtt ne kerüljön be kétszer.
   - Teljes projektcsomagok exportálása és importálása, valamint azonos célnyelvű projektek közötti fordítás-újrahasznosítás az eredeti szöveg párosításával és az ütközések tételes összehasonlításával.
 - **Névfordítás és szereplőelemzés**
   - Szereplődefiníciók automatikus kinyerése, beleértve a `DynamicCharacter` definíciókat és a játékos által átnevezhető szereplők helyőrzőit.
-  - Egyetlen AI-hívás egyszerre fordítja le a neveket, elemzi a személyiséget és beszédstílust, valamint fordítási javaslatokat ad. A túl hosszú dialógust automatikusan szakaszokra bontja, a köteg méretét a modell kontextusablakához igazítja.
+  - Egyetlen AI-hívás egyszerre fordítja le a neveket, elemzi a személyiséget és beszédstílust, valamint fordítási javaslatokat ad. A túl hosszú párbeszédet automatikusan szakaszokra bontja, a köteg méretét a modell kontextusablakához igazítja.
 - **A felületi szövegek és párbeszédek igényes fordítása és javítása**
   - Keresés, állapotszűrés (összes / fordítatlan / lefordított / sikertelen), lapozás, rendezés és szűrés szereplő szerint
   - Finomítás többsoros szerkesztőben, a szűrt tartomány előnézete és tömeges csere, valamint a kijelölt vagy az adott sorban lévő fordítás egykattintásos ürítése a fordítatlan állapot visszaállításához.
@@ -107,7 +107,7 @@ A fő fordítási és exportálási folyamat mellett két kiegészítő vizualiz
   - A visszafejtéssel létrejött `.rpy` fájlok automatikus eltávolítása, hogy a kész csomag a játék eredeti bájtkódját futtassa. Régi, mentés nélküli projektnél az eszköz egyértelműen jelzi, hogy az SDK-val újra kell fordítani a bájtkódot.
 - **AI-modell konfigurálása**
   - OpenAI-kompatibilis interfészek, valamint többek között az Anthropic Messages protokolljainak támogatása (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go stb.). Bármikor válthat konfigurációt, amely a futó feladat megszakítása nélkül azonnal érvénybe lép. A kapcsolat külön tesztelhető.
-  - Háromállású következtetési mód (alapérték követése / be / ki, kompatibilis többek között a DeepSeek V4, GLM és Doubao hasonló szerkezetű thinking paramétereivel). Ha a hőmérséklet mező üres, az alkalmazás nem küldi el.
+  - Háromállású gondolkodási mód (alapérték követése / be / ki, kompatibilis többek között a DeepSeek V4, GLM és Doubao hasonló szerkezetű thinking paramétereivel). Ha a hőmérséklet mező üres, az alkalmazás nem küldi el.
   - Az OpenCode Go (`opencode.ai`) automatikusan stabil `x-opencode-session` munkamenet-fejlécet illeszt be.
   - Alkalmazáson belüli frissítéskeresés (GitHub Release), kézi ellenőrzéssel és indításkori csendes automatikus kereséssel.
 - **Feladatrendszer és diagnosztika**
@@ -151,7 +151,7 @@ A rendszerének megfelelő telepítőt vagy hordozható változatot a [**Release
 
 ### 2. Kezdés három lépésben
 
-1. **Indítsa el az alkalmazást**. Futás közben a rendszertálcán marad. A tálca jobb gombos menüjével bármikor választhat a `打开界面` (Asztali ablak megnyitása), `用浏览器打开` (Megnyitás böngészőben) és `退出服务` (Szolgáltatás leállítása) lehetőség közül. A WebUI alapértelmezett címe `http://localhost:7861`.
+1. **Indítsa el az alkalmazást**. Futás közben a rendszertálcán marad. A tálca jobb gombos menüjével bármikor választhat a `Felület megnyitása`, `Megnyitás böngészőben` és `Szolgáltatás leállítása` lehetőség közül. A WebUI alapértelmezett címe `http://localhost:7861`.
 2. **Állítsa be az AI-modellt**. A „Modellbeállítások” alatt adjon hozzá szolgáltatót vagy egyéni, OpenAI-kompatibilis interfészt (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go stb.). Ellenőrizze a kontextusablakot és a maximális kimeneti hosszt, kattintson a „Kapcsolat tesztelése” lehetőségre, majd mentse és aktiválja.
 3. **Importálja a játékot, és kezdje el a fordítást**. A „Projektkezelés” alatt válassza ki a játék mappáját, húzzon be egy `.zip` csomagot, vagy használja az eredeti játék biztonsági mentését, majd válassza ki a célnyelvet. Projektlétrehozáskor a megfelelő Ren'Py SDK szükség esetén letöltődik. Előre, kézzel is letöltheti az „Elérési utak beállítása” alatt.
 

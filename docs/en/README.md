@@ -10,12 +10,12 @@
 
 <br>
 
-[![Latest version](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Total downloads](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Supported platforms](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Latest version](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Latest%20version)](https://github.com/yschdxm/renpy-translator/releases)
+[![Total downloads](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Total%20downloads)](https://github.com/yschdxm/renpy-translator/releases)
+[![Supported platforms](https://img.shields.io/badge/Supported%20platforms-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py engine](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Support%20development-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -79,7 +79,7 @@ Two additional views help you explore large visual novels alongside the translat
 
 > [!WARNING]
 > **About these experimental features**. The story graph uses static script analysis and AI summaries. AI infers relationships from dialogue. **Neither view has been fully validated, and both may differ from the actual story or relationships.** Use them as references. They do not affect translation or export.
-> Engine rendering is particularly experimental. Games with heavily customized initialization may fail to render or produce incomplete images. Failures are reported explicitly. You can switch back to Pillow at any time.
+> Engine rendering is particularly experimental. Games with heavily customized initialization may fail to render or produce incomplete images. Failures are reported explicitly with no silent fallback. You can switch back to Pillow at any time.
 
 <details>
 <summary><b>📋 Show the complete feature list (projects, translation and review, AI models, task diagnostics)</b></summary>
@@ -151,9 +151,9 @@ Visit the [**Releases page**](https://github.com/yschdxm/renpy-translator/releas
 
 ### 2. Get started in three steps
 
-1. **Launch the app**. It runs in the system tray. Right-click the icon to select `打开界面` (Open desktop window), `用浏览器打开` (Open in browser), or `退出服务` (Exit service). The default web address is `http://localhost:7861`.
+1. **Launch the app**. It runs in the system tray. Right-click the icon to select `Open interface`, `Open in browser`, or `Quit service`. The default web address is `http://localhost:7861`.
 2. **Configure an AI model**. In Models, add a provider or a custom OpenAI-compatible endpoint (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, etc.). Check the context window and maximum output length, test the connection, save, and activate.
-3. **Import and translate**. In Projects, select a game folder, drop a `.zip`, or use an original game backup. Choose the target language. The matching Ren'Py SDK downloads as needed during project creation. You can also download it in advance under Paths.
+3. **Import and translate**. Under Project management, select a game folder, drop a `.zip`, or use an original game backup. Choose the target language. The matching Ren'Py SDK downloads as needed during project creation. You can also download it in advance under Paths.
 
 <details>
 <summary><b>📁 Moving data and decompiler dependencies for games with only rpyc files</b></summary>
@@ -351,13 +351,13 @@ Users of this tool must
 - **Follow local laws and regulations**. Ensure your use complies with the laws and regulations of your country or region.
 - **Respect intellectual property**. Translate only games for which you hold the rights or have permission.
 - **Obtain lawful authorization**. Before translating any game, obtain explicit permission from the original creator or copyright holder.
-- **Accept responsibility**. Users are fully legally responsible for their use of this tool.
+- **Accept responsibility**. Users bear full responsibility for all consequences arising from their use of this tool.
 
 #### 3. Legal compliance
 Laws and regulations vary by country and region.
 - **Copyright law**. Translation rights are part of copyright. Unauthorized translation may infringe copyright.
 - **Content regulations**. Rules governing distribution of digital content vary by country.
-- **Digital copyright**. Laws such as the DMCA provide specific protections for digital content.
+- **Digital copyright**. Laws such as the DMCA contain special provisions for digital content.
 - **Export controls**. Certain content may be subject to export restrictions.
 
 **Users are responsible for understanding and following applicable local laws and regulations.**

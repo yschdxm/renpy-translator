@@ -1,9 +1,18 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import { readFileSync } from 'node:fs'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), {
+    name: 'startup-messages',
+    transformIndexHtml(html) {
+      // 主脚本或语言包损坏时，重试页也要能独立显示。
+      const data = readFileSync(new URL('../src/startup_messages.json', import.meta.url), 'utf8')
+      return html.replace('/* startup-messages */ {}', () =>
+        JSON.stringify(JSON.parse(data)).replaceAll('<', '\\u003c'))
+    },
+  }],
   build: {
     rollupOptions: {
       output: {

@@ -1,3 +1,4 @@
+import { applyPreferences } from '../src/i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { NMessageProvider } from 'naive-ui'
@@ -251,6 +252,14 @@ describe('NameRolePolicyWorkspace 复杂分支与异常恢复', () => {
     expect(pvText).toContain('历史警告 3')
     expect(pvText).not.toContain('历史警告 4')
     expect(pvText).toContain('原角色已变更 → 无')
+    try {
+      await applyPreferences({ ui_locale: 'en' })
+      await flushPromises()
+      expect(ctx.wrapper.get('.preview-panel').text()).toContain('Original character changed → None')
+    } finally {
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+      await flushPromises()
+    }
     expect(pvText).toContain('存在冲突，当前不可应用')
     expect(button(ctx.wrapper, '应用并下一项').attributes('disabled')).toBeDefined()
 

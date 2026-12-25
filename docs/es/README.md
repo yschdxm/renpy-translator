@@ -10,12 +10,12 @@
 
 <br>
 
-[![Última versión](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Descargas totales](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Plataformas compatibles](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Última versión](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%C3%9Altima%20versi%C3%B3n)](https://github.com/yschdxm/renpy-translator/releases)
+[![Descargas totales](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Descargas%20totales)](https://github.com/yschdxm/renpy-translator/releases)
+[![Plataformas compatibles](https://img.shields.io/badge/Plataformas%20compatibles-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Motor Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Apoya%20el%20desarrollo-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -104,7 +104,7 @@ Además del flujo principal de traducción y exportación, incluye dos vistas au
 - **Exportación del juego**
   - Rellena en un clic las traducciones de diálogos y cadenas, escribe bloques de sobrescritura de nombres `translate python` e incorpora fuentes para la traducción, incluido `font_replacement_map`, y un acceso al selector de idioma.
   - Gestiona automáticamente las particularidades del formato `%` de Ren'Py. Escapa los signos `%` sueltos y conserva `strftime` y `%(name)s`.
-  - Elimina automáticamente los archivos `.rpy` generados por la descompilación para que el paquete exportado use el bytecode original del juego. Si un proyecto antiguo carece de copia de seguridad, indica expresamente que se debe recompilar el bytecode con el SDK.
+  - Elimina automáticamente los archivos `.rpy` generados por la descompilación para que el paquete exportado use el bytecode original del juego. Si un proyecto antiguo carece de copia de seguridad, el paquete exportado incluye bytecode recompilado por el SDK y se avisa en la página de exportación y en el registro de la tarea.
 - **Configuración de modelos de IA**
   - Admite interfaces compatibles con OpenAI y protocolos como Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go, entre otros). Cambia de configuración en cualquier momento con efecto inmediato y sin interrumpir la tarea actual. Incluye la opción Probar conexión.
   - Control de razonamiento de tres estados (seguir el valor predeterminado, activar o desactivar), compatible con parámetros thinking del mismo formato en DeepSeek V4, GLM y Doubao, entre otros. Si la temperatura se deja en blanco, no se envía.
@@ -151,7 +151,7 @@ Ve a la [**página Releases**](https://github.com/yschdxm/renpy-translator/relea
 
 ### 2. Primeros pasos
 
-1. **Inicia la aplicación**. Al ejecutarla, permanece en la bandeja del sistema. Haz clic derecho en su icono para elegir `打开界面` (abrir ventana de escritorio), `用浏览器打开` (abrir en el navegador) o `退出服务` (salir del servicio). La dirección predeterminada de la WebUI es `http://localhost:7861`.
+1. **Inicia la aplicación**. Al ejecutarla, permanece en la bandeja del sistema. Haz clic derecho en su icono para elegir «Abrir interfaz», «Abrir en el navegador» o «Detener servicio». La dirección predeterminada de la WebUI es `http://localhost:7861`.
 2. **Configura el modelo de IA**. En Configuración del modelo añade un proveedor o una interfaz personalizada compatible con OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, entre otros), comprueba la ventana de contexto y la longitud máxima de salida, pulsa Probar conexión y luego guarda y activa la configuración.
 3. **Importa el juego y empieza a traducir**. En Gestión de proyectos, selecciona la carpeta del juego, arrastra un archivo `.zip` o usa una copia de seguridad del original y elige el idioma de destino. Al crear el proyecto se descarga el SDK de Ren'Py correspondiente si hace falta. También puedes descargarlo antes desde Configuración de rutas.
 

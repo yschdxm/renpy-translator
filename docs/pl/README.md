@@ -10,12 +10,12 @@
 
 <br>
 
-[![Najnowsza wersja](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Łączna liczba pobrań](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Obsługiwane platformy](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Najnowsza wersja](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Najnowsza%20wersja)](https://github.com/yschdxm/renpy-translator/releases)
+[![Łączna liczba pobrań](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%C5%81%C4%85czna%20liczba%20pobra%C5%84)](https://github.com/yschdxm/renpy-translator/releases)
+[![Obsługiwane platformy](https://img.shields.io/badge/Obs%C5%82ugiwane%20platformy-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Silnik Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Wesprzyj%20rozw%C3%B3j-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -49,7 +49,7 @@ Przy tradycyjnej lokalizacji powieści wizualnej Ren'Py często 80% pracy pochł
 | :--- | :--- |
 | **Problemy z rozpakowaniem i środowiskiem**<br>Archiwa `.rpa`, pliki `.rpyc` bez źródeł i niezgodne wersje SDK Ren'Py 7.x / 8.x | **Utwórz projekt jednym kliknięciem, wybierając katalog lub przeciągając ZIP**. Narzędzie wykrywa wersję silnika, w pierwszej kolejności pobiera zgodny SDK, a następnie automatycznie rozpakowuje i dekompiluje pliki. |
 | **Tłumaczenie maszynowe psuje odbiór**<br>Niespójne imiona i nazwy własne, a wszystkie postacie mówią tak samo | **Tłumaczenie AI uwzględniające kontekst**. Jedno wywołanie ustala przekład imion i tworzy profile osobowości oraz sposobu mówienia postaci. Glosariusz uzupełnia się automatycznie, a do każdej partii trafiają tylko odpowiednie wpisy, co oszczędza tokeny. |
-| **Pominięte tłumaczenia i awarie silnika po eksporcie**<br>Przyciski bez `_()` w kodzie pozostają bez przekładu, nieucieczone `%` powodują błędy, a przypisane na stałe czcionki łacińskie wyświetlają kwadraty | **Skanowanie tekstu osadzonego i eksport z naprawą kompilacji**. Narzędzie skanuje kod lokalnie, pozwala sprawdzić wyniki przez AI, automatycznie zabezpiecza nieucieczone znaki `%` i podmienia czcionki tłumaczenia. Przy eksporcie SDK weryfikuje kompilację, a narzędzie próbuje naprawić wykryte błędy. |
+| **Pominięte tłumaczenia i awarie silnika po eksporcie**<br>Przyciski bez `_()` w kodzie pozostają bez przekładu, niezescapowane `%` powodują błędy, a przypisane na stałe czcionki łacińskie wyświetlają kwadraty | **Skanowanie tekstu osadzonego i eksport z naprawą kompilacji**. Narzędzie skanuje kod lokalnie, pozwala sprawdzić wyniki przez AI, automatycznie zabezpiecza nieucieczone znaki `%` i podmienia czcionki tłumaczenia. Przy eksporcie SDK weryfikuje kompilację, a narzędzie próbuje naprawić wykryte błędy. |
 | **Aktualizacja gry niweczy pracę nad lokalizacją**<br>Po wydaniu nowej wersji trudno dopasować dziesiątki tysięcy wcześniejszych tłumaczeń | **Aktualizacja projektu w miejscu jednym kliknięciem**. Istniejące tłumaczenia są przenoszone na podstawie dokładnej zgodności oryginału. Wiersze z drobnymi zmianami dostają propozycje według podobieństwa i trafiają do tabeli weryfikacji. Błąd lub anulowanie przywraca poprzednią wersję. |
 | **Tłumaczenie tysięcy wierszy wymaga nadzoru, a zamknięcie okna przerywa pracę**<br>Zadania przerywają się po zamknięciu interfejsu, trudno wykorzystać nocne stawki API o połowę niższe i przekazać obsługę asystentowi AI | **Trzy tryby interfejsu, harmonogram i bezpośrednie połączenie MCP**. Usługa działa w tle niezależnie od zasobnika, okna i WebUI. Zadania wsadowe mogą działać w przedziale obejmującym północ. Claude Code lub Cursor mogą bezpośrednio obsługiwać narzędzie. |
 
@@ -89,11 +89,11 @@ Oprócz tłumaczenia i eksportu dostępne są dwa widoki pomocnicze dla dużych 
 - **Zarządzanie projektami**
   - Tworzenie projektu jednym kliknięciem z katalogu gry lub archiwum ZIP, automatyczne rozpakowanie `.rpa` i dekompilacja `.rpyc` (`unrpyc` jest wymagany tylko w grach zawierających wyłącznie rpyc)
   - Automatyczne wykrywanie Ren'Py 8.x / 7.x i dokładne dopasowanie SDK. Brakujący SDK jest pobierany automatycznie, a przy braku dokładnej wersji program wybiera inną z tej samej głównej gałęzi i informuje o tym w dzienniku
-  - Automatyczne wykrywanie dołączonego tłumaczenia na język docelowy i pytanie o dalsze działanie, aby zapobiec podwójnemu importowi z szablonami SDK
+  - Automatyczne wykrywanie gotowego tłumaczenia w języku docelowym i pytanie o dalsze działanie, aby zapobiec podwójnemu importowi z szablonami SDK
   - Eksport i import całych projektów oraz ponowne używanie tłumaczeń między projektami o tym samym języku docelowym na podstawie oryginału, z porównaniem konfliktów po jednej pozycji
 - **Tłumaczenie imion i analiza postaci**
   - Automatyczne wyodrębnianie definicji postaci, w tym `DynamicCharacter` i symboli zastępczych imion zmienianych przez gracza
-  - Jedno wywołanie AI tłumaczy imiona i analizuje osobowość, sposób mówienia oraz wskazówki translatorskie. Bardzo długie dialogi są automatycznie dzielone, a liczebność partii zależy od okna kontekstu modelu
+  - Jedno wywołanie AI tłumaczy imiona i analizuje osobowość, sposób mówienia oraz wskazówki translatorskie. Bardzo długie dialogi są automatycznie dzielone, a liczba partii zależy od okna kontekstu modelu
 - **Tłumaczenie i korekta tekstów interfejsu oraz dialogów**
   - Wyszukiwanie, filtrowanie według stanu (wszystkie / nieprzetłumaczone / przetłumaczone / nieudane), stronicowanie, sortowanie i filtrowanie według postaci
   - Wielowierszowy edytor, podgląd zakresu filtra przed zbiorczą zamianą oraz czyszczenie tłumaczenia jednym kliknięciem w wybranych pozycjach lub pojedynczym wierszu
@@ -103,7 +103,7 @@ Oprócz tłumaczenia i eksportu dostępne są dwa widoki pomocnicze dla dużych 
   - Ekstrakcja tekstu osadzonego z podglądem kodu źródłowego, szczegółową oceną pojedynczego zdania i ponowną oceną wszystkiego. Po oznaczeniu tekstu w kodzie SDK generuje szablony na nowo i trafiają one do bazy
 - **Eksport gry**
   - Wypełnianie tłumaczeń dialogów i tekstów interfejsu, zapisywanie bloków nadpisujących imiona `translate python`, dołączanie czcionek tłumaczenia wraz z `font_replacement_map` i dodawanie wyboru języka jednym kliknięciem
-  - Automatyczna obsługa pułapek formatowania `%` w Ren'Py (zabezpieczenie nieucieczonych znaków `%` i zachowanie `strftime` oraz `%(name)s`)
+  - Automatyczna obsługa pułapek formatowania `%` w Ren'Py (zabezpieczenie niezescapowanych znaków `%` i zachowanie `strftime` oraz `%(name)s`)
   - Automatyczne usuwanie plików `.rpy` utworzonych przez dekompilację, aby pakiet uruchamiał oryginalny kod bajtowy gry. Jeśli starszy projekt nie ma kopii, program wyraźnie informuje o ponownej kompilacji przez SDK
 - **Konfiguracja modeli AI**
   - Obsługa interfejsów zgodnych z OpenAI i protokołów takich jak Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go i inne). Przełączenie konfiguracji działa natychmiast bez przerywania bieżącego zadania. Dostępny jest test połączenia
@@ -151,7 +151,7 @@ Przejdź na [**stronę Releases**](https://github.com/yschdxm/renpy-translator/r
 
 ### 2. Pierwsze kroki w trzech etapach
 
-1. **Uruchom aplikację**. Działa w zasobniku systemowym. Kliknij ikonę prawym przyciskiem, aby wybrać `打开界面` (otwórz okno), `用浏览器打开` (otwórz w przeglądarce) lub `退出服务` (zakończ usługę). Domyślny adres WebUI to `http://localhost:7861`.
+1. **Uruchom aplikację**. Działa w zasobniku systemowym. Kliknij ikonę prawym przyciskiem, aby wybrać `Otwórz interfejs`, `Otwórz w przeglądarce` lub `Zatrzymaj usługę`. Domyślny adres WebUI to `http://localhost:7861`.
 2. **Skonfiguruj model AI**. W konfiguracji modelu dodaj dostawcę lub własny interfejs zgodny z OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go i inne). Sprawdź okno kontekstu i maksymalną długość wyjścia, przetestuj połączenie, zapisz i aktywuj konfigurację.
 3. **Zaimportuj grę i zacznij tłumaczyć**. W zarządzaniu projektami wybierz katalog gry, przeciągnij archiwum `.zip` lub użyj kopii oryginalnej gry, po czym wybierz język docelowy. Podczas tworzenia projektu właściwy SDK Ren'Py jest pobierany w razie potrzeby. Możesz też pobrać go wcześniej w ustawieniach ścieżek.
 

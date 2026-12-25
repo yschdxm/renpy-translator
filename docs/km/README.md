@@ -10,12 +10,12 @@
 
 <br>
 
-[![កំណែចុងក្រោយ](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![ចំនួនទាញយកសរុប](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![វេទិកាដែលគាំទ្រ](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![កំណែចុងក្រោយ](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E1%9E%80%E1%9F%86%E1%9E%8E%E1%9F%82%E1%9E%85%E1%9E%BB%E1%9E%84%E1%9E%80%E1%9F%92%E1%9E%9A%E1%9F%84%E1%9E%99)](https://github.com/yschdxm/renpy-translator/releases)
+[![ចំនួនទាញយកសរុប](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E1%9E%85%E1%9F%86%E1%9E%93%E1%9E%BD%E1%9E%93%E1%9E%91%E1%9E%B6%E1%9E%89%E1%9E%99%E1%9E%80%E1%9E%9F%E1%9E%9A%E1%9E%BB%E1%9E%94)](https://github.com/yschdxm/renpy-translator/releases)
+[![វេទិកាដែលគាំទ្រ](https://img.shields.io/badge/%E1%9E%9C%E1%9F%81%E1%9E%91%E1%9E%B7%E1%9E%80%E1%9E%B6%E1%9E%8A%E1%9F%82%E1%9E%9B%E1%9E%82%E1%9E%B6%E1%9F%86%E1%9E%91%E1%9F%92%E1%9E%9A-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![ម៉ាស៊ីនហ្គេម Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%E1%9E%82%E1%9E%B6%E1%9F%86%E1%9E%91%E1%9F%92%E1%9E%9A%E1%9E%80%E1%9E%B6%E1%9E%9A%E1%9E%A2%E1%9E%97%E1%9E%B7%E1%9E%9C%E1%9E%8C%E1%9F%92%E1%9E%8D-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -151,7 +151,7 @@
 
 ### 2. ចាប់ផ្តើមប្រើក្នុងបីជំហាន
 
-1. **ចាប់ផ្តើមកម្មវិធី**។ កម្មវិធីនៅតែដំណើរការក្នុងថាសប្រព័ន្ធ។ ចុចខាងស្ដាំលើម៉ឺនុយថាស ដើម្បីជ្រើស `打开界面` (បើកបង្អួចផ្ទៃតុ) ឬ `用浏览器打开` (បើកក្នុងកម្មវិធីរុករក) ឬ `退出服务` (បិទសេវាកម្ម) នៅពេលណាក៏បាន។ អាសយដ្ឋានលំនាំដើមរបស់ WebUI គឺ `http://localhost:7861`។
+1. **ចាប់ផ្តើមកម្មវិធី**។ កម្មវិធីនៅតែដំណើរការក្នុងថាសប្រព័ន្ធ។ ចុចខាងស្ដាំលើម៉ឺនុយថាស ដើម្បីជ្រើស `បើកផ្ទាំងកម្មវិធី` ឬ `បើកក្នុងកម្មវិធីរុករក` ឬ `បញ្ឈប់សេវា` នៅពេលណាក៏បាន។ អាសយដ្ឋានលំនាំដើមរបស់ WebUI គឺ `http://localhost:7861`។
 2. **កំណត់ម៉ូដែល AI**។ ចូល «ការកំណត់ម៉ូដែល» ដើម្បីបន្ថែមអ្នកផ្តល់សេវា ឬចំណុចប្រទាក់ផ្ទាល់ខ្លួនដែលត្រូវគ្នានឹង OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go ជាដើម)។ ពិនិត្យបង្អួចបរិបទ និងប្រវែងលទ្ធផលអតិបរមា ចុច «សាកល្បងការតភ្ជាប់» រួចរក្សាទុក និងធ្វើឱ្យសកម្ម។
 3. **នាំចូលហ្គេម ហើយចាប់ផ្តើមបកប្រែ**។ ក្នុង «ការគ្រប់គ្រងគម្រោង» ជ្រើសថតហ្គេម អូសកញ្ចប់ `.zip` ចូល ឬប្រើច្បាប់បម្រុងទុកនៃហ្គេមដើម រួចជ្រើសភាសាគោលដៅ។ នៅពេលបង្កើតគម្រោង Ren'Py SDK ដែលត្រូវគ្នានឹងត្រូវទាញយកតាមតម្រូវការ។ អ្នកក៏អាចទាញយកវាជាមុនដោយដៃក្នុង «ការកំណត់ទីតាំងឯកសារ»។
 

@@ -7,7 +7,7 @@ import {
 import { defineComponent, h } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import TextsPage from '../src/pages/TextsPage.vue'
-import { applyPreferences } from '../src/i18n'
+import { applyPreferences, tr } from '../src/i18n'
 import { useJobsStore } from '../src/stores/jobs'
 import { useSessionStore } from '../src/stores/session'
 
@@ -290,6 +290,26 @@ describe('TextsPage 翻译门禁、模式与微调', () => {
       expect(track).not.toHaveBeenCalled()
     } finally {
       wrapper.unmount()
+    }
+  })
+
+  it.each(['all', 'filtered'])('英文 %s 翻译确认显示请求范围，取消不发请求', async scope => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler())
+    const { wrapper } = await mountPage('dialogue')
+    try {
+      await applyPreferences({ ui_locale: 'en' })
+      wrapper.getComponent(NDropdown).vm.$emit('select', scope)
+      await flushPromises()
+      const dialog = document.querySelector('.n-dialog')!
+      expect(dialog.textContent).toContain(tr(scope === 'all' ? '全部翻译' : '翻译当前筛选'))
+      expect(dialog.textContent).not.toMatch(/[一-鿿]/)
+      if (scope === 'all') expect(dialog.textContent).toContain('may still incur charges')
+      findLastButton('Cancel')!.click()
+      await flushPromises()
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    } finally {
+      wrapper.unmount()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
     }
   })
 

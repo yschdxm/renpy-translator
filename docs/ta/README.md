@@ -10,12 +10,12 @@
 
 <br>
 
-[![சமீபத்திய பதிப்பு](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![மொத்தப் பதிவிறக்கங்கள்](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![ஆதரிக்கப்படும் தளங்கள்](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![சமீபத்திய பதிப்பு](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E0%AE%9A%E0%AE%AE%E0%AF%80%E0%AE%AA%E0%AE%A4%E0%AF%8D%E0%AE%A4%E0%AE%BF%E0%AE%AF%20%E0%AE%AA%E0%AE%A4%E0%AE%BF%E0%AE%AA%E0%AF%8D%E0%AE%AA%E0%AF%81)](https://github.com/yschdxm/renpy-translator/releases)
+[![மொத்தப் பதிவிறக்கங்கள்](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E0%AE%AE%E0%AF%8A%E0%AE%A4%E0%AF%8D%E0%AE%A4%E0%AE%AA%E0%AF%8D%20%E0%AE%AA%E0%AE%A4%E0%AE%BF%E0%AE%B5%E0%AE%BF%E0%AE%B1%E0%AE%95%E0%AF%8D%E0%AE%95%E0%AE%99%E0%AF%8D%E0%AE%95%E0%AE%B3%E0%AF%8D)](https://github.com/yschdxm/renpy-translator/releases)
+[![ஆதரிக்கப்படும் தளங்கள்](https://img.shields.io/badge/%E0%AE%86%E0%AE%A4%E0%AE%B0%E0%AE%BF%E0%AE%95%E0%AF%8D%E0%AE%95%E0%AE%AA%E0%AF%8D%E0%AE%AA%E0%AE%9F%E0%AF%81%E0%AE%AE%E0%AF%8D%20%E0%AE%A4%E0%AE%B3%E0%AE%99%E0%AF%8D%E0%AE%95%E0%AE%B3%E0%AF%8D-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py இயந்திரம்](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-%E0%AE%89%E0%AE%B0%E0%AF%81%E0%AE%B5%E0%AE%BE%E0%AE%95%E0%AF%8D%E0%AE%95%E0%AE%A4%E0%AF%8D%E0%AE%A4%E0%AF%88%20%E0%AE%86%E0%AE%A4%E0%AE%B0%E0%AE%BF%E0%AE%95%E0%AF%8D%E0%AE%95%E0%AE%B5%E0%AF%81%E0%AE%AE%E0%AF%8D-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -151,7 +151,7 @@
 
 ### 2. மூன்று படிகளில் தொடங்குதல்
 
-1. **பயன்பாட்டைத் தொடங்குங்கள்** — தொடங்கியதும் கணினித் தட்டில் இருக்கும். தட்டுப் பட்டியலில் வலது கிளிக் செய்து எப்போதும் `打开界面` (டெஸ்க்டாப் சாளரத்தைத் திற) / `用浏览器打开` (உலாவியில் திற) / `退出服务` (சேவையை நிறுத்து) ஆகியவற்றைத் தேர்ந்தெடுக்கலாம். WebUI இயல்புநிலை முகவரி `http://localhost:7861`.
+1. **பயன்பாட்டைத் தொடங்குங்கள்** — தொடங்கியதும் கணினித் தட்டில் இருக்கும். தட்டுப் பட்டியில் வலது கிளிக் செய்து `இடைமுகத்தைத் திற` / `உலாவியில் திற` / `சேவையை நிறுத்து` ஆகியவற்றைத் தேர்ந்தெடுக்கலாம். WebUI இயல்புநிலை முகவரி `http://localhost:7861`.
 2. **AI மாதிரியை உள்ளமையுங்கள்** — «மாதிரி உள்ளமைவு» பகுதியில் சேவை வழங்குநரையோ தனிப்பயன் OpenAI-இணக்க இடைமுகத்தையோ (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go போன்றவை) சேர்க்கவும். சூழல் சாளரமும் அதிகபட்ச வெளியீட்டு நீளமும் சரிபார்க்கவும். «இணைப்பைச் சோதி» என்பதைக் கிளிக் செய்து சேமித்து இயக்கவும்.
 3. **விளையாட்டை இறக்குமதி செய்து மொழிபெயர்க்கத் தொடங்குங்கள்** — «திட்ட மேலாண்மை» பகுதியில் விளையாட்டுக் கோப்புறையைத் தேர்ந்தெடுங்கள், `.zip` காப்பகத்தை இழுத்து விடுங்கள் அல்லது மூல விளையாட்டின் காப்புப்பிரதியைப் பயன்படுத்துங்கள். இலக்கு மொழியைத் தேர்ந்தெடுங்கள். திட்டத்தை உருவாக்கும்போது பொருந்தும் Ren'Py SDK தேவைக்கேற்ப பதிவிறக்கப்படும். «பாதை உள்ளமைவு» வழியாக முன்கூட்டியே கைமுறையாகவும் பதிவிறக்கலாம்.
 

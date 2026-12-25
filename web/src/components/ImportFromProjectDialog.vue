@@ -26,7 +26,9 @@ const message = useMessage()
 const session = useSessionStore()
 
 const TYPE_LABELS: Record<ImportType, string> = {
-  dialogue: '对话', ui: 'UI 字符串', names: '人名',
+  get dialogue() { return tr('对话') },
+  get ui() { return tr('UI 字符串') },
+  get names() { return tr('人名') },
 }
 
 interface PreviewRow {

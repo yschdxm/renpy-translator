@@ -1,3 +1,4 @@
+import { additionalLocale } from './additionalLocale'
 import { computed } from 'vue'
 import { uiLocale, rtl } from './index'
 import {
@@ -75,7 +76,7 @@ const components = {
   'zh-Hans': [zhCN, dateZhCN],
   'zh-Hant': [zhTW, dateZhTW],
 } as const
-const pair = computed(() => components[uiLocale.value as keyof typeof components] ?? components.en)
+const pair = computed(() => components[uiLocale.value as keyof typeof components] ?? additionalLocale(uiLocale.value))
 export const componentLocale = computed(() => pair.value[0])
 export const dateLocale = computed(() => pair.value[1])
 export const isRTL = computed(() => rtl.value ? [

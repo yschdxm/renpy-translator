@@ -1,243 +1,524 @@
 # Översättningsverktyg för Ren'Py · Användarhandbok
 
-[README](README.md) · [Ladda ned](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
+[README](README.md) · [Ladda ned](https://github.com/yschdxm/renpy-translator/releases) · [Kinesisk källa / Språk](../使用说明.md)
 
-Använd översättningsverktyget för Ren'Py för att importera en spelmapp eller ZIP-fil till ett lokalt projekt, granska översättningarna och exportera en kopia av spelet för testning.
+Med översättningsverktyget för Ren'Py importerar du en spelkatalog eller en ZIP-fil till ett lokalt projekt, granskar översättningarna och exporterar en kopia av spelet som går att testa.
 
-> Importera bara spel som du litar på och har tillstånd att bearbeta. Anrop till modellen kan innehålla källtext, översättningar och kontext och kan medföra kostnader. Börja med att provöversätta en liten mängd text.
+> Importera bara spel som du litar på och har tillstånd att bearbeta. Förfrågningar till modellen kan innehålla källtext, översättningar och sammanhang och kan medföra kostnader. Provöversätt en liten mängd text först.
 
-Modellinställningar → Projekthantering → Namn och rollfigurer → Gränssnittstexter → Dialoger → Teckensnittsinställningar → Exportera spel
+**Första gången**　Välj programspråk under ”Preferenser” och testa anslutningen under ”Modellkonfiguration”. Frågetecknet bredvid en sidtitel öppnar motsvarande kapitel. Skärmbilderna visar bara var kontrollerna finns. Knapptexterna i den aktuella versionen av gränssnittet gäller.
 
-## 1. Modellinställningar
+Modellkonfiguration → Nytt projekt → Namn och rollfigurer → Gränssnittstexter → Dialoger → Teckensnittsinställningar → Exportera spel
 
-![Modellinställningar](../screenshots/07-settings.png)
+**Andra språk · Languages**
 
-Välj en leverantör eller ange en egen kompatibel slutpunkt. Fyll i nyckeln och modellens ID och kontrollera kontextfönstret och den maximala utdatalängden. Testa anslutningen, spara konfigurationen och aktivera den.
+[English](../en/guide.md) · [繁體中文](../zh-Hant/guide.md) · [日本語](../ja/guide.md) · [한국어](../ko/guide.md) · [Español](../es/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Italiano](../it/guide.md) · [Português](../pt/guide.md) · [Nederlands](../nl/guide.md)
 
-Den aktiva konfigurationen gäller alla projekt. När modellistan hämtas görs bara en förfrågan till katalogen. Ange tjänstens faktiska gränser. Token för resonemang kan räknas in i gränsen för utdata. Fyll i maximal utdatalängd igen om fältet är tomt efter en uppgradering.
+[Svenska](guide.md) · [Dansk](../da/guide.md) · [Norsk](../no/guide.md) · [Suomi](../fi/guide.md) · [Polski](../pl/guide.md) · [Čeština](../cs/guide.md) · [Română](../ro/guide.md) · [Magyar](../hu/guide.md) · [Türkçe](../tr/guide.md) · [Ελληνικά](../el/guide.md)
 
-I de avancerade inställningarna kan du ändra temperaturen och resonemangsläget. Explicit cachning är avstängd som standard och fungerar bara med vissa kombinationer av slutpunkt och modell. Skrivning till eller lagring i cachen kan kosta pengar.
+[Русский](../ru/guide.md) · [Українська](../uk/guide.md) · [Български](../bg/guide.md) · [Српски](../sr/guide.md) · [العربية](../ar/guide.md) · [فارسی](../fa/guide.md) · [עברית](../he/guide.md) · [اردو](../ur/guide.md) · [हिन्दी](../hi/guide.md) · [বাংলা](../bn/guide.md)
 
-`1 K = 1,024 Tokens` · `1 M = 1,048,576 Tokens`
+[मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](../vi/guide.md) · [Bahasa Indonesia](../id/guide.md) · [Bahasa Melayu](../ms/guide.md) · [Filipino](../fil/guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
+
+## 1. Modellkonfiguration
+
+![Modellkonfiguration](../screenshots/07-settings.png)
+
+Välj leverantör eller en egen kompatibel slutpunkt, fyll i nyckel och modell-ID och kontrollera kontextfönstret och den maximala utdatalängden. Testa anslutningen, spara konfigurationen och aktivera den.
+
+Klicka på ”Hämta modellista” för att läsa in de modeller som är tillgängliga för det aktuella kontot och lägga till dem i listrutan. Åtgärden läser bara modellkatalogen och skickar inget innehåll som ska översättas. För plattformar med många modeller, till exempel SiliconFlow och OpenRouter, kan du hämta listan online och välja modell. Väljer du ”Eget OpenAI-kompatibelt gränssnitt” kan du fylla i Base URL och modell-ID manuellt och behålla kompatibiliteten för särskilda gatewayer.
+
+- **Kontextfönster** Den totala fönsterkapacitet som modelltjänsten faktiskt erbjuder (1 K = 1 024 Tokens, 1 M = 1 048 576 Tokens). För lokala modeller anger du den kontextlängd som faktiskt laddats.
+- **Maximal utdatalängd** Maximalt antal utdata-Token per förfrågan (inklusive den tankeförbrukning som leverantören räknar mot kvoten). Värdet styr genereringens övre gräns och den dynamiska batchstorleken.
+- Tankeinnehåll räknas mot den maximala utdatalängden, och inställningen gäller alla översättnings- och granskningsfunktioner.
+
+I de avancerade inställningarna kan du ändra temperatur och tänkeläge. Explicit cachelagring är avstängd som standard och fungerar bara för vissa kombinationer av tjänsteadress och modell. Skrivning till eller lagring i cachen kan kosta pengar.
+
+Kontrollera kapacitet och enhetspris igen när du byter leverantör eller modell. För äldre modeller omvandlas kontextfönstret från K till Token. I äldre versioner betydde 1000 att ingen övre gräns för utdata var angiven, och efter uppgraderingen lämnas fältet tomt och måste fyllas i utifrån den faktiska kapaciteten. I en ny konfiguration kan du uttryckligen ange 1000.
+
+Den aktiva konfigurationen gäller alla projekt. SDK och datamapp beskrivs i kapitel 2, MCP-anslutning i kapitel 16 och användningsstatistik i kapitel 19.
 
 ## 2. Sökvägsinställningar
 
 ![Sökvägsinställningar](../screenshots/11-paths.png)
 
-Programmet söker efter rätt SDK för motorversionen och försöker ladda ned det om det saknas. Kontrollera uppgiftsloggen om en ersättningsversion används. Vänta tills uppgifterna är klara och välj en tom mapp innan du flyttar data. Stäng inte programmet under flytten.
+### Ren'Py SDK
 
-`tools/` · `projects/` · `config/` · `data/` · `fonts/` · `backups/` · `exports/`
+När ett projekt skapas, uppdateras eller exporteras matchas SDK exakt mot spelets motorversion, och en exakt version som saknas laddas ned automatiskt. Om den exakta versionen inte går att få används den senaste versionen inom samma huvudversion, och det noteras i uppgiftsloggen. SDK installeras alltid under `tools/` i datamappen.
 
-Exportera ett projektpaket, stäng av bakgrundstjänsten och kopiera sedan hela datamappen innan du uppgraderar programmet. Spara en separat säkerhetskopia av spelfilerna. Vid återgång öppnar du kopian från före uppgraderingen i den gamla versionen och sparar översättningarna från den nya versionen separat.
+### Datamapp
 
-> Spara en fullständig säkerhetskopia utanför båda mapparna och lämna plats för en komplett kopia. Appen kopierar och kontrollerar filerna före bytet och tar sedan bara bort identiska original. En uppdatering kräver ingen flytt.
+Här sparas projekt, inställningar, loggar, exportfiler med mera. Vänta tills alla uppgifter är klara innan du migrerar, spara en fullständig kopia på annan plats och välj en tom katalog. Stäng inte tjänsten under migreringen. Att byta plats för externa säkerhetskopior av originalspelet flyttar inte de gamla säkerhetskopiorna.
+
+Exportera ett projektpaket, stäng av bakgrundstjänsten och kopiera hela datamappen innan du uppgraderar programmet. Spara externa säkerhetskopior av spelet separat. Vid återgång öppnar du kopian från före uppgraderingen i det gamla programmet och behåller översättningarna från den nya versionen vid sidan av.
+
+> Spara en fullständig säkerhetskopia utanför både den gamla och den nya katalogen innan du migrerar, och lämna extra utrymme för hela datamängden. Programmet kopierar och kontrollerar filerna först och rensar först därefter bort identiska gamla kopior. Att uppgradera programmet kräver ingen manuell migrering.
 
 ## 3. Projekthantering
 
 ![Projekthantering](../screenshots/01-projects.png)
 
-Välj ett av de 41 målspråken när du skapar ett projekt. Målspråket följer normalt gränssnittets språk. Du kan även ange det i inställningarna. Skapa ett nytt projekt från originalspelet om du vill översätta till ett annat språk.
+Projektpaketet sparar översättningsarbetet, säkerhetskopian av originalspelet används för reparation eller för att skapa ett nytt projekt, och det exporterade spelet används för provkörning. De tre kan inte ersätta varandra.
 
-Välj originalspelets mapp med undermappen game. Du kan också ladda upp en ZIP-fil eller skapa ett projekt från en säkerhetskopia. Om källkoden saknas kan unrpyc behövas. Om en översättning till målspråket hittas kan du behålla den, ta bort den enbart från arbetskopian eller avbryta.
+### Nytt projekt
 
-![Projekthantering](../screenshots/08-new-project.png)
+![Nytt projekt](../screenshots/08-new-project.png)
 
-`.rpa` → `.rpyc` / `.rpy` → Ren'Py SDK → `game/tl/` → SQLite
+När du skapar ett projekt väljer du ett av 41 mål. Standardmålet följer gränssnittsspråket, men du kan ange ett annat i preferenserna. Vill du översätta till ett annat språk skapar du ett nytt projekt från originalspelet.
 
-Projektpaketet sparar översättningsarbetet. Säkerhetskopian av originalspelet används för reparationer eller för att skapa ett nytt projekt. Det exporterade spelet används för testning. De tre kan inte ersätta varandra.
+Välj originalspelets rotkatalog (som innehåller underkatalogen `game/`), en ZIP-fil eller en säkerhetskopia av originalspelet. Befintliga projektpaket kan importeras i projektbiblioteket. Vid skapandet packar programmet upp `.rpa` vid behov, anropar unrpyc för `.rpyc` som saknar källkod och skapar sedan översättningsmallar med Ren'Py SDK och importerar dem till SQLite. Windows-utgåvan innehåller dekompileringskomponenterna.
+
+Om programmet upptäcker att spelet redan har en översättning till målspråket kan du välja mellan följande åtgärder.
+
+- **Behåll översättningen och fortsätt översätta** behåller befintliga översättningar och fortsätter med tomma poster. Om katalogen innehåller flera olika översättningar bör du först kontrollera skriptlagret och katalogen.
+- **Ta bort översättningen** tar bara bort målkatalogen från arbetskopian och skapar mallarna på nytt.
+- **Avbryt**: avbryt skapandet
+
+Att rätta det igenkända källspråket ändrar inte översättningsmålet. Versionsuppdateringar, reparationer och importerade projektpaket behåller projektets ursprungliga mål. Import mellan projekt fungerar bara mellan projekt med samma mål, och förenklad och traditionell kinesiska kan inte importeras direkt till varandra. Om ett äldre projekt har ett översättningslager som inte känns igen, säkerhetskopiera först och kontrollera sedan språket i de befintliga översättningarna i panelen för projektspråk. En bekräftelse konverterar inte befintliga översättningar.
 
 ### Säkerhetskopior av spel
 
-När du tar bort ett projekt behålls säkerhetskopian av originalspelet. För äldre projekt kan du lägga till en säkerhetskopia av samma version. Om du byter den externa säkerhetskopieringsmappen ligger befintliga säkerhetskopior kvar där de sparades. Kontrollera kopplade projekt innan du rensar.
+”Säkerhetskopior av spel” sparar de ursprungliga spelfilerna före bearbetning. ”Exportera projektpaket” sparar översättningsprojektet, och säkerhetskopian av originalspelet följer inte med i projektpaketet.
+Säkerhetskopiering kan slås på och av separat för nyskapande och uppdatering. Säkerhetskopian är en okomprimerad ZIP som tar ungefär lika mycket plats som spelet, och uppladdning av en ZIP kräver dessutom tillfälligt utrymme för uppackning.
+Standardplatsen är `backups/originals` i datamappen, men du kan välja en extern katalog. Att byta plats flyttar inte befintliga externa säkerhetskopior.
+Varje unikt arkiv sparas bara en gång. Om ett projekt inte har skapats eller uppdaterats klart hittar du de färdiga säkerhetskopiorna under ”Inte kopplade”.
 
-`backups/originals/` · SHA-256
+- För äldre projekt klickar du på ”Lägg till säkerhetskopia för projektet”, väljer projektet och anger originalspelets katalog eller ZIP för samma version.
+- ”Reparera projekt” väljer i första hand den kopplade säkerhetskopian och kontrollerar dess SHA-256 innan den används. Du kan också välja ”Skapa projekt från säkerhetskopia”.
+- När ett projekt tas bort behålls säkerhetskopian av originalspelet. Som standard behålls de två senaste historiska versionerna, och äldre versioner märks som ”Säkerhetskopior som kan rensas”. Kontrollera alla kopplade projekt innan du städar, markera säkerhetskopior och bekräfta borttagningen. Att ta bort en säkerhetskopian av originalspelet tar inte bort översättningarna.
+- Om kontrollen av säkerhetskopian misslyckas kan du ange originalspelet igen. Om källan innehåller symboliska länkar eller katalogkopplingar, behåll din egen kopia och stäng av säkerhetskopieringen för den här körningen.
+
+### Projekthantering
+
+| Knapp | Beskrivning |
+|---|---|
+| Öppna | Ange som aktuellt projekt (toppfältet växlar också) |
+| Byt namn | Ändra projektnamnet, ändrar inte målspråket |
+| Uppdatera version | Uppgradera projektet på plats när en ny version av spelet kommit (se kapitel 12) |
+| Reparera projekt | Uppdatera ett äldre projekt från originalspelet efter en programuppgradering och behåll befintlig översättningsdata |
+| Exportera | Exportera projektpaket (för säkerhetskopiering eller migrering, använd ”Importera projekt” på en annan dator) |
+| Ta bort | Ta bort projektdata (påverkar inte originalspelet) |
 
 ## 4. Namn och rollfigurer
 
 ![Namn och rollfigurer](../screenshots/02-names.png)
 
-Bestäm först hur huvudpersonernas namn ska översättas. Massåtgärder fyller bara i uppgifter som saknas. Alternativet att behålla originalnamnet påverkar redan kopplade texter. När du rensar översatta namn tas de manuellt angivna namnen bort för de valda rollfigurerna. När du rensar analysen tas bara profilerna bort.
+Namn- och karaktärsanalys kan fyllas på stegvis, och du behöver inte göra klart alla innan du översätter. Sätt översatta namn för huvudkaraktärerna först för att minska inkonsekventa namn.
 
-### Granska namnkopplingar
+- **Bearbeta karaktärer i batchar**　Markera de karaktärer som ska bearbetas, klicka på ”Översätt markerade (antal)” högst upp och välj översätt och analysera, endast översätta namn eller endast analysera. Kryssrutan i tabellhuvudet växlar bara den här sidan, och i menyn bredvid kan du välja ”Markera alla filtrerade resultat”. Karaktärer utan visningsnamn kan inte markeras. Markeringar behålls mellan sidor, men rensas om du ändrar sökningen eller filtren. Klicka på ”Avmarkera” eller tryck på Esc för att återgå till den fullständiga menyn. Batchåtgärder fyller bara i det som saknas, så befintliga översatta namn, inställningen ”Behåll originalnamn” och befintliga profiler behålls.
 
-Jämför originaltexten med översättningen och bekräfta kopplingen, koppla manuellt eller ignorera posten. Redan behandlade poster kan återställas. Markering via tabellhuvudet omfattar alla sidor med filtrerade resultat. Kontrollera antalet innan du skickar in ändringarna.
+- **Rensa översättning**　Rensar de översatta namnen för valda karaktärer, inklusive manuellt angivna namn. Strömbrytaren ”Behåll originalnamn”, analysen och befintliga dialogöversättningar ändras inte.
+- **Rensa analys**　Rensar analysprofilerna för valda karaktärer. Översatta namn och befintliga dialogöversättningar ändras inte.
 
-Kontrollera först vad som ska granskas och hur befintliga resultat ska hanteras. Vid granskning av personnamn kan du välja att bara ta fram förslag eller att automatiskt tillämpa resultat som uppfyller villkoren. När du ångrar en omgång bevaras senare ändringar.
+Markera alla medlemmar i en grupp med samma namn innan du rensar översättningen.
 
-> Importera bara spel som du litar på och har tillstånd att bearbeta. Anrop till modellen kan innehålla källtext, översättningar och kontext och kan medföra kostnader. Börja med att provöversätta en liten mängd text.
+### Behåll originalnamn
+
+Befintliga översatta namn behålls. Kopplade dialoger och strängar följer strömbrytaren. I äldre projekt bekräftar du kopplingarna i ”Granskning av namnkopplingar”.
+
+Nyöversatta dialoger och UI-strängar kopplas till namn som programmet kan identifiera entydigt. När du ändrar ett översatt namn eller slår om strömbrytaren uppdateras den kopplade texten. Om du manuellt ändrar ett namn till ett smeknamn på ett ställe kan den skrivningen behållas där. Ett spel som redan exporterats måste exporteras igen för att ändringen ska synas.
+
+Översatt namn är lika med originalnamnet → Konvertera äldre inställningar för ”Behåll originalnamn”
+
+Markera efter filtreringen bara de karaktärer som ska konverteras och undanta manuellt angivna värden som ska behållas. När du bekräftar rensas dessa värden, strömbrytaren ”Behåll originalnamn” slås på och befintliga översättningar i hela projektet kopplas.
+
+### Granskning av namnkopplingar
+
+Från översikten kan du gå direkt till poster som behöver bedömas. Om flera karaktärer hämtar namn från samma variabel kan du under ”Karaktärer och tilltal” ange vems översatta namn som ska användas i texten, medan karaktärerna förblir separata.
+
+1. I **Kan kopplas direkt** väljer du en mening till vänster, och till höger jämför du källtext, aktuell översättning och kopplingens effekt. När du har bekräftat en mening flyttas du till nästa.
+2. I **Behöver bedömas** ser du orsak och sammanhang. Om namnet verkligen syftar på en karaktär klickar du på **Koppla manuellt**, väljer karaktär och skriver in namnet precis som det förekommer i meningen. Du behöver bara välja vilken förekomst det gäller om samma fragment förekommer flera gånger. När du sparar ersätts alla kopplingar i den här meningen. För vanliga ord eller smeknamn som du inte vill koppla kan du klicka på **Ignorera den här meningen**.
+3. **Föreslås ignoreras** samlar poster som AI med hög tilltro har bedömt som vanliga ord, pronomen eller utelämningar. Markera dem och klicka på **Ignorera markerade**. **Konflikter finns** samlar misstänkta felöversättningar och ogiltiga kopplingar, och dem måste du granska innan du bestämmer dig.
+4. **Andra ledtrådar** innehåller text som inte matchar någon känd karaktär. Under **Bearbetade** kan du kontrollera kopplade och ignorerade meningar, och ”Koppla loss och ignorera” återställer den sparade översättningen.
+
+Under ”Bearbetade” kan du markera poster över flera sidor och klicka på ”Ångra markerade”. Då kopplas de loss och den sparade översättningen återställs, utan att namnen i karaktärstabellen ändras.
+
+Under **Bearbetade** filtrerar du på **Ignorerade**, markerar meningar och klickar på **Ångra ignorering**. Om den ursprungliga kopplingen fortfarande gäller och texten är oförändrad återställs den. Om en äldre version inte sparade kopplingarna, om karaktären inte längre gäller eller om texten har ändrats behålls den aktuella texten och namnen matchas om.
+
+Kryssrutan i tabellhuvudet i granskningslistorna täcker alla sidor som matchar filtren i den aktuella kategorin. Kontrollera antalet som skickas, hur befintliga resultat ska hanteras och Token-budgeten under avancerade alternativ innan du startar en AI-granskning. Namngranskningen kan skapa bara förslag eller tillämpa resultat som uppfyller villkoren automatiskt. När du ångrar en batch behålls ändringar som gjorts efter den.
+
+- Endast förslag
+- Balanserad (rekommenderas) · Resultat med hög tilltro tillämpas automatiskt, övriga blir kvar som förslag eller väntar på manuell bekräftelse.
+- Tillämpa automatiskt · Tillämpar automatiskt så mycket som möjligt inom säkerhetsgränserna, och varje batch kan fortfarande ångras.
+
+Efter ett fel eller ett avbrott kontrollerar du först den ursprungliga uppgiften i uppgiftscentret. Om den går att köra igen bearbetas bara poster som inte slutförts inom det ursprungliga omfånget. Om omfånget inte kan bekräftas går du tillbaka till sidan och väljer på nytt. Förfrågningar som redan har skickats kan fortfarande debiteras.
 
 ## 5. Gränssnittstexter
 
 ![Gränssnittstexter](../screenshots/03-strings.png)
 
-Sök i originaltexten eller översättningen. Markera den aktuella sidan via tabellhuvudet eller alla filtrerade resultat via menyn. När du översätter markerade poster fylls bara tomma fält i. Klicka på översättningen för att redigera den och spara med Ctrl/⌘+Enter. Kontrollera variabler och taggar i förhandsvisningen innan du ersätter text i flera poster.
+Starta översättning → Översätt alla oöversatta / Översätt aktuellt filter / Översätt den här sidan
 
-### Inbäddad text
+- I tabellen kan du **klicka på en översättning för att öppna flerradredigeraren**, där du samtidigt ser källtexten. Enter ger ny rad, och du sparar genom att klicka på Spara eller trycka på Ctrl/⌘+Enter. Om sparandet misslyckas behålls utkastet, och Avbryt förkastar ändringarna.
+- **Översätt och rensa markerade**　Markeringar i radens början behålls mellan sidor. Kryssrutan i tabellhuvudet växlar bara den här sidan, och ”Markera alla filtrerade resultat” bredvid den täcker alla sidor. Klicka på ”Översätt markerade” och bekräfta för att bara översätta de oöversatta posterna i ditt val, medan befintliga översättningar behålls. Om du vill översätta om, kontrollera först ditt val och klicka sedan på ”Rensa markerade översättningar” och bekräfta.
+- **Sök och ersätt översättningar**: Ersätter ordagranna, skiftlägeskänsliga träffar i översättningarna på alla sidor i det aktuella filtreringsresultatet. Förhandsgranska först antalet matchande poster, antalet förekomster och jämförelse före och efter för de 30 första posterna, och bekräfta sedan. Källtexten ändras inte. Om berörda översättningar ändras efter förhandsgranskningen måste du förhandsgranska igen. Ersättningar kan matcha variabler och märken i översättningarna, så kontrollera förhandsgranskningen noga.
+- ”Översätt med AI” på en rad översätter om just den posten, och ”Sammanhang” visar var den finns i källkoden.
 
-Den lokala genomsökningen anropar ingen modell. Kontrollera källkoden så att nycklar i spellogiken inte behandlas som text som visas i spelet. Vid AI-granskning skickas den berörda koden. När extraheringen tillämpas behandlas alla väntande poster oavsett aktuellt filter.
+### Granskning av inbäddad text
 
-Efter ett fel eller avbrott kontrollerar du först den ursprungliga uppgiften i uppgiftscentret. Vid ett nytt försök bearbetas bara oavslutade poster i det ursprungliga urvalet. Om urvalet inte går att bekräfta går du tillbaka till den ursprungliga sidan och väljer på nytt. Redan skickade anrop kan fortfarande debiteras.
+När du har skapat ett projekt eller uppdaterat det till en ny version skannar programmet inbäddad text i bakgrunden med lokala regler, utan att anropa någon modell. Se förloppet på översikten eller öppna **Granskning av inbäddad text** från sidan med gränssnittstexter. För äldre projekt och projekt där källkoden har ändrats manuellt kan du klicka på **Skanna om**.
+
+1. Välj en text till vänster, så visas beslutsunderlag, källkodssammanhang och hur det tillämpas till höger. Du kan filtrera på text, fil och typ.
+2. **Föreslås för extraktion** kan läggas till över flera sidor utifrån filtreringsresultatet. **Behöver bedömas** stöder manuell hantering eller att AI gör en första granskning vid behov. Text som bara används för resurser eller spellogik och är markerad för att hoppas över hamnar under **Föreslås hoppas över**. Under **Risker finns** kan texten användas både för visning och i spellogik, så kontrollera källkoden. Du kan markera poster över flera sidor och hoppa över dem eller lägga dem i väntelistan, och när du lägger till riskposter visas en extra varning.
+3. **Lägg till bland väntande** och **Hoppa över** sparas automatiskt. Under **Väntar på tillämpning** kontrollerar du listan eller tar bort kandidater. Klicka på **Tillämpa extraktion** för att bearbeta alla väntande poster oavsett filter. Nya poster dyker upp på sidan Strängar när uppgiften är klar.
+4. Under **Bearbetade** kan du filtrera på Extraherad eller Överhoppad, markera poster och klicka på **Ångra markerade**, med stöd för blandade val och åtgärder över flera sidor. När du ångrar extraktion byggs översättningstabellen om och befintliga strängar och översättningar behålls. Samma text på andra ställen kan fortfarande gälla.
+
+Matchning mot översättningstabellen lämnar skripten orörda. Översättningsmärken i källkoden och dynamiska textmallar skrivs bara om i exportkopian. AI-granskning skickar kandidater och relaterad källkod efter att du har bekräftat omfånget.
 
 ## 6. Dialoger
 
 ![Dialoger](../screenshots/04-dialogue.png)
 
-Filtrera efter rollfigur. I menyn med fler alternativ kan du skriva eller generera en stilguide. Det fördjupade läget använder allt referensmaterial. Det enklare läget behåller termer, namn och översättningsförslag. Det rena batchläget bifogar inget referensmaterial.
+Under ”Starta översättning” väljer du den här sidan, filtreringsresultatet, alla oöversatta poster eller en angiven karaktär. Efter markering fyller ”Översätt markerade” bara på oöversatta poster i ditt val. Klicka på en översättning för att redigera den manuellt och spara med Ctrl/⌘+Enter.
 
-### Finjustera och stoppa
+Namn- och karaktärsanalys kan fyllas på stegvis, och du behöver inte göra klart alla innan du översätter. Sätt översatta namn för huvudkaraktärerna först för att minska inkonsekventa namn.
 
-Antalet referensposter kan ställas in på 0–200. Batchbearbetning använder bara sammanhanget före första posten i varje batch. Batchstorleken anpassas automatiskt. Om du väljer att stoppa efter den aktuella batchen väntar programmet på svar på redan skickade förfrågningar och sparar giltiga översättningar.
+### Översättningsläge
 
-Efter ett fel eller avbrott kontrollerar du först den ursprungliga uppgiften i uppgiftscentret. Vid ett nytt försök bearbetas bara oavslutade poster i det ursprungliga urvalet. Om urvalet inte går att bekräfta går du tillbaka till den ursprungliga sidan och väljer på nytt. Redan skickade anrop kan fortfarande debiteras.
+- Djup · Full effekt: karaktärsdrag + termextraktion + stilguide + sammanhang (kvalitet först)
+- Lätt · Ordlista + namntabell + endast översättningsförslag
+- Endast batch · Bearbetar endast den aktuella batchen utan att lägga till extra referensmaterial.
+
+### Stilguide
+
+Öppna stilguiden under ”Mer”, skriv kraven själv eller låt AI skapa dem utifrån ett urval repliker. När du har sparat den måste du slå på strömbrytaren för stilguide under ”Finjustering” för att den ska skickas med förfrågningarna.
+
+### Finjustering
+
+- **Antal referensrepliker** kan ställas in från 0 till 200. Vid 0 bifogas inga referensrepliker. Enskild översättning tar högst det angivna antalet rader före och efter, och batchar tar bara med texten före den första posten. Färre rader används om utrymmet är begränsat.
+- **Rader per batch** anpassas automatiskt efter kontextfönster, utdatagräns och textens faktiska längd.
+
+- **Sammanhang**: se skriptetiketten och omgivande text för meningen, så att du lättare kan bedöma tonen
+
+Väljer du ”Stoppa efter aktuell omgång” väntar programmet på att skickade förfrågningar ska komma tillbaka och sparar resultaten, utan att starta nya batchar eller försök. ”Avbryt omedelbart” kopplar från förfrågningarna, och leverantören kan fortfarande debitera dem.
+
+Efter ett fel eller ett avbrott kontrollerar du först den ursprungliga uppgiften i uppgiftscentret. Om den går att köra igen bearbetas bara poster som inte slutförts inom det ursprungliga omfånget. Om omfånget inte kan bekräftas går du tillbaka till sidan och väljer på nytt. Förfrågningar som redan har skickats kan fortfarande debiteras.
 
 ## 7. Ordlista
 
 ![Ordlista](../screenshots/05-glossary.png)
 
-Lägg till originaltext, översättning och typ. Filtrera efter källa och klicka på översättningen för att redigera den. Om du har markerat poster på flera sidor rensar funktionen Rensa bara översättningarna. Med Ta bort raderas de markerade termerna permanent.
+När ordlistan är aktiverad kan berörda termer användas som referens i kommande översättningar. Att ändra en term skriver inte om befintliga översättningar.
 
-När ordlistan är aktiverad kan relevanta termer användas som stöd vid kommande översättningar. Ändringar i ordlistan skriver inte om befintliga översättningar.
+- **Lägg till term**: fyll i källtext (obligatorisk), översättning och typ (spelterm / UI-term)
+- **Sök**: sök ungefärligt efter källtext eller översättning. Kolumnrubrikerna ”Källtext”, ”Översättning”, ”Källa” och ”Skapad” är klickbara för sortering
+- **Klicka på en översättning för att redigera den**: hittar du en term som AI har översatt fel, klickar du på den och rättar direkt, och ändringen gäller alla efterföljande översättningar
+- **Ta bort**: kräver bekräftelse
+
+Markeringar i radens början behålls mellan sidor. Kryssrutan i tabellhuvudet växlar bara den här sidan, och ”Markera alla filtrerade resultat” bredvid den täcker alla sidor.
+
+- **Rensa markerade översättningar**　Rensar endast översättningarna för valda termer och behåller källtext, typ och källa.
+- **Ta bort markerade termer**　Tar bort valda termer och deras översättningar permanent. Åtgärden kan inte ångras.
 
 ## 8. Exportera och importera översättningar
 
-Du kan exportera till Excel, Word, TXT eller JSON. Vid återimport från JSON matchas posterna efter originaltexten. Ett Word-dokument för översättning läses tillbaka rad för rad. Behåll typ, omfattning, radantal och ordning. Vid import mellan projekt måste målspråket vara detsamma. Förhandsgranska konflikterna först.
+Verktygsfälten på sidorna Dialogöversättning, Strängöversättning, Namnöversättning och Ordlista har knapparna **Exportera** och **Importera**. Sidorna för dialoger, strängar och namn har dessutom **Importera från ett annat projekt** (se nedan).
 
-`exports/<project>/` · `.xlsx` · `.docx` · `.txt` · `.json`
+**Exportera**: markera vad som ska exporteras (valfri kombination av de fyra kategorierna, med sidans kategori förvald), format och vilka kolumner som ska ingå. Filen sparas i `exports/<projektnamn>/`, och i dialogrutan kan du ladda ned filen eller öppna mappen där den ligger:
 
-Projektpaketet sparar översättningsarbetet. Säkerhetskopian av originalspelet används för reparationer eller för att skapa ett nytt projekt. Det exporterade spelet används för testning. De tre kan inte ersätta varandra.
+- **Excel (.xlsx)**: ett kalkylblad per kategori, med feta rubriker och fryst första rad
+- **Word (.docx)**: ett avsnitt och en tabell per kategori
+- **Översätt ett Word-dokument (.docx)**: endast källtext, en post per rad och inget annat. Skicka filen till en översättare och importera den översatta filen (se Import nedan)
+- **Text (.txt)**: ren text indelad i avsnitt, kan öppnas direkt i Anteckningar i Windows
+- **JSON (.json)**: strukturerade data som kan bearbetas av andra program eller importeras tillbaka
+
+På sidorna för dialoger och strängar kan du dessutom välja ”Endast aktuellt filtreringsresultat” för att exportera utifrån aktuella filter, karaktär och sökord.
+
+**Importera**: välj en fil för att skriva tillbaka översättningarna direkt och se antal per kategori, inklusive poster som inte matchade:
+
+- **JSON** (formatet som det här verktyget exporterar): poster matchas mot källtexten oavsett ordning. Alla poster med samma källtext skrivs tillbaka, och termer som saknas i ordlistan läggs till automatiskt
+- **Word-dokument för översättning**: översättaren ersätter varje källrad med sin översättning, och vid import matchas raderna mot posterna i databasen i ordning. **Innehållstypen och omfånget måste vara exakt desamma vid import som vid export**. Om antalet rader inte stämmer rapporteras ett fel. Rader som är identiska med källtexten räknas som oöversatta och hoppas över. ⚠️ Fel typ eller omfattning gör att översättningarna hamnar fel, så kontrollera innan du importerar.
+
+**Importera från ett annat projekt** (sidorna för dialoger, strängar och namn): spel i samma serie och nyutgåvor har ofta långa stycken med samma text, och då kan du återanvända översättningar från ett annat projekt. Tre steg: välj källprojekt och innehållstyp → förhandsgranska grupperna → bekräfta importen:
+
+- **Kan importeras direkt**: poster som ännu inte är översatta i det aktuella projektet, markerade som standard
+- **Konflikt**: översättningarna skiljer sig åt. Jämför varje post (källtext / aktuell översättning / källprojektets översättning) och välj ”Använd källversionen” eller ”Behåll nuvarande”. Det finns batchknappar
+- **Misstänkt matchning**: källtexten liknar men har större ändringar än bara variabelnamn eller märken. En likhetsgrad visas, och posterna **måste bekräftas manuellt** och importeras inte som standard
+- Poster med identisk översättning hoppas över automatiskt. Importen görs i två steg: om projektets data har ändrats efter förhandsgranskningen måste du förhandsgranska igen innan du bekräftar
 
 ## 9. Diagram över berättelsens förgreningar
 
 ![Diagram över berättelsens förgreningar](../screenshots/09-story-graph.png)
 
-När diagrammet har skapats kan du fälla ut grenar, söka efter scener eller hoppa till ett slut. Om du bygger om diagrammet kan modellen anropas igen. Dynamiska hopp kan saknas. AI-sammanfattningarna är avsedda som stöd. Experimentell återgivning via spelmotorn kör spelkod. Aktivera den bara för spel du litar på.
+> ⚠️ **En experimentell funktion som inte är fullt verifierad och där riktigheten inte kan garanteras**: berättelsegrafen bygger på statisk skriptanalys och AI-skapade sammanfattningar. I komplexa spel kan dynamiska hopp (händelsepooler, procedurnavigering med mera) bara återskapas med statiska metoder, och **resultatet kan skilja sig från spelets faktiska handling** (missade grenar, felmatchade scener, felidentifierade slut med mera). Sidan är bara till för vägledning under översättningen och ska inte användas som faktagrund för berättelsen.
+
+Programmet analyserar spelskripten statiskt och ordnar berättelsen i en graf per scen: varje scen är ett kort (AI-sammanfattad titel, scenens miniatyrbild, medverkande karaktärer och färgkodad översättningsstatus: grönt = helt översatt / gult = delvis / grått = oöversatt), och linjerna mellan korten är hopp i berättelsen.
+
+- **Bygg berättelsegraf**: statisk analys, AI-sammanfattning per scen och miniatyrbilder. Första byggandet kan ta tid. **Bygg om** är en fullständig ombyggnad (AI analyserar allt på nytt), och **Inkrementell uppdatering** lägger bara till nytt innehåll utan att köra AI igen.
+- **Fäll ut stegvis**: klicka på `+` till höger på ett kort för att fälla ut efterföljande grenar. **Sök** bland titlar, sammanfattningar eller etiketter, och vid träff fälls den kortaste vägen ut automatiskt. Väljer du något i listrutan **Hoppa till slutet** centreras noden i grafen och sökvägen fälls ut.
+- **Filtrera efter fil** (endast filtrering). Strömbrytaren **Ouppklarade hopp** styr om linjer för dynamiska hopp som den statiska analysen inte kan avgöra ska visas.
+- **Byt miniatyrbild**: varje scen har flera kandidatrutor, och du kan välja en manuellt på kortet.
+
+**Motorrendering (experimentell)**: strömbrytaren högst upp på sidan delas med sidan för karaktärsrelationsgrafen, så en ändring på en sida gäller båda.
+
+> ⚠️ **Motorrendering kör spelets kod**, så aktivera det bara för spel du litar på. I spel med djupt anpassad initiering kan renderingen misslyckas eller ge ofullständig bild. Fel **rapporteras tydligt** (ingen tyst återgång). Stäng av strömbrytaren för att gå tillbaka till Pillow-komponering. Övriga funktioner påverkas inte.
 
 ## 10. Relationsdiagram för rollfigurer
 
 ![Relationsdiagram för rollfigurer](../screenshots/10-relations.png)
 
-Filtrera efter grupptillhörighet eller se vilka rollfigurer som förekommer tillsammans. AI kan dra felaktiga slutsatser om relationer. Du kan lägga till relationer manuellt, och de finns kvar när diagrammet genereras på nytt. Inställningen för återgivning via spelmotorn delas med berättelsediagrammet.
+> ⚠️ **En experimentell funktion som inte är fullt verifierad och där riktigheten inte kan garanteras**: relationerna dras av AI utifrån replikerna och **kan skilja sig från spelets faktiska personrelationer** (missade fall, felaktiga träffar, partiskhet med mera). Använd dem endast som vägledning.
+
+- **Skapa relationsgraf med AI**: AI läser replikerna och drar slutsatser om relationer mellan karaktärer, som färgsätts enligt kategorierna i teckenförklaringen. Du kan filtrera på etiketten **Faktion** och slå på eller av linjerna för **Uppträder tillsammans**.
+- **Skapa om med AI** ersätter föregående automatiska resultat, och **manuellt tillagda relationer behålls**.
+- **Lägg till relation** kompletterar manuellt. Klicka på en karaktärs porträtt för att öppna karaktärskortet (karaktärsbild, antal repliker och relationslista). Porträttminiatyren kan bytas manuellt bland kandidaterna.
+- Strömbrytaren **Motorrendering (experimentell)** delas med sidan för berättelsegrafen: när den är på renderas karaktärsbilderna i motorns sandlåda. Aktivera den bara för spel du litar på, och stäng av den om renderingen misslyckas.
 
 ## 11. Exportera spel
 
 ![Exportera spel](../screenshots/06-export.png)
 
-Lägg först till teckensnitt och gå igenom oöversatta poster och exportvarningar. Beroende på vad spelet stöder kan du välja standardspråk, en flytande ikon eller en inbyggd knapp. Om spelet redan har en språkmeny, testa exporten med den menyn.
+Rätta skadade variabler eller märken post för post, annars behåller de posterna källtexten vid export. Om en postöversättning strider mot en term eller ett personnamn har postens egen översättning företräde.
 
-Rätta skadade variabler eller taggar i varje berörd post. Annars behåller de posterna källtexten vid export. Om en översättning strider mot en term eller ett personnamn med samma namn har postens översättning företräde.
+Rätta post för post → Spara
 
-Vid export kontrolleras om det finns kompileringsfel. Automatisk korrigering kan anropa modellen, skriva om översättningar eller hoppa över problematisk inbäddad text. Om exporten fortfarande misslyckas, använd uppgiftsloggen för att hitta och kontrollera det berörda skriptet.
+### Metod för språkväxling
 
-`exports/<project>/<project>-translated.zip`
+- **Standardmålspråk** låter spelet starta med det valda språket första gången, utan att lägga till någon knapp.
+- **Svävande knapp**: visar en flyttbar knapp för original- och målspråk uppe till vänster på huvudmenyn och inställningsskärmen, utan att ändra spelets eget gränssnitt. Knappens plats sparas efter att du har dragit den.
+- **Inbäddad knapp**: lägger till knappen i spelets egen inställningsskärm. Alternativet är inte valbart om programmet inte hittar någon lämplig plats att lägga in den på.
+- Om spelet har en egen språkväxlare är standardmålspråket och den svävande knappen inte valbara. Kontrollera att den ursprungliga menyn kan växla till den nya översättningen.
 
-Kontrollera först personnamn, termer och stil. Översätt sedan gränssnittet och dialogerna i omgångar. Kontrollera typsnitt, variabler och taggar före export. Packa upp det exporterade spelet och testa menyer, sparfiler och förgreningar i själva spelet.
+För projekt från macOS kan du markera **Ta med macOS-appskalet** (markerat som standard): det exporterade paketet är då en `.app` som går att dubbelklicka på efter uppackning. Om du inte markerar det ingår bara spelprojektet, precis som i PC-versionen.
 
-## 12. Uppdatera spelversionen och reparera projektet
+### Starta export
 
-När en ny spelversion finns väljer du versionsuppdatering, anger den nya versionen av originalspelet och går igenom uppdateringsrapporten. Vanliga programuppgraderingar migrerar projektdatabasen automatiskt. Om ett äldre projekt får exportproblem reparerar du det med originalspelet i samma version eller en kopplad säkerhetskopia. Undvik redan översatta exportpaket.
+1. Fyll i dialog- och strängöversättningar
+2. Skriv ett `translate python`-block som åsidosätter karaktärsnamnen
+3. Lägg till teckensnittsmappningar för översättningen enligt ”Teckensnittsinställningar”
+4. Lägg till en växlingsingång enligt vald metod för språkväxling
 
-### Uppgradering och återgång till tidigare version
+Vid export kontrolleras kompileringsfel. Den automatiska reparationen kan anropa modellen, skriva om översättningar eller hoppa över problematisk inbäddad text. Om exporten fortfarande misslyckas använder du uppgiftsloggen för att kontrollera det berörda skriptet.
 
-Exportera ett projektpaket, stäng av bakgrundstjänsten och kopiera sedan hela datamappen innan du uppgraderar programmet. Spara en separat säkerhetskopia av spelfilerna. Vid återgång öppnar du kopian från före uppgraderingen i den gamla versionen och sparar översättningarna från den nya versionen separat.
+`.rpy`-filer som skapats vid dekompilering tas bort automatiskt, och det exporterade spelet kör sin egen skriptbytekod. Översättningsfilerna kompilerar motorn själv vid första start. Projekt som skapats med äldre versioner av programmet saknar den här säkerhetskopian, så exportpaketet innehåller bytekod som har kompilerats om av SDK. En notis visas på exportsidan och i uppgiftsloggen.
 
-> Du kan välja installationsspråk. Första gången förväljs visningsspråket i Windows eller engelska om språket saknas. Vid uppdatering förväljs det senaste valet och vid avinstallation används installationsspråket. I Windows sparas data som standard vid avinstallation. Vid interaktiv avinstallation kan du bekräfta att appdata i den angivna mappen ska tas bort, inklusive projekt och lokala säkerhetskopior. Vid tyst avinstallation sparas data alltid.
+Den färdiga zip-filen ligger i `exports/<projektnamn>/<projektnamn>-translated.zip` och kan köras efter uppackning. Klicka på ”Öppna exportmappen” på sidan för att komma dit direkt.
 
-**Windows · v0.1.0–v0.5.16**　Vid avinstallation i Windows tas hela installationsmappen bort. Spara data och säkerhetskopior utanför mappen.
+Titta först på exemplen för målspråket och varningarna om saknade tecken. Förhandsgranskningen täcker bara en del av tecknen. Efter exporten behöver du dessutom kontrollera radbrytning, höger-till-vänster-layout, sammanskrivna bokstäver, avhuggna menyer och växling tillbaka till originalspråket i spelet.
 
-Kontrollera målspråket och vilket lager som används för skrivning när du öppnar ett äldre projekt för första gången. Bekräftelse av språket konverterar inga översättningar. Förhandsgranska de berörda posterna innan du väljer om de ska migreras, arkiveras eller återställas.
+## 12. Uppdatera version och reparera projekt
+
+### Uppdatera version
+
+Välj den nya spelversionen (katalog eller zip). Befintliga översättningar, namn, termer och stilguide behålls. Översatt text ärvs automatiskt utifrån källtexten, och bara ny eller ändrad text behöver översättas. En automatisk säkerhetskopia görs före uppdateringen, så att du kan återställa.
+
+Projekthantering → Uppdateringsrapport
+
+### Uppgradering och återgång
+
+Exportera ett projektpaket, stäng av bakgrundstjänsten och kopiera hela datamappen innan du uppgraderar programmet. Spara externa säkerhetskopior av spelet separat. Vid återgång öppnar du kopian från före uppgraderingen i det gamla programmet och behåller översättningarna från den nya versionen vid sidan av.
+
+Du kan välja installationsspråk. Första gången följer det visningsspråket i Windows, och engelska används om språket inte matchas. Vid uppgradering används det senaste valet som standard, och vid avinstallation används installationsspråket. I Windows sparas data som standard vid avinstallation. Vid interaktiv avinstallation kan du bekräfta att appdata i den angivna mappen ska tas bort, inklusive projekt och lokala säkerhetskopior. Vid tyst avinstallation sparas data alltid.
+
+**Windows · v0.1.0–v0.5.16**　Avinstallationsprogrammet i Windows tar bort hela installationskatalogen. Spara data och säkerhetskopior utanför den katalogen.
+
+Efter en uppgradering kontrollerar du först den faktiska datamappen under ”Sökvägsinställningar” och därefter översättningar, antal karaktärer och modellkapacitet. Om karaktärer har försvunnit eller om översättningslagrets identitet bara skiljer sig i versaler och gemener, behåll både det gamla biblioteket och kopian efter uppgraderingen och pausa alla batchskrivningar.
+
+När du öppnar ett äldre projekt för första gången kontrollerar du målspråk och skrivlager. En bekräftelse av språket konverterar inga översättningar. Förhandsgranska de berörda posterna innan du väljer om de ska migreras, arkiveras eller återställas.
+
+### Reparera projekt
+
+Databasstrukturen migreras automatiskt när ett projekt öppnas, utan att originalspelet behövs. Vanliga programuppgraderingar kräver ingen reparation. Projekt som skapades före v0.5.12 eller saknar registrerad version kan använda en äldre resurslayout, och översikten föreslår då en provkörning. Om du inte hittar originalspelet kan du fortsätta översätta. Exportera ett projektpaket som säkerhetskopia innan du exporterar spelet för test. Översättningar kan inte återskapa den ursprungliga bytekoden eller resursarkivets layout om ett äldre projekt inte har sparat dem. Om det exporterade spelet inte fungerar som väntat använder du i första hand den kopplade säkerhetskopian, eller hittar originalspelet i samma version innan du reparerar.
+
+Du kan också när som helst klicka på ”Reparera projekt” för projektet på sidan Projekthantering, eller gå till ”Projektåtgärder” på översikten och klicka på ”Reparera projekt”. Välj **originalspelets katalog eller zip**, och spelets version kan vara densamma. Använd inte ett spel som har exporterats med det här verktyget. Befintliga översättningar, namn, termer och stilguide behålls, så du behöver inte skapa ett nytt projekt eller översätta allt igen. Reparationer och versionsuppdateringar använder samma mekanismer för säkerhetskopiering, ärvande och återställning vid fel.
 
 ## 13. Promptinställningar
 
-Projektmallar har företräde framför globala mallar. Gränssnittsspråket avgör vilken uppsättning mallar som används. Äldre anpassningar för förenklad kinesiska finns kvar under det språket. Om målvariabler saknas, kontrollera mallen innan du bekräftar fortsatt användning eller byter till den inbyggda mallen. Förhandsvisningen offline använder syntetiska exempel.
+Gränssnittsspråket avgör vilken uppsättning prompter som används. I arbetsytan kan du förhandsgranska mallar på andra språk, kopiera dem till utkast, importera och exportera enskilda mallar samt visa historik per språk. Kontrollera redigeringsspråk och projektomfång innan du sparar. Målspråksreglerna är gemensamma för alla gränssnittsspråk. Att byta språk översätter eller tar aldrig bort dina egna mallar.
 
-`[[target_language]]` · `[[target_language_rules]]`
+`[[target_language]]` fylls i med projektets målspråk och `[[target_language_rules]]` med de språkspecifika reglerna. Under kategorin ”Språkregler” kan du söka, redigera, jämföra eller återställa regler för ett språk. Att byta förhandsgranskningsspråk offline påverkar bara exemplet och ändrar inte projektet.
 
-`[[text]]` · `[[?x]]` · `submit_translations`
+Första gången du använder en äldre egen mall som saknar variabler för målspråk pausar programmet och listar vad som saknas. Du kan redigera mallen, bara för det här projektet använda en kopia av den inbyggda mallen, bekräfta att du vill fortsätta som den är, eller avbryta. Om du fortsätter behålls den gamla texten oförändrad och de saknade variablerna läggs inte till automatiskt. Spara ditt val och starta sedan åtgärden igen. Om mallen eller dess källa ändras kan du behöva bekräfta igen.
+
+Schemalagda uppgifter läser reglerna från det projekt uppgiften tillhör. Om en mall behöver bekräftas skickas ingen modellförfrågan den gången. Se föregående status i uppgiftscentret, öppna projektet och starta samma åtgärd manuellt för att kontrollera mallen.
+
+- **Uppgiftsmallar** kan redigeras direkt. Börja med fasta instruktioner och utdataformat, och lägg referensmaterial och källtext sist.
+- **Protokollmallar** kräver att du först klickar på ”Lås upp avancerad redigering”. Om obligatoriska variabler eller fasta märken saknas, åtgärda dem enligt anvisningarna innan du sparar.
+- **Skrivskyddade regler** omfattar verktyget för batchöversättning, verktygen för noggrann granskning, skyddet för namnmärkning och anslutningstestet. De kan inte skrivas över vid import och påverkas inte av återställning till standard.
+
+Klicka på ”Förhandsgranska förfrågan” för att se meddelanden och verktyg från syntetiska exempel. Förhandsgranskningen görs lokalt utan speltext och utan att skicka förfrågningar till modellen. Indatamängd och det sammanhängande gemensamma prefixet uppskattas utifrån två exempel. Faktiska cacheträffar och kostnader ser du i användningsstatistiken och i leverantörens faktura. Mellanliggande modellsvar utelämnas i följdfrågor.
+
+Innan du sparar kan du jämföra utkastet med den inbyggda, globala eller projektspecifika texten. Exporterad JSON innehåller det aktuella utkastet, så var uppmärksam på eget innehåll. Import kontrollerar mallens ID och version. Import och återställning från historik ändrar bara innehållet i redigeringsfältet, och det träder i kraft när du klickar på ”Spara”. För varje mall sparas de 10 senaste ersatta eller rensade egna versionerna, separat för globalt och för det aktuella projektet, och historiken lagras på den här datorn. Om ett annat fönster har ändrat mallen eller projektet har bytts, exportera utkastet innan du uppdaterar.
+
+- **Globalt (alla projekt)**: gäller alla projekt
+- **Det här projektet**: gäller bara det aktuella projektet och går före det globala (poster utan projektåsidosättning använder fortfarande det globala)
+
+### Fasta märken
+
+Ändringar i protokollet kan påverka tolkning och cachelagring. Behåll obligatoriska variabler och fasta märken när du sparar.
+
+- `[[x]]` **direkt injicering**: värdet på x sätts in oförändrat. Om det är tomt lämnas det tomt och omgivande text skickas som vanligt.
+- `[[?x]]` markerar ett valfritt stycke. Om värdet är tomt försvinner hela stycket tillsammans med en tom rad.
+- `#` kommentarsrad: tas bort automatiskt innan innehållet skickas till AI
+
+Använd vanliga radbrytningar i mallen, märken påverkar inte layouten. Klicka på en platshållarknapp nedan för att infoga märket vid markören. Om du tar bort en platshållare slutar motsvarande innehåll att injiceras, så var uppmärksam på utkastets kontrollmeddelanden.
 
 ## 14. Programlogg
 
-Filtrera efter sökord, loggnivå och modul. I logginställningarna kan du exportera ett diagnostikpaket där känsliga uppgifter har maskerats eller tillfälligt aktivera detaljerad loggning. Loggar sparas som standard i 30 dagar. Om du förkortar perioden raderas utgångna loggar permanent. Loggar över modellförfrågningar hanteras separat.
+Under ”Programlogg” söker du bland loggar inom bevarandeperioden och filtrerar efter nivå och modul. Klicka på en händelse i tidslinjen eller listan för att visa detaljer. Aktivera ”Följ senaste loggarna” för automatisk uppdatering.
 
-`logs/` · `app.log`
+Programloggar sparas dagligen på den här datorn. Som standard behålls de i 30 dagar, och det kan du ändra i logginställningarna.
 
-### Förfrågningslogg
+Att förkorta perioden raderar utgångna programloggar permanent och kan inte ångras.
 
-Detaljerna för de cirka 500 senaste förfrågningarna kan innehålla originaltext och översättning. Om du rensar detaljerna tas förfrågningar och svar bort för alla projekt. Användningssammanställningen finns kvar.
+I ”Logginställningar” kan du visa loggkatalogen, exportera ett avidentifierat diagnostikpaket eller tillfälligt aktivera detaljerad loggning. Detaljerad loggning stängs av automatiskt när tjänsten startas om. Växeln påverkar inte loggar för modellanrop.
+
+Både programloggens och förfrågningsloggens tidslinje stöder zoomning med mushjulet, panorering genom att dra och rullning med Shift nedtryckt. Använd piltangenterna för att välja händelser och klicka på ”Leta upp” för att återgå till vald post.
 
 ## 15. Schemalagda uppgifter
 
-Välj projekt och omfattning och ställ in en nedräkning, en tidpunkt eller ett tidsfönster. Tidsfönstret kan sträcka sig över midnatt. Pågående uppgifter avbryts när tidsfönstret löper ut. Körningar som missas när tjänsten är avstängd tas inte igen. Kontrollera mallar som kräver bekräftelse manuellt innan du startar.
+Låt uppgifter köras automatiskt vid en bestämd tidpunkt. Ett typiskt användningsfall är batchöversättning under modelltjänstens billigare timmar: ställ in det innan du lägger dig och se resultatet nästa dag. Skapa uppgiften under ”Arbetsflöde → Schemalagda uppgifter” i sidopanelen. Inställningarna är desamma som när du kör direkt (översättningsomfång, namnhantering, exportalternativ med mera), och du anger ett **målprojekt**: vid den bestämda tidpunkten byggs resurser för det projektet och uppgiften körs oberoende av vilket projekt som är öppet i gränssnittet.
 
-`23:00–05:00`
+- **Nedräkning**: ange en fördröjning i minuter, timmar eller dagar. Uppgiften körs en gång och stängs sedan av automatiskt.
+- **Tidpunkt**: körs en gång vid en bestämd tidpunkt, eller ställs in på **upprepning dagligen**.
+- **Tidsfönster**: startar automatiskt varje dag inom fönstret HH:MM–HH:MM (kan korsa midnatt, till exempel 23:00–05:00). **När fönstret stängs avbryts pågående uppgifter automatiskt** (den aktuella batchen avslutas), och du kan välja endast en gång eller upprepning dagligen.
 
-När du stänger webbläsaren fortsätter uppgifterna så länge bakgrundstjänsten körs. Öppna gränssnittet igen för att se förloppet. Om du stänger av tjänsten avbryts uppgifterna.
+- Missade tidpunkter och fönster **körs inte ikapp** (de hoppas över om datorn är avstängd eller tjänsten inte körs).
+- Utlösta uppgifter dyker upp i uppgiftscentret (statusfältet längst ned eller klockikonen), där förlopp, fel och bekräftelser hanteras. Uppgifter som kräver manuell bekräftelse, till exempel inbäddad text, stannar på ”Väntar på bekräftelse” i uppgiftscentret.
+- Uppgiftstyper som stöds: batchöversättning av dialog/UI, namnöversättning och analys, export av spel, extraktion av inbäddad text, återskapande av källhänvisningar för gränssnittstexter, byggande av berättelse- eller relationsgrafer, export av projektpaket och nya försök med misslyckade poster.
 
-Efter ett fel eller avbrott kontrollerar du först den ursprungliga uppgiften i uppgiftscentret. Vid ett nytt försök bearbetas bara oavslutade poster i det ursprungliga urvalet. Om urvalet inte går att bekräfta går du tillbaka till den ursprungliga sidan och väljer på nytt. Redan skickade anrop kan fortfarande debiteras.
+Schemalagda uppgifter läser reglerna från det projekt uppgiften tillhör. Om en mall behöver bekräftas skickas ingen modellförfrågan den gången. Se föregående status i uppgiftscentret, öppna projektet och starta samma åtgärd manuellt för att kontrollera mallen.
 
 ## 16. MCP-anslutning
 
 ![MCP-anslutning](../screenshots/12-mcp.png)
 
-Kopiera den faktiska slutpunkten när funktionen har aktiverats och välj Streamable HTTP i klienten. Anslut på nytt när du växlar mellan ett urval av verktyg och alla verktyg. Token skyddar enbart MCP-slutpunkten. Det lokala Web API omfattas inte av skyddet. Ge bara betrodda klienter tillgång.
+Slås på under ”Inställningar → MCP-anslutning” till vänster. Slutpunkten ser ut så här:
 
-`http://127.0.0.1:7861/mcp/` · `Authorization: Bearer <token>` · `/api`
+```
+http://127.0.0.1:7861/mcp/
+```
+
+Porten styrs av miljövariabeln `PORT` och är som standard 7861. Inställningssidan visar den faktiska adressen och du kan kopiera den med ett klick.
+
+För en vanlig MCP-klient väljer du Streamable HTTP som transport och fyller i slutpunkten ovan som URL. Om en token är angiven lägger du till förfrågningshuvudet `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
 ```
 
+### Verktygsomfång
+
+Som standard ger ”Utvalda” övergripande verktyg för arbetsflöden. ”Full” ger dessutom verktyg som genereras utifrån API:et.
+
+Anslut klienten på nytt efter att du har bytt omfång, så uppdateras verktygslistan.
+
 `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
 
-`succeeded` → `result` → `path` / `download_url`
+### Arbetsflöde för långa uppgifter
+
+1. Anropa ett `start_*`-verktyg → får `{job_id}` tillbaka.
+2. Anropa `wait_job(job_id)` och vänta (högst 60 sekunder som standard, kan förlängas).
+3. Om svaret är `waiting_input` (till exempel bekräftelse av medföljande översättning eller granskning av inbäddad text) bygger du ett svar utifrån `question.type`, anropar `answer_job` och fortsätter sedan med `wait_job`.
+4. `succeeded` → `result` → `path` / `download_url`
+
+### Farliga åtgärder och säkerhet
+
+- Åtgärder som att ta bort ett projekt eller importera med överskrivning kräver uttryckligen `confirm=true`. Annars avvisar verktyget åtgärden och förklarar konsekvenserna.
+- MCP-slutpunkten lyssnar bara på den här datorn. Den valfria token kontrolleras bara för `/mcp` och **stoppar inte `/api`** (webbgränssnittet och andra lokala processer kan fortfarande nå API:et direkt, med samma förtroendenivå som när MCP är avstängt).
+- När en token är angiven returnerar förfrågningar utan rätt Bearer-token 401. Förfrågningar med ett Origin-huvud från en webbläsare avvisas alltid, för att hindra skadliga webbsidor från att nå den lokala MCP-tjänsten.
 
 ## 17. Teckensnitt i programmet
 
-Lägg till teckensnitt som innehåller de tecken du behöver och får distribueras. Du kan markera flera filer samtidigt. Exporten stoppas om det inte finns något användbart teckensnitt. Kontrollera vilka projekt som använder teckensnittet innan du tar bort det.
+Programmet innehåller inga teckensnitt. Lägg till ett teckensnitt som täcker den översatta texten och som får spridas.
 
-`fonts/` · `.ttf` · `.otf` · `.ttc`
+- Listan visar alla teckensnitt i programmet med namn, format, storlek och lagringsplats, och under varje post visas en fast exempeltext som förhandsgranskning av teckensnittet.
+- **Lägg till teckensnitt**: välj `.ttf`-, `.otf`- och `.ttc`-filer på datorn. Du kan välja flera på en gång. Teckensnitten sparas i mappen `fonts` i datamappen.
+- **Ta bort**: teckensnitt i datamappen kan tas bort. Om ett projekt använder ett teckensnitt som ersättning visas de projekten först, och borttagningen sker efter bekräftelse. Teckensnitt i programkatalogen kan inte tas bort.
+- `.ttc`-teckensnitt kan inte förhandsgranskas i webbläsaren men deltar ändå i ersättningen vid export.
+
+För att exportera ett spel måste minst ett teckensnitt finnas i programmet. Om det saknas avbryts exporten med ett meddelande.
 
 ## 18. Teckensnittsinställningar
 
-Ange ett standardteckensnitt som ersättning för det aktuella projektet. För varje teckensnitt kan du också behålla originalet eller välja en annan ersättning. Exportera på nytt efter ändringar och kontrollera om tecken saknas samt hur sammanbindningar, radbrytningar och höger-till-vänster-layout återges i spelet.
+Titta först på exemplen för målspråket och varningarna om saknade tecken. Förhandsgranskningen täcker bara en del av tecknen. Efter exporten behöver du dessutom kontrollera radbrytning, höger-till-vänster-layout, sammanskrivna bokstäver, avhuggna menyer och växling tillbaka till originalspråket i spelet.
 
-Kontrollera först personnamn, termer och stil. Översätt sedan gränssnittet och dialogerna i omgångar. Kontrollera typsnitt, variabler och taggar före export. Packa upp det exporterade spelet och testa menyer, sparfiler och förgreningar i själva spelet.
+Här bestämmer du vad varje teckensnitt i spelet ska bytas ut mot vid export. Inställningarna sparas i projektet och börjar gälla först när du exporterar igen.
+
+- **Standardteckensnitt för ersättning**: vid export byts varje upptäckt teckensnitt som standard ut mot det här teckensnittet.
+- **Upptäckta teckensnitt**: kommer från tre ställen, nämligen motorns inbyggda teckensnitt, teckensnittsfiler i spelkatalogen och teckensnitt i spelpaket. Varje rad visar originalteckensnittet, val av ersättning och en förhandsgranskning av ersättningen.
+- Du kan välja något av följande tre sätt för varje teckensnitt.
+- **Följ standardteckensnittet**: byt till standardteckensnittet för ersättning som valts ovan.
+- **Ersätt inte**: behåll spelets ursprungliga teckensnitt, vilket passar spel vars teckensnitt redan innehåller alla tecken som behövs.
+- **Ange teckensnitt**: byt till ett annat teckensnitt i programmet.
+- Teckensnitt byts fortfarande ut korrekt vid export om ett skript hänvisar till ett teckensnitt med en annan stavning än filnamnet, till exempel med annan versal- eller gemenformning eller ett inledande snedstreck.
+
+Om det inte finns några teckensnittsfiler att förhandsgranska, eller om webbläsaren inte kan visa formatet, förklarar sidan varför. Ersättningen i sig påverkas inte.
 
 ## 19. Användningsstatistik
 
-Filtrera efter tidsperiod, projekt, leverantör och modell. Klicka på en förfrågan för att se detaljerna. Ange pris per miljon token. Ett tomt prisfält betyder att priset är okänt, och noll betyder att användningen är gratis. Priser kan anges per tidsperiod. Omräkning av tidigare kostnader kräver separat bekräftelse.
+Välj start- och slutdatum och filtrera efter projekt, leverantör, modell, uppgift eller status. Visa trender per timme, dag, månad eller år. Välj färgkodning efter modell, Token-typ eller projekt och hovra för att se förbrukning. Klicka på en stapel för att granska perioden.
 
-### Förfrågningslogg
+Tidslinjen i ”Förfrågningslogg” omfattar alla sparade poster som matchar filtren. Klicka på tidslinjen eller en tabellrad för att granska förfrågan, svaret, förbrukningen och tidsåtgången i en dialogruta. Aktivera ”Följ senaste” för automatisk uppdatering; manuellt val pausar följningen.
 
-Detaljerna för de cirka 500 senaste förfrågningarna kan innehålla originaltext och översättning. Om du rensar detaljerna tas förfrågningar och svar bort för alla projekt. Användningssammanställningen finns kvar.
+Loggar över modellanrop sparas lokalt i app.db. De senaste cirka 500 förfrågningsdetaljerna kan innehålla speltext och översättningar, så dela dem försiktigt. Om du rensar detaljerna tas förfrågningar och svar för alla projekt bort, men användningssammanställningen behålls.
 
-`data/app.db`
+Indata delas upp i vanlig indata, cacheläsning och cacheskrivning. Delar som inte kan hänföras visas som inte kategoriserad indata, och mått som inte rapporterats visas som okända.
 
-> Efter uppgradering från v0.5.16 kan du se sparade uppgifter om tidigare anrop, men de ingår inte i den totala användningen. Kontrollera tidigare kostnader på leverantörens fakturor.
+Välj valuta i ”Konfigurera priser” och ange enhetspris per miljon Token för vanlig indata, utdata, cacheläsning och cacheskrivning. Lämna tomt för okänt och ange 0 för gratis. Olika valutor summeras separat.
 
-## 20. Inställningar
+När tidsdifferentierad prissättning är påslagen kan du välja förfrågans lokala tid eller en fast UTC-förskjutning. Tidsperioder kan korsa midnatt, inkluderar startminuten men inte slutminuten och får inte överlappa. Perioder som inte täcks använder standardpriset. Om en historisk post saknar tidsprecision så att rätt pris inte kan fastställas behålls den ursprungliga kostnaden.
 
-Programmet följer som standard systemspråket. Språkvalet påverkar också prompter och nya analyser. Ett byte av gränssnittsspråk ändrar inga befintliga översättningar. Inställningarna sparas automatiskt. Om det misslyckas kan du försöka igen. En flytt av datamappen kräver separat bekräftelse.
+Som standard prissätts endast förfrågningar som skickas efter att du har sparat. När du markerar ”Skriv över historiska kostnader” och bekräftar räknas poster som kan prissättas korrekt under aktuell konfiguration, slutpunkt och modell om med de nya priserna. Poster som inte kan fastställas behåller sina ursprungsvärden, och de ursprungliga prisposterna bevaras.
 
-Välj ett av de 41 målspråken när du skapar ett projekt. Målspråket följer normalt gränssnittets språk. Du kan även ange det i inställningarna. Skapa ett nytt projekt från originalspelet om du vill översätta till ett annat språk.
+Ange priserna på nytt om du byter leverantör eller API-adress.
+
+> Efter uppgradering från v0.5.16 går det att visa de gamla förfrågningsdetaljer som har behållits, men de räknas inte in i användningssammanställningen. Kontrollera historiska kostnader mot leverantörens faktura.
+
+## 20. Preferenser
+
+Programspråket följer som standard systemet. I preferenserna kan du byta språk för gränssnittet, hela uppsättningen prompter och nyskapade analysbeskrivningar. Nya projekt får programspråket som standardmålspråk, och du kan välja ett annat i preferenserna eller när du skapar projektet. Befintliga projekt behåller sitt fasta mål. Att byta språk skriver inte om spelöversättningar, tidigare analyser eller pågående uppgifter. Nästa schemalagda uppgift använder det programspråk som gäller när den startar.
+
+Preferenser sparas automatiskt. Om sparandet misslyckas kan du klicka på ”Försök spara igen”. Migrering av datamappen kräver fortfarande separat bekräftelse.
+
+Om du uppgraderar från en äldre version på ett system som inte är på kinesiska bör du först kontrollera programspråket. Äldre egna mallar för förenklad kinesiska ligger kvar under förenklad kinesiska. Vill du fortsätta använda dem byter du tillbaka till förenklad kinesiska, eller kopierar dem till ett utkast för det aktuella språket under Promptinställningar, kontrollerar dem och sparar.
+
+Efter en uppgradering kan du välja ”Håll den ursprungliga konfigurationen” eller ”Öppna inställningsguiden”. Om du håller den ursprungliga konfigurationen slås inte automatisk säkerhetskopiering av originalspelet på.
+
+Antalet dagar som loggar sparas ändrar du under ”Programlogg → Logginställningar”.
 
 ## 21. Projektspråk
 
-Källspråket kan identifieras automatiskt eller anges manuellt. Korrigeringar på enskilda rader har företräde framför fil- och sceninställningar. För översättningslagret som ändringarna skrivs till har stora och små bokstäver betydelse. Migrering fyller bara i tomma fält och bevarar manuella kopplingar. När inaktiva översättningslager har arkiverats kan du förhandsgranska återställningen per batch.
+När du öppnar ett äldre projekt för första gången kontrollerar du målspråk och skrivlager. En bekräftelse av språket konverterar inga översättningar. Förhandsgranska de berörda posterna innan du väljer om de ska migreras, arkiveras eller återställas.
 
-Kontrollera målspråket och vilket lager som används för skrivning när du öppnar ett äldre projekt för första gången. Bekräftelse av språket konverterar inga översättningar. Förhandsgranska de berörda posterna innan du väljer om de ska migreras, arkiveras eller återställas.
+Att rätta det igenkända källspråket ändrar inte översättningsmålet. Versionsuppdateringar, reparationer och importerade projektpaket behåller projektets ursprungliga mål. Import mellan projekt fungerar bara mellan projekt med samma mål, och förenklad och traditionell kinesiska kan inte importeras direkt till varandra. Om ett äldre projekt har ett översättningslager som inte känns igen, säkerhetskopiera först och kontrollera sedan språket i de befintliga översättningarna i panelen för projektspråk. En bekräftelse konverterar inte befintliga översättningar.
 
-`game/tl/chinese/` · `game/tl/tchinese/`
+### Läge för källspråk
+
+Automatisk igenkänning → Ange manuellt / Okänd (försiktig)
+
+Ny igenkänning uppdaterar bara offline-resultaten och underlaget. Manuellt låsta språk och åsidosättningar behålls, och påverkan förhandsgranskas innan du ändrar läge eller språk.
+
+Manuella åsidosättningar för enskilda rader går före dem för filer och scener. Därefter används projektinställningarna eller den lokala automatiska igenkänningen.
+
+### Aktivt skrivlager
+
+Det aktiva lagret är skiftlägeskänsligt. Skrivskyddade äldre lager kan granskas och migreras, och inaktiva lager kan förhandsgranskas för arkivering och återställning.
+
+- Fyller endast på oöversatta poster i det aktiva lagret och skriver inte över befintliga översättningar eller manuella kopplingar. Poster som bara finns i källagret och ursprungliga filer i lager som inte är mål förblir skrivskyddade.
+- Arkivering flyttar bara bekräftade äldre rader från inaktiva lager ut ur huvudtabellen och sparar en fullständig återställningsögonblicksbild. Det aktiva lagret skrivs inte om, och en vanlig omskanning arkiverar aldrig.
+- Återställning återför ursprungliga ID, mallar, översättningar, manuella bekräftelser och kopplingsreferenser exakt som de såg ut i batchens ögonblicksbild. Data som lagts till senare skrivs inte över.
 
 ## 22. Projektöversikt
 
-Se hur översättningen fortskrider och vilka nästa steg som föreslås. Via kontrollen före översättning går du vidare till namnkopplingar eller granskning av inbäddad text. Du kan öppna introduktionsguiden igen när som helst via hjälpmenyn.
+När inställningarna är klara visar projektbiblioteket en checklista från konfiguration av modellen till export och provkörning. Öppna ett projekt för att fortsätta från översikten, eller öppna ”Hjälp och om → Kom igång” uppe till höger när som helst och hoppa till det steg du vill läsa om.
 
-Kontrollera först personnamn, termer och stil. Översätt sedan gränssnittet och dialogerna i omgångar. Kontrollera typsnitt, variabler och taggar före export. Packa upp det exporterade spelet och testa menyer, sparfiler och förgreningar i själva spelet.
+Kontroller före översättning → Granskning av namnkopplingar / Granskning av inbäddad text
+
+Kontrollera först namn, termer och stil, och översätt sedan gränssnitt och dialoger i omgångar. Kontrollera teckensnitt, variabler och märken före export. Packa upp det exporterade spelet och testa menyer, sparfiler och förgreningar i själva spelet.
 
 ### Uppgiftscenter
 
-Uppdatera sidan för att visa uppgifterna på nytt. Om en bekräftelse krävs, öppna den berörda uppgiften och kontrollera vad som behöver åtgärdas innan du fortsätter.
+När du stänger webbläsaren fortsätter uppgifterna så länge bakgrundstjänsten körs. Öppna gränssnittet igen för att se förloppet. Om du avslutar tjänsten avbryts uppgifterna.
 
-När du stänger webbläsaren fortsätter uppgifterna så länge bakgrundstjänsten körs. Öppna gränssnittet igen för att se förloppet. Om du stänger av tjänsten avbryts uppgifterna.
+Efter ett fel eller ett avbrott kontrollerar du först den ursprungliga uppgiften i uppgiftscentret. Om den går att köra igen bearbetas bara poster som inte slutförts inom det ursprungliga omfånget. Om omfånget inte kan bekräftas går du tillbaka till sidan och väljer på nytt. Förfrågningar som redan har skickats kan fortfarande debiteras.
 
-Efter ett fel eller avbrott kontrollerar du först den ursprungliga uppgiften i uppgiftscentret. Vid ett nytt försök bearbetas bara oavslutade poster i det ursprungliga urvalet. Om urvalet inte går att bekräfta går du tillbaka till den ursprungliga sidan och väljer på nytt. Redan skickade anrop kan fortfarande debiteras.
+### Användningsstatistik
+
+Loggar över modellanrop sparas lokalt i app.db. De senaste cirka 500 förfrågningsdetaljerna kan innehålla speltext och översättningar, så dela dem försiktigt. Om du rensar detaljerna tas förfrågningar och svar för alla projekt bort, men användningssammanställningen behålls.
+
+### Vanliga frågor
+
+- **Projektlistan är tom efter en uppgradering.** Kontrollera först datamappen och externa diskar under ”Sökvägsinställningar”. Behåll både den gamla och den nya katalogen, bekräfta var de gamla projekten ligger och migrera sedan. Skriv inte över den ursprungliga datan med en tom katalog.
+- **Det finns översättningar, men exporten visar källtexten.** Jämför det aktiva lagret med språkidentifikatorn i skripten under ”Projektspråk”, var uppmärksam på versaler och gemener, och kontrollera sedan poster som inte har lokaliserats samt varningar om variabler och märken. Säkerhetskopiera och förhandsgranska de berörda posterna först, så att du slipper betala för samma översättning igen.
+- **Den gamla uppgiften har ingen knapp för nytt försök.** När den ursprungliga uppgiftens omfång saknas, när projektets innehåll har ändrats eller när det inte finns något kvar att komplettera, kontrollerar du först de sparade resultaten och går sedan tillbaka till sidan och väljer de poster som fortfarande behöver översättas.

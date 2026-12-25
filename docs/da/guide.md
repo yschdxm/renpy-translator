@@ -1,243 +1,524 @@
-# Oversættelsesværktøj til Ren'Py · Brugervejledning
+# Ren'Py-oversættelsesværktøj · Brugervejledning
 
-[README](README.md) · [Hent](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
+[README](README.md) · [Udgivelser](https://github.com/yschdxm/renpy-translator/releases)
 
-Brug Ren'Py-oversættelsesværktøjet til at importere en spilmappe eller ZIP-fil i et lokalt projekt, gennemgå oversættelserne og eksportere en kopi af spillet til afprøvning.
+Importér en spilmappe eller ZIP-fil til et lokalt projekt med Ren'Py-oversættelsesværktøjet, kontrollér oversættelserne, og eksportér en testbar kopi af spillet.
 
-> Importér kun spil, du har tillid til og tilladelse til at behandle. Forespørgsler til modellen kan indeholde kildetekst, oversættelser og kontekst og kan medføre omkostninger. Prøv først at oversætte en lille mængde tekst.
+Importér kun spil, du har tillid til, og som du har tilladelse til at behandle. Modellanmodninger kan indeholde kildetekst, oversættelser og kontekst og kan medføre omkostninger. Prøveoversæt først en lille mængde tekst.
 
-Modelkonfiguration → Projektstyring → Navne og figurer → Brugerfladetekster → Dialoger → Skrifttypekonfiguration → Eksportér spil
+**Første brug** Vælg programsprog under «Præferencer», og test forbindelsen under «Modelkonfiguration». «?» ved sidetitlen åbner det tilhørende afsnit. Skærmbillederne viser kun, hvor betjeningen findes. Knapteksterne følger den aktuelle brugerflade.
+
+Modelkonfiguration → Nyt projekt → Navne og karakterer → UI-strenge → Dialog → Skrifttypeindstillinger → Eksportér spil
+
+**Andre sprog · Languages**
+
+[简体中文](../使用说明.md) · [English](../en/guide.md) · [繁體中文](../zh-Hant/guide.md) · [日本語](../ja/guide.md) · [한국어](../ko/guide.md) · [Español](../es/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Italiano](../it/guide.md) · [Português](../pt/guide.md) · [Nederlands](../nl/guide.md)
+
+[Svenska](../sv/guide.md) · [Dansk](guide.md) · [Norsk](../no/guide.md) · [Suomi](../fi/guide.md) · [Polski](../pl/guide.md) · [Čeština](../cs/guide.md) · [Română](../ro/guide.md) · [Magyar](../hu/guide.md) · [Türkçe](../tr/guide.md) · [Ελληνικά](../el/guide.md)
+
+[Русский](../ru/guide.md) · [Українська](../uk/guide.md) · [Български](../bg/guide.md) · [Српски](../sr/guide.md) · [العربية](../ar/guide.md) · [فارسی](../fa/guide.md) · [עברית](../he/guide.md) · [اردو](../ur/guide.md) · [हिन्दी](../hi/guide.md) · [বাংলা](../bn/guide.md)
+
+[मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](../vi/guide.md) · [Bahasa Indonesia](../id/guide.md) · [Bahasa Melayu](../ms/guide.md) · [Filipino](../fil/guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
 
 ## 1. Modelkonfiguration
 
 ![Modelkonfiguration](../screenshots/07-settings.png)
 
-Vælg en udbyder, eller angiv dit eget kompatible slutpunkt. Indtast nøglen og modellens ID, og kontrollér kontekstvinduet og den maksimale outputlængde. Test forbindelsen, gem konfigurationen, og aktivér den.
+Vælg en udbyder eller et brugerdefineret kompatibelt endepunkt, indtast nøgle og model-ID, og kontrollér kontekstvinduet og den maksimale outputlængde. Test forbindelsen, og gem og aktivér konfigurationen.
 
-Den aktive konfiguration gælder for alle projekter. Når modellisten hentes, slås der kun op i kataloget. Angiv tjenestens faktiske grænser. Tokens brugt til ræsonnering kan tælle med i grænsen for output. Udfyld feltet for maksimal outputlængde igen, hvis det er tomt efter en opgradering.
+Klik på «Hent modelliste» for at læse de modeller, den aktuelle konto kan bruge, og føje dem til rullelisten. Handlingen læser kun modelkataloget og sender ikke tekst til oversættelse. Platforme med mange modeller, som SiliconFlow og OpenRouter, kan hentes online og derefter vælges. Vælg «Brugerdefineret OpenAI-kompatibelt endepunkt» for manuelt at angive Base URL og model-ID og bevare kompatibiliteten med særlige gateways.
 
-Under avancerede indstillinger kan du justere temperatur og ræsonneringstilstand. Eksplicit caching er som standard slået fra og virker kun med visse kombinationer af slutpunkt og model. Skrivning til og lagring i cachen kan koste penge.
+- **Kontekstvindue** Den samlede kontekstkapacitet, modeltjenesten faktisk tilbyder (1 K = 1.024 tokens, 1 M = 1.048.576 tokens). For lokale modeller angives den faktisk indlæste værdi.
+- **Maksimal outputlængde** Det højeste antal outputtokens pr. anmodning, inklusive tænkning som udbyderen medregner i grænsen. Værdien styrer genereringsgrænsen og den dynamiske batchopdeling.
+- Tænkning tæller med i den maksimale outputlængde, og alle oversættelses- og gennemgangsfunktioner bruger denne indstilling.
 
-`1 K = 1,024 Tokens` · `1 M = 1,048,576 Tokens`
+Under avancerede indstillinger kan du justere temperatur og tænketilstand. Eksplicit cachelagring er slået fra som standard og virker kun for visse kombinationer af tjenesteadresse og model. Cacheskrivning eller -lagring kan koste penge.
+
+Kontrollér kapacitet og enhedspriser igen, når du skifter udbyder eller model. Kontekstvinduet for ældre modeller konverteres fra K til tokens. I ældre versioner betød 1000, at outputgrænsen ikke var angivet. Efter opgraderingen står feltet tomt og skal udfyldes efter den faktiske kapacitet. Nye konfigurationer kan udtrykkeligt angive 1000.
+
+Den aktiverede konfiguration gælder for alle projekter. SDK og datamappe beskrives i kapitel 2, MCP-integration i kapitel 16 og forbrugsstatistik i kapitel 19.
 
 ## 2. Stiindstillinger
 
 ![Stiindstillinger](../screenshots/11-paths.png)
 
-Programmet leder efter det SDK, der passer til spilmotorens version, og forsøger at hente det, hvis det mangler. Se opgaveloggen, hvis der bruges en alternativ version. Vent med at flytte data, til opgaverne er færdige, og vælg en tom mappe. Luk ikke programmet under flytningen.
+### Ren'Py SDK
 
-`tools/` · `projects/` · `config/` · `data/` · `fonts/` · `backups/` · `exports/`
+Ved oprettelse, opdatering og eksport af projekter finder programmet det SDK, der præcist matcher spilmotorens version, og henter automatisk den manglende version. Hvis den præcise version ikke findes, bruges den nyeste i samme hovedversion, og det vises i opgaveloggen. SDK'et installeres altid under tools/ i datamappen.
 
-Eksportér en projektpakke, luk baggrundstjenesten, og kopiér hele datamappen, før du opgraderer programmet. Gem en separat sikkerhedskopi af spilfilerne. Ved tilbagerulning skal du åbne kopien fra før opgraderingen med den gamle version og gemme oversættelser fra den nye version separat.
+### Datamappe
 
-> Gem en fuld sikkerhedskopi uden for begge mapper, og sørg for plads til en komplet kopi. Appen kopierer og kontrollerer filerne før skiftet og fjerner derefter kun identiske originaler. En opdatering kræver ikke en flytning.
+Her gemmes projekter, konfiguration, logfiler, eksportfiler osv. Før flytning skal du vente på, at opgaver er færdige, gemme en komplet kopi og vælge en tom mappe. Lad ikke tjenesten køre under flytningen. Ændring af en ekstern sikkerhedskopiplacering flytter ikke eksisterende sikkerhedskopier.
+
+Før en programopgradering skal du eksportere projektpakker, afslutte baggrundstjenesten og kopiere hele datamappen. Gem også de eksterne spilsikkerhedskopier. Ved tilbagerulning åbnes kopien fra før opgraderingen med det gamle program, og oversættelser fra den nye version bevares separat.
+
+> Behold en komplet sikkerhedskopi uden for både den gamle og den nye mappe, og reserver ekstra plads til hele datasættet. Programmet kopierer og kontrollerer filer først og rydder kun identiske gamle kopier, når skiftet er gennemført. Selve softwareopgraderingen kræver ingen manuel flytning.
 
 ## 3. Projektstyring
 
 ![Projektstyring](../screenshots/01-projects.png)
 
-Vælg ét af de 41 målsprog, når du opretter et projekt. Som standard følger målsproget brugerfladens sprog. Du kan også vælge det i indstillingerne. Opret et nyt projekt ud fra det oprindelige spil for at oversætte til et andet sprog.
+Projektpakker gemmer oversættelsesarbejdet, sikkerhedskopier af originalspillet bruges til reparation eller nye projekter, og eksporterede spil bruges til prøvekørsler. De tre kan ikke erstatte hinanden.
 
-Vælg det oprindelige spils mappe med undermappen game. Du kan også uploade en ZIP-fil eller oprette et projekt fra en sikkerhedskopi. Hvis kildekoden mangler, kan unrpyc være nødvendig. Finder programmet en oversættelse til målsproget, kan du beholde den, fjerne den alene fra arbejdskopien eller annullere.
+### Nyt projekt
 
-![Projektstyring](../screenshots/08-new-project.png)
+![Nyt projekt](../screenshots/08-new-project.png)
 
-`.rpa` → `.rpyc` / `.rpy` → Ren'Py SDK → `game/tl/` → SQLite
+Vælg ét af 41 mål, når du opretter et projekt. Standardmålet følger brugerfladesproget og kan også angives under Præferencer. Opret et nyt projekt ud fra originalspillet for at oversætte til et andet sprog.
 
-Projektpakken gemmer oversættelsesarbejdet. Sikkerhedskopien af det oprindelige spil bruges til reparation eller til at oprette et nyt projekt. Det eksporterede spil er til afprøvning. De tre kan ikke erstatte hinanden.
+Vælg originalspillets rodmappe, der indeholder undermappen `game/`, en ZIP-fil eller en sikkerhedskopi af originalspillet. Eksisterende projektpakker kan importeres i projektbiblioteket. Under oprettelsen udpakker programmet `.rpa` efter behov, kalder unrpyc for `.rpyc` uden kildekode og bruger Ren'Py SDK'et til at generere oversættelsesskabeloner og importere dem til SQLite. Windows-udgivelsen indeholder dekompileringskomponenterne.
 
-### Sikkerhedskopier af spil
+Hvis spillet allerede har en oversættelse på målsproget, kan du vælge en af følgende handlinger.
 
-Når du sletter et projekt, bevares sikkerhedskopien af originalspillet. Du kan tilføje en sikkerhedskopi af samme version til et ældre projekt. Når du ændrer den eksterne mappe til sikkerhedskopier, bliver eksisterende kopier liggende. Kontrollér tilknyttede projekter før oprydning.
+- **Bevar oversættelsen og fortsæt** bevarer eksisterende oversættelser og oversætter tomme poster videre. Hvis mappen indeholder forskellige oversættelser, skal du først kontrollere scriptlaget og mappen.
+- **Slet oversættelsen** fjerner kun målmappen fra arbejdskopien og genererer skabelonerne igen.
+- **Annuller**: afbryd oprettelsen
 
-`backups/originals/` · SHA-256
+At rette det registrerede kildesprog ændrer ikke oversættelsesmålsproget. Versionsopdatering, reparation og import af projektpakker beholder projektets oprindelige mål. Import mellem projekter er kun mulig for samme mål. Forenklet og traditionelt kinesisk kan ikke importeres direkte mellem hinanden. Hvis et ældre projekt har et ukendt oversættelseslag, skal du først tage en sikkerhedskopi og derefter kontrollere sproget for eksisterende oversættelser i panelet Projektsprog. Bekræftelsen konverterer ikke eksisterende oversættelser.
 
-## 4. Navne og figurer
+### Spilsikkerhedskopier
 
-![Navne og figurer](../screenshots/02-names.png)
+«Spilsikkerhedskopier» gemmer de oprindelige spilfiler før behandlingen. «Eksportér projektpakke» gemmer oversættelsesprojektet, og sikkerhedskopien af originalspillet følger ikke med i projektpakken.
+Oprettelse og opdatering kan slå sikkerhedskopiering til eller fra hver for sig. Sikkerhedskopien er en ukomprimeret ZIP, der fylder cirka det samme som spillet. Overførsel af en ZIP kræver desuden midlertidig plads til udpakning.
+Standardplaceringen er `backups/originals` i datamappen, men en ekstern mappe kan bruges. Ændring af placeringen flytter ikke eksisterende eksterne sikkerhedskopier.
+Kun én kopi af hvert arkiv bevares. Hvis oprettelse eller opdatering ikke blev fuldført, findes de færdige sikkerhedskopier under «Ikke tilknyttet».
 
-Fastlæg først de oversatte navne på hovedpersonerne. Handlinger på flere poster udfylder kun manglende værdier. Indstillingen til at bevare det oprindelige navn påvirker allerede tilknyttede tekster. Når du rydder oversatte navne, fjernes de manuelt angivne navne for de valgte figurer. Når du rydder analysen, fjernes kun profilerne.
+- For ældre projekter kan du klikke på «Tilføj sikkerhedskopi til projekt», vælge projektet og angive originalspillets mappe eller ZIP-fil i samme version.
+- «Reparér projekt» vælger først den tilknyttede sikkerhedskopi og kontrollerer dens SHA-256 før brug. Du kan også «Oprette projekt fra sikkerhedskopi».
+- Sletning af et projekt bevarer sikkerhedskopien af originalspillet. Som standard bevares de to nyeste historiske versioner, mens ældre markeres som «Historik, der kan ryddes». Kontrollér alle tilknyttede projekter, vælg sikkerhedskopierne, og bekræft sletningen før oprydning. Sletning af en sikkerhedskopi af originalspillet sletter ikke oversættelserne.
+- Hvis sikkerhedskopiens kontrol mislykkes, kan du angive originalspillet igen. Hvis kilden indeholder symbolske links eller mappeforbindelser, skal du selv beholde originalen og slå sikkerhedskopiering fra for denne kørsel.
 
-### Gennemgå navnetilknytninger
+### Projektstyring
 
-Sammenlign originalteksten og oversættelsen, og bekræft tilknytningen, tilknyt manuelt eller ignorér posten. Handlinger på behandlede poster kan fortrydes. Valg via tabeloverskriften omfatter alle sider med filtrerede resultater. Kontrollér antallet, før du indsender ændringerne.
+| Knap | Beskrivelse |
+|---|---|
+| Åbn | Indstil som aktivt projekt (øverste bjælke skifter samtidig) |
+| Omdøb | Ret projektnavnet uden at ændre målsproget |
+| Opdatér version | Opdatér projektet på stedet, når der udkommer en ny spilversion (se kapitel 12) |
+| Reparér projekt | Opdatér et ældre projekt ud fra originalspillet efter en programopgradering, mens eksisterende oversættelsesdata bevares |
+| Eksportér | Eksportér en projektpakke til sikkerhedskopi eller flytning; brug «Importér projekt» på en anden computer |
+| Slet | Slet projektdata (originalspillet påvirkes ikke) |
 
-Kontrollér først, hvad der sendes til gennemgang, og hvordan eksisterende resultater håndteres. Gennemgang af personnavne kan nøjes med at foreslå ændringer eller automatisk anvende resultater, der opfylder kriterierne. Hvis du fortryder en portion, bevares senere ændringer.
+## 4. Navne og karakterer
 
-> Importér kun spil, du har tillid til og tilladelse til at behandle. Forespørgsler til modellen kan indeholde kildetekst, oversættelser og kontekst og kan medføre omkostninger. Prøv først at oversætte en lille mængde tekst.
+![Navne og karakterer](../screenshots/02-names.png)
 
-## 5. Brugerfladetekster
+Navne og karakteranalyser kan udfyldes gradvist. Oversættelsen kan begynde, før alle karakterer er klar. Det anbefales at fastlægge hovedkarakterernes oversatte navne først for at undgå uoverensstemmelser.
 
-![Brugerfladetekster](../screenshots/03-strings.png)
+- **Behandl karakterer i batcher** Afkryds karaktererne, klik på «Oversæt valgte (antal)» øverst, og vælg Oversæt og analysér, Oversæt kun navne eller Kun analyse. Afkrydsningsfeltet i overskriften påvirker kun denne side; menuen ved siden af kan «Vælge alle filterresultater». Karakterer uden visningsnavn kan ikke vælges. Valg bevares ved sideskift, mens ændring af søgning eller filtre rydder dem. «Ryd valg» eller Esc gendanner den fulde menu. Batchhandlinger udfylder kun manglende oplysninger; udfyldte oversatte navne, indstillingen «Bevar oprindeligt navn» og eksisterende profiler bevares.
 
-Søg i originalteksten eller oversættelsen. Vælg den aktuelle side via tabeloverskriften eller alle filtrerede resultater via menuen. Oversættelse af de valgte poster udfylder kun tomme felter. Klik på oversættelsen for at redigere den, og gem med Ctrl/⌘+Enter. Kontrollér variabler og tags i forhåndsvisningen, før du erstatter tekst i flere poster.
+- **Ryd oversættelsen** Rydder de valgte karakterers oversatte navne, også manuelle oversættelser. Indstillingen for at bevare originalsprogets navn, analysen og eksisterende dialogoversættelser ændres ikke.
+- **Ryd analysen** Rydder de valgte karakterers analyseprofiler. Oversatte navne og eksisterende dialogoversættelser ændres ikke.
 
-### Indlejret tekst
+Vælg alle medlemmer af en navnegruppe, før du rydder oversættelsen.
 
-Den lokale scanning kalder ingen model. Kontrollér kildekoden, så nøgler i spillogikken ikke behandles som synlig tekst. Ved AI-gennemgang sendes den relevante kode. Når udtrækket anvendes, behandles alle afventende poster uanset det aktuelle filter.
+### Bevar oprindeligt navn
 
-Efter en fejl eller afbrydelse skal du først finde den oprindelige opgave i opgavecenteret. Hvis den kan køres igen, behandles kun uafsluttede elementer fra den oprindelige afgrænsning. Kan den ikke bekræftes, skal du gå tilbage til den oprindelige side og vælge igen. Allerede afsendte forespørgsler kan stadig koste penge.
+Bevar de udfyldte oversatte navne. Tilknyttede dialoger og strenge følger kontakten. I ældre projekter kan tilknytningerne bekræftes under «Gennemgang af navnetilknytninger».
 
-## 6. Dialoger
+Nyoversatte dialoger og UI-strenge tilknyttes navne, der entydigt kan identificeres. Hvis et oversat navn ændres, eller kontakten skiftes, opdateres den tilknyttede tekst. Hvis et navn manuelt ændres til et kælenavn et bestemt sted, kan den lokale skrivemåde bevares. Et allerede eksporteret spil skal eksporteres igen, før ændringen vises.
 
-![Dialoger](../screenshots/04-dialogue.png)
+Oversat navn er identisk med originalnavnet → Konvertér ældre indstillinger for «Bevar oprindeligt navn»
 
-Filtrér efter figur. I menuen med flere muligheder kan du skrive eller generere en stilguide. Den grundige tilstand bruger alt referencemateriale. Den lette tilstand beholder termer, navne og oversættelsesforslag. Ren batchtilstand tilføjer intet referencemateriale.
+Efter filtrering afkrydses kun de karakterer, der skal konverteres; manuelt indtastede identiske værdier, som skal bevares, udelades. Når du bekræfter, ryddes disse værdier, «Bevar oprindeligt navn» slås til, og eksisterende oversættelser i hele projektet tilknyttes.
 
-### Finjustering og stop
+### Gennemgang af navnetilknytninger
 
-Antallet af referenceposter kan sættes til 0–200. Batchbehandling bruger kun konteksten før den første post i hver batch. Antallet af poster pr. batch tilpasses automatisk. Hvis du vælger at stoppe efter den aktuelle batch, venter programmet på svar på allerede afsendte forespørgsler og gemmer gyldige oversættelser.
+Fra Projektoversigt kan du gå direkte til poster, der kræver vurdering. Hvis flere karakterer får navn fra samme variabel, kan du under «Karakterer og tiltaleformer» vælge, hvis oversatte navn der skal bruges i brødteksten. Karaktererne forbliver adskilte.
 
-Efter en fejl eller afbrydelse skal du først finde den oprindelige opgave i opgavecenteret. Hvis den kan køres igen, behandles kun uafsluttede elementer fra den oprindelige afgrænsning. Kan den ikke bekræftes, skal du gå tilbage til den oprindelige side og vælge igen. Allerede afsendte forespørgsler kan stadig koste penge.
+1. Under **Kan tilknyttes direkte** vælges en linje til venstre; til højre sammenlignes kildetekst, aktuel oversættelse og tilknytningens effekt. Når en linje bekræftes, flyttes markøren automatisk til den næste.
+2. Under **Kræver vurdering** vises årsag og kontekst. Hvis navnet faktisk henviser til en karakter, klikkes på **Tilknyt manuelt**; vælg karakteren, og indtast navnet præcist som i linjen. Forekomstnummer er kun nødvendigt, når samme udsnit optræder flere gange. Lagring erstatter alle tilknytninger i linjen. Almindelige ord eller kælenavne, som ikke skal tilknyttes, kan markeres med **Ignorér denne linje**.
+3. **Foreslået til udelukkelse** samler poster, som AI med høj sikkerhed vurderer som almindelige ord, stedord eller udeladelser. Vælg posterne, og klik på **Ignorér valgte**. **Konflikter** samler mulige fejloversættelser eller ugyldige tilknytninger, som skal kontrolleres før beslutning.
+4. **Andre spor** indeholder tekst uden match mod kendte karakterer. Under **Behandlet** kan tilknyttede og ignorerede linjer kontrolleres; Fjern tilknytning, og ignorér gendanner den gemte oversættelse.
+
+Vælg poster på tværs af sider under «Behandlet», og klik på «Fortryd valgte» for at fjerne tilknytninger og gendanne gemte oversættelser uden at ændre karakterlistens oversatte navne.
+
+Filtrer efter **Ignoreret** under **Behandlet**, vælg linjerne, og klik på **Fortryd ignorering**. Hvis den tidligere tilknytning stadig er gyldig, og teksten ikke er ændret, gendannes den. Hvis en ældre version ikke gemte tilknytninger, karakteren er ugyldig, eller teksten er ændret, bevares den aktuelle tekst og navnene sammenholdes igen.
+
+Afkrydsningsfeltet i gennemgangslistens overskrift omfatter alle sider, der matcher filtrene i den aktuelle kategori. Før en AI-gennemgang startes, kontrolleres antallet af poster, håndteringen af eksisterende resultater og tokenbudgettet under avancerede valg. Navnegennemgang kan kun generere forslag eller automatisk anvende kvalificerede resultater. Når en batch fortrydes, bevares senere ændringer.
+
+- Kun forslag
+- Balanceret (anbefales) · Resultater med høj sikkerhed anvendes automatisk; resten bevares som forslag eller afventer manuel bekræftelse.
+- Automatisk anvendelse · Anvend så meget som muligt automatisk inden for sikkerhedsgrænserne; batcher kan stadig fortrydes.
+
+Hvis en opgave mislykkes eller afbrydes, kontrolleres den oprindelige opgave først i Opgavecenteret. Når den kan prøves igen, behandles kun uafsluttede poster inden for det oprindelige omfang. Hvis omfanget ikke kan bekræftes, skal posterne vælges igen på den oprindelige side. Allerede sendte anmodninger kan stadig faktureres.
+
+## 5. UI-strenge
+
+![UI-strenge](../screenshots/03-strings.png)
+
+Start oversættelse → Oversæt alle uoversatte / Oversæt filtrerede resultater / Oversæt denne side
+
+- Klik på en oversættelse i tabellen for at åbne redigeringsfeltet til flere linjer; kildeteksten vises samtidig. Enter giver linjeskift, og Gem eller Ctrl/⌘+Enter gemmer. Hvis lagring mislykkes, bevares kladden; Annuller forkaster denne redigering.
+- **Oversæt eller ryd valgte** Valg i rækkestarten bevares på tværs af sider. Afkrydsningsfeltet i overskriften påvirker kun denne side; «Vælg alle filterresultater» ved siden af omfatter alle sider. Klik på «Oversæt valgte» og bekræft for kun at oversætte uoversatte poster i udvalget; eksisterende oversættelser bevares. Ved ny oversættelse kontrolleres valget først, hvorefter «Ryd valgte oversættelser» klikkes og bekræftes.
+- **Find og erstat i oversættelser**: bogstavelig erstatning med skelnen mellem store og små bogstaver på tværs af alle sider i de filtrerede resultater. Forhåndsvis først antallet af match, forekomster og før/efter for de første 30 poster, og bekræft derefter. Kildeteksten ændres ikke. Hvis berørte oversættelser ændres efter forhåndsvisningen, kræves en ny forhåndsvisning. Erstatninger kan ramme variabler/markører i oversættelser, så kontrollér forhåndsvisningen.
+- «Oversæt med AI» i hver række oversætter posten igen; «Kontekst» viser dens placering i kildekoden.
+
+### Gennemgang af indlejret tekst
+
+Når et projekt oprettes, eller dets version opdateres, scanner programmet automatisk indlejret tekst i baggrunden med lokale regler uden at kalde en model. Følg status under Projektoversigt, eller åbn **Gennemgang af indlejret tekst** fra siden Strenge. For ældre projekter og projekter med manuelt ændret kildekode kan du klikke på **Scan igen**.
+
+1. Vælg tekst til venstre; til højre vises automatisk vurderingsgrundlag, kildekodekontekst og anvendelse. Filtrer efter tekst, fil og type.
+2. **Foreslået til udtræk** kan føjes til på tværs af sider efter filtrene. **Kræver vurdering** understøtter manuel behandling eller indledende AI-gennemgang efter behov. Tekst, der kun bruges til ressourcer eller logik og vurderes at skulle springes over, samles under **Foreslået til at springe over**. **Risici** kan omfatte både visnings- og logikbrug; kontrollér kildekoden. Efter afkrydsning kan poster springes over eller føjes til afventende på tværs af sider; risikoposter giver en ekstra advarsel.
+3. **Føj til afventende ændringer** og **Spring over** gemmes automatisk. Gå til listen **Afventende ændringer** for at kontrollere eller fjerne kandidater. **Anvend udtræk** behandler alle afventende poster uden hensyn til filtre. Når opgaven lykkes, vises de nye poster på siden Strenge.
+4. Under **Behandlet** kan du filtrere efter Udtrukket eller Sprunget over, afkrydse poster og klikke på **Fortryd valgte**. Blandede valg og handlinger på tværs af sider understøttes. Fortryd udtræk genopbygger oversættelsestabellen og bevarer eksisterende strenge og oversættelser. Samme tekst kan stadig være aktiv andre steder.
+
+Match i oversættelsestabellen lader scripts være uændrede. Oversættelsesmarkører i kildekoden og dynamiske tekstskabeloner omskrives kun i eksportkopien. AI-gennemgang sender kandidater og relateret kildekode og bekræfter omfanget før brug.
+
+## 6. Dialog
+
+![Dialog](../screenshots/04-dialogue.png)
+
+Vælg under «Start oversættelse» denne side, filtrerede resultater, alle uoversatte poster eller en bestemt karakter. Efter afkrydsning udfylder «Oversæt valgte» kun de valgte uoversatte poster. Klik på en oversættelse for manuel redigering; Ctrl/⌘+Enter gemmer.
+
+Navne og karakteranalyser kan udfyldes gradvist. Oversættelsen kan begynde, før alle karakterer er klar. Fastlæg hovedkarakterernes oversatte navne først for at undgå uoverensstemmelser.
+
+### Oversættelsestilstand
+
+- Dyb · Fuld effekt: karaktertræk + termudtræk + stilguide + kontekst (kvalitet først)
+- Letvægt · Ordliste + navneliste + kun oversættelsesforslag
+- Kun batch · Behandler kun den aktuelle batch uden at indsætte ekstra referencer.
+
+### Stilguide
+
+Åbn stilguiden under «Mere», og skriv kravene selv eller lad AI generere dem ud fra et udsnit af dialogen. Når stilguiden er gemt, skal kontakten for stilguiden under «Finjustering» være slået til, for at den sendes med anmodninger.
+
+### Finjustering
+
+- **Antal referencelinjer** kan indstilles fra 0 til 200. Ved 0 medtages ingen referencelinjer. Enkeltlinjeoversættelse medtager højst det angivne antal linjer før og efter; batcher medtager kun konteksten før batchens første post. Der bruges færre linjer, hvis pladsen er begrænset.
+- **Linjer pr. batch** tilpasses automatisk efter kontekstvindue, outputgrænse og tekstens faktiske længde.
+
+- **Kontekst**: Se linjens scriptetiket og den omgivende dialog for at vurdere tonen.
+
+«Stop efter denne batch» venter på allerede sendte anmodninger og gemmer resultaterne, uden at starte nye batcher eller nye forsøg. «Afbryd nu» afbryder anmodningerne, men udbyderen kan stadig fakturere.
+
+Hvis en opgave mislykkes eller afbrydes, kontrolleres den oprindelige opgave først i Opgavecenteret. Når den kan prøves igen, behandles kun uafsluttede poster inden for det oprindelige omfang. Hvis omfanget ikke kan bekræftes, skal posterne vælges igen på den oprindelige side. Allerede sendte anmodninger kan stadig faktureres.
 
 ## 7. Ordliste
 
 ![Ordliste](../screenshots/05-glossary.png)
 
-Tilføj originaltekst, oversættelse og type. Filtrér efter kilde, og klik på en oversættelse for at rette den. Hvis du har valgt poster på flere sider, fjerner Ryd kun oversættelserne. Slet fjerner de valgte termer permanent.
+Når ordlisten er aktiveret, kan relevante termer bruges som reference i senere oversættelser. Ændring af en term omskriver ikke eksisterende oversættelser.
 
-Når ordlisten er aktiveret, kan relevante termer bruges som reference ved senere oversættelse. Ændringer af termer omskriver ikke eksisterende oversættelser.
+- **Tilføj term**: Indtast kildetekst (påkrævet), oversættelse og type (spilterm / UI-term)
+- **Søg**: omtrentlig søgning i kildetekst/oversættelse; klik på kolonneoverskrifterne «Kildetekst», «Oversættelse», «Kilde» eller «Oprettet» for at sortere
+- **Klik på en oversættelse for at redigere**: ret en term, AI har oversat forkert, direkte; ændringen gælder straks for senere oversættelser
+- **Slet**: kræver bekræftelse
 
-## 8. Eksport og import af oversættelser
+Valg i rækkestarten bevares på tværs af sider. Afkrydsningsfeltet i overskriften påvirker kun denne side; «Vælg alle filterresultater» ved siden af omfatter alle sider.
 
-Du kan eksportere til Excel, Word, TXT eller JSON. Ved genimport af JSON matches posterne ud fra originalteksten. Et Word-dokument til oversættelse læses tilbage linje for linje. Bevar type, omfang, antal linjer og rækkefølge. Ved import mellem projekter skal målsproget være det samme. Se først eventuelle konflikter i forhåndsvisningen.
+- **Ryd valgte oversættelser** Rydder kun oversættelsen af de valgte termer; kildetekst, type og kilde bevares.
+- **Slet valgte termer** Sletter de valgte termer og deres oversættelser permanent. Handlingen kan ikke fortrydes.
 
-`exports/<project>/` · `.xlsx` · `.docx` · `.txt` · `.json`
+## 8. Eksport / import
 
-Projektpakken gemmer oversættelsesarbejdet. Sikkerhedskopien af det oprindelige spil bruges til reparation eller til at oprette et nyt projekt. Det eksporterede spil er til afprøvning. De tre kan ikke erstatte hinanden.
+Værktøjslinjerne på Dialogoversættelse, Strengoversættelse, Navneoversættelse og Ordliste har alle knapperne **Eksportér** og **Importér**. Siderne Dialog, Strenge og Navne har desuden **Importér fra et andet projekt** (se nedenfor).
 
-## 9. Diagram over historiens forgreninger
+**Eksportér**: Vælg eksportindhold (alle kombinationer af de fire kategorier; den aktuelle sides kategori er forvalgt), format og kolonner. Filen gemmes i `exports/<projektnavn>/`, og dialogen giver mulighed for at hente den eller åbne dens mappe:
 
-![Diagram over historiens forgreninger](../screenshots/09-story-graph.png)
+- **Excel (.xlsx)**: Ét regneark pr. kategori med fede overskrifter og første række frosset
+- **Word (.docx)**: Én sektion og én tabel pr. kategori
+- **Word til oversættelse (.docx)**: Kun kildetekst, én post pr. linje og intet andet; send til oversætteren og importér bagefter (se nedenfor)
+- **Tekst (.txt)**: Struktureret klartekst opdelt i sektioner; kan åbnes direkte i Windows Notesblok
+- **JSON (.json)**: Strukturerede data til behandling i andre programmer eller til genimport
 
-Når diagrammet er bygget, kan du folde grene ud, søge efter scener eller springe til en slutning. Ved genopbygning kan modellen blive kaldt igen. Dynamiske spring kan mangle. AI-resuméer er vejledende. Eksperimentel gengivelse med spilmotoren kører spilkode. Slå kun funktionen til for spil, du har tillid til.
+På siderne Dialog og Strenge kan du også vælge «Kun de aktuelle filterresultater» og eksportere efter de aktuelle filtre, karakteren og søgeordene.
 
-## 10. Relationsdiagram for figurer
+**Importér**: Når en fil er valgt, skrives den direkte tilbage, og antallet pr. kategori vises, også ikke-matchede poster:
 
-![Relationsdiagram for figurer](../screenshots/10-relations.png)
+- **JSON** (det format, dette værktøj eksporterer): Poster matches efter kildetekst uafhængigt af rækkefølgen. Alle poster med identisk kildetekst opdateres, og termer, der mangler i ordlisten, tilføjes automatisk
+- **Word til oversættelse**: Oversætteren erstatter hver kildelinje med sin oversættelse; ved import tilknyttes linjerne til databaseposterne i rækkefølge. **Den indholdstype og det omfang, der vælges ved import, skal svare fuldstændigt til eksporten.** Afvigende linjeantal giver en fejl; linjer identiske med kilden behandles som uoversatte og springes over. ⚠️ Forkert type eller omfang kan flytte oversættelser forkert. Kontrollér før import.
 
-Filtrér efter gruppetilhørsforhold, eller se, hvilke figurer der optræder sammen. Relationer udledt af AI kan være forkerte. Du kan tilføje relationer manuelt, og de bevares, når diagrammet genereres igen. Indstillingen for gengivelse med spilmotoren deles med historiediagrammet.
+**Importér fra et andet projekt** (siderne Dialog, Strenge og Navne): Spil i samme serie og genindspilninger deler ofte lange tekstafsnit, så oversættelser fra et andet projekt kan genbruges direkte. Forløbet har tre trin: vælg kildeprojekt og indholdstype → forhåndsvis grupperne → bekræft importen:
+
+- **Klar til import**: Poster i det aktuelle projekt, der endnu ikke er oversat; valgt som standard
+- **Konflikter**: Forskellige oversættelser sammenlignes post for post (kildetekst / aktuel oversættelse / kildeprojektets oversættelse). Vælg «Brug kildeversion» eller «Bevar nuværende», og brug batchknapperne
+- **Mulige match**: Kildeteksten ligner, men afviger betydeligt ud over variabelnavne/markører. Lighedsgraden vises, og **alt skal bekræftes manuelt**; som standard importeres intet
+- Poster med identisk oversættelse springes automatisk over. Import sker i to trin: Hvis projektdataene ændres efter forhåndsvisningen, skal der forhåndsvises og bekræftes igen.
+
+## 9. Forgreningsgraf for handlingen
+
+![Forgreningsgraf for handlingen](../screenshots/09-story-graph.png)
+
+> ⚠️ **Eksperimentel funktion, ikke fuldt kontrolleret, nøjagtigheden kan ikke garanteres**: Handlingskortet opbygges ud fra statisk scriptanalyse + AI-resuméer. Dynamiske spring i komplekse spil (hændelsesbeholdere, proceduremæssig navigation osv.) kan kun genskabes statisk, og **resultatet kan afvige fra spillets faktiske handling** (manglende forgreninger, forkerte scener, fejlvurderede slutninger osv.). Siden er kun til reference under oversættelsen og må ikke bruges som dokumentation for handlingen.
+
+Programmet analyserer spilscripts statisk og organiserer handlingen efter scener. Hver scene er et kort med AI-resumétitel, sceneminiature, tilstedeværende karakterer og farvekodning for oversættelsesstatus: grøn = fuldt oversat / gul = delvist / grå = ikke oversat. Linjerne mellem kort viser handlingsspring.
+
+- **Byg forgreningsgraf**: Statisk analyse + AI-resumé pr. scene + miniaturegenerering. Første opbygning varer længere. **Genopbyg** laver en fuld genopbygning med ny AI-analyse; **inkrementel opdatering** tilføjer kun nyt indhold uden at køre AI igen.
+- **Udvid trinvis**: Klik på `+` til højre på et kort for at udvide senere forgreninger. **Søg** i titler, resuméer og etiketter og udvid automatisk den korteste vej ved match. Efter valg under **Hop til slutningen** centrerer og udvider grafen stien.
+- **Filtrér efter fil** (kun filtrering). Kontakten **Uafklarede spring** styrer, om dynamiske springforbindelser, som den statiske analyse ikke kan fastslå, vises.
+- **Skift miniature**: Hver scene har flere kandidatbilleder, som kan vælges manuelt på kortet.
+
+**Enginegengivelse (eksperimentel)**: Kontakten øverst på siden deles med relationsgrafen. En ændring på én side virker begge steder.
+
+> ⚠️ **Enginegengivelse kører spilkode**. Aktivér den kun for betroede spil. Spil med dybt tilpasset initialisering kan fejle eller vise et ufuldstændigt billede. Fejl vises med en **tydelig fejlmeddelelse** uden stille tilbagefald. Når kontakten slås fra, bruges Pillow-sammensætning igen, og de øvrige funktioner påvirkes ikke.
+
+## 10. Relationsgraf for karakterer
+
+![Relationsgraf for karakterer](../screenshots/10-relations.png)
+
+> ⚠️ **Eksperimentel funktion, ikke fuldt kontrolleret, nøjagtigheden kan ikke garanteres**: Relationer udledes af AI ud fra dialogen og **kan afvige fra de faktiske karakterrelationer i spillet** (oversete tilfælde, falske positive, skævheder osv.). De er kun til orientering.
+
+- **Generér relationsgraf med AI**: AI gennemlæser dialogen og udleder relationer mellem karaktererne med farver efter kategoriforklaringen. Filtrering efter **fraktion** og kontakten for **fælles optræden** understøttes.
+- **Generér igen med AI** erstatter det tidligere automatiske resultat; **manuelt tilføjede relationer bevares**.
+- **Tilføj relation** udfylder manuelt. Klik på et karakterportræt for at åbne karakterkortet med figur, antal linjer og relationsliste. Portrætminiaturen kan skiftes manuelt blandt kandidaterne.
+- Kontakten **Enginegengivelse (eksperimentel)** deles med handlingsgrafen. Når den er slået til, gengiver enginesandkassen figurerne. Aktivér den kun for betroede spil; hvis den fejler, kan kontakten slås fra.
 
 ## 11. Eksportér spil
 
 ![Eksportér spil](../screenshots/06-export.png)
 
-Tilføj først skrifttyper, og gennemgå uoversatte poster og eksportadvarsler. Afhængigt af spillets understøttelse kan du vælge standardsprog, et flydende ikon eller en indbygget knap. Hvis spillet allerede har en sprogmenu, skal du teste eksporten via den menu.
+Ret ødelagte variabler eller markører post for post; ellers bevarer disse poster originalteksten ved eksport. Hvis en oversættelse er i konflikt med en term eller et karakternavn med samme navn, bruges postens oversættelse.
 
-Ret beskadigede variabler eller tags i hvert enkelt element. Ellers eksporteres de pågældende elementer med kildeteksten. Hvis oversættelsen er i konflikt med en term eller et personnavn med samme navn, har elementets oversættelse forrang.
+Revidér enkeltvis → Gem
 
-Ved eksport kontrolleres der for kompileringsfejl. Automatisk rettelse kan bruge modellen, omskrive oversættelser eller springe problematisk indlejret tekst over. Hvis eksporten stadig fejler, kan du finde det relevante script i opgaveloggen og kontrollere det.
+### Metode til sprogskift
 
-`exports/<project>/<project>-translated.zip`
+- **Standardmålsprog** Starter spillet på det valgte sprog uden at tilføje en knap.
+- **Flydende knap**: Øverst til venstre i hovedmenuen og indstillingsskærmen vises trækbare knapper for originalsprog og målsprog uden at ændre spillets egen brugerflade. Placeringen huskes efter træk.
+- **Indlejret knap**: Føjer knappen til spillets egen indstillingsskærm. Valget er ikke tilgængeligt, hvis der ikke findes et sted at indsætte den.
+- Hvis spillet allerede har en indbygget sprogskifter, er standardmålsprog og flydende knap ikke tilgængelige. Kontrollér, om den oprindelige menu kan skifte til den nye oversættelse.
 
-Kontrollér først personnavne, termer og stil, og oversæt derefter brugerfladen og dialogen i portioner. Kontrollér skrifttyper, variabler og tags før eksport. Pak det eksporterede spil ud, og afprøv menuer, gemte spil og forgreninger i selve spillet.
+Projekter med macOS-kilde kan afkrydse **Medtag macOS-appindpakning** (valgt som standard). Den eksporterede pakke indeholder en `.app`, der kan køres med dobbeltklik efter udpakning. Uden afkrydsning indeholder den som pc-versionen kun spilprojektet.
 
-## 12. Opdatér spilversionen og reparér projektet
+### Start eksport
 
-Når der er en ny spilversion, skal du vælge versionsopdatering, angive den nye version af originalspillet og gennemgå opdateringsrapporten. Almindelige programopgraderinger migrerer automatisk projektdatabasen. Ved eksportproblemer med et ældre projekt kan du reparere det med originalspillet i samme version eller en tilknyttet sikkerhedskopi. Undgå at bruge en allerede oversat eksportpakke.
+1. Udfyld dialog- og strengoversættelser
+2. Skriv karakternavne til `translate python`-tilsidesættelsesblokken
+3. Tilføj skrifttypetilknytninger til oversættelsen under «Skrifttypeindstillinger»
+4. Tilføj en sprogskifteindgang efter den valgte metode
+
+Ved eksport kontrolleres kompileringsfejl. Automatisk reparation kan kalde modellen, omskrive oversættelser eller springe problematisk indlejret tekst over. Hvis den stadig mislykkes, kontrolleres det berørte script ud fra opgaveloggen.
+
+`.rpy`-filer fra dekompilering fjernes automatisk. Eksportpakken kører spillets oprindelige scriptbytekode, og spilmotoren kompilerer oversættelsesfilerne ved første start. Projekter oprettet med ældre versioner mangler denne sikkerhedskopi, så eksporten indeholder bytekode, som SDK'et har rekompileret. Det vises på eksportsiden og i opgaveloggen.
+
+Den færdige ZIP ligger i `exports/<projektnavn>/<projektnavn>-translated.zip`. Pak den ud for at køre spillet; «Åbn eksportmappe» på siden fører direkte dertil.
+
+Kontrollér først eksemplerne for målsproget og advarslerne om manglende glyffer. Forhåndsvisningen dækker kun et udsnit af tegnene. Efter eksport skal du kontrollere linjeskift, højre-til-venstre-layout, bogstavsammenføjning, afskæring i menuer og skift tilbage til originalsproget i spillet.
+
+## 12. Opdatér version / reparér projekt
+
+### Opdatér version
+
+Vælg den nye spilversion (mappe eller ZIP). Eksisterende oversættelser, karakternavne, termer og stilguiden bevares. Kildetekst, der svarer til en tidligere post, arver automatisk oversættelsen; kun nye eller ændrede tekster skal oversættes. Der tages automatisk sikkerhedskopi før opdateringen, så den kan rulles tilbage.
+
+Projektstyring → Opdateringsrapport
 
 ### Opgradering og tilbagerulning
 
-Eksportér en projektpakke, luk baggrundstjenesten, og kopiér hele datamappen, før du opgraderer programmet. Gem en separat sikkerhedskopi af spilfilerne. Ved tilbagerulning skal du åbne kopien fra før opgraderingen med den gamle version og gemme oversættelser fra den nye version separat.
+Før en programopgradering eksporteres projektpakker, baggrundstjenesten afsluttes, og hele datamappen kopieres. Gem også eksterne spilsikkerhedskopier. Ved tilbagerulning åbnes kopien fra før opgraderingen med det gamle program, og oversættelser fra den nye version bevares separat.
 
-> Du kan vælge installationssprog. Første gang er visningssproget i Windows valgt som standard, ellers engelsk. Ved opdatering foreslås det seneste valg, og ved afinstallation bruges installationssproget. I Windows bevares data som standard ved afinstallation. Ved interaktiv afinstallation kan du bekræfte sletning af appdata i den viste mappe, herunder projekter og lokale sikkerhedskopier. Ved lydløs afinstallation bevares data altid.
+Installationsprogrammet giver mulighed for at vælge sprog. Første gang følges Windows' visningssprog, og engelsk bruges, hvis det ikke matcher. Opgradering beholder som standard det seneste valg, og afinstallation bruger installationssproget. Windows-afinstallation bevarer som standard dataene. Ved interaktiv afinstallation kan sletning af programdata i den viste mappe bekræftes, herunder projekter og lokale sikkerhedskopier. Stille afinstallation bevarer altid dataene.
 
-**Windows · v0.1.0–v0.5.16**　I Windows slettes hele installationsmappen ved afinstallation. Gem data og sikkerhedskopier uden for mappen.
+**Windows · v0.1.0–v0.5.16** Windows-afinstallationsprogrammet sletter hele installationsmappen. Opbevar data og sikkerhedskopier uden for denne mappe.
 
-Kontrollér målsproget og det lag, der skrives til, første gang du åbner et ældre projekt. Bekræftelse af sproget konverterer ikke oversættelserne. Se først de berørte elementer, og vælg derefter, om de skal migreres, arkiveres eller gendannes.
+Efter opgraderingen kontrolleres først den faktiske datamappe under «Stiindstillinger» og derefter oversættelser, antal karakterer og modelkapacitet. Hvis karakterer mangler, eller oversættelseslags-id'er kun adskiller sig i bogstavstørrelse, bevares både den gamle database og kopien efter opgraderingen, og skrivning i batcher sættes på pause.
+
+Ved første åbning af et ældre projekt kontrolleres målsprog og skrivelag. Bekræftelse af sproget konverterer ikke oversættelser. Forhåndsvis de berørte poster, før du beslutter, om de skal migreres, arkiveres eller gendannes.
+
+### Reparér projekt
+
+Databasestrukturen migrerer automatisk, når projektet åbnes, og originalspillet er ikke nødvendigt. Almindelige programopdateringer kræver ingen projektreparation. Projekter oprettet før v0.5.12 eller uden registreret version bruger muligvis det gamle ressourcelayout; Projektoversigt foreslår en prøvekørsel. Hvis originalspillet ikke findes, kan oversættelsen fortsætte: Eksportér først en projektpakke som sikkerhedskopi, og eksportér derefter spillet til test. Manglende gemte originale bytekoder og ressourcearkivets layout i ældre projekter kan ikke gendannes ud fra oversættelsen. Hvis det eksporterede spil ikke fungerer korrekt, bruges den tilknyttede sikkerhedskopi først eller originalspillet i samme version.
+
+Reparation kan også startes når som helst med «Reparér projekt» på det pågældende projekt under Projektstyring eller direkte fra «Projekthandlinger» i Projektoversigt. Vælg **den oprindelige spilmappe eller ZIP-filen**. Spilversionen kan forblive den samme; brug ikke et spil, der er eksporteret med dette værktøj. Eksisterende oversættelser, navne, termer og stilguiden bevares. Der kræves hverken nyt projekt eller fuld nyoversættelse. Reparation og versionsopdatering bruger samme mekanismer til sikkerhedskopiering, nedarvning og tilbagerulning ved fejl.
 
 ## 13. Promptindstillinger
 
-Projektskabeloner har forrang for globale skabeloner. Brugerfladens sprog afgør, hvilket sæt skabeloner der bruges. Ældre tilpasninger til forenklet kinesisk findes stadig under det sprog. Mangler der målvariabler, skal du kontrollere skabelonen, før du bekræfter fortsat brug eller skifter til den indbyggede skabelon. Offlineforhåndsvisningen bruger syntetiske eksempler.
+Brugerfladesproget bestemmer, hvilket promptsæt der aktuelt bruges. Arbejdsbordet kan forhåndsvise skabeloner på andre sprog, kopiere dem til kladden, importere og eksportere enkeltskabeloner og vise historik pr. sprog. Kontrollér redigeringssprog og projektomfang, før du gemmer. Reglerne for målsprog deles af alle brugerfladesprog. Skift af sprog oversætter eller sletter ikke eksisterende tilpassede skabeloner.
 
-`[[target_language]]` · `[[target_language_rules]]`
+`[[target_language]]` indsætter projektets målsprog, og `[[target_language_rules]]` indsætter de særlige regler for dette sprog. Under kategorien «Sprogregler» kan du søge, redigere, sammenligne og gendanne regler for et sprog. Skift af offline forhåndsvisningssprog påvirker kun eksemplerne og ændrer ikke projektet.
 
-`[[text]]` · `[[?x]]` · `submit_translations`
+Første gang en ældre tilpasset skabelon uden målsprogsvariabler bruges, sætter programmet opgaven på pause og viser de manglende elementer. Du kan redigere den, skifte til en kopi af den indbyggede skabelon kun for dette projekt, bekræfte fortsat brug eller annullere. Ved fortsat brug bevares den gamle tekst uændret, og manglende variabler tilføjes ikke automatisk. Efter lagring skal handlingen startes igen. Hvis skabelonens indhold eller kilde ændres, kan ny bekræftelse være nødvendig.
+
+Planlagte opgaver læser reglerne fra det projekt, opgaven tilhører. Ved en ubekræftet skabelon sendes ingen modelanmodning i den kørsel. Kontrollér seneste status i Opgavecenteret, åbn det pågældende projekt, start samme handling manuelt, og kontrollér skabelonen.
+
+- **Opgaveskabeloner** kan redigeres direkte. Skriv først faste instruktioner og outputformatet, og placer referencedata og kildetekst til sidst.
+- **Protokolskabeloner** kræver først klik på «Lås avanceret redigering op». Hvis påkrævede variabler eller faste markører mangler, følges vejledningen, og de gendannes før lagring.
+- **Skrivebeskyttede regler** omfatter værktøjet til batchindsendelse af oversættelser, værktøjer til grundig gennemgang, beskyttelse af navnemarkører og forbindelsestest. De kan ikke overskrives ved import og påvirkes ikke af gendannelse til standardværdier.
+
+Klik på «Forhåndsvis forespørgsel» for at se beskeder og værktøjer i et syntetisk eksempel. Forhåndsvisningen sker lokalt uden spiltekst og sender ingen anmodninger til modellen. Inputmængde og sammenhængende fælles præfiks estimeres ud fra to eksempler; faktiske cachetræf og omkostninger aflæses i forbrugsstatistikken og udbyderens regning. Opfølgninger udelader mellemliggende modelsvar.
+
+Før lagring kan kladden sammenlignes med den indbyggede, globale eller projektspecifikke tekst. Eksporteret JSON indeholder den aktuelle kladde, så vær opmærksom på eget indhold. Import kontrollerer skabelonens ID og version. Import og gendannelse fra historik erstatter kun redigeringsfeltets indhold; først klik på «Gem» anvender ændringen. For hver skabelon gemmes de seneste 10 brugerdefinerede versioner, der er erstattet eller ryddet, globalt og for det aktuelle projekt. Historikken gemmes lokalt. Hvis et andet vindue har ændret indholdet, eller projektet er skiftet, eksporteres kladden før opdatering.
+
+- **Global (alle projekter)**: Gælder alle projekter
+- **Dette projekt**: Gælder kun det aktuelle projekt og har forrang over globale indstillinger; poster uden projekttilsidesættelse bruger stadig de globale indstillinger
+
+### Faste markører
+
+Ændring af protokollen kan påvirke tolkning og cachelagring. Bevar påkrævede variabler og faste markører før lagring.
+
+- `[[x]]` **Direkte indsættelse**: Indsæt værdien af x uændret. Hvis værdien er tom, forbliver feltet tomt, og den omgivende tekst sendes som normalt.
+- `[[?x]]` angiver et valgfrit afsnit. Hvis værdien er tom, forsvinder hele afsnittet sammen med én tom linje.
+- `#` kommentarlinjer fjernes automatisk før prompten sendes til AI.
+
+Linjeskift bruger almindelige linjeskift i skabelonen; etiketter påvirker ikke layoutet. Klik på en pladsholderknap nedenfor for at indsætte etiketten ved markøren. Hvis en pladsholder slettes, indsættes det tilhørende indhold ikke længere; følg kladdens valideringsmeddelelser.
 
 ## 14. Programlog
 
-Filtrér efter søgeord, logniveau og modul. I logindstillingerne kan du eksportere en diagnosticeringspakke med følsomme oplysninger sløret eller midlertidigt slå detaljeret logning til. Logfiler opbevares som standard i 30 dage. En kortere periode sletter udløbne logfiler permanent. Loggen over modelforespørgsler administreres separat.
+Søg i logposter inden for opbevaringsperioden under «Programlog», og filtrer efter niveau og modul. Klik på en hændelse på tidslinjen eller i listen for detaljer. «Følg nyeste logposter» aktiverer automatisk opdatering.
 
-`logs/` · `app.log`
+Programloggen gemmes dagligt på denne computer. Som standard bevares den i 30 dage; det ændres under Logindstillinger.
 
-### Forespørgselslog
+Forkortelse af perioden sletter udløbne programlogfiler og kan ikke fortrydes.
 
-Detaljerne for de seneste cirka 500 forespørgsler kan indeholde originaltekst og oversættelser. Hvis du rydder detaljerne, slettes forespørgsler og svar fra alle projekter. Forbrugsoversigten bevares.
+Under «Logindstillinger» vises logmappen, og du kan eksportere en anonymiseret diagnosepakke eller midlertidigt slå detaljeret logning til. Detaljeret logning slås automatisk fra ved genstart af tjenesten. Kontakten påvirker ikke registreringen af modelkald.
+
+Tidslinjerne for både programlog og anmodningslog understøtter zoom med musehjulet, panorering ved træk og rulning med Shift nede. Vælg hændelser med piletasterne, og klik på «Gå til» for at vende tilbage til den valgte post.
 
 ## 15. Planlagte opgaver
 
-Vælg projekt og omfang, og indstil en nedtælling, et tidspunkt eller et tidsrum. Et tidsrum kan strække sig over midnat. Igangværende opgaver annulleres ved tidsrummets udløb. Kørsler, der blev sprunget over, mens tjenesten var stoppet, køres ikke efterfølgende. Kontrollér manuelt skabeloner, der afventer bekræftelse, før du starter.
+Lad opgaver køre automatisk på et bestemt tidspunkt. En typisk anvendelse er batchoversættelse, når modeltjenesten har lave priser: Planlæg om aftenen, og se resultatet næste dag. Opret under «Arbejdsgang → Planlagte opgaver» i sidebjælken. Indstillingerne svarer til direkte kørsel (oversættelsesomfang, navnetilstand, eksportvalg osv.), og du angiver et **målprojekt**. Når tiden kommer, opbygges ressourcer og køres uafhængigt for dette projekt, uanset hvilket projekt brugerfladen viser.
 
-`23:00–05:00`
+- **Nedtælling**: Indstil en forsinkelse i minutter, timer eller dage; opgaven kører én gang og slås derefter automatisk fra.
+- **Bestemt tidspunkt**: Kør én gang på et bestemt tidspunkt, eller vælg **Gentag dagligt**.
+- **Tidsrum**: Start automatisk hver dag i vinduet HH:MM–HH:MM (kan strække sig over midnat, f.eks. 23:00–05:00). **Når vinduet slutter, annulleres igangværende opgaver automatisk** (den aktuelle batch afsluttes). Vælg kun én gang eller daglig gentagelse.
 
-Når browseren lukkes, fortsætter opgaverne, så længe baggrundstjenesten kører. Åbn brugerfladen igen for at se status. Opgaverne afbrydes, hvis du lukker tjenesten.
+- Missede tidspunkter/tidsrum **køres ikke senere** (springes over, hvis computeren er slukket, eller tjenesten ikke kører).
+- Udløste opgaver vises i Opgavecenteret (statuslinjen/klokken nederst), hvor status, fejl og bekræftelser behandles. Opgaver som indlejret tekst, der kræver manuel bekræftelse, standses ved «Afventer bekræftelse» i Opgavecenteret.
+- Understøttede opgavetyper: batchoversættelse af dialog/UI, navneoversættelse + analyse, eksport af spil, udtræk af indlejret tekst, genopbygning af kildehenvisninger for UI-strenge, opbygning af handlings- og relationsgrafer, eksport af projektpakker og nye forsøg på mislykkede poster.
 
-Efter en fejl eller afbrydelse skal du først finde den oprindelige opgave i opgavecenteret. Hvis den kan køres igen, behandles kun uafsluttede elementer fra den oprindelige afgrænsning. Kan den ikke bekræftes, skal du gå tilbage til den oprindelige side og vælge igen. Allerede afsendte forespørgsler kan stadig koste penge.
+Planlagte opgaver læser reglerne fra det projekt, opgaven tilhører. Ved en ubekræftet skabelon sendes ingen modelanmodning i den kørsel. Kontrollér seneste status i Opgavecenteret, åbn det pågældende projekt, start samme handling manuelt, og kontrollér skabelonen.
 
-## 16. MCP-forbindelse
+## 16. MCP-integration
 
-![MCP-forbindelse](../screenshots/12-mcp.png)
+![MCP-integration](../screenshots/12-mcp.png)
 
-Når funktionen er slået til, skal du kopiere det faktiske slutpunkt og vælge Streamable HTTP i klienten. Opret forbindelsen igen, når du skifter mellem udvalgte værktøjer og alle værktøjer. Tokenet beskytter kun MCP-slutpunktet. Den lokale Web API er ikke omfattet af beskyttelsen. Giv kun klienter, du har tillid til, adgang.
+Aktivér den under «Indstillinger → MCP-integration» til venstre. Endepunktet har formen:
 
-`http://127.0.0.1:7861/mcp/` · `Authorization: Bearer <token>` · `/api`
+```
+http://127.0.0.1:7861/mcp/
+```
+
+Porten følger miljøvariablen `PORT` og er som standard 7861. Indstillingssiden viser den faktiske adresse og kan kopiere den med ét klik.
+
+Til en standard MCP-klient vælges transporten Streamable HTTP, og URL'en sættes til endepunktet ovenfor. Hvis der er angivet et token, tilføjes anmodningsheaderen `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
 ```
 
+### Værktøjsomfang
+
+Som standard tilbyder «Udvalgt» værktøjer til overordnede arbejdsgange. «Fuld» kan desuden kalde værktøjer, der genereres ud fra API'et.
+
+Genopret forbindelsen i klienten, og opdater værktøjslisten efter skift af omfang.
+
 `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
 
-`succeeded` → `result` → `path` / `download_url`
+### Arbejdsgang for langvarige opgaver
+
+1. Kald et `start_*`-værktøj → returnerer `{job_id}`
+2. Kald `wait_job(job_id)` og vent (som standard højst 60 sekunder; ventningen kan fortsættes)
+3. Hvis `waiting_input` returneres (f.eks. bekræftelse af medfølgende oversættelser eller gennemgang af indlejret tekst), opbygges svaret efter `question.type`, og `answer_job` kaldes; fortsæt derefter med `wait_job`
+4. `succeeded` → `result` → `path` / `download_url`
+
+### Farlige handlinger og sikkerhed
+
+- Sletning af projekter, overskrivende import osv. kræver udtrykkeligt `confirm=true`; ellers afviser værktøjet handlingen og forklarer konsekvenserne.
+- MCP-endepunktet lytter kun på denne computer. Et eventuelt token kontrollerer kun `/mcp` og **blokerer ikke `/api`**. WebUI og andre lokale processer kan stadig få direkte API-adgang med samme tillidsniveau som når MCP er deaktiveret.
+- Når et token er angivet, returnerer anmodninger uden korrekt Bearer 401. Anmodninger med browser-Origin afvises altid for at forhindre ondsindede websider i at tilgå den lokale MCP-tjeneste.
 
 ## 17. Skrifttyper i programmet
 
-Tilføj skrifttyper, der indeholder de nødvendige tegn og må distribueres. Du kan vælge flere filer på én gang. Eksporten stopper, hvis der ikke er en brugbar skrifttype. Kontrollér, hvilke projekter der bruger skrifttypen, før du sletter den.
+Programmet leveres uden skrifttyper. Tilføj en skrifttype, der understøtter den oversatte tekst, og som må videredistribueres.
 
-`fonts/` · `.ttf` · `.otf` · `.ttc`
+- Listen viser alle skrifttyper i programmet med navn, format, størrelse og placering. Under hver post vises en forhåndsvisning med en fast eksempeltekst.
+- **Tilføj skrifttype**: Vælg `.ttf`-, `.otf`- og `.ttc`-filer på computeren. Flere filer kan vælges samtidig. Skrifttyperne gemmes i mappen `fonts` i datamappen.
+- **Slet**: Skrifttyper i datamappen kan slettes. Hvis projekter bruger en skrifttype som erstatning, vises de først, og skrifttypen slettes kun efter bekræftelse. Skrifttyper i programmappen kan ikke slettes.
+- `.ttc`-skrifttyper kan ikke forhåndsvises i browseren, men bruges stadig til erstatning ved eksport.
 
-## 18. Skrifttypekonfiguration
+Ved eksport af et spil skal der være mindst én skrifttype i programmet. Hvis der ikke er nogen, afbrydes eksporten med en meddelelse.
 
-Angiv en standardskrifttype til erstatning for det aktuelle projekt. For hver skrifttype kan du også bevare originalen eller vælge en anden erstatning. Eksportér igen efter ændringer, og kontrollér i spillet, om der mangler tegn, og om tegnforbindelser, linjeskift og tekst fra højre mod venstre vises korrekt.
+## 18. Skrifttypeindstillinger
 
-Kontrollér først personnavne, termer og stil, og oversæt derefter brugerfladen og dialogen i portioner. Kontrollér skrifttyper, variabler og tags før eksport. Pak det eksporterede spil ud, og afprøv menuer, gemte spil og forgreninger i selve spillet.
+Kontrollér først eksemplerne for målsproget og advarslerne om manglende glyffer. Forhåndsvisningen dækker kun et udsnit af tegnene. Efter eksport skal du kontrollere linjeskift, højre-til-venstre-layout, bogstavsammenføjning, afskæring i menuer og skift tilbage til originalsproget i spillet.
+
+Her bestemmes, hvilken skrifttype hver spilskrifttype erstattes med ved eksport. Konfigurationen gemmes i projektet; ændringer træder først i kraft ved ny eksport.
+
+- **Standardskrifttype til erstatning**: Ved eksport erstattes hver registrerede skrifttype som standard med denne skrifttype.
+- **Registrerede skrifttyper**: Skrifttyper kommer fra tre steder: motorens indbyggede skrifttyper, skrifttypefiler i spilmappen og skrifttyper i spilarkiver. Hver række viser den oprindelige skrifttype, valget af erstatning og en forhåndsvisning efter erstatning.
+- Hver skrifttype kan indstilles på én af følgende tre måder.
+- **Brug standardskrifttypen**: Erstat med den valgte standardskrifttype ovenfor.
+- **Erstat ikke**: Behold spillets oprindelige skrifttype. Velegnet, når den oprindelige skrifttype allerede indeholder de nødvendige glyffer.
+- **Angiv skrifttype**: Erstat med en anden skrifttype i programmet.
+- Hvis et script henviser til et skrifttypenavn med forskellige store og små bogstaver eller med en indledende skråstreg, erstattes det stadig korrekt ved eksport.
+
+Hvis der ikke findes skrifttypefiler til forhåndsvisning, eller browseren ikke kan forhåndsvise formatet, forklarer siden hvorfor. Selve erstatningen påvirkes ikke.
 
 ## 19. Forbrugsstatistik
 
-Filtrér efter tidsrum, projekt, udbyder og model. Klik på en forespørgsel for at se detaljerne. Angiv priser pr. million tokens. Et tomt felt betyder ukendt pris, og nul betyder gratis. Priser kan fastsættes pr. tidsrum. Genberegning af tidligere omkostninger skal bekræftes særskilt.
+Vælg start- og slutdato, og filtrer efter projekt, udbyder, model, opgave eller status. Se tendenser pr. time, dag, måned eller år. Farvelæg efter model, tokentype eller projekt, og hold markøren over for at se hvert forbrug. Klik på en søjle for at se perioden nærmere.
 
-### Forespørgselslog
+Tidslinjen i «Anmodningslog» omfatter alle gemte poster, der matcher filtrene. Klik på tidslinjen eller en tabelrække for at kontrollere anmodning, svar, forbrug og varighed i en dialog. «Følg nyeste» aktiverer automatisk opdatering; et manuelt valg sætter følgningen på pause.
 
-Detaljerne for de seneste cirka 500 forespørgsler kan indeholde originaltekst og oversættelser. Hvis du rydder detaljerne, slettes forespørgsler og svar fra alle projekter. Forbrugsoversigten bevares.
+Modelkald gemmes lokalt i app.db. De seneste ca. 500 anmodningsdetaljer kan indeholde spiltekst og oversættelser, så del dem med omtanke. Rydning af detaljer sletter anmodninger og svar for alle projekter, men bevarer forbrugsoversigten.
 
-`data/app.db`
+Input opdeles i almindeligt input, cachelæsning og cacheskrivning. Dele, der ikke kan henføres, vises som ukategoriseret input, og ikke-rapporterede målinger vises som ukendte.
 
-> Efter opgradering fra v0.5.16 kan du se gemte oplysninger om tidligere forespørgsler, men de tæller ikke med i det samlede forbrug. Tjek tidligere udgifter på udbyderens fakturaer.
+Vælg valuta under «Konfigurer priser», og angiv enhedspriser pr. million tokens for almindeligt input, output, cachelæsning og cacheskrivning. Tomt betyder ukendt, og 0 betyder gratis. Forskellige valutaer summeres hver for sig.
+
+Når prissætning efter tidspunkt er slået til, kan du vælge anmodningens lokale tid eller en fast UTC-forskydning. Tidsrum kan strække sig over midnat, omfatter startminuttet, udelader slutminuttet og må ikke overlappe. Uden for tidsrummene bruges standardprisen. Hvis historiske poster mangler tidspræcision til at fastslå den gældende pris, bevares den oprindelige pris.
+
+Som standard prissættes kun anmodninger, der sendes efter lagring. Når «Overskriv historiske omkostninger» afkrydses og bekræftes, genberegnes nøjagtigt prissatte poster for den aktuelle konfiguration, det aktuelle endepunkt og den aktuelle model med de nye priser. Usikre poster bevarer deres oprindelige værdi, og de oprindelige prisposter bevares.
+
+Angiv enhedspriserne igen, når udbyderen eller API-adressen ændres.
+
+> Efter opgradering fra v0.5.16 kan bevarede ældre anmodningsdetaljer ses, men de tilføjes ikke til forbrugsoversigten. Kontrollér historiske omkostninger mod udbyderens regning.
 
 ## 20. Præferencer
 
-Programmet følger som standard systemsproget. Sprogvalget påvirker også prompts og nye analyser. Et skift af brugerfladens sprog ændrer ikke eksisterende oversættelser. Præferencer gemmes automatisk. Hvis det mislykkes, kan du prøve igen. Flytning af datamappen kræver særskilt bekræftelse.
+Programsproget følger som standard systemet. Under Præferencer kan du skifte sproget for brugerfladen, hele promptsættet og nyligt genererede analysenoter. Nye projekter bruger som standard programsproget som oversættelsesmål; det kan ændres under Præferencer eller ved projektoprettelse. Eksisterende projekter beholder deres faste mål. Skift af brugerfladesprog omskriver ikke spiloversættelser, tidligere analyser eller igangværende opgaver. Den næste planlagte opgave bruger det programsprog, der er aktivt ved dens udløsning.
 
-Vælg ét af de 41 målsprog, når du opretter et projekt. Som standard følger målsproget brugerfladens sprog. Du kan også vælge det i indstillingerne. Opret et nyt projekt ud fra det oprindelige spil for at oversætte til et andet sprog.
+Præferencer gemmes automatisk. Hvis lagring mislykkes, kan «Prøv at gemme igen» bruges. Flytning af datamappen kræver stadig separat bekræftelse.
+
+Hvis en ældre bruger opgraderer på et ikke-kinesisk system, kontrolleres programsproget først. Ældre tilpassede skabeloner på forenklet kinesisk ligger stadig under forenklet kinesisk. Hvis de skal fortsætte med at blive brugt, skiftes tilbage til forenklet kinesisk, eller de kopieres til den aktuelle sprogkladde under promptindstillinger, kontrolleres og gemmes.
+
+Efter opgraderingen kan du vælge «Bevar den oprindelige konfiguration» eller «Åbn opsætningsguiden». Bevarer du den oprindelige konfiguration, slås automatisk sikkerhedskopiering af originalspillet ikke til.
+
+Antallet af logdage ændres under «Programlog → Logindstillinger».
 
 ## 21. Projektsprog
 
-Kildesproget kan genkendes automatisk eller angives manuelt. Rettelser på enkelte linjer har forrang for fil- og sceneindstillinger. Navnet på det oversættelseslag, der skrives til, skelner mellem store og små bogstaver. Migrering udfylder kun tomme felter og bevarer manuelle tilknytninger. Efter arkivering af inaktive oversættelseslag kan du se en forhåndsvisning af gendannelsen for hver batch.
+Ved første åbning af et ældre projekt kontrolleres først målsprog og skrivelag. Bekræftelse af sproget konverterer ikke oversættelser. Forhåndsvis de berørte poster, før du beslutter migrering, arkivering eller gendannelse.
 
-Kontrollér målsproget og det lag, der skrives til, første gang du åbner et ældre projekt. Bekræftelse af sproget konverterer ikke oversættelserne. Se først de berørte elementer, og vælg derefter, om de skal migreres, arkiveres eller gendannes.
+At rette det registrerede kildesprog ændrer ikke oversættelsesmålsproget. Versionsopdatering, reparation og import af projektpakker beholder projektets oprindelige mål. Import mellem projekter er kun mulig for ens mål; forenklet og traditionelt kinesisk kan ikke importeres direkte mellem hinanden. Hvis et ældre projekt har et ukendt oversættelseslag, skal du først tage en sikkerhedskopi og derefter kontrollere sproget for eksisterende oversættelser i panelet Projektsprog. Bekræftelsen konverterer ikke eksisterende oversættelser.
 
-`game/tl/chinese/` · `game/tl/tchinese/`
+### Kildesprogstilstand
+
+Automatisk identifikation → Angiv manuelt / Ukendt (konservativ)
+
+Ny identifikation opdaterer kun offline-resultater og grundlag. Manuelt låste sprog og manuelle tilsidesættelser bevares. Forhåndsvis konsekvenserne, før tilstand eller sprog ændres.
+
+Indstillingsrækkefølgen er enkelte linjer, derefter manuelle fil- eller scenetilsidesættelser, derefter projektindstillinger eller lokal automatisk identifikation.
+
+### Aktivt skrivelag
+
+Det aktive lag skelner mellem store og små bogstaver. Skrivebeskyttede ældre lag kan gennemgås og migreres fra, og inaktive lag kan forhåndsvises til arkivering og gendannelse.
+
+- Kun uoversatte poster i det aktive lag udfyldes. Eksisterende oversættelser og manuelle tilknytninger overskrives ikke. Poster, der kun findes i kildelaget, og filer i oprindelige lag uden for målet bevares skrivebeskyttet.
+- Arkivering flytter kun bekræftede ældre rækker fra inaktive lag ud af hovedtabellen og gemmer et komplet gendannelsesøjebliksbillede. Det aktive lag ændres ikke, og almindelig scanning arkiverer aldrig.
+- Gendannelse genskaber de oprindelige id'er, skabeloner, oversættelser, manuelle bekræftelser og tilknytningsreferencer nøjagtigt som i batchens øjebliksbillede. Senere tilføjede data overskrives ikke.
 
 ## 22. Projektoversigt
 
-Se, hvor langt oversættelsen er nået, og få forslag til næste trin. Fra kontrollen før oversættelse kan du gå videre til navnetilknytninger eller gennemgang af indlejret tekst. Du kan altid åbne introduktionsguiden igen fra menuen Hjælp.
+Når opsætningen er færdig, viser projektbiblioteket en tjekliste fra modelkonfiguration til eksport og prøvekørsel. Efter åbning af et projekt kan du fortsætte under Projektoversigt eller når som helst klikke på «Hjælp og om → Kom i gang» øverst til højre og springe til det ønskede trin.
 
-Kontrollér først personnavne, termer og stil, og oversæt derefter brugerfladen og dialogen i portioner. Kontrollér skrifttyper, variabler og tags før eksport. Pak det eksporterede spil ud, og afprøv menuer, gemte spil og forgreninger i selve spillet.
+Kontrol før oversættelse → Gennemgang af navnetilknytninger / Gennemgang af indlejret tekst
+
+Kontrollér først navne, termer og stil, og oversæt derefter brugerflade og dialog i batcher. Kontrollér skrifttyper, variabler og markører før eksport. Efter udpakning af det færdige produkt testes menuer, gemte spil og forgreninger.
 
 ### Opgavecenter
 
-Opdatér siden for at se opgaverne igen. Hvis en opgave kræver bekræftelse, skal du åbne den og kontrollere, hvad der skal afklares, før du fortsætter.
+Når browseren lukkes, fortsætter opgaverne, så længe baggrundstjenesten kører. Åbn brugerfladen igen for at se status. Afslutning af tjenesten afbryder opgaverne.
 
-Når browseren lukkes, fortsætter opgaverne, så længe baggrundstjenesten kører. Åbn brugerfladen igen for at se status. Opgaverne afbrydes, hvis du lukker tjenesten.
+Hvis en opgave mislykkes eller afbrydes, kontrolleres den oprindelige opgave først i Opgavecenteret. Når den kan prøves igen, behandles kun uafsluttede poster inden for det oprindelige omfang. Hvis omfanget ikke kan bekræftes, skal posterne vælges igen på den oprindelige side. Allerede sendte anmodninger kan stadig faktureres.
 
-Efter en fejl eller afbrydelse skal du først finde den oprindelige opgave i opgavecenteret. Hvis den kan køres igen, behandles kun uafsluttede elementer fra den oprindelige afgrænsning. Kan den ikke bekræftes, skal du gå tilbage til den oprindelige side og vælge igen. Allerede afsendte forespørgsler kan stadig koste penge.
+### Forbrugsstatistik
+
+Modelkald gemmes lokalt i app.db. De seneste ca. 500 anmodningsdetaljer kan indeholde spiltekst og oversættelser, så del dem med omtanke. Rydning af detaljer sletter anmodninger og svar for alle projekter, men bevarer forbrugsoversigten.
+
+### Ofte stillede spørgsmål
+
+- **Projektlisten er tom efter opgradering.** Kontrollér datamappen og det eksterne drev under «Stiindstillinger». Bevar den gamle og nye mappe, og flyt først efter at den gamle projektplacering er bekræftet. Overskriv aldrig eksisterende data med en tom mappe.
+- **Der findes oversættelser, men eksporten viser originalteksten.** Sammenlign det aktive lag med scriptsprogets identifikator under «Projektsprog», og vær opmærksom på bogstavstørrelse. Kontrollér derefter poster uden placering samt advarsler om variabler og markører. Tag sikkerhedskopi og forhåndsvis de berørte poster for at undgå at betale for oversættelsen igen.
+- **En ældre opgave har ingen knap til nyt forsøg.** Hvis det oprindelige opgaveomfang mangler, projektets indhold er ændret, eller der ikke længere findes poster at udfylde, kontrolleres de gemte resultater først. Gå derefter tilbage til den oprindelige side og vælg de poster, der stadig skal oversættes.

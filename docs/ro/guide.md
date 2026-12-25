@@ -1,243 +1,527 @@
-# Instrument de traducere pentru Ren'Py · Ghid de utilizare
+# Instrument de traducere Ren'Py · Ghid de utilizare
 
-[README](README.md) · [Descarcă](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
+[README](README.md) · [简体中文](../使用说明.md) · [Versiuni publicate](https://github.com/yschdxm/renpy-translator/releases)
 
-Cu instrumentul de traducere pentru Ren'Py, importați folderul jocului sau o arhivă ZIP într-un proiect local, verificați traducerile și exportați o copie a jocului pentru testare.
+Folosește instrumentul de traducere Ren'Py pentru a importa directorul sau arhiva ZIP a unui joc într-un proiect local, a verifica traducerile și a exporta o copie a jocului pe care o poți testa.
 
-> Importați numai jocuri din surse de încredere, pe care aveți permisiunea să le prelucrați. Solicitările către model pot include textul original, traduceri și context și pot genera costuri. Începeți cu traducerea de probă a unui fragment scurt.
+Importă numai jocuri din surse de încredere, pentru care ai permisiunea de prelucrare. Cererile către model pot conține textul original, traduceri și context și pot genera costuri. Încearcă mai întâi traducerea unui eșantion mic de text.
 
-Configurarea modelului → Gestionarea proiectelor → Nume și personaje → Textele interfeței → Dialoguri → Configurarea fonturilor → Exportul jocului
+**Prima utilizare**　Alege limba aplicației din „Preferințe” și testează conexiunea în „Configurarea modelului”. Butonul „?” de lângă titlul paginii deschide capitolul corespunzător. Capturile de ecran indică locul comenzilor. Denumirile butoanelor sunt cele din interfața curentă.
+
+Configurarea modelului → Proiect nou → Nume și personaje → Șiruri de interfață → Dialoguri → Configurarea fonturilor → Exportarea jocului
+
+**Alte limbi · Languages**
+
+[English](../en/guide.md) · [繁體中文](../zh-Hant/guide.md) · [日本語](../ja/guide.md) · [한국어](../ko/guide.md) · [Español](../es/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Italiano](../it/guide.md) · [Português](../pt/guide.md) · [Nederlands](../nl/guide.md)
+
+[Svenska](../sv/guide.md) · [Dansk](../da/guide.md) · [Norsk](../no/guide.md) · [Suomi](../fi/guide.md) · [Polski](../pl/guide.md) · [Čeština](../cs/guide.md) · [Română](../ro/guide.md) · [Magyar](../hu/guide.md) · [Türkçe](../tr/guide.md) · [Ελληνικά](../el/guide.md)
+
+[Русский](../ru/guide.md) · [Українська](../uk/guide.md) · [Български](../bg/guide.md) · [Српски](../sr/guide.md) · [العربية](../ar/guide.md) · [فارسی](../fa/guide.md) · [עברית](../he/guide.md) · [اردو](../ur/guide.md) · [हिन्दी](../hi/guide.md) · [বাংলা](../bn/guide.md)
+
+[मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](../vi/guide.md) · [Bahasa Indonesia](../id/guide.md) · [Bahasa Melayu](../ms/guide.md) · [Filipino](../fil/guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
 
 ## 1. Configurarea modelului
 
 ![Configurarea modelului](../screenshots/07-settings.png)
 
-Alegeți un furnizor sau configurați un API compatibil, introduceți cheia și ID-ul modelului și verificați dimensiunea ferestrei de context și lungimea maximă a răspunsului. Testați conexiunea, salvați și activați configurația.
+Alege un furnizor sau o interfață personalizată compatibilă, completează cheia și ID-ul modelului și verifică fereastra de context și lungimea maximă de ieșire. Testează conexiunea, salvează și activează configurația.
 
-Configurația activă se aplică tuturor proiectelor. Obținerea listei de modele consultă doar catalogul. Introduceți limitele reale ale serviciului. Raționamentul poate consuma din cota de ieșire. Dacă lungimea maximă a ieșirii rămâne necompletată după actualizare, introduceți-o din nou.
+Apasă „Obține lista de modele” pentru a citi online modelele disponibile în contul curent și a le adăuga în lista derulantă. Această operație citește numai catalogul de modele și nu trimite text de tradus. Platformele cu multe modele, precum SiliconFlow și OpenRouter, oferă o listă online din care poți alege. Dacă alegi „Interfață personalizată compatibilă cu OpenAI”, poți completa manual URL-ul de bază și ID-ul modelului, păstrând compatibilitatea cu gateway-uri speciale.
 
-În setările avansate puteți modifica temperatura și modul de raționament. Memorarea explicită în cache este dezactivată implicit și este disponibilă doar pentru anumite combinații de adresă a serviciului și model. Scrierea sau stocarea în cache poate fi taxată.
+- **Fereastră de context** Capacitatea totală oferită efectiv de serviciul modelului (1 K = 1,024 Tokens, 1 M = 1,048,576 Tokens). Pentru modelele locale, completează valoarea încărcată efectiv.
+- **Lungime maximă de ieșire** Numărul maxim de tokenuri de ieșire permis pentru o cerere, inclusiv consumul de gândire pe care furnizorul îl include în cotă. Este folosit pentru limita de generare și pentru împărțirea dinamică pe loturi.
+- Conținutul gândirii intră în lungimea maximă de ieșire. Toate funcțiile de traducere și verificare folosesc această setare.
 
-`1 K = 1,024 Tokens` · `1 M = 1,048,576 Tokens`
+Setările avansate permit ajustarea temperaturii și a modului de gândire. Memoria cache explicită este oprită implicit și este disponibilă numai pentru anumite combinații de adrese de serviciu și modele. Scrierea sau stocarea în cache poate genera costuri.
+
+După schimbarea furnizorului sau a modelului, verifică din nou capacitatea și prețurile unitare. Pentru configurațiile modelelor vechi, fereastra de context este convertită din K în tokenuri. În versiunile vechi, valoarea 1000 însemna că limita de ieșire nu era specificată. După actualizare, câmpul rămâne gol și trebuie completat conform capacității reale. Configurațiile noi permit introducerea explicită a valorii 1000.
+
+Configurația activă se aplică tuturor proiectelor. Pentru SDK și directorul de date, consultă capitolul 2. Pentru integrarea MCP, consultă capitolul 16. Pentru statisticile de utilizare, consultă capitolul 19.
 
 ## 2. Configurarea căilor
 
 ![Configurarea căilor](../screenshots/11-paths.png)
 
-Aplicația caută SDK-ul corespunzător versiunii motorului și încearcă să îl descarce dacă lipsește. Dacă se folosește o versiune alternativă, consultați jurnalul sarcinii. Înainte de migrare, așteptați încheierea sarcinilor și selectați un dosar gol. Lăsați aplicația deschisă pe durata migrării.
+### Ren'Py SDK
 
-`tools/` · `projects/` · `config/` · `data/` · `fonts/` · `backups/` · `exports/`
+La crearea, actualizarea și exportul proiectelor, aplicația caută SDK-ul care corespunde exact versiunii motorului jocului și descarcă automat versiunea exactă lipsă. Dacă aceasta nu poate fi obținută, se folosește cea mai nouă versiune din aceeași versiune majoră, iar jurnalul sarcinii afișează un mesaj. SDK-ul este instalat în `tools/` din directorul de date.
 
-Înainte de a actualiza aplicația, exportați pachetul proiectului, opriți serviciul din fundal și copiați întregul director de date. Păstrați separat o copie de siguranță a jocului original. Pentru a reveni la versiunea anterioară, deschideți cu aplicația veche copia făcută înainte de actualizare și păstrați separat traducerile realizate cu versiunea nouă.
+### Directorul de date
 
-> Salvează o copie de siguranță completă în afara ambelor dosare și rezervă spațiu pentru o copie integrală. Aplicația copiază și verifică fișierele înainte de schimbare, apoi șterge doar originalele identice. Actualizarea aplicației nu necesită mutarea datelor.
+Aici sunt păstrate proiectele, configurațiile, jurnalele, exporturile și alte date. Înainte de migrare, așteaptă încheierea sarcinilor, păstrează o copie completă separată și alege un director gol. Nu opri serviciul în timpul migrării. Schimbarea locației externe pentru copiile de rezervă ale jocurilor originale nu mută copiile existente.
+
+Înainte de actualizarea aplicației, exportă pachetul proiectului, oprește serviciul din fundal și copiază întregul director de date. Păstrează separat copiile de rezervă externe ale jocurilor. Pentru revenirea la versiunea anterioară, deschide cu aplicația veche copia făcută înainte de actualizare și păstrează separat traducerile produse cu versiunea nouă.
+
+> Înainte de migrare, păstrează o copie completă în afara ambelor directoare și rezervă spațiu pentru întreaga cantitate de date. Aplicația copiază și verifică mai întâi fișierele. Vechile copii identice sunt eliminate numai după reușita schimbării locației. Actualizarea aplicației nu necesită migrarea manuală a datelor.
 
 ## 3. Gestionarea proiectelor
 
 ![Gestionarea proiectelor](../screenshots/01-projects.png)
 
-Când creați un proiect, alegeți una dintre cele 41 de limbi țintă. Limba țintă implicită urmează limba interfeței și poate fi schimbată din preferințe. Pentru a traduce în altă limbă, creați un proiect separat din jocul original.
+Pachetul proiectului păstrează activitatea de traducere. Copia de rezervă a jocului original este folosită pentru reparare sau pentru crearea altui proiect. Jocul exportat este destinat unei rulări de probă. Aceste trei componente nu se pot înlocui una pe alta.
 
-Selectați dosarul jocului original care conține subdosarul game. De asemenea, puteți încărca o arhivă ZIP sau crea un proiect dintr-o copie de rezervă. Dacă lipsește codul sursă, poate fi necesar unrpyc. Dacă este detectată o traducere în limba țintă, o puteți păstra, o puteți elimina doar din copia de lucru sau puteți anula operația.
+### Proiect nou
 
-![Gestionarea proiectelor](../screenshots/08-new-project.png)
+![Proiect nou](../screenshots/08-new-project.png)
 
-`.rpa` → `.rpyc` / `.rpy` → Ren'Py SDK → `game/tl/` → SQLite
+La crearea unui proiect, alege una dintre cele 41 de limbi țintă. Limba țintă implicită urmează limba interfeței și poate fi stabilită din preferințe. Pentru a traduce în altă limbă, creează un proiect separat din jocul original.
 
-Pachetul proiectului păstrează munca de traducere, copia de siguranță a jocului original servește la reparare sau la crearea altui proiect, iar jocul exportat este destinat testării. Cele trei nu se pot înlocui între ele.
+Alege directorul rădăcină al jocului original, care conține subdirectorul `game/`, o arhivă ZIP a jocului sau o copie de rezervă a jocului original. Pachetele de proiect existente pot fi importate în biblioteca de proiecte. La creare, aplicația extrage după necesar arhivele `.rpa`, folosește unrpyc pentru fișierele `.rpyc` al căror cod sursă lipsește, apoi generează șabloane de traducere cu Ren'Py SDK și le importă în SQLite. Pachetul de instalare pentru Windows include componentele de decompilare.
+
+Dacă aplicația detectează că jocul are deja o traducere în limba țintă, poți alege una dintre următoarele acțiuni.
+
+- **Păstrează traducerile și continuă traducerea** Păstrează traducerile existente și continuă cu intrările goale. Dacă directorul conține mai multe traduceri amestecate, verifică mai întâi nivelul scriptului și directorul.
+- **Elimină versiunea de traducere** Elimină directorul țintă numai din copia de lucru și regenerează șabloanele.
+- **Anulează**: renunță la crearea proiectului
+
+Corectarea limbii identificate pentru textul original nu schimbă limba țintă a traducerii. Actualizarea versiunii, repararea și importul pachetului proiectului păstrează ținta inițială a proiectului. Importul între proiecte funcționează numai pentru aceeași limbă țintă. Proiectele în chineza simplificată și cele în chineza tradițională nu pot importa direct unele din altele. Dacă un proiect vechi conține un nivel de traducere nerecunoscut, creează mai întâi o copie de rezervă, apoi verifică în panoul de limbă al proiectului limba traducerilor existente. Confirmarea nu convertește traducerile existente.
 
 ### Copii de rezervă ale jocului
 
-Ștergerea proiectului păstrează copia de rezervă a jocului original. Puteți adăuga unui proiect vechi o copie de rezervă din aceeași versiune. Schimbarea dosarului extern de backup lasă copiile vechi în locul lor. Verificați proiectele asociate înainte de curățare.
+„Backupul jocului” păstrează fișierele originale ale jocului dinaintea prelucrării. „Exportă pachetul proiectului” salvează proiectul de traducere. Copia de rezervă a jocului original nu este inclusă în pachetul exportat.
 
-`backups/originals/` · SHA-256
+La crearea și actualizarea proiectului, poți activa sau dezactiva separat crearea copiei de rezervă. Copia folosește un ZIP necomprimat, de aproximativ dimensiunea jocului original. Încărcarea unei arhive ZIP necesită în plus spațiu temporar pentru extragere.
+
+Locația implicită este `backups/originals` din directorul de date. Poți alege un director extern. Schimbarea locației nu mută copiile externe existente.
+
+Aceeași arhivă este păstrată o singură dată. Dacă crearea sau actualizarea proiectului nu s-a încheiat, copiile de rezervă finalizate pot fi găsite în „Neasociate”.
+
+- Pentru proiectele vechi, apasă „Creează o copie de rezervă pentru proiect”, selectează proiectul și furnizează directorul sau arhiva ZIP a jocului original de aceeași versiune.
+- „Repară proiectul” selectează mai întâi copia de rezervă asociată și verifică suma SHA-256 înainte de utilizare. Poți alege și „Creează proiect din backup”.
+- Ștergerea unui proiect păstrează copia de rezervă a jocului original. Implicit se păstrează ultimele două versiuni istorice, iar cele mai vechi sunt marcate ca „Istoric ce poate fi eliminat”. Înainte de curățare, verifică toate proiectele asociate, bifează copiile și confirmă ștergerea. Eliminarea unei copii de rezervă a jocului original nu șterge traducerile.
+- Dacă verificarea copiei de rezervă eșuează, poți furniza din nou jocul original. Dacă sursa copiei conține legături simbolice sau joncțiuni de directoare, păstrează singur fișierele originale și dezactivează crearea copiei pentru această operație.
+
+### Gestionarea proiectelor
+
+| Buton | Descriere |
+|---|---|
+| Deschide | Setează proiectul curent. Bara de sus trece la el. |
+| Redenumește | Schimbă numele proiectului, păstrând limba țintă. |
+| Actualizează versiunea | Actualizează proiectul pe loc când apare o versiune nouă a jocului, conform capitolului 12. |
+| Repară proiectul | Reîmprospătează proiectele vechi cu jocul original după actualizarea aplicației, păstrând datele de traducere existente. |
+| Exportă | Exportă pachetul proiectului pentru copiere de rezervă sau migrare. Pe alt computer, folosește „Importă proiectul”. |
+| Elimină | Șterge datele proiectului, fără a afecta jocul original. |
 
 ## 4. Nume și personaje
 
 ![Nume și personaje](../screenshots/02-names.png)
 
-Stabiliți mai întâi variantele traduse ale numelor personajelor principale. Operațiile în masă completează doar câmpurile goale. Opțiunea de păstrare a numelui original afectează și textele deja asociate. Ștergerea numelor traduse elimină numele introduse manual pentru personajele selectate. Ștergerea analizei elimină doar profilurile.
+Poți completa treptat numele și analizele personajelor. Nu este necesar să finalizezi analiza tuturor personajelor înainte de traducere. Se recomandă să stabilești mai întâi numele traduse ale personajelor principale, pentru a reduce neconcordanțele.
 
-### Revizuirea asocierilor de nume
+- **Procesează personajele pe loturi**　Bifează personajele de procesat, apasă „Tradu selecția (număr de persoane)” în partea de sus și alege traducere și analiză, numai traducerea numelor sau numai analiză. Caseta din antet schimbă numai selecția paginii curente, iar meniul alăturat permite „Selectează toate rezultatele filtrului”. Personajele fără nume afișat nu pot fi bifate. Schimbarea paginii păstrează selecția, iar modificarea căutării sau a filtrului o șterge. Apasă „Anulează selecția” sau Esc pentru a reveni la toate opțiunile meniului. Operațiile în lot completează numai informațiile lipsă. Numele traduse completate, setările de păstrare a numelui original și profilurile existente se păstrează.
 
-Comparați textul original cu traducerea, apoi confirmați, asociați manual sau ignorați intrarea. Puteți anula acțiunile pentru intrările deja procesate. Caseta din antetul listei selectează rezultatele filtrate de pe toate paginile. Verificați numărul de intrări înainte de trimitere.
+- **Golește numele traduse**　Golește numele traduse ale personajelor selectate, inclusiv cele introduse manual. Setarea pentru păstrarea numelui original, analizele și traducerile existente ale dialogurilor rămân neschimbate.
+- **Golește analiza**　Golește profilurile de analiză ale personajelor selectate. Numele traduse și traducerile existente ale dialogurilor rămân neschimbate.
 
-Confirmați mai întâi ce elemente trimiteți la verificare și cum vor fi tratate rezultatele existente. La verificarea numelor puteți genera doar sugestii sau aplica automat rezultatele care îndeplinesc condițiile. Anularea unei operațiuni pe lot păstrează modificările ulterioare.
+Selectează toți membrii grupului de personaje cu același nume înainte de a goli numele traduse.
 
-> Importați numai jocuri din surse de încredere, pe care aveți permisiunea să le prelucrați. Solicitările către model pot include textul original, traduceri și context și pot genera costuri. Începeți cu traducerea de probă a unui fragment scurt.
+### Păstrarea numelui original
 
-## 5. Textele interfeței
+Păstrează numele traduse deja completate. Dialogurile și șirurile asociate se schimbă odată cu această opțiune. În proiectele vechi, asocierile pot fi confirmate în „Verificarea asocierilor de nume”.
 
-![Textele interfeței](../screenshots/03-strings.png)
+Dialogurile și șirurile de interfață nou traduse sunt asociate automat cu numele persoanelor identificabile fără ambiguitate. Modificarea numelui tradus sau a comutatorului actualizează și textele asociate. Dacă schimbi manual numele dintr-o poziție într-o poreclă, acea poziție poate păstra o scriere distinctă. Pentru a vedea modificările într-un joc deja exportat, exportă-l din nou.
 
-Căutați în textul original sau tradus. Caseta din antet selectează pagina curentă, iar meniul permite selectarea tuturor rezultatelor filtrate. Traducerea selecției completează doar câmpurile goale. Faceți clic pe o traducere pentru a o edita și apăsați Ctrl/⌘+Enter pentru a o salva. Înaintea unei înlocuiri în masă, verificați variabilele și etichetele din previzualizare.
+Numele tradus este identic cu cel original → Convertește vechea setare de păstrare a numelui original
 
-### Texte încorporate
+După filtrare, bifează numai personajele pe care vrei să le convertești și exclude valorile identice setate manual pe care vrei să le păstrezi. După confirmare, valorile identice sunt golite, păstrarea numelui original este activată și traducerile existente din întregul proiect sunt asociate.
 
-Scanarea locală nu apelează modelul. Verificați codul sursă ca să evitați confundarea cheilor de logică internă cu textele afișate. Revizuirea cu IA trimite codul relevant. Aplicarea extragerii procesează toate intrările în așteptare, indiferent de filtrul curent.
+### Verificarea asocierilor de nume
 
-După o eroare sau o întrerupere, verificați mai întâi sarcina inițială în centrul de sarcini. Dacă o puteți relua, prelucrați doar elementele nefinalizate din selecția inițială. Dacă nu puteți confirma selecția, reveniți la pagina de unde ați pornit sarcina și selectați din nou. Solicitările deja trimise pot fi în continuare taxate.
+Din pagina de prezentare poți deschide direct intrările care necesită decizie. Dacă mai multe personaje își iau numele din aceeași variabilă, poți stabili în „Personaje și adresări” al cui nume tradus este folosit în text. Înregistrările personajelor rămân independente.
+
+1. În **Se poate asocia direct**, alege o propoziție în stânga. În dreapta sunt comparate textul original, traducerea curentă și efectul asocierii. După confirmarea unei intrări, poziția trece automat la următoarea.
+2. În **Necesită decizie**, consultă motivul și contextul. Dacă numele indică într-adevăr un personaj, apasă **Asociază manual**, alege personajul și completează numele care apare efectiv în propoziție. Trebuie să alegi apariția numai când același fragment apare de mai multe ori. Salvarea înlocuiește toate asocierile din această propoziție. Pentru un cuvânt obișnuit sau o poreclă pe care nu vrei să o asociezi, apasă **Ignoră această propoziție**.
+3. **Se recomandă ignorarea** reunește intrările pe care AI le-a evaluat cu certitudine ridicată drept cuvinte obișnuite, pronume sau elipse. După bifare, poți apăsa **Ignoră selecția**. **Există conflicte** reunește traducerile suspecte sau asocierile invalide, care necesită verificare înainte de decizie.
+4. **Alte indicii** include texte care nu corespund niciunui personaj cunoscut. În **Procesate** poți verifica propozițiile asociate și ignorate. Desfacerea asocierii și ignorarea restabilesc traducerea salvată.
+
+În „Procesate”, bifează intrări în toate paginile și apasă „Revocă intrările selectate” pentru a desface asocierile și a restabili traducerile salvate. Numele traduse din tabelul personajelor nu se modifică.
+
+În **Procesate**, filtrează după **Ignorate**, selectează propozițiile și apasă **Revocă ignorarea**. Dacă asocierea inițială este încă validă și textul nu s-a schimbat, ea este restabilită. Dacă versiunea veche nu a salvat asocierea, personajul nu mai este valid sau textul a fost modificat, se păstrează textul curent și potrivirea se face din nou.
+
+Caseta din antetul listei de verificare include toate paginile din categoria curentă care respectă filtrul. Înainte de verificarea AI, verifică numărul de intrări trimise, modul de tratare a rezultatelor existente și bugetul de tokenuri din opțiunile avansate. Revizuirea numelor poate genera numai sugestii sau poate aplica automat rezultatele eligibile. Revocarea unui lot păstrează modificările făcute ulterior.
+
+- Numai sugestii
+- Echilibrat (recomandat) · Rezultatele cu certitudine ridicată sunt aplicate automat. Celelalte rămân sugestii sau așteaptă confirmarea manuală.
+- Aplicare automată · Aplicarea respectă limitele de siguranță, iar loturile pot fi în continuare revocate.
+
+După o eroare sau întrerupere, verifică mai întâi sarcina inițială în Centrul de sarcini. Dacă poate fi reîncercată, sunt completate numai intrările neterminate din domeniul inițial. Dacă domeniul nu poate fi confirmat, revino la pagina de origine și selectează din nou. Cererile deja trimise pot fi facturate în continuare.
+
+## 5. Șiruri de interfață
+
+![Șiruri de interfață](../screenshots/03-strings.png)
+
+Începe traducerea → Tradu tot ce este netradus / Tradu rezultatele filtrului curent / Tradu această pagină
+
+- **În tabel, apasă traducerea pentru a deschide editorul pe mai multe rânduri**, unde poți vedea simultan textul original. Enter adaugă un rând nou, iar butonul de salvare sau Ctrl/⌘+Enter salvează. Dacă salvarea eșuează, ciorna este păstrată. Anularea abandonează editarea curentă.
+- **Traducere și golire pentru selecții multiple**　Selecțiile din rânduri se păstrează la schimbarea paginii. Caseta din antet schimbă numai pagina curentă, iar „Selectează toate rezultatele filtrului” include toate paginile. Apasă „Tradu selecția” și confirmă pentru a traduce numai intrările netraduse dintre cele selectate, păstrând traducerile existente. Pentru o nouă traducere, verifică mai întâi selecția, apoi apasă „Golește traducerile selectate” și confirmă.
+- **Caută și înlocuiește traducerile** Înlocuiește traducerile în toate paginile din domeniul filtrului curent, prin potrivire literală și cu distincție între litere mari și mici. Previzualizează mai întâi numărul potrivirilor, numărul aparițiilor și primele 30 de intrări în context, apoi confirmă aplicarea. Textul original nu se modifică. Dacă traducerile relevante se schimbă după previzualizare, este necesară o nouă previzualizare. Înlocuirea potrivește variabilele și etichetele din traducere, așa că verifică previzualizarea.
+- „Traducere AI” din fiecare rând retraduce o singură intrare. „Context” arată poziția acesteia în codul sursă.
+
+### Verificarea textelor încorporate
+
+După crearea unui proiect sau actualizarea versiunii, aplicația scanează automat în fundal textul încorporat cu reguli locale, fără a apela modelul. Vezi progresul în pagina de prezentare sau deschide **Verificarea textului încorporat** din pagina de șiruri. Pentru proiectele vechi sau cele cu codul sursă modificat manual, poți apăsa **Scanează din nou**.
+
+1. Selectează un text în stânga. În dreapta apar automat dovezile pentru decizie, contextul din codul sursă și modul de aplicare. Poți filtra după text, fișier și tip.
+2. În **Se recomandă extragerea**, poți adăuga rezultatele filtrului în toate paginile. **Necesită decizie** permite procesarea manuală sau verificarea inițială cu AI, după nevoie. Textele folosite numai pentru resurse sau logică și marcate ca omise sunt incluse în **Se recomandă omiterea**. În **Există riscuri**, același text poate avea atât utilizări de afișare, cât și utilizări logice. Verifică codul sursă. După bifare, poți omite intrări în toate paginile sau le poți adăuga în lista de aplicat. La adăugarea intrărilor cu risc apare o avertizare suplimentară.
+3. **Adaugă în lista de aplicat** și **Omite** se salvează automat. Deschide lista din **În așteptare** pentru a verifica sau elimina candidații. **Aplică extragerea** procesează toate intrările în așteptare, indiferent de filtru. După finalizarea sarcinii, în pagina de șiruri apar intrări noi.
+4. În **Procesate**, filtrează după **Extragere efectuată** sau **Omise**, bifează intrările și apasă **Revocă intrările selectate**. Sunt acceptate selecții mixte și operații în toate paginile. Revocarea extragerii reconstruiește tabelul de traducere, păstrând șirurile și traducerile existente. Același text poate rămâne activ în alte poziții.
+
+Potrivirea în tabelul de traducere păstrează scripturile neschimbate. Marcajele de traducere din codul sursă și șabloanele de text dinamic sunt rescrise numai în copia exportată. Verificarea AI trimite candidații și codul sursă relevant, iar domeniul este confirmat înainte de utilizare.
 
 ## 6. Dialoguri
 
 ![Dialoguri](../screenshots/04-dialogue.png)
 
-Filtrați după personaj și folosiți meniul Mai multe pentru a redacta sau genera un ghid de stil. Modul detaliat folosește toate referințele. Modul simplificat păstrează termenii, numele și sugestiile de traducere. Modul exclusiv pe loturi omite materialele de referință.
+În „Începe traducerea”, alege pagina curentă, rezultatele filtrului, toate intrările netraduse sau anumite personaje. După bifare, „Tradu selecția” completează numai intrările netraduse din selecție. Apasă traducerea pentru a o edita manual. Ctrl/⌘+Enter salvează.
 
-### Reglaje și oprire
+Poți completa treptat numele și analizele personajelor. Nu este necesar să finalizezi analiza tuturor personajelor înainte de traducere. Se recomandă să stabilești mai întâi numele traduse ale personajelor principale, pentru a reduce neconcordanțele.
 
-Numărul intrărilor de referință poate fi setat în intervalul 0–200. Pentru fiecare lot se folosește doar contextul de dinaintea primei intrări, iar dimensiunea lotului se ajustează automat. Dacă alegeți să opriți după lotul curent, aplicația așteaptă răspunsurile la cererile deja trimise și salvează traducerile valide.
+### Moduri de traducere
 
-După o eroare sau o întrerupere, verificați mai întâi sarcina inițială în centrul de sarcini. Dacă o puteți relua, prelucrați doar elementele nefinalizate din selecția inițială. Dacă nu puteți confirma selecția, reveniți la pagina de unde ați pornit sarcina și selectați din nou. Solicitările deja trimise pot fi în continuare taxate.
+- Aprofundat · Toate efectele: trăsături de caracter + extragerea termenilor + ghid de stil + context, cu prioritate pentru calitate
+- Ușor · Glosar + tabel de nume + numai sugestii de traducere
+- Numai lotul · Procesează numai lotul curent, fără referințe suplimentare.
+
+### Ghidul de stil
+
+Deschide ghidul de stil din „Mai multe”. Poți scrie cerințele manual sau poți cere AI să genereze ghidul pe baza unui eșantion de replici. După salvare, activează comutatorul ghidului de stil din „Ajustare fină” pentru a-l include în cereri.
+
+### Ajustare fină
+
+- **Număr de replici de referință** Poate fi stabilit între 0 și 200. Valoarea 0 înseamnă că nu sunt atașate replici de referință. La traducerea unei propoziții se iau cel mult numărul stabilit de replici înainte și după. În loturi se folosește numai contextul anterior primei intrări. Dacă spațiul disponibil este insuficient, numărul se reduce.
+- **Propoziții pe lot** Numărul se ajustează automat în funcție de fereastra de context, limita de ieșire și lungimea efectivă a textului.
+
+- **Context**: vezi eticheta de script a propoziției și textul dinainte și de după, pentru a evalua tonul
+
+Alegerea „Oprește după lotul curent” așteaptă revenirea cererilor deja trimise și salvarea rezultatelor, fără a mai porni loturi noi sau reîncercări. Întreruperea imediată deconectează cererea. Furnizorul poate factura în continuare cererile deja trimise.
+
+După o eroare sau întrerupere, verifică mai întâi sarcina inițială în Centrul de sarcini. Dacă poate fi reîncercată, sunt completate numai intrările neterminate din domeniul inițial. Dacă domeniul nu poate fi confirmat, revino la pagina de origine și selectează din nou. Cererile deja trimise pot fi facturate în continuare.
 
 ## 7. Glosar
 
 ![Glosar](../screenshots/05-glossary.png)
 
-Adăugați textul original, traducerea și tipul. Filtrați după proveniență și faceți clic pe traducere pentru a o revizui. Dacă selectați termeni de pe mai multe pagini, golirea elimină doar traducerile, iar ștergerea elimină definitiv termenii selectați.
+După activarea glosarului, termenii relevanți pot fi folosiți ca referință în traducerile ulterioare. Modificarea termenilor nu rescrie traducerile existente.
 
-După activarea glosarului, termenii relevanți pot servi drept referință pentru traducerile ulterioare. Modificarea termenilor nu rescrie traducerile existente.
+- **Termen nou**: completează textul original, obligatoriu, traducerea și tipul, termen de joc sau termen de interfață.
+- **Căutare**: caută aproximativ în textul original și în traducere. Antetele coloanelor „Original”, „Traducere”, „Sursă” și „Data creării” pot fi apăsate pentru sortare.
+- **Apasă traducerea pentru a edita**: dacă AI a tradus inexact un termen, apasă pe el și modifică-l direct. Traducerile ulterioare folosesc imediat noua variantă.
+- **Elimină**: necesită o a doua confirmare.
 
-## 8. Exportul și importul traducerilor
+Selecțiile din rânduri se păstrează la schimbarea paginii. Caseta din antet schimbă numai pagina curentă, iar „Selectează toate rezultatele filtrului” include toate paginile.
 
-Puteți exporta în format Excel, Word, TXT sau JSON. La reimportarea unui fișier JSON, intrările sunt potrivite după textul original. Introduceți traducerile rând cu rând în documentul Word pregătit pentru traducere și păstrați tipul, domeniul, numărul de rânduri și ordinea. Importul între proiecte cere aceeași limbă țintă. Verificați mai întâi previzualizarea conflictelor.
+- **Golește traducerile selectate**　Golește numai traducerile termenilor selectați, păstrând textul original, tipul și sursa.
+- **Șterge termenii selectați**　Șterge definitiv termenii selectați și traducerile lor. Acțiunea nu poate fi revocată.
 
-`exports/<project>/` · `.xlsx` · `.docx` · `.txt` · `.json`
+## 8. Export / import
 
-Pachetul proiectului păstrează munca de traducere, copia de siguranță a jocului original servește la reparare sau la crearea altui proiect, iar jocul exportat este destinat testării. Cele trei nu se pot înlocui între ele.
+Barele de instrumente din cele patru pagini, traducerea dialogurilor, traducerea șirurilor, traducerea numelor și glosarul, includ butoanele **Exportă** și **Importă**. Paginile de dialoguri, șiruri și nume au în plus **Importă din alt proiect**, descris mai jos.
 
-## 9. Harta ramificațiilor narative
+**Exportă**: bifează conținutul de exportat, în orice combinație a celor patru categorii, cu tipul paginii curente prebifat, apoi alege formatul și coloanele. Fișierele se salvează în `exports/<nume-proiect>/`. În fereastra de export le poți descărca direct sau poți deschide directorul care le conține:
 
-![Harta ramificațiilor narative](../screenshots/09-story-graph.png)
+- **Excel (.xlsx)**: câte o foaie de lucru pentru fiecare categorie, cu antetul îngroșat și primul rând fixat.
+- **Word (.docx)**: câte o secțiune și un tabel pentru fiecare categorie.
+- **Word tradus (.docx)**: conține numai textul original, câte o intrare pe rând, fără alte informații. Trimite-l traducătorului pentru traducere, apoi importă-l conform instrucțiunilor de mai jos.
+- **Text (.txt)**: text simplu împărțit pe secțiuni, care poate fi deschis direct în Notepad pe Windows.
+- **JSON (.json)**: date structurate, care pot fi prelucrate de un program sau importate din nou.
 
-După generare, puteți extinde ramurile, căuta scene sau sări direct la finaluri. Regenerarea poate apela din nou modelul. Unele salturi dinamice pot lipsi. Rezumatele generate de IA sunt orientative. Randarea experimentală cu motorul execută codul jocului. Activați-o doar pentru jocurile de încredere.
+Paginile de dialoguri și șiruri permit și opțiunea „Doar rezultatele filtrului curent”, pentru export conform filtrului, personajului și căutării active.
 
-## 10. Harta relațiilor dintre personaje
+**Importă**: după alegerea fișierului, traducerile sunt scrise direct în proiect și este afișat numărul de intrări din fiecare categorie. Este afișat și numărul celor care nu s-au potrivit:
 
-![Harta relațiilor dintre personaje](../screenshots/10-relations.png)
+- **JSON**, în formatul exportat de acest instrument: potrivirea se face după textul original, independent de ordine. Toate intrările cu același text original primesc traducerea. Termenii care nu există în baza de date sunt adăugați automat.
+- **Word tradus**: traducătorul înlocuiește fiecare rând de text original cu traducerea, apoi importă documentul. Rândurile corespund intrărilor din baza de date în aceeași ordine. **Tipul de conținut și domeniul alese la import trebuie să fie identice cu cele folosite la export**. Un număr diferit de rânduri produce o eroare. Rândurile identice cu textul original sunt tratate ca netraduse și omise. ⚠️ Alegerea greșită a tipului sau domeniului poate asocia traducerile intrărilor greșite. Verifică-le înainte de import.
 
-Filtrați după facțiune sau vedeți ce personaje apar împreună. IA poate deduce relații greșite, iar dumneavoastră puteți adăuga relații manual. Regenerarea păstrează relațiile adăugate manual. Comutatorul pentru randarea cu motorul este comun cu harta narativă.
+**Importă din alt proiect**, disponibil în paginile de dialoguri, șiruri și nume: jocurile din aceeași serie sau versiunile refăcute au adesea porțiuni mari de text repetat. Poți reutiliza direct traducerile făcute în alt proiect. Procesul are trei pași: alegi proiectul sursă și tipul de conținut → previzualizezi grupurile → confirmi importul.
 
-## 11. Exportul jocului
+- **Se poate importa direct**: intrările încă netraduse din proiectul curent sunt bifate implicit.
+- **Conflicte**: traducerile diferă între cele două proiecte. Compară fiecare intrare, text original / traducere curentă / traducerea proiectului sursă, și alege „Folosește sursa” sau „Păstrează curent”. Sunt disponibile butoane pentru operații în lot.
+- **Potriviri suspecte**: texte originale similare, dar cu diferențe mari în afara diferențelor de nume de variabile și marcaje. Se afișează gradul de similitudine, **fiecare intrare necesită confirmare manuală**, iar importul implicit este dezactivat.
+- Intrările cu aceeași traducere sunt omise automat. Importul are două etape. Dacă datele proiectului se schimbă după previzualizare, este necesară o nouă previzualizare înainte de confirmare.
 
-![Exportul jocului](../screenshots/06-export.png)
+## 9. Graficul ramificațiilor poveștii
 
-Adăugați mai întâi fonturile, apoi verificați intrările netraduse și avertismentele de export. În funcție de ce acceptă jocul, alegeți limba implicită, un control flotant sau un buton integrat. Dacă jocul are deja un meniu de limbi, testați-l după export folosind meniul original.
+![Graficul ramificațiilor poveștii](../screenshots/09-story-graph.png)
 
-Corectați variabilele sau etichetele deteriorate din fiecare element. Altfel, la export se va păstra textul original pentru acele elemente. În caz de conflict cu un termen sau un nume identic, traducerea elementului are prioritate.
+> ⚠️ **Funcția experimentală nu a fost verificată complet, iar acuratețea nu este garantată**. Graficul poveștii este generat prin analiza statică a scriptului și rezumate AI. Salturile dinamice din jocurile complexe, precum sacii de evenimente și navigarea procedurală, pot fi recuperate numai prin metode statice. **Rezultatul poate fi diferit de povestea reală a jocului**, de exemplu prin ramuri omise, scene asociate greșit sau finaluri interpretate incorect. Pagina este destinată consultării în timpul traducerii. Nu folosi graficul ca dovadă a desfășurării poveștii.
 
-La export se verifică erorile de compilare. Remedierea automată poate apela modelul, rescrie traduceri sau omite textul încorporat care cauzează probleme. Dacă eroarea persistă, consultați jurnalul sarcinii pentru a identifica și verifica scriptul corespunzător.
+Analiza statică a scriptului jocului organizează povestea pe scene într-un grafic. Fiecare scenă este un card cu titlul rezumat de AI, miniatura scenei, personajele prezente și culoarea progresului de traducere. Verde înseamnă tradus complet, galben înseamnă tradus parțial, iar gri înseamnă netradus. Liniile dintre carduri indică salturile în poveste.
 
-`exports/<project>/<project>-translated.zip`
+- **Construiește graficul poveștii**: analiza statică, rezumatele AI pentru fiecare scenă și compunerea miniaturilor fac ca prima construire să dureze mai mult. **Reconstruiește** reface totul, cu o nouă analiză AI. **Actualizare incrementală** adaugă numai conținutul nou și nu rulează din nou AI.
+- **Extindere treptată**: apasă `+` în dreapta cardului pentru a extinde ramurile următoare. **Căutare** în titluri, rezumate sau etichete extinde automat cea mai scurtă cale până la rezultat. **Sari la final** permite alegerea unui final din listă, apoi graficul se poziționează automat și extinde calea până la el.
+- **Filtrare după fișier**, care schimbă numai elementele afișate. Comutatorul **Salturi nerezolvate** controlează afișarea liniilor pentru salturi dinamice pe care analiza statică nu le poate stabili.
+- **Schimbă miniatura**: fiecare scenă are mai multe cadre candidate, dintre care poți alege manual pe card.
 
-Verificați mai întâi numele personajelor, termenii și stilul, apoi traduceți interfața și dialogurile pe loturi. Înainte de export, verificați fonturile, variabilele și etichetele. Dezarhivați jocul exportat și testați în joc meniurile, salvările și ramificațiile poveștii.
+**Randare cu motorul, experimentală**: comutatorul din partea de sus a paginii este comun cu pagina graficului relațiilor dintre personaje. Activarea lui într-una dintre pagini are efect în ambele.
 
-## 12. Actualizarea versiunii și repararea proiectului
+> ⚠️ **Randarea cu motorul execută codul jocului**. Activează-o numai pentru jocuri de încredere. Jocurile cu inițializare puternic personalizată pot eșua la randare sau pot afișa imagini incomplete. Eșecurile sunt **raportate explicit, fără revenire silențioasă**. Dezactivarea comutatorului revine la compunerea imaginilor cu Pillow, fără a afecta celelalte funcții.
 
-Când apare o versiune nouă a jocului, selectați Actualizare versiune, furnizați jocul original în versiunea nouă și consultați raportul. Actualizările obișnuite ale aplicației migrează automat baza de date a proiectului. Dacă un proiect vechi are probleme la export, reparați-l folosind jocul original din aceeași versiune sau copia de rezervă asociată. Evitați pachetele exportate deja traduse.
+## 10. Graficul relațiilor dintre personaje
 
-### Actualizarea și revenirea la o versiune anterioară
+![Graficul relațiilor dintre personaje](../screenshots/10-relations.png)
 
-Înainte de a actualiza aplicația, exportați pachetul proiectului, opriți serviciul din fundal și copiați întregul director de date. Păstrați separat o copie de siguranță a jocului original. Pentru a reveni la versiunea anterioară, deschideți cu aplicația veche copia făcută înainte de actualizare și păstrați separat traducerile realizate cu versiunea nouă.
+> ⚠️ **Funcția experimentală nu a fost verificată complet, iar acuratețea nu este garantată**. Relațiile sunt deduse de AI din replici și **pot fi diferite de relațiile reale din joc**, de exemplu prin omisiuni, interpretări greșite sau părtinire. Folosește-le numai ca referință.
 
-> Poți alege limba de instalare. Prima dată se propune limba de afișare din Windows sau engleza dacă aceasta nu este disponibilă. Actualizările propun ultima alegere, iar dezinstalarea folosește limba de instalare. În Windows, dezinstalarea păstrează datele în mod implicit. În modul interactiv, poți confirma ștergerea datelor aplicației din folderul afișat, inclusiv a proiectelor și a copiilor de rezervă locale. Dezinstalarea silențioasă păstrează întotdeauna datele.
+- **Generează graficul relațiilor cu AI**: AI citește replicile și deduce relațiile dintre personaje, colorate conform legendei de categorii. Poți filtra după eticheta **Grup** și poți activa sau dezactiva liniile pentru **Apariții comune**.
+- **Regenerează cu AI** înlocuiește ultimul rezultat automat. **Relațiile adăugate manual se păstrează**.
+- **Adaugă o relație** pentru a completa manual graficul. Apasă imaginea unui personaj pentru a-i deschide fișa, cu portretul, numărul de replici și lista relațiilor. Portretul poate fi schimbat manual dintre candidați.
+- Comutatorul **Randare cu motorul, experimentală** este comun cu pagina graficului poveștii. După activare, portretele personajelor sunt randate în mediul izolat al motorului. Activează-l numai pentru jocuri de încredere. Dacă randarea eșuează, poți dezactiva acest comutator.
 
-**Windows · v0.1.0–v0.5.16**　În Windows, dezinstalarea șterge întregul folder de instalare. Păstrați datele și copiile de rezervă în afara lui.
+## 11. Exportarea jocului
 
-Când deschideți un proiect vechi pentru prima dată, verificați limba țintă și stratul în care se scriu modificările. Confirmarea limbii nu convertește traducerile. Examinați în previzualizare elementele afectate înainte de a decide dacă le migrați, le arhivați sau le restaurați.
+![Exportarea jocului](../screenshots/06-export.png)
 
-## 13. Setările prompturilor
+Corectează fiecare variabilă sau etichetă deteriorată. Altfel, la export aceste intrări păstrează textul original. Dacă o traducere intră în conflict cu un termen sau nume de personaj, traducerea intrării are prioritate.
 
-Șabloanele de prompt ale proiectului au prioritate față de cele globale. Limba interfeței stabilește setul de șabloane folosit. Personalizările vechi în chineza simplificată rămân disponibile în această limbă. Dacă lipsește variabila țintă, verificați șablonul înainte de a confirma păstrarea lui sau trecerea la cel integrat. Previzualizarea offline folosește exemple sintetice.
+Revizuiește fiecare intrare → Salvează
 
-`[[target_language]]` · `[[target_language_rules]]`
+### Modul de schimbare a limbii
 
-`[[text]]` · `[[?x]]` · `submit_translations`
+- **Limba țintă implicită**: face jocul să pornească pentru prima dată în limba aleasă, fără a adăuga un buton.
+- **Buton plutitor**: în colțul din stânga sus al meniului principal și al ecranului de setări apar butoane pentru limba originală și limba țintă, care pot fi mutate prin tragere. Interfața proprie a jocului nu este modificată, iar pozițiile butoanelor sunt reținute.
+- **Buton încorporat**: adaugă butonul în ecranul de setări al jocului. Opțiunea nu poate fi selectată dacă în joc nu este găsit un loc în care butonul poate fi adăugat.
+- Dacă jocul are deja propriul buton de schimbare a limbii, nici limba țintă implicită, nici butonul plutitor nu pot fi selectate. Verifică dacă meniul original poate comuta la noua traducere.
+
+Pentru proiectele provenite din jocuri pentru macOS poți bifa **Include aplicația pentru macOS**, opțiune bifată implicit. Pachetul exportat conține o aplicație `.app` care poate fi pornită cu dublu click după dezarhivare. Dacă nu o bifezi, pachetul conține numai proiectul jocului, la fel ca versiunea pentru PC.
+
+### Începe exportul
+
+1. Completează traducerile dialogurilor și șirurilor
+2. Scrie numele personajelor într-un bloc de suprascriere `translate python`
+3. Adaugă mapări de fonturi pentru traducere conform „Configurarea fonturilor”
+4. Adaugă opțiunea de schimbare a limbii conform metodei selectate
+
+La export se verifică erorile de compilare. Repararea automată poate apela modelul, poate rescrie traducerea sau poate omite un text încorporat problematic. Dacă exportul tot eșuează, verifică scriptul indicat în jurnalul sarcinii.
+
+Fișierele `.rpy` produse prin decompilare sunt eliminate automat. Pachetul exportat rulează codul de octeți al scripturilor din joc, iar fișierele de traducere sunt compilate chiar de motor la prima pornire. Proiectele create cu versiuni vechi ale aplicației nu au această copie de rezervă. Pachetele lor exportate conțin cod de octeți recompilat cu SDK-ul, iar pagina de export și jurnalul sarcinii afișează un mesaj.
+
+Arhiva ZIP finală este `exports/<nume-proiect>/<nume-proiect>-translated.zip`. Dezarhivează-o pentru a rula jocul. Butonul „Deschide directorul de export” din pagină deschide direct acest director.
+
+Consultă mai întâi exemplul în limba țintă și avertismentele privind caracterele lipsă. Previzualizarea verifică numai un eșantion de caractere. După export, verifică în joc despărțirea rândurilor, scrierea de la dreapta la stânga, ligaturile, trunchierea meniului și revenirea la limba originală.
+
+## 12. Actualizarea versiunii / repararea proiectului
+
+### Actualizarea versiunii
+
+Alege noua versiune a jocului, ca director sau ZIP. Traducerile, numele, termenii și ghidul de stil existente se păstrează. Textele deja traduse sunt moștenite automat după textul original. Numai textele noi sau modificate necesită traducere. Înainte de actualizare se creează automat o copie de rezervă, astfel încât actualizarea poate fi anulată și proiectul readus la starea anterioară.
+
+Gestionarea proiectelor → Raport de actualizare
+
+### Actualizarea aplicației și revenirea la versiunea anterioară
+
+Înainte de actualizarea aplicației, exportă pachetul proiectului, oprește serviciul din fundal și copiază întregul director de date. Păstrează separat copiile de rezervă externe ale jocurilor. Pentru revenirea la versiunea anterioară, deschide cu aplicația veche copia făcută înainte de actualizare și păstrează separat traducerile produse cu versiunea nouă.
+
+La instalare poți alege manual limba. La prima instalare, limba implicită urmează limba de afișare a Windows. Dacă nu există o limbă corespunzătoare, se folosește engleza. La actualizare se păstrează alegerea anterioară. Dezinstalarea folosește limba aleasă la instalare. Dezinstalarea Windows păstrează implicit datele. În modul interactiv poți confirma ștergerea datelor aplicației din directorul indicat, inclusiv proiectele și copiile de rezervă locale. Dezinstalarea silențioasă păstrează întotdeauna datele.
+
+**Windows · v0.1.0–v0.5.16**　Programul de dezinstalare Windows șterge întregul director de instalare. Păstrează datele și copiile de rezervă în afara acestui director.
+
+După actualizare, verifică mai întâi directorul de date efectiv indicat în „Configurarea căilor”, apoi verifică traducerile, numărul personajelor și capacitatea modelului. Dacă un personaj dispare sau identificatorul unui nivel de traducere diferă numai prin litere mari sau mici, păstrează baza de date originală și copia de după actualizare și oprește temporar operațiile în lot.
+
+La prima deschidere a unui proiect vechi, verifică mai întâi limba țintă și nivelul de scriere. Confirmarea limbii nu convertește traducerile. Previzualizează intrările afectate, apoi decide dacă le migrezi, arhivezi sau restaurezi.
+
+### Repararea proiectului
+
+Structura bazei de date se migrează automat la deschiderea proiectului, fără jocul original. O actualizare obișnuită a aplicației nu necesită reparare. Proiectele create înainte de v0.5.12 sau fără versiune înregistrată pot folosi o veche dispunere a resurselor, iar pagina de prezentare va recomanda o rulare de probă. Dacă nu găsești jocul original, poți continua traducerea. Exportă mai întâi pachetul proiectului pentru o copie de rezervă, apoi exportă jocul pentru testare. Codul de octeți original și dispunerea pachetelor de resurse care nu au fost salvate în proiectele vechi nu pot fi reconstituite din traduceri. Dacă jocul exportat funcționează necorespunzător, folosește mai întâi copia de rezervă asociată sau găsește jocul original de aceeași versiune și repară proiectul.
+
+Poți porni oricând „Repară proiectul” din pagina de gestionare a proiectelor, pentru proiectul dorit, sau poți apăsa direct „Repară proiectul” în „Operații proiect” din pagina de prezentare. Alege **directorul sau arhiva ZIP a jocului original**. Versiunea jocului poate rămâne neschimbată. Nu folosi un joc exportat cu acest instrument. Traducerile, numele, termenii și ghidul de stil existente se păstrează. Nu este necesar să creezi un proiect nou sau să retraduci totul. Repararea și actualizarea versiunii folosesc aceleași mecanisme de copiere de rezervă, moștenire și revenire în caz de eșec.
+
+## 13. Setări pentru prompturi
+
+Limba interfeței determină setul de instrucțiuni folosit în prezent. Spațiul de lucru permite previzualizarea șabloanelor din alte limbi, copierea în ciornă, importul și exportul unui șablon individual și consultarea istoricului pe limbă. Înainte de salvare, verifică limba de editare și domeniul proiectului. Regulile limbii țintă sunt comune tuturor limbilor de interfață. Schimbarea limbii nu traduce automat și nu șterge șabloanele personalizate existente.
+
+`[[target_language]]` este înlocuit cu limba țintă a proiectului, iar `[[target_language_rules]]` cu regulile separate ale acelei limbi. În categoria „Reguli lingvistice” poți căuta, edita, compara sau restaura regulile unei limbi. Schimbarea limbii de previzualizare offline afectează numai exemplele și nu modifică proiectul.
+
+La prima utilizare a unui șablon personalizat vechi căruia îi lipsesc variabilele de limbă țintă, aplicația se oprește temporar și enumeră variabilele lipsă. Poți edita șablonul, folosi o copie a celui integrat numai pentru acest proiect, confirma păstrarea sa sau anula. Dacă păstrezi șablonul, textul vechi rămâne neschimbat, iar variabilele lipsă nu sunt adăugate automat. După salvarea alegerii, reia operația. Dacă se schimbă șablonul sau sursa lui, poate fi necesară o nouă confirmare.
+
+Sarcinile programate citesc regulile din proiectul căruia îi aparțin. Dacă întâlnesc un șablon neconfirmat, de data aceasta nu se trimite nicio cerere către model. Verifică ultima stare din Centrul de sarcini, deschide proiectul respectiv, pornește manual aceeași operație și verifică șablonul.
+
+- **Șabloanele pentru activitatea de traducere** pot fi editate direct. Se recomandă să scrii mai întâi instrucțiunile fixe și formatul de ieșire, iar la sfârșit materialele de referință și textul original.
+- **Șabloanele de protocol** necesită mai întâi apăsarea butonului „Deblochează editarea avansată”. Dacă lipsesc variabile obligatorii sau marcaje fixe, corectează-le conform indicațiilor înainte de salvare.
+- **Regulile doar pentru citire** includ instrumentul de trimitere a traducerii în lot, instrumentele de verificare detaliată, protecția marcajelor de nume și testul de conexiune. Ele nu pot fi suprascrise prin import și nu sunt afectate de restaurarea valorilor implicite.
+
+Apasă „Previzualizează cererea” pentru a vedea mesajele și instrumentele unui exemplu sintetizat. Previzualizarea se face pe computerul local, fără textul jocului și fără a trimite cereri către model. Volumul de intrare și prefixul comun continuu sunt estimate pe baza a două exemple. Pentru utilizarea reală a cache-ului și costuri, consultă statisticile de utilizare și factura furnizorului. Întrebările ulterioare omit răspunsurile intermediare ale modelului.
+
+Înainte de salvare, poți compara șablonul cu textul integrat, global sau al proiectului. Exportul JSON include ciorna curentă, așa că verifică eventualele personalizări. Importul verifică ID-ul și versiunea șablonului. Importul și restaurarea din istoric înlocuiesc numai conținutul editorului. Modificarea intră în vigoare abia după apăsarea butonului „Salvează”. Pentru fiecare șablon sunt păstrate, separat la nivel global și în proiectul curent, ultimele 10 versiuni personalizate înlocuite sau șterse. Istoricul se păstrează pe acest computer. Dacă o altă fereastră a modificat șablonul sau proiectul a fost schimbat, exportă mai întâi ciorna, apoi reîmprospătează.
+
+- **Global, pentru toate proiectele**: se aplică tuturor proiectelor.
+- **Acest proiect**: se aplică numai proiectului curent și are prioritate față de setarea globală. Intrările care nu au fost suprascrise folosesc în continuare setarea globală.
+
+### Marcaje fixe
+
+Modificarea protocolului poate afecta interpretarea rezultatelor și memoria cache. Înainte de salvare, păstrează variabilele obligatorii și marcajele fixe.
+
+- `[[x]]` **Introducere simplă**: valoarea lui x este introdusă neschimbată. Dacă valoarea este goală, locul rămâne gol, iar textul din jur este trimis fără modificări.
+- `[[?x]]` marchează un paragraf opțional. Dacă valoarea este goală, întregul paragraf dispare împreună cu un rând gol.
+- `#` marchează un rând de comentariu, care este eliminat automat înainte de trimiterea către AI.
+
+Rândurile noi folosesc caracterul obișnuit de linie nouă din șablon. Etichetele nu determină formatarea. Apasă un substituent de mai jos pentru a insera eticheta la poziția cursorului. Ștergerea unui substituent face ca informația corespunzătoare să nu mai fie inclusă. Urmărește indicațiile de validare a ciornei.
 
 ## 14. Jurnalul aplicației
 
-Filtrați după cuvânt-cheie, nivel sau modul. Din setările de jurnalizare puteți exporta un pachet de diagnostic cu datele sensibile mascate sau activa temporar jurnalizarea detaliată. Jurnalele sunt păstrate implicit timp de 30 de zile. Reducerea perioadei șterge definitiv jurnalele expirate. Jurnalele cererilor către model se gestionează separat.
+În „Jurnalul aplicației”, caută înregistrările păstrate și filtrează după nivel și modul. Apasă un eveniment din cronologie sau din listă pentru a-i vedea detaliile. Activează „Urmărește cele mai noi jurnale” pentru reîmprospătare automată.
 
-`logs/` · `app.log`
+Jurnalele aplicației sunt păstrate zilnic pe acest computer. Perioada implicită este de 30 de zile și poate fi modificată în setările jurnalului.
 
-### Jurnalul cererilor
+Scurtarea perioadei șterge jurnalele aplicației expirate, iar acțiunea nu poate fi revocată.
 
-Detaliile pentru aproximativ ultimele 500 de cereri pot include textele originale și traducerile. Golirea detaliilor șterge cererile și răspunsurile tuturor proiectelor și păstrează totalurile de utilizare.
+În „Setări jurnal” poți vedea directorul jurnalelor, exporta pachetul de diagnosticare anonimizat sau activa temporar jurnalul detaliat. Jurnalul detaliat se oprește automat după repornirea serviciului. Acest comutator nu afectează înregistrările apelurilor către model.
+
+Cronologiile jurnalului aplicației și jurnalului de cereri permit mărirea cu rotița mouse-ului, deplasarea prin tragere și derularea cu Shift apăsat. Selectează un eveniment cu tastele săgeată și apasă „Localizează” pentru a reveni la el.
 
 ## 15. Sarcini programate
 
-Selectați proiectul și domeniul de lucru, apoi stabiliți o numărătoare inversă, o oră sau un interval. Intervalul poate trece de miezul nopții, iar la final sarcinile în curs sunt anulate. Execuțiile ratate în timp ce serviciul este oprit nu se recuperează. Dacă un șablon de prompt necesită confirmare, verificați-l manual înainte de pornire.
+Programează executarea automată la momentul dorit. Un exemplu obișnuit este traducerea în lot în intervalele cu preț redus ale serviciului de model. Poți configura o sarcină seara și verifica rezultatele a doua zi. Creeaz-o în bara laterală, la „Flux → Sarcini programate”. Parametrii pot fi stabiliți la fel ca pentru executarea directă, inclusiv domeniul traducerii, modul numelor și opțiunile de export. Alege și **proiectul țintă**. La momentul stabilit, sarcina construiește resursele necesare pentru acel proiect și se execută independent de proiectul deschis în interfață.
 
-`23:00–05:00`
+- **Numărătoare inversă**: stabilești întârzierea în minute, ore sau zile. După executare o dată, sarcina se dezactivează automat.
+- **Moment fix**: declanșează sarcina o dată la momentul stabilit sau setează **repetare zilnică**.
+- **Interval orar**: pornește automat în fiecare zi în intervalul HH:MM–HH:MM, care poate trece de miezul nopții, de exemplu 23:00–05:00. **La sfârșitul intervalului, sarcinile în curs sunt anulate automat**, iar lotul curent se încheie. Poți alege o singură executare sau repetarea zilnică.
 
-După închiderea browserului, sarcinile continuă cât timp serviciul din fundal rulează. Redeschideți interfața pentru a vedea progresul. Oprirea serviciului întrerupe sarcinile.
+- Un moment sau interval ratat **nu este executat ulterior**. Dacă computerul este oprit sau serviciul nu rulează, executarea este omisă.
+- Sarcina declanșată apare în Centrul de sarcini, accesibil din bara de stare de jos sau din clopoțel. Progresul, eșecurile și confirmările se gestionează acolo. Sarcinile care necesită confirmare manuală, precum cele pentru texte încorporate, rămân în Centrul de sarcini în starea „În așteptarea confirmării”.
+- Tipurile acceptate sunt traducerea în lot a dialogurilor și șirurilor de interfață, traducerea și analiza numelor, exportul jocului, extragerea textului încorporat, reconstruirea provenienței textelor de interfață, construirea graficului poveștii și al relațiilor, exportul pachetului proiectului și reîncercarea intrărilor eșuate.
 
-După o eroare sau o întrerupere, verificați mai întâi sarcina inițială în centrul de sarcini. Dacă o puteți relua, prelucrați doar elementele nefinalizate din selecția inițială. Dacă nu puteți confirma selecția, reveniți la pagina de unde ați pornit sarcina și selectați din nou. Solicitările deja trimise pot fi în continuare taxate.
+Sarcinile programate citesc regulile din proiectul căruia îi aparțin. Dacă întâlnesc un șablon neconfirmat, de data aceasta nu se trimite nicio cerere către model. Verifică ultima stare din Centrul de sarcini, deschide proiectul respectiv, pornește manual aceeași operație și verifică șablonul.
 
-## 16. Integrarea MCP
+## 16. Integrare MCP
 
-![Integrarea MCP](../screenshots/12-mcp.png)
+![Integrare MCP](../screenshots/12-mcp.png)
 
-După activare, copiați adresa efectivă a punctului de acces și selectați Streamable HTTP în client. Reconectați-vă după ce comutați între setul selectat de instrumente și setul complet. Tokenul protejează doar punctul de acces MCP. API-ul web local rămâne în afara acestei protecții. Permiteți operații doar clienților de încredere.
+Activează funcția în pagina „Setări → Integrare MCP” din stânga. Endpointul are următorul format:
 
-`http://127.0.0.1:7861/mcp/` · `Authorization: Bearer <token>` · `/api`
+```
+http://127.0.0.1:7861/mcp/
+```
+
+Portul urmează variabila de mediu `PORT`, cu valoarea implicită 7861. Pagina de setări afișează adresa efectivă și permite copierea ei cu un click.
+
+Pentru un client MCP general, alege transportul Streamable HTTP și completează URL-ul cu endpointul de mai sus. Dacă ai configurat un token, adaugă antetul `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
 ```
 
+### Domeniul instrumentelor
+
+Modul implicit „Selecție” oferă instrumente pentru fluxuri de lucru. Modul „Complet” permite în plus apelarea instrumentelor generate pe baza interfeței.
+
+După schimbarea domeniului, reconectează clientul pentru a reîmprospăta lista de instrumente.
+
 `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
 
-`succeeded` → `result` → `path` / `download_url`
+### Fluxul pentru sarcini lungi
+
+1. Apelează un instrument `start_*` → primești `{job_id}`.
+2. Apelează `wait_job(job_id)` pentru a aștepta. Perioada implicită este de cel mult 60 de secunde, iar așteptarea poate fi prelungită.
+3. Dacă răspunsul este `waiting_input`, de exemplu pentru confirmarea unei traduceri existente sau verificarea textului încorporat, construiește răspunsul conform `question.type`, apelează `answer_job`, apoi continuă cu `wait_job`.
+4. `succeeded` → `result` → `path` / `download_url`
+
+### Operații periculoase și siguranță
+
+- Ștergerea proiectelor, importul cu suprascriere și alte operații similare necesită `confirm=true` explicit. Altfel, instrumentul refuză operația și explică consecințele.
+- Endpointul MCP ascultă numai pe computerul local. Tokenul opțional verifică numai `/mcp` și **nu blochează `/api`**. Interfața web și celelalte procese de pe acest computer se pot conecta direct la API, la același nivel de încredere ca atunci când MCP nu este activat.
+- După configurarea unui token, cererile care nu transmit Bearer-ul corect primesc 401. Cererile cu antetul Origin al unui browser sunt respinse întotdeauna, pentru a împiedica paginile web rău intenționate să acceseze MCP-ul local.
 
 ## 17. Fonturi în aplicație
 
-Adăugați fonturi care conțin caracterele limbii țintă și a căror distribuire este permisă. Puteți selecta mai multe fișiere simultan. Dacă nu există fonturi disponibile, exportul se oprește. Înainte de a șterge un font, verificați ce proiecte îl folosesc.
+Aplicația nu include fonturi. Adaugă fonturi care acceptă caracterele traducerii și care pot fi distribuite.
 
-`fonts/` · `.ttf` · `.otf` · `.ttc`
+- Lista afișează toate fonturile din aplicație, cu numele, formatul, dimensiunea și locația. Sub fiecare intrare, un text fix de exemplu permite previzualizarea fontului.
+- **Adaugă un font**: alege unul sau mai multe fișiere `.ttf`, `.otf` sau `.ttc` de pe computer. Fonturile sunt păstrate în directorul `fonts` din directorul de date.
+- **Elimină**: fonturile din directorul de date pot fi șterse. Dacă un font este folosit pentru înlocuire în proiecte, acestea sunt enumerate mai întâi și fontul este șters numai după confirmare. Fonturile din directorul aplicației nu pot fi șterse.
+- Fișierele de font `.ttc` nu pot fi previzualizate în browser, dar sunt folosite normal pentru înlocuire la export.
+
+La exportul jocului trebuie să existe cel puțin un font în aplicație. Dacă nu există, exportul se oprește și afișează un mesaj.
 
 ## 18. Configurarea fonturilor
 
-Stabiliți fontul implicit de înlocuire pentru proiectul curent. De asemenea, puteți păstra individual fonturile originale sau le puteți înlocui cu altele. După modificare, exportați din nou și verificați în joc caracterele lipsă, legăturile dintre litere, despărțirea pe rânduri și dispunerea de la dreapta la stânga.
+Consultă mai întâi exemplul în limba țintă și avertismentele privind caracterele lipsă. Previzualizarea verifică numai un eșantion de caractere. După export, verifică în joc despărțirea rândurilor, scrierea de la dreapta la stânga, ligaturile, trunchierea meniului și revenirea la limba originală.
 
-Verificați mai întâi numele personajelor, termenii și stilul, apoi traduceți interfața și dialogurile pe loturi. Înainte de export, verificați fonturile, variabilele și etichetele. Dezarhivați jocul exportat și testați în joc meniurile, salvările și ramificațiile poveștii.
+Aici alegi cu ce font este înlocuit fiecare font al jocului la export. Configurația se păstrează în proiect și intră în vigoare după un nou export.
+
+- **Font de înlocuire implicit**: la export, fiecare font detectat este înlocuit implicit cu acesta.
+- **Fonturi detectate**: provin din trei surse, fonturile integrate în motor, fișierele de font din directorul jocului și fonturile din pachetul jocului. Fiecare rând afișează previzualizarea fontului original, alegerea înlocuirii și previzualizarea după înlocuire.
+- Pentru fiecare font poți alege una dintre următoarele trei opțiuni.
+- **Urmează fontul implicit**: folosește fontul de înlocuire implicit ales mai sus.
+- **Nu înlocui**: păstrează fontul original al jocului, potrivit atunci când acesta conține deja glifele necesare.
+- **Specifică fontul**: folosește alt font din aplicație.
+- Dacă un script al jocului indică un font altfel decât numele fișierului, de exemplu cu litere mari sau mici diferite ori cu bară oblică la început, exportul îl înlocuiește corect.
+
+Dacă nu există fișiere de font previzualizabile sau browserul nu poate previzualiza formatul, pagina precizează acest lucru. Înlocuirea fontului nu este afectată.
 
 ## 19. Statistici de utilizare
 
-Filtrați după perioadă, proiect, furnizor și model. Faceți clic pe o cerere pentru detalii. Stabiliți prețurile per milion de tokenuri. Un câmp gol indică un preț necunoscut, iar zero indică utilizarea gratuită. Puteți stabili tarife pe intervale orare. Recalcularea costurilor istorice cere o confirmare separată.
+Alege datele de început și de sfârșit și filtrează după proiect, furnizor, model, sarcină sau stare. Poți vedea tendințele pe ore, zile, luni sau ani. Alege modelul, tipul de token sau proiectul pentru colorarea graficului și treci cursorul peste elemente pentru a vedea consumul fiecăruia. Apasă o bară pentru detaliile intervalului respectiv.
 
-### Jurnalul cererilor
+Cronologia din „Jurnal cereri” include toate înregistrările păstrate care respectă filtrul. Apasă cronologia sau un rând din tabel pentru a verifica în fereastra modală cererea, răspunsul, consumul și durata. Activează „Urmărește cele mai recente” pentru reîmprospătare automată. O selecție manuală oprește urmărirea.
 
-Detaliile pentru aproximativ ultimele 500 de cereri pot include textele originale și traducerile. Golirea detaliilor șterge cererile și răspunsurile tuturor proiectelor și păstrează totalurile de utilizare.
+Înregistrările apelurilor către model se păstrează în fișierul local `app.db`. Detaliile ultimelor aproximativ 500 de cereri pot conține textul jocului și traduceri, așa că distribuie-le cu grijă. Golirea detaliilor șterge cererile și răspunsurile din toate proiectele, păstrând rezumatele de utilizare.
 
-`data/app.db`
+Intrarea se împarte în intrare obișnuită, citire din cache și scriere în cache. Părțile care nu pot fi atribuite apar ca intrări neclasificate, iar indicatorii neraportați apar ca necunoscuți.
 
-> După actualizarea de la v0.5.16, detaliile păstrate ale cererilor vechi rămân vizibile, dar nu sunt incluse în consumul total. Verificați costurile anterioare pe facturile furnizorului.
+În „Configurare prețuri”, alege moneda și completează prețurile pe milion de tokenuri pentru intrare obișnuită, ieșire, citire din cache și scriere în cache. O valoare goală înseamnă necunoscută, iar zero înseamnă gratuită. Monedele diferite se însumează separat.
+
+După activarea tarifării pe intervale orare, poți alege ora locală a cererii sau un decalaj UTC fix. Intervalele pot trece de miezul nopții, includ minutul de început și exclud minutul de sfârșit, fără a se suprapune. Pentru intervalele neacoperite se folosește prețul implicit. Dacă înregistrările istorice nu au precizia de timp necesară pentru a stabili prețul aplicabil, costul inițial se păstrează.
+
+Implicit sunt tarifate numai cererile trimise după salvare. După ce bifezi „Suprascrie costurile istorice” și confirmi, înregistrările care pot fi calculate exact pentru configurația, endpointul și modelul curente sunt recalculate la noile prețuri. Înregistrările care nu pot fi determinate își păstrează valoarea, iar înregistrările inițiale de tarifare se păstrează de asemenea.
+
+După schimbarea furnizorului sau a adresei API, configurează din nou prețurile unitare.
+
+> După actualizarea la v0.5.16, detaliile cererilor vechi care au fost păstrate pot fi consultate, dar nu sunt adăugate ulterior în rezumatele de utilizare. Pentru verificarea costurilor istorice, folosește factura furnizorului.
 
 ## 20. Preferințe
 
-Aplicația folosește implicit limba sistemului, care influențează și prompturile, și analizele noi. Schimbarea limbii interfeței păstrează traducerile existente. Preferințele se salvează automat. În caz de eșec, puteți reîncerca. Migrarea dosarului de date cere o confirmare separată.
+Limba aplicației urmează implicit limba sistemului. În preferințe poți schimba limba folosită pentru interfață, pentru prompturile complete și pentru explicațiile de analiză generate noi. Limba țintă implicită pentru proiectele noi urmează aplicația și poate fi schimbată în preferințe sau la crearea proiectului. Proiectele existente își păstrează limba țintă fixă. Schimbarea limbii interfeței nu rescrie traducerile jocului, analizele existente sau sarcinile în curs. La următoarea executare a unei sarcini programate se folosește limba curentă a aplicației.
 
-Când creați un proiect, alegeți una dintre cele 41 de limbi țintă. Limba țintă implicită urmează limba interfeței și poate fi schimbată din preferințe. Pentru a traduce în altă limbă, creați un proiect separat din jocul original.
+Preferințele se salvează automat. Dacă salvarea eșuează, apasă „Reîncearcă salvarea”. Migrarea directorului de date necesită în continuare o confirmare separată.
 
-## 21. Limbile proiectului
+Dacă folosești o versiune veche și actualizezi pe un sistem cu altă limbă decât chineza, verifică mai întâi limba aplicației. Șabloanele personalizate vechi în chineza simplificată rămân păstrate în această limbă. Pentru a le folosi în continuare, revino la chineza simplificată sau copiază-le în ciorna limbii curente din setările pentru prompturi, verifică-le și salvează-le.
 
-Limba sursă poate fi detectată automat sau stabilită manual. O corecție la nivel de rând are prioritate față de setările fișierului și ale scenei. Pentru stratul de traducere în care se scrie, majusculele și minusculele sunt distincte. Migrarea completează doar câmpurile goale și păstrează asocierile manuale. După arhivarea straturilor inactive, puteți previzualiza restaurarea pe loturi.
+După actualizare poți alege „Păstrează configurația originală” sau „Intră în expertul de configurare”. Păstrarea configurației originale nu activează crearea automată a copiilor de rezervă ale jocului original.
 
-Când deschideți un proiect vechi pentru prima dată, verificați limba țintă și stratul în care se scriu modificările. Confirmarea limbii nu convertește traducerile. Examinați în previzualizare elementele afectate înainte de a decide dacă le migrați, le arhivați sau le restaurați.
+Perioada de păstrare a jurnalelor poate fi modificată în „Jurnalul aplicației → Setări jurnal”.
 
-`game/tl/chinese/` · `game/tl/tchinese/`
+## 21. Limba proiectului
+
+La prima deschidere a unui proiect vechi, verifică mai întâi limba țintă și nivelul de scriere. Confirmarea limbii nu convertește traducerile. Previzualizează intrările afectate, apoi decide dacă le migrezi, arhivezi sau restaurezi.
+
+Corectarea limbii identificate pentru textul original nu schimbă limba țintă a traducerii. Actualizarea versiunii, repararea și importul pachetului proiectului păstrează ținta inițială a proiectului. Importul între proiecte funcționează numai pentru aceeași limbă țintă. Proiectele în chineza simplificată și cele în chineza tradițională nu pot importa direct unele din altele. Dacă un proiect vechi conține un nivel de traducere nerecunoscut, creează mai întâi o copie de rezervă, apoi verifică în panoul de limbă al proiectului limba traducerilor existente. Confirmarea nu convertește traducerile existente.
+
+### Modul limbii originale
+
+Identificare automată → Specificare manuală / Necunoscut, cu tratare prudentă
+
+Reidentificarea actualizează numai rezultatele și dovezile detectării offline. Limbile fixate manual și suprascrierile manuale se păstrează. Înainte de orice schimbare de mod sau de limbă, previzualizează impactul.
+
+Un rând individual are prioritate față de suprascrierea manuală pentru un fișier sau o scenă. Ulterior se moștenesc setările proiectului sau rezultatul identificării automate locale.
+
+### Nivelul de scriere activ
+
+Numele nivelului activ face distincție între litere mari și mici. Nivelurile vechi, doar pentru citire, pot fi consultate și migrate. Pentru nivelurile inactive poți previzualiza arhivarea și restaurarea.
+
+- Completează în nivelul activ numai intrările netraduse, fără a suprascrie traducerile existente sau asocierile manuale. Intrările existente numai în nivelul sursă și fișierele din afara nivelului țintă rămân păstrate doar pentru citire.
+- Arhivarea mută din tabelul principal numai rândurile vechi confirmate din nivelurile inactive și păstrează un instantaneu complet pentru restaurare. Nivelul activ nu este rescris, iar o scanare obișnuită nu execută arhivarea.
+- Restaurarea readuce, fără modificări, ID-urile inițiale, șabloanele, traducerile, confirmările manuale și referințele de asociere din instantaneul lotului. Datele adăugate ulterior nu sunt suprascrise.
 
 ## 22. Prezentarea proiectului
 
-Consultați progresul traducerii și pașii următori sugerați. Din verificările dinaintea traducerii puteți accesa asocierea numelor sau revizuirea textelor încorporate. Puteți redeschide oricând ghidul introductiv din meniul Ajutor.
+După finalizarea configurării, biblioteca de proiecte afișează o listă de verificare, de la configurarea modelului până la exportul pentru testare. După deschiderea proiectului, poți continua în pagina de prezentare. Poți apăsa oricând „Ajutor și despre → Ghid pentru începători” în colțul din dreapta sus pentru a trece direct la pasul dorit.
 
-Verificați mai întâi numele personajelor, termenii și stilul, apoi traduceți interfața și dialogurile pe loturi. Înainte de export, verificați fonturile, variabilele și etichetele. Dezarhivați jocul exportat și testați în joc meniurile, salvările și ramificațiile poveștii.
+Verificare înainte de traducere → Verificarea asocierilor de nume / Verificarea textului încorporat
+
+Verifică mai întâi numele, termenii și stilul, apoi traduce în loturi interfața și dialogurile. Înainte de export, verifică fonturile, variabilele și etichetele. După dezarhivarea produsului final, testează efectiv meniurile, salvările jocului și ramurile.
 
 ### Centrul de sarcini
 
-Reîncărcați pagina pentru a consulta din nou sarcinile. Dacă este necesară o confirmare, deschideți sarcina respectivă și verificați problema înainte de a continua.
+După închiderea browserului, sarcinile continuă cât timp serviciul din fundal rulează. Redeschiderea interfeței permite consultarea progresului. Oprirea serviciului întrerupe sarcinile.
 
-După închiderea browserului, sarcinile continuă cât timp serviciul din fundal rulează. Redeschideți interfața pentru a vedea progresul. Oprirea serviciului întrerupe sarcinile.
+După o eroare sau întrerupere, verifică mai întâi sarcina inițială în Centrul de sarcini. Dacă poate fi reîncercată, sunt completate numai intrările neterminate din domeniul inițial. Dacă domeniul nu poate fi confirmat, revino la pagina de origine și selectează din nou. Cererile deja trimise pot fi facturate în continuare.
 
-După o eroare sau o întrerupere, verificați mai întâi sarcina inițială în centrul de sarcini. Dacă o puteți relua, prelucrați doar elementele nefinalizate din selecția inițială. Dacă nu puteți confirma selecția, reveniți la pagina de unde ați pornit sarcina și selectați din nou. Solicitările deja trimise pot fi în continuare taxate.
+### Statistici de utilizare
+
+Înregistrările apelurilor către model se păstrează în fișierul local `app.db`. Detaliile ultimelor aproximativ 500 de cereri pot conține textul jocului și traduceri, așa că distribuie-le cu grijă. Golirea detaliilor șterge cererile și răspunsurile din toate proiectele, păstrând rezumatele de utilizare.
+
+### Întrebări frecvente
+
+- **Lista de proiecte este goală după actualizare.** Verifică mai întâi directorul de date și unitatea externă în „Configurarea căilor”. Păstrează atât noul director, cât și pe cel vechi și confirmă unde se aflau proiectele vechi înainte de migrare. Nu suprascrie datele originale cu un director gol.
+- **Există traduceri, dar după export apare textul original.** Compară în „Limba proiectului” identificatorul nivelului activ cu identificatorul limbii din script. Verifică diferențele între litere mari și mici, apoi verifică intrările fără nivel identificat și avertismentele privind variabilele și etichetele. Fă mai întâi o copie de rezervă și previzualizează intrările afectate, pentru a evita o nouă traducere plătită.
+- **O sarcină veche nu are buton de reîncercare.** Dacă domeniul inițial al sarcinii lipsește, conținutul proiectului s-a modificat sau nu mai există intrări de completat, verifică mai întâi rezultatele salvate, apoi revino la pagina inițială și alege intrările care mai necesită traducere.

@@ -1,3 +1,4 @@
+import { applyPreferences } from '../src/i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -491,6 +492,14 @@ describe('ErrorCard', () => {
     const wrapper = mountInProviders(ErrorCard, { job, onHandled: handled }, router)
     await flushPromises()
     expect(document.body.textContent).toContain('任务失败（服务重启中断）')
+    try {
+      await applyPreferences({ ui_locale: 'en' })
+      await flushPromises()
+      expect(document.body.textContent).toContain('Task interrupted by a service restart')
+      expect(document.body.textContent).not.toContain('服务重启中断')
+    } finally {
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
     expect(document.body.textContent).toContain('模型超时')
     expect(document.body.textContent).not.toContain('File "a.py"')
 
@@ -544,6 +553,20 @@ describe('ErrorCard', () => {
     expect(handled).toHaveBeenCalledTimes(2)
 
     wrapper.unmount()
+  })
+
+  it('本地化收尾失败前缀，保留原始错误和技术详情', async () => {
+    await applyPreferences({ ui_locale: 'en' })
+    const job = makeJob({ status: 'failed', error: '任务收尾失败: 取消\nTraceback (most recent call last):\n  error' })
+    const wrapper = mountInProviders(ErrorCard, { job })
+    try {
+      await flushPromises()
+      expect(document.body.textContent).toContain('Failed to finalize the task: 取消')
+      expect(document.body.textContent).not.toContain('Traceback')
+    } finally {
+      wrapper.unmount()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
   })
 
   it('shows fallback message when traceback has no header text and needsNewSelection applies', async () => {

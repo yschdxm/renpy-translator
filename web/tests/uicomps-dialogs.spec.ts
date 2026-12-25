@@ -1,3 +1,4 @@
+import { applyPreferences } from '../src/i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -451,6 +452,14 @@ describe('MarkupIssuesDialog', () => {
       .mockResolvedValueOnce({ problems: [], translated_text: 'A' })
     clickButton('全部 AI 重译', false)
     await flushPromises()
+    try {
+      await applyPreferences({ ui_locale: 'en' })
+      await flushPromises()
+      expect(document.body.textContent).toContain('Retranslating with AI (1/2, fixed: 0)')
+    } finally {
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+      await flushPromises()
+    }
     clickButton('停止')
     resolveFirst({})
     await flushPromises()

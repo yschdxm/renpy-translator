@@ -4,18 +4,18 @@
 
 # Instrument de traducere pentru jocuri Ren'Py
 
-**Spațiu de lucru complet cu IA pentru localizarea romanelor vizuale în chineză**
+**Spațiu de lucru complet cu AI pentru localizarea în chineză a romanelor vizuale**
 <br>
-<sub>De la importul cu extragere automată, traducerea atentă cu profiluri de personaje și preluarea fără dificultăți între versiuni până la corectarea automată a erorilor de compilare și crearea pachetului cu un clic</sub>
+<sub>De la importul cu extragere automată, traducerea atentă în context, cu profiluri de personaje, și preluarea fără dificultăți între versiuni până la corectarea automată a erorilor de compilare și crearea pachetului cu un clic</sub>
 
 <br>
 
-[![Ultima versiune](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Total descărcări](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Platforme acceptate](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Ultima versiune](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Ultima%20versiune)](https://github.com/yschdxm/renpy-translator/releases)
+[![Total descărcări](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Total%20desc%C4%83rc%C4%83ri)](https://github.com/yschdxm/renpy-translator/releases)
+[![Platforme acceptate](https://img.shields.io/badge/Platforme%20acceptate-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Motorul Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Sus%C8%9Bine%C8%9Bi%20dezvoltarea-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -47,17 +47,17 @@ La localizarea tradițională în chineză a unui roman vizual Ren'Py, adesea 80
 
 | Coșmarurile localizării tradiționale a jocurilor Ren'Py în chineză | Cum le rezolvă instrumentul de traducere pentru jocuri Ren'Py |
 | :--- | :--- |
-| **Coșmarul extragerii și al configurării mediului**<br>Arhive `.rpa`, fișiere `.rpyc` fără cod sursă și versiuni incompatibile ale SDK-ului Ren'Py 7.x și 8.x | **Creați un proiect cu un clic alegând un dosar sau trăgând o arhivă zip**. Instrumentul detectează versiunea motorului, descarcă cu prioritate SDK-ul corespunzător și extrage și decompilează automat fișierele. Este gata de utilizare. |
-| **Traducere automată incoerentă, care rupe imersiunea**<br>Nume traduse la întâmplare, termeni proprii traduși diferit și personaje care vorbesc toate la fel | **Traducere atentă cu IA și context**. Un singur apel traduce numele și creează profiluri pentru personalitatea și ticurile verbale ale personajelor. Glosarul se completează automat și este inclus cu precizie pe loturi, cu un consum mai mic de tokenuri. |
-| **Texte rămase netraduse și blocări ale motorului la export**<br>Butoanele care nu sunt încadrate în `_()` în codul sursă rămân netraduse, semnele `%` fără escape provoacă erori, iar fonturile englezești fixate în cod afișează pătrățele. | **Scanare a textelor încorporate și împachetare cu remediere automată la compilare**. Scanează local codul sursă, oferă revizuire opțională cu IA, aplică automat escape semnelor `%` izolate și înlocuiește fonturile utilizate pentru traduceri. La export, validează prin SDK și încearcă să corecteze erorile de compilare. |
+| **Coșmarul extragerii și al configurării mediului**<br>Arhive `.rpa`, fișiere `.rpyc` fără cod sursă și versiuni incompatibile ale SDK-ului Ren'Py 7.x și 8.x | **Creați un proiect cu un clic alegând un dosar sau trăgând o arhivă zip**. Instrumentul detectează versiunea motorului, descarcă mai întâi SDK-ul corespunzător și extrage și decompilează automat fișierele. Este gata de utilizare. |
+| **Traducere automată incoerentă, care rupe imersiunea**<br>Nume traduse la întâmplare, termeni proprii traduși diferit și personaje care vorbesc toate la fel | **Traducere atentă cu AI și context**. Un singur apel traduce numele și creează profiluri pentru personalitatea și ticurile verbale ale personajelor. Glosarul se completează automat și este inclus cu precizie pe loturi, cu un consum mai mic de tokenuri. |
+| **Texte rămase netraduse și blocări ale motorului la export**<br>Butoanele care nu sunt încadrate în `_()` în codul sursă rămân netraduse, semnele `%` fără escape provoacă erori, iar fonturile englezești fixate în cod afișează pătrățele. | **Scanare a textelor încorporate și împachetare cu remediere automată la compilare**. Scanează local codul sursă, oferă revizuire opțională cu AI, aplică automat escape semnelor `%` izolate și înlocuiește fonturile utilizate pentru traduceri. La export, validează prin SDK și încearcă să corecteze erorile de compilare. |
 | **O actualizare a jocului zădărnicește întreaga localizare**<br>Când autorul publică o versiune nouă, este greu să transferați și să realiniați zeci de mii de traduceri vechi. | **Actualizați versiunea în același loc cu un clic**. Preia traducerile când originalul coincide exact, precompletează propozițiile puțin modificate prin potrivire aproximativă și creează un tabel pentru revizuire. Dacă actualizarea eșuează sau este anulată, revine automat la versiunea anterioară. |
-| **Traducerea a mii de replici în loturi consumă timp, iar închiderea ferestrei întrerupe sarcina**<br>Închiderea interfeței oprește sarcina, nu e nimeni să urmărească API-ul la jumătate de preț noaptea și e greu să delegați operațiile unui asistent IA. | **Trei interfețe cu serviciu persistent, sarcini programate și conectare directă prin MCP**. Zona de notificare, fereastra desktop și WebUI folosesc un serviciu independent în fundal. Puteți programa loturi care trec de miezul nopții și conecta Claude Code sau Cursor pentru operare directă. |
+| **Traducerea a mii de replici în loturi consumă timp, iar închiderea ferestrei întrerupe sarcina**<br>Închiderea interfeței oprește sarcina, nu e nimeni să urmărească API-ul la jumătate de preț noaptea și e greu să delegați operațiile unui asistent AI. | **Trei interfețe cu serviciu persistent, sarcini programate și conectare directă prin MCP**. Zona de notificare, fereastra desktop și WebUI folosesc un serviciu independent în fundal. Puteți programa loturi care trec de miezul nopții și conecta Claude Code sau Cursor pentru operare directă. |
 
 ---
 
 ## Prezentarea funcțiilor principale
 
-La crearea unui proiect puteți alege dintre 41 de ținte de traducere, inclusiv chineza simplificată și tradițională. Fiecare proiect are o singură țintă fixă. Din copia de rezervă a jocului original puteți crea separat mai multe traduceri ale aceluiași joc. Interfața poate prelua limba sistemului sau poate fi schimbată manual. Prompturile încarcă regulile potrivite limbii interfeței și țintei proiectului. Șabloanele personalizate mai vechi pot fi verificate și păstrate la prima utilizare.
+La crearea unui proiect puteți alege una dintre 41 de limbi țintă, inclusiv chineza simplificată și tradițională. Fiecare proiect are o singură țintă fixă. Din copia de rezervă a jocului original puteți crea separat mai multe traduceri ale aceluiași joc. Interfața poate prelua limba sistemului sau poate fi schimbată manual. Prompturile încarcă regulile potrivite limbii interfeței și țintei proiectului. Șabloanele personalizate mai vechi pot fi verificate și păstrate la prima utilizare.
 
 <div align="center">
   <picture>
@@ -73,16 +73,16 @@ La crearea unui proiect puteți alege dintre 41 de ținte de traducere, inclusiv
 
 Pe lângă procesul principal de traducere și export, sunt disponibile două vizualizări auxiliare pentru romane vizuale ample.
 
-- **Harta ramificațiilor narative**. Analizează static scripturile jocului (opțiuni de meniu, salturi, apeluri și reconstruirea statică a salturilor dinamice), iar IA rezumă fiecare scenă. Fișele scenelor includ miniaturi și culori pentru progres (`verde=completă` / `galben=parțială` / `gri=netradusă`). Puteți sări la finaluri, extinde automat traseele găsite la căutare, filtra după fișier și actualiza incremental.
-- **Harta relațiilor dintre personaje**. IA citește toate replicile pentru a deduce facțiunile și relațiile. Puteți filtra după facțiune, afișa sau ascunde legăturile dintre personaje care apar împreună și adăuga, șterge ori modifica relații manual. Recalcularea cu IA păstrează relațiile manuale. Fișele afișează portrete extrase din ilustrațiile personajelor și lista de relații.
+- **Harta ramificațiilor narative**. Analizează static scripturile jocului (opțiuni de meniu, salturi, apeluri și reconstruirea statică a salturilor dinamice), iar AI rezumă fiecare scenă. Fișele scenelor includ miniaturi și culori pentru progres (`verde=completă` / `galben=parțială` / `gri=netradusă`). Puteți sări la finaluri, extinde automat traseele găsite la căutare, filtra după fișier și actualiza incremental.
+- **Harta relațiilor dintre personaje**. AI citește toate replicile pentru a deduce facțiunile și relațiile. Puteți filtra după facțiune, afișa sau ascunde legăturile dintre personaje care apar împreună și adăuga, șterge ori modifica relații manual. Recalcularea cu AI păstrează relațiile manuale. Fișele afișează portrete extrase din ilustrațiile personajelor și lista de relații.
 - **Randare cu motorul (experimentală)**. În mod implicit, miniaturile și ilustrațiile personajelor sunt compuse cu Pillow. Activarea opțiunii execută codul jocului. Folosiți-o doar cu jocuri de încredere. Programul folosește apoi motorul Ren'Py al jocului pentru a reda și randa într-un mediu izolat. Acceptă animații ATL reale, ilustrații ale personajelor pe straturi cu layeredimage și imagini CG.
 
 > [!WARNING]
-> **Despre funcțiile experimentale**. Harta narativă combină analiza statică a scripturilor cu rezumate realizate de IA, iar harta relațiilor este dedusă de IA din replici. **Funcțiile nu au fost validate complet și nu este garantat că reproduc întocmai intriga sau relațiile reale din joc**. Sunt oferite orientativ și nu afectează procesul principal de traducere și export.
+> **Despre funcțiile experimentale**. Harta narativă combină analiza statică a scripturilor cu rezumate realizate de AI, iar harta relațiilor este dedusă de AI din replici. **Funcțiile nu au fost validate complet și nu este garantat că reproduc întocmai intriga sau relațiile reale din joc**. Sunt oferite orientativ și nu afectează procesul principal de traducere și export.
 > Randarea cu motorul este o funcție deosebit de experimentală. În jocurile cu inițializare foarte personalizată, randarea poate eșua sau rămâne incompletă. Eșecurile sunt semnalate explicit, fără revenire silențioasă la altă metodă. Puteți dezactiva opțiunea oricând pentru a reveni la compunerea cu Pillow.
 
 <details>
-<summary><b>📋 Extindeți lista completă a funcțiilor (gestionarea proiectelor, revizuirea traducerilor, modele IA și diagnosticarea sarcinilor)</b></summary>
+<summary><b>📋 Extindeți lista completă a funcțiilor (gestionarea proiectelor, revizuirea traducerilor, modele AI și diagnosticarea sarcinilor)</b></summary>
 
 <br>
 
@@ -93,27 +93,27 @@ Pe lângă procesul principal de traducere și export, sunt disponibile două vi
   - Exportă și importă proiecte întregi și reutilizează traduceri între proiecte cu aceeași limbă țintă, potrivind textul original. Conflictele se compară intrare cu intrare.
 - **Traducerea numelor și analiza personajelor**
   - Extrage automat definițiile personajelor, inclusiv `DynamicCharacter` și substituenții pentru numele pe care jucătorul le poate schimba.
-  - Un singur apel la IA traduce numele și analizează personalitatea, stilul de vorbire și sugestiile de traducere. Replicile prea lungi sunt împărțite automat, iar dimensiunea loturilor se calculează dinamic după fereastra de context a modelului.
+  - Un singur apel la AI traduce numele și analizează personalitatea, stilul de vorbire și sugestiile de traducere. Replicile prea lungi sunt împărțite automat, iar dimensiunea loturilor se calculează dinamic după fereastra de context a modelului.
 - **Traducerea atentă și revizuirea șirurilor și dialogurilor**
   - Căutare, filtre de stare (toate, netraduse, traduse sau eșuate), paginare, sortare și filtrare după personaj.
   - Rafinați traducerile într-un editor multirând, verificați în previzualizare domeniul filtrat și înlocuiți texte în lot. Goliți cu un clic mai multe intrări selectate sau o singură intrare din rând pentru a le readuce la starea netradus.
   - Traduceți o intrare, elementele bifate, pagina curentă, toate intrările netraduse, filtrul curent sau personaje alese, printre alte opțiuni. Confirmați înainte de pornire și opriți oricând.
   - Treceți cu un clic între trei moduri de traducere (detaliat, cu toate funcțiile, simplificat, cu termeni, nume și sugestii, și exclusiv pe loturi) și reglați cinci opțiuni de context.
-  - Scrieți un ghid de stil sau generați-l cu IA pe baza unui eșantion de replici. Adăugați, ștergeți și modificați termenii din glosar în interfață și filtrați-i după proveniență.
+  - Scrieți un ghid de stil sau generați-l cu AI pe baza unui eșantion de replici. Adăugați, ștergeți și modificați termenii din glosar în interfață și filtrați-i după proveniență.
   - La extragerea textelor încorporate puteți vedea contextul din sursă, reevalua detaliat o propoziție sau reevalua toate propozițiile. După marcarea textelor în codul original, SDK-ul regenerează șabloanele pentru introducerea în baza de date.
 - **Exportul jocului**
   - Completează cu un clic traducerile dialogurilor și șirurilor, scrie blocurile `translate python` pentru suprascrierea numelor și adaugă fonturi pentru textele traduse, inclusiv `font_replacement_map`, și o opțiune de alegere a limbii.
   - Tratează automat capcanele formatării cu `%` în Ren'Py. Aplică escape semnelor `%` izolate și păstrează `strftime` și `%(name)s`.
-  - Elimină automat fișierele `.rpy` rezultate din decompilare, astfel încât pachetul exportat să ruleze bytecode-ul original al jocului. Pentru proiectele vechi fără copie de rezervă, indică explicit recompilarea bytecode-ului cu SDK-ul.
-- **Configurarea modelelor IA**
-  - Acceptă interfețe compatibile cu OpenAI și protocoale precum Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go și altele). Puteți schimba configurația oricând, cu efect imediat și fără întreruperea sarcinii curente. Include comanda Testare conexiune.
+  - Elimină automat fișierele `.rpy` rezultate din decompilare, astfel încât pachetul exportat să ruleze codul de octeți original al jocului. Pentru proiectele vechi fără copie de rezervă, indică explicit recompilarea codului de octeți cu SDK-ul.
+- **Configurarea modelelor AI**
+  - Acceptă interfețe compatibile cu OpenAI și protocoale precum Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go și altele). Puteți schimba configurația oricând, cu efect imediat și fără întreruperea sarcinii curente. Include butonul „Testează conexiunea”.
   - Control al raționamentului cu trei stări (valoare implicită, activat sau dezactivat), compatibil cu parametri thinking de același format din DeepSeek V4, GLM, Doubao și altele. Dacă temperatura rămâne necompletată, parametrul nu este trimis.
   - Pentru OpenCode Go (`opencode.ai`), inserează automat antetul stabil de sesiune `x-opencode-session`.
   - Comanda Verificare actualizări din aplicație folosește GitHub Release și permite verificarea manuală și detectarea automată silențioasă la pornire.
 - **Sistemul de sarcini și diagnosticare**
-  - Sarcini lungi persistente în fundal și jurnale SSE în timp real, cu panou de sarcini, bară de stare și indicator de activitate. La reîncărcare sau repornire, reconectarea și reluarea evenimentelor sunt automate.
+  - Sarcini lungi persistente în fundal și jurnale SSE în timp real, cu sertarul Centrului de sarcini, bara de stare și insigna de rulare. La reîncărcare sau repornire, reconectarea și reluarea evenimentelor sunt automate.
   - Sarcinile interactive pot fi suspendate în așteptarea confirmării, de exemplu la detectarea unei traduceri existente sau la revizuirea textelor încorporate. Dialogul se redeschide automat după reîncărcarea paginii.
-  - Sarcinile de același tip se exclud reciproc pentru a evita dublarea. Traducerea poate fi oprită după lotul curent sau întreruptă imediat. Reîncercarea completează numai intrările rămase în domeniul verificabil al sarcinii originale.
+  - Sarcinile de același tip se exclud reciproc pentru a evita dublarea. Traducerea poate fi oprită după lotul curent sau întreruptă imediat. Reîncercarea completează numai intrările rămase în domeniul care poate fi confirmat pentru sarcina inițială.
   - Statisticile de utilizare arată tendințe după model, tip de token și proiect, acceptă tarife pe intervale orare și permit recalcularea costurilor istorice. Detaliile pot fi consultate în jurnalul cererilor. Jurnalul aplicației poate fi filtrat după cuvânt-cheie, nivel și modul și este păstrat implicit timp de 30 de zile.
 
 </details>
@@ -151,8 +151,8 @@ Accesați [**pagina Releases**](https://github.com/yschdxm/renpy-translator/rele
 
 ### 2. Primii pași în trei etape
 
-1. **Porniți aplicația**. După pornire rămâne în zona de notificare. Faceți clic dreapta pe pictogramă pentru `打开界面` (deschide fereastra desktop), `用浏览器打开` (deschide în browser) sau `退出服务` (oprește serviciul). Adresa implicită a WebUI este `http://localhost:7861`.
-2. **Configurați modelul IA**. În Configurarea modelului, adăugați un furnizor sau o interfață personalizată compatibilă cu OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go și altele), verificați fereastra de context și lungimea maximă a ieșirii, apăsați Testare conexiune, apoi salvați și activați.
+1. **Porniți aplicația**. După pornire rămâne în zona de notificare. Faceți clic dreapta pe pictogramă și alegeți `Deschide interfața` / `Deschide în browser` / `Oprește serviciul`. Adresa implicită a WebUI este `http://localhost:7861`.
+2. **Configurați modelul AI**. În Configurarea modelului, adăugați un furnizor sau o interfață personalizată compatibilă cu OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go și altele), verificați fereastra de context și lungimea maximă a ieșirii, apăsați Testare conexiune, apoi salvați și activați.
 3. **Importați jocul și începeți traducerea**. În Gestionarea proiectelor, selectați dosarul jocului, trageți o arhivă `.zip` sau folosiți o copie de rezervă a jocului original și alegeți limba țintă. La crearea proiectului, SDK-ul Ren'Py corespunzător se descarcă dacă este necesar. Îl puteți descărca și în prealabil din Configurarea căilor.
 
 <details>
@@ -160,13 +160,13 @@ Accesați [**pagina Releases**](https://github.com/yschdxm/renpy-translator/rele
 
 <br>
 
-#### Dosarul de date
-- **Versiunea portabilă**. Dacă nu există o cale personalizată și dosarul permite scrierea, datele sunt stocate implicit lângă executabil. Înainte de actualizare, verificați calea efectivă, opriți serviciul și salvați separat o copie de rezervă completă.
-- **Versiunea instalată**. Expertul Windows folosește implicit `%LOCALAPPDATA%\renpy-translator`. Puteți alege altă cale în expert sau în Configurarea căilor → Dosarul de date în aplicație. Înaintea migrării din aplicație, plasați copia de rezervă în afara dosarelor de date vechi și noi și a dosarului de instalare. La relansare, programul de instalare detectează versiunea existentă și permite **actualizarea pe loc, în aceeași cale**, cu păstrarea dosarului de date, sau o instalare nouă. Poți alege limba de instalare. Prima dată se propune limba de afișare din Windows sau engleza dacă aceasta nu este disponibilă. Actualizările propun ultima alegere, iar dezinstalarea folosește limba de instalare. În Windows, dezinstalarea păstrează datele în mod implicit. În modul interactiv, poți confirma ștergerea datelor aplicației din folderul afișat, inclusiv a proiectelor și a copiilor de rezervă locale. Dezinstalarea silențioasă păstrează întotdeauna datele.
+#### Directorul de date
+- **Versiunea portabilă**. Dacă nu există o cale personalizată și directorul permite scrierea, datele sunt stocate implicit lângă executabil. Înainte de actualizare, verificați calea efectivă, opriți serviciul și salvați separat o copie de rezervă completă.
+- **Versiunea instalată**. Expertul Windows folosește implicit `%LOCALAPPDATA%\renpy-translator`. Puteți alege altă cale în expert sau în Configurarea căilor → Directorul de date în aplicație. Înaintea migrării din aplicație, plasați copia de rezervă în afara directoarelor de date vechi și noi și a directorului de instalare. La rularea repetată a programului de instalare este detectată versiunea existentă și permite **actualizarea pe loc, în aceeași cale**, cu păstrarea directorului de date, sau o instalare nouă. Poți alege limba de instalare. Prima dată se propune limba de afișare din Windows sau engleza dacă aceasta nu este disponibilă. Actualizările propun ultima alegere, iar dezinstalarea folosește limba de instalare. În Windows, dezinstalarea păstrează datele în mod implicit. În modul interactiv, poți confirma ștergerea datelor aplicației din folderul afișat, inclusiv a proiectelor și a copiilor de rezervă locale. Dezinstalarea silențioasă păstrează întotdeauna datele.
 
 #### Dependențe pentru decompilare (doar pentru jocurile care au rpyc și nu au cod sursă)
 - Programul de instalare Windows și ZIP-ul portabil includ `unrpyc` și `python-embed`. Componentele sunt folosite numai când se detectează fișiere `.rpyc` fără codul sursă corespunzător.
-- În mediul de dezvoltare sau în versiuni portabile Windows mai vechi fără componente, descărcați codul sursă de la [unrpyc v2.0.4](https://github.com/CensoredUsername/unrpyc/releases/tag/v2.0.4), extrageți-l și redenumiți dosarul în `tools/unrpyc/`. În mediul împachetat extrageți suplimentar [python-3.12-embed-amd64.zip](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) în `tools/python-embed/`. Dacă nu sunt configurate și jocul conține doar rpyc, aplicația arată la crearea proiectului cum se instalează componentele.
+- În mediul de dezvoltare sau în versiuni portabile Windows mai vechi fără componente, descărcați codul sursă [unrpyc v2.0.4](https://github.com/CensoredUsername/unrpyc/releases/tag/v2.0.4), extrageți-l și redenumiți dosarul în `tools/unrpyc/`. În mediul împachetat extrageți suplimentar [python-3.12-embed-amd64.zip](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) în `tools/python-embed/`. Dacă nu sunt configurate și jocul conține doar rpyc, aplicația arată la crearea proiectului cum se instalează componentele.
 
 </details>
 
@@ -223,10 +223,10 @@ PyInstaller nu acceptă compilare încrucișată. GitHub Actions (`.github/workf
 renpy-translator-setup-<ver>-windows.exe          Program de instalare Windows (Inno Setup)
 renpy-translator-<ver>-windows-portable.zip       Windows fără instalare
 renpy-translator-<ver>-macos.dmg                  macOS (pachet .app, cu arhitectura indicată în pachetul publicat)
-renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu（x86_64）
-renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu（ARM64）
-renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE（x86_64）
-renpy-translator-<ver>-linux-arm64.rpm            Fedora / RHEL / openSUSE（ARM64）
+renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu (x86_64)
+renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu (ARM64)
+renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE (x86_64)
+renpy-translator-<ver>-linux-arm64.rpm            Fedora / RHEL / openSUSE (ARM64)
 renpy-translator-<ver>-linux-x86_64.AppImage      Linux universal fără instalare (x86_64)
 renpy-translator-<ver>-linux-aarch64.AppImage     Linux universal fără instalare (ARM64)
 renpy-translator-<ver>-linux-amd64.tar.gz         Linux portabil (x86_64)
@@ -264,7 +264,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 - **Persistența sarcinilor**. Sarcinile și fluxurile de evenimente se salvează în `data/app.db` și se redau automat la reconectare după reîncărcare. Sarcinile de același tip se exclud reciproc. Stările de anulare sunt normalizate pentru ca `cancelled` să nu fie marcat greșit drept `failed`.
 - **Izolare SQLite**. Fiecare proiect are propriul `project.db`. Modul WAL și o blocare reentrantă per instanță serializează citirile și scrierile concurente. Traducerile se salvează una câte una.
 - **Diagnosticarea erorilor**. Interfața semnalează erorile, jurnalul aplicației înregistrează contextul cu date sensibile mascate și se poate exporta un pachet de diagnostic la cerere.
-- **Stabilirea dosarului rădăcină pentru date**. Prioritatea `rt_home`: `RT_HOME` → indicatorul platformei → indicatorul de lângă program → dosarul portabil cu drept de scriere sau dosarul de date al platformei.
+- **Determinarea directorului rădăcină pentru date**. Prioritatea `rt_home`: `RT_HOME` → indicatorul platformei → indicatorul de lângă program → dosarul portabil cu drept de scriere sau dosarul de date al platformei.
 
 #### Structura proiectului
 
@@ -285,7 +285,7 @@ renpy-translator/
 ├── src/                       # Nucleu de logică pură, independent de interfață
 │   ├── db/                    # Baza de date a proiectelor (tabele de bază și depozite de conținut, personaje, termeni, texte încorporate, actualizări, hărți și altele)
 │   ├── database.py            # Fațada pachetului db (from db import ProjectDatabase)
-│   ├── translator.py          # Fațada de traducere cu IA (loturi, intrări individuale, nume și analize)
+│   ├── translator.py          # Fațada de traducere cu AI (loturi, intrări individuale, nume și analize)
 │   ├── llm_client.py          # Client compatibil cu OpenAI (reîncercări și clasificarea erorilor)
 │   ├── prompts.py / prompt_data.py   # Șabloane de prompt și date statice de referință
 │   ├── token_budget.py        # Calcul unificat al bugetului de tokenuri (loturi, context și limită de ieșire)
@@ -294,10 +294,10 @@ renpy-translator/
 │   ├── flow_parser.py         # Analiza statică a fluxului narativ (ramificații, scene și reconstruirea salturilor dinamice, experimentală)
 │   ├── scene_builder.py / scene_composer.py   # Construirea hărții narative și compunerea miniaturilor de scene cu Pillow
 │   ├── render_sandbox.py      # Mediu izolat pentru randarea cu motorul Ren'Py (deosebit de experimental)
-│   ├── ai_screener.py         # Revizuirea cu IA a textelor încorporate
+│   ├── ai_screener.py         # Verificarea cu AI a textelor încorporate
 │   ├── source_tree.py         # Cache al arborelui de surse (reutilizare I/O între preselecție și evaluarea detaliată)
 │   ├── embedded_strings.py    # Extragerea și marcarea textelor încorporate
-│   ├── rt_home.py             # Stabilirea dosarului rădăcină pentru date
+│   ├── rt_home.py             # Determinarea directorului rădăcină pentru date
 │   ├── proc_registry.py       # Registrul subproceselor (închide întregul arbore de procese la ieșire pentru a evita procesele orfane)
 │   ├── services/              # Stratul de servicii (crearea proiectelor, actualizare, export, nume, texte încorporate, hartă narativă și relații, cu orchestrare comună în game_pipeline)
 │   └── project_manager.py / config_manager.py / logger.py / sdk_manager.py
@@ -313,7 +313,7 @@ renpy-translator/
 | `ui_texts` | Traduceri ale șirurilor interfeței |
 | `characters` | Informații despre personaje (nume, profiluri și număr de replici, cu `id` drept cheie primară) |
 | `glossary` | Glosar |
-| `embedded_candidates` | Candidați la texte încorporate (evaluările IA sunt persistate) |
+| `embedded_candidates` | Candidați la texte încorporate (evaluările AI sunt salvate) |
 | `story_nodes` / `story_edges` | Noduri de scenă și legături de salt din harta narativă (experimental) |
 | `story_scenes` / `story_scene_edges` | Fișe de scenă, miniaturi candidate și asocierile acestora (experimental) |
 | `char_relations` / `char_avatars` | Relații și portrete ale personajelor (experimental) |
@@ -427,6 +427,6 @@ Instrumentul este gratuit și cu sursă deschisă. Utilizarea modelelor terțe p
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Cod de încasare Alipay" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="Cod de încasare WeChat Pay" height="320"> |
 
-*Nu puteți scana codul? Puteți contribui și pe [Afdian](https://ifdian.net/a/yschdxm) și ne puteți spune acolo ce funcții ați dori să vedeți.*
+*Dacă nu puteți scana codul, puteți susține proiectul și pe [Afdian](https://ifdian.net/a/yschdxm), unde puteți lăsa sugestii privind funcțiile dorite.*
 
 </div>

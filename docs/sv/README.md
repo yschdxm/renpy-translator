@@ -10,12 +10,12 @@
 
 <br>
 
-[![Senaste version](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Totalt antal nedladdningar](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Plattformar som stöds](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Senaste version](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Senaste%20version)](https://github.com/yschdxm/renpy-translator/releases)
+[![Totalt antal nedladdningar](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Totalt%20antal%20nedladdningar)](https://github.com/yschdxm/renpy-translator/releases)
+[![Plattformar som stöds](https://img.shields.io/badge/Plattformar%20som%20st%C3%B6ds-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py-motorn](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-St%C3%B6d%20utvecklingen-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -43,7 +43,7 @@
 
 ## Varför behövs verktyget?
 
-När en visuell Ren'Py-roman lokaliseras på traditionellt vis går ofta 80 procent av arbetet åt till **uppackningsfel, störande maskinöversättningar, dubbelarbete vid versionsuppdateringar och krascher vid export**. Verktyget utgår från konkreta problem i hela översättningsflödet.
+När en visuell Ren'Py-roman lokaliseras på traditionellt vis går ofta 80 procent av arbetet åt till **uppackningsfel, maskinöversättningar som bryter inlevelsen, dubbelarbete vid versionsuppdateringar och krascher vid export**. Verktyget utgår från konkreta problem i hela översättningsflödet.
 
 | Mardrömmen med traditionell Ren'Py-lokalisering | Så löser Ren'Py-spelöversättaren problemen |
 | :--- | :--- |
@@ -51,7 +51,7 @@ När en visuell Ren'Py-roman lokaliseras på traditionellt vis går ofta 80 proc
 | **Maskinöversättningen bryter inlevelsen**<br>Namn översätts godtyckligt, facktermer är inkonsekventa och alla rollfigurer låter likadant. | **Kontextmedveten AI-översättning**. Ett anrop översätter namn och tar fram profiler för rollfigurernas personlighet och språkliga vanor. Ordlistan byggs upp automatiskt och relevanta termer läggs till i varje batch för att spara token. |
 | **Missade texter och motorkrascher vid export**<br>Knappar utan `_()` i källkoden förbises, oskyddade `%` orsakar fel och hårdkodade engelska teckensnitt visar fyrkanter. | **Sök efter inbäddad text och reparera kompileringsfel automatiskt vid export**. Verktyget söker lokalt i källkoden, erbjuder valfri AI-granskning, skyddar oskyddade `%` och byter teckensnitt för översättningarna. Vid export kontrolleras resultatet med SDK:t och kompileringsfel försöker verktyget åtgärda automatiskt. |
 | **En speluppdatering gör översättningsarbetet ogjort**<br>När skaparen släpper en ny version är det svårt att föra över och matcha tiotusentals tidigare översättningar. | **Uppgradera projektet på plats med ett klick på Uppdatera version**. Befintliga översättningar förs över vid exakt matchning av originaltext. Små ändringar ger preliminära träffar och en granskningslista. Vid fel eller avbrott återställs den tidigare versionen automatiskt. |
-| **Tiotusentals rader i batchar kräver tillsyn och uppgiften bryts när fönstret stängs**<br>Uppgifter avbryts när gränssnittet stängs, ingen övervakar API-anrop när nattpriset är halverat och det är svårt att överlåta arbetet till en AI-assistent. | **Tre gränssnitt med bakgrundsdrift, schemalagda uppgifter och direkt MCP-anslutning**. Systemfält, skrivbord och WebUI är fristående från bakgrundstjänsten. Du kan schemalägga batchkörningar över midnatt och låta Claude Code eller Cursor styra verktyget direkt. |
+| **Tiotusentals rader i batchar kräver tillsyn och uppgiften bryts när fönstret stängs**<br>Uppgifter avbryts när gränssnittet stängs, ingen övervakar API-anrop när nattpriset är halverat och det är svårt att överlåta arbetet till en AI-assistent. | **Tre gränssnitt med bakgrundsdrift, schemalagda uppgifter och direkt MCP-anslutning**. Bakgrundstjänsten körs vidare även när gränssnittet i meddelandefältet, skrivbordsfönstret och WebUI stängs. Du kan schemalägga batchkörningar över midnatt och låta Claude Code eller Cursor styra verktyget direkt. |
 
 ---
 
@@ -99,9 +99,9 @@ Utöver huvudflödet för översättning och export finns två kompletterande vi
   - Finjustera i en flerradsredigerare, förhandsgranska det filtrerade urvalet och ersätt text i flera poster. Rensa markerade översättningar eller en enskild rad direkt med ett klick för att återställa statusen till oöversatt.
   - Översätt en post, markerade poster, aktuell sida, alla oöversatta poster, aktuellt filter eller valda rollfigurer. Bekräfta omfattningen före start och stoppa när som helst.
   - Växla med ett klick mellan tre lägen (fördjupat med alla funktioner, lätt med termer, namn och förslag, eller ren batchbearbetning) och använd fem separata kontextreglage.
-  - Skriv en stilguide själv eller låt AI ta fram en från ett urval av repliker. Lägg till, ta bort eller redigera termer i ordlistan via gränssnittet och filtrera efter källa.
+  - Skriv en stilguide själv eller låt AI ta fram en stilguide utifrån ett urval av repliker. Lägg till, ta bort eller redigera termer i ordlistan via gränssnittet och filtrera efter källa.
   - Vid extrahering av inbäddad text kan du se källkodens sammanhang, detaljgranska en enskild rad eller granska allt igen. När texten markerats på plats återskapar SDK:t mallarna och de läses in i databasen.
-- **Spel­export**
+- **Export av spel**
   - Fyll i dialog- och gränssnittsöversättningar med ett klick, skriv ett `translate python`-block som åsidosätter rollfigurernas namn och lägg till teckensnitt för översättningen, inklusive `font_replacement_map`, och ett sätt att välja språk.
   - Hanterar automatiskt formateringsproblem med Ren'Py och `%`. Oskyddade `%` skyddas, medan `strftime` och `%(name)s` bevaras.
   - Tar automatiskt bort `.rpy` som skapats vid dekompilering så att det färdiga paketet kör spelets ursprungliga bytekod. För äldre projekt utan säkerhetskopia visas en uttrycklig uppmaning att kompilera om bytekoden med SDK:t.
@@ -113,7 +113,7 @@ Utöver huvudflödet för översättning och export finns två kompletterande vi
 - **Uppgiftssystem och diagnostik**
   - Långvariga bakgrundsuppgifter sparas och ger realtidsloggar via SSE. Uppgiftscenter som utfällbar panel, statusrad och indikator för pågående arbete. Efter omladdning eller omstart återansluts du automatiskt och förloppet visas igen.
   - Interaktiva uppgifter kan vänta på att du bekräftar, exempelvis när en befintlig översättning upptäcks eller inbäddad text granskas. Dialogrutan öppnas igen när sidan laddas om.
-  - Uppgifter av samma typ kan inte köras parallellt. Översättningar kan stoppas efter den aktuella batchen eller avbrytas direkt. Nya försök omfattar endast oavslutade poster inom det fastställbara omfånget för den ursprungliga uppgiften.
+  - Programmet förhindrar att flera uppgifter av samma slag körs samtidigt. Översättningar kan stoppas efter den aktuella batchen eller avbrytas direkt. Nya försök omfattar endast oavslutade poster inom det fastställbara omfånget för den ursprungliga uppgiften.
   - Användningsstatistiken visar trender per modell, tokentyp och projekt, med tidsstyrd prissättning och omräkning av tidigare kostnader. Detaljer finns i förfrågningsloggen. Programloggen kan filtreras efter sökord, nivå och modul och sparas som standard i 30 dagar.
 
 </details>
@@ -151,9 +151,9 @@ På [**Releases-sidan**](https://github.com/yschdxm/renpy-translator/releases) k
 
 ### 2. Kom igång i tre steg
 
-1. **Starta programmet**. Det körs kvar i systemfältet. Högerklicka där för att välja `打开界面` (öppna skrivbordsfönstret), `用浏览器打开` (öppna i webbläsaren) eller `退出服务` (avsluta tjänsten). WebUI har standardadressen `http://localhost:7861`.
+1. **Starta programmet**. Det körs kvar i meddelandefältet. Högerklicka på ikonen där för att välja `Öppna gränssnittet`, `Öppna i webbläsaren` eller `Avsluta tjänsten`. WebUI har standardadressen `http://localhost:7861`.
 2. **Konfigurera AI-modellen**. Lägg till en leverantör eller ett eget OpenAI-kompatibelt gränssnitt i modellinställningarna, till exempel DeepSeek, Claude, GPT, OpenRouter eller OpenCode Go. Kontrollera kontextfönstret och maximal utdatalängd, testa anslutningen, spara och aktivera.
-3. **Importera spelet och börja översätta**. Välj en spelmapp i projekthanteringen, dra in ett `.zip`-arkiv eller använd en säkerhetskopia av originalspelet. Välj målspråk. Rätt Ren'Py SDK laddas ned vid behov när projektet skapas. Du kan också hämta det manuellt i förväg i sökvägsinställningarna.
+3. **Importera spelet och börja översätta**. Välj en spelmapp i projekthanteringen, dra in ett `.zip`-arkiv eller använd en säkerhetskopia av originalspelet. Välj målspråk. Rätt Ren'Py SDK laddas ned vid behov när projektet skapas. Du kan också hämta det manuellt i förväg under Sökvägsinställningar.
 
 <details>
 <summary><b>📁 Flytt av datamappen och beroenden vid dekompilering av spel med enbart rpyc-filer</b></summary>
@@ -176,7 +176,7 @@ På [**Releases-sidan**](https://github.com/yschdxm/renpy-translator/releases) k
 
 Läs [utvecklarguiden](../../CONTRIBUTING.md) innan du bidrar. Där beskrivs isolerad start, mapparnas roller, [frontend och UI](../../contributing/ui.md), [testmatrisen](../../contributing/testing.md) och [incheckning och publicering](../../contributing/delivery.md).
 
-**Teknikstack**. Backend med `FastAPI + SSE + SQLite (Python 3.12)`, frontend med `Vue 3 + TypeScript + Naive UI + Pinia` och tre gränssnitt med `pywebview + pystray` (systemfält, skrivbordsfönster och WebUI i webbläsaren).
+**Teknikstack**. Backend med `FastAPI + SSE + SQLite (Python 3.12)`, frontend med `Vue 3 + TypeScript + Naive UI + Pinia` och tre gränssnitt med `pywebview + pystray` (meddelandefält, skrivbordsfönster och WebUI i webbläsaren).
 
 <details>
 <summary><b>🛠️ Kör och testa från källkod</b></summary>
@@ -194,14 +194,14 @@ uv run python run.py
 **Körlägen**. Standardadressen för WebUI är `http://localhost:7861` och kan ändras med miljövariabeln `PORT`. Efter ändringar i frontend går du till `web/` och kör `npm run build` igen.
 
 ```bash
-uv run python run.py              # Systemfältsläge (standard, öppnar gränssnittet automatiskt och har loggkonsol vid utveckling)
-uv run python run.py --mode gui   # Bara skrivbordsfönster (gränssnittet avslutas vid stängning, tjänsten körs vidare i bakgrunden)
+uv run python run.py              # Läge i meddelandefältet (standard, öppnar gränssnittet automatiskt och har loggkonsol vid utveckling)
+uv run python run.py --mode gui   # Bara skrivbordsfönster (programmet avslutas när fönstret stängs, tjänsten körs vidare i bakgrunden)
 uv run python run.py --mode web   # Öppna bara webbläsaren
 uv run python run.py --mode server # Tjänst i förgrunden (för felsökning)
 uv run python run.py --mode stop  # Stoppa bakgrundstjänsten
 ```
 
-**Kör tester**
+**Kör tester**:
 
 ```bash
 uv run --locked python -m pytest -q
@@ -237,7 +237,7 @@ renpy-translator-<ver>-linux-arm64.tar.gz         Portabel Linux-version (ARM64)
 
 **Lokalt bygge (Windows)**
 
-Förbered `staging/tools/unrpyc` och `staging/tools/python-embed` i en ren byggarbetsyta. Paketera aldrig i en portabel mapp där det redan finns användarprojekt, inställningar eller loggar. Skapa först installationspaketet och lägg sedan till analyskomponenterna i den portabla ZIP-filen. Se [byggarbetsflödet](../../.github/workflows/build.yml) för samtliga beroenden och steg för de olika plattformarna.
+Förbered `staging/tools/unrpyc` och `staging/tools/python-embed` i en ren byggarbetsyta. Paketera aldrig i en portabel mapp där det redan finns användarprojekt, inställningar eller loggar. Skapa först installationspaketet och lägg sedan till dekompileringskomponenterna i den portabla ZIP-filen. Se [byggarbetsflödet](../../.github/workflows/build.yml) för samtliga beroenden och steg för de olika plattformarna.
 
 ```powershell
 npm --prefix web run build
@@ -259,8 +259,8 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Kärndesign
-- **Separat frontend och backend**. FastAPI REST och SSE. Databasen är serverns enda auktoritativa källa för händelser och ändringar hämtas och skickas stegvis. Webbläsaren håller UI-tillståndet. Uppgifter går inte förlorade om sidan laddas om eller stängs.
-- **Kontinuerlig körning i systemfältet**. Tjänst, skrivbordsfönster och webbläsare är separata processer. Bakgrundsuppgifter fortsätter när alla gränssnitt är stängda.
+- **Separat frontend och backend**. FastAPI REST och SSE. Servern hämtar stegvisa ändringar från databasen, som är den enda auktoritativa källan till händelser. Webbläsaren håller UI-tillståndet. Uppgifter går inte förlorade om sidan laddas om eller stängs.
+- **Kontinuerlig körning i meddelandefältet**. Tjänst, skrivbordsfönster och webbläsare är separata processer. Bakgrundsuppgifter fortsätter när alla gränssnitt är stängda.
 - **Beständiga uppgifter**. Uppgifter och händelseströmmar sparas i `data/app.db`. Historiken återges efter omladdning och återanslutning. Uppgifter av samma slag utesluter varandra. Avbrottsstatus är standardiserad så att `cancelled` inte felmärks som `failed`.
 - **SQLite-isolering**. Varje projekt har en egen `project.db`. WAL-läge och ett återinträdande lås per instans serialiserar samtidiga läsningar och skrivningar. Översättningar sparas post för post.
 - **Feldiagnostik**. Gränssnittet visar fel, programloggen sparar sammanhang med känsliga uppgifter maskerade och ett diagnostikpaket kan exporteras vid behov.
@@ -309,7 +309,7 @@ renpy-translator/
 | Tabell | Beskrivning |
 | :--- | :--- |
 | `project_meta` | Projektmetadata som nyckel-värdepar |
-| `dialogues` | Dialogöversättningar med tillhörande label |
+| `dialogues` | Dialogöversättningar med tillhörande scenetikett (`label`) |
 | `ui_texts` | Översättningar av gränssnittstexter |
 | `characters` | Rollfigursinformation med namn, profil och antal repliker. Primärnyckeln är `id`. |
 | `glossary` | Ordlista |
@@ -386,7 +386,7 @@ Verktyget får inte användas för följande.
 
 #### 7. Ansvarsfriskrivning
 **Verktyget tillhandahålls i befintligt skick utan uttryckliga eller underförstådda garantier. Utvecklarna ansvarar under inga omständigheter för följande.**
-- Direkta, indirekta, tillfälliga, särskilda, straffrelaterade skador eller följdskador
+- Direkta, indirekta, tillfälliga, särskilda, exemplariska eller följdrelaterade skador
 - Konsekvenser av överträdelser av lokal lagstiftning
 - Krav som grundar sig på upphovsrättsintrång
 
@@ -415,7 +415,7 @@ Verktyget är kostnadsfritt och har öppen källkod. Tredjepartsmodeller kan med
   <img src="https://whale-star.whale-star.workers.dev/?repo=yschdxm/renpy-translator" alt="Ge gärna projektet en Star!" width="660">
 </a>
 
-<sub>🐳 Stödbilden kommer från <a href="https://github.com/yschdxm/whale-star"><strong>whale-star</strong></a>. Dafeiyus README-bannertjänst höjer nivån automatiskt efter antalet GitHub Stars. Du kan lägga till en i ditt eget repo också.</sub>
+<sub>🐳 Stödbilden kommer från <a href="https://github.com/yschdxm/whale-star"><strong>whale-star</strong></a>. Tjänsten skapar README-stöd åt den stora feta fisken och höjer nivån automatiskt efter antalet GitHub-stjärnor. Lägg gärna till stödbilden i ditt eget arkiv också.</sub>
 
 <br><br>
 
@@ -427,6 +427,6 @@ Verktyget är kostnadsfritt och har öppen källkod. Tredjepartsmodeller kan med
 | :---: | :---: |
 | <img src="../../.github/assets/alipay.png" alt="Betalningskod för Alipay" height="320"> | <img src="../../.github/assets/wechat-pay.png" alt="Betalningskod för WeChat Pay" height="320"> |
 
-*Passar det inte att skanna? Du kan också stödja projektet på [Afdian](https://ifdian.net/a/yschdxm) och lämna förslag på funktioner du vill se.*
+*Om det är svårt att skanna koden kan du också stödja projektet på [Afdian](https://ifdian.net/a/yschdxm) och lämna förslag på funktioner du vill se.*
 
 </div>

@@ -1,4 +1,4 @@
-import { tr } from '../i18n'
+import { tr, uiLocale } from '../i18n'
 /** API 客户端：统一错误形状（响亮失败——含 detail/traceback 直达 UI） */
 import { h } from 'vue'
 import { NButton } from 'naive-ui'
@@ -33,6 +33,23 @@ function toApiError(status: number, statusText: string, data: unknown): ApiError
     detail = body.error.detail ?? ''
   } else if (body?.detail != null) {
     message = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
+  }
+  if (uiLocale.value !== 'zh-Hans') {
+    if (code === 'UI_LOCALE_FIXED') message = '软件语言已变化，请重新加载'
+    if (code === 'NOT_FOUND' && message.startsWith('配置不存在: ')) {
+      // 只翻译固定前缀，用户配置名可能恰好也是一个词典键。
+      return new ApiError(status, code, tr('配置不存在:') + message.slice('配置不存在:'.length), detail)
+    }
+    if (status === 422 && Array.isArray(body?.detail)) {
+      const summaries = body.detail.map(item => {
+        const raw = typeof item?.msg === 'string' ? item.msg.replace(/^Value error, /, '') : ''
+        return raw && tr(raw) !== raw ? tr(raw) : ''
+      })
+      if (summaries.length && summaries.every(Boolean)) {
+        detail = message
+        message = summaries.join('\n')
+      }
+    }
   }
   return new ApiError(status, code, tr(message), detail)
 }

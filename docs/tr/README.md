@@ -10,12 +10,12 @@
 
 <br>
 
-[![En son sürüm](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Toplam indirme](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Desteklenen platformlar](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![En son sürüm](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=En%20son%20s%C3%BCr%C3%BCm)](https://github.com/yschdxm/renpy-translator/releases)
+[![Toplam indirme](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Toplam%20indirme)](https://github.com/yschdxm/renpy-translator/releases)
+[![Desteklenen platformlar](https://img.shields.io/badge/Desteklenen%20platformlar-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Ren'Py motoru](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Geli%C5%9Ftirmeyi%20destekleyin-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -151,7 +151,7 @@ Sisteminize uygun kurulum paketini veya taşınabilir sürümü indirmek için [
 
 ### 2. Üç adımda başlayın
 
-1. **Uygulamayı başlatın**: çalıştıktan sonra sistem tepsisinde kalır. Tepsi simgesine sağ tıklayarak istediğiniz zaman `打开界面` (masaüstü penceresini aç), `用浏览器打开` (tarayıcıda aç) veya `退出服务` (hizmetten çık) seçeneklerinden birini kullanın. WebUI'nin varsayılan adresi `http://localhost:7861` şeklindedir.
+1. **Uygulamayı başlatın**: çalıştıktan sonra sistem tepsisinde kalır. Tepsi simgesine sağ tıklayarak istediğiniz zaman `Arayüzü aç`, `Tarayıcıda aç` veya `Hizmeti durdur` seçeneklerinden birini kullanın. WebUI'nin varsayılan adresi `http://localhost:7861` şeklindedir.
 2. **Yapay zekâ modelini yapılandırın**: «Model yapılandırması» bölümünden bir sağlayıcı veya özel OpenAI uyumlu arayüz ekleyin (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go ve diğerleri). Bağlam penceresini ve azami çıktı uzunluğunu kontrol edin, «Bağlantıyı test et» seçeneğine tıklayın, ardından kaydedip etkinleştirin.
 3. **Oyunu içe aktarın ve çeviriye başlayın**: «Proje yönetimi» bölümünde oyun klasörünü seçin, bir `.zip` arşivini sürükleyip bırakın veya özgün oyunun yedeğini kullanın ve hedef dili seçin. Proje oluşturulurken gereken Ren'Py SDK sürümü indirilir. «Yol ayarları» bölümünden önceden elle de indirebilirsiniz.
 

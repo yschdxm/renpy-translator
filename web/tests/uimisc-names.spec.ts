@@ -97,7 +97,7 @@ describe('NamesPage', () => {
 
   it.each([
     { locale: 'zh-Hans' as const, selectedText: '已选 1 人（跨页）' },
-    { locale: 'en' as const, selectedText: 'Selected 1 characters (all pages)' },
+    { locale: 'en' as const, selectedText: 'Characters selected (all pages): 1' },
   ])('$locale 勾选和取消时计数紧邻主操作，筛选栏始终显示统计，不新增状态行', async ({ locale, selectedText }) => {
     await applyPreferences({ ui_locale: locale })
     const rows = [
@@ -407,11 +407,17 @@ describe('NamesPage', () => {
       vi.mocked(api.patch).mockResolvedValueOnce({ ok: true })
       mockDialog.warning.mockImplementationOnce((opts: { onPositiveClick: () => void }) => opts.onPositiveClick())
 
+      await applyPreferences({ ui_locale: 'en' })
       await startEdit()
       editor = wrapper.get('tbody input')
       await editor.setValue('埃莱娜')
       await editor.trigger('keydown', { key: 'Enter' })
       await flushPromises()
+      const prompt = mockDialog.warning.mock.calls.at(-1)![0]
+      expect(prompt.title).toContain('Edit translated name')
+      expect(prompt.content).toContain('Elena (e)')
+      expect(prompt.content).toContain('2')
+      expect(prompt.content).not.toMatch(/[一-鿿]/)
       expect(api.patch).toHaveBeenCalledWith('/api/current/names/Elena', {
         cn_name: '埃莱娜',
         variable: 'a',

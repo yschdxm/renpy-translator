@@ -10,12 +10,12 @@
 
 <br>
 
-[![Dernière version](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Nombre total de téléchargements](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Plateformes prises en charge](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Dernière version](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Derni%C3%A8re%20version)](https://github.com/yschdxm/renpy-translator/releases)
+[![Nombre total de téléchargements](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Nombre%20total%20de%20t%C3%A9l%C3%A9chargements)](https://github.com/yschdxm/renpy-translator/releases)
+[![Plateformes prises en charge](https://img.shields.io/badge/Plateformes%20prises%20en%20charge-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Moteur Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Soutenir%20le%20d%C3%A9veloppement-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -87,7 +87,7 @@ En plus du processus principal de traduction et d’exportation, deux vues auxil
 <br>
 
 - **Gestion des projets**
-  - Créez un projet en un clic depuis un dossier de jeu ou un zip, extrayez automatiquement les archives `.rpa` et décompilez les fichiers `.rpyc`. Seuls les jeux contenant uniquement des rpyc nécessitent `unrpyc`.
+  - Créez un projet en un clic depuis un dossier de jeu ou un zip, extrayez automatiquement les archives `.rpa` et décompilez les fichiers `.rpyc`. La décompilation avec `unrpyc` est nécessaire lorsqu’un fichier `.rpyc` n’a pas de source correspondante.
   - Détecte automatiquement le moteur Ren'Py 8.x ou 7.x et choisit la version exacte du SDK. Si elle manque, il la télécharge. Si elle est indisponible, il revient à une version de la même branche majeure et le signale dans le journal.
   - Détecte automatiquement une traduction vers la langue cible déjà fournie avec le jeu et propose des options pour éviter une double importation avec les modèles du SDK.
   - Exporte et importe des projets complets et permet de réutiliser les traductions entre projets de même langue cible par correspondance du texte source. Les conflits sont comparés entrée par entrée.
@@ -104,16 +104,16 @@ En plus du processus principal de traduction et d’exportation, deux vues auxil
 - **Exportation du jeu**
   - En un clic, remplit les traductions des dialogues et des chaînes, écrit les blocs `translate python` de remplacement des noms et injecte les polices de traduction, dont `font_replacement_map`, et un accès au choix de langue.
   - Traite automatiquement les pièges du formatage `%` de Ren'Py. Échappe les signes `%` isolés et conserve `strftime` et `%(name)s`.
-  - Retire automatiquement les fichiers `.rpy` issus de la décompilation afin que le paquet exporté exécute le bytecode d’origine du jeu. Pour les anciens projets sans sauvegarde, il indique explicitement qu’il faut recompiler le bytecode avec le SDK.
+  - Retire automatiquement les fichiers `.rpy` issus de la décompilation afin que le paquet exporté exécute le bytecode d’origine du jeu. Pour un ancien projet sans sauvegarde du bytecode d’origine, le paquet exporté contient le bytecode recompilé par le SDK. La page d’exportation et le journal de la tâche le signalent.
 - **Configuration des modèles d’IA**
   - Prend en charge les interfaces compatibles OpenAI et des protocoles tels qu’Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go, entre autres). Changez de configuration à tout moment avec effet immédiat, sans interrompre la tâche actuelle. Comprend la commande Tester la connexion.
   - Réglage du raisonnement à trois états (valeur par défaut, activé ou désactivé), compatible avec les paramètres thinking de même format de DeepSeek V4, GLM, Doubao et autres. Si la température est laissée vide, le paramètre n’est pas envoyé.
   - Pour OpenCode Go (`opencode.ai`), injecte automatiquement l’en-tête de session stable `x-opencode-session`.
-  - La commande Rechercher les mises à jour dans l’application utilise GitHub Release et permet une vérification manuelle ou une détection automatique silencieuse au démarrage.
+  - La commande Vérifier les mises à jour dans l’application utilise GitHub Release et permet une vérification manuelle ou une détection automatique silencieuse au démarrage.
 - **Système de tâches et diagnostic**
-  - Tâches longues persistantes en arrière-plan et journaux SSE en temps réel, avec panneau de tâches, barre d’état et indicateur d’activité. Après un rafraîchissement ou un redémarrage, la reconnexion et la relecture des événements sont automatiques.
+  - Tâches longues persistantes en arrière-plan et journaux SSE en temps réel, avec panneau de tâches, barre d’état et indicateur d’activité. Après actualisation de l’interface ou redémarrage, la reconnexion et la relecture des événements sont automatiques.
   - Les tâches interactives peuvent être suspendues en attendant une confirmation, notamment à la détection d’une traduction existante ou lors de la révision de texte intégré. La boîte de dialogue se rouvre automatiquement après actualisation.
-  - Les tâches du même type sont mutuellement exclusives pour éviter les doublons. La traduction peut s’arrêter à la fin du lot ou être interrompue immédiatement. Une relance complète uniquement les éléments restés en attente dans le périmètre vérifiable de la tâche d’origine.
+  - Les tâches du même type sont mutuellement exclusives pour éviter les doublons. Choisissez « Arrêter après ce lot » pour attendre les réponses déjà en cours et enregistrer les résultats valides, ou « Interrompre immédiatement » pour couper les requêtes en cours. La reprise depuis le centre des tâches traite uniquement les entrées inachevées du périmètre vérifiable de la tâche d’origine. Les requêtes déjà envoyées peuvent être facturées.
   - Les statistiques d’utilisation présentent les tendances par modèle, type de jeton et projet. Elles prennent en charge les tarifs par plage horaire et le recalcul des coûts historiques. Les détails sont consultables dans le journal des requêtes. Le journal de l’application se filtre par mot-clé, niveau et module et est conservé 30 jours par défaut.
 
 </details>
@@ -151,9 +151,9 @@ Rendez-vous sur la [**page Releases**](https://github.com/yschdxm/renpy-translat
 
 ### 2. Prise en main en trois étapes
 
-1. **Lancez l’application**. Elle reste dans la zone de notification. Faites un clic droit pour choisir `打开界面` (ouvrir la fenêtre de bureau), `用浏览器打开` (ouvrir dans le navigateur) ou `退出服务` (arrêter le service). L’adresse par défaut de la WebUI est `http://localhost:7861`.
-2. **Configurez le modèle d’IA**. Dans Configuration du modèle, ajoutez un fournisseur ou une interface personnalisée compatible avec OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, entre autres). Vérifiez la fenêtre de contexte et la longueur maximale de sortie, cliquez sur Tester la connexion, puis enregistrez et activez la configuration.
-3. **Importez le jeu et commencez à traduire**. Dans Gestion des projets, sélectionnez le dossier du jeu, déposez une archive `.zip` ou utilisez une sauvegarde du jeu d’origine et choisissez la langue cible. Le SDK Ren'Py correspondant est téléchargé si nécessaire lors de la création du projet. Vous pouvez aussi le télécharger à l’avance dans Configuration des chemins.
+1. **Lancez l’application**. Elle reste dans la zone de notification. Faites un clic droit pour choisir `Ouvrir l’interface`, `Ouvrir dans le navigateur` ou `Arrêter le service`. L’adresse par défaut de la WebUI est `http://localhost:7861`.
+2. **Configurez le modèle d’IA**. Dans « Configuration des modèles », ajoutez un fournisseur ou une interface personnalisée compatible avec OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, entre autres). Vérifiez la fenêtre de contexte et la longueur maximale de sortie, cliquez sur « Tester la connexion », puis enregistrez et activez la configuration.
+3. **Importez le jeu et commencez à traduire**. Dans « Gestion des projets », sélectionnez le dossier du jeu, déposez une archive `.zip` ou utilisez une sauvegarde du jeu d’origine et choisissez la langue cible. Le SDK Ren'Py correspondant est téléchargé si nécessaire lors de la création du projet. Vous pouvez aussi le télécharger à l’avance dans « Chemins ».
 
 <details>
 <summary><b>📁 Migration du dossier de données et dépendances de décompilation pour les jeux contenant uniquement des rpyc</b></summary>
@@ -162,7 +162,7 @@ Rendez-vous sur la [**page Releases**](https://github.com/yschdxm/renpy-translat
 
 #### Dossier de données
 - **Version portable**. En l’absence de chemin personnalisé, si le dossier est accessible en écriture, les données sont stockées à côté de l’exécutable par défaut. Avant une mise à jour, vérifiez le chemin effectif, arrêtez le service et conservez une sauvegarde complète à part.
-- **Version installée**. L’assistant Windows utilise par défaut `%LOCALAPPDATA%\renpy-translator`. Ce chemin peut être personnalisé dans l’assistant ou dans Configuration des chemins → Dossier de données dans l’application. Avant une migration depuis l’application, placez la sauvegarde hors des anciens et nouveaux dossiers de données et du dossier d’installation. En relançant le programme d’installation, celui-ci détecte la version existante et vous permet de **mettre à jour au même emplacement** en conservant le dossier de données ou d’effectuer une nouvelle installation. Vous pouvez choisir la langue d’installation. Par défaut, la première installation reprend la langue d’affichage de Windows ou, à défaut, l’anglais. Les mises à jour proposent le dernier choix et la désinstallation utilise la langue d’installation. Sous Windows, la désinstallation conserve les données par défaut. En mode interactif, vous pouvez confirmer la suppression des données de l’application dans le dossier indiqué, y compris les projets et les sauvegardes locales. La désinstallation silencieuse conserve toujours les données.
+- **Version installée**. L’assistant Windows utilise par défaut `%LOCALAPPDATA%\renpy-translator`. Ce chemin peut être personnalisé dans l’assistant ou dans « Chemins → Dossier de données » dans l’application. Avant une migration depuis l’application, placez la sauvegarde hors des anciens et nouveaux dossiers de données et du dossier d’installation. En relançant le programme d’installation, celui-ci détecte la version existante et vous permet de **mettre à jour au même emplacement** en conservant le dossier de données ou d’effectuer une nouvelle installation. Vous pouvez choisir la langue d’installation. Par défaut, la première installation reprend la langue d’affichage de Windows ou, à défaut, l’anglais. Les mises à jour proposent le dernier choix et la désinstallation utilise la langue d’installation. Sous Windows, la désinstallation conserve les données par défaut. En mode interactif, vous pouvez confirmer la suppression des données de l’application dans le dossier indiqué, y compris les projets et les sauvegardes locales. La désinstallation silencieuse conserve toujours les données.
 
 #### Dépendances de décompilation (uniquement pour les jeux avec rpyc et sans sources)
 - Le programme d’installation Windows et le ZIP portable incluent `unrpyc` et `python-embed`. Ces composants sont utilisés uniquement lorsque des fichiers `.rpyc` dépourvus des sources correspondantes sont détectés.

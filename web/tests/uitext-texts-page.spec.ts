@@ -841,8 +841,8 @@ it.each([false, true])('全选请求返回错误时只显示当前操作的失�
 it.each([
   { kind: 'ui' as const, locale: 'zh-Hans' as const, expected: '已选 1 条（跨页）' },
   { kind: 'dialogue' as const, locale: 'zh-Hans' as const, expected: '已选 1 条（跨页）' },
-  { kind: 'ui' as const, locale: 'en' as const, expected: 'Selected 1 entries (all pages)' },
-  { kind: 'dialogue' as const, locale: 'en' as const, expected: 'Selected 1 entries (all pages)' },
+  { kind: 'ui' as const, locale: 'en' as const, expected: 'Entries selected (all pages): 1' },
+  { kind: 'dialogue' as const, locale: 'en' as const, expected: 'Entries selected (all pages): 1' },
 ])('$kind ($locale) 勾选与取消保持工具栏槽位常驻，动态按钮共享同一网格槽位', async ({ kind, locale, expected }) => {
   await applyPreferences({ ui_locale: locale })
   vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler())

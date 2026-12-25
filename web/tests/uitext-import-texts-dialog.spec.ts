@@ -1,3 +1,4 @@
+import { applyPreferences } from '../src/i18n'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { NConfigProvider, NMessageProvider } from 'naive-ui'
@@ -78,6 +79,27 @@ afterEach(() => {
 })
 
 describe('ImportTextsDialog', () => {
+  it('英文导入结果保留类型、写入和未匹配数量', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async url =>
+      url === '/api/current/import/texts'
+        ? jsonResponse({ counts: { ui: 4 }, total: 4, stats: { ui: { unmatched: 2 } } })
+        : jsonResponse(sessionBody()))
+    const { wrapper } = mountImport()
+    try {
+      await applyPreferences({ ui_locale: 'en' })
+      await wrapper.setData({ show: true })
+      await flushPromises()
+      wrapper.findComponent(FileDropSelect).vm.$emit('update:modelValue', new File(['{}'], 'texts.json'))
+      await flushPromises()
+      findButton('Import')!.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain('Import complete: UI Strings 4 entries (unmatched 2 entries)')
+    } finally {
+      wrapper.unmount()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
+  })
+
   it('拦截不支持的扩展名，JSON 导入提交 FormData 并提示未匹配条数', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
       if (url === '/api/current/import/texts') {

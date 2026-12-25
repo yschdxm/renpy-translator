@@ -10,12 +10,12 @@
 
 <br>
 
-[![Ultima versione](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=%E7%89%88%E6%9C%AC)](https://github.com/yschdxm/renpy-translator/releases)
-[![Download totali](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://github.com/yschdxm/renpy-translator/releases)
-[![Piattaforme supportate](https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
+[![Ultima versione](https://img.shields.io/github/v/release/yschdxm/renpy-translator?style=flat-square&color=2563eb&label=Ultima%20versione)](https://github.com/yschdxm/renpy-translator/releases)
+[![Download totali](https://img.shields.io/github/downloads/yschdxm/renpy-translator/total?style=flat-square&color=334155&label=Download%20totali)](https://github.com/yschdxm/renpy-translator/releases)
+[![Piattaforme supportate](https://img.shields.io/badge/Piattaforme%20supportate-Windows%20%7C%20macOS%20%7C%20Linux-334155?style=flat-square)](https://github.com/yschdxm/renpy-translator/releases)
 [![Motore Ren'Py](https://img.shields.io/badge/Ren'Py-7.x%20%7C%208.x-334155?style=flat-square)](https://www.renpy.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](../../LICENSE)
-[![Afdian](https://img.shields.io/badge/%E7%88%B1%E5%8F%91%E7%94%B5-%E8%AF%B7%E6%88%91%E5%96%9D%E6%9D%AF%E5%A5%B6%E8%8C%B6-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
+[![Afdian](https://img.shields.io/badge/Afdian-Sostieni%20lo%20sviluppo-2563eb?style=flat-square&logo=afdian&logoColor=white)](https://ifdian.net/a/yschdxm)
 
 <br>
 
@@ -73,7 +73,7 @@ Quando crei un progetto puoi scegliere tra 41 destinazioni di traduzione, tra cu
 
 Oltre al flusso principale di traduzione ed esportazione, sono incluse due viste ausiliarie per visual novel di grandi dimensioni.
 
-- **Mappa delle diramazioni della trama**. Analizza staticamente gli script del gioco (opzioni dei menu, salti, chiamate e ricostruzione statica dei salti dinamici) e l’IA produce un riepilogo per ogni scena. Le schede mostrano miniature e colori di avanzamento (`verde=completa` / `giallo=parziale` / `grigio=non tradotta`). Puoi passare ai finali, espandere automaticamente i percorsi che corrispondono alla ricerca, filtrare per file e aggiornare in modo incrementale.
+- **Mappa delle diramazioni della trama**. Analizza staticamente gli script del gioco (opzioni dei menu, salti, chiamate e ricostruzione statica dei salti dinamici) e l’IA produce un riepilogo per ogni scena. Le schede mostrano miniature e colori di avanzamento (`verde=completa` / `giallo=parziale` / `grigio=non tradotta`). Puoi saltare a un finale, espandere automaticamente i percorsi che corrispondono alla ricerca, filtrare per file e aggiornare in modo incrementale.
 - **Mappa delle relazioni tra personaggi**. L’IA legge i dialoghi per dedurre fazioni e relazioni. Puoi filtrare per fazione, mostrare o nascondere i collegamenti tra personaggi che compaiono insieme e aggiungere, rimuovere o modificare le relazioni a mano. Il ricalcolo con l’IA conserva le relazioni manuali. Le schede mostrano ritratti ricavati dalle illustrazioni dei personaggi e l’elenco delle relazioni.
 - **Rendering tramite il motore (sperimentale)**. Per impostazione predefinita, Pillow compone miniature e illustrazioni dei personaggi. Attivando l’opzione viene eseguito il codice del gioco, quindi usala solo con giochi di cui ti fidi. Il programma usa il motore Ren'Py del gioco per riprodurre e renderizzare in un ambiente isolato. Supporta animazioni ATL reali, illustrazioni dei personaggi a livelli con layeredimage e CG.
 
@@ -104,9 +104,9 @@ Oltre al flusso principale di traduzione ed esportazione, sono incluse due viste
 - **Esportazione del gioco**
   - Compila con un clic le traduzioni di dialoghi e stringhe, scrive blocchi di override dei nomi `translate python` e inserisce font per il testo tradotto, compresa `font_replacement_map`, e un comando per scegliere la lingua.
   - Gestisce automaticamente le insidie della formattazione `%` in Ren'Py. Applica l’escape ai `%` isolati e conserva `strftime` e `%(name)s`.
-  - Rimuove automaticamente i file `.rpy` prodotti dalla decompilazione, così il pacchetto esportato esegue il bytecode originale del gioco. Nei vecchi progetti privi di backup, chiede esplicitamente di ricompilare il bytecode con l’SDK.
+  - Rimuove automaticamente i file `.rpy` prodotti dalla decompilazione, così il pacchetto esportato esegue il bytecode originale del gioco. Nei vecchi progetti privi di backup, il pacchetto esportato include il bytecode ricompilato dall’SDK e viene mostrato un avviso esplicito.
 - **Configurazione dei modelli di IA**
-  - Supporta interfacce compatibili con OpenAI e protocolli come Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go e altri). Puoi cambiare configurazione in qualsiasi momento con effetto immediato, senza interrompere l’attività in corso. Include Verifica connessione.
+  - Supporta interfacce compatibili con OpenAI e il protocollo Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go e altri). Puoi passare tra più configurazioni in qualsiasi momento con effetto immediato, senza interrompere l’attività in corso. Include Verifica connessione.
   - Controllo del ragionamento a tre stati (valore predefinito, attivo o disattivo), compatibile con i parametri thinking dello stesso formato in DeepSeek V4, GLM e Doubao, tra gli altri. Se la temperatura è vuota, il parametro non viene inviato.
   - Per OpenCode Go (`opencode.ai`) inserisce automaticamente l’intestazione di sessione stabile `x-opencode-session`.
   - Il comando Controlla aggiornamenti usa GitHub Release e consente il controllo manuale e la verifica automatica silenziosa all’avvio.
@@ -151,9 +151,9 @@ Vai alla [**pagina Releases**](https://github.com/yschdxm/renpy-translator/relea
 
 ### 2. Inizia in tre passaggi
 
-1. **Avvia l’applicazione**. Rimane attiva nell’area di notifica. Fai clic destro sull’icona per scegliere `打开界面` (apri finestra desktop), `用浏览器打开` (apri nel browser) o `退出服务` (termina il servizio). Per impostazione predefinita la WebUI è disponibile a `http://localhost:7861`.
-2. **Configura il modello di IA**. In Configurazione del modello aggiungi un fornitore o un’interfaccia personalizzata compatibile con OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go e altri), controlla la finestra di contesto e la lunghezza massima dell’output, fai clic su Verifica connessione, poi salva e attiva.
-3. **Importa il gioco e inizia a tradurre**. In Gestione dei progetti seleziona la cartella di gioco, trascina un archivio `.zip` o usa un backup dell’originale e seleziona la lingua di destinazione. Alla creazione del progetto, l’SDK Ren'Py corrispondente viene scaricato se necessario. Puoi anche scaricarlo prima da Configurazione dei percorsi.
+1. **Avvia l’applicazione**. Rimane attiva nell’area di notifica. Fai clic destro sull’icona per scegliere `Apri interfaccia`, `Apri nel browser` o `Arresta servizio`. Per impostazione predefinita la WebUI è disponibile a `http://localhost:7861`.
+2. **Configura il modello di IA**. In Configurazione modello aggiungi un fornitore o un’interfaccia personalizzata compatibile con OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go e altri), controlla la finestra di contesto e la lunghezza massima dell’output, fai clic su Verifica connessione, poi salva e attiva.
+3. **Importa il gioco e inizia a tradurre**. In Gestione progetti seleziona la cartella di gioco, trascina un archivio `.zip` o usa un backup dell’originale e seleziona la lingua di destinazione. Alla creazione del progetto, l’SDK Ren'Py corrispondente viene scaricato se necessario. Puoi anche scaricarlo prima da Configurazione percorsi.
 
 <details>
 <summary><b>📁 Migrazione della cartella dati e dipendenze per decompilare i giochi con soli rpyc</b></summary>
@@ -162,7 +162,7 @@ Vai alla [**pagina Releases**](https://github.com/yschdxm/renpy-translator/relea
 
 #### Cartella dei dati
 - **Versione portatile**. Se non c’è un percorso personalizzato e la cartella è scrivibile, i dati vengono conservati per impostazione predefinita accanto all’eseguibile. Prima di aggiornare, controlla il percorso effettivo, termina il servizio e salva un backup completo in un’altra posizione.
-- **Versione installata**. L’installazione guidata di Windows usa per impostazione predefinita `%LOCALAPPDATA%\renpy-translator`. Puoi cambiare la cartella nell’installazione guidata o in Configurazione dei percorsi → Cartella dei dati nell’applicazione. Prima della migrazione dall’applicazione, archivia il backup fuori dalle cartelle dati vecchia e nuova e dalla cartella di installazione. Avviando di nuovo il programma di installazione, questo rileva la versione presente e consente un **aggiornamento nello stesso percorso**, mantenendo la cartella dati, oppure una nuova installazione. Puoi scegliere la lingua di installazione. La prima volta viene proposta la lingua di visualizzazione di Windows o, se non disponibile, l’inglese. Gli aggiornamenti propongono l’ultima scelta e la disinstallazione usa la lingua di installazione. In Windows la disinstallazione conserva i dati per impostazione predefinita. In modalità interattiva puoi confermare l’eliminazione dei dati dell’app nella cartella indicata, inclusi i progetti e i backup locali. La disinstallazione silenziosa conserva sempre i dati.
+- **Versione installata**. L’installazione guidata di Windows usa per impostazione predefinita `%LOCALAPPDATA%\renpy-translator`. Puoi cambiare la cartella nell’installazione guidata o in Configurazione percorsi → Cartella dati nell’applicazione. Prima della migrazione dall’applicazione, archivia il backup fuori dalle cartelle dati vecchia e nuova e dalla cartella di installazione. Avviando di nuovo il programma di installazione, questo rileva la versione presente e consente un **aggiornamento nello stesso percorso**, mantenendo la cartella dati, oppure una nuova installazione. Puoi scegliere la lingua di installazione. La prima volta viene proposta la lingua di visualizzazione di Windows o, se non disponibile, l’inglese. Gli aggiornamenti propongono l’ultima scelta e la disinstallazione usa la lingua di installazione. In Windows la disinstallazione conserva i dati per impostazione predefinita. In modalità interattiva puoi confermare l’eliminazione dei dati dell’app nella cartella indicata, inclusi i progetti e i backup locali. La disinstallazione silenziosa conserva sempre i dati.
 
 #### Dipendenze di decompilazione (solo per giochi con rpyc e senza sorgenti)
 - Il programma di installazione di Windows e lo ZIP portatile includono `unrpyc` e `python-embed`. Vengono usati soltanto se sono presenti file `.rpyc` privi dei sorgenti corrispondenti.
@@ -223,10 +223,10 @@ PyInstaller non supporta la compilazione incrociata. GitHub Actions (`.github/wo
 renpy-translator-setup-<ver>-windows.exe          Programma di installazione Windows (Inno Setup)
 renpy-translator-<ver>-windows-portable.zip       Windows senza installazione
 renpy-translator-<ver>-macos.dmg                  macOS (pacchetto .app con architettura indicata nel rilascio)
-renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu（x86_64）
-renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu（ARM64）
-renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE（x86_64）
-renpy-translator-<ver>-linux-arm64.rpm            Fedora / RHEL / openSUSE（ARM64）
+renpy-translator-<ver>-linux-amd64.deb            Debian / Ubuntu (x86_64)
+renpy-translator-<ver>-linux-arm64.deb            Debian / Ubuntu (ARM64)
+renpy-translator-<ver>-linux-amd64.rpm            Fedora / RHEL / openSUSE (x86_64)
+renpy-translator-<ver>-linux-arm64.rpm            Fedora / RHEL / openSUSE (ARM64)
 renpy-translator-<ver>-linux-x86_64.AppImage      Linux universale senza installazione (x86_64)
 renpy-translator-<ver>-linux-aarch64.AppImage     Linux universale senza installazione (ARM64)
 renpy-translator-<ver>-linux-amd64.tar.gz         Linux portatile (x86_64)

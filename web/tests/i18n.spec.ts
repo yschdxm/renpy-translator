@@ -92,3 +92,14 @@ it('切换所有语言包，词条和组件方向完整，显式目标独立于�
     expect(document.documentElement.dir).toBe(reverse ? 'rtl' : 'ltr')
   }
 }, 30000)
+it('定时任务的日期、时间和月份使用当前语言', async () => {
+  for (const code of ['bg', 'bn', 'el', 'fi', 'fil', 'he', 'hi', 'hu', 'mr', 'ms', 'my', 'ro', 'sr', 'ta', 'te', 'ur']) {
+    await applyPreferences({ ui_locale: code })
+    const labels = componentLocale.value
+    expect(labels.DatePicker.datetimePlaceholder, code).not.toBe('Select Date and Time')
+    expect(labels.TimePicker.negativeText, code).toBe(tr('取消'))
+    expect(labels.DatePicker.clear, code).toBe(tr('清空'))
+    expect(dateLocale.value.locale.localize.month(0, { width: 'wide' }), code)
+      .toBe(new Intl.DateTimeFormat(code, { month: 'long' }).format(new Date(2026, 0, 1)))
+  }
+})
