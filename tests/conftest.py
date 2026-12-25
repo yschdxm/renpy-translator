@@ -61,3 +61,9 @@ def model_script():
         return step(**kwargs) if callable(step) else step
 
     return queue, Mock(side_effect=send)
+
+
+@pytest.fixture
+def chinese_desktop(monkeypatch):
+    """旧版中文提示词和语言层的用例显式指定系统语言。"""
+    monkeypatch.setattr('server.api.preferences._system_locale', lambda: 'zh-Hans')

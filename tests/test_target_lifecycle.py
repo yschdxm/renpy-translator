@@ -8,7 +8,7 @@ from services import translation_targets as targets
 from services.project_creation import existing_target_files, remove_target_files
 
 
-async def test_target_api(tmp_path):
+async def test_target_api(tmp_path, chinese_desktop):
     async with running(tmp_path) as (client, state):
         choices = (await client.get('projects/translation-targets')).json()['targets']
         assert {row['locale'] for row in choices} == set(targets.TARGETS)

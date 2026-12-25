@@ -62,7 +62,7 @@ async def test_model_configuration_contract(tmp_path, monkeypatch):
             rejected(response, 'NOT_FOUND', 404)
 
 
-async def test_prompt_layers_and_translation_options(tmp_path):
+async def test_prompt_layers_and_translation_options(tmp_path, chinese_desktop):
     async with running(tmp_path) as (client, state):
         pid = 'scene.summary'
         path = 'prompts/' + pid

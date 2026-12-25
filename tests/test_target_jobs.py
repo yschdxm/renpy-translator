@@ -15,7 +15,7 @@ import prompt_store as ps
     ("ja", "japanese", False),
     ("ja", "japanese", True),
 ])
-async def test_scheduled_prompt_isolated(tmp_path, locale, layer, blocked):
+async def test_scheduled_prompt_isolated(tmp_path, chinese_desktop, locale, layer, blocked):
     root = tmp_path
     async with running(root) as (c, state):
         base = ps.REGISTRY['ui.system'].default_text

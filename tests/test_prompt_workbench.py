@@ -199,7 +199,7 @@ async def test_catalog_and_offline_requests(tmp_path):
         assert (await c.post('prompts/bad/preview', json={'text': 'x'})).status_code == 404
 
 
-async def test_history_conflicts_and_persistence(tmp_path):
+async def test_history_conflicts_and_persistence(tmp_path, chinese_desktop):
     async with running(tmp_path) as (c, state):
         path = 'prompts/name.user'
         for scope in ('global', 'project'):
