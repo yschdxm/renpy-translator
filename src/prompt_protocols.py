@@ -1,7 +1,7 @@
 """模型调用与只读目录共用的协议，不接受项目或全局覆盖。"""
 import json
 
-CONNECTION_TEST = 'Hello, this is a test.'
+CONNECTION_TEST = 'Reply with only OK.'
 NAME_MARKERS = '\n人名标记必须逐字保留，允许调整语序，不得增删、翻译或写入术语表：\n'
 
 

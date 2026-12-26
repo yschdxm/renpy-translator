@@ -335,6 +335,41 @@ def test_translate_batch_context_length_and_output_truncated(monkeypatch):
         tr.translate_batch(items[:1])
 
 
+@pytest.mark.parametrize('thinking,limit', [
+    ('default', 384 * 1024), ('enabled', 128), ('enabled', 10),
+])
+def test_connection_reasoning_budget(model_script, monkeypatch, thinking, limit):
+    tr = AITranslator(TranslationConfig(
+        api_key='offline-test-key', provider='deepseek', api_base='https://api.deepseek.com',
+        model='deepseek-flash', max_context=1024 * 1024, max_tokens=limit, thinking=thinking,
+    ))
+    queue, send = model_script
+    monkeypatch.setattr(tr.client.chat.completions, 'create', send)
+
+    def reply(**kwargs):
+        # 模拟思考占用 32 个输出 Token，余额不足时没有正文。
+        enough = kwargs['max_tokens'] > 32
+        return [
+            {'choices': [{'delta': {'reasoning_content': 'thinking'}}]},
+            {'choices': [{'delta': {'content': 'OK'} if enough else {},
+                          'finish_reason': 'stop' if enough else 'length'}]},
+        ]
+
+    queue.append(reply)
+    result = tr.test_connection()
+    if limit > 32:
+        assert result == {'success': True, 'model': 'deepseek-flash', 'response': 'OK'}
+    else:
+        assert not result['success'] and '截断' in result['error']
+    send.assert_called_once()
+    sent = send.call_args.kwargs
+    assert sent['messages'] == [{'role': 'user', 'content': 'Reply with only OK.'}]
+    assert sent['max_tokens'] == min(limit, 1024)
+    assert sent.get('extra_body', {}).get('thinking') == (
+        None if thinking == 'default' else {'type': thinking})
+    assert tr.config.max_tokens == limit
+
+
 def test_analyze_style_guide_and_test_connection(monkeypatch):
     tr = _make_translator(provider='openai')
     assert tr.analyze_text('   ') == ''
@@ -354,7 +389,7 @@ def test_analyze_style_guide_and_test_connection(monkeypatch):
 
     res = tr.test_connection()
     assert res == {'success': True, 'model': 'mock-model', 'response': 'ok-response'}
-    assert captured[-1][1] == 10
+    assert captured[-1] == (0.0, 1024, 'test')
 
     # Anthropic preset uses max_tokens=1024
     anth = _make_translator(provider='anthropic', api_base='https://api.anthropic.com')

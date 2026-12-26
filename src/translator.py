@@ -32,7 +32,6 @@ import markup_check
 from services.name_template import validate_result
 import prompt_store
 from prompt_protocols import CONNECTION_TEST, translation_tools
-from provider_presets import resolve_provider
 from prompts import (
     batch_messages, build_batch_user_prompt,
     build_name_system_prompt,
@@ -89,6 +88,9 @@ def _strip_speaker_prefix(text: str, character: str) -> str:
 # 标记校验失败后的纠正重译温度：低于创作温度，让模型专注按清单修错
 # 而不是重新发挥；单句/UI/批内重试三处统一口径
 _MARKUP_FIX_TEMPERATURE = 0.3
+
+# 连接测试为思考和简短回复共留额度，避免直接使用翻译的大额输出上限。
+_CONNECTION_TEST_MAX_TOKENS = 1024
 
 
 def _submit_translations_tools() -> list:
@@ -792,13 +794,13 @@ class AITranslator:
             return {'success': False, 'error': '请先配置API Key'}
 
         try:
-            preset = resolve_provider(
-                getattr(self.config, 'provider', ''), self.config.api_base)
-            is_anthropic = preset and preset.get('protocol') == 'anthropic'
+            limit = _CONNECTION_TEST_MAX_TOKENS
+            if self.config.max_tokens is not None:
+                limit = min(limit, self.config.max_tokens)
             content = self._call_api(
                 messages=[{"role": "user", "content": CONNECTION_TEST}],
                 temperature=0.0,
-                max_tokens=1024 if is_anthropic else 10,
+                max_tokens=limit,
                 task_type='test',
             )
             return {
