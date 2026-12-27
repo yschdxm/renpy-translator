@@ -793,8 +793,10 @@ def zip_directory(src_dir: Path, zip_path: Path, progress=None,
             rel = p.relative_to(src_dir)
             zf.write(p, rel)
             posix = rel.as_posix()
-            if posix.endswith(('.sh', '.py')) or 'Contents/MacOS/' in posix:
+            if (posix.endswith(('.sh', '.py')) or 'Contents/MacOS/' in posix
+                    or re.search(r'(?:^|/)lib/(?:py3-)?linux-[^/]+/[^/.]+$', posix)):
                 zi = zf.filelist[-1]
+                zi.create_system = 3
                 zi.external_attr = (0o100755 << 16) | (zi.external_attr & 0xFFFF)
             if progress and (i % 10 == 0 or i == total):
                 progress(i / total, f'正在打包... ({i}/{total})')
