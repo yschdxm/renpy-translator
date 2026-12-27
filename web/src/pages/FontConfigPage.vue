@@ -28,6 +28,7 @@ interface DetectedFont {
   source: 'engine' | 'file' | 'rpa'
   archive: string | null
   preview: boolean
+  has_file?: boolean
 }
 
 interface FontEntry {
@@ -82,7 +83,9 @@ function detectedFontUrl(font: DetectedFont): string | null {
     : null
 }
 
-function detectedPreviewUrl(font: DetectedFont): string {
+function detectedPreviewUrl(font: DetectedFont): string | null {
+  // 旧服务只提供浏览器预览能力，TTC 仍可由后端渲染。
+  if (!(font.has_file ?? (font.preview || font.name.toLowerCase().endsWith('.ttc')))) return null
   return `/api/current/fonts/preview?id=${encodeURIComponent(font.id)}`
 }
 

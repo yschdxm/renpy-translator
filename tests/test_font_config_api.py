@@ -151,6 +151,9 @@ def test_routes_get_put_and_file(tmp_path, db, monkeypatch):
         by_id = {d['id']: d for d in cfg['detected']}
         # 浏览器不支持 .ttc，预览标记为不可用
         assert by_id['file:Interface/Fonts/C.TTC']['preview'] is False
+        assert by_id['file:Interface/Fonts/C.TTC']['has_file'] is True
+        assert by_id['engine:DejaVuSans.ttf']['has_file'] is False
+        assert by_id['rpa:interface.rpa:Interface/Fonts/B.TTF']['has_file'] is True
 
         bad = client.put('/api/current/fonts', json={
             'default': 'MiSans.ttf',
@@ -160,12 +163,14 @@ def test_routes_get_put_and_file(tmp_path, db, monkeypatch):
 
         ok = client.put('/api/current/fonts', json={
             'default': 'Other.ttf',
-            'replacements': {'file:Interface/Fonts/A.TTF': None}})
+            'replacements': {'file:Interface/Fonts/A.TTF': None, 'engine:DejaVuSans.ttf': 'MiSans.ttf'}})
         assert ok.status_code == 200
         assert ok.json()['default'] == 'Other.ttf'
         assert ok.json()['replacements'] == {
-            'file:Interface/Fonts/A.TTF': None}
-        assert client.get('/api/current/fonts').json()['default'] == 'Other.ttf'
+            'file:Interface/Fonts/A.TTF': None, 'engine:DejaVuSans.ttf': 'MiSans.ttf'}
+        saved = client.get('/api/current/fonts').json()
+        assert saved['default'] == 'Other.ttf'
+        assert saved['replacements'] == ok.json()['replacements']
 
         r = client.get('/api/current/fonts/file',
                        params={'id': 'file:Interface/Fonts/A.TTF'})

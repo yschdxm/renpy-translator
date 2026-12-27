@@ -299,7 +299,8 @@ describe('FontConfigPage', () => {
     const cfg = {
       detected: [
         { id: 'f1', name: 'DejaVuSans.ttf', path: 'DejaVuSans.ttf', source: 'engine' as const, archive: null, preview: true },
-        { id: 'f2', name: 'Title.otf', path: 'gui/Title.otf', source: 'rpa' as const, archive: 'archive.rpa', preview: false },
+        { id: 'f2', name: 'Title.otf', path: 'gui/Title.otf', source: 'rpa' as const, archive: 'archive.rpa', preview: false, has_file: false },
+        { id: 'ttc', name: 'Set.ttc', path: 'Set.ttc', source: 'file' as const, archive: null, preview: false, has_file: true },
         { id: 'f3', name: 'Body.ttf', path: 'fonts/Body.ttf', source: 'file' as const, archive: null, preview: true },
       ],
       software: [
@@ -329,6 +330,10 @@ describe('FontConfigPage', () => {
       expect(wrapper.text()).toContain('archive.rpa')
       expect(wrapper.text()).toContain('游戏文件')
       expect(wrapper.text()).toContain('gui/Title.otf')
+      const urls = wrapper.findAll('.font-preview-stub').map(node => node.attributes('data-fallback'))
+      expect(urls).not.toContain('/api/current/fonts/preview?id=f2')
+      expect(urls).toContain('/api/current/fonts/preview?id=ttc')
+      expect(urls).toContain('/api/current/fonts/preview?id=f1')
       expect(wrapper.text()).toContain('保持游戏原字体')
 
       const saveBtn = () => wrapper.findAll('button').find(b => b.text() === '保存配置')!

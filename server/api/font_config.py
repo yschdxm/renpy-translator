@@ -31,12 +31,10 @@ class FontConfigError(Exception):
         self.message = message
 
 
-def _can_preview(game_root: Path, font) -> bool:
-    """浏览器能否预览这个字体：字节读得到，且不是浏览器不支持的 .ttc。"""
+def _has_file(game_root: Path, font) -> bool:
+    """虚拟引擎字体可以参与替换，即使发行包没有携带字体文件。"""
     from services.game_fonts import read_font_bytes
 
-    if font.name.lower().endswith('.ttc'):
-        return False
     if font.source == 'rpa':
         return read_font_bytes(game_root, font) is not None
     base = (game_root / 'renpy' / 'common' if font.source == 'engine'
@@ -60,10 +58,14 @@ def build_font_config(game_root: Path, db) -> dict:
     from services.game_fonts import detect_game_fonts
 
     game_root = Path(game_root)
-    detected = [{
-        'id': f.id, 'name': f.name, 'path': f.path, 'source': f.source,
-        'archive': f.archive, 'preview': _can_preview(game_root, f),
-    } for f in detect_game_fonts(game_root)]
+    detected = []
+    for f in detect_game_fonts(game_root):
+        has_file = _has_file(game_root, f)
+        detected.append({
+            'id': f.id, 'name': f.name, 'path': f.path, 'source': f.source,
+            'archive': f.archive, 'has_file': has_file,
+            'preview': has_file and not f.name.lower().endswith('.ttc'),
+        })
     software = list_font_entries()
     names = [e['name'] for e in software]
 
