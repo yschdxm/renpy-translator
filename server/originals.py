@@ -75,10 +75,10 @@ def _digest(path, check):
     return sha.hexdigest()
 
 
-def archive(state, source, name, custom, job, version=''):
+def archive(state, source, name, custom, job, version='', android=False, selected=None):
     """固定顺序、时间和顶层目录，同内容的输入共享一个 ZIP。"""
     target = folder(state, custom)
-    root = _source(source, target)
+    root = Path(source).resolve() if android else _source(source, target)
     if root.is_relative_to(state.project_manager.projects_dir.resolve()):
         raise ValueError('请使用原始游戏，不要备份项目工作副本')
     if custom and not Path(custom).is_dir():
@@ -87,15 +87,21 @@ def archive(state, source, name, custom, job, version=''):
     if target.is_symlink() or target.is_junction():
         raise ValueError('备份目录不能为符号链接或目录联接')
     prefix = root.name if root.name.endswith('.app') else 'original'
+    if android:
+        prefix = 'android-originals'
     job.emit_progress(0.01, '正在备份原始游戏…')
     with tempfile.NamedTemporaryFile(dir=target, delete=False, suffix='.part') as tmp:
         partial = Path(tmp.name)
     try:
         written = 0
         with zipfile.ZipFile(partial, 'w') as z:
-            for path in _entries(root):
+            entries = sorted(selected, key=lambda p: p.name) if selected else _entries(root)
+            for path in entries:
                 job.check_cancelled()
-                info = zipfile.ZipInfo.from_file(path, prefix + '/' + path.relative_to(root).as_posix(),
+                if selected and (path.is_symlink() or not path.is_file()):
+                    raise ValueError('原游戏文件已变化，请重新选择')
+                rel = path.name if selected else path.relative_to(root).as_posix()
+                info = zipfile.ZipInfo.from_file(path, prefix + '/' + rel,
                                                  strict_timestamps=False)
                 info.date_time = (1980, 1, 1, 0, 0, 0)
                 if info.is_dir():

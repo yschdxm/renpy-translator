@@ -419,6 +419,173 @@ def test_api_create_with_backup_and_reveal_cross_platform(api_env, monkeypatch):
     assert calls[2][0] == 'xdg-open'
 
 
+@pytest.mark.parametrize('platform', ['pc', 'mac', 'android'])
+def test_uploaded_nested_distribution_and_conflicting_update(api_env, monkeypatch, platform):
+    client, state, tmp_path = api_env
+    sdk = tmp_path / 'sdk'
+    _install_fake_sdk(monkeypatch, sdk, 'translate chinese s_1:\n    "Hi"\n')
+    _setup_sdk_getter(state, sdk, monkeypatch)
+    script = 'label s:\n    "Hi"\n'
+    if platform == 'android':
+        package = _make_zip_bytes({
+            'folder/base.apk': _make_zip_bytes({
+                'AndroidManifest.xml': '<manifest package="test.demo" versionCode="1"/>',
+                'assets/x-game/x-script.rpy': script,
+            }),
+        })
+    else:
+        root = 'Title.app/Contents/Resources/autorun' if platform == 'mac' else 'Title'
+        files = {root + '/game/script.rpy': script, 'bonus/readme.txt': 'notes'}
+        if platform == 'mac':
+            files['Title.app/Contents/Info.plist'] = b'info'
+        package = _make_zip_bytes(files)
+    outer = _make_zip_bytes({'files/distribution.zip': package, 'release/notes.txt': ''})
+    response = client.post('/api/projects/create-zip', data={'name': 'wrapped', 'backup': 'false'},
+                           files={'file': ('source.zip', outer, 'application/zip')})
+    assert response.status_code == 200
+    job = _wait_job(client, state, response.json()['job_id'])
+    assert job['status'] == 'succeeded', job
+    project = state.project_manager.project_dir('wrapped')
+    source = project / 'game/game/script.rpy'
+    assert source.read_text('utf8') == script
+    if platform == 'mac':
+        assert (project / 'app-shell/Contents/Info.plist').read_bytes() == b'info'
+    db = state.project_manager.open_project('wrapped')
+    try:
+        assert db.get_meta('source_platform') == platform
+        db.set_meta('style_guide', '人工设定')
+    finally:
+        db.close()
+    ambiguous = _make_zip_bytes({'one/game/story.rpy': '', 'two/game/story.rpy': ''})
+    response = client.post('/api/projects/wrapped/update-zip', data={'backup': 'false'},
+                           files={'file': ('multi.zip', ambiguous, 'application/zip')})
+    assert response.status_code == 200
+    assert _wait_job(client, state, response.json()['job_id'])['status'] == 'failed'
+    assert source.read_text('utf8') == script
+    db = state.project_manager.open_project('wrapped')
+    try:
+        assert db.get_meta('style_guide') == '人工设定'
+        assert db.get_meta('source_platform') == platform
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize('wrapped', [True, False])
+def test_android_script_in_separate_rpa(api_env, monkeypatch, wrapped):
+    import pickle
+    import zlib
+    client, state, tmp_path = api_env
+    sdk = tmp_path / 'sdk'
+    _install_fake_sdk(monkeypatch, sdk, 'translate chinese s_1:\n    "Hello"\n')
+    _setup_sdk_getter(state, sdk, monkeypatch)
+    script = b'label s:\n    "Hello"\n'
+    head = b'RPA-2.0 %016x\n'
+    start = len(head % 0)
+
+    def make_pack(name, data):
+        index = {name: [(start, len(data), b'')]}
+        return (head % (start + len(data))) + data + zlib.compress(pickle.dumps(index))
+
+    rpa = make_pack('script.rpy', script)
+    images = make_pack('images/scene.png', b'image')
+    apk = _make_zip_bytes({'AndroidManifest.xml': '<manifest package="test.demo" versionCode="1"/>'})
+    if wrapped:
+        outer = _make_zip_bytes({'app.apk': apk, 'folder/game/scripts.rpa': rpa,
+                                 'folder/game/images.rpa': images})
+        files = {'file': ('release.zip', outer, 'application/zip')}
+    else:
+        files = [('file', ('scripts.rpa', rpa, 'application/octet-stream')),
+                 ('companions', ('app.apk', apk, 'application/zip')),
+                 ('companions', ('images.rpa', images, 'application/octet-stream'))]
+    result = client.post('/api/projects/create-zip', data={'name': 'rpa', 'backup': 'false'}, files=files)
+    assert result.status_code == 200
+    job = _wait_job(client, state, result.json()['job_id'])
+    assert job['status'] == 'succeeded', job
+    content = state.project_manager.project_dir('rpa') / 'game/game'
+    assert (content / 'script.rpy').read_bytes() == script
+    # 已展开的脚本包会被原有冲突清理移除，纯资源包必须保持原样。
+    assert not (content / 'scripts.rpa').exists()
+    assert (content / 'images.rpa').read_bytes() == images
+    db = state.project_manager.open_project('rpa')
+    try:
+        assert db.get_meta('source_platform') == 'android'
+    finally:
+        db.close()
+
+
+def test_game_upload_one_disk_write_and_cleanup(api_env, monkeypatch):
+    from server.api import projects
+    from types import SimpleNamespace
+
+    client, state, _ = api_env
+    paths = []
+    copies = []
+    old = projects._save_upload
+
+    async def record(file, dest):
+        copies.append(file.size)
+        await old(file, dest)
+
+    def create(kind, label, payload, body):
+        paths.extend(p for p in (state.temp_dir / 'uploads').rglob('*') if p.is_file())
+        return SimpleNamespace(id='test')
+
+    monkeypatch.setattr(projects, '_save_upload', record)
+    monkeypatch.setattr(state.jobs, 'create', create)
+    form = [('file', ('main.apk', b'a' * 2097152)), ('companions', ('part.rpa', b'b' * 512))]
+    response = client.post('/api/projects/create-zip', data={'name': 'single'}, files=form)
+    assert response.status_code == 200
+    assert {p.name: p.stat().st_size for p in paths} == {'main.apk': 2097152, 'part.rpa': 512}
+    assert not copies
+
+    for data, files in [({'name': '   '}, form), ({'name': 'test'}, form + [form[-1]]),
+                        ({'name': 'test'}, [('file', ('../escape.zip', b'bad'))])]:
+        result = client.post('/api/projects/create-zip', data=data, files=files)
+        assert result.status_code == 400
+        assert set((state.temp_dir / 'uploads').rglob('*')) == {*paths, paths[0].parent}
+
+
+def test_short_upload_rejected_without_partial_job(api_env, monkeypatch):
+    client, state, _ = api_env
+    create = Mock()
+    monkeypatch.setattr(state.jobs, 'create', create)
+    headers = {'Content-Type': 'multipart/form-data; boundary=probe'}
+    prefix = (b'--probe\r\nContent-Disposition: form-data; name="name"\r\n\r\ndemo\r\n'
+              b'--probe\r\nContent-Disposition: form-data; name="file"; filename="a.zip"\r\n\r\n')
+    for body in [prefix + b'x' * (1 << 20), b'--wrong-boundary\r\n']:
+        response = client.post('/api/projects/create-zip', headers=headers, content=body)
+        assert response.status_code == 400
+        assert response.json()['error']['code'] == 'BAD_UPLOAD'
+        assert not list((state.temp_dir / 'uploads').iterdir())
+    create.assert_not_called()
+
+
+async def test_disconnect_releases_upload_handle(tmp_path):
+    from fastapi import FastAPI
+    from starlette.requests import ClientDisconnect
+    from types import SimpleNamespace
+    from server.api.projects import router
+
+    app = FastAPI()
+    app.state.app_state = SimpleNamespace(temp_dir=tmp_path)
+    app.include_router(router)
+    prefix = b'--probe\r\nContent-Disposition: form-data; name="file"; filename="a.zip"\r\n\r\n'
+    messages = iter([{'type': 'http.request', 'body': prefix + b'x' * (1 << 20), 'more_body': True},
+                     {'type': 'http.disconnect'}])
+
+    async def receive():
+        return next(messages)
+
+    async def send(message):
+        pass
+
+    scope = {'type': 'http', 'method': 'POST', 'path': '/projects/create-zip', 'query_string': b'',
+             'headers': [(b'content-type', b'multipart/form-data; boundary=probe')]}
+    with pytest.raises(ClientDisconnect):
+        await app(scope, receive, send)
+    assert not list((tmp_path / 'uploads').iterdir())
+
+
 def test_create_waits_for_local_reviews(api_env, monkeypatch):
     import threading
     from services import name_snapshot

@@ -16,6 +16,7 @@ from .. import originals
 from .preferences import preferences
 from ..deps import get_state
 from ..errors import ApiError
+from ..game_upload import GameUploadRoute, StagedFile
 from ..state import AppState
 
 from ..tasks.projects import (
@@ -24,6 +25,7 @@ from ..tasks.projects import (
 )
 
 router = APIRouter(prefix='/projects', tags=['projects'])
+_game_routes = APIRouter(route_class=GameUploadRoute)
 
 
 def _migrate_flat_packages(state: AppState, name: str):
@@ -91,20 +93,58 @@ async def translation_targets() -> dict:
 
 
 async def _prepare_original(state, job, name, source, cleanup):
+    from services.game_sources import extract_game_zip
     prefs = preferences(state)
     key = source.get('backup_id', '')
     if key:
         dest = state.temp_dir / f'restore-{uuid.uuid4().hex}'
         cleanup.append(dest)
         source['dir'] = await state.run_sync(originals.verify, state, key, job, dest)
+        if Path(source['dir']).name == 'android-originals':
+            parts = sorted(Path(source['dir']).iterdir())
+            source['parts'] = parts
+            target = dest / 'normalized'
+            source['dir'] = await state.run_sync(
+                extract_game_zip, parts, target, None, job.check_cancelled, source_info=source)
     else:
+        parts = source.get('parts', [])
+        mobile = source.get('android', False)
+        if parts:
+            from services.game_pipeline import resolve_game_root
+            candidate = await state.run_sync(resolve_game_root, source['dir'])
+            if not (candidate / 'game').is_dir():
+                raise ValueError('未找到唯一游戏工程，请提供一个包含 game 目录的完整发行包')
+        if mobile:
+            job.emit_log('已还原 Android 资源。无法核实未声明的缺件及发行签名，请确认来源可信。')
         enabled = source.get('backup')
         if enabled is None:
             enabled = prefs.backup
         if enabled:
-            key = await state.run_sync(originals.archive, state, source['dir'], name,
-                                       prefs.directory, job, source.get('version', ''))
+            if mobile:
+                key = await state.run_sync(originals.archive, state, parts[0].parent, name,
+                                           prefs.directory, job, source.get('version', ''), True, parts)
+            else:
+                key = await state.run_sync(originals.archive, state, source['dir'], name,
+                                           prefs.directory, job, source.get('version', ''))
+    if source.get('android'):
+        from services.android_runtime import detected_runtime
+        runtime = await state.run_sync(detected_runtime, Path(source['dir']))
+        if runtime:
+            version = '.'.join(map(str, runtime))
+            job.emit_log(f'已识别 APK 内的 Ren’Py {version} 运行库，优先按此版本匹配 SDK。')
     return prefs, key
+
+
+def _record_game_source(db, source):
+    from services.game_pipeline import find_app_root, resolve_game_root
+    from sdk_manager import detect_engine_version_info
+    root = resolve_game_root(source['dir'])
+    kind = 'mac' if find_app_root(root) else 'pc'
+    if source.get('android'):
+        kind = 'android'
+    version, exact = detect_engine_version_info(root)
+    db.set_meta_many({'source_schema': '1', 'source_platform': kind,
+                      'source_engine': '.'.join(map(str, version)) if exact else ''})
 
 
 def _initialize(db, prefs, key):
@@ -131,16 +171,16 @@ def _make_create_body(state: AppState, name: str,
             if 'zip_path' in game_dir_holder:
                 job.emit_progress(0.01, '正在解压游戏文件...')
                 # 解压目录名带 uuid：并发任务共用固定目录会互相 rmtree
-                extract_dir = (Path(game_dir_holder['zip_path']).parent
-                               / f'extracted-{uuid.uuid4().hex[:8]}')
+                extract_dir = _uploads_dir(state) / f'extracted-{uuid.uuid4().hex}'
                 cleanup_paths.append(extract_dir)  # 交给 finally 统一清理
 
                 def _extract():
                     return extract_game_zip(
-                        game_dir_holder['zip_path'], extract_dir,
+                        game_dir_holder.get('parts', game_dir_holder['zip_path']), extract_dir,
                         lambda c, t: job.emit_progress(
                             0.01 + (c / max(t, 1)) * 0.04,
-                            f'正在解压游戏文件... ({c}/{t})'))
+                            f'正在解压游戏文件... ({c}/{t})'), job.check_cancelled,
+                        source_info=game_dir_holder)
                 game_dir_holder['dir'] = await state.run_sync(_extract)
                 job.emit_progress(0.05, '解压完成')
 
@@ -177,6 +217,7 @@ def _make_create_body(state: AppState, name: str,
 
             def _created(db):
                 _initialize(db, prefs, key)
+                _record_game_source(db, game_dir_holder)
                 if 'zip_path' in game_dir_holder or game_dir_holder.get('backup_id'):
                     db.set_meta('game_dir', '')
 
@@ -242,8 +283,34 @@ async def _save_upload(file: UploadFile, dest: Path):
             out.write(chunk)
 
 
-@router.post('/create-zip')
+async def _game_upload(state, files):
+    from services.game_sources import safe_path
+    folder = _uploads_dir(state) / uuid.uuid4().hex
+    paths = []
+    folder.mkdir()
+    try:
+        for upload in files:
+            name = upload.filename or 'game.zip'
+            try:
+                parts = safe_path(name)
+            except ValueError as exc:
+                raise ApiError(400, 'BAD_NAME', '游戏文件名无效') from exc
+            if len(parts) != 1 or parts[0] != name or (folder / name).exists():
+                raise ApiError(400, 'BAD_NAME', '游戏文件名无效或重复')
+            paths.append(folder / name)
+            if isinstance(upload, StagedFile):
+                await upload.transfer(paths[-1])
+            else:
+                await _save_upload(upload, paths[-1])
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    return folder, paths
+
+
+@_game_routes.post('/create-zip')
 async def create_project_zip(request: Request, file: UploadFile = File(...),
+                             companions: list[UploadFile] | None = File(None),
                              name: str = Form(...),
                              backup: bool | None = Form(None), version: str = Form(''),
                              state: AppState = Depends(get_state),
@@ -259,16 +326,18 @@ async def create_project_zip(request: Request, file: UploadFile = File(...),
     if state.project_manager.project_exists(name):
         raise ApiError(409, 'NAME_EXISTS', f'项目已存在: {name}')
 
-    zip_path = _uploads_dir(state) / f'{uuid.uuid4().hex[:8]}.zip'
-    await _save_upload(file, zip_path)
-
-    job = state.jobs.create(
-        'project.create', f'创建项目 {name}',
-        {'name': name, 'zip': file.filename},
-        _make_create_body(state, name,
-                          {'zip_path': str(zip_path), 'backup': backup, 'target_locale': target_locale,
-                           'version': version or Path(file.filename or 'ZIP').stem},
-                          [zip_path]))  # 解压目录由任务体生成（带 uuid）并自行登记清理
+    folder, paths = await _game_upload(state, [file, *(companions or [])])
+    try:
+        job = state.jobs.create(
+            'project.create', f'创建项目 {name}',
+            {'name': name, 'zip': file.filename},
+            _make_create_body(state, name,
+                              {'zip_path': paths[0], 'parts': paths, 'backup': backup, 'target_locale': target_locale,
+                               'version': version or Path(file.filename or 'ZIP').stem},
+                              [folder]))  # 解压目录由任务体生成（带 uuid）并自行登记清理
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     return {'job_id': job.id}
 
 
@@ -356,16 +425,16 @@ def _make_update_body(state: AppState, name: str,
             if 'zip_path' in game_dir_holder:
                 job.emit_progress(0.005, '正在解压游戏文件...')
                 # 解压目录名带 uuid：并发任务共用固定目录会互相 rmtree
-                extract_dir = (Path(game_dir_holder['zip_path']).parent
-                               / f'extracted-{uuid.uuid4().hex[:8]}')
+                extract_dir = _uploads_dir(state) / f'extracted-{uuid.uuid4().hex}'
                 cleanup_paths.append(extract_dir)  # 交给 finally 统一清理
 
                 def _extract():
                     return extract_game_zip(
-                        game_dir_holder['zip_path'], extract_dir,
+                        game_dir_holder.get('parts', game_dir_holder['zip_path']), extract_dir,
                         lambda c, t: job.emit_progress(
                             0.005 + (c / max(t, 1)) * 0.035,
-                            f'正在解压游戏文件... ({c}/{t})'))
+                            f'正在解压游戏文件... ({c}/{t})'), job.check_cancelled,
+                        source_info=game_dir_holder)
                 game_dir_holder['dir'] = await state.run_sync(_extract)
                 job.emit_progress(0.04, '解压完成')
 
@@ -404,6 +473,7 @@ def _make_update_body(state: AppState, name: str,
                 job.emit_progress(0.04 + p * 0.96, t)
 
             def _updated(db):
+                _record_game_source(db, game_dir_holder)
                 originals.link(db, key)
                 if not game_dir_holder.get('backup_id'):
                     db.set_meta('game_dir', '' if 'zip_path' in game_dir_holder else game_dir)
@@ -454,23 +524,29 @@ async def update_project(name: str, req: UpdateRequest,
     return {'job_id': job.id}
 
 
-@router.post('/{name}/update-zip')
+@_game_routes.post('/{name}/update-zip')
 async def update_project_zip(name: str, file: UploadFile = File(...),
+                             companions: list[UploadFile] | None = File(None),
                              backup: bool | None = Form(None), version: str = Form(''),
                              state: AppState = Depends(get_state)):
     _check_update_allowed(state, name)
 
-    zip_path = _uploads_dir(state) / f'{uuid.uuid4().hex[:8]}.zip'
-    await _save_upload(file, zip_path)
-
-    job = state.jobs.create(
-        'project.update', f'更新项目 {name}',
-        {'name': name, 'zip': file.filename},
-        _make_update_body(state, name,
-                          {'zip_path': str(zip_path), 'backup': backup,
-                           'version': version or Path(file.filename or 'ZIP').stem},
-                          [zip_path]))  # 解压目录由任务体生成（带 uuid）并自行登记清理
+    folder, paths = await _game_upload(state, [file, *(companions or [])])
+    try:
+        job = state.jobs.create(
+            'project.update', f'更新项目 {name}',
+            {'name': name, 'zip': file.filename},
+            _make_update_body(state, name,
+                              {'zip_path': paths[0], 'parts': paths, 'backup': backup,
+                               'version': version or Path(file.filename or 'ZIP').stem},
+                              [folder]))  # 解压目录由任务体生成（带 uuid）并自行登记清理
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     return {'job_id': job.id}
+
+
+router.include_router(_game_routes)
 
 
 @router.get('/{name}/update-report')
