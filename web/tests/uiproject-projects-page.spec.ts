@@ -47,10 +47,6 @@ vi.mock('../src/api/native', () => ({
   pickDirectory: vi.fn(async () => ''),
 }))
 vi.mock('../src/composables/usePageScroll', () => ({ usePageScroll: vi.fn() }))
-vi.mock('../src/composables/pageActivation', async () => {
-  const { ref } = await import('vue')
-  return { usePageActivation: () => ({ isActive: ref(true) }) }
-})
 vi.mock('naive-ui', async importOriginal => ({
   ...await importOriginal<typeof import('naive-ui')>(),
   useMessage: () => ({ warning }),
@@ -787,4 +783,63 @@ describe('ProjectsPage 修复来源与异步弹窗隔离', () => {
       expect(toastError).not.toHaveBeenCalled()
     } finally { wrapper.unmount() }
   })
+})
+
+
+it('缓存项目页重新激活时消费顶栏新建与导入命令，各打开一次', async () => {
+  vi.mocked(api.get).mockImplementation(defaultGet([projAlpha]))
+  const scrollTo = Element.prototype.scrollTo
+  Element.prototype.scrollTo = vi.fn()
+  const active = reactive({ projects: true })
+  const alt = { render: () => h('div', 'other') }
+  const wrapper = mount({
+    setup: () => () => h(NConfigProvider, { locale: zhCN }, () =>
+      h(KeepAlive, null, () => active.projects ? h(ProjectsPage) : h(alt))),
+  }, { attachTo: document.body, global: { stubs: { transition: false } } })
+  try {
+    await flushPromises()
+    for (const dialog of ['create', 'import', 'create']) {
+      active.projects = false
+      route.path = '/overview'
+      route.query = {}
+      await flushPromises()
+      replace.mockClear()
+      route.path = '/projects'
+      route.query = { dialog }
+      await flushPromises()
+      expect(replace).not.toHaveBeenCalled()
+      active.projects = true
+      await flushPromises()
+      expect(replace).toHaveBeenCalledTimes(1)
+      await vi.waitFor(() => {
+        const modals = document.body.querySelectorAll('.n-modal')
+        expect(modals).toHaveLength(1)
+        expect(modals[0].textContent).toContain(dialog === 'create' ? '新建项目' : '导入项目')
+      })
+    }
+  } finally {
+    wrapper.unmount()
+    Element.prototype.scrollTo = scrollTo
+  }
+})
+
+
+it('后台建项结束时，不抢走已打开的新建表单', async () => {
+  vi.mocked(api.get).mockImplementation(defaultGet([projAlpha]))
+  const session = useSessionStore()
+  const open = vi.spyOn(session, 'open').mockResolvedValue()
+  vi.spyOn(session, 'refresh').mockResolvedValue()
+  const wrapper = mountPage()
+  try {
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === '新建项目')!.trigger('click')
+    await flushPromises()
+    useJobsStore().jobs.set('prior-create', {
+      id: 'prior-create', kind: 'project.create', status: 'succeeded', payload: { name: 'alpha' },
+    } as never)
+    await flushPromises()
+    expect(open).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalledWith('/overview')
+    expect(document.body.querySelector('.n-modal')?.textContent).toContain('新建项目')
+  } finally { wrapper.unmount() }
 })

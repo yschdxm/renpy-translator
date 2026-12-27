@@ -362,6 +362,24 @@ async function checkUsage(page) {
 }
 
 // 仅在 smoke.py 的隔离样本执行写入，验证真实模板目录、预览与历史恢复。
+async function checkProjectMenu(page) {
+  // Leave the library via the sidebar so its instance really stays in KeepAlive.
+  await page.goto(base + '/projects', { waitUntil: 'domcontentloaded' })
+  const opts = { timeout: 8000 }
+  await page.getByText('项目管理', { exact: true }).first().waitFor(opts)
+  await page.keyboard.press('Escape')
+  for (let visit = 0; visit < 2; visit++) {
+    await page.locator('.app-sider .n-menu-item-content').filter({ hasText: '概览' }).first().click(opts)
+    await page.waitForURL('**/overview', opts)
+    await page.locator('.app-header .project-btn').click(opts)
+    await page.getByText('新建项目…', { exact: true }).click(opts)
+    const form = page.locator('.n-modal').filter({ has: page.locator('#create-target-locale') })
+    await form.waitFor(opts)
+    await form.getByText('取消', { exact: true }).click(opts)
+    await form.waitFor({ ...opts, state: 'hidden' })
+  }
+}
+
 async function checkPrompts(page, theme) {
   const search = page.getByPlaceholder('搜索名称 / 分类 / 场景')
   const editor = page.getByRole('textbox', { name: '提示词正文编辑区' })
@@ -645,6 +663,8 @@ for (const { theme, vp } of scenarios) {
   }
   if (args.includes('--fixture') && vp.width === 1280) {
     try {
+      await checkProjectMenu(page)
+      console.log('✓ 顶栏重复进入缓存项目页并新建', theme)
       await checkDiagnostics(page)
       await checkCacheSetting(page)
       console.log('✓ 诊断与日志设置', theme)

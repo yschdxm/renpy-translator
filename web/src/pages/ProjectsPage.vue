@@ -343,18 +343,27 @@ watch(
 
 /** 建项/更新成功的收尾（handledJobs 模块级共享：多个缓存实例只处理一次） */
 async function handleTerminalJobs() {
+  if (!isActive.value || route.path !== '/projects') return
   for (const j of jobsStore.jobs.values()) {
     if (j.status !== 'succeeded' || handledJobs.has(j.id)) continue
     if (j.kind === 'project.create') {
       handledJobs.add(j.id)
       const name = (j.payload?.name as string) || ''
       if (name) {
+        const success = `${tr('项目 "')}${name}${tr('" 创建成功！')}`
+        // 新表单优先。后台完成时切换项目会让 KeepAlive 换掉正在填写的页面。
+        if (route.query.dialog || route.query.original || route.query.repair ||
+            createVisible.value || importVisible.value || updateVisible.value || editVisible.value ||
+            jobsStore.activeJobs.some(job => job.kind !== 'embedded.auto')) {
+          toastOk(message, success)
+          continue
+        }
         try {
           await session.open(name)
           await store.refresh()
-          toastOk(message, `${tr('项目 "')}${name}${tr('" 创建成功！')}`)
+          toastOk(message, success)
           // 建项即进入下一步：落到概览（检查单/下一步卡）
-          void router.push('/overview')
+          if (route.path === '/projects' && !route.query.dialog) void router.push('/overview')
         } catch (e) {
           toastError(message, e)
         }
@@ -457,11 +466,14 @@ onMounted(async () => {
 usePageScroll(() => store.refresh())
 
 // 顶栏项目菜单的「新建/导入…」经 ?dialog=create|import 触发本页弹窗
-watch(() => route.query.dialog, (v) => {
-  if (!isActive.value) return
-  if (v === 'create') openCreate()
-  else if (v === 'import') importVisible.value = true
-  if (v) void router.replace({ query: {} })
+watch(() => [isActive.value, route.path, route.query.dialog] as const, ([active, path, dialog]) => {
+  if (!active || path !== '/projects') return
+  if (dialog === 'create') openCreate()
+  else if (dialog === 'import') importVisible.value = true
+  else return
+  const query = { ...route.query }
+  delete query.dialog
+  void router.replace({ query })
 }, { immediate: true })
 
 // 概览点击修复后进入这里；项目列表尚未加载时保留参数等待。
