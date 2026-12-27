@@ -437,7 +437,7 @@ def test_merge_translations_exact_tag_fuzzy_review_and_layer_isolation():
              'translated_text': ''},
             {'tl_language': 'chinese', 'tl_file': 'a.rpy', 'tl_identifier': 'id_rev2',
              'tl_block_occ': 0, 'tl_seq': 0, 'character': 'e',
-             'file_path': 'a.rpy', 'original_text': 'Please walk to the new stone bridge.',
+             'file_path': 'a.rpy', 'original_text': 'Please walk to the new wooden bridge.',
              'translated_text': ''},
             {'tl_language': 'chinese', 'tl_file': 'a.rpy', 'tl_identifier': 'id_iso',
              'tl_block_occ': 0, 'tl_seq': 0, 'character': 'e',
@@ -454,15 +454,17 @@ def test_merge_translations_exact_tag_fuzzy_review_and_layer_isolation():
     assert by_orig['Exact line.']['translated_text'] == '精确行。'
     assert by_orig['{b}Tagged line{/b}']['translated_text'] == '标签行'
     assert by_orig['This is a very long sentence for fuzzy auto matching.']['translated_text'] == '长句自动匹配'
-    assert by_orig['Please walk to the new stone bridge.']['translated_text'] == ''
+    assert by_orig['Please walk to the new wooden bridge.']['translated_text'] == ''
     # 跨大小写层不得静默继承
     assert by_orig['Layer isolated text']['translated_text'] == ''
     assert merged['stats']['carried'] == 2  # Exact + Official New
     assert merged['stats']['edited'] == 2   # Tag + Fuzzy auto
     assert merged['stats']['review'] == 1
     assert any(r['status'] == 'applied' for r in merged['review'])
-    assert any(r['status'] == 'pending' for r in merged['review'])
-    assert {o['original_text'] for o in merged['obsolete']} == {'Removed sentence.', 'Layer isolated text'}
+    assert any(r['status'] == 'pending' and 0.85 <= r['ratio'] < 0.95 for r in merged['review'])
+    # 待复核的译文尚未写入新版，保留归档，防止下一轮更新重建复核表时丢失。
+    assert {o['original_text'] for o in merged['obsolete']} == {
+        'Removed sentence.', 'Layer isolated text', 'Please walk to the old wooden bridge.'}
 
 
 # ---- 6. ProjectUpdater 全链路：升级继承 / 取消回滚 / 失败回滚 ----
