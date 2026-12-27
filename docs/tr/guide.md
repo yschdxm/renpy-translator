@@ -2,6 +2,10 @@
 
 [README](README.md) · [İndir](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**İçe aktarma**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+ZIP, klasörler, iç içe bir oyun ZIP dosyası veya RPA dosyalarıyla birlikte bir APK içerebilir. Ayrı RPA dosyalarını da ana paketle birlikte seçebilirsiniz. Birden çok oyun veya platform algılanırsa dış ZIP dosyasını açıp tek bir sürüm seçin.
+
 Ren'Py Çeviri Aracı ile oyun klasörünü veya ZIP'ini yerel bir projeye aktarın, çevirileri gözden geçirin ve test edilebilir bir oyun kopyası dışa aktarın.
 
 > Yalnızca güvendiğiniz ve işleme izniniz olan oyunları içe aktarın. Model istekleri kaynak metni, çeviriyi ve bağlamı içerebilir ve ücret doğurabilir. Önce az sayıda metni deneme çevirisiyle çevirin.

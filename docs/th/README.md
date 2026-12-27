@@ -40,6 +40,8 @@
 
 </div>
 
+**นำเข้า**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
 <br>
 
 ## ทำไมจึงต้องใช้เครื่องมือนี้

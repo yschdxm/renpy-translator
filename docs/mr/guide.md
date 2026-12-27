@@ -2,6 +2,10 @@
 
 [README](README.md) · [Releases](https://github.com/yschdxm/renpy-translator/releases) · [简体中文](../使用说明.md)
 
+**आयात**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+ZIP मध्ये फोल्डर, गेमची आतील ZIP किंवा RPA फाइलसह APK असू शकते. स्वतंत्र RPA फाइलही मुख्य पॅकेजसोबत निवडता येतात. अनेक गेम किंवा प्लॅटफॉर्म आढळल्यास बाहेरची ZIP उघडून एकच आवृत्ती निवडा.
+
 **इतर भाषा · Languages**
 
 [English](../en/guide.md) · [繁體中文](../zh-Hant/guide.md) · [日本語](../ja/guide.md) · [한국어](../ko/guide.md) · [Español](../es/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Italiano](../it/guide.md) · [Português](../pt/guide.md) · [Nederlands](../nl/guide.md)

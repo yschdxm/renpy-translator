@@ -13,6 +13,7 @@
 """
 import argparse
 import faulthandler
+import json
 import os
 import socket
 import subprocess
@@ -160,6 +161,28 @@ def ensure_server(port: int, on_spawn=None):
           f"（{'日志: logs/server.log' if frozen else '日志见新开的控制台窗口'}）")
 
 
+def _package_drop(window, origin, event):
+    """Only relay a complete drop back to the originating local page."""
+    token = event.get('rtPackageId')
+    if not token or not (window.get_current_url() or '').startswith(origin + '/'):
+        return
+    paths = []
+    try:
+        for item in event['dataTransfer']['files']:
+            path = Path(item['pywebviewFullPath'])
+            if (not path.is_absolute() or path.name != item['name']
+                    or path.stat().st_size != item['size']
+                    or abs(path.stat().st_mtime_ns // 1_000_000 - item['lastModified']) > 2):
+                return
+            paths.append(str(path))
+    except (OSError, KeyError, TypeError, ValueError):
+        return
+    if paths:
+        detail = json.dumps({'token': token, 'paths': paths})
+        window.run_js(f"if (location.origin === {json.dumps(origin)}) "
+                      f"window.dispatchEvent(new CustomEvent('rt-package-drop', {{detail:{detail}}}))")
+
+
 def run_gui(port: int, *, wait_only=False):
     """GUI 窗口模式：pywebview 窗口，关窗即退出（服务留后台）"""
     try:
@@ -177,6 +200,16 @@ def run_gui(port: int, *, wait_only=False):
         def pick_directory(self):
             result = window.create_file_dialog(webview.FOLDER_DIALOG)
             return result[0] if result else None
+
+        def enable_package_drop(self):
+            if (window.get_current_url() or '').startswith(url + '/'):
+                window.dom.document.on('drop', lambda event: _package_drop(window, url, event))
+
+        def pick_game_files(self):
+            selected = window.create_file_dialog(
+                webview.OPEN_DIALOG, allow_multiple=True,
+                file_types=('Game (*.zip;*.apk;*.apks;*.xapk;*.obb;*.rpa)',))
+            return list(selected or ())
 
         def pick_zip(self):
             result = window.create_file_dialog(
@@ -372,7 +405,7 @@ def run_server(port: int, detached: bool = False):
         raise SystemExit(f"端口 {port} 已被占用（可用环境变量 PORT 指定其他端口）")
     config = uvicorn.Config(
         "server.app:create_app", factory=True,
-        host="127.0.0.1", port=port, log_level="error" if getattr(sys, "frozen", False) else "info",
+        host="127.0.0.1", port=port, proxy_headers=False, log_level="error" if getattr(sys, "frozen", False) else "info",
         access_log=False,  # 请求日志由 server.app 中间件按状态码分级
         # 优雅关闭的连接等待上限：SSE 长连接/半开 TCP 可能永不关闭，
         # 不设上限 uvicorn 会卡在 "Shutting down"（进程残留、控制台不关）

@@ -40,6 +40,8 @@
 
 </div>
 
+**இறக்குமதி**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
 <br>
 
 ## இந்தக் கருவி ஏன் தேவை

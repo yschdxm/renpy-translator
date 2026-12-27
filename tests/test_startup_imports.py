@@ -50,3 +50,34 @@ assert titles == [run.MESSAGES[key]['title'] for key in ('zh-Hans', 'en', 'ja')]
         env={**os.environ, 'RT_HOME': str(tmp_path), 'PYTHONPATH': str(root / 'src')},
         check=True, timeout=60,
     )
+
+
+def test_desktop_drop_only_returns_complete_matching_local_files(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    subprocess.run(
+        [sys.executable, '-c', """
+from unittest.mock import Mock
+from pathlib import Path
+import run
+file = Path.cwd() / 'a.apk'
+file.write_bytes(b'demo')
+origin = 'http://127.0.0.1:8765'
+window = Mock()
+window.get_current_url.return_value = origin + '/projects'
+item = dict(name=file.name, size=4, lastModified=file.stat().st_mtime_ns // 1000000,
+            pywebviewFullPath=str(file))
+event = dict(rtPackageId='demo', dataTransfer=dict(files=[item, {}]))
+run._package_drop(window, origin, event)
+event['dataTransfer']['files'].pop()
+run._package_drop(window, origin, dict(event, rtPackageId=None))
+run._package_drop(window, origin, dict(event, dataTransfer=dict(files=[dict(item, size=1)])))
+window.get_current_url.return_value = origin + '.invalid/'
+run._package_drop(window, origin, event)
+window.run_js.assert_not_called()
+window.get_current_url.return_value = origin + '/'
+run._package_drop(window, origin, event)
+window.run_js.assert_called_once()
+assert 'a.apk' in window.run_js.call_args.args[0]
+"""], cwd=tmp_path, env={**os.environ, 'RT_HOME': str(tmp_path), 'PYTHONPATH': str(root)},
+        check=True, timeout=60,
+    )

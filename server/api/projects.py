@@ -12,7 +12,8 @@ from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from .. import originals
+from .. import local_picker, originals
+from ..access import require_local
 from .preferences import preferences
 from ..deps import get_state
 from ..errors import ApiError
@@ -26,6 +27,18 @@ from ..tasks.projects import (
 
 router = APIRouter(prefix='/projects', tags=['projects'])
 _game_routes = APIRouter(route_class=GameUploadRoute)
+
+
+class PickRequest(BaseModel):
+    project: bool = False
+
+
+@router.post('/pick-files', include_in_schema=False)
+async def pick_files(request: Request, req: PickRequest, state: AppState = Depends(get_state)):
+    require_local(request)
+    if not request.headers.get('origin') or request.headers.get('sec-fetch-site') != 'same-origin':
+        raise ApiError(403, 'LOCAL_ONLY', '请在服务所在电脑上操作')
+    return {'paths': await state.run_sync(local_picker.choose, req.project)}
 
 
 def _migrate_flat_packages(state: AppState, name: str):
@@ -67,10 +80,38 @@ def _sdk_ensurer(state: AppState, job):
 
 
 class GameSource(BaseModel):
+    game_files: list[str] | None = None
     game_dir: str = ''
     backup_id: str = ''
     backup: bool | None = None
     version: str = ''
+
+
+def _game_input(request: Request, req: GameSource) -> dict:
+    if sum(map(bool, (req.game_files, req.game_dir, req.backup_id))) != 1:
+        raise ApiError(400, 'BAD_DIR', '请选择一种游戏来源')
+    result = dict(backup=req.backup, version=req.version, backup_id=req.backup_id)
+    if req.backup_id:
+        return result
+    if request.scope.get('rt_lan'):
+        raise ApiError(403, 'LOCAL_ONLY', '局域网请使用上传或原游戏备份')
+    if not req.game_files and not Path(req.game_dir).is_file():
+        return dict(result, dir=req.game_dir)
+    require_local(request)
+    from services.game_sources import safe_path
+    paths = [Path(p) for p in (req.game_files or [req.game_dir])]
+    names = set()
+    try:
+        for path in paths:
+            if (not path.is_absolute() or path.is_symlink() or not path.is_file()
+                    or path.suffix.lower() not in ('.zip', '.apk', '.apks', '.xapk', '.obb', '.rpa')
+                    or len(safe_path(path.name)) != 1 or path.name.casefold() in names):
+                raise ValueError
+            names.add(path.name.casefold())
+    except (OSError, ValueError) as exc:
+        raise ApiError(400, 'BAD_SOURCE', '请选择存在且文件名不重复的游戏包') from exc
+    return dict(result, zip_path=paths[0], parts=paths, local=True,
+                version=req.version or paths[0].stem)
 
 
 class CreateRequest(GameSource):
@@ -257,22 +298,19 @@ def _make_create_body(state: AppState, name: str,
 
 
 @router.post('/create')
-async def create_project(req: CreateRequest,
+async def create_project(request: Request, req: CreateRequest,
                          state: AppState = Depends(get_state)):
     name = req.name.strip()
     if not name:
         raise ApiError(400, 'BAD_NAME', '请填写项目名称')
-    if not req.game_dir and not req.backup_id:
-        raise ApiError(400, 'BAD_DIR', '请填写游戏目录')
+    source = await state.run_sync(_game_input, request, req)
     if state.project_manager.project_exists(name):
         raise ApiError(409, 'NAME_EXISTS', f'项目已存在: {name}')
 
     job = state.jobs.create(
         'project.create', f'创建项目 {name}',
         {'name': name, 'game_dir': req.game_dir},
-        _make_create_body(state, name, {'dir': req.game_dir, 'backup': req.backup,
-                                       'backup_id': req.backup_id, 'version': req.version,
-                                       'target_locale': _check_target(req.target_locale)}, []))
+        _make_create_body(state, name, dict(source, target_locale=_check_target(req.target_locale)), []))
     return {'job_id': job.id}
 
 
@@ -341,14 +379,30 @@ async def create_project_zip(request: Request, file: UploadFile = File(...),
     return {'job_id': job.id}
 
 
-@router.post('/import')
-async def import_project(file: UploadFile = File(...), name: str = Form(''),
+@_game_routes.post('/import')
+async def import_project(request: Request, file: UploadFile | None = File(None),
+                         name: str = Form(''), local_file: str = Form(''),
                          state: AppState = Depends(get_state)):
     import re
     # 自动命名去掉导出后缀：Foo-project.zip / Foo-translated.zip → Foo
     name = re.sub(r'-(project|translated)$', '', name.strip())
-    zip_path = _uploads_dir(state) / f'{uuid.uuid4().hex[:8]}.zip'
-    await _save_upload(file, zip_path)
+    if bool(file) == bool(local_file):
+        raise ApiError(400, 'BAD_SOURCE', '请选择一个项目 ZIP')
+    if local_file:
+        require_local(request)
+        zip_path = Path(local_file)
+        if not zip_path.is_absolute() or zip_path.suffix.lower() != '.zip' or not zip_path.is_file():
+            raise ApiError(400, 'BAD_SOURCE', '请选择有效的本机项目 ZIP')
+    else:
+        zip_path = _uploads_dir(state) / f'{uuid.uuid4().hex}.zip'
+        if isinstance(file, StagedFile):
+            await file.transfer(zip_path)
+        else:
+            try:
+                await _save_upload(file, zip_path)
+            except BaseException:
+                zip_path.unlink(missing_ok=True)
+                raise
 
     async def body(job):
         job.emit_progress(0.05, '正在解压项目包...')
@@ -373,14 +427,20 @@ async def import_project(file: UploadFile = File(...), name: str = Form(''),
         try:
             result = await state.run_sync(_do_import)
         finally:
-            zip_path.unlink(missing_ok=True)  # 异常也要清掉上传暂存
+            if not local_file:
+                zip_path.unlink(missing_ok=True)
         if not result['success']:
             raise RuntimeError(result['message'])
         job.emit_progress(1.0, result['message'])
         return result
 
-    job = state.jobs.create('project.import', f'导入项目 {name or file.filename}',
-                            {}, body)
+    try:
+        label = name or (zip_path.name if local_file else file.filename)
+        job = state.jobs.create('project.import', f'导入项目 {label}', {}, body)
+    except BaseException:
+        if not local_file:
+            zip_path.unlink(missing_ok=True)
+        raise
     return {'job_id': job.id}
 
 
@@ -510,17 +570,15 @@ def _make_update_body(state: AppState, name: str,
 
 
 @router.post('/{name}/update')
-async def update_project(name: str, req: UpdateRequest,
+async def update_project(request: Request, name: str, req: UpdateRequest,
                          state: AppState = Depends(get_state)):
     _check_update_allowed(state, name)
-    if not req.game_dir and not req.backup_id:
-        raise ApiError(400, 'BAD_DIR', '请填写新版本游戏目录')
+    source = await state.run_sync(_game_input, request, req)
 
     job = state.jobs.create(
         'project.update', f'更新项目 {name}',
         {'name': name, 'game_dir': req.game_dir},
-        _make_update_body(state, name, {'dir': req.game_dir, 'backup': req.backup,
-                                       'backup_id': req.backup_id, 'version': req.version}, []))
+        _make_update_body(state, name, source, []))
     return {'job_id': job.id}
 
 

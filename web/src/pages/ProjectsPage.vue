@@ -46,6 +46,7 @@ const store = useProjectsStore()
 const jobsStore = useJobsStore()
 const uploadsStore = useUploadsStore()
 const guiMode = ref(false)
+const local = computed(() => !session.remote && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname))
 
 /** 各表单对话框当前对应的上传任务（内联进度 + 取消） */
 const createUpload = computed(() => uploadsStore.ofKind('create'))
@@ -80,6 +81,8 @@ const createName = ref('')
 const createMethod = ref<'path' | 'zip' | 'archive'>('path')
 const createDir = ref('')
 const createZip = ref<File | null>(null)
+const createParts = ref<File[]>([])
+const createPaths = ref<string[]>([])
 const {
   targets: targetOptions, options: targetSelectOptions, loading: targetLoading,
   failed: targetError, load: loadTargets,
@@ -138,7 +141,9 @@ function openCreate(id = '') {
   createName.value = ''
   createDir.value = ''
   createZip.value = null
-  createMethod.value = 'path'
+  createParts.value = []
+  createPaths.value = []
+  createMethod.value = local.value ? 'path' : 'zip'
   createVisible.value = true
 }
 
@@ -161,14 +166,15 @@ async function submitCreate() {
       if (includeTargetLocale()) payload.target_locale = createTargetLocale.value
       const data = await jobsStore.prepare(() => api.post<{job_id:string}>('/api/projects/create', payload))
       jobId = data.job_id
-    } else if (createMethod.value === 'path') {
-      if (!createDir.value.trim()) {
+    } else if (local.value && (createMethod.value === 'path' || (createMethod.value === 'zip' && createPaths.value.length))) {
+      const packageSelected = createMethod.value === 'zip'
+      if (!packageSelected && !createDir.value.trim()) {
         message.warning(tr('请填写游戏目录'))
         return
       }
       const payload: Record<string, unknown> = {
         name: createName.value,
-        game_dir: createDir.value,
+        ...(packageSelected ? { game_files: createPaths.value } : { game_dir: createDir.value }),
         backup: backup.value,
         version: versionLabel.value,
       }
@@ -185,6 +191,7 @@ async function submitCreate() {
       const form = new FormData()
       form.append('name', createName.value)
       form.append('file', createZip.value)
+      for (const part of createParts.value) form.append('companions', part)
       form.append('backup', String(backup.value))
       form.append('version', versionLabel.value)
       if (includeTargetLocale()) form.append('target_locale', createTargetLocale.value)
@@ -207,6 +214,8 @@ async function submitCreate() {
 const importVisible = ref(false)
 const importName = ref('')
 const importZip = ref<File | null>(null)
+const importPaths = ref<string[]>([])
+const importingLocal = ref(false)
 
 // ---- 更新版本 ----
 const updateVisible = ref(false)
@@ -216,13 +225,21 @@ const updateMethod = ref<'path' | 'zip' | 'archive'>('path')
 const updateDir = ref('')
 const previousDir = ref('')
 const updateZip = ref<File | null>(null)
+const updateParts = ref<File[]>([])
+const updatePaths = ref<string[]>([])
 const reportVisible = ref(false)
 const reportName = ref('')
 
 // 对话框开合 ⇄ 上传任务可见性：开着内联展示，关了转顶栏「后台任务」列表
 watch(createVisible, (v) => uploadsStore.setDialogOpen('create', v))
 watch(updateVisible, (v) => uploadsStore.setDialogOpen('update', v))
-watch(importVisible, (v) => uploadsStore.setDialogOpen('import', v))
+watch(importVisible, (v) => {
+  uploadsStore.setDialogOpen('import', v)
+  if (!v) {
+    importPaths.value = []
+    importZip.value = null
+  }
+})
 
 // 外壳按「路径 + 当前项目 + 切换计数」缓存本页实例，keep-alive 不停掉缓存
 // 实例的监听：路由触发的弹窗与任务刷新只在激活时响应，停用时关掉弹窗
@@ -242,7 +259,9 @@ function openProjectUpdate(p: ProjectItem, purpose: 'upgrade' | 'repair') {
   updatePurpose.value = purpose
   updateDir.value = ''
   updateZip.value = null
-  updateMethod.value = 'path'
+  updateParts.value = []
+  updatePaths.value = []
+  updateMethod.value = local.value ? 'path' : 'zip'
   updateVisible.value = true
 }
 
@@ -273,14 +292,15 @@ async function submitUpdate() {
       const data = await jobsStore.prepare(() => api.post<{job_id:string}>(
         `/api/projects/${encName}/update`, {backup_id: backupId}))
       jobId = data.job_id
-    } else if (updateMethod.value === 'path') {
-      if (!updateDir.value.trim()) {
+    } else if (local.value && (updateMethod.value === 'path' || (updateMethod.value === 'zip' && updatePaths.value.length))) {
+      const packageSelected = updateMethod.value === 'zip'
+      if (!packageSelected && !updateDir.value.trim()) {
         message.warning(updatePurpose.value === 'repair'
           ? tr('请选择原始游戏目录') : tr('请填写新版本游戏目录'))
         return
       }
       const data = await jobsStore.prepare(() => api.post<{ job_id: string }>(
-        `/api/projects/${encName}/update`, { game_dir: updateDir.value, backup: backup.value, version:versionLabel.value }))
+        `/api/projects/${encName}/update`, { ...(packageSelected ? { game_files: updatePaths.value } : { game_dir: updateDir.value }), backup: backup.value, version:versionLabel.value }))
       jobId = data.job_id
     } else {
       if (!updateZip.value) {
@@ -290,6 +310,7 @@ async function submitUpdate() {
       }
       const form = new FormData()
       form.append('file', updateZip.value)
+      for (const part of updateParts.value) form.append('companions', part)
       form.append('backup', String(backup.value))
       form.append('version', versionLabel.value)
       const actionLabel = updatePurpose.value === 'repair' ? tr('修复项目') : tr('更新版本')
@@ -307,6 +328,20 @@ async function submitUpdate() {
 }
 
 async function submitImport() {
+  if (importingLocal.value || importUpload.value) return
+  if (local.value && importPaths.value.length) {
+    importingLocal.value = true
+    try {
+      const form = new FormData()
+      form.append('name', importName.value)
+      form.append('local_file', importPaths.value[0])
+      const data = await jobsStore.prepare(() => api.postForm<{ job_id: string }>('/api/projects/import', form))
+      importVisible.value = false
+      jobsStore.track(data.job_id)
+    } catch (e) { toastError(message, e) }
+    finally { importingLocal.value = false }
+    return
+  }
   if (!importZip.value) {
     message.warning(tr('请先选择 zip 文件'))
     return
@@ -641,8 +676,8 @@ function dismissFirstRun() {
         </n-text>
         <n-radio-group v-model:value="createMethod" size="small">
           <n-radio-button v-if="original" value="archive">{{ tr('原游戏备份') }}</n-radio-button>
-          <n-radio-button value="path">{{ tr('路径输入') }}</n-radio-button>
-          <n-radio-button value="zip">{{ tr('上传 zip') }}</n-radio-button>
+          <n-radio-button v-if="local" value="path">{{ tr('路径输入') }}</n-radio-button>
+          <n-radio-button value="zip">{{ tr('选择文件') }}</n-radio-button>
         </n-radio-group>
         <n-input-group v-if="createMethod === 'path'">
           <n-input
@@ -652,16 +687,18 @@ function dismissFirstRun() {
           <n-button v-if="guiMode" size="small" @click="browseDir">{{ tr('浏览…') }}</n-button>
         </n-input-group>
         <file-drop-select
-          v-else-if="createMethod === 'zip'" v-model="createZip" accept=".zip"
-          :placeholder="tr('点击或拖拽选择游戏 zip')"
+          v-else-if="createMethod === 'zip'" v-model:paths="createPaths" :local="local" :system-picker="session.localPicker"
+          v-model="createZip" v-model:companions="createParts"
+          accept=".zip,.apk,.obb,.xapk,.apks,.rpa"
+          :placeholder="tr('点击或拖拽选择游戏 zip') + ' / APK (+ OBB / RPA) / XAPK / APKS'"
         />
         <backup-choice v-model:backup="backup" v-model:version="versionLabel" :loading="loadingSource"
                        :original="createMethod === 'archive' ? original : undefined"
-                       :zip="createMethod === 'zip' ? createZip : null" :estimate="estimate" />
+                       :zip="createMethod === 'zip' ? createZip : null" :parts="createParts" :estimate="estimate" />
         <div v-if="createUpload">
           <n-space align="center" justify="space-between">
             <n-text depth="3" class="rt-fs12">
-              {{ tr('正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断') }}
+              {{ session.remote ? tr('正在上传项目包——关闭对话框不会中断') : tr('正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断') }}
             </n-text>
             <n-button size="tiny" type="error" quaternary
                       @click="uploadsStore.cancel(createUpload.id)">{{ tr('取消上传') }}</n-button>
@@ -696,8 +733,8 @@ function dismissFirstRun() {
         </n-text>
         <n-radio-group v-model:value="updateMethod" size="small">
           <n-radio-button v-if="original" value="archive">{{ tr('原游戏备份') }}</n-radio-button>
-          <n-radio-button value="path">{{ tr('路径输入') }}</n-radio-button>
-          <n-radio-button value="zip">{{ tr('上传 zip') }}</n-radio-button>
+          <n-radio-button v-if="local" value="path">{{ tr('路径输入') }}</n-radio-button>
+          <n-radio-button value="zip">{{ tr('选择文件') }}</n-radio-button>
         </n-radio-group>
         <n-text v-if="previousDir && updateMethod === 'path'" depth="3" class="rt-fs12" style="overflow-wrap:anywhere">
           {{ tr('上次目录 ·') }} {{ previousDir }}
@@ -713,17 +750,19 @@ function dismissFirstRun() {
           <n-button v-if="guiMode" size="small" @click="browseUpdateDir">{{ tr('浏览…') }}</n-button>
         </n-input-group>
         <file-drop-select
-          v-else-if="updateMethod === 'zip'" v-model="updateZip" accept=".zip"
-          :placeholder="updatePurpose === 'repair'
-            ? tr('点击或拖拽选择原始游戏 zip') : tr('点击或拖拽选择新版本 zip')"
+          v-else-if="updateMethod === 'zip'" v-model:paths="updatePaths" :local="local" :system-picker="session.localPicker"
+          v-model="updateZip" v-model:companions="updateParts"
+          accept=".zip,.apk,.obb,.xapk,.apks,.rpa"
+          :placeholder="(updatePurpose === 'repair'
+            ? tr('点击或拖拽选择原始游戏 zip') : tr('点击或拖拽选择新版本 zip')) + ' / APK (+ OBB / RPA) / XAPK / APKS'"
         />
         <backup-choice v-model:backup="backup" v-model:version="versionLabel" :loading="loadingSource"
                        :original="updateMethod === 'archive' ? original : undefined"
-                       :zip="updateMethod === 'zip' ? updateZip : null" :estimate="estimate" />
+                       :zip="updateMethod === 'zip' ? updateZip : null" :parts="updateParts" :estimate="estimate" />
         <div v-if="updateUpload">
           <n-space align="center" justify="space-between">
             <n-text depth="3" class="rt-fs12">
-              {{ tr('正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断') }}
+              {{ session.remote ? tr('正在上传项目包——关闭对话框不会中断') : tr('正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断') }}
             </n-text>
             <n-button size="tiny" type="error" quaternary
                       @click="uploadsStore.cancel(updateUpload.id)">{{ tr('取消上传') }}</n-button>
@@ -750,7 +789,7 @@ function dismissFirstRun() {
     <n-modal :mask-closable="false" v-model:show="importVisible" preset="card" :title="tr('导入项目')" style="width: min(480px, 96vw)">
       <n-space vertical>
         <n-input v-model:value="importName" :placeholder="tr('项目名称（留空则用包内名称）')" />
-        <file-drop-select
+        <file-drop-select v-model:paths="importPaths" :local="local" :system-picker="session.localPicker"
           v-model="importZip" accept=".zip"
           :placeholder="tr('点击或拖拽选择项目包 zip')"
         />
@@ -770,7 +809,7 @@ function dismissFirstRun() {
           <n-button @click="importVisible = false">
             {{ importUpload ? tr('关闭（后台继续）') : tr('取消') }}
           </n-button>
-          <n-button type="primary" :loading="!!importUpload" :disabled="!!importUpload"
+          <n-button type="primary" :loading="!!importUpload || importingLocal" :disabled="!!importUpload || importingLocal"
                     @click="submitImport">{{ tr('导入') }}</n-button>
         </n-space>
       </template>

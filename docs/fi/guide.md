@@ -2,6 +2,10 @@
 
 [README](README.md) · [Lataa](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**Tuonti**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+ZIP voi sisältää kansioita, pelin ZIP-tiedoston tai APK:n ja sen RPA-tiedostot. Voit valita myös erilliset RPA-tiedostot pääpaketin kanssa. Jos pelejä tai alustoja löytyy useita, pura ulompi ZIP ja valitse yksi versio.
+
 Tuo Ren'Py-käännöstyökalulla pelikansio tai ZIP-tiedosto paikalliseen projektiin, tarkista käännökset ja vie pelistä testattava kopio.
 
 > Tuo vain pelejä, joihin luotat ja joiden käsittelyyn sinulla on lupa. Mallille lähetettävät pyynnöt voivat sisältää lähdetekstiä, käännöksiä ja kontekstia, ja niistä voi aiheutua kuluja. Kokeile kääntää ensin pieni määrä tekstiä.

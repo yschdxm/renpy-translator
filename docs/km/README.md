@@ -40,6 +40,8 @@
 
 </div>
 
+**នាំចូល**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
 <br>
 
 ## ហេតុអ្វីត្រូវការឧបករណ៍នេះ

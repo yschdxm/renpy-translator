@@ -36,6 +36,7 @@ vi.mock('../src/api/client', () => ({
     post: vi.fn(),
     patch: vi.fn(),
     del: vi.fn(),
+    postForm: vi.fn(),
     postFormProgress: vi.fn(),
   },
   isUploadCancelled: vi.fn((e: unknown) => (e as { code?: string })?.code === 'UPLOAD_CANCELLED'),
@@ -45,6 +46,8 @@ vi.mock('../src/api/client', () => ({
 vi.mock('../src/api/native', () => ({
   nativeReady: vi.fn(async () => false),
   pickDirectory: vi.fn(async () => ''),
+  pickZip: vi.fn(() => window.pywebview?.api.pick_zip()),
+  pickGameFiles: vi.fn(() => window.pywebview?.api.pick_game_files?.()),
 }))
 vi.mock('../src/composables/usePageScroll', () => ({ usePageScroll: vi.fn() }))
 vi.mock('naive-ui', async importOriginal => ({
@@ -651,7 +654,7 @@ describe('ProjectsPage 修复来源与异步弹窗隔离', () => {
       clickBodyButton('开始修复')
       expect(warning).toHaveBeenCalledWith('请选择原始游戏目录')
 
-      const zip = [...document.querySelectorAll('label')].find(el => el.textContent?.trim() === '上传 zip')!
+      const zip = [...document.querySelectorAll('label')].find(el => el.textContent?.trim() === '选择文件')!
       zip.click()
       await flushPromises()
       expect(document.body.textContent).toContain('点击或拖拽选择原始游戏 zip')
@@ -842,4 +845,128 @@ it('后台建项结束时，不抢走已打开的新建表单', async () => {
     expect(push).not.toHaveBeenCalledWith('/overview')
     expect(document.body.querySelector('.n-modal')?.textContent).toContain('新建项目')
   } finally { wrapper.unmount() }
+})
+
+
+it('桌面选择本地 APK 和分包只提交路径，不上传文件', async () => {
+  vi.mocked(api.get).mockImplementation(defaultGet([]))
+  vi.mocked(nativeReady).mockResolvedValue(true)
+  vi.mocked(api.post).mockResolvedValue({ job_id: 'direct' })
+  vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+  const pick = vi.fn().mockResolvedValue(['D:/发行包/main.apk', 'E:/data/images.rpa'])
+  vi.stubGlobal('pywebview', { api: { pick_game_files: pick } })
+  const wrapper = mountPage()
+  try {
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === '新建项目')!.trigger('click')
+    await flushPromises()
+    setBodyInput('项目名称', 'local')
+    wrapper.findAllComponents(NRadioGroup)[0].vm.$emit('update:value', 'zip')
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('拖放上传')
+    expect(document.body.textContent).not.toContain('本地游戏包')
+    await wrapper.findComponent({ name: 'FileDropSelect' }).get('[data-test=package-picker]').trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('images.rpa')
+    clickBodyButton('创建')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/projects/create', expect.objectContaining({
+      name: 'local', game_files: ['D:/发行包/main.apk', 'E:/data/images.rpa'],
+    }))
+    expect(api.postFormProgress).not.toHaveBeenCalled()
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
+
+it('桌面导入项目包只提交本机选中的 ZIP 路径', async () => {
+  vi.mocked(nativeReady).mockResolvedValue(true)
+  vi.stubGlobal('pywebview', { api: { pick_zip: vi.fn(async () => 'D:/demo-project.zip') } })
+  vi.mocked(api.get).mockImplementation(defaultGet([]))
+  vi.mocked(api.postForm).mockResolvedValue({ job_id: 'local-import' })
+  const track = vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+  const wrapper = mountPage()
+  try {
+    await flushPromises()
+    await wrapper.findAll('button').find(b => b.text() === '导入项目')!.trigger('click')
+    await flushPromises()
+    clickBodyButton('导入')
+    expect(warning).toHaveBeenCalledWith('请先选择 zip 文件')
+    await wrapper.findComponent({ name: 'FileDropSelect' }).get('[data-test=package-picker]').trigger('click')
+    await flushPromises()
+    clickBodyButton('导入')
+    await flushPromises()
+    const [url, body] = vi.mocked(api.postForm).mock.calls[0]
+    expect(url).toBe('/api/projects/import')
+    expect(body.get('local_file')).toBe('D:/demo-project.zip')
+    expect(body.has('file')).toBe(false)
+    expect(track).toHaveBeenCalledWith('local-import')
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  }
+})
+
+
+it('本机浏览器更新使用系统选框，取消保留选择，移除分包不会上传', async () => {
+  useSessionStore().localPicker = true
+  vi.mocked(api.get).mockImplementation(defaultGet())
+  vi.mocked(api.post).mockResolvedValueOnce({ paths: ['C:/a.apk', 'C:/assets.rpa'] })
+    .mockResolvedValueOnce({ paths: [] }).mockResolvedValueOnce({ job_id: 'update' })
+  vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+  const wrapper = mountPage()
+  try {
+    await flushPromises()
+    clickBodyButton('更新版本')
+    await flushPromises()
+    wrapper.getComponent(NRadioGroup).vm.$emit('update:value', 'zip')
+    await flushPromises()
+    const area = wrapper.getComponent({ name: 'FileDropSelect' })
+    await area.get('[data-test=package-picker]').trigger('click')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/projects/pick-files', { project: false })
+    await area.get('[data-test=package-picker]').trigger('click')
+    await flushPromises()
+    expect(area.text()).toContain('assets.rpa')
+    await area.findAll('.package-name button')[1].trigger('click')
+    clickBodyButton('开始更新')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/projects/alpha/update', expect.objectContaining({ game_files: ['C:/a.apk'] }))
+    expect(api.postFormProgress).not.toHaveBeenCalled()
+  } finally { wrapper.unmount() }
+})
+
+it('局域网即使存在桥接对象也只上传，不提供本机目录', async () => {
+  const session = useSessionStore()
+  session.remote = true
+  session.localPicker = true
+  const pick = vi.fn()
+  vi.stubGlobal('pywebview', { api: { pick_game_files: pick } })
+  vi.mocked(api.get).mockImplementation(defaultGet())
+  vi.mocked(api.postFormProgress).mockReturnValueOnce({ abort: vi.fn(), promise: Promise.resolve({ job_id: 'upload' }) })
+  vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+  const wrapper = mountPage()
+  try {
+    await flushPromises()
+    clickBodyButton('更新版本')
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('路径输入')
+    const area = wrapper.getComponent({ name: 'FileDropSelect' })
+    expect(area.find('[data-test=package-picker]').exists()).toBe(false)
+    const input = area.get('input[type=file]')
+    const file = new File(['z'], 'v2.zip')
+    Object.defineProperty(input.element, 'files', { value: [file] })
+    await input.trigger('change')
+    await flushPromises()
+    clickBodyButton('开始更新')
+    await flushPromises()
+    expect(api.postFormProgress).toHaveBeenCalledOnce()
+    const [url, body] = vi.mocked(api.postFormProgress).mock.calls[0]
+    expect(url).toBe('/api/projects/alpha/update-zip')
+    expect(body.get('file')).toBe(file)
+    expect(pick).not.toHaveBeenCalled()
+    expect(api.post).not.toHaveBeenCalled()
+  } finally { wrapper.unmount(); vi.unstubAllGlobals() }
 })

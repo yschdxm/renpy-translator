@@ -19,6 +19,8 @@ export const useSessionStore = defineStore('session', {
   state: () => ({
     currentProject: '' as string,
     hasTranslator: false,
+    remote: false,
+    localPicker: false,
     stats: {} as SessionStats,
     interruptedJobs: 0,
     projectVersion: '',
@@ -45,11 +47,15 @@ export const useSessionStore = defineStore('session', {
         has_translator: boolean
         stats: SessionStats
         model_configured?: boolean
+        remote?: boolean
+        local_picker?: boolean
         interrupted_jobs?: number
         project_version: string
         project_update_needed: boolean
       }>('/api/session')
       this.currentProject = data.current_project
+      this.remote = !!data.remote
+      this.localPicker = !this.remote && !!data.local_picker
       this.hasTranslator = data.current_project ? data.has_translator : (data.model_configured ?? data.has_translator)
       this.stats = data.stats
       this.interruptedJobs = data.interrupted_jobs ?? 0

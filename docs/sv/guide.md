@@ -2,6 +2,10 @@
 
 [README](README.md) · [Ladda ned](https://github.com/yschdxm/renpy-translator/releases) · [Kinesisk källa / Språk](../使用说明.md)
 
+**Import**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+En ZIP kan innehålla mappar, en inbäddad ZIP med spelet eller en APK med RPA-filer. Du kan också välja separata RPA-filer tillsammans med huvudpaketet. Om flera spel eller plattformar hittas packar du upp den yttre ZIP-filen och väljer en utgåva.
+
 Med översättningsverktyget för Ren'Py importerar du en spelkatalog eller en ZIP-fil till ett lokalt projekt, granskar översättningarna och exporterar en kopia av spelet som går att testa.
 
 > Importera bara spel som du litar på och har tillstånd att bearbeta. Förfrågningar till modellen kan innehålla källtext, översättningar och sammanhang och kan medföra kostnader. Provöversätt en liten mängd text först.

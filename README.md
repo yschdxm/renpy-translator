@@ -40,6 +40,8 @@
 
 </div>
 
+**导入**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
 <br>
 
 ## 为什么需要它

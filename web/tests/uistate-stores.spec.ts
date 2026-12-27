@@ -54,11 +54,12 @@ afterEach(() => {
 describe('stores/session', () => {
   it('无项目时读全局模型配置，打开后按实际翻译器判断', async () => {
     const state = useSessionStore()
-    const data = { current_project: '', has_translator: false, model_configured: true, stats: {} }
+    const data = { current_project: '', has_translator: false, model_configured: true, remote: true, stats: {} }
     vi.spyOn(api, 'get').mockResolvedValueOnce(data)
     vi.spyOn(api, 'post').mockResolvedValueOnce({ ...data, current_project: 'sample' }).mockResolvedValueOnce(data)
     await state.refresh()
     expect(state.hasTranslator).toBe(true)
+    expect(state.remote).toBe(true)
     await state.open('sample')
     expect(state.hasTranslator).toBe(false)
     await state.close()

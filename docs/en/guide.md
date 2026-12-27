@@ -2,6 +2,10 @@
 
 [README](README.md) · [Releases](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**Import**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+A ZIP can contain folders, a nested game ZIP or an APK with its RPA files. You can also select separate RPA files alongside the main package. If several games or platforms are detected, extract the outer ZIP and select just one edition.
+
 Use Ren'Py Translator to import a game folder or ZIP file into a local project, review the translations, and export a copy of the game for testing.
 
 Import only games you trust and have permission to process. Model requests may contain source text, translations, and context, and may incur charges. Start with a small test translation.

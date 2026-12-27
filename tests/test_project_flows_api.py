@@ -655,3 +655,87 @@ def test_create_aborts_during_review(api_env, monkeypatch, cancel):
     assert job['status'] == ('cancelled' if cancel else 'failed'), job
     assert not state.project_manager.project_dir('abort').exists()
     assert not list((state.temp_dir / 'uploads').iterdir())
+
+
+def test_local_packages_direct_read_and_backup_scope(tmp_path, monkeypatch):
+    app = create_app(root=tmp_path / 'home')
+    with TestClient(app, base_url='http://127.0.0.1', client=('127.0.0.1', 53000)) as client:
+        state = app.state.app_state
+        _install_fake_sdk(monkeypatch, tmp_path / 'sdk', 'translate chinese s_1:\n    "Hi"\n')
+        _setup_sdk_getter(state, tmp_path / 'sdk', monkeypatch)
+        package = tmp_path / 'demo.apk'
+        part = tmp_path / 'images.rpa'
+        other = tmp_path / 'private.txt'
+        other.write_text('unrelated')
+        package.write_bytes(_make_zip_bytes({
+            'AndroidManifest.xml': '<manifest package="org.example" versionCode="1"/>',
+            'assets/x-game/x-script.rpy': 'label s:\n    "Hi"\n',
+        }))
+        part.write_bytes(b'images')
+        data = dict(name='direct', game_files=[str(package), str(part)], backup=True)
+        result = client.post('/api/projects/create', json=data)
+        assert result.status_code == 200, result.text
+        job = _wait_job(client, state, result.json()['job_id'])
+        assert job['status'] == 'succeeded', job
+        assert 'embedded.auto' not in [j['kind'] for j in state.app_db.list_jobs()]
+        saved, = list((state.root / 'backups').rglob('*.zip'))
+        with zipfile.ZipFile(saved) as archive:
+            assert sorted(archive.namelist()) == ['android-originals/demo.apk', 'android-originals/images.rpa']
+        zip_path = tmp_path / 'new.zip'
+        zip_path.write_bytes(_make_zip_bytes({'game/script.rpy': 'label start:\n    "Hi"\n'}))
+        result = client.post('/api/projects/direct/update', json=dict(game_dir=str(zip_path), backup=False))
+        assert result.status_code == 200
+        job = _wait_job(client, state, result.json()['job_id'])
+        assert job['status'] == 'succeeded', job
+        assert zip_path.exists() and package.exists() and part.exists() and other.exists()
+        assert not list((state.temp_dir / 'uploads').rglob('*'))
+        for invalid in [dict(game_dir=str(tmp_path)), dict(backup_id='abc'),
+                        dict(game_files=[str(other)]), dict(game_files=['missing.zip']),
+                        dict(game_files=[str(part)] * 2)]:
+            assert client.post('/api/projects/create', json=data | {'name':'bad'} | invalid).status_code == 400
+        assert client.post('/api/projects/create', json=data | {'name':'bad'},
+                           headers={'Origin':'https://other.invalid'}).status_code == 403
+
+
+def test_direct_project_zip_retained_on_success_and_failure(tmp_path):
+    app = create_app(root=tmp_path / 'home')
+    with TestClient(app, base_url='http://127.0.0.1', client=('127.0.0.1', 54000)) as client:
+        state = app.state.app_state
+        pm = state.project_manager
+        pm.create_project('original', '').close()
+        pack = tmp_path / 'pack.zip'
+        src = pm.project_dir('original')
+        for title, content, status in [
+            ('copy', _make_zip_bytes({p.relative_to(src).as_posix():p.read_bytes()
+                                      for p in src.rglob('*') if p.is_file()}), 'succeeded'),
+            ('invalid', b'broken', 'failed'),
+        ]:
+            pack.write_bytes(content)
+            data = {'local_file':str(pack),'name':title}
+            result = client.post('/api/projects/import', data=data)
+            assert result.status_code == 200
+            assert _wait_job(client, state, result.json()['job_id'])['status'] == status
+            assert pack.read_bytes() == content
+            assert not list((state.temp_dir / 'uploads').rglob('*'))
+        assert pm.project_exists('copy')
+        assert client.post('/api/projects/import', data=data, files={'file':('other.zip',b'x')}).status_code == 400
+        assert client.post('/api/projects/import', data={'local_file':'missing.zip'}).status_code == 400
+
+
+def test_local_package_picker_is_same_origin_only(tmp_path, monkeypatch):
+    app = create_app(root=tmp_path / 'home')
+    with TestClient(app, base_url='http://localhost', client=('127.0.0.1', 53000)) as client:
+        url = '/api/projects/pick-files'
+        headers = {'Origin': 'http://localhost', 'Sec-Fetch-Site': 'same-origin'}
+        assert client.post(url, json={}).status_code == 403
+        assert client.post(url, json={}, headers={**headers, 'Origin': 'http://other'}).status_code == 403
+        from server import local_picker
+        picker = Mock(side_effect=[['C:/demo.apk', 'C:/assets.rpa'], [], None])
+        monkeypatch.setattr(local_picker, 'choose', picker)
+        monkeypatch.setattr(local_picker, 'available', lambda: True)
+        assert client.get('/api/session').json()['local_picker']
+        assert client.post(url, headers=headers, json={}).json()['paths'] == ['C:/demo.apk', 'C:/assets.rpa']
+        picker.assert_called_once_with(False)
+        assert client.post(url, headers=headers, json={'project': True}).json()['paths'] == []
+        picker.assert_called_with(True)
+        assert client.post(url, headers=headers, json={}).json()['paths'] is None

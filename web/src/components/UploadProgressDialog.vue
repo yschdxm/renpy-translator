@@ -37,7 +37,7 @@ function onClose() {
           {{ running ? tr('上传中') : task.status === 'cancelled' ? tr('已取消') : tr('失败') }}
         </n-tag>
         <span class="rt-fs13 rt-t2">
-          {{ running ? tr('本地传输，大文件需等待；关闭对话框不会中断上传') : '' }}
+          {{ running ? tr('正在上传项目包——关闭对话框不会中断') : '' }}
         </span>
       </n-space>
 

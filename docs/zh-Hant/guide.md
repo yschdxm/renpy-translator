@@ -2,6 +2,10 @@
 
 [README](README.md) · [Releases](https://github.com/yschdxm/renpy-translator/releases) · [简体中文](../使用说明.md)
 
+**匯入**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+同一個 ZIP 可以包含多層資料夾、內層遊戲 ZIP、APK 與配套 RPA。也可以將獨立的 RPA 和主套件一起選取。每次只選一款遊戲的一個平台版本。若偵測到多個專案，請解開外層，單獨選取需要的版本。
+
 使用 Ren'Py 翻譯工具將遊戲資料夾或 ZIP 匯入本機專案，校對譯文，再匯出可供測試的遊戲副本。
 
 只匯入可信且取得處理授權的遊戲。模型請求可能包含原文、譯文與上下文，也可能產生費用。請先試譯少量文字。

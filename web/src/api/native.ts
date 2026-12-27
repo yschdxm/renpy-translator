@@ -3,6 +3,8 @@
 interface PywebviewApi {
   set_ui_locale?(locale: string): Promise<void>
   pick_directory(): Promise<string | null>
+  pick_game_files?(): Promise<string[]>
+  enable_package_drop?(): Promise<void>
   pick_zip(): Promise<string | null>
   open_folder(path: string): Promise<void>
   open_url(url: string): Promise<void>
@@ -34,6 +36,10 @@ export function nativeReady(): Promise<boolean> {
 export async function pickDirectory(): Promise<string | null> {
   if (!(await nativeReady())) return null
   return window.pywebview!.api.pick_directory()
+}
+
+export async function pickGameFiles(): Promise<string[]> {
+  return await window.pywebview?.api.pick_game_files?.() ?? []
 }
 
 export async function pickZip(): Promise<string | null> {

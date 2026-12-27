@@ -2,6 +2,10 @@
 
 [README](README.md) · [Kiadások](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**Importálás**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+A ZIP mappákat, a játék ZIP-fájlját vagy APK-t és hozzá tartozó RPA-fájlokat tartalmazhat. A különálló RPA-fájlokat a főcsomaggal együtt is kijelölheti. Több játék vagy platform esetén bontsa ki a külső ZIP-et, és válasszon egy kiadást.
+
 A Ren'Py fordítóeszközzel importáljon egy játékmappát vagy ZIP-fájlt helyi projektbe, ellenőrizze a fordításokat, majd exportálja a játék tesztelhető példányát.
 
 Csak olyan játékot importáljon, amelyben megbízik, és amelynek feldolgozására engedélye van. A modellkérések tartalmazhatják az eredeti szöveget, a fordítást és a kontextust, és költséggel is járhatnak. Először csak kevés szöveggel próbálja ki.

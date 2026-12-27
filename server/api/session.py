@@ -1,7 +1,8 @@
 """会话 API：当前项目、统计、开关项目"""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
+from .. import local_picker
 from ..deps import get_state, require_project
 from ..errors import ApiError
 from ..state import AppState
@@ -44,9 +45,11 @@ async def _configured(state: AppState) -> bool:
 
 
 @router.get('/session')
-async def get_session(state: AppState = Depends(get_state)):
+async def get_session(state: AppState = Depends(get_state), request: Request = None):
     return {
         'model_configured': await _configured(state),
+        'remote': bool(request and request.scope.get('rt_lan')),
+        'local_picker': bool(request and not request.scope.get('rt_lan') and local_picker.available()),
         'current_project': state.current_project,
         'has_translator': state.translator is not None,
         'stats': await _stats(state),
