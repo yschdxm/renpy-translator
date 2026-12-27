@@ -47,6 +47,9 @@ import { renderMd } from './helpContent'
 
 const message = useMessage()
 const session = useSessionStore()
+function modelChanged() {
+  void session.refresh().catch(e => toastError(message, e))
+}
 const projectsStore = useProjectsStore()
 const jobsStore = useJobsStore()
 const uploadsStore = useUploadsStore()
@@ -556,6 +559,7 @@ onMounted(async () => {
   window.addEventListener('keydown', onDrawerKeydown)
   window.addEventListener('rt:open-jobs', onOpenJobsEvent)
 
+  window.addEventListener('rt:model-changed', modelChanged)
   window.addEventListener('rt:preferences', preferencesChanged)
   stopLocaleSync = watchRuntimeLocale(reportLocaleError)
   heartbeatTimer = setInterval(heartbeat, 5000)
@@ -608,6 +612,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   stopLocaleSync?.()
+  window.removeEventListener('rt:model-changed', modelChanged)
   window.removeEventListener('rt:preferences', preferencesChanged)
   clearInterval(heartbeatTimer)
   appEvents?.close()

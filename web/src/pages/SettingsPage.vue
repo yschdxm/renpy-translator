@@ -310,6 +310,7 @@ async function saveForm() {
     formVisible.value = false
     emit('saved')
     toastOk(message, tr('配置已保存'))
+    window.dispatchEvent(new Event('rt:model-changed'))
     await refresh()
   } catch (e) {
     toastError(message, e)
@@ -320,6 +321,7 @@ async function removeConfig(c: ModelConfig) {
   try {
     await api.del(`/api/configs/${encodeURIComponent(c.name)}`)
     toastOk(message, tr('配置已删除'))
+    window.dispatchEvent(new Event('rt:model-changed'))
     await refresh()
   } catch (e) {
     toastError(message, e)
@@ -330,6 +332,7 @@ async function activateConfig(c: ModelConfig) {
   try {
     await api.post(`/api/configs/${encodeURIComponent(c.name)}/activate`)
     toastOk(message, `${tr('已激活: ')}${c.name}`)
+    window.dispatchEvent(new Event('rt:model-changed'))
     await refresh()
   } catch (e) {
     toastError(message, e)

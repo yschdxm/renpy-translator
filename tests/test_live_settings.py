@@ -303,3 +303,18 @@ async def test_explicit_cache_config_contract_and_inheritance(tmp_path, monkeypa
         reloaded = {c.name: c for c in state.config_manager.load_all_configs()}
         assert reloaded['cache-test'].explicit_cache is False
         assert reloaded['default-off'].explicit_cache is False
+
+
+async def test_model_configured_without_open_project(tmp_path):
+    async with running(tmp_path) as (client, state):
+        await client.post('session/close')
+        assert not (await client.get('session')).json()['model_configured']
+        cfg = dict(name='fixture', api_base='http://127.0.0.1:1/v1', api_key='dummy',
+                   model='mock', provider='custom', max_context=8192, max_tokens=1024)
+        (await client.post('configs', json=cfg)).raise_for_status()
+        (await client.post('configs/fixture/activate')).raise_for_status()
+        session = (await client.get('session')).json()
+        assert session['model_configured'] and not session['has_translator']
+        assert not state.current_project and not state.translator
+        (await client.delete('configs/fixture')).raise_for_status()
+        assert not (await client.get('session')).json()['model_configured']

@@ -35,9 +35,18 @@ async def _project_update_status(state: AppState) -> dict:
     }
 
 
+async def _configured(state: AppState) -> bool:
+    if state.current_project:
+        return state.translator is not None
+    from config_manager import check_model_config_ready
+    config = await state.run_sync(state.config_manager.get_active_config)
+    return check_model_config_ready(config)[0]
+
+
 @router.get('/session')
 async def get_session(state: AppState = Depends(get_state)):
     return {
+        'model_configured': await _configured(state),
         'current_project': state.current_project,
         'has_translator': state.translator is not None,
         'stats': await _stats(state),
@@ -68,4 +77,4 @@ async def close_project(state: AppState = Depends(require_project)):
     if state.app_db.list_jobs(active_only=True):
         raise ApiError(409, 'JOBS_ACTIVE', '还有任务正在执行，请等待完成或取消后再关闭项目')
     await state.close_project()
-    return {'current_project': ''}
+    return {'current_project': '', 'model_configured': await _configured(state)}
