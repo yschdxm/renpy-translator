@@ -21,7 +21,7 @@ import asyncio
 import json as _json
 import re
 import shutil
-import zipfile
+from services.game_sources import extract_game_zip  # noqa: F401
 from datetime import datetime
 from functools import partial
 from pathlib import Path
@@ -222,26 +222,6 @@ def cleanup_conflicts(game_dir: Path, logger: TranslationLogger = None):
                     if logger:
                         logger.warning(f'清理冲突文件 {rpy_file.name}: {e}')
                     rpy_file.unlink()
-
-
-def extract_game_zip(zip_path, extract_dir: Path, progress_cb=None) -> str:
-    """解压游戏 zip（同步，调用方放 executor）。progress_cb(current, total)。
-
-    返回解压出的游戏目录（zip 内只有一个顶层目录时返回该目录）。
-    失败抛异常。
-    """
-    extract_dir.mkdir(exist_ok=True)
-    with zipfile.ZipFile(zip_path, 'r') as zf:
-        members = zf.namelist()
-        total = len(members)
-        for i, member in enumerate(members):
-            zf.extract(member, str(extract_dir))
-            if progress_cb:
-                progress_cb(i + 1, total)
-    entries = list(extract_dir.iterdir())
-    if len(entries) == 1 and entries[0].is_dir() and entries[0].name != 'game':
-        return str(entries[0])
-    return str(extract_dir)
 
 
 # SDK 的精简标准库可能缺游戏脚本 init 阶段 import 的模块：这类模块作者
@@ -622,7 +602,7 @@ class ProjectCreator:
         # macOS .app 发行包顶层不是工程根（game/ 在 Contents/Resources/
         # autorun 下），先定位真根再建库/复制——否则下游全程找不到 game/
         # 顺带记录 .app 壳位置：导出时把骨架快照套回，产出可双击的 .app
-        resolved_root = resolve_game_root(game_dir)
+        resolved_root = await _rie(resolve_game_root, game_dir)
         app_root = find_app_root(resolved_root)
         game_dir = str(resolved_root)
         try:

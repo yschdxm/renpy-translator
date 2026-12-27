@@ -17,30 +17,48 @@ from pathlib import Path
 from rpyc_decompiler import _unrpyc_python_exe  # noqa: F401 兼容旧导入
 
 
-def resolve_game_root(game_dir) -> Path:
-    """定位真正的 Ren'Py 工程根（含 game/ 子目录的目录）。
+def _real_directory(path):
+    return path.is_dir() and not path.is_symlink() and not path.is_junction()
 
-    macOS 发行包顶层是 .app（或其父目录），工程根在
-    .app/Contents/Resources/autorun 下（game/ 与 renpy/ 同级）；
-    PC 发行包顶层即工程根。顶层仅为单一目录时逐层下探（zip 解压出的
-    外层包装）。未知布局原样返回——让后续步骤按原逻辑报错，不静默改道。
-    """
+
+def resolve_game_root(game_dir) -> Path:
+    """查找唯一工程，忽略附带的说明目录，避免遍历游戏资源或跟随目录链接。"""
     origin = Path(game_dir)
-    root = origin
-    for _ in range(4):  # 下探深度上限：防异常布局/symlink 环绕死循环
-        if (root / 'game').is_dir():
-            return root
-        autorun = root / 'Contents' / 'Resources' / 'autorun'
-        if (autorun / 'game').is_dir():
-            return autorun
-        if not root.is_dir():
-            break
-        children = [p for p in root.iterdir()
-                    if p.is_dir() and not p.name.startswith(('.', '['))]
-        if len(children) != 1:
-            break
-        root = children[0]
-    return origin
+    if not origin.is_dir():
+        return origin
+    # 只在有明确引擎或应用壳佐证时接受直接选中内容目录。
+    if (origin.name == 'game' and _real_directory(origin)
+            and (_real_directory(origin.parent / 'renpy') or find_app_root(origin.parent))):
+        return origin.parent
+    pending = [(origin, 0)]
+    found = None
+    fallback = []
+    visited = 0
+    while pending:
+        root, depth = pending.pop()
+        game = root / 'game'
+        if _real_directory(game):
+            # Windows 上名为 Game 的外层目录也会匹配 game，需验证实际布局。
+            if (_real_directory(root / 'renpy') or find_app_root(root)
+                    or any(p.suffix.lower() in ('.rpy', '.rpyc', '.rpa', '.rpym', '.rpymc')
+                           and p.is_file() for p in game.iterdir())):
+                if found is not None:
+                    raise ValueError('检测到多个游戏工程，请直接选择其中一个游戏目录或 .app')
+                found = root
+                continue
+            fallback.append(root)
+        for child in root.iterdir():
+            if child.name.startswith('.') or child.name == '__MACOSX' or not _real_directory(child):
+                continue
+            visited += 1
+            if visited > 4096 or depth >= 16:
+                raise ValueError('目录过深或子目录过多，请选择更靠近游戏的目录')
+            pending.append((child, depth + 1))
+    if found:
+        return found
+    if len(fallback) > 1:
+        raise ValueError('检测到多个 game 目录，请直接选择游戏目录或 .app')
+    return fallback[0] if fallback else origin
 
 
 def find_app_root(resolved: Path) -> Path | None:
@@ -69,9 +87,9 @@ def sync_app_shell(project_dir: Path, app_root: Path | None,
     先建 .app-shell.tmp 再整体替换：更新流程中途失败不影响已有壳。
     """
     shell = project_dir / 'app-shell'
-    if shell.exists():
-        shutil.rmtree(shell, ignore_errors=True)
     if app_root is None:
+        if shell.exists():
+            shutil.rmtree(shell)
         if logger:
             logger.info('来源不是 macOS 应用包，已移除旧应用壳', panel='projects')
         return False
@@ -95,7 +113,16 @@ def sync_app_shell(project_dir: Path, app_root: Path | None,
     except BaseException:
         shutil.rmtree(tmp_shell, ignore_errors=True)
         raise
-    tmp_shell.rename(shell)
+    old = project_dir / '.app-shell.previous'
+    if shell.exists():
+        shell.rename(old)
+    try:
+        tmp_shell.rename(shell)
+    except BaseException:
+        if old.exists():
+            old.rename(shell)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
     if logger:
         logger.info(f'已保留 macOS 应用壳（{count} 个文件，app-shell/）',
                     panel='projects')

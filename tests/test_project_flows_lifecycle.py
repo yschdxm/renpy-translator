@@ -544,6 +544,23 @@ def test_project_updater_happy_path_cancel_and_rollback(tmp_path, monkeypatch):
             'translate chinese start_2:\n    # "New line"\n    ""\n'
         ),
     )
+    shell = pm.project_dir('demo') / 'app-shell'
+    shell.mkdir()
+    (shell / 'original').write_bytes(b'previous')
+
+    def fail_after_shell(db):
+        assert not shell.exists()
+        db.set_meta('original_backup', 'changed')
+        raise RuntimeError('after shell')
+
+    with pytest.raises(RuntimeError, match='after shell'):
+        asyncio.run(updater.update('demo', str(v2_src), lambda p, t: None,
+                                   confirm_official_chinese=keep_cb, on_updated=fail_after_shell))
+    assert (shell / 'original').read_bytes() == b'previous'
+    db = pm.open_project('demo')
+    assert db.get_meta('original_backup') != 'changed'
+    assert {d['translated_text'] for d in db.get_all_dialogues()} == {'保留我', '旧版独有'}
+    db.close()
     updated_flag = []
     report = asyncio.run(updater.update(
         'demo', str(v2_src), lambda p, t: None,
@@ -555,6 +572,7 @@ def test_project_updater_happy_path_cancel_and_rollback(tmp_path, monkeypatch):
     assert report['new'] == 1
     assert report['obsolete'] == 1
     assert updated_flag == [None]
+    assert not shell.exists()
 
     db = pm.open_project('demo')
     try:

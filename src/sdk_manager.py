@@ -110,7 +110,8 @@ def detect_engine_version_info(base) -> tuple[tuple | None, bool]:
     1. SDK 目录名 renpy-X.Y.Z-sdk——安装器命名契约，SDK 目录最可靠
        （8.x 新版 __init__.py 版本动态计算没有字面量，更早的双分支
        字面量对 SDK 目录反而有误判风险）
-    2. game/script_version.txt——游戏构建时 distribute.rpy 写入的
+    2. Android 发行包内的运行库版本（移植包可能保留旧版脚本标记）
+       其次是 game/script_version.txt——游戏构建时 distribute.rpy 写入的
        版本元组，比引擎源码更早可得（源码可被剥离）
     3. renpy/vc_version.py 的 version = 'X.Y.Z.BUILD'——8.x 发行包的
        版本证据（8.x 的 __init__.py 没有字面量）
@@ -131,6 +132,10 @@ def detect_engine_version_info(base) -> tuple[tuple | None, bool]:
         ver = _version_from_match(m)
         if ver is not None:
             return ver, True
+    from services.android_runtime import detected_runtime
+    runtime = detected_runtime(base)
+    if runtime:
+        return runtime, True
     sv = _script_version(base)
     if sv:
         return sv, True

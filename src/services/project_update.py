@@ -406,7 +406,7 @@ class ProjectUpdater:
         _rie = partial(loop.run_in_executor, None)
         # 与建项一致：mac .app 发行包先定位到含 game/ 的工程根再复制，
         # 并记录 .app 壳位置（成功收尾时刷新 app-shell 快照）
-        resolved_root = resolve_game_root(new_game_dir)
+        resolved_root = await _rie(resolve_game_root, new_game_dir)
         app_root = find_app_root(resolved_root)
         new_game_dir = str(resolved_root)
 
@@ -434,6 +434,10 @@ class ProjectUpdater:
                         raise
                     time.sleep(interval)
 
+        shell = project_dir / 'app-shell'
+        old_shell = project_dir / f'.app-shell-{ts}.bak'
+        shell_switched = False
+
         def _restore():
             """回滚：db 从备份恢复，game.bak 改回 game/
 
@@ -449,6 +453,12 @@ class ProjectUpdater:
                 except Exception:
                     pass
                 db = None
+            if shell_switched:
+                if shell.exists():
+                    _rename_with_retry(shell, project_dir / f'.app-shell.failed-{ts}')
+                if old_shell.exists():
+                    _rename_with_retry(old_shell, shell)
+                shutil.rmtree(project_dir / f'.app-shell.failed-{ts}', ignore_errors=True)
             if backup_db.exists():
                 shutil.copy2(backup_db, db_file)
             # 备份在 checkpoint(TRUNCATE) 之后制作，无 wal 副本；
@@ -630,6 +640,9 @@ class ProjectUpdater:
             progress(0.95, '正在清理...')
             await _rie(cleanup_conflicts, game_work_dir, self.logger)
             # 壳快照随新版本刷新（新包非 mac 来源则清除旧壳）
+            if shell.exists():
+                await _rie(_rename_with_retry, shell, old_shell)
+            shell_switched = True
             await _rie(sync_app_shell, project_dir, app_root, self.logger)
 
             report = {
@@ -664,6 +677,7 @@ class ProjectUpdater:
         # 再触发回滚（否则 db 已回滚而旧版游戏文件已删，两头落空）
         try:
             await _rie(shutil.rmtree, game_bak, True)
+            await _rie(shutil.rmtree, old_shell, True)
         except OSError as e:
             self.logger.warning(f'旧版备份目录清理失败（不影响更新）: {e}',
                                 panel='projects')
