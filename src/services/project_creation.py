@@ -281,6 +281,83 @@ def heal_missing_module(game_work_dir: Path, output: str):
     return None
 
 
+def _align_screen_assignment(lines, pos, indent):
+    """恢复原脚本缩进比反编译后的 screen 还浅的多行赋值。只处理一条完整语句。"""
+    import ast
+    import tokenize
+    from itertools import islice
+
+    if not re.match(rb' *[a-zA-Z_]\w*\s*=\s*[\[({]', lines[pos]):
+        return False
+    # 由 Python 分词器确定括号闭合处，不把后续 screen 语句纳入 Python 块。
+    it = islice(lines, pos, None)
+    try:
+        tokens = tokenize.generate_tokens(lambda: next(it, b'').decode('utf-8'))
+        for token in tokens:
+            if token.type == tokenize.STRING and token.start[0] != token.end[0]:
+                return False
+            if token.type == tokenize.NEWLINE:
+                end = pos + token.end[0]
+                break
+        else:
+            return False
+        # 分词能定位行尾，但不能证明括号配对或只有一条赋值语句。
+        body = ast.parse(b''.join(lines[pos:end]).lstrip(b' ').decode('utf-8')).body
+        if len(body) != 1 or not isinstance(body[0], ast.Assign) or len(body[0].targets) != 1:
+            return False
+    except (tokenize.TokenError, SyntaxError, UnicodeError, RecursionError):
+        return False
+    following = next((line for line in lines[end:] if line.strip()), None)
+    if following and len(following) - len(following.lstrip()) > len(indent):
+        return False
+    extra = len(indent) + 4 - (len(lines[pos]) - len(lines[pos].lstrip(b' ')))
+    if extra <= 0:
+        return False
+    for index in range(pos, end):
+        if lines[index].strip():
+            lines[index] = b' ' * extra + lines[index]
+    return True
+
+
+def _repair_screen_blocks(work, errors, generated):
+    """仅修复 SDK 报错行之前的空 $。新版 SL Python 块已经携带缩进。"""
+    repairs = {}
+    for error in errors:
+        rel = error[1].replace('\\', '/')
+        if (rel not in generated or not rel.startswith('game/') or '..' in Path(rel).parts
+                or ('one-line python statement does not expect a block' not in error[3]
+                    and 'Indentation mismatch.' not in error[3])):
+            continue
+        repairs.setdefault(rel, set()).add(int(error[2]) - 1)
+    count = 0
+    for rel, positions in repairs.items():
+        path = work / rel
+        if not path.is_file() or not path.resolve().is_relative_to((work / 'game').resolve()):
+            continue
+        lines = path.read_bytes().splitlines(keepends=True)
+        changed = False
+        for pos in positions:
+            if not 0 < pos < len(lines):
+                continue
+            prev = pos - 1
+            while prev >= 0 and not lines[prev].strip():
+                prev -= 1
+            if prev < 0:
+                continue
+            match = re.fullmatch(rb'( +)\$[ \t]*(\r?\n)', lines[prev])
+            if not match or not lines[pos].strip():
+                continue
+            if not lines[pos].startswith(match[1] + b' ') and not _align_screen_assignment(
+                    lines, pos, match[1]):
+                continue
+            lines[prev] = match[1] + b'python:' + match[2]
+            changed = True
+            count += 1
+        if changed:
+            path.write_bytes(b''.join(lines))
+    return count
+
+
 async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
                                 decompiled_rel: list, db,
                                 logger: TranslationLogger,
@@ -292,7 +369,7 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
     None executor 的偏函数）。db 用于回写 decompiled_rpy_files meta；
     progress(pct, text)。返回隔离的 .broken 相对路径列表。
     cancel_event: 可选 threading.Event，置位时终止 SDK 子进程并抛异常。
-    失败抛异常（含 SDK 输出尾部）。
+    失败时仅报告错误类型，避免回显游戏脚本。
     """
     from sdk_manager import SDKManager
     sdk = SDKManager()
@@ -308,17 +385,33 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
     # 如空 scene 块），translate 解析到就整体失败。把报错的
     # 反编译文件隔离（改名 .rpy.broken）后重试：损失该文件的
     # 模板，但保住整项目创建。游戏自带源文件报错则不降级，原样抛。
-    err_re = re.compile(r'File "([^"]+\.rpy)", line \d+')
+    err_re = re.compile(r'File "([^"\r\n]+\.rpy)", line (\d{1,9})\b([^\r\n]*)')
     decompiled_set = set(decompiled_rel)
     quarantined = []
-    for attempt in range(5):
+    # SDK 可能每次只报告一个文件。无损修正不应耗掉缺模块、隔离重试的机会。
+    recovery_attempts = 0
+    repair_rounds = 0
+    while recovery_attempts < 5:
         sdk_result = await run_in_executor(_sdk)
         if sdk_result['success']:
             break
         if sdk_result.get('cancelled'):
             raise Exception('已取消：SDK 生成翻译模板被中止')
+        output = sdk_result.get('output') or ''
+        errors = list(err_re.finditer(output))
+        if errors:
+            repaired = await run_in_executor(_repair_screen_blocks, game_work_dir, errors, decompiled_set)
+            if repaired:
+                repair_rounds += 1
+                if repair_rounds > 32:
+                    raise Exception('反编译脚本缩进修复重试次数过多，已中止生成翻译文件')
+                message = f'已修复 {repaired} 处反编译脚本的 Python 块缩进，正在重新生成翻译文件'
+                logger.info(message, panel='projects')
+                progress(0.55, message)
+                continue
+        recovery_attempts += 1
         bad = None
-        for m in err_re.finditer(sdk_result.get('output') or ''):
+        for m in errors:
             rel = m.group(1).replace('\\', '/')
             if rel in decompiled_set:
                 bad = rel
@@ -333,15 +426,15 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
                     panel='projects')
                 progress(0.55, f'已补齐缺失模块 {healed}，重试生成...')
                 continue
-            # 返回码本身无法区分是游戏脚本解析失败还是 SDK 版本不匹配：
-            # SDK 原始输出进任务日志供排查，失败信息只保留用户可读文案
-            tail = (sdk_result.get('output') or '')[-2000:].strip()
-            if tail:
-                logger.error(f'SDK 输出尾部: {tail}', panel='projects')
-            raise Exception(
-                f'生成翻译文件失败：{sdk_result["message"]}。'
-                '请在路径配置页下载与游戏版本匹配的 SDK 后重试；'
-                '完整错误信息见任务日志。')
+            # 不在日志中回显 SDK 输出里的脚本正文、绝对路径。
+            if re.search(r'Could not load file [^\r\n]+\.rpyc\b', output):
+                reason = 'SDK 无法读取编译脚本（.rpyc）。请核对游戏运行库版本和原包完整性。'
+            elif errors:
+                reason = f'游戏脚本解析失败（第 {errors[0][2]} 行），请检查脚本及 SDK 兼容性。'
+            else:
+                reason = '请检查原包完整性、游戏依赖和 SDK 兼容性。'
+            logger.error(reason, panel='projects')
+            raise Exception(f'生成翻译文件失败：{sdk_result["message"]}。{reason}')
         src = game_work_dir / bad
         src.rename(src.with_name(src.name + '.broken'))
         quarantined.append(bad + '.broken')

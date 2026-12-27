@@ -751,3 +751,141 @@ def test_project_updater_backup_rotation_delete_tl_and_layer_guards(tmp_path, mo
     )
     with pytest.raises(ValueError, match='无法确定新版活动翻译层'):
         asyncio.run(updater.update('rot', str(v1), lambda p, t: None))
+
+
+def test_screen_python_repaired_before_quarantine(tmp_path, monkeypatch):
+    work = _make_source_game(tmp_path, script='label s:\n    "Hi"\n')
+    rel = 'game/screen.rpy'
+    path = work / rel
+    original = b'screen example():\r\n    $        \r\n        a = [\r\n            1,\r\n        ]\r\n    $ b = 2\r\n'
+    path.write_bytes(original)
+    path.with_suffix('.rpyc.orig').write_bytes(b'original')
+    _make_fake_sdk(monkeypatch, tl_script='translate chinese s_1:\n    "Hi"\n', results=[
+        {'success': False, 'message': 'rc 1', 'output':
+         f'File "{rel}", line 3: Line is indented, but the preceding one-line python statement does not expect a block.'},
+        {'success': True, 'message': 'ok', 'output': ''},
+    ])
+
+    async def rie(fn, *args):
+        return fn(*args)
+
+    result = asyncio.run(generate_tl_templates('sdk', work, [rel], None, _RecorderLogger(), lambda *a: None, rie))
+    assert result == []
+    assert path.read_bytes() == original.replace(b'$        ', b'python:')
+    assert path.with_suffix('.rpyc.orig').read_bytes() == b'original'
+    assert not path.with_suffix('.rpy.broken').exists()
+
+
+def test_screen_repair_short_indent_and_scope(tmp_path):
+    import re
+    from services.project_creation import _repair_screen_blocks
+    game = tmp_path / 'game'
+    game.mkdir()
+    original = (b'screen sample():\n    $  \n  values = [\n  1,\n  2,\n  ]\n\n'
+                b'    frame:\n        text "OK"\n')
+    for name in ('ui.rpy', 'native.rpy'):
+        (game / name).write_bytes(original)
+    bad = game / 'bad.rpy'
+    bad.write_bytes(original.replace(b'  ]', b'  ,'))
+    single = game / 'single.rpy'
+    single.write_bytes(original.replace(b'$  ', b'$ a = 1'))
+    errors = [re.match(r'(.+):(\d+):(.*)', 'game/' + name + ':3: Indentation mismatch.')
+              for name in ['ui.rpy', 'native.rpy', 'bad.rpy', 'single.rpy']]
+    assert _repair_screen_blocks(tmp_path, errors, {'game/ui.rpy', 'game/bad.rpy', 'game/single.rpy'}) == 1
+    result = (game / 'ui.rpy').read_bytes()
+    assert b'    python:\n        values = [' in result
+    assert result.endswith(b'    frame:\n        text "OK"\n')
+    assert (game / 'native.rpy').read_bytes() == original
+    assert bad.read_bytes() == original.replace(b'  ]', b'  ,')
+    assert single.read_bytes() == original.replace(b'$  ', b'$ a = 1')
+
+
+def test_no_script_or_path_in_sdk_error_log(tmp_path, monkeypatch):
+    work = _make_source_game(tmp_path, script='label start:\n    return\n')
+    _make_fake_sdk(monkeypatch, tl_script='', results=[{
+        'success': False, 'message': 'rc 1',
+        'output': 'private-script-content\nException: Could not load file C:\\private\\title.rpyc.'}])
+    logger = _RecorderLogger()
+
+    async def rie(fn, *args):
+        return fn(*args)
+
+    with pytest.raises(Exception, match='无法读取编译脚本') as error:
+        asyncio.run(generate_tl_templates('sdk', work, [], None, logger, lambda *a: None, rie))
+    assert 'private' not in str(error.value)
+    assert 'private' not in str(logger.events)
+
+
+def test_screen_repairs_do_not_consume_quarantine_budget(tmp_path, monkeypatch):
+    work = _make_source_game(tmp_path, script='label start:\n    return\n')
+    scripts = [f'game/screen{i}.rpy' for i in range(6)]
+    results = []
+    for rel in scripts:
+        (work / rel).write_bytes(b'screen probe():\n    $     \n        x = 0\n')
+        results.append({'success': False, 'message': 'rc 1', 'output':
+                        f'File "{rel}", line 3: preceding one-line python statement does not expect a block.'})
+    results.append({'success': True, 'message': 'ok', 'output': ''})
+    _make_fake_sdk(monkeypatch, tl_script='translate chinese s_1:\n    "Hi"\n', results=results)
+
+    async def rie(fn, *args):
+        return fn(*args)
+
+    result = asyncio.run(generate_tl_templates('sdk', work, scripts, None, _RecorderLogger(), lambda *a: None, rie))
+    assert not result
+    assert all(b'python:' in (work / name).read_bytes() for name in scripts)
+
+
+@pytest.mark.parametrize('body', [
+    b'values = [\n"literal ]", # )\n\n"two",\n]\n',
+    b'  values = {"key": (\n  "a",\n  "b")}\n',
+    b'    values = (\n  1,\n  2)\n',
+])
+@pytest.mark.parametrize('newline', [b'\n', b'\r\n'])
+def test_screen_assignment_containers(tmp_path, body, newline):
+    from services.project_creation import _repair_screen_blocks
+
+    path = tmp_path / 'game' / 'nested' / 'probe.rpy'
+    path.parent.mkdir(parents=True)
+    script = b'screen sample():\n    $  \n\n' + body + b'    text "End"\n'
+    path.write_bytes(script.replace(b'\n', newline))
+    errors = [(None, 'game\\nested\\probe.rpy', '4', 'Indentation mismatch.')] * 2
+    generated = {'game/nested/probe.rpy'}
+    assert _repair_screen_blocks(tmp_path, errors, generated) == 1
+    updated = path.read_bytes()
+    assert b'    python:' + newline + newline + b'        values =' in updated
+    assert updated.endswith(b'    text "End"' + newline)
+    assert updated.count(newline) == script.count(b'\n')
+    assert _repair_screen_blocks(tmp_path, errors, generated) == 0
+
+
+@pytest.mark.parametrize('body', [
+    b'  text "label"\n', b'  v = [1, 2}\n', b'  v = [1]; other = 2\n',
+    b'  v = ["""multi\nline"""]\n', b'  v = [1]\n        action Return()\n',
+    b'  v = [1,\n', b'  v = [\xff]\n', b'\n', b'  v = [1] \\\n',
+])
+def test_screen_ambiguous_assignment_not_rewritten(tmp_path, body):
+    from services.project_creation import _repair_screen_blocks
+
+    path = tmp_path / 'game' / 'ui.rpy'
+    path.parent.mkdir()
+    script = b'screen demo():\n    $\n' + body
+    path.write_bytes(script)
+    errors = [(None, 'game/ui.rpy', '3', 'Indentation mismatch.')]
+    assert not _repair_screen_blocks(tmp_path, errors, {'game/ui.rpy'})
+    assert path.read_bytes() == script
+
+
+def test_screen_invalid_locations_and_sibling_preservation(tmp_path):
+    from services.project_creation import _repair_screen_blocks
+
+    path = tmp_path / 'game' / 'ui.rpy'
+    path.parent.mkdir()
+    source = b'\n\ntext "UI"\n    $\n    a = [1]\n'
+    path.write_bytes(source)
+    errors = [(None, rel, line, 'Indentation mismatch.') for rel, line in [
+        ('game/ui.rpy', '0'), ('game/ui.rpy', '1'), ('game/ui.rpy', '3'), ('game/ui.rpy', '100'),
+        ('game/missing.rpy', '2'), ('game/../external.rpy', '5')]]
+    errors.append((None, 'game/ui.rpy', '5', 'Something else'))
+    (tmp_path / 'external.rpy').write_bytes(source)
+    assert not _repair_screen_blocks(tmp_path, errors, {e[1] for e in errors})
+    assert path.read_bytes() == (tmp_path / 'external.rpy').read_bytes() == source

@@ -326,7 +326,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
     """扫描单个 .rpy 文件，把候选写入 out"""
     scope_stack = []      # [(indent, kind, name)]，screen/label 作用域
     py_indent = None      # python 块的内容缩进（None=不在 python 块中）
-    define_balance = 0    # define/default 表达式的括号余额（>0 表示跨行继续）
+    expression_depth = 0  # Python 逻辑行的括号层数，反编译的续行可以从第 0 列开始
     triple_quote = None   # 三引号块状态（''' 或 \"\"\"）
     all_lines = content.split('\n')
 
@@ -343,7 +343,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
         raw_line = _without_comment(raw_line)
         stripped = raw_line.strip()
         # 弹出缩进不大于当前行的作用域 / python 块
-        if stripped:
+        if stripped and not expression_depth:
             while scope_stack and indent <= scope_stack[-1][0]:
                 scope_stack.pop()
             if py_indent is not None and indent <= py_indent:
@@ -449,7 +449,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
         in_python = False
         if py_indent is not None:
             in_python = True
-        if define_balance > 0:
+        if expression_depth > 0:
             in_python = True
         if stripped.startswith('$'):
             in_python = True
@@ -466,7 +466,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
             # Character/DynamicCharacter 定义行（允许括号前有空格）：
             # 名字走人名管线，不在这里标记
             if re.search(r'\bCharacter\s*\(', stripped):
-                define_balance = 0
+                expression_depth = 0
                 continue
 
         if in_python:
@@ -556,12 +556,12 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
                     confidence=conf,
                 ))
 
-        # define/default 跨行表达式：跟踪括号余额
-        if define_m or define_balance > 0:
-            define_balance += raw_line.count('{') + raw_line.count('[') + raw_line.count('(')
-            define_balance -= raw_line.count('}') + raw_line.count(']') + raw_line.count(')')
-            if define_balance < 0:
-                define_balance = 0
+        # 字符串里的插值、标点和注释不能改变下一行所属的作用域。
+        if in_python and not triple_quote:
+            code = _PY_STRING_RE.sub('', _TRIPLE_RE.sub('', raw_line))
+            expression_depth = max(0, expression_depth
+                                   + sum(code.count(ch) for ch in '([{')
+                                   - sum(code.count(ch) for ch in ')]}'))
 
 
 def apply_wrapping(candidates: list) -> tuple:

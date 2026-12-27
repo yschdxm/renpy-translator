@@ -584,9 +584,6 @@ class SDKManager:
         """执行一次 translate 命令（Popen + 轮询，支持取消/超时）"""
         proc = None
         try:
-            print(f'[SDK] 执行命令: {" ".join(cmd)}')
-
-            # 执行命令
             # cwd 必须用 SDK 目录而非游戏目录：游戏发行目录自带 renpy/
             # 引擎包，cwd 在游戏目录时它会抢占 sys.path——Python 代码用
             # 游戏的、原生模块（librenpython.dll 里的 render）用 SDK 的，
@@ -656,7 +653,7 @@ class SDKManager:
 
                 out_f.seek(0)
                 output = out_f.read()
-            print(f'[SDK] 输出:\n{output}')
+            # 输出可能含游戏正文，只交给调用方解析，避免写入控制台日志。
 
             if proc.returncode == 0:
                 return {
