@@ -475,6 +475,15 @@ Angiv enhedspriserne igen, når udbyderen eller API-adressen ændres.
 
 ## 20. Præferencer
 
+**Præferencer → LAN-tjeneste** · Slået fra som standard. Opret forbindelse via HTTPS efter aktivering. Aktivér kun på betroede netværk. Brugere, der er logget ind, kan ændre projekter, køre opgaver og bruge konfigurerede betalingsmodeller.
+
+- Tillad LAN-adgang → LAN IPv4 → Port (7862) → Adgangskode (Mindst 12 tegn) → Anvend indstillinger
+- `https://192.168.1.10:7862` · Brugernavn `rt` · Kontrollér det selvsignerede certifikats SHA-256-fingeraftryk før login.
+- Styres af miljøvariabler · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Mindst 12 tegn)
+- **Vælg fil** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Sti → Læs direkte uden upload. Vælg hovedpakken og delene samlet.
+  - LAN → HTTPS
+
 Programsproget følger som standard systemet. Under Præferencer kan du skifte sproget for brugerfladen, hele promptsættet og nyligt genererede analysenoter. Nye projekter bruger som standard programsproget som oversættelsesmål; det kan ændres under Præferencer eller ved projektoprettelse. Eksisterende projekter beholder deres faste mål. Skift af brugerfladesprog omskriver ikke spiloversættelser, tidligere analyser eller igangværende opgaver. Den næste planlagte opgave bruger det programsprog, der er aktivt ved dens udløsning.
 
 Præferencer gemmes automatisk. Hvis lagring mislykkes, kan «Prøv at gemme igen» bruges. Flytning af datamappen kræver stadig separat bekræftelse.

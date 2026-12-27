@@ -475,6 +475,15 @@ Vaihda yksikköhinnat uudelleen, kun vaihdat palveluntarjoajaa tai API-osoitetta
 
 ## 20. Asetukset
 
+**Mieltymykset → Lähiverkkopalvelu** · Oletuksena pois käytöstä. Yhdistä HTTPS-yhteydellä käyttöönoton jälkeen. Ota käyttöön vain luotetussa verkossa. Kirjautuneet voivat muokata projekteja, käynnistää tehtäviä ja käyttää määritettyjä maksullisia malleja.
+
+- Salli lähiverkkoyhteydet → LAN IPv4 → Portti (7862) → Salasana (Vähintään 12 merkkiä) → Käytä asetuksia
+- `https://192.168.1.10:7862` · Käyttäjänimi `rt` · Tarkista itse allekirjoitetun varmenteen SHA-256-sormenjälki ennen kirjautumista.
+- Ympäristömuuttujien hallinnassa · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Vähintään 12 merkkiä)
+- **Valitse tiedosto** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Polku → Suora luku ilman lähetystä. Valitse pääpaketti ja sen osat yhdessä.
+  - LAN → HTTPS
+
 Sovellus seuraa oletuksena järjestelmän kieltä. Asetuksissa voit vaihtaa kieltä, jota käytetään käyttöliittymässä, koko kehotesarjassa ja uusissa analyysiselityksissä. Uusien projektien käännöksen kohde on oletuksena sovelluksen kieli, ja voit valita toisen kohteen asetuksissa tai projektia luotaessa. Olemassa olevat projektit säilyttävät kiinteän kohteensa. Kielen vaihtaminen ei kirjoita uudelleen pelin käännöksiä, aiempia analyyseja eikä käynnissä olevia tehtäviä. Seuraava ajastettu tehtävä käyttää käynnistyessään voimassa olevaa sovelluksen kieltä.
 
 Asetukset tallennetaan automaattisesti. Jos tallennus epäonnistuu, napsauta ”Yritä tallentaa uudelleen”. Datakansion siirto vaatii yhä erillisen vahvistuksen.

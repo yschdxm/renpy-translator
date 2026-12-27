@@ -463,6 +463,15 @@ Stel de tarieven opnieuw in nadat je van aanbieder of API-adres wisselt.
 
 ## 20. Voorkeuren
 
+**Voorkeuren → LAN-service** · Standaard uit. Na inschakelen is de dienst bereikbaar via HTTPS. Schakel dit alleen in op een vertrouwd netwerk. Aangemelde gebruikers kunnen projecten wijzigen, taken starten en betaalde modellen gebruiken.
+
+- LAN-toegang toestaan → LAN IPv4 → Poort (7862) → Wachtwoord (Minstens 12 tekens) → Instellingen toepassen
+- `https://192.168.1.10:7862` · Gebruikersnaam `rt` · Controleer voor aanmelding de SHA-256-vingerafdruk van het zelfondertekende certificaat.
+- Beheerd via omgevingsvariabelen · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Minstens 12 tekens)
+- **Kies een bestand** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Pad → Direct lezen zonder upload. Kies het hoofdpakket en de delen samen.
+  - LAN → HTTPS
+
 De softwaretaal volgt standaard het systeem. In de voorkeuren kun je de taal kiezen voor de interface, de volledige prompts en nieuw gegenereerde analyses. De standaard doeltaal voor nieuwe projecten volgt de softwaretaal; je kunt die ook in de voorkeuren of bij het aanmaken van een project aanpassen. Bestaande projecten behouden hun vaste doeltaal. Van interfacetaal wisselen herschrijft geen spelvertalingen, historische analyses of lopende taken. Bij de volgende geplande taak wordt de dan geldende softwaretaal gebruikt.
 
 Voorkeuren worden automatisch opgeslagen. Als opslaan mislukt, klik je op ‘Opslaan opnieuw proberen’. Het verplaatsen van de gegevensmap vereist nog steeds een aparte bevestiging.

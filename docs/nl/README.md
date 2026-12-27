@@ -156,7 +156,7 @@ Haal het installatiepakket of de draagbare versie voor je systeem op via de [**R
 
 ### 2. In drie stappen aan de slag
 
-1. **Start de app**. De app blijft actief in het systeemvak. Via het contextmenu kies je `Interface openen`, `In browser openen` of `Service afsluiten`. Het standaardadres van de WebUI is `http://localhost:7861`.
+1. **Start de app**. De app blijft actief in het systeemvak. Via het contextmenu kies je `Interface openen`, `In browser openen` of `Service afsluiten`. Het standaardadres van de WebUI is `http://localhost:7861`. **Voorkeuren → LAN-service** · Standaard uit. Na inschakelen is de dienst bereikbaar via HTTPS.
 2. **Configureer het AI-model**. Voeg bij Modelinstellingen een aanbieder of een eigen OpenAI-compatibele interface toe, zoals DeepSeek, Claude, GPT, OpenRouter of OpenCode Go. Controleer het contextvenster en de maximale uitvoerlengte, test de verbinding en sla de configuratie op en activeer deze.
 3. **Importeer het spel en begin te vertalen**. Kies in Projectbeheer een spelmap, sleep er een `.zip`-archief naartoe of gebruik een back-up van het originele spel. Kies de doeltaal. Bij het aanmaken van het project wordt zo nodig de passende Ren'Py SDK gedownload. Je kunt die ook vooraf handmatig downloaden in Padinstellingen.
 

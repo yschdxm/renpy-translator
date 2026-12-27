@@ -156,7 +156,7 @@ Vai alla [**pagina Releases**](https://github.com/yschdxm/renpy-translator/relea
 
 ### 2. Inizia in tre passaggi
 
-1. **Avvia l’applicazione**. Rimane attiva nell’area di notifica. Fai clic destro sull’icona per scegliere `Apri interfaccia`, `Apri nel browser` o `Arresta servizio`. Per impostazione predefinita la WebUI è disponibile a `http://localhost:7861`.
+1. **Avvia l’applicazione**. Rimane attiva nell’area di notifica. Fai clic destro sull’icona per scegliere `Apri interfaccia`, `Apri nel browser` o `Arresta servizio`. Per impostazione predefinita la WebUI è disponibile a `http://localhost:7861`. **Preferenze → Servizio LAN** · Disattivato per impostazione predefinita. Dopo l’attivazione usa HTTPS.
 2. **Configura il modello di IA**. In Configurazione modello aggiungi un fornitore o un’interfaccia personalizzata compatibile con OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go e altri), controlla la finestra di contesto e la lunghezza massima dell’output, fai clic su Verifica connessione, poi salva e attiva.
 3. **Importa il gioco e inizia a tradurre**. In Gestione progetti seleziona la cartella di gioco, trascina un archivio `.zip` o usa un backup dell’originale e seleziona la lingua di destinazione. Alla creazione del progetto, l’SDK Ren'Py corrispondente viene scaricato se necessario. Puoi anche scaricarlo prima da Configurazione percorsi.
 

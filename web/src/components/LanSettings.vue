@@ -1,0 +1,102 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { NAlert, NAutoComplete, NButton, NForm, NFormItem, NInput, NInputNumber, NModal, NSpace, NSwitch, NText, useMessage } from 'naive-ui'
+import { api, toastError, toastOk } from '../api/client'
+import { tr } from '../i18n'
+
+interface LanInfo {
+  enabled: boolean
+  running: boolean
+  managed: boolean
+  host: string
+  hosts: string[]
+  port: number
+  has_password: boolean
+  error: string
+  fingerprint: string
+}
+const visible = ref(false)
+const busy = ref(false)
+const info = ref<LanInfo>()
+const host = ref('')
+const enabled = ref(false)
+const port = ref<number | null>(7862)
+const password = ref('')
+const message = useMessage()
+const locked = computed(() => busy.value || info.value?.managed)
+const invalid = computed(() => enabled.value && (!host.value.trim() || !port.value ||
+  ((!info.value?.has_password || password.value) && password.value.length < 12)))
+
+function fill(value: LanInfo) {
+  info.value = value
+  host.value = value.host
+  port.value = value.port
+  enabled.value = value.enabled
+  password.value = ''
+}
+async function open() {
+  if (busy.value) return
+  busy.value = true
+  try {
+    fill(await api.get<LanInfo>('/api/lan'))
+    visible.value = true
+  } catch (error) { toastError(message, error) }
+  finally { busy.value = false }
+}
+async function save() {
+  if (locked.value || invalid.value) return
+  busy.value = true
+  try {
+    fill(await api.put<LanInfo>('/api/lan', {
+      enabled: enabled.value, host: host.value.trim(), port: port.value ?? info.value?.port,
+      password: enabled.value ? password.value : '',
+    }))
+    toastOk(message, tr('配置已保存'))
+  } catch (error) { toastError(message, error) }
+  finally { busy.value = false }
+}
+</script>
+
+<template>
+  <n-button size="small" :loading="busy && !visible" @click="open">{{ tr('局域网服务') }}</n-button>
+  <n-modal v-model:show="visible" preset="card" :title="tr('局域网服务')" style="width: min(520px, 94vw)"
+           :mask-closable="false" @after-leave="password = ''">
+    <n-space v-if="info" vertical>
+      <n-alert v-if="info.error" type="error">{{ info.error }}</n-alert>
+      <n-alert v-if="info.managed" type="info">{{ tr('由环境变量管理') }} · RT_LAN_*</n-alert>
+      <n-alert type="warning" :show-icon="false">
+        {{ tr('仅在可信网络中开启。登录者可以修改项目、运行任务并使用已配置的付费模型。') }}
+      </n-alert>
+      <n-space align="center">
+        <n-switch v-model:value="enabled" data-test="lan-toggle" :disabled="locked" />
+        <n-text>{{ tr('允许局域网访问') }}</n-text>
+      </n-space>
+      <n-form v-if="enabled" label-placement="top" :disabled="locked">
+        <n-form-item label="LAN IPv4">
+          <n-auto-complete v-model:value="host" :options="info.hosts" placeholder="192.168.1.10" />
+        </n-form-item>
+        <n-form-item :label="tr('端口')">
+          <n-input-number v-model:value="port" :min="1024" :max="65535" :precision="0" />
+        </n-form-item>
+        <n-form-item :label="tr('访问密码')">
+          <n-input v-model:value="password" type="password" autocomplete="new-password" :maxlength="256"
+                   :placeholder="info.has_password ? tr('留空保留原密码') : tr('至少 12 个字符')" />
+        </n-form-item>
+      </n-form>
+      <template v-if="info.running">
+        <n-text type="success" strong>https://{{ info.host }}:{{ info.port }}</n-text>
+        <n-text>{{ tr('用户名') }} · rt</n-text>
+        <n-text depth="3" class="rt-fs12">{{ tr('登录前请核对自签名证书的 SHA-256 指纹。') }}</n-text>
+        <code dir="ltr" style="overflow-wrap:anywhere">{{ info.fingerprint }}</code>
+      </template>
+    </n-space>
+    <template #footer>
+      <n-space justify="end">
+        <n-button :disabled="busy" @click="visible = false">{{ tr('关闭') }}</n-button>
+        <n-button type="primary" :loading="busy" :disabled="!!locked || !!invalid" @click="save">
+          {{ tr('应用设置') }}
+        </n-button>
+      </n-space>
+    </template>
+  </n-modal>
+</template>

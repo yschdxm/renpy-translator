@@ -464,6 +464,15 @@ Sağlayıcıyı veya API adresini değiştirdikten sonra birim fiyatları yenide
 
 ## 20. Tercihler
 
+**Tercihler → LAN hizmeti** · Varsayılan olarak kapalıdır. Açtıktan sonra HTTPS ile bağlanın. Yalnızca güvenilir ağlarda açın. Oturum açanlar projeleri düzenleyebilir, görev başlatabilir ve ayarlanmış ücretli modelleri kullanabilir.
+
+- LAN erişimine izin ver → LAN IPv4 → Bağlantı noktası (7862) → Parola (En az 12 karakter) → Ayarları uygula
+- `https://192.168.1.10:7862` · Kullanıcı adı `rt` · Giriş yapmadan önce kendinden imzalı sertifikanın SHA-256 parmak izini doğrulayın.
+- Ortam değişkenleriyle yönetiliyor · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (En az 12 karakter)
+- **Dosya seçin** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Yol → Yüklemeden doğrudan okur. Ana paket ve parçalarını birlikte seçebilirsiniz.
+  - LAN → HTTPS
+
 Yazılım dili varsayılan olarak sistemi izler. Tercihlerden arayüz, tam istemler ve yeni üretilen analiz açıklamalarının dilini değiştirebilirsiniz. Yeni projelerin varsayılan çeviri hedefi yazılım dilini izler; tercihlerden veya proje oluştururken değiştirilebilir. Mevcut projeler sabit hedefini korur. Arayüzü değiştirmek oyun çevirilerini, geçmiş analizleri veya süren görevleri yeniden yazmaz. Bir sonraki zamanlanmış görev tetiklendiğinde geçerli yazılım dili kullanılır.
 
 Tercihler otomatik kaydedilir. Kaydetme başarısız olursa “Kaydetmeyi yeniden dene”ye tıklayabilirsiniz. Veri klasörünü taşımak yine ayrı onay gerektirir.

@@ -477,6 +477,17 @@ Set prices again after changing the provider or API endpoint.
 
 ## 20. Preferences
 
+**Preferences → LAN service** · Off by default. Connect over HTTPS when enabled. Enable only on a trusted network. Signed-in users can edit projects, run tasks and use configured paid models.
+
+- Allow LAN access → LAN IPv4 → Port (7862) → Access password (At least 12 characters) → Apply settings
+- `https://192.168.1.10:7862` · Username `rt` · Verify the self-signed certificate’s SHA-256 fingerprint before signing in.
+- Managed by environment variables · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (At least 12 characters)
+- **Choose file** · ZIP / APK / XAPK / APKS / OBB / RPA
+
+Replace the example IP with the server PC’s private IPv4 address. Apply changes on that PC and compare the certificate fingerprint before signing in. The loopback port and MCP stay local. Setting any of these environment variables makes the dialog read-only. Remove them and restart the service to use the dialog again. Keep the password and the private key in `.lan` confidential.
+
+Use **Choose file** to select or drop a game and its parts together for creation, updates or repairs. The project import dialog accepts one project ZIP. On the desktop and at a loopback address, the system picker allows the app to read files directly. Desktop drops also work when all paths are available. Browser drops and any selection without complete paths upload the files together. LAN clients always upload over HTTPS. Locally you can also paste one absolute package path under **Path**.
+
 By default, the app follows your system language. In Preferences, you can change the language used for the interface, the full set of prompts, and newly generated analysis notes. New projects default to the app language as their translation target. You can choose another target in Preferences or when creating a project. Existing projects keep their fixed targets. Switching languages leaves game translations, past analyses, and running tasks unchanged. The next scheduled task will use the app language in effect when it starts.
 
 Preferences are saved automatically. If saving fails, click “Retry save”. Migrating the data folder still requires separate confirmation.

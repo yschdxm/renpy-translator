@@ -473,6 +473,15 @@ Dopo aver cambiato fornitore o indirizzo API, imposta nuovamente le tariffe.
 
 ## 20. Preferenze
 
+**Preferenze → Servizio LAN** · Disattivato per impostazione predefinita. Dopo l’attivazione usa HTTPS. Attiva solo su reti affidabili. Chi accede può modificare progetti, eseguire attività e usare i modelli a pagamento configurati.
+
+- Consenti accesso LAN → LAN IPv4 → Porta (7862) → Password di accesso (Almeno 12 caratteri) → Applica impostazioni
+- `https://192.168.1.10:7862` · Utente `rt` · Prima di accedere verifica l’impronta SHA-256 del certificato autofirmato.
+- Gestito da variabili di ambiente · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Almeno 12 caratteri)
+- **Scegli file** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Percorso → Lettura diretta senza caricamento. Puoi selezionare il pacchetto principale e le sue parti insieme.
+  - LAN → HTTPS
+
 Per impostazione predefinita la lingua del software segue quella di sistema. Nelle preferenze puoi cambiare la lingua di interfaccia, set completo di prompt e nuove analisi generate. La lingua di destinazione predefinita dei nuovi progetti segue quella del software, ma può essere cambiata nelle preferenze o alla creazione del progetto. I progetti esistenti mantengono la propria destinazione fissa. Cambiare lingua dell’interfaccia non riscrive le traduzioni dei giochi, le analisi già generate né le attività in corso. La prossima esecuzione di un’attività pianificata adotterà la lingua attuale del software.
 
 Le preferenze vengono salvate automaticamente. Se il salvataggio fallisce, fai clic su «Riprova salvataggio». La migrazione della cartella dati richiede comunque una conferma separata.

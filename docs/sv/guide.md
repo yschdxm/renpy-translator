@@ -475,6 +475,15 @@ Ange priserna på nytt om du byter leverantör eller API-adress.
 
 ## 20. Preferenser
 
+**Preferenser → LAN-tjänst** · Avstängd som standard. Anslut via HTTPS efter aktivering. Aktivera endast i betrodda nätverk. Inloggade kan redigera projekt, starta uppgifter och använda konfigurerade betalmodeller.
+
+- Tillåt LAN-åtkomst → LAN IPv4 → Port (7862) → Lösenord (Minst 12 tecken) → Tillämpa
+- `https://192.168.1.10:7862` · Användarnamn `rt` · Kontrollera det självsignerade certifikatets SHA-256-fingeravtryck före inloggning.
+- Styrs av miljövariabler · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Minst 12 tecken)
+- **Välj fil** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Sökväg → Direktläsning utan uppladdning. Välj huvudpaketet och delarna tillsammans.
+  - LAN → HTTPS
+
 Programspråket följer som standard systemet. I preferenserna kan du byta språk för gränssnittet, hela uppsättningen prompter och nyskapade analysbeskrivningar. Nya projekt får programspråket som standardmålspråk, och du kan välja ett annat i preferenserna eller när du skapar projektet. Befintliga projekt behåller sitt fasta mål. Att byta språk skriver inte om spelöversättningar, tidigare analyser eller pågående uppgifter. Nästa schemalagda uppgift använder det programspråk som gäller när den startar.
 
 Preferenser sparas automatiskt. Om sparandet misslyckas kan du klicka på ”Försök spara igen”. Migrering av datamappen kräver fortfarande separat bekräftelse.

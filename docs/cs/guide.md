@@ -476,6 +476,15 @@ Po změně poskytovatele nebo adresy API nastavte jednotkové ceny znovu.
 
 ## 20. Předvolby
 
+**Předvolby → Služba LAN** · Ve výchozím stavu vypnuto. Po zapnutí se připojte přes HTTPS. Zapněte jen v důvěryhodné síti. Přihlášení uživatelé mohou měnit projekty, spouštět úlohy a používat nastavené placené modely.
+
+- Povolit přístup z LAN → LAN IPv4 → Port (7862) → Heslo (Nejméně 12 znaků) → Použít nastavení
+- `https://192.168.1.10:7862` · Uživatel `rt` · Před přihlášením ověřte otisk SHA-256 certifikátu podepsaného vlastním klíčem.
+- Řízeno proměnnými prostředí · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Nejméně 12 znaků)
+- **Vybrat soubor** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Cesta → Přímé čtení bez nahrávání. Vyberte hlavní balíček i jeho části společně.
+  - LAN → HTTPS
+
 Jazyk aplikace ve výchozím nastavení sleduje systém. V předvolbách lze přepnout jazyk rozhraní, úplných promptů a nově vytvářených analytických popisů. Výchozí cílový jazyk překladu nového projektu sleduje jazyk aplikace, lze jej změnit v předvolbách nebo při vytváření projektu. Stávající projekty si pevně daný cíl ponechají. Přepnutí rozhraní nepřepíše herní překlady, historické analýzy ani běžící úlohy. Při příštím spuštění naplánované úlohy se použije aktuální jazyk aplikace.
 
 Předvolby se ukládají automaticky. Pokud uložení selže, můžete kliknout na „Zkusit znovu uložit“. Přesun datové složky stále vyžaduje samostatné potvrzení.

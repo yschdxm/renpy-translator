@@ -475,6 +475,15 @@ Selepas menukar penyedia atau alamat API, sila tetapkan semula harga seunit.
 
 ## 20. Keutamaan
 
+**Keutamaan → Perkhidmatan LAN** · Dimatikan secara lalai. Gunakan HTTPS selepas pengaktifan. Aktifkan hanya pada rangkaian dipercayai. Pengguna yang log masuk boleh menyunting projek, menjalankan tugas dan menggunakan model berbayar yang dikonfigurasi.
+
+- Benarkan akses LAN → LAN IPv4 → Port (7862) → Kata laluan (Sekurang-kurangnya 12 aksara) → Gunakan tetapan
+- `https://192.168.1.10:7862` · Nama pengguna `rt` · Sahkan cap jari SHA-256 sijil yang ditandatangani sendiri sebelum log masuk.
+- Diurus oleh pemboleh ubah persekitaran · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Sekurang-kurangnya 12 aksara)
+- **Pilih fail** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Laluan → Baca terus tanpa memuat naik. Pilih pakej utama dan bahagian lain bersama-sama.
+  - LAN → HTTPS
+
 Bahasa perisian mengikut sistem secara lalai. Anda boleh menukar bahasa antara muka, arahan penuh dan penerangan analisis yang baru dijana dalam Keutamaan. Sasaran terjemahan lalai projek baharu mengikut perisian dan juga boleh dipilih dalam Keutamaan atau semasa mencipta projek. Projek sedia ada mengekalkan sasaran tetapnya. Menukar bahasa antara muka tidak akan menulis semula terjemahan permainan, analisis sejarah atau tugas yang sedang berjalan. Tugas berjadual seterusnya akan menggunakan bahasa perisian semasa apabila dicetuskan.
 
 Keutamaan disimpan secara automatik. Jika gagal disimpan, klik 「Cuba semula simpan」. Memindahkan folder data masih memerlukan pengesahan berasingan.

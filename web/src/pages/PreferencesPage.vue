@@ -7,9 +7,12 @@ import { readPreferences } from '../i18n/sync'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
+import LanSettings from '../components/LanSettings.vue'
+import { useSessionStore } from '../stores/session'
 import PreferencesForm from '../components/PreferencesForm.vue'
 import type { Setup } from '../composables/preferences'
 
+const session = useSessionStore()
 const setup = ref<Setup>()
 const message = useMessage()
 const form = ref<InstanceType<typeof PreferencesForm>>()
@@ -34,6 +37,7 @@ function saved(enabled: boolean) {
       <page-toolbar>
         <template #title><page-header :title="tr('偏好设置')" help-section="20" /></template>
         <template #actions>
+          <lan-settings v-if="!session.remote" />
           <n-button v-if="form && !form.wizard" size="small"
                     :disabled="form.busy || form.saving || form.saveFailed || form.invalid"
                     @click="form.startWizard()">{{ tr('重新运行向导') }}</n-button>

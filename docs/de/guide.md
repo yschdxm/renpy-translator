@@ -479,6 +479,15 @@ Nach einem Upgrade von `v0.5.16` bleiben gespeicherte Details früherer Anfragen
 
 ## 20. Einstellungen
 
+**Einstellungen → LAN-Dienst** · Standardmäßig aus. Nach Aktivierung erfolgt der Zugriff über HTTPS. Nur in vertrauenswürdigen Netzwerken aktivieren. Angemeldete Personen können Projekte bearbeiten, Aufgaben starten und konfigurierte kostenpflichtige Modelle nutzen.
+
+- LAN-Zugriff erlauben → LAN IPv4 → Port (7862) → Zugriffspasswort (Mindestens 12 Zeichen) → Einstellungen übernehmen
+- `https://192.168.1.10:7862` · Benutzername `rt` · Vor der Anmeldung den SHA-256-Fingerabdruck des selbstsignierten Zertifikats prüfen.
+- Über Umgebungsvariablen verwaltet · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Mindestens 12 Zeichen)
+- **Datei auswählen** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Pfad → Dateien direkt ohne Upload lesen. Hauptpaket und Teile lassen sich gemeinsam auswählen.
+  - LAN → HTTPS
+
 Die Anwendung verwendet standardmäßig die Systemsprache. Die gewählte Sprache bestimmt die Oberfläche, die vollständigen Prompt-Vorlagen und die Sprache neu erzeugter Analysen. Neue Projekte übernehmen standardmäßig das Übersetzungsziel der Anwendung; Sie können es in den Einstellungen oder beim Anlegen ändern. Bestehende Projekte behalten ihre feste Zielsprache. Ein Sprachwechsel übersetzt keine Spielübersetzungen, historischen Analysen oder laufenden Aufgaben. Geplante Aufgaben verwenden beim nächsten Auslösen die aktuell eingestellte Sprache.
 
 Einstellungen werden automatisch gespeichert. Bei einem Fehler können Sie auf „Speichern erneut versuchen“ klicken. Das Verschieben des Datenordners erfordert eine separate Bestätigung.

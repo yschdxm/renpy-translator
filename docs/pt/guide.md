@@ -475,6 +475,15 @@ Após trocar de provedor ou endereço de API, configure os preços unitários no
 
 ## 20. Preferências
 
+**Preferências → Serviço de rede local** · Desativado por padrão. Após ativar, acesse por HTTPS. Ative apenas em redes confiáveis. Quem acessar poderá editar projetos, iniciar tarefas e usar os modelos pagos configurados.
+
+- Permitir acesso pela LAN → LAN IPv4 → Porta (7862) → Senha de acesso (Pelo menos 12 caracteres) → Aplicar ajustes
+- `https://192.168.1.10:7862` · Usuário `rt` · Antes de entrar, confira a impressão digital SHA-256 do certificado autoassinado.
+- Gerenciado por variáveis de ambiente · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Pelo menos 12 caracteres)
+- **Selecionar arquivo** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Caminho → Leitura direta sem envio. Selecione o pacote principal e as partes em conjunto.
+  - LAN → HTTPS
+
 O idioma do aplicativo segue o do sistema por padrão. Nas preferências, você pode trocar o idioma usado na interface, nos prompts completos e nas novas descrições de análise. O idioma de destino padrão para novos projetos acompanha o do aplicativo, mas pode ser alterado nas preferências ou na criação do projeto. Projetos existentes mantêm seu destino fixo. Trocar o idioma da interface não reescreve traduções do jogo, análises históricas nem tarefas em andamento. A próxima tarefa agendada usará o idioma atual do aplicativo.
 
 As preferências são salvas automaticamente. Se falhar, clique em «Tentar salvar novamente». Migrar a pasta de dados continua exigindo confirmação separada.

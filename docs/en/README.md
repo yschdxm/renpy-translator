@@ -156,7 +156,7 @@ Visit the [**Releases page**](https://github.com/yschdxm/renpy-translator/releas
 
 ### 2. Get started in three steps
 
-1. **Launch the app**. It runs in the system tray. Right-click the icon to select `Open interface`, `Open in browser`, or `Quit service`. The default web address is `http://localhost:7861`.
+1. **Launch the app**. It runs in the system tray. Right-click the icon to select `Open interface`, `Open in browser`, or `Quit service`. The default web address is `http://localhost:7861`. **Preferences → LAN service** · Off by default. Connect over HTTPS when enabled.
 2. **Configure an AI model**. In Models, add a provider or a custom OpenAI-compatible endpoint (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, etc.). Check the context window and maximum output length, test the connection, save, and activate.
 3. **Import and translate**. Under Project management, select a game folder, drop a `.zip`, or use an original game backup. Choose the target language. The matching Ren'Py SDK downloads as needed during project creation. You can also download it in advance under Paths.
 

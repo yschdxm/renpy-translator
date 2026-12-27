@@ -1611,6 +1611,7 @@ version = "0.5.18"
 source = { virtual = "." }
 dependencies = [
     { name = "anthropic" },
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "mcp" },
     { name = "openai" },
@@ -1638,6 +1639,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=2,<3" },
+    { name = "cryptography", specifier = ">=46" },
     { name = "fastapi", specifier = ">=0.137.1" },
     { name = "mcp", specifier = ">=2.3,<3" },
     { name = "openai", specifier = ">=2.41.1" },

@@ -156,7 +156,7 @@ A rendszerének megfelelő telepítőt vagy hordozható változatot a [**Release
 
 ### 2. Kezdés három lépésben
 
-1. **Indítsa el az alkalmazást**. Futás közben a rendszertálcán marad. A tálca jobb gombos menüjével bármikor választhat a `Felület megnyitása`, `Megnyitás böngészőben` és `Szolgáltatás leállítása` lehetőség közül. A WebUI alapértelmezett címe `http://localhost:7861`.
+1. **Indítsa el az alkalmazást**. Futás közben a rendszertálcán marad. A tálca jobb gombos menüjével bármikor választhat a `Felület megnyitása`, `Megnyitás böngészőben` és `Szolgáltatás leállítása` lehetőség közül. A WebUI alapértelmezett címe `http://localhost:7861`. **Preferenciák → LAN-szolgáltatás** · Alapból kikapcsolva. Bekapcsolás után HTTPS-en érhető el.
 2. **Állítsa be az AI-modellt**. A „Modellbeállítások” alatt adjon hozzá szolgáltatót vagy egyéni, OpenAI-kompatibilis interfészt (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go stb.). Ellenőrizze a kontextusablakot és a maximális kimeneti hosszt, kattintson a „Kapcsolat tesztelése” lehetőségre, majd mentse és aktiválja.
 3. **Importálja a játékot, és kezdje el a fordítást**. A „Projektkezelés” alatt válassza ki a játék mappáját, húzzon be egy `.zip` csomagot, vagy használja az eredeti játék biztonsági mentését, majd válassza ki a célnyelvet. Projektlétrehozáskor a megfelelő Ren'Py SDK szükség esetén letöltődik. Előre, kézzel is letöltheti az „Elérési utak beállítása” alatt.
 

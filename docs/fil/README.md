@@ -156,7 +156,7 @@ Pumunta sa [**pahina ng Releases**](https://github.com/yschdxm/renpy-translator/
 
 ### 2. Magsimula sa tatlong hakbang
 
-1. **Simulan ang app**. Mananatili ito sa system tray pagkabukas. I-right-click ang tray menu upang piliin ang `Buksan ang interface`, `Buksan sa browser`, o `Ihinto ang serbisyo` anumang oras. Ang default na WebUI address ay `http://localhost:7861`.
+1. **Simulan ang app**. Mananatili ito sa system tray pagkabukas. I-right-click ang tray menu upang piliin ang `Buksan ang interface`, `Buksan sa browser`, o `Ihinto ang serbisyo` anumang oras. Ang default na WebUI address ay `http://localhost:7861`. **Mga Kagustuhan → Serbisyo sa LAN** · Naka-off bilang default. Kumonekta sa HTTPS kapag naka-on.
 2. **I-configure ang modelong AI**. Sa “Configuration ng modelo,” magdagdag ng provider o pasadyang interface na compatible sa OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go at iba pa). Suriin ang context window at maximum na haba ng output, i-click ang “Subukan ang koneksyon,” saka i-save at i-activate.
 3. **I-import ang laro at magsimulang magsalin**. Sa “Pamamahala ng proyekto,” pumili ng folder ng laro, mag-drag ng `.zip` archive o gumamit ng backup ng orihinal na laro, at piliin ang target na wika. Dina-download ang tugmang Ren'Py SDK kung kailangan sa paggawa ng proyekto. Puwede rin itong i-download nang manu-mano nang maaga sa “Configuration ng mga path.”
 

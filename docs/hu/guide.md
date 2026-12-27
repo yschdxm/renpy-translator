@@ -472,6 +472,15 @@ A szolgáltató vagy az API-cím módosítása után állítsa be újra az egys�
 
 ## 20. Preferenciák
 
+**Preferenciák → LAN-szolgáltatás** · Alapból kikapcsolva. Bekapcsolás után HTTPS-en érhető el. Csak megbízható hálózaton engedélyezze. A bejelentkezett felhasználók projekteket módosíthatnak, feladatokat indíthatnak és fizetős modelleket használhatnak.
+
+- LAN-hozzáférés engedélyezése → LAN IPv4 → Port (7862) → Jelszó (Legalább 12 karakter) → Alkalmazás
+- `https://192.168.1.10:7862` · Felhasználónév `rt` · Belépés előtt ellenőrizze az önaláírt tanúsítvány SHA-256 ujjlenyomatát.
+- Környezeti változók vezérlik · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Legalább 12 karakter)
+- **Fájl kiválasztása** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Útvonal → Közvetlen olvasás feltöltés nélkül. A főcsomag és részei együtt kiválaszthatók.
+  - LAN → HTTPS
+
 Az alkalmazás nyelve alapértelmezés szerint követi a rendszert. A preferenciákban módosítható a felület, a teljes promptok és az újonnan generált elemzési leírások nyelve. Az új projektek alapértelmezett célnyelve követi az alkalmazást, de a preferenciákban vagy a projekt létrehozásakor módosítható. A meglévő projektek megtartják rögzített célnyelvüket. A felület nyelvének váltása nem írja át a játékfordításokat, a korábbi elemzéseket és a futó feladatokat. A következő ütemezett feladat indításakor az aktuális alkalmazásnyelv érvényesül.
 
 A preferenciák mentése automatikus. Ha a mentés nem sikerül, kattintson a „Mentés újrapróbálása” gombra. Az adatmappa migrálása továbbra is külön megerősítést igényel.

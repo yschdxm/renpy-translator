@@ -476,6 +476,15 @@ Po zmianie dostawcy lub adresu API ustaw ceny ponownie.
 
 ## 20. Preferencje
 
+**Preferencje → Usługa LAN** · Domyślnie wyłączona. Po włączeniu korzystaj z HTTPS. Włączaj tylko w zaufanej sieci. Zalogowani mogą edytować projekty, uruchamiać zadania i korzystać ze skonfigurowanych płatnych modeli.
+
+- Zezwól na dostęp przez LAN → LAN IPv4 → Port (7862) → Hasło dostępu (Co najmniej 12 znaków) → Zastosuj ustawienia
+- `https://192.168.1.10:7862` · Użytkownik `rt` · Przed logowaniem sprawdź odcisk SHA-256 certyfikatu z podpisem własnym.
+- Sterowanie zmiennymi środowiskowymi · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Co najmniej 12 znaków)
+- **Wybierz plik** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Ścieżka → Bezpośredni odczyt bez przesyłania. Możesz wybrać pakiet główny razem z częściami.
+  - LAN → HTTPS
+
 Język oprogramowania domyślnie odpowiada językowi systemu. W preferencjach można zmienić język interfejsu, pełnych promptów oraz nowo generowanych opisów analiz. Domyślny cel nowego projektu podąża za językiem oprogramowania i można go zmienić w preferencjach albo podczas tworzenia projektu. Istniejące projekty zachowują stały cel. Zmiana języka interfejsu nie przepisuje tłumaczeń gry, historycznych analiz ani zadań w toku. Przy następnym uruchomieniu zadania zaplanowanego obowiązuje bieżący język oprogramowania.
 
 Preferencje są zapisywane automatycznie. Jeśli zapis się nie powiedzie, kliknij „Zapisz ponownie”. Migracja katalogu danych wymaga osobnego potwierdzenia.

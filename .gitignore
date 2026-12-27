@@ -83,3 +83,7 @@ web/_*.txt
 /coverage.json
 /coverage/
 /web/coverage/
+
+
+# Local HTTPS private keys
+.lan/

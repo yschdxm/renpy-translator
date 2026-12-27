@@ -466,6 +466,15 @@ Setelah mengganti penyedia atau alamat API, atur ulang harga satuannya.
 
 ## 20. Preferensi
 
+**Preferensi → Layanan LAN** · Nonaktif secara default. Gunakan HTTPS setelah diaktifkan. Aktifkan hanya di jaringan tepercaya. Pengguna yang masuk dapat mengubah proyek, menjalankan tugas, dan memakai model berbayar yang dikonfigurasi.
+
+- Izinkan akses LAN → LAN IPv4 → Port (7862) → Kata sandi (Minimal 12 karakter) → Terapkan
+- `https://192.168.1.10:7862` · Nama pengguna `rt` · Periksa sidik jari SHA-256 sertifikat yang ditandatangani sendiri sebelum masuk.
+- Dikelola variabel lingkungan · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Minimal 12 karakter)
+- **Pilih file** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Path → Baca langsung tanpa mengunggah. Pilih paket utama beserta bagiannya sekaligus.
+  - LAN → HTTPS
+
 Bahasa aplikasi secara bawaan mengikuti sistem. Di preferensi Anda dapat mengganti bahasa yang dipakai antarmuka, prompt lengkap, dan keterangan analisis yang baru dibuat. Sasaran terjemahan bawaan proyek baru mengikuti aplikasi, dan juga dapat diubah di preferensi atau saat membuat proyek. Proyek yang sudah ada mempertahankan sasarannya. Mengganti antarmuka tidak akan menulis ulang terjemahan gim, analisis riwayat, atau tugas yang sedang berjalan. Saat tugas terjadwal berikutnya dipicu, bahasa aplikasi saat itu yang dipakai.
 
 Preferensi disimpan otomatis. Jika gagal, klik “Coba simpan lagi”. Migrasi direktori data tetap memerlukan konfirmasi terpisah.

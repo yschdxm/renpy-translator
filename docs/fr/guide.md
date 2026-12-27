@@ -476,6 +476,15 @@ Après un changement de fournisseur ou d’adresse d’API, définissez de nouve
 
 ## 20. Préférences
 
+**Préférences → Service réseau local** · Désactivé par défaut. Une fois activé, accédez au service via HTTPS. Activez ce service sur un réseau de confiance uniquement. Les personnes connectées peuvent modifier les projets, lancer des tâches et utiliser les modèles payants configurés.
+
+- Autoriser l’accès réseau local → LAN IPv4 → Port (7862) → Mot de passe (12 caractères minimum) → Appliquer
+- `https://192.168.1.10:7862` · Identifiant `rt` · Vérifiez l’empreinte SHA-256 du certificat autosigné avant de vous connecter.
+- Géré par variables d’environnement · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (12 caractères minimum)
+- **Choisir un fichier** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Chemin → Lecture directe sans envoi. Sélectionnez ensemble le fichier principal et les parties associées.
+  - LAN → HTTPS
+
 La langue du logiciel suit le système par défaut. Les préférences permettent de changer la langue de l’interface, des prompts complets et des nouvelles explications d’analyse. La cible par défaut d’un nouveau projet suit la langue du logiciel. Elle peut être modifiée dans les préférences ou à la création du projet. Un projet existant conserve sa cible fixe. Changer la langue de l’interface ne réécrit ni les traductions du jeu, ni les analyses historiques, ni les tâches en cours. La prochaine tâche planifiée utilise la langue actuelle du logiciel.
 
 Les préférences sont enregistrées automatiquement. Si l’enregistrement échoue, cliquez sur « Réessayer l’enregistrement ». Le déplacement du dossier de données reste soumis à une confirmation distincte.

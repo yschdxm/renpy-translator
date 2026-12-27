@@ -475,6 +475,15 @@ Tras cambiar de proveedor o URL de API, vuelve a configurar las tarifas.
 
 ## 20. Preferencias
 
+**Preferencias → Servicio de red local** · Desactivado por defecto. Al activarlo, accede por HTTPS. Actívalo solo en redes de confianza. Quienes inicien sesión podrán editar proyectos, ejecutar tareas y usar los modelos de pago configurados.
+
+- Permitir acceso por LAN → LAN IPv4 → Puerto (7862) → Contraseña de acceso (Mínimo 12 caracteres) → Aplicar ajustes
+- `https://192.168.1.10:7862` · Usuario `rt` · Comprueba la huella SHA-256 del certificado autofirmado antes de iniciar sesión.
+- Gestionado por variables de entorno · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Mínimo 12 caracteres)
+- **Seleccionar archivo** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Ruta → Lectura directa sin subir archivos. Puedes seleccionar el paquete principal y sus partes juntos.
+  - LAN → HTTPS
+
 El idioma del programa sigue el del sistema por defecto. En Preferencias puedes cambiar el idioma de la interfaz, de los prompts completos y de las nuevas descripciones generadas. El objetivo de traducción predeterminado de nuevos proyectos sigue al programa, pero puedes cambiarlo en Preferencias o al crear el proyecto. Los proyectos existentes mantienen su objetivo fijo. Cambiar la interfaz no reescribe traducciones del juego, análisis históricos ni tareas en curso. Las próximas tareas programadas usarán el idioma actual del programa.
 
 Las preferencias se guardan automáticamente. Si falla el guardado, pulsa «Reintentar guardado». Migrar la carpeta de datos sigue requiriendo confirmación aparte.

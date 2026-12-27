@@ -478,6 +478,15 @@ După schimbarea furnizorului sau a adresei API, configurează din nou prețuril
 
 ## 20. Preferințe
 
+**Preferințe → Serviciu LAN** · Dezactivat implicit. După activare, conectează-te prin HTTPS. Activează numai în rețele de încredere. Utilizatorii conectați pot modifica proiecte, rula sarcini și folosi modelele cu plată configurate.
+
+- Permite accesul prin LAN → LAN IPv4 → Port (7862) → Parolă (Cel puțin 12 caractere) → Aplică setările
+- `https://192.168.1.10:7862` · Utilizator `rt` · Verifică amprenta SHA-256 a certificatului autosemnat înainte de autentificare.
+- Controlat prin variabile de mediu · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Cel puțin 12 caractere)
+- **Alege fișierul** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Cale → Citire directă fără încărcare. Selectează împreună pachetul principal și părțile sale.
+  - LAN → HTTPS
+
 Limba aplicației urmează implicit limba sistemului. În preferințe poți schimba limba folosită pentru interfață, pentru prompturile complete și pentru explicațiile de analiză generate noi. Limba țintă implicită pentru proiectele noi urmează aplicația și poate fi schimbată în preferințe sau la crearea proiectului. Proiectele existente își păstrează limba țintă fixă. Schimbarea limbii interfeței nu rescrie traducerile jocului, analizele existente sau sarcinile în curs. La următoarea executare a unei sarcini programate se folosește limba curentă a aplicației.
 
 Preferințele se salvează automat. Dacă salvarea eșuează, apasă „Reîncearcă salvarea”. Migrarea directorului de date necesită în continuare o confirmare separată.

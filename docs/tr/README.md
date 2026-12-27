@@ -156,7 +156,7 @@ Sisteminize uygun kurulum paketini veya taşınabilir sürümü indirmek için [
 
 ### 2. Üç adımda başlayın
 
-1. **Uygulamayı başlatın**: çalıştıktan sonra sistem tepsisinde kalır. Tepsi simgesine sağ tıklayarak istediğiniz zaman `Arayüzü aç`, `Tarayıcıda aç` veya `Hizmeti durdur` seçeneklerinden birini kullanın. WebUI'nin varsayılan adresi `http://localhost:7861` şeklindedir.
+1. **Uygulamayı başlatın**: çalıştıktan sonra sistem tepsisinde kalır. Tepsi simgesine sağ tıklayarak istediğiniz zaman `Arayüzü aç`, `Tarayıcıda aç` veya `Hizmeti durdur` seçeneklerinden birini kullanın. WebUI'nin varsayılan adresi `http://localhost:7861` şeklindedir. **Tercihler → LAN hizmeti** · Varsayılan olarak kapalıdır. Açtıktan sonra HTTPS ile bağlanın.
 2. **Yapay zekâ modelini yapılandırın**: «Model yapılandırması» bölümünden bir sağlayıcı veya özel OpenAI uyumlu arayüz ekleyin (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go ve diğerleri). Bağlam penceresini ve azami çıktı uzunluğunu kontrol edin, «Bağlantıyı test et» seçeneğine tıklayın, ardından kaydedip etkinleştirin.
 3. **Oyunu içe aktarın ve çeviriye başlayın**: «Proje yönetimi» bölümünde oyun klasörünü seçin, bir `.zip` arşivini sürükleyip bırakın veya özgün oyunun yedeğini kullanın ve hedef dili seçin. Proje oluşturulurken gereken Ren'Py SDK sürümü indirilir. «Yol ayarları» bölümünden önceden elle de indirebilirsiniz.
 

@@ -678,3 +678,33 @@ describe('PreferencesPage 偏好设置页', () => {
     expect(wrapper.findComponent(PreferencesForm).exists()).toBe(false)
   })
 })
+
+
+it('本机偏好页配置 HTTPS，提交后清空密码，环境变量接管时只读', async () => {
+  setActivePinia(createPinia())
+  const initial = { host: '192.168.1.2', hosts: ['192.168.1.2'], port: 7862, running: false,
+    enabled: false, fingerprint: '', managed: false, has_password: false }
+  let managed = false
+  vi.mocked(api.get).mockReset().mockImplementation(async url =>
+    url === '/api/lan' ? { ...initial, managed } : makeSetup())
+  vi.mocked(api.put).mockReset().mockResolvedValue({ ...initial, enabled: true, running: true, has_password: true })
+  const wrapper = mount(PreferencesPage, { global: { stubs: { teleport: true } } })
+  try {
+    await flushPromises()
+    await findButton(wrapper, '局域网服务')!.trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="lan-toggle"]').trigger('click')
+    await wrapper.get('input[type="password"]').setValue('only-test-password')
+    await findButton(wrapper, '应用设置')!.trigger('click')
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledWith('/api/lan', { host: initial.host, port: 7862,
+      enabled: true, password: 'only-test-password' })
+    expect(wrapper.text()).toContain('https://192.168.1.2:7862')
+    expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe('')
+    managed = true
+    await findButton(wrapper, '局域网服务')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('RT_LAN')
+    expect(findButton(wrapper, '应用设置')!.attributes('disabled')).toBeDefined()
+  } finally { wrapper.unmount() }
+})

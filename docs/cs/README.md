@@ -156,7 +156,7 @@ Na [**stránce Releases**](https://github.com/yschdxm/renpy-translator/releases)
 
 ### 2. Začínáme ve třech krocích
 
-1. **Spusťte aplikaci**. Zůstává v oznamovací oblasti. Kliknutím pravým tlačítkem otevřete nabídku `Otevřít rozhraní`, `Otevřít v prohlížeči` nebo `Ukončit službu`. Výchozí adresa WebUI je `http://localhost:7861`.
+1. **Spusťte aplikaci**. Zůstává v oznamovací oblasti. Kliknutím pravým tlačítkem otevřete nabídku `Otevřít rozhraní`, `Otevřít v prohlížeči` nebo `Ukončit službu`. Výchozí adresa WebUI je `http://localhost:7861`. **Předvolby → Služba LAN** · Ve výchozím stavu vypnuto. Po zapnutí se připojte přes HTTPS.
 2. **Nastavte model AI**. V nastavení modelu přidejte poskytovatele nebo vlastní rozhraní kompatibilní s OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go a další). Zkontrolujte kontextové okno a maximální délku výstupu, otestujte připojení a konfiguraci uložte a aktivujte.
 3. **Importujte hru a začněte překládat**. Ve správě projektů vyberte složku hry, přetáhněte archiv `.zip` nebo použijte zálohu původní hry a vyberte cílový jazyk. Při vytváření projektu se podle potřeby stáhne příslušný Ren'Py SDK. Můžete ho stáhnout také předem v části „Nastavení cest“.
 

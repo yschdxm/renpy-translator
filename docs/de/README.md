@@ -156,7 +156,7 @@ Laden Sie auf der [**Releases-Seite**](https://github.com/yschdxm/renpy-translat
 
 ### 2. In drei Schritten loslegen
 
-1. **Anwendung starten**. Sie bleibt im Infobereich aktiv. Über das Kontextmenü können Sie jederzeit „Oberfläche öffnen“, „Im Browser öffnen“ oder „Dienst beenden“ wählen. Die Standardadresse der WebUI ist `http://localhost:7861`.
+1. **Anwendung starten**. Sie bleibt im Infobereich aktiv. Über das Kontextmenü können Sie jederzeit „Oberfläche öffnen“, „Im Browser öffnen“ oder „Dienst beenden“ wählen. Die Standardadresse der WebUI ist `http://localhost:7861`. **Einstellungen → LAN-Dienst** · Standardmäßig aus. Nach Aktivierung erfolgt der Zugriff über HTTPS.
 2. **KI-Modell einrichten**. Fügen Sie in der Modellkonfiguration einen Anbieter oder eine benutzerdefinierte OpenAI-kompatible Schnittstelle hinzu, etwa DeepSeek, Claude, GPT, OpenRouter oder OpenCode Go. Prüfen Sie Kontextfenster und maximale Ausgabelänge, testen Sie die Verbindung und speichern und aktivieren Sie die Konfiguration.
 3. **Spiel importieren und mit der Übersetzung beginnen**. Wählen Sie in der Projektverwaltung einen Spielordner, ziehen Sie ein `.zip`-Archiv hinein oder verwenden Sie eine Sicherung des Originalspiels. Wählen Sie anschließend die Zielsprache. Das passende Ren'Py-SDK wird beim Erstellen des Projekts bei Bedarf heruntergeladen. Unter „Pfade“ können Sie es vorab auch manuell herunterladen.
 

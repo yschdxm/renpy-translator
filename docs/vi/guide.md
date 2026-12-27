@@ -487,6 +487,15 @@ Chi tiết của khoảng 500 yêu cầu gần nhất có thể chứa văn bả
 
 ## 20. Tùy chọn
 
+**Tùy chọn → Dịch vụ LAN** · Mặc định tắt. Sau khi bật, kết nối qua HTTPS. Chỉ bật trên mạng tin cậy. Người đăng nhập có thể sửa dự án, chạy tác vụ và dùng mô hình trả phí đã cấu hình.
+
+- Cho phép truy cập LAN → LAN IPv4 → Cổng (7862) → Mật khẩu (Ít nhất 12 ký tự) → Áp dụng
+- `https://192.168.1.10:7862` · Tên đăng nhập `rt` · Kiểm tra dấu vân tay SHA-256 của chứng chỉ tự ký trước khi đăng nhập.
+- Do biến môi trường quản lý · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Ít nhất 12 ký tự)
+- **Chọn tệp** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Đường dẫn → Đọc trực tiếp không cần tải lên. Chọn gói chính và các phần cùng lúc.
+  - LAN → HTTPS
+
 Ngôn ngữ ứng dụng mặc định theo hệ thống. Thiết lập này áp dụng cho giao diện, bộ lời nhắc và phần phân tích tạo mới. Ngôn ngữ đích mặc định của dự án mới theo ngôn ngữ ứng dụng và có thể chọn lại trong tùy chọn hoặc lúc tạo dự án. Khi đổi ngôn ngữ giao diện, các dự án hiện có giữ ngôn ngữ đích đã chọn. Bản dịch, phân tích cũ và tác vụ đang chạy được giữ. Lần kích hoạt tiếp theo của tác vụ theo lịch dùng ngôn ngữ ứng dụng lúc đó.
 
 Tùy chọn được lưu tự động. Nếu lưu thất bại, bấm **Thử lưu lại**. Di chuyển thư mục dữ liệu cần xác nhận riêng.

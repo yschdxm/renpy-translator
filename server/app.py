@@ -60,11 +60,17 @@ async def lifespan(app: FastAPI):
     await app.state.app_state.startup()
     # mount 会禁用 MCP 子应用内置 lifespan：宿主必须自己跑 session_manager
     mcp = getattr(app.state, 'mcp', None)
-    if mcp is not None:
-        async with mcp.session_manager.run():
+    from .lan import LanService
+    app.state.lan = LanService(app)
+    await app.state.lan.start()
+    try:
+        if mcp is not None:
+            async with mcp.session_manager.run():
+                yield
+        else:
             yield
-    else:
-        yield
+    finally:
+        await app.state.lan.close()
     # 关停广播在 /api/shutdown 端点里做（lifespan 退出时连接已被 uvicorn 断开）
     await app.state.app_state.shutdown()
     prompt_store.set_ui_locale('zh-Hans')
@@ -108,6 +114,8 @@ def create_app(root: Path = None) -> FastAPI:
 
     from .api import router as api_router
     from .api.usage import router as usage_router
+    from .lan import router as lan_router
+    app.include_router(lan_router, prefix='/api')
     app.include_router(api_router, prefix='/api')
     app.include_router(usage_router, prefix='/api/usage', include_in_schema=False)
 

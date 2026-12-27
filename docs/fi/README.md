@@ -156,7 +156,7 @@ Lataa käyttöjärjestelmäsi asennuspaketti tai siirrettävä versio [**Release
 
 ### 2. Aloita kolmella vaiheella
 
-1. **Käynnistä ohjelma**. Ohjelma jää ilmaisinalueelle. Avaa hiiren oikealla painikkeella valikko, josta voit valita `Avaa käyttöliittymä`, `Avaa selaimessa` tai `Sulje palvelu`. WebUI:n oletusosoite on `http://localhost:7861`.
+1. **Käynnistä ohjelma**. Ohjelma jää ilmaisinalueelle. Avaa hiiren oikealla painikkeella valikko, josta voit valita `Avaa käyttöliittymä`, `Avaa selaimessa` tai `Sulje palvelu`. WebUI:n oletusosoite on `http://localhost:7861`. **Mieltymykset → Lähiverkkopalvelu** · Oletuksena pois käytöstä. Yhdistä HTTPS-yhteydellä käyttöönoton jälkeen.
 2. **Määritä tekoälymalli**. Lisää mallin asetuksissa palveluntarjoaja tai mukautettu OpenAI-yhteensopiva rajapinta, kuten DeepSeek, Claude, GPT, OpenRouter tai OpenCode Go. Varmista konteksti-ikkuna ja tulosteen enimmäispituus, testaa yhteys, tallenna asetukset ja ota ne käyttöön.
 3. **Tuo peli ja aloita kääntäminen**. Valitse projektien hallinnassa pelikansio, vedä ohjelmaan `.zip`-arkisto tai käytä alkuperäisen pelin varmuuskopiota. Valitse kohdekieli. Sopiva Ren'Py SDK ladataan projektia luotaessa tarvittaessa. Voit myös ladata sen käsin etukäteen polkuasetuksissa.
 

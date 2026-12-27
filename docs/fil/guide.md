@@ -475,6 +475,15 @@ Kapag nagpalit ng provider o API URL, itakda ulit ang presyo.
 
 ## 20. Mga Kagustuhan
 
+**Mga Kagustuhan → Serbisyo sa LAN** · Naka-off bilang default. Kumonekta sa HTTPS kapag naka-on. I-on lang sa pinagkakatiwalaang network. Maaaring mag-edit ng proyekto, magpatakbo ng gawain at gumamit ng mga bayad na modelo ang naka-sign in.
+
+- Payagan ang access sa LAN → LAN IPv4 → Port (7862) → Password (Hindi bababa sa 12 character) → Ilapat
+- `https://192.168.1.10:7862` · Username `rt` · Ihambing ang SHA-256 fingerprint ng self-signed na certificate bago mag-sign in.
+- Pinapamahalaan ng mga environment variable · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Hindi bababa sa 12 character)
+- **Pumili ng file** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Path → Direktang basahin nang walang upload. Piliin nang sabay ang pangunahing package at mga bahagi nito.
+  - LAN → HTTPS
+
 Sinusundan ng wika ng app ang wika ng system bilang default. Maaari itong palitan sa Mga Kagustuhan (para sa UI, kumpletong prompt, at mga bagong pagsusuri). Sinusundan din nito ang default na target ng bagong proyekto. Pinapanatili ng mga umiiral na proyekto ang kanilang nakapirming target. Hindi binabago ng pagpalit ng wika ang mga salin ng laro, lumang pagsusuri, o tumatakbong gawain. Gagamitin ng susunod na nakaiskedyul na gawain ang kasalukuyang wika ng app.
 
 Awtomatikong sine-save ang mga kagustuhan. Kung nabigo, i-click ang «Subukan ulit i-save». Kailangan pa rin ng hiwalay na kumpirmasyon ang paglipat ng data folder.
