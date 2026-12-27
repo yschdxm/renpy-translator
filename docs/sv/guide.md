@@ -156,7 +156,7 @@ Starta översättning → Översätt alla oöversatta / Översätt aktuellt filt
 
 ### Granskning av inbäddad text
 
-När du har skapat ett projekt eller uppdaterat det till en ny version skannar programmet inbäddad text i bakgrunden med lokala regler, utan att anropa någon modell. Se förloppet på översikten eller öppna **Granskning av inbäddad text** från sidan med gränssnittstexter. För äldre projekt och projekt där källkoden har ändrats manuellt kan du klicka på **Skanna om**.
+När du skapar ett projekt visar uppgiften förloppet för skanning av inbäddad text och koppling av namn. Båda stegen slutförs lokalt utan modellanrop innan uppgiften avslutas. När du uppdaterar projektet till en ny version skannar programmet inbäddad text i bakgrunden med lokala regler, utan att anropa någon modell. Se förloppet på översikten eller öppna **Granskning av inbäddad text** från sidan med gränssnittstexter. För äldre projekt och projekt där källkoden har ändrats manuellt kan du klicka på **Skanna om**.
 
 1. Välj en text till vänster, så visas beslutsunderlag, källkodssammanhang och hur det tillämpas till höger. Du kan filtrera på text, fil och typ.
 2. **Föreslås för extraktion** kan läggas till över flera sidor utifrån filtreringsresultatet. **Behöver bedömas** stöder manuell hantering eller att AI gör en första granskning vid behov. Text som bara används för resurser eller spellogik och är markerad för att hoppas över hamnar under **Föreslås hoppas över**. Under **Risker finns** kan texten användas både för visning och i spellogik, så kontrollera källkoden. Du kan markera poster över flera sidor och hoppa över dem eller lägga dem i väntelistan, och när du lägger till riskposter visas en extra varning.

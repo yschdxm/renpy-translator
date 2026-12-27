@@ -148,7 +148,7 @@ Start translation → Translate all remaining entries / Translate filtered resul
 
 ### Embedded text review
 
-After you create a project or update its version, the app scans embedded text in the background using local rules. No model is called. Check progress on the Overview page or open **Embedded text review** from the Strings page. For older projects or projects with manually edited source code, click **Rescan**.
+The project creation task shows progress as it scans embedded text and matches names. Both steps run locally without a model and finish before the project opens. After a version update, the app scans embedded text in the background using local rules. No model is called. Check progress on the Overview page or open **Embedded text review** from the Strings page. For older projects or projects with manually edited source code, click **Rescan**.
 
 1. Select text on the left to see the reasons for the decision, the surrounding source code, and how to apply it on the right. Filter by text, file, or type.
 2. **Suggested for extraction** You can add filtered results across multiple pages. **Needs assessment** Review entries manually or ask AI for an initial review as needed. Text used only for resources or game logic and marked to skip goes under **Suggested for skipping**. Text under **Risks found** may be used both on screen and in game logic. Check the source code. You can select entries across pages to skip them or add them to the pending list. Adding flagged entries triggers an extra warning.

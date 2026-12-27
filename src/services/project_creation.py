@@ -558,6 +558,39 @@ def _auto_detect_and_save_language_profiles(db, *, logger=None) -> dict | None:
         return None
 
 
+async def _prepare_local_reviews(db, project_dir, logger, progress, cancel_event, run_sync):
+    """在新项目的同一连接上完成两项本地扫描，不调用模型或注册子任务。"""
+    from services.embedded_pipeline import EmbeddedPipeline
+    from services.name_readiness import ensure_name_data
+    from services.name_snapshot import save_scan
+
+    pipe = EmbeddedPipeline(db, None, str(project_dir), None, logger)
+    rows = await pipe.scan_and_merge(
+        on_stage=lambda step, label: progress(.72 + .01 * step, label))
+    progress(.76, f'正在筛选内嵌文本（共 {len(rows)} 条）')
+    await pipe.screen_undecided(
+        rows, skip_ai_prescreen=True, cancel_event=cancel_event,
+        on_progress=lambda phase, n, total: progress(
+            .76 + .05 * n / max(total, 1), f'内嵌文本 · {phase}（{int(n)}/{total}）'),
+        on_saved=lambda n, total: progress(
+            .81 + .03 * n / total, f'正在保存内嵌文本（{n}/{total}）'))
+    del rows
+    progress(.85, '正在准备人名关联…')
+
+    def prepare_names():
+        result = ensure_name_data(
+            db, 'create', game_work_dir=project_dir / 'game', cancel=cancel_event,
+            progress=lambda value, text: progress(.85 + .05 * value, text))
+        if result['state'] not in ('ready', 'partial'):
+            raise RuntimeError('项目内容正在变化，无法完成人名关联扫描')
+        progress(.91, '正在扫描人名关联…')
+        save_scan(db, force=True, cancel=cancel_event,
+                  progress=lambda value, text: progress(.91 + .08 * value, text))
+
+    await run_sync(prepare_names)
+    progress(.99, '人名关联扫描完成')
+
+
 class ProjectCreator:
     """创建项目（异步编排；阻塞操作全部 run_in_executor）"""
 
@@ -669,7 +702,7 @@ class ProjectCreator:
             tl_exists = await _rie(tl_dir.exists)
             tl_result = {}
             if tl_exists:
-                progress(0.70, '正在解析翻译文件...')
+                progress(0.62, '正在解析翻译文件...')
                 tl_result = await _rie(
                     partial(parse_tl_dir, target_language=target.layer)
                     if target.layer != 'chinese' else parse_tl_dir, tl_dir, game_work_dir, self.logger)
@@ -688,8 +721,8 @@ class ProjectCreator:
 
                 await _rie(_save_tl)
 
-            # 步骤6: 解析角色 + 统计台词数（无模板时也保留角色清单；审查扫描由用户按需触发）
-            progress(0.80, '正在解析角色信息...')
+            # 步骤6: 解析角色 + 统计台词数（无模板时也保留角色清单）
+            progress(0.65, '正在解析角色信息...')
             import inspect as _inspect
             _rc_fn = (
                 partial(refresh_characters, skip_template_refresh=True)
@@ -700,19 +733,22 @@ class ProjectCreator:
 
             # 步骤6.5: 回扫源码定位 UI 字符串出处
             if tl_exists:
-                progress(0.86, '正在定位字符串上下文...')
+                progress(0.68, '正在定位字符串上下文...')
                 await locate_ui_hints(
                     _rie, game_work_dir, db, self.logger, '建项')
 
-            progress(0.95, '正在清理冲突文件...')
+            progress(0.70, '正在清理冲突文件...')
 
             # 步骤7: 清理冲突文件
             await _rie(cleanup_conflicts, game_work_dir, self.logger)
 
+            # 先应用项目偏好和人名设置，再构建首次打开时可直接读取的审查列表。
+            if initialize:
+                await _rie(initialize, db)
+            await _prepare_local_reviews(db, project_dir, self.logger, progress, cancel_event, _rie)
+
             # 更新时间戳和统计
             def _finalize():
-                if initialize:
-                    initialize(db)
                 db.set_meta("updated_at", datetime.now().isoformat())
                 current_version = app_version()
                 if parse_version(current_version) is not None:

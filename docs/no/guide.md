@@ -156,7 +156,7 @@ Start oversettelse → Oversett alle uoversatte / Oversett gjeldende filterresul
 
 ### Gjennomgang av innebygd tekst
 
-Etter prosjektopprettelse eller versjonsoppdatering skanner programmet innebygd tekst automatisk i bakgrunnen med lokale regler og uten modellkall. Se fremdriften i oversikten, eller åpne **Gjennomgang av innebygd tekst** fra strengsiden. I eldre prosjekter og prosjekter der kildekoden er endret manuelt, kan du klikke **Skann på nytt**.
+Når du oppretter et prosjekt, viser oppgaven fremdriften for skanning av innebygd tekst og kobling av navn. Begge trinnene fullføres lokalt uten modellkall før oppgaven avsluttes. Etter en versjonsoppdatering skanner programmet innebygd tekst automatisk i bakgrunnen med lokale regler og uten modellkall. Se fremdriften i oversikten, eller åpne **Gjennomgang av innebygd tekst** fra strengsiden. I eldre prosjekter og prosjekter der kildekoden er endret manuelt, kan du klikke **Skann på nytt**.
 
 1. Velg tekst til venstre. Til høyre vises vurderingsgrunnlag, kildekodekontekst og bruksmåte automatisk. Du kan filtrere på tekst, fil og type.
 2. **Foreslått for uttrekk** lar deg legge til filterresultater på tvers av sider. **Krever vurdering** støtter manuell behandling eller første AI-vurdering ved behov. Tekst som bare brukes til ressurser eller logikk og er vurdert til å hoppes over, havner under **Foreslått å hoppe over**. **Fant risiko** kan inneholde tekst som brukes både til visning og logikk, så kontroller kildekoden. Merk oppføringer for å hoppe over dem eller legge dem til i ventende endringer på tvers av sider. Risikable oppføringer gir en ekstra advarsel.

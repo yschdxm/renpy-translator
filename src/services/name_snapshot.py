@@ -55,7 +55,7 @@ def decode_index(snapshot):
 
 
 def save_scan(db, *, force=False, cancel=None, progress=None):
-    """只在用户发起审查/刷新时运行。计算期间若有编辑，不发布过期快照。"""
+    """建项或用户发起审查/刷新时运行。计算期间若有编辑，不发布过期快照。"""
     from services.name_review import group, build_discovery_summary, compute_mutually_exclusive_buckets
     from services.name_policy import build_role_report
 

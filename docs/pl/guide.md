@@ -158,7 +158,7 @@ Rozpocznij tłumaczenie → Tłumacz wszystkie nieprzetłumaczone / Tłumacz bie
 
 ### Przegląd tekstu osadzonego
 
-Po utworzeniu projektu lub zaktualizowaniu wersji program w tle skanuje tekst osadzony przy użyciu lokalnych reguł, bez wywoływania modelu. Postęp można sprawdzić w przeglądzie projektu albo otworzyć **Przegląd tekstu osadzonego** ze strony tekstów. W przypadku starych projektów lub ręcznie zmodyfikowanych źródeł kliknij **Skanuj ponownie**.
+Zadanie tworzenia projektu pokazuje postęp skanowania tekstu osadzonego i kojarzenia imion. Kończy się po wykonaniu obu kroków lokalnie, bez wywoływania modelu. Po aktualizacji wersji program w tle skanuje tekst osadzony przy użyciu lokalnych reguł, bez wywoływania modelu. Postęp można sprawdzić w przeglądzie projektu albo otworzyć **Przegląd tekstu osadzonego** ze strony tekstów. W przypadku starych projektów lub ręcznie zmodyfikowanych źródeł kliknij **Skanuj ponownie**.
 
 1. Wybierz tekst po lewej, aby po prawej zobaczyć uzasadnienie decyzji, kontekst kodu i sposób zastosowania. Filtrowanie odbywa się według treści, pliku lub typu.
 2. **Sugestia wyodrębnienia** obejmuje wyniki filtrowania na wielu stronach. **Wymaga oceny** pozwala ocenić pozycje ręcznie lub poprosić AI o wstępną ocenę. Tekst używany wyłącznie dla zasobów lub logiki gry i oznaczony do pominięcia trafia do **Sugestii pominięcia**. W **Wykryto ryzyko** mogą znajdować się teksty używane jednocześnie na ekranie i w logice; sprawdź kod źródłowy. Zaznaczone pozycje można pominąć lub dodać do listy oczekujących na wielu stronach; dodanie pozycji ryzykownej powoduje dodatkowe ostrzeżenie.

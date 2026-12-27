@@ -148,7 +148,7 @@ Mulai terjemahan → Terjemahkan semua yang belum diterjemahkan / Terjemahkan fi
 
 ### Tinjauan teks tersemat
 
-Setelah membuat proyek baru dan memperbarui versi, latar belakang otomatis memindai teks tersemat dengan aturan lokal, tanpa memanggil model. Lihat kemajuannya di ringkasan, atau buka **Tinjauan teks tersemat** dari halaman string. Proyek lama dan proyek yang kode sumbernya diubah manual dapat mengeklik **Pindai ulang**.
+Tugas pembuatan proyek menampilkan kemajuan pemindaian teks tersemat dan pencocokan nama. Kedua langkah selesai secara lokal tanpa memanggil model sebelum tugas berakhir. Setelah pembaruan versi, aplikasi secara otomatis memindai teks tersemat di latar belakang dengan aturan lokal, tanpa memanggil model. Lihat kemajuannya di ringkasan, atau buka **Tinjauan teks tersemat** dari halaman string. Proyek lama dan proyek yang kode sumbernya diubah manual dapat mengeklik **Pindai ulang**.
 
 1. Pilih teks dari kiri, dan kanan otomatis menampilkan dasar penilaian, konteks kode sumber, serta cara penerapan. Anda dapat menyaring menurut teks, file, dan jenis.
 2. **Saran diekstrak** dapat ditambahkan lintas halaman sesuai hasil filter. **Perlu dinilai** mendukung pemrosesan manual atau pemanggilan tinjauan awal AI sesuai kebutuhan. Teks yang hanya dipakai sebagai sumber daya atau logika dan dinilai dilewati dimasukkan ke **Saran dilewati**. Di **Ada risiko**, sebuah teks mungkin memuat kegunaan tampilan sekaligus logika, jadi periksa kode sumbernya. Setelah dicentang, entri dapat dilewati atau ditambahkan ke daftar tunggu lintas halaman, dan akan ada peringatan tambahan saat menambahkan item berisiko.

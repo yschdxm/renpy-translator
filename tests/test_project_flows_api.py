@@ -89,7 +89,7 @@ def api_env(tmp_path, monkeypatch):
     app = create_app(root=root)
     with TestClient(app) as client:
         state = app.state.app_state
-        # 避免建项后触发真实本地内嵌扫描子任务影响用例确定性
+        # 更新后的后台任务与建项内置的真实本地扫描分开测试
         monkeypatch.setattr('server.api.embedded.schedule_local_scan', lambda *a, **k: None)
         yield client, state, tmp_path
 
@@ -417,3 +417,74 @@ def test_api_create_with_backup_and_reveal_cross_platform(api_env, monkeypatch):
     assert calls[0][0] == 'open' and '-R' in calls[0]
     assert calls[1][0] == 'open'
     assert calls[2][0] == 'xdg-open'
+
+
+def test_create_waits_for_local_reviews(api_env, monkeypatch):
+    import threading
+    from services import name_snapshot
+
+    client, state, tmp_path = api_env
+    _install_fake_sdk(monkeypatch, tmp_path / 'sdk',
+                      'translate chinese s_1:\n    # "Hi Alice"\n    ""\n')
+    _setup_sdk_getter(state, tmp_path / 'sdk', monkeypatch)
+    game = _make_game_dir(tmp_path / 'source', script=(
+        'define alice = Character("Alice")\nscreen demo():\n    text "Hello there"\n'
+        'label s:\n    "Hi Alice"\n'))
+    entered, release = threading.Event(), threading.Event()
+    original = name_snapshot.save_scan
+
+    def wait_for_names(db, **kwargs):
+        assert db.get_embedded_candidate(1)
+        entered.set()
+        assert release.wait(8)
+        return original(db, **kwargs)
+
+    monkeypatch.setattr(name_snapshot, 'save_scan', wait_for_names)
+    scheduler = Mock()
+    monkeypatch.setattr('server.api.embedded.schedule_local_scan', scheduler)
+    job_id = client.post('/api/projects/create', json={
+        'name': 'local', 'game_dir': str(game), 'backup': False}).json()['job_id']
+    try:
+        assert entered.wait(6)
+        current = state.app_db.get_job(job_id)
+        assert current['status'] == 'running' and current['progress'] < 1
+        assert '人名' in current['stage']
+    finally:
+        release.set()
+    job = _wait_job(client, state, job_id)
+    assert job['status'] == 'succeeded', job
+    events = [e['data'] for e in state.app_db.get_events(job_id) if e['kind'] == 'progress']
+    assert any('内嵌' in e['text'] for e in events)
+    assert any('匹配人名' in e['text'] for e in events)
+    assert events[-1]['value'] == 1 and all(e['value'] < 1 for e in events[:-1])
+    scheduler.assert_not_called()
+    assert client.post('/api/session/open', json={'name': 'local'}).status_code == 200
+    summary = name_snapshot.read_summary(state.db)
+    assert summary['scanned'] and not summary['stale']
+    assert state.db.get_name_data_state()['generation'] > 0
+    page = client.post('/api/current/names/review/page', json={})
+    assert page.status_code == 200
+    assert not page.json()['readiness']['preparing']
+    assert [j['kind'] for j in state.app_db.list_jobs()] == ['project.create']
+
+
+@pytest.mark.parametrize('cancel', [True, False])
+def test_create_aborts_during_review(api_env, monkeypatch, cancel):
+    client, state, tmp_path = api_env
+    _install_fake_sdk(monkeypatch, tmp_path / 'sdk', 'translate chinese s_1:\n    "Hi"\n')
+    _setup_sdk_getter(state, tmp_path / 'sdk', monkeypatch)
+
+    def abort(db, **kwargs):
+        if cancel:
+            kwargs['cancel'].set()
+            raise InterruptedError()
+        raise RuntimeError('review failed')
+
+    monkeypatch.setattr('services.name_snapshot.save_scan', abort)
+    files = {'file': ('demo.zip', _make_zip_bytes({'game/script.rpy': 'label s:\n    "Hi"\n'}))}
+    job_id = client.post('/api/projects/create-zip', data={
+        'name': 'abort', 'backup': 'false'}, files=files).json()['job_id']
+    job = _wait_job(client, state, job_id)
+    assert job['status'] == ('cancelled' if cancel else 'failed'), job
+    assert not state.project_manager.project_dir('abort').exists()
+    assert not list((state.temp_dir / 'uploads').iterdir())

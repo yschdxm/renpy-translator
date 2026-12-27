@@ -159,7 +159,7 @@ După o eroare sau întrerupere, verifică mai întâi sarcina inițială în Ce
 
 ### Verificarea textelor încorporate
 
-După crearea unui proiect sau actualizarea versiunii, aplicația scanează automat în fundal textul încorporat cu reguli locale, fără a apela modelul. Vezi progresul în pagina de prezentare sau deschide **Verificarea textului încorporat** din pagina de șiruri. Pentru proiectele vechi sau cele cu codul sursă modificat manual, poți apăsa **Scanează din nou**.
+La crearea proiectului, sarcina arată progresul scanării textului încorporat și al asocierii numelor. Sarcina se încheie după finalizarea ambelor etape pe dispozitiv, fără apeluri la model. După actualizarea versiunii, aplicația scanează automat în fundal textul încorporat cu reguli locale, fără a apela modelul. Vezi progresul în pagina de prezentare sau deschide **Verificarea textului încorporat** din pagina de șiruri. Pentru proiectele vechi sau cele cu codul sursă modificat manual, poți apăsa **Scanează din nou**.
 
 1. Selectează un text în stânga. În dreapta apar automat dovezile pentru decizie, contextul din codul sursă și modul de aplicare. Poți filtra după text, fișier și tip.
 2. În **Se recomandă extragerea**, poți adăuga rezultatele filtrului în toate paginile. **Necesită decizie** permite procesarea manuală sau verificarea inițială cu AI, după nevoie. Textele folosite numai pentru resurse sau logică și marcate ca omise sunt incluse în **Se recomandă omiterea**. În **Există riscuri**, același text poate avea atât utilizări de afișare, cât și utilizări logice. Verifică codul sursă. După bifare, poți omite intrări în toate paginile sau le poți adăuga în lista de aplicat. La adăugarea intrărilor cu risc apare o avertizare suplimentară.

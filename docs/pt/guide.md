@@ -156,7 +156,7 @@ Iniciar tradução → Traduzir todas as não traduzidas / Traduzir filtro atual
 
 ### Revisão de textos incorporados
 
-Após criar um projeto ou atualizar a versão, o aplicativo faz em segundo plano uma varredura local por regras em busca de textos incorporados, sem chamar o modelo. Veja o progresso na visão geral ou abra **Revisão de textos incorporados** pela página de strings. Em projetos antigos ou editados manualmente, clique em **Nova varredura**.
+Durante a criação do projeto, a tarefa mostra o progresso da busca por textos incorporados e da associação de nomes. A tarefa termina quando as duas etapas são concluídas localmente, sem chamar um modelo. Após atualizar a versão, o aplicativo faz em segundo plano uma varredura local por regras em busca de textos incorporados, sem chamar o modelo. Veja o progresso na visão geral ou abra **Revisão de textos incorporados** pela página de strings. Em projetos antigos ou editados manualmente, clique em **Nova varredura**.
 
 1. Selecione um texto à esquerda; à direita aparecem automaticamente o motivo da classificação, o contexto no código-fonte e o modo de aplicação. Você pode filtrar por texto, arquivo e tipo.
 2. **Sugerido extrair** permite adicionar itens em várias páginas pelos resultados filtrados. **Precisa de decisão** aceita tratamento manual ou triagem opcional com IA. Textos usados apenas para recursos ou lógica e marcados para ignorar vão para **Sugerido ignorar**. **Com risco** pode misturar uso visual e lógico; confira o código-fonte. Ao marcar itens, você pode ignorá-los ou adicioná-los a «Pendentes» em várias páginas; itens de risco exibem aviso extra.

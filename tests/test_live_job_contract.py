@@ -450,3 +450,30 @@ async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode
                 resume_stream.set()
                 release.set()
                 await asyncio.to_thread(model.shutdown)
+
+
+async def test_open_during_dedicated_local_scan_keeps_other_job_guards(tmp_path):
+    async with running(tmp_path) as (client, state):
+        gate = asyncio.Event()
+
+        async def scan(job):
+            db = await state.run_sync(state.project_manager.open_project, 'sample')
+            try:
+                await gate.wait()
+                return {'count': (await state.run_sync(db.get_dialogue_count))['total']}
+            finally:
+                await state.run_sync(db.close)
+
+        task = state.jobs.create('embedded.auto', 'scan', {'name': 'sample'}, scan)
+        try:
+            opened = await client.post('session/open', json={'name': 'sample'})
+            assert opened.status_code == 200
+            assert opened.json()['current_project'] == 'sample'
+            assert (await client.post('projects/sample/update', json={'game_dir': str(tmp_path)})).status_code == 409
+            guard = state.jobs.create('translate.dialogue', 'translate', {}, lambda job: gate.wait())
+            conflict(await client.post('session/open', json={'name': 'other'}), 'JOBS_ACTIVE')
+        finally:
+            gate.set()
+        await wait_job(client, guard.id, 'succeeded')
+        await wait_job(client, task.id, 'succeeded')
+        assert (await client.get('session')).json()['current_project'] == 'sample'

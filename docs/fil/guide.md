@@ -156,7 +156,7 @@ Simulan ang pagsasalin → Isalin lahat ng hindi pa naisalin / Isalin ang kasalu
 
 ### Pagsusuri ng Naka-embed na Teksto
 
-Pagkatapos gumawa o mag-update ng proyekto, awtomatikong ini-scan sa background ang naka-embed na teksto gamit ang mga lokal na patakaran (walang tawag sa modelo). Tingnan ang progreso sa Pangkalahatang-ideya o buksan ang **Pagsusuri ng Naka-embed na Teksto** mula sa pahina ng Mga String. Para sa mga lumang proyekto o binagong source code, i-click ang **I-scan ulit**.
+Habang ginagawa ang proyekto, makikita ang progreso ng pag-scan ng naka-embed na teksto at pagtutugma ng mga pangalan. Parehong matatapos sa device nang walang tawag sa modelo bago matapos ang gawain. Pagkatapos mag-update ng proyekto, awtomatikong ini-scan sa background ang naka-embed na teksto gamit ang mga lokal na patakaran (walang tawag sa modelo). Tingnan ang progreso sa Pangkalahatang-ideya o buksan ang **Pagsusuri ng Naka-embed na Teksto** mula sa pahina ng Mga String. Para sa mga lumang proyekto o binagong source code, i-click ang **I-scan ulit**.
 
 1. Pumili ng teksto sa kaliwa; lalabas sa kanan ang dahilan ng pagtukoy, konteksto sa source code, at paraan ng paglapat. Maaaring mag-filter ayon sa teksto, file, at uri.
 2. Maaaring idagdag sa iba't ibang pahina ang **Inirerekomendang i-extract**. Sinusuportahan ng **Nangangailangan ng pasya** ang manu-manong pagproseso o pagsusuri ng AI. Nasa **Inirerekomendang laktawan** ang mga tekstong ginagamit lang sa resource o lohika. Ang **May panganib** ay maaaring gamitin kapwa sa display at lohika; suriin muna ang source code at may dagdag na babala kung idaragdag.

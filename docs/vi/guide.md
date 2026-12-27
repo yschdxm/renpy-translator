@@ -154,7 +154,7 @@ Trong **Bắt đầu dịch**, chọn dịch tất cả mục chưa dịch, dị
 
 ### Văn bản nhúng
 
-Khi tạo hoặc cập nhật dự án, quy tắc cục bộ tự quét văn bản nhúng mà không gọi mô hình. Theo dõi trong **Tổng quan dự án** hoặc mở phần rà soát từ trang chuỗi. Với dự án cũ hoặc đã sửa mã nguồn thủ công, có thể quét lại.
+Tác vụ tạo dự án hiển thị tiến độ quét văn bản nhúng và liên kết tên. Tác vụ kết thúc khi cả hai bước đã hoàn tất trên máy mà không gọi mô hình. Sau khi cập nhật dự án, ứng dụng chạy ngầm để quét văn bản nhúng mà không gọi mô hình. Theo dõi trong **Tổng quan dự án** hoặc mở phần rà soát từ trang chuỗi. Với dự án cũ hoặc đã sửa mã nguồn thủ công, có thể quét lại.
 
 1. Chọn văn bản bên trái để xem căn cứ, ngữ cảnh mã nguồn và cách áp dụng bên phải. Có thể lọc theo nội dung, tệp và loại.
 2. Có thể thêm các mục đề xuất trích xuất qua nhiều trang. Với mục cần xem xét, xử lý thủ công hoặc dùng AI để rà soát sơ bộ. Mục chỉ dùng làm tài nguyên hoặc logic thuộc nhóm đề xuất bỏ qua. Mục có rủi ro có thể vừa dùng để hiển thị vừa phục vụ logic, vì vậy hãy kiểm tra mã nguồn. Có thể chọn nhiều mục để bỏ qua hoặc đưa vào danh sách chờ. Ứng dụng sẽ cảnh báo khi thêm mục có rủi ro.

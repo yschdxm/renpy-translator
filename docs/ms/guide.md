@@ -156,7 +156,7 @@ Mula menterjemah → Terjemah semua yang belum diterjemahkan / Terjemah penapis 
 
 ### Semakan teks terbenam
 
-Selepas mencipta projek baharu dan mengemas kini versi, latar belakang akan mengimbas teks terbenam menggunakan peraturan setempat secara automatik tanpa memanggil model. Lihat kemajuan dalam Gambaran Keseluruhan atau buka **Semakan Teks Terbenam** dari halaman Rentetan. Untuk projek lama dan projek yang kod sumbernya diubah secara manual, klik **Imbas semula**.
+Tugas mencipta projek menunjukkan kemajuan imbasan teks terbenam dan pemadanan nama. Kedua-dua langkah selesai secara setempat tanpa memanggil model sebelum tugas tamat. Selepas kemas kini versi, aplikasi akan mengimbas teks terbenam di latar belakang menggunakan peraturan setempat secara automatik tanpa memanggil model. Lihat kemajuan dalam Gambaran Keseluruhan atau buka **Semakan Teks Terbenam** dari halaman Rentetan. Untuk projek lama dan projek yang kod sumbernya diubah secara manual, klik **Imbas semula**.
 
 1. Pilih teks di sebelah kiri. Bahagian kanan memaparkan asas penilaian, konteks kod sumber dan cara penggunaannya secara automatik. Tapis mengikut teks, fail atau jenis.
 2. **Cadangan: ekstrak** boleh ditambah merentas halaman mengikut hasil penapisan. **Perlu penilaian** menyokong pemprosesan manual atau semakan awal AI apabila diperlukan. Teks yang hanya digunakan untuk sumber atau logik serta dinilai perlu dilangkau dikumpulkan dalam **Cadangan: langkau**. **Risiko** mungkin mengandungi kegunaan paparan dan logik, jadi semak kod sumber. Entri ditanda boleh dilangkau atau ditambah ke senarai menunggu penggunaan merentas halaman. Peringatan tambahan dipaparkan apabila item berisiko ditambah.

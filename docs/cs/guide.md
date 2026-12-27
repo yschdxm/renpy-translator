@@ -157,7 +157,7 @@ Spustit překlad → Přeložit vše nepřeložené / Přeložit aktuální výs
 
 ### Kontrola vloženého textu
 
-Po vytvoření projektu a aktualizaci verze program automaticky na pozadí skenuje vložený text místními pravidly bez volání modelu. Průběh zobrazíte v přehledu nebo otevřete **Kontrolu vloženého textu** ze stránky textů rozhraní. U starších projektů a projektů s ručně upraveným zdrojovým kódem můžete kliknout na **Prohledat znovu**.
+Při vytváření projektu vidíte průběh kontroly vloženého textu i přiřazování jmen. Úloha počká na oba místní kroky bez volání modelu. Po aktualizaci verze program automaticky na pozadí skenuje vložený text místními pravidly bez volání modelu. Průběh zobrazíte v přehledu nebo otevřete **Kontrolu vloženého textu** ze stránky textů rozhraní. U starších projektů a projektů s ručně upraveným zdrojovým kódem můžete kliknout na **Prohledat znovu**.
 
 1. Vyberte text vlevo. Vpravo se automaticky zobrazí podklad rozhodnutí, kontext zdrojového kódu a způsob použití. Filtrovat lze podle textu, souboru a typu.
 2. **Doporučeno extrahovat** lze přidávat napříč stránkami podle aktuálního filtru. **Vyžaduje posouzení** lze zpracovat ručně nebo podle potřeby spustit předběžnou kontrolu AI. Texty používané pouze jako prostředky nebo v logice a označené k přeskočení patří do **Doporučeno přeskočit**. Položky v části **Obsahuje rizika** mohou sloužit jak k zobrazení, tak v logice; zkontrolujte zdrojový kód. Po zaškrtnutí je lze napříč stránkami přeskočit nebo přidat mezi čekající položky; při přidání rizikové položky se zobrazí další upozornění.

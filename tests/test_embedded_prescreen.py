@@ -314,3 +314,92 @@ def test_embedded_page_risk_and_stale(tmp_path):
     db.merge_embedded_candidates(items[:1],True)
     assert db.embedded_review('risk')['counts']=={'risk':1}
     db.close()
+
+
+def test_cancel_local_review_stops_rule_search(tmp_path, monkeypatch):
+    import threading
+    from ai_screener import ScreeningCancelled
+
+    pipe, db, _ = _mk_pipe(tmp_path, None)
+    event = threading.Event()
+    continued = []
+
+    from usage_rules import UsageAnalyzer
+    original = UsageAnalyzer.classify_all
+
+    def classify(self, candidates, on_step):
+        def cancel_on_progress(done, total):
+            event.set()
+            on_step(done, total)
+            continued.append(True)
+
+        original(self, candidates, on_step=cancel_on_progress)
+
+    monkeypatch.setattr('usage_rules.UsageAnalyzer.classify_all', classify)
+    try:
+        rows = asyncio.run(pipe.scan_and_merge())
+        with pytest.raises(ScreeningCancelled):
+            asyncio.run(pipe.screen_undecided(rows, cancel_event=event, skip_ai_prescreen=True))
+        assert not continued
+        assert db.get_embedded_candidate(rows[0]['id'])['ai_keep'] == -1
+    finally:
+        db.close()
+
+
+async def test_cancel_create_waits_for_local_worker(tmp_path, monkeypatch):
+    import threading
+    from ai_screener import ScreeningCancelled
+
+    pipe, db, _ = _mk_pipe(tmp_path, None)
+    cancel, release = threading.Event(), threading.Event()
+    started = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    def wait_for_release(self, targets, progress, cancel_event, skip):
+        assert skip
+        cancel_event.set()
+        loop.call_soon_threadsafe(started.set)
+        assert release.wait(5)
+        progress['finished'] = True
+
+    monkeypatch.setattr('ai_screener.AIScreener.screen_all', wait_for_release)
+    try:
+        rows = await pipe.scan_and_merge()
+        task = asyncio.create_task(pipe.screen_undecided(
+            rows, cancel_event=cancel, skip_ai_prescreen=True))
+        try:
+            await asyncio.wait_for(started.wait(), 3)
+            # 等待一次 0.5 秒的进度轮询。工作线程尚未退出，不能提前结束建项。
+            done, _ = await asyncio.wait({task}, timeout=.65)
+            assert not done
+        finally:
+            release.set()
+        with pytest.raises(ScreeningCancelled):
+            await task
+        assert db.get_embedded_candidate(rows[0]['id'])['ai_keep'] == -1
+    finally:
+        db.close()
+
+
+async def test_cancel_after_first_saved_verdict(tmp_path):
+    import threading
+    from ai_screener import ScreeningCancelled
+
+    pipe, db, _ = _mk_pipe(tmp_path, None)
+    cancel = threading.Event()
+    saved = []
+
+    def stop(done, total):
+        saved.append((done, total))
+        cancel.set()
+
+    try:
+        rows = await pipe.scan_and_merge()
+        assert len(rows) >= 2
+        with pytest.raises(ScreeningCancelled):
+            await pipe.screen_undecided(rows, cancel_event=cancel, skip_ai_prescreen=True,
+                                        on_saved=stop)
+        assert saved == [(1, len(rows))]
+        assert db.get_embedded_candidate(rows[1]['id'])['ai_keep'] == -1
+    finally:
+        db.close()

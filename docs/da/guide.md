@@ -156,7 +156,7 @@ Start oversættelse → Oversæt alle uoversatte / Oversæt filtrerede resultate
 
 ### Gennemgang af indlejret tekst
 
-Når et projekt oprettes, eller dets version opdateres, scanner programmet automatisk indlejret tekst i baggrunden med lokale regler uden at kalde en model. Følg status under Projektoversigt, eller åbn **Gennemgang af indlejret tekst** fra siden Strenge. For ældre projekter og projekter med manuelt ændret kildekode kan du klikke på **Scan igen**.
+Når du opretter et projekt, viser opgaven status for scanning af indlejret tekst og tilknytning af navne. Begge trin udføres lokalt uden modelkald, før opgaven afsluttes. Når projektets version opdateres, scanner programmet automatisk indlejret tekst i baggrunden med lokale regler uden at kalde en model. Følg status under Projektoversigt, eller åbn **Gennemgang af indlejret tekst** fra siden Strenge. For ældre projekter og projekter med manuelt ændret kildekode kan du klikke på **Scan igen**.
 
 1. Vælg tekst til venstre; til højre vises automatisk vurderingsgrundlag, kildekodekontekst og anvendelse. Filtrer efter tekst, fil og type.
 2. **Foreslået til udtræk** kan føjes til på tværs af sider efter filtrene. **Kræver vurdering** understøtter manuel behandling eller indledende AI-gennemgang efter behov. Tekst, der kun bruges til ressourcer eller logik og vurderes at skulle springes over, samles under **Foreslået til at springe over**. **Risici** kan omfatte både visnings- og logikbrug; kontrollér kildekoden. Efter afkrydsning kan poster springes over eller føjes til afventende på tværs af sider; risikoposter giver en ekstra advarsel.

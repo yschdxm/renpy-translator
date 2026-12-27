@@ -146,7 +146,7 @@ Başarısızlık veya kesintiden sonra önce görev merkezinde özgün görevi d
 
 ### Gömülü metin incelemesi
 
-Yeni proje oluşturulunca ve sürüm güncellenince arka plan gömülü metni yerel kurallarla otomatik tarar, model çağırmaz. İlerlemeyi genel bakıştan izleyin veya dize sayfasından **Gömülü metin incelemesi**ni açın. Eski projelerde ve kaynak kodu elle değiştirilmiş projelerde **Yeniden tara**ya tıklayabilirsiniz.
+Proje oluşturma görevi, gömülü metin taramasının ve ad eşleştirmenin ilerlemesini gösterir. İki adım da model çağrısı olmadan yerel olarak tamamlandığında görev sona erer. Sürüm güncellenince uygulama gömülü metni arka planda yerel kurallarla otomatik tarar, model çağırmaz. İlerlemeyi genel bakıştan izleyin veya dize sayfasından **Gömülü metin incelemesi**ni açın. Eski projelerde ve kaynak kodu elle değiştirilmiş projelerde **Yeniden tara**ya tıklayabilirsiniz.
 
 1. Soldan bir metin seçin; sağda karar gerekçesi, kaynak kod bağlamı ve uygulama biçimi otomatik gösterilir. Metne, dosyaya ve türe göre süzgeçleyebilirsiniz.
 2. **Çıkarılması önerilir** bölümüne süzgeç sonuçlarına göre sayfalar arasında ekleyebilirsiniz. **Karar gerekiyor** bölümü elle işlemeyi veya gerektiğinde AI ön incelemesi çağırmayı destekler. Yalnızca kaynak veya mantık için kullanılan ve atlandığına karar verilen metinler **Atlanması önerilir** bölümüne alınır. **Risk var** bölümünde hem görüntüleme hem mantık amaçlı kullanımlar bulunabilir, lütfen kaynak kodu doğrulayın. İşaretledikten sonra sayfalar arasında atlayabilir veya uygulanacaklara ekleyebilirsiniz; riskli kayıtları eklerken ayrıca uyarılır.

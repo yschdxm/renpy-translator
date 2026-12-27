@@ -118,10 +118,11 @@ class EmbeddedPipeline:
 
     # ---- 步骤 1: 扫描 + 合并持久化 ----
 
-    async def scan_and_merge(self) -> list:
+    async def scan_and_merge(self, *, on_stage=None) -> list:
         """扫描源码候选并合并入库（恢复历史 AI 判定/状态）。
 
-        两路扫描：常规内嵌字符串（未包 _() 的可显示字面量）+ 含插值的
+        on_stage 在每一步开始时接收阶段序号（从 0 开始）和说明，可用于检查取消。
+        三路扫描：常规内嵌字符串（未包 _() 的可显示字面量）+ 含插值的
         f-string（AST 模板化，kind='fstring'，模板与插值分离）+
         _ren.py 模块显示字符串（ast 定向，Goal/SerumTrait/kwarg/字符串函数）。
         Returns: 待确认行列表 [{id, ai_keep, ai_reason, status, candidate}, ...]
@@ -132,12 +133,17 @@ class EmbeddedPipeline:
         from renpy_module_strings import find_module_string_candidates
         loop = asyncio.get_event_loop()
 
-        candidates = await loop.run_in_executor(
-            None, find_candidates, str(self.game_root))
-        candidates += await loop.run_in_executor(
-            None, find_fstring_candidates, str(self.game_root))
-        candidates += await loop.run_in_executor(
-            None, find_module_string_candidates, str(self.game_root))
+        candidates = []
+        for step, (scan, label) in enumerate((
+            (find_candidates, '正在扫描内嵌文本…'),
+            (find_fstring_candidates, '正在扫描内嵌插值文本…'),
+            (find_module_string_candidates, '正在扫描模块内嵌文本…'),
+        )):
+            if on_stage:
+                on_stage(step, label)
+            candidates.extend(await loop.run_in_executor(None, scan, str(self.game_root)))
+        if on_stage:
+            on_stage(3, '正在合并内嵌文本…')
         rows = await loop.run_in_executor(
             None, _merge_scan, self.db, candidates)
         # One durable decision per database ID, even for repeated literals.
@@ -157,9 +163,10 @@ class EmbeddedPipeline:
     # ---- 步骤 2: AI 预筛（只判未决，失败上抛） ----
 
     async def screen_undecided(self, rows, on_progress=None, cancel_event=None,
-                               skip_ai_prescreen: bool = False):
+                               skip_ai_prescreen: bool = False, *, on_saved=None):
         """对 ai_keep==-1 的候选跑预筛并保存判定到 db。
 
+        on_saved(done, total) 在保存本批候选判定时报告已写入的条数。
         skip_ai_prescreen=True：只做零 token 规则分流（静态 keep/drop
         照常入库，unknown 保持未决交人工），不调用任何模型。
         on_progress(phase, done, total)：异步轮询友好（从事件循环线程调用）。
@@ -191,7 +198,10 @@ class EmbeddedPipeline:
         try:
             while not progress.get('finished'):
                 if cancel_event is not None and cancel_event.is_set():
-                    # screener 批次间看到同一事件会自行中止；吞掉其异常
+                    if skip_ai_prescreen:
+                        # 建项可能紧接着删除工作副本，先让本地扫描线程退出。
+                        await screen_task
+                        raise ScreeningCancelled('本地扫描已取消')
                     screen_task.add_done_callback(_swallow_task_error)
                     raise ScreeningCancelled('AI 预筛已取消')
                 if on_progress:
@@ -211,7 +221,9 @@ class EmbeddedPipeline:
         # stage 按判定来源区分：精审判决带证据引用（粗筛票决没有）——
         # verdict_log 的审计链据此能精确还原"谁判的"
         from usage_rules import decide_apply_path
-        for r in undecided:
+        for i, r in enumerate(undecided, 1):
+            if skip_ai_prescreen and cancel_event is not None and cancel_event.is_set():
+                raise ScreeningCancelled('本地扫描已取消')
             c = r['candidate']
             danger = bool(getattr(c, 'static_danger', False))
             keep_db = -1 if c.ai_keep is None else (1 if c.ai_keep else 0)
@@ -228,6 +240,8 @@ class EmbeddedPipeline:
             r['ai_danger'] = 1 if danger else 0
             r['ai_evidence'] = evidence
             r['apply_path'] = apply_path
+            if on_saved and (i == 1 or i % 32 == 0 or i == len(undecided)):
+                on_saved(i, len(undecided))
 
     async def recheck_grayzone(self, rows, on_progress=None, cancel_event=None):
         """灰区复核（取代"全部重判"）：只对判定与证据可能冲突的行做

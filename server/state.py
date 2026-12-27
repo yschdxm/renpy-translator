@@ -626,7 +626,7 @@ class AppState:
         await loop.run_in_executor(None, self._set_project_prompts, db)
         await loop.run_in_executor(
             None, self.app_db.set_setting, 'current_project', name)
-        # 打开项目只恢复已有状态。人名扫描由审查页首次进入或用户重新扫描触发。
+        # 建项已保存人名审查列表。旧项目可在首次进入审查页时补扫。
         self.logger.info(f'已打开项目: {name}')
 
     def _migrate_project_context_lines(self, db, cfg=None):

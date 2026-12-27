@@ -156,7 +156,7 @@ Iniciar traducción → Traducir todo lo sin traducir / Traducir filtro actual /
 
 ### Revisión de texto incrustado
 
-Tras crear un proyecto o actualizar la versión, el programa escanea automáticamente en segundo plano el texto incrustado usando reglas locales, sin llamar al modelo. Consulta el progreso en el resumen o abre **Revisión de texto incrustado** desde la página de cadenas. En proyectos antiguos o con código fuente editado manualmente, pulsa **Volver a escanear**.
+La tarea de creación del proyecto muestra el progreso del análisis de texto incrustado y de la vinculación de nombres. Ambos pasos se completan en el equipo sin llamar a un modelo antes de que finalice la tarea. Tras actualizar la versión, el programa escanea automáticamente en segundo plano el texto incrustado usando reglas locales, sin llamar al modelo. Consulta el progreso en el resumen o abre **Revisión de texto incrustado** desde la página de cadenas. En proyectos antiguos o con código fuente editado manualmente, pulsa **Volver a escanear**.
 
 1. Selecciona un texto a la izquierda y revisa a la derecha el motivo, el contexto del código fuente y el método de aplicación. Puedes filtrar por texto, archivo y tipo.
 2. **Sugerencias de extracción** se pueden añadir entre páginas según el filtro. **Requiere revisión** admite gestión manual o cribado inicial con IA bajo demanda. Los textos usados solo en recursos o lógica y marcados para omitir van a **Sugerencias para omitir**. **Con riesgo** puede mezclar uso visual y lógico: revisa el código fuente. Al añadir elementos con riesgo se muestra un aviso adicional.

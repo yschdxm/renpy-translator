@@ -156,7 +156,7 @@ Aloita käännös → Käännä kaikki kääntämättömät / Käännä nykyiset
 
 ### Upotetun tekstin tarkistus
 
-Kun projekti on luotu tai sen versio päivitetty, sovellus skannaa upotetun tekstin taustalla paikallisilla säännöillä eikä käytä mallia. Näet edistymisen yleiskatsauksesta tai avaat **Upotetun tekstin tarkistus** -näkymän merkkijonosivulta. Vanhoissa projekteissa ja projekteissa, joiden lähdekoodia on muokattu käsin, voit napsauttaa **Skannaa uudelleen**.
+Projektin luontitehtävä näyttää upotetun tekstin haun ja nimien yhdistämisen edistymisen. Molemmat vaiheet valmistuvat paikallisesti ilman mallikutsuja ennen tehtävän päättymistä. Kun projektin versio on päivitetty, sovellus skannaa upotetun tekstin taustalla paikallisilla säännöillä eikä käytä mallia. Näet edistymisen yleiskatsauksesta tai avaat **Upotetun tekstin tarkistus** -näkymän merkkijonosivulta. Vanhoissa projekteissa ja projekteissa, joiden lähdekoodia on muokattu käsin, voit napsauttaa **Skannaa uudelleen**.
 
 1. Valitse teksti vasemmalta, niin oikealla näkyvät automaattisesti arvioinnin perusteet, lähdekoodin konteksti ja käyttötapa. Voit suodattaa tekstin, tiedoston ja tyypin mukaan.
 2. **Suositellaan poimittavaksi** -kohteita voi lisätä suodatustulosten perusteella useilta sivuilta. **Vaatii arviointia** tukee manuaalista käsittelyä tai tekoälyn alustavaa tarkistusta tarvittaessa. Teksti, jota käytetään vain resursseissa tai logiikassa ja joka on merkitty ohitettavaksi, siirretään kohtaan **Suositellaan ohitettavaksi**. **Riskejä löytyi** -kohdassa voi olla sekä näyttö- että logiikkakäyttöä, joten tarkista lähdekoodi. Valinnan jälkeen voit ohittaa kohteita tai lisätä ne odottaviin useilta sivuilta, ja riskikohteita lisättäessä näytetään lisävaroitus.

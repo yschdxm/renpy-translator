@@ -211,8 +211,11 @@ class AIScreener:
         # 分流可能跑几分钟：把进度回调接进共享进度字典，界面进度条才动
         self._analyzer = UsageAnalyzer(str(self.game_root),
                                        files=self._tree.as_dict())
-        self._analyzer.classify_all(
-            candidates, on_step=lambda done, _total: progress.update(done=done))
+        def advance(done, _total):
+            self._check_cancel()
+            progress['done'] = done
+
+        self._analyzer.classify_all(candidates, on_step=advance)
         progress['done'] = len(candidates)
 
         targets = []

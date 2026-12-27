@@ -225,7 +225,7 @@ def schedule_local_scan(state, name, parent):
     try:
         state.jobs.create('embedded.auto', f'自动扫描内嵌文本 · {name}', {'name':name}, body)
     except Exception as exc:
-        # A secondary task failing to start must never roll back a successful creation.
+        # A secondary task failing to start must never roll back a successful update.
         parent.emit_log(f'自动扫描未启动，可在内嵌文本审查中重新扫描：{exc}')
 
 
