@@ -313,6 +313,8 @@ Consultă mai întâi exemplul în limba țintă și avertismentele privind cara
 
 Alege noua versiune a jocului, ca director sau ZIP. Traducerile, numele, termenii și ghidul de stil existente se păstrează. Textele deja traduse sunt moștenite automat după textul original. Numai textele noi sau modificate necesită traducere. Înainte de actualizare se creează automat o copie de rezervă, astfel încât actualizarea poate fi anulată și proiectul readus la starea anterioară.
 
+Puteți folosi o versiune a aceluiași joc pentru altă platformă. Verificați pachetul proiectului înainte de a-l distribui, deoarece păstrează textele eliminate și traducerile lor. Traducerea se restabilește automat numai dacă originalul revine în aceeași unitate de script și în același strat lingvistic și există o singură potrivire.
+
 Gestionarea proiectelor → Raport de actualizare
 
 ### Actualizarea aplicației și revenirea la versiunea anterioară

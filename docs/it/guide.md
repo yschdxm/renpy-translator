@@ -308,6 +308,8 @@ Controlla prima gli esempi nella lingua di destinazione e gli avvisi sui glifi m
 
 Seleziona la nuova versione del gioco (cartella o ZIP). Le traduzioni esistenti, i nomi, il glossario e la guida di stile vengono conservati. I testi già tradotti vengono ereditati automaticamente in base all’originale; restano da tradurre solo le frasi aggiunte o modificate. Prima dell’aggiornamento viene eseguito un backup automatico con possibilità di ripristino.
 
+Puoi aggiornare con una versione dello stesso gioco per un’altra piattaforma. Controlla il pacchetto del progetto prima di condividerlo, perché conserva i testi rimossi e le relative traduzioni. La traduzione viene ripristinata automaticamente solo se il testo originale ricompare nella stessa unità di script e nello stesso livello linguistico con una corrispondenza univoca.
+
 Gestione progetti → Rapporto di aggiornamento
 
 ### Aggiornamento e ritorno a una versione precedente

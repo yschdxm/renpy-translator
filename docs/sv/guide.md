@@ -310,6 +310,8 @@ Titta först på exemplen för målspråket och varningarna om saknade tecken. F
 
 Välj den nya spelversionen (katalog eller zip). Befintliga översättningar, namn, termer och stilguide behålls. Översatt text ärvs automatiskt utifrån källtexten, och bara ny eller ändrad text behöver översättas. En automatisk säkerhetskopia görs före uppdateringen, så att du kan återställa.
 
+Du kan uppdatera med en version av samma spel för en annan plattform. Kontrollera projektpaketet innan du delar det, eftersom borttagna källtexter och översättningar sparas där. Översättningen återställs automatiskt bara om originalet återkommer i samma skriptenhet och språklager och det finns exakt en träff.
+
 Projekthantering → Uppdateringsrapport
 
 ### Uppgradering och återgång

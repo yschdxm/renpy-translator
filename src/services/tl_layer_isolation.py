@@ -123,6 +123,7 @@ def review_layer_scope(conn) -> ReviewLayerScope:
         UNION SELECT tl_language FROM ui_texts WHERE tl_language<>''
         UNION SELECT tl_language FROM tl_units WHERE tl_language<>''
         UNION SELECT tl_language FROM tl_layer_archive WHERE tl_language<>''
+        UNION SELECT tl_language FROM obsolete_translations WHERE tl_language<>''
     """))
     if configured:
         return ReviewLayerScope(configured, not (languages - {configured}), languages)

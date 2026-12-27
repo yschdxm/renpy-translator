@@ -310,6 +310,8 @@ Revisa primero los ejemplos del idioma objetivo y los avisos de glifos faltantes
 
 Elige la nueva versión del juego (carpeta o ZIP). Se conservan las traducciones, nombres, glosario y guía de estilo existentes. El texto ya traducido se hereda automáticamente según el original; solo hay que traducir el texto nuevo o modificado. Antes de actualizar se hace una copia de seguridad automática con opción de revertir.
 
+Puedes actualizar con una versión del mismo juego para otra plataforma. Revisa el paquete del proyecto antes de compartirlo, ya que conserva los textos eliminados y sus traducciones. La traducción solo se recupera automáticamente si el original vuelve a la misma unidad de guion y capa de idioma y hay una única coincidencia.
+
 Gestión de proyectos → Informe de actualización
 
 ### Actualización y reversión

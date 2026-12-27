@@ -310,6 +310,8 @@ Suriin muna ang halimbawa ng target na wika at babala sa kulang na glyph. Bahagi
 
 Pumili ng bagong bersiyon ng laro (folder o ZIP). Pinapanatili ang umiiral na salin, pangalan, termino, at gabay sa estilo. Awtomatikong namamana ang mga naisalin nang linya ayon sa orihinal; ang mga bago o binagong linya lang ang kailangang isalin. Awtomatikong nagba-backup bago mag-update at maaaring i-rollback.
 
+Puwede kang mag-update gamit ang bersiyon ng parehong laro para sa ibang platform. Suriin ang pakete ng proyekto bago ito ibahagi dahil kasama pa rin ang mga inalis na teksto at salin. Awtomatikong ibinabalik ang salin kung bumalik ang orihinal sa parehong yunit ng script at layer ng wika at iisa lang ang tugma.
+
 Pamamahala ng Proyekto → Ulat ng Update
 
 ### Pag-upgrade at Pag-rollback

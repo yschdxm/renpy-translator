@@ -374,6 +374,8 @@ class ContentRepo:
             ("SELECT 1 FROM tl_units WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
             ("SELECT 1 FROM dialogues WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
             ("SELECT 1 FROM ui_texts WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
+            ("SELECT 1 FROM tl_layer_archive WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
+            ("SELECT 1 FROM obsolete_translations WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
         ):
             if conn.execute(sql, params).fetchone():
                 return True

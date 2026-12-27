@@ -311,6 +311,8 @@ Najpierw obejrzyj przykłady języka docelowego i ostrzeżenia o brakujących zn
 
 Wybierz nowszą wersję gry (katalog lub ZIP). Istniejące tłumaczenia, imiona, terminy i przewodnik stylu pozostają zachowane. Przetłumaczone teksty są dziedziczone na podstawie zgodności oryginału; tylko nowe lub zmienione teksty wymagają tłumaczenia. Przed aktualizacją tworzona jest kopia zapasowa, dzięki której można przywrócić poprzedni stan.
 
+Do aktualizacji możesz użyć wersji tej samej gry na inną platformę. Przed udostępnieniem sprawdź pakiet projektu, ponieważ zawiera usunięte teksty i ich tłumaczenia. Tłumaczenie jest przywracane automatycznie tylko wtedy, gdy oryginał wraca do tej samej jednostki skryptu i warstwy językowej i istnieje dokładnie jedno dopasowanie.
+
 Zarządzanie projektami → Raport aktualizacji
 
 ### Uaktualnianie i cofanie

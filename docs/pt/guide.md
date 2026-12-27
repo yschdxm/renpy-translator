@@ -310,6 +310,8 @@ Confira antes a amostra do idioma de destino e os avisos de caracteres ausentes.
 
 Selecione a nova versão do jogo (pasta ou ZIP). Traduções, nomes, termos e guia de estilo existentes são preservados. Textos já traduzidos são herdados automaticamente pelo original; apenas novos ou alterados precisam ser traduzidos. Há backup automático antes da atualização e possibilidade de reversão.
 
+Você pode atualizar com uma versão do mesmo jogo para outra plataforma. Confira o pacote do projeto antes de compartilhá-lo, pois ele guarda os textos removidos e suas traduções. A tradução só é restaurada automaticamente se o original voltar à mesma unidade de script e camada de idioma com uma única correspondência.
+
 Gerenciamento de projetos → Relatório de atualização
 
 ### Atualização e reversão do aplicativo

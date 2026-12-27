@@ -470,6 +470,66 @@ def test_uploaded_nested_distribution_and_conflicting_update(api_env, monkeypatc
         db.close()
 
 
+def test_return_to_pc_restores_missing_units_after_android_and_mac(api_env, monkeypatch):
+    """切换包、重开库后恢复原场景和菜单，保留中间版本的人工修改。"""
+    client, state, tmp_path = api_env
+    sdk = tmp_path / 'sdk'
+    _setup_sdk_getter(state, sdk, monkeypatch)
+    common = 'translate chinese shared:\n    # "Home"\n    ""\n\n'
+    desktop = (common + 'translate chinese desktop:\n    # "Harbor"\n    ""\n\n'
+               'translate chinese strings:\n    old "Window size"\n    new ""\n')
+    pc = ('demo.zip', _make_zip_bytes({'Demo/game/script.rpy': 'label start:\n    "Home"\n'}))
+    android = ('demo.apk', _make_zip_bytes({
+        'AndroidManifest.xml': '<manifest package="test.demo" versionCode="1"/>',
+        'assets/x-game/x-script.rpy': 'label start:\n    "Home"\n',
+    }))
+    mac = ('mac.zip', _make_zip_bytes({
+        'Demo.app/Contents/Resources/autorun/game/script.rpy': 'label start:\n    "Home"\n',
+        'Demo.app/Contents/Info.plist': b'info',
+    }))
+
+    def upload(package, template, create=False):
+        _install_fake_sdk(monkeypatch, sdk, template)
+        path = 'create-zip' if create else 'roundtrip/update-zip'
+        res = client.post('/api/projects/' + path, data={'name': 'roundtrip', 'backup': 'false'},
+                          files={'file': package})
+        job = _wait_job(client, state, res.json()['job_id'])
+        assert job['status'] == 'succeeded', job
+        return client.get('/api/projects/roundtrip/update-report').json()
+
+    upload(pc, desktop, create=True)
+    db = state.project_manager.open_project('roundtrip')
+    try:
+        for row in db.get_all_dialogues():
+            db.update_dialogue(row['id'], {'Home': '家', 'Harbor': '港口'}[row['original_text']])
+        db.update_ui_text(db.get_all_ui_texts()[0]['id'], '窗口大小')
+    finally:
+        db.close()
+
+    missing = upload(android, common)
+    assert {r['translated_text'] for r in missing['obsolete']} == {'港口', '窗口大小'}
+    db = state.project_manager.open_project('roundtrip')
+    try:
+        assert db.get_meta('source_platform') == 'android'
+        db.update_dialogue(db.get_all_dialogues()[0]['id'], '后来校对')
+    finally:
+        db.close()
+    repeated = upload(mac, common)
+    assert repeated['obsolete'] == missing['obsolete']
+    assert repeated['report']['obsolete'] == 2
+    back = upload(pc, desktop)
+    assert back['obsolete'] == []
+    assert back['report']['carried'] == 3 and back['report']['new'] == 0
+    db = state.project_manager.open_project('roundtrip')
+    try:
+        assert db.get_meta('source_platform') == 'pc'
+        assert {r['original_text']: r['translated_text'] for r in db.get_all_dialogues()} == {
+            'Home': '后来校对', 'Harbor': '港口'}
+        assert db.get_all_ui_texts()[0]['translated_text'] == '窗口大小'
+    finally:
+        db.close()
+
+
 @pytest.mark.parametrize('wrapped', [True, False])
 def test_android_script_in_separate_rpa(api_env, monkeypatch, wrapped):
     import pickle

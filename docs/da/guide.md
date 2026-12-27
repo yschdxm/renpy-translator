@@ -310,6 +310,8 @@ Kontrollér først eksemplerne for målsproget og advarslerne om manglende glyff
 
 Vælg den nye spilversion (mappe eller ZIP). Eksisterende oversættelser, karakternavne, termer og stilguiden bevares. Kildetekst, der svarer til en tidligere post, arver automatisk oversættelsen; kun nye eller ændrede tekster skal oversættes. Der tages automatisk sikkerhedskopi før opdateringen, så den kan rulles tilbage.
 
+Du kan opdatere med en udgave af samme spil til en anden platform. Tjek projektpakken, før du deler den, da den gemmer fjernede kildetekster og oversættelser. Oversættelsen gendannes kun automatisk, hvis originalen vender tilbage til samme scriptenhed og sproglag, og der er præcis ét match.
+
 Projektstyring → Opdateringsrapport
 
 ### Opgradering og tilbagerulning

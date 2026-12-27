@@ -313,6 +313,8 @@ Prüfen Sie zuerst die Beispieltexte und Warnungen über fehlende Zeichen der Zi
 
 Wählen Sie in der Projektverwaltung „Version aktualisieren“ und geben Sie das Verzeichnis oder die ZIP-Datei des neuen Spiels an. Bestehende Übersetzungen, Figurennamen, Glossarbegriffe und der Stilleitfaden bleiben erhalten. Übersetzte Texte werden bei gleichem Originaltext automatisch übernommen; nur neue oder geänderte Texte müssen übersetzt werden. Vor dem Update wird automatisch eine Projektsicherung erstellt, damit Sie zurückkehren können. Prüfen Sie danach den „Aktualisierungsbericht“ in der Projektverwaltung.
 
+Sie können eine Version desselben Spiels für eine andere Plattform verwenden. Prüfen Sie das Projektpaket vor der Weitergabe, da es entfernte Originaltexte und Übersetzungen enthält. Eine Übersetzung wird nur automatisch wiederhergestellt, wenn der Originaltext in derselben Skripteinheit und Sprachschicht wieder eindeutig zugeordnet werden kann.
+
 Projektverwaltung → Aktualisierungsbericht
 
 ### Upgrade und Rückweg

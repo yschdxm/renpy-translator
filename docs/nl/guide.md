@@ -298,6 +298,8 @@ Bekijk eerst de voorbeelden voor de doeltaal en de meldingen over ontbrekende te
 
 Kies de nieuwe versie van het spel (map of zip). Bestaande vertalingen, namen, termen en de stijlgids blijven behouden. Vertaalde tekst wordt automatisch op basis van de brontekst overgenomen, zodat alleen nieuwe of gewijzigde tekst vertaald hoeft te worden. Vóór de update wordt automatisch een back-up gemaakt, die je kunt terugzetten.
 
+Je kunt bijwerken met een versie van hetzelfde spel voor een ander platform. Controleer het projectpakket voordat je het deelt, want het bewaart verwijderde bronteksten en vertalingen. Een vertaling wordt alleen automatisch hersteld als de brontekst terugkeert in dezelfde scripteenheid en taallaag en er precies één overeenkomst is.
+
 Projectbeheer → Updaterapport
 
 ### Upgraden en terugvallen

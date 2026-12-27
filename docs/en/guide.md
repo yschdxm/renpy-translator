@@ -310,6 +310,8 @@ Check the target language samples and missing glyph warnings first. The preview 
 
 Select the new game version (folder or ZIP). Your translations, character names, glossary, and style guide are preserved. Matching source text inherits its translation automatically. Only new or changed text needs translation. An automatic backup lets you roll back the update.
 
+You can update with a build of the same game for another platform. Check the project package before sharing it. It retains removed lines and their translations. A translation is restored automatically only when the original returns to the same script unit and language layer with a unique match.
+
 Project management → Update report
 
 ### Upgrading and rolling back

@@ -308,6 +308,8 @@ Először tekintse meg a célnyelv mintáit és a hiányzó karakterekre vonatko
 
 Válassza az új játékverziót (könyvtárat vagy zipet). A meglévő fordítások, nevek, kifejezések és a stílusútmutató megmaradnak. A lefordított szövegek az eredeti alapján automatikusan öröklődnek, csak az új vagy módosult szövegeket kell lefordítani. Frissítés előtt automatikus mentés készül, amely visszaállítható.
 
+A frissítéshez ugyanannak a játéknak más platformra készült változata is használható. Megosztás előtt ellenőrizze a projektcsomagot, mert megőrzi az eltávolított szövegeket és fordításaikat. A fordítás csak akkor áll vissza automatikusan, ha az eredeti szöveg ugyanabba a szkriptegységbe és nyelvi rétegbe tér vissza, és pontosan egy egyezés van.
+
 Projektkezelés → Frissítési jelentés
 
 ### Frissítés és visszaállás korábbi verzióra

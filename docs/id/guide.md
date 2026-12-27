@@ -301,6 +301,8 @@ Lihat dulu contoh bahasa sasaran dan peringatan huruf yang hilang. Pratinjau han
 
 Pilih gim versi baru (direktori atau zip). Terjemahan, nama karakter, istilah, dan panduan gaya yang ada akan dipertahankan. Teks yang sudah diterjemahkan otomatis diwarisi berdasarkan teks aslinya, sehingga hanya teks yang baru atau berubah yang perlu diterjemahkan. Sebelum pembaruan, cadangan dibuat otomatis dan dapat dikembalikan.
 
+Anda dapat memperbarui dengan versi gim yang sama untuk platform lain. Periksa paket proyek sebelum membagikannya karena teks asli yang dihapus beserta terjemahannya tetap tersimpan. Terjemahan dipulihkan otomatis hanya jika teks asli kembali ke unit skrip dan lapisan bahasa yang sama dengan satu kecocokan saja.
+
 Manajemen proyek → Laporan pembaruan
 
 ### Peningkatan dan pengembalian

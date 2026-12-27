@@ -664,11 +664,13 @@ class TemplateRepo:
             f"""SELECT id,translated_text,original_template,translated_template,name_reviewed,ignored_binding
                 FROM {table} WHERE translated_template!='' OR name_reviewed!=0""")}
         kind = 'dialogue' if table == 'dialogues' else 'ui'
-        streams = {r[0] for r in self._conn.execute(
-            'SELECT row_id FROM name_decision_rows WHERE kind=? AND row_id IS NOT NULL', (kind,))}
+        streams = {r[0]: (r[1], r[2]) for r in self._conn.execute(
+            'SELECT row_id, stream_id, current_snapshot FROM name_decision_rows '
+            'WHERE kind=? AND row_id IS NOT NULL', (kind,))}
         for item in items:
             if item['id'] in streams:
                 item['_decision_row'] = item['id']
+                item['_decision_stream'] = streams[item['id']]
             if item['id'] in saved:
                 item['_name_binding'] = saved[item['id']]
 
@@ -689,6 +691,17 @@ class TemplateRepo:
         from services.name_decisions import remap
         remap(self._conn, kind, {item['_decision_row']: new_id for item, new_id in zip(items, ids)
                                  if '_decision_row' in item})
+        # 失效条目的旧行 ID 可能已复用。仅恢复归档时解绑且仍未被占用的历史流。
+        for item, new_id in zip(items, ids):
+            if '_restore_stream' not in item:
+                continue
+            stream_id, snapshot = item['_restore_stream']
+            updated = self._conn.execute(
+                'UPDATE name_decision_rows SET row_id=?, current_snapshot=? '
+                'WHERE stream_id=? AND kind=? AND row_id IS NULL AND current_snapshot IS NULL',
+                (new_id, snapshot, stream_id, kind))
+            if not updated.rowcount:
+                raise ValueError('归档的人名审查记录已变化，无法安全恢复')
 
     @_auto_reconnect
     def bind_history(self, digest='', legacy_ids=None):

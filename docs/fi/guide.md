@@ -310,6 +310,8 @@ Tarkista ensin kohdekielen esimerkit ja puuttuvien merkkien varoitukset. Esikats
 
 Valitse uusi peliversio (kansio tai zip). Olemassa olevat käännökset, nimet, termit ja tyyliopas säilytetään. Lähdetekstiltään vastaava teksti perii käännöksensä automaattisesti, joten vain uusi tai muuttunut teksti tarvitsee kääntää. Ennen päivitystä tehdään automaattinen varmuuskopio, josta voi palata.
 
+Voit päivittää käyttämällä saman pelin toiselle alustalle tehtyä versiota. Tarkista projektipaketti ennen jakamista, sillä se säilyttää poistetut lähdetekstit ja niiden käännökset. Käännös palautuu automaattisesti vain, jos alkuperäinen teksti palaa samaan skriptin yksikköön samassa kielikerroksessa ja osumia on täsmälleen yksi.
+
 Projektien hallinta → Päivitysraportti
 
 ### Päivitys ja paluu aiempaan versioon

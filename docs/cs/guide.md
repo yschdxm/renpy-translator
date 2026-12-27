@@ -311,6 +311,8 @@ Nejprve zkontrolujte ukázku cílového jazyka a upozornění na chybějící zn
 
 Vyberte novou verzi hry (složku nebo ZIP). Stávající překlady, jména, termíny a stylistická příručka zůstanou zachovány. Přeložené texty se automaticky převezmou podle shody původního textu; překládat je nutné jen nové nebo změněné texty. Před aktualizací se automaticky vytvoří záloha pro případ návratu.
 
+K aktualizaci můžete použít verzi téže hry pro jinou platformu. Před sdílením zkontrolujte balíček projektu, který uchovává i odstraněné texty a jejich překlady. Překlad se automaticky obnoví pouze při jediné shodě, když se původní text vrátí do stejné jednotky skriptu ve stejné jazykové vrstvě.
+
 Správa projektů → Zpráva o aktualizaci
 
 ### Aktualizace a návrat ke starší verzi

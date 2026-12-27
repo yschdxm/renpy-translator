@@ -3,7 +3,7 @@
 游戏发布新版本后，就地升级项目：替换游戏文件、重建 SDK 模板，
 把旧译文按原文内容匹配继承到新条目，只有新增/改动的文本需要翻译。
 
-同层同原文先按翻译单元对齐。
+同层同原文先按翻译单元对齐，再恢复唯一可定位的历史译文。
 其余现存条目按说话人和原文匹配，最后尝试微改，不依赖源码行号。
 
 微改句子三档处理：
@@ -176,7 +176,7 @@ class _OldPool:
                 item.get('original_text', ''))
 
     def match_remaining(self, items: list[dict], matches: list[dict | None]) -> None:
-        """现存物理单元都优先于跨文件、同角色和原文回退。"""
+        """现存和归档的物理单元都优先于跨文件、同角色和原文回退。"""
         self._match_pass(items, matches, self._unit)
         # 精确单元全部分配后，为同层同单元的标签微改保留译文，防止原文回退抢占。
         tag_edits = []
@@ -273,11 +273,46 @@ def _fuzzy_ratio(new_text: str, old_text: str, fuzzy_review: float) -> float:
     return ratio if ratio >= fuzzy_review else 0.0
 
 
+def _restore_archived(archived, kind, items, matches) -> list[int]:
+    """只恢复两端均唯一的同层同单元译文，不能靠原文猜测历史场景。"""
+    def key(row):
+        # screens.rpy 中的台词也可能归类到 UI，ui_texts 不存储说话人。
+        speaker = row.get('character') if kind == 'dialogue' else ''
+        return (row.get('tl_language'), row.get('tl_unit_key'),
+                speaker or '', row.get('original_text'))
+
+    candidates = {}
+    for row in archived:
+        # 旧版失效表不记录层和单元。仍保留可查，不自动套入当前语言。
+        if (row['kind'] != kind or not row.get('tl_language')
+                or not row.get('tl_unit_key') or not row.get('translated_text')):
+            continue
+        identity = key(row)
+        candidates[identity] = None if identity in candidates else row
+    if not candidates:
+        return []
+
+    positions = {}
+    for index, item in enumerate(items):
+        identity = key(item)
+        if identity in candidates:
+            positions[identity] = None if identity in positions else index
+
+    restored = []
+    for identity, index in positions.items():
+        row = candidates[identity]
+        if row is not None and index is not None and matches[index] is None:
+            matches[index] = row
+            restored.append(row['id'])
+    return restored
+
+
 def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
                        new_tl_result: dict,
                        fuzzy_auto: float = _FUZZY_AUTO,
                        fuzzy_review: float = _FUZZY_REVIEW, *,
-                       old_layer_languages=(), allow_unlocated: bool = True) -> dict:
+                       old_layer_languages=(), allow_unlocated: bool = True,
+                       archived=()) -> dict:
     """把旧译文合并进新解析结果。
 
     Returns: {
@@ -286,12 +321,14 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
         'review': [...],      # target_kind/target_index/new_original/old_original/
                               # old_translation/ratio/status
         'obsolete': [...],    # 本次新增的失效记录
+        'restored_ids': [...],  # 从历史失效表取回的 ID，与业务行 ID 分离
         'stats': {'carried', 'edited', 'new', 'still_untranslated',
                   'obsolete', 'review'},
     }
     """
     layer_languages = set(old_layer_languages)
     layer_languages.update(new_tl_result.get('layers') or {})
+    layer_languages.update(r['tl_language'] for r in archived if r.get('tl_language'))
     for rows in (old_dialogues, old_ui, new_tl_result.get('dialogues', []),
                  new_tl_result.get('ui_texts', [])):
         layer_languages.update(r['tl_language'] for r in rows if r.get('tl_language'))
@@ -303,9 +340,12 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
     stats = {'carried': 0, 'edited': 0, 'new': 0,
              'still_untranslated': 0, 'obsolete': 0, 'review': 0}
     review = []
+    restored_ids = []
 
     def _merge_kind(new_items, pool, kind):
         matches = pool.match_physical(new_items)
+        if archived:
+            restored_ids.extend(_restore_archived(archived, kind, new_items, matches))
         pool.match_remaining(new_items, matches)
 
         # 分配按匹配强度分轮，写回和复核下标始终按新版顺序。
@@ -323,6 +363,8 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
                     item['_name_binding'] = old['_name_binding']
                 if '_decision_row' in old:
                     item['_decision_row'] = old['_decision_row']
+                elif '_decision_stream' in old:
+                    item['_restore_stream'] = old['_decision_stream']
                 item['is_translated'] = bool(trans)
                 if item['is_translated']:
                     stats['carried'] += 1
@@ -377,15 +419,18 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
             obsolete.append({
                 'kind': kind,
                 'file_path': r.get('file_path', ''),
+                'tl_language': r.get('tl_language', ''),
+                'tl_unit_key': r.get('tl_unit_key', ''),
                 'character': r.get('character', ''),
                 'original_text': r.get('original_text', ''),
                 'translated_text': r.get('translated_text', ''),
+                **{k: r[k] for k in ('_name_binding', '_decision_stream') if k in r},
             })
-    stats['obsolete'] = len(obsolete)
+    stats['obsolete'] = len(archived) - len(restored_ids) + len(obsolete)
 
     return {
         'dialogues': new_dialogues, 'ui_texts': new_ui,
-        'review': review, 'obsolete': obsolete, 'stats': stats,
+        'review': review, 'obsolete': obsolete, 'restored_ids': restored_ids, 'stats': stats,
     }
 
 
@@ -501,6 +546,7 @@ class ProjectUpdater:
             await _rie(db.checkpoint_wal)
             old_dialogues = await _rie(db.get_all_dialogues)
             old_ui = await _rie(db.get_all_ui_texts)
+            archived = await _rie(partial(db.get_obsolete, for_update=True))
             if hasattr(db, 'snapshot_templates'):
                 await _rie(db.snapshot_templates, 'dialogues', old_dialogues)
                 await _rie(db.snapshot_templates, 'ui_texts', old_ui)
@@ -627,6 +673,7 @@ class ProjectUpdater:
             progress(0.70, '正在继承已有翻译...')
             merged = await _rie(partial(
                 merge_translations, old_dialogues, old_ui, tl_result,
+                archived=archived,
                 old_layer_languages=old_scope.languages | ({old_scope.target_language} - {''}),
                 allow_unlocated=old_scope.allow_unlocated,
             ))

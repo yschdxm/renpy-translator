@@ -310,6 +310,8 @@ Se eksemplene for målspråket og varslene om manglende tegn først. Forhåndsvi
 
 Velg den nye spillversjonen (katalog eller ZIP). Eksisterende oversettelser, navn, termer og stilguide beholdes. Allerede oversatt tekst arves automatisk etter originalteksten, og bare ny eller endret tekst må oversettes. Prosjektet sikkerhetskopieres automatisk før oppdateringen, slik at du kan rulle tilbake.
 
+Du kan oppdatere med en utgave av samme spill for en annen plattform. Sjekk prosjektpakken før du deler den, siden den lagrer fjernede kildetekster og oversettelser. Oversettelsen gjenopprettes automatisk bare hvis originalen kommer tilbake i samme skriptenhet og språklag og det finnes ett entydig treff.
+
 Prosjektadministrasjon → Oppdateringsrapport
 
 ### Oppgradering og tilbakeføring

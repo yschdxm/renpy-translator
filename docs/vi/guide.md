@@ -314,6 +314,8 @@ Hãy xem trước ví dụ ngôn ngữ đích và cảnh báo thiếu ký tự. 
 
 Chọn thư mục hoặc tệp ZIP của phiên bản mới. Ứng dụng giữ bản dịch, tên nhân vật, thuật ngữ và hướng dẫn văn phong. Mục có văn bản gốc trùng khớp được kế thừa bản dịch. Hãy dịch các mục mới hoặc đã thay đổi. Ứng dụng tự động sao lưu trước khi cập nhật để có thể quay về trạng thái cũ.
 
+Bạn có thể cập nhật bằng bản phát hành của cùng trò chơi trên nền tảng khác. Hãy kiểm tra gói dự án trước khi chia sẻ vì gói vẫn lưu các câu gốc đã bị xóa và bản dịch của chúng. Bản dịch chỉ tự động khôi phục khi câu gốc xuất hiện lại trong cùng đơn vị kịch bản, cùng lớp ngôn ngữ và chỉ có một kết quả khớp.
+
 Quản lý dự án → Báo cáo cập nhật
 
 ### Nâng cấp và quay về phiên bản trước

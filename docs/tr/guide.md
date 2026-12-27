@@ -299,6 +299,8 @@ Derleme geri alma sonucu oluşan `.rpy` dosyaları otomatik kaldırılır; dış
 
 Yeni sürüm oyunu seçin (klasör veya zip). Mevcut çeviriler, kişi adları, terimler ve stil rehberi korunur. Çevrilmiş metinler kaynak metne göre otomatik devralınır; yalnızca yeni veya değişen metinlerin çevrilmesi gerekir. Güncellemeden önce otomatik yedek alınır ve geri alınabilir.
 
+Aynı oyunun başka bir platforma ait sürümüyle güncelleme yapabilirsiniz. Kaldırılan metinler ve çevirileri proje paketinde saklandığı için paylaşmadan önce paketi kontrol edin. Çeviri yalnızca özgün metin aynı dil katmanındaki aynı betik birimine döner ve tek bir eşleşme bulunursa otomatik olarak geri yüklenir.
+
 Proje yönetimi → Güncelleme raporu
 
 ### Yükseltme ve geri alma

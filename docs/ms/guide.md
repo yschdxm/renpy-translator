@@ -310,6 +310,8 @@ Semak contoh bahasa sasaran dan amaran aksara tiada dahulu. Pratonton hanya meny
 
 Pilih versi baharu permainan dalam folder atau ZIP. Terjemahan, nama watak, istilah dan panduan gaya sedia ada dikekalkan. Teks diterjemahkan diwarisi secara automatik berdasarkan teks asal dan hanya teks baharu atau berubah perlu diterjemahkan. Sandaran automatik dibuat sebelum kemas kini dan boleh digunakan untuk kembali kepada keadaan sebelumnya.
 
+Anda boleh mengemas kini menggunakan versi permainan yang sama untuk platform lain. Semak pakej projek sebelum berkongsi kerana teks asal yang dibuang dan terjemahannya masih disimpan. Terjemahan dipulihkan secara automatik hanya jika teks asal muncul semula dalam unit skrip dan lapisan bahasa yang sama dengan satu padanan sahaja.
+
 Pengurusan Projek → Laporan Kemas Kini
 
 ### Naik taraf dan berundur

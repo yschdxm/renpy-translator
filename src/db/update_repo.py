@@ -22,21 +22,25 @@ class UpdateRepo:
             reviews = [dict(row, target_id=ids[row['target_kind']][row['target_index']])
                        for row in merged['review']]
             self._save_update_review_conn(conn, reviews)
-            self._save_obsolete_conn(conn, merged['obsolete'])
+            # 只取回已经成功对齐的条目。保留其余记录的 ID 和首次失效时间。
+            conn.executemany("DELETE FROM obsolete_translations WHERE id=?",
+                             [(i,) for i in merged.get('restored_ids', ())])
+            self._insert_obsolete_conn(conn, merged['obsolete'])
 
     @_auto_reconnect
     def save_obsolete(self, rows: list[dict]):
-        """全量重建失效译文表（每轮版本更新重写）"""
+        """全量替换失效译文。版本更新使用 replace_updated_content 增量维护。"""
         with self._transaction() as conn:
-            return self._save_obsolete_conn(conn, rows)
+            conn.execute("DELETE FROM obsolete_translations")
+            self._insert_obsolete_conn(conn, rows)
 
-    def _save_obsolete_conn(self, conn, rows):
+    def _insert_obsolete_conn(self, conn, rows):
         now = datetime.now().isoformat()
-        conn.execute("DELETE FROM obsolete_translations")
         conn.executemany(
             """INSERT INTO obsolete_translations
-               (kind, file_path, character, original_text, translated_text, created_at)
-               VALUES (?, ?, ?, ?, ?, ?)""",
+               (kind, file_path, character, original_text, translated_text, created_at,
+                tl_language, tl_unit_key, name_binding)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [(
                 r.get("kind", ""),
                 r.get("file_path", ""),
@@ -44,15 +48,30 @@ class UpdateRepo:
                 r.get("original_text", ""),
                 r.get("translated_text", ""),
                 now,
+                r.get("tl_language") or "",
+                r.get("tl_unit_key") or "",
+                json.dumps({k: r[k] for k in ('_name_binding', '_decision_stream') if k in r},
+                           ensure_ascii=False) if '_name_binding' in r or '_decision_stream' in r else '',
             ) for r in rows]
         )
 
     @_auto_reconnect
-    def get_obsolete(self) -> list[dict]:
-        rows = self._conn.execute(
-            "SELECT * FROM obsolete_translations ORDER BY id"
-        ).fetchall()
-        return [dict(r) for r in rows]
+    def get_obsolete(self, *, for_update: bool = False) -> list[dict]:
+        """返回尚未恢复的失效译文。仅内部更新快照读取定位字段。"""
+        fields = "id, kind, file_path, character, original_text, translated_text, created_at"
+        if for_update:
+            fields += ", tl_language, tl_unit_key, name_binding"
+        rows = self._conn.execute(f"SELECT {fields} FROM obsolete_translations ORDER BY id").fetchall()
+        result = [dict(r) for r in rows]
+        if for_update:
+            for row in result:
+                raw = row.pop('name_binding')
+                if raw:
+                    data = json.loads(raw)
+                    for k in ('_name_binding', '_decision_stream'):
+                        if k in data:
+                            row[k] = data[k]
+        return result
 
     @_auto_reconnect
     def save_update_review(self, rows: list[dict]):

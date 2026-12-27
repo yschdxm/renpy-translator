@@ -311,6 +311,8 @@ Consultez d’abord l’exemple de la langue cible et les avertissements sur les
 
 Choisissez la nouvelle version du jeu, sous forme de dossier ou de ZIP. Les traductions existantes, les noms de personnages, les termes et le guide de style sont conservés. Les textes déjà traduits sont repris automatiquement d’après leur texte source. Seuls les textes nouveaux ou modifiés nécessitent une traduction. Une sauvegarde est créée automatiquement avant la mise à jour et un retour en arrière est possible.
 
+Vous pouvez utiliser une version du même jeu pour une autre plateforme. Vérifiez le paquet du projet avant de le partager, car il conserve les textes retirés et leurs traductions. La traduction est rétablie automatiquement uniquement si le texte original réapparaît dans la même unité de script et la même couche linguistique avec une correspondance unique.
+
 Gestion des projets → Rapport de mise à jour
 
 ### Mise à niveau et retour à une version antérieure

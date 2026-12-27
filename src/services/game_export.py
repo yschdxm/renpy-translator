@@ -358,6 +358,9 @@ def _translated_rows_for_export_check(db, kind: str) -> list[dict]:
 
 def _has_multi_layer_evidence(db, target_lang: str, all_dlgs=None, all_uis=None) -> bool:
     """判断项目库是否存在多层证据（用于统一决定是否禁止将空 tl_language 视作目标层）。"""
+    check = getattr(db, 'has_multi_layer_evidence', None)
+    if callable(check) and check(target_lang) is True:
+        return True
     if all_dlgs is not None or all_uis is not None:
         for rows in (all_dlgs or (), all_uis or ()):
             if any((r.get('tl_language') or '') not in ('', target_lang) for r in rows):
