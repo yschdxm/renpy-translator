@@ -14,7 +14,7 @@ from pathlib import Path
 SIDECAR_SUFFIX = '.rpyc.orig'
 
 _LEGACY_WARNING = (
-    '⚠ 该项目创建时未备份游戏原始脚本字节码，导出包将携带 SDK 重编的字节码；'
+    '⚠ 部分或全部反编译脚本未备份原始字节码，导出包可能携带 SDK 重编的字节码；'
     '建议用原始游戏重新建项或更新项目'
 )
 
@@ -61,19 +61,30 @@ def backup_original_rpyc(game_work_dir: Path, logger=None) -> int:
     return created
 
 
-def has_original_backup(game_work_dir: Path) -> bool:
-    """项目副本里是否留有原始字节码备份（.rpyc.orig）。"""
+def _expected_bytecode(decompiled_files: list[str]) -> set[Path]:
+    # 清单来自导入库，只和实际扫描到的相对路径比较，不据此访问磁盘。
+    return {Path(rel.replace('\\', '/').removesuffix('.broken') + 'c')
+            for rel in decompiled_files if rel.endswith(('.rpy', '.rpy.broken'))}
+
+
+def has_original_backup(game_work_dir: Path, decompiled_files: list[str] | None = None) -> bool:
+    """检查清单中每个脚本是否都有备份。未提供清单时兼容旧调用，检查任意备份。"""
     game_dir = Path(game_work_dir) / 'game'
-    return game_dir.is_dir() and any(game_dir.rglob('*' + SIDECAR_SUFFIX))
+    backups = (p for p in game_dir.rglob('*' + SIDECAR_SUFFIX) if p.is_file())
+    if decompiled_files is None:
+        return any(backups)
+    expected = _expected_bytecode(decompiled_files)
+    return expected.issubset(p.relative_to(game_work_dir).with_suffix('') for p in backups)
 
 
-def restore_original_rpyc(export_dir: Path, log, decompiled_count: int = 0) -> dict:
+def restore_original_rpyc(export_dir: Path, log, decompiled_count: int = 0, *,
+                          decompiled_files: list[str] | None = None) -> dict:
     """导出收尾：把旁路文件覆盖回同名 .rpyc，然后删除旁路文件。
 
     没有同名 .rpyc 的旁路文件直接删除（不得进包）。复制失败抛 RuntimeError。
     返回 {'restored': n, 'orphans': n, 'kept': n}，kept 是没有旁路文件、
-    保持原样的 .rpyc 个数。还原数为 0 而项目有反编译脚本时（旧版本应用
-    创建的项目）输出一条告警。
+    保持原样的 .rpyc 个数。清单中的字节码未全部还原时告警一次。
+    仅传旧版计数时仍按还原数是否为零判断。
     """
     game_dir = Path(export_dir) / 'game'
     stats = {'restored': 0, 'orphans': 0, 'kept': 0}
@@ -101,6 +112,11 @@ def restore_original_rpyc(export_dir: Path, log, decompiled_count: int = 0) -> d
         _raise_copy_failure('还原游戏原始 .rpyc ', failed)
 
     stats['kept'] = sum(1 for p in game_dir.rglob('*.rpyc') if p not in restored)
-    if stats['restored'] == 0 and decompiled_count > 0:
+    if decompiled_files is not None:
+        missing = not _expected_bytecode(decompiled_files).issubset(
+            p.relative_to(export_dir) for p in restored)
+    else:
+        missing = not restored and decompiled_count > 0
+    if missing:
         log(_LEGACY_WARNING)
     return stats

@@ -119,7 +119,7 @@ async def start_export_game(state, include_shell: bool = True,
                     compile_error = True
             stats = await state.run_sync(
                 restore_original_rpyc, work_dir, job.emit_log,
-                len(decompiled))
+                decompiled_files=decompiled)
             job.emit_log(f"已还原 {stats['restored']} 个游戏原始 .rpyc")
 
             if targets:

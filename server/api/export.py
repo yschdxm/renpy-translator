@@ -23,8 +23,10 @@ router = APIRouter(prefix='/current/export', tags=['export'])
 async def export_info(state: AppState = Depends(require_project)):
     from services.translation_targets import target_info
     from .projects import _exports_dir
-    from services.game_export import (game_has_language_switch,
+    from services.game_export import (CorruptDecompiledManifest,
+                                      game_has_language_switch,
                                       language_inline_available,
+                                      load_decompiled_manifest,
                                       scan_markup_issues,
                                       scan_override_conflicts)
     from services.original_rpyc import has_original_backup
@@ -34,11 +36,16 @@ async def export_info(state: AppState = Depends(require_project)):
     def snapshot():
         if state.db is not db:
             raise ApiError(409, 'NO_PROJECT', '请先打开项目')
+        try:
+            decompiled = load_decompiled_manifest(db)
+        except CorruptDecompiledManifest:
+            # 预览仍可用，损坏清单由导出任务在组装前拦截并提示修复。
+            decompiled = []
         return (db.get_dialogue_count(), db.get_ui_text_count(), db.get_char_dict_count(),
                 target_info(db), db.get_meta('font_default'), db.get_meta('font_replacements'),
-                db.get_meta('decompiled_rpy_files'), db.get_meta('source_platform'))
+                decompiled, db.get_meta('source_platform'))
 
-    d, u, n, target, font_default, font_replacements, decompiled_meta, source_platform = await state.db_call(snapshot)
+    d, u, n, target, font_default, font_replacements, decompiled, source_platform = await state.db_call(snapshot)
     total = d['total'] + u['total'] + n['total']
     translated = d['translated'] + u['translated'] + n['translated']
     # 标记校验前置与同名冲突前置均为只读扫描，放 run_sync 执行（内部 DB 查询自带 db._lock），
@@ -50,8 +57,8 @@ async def export_info(state: AppState = Depends(require_project)):
     )
     # 旧项目前置提示：有反编译脚本却没有原始字节码备份——导出包只能带
     # SDK 重编的字节码（任务日志里同样会提示）
-    legacy_no_backup = bool(decompiled_meta) and not await state.run_sync(
-        has_original_backup, project_dir / 'game')
+    legacy_no_backup = bool(decompiled) and not await state.run_sync(
+        has_original_backup, project_dir / 'game', decompiled)
     font_preview = await state.run_sync(
         build_font_preview, project, project_dir / 'game', target['locale'],
         font_default, font_replacements)

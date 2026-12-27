@@ -608,19 +608,22 @@ def scan_markup_issues(db, sample_limit: int = 20) -> dict:
     return {'count': total, 'samples': samples}
 
 
+class CorruptDecompiledManifest(RuntimeError):
+    """项目库中的反编译清单无法解析为字符串数组。"""
+
+
 def load_decompiled_manifest(db, key: str = 'decompiled_rpy_files') -> list:
     """读项目库里的清单（JSON 字符串数组）；缺失或空清单返回 []。
 
-    损坏（不是合法 JSON 数组，或元素不是字符串）时抛 RuntimeError：清单
-    决定哪些 .rpy 是反编译产物，认不出就不能继续——否则反编译源码会留在
-    导出包里，游戏改跑反编译代码。
+    清单损坏时抛 CorruptDecompiledManifest。导出必须中止，否则无法识别
+    并移除反编译生成的 .rpy，游戏会改跑反编译代码。
     """
     try:
         value = _json.loads(db.get_meta(key) or '[]')
-    except ValueError:
+    except (ValueError, RecursionError):
         value = None
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise RuntimeError(
+        raise CorruptDecompiledManifest(
             f'项目库里的 {key} 清单损坏，无法判断哪些脚本是反编译产物。'
             '请用原始游戏「修复项目」或重新建项后再导出')
     return value

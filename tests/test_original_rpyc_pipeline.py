@@ -353,15 +353,29 @@ def test_export_zip_has_no_sidecar_and_original_bytes(tmp_path, monkeypatch):
     assert any('已还原 1 个' in msg for msg in job.logs)
 
 
-def test_export_fails_early_on_corrupt_decompiled_list(tmp_path, monkeypatch):
+@pytest.mark.parametrize('manifest,missing', [
+    ('["game/x.rpy", "game/k.rpy"]', True),
+    ('["game/k.rpy"]', True),
+    ('["game/x.rpy", "game/x.rpy.broken"]', False),
+])
+def test_export_warns_for_missing_originals_by_path(tmp_path, monkeypatch, manifest, missing):
+    _, job = _run_export(tmp_path, monkeypatch, {'decompiled_rpy_files': manifest})
+    assert any('未备份' in msg for msg in job.logs) is missing
+
+
+@pytest.mark.parametrize('key,manifest', [
+    ('decompiled_rpy_files', 'not-json'),
+    pytest.param('decompiled_rpy_files', '[' * 5000 + ']' * 5000, id='deep-decompiled'),
+    pytest.param('kept_decompiled_files', '[' * 5000 + ']' * 5000, id='deep-kept'),
+])
+def test_export_fails_early_on_corrupt_decompiled_list(tmp_path, monkeypatch, key, manifest):
     """项目库里的反编译清单损坏：导出开始就终止，不产出 zip"""
-    state, job = _setup_export(tmp_path, monkeypatch,
-                               {'decompiled_rpy_files': 'not-json'})
+    state, job = _setup_export(tmp_path, monkeypatch, {key: manifest})
 
     with pytest.raises(RuntimeError, match='清单损坏'):
         asyncio.run(state.bodies[0](job))
 
-    assert 'exported' not in state.seen, '清单损坏时不应开始导出'
+    assert not state.seen, '清单损坏时不应取用 SDK 或开始导出'
     assert not _zip_path(tmp_path).exists()
 
 
