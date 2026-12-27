@@ -475,7 +475,8 @@ def _collect_row_refs(conn, kind: str, row_id: int) -> dict[str, Any]:
     """收集指向指定业务行 (kind, row_id) 的全部关联表记录，供归档保存与恢复重建。"""
     ur_rows = [
         dict(r) for r in conn.execute(
-            "SELECT id, target_kind, target_id, new_original, old_original, old_translation, ratio, status "
+            "SELECT id, target_kind, target_id, new_original, old_original, old_translation, "
+            "ratio, status, expected_translation, expected_binding "
             "FROM update_review WHERE target_kind=? AND target_id=? ORDER BY id",
             (kind, row_id),
         ).fetchall()
@@ -955,14 +956,19 @@ def apply_layer_restore(db, batch_id: int | None, digest: str) -> dict[str, Any]
             for ur in refs.get('update_review') or ():
                 conn.execute(
                     "INSERT INTO update_review "
-                    "(id, target_kind, target_id, new_original, old_original, old_translation, ratio, status) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "(id, target_kind, target_id, new_original, old_original, old_translation, "
+                    "ratio, status, expected_translation, expected_binding) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         int(ur['id']), ur['target_kind'], int(ur['target_id']),
                         ur['new_original'], ur['old_original'], ur['old_translation'],
-                        ur['ratio'], ur['status'],
+                        ur['ratio'], ur['status'], ur.get('expected_translation', ''),
+                        ur.get('expected_binding', ''),
                     ),
                 )
+                # 升级时已随语言层移出复核表的旧建议，只在首次恢复时补归档。
+                if 'expected_translation' not in ur:
+                    db._archive_legacy_reviews_conn(conn, int(ur['id']))
             for lp in refs.get('row_language_profiles') or ():
                 conn.execute(
                     "INSERT INTO source_language_profiles "

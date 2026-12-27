@@ -6,6 +6,19 @@ from datetime import datetime
 from .base import _auto_reconnect
 
 
+def _review_binding_sql(table: str) -> str:
+    """生成和应用建议共用绑定快照。空串兼容无快照、无绑定的旧行。"""
+    return f"""SELECT CASE
+                 WHEN COALESCE(t.original_template, '')='' AND COALESCE(t.translated_template, '')=''
+                      AND t.name_reviewed=0 AND t.ignored_binding='' AND d.current_snapshot IS NULL
+                 THEN ''
+                 ELSE json_array(t.translated_text, t.original_template, t.translated_template,
+                                 t.name_reviewed, t.ignored_binding, d.current_snapshot)
+               END
+               FROM {table} AS t LEFT JOIN name_decision_rows AS d
+                 ON d.kind=? AND d.row_id=t.id"""
+
+
 class UpdateRepo:
     """版本更新相关表（失效译文 / 模糊复核）与 JSON 导出"""
 
@@ -96,18 +109,51 @@ class UpdateRepo:
                 r.get("status", "pending"),
             ) for r in rows]
         )
+        # 随包译文可能已有绑定。人工确认、忽略或调整位置后，显示文字可能完全相同。
+        for kind, table in (('dialogue', 'dialogues'), ('ui', 'ui_texts')):
+            conn.execute(
+                f"""UPDATE update_review SET expected_translation=COALESCE(
+                      (SELECT translated_text FROM rendered_{table} WHERE id=update_review.target_id), ''),
+                      expected_binding=COALESCE(
+                      ({_review_binding_sql(table)} WHERE t.id=update_review.target_id), '')
+                    WHERE target_kind=? AND status='pending'""", (kind, kind))
+
+    def resolve_update_review(self, row_id: int, *, apply: bool) -> str:
+        """处理一条待复核建议。返回 ok、not_found 或 stale，写入异常则整体回滚。"""
+        with self.exclusive_transaction() as conn:
+            row = conn.execute("SELECT * FROM update_review WHERE id=?", (row_id,)).fetchone()
+            if row is None:
+                return 'not_found'
+            if row['status'] != 'pending':
+                return 'stale'
+            if apply:
+                from services.tl_layer_isolation import review_layer_scope
+                table = {'dialogue': 'dialogues', 'ui': 'ui_texts'}.get(row['target_kind'])
+                if not table or not (row['old_translation'] or '').strip():
+                    return 'stale'
+                where, params = review_layer_scope(conn).predicate()
+                changed = conn.execute(
+                    f"""UPDATE {table} SET translated_text=?, is_translated=1
+                        WHERE id IN (SELECT id FROM rendered_{table}
+                          WHERE id=? AND original_text=? AND COALESCE(translated_text, '')=?
+                            AND ({where}))
+                          AND ({_review_binding_sql(table)} WHERE t.id=?)=?""",
+                    (row['old_translation'], row['target_id'], row['new_original'],
+                     row['expected_translation'], *params, row['target_kind'],
+                     row['target_id'], row['expected_binding']))
+                if not changed.rowcount:
+                    return 'stale'
+            conn.execute("UPDATE update_review SET status=? WHERE id=?",
+                         ('applied' if apply else 'dismissed', row_id))
+            return 'ok'
 
     @_auto_reconnect
     def get_update_review(self, status: str = None) -> list[dict]:
+        query = ("SELECT id, target_kind, target_id, new_original, old_original, old_translation, "
+                 "ratio, status FROM update_review ")
         if status:
-            rows = self._conn.execute(
-                "SELECT * FROM update_review WHERE status=? ORDER BY ratio DESC, id",
-                (status,)
-            ).fetchall()
-        else:
-            rows = self._conn.execute(
-                "SELECT * FROM update_review ORDER BY ratio DESC, id"
-            ).fetchall()
+            query += "WHERE status=? "
+        rows = self._conn.execute(query + "ORDER BY ratio DESC, id", (status,) if status else ()).fetchall()
         return [dict(r) for r in rows]
 
     @_auto_reconnect

@@ -12,7 +12,7 @@ import tempfile
 import threading
 from collections import deque
 from collections.abc import Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from functools import partial
 from pathlib import Path
 
@@ -545,9 +545,9 @@ class AppState:
         if not await self.name_prep.drain_project_async(db_path):
             raise ApiError(409, 'NAME_PREP_BUSY', '人名准备任务尚未退出，请稍后重试')
 
-    @asynccontextmanager
-    async def pause_name_preparation(self, name: str | None):
-        """目录变更期间禁止在同一路径上创建新准备任务。"""
+    @contextmanager
+    def reserve_project_mutation(self, name: str | None):
+        """让短写入与项目替换互斥。仅替换目录时需要额外排空人名准备任务。"""
         from .errors import ApiError
         prep = getattr(self, 'name_prep', None)
         if prep is None:
@@ -559,14 +559,20 @@ class AppState:
         except RuntimeError as exc:
             raise ApiError(409, 'NAME_PREP_BUSY', str(exc)) from exc
         try:
-            if name is None:
-                if not await prep.drain_all_async():
-                    raise ApiError(409, 'NAME_PREP_BUSY', '人名准备任务尚未退出，请稍后重试')
-            else:
-                await self.drain_project_preparation(name)
-            yield
+            yield prep
         finally:
             prep.release_mutation(key)
+
+    @asynccontextmanager
+    async def pause_name_preparation(self, name: str | None):
+        """目录变更期间禁止在同一路径上创建新准备任务。"""
+        from .errors import ApiError
+        with self.reserve_project_mutation(name) as prep:
+            if name is not None:
+                await self.drain_project_preparation(name)
+            elif prep is not None and not await prep.drain_all_async():
+                raise ApiError(409, 'NAME_PREP_BUSY', '人名准备任务尚未退出，请稍后重试')
+            yield
 
     # ---- 项目会话 ----
 

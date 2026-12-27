@@ -628,6 +628,8 @@ class Base:
             ('obsolete_translations', 'tl_language', "TEXT NOT NULL DEFAULT ''"),
             ('obsolete_translations', 'name_binding', "TEXT NOT NULL DEFAULT ''"),
             ('obsolete_translations', 'tl_unit_key', "TEXT NOT NULL DEFAULT ''"),
+            ('update_review', 'expected_translation', "TEXT NOT NULL DEFAULT ''"),
+            ('update_review', 'expected_binding', "TEXT NOT NULL DEFAULT ''"),
             ('tl_units', 'legacy_unit_key', "TEXT NOT NULL DEFAULT ''"),
             ('tl_units', 'tl_block_occ', 'INTEGER NOT NULL DEFAULT 0'),
             ('name_policy_meta', 'ruleset_origin', "TEXT NOT NULL DEFAULT ''"),
@@ -644,6 +646,25 @@ class Base:
             existing = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})").fetchall()}
             if col not in existing:
                 self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
+                if (table, col) == ('update_review', 'expected_translation'):
+                    # 旧版只把这些译文存入复核表。以首次加列为界，与 DDL 同事务迁移一次。
+                    self._archive_legacy_reviews_conn(self._conn)
+
+    @staticmethod
+    def _archive_legacy_reviews_conn(conn, review_id: int | None = None) -> None:
+        """旧建议没有可靠的原单元，保留空定位供查阅。恢复旧层时仅迁移刚还原的建议。"""
+        sql = """
+            INSERT INTO obsolete_translations (kind, original_text, translated_text, created_at)
+            SELECT target_kind, COALESCE(old_original, ''), old_translation,
+                   strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')
+            FROM update_review
+            WHERE status='pending' AND target_kind IN ('dialogue', 'ui')
+              AND trim(old_translation)<>''
+        """
+        if review_id is None:
+            conn.execute(sql + ' ORDER BY id')
+        else:
+            conn.execute(sql + ' AND id=?', (review_id,))
 
     def _migrate_embedded_apply_path(self):
         """旧库 marked 行的 apply_path='' 归一为 'table'

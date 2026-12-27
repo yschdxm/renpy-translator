@@ -618,14 +618,18 @@ async def update_report(name: str, state: AppState = Depends(get_state)):
         db = state.project_manager.open_project(name)
         if not db:
             return None
-        raw = db.get_meta('last_update_report', '')
-        report = _json.loads(raw) if raw else None
-        obsolete = db.get_obsolete()
-        review = db.get_update_review()
-        db.close()
-        return report, obsolete, review
+        try:
+            raw = db.get_meta('last_update_report', '')
+            report = _json.loads(raw) if raw else None
+            obsolete = db.get_obsolete()
+            if report:
+                # 旧项目升级或恢复语言层时，部分历史建议会补入失效表。
+                report['obsolete'] = len(obsolete)
+            return report, obsolete, db.get_update_review()
+        finally:
+            db.close()
 
-    loaded = await state.run_sync(_load)
+    loaded = await state.db_call(_load)
     if loaded is None:
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
     report, obsolete, review = loaded
@@ -646,30 +650,23 @@ async def update_review_action(name: str, row_id: int, req: ReviewActionRequest,
         raise ApiError(400, 'BAD_ACTION', '操作类型无效，仅支持：应用、忽略')
 
     def _apply():
-        db = state.project_manager.open_project(name)
-        if not db:
-            return None
-        rows = [r for r in db.get_update_review() if r['id'] == row_id]
-        if not rows:
-            db.close()
-            return 'not_found'
-        row = rows[0]
-        if req.action == 'apply':
-            if row['target_kind'] == 'dialogue':
-                db.update_dialogue(row['target_id'], row['old_translation'])
-            else:
-                db.update_ui_text(row['target_id'], row['old_translation'])
-            db.set_review_status(row_id, 'applied')
-        else:
-            db.set_review_status(row_id, 'dismissed')
-        db.close()
-        return 'ok'
+        # 新版本可能已读完旧库、正等待用户确认。此时写回即使成功也会被替换或回滚。
+        with state.reserve_project_mutation(name):
+            db = state.project_manager.open_project(name)
+            if not db:
+                return None
+            try:
+                return db.resolve_update_review(row_id, apply=req.action == 'apply')
+            finally:
+                db.close()
 
-    result = await state.run_sync(_apply)
+    result = await state.db_call(_apply)
     if result is None:
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
     if result == 'not_found':
         raise ApiError(404, 'REVIEW_NOT_FOUND', f'复核条目不存在: {row_id}')
+    if result == 'stale':
+        raise ApiError(409, 'STALE_PREVIEW', '译文或复核状态已变化，未覆盖当前译文。请重新打开更新报告。')
     return {'ok': True}
 
 

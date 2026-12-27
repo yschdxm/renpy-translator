@@ -303,6 +303,78 @@ def test_api_update_dir_zip_busy_guard_and_review_actions(api_env, monkeypatch):
     db.close()
 
 
+def test_review_cannot_write_after_update_snapshot(api_env, monkeypatch):
+    client, state, tmp_path = api_env
+    sdk = tmp_path / 'sdk'
+    _setup_sdk_getter(state, sdk, monkeypatch)
+    _install_fake_sdk(monkeypatch, sdk, 'translate chinese s_1:\n    # "Hello"\n    ""\n')
+    game = _make_game_dir(tmp_path / 'next', tl_files={'chinese/s.rpy': 'translate chinese s_1:\n    "你好"\n'})
+    db = state.project_manager.create_project('reviewing', '')
+    try:
+        db.insert_dialogues([{'original_text': 'Hello'}])
+        target = db.get_all_dialogues()[0]['id']
+        db.save_update_review([dict(target_kind='dialogue', target_id=target, new_original='Hello',
+                                    old_original='Hello!', old_translation='已复核', ratio=0.9)])
+        path = f"/api/projects/reviewing/update-review/{db.get_update_review()[0]['id']}"
+    finally:
+        db.close()
+    result = client.post('/api/projects/reviewing/update', json={'game_dir': str(game), 'backup': False})
+    job = result.json()['job_id']
+    assert _wait_job(client, state, job, allow_waiting=True)['status'] == 'waiting_input'
+    response = client.post(path, json={'action': 'apply'})
+    _answer_job(client, state, job, {'action': 'cancel'})
+    assert _wait_job(client, state, job)['status'] == 'cancelled'
+    db = state.project_manager.open_project('reviewing')
+    try:
+        assert not db.get_all_dialogues()[0]['translated_text']
+        assert db.get_update_review()[0]['status'] == 'pending'
+        assert response.status_code == 409
+        assert client.post(path, json={'action': 'apply'}).status_code == 200
+        assert db.get_all_dialogues()[0]['translated_text'] == '已复核'
+    finally:
+        db.close()
+
+
+def test_report_counts_reviews_migrated_from_previous_version(api_env):
+    client, state, _ = api_env
+    db = state.project_manager.create_project('older', '')
+    try:
+        db.set_meta('last_update_report', json.dumps({'obsolete': 0, 'carried': 2}))
+        db.save_obsolete([dict(kind='ui', original_text='Menu', translated_text='菜单')])
+    finally:
+        db.close()
+    result = client.get('/api/projects/older/update-report').json()
+    assert result['report'] == {'obsolete': 1, 'carried': 2}
+    assert len(result['obsolete']) == 1
+
+
+@pytest.mark.parametrize('kind', ['dialogue', 'ui'])
+def test_update_review_cannot_overwrite_later_manual_edits(api_env, kind):
+    client, state, _ = api_env
+    db = state.project_manager.create_project('reviewed', '')
+    try:
+        insert, read, update = ((db.insert_dialogues, db.get_all_dialogues, db.update_dialogue)
+                                if kind == 'dialogue' else
+                                (db.insert_ui_texts, db.get_all_ui_texts, db.update_ui_text))
+        insert([{'original_text': 'New line'}])
+        target = read()[0]['id']
+        db.save_update_review([dict(target_kind=kind, target_id=target, new_original='New line',
+                                    old_original='Old line', old_translation='建议', ratio=0.9)])
+        review = db.get_update_review()[0]
+        path = f"/api/projects/reviewed/update-review/{review['id']}"
+        update(target, '人工校对')
+        response = client.post(path, json={'action': 'apply'})
+        assert response.status_code == 409
+        assert response.json()['error']['code'] == 'STALE_PREVIEW'
+        assert read()[0]['translated_text'] == '人工校对'
+        assert db.get_update_review()[0]['status'] == 'pending'
+        assert client.post(path, json={'action': 'dismiss'}).status_code == 200
+        assert client.post(path, json={'action': 'apply'}).status_code == 409
+        assert read()[0]['translated_text'] == '人工校对'
+    finally:
+        db.close()
+
+
 def test_api_import_rename_delete_and_packages(api_env, monkeypatch):
     """导入项目包（自动去后缀与损坏报错）、重命名/冲突、删除项目及项目包迁移/下载/穿越防护/reveal。"""
     client, state, tmp_path = api_env

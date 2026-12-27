@@ -204,6 +204,33 @@ def test_ambiguous_archived_identity_is_never_guessed(sample_project, duplicate_
     assert db.get_obsolete() == before
 
 
+def test_review_transaction_keeps_manual_text_on_failure(sample_project):
+    db = sample_project
+    db.replace_dialogues([_row(translated_text='随包译文', is_translated=True)])
+    target = db.get_all_dialogues()[0]
+    db.save_update_review([dict(target_kind='dialogue', target_id=target['id'],
+                                new_original=target['original_text'], old_translation='建议')])
+    review = db.get_update_review()[0]
+    assert 'expected_translation' not in review
+    with db.exclusive_transaction() as conn:
+        conn.execute("""CREATE TRIGGER fail_status BEFORE UPDATE OF status ON update_review
+                        BEGIN SELECT RAISE(ABORT, 'status failure'); END""")
+    with pytest.raises(sqlite3.IntegrityError, match='status failure'):
+        db.resolve_update_review(review['id'], apply=True)
+    db.close()
+    assert db.get_all_dialogues() == [target]
+    assert db.get_update_review() == [review]
+    with db.exclusive_transaction() as conn:
+        conn.execute('DROP TRIGGER fail_status')
+    db.set_meta('tl_target_language', 'Chinese')
+    assert db.resolve_update_review(review['id'], apply=True) == 'stale'
+    assert db.get_all_dialogues() == [target]
+    db.set_meta('tl_target_language', 'chinese')
+    assert db.resolve_update_review(review['id'], apply=True) == 'ok'
+    assert db.get_all_dialogues()[0]['translated_text'] == '建议'
+    assert db.resolve_update_review(review['id'], apply=True) == 'stale'
+
+
 @pytest.mark.parametrize('archive', ['layers', 'obsolete'])
 def test_archived_foreign_layer_still_blocks_unlocated_translations(sample_project, archive):
     from services.game_export import GameExporter
@@ -226,3 +253,8 @@ def test_archived_foreign_layer_still_blocks_unlocated_translations(sample_proje
         db.replace_dialogues([rows[0], rows[2]])
     assert 'Legacy' not in GameExporter(None, db, None).build_translation_dict()
     assert read_translated_pairs(db, ['dialogue']) == before
+    legacy = next(row for row in db.get_all_dialogues() if row['original_text'] == 'Legacy')
+    db.save_update_review([dict(target_kind='dialogue', target_id=legacy['id'], new_original='Legacy',
+                                old_original='Legacy!', old_translation='建议')])
+    assert db.resolve_update_review(db.get_update_review()[0]['id'], apply=True) == 'stale'
+    assert db.get_dialogue(legacy['id'])['translated_text'] == '未知'
