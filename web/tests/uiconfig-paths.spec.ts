@@ -96,12 +96,15 @@ describe('PathsPage 路径配置页', () => {
 
     // 刷新加载到 SDK 后不应覆盖用户已输入的新目录
     vi.mocked(api.get).mockResolvedValueOnce({
+      android: { '8.5.3': { api: '36', jdk: 21, build_tools: ['36.0.0'], platform: true } },
       sdks: [{ version: '8.5.3', version_tuple: [8, 5, 3], path: 'C:\\rt-home\\tools\\8.5.3', major: 8 }],
       data_dir: 'C:\\rt-home',
     })
     await wrapper.find('button[title="刷新"]').trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('8.5.3')
+    expect(wrapper.text()).toContain('JDK 21')
+    expect(wrapper.text()).toContain('Build-Tools 36.0.0')
     expect(wrapper.text()).toContain('C:\\rt-home\\tools\\8.5.3')
     expect(dirInput.props('value')).toBe('D:\\rt-home-new')
   })

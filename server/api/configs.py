@@ -284,8 +284,10 @@ async def get_settings(state: AppState = Depends(get_state)):
     paths = await state.run_sync(state.sdk_paths)
     sdks = await state.run_sync(state.list_all_sdks)
     from rt_home import exe_dir, home
+    from services.android_tools import inventory
+    android = await state.run_sync(inventory, home())
     return {'sdk_path_8': paths.get(8, ''), 'sdk_path_7': paths.get(7, ''),
-            'sdks': sdks,
+            'sdks': sdks, 'android': android,
             'data_dir': str(home()), 'exe_dir': str(exe_dir())}
 
 

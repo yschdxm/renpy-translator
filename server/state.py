@@ -768,7 +768,7 @@ class AppState:
     # ---- 数据目录迁移 ----
 
     MIGRATABLE_DIRS = ('projects', 'config', 'logs', 'data',
-                       'exports', 'fonts', 'tools', 'backups')
+                       'exports', 'fonts', 'tools', 'backups', 'android-identities')
 
     async def relocate_home(self, new_home: Path) -> dict:
         """串行迁移。客户端断线时仍等待后台文件操作及数据库切换完成。"""

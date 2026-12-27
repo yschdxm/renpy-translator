@@ -29,6 +29,9 @@ def state(tmp_path, monkeypatch):
 @pytest.mark.parametrize('failure', ['copy', 'pointer', 'short_copy'])
 async def test_failure_preserves_old_root_and_can_retry(state, tmp_path, monkeypatch, failure):
     old, new = state.root, tmp_path / 'new'
+    marker = Path('android-identities/example/version')
+    (old / marker).parent.mkdir(parents=True)
+    (old / marker).write_text('42')
     copy = shutil.copy2
 
     def copy_fault(src, dst, *args, **kwargs):
@@ -59,7 +62,9 @@ async def test_failure_preserves_old_root_and_can_retry(state, tmp_path, monkeyp
     assert (old / 'projects/fixture/manual.txt').read_bytes() == b'private translation'
     assert (old / 'config/marker.txt').read_bytes() == b'preferences'
 
+    assert (old / marker).read_text() == '42'
     await state.relocate_home(new)
+    assert (new / marker).read_text() == '42'
     assert state.root == new
     assert state.app_db.get_setting('sentinel') == 'before'
     assert not (old / 'projects').exists()

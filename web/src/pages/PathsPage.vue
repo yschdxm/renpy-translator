@@ -28,6 +28,8 @@ interface SdkInfo {
   path: string
   major: number
 }
+type AndroidTools = Record<string, { jdk: number; api: string; build_tools: string[]; platform: boolean }>
+const android = ref<AndroidTools>({})
 const sdkList = ref<SdkInfo[]>([])
 const sdkVersion = ref('')
 const guiMode = ref(false)
@@ -38,9 +40,10 @@ const newDataDir = ref('')
 const migrating = ref(false)
 
 async function refresh() {
-  const settings = await api.get<{ sdks: SdkInfo[]; data_dir: string }>(
+  const settings = await api.get<{ sdks: SdkInfo[]; data_dir: string; android?: AndroidTools }>(
     '/api/settings')
   sdkList.value = settings.sdks || []
+  android.value = settings.android || {}
   dataDir.value = settings.data_dir
   if (!newDataDir.value) newDataDir.value = settings.data_dir
 }
@@ -135,6 +138,18 @@ usePageScroll(refresh)
           <n-button size="small" :disabled="!sdkVersion.trim()"
                     @click="downloadSdk(sdkVersion.trim())">{{ tr('下载') }}</n-button>
         </n-space>
+      </n-space>
+    </n-card>
+
+    <n-card size="small" :title="'Android · ' + tr('实验性功能')">
+      <n-space vertical>
+        <n-text class="rt-fs13 rt-path-text">{{ dataDir }}/tools/android</n-text>
+        <div v-for="(kit, version) in android" :key="version">
+          <n-tag size="small">RAPT {{ version }}</n-tag>
+          JDK {{ kit.jdk }} · Android {{ kit.api }} {{ kit.platform ? '✓' : '—' }}
+          · Build-Tools {{ kit.build_tools.join(', ') || '—' }}
+        </div>
+        <n-text class="rt-fs13 rt-path-text">{{ dataDir }}/android-identities</n-text>
       </n-space>
     </n-card>
 
