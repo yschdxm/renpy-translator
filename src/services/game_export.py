@@ -775,22 +775,38 @@ def assemble_app_shell(work_dir: Path, shell_dir: Path, app_name: str) -> Path:
     return app_out
 
 
+def validate_app_shell(app: Path) -> None:
+    """打包前只检查应用壳必要结构，缺少元数据或启动器时抛 RuntimeError。"""
+    contents = app / 'Contents'
+    if not (contents / 'Info.plist').is_file():
+        raise RuntimeError('macOS 应用壳缺少 Contents/Info.plist，请修复项目或取消带壳导出')
+    # 启动器名称取决于原游戏，Windows 工作副本也未必保留执行位。
+    macos = contents / 'MacOS'
+    if not macos.is_dir() or not any(
+            p.is_file() and not p.name.startswith('.') and p.stat().st_size
+            for p in macos.iterdir()):
+        raise RuntimeError('macOS 应用壳缺少 Contents/MacOS 启动器，请修复项目或取消带壳导出')
+
+
 def zip_directory(src_dir: Path, zip_path: Path, progress=None,
-                  cancel_event=None):
-    """把目录打成 zip（内容含目录结构），progress(0~1, 文本) 逐文件回报。
+                  cancel_event=None, *, include_root: bool = False) -> None:
+    """默认只打包目录内容，include_root=True 时保留源目录名作为 ZIP 顶层。
+
+    progress(0~1, 文本) 回报进度，取消时抛 ExportCancelled。
 
     Windows 磁盘无 unix 执行位，zf.write 会把 external_attr 写成 0——
     Mac 解压 .app 后启动器/shell 脚本不可执行，双击「无法打开」。
     对 Contents/MacOS/ 启动器与 .sh/.py 强制 0755；数据文件保持无执行位。
     """
     import zipfile
+    base_dir = src_dir.parent if include_root else src_dir
     files = [p for p in src_dir.rglob('*') if p.is_file()]
     total = len(files) or 1
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
         for i, p in enumerate(files, 1):
             if cancel_event is not None and cancel_event.is_set():
                 raise ExportCancelled()
-            rel = p.relative_to(src_dir)
+            rel = p.relative_to(base_dir)
             zf.write(p, rel)
             posix = rel.as_posix()
             if (posix.endswith(('.sh', '.py')) or 'Contents/MacOS/' in posix

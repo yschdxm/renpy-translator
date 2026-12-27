@@ -149,14 +149,17 @@ async def start_export_game(state, include_shell: bool = True,
             # zip 根即 Xxx.app（解压可双击）；无壳/不带壳则直接打包工程
             pack_root = work_dir
             shell_src = project_dir / 'app-shell'
-            if include_shell and shell_src.exists():
+            with_shell = include_shell and shell_src.exists()
+            if with_shell:
                 job.emit_progress(.92, '正在组装应用壳…')
-                from services.game_export import assemble_app_shell
+                from services.game_export import assemble_app_shell, validate_app_shell
 
                 def _assemble():
-                    return assemble_app_shell(
+                    app = assemble_app_shell(
                         work_dir, shell_src,
                         f'{state.current_project}.app')
+                    validate_app_shell(app)
+                    return app
 
                 pack_root = await state.run_sync(_assemble)
                 job.emit_log('已组装 macOS 应用壳（解压后可双击运行）')
@@ -170,7 +173,7 @@ async def start_export_game(state, include_shell: bool = True,
                 with tempfile.TemporaryDirectory(dir=exports_dir) as staging:
                     staged = Path(staging) / zip_path.name
                     zip_directory(
-                        pack_root, staged,
+                        pack_root, staged, include_root=with_shell,
                         progress=lambda v, t: job.emit_progress(
                             0.94 + v * 0.05, t),
                         cancel_event=job.cancel_event)

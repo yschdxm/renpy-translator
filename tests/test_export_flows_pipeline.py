@@ -102,14 +102,17 @@ def _make_db(path: Path) -> ProjectDatabase:
 
 # ---------- server/tasks/export.py 编排 ----------
 
-async def test_export_task_assembles_app_shell_and_writes_real_zip(tmp_path, monkeypatch):
-    """include_shell=True 且存在 app-shell/ 时，zip 根必须是 <project>.app 且内含 autorun 文件。"""
+@pytest.mark.parametrize('has_shell,include_shell', [(True, True), (True, False), (False, True)])
+async def test_export_task_assembles_app_shell_and_writes_real_zip(
+        tmp_path, monkeypatch, has_shell, include_shell):
+    """仅在启用且存在应用壳时保留 .app 顶层目录，否则直接打包工程内容。"""
     _make_font(tmp_path)
     proj_dir = _make_project_dir(tmp_path, 'mygame')
-    shell_dir = proj_dir / 'app-shell'
-    (shell_dir / 'Contents' / 'MacOS').mkdir(parents=True)
-    (shell_dir / 'Contents' / 'MacOS' / 'launcher').write_text('#!/bin/sh\n', encoding='utf-8')
-    (shell_dir / 'Contents' / 'Info.plist').write_text('<plist/>', encoding='utf-8')
+    if has_shell:
+        shell_dir = proj_dir / 'app-shell'
+        (shell_dir / 'Contents' / 'MacOS').mkdir(parents=True)
+        (shell_dir / 'Contents' / 'MacOS' / 'launcher').write_text('#!/bin/sh\n', encoding='utf-8')
+        (shell_dir / 'Contents' / 'Info.plist').write_text('<plist/>', encoding='utf-8')
 
     db = _make_db(proj_dir / 'project.db')
     try:
@@ -140,7 +143,7 @@ async def test_export_task_assembles_app_shell_and_writes_real_zip(tmp_path, mon
 
         job = Mock()
         job.cancel_event = threading.Event()
-        await start_export_game(state, include_shell=True, language_switch='none')
+        await start_export_game(state, include_shell=include_shell, language_switch='none')
         execute = state.jobs.create.call_args.args[3]
         result = await execute(job)
 
@@ -150,9 +153,25 @@ async def test_export_task_assembles_app_shell_and_writes_real_zip(tmp_path, mon
         assert zip_path.name == 'mygame-translated.zip'
         with zipfile.ZipFile(zip_path) as zf:
             names = set(zf.namelist())
-        assert 'Contents/MacOS/launcher' in names
-        assert 'Contents/Resources/autorun/game/tl/chinese/script.rpy' in names
-        assert 'Contents/Resources/autorun/game/fonts/TestCJK.ttf' in names
+            if has_shell and include_shell:
+                assert {name.split('/')[0] for name in names} == {'mygame.app'}
+                assert 'mygame.app/Contents/Info.plist' in names
+                launcher = zf.getinfo('mygame.app/Contents/MacOS/launcher')
+                assert launcher.create_system == 3
+                assert (launcher.external_attr >> 16) & 0o777 == 0o755
+                prefix = 'mygame.app/Contents/Resources/autorun/'
+            else:
+                assert not any(name.startswith(('mygame.app/', 'Contents/')) for name in names)
+                prefix = ''
+            assert prefix + 'game/tl/chinese/script.rpy' in names
+            assert prefix + 'game/fonts/TestCJK.ttf' in names
+        if has_shell and include_shell:
+            previous = zip_path.read_bytes()
+            (shell_dir / 'Contents/MacOS/launcher').unlink()
+            (shell_dir / 'Contents/MacOS/.DS_Store').write_bytes(b'metadata')
+            with pytest.raises(RuntimeError, match='启动器'):
+                await execute(job)
+            assert zip_path.read_bytes() == previous
     finally:
         db.close()
 
