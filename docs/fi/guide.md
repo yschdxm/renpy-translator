@@ -6,6 +6,10 @@
 
 ZIP voi sisältää kansioita, pelin ZIP-tiedoston tai APK:n ja sen RPA-tiedostot. Voit valita myös erilliset RPA-tiedostot pääpaketin kanssa. Jos pelejä tai alustoja löytyy useita, pura ulompi ZIP ja valitse yksi versio.
 
+Kohdealustan saman version alkuperäinen paketti (valinnainen) · ZIP / APK / XAPK / APKS
+
+**Vienti**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Kokeellinen)
+
 Tuo Ren'Py-käännöstyökalulla pelikansio tai ZIP-tiedosto paikalliseen projektiin, tarkista käännökset ja vie pelistä testattava kopio.
 
 > Tuo vain pelejä, joihin luotat ja joiden käsittelyyn sinulla on lupa. Mallille lähetettävät pyynnöt voivat sisältää lähdetekstiä, käännöksiä ja kontekstia, ja niistä voi aiheutua kuluja. Kokeile kääntää ensin pieni määrä tekstiä.

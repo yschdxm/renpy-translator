@@ -51,6 +51,9 @@ async def resume_job(job_id: str, state: AppState = Depends(require_project)):
     from ..tasks.names import start_names_all
 
     job = state.app_db.get_job(job_id)
+    if job and job['kind'] == 'export.game':
+        from ..tasks.platforms import retry
+        return await retry(state, job_id)
     if not job or job['status'] not in ('failed', 'interrupted'):
         raise ApiError(409, 'NOT_RESUMABLE', '仅可恢复失败或中断的翻译任务')
     db = state.db

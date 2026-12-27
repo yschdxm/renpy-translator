@@ -6,6 +6,10 @@
 
 ZIP dapat berisi folder, ZIP game lain di dalamnya atau APK beserta file RPA. File RPA terpisah juga bisa dipilih bersama paket utama. Jika terdeteksi beberapa game atau platform, ekstrak ZIP terluar lalu pilih satu edisi.
 
+Paket asli versi yang sama untuk platform tujuan (opsional) · ZIP / APK / XAPK / APKS
+
+**Ekspor**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Eksperimental)
+
 Gunakan alat penerjemah Ren'Py untuk mengimpor folder gim atau arsip ZIP ke proyek lokal, periksa terjemahannya, lalu ekspor salinan gim untuk diuji.
 
 > Impor hanya gim dari sumber tepercaya yang boleh Anda proses. Permintaan ke model dapat memuat teks sumber, terjemahan, dan konteks, serta dapat dikenai biaya. Uji terjemahan dengan sedikit teks terlebih dahulu.

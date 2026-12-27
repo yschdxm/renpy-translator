@@ -139,10 +139,10 @@ def service(home, exe, *, portable=False):
                 proc.wait(timeout=10)
 
 
-def job(api, path, expected='succeeded', body=None):
+def job(api, path, expected='succeeded', body=None, *, polls=300):
     ident = api(path, body or {})['job_id']
     assert ident
-    for _ in range(300):
+    for _ in range(polls):
         result = api('jobs/' + ident)
         if result['status'] in ('failed', 'cancelled', 'interrupted', 'succeeded'):
             assert result['status'] == expected, (path, result.get('error'), result['status'])

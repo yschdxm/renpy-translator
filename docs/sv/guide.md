@@ -6,6 +6,10 @@
 
 En ZIP kan innehålla mappar, en inbäddad ZIP med spelet eller en APK med RPA-filer. Du kan också välja separata RPA-filer tillsammans med huvudpaketet. Om flera spel eller plattformar hittas packar du upp den yttre ZIP-filen och väljer en utgåva.
 
+Originalpaket av samma version för målplattformen (valfritt) · ZIP / APK / XAPK / APKS
+
+**Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimentell)
+
 Med översättningsverktyget för Ren'Py importerar du en spelkatalog eller en ZIP-fil till ett lokalt projekt, granskar översättningarna och exporterar en kopia av spelet som går att testa.
 
 > Importera bara spel som du litar på och har tillstånd att bearbeta. Förfrågningar till modellen kan innehålla källtext, översättningar och sammanhang och kan medföra kostnader. Provöversätt en liten mängd text först.

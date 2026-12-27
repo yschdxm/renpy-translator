@@ -42,6 +42,8 @@
 
 **درآمد**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
 
+**برآمد**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (تجرباتی)
+
 <br>
 
 ## اس کی ضرورت کیوں ہے؟

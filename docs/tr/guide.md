@@ -6,6 +6,10 @@
 
 ZIP, klasörler, iç içe bir oyun ZIP dosyası veya RPA dosyalarıyla birlikte bir APK içerebilir. Ayrı RPA dosyalarını da ana paketle birlikte seçebilirsiniz. Birden çok oyun veya platform algılanırsa dış ZIP dosyasını açıp tek bir sürüm seçin.
 
+Hedef platform için aynı sürümün özgün paketi (isteğe bağlı) · ZIP / APK / XAPK / APKS
+
+**Dışa aktarma**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Deneysel)
+
 Ren'Py Çeviri Aracı ile oyun klasörünü veya ZIP'ini yerel bir projeye aktarın, çevirileri gözden geçirin ve test edilebilir bir oyun kopyası dışa aktarın.
 
 > Yalnızca güvendiğiniz ve işleme izniniz olan oyunları içe aktarın. Model istekleri kaynak metni, çeviriyi ve bağlamı içerebilir ve ücret doğurabilir. Önce az sayıda metni deneme çevirisiyle çevirin.

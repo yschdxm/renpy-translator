@@ -6,6 +6,10 @@
 
 ZIP może zawierać foldery, zagnieżdżony ZIP z grą lub APK z plikami RPA. Osobne pliki RPA można też wybrać wraz z pakietem głównym. Jeśli wykryto kilka gier lub platform, rozpakuj zewnętrzny ZIP i wybierz jedno wydanie.
 
+Oryginalny pakiet tej samej wersji dla platformy docelowej (opcjonalnie) · ZIP / APK / XAPK / APKS
+
+**Eksport**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Eksperymentalne)
+
 Za pomocą tłumacza Ren'Py zaimportuj folder gry lub archiwum ZIP do lokalnego projektu, sprawdź tłumaczenia i wyeksportuj kopię gry do testów.
 
 > Importuj tylko gry z zaufanych źródeł, które możesz przetwarzać za zgodą. Żądania do modelu mogą zawierać tekst źródłowy, tłumaczenia i kontekst oraz wiązać się z opłatami. Zacznij od próbnego tłumaczenia krótkiego fragmentu.

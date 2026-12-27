@@ -1,5 +1,7 @@
 {
   "直接读取本机文件，无需上传。可多选主包与分包。": "Dateien direkt ohne Upload lesen. Hauptpaket und Teile lassen sich gemeinsam auswählen.",
+  "同版本目标原包（可选）": "Originalpaket derselben Version für die Zielplattform (optional)",
+  "我同意 Android SDK 许可协议": "Ich akzeptiere die Lizenzvereinbarung für das Android SDK",
   "实验性功能": "Experimentell",
   "\" 创建成功！": "“ wurde erstellt!",
   "# 注释": "# Kommentar",

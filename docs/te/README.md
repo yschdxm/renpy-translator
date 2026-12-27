@@ -42,6 +42,8 @@
 
 **దిగుమతి**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
 
+**ఎగుమతి**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (ప్రయోగాత్మకం)
+
 <br>
 
 ## ఇది ఎందుకు అవసరం

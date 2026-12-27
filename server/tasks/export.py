@@ -1,6 +1,6 @@
 from ..target_prompts import checked
 async def start_export_game(state, include_shell: bool = True,
-                           language_switch: str = 'inline'):
+                           language_switch: str = 'inline', *, targets=None, android=None, supplements=None):
     """启动导出游戏任务（state 可为 AppState 或项目运行时）"""
     # 未翻译/翻译不完全也允许导出（未译条目保持原文），由任务日志与前端提醒
     counts = {
@@ -61,7 +61,12 @@ async def start_export_game(state, include_shell: bool = True,
                     language_switch=language_switch,
                 )
 
+            if targets:
+                from .platforms import scope_version
+                before_export = await state.db_call(scope_version, state.db)
             result = await state.run_sync(_export)
+            if targets and before_export != await state.db_call(scope_version, state.db):
+                raise RuntimeError('组装期间项目内容已改变，请重新导出')
             job.check_cancelled()
             if not result['success']:
                 raise RuntimeError(result['message'])
@@ -81,7 +86,11 @@ async def start_export_game(state, include_shell: bool = True,
                     break
                 if status == 'reexport' and attempt < 2:
                     job.emit_log('译文自动修复后需要重新导出，正在重新组装')
+                    if targets:
+                        before_export = await state.db_call(scope_version, state.db)
                     result = await state.run_sync(lambda: _export(.78, .88))
+                    if targets and before_export != await state.db_call(scope_version, state.db):
+                        raise RuntimeError('重新组装期间项目内容已改变，请重新导出')
                     job.check_cancelled()
                     if not result['success']:
                         raise RuntimeError(result['message'])
@@ -99,10 +108,41 @@ async def start_export_game(state, include_shell: bool = True,
                                  work_dir, job.emit_log)
             decompiled = await state.db_call(
                 load_decompiled_manifest, state.db, 'decompiled_rpy_files')
+            edits = Path(tmp) / 'edits'
+            compile_error = False
+            if targets and 'android' in targets:
+                from services.platform_export import changed_bytecode
+                try:
+                    await state.run_sync(changed_bytecode, game_work_dir / 'game',
+                                         work_dir / 'game', edits)
+                except ValueError:
+                    compile_error = True
             stats = await state.run_sync(
                 restore_original_rpyc, work_dir, job.emit_log,
                 len(decompiled))
             job.emit_log(f"已还原 {stats['restored']} 个游戏原始 .rpyc")
+
+            if targets:
+                from .platforms import cache_path, content_version, snapshot, publish
+                folder = cache_path(state, job.id)
+                android_options = dict(android or {})
+                if 'android' in targets:
+                    import uuid
+                    def android_identity():
+                        key = state.db.get_meta('translation_project_id')
+                        if not key:
+                            key = uuid.uuid4().hex
+                            state.db.set_meta('translation_project_id', key)
+                        return key, state.db.get_meta('translation_target_locale') or 'zh-Hans'
+                    identity, locale = await state.db_call(android_identity)
+                    android_options.update(project_id=identity, locale=locale)
+                info = dict(project=state.current_project, batch=job.id, pending=list(targets),
+                            sdk=str(Path(sdk_path).resolve()), source_root=str(game_work_dir),
+                            published={}, supplements=supplements or {}, language_switch=language_switch, android=android_options,
+                            compile_error=compile_error, db=await state.db_call(content_version, state.db))
+                await state.run_sync(snapshot, folder, work_dir, edits, game_work_dir,
+                                     job.check_cancelled, info)
+                return await publish(state, job, folder, info)
 
             # 打包为 {项目名}-translated.zip（exports/{项目名}/ 下，与项目包同目录）
             # 带壳导出：工程落进 .app 壳的 Contents/Resources/autorun，
@@ -147,5 +187,5 @@ async def start_export_game(state, include_shell: bool = True,
 
     with await checked(state, *(['export.fix'] if state.translator else [])):
         job = state.jobs.create('export.game', f'导出游戏（{state.current_project}）',
-                                {}, body, exclusive=True)
+                                {'platforms': targets} if targets else {}, body, exclusive=True)
     return {'job_id': job.id}

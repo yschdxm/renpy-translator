@@ -42,6 +42,8 @@
 
 **Importação**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
 
+**Exportação**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimental)
+
 <br>
 
 ## Por que ela é necessária

@@ -1,5 +1,7 @@
 {
   "直接读取本机文件，无需上传。可多选主包与分包。": "Direktläsning utan uppladdning. Välj huvudpaketet och delarna tillsammans.",
+  "同版本目标原包（可选）": "Originalpaket av samma version för målplattformen (valfritt)",
+  "我同意 Android SDK 许可协议": "Jag godkänner licensavtalet för Android SDK",
   "实验性功能": "Experimentell",
   "\" 创建成功！": "\" skapades!",
   "# 注释": "# Kommentar",

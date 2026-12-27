@@ -423,7 +423,14 @@ class ExportHealer:
                 if not written:
                     log(f"  {e['file']}:{e['line']} 无法定向写回条目，跳过")
                     continue
-                await loop.run_in_executor(None, update, row['id'], new_text)
+                if hasattr(type(self.db), 'save_translation_if_unchanged'):
+                    saved = await loop.run_in_executor(
+                        None, self.db.save_translation_if_unchanged, kind, row['id'],
+                        row['translated_text'], new_text)
+                    if saved != new_text:
+                        raise RuntimeError('校验期间译文已修改，已保留人工编辑，请重新导出')
+                else:
+                    await loop.run_in_executor(None, update, row['id'], new_text)
                 if action == 'fix':
                     log(f"  修复译文: {original[:30]!r} → {new_text[:30]!r}")
                 else:

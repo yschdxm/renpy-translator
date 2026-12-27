@@ -6,6 +6,10 @@
 
 ZIP může obsahovat složky, další ZIP se hrou nebo APK se soubory RPA. Samostatné soubory RPA můžete vybrat spolu s hlavním balíčkem. Pokud se najde více her nebo platforem, rozbalte vnější ZIP a vyberte jednu verzi.
 
+Původní balíček stejné verze pro cílovou platformu (volitelné) · ZIP / APK / XAPK / APKS
+
+**Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimentální)
+
 Pomocí překladového nástroje pro Ren'Py importujte složku hry nebo soubor ZIP do místního projektu, zkontrolujte překlady a vyexportujte kopii hry k otestování.
 
 > Importujte pouze hry z důvěryhodných zdrojů, které máte oprávnění zpracovávat. Požadavky na model mohou obsahovat zdrojový text, překlady a kontext a mohou být zpoplatněné. Nejdříve zkuste přeložit krátký úsek textu.

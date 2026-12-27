@@ -1,5 +1,7 @@
 {
   "直接读取本机文件，无需上传。可多选主包与分包。": "Citire directă fără încărcare. Selectează împreună pachetul principal și părțile sale.",
+  "同版本目标原包（可选）": "Pachet original pentru platforma țintă, aceeași versiune (opțional)",
+  "我同意 Android SDK 许可协议": "Accept acordul de licență Android SDK",
   "实验性功能": "Experimental",
   "\" 创建成功！": "\" a fost creat cu succes!",
   "# 注释": "# Comentariu",

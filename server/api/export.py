@@ -3,7 +3,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..deps import require_project
 from ..errors import ApiError
@@ -36,9 +36,9 @@ async def export_info(state: AppState = Depends(require_project)):
             raise ApiError(409, 'NO_PROJECT', '请先打开项目')
         return (db.get_dialogue_count(), db.get_ui_text_count(), db.get_char_dict_count(),
                 target_info(db), db.get_meta('font_default'), db.get_meta('font_replacements'),
-                db.get_meta('decompiled_rpy_files'))
+                db.get_meta('decompiled_rpy_files'), db.get_meta('source_platform'))
 
-    d, u, n, target, font_default, font_replacements, decompiled_meta = await state.db_call(snapshot)
+    d, u, n, target, font_default, font_replacements, decompiled_meta, source_platform = await state.db_call(snapshot)
     total = d['total'] + u['total'] + n['total']
     translated = d['translated'] + u['translated'] + n['translated']
     # 标记校验前置与同名冲突前置均为只读扫描，放 run_sync 执行（内部 DB 查询自带 db._lock），
@@ -65,7 +65,7 @@ async def export_info(state: AppState = Depends(require_project)):
         'override_conflicts': override_conflicts,
         'layer_summary': layer_summary,
         'legacy_no_backup': legacy_no_backup,
-        # 导出产物只有 exports/{项目名}/{项目名}-translated.zip
+        'source_platform': source_platform,
         'exports_dir': str(_exports_dir(state, project)),
         # macOS 来源项目建项时快照了 .app 壳：导出可选套壳产出可双击 .app
         'has_shell': (project_dir / 'app-shell').exists(),
@@ -161,7 +161,18 @@ async def markup_check_one(req: MarkupCheckIn,
             'translated_text': row.get('translated_text') or ''}
 
 
+class AndroidOptions(BaseModel):
+    package: str = ''
+    identity: str = 'default'
+    offline: bool = False
+    license: bool = False
+    previous_version: int = Field(default=0, ge=0, lt=2100000000)
+
+
 class ExportGameReq(BaseModel):
+    targets: list[Literal['pc', 'mac', 'android']] | None = None
+    android: AndroidOptions | None = None
+    supplements: dict[Literal['pc', 'mac', 'android'], str] | None = None
     shell: bool = True   # macOS 项目导出套 .app 壳（无壳项目忽略）
     # 语言切换方式：default 只默认中文 / float 浮标 / inline 内嵌按钮
     language_switch: str = 'inline'
@@ -176,4 +187,10 @@ async def export_game(req: ExportGameReq | None = None,
     if language_switch not in LANGUAGE_SWITCH_MODES:
         raise ApiError(400, 'BAD_LANGUAGE_SWITCH',
                        f'不支持的语言切换方式: {language_switch}')
+    if req and req.targets is not None:
+        if not req.targets or len(set(req.targets)) != len(req.targets):
+            raise ApiError(400, 'BAD_TARGETS', '请选择不重复的导出平台')
+        return await start_export_game(state, include_shell, language_switch,
+                                       targets=req.targets, supplements=req.supplements,
+                                       android=(req.android or AndroidOptions()).model_dump())
     return await start_export_game(state, include_shell, language_switch)

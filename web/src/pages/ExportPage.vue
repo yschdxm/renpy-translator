@@ -3,7 +3,7 @@ import { tr, uiLocale } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 导出游戏页：统计 + 一键导出（任务进度走全局对话框） */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { NAlert, NButton, NCard, NCheckbox, NRadioButton, NRadioGroup, NSpace, NText, useMessage } from 'naive-ui'
+import { NAlert, NButton, NCard, NCheckbox, NCheckboxGroup, NInput, NInputNumber, NRadioButton, NRadioGroup, NSpace, NText, useMessage } from 'naive-ui'
 import { FolderOpenOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
@@ -55,6 +55,7 @@ interface ExportInfo {
   override_conflicts: { count: number; samples: OverrideConflict[] }
   exports_dir: string
   has_shell: boolean
+  source_platform?: string
   legacy_no_backup: boolean
   /** 游戏里有没有可注入内嵌语言按钮的设置界面 */
   language_inline_available: boolean
@@ -71,6 +72,13 @@ const showMarkupDialog = ref(false)
 const showConflictsDialog = ref(false)
 /** macOS 项目导出带 .app 壳（默认带；无壳项目此值无意义） */
 const withShell = ref(true)
+const targets = ref<string[]>([])
+const supplements = ref<Record<string, string>>({})
+const androidPackage = ref('')
+const identity = ref('default')
+const sdkLicense = ref(false)
+const previousVersion = ref<number | null>(null)
+const sending = ref(false)
 /** 语言切换方式：default 只默认目标语言 / float 浮标 / inline 内嵌按钮 */
 const languageSwitch = ref<LanguageSwitchMode>('default')
 
@@ -110,6 +118,7 @@ async function load() {
   try {
     const result = await api.get<ExportInfo>('/api/current/export/info', request.signal)
     if (request.signal.aborted || project !== session.currentProject) return
+    if (!info.value && result.source_platform === 'android') targets.value = ['android']
     info.value = result
     // 当前选择在这个游戏里不可用（切换项目、刷新后）：退到可用项
     languageSwitch.value = resolveMode(languageSwitch.value, info.value)
@@ -121,12 +130,24 @@ async function load() {
 }
 
 async function startExport() {
+  if (sending.value) return
+  sending.value = true
   try {
+    const originals = Object.fromEntries(targets.value.filter(t => supplements.value[t]?.trim())
+      .map(t => [t, supplements.value[t].trim()]))
     const data = await jobsStore.prepare(() => api.post<{ job_id: string }>('/api/current/export/game',
-      { shell: withShell.value, language_switch: languageSwitch.value }))
+      { shell: withShell.value, language_switch: languageSwitch.value,
+        ...(Object.keys(originals).length ? { supplements: originals } : {}),
+        ...(targets.value.length ? { targets: [...targets.value] } : {}),
+        ...(targets.value.includes('android')
+          ? { android: { package: androidPackage.value.trim(), identity: identity.value.trim(), license: sdkLicense.value,
+            previous_version: previousVersion.value || 0 } } : {}),
+      }))
     jobsStore.track(data.job_id)
   } catch (e) {
     toastError(message, e)
+  } finally {
+    sending.value = false
   }
 }
 
@@ -143,6 +164,12 @@ onMounted(load)
 watch(() => session.currentProject, (project) => {
   infoRequest?.abort()
   info.value = null
+  targets.value = []
+  supplements.value = {}
+  androidPackage.value = ''
+  identity.value = 'default'
+  sdkLicense.value = false
+  previousVersion.value = null
   if (project) void load()
 }, { flush: 'post' })
 onBeforeUnmount(() => infoRequest?.abort())
@@ -170,14 +197,41 @@ usePageScroll(load)
           <n-button v-if="info" size="small" :render-icon="renderIcon(FolderOpenOutline)" @click="revealExports">
             {{ tr('打开导出目录') }}
           </n-button>
-          <n-checkbox v-if="info?.has_shell" v-model:checked="withShell">
+          <n-checkbox v-if="info?.has_shell && !targets.length" v-model:checked="withShell">
             {{ tr('带 macOS 应用壳（解压后可双击运行）') }}
           </n-checkbox>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
         </template>
       </page-toolbar>
     </template>
-    <n-text depth="3" class="rt-fs12">
+    <n-space v-if="info" align="center">
+      <n-text>{{ tr('导出为') }}</n-text>
+      <n-checkbox-group v-model:value="targets">
+        <n-space>
+          <n-checkbox value="pc">PC · Windows + Linux</n-checkbox>
+          <n-checkbox value="mac">macOS · .app ZIP</n-checkbox>
+          <n-checkbox value="android">Android · APK · {{ tr('实验性功能') }}</n-checkbox>
+        </n-space>
+      </n-checkbox-group>
+    </n-space>
+    <details v-if="targets.length">
+      <summary>{{ tr('同版本目标原包（可选）') }}</summary>
+      <n-space vertical>
+        <n-input v-for="t in targets" :key="t" v-model:value="supplements[t]"
+                 :placeholder="t + (t === 'android' ? ' · APK / XAPK / APKS' : ' · ZIP')" />
+      </n-space>
+    </details>
+    <n-space v-if="targets.includes('android')" vertical>
+      <n-space align="center">
+        <n-checkbox v-model:checked="sdkLicense">{{ tr('我同意 Android SDK 许可协议') }}</n-checkbox>
+        <a href="https://developer.android.com/studio#terms" target="_blank" rel="noopener noreferrer">Android SDK</a>
+      </n-space>
+      <n-input v-model:value="androidPackage" placeholder="Android applicationId · auto" />
+      <n-input v-model:value="identity" placeholder="Android signing ID · default / external" />
+      <n-input-number v-model:value="previousVersion" :min="0" :max="2099999999"
+                      :precision="0" placeholder="Android versionCode + 1" />
+    </n-space>
+    <n-text v-if="!targets.length" depth="3" class="rt-fs12">
       {{ tr('导出为') }} {{ session.currentProject }}{{ tr('-translated.zip（与项目包同目录），解压即可运行') }}
       <template v-if="info?.target"> {{ tr('· 目标语言：') }}{{ targetLabel }}（{{ info.target.locale }}）</template>
     </n-text>

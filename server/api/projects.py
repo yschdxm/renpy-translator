@@ -805,7 +805,7 @@ async def list_packages(name: str, state: AppState = Depends(get_state)):
     _migrate_flat_packages(state, name)
     exports_dir = _exports_dir(state, name)
     packages = []
-    for zf in sorted(exports_dir.glob('*.zip'),
+    for zf in sorted((*exports_dir.glob('*.zip'), *exports_dir.glob('*.apk')),
                      key=lambda p: p.stat().st_mtime, reverse=True):
         st = zf.stat()
         packages.append({'file': zf.name, 'size': st.st_size,

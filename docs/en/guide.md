@@ -6,6 +6,10 @@
 
 A ZIP can contain folders, a nested game ZIP or an APK with its RPA files. You can also select separate RPA files alongside the main package. If several games or platforms are detected, extract the outer ZIP and select just one edition.
 
+Original package for the target platform, same version (optional) · ZIP / APK / XAPK / APKS
+
+**Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimental)
+
 Use Ren'Py Translator to import a game folder or ZIP file into a local project, review the translations, and export a copy of the game for testing.
 
 Import only games you trust and have permission to process. Model requests may contain source text, translations, and context, and may incur charges. Start with a small test translation.
@@ -261,6 +265,14 @@ The app analyzes game scripts without running them and maps the story by scene. 
 - **Engine rendering (experimental)** This switch also controls the Story Map. Turn it on to render character sprites in the engine sandbox. Rendering is highly experimental and may fail. The app displays an error if it does.
 
 ## 11. Export Game
+
+For Android input, select one complete APK, all matching APK splits and ZIP-based OBB files together, or a single XAPK or APKS. Ambiguous variants require a single matching set. Use trusted packages only. The importer cannot confirm the publisher or detect every missing asset. Original backups retain the Android files you supplied.
+
+Select one or more targets for a shared build. Leave all boxes empty for the previous export mode. Generated runtimes require the exact SDK. PC ZIPs target Windows and Linux x86_64. Mac apps are unsigned and unnotarized. To supply a matching original package, enter its path on the machine running the translator. A common script or archive must match. Extra content remains untranslated. Native plugins and touch support may need separate work.
+
+Android builds are experimental. First use may download RAPT, a JDK, Android SDK components and Gradle dependencies. Read the license before accepting it. Keep the same application ID and signing ID for updates. Securely back up the android-identities directory separately and never share it. Large games use a ZIP containing a starter APK and numbered .rtdata files. Extract everything and select the volumes in order on first launch. Device testing is still required.
+
+Successful packages remain in the export folder. Retry a failed batch from the task list to build just the missing targets without calling a model again. If the project or snapshot changes, start a new export.
 
 ![Export Game](../screenshots/06-export.png)
 

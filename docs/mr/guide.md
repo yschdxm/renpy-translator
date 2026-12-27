@@ -6,6 +6,10 @@
 
 ZIP मध्ये फोल्डर, गेमची आतील ZIP किंवा RPA फाइलसह APK असू शकते. स्वतंत्र RPA फाइलही मुख्य पॅकेजसोबत निवडता येतात. अनेक गेम किंवा प्लॅटफॉर्म आढळल्यास बाहेरची ZIP उघडून एकच आवृत्ती निवडा.
 
+लक्ष्य प्लॅटफॉर्मसाठी त्याच आवृत्तीचे मूळ पॅकेज (पर्यायी) · ZIP / APK / XAPK / APKS
+
+**निर्यात**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (प्रायोगिक)
+
 **इतर भाषा · Languages**
 
 [English](../en/guide.md) · [繁體中文](../zh-Hant/guide.md) · [日本語](../ja/guide.md) · [한국어](../ko/guide.md) · [Español](../es/guide.md) · [Français](../fr/guide.md) · [Deutsch](../de/guide.md) · [Italiano](../it/guide.md) · [Português](../pt/guide.md) · [Nederlands](../nl/guide.md)

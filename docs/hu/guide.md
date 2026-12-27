@@ -6,6 +6,10 @@
 
 A ZIP mappákat, a játék ZIP-fájlját vagy APK-t és hozzá tartozó RPA-fájlokat tartalmazhat. A különálló RPA-fájlokat a főcsomaggal együtt is kijelölheti. Több játék vagy platform esetén bontsa ki a külső ZIP-et, és válasszon egy kiadást.
 
+Azonos verziójú eredeti csomag a célplatformhoz (opcionális) · ZIP / APK / XAPK / APKS
+
+**Exportálás**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Kísérleti)
+
 A Ren'Py fordítóeszközzel importáljon egy játékmappát vagy ZIP-fájlt helyi projektbe, ellenőrizze a fordításokat, majd exportálja a játék tesztelhető példányát.
 
 Csak olyan játékot importáljon, amelyben megbízik, és amelynek feldolgozására engedélye van. A modellkérések tartalmazhatják az eredeti szöveget, a fordítást és a kontextust, és költséggel is járhatnak. Először csak kevés szöveggel próbálja ki.

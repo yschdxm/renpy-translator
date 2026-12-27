@@ -67,6 +67,23 @@ afterEach(() => {
 })
 
 describe('ExportPage 导出游戏页', () => {
+  it('从同一项目同时导出两个桌面平台包', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce(fullInfo)
+    vi.mocked(api.post).mockResolvedValueOnce({ job_id: 'targets' })
+    const track = vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
+    await flushPromises()
+    for (const title of ['PC · Windows', 'macOS · .app']) {
+      await wrapper.findAllComponents(NCheckbox).find(c => c.text().includes(title))!.trigger('click')
+    }
+    await wrapper.findAll('button').find(b => b.text() === '开始导出')!.trigger('click')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/current/export/game',
+      expect.objectContaining({ targets: ['pc', 'mac'] }))
+    expect(track).toHaveBeenCalledWith('targets')
+    wrapper.unmount()
+  })
+
   it('全部完成时直接导出并跟踪后台任务，支持切换语言模式和关闭 macOS 壳', async () => {
     vi.mocked(api.get).mockResolvedValueOnce(fullInfo)
     vi.mocked(api.post).mockResolvedValueOnce({ job_id: 'exp-1' }).mockResolvedValueOnce({})

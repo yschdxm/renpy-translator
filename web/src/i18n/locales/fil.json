@@ -1,5 +1,7 @@
 {
   "直接读取本机文件，无需上传。可多选主包与分包。": "Direktang basahin nang walang upload. Piliin nang sabay ang pangunahing package at mga bahagi nito.",
+  "同版本目标原包（可选）": "Orihinal na pakete ng parehong bersyon para sa target na platform (opsyonal)",
+  "我同意 Android SDK 许可协议": "Sumasang-ayon ako sa lisensya ng Android SDK",
   "实验性功能": "Eksperimental",
   "\" 创建成功！": "\" matagumpay na nagawa!",
   "# 注释": "# Komento",

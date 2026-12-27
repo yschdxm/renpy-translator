@@ -1,5 +1,7 @@
 {
   "直接读取本机文件，无需上传。可多选主包与分包。": "Leitura direta sem envio. Selecione o pacote principal e as partes em conjunto.",
+  "同版本目标原包（可选）": "Pacote original da mesma versão para a plataforma de destino (opcional)",
+  "我同意 Android SDK 许可协议": "Aceito o contrato de licença do Android SDK",
   "实验性功能": "Experimental",
   "\" 创建成功！": "\" Criado com sucesso!",
   "# 注释": "# Comentário",

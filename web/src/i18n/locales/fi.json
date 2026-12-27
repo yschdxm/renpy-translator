@@ -1,5 +1,7 @@
 {
   "直接读取本机文件，无需上传。可多选主包与分包。": "Suora luku ilman lähetystä. Valitse pääpaketti ja sen osat yhdessä.",
+  "同版本目标原包（可选）": "Kohdealustan saman version alkuperäinen paketti (valinnainen)",
+  "我同意 Android SDK 许可协议": "Hyväksyn Android SDK:n käyttöoikeussopimuksen",
   "实验性功能": "Kokeellinen",
   "\" 创建成功！": "\" luotu!",
   "# 注释": "# Kommentti",

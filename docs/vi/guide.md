@@ -6,6 +6,10 @@
 
 ZIP có thể chứa thư mục, tệp ZIP trò chơi lồng bên trong hoặc APK kèm các tệp RPA. Bạn cũng có thể chọn các tệp RPA riêng cùng gói chính. Nếu phát hiện nhiều trò chơi hoặc nền tảng, hãy giải nén ZIP ngoài cùng và chọn một phiên bản.
 
+Gói gốc cùng phiên bản cho nền tảng đích (không bắt buộc) · ZIP / APK / XAPK / APKS
+
+**Xuất**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Thử nghiệm)
+
 Dùng công cụ dịch Ren'Py để nhập thư mục trò chơi hoặc tệp ZIP vào dự án cục bộ, soát lại bản dịch rồi xuất một bản sao của trò chơi để kiểm thử.
 
 Chỉ nhập trò chơi từ nguồn đáng tin cậy mà bạn được phép xử lý. Yêu cầu gửi đến mô hình có thể chứa văn bản gốc, bản dịch và ngữ cảnh, đồng thời có thể phát sinh chi phí. Hãy dịch thử một đoạn ngắn trước.

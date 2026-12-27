@@ -42,6 +42,8 @@
 
 **ייבוא**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
 
+**ייצוא**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (ניסיוני)
+
 <br>
 
 ## למה צריך את הכלי?

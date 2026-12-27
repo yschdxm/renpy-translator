@@ -6,6 +6,10 @@
 
 Le ZIP peut contenir des dossiers, un autre ZIP du jeu ou un APK avec ses fichiers RPA. Vous pouvez aussi sélectionner les RPA séparés avec le paquet principal. Si plusieurs jeux ou plateformes sont détectés, décompressez le ZIP externe et choisissez une seule édition.
 
+Paquet d’origine de même version pour la plateforme cible (facultatif) · ZIP / APK / XAPK / APKS
+
+**Exportation**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Expérimental)
+
 Avec l’outil de traduction pour Ren'Py, importez un dossier de jeu ou un fichier ZIP dans un projet local, relisez les traductions, puis exportez une copie du jeu à tester.
 
 Importez uniquement des jeux auxquels vous faites confiance et que vous êtes autorisé à traiter. Les requêtes au modèle peuvent contenir du texte source, des traductions et du contexte, et entraîner des frais. Commencez par traduire un court extrait.

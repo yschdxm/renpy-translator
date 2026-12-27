@@ -1,5 +1,7 @@
 {
   "直接读取本机文件，无需上传。可多选主包与分包。": "Đọc trực tiếp không cần tải lên. Chọn gói chính và các phần cùng lúc.",
+  "同版本目标原包（可选）": "Gói gốc cùng phiên bản cho nền tảng đích (không bắt buộc)",
+  "我同意 Android SDK 许可协议": "Tôi đồng ý với thỏa thuận cấp phép Android SDK",
   "实验性功能": "Thử nghiệm",
   "\" 创建成功！": "” đã được tạo thành công!",
   "# 注释": "# Chú thích",

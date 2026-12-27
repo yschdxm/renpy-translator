@@ -42,6 +42,8 @@
 
 **आयात**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
 
+**निर्यात**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (प्रायोगिक)
+
 <br>
 
 ## याची गरज का आहे

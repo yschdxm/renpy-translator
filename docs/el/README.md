@@ -42,6 +42,8 @@
 
 **Εισαγωγή**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
 
+**Εξαγωγή**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Πειραματικό)
+
 <br>
 
 ## Γιατί χρειάζεται

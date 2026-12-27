@@ -42,6 +42,8 @@
 
 **Tuonti**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
 
+**Vienti**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Kokeellinen)
+
 <br>
 
 ## Miksi työkalua tarvitaan?

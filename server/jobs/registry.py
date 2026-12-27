@@ -250,11 +250,12 @@ class JobRegistry:
                 else:
                     if isinstance(result, dict) and (result.get('stashed') or result.get('failed')):
                         _log.error('任务部分失败 %s，未完成 %s', kind, result.get('stashed') or result.get('failed'))
-                    self._finalize(
-                        job,
-                        {'status': 'succeeded', 'result': result or {},
-                         'progress': 1.0},
-                        {'status': 'succeeded', 'result': result or {}})
+                    terminal = {'status': 'succeeded', 'result': result or {}}
+                    if kind == 'export.game' and isinstance(result, dict) and result.get('platform_errors'):
+                        reasons = result['platform_errors']
+                        terminal.update(status='failed', error=' / '.join(
+                            f'{target} {message}' for target, message in reasons.items()))
+                    self._finalize(job, dict(terminal, progress=1.0), terminal)
             except (JobCancelled, RequestCancelledError):
                 self._finalize(job, {'status': 'cancelled'},
                                {'status': 'cancelled'})

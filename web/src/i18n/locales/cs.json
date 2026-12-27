@@ -1,5 +1,7 @@
 {
   "直接读取本机文件，无需上传。可多选主包与分包。": "Přímé čtení bez nahrávání. Vyberte hlavní balíček i jeho části společně.",
+  "同版本目标原包（可选）": "Původní balíček stejné verze pro cílovou platformu (volitelné)",
+  "我同意 Android SDK 许可协议": "Souhlasím s licenční smlouvou Android SDK",
   "实验性功能": "Experimentální",
   "\" 创建成功！": "“ byl úspěšně vytvořen!",
   "# 注释": "# Komentář",

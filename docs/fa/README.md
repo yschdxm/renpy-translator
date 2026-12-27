@@ -42,6 +42,8 @@
 
 **ورود**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
 
+**خروجی**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (آزمایشی)
+
 <br>
 
 ## چرا به این ابزار نیاز دارید؟

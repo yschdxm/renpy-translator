@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -178,7 +179,7 @@ def verify_export(play_dir, target, language_switch='default'):
         assert switch_re.search(float_text), f'浮标未切换到目标层 {target.layer}'
 
 
-def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
+def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None, platforms=False):
     target = resolve(target_locale)
     from sdk_manager import SDKManager
     import prompt_store
@@ -192,7 +193,8 @@ def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
     if not SDKManager().is_valid_sdk(original):
         raise SystemExit(f'本机未安装 SDK {version}')
     sdk = home / 'tools' / original.name
-    shutil.copytree(original, sdk)
+    shutil.copytree(original, sdk, ignore=shutil.ignore_patterns(
+        'rapt', '*.keystore', '*.jks', '*.p12', 'local.properties'))
     install_font(home, sdk, version, font)
     verify_language_matrix(home, sdk)
     game_script = make_game(target)
@@ -254,6 +256,23 @@ def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
         translated = {r['original_text']: r['translated_text'] for r in api('current/texts/dialogue')['rows']}
         assert translated == {'Harbor one': model.translation, 'Harbor two': manual}
         job(api, 'current/export/game', body=dict(shell=False, language_switch='default'))
+        if platforms:
+            job(api, 'current/export/game', body=dict(targets=['pc', 'mac'], language_switch='default'), polls=3000)
+            for target_os in ('pc', 'mac'):
+                archive, = (home / 'exports/probe').glob(f'probe-translated-*-{target_os}.zip')
+                with ZipFile(archive) as dist:
+                    assert dist.testzip() is None
+                    root = home / ('check-' + target_os)
+                    dist.extractall(root)
+                    story, = root.glob('**/game/script.rpy')
+                    verify_export(story.parent.parent, target, language_switch='default')
+                    if target_os == 'pc' and sys.platform == 'win32':
+                        base = story.parent.parent
+                        exe_path = base / 'RTprobe.exe'
+                        subprocess.run([str(exe_path), str(base), 'rt_probe'], cwd=base, check=True,
+                                       timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+                        assert (base / 'observed.txt').read_text('utf-8-sig').splitlines() == [
+                            model.translation, manual]
         assert len(model.calls) == 2
     with ZipFile(home / 'exports/probe/probe-translated.zip') as package:
         assert package.testzip() is None
@@ -273,6 +292,7 @@ def parse_args(argv=None):
     parser.add_argument('--exe', type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument('--interrupt', action='store_true',
                         help='模型收到请求后中断临时服务进程，默认模拟 401')
+    parser.add_argument('--platforms', action='store_true', help='同时验证 PC 与 macOS 发行包')
     parser.add_argument('--compiled', action='store_true',
                         help='第二个脚本只提供本次合成游戏的 .rpyc，验证包内反编译环境')
     parser.add_argument('--target-locale', default=DEFAULT,
@@ -300,6 +320,6 @@ if __name__ == '__main__':
             threading.Thread(target=model.serve_forever, daemon=True).start()
             try:
                 run(home, args.sdk, args.exe, model, args.compiled,
-                    target_locale=target.locale, font=args.font)
+                    target_locale=target.locale, font=args.font, platforms=args.platforms)
             finally:
                 model.shutdown()

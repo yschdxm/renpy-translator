@@ -1,5 +1,7 @@
 {
   "直接读取本机文件，无需上传。可多选主包与分包。": "Yüklemeden doğrudan okur. Ana paket ve parçalarını birlikte seçebilirsiniz.",
+  "同版本目标原包（可选）": "Hedef platform için aynı sürümün özgün paketi (isteğe bağlı)",
+  "我同意 Android SDK 许可协议": "Android SDK lisans sözleşmesini kabul ediyorum",
   "实验性功能": "Deneysel",
   "\" 创建成功！": "\" başarıyla oluşturuldu!",
   "# 注释": "# Yorum",

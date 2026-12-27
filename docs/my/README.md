@@ -42,6 +42,8 @@
 
 **ထည့်သွင်းရန်**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
 
+**ထုတ်ယူရန်**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (စမ်းသပ်ဆဲ)
+
 <br>
 
 ## ဤကိရိယာကို ဘာကြောင့် လိုအပ်သလဲ
