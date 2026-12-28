@@ -874,3 +874,25 @@ def test_template_repo_language_profiles_surface_forms_and_diffs(tmp_path):
         db.invalidate_name_caches()
     finally:
         db.close()
+
+
+def test_export_layer_summary_avoids_sqlite_sorter(tmp_path):
+    db = _open_db(tmp_path)
+    try:
+        db._conn.executemany(
+            'INSERT INTO tl_units(unit_key,tl_language,row_kind,is_active_layer,is_translated) VALUES(?,?,?,?,?)',
+            [('a', 'en', 'ui', 0, 1), ('b', 'en', 'dialogue', 1, 0),
+             ('c', 'EN', 'dialogue', 0, 1), ('d', 'en', 'ui', 0, 0)])
+        queries = []
+        db._conn.set_trace_callback(queries.append)
+        layers = db.get_tl_layer_summary()['layers']
+        db._conn.set_trace_callback(None)
+        assert [r['tl_language'] for r in layers] == ['EN', 'en']
+        assert layers[0]['dialogue_translated'] == 1 and not layers[0]['is_active_layer']
+        assert layers[1] == dict(tl_language='en', is_active_layer=True, total=3, translated=1,
+                                 dialogue_count=1, dialogue_translated=0, ui_count=2, ui_translated=1)
+        sql, = [s for s in queries if 'FROM tl_units' in s]
+        ops = {row[1] for row in db._conn.execute('EXPLAIN ' + sql)}
+        assert 'SorterOpen' not in ops
+    finally:
+        db.close()

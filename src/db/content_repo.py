@@ -168,42 +168,28 @@ class ContentRepo:
     @_auto_reconnect
     def get_tl_layer_summary(self) -> dict:
         """汇总库内记录的翻译来源层统计（区分大小写，零模型调用）。"""
+        # 仅按已有索引的语言列分组，避免给整个 tl_units 建临时排序树。
         rows = self._conn.execute(
-            """SELECT tl_language, is_active_layer, row_kind,
-                      COUNT(*) AS cnt, SUM(is_translated) AS tr_cnt
+            """SELECT tl_language, MAX(is_active_layer) AS active,
+                      COUNT(*) AS total, SUM(is_translated) AS translated,
+                      SUM(row_kind='ui') AS ui_count,
+                      SUM(CASE WHEN row_kind='ui' THEN is_translated ELSE 0 END) AS ui_translated
                FROM tl_units
-               GROUP BY tl_language, is_active_layer, row_kind
+               GROUP BY tl_language
                ORDER BY tl_language"""
         ).fetchall()
-        layers: dict[str, dict] = {}
-        for r in rows:
-            lang = r['tl_language'] or ''
-            st = layers.setdefault(lang, {
-                'tl_language': lang,
-                'is_active_layer': bool(r['is_active_layer']),
-                'dialogue_count': 0,
-                'dialogue_translated': 0,
-                'ui_count': 0,
-                'ui_translated': 0,
-                'total': 0,
-                'translated': 0,
-            })
-            c = int(r['cnt'] or 0)
-            tc = int(r['tr_cnt'] or 0)
-            if r['row_kind'] == 'ui':
-                st['ui_count'] += c
-                st['ui_translated'] += tc
-            else:
-                st['dialogue_count'] += c
-                st['dialogue_translated'] += tc
-            st['total'] += c
-            st['translated'] += tc
-            if r['is_active_layer']:
-                st['is_active_layer'] = True
+        layers = [
+            dict(tl_language=r['tl_language'], is_active_layer=bool(r['active']),
+                 dialogue_count=r['total'] - r['ui_count'],
+                 dialogue_translated=r['translated'] - r['ui_translated'],
+                 ui_count=r['ui_count'], ui_translated=r['ui_translated'],
+                 total=r['total'], translated=r['translated'])
+            for r in rows
+        ]
         return {
             'target_language': self.get_meta('tl_target_language') or 'chinese',
             'has_multiple_layers': len(layers) > 1,
-            'layers': list(layers.values()),
+            'layers': layers,
         }
 
     @staticmethod
