@@ -44,6 +44,9 @@
 
 **Vienti**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Kokeellinen)
 
+- **Alkuperäinen ZIP-rakenne**　Onnistunut vienti korvaa samannimisen tiedoston.
+- **Paketit alustoittain**　Paketit säilyvät erän ja alustan mukaan.
+
 <br>
 
 ## Miksi työkalua tarvitaan?

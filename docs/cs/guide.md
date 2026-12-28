@@ -275,6 +275,10 @@ Staticky analyzuje skripty hry a organizuje příběh do mapy scén: každá sc�
 
 ## 11. Export hry
 
+- **ZIP s původní strukturou**　Po úspěšném exportu se přepíše stejnojmenný soubor.
+- **Balíčky podle platformy**　Vyberte alespoň jednu platformu (PC / macOS / Android). Balíčky se uchovávají podle dávky a platformy.
+- **Kontrola před exportem → Náhled exportu**　Automatická oprava může změnit překlady a vyvolat poplatky za model.
+
 ![Export hry](../screenshots/06-export.png)
 
 Poškozené proměnné nebo značky opravte jednu po druhé, jinak se tyto položky při exportu ponechají v původním znění. Pokud je překlad položky v rozporu se stejnojmenným termínem nebo jménem osoby, rozhoduje překlad položky.
@@ -301,7 +305,7 @@ Při exportu se kontrolují chyby kompilace. Automatická oprava může volat mo
 
 Soubory `.rpy` vytvořené dekompilací se automaticky odstraní, aby exportovaný balíček spouštěl původní bajtkód skriptů hry. Překladové soubory herní engine sám zkompiluje při prvním spuštění. Projekty vytvořené staršími verzemi aplikace tuto zálohu nemají; exportovaný balíček ponese bajtkód znovu zkompilovaný pomocí SDK a stránka exportu i protokol úlohy na to upozorní.
 
-Výsledný soubor ZIP je v `exports/<název projektu>/<název projektu>-translated.zip` a po rozbalení jej lze spustit; tlačítko „Otevřít složku exportu“ na stránce vede přímo tam.
+**ZIP s původní strukturou**　Výsledný soubor ZIP je v `exports/<název projektu>/<název projektu>-translated.zip` a po rozbalení jej lze spustit; tlačítko „Otevřít složku exportu“ na stránce vede přímo tam.
 
 Nejprve zkontrolujte ukázku cílového jazyka a upozornění na chybějící znaky. Náhled prověřuje jen část znaků; po exportu je nutné ve hře ověřit zalamování řádků, sazbu zprava doleva, spojování písmen, oříznutí nabídek a návrat k původní verzi.
 

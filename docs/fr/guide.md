@@ -275,6 +275,10 @@ L’analyse statique des scripts organise l’intrigue en scènes sous forme de 
 
 ## 11. Exportation du jeu
 
+- **ZIP de structure originale**　En cas de succès, le fichier du même nom est remplacé.
+- **Par plateforme**　Sélectionnez au moins une plateforme (PC / macOS / Android). Chaque lot conserve ses paquets par plateforme.
+- **Vérifications avant export → Aperçu de l’export**　La correction automatique peut modifier les traductions et entraîner des frais liés au modèle.
+
 ![Exportation du jeu](../screenshots/06-export.png)
 
 Ajoutez d’abord les polices, puis vérifiez les entrées non traduites et les avertissements d’exportation. Corrigez individuellement les variables ou balises endommagées, sinon leur texte original sera conservé à l’exportation. En cas de conflit entre une traduction et un terme ou un nom de personnage identique, la traduction de l’entrée est prioritaire.
@@ -301,7 +305,7 @@ L’exportation vérifie les erreurs de compilation. La correction automatique p
 
 Les fichiers `.rpy` issus de la décompilation sont retirés automatiquement. Le paquet exporté utilise le bytecode du script fourni par le jeu et le moteur compile lui-même les fichiers de traduction au premier lancement. Si un ancien projet créé avec une version antérieure de l’application ne possède pas cette sauvegarde, le paquet inclut le bytecode recompilé par le SDK. La page d’exportation et le journal de la tâche le signalent.
 
-Le ZIP final se trouve dans `exports/<nom-du-projet>/<nom-du-projet>-translated.zip`. Décompressez-le pour jouer. « Ouvrir le dossier d’exportation » sur la page y donne directement accès.
+**ZIP de structure originale**　Le ZIP final se trouve dans `exports/<nom-du-projet>/<nom-du-projet>-translated.zip`. Décompressez-le pour jouer. « Ouvrir le dossier d’exportation » sur la page y donne directement accès.
 
 Consultez d’abord l’exemple de la langue cible et les avertissements sur les caractères manquants. L’aperçu ne vérifie qu’un échantillon de caractères. Après l’exportation, vérifiez dans le jeu les retours à la ligne, la disposition de droite à gauche, les ligatures, la troncature des menus et le retour à la langue d’origine.
 

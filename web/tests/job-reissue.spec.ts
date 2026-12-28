@@ -47,3 +47,14 @@ it('明确区分缺失的结果、审查零计数、部分失败和无失败翻�
   expect(formatJobSummary({ translated: 1 })).toBe('')
   expect(formatJobSummary({})).toBe('')
 })
+
+it('导出结果显示服务端文件名，原任务重试仅发送任务 ID', async () => {
+  expect(formatJobSummary({ package_name: 'demo-translated.zip', package: 'private/demo-translated.zip' }))
+    .toBe('demo-translated.zip')
+  const result = { packages: { pc: 'sample-pc.zip' }, platform_errors: { mac: 'SDK' } }
+  expect(formatJobSummary(result)).toBe('sample-pc.zip')
+  const post = vi.fn()
+  const resume = jobReissue('export.game', post, { id: 'original', status: 'failed', result })
+  await resume?.()
+  expect(post).toHaveBeenCalledExactlyOnceWith('/api/jobs/original/resume')
+})

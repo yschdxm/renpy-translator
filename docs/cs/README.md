@@ -44,6 +44,9 @@
 
 **Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimentální)
 
+- **ZIP s původní strukturou**　Po úspěšném exportu se přepíše stejnojmenný soubor.
+- **Balíčky podle platformy**　Balíčky se uchovávají podle dávky a platformy.
+
 <br>
 
 ## Proč tento nástroj potřebujete

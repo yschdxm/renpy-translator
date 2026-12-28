@@ -274,6 +274,10 @@ Sovellus jäsentää peliskriptit ajamatta niitä ja järjestää tarinan kohtau
 
 ## 11. Pelin vienti
 
+- **Alkuperäinen ZIP-rakenne**　Onnistunut vienti korvaa samannimisen tiedoston.
+- **Paketit alustoittain**　Valitse vähintään yksi alusta (PC / macOS / Android). Paketit säilyvät erän ja alustan mukaan.
+- **Viennin tarkistukset → Viennin esikatselu**　Automaattikorjaus voi muuttaa käännöksiä ja aiheuttaa mallin käyttökuluja.
+
 ![Pelin vienti](../screenshots/06-export.png)
 
 Korjaa vioittuneet muuttujat tai tunnisteet yksitellen, muuten nämä kohteet säilyttävät lähdetekstin viennissä. Kun käännös on ristiriidassa samannimisen termin tai nimen kanssa, kohteen oma käännös on etusijalla.
@@ -300,7 +304,7 @@ Viennissä tarkistetaan käännösvirheet. Automaattinen korjaus voi kutsua mall
 
 Dekompiloinnin tuottamat `.rpy`-tiedostot poistetaan automaattisesti, ja viety paketti käyttää pelin omia skriptien tavukoodeja. Pelimoottori kääntää käännöstiedostot itse ensimmäisellä käynnistyksellä. Vanhemmilla sovellusversioilla luoduissa projekteissa ei ole tätä varmuuskopiota, joten viedyssä paketissa on SDK:n uudelleenkääntämät tavukoodit, ja vientisivu sekä tehtäväloki ilmoittavat tästä.
 
-Valmis zip on hakemistossa `exports/<projektin nimi>/<projektin nimi>-translated.zip`, ja sen voi purkaa ja käynnistää suoraan. Sivun ”Avaa vientikansio” -painike vie sinne suoraan.
+**Alkuperäinen ZIP-rakenne**　Valmis zip on hakemistossa `exports/<projektin nimi>/<projektin nimi>-translated.zip`, ja sen voi purkaa ja käynnistää suoraan. Sivun ”Avaa vientikansio” -painike vie sinne suoraan.
 
 Tarkista ensin kohdekielen esimerkit ja puuttuvien merkkien varoitukset. Esikatselu kattaa vain osan merkeistä. Tarkista viennin jälkeen pelissä rivinvaihdot, oikealta vasemmalle kirjoitus, kirjainten yhdistäminen, valikoiden katkaisu ja paluu alkuperäiseen kieleen.
 

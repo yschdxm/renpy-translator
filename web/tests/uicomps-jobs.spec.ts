@@ -361,6 +361,20 @@ describe('JobsDrawer', () => {
 })
 
 describe('JobProgressDialog', () => {
+  it('导出部分成功时分开展示已保存的文件和失败平台，查看不发起重试', async () => {
+    const job = makeJob({
+      kind: 'export.game', status: 'failed', dialogOpen: true,
+      result: { packages: { pc: 'sample-translated-b1-pc.zip' }, platform_errors: { android: 'SDK unavailable' } },
+    })
+    const w = mountInProviders(JobProgressDialog, { job })
+    await flushPromises()
+    expect(document.body.textContent).toContain('sample-translated-b1-pc.zip')
+    expect(document.body.textContent).toContain('SDK unavailable')
+    expect(document.body.textContent).toContain('重试原任务')
+    expect(apiMocks.post).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
   it('relocalizes titles, progress from SSE and activity labels while preserving game text', async () => {
     const jobsStore = useJobsStore()
     jobsStore.track('localized', makeJob({

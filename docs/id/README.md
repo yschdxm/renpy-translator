@@ -44,6 +44,9 @@
 
 **Ekspor**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Eksperimental)
 
+- **ZIP dengan struktur asli**　Jika berhasil, berkas bernama sama akan ditimpa.
+- **Paket per platform**　Paket disimpan per batch dan platform.
+
 <br>
 
 ## Mengapa alat ini diperlukan

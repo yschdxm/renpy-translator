@@ -277,6 +277,10 @@ Analiza statică a scriptului jocului organizează povestea pe scene într-un gr
 
 ## 11. Exportarea jocului
 
+- **ZIP cu structura originală**　La succes se înlocuiește fișierul cu același nume.
+- **Pachete pe platforme**　Alege cel puțin o platformă (PC / macOS / Android). Pachetele se păstrează pe loturi și platforme.
+- **Verificări înainte de export → Previzualizare export**　Repararea automată poate modifica traducerile și genera costuri de utilizare a modelului.
+
 ![Exportarea jocului](../screenshots/06-export.png)
 
 Corectează fiecare variabilă sau etichetă deteriorată. Altfel, la export aceste intrări păstrează textul original. Dacă o traducere intră în conflict cu un termen sau nume de personaj, traducerea intrării are prioritate.
@@ -303,7 +307,7 @@ La export se verifică erorile de compilare. Repararea automată poate apela mod
 
 Fișierele `.rpy` produse prin decompilare sunt eliminate automat. Pachetul exportat rulează codul de octeți al scripturilor din joc, iar fișierele de traducere sunt compilate chiar de motor la prima pornire. Proiectele create cu versiuni vechi ale aplicației nu au această copie de rezervă. Pachetele lor exportate conțin cod de octeți recompilat cu SDK-ul, iar pagina de export și jurnalul sarcinii afișează un mesaj.
 
-Arhiva ZIP finală este `exports/<nume-proiect>/<nume-proiect>-translated.zip`. Dezarhivează-o pentru a rula jocul. Butonul „Deschide directorul de export” din pagină deschide direct acest director.
+**ZIP cu structura originală**　Arhiva ZIP finală este `exports/<nume-proiect>/<nume-proiect>-translated.zip`. Dezarhivează-o pentru a rula jocul. Butonul „Deschide directorul de export” din pagină deschide direct acest director.
 
 Consultă mai întâi exemplul în limba țintă și avertismentele privind caracterele lipsă. Previzualizarea verifică numai un eșantion de caractere. După export, verifică în joc despărțirea rândurilor, scrierea de la dreapta la stânga, ligaturile, trunchierea meniului și revenirea la limba originală.
 

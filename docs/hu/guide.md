@@ -272,6 +272,10 @@ Az alkalmazás a játékszkripteket futtatás nélkül elemzi, és a története
 
 ## 11. Játék exportálása
 
+- **Eredeti szerkezetű ZIP**　Sikeres exportáláskor felülírja az azonos nevű fájlt.
+- **Csomagok platformonként**　Válasszon legalább egy platformot (PC / macOS / Android). A csomagok kötegenként és platformonként megmaradnak.
+- **Exportálás előtti ellenőrzés → Exportálási előnézet**　Az automatikus javítás módosíthatja a fordításokat, és modellhasználati díjjal járhat.
+
 ![Játék exportálása](../screenshots/06-export.png)
 
 Javítsa ki egyenként a megrongálódott változókat vagy címkéket, különben ezek a bejegyzések exportáláskor az eredeti szöveget tartják meg. Ha a fordítás ütközik az azonos nevű kifejezéssel vagy szereplővel, a bejegyzés fordítása az irányadó.
@@ -298,7 +302,7 @@ Exportáláskor a rendszer ellenőrzi a fordítási hibákat. Az automatikus jav
 
 A visszafejtés során keletkezett `.rpy` fájlok automatikusan eltávolításra kerülnek, az exportált csomag a játék saját szkriptbájtkódjával fut. A fordítási fájlokat a játékmotor az első indításkor fordítja le. A régebbi alkalmazásverzióval létrehozott projektekben nincs ilyen mentés, az exportált csomag az SDK-val újrafordított bájtkódot tartalmazza, amire az exportoldal és a feladatnapló figyelmeztet.
 
-A kész zip az `exports/<projektnév>/<projektnév>-translated.zip` helyen található, kicsomagolás után közvetlenül futtatható. Az oldalon az „Exportmappa megnyitása” gombbal közvetlenül odajuthat.
+**Eredeti szerkezetű ZIP**　A kész zip az `exports/<projektnév>/<projektnév>-translated.zip` helyen található, kicsomagolás után közvetlenül futtatható. Az oldalon az „Exportmappa megnyitása” gombbal közvetlenül odajuthat.
 
 Először tekintse meg a célnyelv mintáit és a hiányzó karakterekre vonatkozó figyelmeztetést. Az előnézet csak részleges karakterellenőrzésre alkalmas, exportálás után a játékban is ellenőrizze a sortöréseket, a jobbról balra írást, az összekapcsolt írást, a menük levágását és a visszaváltást az eredeti verzióra.
 

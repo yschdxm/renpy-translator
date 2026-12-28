@@ -268,7 +268,7 @@ The app analyzes game scripts without running them and maps the story by scene. 
 
 For Android input, select one complete APK, all matching APK splits and ZIP-based OBB files together, or a single XAPK or APKS. Ambiguous variants require a single matching set. Use trusted packages only. The importer cannot confirm the publisher or detect every missing asset. Original backups retain the Android files you supplied.
 
-Select one or more targets for a shared build. Leave all boxes empty for the previous export mode. Generated runtimes require the exact SDK. PC ZIPs target Windows and Linux x86_64. Mac apps are unsigned and unnotarized. To supply a matching original package, enter its path on the machine running the translator. A common script or archive must match. Extra content remains untranslated. Native plugins and touch support may need separate work.
+Desktop projects default to **Original layout ZIP**. A successful export replaces the file of the same name. **Build by platform** requires at least one target and retains each batch. Android projects start with Android selected. Review **Pre-export checks** and confirm the packages and folder in **Export preview**. Generated runtimes require the exact SDK. PC ZIPs target Windows and Linux x86_64. Mac apps are unsigned and unnotarized. To supply a matching original package, enter its path on the machine running the translator. A common script or archive must match. Extra content remains untranslated. Native plugins and touch support may need separate work.
 
 Android builds are experimental. First use may download RAPT, a JDK, Android SDK components and Gradle dependencies. Read the license before accepting it. Keep the same application ID and signing ID for updates. Securely back up the android-identities directory separately and never share it. Large games use a ZIP containing a starter APK and numbered .rtdata files. Extract everything and select the volumes in order on first launch. Device testing is still required.
 
@@ -300,7 +300,7 @@ The app checks for compilation errors during export. Automatic repair may call t
 
 The app automatically removes `.rpy` files produced by decompilation. The exported game runs its original script bytecode, and the engine compiles translation files on first launch. Projects created with older versions of the app lack this backup, so exports use bytecode recompiled by the SDK. A notice appears on the Export page and in the task log.
 
-Find the exported ZIP at `exports/<project>/<project>-translated.zip`. Click “Open Export Folder” to locate it, then extract the archive and run the game.
+For **Original layout ZIP**, find the file at `exports/<project>/<project>-translated.zip`. Click “Open Export Folder” to locate it.
 
 Check the target language samples and missing glyph warnings first. The preview covers only a subset of characters. After export, test line wrapping, right-to-left layout, letter joining, menu clipping, and switching back to the original language in the game.
 

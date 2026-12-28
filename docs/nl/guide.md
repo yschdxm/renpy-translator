@@ -262,6 +262,10 @@ Het spelscript wordt statisch geanalyseerd en het verhaal wordt als grafiek van 
 
 ## 11. Spel exporteren
 
+- **ZIP met originele structuur**　Bij succes wordt het gelijknamige bestand vervangen.
+- **Per platform**　Kies minstens één platform (PC / macOS / Android). Elke batch bewaart de pakketten per platform.
+- **Exportcontrole → Exportvoorbeeld**　Automatisch herstel kan vertalingen wijzigen en modelkosten veroorzaken.
+
 ![Spel exporteren](../screenshots/06-export.png)
 
 Herzie beschadigde variabelen of labels per item; anders blijft voor die items bij het exporteren de brontekst staan. Botst een vertaling met een gelijknamige term of naam, dan geldt de vertaling van het item.
@@ -288,7 +292,7 @@ Bij het exporteren wordt op compilatiefouten gecontroleerd. Automatisch herstel 
 
 `.rpy`-bestanden die door decompilatie zijn ontstaan, worden automatisch verwijderd; het exportpakket gebruikt de script-bytecode van het spel zelf en de vertaalbestanden worden bij de eerste start door de game-engine gecompileerd. Projecten die met een oudere versie van de app zijn gemaakt, hebben die back-up niet; het exportpakket bevat dan bytecode die de SDK opnieuw heeft gecompileerd. De exportpagina en het taaklogboek vermelden dat.
 
-De kant-en-klare zip staat in `exports/<projectnaam>/<projectnaam>-translated.zip`; uitpakken en het spel starten. Op de pagina brengt ‘Exportmap openen’ je er rechtstreeks heen.
+**ZIP met originele structuur**　De kant-en-klare zip staat in `exports/<projectnaam>/<projectnaam>-translated.zip`; uitpakken en het spel starten. Op de pagina brengt ‘Exportmap openen’ je er rechtstreeks heen.
 
 Bekijk eerst de voorbeelden voor de doeltaal en de meldingen over ontbrekende tekens. Het voorbeeld toont maar een deel van de tekens; controleer na het exporteren in het spel ook de regeleinden, de rechts-naar-links-opmaak, ligaturen, afgeknipte menu's en het terugschakelen naar de oorspronkelijke versie.
 

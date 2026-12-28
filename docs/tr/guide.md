@@ -264,6 +264,10 @@ Oyun betiğini statik olarak çözümler ve olay örgüsünü sahnelere göre gr
 
 ## 11. Oyunu dışa aktar
 
+- **Özgün yapıda ZIP**　Başarılı olursa aynı adlı dosyanın üzerine yazılır.
+- **Platforma göre paketle**　En az bir platform seçin (PC / macOS / Android). Paketler her işlem ve platform için ayrı tutulur.
+- **Dışa aktarma kontrolleri → Dışa aktarma önizlemesi**　Otomatik onarım çevirileri değiştirebilir ve model ücreti doğurabilir.
+
 ![Oyunu dışa aktar](../screenshots/06-export.png)
 
 Bozuk değişken veya etiketleri tek tek düzeltin; aksi hâlde bu kayıtlar dışa aktarılırken kaynak metin olarak kalır. Çeviri, aynı adlı terim veya kişi adıyla çakışıyorsa kaydın çevirisi esas alınır.
@@ -290,7 +294,7 @@ Dışa aktarırken derleme hataları denetlenir. Otomatik onarım modeli çağı
 
 Derleme geri alma sonucu oluşan `.rpy` dosyaları otomatik kaldırılır; dışa aktarılan paket oyunun kendi betik bayt kodunu çalıştırır ve çeviri dosyalarını oyun motoru ilk açılışta kendisi derler. Eski sürüm uygulamaların oluşturduğu projelerde bu yedek yoktur; dışa aktarılan paket SDK'nın yeniden derlediği bayt kodunu taşır ve dışa aktarma sayfası ile görev günlüğü bunu bildirir
 
-Ürün zip dosyası `exports/<proje adı>/<proje adı>-translated.zip` yolundadır; arşivden çıkarınca çalışır. Sayfadaki “Dışa aktarma klasörünü aç” ile doğrudan gidebilirsiniz.
+**Özgün yapıda ZIP**　Ürün zip dosyası `exports/<proje adı>/<proje adı>-translated.zip` yolundadır; arşivden çıkarınca çalışır. Sayfadaki “Dışa aktarma klasörünü aç” ile doğrudan gidebilirsiniz.
 
 Önce hedef dil örneklerine ve eksik harf uyarılarına bakın. Önizleme karakterlerin yalnızca bir kısmını yoklar; dışa aktardıktan sonra oyun içinde satır kaydırmayı, sağdan sola dizgiyi, bağlantılı yazımı, menü kesilmesini ve özgün sürüme dönüşü de denetleyin.
 ## 12. Sürümü güncelle / Projeyi onar

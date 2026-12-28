@@ -44,6 +44,9 @@
 
 **匯出**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (實驗性功能)
 
+- **原始結構 ZIP**　成功後取代同名檔案。
+- **依平台打包**　各平台成品依批次保留。
+
 <br>
 
 ## 為什麼需要它

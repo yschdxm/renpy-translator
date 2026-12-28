@@ -44,6 +44,9 @@
 
 **Exportación**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimental)
 
+- **ZIP con estructura original**　Si se completa, se reemplaza el archivo del mismo nombre.
+- **Por plataforma**　Cada lote conserva los paquetes de cada plataforma.
+
 <br>
 
 ## Por qué hace falta

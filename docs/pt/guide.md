@@ -274,6 +274,10 @@ Analisa estaticamente os scripts e organiza o enredo por cenas: cada cena é um 
 
 ## 11. Exportar jogo
 
+- **ZIP com estrutura original**　Se a exportação for concluída, o arquivo de mesmo nome será substituído.
+- **Por plataforma**　Selecione pelo menos uma plataforma (PC / macOS / Android). Cada lote mantém os pacotes por plataforma.
+- **Verificações de exportação → Prévia da exportação**　O reparo automático pode alterar traduções e gerar cobranças pelo uso do modelo.
+
 ![Exportar jogo](../screenshots/06-export.png)
 
 Corrija individualmente variáveis ou tags danificadas; caso contrário, essas entradas manterão o original na exportação. Quando houver conflito com um termo ou nome de personagem homônimo, prevalece a tradução da entrada.
@@ -300,7 +304,7 @@ A exportação verifica erros de compilação. A correção automática pode cha
 
 Os arquivos `.rpy` gerados pela descompilação são removidos automaticamente para que o pacote use o bytecode nativo do jogo; os arquivos de tradução são compilados pelo motor na primeira execução. Projetos criados em versões antigas do aplicativo não possuem esse backup; nesses casos, o pacote exportado inclui bytecode recompilado pelo SDK, e a página de exportação e o log da tarefa avisam sobre isso.
 
-O ZIP final fica em `exports/<projeto>/<projeto>-translated.zip`, pronto para extrair e executar; use «Abrir pasta de exportação» na página.
+**ZIP com estrutura original**　O ZIP final fica em `exports/<projeto>/<projeto>-translated.zip`, pronto para extrair e executar; use «Abrir pasta de exportação» na página.
 
 Confira antes a amostra do idioma de destino e os avisos de caracteres ausentes. A prévia verifica apenas parte dos caracteres; após exportar, teste no próprio jogo as quebras de linha, a escrita da direita para a esquerda, as ligaturas, os cortes em menus e o retorno ao idioma original.
 

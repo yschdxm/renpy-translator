@@ -67,9 +67,10 @@ export function needsNewSelection(kind = '') {
   return /^(texts\.translate-(all|page)|names\.translate-all)\./.test(kind)
 }
 
-/** 格式化任务中心/进度弹窗的结构化结果摘要（审查统计与翻译统计）。 */
+/** 任务中心和进度弹窗共用的成品文件名、审查统计与翻译统计。 */
 export function formatJobSummary(result: Record<string, unknown> | null | undefined): string {
   if (!result || typeof result !== 'object') return ''
+  if (typeof result.package_name === 'string') return result.package_name
   if (result.packages && typeof result.packages === 'object') {
     return Object.values(result.packages).join(' · ')
   }

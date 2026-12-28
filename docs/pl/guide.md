@@ -275,6 +275,10 @@ Statyczna analiza skryptów porządkuje fabułę w graf scen: każda scena ma ka
 
 ## 11. Eksport gry
 
+- **ZIP z oryginalną strukturą**　Po udanym eksporcie plik o tej samej nazwie zostanie zastąpiony.
+- **Pakiety według platform**　Wybierz co najmniej jedną platformę (PC / macOS / Android). Pakiety są zachowywane dla każdej partii i platformy.
+- **Kontrola przed eksportem → Podgląd eksportu**　Automatyczna naprawa może zmienić tłumaczenia i naliczyć opłaty za model.
+
 ![Eksport gry](../screenshots/06-export.png)
 
 Popraw uszkodzone zmienne i znaczniki w każdej pozycji; w przeciwnym razie przy eksporcie w tych pozycjach pozostanie oryginał. Jeśli tłumaczenie koliduje z terminem lub imieniem o tej samej nazwie, pierwszeństwo ma tłumaczenie pozycji.
@@ -301,7 +305,7 @@ Podczas eksportu program sprawdza błędy kompilacji. Automatyczna naprawa może
 
 Wygenerowane przez dekompilację pliki `.rpy` są usuwane automatycznie, aby pakiet uruchamiał oryginalne bajty skryptu gry; pliki tłumaczenia są kompilowane przez silnik przy pierwszym uruchomieniu. Projekty utworzone przez starsze wersje nie mają tego backupu, więc pakiet zawiera bajty skompilowane ponownie przez SDK; strona eksportu i dziennik zadania wyświetlają ostrzeżenie.
 
-Gotowy ZIP znajduje się w `exports/<nazwa-projektu>/<nazwa-projektu>-translated.zip` i można go rozpakować i uruchomić. Przycisk „Otwórz katalog eksportu” prowadzi bezpośrednio do pliku.
+**ZIP z oryginalną strukturą**　Gotowy ZIP znajduje się w `exports/<nazwa-projektu>/<nazwa-projektu>-translated.zip` i można go rozpakować i uruchomić. Przycisk „Otwórz katalog eksportu” prowadzi bezpośrednio do pliku.
 
 Najpierw obejrzyj przykłady języka docelowego i ostrzeżenia o brakujących znakach. Podgląd sprawdza tylko część znaków; po eksporcie w grze trzeba jeszcze sprawdzić łamanie wierszy, układ od prawej do lewego, łączenia znaków, przycinanie menu i powrót do wersji oryginalnej.
 

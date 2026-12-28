@@ -11,7 +11,7 @@
 | NamesPage | 同上 | 共用搜索、间距和字号，保留状态筛选、人名操作与审查工作区 |
 | ProjectsPage | PageShell、PageToolbar、NModal | 统一说明字号，保留项目卡片和导入向导 |
 | OverviewPage | PageShell、NEmpty、NModal | 已复用骨架，保留统计和跳转卡片 |
-| ExportPage | PageShell、PageToolbar | 统一字号，导出参数和进度保持独立 |
+| ExportPage | PageShell、PageToolbar、NCard、NForm、ProgressLine、PersistentConfirm | 双栏展示导出设置、检查和成品预览，窄窗改为单栏。任务复用 useJobTask 和进度弹窗 |
 | BackupsPage | PageShell、NEmpty、NModal | 已复用，保留备份列表和恢复确认 |
 | PathsPage | PageShell、NInput、NModal | 统一说明字号，保留目录选择 |
 | SettingsPage | PageShell、NEmpty、NModal | 统一字号，保留模型参数表单 |

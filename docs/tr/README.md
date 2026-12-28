@@ -44,6 +44,9 @@
 
 **Dışa aktarma**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Deneysel)
 
+- **Özgün yapıda ZIP**　Başarılı olursa aynı adlı dosyanın üzerine yazılır.
+- **Platforma göre paketle**　Paketler her işlem ve platform için ayrı tutulur.
+
 <br>
 
 ## Neden bu araç?

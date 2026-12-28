@@ -278,6 +278,10 @@ Mỗi thẻ cảnh có tiêu đề tóm tắt của AI, ảnh thu nhỏ, nhân v
 
 ## 11. Xuất trò chơi
 
+- **ZIP giữ cấu trúc gốc**　Nếu thành công, tệp trùng tên sẽ bị thay thế.
+- **Đóng gói theo nền tảng**　Chọn ít nhất một nền tảng (PC / macOS / Android). Giữ riêng các gói theo đợt và nền tảng.
+- **Kiểm tra trước khi xuất → Xem trước bản xuất**　Tự động sửa có thể thay đổi bản dịch và phát sinh phí mô hình.
+
 ![Xuất trò chơi](../screenshots/06-export.png)
 
 Hãy sửa từng mục các biến hoặc thẻ hỏng. Nếu không, những mục đó sẽ giữ nguyên văn bản gốc khi xuất. Nếu bản dịch xung đột với thuật ngữ hoặc tên người trùng tên, bản dịch của mục được ưu tiên.
@@ -304,7 +308,7 @@ Khi xuất, chương trình sẽ kiểm tra lỗi biên dịch. Tính năng tự
 
 Các tệp `.rpy` sinh ra khi dịch ngược được loại bỏ để gói dùng bytecode gốc. Engine tự biên dịch tệp dịch khi chạy lần đầu. Gói xuất từ dự án cũ thiếu bản sao lưu bytecode gốc sẽ chứa bytecode do SDK biên dịch lại. Trang xuất và nhật ký tác vụ sẽ báo trường hợp này.
 
-Tệp zip hoàn chỉnh nằm ở `exports/<project>/<project>-translated.zip`. Giải nén ra là chạy được; trên trang xuất, nút **Mở thư mục xuất** dẫn thẳng tới đó.
+**ZIP giữ cấu trúc gốc**　Tệp zip hoàn chỉnh nằm ở `exports/<project>/<project>-translated.zip`. Giải nén ra là chạy được; trên trang xuất, nút **Mở thư mục xuất** dẫn thẳng tới đó.
 
 Hãy xem trước ví dụ ngôn ngữ đích và cảnh báo thiếu ký tự. Bản xem trước chỉ lấy mẫu một số ký tự. Sau khi xuất, hãy kiểm tra ngắt dòng, bố cục từ phải sang trái, nối chữ, chữ bị cắt trong menu và chuyển về bản gốc ngay trong trò chơi.
 

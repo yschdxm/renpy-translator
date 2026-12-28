@@ -28,8 +28,11 @@ function mountAlert(props: { count: number; samples: unknown[] }) {
 }
 
 describe('同名冲突提示', () => {
-  it('列出冲突条目与双方译名，不含输入框', () => {
+  it('展开查看冲突条目与双方译名，不含输入框', async () => {
     const alert = mountAlert({ count: 2, samples: [glossarySample, nameSample] })
+    expect(alert.get('details').element.open).toBe(false)
+    await alert.get('summary').trigger('click')
+    expect(alert.get('details').element.open).toBe(true)
     const text = alert.text()
     expect(text).toContain('2 条')
     expect(text).toContain("Temptation's Ballad")

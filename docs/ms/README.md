@@ -44,6 +44,9 @@
 
 **Eksport**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Percubaan)
 
+- **ZIP berstruktur asal**　Jika berjaya, fail dengan nama sama diganti.
+- **Pakej mengikut platform**　Pakej disimpan mengikut kelompok dan platform.
+
 <br>
 
 ## Mengapa alat ini diperlukan

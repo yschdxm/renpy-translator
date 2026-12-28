@@ -272,6 +272,10 @@ Analizza staticamente gli script del gioco e organizza la trama per scene: ogni 
 
 ## 11. Esporta gioco
 
+- **ZIP con struttura originale**　Se riesce, sostituisce il file con lo stesso nome.
+- **Per piattaforma**　Seleziona almeno una piattaforma (PC / macOS / Android). Ogni lotto conserva i pacchetti per piattaforma.
+- **Verifiche prima di esportare → Anteprima esportazione**　La correzione automatica può modificare le traduzioni e comportare costi per il modello.
+
 ![Esporta gioco](../screenshots/06-export.png)
 
 Correggi una per una le variabili o i tag danneggiati; in caso contrario quelle voci manterranno il testo originale all’esportazione. Se una traduzione entra in conflitto con una voce omonima del glossario o un nome di personaggio, prevale la traduzione della voce.
@@ -298,7 +302,7 @@ Durante l’esportazione vengono verificati gli errori di compilazione. La corre
 
 I file `.rpy` generati dalla decompilazione vengono rimossi automaticamente, così il pacchetto esportato esegue il bytecode originale del gioco e i file di traduzione vengono compilati dal motore al primo avvio. Nei progetti creati con versioni precedenti privi di quel backup, il pacchetto esportato include il bytecode ricompilato dall’SDK e l’app lo segnala nella pagina di esportazione e nel log dell’attività.
 
-L’archivio finale si trova in `exports/<nome-progetto>/<nome-progetto>-translated.zip`: estrailo per avviarlo; il pulsante «Apri cartella esportazioni» apre direttamente la cartella.
+**ZIP con struttura originale**　L’archivio finale si trova in `exports/<nome-progetto>/<nome-progetto>-translated.zip`: estrailo per avviarlo; il pulsante «Apri cartella esportazioni» apre direttamente la cartella.
 
 Controlla prima gli esempi nella lingua di destinazione e gli avvisi sui glifi mancanti. L’anteprima verifica solo un campione di caratteri; dopo l’esportazione controlla nel gioco a capo automatico, impaginazione da destra a sinistra, legature, troncamenti nei menu e ritorno alla lingua originale.
 

@@ -18,6 +18,15 @@ const message = useMessage()
 
 const TERMINAL = ['succeeded', 'failed', 'cancelled', 'interrupted']
 const isTerminal = computed(() => TERMINAL.includes(props.job.status))
+const platformErrors = computed(() => {
+  const { kind, status, result } = props.job
+  const errors = result?.platform_errors
+  if (kind !== 'export.game' || status !== 'failed' || !errors || typeof errors !== 'object') return []
+  return Object.entries(errors).map(([id, message]) => ({
+    platform: ({ pc: 'PC', mac: 'macOS', android: 'Android' } as Record<string, string>)[id] ?? id,
+    message: String(message),
+  }))
+})
 // 内嵌复核的问答区内容很长：对话框限高到视口内，内容区整体滚动，
 // 底部操作按钮吸底（否则整张卡撑出窗口，标题和按钮都看不到）
 const isReview = computed(() => props.job.question?.type === 'embedded_review')
@@ -84,7 +93,9 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
         <n-tag :type="statusType" size="small">{{ statusText }}</n-tag>
         <span v-if="job.stage && (!isTerminal || (job.status === 'succeeded' && !job.stage.startsWith('正在')))"
               class="rt-fs13 rt-t2">{{ jobStage(job.stage) }}</span>
-        <span v-if="isTerminal && formatJobSummary(job.result)" class="rt-fs12 rt-t3">
+        <span v-if="isTerminal && formatJobSummary(job.result)" class="rt-fs12"
+              :class="job.kind === 'export.game' ? 'rt-t2 rt-path-text' : 'rt-t3'">
+          <template v-if="job.kind === 'export.game'">{{ tr('已导出：') }}</template>
           {{ formatJobSummary(job.result) }}
         </span>
       </n-space>
@@ -118,6 +129,12 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
         {{ tr('已保存的译文会保留。已暂存的条目可在「失败条目」中重试，尚未开始的文本请按原范围重新发起翻译。') }}
       </n-alert>
 
+      <n-alert v-if="platformErrors.length" type="warning" size="small">
+        <div v-for="row in platformErrors" :key="row.platform" class="rt-path-text">
+          <strong>{{ row.platform }} · {{ tr('失败') }}</strong>　{{ row.message }}
+        </div>
+        <div class="rt-fs13">{{ tr('任务部分失败时，已保存的结果仍然有效。在任务中心重试原任务，只会补做原范围内未完成的内容。') }}</div>
+      </n-alert>
       <error-card v-if="job.error" :job="job" @handled="onClose" />
 
       <n-alert v-if="job.status === 'interrupted'" type="warning" :title="tr('服务重启导致任务中断')">

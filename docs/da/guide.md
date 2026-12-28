@@ -274,6 +274,10 @@ Programmet analyserer spilscripts statisk og organiserer handlingen efter scener
 
 ## 11. Eksportér spil
 
+- **ZIP med original struktur**　Ved vellykket eksport erstattes filen med samme navn.
+- **Pakker pr. platform**　Vælg mindst én platform (PC / macOS / Android). Pakker gemmes pr. kørsel og platform.
+- **Kontrol før eksport → Eksportoversigt**　Automatisk rettelse kan ændre oversættelser og medføre modelomkostninger.
+
 ![Eksportér spil](../screenshots/06-export.png)
 
 Ret ødelagte variabler eller markører post for post; ellers bevarer disse poster originalteksten ved eksport. Hvis en oversættelse er i konflikt med en term eller et karakternavn med samme navn, bruges postens oversættelse.
@@ -300,7 +304,7 @@ Ved eksport kontrolleres kompileringsfejl. Automatisk reparation kan kalde model
 
 `.rpy`-filer fra dekompilering fjernes automatisk. Eksportpakken kører spillets oprindelige scriptbytekode, og spilmotoren kompilerer oversættelsesfilerne ved første start. Projekter oprettet med ældre versioner mangler denne sikkerhedskopi, så eksporten indeholder bytekode, som SDK'et har rekompileret. Det vises på eksportsiden og i opgaveloggen.
 
-Den færdige ZIP ligger i `exports/<projektnavn>/<projektnavn>-translated.zip`. Pak den ud for at køre spillet; «Åbn eksportmappe» på siden fører direkte dertil.
+**ZIP med original struktur**　Den færdige ZIP ligger i `exports/<projektnavn>/<projektnavn>-translated.zip`. Pak den ud for at køre spillet; «Åbn eksportmappe» på siden fører direkte dertil.
 
 Kontrollér først eksemplerne for målsproget og advarslerne om manglende glyffer. Forhåndsvisningen dækker kun et udsnit af tegnene. Efter eksport skal du kontrollere linjeskift, højre-til-venstre-layout, bogstavsammenføjning, afskæring i menuer og skift tilbage til originalsproget i spillet.
 

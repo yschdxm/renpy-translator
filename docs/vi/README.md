@@ -44,6 +44,9 @@
 
 **Xuất**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Thử nghiệm)
 
+- **ZIP giữ cấu trúc gốc**　Nếu thành công, tệp trùng tên sẽ bị thay thế.
+- **Đóng gói theo nền tảng**　Giữ riêng các gói theo đợt và nền tảng.
+
 <br>
 
 ## Vì sao cần công cụ này

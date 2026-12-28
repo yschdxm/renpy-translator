@@ -44,6 +44,9 @@
 
 **Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimental)
 
+- **Original layout ZIP**　A successful export replaces the file of the same name.
+- **Build by platform**　Each batch keeps separate platform builds.
+
 <br>
 
 ## Why use it?

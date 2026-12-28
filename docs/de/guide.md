@@ -277,6 +277,10 @@ Die Anwendung analysiert die Spielskripte ohne sie auszuführen und ordnet die H
 
 ## 11. Spiel exportieren
 
+- **ZIP mit Originalstruktur**　Bei Erfolg wird die gleichnamige Datei ersetzt.
+- **Pakete je Plattform**　Mindestens eine Plattform auswählen (PC / macOS / Android). Pakete bleiben je Durchlauf und Plattform erhalten.
+- **Exportprüfung → Exportvorschau**　Automatische Korrekturen können Übersetzungen ändern und Modellkosten verursachen.
+
 ![Spiel exportieren](../screenshots/06-export.png)
 
 Korrigieren Sie jede fehlerhafte Variable oder jeden fehlerhaften Tag einzeln; andernfalls behält der Export für diese Einträge den Originaltext. Wenn eine Übersetzung mit einem gleichnamigen Glossarbegriff oder Personennamen kollidiert, hat die Übersetzung des Eintrags Vorrang.
@@ -303,7 +307,7 @@ Beim Export werden Kompilierungsfehler geprüft. Die automatische Reparatur kann
 
 Beim Dekompilieren erzeugte `.rpy`-Dateien werden automatisch entfernt; das Exportpaket verwendet den ursprünglichen Skriptbytecode des Spiels. Die Engine kompiliert Übersetzungsdateien beim ersten Start selbst. Wenn ältere Projekte keine Sicherung des Originalbytecodes enthalten, verwendet das Paket den vom SDK neu kompilierten Bytecode; Exportseite und Aufgabenprotokoll weisen darauf hin.
 
-Die fertige ZIP-Datei liegt unter `exports/<Projektname>/<Projektname>-translated.zip` und kann direkt entpackt und ausgeführt werden. „Exportordner öffnen“ führt Sie zum Speicherort.
+**ZIP mit Originalstruktur**　Die fertige ZIP-Datei liegt unter `exports/<Projektname>/<Projektname>-translated.zip` und kann direkt entpackt und ausgeführt werden. „Exportordner öffnen“ führt Sie zum Speicherort.
 
 Prüfen Sie zuerst die Beispieltexte und Warnungen über fehlende Zeichen der Zielsprache. Die Vorschau prüft nur einen Teil der Zeichen. Prüfen Sie nach dem Export im Spiel Zeilenumbrüche, Schrift von rechts nach links, Buchstabenverbindungen, abgeschnittene Menütexte und den Wechsel zur Originalsprache.
 

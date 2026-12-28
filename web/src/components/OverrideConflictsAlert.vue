@@ -17,22 +17,25 @@ const emit = defineEmits<{ review: [] }>()
 </script>
 
 <template>
-  <n-alert v-if="count > 0" type="warning" size="small" style="margin: 0 0 16px">
-    <div style="margin-bottom: 6px">
+  <n-alert v-if="count > 0" type="warning" size="small">
+    <div>
       {{ tr('术语表/人名表有') }} {{ count }} {{ tr('条与已译条目同名且译名不同，导出以条目译文为准。') }}
-      <n-button size="tiny" type="warning" secondary
-        style="margin-left: 8px" @click="emit('review')">
+      <n-button size="small" type="primary" text @click="emit('review')">
         {{ tr('逐条修订') }}
       </n-button>
     </div>
-    <div
-      v-for="(s, i) in samples" :key="i"
-      style="font-size: 12px; opacity: 0.85; margin-top: 4px"
-    >
-      · {{ s.label }}「{{ s.original }}{{ tr('」：条目「') }}{{ s.entry }}」，{{ s.label }}「{{ s.injected }}{{ tr('」未生效') }}
-    </div>
-    <div v-if="count > samples.length" style="font-size: 12px; opacity: 0.75; margin-top: 4px">
-      {{ tr('…其余') }} {{ count - samples.length }} {{ tr('条同理，点「逐条修订」查看完整清单') }}
-    </div>
+    <details v-if="samples.length" class="rt-fs13 rt-t2">
+      <summary class="rt-primary">{{ tr('详情') }}</summary>
+      <div v-for="(s, i) in samples" :key="i">
+        · {{ s.label }}「{{ s.original }}{{ tr('」：条目「') }}{{ s.entry }}」，{{ s.label }}「{{ s.injected }}{{ tr('」未生效') }}
+      </div>
+      <div v-if="count > samples.length">
+        {{ tr('…其余') }} {{ count - samples.length }} {{ tr('条同理，点「逐条修订」查看完整清单') }}
+      </div>
+    </details>
   </n-alert>
 </template>
+
+<style scoped>
+summary { cursor: pointer; margin-block-start: var(--rt-space-2); }
+</style>

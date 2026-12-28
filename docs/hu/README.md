@@ -44,6 +44,9 @@
 
 **Exportálás**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Kísérleti)
 
+- **Eredeti szerkezetű ZIP**　Sikeres exportáláskor felülírja az azonos nevű fájlt.
+- **Csomagok platformonként**　A csomagok kötegenként és platformonként megmaradnak.
+
 <br>
 
 ## Miért van rá szükség?

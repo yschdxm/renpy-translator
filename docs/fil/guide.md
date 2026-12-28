@@ -274,6 +274,10 @@ Sinusuri nang static ang script ng laro at inaayos ang kuwento bilang mapa kada 
 
 ## 11. I-export ang Laro
 
+- **ZIP sa orihinal na ayos**　Kapag matagumpay, mapapalitan ang file na kapangalan nito.
+- **Pakete bawat platform**　Pumili ng kahit isang platform (PC / macOS / Android). Itatabi ang mga pakete bawat batch at platform.
+- **Mga pagsusuri bago mag-export → Preview ng export**　Maaaring baguhin ng awtomatikong pagwawasto ang salin at magdulot ng singil sa modelo.
+
 ![I-export ang Laro](../screenshots/06-export.png)
 
 Ayusin nang isa-isa ang mga sirang variable o tag; kung hindi, pananatilihin ang orihinal na teksto sa export. Kapag magkasalungat ang salin sa terminong magkapareho ang pangalan, ang salin ng entry ang masusunod.
@@ -300,7 +304,7 @@ Sinusuri sa pag-export ang mga error sa compilation. Maaaring tumawag sa modelo,
 
 Awtomatikong tinatanggal ang na-decompile na `.rpy` upang gamitin ng laro ang orihinal nitong bytecode; ang mga file ng salin ay kino-compile ng engine sa unang bukas. Sa mga lumang proyektong walang backup ng orihinal na bytecode, isinasama sa export package ang bytecode na muling kino-compile ng SDK (may paalala sa pahina ng export at task log).
 
-Makikita ang ZIP sa `exports/<pangalan-ng-proyekto>/<pangalan-ng-proyekto>-translated.zip`; i-click ang «Buksan ang folder ng export» upang pumunta roon agad.
+**ZIP sa orihinal na ayos**　Makikita ang ZIP sa `exports/<pangalan-ng-proyekto>/<pangalan-ng-proyekto>-translated.zip`; i-click ang «Buksan ang folder ng export» upang pumunta roon agad.
 
 Suriin muna ang halimbawa ng target na wika at babala sa kulang na glyph. Bahagi lang ng karakter ang nasusuri ng preview; pagkatapos mag-export, subukan din sa laro ang line break, RTL layout, ligatures, naputol na menu, at pagbalik sa orihinal.
 

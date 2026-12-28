@@ -44,6 +44,9 @@
 
 **Pag-export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Eksperimental)
 
+- **ZIP sa orihinal na ayos**　Kapag matagumpay, mapapalitan ang file na kapangalan nito.
+- **Pakete bawat platform**　Itatabi ang mga pakete bawat batch at platform.
+
 <br>
 
 ## Bakit kailangan ito

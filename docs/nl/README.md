@@ -44,6 +44,9 @@
 
 **Exporteren**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimenteel)
 
+- **ZIP met originele structuur**　Bij succes wordt het gelijknamige bestand vervangen.
+- **Per platform**　Elke batch bewaart de pakketten per platform.
+
 <br>
 
 ## Waarom deze tool?

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { tr, uiLocale } from '../i18n'
-import PersistentConfirm from '../components/PersistentConfirm.vue'
-/** 导出游戏页：统计 + 一键导出（任务进度走全局对话框） */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { NAlert, NButton, NCard, NCheckbox, NCheckboxGroup, NInput, NInputNumber, NRadioButton, NRadioGroup, NSpace, NText, useMessage } from 'naive-ui'
-import { FolderOpenOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons5'
+import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
+import {
+  NAlert, NButton, NCard, NCheckbox, NCheckboxGroup, NEmpty, NForm, NFormItem,
+  NIcon, NInput, NInputNumber, NRadio, NRadioGroup, NSpin, useMessage,
+} from 'naive-ui'
+import { ArchiveOutline, FolderOpenOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
 import MarkupIssuesDialog from '../components/MarkupIssuesDialog.vue'
@@ -15,9 +16,9 @@ import ProgressLine from '../components/ProgressLine.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
-import ContextHint from '../components/ContextHint.vue'
+import PersistentConfirm from '../components/PersistentConfirm.vue'
+import { useJobTask } from '../composables/useJobTask'
 import { fontSampleFor } from '../composables/useFontFace'
-import { useJobsStore } from '../stores/jobs'
 import { useSessionStore } from '../stores/session'
 import { usePageScroll } from '../composables/usePageScroll'
 import {
@@ -26,7 +27,7 @@ import {
 } from '../lib/languageSwitch'
 
 const message = useMessage()
-const jobsStore = useJobsStore()
+const { runJob, isRunning, showProgress, activeJob } = useJobTask()
 const session = useSessionStore()
 
 interface MarkupIssue {
@@ -72,13 +73,28 @@ const showMarkupDialog = ref(false)
 const showConflictsDialog = ref(false)
 /** macOS 项目导出带 .app 壳（默认带；无壳项目此值无意义） */
 const withShell = ref(true)
+const platforms = [
+  { id: 'pc', name: 'PC', format: 'Windows + Linux x86_64 · ZIP' },
+  { id: 'mac', name: 'macOS', format: '.app ZIP' },
+  { id: 'android', name: 'Android', format: 'APK / ZIP (≥ 2 GB)' },
+] as const
+function packageLabel(p: typeof platforms[number]) {
+  return p.name + (p.id === 'android' ? ' · APK / XAPK / APKS' : ' · ZIP')
+}
+const mode = ref<'original' | 'platform'>('original')
 const targets = ref<string[]>([])
+// 切换方式时保留本项目草稿，预览、校验和请求只取当前生效的目标。
+const selected = computed(() => platforms.filter(p => mode.value === 'platform' && targets.value.includes(p.id)))
+const android = computed(() => selected.value.some(p => p.id === 'android'))
+const emptySelection = computed(() => mode.value === 'platform' && !selected.value.length)
+const loading = ref(true)
+const failed = ref(false)
+const canExport = computed(() => !!info.value && !loading.value && !failed.value && !isRunning.value && !emptySelection.value)
 const supplements = ref<Record<string, string>>({})
 const androidPackage = ref('')
 const identity = ref('default')
 const sdkLicense = ref(false)
 const previousVersion = ref<number | null>(null)
-const sending = ref(false)
 /** 语言切换方式：default 只默认目标语言 / float 浮标 / inline 内嵌按钮 */
 const languageSwitch = ref<LanguageSwitchMode>('default')
 
@@ -108,47 +124,66 @@ const languageReasons = computed(() =>
 const untranslated = computed(() =>
   info.value ? info.value.total - info.value.translated : 0)
 
+const progressRows = computed(() => [
+  { name: tr('对话翻译:'), path: '/dialogue', stats: info.value?.dialogue },
+  { name: tr('字符串翻译:'), path: '/strings', stats: info.value?.ui },
+  { name: tr('人名翻译:'), path: '/names', stats: info.value?.names },
+])
+const actionLabel = computed(() => tr('开始导出') + (selected.value.length ? ' (' + selected.value.length + ')' : ''))
+const originalName = computed(() => session.currentProject + '-translated.zip')
+const outputNames = computed(() => selected.value.map(p => p.name).join(' · ') || originalName.value)
+const languageSummary = computed(() => {
+  if (info.value?.language_native_switch) return tr('沿用游戏自带的语言切换按钮，不添加任何内容')
+  if (languageSwitch.value === 'default') return defaultSwitchLabel.value
+  return languageSwitch.value === 'float' ? tr('浮标') : tr('内嵌按钮')
+})
 let infoRequest: AbortController | undefined
 
 async function load() {
   infoRequest?.abort()
   const request = new AbortController()
   infoRequest = request
+  loading.value = true
+  failed.value = false
   const project = session.currentProject
   try {
     const result = await api.get<ExportInfo>('/api/current/export/info', request.signal)
     if (request.signal.aborted || project !== session.currentProject) return
-    if (!info.value && result.source_platform === 'android') targets.value = ['android']
+    if (!info.value && result.source_platform === 'android') {
+      mode.value = 'platform'
+      targets.value = ['android']
+    }
     info.value = result
     // 当前选择在这个游戏里不可用（切换项目、刷新后）：退到可用项
     languageSwitch.value = resolveMode(languageSwitch.value, info.value)
   } catch (e) {
     if (request.signal.aborted || project !== session.currentProject) return
+    failed.value = true
     if (info.value) info.value = { ...info.value, font_preview: null }
     toastError(message, e)
+  } finally {
+    if (!request.signal.aborted) loading.value = false
   }
 }
 
 async function startExport() {
-  if (sending.value) return
-  sending.value = true
-  try {
-    const originals = Object.fromEntries(targets.value.filter(t => supplements.value[t]?.trim())
-      .map(t => [t, supplements.value[t].trim()]))
-    const data = await jobsStore.prepare(() => api.post<{ job_id: string }>('/api/current/export/game',
-      { shell: withShell.value, language_switch: languageSwitch.value,
-        ...(Object.keys(originals).length ? { supplements: originals } : {}),
-        ...(targets.value.length ? { targets: [...targets.value] } : {}),
-        ...(targets.value.includes('android')
-          ? { android: { package: androidPackage.value.trim(), identity: identity.value.trim(), license: sdkLicense.value,
-            previous_version: previousVersion.value || 0 } } : {}),
-      }))
-    jobsStore.track(data.job_id)
-  } catch (e) {
-    toastError(message, e)
-  } finally {
-    sending.value = false
+  if (!canExport.value) return false
+  const project = session.currentProject
+  const ids = selected.value.map(p => p.id)
+  const originals = Object.fromEntries(ids.filter(t => supplements.value[t]?.trim())
+    .map(t => [t, supplements.value[t].trim()]))
+  const body = {
+    shell: withShell.value, language_switch: languageSwitch.value,
+    ...(ids.length ? { targets: ids } : {}),
+    ...(Object.keys(originals).length ? { supplements: originals } : {}),
+    ...(android.value ? { android: {
+      package: androidPackage.value.trim(), identity: identity.value.trim(),
+      license: sdkLicense.value, previous_version: previousVersion.value ?? 0,
+    } } : {}),
   }
+  await runJob(() => api.post('/api/current/export/game', body), () => {
+    if (project === session.currentProject && !infoRequest?.signal.aborted) return load()
+  })
 }
 
 async function revealExports() {
@@ -164,6 +199,10 @@ onMounted(load)
 watch(() => session.currentProject, (project) => {
   infoRequest?.abort()
   info.value = null
+  mode.value = 'original'
+  languageSwitch.value = 'default'
+  withShell.value = true
+  showMarkupDialog.value = showConflictsDialog.value = false
   targets.value = []
   supplements.value = {}
   androidPackage.value = ''
@@ -171,7 +210,8 @@ watch(() => session.currentProject, (project) => {
   sdkLicense.value = false
   previousVersion.value = null
   if (project) void load()
-}, { flush: 'post' })
+}, { flush: 'sync' })
+onDeactivated(() => infoRequest?.abort())
 onBeforeUnmount(() => infoRequest?.abort())
 usePageScroll(load)
 </script>
@@ -181,204 +221,287 @@ usePageScroll(load)
     <template #head>
       <page-toolbar>
         <template #title>
-          <page-header :title="tr('导出游戏')" help-section="11" />
+          <page-header :title="tr('导出游戏')" :subtitle="session.currentProject" help-section="11" />
         </template>
         <template #actions>
-          <PersistentConfirm v-if="untranslated > 0" @positive-click="startExport">
-            <template #trigger>
-              <n-button size="small" type="primary" :render-icon="renderIcon(PlayOutline)">{{ tr('开始导出') }}</n-button>
-            </template>
-            {{ tr('还有') }} {{ untranslated }} {{ tr('条未翻译，导出包中这些内容将保持原文。确定导出？') }}
-          </PersistentConfirm>
-          <n-button
-            v-else size="small" type="primary"
-            :render-icon="renderIcon(PlayOutline)" @click="startExport"
-          >{{ tr('开始导出') }}</n-button>
           <n-button v-if="info" size="small" :render-icon="renderIcon(FolderOpenOutline)" @click="revealExports">
             {{ tr('打开导出目录') }}
           </n-button>
-          <n-checkbox v-if="info?.has_shell && !targets.length" v-model:checked="withShell">
-            {{ tr('带 macOS 应用壳（解压后可双击运行）') }}
-          </n-checkbox>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
+          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
+                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
         </template>
       </page-toolbar>
     </template>
-    <n-space v-if="info" align="center">
-      <n-text>{{ tr('导出为') }}</n-text>
-      <n-checkbox-group v-model:value="targets">
-        <n-space>
-          <n-checkbox value="pc">PC · Windows + Linux</n-checkbox>
-          <n-checkbox value="mac">macOS · .app ZIP</n-checkbox>
-          <n-checkbox value="android">Android · APK · {{ tr('实验性功能') }}</n-checkbox>
-        </n-space>
-      </n-checkbox-group>
-    </n-space>
-    <details v-if="targets.length">
-      <summary>{{ tr('同版本目标原包（可选）') }}</summary>
-      <n-space vertical>
-        <n-input v-for="t in targets" :key="t" v-model:value="supplements[t]"
-                 :placeholder="t + (t === 'android' ? ' · APK / XAPK / APKS' : ' · ZIP')" />
-      </n-space>
-    </details>
-    <n-space v-if="targets.includes('android')" vertical>
-      <n-space align="center">
-        <n-checkbox v-model:checked="sdkLicense">{{ tr('我同意 Android SDK 许可协议') }}</n-checkbox>
-        <a href="https://developer.android.com/studio#terms" target="_blank" rel="noopener noreferrer">Android SDK</a>
-      </n-space>
-      <n-input v-model:value="androidPackage" placeholder="Android applicationId · auto" />
-      <n-input v-model:value="identity" placeholder="Android signing ID · default / external" />
-      <n-input-number v-model:value="previousVersion" :min="0" :max="2099999999"
-                      :precision="0" placeholder="Android versionCode + 1" />
-    </n-space>
-    <n-text v-if="!targets.length" depth="3" class="rt-fs12">
-      {{ tr('导出为') }} {{ session.currentProject }}{{ tr('-translated.zip（与项目包同目录），解压即可运行') }}
-      <template v-if="info?.target"> {{ tr('· 目标语言：') }}{{ targetLabel }}（{{ info.target.locale }}）</template>
-    </n-text>
 
-    <div v-if="info" class="lang-switch">
-      <n-space align="center" :size="12">
-        <n-text depth="3" class="rt-fs12">{{ tr('语言切换方式') }}</n-text>
-        <n-radio-group v-model:value="languageSwitch" size="small">
-          <n-radio-button value="default" :disabled="!isModeEnabled('default', info)">
-            {{ defaultSwitchLabel }}
-          </n-radio-button>
-          <n-radio-button value="float" :disabled="!isModeEnabled('float', info)">
-            {{ tr('浮标') }}
-          </n-radio-button>
-          <n-radio-button value="inline" :disabled="!isModeEnabled('inline', info)">
-            {{ tr('内嵌按钮') }}
-          </n-radio-button>
-        </n-radio-group>
-      </n-space>
-      <div class="lang-switch__hints">
-        <n-text v-if="isModeEnabled(languageSwitch, info)" depth="3" class="rt-fs12">
-          {{ languageHint }}
-        </n-text>
-        <n-text v-for="line in languageReasons" :key="line" depth="3" class="rt-fs12">
-          {{ line }}
-        </n-text>
+    <n-alert v-if="failed" type="error" role="alert" class="load-error">
+      {{ info ? tr('刷新失败，仍显示上次结果') : tr('加载失败') }}
+      <n-button size="small" secondary @click="load">{{ tr('重试') }}</n-button>
+    </n-alert>
+    <div v-if="loading && !info" class="inline" role="status"><n-spin size="small" />{{ tr('加载中…') }}</div>
+
+    <div v-if="info" class="export-view">
+      <div class="export-grid">
+        <div class="page-stack">
+          <n-card size="small" :title="tr('导出为')">
+            <div class="page-stack">
+              <div class="modes" role="radiogroup" :aria-label="tr('导出为')">
+                <label v-for="option in (['original', 'platform'] as const)" :key="option" class="mode">
+                  <input v-model="mode" type="radio" name="export-mode" :value="option">
+                  <span>
+                    <strong>{{ option === 'original' ? tr('原结构 ZIP') : tr('按平台打包') }}</strong>
+                    <span class="rt-t2 rt-fs13">{{ option === 'original' ? tr('成功后替换同名文件。') : tr('按批次保留各平台成品。') }}</span>
+                  </span>
+                </label>
+              </div>
+              <template v-if="mode === 'original'">
+                <n-checkbox v-if="info.has_shell" v-model:checked="withShell">
+                  {{ tr('带 macOS 应用壳（解压后可双击运行）') }}
+                </n-checkbox>
+              </template>
+              <template v-else>
+                <n-checkbox-group v-model:value="targets" class="platforms" :aria-label="tr('按平台打包')">
+                  <n-checkbox v-for="p in platforms" :key="p.id" :value="p.id">
+                    <strong>{{ p.name }}</strong>
+                    <span class="rt-fs12 rt-t2">{{ p.format }}</span>
+                    <span v-if="p.id === 'android'" class="rt-fs12 rt-warning">{{ tr('实验性功能') }}</span>
+                  </n-checkbox>
+                </n-checkbox-group>
+                <div v-if="emptySelection" class="rt-warning rt-fs13" role="alert">{{ tr('请至少选择一个平台') }}</div>
+                <div v-if="android" class="android">
+                  <span class="rt-t2 rt-fs13">{{ tr('下载 Google 组件前需同意许可。') }}</span>
+                  <div class="inline">
+                    <n-checkbox v-model:checked="sdkLicense">{{ tr('我同意 Android SDK 许可协议') }}</n-checkbox>
+                    <a href="https://developer.android.com/studio#terms" target="_blank" rel="noopener noreferrer" class="rt-primary">Android SDK</a>
+                  </div>
+                  <details>
+                    <summary>Android · {{ tr('高级设置') }}</summary>
+                    <n-form label-placement="top" :show-feedback="false" class="fields">
+                      <n-form-item label="applicationId">
+                        <n-input v-model:value="androidPackage" :input-props="{ 'aria-label': 'applicationId' }" placeholder="auto" />
+                      </n-form-item>
+                      <n-form-item label="Signing ID">
+                        <n-input v-model:value="identity" :input-props="{ 'aria-label': 'Signing ID' }" placeholder="default / external" />
+                      </n-form-item>
+                      <n-form-item :label="tr('上一版 versionCode')">
+                        <n-input-number v-model:value="previousVersion" class="version" :input-props="{ 'aria-label': tr('上一版 versionCode') }"
+                                        :min="0" :max="2099999999" :precision="0" placeholder="0" />
+                      </n-form-item>
+                    </n-form>
+                  </details>
+                </div>
+                <details v-if="selected.length">
+                  <summary>{{ tr('同版本目标原包（可选）') }}</summary>
+                  <n-form label-placement="top" :show-feedback="false" class="fields">
+                    <n-form-item v-for="p in selected" :key="p.id" :label="packageLabel(p)">
+                      <n-input v-model:value="supplements[p.id]" :input-props="{ 'aria-label': packageLabel(p) }" :placeholder="tr('路径')" />
+                    </n-form-item>
+                  </n-form>
+                </details>
+              </template>
+              <div class="section">
+                <div class="inline between">
+                  <strong>{{ tr('语言切换方式') }}</strong>
+                  <span v-if="info.target" class="rt-t2 rt-fs13">{{ tr('目标语言') }} · {{ targetLabel }}</span>
+                </div>
+                <n-radio-group v-model:value="languageSwitch" name="export-language-switch" :aria-label="tr('语言切换方式')">
+                  <div class="inline">
+                    <n-radio value="default" :disabled="!isModeEnabled('default', info)">{{ defaultSwitchLabel }}</n-radio>
+                    <n-radio value="float" :disabled="!isModeEnabled('float', info)">{{ tr('浮标') }}</n-radio>
+                    <n-radio value="inline" :disabled="!isModeEnabled('inline', info)">{{ tr('内嵌按钮') }}</n-radio>
+                  </div>
+                </n-radio-group>
+                <div class="lang-switch__hints rt-t2 rt-fs13">
+                  <div v-if="isModeEnabled(languageSwitch, info)">{{ languageHint }}</div>
+                  <div v-for="line in languageReasons" :key="line">{{ line }}</div>
+                </div>
+              </div>
+            </div>
+          </n-card>
+
+          <n-card size="small" :title="tr('导出前检查')">
+            <div class="page-stack">
+              <div v-if="info.total" class="group">
+                <div class="inline between">
+                  <span>{{ tr('已翻译') }} <strong>{{ info.translated }}/{{ info.total }}</strong></span>
+                  <span class="rt-t2">{{ info.percent }}%</span>
+                </div>
+                <progress-line :value="info.percent / 100" :show-text="false" />
+                <details>
+                  <summary>{{ tr('翻译进度') }}</summary>
+                  <div v-for="row in progressRows" :key="row.path" class="inline between">
+                    <n-button text type="primary" @click="$router.push(row.path)">{{ row.name }}</n-button>
+                    <span>{{ row.stats?.translated }}/{{ row.stats?.total }}</span>
+                  </div>
+                </details>
+              </div>
+              <n-empty v-else :description="tr('还没有可翻译的内容')" />
+              <div v-if="untranslated" class="inline between">
+                <span class="rt-warning">{{ tr('{count} 条未翻译，导出时保留原文。').replace('{count}', String(untranslated)) }}</span>
+                <div class="inline">
+                  <template v-for="row in progressRows" :key="row.path">
+                    <n-button v-if="row.stats && row.stats.translated < row.stats.total" text type="primary"
+                              @click="$router.push(row.path)">{{ row.name }} {{ row.stats.total - row.stats.translated }}</n-button>
+                  </template>
+                </div>
+              </div>
+              <div v-if="info.markup_issues.count" class="group">
+                <div class="rt-warning">{{ info.markup_issues.count }} {{ tr('条译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时这些条目将保留原文。') }}</div>
+                <div class="inline between">
+                  <details v-if="info.markup_issues.samples.length" class="rt-fs13 rt-t2">
+                    <summary>{{ tr('详情') }}</summary>
+                    <div v-for="(s, i) in info.markup_issues.samples" :key="i"><bdi>{{ s.translation }}</bdi> · {{ s.reason }}</div>
+                    <div v-if="info.markup_issues.count > info.markup_issues.samples.length">
+                      {{ tr('…其余') }} {{ info.markup_issues.count - info.markup_issues.samples.length }} {{ tr('条同理，点「逐条修订」查看完整清单') }}
+                    </div>
+                  </details>
+                  <n-button text type="primary" @click="showMarkupDialog = true">{{ tr('逐条修订') }}</n-button>
+                </div>
+              </div>
+              <override-conflicts-alert v-if="info.override_conflicts.count"
+                :count="info.override_conflicts.count" :samples="info.override_conflicts.samples" @review="showConflictsDialog = true" />
+              <n-alert v-if="info.legacy_no_backup" type="warning" size="small">
+                {{ tr('该项目创建时未备份游戏原始脚本字节码，导出包将携带 SDK 重编的字节码；建议用原始游戏重新建项或更新项目。') }}
+              </n-alert>
+              <div v-if="info.target?.locale" class="section" data-testid="export-font-check">
+                <div class="inline between">
+                  <strong>{{ tr('目标字体与排版检查') }}</strong>
+                  <n-button text type="primary" @click="$router.push('/font-config')">{{ tr('字体配置') }}</n-button>
+                </div>
+                <div class="rt-t2 rt-fs13">
+                  {{ tr('目标：') }}{{ targetLabel }}（{{ info.target.locale }}{{ tr('）· 方向：') }}{{ fontSample.rtl ? tr('右向（RTL）') : tr('左向（LTR）') }}
+                  <template v-if="fontPreview?.name"> {{ tr('· 字体：') }}<bdi>{{ fontPreview.name }}</bdi></template>
+                </div>
+                <font-preview
+                  v-if="fontPreview?.fallback_src"
+                  :src="fontPreview.src"
+                  :available="false"
+                  :fallback-src="fontPreview.fallback_src"
+                  :target="info.target"
+                />
+                <n-alert v-if="fontSample.rtl" type="warning" size="small" data-testid="export-rtl-warning">
+                  {{ tr('右向文字（RTL）提示：') }}{{ fontSample.riskNote }}
+                </n-alert>
+                <n-alert v-else-if="fontSample.riskNote" type="warning" size="small" data-testid="export-script-warning">
+                  {{ fontSample.riskNote }}
+                </n-alert>
+                <n-alert v-if="hasFontCoverageGap" type="warning" size="small" data-testid="export-font-missing">
+                  {{ tr('检测到当前字体可能缺少') }}{{ targetLabel }}{{ tr('字形') }}<template v-if="missingFontChars.length">{{ tr('（示例：') }}{{ missingFontChars.slice(0, 12).join(' ') }}）</template>{{ tr('，未覆盖前请勿视为可用字体。软件不会自动下载或引入字体。') }}
+                </n-alert>
+                <n-alert v-else-if="hasUnverifiedFont" type="info" size="small" data-testid="export-font-unverified">
+                  {{ tr('尚未确认当前字体对') }}{{ targetLabel }}{{ tr('的字形覆盖，请勿假定字体可用。可前往「字体配置」核对或手动添加本地字体；软件不会自动下载或引入字体。') }}
+                </n-alert>
+              </div>
+            </div>
+          </n-card>
+        </div>
+
+        <n-card class="review" size="small" :title="tr('本次导出')">
+          <div class="page-stack">
+            <div class="group" aria-live="polite">
+              <div v-if="mode === 'original'" class="inline">
+                <n-icon size="24" class="rt-primary"><archive-outline /></n-icon>
+                <div>
+                  <strong><bdi>{{ originalName }}</bdi></strong>
+                  <div v-if="info.has_shell && withShell" class="rt-t2 rt-fs13"><bdi>{{ session.currentProject }}.app</bdi></div>
+                  <div v-if="info.source_platform === 'android'" class="rt-warning">ZIP ≠ APK</div>
+                </div>
+              </div>
+              <span v-if="emptySelection" class="rt-t2">{{ tr('请至少选择一个平台') }}</span>
+              <div v-for="p in selected" :key="p.id" class="inline">
+                <n-icon size="24" class="rt-primary"><archive-outline /></n-icon>
+                <div>
+                  <strong>{{ p.name }}</strong> · <bdi class="rt-t2 rt-fs13">{{ p.format }}</bdi>
+                  <div v-if="p.id === 'mac'" class="rt-warning rt-fs13">{{ tr('未签名，未公证') }}</div>
+                </div>
+              </div>
+            </div>
+            <div class="section rt-fs13">
+              <div v-if="info.target" class="inline between"><span class="rt-t2">{{ tr('目标语言') }}</span>{{ targetLabel }}</div>
+              <div class="inline between">
+                <span class="rt-t2">{{ tr('语言切换方式') }}</span>
+                <span>{{ languageSummary }}</span>
+              </div>
+              <div v-if="untranslated" class="inline between rt-warning">{{ tr('未翻译') }}<span>{{ untranslated }}</span></div>
+              <div v-if="info.markup_issues.count" class="inline between rt-warning">{{ tr('修订标记违规译文') }}<span>{{ info.markup_issues.count }}</span></div>
+              <span class="rt-t2">{{ tr('目录') }}</span>
+              <bdi class="rt-mono rt-path-text path">{{ info.exports_dir }}</bdi>
+            </div>
+            <div class="section">
+              <div class="rt-t2 rt-fs13">{{ tr('自动修复可能改写译文并产生模型费用。') }}</div>
+              <n-button v-if="isRunning && activeJob" block @click="showProgress">{{ tr('查看任务') }}</n-button>
+              <persistent-confirm v-else-if="untranslated && canExport" :key="outputNames + languageSwitch + withShell"
+                                  :positive-text="tr('开始导出')" :negative-text="tr('取消')" @positive-click="startExport">
+                <template #trigger>
+                  <n-button block type="primary" :render-icon="renderIcon(PlayOutline)">{{ actionLabel }}</n-button>
+                </template>
+                <div class="confirm-copy">
+                  <strong><bdi>{{ outputNames }}</bdi></strong>
+                  <div>{{ tr('还有') }} {{ untranslated }} {{ tr('条未翻译，导出包中这些内容将保持原文。确定导出？') }}</div>
+                </div>
+              </persistent-confirm>
+              <n-button v-else block type="primary" :loading="loading || isRunning" :disabled="!canExport"
+                        :render-icon="renderIcon(PlayOutline)" @click="startExport">{{ actionLabel }}</n-button>
+            </div>
+          </div>
+        </n-card>
       </div>
     </div>
-
-    <context-hint
-      v-if="untranslated > 0"
-      storage-key="rt.hint.export.untranslated"
-      :text="`${tr('还有 ')}${untranslated}${tr(' 条未翻译；导出包中这些将保留原文。可回「对话翻译」用搜索筛「未翻译」继续。')}`"
-    />
-
-    <n-card size="small" style="margin: 16px 0" v-if="info">
-      <n-space vertical>
-        <n-space align="center">
-          <n-text strong>{{ tr('总体进度:') }} {{ info.translated }}/{{ info.total }}</n-text>
-          <n-text depth="3">({{ info.percent }}%)</n-text>
-        </n-space>
-        <progress-line :value="info.percent / 100" />
-        <n-space size="large" align="center">
-          <n-space align="center" size="small">
-            <n-text>{{ tr('对话翻译:') }} {{ info.dialogue.translated }}/{{ info.dialogue.total }}</n-text>
-            <progress-line
-              :value="info.dialogue.total ? info.dialogue.translated / info.dialogue.total : 0"
-              :show-text="false" style="width: 120px"
-            />
-          </n-space>
-          <n-space align="center" size="small">
-            <n-text>{{ tr('字符串翻译:') }} {{ info.ui.translated }}/{{ info.ui.total }}</n-text>
-            <progress-line
-              :value="info.ui.total ? info.ui.translated / info.ui.total : 0"
-              :show-text="false" style="width: 120px"
-            />
-          </n-space>
-          <n-space align="center" size="small">
-            <n-text>{{ tr('人名翻译:') }} {{ info.names.translated }}/{{ info.names.total }}</n-text>
-            <progress-line
-              :value="info.names.total ? info.names.translated / info.names.total : 0"
-              :show-text="false" style="width: 120px"
-            />
-          </n-space>
-        </n-space>
-      </n-space>
-    </n-card>
-
-    <n-card v-if="info?.target?.locale" size="small" style="margin: 0 0 16px" :title="tr('目标字体与排版检查')" data-testid="export-font-check">
-      <n-space vertical :size="8">
-        <n-text depth="3" class="rt-fs12">
-          {{ tr('目标：') }}{{ targetLabel }}（{{ info.target.locale }}{{ tr('）· 方向：') }}{{ fontSample.rtl ? tr('右向（RTL）') : tr('左向（LTR）') }}
-          <template v-if="fontPreview?.name"> {{ tr('· 字体：') }}{{ fontPreview.name }}</template>
-        </n-text>
-        <font-preview
-          v-if="fontPreview?.fallback_src"
-          :src="fontPreview.src"
-          :available="false"
-          :fallback-src="fontPreview.fallback_src"
-          :target="info.target"
-        />
-        <n-alert v-if="fontSample.rtl" type="warning" size="small" data-testid="export-rtl-warning">
-          {{ tr('右向文字（RTL）提示：') }}{{ fontSample.riskNote }}
-        </n-alert>
-        <n-alert v-else-if="fontSample.riskNote" type="warning" size="small" data-testid="export-script-warning">
-          {{ fontSample.riskNote }}
-        </n-alert>
-        <n-alert v-if="hasFontCoverageGap" type="warning" size="small" data-testid="export-font-missing">
-          {{ tr('检测到当前字体可能缺少') }}{{ targetLabel }}{{ tr('字形') }}<template v-if="missingFontChars.length">{{ tr('（示例：') }}{{ missingFontChars.slice(0, 12).join(' ') }}）</template>{{ tr('，未覆盖前请勿视为可用字体。软件不会自动下载或引入字体。') }}
-        </n-alert>
-        <n-alert v-else-if="hasUnverifiedFont" type="info" size="small" data-testid="export-font-unverified">
-          {{ tr('尚未确认当前字体对') }}{{ targetLabel }}{{ tr('的字形覆盖，请勿假定字体可用。可前往「字体配置」核对或手动添加本地字体；软件不会自动下载或引入字体。') }}
-        </n-alert>
-      </n-space>
-    </n-card>
-
-    <n-alert
-      v-if="info && info.markup_issues.count > 0"
-      type="warning" size="small" style="margin: 0 0 16px"
-    >
-      <div style="margin-bottom: 6px">
-        {{ info.markup_issues.count }} {{ tr('条译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时这些条目将保留原文。') }}
-        <n-button size="tiny" type="warning" secondary
-          style="margin-left: 8px" @click="showMarkupDialog = true">
-          {{ tr('逐条修订') }}
-        </n-button>
-      </div>
-      <div
-        v-for="(s, i) in info.markup_issues.samples" :key="i"
-        style="font-size: 12px; opacity: 0.85; margin-top: 4px"
-      >
-        · {{ s.translation }}<br>
-        <span style="opacity: 0.75">{{ s.reason }}</span>
-      </div>
-      <div v-if="info.markup_issues.count > info.markup_issues.samples.length"
-        style="font-size: 12px; opacity: 0.75; margin-top: 4px"
-      >
-        {{ tr('…其余') }} {{ info.markup_issues.count - info.markup_issues.samples.length }} {{ tr('条同理，点「逐条修订」查看完整清单') }}
-      </div>
-    </n-alert>
-
-    <n-alert
-      v-if="info && info.legacy_no_backup"
-      type="warning" size="small" style="margin: 0 0 16px"
-    >
-      {{ tr('该项目创建时未备份游戏原始脚本字节码，导出包将携带 SDK 重编的字节码；建议用原始游戏重新建项或更新项目。') }}
-    </n-alert>
-
-    <override-conflicts-alert
-      v-if="info && info.override_conflicts.count > 0"
-      :count="info.override_conflicts.count"
-      :samples="info.override_conflicts.samples"
-      @review="showConflictsDialog = true"
-    />
-
     <markup-issues-dialog v-model:show="showMarkupDialog" @changed="load" />
     <override-conflicts-dialog v-model:show="showConflictsDialog" @changed="load" />
   </page-shell>
 </template>
 
 <style scoped>
-/* 与下方的未翻译提示等区块拉开距离，选项与说明自成一块 */
-.lang-switch { margin: 8px 0 14px; }
-.lang-switch__hints {
-  margin-top: 6px;
+.export-view { container-type: inline-size; overflow-wrap: anywhere; }
+.export-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--rt-space-4);
+}
+.section, .group, .android, .fields {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--rt-space-2);
+  min-inline-size: 0;
+}
+.version { inline-size: 100%; }
+.section { border-block-start: 1px solid var(--rt-border); padding-block-start: var(--rt-space-4); }
+.inline, .platforms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--rt-space-2) var(--rt-space-3);
+}
+.between { justify-content: space-between; }
+.inline > *, .review { min-inline-size: 0; }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: var(--rt-space-3); }
+.mode {
+  display: flex;
+  align-items: baseline;
+  gap: var(--rt-space-2);
+  padding: var(--rt-space-3);
+  border-radius: var(--rt-radius-md);
+  border: 1px solid var(--rt-borderStrong);
+  cursor: pointer;
+}
+.mode input { margin: 0; accent-color: var(--rt-primary); }
+.mode:hover, .mode:has(:checked) { border-color: var(--rt-primary); }
+.mode:has(:checked) { background: var(--rt-surfaceActive); }
+.mode:has(:checked) strong { color: var(--rt-primary); }
+.mode strong, .platforms span { display: block; }
+.platforms { align-items: flex-start; justify-content: space-between; }
+.android { padding: var(--rt-space-3); background: var(--rt-surface0); border-radius: var(--rt-radius-md); }
+summary { color: var(--rt-primary); cursor: pointer; font-size: var(--rt-fs-sm); }
+details[open] > summary { margin-block-end: var(--rt-space-2); }
+.path { user-select: text; }
+.load-error { margin-block-end: var(--rt-space-3); }
+.confirm-copy { max-inline-size: min(70vw, 360px); overflow-wrap: anywhere; }
+@media (min-height: 800px) {
+  .review { position: sticky; inset-block-start: 0; }
+}
+@container (max-width: 740px) {
+  .export-grid { grid-template-columns: minmax(0, 1fr); }
+  .review { position: static; }
 }
 </style>

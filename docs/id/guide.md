@@ -265,6 +265,10 @@ Mengurai skrip gim secara statis dan menyusun cerita menjadi grafik menurut adeg
 
 ## 11. Ekspor gim
 
+- **ZIP dengan struktur asli**　Jika berhasil, berkas bernama sama akan ditimpa.
+- **Paket per platform**　Pilih setidaknya satu platform (PC / macOS / Android). Paket disimpan per batch dan platform.
+- **Pemeriksaan sebelum ekspor → Pratinjau ekspor**　Perbaikan otomatis dapat mengubah terjemahan dan menimbulkan biaya model.
+
 ![Ekspor gim](../screenshots/06-export.png)
 
 Perbaiki satu per satu variabel atau tag yang rusak, jika tidak entri tersebut akan tetap memakai teks asli saat diekspor. Bila terjemahan berbenturan dengan istilah atau nama karakter yang sama, terjemahan entri yang dipakai.
@@ -291,7 +295,7 @@ Saat mengekspor, kesalahan kompilasi akan diperiksa. Perbaikan otomatis mungkin 
 
 `.rpy` hasil dekompilasi dihapus otomatis, dan paket ekspor menjalankan bytecode skrip milik gim sendiri. File terjemahan dikompilasi sendiri oleh mesin gim saat pertama kali dijalankan. Proyek yang dibuat aplikasi versi lama tidak memiliki cadangan ini, sehingga paket ekspor membawa bytecode yang dikompilasi ulang oleh SDK, dan halaman ekspor serta log tugas akan memberitahukannya
 
-Hasil zip berada di `exports/<nama proyek>/<nama proyek>-translated.zip`, cukup diekstrak lalu dapat dijalankan. Di halaman ini tersedia pintasan “Buka direktori ekspor”.
+**ZIP dengan struktur asli**　Hasil zip berada di `exports/<nama proyek>/<nama proyek>-translated.zip`, cukup diekstrak lalu dapat dijalankan. Di halaman ini tersedia pintasan “Buka direktori ekspor”.
 
 Lihat dulu contoh bahasa sasaran dan peringatan huruf yang hilang. Pratinjau hanya memeriksa sebagian karakter. Setelah diekspor, Anda tetap harus memeriksa pergantian baris, tata letak kanan-ke-kiri, huruf bersambung, pemotongan menu, dan hasil saat kembali ke versi asli di dalam gim.
 

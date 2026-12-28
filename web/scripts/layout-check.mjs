@@ -87,6 +87,36 @@ function measure() {
   })
 }
 
+async function checkGameExport(page) {
+  const view = page.locator('.export-view')
+  const review = view.locator('.review')
+  const action = review.getByRole('button')
+  await review.getByText('sample-translated.zip').waitFor({ timeout: 9000 })
+  const platform = view.locator('input[value="platform"]')
+  await platform.focus()
+  await page.keyboard.press('Space')
+  if (!await action.isDisabled()) throw new Error('平台未选时可以提交')
+  const pc = view.locator('.platforms .n-checkbox').filter({ hasText: 'Windows' })
+  const android = view.locator('.platforms .n-checkbox').filter({ hasText: 'Android' })
+  await pc.click()
+  await android.click()
+  await view.locator('.android summary').click()
+  await view.getByRole('textbox', { name: 'applicationId' }).fill('org.example.sample')
+  if (!await action.isEnabled() || !await review.getByText('Android', { exact: true }).isVisible()
+      || !await review.getByText('PC', { exact: true }).isVisible()) throw new Error('成品列表未跟随平台选择')
+  if (await page.locator('.page-shell__body, .export-view .n-card, .export-view .n-radio-group')
+    .evaluateAll(els => els.some(el => el.scrollWidth > el.clientWidth + 1)))
+    throw new Error('导出设置横向越界')
+  // 只检查按钮能否点击，不提交导出或下载 SDK。
+  await action.click({ trial: true, timeout: 5000 })
+  await android.click()
+  await pc.click()
+  if (!await action.isDisabled() || await view.locator('.android').count() || await review.getByText('sample-translated.zip').count())
+    throw new Error('清空平台后回退到了单包导出或保留了 Android 表单')
+  await view.locator('input[value="original"]').check()
+  await review.getByText('sample-translated.zip').waitFor()
+}
+
 // 仅在 smoke.py 的合成项目上修改译文，每个主题使用独立的行。
 async function checkDialogueEdit(page, theme) {
   const text = '校对样本-' + theme
@@ -661,6 +691,16 @@ for (const { theme, vp } of scenarios) {
       console.log(`✗ ${label}：${e.message.split('\n').slice(0, 4).join(' ')}`)
     }
   }
+  if (args.includes('--fixture') && [1100, 1280, 1707].includes(vp.width)) {
+    try {
+      await page.goto(base + '/export', { waitUntil: 'domcontentloaded' })
+      await checkGameExport(page)
+      console.log('✓ 导出方式与平台预览', theme, vp.width)
+    } catch (e) {
+      failed++
+      console.log('✗ 导出方式与平台预览', theme, vp.width, e.message.split('\n').slice(0, 4).join(' '))
+    }
+  }
   if (args.includes('--fixture') && vp.width === 1280) {
     try {
       await checkProjectMenu(page)
@@ -694,6 +734,22 @@ for (const { theme, vp } of scenarios) {
 }
 // 独立浏览器按自身语言协商，手动切换应同步重绘，保留当前项目的目标。
 if (args.includes('--fixture')) {
+  const german = await browser.newContext({ locale: 'de-DE', viewport: { width: 1100, height: 700 } })
+  try {
+    await german.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
+      ? route.continue() : route.abort())
+    const page = await german.newPage()
+    page.setDefaultTimeout(9000)
+    await page.goto(base + '/export', { waitUntil: 'domcontentloaded' })
+    await page.locator('html[lang="de"] .export-view').waitFor()
+    await checkGameExport(page)
+    console.log('✓ 德语长标签导出设置')
+  } catch (e) {
+    failed++
+    console.log('✗ 德语导出设置', e.message.split('\n').slice(0, 4).join(' '))
+  } finally {
+    await german.close()
+  }
   const ctx = await browser.newContext({ locale: 'en-US', viewport: { width: 1100, height: 700 } })
   try {
     await ctx.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
@@ -755,6 +811,12 @@ if (args.includes('--fixture')) {
     if (await help.evaluate(el => getComputedStyle(el).direction !== 'rtl' || el.scrollWidth > el.clientWidth + 1))
       throw new Error('RTL 帮助方向错误或横向越界')
     console.log('✓ 系统语言 en-US → 手动 ar → 刷新保留 RTL 用量页和本地化帮助')
+    await page.goto(base + '/export', { waitUntil: 'domcontentloaded' })
+    await page.locator('html[lang="ar"][dir="rtl"] .export-view').waitFor()
+    await checkGameExport(page)
+    if (/[\u4e00-\u9fff]/.test(await page.locator('.modes').innerText()))
+      throw new Error('RTL 导出方式残留中文')
+    console.log('✓ RTL 导出方式与平台预览')
   } catch (e) {
     failed++
     console.log('✗ 语言切换', e.message.split('\n').slice(0, 5).join(' '))

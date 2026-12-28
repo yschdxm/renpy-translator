@@ -274,6 +274,10 @@ Menghuraikan skrip permainan secara statik dan menyusun cerita sebagai graf meng
 
 ## 11. Eksport permainan
 
+- **ZIP berstruktur asal**　Jika berjaya, fail dengan nama sama diganti.
+- **Pakej mengikut platform**　Pilih sekurang-kurangnya satu platform (PC / macOS / Android). Pakej disimpan mengikut kelompok dan platform.
+- **Semakan sebelum eksport → Pratonton eksport**　Pembaikan automatik boleh mengubah terjemahan dan mengenakan caj model.
+
 ![Eksport permainan](../screenshots/06-export.png)
 
 Betulkan pemboleh ubah atau penanda yang rosak satu demi satu, kerana teks asal bagi entri ini akan dikekalkan semasa eksport. Jika terjemahan bercanggah dengan istilah atau nama watak bernama sama, terjemahan entri digunakan.
@@ -300,7 +304,7 @@ Ralat kompilasi akan diperiksa semasa eksport. Pembaikan automatik mungkin meman
 
 Fail `.rpy` hasil penyahkompilan dialih keluar secara automatik dan pakej eksport menjalankan bytecode skrip asal permainan. Fail terjemahan dikompilkan oleh enjin permainan ketika dimulakan buat kali pertama. Projek yang dicipta oleh versi lama aplikasi tidak mempunyai sandaran ini. Pakej eksport membawa bytecode yang dikompilkan semula oleh SDK dan halaman eksport serta log tugas memaparkan notanya.
 
-ZIP output berada di `exports/<nama projek>/<nama projek>-translated.zip`. Ekstrak untuk menjalankannya dan klik «Buka folder eksport» pada halaman untuk pergi terus ke folder.
+**ZIP berstruktur asal**　ZIP output berada di `exports/<nama projek>/<nama projek>-translated.zip`. Ekstrak untuk menjalankannya dan klik «Buka folder eksport» pada halaman untuk pergi terus ke folder.
 
 Semak contoh bahasa sasaran dan amaran aksara tiada dahulu. Pratonton hanya menyemak sebahagian aksara. Selepas eksport, semak pemisahan baris, susun atur kanan ke kiri, huruf bersambung, pemotongan menu dan kesan bertukar kembali kepada permainan asal.
 
