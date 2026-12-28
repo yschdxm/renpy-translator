@@ -199,9 +199,9 @@ async function checkTranslationSelection(page, path, full = true) {
   await first.click()
   await selected(2).waitFor()
   if (path === '/glossary') {
-    await page.getByRole('button', { name: '删除所选术语' }).click()
+    await page.getByRole('button', { name: '删除所选条目' }).click()
     const dialog = page.locator('.n-dialog')
-    await dialog.getByText(/永久删除所选术语/).waitFor()
+    await dialog.getByText(/永久删除所选条目/).waitFor()
     await dialog.getByRole('button', { name: '取消' }).click()
     await dialog.waitFor({ state: 'hidden' })
     await selected(2).waitFor()
@@ -630,6 +630,9 @@ for (const { theme, vp } of scenarios) {
       }
       if (!m.lastRowNotCovered) problems.push('最后一行中心点被分页条或状态栏遮挡')
       if (!problems.length && args.includes('--fixture') && path === '/glossary') {
+        for (const label of ['提取来源', '录入方式']) {
+          await page.locator('thead').getByText(label, { exact: true }).first().waitFor({ timeout: 5000 })
+        }
         await checkTranslationSelection(page, path, vp.width === 1280)
         if (vp.width === 1280) {
           await page.locator('.page-shell__foot').getByText('1', { exact: true }).first().click()
@@ -645,9 +648,10 @@ for (const { theme, vp } of scenarios) {
         await search.press('Enter')
         await page.waitForFunction(() => document.querySelectorAll('.n-data-table-tbody .n-data-table-tr').length === 1, null, { timeout: 5000 })
         await page.getByText('Example65', { exact: true }).first().waitFor()
-        await page.getByRole('button', { name: '新增术语' }).click()
+        await page.getByRole('button', { name: '添加', exact: true }).click()
         const form = page.getByPlaceholder('原文（必填）')
         await form.waitFor()
+        await page.locator('.n-modal').getByText('提取来源', { exact: true }).waitFor()
         await form.fill('unsaved')
         await page.mouse.click(5, 5)
         if (await form.inputValue() !== 'unsaved') throw new Error('遮罩点击丢失未保存编辑')
@@ -656,7 +660,7 @@ for (const { theme, vp } of scenarios) {
         if (vp.width === 1426) {
           // 新建独立样本。清空后保留术语，删除后回到初始数据集。
           const probe = 'BatchProbe-' + theme
-          await page.getByRole('button', { name: '新增术语' }).click()
+          await page.getByRole('button', { name: '添加', exact: true }).click()
           await form.fill(probe)
           const modal = page.locator('.n-modal')
           await modal.getByPlaceholder('译文', { exact: true }).fill('临时译文')
@@ -666,14 +670,14 @@ for (const { theme, vp } of scenarios) {
           await search.press('Enter')
           const row = page.locator('tbody tr').filter({ hasText: probe })
           await row.getByText('临时译文', { exact: true }).first().waitFor()
-          for (const [action, confirm] of [['清空所选译文', '确认清空'], ['删除所选术语', '确认删除']]) {
+          for (const [action, confirm] of [['清空所选译文', '确认清空'], ['删除所选条目', '确认删除']]) {
             await row.locator('.n-checkbox').click()
             await page.getByRole('button', { name: action, exact: true }).click()
             const dialog = page.locator('.n-dialog')
             await dialog.getByRole('button', { name: confirm, exact: true }).click()
             await dialog.waitFor({ state: 'hidden' })
             if (confirm === '确认清空') await row.getByText('（点击输入译文）').first().waitFor()
-            else await page.getByText('暂无术语').waitFor()
+            else await page.getByText('暂无数据').waitFor()
           }
         }
       }
@@ -688,7 +692,7 @@ for (const { theme, vp } of scenarios) {
       } else if (args.includes('--fixture') && vp.width === 1280) {
         if (path === '/dialogue') await checkDialogueEdit(page, theme)
         if (path !== '/glossary') await checkTranslationSelection(page, path)
-        const empty = { '/strings': '暂无文本', '/dialogue': '暂无文本', '/names': '暂无人名', '/glossary': '暂无术语' }
+        const empty = { '/strings': '暂无文本', '/dialogue': '暂无文本', '/names': '暂无人名', '/glossary': '暂无数据' }
         const search = page.locator('.list-search input')
         await search.fill('rt-missing-fixture')
         await search.press('Enter')

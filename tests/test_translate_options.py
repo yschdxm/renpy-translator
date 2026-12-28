@@ -239,7 +239,7 @@ def test_fallback_full_injection_when_all_match(db):
     full_text = ' '.join(db.UI_GLOSSARY.keys()) + ' Kingdom Dragon'
     calls = []
     orig = db.get_glossary_for_prompt
-    db.get_glossary_for_prompt = lambda: (calls.append(1), orig())[1]
+    db.get_glossary_for_prompt = lambda **kwargs: (calls.append(1), orig(**kwargs))[1]
     try:
         _run(svc.translate_batch(
             [{'id': 1, 'original_text': full_text, 'character': 'a',
@@ -250,27 +250,62 @@ def test_fallback_full_injection_when_all_match(db):
     assert '巨龙' in tr.calls[0]['glossary_text']
 
 
-def test_ui_terms_in_ui_section_not_game(db):
-    """UI 翻译提取的术语（term_type=ui）匹配后只进 UI 分节，不混入游戏术语"""
-    db._conn.execute(
-        "INSERT INTO glossary(en_term,cn_term,term_type,source) "
-        "VALUES('Dungeon Flag','地牢旗帜','ui','ai')")
-    db._conn.commit()
-    db.upsert_glossary_batch([('Kingdom', '王国')])
+def test_ui_extracted_game_terms_in_glossary(db):
+    """提取自 UI 的游戏术语与对话术语放在同一分节"""
+    db.insert_ui_texts([dict(file_path='screens.rpy', line_number=1, original_text='Dungeon Flag')])
+    ui = db.get_all_ui_texts()[0]
     db.set_meta('translate_options', options_from_preset('deep').to_json())
-    tr = _CaptureTranslator()
+
+    class ExtractingTranslator(_CaptureTranslator):
+        def translate_batch(self, items, **kwargs):
+            translations, terms, failures, rejected = super().translate_batch(items, **kwargs)
+            if kwargs['content_type'] == 'ui':
+                terms = [{'en_term': 'Dungeon Flag', 'cn_term': '地牢旗帜'}]
+            return translations, terms, failures, rejected
+
+    tr = ExtractingTranslator()
     svc = _service(db, tr)
     try:
+        _run(svc.translate_batch([ui], 'ui'))
+        record = db.get_glossary_term('Dungeon Flag')
+        assert (record['term_type'], record['source']) == ('ui', 'ai')
         _run(svc.translate_batch(
             [{'id': 1, 'original_text': 'Dungeon Flag in the Kingdom.',
               'character': 'a', 'translated_text': ''}], 'dialogue'))
     finally:
         svc.close()
-    gt = tr.calls[0]['glossary_text']
-    assert gt.count('Dungeon Flag') == 1          # 只出现一次（UI 分节）
-    assert '地牢旗帜' in gt and '王国' in gt
-    # UI 词条位于游戏术语分节之前
-    assert gt.index('Dungeon Flag') < gt.index('【游戏术语】')
+    gt = tr.calls[-1]['glossary_text']
+    assert gt.count('Dungeon Flag') == 1
+    terms = gt.split('【术语表】')[1]
+    assert 'Dungeon Flag → 地牢旗帜' in terms and 'Kingdom → 王国' in terms
+
+
+def test_reference_sections_are_independent(db):
+    from services.translation_terms import matched_prompt_texts
+
+    db.delete_glossary_term('Kingdom')
+    assert db.get_glossary_for_prompt(include_ui=False) == ''
+    ui = db.get_glossary_for_prompt()
+    assert '【内置 UI 字符串参考】' in ui and 'Save → 保存' in ui and '术语表' not in ui
+    db.add_glossary_term('Avalon', '阿瓦隆', term_type='ui', source='ai')
+    full = db.get_glossary_for_prompt()
+    assert full.startswith(ui)
+    assert full.endswith('【术语表】\n  Avalon → 阿瓦隆')
+    assert 'Avalon → 阿瓦隆' in db.get_glossary_for_prompt(include_ui=False)
+    for text, expected, absent in [('Save', '【内置 UI 字符串参考】', '术语表'),
+                                    ('Avalon', '【术语表】', 'UI 字符串')]:
+        _, reference = matched_prompt_texts(db, [{'original_text': text}])
+        assert expected in reference and absent not in reference
+
+
+def test_project_term_overrides_builtin_in_full_matched_and_name_references(db):
+    from services.translation_terms import matched_prompt_texts
+
+    db.add_glossary_term('Save', '塞维', term_type='ui', source='manual')
+    _, matched = matched_prompt_texts(db, [{'original_text': 'Save'}])
+    for reference in [matched, db.get_glossary_for_prompt(), db.get_glossary_for_prompt(include_ui=False)]:
+        assert 'Save → 保存' not in reference
+        assert 'Save → 塞维' in reference.split('【术语表】')[1]
 
 
 def test_single_translation_matched_injection(db):

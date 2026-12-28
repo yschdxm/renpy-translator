@@ -107,7 +107,7 @@ Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan
   - Perhalus terjemahan dalam penyunting berbilang baris, pratonton skop tapisan dan ganti secara pukal, atau kosongkan entri terpilih atau satu entri pada barisnya dengan satu klik untuk mengembalikannya kepada status belum diterjemah.
   - Skop terjemahan termasuk satu entri, entri bertanda, halaman ini, semua yang belum diterjemah, hasil tapisan semasa dan watak tertentu. Buat pengesahan sebelum bermula dan hentikan pada bila-bila masa semasa berjalan.
   - Tukar antara tiga mod dengan satu klik (mendalam dengan kesan penuh / ringan dengan istilah, nama dan cadangan / kelompok sahaja) serta 5 suis konteks terperinci.
-  - Panduan gaya boleh ditulis secara manual atau dijana oleh AI daripada sampel dialog. Glosari menyediakan antara muka untuk menambah, memadam dan menyunting entri serta menapis mengikut sumber.
+  - Panduan gaya boleh ditulis secara manual atau dijana oleh AI daripada sampel dialog. Glosari menyediakan antara muka untuk menambah, memadam dan menyunting entri, melihat sumber teks serta menapis mengikut cara entri ditambah.
   - Pengekstrakan teks terbenam menyokong paparan konteks kod sumber, penilaian terperinci satu ayat dan penilaian semula semua ayat. Selepas penandaan pada tempat asal, SDK menjana semula templat untuk dimasukkan ke pangkalan data.
 - **Eksport permainan**
   - Isikan terjemahan dialog dan rentetan dengan satu klik, tulis blok tindihan nama watak `translate python`, suntik fon terjemahan (termasuk `font_replacement_map`) dan tambah akses kepada pemilih bahasa.

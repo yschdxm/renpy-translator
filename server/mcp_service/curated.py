@@ -143,9 +143,9 @@ def register_curated(mcp: MCPServer, app: FastAPI) -> None:
         return await _call(app, 'GET', '/api/current/glossary',
                            params={'page': page, 'size': size, 'search': search})
 
-    @mcp.tool(description='新增术语条目。term_type: term|ui（ui 只注入 UI 分节）。')
+    @mcp.tool(description='新增游戏术语。term_type 表示提取来源，ui 为 UI 字符串，dialogue 为对话，term 为未指定。')
     async def add_glossary_term(en_term: str, cn_term: str,
-                                term_type: Literal['term', 'ui'] = 'term') -> dict:
+                                term_type: Literal['term', 'ui', 'dialogue'] = 'term') -> dict:
         return await _call(app, 'POST', '/api/current/glossary',
                            body={'en_term': en_term, 'cn_term': cn_term,
                                  'term_type': term_type})

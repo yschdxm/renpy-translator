@@ -111,6 +111,8 @@ Cada archivo idéntico se guarda una sola vez; si la creación o actualización 
 
 ![Nombres y personajes](../screenshots/02-names.png)
 
+La traducción de nombres y el análisis de personajes usan los términos del proyecto extraídos de diálogos y de la interfaz. Solo se excluye la referencia integrada de cadenas de interfaz.
+
 Los nombres y el análisis de personajes pueden completarse poco a poco; no es necesario terminar todos antes de traducir. Conviene definir primero los nombres de los personajes principales para reducir inconsistencias.
 
 - **Procesar personajes por lotes**: marca los personajes deseados, pulsa «Traducir selección (N)» arriba y elige traducir y analizar, solo traducir nombres o solo analizar. La casilla del encabezado solo alterna esta página; el menú desplegable junto a ella permite «Seleccionar todo lo filtrado». Los personajes sin nombre visible no se pueden marcar. La selección se conserva al cambiar de página y se borra al modificar la búsqueda o el filtro. Pulsa «Deseleccionar» o Esc para volver al menú completo. Las acciones por lotes solo rellenan campos vacíos: se conservan los nombres traducidos existentes, la opción «Mantener nombre original» y los perfiles ya creados.
@@ -208,15 +210,16 @@ Si falla o se interrumpe, revisa primero la tarea original en el centro de tarea
 
 Cuando el glosario está activo, los términos sirven como referencia para las traducciones posteriores. Modificar un término no reescribe las traducciones existentes.
 
-- **Añadir término**: introduce el original (obligatorio), la traducción y el tipo (término de juego / término de interfaz).
-- **Buscar**: búsqueda difusa por original o traducción; los encabezados «Original», «Traducción», «Origen» y «Fecha de creación» se pueden ordenar.
+- **Añadir**　El texto original (obligatorio) · Traducción · Origen del texto (Diálogos / Cadenas de interfaz / No especificado)
+- **Método de alta**　AI / Manual / Importar / Revisión de nombres
+- **Buscar**: búsqueda difusa por original o traducción; los encabezados «Original», «Traducción», «Método de alta» y «Fecha de creación» se pueden ordenar.
 - **Edición directa de traducción**: si detectas un término mal traducido por la IA, haz clic para editarlo; se aplicará en las traducciones posteriores.
 - **Eliminar**: requiere doble confirmación.
 
 Las casillas de cada fila se conservan al cambiar de página. La casilla del encabezado solo alterna esta página; «Seleccionar todo lo filtrado» junto a ella cubre todas las páginas.
 
-- **Borrar traducciones seleccionadas**: borra solo las traducciones de los términos seleccionados, conservando el texto original, el tipo y la fuente.
-- **Eliminar términos seleccionados**: elimina permanentemente los términos seleccionados y sus traducciones. Esta acción no se puede deshacer.
+- **Vaciar traducciones seleccionadas**　Solo se borran las traducciones seleccionadas. Se conservan el texto original, el origen del texto y el método de alta.
+- **Eliminar registros seleccionados**: elimina permanentemente los registros seleccionados y sus traducciones. Esta acción no se puede deshacer.
 
 ## 8. Exportar / Importar
 

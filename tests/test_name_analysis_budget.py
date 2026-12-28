@@ -28,7 +28,7 @@ class _StubDB:
         return [{'variable': 'r', 'display_name': 'Ricardo', 'cn_name': '',
                  'profile_json': '', 'is_placeholder': False}]
 
-    def get_glossary_for_prompt(self):
+    def get_glossary_for_prompt(self, *, include_ui=True):
         return ''
 
     def get_characters_for_prompt(self):
@@ -248,3 +248,27 @@ def test_stop_saves_name_without_partial_profile_or_new_calls(stop_at):
         assert not _run(svc.translate_and_analyze('Ricardo', 'r'))
     assert len(tr.calls) == (1 if stop_at == 'first' else 2)
     assert db.cn_saved == [('Ricardo', '里卡多', 'r')] and not db.profiles_saved
+
+
+@pytest.mark.parametrize('mode', ['analyze', 'both'])
+def test_analysis_uses_game_terms_without_menu_reference(tmp_path, mode):
+    from db import ProjectDatabase
+    db = ProjectDatabase(tmp_path / 'names.db')
+    db.connect()
+    tr = _StubTranslator()
+    service = _service(db, tr)
+    try:
+        db.insert_characters([dict(variable='r', display_name='Ricardo')])
+        db.insert_dialogues([dict(file_path='test.rpy', line_number=1, character='r',
+                                  original_text='Welcome to Avalon.')])
+        db.add_glossary_term('Royal City', '王都', 'ui', 'ai')
+        db.add_glossary_term('Avalon', '阿瓦隆')
+        _run(service.translate_and_analyze('Ricardo', variable='r', mode=mode))
+        for prompt in (service._name_dictionary('Ricardo'), tr.calls[0]['prompt']):
+            terms = prompt.split('【术语表】')[1]
+            assert 'Royal City → 王都' in terms and 'Avalon → 阿瓦隆' in terms
+            assert '内置 UI 字符串参考' not in prompt and 'Save Slot → 存档位' not in prompt
+        assert 'Save Slot → 存档位' in db.get_glossary_for_prompt()
+    finally:
+        service.close()
+        db.close()

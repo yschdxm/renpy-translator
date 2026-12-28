@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
-/** 术语表：服务端分页/排序/筛选，译文行内编辑，手动新增/删除术语 */
+/** 术语表：服务端分页/排序/筛选，译文行内编辑 */
 import { computed, h, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
@@ -63,7 +63,7 @@ const { selectedIds, selectionColumn, resetSelection, beginSelection } = useTran
   async filteredIds() {
     const params = new URLSearchParams({ search: query.search, source: query.source })
     const data = await api.get<{ project: string; ids: string[] }>(`/api/current/glossary/selection?${params}`)
-    if (data.project !== session.currentProject) throw new Error(tr('术语已变化，请刷新后重新选择。'))
+    if (data.project !== session.currentProject) throw new Error(tr('选中条目已变化，请刷新后重新选择'))
     return data.ids
   },
 })
@@ -97,14 +97,14 @@ async function applyBatch() {
   try {
     await api.post('/api/current/glossary/batch', { project, action, ids })
     if (projectVersion !== version || ids !== selectedIds.value) return
-    toastOk(message, action === 'clear' ? tr('译文已清空') : tr('已删除所选术语'))
+    toastOk(message, action === 'clear' ? tr('译文已清空') : tr('已删除所选条目'))
     clearScope()
     await load()
   } catch (e) {
     if (projectVersion !== version || ids !== selectedIds.value) return
     pending.value = null
     if ((e as { code?: string })?.code === 'SCOPE_CHANGED') {
-      message.error(tr('术语已变化，请刷新后重新选择。'))
+      message.error(tr('选中条目已变化，请刷新后重新选择'))
       clearScope()
       await load()
     } else toastError(message, e)
@@ -204,7 +204,7 @@ async function deleteTerm(row: Row) {
   }
 }
 
-// ---- 新增术语 ----
+// ---- 添加 ----
 const createVisible = ref(false)
 const createForm = reactive({ en_term: '', cn_term: '', term_type: 'other' })
 const creating = ref(false)
@@ -261,6 +261,13 @@ function fmtTime(s: string): string {
   return s ? s.slice(0, 16).replace('T', ' ') : ''
 }
 
+// 自动翻译沿用 other 记录对话来源。手动、导入和历史分类缺少来源时不作推断。
+function extractionOrigin(row: Row) {
+  if (row.term_type === 'ui') return tr('UI 字符串')
+  if (row.term_type === 'dialogue' || (row.term_type === 'other' && row.source === 'ai')) return tr('对话')
+  return tr('未指定')
+}
+
 // ---- 表格列 ----
 const columns = computed<DataTableColumns<Row>>(() => [
   selectionColumn,
@@ -292,18 +299,19 @@ const columns = computed<DataTableColumns<Row>>(() => [
     },
   },
   {
-    get title() { return tr('来源') }, key: 'source', width: 90,
+    get title() { return tr('录入方式') }, key: 'source', width: 120, ellipsis: { tooltip: true },
     sorter: true, sortOrder: sortOrderOf('source'),
     render: (r) => {
       if (r.source === 'ai') return h(NTag, { size: 'small' }, () => 'AI')
+      if (r.source === 'import') return tr('导入')
       if (r.source === 'manual') return h(NTag, { size: 'small', type: 'info' }, () => tr('手动'))
       if (r.source === 'discovery') return h(NTag, { size: 'small' }, () => r.cn_term ? tr('人名审查') : tr('术语候选'))
       return r.source
     },
   },
   {
-    get title() { return tr('类型') }, key: 'term_type', width: 90,
-    render: (r) => r.term_type === 'ui' ? 'UI' : tr('游戏'),
+    get title() { return tr('提取来源') }, key: 'term_type', width: 128, ellipsis: { tooltip: true },
+    render: extractionOrigin,
   },
   {
     get title() { return tr('创建时间') }, key: 'created_at', width: 140,
@@ -363,12 +371,12 @@ watch(() => route.fullPath, () => {
               <span class="selection-count rt-primary" aria-hidden="true"
                     :data-reserve="tr('已选 {count} 条（跨页）').replace('{count}', '8888')"><strong>{{ selectionLabel }}</strong></span>
               <n-button size="small" type="warning" :disabled="loading || writing" @click="confirmBatch('clear')">{{ tr('清空所选译文') }}</n-button>
-              <n-button size="small" type="error" :disabled="loading || writing" @click="confirmBatch('delete')">{{ tr('删除所选术语') }}</n-button>
+              <n-button size="small" type="error" :disabled="loading || writing" @click="confirmBatch('delete')">{{ tr('删除所选条目') }}</n-button>
               <n-button size="small" quaternary :disabled="writing" @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
             </div>
             <div class="toolbar-actions-group" :class="{ 'toolbar-actions-group--inactive': !!selectedIds.length }"
                  :inert="!!selectedIds.length || undefined" :aria-hidden="!!selectedIds.length || undefined">
-              <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">{{ tr('新增术语') }}</n-button>
+              <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">{{ tr('添加') }}</n-button>
               <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
               <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
               <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
@@ -378,12 +386,14 @@ watch(() => route.fullPath, () => {
       </page-toolbar>
       <div class="page-filters">
         <n-select
-          v-model:value="query.source" size="small" style="width: 130px"
+          v-model:value="query.source" :aria-label="tr('录入方式')" size="small" style="width: 130px"
           :options="[
-            { label: tr('全部'), value: '' },
+            { label: tr('录入方式') + ' · ' + tr('全部'), value: '' },
             { label: tr('术语候选'), value: 'candidate' },
             { label: tr('AI 添加'), value: 'ai' },
             { label: tr('手动添加'), value: 'manual' },
+            { label: tr('导入'), value: 'import' },
+            { label: tr('人名审查'), value: 'discovery' },
           ]"
         />
         <list-search v-model:value="searchInput" explicit :placeholder="tr('搜索原文/译文')"
@@ -399,18 +409,18 @@ watch(() => route.fullPath, () => {
       :row-key="(r: Row) => r.en_term" size="small" :scroll-x="900"
       @update:sorter="onSorterChange"
     >
-      <template #empty><n-empty :description="tr('暂无术语')" /></template>
+      <template #empty><n-empty :description="tr('暂无数据')" /></template>
     </n-data-table>
 
     <n-modal :show="!!pending" preset="dialog" :mask-closable="false" :closable="!writing"
              :close-on-esc="!writing" :loading="writing"
              :type="pending === 'delete' ? 'error' : 'warning'"
-             :title="pending === 'delete' ? tr('删除所选术语') : tr('清空所选译文')"
+             :title="pending === 'delete' ? tr('删除所选条目') : tr('清空所选译文')"
              :positive-text="pending === 'delete' ? tr('确认删除') : tr('确认清空')"
              :negative-text="tr('取消')" :negative-button-props="{ disabled: writing }"
              @update:show="v => { if (!v && !writing) pending = null }" @positive-click="applyBatch">
       <strong>{{ selectionLabel }}</strong>
-      <p>{{ pending === 'delete' ? tr('将永久删除所选术语及其译文，此操作无法撤销。') : tr('仅清空所选术语的译文，保留原文、类型和来源。') }}</p>
+      <p>{{ pending === 'delete' ? tr('将永久删除所选条目及其译文，此操作无法撤销。') : tr('仅清空所选条目的译文，保留原文、提取来源和录入方式。') }}</p>
     </n-modal>
 
     <!-- 导出翻译文本对话框 -->
@@ -419,16 +429,18 @@ watch(() => route.fullPath, () => {
     <!-- 导入翻译文本对话框 -->
     <import-texts-dialog v-model:show="importVisible" :preset-types="['glossary']" @imported="load" />
 
-    <!-- 新增术语 -->
-    <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" :title="tr('新增术语')" style="width: min(480px, 96vw)">
+    <!-- 添加 -->
+    <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" :title="tr('添加')" style="width: min(480px, 96vw)">
       <n-space vertical>
         <n-input v-model:value="createForm.en_term" :placeholder="tr('原文（必填）')" />
         <n-input v-model:value="createForm.cn_term" :placeholder="tr('译文')" />
+        <div>{{ tr('提取来源') }}</div>
         <n-select
-          v-model:value="createForm.term_type"
+          v-model:value="createForm.term_type" :aria-label="tr('提取来源')"
           :options="[
-            { label: tr('游戏术语'), value: 'other' },
-            { label: tr('UI 术语'), value: 'ui' },
+            { label: tr('未指定'), value: 'other' },
+            { label: tr('对话'), value: 'dialogue' },
+            { label: tr('UI 字符串'), value: 'ui' },
           ]"
         />
       </n-space>

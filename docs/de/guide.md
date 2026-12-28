@@ -115,6 +115,8 @@ Identische Archive werden nur einmal gespeichert. Wenn Erstellung oder Aktualisi
 
 ![Namen und Figuren](../screenshots/02-names.png)
 
+Die Namensübersetzung und die Figurenanalyse berücksichtigen Projektbegriffe aus Dialogen und UI-Texten. Nur die integrierte Referenz für UI-Texte bleibt außen vor.
+
 Legen Sie zuerst die übersetzten Namen der Hauptfiguren fest. Stapelaktionen füllen nur fehlende Einträge; bereits ausgefüllte Übersetzungen, die Einstellung „Originalnamen beibehalten“ und bestehende Profile bleiben erhalten.
 
 - **Figuren stapelweise verarbeiten** Wählen Sie die zu verarbeitenden Figuren und klicken Sie oben auf „Ausgewählte übersetzen (Anzahl)“. Wählen Sie Übersetzung und Analyse, nur Namensübersetzung oder nur Analyse. Das Kontrollkästchen in der Tabellenkopfzeile betrifft nur diese Seite; das Menü daneben kann „Alle Filterergebnisse“ auswählen. Figuren ohne Anzeigename nehmen nicht an der Auswahl teil. Die Auswahl bleibt beim Blättern erhalten, beim Ändern von Suche oder Filter wird sie zurückgesetzt. „Auswahl aufheben“ oder Esc stellt das vollständige Menü wieder her. Stapelvorgänge ergänzen nur fehlende Einträge.
@@ -211,15 +213,16 @@ Nach einem Fehler oder Abbruch prüfen Sie zuerst die ursprüngliche Aufgabe in 
 
 Wenn das Glossar aktiviert ist, können passende Begriffe bei späteren Übersetzungen als Referenz dienen. Das Ändern eines Begriffs überschreibt keine vorhandenen Übersetzungen.
 
-- **Begriff hinzufügen** Tragen Sie den Pflichtoriginaltext, die Übersetzung und den Typ ein (Spielbegriff oder UI-Begriff).
-- **Suchen** Suchen Sie ungefähre Treffer im Originaltext oder in der Übersetzung. Klicken Sie auf die Spaltenüberschrift „Originaltext“, „Übersetzung“, „Quelle“ oder „Erstellt“, um zu sortieren.
+- **Hinzufügen**　Originaltext (Pflichtfeld) · Übersetzung · Textquelle (Dialoge / UI-Texte / Nicht angegeben)
+- **Erfassungsart**　AI / Manuell / Importieren / Namensprüfung
+- **Suchen** Suchen Sie ungefähre Treffer im Originaltext oder in der Übersetzung. Klicken Sie auf die Spaltenüberschrift „Originaltext“, „Übersetzung“, „Erfassungsart“ oder „Erstellt“, um zu sortieren.
 - **Übersetzung anklicken und bearbeiten** Klicken Sie auf einen von der KI falsch übersetzten Begriff und korrigieren Sie ihn direkt. Die Änderung gilt für alle späteren Übersetzungen.
 - **Löschen** Fordert vor dem Entfernen des Begriffs eine Bestätigung an.
 
 Die Auswahl am Zeilenanfang bleibt seitenübergreifend erhalten. Das Kontrollkästchen in der Tabellenkopfzeile betrifft nur diese Seite; „Alle Filterergebnisse“ daneben deckt alle Seiten ab.
 
-- **Ausgewählte Übersetzungen löschen** Löscht nur die Übersetzungen der ausgewählten Begriffe; Originaltext, Typ und Quelle bleiben erhalten.
-- **Ausgewählte Begriffe löschen** Löscht die ausgewählten Begriffe und ihre Übersetzungen dauerhaft. Dieser Vorgang kann nicht rückgängig gemacht werden.
+- **Ausgewählte Übersetzungen löschen**　Nur die ausgewählten Übersetzungen werden gelöscht. Originaltext, Textquelle und Erfassungsart bleiben erhalten.
+- **Ausgewählte Einträge löschen** Löscht die ausgewählten Einträge und ihre Übersetzungen dauerhaft. Dieser Vorgang kann nicht rückgängig gemacht werden.
 
 ## 8. Übersetzungen exportieren und importieren
 

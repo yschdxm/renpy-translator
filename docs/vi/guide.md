@@ -116,6 +116,8 @@ Mặc định lưu trong `backups/originals/`. Có thể đổi sang thư mục 
 
 ![Tên và nhân vật](../screenshots/02-names.png)
 
+Khi dịch tên và phân tích nhân vật, ứng dụng dùng thuật ngữ dự án lấy từ cả hội thoại và chuỗi giao diện. Chỉ bỏ qua bản dịch giao diện tham khảo tích hợp sẵn.
+
 Bạn có thể bổ sung tên và phân tích nhân vật dần trong khi dịch. Hãy ưu tiên tên dịch của các nhân vật chính để giữ cách gọi nhất quán.
 
 - **Xử lý nhân vật theo nhóm.** Chọn các nhân vật, bấm **Dịch các mục đã chọn** rồi chọn dịch và phân tích, chỉ dịch tên hoặc chỉ phân tích. Ô chọn ở đầu bảng chỉ áp dụng cho trang hiện tại. Dùng menu bên cạnh để chọn tất cả kết quả lọc. Nhân vật không có tên hiển thị không thể được chọn. Lựa chọn được giữ khi chuyển trang và bị xóa khi đổi tìm kiếm hoặc bộ lọc. Dùng **Bỏ chọn** hoặc Esc để trở về menu đầy đủ. Thao tác hàng loạt chỉ điền các mục còn thiếu và giữ tên dịch, tùy chọn giữ tên gốc và hồ sơ hiện có.
@@ -206,15 +208,16 @@ Sau khi xảy ra lỗi hoặc gián đoạn, trước tiên hãy kiểm tra tác
 
 ![Bảng thuật ngữ](../screenshots/05-glossary.png)
 
-- **Thêm thuật ngữ**: điền văn bản gốc (bắt buộc), bản dịch và loại mục (thuật ngữ trò chơi / thuật ngữ giao diện).
-- **Tìm kiếm**: tìm gần đúng theo văn bản gốc hoặc bản dịch. Có thể sắp xếp theo cột văn bản gốc, bản dịch, nguồn và thời điểm tạo.
+- **Thêm**　Văn bản gốc (bắt buộc) · Bản dịch · Nguồn trích xuất (Hội thoại / Chuỗi giao diện / Chưa chỉ định)
+- **Cách thêm**　AI / Thủ công / Nhập / Rà soát tên nhân vật
+- **Tìm kiếm**: tìm gần đúng theo văn bản gốc hoặc bản dịch. Có thể sắp xếp theo cột văn bản gốc, bản dịch, cách thêm và thời điểm tạo.
 - **Sửa bản dịch**: bấm vào bản dịch để sửa trực tiếp. Thay đổi sẽ được dùng ngay cho lần dịch tiếp theo.
 - **Xóa**: yêu cầu xác nhận lần nữa.
 
 Lựa chọn được giữ khi chuyển trang. Ô chọn ở đầu bảng chỉ áp dụng cho trang hiện tại. **Chọn tất cả kết quả lọc** áp dụng cho mọi trang.
 
-- **Xóa bản dịch của các mục đã chọn** chỉ xóa bản dịch, giữ văn bản gốc, loại và nguồn.
-- **Xóa các thuật ngữ đã chọn** yêu cầu xác nhận và xóa vĩnh viễn cả thuật ngữ lẫn bản dịch. Thao tác này không thể hoàn tác.
+- **Xóa bản dịch của các mục đã chọn**　Chỉ xóa các bản dịch đã chọn. Giữ nguyên văn bản gốc, nguồn trích xuất và cách thêm.
+- **Xóa các mục đã chọn** yêu cầu xác nhận và xóa vĩnh viễn cả mục lẫn bản dịch. Thao tác này không thể hoàn tác.
 
 Sau khi bật bảng thuật ngữ, bạn có thể tham khảo các thuật ngữ liên quan khi dịch tiếp. Việc sửa thuật ngữ không ghi đè các bản dịch hiện có.
 

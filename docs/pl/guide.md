@@ -114,6 +114,8 @@ Ten sam archiwum jest przechowywany tylko raz. Jeśli tworzenie lub aktualizacja
 
 ![Imiona i postacie](../screenshots/02-names.png)
 
+Tłumaczenie imion i analiza postaci korzystają z terminów projektu wyodrębnionych z dialogów i tekstów UI. Pomijane są tylko wbudowane wzorce tekstów UI.
+
 Imiona i analizy postaci można uzupełniać stopniowo; tłumaczenie nie wymaga gotowych profili wszystkich postaci. Najpierw ustal tłumaczenia głównych postaci, aby zmniejszyć ryzyko niezgodności.
 
 - **Przetwarzanie postaci partiami** Zaznacz postacie, kliknij „Tłumacz wybrane (liczba)” i wybierz tłumaczenie z analizą, tylko tłumaczenie imion lub tylko analizę. Pole wyboru w nagłówku dotyczy bieżącej strony, a menu obok pozwala zaznaczyć wszystkie wyniki filtrowania. Postacie bez wyświetlanej nazwy nie są zaznaczane. Wybór jest zachowywany przy zmianie strony i usuwany po zmianie wyszukiwania lub filtra. „Anuluj wybór” lub Esc przywraca pełne menu. Operacje zbiorcze uzupełniają tylko braki; istniejące tłumaczenia, ustawienia zachowania oryginalnych nazw i analizy pozostają bez zmian.
@@ -209,15 +211,16 @@ Po niepowodzeniu lub przerwaniu najpierw sprawdź pierwotne zadanie w centrum za
 
 Po włączeniu słownika odpowiednie terminy są dostępne jako materiał referencyjny dla kolejnych tłumaczeń. Zmiana terminów nie przepisuje istniejących przekładów.
 
-- **Dodaj termin** wpisz oryginał (wymagany), tłumaczenie i typ (termin gry / termin interfejsu).
-- **Szukaj** wyszukuje przybliżone w oryginale lub tłumaczeniu; nagłówki kolumn „Oryginał”, „Tłumaczenie”, „Źródło” i „Utworzono” można kliknąć, aby sortować.
+- **Dodaj**　Oryginał (wymagany) · Tłumaczenie · Źródło tekstu (Dialog / Ciągi znaków UI / Nieokreślone)
+- **Sposób dodania**　AI / Ręcznie / Importuj / Przegląd nazw postaci
+- **Szukaj** wyszukuje przybliżone w oryginale lub tłumaczeniu; nagłówki kolumn „Oryginał”, „Tłumaczenie”, „Sposób dodania” i „Utworzono” można kliknąć, aby sortować.
 - **Kliknij tłumaczenie, aby je edytować** poprawia termin bezpośrednio; zmiana działa w kolejnych tłumaczeniach.
 - **Usuń** wymaga potwierdzenia.
 
 Zaznaczenia w wierszach są zachowywane między stronami. Pole wyboru w nagłówku dotyczy bieżącej strony, a „Zaznacz wszystkie wyniki filtra” obok obejmuje wszystkie strony.
 
-- **Wyczyść wybrane tłumaczenia** usuwa tylko tłumaczenia wybranych terminów, zachowując oryginały, typy i źródła.
-- **Usuń wybrane terminy** trwale usuwa wybrane terminy wraz z tłumaczeniami; operacji nie można cofnąć.
+- **Wyczyść zaznaczone tłumaczenia**　Usuwa tylko wybrane tłumaczenia. Oryginał, źródło tekstu i sposób dodania pozostają bez zmian.
+- **Usuń wybrane wpisy** trwale usuwa wybrane wpisy wraz z tłumaczeniami; operacji nie można cofnąć.
 
 ## 8. Eksport / import
 

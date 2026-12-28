@@ -111,6 +111,8 @@ Sama arkisto säilytetään vain kerran. Jos projektin luonti tai päivitys jäi
 
 ![Nimet ja hahmot](../screenshots/02-names.png)
 
+Nimien kääntäminen ja hahmoanalyysi käyttävät projektin termejä sekä dialogista että käyttöliittymästä. Vain sisäänrakennettu käyttöliittymätekstien malli jätetään pois.
+
 Nimiä ja hahmoanalyysia voi täydentää vähitellen, eikä käännöstä tarvitse aloittaa vasta, kun kaikki hahmot ovat valmiita. Aseta ensin päähahmojen käännetyt nimet, niin epäjohdonmukaisuudet vähenevät.
 
 - **Käsittele hahmot erissä**　Valitse käsiteltävät hahmot, napsauta yläreunan ”Käännä valitut (määrä)” -painiketta ja valitse käännä ja analysoi, vain nimien käännös tai vain analyysi. Otsikon valintaruutu koskee vain tätä sivua, ja vieressä olevasta avattavasta valikosta voi valita ”Valitse kaikki suodatustulokset”. Hahmoja, joilla ei ole näyttönimeä, ei voi valita. Valinnat säilyvät sivun vaihtuessa, mutta haun tai suodattimien muuttaminen tyhjentää ne. Napsauta ”Tyhjennä valinnat” tai paina Esc palataksesi koko valikkoon. Erätoiminnot täyttävät vain puuttuvat tiedot, ja jo täytetyt käännetyt nimet, ”Säilytä alkuperäinen nimi” -asetukset ja olemassa olevat profiilit säilytetään.
@@ -208,15 +210,16 @@ Jos tehtävä epäonnistuu tai keskeytyy, tarkista ensin alkuperäinen tehtävä
 
 Kun sanasto on käytössä, sen termejä voi käyttää myöhempien käännösten viitteenä. Termien muuttaminen ei kirjoita olemassa olevia käännöksiä uudelleen.
 
-- **Lisää termi**: syötä lähdeteksti (pakollinen), käännös ja tyyppi (pelin termi tai käyttöliittymätermi)
-- **Hae**: hae epätarkoilla osumilla lähdetekstistä tai käännöksestä. Napsauta sarakkeen otsikkoa ”Lähdeteksti”, ”Käännös”, ”Lähde” tai ”Luontiaika” järjestääksesi.
+- **Lisää**　Lähdeteksti (pakollinen) · Käännös · Tekstilähde (Dialogi / Käyttöliittymämerkkijonot / Ei määritetty)
+- **Lisäystapa**　AI / Manuaalinen / Tuo / Nimien tarkistus
+- **Hae**: hae epätarkoilla osumilla lähdetekstistä tai käännöksestä. Napsauta sarakkeen otsikkoa ”Lähdeteksti”, ”Käännös”, ”Lisäystapa” tai ”Luontiaika” järjestääksesi.
 - **Muokkaa käännöstä napsauttamalla**: kun huomaat tekoälyn kääntäneen termin väärin, napsauta sitä ja korjaa suoraan, jolloin muutos tulee voimaan heti seuraavissa käännöksissä
 - **Poista**: vaatii toisen vahvistuksen
 
 Rivien valinnat säilyvät sivun vaihtuessa. Otsikon valintaruutu koskee vain tätä sivua, ja sen vieressä oleva ”Valitse kaikki suodatustulokset” kattaa kaikki sivut.
 
-- **Tyhjennä valittujen käännökset**　Tyhjentää vain valittujen termien käännökset ja säilyttää lähdetekstin, tyypin ja lähteen.
-- **Poista valitut termit**　Poistaa valitut termit ja niiden käännökset pysyvästi, eikä toimintoa voi kumota.
+- **Tyhjennä valitut käännökset**　Vain valitut käännökset tyhjennetään. Alkuperäinen teksti, tekstilähde ja lisäystapa säilyvät.
+- **Poista valitut kohteet**　Poistaa valitut kohteet ja niiden käännökset pysyvästi, eikä toimintoa voi kumota.
 
 ## 8. Vienti ja tuonti
 

@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Stilguide med overskrift, utelates når den er tom",
       "characters_text": "Figurnavn som passer denne batchen, hvis noen",
-      "glossary_text": "Ordlisteoppføringer som passer denne batchen, hvis noen",
+      "glossary_text": "Innebygd referanse for UI-strenger + Ordliste",
       "character_profile": "Talerprofil som tas med når tilgjengelig",
       "target_language": "Prosjektets målspråk",
       "target_language_rules": "Språkspesifikke regler for valgt målspråk"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Stilguide med overskrift, utelates når den er tom",
       "characters_text": "Figurnavn som passer denne batchen, hvis noen",
-      "glossary_text": "Ordlisteoppføringer som passer denne batchen, hvis noen",
+      "glossary_text": "Innebygd referanse for UI-strenger + Ordliste",
       "target_language": "Prosjektets målspråk",
       "target_language_rules": "Språkspesifikke regler for valgt målspråk"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "Målspråk: [[target_language]]\n[[target_language_rules]]\n\n[Task] (Oppgave)\nAnalyser denne figurens dialog og skriv en profil på norsk. La navnet og dialogen være uoversatt.\n\n[Core rules] (Kjerneregler)\n- Bevar Ren'Py-variabler som [cleo_name] og [mc_name] nøyaktig.\n- Ignorer merker som {i}, {/i} og {size=-5} når du analyserer tale.\n- La kodevariabler som begynner med $, være uoversatt.\n- Begrens alle oversettelsesråd til denne figurens linjer.\n\n[Output format] (Utdataformat)\nBehold følgende feltnavn nøyaktig, og ta med selvkontrollen. Skriv feltinnholdet på norsk:\n\nPersonality: <karakteristiske trekk>\nSpeech: <tone, setningslengde, register og hvordan taleren formidler følelser>\nVerbal tics: <gjentatte uttrykk, fyllord eller setningsavslutninger, eller \"Ingen\">\nForms of address: <hvordan figuren tiltaler andre, med eksempler på navn, kallenavn, hederstitler eller fornærmelser>\nAppearance: <fysiske trekk>\nHabits: <tilbakevendende vaner>\nRelationships: <relasjoner til andre figurer>\nBackstory: <relevant historie>\nRole: <funksjon i fortellingen>\nSample lines: <siter én eller to originallinjer som best fanger figurens stemme>\nTone advice: <utrop, partikler eller andre signaler som bør brukes eller unngås på målspråket, eller \"Ingen\">\nTranslation advice: <hvordan denne talerens tone, ordvalg og særpreg kan gjengis>\n\n[SELF-CHECK]\nInsufficient evidence: <list trekk som dialogen ikke gir grunnlag for, eller skriv \"Ingen\">\n\n# Ta bare med overskriften når stilsignaler er tilgjengelige.\n[[?style_signals]]\n\n[Input] (Inndata)\nFigur: \"[[en_name]]\"\nBatch [[batch_idx1]] av [[total_batches]]\nDialog:\n[[lines_text]]",
+    "default_text": "Målspråk: [[target_language]]\n[[target_language_rules]]\n\n[Task] (Oppgave)\nAnalyser denne figurens dialog og skriv en profil på norsk. La navnet og dialogen være uoversatt.\n\n[Core rules] (Kjerneregler)\n- Bevar Ren'Py-variabler som [cleo_name] og [mc_name] nøyaktig.\n- Ignorer merker som {i}, {/i} og {size=-5} når du analyserer tale.\n- La kodevariabler som begynner med $, være uoversatt.\n- Begrens alle oversettelsesråd til denne figurens linjer.\n\n[Output format] (Utdataformat)\nBehold følgende feltnavn nøyaktig, og ta med selvkontrollen. Skriv feltinnholdet på norsk:\n\nPersonality: <karakteristiske trekk>\nSpeech: <tone, setningslengde, register og hvordan taleren formidler følelser>\nVerbal tics: <gjentatte uttrykk, fyllord eller setningsavslutninger, eller \"Ingen\">\nForms of address: <hvordan figuren tiltaler andre, med eksempler på navn, kallenavn, hederstitler eller fornærmelser>\nAppearance: <fysiske trekk>\nHabits: <tilbakevendende vaner>\nRelationships: <relasjoner til andre figurer>\nBackstory: <relevant historie>\nRole: <funksjon i fortellingen>\nSample lines: <siter én eller to originallinjer som best fanger figurens stemme>\nTone advice: <utrop, partikler eller andre signaler som bør brukes eller unngås på målspråket, eller \"Ingen\">\nTranslation advice: <hvordan denne talerens tone, ordvalg og særpreg kan gjengis>\n\n[SELF-CHECK]\nInsufficient evidence: <list trekk som dialogen ikke gir grunnlag for, eller skriv \"Ingen\">\n\n[[?dict_block]]\n\n# Ta bare med overskriften når stilsignaler er tilgjengelige.\n[[?style_signals]]\n\n[Input] (Inndata)\nFigur: \"[[en_name]]\"\nBatch [[batch_idx1]] av [[total_batches]]\nDialog:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Samlet antall batcher",
       "style_signals": "Automatisk oppdagede talemønstre, med overskrift når tilgjengelig",
       "target_language": "Prosjektets målspråk",
-      "target_language_rules": "Språkspesifikke regler for valgt målspråk"
+      "target_language_rules": "Språkspesifikke regler for valgt målspråk",
+      "dict_block": "Ordliste"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "Målspråk: [[target_language]]\n[[target_language_rules]]\n\nDu er en erfaren spilllokalisator. Fullfør begge oppgavene nedenfor.\n\n[Tasks] (Oppgaver)\n1. Oversett figurens navn til målspråket. Utled personlighet, bakgrunn og kulturell kontekst fra dialogen. Velg en fonetisk gjengivelse, en betydningsoversettelse eller en blanding som passer figuren. Bevar ordspill, lydassosiasjoner og kulturelle referanser. Følg stilen til eksisterende navn.\n2. Skriv en figurprofil på norsk basert på dialogen. Siter eksempellinjer på originalspråket.\n\n[Core rules] (Kjerneregler)\n- Bevar Ren'Py-variabler som [cleo_name] og [mc_name] nøyaktig.\n- Ignorer merker som {i}, {/i} og {size=-5} når du analyserer tale.\n- La kodevariabler som begynner med $, være uoversatt.\n- Begrens alle oversettelsesråd til denne figurens linjer.\n\n[Output format] (Utdataformat)\nBruk nøyaktig dette formatet, uten annet innhold. Behold feltnavnene nøyaktig, og skriv verdiene på norsk:\n\n[NAME]\nTranslation: <navn på målspråket>\n\n[PROFILE]\nPersonality: <karakteristiske trekk>\nSpeech: <tone, setningslengde, register og hvordan taleren formidler følelser>\nVerbal tics: <gjentatte uttrykk, fyllord eller setningsavslutninger, eller \"Ingen\">\nForms of address: <hvordan figuren tiltaler andre, med eksempler på navn, kallenavn, hederstitler eller fornærmelser>\nAppearance: <fysiske trekk>\nHabits: <tilbakevendende vaner>\nRelationships: <relasjoner til andre figurer>\nBackstory: <relevant historie>\nRole: <funksjon i fortellingen>\nSample lines: <siter én eller to originallinjer som best fanger figurens stemme>\nTone advice: <utrop, partikler eller andre signaler som bør brukes eller unngås på målspråket, eller \"Ingen\">\nTranslation advice: <hvordan denne talerens tone, ordvalg og særpreg kan gjengis>\n\n[SELF-CHECK]\nInsufficient evidence: <list trekk som dialogen ikke gir grunnlag for, eller skriv \"Ingen\">\n\n# Ta bare med overskriften når eksisterende oversettelser er tilgjengelige.\n[[?dict_block]]\n\n# Ta bare med overskriften når stilsignaler er tilgjengelige.\n[[?style_signals]]\n\n[Input] (Inndata)\nFigur: \"[[en_name]]\"\nBatch [[batch_idx1]] av [[total_batches]]\nDialog:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Navnetabell + Ordliste]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "name": "Karakterprofil · Navn og analyse",
@@ -257,7 +258,7 @@
       "lines_text": "Dialog i denne batchen",
       "batch_idx1": "Gjeldende batchnummer, starter på 1",
       "total_batches": "Samlet antall batcher",
-      "dict_block": "Eksisterende navneoversettelser, med overskrift når tilgjengelig",
+      "dict_block": "Navnetabell + Ordliste",
       "style_signals": "Automatisk oppdagede talemønstre, med overskrift når tilgjengelig",
       "target_language": "Prosjektets målspråk",
       "target_language_rules": "Språkspesifikke regler for valgt målspråk"

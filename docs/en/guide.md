@@ -103,6 +103,8 @@ Only one copy of each unique archive is kept. If project creation or an update d
 
 ![Characters](../screenshots/02-names.png)
 
+Name translation and character analysis use project terms from both dialogue and UI strings. They exclude the built-in UI string reference.
+
 You can add names and character analysis as you go. Translation can start before every character is ready. Set the main characters' translated names first to keep them consistent.
 
 - **Process characters in batches** Check the characters to process. Click “Translate Selected” at the top (it shows the number selected), then choose “Translate and Analyze”, “Translate Names Only”, or “Analyze Only”. The header checkbox affects only this page. Choose “Select All Filtered Results” from the adjacent menu to include other pages. Characters without display names cannot be selected. Selections carry across pages. Changing the search or filters clears them. Click “Clear Selection” or press Esc to restore the full menu. Batch actions fill in missing information only. Existing name translations, “Keep Original Name” settings, and character profiles are preserved.
@@ -198,17 +200,18 @@ After a failure or interruption, check the original task in the Task Center firs
 
 ![Glossary](../screenshots/05-glossary.png)
 
-When the glossary is enabled, relevant terms can guide future translations. Editing terms does not rewrite existing translations.
+The glossary contains game terms such as locations, items and skills. Buttons, menus and other interface text are UI strings. Translate interface text on the UI Strings page (section 5). Game terms extracted from that text are managed here. The glossary includes terms from all extraction sources. Editing a reference leaves existing translations unchanged.
 
-- With **Add term**, enter the required source text, the translation, and the type (game term or UI term).
-- **Search**: Search for approximate matches in the source text or translation. Click the “Source Text”, “Translation”, “Source”, or “Created” column header to sort.
+- **Add** a term by entering the source text (required), its translation and the extraction source (Dialogue, UI Strings or Unspecified).
+- **Entry method** shows whether a term came from AI, manual entry, an import or name review.
+- **Search**: Search for approximate matches in the source text or translation. Click the “Source Text”, “Translation”, “Entry method”, or “Created” column header to sort.
 - **Click a translation to edit it**: Click any term the AI mistranslated to correct it. The change applies to all subsequent translations.
 - **Delete** prompts you to confirm before removing the term.
 
 Row selections carry across pages. The header checkbox affects only this page. “Select All Filtered Results” next to it covers every page.
 
-- **Clear selected translations** Only clears the translations of the selected terms, keeping their source text, type, and source.
-- **Delete selected terms** Permanently deletes the selected terms and their translations. This action cannot be undone.
+- **Clear selected translations**　Only the selected translations will be cleared. The source text, extraction source and entry method will be kept.
+- **Delete selected entries** Permanently deletes the selected entries and their translations. This action cannot be undone.
 
 ## 8. Export / Import
 

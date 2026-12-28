@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Gabay sa estilo kasama ang pamagat nito; inaalis kung walang laman",
       "characters_text": "Mga kaugnay na pangalan ng tauhan para sa batch na ito, kung mayroon",
-      "glossary_text": "Mga kaugnay na entry sa glosaryo para sa batch na ito, kung mayroon",
+      "glossary_text": "Kasamang sanggunian ng mga UI string + Glosaryo",
       "character_profile": "Profile ng tagapagsalita, idinaragdag kung available",
       "target_language": "Ang target na wika ng proyekto",
       "target_language_rules": "Mga patakarang partikular sa napiling target na wika"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Gabay sa estilo kasama ang pamagat nito; inaalis kung walang laman",
       "characters_text": "Mga kaugnay na pangalan ng tauhan para sa batch na ito, kung mayroon",
-      "glossary_text": "Mga kaugnay na entry sa glosaryo para sa batch na ito, kung mayroon",
+      "glossary_text": "Kasamang sanggunian ng mga UI string + Glosaryo",
       "target_language": "Ang target na wika ng proyekto",
       "target_language_rules": "Mga patakarang partikular sa napiling target na wika"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "[Analysis / reason: Filipino]\nTarget na wika: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nSuriin ang diyalogo ng tauhang ito at sumulat ng profile sa Filipino. Huwag isalin ang pangalan at diyalogo.\n\n[Core rules]\n- Panatilihin nang eksakto ang mga Ren'Py variable tulad ng [cleo_name] at [mc_name].\n- Huwag pansinin ang mga markup tulad ng {i}, {/i}, at {size=-5} habang sinusuri ang pagsasalita.\n- Huwag isalin ang mga variable ng code na nagsisimula sa $.\n- Ilimita ang lahat ng mungkahi sa pagsasalin sa mga linya ng tauhang ito.\n\n[Output format]\nGamitin nang eksakto ang mga sumusunod na field at isama ang self-check:\n\nPersonality: <mga pangunahing katangian>\nSpeech: <tono, haba ng pangungusap, antas ng wika, at kung paano nagpapahayag ng emosyon ang tagapagsalita>\nVerbal tics: <paulit-ulit na bukambibig, filler, o pagtatapos ng pangungusap, o \"None\">\nForms of address: <kung paano tinatawag ng tauhan ang iba, na may halimbawa ng mga pangalan, palayaw, paggalang, o pang-iinsulto>\nAppearance: <pisikal na katangian>\nHabits: <paulit-ulit na gawi>\nRelationships: <ugnayan sa ibang tauhan>\nBackstory: <kaugnay na kuwento ng pinagmulan>\nRole: <papel sa kuwento>\nSample lines: <sumipi ng isa o dalawang orihinal na linya na pinakamahusay na nagpapakita ng boses ng tauhan>\nTone advice: <mga ekspresyon, kataga, o ibang pahiwatig na dapat gamitin o iwasan sa target na wika, o \"None\">\nTranslation advice: <kung paano maipapahayag ang tono, pagpili ng salita, at natatanging ekspresyon ng tagapagsalita>\n\n[SELF-CHECK]\nInsufficient evidence: <ilista ang anumang katangiang hindi sapat ang ebidensiya sa diyalogo, o isulat ang \"None\">\n\n# Isama lamang ang pamagat kapag may mga signal ng estilo.\n[[?style_signals]]\n\n[Input]\nTauhan: \"[[en_name]]\"\nBatch [[batch_idx1]] ng [[total_batches]]\nDiyalogo:\n[[lines_text]]",
+    "default_text": "[Analysis / reason: Filipino]\nTarget na wika: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nSuriin ang diyalogo ng tauhang ito at sumulat ng profile sa Filipino. Huwag isalin ang pangalan at diyalogo.\n\n[Core rules]\n- Panatilihin nang eksakto ang mga Ren'Py variable tulad ng [cleo_name] at [mc_name].\n- Huwag pansinin ang mga markup tulad ng {i}, {/i}, at {size=-5} habang sinusuri ang pagsasalita.\n- Huwag isalin ang mga variable ng code na nagsisimula sa $.\n- Ilimita ang lahat ng mungkahi sa pagsasalin sa mga linya ng tauhang ito.\n\n[Output format]\nGamitin nang eksakto ang mga sumusunod na field at isama ang self-check:\n\nPersonality: <mga pangunahing katangian>\nSpeech: <tono, haba ng pangungusap, antas ng wika, at kung paano nagpapahayag ng emosyon ang tagapagsalita>\nVerbal tics: <paulit-ulit na bukambibig, filler, o pagtatapos ng pangungusap, o \"None\">\nForms of address: <kung paano tinatawag ng tauhan ang iba, na may halimbawa ng mga pangalan, palayaw, paggalang, o pang-iinsulto>\nAppearance: <pisikal na katangian>\nHabits: <paulit-ulit na gawi>\nRelationships: <ugnayan sa ibang tauhan>\nBackstory: <kaugnay na kuwento ng pinagmulan>\nRole: <papel sa kuwento>\nSample lines: <sumipi ng isa o dalawang orihinal na linya na pinakamahusay na nagpapakita ng boses ng tauhan>\nTone advice: <mga ekspresyon, kataga, o ibang pahiwatig na dapat gamitin o iwasan sa target na wika, o \"None\">\nTranslation advice: <kung paano maipapahayag ang tono, pagpili ng salita, at natatanging ekspresyon ng tagapagsalita>\n\n[SELF-CHECK]\nInsufficient evidence: <ilista ang anumang katangiang hindi sapat ang ebidensiya sa diyalogo, o isulat ang \"None\">\n\n[[?dict_block]]\n\n# Isama lamang ang pamagat kapag may mga signal ng estilo.\n[[?style_signals]]\n\n[Input]\nTauhan: \"[[en_name]]\"\nBatch [[batch_idx1]] ng [[total_batches]]\nDiyalogo:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Kabuuang bilang ng mga batch",
       "style_signals": "Mga awtomatikong natukoy na gawi sa pagsasalita, may pamagat kapag naroroon",
       "target_language": "Ang target na wika ng proyekto",
-      "target_language_rules": "Mga patakarang partikular sa napiling target na wika"
+      "target_language_rules": "Mga patakarang partikular sa napiling target na wika",
+      "dict_block": "Glosaryo"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "[Analysis / reason: Filipino]\nTarget na wika: [[target_language]]\n[[target_language_rules]]\n\nIkaw ay isang bihasang tagasalin ng laro (game localizer). Tapusin ang parehong gawain sa ibaba.\n\n[Tasks]\n1. Isalin ang pangalan ng tauhan sa target na wika. Tukuyin ang personalidad, pinagmulan, at kontekstong kultural mula sa diyalogo. Pumili ng ponetikong baybay, pagsasalin ng kahulugan, o kombinasyon na angkop sa tauhan. Panatilihin ang mga laro sa salita, pagkakaugnay ng tunog, at mga kultural na sanggunian. Itugma sa estilo ng mga umiiral na pangalan.\n2. Sumulat ng profile ng tauhan sa Filipino batay sa diyalogo. Sumipi ng mga halimbawang linya sa orihinal na wika.\n\n[Core rules]\n- Panatilihin nang eksakto ang mga Ren'Py variable tulad ng [cleo_name] at [mc_name].\n- Huwag pansinin ang mga markup tulad ng {i}, {/i}, at {size=-5} habang sinusuri ang pagsasalita.\n- Huwag isalin ang mga variable ng code na nagsisimula sa $.\n- Ilimita ang lahat ng mungkahi sa pagsasalin sa mga linya ng tauhang ito.\n\n[Output format]\nGamitin nang eksakto ang format na ito at huwag magdagdag ng iba:\n\n[NAME]\nTranslation: <pangalan sa target na wika>\n\n[PROFILE]\nPersonality: <mga pangunahing katangian>\nSpeech: <tono, haba ng pangungusap, antas ng wika, at kung paano nagpapahayag ng emosyon ang tagapagsalita>\nVerbal tics: <paulit-ulit na bukambibig, filler, o pagtatapos ng pangungusap, o \"None\">\nForms of address: <kung paano tinatawag ng tauhan ang iba, na may halimbawa ng mga pangalan, palayaw, paggalang, o pang-iinsulto>\nAppearance: <pisikal na katangian>\nHabits: <paulit-ulit na gawi>\nRelationships: <ugnayan sa ibang tauhan>\nBackstory: <kaugnay na kuwento ng pinagmulan>\nRole: <papel sa kuwento>\nSample lines: <sumipi ng isa o dalawang orihinal na linya na pinakamahusay na nagpapakita ng boses ng tauhan>\nTone advice: <mga ekspresyon, kataga, o ibang pahiwatig na dapat gamitin o iwasan sa target na wika, o \"None\">\nTranslation advice: <kung paano maipapahayag ang tono, pagpili ng salita, at natatanging ekspresyon ng tagapagsalita>\n\n[SELF-CHECK]\nInsufficient evidence: <ilista ang anumang katangiang hindi sapat ang ebidensiya sa diyalogo, o isulat ang \"None\">\n\n# Isama lamang ang pamagat kapag may mga umiiral na salin ng pangalan.\n[[?dict_block]]\n\n# Isama lamang ang pamagat kapag may mga signal ng estilo.\n[[?style_signals]]\n\n[Input]\nTauhan: \"[[en_name]]\"\nBatch [[batch_idx1]] ng [[total_batches]]\nDiyalogo:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Talahanayan ng pangalan + Glosaryo]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "name": "Profile ng tauhan · Pangalan at pagsusuri",
@@ -257,7 +258,7 @@
       "lines_text": "Diyalogo sa batch na ito",
       "batch_idx1": "Kasalukuyang numero ng batch, simula sa 1",
       "total_batches": "Kabuuang bilang ng mga batch",
-      "dict_block": "Mga umiiral na salin ng pangalan, may pamagat kapag naroroon",
+      "dict_block": "Talahanayan ng pangalan + Glosaryo",
       "style_signals": "Mga awtomatikong natukoy na gawi sa pagsasalita, may pamagat kapag naroroon",
       "target_language": "Ang target na wika ng proyekto",
       "target_language_rules": "Mga patakarang partikular sa napiling target na wika"

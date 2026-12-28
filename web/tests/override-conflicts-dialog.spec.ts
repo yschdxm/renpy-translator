@@ -104,9 +104,10 @@ describe('同名冲突逐条修订对话框', () => {
     expect(dialog.emitted('changed')).toHaveLength(1)
   })
 
-  it('保存术语译名并保留类型', async () => {
+  it('保存术语译名并保留提取来源', async () => {
     mountDialog()
     await open()
+    expect(document.body.textContent).toContain('术语表译名')
     await type(inputs()[1], '新术语')
     buttonsByText('保存')[1].click()
     await flushPromises()

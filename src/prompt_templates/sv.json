@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Verkets stilguide (rubriken injiceras tillsammans med innehållet, hela stycket försvinner om det är tomt)",
       "characters_text": "Namntabell (injiceras per batch, utelämnas om den är tom)",
-      "glossary_text": "Termlista (injiceras per batch, utelämnas om den är tom)",
+      "glossary_text": "Inbyggd referens för UI-strängar + Ordlista",
       "character_profile": "Karaktärsdrag (läggs till automatiskt, utelämnas om de är tomma)",
       "target_language": "Projektets målspråk",
       "target_language_rules": "Språkspecifika regler för det valda målet"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Verkets stilguide (rubriken injiceras tillsammans med innehållet, hela stycket försvinner om det är tomt)",
       "characters_text": "Namntabell (injiceras per batch, utelämnas om den är tom)",
-      "glossary_text": "Termlista (injiceras per batch, utelämnas om den är tom)",
+      "glossary_text": "Inbyggd referens för UI-strängar + Ordlista",
       "target_language": "Projektets målspråk",
       "target_language_rules": "Språkspecifika regler för det valda målet"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "[Analysis / reason: Svenska]\nMålspråk: [[target_language]]\n[[target_language_rules]]\n\n[Uppgift]\nGör endast en textanalys, översätt inte. Analysera replikerna för karaktären nedan och sammanfatta karaktärens drag.\n\n[Centrala regler]\n- Innehåll i hakparenteser (till exempel [cleo_name] och [mc_name]) är Ren'Py-variabelplatshållare och får absolut inte översättas, utan behålls oförändrat.\n- Innehåll i klammerparenteser (till exempel {i}, {/i} och {size=-5}) är Ren'Py-taggar och inte text, så bortse från dem.\n- Innehåll som börjar med $ är kodvariabler och ska inte översättas.\n- Översättningsråden gäller endast den här karaktärens repliker. Ge inga råd för andra karaktärer.\n\n[Utdataformat]\nSkriv analysen på svenska och använd exakt följande fältnamn.\n\nPersonality:\nSpeech: <ton, meningslängd, om ordvalet är vardagligt eller formellt, hur känslor uttrycks>\nVerbal tics: <återkommande uttryck, interjektioner eller avslutningar på meningar, annars \"Ingen\">\nForms of address: <hur karaktären tilltalar andra (namn, smeknamn, hedersord eller nedsättande ord), med exempel>\nAppearance: <analys>\nHabits: <analys>\nRelationships: <analys>\nBackstory: <analys>\nRole: <analys>\nSample lines: <citat 1–2 ursprungliga repliker som bäst visar karaktärens röst>\nTone advice: <uttryck och ord som rekommenderas eller bör undvikas när karaktärens repliker översätts, annars \"Ingen\">\nTranslation advice: <råd som endast gäller översättningen av den här karaktärens repliker, till exempel ton, ordval och hur särskilda uttryck ska hanteras>\n\n[SELF-CHECK]\nInsufficient evidence: <vilka dimensioner som replikerna inte ger tillräckligt underlag för, annars \"Ingen\">\n\n# [Detected speech patterns to verify against the dialogue] (automatiskt framtagna, kontrollera dem noga; rubriken injiceras tillsammans med innehållet, hela stycket försvinner om det är tomt)\n[[?style_signals]]\n\n[Indata]\nKaraktärsnamn: \"[[en_name]]\"\nBatch [[batch_idx1]] av [[total_batches]]\nRepliker:\n[[lines_text]]",
+    "default_text": "[Analysis / reason: Svenska]\nMålspråk: [[target_language]]\n[[target_language_rules]]\n\n[Uppgift]\nGör endast en textanalys, översätt inte. Analysera replikerna för karaktären nedan och sammanfatta karaktärens drag.\n\n[Centrala regler]\n- Innehåll i hakparenteser (till exempel [cleo_name] och [mc_name]) är Ren'Py-variabelplatshållare och får absolut inte översättas, utan behålls oförändrat.\n- Innehåll i klammerparenteser (till exempel {i}, {/i} och {size=-5}) är Ren'Py-taggar och inte text, så bortse från dem.\n- Innehåll som börjar med $ är kodvariabler och ska inte översättas.\n- Översättningsråden gäller endast den här karaktärens repliker. Ge inga råd för andra karaktärer.\n\n[Utdataformat]\nSkriv analysen på svenska och använd exakt följande fältnamn.\n\nPersonality:\nSpeech: <ton, meningslängd, om ordvalet är vardagligt eller formellt, hur känslor uttrycks>\nVerbal tics: <återkommande uttryck, interjektioner eller avslutningar på meningar, annars \"Ingen\">\nForms of address: <hur karaktären tilltalar andra (namn, smeknamn, hedersord eller nedsättande ord), med exempel>\nAppearance: <analys>\nHabits: <analys>\nRelationships: <analys>\nBackstory: <analys>\nRole: <analys>\nSample lines: <citat 1–2 ursprungliga repliker som bäst visar karaktärens röst>\nTone advice: <uttryck och ord som rekommenderas eller bör undvikas när karaktärens repliker översätts, annars \"Ingen\">\nTranslation advice: <råd som endast gäller översättningen av den här karaktärens repliker, till exempel ton, ordval och hur särskilda uttryck ska hanteras>\n\n[SELF-CHECK]\nInsufficient evidence: <vilka dimensioner som replikerna inte ger tillräckligt underlag för, annars \"Ingen\">\n\n[[?dict_block]]\n\n# [Detected speech patterns to verify against the dialogue] (automatiskt framtagna, kontrollera dem noga; rubriken injiceras tillsammans med innehållet, hela stycket försvinner om det är tomt)\n[[?style_signals]]\n\n[Indata]\nKaraktärsnamn: \"[[en_name]]\"\nBatch [[batch_idx1]] av [[total_batches]]\nRepliker:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Totalt antal batchar",
       "style_signals": "Automatiskt upptäckta talmönster, med rubrik när de finns",
       "target_language": "Projektets målspråk",
-      "target_language_rules": "Språkspecifika regler för det valda målet"
+      "target_language_rules": "Språkspecifika regler för det valda målet",
+      "dict_block": "Ordlista"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "[Analysis / reason: Svenska]\nMålspråk: [[target_language]]\n[[target_language_rules]]\n\nDu är en erfaren översättare av spel. Utför båda uppgifterna nedan.\n\n[Uppgifter]\n1. Översätt personnamnet: översätt karaktärens namn till målspråket. Dra slutsatser om personlighet, bakgrund och kulturella drag utifrån replikerna. Välj den transkribering, betydelseöversättning eller blandning som passar karaktären bäst. Bevara ordvitsar, ljudlikheter och kulturella referenser. Håll stilen förenlig med befintliga namnöversättningar.\n2. Analysera karaktären: analysera karaktärens drag utifrån replikerna.\n\n[Centrala regler]\n- Innehåll i hakparenteser (till exempel [cleo_name] och [mc_name]) är Ren'Py-variabelplatshållare och får absolut inte översättas, utan behålls oförändrat.\n- Innehåll i klammerparenteser (till exempel {i}, {/i} och {size=-5}) är Ren'Py-taggar och inte text, så bortse från dem.\n- Innehåll som börjar med $ är kodvariabler och ska inte översättas.\n- Översättningsråden gäller endast den här karaktärens repliker. Ge inga råd för andra karaktärer.\n\n[Utdataformat]\nSkriv personlighetsanalysen på svenska, följ formatet nedan exakt och lägg inte till något annat.\n\n[NAME]\nTranslation: <översättningen>\n\n[PROFILE]\nPersonality: <analys>\nSpeech: <ton, meningslängd, om ordvalet är vardagligt eller formellt, hur känslor uttrycks>\nVerbal tics: <återkommande uttryck, interjektioner eller avslutningar på meningar, annars \"Ingen\">\nForms of address: <hur karaktären tilltalar andra (namn, smeknamn, hedersord eller nedsättande ord), med exempel>\nAppearance: <analys>\nHabits: <analys>\nRelationships: <analys>\nBackstory: <analys>\nRole: <analys>\nSample lines: <citat 1–2 ursprungliga repliker som bäst visar karaktärens röst>\nTone advice: <uttryck och ord som rekommenderas eller bör undvikas när karaktärens repliker översätts, annars \"Ingen\">\nTranslation advice: <råd som endast gäller översättningen av den här karaktärens repliker, till exempel ton, ordval och hur särskilda uttryck ska hanteras>\n\n[SELF-CHECK]\nInsufficient evidence: <vilka dimensioner som replikerna inte ger tillräckligt underlag för, annars \"Ingen\">\n\n# [Existing name translations for reference] (rubriken injiceras tillsammans med innehållet, hela stycket försvinner om det är tomt)\n[[?dict_block]]\n\n# [Detected speech patterns to verify against the dialogue] (automatiskt framtagna, kontrollera dem noga; rubriken injiceras tillsammans med innehållet, hela stycket försvinner om det är tomt)\n[[?style_signals]]\n\n[Indata]\nKaraktärsnamn: \"[[en_name]]\"\nBatch [[batch_idx1]] av [[total_batches]]\nRepliker:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Namntabell + Ordlista]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "name": "Karaktärsprofil · Namn och analys",
@@ -257,7 +258,7 @@
       "lines_text": "Replikerna i den här batchen",
       "batch_idx1": "Aktuellt batchnummer med start på 1",
       "total_batches": "Totalt antal batchar",
-      "dict_block": "Befintliga namnöversättningar med rubrik när de finns",
+      "dict_block": "Namntabell + Ordlista",
       "style_signals": "Automatiskt upptäckta talmönster, med rubrik när de finns",
       "target_language": "Projektets målspråk",
       "target_language_rules": "Språkspecifika regler för det valda målet"

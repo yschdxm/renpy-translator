@@ -112,6 +112,8 @@ Shodný archiv se uloží jen jednou. Pokud vytvoření nebo aktualizace projekt
 
 ![Jména a postavy](../screenshots/02-names.png)
 
+Překlad jmen a analýza postav využívají projektové termíny z dialogů i textů rozhraní. Vynechávají se pouze vestavěné vzory textů rozhraní.
+
 Překlady jmen a analýzy postav lze doplňovat postupně, před překladem není nutné mít hotové všechny postavy. Doporučujeme nejprve nastavit překlady jmen hlavních postav, aby se snížila nejednotnost jmen.
 
 - **Dávkové zpracování postav**　Zaškrtněte postavy, které chcete zpracovat, a nahoře klikněte na „Přeložit vybrané (počet)“. Vyberte překlad s analýzou, pouze překlad jmen nebo pouze analýzu. Zaškrtávací políčko v záhlaví přepne jen aktuální stránku, nabídka vedle něj nabízí „Vybrat všechny výsledky filtru“. Postavy bez zobrazovaného jména nelze zaškrtnout. Výběr zůstane při listování zachován, změna hledání nebo filtru jej zruší. Kliknutím na „Zrušit výběr“ nebo stiskem Esc obnovíte úplnou nabídku. Dávková operace doplní jen chybějící údaje; vyplněné překlady jmen, nastavení zachování původního jména i stávající profily zůstanou zachovány.
@@ -209,15 +211,16 @@ Po selhání nebo přerušení nejprve zkontrolujte původní úlohu v Centru ú
 
 Po zapnutí glosáře mohou příslušné termíny sloužit jako vodítko při dalších překladech. Úprava termínu nepřepíše stávající překlady.
 
-- **Přidat termín**: vyplňte původní text (povinný), překlad a typ (herní termín / termín rozhraní)
-- **Hledání**: přibližné hledání podle původního textu nebo překladu; kliknutím na záhlaví sloupců „Originál“, „Překlad“, „Zdroj“ a „Datum vytvoření“ změníte řazení
+- **Přidat**　Původní text (povinné) · Překlad · Zdroj textu (Dialogy / Texty rozhraní / Neurčeno)
+- **Způsob přidání**　AI / Ručně / Importovat / Kontrola jmen
+- **Hledání**: přibližné hledání podle původního textu nebo překladu; kliknutím na záhlaví sloupců „Originál“, „Překlad“, „Způsob přidání“ a „Datum vytvoření“ změníte řazení
 - **Kliknutím upravíte překlad**: pokud AI přeložila termín nepřesně, klikněte a opravte jej přímo; změna se okamžitě projeví při dalších překladech
 - **Smazat**: vyžaduje druhé potvrzení
 
 Zaškrtnutí na začátku řádku se zachová napříč stránkami. Zaškrtávací políčko v záhlaví přepne pouze aktuální stránku, sousední „Vybrat všechny výsledky filtru“ zahrne všechny stránky.
 
-- **Vymazat vybrané překlady**　Vymaže pouze překlady vybraných termínů, originály, typy a zdroje zůstanou zachovány.
-- **Smazat vybrané termíny**　Trvale smaže vybrané termíny i jejich překlady. Operaci nelze vrátit.
+- **Vymazat vybrané překlady**　Vymažou se jen vybrané překlady. Původní text, zdroj textu a způsob přidání se zachovají.
+- **Smazat vybrané položky**　Trvale smaže vybrané položky i jejich překlady. Operaci nelze vrátit.
 
 ## 8. Export a import překladů
 

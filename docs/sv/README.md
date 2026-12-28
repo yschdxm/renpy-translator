@@ -107,7 +107,7 @@ Utöver huvudflödet för översättning och export finns två kompletterande vi
   - Finjustera i en flerradsredigerare, förhandsgranska det filtrerade urvalet och ersätt text i flera poster. Rensa markerade översättningar eller en enskild rad direkt med ett klick för att återställa statusen till oöversatt.
   - Översätt en post, markerade poster, aktuell sida, alla oöversatta poster, aktuellt filter eller valda rollfigurer. Bekräfta omfattningen före start och stoppa när som helst.
   - Växla med ett klick mellan tre lägen (fördjupat med alla funktioner, lätt med termer, namn och förslag, eller ren batchbearbetning) och använd fem separata kontextreglage.
-  - Skriv en stilguide själv eller låt AI ta fram en stilguide utifrån ett urval av repliker. Lägg till, ta bort eller redigera termer i ordlistan via gränssnittet och filtrera efter källa.
+  - Skriv en stilguide själv eller låt AI ta fram en stilguide utifrån ett urval av repliker. Lägg till, ta bort eller redigera termer i ordlistan via gränssnittet, se textkällan och filtrera efter inmatningssätt.
   - Vid extrahering av inbäddad text kan du se källkodens sammanhang, detaljgranska en enskild rad eller granska allt igen. När texten markerats på plats återskapar SDK:t mallarna och de läses in i databasen.
 - **Export av spel**
   - Fyll i dialog- och gränssnittsöversättningar med ett klick, skriv ett `translate python`-block som åsidosätter rollfigurernas namn och lägg till teckensnitt för översättningen, inklusive `font_replacement_map`, och ett sätt att välja språk.

@@ -107,7 +107,7 @@ Ud over det primære oversættelses- og eksportforløb tilbyder værktøjet to s
   - Finpuds i en redigering med flere linjer, se en forhåndsvisning af det filtrerede udvalg, og erstat tekst i flere poster. Ryd oversættelser med ét klik via flervalg eller direkte på rækken for at sætte dem tilbage til uoversat.
   - Oversæt én post, markerede poster, den aktuelle side, alle uoversatte poster, det aktuelle filter eller bestemte figurer. Bekræft omfanget før start, og stop når som helst.
   - Skift med ét klik mellem tre tilstande (grundig med alle funktioner, let med termer, navne og forslag eller ren batchbehandling). Der er fem separate kontekstindstillinger.
-  - Skriv en stilguide selv, eller lad AI generere en ud fra et uddrag af replikkerne. Tilføj, slet og redigér ordlisteposter i brugerfladen, og filtrér efter kilde.
+  - Skriv en stilguide selv, eller lad AI generere en ud fra et uddrag af replikkerne. Tilføj, slet og redigér ordlisteposter i brugerfladen, se tekstkilden og filtrér efter tilføjelsesmetode.
   - Ved udtræk af indlejret tekst kan du se kildekodens kontekst, gennemgå en enkelt linje grundigt eller revurdere alle linjer. Når teksten er markeret på stedet, gendanner SDK'et skabelonerne, som læses ind i databasen.
 - **Spileksport**
   - Udfyld dialog- og brugerfladeoversættelser med ét klik, skriv en `translate python`-blok, der tilsidesætter figurnavne, og tilføj skrifttyper til oversættelsen, inklusive `font_replacement_map`, samt adgang til sprogvalg.

@@ -196,34 +196,9 @@ class GlossaryRepo:
         return [dict(r) for r in rows]
 
     @_auto_reconnect
-    def get_glossary_for_prompt(self) -> str:
-        """获取术语表文本（用于提示词，供 AI 参考）
+    def get_glossary_for_prompt(self, *, include_ui: bool = True) -> str:
+        """按 rowid 顺序追加项目术语。include_ui 仅控制内置参考，不按提取来源排除术语。"""
+        from services.translation_terms import format_translation_references, translation_references
 
-        ORDER BY rowid：顺序确定且新术语严格追加在末尾——批翻译每批
-        都会插入 AI 新术语，追加式增长才能保证批 N+1 的系统提示是
-        批 N 的前缀超集（DeepSeek/OpenAI prompt 缓存按 token 0 起
-        严格前缀匹配，乱序或中间插入会断掉全部前缀）"""
-        db_rows = self.get_glossary_rows_for_prompt()
-
-        lines = ["已有术语表（以下术语已有翻译，请直接使用，不要重复提取）："]
-
-        # 静态 UI 术语 + 翻译 UI 字符串时提取的术语（term_type=ui）
-        lines.append("")
-        lines.append("【UI/菜单文字】")
-        from services.translation_targets import ui_reference
-        static = ui_reference(self)
-        for en, cn in static.items():
-            lines.append(f"  {en} → {cn}")
-        for r in db_rows:
-            if r["term_type"] == "ui" and r["en_term"] not in static:
-                lines.append(f"  {r['en_term']} → {r['cn_term']}")
-
-        # 数据库中的游戏术语
-        game_terms = [r for r in db_rows if r["term_type"] != "ui"]
-        if game_terms:
-            lines.append("")
-            lines.append("【游戏术语】")
-            for r in game_terms:
-                lines.append(f"  {r['en_term']} → {r['cn_term']}")
-
-        return "\n".join(lines)
+        builtin, terms = translation_references(self, self.get_glossary_rows_for_prompt(), include_ui=include_ui)
+        return format_translation_references(builtin, terms)

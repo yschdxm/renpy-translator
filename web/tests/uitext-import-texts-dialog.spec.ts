@@ -176,6 +176,8 @@ describe('ImportTextsDialog', () => {
       await flushPromises()
       expect(document.body.textContent).toContain('翻译 Word：按行顺序对应写回译文')
 
+      const typeLabels = Array.from(document.querySelectorAll('.n-checkbox'), el => el.textContent?.trim())
+      expect(typeLabels).toEqual(expect.arrayContaining(['术语表', 'UI 字符串']))
       // 取消类型勾选 -> 警告不提交
       clickCheckbox('UI 字符串')
       await flushPromises()

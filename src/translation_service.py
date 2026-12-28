@@ -127,13 +127,13 @@ class TranslationService:
     def is_running(self) -> bool:
         return self._running
 
-    def _get_glossary_text(self) -> str:
-        """获取术语表 + 人名表提示词文本（同步，在线程池中调用）
+    def _get_glossary_text(self, *, include_ui: bool = True) -> str:
+        """获取术语表、人名表和可选的内置 UI 字符串参考文本（同步，在线程池中调用）
 
         全量注入（人名翻译的风格锚点与分批预算估算仍用它）；
         对话/UI 批翻译走 _matched_prompt_texts 按批匹配注入。
         """
-        glossary = self.db.get_glossary_for_prompt()
+        glossary = self.db.get_glossary_for_prompt(include_ui=include_ui)
         characters = self.db.get_characters_for_prompt()
         parts = []
         if characters:
@@ -732,7 +732,8 @@ class TranslationService:
                 names_text = glossary_text = ''
                 if content_type == 'name':
                     if opts.glossary:
-                        glossary_text = await loop.run_in_executor(None, self._get_glossary_text)
+                        glossary_text = await loop.run_in_executor(
+                            None, partial(self._get_glossary_text, include_ui=False))
                 elif opts.glossary or opts.names:
                     def _match():
                         extra = [r.get('original_text', '')

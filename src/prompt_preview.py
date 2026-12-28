@@ -6,6 +6,7 @@ from llm_client import bind_request_context
 import prompt_store as store
 import prompts as build
 from prompt_protocols import protected_entries, translation_tools, SCREENER_TOOLS
+from services.translation_terms import format_translation_references
 from token_budget import count_tokens, estimate_messages_tokens, tokenizer_mode
 
 
@@ -37,9 +38,11 @@ def _analysis(pid, name, line):
     if pid in ('analysis.system', 'style_guide'):
         return build.build_style_guide_prompt(line)
     if pid == 'name.analyze_only':
-        return build.build_analyze_only_prompt(name, line, 0, 1, '语气直接')
+        return build.build_analyze_only_prompt(
+            name, line, 0, 1, '语气直接', format_translation_references([], [('Harbor', '港口')]))
     if pid == 'name.translate_analyze':
-        return build.build_translate_analyze_prompt(name, line, 0, 1, 'Kit → Kit', '语气直接')
+        return build.build_translate_analyze_prompt(
+            name, line, 0, 1, format_translation_references([], [('Harbor', '港口')]), '语气直接')
     if pid == 'name.continue':
         return build.build_continue_prompt(name, line, 1, 2, ['语气直接'])
     if pid == 'name.merge':
@@ -84,6 +87,9 @@ def _sample(pid, other=False):
     glossary = name + ' → ' + ('小安' if store.current_locale() == store.DEFAULT else name)
     if pid in ('name.system', 'name.user'):
         return _pair(build.build_name_system_prompt(glossary), build.build_name_user_prompt(name)), []
+    if pid.startswith(('ui.', 'dialogue.', 'retry.')):
+        glossary = format_translation_references(
+            [(label, '加载' if other else '保存')], [('Harbor', '港口')])
     if pid.startswith('ui.'):
         system = build.build_ui_system_prompt(glossary, '简洁自然')
         user = build.build_ui_user_prompt(label, before, [dict(original_text='Back')], '菜单按钮')

@@ -111,6 +111,8 @@ Minden azonos archívumból csak egy példány marad meg. Ha a projekt létrehoz
 
 ![Nevek és szereplők](../screenshots/02-names.png)
 
+A névfordítás és a karakterelemzés a párbeszédekből és a felület szövegeiből kinyert projektkifejezéseket is használja. Csak a beépített UI-szövegminták maradnak ki.
+
 A nevek és a szereplőelemzés fokozatosan is kiegészíthető, nem kell mindenkivel végezni a fordítás megkezdéséhez. Érdemes először a főszereplők fordított nevét beállítani, hogy kevesebb legyen a néveltérés.
 
 - **Szereplők feldolgozása kötegekben**　Jelölje be a feldolgozandó szereplőket, kattintson a felső „Kiválasztottak fordítása (fő)” gombra, majd válasszon a fordítás és elemzés, a csak névfordítás vagy a csak elemzés közül. A fejléc jelölőnégyzete csak ezt az oldalt váltja, a mellette lévő legördülő menüben választható a „Szűrt eredmények kijelölése”. A megjelenített név nélküli szereplők nem jelölhetők be. Lapozáskor a kijelölés megmarad, a keresés vagy a szűrés módosítása törli a kijelölést. A „Kijelölés megszüntetése” gombbal vagy az Esc billentyűvel visszaállítható a teljes menü. A kötegelt műveletek csak a hiányzó adatokat pótolják, a kitöltött fordított nevek, az eredeti név megtartása beállítások és a meglévő profilok megmaradnak.
@@ -206,15 +208,16 @@ Hiba vagy megszakítás után először a Feladatközpontban ellenőrizze az ere
 
 A szójegyzék bekapcsolása után az érintett kifejezések hivatkozásként szolgálnak a későbbi fordításokhoz. A kifejezések módosítása nem írja át a meglévő fordításokat.
 
-- **Új kifejezés**: adja meg az eredeti szöveget (kötelező), a fordítást és a típust (játékkifejezés / UI-kifejezés)
-- **Keresés**: közelítő keresés az eredeti szövegben vagy a fordításban; az „Eredeti szöveg”, „Fordítás”, „Forrás” és „Létrehozva” oszlopfejlécre kattintva rendezhet
+- **Hozzáadás**　Eredeti szöveg (kötelező) · Fordítás · Szövegforrás (Párbeszédek / UI-karakterláncok / Nincs megadva)
+- **Bevitel módja**　AI / Kézi / Importálás / Névellenőrzés
+- **Keresés**: közelítő keresés az eredeti szövegben vagy a fordításban; az „Eredeti szöveg”, „Fordítás”, „Bevitel módja” és „Létrehozva” oszlopfejlécre kattintva rendezhet
 - **Kattintson a fordításra a szerkesztéshez**: ha az AI pontatlanul fordított egy kifejezést, kattintson rá, és javítsa ki, a módosítás a későbbi fordításokban azonnal érvényesül
 - **Törlés**: második megerősítés szükséges
 
 A sor eleji jelölés több oldalon át megmarad. A fejléc jelölőnégyzete csak ezt az oldalt váltja, a mellette lévő „Szűrt eredmények kijelölése” az összes oldalra kiterjed.
 
-- **Kiválasztott fordítások törlése**　Csak a kiválasztott kifejezések fordítását törli, az eredeti szöveg, a típus és a forrás megmarad.
-- **Kiválasztott kifejezések törlése**　Véglegesen törli a kiválasztott kifejezéseket és a fordításukat, ez a művelet nem vonható vissza.
+- **Kiválasztott fordítások törlése**　Csak a kijelölt fordítások törlődnek. Az eredeti szöveg, a szövegforrás és a bevitel módja megmarad.
+- **Kiválasztott bejegyzések törlése**　Véglegesen törli a kiválasztott bejegyzéseket és a fordításukat, ez a művelet nem vonható vissza.
 
 ## 8. Exportálás / importálás
 

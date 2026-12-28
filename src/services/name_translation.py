@@ -176,7 +176,7 @@ class NameTranslationService:
 
     def _dict_text(self) -> str:
         """人名表 + 术语表提示词文本（同步，调用方放 executor）"""
-        glossary_text = self.db.get_glossary_for_prompt()
+        glossary_text = self.db.get_glossary_for_prompt(include_ui=False)
         char_prompt = self.db.get_characters_for_prompt()
         text = ""
         if char_prompt:
@@ -357,8 +357,9 @@ class NameTranslationService:
 
         def first_pass():
             if not needs_name:
-                return self._fit_lines(core_rows, lambda lines, _: self._build_analyze_only_prompt(
-                    label, lines, 0, total_passes, style_signals))
+                return self._fit_lines(core_rows, lambda lines, terms: self._build_analyze_only_prompt(
+                    label, lines, 0, total_passes, style_signals, terms),
+                    self.db.get_glossary_for_prompt(include_ui=False))
             return self._fit_lines(core_rows, lambda lines, terms: self._build_translate_analyze_prompt(
                 label, lines, 0, total_passes, terms, style_signals), self._dict_text())
 
@@ -508,9 +509,9 @@ class NameTranslationService:
 
     @staticmethod
     def _build_analyze_only_prompt(en_name, lines_text, batch_idx, total_batches,
-                                   style_signals=''):
+                                   style_signals='', dict_text=''):
         return build_analyze_only_prompt(en_name, lines_text, batch_idx,
-                                         total_batches, style_signals)
+                                         total_batches, style_signals, dict_text)
 
     @staticmethod
     def _build_translate_analyze_prompt(en_name, lines_text, batch_idx,

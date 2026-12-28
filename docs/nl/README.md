@@ -107,7 +107,7 @@ Naast het reguliere vertaal- en exportproces bevat de tool twee aanvullende visu
   - Verfijn vertalingen in een meerregelige editor, bekijk het gefilterde bereik vooraf en vervang tekst in bulk. Wis vertalingen met één klik via meervoudige selectie of in de regel zelf om items weer op onvertaald te zetten.
   - Vertaal één item, de aangevinkte items, de huidige pagina, alle onvertaalde items, het huidige filter of bepaalde personages. Bevestig de selectie vooraf en stop op elk moment.
   - Schakel met één klik tussen drie modi (uitgebreid met alle functies, licht met termen, namen en suggesties, en alleen batchverwerking) en stel vijf gedetailleerde contextopties afzonderlijk in.
-  - Schrijf zelf een stijlgids of laat AI er een maken op basis van een steekproef uit de dialogen. Voeg woordenlijstitems toe, verwijder of wijzig ze in de interface, en filter op bron.
+  - Schrijf zelf een stijlgids of laat AI er een maken op basis van een steekproef uit de dialogen. Voeg woordenlijstitems toe, verwijder of wijzig ze in de interface, bekijk de tekstbron en filter op invoermethode.
   - Bij extractie van ingesloten tekst kun je de broncodecontext bekijken, één regel nauwkeurig beoordelen of alles opnieuw beoordelen. Na markering in de broncode genereert de SDK nieuwe sjablonen en worden die in de database opgenomen.
 - **Spel exporteren**
   - Vul met één klik dialogen en interfaceteksten in, schrijf een `translate python`-blok dat de personagenamen overschrijft en voeg vertaallettertypen toe, inclusief `font_replacement_map`, samen met een optie om de taal te kiezen.

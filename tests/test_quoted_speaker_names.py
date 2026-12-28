@@ -191,7 +191,7 @@ class _NameStubDB:
         return [{'variable': 'r', 'display_name': self._display_name,
                  'cn_name': '', 'profile_json': '', 'is_placeholder': False}]
 
-    def get_glossary_for_prompt(self):
+    def get_glossary_for_prompt(self, *, include_ui=True):
         return ''
 
     def get_characters_for_prompt(self):

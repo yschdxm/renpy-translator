@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Panduan gaya beserta judulnya, dihilangkan jika kosong",
       "characters_text": "Nama karakter yang cocok untuk batch ini, bila ada",
-      "glossary_text": "Entri glosarium yang cocok untuk batch ini, bila ada",
+      "glossary_text": "Referensi bawaan string UI + Daftar istilah",
       "character_profile": "Profil pembicara, ditambahkan bila tersedia",
       "target_language": "Bahasa sasaran proyek",
       "target_language_rules": "Aturan khusus bahasa untuk sasaran yang dipilih"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Panduan gaya beserta judulnya, dihilangkan jika kosong",
       "characters_text": "Nama karakter yang cocok untuk batch ini, bila ada",
-      "glossary_text": "Entri glosarium yang cocok untuk batch ini, bila ada",
+      "glossary_text": "Referensi bawaan string UI + Daftar istilah",
       "target_language": "Bahasa sasaran proyek",
       "target_language_rules": "Aturan khusus bahasa untuk sasaran yang dipilih"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "[Analysis / reason: Bahasa Indonesia]\nBahasa sasaran: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalisis dialog karakter ini dan tulis profilnya dalam bahasa ini. Biarkan nama dan dialog tanpa diterjemahkan.\n\n[Core rules]\n- Pertahankan variabel Ren'Py seperti [cleo_name] dan [mc_name] apa adanya.\n- Abaikan markup seperti {i}, {/i} dan {size=-5} saat menganalisis gaya bicara.\n- Biarkan variabel kode yang diawali $ tanpa diterjemahkan.\n- Batasi semua saran terjemahan pada baris karakter ini.\n\n[Output format]\nGunakan bidang berikut dan sertakan pemeriksaan mandiri:\n\nPersonality: <ciri yang menentukan>\nSpeech: <nada, panjang kalimat, pilihan kata, dan cara pembicara menyampaikan emosi>\nVerbal tics: <kata kunci berulang, kata pengisi, atau akhir kalimat, atau \"None\">\nForms of address: <cara karakter menyapa orang lain, dengan contoh nama, julukan, penghormatan, atau penghinaan>\nAppearance: <ciri fisik>\nHabits: <perilaku berulang>\nRelationships: <hubungan dengan karakter lain>\nBackstory: <latar belakang yang relevan>\nRole: <peran dalam cerita>\nSample lines: <kutip satu atau dua baris asli yang paling menangkap suara karakter>\nTone advice: <interjeksi, partikel, atau penanda lain yang perlu dipakai atau dihindari dalam bahasa sasaran, atau \"None\">\nTranslation advice: <cara menyampaikan nada, diksi, dan ekspresi khas pembicara ini>\n\n[SELF-CHECK]\nInsufficient evidence: <daftarkan semua sifat yang tidak dapat dipastikan dari dialog, atau tulis \"None\">\n\n# Masukkan judul hanya bila sinyal gaya tersedia.\n[[?style_signals]]\n\n[Input]\nKarakter: \"[[en_name]]\"\nBatch [[batch_idx1]] dari [[total_batches]]\nDialog:\n[[lines_text]]",
+    "default_text": "[Analysis / reason: Bahasa Indonesia]\nBahasa sasaran: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalisis dialog karakter ini dan tulis profilnya dalam bahasa ini. Biarkan nama dan dialog tanpa diterjemahkan.\n\n[Core rules]\n- Pertahankan variabel Ren'Py seperti [cleo_name] dan [mc_name] apa adanya.\n- Abaikan markup seperti {i}, {/i} dan {size=-5} saat menganalisis gaya bicara.\n- Biarkan variabel kode yang diawali $ tanpa diterjemahkan.\n- Batasi semua saran terjemahan pada baris karakter ini.\n\n[Output format]\nGunakan bidang berikut dan sertakan pemeriksaan mandiri:\n\nPersonality: <ciri yang menentukan>\nSpeech: <nada, panjang kalimat, pilihan kata, dan cara pembicara menyampaikan emosi>\nVerbal tics: <kata kunci berulang, kata pengisi, atau akhir kalimat, atau \"None\">\nForms of address: <cara karakter menyapa orang lain, dengan contoh nama, julukan, penghormatan, atau penghinaan>\nAppearance: <ciri fisik>\nHabits: <perilaku berulang>\nRelationships: <hubungan dengan karakter lain>\nBackstory: <latar belakang yang relevan>\nRole: <peran dalam cerita>\nSample lines: <kutip satu atau dua baris asli yang paling menangkap suara karakter>\nTone advice: <interjeksi, partikel, atau penanda lain yang perlu dipakai atau dihindari dalam bahasa sasaran, atau \"None\">\nTranslation advice: <cara menyampaikan nada, diksi, dan ekspresi khas pembicara ini>\n\n[SELF-CHECK]\nInsufficient evidence: <daftarkan semua sifat yang tidak dapat dipastikan dari dialog, atau tulis \"None\">\n\n[[?dict_block]]\n\n# Masukkan judul hanya bila sinyal gaya tersedia.\n[[?style_signals]]\n\n[Input]\nKarakter: \"[[en_name]]\"\nBatch [[batch_idx1]] dari [[total_batches]]\nDialog:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Pola bicara yang terdeteksi untuk diverifikasi terhadap dialog]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Jumlah seluruh batch",
       "style_signals": "Pola bicara yang terdeteksi otomatis, beserta judulnya bila ada",
       "target_language": "Bahasa sasaran proyek",
-      "target_language_rules": "Aturan khusus bahasa untuk sasaran yang dipilih"
+      "target_language_rules": "Aturan khusus bahasa untuk sasaran yang dipilih",
+      "dict_block": "Daftar istilah"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "[Analysis / reason: Bahasa Indonesia]\nBahasa sasaran: [[target_language]]\n[[target_language_rules]]\n\nAnda seorang pemain game yang berpengalaman. Kerjakan kedua tugas di bawah ini.\n\n[Tasks]\n1. Terjemahkan nama karakter ke dalam bahasa sasaran. Simpulkan kepribadian, latar belakang, dan konteks budaya dari dialog. Pilih pelafalan fonetik, terjemahan makna, atau campuran yang sesuai dengan karakter. Pertahankan permainan kata, asosiasi yang baik, dan acuan budaya. Sesuaikan dengan gaya nama yang sudah ada.\n2. Tulis profil karakter dalam bahasa ini berdasarkan dialog. Kutip contoh baris dalam bahasa aslinya.\n\n[Core rules]\n- Pertahankan variabel Ren'Py seperti [cleo_name] dan [mc_name] apa adanya.\n- Abaikan markup seperti {i}, {/i} dan {size=-5} saat menganalisis gaya bicara.\n- Biarkan variabel kode yang diawali $ tanpa diterjemahkan.\n- Batasi semua saran terjemahan pada baris karakter ini.\n\n[Output format]\nGunakan format ini dan jangan menambahkan apa pun lagi:\n\n[NAME]\nTranslation: <nama dalam bahasa sasaran>\n\n[PROFILE]\nPersonality: <ciri yang menentukan>\nSpeech: <nada, panjang kalimat, pilihan kata, dan cara pembicara menyampaikan emosi>\nVerbal tics: <kata kunci berulang, kata pengisi, atau akhir kalimat, atau \"None\">\nForms of address: <cara karakter menyapa orang lain, dengan contoh nama, julukan, penghormatan, atau penghinaan>\nAppearance: <ciri fisik>\nHabits: <perilaku berulang>\nRelationships: <hubungan dengan karakter lain>\nBackstory: <latar belakang yang relevan>\nRole: <peran dalam cerita>\nSample lines: <kutip satu atau dua baris asli yang paling menangkap suara karakter>\nTone advice: <interjeksi, partikel, atau penanda lain yang perlu dipakai atau dihindari dalam bahasa sasaran, atau \"None\">\nTranslation advice: <cara menyampaikan nada, diksi, dan ekspresi khas pembicara ini>\n\n[SELF-CHECK]\nInsufficient evidence: <daftarkan semua sifat yang tidak dapat dipastikan dari dialog, atau tulis \"None\">\n\n# Masukkan judul hanya bila terjemahan yang sudah ada tersedia.\n[[?dict_block]]\n\n# Masukkan judul hanya bila sinyal gaya tersedia.\n[[?style_signals]]\n\n[Input]\nKarakter: \"[[en_name]]\"\nBatch [[batch_idx1]] dari [[total_batches]]\nDialog:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Terjemahan nama yang sudah ada sebagai acuan]",
+      "dict_block": "[Tabel nama karakter + Daftar istilah]",
       "style_signals": "[Pola bicara yang terdeteksi untuk diverifikasi terhadap dialog]"
     },
     "name": "Profil karakter · Nama dan analisis",
@@ -257,7 +258,7 @@
       "lines_text": "Dialog dalam batch ini",
       "batch_idx1": "Nomor batch saat ini, mulai dari 1",
       "total_batches": "Jumlah seluruh batch",
-      "dict_block": "Terjemahan nama yang sudah ada, beserta judulnya bila ada",
+      "dict_block": "Tabel nama karakter + Daftar istilah",
       "style_signals": "Pola bicara yang terdeteksi otomatis, beserta judulnya bila ada",
       "target_language": "Bahasa sasaran proyek",
       "target_language_rules": "Aturan khusus bahasa untuk sasaran yang dipilih"

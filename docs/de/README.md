@@ -107,7 +107,7 @@ Zusätzlich zum Übersetzen und Exportieren stehen für umfangreiche Visual Nove
   - Überarbeitung im mehrzeiligen Editor, Vorschau des gefilterten Bereichs und stapelweises Ersetzen. Übersetzungen lassen sich nach Bestätigung für die Auswahl oder für eine einzelne Zeile löschen. Die Einträge erhalten wieder den Status „Nicht übersetzt“.
   - Übersetzung für einen Eintrag, markierte Einträge, die aktuelle Seite, alle unübersetzten Einträge, den aktuellen Filter oder bestimmte Figuren. Der Umfang wird vor dem Start bestätigt, und der Vorgang kann jederzeit gestoppt werden.
   - Drei mit einem Klick wechselbare Übersetzungsmodi (ausführlich mit allen Funktionen, leicht mit Begriffen, Namen und Vorschlägen, sowie reine Stapelverarbeitung) und fünf separate Kontextschalter
-  - Stilleitfaden manuell schreiben oder von der KI aus Dialogstichproben erstellen lassen. Glossareinträge über die Oberfläche hinzufügen, löschen, bearbeiten und nach Quelle filtern.
+  - Stilleitfaden manuell schreiben oder von der KI aus Dialogstichproben erstellen lassen. Glossareinträge über die Oberfläche hinzufügen, löschen, bearbeiten, die Textquelle ansehen und nach Erfassungsart filtern.
   - Beim Extrahieren eingebetteter Texte können Sie den Quellcodekontext ansehen, einzelne Sätze genau prüfen oder alle erneut prüfen. Nach der Markierung im Quellcode erzeugt das SDK die Vorlagen erneut, die anschließend in die Datenbank übernommen werden.
 - **Spiel exportieren**
   - Mit einem Klick Dialog- und UI-Übersetzungen einsetzen, einen Override-Block `translate python` für Figurennamen schreiben und Schriftarten für die Übersetzung einschließlich `font_replacement_map` sowie einen Zugang zur Sprachwahl einfügen

@@ -107,7 +107,7 @@ Além do fluxo principal de tradução e exportação, há duas visualizações 
   - Refine traduções em um editor multilinha, confira o escopo filtrado na prévia e faça substituições em lote. Limpe traduções de várias linhas selecionadas ou de uma única linha em um clique para voltar ao estado sem tradução.
   - Traduza uma entrada, os itens marcados, a página atual, todos os itens sem tradução, o filtro atual ou personagens específicos, entre outros escopos. Confirme antes de começar e interrompa a qualquer momento.
   - Alterne em um clique entre três modos de tradução (detalhado com todos os recursos, leve com termos, nomes e sugestões, e exclusivamente em lote) e ajuste cinco opções de contexto.
-  - Escreva um guia de estilo ou gere um com IA a partir de uma amostra de falas. Adicione, edite e exclua termos do glossário pela interface e filtre por origem.
+  - Escreva um guia de estilo ou gere um com IA a partir de uma amostra de falas. Adicione, edite e exclua termos do glossário pela interface, confira a origem do texto e filtre por forma de inclusão.
   - Na extração de textos incorporados, consulte o contexto no código-fonte e reavalie uma frase individualmente ou todas de uma vez. Depois de marcar o texto no local original, o SDK regenera os modelos para inclusão no banco de dados.
 - **Exportação do jogo**
   - Preencha traduções de diálogos e strings em um clique, escreva blocos de substituição de nomes `translate python` e inclua fontes para a tradução, entre elas `font_replacement_map`, e um seletor de idioma.

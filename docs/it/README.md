@@ -107,7 +107,7 @@ Oltre al flusso principale di traduzione ed esportazione, sono incluse due viste
   - Rifinisci le traduzioni nell’editor multiriga, controlla l’anteprima dell’ambito filtrato e sostituisci in blocco. Svuota voci selezionate o una singola riga con un clic per riportarle allo stato non tradotto.
   - Puoi tradurre una voce, quelle selezionate, la pagina corrente, tutto il non tradotto, il filtro attivo o personaggi specifici, tra gli altri ambiti. Conferma prima di iniziare e interrompi quando vuoi.
   - Passa con un clic tra tre modalità di traduzione (approfondita con tutte le funzioni, leggera con termini, nomi e suggerimenti, solo a lotti) e regola cinque opzioni di contesto.
-  - Scrivi una guida di stile a mano o falla generare all’IA da un campione di dialoghi. Nell’interfaccia puoi aggiungere, rimuovere e modificare i termini del glossario e filtrarli per provenienza.
+  - Scrivi una guida di stile a mano o falla generare all’IA da un campione di dialoghi. Nell’interfaccia puoi aggiungere, rimuovere e modificare i termini del glossario, visualizzare l’origine del testo e filtrarli per metodo di inserimento.
   - Nell’estrazione dei testi incorporati puoi vedere il contesto nel sorgente, valutare una singola frase in dettaglio o rivalutarle tutte. Dopo la marcatura sul posto, l’SDK rigenera i modelli per inserirli nel database.
 - **Esportazione del gioco**
   - Compila con un clic le traduzioni di dialoghi e stringhe, scrive blocchi di override dei nomi `translate python` e inserisce font per il testo tradotto, compresa `font_replacement_map`, e un comando per scegliere la lingua.

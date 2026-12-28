@@ -107,7 +107,7 @@ I tillegg til hovedflyten for oversettelse og eksport følger det med to visuali
   - Rediger i et vindu med flere linjer, forhåndsvis det filtrerte omfanget og erstatt tekst i flere oppføringer. Tøm oversettelser med ett klikk via flervalg eller direkte i raden for å sette dem tilbake til uoversatt.
   - Oversett én oppføring, avmerkede oppføringer, gjeldende side, alle uoversatte oppføringer, gjeldende filter eller valgte figurer. Bekreft omfanget før start, og stopp når som helst.
   - Bytt med ett klikk mellom tre oversettelsesmoduser (grundig med alle funksjoner, lett med termer, navn og forslag, eller ren batchbehandling), med fem separate kontekstvalg.
-  - Skriv stilguiden selv eller la AI lage en fra et utvalg replikker. Legg til, slett og rediger oppføringer i ordlisten via grensesnittet, og filtrer etter kilde.
+  - Skriv stilguiden selv eller la AI lage en fra et utvalg replikker. Legg til, slett og rediger oppføringer i ordlisten via grensesnittet, se tekstkilden og filtrer etter registreringsmåte.
   - Ved uttrekk av innebygd tekst kan du se kildekoden rundt teksten, detaljvurdere én linje eller vurdere alle på nytt. Etter merking på stedet genererer SDK-et malene på nytt, og de legges i databasen.
 - **Spilleksport**
   - Fyll ut dialoger og grensesnitttekster med ett klikk, skriv en `translate python`-blokk som overstyrer figurnavn, og legg til skrifttyper for oversettelsen, inkludert `font_replacement_map`, samt tilgang til språkvalg.

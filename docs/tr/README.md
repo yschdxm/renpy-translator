@@ -107,7 +107,7 @@ Temel çeviri ve dışa aktarma akışının yanında büyük görsel romanlara 
   - Çok satırlı düzenleyicide iyileştirme, filtre kapsamını önizleme ve toplu değiştirme, birden çok seçimi veya tek satırı bir tıkla temizleyip çevrilmemiş durumuna döndürme
   - Tek öğe, işaretli öğeler, bu sayfa, tüm çevrilmemişler, geçerli filtre veya belirli karakter gibi çeviri kapsamları, başlamadan önce onay ve her an durdurma
   - Üç çeviri modu arasında tek tıkla geçiş (tüm özelliklerle ayrıntılı, terimler, kişi adları ve önerilerle hafif, yalnızca toplu işlem) ve bağlamı ayrıntılı denetleyen 5 seçenek
-  - Üslup kılavuzu elle yazılabilir veya yapay zekâ tarafından örnek repliklerden oluşturulabilir. Terim sözlüğünde arayüz üzerinden ekleme, silme, düzenleme ve kaynağa göre filtreleme yapılabilir
+  - Üslup kılavuzu elle yazılabilir veya yapay zekâ tarafından örnek repliklerden oluşturulabilir. Terim sözlüğünde arayüz üzerinden ekleme, silme, düzenleme, metin kaynağını görüntüleme ve ekleme yöntemine göre filtreleme yapılabilir
   - Gömülü metin çıkarırken kaynak kod bağlamını görüntüleme, tek cümleyi ayrıntılı değerlendirme ve tümünü yeniden değerlendirme. Yerinde işaretlemeden sonra SDK şablonları yeniden üretir ve veritabanına ekler
 - **Oyunu dışa aktarma**
   - Tek tıkla diyalog ve dize çevirilerini doldurma, karakter adları için `translate python` geçersiz kılma bloğunu yazma, çeviri yazı tiplerini (`font_replacement_map` dahil) ve dil seçimi denetimini ekleme

@@ -101,6 +101,8 @@ Aynı arşivden yalnızca bir kopya saklanır; proje oluşturma veya güncelleme
 
 ![Kişi adları ve karakterler](../screenshots/02-names.png)
 
+Ad çevirisi ve karakter analizi, diyaloglardan ve UI dizelerinden çıkarılan proje terimlerini kullanır. Yalnızca yerleşik UI dizeleri kaynağı atlanır.
+
 Kişi adı ve karakter analizi adım adım tamamlanabilir; hepsini bitirmeden çeviriye başlayabilirsiniz. Tutarsızlığı azaltmak için önce ana karakterlerin çeviri adlarını belirlemeniz önerilir.
 
 - **Karakterleri partiler hâlinde işle** İşlemek istediğiniz karakterleri işaretleyin, üstteki “Seçilenleri çevir (kişi sayısı)” düğmesine tıklayın ve çevir ve analiz et, yalnızca kişi adlarını çevir veya yalnızca analiz et seçeneklerinden birini seçin. Başlık onay kutusu yalnızca bu sayfayı değiştirir; yanındaki açılır menüden “Süzgeç sonuçlarının tümünü seç” seçilebilir. Görüntü adı olmayan karakterler işaretlenemez. Sayfa değişince seçim korunur; arama veya süzgeç değişirse seçim silinir. “Seçimi kaldır”a tıklayarak veya Esc ile tam menüye dönebilirsiniz. Toplu işlemler yalnızca eksikleri tamamlar; girilmiş çeviri adları, özgün ad ayarı ve mevcut portreler korunur.
@@ -198,15 +200,16 @@ Başarısızlık veya kesintiden sonra önce görev merkezinde özgün görevi d
 
 Terim tablosu etkinleştirildiğinde ilgili terimler sonraki çevirilerde başvuru olur. Terimi değiştirmek mevcut çevirileri yeniden yazmaz.
 
-- **Yeni terim**: kaynak metni (zorunlu), çeviriyi ve türü (oyun terimi / arayüz terimi) girin
-- **Ara**: kaynak metin ve çeviride bulanık arama; “Kaynak metin”, “Çeviri”, “Kaynak” ve “Oluşturulma zamanı” sütun başlıklarına tıklayarak sıralanır
+- **Ekle**　Kaynak metin (zorunlu) · Çeviri · Metin kaynağı (Diyalog / UI dizeleri / Belirtilmemiş)
+- **Ekleme yöntemi**　AI / Elle / İçe aktar / Kişi adı incelemesi
+- **Ara**: kaynak metin ve çeviride bulanık arama; “Kaynak metin”, “Çeviri”, “Ekleme yöntemi” ve “Oluşturulma zamanı” sütun başlıklarına tıklayarak sıralanır
 - **Çeviriye tıklayıp düzenleyin**: AI'nin yanlış çevirdiği terimleri bulun, tıklayıp doğrudan düzeltin; sonraki çevirilerde hemen geçerli olur
 - **Sil**: ikinci onay içerir
 
 Satır başındaki işaret sayfalar arasında korunur. Başlık onay kutusu yalnızca bu sayfayı değiştirir; yanındaki “Süzgeç sonuçlarının tümünü seç” tüm sayfaları kapsar.
 
-- **Seçili çevirileri temizle** Yalnızca seçili terimlerin çevirilerini temizler; kaynak metni, türü ve kaynağı korur.
-- **Seçili terimleri sil** Seçili terimleri ve çevirilerini kalıcı olarak siler. Bu işlem geri alınamaz.
+- **Seçili çevirileri temizle**　Yalnızca seçili çeviriler temizlenir. Özgün metin, metin kaynağı ve ekleme yöntemi korunur.
+- **Seçili kayıtları sil** Seçili kayıtları ve çevirilerini kalıcı olarak siler. Bu işlem geri alınamaz.
 
 ## 8. Dışa / içe aktar
 

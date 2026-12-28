@@ -27,7 +27,7 @@ const emit = defineEmits<{ review: [] }>()
     <details v-if="samples.length" class="rt-fs13 rt-t2">
       <summary class="rt-primary">{{ tr('详情') }}</summary>
       <div v-for="(s, i) in samples" :key="i">
-        · {{ s.label }}「{{ s.original }}{{ tr('」：条目「') }}{{ s.entry }}」，{{ s.label }}「{{ s.injected }}{{ tr('」未生效') }}
+        · {{ tr(s.label || '') }}「{{ s.original }}{{ tr('」：条目「') }}{{ s.entry }}」，{{ tr(s.label || '') }}「{{ s.injected }}{{ tr('」未生效') }}
       </div>
       <div v-if="count > samples.length">
         {{ tr('…其余') }} {{ count - samples.length }} {{ tr('条同理，点「逐条修订」查看完整清单') }}

@@ -99,6 +99,8 @@ Van hetzelfde archief wordt maar één kopie bewaard. Is het aanmaken of bijwerk
 
 ![Namen en personages](../screenshots/02-names.png)
 
+Naamvertaling en personageanalyse gebruiken projecttermen uit dialogen en UI-strings. Alleen de ingebouwde referentie voor UI-strings wordt overgeslagen.
+
 Naam- en personageanalyse kun je stapsgewijs aanvullen; je hoeft niet alles af te ronden om te vertalen. Stel bij voorkeur eerst de vertaalnamen van de hoofdpersonages vast, dat beperkt inconsistentie in namen.
 
 - **Personages in batches verwerken**  Vink de personages aan die je wilt verwerken, klik bovenaan op ‘Selectie vertalen (aantal)’ en kies voor vertalen en analyseren, alleen namen vertalen of alleen analyseren. Het selectievakje in de kop wisselt alleen deze pagina; met het keuzemenu ernaast kun je ‘Alle filterresultaten selecteren’. Personages zonder weergavenaam doen niet mee met aanvinken. Bij het wisselen van pagina blijft de selectie behouden; pas je de zoekopdracht of het filter aan, dan wordt de selectie gewist. Klik op ‘Selectie opheffen’ of druk op Esc om het volledige menu terug te krijgen. Batchacties vullen alleen ontbrekende items aan; ingevulde vertaalnamen, de instelling om oorspronkelijke namen te behouden en bestaande profielen blijven behouden.
@@ -196,15 +198,16 @@ Controleer na een fout of onderbreking eerst de oorspronkelijke taak in het take
 
 Schakel je de woordenlijst in, dan kunnen de bijbehorende termen als referentie dienen bij latere vertalingen. Een term wijzigen herschrijft bestaande vertalingen niet.
 
-- **Nieuwe term**: vul de brontekst in (verplicht), de vertaling en het type (spelterm / UI-term)
-- **Zoeken**: zoek vaag in brontekst en vertaling; klik op de kolomkoppen ‘Brontekst’, ‘Vertaling’, ‘Bron’ en ‘Aangemaakt op’ om te sorteren
+- **Toevoegen**　Brontekst (verplicht) · Vertaling · Tekstbron (Dialoog / UI-strings / Niet opgegeven)
+- **Invoermethode**　AI / Handmatig / Importeren / Naamcontrole
+- **Zoeken**: zoek vaag in brontekst en vertaling; klik op de kolomkoppen ‘Brontekst’, ‘Vertaling’, ‘Invoermethode’ en ‘Aangemaakt op’ om te sorteren
 - **Klik op de vertaling om te bewerken**: vind je een term die de AI niet goed vertaalt, klik er dan op en pas hem aan; volgende vertalingen gebruiken hem meteen
 - **Verwijderen**: met een tweede bevestiging
 
 Vinkjes aan het begin van een regel blijven over pagina's heen behouden. Het selectievakje in de kop wisselt alleen deze pagina; met ‘Alle filterresultaten selecteren’ ernaast dek je alle pagina's af.
 
-- **Geselecteerde vertalingen wissen**  Wist alleen de vertalingen van de geselecteerde termen; brontekst, type en bron blijven behouden.
-- **Geselecteerde termen verwijderen**  Verwijdert de geselecteerde termen en hun vertalingen definitief. Deze actie kan niet ongedaan worden gemaakt.
+- **Geselecteerde vertalingen wissen**　Alleen de geselecteerde vertalingen worden gewist. De brontekst, tekstbron en invoermethode blijven behouden.
+- **Geselecteerde items verwijderen**  Verwijdert de geselecteerde items en hun vertalingen definitief. Deze actie kan niet ongedaan worden gemaakt.
 
 ## 8. Export / import
 

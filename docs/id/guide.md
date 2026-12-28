@@ -104,6 +104,8 @@ Arsip yang sama hanya disimpan satu salinan. Jika pembuatan atau pembaruan belum
 
 ![Nama dan karakter](../screenshots/02-names.png)
 
+Terjemahan nama dan analisis karakter menggunakan istilah proyek dari dialog dan string UI. Hanya referensi bawaan string UI yang dilewati.
+
 Analisis nama dan karakter dapat dilengkapi bertahap, dan tidak harus selesai semua sebelum menerjemahkan. Disarankan menetapkan nama terjemahan tokoh utama lebih dulu untuk mengurangi nama yang tidak konsisten.
 
 - **Proses karakter secara batch** — Centang karakter yang akan diproses, klik “Terjemahkan yang dipilih (jumlah)” di bagian atas, lalu pilih terjemahkan dan analisis, hanya terjemahkan nama karakter, atau hanya analisis. Kotak centang header hanya mengubah halaman ini, sedangkan menu tarik-turun di sampingnya dapat “Pilih semua hasil filter”. Karakter tanpa nama tampilan tidak ikut dicentang. Berpindah halaman mempertahankan pilihan, sedangkan mengubah pencarian atau filter akan menghapus pilihan. Klik “Batalkan pilihan” atau tekan Esc untuk mengembalikan menu penuh. Operasi batch hanya melengkapi item yang kurang, dan nama terjemahan yang sudah diisi, pengaturan simpan nama asli, serta profil yang sudah ada akan dipertahankan.
@@ -199,15 +201,16 @@ Setelah gagal atau terputus, periksa dulu tugas aslinya di pusat tugas. Bila dap
 
 Setelah daftar istilah diaktifkan, istilah yang relevan dapat menjadi acuan bagi terjemahan berikutnya. Mengubah istilah tidak akan menulis ulang terjemahan yang sudah ada.
 
-- **Istilah baru**: isi teks asli (wajib), terjemahan, dan jenisnya (istilah gim / istilah UI)
-- **Cari**: pencarian kabur menurut teks asli atau terjemahan. Header kolom “Teks asli”, “Terjemahan”, “Sumber”, dan “Waktu dibuat” dapat diklik untuk mengurutkan
+- **Tambahkan**　Teks asli (wajib) · Terjemahan · Sumber teks (Dialog / String UI / Belum ditentukan)
+- **Cara penambahan**　AI / Manual / Impor / Tinjauan nama
+- **Cari**: pencarian kabur menurut teks asli atau terjemahan. Header kolom “Teks asli”, “Terjemahan”, “Cara penambahan”, dan “Waktu dibuat” dapat diklik untuk mengurutkan
 - **Klik terjemahan untuk menyunting**: saat menemukan istilah yang kurang tepat diterjemahkan AI, klik untuk mengubahnya langsung, dan terjemahan berikutnya langsung memakai perubahan itu
 - **Hapus**: disertai konfirmasi kedua
 
 Centang di awal baris dapat dipertahankan lintas halaman. Kotak centang header hanya mengubah halaman ini, sedangkan “Pilih semua hasil filter” di sampingnya mencakup semua halaman.
 
-- **Kosongkan terjemahan yang dipilih** — Hanya mengosongkan terjemahan istilah yang dipilih, dengan tetap mempertahankan teks asli, jenis, dan sumbernya.
-- **Hapus istilah yang dipilih** — Akan menghapus secara permanen istilah yang dipilih beserta terjemahannya, dan tindakan ini tidak dapat dibatalkan.
+- **Kosongkan terjemahan yang dipilih**　Hanya terjemahan terpilih yang dikosongkan. Teks asli, sumber teks, dan cara penambahan dipertahankan.
+- **Hapus entri yang dipilih** — Akan menghapus secara permanen entri yang dipilih beserta terjemahannya, dan tindakan ini tidak dapat dibatalkan.
 
 ## 8. Ekspor / Impor
 

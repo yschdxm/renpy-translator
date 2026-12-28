@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Hướng dẫn văn phong kèm tiêu đề, bỏ qua nếu trống",
       "characters_text": "Tên nhân vật liên quan đến lô này",
-      "glossary_text": "Các mục thuật ngữ liên quan đến lô này",
+      "glossary_text": "Bản dịch giao diện tham khảo tích hợp sẵn + Bảng thuật ngữ",
       "character_profile": "Hồ sơ nhân vật đang nói, kèm tiêu đề nếu có",
       "target_language": "Ngôn ngữ đích của dự án",
       "target_language_rules": "Quy tắc riêng của ngôn ngữ đích"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Hướng dẫn văn phong kèm tiêu đề, bỏ qua nếu trống",
       "characters_text": "Tên nhân vật liên quan đến lô này",
-      "glossary_text": "Các mục thuật ngữ liên quan đến lô này",
+      "glossary_text": "Bản dịch giao diện tham khảo tích hợp sẵn + Bảng thuật ngữ",
       "target_language": "Ngôn ngữ đích của dự án",
       "target_language_rules": "Quy tắc riêng của ngôn ngữ đích"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "Ngôn ngữ đích: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nPhân tích lời thoại và viết hồ sơ nhân vật bằng tiếng Việt. Giữ nguyên tên và lời thoại.\n\n[Core rules]\n- Giữ nguyên các biến Ren'Py như [cleo_name] và [mc_name].\n- Bỏ qua thẻ như {i}, {/i} và {size=-5} khi phân tích giọng nói.\n- Không dịch các biến mã bắt đầu bằng $.\n- Chỉ đưa ra gợi ý dịch cho câu thoại của nhân vật này.\n\n[Output format]\nDùng đúng các trường dưới đây và thêm phần tự kiểm tra:\n\nPersonality: <đặc điểm tính cách nổi bật>\nSpeech: <giọng điệu, độ dài câu, lối nói và cách thể hiện cảm xúc>\nVerbal tics: <câu cửa miệng, từ đệm hoặc cách kết câu thường gặp, hoặc \"None\">\nForms of address: <cách xưng hô với người khác, kèm ví dụ về tên, biệt danh, kính ngữ hoặc lời xúc phạm>\nAppearance: <đặc điểm ngoại hình>\nHabits: <hành vi lặp lại>\nRelationships: <quan hệ với nhân vật khác>\nBackstory: <quá khứ có liên quan>\nRole: <vai trò trong câu chuyện>\nSample lines: <trích một hoặc hai câu gốc thể hiện rõ nhất giọng của nhân vật>\nTone advice: <thán từ, trợ từ hoặc dấu hiệu giọng điệu nên dùng hoặc tránh trong ngôn ngữ đích, hoặc \"None\">\nTranslation advice: <cách thể hiện giọng điệu, cách dùng từ và lối nói riêng của nhân vật>\n\n[SELF-CHECK]\nInsufficient evidence: <liệt kê đặc điểm chưa đủ căn cứ từ lời thoại, hoặc ghi \"None\">\n\n# Chỉ chèn tiêu đề khi có dấu hiệu văn phong.\n[[?style_signals]]\n\n[Input]\nNhân vật: \"[[en_name]]\"\nLô [[batch_idx1]] trên [[total_batches]]\nHội thoại:\n[[lines_text]]",
+    "default_text": "Ngôn ngữ đích: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nPhân tích lời thoại và viết hồ sơ nhân vật bằng tiếng Việt. Giữ nguyên tên và lời thoại.\n\n[Core rules]\n- Giữ nguyên các biến Ren'Py như [cleo_name] và [mc_name].\n- Bỏ qua thẻ như {i}, {/i} và {size=-5} khi phân tích giọng nói.\n- Không dịch các biến mã bắt đầu bằng $.\n- Chỉ đưa ra gợi ý dịch cho câu thoại của nhân vật này.\n\n[Output format]\nDùng đúng các trường dưới đây và thêm phần tự kiểm tra:\n\nPersonality: <đặc điểm tính cách nổi bật>\nSpeech: <giọng điệu, độ dài câu, lối nói và cách thể hiện cảm xúc>\nVerbal tics: <câu cửa miệng, từ đệm hoặc cách kết câu thường gặp, hoặc \"None\">\nForms of address: <cách xưng hô với người khác, kèm ví dụ về tên, biệt danh, kính ngữ hoặc lời xúc phạm>\nAppearance: <đặc điểm ngoại hình>\nHabits: <hành vi lặp lại>\nRelationships: <quan hệ với nhân vật khác>\nBackstory: <quá khứ có liên quan>\nRole: <vai trò trong câu chuyện>\nSample lines: <trích một hoặc hai câu gốc thể hiện rõ nhất giọng của nhân vật>\nTone advice: <thán từ, trợ từ hoặc dấu hiệu giọng điệu nên dùng hoặc tránh trong ngôn ngữ đích, hoặc \"None\">\nTranslation advice: <cách thể hiện giọng điệu, cách dùng từ và lối nói riêng của nhân vật>\n\n[SELF-CHECK]\nInsufficient evidence: <liệt kê đặc điểm chưa đủ căn cứ từ lời thoại, hoặc ghi \"None\">\n\n[[?dict_block]]\n\n# Chỉ chèn tiêu đề khi có dấu hiệu văn phong.\n[[?style_signals]]\n\n[Input]\nNhân vật: \"[[en_name]]\"\nLô [[batch_idx1]] trên [[total_batches]]\nHội thoại:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Tổng số lô",
       "style_signals": "Dấu hiệu văn phong phát hiện tự động, kèm tiêu đề nếu có",
       "target_language": "Ngôn ngữ đích của dự án",
-      "target_language_rules": "Quy tắc riêng của ngôn ngữ đích"
+      "target_language_rules": "Quy tắc riêng của ngôn ngữ đích",
+      "dict_block": "Bảng thuật ngữ"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "Ngôn ngữ đích: [[target_language]]\n[[target_language_rules]]\n\nBạn là chuyên gia bản địa hóa trò chơi. Hãy hoàn thành cả hai nhiệm vụ sau.\n\n[Tasks]\n1. Dịch tên nhân vật sang ngôn ngữ đích. Dựa vào hội thoại để suy ra tính cách, xuất thân và bối cảnh văn hóa. Chọn phiên âm, dịch nghĩa hoặc kết hợp cho phù hợp. Giữ lối chơi chữ, liên tưởng âm thanh và tham chiếu văn hóa. Dùng cách đặt tên nhất quán với các tên hiện có.\n2. Dựa vào hội thoại để viết hồ sơ nhân vật bằng tiếng Việt. Trích dẫn câu mẫu bằng ngôn ngữ gốc.\n\n[Core rules]\n- Giữ nguyên các biến Ren'Py như [cleo_name] và [mc_name].\n- Bỏ qua thẻ như {i}, {/i} và {size=-5} khi phân tích giọng nói.\n- Không dịch các biến mã bắt đầu bằng $.\n- Chỉ đưa ra gợi ý dịch cho câu thoại của nhân vật này.\n\n[Output format]\nDùng đúng định dạng sau và không thêm nội dung khác:\n\n[NAME]\nTranslation: <tên bằng ngôn ngữ đích>\n\n[PROFILE]\nPersonality: <đặc điểm tính cách nổi bật>\nSpeech: <giọng điệu, độ dài câu, lối nói và cách thể hiện cảm xúc>\nVerbal tics: <câu cửa miệng, từ đệm hoặc cách kết câu thường gặp, hoặc \"None\">\nForms of address: <cách xưng hô với người khác, kèm ví dụ về tên, biệt danh, kính ngữ hoặc lời xúc phạm>\nAppearance: <đặc điểm ngoại hình>\nHabits: <hành vi lặp lại>\nRelationships: <quan hệ với nhân vật khác>\nBackstory: <quá khứ có liên quan>\nRole: <vai trò trong câu chuyện>\nSample lines: <trích một hoặc hai câu gốc thể hiện rõ nhất giọng của nhân vật>\nTone advice: <thán từ, trợ từ hoặc dấu hiệu giọng điệu nên dùng hoặc tránh trong ngôn ngữ đích, hoặc \"None\">\nTranslation advice: <cách thể hiện giọng điệu, cách dùng từ và lối nói riêng của nhân vật>\n\n[SELF-CHECK]\nInsufficient evidence: <liệt kê đặc điểm chưa đủ căn cứ từ lời thoại, hoặc ghi \"None\">\n\n# Chỉ chèn tiêu đề khi có tên đã dịch.\n[[?dict_block]]\n\n# Chỉ chèn tiêu đề khi có dấu hiệu văn phong.\n[[?style_signals]]\n\n[Input]\nNhân vật: \"[[en_name]]\"\nLô [[batch_idx1]] trên [[total_batches]]\nHội thoại:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Bảng tên nhân vật + Bảng thuật ngữ]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "name": "Hồ sơ nhân vật · Dịch tên và phân tích",
@@ -257,7 +258,7 @@
       "lines_text": "Lời thoại trong lô hiện tại",
       "batch_idx1": "Số thứ tự lô, bắt đầu từ 1",
       "total_batches": "Tổng số lô",
-      "dict_block": "Các tên đã dịch, kèm tiêu đề nếu có",
+      "dict_block": "Bảng tên nhân vật + Bảng thuật ngữ",
       "style_signals": "Dấu hiệu văn phong phát hiện tự động, kèm tiêu đề nếu có",
       "target_language": "Ngôn ngữ đích của dự án",
       "target_language_rules": "Quy tắc riêng của ngôn ngữ đích"

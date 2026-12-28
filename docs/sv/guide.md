@@ -111,6 +111,8 @@ Varje unikt arkiv sparas bara en gång. Om ett projekt inte har skapats eller up
 
 ![Namn och rollfigurer](../screenshots/02-names.png)
 
+Namnöversättning och karaktärsanalys använder projekttermer från dialog och UI-strängar. Endast den inbyggda referensen för UI-strängar utelämnas.
+
 Namn- och karaktärsanalys kan fyllas på stegvis, och du behöver inte göra klart alla innan du översätter. Sätt översatta namn för huvudkaraktärerna först för att minska inkonsekventa namn.
 
 - **Bearbeta karaktärer i batchar**　Markera de karaktärer som ska bearbetas, klicka på ”Översätt markerade (antal)” högst upp och välj översätt och analysera, endast översätta namn eller endast analysera. Kryssrutan i tabellhuvudet växlar bara den här sidan, och i menyn bredvid kan du välja ”Markera alla filtrerade resultat”. Karaktärer utan visningsnamn kan inte markeras. Markeringar behålls mellan sidor, men rensas om du ändrar sökningen eller filtren. Klicka på ”Avmarkera” eller tryck på Esc för att återgå till den fullständiga menyn. Batchåtgärder fyller bara i det som saknas, så befintliga översatta namn, inställningen ”Behåll originalnamn” och befintliga profiler behålls.
@@ -208,15 +210,16 @@ Efter ett fel eller ett avbrott kontrollerar du först den ursprungliga uppgifte
 
 När ordlistan är aktiverad kan berörda termer användas som referens i kommande översättningar. Att ändra en term skriver inte om befintliga översättningar.
 
-- **Lägg till term**: fyll i källtext (obligatorisk), översättning och typ (spelterm / UI-term)
-- **Sök**: sök ungefärligt efter källtext eller översättning. Kolumnrubrikerna ”Källtext”, ”Översättning”, ”Källa” och ”Skapad” är klickbara för sortering
+- **Lägg till**　Källtext (obligatorisk) · Översättning · Textkälla (Dialog / UI-strängar / Inte angiven)
+- **Inmatningssätt**　AI / Manuell / Importera / Namngranskning
+- **Sök**: sök ungefärligt efter källtext eller översättning. Kolumnrubrikerna ”Källtext”, ”Översättning”, ”Inmatningssätt” och ”Skapad” är klickbara för sortering
 - **Klicka på en översättning för att redigera den**: hittar du en term som AI har översatt fel, klickar du på den och rättar direkt, och ändringen gäller alla efterföljande översättningar
 - **Ta bort**: kräver bekräftelse
 
 Markeringar i radens början behålls mellan sidor. Kryssrutan i tabellhuvudet växlar bara den här sidan, och ”Markera alla filtrerade resultat” bredvid den täcker alla sidor.
 
-- **Rensa markerade översättningar**　Rensar endast översättningarna för valda termer och behåller källtext, typ och källa.
-- **Ta bort markerade termer**　Tar bort valda termer och deras översättningar permanent. Åtgärden kan inte ångras.
+- **Rensa markerade översättningar**　Endast valda översättningar rensas. Originaltext, textkälla och inmatningssätt behålls.
+- **Ta bort markerade poster**　Tar bort valda poster och deras översättningar permanent. Åtgärden kan inte ångras.
 
 ## 8. Exportera och importera översättningar
 

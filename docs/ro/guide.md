@@ -114,6 +114,8 @@ Aceeași arhivă este păstrată o singură dată. Dacă crearea sau actualizare
 
 ![Nume și personaje](../screenshots/02-names.png)
 
+Traducerea numelor și analiza personajelor folosesc termenii proiectului extrași din dialoguri și din interfață. Se exclude doar referința integrată pentru șirurile de interfață.
+
 Poți completa treptat numele și analizele personajelor. Nu este necesar să finalizezi analiza tuturor personajelor înainte de traducere. Se recomandă să stabilești mai întâi numele traduse ale personajelor principale, pentru a reduce neconcordanțele.
 
 - **Procesează personajele pe loturi**　Bifează personajele de procesat, apasă „Tradu selecția (număr de persoane)” în partea de sus și alege traducere și analiză, numai traducerea numelor sau numai analiză. Caseta din antet schimbă numai selecția paginii curente, iar meniul alăturat permite „Selectează toate rezultatele filtrului”. Personajele fără nume afișat nu pot fi bifate. Schimbarea paginii păstrează selecția, iar modificarea căutării sau a filtrului o șterge. Apasă „Anulează selecția” sau Esc pentru a reveni la toate opțiunile meniului. Operațiile în lot completează numai informațiile lipsă. Numele traduse completate, setările de păstrare a numelui original și profilurile existente se păstrează.
@@ -211,15 +213,16 @@ După o eroare sau întrerupere, verifică mai întâi sarcina inițială în Ce
 
 După activarea glosarului, termenii relevanți pot fi folosiți ca referință în traducerile ulterioare. Modificarea termenilor nu rescrie traducerile existente.
 
-- **Termen nou**: completează textul original, obligatoriu, traducerea și tipul, termen de joc sau termen de interfață.
-- **Căutare**: caută aproximativ în textul original și în traducere. Antetele coloanelor „Original”, „Traducere”, „Sursă” și „Data creării” pot fi apăsate pentru sortare.
+- **Adaugă**　Text sursă (obligatoriu) · Traducere · Sursa textului (Dialoguri / Șiruri de interfață / Nespecificat)
+- **Mod de adăugare**　AI / Manual / Importă / Verificarea numelor
+- **Căutare**: caută aproximativ în textul original și în traducere. Antetele coloanelor „Original”, „Traducere”, „Mod de adăugare” și „Data creării” pot fi apăsate pentru sortare.
 - **Apasă traducerea pentru a edita**: dacă AI a tradus inexact un termen, apasă pe el și modifică-l direct. Traducerile ulterioare folosesc imediat noua variantă.
 - **Elimină**: necesită o a doua confirmare.
 
 Selecțiile din rânduri se păstrează la schimbarea paginii. Caseta din antet schimbă numai pagina curentă, iar „Selectează toate rezultatele filtrului” include toate paginile.
 
-- **Golește traducerile selectate**　Golește numai traducerile termenilor selectați, păstrând textul original, tipul și sursa.
-- **Șterge termenii selectați**　Șterge definitiv termenii selectați și traducerile lor. Acțiunea nu poate fi revocată.
+- **Golește traducerile selectate**　Se șterg doar traducerile selectate. Textul original, sursa textului și modul de adăugare se păstrează.
+- **Elimină elementele selectate**　Șterge definitiv elementele selectate și traducerile lor. Acțiunea nu poate fi revocată.
 
 ## 8. Export / import
 

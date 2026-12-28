@@ -112,6 +112,8 @@ Une archive identique n’est conservée qu’une fois. Si la création ou la mi
 
 ![Noms et personnages](../screenshots/02-names.png)
 
+La traduction des noms et l’analyse des personnages utilisent les termes du projet tirés des dialogues et de l’interface. Seule la référence intégrée des chaînes de l’interface est exclue.
+
 L’analyse des noms et des personnages peut être complétée progressivement. Il n’est pas nécessaire de traiter tous les personnages avant de traduire. Définir d’abord les noms traduits des personnages principaux réduit les incohérences.
 
 - **Traiter les personnages par lots.** Cochez les personnages à traiter, cliquez sur « Traduire la sélection (nombre) » en haut, puis choisissez de traduire et analyser, de traduire les noms seuls ou d’analyser seulement. La case d’en-tête agit uniquement sur la page courante. Le menu voisin permet de sélectionner tous les résultats du filtre. Les personnages sans nom affiché ne peuvent pas être cochés. La sélection est conservée entre les pages et effacée quand vous modifiez la recherche ou les filtres. Cliquez sur « Annuler la sélection » ou appuyez sur Échap pour rétablir le menu de traitement de l’ensemble. Les opérations par lot complètent uniquement les champs vides. Les noms traduits, les réglages de conservation des noms originaux et les profils existants sont préservés.
@@ -209,15 +211,16 @@ Après un échec ou une interruption, vérifiez d’abord la tâche d’origine 
 
 Lorsque le glossaire est activé, les termes pertinents peuvent servir de référence pour les prochaines traductions. La modification des termes ne réécrit pas les traductions existantes.
 
-- **Ajouter un terme.** Renseignez le texte source, obligatoire, la traduction et le type, terme du jeu ou terme de l’interface.
-- **Rechercher.** Recherchez approximativement dans le texte source ou la traduction. Cliquez sur les en-têtes « Texte original », « Traduction », « Provenance » et « Date de création » pour trier.
+- **Ajouter**　Texte original (obligatoire) · Traduction · Source d’extraction (Dialogues / Chaînes de l’interface / Non spécifié)
+- **Mode d’ajout**　AI / Manuel / Importer / Vérification des noms
+- **Rechercher.** Recherchez approximativement dans le texte source ou la traduction. Cliquez sur les en-têtes « Texte original », « Traduction », « Mode d’ajout » et « Date de création » pour trier.
 - **Modifier une traduction.** Si l’IA a mal traduit un terme, cliquez sur sa traduction pour la corriger directement. La correction s’applique immédiatement aux traductions suivantes.
 - **Supprimer.** Une confirmation est demandée.
 
 Les cases en début de ligne conservent la sélection entre les pages. La case d’en-tête agit uniquement sur la page courante. « Sélectionner tous les résultats du filtre » couvre toutes les pages.
 
-- **Effacer les traductions sélectionnées** efface uniquement les traductions des termes sélectionnés et conserve leur texte source, leur type et leur provenance.
-- **Supprimer les termes sélectionnés** supprime définitivement les termes sélectionnés et leurs traductions. Cette action est irréversible.
+- **Effacer les traductions sélectionnées**　Seules les traductions sélectionnées seront effacées. Le texte original, la source d’extraction et le mode d’ajout seront conservés.
+- **Supprimer les éléments sélectionnés** supprime définitivement les éléments sélectionnés et leurs traductions. Cette action est irréversible.
 
 ## 8. Exportation et importation
 

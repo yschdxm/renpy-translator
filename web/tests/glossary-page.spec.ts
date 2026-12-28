@@ -73,7 +73,7 @@ it('空表展示具体的术语提示', async () => {
   const wrapper = mount(() => h(NConfigProvider, null, () => h(GlossaryPage)))
   try {
     await flushPromises()
-    expect(wrapper.text()).toContain('暂无术语')
+    expect(wrapper.text()).toContain('暂无数据')
   } finally {
     wrapper.unmount()
   }

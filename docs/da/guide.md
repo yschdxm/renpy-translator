@@ -111,6 +111,8 @@ Kun én kopi af hvert arkiv bevares. Hvis oprettelse eller opdatering ikke blev 
 
 ![Navne og karakterer](../screenshots/02-names.png)
 
+Navneoversættelse og karakteranalyse bruger projekttermer fra dialog og UI-strenge. Kun den indbyggede reference for UI-strenge udelades.
+
 Navne og karakteranalyser kan udfyldes gradvist. Oversættelsen kan begynde, før alle karakterer er klar. Det anbefales at fastlægge hovedkarakterernes oversatte navne først for at undgå uoverensstemmelser.
 
 - **Behandl karakterer i batcher** Afkryds karaktererne, klik på «Oversæt valgte (antal)» øverst, og vælg Oversæt og analysér, Oversæt kun navne eller Kun analyse. Afkrydsningsfeltet i overskriften påvirker kun denne side; menuen ved siden af kan «Vælge alle filterresultater». Karakterer uden visningsnavn kan ikke vælges. Valg bevares ved sideskift, mens ændring af søgning eller filtre rydder dem. «Ryd valg» eller Esc gendanner den fulde menu. Batchhandlinger udfylder kun manglende oplysninger; udfyldte oversatte navne, indstillingen «Bevar oprindeligt navn» og eksisterende profiler bevares.
@@ -208,15 +210,16 @@ Hvis en opgave mislykkes eller afbrydes, kontrolleres den oprindelige opgave fø
 
 Når ordlisten er aktiveret, kan relevante termer bruges som reference i senere oversættelser. Ændring af en term omskriver ikke eksisterende oversættelser.
 
-- **Tilføj term**: Indtast kildetekst (påkrævet), oversættelse og type (spilterm / UI-term)
-- **Søg**: omtrentlig søgning i kildetekst/oversættelse; klik på kolonneoverskrifterne «Kildetekst», «Oversættelse», «Kilde» eller «Oprettet» for at sortere
+- **Tilføj**　Kildetekst (påkrævet) · Oversættelse · Tekstkilde (Dialog / UI-strenge / Ikke angivet)
+- **Tilføjelsesmetode**　AI / Manuel / Importér / Navnegennemgang
+- **Søg**: omtrentlig søgning i kildetekst/oversættelse; klik på kolonneoverskrifterne «Kildetekst», «Oversættelse», «Tilføjelsesmetode» eller «Oprettet» for at sortere
 - **Klik på en oversættelse for at redigere**: ret en term, AI har oversat forkert, direkte; ændringen gælder straks for senere oversættelser
 - **Slet**: kræver bekræftelse
 
 Valg i rækkestarten bevares på tværs af sider. Afkrydsningsfeltet i overskriften påvirker kun denne side; «Vælg alle filterresultater» ved siden af omfatter alle sider.
 
-- **Ryd valgte oversættelser** Rydder kun oversættelsen af de valgte termer; kildetekst, type og kilde bevares.
-- **Slet valgte termer** Sletter de valgte termer og deres oversættelser permanent. Handlingen kan ikke fortrydes.
+- **Ryd valgte oversættelser**　Kun de valgte oversættelser ryddes. Originaltekst, tekstkilde og tilføjelsesmetode bevares.
+- **Slet valgte poster** Sletter de valgte poster og deres oversættelser permanent. Handlingen kan ikke fortrydes.
 
 ## 8. Eksport / import
 

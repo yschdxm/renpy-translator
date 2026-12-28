@@ -59,3 +59,15 @@ async def test_glossary_candidate_selection_and_rollback(tmp_path):
             db.apply_glossary_selection(ids, 'delete')
         assert db.get_glossary_term('Batch1') and db.get_glossary_term('Batch2')
         assert not db._conn.in_transaction
+
+
+async def test_translation_only_patch_preserves_extraction_origin(tmp_path):
+    async with running(tmp_path) as (client, state):
+        state.db.add_glossary_term('Avalon', '阿瓦隆', 'ui', 'ai', False, 'en')
+        path = 'current/glossary/Avalon'
+        (await client.patch(path, json={'cn_term': '阿瓦龙'})).raise_for_status()
+        term = state.db.get_glossary_term('Avalon')
+        assert (term['term_type'], term['source'], term['source_lang']) == ('ui', 'ai', 'en')
+        assert term['user_confirmed'] and term['cn_term'] == '阿瓦龙'
+        (await client.patch(path, json={'cn_term': '阿瓦龙', 'term_type': 'dialogue'})).raise_for_status()
+        assert state.db.get_glossary_term('Avalon')['term_type'] == 'dialogue'

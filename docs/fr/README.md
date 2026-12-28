@@ -107,7 +107,7 @@ En plus du processus principal de traduction et d’exportation, deux vues auxil
   - Affinez la traduction dans un éditeur multiligne, vérifiez le périmètre filtré dans l’aperçu et remplacez du texte par lots. Effacez en un clic plusieurs traductions sélectionnées ou une ligne pour les remettre à l’état non traduit.
   - Traduisez une entrée, les éléments cochés, la page actuelle, tout le texte non traduit, le filtre actuel ou des personnages donnés, entre autres périmètres. Confirmez avant de lancer et arrêtez à tout moment.
   - Changez en un clic entre trois modes de traduction (approfondi avec toutes les fonctionnalités, léger avec termes, noms et suggestions, exclusivement par lots) et ajustez cinq options de contexte.
-  - Rédigez un guide de style ou faites-le générer par l’IA à partir d’un échantillon de dialogues. Ajoutez, supprimez ou modifiez les termes du glossaire dans l’interface et filtrez-les par provenance.
+  - Rédigez un guide de style ou faites-le générer par l’IA à partir d’un échantillon de dialogues. Ajoutez, supprimez ou modifiez les termes du glossaire dans l’interface, consultez leur source d’extraction et filtrez-les par mode d’ajout.
   - Lors de l’extraction des textes intégrés, consultez leur contexte dans le code source, réévaluez une phrase en détail ou réévaluez-les toutes. Une fois les textes marqués dans le code d’origine, le SDK régénère les modèles pour les intégrer à la base de données.
 - **Exportation du jeu**
   - En un clic, remplit les traductions des dialogues et des chaînes, écrit les blocs `translate python` de remplacement des noms et injecte les polices de traduction, dont `font_replacement_map`, et un accès au choix de langue.

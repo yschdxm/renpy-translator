@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Başlığıyla birlikte stil rehberi; boşsa eklenmez",
       "characters_text": "Bu parti için eşleşen karakter adları, varsa",
-      "glossary_text": "Bu parti için eşleşen terim tablosu kayıtları, varsa",
+      "glossary_text": "Yerleşik UI dizeleri kaynağı + Terim tablosu",
       "character_profile": "Konuşmacı profili; mevcut olduğunda eklenir",
       "target_language": "Projenin hedef dili",
       "target_language_rules": "Seçilen hedef dile özgü kurallar"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Başlığıyla birlikte stil rehberi; boşsa eklenmez",
       "characters_text": "Bu parti için eşleşen karakter adları, varsa",
-      "glossary_text": "Bu parti için eşleşen terim tablosu kayıtları, varsa",
+      "glossary_text": "Yerleşik UI dizeleri kaynağı + Terim tablosu",
       "target_language": "Projenin hedef dili",
       "target_language_rules": "Seçilen hedef dile özgü kurallar"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "Hedef dil: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nBu karakterin diyaloğunu analiz et ve Türkçe bir profil yaz. Adı ve diyaloğu çevirmeden bırak.\nAlan adlarını aşağıdaki İngilizce biçimde, tam olarak kullan; yalnızca değerleri Türkçe yaz.\n\n[Core rules]\n- [cleo_name] ve [mc_name] gibi Ren'Py değişkenlerini tam olarak koru.\n- Konuşmayı analiz ederken {i}, {/i} ve {size=-5} gibi işaretleri yok say.\n- $ ile başlayan kod değişkenlerini çevirmeden bırak.\n- Tüm çeviri önerilerini yalnızca bu karakterin replikleriyle sınırla.\n\n[Output format]\nTam olarak aşağıdaki alanları kullan ve öz denetimi ekle:\n\nPersonality: <belirleyici özellikler>\nSpeech: <ton, cümle uzunluğu, üslup ve konuşmacının duyguyu nasıl aktardığı>\nVerbal tics: <sürekli tekrarlanan deyimler, dolgu sözcükleri veya cümle sonları; yoksa \"None\">\nForms of address: <karakterin başkalarına nasıl hitap ettiği; ad, lakap, saygı ifadesi veya aşağılama örnekleriyle>\nAppearance: <fiziksel özellikler>\nHabits: <sürekli tekrarlanan davranışlar>\nRelationships: <diğer karakterlerle bağları>\nBackstory: <ilgili geçmişi>\nRole: <öyküdeki işlevi>\nSample lines: <karakterin sesini en iyi yansıtan bir veya iki özgün replik>\nTone advice: <hedef dilde kullanılacak veya kaçınılacak ünlemler, ekler ve diğer ipuçları; yoksa \"None\">\nTranslation advice: <bu konuşmacının tonunun, sözcük seçiminin ve kendine özgü ifadelerinin nasıl aktarılacağı>\n\n[SELF-CHECK]\nInsufficient evidence: <diyaloğun desteklemediği özellikleri listele; yoksa \"None\" yaz>\n\n# Başlığı yalnızca stil ipuçları varsa ekle.\n[[?style_signals]]\n\n[Input]\nCharacter: \"[[en_name]]\"\nBatch [[batch_idx1]] of [[total_batches]]\nDialogue:\n[[lines_text]]",
+    "default_text": "Hedef dil: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nBu karakterin diyaloğunu analiz et ve Türkçe bir profil yaz. Adı ve diyaloğu çevirmeden bırak.\nAlan adlarını aşağıdaki İngilizce biçimde, tam olarak kullan; yalnızca değerleri Türkçe yaz.\n\n[Core rules]\n- [cleo_name] ve [mc_name] gibi Ren'Py değişkenlerini tam olarak koru.\n- Konuşmayı analiz ederken {i}, {/i} ve {size=-5} gibi işaretleri yok say.\n- $ ile başlayan kod değişkenlerini çevirmeden bırak.\n- Tüm çeviri önerilerini yalnızca bu karakterin replikleriyle sınırla.\n\n[Output format]\nTam olarak aşağıdaki alanları kullan ve öz denetimi ekle:\n\nPersonality: <belirleyici özellikler>\nSpeech: <ton, cümle uzunluğu, üslup ve konuşmacının duyguyu nasıl aktardığı>\nVerbal tics: <sürekli tekrarlanan deyimler, dolgu sözcükleri veya cümle sonları; yoksa \"None\">\nForms of address: <karakterin başkalarına nasıl hitap ettiği; ad, lakap, saygı ifadesi veya aşağılama örnekleriyle>\nAppearance: <fiziksel özellikler>\nHabits: <sürekli tekrarlanan davranışlar>\nRelationships: <diğer karakterlerle bağları>\nBackstory: <ilgili geçmişi>\nRole: <öyküdeki işlevi>\nSample lines: <karakterin sesini en iyi yansıtan bir veya iki özgün replik>\nTone advice: <hedef dilde kullanılacak veya kaçınılacak ünlemler, ekler ve diğer ipuçları; yoksa \"None\">\nTranslation advice: <bu konuşmacının tonunun, sözcük seçiminin ve kendine özgü ifadelerinin nasıl aktarılacağı>\n\n[SELF-CHECK]\nInsufficient evidence: <diyaloğun desteklemediği özellikleri listele; yoksa \"None\" yaz>\n\n[[?dict_block]]\n\n# Başlığı yalnızca stil ipuçları varsa ekle.\n[[?style_signals]]\n\n[Input]\nCharacter: \"[[en_name]]\"\nBatch [[batch_idx1]] of [[total_batches]]\nDialogue:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Toplam parti sayısı",
       "style_signals": "Otomatik çıkarılan stil ipuçları, varsa",
       "target_language": "Projenin hedef dili",
-      "target_language_rules": "Seçilen hedef dile özgü kurallar"
+      "target_language_rules": "Seçilen hedef dile özgü kurallar",
+      "dict_block": "Terim tablosu"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "Hedef dil: [[target_language]]\n[[target_language_rules]]\n\nSen deneyimli bir oyun yerelleştirme uzmanısın. Aşağıdaki iki görevi de tamamla.\n\n[Tasks]\n1. Karakterin adını hedef dile çevir. Kişiliği, geçmişi ve kültürel bağlamı diyalogdan çıkar. Karaktere uyan fonetik bir yazım, anlam çevirisi veya ikisinin karışımını seç. Sözcük oyunlarını, ses çağrışımlarını ve kültürel göndermeleri koru. Mevcut adların stilini izle.\n2. Diyaloğa dayanarak Türkçe bir karakter profili yaz. Örnek replikleri özgün dilde alıntıla.\nAlan adlarını aşağıdaki İngilizce biçimde, tam olarak kullan; yalnızca değerleri Türkçe yaz.\n\n[Core rules]\n- [cleo_name] ve [mc_name] gibi Ren'Py değişkenlerini tam olarak koru.\n- Konuşmayı analiz ederken {i}, {/i} ve {size=-5} gibi işaretleri yok say.\n- $ ile başlayan kod değişkenlerini çevirmeden bırak.\n- Tüm çeviri önerilerini yalnızca bu karakterin replikleriyle sınırla.\n\n[Output format]\nTam olarak bu biçimi kullan ve başka hiçbir şey ekleme:\n\n[NAME]\nTranslation: <hedef dildeki ad>\n\n[PROFILE]\nPersonality: <belirleyici özellikler>\nSpeech: <ton, cümle uzunluğu, üslup ve konuşmacının duyguyu nasıl aktardığı>\nVerbal tics: <sürekli tekrarlanan deyimler, dolgu sözcükleri veya cümle sonları; yoksa \"None\">\nForms of address: <karakterin başkalarına nasıl hitap ettiği; ad, lakap, saygı ifadesi veya aşağılama örnekleriyle>\nAppearance: <fiziksel özellikler>\nHabits: <sürekli tekrarlanan davranışlar>\nRelationships: <diğer karakterlerle bağları>\nBackstory: <ilgili geçmişi>\nRole: <öyküdeki işlevi>\nSample lines: <karakterin sesini en iyi yansıtan bir veya iki özgün replik>\nTone advice: <hedef dilde kullanılacak veya kaçınılacak ünlemler, ekler ve diğer ipuçları; yoksa \"None\">\nTranslation advice: <bu konuşmacının tonunun, sözcük seçiminin ve kendine özgü ifadelerinin nasıl aktarılacağı>\n\n[SELF-CHECK]\nInsufficient evidence: <diyaloğun desteklemediği özellikleri listele; yoksa \"None\" yaz>\n\n# Başlığı yalnızca mevcut çeviriler varsa ekle.\n[[?dict_block]]\n\n# Başlığı yalnızca stil ipuçları varsa ekle.\n[[?style_signals]]\n\n[Input]\nCharacter: \"[[en_name]]\"\nBatch [[batch_idx1]] of [[total_batches]]\nDialogue:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Kişi adı tablosu + Terim tablosu]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "name": "Kişi adı çevirisi ve karakter analizi",
@@ -257,7 +258,7 @@
       "lines_text": "Bu partideki diyalog satırları",
       "batch_idx1": "Bu partinin sırası (1 tabanlı)",
       "total_batches": "Toplam parti sayısı",
-      "dict_block": "Başvuru için mevcut ad çevirileri, varsa",
+      "dict_block": "Kişi adı tablosu + Terim tablosu",
       "style_signals": "Otomatik çıkarılan stil ipuçları, varsa",
       "target_language": "Projenin hedef dili",
       "target_language_rules": "Seçilen hedef dile özgü kurallar"

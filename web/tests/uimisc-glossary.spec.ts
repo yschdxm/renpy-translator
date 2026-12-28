@@ -75,8 +75,16 @@ describe('GlossaryPage', () => {
       expect(text).toContain('术语候选')
       expect(text).toContain('人名审查')
       expect(text).toContain('custom')
-      expect(text).toContain('UI')
-      expect(text).toContain('游戏')
+      expect(wrapper.get('header').text()).toContain('术语表')
+      expect(wrapper.get('header').text()).not.toContain('UI 字符串')
+      const headers = wrapper.findAll('thead th').map(cell => cell.text())
+      expect(headers).toEqual(expect.arrayContaining(['提取来源', '录入方式']))
+      expect(headers).not.toContain('类型')
+      const body = wrapper.findAll('tbody tr').map(row => row.text())
+      expect(body[0]).toContain('对话')
+      expect(body[1]).toContain('UI 字符串')
+      expect(body[2]).toContain('未指定')
+      expect(text).not.toContain('UI 字符串参考')
       expect(text).toContain('2026-12-22 08:30')
 
       // 服务端排序：desc -> clear -> asc
@@ -113,7 +121,7 @@ describe('GlossaryPage', () => {
     }
   })
 
-  it('新增术语校验必填项、处理提交成功与失败', async () => {
+  it('添加校验必填项、处理提交成功与失败', async () => {
     vi.mocked(api.get).mockResolvedValue({ total: 0, rows: [] })
     vi.mocked(api.post)
       .mockRejectedValueOnce(new Error('duplicate'))
@@ -122,7 +130,7 @@ describe('GlossaryPage', () => {
     const wrapper = mountGlossary()
     try {
       await flushPromises()
-      await wrapper.findAll('button').find(b => b.text().includes('新增术语'))!.trigger('click')
+      await wrapper.findAll('button').find(b => b.text().includes('添加'))!.trigger('click')
       await nextTick()
 
       const saveBtn = () => Array.from(document.body.querySelectorAll('button'))
@@ -141,11 +149,21 @@ describe('GlossaryPage', () => {
       cnInput.dispatchEvent(new Event('input'))
       await nextTick()
 
+      const type = wrapper.findAllComponents(NSelect).find(s =>
+        s.props('options')?.some(option => option.value === 'ui'))!
+      expect(document.body.textContent).toContain('提取来源')
+      expect(type.props('options')).toEqual(expect.arrayContaining([
+        { label: 'UI 字符串', value: 'ui' }, { label: '对话', value: 'dialogue' },
+        { label: '未指定', value: 'other' },
+      ]))
+      type.vm.$emit('update:value', 'ui')
+      await nextTick()
+
       // 首次失败保留弹窗
       saveBtn().click()
       await flushPromises()
       expect(toastError).toHaveBeenCalledTimes(1)
-      expect(document.body.textContent).toContain('新增术语')
+      expect(document.body.textContent).toContain('添加')
 
       // 重试成功关闭弹窗并刷新
       saveBtn().click()
@@ -153,7 +171,7 @@ describe('GlossaryPage', () => {
       expect(api.post).toHaveBeenLastCalledWith('/api/current/glossary', {
         en_term: 'Tavern',
         cn_term: '酒馆',
-        term_type: 'other',
+        term_type: 'ui',
       })
       expect(toastOk).toHaveBeenCalledWith(mockMessage, '已添加术语「Tavern」')
     } finally {
@@ -234,7 +252,7 @@ describe('GlossaryPage', () => {
     const w = mountGlossary()
     try {
       await flushPromises()
-      const label = action === 'clear' ? '清空所选译文' : '删除所选术语'
+      const label = action === 'clear' ? '清空所选译文' : '删除所选条目'
       const open = () => w.findAll('.page-toolbar button').find(b => b.text() === label)!.trigger('click')
       await w.get('tbody .n-checkbox').trigger('click')
       w.getComponent({ name: 'Pager' }).vm.$emit('update:page', 2)
@@ -245,7 +263,7 @@ describe('GlossaryPage', () => {
       await open()
       const modal = () => w.findAllComponents(NModal).find(m => m.props('preset') === 'dialog')!
       expect(modal().props('maskClosable')).toBe(false)
-      expect(document.body.textContent).toContain(action === 'clear' ? '保留原文、类型和来源' : '永久删除所选术语')
+      expect(document.body.textContent).toContain(action === 'clear' ? '保留原文、提取来源和录入方式' : '永久删除所选条目')
       modal().vm.$emit('update:show', false)
       await nextTick()
       expect(api.post).not.toHaveBeenCalled()
@@ -290,11 +308,11 @@ describe('GlossaryPage', () => {
       await flushPromises()
       expect(w.get('.selection-count').text()).toContain('已选 3 条')
       vi.mocked(api.post).mockRejectedValueOnce({ code: 'SCOPE_CHANGED' })
-      await w.findAll('button').find(b => b.text() === '删除所选术语')!.trigger('click')
+      await w.findAll('button').find(b => b.text() === '删除所选条目')!.trigger('click')
       w.findAllComponents(NModal).find(m => m.props('preset') === 'dialog')!.vm.$emit('positive-click')
       await flushPromises()
       expect(w.get('.selection-count').text()).toBe('')
-      expect(mockMessage.error).toHaveBeenCalledWith('术语已变化，请刷新后重新选择。')
+      expect(mockMessage.error).toHaveBeenCalledWith('选中条目已变化，请刷新后重新选择')
       await w.get('tbody .n-checkbox').trigger('click')
       useSessionStore().currentProject = 'Other'
       await flushPromises()

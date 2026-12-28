@@ -111,6 +111,8 @@ Isang kopya lamang ang itinatago para sa bawat natatanging archive; kapag hindi 
 
 ![Mga Pangalan at Karakter](../screenshots/02-names.png)
 
+Ginagamit sa pagsasalin ng pangalan at pagsusuri ng tauhan ang mga termino ng proyekto mula sa diyalogo at mga UI string. Ang kasamang sanggunian ng mga UI string lang ang nilalaktawan.
+
 Maaaring unti-unting punan ang mga pangalan at pagsusuri ng karakter nang hindi kailangang tapusin ang lahat bago magsalin; inirerekomendang itakda muna ang pangalan ng mga pangunahing karakter upang maiwasan ang hindi pagkakapareho.
 
 - **Bultuhang pagproseso ng karakter**　Lagyan ng tsek ang mga karakter at i-click ang «Isalin ang napili (bilang)» sa itaas; piliin ang isalin at suriin, isalin lamang ang pangalan, o suriin lamang. Ang checkbox sa header ay para lang sa pahinang ito; gamitin ang dropdown sa tabi para sa «Piliin lahat ng na-filter». Hindi maaaring piliin ang mga karakter na walang display name. Pinapanatili ang napili kapag lumilipat ng pahina, pero naki-clear kapag binago ang paghahanap o filter. I-click ang «Alisin ang pagpili» o pindutin ang Esc upang ibalik ang buong menu. Pinupunan lamang ng bultuhang aksiyon ang kulang na impormasyon; papanatilihin ang mga nailagay nang salin ng pangalan, setting na «Panatilihin ang orihinal na pangalan», at mga profile.
@@ -208,15 +210,16 @@ Pagkatapos ng kabiguan o pagkaputol, suriin muna ang orihinal na gawain sa Sentr
 
 Kapag naka-enable ang glosaryo, ginagamit na reference ang mga kaugnay na termino sa mga susunod na pagsasalin. Hindi binabago ng pag-edit ng termino ang mga umiiral na salin.
 
-- **Magdagdag ng termino**: ilagay ang orihinal (kinakailangan), salin, at uri (Termino ng laro / Termino ng UI).
-- **Maghanap**: fuzzy search sa orihinal/salin; i-click ang ulo ng column na «Orihinal», «Salin», «Pinagmulan», o «Oras ng paggawa» upang mag-uri.
+- **Magdagdag**　Orihinal (kinakailangan) · Salin · Pinagmulan ng teksto (Diyalogo / Mga UI String / Hindi nakatakda)
+- **Paraan ng pagdagdag**　AI / Manu-mano / I-import / Pagsusuri ng pangalan
+- **Maghanap**: fuzzy search sa orihinal/salin; i-click ang ulo ng column na «Orihinal», «Salin», «Paraan ng pagdagdag», o «Oras ng paggawa» upang mag-uri.
 - **I-click ang salin upang i-edit**: agad na baguhin ang hindi tumpak na termino ng AI; magkakabisa agad sa susunod na pagsasalin.
 - **Tanggalin**: nangangailangan ng kumpirmasyon.
 
 Pinapanatili ang napiling hilera sa iba't ibang pahina. Para lang sa pahinang ito ang checkbox sa header; saklaw ng «Piliin lahat ng na-filter» ang lahat ng pahina.
 
-- **I-clear ang mga napiling salin**　Kiniki-clear lamang ang salin ng mga napiling termino habang pinapanatili ang orihinal, uri, at pinagmulan.
-- **Tanggalin ang mga napiling termino**　Permanenteng binubura ang mga napiling termino at salin nito; hindi na ito mababawi.
+- **Burahin ang mga napiling salin**　Mga napiling salin lang ang buburahin. Mananatili ang orihinal, pinagmulan ng teksto at paraan ng pagdagdag.
+- **Tanggalin ang mga napiling entry**　Permanenteng binubura ang mga napiling entry at salin nito; hindi na ito mababawi.
 
 ## 8. Pag-export / Pag-import
 

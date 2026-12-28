@@ -107,7 +107,7 @@ Además del flujo principal de traducción y exportación, incluye dos vistas au
   - Editor multilínea para pulir traducciones, vista previa del alcance filtrado y reemplazos en lote. Puedes vaciar traducciones de varias filas o de una sola con un clic para devolverlas al estado sin traducir.
   - Traduce una entrada, las marcadas, la página actual, todas las pendientes, el filtro actual o los personajes elegidos, entre otros alcances. Confirma el alcance antes de empezar y detén la traducción cuando quieras.
   - Cambia en un clic entre tres modos de traducción (profundo con todas las funciones, ligero con términos, nombres y sugerencias y exclusivamente por lotes) y ajusta cinco opciones de contexto.
-  - Escribe una guía de estilo a mano o deja que la IA la genere a partir de una muestra de diálogos. Puedes añadir, editar y eliminar términos del glosario en la interfaz y filtrarlos por origen.
+  - Escribe una guía de estilo a mano o deja que la IA la genere a partir de una muestra de diálogos. Puedes añadir, editar y eliminar términos del glosario en la interfaz, ver el origen del texto y filtrarlos por método de alta.
   - Al extraer texto incrustado puedes consultar el código fuente, reevaluar una frase o reevaluarlas todas. Tras marcar los textos en su ubicación original, el SDK regenera las plantillas para incorporarlas a la base de datos.
 - **Exportación del juego**
   - Rellena en un clic las traducciones de diálogos y cadenas, escribe bloques de sobrescritura de nombres `translate python` e incorpora fuentes para la traducción, incluido `font_replacement_map`, y un acceso al selector de idioma.

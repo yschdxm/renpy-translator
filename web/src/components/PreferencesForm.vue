@@ -174,9 +174,10 @@ async function save(move = false) {
           <strong v-if="!wizard">{{ tr('新项目默认值') }}</strong>
           <n-text depth="3">{{ tr('仅用于新建项目，现有项目保留各自的翻译设置。') }}</n-text>
           <label>{{ tr('翻译模式') }}<n-select v-model:value="values.preset" :options="modes" /></label>
-          <n-text depth="3">{{ ({deep:tr('质量优先，启用全部辅助功能。'),light:tr('注入人名表、术语表和角色翻译建议。'),bulk:tr('只处理当前批次，不注入额外参考。'),custom:tr('按需组合翻译辅助功能。')})[values.preset] }}</n-text>
+          <n-text depth="3">{{ ({deep:tr('质量优先，启用全部辅助功能。'),light:tr('人名表 + 术语表 + 内置 UI 字符串参考 + 翻译建议'),bulk:tr('只处理当前批次，不注入额外参考。'),custom:tr('按需组合翻译辅助功能。')})[values.preset] }}</n-text>
           <template v-if="custom">
-            <label v-for="[key, title] in switches" :key="key">{{ tr(title) }}<n-switch v-model:value="values.flags[key]" /></label>
+            <label v-for="[key, title] in switches" :key="key"
+                   :title="key === 'glossary' ? tr('术语表') + ' + ' + tr('内置 UI 字符串参考') : undefined">{{ tr(title) }}<n-switch v-model:value="values.flags[key]" /></label>
             <label>{{ tr('人物特征') }}<n-select v-model:value="values.flags.character_profile" :options="[{label:tr('全量'),value:'full'},{label:tr('仅翻译建议'),value:'advice_only'},{label:tr('关闭'),value:'off'}]" /></label>
           </template>
           <label>{{ tr('人名处理') }}<n-select :value="Number(values.keep_names)" @update:value="v => values.keep_names = !!v" :options="[{label:tr('翻译人名'),value:0},{label:tr('保留原名'),value:1}]" /></label>

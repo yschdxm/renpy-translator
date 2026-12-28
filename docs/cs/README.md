@@ -107,7 +107,7 @@ Kromě hlavního procesu překladu a exportu jsou pro rozsáhlé vizuální rom�
   - Víceřádkový editor, náhled filtrovaného rozsahu před hromadným nahrazením a vymazání překladů vybraných položek nebo jedné položky přímo v řádku. Položky se vrátí do stavu „Nepřeloženo“
   - Překlad jedné položky, zaškrtnutých položek, aktuální stránky, všech nepřeložených, aktuálního filtru nebo vybrané postavy. Rozsah se před spuštěním potvrzuje a úlohu lze kdykoli zastavit
   - Přepínání jedním kliknutím mezi třemi režimy (plný podrobný / odlehčený s termíny, jmény a doporučeními / čistě dávkový) a pět samostatných nastavení kontextu
-  - Stylistickou příručku lze napsat ručně nebo ji vygenerovat pomocí AI ze vzorku dialogů. Glosář nabízí vizuální přidávání, mazání a úpravy položek i filtrování podle zdroje
+  - Stylistickou příručku lze napsat ručně nebo ji vygenerovat pomocí AI ze vzorku dialogů. Glosář nabízí vizuální přidávání, mazání a úpravy položek i zobrazení zdroje textu a filtrování podle způsobu přidání
   - Extrakce vloženého textu s náhledem zdrojového kódu, podrobným posouzením jedné věty i opětovným posouzením všech položek. Po označení na místě SDK znovu vygeneruje šablony, které se uloží do databáze
 - **Export hry**
   - Vyplnění překladů dialogů a textů jedním kliknutím, zápis bloků `translate python` pro přepsání jmen postav, přidání překladových písem včetně `font_replacement_map` a ovládání pro výběr jazyka

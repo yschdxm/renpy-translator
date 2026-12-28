@@ -115,6 +115,8 @@ describe('ExportTextsDialog', () => {
       await w.setData({ show: true })
       await flushPromises()
       expect(document.body.textContent).toContain('导出翻译文本')
+      const typeLabels = Array.from(document.querySelectorAll('.n-checkbox'), el => el.textContent?.trim())
+      expect(typeLabels).toEqual(expect.arrayContaining(['术语表', 'UI 字符串']))
       expect(document.body.textContent).toContain('对话翻译 · 导出列')
 
       try {
@@ -126,6 +128,12 @@ describe('ExportTextsDialog', () => {
         await applyPreferences({ ui_locale: 'zh-Hans' })
         await flushPromises()
       }
+      clickCheckbox('术语表')
+      await flushPromises()
+      expect(document.body.textContent).toContain('提取来源')
+      expect(document.body.textContent).toContain('录入方式')
+      clickCheckbox('术语表')
+      await flushPromises()
       // 选择仅当前筛选结果，校验筛选摘要
       clickRadio('仅当前筛选结果')
       await flushPromises()

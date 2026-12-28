@@ -118,7 +118,7 @@ async function saveInjected(r: Row) {
       await api.patch(`/api/current/glossary/${encodeURIComponent(r.original)}`,
         { cn_term: value, term_type: r.term_type || 'other' })
     }
-    toastOk(message, `${r.label}${tr('译名已保存')}`)
+    toastOk(message, `${tr(r.label || '')}${tr('译名已保存')}`)
     await load(true)
     emit('changed')
   } catch (e) {
@@ -137,7 +137,7 @@ async function saveInjected(r: Row) {
   >
     <n-space vertical size="medium">
       <n-text depth="3" style="font-size: 12px">
-        {{ tr('以下术语表或人名表条目与已译条目同名且译名不同，导出以条目译文为准。 行内改条目译文后点「保存」或让 AI 重译，也可改术语、人名译名——两侧一致即从清单移除。') }}
+        {{ tr('以下参考译文与同原文的条目译文不同，导出以条目译文为准。可以编辑任一侧并保存，也可让 AI 重译条目。两侧一致后，该行会从清单移除。') }}
       </n-text>
 
       <n-spin :show="loading">
@@ -153,7 +153,7 @@ async function saveInjected(r: Row) {
           >
             <n-space align="center" size="small" style="margin-bottom: 6px">
               <n-tag size="small" :type="r.kind === 'name' ? 'info' : 'default'">
-                {{ r.label }}
+                {{ tr(r.label || '') }}
               </n-tag>
               <n-text depth="3" style="font-size: 12px">{{ r.original }}</n-text>
             </n-space>
@@ -174,7 +174,7 @@ async function saveInjected(r: Row) {
               >{{ tr('AI 重译') }}</n-button>
             </n-space>
             <n-space align="center" size="small">
-              <n-text depth="3" style="font-size: 12px">{{ r.label }}{{ tr('译名') }}</n-text>
+              <n-text depth="3" style="font-size: 12px">{{ tr(r.label || '') }}{{ tr('译名') }}</n-text>
               <n-input
                 v-model:value="r.draftInjected" size="small" style="min-width: 480px"
                 :disabled="r.busy"

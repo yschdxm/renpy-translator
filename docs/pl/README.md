@@ -107,7 +107,7 @@ Oprócz tłumaczenia i eksportu dostępne są dwa widoki pomocnicze dla dużych 
   - Wielowierszowy edytor, podgląd zakresu filtra przed zbiorczą zamianą oraz czyszczenie tłumaczenia jednym kliknięciem w wybranych pozycjach lub pojedynczym wierszu
   - Tłumaczenie pojedynczej pozycji, zaznaczonych pozycji, bieżącej strony, wszystkich braków, bieżącego filtra lub wybranej postaci, z potwierdzeniem przed startem i możliwością zatrzymania w każdej chwili
   - Przełączanie między trzema trybami jednym kliknięciem (pełny szczegółowy / uproszczony z terminami, imionami i sugestiami / wyłącznie wsadowy) i pięć szczegółowych przełączników kontekstu
-  - Przewodnik stylistyczny można napisać ręcznie lub wygenerować przez AI z próbki dialogów. Glosariusz pozwala dodawać, usuwać i edytować pozycje w interfejsie oraz filtrować według źródła
+  - Przewodnik stylistyczny można napisać ręcznie lub wygenerować przez AI z próbki dialogów. Glosariusz pozwala dodawać, usuwać i edytować pozycje w interfejsie, sprawdzać źródło tekstu i filtrować według sposobu dodania
   - Ekstrakcja tekstu osadzonego z podglądem kodu źródłowego, szczegółową oceną pojedynczego zdania i ponowną oceną wszystkiego. Po oznaczeniu tekstu w kodzie SDK generuje szablony na nowo i trafiają one do bazy
 - **Eksport gry**
   - Wypełnianie tłumaczeń dialogów i tekstów interfejsu, zapisywanie bloków nadpisujących imiona `translate python`, dołączanie czcionek tłumaczenia wraz z `font_replacement_map` i dodawanie wyboru języka jednym kliknięciem

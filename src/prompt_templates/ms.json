@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Panduan gaya karya (tajuk disuntik bersama kandungan; seluruh bahagian hilang jika kosong)",
       "characters_text": "Jadual nama watak (disuntik mengikut padanan kelompok; tidak dipaparkan jika kosong)",
-      "glossary_text": "Glosari (disuntik mengikut padanan kelompok; tidak dipaparkan jika kosong)",
+      "glossary_text": "Rujukan rentetan UI terbina dalam + Glosari",
       "character_profile": "Ciri watak (ditambah secara automatik; tidak dipaparkan jika kosong)",
       "target_language": "Bahasa sasaran projek",
       "target_language_rules": "Peraturan bagi bahasa sasaran yang dipilih"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Panduan gaya karya (tajuk disuntik bersama kandungan; seluruh bahagian hilang jika kosong)",
       "characters_text": "Jadual nama watak (disuntik mengikut padanan kelompok; tidak dipaparkan jika kosong)",
-      "glossary_text": "Glosari (disuntik mengikut padanan kelompok; tidak dipaparkan jika kosong)",
+      "glossary_text": "Rujukan rentetan UI terbina dalam + Glosari",
       "target_language": "Bahasa sasaran projek",
       "target_language_rules": "Peraturan bagi bahasa sasaran yang dipilih"
     },
@@ -220,7 +220,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "[Analysis / reason: Bahasa Melayu]\nBahasa sasaran terjemahan: [[target_language]]\n[[target_language_rules]]\n\n【Matlamat tugas】\nLakukan analisis teks sahaja dan jangan terjemah. Analisis dialog watak permainan berikut dan ringkaskan ciri watak. Tulis penerangan analisis dalam Bahasa Melayu.\n\n【Peraturan teras】\n- Kandungan dalam kurungan persegi, seperti [cleo_name] dan [mc_name], ialah pemegang tempat pemboleh ubah Ren'Py. Jangan terjemah dan kekalkan seperti asal.\n- Kandungan dalam kurungan kurawal, seperti {i}, {/i} dan {size=-5}, ialah tag penanda Ren'Py dan bukan teks kandungan. Abaikan tag tersebut.\n- Kandungan yang bermula dengan $ ialah pemboleh ubah kod dan jangan diterjemahkan.\n- Cadangan terjemahan hanya untuk dialog watak ini. Jangan berikan cadangan terjemahan untuk watak lain.\n\n【Format output】\nOutput dengan medan berikut secara ketat:\n\nPersonality:\nSpeech: <nada, panjang ayat, tahap formaliti dan cara meluahkan emosi>\nVerbal tics: <ungkapan berulang, partikel pertuturan dan tabiat akhir ayat; tulis \"Tiada\" jika tiada>\nForms of address: <cara menyapa orang lain menggunakan nama/nama panggilan/kata hormat/kata hina, dengan contoh>\nAppearance:\nHabits:\nRelationships:\nBackstory:\nRole:\nSample lines: <petikan 1–2 baris teks asal yang paling menunjukkan cara watak ini bercakap>\nTone advice: <ungkapan nada yang disyorkan dan perlu dielakkan semasa menterjemah dialog watak ini; tulis \"Tiada\" jika tiada>\nTranslation advice: <cadangan untuk menterjemah dialog watak ini sahaja, termasuk nada, gaya perkataan dan cara mengendalikan ungkapan khas>\n\n【Semakan sendiri】\nInsufficient evidence: <dimensi yang belum mempunyai bukti dialog mencukupi untuk menyokong kesimpulan; tulis \"Tiada\" jika tiada>\n\n# 【Petunjuk gaya dikesan】 (dikira secara automatik untuk semakan utama; tajuk disuntik bersama kandungan dan seluruh bahagian hilang jika kosong):\n[[?style_signals]]\n\n【Data input】\nNama watak: \"[[en_name]]\"\nKelompok: [[batch_idx1]] daripada [[total_batches]]\nDialog:\n[[lines_text]]",
+    "default_text": "[Analysis / reason: Bahasa Melayu]\nBahasa sasaran terjemahan: [[target_language]]\n[[target_language_rules]]\n\n【Matlamat tugas】\nLakukan analisis teks sahaja dan jangan terjemah. Analisis dialog watak permainan berikut dan ringkaskan ciri watak. Tulis penerangan analisis dalam Bahasa Melayu.\n\n【Peraturan teras】\n- Kandungan dalam kurungan persegi, seperti [cleo_name] dan [mc_name], ialah pemegang tempat pemboleh ubah Ren'Py. Jangan terjemah dan kekalkan seperti asal.\n- Kandungan dalam kurungan kurawal, seperti {i}, {/i} dan {size=-5}, ialah tag penanda Ren'Py dan bukan teks kandungan. Abaikan tag tersebut.\n- Kandungan yang bermula dengan $ ialah pemboleh ubah kod dan jangan diterjemahkan.\n- Cadangan terjemahan hanya untuk dialog watak ini. Jangan berikan cadangan terjemahan untuk watak lain.\n\n【Format output】\nOutput dengan medan berikut secara ketat:\n\nPersonality:\nSpeech: <nada, panjang ayat, tahap formaliti dan cara meluahkan emosi>\nVerbal tics: <ungkapan berulang, partikel pertuturan dan tabiat akhir ayat; tulis \"Tiada\" jika tiada>\nForms of address: <cara menyapa orang lain menggunakan nama/nama panggilan/kata hormat/kata hina, dengan contoh>\nAppearance:\nHabits:\nRelationships:\nBackstory:\nRole:\nSample lines: <petikan 1–2 baris teks asal yang paling menunjukkan cara watak ini bercakap>\nTone advice: <ungkapan nada yang disyorkan dan perlu dielakkan semasa menterjemah dialog watak ini; tulis \"Tiada\" jika tiada>\nTranslation advice: <cadangan untuk menterjemah dialog watak ini sahaja, termasuk nada, gaya perkataan dan cara mengendalikan ungkapan khas>\n\n【Semakan sendiri】\nInsufficient evidence: <dimensi yang belum mempunyai bukti dialog mencukupi untuk menyokong kesimpulan; tulis \"Tiada\" jika tiada>\n\n[[?dict_block]]\n\n# 【Petunjuk gaya dikesan】 (dikira secara automatik untuk semakan utama; tajuk disuntik bersama kandungan dan seluruh bahagian hilang jika kosong):\n[[?style_signals]]\n\n【Data input】\nNama watak: \"[[en_name]]\"\nKelompok: [[batch_idx1]] daripada [[total_batches]]\nDialog:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "【Petunjuk gaya dikesan】 (dikira secara automatik untuk semakan utama):"
     },
@@ -233,7 +233,8 @@
       "total_batches": "Jumlah kelompok",
       "style_signals": "Petunjuk gaya (dikira secara automatik; tajuk disuntik bersama kandungan dan seluruh bahagian hilang jika kosong)",
       "target_language": "Bahasa sasaran projek",
-      "target_language_rules": "Peraturan bagi bahasa sasaran yang dipilih"
+      "target_language_rules": "Peraturan bagi bahasa sasaran yang dipilih",
+      "dict_block": "Glosari"
     },
     "contract_anchors": [
       "Personality:",
@@ -245,7 +246,7 @@
   "name.translate_analyze": {
     "default_text": "[Analysis / reason: Bahasa Melayu]\nBahasa sasaran terjemahan: [[target_language]]\n[[target_language_rules]]\n\nAnda ialah pakar penyetempatan permainan yang berpengalaman. Lengkapkan kedua-dua tugas berikut.\n\n【Matlamat tugas】\n1. Terjemahkan nama watak ke dalam bahasa sasaran. Simpulkan personaliti, latar belakang dan ciri budaya daripada dialog. Pilih transliterasi, terjemahan makna atau gabungan yang paling sesuai dengan watak. Kekalkan permainan kata, bunyi serupa dan rujukan budaya, serta selaraskan gaya dengan terjemahan nama sedia ada.\n2. Analisis ciri watak berdasarkan dialog.\n\n【Peraturan teras】\n- Kandungan dalam kurungan persegi, seperti [cleo_name] dan [mc_name], ialah pemegang tempat pemboleh ubah Ren'Py. Jangan terjemah dan kekalkan seperti asal.\n- Kandungan dalam kurungan kurawal, seperti {i}, {/i} dan {size=-5}, ialah tag penanda Ren'Py dan bukan teks kandungan. Abaikan tag tersebut.\n- Kandungan yang bermula dengan $ ialah pemboleh ubah kod dan jangan diterjemahkan.\n- Cadangan terjemahan hanya untuk dialog watak ini. Jangan berikan cadangan terjemahan untuk watak lain.\n\n【Format output】\nOutput mengikut format berikut secara ketat dan jangan tambah kandungan lain. Tulis penerangan analisis dalam Bahasa Melayu.\n\n[NAME]\nTranslation: <hasil terjemahan>\n\n[PROFILE]\nPersonality: <analisis>\nSpeech: <nada, panjang ayat, tahap formaliti dan cara meluahkan emosi>\nVerbal tics: <ungkapan berulang, partikel pertuturan dan tabiat akhir ayat; tulis \"Tiada\" jika tiada>\nForms of address: <cara menyapa orang lain menggunakan nama/nama panggilan/kata hormat/kata hina, dengan contoh>\nAppearance: <analisis>\nHabits: <analisis>\nRelationships: <analisis>\nBackstory: <analisis>\nRole: <analisis>\nSample lines: <petikan 1–2 baris teks asal yang paling menunjukkan cara watak ini bercakap>\nTone advice: <ungkapan nada yang disyorkan dan perlu dielakkan semasa menterjemah dialog watak ini; tulis \"Tiada\" jika tiada>\nTranslation advice: <cadangan untuk menterjemah dialog watak ini sahaja, termasuk nada, gaya perkataan dan cara mengendalikan ungkapan khas>\n\n【Semakan sendiri】\nInsufficient evidence: <dimensi yang belum mempunyai bukti dialog mencukupi untuk menyokong kesimpulan; tulis \"Tiada\" jika tiada>\n\n# Terjemahan nama sedia ada untuk rujukan (tajuk disuntik bersama kandungan; seluruh bahagian hilang jika kosong):\n[[?dict_block]]\n\n# 【Petunjuk gaya dikesan】 (dikira secara automatik untuk semakan utama; tajuk disuntik bersama kandungan dan seluruh bahagian hilang jika kosong):\n[[?style_signals]]\n\n【Data input】\nNama watak: \"[[en_name]]\"\nKelompok: [[batch_idx1]] daripada [[total_batches]]\nDialog:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "Terjemahan nama sedia ada untuk rujukan:",
+      "dict_block": "[Jadual nama watak + Glosari]",
       "style_signals": "【Petunjuk gaya dikesan】 (dikira secara automatik untuk semakan utama):"
     },
     "name": "Analisis watak · Terjemahan dan analisis",
@@ -255,7 +256,7 @@
       "lines_text": "Kandungan dialog",
       "batch_idx1": "Nombor kelompok semasa bermula dari 1",
       "total_batches": "Jumlah kelompok",
-      "dict_block": "Padanan nama sedia ada (tajuk disuntik bersama kandungan dan seluruh bahagian hilang jika kosong)",
+      "dict_block": "Jadual nama watak + Glosari",
       "style_signals": "Petunjuk gaya (dikira secara automatik; tajuk disuntik bersama kandungan dan seluruh bahagian hilang jika kosong)",
       "target_language": "Bahasa sasaran projek",
       "target_language_rules": "Peraturan bagi bahasa sasaran yang dipilih"

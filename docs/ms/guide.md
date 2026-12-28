@@ -111,6 +111,8 @@ Arkib yang sama hanya disimpan sekali. Jika penciptaan atau kemas kini projek ti
 
 ![Nama dan watak](../screenshots/02-names.png)
 
+Terjemahan nama dan analisis watak menggunakan istilah projek daripada dialog dan rentetan UI. Hanya rujukan rentetan UI terbina dalam dilangkau.
+
 Nama dan analisis watak boleh dilengkapi secara berperingkat. Anda boleh menterjemah tanpa menyiapkan semua watak. Tetapkan nama terjemahan watak utama dahulu untuk mengurangkan ketidakkonsistenan.
 
 - **Proses watak secara berkelompok**. Tandakan watak yang hendak diproses, klik «Terjemahkan yang dipilih (bilangan watak)» di atas dan pilih terjemah serta analisis, terjemahkan nama watak sahaja atau analisis sahaja. Kotak semak pengepala hanya menukar pilihan halaman ini dan menu di sebelahnya boleh «Pilih semua hasil penapisan». Watak tanpa nama paparan tidak boleh ditanda. Penomboran halaman mengekalkan pilihan, tetapi menukar carian atau penapis mengosongkannya. Klik «Batalkan pilihan» atau tekan Esc untuk kembali kepada menu penuh. Operasi pukal hanya melengkapkan bahagian yang kosong. Nama terjemahan yang telah diisi, tetapan kekalkan nama asal dan profil sedia ada dikekalkan.
@@ -208,15 +210,16 @@ Selepas kegagalan atau gangguan, semak tugas asal dalam Pusat Tugas terlebih dah
 
 Selepas glosari diaktifkan, istilah berkaitan boleh dirujuk oleh terjemahan seterusnya. Mengubah istilah tidak akan menulis semula terjemahan sedia ada.
 
-- **Tambah istilah** menerima teks asal wajib, terjemahan dan jenis (istilah permainan / istilah UI)
-- **Carian** menggunakan carian kabur mengikut teks asal/terjemahan. Pengepala «Teks asal», «Terjemahan», «Sumber» dan «Masa penciptaan» boleh diklik untuk mengisih.
+- **Tambah**　Teks asal (wajib) · Terjemahan · Sumber teks (Dialog / Rentetan UI / Tidak dinyatakan)
+- **Cara ditambah**　AI / Manual / Import / Semakan nama watak
+- **Carian** menggunakan carian kabur mengikut teks asal/terjemahan. Pengepala «Teks asal», «Terjemahan», «Cara ditambah» dan «Masa penciptaan» boleh diklik untuk mengisih.
 - **Klik terjemahan untuk menyunting** membetulkan istilah yang diterjemahkan dengan tidak tepat oleh AI. Perubahan digunakan serta-merta dalam terjemahan berikutnya.
 - **Padam** memerlukan pengesahan kedua.
 
 Penandaan pada baris dikekalkan merentas halaman. Kotak semak pengepala hanya menukar pilihan halaman ini. «Pilih semua hasil penapisan» di sebelahnya merangkumi semua halaman.
 
-- **Kosongkan terjemahan pilihan**: hanya mengosongkan terjemahan bagi istilah yang dipilih sambil mengekalkan teks asal, jenis dan sumber.
-- **Padam istilah pilihan**: akan memadam istilah yang dipilih beserta terjemahannya secara kekal dan tidak boleh dibuat asal.
+- **Kosongkan terjemahan yang dipilih**　Hanya terjemahan yang dipilih dikosongkan. Teks asal, sumber teks dan cara ditambah dikekalkan.
+- **Padam entri yang dipilih**: akan memadam entri yang dipilih beserta terjemahannya secara kekal dan tidak boleh dibuat asal.
 
 ## 8. Eksport / Import
 

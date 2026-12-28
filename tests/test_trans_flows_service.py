@@ -297,8 +297,13 @@ async def test_service_translate_batch_cancel_fatal_stream_retry_and_split(svc_b
 async def test_service_translate_single_all_types_and_errors(svc_bundle):
     svc, tr, db, _ = svc_bundle
     # name
-    tr.translate_name = lambda text, **kw: '鲍勃'
+    db.add_glossary_term('Quick Slot', '快捷栏', term_type='ui')
+    db.add_glossary_term('Avalon', '阿瓦隆')
+    sent = []
+    tr.translate_name = lambda text, **kw: sent.append(kw['glossary_text']) or '鲍勃'
     assert await svc.translate_single(1, 'name', 'Bob') is True
+    assert 'Avalon → 阿瓦隆' in sent[0] and 'Quick Slot → 快捷栏' in sent[0]
+    assert 'Save Slot → 存档位' not in sent[0]
     chars = {c['display_name']: c['cn_name'] for c in db.get_characters()}
     assert chars['Bob'] == '鲍勃'
 

@@ -111,6 +111,8 @@ Archivi identici vengono conservati una sola volta; se una creazione o un aggior
 
 ![Nomi e personaggi](../screenshots/02-names.png)
 
+La traduzione dei nomi e l’analisi dei personaggi usano i termini del progetto estratti da dialoghi e stringhe UI. Escludono solo il riferimento integrato per le stringhe UI.
+
 Puoi completare nomi e profili gradualmente senza dover finire tutti i personaggi prima di tradurre; conviene comunque definire subito i nomi dei personaggi principali per ridurre le incoerenze.
 
 - **Elaborazione a lotti dei personaggi**: seleziona i personaggi desiderati e fai clic in alto su «Traduci selezionati (N)» per scegliere tra traduzione e analisi, sola traduzione dei nomi o sola analisi. La casella nell’intestazione seleziona solo la pagina corrente; il menu accanto offre «Seleziona tutti i risultati filtrati». I personaggi privi di nome visualizzato non sono selezionabili. Cambiando pagina la selezione resta attiva, mentre cambiando ricerca o filtro viene azzerata. Fai clic su «Deseleziona» o premi `Esc` per tornare al menu completo. Le operazioni in blocco compilano solo i campi mancanti, preservando i nomi già tradotti, l’impostazione «Mantieni nome originale» e i profili esistenti.
@@ -206,15 +208,16 @@ In caso di errore o interruzione, controlla prima l’attività originale nel Ce
 
 Quando il glossario è attivo, i termini pertinenti vengono forniti come riferimento alle traduzioni successive. Modificare un termine non riscrive le traduzioni già esistenti.
 
-- **Aggiungi termine**: inserisci originale (obbligatorio), traduzione e tipo (Termine di gioco / Termine UI).
-- **Ricerca**: ricerca approssimativa per originale o traduzione; le intestazioni «Originale», «Traduzione», «Origine» e «Data di creazione» sono ordinabili con un clic.
+- **Aggiungi**　Originale (obbligatorio) · Traduzione · Origine del testo (Dialoghi / Stringhe UI / Non specificato)
+- **Inserimento**　AI / Manuale / Importa / Revisione nomi
+- **Ricerca**: ricerca approssimativa per originale o traduzione; le intestazioni «Originale», «Traduzione», «Inserimento» e «Data di creazione» sono ordinabili con un clic.
 - **Modifica rapida della traduzione**: se l’IA ha tradotto male un termine, fai clic sulla traduzione per correggerla subito; la modifica ha effetto sulle traduzioni successive.
 - **Elimina**: richiede una seconda conferma.
 
 Le selezioni per riga si mantengono tra le pagine. La casella nell’intestazione seleziona solo la pagina corrente, mentre il menu accanto offre «Seleziona tutti i risultati filtrati» su tutte le pagine.
 
-- **Svuota traduzioni selezionate**: svuota solo le traduzioni dei termini selezionati, conservando originale, tipo e origine.
-- **Elimina termini selezionati**: elimina definitivamente i termini selezionati e le relative traduzioni; l’operazione è irreversibile.
+- **Svuota traduzioni selezionate**　Cancella solo le traduzioni selezionate mantenendo il testo originale, la provenienza e il metodo di inserimento.
+- **Elimina voci selezionate**: elimina definitivamente i voci selezionate e le relative traduzioni; l’operazione è irreversibile.
 
 ## 8. Esportazione / Importazione
 

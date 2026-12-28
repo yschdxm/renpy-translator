@@ -308,6 +308,11 @@ describe('AppInner 启动、导航与菜单', () => {
     const flowKeys = (flowGroup?.children ?? []).map((c) => c.key)
     expect(flowKeys.indexOf('/project-language')).toBe(flowKeys.indexOf('/overview') + 1)
 
+    expect(flowGroup?.children).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: '/strings', label: 'UI 字符串' }),
+      expect.objectContaining({ key: '/glossary', label: '术语表' }),
+    ]))
+
     // 通过左侧菜单跳转 /glossary
     wrapper.getComponent(NMenu).vm.$emit('update:value', '/glossary')
     await flushPromises()

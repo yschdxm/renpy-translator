@@ -107,7 +107,7 @@ A fő fordítási és exportálási folyamat mellett két kiegészítő vizualiz
   - Finomítás többsoros szerkesztőben, a szűrt tartomány előnézete és tömeges csere, valamint a kijelölt vagy az adott sorban lévő fordítás egykattintásos ürítése a fordítatlan állapot visszaállításához.
   - Fordítási hatókör: egy tétel, bejelölt tételek, aktuális oldal, minden fordítatlan tétel, aktuális szűrés vagy megadott szereplő. Indítás előtt megerősíthető, közben bármikor leállítható.
   - Egy kattintással válthat a három mód (részletes, teljes kontextus / könnyített, kifejezésekkel, nevekkel és javaslatokkal / tisztán kötegelt) között, és 5 külön kontextuskapcsolót állíthat be.
-  - A stílusútmutatót kézzel írhatja vagy az AI generálhatja párbeszédmintákból. A szójegyzékben vizuálisan adhat hozzá, törölhet és szerkeszthet bejegyzéseket, valamint forrás szerint szűrhet.
+  - A stílusútmutatót kézzel írhatja vagy az AI generálhatja párbeszédmintákból. A szójegyzékben vizuálisan adhat hozzá, törölhet és szerkeszthet bejegyzéseket, megtekintheti a szövegforrást és a bevitel módja szerint szűrhet.
   - A beágyazott szöveg kinyerésekor megtekinthető a forráskód környezete, részletesen megítélhető egy mondat, és újraértékelhető az összes jelölt. A helyben megjelölt szövegből az SDK új sablont generál és az adatbázisba importálja.
 - **Játék exportálása**
   - A párbeszédek és felületi szövegek fordításának egykattintásos kitöltése, a neveket felülíró `translate python` blokk kiírása, fordítási betűtípusok beillesztése (a `font_replacement_map` beállítással együtt) és hozzáférés biztosítása a nyelvválasztóhoz.

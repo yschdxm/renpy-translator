@@ -111,6 +111,8 @@ Bare én kopi av et identisk arkiv beholdes. Hvis opprettelse eller oppdatering 
 
 ![Navn og figurer](../screenshots/02-names.png)
 
+Navneoversettelse og karakteranalyse bruker prosjekttermer fra dialog og UI-strenger. Bare den innebygde referansen for UI-strenger utelates.
+
 Navne- og figuranalyse kan suppleres etter hvert, og du kan oversette før alle figurer er behandlet. Fastsett oversatte navn for hovedfigurene først for å redusere uoverensstemmelser i navn.
 
 - **Behandle figurer samlet**　Merk figurene som skal behandles, klikk «Oversett valgte (antall)» øverst, og velg å oversette og analysere, bare oversette navn eller bare analysere. Avkrysningsboksen i tabellhodet endrer bare denne siden. Nedtrekksmenyen ved siden av tilbyr «Velg alle filterresultater». Figurer uten visningsnavn kan ikke velges. Utvalget beholdes når du blar mellom sider, men endring av søk eller filter tømmer det. Klikk «Opphev valg» eller trykk Esc for å gå tilbake til hele menyen. Batchhandlinger fyller bare ut det som mangler. Utfylte oversatte navn, innstillingen «Behold originalnavn» og eksisterende profiler beholdes.
@@ -208,15 +210,16 @@ Etter en feil eller et avbrudd kontrollerer du først den opprinnelige oppgaven 
 
 Når ordlisten er slått på, kan relevante termer brukes som referanse i senere oversettelser. Endring av termer skriver ikke om eksisterende oversettelser.
 
-- **Legg til term**: angi originaltekst (påkrevd), oversettelse og type (spillterm / UI-term).
-- **Søk**: søk med omtrentlig samsvar i originaltekst eller oversettelse. Kolonneoverskriftene «Originaltekst», «Oversettelse», «Kilde» og «Opprettet» kan klikkes for å sortere.
+- **Legg til**　Originaltekst (påkrevd) · Oversettelse · Tekstkilde (Dialog / UI-strenger / Ikke angitt)
+- **Registreringsmåte**　AI / Manuell / Importer / Navnegjennomgang
+- **Søk**: søk med omtrentlig samsvar i originaltekst eller oversettelse. Kolonneoverskriftene «Originaltekst», «Oversettelse», «Registreringsmåte» og «Opprettet» kan klikkes for å sortere.
 - **Rediger oversettelsen ved å klikke**: rett termer som AI har oversatt unøyaktig. Endringene gjelder umiddelbart i senere oversettelser.
 - **Slett**: krever en ny bekreftelse.
 
 Avmerking ved linjens begynnelse beholdes på tvers av sider. Avkrysningsboksen i tabellhodet endrer bare denne siden, og «Velg alle filterresultater» ved siden av dekker alle sider.
 
-- **Tøm valgte oversettelser**　Tømmer bare oversettelsene til de valgte termene og beholder originaltekst, type og kilde.
-- **Slett valgte termer**　Sletter de valgte termene og oversettelsene deres permanent. Handlingen kan ikke angres.
+- **Tøm valgte oversettelser**　Bare de valgte oversettelsene tømmes. Originalteksten, tekstkilden og registreringsmåten beholdes.
+- **Slett valgte oppføringer**　Sletter de valgte oppføringene og oversettelsene deres permanent. Handlingen kan ikke angres.
 
 ## 8. Eksport og import
 

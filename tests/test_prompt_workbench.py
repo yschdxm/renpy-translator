@@ -285,7 +285,9 @@ def test_preview_matches_real_builder_and_stops_at_first_difference():
     from translator import _submit_translations_tools
     pid = 'dialogue.batch_user'
     with bind_request_context(stage='dialogue'):
-        system = prompts.build_system_prompt('Ada → 小安', style_guide='现代口语')
+        from services.translation_terms import format_translation_references
+        references = format_translation_references([('Save', '保存')], [('Harbor', '港口')])
+        system = prompts.build_system_prompt(references, style_guide='现代口语')
         user = prompts.build_batch_user_prompt(
             [dict(original_text='Ada, wait for [player]!', character='Ada', label='start')],
             [dict(original_text='Hello.')])
@@ -297,7 +299,13 @@ def test_preview_matches_real_builder_and_stops_at_first_difference():
     custom = preview_request(pid, ps.effective(pid)[0])
     assert '"id": 1' in custom['messages'][-1]['content']
     assert 'submit_translations' in custom['messages'][-1]['content']
+    ui = preview_request('ui.system', '[[glossary_text]]')['messages'][0]['content']
+    assert '【内置 UI 字符串参考】' in ui and '【术语表】' in ui
+    for pid in ('name.analyze_only', 'name.translate_analyze'):
+        text = preview_request(pid, '[[dict_block]]')['messages'][1]['content']
+        assert '【术语表】' in text and '内置 UI 字符串参考' not in text
     short = preview_request('name.system', '[[glossary_text]]')
+    assert '【内置 UI 字符串参考】' not in short['messages'][0]['content']
     long = preview_request('name.system', '[[glossary_text]]' + '固定文本' * 50)
     assert long['input_tokens'] > short['input_tokens']
     assert long['prefix_tokens'] == short['prefix_tokens']

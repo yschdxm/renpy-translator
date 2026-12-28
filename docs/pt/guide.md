@@ -111,6 +111,8 @@ Arquivos idênticos são armazenados uma única vez; se a criação ou atualiza�
 
 ![Nomes e personagens](../screenshots/02-names.png)
 
+A tradução de nomes e a análise de personagens usam os termos do projeto extraídos de diálogos e da interface. Apenas a referência integrada de strings da interface é ignorada.
+
 Os nomes e as análises de personagens podem ser preenchidos aos poucos; não é necessário concluir todos antes de traduzir. Recomenda-se definir primeiro os nomes traduzidos dos personagens principais para reduzir inconsistências.
 
 - **Processar personagens em lote**: marque os personagens desejados, clique em «Traduzir selecionados (quantidade)» no topo e escolha traduzir e analisar, apenas traduzir nomes ou apenas analisar. A caixa no cabeçalho alterna apenas a página atual; o menu ao lado permite «Selecionar todos os resultados filtrados». Personagens sem nome de exibição não podem ser marcados. A seleção é mantida ao trocar de página, mas é limpa ao alterar a busca ou o filtro. Clique em «Cancelar seleção» ou pressione `Esc` para voltar ao menu completo. Operações em lote apenas preenchem lacunas e preservam nomes preenchidos, a opção de manter nome original e perfis existentes.
@@ -208,15 +210,16 @@ Após uma falha ou interrupção, confira primeiro a tarefa original na central 
 
 Com o glossário ativado, os termos relevantes ficam disponíveis como referência para traduções futuras. Alterar termos não reescreve traduções existentes.
 
-- **Adicionar termo**: informe o original (obrigatório), a tradução e o tipo (termo do jogo / termo da interface).
-- **Busca**: busca aproximada por original/tradução; os cabeçalhos «Original», «Tradução», «Origem» e «Criado em» podem ser clicados para ordenar.
+- **Adicionar**　Texto original (obrigatório) · Tradução · Origem do texto (Diálogo / Strings da interface / Não especificado)
+- **Forma de inclusão**　AI / Manual / Importar / Revisão de nomes
+- **Busca**: busca aproximada por original/tradução; os cabeçalhos «Original», «Tradução», «Forma de inclusão» e «Criado em» podem ser clicados para ordenar.
 - **Edição inline**: clique na tradução de um termo incorreto para editá-la diretamente; a mudança vale para as próximas traduções.
 - **Excluir**: exige confirmação dupla.
 
 As caixas de seleção são mantidas entre páginas. A caixa no cabeçalho alterna apenas a página atual; ao lado, «Selecionar todos os resultados filtrados» cobre todas as páginas.
 
-- **Limpar traduções selecionadas**: limpa apenas as traduções dos termos marcados, preservando original, tipo e origem.
-- **Excluir termos selecionados**: exclui permanentemente os termos marcados e suas traduções. Essa ação não pode ser desfeita.
+- **Limpar traduções selecionadas**　Limpa apenas as traduções selecionadas, preservando o texto original, a origem do texto e a forma de inclusão.
+- **Excluir itens selecionados**: exclui permanentemente os itens marcados e suas traduções. Essa ação não pode ser desfeita.
 
 ## 8. Exportar / Importar
 

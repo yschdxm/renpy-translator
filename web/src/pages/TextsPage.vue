@@ -275,7 +275,7 @@ const presetLabels: Record<string, string> = {
 }
 const presetHints: Record<string, string> = {
   deep: '全效果：人物特征 + 术语提取 + 风格指南 + 上下文（质量优先）',
-  light: '轻量：仅术语表与「翻译建议」注入（成本减半）',
+  light: '人名表 + 术语表 + 内置 UI 字符串参考 + 翻译建议',
   bulk: '纯批量：无任何附加效果（最快最省）',
   custom: '自定义：手动微调了开关',
 }
@@ -920,7 +920,7 @@ watch(() => [query.filter_mode, query.character], () => {
                       @update:value="(v: boolean) => setFlag('term_extract', v)" />
           </n-space>
         <n-space align="center">
-          <n-text class="rt-fs12">{{ tr('术语表注入') }}</n-text>
+          <n-text class="rt-fs12" :title="tr('术语表') + ' + ' + tr('内置 UI 字符串参考')">{{ tr('术语表注入') }}</n-text>
           <n-switch :value="translateFlags.glossary" size="small"
                     :disabled="savingOptions"
                     @update:value="(v: boolean) => setFlag('glossary', v)" />

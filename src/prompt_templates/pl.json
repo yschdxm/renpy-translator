@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Przewodnik stylu wraz z nagłówkiem, pomijany, gdy jest pusty",
       "characters_text": "Pasujące nazwy postaci dla tej partii, jeśli istnieją",
-      "glossary_text": "Pasujące wpisy słownika dla tej partii, jeśli istnieją",
+      "glossary_text": "Wbudowane wzorce tekstów UI + Słownik terminów",
       "character_profile": "Profil mówcy, dołączany, gdy jest dostępny",
       "target_language": "Język docelowy projektu",
       "target_language_rules": "Reguły językowe dla wybranego celu"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Przewodnik stylu wraz z nagłówkiem, pomijany, gdy jest pusty",
       "characters_text": "Pasujące nazwy postaci dla tej partii, jeśli istnieją",
-      "glossary_text": "Pasujące wpisy słownika dla tej partii, jeśli istnieją",
+      "glossary_text": "Wbudowane wzorce tekstów UI + Słownik terminów",
       "target_language": "Język docelowy projektu",
       "target_language_rules": "Reguły językowe dla wybranego celu"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "Język docelowy: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nPrzeanalizuj dialogi tej postaci i napisz profil w języku polskim. Nie tłumacz nazwy ani dialogów.\n\n[Core rules]\n- Zachowaj dokładnie zmienne Ren'Py, takie jak [cleo_name] i [mc_name].\n- Przy analizie wypowiedzi ignoruj znaczniki, takie jak {i}, {/i} i {size=-5}.\n- Nie tłumacz zmiennych kodu zaczynających się od $.\n- Ogranicz wszystkie wskazówki tłumaczenia do kwestii tej postaci.\n\n[Output format]\nUżyj dokładnie poniższych pól i dołącz samokontrolę:\n\nPersonality: <cechy definiujące postać>\nSpeech: <ton, długość zdań, rejestr i sposób, w jaki mówca wyraża emocje>\nVerbal tics: <powtarzające się powiedzonka, wypełniacze lub zakończenia zdań albo „Brak”>\nForms of address: <jak postać zwraca się do innych, z przykładami imion, pseudonimów, tytułów lub obelg>\nAppearance: <cechy wyglądu>\nHabits: <powtarzające się zachowania>\nRelationships: <powiązania z innymi postaciami>\nBackstory: <istotna przeszłość>\nRole: <funkcja w fabule>\nSample lines: <zacytuj jedną lub dwie oryginalne kwestie, które najlepiej oddają głos postaci>\nTone advice: <wykrzyknienia, partykuły lub inne wskazówki do użycia albo uniknięcia w języku docelowym albo „Brak”>\nTranslation advice: <jak oddać ton, słownictwo i charakterystyczne wyrażenia tego mówcy>\n\n[SELF-CHECK]\nInsufficient evidence: <wypisz cechy, których dialogi nie potwierdzają, albo napisz „Brak”>\n\n# Nagłówek dołącz tylko wtedy, gdy dostępne są sygnały stylu.\n[[?style_signals]]\n\n[Input]\nPostać: \"[[en_name]]\"\nPartia [[batch_idx1]] z [[total_batches]]\nDialogi:\n[[lines_text]]",
+    "default_text": "Język docelowy: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nPrzeanalizuj dialogi tej postaci i napisz profil w języku polskim. Nie tłumacz nazwy ani dialogów.\n\n[Core rules]\n- Zachowaj dokładnie zmienne Ren'Py, takie jak [cleo_name] i [mc_name].\n- Przy analizie wypowiedzi ignoruj znaczniki, takie jak {i}, {/i} i {size=-5}.\n- Nie tłumacz zmiennych kodu zaczynających się od $.\n- Ogranicz wszystkie wskazówki tłumaczenia do kwestii tej postaci.\n\n[Output format]\nUżyj dokładnie poniższych pól i dołącz samokontrolę:\n\nPersonality: <cechy definiujące postać>\nSpeech: <ton, długość zdań, rejestr i sposób, w jaki mówca wyraża emocje>\nVerbal tics: <powtarzające się powiedzonka, wypełniacze lub zakończenia zdań albo „Brak”>\nForms of address: <jak postać zwraca się do innych, z przykładami imion, pseudonimów, tytułów lub obelg>\nAppearance: <cechy wyglądu>\nHabits: <powtarzające się zachowania>\nRelationships: <powiązania z innymi postaciami>\nBackstory: <istotna przeszłość>\nRole: <funkcja w fabule>\nSample lines: <zacytuj jedną lub dwie oryginalne kwestie, które najlepiej oddają głos postaci>\nTone advice: <wykrzyknienia, partykuły lub inne wskazówki do użycia albo uniknięcia w języku docelowym albo „Brak”>\nTranslation advice: <jak oddać ton, słownictwo i charakterystyczne wyrażenia tego mówcy>\n\n[SELF-CHECK]\nInsufficient evidence: <wypisz cechy, których dialogi nie potwierdzają, albo napisz „Brak”>\n\n[[?dict_block]]\n\n# Nagłówek dołącz tylko wtedy, gdy dostępne są sygnały stylu.\n[[?style_signals]]\n\n[Input]\nPostać: \"[[en_name]]\"\nPartia [[batch_idx1]] z [[total_batches]]\nDialogi:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Łączna liczba partii",
       "style_signals": "Automatycznie wykryte wzorce wypowiedzi, z nagłówkiem, gdy są obecne",
       "target_language": "Język docelowy projektu",
-      "target_language_rules": "Reguły językowe dla wybranego celu"
+      "target_language_rules": "Reguły językowe dla wybranego celu",
+      "dict_block": "Słownik terminów"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "Język docelowy: [[target_language]]\n[[target_language_rules]]\n\nJesteś doświadczonym lokalizatorem gier. Wykonaj oba poniższe zadania.\n\n[Tasks]\n1. Przetłumacz nazwę postaci na język docelowy. Na podstawie dialogów wywnioskuj osobowość, pochodzenie i kontekst kulturowy. Wybierz zapis fonetyczny, tłumaczenie znaczenia albo połączenie obu, dopasowane do postaci. Zachowaj gry słów, skojarzenia dźwiękowe i odniesienia kulturowe. Dopasuj styl do istniejących nazw.\n2. Napisz profil postaci w języku polskim na podstawie dialogów. Kwestie przykładowe cytuj w języku oryginału.\n\n[Core rules]\n- Zachowaj dokładnie zmienne Ren'Py, takie jak [cleo_name] i [mc_name].\n- Przy analizie wypowiedzi ignoruj znaczniki, takie jak {i}, {/i} i {size=-5}.\n- Nie tłumacz zmiennych kodu zaczynających się od $.\n- Ogranicz wszystkie wskazówki tłumaczenia do kwestii tej postaci.\n\n[Output format]\nUżyj dokładnie tego formatu i nie dodawaj nic więcej:\n\n[NAME]\nTranslation: <nazwa w języku docelowym>\n\n[PROFILE]\nPersonality: <cechy definiujące postać>\nSpeech: <ton, długość zdań, rejestr i sposób, w jaki mówca wyraża emocje>\nVerbal tics: <powtarzające się powiedzonka, wypełniacze lub zakończenia zdań albo „Brak”>\nForms of address: <jak postać zwraca się do innych, z przykładami imion, pseudonimów, tytułów lub obelg>\nAppearance: <cechy wyglądu>\nHabits: <powtarzające się zachowania>\nRelationships: <powiązania z innymi postaciami>\nBackstory: <istotna przeszłość>\nRole: <funkcja w fabule>\nSample lines: <zacytuj jedną lub dwie oryginalne kwestie, które najlepiej oddają głos postaci>\nTone advice: <wykrzyknienia, partykuły lub inne wskazówki do użycia albo uniknięcia w języku docelowym albo „Brak”>\nTranslation advice: <jak oddać ton, słownictwo i charakterystyczne wyrażenia tego mówcy>\n\n[SELF-CHECK]\nInsufficient evidence: <wypisz cechy, których dialogi nie potwierdzają, albo napisz „Brak”>\n\n# Nagłówek dołącz tylko wtedy, gdy istnieją gotowe tłumaczenia.\n[[?dict_block]]\n\n# Nagłówek dołącz tylko wtedy, gdy dostępne są sygnały stylu.\n[[?style_signals]]\n\n[Input]\nPostać: \"[[en_name]]\"\nPartia [[batch_idx1]] z [[total_batches]]\nDialogi:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Tabela nazw postaci + Słownik terminów]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "name": "Profil postaci · Nazwa i analiza",
@@ -257,7 +258,7 @@
       "lines_text": "Dialogi w tej partii",
       "batch_idx1": "Numer bieżącej partii, licząc od 1",
       "total_batches": "Łączna liczba partii",
-      "dict_block": "Istniejące tłumaczenia nazw, z nagłówkiem, gdy są obecne",
+      "dict_block": "Tabela nazw postaci + Słownik terminów",
       "style_signals": "Automatycznie wykryte wzorce wypowiedzi, z nagłówkiem, gdy są obecne",
       "target_language": "Język docelowy projektu",
       "target_language_rules": "Reguły językowe dla wybranego celu"

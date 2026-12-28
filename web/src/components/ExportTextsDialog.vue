@@ -56,8 +56,8 @@ const COLUMN_OPTIONS: Record<ExportType, Array<{ label: string; value: string }>
     { get label() { return tr('变量名') }, value: 'variable' }, { get label() { return tr('台词数') }, value: 'lines' },
   ],
   glossary: [
-    { get label() { return tr('原术语') }, value: 'en' }, { get label() { return tr('译术语') }, value: 'cn' },
-    { get label() { return tr('类型') }, value: 'type' }, { get label() { return tr('来源') }, value: 'source' },
+    { get label() { return tr('原文') }, value: 'en' }, { get label() { return tr('译文') }, value: 'cn' },
+    { get label() { return tr('提取来源') }, value: 'type' }, { get label() { return tr('录入方式') }, value: 'source' },
   ],
 }
 const DEFAULT_COLUMNS: Record<ExportType, string[]> = {

@@ -152,7 +152,7 @@ class _PromptDB:
     def get_glossary_rows_for_prompt(self):
         return []
 
-    def get_glossary_for_prompt(self):
+    def get_glossary_for_prompt(self, *, include_ui=True):
         return 'FULL'
 
     def get_characters_for_prompt(self):

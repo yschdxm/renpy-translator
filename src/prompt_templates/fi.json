@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Tyyliopas ja sen otsikko, jätetään pois, jos tyhjä",
       "characters_text": "Tähän erään sopivat hahmojen nimet, jos niitä on",
-      "glossary_text": "Tähän erään sopivat sanaston merkinnät, jos niitä on",
+      "glossary_text": "Sisäänrakennettu käyttöliittymätekstien malli + Sanasto",
       "character_profile": "Puhujan profiili, liitetään kun käytettävissä",
       "target_language": "Projektin kohdekieli",
       "target_language_rules": "Valitulle kohteelle ominaiset kielisäännöt"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Tyyliopas ja sen otsikko, jätetään pois, jos tyhjä",
       "characters_text": "Tähän erään sopivat hahmojen nimet, jos niitä on",
-      "glossary_text": "Tähän erään sopivat sanaston merkinnät, jos niitä on",
+      "glossary_text": "Sisäänrakennettu käyttöliittymätekstien malli + Sanasto",
       "target_language": "Projektin kohdekieli",
       "target_language_rules": "Valitulle kohteelle ominaiset kielisäännöt"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "[Analysis / reason: Suomi]\nKohdekieli: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalysoi tämän hahmon dialogia ja kirjoita profiili suomeksi. Jätä nimi ja dialogi kääntämättä.\n\n[Core rules]\n- Säilytä Ren'Py-muuttujat, kuten [cleo_name] ja [mc_name], täsmälleen.\n- Jätä merkinnät, kuten {i}, {/i} ja {size=-5}, huomiotta puhetta analysoidessasi.\n- Jätä dollarilla alkavat koodimuuttujat kääntämättä.\n- Rajoita kaikki käännösneuvot tämän hahmon repliikkeihin.\n\n[Output format]\nKäytä täsmälleen seuraavia kenttiä ja sisällytä itsearviointi:\n\nPersonality: <määrittävät piirteet>\nSpeech: <sävy, lauseiden pituus, rekisteri ja se, miten puhuja välittää tunteita>\nVerbal tics: <toistuvat vakiofraasit, täytesanat tai lauseiden loput tai \"Ei\">\nForms of address: <miten hahmo puhuttelee muita, esimerkkeinä nimet, lempinimet, kunnianimet tai loukkaukset>\nAppearance: <fyysiset piirteet>\nHabits: <toistuvat käyttäytymismallit>\nRelationships: <suhteet muihin hahmoihin>\nBackstory: <olennainen tausta>\nRole: <tehtävä tarinassa>\nSample lines: <lainaa yksi tai kaksi alkuperäistä repliikkiä, jotka kuvaavat hahmon ääntä parhaiten>\nTone advice: <huudahdukset, partikkelit tai muut vihjeet, joita kohdekielessä kannattaa käyttää tai välttää, tai \"Ei\">\nTranslation advice: <miten tämän puhujan sävy, sananvalinta ja ominaiset ilmaisut välitetään>\n\n[SELF-CHECK]\nInsufficient evidence: <luettele piirteet, joita dialogi ei osoita, tai kirjoita \"Ei\">\n\n# Lisää otsikko vain, kun tyylimerkkejä on käytettävissä.\n[[?style_signals]]\n\n[Input]\nHahmo: \"[[en_name]]\"\nErä [[batch_idx1]] / [[total_batches]]\nDialogi:\n[[lines_text]]",
+    "default_text": "[Analysis / reason: Suomi]\nKohdekieli: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalysoi tämän hahmon dialogia ja kirjoita profiili suomeksi. Jätä nimi ja dialogi kääntämättä.\n\n[Core rules]\n- Säilytä Ren'Py-muuttujat, kuten [cleo_name] ja [mc_name], täsmälleen.\n- Jätä merkinnät, kuten {i}, {/i} ja {size=-5}, huomiotta puhetta analysoidessasi.\n- Jätä dollarilla alkavat koodimuuttujat kääntämättä.\n- Rajoita kaikki käännösneuvot tämän hahmon repliikkeihin.\n\n[Output format]\nKäytä täsmälleen seuraavia kenttiä ja sisällytä itsearviointi:\n\nPersonality: <määrittävät piirteet>\nSpeech: <sävy, lauseiden pituus, rekisteri ja se, miten puhuja välittää tunteita>\nVerbal tics: <toistuvat vakiofraasit, täytesanat tai lauseiden loput tai \"Ei\">\nForms of address: <miten hahmo puhuttelee muita, esimerkkeinä nimet, lempinimet, kunnianimet tai loukkaukset>\nAppearance: <fyysiset piirteet>\nHabits: <toistuvat käyttäytymismallit>\nRelationships: <suhteet muihin hahmoihin>\nBackstory: <olennainen tausta>\nRole: <tehtävä tarinassa>\nSample lines: <lainaa yksi tai kaksi alkuperäistä repliikkiä, jotka kuvaavat hahmon ääntä parhaiten>\nTone advice: <huudahdukset, partikkelit tai muut vihjeet, joita kohdekielessä kannattaa käyttää tai välttää, tai \"Ei\">\nTranslation advice: <miten tämän puhujan sävy, sananvalinta ja ominaiset ilmaisut välitetään>\n\n[SELF-CHECK]\nInsufficient evidence: <luettele piirteet, joita dialogi ei osoita, tai kirjoita \"Ei\">\n\n[[?dict_block]]\n\n# Lisää otsikko vain, kun tyylimerkkejä on käytettävissä.\n[[?style_signals]]\n\n[Input]\nHahmo: \"[[en_name]]\"\nErä [[batch_idx1]] / [[total_batches]]\nDialogi:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Havaitut puhemallit, jotka on tarkistettava dialogia vasten]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Erien kokonaismäärä",
       "style_signals": "Automaattisesti havaitut puhemallit ja niiden otsikko, kun ne ovat käytettävissä",
       "target_language": "Projektin kohdekieli",
-      "target_language_rules": "Valitulle kohteelle ominaiset kielisäännöt"
+      "target_language_rules": "Valitulle kohteelle ominaiset kielisäännöt",
+      "dict_block": "Sanasto"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "[Analysis / reason: Suomi]\nKohdekieli: [[target_language]]\n[[target_language_rules]]\n\nOlet kokenut pelien lokalisoija. Suorita molemmat alla olevat tehtävät.\n\n[Tasks]\n1. Käännä hahmon nimi kohdekielelle. Päättele persoonallisuus, tausta ja kulttuuriyhteys dialogista. Valitse foneettinen kirjoitusasu, merkityksen käännös tai niiden yhdistelmä, joka sopii hahmolle. Säilytä sanaleikit, äänneyhteydet ja kulttuuriviittaukset. Noudata olemassa olevien nimien tyyliä.\n2. Kirjoita hahmon profiili suomeksi dialogin perusteella. Lainaa esimerkkirepliikit alkuperäiskielellä.\n\n[Core rules]\n- Säilytä Ren'Py-muuttujat, kuten [cleo_name] ja [mc_name], täsmälleen.\n- Jätä merkinnät, kuten {i}, {/i} ja {size=-5}, huomiotta puhetta analysoidessasi.\n- Jätä dollarilla alkavat koodimuuttujat kääntämättä.\n- Rajoita kaikki käännösneuvot tämän hahmon repliikkeihin.\n\n[Output format]\nKäytä täsmälleen tätä muotoa äläkä lisää mitään muuta:\n\n[NAME]\nTranslation: <nimi kohdekielellä>\n\n[PROFILE]\nPersonality: <määrittävät piirteet>\nSpeech: <sävy, lauseiden pituus, rekisteri ja se, miten puhuja välittää tunteita>\nVerbal tics: <toistuvat vakiofraasit, täytesanat tai lauseiden loput tai \"Ei\">\nForms of address: <miten hahmo puhuttelee muita, esimerkkeinä nimet, lempinimet, kunnianimet tai loukkaukset>\nAppearance: <fyysiset piirteet>\nHabits: <toistuvat käyttäytymismallit>\nRelationships: <suhteet muihin hahmoihin>\nBackstory: <olennainen tausta>\nRole: <tehtävä tarinassa>\nSample lines: <lainaa yksi tai kaksi alkuperäistä repliikkiä, jotka kuvaavat hahmon ääntä parhaiten>\nTone advice: <huudahdukset, partikkelit tai muut vihjeet, joita kohdekielessä kannattaa käyttää tai välttää, tai \"Ei\">\nTranslation advice: <miten tämän puhujan sävy, sananvalinta ja ominaiset ilmaisut välitetään>\n\n[SELF-CHECK]\nInsufficient evidence: <luettele piirteet, joita dialogi ei osoita, tai kirjoita \"Ei\">\n\n# Lisää otsikko vain, kun olemassa olevia käännöksiä on käytettävissä.\n[[?dict_block]]\n\n# Lisää otsikko vain, kun tyylimerkkejä on käytettävissä.\n[[?style_signals]]\n\n[Input]\nHahmo: \"[[en_name]]\"\nErä [[batch_idx1]] / [[total_batches]]\nDialogi:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Olemassa olevat nimien käännökset viitteeksi]",
+      "dict_block": "[Nimitaulukko + Sanasto]",
       "style_signals": "[Havaitut puhemallit, jotka on tarkistettava dialogia vasten]"
     },
     "name": "Hahmoprofiili · Nimi ja analyysi",
@@ -257,7 +258,7 @@
       "lines_text": "Tämän erän dialogi",
       "batch_idx1": "Nykyisen erän numero, alkaen luvusta 1",
       "total_batches": "Erien kokonaismäärä",
-      "dict_block": "Olemassa olevat nimien käännökset ja niiden otsikko, kun ne ovat käytettävissä",
+      "dict_block": "Nimitaulukko + Sanasto",
       "style_signals": "Automaattisesti havaitut puhemallit ja niiden otsikko, kun ne ovat käytettävissä",
       "target_language": "Projektin kohdekieli",
       "target_language_rules": "Valitulle kohteelle ominaiset kielisäännöt"
