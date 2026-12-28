@@ -93,7 +93,7 @@ La sauvegarde peut être activée séparément à la création et à la mise à 
 Une archive identique n’est conservée qu’une fois. Si la création ou la mise à jour est inachevée, les sauvegardes terminées sont disponibles dans « Non associé ».
 
 - Pour un ancien projet, cliquez sur « Ajouter une sauvegarde au projet », sélectionnez le projet et fournissez le dossier ou le ZIP du jeu d’origine de la même version.
-- « Réparer le projet » sélectionne en priorité la sauvegarde associée et vérifie son SHA-256 avant de l’utiliser. « Créer un projet depuis la sauvegarde » est également disponible.
+- « Réparer le projet » sélectionne en priorité la sauvegarde associée et vérifie son SHA-256 avant de l’utiliser. « Créer un projet depuis la sauvegarde » est également disponible. La vérification et l’extraction de la sauvegarde affichent le volume traité et le volume total.
 - La suppression d’un projet conserve la sauvegarde du jeu d’origine. Les deux versions historiques les plus récentes sont conservées par défaut et les plus anciennes sont signalées comme « Historique nettoyable ». Avant de les nettoyer, vérifiez tous les projets associés, cochez les sauvegardes et confirmez. Supprimer une sauvegarde du jeu d’origine ne supprime pas les traductions.
 - Si la vérification de la sauvegarde échoue, fournissez de nouveau le jeu d’origine. Si la source contient des liens symboliques ou des jonctions de répertoires, conservez vous-même les originaux et désactivez la sauvegarde pour cette opération.
 

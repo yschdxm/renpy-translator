@@ -92,7 +92,7 @@ Ang default na lokasyon ay `backups/originals` sa data folder, o maaaring pumili
 Isang kopya lamang ang itinatago para sa bawat natatanging archive; kapag hindi natapos ang paggawa o pag-update, makikita ang tapos na backup sa «Hindi nakaugnay».
 
 - Para sa mga lumang proyekto, i-click ang «Magdagdag ng backup ng proyekto», piliin ang proyekto, at ibigay ang folder o ZIP ng orihinal na laro na pareho ang bersiyon.
-- Pinipili muna ng «Ayusin ang proyekto» ang nakaugnay na backup at sinusuri ang SHA-256 bago gamitin; maaari rin ang «Gumawa ng proyekto mula sa backup».
+- Pinipili muna ng «Ayusin ang proyekto» ang nakaugnay na backup at sinusuri ang SHA-256 bago gamitin; maaari rin ang «Gumawa ng proyekto mula sa backup». Sa pagsusuri at pag-extract ng backup, makikita ang laki ng naprosesong data at ang kabuuang laki.
 - Pinapanatili ang backup ng orihinal na laro kapag tinanggal ang proyekto. Bilang default, pinapanatili ang dalawang pinakabagong lumang bersiyon; ang mas luma ay minamarkahang «Maaaring linisin». Bago maglinis, suriin ang lahat ng nakaugnay na proyekto, piliin, at kumpirmahin ang pagtanggal. Hindi nabubura ang mga salin kapag tinanggal ang backup ng orihinal na laro.
 - Kung nabigo ang beripikasyon ng backup, ibigay ulit ang orihinal na laro. Kung may symbolic link o directory junction ang pinagmulan, magtabi ng sariling kopya at i-off ang backup na ito.
 

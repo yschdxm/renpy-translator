@@ -232,3 +232,33 @@ async def test_create_then_repair_from_archive_without_source(state, game, monke
         assert parse_options(db.get_meta('translate_options')).preset == 'light'
     finally:
         db.close()
+
+
+def test_backup_byte_progress_and_cancel(state, game):
+    (game / 'game' / 'assets.rpa').write_bytes(b'x' * (3 << 20))
+    events = []
+    tracker = SimpleNamespace(**(vars(job) | dict(emit_progress=lambda p, t: events.append((p, t)))))
+    key = originals.archive(state, game, 'demo', '', tracker)
+    assert any('校验值' in text and 'MiB' in text for _, text in events)
+    for extract in (None, state.temp_dir / 'restored'):
+        events.clear()
+        originals.verify(state, key, tracker, extract)
+        assert any(0 < p < 1 and '校验' in t and 'MiB' in t for p, t in events)
+        assert [p for p, _ in events] == sorted(p for p, _ in events)
+        if extract:
+            assert any('解压' in t and 'MiB' in t for _, t in events)
+            assert events[-1][0] <= 0.05
+            assert (extract / 'original' / 'game' / 'assets.rpa').stat().st_size == 3 << 20
+        else:
+            assert events[-1][0] >= 0.95
+    events.clear()
+
+    def cancel():
+        if any('MiB' in t and p > 0.01 for p, t in events):
+            raise InterruptedError
+
+    tracker.check_cancelled = cancel
+    with pytest.raises(InterruptedError):
+        originals.verify(state, key, tracker, state.temp_dir / 'cancelled')
+    assert originals.catalog(state)[key]['verified'] is True
+    assert not (state.temp_dir / 'cancelled').exists()

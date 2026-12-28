@@ -92,7 +92,7 @@ Lokasi lalai ialah `backups/originals` di dalam folder data, dan boleh ditukar k
 Arkib yang sama hanya disimpan sekali. Jika penciptaan atau kemas kini projek tidak selesai, sandaran yang telah siap boleh ditemui dalam 「Tidak dikaitkan」.
 
 - Untuk projek lama, anda boleh mengklik 「Tambah sandaran untuk projek」, pilih projek dan sediakan folder atau ZIP permainan asal versi yang sama.
-- «Baiki projek» mengutamakan sandaran berkaitan dan mengesahkan SHA-256 sebelum digunakan. Anda juga boleh memilih «Cipta projek daripada sandaran».
+- «Baiki projek» mengutamakan sandaran berkaitan dan mengesahkan SHA-256 sebelum digunakan. Anda juga boleh memilih «Cipta projek daripada sandaran». Pengesahan dan pengekstrakan sandaran memaparkan saiz data yang diproses dan jumlah saiz.
 - Memadam projek mengekalkan sandaran permainan asal. Dua versi sejarah terkini dikekalkan secara lalai dan versi lebih awal ditanda «Sejarah boleh dikosongkan». Sebelum mengosongkan, semak semua projek berkaitan, tandakan dan sahkan pemadaman. Memadam sandaran permainan asal tidak memadam terjemahan.
 - Jika pengesahan sandaran gagal, berikan semula permainan asal. Jika sumber sandaran mengandungi pautan simbolik atau simpang direktori, simpan salinan asal sendiri dan matikan sandaran untuk operasi ini.
 

@@ -95,7 +95,7 @@ Domyślne położenie to `backups/originals` w katalogu danych. Można użyć ka
 Ten sam archiwum jest przechowywany tylko raz. Jeśli tworzenie lub aktualizacja zostanie przerwane, gotową kopię można znaleźć w sekcji „Niepowiązane”.
 
 - Dla starszego projektu kliknij „Dodaj kopię zapasową dla projektu”, wybierz projekt i podaj katalog lub ZIP oryginalnej gry tej samej wersji.
-- „Napraw projekt” najpierw wybiera powiązaną kopię i sprawdza SHA-256 przed użyciem. Można również użyć „Utwórz projekt z kopii”.
+- „Napraw projekt” najpierw wybiera powiązaną kopię i sprawdza SHA-256 przed użyciem. Można również użyć „Utwórz projekt z kopii”. Przy weryfikacji i rozpakowywaniu kopii widać ilość przetworzonych danych i ich łączny rozmiar.
 - Usunięcie projektu zachowuje kopię oryginalnej gry. Domyślnie przechowywane są dwa ostatnie warianty historyczne, starsze są oznaczane jako „Do wyczyszczenia”. Przed wyczyszczeniem sprawdź wszystkie powiązane projekty, zaznacz je i potwierdź usunięcie. Usunięcie kopii gry nie usuwa tłumaczeń.
 - Jeśli walidacja kopii się nie powiedzie, podaj oryginalną grę ponownie. Gdy źródło zawiera dowiązania symboliczne lub łącza katalogów, zachowaj oryginały samodzielnie i zamknij to tworzenie kopii.
 

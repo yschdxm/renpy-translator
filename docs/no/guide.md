@@ -92,7 +92,7 @@ Standardplasseringen er `backups/originals` under datakatalogen. Du kan velge en
 Bare én kopi av et identisk arkiv beholdes. Hvis opprettelse eller oppdatering av prosjektet ikke fullføres, finner du ferdige sikkerhetskopier under «Ikke tilknyttet».
 
 - I et eldre prosjekt kan du klikke «Legg til sikkerhetskopi for prosjektet», velge prosjektet og oppgi katalogen eller ZIP-filen for originalspillet i samme versjon.
-- «Reparer prosjekt» velger først den tilknyttede sikkerhetskopien og kontrollerer SHA-256 før bruk. Du kan også velge «Opprett prosjekt fra sikkerhetskopi».
+- «Reparer prosjekt» velger først den tilknyttede sikkerhetskopien og kontrollerer SHA-256 før bruk. Du kan også velge «Opprett prosjekt fra sikkerhetskopi». Ved kontroll og utpakking av sikkerhetskopien vises behandlet og samlet datamengde.
 - Sletting av et prosjekt beholder sikkerhetskopien av originalspillet. De to nyeste historiske versjonene beholdes som standard, og eldre versjoner merkes «Kan ryddes bort». Kontroller alle tilknyttede prosjekter, merk dem og bekreft sletting før opprydding. Sletting av sikkerhetskopier av originalspillet sletter ikke oversettelser.
 - Hvis kontrollen av sikkerhetskopien mislykkes, kan du oppgi originalspillet på nytt. Hvis kilden inneholder symbolske lenker eller katalogkoblinger, må du ta vare på originalene selv og slå av sikkerhetskopiering denne gangen.
 

@@ -8,6 +8,8 @@ const STAGE_KEYS: Record<string, string> = {
   '正在扫描源码中的内嵌文本': '扫描内嵌文本',
   '正在备份原始游戏': '备份原游戏',
   '正在校验原游戏备份': '校验',
+  '正在计算原游戏备份校验值': '校验',
+  '正在解压原游戏备份': '解包',
   '正在备份项目数据': '为项目补备份',
   '正在导入项目': '导入项目',
   '正在下载 SDK': 'SDK 下载',
@@ -45,7 +47,7 @@ export function jobStage(stage: string | null | undefined): string {
     const [, action, done, total, name] = named
     return `${tr(action)}… (${jobNumber(done)}/${jobNumber(total)}) ${name}`
   }
-  const counted = /^(.+?) (\(\d+\/\d+\)|\d+\/\d+)$/.exec(stage)
+  const counted = /^(.+?) (\(\d+\/\d+(?: (?:MiB|B))?\)|\d+\/\d+)$/.exec(stage)
   if (counted) return `${stageLabel(counted[1])} ${counted[2]}`
   return stageLabel(stage)
 }

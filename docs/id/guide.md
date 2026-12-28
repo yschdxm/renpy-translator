@@ -85,7 +85,7 @@ Lokasi bawaan berada di `backups/originals` di dalam direktori data, dan dapat d
 Arsip yang sama hanya disimpan satu salinan. Jika pembuatan atau pembaruan belum selesai, cadangan yang sudah selesai dapat ditemukan di “Belum ditautkan”.
 
 - Untuk proyek lama, klik “Buat cadangan untuk proyek”, pilih proyek, lalu sediakan direktori atau ZIP gim asli versi yang sama.
-- “Perbaiki proyek” akan memprioritaskan cadangan yang tertaut dan memvalidasi SHA-256 sebelum dipakai. Anda juga dapat memilih “Buat proyek dari cadangan”.
+- “Perbaiki proyek” akan memprioritaskan cadangan yang tertaut dan memvalidasi SHA-256 sebelum dipakai. Anda juga dapat memilih “Buat proyek dari cadangan”. Verifikasi dan ekstraksi cadangan menampilkan ukuran data yang diproses dan ukuran total.
 - Menghapus proyek tetap mempertahankan cadangan gim asli. Secara bawaan dua versi riwayat terakhir dipertahankan, dan versi yang lebih lama ditandai sebagai “Riwayat yang dapat dibersihkan”. Sebelum membersihkan, periksa semua proyek tertaut, centang, lalu konfirmasi penghapusan. Menghapus cadangan gim asli tidak menghapus terjemahan.
 - Jika validasi cadangan gagal, Anda dapat menyediakan kembali gim asli. Bila sumber cadangan memuat symbolic link atau junction direktori, simpan sendiri file aslinya dan matikan pencadangan kali ini.
 

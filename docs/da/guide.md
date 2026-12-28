@@ -92,7 +92,7 @@ Standardplaceringen er `backups/originals` i datamappen, men en ekstern mappe ka
 Kun én kopi af hvert arkiv bevares. Hvis oprettelse eller opdatering ikke blev fuldført, findes de færdige sikkerhedskopier under «Ikke tilknyttet».
 
 - For ældre projekter kan du klikke på «Tilføj sikkerhedskopi til projekt», vælge projektet og angive originalspillets mappe eller ZIP-fil i samme version.
-- «Reparér projekt» vælger først den tilknyttede sikkerhedskopi og kontrollerer dens SHA-256 før brug. Du kan også «Oprette projekt fra sikkerhedskopi».
+- «Reparér projekt» vælger først den tilknyttede sikkerhedskopi og kontrollerer dens SHA-256 før brug. Du kan også «Oprette projekt fra sikkerhedskopi». Kontrol og udpakning af sikkerhedskopien viser den behandlede og samlede datamængde.
 - Sletning af et projekt bevarer sikkerhedskopien af originalspillet. Som standard bevares de to nyeste historiske versioner, mens ældre markeres som «Historik, der kan ryddes». Kontrollér alle tilknyttede projekter, vælg sikkerhedskopierne, og bekræft sletningen før oprydning. Sletning af en sikkerhedskopi af originalspillet sletter ikke oversættelserne.
 - Hvis sikkerhedskopiens kontrol mislykkes, kan du angive originalspillet igen. Hvis kilden indeholder symbolske links eller mappeforbindelser, skal du selv beholde originalen og slå sikkerhedskopiering fra for denne kørsel.
 

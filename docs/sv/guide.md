@@ -92,7 +92,7 @@ Standardplatsen är `backups/originals` i datamappen, men du kan välja en exter
 Varje unikt arkiv sparas bara en gång. Om ett projekt inte har skapats eller uppdaterats klart hittar du de färdiga säkerhetskopiorna under ”Inte kopplade”.
 
 - För äldre projekt klickar du på ”Lägg till säkerhetskopia för projektet”, väljer projektet och anger originalspelets katalog eller ZIP för samma version.
-- ”Reparera projekt” väljer i första hand den kopplade säkerhetskopian och kontrollerar dess SHA-256 innan den används. Du kan också välja ”Skapa projekt från säkerhetskopia”.
+- ”Reparera projekt” väljer i första hand den kopplade säkerhetskopian och kontrollerar dess SHA-256 innan den används. Du kan också välja ”Skapa projekt från säkerhetskopia”. Vid kontroll och uppackning av säkerhetskopian visas bearbetad och total datamängd.
 - När ett projekt tas bort behålls säkerhetskopian av originalspelet. Som standard behålls de två senaste historiska versionerna, och äldre versioner märks som ”Säkerhetskopior som kan rensas”. Kontrollera alla kopplade projekt innan du städar, markera säkerhetskopior och bekräfta borttagningen. Att ta bort en säkerhetskopian av originalspelet tar inte bort översättningarna.
 - Om kontrollen av säkerhetskopian misslyckas kan du ange originalspelet igen. Om källan innehåller symboliska länkar eller katalogkopplingar, behåll din egen kopia och stäng av säkerhetskopieringen för den här körningen.
 

@@ -871,3 +871,28 @@ def test_local_package_picker_is_same_origin_only(tmp_path, monkeypatch):
         assert client.post(url, headers=headers, json={'project': True}).json()['paths'] == []
         picker.assert_called_with(True)
         assert client.post(url, headers=headers, json={}).json()['paths'] is None
+
+
+def test_create_from_backup_then_open_export_info(api_env, monkeypatch):
+    from server import originals
+    from types import SimpleNamespace
+
+    client, state, tmp_path = api_env
+    sdk_dir = tmp_path / 'sdk'
+    _install_fake_sdk(monkeypatch, sdk_dir, 'translate chinese s_1:\n    # "Hi"\n    ""\n')
+    _setup_sdk_getter(state, sdk_dir, monkeypatch)
+    game = _make_game_dir(tmp_path / 'source')
+    (game / 'game' / 'data.bin').write_bytes(b'x' * (3 << 20))
+    job = SimpleNamespace(emit_progress=lambda *_: None, check_cancelled=lambda: None)
+    key = originals.archive(state, game, 'source', '', job)
+    created = client.post('/api/projects/create', json={'name': 'restored', 'backup_id': key})
+    job_id = created.raise_for_status().json()['job_id']
+    assert _wait_job(client, state, job_id)['status'] == 'succeeded'
+    stages = [e['data']['text'] for e in state.app_db.get_events(job_id) if e['kind'] == 'progress']
+    assert any('校验' in t and 'MiB' in t for t in stages)
+    assert any('解压' in t and 'MiB' in t for t in stages)
+    assert not list(state.temp_dir.glob('restore-*'))
+    client.post('/api/session/open', json={'name': 'restored'}).raise_for_status()
+    info = client.get('/api/current/export/info').raise_for_status().json()
+    assert info['layer_summary']['target_language'] == 'chinese'
+    assert client.get('/api/health').json()['ok']

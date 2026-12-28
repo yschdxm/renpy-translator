@@ -95,7 +95,7 @@ Locația implicită este `backups/originals` din directorul de date. Poți alege
 Aceeași arhivă este păstrată o singură dată. Dacă crearea sau actualizarea proiectului nu s-a încheiat, copiile de rezervă finalizate pot fi găsite în „Neasociate”.
 
 - Pentru proiectele vechi, apasă „Creează o copie de rezervă pentru proiect”, selectează proiectul și furnizează directorul sau arhiva ZIP a jocului original de aceeași versiune.
-- „Repară proiectul” selectează mai întâi copia de rezervă asociată și verifică suma SHA-256 înainte de utilizare. Poți alege și „Creează proiect din backup”.
+- „Repară proiectul” selectează mai întâi copia de rezervă asociată și verifică suma SHA-256 înainte de utilizare. Poți alege și „Creează proiect din backup”. La verificarea și extragerea copiei de rezervă se afișează volumul procesat și cel total.
 - Ștergerea unui proiect păstrează copia de rezervă a jocului original. Implicit se păstrează ultimele două versiuni istorice, iar cele mai vechi sunt marcate ca „Istoric ce poate fi eliminat”. Înainte de curățare, verifică toate proiectele asociate, bifează copiile și confirmă ștergerea. Eliminarea unei copii de rezervă a jocului original nu șterge traducerile.
 - Dacă verificarea copiei de rezervă eșuează, poți furniza din nou jocul original. Dacă sursa copiei conține legături simbolice sau joncțiuni de directoare, păstrează singur fișierele originale și dezactivează crearea copiei pentru această operație.
 

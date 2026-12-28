@@ -92,7 +92,7 @@ La ubicación predeterminada es `backups/originals` dentro de la carpeta de dato
 Cada archivo idéntico se guarda una sola vez; si la creación o actualización no termina, las copias completadas se pueden encontrar en «Sin vincular».
 
 - En proyectos antiguos, pulsa «Añadir copia de seguridad al proyecto», elige el proyecto y proporciona la carpeta o ZIP del juego original de la misma versión.
-- «Reparar proyecto» preselecciona la copia vinculada y verifica su SHA-256 antes de usarla. También puedes elegir «Crear proyecto desde copia de seguridad».
+- «Reparar proyecto» preselecciona la copia vinculada y verifica su SHA-256 antes de usarla. También puedes elegir «Crear proyecto desde copia de seguridad». Al verificar y extraer la copia se muestran los datos procesados y el tamaño total.
 - Al eliminar un proyecto se conserva la copia de seguridad del juego original. Por defecto se mantienen las dos versiones históricas más recientes y las anteriores se marcan como «Historial limpiable». Antes de limpiar, revisa todos los proyectos vinculados, marca las copias y confirma la eliminación. Eliminar la copia del juego original no elimina las traducciones.
 - Si falla la verificación de la copia, vuelve a proporcionar el juego original. Si el origen contiene enlaces simbólicos o uniones de directorios, conserva tu propia copia y desactiva la copia de seguridad para esa operación.
 

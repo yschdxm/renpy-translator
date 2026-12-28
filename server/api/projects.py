@@ -133,6 +133,18 @@ async def translation_targets() -> dict:
     return {'targets': [target.public() for target in TARGETS.values()]}
 
 
+def _cleanup_sources(paths):
+    # 还原出的游戏可能有数万个文件，删除时仍需响应健康检查和任务事件。
+    for path in paths:
+        try:
+            if path.is_dir():
+                shutil.rmtree(path, ignore_errors=True)
+            else:
+                path.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
 async def _prepare_original(state, job, name, source, cleanup):
     from services.game_sources import extract_game_zip
     prefs = preferences(state)
@@ -286,14 +298,7 @@ def _make_create_body(state: AppState, name: str,
             # 下游取消表现为普通异常时由 registry 统一归一化为 cancelled
             raise
         finally:
-            for p in cleanup_paths:
-                try:
-                    if p.is_dir():
-                        shutil.rmtree(p, ignore_errors=True)
-                    else:
-                        p.unlink(missing_ok=True)
-                except OSError:
-                    pass
+            await state.run_sync(_cleanup_sources, cleanup_paths)
     return body
 
 
@@ -558,14 +563,7 @@ def _make_update_body(state: AppState, name: str,
                     await state.open_project(name)
                 except Exception:
                     pass
-            for p in cleanup_paths:
-                try:
-                    if p.is_dir():
-                        shutil.rmtree(p, ignore_errors=True)
-                    else:
-                        p.unlink(missing_ok=True)
-                except OSError:
-                    pass
+            await state.run_sync(_cleanup_sources, cleanup_paths)
     return body
 
 

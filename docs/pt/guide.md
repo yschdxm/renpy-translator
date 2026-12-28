@@ -92,7 +92,7 @@ O local padrão é `backups/originals` dentro da pasta de dados e pode ser alter
 Arquivos idênticos são armazenados uma única vez; se a criação ou atualização não concluir, o backup já gerado pode ser encontrado em «Não vinculados».
 
 - Para projetos antigos, clique em «Adicionar backup ao projeto», selecione o projeto e forneça a pasta ou o ZIP do jogo original da mesma versão.
-- «Reparar projeto» seleciona prioritariamente o backup vinculado, verifica o SHA-256 antes de usar, e também é possível usar «Criar projeto a partir de backup».
+- «Reparar projeto» seleciona prioritariamente o backup vinculado, verifica o SHA-256 antes de usar, e também é possível usar «Criar projeto a partir de backup». A verificação e a extração do backup mostram o volume processado e o total.
 - Excluir o projeto mantém o backup do jogo original. Por padrão, são mantidas as duas versões históricas mais recentes; versões mais antigas aparecem como «Histórico limpável». Antes de limpar, confira todos os projetos vinculados, marque e confirme a exclusão. Excluir o backup do jogo original não exclui as traduções.
 - Se a verificação do backup falhar, forneça o jogo original novamente. Se a origem contiver links simbólicos ou junções de diretório, preserve os arquivos originais por conta própria e desative o backup dessa operação.
 

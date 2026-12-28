@@ -66,12 +66,31 @@ def estimate(source, target):
     return sum(p.stat().st_size for p in _entries(root) if p.is_file())
 
 
-def _digest(path, check):
+def _byte_progress(job, label, total, start, end):
+    """按实际处理字节映射到任务阶段。持久化频率由 Job.emit_progress 限制。"""
+    unit, suffix = (1 << 20, 'MiB') if total >= 1 << 20 else (1, 'B')
+    units = (total + unit - 1) // unit
+    done = 0
+
+    def advance(size):
+        nonlocal done
+        done += size
+        fraction = min(done / total, 1) if total else 1
+        shown = units if done >= total else done // unit
+        job.emit_progress(start + fraction * (end - start), f'{label}… ({shown}/{units} {suffix})')
+
+    advance(0)
+    return advance
+
+
+def _digest(path, job, label, start, end):
+    advance = _byte_progress(job, label, path.stat().st_size, start, end)
     sha = hashlib.sha256()
     with path.open('rb') as stream:
         while chunk := stream.read(1024 * 1024):
-            check()
+            job.check_cancelled()
             sha.update(chunk)
+            advance(len(chunk))
     return sha.hexdigest()
 
 
@@ -118,8 +137,7 @@ def archive(state, source, name, custom, job, version='', android=False, selecte
                 after = path.stat()
                 if before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns:
                     raise ValueError('备份期间有文件发生变化，请关闭游戏并重试')
-        job.emit_progress(0.035, '正在计算原游戏备份校验值…')
-        key = _digest(partial, job.check_cancelled)
+        key = _digest(partial, job, '正在计算原游戏备份校验值', 0.03, 0.04)
         row = dict(id=key, directory=custom, name=name, version=version or root.name,
                    size=partial.stat().st_size, created=datetime.now().isoformat(timespec='seconds'),
                    verified=None)
@@ -127,7 +145,7 @@ def archive(state, source, name, custom, job, version='', android=False, selecte
             rows = catalog(state)
             old = rows.get(key)
             if old and _path(state, old).is_file():
-                if _digest(_path(state, old), job.check_cancelled) == key:
+                if _digest(_path(state, old), job, '正在校验原游戏备份', 0.04, 0.05) == key:
                     old['verified'] = True
                     _save(state, rows)
                     job.emit_log('原游戏内容相同，复用已有备份')
@@ -155,8 +173,9 @@ def verify(state, key, job, extract=None):
             raise ValueError('找不到原游戏备份')
         row = rows[key]
         path = _path(state, row)
-        job.emit_progress(0.01, '正在校验原游戏备份…')
-        ok = path.is_file() and not path.is_symlink() and _digest(path, job.check_cancelled) == key
+        end = 0.02 if extract is not None else 0.99
+        ok = (path.is_file() and not path.is_symlink()
+              and _digest(path, job, '正在校验原游戏备份', 0.01, end) == key)
         row['verified'] = ok
         _save(state, rows)
         if not ok:
@@ -165,7 +184,10 @@ def verify(state, key, job, extract=None):
             # 只还原本工具写出的单根归档。大文件分块取消，保留可执行位。
             extract.mkdir()
             with zipfile.ZipFile(path) as archive_file:
-                for info in archive_file.infolist():
+                entries = archive_file.infolist()
+                advance = _byte_progress(job, '正在解压原游戏备份',
+                                         sum(f.file_size for f in entries), end, 0.04)
+                for info in entries:
                     job.check_cancelled()
                     dst = extract / info.filename
                     if not dst.resolve().is_relative_to(extract.resolve()):
@@ -178,6 +200,7 @@ def verify(state, key, job, extract=None):
                         while chunk := src.read(1024 * 1024):
                             job.check_cancelled()
                             out.write(chunk)
+                            advance(len(chunk))
                     if os.name != 'nt':
                         dst.chmod(stat.S_IMODE(info.external_attr >> 16) & 0o777)
             root, = extract.iterdir()

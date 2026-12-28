@@ -84,7 +84,7 @@ The default location is inside the data folder at `backups/originals`. You can c
 Only one copy of each unique archive is kept. If project creation or an update didn't finish, look under “Unlinked” for completed backups.
 
 - For older projects, click “Add Project Backup”, select the project, and provide the original game folder or ZIP for the same version.
-- “Repair Project” preselects the linked backup and verifies its SHA-256 checksum before use. You can also choose “Create Project from Backup.”
+- “Repair Project” preselects the linked backup and verifies its SHA-256 checksum before use. You can also choose “Create Project from Backup.” Verification and extraction show the amount of data processed and the total backup size.
 - Deleting a project keeps the original game backup. By default, the app keeps the two most recent historical versions and marks older ones “Eligible for cleanup”. Before cleanup, check all linked projects, select the backups to remove, and confirm deletion. Deleting an original game backup leaves translations intact.
 - If backup verification fails, provide the original game again. If the source contains symbolic links or directory junctions, keep your own copy and turn off backup for this run.
 

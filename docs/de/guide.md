@@ -96,7 +96,7 @@ Der Standardort ist `backups/originals` im Datenordner und kann auf ein externes
 Identische Archive werden nur einmal gespeichert. Wenn Erstellung oder Aktualisierung nicht abgeschlossen wurden, finden Sie fertige Sicherungen unter „Nicht verknüpft“.
 
 - Für ältere Projekte können Sie über „Sicherung für Projekt ergänzen“ eine Sicherung derselben Version bereitstellen.
-- „Projekt reparieren“ wählt bevorzugt die verknüpfte Sicherung und prüft vor der Verwendung SHA-256. Bei einem Prüfungsfehler können Sie das Originalspiel erneut bereitstellen.
+- „Projekt reparieren“ wählt bevorzugt die verknüpfte Sicherung und prüft vor der Verwendung SHA-256. Bei einem Prüfungsfehler können Sie das Originalspiel erneut bereitstellen. Beim Prüfen und Entpacken der Sicherung sehen Sie die verarbeitete und die gesamte Datenmenge.
 - Enthält die Quelle symbolische Links oder Verzeichnisverbindungen, sichern Sie das Original selbst und deaktivieren Sie die Sicherung für diesen Vorgang.
 - Standardmäßig bleiben zwei frühere Versionen erhalten; ältere Sicherungen werden als löschbar markiert. Das Löschen einer Spielsicherung entfernt keine Übersetzungen.
 

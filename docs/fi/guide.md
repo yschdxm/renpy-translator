@@ -92,7 +92,7 @@ Oletussijainti on datakansion backups/originals, ja sen voi vaihtaa ulkoiseen ka
 Sama arkisto säilytetään vain kerran. Jos projektin luonti tai päivitys jäi kesken, valmiit varmuuskopiot löytyvät kohdasta ”Yhdistämättömät”.
 
 - Vanhassa projektissa voit napsauttaa ”Lisää projektille varmuuskopio”, valita projektin ja antaa saman version alkuperäisen pelin kansion tai ZIP-tiedoston.
-- ”Korjaa projekti” valitsee ensisijaisesti yhdistetyn varmuuskopion ja tarkistaa sen SHA-256-tarkistussumman ennen käyttöä. Voit myös valita ”Luo projekti varmuuskopiosta”.
+- ”Korjaa projekti” valitsee ensisijaisesti yhdistetyn varmuuskopion ja tarkistaa sen SHA-256-tarkistussumman ennen käyttöä. Voit myös valita ”Luo projekti varmuuskopiosta”. Varmuuskopion tarkistus ja purku näyttävät käsitellyn ja koko tietomäärän.
 - Projektin poistaminen säilyttää alkuperäisen pelin varmuuskopion. Oletuksena säilytetään kaksi uusinta historiallista versiota, ja vanhemmat merkitään ”Siivottavissa oleva historia” -merkinnällä. Tarkista ennen siivousta kaikki yhdistetyt projektit, valitse poistettavat varmuuskopiot ja vahvista poisto. Alkuperäisen pelin varmuuskopion poistaminen ei poista käännöksiä.
 - Jos varmuuskopion tarkistus epäonnistuu, voit toimittaa alkuperäisen pelin uudelleen. Jos lähteessä on symbolisia linkkejä tai hakemistoliitoksia, säilytä oma kopiosi ja poista varmuuskopiointi käytöstä tällä kertaa.
 

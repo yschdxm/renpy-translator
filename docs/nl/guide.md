@@ -80,7 +80,7 @@ De standaardlocatie is `backups/originals` in de gegevensmap; je kunt ook een ex
 Van hetzelfde archief wordt maar één kopie bewaard. Is het aanmaken of bijwerken niet afgerond, dan vind je de voltooide back-ups bij ‘Niet gekoppeld’.
 
 - Bij een oud project kun je op ‘Back-up maken voor het project’ klikken, het project selecteren en de map of ZIP van het originele spel met dezelfde versie aanleveren.
-- ‘Project herstellen’ selecteert bij voorkeur de gekoppelde back-up en controleert de SHA-256-checksum vóór gebruik. Je kunt ook ‘Project maken van back-up’ kiezen.
+- ‘Project herstellen’ selecteert bij voorkeur de gekoppelde back-up en controleert de SHA-256-checksum vóór gebruik. Je kunt ook ‘Project maken van back-up’ kiezen. Bij het controleren en uitpakken van de back-up ziet u de verwerkte en totale hoeveelheid gegevens.
 - Bij het verwijderen van een project blijft de back-up van het originele spel behouden. Standaard worden de twee meest recente versies bewaard; oudere versies worden gemarkeerd als ‘Op te ruimen geschiedenis’. Controleer vóór het opruimen alle gekoppelde items, vink ze aan en bevestig het verwijderen. Het verwijderen van de back-up van het originele spel verwijdert geen vertalingen.
 - Mislukt de controle van de back-up, dan kun je het originele spel opnieuw aanleveren. Bevat de back-upbron symlinks of mapkoppelingen, bewaar dan zelf het origineel en sla deze back-up over.
 

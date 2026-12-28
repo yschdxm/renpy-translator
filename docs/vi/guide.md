@@ -97,7 +97,7 @@ Sửa ngôn ngữ nhận diện của văn bản gốc chỉ thay đổi thông 
 Mặc định lưu trong `backups/originals/`. Có thể đổi sang thư mục ngoài mà vẫn giữ các bản hiện có ở vị trí cũ. Gói có nội dung giống nhau chỉ lưu một bản. Nếu việc tạo hoặc cập nhật dự án chưa xong, có thể tìm bản sao lưu đã hoàn tất trong **Chưa liên kết**.
 
 - Với dự án cũ, chọn bổ sung bản sao lưu rồi cung cấp thư mục hoặc ZIP của trò chơi gốc cùng phiên bản.
-- **Sửa dự án** ưu tiên bản sao lưu đã liên kết và kiểm tra SHA-256 trước khi dùng. Cũng có thể tạo dự án mới từ bản sao đó.
+- **Sửa dự án** ưu tiên bản sao lưu đã liên kết và kiểm tra SHA-256 trước khi dùng. Cũng có thể tạo dự án mới từ bản sao đó. Khi kiểm tra và giải nén bản sao lưu, bạn sẽ thấy dung lượng đã xử lý và tổng dung lượng.
 - Xóa dự án vẫn giữ bản sao lưu trò chơi gốc. Mặc định giữ hai phiên bản cũ gần nhất. Các bản cũ hơn được đánh dấu có thể dọn dẹp. Hãy kiểm tra dự án liên kết, đánh dấu bản cần xóa rồi xác nhận. Xóa bản sao trò chơi gốc vẫn giữ bản dịch.
 - Nếu kiểm tra bản sao lưu thất bại, hãy cung cấp lại trò chơi gốc. Nếu nguồn chứa liên kết tượng trưng hoặc junction, hãy tự giữ bản gốc và tắt sao lưu cho thao tác này.
 

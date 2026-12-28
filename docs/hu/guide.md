@@ -92,7 +92,7 @@ Az alapértelmezett hely az adatmappán belüli `backups/originals`, de választ
 Minden azonos archívumból csak egy példány marad meg. Ha a projekt létrehozása vagy a frissítés nem fejeződött be, a kész mentések a „Nincs összekapcsolva” részen találhatók.
 
 - Régebbi projekteknél kattintson a „Projektmentés pótlása” gombra, válassza ki a projektet, és adja meg az azonos verziójú eredeti játék könyvtárát vagy ZIP-fájlját.
-- A „Projekt javítása” először a kapcsolódó mentést választja, használat előtt ellenőrzi az SHA-256 lenyomatot, és lehetőség van a „Projekt létrehozása mentésből” műveletre is.
+- A „Projekt javítása” először a kapcsolódó mentést választja, használat előtt ellenőrzi az SHA-256 lenyomatot, és lehetőség van a „Projekt létrehozása mentésből” műveletre is. A biztonsági mentés ellenőrzése és kibontása közben látható a feldolgozott és a teljes adatmennyiség.
 - A projekt törlése megtartja az eredeti játék mentését. Alapértelmezés szerint a két legfrissebb korábbi verzió marad meg, a régebbiek „Tisztításra jogosult előzmény” jelölést kapnak. Tisztítás előtt ellenőrizze az összes kapcsolódó projektet, jelölje be a törölni kívánt elemeket, és erősítse meg a törlést. Az eredeti játék mentésének törlése a fordításokat nem törli.
 - Ha a mentés ellenőrzése nem sikerül, adja meg újra az eredeti játékot. Ha a mentés forrása szimbolikus hivatkozást vagy könyvtár-összekapcsolást tartalmaz, őrizze meg az eredeti fájlokat, és kapcsolja ki ezt a mentést.
 

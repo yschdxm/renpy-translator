@@ -93,7 +93,7 @@ Výchozí umístění je `backups/originals` v datové složce, lze však zvolit
 Shodný archiv se uloží jen jednou. Pokud vytvoření nebo aktualizace projektu neskončí, hotovou zálohu najdete v části „Nepřipojeno“.
 
 - Starší projekt můžete doplnit pomocí „Doplnit zálohu pro projekt“. Vyberte projekt a zadejte složku nebo ZIP původní hry stejné verze.
-- „Opravit projekt“ přednostně vybere přidruženou zálohu a před použitím ověří SHA-256. Zálohu lze také použít pomocí „Vytvořit projekt ze zálohy“.
+- „Opravit projekt“ přednostně vybere přidruženou zálohu a před použitím ověří SHA-256. Zálohu lze také použít pomocí „Vytvořit projekt ze zálohy“. Při ověřování a rozbalování zálohy se zobrazuje zpracovaný a celkový objem dat.
 - Smazání projektu zálohu původní hry zachová. Ve výchozím nastavení se uchovávají dvě nejnovější historické verze, starší se označí jako „historii lze uklidit“. Před uklizením zkontrolujte všechny přidružené projekty, označte položky a potvrďte smazání. Smazání zálohy původní hry překlady nesmaže.
 - Pokud ověření zálohy selže, můžete původní hru poskytnout znovu. Obsahuje-li zdroj zálohy symbolické odkazy nebo spojení adresářů, ponechte si původní soubory a zálohování pro tuto operaci vypněte.
 

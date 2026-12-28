@@ -65,6 +65,7 @@ describe('saved job titles', () => {
     expect(jobStage('已核验 4/10（第 2 批）')).toBe('Validate 4/10 (Batch 2)')
     expect(jobStage('正在翻译+分析... (1/3) 暂停 · 跳过')).toBe('Translate and analyze… (1/3) 暂停 · 跳过')
     expect(jobStage('正在解析源码... (4/10)')).toBe('Scan source code... (4/10)')
+    expect(jobStage('正在校验原游戏备份… (1/3 MiB)')).toBe('Validate… (1/3 MiB)')
     expect(jobStage('模拟阶段')).toBe('模拟阶段')
     expect(jobStage(null)).toBe('')
   })

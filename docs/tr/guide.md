@@ -82,7 +82,7 @@ Varsayılan konum veri klasöründeki `backups/originals` yoludur; dış klasör
 Aynı arşivden yalnızca bir kopya saklanır; proje oluşturma veya güncelleme yarıda kaldıysa tamamlanan yedekleri “İlişkilendirilmemiş” bölümünde bulabilirsiniz.
 
 - Eski projede “Projeye yedek ekle”ye tıklayıp projeyi seçin ve aynı sürümdeki özgün oyun klasörünü veya ZIP'ini verin.
-- “Projeyi onar” önce ilişkili yedeği seçer, kullanmadan önce SHA-256 doğrular; “Yedekten proje oluştur” da seçilebilir.
+- “Projeyi onar” önce ilişkili yedeği seçer, kullanmadan önce SHA-256 doğrular; “Yedekten proje oluştur” da seçilebilir. Yedek doğrulanırken ve açılırken işlenen ve toplam veri miktarı gösterilir.
 - Proje silindiğinde özgün oyun yedeği korunur. Varsayılan olarak son iki geçmiş sürüm tutulur, daha eskileri “Temizlenebilir geçmiş” olarak işaretlenir. Temizlemeden önce ilişkili tüm projeleri denetleyin, işaretleyin ve silmeyi onaylayın. Özgün oyun yedeğini silmek çevirileri silmez.
 - Yedek doğrulaması başarısız olursa özgün oyunu yeniden sağlayabilirsiniz. Yedek kaynağı sembolik bağlantı veya dizin bağlantısı içeriyorsa dosyaları kendiniz koruyun ve bu yedeklemeyi kapatın.
 

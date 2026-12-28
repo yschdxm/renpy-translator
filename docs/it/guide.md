@@ -92,7 +92,7 @@ La posizione predefinita è `backups/originals` nella cartella dati, ma puoi sce
 Archivi identici vengono conservati una sola volta; se una creazione o un aggiornamento viene interrotto, il backup già completato resta disponibile in «Non associati».
 
 - Per i vecchi progetti puoi fare clic su «Aggiungi backup al progetto», selezionare il progetto e fornire la cartella o lo ZIP del gioco originale della stessa versione.
-- «Ripara progetto» seleziona automaticamente il backup associato, verificandone l’hash SHA-256 prima dell’uso; puoi anche usare «Crea progetto da backup».
+- «Ripara progetto» seleziona automaticamente il backup associato, verificandone l’hash SHA-256 prima dell’uso; puoi anche usare «Crea progetto da backup». Durante la verifica e l’estrazione del backup vengono mostrati i dati elaborati e il totale.
 - Eliminare un progetto conserva il backup del gioco originale. Per impostazione predefinita restano le due versioni storiche più recenti; quelle precedenti sono contrassegnate come «Cronologia eliminabile». Prima di eliminarle controlla tutti i progetti associati, seleziona le voci e conferma. Eliminare il backup del gioco originale non elimina le traduzioni.
 - Se la verifica del backup non riesce, fornisci di nuovo il gioco originale. Se l’origine contiene collegamenti simbolici o giunzioni di directory, conserva l’originale manualmente e disattiva il backup per quell’operazione.
 
