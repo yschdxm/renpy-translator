@@ -462,6 +462,8 @@ Jeśli nie ma pliku czcionki do podglądu, strona podaje tę informację. Dla cz
 
 ## 19. Statystyki użycia
 
+Automatyczne odświeżanie zachowuje stronę, sortowanie i pozycję przewijania. Raport pokazuje wykryte brakujące stawki oraz liczbę żądań, których dotyczy każda z nich.
+
 Wybierz zakres dat i filtruj według projektu, dostawcy, modelu, zadania lub statusu. Trendy można oglądać co godzinę, dziennie, miesięcznie lub rocznie. Wybierz kolorowanie według modelu, typu tokena lub projektu i najedź kursorem, aby zobaczyć użycie. Kliknięcie słupka pokazuje szczegóły danego okresu.
 
 „Dziennik żądań” zawiera oś czasu wszystkich zachowanych rekordów zgodnych z filtrem. Kliknij oś czasu lub wiersz tabeli, aby w oknie sprawdzić żądanie, odpowiedź, użycie i czas trwania. Włączenie „Podążaj za najnowszymi” powoduje automatyczne odświeżanie; ręczne wybór wstrzymuje podążanie.

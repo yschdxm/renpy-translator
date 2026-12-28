@@ -461,6 +461,8 @@ Om det inte finns några teckensnittsfiler att förhandsgranska, förklarar sida
 
 ## 19. Användningsstatistik
 
+Automatisk uppdatering behåller sida, sortering och rullningsläge. Rapporten visar identifierade priser som saknas och antalet berörda anrop per pris.
+
 Välj start- och slutdatum och filtrera efter projekt, leverantör, modell, uppgift eller status. Visa trender per timme, dag, månad eller år. Välj färgkodning efter modell, Token-typ eller projekt och hovra för att se förbrukning. Klicka på en stapel för att granska perioden.
 
 Tidslinjen i ”Förfrågningslogg” omfattar alla sparade poster som matchar filtren. Klicka på tidslinjen eller en tabellrad för att granska förfrågan, svaret, förbrukningen och tidsåtgången i en dialogruta. Aktivera ”Följ senaste” för automatisk uppdatering; manuellt val pausar följningen.

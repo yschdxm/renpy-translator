@@ -461,6 +461,8 @@ Jos esikatseltavia fonttitiedostoja ei ole, sivu kertoo sen suoraan. Fonteista, 
 
 ## 19. Käyttötilastot
 
+Automaattinen päivitys säilyttää sivun, lajittelun ja vierityskohdan. Raportti näyttää tunnistetut puuttuvat yksikköhinnat ja kunkin hinnan vaikutuspiiriin kuuluvien pyyntöjen määrän.
+
 Valitse alkamis- ja päättymispäivät ja suodata projektin, palveluntarjoajan, mallin, tehtävän tai tilan mukaan. Voit tarkastella trendejä tunneittain, päivittäin, kuukausittain tai vuosittain. Valitse värit mallin, tokenin tyypin tai projektin mukaan ja vie kursori päälle nähdäksesi kunkin käytön. Napsauta palkkia tarkastellaksesi ajanjaksoa tarkemmin.
 
 ”Pyyntölokit”-näkymän aikajana kattaa kaikki suodattimia vastaavat säilytetyt tietueet. Napsauta aikajanaa tai taulukon riviä, niin näet valintaikkunassa pyynnön, vastauksen, käytön ja keston. Ota ”Seuraa uusimpia” käyttöön automaattista päivitystä varten, ja manuaalinen valinta keskeyttää seurannan.

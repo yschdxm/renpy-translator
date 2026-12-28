@@ -462,6 +462,8 @@ Si aucun fichier n’est disponible pour l’aperçu, la page l’indique direct
 
 ## 19. Statistiques d’utilisation
 
+L’actualisation automatique conserve la page, le tri et la position de défilement. Le rapport indique les tarifs manquants identifiables et le nombre de requêtes concernées par tarif.
+
 Choisissez les dates de début et de fin. Filtrez par projet, fournisseur, modèle, tâche ou état. Affichez les tendances par heure, jour, mois ou année. Choisissez le modèle, le type de Token ou le projet pour distinguer les séries par couleur. Survolez les valeurs pour consulter les usages détaillés. Cliquez sur une barre pour examiner la période correspondante.
 
 La chronologie des « Journaux de requêtes » couvre tous les enregistrements conservés qui correspondent aux filtres. Cliquez sur un événement de la chronologie ou sur une ligne du tableau pour examiner dans une fenêtre la requête, la réponse, l’usage et la durée. « Suivre les dernières requêtes » actualise automatiquement. Une sélection manuelle suspend ce suivi.

@@ -458,6 +458,8 @@ Ha nincs előnézhető betűtípusfájl, az oldal ezt közvetlenül jelzi. A bö
 
 ## 19. Használati statisztika
 
+Az automatikus frissítés megtartja az oldalt, a rendezést és a görgetési pozíciót. A jelentés felsorolja az azonosított hiányzó egységárakat és az egyes árak által érintett kérések számát.
+
 Válasszon kezdő és záró dátumot, és szűrjön projekt, szolgáltató, modell, feladat vagy állapot szerint. A trendet megtekintheti óránként, naponta, havonta vagy évente. Színezze a megjelenítést modell, tokentípus vagy projekt szerint, és rámutatva nézze meg az egyes tételek felhasználását. Egy oszlopra kattintva megtekintheti az adott időszakot.
 
 A „Kérésnaplók” idővonala az összes, a szűrési feltételeknek megfelelő megőrzött rekordot lefedi. Kattintson az idővonalra vagy egy táblázatsorra, és az előugró ablakban ellenőrizze a kérést, a választ, a használatot és az időtartamot. Kapcsolja be a „Legújabb követése” opciót az automatikus frissítéshez, a kézi kijelölés szünetelteti a követést.

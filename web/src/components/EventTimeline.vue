@@ -175,7 +175,7 @@ function locate(force = true) {
 watch(bounds, () => {
   if (view.value) move(view.value.start)
 })
-watch(current, () => locate(false), { immediate: true })
+watch(() => current.value?.id, () => locate(false), { immediate: true })
 
 function keydown(e: KeyboardEvent) {
   if (e.ctrlKey || e.altKey || e.metaKey) return

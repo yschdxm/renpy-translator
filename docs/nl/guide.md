@@ -449,6 +449,8 @@ Is er geen lettertypebestand om te bekijken, dan zegt de pagina dat meteen. Voor
 
 ## 19. Gebruiksstatistieken
 
+Automatisch vernieuwen behoudt de pagina, sortering en scrollpositie. Het rapport toont herkenbare ontbrekende tarieven en het aantal betrokken verzoeken per tarief.
+
 Kies een begin- en einddatum en filter op project, aanbieder, model, taak of status. Bekijk de trend per uur, dag, maand of jaar. Kleur op model, tokentype of project, wijs aan voor het verbruik per onderdeel en klik op een staaf om die periode nader te bekijken.
 
 De tijdlijn in ‘Verzoeklogboeken’ toont alle bewaarde records die aan de filters voldoen. Klik op de tijdlijn of een tabelrij om verzoek, antwoord, verbruik en duur in een venster te bekijken. Schakel ‘Nieuwste volgen’ in voor automatisch vernieuwen; handmatig selecteren pauzeert dit.

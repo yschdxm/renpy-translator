@@ -365,7 +365,24 @@ async function checkUsage(page) {
   await panel.locator('.filters select').first().selectOption('1')
   await panel.getByRole('button', { name: '趋势读数' }).press('Enter')
   await panel.getByRole('table', { name: '趋势读数' }).getByRole('button').first().press('Enter')
-  await panel.getByRole('button', { name: '撤销筛选' }).click()
+  const undo = panel.getByRole('button', { name: '撤销筛选' })
+  await undo.waitFor()
+  if (page.viewportSize().width === 1100) {
+    const follow = panel.getByRole('checkbox', { name: '跟随最新' })
+    const body = panel.locator('.page-shell__body')
+    await panel.locator('th.cost button').click()
+    await panel.locator('th.cost[aria-sort="descending"]').waitFor()
+    await follow.check()
+    await body.evaluate(el => { el.scrollTop = 0 })
+    const poll = await page.waitForRequest(r => r.url().includes('/api/usage/report?'))
+    if (!poll.url().includes('sort=cost') || !(await poll.response())?.ok()) {
+      throw new Error('跟随最新未按当前排序刷新')
+    }
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    if (await body.evaluate(el => el.scrollTop !== 0)) throw new Error('轮询抢走了用量页滚动位置')
+    await follow.uncheck()
+  }
+  await undo.click()
   await panel.getByRole('combobox', { name: '状态', exact: true }).selectOption('error')
   await panel.getByText(/可查看 1 条明细/).waitFor()
   await panel.locator('.usage-requests tbody').getByText('失败', { exact: true }).waitFor()

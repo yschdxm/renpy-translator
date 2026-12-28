@@ -19,7 +19,7 @@ import UsagePrices from '../components/UsagePrices.vue'
 import UsageTrend from '../components/UsageTrend.vue'
 import UsageRequests from '../components/UsageRequests.vue'
 import { useUsageReport, size } from '../composables/useUsageReport'
-import { costs, formatNumber, percent, type UsageGroup } from '../lib/usage'
+import { costs, formatNumber, percent, units, type UsageGroup } from '../lib/usage'
 
 const {
   report, filters, page, count, groups, projects, options, tab, sort, order, loading, error,
@@ -141,16 +141,10 @@ onDeactivated(() => {
 onUnmounted(() => { active.value = false })
 watch([following, active, requestMode], ([follow, visible, requests], _, cleanup) => {
   if (!follow || !visible || !requests) return
-  page.value = 1
-  sort.value = 'time'
-  order.value = 'desc'
   const timer = setInterval(() => {
     if (!document.hidden && !loading.value && !clearing.value) void refresh()
   }, 2500)
   cleanup(() => clearInterval(timer))
-})
-watch([page, sort, order], () => {
-  if (page.value !== 1 || sort.value !== 'time' || order.value !== 'desc') following.value = false
 })
 async function clearDetails() {
   if (clearing.value) return
@@ -171,7 +165,7 @@ async function clearDetails() {
     clearing.value = false
   }
 }
-watch([report, page], () => {
+watch([() => history.value.length, page], () => {
   if (report.value && (history.value.length || page.value > 1)) {
     ledger.value?.scrollIntoView?.({ block: 'nearest' })
   }
@@ -251,6 +245,9 @@ watch([report, page], () => {
         </div>
         <div v-if="summary.count" class="notes rt-t2 rt-fs12">
           <span v-if="summary.priced !== summary.count">{{ tr('未完整计价，仅汇总已知费用。') }}</span>
+          <span v-for="(n, field) in report.missing_prices" :key="field" class="rt-error">
+            {{ tr('配置价格') }} · {{ tr(units[field]) }} {{ tr('未配置') }} ({{ n }} {{ tr('次') }})
+          </span>
           <span v-if="summary.measured !== summary.count">{{ tr('部分用量缺失。') }}</span>
           <span v-if="report.missing_hours">{{ report.missing_hours }} {{ tr('次历史请求仅有日汇总，未绘入小时趋势。') }}</span>
         </div>
@@ -416,7 +413,7 @@ watch([report, page], () => {
   border-radius: var(--rt-radius-sm);
 }
 .tabs button[aria-pressed=true] { color: var(--rt-primary); background: var(--rt-primaryBg); font-weight: 600; }
-.ledger :deep(.usage-scroll) { overflow-x: auto; }
+.ledger :deep(.usage-scroll) { overflow-x: auto; overflow-anchor: none; }
 .ledger :deep(table) { border-collapse: collapse; width: 100%; text-align: end; white-space: nowrap; }
 .ledger :deep(th), .ledger :deep(td) {
   padding: var(--rt-space-2);

@@ -461,6 +461,8 @@ Hvis ingen skriftfiler kan forhåndsvises, forklarer siden dette direkte. Skrift
 
 ## 19. Bruksstatistikk
 
+Automatisk oppdatering beholder side, sortering og rulleposisjon. Rapporten viser hvilke priser som kan fastslås å mangle, og antall berørte forespørsler for hver.
+
 Velg start- og sluttdato, og filtrer etter prosjekt, leverandør, modell, oppgave eller status. Vis trender per time, dag, måned eller år. Fargelegg etter modell, token-type eller prosjekt, hold pekeren over en verdi for å se forbruk, og klikk en søyle for å se perioden i detalj.
 
 Tidslinjen i «Forespørselslogg» omfatter alle lagrede oppføringer som oppfyller filteret. Klikk tidslinjen eller en tabellrad for å se forespørsel, svar, forbruk og varighet i en dialog. Slå på «Følg nyeste» for automatisk oppdatering. Manuelt valg pauser følgingen.

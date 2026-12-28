@@ -461,6 +461,8 @@ Jika tiada fail fon boleh dipratonton, halaman menyatakannya secara terus. Bagi 
 
 ## 19. Statistik penggunaan
 
+Muat semula automatik mengekalkan halaman, susunan dan kedudukan tatal. Laporan menyenaraikan kadar yang dikenal pasti belum diisi dan bilangan permintaan yang terjejas bagi setiap kadar.
+
 Pilih tarikh mula dan tamat, kemudian tapis mengikut projek, penyedia, model, tugas atau status. Lihat trend mengikut jam, hari, bulan atau tahun. Warna boleh dibezakan mengikut model, jenis token atau projek. Tuding untuk melihat penggunaan dan klik bar untuk meneliti tempoh tersebut.
 
 Garis masa dalam «Log permintaan» merangkumi semua rekod tersimpan yang sepadan dengan penapis. Klik garis masa atau baris jadual untuk memeriksa permintaan, respons, penggunaan dan tempoh dalam dialog. Hidupkan «Ikut terkini» untuk memuat semula secara automatik dan pemilihan manual akan menjeda ikutan.

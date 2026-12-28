@@ -461,6 +461,8 @@ Quando não houver arquivo para a prévia, a página informa diretamente. Para f
 
 ## 19. Estatísticas de uso
 
+A atualização automática mantém a página, a ordenação e a posição de rolagem. O relatório mostra as tarifas ausentes identificadas e quantas solicitações cada uma afeta.
+
 Selecione o período e filtre por projeto, provedor, modelo, tarefa ou status. Veja tendências por hora, dia, mês ou ano. Escolha colorir por modelo, tipo de token ou projeto e passe o mouse para inspecionar os valores. Clique em uma barra para detalhar aquele período.
 
 A linha do tempo em «Log de requisições» abrange todos os registros mantidos que atendem ao filtro. Clique na linha do tempo ou na tabela para inspecionar requisição, resposta, uso e duração. Ative «Seguir mais recentes» para atualização automática; selecionar manualmente pausa esse modo.

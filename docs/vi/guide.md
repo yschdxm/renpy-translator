@@ -471,6 +471,8 @@ Nếu thiếu tệp để xem trước, trang sẽ báo. Với phông mà trình
 
 ## 19. Thống kê mức sử dụng
 
+Tự động làm mới giữ nguyên trang, thứ tự sắp xếp và vị trí cuộn. Báo cáo liệt kê các đơn giá xác định được là còn thiếu và số yêu cầu bị ảnh hưởng theo từng đơn giá.
+
 Chọn ngày bắt đầu và kết thúc rồi lọc theo dự án, nhà cung cấp, mô hình, tác vụ hoặc trạng thái. Xem xu hướng theo giờ, ngày, tháng hoặc năm. Có thể dùng màu để phân biệt mô hình, loại token hoặc dự án. Di chuột để xem lượng dùng từng loại và bấm cột để xem chi tiết khung giờ đó.
 
 Dòng thời gian của **Nhật ký yêu cầu** hiển thị các bản ghi còn lưu trong phạm vi lọc. Bấm một sự kiện hoặc hàng để xem yêu cầu, phản hồi, số token và thời gian xử lý. Bật theo dõi bản ghi mới để cập nhật tự động. Khi chọn một mục thủ công, chế độ theo dõi sẽ tạm dừng.

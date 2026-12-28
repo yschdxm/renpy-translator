@@ -450,6 +450,8 @@ Dışa aktarımda her oyun yazı tipinin neyle değiştirileceğine burada karar
 
 ## 19. Kullanım istatistikleri
 
+Otomatik yenileme sayfayı, sıralamayı ve kaydırma konumunu korur. Rapor, belirlenebilen eksik birim fiyatları ve her birinin etkilediği istek sayısını gösterir.
+
 Başlangıç ve bitiş tarihlerini seçin; proje, sağlayıcı, model, görev veya duruma göre süzgeçleyin. Eğilimleri saatlik, günlük, aylık veya yıllık görüntüleyin. Model, Token türü veya projeye göre renklendirin ve kullanımları görmek için üzerine gelin. İlgili dönemi incelemek için çubuğa tıklayın.
 
 “İstek günlüğü”ndeki zaman çizelgesi, süzgeçlerle eşleşen tüm saklanan kayıtları kapsar. Zaman çizelgesine veya tablo satırına tıklayarak isteği, yanıtı, kullanımı ve süreyi açılır pencerede inceleyin. “En sonu takip et” açıkken otomatik yenilenir; elle seçim izlemeyi duraklatır.

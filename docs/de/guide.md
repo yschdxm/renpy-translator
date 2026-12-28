@@ -465,6 +465,8 @@ Wenn keine Schriftartdateien für die Vorschau vorhanden sind, erklärt die Seit
 
 ## 19. Nutzungsstatistik
 
+Automatische Aktualisierungen behalten Seite, Sortierung und Scrollposition bei. Der Bericht zeigt erkennbare fehlende Preise und die jeweils betroffene Anzahl an Anfragen.
+
 Wählen Sie Start- und Enddatum und filtern Sie nach Projekt, Anbieter, Modell, Aufgabe oder Status. Trends lassen sich stündlich, täglich, monatlich oder jährlich anzeigen. Wählen Sie Farben nach Modell, Token-Typ oder Projekt und fahren Sie für Details über die Darstellung. Ein Klick auf einen Balken öffnet den betreffenden Zeitraum.
 
 Die Zeitleiste im Anfrageprotokoll umfasst alle passenden aufbewahrten Einträge. Klicken Sie auf die Zeitleiste oder eine Tabellenzeile, um Anfrage, Antwort, Nutzung und Dauer im Dialog zu prüfen. „Neueste folgen“ aktualisiert automatisch; eine manuelle Auswahl pausiert die Aktualisierung.

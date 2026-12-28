@@ -459,6 +459,8 @@ Quando manca un file di font per l’anteprima, la pagina lo segnala esplicitame
 
 ## 19. Statistiche di utilizzo
 
+L’aggiornamento automatico mantiene pagina, ordinamento e posizione di scorrimento. Il rapporto indica le tariffe mancanti identificabili e il numero di richieste interessate da ciascuna.
+
 Scegli l’intervallo di date e filtra per progetto, fornitore, modello, attività o stato. Visualizza gli andamenti per ora, giorno, mese o anno. Scegli la colorazione per modello, tipo di token o progetto e passa il cursore sulle barre per i dettagli; fai clic su una barra per ingrandire quel periodo.
 
 La sequenza temporale nel «Log richieste» copre tutti i record conservati che corrispondono ai filtri. Fai clic su un punto della sequenza o su una riga della tabella per aprire la finestra con richiesta, risposta, consumo e durata. Attiva «Segui più recenti» per l’aggiornamento automatico; una selezione manuale sospende il tracciamento automatico.

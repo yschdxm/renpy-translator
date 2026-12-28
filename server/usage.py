@@ -280,6 +280,7 @@ def _billing_mask(counts: dict, read_only: bool) -> int:
     """相同非零项的请求能否按新单价计算，答案必然相同。"""
     if cost_units(counts, dict.fromkeys(PRICE_FIELDS, '0'), read_only_cache=read_only) is None:
         return _INCOMPLETE_MASK
+    # 位序与 PRICE_FIELDS 一致，供报表定位缺失的单价。
     return sum(1 << i for i, k in enumerate(('uncached', 'output', 'hit', 'write')) if counts[k])
 
 
@@ -341,8 +342,8 @@ def snapshot(conn: sqlite3.Connection, start: str, end: str) -> tuple:
     """同一读事务获取范围内聚合与受裁剪限制的明细列，不读取请求和响应正文。"""
     conn.execute('BEGIN')
     bounds = (start, end or '9999-12-31')
-    hours = conn.execute('''SELECT day,hour,offset,provider,model,task_type,project_id,config,ok,status,
-                                   previous,calls,retries,known,cache_known,measured,input,output,cached,written,uncached,
+    hours = conn.execute('''SELECT day,hour,minute,offset,provider,model,task_type,project_id,config,ok,status,
+                                   version,mask,previous,calls,retries,known,cache_known,measured,input,output,cached,written,uncached,
                                    coalesce(override_amount,amount) AS amount,
                                    coalesce(override_currency,currency) AS currency,
                                    CASE WHEN override_version IS NULL THEN priced ELSE calls END AS priced
@@ -358,7 +359,12 @@ def snapshot(conn: sqlite3.Connection, start: str, end: str) -> tuple:
                               WHERE substr(ts,1,10) BETWEEN ? AND ?''',
                            bounds).fetchall()
     names = conn.execute('SELECT id,name FROM usage_projects').fetchall()
-    return hours, old, details, {r[0]: r[1] for r in names}, bounds
+    prices = conn.execute('''SELECT config,model,version,input,output,cache_read,cache_write,schedule
+                             FROM usage_prices WHERE (config,model,version) IN (
+                                 SELECT config,model,version FROM usage_hourly
+                                 WHERE day BETWEEN ? AND ? AND priced=0
+                                   AND override_version IS NULL AND mask>0)''', bounds).fetchall()
+    return hours, old, details, {r[0]: r[1] for r in names}, bounds, prices
 
 
 def _legacy(row):
@@ -456,7 +462,13 @@ def _paginate(details, sort, order, page, size):
 def report(data: tuple, *, group='provider', bucket='day', project='', provider='', model='',
            task='', status='', config='', hour='', page=1, size=20, sort='time', order='desc') -> dict:
     """用同一筛选口径生成报表。历史日表无小时、HTTP 码和项目归属。"""
-    hours, old, details, names, (start, end) = data
+    hours, old, details, names, (start, end), prices = data
+    # 只诊断有完整分项的未计价组。按发送版本和分钟核对，不能拿当前价格解释旧请求。
+    rates_by_version = {
+        (p['config'], p['model'], p['version']): dict(p) | json.loads(p['schedule'] or '{}')
+        for p in prices
+    }
+    missing_prices = Counter()
     names.update(legacy='历史未知项目', none='非项目请求')
     # 同名的不同项目仍可通过下拉菜单分别定位。
     duplicates = Counter(names.values())
@@ -496,6 +508,13 @@ def report(data: tuple, *, group='provider', bucket='day', project='', provider=
                     and status_matches(ok, code)] if row['retries'] else []
         repeated = bool(previous)
         summary.add(row, repeated)
+        if not row['priced'] and row.get('mask', -1) > 0:
+            price = rates_by_version.get((row['config'], row['model'], row['version']))
+            rates = price and _rates_at(price, row['hour'], row['minute'], row['offset'])
+            if rates:
+                for i, field in enumerate(PRICE_FIELDS):
+                    if row['mask'] & (1 << i) and rates[field] is None:
+                        missing_prices[field] += row['calls']
         if bucket == 'hour' and not row['hour']:
             missing_hours += row['calls']
         else:
@@ -559,4 +578,4 @@ def report(data: tuple, *, group='provider', bucket='day', project='', provider=
                 groups=sorted(result, key=lambda g: (-g['count'], g['key'])),
                 requests=_paginate(records, sort, order, page, size), total=len(records),
                 filters={k: sorted(filters[k]) for k in ('providers', 'models', 'projects', 'tasks')},
-                missing_hours=missing_hours)
+                missing_hours=missing_hours, missing_prices=dict(missing_prices))

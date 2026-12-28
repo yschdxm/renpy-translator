@@ -462,6 +462,8 @@ Chybí-li soubor písma k náhledu, stránka to výslovně uvede. Písma, která
 
 ## 19. Statistiky využití
 
+Automatická aktualizace zachová stránku, řazení a polohu posunu. Přehled uvádí zjištěné chybějící sazby a počet požadavků, kterých se každá týká.
+
 Zvolte počáteční a koncové datum a filtrujte podle projektu, poskytovatele, modelu, úlohy nebo stavu. Trendy lze zobrazit po hodinách, dnech, měsících nebo letech. Barvy grafu lze vybrat podle modelu, typu tokenů nebo projektu; najetím myší zobrazíte jednotlivé hodnoty. Kliknutím na sloupec zobrazíte podrobnosti daného období.
 
 Časová osa v „Protokolu požadavků“ pokrývá všechny uchovávané záznamy splňující filtr. Kliknutím na časovou osu nebo řádek tabulky otevřete v dialogu požadavek, odpověď, spotřebu a trvání. Zapnutím „Sledovat nejnovější“ zapnete automatické obnovování, ruční výběr sledování pozastaví.

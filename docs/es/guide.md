@@ -461,6 +461,8 @@ Si falta un archivo para la vista previa, la página lo indicará. Para las fuen
 
 ## 19. Estadísticas de uso
 
+La actualización automática conserva la página, el orden y la posición de desplazamiento. El informe indica las tarifas que faltan cuando puede identificarlas y cuántas solicitudes afecta cada una.
+
 Elige fechas de inicio y fin, y filtra por proyecto, proveedor, modelo, tarea o estado. Puedes ver tendencias por hora, día, mes o año, coloreadas por modelo, tipo de token o proyecto, pasando el cursor para ver el desglose. Haz clic en una barra para inspeccionar ese periodo.
 
 La línea de tiempo de «Registro de solicitudes» cubre todos los registros conservados que cumplen los filtros. Haz clic en la línea de tiempo o en una fila de la tabla para revisar solicitud, respuesta, uso y duración en un diálogo. Activa «Seguir lo último» para actualizar automáticamente; seleccionar un elemento manualmente pausa el seguimiento.

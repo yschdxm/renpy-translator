@@ -452,6 +452,8 @@ Jika tidak ada file font yang dapat dipratinjau, halaman akan menjelaskannya sec
 
 ## 19. Statistik pemakaian
 
+Pembaruan otomatis mempertahankan halaman, urutan, dan posisi gulir. Laporan mencantumkan tarif yang terdeteksi belum diisi dan jumlah permintaan yang terdampak untuk setiap tarif.
+
 Pilih tanggal mulai dan akhir, lalu saring menurut proyek, penyedia, model, tugas, atau status. Lihat tren per jam, hari, bulan, atau tahun. Warnai menurut model, jenis Token, atau proyek, lalu arahkan kursor untuk melihat pemakaian tiap bagian. Klik batang untuk memeriksa periode tersebut.
 
 Linimasa di “Log permintaan” mencakup semua catatan tersimpan yang sesuai dengan filter. Klik item linimasa atau baris tabel untuk memeriksa permintaan, respons, pemakaian, dan durasi di dalam dialog. Aktifkan “Ikuti terbaru” untuk menyegarkan otomatis, dan pemilihan manual akan menjeda mode ikuti.

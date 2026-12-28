@@ -461,6 +461,8 @@ Kung walang font file na maaaring i-preview, diretsahang sasabihin ito ng pahina
 
 ## 19. Mga Istatistika ng Paggamit
 
+Pinapanatili ng awtomatikong pag-refresh ang pahina, ayos at posisyon ng pag-scroll. Ipinapakita sa ulat ang mga natukoy na kulang na presyo at bilang ng mga kahilingang apektado ng bawat isa.
+
 Pumili ng petsa ng simula at wakas at mag-filter ayon sa proyekto, provider, modelo, gawain, o status. Tingnan ang trend ayon sa oras, araw, buwan, o taon.
 
 Sinasaklaw ng timeline sa «Mga Log ng Request» ang lahat ng nakaimbak na tala na tumutugma sa filter. I-click ang timeline o hilera upang suriin ang request, response, paggamit, at tagal.

@@ -464,6 +464,8 @@ Dacă nu există fișiere de font pentru previzualizare, pagina precizează aces
 
 ## 19. Statistici de utilizare
 
+Actualizarea automată păstrează pagina, ordinea și poziția de derulare. Raportul indică tarifele lipsă identificate și numărul de cereri afectate de fiecare.
+
 Alege datele de început și de sfârșit și filtrează după proiect, furnizor, model, sarcină sau stare. Poți vedea tendințele pe ore, zile, luni sau ani. Alege modelul, tipul de token sau proiectul pentru colorarea graficului și treci cursorul peste elemente pentru a vedea consumul fiecăruia. Apasă o bară pentru detaliile intervalului respectiv.
 
 Cronologia din „Jurnal cereri” include toate înregistrările păstrate care respectă filtrul. Apasă cronologia sau un rând din tabel pentru a verifica în fereastra modală cererea, răspunsul, consumul și durata. Activează „Urmărește cele mai recente” pentru reîmprospătare automată. O selecție manuală oprește urmărirea.

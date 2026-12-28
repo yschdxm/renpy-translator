@@ -459,6 +459,8 @@ If no font files are available to preview, the page explains why. For fonts the 
 
 ## 19. Usage
 
+Auto-refresh preserves the page, sort order and scroll position. The report lists identifiable missing rates and the number of requests affected by each.
+
 Pick start and end dates and filter by project, provider, model, task, or status. View trends hourly, daily, monthly, or yearly. Choose colors by model, token type, or project, and hover for usage details. Click a bar to drill into that period.
 
 The timeline in Request Logs covers all retained records matching the filters. Click the timeline or a table row to inspect the request, response, usage, and duration in a dialog. Enable “Follow latest” to refresh automatically. Selecting a record pauses automatic updates.

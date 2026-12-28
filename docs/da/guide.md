@@ -461,6 +461,8 @@ Hvis der ikke findes skrifttypefiler til forhåndsvisning, forklarer siden det. 
 
 ## 19. Forbrugsstatistik
 
+Automatisk opdatering bevarer side, sortering og rulleposition. Rapporten viser de manglende priser, der kan identificeres, og antallet af berørte forespørgsler pr. pris.
+
 Vælg start- og slutdato, og filtrer efter projekt, udbyder, model, opgave eller status. Se tendenser pr. time, dag, måned eller år. Farvelæg efter model, tokentype eller projekt, og hold markøren over for at se hvert forbrug. Klik på en søjle for at se perioden nærmere.
 
 Tidslinjen i «Anmodningslog» omfatter alle gemte poster, der matcher filtrene. Klik på tidslinjen eller en tabelrække for at kontrollere anmodning, svar, forbrug og varighed i en dialog. «Følg nyeste» aktiverer automatisk opdatering; et manuelt valg sætter følgningen på pause.
