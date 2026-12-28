@@ -619,12 +619,15 @@ class TemplateRepo:
             batch = [d for d in diffs if d[0] == table]
             if not batch:
                 continue
+            kind = 'dialogue' if table == 'dialogues' else 'ui'
             for _tbl, rid, orig, old_src, new_src in batch:
                 cur = conn.execute(
                     f"UPDATE {table} SET original_template=? "
                     "WHERE id=? AND original_text=? AND COALESCE(original_template,'')=? "
-                    "AND COALESCE(translated_template,'')='' AND name_reviewed=0",
-                    (new_src, rid, orig, old_src),
+                    "AND COALESCE(translated_template,'')='' AND name_reviewed=0 "
+                    "AND NOT EXISTS (SELECT 1 FROM name_decision_rows "
+                    "WHERE kind=? AND row_id=? AND current_snapshot IS NOT NULL)",
+                    (new_src, rid, orig, old_src, kind, rid),
                 )
                 if cur.rowcount != 1:
                     raise ValueError(f'{table} #{rid} 原文或人工绑定状态已变化，中止模板差异写入')

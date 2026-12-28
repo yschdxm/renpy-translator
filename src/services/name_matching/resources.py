@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 import re
 
-RESOURCE_VERSION = '2026.12.19-v3.2'
+RESOURCE_VERSION = '2026.12.28-v3.3'
 
 # 40 种首轮验收语言（按基础语言计数，地域/繁简/双文字变体不重复计）
 SUPPORTED_40_LANGUAGES: tuple[str, ...] = (
@@ -213,7 +213,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'capitán rey reina perro gato lobo señorita joven viejo'
         ),
         speaker_label_hints=_fs(
-            'chico chicos chica chicas hombre hombres mujer mujeres niño niña '
+            'tú usted ustedes vosotros vosotras vos chico chicos chica chicas hombre hombres mujer mujeres niño niña '
             'niños niñas desconocido desconocida extraño extraña guardia ayudante '
             'encapuchado taxista segurata repartidor operario delincuente '
             'recepcionista tatuador doctor doctora médico enfermera profesor '
@@ -266,7 +266,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'monsieur madame mademoiselle tout tous personne ombre ange rose fleur'
         ),
         speaker_label_hints=_fs(
-            'homme femme garçon fille enfant garde docteur voix foule inconnu '
+            'tu vous homme femme garçon fille enfant garde docteur voix foule inconnu '
             'inconnue étranger mère père monsieur madame narrateur système'
         ),
         common_nouns=_fs(
@@ -295,7 +295,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'senhor senhora todos ninguém alguém sombra flor rosa lua sol'
         ),
         speaker_label_hints=_fs(
-            'homem mulher menino menina garoto garota guarda doutor voz multidão '
+            'tu você vocês homem mulher menino menina garoto garota guarda doutor voz multidão '
             'desconhecido estranho mãe pai senhor senhora narrador sistema'
         ),
         common_nouns=_fs(
@@ -326,7 +326,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'signore signora tutti nessuno qualcuno ombra fiore rosa luna sole'
         ),
         speaker_label_hints=_fs(
-            'uomo donna ragazzo ragazza guardia dottore voce folla sconosciuto '
+            'tu voi uomo donna ragazzo ragazza guardia dottore voce folla sconosciuto '
             'straniero madre padre signore signora narratore sistema'
         ),
         common_nouns=_fs(
@@ -362,7 +362,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'mai juni april märz august ernst frank klein groß weiß schwarz braun'
         ),
         speaker_label_hints=_fs(
-            'mann frau junge mädchen wache arzt doktor stimme unbekannter '
+            'du ihr sie mann frau junge mädchen wache arzt doktor stimme unbekannter '
             'fremder mutter vater erzähler system'
         ),
         common_nouns=_fs(
@@ -396,7 +396,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'onbekende vreemdeling moeder vader vriend vriendin iedereen niemand'
         ),
         speaker_label_hints=_fs(
-            'man vrouw jongen meisje bewaker dokter stem onbekende vreemdeling '
+            'jij je jullie u man vrouw jongen meisje bewaker dokter stem onbekende vreemdeling '
             'moeder vader verteller systeem'
         ),
         common_nouns=_fs('man vrouw jongen meisje kind bewaker dokter stem onbekende moeder vader'),
@@ -416,7 +416,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'man kvinna pojke flicka barn vakt läkare doktor röst okänd främling '
             'mamma pappa mor far vän alla ingen någon'
         ),
-        speaker_label_hints=_fs('man kvinna pojke flicka vakt läkare röst okänd främling berättare'),
+        speaker_label_hints=_fs('du ni man kvinna pojke flicka vakt läkare röst okänd främling berättare'),
         common_nouns=_fs('man kvinna pojke flicka barn vakt läkare röst okänd främling'),
         determiners=_fs('en ett den det de denna detta dessa min mitt mina din ditt hans hennes vår'),
         detect_function_words=_fs(
@@ -433,7 +433,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'mand kvinde dreng pige barn vagt læge doktor stemme ukendt fremmed '
             'mor far ven alle ingen nogen'
         ),
-        speaker_label_hints=_fs('mand kvinde dreng pige vagt læge stemme ukendt fremmed fortæller'),
+        speaker_label_hints=_fs('du dig mand kvinde dreng pige vagt læge stemme ukendt fremmed fortæller'),
         common_nouns=_fs('mand kvinde dreng pige barn vagt læge stemme ukendt fremmed'),
         determiners=_fs('en et den det de denne dette disse min mit mine din dit hans hendes vores'),
         detect_function_words=_fs(
@@ -451,7 +451,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'mann kvinne gutt jente barn vakt lege doktor stemme ukjent fremmed '
             'mor far venn alle ingen noen'
         ),
-        speaker_label_hints=_fs('mann kvinne gutt jente vakt lege stemme ukjent fremmed forteller'),
+        speaker_label_hints=_fs('du dere mann kvinne gutt jente vakt lege stemme ukjent fremmed forteller'),
         common_nouns=_fs('mann kvinne gutt jente barn vakt lege stemme ukjent fremmed'),
         determiners=_fs('en ei et den det de denne dette disse min mi mitt dine hans hennes vår'),
         detect_function_words=_fs(
@@ -471,7 +471,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'mies nainen poika tyttö lapsi vartija lääkäri ääni tuntematon vieras '
             'äiti isä ystävä kaikki kukaan joku'
         ),
-        speaker_label_hints=_fs('mies nainen poika tyttö vartija lääkäri ääni tuntematon kertoja'),
+        speaker_label_hints=_fs('sinä te mies nainen poika tyttö vartija lääkäri ääni tuntematon kertoja'),
         common_nouns=_fs('mies nainen poika tyttö lapsi vartija lääkäri ääni tuntematon'),
         detect_function_words=_fs(
             'ja on ei se että oli hän ovat mutta kun niin kuin minä sinä me te he '
@@ -488,7 +488,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'mężczyzna kobieta chłopak dziewczyna dziecko strażnik lekarz głos '
             'nieznajomy nieznajoma obcy matka ojciec przyjaciel wszyscy nikt ktoś'
         ),
-        speaker_label_hints=_fs('mężczyzna kobieta chłopak dziewczyna strażnik lekarz głos nieznajomy narrator'),
+        speaker_label_hints=_fs('ty wy mężczyzna kobieta chłopak dziewczyna strażnik lekarz głos nieznajomy narrator'),
         common_nouns=_fs('mężczyzna kobieta chłopak dziewczyna dziecko strażnik lekarz głos nieznajomy'),
         detect_function_words=_fs(
             'nie się jest na to że do w z i a o jak ale co dla czy lub już '
@@ -505,7 +505,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'muž žena chlapec dívka dítě stráž lékař doktor hlas neznámý neznámá '
             'cizinec matka otec přítel všichni nikdo někdo'
         ),
-        speaker_label_hints=_fs('muž žena chlapec dívka stráž lékař hlas neznámý vypravěč'),
+        speaker_label_hints=_fs('ty vy muž žena chlapec dívka stráž lékař hlas neznámý vypravěč'),
         common_nouns=_fs('muž žena chlapec dívka dítě stráž lékař hlas neznámý'),
         detect_function_words=_fs(
             'je se na v a to že s z do pro o ale jako co jak když nebo už '
@@ -522,7 +522,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'bărbat femeie băiat fată copil paznic doctor medic voce necunoscut '
             'străin mamă tată prieten toți nimeni cineva'
         ),
-        speaker_label_hints=_fs('bărbat femeie băiat fată paznic doctor voce necunoscut narator'),
+        speaker_label_hints=_fs('tu voi bărbat femeie băiat fată paznic doctor voce necunoscut narator'),
         common_nouns=_fs('bărbat femeie băiat fată copil paznic doctor voce necunoscut'),
         detect_function_words=_fs(
             'și de în la cu pe nu este sunt un una o să că dar sau pentru '
@@ -539,7 +539,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'férfi nő fiú lány gyerek őr orvos doktor hang ismeretlen idegen '
             'anya apa barát mindenki senki valaki'
         ),
-        speaker_label_hints=_fs('férfi nő fiú lány őr orvos hang ismeretlen idegen narrátor'),
+        speaker_label_hints=_fs('te ti ön férfi nő fiú lány őr orvos hang ismeretlen idegen narrátor'),
         common_nouns=_fs('férfi nő fiú lány gyerek őr orvos hang ismeretlen idegen'),
         determiners=_fs('a az egy ez az ilyen olyan minden sok néhány'),
         detect_function_words=_fs(
@@ -559,7 +559,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'adam kadın çocuk kız erkek muhafız doktor ses bilinmeyen yabancı '
             'anne baba arkadaş herkes kimse biri'
         ),
-        speaker_label_hints=_fs('adam kadın çocuk kız muhafız doktor ses bilinmeyen yabancı anlatıcı'),
+        speaker_label_hints=_fs('sen siz adam kadın çocuk kız muhafız doktor ses bilinmeyen yabancı anlatıcı'),
         common_nouns=_fs('adam kadın çocuk kız erkek muhafız doktor ses bilinmeyen yabancı'),
         determiners=_fs('bir bu şu o her bazı bütün tüm diğer başka'),
         detect_function_words=_fs(
@@ -576,7 +576,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'anh|em|chị|cô|chú|bác|ông|bà|người|đàn ông|phụ nữ|cậu bé|cô bé|'
             'bác sĩ|bảo vệ|giọng nói|người lạ|mẹ|bố|cha|bạn|mọi người|ai'
         ),
-        speaker_label_hints=_phrases('người lạ|bác sĩ|bảo vệ|giọng nói|mẹ|bố|ông|bà|cô|chú|anh|chị'),
+        speaker_label_hints=_phrases('bạn|em|người lạ|bác sĩ|bảo vệ|giọng nói|mẹ|bố|ông|bà|cô|chú|anh|chị'),
         common_nouns=_phrases('người|đàn ông|phụ nữ|bác sĩ|bảo vệ|mẹ|bố|cha|bạn|giọng nói'),
         titles=_phrases('anh|chị|em|ông|bà|cô|chú|bác|thầy|cô giáo'),
         detect_function_words=_fs(
@@ -593,7 +593,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'pria|wanita|laki-laki|perempuan|anak|penjaga|dokter|suara|asing|orang asing|'
             'ibu|bapak|pak|bu|ayah|teman|semua|tidak|siapa|seseorang'
         ),
-        speaker_label_hints=_phrases('pria|wanita|anak|penjaga|dokter|suara|orang asing|ibu|bapak|pak|bu'),
+        speaker_label_hints=_phrases('kamu|anda|kalian|pria|wanita|anak|penjaga|dokter|suara|orang asing|ibu|bapak|pak|bu'),
         common_nouns=_phrases('pria|wanita|anak|penjaga|dokter|suara|orang asing|ibu|bapak|ayah|teman'),
         titles=_fs('pak bapak bu ibu mas mbak kak kakak bang dokter kapten'),
         detect_function_words=_fs(
@@ -609,7 +609,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'lelaki|perempuan|wanita|budak|pengawal|doktor|suara|asing|orang asing|'
             'ibu|bapa|ayah|emak|kawan|semua|tiada|sesiapa'
         ),
-        speaker_label_hints=_phrases('lelaki|perempuan|wanita|pengawal|doktor|suara|orang asing|ibu|bapa'),
+        speaker_label_hints=_phrases('awak|kamu|anda|lelaki|perempuan|wanita|pengawal|doktor|suara|orang asing|ibu|bapa'),
         common_nouns=_phrases('lelaki|perempuan|wanita|budak|pengawal|doktor|suara|orang asing|ibu|bapa|ayah|kawan'),
         titles=_fs('encik puan cik tuan datuk pak mak abang kakak doktor kapten'),
         detect_function_words=_fs(
@@ -625,7 +625,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'lalaki babae bata guwardiya doktor boses estranghero nanay tatay '
             'kaibigan lahat walang sino kuya ate'
         ),
-        speaker_label_hints=_fs('lalaki babae bata guwardiya doktor boses estranghero nanay tatay kuya ate'),
+        speaker_label_hints=_fs('ikaw ka kayo lalaki babae bata guwardiya doktor boses estranghero nanay tatay kuya ate'),
         common_nouns=_fs('lalaki babae bata guwardiya doktor boses estranghero nanay tatay kaibigan'),
         titles=_fs('kuya ate tatay nanay tito tita lolo lola mang aling doktor kapitan'),
         detect_function_words=_fs(
@@ -644,7 +644,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'мужчина женщина парень девушка мальчик девочка охранник врач доктор '
             'голос толпа незнакомец незнакомка мать отец друг подруга все никто кто'
         ),
-        speaker_label_hints=_fs('мужчина женщина парень девушка охранник врач голос незнакомец рассказчик'),
+        speaker_label_hints=_fs('ты вы мужчина женщина парень девушка охранник врач голос незнакомец рассказчик'),
         common_nouns=_fs('мужчина женщина парень девушка мальчик девочка охранник врач голос незнакомец'),
         detect_function_words=_fs(
             'и в во не что он на я с со как а то все она так его но да ты к у же '
@@ -661,7 +661,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'чоловік жінка хлопець дівчина дитина охоронець лікар голос незнайомець '
             'мати батько друг подруга всі ніхто хтось'
         ),
-        speaker_label_hints=_fs('чоловік жінка хлопець дівчина охоронець лікар голос незнайомець оповідач'),
+        speaker_label_hints=_fs('ти ви чоловік жінка хлопець дівчина охоронець лікар голос незнайомець оповідач'),
         common_nouns=_fs('чоловік жінка хлопець дівчина дитина охоронець лікар голос незнайомець'),
         detect_function_words=_fs(
             'і в у не що він на я з як а то все вона так його але та ти до '
@@ -677,7 +677,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'мъж жена момче момиче дете пазач лекар доктор глас непознат '
             'майка баща приятел всички никой някой'
         ),
-        speaker_label_hints=_fs('мъж жена момче момиче пазач лекар глас непознат разказвач'),
+        speaker_label_hints=_fs('ти вие мъж жена момче момиче пазач лекар глас непознат разказвач'),
         common_nouns=_fs('мъж жена момче момиче дете пазач лекар глас непознат'),
         detect_function_words=_fs(
             'и в на да не се за с от по че но като това този тази тези той тя '
@@ -693,7 +693,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'човек жена дечак девојка чувар лекар глас странац непознати '
             'čovek žena dečak devojka čuvar lekar glas stranac nepoznati'
         ),
-        speaker_label_hints=_fs('човек жена чувар лекар глас странац čovek žena čuvar lekar glas stranac'),
+        speaker_label_hints=_fs('ти ви ti vi човек жена чувар лекар глас странац čovek žena čuvar lekar glas stranac'),
         common_nouns=_fs('човек жена дечак девојка чувар лекар глас странац čovek žena dečak devojka'),
         detect_function_words=_fs(
             'и у је да не се за са од на али као што овај ова ово он она они '
@@ -710,7 +710,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             'άνδρας γυναίκα αγόρι κορίτσι παιδί φρουρός γιατρός φωνή άγνωστος '
             'ξένος μητέρα πατέρας φίλος όλοι κανείς κάποιος'
         ),
-        speaker_label_hints=_fs('άνδρας γυναίκα αγόρι κορίτσι φρουρός γιατρός φωνή άγνωστος αφηγητής'),
+        speaker_label_hints=_fs('εσύ εσείς άνδρας γυναίκα αγόρι κορίτσι φρουρός γιατρός φωνή άγνωστος αφηγητής'),
         common_nouns=_fs('άνδρας γυναίκα αγόρι κορίτσι παιδί φρουρός γιατρός φωνή άγνωστος'),
         determiners=_fs('ο η το οι τα τον την του της έναν μια ένα αυτός αυτή αυτό'),
         detect_function_words=_fs(
@@ -728,7 +728,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ambiguous_words=_phrases(
             'رجل|امرأة|فتى|فتاة|طفل|حارس|طبيب|صوت|مجهول|غريب|أم|أب|صديق|الجميع|لا أحد'
         ),
-        speaker_label_hints=_fs('رجل امرأة حارس طبيب صوت مجهول غريب الراوي'),
+        speaker_label_hints=_fs('رجل امرأة حارس طبيب صوت مجهول غريب الراوي أنت أنتما أنتم أنتن'),
         common_nouns=_fs('رجل امرأة فتى فتاة طفل حارس طبيب صوت مجهول غريب'),
         detect_function_words=_fs(
             'في من على إلى عن مع هذا هذه ذلك تلك التي الذي الذين أن إن لا لم لن '
@@ -743,7 +743,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ambiguous_words=_fs(
             'مرد زن پسر دختر کودک نگهبان پزشک دکتر صدا ناشناس غریبه مادر پدر دوست همه هیچکس'
         ),
-        speaker_label_hints=_fs('مرد زن پسر دختر نگهبان پزشک صدا ناشناس غریبه راوی'),
+        speaker_label_hints=_fs('مرد زن پسر دختر نگهبان پزشک صدا ناشناس غریبه راوی تو شما'),
         common_nouns=_fs('مرد زن پسر دختر کودک نگهبان پزشک صدا ناشناس غریبه'),
         detect_function_words=_fs(
             'و در به از که را این آن با برای است هست بود شد می نه یک هم اما یا '
@@ -758,7 +758,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ambiguous_words=_phrases(
             'איש|אישה|ילד|ילדה|נער|נערה|שומר|רופא|קול|אלמוני|זר|אמא|אבא|חבר|כולם|אף אחד'
         ),
-        speaker_label_hints=_fs('איש אישה שומר רופא קול אלמוני זר מספר'),
+        speaker_label_hints=_fs('איש אישה שומר רופא קול אלמוני זר מספר אתה את אתם אתן'),
         common_nouns=_fs('איש אישה ילד ילדה שומר רופא קול אלמוני זר'),
         detect_function_words=_fs(
             'את של על לא אני אתה את הוא היא אנחנו אתם הם זה זאת אלה עם גם '
@@ -773,7 +773,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ambiguous_words=_fs(
             'آدمی عورت لڑکا لڑکی بچہ محافظ ڈاکٹر آواز اجنبی نامعلوم ماں باپ دوست سب کوئی'
         ),
-        speaker_label_hints=_fs('آدمی عورت محافظ ڈاکٹر آواز اجنبی نامعلوم راوی'),
+        speaker_label_hints=_fs('آدمی عورت محافظ ڈاکٹر آواز اجنبی نامعلوم راوی آپ تم تو'),
         common_nouns=_fs('آدمی عورت لڑکا لڑکی محافظ ڈاکٹر آواز اجنبی نامعلوم'),
         detect_function_words=_fs(
             'اور کے کی کا کو میں سے پر ہے ہیں تھا تھی تھے نہیں یہ وہ اس ان '
@@ -790,7 +790,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ambiguous_words=_fs(
             'आदमी औरत लड़का लड़की बच्चा रक्षक डॉक्टर आवाज़ अजनबी अनजान माँ पिता दोस्त सब कोई'
         ),
-        speaker_label_hints=_fs('आदमी औरत रक्षक डॉक्टर आवाज़ अजनबी अनजान कथावाचक'),
+        speaker_label_hints=_fs('आदमी औरत रक्षक डॉक्टर आवाज़ अजनबी अनजान कथावाचक आप तुम तू'),
         common_nouns=_fs('आदमी औरत लड़का लड़की रक्षक डॉक्टर आवाज़ अजनबी अनजान'),
         detect_function_words=_fs(
             'है हैं था थी थे का के की को में से पर और यह वह मैं तुम आप हम वे '
@@ -805,7 +805,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ambiguous_words=_fs(
             'মানুষ মহিলা ছেলে মেয়ে শিশু প্রহরী ডাক্তার কণ্ঠ অচেনা মা বাবা বন্ধু সবাই কেউ'
         ),
-        speaker_label_hints=_fs('মানুষ মহিলা প্রহরী ডাক্তার কণ্ঠ অচেনা কথক'),
+        speaker_label_hints=_fs('মানুষ মহিলা প্রহরী ডাক্তার কণ্ঠ অচেনা কথক আপনি তুমি তুই তোমরা আপনারা'),
         common_nouns=_fs('মানুষ মহিলা ছেলে মেয়ে প্রহরী ডাক্তার কণ্ঠ অচেনা'),
         detect_function_words=_fs(
             'আমি তুমি সে আমরা তোমরা তারা এই সেই এবং বা কিন্তু না হ্যাঁ কি কে '
@@ -820,7 +820,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ambiguous_words=_fs(
             'माणूस स्त्री मुलगा मुलगी मूल रक्षक डॉक्टर आवाज अनोळखी आई वडील मित्र सर्व कोणी'
         ),
-        speaker_label_hints=_fs('माणूस स्त्री रक्षक डॉक्टर आवाज अनोळखी निवेदक'),
+        speaker_label_hints=_fs('माणूस स्त्री रक्षक डॉक्टर आवाज अनोळखी निवेदक तू तुम्ही'),
         common_nouns=_fs('माणूस स्त्री मुलगा मुलगी रक्षक डॉक्टर आवाज अनोळखी'),
         detect_function_words=_fs(
             'आहे आहेत होता होती होते आणि किंवा पण नाही हो मी तू तुम्ही आम्ही ते '
@@ -835,7 +835,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ambiguous_words=_fs(
             'மனிதன் பெண் பையன் சிறுமி காவலர் மருத்துவர் குரல் அந்நியன் அம்மா அப்பா நண்பர்'
         ),
-        speaker_label_hints=_fs('மனிதன் பெண் காவலர் மருத்துவர் குரல் அந்நியன்'),
+        speaker_label_hints=_fs('மனிதன் பெண் காவலர் மருத்துவர் குரல் அந்நியன் நீ நீங்கள்'),
         common_nouns=_fs('மனிதன் பெண் பையன் சிறுமி காவலர் மருத்துவர் குரல் அந்நியன்'),
         detect_function_words=_fs(
             'நான் நீ அவர் அவள் நாம் நீங்கள் அவர்கள் இது அது மற்றும் ஆனால் '
@@ -850,7 +850,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ambiguous_words=_fs(
             'మనిషి మహిళ అబ్బాయి అమ్మాయి కాపలాదారు డాక్టర్ గొంతు అపరిచితుడు అమ్మ నాన్న స్నేహితుడు'
         ),
-        speaker_label_hints=_fs('మనిషి మహిళ కాపలాదారు డాక్టర్ గొంతు అపరిచితుడు'),
+        speaker_label_hints=_fs('మనిషి మహిళ కాపలాదారు డాక్టర్ గొంతు అపరిచితుడు నువ్వు మీరు'),
         common_nouns=_fs('మనిషి మహిళ అబ్బాయి అమ్మాయి కాపలాదారు డాక్టర్ గొంతు అపరిచితుడు'),
         detect_function_words=_fs(
             'నేను నీవు మీరు అతను ఆమె మనం వారు ఇది అది మరియు కానీ కాదు అవును '
@@ -867,13 +867,15 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ambiguous_words=_fs(
             '男子 女子 男孩 女孩 女生 男生 男人 女人 少年 少女 老人 守卫 警卫 医生 护士 '
             '老师 学生 声音 众人 陌生人 神秘人 未知 旁白 系统 玩家 母亲 父亲 妈妈 爸爸 '
-            '老板 店员 侍者 司机 身影 黑影 怪物 明'
+            '老板 店员 侍者 司机 身影 黑影 怪物 明 '
+            '守衛 警衛 醫生 護士 老師 學生 聲音 眾人 系統 母親 父親 媽媽 老闆 店員 司機'
         ),
         speaker_label_hints=_fs(
             '男子 女子 男孩 女孩 男人 女人 守卫 医生 老师 声音 众人 陌生人 神秘人 '
-            '未知 旁白 系统 玩家 妈妈 爸爸 老板 身影'
+            '未知 旁白 系统 玩家 妈妈 爸爸 老板 身影 '
+            '守衛 醫生 老師 聲音 眾人 系統 媽媽 老闆 你 妳 您 你们 你們 妳們'
         ),
-        common_nouns=_fs('男子 女子 男孩 女孩 男人 女人 守卫 医生 声音 陌生人 神秘人'),
+        common_nouns=_fs('男子 女子 男孩 女孩 男人 女人 守卫 医生 声音 陌生人 神秘人 守衛 醫生 聲音'),
         detect_function_words=_fs(
             '的 了 是 在 我 你 他 她 它 们 这 那 有 不 就 都 也 很 和 与 对 说 要 会 '
             '可以 没有 什么 怎么 为什么 哪里 因为 所以 但是 如果 还是 已经 正在 一下 '
@@ -888,7 +890,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             '男 女 少年 少女 青年 老人 警備 医者 先生 声 群衆 見知らぬ人 不明 '
             'ナレーター システム プレイヤー 母 父 友達 みんな 誰'
         ),
-        speaker_label_hints=_fs('男 女 少年 少女 医者 声 群衆 見知らぬ人 不明 ナレーター システム'),
+        speaker_label_hints=_fs('男 女 少年 少女 医者 声 群衆 見知らぬ人 不明 ナレーター システム あなた あなたたち 君 お前 貴方'),
         common_nouns=_fs('男 女 少年 少女 医者 声 群衆 見知らぬ人'),
         # 日语认可的敬称与常见人名后附助词（最长优先匹配，核心名与敬称/助词分别记录）
         allowed_right_suffixes=(
@@ -910,7 +912,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
             '남자 여자 소년 소녀 아이 경비 의사 선생님 목소리 군중 낯선사람 '
             '알수없음 내레이터 시스템 엄마 아빠 친구 모두 아무도 누군가'
         ),
-        speaker_label_hints=_fs('남자 여자 소년 소녀 경비 의사 목소리 알수없음 내레이터 시스템'),
+        speaker_label_hints=_fs('남자 여자 소년 소녀 경비 의사 목소리 알수없음 내레이터 시스템 너 당신 너희 여러분'),
         common_nouns=_fs('남자 여자 소년 소녀 아이 경비 의사 목소리'),
         # 韩语人名后常见助词/敬称（最长优先，与姓名核心分别记录，译文端仅关联中文姓名）
         allowed_right_suffixes=(
@@ -933,7 +935,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         code='th', name_zh='泰语', scripts=('Thai',), space_delimited=False, has_case=False,
         support_tier='experimental', conservative_spaceless=True,
         ambiguous_words=_fs('ชาย หญิง เด็ก ยาม หมอ เสียง คนแปลกหน้า แม่ พ่อ เพื่อน ทุกคน'),
-        speaker_label_hints=_fs('ชาย หญิง ยาม หมอ เสียง คนแปลกหน้า ผู้บรรยาย'),
+        speaker_label_hints=_fs('ชาย หญิง ยาม หมอ เสียง คนแปลกหน้า ผู้บรรยาย คุณ เธอ พวกคุณ'),
         common_nouns=_fs('ชาย หญิง เด็ก ยาม หมอ เสียง คนแปลกหน้า'),
         titles=_fs('คุณ พี่ น้อง ลุง ป้า น้า อา นาย นาง นางสาว หมอ'),
         detect_function_words=_fs('ฉัน ผม คุณ เขา เธอ เรา พวกเขา นี้ นั้น และ แต่ หรือ ไม่ ใช่ ครับ ค่ะ สวัสดี ขอบคุณ'),
@@ -943,7 +945,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         code='km', name_zh='高棉语', scripts=('Khmr',), space_delimited=False, has_case=False,
         support_tier='experimental', conservative_spaceless=True,
         ambiguous_words=_fs('បុរស ស្ត្រី ក្មេង ឆ្មាំ វេជ្ជបណ្ឌិត សំឡេង ជនចម្លែក ម្តាយ ឪពុក មិត្ត'),
-        speaker_label_hints=_fs('បុរស ស្ត្រី ឆ្មាំ វេជ្ជបណ្ឌិត សំឡេង ជនចម្លែក'),
+        speaker_label_hints=_fs('បុរស ស្ត្រី ឆ្មាំ វេជ្ជបណ្ឌិត សំឡេង ជនចម្លែក អ្នក អ្នកឯង'),
         common_nouns=_fs('បុរស ស្ត្រី ក្មេង ឆ្មាំ វេជ្ជបណ្ឌិត សំឡេង ជនចម្លែក'),
         detect_function_words=_fs('ខ្ញុំ អ្នក គាត់ នាង យើង ពួកគេ នេះ នោះ និង ប៉ុន្តែ ឬ មិន បាទ ចាស សួស្តី អរគុណ'),
         detect_distinctive_chars='កខគឃងចឆជឈញដឋឌឍណតថទធនបផពភមយរលវសហឡអាិីឹឺុូួើឿៀេែៃោៅំះៈ',
@@ -952,7 +954,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         code='my', name_zh='缅甸语', scripts=('Mymr',), space_delimited=False, has_case=False,
         support_tier='experimental', conservative_spaceless=True,
         ambiguous_words=_fs('ယောက်ျား မိန်းမ ကလေး အစောင့် ဆရာဝန် အသံ သူစိမ်း အမေ အဖေ သူငယ်ချင်း'),
-        speaker_label_hints=_fs('ယောက်ျား မိန်းမ အစောင့် ဆရာဝန် အသံ သူစိမ်း'),
+        speaker_label_hints=_fs('ယောက်ျား မိန်းမ အစောင့် ဆရာဝန် အသံ သူစိမ်း မင်း ခင်ဗျား ရှင်'),
         common_nouns=_fs('ယောက်ျား မိန်းမ ကလေး အစောင့် ဆရာဝန် အသံ သူစိမ်း'),
         titles=_fs('ဦး ဒေါ် ကို မ မောင် ဆရာ ဆရာမ'),
         detect_function_words=_fs('ကျွန်တော် ကျွန်မ မင်း သူ သူမ ငါတို့ ဒီ ဟို နှင့် ဒါပေမဲ့ မ ဟုတ် ကျေးဇူး မင်္ဂလာပါ'),
@@ -983,6 +985,9 @@ def get_language_pack(tag: str | None, *, text_script: str = '') -> LanguagePack
 
     # 校验显式脚本子标签（如 sr-Latn / sr-Cyrl）或当前文本脚本与目标语种脚本一致，严禁跨脚本继承
     sub_script = tag_script_subtag(norm)
+    # Hans/Hant 区分简繁写法，Unicode 脚本检测对两者都返回 Hani。
+    if base == 'zh' and sub_script in ('Hans', 'Hant'):
+        sub_script = 'Hani'
     if sub_script:
         if pack.scripts and sub_script not in pack.scripts:
             return UND_PACK

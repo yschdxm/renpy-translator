@@ -623,7 +623,9 @@ def detect_local_sentence_language(
     if non_latn and (not inh_scripts or any(sc not in inh_scripts for sc in non_latn)):
         res = detect_language([probe_text], min_tokens=1)
         if res.language != 'und' and res.confidence in ('high', 'medium'):
-            if base_language(res.language) != inh_base:
+            # 只允许新出现的文字系统触发切换。混入汉字不能把已锁定的英语切成波兰语。
+            detected_pack = LANGUAGE_PACKS.get(base_language(res.language))
+            if detected_pack and any(sc in non_latn and sc not in inh_scripts for sc in detected_pack.scripts):
                 return res.language, 'local_script_switch'
 
     # 同拉丁脚本内检测局部英语短句（如西语项目中夹杂的引擎 UI 或 "May I go?"）

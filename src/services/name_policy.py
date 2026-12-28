@@ -1305,7 +1305,8 @@ def _compute_impact(
         b_unres = [(u['start'], u['end'], u['reason_code'], u['effective_candidates']) for u in b_an['unresolved_spans']]
         a_unres = [(u['start'], u['end'], u['reason_code'], u['effective_candidates']) for u in a_an['unresolved_spans']]
 
-        if collect_diffs and not r.get('dst') and int(r.get('reviewed') or 0) == 0:
+        editable = not r.get('dst') and not r.get('_decisions') and not int(r.get('reviewed') or 0)
+        if collect_diffs and editable:
             old_src = r.get('src') or ''
             if a_src != old_src:
                 table = 'dialogues' if kind == 'dialogue' else 'ui_texts'
@@ -1330,7 +1331,7 @@ def _compute_impact(
         is_affected = (b_src != a_src or b_unres != a_unres)
         if is_affected:
             affected_rows += 1
-            if not r['dst'] and not r['reviewed'] and b_src != a_src:
+            if editable and b_src != a_src:
                 source_refreshed += 1
             if len(samples) < 10:
                 samples.append({

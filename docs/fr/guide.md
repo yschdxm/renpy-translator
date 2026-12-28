@@ -135,6 +135,8 @@ Après filtrage, cochez uniquement les personnages à convertir et excluez les v
 
 ### Révision des associations de noms
 
+Par défaut, l’application écarte les mots courants en minuscules comme `you` et `woman` avant de rechercher les personnages homonymes. Pour les écritures sans distinction de casse, elle tient compte des appellations et des limites de mots propres à la langue.
+
 La vue d’ensemble donne directement accès aux entrées qui demandent une décision. Si plusieurs personnages tirent leur nom de la même variable, « Personnages et appellations » permet de choisir le nom traduit à employer dans le texte. Les fiches de personnages restent indépendantes.
 
 1. Dans **Association directe possible**, sélectionnez une phrase à gauche et comparez le texte source, la traduction actuelle et l’effet de l’association. Confirmez une entrée pour passer automatiquement à la suivante.

@@ -134,6 +134,8 @@ Selepas menapis, tanda hanya watak yang perlu ditukar dan kecualikan nilai senam
 
 ### Semakan perkaitan nama
 
+Secara lalai, aplikasi menapis perkataan biasa berhuruf kecil seperti `you` dan `woman` sebelum menyemak nama yang sama. Bagi tulisan tanpa huruf besar dan kecil, aplikasi menyemak bentuk sapaan dan sempadan perkataan dalam bahasa tersebut.
+
 Dalam gambaran keseluruhan, anda boleh membuka terus entri yang perlu dinilai. Jika beberapa watak memperoleh nama daripada pemboleh ubah yang sama, tentukan dalam «Watak dan sapaan» nama terjemahan yang digunakan dalam teks. Watak kekal berasingan.
 
 1. Dalam **Boleh dipautkan terus**, pilih satu ayat di sebelah kiri dan bandingkan teks asal, terjemahan semasa serta kesan perkaitan di sebelah kanan. Selepas satu entri disahkan, tumpuan beralih secara automatik kepada entri seterusnya.

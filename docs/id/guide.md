@@ -126,6 +126,8 @@ Setelah disaring, centang hanya karakter yang perlu dikonversi dan kecualikan ni
 
 ### Tinjauan tautan nama
 
+Secara default, aplikasi menyaring kata umum berhuruf kecil seperti `you` dan `woman` sebelum memeriksa nama yang sama. Untuk aksara tanpa huruf besar dan kecil, aplikasi memeriksa sapaan dan batas kata dalam bahasa tersebut.
+
 Dari ringkasan Anda dapat langsung membuka entri yang perlu dinilai. Jika beberapa karakter mengambil nama dari variabel yang sama, Anda dapat menentukan di “Karakter dan sapaan” nama terjemahan siapa yang dipakai di dalam teks, dan karakter tetap berdiri sendiri.
 
 1. Di **Dapat langsung ditautkan**, pilih satu kalimat dari kiri. Di kanan Anda dapat membandingkan teks asli, terjemahan saat ini, dan efek penautannya. Setelah mengonfirmasi satu entri, otomatis berpindah ke entri berikutnya.

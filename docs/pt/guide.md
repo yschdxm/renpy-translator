@@ -134,6 +134,8 @@ Após filtrar, marque apenas os personagens que deseja converter e exclua valore
 
 ### Revisão de vínculos de nomes
 
+Por padrão, o aplicativo exclui palavras comuns em minúsculas como `you` e `woman` antes de verificar se há personagens com o mesmo nome. Nas escritas sem distinção entre maiúsculas e minúsculas, considera as formas de tratamento e os limites das palavras do idioma.
+
 Pela visão geral, você pode ir direto às entradas que precisam de decisão. Se vários personagens usarem o mesmo nome vindo de uma variável, defina em «Personagens e formas de tratamento» qual tradução será usada no texto, mantendo os personagens independentes.
 
 1. Em **Vínculo direto**, selecione uma frase à esquerda e compare à direita o original, a tradução atual e o efeito do vínculo. Após confirmar uma entrada, o cursor avança automaticamente para a próxima.

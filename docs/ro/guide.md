@@ -137,6 +137,8 @@ După filtrare, bifează numai personajele pe care vrei să le convertești și 
 
 ### Verificarea asocierilor de nume
 
+În mod implicit, aplicația exclude cuvintele comune scrise cu litere mici, precum `you` și `woman`, înainte de a căuta personaje cu același nume. Pentru scrierile fără majuscule și minuscule, verifică formele de adresare și limitele cuvintelor din limba respectivă.
+
 Din pagina de prezentare poți deschide direct intrările care necesită decizie. Dacă mai multe personaje își iau numele din aceeași variabilă, poți stabili în „Personaje și adresări” al cui nume tradus este folosit în text. Înregistrările personajelor rămân independente.
 
 1. În **Se poate asocia direct**, alege o propoziție în stânga. În dreapta sunt comparate textul original, traducerea curentă și efectul asocierii. După confirmarea unei intrări, poziția trece automat la următoarea.

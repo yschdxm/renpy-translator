@@ -134,6 +134,8 @@ Pagkatapos mag-filter, piliin lamang ang mga karakter na kailangang i-convert at
 
 ### Pagsusuri ng Link ng Pangalan
 
+Bilang default, inaalis muna ng app ang mga karaniwang salitang nakasulat sa maliliit na titik, gaya ng `you` at `woman`, bago tingnan kung may magkakapangalan na tauhan. Sa mga sistemang walang malalaki at maliliit na titik, ginagamit ang mga pantawag at hangganan ng salita sa wika.
+
 Maaaring direktang pumunta mula sa Pangkalahatang-ideya sa mga entry na nangangailangan ng pasya. Kung maraming karakter ang kumukuha ng pangalan mula sa iisang variable, tukuyin sa «Mga Karakter at Tawagan» kung kaninong salin ang gagamitin sa teksto habang nananatiling hiwalay ang mga karakter.
 
 1. Sa **Handa nang i-link**, pumili ng linya sa kaliwa. Sa kanan, ihambing ang orihinal, kasalukuyang salin, at epekto ng link. Kapag kinumpirma, awtomatiko itong lilipat sa susunod.

@@ -122,6 +122,8 @@ Vink na het filteren alleen de personages aan die je wilt omzetten en laat handm
 
 ### Controle van naamkoppelingen
 
+Standaard filtert de app gewone woorden in kleine letters zoals `you` en `woman` weg voordat hij controleert op dubbele namen. Bij schriften zonder hoofdletters en kleine letters kijkt de app naar aanspreekvormen en woordgrenzen in de taal.
+
 Vanuit het overzicht ga je rechtstreeks naar de items die beoordeeld moeten worden. Halen meerdere personages hun naam uit dezelfde variabele, dan kun je bij ‘Personages en aanspreekvormen’ aangeven wiens vertaalnaam in de tekst wordt gebruikt; de personages blijven afzonderlijk.
 
 1. Kies bij **Direct koppelbaar** links een zin; rechts zie je de brontekst, de huidige vertaling en het effect van de koppeling. Na bevestiging ga je automatisch naar de volgende.

@@ -134,6 +134,8 @@ Efter filtrering afkrydses kun de karakterer, der skal konverteres; manuelt indt
 
 ### Gennemgang af navnetilknytninger
 
+Som standard frasorterer appen almindelige ord med små bogstaver som `you` og `woman`, før den tjekker for ens navne. For skriftsystemer uden store og små bogstaver bruger den sprogets tiltaleformer og ordgrænser.
+
 Fra Projektoversigt kan du gå direkte til poster, der kræver vurdering. Hvis flere karakterer får navn fra samme variabel, kan du under «Karakterer og tiltaleformer» vælge, hvis oversatte navn der skal bruges i brødteksten. Karaktererne forbliver adskilte.
 
 1. Under **Kan tilknyttes direkte** vælges en linje til venstre; til højre sammenlignes kildetekst, aktuel oversættelse og tilknytningens effekt. Når en linje bekræftes, flyttes markøren automatisk til den næste.

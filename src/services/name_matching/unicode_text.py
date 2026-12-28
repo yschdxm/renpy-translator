@@ -21,6 +21,8 @@ _FORMAT_PLACEHOLDER_RE = re.compile(
 
 # 日语汉字姓名左侧允许直接相邻的平假名助词（非助词平假名如 `お太郎` 不视为自动词界）
 _JA_LEFT_HIRA_PARTICLES = frozenset('はがをにへとでのもやかねよわて')
+_JA_KANA_HONORIFICS = ('さん', 'ちゃん', 'くん', 'さま', 'せんぱい')
+_JA_LONGER_KANA_NAME = re.compile(r'[ぁ-ゖ]*(?:' + '|'.join(_JA_KANA_HONORIFICS) + ')')
 
 # Ren'Py 文本标签（不含未闭合花括号，区分转义 {{）
 # 合法控制转义序列（字面 \n / \t / \" / \' / \\ / \% 等）
@@ -581,7 +583,7 @@ def check_word_boundaries(
     """统一校验区间 [start, end) 的保护区、字素簇与脚本词界。
 
     返回 (ok, reason, suffix_span):
-    - ok=False 时 reason 说明拒因（'protected_overlap' | 'grapheme_split' | 'intraword' | 'spaceless_unbounded'）
+    - ok=False 时 reason 说明拒因；只有 'intraword' 允许进一步尝试无空格分词。
     - suffix_span: 若右侧存在被语种规则显式认可的敬称/助词（如日语 さん、韩语 에게），返回其区间 (end, suf_end)
     """
     if start < 0 or end > len(text) or start >= end:
@@ -605,6 +607,11 @@ def check_word_boundaries(
     right_is_prot = _is_boundary_protected_edge(end, pspans, 'right')
     right_ch = '' if (end == len(text) or right_is_prot) else text[end]
 
+    # 数字和连接标点是标识符边界硬约束，不能被跨脚本或无空格分词重新放行。
+    for adjacent in (left_ch, right_ch):
+        if adjacent and unicodedata.category(adjacent) in ('Nd', 'Nl', 'No', 'Pc'):
+            return False, 'identifier', None
+
     # 检查左侧边界
     if left_ch:
         if left_ch == ZWNJ:
@@ -618,8 +625,14 @@ def check_word_boundaries(
                 return False, 'intraword', None
             # 若左侧是拉丁/西里尔/希腊/阿拉伯/印度/韩文/泰/高棉/缅/汉字等与匹配同属连续词脚本
             if _scripts_stick_together(l_sc, m_scripts, m_dom):
+                # 私はさくらさん：左侧助词前为汉字，右侧有明确敬称，不能只看假名相邻。
+                if (m_dom == 'Hira' and left_ch in _JA_LEFT_HIRA_PARTICLES
+                        and start >= 2 and char_script(text[start - 2]) == 'Hani'
+                        and text.startswith(_JA_KANA_HONORIFICS, end)
+                        and lang.split('-')[0] == 'ja'):
+                    pass
                 # 阿拉伯语受控黏连前缀（如 وعلي 中的 و，仅限 lang=='ar' 且插件启用）
-                if m_dom == 'Arab' and l_sc == 'Arab' and (allow_arabic_proclitic_left or lang.split('-')[0].lower() == 'ar'):
+                elif m_dom == 'Arab' and l_sc == 'Arab' and (allow_arabic_proclitic_left or lang.split('-')[0].lower() == 'ar'):
                     from .plugins import is_valid_arabic_proclitic_left
                     ar_ok, _ar_pref = is_valid_arabic_proclitic_left(text, start, protected_spans=pspans)
                     if ar_ok:
@@ -735,6 +748,9 @@ def _match_allowed_right_suffix(
         if suf_end not in grapheme_bounds:
             continue
         if overlaps_any(end, suf_end, protected_spans):
+            continue
+        # ゆきのりさん 中的 の 可能属于更长的平假名姓名，不能当作 ゆき 后的助词。
+        if matched_dom == 'Hira' and len(suf) == 1 and _JA_LONGER_KANA_NAME.match(text, suf_end):
             continue
         # 助词/敬称之后必须到达词尾、标点、空白、保护区或不同脚本（如日语助词后再接动词或标点）
         if suf_end == len(text) or _is_boundary_protected_edge(suf_end, protected_spans, 'right'):

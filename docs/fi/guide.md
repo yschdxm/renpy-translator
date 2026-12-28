@@ -134,6 +134,8 @@ Valitse suodatuksen jälkeen vain ne hahmot, jotka haluat muuntaa, ja jätä poi
 
 ### Nimiyhteyksien tarkistus
 
+Oletusarvoisesti sovellus suodattaa pienillä kirjaimilla kirjoitetut yleissanat kuten `you` ja `woman` ennen samannimisten hahmojen tarkistusta. Jos kirjoitusjärjestelmässä ei erotella isoja ja pieniä kirjaimia, sovellus tarkistaa kielen puhuttelumuodot ja sanarajat.
+
 Yleiskatsauksesta pääset suoraan kohteisiin, jotka vaativat arviointia. Jos useat hahmot saavat nimensä samasta muuttujasta, voit määrittää kohdassa ”Hahmot ja puhuttelumuodot”, kenen käännettyä nimeä tekstissä käytetään, ja hahmot pysyvät silti erillisinä.
 
 1. Valitse kohdassa **Suoraan yhdistettävät** vasemmalta lause, niin oikealla voit verrata lähdetekstiä, nykyistä käännöstä ja yhdistämisen tulosta. Kun vahvistat yhden, siirryt automaattisesti seuraavaan.

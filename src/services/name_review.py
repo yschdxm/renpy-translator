@@ -37,7 +37,7 @@ from services.name_matching.unicode_text import (
     scan_protected_spans,
 )
 from services.name_template import (
-    NameTemplates, PROTECTED, RESERVED, TOKEN, _words, validate,
+    NameTemplates, PROTECTED, RESERVED, RULESET_V3, TOKEN, _words, validate,
 )
 from services.name_positions import project, present_suggestions
 from services.name_review_positions import (
@@ -786,7 +786,13 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
         for o in active_occs:
             candidates.update(o['effective_candidates'])
         if reverse_trie and has_tr:
-            candidates.update(_reverse_candidates_outside_protected(raw, reverse_trie))
+            reverse = _reverse_candidates_outside_protected(raw, reverse_trie)
+            # “woman → 女人”等同角色的译文不能推翻原文排除；其他译名、同句有效人名仍保留。
+            if reverse and names.ruleset == RULESET_V3:
+                for span in excluded_spans:
+                    if span['reason_code'] == 'ordinary_word_context' and span['text'].islower():
+                        reverse.difference_update(span['effective_candidates'])
+            candidates.update(reverse)
 
         # 独立 UI 字符串若精确等于 speaker_only 角色显示名（且未触发身份冲突），需按 UI 单独复核
         has_ui_conflict = any(o.get('reason_code') == 'ui_identity_conflict' for o in unresolved_spans)

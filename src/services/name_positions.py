@@ -96,6 +96,12 @@ def project(item, analysis, raw_row, names):
     saved = [p for p in reconciled if p['start'] >= 0]
     if len(saved) != len(reconciled):
         item['historical_risk'] = True
+    # 暂缓没有确定身份。新规则已排除的位置沿用当前规则，保留数据库中的原始决定及历史。
+    current = [p for p in saved if not (
+        p['decision'] == 'deferred' and positions.get(_span(p), {}).get('excluded')
+    )]
+    dropped_deferred = len(current) < len(saved)
+    saved = current
     for p in saved:
         key = _span(p)
         cur = positions.get(key)
@@ -113,6 +119,13 @@ def project(item, analysis, raw_row, names):
     saved_keys = {_span(p) for p in saved}
     missing = [p for p in ordered if p['decision'] in OPEN or
                (not p['excluded'] and _span(p) not in saved_keys)]
+    if dropped_deferred and not missing and not item.get('historical_risk'):
+        if saved:
+            item.update(status='approved', action_scope='none', links=[], pending_fragment_count=0,
+                        reason='其余位置已按规则排除', reason_codes=['manual_approved'],
+                        bound=sorted({p['id'] for p in saved if p['id']}),
+                        unresolved_spans=[], occurrence_unresolved_spans=[], role_unresolved_spans=[])
+        return
     if not missing and raw_row['reviewed'] > 0 and saved and not item.get('historical_risk'):
         return
     locks = {_span(p) for p in saved if p['decision'] not in OPEN}

@@ -586,10 +586,12 @@ async def review_page(req: ReviewPageIn, state: AppState = Depends(require_proje
         raise ApiError(409, 'STALE_SCOPE', '项目已切换，请重新打开审查')
     job_id = readiness.get('job_id') or ''
     first = not summary['scanned']
+    # 规则升级还要重建未锁定的原文模板，不能只刷新列表后把旧模板当成最新结果。
+    upgrade = readiness['generation'] > 0 and 'analysis_component_stale' in readiness['reasons']
     refresh = (req.background_refresh and summary['stale'] and req.pending and req.deep
                and hasattr(state, 'schedule_name_preparation') and db_path and str(db_path) != ':memory:')
-    if req.rescan or ((first or refresh) and not job_id):
-        trigger = 'rescan' if req.rescan else ('refresh_review' if refresh else 'before_use')
+    if req.rescan or ((first or refresh or upgrade) and not job_id):
+        trigger = 'rescan' if req.rescan or upgrade else ('refresh_review' if refresh else 'before_use')
         if (hasattr(state, 'schedule_name_preparation')
                 and db_path and str(db_path) != ':memory:'):
             try:
@@ -1422,7 +1424,7 @@ def _preview_language_change(db, req: LanguageUpdateIn) -> dict:
         rk = f"{kind}-{r['id']}"
         b_an = before_t.analyze(orig, include_unknown=False, kind=kind, file_path=fpath, label=lbl, row_key=rk)
         a_an = after_t.analyze(orig, include_unknown=False, kind=kind, file_path=fpath, label=lbl, row_key=rk)
-        if not r.get('dst') and int(r.get('reviewed') or 0) == 0:
+        if not r.get('dst') and not r.get('_decisions') and int(r.get('reviewed') or 0) == 0:
             old_src = r.get('src') or ''
             if a_an['source_template'] != old_src:
                 tbl = 'dialogues' if kind == 'dialogue' else 'ui_texts'

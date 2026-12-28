@@ -348,11 +348,16 @@ def _read_readiness_rows(db) -> list[dict[str, Any]]:
             db_file = str(db.db_path)
 
     raw_batches: list[tuple[str, list[tuple]]] = []
+    manual: set[tuple[str, int]] = set()
 
     def _fetch(conn):
         cur = conn.cursor()
         cur.row_factory = None
         try:
+            manual.update(cur.execute(
+                'SELECT kind, row_id FROM name_decision_rows '
+                'WHERE row_id IS NOT NULL AND current_snapshot IS NOT NULL'
+            ))
             for table, kind in (('dialogues', 'dialogue'), ('ui_texts', 'ui')):
                 cur.execute(
                     f"SELECT id, file_path, line_number, label, original_text, "
@@ -390,6 +395,7 @@ def _read_readiness_rows(db) -> list[dict[str, Any]]:
                 'src': t[5] or '',
                 'dst': t[6] or '',
                 'reviewed': int(t[7] or 0),
+                '_decisions': (kind, t[0]) in manual,
                 'is_translated': int(t[8] or 0),
                 'tl_language': t[9] or '',
             })

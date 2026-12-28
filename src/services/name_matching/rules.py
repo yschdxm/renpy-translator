@@ -155,21 +155,6 @@ def _is_quoted_standalone(text: str, start: int, end: int) -> bool:
     return left in ('"', "'", '“', '‘', '«') and right in ('"', "'", '”', '’', '»')
 
 
-def lowercase_common_label(text: str, start: int, end: int, word: str, lang: str) -> bool:
-    """仅排除正常使用大小写的句子中小写的普通称呼，不能仅凭小写排除专名。"""
-    if not word.islower() or _is_quoted_standalone(text, start, end):
-        return False
-    pack = get_language_pack(lang, text_script=char_script(word[0]))
-    if (pack.code == 'und' or not pack.has_case or pack.capitalizes_common_nouns
-            or word not in pack.common_nouns or word not in pack.speaker_label_hints):
-        return False
-    # 独立标签、全小写聊天和呼语交给原判断流程。
-    left = text[:start].rstrip()
-    if not left or left[-1] in ',:;.!?¡¿…—' or text[end:].lstrip().startswith(','):
-        return False
-    return left.lstrip(' \t\n¡¿«“"‘(')[:1].isupper()
-
-
 def check_ordinary_word_context(
     text: str,
     start: int,

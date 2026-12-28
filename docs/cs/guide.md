@@ -135,6 +135,8 @@ Po filtrování zaškrtněte jen postavy, které chcete převést, a vyřaďte r
 
 ### Kontrola propojení jmen
 
+Ve výchozím nastavení aplikace před kontrolou shodných jmen vyřadí běžná slova psaná malými písmeny, například `you` a `woman`. U písem bez rozlišení velikosti písmen zohlední oslovení a hranice slov v daném jazyce.
+
 Z přehledu můžete přímo přejít k položkám, které vyžadují rozhodnutí. Pokud několik postav přebírá jméno ze stejné proměnné, můžete v části „Postavy a oslovení“ určit, čí překlad jména se použije v textu. Postavy zůstanou samostatné.
 
 1. V části **Lze přímo propojit** vyberte vlevo větu a vpravo porovnejte původní text, aktuální překlad a výsledek propojení. Po potvrzení položky se automaticky zobrazí další.

@@ -9,6 +9,7 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
+from functools import lru_cache
 
 from prompt_protocols import NAME_MARKERS
 from services.name_matching.analyzer import (
@@ -35,7 +36,6 @@ from services.name_matching.resources import (
 )
 from services.name_matching.rules import (
     check_ordinary_word_context,
-    lowercase_common_label,
     has_positive_person_context,
     is_vietnamese_compound_place_collision,
 )
@@ -73,6 +73,14 @@ LEGACY_AMBIGUOUS = frozenset(
 
 AMBIGUOUS = LANGUAGE_PACKS['en'].ambiguous_words
 SPEAKER_LABEL_HINTS = LANGUAGE_PACKS['en'].speaker_label_hints
+
+
+@lru_cache(maxsize=64)
+def _folded_lexicon(code: str) -> tuple[frozenset[str], frozenset[str]]:
+    """候选和词表使用同一折叠方式，尤其是希腊语词尾 ς 和 σ。"""
+    pack = LANGUAGE_PACKS[code]
+    hints = frozenset(safe_casefold(w, code) for w in pack.speaker_label_hints)
+    return hints.union(safe_casefold(w, code) for w in pack.ambiguous_words), hints
 
 
 _HIDDEN_DYNAMIC_VALUES = frozenset((
@@ -295,6 +303,7 @@ class NameTemplates:
         self.anonymous_ids: set[str] = set()
         self.proper_ids: set[str] = set()
         self.review_ids: set[str] = set()
+        self._explicit_aliases: set[str] = set()
 
         raw_exact_owners: dict[str, set[str]] = defaultdict(set)
         body_exact_owners: dict[str, set[str]] = defaultdict(set)
@@ -335,7 +344,9 @@ class NameTemplates:
                 body_exact_owners[name_nfc].add(eff_key)
                 for alias in c.get('aliases') or ():
                     if alias and alias.strip():
-                        body_exact_owners[unicodedata.normalize('NFC', alias.strip())].add(eff_key)
+                        spelling = unicodedata.normalize('NFC', alias.strip())
+                        body_exact_owners[spelling].add(eff_key)
+                        self._explicit_aliases.add(spelling)
 
             for value in (name, c.get('cn_name'), (history or {}).get(name)):
                 if value:
@@ -551,13 +562,37 @@ class NameTemplates:
         base = base_language(eff_lang)
         if base == 'und':
             if matched_script == 'Latn':
-                return AMBIGUOUS, SPEAKER_LABEL_HINTS
+                return _folded_lexicon('en')
             return frozenset(), frozenset()
         pack = get_language_pack(eff_lang, text_script=matched_script)
         if pack.code == 'und':
-            # 跨脚本片段（如日文句子里的拉丁英文名 Jack）不套用日文词表，也不套用英文词表阻止精确外文名
+            # 混排只对拉丁通称保留待判，不把 Jack 等普通歧义词跨语言套用。
+            if matched_script == 'Latn':
+                return SPEAKER_LABEL_HINTS, SPEAKER_LABEL_HINTS
             return frozenset(), frozenset()
-        return pack.ambiguous_words, pack.speaker_label_hints
+        return _folded_lexicon(pack.code)
+
+    def _lowercase_ordinary(self, word: str, lang: str, ids: list[str] | set[str]) -> bool:
+        """在区分大小写的文字中，排除小写通称和仅因折叠命中的大写姓名。"""
+        if not word.islower() or self.ruleset != RULESET_V3:
+            return False
+        script = dominant_script(word)
+        pack = get_language_pack(lang, text_script=script)
+        if not pack.has_case or script not in ('Latn', 'Cyrl', 'Grek'):
+            return False
+        # 冲突中只要有一个明确例外，就保留整个候选集，不能替用户选另一个角色。
+        if word in self._explicit_aliases:
+            return False
+        generic = word in pack.speaker_label_hints or word in pack.common_nouns
+        if pack.code == 'und' and script == 'Latn':
+            # 短句和无拉丁词表的混排片段只沿用通称提示，不推断整句为英语。
+            generic = word in SPEAKER_LABEL_HINTS
+        return all(
+            self.policy_modes.get(cid, 'auto') == 'auto'
+            and not self.char_by_id[cid].get('is_dynamic')
+            and (generic or self.names_nfc[cid][:1].isupper())
+            for cid in ids
+        )
 
     def _classify_occurrence(
         self,
@@ -591,10 +626,23 @@ class NameTemplates:
                 [],
             )
 
+        # 折叠索引只负责召回。先看原文写法，再做短称、重名和角色级歧义判断。
+        confirmed_alias = (
+            self.confirmed_alias_forms.get((normalize_bcp47(eff_lang), matched_nfc))
+            or self.confirmed_alias_forms.get((base, matched_nfc))
+            or self.confirmed_alias_forms.get(('und', matched_nfc))
+        )
+        explicit = self.ruleset == RULESET_V3 and (
+            bool(confirmed_alias) or not self.review_ids.isdisjoint(eff_ids) or not self.proper_ids.isdisjoint(eff_ids)
+        )
+        if not explicit and self._lowercase_ordinary(matched_nfc, eff_lang, eff_ids):
+            return ('excluded', None, 'ordinary_word_context',
+                    f'「{matched}」为小写通称或与大写姓名写法不符', raw_ids, eff_ids)
+
         all_proper = all(cid in self.proper_ids for cid in eff_ids)
 
         # 语言感知的局部普通词/感叹语语法排除
-        if self.ruleset in (RULESET_V2, RULESET_V3):
+        if not explicit and self.ruleset in (RULESET_V2, RULESET_V3):
             rule_lang = 'en' if self.ruleset == RULESET_V2 else eff_lang
             is_ord, ord_code, detail = check_ordinary_word_context(
                 text, start, end, matched_nfc,
@@ -672,11 +720,6 @@ class NameTemplates:
             return 'ambiguous', None, 'policy_review', '角色策略设为逐句确认', raw_ids, eff_ids
 
         # 检查是否命中已按语种确认的别名表面形式（如确认过的无重音 Jose -> José 或跨脚本别名）
-        confirmed_alias = (
-            self.confirmed_alias_forms.get((normalize_bcp47(eff_lang), matched_nfc))
-            or self.confirmed_alias_forms.get((base, matched_nfc))
-            or self.confirmed_alias_forms.get(('und', matched_nfc))
-        )
         if confirmed_alias and cid in confirmed_alias and len(confirmed_alias) == 1:
             return 'auto', cid, 'confirmed_surface_form', '命中已确认的角色词形', raw_ids, eff_ids
 
@@ -713,14 +756,6 @@ class NameTemplates:
         # 大小写变体 vs 别名命中
         if safe_casefold(matched_nfc, eff_lang) == safe_casefold(canonical, eff_lang):
             low = safe_casefold(canonical, eff_lang)
-            if (self.ruleset == RULESET_V3 and canonical[:1].isupper()
-                    and self.policy_modes.get(cid, 'auto') == 'auto'
-                    and not self.char_by_id[cid].get('is_dynamic')
-                    and matched_nfc not in (self.char_by_id[cid].get('aliases') or ())
-                    and lowercase_common_label(text, start, end, matched_nfc, eff_lang)):
-                return ('excluded', None, 'ordinary_word_context',
-                        f'「{matched}」是句中小写的普通称呼，与角色名「{canonical}」的写法不同',
-                        raw_ids, eff_ids)
             if (self.ruleset in (RULESET_V2, RULESET_V3)
                     and self.policy_modes.get(cid, 'auto') == 'auto'
                     and low in spk_hints):
@@ -877,7 +912,7 @@ class NameTemplates:
                         # Batch F：连续无空格文字（zh/ja/th）先查询离线分词边界证据，再降级到保守待判
                         if breason == 'intraword' and self.ruleset == RULESET_V3 and grapheme_count(matched) >= 2:
                             m_dom = dominant_script(matched)
-                            if base in ('zh', 'ja', 'th') or pack.conservative_spaceless or m_dom in ('Hani', 'Thai', 'Khmr', 'Mymr'):
+                            if m_dom in ('Hani', 'Thai', 'Khmr', 'Mymr') or (base == 'ja' and m_dom in ('Hira', 'Kana')):
                                 tok_lang = base if base in ('zh', 'ja', 'th') else (
                                     'th' if m_dom == 'Thai' else ('zh' if m_dom == 'Hani' and base != 'ja' else base)
                                 )
@@ -1012,14 +1047,19 @@ class NameTemplates:
                             lemmas_hit.append(f'{lemma_nfc}({case_lbl})')
                     if not inf_eff:
                         continue
+                    excluded = self._lowercase_ordinary(tok, eff_lang, inf_eff)
                     sp_key = (t_start, t_end)
                     if sp_key in occ_by_span:
                         # 同形冲突：原文既是某角色原形又是另一角色的变格形式 -> 合并候选并保持歧义
                         existing = occ_by_span[sp_key]
+                        if excluded and existing['decision'] != 'excluded':
+                            continue
                         merged_eff = sorted(set(existing['effective_candidates']) | inf_eff, key=int)
                         if len(merged_eff) > len(existing['effective_candidates']):
                             existing['raw_candidates'] = sorted(set(existing['raw_candidates']) | inf_raw, key=int)
                             existing['effective_candidates'] = merged_eff
+                            if excluded:
+                                continue
                             existing['decision'] = 'ambiguous'
                             existing['auto_id'] = None
                             existing['reason_code'] = 'inflected_form_candidate'
@@ -1035,10 +1075,11 @@ class NameTemplates:
                         'source_n': occurrence_number(text, tok, t_start),
                         'raw_candidates': sorted(inf_raw, key=int),
                         'effective_candidates': sorted(inf_eff, key=int),
-                        'decision': 'ambiguous',
+                        'decision': 'excluded' if excluded else 'ambiguous',
                         'auto_id': None,
-                        'reason_code': 'inflected_form_candidate',
-                        'rule_detail': f'俄语受控变格候选「{tok}」→ {", ".join(lemmas_hit)}',
+                        'reason_code': 'ordinary_word_context' if excluded else 'inflected_form_candidate',
+                        'rule_detail': ('小写词形与大写姓名写法不符' if excluded else
+                                        f'俄语受控变格候选「{tok}」→ {", ".join(lemmas_hit)}'),
                         'lang': eff_lang,
                         'script': 'Cyrl',
                         'core_span': [t_start, t_end],

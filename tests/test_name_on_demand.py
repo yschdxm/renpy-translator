@@ -104,6 +104,34 @@ def test_prepared_project_without_saved_list_reuses_sources(tmp_path, monkeypatc
         coord.shutdown()
         db.close()
 
+
+def test_background_refresh_rebuilds_outdated_analysis_once(tmp_path):
+    path = _create_legacy_v2_db(tmp_path / 'project.db')
+    _write_spanish_game_scripts(tmp_path / 'game')
+    name_readiness.ensure_name_data(path, 'open')
+    db = ProjectDatabase(str(path))
+    coord = name_readiness.NamePreparationCoordinator()
+    state = _make_state(db, coord, tmp_path)
+    req = names.ReviewPageIn(pending=True, deep=True, tab='check', background_refresh=True)
+
+    async def run():
+        save_scan(db)
+        with db.exclusive_transaction() as conn:
+            conn.execute("UPDATE name_data_component SET version='old' WHERE component='analysis'")
+            conn.execute("UPDATE name_scan_summary SET version='old'")
+        assert (await names.review_page(req, state))['preparing']
+        await coord.wait_project_async(path)
+        info = name_readiness.check_name_readiness_fast(db)
+        assert 'analysis_component_stale' not in info['reasons']
+        assert not (await names.review_page(req, state))['preparing']
+        assert db.get_name_data_state()['generation'] == info['generation']
+
+    try:
+        asyncio.run(run())
+    finally:
+        coord.shutdown()
+        db.close()
+
 @pytest.mark.parametrize('kind', ['add', 'dismiss', 'to-glossary'])
 def test_discovery_undo_after_reopen(tmp_path, kind):
     from services.name_discovery import history, process, undo

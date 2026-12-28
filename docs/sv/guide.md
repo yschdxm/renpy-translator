@@ -134,6 +134,8 @@ Markera efter filtreringen bara de karaktärer som ska konverteras och undanta m
 
 ### Granskning av namnkopplingar
 
+Som standard filtrerar appen bort vanliga ord med små bokstäver som `you` och `woman` innan den letar efter figurer med samma namn. För skriftsystem utan stora och små bokstäver kontrollerar den tilltalsformer och ordgränser i språket.
+
 Från översikten kan du gå direkt till poster som behöver bedömas. Om flera karaktärer hämtar namn från samma variabel kan du under ”Karaktärer och tilltal” ange vems översatta namn som ska användas i texten, medan karaktärerna förblir separata.
 
 1. I **Kan kopplas direkt** väljer du en mening till vänster, och till höger jämför du källtext, aktuell översättning och kopplingens effekt. När du har bekräftat en mening flyttas du till nästa.

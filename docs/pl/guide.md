@@ -136,6 +136,8 @@ Po filtrowaniu zaznacz tylko postacie wymagające konwersji i wyklucz ręczne wa
 
 ### Weryfikacja powiązań imion
 
+Domyślnie aplikacja pomija wyrazy pospolite zapisane małymi literami, takie jak `you` i `woman`, zanim sprawdzi, czy postacie mają takie same imiona. W systemach pisma bez rozróżnienia wielkości liter uwzględnia formy zwracania się do osób i granice wyrazów w danym języku.
+
 Z poziomu przeglądu projektu można przejść bezpośrednio do pozycji wymagających decyzji. Jeśli kilka postaci pobiera imię z tej samej zmiennej, w „Postaciach i tytułach” można określić, którego tłumaczenia użyć w treści; postacie pozostają niezależne.
 
 1. W **Można powiązać bezpośrednio** zaznacz po lewej jedno zdanie, a po prawej porównaj oryginał, bieżące tłumaczenie i efekt powiązania. Po potwierdzeniu lista automatycznie przechodzi do następnego zdania.
