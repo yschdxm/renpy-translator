@@ -50,13 +50,14 @@ interface Entry {
 }
 interface RoleSample { key: string; kind: string; original: string; raw: string; speaker: string; file: string; line: number }
 interface RoleItem {
+  speaker_kind?: 'occupation' | 'generic' | 'individual'
   id: number; variable: string; display_name: string; cn_name: string; keep_original: boolean
   effective_name: string; is_dynamic: boolean; dynamic_source_var?: string; aliases: string[]; lines_count: number
   is_anonymous: boolean; mention_rows: number; pending_rows?: number
   case_counts: { exact: number; lower: number; upper: number; other: number }
   samples: RoleSample[]; spoken_samples: string[]
   policy_mode: 'auto' | 'speaker_only' | 'proper' | 'review'
-  policy_paused: boolean; policy_paused_reason: string
+  auto_confirmed?: boolean; policy_paused: boolean; policy_paused_reason: string
   identity_primary_id: number | null; identity_is_primary: boolean
   identity_paused: boolean; identity_paused_reason: string
   suggested_mode: string; suggest_reason: string

@@ -132,6 +132,8 @@ After filtering, select only the characters to convert, and exclude manually ent
 
 By default, the app filters out lowercase common words such as `you` and `woman` before checking for duplicate names. For scripts without letter case, it checks local forms of address and word boundaries.
 
+When looking for possible new names, the app filters out common function words, shouts in all caps and generic labels. It doesn’t use capitalization to infer names in German or in scripts without letter case. Under “Characters and forms of address”, the app uses the source language to distinguish occupations from other forms of address and generic labels. Pronouns and group labels don’t count as occupations.
+
 You can jump directly from Overview to entries that need assessment. If multiple characters read their names from the same variable, specify whose translated name to use in the text under “Characters and forms of address”; the characters remain separate.
 
 1. In **Ready to link**, select a sentence on the left. On the right, compare the source text, current translation, and link preview. Confirming a sentence moves you to the next one.

@@ -83,6 +83,22 @@ def _folded_lexicon(code: str) -> tuple[frozenset[str], frozenset[str]]:
     return hints.union(safe_casefold(w, code) for w in pack.ambiguous_words), hints
 
 
+def speaker_kind(label: str, lang: str) -> str:
+    """按显示名和源语言细分角色报告中的通称，不修改策略。空名称按单独处理。"""
+    script = dominant_script(label)
+    pack = get_language_pack(lang, text_script=script)
+    if pack.code == 'und':
+        if script != 'Latn' or base_language(lang) != 'und':
+            return 'individual'
+        pack = LANGUAGE_PACKS['en']
+    folded = safe_casefold(label, pack.code)
+    if folded not in _folded_lexicon(pack.code)[1]:
+        return 'individual'
+    if any(folded == safe_casefold(w, pack.code) for w in pack.occupation_labels):
+        return 'occupation'
+    return 'generic'
+
+
 _HIDDEN_DYNAMIC_VALUES = frozenset((
     '?', '??', '???', '????', '...', '…',
     'unknown', 'desconocido', 'desconocida',
@@ -728,9 +744,11 @@ class NameTemplates:
 
         # 精确匹配（NFC 等价）：如 José 与 Jose + U+0301 等价
         if matched_nfc == canonical:
-            if grapheme_count(matched_nfc) < 2 and cid not in self.proper_ids:
-                return 'ambiguous', None, 'short_name', '短人名需逐句确认', raw_ids, eff_ids
             low = safe_casefold(matched_nfc, eff_lang)
+            # 单个字素也可能是完整的通称（如高棉语守卫），仍需在角色策略中统一核对。
+            if (grapheme_count(matched_nfc) < 2 and cid not in self.proper_ids
+                    and not (self.ruleset == RULESET_V3 and low in spk_hints)):
+                return 'ambiguous', None, 'short_name', '短人名需逐句确认', raw_ids, eff_ids
             if low in ambig_words and cid not in self.proper_ids:
                 if (self.ruleset in (RULESET_V2, RULESET_V3)
                         and self.policy_modes.get(cid, 'auto') == 'auto'

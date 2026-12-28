@@ -140,6 +140,8 @@ Szűrés után csak az átalakítani kívánt szereplőket jelölje be, és zár
 
 Az alkalmazás alapértelmezés szerint az azonos nevű szereplők keresése előtt kiszűri a kisbetűs közszavakat, például a `you` és a `woman` szót. A kis- és nagybetűket nem megkülönböztető írásrendszereknél az adott nyelv megszólításait és szóhatárait vizsgálja.
 
+Az új névjelöltek keresésekor az alkalmazás kiszűri a gyakori viszonyszókat, a csupa nagybetűvel írt kiáltásokat és az általános címkéket. Német szövegben és a kis- és nagybetűket nem megkülönböztető írásrendszerekben nem a nagybetűkből következtet a nevekre. A „Szereplők és megszólítások” lapon a forrásnyelv alapján különíti el a foglalkozásneveket az egyéb megszólításoktól és az általános címkéktől. A névmásokat és a csoportokat jelölő szavakat nem sorolja a foglalkozásnevek közé.
+
 Az áttekintőből közvetlenül eljuthat az elbírálást igénylő bejegyzésekhez. Ha több szereplő ugyanabból a változóból kapja a nevét, a „Szereplők és megszólítások” lapon adhatja meg, hogy a szövegben kinek a fordított nevét használja a rendszer, a szereplők továbbra is külön maradnak.
 
 1. A **Közvetlenül összekapcsolható** részen válasszon ki egy mondatot a bal oldalon, a jobb oldalon vetheti össze az eredeti szöveget, a jelenlegi fordítást és a kapcsolat előnézetét. Egy mondat megerősítése után automatikusan a következőre ugrik.

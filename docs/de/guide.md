@@ -143,6 +143,8 @@ Filtern Sie und wählen Sie nur die Figuren aus, die umgestellt werden sollen, u
 
 Die App filtert standardmäßig kleingeschriebene Wörter wie `you` und `woman` heraus, bevor sie nach gleichnamigen Figuren sucht. Bei Schriften ohne Groß- und Kleinschreibung berücksichtigt sie Anredeformen und Wortgrenzen der jeweiligen Sprache.
 
+Bei der Suche nach möglichen neuen Namen filtert die App häufige Funktionswörter, Rufe in Großbuchstaben und allgemeine Bezeichnungen heraus. Im Deutschen und bei Schriften ohne Groß- und Kleinschreibung zieht sie die Großschreibung nicht als Hinweis auf Namen heran. Unter „Figuren und Anreden“ unterscheidet sie je nach Ausgangssprache Berufsbezeichnungen von anderen Anreden und allgemeinen Bezeichnungen. Pronomen und Gruppenbezeichnungen zählen nicht als Berufe.
+
 Vergleichen Sie Original und Übersetzung und bestätigen, verknüpfen oder ignorieren Sie die Zuordnung. Bei einer manuellen Verknüpfung wählen Sie die Figur und den tatsächlich vorkommenden Namen. Bei mehrfach vorkommenden Fragmenten geben Sie die genaue Stelle an. Beim Speichern werden alle Zuordnungen der Zeile ersetzt. Gewöhnliche Wörter oder unveränderte Spitznamen können Sie über „Diese Zeile ignorieren“ ausnehmen. Wenn mehrere Figuren dieselbe Namensvariable verwenden, legen Sie unter „Figuren und Anreden“ fest, wessen übersetzter Name im Text verwendet wird.
 
 1. Wählen Sie in **Direkt verknüpfbar** links einen Satz und vergleichen Sie rechts Original, aktuelle Übersetzung und Wirkung der Verknüpfung. Nach dem Bestätigen wird automatisch zum nächsten Eintrag gesprungen.

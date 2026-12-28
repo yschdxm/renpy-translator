@@ -806,7 +806,8 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
         unknown_spans = normalize_unknown_spans(
             original, analysis.get('unknown_spans'), dismissed=dismissed,
         )
-        discovery_refs = [u['text'] for u in unknown_spans]
+        # 汇总、AI 和处理历史共用 NFC 拼写，高亮仍保留原文码点及位置。
+        discovery_refs = [unicodedata.normalize('NFC', u['text']) for u in unknown_spans]
 
         if not (deep or candidates or r['dst'] or r['reviewed'] or discovery_refs or r.get('_decisions')):
             continue

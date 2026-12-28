@@ -142,6 +142,8 @@ Po filtrowaniu zaznacz tylko postacie wymagające konwersji i wyklucz ręczne wa
 
 Domyślnie aplikacja pomija wyrazy pospolite zapisane małymi literami, takie jak `you` i `woman`, zanim sprawdzi, czy postacie mają takie same imiona. W systemach pisma bez rozróżnienia wielkości liter uwzględnia formy zwracania się do osób i granice wyrazów w danym języku.
 
+Podczas wyszukiwania potencjalnych nowych imion aplikacja pomija częste wyrazy funkcyjne, okrzyki zapisane samymi wielkimi literami i ogólne etykiety. W języku niemieckim i w systemach pisma bez rozróżnienia wielkości liter nie rozpoznaje imion na podstawie wielkich liter. W „Postaciach i tytułach” aplikacja na podstawie języka źródłowego odróżnia nazwy zawodów od innych zwrotów do postaci i ogólnych etykiet. Zaimków i określeń grup nie zalicza do nazw zawodów.
+
 Z poziomu przeglądu projektu można przejść bezpośrednio do pozycji wymagających decyzji. Jeśli kilka postaci pobiera imię z tej samej zmiennej, w „Postaciach i tytułach” można określić, którego tłumaczenia użyć w treści; postacie pozostają niezależne.
 
 1. W **Można powiązać bezpośrednio** zaznacz po lewej jedno zdanie, a po prawej porównaj oryginał, bieżące tłumaczenie i efekt powiązania. Po potwierdzeniu lista automatycznie przechodzi do następnego zdania.

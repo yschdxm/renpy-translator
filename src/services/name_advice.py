@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import Counter
 from contextlib import nullcontext
 from copy import deepcopy
+import hashlib
 import json
 import unicodedata
 from typing import Any
@@ -141,6 +142,9 @@ def _collect_roles(db, rows: list[dict], report: dict, *,
     # 1) Speaker/ordinary-word role policy suggestions.
     seen_speaker_ids: set[int] = set()
     for suggestion in report.get('speaker_suggestions') or ():
+        # 跨语言同形词不能只根据通称样例向全项目推荐排除。
+        if suggestion.get('suggested_mode') == 'auto':
+            continue
         try:
             cid = int(suggestion['id'])
         except (KeyError, TypeError, ValueError):
@@ -294,6 +298,19 @@ def _known_character_forms(characters: list[dict]) -> set[str]:
     return forms
 
 
+def _discovery_row_state(row: dict) -> tuple:
+    # 同批其他词的处理可能改变行指纹和候选列表，只固定原选行的文本与语言。
+    return (_row_key(row), row.get('original'), row.get('raw') or '',
+            (row.get('source_lang') or 'und').lower(), row.get('tl_language') or '')
+
+
+def _discovery_rows_digest(rows: list[dict]) -> str:
+    digest = hashlib.sha256()
+    for row in rows:
+        digest.update(json.dumps(_discovery_row_state(row), ensure_ascii=False).encode())
+    return digest.hexdigest()
+
+
 def _collect_discovery(db, rows: list[dict], characters: list[dict]) -> list[dict]:
     excluded = _discovery_exclusions(db)
     known_forms = _known_character_forms(characters)
@@ -414,6 +431,7 @@ def _collect_discovery(db, rows: list[dict], characters: list[dict]) -> list[dic
                 'source_langs': dict(langs),
                 'rows': evidence_rows,
                 'row_keys': list(entry['row_keys']),
+                'rows_digest': _discovery_rows_digest(all_rows),
                 'evidence_truncated': len(all_rows) > len(evidence_rows),
             },
         })
@@ -902,7 +920,7 @@ def analyze(translator, items, job, *, errors: dict[str, str] | None = None) -> 
     progress = getattr(job, 'emit_progress', None)
     done = 0
     batches = _make_batches(validated)
-    labels = {'speaker_policy': '称呼与职业', 'duplicate_names': '重名角色',
+    labels = {'speaker_policy': '角色与称呼', 'duplicate_names': '重名角色',
               'shared_dynamic_spelling': '共用动态名称', 'unknown_name': '疑似新名'}
     for index, batch in enumerate(batches, 1):
         label = labels.get(batch[0][0]['task_type'], '角色与疑似新名')
@@ -1291,19 +1309,32 @@ def _legacy_dismissed(db, norm: str) -> bool:
 
 
 def _ensure_discovery_evidence_current(db, item: dict, norm: str) -> None:
-    evidence_rows = item['evidence'].get('rows') or []
+    evidence = item['evidence']
+    samples = evidence.get('rows') or []
+    if not isinstance(samples, list) or not samples or not all(isinstance(row, dict) for row in samples):
+        raise ValueError('原始证据行无效，请重新收集建议')
+    sample_keys = [_row_key(row) for row in samples]
+    keys = evidence.get('row_keys', sample_keys)
+    if (not isinstance(keys, list) or not all(isinstance(k, str) and k for k in keys)
+            or keys[:len(samples)] != sample_keys or len(set(keys)) != len(keys)
+            or len(keys) != evidence.get('row_count', len(keys))):
+        raise ValueError('原始证据范围不完整，请重新收集建议')
+    expected = evidence.get('rows_digest')
+    # 旧建议只有样例，截断后无法证明其余行仍与送审时一致。
+    if expected is None and (evidence.get('evidence_truncated') or len(samples) != len(keys)):
+        raise ValueError('原始证据不完整，请重新收集建议')
+
     index = db.review_index(True, True)
-    for saved in evidence_rows:
-        if not isinstance(saved, dict):
-            raise ValueError('原始证据行无效')
-        key = _row_key(saved)
-        current = index.get(key)
-        if current is None:
-            raise ValueError('原始证据行已不存在，请重新收集建议')
-        if current.get('original') != saved.get('original') or (current.get('raw') or '') != (saved.get('raw') or ''):
-            raise ValueError('原始证据文本已变化，请重新收集建议')
-        refs = {_norm(word) for word in (current.get('discovery_refs') or ())}
-        if norm not in refs:
+    try:
+        rows = [index[key] for key in keys]
+    except KeyError:
+        raise ValueError('原始证据行已不存在，请重新收集建议') from None
+    if (any(_discovery_row_state(saved) != _discovery_row_state(current)
+            for saved, current in zip(samples, rows))
+            or (expected is not None and _discovery_rows_digest(rows) != expected)):
+        raise ValueError('原始证据文本已变化或语言已切换，请重新收集建议')
+    for row in rows:
+        if not any(_norm(word) == norm for word in row.get('discovery_refs') or ()):
             raise ValueError('该词条在当前范围中已不再疑似新名，请重新收集建议')
 
 

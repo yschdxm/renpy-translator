@@ -139,6 +139,8 @@ Dopo il filtro, seleziona solo i personaggi da convertire escludendo eventuali n
 
 Per impostazione predefinita, l’app esclude parole comuni in minuscolo come `you` e `woman` prima di cercare personaggi omonimi. Per le scritture senza distinzione tra maiuscole e minuscole, verifica gli appellativi e i confini delle parole nella lingua di origine.
 
+Nella ricerca di possibili nuovi nomi, l’app esclude le parole grammaticali più comuni, le grida scritte tutte in maiuscolo e le etichette generiche. Per il tedesco e le scritture che non distinguono tra maiuscole e minuscole, non si basa sulle maiuscole per individuare i nomi. In «Personaggi e appellativi» distingue, in base alla lingua di origine, i nomi delle professioni dagli altri appellativi e dalle etichette generiche. I pronomi e i termini che indicano gruppi non sono considerati professioni.
+
 Dalla panoramica puoi accedere direttamente alle voci che richiedono una decisione. Se più personaggi ricavano il nome dalla stessa variabile, in «Personaggi e appellativi» puoi indicare di quale personaggio usare la traduzione nel corpo del testo, mantenendo comunque i personaggi distinti.
 
 1. In **Associabili direttamente** scegli una riga a sinistra e confronta a destra testo originale, traduzione corrente ed effetto dell’associazione. Dopo la conferma si passa automaticamente alla riga successiva.

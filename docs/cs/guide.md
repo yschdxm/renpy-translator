@@ -141,6 +141,8 @@ Po filtrování zaškrtněte jen postavy, které chcete převést, a vyřaďte r
 
 Ve výchozím nastavení aplikace před kontrolou shodných jmen vyřadí běžná slova psaná malými písmeny, například `you` a `woman`. U písem bez rozlišení velikosti písmen zohlední oslovení a hranice slov v daném jazyce.
 
+Při hledání možných nových jmen aplikace vynechává běžná pomocná slova, výkřiky psané samými velkými písmeny a obecná označení. V němčině ani v písmech bez rozlišení velkých a malých písmen neodhaduje jména podle velkých písmen. V části „Postavy a oslovení“ podle zdrojového jazyka rozlišuje názvy povolání od ostatních oslovení a obecných označení. Zájmena ani označení skupin mezi názvy povolání neřadí.
+
 Z přehledu můžete přímo přejít k položkám, které vyžadují rozhodnutí. Pokud několik postav přebírá jméno ze stejné proměnné, můžete v části „Postavy a oslovení“ určit, čí překlad jména se použije v textu. Postavy zůstanou samostatné.
 
 1. V části **Lze přímo propojit** vyberte vlevo větu a vpravo porovnejte původní text, aktuální překlad a výsledek propojení. Po potvrzení položky se automaticky zobrazí další.

@@ -1,7 +1,22 @@
 """疑似新名的处理记录与撤销。所有权和目标状态均由服务端校验。"""
 from datetime import datetime, timezone
 import json
+import sqlite3
 from contextlib import contextmanager
+from services.name_matching.unicode_text import safe_casefold
+
+
+def discovery_keys(conn: sqlite3.Connection, word: str) -> set[str]:
+    """在调用方事务内只读查找等价的历史原键。旧库可能同时有多种组合形式，不能合并操作归属。"""
+    norm = safe_casefold(word)
+    if norm.isascii():
+        # ASCII 姓名没有组合重音，沿用两张表的唯一索引。
+        found = conn.execute('SELECT 1 FROM name_discovery_actions WHERE norm_word=? UNION ALL '
+                             'SELECT 1 FROM name_discovery_dismissed WHERE norm_word=?', (norm, norm))
+        return {norm} if found.fetchone() else set()
+    keys = conn.execute('SELECT norm_word FROM name_discovery_actions UNION ALL '
+                        'SELECT norm_word FROM name_discovery_dismissed')
+    return {key for (key,) in keys if safe_casefold(key) == norm}
 
 
 def history(db):
@@ -22,40 +37,47 @@ def processed_names(db, request):
         records = history(db)
     seen = {r['norm_word'] for r in records}
     records.extend(r for r in legacy if r['norm_word'] not in seen)
-    q = request.search.strip().casefold()
-    return [r for r in records if q in r['norm_word']]
+    q = safe_casefold(request.search.strip())
+    return [r for r in records if q in safe_casefold(r['norm_word'])]
 
 
 def process(db, word, kind):
     now = datetime.now(timezone.utc).isoformat()
-    norm = word.casefold()
+    norm = safe_casefold(word)
     snapshot = None
     candidate = False
     with _transaction(db, norm if kind != "add" else None) as conn:
-        old = conn.execute('SELECT * FROM name_discovery_actions WHERE norm_word=?', (norm,)).fetchone()
-        if old and old['kind'] != kind:
+        keys = discovery_keys(conn, word)
+        old = None
+        if len(keys) == 1:
+            old = conn.execute("SELECT id,norm_word,word,kind,updated_at,snapshot<>'' AS created "
+                               "FROM name_discovery_actions WHERE norm_word=?", tuple(keys)).fetchone()
+        if keys and (not old or old['kind'] != kind):
             raise ValueError('此名称已经处理，请先在“疑似新名”的“已处理”中撤销')
         if kind == 'add':
-            if old or conn.execute('SELECT 1 FROM characters WHERE display_name=?', (word,)).fetchone():
+            if old or any(safe_casefold(name or '') == norm
+                          for (name,) in conn.execute('SELECT display_name FROM characters')):
                 raise ValueError('同名角色已存在')
             cid = conn.execute("INSERT INTO characters(display_name,aliases,keep_original) VALUES (?,'[]',?)",
                                (word, int(db.get_meta('keep_new_names') == '1'))).lastrowid
             snapshot = dict(conn.execute('SELECT * FROM characters WHERE id=?', (cid,)).fetchone())
         elif kind == 'to-glossary':
-            existing = next((r for r in conn.execute('SELECT * FROM glossary')
-                             if r['en_term'].casefold() == norm), None)
-            candidate = existing is None or (existing['source'] == 'discovery' and not (existing['cn_term'] or '').strip())
-            if existing is None:
+            existing = next((r for r in conn.execute('SELECT en_term,source,cn_term FROM glossary')
+                             if safe_casefold(r['en_term']) == norm), None)
+            if existing is not None:
+                candidate = existing['source'] == 'discovery' and not (existing['cn_term'] or '').strip()
+            elif not old:
+                # 用户已删除的候选不能因重试重新创建，更不能替换原操作的快照。
+                candidate = True
                 conn.execute("INSERT INTO glossary(en_term,cn_term,term_type,source,created_at,user_confirmed) "
                              "VALUES (?, '', 'other', 'discovery', ?, 0)", (word, now))
                 snapshot = dict(conn.execute('SELECT * FROM glossary WHERE en_term=?', (word,)).fetchone())
-        if old and snapshot is None:
-            return dict(ok=True, created=False, candidate=candidate,
-                        action=next(a for a in history(db) if a['id'] == old['id']))
+        if old:
+            return dict(ok=True, created=False, candidate=candidate, action=dict(old))
         if kind != 'add':
-            conn.execute('INSERT OR REPLACE INTO name_discovery_dismissed(norm_word,word,updated_at) '
+            conn.execute('INSERT INTO name_discovery_dismissed(norm_word,word,updated_at) '
                          'VALUES (?,?,?)', (norm, word, now))
-        aid = conn.execute('INSERT OR REPLACE INTO name_discovery_actions(norm_word,word,kind,updated_at,snapshot) '
+        aid = conn.execute('INSERT INTO name_discovery_actions(norm_word,word,kind,updated_at,snapshot) '
                            'VALUES (?,?,?,?,?)', (norm, word, kind, now, json.dumps(snapshot) if snapshot else '')).lastrowid
         return dict(ok=True, created=bool(snapshot), candidate=candidate,
                     action=dict(id=aid, norm_word=norm, word=word, kind=kind, updated_at=now, created=bool(snapshot)))
@@ -114,10 +136,14 @@ def undo(db, action_id):
 
 def restore(db, word):
     """旧版只恢复提示的入口，不删除术语或角色。"""
-    with _transaction(db, word.casefold()) as conn:
-        norm = word.casefold()
+    with _transaction(db, safe_casefold(word)) as conn:
+        keys = discovery_keys(conn, word)
+        # 若旧库已有重复操作，只恢复指定原键，其他记录仍可按各自的 ID 撤销。
+        norm = next(iter(keys)) if len(keys) == 1 else word.casefold()
+        if not conn.execute('DELETE FROM name_discovery_dismissed WHERE norm_word=?', (norm,)).rowcount:
+            return False
         conn.execute("DELETE FROM name_discovery_actions WHERE norm_word=? AND kind!='add'", (norm,))
-        return bool(conn.execute('DELETE FROM name_discovery_dismissed WHERE norm_word=?', (norm,)).rowcount)
+        return True
 
 
 @contextmanager
@@ -140,7 +166,8 @@ def _transaction(db, target):
             _, index, suggestions = current
             yield conn
             # 恢复时原发现列表里已经没有该词，必须从原文筛选。
-            touched = [r for r in index.values() if target in r['original'].casefold()]
+            target = safe_casefold(target)
+            touched = [r for r in index.values() if target in safe_casefold(r['original'])]
             if len(touched) > 512:
                 return
             names = db.name_templates()

@@ -140,6 +140,8 @@ Pagkatapos mag-filter, piliin lamang ang mga karakter na kailangang i-convert at
 
 Bilang default, inaalis muna ng app ang mga karaniwang salitang nakasulat sa maliliit na titik, gaya ng `you` at `woman`, bago tingnan kung may magkakapangalan na tauhan. Sa mga sistemang walang malalaki at maliliit na titik, ginagamit ang mga pantawag at hangganan ng salita sa wika.
 
+Kapag naghahanap ng mga posibleng bagong pangalan, sinasala ng app ang mga karaniwang salitang pangkayarian, mga sigaw na nakasulat sa malalaking titik lamang at mga pangkalahatang label. Sa wikang Aleman at sa mga sistema ng pagsulat na walang pagkakaiba ang malalaki at maliliit na titik, hindi nito ginagamit ang malalaking titik bilang palatandaan ng pangalan. Sa «Mga Karakter at Tawagan», batay sa orihinal na wika ang pagkilala sa mga pangalan ng propesyon at paghiwalay sa mga ito sa iba pang pantawag at pangkalahatang label. Hindi itinuturing na mga propesyon ang mga panghalip at tawag sa mga grupo.
+
 Maaaring direktang pumunta mula sa Pangkalahatang-ideya sa mga entry na nangangailangan ng pasya. Kung maraming karakter ang kumukuha ng pangalan mula sa iisang variable, tukuyin sa «Mga Karakter at Tawagan» kung kaninong salin ang gagamitin sa teksto habang nananatiling hiwalay ang mga karakter.
 
 1. Sa **Handa nang i-link**, pumili ng linya sa kaliwa. Sa kanan, ihambing ang orihinal, kasalukuyang salin, at epekto ng link. Kapag kinumpirma, awtomatiko itong lilipat sa susunod.

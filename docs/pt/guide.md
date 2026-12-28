@@ -140,6 +140,8 @@ Após filtrar, marque apenas os personagens que deseja converter e exclua valore
 
 Por padrão, o aplicativo exclui palavras comuns em minúsculas como `you` e `woman` antes de verificar se há personagens com o mesmo nome. Nas escritas sem distinção entre maiúsculas e minúsculas, considera as formas de tratamento e os limites das palavras do idioma.
 
+Ao buscar possíveis nomes novos, o aplicativo descarta palavras funcionais comuns, gritos escritos só em maiúsculas e rótulos genéricos. Em alemão e nas escritas sem distinção entre maiúsculas e minúsculas, não usa as maiúsculas como pista para identificar nomes. Em «Personagens e formas de tratamento», o aplicativo usa o idioma de origem para distinguir profissões de outras formas de tratamento e de rótulos genéricos. Pronomes e termos que designam grupos não contam como profissões.
+
 Pela visão geral, você pode ir direto às entradas que precisam de decisão. Se vários personagens usarem o mesmo nome vindo de uma variável, defina em «Personagens e formas de tratamento» qual tradução será usada no texto, mantendo os personagens independentes.
 
 1. Em **Vínculo direto**, selecione uma frase à esquerda e compare à direita o original, a tradução atual e o efeito do vínculo. Após confirmar uma entrada, o cursor avança automaticamente para a próxima.

@@ -12,7 +12,6 @@ from services.name_template import (
     NameTemplates,
     PROTECTED,
     RULESET_V3,
-    SPEAKER_LABEL_HINTS,
     TOKEN,
     VALID_POLICY_MODES,
     VALID_RULESETS,
@@ -21,6 +20,7 @@ from services.name_template import (
     effective,
     evaluate_shared_dynamic_group,
     is_anonymous_label,
+    speaker_kind,
 )
 
 
@@ -333,6 +333,7 @@ def _collect_mention_stats(
                 'other': 0,
                 'samples': [],
                 '_canonical': dn,
+                '_source_langs': set(),
             }
 
     import time
@@ -425,6 +426,7 @@ def _collect_mention_stats(
                 if cf not in seen_in_row:
                     seen_in_row.add(cf)
                     st['row_count'] += 1
+                    st['_source_langs'].add(r.get('source_lang') or scan_lang)
                 row_matches[cf].append((match_start, match_end))
             pos = fold_end
         # 同一行的命中先收集完整，再为去重后的例句附带所有未跨截断边界的命中范围。
@@ -546,6 +548,7 @@ def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, A
     # 已排除或由另一项策略负责的拼写再次列为待办。
     text_rows = list(db.review_index(True, True).values())
     pending_by_role = defaultdict(set)
+    speaker_languages = defaultdict(set)
     pending_samples = defaultdict(list)
     for row in text_rows:
         if not row.get('role_unresolved_spans') or group(row) != 'check':
@@ -555,6 +558,7 @@ def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, A
             for cid in span.get('effective_candidates') or ():
                 pending_by_role[(span['reason_code'], int(cid))].add(row['key'])
                 if span['reason_code'] == 'speaker_label_candidate':
+                    speaker_languages[int(cid)].add(row.get('source_lang') or 'und')
                     pending_spans_by_role[int(cid)].append((span.get('start'), span.get('end')))
         for cid, spans in pending_spans_by_role.items():
             examples = pending_samples[cid]
@@ -579,14 +583,8 @@ def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, A
     mention_stats = _collect_mention_stats(characters, text_rows, language_config=lang_cfg, progress=progress)
     chars_by_id = {int(c['id']): c for c in characters if c.get('id')}
 
-    # 按项目有效语言加载对应说话人标签建议词表（不再只认英文）
-    from services.name_matching.resources import get_language_pack
     from services.name_matching.unicode_text import safe_casefold
     proj_lang = lang_cfg.project_language if lang_cfg else 'und'
-    lang_pack = get_language_pack(proj_lang)
-    active_speaker_hints = set(SPEAKER_LABEL_HINTS)
-    if lang_pack.speaker_label_hints:
-        active_speaker_hints |= set(lang_pack.speaker_label_hints)
 
     # 收集每个角色变量最多 2 条代表台词
     spoken_samples: dict[str, list[str]] = defaultdict(list)
@@ -619,26 +617,28 @@ def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, A
         primary_id = validation['active_identity_map'].get(cid)
         paused_g = paused_group_by_member.get(cid)
 
-        # 系统建议：常见代词/群体/通用说话人标签且当前为 auto、正文命中 > 0
+        # 文件或单行覆盖优先。不同语言对同一拼写有分歧时，不推断为职业。
+        languages = speaker_languages.get(cid)
+        # 已确认后不再有待办，仍按实际出现行的语种分组。
+        sources = st.get('_source_langs') or languages or (proj_lang,)
+        kinds = {speaker_kind(dn, lang) for lang in sources}
+        mixed = len(kinds) > 1 and 'individual' in kinds
+        kind = next(iter(kinds)) if len(kinds) == 1 else 'generic'
+        if languages and kind == 'individual':
+            kind = 'generic'  # 旧版本规则或混排文本仍须能处理，不能让待办失去入口
         suggested_mode = ''
         suggest_reason = ''
         if mode == 'auto' and cid not in validation['active_policies'] and not paused_p:
             if is_anonymous_label(dn):
                 suggest_reason = '匿名符号标签，系统已自动排除正文匹配'
-            elif pending_by_role.get(('speaker_label_candidate', cid)) or (
-                dn.lower() in active_speaker_hints and st.get('row_count', 0) > 0
-            ):
+            elif languages and mixed:
+                suggested_mode = 'auto'
+                suggest_reason = f"「{dn}」在不同源语言中的用法不同，建议按每行语言判断"
+            elif languages:
                 suggested_mode = 'speaker_only'
                 suggest_reason = (
-                    f"「{dn}」可能是称呼或代词，正文中共出现 {st.get('row_count', 0)} 行"
+                    f"「{dn}」可能是{'职业' if kind == 'occupation' else '称呼或通用标签'}，正文中共出现 {st.get('row_count', 0)} 行"
                     f"（小写 {st.get('lower', 0)} 次，精确 {st.get('exact', 0)} 次）"
-                )
-            elif (st.get('row_count', 0) >= 10
-                  and st.get('lower', 0) >= max(5, st.get('exact', 0) * 3)):
-                suggested_mode = 'speaker_only'
-                suggest_reason = (
-                    f"「{dn}」在正文中主要以小写普通词出现"
-                    f"（小写 {st.get('lower', 0)} 次 vs 精确 {st.get('exact', 0)} 次）"
                 )
 
         item = {
@@ -673,11 +673,12 @@ def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, A
             'identity_paused': bool(paused_g),
             'identity_paused_reason': paused_g['message'] if paused_g else '',
             'suggested_mode': suggested_mode,
+            'speaker_kind': kind,
             'suggest_reason': suggest_reason,
         }
         role_items.append(item)
         item['pending_rows'] = len(pending_by_role.get(('speaker_label_candidate', cid), ()))
-        if suggested_mode == 'speaker_only' and item['pending_rows']:
+        if suggested_mode and item['pending_rows']:
             speaker_suggestions.append(dict(item, samples=pending_samples[cid]))
 
     # 同名静态角色分组建议（按影响行数降序）

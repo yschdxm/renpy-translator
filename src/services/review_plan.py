@@ -1,6 +1,7 @@
 """离线审查、交互预览和执行共享范围与缓存判断。"""
 import hashlib
 import json
+from collections.abc import Iterator
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
@@ -113,6 +114,32 @@ def _embedded_cache_reusable(r: dict, *, policy: str, mode: str,
     return True
 
 
+def _filtered_discovery_rows(db, q: ReviewPageIn) -> Iterator[dict]:
+    """先限定证据行，再按候选词搜索。同一行的其他词不参与聚合。"""
+    if q.result_keys == []:
+        return
+    keys = set(q.result_keys) if q.result_keys is not None else None
+    lang = q.source_lang.strip().lower()
+    layer = q.tl_language.strip()
+    term = q.search.strip().casefold()
+    # 疑似新名视图默认包含待译行，旧客户端可能省略 pending。
+    pending = q.pending if 'pending' in q.model_fields_set else True
+    for row in db.review_index(pending, True).values():
+        if keys is not None and row['key'] not in keys:
+            continue
+        if q.kind and row.get('kind') != q.kind:
+            continue
+        if lang and (row.get('source_lang') or 'und').lower() != lang:
+            continue
+        if layer and (row.get('tl_language') or '') != layer:
+            continue
+        refs = row.get('discovery_refs') or ()
+        if term:
+            refs = [word for word in refs if term in word.casefold()]
+        if refs:
+            yield dict(row, discovery_refs=refs) if term else row
+
+
 def plan(db, req: Request, translator=None, *, advice_out=None):
     from ai_screener import (
         SCREENER_ALGO_VERSION, current_prompt_version as screener_prompt_ver,
@@ -139,8 +166,6 @@ def plan(db, req: Request, translator=None, *, advice_out=None):
     if req.domain == 'names':
         if req.scope == 'selected' and not selected:
             raise ReviewScopeError(409, 'BAD_SELECTION', '请先选择要审查的文本')
-        if req.workspace in ('role', 'discovery'):
-            filtered = False
         m_id = name_model_id(translator) if translator else ''
         p_ver = name_prompt_ver()
         algo_ver = NAME_ALGO_VERSION
@@ -150,9 +175,14 @@ def plan(db, req: Request, translator=None, *, advice_out=None):
         data_gen = int(db.get_name_data_state()['generation']) if hasattr(db, 'get_name_data_state') else 0
         target_layer = (db.get_meta('tl_target_language') or 'chinese').strip() if hasattr(db, 'get_meta') else 'chinese'
         # 先记版本再扫描。并发提交时旧索引不能被贴上新版本号。
-        rows = (page(db, q, review_scope=True) if filtered else
-                db.review_index(q.pending, q.deep).values() if req.scope == 'selected' else
-                db.review_index(True, True).values())
+        if filtered and req.workspace == 'discovery':
+            rows = _filtered_discovery_rows(db, q)
+        elif filtered and req.workspace != 'role':
+            rows = page(db, q, review_scope=True)
+        elif req.scope == 'selected':
+            rows = db.review_index(q.pending, q.deep).values()
+        else:
+            rows = db.review_index(True, True).values()
     else:
         m_id = screener_model_id(translator) if translator else ''
         p_ver = screener_prompt_ver()
@@ -315,7 +345,7 @@ def plan(db, req: Request, translator=None, *, advice_out=None):
             workspace = req.workspace
             if req.scope == 'selected' or (workspace == 'project' and req.scope != 'all'):
                 workspace = 'occurrence'
-            if workspace == 'discovery' and q.kind:
+            if workspace == 'discovery' and not filtered and q.kind:
                 members = [r for r in members if r.get('kind') == q.kind]
             items = collect(db, workspace, members)
             if workspace == 'role' and 'role_keys' in req.filters:
@@ -327,7 +357,7 @@ def plan(db, req: Request, translator=None, *, advice_out=None):
                         return f"duplicate:{item['display_name']}"
                     return f"shared:{item['source_var']}"
                 items = [item for item in items if role_key(item) in visible]
-            if workspace == 'discovery' and q.search.strip():
+            if workspace == 'discovery' and not filtered and q.search.strip():
                 term = q.search.strip().casefold()
                 items = [item for item in items if term in item.get('word', '').casefold()]
             encoded = json.dumps(items, ensure_ascii=False, sort_keys=True)

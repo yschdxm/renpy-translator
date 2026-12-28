@@ -143,6 +143,8 @@ După filtrare, bifează numai personajele pe care vrei să le convertești și 
 
 În mod implicit, aplicația exclude cuvintele comune scrise cu litere mici, precum `you` și `woman`, înainte de a căuta personaje cu același nume. Pentru scrierile fără majuscule și minuscule, verifică formele de adresare și limitele cuvintelor din limba respectivă.
 
+Când caută posibile nume noi, aplicația exclude cuvintele gramaticale uzuale, strigătele scrise doar cu majuscule și etichetele generice. În germană și în sistemele de scriere fără distincție între majuscule și minuscule, nu se bazează pe majuscule pentru a identifica nume. În „Personaje și adresări”, aplicația deosebește denumirile de profesii de alte forme de adresare și de etichetele generice în funcție de limba sursă. Pronumele și denumirile de grupuri nu sunt considerate profesii.
+
 Din pagina de prezentare poți deschide direct intrările care necesită decizie. Dacă mai multe personaje își iau numele din aceeași variabilă, poți stabili în „Personaje și adresări” al cui nume tradus este folosit în text. Înregistrările personajelor rămân independente.
 
 1. În **Se poate asocia direct**, alege o propoziție în stânga. În dreapta sunt comparate textul original, traducerea curentă și efectul asocierii. După confirmarea unei intrări, poziția trece automat la următoarea.

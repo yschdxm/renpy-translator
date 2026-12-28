@@ -130,6 +130,8 @@ Süzgeçledikten sonra yalnızca dönüştürülecek karakterleri işaretleyin, 
 
 Uygulama varsayılan olarak aynı adı taşıyan karakterleri aramadan önce `you` ve `woman` gibi küçük harflerle yazılmış yaygın sözcükleri eler. Büyük ve küçük harf ayrımı olmayan yazılarda ilgili dilin hitap biçimlerini ve sözcük sınırlarını denetler.
 
+Uygulama olası yeni adları ararken sık kullanılan görev sözcüklerini, tümü büyük harfle yazılmış haykırışları ve genel etiketleri eler. Almancada ve büyük harf ile küçük harf ayrımı olmayan yazı sistemlerinde adları belirlemek için büyük harf kullanımına bakmaz. “Karakterler ve hitaplar” bölümünde kaynak dile göre meslek adlarını diğer hitap biçimlerinden ve genel etiketlerden ayırır. Zamirleri ve grupları belirten ifadeleri meslek adı saymaz.
+
 Genel bakıştan doğrudan karar gerektiren kayıtlara geçebilirsiniz. Birkaç karakter aynı değişkenden ad alıyorsa “Karakterler ve hitaplar” bölümünde gövdede kimin çeviri adının kullanılacağını belirleyebilirsiniz; karakterler yine bağımsız kalır.
 
 1. **Doğrudan ilişkilendirilebilir** bölümünde soldan bir cümle seçin, sağda kaynak metni, geçerli çeviriyi ve ilişki etkisini karşılaştırın. Bir kaydı onaylayınca otomatik olarak sonrakine geçilir.

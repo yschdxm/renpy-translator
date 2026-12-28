@@ -140,6 +140,8 @@ Filtrer, og merk bare figurene som skal konverteres. Utelat manuelt angitte navn
 
 Som standard filtrerer appen ut vanlige ord med små bokstaver som `you` og `woman` før den ser etter figurer med samme navn. For skriftsystemer uten store og små bokstaver sjekker den tiltaleformer og ordgrenser i språket.
 
+Når appen leter etter mulige nye navn, filtrerer den bort vanlige funksjonsord, rop skrevet med bare store bokstaver og generelle betegnelser. På tysk og i skriftsystemer uten skille mellom store og små bokstaver bruker den ikke store bokstaver som tegn på et navn. Under «Figurer og tiltaleformer» skiller appen yrkestitler fra andre tiltaleformer og generelle betegnelser ut fra kildespråket. Pronomen og gruppebetegnelser regnes ikke som yrkestitler.
+
 Fra oversikten kan du gå direkte til oppføringer som må vurderes. Hvis flere figurer henter navn fra samme variabel, kan du under «Figurer og tiltaleformer» velge hvis oversatte navn som skal brukes i teksten. Figurene beholdes som egne oppføringer.
 
 1. Under **Klar til tilknytning** velger du en setning til venstre og sammenligner originaltekst, gjeldende oversettelse og tilknytningens virkning til høyre. Etter bekreftelse går du automatisk videre til neste oppføring.

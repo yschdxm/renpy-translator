@@ -140,6 +140,8 @@ Efter filtrering afkrydses kun de karakterer, der skal konverteres; manuelt indt
 
 Som standard frasorterer appen almindelige ord med små bogstaver som `you` og `woman`, før den tjekker for ens navne. For skriftsystemer uden store og små bogstaver bruger den sprogets tiltaleformer og ordgrænser.
 
+Når appen leder efter mulige nye navne, frasorterer den almindelige funktionsord, råb skrevet udelukkende med store bogstaver og generelle betegnelser. På tysk og i skriftsystemer uden skelnen mellem store og små bogstaver bruger den ikke store bogstaver som tegn på et navn. Under «Karakterer og tiltaleformer» skelner appen ud fra kildesproget mellem erhvervsbetegnelser og andre tiltaleformer eller generelle betegnelser. Pronominer og gruppebetegnelser tæller ikke som erhvervsbetegnelser.
+
 Fra Projektoversigt kan du gå direkte til poster, der kræver vurdering. Hvis flere karakterer får navn fra samme variabel, kan du under «Karakterer og tiltaleformer» vælge, hvis oversatte navn der skal bruges i brødteksten. Karaktererne forbliver adskilte.
 
 1. Under **Kan tilknyttes direkte** vælges en linje til venstre; til højre sammenlignes kildetekst, aktuel oversættelse og tilknytningens effekt. Når en linje bekræftes, flyttes markøren automatisk til den næste.

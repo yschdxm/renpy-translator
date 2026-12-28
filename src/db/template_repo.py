@@ -522,29 +522,32 @@ class TemplateRepo:
     @_auto_reconnect
     def dismiss_discovery_word(self, word: str, *, source_lang: str = '') -> bool:
         from datetime import datetime, timezone
+        from services.name_discovery import discovery_keys
+        from services.name_matching.unicode_text import safe_casefold
         clean = (word or '').strip()
         if not clean:
             return False
         now = datetime.now(timezone.utc).isoformat(timespec='seconds')
-        with self._transaction():
-            self._conn.execute(
-                'INSERT OR REPLACE INTO name_discovery_dismissed (norm_word, word, source_lang, updated_at) '
+        with self.exclusive_transaction() as conn:
+            # 不替换原忽略记录，撤销仍须校验原键和时间戳。
+            keys = discovery_keys(conn, clean)
+            if keys:
+                check = 'SELECT 1 FROM name_discovery_dismissed WHERE norm_word=?'
+                return any(conn.execute(check, (key,)).fetchone() for key in keys)
+            conn.execute(
+                'INSERT INTO name_discovery_dismissed (norm_word, word, source_lang, updated_at) '
                 'VALUES (?, ?, ?, ?)',
-                (clean.casefold(), clean, (source_lang or '').strip(), now),
+                (safe_casefold(clean), clean, (source_lang or '').strip(), now),
             )
         return True
 
     @_auto_reconnect
     def restore_discovery_word(self, word: str) -> bool:
+        from services.name_discovery import restore
         clean = (word or '').strip()
         if not clean:
             return False
-        with self._transaction():
-            cur = self._conn.execute(
-                'DELETE FROM name_discovery_dismissed WHERE norm_word=?',
-                (clean.casefold(),),
-            )
-            return cur.rowcount > 0
+        return restore(self, clean)
 
     @_auto_reconnect
     def validated_name_policies(self) -> dict:

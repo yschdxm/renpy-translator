@@ -128,6 +128,8 @@ Vink na het filteren alleen de personages aan die je wilt omzetten en laat handm
 
 Standaard filtert de app gewone woorden in kleine letters zoals `you` en `woman` weg voordat hij controleert op dubbele namen. Bij schriften zonder hoofdletters en kleine letters kijkt de app naar aanspreekvormen en woordgrenzen in de taal.
 
+Bij het zoeken naar mogelijke nieuwe namen filtert de app veelgebruikte functiewoorden, uitroepen in hoofdletters en algemene labels weg. Bij Duits en bij schriften zonder onderscheid tussen hoofdletters en kleine letters gaat de app niet af op hoofdletters om namen te herkennen. Onder ‘Personages en aanspreekvormen’ onderscheidt de app op basis van de brontaal beroepsnamen van andere aanspreekvormen en algemene labels. Voornaamwoorden en groepsaanduidingen tellen niet als beroepen.
+
 Vanuit het overzicht ga je rechtstreeks naar de items die beoordeeld moeten worden. Halen meerdere personages hun naam uit dezelfde variabele, dan kun je bij ‘Personages en aanspreekvormen’ aangeven wiens vertaalnaam in de tekst wordt gebruikt; de personages blijven afzonderlijk.
 
 1. Kies bij **Direct koppelbaar** links een zin; rechts zie je de brontekst, de huidige vertaling en het effect van de koppeling. Na bevestiging ga je automatisch naar de volgende.

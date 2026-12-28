@@ -141,6 +141,8 @@ Après filtrage, cochez uniquement les personnages à convertir et excluez les v
 
 Par défaut, l’application écarte les mots courants en minuscules comme `you` et `woman` avant de rechercher les personnages homonymes. Pour les écritures sans distinction de casse, elle tient compte des appellations et des limites de mots propres à la langue.
 
+Lors de la recherche de nouveaux noms possibles, l’application écarte les mots grammaticaux courants, les cris écrits tout en majuscules et les libellés génériques. En allemand et dans les écritures sans distinction de casse, elle ne se fonde pas sur les majuscules pour repérer les noms. Dans « Personnages et appellations », elle tient compte de la langue source pour distinguer les noms de métiers des autres appellations et des libellés génériques. Les pronoms et les termes désignant des groupes ne sont pas classés parmi les métiers.
+
 La vue d’ensemble donne directement accès aux entrées qui demandent une décision. Si plusieurs personnages tirent leur nom de la même variable, « Personnages et appellations » permet de choisir le nom traduit à employer dans le texte. Les fiches de personnages restent indépendantes.
 
 1. Dans **Association directe possible**, sélectionnez une phrase à gauche et comparez le texte source, la traduction actuelle et l’effet de l’association. Confirmez une entrée pour passer automatiquement à la suivante.
