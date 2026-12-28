@@ -1,11 +1,9 @@
-import { applyPreferences } from '../src/i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { NMessageProvider } from 'naive-ui'
 import EmbeddedReviewDialog, { type EmbeddedRow } from '../src/components/EmbeddedReviewDialog.vue'
-import MarkupIssuesDialog from '../src/components/MarkupIssuesDialog.vue'
 import FailedBatchesDialog from '../src/components/FailedBatchesDialog.vue'
 import UpdateReportDialog from '../src/components/UpdateReportDialog.vue'
 import { useJobsStore, type JobView } from '../src/stores/jobs'
@@ -326,144 +324,6 @@ describe('EmbeddedReviewDialog', () => {
     await flushPromises()
     expect(wrapper.findComponent({ name: 'Pagination' }).exists()).toBe(true)
     expect(document.body.textContent).toContain('仅选 AI 建议')
-    wrapper.unmount()
-  })
-})
-
-describe('MarkupIssuesDialog', () => {
-  it('loads issues, handles empty/error, manual save (pass & fail), single AI retranslate and bulk stop', async () => {
-    const changed = vi.fn()
-    const Host = defineComponent({
-      data: () => ({ open: false }),
-      template: `<NMessageProvider><MarkupIssuesDialog v-model:show="open" @changed="changed" /></NMessageProvider>`,
-      methods: { changed },
-      components: { NMessageProvider, MarkupIssuesDialog },
-    })
-    const wrapper = mount(Host, { attachTo: document.body })
-
-    // Empty state
-    apiMocks.get.mockResolvedValueOnce({ rows: [] })
-    wrapper.vm.open = true
-    await flushPromises()
-    expect(document.body.textContent).toContain('没有违规条目，可以直接导出')
-
-    // Error load
-    wrapper.vm.open = false
-    await flushPromises()
-    apiMocks.get.mockRejectedValueOnce(new Error('load fail'))
-    wrapper.vm.open = true
-    await flushPromises()
-    expect(apiMocks.toastError).toHaveBeenCalled()
-
-    // Populate 2 issues
-    wrapper.vm.open = false
-    await flushPromises()
-    apiMocks.get.mockResolvedValueOnce({
-      rows: [
-        {
-          kind: 'dialogue',
-          id: 10,
-          file: 'game\\ep1\\script.rpy',
-          line: 12,
-          original: 'Hello [name]!',
-          translation: '你好！',
-          reasons: ['缺少插值 [name]'],
-        },
-        {
-          kind: 'ui',
-          id: 20,
-          file: 'screens.rpy',
-          line: 5,
-          original: '{b}Save{/b}',
-          translation: '保存',
-          reasons: ['缺少标签 {b}'],
-        },
-      ],
-    })
-    wrapper.vm.open = true
-    await flushPromises()
-    expect(document.body.textContent).toContain('script.rpy:12')
-    expect(document.body.textContent).toContain('screens.rpy:5')
-    expect(document.body.textContent).toContain('全部 AI 重译（2）')
-
-    // Manual edit -> still fails check
-    const inputs = wrapper.findAllComponents({ name: 'Input' })
-    inputs[0].vm.$emit('update:value', '你好 [bad]')
-    await flushPromises()
-    apiMocks.patch.mockResolvedValueOnce({})
-    apiMocks.post.mockResolvedValueOnce({ problems: ['插值不匹配'], translated_text: '你好 [bad]' })
-    clickButton('保存')
-    await flushPromises()
-    expect(document.body.textContent).toContain('插值不匹配')
-
-    // Manual edit -> passes check, removed and emits changed
-    inputs[0].vm.$emit('update:value', '你好 [name]！')
-    await flushPromises()
-    apiMocks.patch.mockResolvedValueOnce({})
-    apiMocks.post.mockResolvedValueOnce({ problems: [], translated_text: '你好 [name]！' })
-    clickButton('保存')
-    await flushPromises()
-    expect(changed).toHaveBeenCalledTimes(1)
-    expect(document.body.textContent).toContain('全部 AI 重译（1）')
-
-    // Manual save error
-    apiMocks.patch.mockRejectedValueOnce(new Error('save err'))
-    clickButton('保存')
-    await flushPromises()
-    expect(apiMocks.toastError).toHaveBeenCalled()
-
-    // Single AI retranslate error
-    apiMocks.post.mockRejectedValueOnce(new Error('ai err'))
-    clickButton('AI 重译')
-    await flushPromises()
-    expect(apiMocks.toastError).toHaveBeenCalled()
-
-    // Bulk AI retranslate success
-    apiMocks.post
-      .mockResolvedValueOnce({})
-      .mockResolvedValueOnce({ problems: [], translated_text: '{b}保存{/b}' })
-    clickButton('全部 AI 重译', false)
-    await flushPromises()
-    expect(document.body.textContent).toContain('完成：修复 1/1 条')
-    expect(changed).toHaveBeenCalledTimes(2)
-
-    wrapper.unmount()
-  })
-
-  it('stops bulk retranslation when stop is clicked', async () => {
-    const Host = defineComponent({
-      data: () => ({ open: false }),
-      template: `<NMessageProvider><MarkupIssuesDialog v-model:show="open" /></NMessageProvider>`,
-      components: { NMessageProvider, MarkupIssuesDialog },
-    })
-    const wrapper = mount(Host, { attachTo: document.body })
-    apiMocks.get.mockResolvedValueOnce({
-      rows: [
-        { kind: 'dialogue', id: 1, file: 'a.rpy', line: 1, original: 'A', translation: 'a', reasons: ['err'] },
-        { kind: 'dialogue', id: 2, file: 'b.rpy', line: 2, original: 'B', translation: 'b', reasons: ['err'] },
-      ],
-    })
-    wrapper.vm.open = true
-    await flushPromises()
-
-    let resolveFirst!: (v: any) => void
-    apiMocks.post
-      .mockImplementationOnce(() => new Promise((r) => { resolveFirst = r }))
-      .mockResolvedValueOnce({ problems: [], translated_text: 'A' })
-    clickButton('全部 AI 重译', false)
-    await flushPromises()
-    try {
-      await applyPreferences({ ui_locale: 'en' })
-      await flushPromises()
-      expect(document.body.textContent).toContain('Retranslating with AI (1/2, fixed: 0)')
-    } finally {
-      await applyPreferences({ ui_locale: 'zh-Hans' })
-      await flushPromises()
-    }
-    clickButton('停止')
-    resolveFirst({})
-    await flushPromises()
-    expect(document.body.textContent).toContain('已停止（修复 1 条）')
     wrapper.unmount()
   })
 })

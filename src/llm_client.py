@@ -857,6 +857,17 @@ class LLMClient:
         self.config = config
         self._init_client()
 
+    def close(self) -> None:
+        """调用完成后由独占客户端的调用方释放缓存和 SDK 连接。"""
+        client, self.client = self.client, None
+        try:
+            self.prompt_cache.close()
+        finally:
+            # AnthropicAdapter 持有原生 SDK，OpenAI 客户端本身可关闭。
+            if not callable(getattr(client, 'close', None)):
+                client = getattr(client, '_client', None)
+            _close_stream_obj(client)
+
     def _consume_openai_stream(self, stream, *, cancel_event: Optional[threading.Event],
                                on_activity: Optional[Callable[[dict], None]],
                                attempt_started: float,
@@ -1239,6 +1250,7 @@ class LLMClient:
         skip_cache = False
         compat_retries = 0  # 流式兼容回退不占用业务重试次数
 
+        quality_guard = ctx.get('quality_guard')
         while attempt < self.MAX_RETRIES:
             if cancel_event is not None and cancel_event.is_set():
                 raise RequestCancelledError('请求已取消')
@@ -1317,6 +1329,9 @@ class LLMClient:
 
                 if not skip_cache:
                     from gemini_cache import GeminiCacheCancelledError, GeminiCacheError
+                    # 分词和预算计算可能耗时，创建远端缓存前重新核对草稿。
+                    if quality_guard:
+                        quality_guard()
                     try:
                         cache_field = self.prompt_cache.prepare(
                             attempt_config, kwargs, ctx, task_type, cancel_event)
@@ -1334,7 +1349,22 @@ class LLMClient:
                 # 查价可能等待应用库写锁，停止期间不能越过发送边界。
                 if cancel_event is not None and cancel_event.is_set():
                     raise RequestCancelledError('请求已取消')
-                snapshot = pending
+                if not quality_guard:
+                    snapshot = pending
+
+                def send():
+                    nonlocal snapshot
+                    # 查价、缓存和线程调度都可能等待。在实际调用前做最后一次复核，
+                    # 被拦截的草稿没有出站，不应写入模型用量。
+                    if quality_guard:
+                        quality_guard()
+                        if not is_anthropic:
+                            abort_handle.raise_if_aborted()
+                        if cancel_event is not None and cancel_event.is_set():
+                            raise RequestCancelledError('请求已取消')
+                        snapshot = pending
+                    return create(**call_kwargs)
+
                 if is_anthropic:
                     # AnthropicAdapter 原生支持流式、请求生命周期监控与内部控制参数
                     call_kwargs = dict(kwargs)
@@ -1344,7 +1374,7 @@ class LLMClient:
                     call_kwargs['_measurement'] = measurement
                     call_kwargs['_first_token_timeout'] = eff_first_timeout
                     call_kwargs['_idle_timeout'] = eff_idle_timeout
-                    raw_resp = create(**call_kwargs)
+                    raw_resp = send()
                     response = raw_resp
                     measurement.setdefault('status', 200)
                     streamed_used = True
@@ -1362,7 +1392,7 @@ class LLMClient:
                     )
                     try:
                         raw_resp = _call_with_abort_monitor(
-                            lambda: create(**call_kwargs),
+                            send,
                             abort_handle,
                             cancel_event=in_flight,
                             clock=self._clock,

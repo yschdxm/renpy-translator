@@ -123,6 +123,10 @@ L’analyse des noms et des personnages peut être complétée progressivement. 
 
 Pour un groupe de personnages de même nom, sélectionnez tous ses membres avant d’effacer les noms traduits.
 
+**Note possible**　Filtrez les noms enregistrés pour repérer les explications de variables. Les nouveaux noms signalés ne sont ni enregistrés ni retraduits automatiquement.
+
+**Vérification des traductions**　Dans « Noms et personnages », « Chaînes de l’interface » et « Dialogues », la vérification porte uniquement sur les entrées traduites. La « Vue d’ensemble » indique le nombre d’entrées à revoir. Modifiez la traduction et enregistrez-la. Vous pouvez ignorer les avertissements et les messages informatifs, mais pas les erreurs. Toute modification de l’original ou de la traduction relance la vérification. Sélectionnez les entrées et confirmez « Retraduire avec l’IA ». Seul un brouillon est généré. Des frais peuvent s’appliquer. Un dernier contrôle de sécurité a lieu avant l’export.
+
 ### Conserver les noms originaux
 
 Les noms traduits déjà renseignés restent enregistrés. Les dialogues et les chaînes de l’interface associés suivent le réglage. Dans un ancien projet, les associations peuvent être confirmées dans « Révision des associations de noms ».
@@ -288,7 +292,9 @@ L’analyse statique des scripts organise l’intrigue en scènes sous forme de 
 
 Ajoutez d’abord les polices, puis vérifiez les entrées non traduites et les avertissements d’exportation. Corrigez individuellement les variables ou balises endommagées, sinon leur texte original sera conservé à l’exportation. En cas de conflit entre une traduction et un terme ou un nom de personnage identique, la traduction de l’entrée est prioritaire.
 
-Réviser chaque entrée → Enregistrer
+Vérification des traductions → Nom / Chaînes / Dialogues → Corriger les traductions → Enregistrer
+
+Texte original : `%dHP` · Erreur `HP` · Corriger les traductions `%d HP`
 
 ### Changement de langue
 

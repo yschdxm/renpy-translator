@@ -114,6 +114,10 @@ You can add names and character analysis as you go. Translation can start before
 
 Select all members of the same-name group before clearing the translation.
 
+**Possible note**　Filter saved names to check for added notes about variables. New names flagged by this check are discarded without automatic retry.
+
+**Translation check**　On Characters, UI Strings and Dialogue, the check covers only translated entries. Overview shows how many entries need attention. Edit and save the translation, or ignore a warning or informational message. Errors cannot be ignored. Changes to the source or translation trigger a new check. Select entries and confirm “Retranslate with AI” to generate drafts only. Charges may apply. Export runs a final safety check.
+
 ### Keep original name
 
 Existing translated names are kept. Linked dialogue and strings follow this switch. In older projects, confirm links in “Review name links”.
@@ -283,7 +287,9 @@ Successful packages remain in the export folder. Retry a failed batch from the t
 
 Fix broken variables or tags in each affected entry. Otherwise, those entries will keep their source text on export. If a translation conflicts with a matching glossary term or character name, the entry's translation takes precedence.
 
-Revise individually → Save
+Translation check → Names / Strings / Dialogue → Revise translation → Save
+
+Source: `%dHP` · Error `HP` · Revise translation `%d HP`
 
 ### Language switch method
 

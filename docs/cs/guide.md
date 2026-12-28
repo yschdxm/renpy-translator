@@ -123,6 +123,10 @@ Překlady jmen a analýzy postav lze doplňovat postupně, před překladem nen�
 
 Před vymazáním překladů vyberte všechny členy skupiny se stejným jménem.
 
+**Možná poznámka**　Filtrem vyhledejte uložená jména s vysvětlivkami k proměnným. Označená nová jména se neuloží a překlad se automaticky neopakuje.
+
+**Kontrola překladu**　Na stránkách Jména a postavy, Texty rozhraní a Dialogy se kontrolují jen přeložené položky. Počet položek vyžadujících pozornost najdete na stránce „Přehled“. Překlad upravte a uložte. Varování a informace můžete ignorovat, chyby nikoli. Při změně originálu nebo překladu se kontrola opakuje. Vyberte položky a potvrďte „Přeložit znovu pomocí AI“. Vytvoří se pouze návrh. Tato akce může být zpoplatněna. Před exportem proběhne závěrečná kontrola bezpečnosti.
+
 ### Zachování původních jmen
 
 Zachová vyplněné překlady jmen. Přepnutím se přizpůsobí propojené dialogy a texty rozhraní. Ve starších projektech můžete propojení potvrdit v části „Kontrola propojení jmen“.
@@ -288,7 +292,9 @@ Staticky analyzuje skripty hry a organizuje příběh do mapy scén: každá sc�
 
 Poškozené proměnné nebo značky opravte jednu po druhé, jinak se tyto položky při exportu ponechají v původním znění. Pokud je překlad položky v rozporu se stejnojmenným termínem nebo jménem osoby, rozhoduje překlad položky.
 
-Opravit jednu po druhé → Uložit
+Kontrola překladu → Osobní jméno / Texty rozhraní / Dialogy → Opravit překlad → Uložit
+
+Původní text: `%dHP` · Chyba `HP` · Opravit překlad `%d HP`
 
 ### Způsob přepínání jazyka
 

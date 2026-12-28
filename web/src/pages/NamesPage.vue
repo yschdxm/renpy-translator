@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QualityCheck from '../components/QualityCheck.vue'
 import { tr } from '../i18n'
 /** 人名翻译页：翻译+分析融合流程 */
 import { computed, h, onMounted, ref, shallowRef, watch } from 'vue'
@@ -51,6 +52,7 @@ interface NameRow {
   variable: string
   original: string
   translated: string
+  name_note?: boolean
   lines: number
   name_done: boolean
   analyzed: boolean
@@ -164,6 +166,7 @@ const filteredRows = computed(() => {
       if (!hit) return false
     }
     if (statusFilter.value === 'untranslated') return !!r.original && !r.name_done
+    if (statusFilter.value === 'note') return r.name_note
     if (statusFilter.value === 'legacy') return !!r.original && r.original === r.translated
     if (statusFilter.value === 'kept') return r.keep_original
     if (statusFilter.value === 'translated') return !!r.translated.trim()
@@ -776,7 +779,11 @@ const columns: DataTableColumns<NameRow> = [
         class: r.translated ? undefined : 'rt-t3',
         style: 'cursor: text; display: block; min-height: 20px',
         onClick: () => { if (!hasActiveTextSelection()) startEdit(r) },
-      }, r.translated || tr('（点击输入译名）'))
+      }, [
+        r.name_note ? h(NText, { type: 'warning', style: 'display: block' },
+          () => '⚠ ' + tr('疑似译注')) : null,
+        r.translated || tr('（点击输入译名）'),
+      ])
     },
   },
   {
@@ -913,6 +920,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
                 <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
                 <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
                 <n-button size="small" type="primary" secondary @click="reviewVisible = true">{{ tr('人名关联审查') }}</n-button>
+                <quality-check kind="name" @changed="onImported" />
                 <!-- L3 更多 -->
                 <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
                   <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
@@ -932,6 +940,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
           :options="[
             { label: tr('全部'), value: '' },
             { label: tr('未翻译'), value: 'untranslated' },
+            { label: tr('疑似译注'), value: 'note' },
             { label: tr('译名等于原名'), value: 'legacy' },
             { label: tr('保留原名'), value: 'kept' },
             { label: tr('已翻译'), value: 'translated' },

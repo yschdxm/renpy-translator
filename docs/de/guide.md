@@ -125,6 +125,10 @@ Legen Sie zuerst die übersetzten Namen der Hauptfiguren fest. Stapelaktionen f�
 
 Wählen Sie vor dem Löschen alle Mitglieder jeder Gruppe gleichnamiger Figuren aus.
 
+**Mögliche Anmerkung**　Filtern Sie gespeicherte Namen nach Erklärungen zu Variablen. Markierte neue Namen werden weder gespeichert noch automatisch erneut übersetzt.
+
+**Übersetzungsprüfung**　Unter „Namen und Figuren“, „UI-Texte“ und „Dialoge“ werden nur übersetzte Einträge geprüft. Die „Übersicht“ zeigt die Anzahl der zu prüfenden Einträge. Bearbeiten und speichern Sie die Übersetzung oder ignorieren Sie Warnungen und Hinweise. Fehler lassen sich nicht ignorieren. Bei Änderungen am Original oder an der Übersetzung wird erneut geprüft. Wählen Sie die Einträge aus und bestätigen Sie „Erneut mit KI übersetzen“. Dabei entsteht nur ein Entwurf. Dafür können Kosten anfallen. Vor dem Export erfolgt eine abschließende Sicherheitsprüfung.
+
 ### Originalnamen beibehalten
 
 Behalten Sie bereits ausgefüllte Übersetzungen. Bereits verknüpfte Dialoge und UI-Texte folgen dem Schalter. In älteren Projekten können Sie die Verknüpfungen in der „Namenszuordnungen prüfen“ bestätigen.
@@ -290,7 +294,9 @@ Die Anwendung analysiert die Spielskripte ohne sie auszuführen und ordnet die H
 
 Korrigieren Sie jede fehlerhafte Variable oder jeden fehlerhaften Tag einzeln; andernfalls behält der Export für diese Einträge den Originaltext. Wenn eine Übersetzung mit einem gleichnamigen Glossarbegriff oder Personennamen kollidiert, hat die Übersetzung des Eintrags Vorrang.
 
-Einzelne Einträge prüfen → Speichern
+Übersetzungsprüfung → Figurenname / UI-Texte / Dialoge → Übersetzung überarbeiten → Speichern
+
+Original: `%dHP` · Fehler `HP` · Übersetzung überarbeiten `%d HP`
 
 ### Sprachumschaltung
 

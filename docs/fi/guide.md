@@ -122,6 +122,10 @@ Nimiä ja hahmoanalyysia voi täydentää vähitellen, eikä käännöstä tarvi
 
 Valitse kaikki samannimisen ryhmän jäsenet ennen käännöksen tyhjentämistä.
 
+**Mahdollinen huomautus**　Suodata tallennetut nimet tarkistaaksesi muuttujien selitykset. Merkittyjä uusia nimiä ei tallenneta eikä käännetä automaattisesti uudelleen.
+
+**Käännösten tarkistus**　Sivuilla Nimet ja hahmot, Käyttöliittymämerkkijonot ja Dialogi tarkistetaan vain käännetyt kohteet. Yleiskatsaus näyttää tarkistusta vaativien kohteiden määrän. Korjaa ja tallenna käännös tai ohita varoitukset ja vihjeet. Virheitä ei voi ohittaa. Alkutekstin tai käännöksen muutos käynnistää uuden tarkistuksen. Valitse kohteet ja vahvista ”Käännä uudelleen tekoälyllä”. Toiminto luo vain luonnoksen. Se voi olla maksullinen. Ennen vientiä tehdään vielä turvatarkistus.
+
 ### Säilytä alkuperäinen nimi
 
 Säilytä jo täytetyt käännetyt nimet. Yhdistetyt dialogit ja merkkijonot noudattavat tätä kytkintä. Vanhoissa projekteissa voit vahvistaa yhteydet kohdassa ”Nimiyhteyksien tarkistus”.
@@ -287,7 +291,9 @@ Sovellus jäsentää peliskriptit ajamatta niitä ja järjestää tarinan kohtau
 
 Korjaa vioittuneet muuttujat tai tunnisteet yksitellen, muuten nämä kohteet säilyttävät lähdetekstin viennissä. Kun käännös on ristiriidassa samannimisen termin tai nimen kanssa, kohteen oma käännös on etusijalla.
 
-Tarkista yksitellen → Tallenna
+Käännösten tarkistus → Nimet / Merkkijonot / Dialogi → Tarkista käännös → Tallenna
+
+Lähdeteksti: `%dHP` · Virhe `HP` · Tarkista käännös `%d HP`
 
 ### Kielenvaihtotapa
 

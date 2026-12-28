@@ -1,7 +1,10 @@
 """内容仓库：dialogues 与 ui_texts 两表（对话翻译 / UI 字符串翻译）"""
 
 import sqlite3
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from services.translation_quality import QualitySnapshot
 
 from .base import _auto_reconnect
 
@@ -12,8 +15,102 @@ def _translated_flag(text: str) -> int:
     return 1 if (text or '').strip() else 0
 
 
+class QualityInputError(ValueError):
+    """修订内容本身无效，用户可以直接继续编辑。"""
+
+
 class ContentRepo:
     """dialogues + ui_texts 两表的读写（两表结构高度同构）"""
+
+    @_auto_reconnect
+    def quality_snapshot(self, kind: str = '') -> 'QualitySnapshot':
+        """同一实例锁内读取检查所需的项目资料，不持锁执行规则。"""
+        from services.translation_quality import collect
+        return collect(self, kind)
+
+    @_auto_reconnect
+    def quality_bindings(self, kind: str, item_id: int | None = None) -> dict[int, tuple]:
+        """查询绑定决策。批量读取仅返回有模板或人工决定的已译行。"""
+        if kind not in ('ui', 'dialogue'):
+            raise ValueError('未知内容类型')
+        table = 'dialogues' if kind == 'dialogue' else 'ui_texts'
+        condition = 'AND t.id=?' if item_id is not None else ''
+        params = (kind, item_id) if item_id is not None else (kind,)
+        rows = self._conn.execute(
+            f"""SELECT t.id, t.original_template, t.translated_template, t.name_reviewed,
+                       t.ignored_binding, d.current_snapshot
+                FROM {table} t LEFT JOIN name_decision_rows d ON d.kind=? AND d.row_id=t.id
+                WHERE t.is_translated=1 {condition}
+                    AND (t.original_template!='' OR t.translated_template!='' OR t.name_reviewed!=0
+                         OR t.ignored_binding!='' OR d.current_snapshot IS NOT NULL)""", params)
+        return {r[0]: tuple(r)[1:] for r in rows}
+
+    @_auto_reconnect
+    def effective_export_entry(self, original: str, layer: str) -> tuple[str, int] | None:
+        """只查指定原文在活动层的生效条目。按 iter_translated_pairs 的覆盖顺序倒查。"""
+        strict = self._has_multi_layer_evidence_conn(self._conn, layer)
+        scope = "tl_language=?" if strict else "(tl_language=? OR COALESCE(tl_language,'')='')"
+        for kind, table in (('ui', 'ui_texts'), ('dialogue', 'dialogues')):
+            row = self._conn.execute(
+                f"SELECT id FROM rendered_{table} WHERE original_text=? AND is_translated=1 "
+                f"AND {scope} AND translated_text!='' ORDER BY id DESC LIMIT 1",
+                (original, layer)).fetchone()
+            if row:
+                return kind, row['id']
+        return None
+
+    def revise_quality(self, kind: str, item_id: int, revision: str, action: str,
+                       translation: str = '', *, reference: str = '', variable: str = '') -> dict | None:
+        """同一写事务内复核版本、执行显式修订并返回剩余问题。冲突不写入。"""
+        import json
+        from services.translation_quality import current, IGNORE_KEY, KINDS
+        from services.name_template import validate_result
+
+        allowed = ('save', 'suggest', 'save_reference') if reference else ('save', 'ignore', 'restore', 'suggest')
+        if kind not in KINDS or action not in allowed or reference and kind == 'name':
+            raise ValueError('未知操作')
+        key = f'{kind}:{item_id}'
+        # 草稿复核只读。串行化同一连接的读取，无需获取 SQLite 写锁。
+        with (self._lock if action == 'suggest' else self.exclusive_transaction()) as conn:
+            ignored = json.loads(self.get_meta(IGNORE_KEY) or '{}')
+            item = current(self, kind, item_id, ignored, reference=reference, variable=variable)
+            if not item or item['revision'] != revision or item['ignored'] != (action == 'restore'):
+                raise ValueError('条目已变化，请刷新后重试')
+            if action in ('save', 'suggest', 'save_reference'):
+                if item.get('grouped'):
+                    raise ValueError('同名组请在人名页修改')
+                if action == 'suggest':
+                    return item
+                if not translation.strip():
+                    raise QualityInputError('译文为空')
+                try:
+                    validate_result({'original_text': item['original']}, translation)
+                except ValueError as exc:
+                    raise QualityInputError(str(exc)) from exc
+                if action == 'save_reference':
+                    if reference == 'name':
+                        cid = item['reference_id']
+                        if cid in self.validated_name_policies()['active_identity_map']:
+                            raise ValueError('同名组请在人名页修改')
+                        conn.execute('UPDATE characters SET cn_name=? WHERE id=?', (translation, cid))
+                    else:
+                        conn.execute('UPDATE glossary SET cn_term=?, user_confirmed=1 WHERE en_term=?',
+                                     (translation, item['original']))
+                    return None
+                if kind == 'name':
+                    conn.execute('UPDATE characters SET cn_name=? WHERE id=?', (translation, item_id))
+                else:
+                    table = 'dialogues' if kind == 'dialogue' else 'ui_texts'
+                    conn.execute(f'UPDATE {table} SET translated_text=?, is_translated=1 WHERE id=?',
+                                 (translation, item_id))
+            elif action == 'ignore':
+                if item['error']:
+                    raise ValueError('安全检查错误不能忽略')
+                ignored[key] = item['content']
+            if action != 'ignore':
+                ignored.pop(key, None)
+            self._set_meta_conn(conn, IGNORE_KEY, json.dumps(ignored))
+            return current(self, kind, item_id, ignored)
 
     @_auto_reconnect
     def save_translation_if_unchanged(self, content_type: str, item_id: int,

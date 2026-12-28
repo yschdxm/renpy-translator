@@ -536,7 +536,10 @@ class Base:
     """连接管理、schema 与迁移、项目元数据"""
 
     def __init__(self, db_path: str):
+        import uuid
         self.db_path = Path(db_path)
+        # 未配置模型的旧项目可能没有持久 ID。修订票据只在本次打开的库实例中有效。
+        self.quality_session = uuid.uuid4().hex
         self._conn: Optional[sqlite3.Connection] = None
         # 实例级可重入锁：串行化对共享连接的一切读写（含事务），
         # 所有经 @_auto_reconnect 的公共方法、connect/close/_transaction 都持有它

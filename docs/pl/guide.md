@@ -124,6 +124,10 @@ Imiona i analizy postaci można uzupełniać stopniowo; tłumaczenie nie wymaga 
 
 Przed wyczyszczeniem tłumaczeń zaznacz wszystkich członków grupy o tej samej nazwie.
 
+**Możliwy przypis**　Filtruj zapisane nazwy, aby sprawdzić objaśnienia zmiennych. Oznaczone nowe nazwy nie są zapisywane ani automatycznie tłumaczone ponownie.
+
+**Kontrola tłumaczeń**　Na stronach „Nazwy postaci i postacie”, „Ciągi znaków UI” i „Dialog” sprawdzane są tylko przetłumaczone wpisy. Liczbę wpisów do sprawdzenia znajdziesz na stronie „Przegląd”. Popraw tłumaczenie i zapisz zmiany. Ostrzeżenia i informacje można ignorować, błędów nie. Zmiana oryginału lub tłumaczenia uruchamia ponowną kontrolę. Wybierz wpisy i potwierdź „Przetłumacz ponownie przez AI”. Powstanie tylko wersja robocza. Mogą zostać naliczone opłaty. Przed eksportem program ponownie sprawdza bezpieczeństwo.
+
 ### Zachowanie oryginalnych nazw
 
 Zachowaj już wpisane tłumaczenia imion. Powiązane dialogi i teksty interfejsu reagują na przełącznik. W starych projektach powiązania można sprawdzić w „Weryfikacji powiązań imion”.
@@ -288,7 +292,9 @@ Statyczna analiza skryptów porządkuje fabułę w graf scen: każda scena ma ka
 
 Popraw uszkodzone zmienne i znaczniki w każdej pozycji; w przeciwnym razie przy eksporcie w tych pozycjach pozostanie oryginał. Jeśli tłumaczenie koliduje z terminem lub imieniem o tej samej nazwie, pierwszeństwo ma tłumaczenie pozycji.
 
-Poprawiaj po kolei → Zapisz
+Kontrola tłumaczeń → Nazwy postaci / Ciągi znaków / Dialog → Popraw tłumaczenie → Zapisz
+
+Oryginał: `%dHP` · Błąd `HP` · Popraw tłumaczenie `%d HP`
 
 ### Sposób przełączania języka
 

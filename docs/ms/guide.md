@@ -122,6 +122,10 @@ Nama dan analisis watak boleh dilengkapi secara berperingkat. Anda boleh menterj
 
 Sila pilih semua ahli kumpulan senama sebelum mengosongkan terjemahan.
 
+**Kemungkinan nota**　Tapis nama yang disimpan untuk menyemak penerangan pemboleh ubah. Nama baharu yang ditandai tidak disimpan atau diterjemahkan semula secara automatik.
+
+**Semakan terjemahan**　Di halaman “Nama dan watak”, “Rentetan UI” dan “Dialog”, hanya entri yang telah diterjemahkan disemak. “Gambaran Keseluruhan” memaparkan bilangan entri yang perlu disemak. Betulkan dan simpan terjemahan. Anda boleh mengabaikan amaran dan petua tetapi ralat tidak boleh diabaikan. Semakan diulang apabila teks asal atau terjemahan berubah. Pilih entri dan sahkan “Terjemah semula dengan AI”. Hanya draf dijana. Caj mungkin dikenakan. Semakan keselamatan diulang sebelum eksport.
+
 ### Kekalkan nama asal
 
 Nama terjemahan yang telah diisi akan dikekalkan. Dialog dan rentetan yang dikaitkan akan mengikut suis ini. Untuk projek lama, perkaitan boleh disahkan dalam 「Semakan Perkaitan Nama」.
@@ -287,7 +291,9 @@ Menghuraikan skrip permainan secara statik dan menyusun cerita sebagai graf meng
 
 Betulkan pemboleh ubah atau penanda yang rosak satu demi satu, kerana teks asal bagi entri ini akan dikekalkan semasa eksport. Jika terjemahan bercanggah dengan istilah atau nama watak bernama sama, terjemahan entri digunakan.
 
-Betulkan satu persatu → Simpan
+Semakan terjemahan → Nama watak / Rentetan / Dialog → Semak terjemahan → Simpan
+
+Teks asal: `%dHP` · Kesalahan `HP` · Semak terjemahan `%d HP`
 
 ### Cara penukaran bahasa
 

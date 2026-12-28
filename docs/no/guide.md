@@ -122,6 +122,10 @@ Navne- og figuranalyse kan suppleres etter hvert, og du kan oversette før alle 
 
 Velg alle medlemmene i navnegruppen før du tømmer oversettelser.
 
+**Mulig merknad**　Filtrer lagrede navn for å se etter forklaringer på variabler. Nye merkede navn lagres ikke og oversettes ikke på nytt automatisk.
+
+**Oversettelsessjekk**　Under «Figurer», «UI-strenger» og «Dialog» kontrolleres bare oversatte oppføringer. «Oversikt» viser antall oppføringer som må sjekkes. Rett og lagre oversettelsen, eller ignorer advarsler og infomeldinger. Feil kan ikke ignoreres. Endringer i originalen eller oversettelsen utløser en ny kontroll. Velg oppføringene og bekreft «Oversett på nytt med AI». Det lages bare et utkast. Det kan koste penger. Før eksport kjøres en siste sikkerhetskontroll.
+
 ### Behold originalnavn
 
 Utfylte oversatte navn beholdes. Tilknyttede dialoger og strenger følger bryteren. I eldre prosjekter kan du bekrefte tilknytningene under «Gjennomgang av navnetilknytninger».
@@ -287,7 +291,9 @@ Spillskriptene analyseres statisk og historien organiseres i et diagram etter sc
 
 Rett skadde variabler eller merker i hver berørte oppføring. Ellers beholder oppføringene originalteksten ved eksport. Hvis en oversettelse er i konflikt med en term eller et personnavn med samme navn, brukes oppføringens egen oversettelse.
 
-Rett én oppføring om gangen → Lagre
+Oversettelsessjekk → Navn / Strenger / Dialog → Revider oversettelse → Lagre
+
+Originaltekst: `%dHP` · Feil `HP` · Revider oversettelse `%d HP`
 
 ### Metode for språkbytte
 

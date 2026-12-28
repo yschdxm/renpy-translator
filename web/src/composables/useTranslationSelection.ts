@@ -93,7 +93,9 @@ export function useTranslationSelection<Row extends { id: number | string }>(opt
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && !event.defaultPrevented && !options.escapeBlocked()) resetSelection()
+    if (event.key !== 'Escape' || event.defaultPrevented || options.escapeBlocked()) return
+    if (event.target instanceof Element && event.target.closest('[role="dialog"], .n-modal')) return
+    resetSelection()
   }
   function activate() { window.addEventListener('keydown', onKeydown) }
   function deactivate() {

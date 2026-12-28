@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { h } from 'vue'
-import { NCheckbox, NConfigProvider } from 'naive-ui'
+import { NCheckbox, NConfigProvider, NInput } from 'naive-ui'
 import { flushPromises, mount } from '@vue/test-utils'
 import ExportPage from '../src/pages/ExportPage.vue'
 import FontPreview from '../src/components/FontPreview.vue'
@@ -13,13 +13,6 @@ import { useSessionStore } from '../src/stores/session'
 
 vi.mock('../src/components/PageHeader.vue', () => ({
   default: { props: ['title'], template: '<header>{{ title }}</header>' },
-}))
-vi.mock('../src/components/MarkupIssuesDialog.vue', () => ({
-  default: {
-    props: ['show'],
-    emits: ['update:show', 'changed'],
-    template: '<div data-test="markup-dialog" v-if="show"><button data-test="markup-changed" @click="$emit(\'changed\')">fixed</button></div>',
-  },
 }))
 vi.mock('../src/components/OverrideConflictsDialog.vue', () => ({
   default: {
@@ -225,6 +218,7 @@ describe('ExportPage 导出游戏页', () => {
       has_shell: false,
       legacy_no_backup: true,
       language_inline_available: false,
+      quality: { total: 3, counts: { name: 0, ui: 0, dialogue: 3 } },
       markup_issues: {
         count: 3,
         samples: [{ kind: 'dialogue', original: 'Hi [p]', translation: '你好', reason: '缺少 [p]' }],
@@ -234,22 +228,32 @@ describe('ExportPage 导出游戏页', () => {
         samples: [{ file: 'ui.rpy', key: 'start', original: 'Start', current: '开始', reason: 'conflict' }],
       },
     }
-    vi.mocked(api.get).mockResolvedValueOnce(partialInfo).mockResolvedValueOnce(fullInfo)
+    const issue = { id: 9, original: 'Hi [p]', translation: '你好', revision: 'rev',
+      issues: ['markup'], reasons: ['缺少 [p]'], ignored: false, error: true }
+    vi.mocked(api.get).mockResolvedValueOnce(partialInfo)
+      .mockResolvedValueOnce({ project: 'demo game', rows: [issue] })
+      .mockResolvedValueOnce(fullInfo)
+    vi.mocked(api.post).mockResolvedValueOnce({ row: null })
 
     const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
     await flushPromises()
     expect(wrapper.text()).toContain('4 条未翻译，导出时保留原文')
-    expect(wrapper.text()).toContain('3 条译文破坏了原文的')
-    expect(wrapper.text()).toContain('其余 2 条同理')
+    expect(wrapper.text()).toContain('3 条译文未通过安全检查')
     expect(wrapper.text()).toContain('未备份游戏原始脚本字节码')
-    expect(wrapper.find('[data-test="markup-dialog"]').exists()).toBe(false)
-
-    await wrapper.findAll('button').find(b => b.text() === '逐条修订')!.trigger('click')
+    expect(wrapper.text()).not.toContain('全部 AI 重译')
+    await wrapper.get('[data-quality="dialogue"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-test="markup-dialog"]').exists()).toBe(true)
-    await wrapper.get('[data-test="markup-changed"]').trigger('click')
+    expect(api.get).toHaveBeenLastCalledWith('/api/current/quality/dialogue', expect.any(AbortSignal))
+    const editor = wrapper.findAllComponents(NInput).find(c => c.props('value') === '你好')!
+    editor.vm.$emit('update:value', '你好 [p]')
     await flushPromises()
-    expect(api.get).toHaveBeenCalledTimes(2)
+    document.querySelector<HTMLButtonElement>('.quality-row .n-button--primary-type')!.click()
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).toHaveBeenCalledWith('/api/current/quality/dialogue/9',
+      { action: 'save', project: 'demo game', revision: 'rev', translation: '你好 [p]' })
+    expect(api.get).toHaveBeenCalledTimes(3)
+    expect(wrapper.text()).not.toContain('未通过安全检查')
     wrapper.unmount()
   })
 

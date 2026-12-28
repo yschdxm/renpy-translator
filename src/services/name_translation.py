@@ -23,6 +23,7 @@ from prompts import (build_analyze_only_prompt, build_continue_prompt,
 from token_budget import TokenBudget, estimate_messages_tokens, estimate_safety_margin_ratio
 from translation_service import TranslationService
 from translator import AITranslator, FatalAPIError, clean_name_result
+from services.translation_quality import check, safety_problems
 
 PROFILE_KEYS = ['性格特点', '外貌特征', '说话风格', '口癖与口头禅', '称谓习惯',
                 '行为习惯', '人物关系', '背景故事', '角色定位', '代表台词',
@@ -254,7 +255,14 @@ class NameTranslationService:
                                     background: Callable[[], Counter] | None = None) -> bool:
         """返回本次要求的字段是否齐全。批量按角色快照补缺，单条允许主动重新分析。"""
         loop = asyncio.get_running_loop()
-        if en_name and variable and target is None:
+        original = None
+        if target is None and hasattr(self.db, 'single_character_snapshot'):
+            original = await loop.run_in_executor(None, self.db.single_character_snapshot, en_name, variable)
+            if original is None:
+                return False
+            en_name = original['display_name'] or ''
+            variable = original['variable'] or None
+        elif en_name and variable and target is None:
             chars = await loop.run_in_executor(None, self.db.get_characters)
             row = next((c for c in chars if c.get('variable') == variable), None)
             if row is not None and not (row.get('display_name') or '').strip():
@@ -268,10 +276,14 @@ class NameTranslationService:
         def save(cn, profile):
             if target is not None:
                 return self.db.save_character_result(target, cn, profile)
-            if cn:
-                self.db.update_character_cn_name(en_name, cn, variable=variable)
-            if profile:
-                self.db.save_profile(en_name, profile, variable=variable)
+            if original is not None:
+                if not self.db.save_single_character_result(original, cn, profile):
+                    return False
+            else:
+                if cn:
+                    self.db.update_character_cn_name(en_name, cn, variable=variable)
+                if profile:
+                    self.db.save_profile(en_name, profile, variable=variable)
             return (not needs_name or bool(cn)) and (mode == 'name' or bool(profile))
 
         def load_rows():
@@ -299,6 +311,13 @@ class NameTranslationService:
                         cn = name
             if self._cancel:
                 return False
+            if needs_name and cn:
+                problems = safety_problems(en_name, cn, name=True)
+                issues = check('name', en_name, cn, markup=problems)
+                if problems or 'note' in issues:
+                    cn = ''  # 仍保存有效画像，留待用户核对译名
+                elif issues:
+                    self.logger.info('译名需核对，请查看译文检查', panel='names')
             complete = await loop.run_in_executor(None, save, cn, profile)
             if not complete:
                 self.logger.error('角色结果不完整，请检查译名、画像格式和角色是否变更', panel='names')

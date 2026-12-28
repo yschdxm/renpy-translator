@@ -117,6 +117,161 @@ async function checkGameExport(page) {
   await review.getByText('sample-translated.zip').waitFor()
 }
 
+const qualityPages = { '/names': 'name', '/strings': 'ui', '/dialogue': 'dialogue', '/export': 'ui', '/overview': 'name' }
+const qualityWidths = [1100, 1280, 1707]
+let qualityChecks = 0
+
+async function checkQuality(page, path, theme, width) {
+  // 这些场景只读。即使界面误发保存或重译，也不允许请求到达服务端。
+  const mutations = /\/api\/current\/(quality|texts|names)\//
+  const unexpected = []
+  const guard = route => {
+    const request = route.request()
+    if (request.method() === 'GET') return route.fallback()
+    unexpected.push(request.method() + ' ' + new URL(request.url()).pathname)
+    return route.abort()
+  }
+  await page.route(mutations, guard)
+  try {
+    await inspectQuality(page, path, theme, width)
+    if (path === '/export') {
+      await page.getByRole('button', { name: '逐条修订', exact: true }).click()
+      const conflict = page.getByRole('dialog', { name: '修订同名冲突', exact: true })
+      await conflict.getByText('Harbor 61', { exact: true }).waitFor()
+      const input = conflict.getByRole('textbox', { name: '条目译文 #61', exact: true })
+      await input.fill('暂存的同名条目')
+      if (!await conflict.getByRole('button', { name: 'AI 重译' }).isDisabled()) {
+        throw new Error('同名冲突草稿允许直接重译')
+      }
+      await input.press('Escape')
+      const prompt = page.locator('.n-dialog').filter({ hasText: '放弃未保存的修改' })
+      await prompt.getByRole('button', { name: '取消', exact: true }).click()
+      await prompt.waitFor({ state: 'hidden' })
+      if (await input.inputValue() !== '暂存的同名条目') throw new Error('同名冲突关闭丢失草稿')
+      await conflict.getByRole('button', { name: '取消', exact: true }).click()
+      if (await input.inputValue() !== '港口 %dHP') throw new Error('取消未恢复条目原译文')
+      await input.press('Escape')
+      await conflict.waitFor({ state: 'hidden' })
+    }
+  } finally {
+    await page.unroute(mutations, guard)
+  }
+  if (unexpected.length) throw new Error('检查期间意外写入或重译：' + unexpected.join(', '))
+  qualityChecks++
+}
+
+async function selectQualityRule(page, label) {
+  const rule = page.locator('.quality-modal .n-select')
+  await rule.click()
+  await page.locator('.n-base-select-option').getByText(label, { exact: true }).click()
+  await rule.getByText(label, { exact: true }).waitFor()
+}
+
+async function inspectQuality(page, path, theme, width) {
+  const kind = qualityPages[path]
+  const trigger = page.locator('[data-quality="' + kind + '"]')
+  const modal = page.locator('.quality-modal')
+  const list = modal.locator('.quality-list')
+  const rows = list.locator('.quality-row')
+  const first = rows.first()
+  const entry = first.getByRole('textbox', { name: /^修订译文 #\d+$/ })
+  const button = name => modal.getByRole('button', { name, exact: true })
+  const shot = async state => {
+    if (width === 1100 && process.env.RT_LAYOUT_SHOTS === '1') {
+      await modal.screenshot({ path: 'notes/quality-' + theme + '-' + state + '.png', animations: 'disabled' })
+    }
+  }
+  await trigger.waitFor({ timeout: 8000 })
+  if (path === '/overview' && !/14$/.test(await trigger.innerText())) throw new Error('概览未显示 14 个异常译名')
+  await trigger.click()
+  await first.waitFor({ timeout: 6000 })
+  await page.waitForFunction(() => document.querySelector('.quality-modal')?.contains(document.activeElement), null, { timeout: 2500 })
+  for (const key of ['Shift+Tab', 'Tab']) {
+    await page.keyboard.press(key)
+    if (!await modal.evaluate(el => el.contains(document.activeElement))) throw new Error('焦点离开译文检查')
+  }
+  await page.mouse.click(4, 4)
+  await first.waitFor()
+  if (kind === 'name') {
+    if (await rows.count() !== 12) throw new Error('质量列表首页条数异常')
+    const draft = '首页临时草稿'
+    const pager = modal.locator('.n-pagination')
+    const retranslate = button('AI 重译 (1)')
+    await entry.fill(draft)
+    await pager.getByText('2', { exact: true }).click()
+    await rows.nth(2).waitFor({ state: 'detached' })
+    if (await rows.count() !== 2) throw new Error('质量列表第二页条数异常')
+    const choice = first.getByRole('checkbox', { name: /^AI 重译 #\d+$/ })
+    await choice.click()
+    await retranslate.waitFor()
+    await pager.getByText('1', { exact: true }).click()
+    await rows.nth(11).waitFor()
+    if (await entry.inputValue() !== draft || !await retranslate.isVisible()) throw new Error('翻页丢失草稿或选区')
+    await pager.getByText('2', { exact: true }).click()
+    await rows.nth(2).waitFor({ state: 'detached' })
+    if (!await choice.isChecked()) throw new Error('跨页选择未保留')
+    await selectQualityRule(page, '疑似译注')
+    await rows.nth(11).waitFor()
+    if (await retranslate.count() || await entry.inputValue() !== draft) throw new Error('筛选未清空选区或丢失草稿')
+    await first.getByRole('button', { name: '取消', exact: true }).click()
+  }
+  if (kind === 'ui') {
+    const issue = rows.filter({ hasText: 'Harbor 61' })
+    await issue.getByText('格式占位符异常', { exact: true }).waitFor()
+    if (await issue.getByRole('button', { name: '忽略' }).count()) throw new Error('格式错误提供了忽略按钮')
+  }
+  await rows.last().getByRole('button', { name: '保存', exact: true }).scrollIntoViewIfNeeded()
+  const fits = await modal.evaluate(el => {
+    const list = el.querySelector('.quality-list')
+    const last = list.lastElementChild.getBoundingClientRect()
+    const rect = el.getBoundingClientRect()
+    const area = list.getBoundingClientRect()
+    const end = document.elementFromPoint(last.left + last.width / 2, last.bottom - 6)
+    return rect.top >= -1 && rect.bottom <= innerHeight + 1 && list.scrollWidth <= list.clientWidth + 1
+      && el.scrollWidth <= el.clientWidth + 1 && last.bottom <= area.bottom + 1 && list.contains(end)
+  })
+  if (!fits) throw new Error('译文检查窗口或末行越界、被遮挡')
+  await entry.scrollIntoViewIfNeeded()
+  if (path === '/dialogue') {
+    await shot('long')
+    const draft = '尚未保存的临时修订'
+    await entry.fill(draft)
+    const endpoint = '**/api/current/quality/dialogue'
+    await page.route(endpoint, route => route.abort(), { times: 1 })
+    await button('刷新').click()
+    await modal.getByText('刷新失败，仍显示上次结果').waitFor()
+    await shot('failure')
+    const [refreshed] = await Promise.all([
+      page.waitForResponse(r => r.url().endsWith('/api/current/quality/dialogue') && r.request().method() === 'GET'),
+      button('刷新').click(),
+    ])
+    if (!refreshed.ok() || await refreshed.finished()) throw new Error('译文检查未成功刷新')
+    await modal.locator('.quality-list[aria-busy="false"]').waitFor()
+    await modal.getByText('刷新失败，仍显示上次结果').waitFor({ state: 'hidden' })
+    if (await entry.inputValue() !== draft) throw new Error('刷新丢失草稿')
+    await entry.press('Escape')
+    const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？', exact: true })
+    const cancel = confirm.getByRole('button', { name: '取消', exact: true })
+    await cancel.waitFor()
+    if (!await cancel.evaluate(el => el === document.activeElement)) throw new Error('放弃草稿时未聚焦取消')
+    await cancel.click()
+    await confirm.waitFor({ state: 'hidden' })
+    if (await entry.inputValue() !== draft) throw new Error('取消关闭丢失草稿')
+    await first.getByRole('button', { name: '取消', exact: true }).click()
+  }
+  if (path === '/names') {
+    await shot('list')
+    await modal.getByText('已忽略', { exact: true }).click()
+    await modal.getByText('当前筛选没有匹配的文本').waitFor()
+    await shot('empty')
+    await button('清除筛选').click()
+    await rows.nth(11).waitFor()
+  }
+  await entry.press('Escape')
+  await modal.waitFor({ state: 'hidden' })
+  if (!await trigger.evaluate(el => el.contains(document.activeElement))) throw new Error('关闭后焦点未返回检查入口')
+}
+
 // 仅在 smoke.py 的合成项目上修改译文，每个主题使用独立的行。
 async function checkDialogueEdit(page, theme) {
   const text = '校对样本-' + theme
@@ -124,8 +279,26 @@ async function checkDialogueEdit(page, theme) {
   const row = page.locator('tbody tr').filter({ has: page.getByText(original, { exact: true }) })
   await row.getByText('（点击输入译文）', { exact: true }).click()
   const modal = page.locator('.n-modal')
-  await modal.locator('textarea').first().fill(text)
+  await modal.locator('textarea').first().fill(text + '（译者注：样本）')
   await modal.getByRole('button', { name: '保存', exact: true }).click()
+  await row.getByText(text + '（译者注：样本）', { exact: true }).waitFor()
+  await page.locator('[data-quality="dialogue"]').click()
+  const issues = page.locator('.quality-row')
+  const issue = issues.filter({ hasText: original })
+  await issue.getByText('疑似译注').waitFor()
+  const editor = issue.getByRole('textbox', { name: /^修订译文 #\d+$/ })
+  await editor.fill(text)
+  // 两条对话都带译注，只有第 9 条超长。筛掉当前行再恢复，核对草稿仍在。
+  await selectQualityRule(page, '译文过长')
+  await issue.waitFor({ state: 'detached' })
+  await issues.filter({ hasText: 'Welcome 9' }).getByText('译文过长', { exact: true }).waitFor()
+  if (await issues.count() !== 1) throw new Error('超长译文筛选范围错误')
+  await selectQualityRule(page, '全部')
+  if (await editor.inputValue() !== text) throw new Error('切换规则丢失对话草稿')
+  await issue.getByRole('button', { name: '保存', exact: true }).click()
+  await issue.waitFor({ state: 'hidden' })
+  await page.keyboard.press('Escape')
+  await modal.waitFor({ state: 'hidden' })
   await row.getByText(text, { exact: true }).waitFor()
   await page.reload({ waitUntil: 'domcontentloaded' })
   await row.getByText(text, { exact: true }).click()
@@ -629,6 +802,10 @@ for (const { theme, vp } of scenarios) {
         problems.push('工具栏在滚动到底时未完整可见')
       }
       if (!m.lastRowNotCovered) problems.push('最后一行中心点被分页条或状态栏遮挡')
+      if (args.includes('--fixture') && qualityWidths.includes(vp.width) && qualityPages[path]) {
+        page.setDefaultTimeout(6000)
+        await checkQuality(page, path, theme, vp.width)
+      }
       if (!problems.length && args.includes('--fixture') && path === '/glossary') {
         for (const label of ['提取来源', '录入方式']) {
           await page.locator('thead').getByText(label, { exact: true }).first().waitFor({ timeout: 5000 })
@@ -715,7 +892,11 @@ for (const { theme, vp } of scenarios) {
   if (args.includes('--fixture') && [1100, 1280, 1707].includes(vp.width)) {
     try {
       await page.goto(base + '/export', { waitUntil: 'domcontentloaded' })
+      page.setDefaultTimeout(6000)
+      await checkQuality(page, '/export', theme, vp.width)
       await checkGameExport(page)
+      await page.goto(base + '/overview', { waitUntil: 'domcontentloaded' })
+      await checkQuality(page, '/overview', theme, vp.width)
       console.log('✓ 导出方式与平台预览', theme, vp.width)
     } catch (e) {
       failed++
@@ -846,5 +1027,7 @@ if (args.includes('--fixture')) {
   }
 }
 await browser.close()
-console.log('布局检查', { expected, checked, skipped, failed })
+const expectedQuality = args.includes('--fixture') ? Object.keys(qualityPages).length * qualityWidths.length * themes.length : 0
+if (qualityChecks !== expectedQuality) failed++
+console.log('布局检查', { expected, checked, skipped, expectedQuality, qualityChecks, failed })
 process.exitCode = !expected || checked !== expected || skipped || failed ? 1 : 0

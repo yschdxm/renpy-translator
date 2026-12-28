@@ -112,6 +112,10 @@ Kişi adı ve karakter analizi adım adım tamamlanabilir; hepsini bitirmeden ç
 
 Çeviriyi temizlemeden önce aynı adlı grubun tüm üyelerini seçin.
 
+**Olası not**　Değişken açıklamalarını kontrol etmek için kayıtlı adları filtreleyin. İşaretlenen yeni adlar kaydedilmez ve otomatik olarak yeniden çevrilmez.
+
+**Çeviri denetimi**　“Kişi adları ve karakterler”, “UI dizeleri” ve “Diyalog” sayfalarında yalnızca çevrilmiş kayıtlar denetlenir. İncelenmesi gereken kayıt sayısı “Genel bakış” sayfasında gösterilir. Çeviriyi düzeltip kaydedin. Uyarıları ve ipuçlarını yok sayabilirsiniz, hatalar yok sayılamaz. Kaynak veya çeviri değiştiğinde denetim tekrarlanır. Kayıtları seçip “AI yeniden çevirsin” işlemini onaylayın. Yalnızca taslak oluşturulur. Ücret alınabilir. Dışa aktarmadan önce son bir güvenlik denetimi yapılır.
+
 ### Özgün adı koru
 
 Girilmiş çeviri adları korunur. İlişkilendirilmiş diyaloglar ve dizeler anahtarla birlikte değişir. Eski projelerde ilişkileri “Kişi adı ilişki incelemesi” bölümünden onaylayabilirsiniz.
@@ -277,7 +281,9 @@ Oyun betiğini statik olarak çözümler ve olay örgüsünü sahnelere göre gr
 
 Bozuk değişken veya etiketleri tek tek düzeltin; aksi hâlde bu kayıtlar dışa aktarılırken kaynak metin olarak kalır. Çeviri, aynı adlı terim veya kişi adıyla çakışıyorsa kaydın çevirisi esas alınır.
 
-Tek tek düzelt → Kaydet
+Çeviri denetimi → Kişi adı / Dize / Diyalog → Çeviriyi düzelt → Kaydet
+
+Kaynak metin: `%dHP` · Hata `HP` · Çeviriyi düzelt `%d HP`
 
 ### Dil değiştirme yöntemi
 

@@ -291,6 +291,40 @@ class CharacterRepo:
         return self._row_to_character_dict(row) if row else None
 
     @_auto_reconnect
+    def single_character_snapshot(self, display_name: str, variable: str | None = None) -> dict | None:
+        """按变量或唯一显示名读取单条翻译的写回条件，身份不符或不唯一时返回 None。"""
+        if variable:
+            rows = self._conn.execute(
+                "SELECT * FROM characters WHERE variable=? LIMIT 2", (variable,)).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM characters WHERE display_name=? OR (display_name='' AND variable=?) LIMIT 2",
+                (display_name, display_name)).fetchall()
+        if len(rows) != 1 or (rows[0]['display_name'] and rows[0]['display_name'] != display_name):
+            return None
+        return self._row_to_character_dict(rows[0])
+
+    @_auto_reconnect
+    def save_single_character_result(self, original: dict, cn_name: str, profile: dict | None) -> bool:
+        """单角色重译允许替换旧值。按字段保护等待期间的人工编辑，任一写入冲突返回 False。"""
+        identity = (original['id'], original['variable'], original['display_name'],
+                    original['created_at'], original['is_placeholder'])
+        match = "id=? AND variable IS ? AND display_name IS ? AND created_at IS ? AND is_placeholder=?"
+        with self._transaction() as conn:
+            saved = True
+            if cn_name:
+                changed = conn.execute(
+                    f"UPDATE characters SET cn_name=? WHERE {match} AND cn_name IS ? AND keep_original=?",
+                    (cn_name, *identity, original['cn_name'], original['keep_original']))
+                saved = changed.rowcount == 1
+            if profile:
+                changed = conn.execute(
+                    f"UPDATE characters SET profile_json=? WHERE {match} AND profile_json IS ?",
+                    (json.dumps(profile, ensure_ascii=False), *identity, original['profile_json']))
+                saved = changed.rowcount == 1 and saved
+            return saved
+
+    @_auto_reconnect
     def save_character_result(self, original: dict, cn_name: str, profile: dict | None) -> bool:
         """按任务快照补空缺。原角色已变更时放弃，模型执行期间写入的人工结果优先。"""
         with self._transaction() as conn:

@@ -29,6 +29,7 @@ check_pair 返回违规原因列表（空 = 通过）；消息写成对模型的
 """
 
 import re
+from collections.abc import Iterator
 
 _TAG_RE = re.compile(r'\{([^{}]+)\}')
 
@@ -38,33 +39,41 @@ def _strip_escapes(text: str) -> str:
     return text.replace('[[', '\x00').replace('{{', '\x01')
 
 
-def extract_interps(text: str) -> set:
-    """提取最外层完整插值表达式集合（strip 归一空白）
+def extract_interps(text: str) -> set[str]:
+    """保留原有去重接口，标记检查与统计使用相同解析。"""
+    return set(interpolations(text))
 
-    栈式扫描、嵌套感知：'[len(x[i])]' 提取 'len(x[i])'——正则取内层的
-    做法会把外层改写（len( → size()）漏检。未闭合的尾部不开票
-    （由 check_pair 的平衡扫描单独报）。
-    """
-    t = _strip_escapes(text)
-    out = set()
+
+def interpolation_spans(text: str) -> Iterator[tuple[int, int]]:
+    """按原字符串下标返回完整外层插值的半开区间，包含括号，跳过字面 [[。"""
+    if '[' not in text:
+        return
     depth = 0
-    start = 0
-    for i, ch in enumerate(t):
+    start = i = 0
+    while i < len(text):
+        ch = text[i]
         if ch == '[':
             if depth == 0:
-                start = i + 1
+                if text.startswith('[[', i):
+                    i += 2
+                    continue
+                start = i
             depth += 1
         elif ch == ']' and depth > 0:
             depth -= 1
             if depth == 0:
-                expr = t[start:i].strip()
-                if expr:
-                    out.add(expr)
-    return out
+                yield start, i + 1
+        i += 1
+
+
+def interpolations(text: str, *, include_empty: bool = False) -> list[str]:
+    """按出现顺序提取最外层表达式，保留重复项。未闭合尾部由平衡检查处理。"""
+    return [expr for start, end in interpolation_spans(text)
+            if (expr := text[start + 1:end - 1].strip()) or include_empty]
 
 
 def strip_tflag(text: str) -> str:
-    """移除插值旗标链中的 t 旗标（add_tflag 的逆，键归一用）
+    r"""移除插值旗标链中的 t 旗标（add_tflag 的逆，键归一用）
 
     栈式扫描（与 add_tflag 对称）：只处理最外层 [...]表达式的尾部旗标
     链——[names[0]!t] → [names[0]]、[mc.stats["str"]!t] →
@@ -243,8 +252,12 @@ def check_pair(original: str, translation: str) -> list:
     # 旗标归一（!t 值通道键对齐）：[x!t] 与 [x] 是同一表达式——tl 的
     # old 行被值通道清扫补过 !t，库译文保持源码形态，一致性比较必须
     # 忽略旗标差异，否则正确译文被误判「丢失插值」而拦回英文
-    o_i = {strip_tflag(e) for e in extract_interps(original)}
-    t_i = {strip_tflag(e) for e in extract_interps(translation)}
+    before = interpolations(original, include_empty=True)
+    after = interpolations(translation, include_empty=True)
+    if after.count('') > before.count(''):
+        problems.append('译文新增了空插值 []，字面方括号必须写成 [[')
+    o_i = {strip_tflag(e) for e in before if e}
+    t_i = {strip_tflag(e) for e in after if e}
     lost_i = o_i - t_i
     if lost_i:
         problems.append('译文丢失了原文的插值表达式 '

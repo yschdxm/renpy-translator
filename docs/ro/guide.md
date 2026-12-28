@@ -125,6 +125,10 @@ Poți completa treptat numele și analizele personajelor. Nu este necesar să fi
 
 Selectează toți membrii grupului de personaje cu același nume înainte de a goli numele traduse.
 
+**Posibilă notă**　Filtrează numele salvate pentru a verifica explicațiile variabilelor. Numele noi marcate nu se salvează și traducerea nu se repetă automat.
+
+**Verificarea traducerii**　În „Nume și personaje”, „Șiruri de interfață” și „Dialoguri” se verifică doar intrările traduse. „Prezentare” arată câte intrări necesită atenție. Corectează și salvează traducerea. Poți ignora avertismentele și mesajele informative, dar nu și erorile. Verificarea se repetă când se schimbă originalul sau traducerea. Selectează intrările și confirmă „Retraducere cu AI”. Se generează doar o schiță. Se pot aplica taxe. Înainte de export se repetă verificarea de siguranță.
+
 ### Păstrarea numelui original
 
 Păstrează numele traduse deja completate. Dialogurile și șirurile asociate se schimbă odată cu această opțiune. În proiectele vechi, asocierile pot fi confirmate în „Verificarea asocierilor de nume”.
@@ -290,7 +294,9 @@ Analiza statică a scriptului jocului organizează povestea pe scene într-un gr
 
 Corectează fiecare variabilă sau etichetă deteriorată. Altfel, la export aceste intrări păstrează textul original. Dacă o traducere intră în conflict cu un termen sau nume de personaj, traducerea intrării are prioritate.
 
-Revizuiește fiecare intrare → Salvează
+Verificarea traducerii → Nume / Șiruri / Dialoguri → Revizuiește traducerea → Salvează
+
+Original: `%dHP` · Eroare `HP` · Revizuiește traducerea `%d HP`
 
 ### Modul de schimbare a limbii
 

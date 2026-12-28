@@ -181,3 +181,15 @@ def test_same_display_names_and_stale_identity(tmp_path):
         assert second['cn_name'] == '译名' and '温和' in second['profile_json']
     finally:
         db.close()
+
+
+async def test_existing_name_note_is_flagged_without_modifying_it(tmp_path):
+    async with running(tmp_path) as (client, state):
+        for value, flagged in [('安娜（译注：音译）', True), ('安娜（短信）', False)]:
+            await state.db_call(state.db.update_character_cn_name, 'Anna1', value, variable='a1')
+            data = (await client.get('current/names')).raise_for_status().json()
+            row = next(r for r in data['rows'] if r['variable'] == 'a1')
+            assert row['name_note'] is flagged
+            assert row['translated'] == value and row['name_done']
+            assert (await state.db_call(state.db.get_character_by_name, 'Anna1'))['cn_name'] == value
+        assert not state.app_db.list_jobs()

@@ -7,10 +7,12 @@ LLM 调用封装（client 生命周期、重试、错误分类）见 llm_client.
 import json
 import re
 import difflib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from uuid import uuid4
 from typing import List, Optional, Dict, Any, Callable
 
 from llm_client import (
+    get_request_context,
     ContextLengthError, FatalAPIError, LLMClient, OutputTruncatedError,
     RequestCancelledError, RetryExhaustedError, StreamInterruptedError,
 )
@@ -29,6 +31,7 @@ class BatchSplitRequired(Exception):
         self.can_split_remaining = can_split_remaining
         super().__init__(message)  # noqa: F401  (FatalAPIError 供旧路径 import)
 import markup_check
+from services.translation_quality import has_name_note, safety_problems
 from services.name_template import validate_result
 import prompt_store
 from prompt_protocols import CONNECTION_TEST, translation_tools
@@ -74,6 +77,8 @@ class TranslationConfig:
     cache_project: str = ''
     usage_project_id: str = 'none'
     usage_snapshot: Optional[Callable[[str, str], dict]] = None
+    # 仅标识本次激活的配置。快照复制沿用同一版本，不向界面暴露密钥或端点。
+    model_revision: str = field(default_factory=lambda: uuid4().hex, compare=False, repr=False)
 
 
 def _strip_speaker_prefix(text: str, character: str) -> str:
@@ -99,7 +104,10 @@ def _submit_translations_tools() -> list:
 
 def clean_name_result(raw: str) -> str:
     """清洗人名翻译结果：去掉模型误带的引号与句号"""
-    return raw.replace('"', '').replace("'", '').replace('。', '')
+    value = raw.strip().rstrip('。').strip()
+    if len(value) >= 2 and value[0] in ('"', "'") and value[-1] == value[0]:
+        value = value[1:-1].strip()
+    return value.rstrip('。')
 
 
 class AITranslator:
@@ -227,7 +235,7 @@ class AITranslator:
         probs = (markup_check.check_pair(text, translated)
                  + markup_check.check_newline(text, translated)
                  + _name_issues(text, translated))
-        if probs:
+        if probs and not get_request_context().get('quality_preview'):
             raw = self._call_api(
                 messages=[
                     {"role": "system", "content": system_prompt},
@@ -321,6 +329,8 @@ class AITranslator:
             task_type='name',
         )
         result = clean_name_result(raw)
+        if safety_problems(name, result, name=True) or has_name_note(name, result):
+            return ""
 
         if debug:
             print(f'[人名翻译] 翻译结果: {result}')
@@ -367,7 +377,7 @@ class AITranslator:
         probs = (markup_check.check_pair(text, translated)
                  + markup_check.check_newline(text, translated)
                  + _name_issues(text, translated))
-        if probs:
+        if probs and not get_request_context().get('quality_preview'):
             raw = self._call_api(
                 messages=[
                     {"role": "system", "content": system_prompt},

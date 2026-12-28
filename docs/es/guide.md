@@ -122,6 +122,10 @@ Los nombres y el análisis de personajes pueden completarse poco a poco; no es n
 
 Selecciona todos los miembros de un grupo homónimo antes de borrar la traducción.
 
+**Posible nota**　Filtra los nombres guardados para revisar explicaciones de variables. Los nombres nuevos marcados no se guardan ni se vuelven a traducir automáticamente.
+
+**Revisión de traducciones**　En «Nombres y personajes», «Cadenas de interfaz» y «Diálogos» solo se revisan las entradas traducidas. «Resumen» muestra cuántas entradas requieren atención. Edita la traducción y guárdala. Puedes ignorar las advertencias y los avisos informativos, pero no los errores. Si cambia el original o la traducción, se repite la revisión. Selecciona las entradas y confirma «Volver a traducir con IA». Solo se genera un borrador y puede tener coste. Antes de exportar se repite la comprobación de seguridad.
+
 ### Mantener nombre original
 
 Conserva los nombres traducidos ya introducidos. Los diálogos y cadenas vinculados cambian según este interruptor. En proyectos antiguos, confirma los vínculos en «Revisión de vínculos de nombres».
@@ -287,7 +291,9 @@ Analiza estáticamente los scripts y organiza la trama en tarjetas de escena (t�
 
 Corrige una por una las variables o etiquetas dañadas; de lo contrario, esas entradas conservarán el texto original al exportar. Si una traducción entra en conflicto con un término o nombre homónimo, prevalece la traducción de la entrada.
 
-Corregir una por una → Guardar
+Revisión de traducciones → Nombres / Cadenas / Diálogos → Corregir traducción → Guardar
+
+El texto original: `%dHP` · El error `HP` · Corregir traducción `%d HP`
 
 ### Método de cambio de idioma
 

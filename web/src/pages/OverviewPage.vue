@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import QualitySummary from '../components/QualitySummary.vue'
+import type { QualitySummary as Summary } from '../lib/quality'
 import { jobTitle } from '../i18n/jobTitle'
 import { tr, uiLocale } from '../i18n'
 import { projectLanguageName } from '../i18n/projectLanguage'
@@ -38,6 +40,15 @@ function goRepair() {
 
 // ---- 数据：导出信息（markup 计数）/ 项目包 / 最近任务 ----
 const markupCount = ref(0)
+const quality = ref<Summary>()
+const qualityFailed = ref(false)
+let qualityRequest = 0
+watch(() => session.currentProject, () => {
+  ++qualityRequest
+  quality.value = undefined
+  qualityFailed.value = false
+  markupCount.value = 0
+})
 const packageCount = ref(0)
 const reportVisible = ref(false)
 type LanguageSummary = { source: string; mode: 'auto' | 'locked' | 'und'; layer: string }
@@ -130,13 +141,17 @@ async function loadNameChecks(project: string, isPoll = false) {
 
 async function loadSideData() {
   if (!session.currentProject) return
+  const version = ++qualityRequest
   void loadEmbedded(session.currentProject)
   void loadNameChecks(session.currentProject)
   try {
-    const info = await api.get<{ markup_issues: { count: number } }>(
+    const info = await api.get<{ markup_issues: { count: number }; quality?: Summary }>(
       '/api/current/export/info')
+    if (version !== qualityRequest) return
+    qualityFailed.value = false
+    quality.value = info.quality
     markupCount.value = info.markup_issues.count
-  } catch { /* 导出信息不可用不挡概览 */ }
+  } catch { if (version === qualityRequest) qualityFailed.value = true }
   try {
     const pkgs = await api.get<unknown[]>(
       `/api/projects/${encodeURIComponent(session.currentProject)}/packages`)
@@ -282,6 +297,11 @@ const progressRows = computed(() => {
             <span>{{ tr('原文') }} {{ projectLanguageName(language?.source) }}{{ languageOpenParen }}{{ languageMode }}{{ languageLayerLabel }} <bdi>{{ language?.layer || tr('未指定') }}</bdi></span>
             <n-button size="small" @click="router.push('/project-language')">{{ tr('项目语言') }}</n-button>
           </n-space>
+        </n-card>
+
+        <n-card v-if="quality || qualityFailed" size="small">
+          <n-text v-if="qualityFailed" type="warning">{{ quality ? tr('刷新失败，仍显示上次结果') : tr('检查失败') }}</n-text>
+          <quality-summary v-if="quality" :summary="quality" @changed="reload" />
         </n-card>
 
         <n-card size="small" :title="tr('翻译前检查')">

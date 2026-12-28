@@ -121,6 +121,10 @@ Puoi completare nomi e profili gradualmente senza dover finire tutti i personagg
 
 Seleziona tutti i membri di un gruppo di omonimi prima di cancellare le traduzioni.
 
+**Possibile nota**　Filtra i nomi salvati per controllare le spiegazioni delle variabili. I nuovi nomi segnalati non vengono salvati né ritradotti automaticamente.
+
+**Controllo traduzioni**　In «Nomi e personaggi», «Stringhe UI» e «Dialoghi» vengono controllate solo le voci tradotte. «Panoramica» mostra quante voci richiedono attenzione. Modifica e salva la traduzione oppure ignora gli avvisi e i messaggi informativi. Gli errori non possono essere ignorati. Se cambia l’originale o la traduzione, il controllo si ripete. Seleziona le voci e conferma «Ritraduci con IA». Viene creata solo una bozza e potrebbero esserci costi. Prima dell’esportazione viene ripetuto il controllo di sicurezza.
+
 ### Mantieni nome originale
 
 Conserva il nome tradotto già inserito. I dialoghi e le stringhe associati si aggiornano automaticamente al cambio dell’interruttore. Per i vecchi progetti puoi confermare le associazioni in «Revisione associazioni nomi».
@@ -285,7 +289,9 @@ Analizza staticamente gli script del gioco e organizza la trama per scene: ogni 
 
 Correggi una per una le variabili o i tag danneggiati; in caso contrario quelle voci manterranno il testo originale all’esportazione. Se una traduzione entra in conflitto con una voce omonima del glossario o un nome di personaggio, prevale la traduzione della voce.
 
-Correggi voce per voce → Salva
+Controllo traduzioni → Nomi / Stringhe / Dialoghi → Rivedi traduzione → Salva
+
+Originale: `%dHP` · Errore `HP` · Rivedi traduzione `%d HP`
 
 ### Modalità di cambio lingua
 

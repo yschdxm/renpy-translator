@@ -286,7 +286,7 @@ describe('NamesPage', () => {
   it('渲染各类角色标记（动态名、隐藏态、玩家可改名、策略、暂停、同名组、别名）并覆盖筛选状态', async () => {
     const rows = [
       makeRow({
-        id: 1, variable: 'mc', original: 'Alex', translated: '亚历克斯', name_done: true, analyzed: true,
+        id: 1, variable: 'mc', original: 'Alex', translated: '亚历克斯（译注：音译）', name_note: true, name_done: true, analyzed: true,
         is_dynamic: true, dynamic_source_var: 'player_name', has_hidden_state: true, has_player_input: true,
         policy_mode: 'speaker_only', identity_primary_id: 1, identity_is_primary: true, aliases: ['Al'],
       }),
@@ -327,6 +327,11 @@ describe('NamesPage', () => {
 
       // 状态筛选
       const filterSelect = wrapper.findComponent(NSelect)
+      expect(text).toContain('⚠ 疑似译注')
+      filterSelect.vm.$emit('update:value', 'note')
+      await nextTick()
+      expect(wrapper.text()).toContain('Alex')
+      expect(wrapper.text()).not.toContain('Bob')
       for (const status of ['untranslated', 'legacy', 'kept', 'translated', 'unanalyzed', '']) {
         filterSelect.vm.$emit('update:value', status)
         await nextTick()

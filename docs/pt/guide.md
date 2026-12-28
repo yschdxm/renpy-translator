@@ -122,6 +122,10 @@ Os nomes e as análises de personagens podem ser preenchidos aos poucos; não é
 
 Selecione todos os membros de um grupo com o mesmo nome antes de limpar as traduções.
 
+**Possível nota**　Filtre os nomes salvos para verificar explicações de variáveis. Novos nomes sinalizados não são salvos nem traduzidos novamente de forma automática.
+
+**Verificação de traduções**　Em “Personagens e nomes”, “Strings da interface” e “Diálogo”, a verificação inclui apenas as entradas traduzidas. “Visão geral” mostra quantas entradas exigem atenção. Edite e salve a tradução ou ignore avisos e mensagens informativas. Não é possível ignorar erros. Se o original ou a tradução mudar, a verificação será refeita. Selecione as entradas e confirme “Retraduzir com IA” para gerar apenas um rascunho. Pode haver cobrança. Antes da exportação, o sistema repete a verificação de segurança.
+
 ### Manter nome original
 
 Mantém os nomes traduzidos já preenchidos. Diálogos e strings vinculados acompanham o estado dessa opção. Projetos antigos podem confirmar vínculos em «Revisão de vínculos de nomes».
@@ -287,7 +291,9 @@ Analisa estaticamente os scripts e organiza o enredo por cenas: cada cena é um 
 
 Corrija individualmente variáveis ou tags danificadas; caso contrário, essas entradas manterão o original na exportação. Quando houver conflito com um termo ou nome de personagem homônimo, prevalece a tradução da entrada.
 
-Corrigir entrada por entrada → Salvar
+Verificação de traduções → Nomes / Strings / Diálogo → Revisar tradução → Salvar
+
+Original: `%dHP` · Erro `HP` · Revisar tradução `%d HP`
 
 ### Modo de troca de idioma
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import QualityCheck from '../components/QualityCheck.vue'
 import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 文本翻译页（UI 字符串 / 对话共用，contentType 区分） */
@@ -844,6 +845,7 @@ watch(() => [query.filter_mode, query.character], () => {
                 {{ tuneOpen ? tr('收起微调') : tr('微调') }}
               </n-button>
 
+              <quality-check :kind="contentType" @changed="onImported" />
               <!-- L2 次操作：数据交换与事件 -->
               <n-dropdown :options="exportMenuOptions" @select="onExportMenu">
                 <n-button size="small" :render-icon="renderIcon(ShareOutline)">

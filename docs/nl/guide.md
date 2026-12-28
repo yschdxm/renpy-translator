@@ -110,6 +110,10 @@ Naam- en personageanalyse kun je stapsgewijs aanvullen; je hoeft niet alles af t
 
 Selecteer alle leden van een groep met gelijke namen voordat je de vertaling wist.
 
+**Mogelijke notitie**　Filter opgeslagen namen om uitleg over variabelen te controleren. Nieuwe gemarkeerde namen worden niet opgeslagen of automatisch opnieuw vertaald.
+
+**Vertaalcontrole**　Onder ‘Namen en personages’, ‘UI-strings’ en ‘Dialoog’ worden alleen vertaalde items gecontroleerd. ‘Overzicht’ toont hoeveel items aandacht vragen. Pas de vertaling aan en sla deze op. Waarschuwingen en informatieve meldingen kun je negeren, fouten niet. Na een wijziging in de bron of vertaling volgt een nieuwe controle. Selecteer de items en bevestig ‘Opnieuw vertalen met AI’. Hiermee maak je alleen een concept. Dit kan geld kosten. Vóór de export volgt een laatste veiligheidscontrole.
+
 ### Oorspronkelijke naam behouden
 
 Ingevulde vertaalnamen blijven behouden. Gekoppelde dialogen en strings volgen de schakelaar. Bij oude projecten kun je de koppelingen bevestigen in ‘Controle van naamkoppelingen’.
@@ -275,7 +279,9 @@ Het spelscript wordt statisch geanalyseerd en het verhaal wordt als grafiek van 
 
 Herzie beschadigde variabelen of labels per item; anders blijft voor die items bij het exporteren de brontekst staan. Botst een vertaling met een gelijknamige term of naam, dan geldt de vertaling van het item.
 
-Per item herzien → Opslaan
+Vertaalcontrole → Namen / Strings / Dialoog → Vertaling herzien → Opslaan
+
+Brontekst: `%dHP` · Fout `HP` · Vertaling herzien `%d HP`
 
 ### Methode voor taalwisseling
 

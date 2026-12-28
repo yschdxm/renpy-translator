@@ -24,6 +24,7 @@ import threading
 from pathlib import Path
 
 import markup_check
+from services.translation_quality import safety_problems
 from database import ProjectDatabase
 from logger import TranslationLogger
 from services.game_export import (build_identity_index, dialogue_statement_text,
@@ -110,6 +111,14 @@ class ExportHealer:
                         self._cancel_event.set()
                         raise
         self._cancel_check = cancel_check
+        # 与本次校验同寿命。下一次导出（包括重导出）重新读取项目里的人工修订。
+        self._rejected = {}
+        try:
+            return await self._validate_rounds(export_dir, log)
+        finally:
+            self._rejected = None
+
+    async def _validate_rounds(self, export_dir: Path, log) -> str:
         loop = asyncio.get_event_loop()
         for round_no in range(1, self.MAX_ROUNDS + 1):
             self._check_cancel()
@@ -359,9 +368,13 @@ class ExportHealer:
 
     async def _heal_translations(self, errors: list, export_dir: Path,
                                  log, identity=None) -> bool:
-        """逐条 AI 修复，全部处理（fix/blank 都算修复动作）返回 True"""
+        """逐条修复。被拒的建议只在导出副本恢复原文，明确的 blank 才清空库内译文。"""
         loop = asyncio.get_event_loop()
         fixed_any = False
+        rejected = getattr(self, '_rejected', None)
+        if rejected is None:
+            rejected = {}  # 独立调用单轮修复时不跨调用保留
+        restore = {}
         if identity is None:
             identity = await loop.run_in_executor(None, self._build_identity_index)
         for e in errors:
@@ -382,6 +395,10 @@ class ExportHealer:
                 continue
             kind, original = entry
             file_original = original
+            location = (tl_file, e['line'])
+            if location in rejected or location in restore:
+                log(f"  {e['file']}:{e['line']} 已回退原文，跳过重复修复")
+                continue
             finder = (self.db.find_dialogue_by_original if kind == 'dialogue'
                       else self.db.find_ui_text_by_original)
             def _find_scoped(orig_txt: str):
@@ -406,15 +423,10 @@ class ExportHealer:
             action, new_text = await run_in_executor_with_context(
                 loop, None, self._ai_fix, e, original, row['translated_text'],
                 tl_file, extra_ctx={'stage': 'export_healer'})
-            update = (self.db.update_dialogue if kind == 'dialogue'
-                      else self.db.update_ui_text)
-            if action == 'fix' and new_text:
-                probs = markup_check.check_pair(original, new_text)
-                if probs:
-                    # 自愈返回仍违规的译文不能再次写回；定向恢复原文并
-                    # 清空库内译文，避免下一轮继续处理同一坏字符串。
-                    log(f"  自愈译文仍未通过标记校验，回退原文: {original[:40]!r}")
-                    action, new_text = 'blank', ''
+            if action == 'fix' and new_text and safety_problems(original, new_text):
+                log(f"  {e['file']}:{e['line']} 自愈译文仍未通过标记校验，保留库内译文")
+                restore[location] = (kind, file_original, target_lang)
+                continue
             if (action == 'fix' and new_text) or action == 'blank':
                 replacement = new_text if action == 'fix' else file_original
                 written = await loop.run_in_executor(
@@ -430,6 +442,7 @@ class ExportHealer:
                     if saved != new_text:
                         raise RuntimeError('校验期间译文已修改，已保留人工编辑，请重新导出')
                 else:
+                    update = self.db.update_dialogue if kind == 'dialogue' else self.db.update_ui_text
                     await loop.run_in_executor(None, update, row['id'], new_text)
                 if action == 'fix':
                     log(f"  修复译文: {original[:30]!r} → {new_text[:30]!r}")
@@ -458,7 +471,23 @@ class ExportHealer:
             # 同名冲突同理：重填后清单必须清空并报给用户
             await loop.run_in_executor(
                 None, self.exporter._report_override_conflicts, log)
-        return fixed_any
+            # 只有重填会带回前几轮被拒的译文。无新修复时，旧记录不能算作进展。
+            restore.update(rejected)
+
+        for (tl_file, line), (kind, original, language) in restore.items():
+            self._check_cancel()
+            # SDK 可能重新生成模板，不能仅凭旧行号覆盖另一个条目。
+            if (tl_file, line) in rejected:
+                current = await loop.run_in_executor(None, self._locate_entry, tl_file, line, identity)
+                if current != (kind, original):
+                    log(f"  {tl_file.name}:{line} 回退条目已变化，停止自动修复")
+                    return False
+            if not await loop.run_in_executor(
+                    None, self._write_entry_text, tl_file, line, kind, original, language):
+                log(f"  {tl_file.name}:{line} 无法定向写回原文，已保留库内译文")
+                return False
+        rejected.update(restore)
+        return fixed_any or bool(restore)
 
     def _locate_entry(self, tl_file: Path, err_line: int, identity=None):
         """从报错行定位出错条目，返回 ('dialogue'|'ui', 原文) 或 None

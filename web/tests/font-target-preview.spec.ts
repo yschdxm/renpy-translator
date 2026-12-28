@@ -25,9 +25,6 @@ vi.mock('vue-router', () => ({
 vi.mock('../src/components/PageHeader.vue', () => ({
   default: { props: ['title'], template: '<header>{{ title }}</header>' },
 }))
-vi.mock('../src/components/MarkupIssuesDialog.vue', () => ({
-  default: { props: ['show'], template: '<div v-if="show" />' },
-}))
 vi.mock('../src/components/OverrideConflictsDialog.vue', () => ({
   default: { props: ['show'], template: '<div v-if="show" />' },
 }))

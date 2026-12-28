@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'src')]
 
 
-def seed(home):
+def seed(home, *, layout=False):
     from db import ProjectDatabase
     from server.appdb import AppDatabase
 
@@ -36,7 +36,7 @@ def seed(home):
         db.insert_ui_texts([dict(file_path='game/ui.rpy', label='', line_number=i,
                                  original_text=f'Harbor {i}') for i in ids])
         for i in ids:
-            db.add_glossary_term(f'Example{i}', f'示例{i}')
+            db.add_glossary_term('Harbor 61' if layout and i == 64 else f'Example{i}', f'示例{i}')
     finally:
         db.close()
     app = AppDatabase(home / 'data' / 'app.db')
@@ -165,7 +165,7 @@ def run(home, model, options):
     os.environ['RT_HOME'] = str(home)
     for key in ('OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY'):
         os.environ.pop(key, None)
-    seed(home)
+    seed(home, layout=options.layout)
     if options.layout:
         from PIL import ImageFont
         (home / 'fonts').mkdir(exist_ok=True)
@@ -226,8 +226,20 @@ def run(home, model, options):
                 recovered.close()
         if options.layout:
             target = next(p['target'] for p in api('projects') if p['is_current'])
+            # 仅在独立的布局样本中植入跨页异常。用 API 保存，复用真实的版本与活动层检查。
+            for i in range(50, 64):
+                api(f'current/names/Anna{i}', dict(variable=f'a{i}', cn_name=f'安娜{i}（译注：样本）'), 'PATCH')
+            api('current/texts/ui/61', dict(translated_text='港口 %dHP'), 'PATCH')
+            api('current/texts/dialogue/9', dict(translated_text='校对（译者注：样本）' + '长文本排版' * 50), 'PATCH')
+            counts = api('current/export/info')['quality']['counts']
+            assert counts['name'] == 14 and counts['ui'] >= 1 and counts['dialogue'] == 1
             subprocess.run(['node', str(ROOT / 'web/scripts/layout-check.mjs'), url, '--fixture'],
-                           check=True, cwd=ROOT, timeout=240)
+                           check=True, cwd=ROOT, timeout=360)
+            assert len(model.calls) == 2, '仅打开、筛选和编辑异常不得发送模型请求'
+            assert api('current/export/info')['quality']['counts'] == counts
+            conflict, = api('current/export/override-conflicts')['rows']
+            assert (conflict['entry'], conflict['injected']) == ('港口 %dHP', '示例64')
+            api('current/texts/ui/61', dict(translated_text=''), 'PATCH')
             assert api('prompts')['template_locale'] == 'ar'
             assert next(p['target'] for p in api('projects') if p['is_current']) == target
         task = api('scheduled', dict(name='fixture', kind='texts.translate-all.ui',

@@ -122,6 +122,10 @@ Namn- och karaktärsanalys kan fyllas på stegvis, och du behöver inte göra kl
 
 Markera alla medlemmar i en grupp med samma namn innan du rensar översättningen.
 
+**Möjlig kommentar**　Filtrera sparade namn för att granska förklaringar av variabler. Nya markerade namn sparas inte och översätts inte automatiskt på nytt.
+
+**Översättningskontroll**　Under ”Namn och karaktärer”, ”UI-strängar” och ”Dialog” kontrolleras bara översatta poster. ”Översikt” visar hur många poster som behöver ses över. Rätta och spara översättningen eller ignorera varningar och informationsmeddelanden. Fel kan inte ignoreras. Om originalet eller översättningen ändras görs kontrollen om. Välj poster och bekräfta ”Översätt om med AI”. Då skapas bara ett utkast. Kostnader kan tillkomma. Före export görs en sista säkerhetskontroll.
+
 ### Behåll originalnamn
 
 Befintliga översatta namn behålls. Kopplade dialoger och strängar följer strömbrytaren. I äldre projekt bekräftar du kopplingarna i ”Granskning av namnkopplingar”.
@@ -287,7 +291,9 @@ Programmet analyserar spelskripten statiskt och ordnar berättelsen i en graf pe
 
 Rätta skadade variabler eller märken post för post, annars behåller de posterna källtexten vid export. Om en postöversättning strider mot en term eller ett personnamn har postens egen översättning företräde.
 
-Rätta post för post → Spara
+Översättningskontroll → Namn / Strängar / Dialog → Bearbeta översättning → Spara
+
+Källtext: `%dHP` · Fel `HP` · Bearbeta översättning `%d HP`
 
 ### Metod för språkväxling
 

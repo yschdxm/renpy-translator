@@ -126,6 +126,10 @@ Bạn có thể bổ sung tên và phân tích nhân vật dần trong khi dịc
 
 Hãy chọn tất cả thành viên trong nhóm trùng tên trước khi xóa bản dịch.
 
+**Có thể có chú thích**　Lọc tên đã lưu để kiểm tra phần giải thích biến. Tên mới bị đánh dấu sẽ không được lưu hay tự động dịch lại.
+
+**Kiểm tra bản dịch**　Trên các trang “Tên và nhân vật”, “Chuỗi giao diện” và “Hội thoại”, hệ thống chỉ kiểm tra các mục đã dịch. “Tổng quan” hiển thị số mục cần xem lại. Hãy sửa và lưu bản dịch. Bạn có thể bỏ qua cảnh báo và gợi ý nhưng không thể bỏ qua lỗi. Khi bản gốc hoặc bản dịch thay đổi, hệ thống sẽ kiểm tra lại. Chọn các mục và xác nhận “Dịch lại bằng AI”. Thao tác này chỉ tạo bản nháp và có thể mất phí. Hệ thống vẫn kiểm tra lại độ an toàn trước khi xuất.
+
 ### Giữ tên gốc
 
 Bật **Giữ tên gốc** để dùng tên gốc trong hội thoại và chuỗi đã liên kết, đồng thời giữ tên dịch đã nhập. Với dự án cũ, hãy xác nhận liên kết trong **Rà soát liên kết tên**. Hội thoại và chuỗi mới dịch sẽ liên kết những tên nhận diện được rõ ràng. Khi đổi tên dịch hoặc bật tắt tùy chọn giữ tên gốc, văn bản đã liên kết sẽ cập nhật. Có thể sửa một chỗ thành biệt danh để giữ cách gọi riêng ở chỗ đó. Hãy xuất lại trò chơi để thấy thay đổi.
@@ -291,7 +295,9 @@ Mỗi thẻ cảnh có tiêu đề tóm tắt của AI, ảnh thu nhỏ, nhân v
 
 Hãy sửa từng mục các biến hoặc thẻ hỏng. Nếu không, những mục đó sẽ giữ nguyên văn bản gốc khi xuất. Nếu bản dịch xung đột với thuật ngữ hoặc tên người trùng tên, bản dịch của mục được ưu tiên.
 
-Sửa từng mục → Lưu
+Kiểm tra bản dịch → Tên nhân vật / Chuỗi giao diện / Hội thoại → Sửa bản dịch → Lưu
+
+Văn bản gốc: `%dHP` · Lỗi `HP` · Sửa bản dịch `%d HP`
 
 ### Cách chuyển ngôn ngữ
 

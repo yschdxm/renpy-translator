@@ -258,8 +258,8 @@ async def test_heal_round_embedded_hit_and_miss(tmp_path, monkeypatch):
 
 # ---------- _heal_translations / _ai_fix / _write_entry_text / _locate_entry ----------
 
-async def test_heal_translations_markup_violation_falls_back_to_blank_and_handles_noop(tmp_path):
-    """AI 修复返回仍破坏标记的译文时必须自动回退 blank（恢复原文并清空库）；返回空则保留。"""
+async def test_heal_translations_rejected_fix_preserves_database_and_handles_noop(tmp_path):
+    """修复破坏标记时只在导出文件恢复原文，库中保留修订前的内容。"""
     translator = Mock()
     db, _ex, healer, export_dir = _make_healer_env(tmp_path, translator=translator)
     try:
@@ -297,11 +297,11 @@ async def test_heal_translations_markup_violation_falls_back_to_blank_and_handle
         )
         assert fixed is True
         row1 = db.find_dialogue_by_original('Hello [name]')
-        assert row1['translated_text'] == ''  # 回退清空
+        assert row1['translated_text'] == '坏译文 [wrong]'
         row2 = db.find_dialogue_by_original('Bye!')
         assert row2['translated_text'] == '再见！'  # AI 未能修复时保留
         out = tl_file.read_text(encoding='utf-8')
-        assert 'e "Hello [name]"' in out
+        assert '    e "Hello [name]"' in out.splitlines()
         assert any('仍未通过标记校验' in m for m in logs)
         assert any('AI 无法修复该句' in m for m in logs)
     finally:

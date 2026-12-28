@@ -122,6 +122,10 @@ Maaaring unti-unting punan ang mga pangalan at pagsusuri ng karakter nang hindi 
 
 Piliin muna ang **lahat ng miyembro ng grupong magkapareho ang pangalan** bago i-clear ang salin.
 
+**Posibleng tala**　Salain ang mga naka-save na pangalan para suriin ang paliwanag sa mga variable. Hindi ise-save o awtomatikong isasaling muli ang mga bagong pangalang minarkahan.
+
+**Pagsuri ng salin**　Sa “Mga Tauhan”, “Mga UI String” at “Diyalogo”, mga entry lang na naisalin na ang sinusuri. Makikita sa “Pangkalahatang-ideya” ang bilang ng mga entry na kailangang suriin. Itama at i-save ang salin. Puwedeng balewalain ang mga babala at tip, pero hindi ang mga error. Kapag nagbago ang orihinal o ang salin, susuriin itong muli. Piliin ang mga entry at kumpirmahin ang “Isalin muli gamit ang AI”. Draft lang ang gagawin at maaaring may bayad. Susuriin muli ang kaligtasan bago mag-export.
+
 ### Panatilihin ang orihinal na pangalan
 
 Pinapanatili ang mga nailagay nang salin ng pangalan. Sumusunod sa switch ang mga nakaugnay na diyalogo at string. Sa mga lumang proyekto, maaaring kumpirmahin ang mga link sa «Pagsusuri ng Link ng Pangalan».
@@ -287,7 +291,9 @@ Sinusuri nang static ang script ng laro at inaayos ang kuwento bilang mapa kada 
 
 Ayusin nang isa-isa ang mga sirang variable o tag; kung hindi, pananatilihin ang orihinal na teksto sa export. Kapag magkasalungat ang salin sa terminong magkapareho ang pangalan, ang salin ng entry ang masusunod.
 
-Ayusin isa-isa → I-save
+Pagsuri ng salin → Mga Pangalan / Mga String / Diyalogo → Baguhin ang salin → I-save
+
+Orihinal: `%dHP` · Error `HP` · Baguhin ang salin `%d HP`
 
 ### Paraan ng Pagpalit ng Wika
 

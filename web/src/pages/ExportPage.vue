@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import QualitySummary from '../components/QualitySummary.vue'
+import type { QualitySummary as Summary } from '../lib/quality'
 import { tr, uiLocale } from '../i18n'
 import { computed, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import {
@@ -8,7 +10,6 @@ import {
 import { ArchiveOutline, FolderOpenOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
-import MarkupIssuesDialog from '../components/MarkupIssuesDialog.vue'
 import OverrideConflictsAlert, { type OverrideConflict } from '../components/OverrideConflictsAlert.vue'
 import OverrideConflictsDialog from '../components/OverrideConflictsDialog.vue'
 import FontPreview from '../components/FontPreview.vue'
@@ -30,13 +31,6 @@ const message = useMessage()
 const { runJob, isRunning, showProgress, activeJob } = useJobTask()
 const session = useSessionStore()
 
-interface MarkupIssue {
-  kind: string
-  original: string
-  translation: string
-  reason: string
-}
-
 interface ExportFontPreview {
   name?: string
   src?: string | null
@@ -52,7 +46,8 @@ interface ExportInfo {
   total: number
   translated: number
   percent: number
-  markup_issues: { count: number; samples: MarkupIssue[] }
+  quality?: Summary
+  markup_issues: { count: number }
   override_conflicts: { count: number; samples: OverrideConflict[] }
   exports_dir: string
   has_shell: boolean
@@ -69,7 +64,6 @@ interface ExportInfo {
 }
 
 const info = ref<ExportInfo | null>(null)
-const showMarkupDialog = ref(false)
 const showConflictsDialog = ref(false)
 /** macOS 项目导出带 .app 壳（默认带；无壳项目此值无意义） */
 const withShell = ref(true)
@@ -202,7 +196,7 @@ watch(() => session.currentProject, (project) => {
   mode.value = 'original'
   languageSwitch.value = 'default'
   withShell.value = true
-  showMarkupDialog.value = showConflictsDialog.value = false
+  showConflictsDialog.value = false
   targets.value = []
   supplements.value = {}
   androidPackage.value = ''
@@ -344,18 +338,9 @@ usePageScroll(load)
                   </template>
                 </div>
               </div>
-              <div v-if="info.markup_issues.count" class="group">
-                <div class="rt-warning">{{ info.markup_issues.count }} {{ tr('条译文破坏了原文的 [表达式] 插值或 {标签} 标记，导出时这些条目将保留原文。') }}</div>
-                <div class="inline between">
-                  <details v-if="info.markup_issues.samples.length" class="rt-fs13 rt-t2">
-                    <summary>{{ tr('详情') }}</summary>
-                    <div v-for="(s, i) in info.markup_issues.samples" :key="i"><bdi>{{ s.translation }}</bdi> · {{ s.reason }}</div>
-                    <div v-if="info.markup_issues.count > info.markup_issues.samples.length">
-                      {{ tr('…其余') }} {{ info.markup_issues.count - info.markup_issues.samples.length }} {{ tr('条同理，点「逐条修订」查看完整清单') }}
-                    </div>
-                  </details>
-                  <n-button text type="primary" @click="showMarkupDialog = true">{{ tr('逐条修订') }}</n-button>
-                </div>
+              <quality-summary v-if="info.quality" :summary="info.quality" @changed="load" />
+              <div v-if="info.markup_issues.count" class="rt-warning">
+                {{ tr('{count} 条译文未通过安全检查，导出时保留原文。').replace('{count}', String(info.markup_issues.count)) }}
               </div>
               <override-conflicts-alert v-if="info.override_conflicts.count"
                 :count="info.override_conflicts.count" :samples="info.override_conflicts.samples" @review="showConflictsDialog = true" />
@@ -422,7 +407,7 @@ usePageScroll(load)
                 <span>{{ languageSummary }}</span>
               </div>
               <div v-if="untranslated" class="inline between rt-warning">{{ tr('未翻译') }}<span>{{ untranslated }}</span></div>
-              <div v-if="info.markup_issues.count" class="inline between rt-warning">{{ tr('修订标记违规译文') }}<span>{{ info.markup_issues.count }}</span></div>
+              <div v-if="info.markup_issues.count" class="inline between rt-warning">{{ tr('译文检查') + ' · ' + tr('错误') }}<span>{{ info.markup_issues.count }}</span></div>
               <span class="rt-t2">{{ tr('目录') }}</span>
               <bdi class="rt-mono rt-path-text path">{{ info.exports_dir }}</bdi>
             </div>
@@ -446,8 +431,8 @@ usePageScroll(load)
         </n-card>
       </div>
     </div>
-    <markup-issues-dialog v-model:show="showMarkupDialog" @changed="load" />
-    <override-conflicts-dialog v-model:show="showConflictsDialog" @changed="load" />
+    <override-conflicts-dialog v-model:show="showConflictsDialog" :project="session.currentProject || ''"
+      :has-translator="session.hasTranslator" @changed="load" />
   </page-shell>
 </template>
 

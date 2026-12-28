@@ -122,6 +122,10 @@ A nevek és a szereplőelemzés fokozatosan is kiegészíthető, nem kell minden
 
 A fordítás törlése előtt válassza ki az azonos nevű csoport összes tagját.
 
+**Lehetséges megjegyzés**　Szűrje a mentett neveket a változók magyarázatainak ellenőrzéséhez. A megjelölt új neveket a program nem menti és nem fordítja újra automatikusan.
+
+**Fordítás ellenőrzése**　A „Nevek és szereplők”, „UI-karakterláncok” és „Párbeszédek” oldalon csak a lefordított bejegyzéseket ellenőrzi a program. Az ellenőrzésre váró bejegyzések száma az „Áttekintés” oldalon látható. Javítsa és mentse a fordítást. A figyelmeztetéseket és tippeket figyelmen kívül hagyhatja, a hibákat nem. Az eredeti szöveg vagy a fordítás módosítása új ellenőrzést indít. Jelölje ki a bejegyzéseket, majd erősítse meg az „Újrafordítás AI-val” műveletet. Csak vázlat készül. A szolgáltatás díjköteles lehet. Exportálás előtt a program ismét ellenőrzi a biztonságot.
+
 ### Eredeti név megtartása
 
 A kitöltött fordított nevek megmaradnak. A már összekapcsolt párbeszédek és karakterláncok a kapcsolóval együtt változnak. Régebbi projekteknél a „Névkapcsolatok ellenőrzése” lapon erősítheti meg a kapcsolatokat.
@@ -285,7 +289,9 @@ Az alkalmazás a játékszkripteket futtatás nélkül elemzi, és a története
 
 Javítsa ki egyenként a megrongálódott változókat vagy címkéket, különben ezek a bejegyzések exportáláskor az eredeti szöveget tartják meg. Ha a fordítás ütközik az azonos nevű kifejezéssel vagy szereplővel, a bejegyzés fordítása az irányadó.
 
-Tételenkénti javítás → Mentés
+Fordítás ellenőrzése → Nevek / Karakterláncok / Párbeszédek → Fordítás felülvizsgálata → Mentés
+
+Eredeti: `%dHP` · Hiba `HP` · Fordítás felülvizsgálata `%d HP`
 
 ### Nyelvváltás módja
 

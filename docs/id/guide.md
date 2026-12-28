@@ -114,6 +114,10 @@ Analisis nama dan karakter dapat dilengkapi bertahap, dan tidak harus selesai se
 
 Pilih semua anggota grup nama yang sama sebelum membersihkan terjemahan.
 
+**Dugaan catatan**　Filter nama tersimpan untuk memeriksa penjelasan variabel. Nama baru yang ditandai tidak disimpan atau diterjemahkan ulang secara otomatis.
+
+**Pemeriksaan terjemahan**　Di halaman “Nama karakter dan peran”, “String UI”, dan “Dialog”, hanya entri yang sudah diterjemahkan yang diperiksa. “Ringkasan” menampilkan jumlah entri yang perlu ditinjau. Perbaiki lalu simpan terjemahan. Anda dapat mengabaikan peringatan dan info, tetapi kesalahan tidak bisa diabaikan. Perubahan teks sumber atau terjemahan memicu pemeriksaan ulang. Pilih entri dan konfirmasikan “Terjemahkan ulang dengan AI”. Hanya draf yang dihasilkan. Biaya mungkin berlaku. Keamanan diperiksa kembali sebelum ekspor.
+
 ### Simpan nama asli
 
 Pertahankan nama terjemahan yang sudah diisi. Dialog dan string yang tertaut akan ikut berubah mengikuti sakelar. Proyek lama dapat mengonfirmasi tautan di “Tinjauan tautan nama”.
@@ -278,7 +282,9 @@ Mengurai skrip gim secara statis dan menyusun cerita menjadi grafik menurut adeg
 
 Perbaiki satu per satu variabel atau tag yang rusak, jika tidak entri tersebut akan tetap memakai teks asli saat diekspor. Bila terjemahan berbenturan dengan istilah atau nama karakter yang sama, terjemahan entri yang dipakai.
 
-Revisi per entri → Simpan
+Pemeriksaan terjemahan → Nama karakter / String / Dialog → Revisi terjemahan → Simpan
+
+Teks asli: `%dHP` · Kesalahan `HP` · Revisi terjemahan `%d HP`
 
 ### Cara pergantian bahasa
 

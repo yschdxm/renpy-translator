@@ -272,3 +272,43 @@ def test_analysis_uses_game_terms_without_menu_reference(tmp_path, mode):
     finally:
         service.close()
         db.close()
+
+
+@pytest.mark.parametrize('mode', ['name', 'both'])
+async def test_name_note_rejected_without_retry(mode):
+    source = '[hero] (Text)'
+    bad = '[hero]（变量占位符，保留原样，不翻译）'
+    db = _StubDB(_rows(3))
+    model = _StubTranslator()
+    model.RESULT = model.RESULT.replace('里卡多', bad)
+
+    def translate(name, **kwargs):
+        model.calls.append(name)
+        return bad
+
+    model.translate_name = translate
+    service = NameTranslationService(db, model, None, _StubLogger())
+    try:
+        assert not await service.translate_and_analyze(source, 'r', mode)
+        assert not db.cn_saved
+        assert len(model.calls) == 1
+        assert bool(db.profiles_saved) == (mode == 'both')
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize('translated, flagged', [
+    ('[hero]（短信）', False), ('[hero] (Text)', False),
+    ('[hero]（變數佔位符，保留原樣）', True),
+    ('[hero] (variable placeholder, do not translate)', True),
+    ('[hero]（不翻译）', True), ('[hero]（译者注：玩家名）', True),
+    ('[hero]（不翻译的人）', False),
+])
+def test_name_note_check(monkeypatch, translated, flagged):
+    from translator import AITranslator, TranslationConfig
+    from services.translation_quality import has_name_note
+
+    model = AITranslator(TranslationConfig(api_key='offline', api_base='http://127.0.0.1:1/v1'))
+    monkeypatch.setattr(model, '_call_api', lambda **kw: translated)
+    assert model.translate_name('[hero] (Text)') == ('' if flagged else translated)
+    assert not has_name_note(translated, translated)

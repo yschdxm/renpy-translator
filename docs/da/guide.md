@@ -122,6 +122,10 @@ Navne og karakteranalyser kan udfyldes gradvist. Oversættelsen kan begynde, fø
 
 Vælg alle medlemmer af en navnegruppe, før du rydder oversættelsen.
 
+**Mulig note**　Filtrér gemte navne for at finde forklaringer på variabler. Nye markerede navne gemmes ikke, og der prøves ikke igen automatisk.
+
+**Oversættelsestjek**　Under »Navne og karakterer«, »UI-strenge« og »Dialog« kontrolleres kun oversatte poster. »Oversigt« viser, hvor mange poster der kræver handling. Ret og gem oversættelsen, eller ignorer advarsler og oplysninger. Fejl kan ikke ignoreres. Ændringer i originalen eller oversættelsen udløser en ny kontrol. Vælg posterne, og bekræft »Oversæt igen med AI«. Der oprettes kun et udkast. Det kan koste penge. Før eksport udføres et sidste sikkerhedstjek.
+
 ### Bevar oprindeligt navn
 
 Bevar de udfyldte oversatte navne. Tilknyttede dialoger og strenge følger kontakten. I ældre projekter kan tilknytningerne bekræftes under «Gennemgang af navnetilknytninger».
@@ -287,7 +291,9 @@ Programmet analyserer spilscripts statisk og organiserer handlingen efter scener
 
 Ret ødelagte variabler eller markører post for post; ellers bevarer disse poster originalteksten ved eksport. Hvis en oversættelse er i konflikt med en term eller et karakternavn med samme navn, bruges postens oversættelse.
 
-Revidér enkeltvis → Gem
+Oversættelsestjek → Navne / Strenge / Dialog → Revidér oversættelse → Gem
+
+Kilde: `%dHP` · Fejl `HP` · Revidér oversættelse `%d HP`
 
 ### Metode til sprogskift
 

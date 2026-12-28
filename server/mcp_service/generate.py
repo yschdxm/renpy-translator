@@ -20,6 +20,7 @@ _DANGEROUS_PATH = re.compile(
     r'^/api/(shutdown|settings/data-dir)$|/(clear|reset|replace|delete|purge)(/|$)')
 _EXCLUDE_SUFFIX = ('/events',)
 _EXCLUDE_SUBSTR = (
+    '/current/quality/{kind}/{item_id}',  # 修订及付费草稿仅由检查窗口显式提交
     '/packages/{file}',      # 二进制下载
     '/thumb/',               # 缩略图
     '/avatar',               # 立绘/头像

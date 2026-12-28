@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_validator
 from typing import Literal
 
 from db.character_repo import CharacterSelectionChanged, PartialNameGroup, character_revision
+from services.translation_quality import name_notes
 from services.review_plan import ReviewIn, ReviewPageIn
 from ..target_prompts import checked, name_templates
 from ..deps import require_project
@@ -25,8 +26,14 @@ router = APIRouter(prefix='/current/names', tags=['names'])
 @router.get('')
 async def list_names(state: AppState = Depends(require_project)):
     """全部角色（人名数量级小，前端本地分页）"""
-    characters = await state.db_call(state.db.get_characters)
-    val = await state.db_call(state.db.validated_name_policies) if hasattr(state.db, 'validated_name_policies') else {}
+    db = state.db
+    data = await state.db_call(db.quality_snapshot, 'name')
+    characters = data.characters
+    val = data.policies
+    counts = await state.db_call(db.get_char_dict_count)
+    flagged = await state.run_sync(name_notes, data)
+    if db is not state.db:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     active_policies = val.get('active_policies', {})
     paused_policy_ids = {p['character_id'] for p in val.get('paused_policies', ())}
     active_identity_map = val.get('active_identity_map', {})
@@ -47,6 +54,7 @@ async def list_names(state: AppState = Depends(require_project)):
             # UI 已有变量名列；翻译时前端以 variable 回传
             'original': c['display_name'] or '',
             'translated': cn,
+            'name_note': cid in flagged,
             'lines': c['lines_count'],
             'name_done': bool(cn.strip() or c.get('keep_original')),
             'analyzed': bool(c['profile_json']),
@@ -63,7 +71,6 @@ async def list_names(state: AppState = Depends(require_project)):
             'identity_is_primary': primary_id == cid if primary_id else False,
             'identity_paused': cid in paused_group_ids,
         })
-    counts = await state.db_call(state.db.get_char_dict_count)
     return {'rows': rows, 'total': counts['total'],
             'translated': counts['translated'], 'analyzed': sum(r['analyzed'] for r in rows)}
 
