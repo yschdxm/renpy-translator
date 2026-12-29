@@ -30,6 +30,8 @@ def seed(home, *, layout=False):
     try:
         ids = range(1, 66)
         db.set_meta('tl_target_language', 'chinese')
+        if layout:
+            db.set_source_language_profile('project', detected_lang='en')
         db.insert_characters([dict(variable=f'a{i}', display_name=f'Anna{i}', cn_name='') for i in ids])
         db.insert_dialogues([dict(file_path='game/start.rpy', label='start', line_number=i,
                                   character=f'a{i}', original_text=f'Welcome {i}') for i in ids])

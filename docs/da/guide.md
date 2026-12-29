@@ -465,7 +465,7 @@ Ved eksport af et spil skal der være mindst én skrifttype i programmet. Hvis d
 
 ## 18. Skrifttypeindstillinger
 
-Projektets skrifttypeindstillinger og eksportforhåndsvisninger med en skrifttypefil viser både målsproget og grænsefladesproget, kun én gang hvis de er ens. Den faste engelske sammenligning er fjernet. Forhåndsvisningen viser kun et udsnit af tegnene. Kontrollér først eksemplerne og advarslerne om manglende glyffer. Efter eksport skal du kontrollere linjeskift, højre-til-venstre-layout, bogstavsammenføjning, afskæring i menuer og skift tilbage til originalsproget i spillet.
+Projektets skrifttypeindstillinger og eksportforhåndsvisninger med en skrifttypefil viser både målsproget og grænsefladesproget, kun én gang hvis de er ens. Hvis spillets oprindelige sprog er kendt og adskiller sig fra begge sprog, viser projektets skrifttypeindstillinger også en tekstprøve på det sprog. Forhåndsvisningen viser kun et udsnit af tegnene. Kontrollér først eksemplerne og advarslerne om manglende glyffer. Efter eksport skal du kontrollere linjeskift, højre-til-venstre-layout, bogstavsammenføjning, afskæring i menuer og skift tilbage til originalsproget i spillet.
 
 Her bestemmes, hvilken skrifttype hver spilskrifttype erstattes med ved eksport. Konfigurationen gemmes i projektet; ændringer træder først i kraft ved ny eksport.
 

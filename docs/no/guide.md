@@ -465,7 +465,7 @@ Programmet må ha minst én skrift for å eksportere et spill. Hvis ingen finnes
 
 ## 18. Skriftkonfigurasjon
 
-Prosjektets skriftkonfigurasjon og eksportforhåndsvisninger med en skriftfil viser både målspråket og grensesnittspråket, én gang hvis de er like. Den faste engelske sammenligningen er fjernet. Forhåndsvisningen viser bare noen tegn. Se eksemplene og varslene om manglende tegn først. Etter eksport må du også kontrollere linjebryting, høyre-til-venstre-oppsett, bokstavsammenføyning, avkuttede menyer og bytte tilbake til originalen i spillet.
+Prosjektets skriftkonfigurasjon og eksportforhåndsvisninger med en skriftfil viser både målspråket og grensesnittspråket, én gang hvis de er like. Hvis spillets originalspråk er kjent og skiller seg fra begge språkene, viser skriftinnstillingene for prosjektet også en tekstprøve på originalspråket. Forhåndsvisningen viser bare noen tegn. Se eksemplene og varslene om manglende tegn først. Etter eksport må du også kontrollere linjebryting, høyre-til-venstre-oppsett, bokstavsammenføyning, avkuttede menyer og bytte tilbake til originalen i spillet.
 
 Her velger du hva hver spillskrift skal erstattes med ved eksport. Konfigurasjonen lagres i prosjektet, og endringene gjelder først etter ny eksport.
 

@@ -466,7 +466,7 @@ L’application doit contenir au moins une police à l’exportation du jeu. Sin
 
 ## 18. Configuration des polices
 
-La configuration des polices du projet et les aperçus d’exportation disposant d’un fichier de police affichent ensemble la langue cible et celle de l’interface, une seule fois si elles sont identiques. La comparaison fixe en anglais est supprimée. L’aperçu ne montre qu’un échantillon de caractères. Consultez d’abord les exemples et les avertissements sur les caractères manquants. Après l’exportation, vérifiez dans le jeu les retours à la ligne, la disposition de droite à gauche, les ligatures, la troncature des menus et le retour à la langue d’origine.
+La configuration des polices du projet et les aperçus d’exportation disposant d’un fichier de police affichent ensemble la langue cible et celle de l’interface, une seule fois si elles sont identiques. Si la langue d’origine du jeu est connue et diffère des deux autres, les paramètres de police du projet affichent aussi un exemple dans cette langue. L’aperçu ne montre qu’un échantillon de caractères. Consultez d’abord les exemples et les avertissements sur les caractères manquants. Après l’exportation, vérifiez dans le jeu les retours à la ligne, la disposition de droite à gauche, les ligatures, la troncature des menus et le retour à la langue d’origine.
 
 Cette page détermine la police utilisée pour remplacer chaque police du jeu à l’exportation. La configuration est enregistrée dans le projet. Toute modification nécessite une nouvelle exportation pour s’appliquer.
 

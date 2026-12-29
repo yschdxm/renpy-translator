@@ -74,6 +74,20 @@ def test_build_font_config(tmp_path, db, monkeypatch):
     assert [e['name'] for e in cfg['software']] == ['MiSans.ttf', 'Other.ttf']
     assert cfg['default'] == 'MiSans.ttf'
     assert cfg['replacements'] == {}
+    assert cfg['source_locale'] is None
+
+
+@pytest.mark.parametrize(('language', 'expected'), [
+    ('ja-JP', 'ja'), ('zh', 'zh-Hans'), ('zh-TW', 'zh-Hant'),
+    ('zh-Hant-HK', 'zh-Hant'), ('nb-NO', 'no'), ('zz', None),
+    ('sr-Latn-RS', 'sr-Latn'), ('sr-Cyrl', 'sr'),
+])
+def test_font_preview_uses_project_language(tmp_path, db, monkeypatch, language, expected):
+    root = _game_root(tmp_path)
+    _software(monkeypatch, tmp_path, [])
+    db.set_source_language_profile('project', detected_lang=language)
+    db.set_source_language_profile('bucket', 'ui', mode='locked', override_lang='fr')
+    assert build_font_config(root, db)['source_locale'] == expected
 
 
 def test_build_font_config_reads_saved_values(tmp_path, db, monkeypatch):
@@ -143,8 +157,10 @@ def _client(tmp_path, db, monkeypatch):
 
 
 def test_routes_get_put_and_file(tmp_path, db, monkeypatch):
+    db.set_source_language_profile('project', mode='locked', detected_lang='en', override_lang='ar')
     with _client(tmp_path, db, monkeypatch) as client:
         cfg = client.get('/api/current/fonts').json()
+        assert cfg['source_locale'] == 'ar'
         ids = [d['id'] for d in cfg['detected']]
         assert 'engine:DejaVuSans.ttf' in ids
         assert 'file:Interface/Fonts/A.TTF' in ids
@@ -166,6 +182,7 @@ def test_routes_get_put_and_file(tmp_path, db, monkeypatch):
             'default': 'Other.ttf',
             'replacements': {'file:Interface/Fonts/A.TTF': None, 'engine:DejaVuSans.ttf': 'MiSans.ttf'}})
         assert ok.status_code == 200
+        assert ok.json()['source_locale'] == 'ar'
         assert ok.json()['default'] == 'Other.ttf'
         assert ok.json()['replacements'] == {
             'file:Interface/Fonts/A.TTF': None, 'engine:DejaVuSans.ttf': 'MiSans.ttf'}

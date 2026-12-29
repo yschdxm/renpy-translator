@@ -462,7 +462,7 @@ A játék exportálásához legalább egy betűtípusnak lennie kell az alkalmaz
 
 ## 18. Betűtípus-beállítások
 
-A projekt betűtípus-beállításai és a betűtípusfájllal rendelkező export előnézetei együtt mutatják a célnyelvet és a felület nyelvét, ha a két nyelv azonos, csak egyszer. A rögzített angol összehasonlítás megszűnt. Az előnézet csak néhány karaktert mutat. Először tekintse meg a mintákat és a hiányzó karakterekre vonatkozó figyelmeztetést. Exportálás után a játékban is ellenőrizze a sortöréseket, a jobbról balra írást, az összekapcsolt írást, a menük levágását és a visszaváltást az eredeti verzióra.
+A projekt betűtípus-beállításai és a betűtípusfájllal rendelkező export előnézetei együtt mutatják a célnyelvet és a felület nyelvét, ha a két nyelv azonos, csak egyszer. Ha a játék eredeti nyelve ismert és mindkét nyelvtől eltér, a projekt betűtípus-beállításaiban ezen a nyelven is megjelenik egy szövegminta. Az előnézet csak néhány karaktert mutat. Először tekintse meg a mintákat és a hiányzó karakterekre vonatkozó figyelmeztetést. Exportálás után a játékban is ellenőrizze a sortöréseket, a jobbról balra írást, az összekapcsolt írást, a menük levágását és a visszaváltást az eredeti verzióra.
 
 Itt döntheti el, hogy exportáláskor az egyes játékbetűtípusok helyett mi kerüljön. A beállítások a projektben tárolódnak, a módosítások csak az újbóli exportáláskor lépnek életbe.
 

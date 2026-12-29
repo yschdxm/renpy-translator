@@ -93,8 +93,9 @@ describe('FontPreview 字体预览', () => {
   })
 
   it('没有字体地址时说明没有可预览的文件', async () => {
-    const w = mount(FontPreview)
+    const w = mount(FontPreview, { props: { target: { locale: 'ja' }, sourceLocale: 'en' } })
     await flushPromises()
+    expect(w.findAll('.font-preview')).toHaveLength(1)
     expect(w.text()).toContain('没有可预览')
   })
 
@@ -179,6 +180,11 @@ describe('引擎渲染兜底', () => {
       const url = new URL(w.get('img').attributes('src')!, 'http://localhost')
       expect(url.searchParams.get('text')).toBe('こんにちは 世界')
       expect(url.searchParams.get('id')).toBe('file:a')
+      await w.setProps({ target: { locale: 'ja' }, sourceLocale: 'en' })
+      await flushPromises()
+      const images = w.findAll('img').map(img => new URL(img.attributes('src')!, 'http://localhost'))
+      expect(images.map(img => img.searchParams.get('text'))).toEqual(['こんにちは 世界', 'Hello world'])
+      expect(images.map(img => img.searchParams.get('id'))).toEqual(['file:a', 'file:a'])
     } finally {
       w.unmount()
       await applyPreferences({ ui_locale: 'zh-Hans' })

@@ -466,7 +466,7 @@ Při exportu hry musí být v aplikaci alespoň jedno písmo; pokud chybí, expo
 
 ## 18. Nastavení písem
 
-Nastavení písem projektu a náhled exportu se souborem písma zobrazují cílový jazyk i jazyk rozhraní, při shodě jen jednou. Pevné anglické srovnání bylo zrušeno. Náhled ukazuje jen část znaků; nejprve zkontrolujte ukázky a upozornění na chybějící znaky. Po exportu je nutné ve hře ověřit zalamování řádků, sazbu zprava doleva, spojování písmen, oříznutí nabídek a návrat k původní verzi.
+Nastavení písem projektu a náhled exportu se souborem písma zobrazují cílový jazyk i jazyk rozhraní, při shodě jen jednou. Pokud je původní jazyk hry známý a liší se od obou jazyků, v nastavení písem projektu se zobrazí ukázka i v něm. Náhled ukazuje jen část znaků; nejprve zkontrolujte ukázky a upozornění na chybějící znaky. Po exportu je nutné ve hře ověřit zalamování řádků, sazbu zprava doleva, spojování písmen, oříznutí nabídek a návrat k původní verzi.
 
 Zde určíte, čím se při exportu nahradí každé písmo hry. Nastavení se ukládá do projektu a po změně se projeví až po novém exportu.
 

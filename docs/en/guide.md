@@ -461,7 +461,7 @@ At least one font must be available in the app to export a game. If none is avai
 
 ## 18. Font Config
 
-Project font configuration and export previews with a font file show both the target language and the interface language, only once if they are the same. The fixed English comparison has been removed. Previews show only a subset of characters. Check the samples and missing glyph warnings first. After export, test line wrapping, right-to-left layout, letter joining, menu clipping, and switching back to the original language in the game.
+Project font configuration and export previews with a font file show both the target language and the interface language, only once if they are the same. If the game’s original language is known and differs from both, the project font settings also show a sample in that language. Previews show only a subset of characters. Check the samples and missing glyph warnings first. After export, test line wrapping, right-to-left layout, letter joining, menu clipping, and switching back to the original language in the game.
 
 Choose a replacement for each game font here. These settings are saved in the project. Export the game again for changes to take effect.
 

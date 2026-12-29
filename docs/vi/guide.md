@@ -475,7 +475,7 @@ Nếu ứng dụng không có phông nào, tác vụ xuất sẽ dừng và báo
 
 ## 18. Cấu hình phông chữ
 
-Cấu hình phông của dự án và bản xem trước khi xuất có tệp phông hiển thị đồng thời ngôn ngữ đích và ngôn ngữ giao diện, chỉ một lần nếu giống nhau. Phần đối chiếu cố định bằng tiếng Anh đã được bỏ. Bản xem trước chỉ hiển thị một số ký tự. Kiểm tra ví dụ và cảnh báo thiếu ký tự trước. Sau khi xuất, hãy kiểm tra nối chữ, ngắt dòng, bố cục từ phải sang trái, chữ bị cắt trong menu và chuyển về bản gốc ngay trong trò chơi.
+Cấu hình phông của dự án và bản xem trước khi xuất có tệp phông hiển thị đồng thời ngôn ngữ đích và ngôn ngữ giao diện, chỉ một lần nếu giống nhau. Nếu đã xác định được ngôn ngữ gốc của trò chơi và ngôn ngữ này khác cả hai ngôn ngữ trên, phần cài đặt phông chữ của dự án cũng hiển thị văn bản mẫu bằng ngôn ngữ gốc. Bản xem trước chỉ hiển thị một số ký tự. Kiểm tra ví dụ và cảnh báo thiếu ký tự trước. Sau khi xuất, hãy kiểm tra nối chữ, ngắt dòng, bố cục từ phải sang trái, chữ bị cắt trong menu và chuyển về bản gốc ngay trong trò chơi.
 
 Ở đây bạn quyết định mỗi phông của trò chơi sẽ đổi thành gì khi xuất. Cấu hình lưu trong dự án và chỉ có hiệu lực sau khi xuất lại.
 

@@ -50,6 +50,21 @@ def _load_replacements(db) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _source_locale(language: str) -> str | None:
+    """将项目原文语言映射到已有样文，未确定或不支持时不猜测语言。"""
+    from services.name_matching.resources import base_language, tag_script_subtag
+    from services.translation_targets import TARGETS
+
+    locale = base_language(language)
+    if locale == 'zh':
+        # 项目语言已将 zh-TW、zh-HK 等地区别名规范化为 zh-Hant。
+        locale = 'zh-' + (tag_script_subtag(language) or 'Hans')
+    elif locale == 'sr' and tag_script_subtag(language) == 'Latn':
+        # 识别器区分两种文字，默认的 sr 样文使用西里尔字母。
+        return 'sr-Latn'
+    return locale if locale in TARGETS else None
+
+
 def build_font_config(game_root: Path, db) -> dict:
     """检测结果 + 软件内字体 + 当前配置。
 
@@ -76,7 +91,9 @@ def build_font_config(game_root: Path, db) -> dict:
     replacements = {k: v for k, v in _load_replacements(db).items()
                     if k in ids}
     from services.translation_targets import target_info
-    return {'target': target_info(db), 'detected': detected, 'software': software, 'default': default,
+    return {'target': target_info(db),
+            'source_locale': _source_locale(db.build_language_config().project_language),
+            'detected': detected, 'software': software, 'default': default,
             'replacements': replacements}
 
 

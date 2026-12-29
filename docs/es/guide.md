@@ -465,7 +465,7 @@ Para exportar un juego debe haber al menos una fuente en el programa; si no hay 
 
 ## 18. Configuración de fuentes
 
-La configuración de fuentes del proyecto y las vistas previas de exportación con un archivo de fuente muestran el idioma objetivo y el de la interfaz, solo una vez si coinciden. Se ha eliminado la comparación fija en inglés. Las vistas previas solo muestran algunos caracteres. Revisa primero los ejemplos y los avisos de glifos faltantes; tras exportar, prueba dentro del juego los saltos de línea, la dirección de derecha a izquierda, las ligaduras, el recorte de menús y el regreso al idioma original.
+La configuración de fuentes del proyecto y las vistas previas de exportación con un archivo de fuente muestran el idioma objetivo y el de la interfaz, solo una vez si coinciden. Si se conoce el idioma original del juego y es distinto de ambos, la configuración de fuentes del proyecto también muestra un ejemplo en ese idioma. Las vistas previas solo muestran algunos caracteres. Revisa primero los ejemplos y los avisos de glifos faltantes; tras exportar, prueba dentro del juego los saltos de línea, la dirección de derecha a izquierda, las ligaduras, el recorte de menús y el regreso al idioma original.
 
 Aquí decides por qué fuente reemplazar cada fuente del juego al exportar. La configuración se guarda en el proyecto y debes volver a exportar para que surta efecto.
 

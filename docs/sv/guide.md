@@ -465,7 +465,7 @@ För att exportera ett spel måste minst ett teckensnitt finnas i programmet. Om
 
 ## 18. Teckensnittsinställningar
 
-Projektets teckensnittsinställningar och exportförhandsvisningar med en teckensnittsfil visar både målspråket och gränssnittsspråket, bara en gång om de är samma. Den fasta engelska jämförelsen har tagits bort. Förhandsgranskningen visar bara en del av tecknen. Titta först på exemplen och varningarna om saknade tecken. Efter exporten behöver du dessutom kontrollera radbrytning, höger-till-vänster-layout, sammanskrivna bokstäver, avhuggna menyer och växling tillbaka till originalspråket i spelet.
+Projektets teckensnittsinställningar och exportförhandsvisningar med en teckensnittsfil visar både målspråket och gränssnittsspråket, bara en gång om de är samma. Om spelets originalspråk är känt och skiljer sig från båda språken visas även ett textprov på originalspråket i projektets teckensnittsinställningar. Förhandsgranskningen visar bara en del av tecknen. Titta först på exemplen och varningarna om saknade tecken. Efter exporten behöver du dessutom kontrollera radbrytning, höger-till-vänster-layout, sammanskrivna bokstäver, avhuggna menyer och växling tillbaka till originalspråket i spelet.
 
 Här bestämmer du vad varje teckensnitt i spelet ska bytas ut mot vid export. Inställningarna sparas i projektet och börjar gälla först när du exporterar igen.
 

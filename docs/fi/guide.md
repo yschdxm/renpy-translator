@@ -465,7 +465,7 @@ Sovelluksessa on oltava vähintään yksi fontti, jotta pelin voi viedä. Jos fo
 
 ## 18. Fonttimääritykset
 
-Projektin fonttimääritykset ja fonttitiedostoa käyttävät vientiesikatselut näyttävät sekä kohdekielen että käyttöliittymän kielen, vain kerran jos kielet ovat samat. Kiinteä englanninkielinen vertailu on poistettu. Esikatselu näyttää vain osan merkeistä. Tarkista ensin esimerkit ja puuttuvien merkkien varoitukset. Tarkista viennin jälkeen pelissä rivinvaihdot, oikealta vasemmalle kirjoitus, kirjainten yhdistäminen, valikoiden katkaisu ja paluu alkuperäiseen kieleen.
+Projektin fonttimääritykset ja fonttitiedostoa käyttävät vientiesikatselut näyttävät sekä kohdekielen että käyttöliittymän kielen, vain kerran jos kielet ovat samat. Jos pelin alkuperäinen kieli on tiedossa ja eroaa molemmista kielistä, projektin fonttiasetuksissa näkyy näyte myös sillä kielellä. Esikatselu näyttää vain osan merkeistä. Tarkista ensin esimerkit ja puuttuvien merkkien varoitukset. Tarkista viennin jälkeen pelissä rivinvaihdot, oikealta vasemmalle kirjoitus, kirjainten yhdistäminen, valikoiden katkaisu ja paluu alkuperäiseen kieleen.
 
 Täällä päätät, mikä fontti korvaa kunkin pelin fontin viennissä. Asetukset tallennetaan projektiin, ja ne tulevat voimaan vasta, kun viet pelin uudelleen.
 

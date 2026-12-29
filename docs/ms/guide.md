@@ -465,7 +465,7 @@ Sekurang-kurangnya satu fon mesti wujud dalam perisian semasa mengeksport permai
 
 ## 18. Konfigurasi fon
 
-Konfigurasi fon projek dan pratonton eksport yang mempunyai fail fon memaparkan bahasa sasaran dan bahasa antara muka bersama-sama, sekali sahaja jika kedua-duanya sama. Perbandingan tetap dalam bahasa Inggeris telah dibatalkan. Pratonton hanya memaparkan sebahagian aksara. Semak dahulu contoh dan amaran aksara tiada. Selepas eksport, semak pemisahan baris, susun atur kanan ke kiri, huruf bersambung, pemotongan menu dan kesan bertukar kembali kepada permainan asal.
+Konfigurasi fon projek dan pratonton eksport yang mempunyai fail fon memaparkan bahasa sasaran dan bahasa antara muka bersama-sama, sekali sahaja jika kedua-duanya sama. Jika bahasa asal permainan diketahui dan berbeza daripada kedua-duanya, tetapan fon projek turut memaparkan sampel teks dalam bahasa tersebut. Pratonton hanya memaparkan sebahagian aksara. Semak dahulu contoh dan amaran aksara tiada. Selepas eksport, semak pemisahan baris, susun atur kanan ke kiri, huruf bersambung, pemotongan menu dan kesan bertukar kembali kepada permainan asal.
 
 Di sini anda menentukan penggantian bagi setiap fon permainan semasa eksport. Konfigurasi disimpan dalam projek dan perubahan hanya berkuat kuasa selepas eksport semula.
 

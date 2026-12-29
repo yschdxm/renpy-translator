@@ -454,7 +454,7 @@ Oyunu dışa aktarırken yazılımda en az bir yazı tipi bulunmalıdır; yoksa 
 
 ## 18. Yazı tipi yapılandırması
 
-Proje yazı tipi yapılandırması ve yazı tipi dosyası bulunan dışa aktarma önizlemeleri hedef dili ve arayüz dilini birlikte gösterir, aynıysa bir kez. Sabit İngilizce karşılaştırması kaldırılmıştır. Önizleme karakterlerin yalnızca bir kısmını gösterir. Önce örneklere ve eksik harf uyarılarına bakın; dışa aktardıktan sonra oyun içinde satır kaydırmayı, sağdan sola dizgiyi, bağlantılı yazımı, menü kesilmesini ve özgün sürüme dönüşü de denetleyin.
+Proje yazı tipi yapılandırması ve yazı tipi dosyası bulunan dışa aktarma önizlemeleri hedef dili ve arayüz dilini birlikte gösterir, aynıysa bir kez. Oyunun özgün dili biliniyorsa ve her iki dilden de farklıysa proje yazı tipi ayarlarında bu dilde de bir metin örneği gösterilir. Önizleme karakterlerin yalnızca bir kısmını gösterir. Önce örneklere ve eksik harf uyarılarına bakın; dışa aktardıktan sonra oyun içinde satır kaydırmayı, sağdan sola dizgiyi, bağlantılı yazımı, menü kesilmesini ve özgün sürüme dönüşü de denetleyin.
 
 Dışa aktarımda her oyun yazı tipinin neyle değiştirileceğine burada karar verirsiniz. Yapılandırma projede saklanır; değişiklik ancak yeniden dışa aktarınca geçerli olur.
 

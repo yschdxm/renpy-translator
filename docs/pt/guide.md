@@ -465,7 +465,7 @@ A exportação exige pelo menos uma fonte disponível no aplicativo; sem fontes,
 
 ## 18. Configuração de fontes
 
-A configuração de fontes do projeto e as prévias de exportação com um arquivo de fonte mostram juntas o idioma de destino e o da interface, apenas uma vez se forem iguais. A comparação fixa em inglês foi removida. A prévia mostra apenas parte dos caracteres. Confira antes as amostras e os avisos de caracteres ausentes; após exportar, teste no próprio jogo as quebras de linha, a escrita da direita para a esquerda, as ligaturas, os cortes em menus e o retorno ao idioma original.
+A configuração de fontes do projeto e as prévias de exportação com um arquivo de fonte mostram juntas o idioma de destino e o da interface, apenas uma vez se forem iguais. Se o idioma original do jogo for conhecido e diferente dos dois, as configurações de fontes do projeto também mostrarão uma amostra nesse idioma. A prévia mostra apenas parte dos caracteres. Confira antes as amostras e os avisos de caracteres ausentes; após exportar, teste no próprio jogo as quebras de linha, a escrita da direita para a esquerda, as ligaturas, os cortes em menus e o retorno ao idioma original.
 
 Aqui você define qual fonte substituirá cada fonte do jogo na exportação. A configuração fica salva no projeto e só entra em vigor após nova exportação.
 

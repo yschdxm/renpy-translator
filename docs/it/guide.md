@@ -463,7 +463,7 @@ Per esportare il gioco occorre almeno un font nell’applicazione; se non ce ne 
 
 ## 18. Configurazione font
 
-La configurazione dei font del progetto e le anteprime di esportazione con un file di font mostrano insieme la lingua di destinazione e quella dell’interfaccia, una sola volta se coincidono. Il confronto fisso in inglese è stato rimosso. L’anteprima mostra solo un campione di caratteri. Controlla prima gli esempi e gli avvisi sui glifi mancanti; dopo l’esportazione controlla nel gioco a capo automatico, impaginazione da destra a sinistra, legature, troncamenti nei menu e ritorno alla lingua originale.
+La configurazione dei font del progetto e le anteprime di esportazione con un file di font mostrano insieme la lingua di destinazione e quella dell’interfaccia, una sola volta se coincidono. Se la lingua originale del gioco è nota e diversa da entrambe, le impostazioni dei font del progetto mostrano un esempio anche in quella lingua. L’anteprima mostra solo un campione di caratteri. Controlla prima gli esempi e gli avvisi sui glifi mancanti; dopo l’esportazione controlla nel gioco a capo automatico, impaginazione da destra a sinistra, legature, troncamenti nei menu e ritorno alla lingua originale.
 
 Qui scegli con quale font sostituire ogni font del gioco durante l’esportazione. La configurazione viene salvata nel progetto e diventa effettiva dopo una nuova esportazione.
 

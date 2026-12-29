@@ -468,7 +468,7 @@ La exportul jocului trebuie să existe cel puțin un font în aplicație. Dacă 
 
 ## 18. Configurarea fonturilor
 
-Configurarea fonturilor proiectului și previzualizările de export cu un fișier de font afișează împreună limba țintă și limba interfeței, o singură dată dacă sunt identice. Compararea fixă în engleză a fost eliminată. Previzualizarea afișează doar un eșantion de caractere. Consultă mai întâi exemplele și avertismentele privind caracterele lipsă. După export, verifică în joc despărțirea rândurilor, scrierea de la dreapta la stânga, ligaturile, trunchierea meniului și revenirea la limba originală.
+Configurarea fonturilor proiectului și previzualizările de export cu un fișier de font afișează împreună limba țintă și limba interfeței, o singură dată dacă sunt identice. Dacă limba originală a jocului este cunoscută și diferă de ambele limbi, setările de fonturi ale proiectului afișează un exemplu și în această limbă. Previzualizarea afișează doar un eșantion de caractere. Consultă mai întâi exemplele și avertismentele privind caracterele lipsă. După export, verifică în joc despărțirea rândurilor, scrierea de la dreapta la stânga, ligaturile, trunchierea meniului și revenirea la limba originală.
 
 Aici alegi cu ce font este înlocuit fiecare font al jocului la export. Configurația se păstrează în proiect și intră în vigoare după un nou export.
 

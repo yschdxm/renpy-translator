@@ -453,7 +453,7 @@ Om een spel te exporteren moet er minstens één lettertype in de app aanwezig z
 
 ## 18. Lettertype-instellingen
 
-De lettertype-instellingen van het project en exportvoorbeelden met een lettertypebestand tonen samen de doeltaal en de interfacetaal, één keer als ze gelijk zijn. De vaste Engelse vergelijking is vervallen. Het voorbeeld toont maar een deel van de tekens. Bekijk eerst de voorbeelden en de meldingen over ontbrekende tekens; controleer na het exporteren in het spel ook de regeleinden, de rechts-naar-links-opmaak, ligaturen, afgeknipte menu's en het terugschakelen naar de oorspronkelijke versie.
+De lettertype-instellingen van het project en exportvoorbeelden met een lettertypebestand tonen samen de doeltaal en de interfacetaal, één keer als ze gelijk zijn. Als de oorspronkelijke taal van het spel bekend is en van beide talen verschilt, tonen de lettertype-instellingen van het project ook een tekstvoorbeeld in die taal. Het voorbeeld toont maar een deel van de tekens. Bekijk eerst de voorbeelden en de meldingen over ontbrekende tekens; controleer na het exporteren in het spel ook de regeleinden, de rechts-naar-links-opmaak, ligaturen, afgeknipte menu's en het terugschakelen naar de oorspronkelijke versie.
 
 Hier bepaal je waarmee elk lettertype van het spel bij het exporteren wordt vervangen. De configuratie wordt in het project bewaard en wordt pas actief als je opnieuw exporteert.
 

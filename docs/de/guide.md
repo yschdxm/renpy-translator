@@ -469,7 +469,7 @@ Für den Spielexport muss in der Anwendung mindestens eine Schriftart verfügbar
 
 ## 18. Schriftartkonfiguration
 
-Die Schriftartkonfiguration des Projekts und Exportvorschauen mit Schriftartdatei zeigen die Zielsprache und die Oberflächensprache, bei Übereinstimmung nur einmal. Der feste englische Vergleich entfällt. Die Vorschau zeigt nur einen Teil der Zeichen. Prüfen Sie zuerst die Beispiele und Warnungen über fehlende Zeichen. Prüfen Sie nach dem Export im Spiel Zeilenumbrüche, Schrift von rechts nach links, Buchstabenverbindungen, abgeschnittene Menütexte und den Wechsel zur Originalsprache.
+Die Schriftartkonfiguration des Projekts und Exportvorschauen mit Schriftartdatei zeigen die Zielsprache und die Oberflächensprache, bei Übereinstimmung nur einmal. Ist die Originalsprache des Spiels bekannt und unterscheidet sie sich von beiden Sprachen, zeigen die Schriftarteinstellungen des Projekts auch eine Textprobe in dieser Sprache. Die Vorschau zeigt nur einen Teil der Zeichen. Prüfen Sie zuerst die Beispiele und Warnungen über fehlende Zeichen. Prüfen Sie nach dem Export im Spiel Zeilenumbrüche, Schrift von rechts nach links, Buchstabenverbindungen, abgeschnittene Menütexte und den Wechsel zur Originalsprache.
 
 Hier legen Sie fest, womit jede Spielschriftart beim Export ersetzt wird. Die Einstellungen werden im Projekt gespeichert und erst nach einem erneuten Export wirksam.
 

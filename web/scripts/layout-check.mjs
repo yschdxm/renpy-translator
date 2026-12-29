@@ -999,9 +999,15 @@ if (args.includes('--fixture')) {
     await page.locator('html[lang="de"] .export-view').waitFor()
     await checkGameExport(page)
     console.log('✓ 德语长标签导出设置')
+    await page.goto(base + '/font-config', { waitUntil: 'domcontentloaded' })
+    const preview = page.locator('html[lang="de"] .font-previews').first()
+    await preview.locator('[lang="en"] .font-preview__sample').filter({ hasText: /^Hello world$/ }).waitFor()
+    const locales = await preview.locator('.font-preview').evaluateAll(nodes => nodes.map(n => n.lang).join(','))
+    if (locales !== 'zh-Hans,en,de') throw new Error('项目字体样文语言不符 ' + locales)
+    console.log('✓ 项目字体同时预览目标语言、游戏原文和界面语言')
   } catch (e) {
     failed++
-    console.log('✗ 德语导出设置', e.message.split('\n').slice(0, 4).join(' '))
+    console.log('✗ 德语导出设置或字体预览', e.message.split('\n').slice(0, 4).join(' '))
   } finally {
     await german.close()
   }

@@ -456,7 +456,7 @@ Saat mengekspor gim, harus ada setidaknya satu font di dalam aplikasi. Jika tida
 
 ## 18. Konfigurasi font
 
-Konfigurasi font proyek dan pratinjau ekspor dengan file font menampilkan bahasa sasaran dan bahasa antarmuka sekaligus, hanya sekali jika keduanya sama. Perbandingan tetap dalam bahasa Inggris telah dihapus. Pratinjau hanya menampilkan sebagian karakter. Lihat dulu contoh dan peringatan huruf yang hilang. Setelah diekspor, Anda tetap harus memeriksa pergantian baris, tata letak kanan-ke-kiri, huruf bersambung, pemotongan menu, dan hasil saat kembali ke versi asli di dalam gim.
+Konfigurasi font proyek dan pratinjau ekspor dengan file font menampilkan bahasa sasaran dan bahasa antarmuka sekaligus, hanya sekali jika keduanya sama. Jika bahasa asli game diketahui dan berbeda dari keduanya, pengaturan font proyek juga menampilkan contoh teks dalam bahasa tersebut. Pratinjau hanya menampilkan sebagian karakter. Lihat dulu contoh dan peringatan huruf yang hilang. Setelah diekspor, Anda tetap harus memeriksa pergantian baris, tata letak kanan-ke-kiri, huruf bersambung, pemotongan menu, dan hasil saat kembali ke versi asli di dalam gim.
 
 Di sini Anda menentukan font pengganti untuk setiap font gim saat mengekspor. Konfigurasi disimpan di dalam proyek dan baru berlaku setelah diekspor ulang.
 

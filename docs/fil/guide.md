@@ -465,7 +465,7 @@ Kailangan ng kahit isang font sa app kapag nag-e-export ng laro; kung wala, ihih
 
 ## 18. Mga Setting ng Font
 
-Ipinapakita ng configuration ng font sa proyekto at ng preview sa export kapag may file ng font ang parehong target na wika at wika ng interface, isang beses lang kung magkapareho. Inalis na ang fixed na paghahambing sa Ingles. Bahagi lang ng karakter ang ipinapakita ng preview. Suriin muna ang mga halimbawa at babala sa kulang na glyph. Pagkatapos mag-export, suriin sa laro ang line break, RTL layout, ligatures, naputol na menu, at pagbalik sa orihinal.
+Ipinapakita ng configuration ng font sa proyekto at ng preview sa export kapag may file ng font ang parehong target na wika at wika ng interface, isang beses lang kung magkapareho. Kung alam ang orihinal na wika ng laro at iba ito sa dalawang wika, may halimbawa rin sa wikang iyon sa mga setting ng font ng proyekto. Bahagi lang ng karakter ang ipinapakita ng preview. Suriin muna ang mga halimbawa at babala sa kulang na glyph. Pagkatapos mag-export, suriin sa laro ang line break, RTL layout, ligatures, naputol na menu, at pagbalik sa orihinal.
 
 Piliin dito ang ipapalit sa bawat font ng laro kapag nag-export. Sine-save ito sa proyekto; mag-export ulit upang magkabisa ang mga pagbabago.
 

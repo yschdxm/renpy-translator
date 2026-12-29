@@ -44,6 +44,7 @@ interface FontConfig {
   default: string
   replacements: Record<string, string | null>
   target?: FontTargetInfo
+  source_locale?: string | null
 }
 
 const SOURCE_LABEL: Record<DetectedFont['source'], string> = {
@@ -60,6 +61,7 @@ const software = ref<FontEntry[]>([])
 const defaultFont = ref('')
 const choices = ref<Record<string, string>>({})
 const targetInfo = ref<FontTargetInfo | null>(null)
+const sourceLocale = ref<string | null>(null)
 const targetSample = computed(() => fontSampleFor(targetInfo.value))
 const loading = ref(false)
 const saving = ref(false)
@@ -94,6 +96,7 @@ function apply(cfg: FontConfig) {
   software.value = cfg.software
   defaultFont.value = cfg.default
   targetInfo.value = cfg.target || { locale: 'zh-Hans' }
+  sourceLocale.value = cfg.source_locale ?? null
   const next: Record<string, string> = {}
   for (const f of cfg.detected) next[f.id] = choiceOf(f.id, cfg.replacements)
   choices.value = next
@@ -221,7 +224,7 @@ onActivated(() => {
                     :placeholder="tr('软件内没有字体')" style="width: min(360px, 100%)" />
           <font-preview v-if="defaultFont" :src="softwareFontUrl(defaultFont)"
                         :fallback-src="softwarePreviewUrl(defaultFont)"
-                        :target="targetInfo" />
+                        :target="targetInfo" :source-locale="sourceLocale" />
         </n-space>
       </n-card>
 
@@ -251,14 +254,14 @@ onActivated(() => {
             </div>
             <font-preview :src="detectedFontUrl(f)" :available="f.preview"
                           :fallback-src="detectedPreviewUrl(f)"
-                          :target="targetInfo" />
+                          :target="targetInfo" :source-locale="sourceLocale" />
             <n-select v-model:value="choices[f.id]" :options="rowOptions" size="small" />
             <n-text v-if="isKept(f.id)" depth="3" class="rt-fs12">
               {{ tr('保持游戏原字体') }}
             </n-text>
             <font-preview v-else :src="replacementUrl(f.id)"
                           :fallback-src="replacementPreviewUrl(f.id)"
-                          :target="targetInfo" />
+                          :target="targetInfo" :source-locale="sourceLocale" />
           </div>
         </div>
       </n-card>

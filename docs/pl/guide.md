@@ -466,7 +466,7 @@ Podczas eksportu gry w aplikacji musi znajdować się co najmniej jedna czcionka
 
 ## 18. Konfiguracja czcionek
 
-Konfiguracja czcionek projektu oraz podglądy eksportu z plikiem czcionki pokazują razem język docelowy i język interfejsu, a przy ich zgodności tylko raz. Stałe porównanie z angielskim zostało usunięte. Podgląd pokazuje tylko część znaków. Najpierw obejrzyj przykłady i ostrzeżenia o brakujących znakach; po eksporcie w grze trzeba jeszcze sprawdzić łamanie wierszy, układ od prawej do lewego, łączenia znaczników, przycinanie menu i powrót do wersji oryginalnej.
+Konfiguracja czcionek projektu oraz podglądy eksportu z plikiem czcionki pokazują razem język docelowy i język interfejsu, a przy ich zgodności tylko raz. Jeśli oryginalny język gry jest znany i różni się od obu języków, w ustawieniach czcionek projektu pojawi się też próbka tekstu w tym języku. Podgląd pokazuje tylko część znaków. Najpierw obejrzyj przykłady i ostrzeżenia o brakujących znakach; po eksporcie w grze trzeba jeszcze sprawdzić łamanie wierszy, układ od prawej do lewego, łączenia znaczników, przycinanie menu i powrót do wersji oryginalnej.
 
 Tutaj decydujesz, na jaką czcionkę zostanie zamieniona każda czcionka gry podczas eksportu. Konfiguracja jest zapisywana w projekcie; zmiany działają dopiero po ponownym eksporcie.
 
