@@ -40,6 +40,14 @@ export async function fetchList(userId, token, request = fetch) {
   return [...users.values()]
 }
 
+function defaultAvatar(patreon) {
+  const color = patreon ? '#cf303d' : '#7045c8'
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80">
+    <circle cx="40" cy="40" r="40" fill="${color}"/>
+    <path fill="white" d="M40 61C33 55 17 44 17 32C17 19 33 15 40 26C47 15 63 19 63 32C63 44 47 55 40 61Z"/>
+  </svg>`)
+}
+
 async function avatar(url, request, patreon) {
   if (!URL.canParse(url)) throw new SponsorError('Invalid avatar URL')
   const source = new URL(url)
@@ -51,7 +59,11 @@ async function avatar(url, request, patreon) {
     try {
       return await downloadAvatar(source, request)
     } catch (error) {
-      if (!(error instanceof TransientNetworkError) || attempt >= 3) throw error
+      if (!(error instanceof TransientNetworkError)) throw error
+      if (attempt >= 3) {
+        console.warn(`::warning::${error.message} after ${attempt} attempts. Using default avatar.`)
+        return defaultAvatar(patreon)
+      }
       await delay(500 * attempt)
     }
   }
@@ -107,8 +119,7 @@ export async function render(rows, hiddenIds = '', request = fetch, provider = '
   composer.addSpan(26).addText((patreon ? 'Patreon' : 'Afdian') + ' ♥ ' + visible.length, 'count')
   for (let start = 0; start < visible.length; start += 6) {
     const line = await Promise.all(visible.slice(start, start + 6).map(async ({ user }, i) => {
-      const chars = Array.from(user.name.trim().replace(/\p{C}/gu, ''))
-      const name = chars.length > 7 ? chars.slice(0, 6).join('') + '…' : chars.join('')
+      const name = user.name.trim().replace(/\p{C}/gu, '')
       return { sponsor: {
         type: 'User', login: 'supporter-' + (start + i), name: name || '♥',
         avatarBuffer: await avatar(user.avatar, request, patreon),
@@ -116,5 +127,8 @@ export async function render(rows, hiddenIds = '', request = fetch, provider = '
     }))
     await composer.addSponsorLine(line, { boxWidth: 110, boxHeight: 94, avatar: { size: 56 }, name: {} })
   }
-  return composer.generateSvg()
+  // 长昵称保留完整转义文本，限制在 110px 的单元格内，避免覆盖相邻昵称。
+  return composer.generateSvg().replace(/(<text [^>]*class="sponsorkit-name"[^>]*)>([^<]*)<\/text>/g,
+    (tag, attrs, name) => Array.from(name.replace(/&\w+;/g, '_')).length > 7
+      ? `${attrs} textLength="98" lengthAdjust="spacingAndGlyphs">${name}</text>` : tag)
 }

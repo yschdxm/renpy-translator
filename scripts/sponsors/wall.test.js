@@ -135,12 +135,37 @@ test('头像数据流中断时丢弃残片，从头获取', async () => {
   assert.match(svg, /<image /)
 })
 
-test('头像重置最多尝试三次，HTTP 拒绝和名单请求不重试', async () => {
+test('头像重试耗尽仅替换该头像，保留完整昵称和人数，下一次同步恢复', async t => {
+  const warnings = t.mock.method(console, 'warn', () => {})
+  const other = subscriber('other', '完整昵称超过七个字<&', 1)
+  other.user.avatar = 'https://pic1.afdiancdn.com/private.png'
+  const rows = [first, other, second]
+  const ok = () => new Response(image, { headers: { 'content-type': 'image/png' } })
+  let calls = 0
+  const svg = await render(rows, '', async url => {
+    if (url.pathname === '/private.png') { calls++; throw reset() }
+    return ok()
+  })
+  assert.equal(calls, 3)
+  assert.deepEqual(warnings.mock.calls.map(c => c.arguments), [
+    ['::warning::Avatar request failed ECONNRESET after 3 attempts. Using default avatar.'],
+  ])
+  assert.match(svg, /♥ 2[\s\S]*完整昵称超过七个字&lt;&amp;[\s\S]*A&lt;&amp;/)
+  assert.equal(svg.match(/textLength="98"/g).length, 1)
+  assert.doesNotMatch(svg, /Hidden|private|afdiancdn/)
+  const images = value => [...value.matchAll(/base64,([^"]+)/g)].map(m => m[1])
+  const fallback = images(svg)
+  assert.equal(fallback.length, 2)
+  assert.notEqual(fallback[0], fallback[1])
+  const restored = await render(rows, '', ok)
+  assert.deepEqual(images(restored), [fallback[1], fallback[1]])
+  assert.equal(warnings.mock.callCount(), 1)
+})
+
+test('HTTP 拒绝、无效图片和名单请求不重试也不使用默认头像', async () => {
   let calls = 0
   const disconnect = async () => { calls++; throw reset() }
-  await assert.rejects(render([second], '', disconnect), /Avatar request failed ECONNRESET/)
-  assert.equal(calls, 3)
-  calls = 0
+  await assert.rejects(render([second], '', async () => new Response('private')), /Invalid avatar content type/)
   await assert.rejects(render([second], '', async () => {
     calls++
     return new Response(null, { status: 403 })

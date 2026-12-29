@@ -44,11 +44,11 @@ test('区分请求、响应解析和分页失败，保留 HTTP 状态，隐藏�
 
 test('头像失败时不打印昵称、链接及网络异常正文', async t => {
   await checkFailure(t, url => {
-    if (typeof url !== 'string') throw new DOMException(String(url), 'TimeoutError')
+    if (typeof url !== 'string') throw new TypeError(String(url))
     const user = { user_id: 'id', name: 'private-name', avatar: 'https://pic1.afdiancdn.com/private' }
     const current_plan = { plan_id: 'a', name: '几粒小麦', price: 15, product_type: 0, expire_time: 4102444800 }
     return Response.json({ ec: 200, data: { total_page: 1, total_count: 1, list: [{ user, current_plan }] } })
-  }, 'Avatar request timed out')
+  }, 'Avatar request failed')
 })
 
 test('渲染异常只显示失败阶段，保留原图', async t => {
