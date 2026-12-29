@@ -3,8 +3,8 @@ import { tr } from '../i18n'
 import { jobTitle } from '../i18n/jobTitle'
 import { jobStage } from '../i18n/jobStage'
 /** 任务进度对话框：进度条 + 阶段 + 滚动日志 + 结果/traceback + 取消/继续 */
-import { computed, nextTick, ref, watch } from 'vue'
-import { NAlert, NButton, NModal, NScrollbar, NSpace, NSpin, NTag, useMessage } from 'naive-ui'
+import { computed, ref, watch } from 'vue'
+import { NAlert, NButton, NModal, NSpace, NSpin, NTag, useMessage } from 'naive-ui'
 import { canDrainJob, useJobsStore, type JobView } from '../stores/jobs'
 import { toastError } from '../api/client'
 import { formatJobSummary } from '../lib/jobMeta'
@@ -47,12 +47,17 @@ const statusText = computed(() => tr({
   failed: '失败', cancelled: '已取消', interrupted: '被中断（服务重启）',
 }[props.job.status] ?? props.job.status))
 
-// 日志自动滚动到底
-const logRef = ref<InstanceType<typeof NScrollbar>>()
-watch(() => props.job.logs.length, async () => {
-  await nextTick()
-  logRef.value?.scrollTo({ top: 1e8 })
-})
+// 首次打开（含后台已积累日志）直接定位末行。手动上翻时保留阅读位置。
+const logRef = ref<HTMLElement>()
+let followLog = true
+function onLogScroll(event: Event) {
+  const el = event.currentTarget as HTMLElement
+  followLog = el.scrollHeight - el.clientHeight - el.scrollTop <= 1
+}
+watch([logRef, () => props.job.logs.length, isReview], ([el], [previous]) => {
+  if (el !== previous) followLog = true
+  if (el && followLog) el.scrollTo({ top: el.scrollHeight })
+}, { flush: 'post' })
 
 const canDrain = computed(() => canDrainJob(props.job.kind))
 const draining = computed(() => canDrain.value && props.job.cancelling && !props.job.aborting)
@@ -144,13 +149,13 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
         {{ tr('可重新发起同一操作——翻译类任务会自动跳过已完成部分继续。') }}
       </n-alert>
 
-      <n-scrollbar v-if="job.logs.length" ref="logRef"
-                   :style="{ maxHeight: isReview ? '96px' : 'min(220px, 24vh)', background: 'var(--rt-surface0)', borderRadius: 'var(--rt-radius-sm)', padding: 'var(--rt-space-2)' }">
-        <div role="log" :aria-label="tr('进度')" class="job-dialog__log rt-fs12">
+      <div v-if="job.logs.length" class="job-dialog__log-panel">
+        <div ref="logRef" role="log" :aria-label="tr('进度')" tabindex="0"
+             class="job-dialog__log rt-fs13 rt-t1" @scroll="onLogScroll">
           <template v-for="(line, i) in job.logs" :key="typeof line === 'string' ? i : 'log-' + line.seq">
             <div v-if="typeof line === 'string'" class="job-log__legacy" dir="auto">{{ line }}</div>
             <template v-else>
-              <time class="rt-t3" dir="ltr">{{ line.time }}</time>
+              <time class="rt-t2 rt-fs12" dir="ltr">{{ line.time }}</time>
               <span :class="line.category === 'partial' ? 'rt-warning' : 'rt-t2'">
                 {{ tr(logLabels[line.category] ?? '详情') }}
               </span>
@@ -158,7 +163,7 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
             </template>
           </template>
         </div>
-      </n-scrollbar>
+      </div>
 
       <!-- 交互问题插槽（官中确认 / 内嵌复核等由具体页面渲染） -->
       <div v-if="$slots.question" class="job-dialog__question">
@@ -188,15 +193,29 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
 </template>
 
 <style scoped>
+/* 内边距留在滚动区外，滚动到底时首尾各保留完整行。 */
+.job-dialog__log-panel {
+  background: var(--rt-surface0);
+  border-radius: var(--rt-radius-sm);
+  padding: var(--rt-space-2);
+}
 .job-dialog__log {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  line-height: 1.6;
+  max-height: min(10lh, 24vh);
+  max-height: round(down, min(10lh, 24vh), 1lh);
   display: grid;
-  grid-template-columns: auto fit-content(25%) minmax(0, 1fr);
+  grid-template-columns: max-content fit-content(25%) minmax(0, 1fr);
   column-gap: var(--rt-space-2);
-  font-family: monospace;
-  line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.job-dialog__log time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.job-dialog--review .job-dialog__log { max-height: 4lh; }
 .job-log__legacy { grid-column: 1 / -1; }
 .job-dialog__body {
   display: flex;

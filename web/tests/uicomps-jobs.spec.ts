@@ -361,6 +361,43 @@ describe('JobsDrawer', () => {
 })
 
 describe('JobProgressDialog', () => {
+  const scrollTo = vi.fn()
+  beforeEach(() => {
+    scrollTo.mockClear()
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
+  })
+  afterEach(() => { Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo') })
+
+  it('重新打开已有日志时定位到末行，翻看历史时暂停跟随，回到底部后继续', async () => {
+    const store = useJobsStore()
+    store.track('scroll', { kind: 'embedded.scan' }, false)
+    const stream = store.channels.get('scroll') as unknown as FakeEventSource
+    const append = (seq: number) => stream.send('log', { seq, time: '12:00:01', category: 'stage', text: '扫描 ' + seq })
+    append(1)
+    store.openDialog('scroll')
+    const wrapper = mountInProviders(JobProgressDialog, { job: store.jobs.get('scroll') })
+    try {
+      await flushPromises()
+      expect(scrollTo).toHaveBeenCalled()
+      const log = document.querySelector<HTMLElement>('[role="log"]')!
+      Object.defineProperties(log, { scrollHeight: { value: 600 }, clientHeight: { value: 200 } })
+      log.scrollTop = 160
+      log.dispatchEvent(new Event('scroll'))
+      scrollTo.mockClear()
+      append(2)
+      await flushPromises()
+      expect(log.textContent).toContain('扫描 2')
+      expect(scrollTo).not.toHaveBeenCalled()
+      log.scrollTop = 399.5
+      log.dispatchEvent(new Event('scroll'))
+      append(3)
+      await flushPromises()
+      expect(scrollTo).toHaveBeenCalledWith({ top: 600 })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('导出部分成功时分开展示已保存的文件和失败平台，查看不发起重试', async () => {
     const job = makeJob({
       kind: 'export.game', status: 'failed', dialogOpen: true,
@@ -376,8 +413,6 @@ describe('JobProgressDialog', () => {
   })
 
   it('relocalizes titles, progress from SSE and activity labels while preserving game text', async () => {
-    const scrollTo = vi.fn()
-    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
     const jobsStore = useJobsStore()
     jobsStore.track('localized', makeJob({
       id: 'localized', label: '全部翻译（对话，117455 条）',
@@ -409,7 +444,6 @@ describe('JobProgressDialog', () => {
       expect(document.querySelector('.live-activity__tail-inner')?.textContent).toBe('取消')
       expect(job.stage).toBe('已处理 4/10，成功 3，待重试 1（第 2 批 · 4 条）')
     } finally {
-      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
       wrapper.unmount()
       await applyPreferences({ ui_locale: 'zh-Hans' })
     }

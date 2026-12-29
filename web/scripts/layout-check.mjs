@@ -727,6 +727,43 @@ async function checkNamesGeometry(page, english, wide) {
   await page.locator('thead .n-checkbox--checked, tbody .n-checkbox--checked').first().waitFor({ state: 'detached' })
 }
 
+// 后台任务先收齐日志，再从任务中心打开。只模拟这次任务，不提交项目操作。
+async function checkJobLog(page) {
+  const job = { id: 'fixture-log', kind: 'embedded.scan', label: '扫描内嵌文本', status: 'running' }
+  await page.route('**/api/jobs?*', route => route.fulfill({
+    json: route.request().url().includes('active=1') ? [job] : [],
+  }))
+  const body = Array.from({ length: 30 }, (_, i) => {
+    const text = i === 28 ? '扫描文件 ' + 'a'.repeat(140) : '规则分流 ' + (i + 1) + '/30 条'
+    return 'event: log\ndata: ' + JSON.stringify({ seq: i + 1, time: '12:00:10', category: 'stage', text }) + '\n\n'
+  }).join('') + 'event: status\ndata: {"seq":31,"status":"succeeded"}\n\n'
+  await page.route('**/api/jobs/fixture-log/events*', route => route.fulfill({ contentType: 'text/event-stream', body }))
+  await page.goto(base + '/overview', { waitUntil: 'domcontentloaded' })
+  await page.locator('.app-statusbar').getByText('任务中心').click()
+  const row = page.locator('.task-row').filter({ hasText: '扫描内嵌文本' })
+  await row.getByText('完成', { exact: true }).waitFor()
+  await row.getByText('详情', { exact: true }).click()
+  const log = page.getByRole('log')
+  await log.getByText('规则分流 30/30 条', { exact: true }).waitFor()
+  await log.evaluate(async el => {
+    await Promise.all(el.closest('.n-modal').getAnimations().map(a => a.finished))
+    const rect = el.getBoundingClientRect()
+    const last = el.lastElementChild.getBoundingClientRect()
+    if (el.scrollHeight <= el.clientHeight || el.scrollWidth > el.clientWidth ||
+        last.bottom > rect.bottom + 1 || last.top < rect.top)
+      throw new Error('任务日志末行不可见或横向溢出')
+    for (const time of el.querySelectorAll('time')) {
+      const r = time.getBoundingClientRect()
+      if (r.top < rect.top - 1 && r.bottom > rect.top + 1) throw new Error('首行时间被截断')
+    }
+  })
+  await log.focus()
+  await page.keyboard.press('Home')
+  await page.waitForFunction(() => document.querySelector('[role="log"]').scrollTop === 0)
+  if (!await log.evaluate(el => Math.abs(el.firstElementChild.getBoundingClientRect().top - el.getBoundingClientRect().top) < 1))
+    throw new Error('按 Home 未显示完整首行')
+}
+
 const namesOnly = args.includes('--names-only')
 if (namesOnly && !args.includes('--fixture')) throw new Error('--names-only 需要 --fixture 合成项目')
 const browser = await chromium.launch(channel ? { channel } : {})
@@ -936,6 +973,22 @@ for (const { theme, vp } of scenarios) {
 }
 // 独立浏览器按自身语言协商，手动切换应同步重绘，保留当前项目的目标。
 if (args.includes('--fixture')) {
+  for (const colorScheme of themes) {
+    const ctx = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1100, height: 700 }, colorScheme })
+    try {
+      await ctx.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
+        ? route.continue() : route.abort())
+      const page = await ctx.newPage()
+      page.setDefaultTimeout(9000)
+      await checkJobLog(page)
+      console.log('✓ 任务中心长日志', colorScheme)
+    } catch (e) {
+      failed++
+      console.log('✗ 任务中心长日志', colorScheme, e.message.split('\n')[0])
+    } finally {
+      await ctx.close()
+    }
+  }
   const german = await browser.newContext({ locale: 'de-DE', viewport: { width: 1100, height: 700 } })
   try {
     await german.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
