@@ -9,7 +9,7 @@
  * 用法（需先启动服务并打开一个有列表数据的项目）：
  *   node scripts/layout-check.mjs [baseUrl] [--channel=msedge|chrome|]
  *   node scripts/layout-check.mjs [baseUrl] --fixture --names-only
- *   npm run check:layout -- http://127.0.0.1:7900
+ *   npm run check:layout -- http://127.0.0.1:7861
  *
  * 浏览器：默认走本机已装的 Edge（channel=msedge，免下载浏览器）；传
  * --channel= 用 playwright-core 自带的 Chromium（需 npx playwright install）。
@@ -17,7 +17,7 @@
 import { chromium } from 'playwright-core'
 
 const args = process.argv.slice(2)
-const base = (args.find((a) => a.startsWith('http')) || 'http://127.0.0.1:7900').replace(/\/$/, '')
+const base = (args.find((a) => a.startsWith('http')) || 'http://127.0.0.1:7861').replace(/\/$/, '')
 const channelArg = args.find((a) => a.startsWith('--channel='))
 const channel = channelArg ? channelArg.split('=')[1] : (process.platform === 'win32' ? 'msedge' : '')
 
