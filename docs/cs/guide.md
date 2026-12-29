@@ -290,7 +290,7 @@ Staticky analyzuje skripty hry a organizuje příběh do mapy scén: každá sc�
 - **Balíčky podle platformy**　Vyberte alespoň jednu platformu (PC / macOS / Android). Balíčky se uchovávají podle dávky a platformy.
 - **Kontrola před exportem → Náhled exportu**　Automatická oprava může změnit překlady a vyvolat poplatky za model.
 
-Při exportu pro Android se stahování započítává do celkového průběhu. Objem přenesených dat se zobrazuje nad ukazatelem. Pokud není známa celková velikost, zobrazí se pouze zjištěný objem stažených dat bez procent.
+Při exportu pro Android se stahování započítává do celkového průběhu. Objem přenesených dat se zobrazuje nad ukazatelem. Pokud není známa celková velikost, zobrazí se pouze zjištěný objem stažených dat bez procent. Při kopírování, balení a ověřování prostředků APK se nad stejným ukazatelem zobrazuje objem zpracovaných dat. Při podepisování a ověřování podpisu se zobrazuje uplynulý čas v sekundách.
 
 ![Export hry](../screenshots/06-export.png)
 

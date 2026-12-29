@@ -277,7 +277,7 @@ Het spelscript wordt statisch geanalyseerd en het verhaal wordt als grafiek van 
 - **Per platform**　Kies minstens één platform (PC / macOS / Android). Elke batch bewaart de pakketten per platform.
 - **Exportcontrole → Exportvoorbeeld**　Automatisch herstel kan vertalingen wijzigen en modelkosten veroorzaken.
 
-Bij het exporteren voor Android tellen downloads mee voor de totale voortgang. Boven de balk staat de hoeveelheid overgedragen gegevens. Als de totale grootte onbekend is, verschijnt alleen de gemeten hoeveelheid gedownloade gegevens zonder percentage.
+Bij het exporteren voor Android tellen downloads mee voor de totale voortgang. Boven de balk staat de hoeveelheid overgedragen gegevens. Als de totale grootte onbekend is, verschijnt alleen de gemeten hoeveelheid gedownloade gegevens zonder percentage. Tijdens het kopiëren, inpakken en controleren van APK-bronnen staat boven dezelfde balk hoeveel gegevens zijn verwerkt. Bij het ondertekenen en controleren van de handtekening wordt de verstreken tijd in seconden weergegeven.
 
 ![Spel exporteren](../screenshots/06-export.png)
 

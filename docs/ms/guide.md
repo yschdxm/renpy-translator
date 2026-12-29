@@ -289,7 +289,7 @@ Menghuraikan skrip permainan secara statik dan menyusun cerita sebagai graf meng
 - **Pakej mengikut platform**　Pilih sekurang-kurangnya satu platform (PC / macOS / Android). Pakej disimpan mengikut kelompok dan platform.
 - **Semakan sebelum eksport → Pratonton eksport**　Pembaikan automatik boleh mengubah terjemahan dan mengenakan caj model.
 
-Semasa mengeksport untuk Android, muat turun dikira dalam kemajuan keseluruhan. Jumlah data yang dipindahkan dipaparkan di atas bar. Jika jumlah saiz tidak diketahui, hanya jumlah data yang diukur semasa muat turun dipaparkan tanpa peratusan.
+Semasa mengeksport untuk Android, muat turun dikira dalam kemajuan keseluruhan. Jumlah data yang dipindahkan dipaparkan di atas bar. Jika jumlah saiz tidak diketahui, hanya jumlah data yang diukur semasa muat turun dipaparkan tanpa peratusan. Semasa menyalin, membina pakej dan menyemak sumber APK, jumlah data yang telah diproses dipaparkan di atas bar yang sama. Semasa menandatangani dan mengesahkan tandatangan, masa yang berlalu dipaparkan dalam saat.
 
 ![Eksport permainan](../screenshots/06-export.png)
 

@@ -87,6 +87,7 @@ async def start_export_game(state, include_shell: bool = True,
             zip_directory)
         from services.game_pipeline import record_sdk_usage
         from services.original_rpyc import restore_original_rpyc
+        from services.transfer_progress import subprogress
         from .projects import _exports_dir
         from ..sdk_download import ensure_sdk
         log = _ExportLog(job)
@@ -192,12 +193,14 @@ async def start_export_game(state, include_shell: bool = True,
                 from services.platform_export import changed_bytecode
                 try:
                     await state.run_sync(changed_bytecode, game_work_dir / 'game',
-                                         work_dir / 'game', edits)
+                                         work_dir / 'game', edits, job.check_cancelled,
+                                         subprogress(preparation, .90, .905))
                 except ValueError:
                     compile_error = True
             stats = await state.run_sync(
                 restore_original_rpyc, work_dir, job.emit_log,
-                decompiled_files=decompiled)
+                decompiled_files=decompiled, check=job.check_cancelled,
+                progress=subprogress(preparation, .905, .91))
             job.emit_log(f"已还原 {stats['restored']} 个游戏原始 .rpyc")
 
             if targets:
@@ -236,7 +239,8 @@ async def start_export_game(state, include_shell: bool = True,
                 def _assemble():
                     app = assemble_app_shell(
                         work_dir, shell_src,
-                        f'{state.current_project}.app')
+                        f'{state.current_project}.app', check=job.check_cancelled,
+                        progress=subprogress(job.emit_progress, .92, .94))
                     validate_app_shell(app)
                     return app
 

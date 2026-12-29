@@ -283,7 +283,7 @@ Desktop projects default to **Original layout ZIP**. A successful export replace
 
 Android builds are experimental. First use may download RAPT, a JDK, Android SDK components and Gradle dependencies. Read the license before accepting it. Keep the same application ID and signing ID for updates. Securely back up the android-identities directory separately and never share it. Large games use a ZIP containing a starter APK and numbered .rtdata files. Extract everything and select the volumes in order on first launch. Device testing is still required.
 
-During Android export, dependency downloads count toward overall progress. The status above the bar shows the transfer amount, for example “Download JDK… (80/200 MiB)”. If the total size is unknown, only the observed download size is shown, without a percentage.
+During Android export, dependency downloads count toward overall progress. The status above the bar shows the transfer amount, for example “Download JDK… (80/200 MiB)”. If the total size is unknown, only the observed download size is shown, without a percentage. The same bar tracks copying, packaging and APK resource verification. The status above it shows how much data has been processed. During signing and signature verification, it shows elapsed seconds.
 
 Successful packages remain in the export folder. Retry a failed batch from the task list to build just the missing targets without calling a model again. If the project or snapshot changes, start a new export.
 

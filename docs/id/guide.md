@@ -280,7 +280,7 @@ Mengurai skrip gim secara statis dan menyusun cerita menjadi grafik menurut adeg
 - **Paket per platform**　Pilih setidaknya satu platform (PC / macOS / Android). Paket disimpan per batch dan platform.
 - **Pemeriksaan sebelum ekspor → Pratinjau ekspor**　Perbaikan otomatis dapat mengubah terjemahan dan menimbulkan biaya model.
 
-Saat mengekspor untuk Android, unduhan diperhitungkan dalam progres keseluruhan. Jumlah data yang ditransfer muncul di atas bilah. Jika ukuran total tidak diketahui, hanya jumlah unduhan yang terukur yang ditampilkan, tanpa persentase.
+Saat mengekspor untuk Android, unduhan diperhitungkan dalam progres keseluruhan. Jumlah data yang ditransfer muncul di atas bilah. Jika ukuran total tidak diketahui, hanya jumlah unduhan yang terukur yang ditampilkan, tanpa persentase. Saat menyalin, mengemas, dan memeriksa sumber daya APK, jumlah data yang telah diproses ditampilkan di atas bilah yang sama. Saat menandatangani dan memverifikasi tanda tangan, waktu yang berlalu ditampilkan dalam detik.
 
 ![Ekspor gim](../screenshots/06-export.png)
 

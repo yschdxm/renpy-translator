@@ -289,7 +289,7 @@ Programmet analyserer spilscripts statisk og organiserer handlingen efter scener
 - **Pakker pr. platform**　Vælg mindst én platform (PC / macOS / Android). Pakker gemmes pr. kørsel og platform.
 - **Kontrol før eksport → Eksportoversigt**　Automatisk rettelse kan ændre oversættelser og medføre modelomkostninger.
 
-Ved eksport til Android indgår downloads i den samlede status. Mængden af overførte data vises over statuslinjen. Hvis den samlede størrelse er ukendt, vises kun den målte mængde hentede data uden procenttal.
+Ved eksport til Android indgår downloads i den samlede status. Mængden af overførte data vises over statuslinjen. Hvis den samlede størrelse er ukendt, vises kun den målte mængde hentede data uden procenttal. Ved kopiering, pakning og kontrol af APK-ressourcer vises den behandlede datamængde over den samme statuslinje. Ved signering og kontrol af signaturen vises den forløbne tid i sekunder.
 
 ![Eksportér spil](../screenshots/06-export.png)
 

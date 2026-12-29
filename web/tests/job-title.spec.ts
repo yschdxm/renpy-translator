@@ -16,7 +16,13 @@ it('Android 构建阶段和下载回放使用界面语言，保留实际下载�
     expect(jobStage(`正在下载 ${name}... (0.5/1 KiB)`)).toBe(`Download ${name}... (0.5/1 KiB)`)
     expect(jobStage(`正在下载 ${name}… (128 B)`)).toBe(`Download ${name}… (128 B)`)
   }
-  for (const stage of ['正在检查 RAPT...', '正在准备 RAPT…', '正在检查 Android SDK…', '正在校验 APK...',
+  expect(jobStage('正在校验 APK... (1/3 MiB)')).toBe('Validate APK... (1/3 MiB)')
+  expect(jobStage('正在校验 APK 签名... (12 s)')).toBe('Validate · apksigner... (12 s)')
+  for (const stage of ['正在复制 Android 资源... (4/8 B)', '正在打包 PC... (1/3 MiB)', '正在解压 JDK... (3/8)',
+    '正在复制字体... (2/4 MiB)', '正在复制 Android SDK Platform... (3/5 MiB)',
+    '正在复制游戏文件... (1/5 MiB)', '正在组装应用壳... (0/1 B)', '正在写入资源分卷... (2/3 MiB)',
+    '正在打包资源分卷... (7/8 MiB)', '正在生成 PC 模板... (1 s)', '正在核对原包... (8/8 B)',
+    '正在检查 RAPT...', '正在准备 RAPT…', '正在检查 Android SDK…', '正在校验 APK...',
     '正在准备 Android 签名…', '正在打包 Android...', '正在签名 APK…', '正在运行 RAPT 和 Gradle...']) {
     expect(jobStage(stage)).not.toMatch(/[\u4e00-\u9fff]/)
   }

@@ -290,7 +290,7 @@ L’analyse statique des scripts organise l’intrigue en scènes sous forme de 
 - **Par plateforme**　Sélectionnez au moins une plateforme (PC / macOS / Android). Chaque lot conserve ses paquets par plateforme.
 - **Vérifications avant export → Aperçu de l’export**　La correction automatique peut modifier les traductions et entraîner des frais liés au modèle.
 
-Pendant l’export Android, les téléchargements sont inclus dans la progression globale. Le volume transféré apparaît au-dessus de la barre. Si la taille totale est inconnue, seul le volume téléchargé observé est indiqué, sans pourcentage.
+Pendant l’export Android, les téléchargements sont inclus dans la progression globale. Le volume transféré apparaît au-dessus de la barre. Si la taille totale est inconnue, seul le volume téléchargé observé est indiqué, sans pourcentage. Pendant la copie, la création du paquet et la vérification des ressources de l’APK, le volume de données traité s’affiche au-dessus de la même barre. Pendant la signature et sa vérification, le temps écoulé s’affiche en secondes.
 
 ![Exportation du jeu](../screenshots/06-export.png)
 

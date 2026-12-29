@@ -289,7 +289,7 @@ Programmet analyserar spelskripten statiskt och ordnar berättelsen i en graf pe
 - **Paket per plattform**　Välj minst en plattform (PC / macOS / Android). Paketen sparas per omgång och plattform.
 - **Kontroll före export → Exportöversikt**　Automatisk reparation kan ändra översättningar och medföra modellkostnader.
 
-Vid export till Android ingår hämtningar i det totala förloppet. Mängden överförda data visas ovanför förloppsindikatorn. Om totalstorleken är okänd visas bara den uppmätta mängden hämtade data utan procenttal.
+Vid export till Android ingår hämtningar i det totala förloppet. Mängden överförda data visas ovanför förloppsindikatorn. Om totalstorleken är okänd visas bara den uppmätta mängden hämtade data utan procenttal. Vid kopiering, paketering och kontroll av APK-resurser visas mängden bearbetade data ovanför samma förloppsindikator. Vid signering och kontroll av signaturen visas tiden som gått i sekunder.
 
 ![Exportera spel](../screenshots/06-export.png)
 

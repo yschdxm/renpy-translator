@@ -78,6 +78,7 @@ def has_original_backup(game_work_dir: Path, decompiled_files: list[str] | None 
 
 
 def restore_original_rpyc(export_dir: Path, log, decompiled_count: int = 0, *,
+                          check=lambda: None, progress=None,
                           decompiled_files: list[str] | None = None) -> dict:
     """导出收尾：把旁路文件覆盖回同名 .rpyc，然后删除旁路文件。
 
@@ -93,7 +94,11 @@ def restore_original_rpyc(export_dir: Path, log, decompiled_count: int = 0, *,
 
     restored = set()
     failed = []
-    for sidecar in sorted(game_dir.rglob('*' + SIDECAR_SUFFIX)):
+    backups = sorted(game_dir.rglob('*' + SIDECAR_SUFFIX))
+    for i, sidecar in enumerate(backups):
+        check()
+        if progress and i % 20 == 0:
+            progress(i / len(backups), f'正在还原游戏原始文件... ({i}/{len(backups)})')
         rpyc = sidecar.with_name(sidecar.stem)
         if not rpyc.exists():
             sidecar.unlink()
@@ -111,6 +116,8 @@ def restore_original_rpyc(export_dir: Path, log, decompiled_count: int = 0, *,
     if failed:
         _raise_copy_failure('还原游戏原始 .rpyc ', failed)
 
+    if progress and backups:
+        progress(1., f'正在还原游戏原始文件... ({len(backups)}/{len(backups)})')
     stats['kept'] = sum(1 for p in game_dir.rglob('*.rpyc') if p not in restored)
     if decompiled_files is not None:
         missing = not _expected_bytecode(decompiled_files).issubset(

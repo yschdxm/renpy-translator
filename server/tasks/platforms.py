@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from zipfile import BadZipFile
 
 from services import platform_export as build
+from services.transfer_progress import ByteProgress, subprogress
 from .projects import _exports_dir
 
 TARGETS = {'pc', 'mac', 'android'}
@@ -84,29 +85,26 @@ def scope_version(db):
     return hashlib.sha256(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def tree_version(root, check, progress=None):
+def tree_version(root, check, progress=None, label='正在核对游戏目录'):
     result = hashlib.sha256()
-    entries = sorted(root.rglob('*'))
-    for i, path in enumerate(entries, 1):
+    files = []
+    total = 0
+    for path in sorted(root.rglob('*')):
         check()
         if path.is_symlink() or path.is_junction():
             raise ValueError('项目快照不允许链接')
         if path.is_file():
-            result.update(path.relative_to(root).as_posix().encode())
-            result.update(build.digest(path).encode())
-        if progress and (i == 1 or i % 20 == 0 or i == len(entries)):
-            progress(i, len(entries))
+            files.append(path)
+            total += path.stat().st_size
+    meter = ByteProgress(progress, label, total)
+    for path in files:
+        check()
+        if path.is_symlink() or path.is_junction():
+            raise ValueError('项目快照不允许链接')
+        result.update(path.relative_to(root).as_posix().encode())
+        result.update(build.digest(path, check, meter).encode())
+    meter.finish()
     return result.hexdigest()
-
-
-def _tree_progress(emit, label, start, end):
-    if not emit:
-        return None
-    emit(start, label)
-
-    def report(i, total):
-        emit(start + (end - start) * i / total, f'{label} ({i}/{total})')
-    return report
 
 
 def cache_path(state, job_id):
@@ -129,10 +127,10 @@ def snapshot(folder, work, edits, source, check, info, progress=None):
         (work / 'game').rename(content / 'game')
         if edits.exists():
             edits.rename(content / 'edits')
-        info.update(source=tree_version(source, check, _tree_progress(
-                        progress, '正在记录游戏目录校验值...', .91, .93)),
-                    snapshot=tree_version(content, check, _tree_progress(
-                        progress, '正在记录导出快照校验值...', .93, .95)))
+        info.update(
+            source=tree_version(source, check, subprogress(progress, .91, .93), '正在记录游戏目录校验值'),
+            snapshot=tree_version(content, check, subprogress(progress, .93, .95), '正在记录导出快照校验值'),
+        )
         save_state(folder, info)
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
@@ -151,21 +149,23 @@ def package(folder, info, target, output, root, job):
         suffix = 'apk' if target == 'android' else 'zip'
         dest = temp / f'{name}-translated-{info["batch"]}-{target}.{suffix}'
         supplement = info['supplements'].get(target)
+        emit = job.emit_progress
         if supplement:
+            emit = subprogress(job.emit_progress, .2, 1.)
             from services.target_package import enrich
             game, prefix, count = enrich(supplement, target, temp, Path(info['source_root']),
-                                         game, sdk, check)
+                                         game, sdk, check, subprogress(job.emit_progress, 0., .2))
             job.emit_log(f'{target} 补充原包独有文件 {count} 个，新增内容保留原文')
         if target == 'android':
             from services.android_build import android
             if info.get('compile_error'):
                 raise ValueError('更改脚本没有对应编译结果，请重新校验')
             dest = android(temp, sdk, version, game, folder / 'content/edits', name,
-                           dest, root, info['android'], job)
+                           dest, root, info['android'], job, progress=emit)
         elif supplement:
-            build.repack(supplement, dest, game, target, check, prefix=prefix)
+            build.repack(supplement, dest, game, target, check, prefix=prefix, progress=emit)
         else:
-            build.desktop(temp, sdk, game, name, dest, target, check)
+            build.desktop(temp, sdk, game, name, dest, target, check, progress=emit)
         check()
         final = output / dest.name
         if final.exists():
@@ -186,7 +186,8 @@ async def publish(state, job, folder, info, *, start=.95):
         job.check_cancelled()
         span = unit * weight
         base = start + unit * sum(weights[:idx])
-        job.emit_progress(base, f'正在打包 {target}... ({idx + 1}/{len(todo)})')
+        display = {'pc': 'PC', 'mac': 'macOS', 'android': 'Android'}[target]
+        job.emit_progress(base, f'正在打包 {display}... ({idx + 1}/{len(todo)})')
         def report(value, text, base=base, span=span):
             job.emit_progress(base + span * value, text)
 
@@ -236,10 +237,10 @@ async def retry(state, original):
         job.emit_progress(0, '正在核对项目内容...')
         if (state.current_project != info['project']
                 or await state.db_call(content_version, state.db) != info['db']
-                or await state.run_sync(tree_version, source, job.check_cancelled, _tree_progress(
-                    job.emit_progress, '正在核对游戏目录...', .05, .25)) != info['source']
-                or await state.run_sync(tree_version, folder / 'content', job.check_cancelled, _tree_progress(
-                    job.emit_progress, '正在核对导出快照...', .25, .45)) != info['snapshot']):
+                or await state.run_sync(tree_version, source, job.check_cancelled,
+                                        subprogress(job.emit_progress, .05, .25), '正在核对游戏目录') != info['source']
+                or await state.run_sync(tree_version, folder / 'content', job.check_cancelled,
+                                        subprogress(job.emit_progress, .25, .45), '正在核对导出快照') != info['snapshot']):
             raise ValueError('项目或导出快照已改变，请重新导出')
         return await publish(state, job, folder, info, start=.45)
 

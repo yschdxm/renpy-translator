@@ -89,6 +89,29 @@ def test_cancel_download_never_installs_partial_file(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
 
 
+def test_external_tool_elapsed_time_keeps_overall_progress(tmp_path, monkeypatch):
+    from services import transfer_progress
+
+    clock = SimpleNamespace(monotonic=lambda: now)
+    monkeypatch.setattr(transfer_progress, 'time', clock)
+    monkeypatch.setattr(android_build, 'time', clock)
+    events = []
+
+    def report(value, text):
+        events.append((value, text))
+
+    now = 10
+    poll = transfer_progress.timed_check(check, report, .87, '正在校验 APK 签名')
+    poll()
+    now = 12.1
+    poll()
+    assert events == [(.87, '正在校验 APK 签名... (0 s)'), (.87, '正在校验 APK 签名... (2 s)')]
+    poll = android_build._gradle_check(tmp_path, check, report)
+    now = 15.2
+    poll()
+    assert events[-1] == (.75, '正在运行 RAPT 和 Gradle... (3 s)')
+
+
 def test_gradle_parallel_downloads_ignore_stale_files(tmp_path):
     write(tmp_path / '.tmp/gradle_download1bin', 'stale')
     updates = []
@@ -231,7 +254,9 @@ def test_download_in_android_package_reports_bytes_before_verification(build_cas
     with pytest.raises(ValueError, match='工具下载校验失败'):
         platforms.package(folder, info, 'android', output, tmp_path, job)
     assert (.075, '正在下载 RAPT... (256/512 KiB)') in events
-    assert events[-1] == (.13, '正在下载 RAPT... (512/512 KiB)')
+    assert (.13, '正在下载 RAPT... (512/512 KiB)') in events
+    assert events[-1] == (.13, '正在校验 RAPT... (0/512 KiB)')
+    assert not any('解压' in text for _, text in events)
     assert not list(output.iterdir())
     assert not (tmp_path / 'tools/android/rapt/8.5.3').exists()
 
@@ -299,7 +324,15 @@ def test_staged_android_pipeline(build_case, tmp_path, monkeypatch, offline):
     assert '正在下载 Gradle Maven... (2 KiB)' in stages
     assert not any('gradle_download' in text or 'release.p12' in text for text in stages)
     assert not any('下载 RAPT' in text or '下载 JDK' in text for text in stages)
-    assert stages[-1] == '正在校验 APK...'
+    assert any(s.startswith('正在准备 RAPT... (') for s in stages)
+    assert any(s.startswith('正在复制 Android 资源... (') for s in stages)
+    assert any(s.startswith('正在校验 APK 签名... (') for s in stages)
+    assert any(s.startswith('正在校验 APK... (') for s in stages)
+    if offline:
+        assert '正在写入资源分卷... (8/8 B)' in stages
+        assert stages[-1].startswith('正在打包资源分卷... (')
+    else:
+        assert stages[-1] == '正在校验 APK... (8/8 B)'
     assert [p for p, _ in progress] == sorted(p for p, _ in progress)
     assert result.endswith('.zip' if offline else '.apk')
     assert not list(manager.rglob('*.p12'))
@@ -322,7 +355,11 @@ def test_pc_template_launcher_and_publication(build_case, tmp_path, monkeypatch)
             z.writestr(binary, b'fixture')
 
     monkeypatch.setattr(platform_export, 'run_command', launcher)
+    progress = []
+    job.emit_progress = lambda value, text: progress.append((value, text))
     result = platforms.package(folder, info, 'pc', output, tmp_path, job)
+    assert any('正在打包 PC... (' in text for _, text in progress)
+    assert progress[-1][0] == 1
     with ZipFile(output / result) as z:
         assert z.read('demo/game/script.rpyc') == b'original'
         assert z.getinfo('demo/demo.sh').external_attr >> 16 & 0o111
@@ -351,7 +388,7 @@ def test_lint_staging_and_failure_fallback(tmp_path, monkeypatch):
     shutil.copytree(sdk, local / 'rapt')
     calls = []
 
-    def fetch(url, tmp, sha, check, progress):
+    def fetch(url, tmp, sha, check, progress, label, verify):
         assert url.startswith('https://dl.google.com/dl/android/maven2/')
         assert len(sha) == 64
         calls.append(url)
@@ -439,3 +476,30 @@ def test_reject_broken_templates_and_uncompiled_source(tmp_path):
         z.writestr('Demo.app/Contents/Resources/autorun/game/script.rpyc', b'none')
     with pytest.raises(ValueError, match='macOS'):
         platform_export.repack(tmp_path / 'mac.zip', tmp_path / 'none', tmp_path, 'mac', check)
+
+@pytest.mark.parametrize('suffix', ['zip', 'tar.gz'])
+def test_tool_install_reports_verified_bytes_and_extraction(tmp_path, monkeypatch, suffix):
+    import tarfile
+    buf = io.BytesIO()
+    data = b'a' * (2 << 20)
+    if suffix == 'zip':
+        archive = zipped({'kit/bin': data, 'kit/file': b'file'})
+    else:
+        with tarfile.open(fileobj=buf, mode='w:gz') as tar:
+            entry = tarfile.TarInfo('kit/bin')
+            entry.size = len(data)
+            tar.addfile(entry, io.BytesIO(data))
+        archive = buf.getvalue()
+    events = []
+    monkeypatch.setattr(tools, 'urlopen', lambda *a, **kw: io.BytesIO(archive))
+    tools.install('https://example.invalid/kit.' + suffix, hashlib.sha256(archive).hexdigest(),
+                  tmp_path / 'tool', check, label='JDK',
+                  stages=lambda name, phase: lambda v, text: events.append((phase, v, text)))
+    assert (tmp_path / 'tool/bin').read_bytes() == data
+    assert events[0][2].startswith('正在校验 JDK... (0/')
+    assert any(phase == 'verify' and value == 1 for phase, value, _ in events)
+    assert events[-1][0:2] == ('unpack', 1)
+    assert events[-1][2].startswith('正在解压 JDK... (')
+    if suffix == 'zip':
+        assert any(0 < v < 1 for phase, v, _ in events if phase == 'verify')
+        assert any(0 < v < 1 for phase, v, _ in events if phase == 'unpack')

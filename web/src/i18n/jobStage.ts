@@ -13,6 +13,17 @@ const STAGE_KEYS: Record<string, string> = {
   '正在备份项目数据': '为项目补备份',
   '正在导入项目': '导入项目',
   '正在下载 SDK': 'SDK 下载',
+  '正在打包': '导出游戏',
+  '正在打包导出结果': '导出游戏',
+  '正在解压原包': '解包',
+  '正在核对原包': '校验',
+  '正在合并原包': '复制',
+  '正在还原游戏原始文件': '恢复',
+  '正在核对脚本': '校验',
+  '正在记录游戏目录校验值': '校验',
+  '正在记录导出快照校验值': '校验',
+  '正在核对游戏目录': '校验',
+  '正在核对导出快照': '校验',
   '正在校验导出结果': '编译校验',
   '人名初审': 'AI 智能审查',
   '人名精审': 'AI 深度审查',
@@ -25,21 +36,29 @@ function stageLabel(raw: string) {
   const bare = raw.replace(/(?:\.{3}|…)$/, '')
   if (Object.hasOwn(STAGE_KEYS, bare)) return tr(STAGE_KEYS[bare]) + raw.slice(bare.length)
   if (bare.startsWith('正在下载 ')) return tr('下载') + raw.slice('正在下载'.length)
+  const tail = raw.slice(bare.length)
+  const tool = /^正在(检查|校验|解压) (RAPT|JDK|Android SDK(?: Platform| Build-Tools)?|APK|(?:intellij-core|kotlin-compiler)\.(?:pom|jar))$/.exec(bare)
+  if (tool) return tr(tool[1] === '解压' ? '解包' : '校验') + ' ' + tool[2] + tail
+  const platform = /^正在(生成|打包) (PC|macOS|Android)(?: 模板)?$/.exec(bare)
+  if (platform) return tr(platform[1] === '生成' ? '任务准备中' : '按平台打包') + ' · ' + platform[2] + tail
+  if (bare === '正在运行 RAPT 和 Gradle') return 'RAPT / Gradle · ' + tr('运行中') + tail
+  if (bare === '正在准备 Android 签名') return 'Android · ' + tr('任务准备中') + tail
+  if (bare === '正在准备 RAPT') return 'RAPT · ' + tr('任务准备中') + tail
+  if (bare === '正在签名 APK') return 'apksigner · ' + tr('运行中') + tail
+  if (bare === '正在校验 APK 签名') return tr('校验') + ' · apksigner' + tail
+  if (bare === '正在组装应用壳') return tr('复制') + ' · macOS' + tail
+  if (bare === '正在复制游戏文件') return tr('复制') + ' · ' + tr('游戏文件') + tail
+  if (bare === '正在复制字体') return tr('复制') + ' · ' + tr('字体') + tail
+  if (/^正在复制 Android SDK (Platform|Build-Tools)$/.test(bare)) return tr('复制') + raw.slice('正在复制'.length)
+  if (bare === '正在复制 Android 资源') return tr('复制') + ' · Android' + tail
+  if (bare === '正在写入资源分卷') return tr('导出') + ' · Android' + tail
+  if (bare === '正在打包资源分卷') return tr('导出') + ' · ZIP' + tail
   return tr(raw)
 }
 
 /** 进度事件储存原值。只解读已知格式，角色名和附带的文件名按原值显示。 */
 export function jobStage(stage: string | null | undefined): string {
   if (!stage || uiLocale.value === 'zh-Hans') return stage ?? ''
-
-  const tool = /^正在(?:检查|校验) (RAPT|JDK|Android SDK|APK)(?:\.{3}|…)$/.exec(stage)
-  if (tool) return tr('校验') + ' ' + tool[1] + '…'
-  const action = stage.replace(/\.{3}$/, '…')
-  if (action === '正在运行 RAPT 和 Gradle…') return 'RAPT / Gradle · ' + tr('运行中')
-  if (action === '正在准备 Android 签名…') return 'Android · ' + tr('任务准备中')
-  if (action === '正在准备 RAPT…') return 'RAPT · ' + tr('任务准备中')
-  if (action === '正在打包 Android…') return tr('按平台打包') + ' · Android'
-  if (action === '正在签名 APK…') return 'apksigner · ' + tr('运行中')
 
   const processed = /^已处理 (\d+)\/(\d+)，成功 (\d+)，待重试 (\d+)(?:（第 (\d+) 批(?: · (\d+) 条|，成功 (\d+)\/(\d+))）)?$/.exec(stage)
   if (processed) {
@@ -73,7 +92,7 @@ export function jobStage(stage: string | null | undefined): string {
     const [, action, done, total, name] = named
     return `${tr(action)}… (${jobNumber(done)}/${jobNumber(total)}) ${name}`
   }
-  const counted = /^(.+?) (\([\d.]+(?:\/[\d.]+)? (?:MiB|KiB|B)\)|\(\d+\/\d+\)|\d+\/\d+)$/.exec(stage)
+  const counted = /^(.+?) (\([\d.]+(?:\/[\d.]+)? (?:MiB|KiB|B|s)\)|\(\d+\/\d+\)|\d+\/\d+)$/.exec(stage)
   if (counted) return `${stageLabel(counted[1])} ${counted[2]}`
   return stageLabel(stage)
 }

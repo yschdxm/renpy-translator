@@ -289,7 +289,7 @@ Sovellus jäsentää peliskriptit ajamatta niitä ja järjestää tarinan kohtau
 - **Paketit alustoittain**　Valitse vähintään yksi alusta (PC / macOS / Android). Paketit säilyvät erän ja alustan mukaan.
 - **Viennin tarkistukset → Viennin esikatselu**　Automaattikorjaus voi muuttaa käännöksiä ja aiheuttaa mallin käyttökuluja.
 
-Android-viennissä lataukset sisältyvät kokonaisedistymiseen. Siirretty tietomäärä näkyy palkin yläpuolella. Jos kokonaiskokoa ei tiedetä, vain ladatun tiedon mitattu määrä näytetään ilman prosenttiosuutta.
+Android-viennissä lataukset sisältyvät kokonaisedistymiseen. Siirretty tietomäärä näkyy palkin yläpuolella. Jos kokonaiskokoa ei tiedetä, vain ladatun tiedon mitattu määrä näytetään ilman prosenttiosuutta. Kopioinnin, pakkaamisen ja APK:n resurssien tarkistuksen aikana saman palkin yläpuolella näkyy käsitelty tietomäärä. Allekirjoituksen ja sen tarkistuksen aikana näkyy kulunut aika sekunteina.
 
 ![Pelin vienti](../screenshots/06-export.png)
 

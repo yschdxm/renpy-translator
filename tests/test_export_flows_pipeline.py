@@ -335,7 +335,7 @@ def test_exporter_missing_fonts_and_cancel_and_unexpected_error(tmp_path, monkey
                             export_dir=tmp_path / 'o2', cancel_event=ev)
 
         # game 目录复制期间抛异常 -> 返回 success=False（不吞异常外抛）
-        monkeypatch.setattr(game_export.shutil, 'copy2', Mock(side_effect=OSError('copy boom')))
+        monkeypatch.setattr(game_export.ByteProgress, 'copy_file', Mock(side_effect=OSError('copy boom')))
         res2 = exporter.export('errs', log=logs.append, progress=lambda *_: None, export_dir=tmp_path / 'o3')
         assert res2['success'] is False
         assert 'copy boom' in res2['message']
@@ -430,6 +430,28 @@ def test_escape_and_rewrite_helpers():
     assert rewrite_string_new_statement('    old "x"', 'y') is None
     assert rewrite_string_new_statement('    new "a"', '进度 100%') == '    new "进度 100%%"'
     assert rewrite_string_new_statement('    new "a"', '{0} 100%') == '    new "{0} 100%"'
+
+
+def test_zip_large_file_reports_progress_within_one_file(tmp_path):
+    src = tmp_path / 'game'
+    src.mkdir()
+    (src / 'file').write_bytes(b'x' * (2 << 20))
+    events = []
+    zip_directory(src, tmp_path / 'out.zip', progress=lambda p, text: events.append((p, text)))
+    assert (.5, '正在打包... (1/2 MiB)') in events
+    assert events[-1] == (1, '正在打包... (2/2 MiB)')
+
+    cancel = threading.Event()
+    events.clear()
+
+    def stop_mid_file(value, text):
+        events.append(value)
+        if value >= .5:
+            cancel.set()
+
+    with pytest.raises(ExportCancelled):
+        zip_directory(src, tmp_path / 'cancelled.zip', progress=stop_mid_file, cancel_event=cancel)
+    assert events == [0, .5]
 
 
 def test_zip_directory_and_assemble_app_shell(tmp_path):

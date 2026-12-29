@@ -47,6 +47,33 @@ def test_apk_check(utf8, tmp_path):
             verify_apk(archive, 'test.package', 23, [(source, source.name)], lambda: None)
 
 
+def test_apk_verification_counts_only_compared_bytes(tmp_path):
+    source = tmp_path / 'private.bin'
+    source.write_bytes(b'a' * (3 << 20))
+    apk = tmp_path / 'app.apk'
+    with ZipFile(apk, 'w') as z:
+        z.writestr('AndroidManifest.xml', binary_manifest(True))
+        z.writestr('lib/x86_64/test.so', b'lib')
+        z.write(source, 'assets/x-game/x-private.bin')
+    events = []
+
+    def verify():
+        verify_apk(apk, 'test.package', 1, [(source, source.name)], lambda: None,
+                   progress=lambda p, text: events.append((p, text)))
+
+    verify()
+    assert (1 / 3, '正在校验 APK... (1/3 MiB)') in events
+    assert events[-1] == (1, '正在校验 APK... (3/3 MiB)')
+    assert 'private' not in str(events)
+    events.clear()
+    with source.open('r+b') as stream:
+        stream.seek(2 << 20)
+        stream.write(b'x')
+    with pytest.raises(ValueError, match='资源校验失败'):
+        verify()
+    assert events[-1] == (2 / 3, '正在校验 APK... (2/3 MiB)')
+
+
 def test_toc_one_variant_and_assets():
     def field(index, blob):
         return bytes([index * 8 + 2, len(blob)]) + blob
@@ -113,14 +140,19 @@ def test_supplement_protects_original_and_translation(tmp_path):
         with ZipFile(archive, 'w') as z:
             z.writestr('game/script_version.txt', '(8, 5, 3)')
             z.writestr('game/script.rpyc', data)
-            z.writestr('game/image.png', b'image')
+            z.writestr('game/image.png', b'x' * (2 << 20))
             z.writestr('game/tl/fr/script.rpyc', b'unwanted')
         args = (archive, 'pc', temp, source, game, sdk, lambda: None)
         if data == b'different':
             with pytest.raises(ValueError, match='版本'):
                 enrich(*args)
         else:
-            merged, prefix, count = enrich(*args)
+            events = []
+            merged, prefix, count = enrich(*args, progress=lambda v, t: events.append((v, t)))
+            assert any(0 < v < .4 and t == '正在解压原包... (1/2 MiB)' for v, t in events)
+            assert (.7, '正在核对原包... (16/16 B)') in events
+            assert events[-1] == (1., '正在合并原包... (2/2 MiB)')
+            assert [v for v, _ in events] == sorted(v for v, _ in events)
             assert prefix == '' and count == 2
             assert (merged / 'script.rpyc').read_bytes() == b'edited'
             assert (merged / 'image.png').exists()

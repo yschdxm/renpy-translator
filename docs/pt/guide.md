@@ -289,7 +289,7 @@ Analisa estaticamente os scripts e organiza o enredo por cenas: cada cena é um 
 - **Por plataforma**　Selecione pelo menos uma plataforma (PC / macOS / Android). Cada lote mantém os pacotes por plataforma.
 - **Verificações de exportação → Prévia da exportação**　O reparo automático pode alterar traduções e gerar cobranças pelo uso do modelo.
 
-Na exportação para Android, os downloads contam para o progresso geral. O volume transferido aparece acima da barra. Se o tamanho total for desconhecido, só aparece o volume de dados baixados detectado, sem porcentagem.
+Na exportação para Android, os downloads contam para o progresso geral. O volume transferido aparece acima da barra. Se o tamanho total for desconhecido, só aparece o volume de dados baixados detectado, sem porcentagem. Durante a cópia, o empacotamento e a verificação dos recursos do APK, a quantidade de dados processados aparece acima da mesma barra. Durante a assinatura e a verificação da assinatura, aparece o tempo decorrido em segundos.
 
 ![Exportar jogo](../screenshots/06-export.png)
 

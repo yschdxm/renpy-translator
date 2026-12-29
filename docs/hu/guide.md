@@ -287,7 +287,7 @@ Az alkalmazás a játékszkripteket futtatás nélkül elemzi, és a története
 - **Csomagok platformonként**　Válasszon legalább egy platformot (PC / macOS / Android). A csomagok kötegenként és platformonként megmaradnak.
 - **Exportálás előtti ellenőrzés → Exportálási előnézet**　Az automatikus javítás módosíthatja a fordításokat, és modellhasználati díjjal járhat.
 
-Android-exportáláskor a letöltés beleszámít a teljes folyamatba. Az átvitt adatmennyiség a folyamatjelző felett látható. Ha a teljes méret ismeretlen, csak a mért letöltött adatmennyiség látható, százalék nélkül.
+Android-exportáláskor a letöltés beleszámít a teljes folyamatba. Az átvitt adatmennyiség a folyamatjelző felett látható. Ha a teljes méret ismeretlen, csak a mért letöltött adatmennyiség látható, százalék nélkül. Másoláskor, csomagoláskor és az APK erőforrásainak ellenőrzésekor ugyanazon sáv felett látható a feldolgozott adatmennyiség. Aláíráskor és az aláírás ellenőrzésekor az eltelt idő jelenik meg másodpercben.
 
 ![Játék exportálása](../screenshots/06-export.png)
 

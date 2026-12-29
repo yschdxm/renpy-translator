@@ -12,6 +12,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from sdk_manager import detect_engine_version_info
 
 from .game_sources import safe_path
+from .transfer_progress import ByteProgress, subprogress, timed_check
 
 
 def files(game, mobile=False):
@@ -33,7 +34,7 @@ def files(game, mobile=False):
         yield path, rel.as_posix()
 
 
-def repack(template, dest, game, target, check, *, prefix=None):
+def repack(template, dest, game, target, check, *, prefix=None, progress=None):
     with ZipFile(template) as src:
         names = set(src.namelist())
         roots = {n.removesuffix('game/script.rpyc') for n in names if n.endswith('/game/script.rpyc')}
@@ -56,29 +57,27 @@ def repack(template, dest, game, target, check, *, prefix=None):
                     or not any(n.startswith(contents + 'MacOS/') and not n.endswith('/')
                                and src.getinfo(n).external_attr >> 16 & 0o111 for n in names)):
                 raise ValueError('SDK 缺少 macOS 应用壳或启动器')
+        entries = [e for e in src.infolist()
+                   if not e.filename.startswith((root + 'game/', '__MACOSX/'))
+                   and not e.filename.lower().endswith(('.keystore', '.p12', '.jks', '.pem', '.key', '.env'))]
+        assets = list(files(game))
+        total = sum(e.file_size for e in entries) + sum(p.stat().st_size for p, _ in assets)
+        meter = ByteProgress(progress, '正在打包 PC' if target == 'pc' else '正在打包 macOS', total)
         with ZipFile(dest, 'x', ZIP_DEFLATED) as out:
-            for entry in src.infolist():
+            for entry in entries:
                 check()
-                if (entry.filename.startswith((root + 'game/', '__MACOSX/'))
-                        or entry.filename.lower().endswith(('.keystore', '.p12', '.jks', '.pem', '.key', '.env'))):
-                    continue
                 info = copy.copy(entry)
                 if info.filename.endswith('.sh') or '/Contents/MacOS/' in info.filename:
                     info.create_system = 3
                     info.external_attr |= 0o755 << 16
                 with src.open(entry) as f, out.open(info, 'w') as g:
-                    transfer(f, g, check)
-            for p, rel in files(game):
+                    meter.copy(f, g, check)
+            for p, rel in assets:
                 check()
                 with p.open('rb') as f, out.open(root + 'game/' + rel, 'w',
                                                  force_zip64=p.stat().st_size >= 2**31 - 1) as g:
-                    transfer(f, g, check)
-
-
-def transfer(src, dest, check):
-    while chunk := src.read(1 << 20):
-        check()
-        dest.write(chunk)
+                    meter.copy(f, g, check)
+        meter.finish()
 
 
 def run_command(args, cwd, env, check, timeout=600, stdin=None):
@@ -137,28 +136,39 @@ def verify_sdk(source, sdk):
     return '.'.join(map(str, version))
 
 
-def desktop(temp, sdk, game, name, dest, target, check):
+def desktop(temp, sdk, game, name, dest, target, check, progress=None):
     project = make_stub(temp, name)
     out = temp / 'packages'
-    launcher(sdk, temp, check, ['distribute', project, '--destination', out,
+    label = '正在生成 PC 模板' if target == 'pc' else '正在生成 macOS 模板'
+    launcher(sdk, temp, timed_check(check, progress, 0., label), ['distribute', project, '--destination', out,
                                 '--no-update', '--package', target])
     template = next(out.glob(f'*-{target}.zip'), None)
     if not template:
         raise ValueError('SDK 未生成所需平台的发行模板')
-    repack(template, dest, game, target, check)
+    repack(template, dest, game, target, check, progress=subprogress(progress, .1, 1.))
 
 
-def digest(path):
+def digest(path, check=lambda: None, meter=None):
+    result = hashlib.sha256()
     with path.open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
+        while chunk := stream.read(1 << 20):
+            check()
+            result.update(chunk)
+            if meter:
+                meter.advance(len(chunk))
+    return result.hexdigest()
 
 
-def changed_bytecode(source, work, dest):
+def changed_bytecode(source, work, dest, check=lambda: None, progress=None):
     """Save validated bytecode for retained edits before restoring desktop originals."""
-    for path in work.rglob('*.rpy'):
+    scripts = list(work.rglob('*.rpy'))
+    for i, path in enumerate(scripts):
+        check()
+        if progress and i % 20 == 0:
+            progress(i / len(scripts), f'正在核对脚本... ({i}/{len(scripts)})')
         relative = path.relative_to(work)
         old = source / relative
-        if old.exists() and digest(old) == digest(path):
+        if old.exists() and digest(old, check) == digest(path, check):
             continue
         compiled = path.with_suffix('.rpyc')
         if not compiled.exists():
@@ -166,3 +176,5 @@ def changed_bytecode(source, work, dest):
         output = dest / relative.with_suffix('.rpyc')
         output.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(compiled, output)
+    if progress and scripts:
+        progress(1., f'正在核对脚本... ({len(scripts)}/{len(scripts)})')

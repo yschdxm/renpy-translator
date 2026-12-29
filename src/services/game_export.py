@@ -19,6 +19,7 @@ from services.translation_quality import (
     _has_multi_layer_evidence, _translated_rows_for_export_check, active_text_rows,
     safety_problems, scan as scan_quality, NAMED_FORMAT, iter_string_fields,
 )
+from services.transfer_progress import ByteProgress, subprogress
 from services.name_template import effective, RESERVED
 from services.translation_targets import Target, from_db as target_from_db
 
@@ -740,7 +741,7 @@ class ExportCancelled(Exception):
     """导出被取消（协作式：循环内检查 cancel_event 触发）"""
 
 
-def assemble_app_shell(work_dir: Path, shell_dir: Path, app_name: str) -> Path:
+def assemble_app_shell(work_dir: Path, shell_dir: Path, app_name: str, *, progress=None, check=lambda: None) -> Path:
     """导出收尾：把工程整体落进 macOS 应用壳的 Contents/Resources/autorun。
 
     shell_dir 是建项/更新时 sync_app_shell 快照的 app-shell/
@@ -753,10 +754,13 @@ def assemble_app_shell(work_dir: Path, shell_dir: Path, app_name: str) -> Path:
     app_out = work_dir.parent / app_name
     if app_out.exists():
         shutil.rmtree(app_out)
-    shutil.copytree(shell_dir, app_out)
+    meter = ByteProgress(progress, '正在组装应用壳', sum(
+        p.stat().st_size for p in shell_dir.rglob('*') if p.is_file()))
+    shutil.copytree(shell_dir, app_out, copy_function=lambda src, dst: meter.copy_file(src, dst, check))
     autorun = app_out / 'Contents' / 'Resources' / 'autorun'
     autorun.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(work_dir), str(autorun))
+    meter.finish()
     return app_out
 
 
@@ -786,21 +790,26 @@ def zip_directory(src_dir: Path, zip_path: Path, progress=None,
     import zipfile
     base_dir = src_dir.parent if include_root else src_dir
     files = [p for p in src_dir.rglob('*') if p.is_file()]
-    total = len(files) or 1
+    meter = ByteProgress(progress, '正在打包', sum(p.stat().st_size for p in files))
+
+    def check():
+        if cancel_event is not None and cancel_event.is_set():
+            raise ExportCancelled()
+
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
-        for i, p in enumerate(files, 1):
-            if cancel_event is not None and cancel_event.is_set():
-                raise ExportCancelled()
+        for p in files:
+            check()
             rel = p.relative_to(base_dir)
-            zf.write(p, rel)
+            zi = zipfile.ZipInfo.from_file(p, rel)
+            zi.compress_type = zf.compression
             posix = rel.as_posix()
             if (posix.endswith(('.sh', '.py')) or 'Contents/MacOS/' in posix
                     or re.search(r'(?:^|/)lib/(?:py3-)?linux-[^/]+/[^/.]+$', posix)):
-                zi = zf.filelist[-1]
                 zi.create_system = 3
                 zi.external_attr = (0o100755 << 16) | (zi.external_attr & 0xFFFF)
-            if progress and (i % 10 == 0 or i == total):
-                progress(i / total, f'正在打包... ({i}/{total})')
+            with p.open('rb') as source, zf.open(zi, 'w') as output:
+                meter.copy(source, output, check)
+    meter.finish()
 
 
 def language_inline_available(game_dir: Path) -> bool:
@@ -1109,20 +1118,15 @@ class GameExporter:
             # 复制游戏文件（逐文件复制，带进度）
             progress(0.02, '正在复制游戏文件...')
             log('复制游戏文件...')
-            total = sum(1 for p in game_work_dir.rglob('*') if p.is_file()) or 1
-            copied = 0
+            meter = ByteProgress(subprogress(progress, .02, .5), '正在复制游戏文件', sum(
+                p.stat().st_size for p in game_work_dir.rglob('*') if p.is_file()))
             for root, dirs, files in os.walk(game_work_dir):
                 rel_root = Path(root).relative_to(game_work_dir)
                 dst_root = export_dir / rel_root
                 dst_root.mkdir(parents=True, exist_ok=True)
                 for f in files:
-                    self._check_cancel()
-                    shutil.copy2(Path(root) / f, dst_root / f)
-                    copied += 1
-                    if copied % 20 == 0 or copied == total:
-                        progress(0.02 + (copied / total) * 0.48,
-                                 f'正在复制游戏文件... ({copied}/{total})')
-            progress(0.5, '游戏文件复制完成')
+                    meter.copy_file(Path(root) / f, dst_root / f, self._check_cancel)
+            meter.finish()
             log('游戏文件复制完成')
 
             self._repair_legacy_prefix_wraps(export_dir, log)
@@ -1213,7 +1217,8 @@ class GameExporter:
             # 添加中文字体
             progress(0.95, '正在添加译文字体支持...')
             log('添加译文字体支持...')
-            self._add_chinese_font(export_dir, log, font_files)
+            self._add_chinese_font(export_dir, log, font_files, check=self._check_cancel,
+                                   progress=subprogress(progress, .95, .97))
 
             # 生成角色名翻译（Character("Name") 未包 _()，不在翻译系统内）
             progress(0.97, '正在生成角色名翻译...')
@@ -2522,7 +2527,8 @@ class GameExporter:
                 '（没有合适的字体可能导致译文无法显示）')
         return font_files
 
-    def _add_chinese_font(self, export_dir: Path, log, font_files: list):
+    def _add_chinese_font(self, export_dir: Path, log, font_files: list, *,
+                          check=lambda: None, progress=None):
         """添加译文字体支持（字体清单由 _require_user_fonts 预检提供）
 
         游戏自带字体可能不含译文所需字形：写一份字体替换表，把游戏里的字体
@@ -2532,11 +2538,14 @@ class GameExporter:
         dest = export_dir / 'game' / 'fonts'
         dest.mkdir(exist_ok=True)
 
+        meter = ByteProgress(progress, '正在复制字体', sum(f.stat().st_size for f in font_files if f.is_file()))
         for f in font_files:
             try:
-                shutil.copy2(f, dest / f.name)
-            except Exception as e:
+                meter.copy_file(f, dest / f.name, check)
+            except OSError as e:
                 log(f'复制字体失败: {e}')
+        if meter.done == meter.total:
+            meter.finish()
 
         # 配置 gui.rpy
         font_name = font_files[0].name

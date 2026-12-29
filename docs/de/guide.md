@@ -292,7 +292,7 @@ Die Anwendung analysiert die Spielskripte ohne sie auszuführen und ordnet die H
 - **Pakete je Plattform**　Mindestens eine Plattform auswählen (PC / macOS / Android). Pakete bleiben je Durchlauf und Plattform erhalten.
 - **Exportprüfung → Exportvorschau**　Automatische Korrekturen können Übersetzungen ändern und Modellkosten verursachen.
 
-Beim Android-Export zählen Downloads zum Gesamtfortschritt. Über dem Balken steht die übertragene Datenmenge. Ist die Gesamtgröße unbekannt, wird nur die erfasste Datenmenge ohne Prozentangabe angezeigt.
+Beim Android-Export zählen Downloads zum Gesamtfortschritt. Über dem Balken steht die übertragene Datenmenge. Ist die Gesamtgröße unbekannt, wird nur die erfasste Datenmenge ohne Prozentangabe angezeigt. Beim Kopieren, Packen und Prüfen der APK-Ressourcen steht die bereits verarbeitete Datenmenge über demselben Balken. Beim Signieren und Prüfen der Signatur wird die verstrichene Zeit in Sekunden angezeigt.
 
 ![Spiel exportieren](../screenshots/06-export.png)
 

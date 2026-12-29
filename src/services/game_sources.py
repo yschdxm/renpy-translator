@@ -8,6 +8,7 @@ import unicodedata
 import zipfile
 from pathlib import Path, PureWindowsPath
 
+from .transfer_progress import ByteProgress, subprogress
 from .android_manifest import bundle_paths, manifest
 from .android_runtime import MARKER, apk_runtime
 
@@ -26,7 +27,8 @@ def safe_path(name):
 
 
 class Reader:
-    def __init__(self, root, check, progress):
+    def __init__(self, root, check, progress, byte_progress=None):
+        self.byte_progress = byte_progress
         self.root = root
         self.check = check
         self.progress = progress
@@ -54,16 +56,18 @@ class Reader:
         with z.open(info) as src:
             self.stream(src, dest, info.file_size)
 
-    def stream(self, src, dest, size):
+    def stream(self, src, dest, size, meter=None):
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open('xb') as out:
             while chunk := src.read(1 << 20):
                 self.check()
                 out.write(chunk)
+                if meter:
+                    meter.advance(len(chunk))
             if out.tell() != size:
                 raise ValueError('资源长度不符')
 
-    def write(self, src, size, name, mobile):
+    def write(self, src, size, name, mobile, meter=None):
         dest = self.root.joinpath(*safe_path(name))
         key = unicodedata.normalize('NFC', name).casefold()
         if key in self.names:
@@ -73,11 +77,13 @@ class Reader:
                         self.check()
                         if chunk != old.read(len(chunk)):
                             break
+                        if meter:
+                            meter.advance(len(chunk))
                     else:
                         return
             raise ValueError(f'游戏文件冲突 {name}')
         self.names[key] = name
-        self.stream(src, dest, size)
+        self.stream(src, dest, size, meter)
         return dest
 
     def resources(self, paths, packed, root):
@@ -101,17 +107,27 @@ class Reader:
                     with z.open(info) as src:
                         save(src, info.filename, info.file_size)
 
-    def unpack(self, path, mobile, infos=None):
+    def unpack(self, path, mobile, infos=None, *, part=0, parts=1):
+        def included(info):
+            if _metadata(info.filename):
+                return False
+            return not mobile or info.filename.removeprefix('assets/').startswith(('x-game/', 'game/'))
+
         # AAPT writes UTF-8 names, sometimes without setting the ZIP UTF-8 flag.
         with zipfile.ZipFile(path, metadata_encoding='utf-8' if mobile else None) as z:
             if infos is None:
                 infos = self.entries(z)
+            meter = None
+            if self.byte_progress:
+                total = sum(i.file_size for i in infos if not i.is_dir() and included(i))
+                emit = subprogress(self.byte_progress, part / parts, (part + 1) / parts)
+                meter = ByteProgress(emit, '正在解压原包', total)
             for index, info in enumerate(infos, 1):
                 self.check()
                 if self.progress:
                     self.progress(index, len(infos))
                 name = info.filename
-                if _metadata(name):
+                if not included(info):
                     continue
                 if info.is_dir():
                     if not mobile:
@@ -121,12 +137,12 @@ class Reader:
                     name = name.removeprefix('assets/')
                     if name.startswith('x-game/'):
                         name = '/'.join(p.removeprefix('x-') for p in name.split('/'))
-                    elif not name.startswith('game/'):
-                        continue
                 with z.open(info) as src:
-                    dest = self.write(src, info.file_size, name, mobile)
+                    dest = self.write(src, info.file_size, name, mobile, meter)
                 if not mobile and info.external_attr >> 16 & 0o111:
                     dest.chmod(0o755)
+            if meter:
+                meter.finish()
 
     def container(self, z, temp, infos):
         files = {i.filename: i for i in infos if not i.is_dir()}
@@ -180,14 +196,14 @@ class Reader:
         missing = needs - splits.keys() - {'base'}
         if missing or (len(splits) == 1 and splits[''].get('isSplitRequired') in ('true', '1', '4294967295')):
             raise ValueError('请补充资源分包 ' + ', '.join(sorted(missing)))
-        for path in paths:
+        for part, path in enumerate(paths):
             if path.suffix.lower() == '.obb':
                 if not re.fullmatch(r'(main|patch)\.\d+\.' + re.escape(package) + r'\.obb', path.name):
                     raise ValueError('OBB 文件名与主 APK 不匹配')
                 if not zipfile.is_zipfile(path):
                     raise ValueError('暂不支持非 ZIP 格式的 OBB')
             before = len(self.names)
-            self.unpack(path, True)
+            self.unpack(path, True, part=part, parts=len(paths))
             if path.suffix.lower() == '.obb' and before == len(self.names):
                 raise ValueError('OBB 未提供可识别的 Ren’Py 资源')
 
@@ -332,11 +348,12 @@ class Discovery:
         return root
 
 
-def extract_game_zip(zip_path, extract_dir, progress_cb=None, check=lambda: None, *, source_info=None):
+def extract_game_zip(zip_path, extract_dir, progress_cb=None, check=lambda: None, *, source_info=None,
+                     byte_progress=None):
     paths = list(map(Path, zip_path)) if isinstance(zip_path, (list, tuple)) else [Path(zip_path)]
     root = Path(extract_dir)
     root.mkdir()
-    reader = Reader(root, check, progress_cb)
+    reader = Reader(root, check, progress_cb, byte_progress)
     with tempfile.TemporaryDirectory(dir=root.parent) as temp:
         source = Discovery(reader, Path(temp))
         for path in paths:

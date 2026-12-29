@@ -279,7 +279,7 @@ Oyun betiğini statik olarak çözümler ve olay örgüsünü sahnelere göre gr
 - **Platforma göre paketle**　En az bir platform seçin (PC / macOS / Android). Paketler her işlem ve platform için ayrı tutulur.
 - **Dışa aktarma kontrolleri → Dışa aktarma önizlemesi**　Otomatik onarım çevirileri değiştirebilir ve model ücreti doğurabilir.
 
-Android için dışa aktarımda indirmeler genel ilerlemeye dahildir. Aktarılan veri miktarı çubuğun üzerinde gösterilir. Toplam boyut bilinmiyorsa yüzde verilmez, yalnızca ölçülen indirme miktarı gösterilir.
+Android için dışa aktarımda indirmeler genel ilerlemeye dahildir. Aktarılan veri miktarı çubuğun üzerinde gösterilir. Toplam boyut bilinmiyorsa yüzde verilmez, yalnızca ölçülen indirme miktarı gösterilir. Kopyalama, paketleme ve APK kaynaklarını doğrulama sırasında aynı çubuğun üzerinde işlenen veri miktarı gösterilir. İmzalama ve imza doğrulama sırasında geçen süre saniye cinsinden gösterilir.
 
 ![Oyunu dışa aktar](../screenshots/06-export.png)
 

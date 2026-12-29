@@ -5,12 +5,12 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 
-from .platform_export import transfer
+from .transfer_progress import ByteProgress
 
 VOLUME = 1024 ** 3
 
 
-def split(temp, assets, check, limit=VOLUME):
+def split(temp, assets, check, limit=VOLUME, *, meter=None):
     volumes = []
     data = [[]]
     stream = None
@@ -35,6 +35,8 @@ def split(temp, assets, check, limit=VOLUME):
                         sha = hashlib.sha256()
                         rows.append([name, offset, 0, None])
                     stream.write(chunk)
+                    if meter:
+                        meter.advance(len(chunk))
                     sha.update(chunk)
                     rows[-1][2] += len(chunk)
                     rows[-1][3] = sha.hexdigest()
@@ -47,11 +49,13 @@ def split(temp, assets, check, limit=VOLUME):
             stream.close()
     if not volumes:
         raise ValueError('没有离线资源')
+    if meter:
+        meter.finish()
     return volumes, json.dumps(data, separators=(',', ':')).encode('ascii')
 
 
-def prepare(sdk, temp, assets, check):
-    volumes, index = split(temp, assets, check)
+def prepare(sdk, temp, assets, check, meter=None):
+    volumes, index = split(temp, assets, check, meter=meter)
     token = hashlib.sha256(index).hexdigest()[:24]
     rapt = sdk / 'rapt'
     manifest = rapt / 'templates/app-AndroidManifest.xml'
@@ -81,12 +85,15 @@ def prepare(sdk, temp, assets, check):
     return volumes, [(info, 'volume-index.json')]
 
 
-def bundle(dest, volumes, check):
+def bundle(dest, volumes, check, progress=None):
     path = dest.with_suffix('.zip')
+    sources = [dest, *volumes]
+    meter = ByteProgress(progress, '正在打包资源分卷', sum(p.stat().st_size for p in sources))
     with ZipFile(path, 'x') as z:
-        for src in [dest, *volumes]:
+        for src in sources:
             with src.open('rb') as f, z.open(src.name, 'w', force_zip64=True) as out:
-                transfer(f, out, check)
+                meter.copy(f, out, check)
+    meter.finish()
     return path
 
 

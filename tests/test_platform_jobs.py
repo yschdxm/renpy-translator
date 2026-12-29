@@ -97,7 +97,7 @@ async def test_one_preparation_failed_only_retry(tmp_path, sample_project, monke
     events = [c.args for c in job.emit_progress.call_args_list]
     values = [v for v, _ in events]
     assert values == sorted(values)
-    assert next(v for v, t in events if '正在打包 pc' in t) == (.45 if extra else .95)
+    assert next(v for v, t in events if '正在打包 PC' in t) == (.45 if extra else .95)
     if extra:
         begin, end = [v for v, t in events if '下载 JDK' in t]
         assert end - begin >= .04
@@ -170,3 +170,13 @@ def test_mobile_identity():
     for bad in [dict(package='123'), dict(identity='../dir')]:
         with pytest.raises(ValueError):
             identity(dict(opt, **bad))
+
+def test_snapshot_reports_partial_mib_without_rounding_to_complete(tmp_path):
+    from services.transfer_progress import transfer_stage
+    assert transfer_stage('正在校验 APK', (2 << 20) - 1, 2 << 20) == '正在校验 APK... (1.99/2 MiB)'
+    (tmp_path / 'archive.rpa').write_bytes(b'a' * (2 << 20))
+    events = []
+    digest = platforms.tree_version(tmp_path, lambda: None, lambda v, text: events.append((v, text)))
+    assert (.5, '正在核对游戏目录... (1/2 MiB)') in events
+    assert events[-1] == (1., '正在核对游戏目录... (2/2 MiB)')
+    assert digest == platforms.tree_version(tmp_path, lambda: None)

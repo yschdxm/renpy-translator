@@ -15,17 +15,18 @@ from zipfile import ZipFile
 
 from . import android_tools as tools
 from .android_manifest import manifest
-from .platform_export import files, launcher, make_stub, run_command, transfer
-from .transfer_progress import transfer_stage
+from .platform_export import files, launcher, make_stub, run_command
+from .transfer_progress import ByteProgress, subprogress, timed_check, transfer_stage
 
 SINGLE_LIMIT = 2_000_000_000
 _GRADLE_STAGE = '正在运行 RAPT 和 Gradle...'
 # 每个文件独立计量，下载只占当前平台包的对应阶段。
-_DOWNLOAD_RANGES = {
-    'RAPT': (.02, .13), 'JDK': (.15, .28),
-    'Android SDK Platform': (.30, .40), 'Android SDK Build-Tools': (.40, .50),
-    'intellij-core.pom': (.55, .56), 'intellij-core.jar': (.56, .61),
-    'kotlin-compiler.pom': (.61, .62), 'kotlin-compiler.jar': (.62, .67),
+# 起始、下载结束、校验结束、安装结束。Lint 只校验，无需解压。
+_TOOL_RANGES = {
+    'RAPT': (.02, .13, .135, .15), 'JDK': (.15, .28, .285, .30),
+    'Android SDK Platform': (.30, .38, .385, .40), 'Android SDK Build-Tools': (.40, .49, .495, .51),
+    'intellij-core.pom': (.55, .559, .56, .56), 'intellij-core.jar': (.56, .605, .61, .61),
+    'kotlin-compiler.pom': (.61, .619, .62, .62), 'kotlin-compiler.jar': (.62, .665, .67, .67),
 }
 
 
@@ -48,9 +49,11 @@ def _gradle_check(home, check, emit):
     previous = snapshot()
     active = set()
     counts = {}
+    started = time.monotonic()
+    last_second = 0
 
     def poll():
-        nonlocal previous
+        nonlocal previous, last_second
         check()
         current = snapshot()
         was_active = bool(active)
@@ -64,11 +67,16 @@ def _gradle_check(home, check, emit):
             delta = size - old[1] if old and size >= old[1] else size
             counts[label] = counts.get(label, 0) + delta
         previous = current
+        elapsed = int(time.monotonic() - started)
+        value = .82 if 'Gradle Maven' in counts else .77 if counts else .75
         if active:
             label = 'Gradle Maven' if any(current[p][0] == 'Gradle Maven' for p in active) else 'Gradle'
-            emit(.82 if label == 'Gradle Maven' else .77, transfer_stage(f'正在下载 {label}', counts[label]))
+            emit(value, transfer_stage(f'正在下载 {label}', counts[label]))
         elif was_active:
-            emit(.82 if 'Gradle Maven' in counts else .77, _GRADLE_STAGE)
+            emit(value, _GRADLE_STAGE)
+        elif elapsed > last_second:
+            emit(value, f'{_GRADLE_STAGE} ({elapsed} s)')
+        last_second = elapsed
 
     return poll
 
@@ -116,19 +124,32 @@ def signing_key(root, key_id, package, jdk, env, check, previous=0):
     return home, code
 
 
-def stage_sdk(sdk, kit, temp, android_sdk, tools_version):
+def stage_sdk(sdk, kit, temp, android_sdk, tools_version, check=lambda: None, progress=None):
     local = temp / 'engine'
     local.mkdir()
     skip = shutil.ignore_patterns('*.keystore', '*.jks', '*.p12', 'local.properties',
                                   'bundle.properties', 'saves', 'log.txt')
-    for name in ('lib', 'renpy', 'launcher', 'sdk-fonts', 'renpy.py', 'renpy.sh', 'renpy.exe'):
-        src = sdk / name
-        if src.is_dir():
-            shutil.copytree(src, local / name, ignore=skip)
-        elif src.is_file():
-            shutil.copy2(src, local / name)
+    components = [(sdk / name, local / name, skip) for name in
+                  ('lib', 'renpy', 'launcher', 'sdk-fonts', 'renpy.py', 'renpy.sh', 'renpy.exe')]
     dst = local / 'rapt'
-    shutil.copytree(kit, dst, ignore=shutil.ignore_patterns('*.pyc', '*.pyo', '__pycache__'))
+    components.append((kit, dst, shutil.ignore_patterns('*.pyc', '*.pyo', '__pycache__')))
+    total = 0
+    for src, _, ignore in components:
+        if src.is_file():
+            total += src.stat().st_size
+        for folder, dirs, names in os.walk(src):
+            check()
+            excluded = ignore(folder, dirs + names)
+            dirs[:] = [d for d in dirs if d not in excluded]
+            total += sum((Path(folder) / n).stat().st_size for n in names if n not in excluded)
+    meter = ByteProgress(progress, '正在准备 RAPT', total)
+    copy = partial(meter.copy_file, check=check)
+    for src, target, ignore in components:
+        if src.is_dir():
+            shutil.copytree(src, target, ignore=ignore, copy_function=copy)
+        elif src.is_file():
+            copy(src, target)
+    meter.finish()
     (dst / 'sdk.txt').write_text(str(android_sdk), encoding='utf8')
     (dst / 'prototype/local.properties').write_text(
         'sdk.dir=' + android_sdk.as_posix() + '\n', encoding='utf8')
@@ -166,35 +187,50 @@ def payload(game, edits):
         yield override if override.is_file() else src, name
 
 
-def verify_apk(apk, package, code, assets, check):
+def verify_apk(apk, package, code, assets, check, progress=None):
+    check()
     with ZipFile(apk, metadata_encoding='utf-8') as z:
         info = manifest(z.read('AndroidManifest.xml'))
         if info['package'] != package or int(info['versionCode']) < code:
             raise ValueError('APK 应用标识或版本不符')
         if not any(n.startswith('lib/') and n.endswith('.so') for n in z.namelist()):
             raise ValueError('APK 缺少原生运行库')
+        entries = []
         for src, name in assets:
+            check()
             entry = 'assets/x-game/' + '/'.join('x-' + p if not p.startswith('.') else p
                                                    for p in name.split('/'))
             if entry not in z.NameToInfo:
                 raise ValueError('APK 缺少游戏资源，已停止发布')
+            entries.append((src, z.getinfo(entry)))
+        meter = ByteProgress(progress, '正在校验 APK', sum(entry.file_size for _, entry in entries))
+        for src, entry in entries:
+            check()
             with z.open(entry) as f, src.open('rb') as ref:
                 while chunk := f.read(1 << 20):
                     check()
                     if ref.read(len(chunk)) != chunk:
                         raise ValueError('APK 资源校验失败')
+                    meter.advance(len(chunk))
                 if ref.read(1):
                     raise ValueError('APK 资源不完整')
+        meter.finish()
 
 
-def android(temp, sdk, version, game, edits, name, dest, root, options, job):
+def android(temp, sdk, version, game, edits, name, dest, root, options, job, *, progress=None):
     check = job.check_cancelled
-    emit = job.emit_progress
+    emit = progress or job.emit_progress
 
     def report(label, done, total):
-        start, end = _DOWNLOAD_RANGES[label]
+        start, end, _, _ = _TOOL_RANGES[label]
         emit(start + (end - start) * (done / total if total else 0),
              transfer_stage(f'正在下载 {label}', done, total))
+
+    def stages(label, phase):
+        start, downloaded, verified, installed = _TOOL_RANGES[label]
+        span = {'verify': (downloaded, verified), 'unpack': (verified, installed),
+                'copy': (start, installed), 'cache': (start, start)}[phase]
+        return subprogress(emit, *span)
 
     if sys.platform == 'linux' and platform.machine().lower() in ('aarch64', 'arm64'):
         raise ValueError('当前 Linux ARM64 主机缺少兼容的 AAPT2')
@@ -202,12 +238,13 @@ def android(temp, sdk, version, game, edits, name, dest, root, options, job):
     root = Path(root).resolve()
     manager = root / 'tools/android'
     emit(.02, '正在检查 RAPT...')
-    kit = tools.rapt(manager, version, check, partial(report, 'RAPT'))
+    kit = tools.rapt(manager, version, check, partial(report, 'RAPT'), stages)
     major, api, build_tools = tools.requirements(kit)
     emit(.15, '正在检查 JDK...')
-    jdk = tools.java_home(manager, major, check, partial(report, 'JDK'))
+    jdk = tools.java_home(manager, major, check, partial(report, 'JDK'), stages)
     emit(.30, '正在检查 Android SDK...')
-    android_sdk, build_tools = tools.sdk_home(manager, api, build_tools, options.get('license', False), check, report)
+    android_sdk, build_tools = tools.sdk_home(manager, api, build_tools, options.get('license', False),
+                                              check, report, stages)
     emit(.51, '正在准备 Android 签名...')
     env = dict(JAVA_HOME=str(jdk), ANDROID_HOME=str(android_sdk), ANDROID_SDK_ROOT=str(android_sdk),
                PATH=str(jdk / 'bin') + os.pathsep + os.environ['PATH'],
@@ -223,12 +260,13 @@ def android(temp, sdk, version, game, edits, name, dest, root, options, job):
             raise ValueError('external 需要自定义包名、密钥库、别名和口令文件')
         code = max(int(time.time()), previous + 1)
     else:
-        key, code = signing_key(root, key_id, package, jdk, {**os.environ, **env}, check, previous)
+        signing = timed_check(check, emit, .51, '正在准备 Android 签名')
+        key, code = signing_key(root, key_id, package, jdk, {**os.environ, **env}, signing, previous)
         keyfile, password_file, alias = key / 'release.p12', key / 'recovery', 'release'
     job.emit_log('已准备 Android 签名，请独立保管签名目录')
     emit(.53, '正在准备 RAPT...')
-    local = stage_sdk(sdk, kit, temp, android_sdk, build_tools)
-    tools.prepare_lint(local, manager, check, report)
+    local = stage_sdk(sdk, kit, temp, android_sdk, build_tools, check, subprogress(emit, .53, .55))
+    tools.prepare_lint(local, manager, check, report, stages)
     emit(.68, '正在打包 Android...')
     stub = make_stub(temp, name)
     config = dict(name=name, icon_name=name, package=package, numeric_version=code,
@@ -238,17 +276,23 @@ def android(temp, sdk, version, game, edits, name, dest, root, options, job):
     assets = list(payload(game, edits))
     if not assets:
         raise ValueError('没有可打包的游戏内容')
-    offline = options.get('offline') or sum(p.stat().st_size for p, _ in assets) >= SINGLE_LIMIT
+    size = sum(p.stat().st_size for p, _ in assets)
+    offline = options.get('offline') or size >= SINGLE_LIMIT
     folder = temp / 'payload'
     folder.mkdir()
     if offline:
         from .android_offline import prepare
-        volumes, assets = prepare(local, temp, assets, check)
+        volumes, assets = prepare(local, temp, assets, check, ByteProgress(
+            subprogress(emit, .68, .74), '正在写入资源分卷', size))
+        size = sum(p.stat().st_size for p, _ in assets)
+    meter = ByteProgress(subprogress(emit, .74 if offline else .68, .75), '正在复制 Android 资源', size)
     for src, rel in assets:
+        check()
         current = folder / rel
         current.parent.mkdir(parents=True, exist_ok=True)
         with src.open('rb') as f, current.open('xb') as out:
-            transfer(f, out, check)
+            meter.copy(f, out, check)
+    meter.finish()
     output = temp / 'result'
     output.mkdir()
     emit(.75, _GRADLE_STAGE)
@@ -260,17 +304,17 @@ def android(temp, sdk, version, game, edits, name, dest, root, options, job):
             raise ValueError('启动 APK 超出容量上限')
         with tempfile.TemporaryDirectory(dir=temp) as sub:
             return android(Path(sub), sdk, version, game, edits, name, dest,
-                           root, dict(options, offline=True), job)
+                           root, dict(options, offline=True), job, progress=subprogress(emit, .82, 1.))
     tool = android_sdk / 'build-tools' / build_tools / 'lib/apksigner.jar'
-    emit(.90, '正在签名 APK...')
+    signing = timed_check(check, emit, .84, '正在签名 APK')
     sign = [jdk / 'bin/java', '-jar', tool]
     run_command([*sign, 'sign', '--ks', keyfile.resolve(), '--ks-key-alias', alias, '--ks-pass', 'stdin',
-                 '--out', dest, unsigned], temp, {**os.environ, **env}, check,
+                 '--out', dest, unsigned], temp, {**os.environ, **env}, signing,
                 stdin=password_file.read_bytes().rstrip(b'\r\n') + b'\n')
-    emit(.95, '正在校验 APK...')
-    run_command([*sign, 'verify', dest], temp, {**os.environ, **env}, check)
-    verify_apk(dest, package, code, assets, check)
+    verifying = timed_check(check, emit, .87, '正在校验 APK 签名')
+    run_command([*sign, 'verify', dest], temp, {**os.environ, **env}, verifying)
+    verify_apk(dest, package, code, assets, check, subprogress(emit, .89, .91 if offline else 1.))
     if offline:
         from .android_offline import bundle
-        return bundle(dest, volumes, check)
+        return bundle(dest, volumes, check, subprogress(emit, .91, 1.))
     return dest
