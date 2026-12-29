@@ -393,6 +393,40 @@ class TestChineseFontMapping:
 
 
 class TestSetDefaultLanguage:
+    @pytest.mark.parametrize('saved, applied, expected', [
+        (None, False, 'chinese'),
+        ('english', True, 'chinese'),  # 旧版被强制到不存在的语言层
+        (None, True, None),  # 玩家已主动选择原文
+        ('spanish', False, 'spanish'),
+    ])
+    def test_game_forced_language_and_font(self, exporter, tmp_path, saved, applied, expected):
+        import re
+        import textwrap
+        from types import SimpleNamespace
+        from services.game_export import build_font_override
+
+        tl = tmp_path / 'game/tl/chinese'
+        tl.mkdir(parents=True)
+        (tl / 'common.rpy').touch()
+        exporter._apply_language_switch(tmp_path, lambda _: None, 'default')
+        script = (tl / 'common.rpy').read_text('utf8')
+        priority, block = re.search(r'init (-?\d+) python:\n(.*)', script, re.S).groups()
+        config = SimpleNamespace(language=None, font_replacement_map={})
+        prefs = SimpleNamespace(language=saved)
+        env = dict(config=config, _preferences=prefs,
+                   persistent=SimpleNamespace(_rt_default_lang=applied),
+                   renpy=SimpleNamespace(known_languages=lambda: {'chinese', 'spanish'}))
+        key = ('menu.ttf', False, False)
+        replacement = ('fonts/cjk.ttf', False, False)
+        fonts = build_font_override({key: replacement}).split('init python:\n')[1]
+        exec(textwrap.dedent(fonts), env)
+        # 游戏 define 在优先级 0 执行，启动时 config.language 优先于偏好。
+        for _, code in sorted([(0, 'config.language = "english"'), (int(priority), textwrap.dedent(block))]):
+            exec(code, env)
+        prefs.language = config.language or prefs.language
+        assert prefs.language == expected
+        assert config.font_replacement_map.get(key, key) == (replacement if expected == 'chinese' else key)
+
     def test_appends_to_common(self, exporter, tmp_path):
         tl = tmp_path / 'game' / 'tl' / 'chinese'
         tl.mkdir(parents=True)

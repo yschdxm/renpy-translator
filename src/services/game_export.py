@@ -2470,7 +2470,13 @@ class GameExporter:
         block = (
             f'\n\n# 默认以{lang_label}启动（导出工具自动生成）。仅首次生效，\n'
             '# 玩家之后在设置界面切换的语言选择会被保留。\n'
-            'init -10 python:\n'
+            # 游戏 define config.language 通常在优先级 0 执行。Ren'Py 启动和读档
+            # 均优先采用它，甚至会把不存在的语言层写回旧版玩家的偏好。
+            'init 999 python:\n'
+            '    if (config.language and _preferences.language == config.language\n'
+            '            and config.language not in renpy.known_languages()):\n'
+            f'        _preferences.language = "{target.layer}"\n'
+            '    config.language = None\n'
             f'    if not getattr(persistent, "{marker}", False):\n'
             f'        persistent.{marker} = True\n'
             '        if _preferences.language is None:\n'
