@@ -105,7 +105,7 @@ screen rt_language_switch():
                 fixed:
                     xsize _rt_lang_handle_w
                     ysize _rt_lang_bar_h
-                    text "≡" size _rt_lang_size color "#ffffffb0" xalign 0.5 yalign 0.5
+                    text "≡" font _rt_lang_font size _rt_lang_size color "#ffffffb0" xalign 0.5 yalign 0.5
             drag:
                 draggable False
                 drag_name "rt_lang_body"
@@ -117,6 +117,7 @@ screen rt_language_switch():
                     hbox:
                         spacing int(config.screen_height * 0.006)
                         textbutton __ORIG_LABEL__ action Language(None):
+                            text_font _rt_lang_font
                             text_size _rt_lang_size
                             text_color "#ffffffd8"
                             text_hover_color "#ffffff"
@@ -124,6 +125,7 @@ screen rt_language_switch():
                             hover_background "#ffffff26"
                             padding (int(config.screen_height * 0.005), 0)
                         textbutton __TARGET_LABEL__ action Language("__TARGET_LAYER__"):
+                            text_font _rt_lang_font
                             text_size _rt_lang_size
                             text_color "#ffffffd8"
                             text_hover_color "#ffffff"
@@ -674,7 +676,7 @@ def plan_font_replacements(game_root: Path, font_files: list[Path],
     return table, default, replaced, kept
 
 
-def build_font_override(table: dict, layer: str = 'chinese') -> str:
+def build_font_override(table: dict, layer: str = 'chinese', *, default_font: str = '') -> str:
     """生成目标目录中的 font_override.rpy 的源码。
 
     table: {(规范化字体名, 粗体, 斜体): (替换字体路径, 粗体, 斜体)}。
@@ -734,6 +736,9 @@ def build_font_override(table: dict, layer: str = 'chinese') -> str:
         '        config.font_replacement_map)',
         '',
     ]
+    if default_font:
+        # 即使切回原文，浮标仍需显示译入语言的名称。
+        lines.extend([f'    _rt_lang_font = {_py_ustr("fonts/" + default_font)}', ''])
     return '\n'.join(lines)
 
 
@@ -2553,49 +2558,18 @@ class GameExporter:
         if meter.done == meter.total:
             meter.finish()
 
-        # 配置 gui.rpy
-        font_name = font_files[0].name
-        font_path = f'fonts/{font_name}'
-
-        gui_paths = [
-            export_dir / 'game' / 'scripts' / 'gui.rpy',
-            export_dir / 'game' / 'gui.rpy',
-        ]
-
-        for gui_file in gui_paths:
-            if gui_file.exists():
-                with open(gui_file, 'r', encoding='utf-8') as f:
-                    content = f.read()
-
-                content = re.sub(
-                    r'(define gui\.text_font\s*=\s*)"[^"]*"',
-                    lambda m: f'{m.group(1)}"{font_path}"', content
-                )
-                content = re.sub(
-                    r'(define gui\.name_text_font\s*=\s*)"[^"]*"',
-                    lambda m: f'{m.group(1)}"{font_path}"', content
-                )
-                content = re.sub(
-                    r'(define gui\.interface_text_font\s*=\s*)"[^"]*"',
-                    lambda m: f'{m.group(1)}"{font_path}"', content
-                )
-
-                with open(gui_file, 'w', encoding='utf-8') as f:
-                    f.write(content)
-
-                log(f'已配置 {gui_file.name}')
-                break
-
+        # 保留 GUI 引用的原字体名，按当前语言查下方映射，才能尊重逐字体配置和保留原样。
         target_obj = self._target()
         tl_target_dir = export_dir / 'game' / 'tl' / target_obj.directory
         if not tl_target_dir.exists():
             return
 
-        table, _, replaced, kept = plan_font_replacements(
+        table, default_font, replaced, kept = plan_font_replacements(
             export_dir, font_files, self.db.get_meta('font_default'),
             self.db.get_meta('font_replacements'), log)
 
         override_file = tl_target_dir / 'font_override.rpy'
-        override_file.write_text(build_font_override(table, target_obj.layer), encoding='utf-8')
+        override_file.write_text(
+            build_font_override(table, target_obj.layer, default_font=default_font), encoding='utf-8')
         log(f'已写入字体映射: tl/{target_obj.directory}/{override_file.name}'
             f'（{replaced} 个字体替换为译文字体，{kept} 个不替换）')

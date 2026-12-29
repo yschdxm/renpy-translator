@@ -339,6 +339,41 @@ class TestDropDecompiledSources:
 class TestChineseFontMapping:
     """游戏自带字体（无 CJK 字形）必须进入字体替换表"""
 
+    def test_gui_respects_project_font_and_keep_original(self, exporter, tmp_path):
+        import textwrap
+        from types import SimpleNamespace
+
+        game = tmp_path / 'game'
+        tl = game / 'tl/chinese'
+        tl.mkdir(parents=True)
+        (game / 'menu.ttf').write_bytes(b'menu')
+        (game / 'name.ttf').write_bytes(b'name')
+        gui = game / 'gui.rpy'
+        original = 'define gui.text_font = "menu.ttf"\ndefine gui.name_text_font = "name.ttf"\n'
+        gui.write_text(original, encoding='utf8')
+        fonts = [tmp_path / name for name in ('first.ttf', 'selected.ttf')]
+        for font in fonts:
+            font.write_bytes(b'font')
+        exporter.db = FakeDB({'font_default': 'selected.ttf',
+                              'font_replacements': json.dumps({'file:name.ttf': None})})
+        exporter._add_language_float(tmp_path, lambda _: None)
+        exporter._add_chinese_font(tmp_path, lambda _: None, fonts)
+        assert gui.read_text('utf8') == original
+        config = SimpleNamespace(font_replacement_map={})
+        prefs = SimpleNamespace(language='chinese')
+        block = (tl / 'font_override.rpy').read_text('utf8').split('init python:\n')[1]
+        env = dict(config=config, _preferences=prefs)
+        exec(textwrap.dedent(block), env)
+        lookup = config.font_replacement_map.get
+        assert lookup(('menu.ttf', False, False)) == ('fonts/selected.ttf', False, False)
+        assert lookup(('name.ttf', False, False)) is None
+        prefs.language = None
+        assert lookup(('menu.ttf', False, False)) is None
+        assert env['_rt_lang_font'] == 'fonts/selected.ttf'
+        floating = (tl / 'zz_rt_language.rpy').read_text('utf8')
+        assert floating.count('text_font _rt_lang_font') == 2
+        assert 'text "≡" font _rt_lang_font' in floating
+
     class _DB:
         def get_meta(self, key, default=''):
             return default

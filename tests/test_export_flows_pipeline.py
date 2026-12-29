@@ -302,7 +302,9 @@ def test_exporter_full_real_export_preserves_non_target_layer_and_reports_issues
         assert '_rt_default_lang' in common_out
 
         gui_out = (out_dir / 'game' / 'gui.rpy').read_text(encoding='utf-8')
-        assert 'fonts/TestCJK.ttf' in gui_out
+        assert gui_out == (proj_dir / 'game/game/gui.rpy').read_text(encoding='utf-8')
+        mapping = (out_dir / 'game/tl/chinese/font_override.rpy').read_text(encoding='utf-8')
+        assert '(u"dejavusans.ttf", False, False): (u"fonts/TestCJK.ttf", False, False)' in mapping
         assert (out_dir / 'game' / 'tl' / 'chinese' / 'zz_rt_helpers.rpy').is_file()
         assert (out_dir / 'game' / 'fonts' / 'TestCJK.ttf').is_file()
         assert any('术语表/人名表' in m and '译名不同' in m for m in logs)
