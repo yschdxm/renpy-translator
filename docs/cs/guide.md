@@ -292,6 +292,8 @@ Staticky analyzuje skripty hry a organizuje příběh do mapy scén: každá sc�
 
 Při exportu pro Android se stahování započítává do celkového průběhu. Objem přenesených dat se zobrazuje nad ukazatelem. Pokud není známa celková velikost, zobrazí se pouze zjištěný objem stažených dat bez procent. Při kopírování, balení a ověřování prostředků APK se nad stejným ukazatelem zobrazuje objem zpracovaných dat. Při podepisování a ověřování podpisu se zobrazuje uplynulý čas v sekundách.
 
+Rozbalte celý ZIP pro Android a nainstalujte APK podle README.txt. Při prvním spuštění vyberte složku nebo všechny soubory .rtdata najednou. Pokyny k instalaci a výzvy k výběru částí v aplikaci jsou v cílovém jazyce projektu. Systémový výběr souborů používá jazyk zařízení.
+
 ![Export hry](../screenshots/06-export.png)
 
 Poškozené proměnné nebo značky opravte jednu po druhé, jinak se tyto položky při exportu ponechají v původním znění. Pokud je překlad položky v rozporu se stejnojmenným termínem nebo jménem osoby, rozhoduje překlad položky.

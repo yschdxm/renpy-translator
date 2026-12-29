@@ -283,7 +283,7 @@ def android(temp, sdk, version, game, edits, name, dest, root, options, job, *, 
     if offline:
         from .android_offline import prepare
         volumes, assets = prepare(local, temp, assets, check, ByteProgress(
-            subprogress(emit, .68, .74), '正在写入资源分卷', size))
+            subprogress(emit, .68, .74), '正在写入资源分卷', size), locale=options['locale'])
         size = sum(p.stat().st_size for p, _ in assets)
     meter = ByteProgress(subprogress(emit, .74 if offline else .68, .75), '正在复制 Android 资源', size)
     for src, rel in assets:
@@ -316,5 +316,5 @@ def android(temp, sdk, version, game, edits, name, dest, root, options, job, *, 
     verify_apk(dest, package, code, assets, check, subprogress(emit, .89, .91 if offline else 1.))
     if offline:
         from .android_offline import bundle
-        return bundle(dest, volumes, check, subprogress(emit, .91, 1.))
+        return bundle(dest, volumes, check, subprogress(emit, .91, 1.), locale=options['locale'])
     return dest

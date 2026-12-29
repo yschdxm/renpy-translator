@@ -291,6 +291,8 @@ Programmet analyserar spelskripten statiskt och ordnar berättelsen i en graf pe
 
 Vid export till Android ingår hämtningar i det totala förloppet. Mängden överförda data visas ovanför förloppsindikatorn. Om totalstorleken är okänd visas bara den uppmätta mängden hämtade data utan procenttal. Vid kopiering, paketering och kontroll av APK-resurser visas mängden bearbetade data ovanför samma förloppsindikator. Vid signering och kontroll av signaturen visas tiden som gått i sekunder.
 
+Packa upp hela ZIP-filen för Android och installera APK-filen enligt README.txt. Välj mappen eller alla .rtdata-filer på en gång vid första starten. Installationsguiden och anvisningarna för att välja delar i appen visas på projektets målspråk. Systemets filväljare använder enhetens språk.
+
 ![Exportera spel](../screenshots/06-export.png)
 
 Rätta skadade variabler eller märken post för post, annars behåller de posterna källtexten vid export. Om en postöversättning strider mot en term eller ett personnamn har postens egen översättning företräde.

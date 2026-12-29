@@ -295,6 +295,8 @@ Mỗi thẻ cảnh có tiêu đề tóm tắt của AI, ảnh thu nhỏ, nhân v
 
 Khi xuất cho Android, quá trình tải được tính vào tiến trình tổng thể. Dung lượng đã truyền hiển thị phía trên thanh tiến trình. Nếu chưa biết tổng dung lượng, chỉ dung lượng tải xuống đo được sẽ hiển thị, không có tỷ lệ phần trăm. Khi sao chép, đóng gói và kiểm tra tài nguyên APK, lượng dữ liệu đã xử lý hiển thị phía trên cùng một thanh tiến trình. Khi ký và kiểm tra chữ ký, thời gian đã trôi qua hiển thị theo giây.
 
+Giải nén toàn bộ tệp ZIP Android và cài APK theo README.txt. Khi mở lần đầu, hãy chọn thư mục hoặc chọn tất cả các tệp .rtdata cùng lúc. Hướng dẫn cài đặt và lời nhắc chọn các phần trong ứng dụng dùng ngôn ngữ đích của dự án. Trình chọn tệp hệ thống dùng ngôn ngữ của thiết bị.
+
 ![Xuất trò chơi](../screenshots/06-export.png)
 
 Hãy sửa từng mục các biến hoặc thẻ hỏng. Nếu không, những mục đó sẽ giữ nguyên văn bản gốc khi xuất. Nếu bản dịch xung đột với thuật ngữ hoặc tên người trùng tên, bản dịch của mục được ưu tiên.

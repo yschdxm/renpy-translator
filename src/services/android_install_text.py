@@ -1,0 +1,306 @@
+"""分卷安装器和随包说明。按导出快照中的译入语言选择，不读取设备或翻译器的界面语言。"""
+from typing import NamedTuple
+
+
+class InstallText(NamedTuple):
+    folder: str
+    files: str
+    next_file: str
+    importing: str
+    invalid: str
+    alternate: str
+    retry: str
+    extract: str
+    install: str
+    select: str
+
+
+INSTALL_TEXT = {
+    'zh-Hans': InstallText(
+        '选择分卷所在文件夹', '选择分卷（可多选）', '下一卷', '正在导入',
+        '安装包无效', '请尝试另一种选择方式。',
+        '如导入失败，请检查分卷和剩余空间，从提示的编号继续。',
+        '将 ZIP 完整解压到独立文件夹。请勿改名或混用其他版本的分卷。',
+        '安装并打开 APK。请额外预留至少相当于所有分卷总大小的空间。',
+        '选择文件夹，或长按一个分卷后多选所有 .rtdata 文件。保持应用在前台，导入完成后游戏会自动启动。'),
+    'zh-Hant': InstallText(
+        '選取分卷所在的資料夾', '選取分卷（可多選）', '下一卷', '正在匯入',
+        '安裝包無效', '請嘗試另一種選取方式。',
+        '若匯入失敗，請檢查分卷和剩餘空間，從提示的編號繼續。',
+        '將 ZIP 完整解壓縮到獨立資料夾。請勿重新命名或混用其他版本的分卷。',
+        '安裝並開啟 APK。請額外預留至少相當於所有分卷總大小的空間。',
+        '選取資料夾，或長按一個分卷後多選所有 .rtdata 檔案。請保持應用程式開啟，匯入完成後遊戲會自動啟動。'),
+    'en': InstallText(
+        'Select folder', 'Select one or more files', 'Next file', 'Importing',
+        'Invalid APK', 'Try the other picker.',
+        'If import fails, check the files and free space. Resume with the indicated file.',
+        'Extract the entire ZIP to a separate folder. Keep the original names and do not mix versions.',
+        'Install and open the APK. Leave at least the combined size of all data files free for import.',
+        'Select the folder or long-press a file and select all .rtdata files. Keep the app open until the game starts.'),
+    'ja': InstallText(
+        'フォルダーを選択', 'ファイルを選択（複数可）', '次のファイル', '読み込み中',
+        'APK が無効です', 'もう一方の選択方法をお試しください。',
+        '失敗した場合はファイルと空き容量を確認し、表示された番号から再開してください。',
+        'ZIP を専用フォルダーにすべて展開します。ファイル名は変更せず、他のバージョンと混ぜないでください。',
+        'APK をインストールして開きます。分割ファイルの合計サイズ以上の空き容量が必要です。',
+        'フォルダーを選択するか、長押ししてすべての .rtdata ファイルを選択します。ゲームが起動するまでアプリを開いたままにしてください。'),
+    'es': InstallText(
+        'Seleccionar carpeta', 'Seleccionar uno o varios archivos', 'Siguiente archivo', 'Importando',
+        'APK no válido', 'Prueba el otro método de selección.',
+        'Si falla, comprueba los archivos y el espacio libre. Continúa con el archivo indicado.',
+        'Extrae todo el ZIP en una carpeta aparte sin cambiar los nombres ni mezclar versiones.',
+        'Instala y abre el APK. Deja libre al menos el tamaño total de los archivos de datos.',
+        'Elige la carpeta o mantén pulsado un archivo y selecciona todos los .rtdata. Mantén la aplicación abierta hasta que empiece el juego.'),
+    'fr': InstallText(
+        'Choisir un dossier', 'Choisir un ou plusieurs fichiers', 'Fichier suivant', 'Importation',
+        'APK non valide', 'Essayez l’autre mode de sélection.',
+        'En cas d’échec, vérifiez les fichiers et l’espace libre. Reprenez au fichier indiqué.',
+        'Décompressez tout le ZIP dans un dossier séparé, sans renommer les fichiers ni mélanger les versions.',
+        'Installez et ouvrez l’APK. Prévoyez un espace libre au moins égal à la taille totale des fichiers de données.',
+        'Choisissez le dossier ou appuyez longuement pour sélectionner tous les fichiers .rtdata. Gardez l’application ouverte jusqu’au démarrage du jeu.'),
+    'pt': InstallText(
+        'Selecionar pasta', 'Selecionar um ou mais arquivos', 'Próximo arquivo', 'Importando',
+        'APK inválido', 'Tente o outro método de seleção.',
+        'Se falhar, confira os arquivos e o espaço livre. Retome pelo arquivo indicado.',
+        'Extraia todo o ZIP em uma pasta separada sem renomear os arquivos nem misturar versões.',
+        'Instale e abra o APK. Deixe espaço livre equivalente ao tamanho total dos arquivos de dados.',
+        'Escolha a pasta ou pressione e segure para selecionar todos os arquivos .rtdata. Mantenha o aplicativo aberto até o jogo iniciar.'),
+    'it': InstallText(
+        'Seleziona cartella', 'Seleziona uno o più file', 'File successivo', 'Importazione',
+        'APK non valido', 'Prova l’altro metodo di selezione.',
+        'In caso di errore, controlla i file e lo spazio libero. Riprendi dal file indicato.',
+        'Estrai tutto lo ZIP in una cartella separata senza rinominare i file né mescolare versioni.',
+        'Installa e apri l’APK. Lascia libero almeno lo spazio equivalente alla dimensione complessiva dei file di dati.',
+        'Scegli la cartella o tieni premuto per selezionare tutti i file .rtdata. Tieni aperta l’app finché il gioco non si avvia.'),
+    'de': InstallText(
+        'Ordner auswählen', 'Eine oder mehrere Dateien auswählen', 'Nächste Datei', 'Import läuft',
+        'Ungültige APK', 'Versuche die andere Auswahlmethode.',
+        'Bei Fehlern prüfe die Dateien und den freien Speicher. Fahre mit der angezeigten Datei fort.',
+        'Entpacke das gesamte ZIP in einen eigenen Ordner. Behalte die Dateinamen bei und mische keine Versionen.',
+        'Installiere und öffne die APK. Halte mindestens die Gesamtgröße der Datendateien als freien Speicher bereit.',
+        'Wähle den Ordner oder drücke lange auf eine Datei und wähle alle .rtdata-Dateien aus. Lass die App bis zum Spielstart geöffnet.'),
+    'nl': InstallText(
+        'Map kiezen', 'Een of meer bestanden kiezen', 'Volgend bestand', 'Bezig met importeren',
+        'Ongeldige APK', 'Probeer de andere selectiemethode.',
+        'Controleer bij fouten de bestanden en de vrije ruimte. Ga verder met het aangegeven bestand.',
+        'Pak de hele ZIP uit in een aparte map. Behoud de namen en meng geen versies.',
+        'Installeer en open de APK. Houd minstens zoveel ruimte vrij als alle gegevensbestanden samen innemen.',
+        'Kies de map of druk lang op een bestand om alle .rtdata-bestanden te selecteren. Houd de app open tot het spel start.'),
+    'sv': InstallText(
+        'Välj mapp', 'Välj en eller flera filer', 'Nästa fil', 'Importerar',
+        'Ogiltig APK', 'Prova det andra sättet att välja.',
+        'Kontrollera filerna och ledigt utrymme vid fel. Fortsätt med den angivna filen.',
+        'Packa upp hela ZIP-filen i en egen mapp. Behåll filnamnen och blanda inte versioner.',
+        'Installera och öppna APK-filen. Lämna minst lika mycket ledigt utrymme som datafilerna tar tillsammans.',
+        'Välj mappen eller håll ned en fil och markera alla .rtdata-filer. Håll appen öppen tills spelet startar.'),
+    'da': InstallText(
+        'Vælg mappe', 'Vælg en eller flere filer', 'Næste fil', 'Importerer',
+        'Ugyldig APK', 'Prøv den anden måde at vælge på.',
+        'Ved fejl skal du kontrollere filerne og ledig plads. Fortsæt med den angivne fil.',
+        'Pak hele ZIP-filen ud i en særskilt mappe. Behold filnavnene, og bland ikke versioner.',
+        'Installer og åbn APK-filen. Sørg for ledig plads svarende til mindst datafilernes samlede størrelse.',
+        'Vælg mappen, eller tryk længe på en fil og vælg alle .rtdata-filer. Hold appen åben, indtil spillet starter.'),
+    'no': InstallText(
+        'Velg mappe', 'Velg én eller flere filer', 'Neste fil', 'Importerer',
+        'Ugyldig APK', 'Prøv den andre måten å velge på.',
+        'Ved feil må du sjekke filene og ledig plass. Fortsett med den angitte filen.',
+        'Pakk ut hele ZIP-filen i en egen mappe. Behold filnavnene og ikke bland versjoner.',
+        'Installer og åpne APK-filen. Ha minst like mye ledig plass som datafilene til sammen krever.',
+        'Velg mappen eller hold inne en fil og velg alle .rtdata-filene. Hold appen åpen til spillet starter.'),
+    'fi': InstallText(
+        'Valitse kansio', 'Valitse yksi tai useampi tiedosto', 'Seuraava tiedosto', 'Tuodaan',
+        'Virheellinen APK', 'Kokeile toista valintatapaa.',
+        'Jos tuonti epäonnistuu, tarkista tiedostot ja vapaa tila. Jatka ilmoitetusta tiedostosta.',
+        'Pura koko ZIP omaan kansioon. Säilytä nimet äläkä sekoita versioita.',
+        'Asenna ja avaa APK. Varaa vapaata tilaa vähintään datatiedostojen yhteiskoon verran.',
+        'Valitse kansio tai paina tiedostoa pitkään ja valitse kaikki .rtdata-tiedostot. Pidä sovellus auki, kunnes peli käynnistyy.'),
+    'pl': InstallText(
+        'Wybierz folder', 'Wybierz jeden lub kilka plików', 'Następny plik', 'Importowanie',
+        'Nieprawidłowy APK', 'Spróbuj drugiej metody wyboru.',
+        'W razie błędu sprawdź pliki i wolne miejsce. Wznów od wskazanego pliku.',
+        'Rozpakuj cały ZIP do osobnego folderu. Nie zmieniaj nazw ani nie mieszaj wersji.',
+        'Zainstaluj i otwórz APK. Zostaw co najmniej tyle wolnego miejsca, ile łącznie zajmują pliki danych.',
+        'Wybierz folder lub przytrzymaj plik i zaznacz wszystkie pliki .rtdata. Pozostaw aplikację otwartą do uruchomienia gry.'),
+    'cs': InstallText(
+        'Vybrat složku', 'Vybrat jeden nebo více souborů', 'Další soubor', 'Importuji',
+        'Neplatný APK', 'Zkuste druhý způsob výběru.',
+        'Při chybě zkontrolujte soubory a volné místo. Pokračujte od uvedeného souboru.',
+        'Rozbalte celý ZIP do samostatné složky. Neměňte názvy a nemíchejte verze.',
+        'Nainstalujte a otevřete APK. Ponechte volné místo alespoň o celkové velikosti datových souborů.',
+        'Vyberte složku nebo podržte soubor a vyberte všechny soubory .rtdata. Nechte aplikaci otevřenou až do spuštění hry.'),
+    'ro': InstallText(
+        'Selectați folderul', 'Selectați unul sau mai multe fișiere', 'Fișierul următor', 'Se importă',
+        'APK nevalid', 'Încercați cealaltă metodă de selectare.',
+        'În caz de eroare, verificați fișierele și spațiul liber. Reluați de la fișierul indicat.',
+        'Dezarhivați întregul ZIP într-un folder separat. Nu redenumiți fișierele și nu combinați versiuni.',
+        'Instalați și deschideți APK-ul. Lăsați liber cel puțin echivalentul dimensiunii totale a fișierelor de date.',
+        'Alegeți folderul sau țineți apăsat un fișier și selectați toate fișierele .rtdata. Țineți aplicația deschisă până începe jocul.'),
+    'hu': InstallText(
+        'Mappa kiválasztása', 'Egy vagy több fájl kiválasztása', 'Következő fájl', 'Importálás',
+        'Érvénytelen APK', 'Próbáld ki a másik kiválasztási módot.',
+        'Hiba esetén ellenőrizd a fájlokat és a szabad helyet. Folytasd a jelzett fájltól.',
+        'Csomagold ki a teljes ZIP-et külön mappába. Ne nevezd át a fájlokat, és ne keverd a verziókat.',
+        'Telepítsd és nyisd meg az APK-t. Hagyj legalább annyi szabad helyet, amekkora az adatfájlok összmérete.',
+        'Válaszd ki a mappát, vagy hosszan nyomj meg egy fájlt, és jelöld ki az összes .rtdata fájlt. Tartsd nyitva az alkalmazást a játék indulásáig.'),
+    'tr': InstallText(
+        'Klasör seç', 'Bir veya birden fazla dosya seç', 'Sıradaki dosya', 'İçe aktarılıyor',
+        'Geçersiz APK', 'Diğer seçim yöntemini deneyin.',
+        'Hata olursa dosyaları ve boş alanı kontrol edin. Belirtilen dosyadan devam edin.',
+        'ZIP dosyasının tamamını ayrı bir klasöre çıkarın. Dosya adlarını değiştirmeyin ve sürümleri karıştırmayın.',
+        'APK’yı yükleyip açın. En az veri dosyalarının toplam boyutu kadar boş alan bırakın.',
+        'Klasörü seçin veya bir dosyaya uzun basıp tüm .rtdata dosyalarını seçin. Oyun başlayana kadar uygulamayı açık tutun.'),
+    'vi': InstallText(
+        'Chọn thư mục', 'Chọn một hoặc nhiều tệp', 'Tệp tiếp theo', 'Đang nhập',
+        'APK không hợp lệ', 'Hãy thử cách chọn còn lại.',
+        'Nếu có lỗi, hãy kiểm tra các tệp và dung lượng trống. Tiếp tục từ tệp được chỉ định.',
+        'Giải nén toàn bộ ZIP vào một thư mục riêng. Không đổi tên tệp hoặc trộn các phiên bản.',
+        'Cài đặt và mở APK. Để trống ít nhất bằng tổng dung lượng các tệp dữ liệu.',
+        'Chọn thư mục hoặc nhấn giữ một tệp rồi chọn tất cả tệp .rtdata. Giữ ứng dụng mở cho đến khi trò chơi bắt đầu.'),
+    'id': InstallText(
+        'Pilih folder', 'Pilih satu atau beberapa file', 'File berikutnya', 'Mengimpor',
+        'APK tidak valid', 'Coba cara pemilihan lainnya.',
+        'Jika gagal, periksa file dan ruang kosong. Lanjutkan dari file yang ditunjukkan.',
+        'Ekstrak seluruh ZIP ke folder tersendiri. Jangan ubah nama file atau campur versi.',
+        'Instal dan buka APK. Sisakan ruang kosong setidaknya sebesar ukuran total file data.',
+        'Pilih folder atau tekan lama satu file lalu pilih semua file .rtdata. Biarkan aplikasi terbuka hingga game dimulai.'),
+    'ms': InstallText(
+        'Pilih folder', 'Pilih satu atau beberapa fail', 'Fail seterusnya', 'Mengimport',
+        'APK tidak sah', 'Cuba kaedah pemilihan yang lain.',
+        'Jika gagal, semak fail dan ruang kosong. Sambung dari fail yang ditunjukkan.',
+        'Ekstrak seluruh ZIP ke folder berasingan. Jangan tukar nama fail atau campurkan versi.',
+        'Pasang dan buka APK. Sediakan ruang kosong sekurang-kurangnya sebesar jumlah saiz fail data.',
+        'Pilih folder atau tekan lama satu fail dan pilih semua fail .rtdata. Biarkan aplikasi terbuka sehingga permainan bermula.'),
+    'fil': InstallText(
+        'Pumili ng folder', 'Pumili ng isa o higit pang file', 'Susunod na file', 'Ini-import',
+        'Hindi wastong APK', 'Subukan ang isa pang paraan ng pagpili.',
+        'Kung pumalya, suriin ang mga file at libreng espasyo. Ituloy mula sa ipinakitang file.',
+        'I-extract ang buong ZIP sa hiwalay na folder. Huwag palitan ang mga pangalan o paghaluin ang mga bersyon.',
+        'I-install at buksan ang APK. Maglaan ng libreng espasyong kasinlaki man lang ng pinagsamang mga data file.',
+        'Piliin ang folder o pindutin nang matagal ang isang file at piliin ang lahat ng .rtdata file. Panatilihing bukas ang app hanggang magsimula ang laro.'),
+    'ru': InstallText(
+        'Выбрать папку', 'Выбрать один или несколько файлов', 'Следующий файл', 'Импорт',
+        'Некорректный APK', 'Попробуйте другой способ выбора.',
+        'При ошибке проверьте файлы и свободное место. Продолжите с указанного файла.',
+        'Распакуйте весь ZIP в отдельную папку. Не меняйте имена файлов и не смешивайте версии.',
+        'Установите и откройте APK. Оставьте свободное место не меньше суммарного размера файлов данных.',
+        'Выберите папку или удерживайте один файл и выделите все файлы .rtdata. Не закрывайте приложение до запуска игры.'),
+    'uk': InstallText(
+        'Вибрати папку', 'Вибрати один або кілька файлів', 'Наступний файл', 'Імпорт',
+        'Некоректний APK', 'Спробуйте інший спосіб вибору.',
+        'У разі помилки перевірте файли та вільне місце. Продовжте з указаного файлу.',
+        'Розпакуйте весь ZIP в окрему папку. Не змінюйте назви файлів і не змішуйте версії.',
+        'Установіть і відкрийте APK. Залиште вільне місце не менше за загальний розмір файлів даних.',
+        'Виберіть папку або затисніть один файл і позначте всі файли .rtdata. Не закривайте застосунок до запуску гри.'),
+    'bg': InstallText(
+        'Избор на папка', 'Избор на един или повече файлове', 'Следващ файл', 'Импортиране',
+        'Невалиден APK', 'Опитайте другия начин за избор.',
+        'При грешка проверете файловете и свободното място. Продължете от посочения файл.',
+        'Разархивирайте целия ZIP в отделна папка. Не преименувайте файловете и не смесвайте версии.',
+        'Инсталирайте и отворете APK. Оставете свободно място поне колкото общия размер на файловете с данни.',
+        'Изберете папката или задръжте върху файл и изберете всички .rtdata файлове. Дръжте приложението отворено до старта на играта.'),
+    'sr': InstallText(
+        'Изабери фасциклу', 'Изабери једну или више датотека', 'Следећа датотека', 'Увоз',
+        'Неисправан APK', 'Покушајте други начин избора.',
+        'Ако дође до грешке, проверите датотеке и слободан простор. Наставите од назначене датотеке.',
+        'Распакујте цео ZIP у посебну фасциклу. Не мењајте називе датотека и не мешајте верзије.',
+        'Инсталирајте и отворите APK. Оставите слободан простор бар колико износи укупна величина датотека са подацима.',
+        'Изаберите фасциклу или дуго притисните датотеку и изаберите све .rtdata датотеке. Држите апликацију отворену док се игра не покрене.'),
+    'el': InstallText(
+        'Επιλογή φακέλου', 'Επιλογή ενός ή περισσότερων αρχείων', 'Επόμενο αρχείο', 'Εισαγωγή',
+        'Μη έγκυρο APK', 'Δοκιμάστε τον άλλο τρόπο επιλογής.',
+        'Σε περίπτωση σφάλματος, ελέγξτε τα αρχεία και τον ελεύθερο χώρο. Συνεχίστε από το αρχείο που υποδεικνύεται.',
+        'Αποσυμπιέστε όλο το ZIP σε ξεχωριστό φάκελο. Μην αλλάζετε ονόματα και μην αναμειγνύετε εκδόσεις.',
+        'Εγκαταστήστε και ανοίξτε το APK. Αφήστε ελεύθερο χώρο τουλάχιστον ίσο με το συνολικό μέγεθος των αρχείων δεδομένων.',
+        'Επιλέξτε τον φάκελο ή πατήστε παρατεταμένα ένα αρχείο και επιλέξτε όλα τα αρχεία .rtdata. Αφήστε την εφαρμογή ανοιχτή μέχρι να ξεκινήσει το παιχνίδι.'),
+    'ko': InstallText(
+        '폴더 선택', '파일 선택(여러 개 가능)', '다음 파일', '가져오는 중',
+        '잘못된 APK입니다', '다른 선택 방법을 사용해 보세요.',
+        '실패하면 파일과 남은 공간을 확인하고 표시된 파일부터 다시 시작하세요.',
+        'ZIP을 별도 폴더에 모두 압축 해제하세요. 파일 이름을 바꾸거나 다른 버전과 섞지 마세요.',
+        'APK를 설치하고 여세요. 데이터 파일의 전체 크기만큼 여유 공간을 추가로 확보하세요.',
+        '폴더를 선택하거나 파일 하나를 길게 눌러 모든 .rtdata 파일을 선택하세요. 게임이 시작될 때까지 앱을 열어 두세요.'),
+    'ar': InstallText(
+        'اختيار مجلد', 'اختيار ملف واحد أو أكثر', 'الملف التالي', 'جارٍ الاستيراد',
+        'حزمة APK غير صالحة', 'جرّب طريقة الاختيار الأخرى.',
+        'إذا فشل الاستيراد، تحقّق من الملفات والمساحة المتاحة ثم تابع من الملف المحدد.',
+        'فك ضغط ZIP بالكامل في مجلد منفصل دون تغيير الأسماء أو خلط الإصدارات.',
+        'ثبّت APK وافتحه. اترك مساحة خالية لا تقل عن الحجم الإجمالي لملفات البيانات.',
+        'اختر المجلد أو اضغط مطولًا على ملف وحدد جميع ملفات ‎.rtdata. أبقِ التطبيق مفتوحًا حتى تبدأ اللعبة.'),
+    'fa': InstallText(
+        'انتخاب پوشه', 'انتخاب یک یا چند فایل', 'فایل بعدی', 'در حال وارد کردن',
+        'APK نامعتبر است', 'روش دیگر انتخاب را امتحان کنید.',
+        'در صورت خطا، فایل‌ها و فضای خالی را بررسی کنید و از فایل مشخص‌شده ادامه دهید.',
+        'فایل ZIP را به‌طور کامل در پوشه‌ای جداگانه استخراج کنید. نام‌ها را تغییر ندهید و نسخه‌ها را ترکیب نکنید.',
+        'فایل APK را نصب و باز کنید. دست‌کم به اندازهٔ مجموع حجم فایل‌های داده فضای خالی بگذارید.',
+        'پوشه را انتخاب کنید یا یک فایل را لمس کنید و نگه دارید، سپس همهٔ فایل‌های ‎.rtdata را انتخاب کنید. برنامه را تا شروع بازی باز نگه دارید.'),
+    'he': InstallText(
+        'בחירת תיקייה', 'בחירת קובץ אחד או יותר', 'הקובץ הבא', 'מתבצע ייבוא',
+        'קובץ APK לא תקין', 'נסו את שיטת הבחירה השנייה.',
+        'אם הייבוא נכשל, בדקו את הקבצים ואת השטח הפנוי והמשיכו מהקובץ המוצג.',
+        'חלצו את כל ה־ZIP לתיקייה נפרדת. אל תשנו שמות ואל תערבבו גרסאות.',
+        'התקינו ופתחו את ה־APK. השאירו שטח פנוי בגודל הכולל של קובצי הנתונים לפחות.',
+        'בחרו את התיקייה או לחצו לחיצה ארוכה על קובץ ובחרו את כל קובצי ‎.rtdata. השאירו את היישום פתוח עד שהמשחק יתחיל.'),
+    'ur': InstallText(
+        'فولڈر منتخب کریں', 'ایک یا کئی فائلیں منتخب کریں', 'اگلی فائل', 'درآمد جاری ہے',
+        'APK درست نہیں ہے', 'انتخاب کا دوسرا طریقہ آزمائیں۔',
+        'ناکامی کی صورت میں فائلیں اور خالی جگہ چیک کریں، پھر دکھائی گئی فائل سے جاری رکھیں۔',
+        'پورا ZIP الگ فولڈر میں نکالیں۔ نام نہ بدلیں اور مختلف ورژن کی فائلیں نہ ملائیں۔',
+        'APK انسٹال کرکے کھولیں۔ کم از کم ڈیٹا فائلوں کے مجموعی حجم کے برابر جگہ خالی رکھیں۔',
+        'فولڈر منتخب کریں یا کسی فائل کو دبا کر رکھیں اور تمام ‎.rtdata فائلیں منتخب کریں۔ کھیل شروع ہونے تک ایپ کھلی رکھیں۔'),
+    'hi': InstallText(
+        'फ़ोल्डर चुनें', 'एक या कई फ़ाइलें चुनें', 'अगली फ़ाइल', 'आयात हो रहा है',
+        'APK अमान्य है', 'चुनने का दूसरा तरीका आज़माएँ।',
+        'विफल होने पर फ़ाइलें और खाली जगह जाँचें। दिखाई गई फ़ाइल से जारी रखें।',
+        'पूरे ZIP को अलग फ़ोल्डर में निकालें। नाम न बदलें और अलग-अलग संस्करणों की फ़ाइलें न मिलाएँ।',
+        'APK इंस्टॉल करके खोलें। कम से कम सभी डेटा फ़ाइलों के कुल आकार जितनी जगह खाली रखें।',
+        'फ़ोल्डर चुनें या किसी फ़ाइल को दबाकर रखें और सभी .rtdata फ़ाइलें चुनें। गेम शुरू होने तक ऐप खुला रखें।'),
+    'bn': InstallText(
+        'ফোল্ডার বাছুন', 'এক বা একাধিক ফাইল বাছুন', 'পরের ফাইল', 'আমদানি হচ্ছে',
+        'APK সঠিক নয়', 'বাছাইয়ের অন্য পদ্ধতিটি চেষ্টা করুন।',
+        'ব্যর্থ হলে ফাইল ও খালি জায়গা পরীক্ষা করুন। দেখানো ফাইল থেকে আবার শুরু করুন।',
+        'পুরো ZIP আলাদা ফোল্ডারে খুলুন। নাম বদলাবেন না বা ভিন্ন সংস্করণের ফাইল মেশাবেন না।',
+        'APK ইনস্টল করে খুলুন। অন্তত সব ডেটা ফাইলের মোট আকারের সমান জায়গা খালি রাখুন।',
+        'ফোল্ডার বাছুন অথবা একটি ফাইল চেপে ধরে সব .rtdata ফাইল বাছুন। গেম শুরু হওয়া পর্যন্ত অ্যাপ খোলা রাখুন।'),
+    'mr': InstallText(
+        'फोल्डर निवडा', 'एक किंवा अनेक फायली निवडा', 'पुढील फाइल', 'आयात सुरू आहे',
+        'APK अवैध आहे', 'निवडीची दुसरी पद्धत वापरा.',
+        'आयात अयशस्वी झाल्यास फायली आणि मोकळी जागा तपासा. दाखवलेल्या फाइलपासून पुढे सुरू करा.',
+        'संपूर्ण ZIP वेगळ्या फोल्डरमध्ये उघडा. नावे बदलू नका किंवा वेगवेगळ्या आवृत्त्यांच्या फायली मिसळू नका.',
+        'APK स्थापित करून उघडा. किमान सर्व डेटा फायलींच्या एकूण आकाराइतकी जागा मोकळी ठेवा.',
+        'फोल्डर निवडा किंवा एक फाइल दाबून धरून सर्व .rtdata फायली निवडा. खेळ सुरू होईपर्यंत ॲप उघडे ठेवा.'),
+    'ta': InstallText(
+        'கோப்புறையைத் தேர்ந்தெடு', 'ஒன்று அல்லது பல கோப்புகளைத் தேர்ந்தெடு', 'அடுத்த கோப்பு', 'இறக்குமதி நடைபெறுகிறது',
+        'செல்லாத APK', 'மற்ற தேர்வு முறையை முயலவும்.',
+        'தோல்வியடைந்தால் கோப்புகளையும் காலி இடத்தையும் சரிபார்த்து, காட்டிய கோப்பிலிருந்து தொடரவும்.',
+        'முழு ZIP கோப்பையும் தனிக் கோப்புறையில் பிரித்தெடுக்கவும். பெயர்களை மாற்றவோ வேறு பதிப்புகளைக் கலக்கவோ வேண்டாம்.',
+        'APK-ஐ நிறுவித் திறக்கவும். தரவுக் கோப்புகளின் மொத்த அளவுக்குக் குறையாமல் காலி இடம் வைத்திருக்கவும்.',
+        'கோப்புறையைத் தேர்ந்தெடுக்கவும் அல்லது ஒரு கோப்பை நீண்ட நேரம் அழுத்தி எல்லா .rtdata கோப்புகளையும் தேர்ந்தெடுக்கவும். விளையாட்டு தொடங்கும் வரை செயலியைத் திறந்து வைக்கவும்.'),
+    'te': InstallText(
+        'ఫోల్డర్‌ను ఎంచుకోండి', 'ఒకటి లేదా ఎక్కువ ఫైళ్లను ఎంచుకోండి', 'తదుపరి ఫైల్', 'దిగుమతి అవుతోంది',
+        'APK చెల్లదు', 'ఎంచుకోవడానికి మరో పద్ధతిని ప్రయత్నించండి.',
+        'విఫలమైతే ఫైళ్లు, ఖాళీ స్థలం తనిఖీ చేసి చూపిన ఫైల్ నుంచి కొనసాగించండి.',
+        'ZIP మొత్తాన్ని ప్రత్యేక ఫోల్డర్‌లోకి సంగ్రహించండి. పేర్లు మార్చవద్దు, వేర్వేరు వెర్షన్లను కలపవద్దు.',
+        'APKని ఇన్‌స్టాల్ చేసి తెరవండి. డేటా ఫైళ్ల మొత్తం పరిమాణానికి సరిపడా ఖాళీ స్థలం ఉంచండి.',
+        'ఫోల్డర్‌ను ఎంచుకోండి లేదా ఒక ఫైల్‌ను నొక్కి పట్టుకుని అన్ని .rtdata ఫైళ్లను ఎంచుకోండి. ఆట మొదలయ్యే వరకు యాప్‌ను తెరిచి ఉంచండి.'),
+    'th': InstallText(
+        'เลือกโฟลเดอร์', 'เลือกไฟล์เดียวหรือหลายไฟล์', 'ไฟล์ถัดไป', 'กำลังนำเข้า',
+        'APK ไม่ถูกต้อง', 'ลองเลือกด้วยอีกวิธีหนึ่ง',
+        'หากนำเข้าไม่สำเร็จ ให้ตรวจสอบไฟล์และพื้นที่ว่าง แล้วทำต่อจากไฟล์ที่แสดง',
+        'แตกไฟล์ ZIP ทั้งหมดลงในโฟลเดอร์แยก อย่าเปลี่ยนชื่อไฟล์หรือใช้ไฟล์ต่างเวอร์ชันปะปนกัน',
+        'ติดตั้งและเปิด APK โดยเหลือพื้นที่ว่างอย่างน้อยเท่ากับขนาดรวมของไฟล์ข้อมูล',
+        'เลือกโฟลเดอร์หรือกดไฟล์หนึ่งค้างไว้แล้วเลือกไฟล์ .rtdata ทั้งหมด เปิดแอปค้างไว้จนกว่าเกมจะเริ่ม'),
+    'km': InstallText(
+        'ជ្រើសថត', 'ជ្រើសឯកសារមួយ ឬច្រើន', 'ឯកសារបន្ទាប់', 'កំពុងនាំចូល',
+        'APK មិនត្រឹមត្រូវ', 'សូមសាកល្បងវិធីជ្រើសមួយទៀត។',
+        'បើបរាជ័យ សូមពិនិត្យឯកសារ និងទំហំទំនេរ រួចបន្តពីឯកសារដែលបង្ហាញ។',
+        'ពន្លា ZIP ទាំងមូលក្នុងថតដាច់ដោយឡែក។ កុំប្តូរឈ្មោះ ឬលាយឯកសារពីកំណែផ្សេងគ្នា។',
+        'ដំឡើង និងបើក APK។ ទុកទំហំទំនេរយ៉ាងតិចស្មើនឹងទំហំសរុបនៃឯកសារទិន្នន័យ។',
+        'ជ្រើសថត ឬចុចឯកសារមួយឱ្យជាប់ រួចជ្រើសឯកសារ .rtdata ទាំងអស់។ បើកកម្មវិធីទុករហូតដល់ហ្គេមចាប់ផ្តើម។'),
+    'my': InstallText(
+        'ဖိုင်တွဲရွေးရန်', 'ဖိုင်တစ်ခု သို့မဟုတ် အများအပြားရွေးရန်', 'နောက်ဖိုင်', 'တင်သွင်းနေသည်',
+        'APK မမှန်ပါ', 'အခြားရွေးချယ်နည်းကို စမ်းကြည့်ပါ။',
+        'မအောင်မြင်ပါက ဖိုင်များနှင့် နေရာလွတ်ကို စစ်ဆေးပြီး ဖော်ပြထားသောဖိုင်မှ ဆက်လုပ်ပါ။',
+        'ZIP တစ်ခုလုံးကို သီးခြားဖိုင်တွဲတွင် ဖြည်ပါ။ အမည်မပြောင်းပါနှင့်။ ဗားရှင်းမတူသောဖိုင်များကို မရောပါနှင့်။',
+        'APK ကို ထည့်သွင်းပြီး ဖွင့်ပါ။ ဒေတာဖိုင်များ၏ စုစုပေါင်းအရွယ်အစားနှင့် အနည်းဆုံးညီမျှသော နေရာလွတ်ချန်ထားပါ။',
+        'ဖိုင်တွဲကို ရွေးပါ သို့မဟုတ် ဖိုင်တစ်ခုကို ဖိထားပြီး .rtdata ဖိုင်အားလုံးကို ရွေးပါ။ ဂိမ်းစတင်သည်အထိ အက်ပ်ကို ဖွင့်ထားပါ။'),
+}

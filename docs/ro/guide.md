@@ -294,6 +294,8 @@ Analiza statică a scriptului jocului organizează povestea pe scene într-un gr
 
 La exportul pentru Android, descărcările sunt incluse în progresul general. Volumul transferat apare deasupra barei. Dacă dimensiunea totală nu este cunoscută, se afișează doar volumul măsurat al datelor descărcate, fără procentaj. La copiere, împachetare și verificarea resurselor APK, deasupra aceleiași bare apare volumul datelor procesate. La semnare și la verificarea semnăturii apare timpul scurs în secunde.
 
+Dezarhivați întregul ZIP pentru Android și instalați APK-ul conform README.txt. La prima pornire, selectați folderul sau toate fișierele .rtdata simultan. Ghidul de instalare și mesajele din aplicație pentru selectarea părților folosesc limba țintă a proiectului. Selectorul de fișiere al sistemului folosește limba dispozitivului.
+
 ![Exportarea jocului](../screenshots/06-export.png)
 
 Corectează fiecare variabilă sau etichetă deteriorată. Altfel, la export aceste intrări păstrează textul original. Dacă o traducere intră în conflict cu un termen sau nume de personaj, traducerea intrării are prioritate.

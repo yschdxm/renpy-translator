@@ -291,6 +291,8 @@ Analiza estáticamente los scripts y organiza la trama en tarjetas de escena (t�
 
 Durante la exportación a Android, las descargas cuentan para el progreso general. El volumen transferido aparece encima de la barra. Si se desconoce el tamaño total, solo se indica la cantidad descargada detectada, sin porcentaje. Al copiar, empaquetar y verificar los recursos del APK, se muestra la cantidad de datos procesados sobre la misma barra. Durante la firma y su verificación se muestran los segundos transcurridos.
 
+Extrae todo el ZIP de Android e instala el APK siguiendo las instrucciones de README.txt. Al iniciar por primera vez, selecciona la carpeta o todos los archivos .rtdata a la vez. La guía de instalación y los avisos de la aplicación para seleccionar las partes usan el idioma de destino del proyecto. El selector de archivos del sistema usa el idioma del dispositivo.
+
 ![Exportar juego](../screenshots/06-export.png)
 
 Corrige una por una las variables o etiquetas dañadas; de lo contrario, esas entradas conservarán el texto original al exportar. Si una traducción entra en conflicto con un término o nombre homónimo, prevalece la traducción de la entrada.

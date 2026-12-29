@@ -291,6 +291,8 @@ Spillskriptene analyseres statisk og historien organiseres i et diagram etter sc
 
 Ved eksport til Android inngår nedlastinger i den samlede fremdriften. Mengden overførte data vises over fremdriftslinjen. Hvis totalstørrelsen er ukjent, vises bare den målte mengden nedlastede data uten prosenttall. Ved kopiering, pakking og kontroll av APK-ressurser vises mengden behandlede data over den samme linjen. Ved signering og kontroll av signaturen vises tiden som har gått, i sekunder.
 
+Pakk ut hele ZIP-filen for Android og installer APK-filen som beskrevet i README.txt. Ved første oppstart velger du mappen eller alle .rtdata-filene samtidig. Installasjonsveiledningen og meldingene om valg av deler i appen vises på prosjektets målspråk. Systemets filvelger bruker enhetens språk.
+
 ![Eksporter spill](../screenshots/06-export.png)
 
 Rett skadde variabler eller merker i hver berørte oppføring. Ellers beholder oppføringene originalteksten ved eksport. Hvis en oversettelse er i konflikt med en term eller et personnavn med samme navn, brukes oppføringens egen oversettelse.

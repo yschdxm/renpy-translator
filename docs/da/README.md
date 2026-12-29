@@ -44,6 +44,8 @@
 
 **Eksport**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Eksperimentel)
 
+Pak hele Android-ZIP-filen ud, og installer APK-filen som beskrevet i README.txt. Vælg mappen eller alle .rtdata-filerne på én gang ved første start. Installationsvejledningen og beskeder om delfiler i appen vises på projektets målsprog. Systemets filvælger bruger enhedens sprog.
+
 - **ZIP med original struktur**　Ved vellykket eksport erstattes filen med samme navn.
 - **Pakker pr. platform**　Pakker gemmes pr. kørsel og platform.
 

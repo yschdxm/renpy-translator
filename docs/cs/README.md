@@ -44,6 +44,8 @@
 
 **Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimentální)
 
+Rozbalte celý ZIP pro Android a nainstalujte APK podle README.txt. Při prvním spuštění vyberte složku nebo všechny soubory .rtdata najednou. Pokyny k instalaci a výzvy k výběru částí v aplikaci jsou v cílovém jazyce projektu. Systémový výběr souborů používá jazyk zařízení.
+
 - **ZIP s původní strukturou**　Po úspěšném exportu se přepíše stejnojmenný soubor.
 - **Balíčky podle platformy**　Balíčky se uchovávají podle dávky a platformy.
 

@@ -44,6 +44,8 @@
 
 **Ekspor**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Eksperimental)
 
+Ekstrak seluruh ZIP Android dan instal APK sesuai petunjuk README.txt. Saat pertama kali dibuka, pilih folder atau semua file .rtdata sekaligus. Panduan instalasi dan petunjuk pemilihan bagian di aplikasi menggunakan bahasa target proyek. Pemilih berkas sistem menggunakan bahasa perangkat.
+
 - **ZIP dengan struktur asli**　Jika berhasil, berkas bernama sama akan ditimpa.
 - **Paket per platform**　Paket disimpan per batch dan platform.
 

@@ -44,6 +44,8 @@
 
 **Exportálás**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Kísérleti)
 
+Csomagold ki a teljes Android ZIP-et, majd telepítsd az APK-t a README.txt alapján. Első indításkor válaszd ki a mappát vagy egyszerre az összes .rtdata fájlt. A telepítési útmutató és az alkalmazásban a részek kiválasztására vonatkozó üzenetek a projekt célnyelvén jelennek meg. A rendszer fájlválasztója az eszköz nyelvét használja.
+
 - **Eredeti szerkezetű ZIP**　Sikeres exportáláskor felülírja az azonos nevű fájlt.
 - **Csomagok platformonként**　A csomagok kötegenként és platformonként megmaradnak.
 

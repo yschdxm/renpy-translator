@@ -44,6 +44,8 @@
 
 **Vienti**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Kokeellinen)
 
+Pura Androidin ZIP-paketti kokonaan ja asenna APK tiedoston README.txt ohjeiden mukaan. Valitse ensimmäisellä käynnistyskerralla kansio tai kaikki .rtdata-tiedostot kerralla. Asennusohjeet ja sovelluksen osatiedostoja koskevat kehotteet näkyvät projektin kohdekielellä. Järjestelmän tiedostonvalitsin käyttää laitteen kieltä.
+
 - **Alkuperäinen ZIP-rakenne**　Onnistunut vienti korvaa samannimisen tiedoston.
 - **Paketit alustoittain**　Paketit säilyvät erän ja alustan mukaan.
 

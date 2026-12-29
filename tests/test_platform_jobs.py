@@ -159,6 +159,44 @@ def test_volume_boundaries(tmp_path):
     with ZipFile(bundle(apk, parts, lambda: None)) as zip_file:
         assert zip_file.read('test.apk') == b'apk'
         assert zip_file.read('game-0001.rtdata') == b'012345'
+        guide = zip_file.read('README.txt').decode('utf-8')
+        for name in ('test.apk', 'game-0001.rtdata', 'game-0004.rtdata'):
+            assert name in guide
+        assert '多选' in guide and '文件夹' in guide and 'Extract' not in guide
+
+
+def test_volume_guide_follows_translation_target(tmp_path):
+    from services.android_offline import bundle
+    from zipfile import ZipFile
+    apk, part = tmp_path / 'name.apk', tmp_path / 'game-0001.rtdata'
+    apk.write_bytes(b'apk')
+    part.write_bytes(b'data')
+    with ZipFile(bundle(apk, [part], lambda: None, locale='ja')) as archive:
+        guide = archive.read('README.txt').decode('utf8')
+        assert 'フォルダー' in guide and 'インストール' in guide
+        assert 'name.apk' in guide and 'game-0001.rtdata' in guide
+        assert '文件夹' not in guide and 'Extract' not in guide
+
+
+def test_all_target_languages_cover_installer_and_guide(tmp_path):
+    import json
+    from services.android_install_text import INSTALL_TEXT
+    from services.android_offline import _activity, _instructions
+    from services.translation_targets import TARGETS
+
+    assert INSTALL_TEXT.keys() == TARGETS.keys()
+    parts = [tmp_path / f'game-{n:04}.rtdata' for n in (1, 2)]
+    for locale, labels in INSTALL_TEXT.items():
+        java = _activity('testtoken', locale)
+        guide = _instructions(tmp_path / 'demo.apk', parts, locale)
+        assert 'getDefault()' not in java and 'rt_testtoken' in java
+        for label in (labels.folder, labels.files, labels.next_file, labels.importing,
+                      labels.invalid, labels.alternate, labels.retry):
+            assert label.strip() and json.dumps(label) in java, locale
+        for label in (labels.folder, labels.files, labels.retry, labels.extract,
+                      labels.install, labels.select):
+            assert label.strip() and label in guide, locale
+        assert all(part.name in guide for part in parts)
 
 
 def test_mobile_identity():

@@ -291,6 +291,8 @@ Menghuraikan skrip permainan secara statik dan menyusun cerita sebagai graf meng
 
 Semasa mengeksport untuk Android, muat turun dikira dalam kemajuan keseluruhan. Jumlah data yang dipindahkan dipaparkan di atas bar. Jika jumlah saiz tidak diketahui, hanya jumlah data yang diukur semasa muat turun dipaparkan tanpa peratusan. Semasa menyalin, membina pakej dan menyemak sumber APK, jumlah data yang telah diproses dipaparkan di atas bar yang sama. Semasa menandatangani dan mengesahkan tandatangan, masa yang berlalu dipaparkan dalam saat.
 
+Ekstrak keseluruhan ZIP Android dan pasang APK mengikut README.txt. Pada pelancaran pertama, pilih folder atau semua fail .rtdata serentak. Panduan pemasangan dan arahan pemilihan bahagian dalam aplikasi menggunakan bahasa sasaran projek. Pemilih fail sistem menggunakan bahasa peranti.
+
 ![Eksport permainan](../screenshots/06-export.png)
 
 Betulkan pemboleh ubah atau penanda yang rosak satu demi satu, kerana teks asal bagi entri ini akan dikekalkan semasa eksport. Jika terjemahan bercanggah dengan istilah atau nama watak bernama sama, terjemahan entri digunakan.

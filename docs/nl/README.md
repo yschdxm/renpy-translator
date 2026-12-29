@@ -44,6 +44,8 @@
 
 **Exporteren**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimenteel)
 
+Pak het Android-zipbestand volledig uit en installeer de APK volgens README.txt. Selecteer bij de eerste start de map of alle .rtdata-bestanden tegelijk. De installatiehandleiding en de meldingen in de app over het kiezen van delen gebruiken de doeltaal van het project. Het systeemvenster voor bestandsselectie gebruikt de taal van het apparaat.
+
 - **ZIP met originele structuur**　Bij succes wordt het gelijknamige bestand vervangen.
 - **Per platform**　Elke batch bewaart de pakketten per platform.
 

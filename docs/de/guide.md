@@ -294,6 +294,8 @@ Die Anwendung analysiert die Spielskripte ohne sie auszuführen und ordnet die H
 
 Beim Android-Export zählen Downloads zum Gesamtfortschritt. Über dem Balken steht die übertragene Datenmenge. Ist die Gesamtgröße unbekannt, wird nur die erfasste Datenmenge ohne Prozentangabe angezeigt. Beim Kopieren, Packen und Prüfen der APK-Ressourcen steht die bereits verarbeitete Datenmenge über demselben Balken. Beim Signieren und Prüfen der Signatur wird die verstrichene Zeit in Sekunden angezeigt.
 
+Entpacke die Android-ZIP-Datei vollständig und installiere die APK gemäß README.txt. Wähle beim ersten Start den Ordner oder alle .rtdata-Dateien auf einmal aus. Die Installationsanleitung und die Hinweise zu den Teildateien in der App erscheinen in der Zielsprache des Projekts. Die Dateiauswahl des Systems verwendet die Gerätesprache.
+
 ![Spiel exportieren](../screenshots/06-export.png)
 
 Korrigieren Sie jede fehlerhafte Variable oder jeden fehlerhaften Tag einzeln; andernfalls behält der Export für diese Einträge den Originaltext. Wenn eine Übersetzung mit einem gleichnamigen Glossarbegriff oder Personennamen kollidiert, hat die Übersetzung des Eintrags Vorrang.

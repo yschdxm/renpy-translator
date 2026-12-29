@@ -44,6 +44,8 @@
 
 **导出**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (实验性功能)
 
+完整解压 Android ZIP，按 README.txt 安装 APK。首次启动时可选择分卷所在文件夹，或一次选中所有 .rtdata 文件。安装说明和应用内的分卷提示使用项目目标语言，系统文件选择器使用设备语言。
+
 - **原结构 ZIP**　成功后替换同名文件。
 - **按平台打包**　按批次保留各平台成品。
 

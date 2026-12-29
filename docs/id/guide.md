@@ -282,6 +282,8 @@ Mengurai skrip gim secara statis dan menyusun cerita menjadi grafik menurut adeg
 
 Saat mengekspor untuk Android, unduhan diperhitungkan dalam progres keseluruhan. Jumlah data yang ditransfer muncul di atas bilah. Jika ukuran total tidak diketahui, hanya jumlah unduhan yang terukur yang ditampilkan, tanpa persentase. Saat menyalin, mengemas, dan memeriksa sumber daya APK, jumlah data yang telah diproses ditampilkan di atas bilah yang sama. Saat menandatangani dan memverifikasi tanda tangan, waktu yang berlalu ditampilkan dalam detik.
 
+Ekstrak seluruh ZIP Android dan instal APK sesuai petunjuk README.txt. Saat pertama kali dibuka, pilih folder atau semua file .rtdata sekaligus. Panduan instalasi dan petunjuk pemilihan bagian di aplikasi menggunakan bahasa target proyek. Pemilih berkas sistem menggunakan bahasa perangkat.
+
 ![Ekspor gim](../screenshots/06-export.png)
 
 Perbaiki satu per satu variabel atau tag yang rusak, jika tidak entri tersebut akan tetap memakai teks asli saat diekspor. Bila terjemahan berbenturan dengan istilah atau nama karakter yang sama, terjemahan entri yang dipakai.

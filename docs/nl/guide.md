@@ -279,6 +279,8 @@ Het spelscript wordt statisch geanalyseerd en het verhaal wordt als grafiek van 
 
 Bij het exporteren voor Android tellen downloads mee voor de totale voortgang. Boven de balk staat de hoeveelheid overgedragen gegevens. Als de totale grootte onbekend is, verschijnt alleen de gemeten hoeveelheid gedownloade gegevens zonder percentage. Tijdens het kopiëren, inpakken en controleren van APK-bronnen staat boven dezelfde balk hoeveel gegevens zijn verwerkt. Bij het ondertekenen en controleren van de handtekening wordt de verstreken tijd in seconden weergegeven.
 
+Pak het Android-zipbestand volledig uit en installeer de APK volgens README.txt. Selecteer bij de eerste start de map of alle .rtdata-bestanden tegelijk. De installatiehandleiding en de meldingen in de app over het kiezen van delen gebruiken de doeltaal van het project. Het systeemvenster voor bestandsselectie gebruikt de taal van het apparaat.
+
 ![Spel exporteren](../screenshots/06-export.png)
 
 Herzie beschadigde variabelen of labels per item; anders blijft voor die items bij het exporteren de brontekst staan. Botst een vertaling met een gelijknamige term of naam, dan geldt de vertaling van het item.

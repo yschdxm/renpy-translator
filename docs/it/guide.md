@@ -289,6 +289,8 @@ Analizza staticamente gli script del gioco e organizza la trama per scene: ogni 
 
 Durante l’esportazione per Android, i download contribuiscono all’avanzamento complessivo. La quantità di dati trasferiti appare sopra la barra. Se la dimensione totale è ignota, viene mostrata solo la quantità di dati scaricati rilevata, senza percentuale. Durante la copia, la creazione del pacchetto e la verifica delle risorse dell’APK, sopra la stessa barra viene indicata la quantità di dati elaborati. Durante la firma e la sua verifica vengono mostrati i secondi trascorsi.
 
+Estrai tutto lo ZIP Android e installa l’APK seguendo README.txt. Al primo avvio seleziona la cartella o tutti i file .rtdata insieme. La guida all’installazione e i messaggi dell’app per la selezione delle parti usano la lingua di destinazione del progetto. Il selettore di file di sistema usa la lingua del dispositivo.
+
 ![Esporta gioco](../screenshots/06-export.png)
 
 Correggi una per una le variabili o i tag danneggiati; in caso contrario quelle voci manterranno il testo originale all’esportazione. Se una traduzione entra in conflitto con una voce omonima del glossario o un nome di personaggio, prevale la traduzione della voce.

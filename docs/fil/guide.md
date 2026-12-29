@@ -291,6 +291,8 @@ Sinusuri nang static ang script ng laro at inaayos ang kuwento bilang mapa kada 
 
 Kapag nag-e-export para sa Android, kasama sa kabuuang progreso ang mga download. Makikita sa itaas ng bar ang dami ng nailipat na data. Kung hindi alam ang kabuuang laki, ang naitalang dami lang ng na-download ang ipinapakita, nang walang porsiyento. Sa pagkopya, pagbuo ng package at pagsuri sa mga resource ng APK, makikita sa itaas ng parehong bar ang dami ng naprosesong data. Sa paglagda at pagsuri sa lagda, makikita ang lumipas na oras sa segundo.
 
+I-extract ang buong Android ZIP at sundin ang README.txt para i-install ang APK. Sa unang pagbukas, piliin ang folder o sabay-sabay na piliin ang lahat ng .rtdata file. Ang gabay sa pag-install at mga mensahe sa app para sa pagpili ng mga bahagi ay nasa target na wika ng proyekto. Ginagamit ng tagapili ng file ng system ang wika ng device.
+
 ![I-export ang Laro](../screenshots/06-export.png)
 
 Ayusin nang isa-isa ang mga sirang variable o tag; kung hindi, pananatilihin ang orihinal na teksto sa export. Kapag magkasalungat ang salin sa terminong magkapareho ang pangalan, ang salin ng entry ang masusunod.

@@ -289,6 +289,8 @@ Az alkalmazás a játékszkripteket futtatás nélkül elemzi, és a története
 
 Android-exportáláskor a letöltés beleszámít a teljes folyamatba. Az átvitt adatmennyiség a folyamatjelző felett látható. Ha a teljes méret ismeretlen, csak a mért letöltött adatmennyiség látható, százalék nélkül. Másoláskor, csomagoláskor és az APK erőforrásainak ellenőrzésekor ugyanazon sáv felett látható a feldolgozott adatmennyiség. Aláíráskor és az aláírás ellenőrzésekor az eltelt idő jelenik meg másodpercben.
 
+Csomagold ki a teljes Android ZIP-et, majd telepítsd az APK-t a README.txt alapján. Első indításkor válaszd ki a mappát vagy egyszerre az összes .rtdata fájlt. A telepítési útmutató és az alkalmazásban a részek kiválasztására vonatkozó üzenetek a projekt célnyelvén jelennek meg. A rendszer fájlválasztója az eszköz nyelvét használja.
+
 ![Játék exportálása](../screenshots/06-export.png)
 
 Javítsa ki egyenként a megrongálódott változókat vagy címkéket, különben ezek a bejegyzések exportáláskor az eredeti szöveget tartják meg. Ha a fordítás ütközik az azonos nevű kifejezéssel vagy szereplővel, a bejegyzés fordítása az irányadó.

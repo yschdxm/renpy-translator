@@ -292,6 +292,8 @@ Statyczna analiza skryptów porządkuje fabułę w graf scen: każda scena ma ka
 
 Podczas eksportu na Androida pobieranie jest wliczane do ogólnego postępu. Ilość przesłanych danych widać nad paskiem. Jeśli rozmiar całkowity jest nieznany, widać tylko wykrytą ilość pobranych danych bez wartości procentowej. Podczas kopiowania, pakowania i sprawdzania zasobów APK nad tym samym paskiem widać ilość przetworzonych danych. Podczas podpisywania i weryfikacji podpisu wyświetla się czas, który upłynął, w sekundach.
 
+Rozpakuj całe archiwum ZIP dla Androida i zainstaluj APK zgodnie z README.txt. Przy pierwszym uruchomieniu wybierz folder lub wszystkie pliki .rtdata naraz. Instrukcja instalacji i komunikaty dotyczące wyboru części w aplikacji są w języku docelowym projektu. Systemowe okno wyboru plików używa języka urządzenia.
+
 ![Eksport gry](../screenshots/06-export.png)
 
 Popraw uszkodzone zmienne i znaczniki w każdej pozycji; w przeciwnym razie przy eksporcie w tych pozycjach pozostanie oryginał. Jeśli tłumaczenie koliduje z terminem lub imieniem o tej samej nazwie, pierwszeństwo ma tłumaczenie pozycji.

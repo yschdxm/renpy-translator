@@ -44,6 +44,8 @@
 
 **Eksport**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Percubaan)
 
+Ekstrak keseluruhan ZIP Android dan pasang APK mengikut README.txt. Pada pelancaran pertama, pilih folder atau semua fail .rtdata serentak. Panduan pemasangan dan arahan pemilihan bahagian dalam aplikasi menggunakan bahasa sasaran projek. Pemilih fail sistem menggunakan bahasa peranti.
+
 - **ZIP berstruktur asal**　Jika berjaya, fail dengan nama sama diganti.
 - **Pakej mengikut platform**　Pakej disimpan mengikut kelompok dan platform.
 

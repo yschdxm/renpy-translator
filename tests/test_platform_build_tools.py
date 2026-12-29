@@ -272,6 +272,7 @@ def test_staged_android_pipeline(build_case, tmp_path, monkeypatch, offline):
     for env in ['ANDROID_HOME', 'ANDROID_SDK_ROOT']:
         monkeypatch.delenv(env, raising=False)
     info['android']['offline'] = offline
+    info['android']['locale'] = 'ja'
     ran = []
     progress = []
     job.emit_progress = lambda value, text: progress.append((value, text))
@@ -294,7 +295,9 @@ def test_staged_android_pipeline(build_case, tmp_path, monkeypatch, offline):
             assert (payload / 'volume-index.json').is_file()
             assert (temp / 'game-0001.rtdata').read_bytes() == b'verified'
             assert 'app_rt_' in (local / 'renpy.py').read_text()
-            assert list(local.rglob('ImportGame.java'))
+            java = next(local.rglob('ImportGame.java')).read_text('utf8')
+            assert 'Locale.getDefault' not in java
+            assert json.dumps('フォルダーを選択') in java
         else:
             assert (payload / 'script.rpyc').read_bytes() == b'verified'
         with ZipFile(args[-1] / 'unsigned.apk', 'w') as z:
@@ -335,6 +338,9 @@ def test_staged_android_pipeline(build_case, tmp_path, monkeypatch, offline):
         assert stages[-1] == '正在校验 APK... (8/8 B)'
     assert [p for p, _ in progress] == sorted(p for p, _ in progress)
     assert result.endswith('.zip' if offline else '.apk')
+    if offline:
+        with ZipFile(output / result) as archive:
+            assert 'フォルダーを選択' in archive.read('README.txt').decode('utf8')
     assert not list(manager.rglob('*.p12'))
     assert list(output.iterdir()) == [output / result]
     assert (folder / 'content/game/script.rpyc').read_bytes() == b'original'

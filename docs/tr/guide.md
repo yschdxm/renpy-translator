@@ -281,6 +281,8 @@ Oyun betiğini statik olarak çözümler ve olay örgüsünü sahnelere göre gr
 
 Android için dışa aktarımda indirmeler genel ilerlemeye dahildir. Aktarılan veri miktarı çubuğun üzerinde gösterilir. Toplam boyut bilinmiyorsa yüzde verilmez, yalnızca ölçülen indirme miktarı gösterilir. Kopyalama, paketleme ve APK kaynaklarını doğrulama sırasında aynı çubuğun üzerinde işlenen veri miktarı gösterilir. İmzalama ve imza doğrulama sırasında geçen süre saniye cinsinden gösterilir.
 
+Android ZIP dosyasının tamamını çıkarın ve APK’yı README.txt dosyasındaki yönergelere göre yükleyin. İlk açılışta klasörü veya tüm .rtdata dosyalarını birlikte seçin. Kurulum kılavuzu ve uygulamadaki parça seçimi iletileri projenin hedef dilindedir. Sistemin dosya seçicisi cihazın dilini kullanır.
+
 ![Oyunu dışa aktar](../screenshots/06-export.png)
 
 Bozuk değişken veya etiketleri tek tek düzeltin; aksi hâlde bu kayıtlar dışa aktarılırken kaynak metin olarak kalır. Çeviri, aynı adlı terim veya kişi adıyla çakışıyorsa kaydın çevirisi esas alınır.

@@ -44,6 +44,8 @@
 
 **Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimental)
 
+Dezarhivați întregul ZIP pentru Android și instalați APK-ul conform README.txt. La prima pornire, selectați folderul sau toate fișierele .rtdata simultan. Ghidul de instalare și mesajele din aplicație pentru selectarea părților folosesc limba țintă a proiectului. Selectorul de fișiere al sistemului folosește limba dispozitivului.
+
 - **ZIP cu structura originală**　La succes se înlocuiește fișierul cu același nume.
 - **Pachete pe platforme**　Pachetele se păstrează pe loturi și platforme.
 

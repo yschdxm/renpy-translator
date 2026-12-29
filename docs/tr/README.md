@@ -44,6 +44,8 @@
 
 **Dışa aktarma**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Deneysel)
 
+Android ZIP dosyasının tamamını çıkarın ve APK’yı README.txt dosyasındaki yönergelere göre yükleyin. İlk açılışta klasörü veya tüm .rtdata dosyalarını birlikte seçin. Kurulum kılavuzu ve uygulamadaki parça seçimi iletileri projenin hedef dilindedir. Sistemin dosya seçicisi cihazın dilini kullanır.
+
 - **Özgün yapıda ZIP**　Başarılı olursa aynı adlı dosyanın üzerine yazılır.
 - **Platforma göre paketle**　Paketler her işlem ve platform için ayrı tutulur.
 

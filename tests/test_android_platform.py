@@ -214,6 +214,48 @@ def test_offline_empty_and_malformed_launcher(tmp_path):
     assert (tmp_path / 'game-0001.rtdata').read_bytes() == game.read_bytes()
 
 
+def test_offline_import_selection(tmp_path):
+    """Run the same selection loop as the APK without an Android SDK."""
+    import shutil
+    import subprocess
+    from services.android_offline import SELECTION
+
+    if not shutil.which('javac') or not shutil.which('java'):
+        pytest.skip('Android 分卷选择测试需要 JDK')
+    source = tmp_path / 'Check.java'
+    source.write_text('import java.io.*; import java.util.*;\n' + SELECTION + """
+class Check {
+    public static void main(String[] args) throws Exception {
+        Selection<String> files = new Selection<>();
+        files.add("game-0003.rtdata", "C");
+        files.add("README.txt", "ignored");
+        files.add("game-0001.rtdata", "A");
+        StringBuilder seen = new StringBuilder();
+        Selection.Reader<String> read = (part, item) -> seen.append(part).append(item);
+        files.importFrom(0, 3, read);
+        assert seen.toString().equals("0A");  // gap
+        files.add("game-0002.rtdata", "B");
+        try {
+            files.importFrom(1, 3, (part, item) -> {
+                if (item.equals("B")) throw new IOException();
+                read.read(part, item);
+            });
+            throw new AssertionError();
+        } catch (IOException expected) {}
+        assert seen.toString().equals("0A");
+        files.importFrom(1, 3, read);
+        assert seen.toString().equals("0A1B2C");
+        try {
+            files.add("game-0002.rtdata", "duplicate");
+            throw new AssertionError();
+        } catch (IOException expected) {}
+    }
+}
+""", encoding='ascii')
+    subprocess.run(['javac', source.name], cwd=tmp_path, check=True, timeout=60)
+    subprocess.run(['java', '-ea', '-cp', '.', 'Check'], cwd=tmp_path, check=True, timeout=30)
+
+
 def test_sdk_invalid_catalog_and_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, 'urlopen', lambda *a, **kw: io.BytesIO(b'12345'))
     with pytest.raises(ValueError, match='清单'):

@@ -292,6 +292,8 @@ L’analyse statique des scripts organise l’intrigue en scènes sous forme de 
 
 Pendant l’export Android, les téléchargements sont inclus dans la progression globale. Le volume transféré apparaît au-dessus de la barre. Si la taille totale est inconnue, seul le volume téléchargé observé est indiqué, sans pourcentage. Pendant la copie, la création du paquet et la vérification des ressources de l’APK, le volume de données traité s’affiche au-dessus de la même barre. Pendant la signature et sa vérification, le temps écoulé s’affiche en secondes.
 
+Décompressez entièrement le ZIP Android et installez l’APK en suivant README.txt. Au premier lancement, sélectionnez le dossier ou tous les fichiers .rtdata à la fois. Le guide d’installation et les invites de sélection des parties dans l’application utilisent la langue cible du projet. Le sélecteur de fichiers du système utilise la langue de l’appareil.
+
 ![Exportation du jeu](../screenshots/06-export.png)
 
 Ajoutez d’abord les polices, puis vérifiez les entrées non traduites et les avertissements d’exportation. Corrigez individuellement les variables ou balises endommagées, sinon leur texte original sera conservé à l’exportation. En cas de conflit entre une traduction et un terme ou un nom de personnage identique, la traduction de l’entrée est prioritaire.
