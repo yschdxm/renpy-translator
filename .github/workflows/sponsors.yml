@@ -1,7 +1,7 @@
 name: Sponsors
 on:
   schedule:
-    - cron: '13,43 * * * *'
+    - cron: '13 0 * * *' # 北京时间每天 08:13
   workflow_dispatch:
   push:
     branches: [master]

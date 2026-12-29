@@ -40,7 +40,7 @@ uv run --locked python scripts/check_delivery.py --base master
 
 ## README 爱发电与 Patreon 赞助墙
 
-[赞助墙工作流](../.github/workflows/sponsors.yml)在 master 合入生成器或工作流改动时运行，也可手动运行，每小时第 13 和 43 分钟定时同步。首次上线先确认仓库允许 Actions 写入独立的 sponsors 分支。各语言 README 共用该分支的 sponsors.svg 和 patreon.svg，GitHub 图片缓存可能延迟刷新。
+[赞助墙工作流](../.github/workflows/sponsors.yml)每天北京时间 08:13（UTC 00:13）定时同步。master 合入生成器或工作流改动时也会触发同步，另可手动运行。首次上线先确认仓库允许 Actions 写入独立的 sponsors 分支。各语言 README 共用该分支的 sponsors.svg 和 patreon.svg，GitHub 图片缓存可能延迟刷新。
 
 1. 在[爱发电开发者后台](https://ifdian.net/dashboard/dev)获取创作者 User ID 和 API Token，在 GitHub 仓库 Settings → Secrets and variables → Actions 中分别创建 `SPONSORKIT_AFDIAN_USER_ID` 和 `SPONSORKIT_AFDIAN_TOKEN`。未配置时只在首次运行创建爱心占位图，已有图片保持不变。
 2. 仅展示当前有效的「几粒小麦」（15 元/月）和「一把小麦」（55 元/月）订阅者，按方案名称和标价匹配，调整档位时同步修改 scripts/sponsors/wall.js 中的 tiers。自选金额、商品和过期订阅不展示。发布前确认公开致谢范围，昵称和头像会保留在 Git 历史中。需要隐藏时，将相关 `user.user_id` 用英文逗号分隔存入可选 Secret `AFDIAN_HIDDEN_IDS`，重新运行只更新当前图片。
