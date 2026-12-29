@@ -669,6 +669,12 @@ async function checkNamesGeometry(page, english, wide) {
   await page.locator(`html[lang="${english ? 'en' : 'zh-Hans'}"]`).waitFor()
   const row = page.locator('tbody tr').filter({ hasText: variable })
   await row.waitFor()
+  // 端口切换时先关闭提示，等遮罩退场再测量表格，避免点击触发自动滚动。
+  const portNotice = page.locator('.n-modal').filter({ hasText: /端口已更换|Port changed/ })
+  if (await portNotice.isVisible()) {
+    await portNotice.locator('.n-button--primary-type').click()
+    await page.locator('.n-modal-mask').waitFor({ state: 'hidden' })
+  }
   await page.evaluate(() => document.fonts.ready)
   const issues = await row.evaluate((row, { english, wide, variable }) => {
     const issues = []
