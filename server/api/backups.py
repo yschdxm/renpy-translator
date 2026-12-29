@@ -53,6 +53,11 @@ class Removal(BaseModel):
 async def delete(req: Removal, state: AppState = Depends(get_state)):
     if state.app_db.list_jobs(active_only=True):
         raise ApiError(409, 'BUSY', '请等待正在运行的任务完成后再清理')
+    with state.jobs.reserve('backup.delete', '清理备份', code='BUSY'):
+        return await _delete_backups(req, state)
+
+
+async def _delete_backups(req: Removal, state: AppState) -> dict:
     data = await listing(state)
     if not req.confirm_linked and (data['unreadable'] or any(
         r['id'] in req.ids and (r['current'] or r['history']) for r in data['items']
@@ -103,4 +108,8 @@ async def attach(name: str, game_dir: str = Form(''), version: str = Form(''),
             return {'id': key}
         finally:
             await state.run_sync(shutil.rmtree, work, True)
-    return {'job_id': state.jobs.create('backup.attach', f'备份原游戏 {name}', {'name': name}, body).id}
+    try:
+        return {'job_id': state.jobs.create('backup.attach', f'备份原游戏 {name}', {'name': name}, body).id}
+    except BaseException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise

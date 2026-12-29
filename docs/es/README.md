@@ -120,6 +120,7 @@ Además del flujo principal de traducción y exportación, incluye dos vistas au
   - La opción Buscar actualizaciones consulta GitHub Release y permite tanto la comprobación manual como la detección automática y silenciosa al iniciar.
 - **Sistema de tareas y diagnóstico**
   - Tareas largas persistentes en segundo plano y registros SSE en directo, con un panel de tareas, barra de estado e indicador de actividad. Al recargar o reiniciar, se restablece la conexión y se reproducen automáticamente los eventos.
+  - El registro bajo la barra de progreso muestra las etapas, los lotes y los resultados con su hora. Si hay un conflicto, se rechaza la nueva tarea. Vuelve a intentarlo cuando termine la tarea en curso.
   - Las tareas interactivas pueden quedar en pausa esperando confirmación, por ejemplo, al detectar una traducción existente o revisar texto incrustado. Al recargar la página, el diálogo vuelve a abrirse.
   - Las tareas del mismo tipo son mutuamente excluyentes para evitar duplicados. Puedes detener una traducción al terminar el lote o abortarla de inmediato. Los reintentos solo completan entradas pendientes dentro del alcance verificable de la tarea original.
   - Las estadísticas de uso muestran tendencias por modelo, tipo de token y proyecto. Admiten tarifas por franja horaria y recálculo de costes históricos. Los detalles se consultan en el registro de solicitudes. El registro de la aplicación se puede filtrar por palabra clave, nivel y módulo y se conserva 30 días de forma predeterminada.

@@ -550,6 +550,8 @@ Verifică mai întâi numele, termenii și stilul, apoi traduce în loturi inter
 
 ### Centrul de sarcini
 
+Jurnalul de sub bara de progres afișează etapele, loturile și rezultatele cu marcaje de timp. În caz de conflict, sarcina nouă este respinsă. Încercați din nou după încheierea sarcinii curente.
+
 După închiderea browserului, sarcinile continuă cât timp serviciul din fundal rulează. Redeschiderea interfeței permite consultarea progresului. Oprirea serviciului întrerupe sarcinile.
 
 După o eroare sau întrerupere, verifică mai întâi sarcina inițială în Centrul de sarcini. Dacă poate fi reîncercată, sunt completate numai intrările neterminate din domeniul inițial. Dacă domeniul nu poate fi confirmat, revino la pagina de origine și selectează din nou. Cererile deja trimise pot fi facturate în continuare.

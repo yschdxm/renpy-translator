@@ -547,6 +547,8 @@ Kontroller navn, termer og stil først, og oversett deretter grensesnitt og dial
 
 ### Oppgavesenter
 
+Loggen under fremdriftslinjen viser tidspunkt for trinn, grupper og resultater. Ved konflikt avvises den nye oppgaven. Prøv igjen når den pågående oppgaven er avsluttet.
+
 Når du lukker nettleseren, fortsetter oppgavene så lenge bakgrunnstjenesten kjører. Åpne grensesnittet igjen for å se fremdrift. Avslutning av tjenesten avbryter oppgavene.
 
 Etter en feil eller et avbrudd kontrollerer du først den opprinnelige oppgaven i oppgavesenteret. Ved nye forsøk behandles bare ufullførte oppføringer i det opprinnelige omfanget. Hvis omfanget ikke kan bekreftes, går du tilbake til den opprinnelige siden og velger på nytt. Allerede sendte forespørsler kan fortsatt medføre kostnader.

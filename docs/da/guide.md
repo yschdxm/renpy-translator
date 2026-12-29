@@ -547,6 +547,8 @@ Kontrollér først navne, termer og stil, og oversæt derefter brugerflade og di
 
 ### Opgavecenter
 
+Loggen under statuslinjen viser tidspunkter for trin, partier og resultater. Ved konflikt afvises den nye opgave. Prøv igen, når den aktuelle opgave er afsluttet.
+
 Når browseren lukkes, fortsætter opgaverne, så længe baggrundstjenesten kører. Åbn brugerfladen igen for at se status. Afslutning af tjenesten afbryder opgaverne.
 
 Hvis en opgave mislykkes eller afbrydes, kontrolleres den oprindelige opgave først i Opgavecenteret. Når den kan prøves igen, behandles kun uafsluttede poster inden for det oprindelige omfang. Hvis omfanget ikke kan bekræftes, skal posterne vælges igen på den oprindelige side. Allerede sendte anmodninger kan stadig faktureres.

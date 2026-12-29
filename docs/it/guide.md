@@ -545,6 +545,8 @@ Verifica prima nomi dei personaggi, glossario e guida di stile, poi traduci a lo
 
 ### Centro attività
 
+Il registro sotto la barra di avanzamento mostra fasi, lotti e risultati con l’orario. In caso di conflitto, la nuova attività viene rifiutata. Riprova al termine dell’attività in corso.
+
 Se chiudi il browser, le attività continuano finché il servizio in background resta in esecuzione. Riapri l’interfaccia per seguirne l’avanzamento. Arrestare il servizio interrompe le attività.
 
 In caso di errore o interruzione, controlla prima l’attività originale nel Centro attività. Se è disponibile il nuovo tentativo, verranno elaborate solo le voci non completate dell’ambito originale. Se l’ambito non può essere verificato, torna alla pagina originale e seleziona nuovamente le voci. Le richieste già inviate al fornitore possono comunque comportare addebiti.

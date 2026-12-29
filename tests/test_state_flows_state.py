@@ -373,6 +373,17 @@ async def test_prompts_migration_context_lines_and_project_runtime(tmp_path):
 
         # 未激活全局配置时回退项目旧关联模型
         assert state._current_model_config(state.project_manager.open_project('legacy_proj')).name == 'legacy'
+        # 后台批译在校验配置和规划批次时不能借用前台项目。
+        _create_temp_project(state, 'foreground')
+        await state.open_project('foreground')
+        background = state.project_runtime('legacy_proj')
+        try:
+            assert background.require_model_ready().name == 'legacy'
+            assert background.translation_service.config_provider() == (
+                legacy_cfg.max_context, legacy_cfg.max_tokens)
+            assert state.translator is None
+        finally:
+            background.close()
         await state.open_project('legacy_proj')
         from translate_options import parse_options
         assert parse_options(state.db.get_meta('translate_options')).context_lines == 7

@@ -14,7 +14,11 @@ repeat_policy: once | daily。错过时间点/窗口不补跑（电脑未开即�
 打开的项目；jobs/logger/项目管理器复用全局 AppState。
 """
 import asyncio
+from contextlib import nullcontext
 from datetime import datetime, timedelta
+
+from .errors import ApiError
+from .jobs.registry import JobRegistry
 
 
 class ProjectRuntime:
@@ -205,6 +209,21 @@ async def fire(state, task: dict) -> dict:
     返回 {job_id?, error?}；错误写入 task.last_status（不抛——调度循环
     不应因单个任务失败而中断）。
     """
+    # 打开项目库到任务登记之间有多次 await，此时不能让目录被删除或替换。
+    jobs = getattr(state, 'jobs', None)
+    guard = (jobs.reserve('scheduler.start', '启动定时任务', task['project'])
+             if isinstance(jobs, JobRegistry) else nullcontext())
+    try:
+        with guard:
+            return await _start(state, task)
+    except ApiError as exc:
+        state.app_db.update_scheduled_task(
+            task['id'], last_status=f'启动失败：{exc}',
+            last_fired_at=datetime.now().isoformat(timespec='seconds'))
+        return {'error': str(exc), 'code': exc.code}
+
+
+async def _start(state, task: dict) -> dict:
     rt = state.project_runtime(task['project'])
     if rt is None:
         state.app_db.update_scheduled_task(
@@ -229,7 +248,6 @@ async def fire(state, task: dict) -> dict:
 
 
 async def _dispatch(state, task: dict, rt: ProjectRuntime) -> dict:
-    from .errors import ApiError
     kind = task['kind']
     params = task.get('params') or {}
     # 只等待用户已启动的扫描。没有在途扫描时沿用已提交的数据，禁止定时任务触发新扫描。
@@ -298,12 +316,9 @@ async def _dispatch(state, task: dict, rt: ProjectRuntime) -> dict:
             result = await start_export_zip(rt, task['project'])
         else:
             result = {'job_id': None, 'message': f'未知任务类型: {kind}'}
-    except ApiError as e:
+    except (ApiError, asyncio.CancelledError):
         rt.close()
-        state.app_db.update_scheduled_task(
-            task['id'], last_status=f'启动失败：{e}',
-            last_fired_at=datetime.now().isoformat(timespec='seconds'))
-        return {'error': str(e)}
+        raise
     except Exception as e:  # noqa: BLE001 — 调度循环不因单任务中断
         rt.close()
         state.app_db.update_scheduled_task(
@@ -312,10 +327,16 @@ async def _dispatch(state, task: dict, rt: ProjectRuntime) -> dict:
         return {'error': str(e)}
     # 注意：任务创建成功时不能在此关闭 rt——任务体在后台继续使用
     # db/翻译服务线程池（提前 close 会报 cannot schedule new futures
-    # after shutdown）。终结后由 schedule_tick 统一释放。
+    # after shutdown）。任务退出时立即释放，避免下一次调度前目录仍被占用。
     job_id = (result or {}).get('job_id')
     if job_id:
         state._scheduled_runtimes[job_id] = rt
+        jobs = getattr(state, 'jobs', None)
+        if isinstance(jobs, JobRegistry) and (job := jobs.get(job_id)):
+            def release():
+                state._scheduled_runtimes.pop(job_id, None)
+                rt.close()
+            job.on_finished = release
         status = '已触发'
     else:
         rt.close()

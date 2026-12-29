@@ -39,7 +39,7 @@ async def start_story_build(state, incremental: bool = False,
 
     job = state.jobs.create(
         'graph.story-build',
-        '增量更新剧情图' if incremental else '构建剧情图', {}, body,
+        '增量更新剧情图' if incremental else '构建剧情图', {'_project': state.current_project}, body,
         exclusive=True)
     return {'job_id': job.id}
 
@@ -66,7 +66,7 @@ async def start_relations_build(state, engine_render: bool = False):
         job.emit_progress(1.0, '完成')
         return result
 
-    job = state.jobs.create('graph.relations-build', '构建人物关系图谱', {},
+    job = state.jobs.create('graph.relations-build', '构建人物关系图谱', {'_project': state.current_project},
                             body, exclusive=True)
     return {'job_id': job.id}
 

@@ -120,6 +120,7 @@ A fő fordítási és exportálási folyamat mellett két kiegészítő vizualiz
   - Alkalmazáson belüli frissítéskeresés (GitHub Release), kézi ellenőrzéssel és indításkori csendes automatikus kereséssel.
 - **Feladatrendszer és diagnosztika**
   - A hosszú feladatok a háttérben futnak és tartósan tárolódnak, valós idejű SSE-naplóval, lenyitható feladatközponttal, állapotsorral és futásjelzővel. Frissítés vagy újraindítás után automatikusan újracsatlakozik és visszajátssza az eseményeket.
+  - A folyamatjelző alatti napló időbélyeggel mutatja a szakaszokat, a kötegeket és az eredményeket. Ütközés esetén a rendszer elutasítja az új feladatot. Próbálja újra, ha a futó feladat véget ért.
   - Az interaktív feladatok szünetelhetnek kézi jóváhagyásig, például meglévő fordítás észlelése vagy beágyazott szöveg felülvizsgálata esetén. Az oldal frissítése után a párbeszédablak automatikusan újra megnyílik.
   - Azonos típusú feladatok nem futhatnak párhuzamosan, így nincsenek ismétlődések. A fordítás az aktuális köteg végén leállítható vagy azonnal megszakítható. Újrapróbáláskor csak az eredeti feladat igazolható hatókörébe tartozó, befejezetlen tételek futnak.
   - A használati statisztikák oldala modell, Token-típus és projekt szerint mutat trendeket. Idősávos árazást és a korábbi költségek újraszámítását is támogatja. A részletek a kérésnaplóban tekinthetők meg. Az alkalmazásnapló kulcsszó, szint és modul szerint szűrhető. Alapértelmezett megőrzési ideje 30 nap.

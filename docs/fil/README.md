@@ -120,6 +120,7 @@ Bukod sa pangunahing proseso ng pagsasalin at pag-export, may dalawang pantulong
   - “Maghanap ng update” sa app gamit ang GitHub Release, na may manu-manong pagsusuri at tahimik na awtomatikong pagsusuri sa pagsisimula
 - **Sistema ng gawain at diagnostics**
   - Nananatili sa background ang mahahabang gawain at may real-time na SSE log, drawer ng sentro ng mga gawain, status bar at badge habang tumatakbo. Awtomatikong kumokonekta muli at nire-replay ang mga event pagkaraang mag-refresh o mag-restart.
+  - Makikita sa log sa ilalim ng progress bar ang oras ng bawat yugto, batch at resulta. Kung may salungatan, tatanggihan ang bagong gawain. Subukan muli kapag natapos na ang kasalukuyang gawain.
   - Maaaring suspindihin ang interactive na gawain habang naghihintay ng manu-manong kumpirmasyon, gaya ng pagtukoy sa umiiral na salin o pagsusuri ng nakapaloob na teksto. Awtomatikong nagbubukas muli ang dialog pagkatapos i-refresh ang pahina.
   - Hindi pinapayagan ang sabayang gawain ng parehong uri upang maiwasan ang pagdodoble. Maaaring ihinto ang pagsasalin pagkatapos ng kasalukuyang batch o agad kanselahin. Sa retry, tanging mga hindi pa tapos sa matitiyak na saklaw ng orihinal na gawain ang pinoproseso.
   - Makikita sa pahina ng paggamit ang mga trend ayon sa modelo, uri ng Token at proyekto, may pagpepresyo ayon sa oras at muling pagkalkula ng mga dating gastos, at makikita ang detalye sa log ng request. Maaaring i-filter ang log ng application ayon sa keyword, level at module. Itinatago ito nang 30 araw bilang default.

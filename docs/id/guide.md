@@ -538,6 +538,8 @@ Periksa dulu nama karakter, istilah, dan gaya, lalu terjemahkan antarmuka dan di
 
 ### Pusat tugas
 
+Log di bawah bilah kemajuan menampilkan tahapan, batch, dan hasil beserta waktunya. Jika terjadi konflik, tugas baru ditolak. Coba lagi setelah tugas yang sedang berjalan selesai.
+
 Setelah peramban ditutup, tugas akan terus berjalan selama layanan latar belakang masih berjalan. Buka kembali antarmuka untuk melihat kemajuannya. Menghentikan layanan akan memutus tugas.
 
 Setelah gagal atau terputus, periksa dulu tugas aslinya di pusat tugas. Bila dapat dicoba lagi, hanya entri yang belum selesai dalam cakupan aslinya yang dikerjakan. Jika cakupan tidak dapat dipastikan, kembali ke halaman asal dan pilih ulang. Permintaan yang sudah dikirim mungkin tetap ditagih.

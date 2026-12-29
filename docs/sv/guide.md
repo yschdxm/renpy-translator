@@ -547,6 +547,8 @@ Kontrollera först namn, termer och stil, och översätt sedan gränssnitt och d
 
 ### Uppgiftscenter
 
+Loggen under förloppsindikatorn visar steg, batcher och resultat med tidsstämplar. Vid en konflikt avvisas den nya uppgiften. Försök igen när den pågående uppgiften är avslutad.
+
 När du stänger webbläsaren fortsätter uppgifterna så länge bakgrundstjänsten körs. Öppna gränssnittet igen för att se förloppet. Om du avslutar tjänsten avbryts uppgifterna.
 
 Efter ett fel eller ett avbrott kontrollerar du först den ursprungliga uppgiften i uppgiftscentret. Om den går att köra igen bearbetas bara poster som inte slutförts inom det ursprungliga omfånget. Om omfånget inte kan bekräftas går du tillbaka till sidan och väljer på nytt. Förfrågningar som redan har skickats kan fortfarande debiteras.

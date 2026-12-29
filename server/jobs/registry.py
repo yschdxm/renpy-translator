@@ -1,8 +1,12 @@
 """Job / JobRegistry：任务生命周期、事件发射、ask/answer、取消"""
 import asyncio
+from collections import Counter
+from collections.abc import Iterator
 from contextlib import contextmanager
 import logging
 import math
+import os
+from pathlib import Path
 import threading
 import time
 import traceback
@@ -14,7 +18,9 @@ from services.cancellation import JobCancelled
 from ..appdb import AppDatabase
 from ..errors import ApiError
 from .activity import JobActivityState
+from .concurrency import Occupation
 from .events import EventBus
+from .task_log import Milestones, entry, outcome
 
 _log = logging.getLogger('renpy_translator.jobs')
 
@@ -34,8 +40,10 @@ class Job:
         self.can_drain = kind.startswith(('texts.translate-', 'texts.failed-retry.', 'names.translate-all.'))
         self.abort_event = threading.Event() if self.can_drain else self.cancel_event
         self.done = False  # 任务体已结束（成功/失败/取消）
+        self.on_finished: Callable[[], None] | None = None
         self._last_progress = (0.0, '', 0.0)  # 进度节流状态
         self._progress_lock = threading.RLock()
+        self._milestones = Milestones()
         self._loop = asyncio.get_running_loop()
         self._answer_future: asyncio.Future | None = None
         self._question_id: str = ''
@@ -80,8 +88,18 @@ class Job:
     def _emit(self, kind: str, data: dict):
         self.registry.app_db.add_event(self.id, kind, data)
 
-    def emit_log(self, text: str):
-        self._emit('log', {'text': text})
+    def _write_log(self, data: dict) -> None:
+        try:
+            self._emit('log', data)
+        except Exception as exc:
+            # 窗口日志不可改变任务结果，尤其不能将已付费成功的任务标为可重试。
+            _log.warning('任务 %s 日志写入失败 %s', self.id, type(exc).__name__)
+
+    def emit_log(self, text: str, *, category: str = 'detail') -> None:
+        """写入任务窗口及回放，忽略终态后迟到的回调。"""
+        with self._progress_lock:
+            if not self.done and text:
+                self._write_log(entry(category, text))
 
     def emit_progress(self, value: float, text: str = ''):
         """回报进度：value 为 0-1（前端 ProgressLine 统一消费）。
@@ -98,23 +116,30 @@ class Job:
             now = time.monotonic()
             last_v, last_t, last_time = self._last_progress
             value = round(max(last_v, min(1.0, value)), 4)
-            if last_time and value < 1 and now - last_time < 0.3 and value - last_v < 0.005:
-                return
             text = text or last_t
             if last_time and value == last_v and text == last_t:
+                return
+            category = self._milestones.update(value, text, now)
+            if not category and last_time and value < 1 and now - last_time < 0.3 and value - last_v < 0.005:
                 return
             self._last_progress = (value, text, now)
             self.registry.app_db.update_job(self.id, progress=value, stage=text)
             self._emit('progress', {'value': value, 'text': text})
+            if category:
+                self.emit_log(text, category=category)
 
     def emit_stage(self, stage: str):
         with self._progress_lock:
             if self.done:
                 return
-            value, _, ts = self._last_progress
+            value, previous, ts = self._last_progress
+            if stage == previous:
+                return
             self._last_progress = value, stage, ts
             self.registry.app_db.update_job(self.id, stage=stage)
             self._emit('stage', {'stage': stage})
+            if self._milestones.update(value, stage, time.monotonic()):
+                self.emit_log(stage, category='stage')
 
     # ---- 取消 ----
 
@@ -134,7 +159,9 @@ class Job:
                 self.clear_activity()
         if not already or (immediate and not aborted):
             self._emit('stopping', {'immediate': hard})
-            if hard:
+            if not self.can_drain:
+                self.emit_stage('正在取消')
+            elif hard:
                 self.emit_stage('正在取消（中止当前请求）…')
                 self.emit_log('收到取消请求：正在中止在途模型请求并停止后续批次'
                               '（客户端断开不能保证服务端立即停止计费）')
@@ -158,6 +185,7 @@ class Job:
         question = {'question_id': qid, 'type': qtype, 'payload': payload}
         db = self.registry.app_db
         db.update_job(self.id, status='waiting_input', question=question)
+        self.emit_log('等待确认', category='status')
         self._emit('question', question)
 
         fut = self._loop.create_future()
@@ -170,6 +198,7 @@ class Job:
             db.update_job(self.id, status='running', question=None)
             self._emit('answered', {'question_id': qid})
         self.check_cancelled()
+        self.emit_log('已确认', category='status')
         return answer
 
     def try_answer(self, question_id: str, answer: Any) -> bool:
@@ -184,51 +213,105 @@ class Job:
 class JobRegistry:
     """任务注册表：内存中的活跃任务 + db 持久化"""
 
-    def __init__(self, app_db: AppDatabase, bus: EventBus):
+    def __init__(self, app_db: AppDatabase, bus: EventBus,
+                 current_project: Callable[[], str] = lambda: '',
+                 project_key: Callable[[str], str] = os.path.normcase):
         self.app_db = app_db
         self.bus = bus
+        self._current_project = current_project
+        self._project_key = project_key
         self._jobs: dict[str, Job] = {}
         # create 和任务 finally 都在同一事件循环，不跨 await 进行检查和登记。
         self._claimed: set[tuple[str, str, int]] = set()
+        self._active: dict[Occupation, str] = {}
+        self._singles: Counter[tuple[str, str]] = Counter()
+
+    def _check(self, request: Occupation, *, code: str = 'JOB_ACTIVE', parent: str = '') -> None:
+        for active, job_id in self._active.items():
+            # 更新成功后在关闭任务前派生独立连接的本地扫描，仅豁免该父任务。
+            if (parent and parent == job_id and active.kind == 'project.update'
+                    and request.kind == 'embedded.auto' and active.project == request.project):
+                continue
+            if request.conflicts(active):
+                # 复核窗口允许逐条精判，此时主任务已挂起，不会同时写入判定。
+                if request.kind == 'single.embedded' and active.kind == 'embedded.scan' and job_id:
+                    waiting = self._jobs[job_id]._answer_future
+                    if waiting is not None and not waiting.done():
+                        continue
+                raise ApiError(409, code, f'无法同时执行，请等待「{active.label}」结束后再试')
+        # 跨页清除可能在一个请求内占用数千个 ID，只需按项目和内容类型比较。
+        for project, kind in self._singles:
+            # 校对草稿只读，已在每次发送、读库及返回前复查原会话，关闭后会自行失效。
+            if kind == 'draft' and request.kind in ('session.open', 'session.close'):
+                continue
+            if request.conflicts(Occupation(kind, '', project)):
+                raise ApiError(409, code, '有条目正在处理，请等待完成后再试')
 
     @contextmanager
-    def claim_one(self, project, content, item_id):
-        key = (project, content, int(item_id))
+    def reserve(self, kind: str, label: str, project: str = '', *,
+                code: str = 'JOB_ACTIVE') -> Iterator[None]:
+        """跨 await 保护不经过 create 的短操作，退出即释放，不创建任务记录。"""
+        request = Occupation(kind, label, self._project_key(project) if project else '')
+        self._check(request, code=code)
+        self._active[request] = ''
+        try:
+            yield
+        finally:
+            del self._active[request]
+
+    @contextmanager
+    def claim_one(self, project: str, content: str, item_id: int, *, draft: bool = False) -> Iterator[None]:
+        """按项目、内容类型及 ID 占用条目，草稿允许原会话失效。"""
+        key = (self._project_key(project), content, int(item_id))
         if key in self._claimed:
             raise ApiError(409, 'JOB_ACTIVE', '条目正在翻译，请等待当前任务完成')
+        kind = 'draft' if draft else 'single.' + content
+        self._check(Occupation(kind, '', key[0]))
+        group = key[0], kind
+        self._singles[group] += 1
         self._claimed.add(key)
         try:
             yield
         finally:
             self._claimed.discard(key)
+            self._singles[group] -= 1
+            if not self._singles[group]:
+                del self._singles[group]
 
     def create(self, kind: str, label: str, payload: dict,
                body: Callable[[Job], Awaitable[Any]],
                exclusive: bool = False) -> Job:
         """创建并启动任务。body(job) 为协程，返回值写入 result。
 
-        exclusive=True 时同 kind 已有活跃任务（running/waiting_input）则抛 409。
+        登记前检查项目、共享资源和条目。exclusive 额外限制同一项目的同类任务。
         """
-        if exclusive:
-            for rec in self.app_db.list_jobs(active_only=True):
-                if rec['kind'] == kind:
-                    raise ApiError(
-                        409, 'JOB_ACTIVE',
-                        f'已有同类型任务正在进行: {rec["label"] or rec["id"]}')
         payload = dict(payload)
         claim = payload.pop('_claim', None)
-        keys = set()
+        project = payload.pop('_project', None)
+        if project is None:
+            project = payload.get('name') or self._current_project()
+        if kind == 'names.prepare' and payload.get('project_key'):
+            project = Path(payload['project_key']).parent.name
+        if kind in ('settings.sdk-download', 'backup.verify'):
+            project = ''
         if claim:
             project, content, ids = claim
+        project = self._project_key(project) if project else ''
+        keys = set()
+        if claim:
             keys = {(project, content, int(item)) for item in ids}
             if not self._claimed.isdisjoint(keys):
                 raise ApiError(409, 'ITEMS_ACTIVE', '所选条目正在翻译，请等待任务完成后再试')
+        request = Occupation(kind, label, project, exclusive)
+        self._check(request, parent=payload.pop('_parent', ''))
         from prompt_store import request_snapshot
         prompt_context = request_snapshot()
         job_id = self.app_db.create_job(kind, label, payload)
         self._claimed.update(keys)
+        self._active[request] = job_id
         job = Job(self, job_id, kind, label)
         self._jobs[job_id] = job
+        job.emit_log(label, category='start')
 
         async def _run():
             from llm_client import RequestCancelledError, bind_request_context
@@ -280,6 +363,13 @@ class JobRegistry:
                          'detail': detail})
             finally:
                 end_trace(token)
+                if job.on_finished:
+                    try:
+                        job.on_finished()
+                    except Exception:
+                        _log.exception('任务资源释放失败 %s', job.id)
+                    job.on_finished = None
+                del self._active[request]
                 self._claimed.difference_update(keys)
                 job.done = True
                 # 句柄保留在内存中直到终态事件送达（前端可能立刻 answer/cancel 已结束的任务）
@@ -305,6 +395,7 @@ class JobRegistry:
         job.clear_activity()
         try:
             self.app_db.update_job(job.id, **fields)
+            job._write_log(outcome(event))
             job._emit('status', event)
         except Exception as e:
             _log.warning('任务 %s 终态写库失败: %s', job.id, e, exc_info=True)
@@ -336,6 +427,10 @@ class JobRegistry:
         job = self._jobs.get(job_id)
         if not job:
             return False
+        if job.kind == 'embedded.scan' and question_id == job._question_id:
+            for active, ident in self._active.items():
+                if ident == job_id and self._singles[active.project, 'single.embedded']:
+                    raise ApiError(409, 'JOB_ACTIVE', '无法同时执行，请等待「单条精判」结束后再试')
         return job.try_answer(question_id, answer)
 
     def cancel(self, job_id: str, *, immediate=False) -> bool:

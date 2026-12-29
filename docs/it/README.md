@@ -120,6 +120,7 @@ Oltre al flusso principale di traduzione ed esportazione, sono incluse due viste
   - Il comando Controlla aggiornamenti usa GitHub Release e consente il controllo manuale e la verifica automatica silenziosa all’avvio.
 - **Sistema di attività e diagnostica**
   - Attività lunghe persistenti in background e log SSE in tempo reale, con pannello del centro attività, barra di stato e indicatore di esecuzione. Al ricaricamento o al riavvio si riconnette e riproduce gli eventi automaticamente.
+  - Il registro sotto la barra di avanzamento mostra fasi, lotti e risultati con l’orario. In caso di conflitto, la nuova attività viene rifiutata. Riprova al termine dell’attività in corso.
   - Le attività interattive possono essere sospese in attesa di conferma umana, ad esempio quando viene rilevata una traduzione esistente o si rivede testo incorporato. Ricaricando la pagina, la finestra di dialogo si riapre automaticamente.
   - Le attività dello stesso tipo sono mutuamente esclusive per evitare duplicati. La traduzione può fermarsi dopo il lotto corrente o essere interrotta subito. I tentativi successivi completano solo le voci rimaste nell’ambito verificabile dell’attività originale.
   - Le statistiche mostrano l’andamento per modello, tipo di token e progetto. Supportano tariffe per fascia oraria e ricalcolo dei costi storici. I dettagli sono consultabili nel registro delle richieste. Il registro dell’applicazione è filtrabile per parola chiave, livello e modulo e viene conservato per 30 giorni per impostazione predefinita.

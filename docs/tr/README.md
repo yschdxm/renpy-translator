@@ -120,6 +120,7 @@ Temel çeviri ve dışa aktarma akışının yanında büyük görsel romanlara 
   - Uygulama içinden GitHub Release üzerinden «Güncellemeleri denetle», elle denetim veya başlangıçta sessiz otomatik algılama
 - **Görev sistemi ve tanılama**
   - Arka planda kalıcı uzun görevler, gerçek zamanlı SSE günlükleri, görev merkezi çekmecesi, durum çubuğu ve çalışma rozeti. Yenileme veya yeniden başlatma sonrası otomatik yeniden bağlanma ve olayları yeniden oynatma
+  - İlerleme çubuğunun altındaki günlükte aşamalar, gruplar ve sonuçlar zaman damgalarıyla gösterilir. Çakışma durumunda yeni görev reddedilir. Geçerli görev sona erdiğinde yeniden deneyin.
   - Etkileşimli görevler kullanıcı onayı beklemek üzere askıya alınabilir (mevcut çeviri algılama ve gömülü metin inceleme). Sayfa yenilenince iletişim kutusu yeniden açılır
   - Aynı tür görevler yinelenmeyi önlemek için eşzamanlı çalışmaz. Çeviri mevcut grup tamamlandıktan sonra durdurulabilir veya hemen kesilebilir. Yeniden deneme yalnızca özgün görevin doğrulanabilir kapsamındaki tamamlanmamış öğeleri işler
   - Kullanım istatistikleri sayfasında modele, Token türüne ve projeye göre eğilimler görülebilir. Zaman dilimine göre ücretlendirme ve geçmiş maliyetleri yeniden hesaplama desteklenir. İstek günlüğünde ayrıntılar incelenebilir. Uygulama günlüğü anahtar sözcük, düzey ve modüle göre filtrelenebilir ve varsayılan olarak 30 gün saklanır

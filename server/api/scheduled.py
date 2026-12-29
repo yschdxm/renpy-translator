@@ -162,5 +162,7 @@ async def run_now(task_id: str, state: AppState = Depends(get_state)):
     result = await fire(state, task)
     if result.get('error') == 'project-missing':
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {task["project"]}')
+    if result.get('code') in ('JOB_ACTIVE', 'ITEMS_ACTIVE'):
+        raise ApiError(409, result['code'], result['error'])
     return {'job_id': result.get('job_id'),
             'message': '已发起执行' if result.get('job_id') else '未能发起（详见任务中心/上次状态）'}

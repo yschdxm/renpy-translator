@@ -110,6 +110,10 @@ def _prune_tree(src: Path, dst: Path) -> list[str]:
 class _ScheduledProject(ProjectRuntime):
     """冻结后台请求时也使用调度项目，避免委托给前台会话而记错项目。"""
 
+    def require_model_ready(self):
+        """按定时任务项目校验旧版关联配置，保留全局激活配置优先级。"""
+        return self._base.require_model_ready(self.db)
+
     def build_frozen_translator(self, cfg=None):
         return self._base.build_frozen_translator(cfg, project=self.current_project, db=self.db)
 
@@ -136,7 +140,8 @@ class AppState:
         if not self.app_db.get_setting('setup_origin'):
             self.app_db.set_setting('setup_origin', 'existing' if existing else 'new')
         self.bus = EventBus()
-        self.jobs = JobRegistry(self.app_db, self.bus)
+        self.jobs = JobRegistry(self.app_db, self.bus, lambda: self.current_project,
+                                lambda name: os.path.normcase(self.project_manager.project_dir(name)))
         self.config_manager = ConfigManager(str(self.root / 'config'))
         self._config_lock = threading.Lock()
         self._price_generations: dict[str, int] = {}
@@ -301,7 +306,7 @@ class AppState:
                 translator=translator, db=db, logger=self.logger,
                 max_context_tokens=getattr(cfg, 'max_context', None),
                 max_tokens=getattr(cfg, 'max_tokens', None))
-            tsvc.config_provider = self._make_config_provider()
+            tsvc.config_provider = self._make_config_provider(db)
         return _ScheduledProject(self, name, db, translator, tsvc)
 
     def _clean_temp(self):
@@ -677,10 +682,10 @@ class AppState:
         return (self.config_manager.get_config_by_name(legacy)
                 if legacy else None)
 
-    def _make_config_provider(self):
+    def _make_config_provider(self, db=None):
         """每次批量翻译前重读模型配置，返回 (max_context_tokens, max_tokens)"""
         def config_provider():
-            mc = self._current_model_config()
+            mc = self._current_model_config(db)
             if not mc:
                 return None
             return (getattr(mc, 'max_context', None),
@@ -783,12 +788,13 @@ class AppState:
         if self._relocation_lock.locked():
             raise ApiError(409, 'RELOCATION_BUSY', '数据目录正在迁移，请等待完成')
         async with self._relocation_lock:
-            task = asyncio.create_task(self._relocate_home(new_home))
-            try:
-                return await asyncio.shield(task)
-            except asyncio.CancelledError:
-                await task
-                raise
+            with self.jobs.reserve('home.move', '迁移数据目录', code='JOBS_RUNNING'):
+                task = asyncio.create_task(self._relocate_home(new_home))
+                try:
+                    return await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    await task
+                    raise
 
     async def _relocate_home(self, new_home: Path) -> dict:
         """迁移用户数据到新目录并切换。预检失败不打断运行状态。

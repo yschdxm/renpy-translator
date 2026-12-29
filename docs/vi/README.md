@@ -120,6 +120,7 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
   - Chức năng «Kiểm tra cập nhật» trong ứng dụng qua GitHub Release, hỗ trợ kiểm tra thủ công và tự kiểm tra âm thầm khi khởi động
 - **Hệ thống tác vụ và chẩn đoán**
   - Tác vụ dài chạy và lưu trạng thái ở nền cùng nhật ký SSE thời gian thực. Có ngăn Trung tâm tác vụ, thanh trạng thái và huy hiệu đang chạy. Khi làm mới hoặc khởi động lại, ứng dụng tự kết nối lại và phát lại sự kiện.
+  - Nhật ký dưới thanh tiến trình hiển thị các giai đoạn, lô và kết quả kèm thời gian. Nếu có xung đột, tác vụ mới sẽ bị từ chối. Hãy thử lại khi tác vụ hiện tại kết thúc.
   - Tác vụ tương tác có thể tạm dừng chờ xác nhận thủ công, chẳng hạn khi phát hiện bản dịch có sẵn hoặc cần rà soát văn bản nhúng. Hộp thoại tự mở lại khi làm mới trang.
   - Các tác vụ cùng loại loại trừ nhau để tránh trùng. Có thể chọn **Dừng sau khi hoàn tất lô hiện tại** để chờ và lưu kết quả của các yêu cầu đã gửi, hoặc **Dừng ngay** để ngắt yêu cầu. Nhà cung cấp vẫn có thể tính phí cho yêu cầu đã gửi. Khi thử lại, ứng dụng chỉ xử lý các mục chưa hoàn tất trong phạm vi xác định được của tác vụ gốc.
   - Trang thống kê sử dụng hiển thị xu hướng theo mô hình, loại Token và dự án, hỗ trợ định giá theo khung giờ và tính lại chi phí lịch sử. Có thể xem chi tiết trong nhật ký yêu cầu. Nhật ký ứng dụng lọc được theo từ khóa, mức độ và mô-đun, mặc định giữ 30 ngày.

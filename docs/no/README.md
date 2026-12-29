@@ -120,6 +120,7 @@ I tillegg til hovedflyten for oversettelse og eksport følger det med to visuali
   - Se etter oppdateringer i programmet via GitHub Releases, manuelt eller stille og automatisk ved oppstart.
 - **Oppgavesystem og diagnostikk**
   - Langvarige bakgrunnsoppgaver lagres og gir sanntidslogger over SSE. Oppgavesenteret kan trekkes ut, og det finnes statuslinje og indikator for kjørende oppgaver. Etter oppdatering eller omstart kobles programmet til igjen og spiller av fremdriften automatisk.
+  - Loggen under fremdriftslinjen viser tidspunkt for trinn, grupper og resultater. Ved konflikt avvises den nye oppgaven. Prøv igjen når den pågående oppgaven er avsluttet.
   - Interaktive oppgaver kan vente på manuell bekreftelse, for eksempel ved oppdagelse av eksisterende oversettelser eller gjennomgang av innebygd tekst. Dialogboksen åpnes automatisk igjen når du åpner nettleseren på nytt.
   - Oppgaver av samme type utelukker hverandre for å unngå duplikater. Oversettelse kan stoppes etter gjeldende batch eller avbrytes med en gang. Nye forsøk gjelder bare ufullførte oppføringer innenfor omfanget som kan bekreftes for den opprinnelige oppgaven.
   - Bruksstatistikken viser utvikling etter modell, tokentype og prosjekt, med tidsbasert prising og ny beregning av tidligere kostnader. Detaljer finnes i forespørselsloggen. Programloggen kan filtreres etter søkeord, nivå og modul og beholdes som standard i 30 dager.

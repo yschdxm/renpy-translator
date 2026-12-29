@@ -120,6 +120,7 @@ Selain alur utama penerjemahan dan ekspor, tersedia dua tampilan visual tambahan
   - “Periksa pembaruan” dalam aplikasi melalui GitHub Release, dengan pemeriksaan manual dan deteksi otomatis di latar saat aplikasi dimulai.
 - **Sistem tugas dan diagnostik**
   - Tugas panjang disimpan dan dijalankan di latar dengan log SSE waktu nyata, panel pusat tugas, bilah status, dan lencana proses aktif. Setelah halaman dimuat ulang atau aplikasi dimulai ulang, koneksi pulih dan peristiwa diputar kembali secara otomatis.
+  - Log di bawah bilah kemajuan menampilkan tahapan, batch, dan hasil beserta waktunya. Jika terjadi konflik, tugas baru ditolak. Coba lagi setelah tugas yang sedang berjalan selesai.
   - Tugas interaktif dapat dijeda untuk menunggu konfirmasi manual, misalnya setelah terjemahan bawaan terdeteksi atau untuk meninjau teks tersemat. Setelah halaman dimuat ulang, dialog terbuka kembali secara otomatis.
   - Tugas sejenis saling mengecualikan agar tidak terduplikasi. Penerjemahan dapat dihentikan setelah batch ini selesai atau langsung dibatalkan. Percobaan ulang hanya mengisi entri yang belum selesai dalam cakupan tugas semula yang dapat dipastikan.
   - Halaman statistik penggunaan menampilkan tren berdasarkan model, jenis Token, dan proyek. Halaman ini mendukung harga per rentang waktu dan penghitungan ulang biaya historis. Detail dapat diperiksa di log permintaan. Log aplikasi dapat difilter berdasarkan kata kunci, tingkat, dan modul, dengan retensi bawaan 30 hari.

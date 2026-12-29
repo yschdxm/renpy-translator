@@ -120,6 +120,7 @@ Além do fluxo principal de tradução e exportação, há duas visualizações 
   - A opção Verificar atualizações no aplicativo usa o GitHub Release, com verificação manual e detecção automática silenciosa na inicialização.
 - **Sistema de tarefas e diagnóstico**
   - Tarefas longas persistentes em segundo plano e logs SSE em tempo real, com painel de tarefas, barra de status e indicador de execução. Ao recarregar ou reiniciar, reconecta e reproduz os eventos automaticamente.
+  - O registro abaixo da barra de progresso mostra etapas, lotes e resultados com os respectivos horários. Em caso de conflito, a nova tarefa é recusada. Tente novamente quando a tarefa atual terminar.
   - Tarefas interativas podem ser suspensas para aguardar confirmação, como na detecção de tradução existente ou na revisão de texto incorporado. Ao recarregar a página, o diálogo reabre automaticamente.
   - Tarefas do mesmo tipo são mutuamente exclusivas para evitar duplicações. A tradução pode parar ao final do lote atual ou ser interrompida imediatamente. A nova tentativa completa apenas itens pendentes cujo escopo possa ser confirmado na tarefa original.
   - As estatísticas de uso mostram tendências por modelo, tipo de token e projeto, admitem preços por faixa de horário e recálculo de custos históricos. Os detalhes podem ser consultados no log de requisições. Os logs do aplicativo podem ser filtrados por palavra-chave, nível e módulo e são mantidos por 30 dias por padrão.

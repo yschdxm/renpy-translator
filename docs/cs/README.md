@@ -120,6 +120,7 @@ Kromě hlavního procesu překladu a exportu jsou pro rozsáhlé vizuální rom�
   - Kontrola aktualizací v aplikaci (GitHub Release) ručně nebo automaticky bez oznámení při spuštění
 - **Systém úloh a diagnostika**
   - Dlouhé úlohy na pozadí s ukládáním stavu a živým protokolem SSE, vysouvací panel centra úloh, stavový řádek a odznak běhu. Po obnovení stránky se sledování automaticky znovu připojí a uložené události se přehrají. Po restartu služby se nedokončené úlohy označí jako přerušené
+  - Protokol pod ukazatelem průběhu uvádí čas jednotlivých fází, dávek a výsledků. Při konfliktu se nová úloha odmítne. Zkuste to znovu po dokončení aktuální úlohy.
   - Interaktivní úlohy mohou čekat na potvrzení při zjištění existujícího překladu nebo při kontrole vloženého textu. Po obnovení stránky se dialog automaticky znovu otevře
   - Úlohy stejného typu se vzájemně vylučují, aby se neduplikovaly. Překlad lze zastavit po dokončení aktuální dávky nebo okamžitě přerušit. Již odeslané požadavky mohou být nadále účtovány. Opakování se týká jen nedokončených položek v ověřeném rozsahu původní úlohy
   - Statistiky využití ukazují trendy podle modelu, typu tokenů a projektu. Podporují ceny podle denní doby a přepočet dřívějších nákladů. Podrobnosti jsou v protokolu požadavků. Protokol aplikace lze filtrovat podle klíčového slova, úrovně a modulu a ve výchozím nastavení se uchovává 30 dní

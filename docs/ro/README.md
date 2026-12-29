@@ -120,6 +120,7 @@ Pe lângă procesul principal de traducere și export, sunt disponibile două vi
   - Comanda Verificare actualizări din aplicație folosește GitHub Release și permite verificarea manuală și detectarea automată silențioasă la pornire.
 - **Sistemul de sarcini și diagnosticare**
   - Sarcini lungi persistente în fundal și jurnale SSE în timp real, cu sertarul Centrului de sarcini, bara de stare și insigna de rulare. La reîncărcare sau repornire, reconectarea și reluarea evenimentelor sunt automate.
+  - Jurnalul de sub bara de progres afișează etapele, loturile și rezultatele cu marcaje de timp. În caz de conflict, sarcina nouă este respinsă. Încercați din nou după încheierea sarcinii curente.
   - Sarcinile interactive pot fi suspendate în așteptarea confirmării, de exemplu la detectarea unei traduceri existente sau la revizuirea textelor încorporate. Dialogul se redeschide automat după reîncărcarea paginii.
   - Sarcinile de același tip se exclud reciproc pentru a evita dublarea. Traducerea poate fi oprită după lotul curent sau întreruptă imediat. Reîncercarea completează numai intrările rămase în domeniul care poate fi confirmat pentru sarcina inițială.
   - Statisticile de utilizare arată tendințe după model, tip de token și proiect, acceptă tarife pe intervale orare și permit recalcularea costurilor istorice. Detaliile pot fi consultate în jurnalul cererilor. Jurnalul aplicației poate fi filtrat după cuvânt-cheie, nivel și modul și este păstrat implicit timp de 30 de zile.

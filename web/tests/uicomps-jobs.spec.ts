@@ -376,6 +376,8 @@ describe('JobProgressDialog', () => {
   })
 
   it('relocalizes titles, progress from SSE and activity labels while preserving game text', async () => {
+    const scrollTo = vi.fn()
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: scrollTo })
     const jobsStore = useJobsStore()
     jobsStore.track('localized', makeJob({
       id: 'localized', label: '全部翻译（对话，117455 条）',
@@ -384,21 +386,30 @@ describe('JobProgressDialog', () => {
     const wrapper = mountInProviders(JobProgressDialog, { job })
     try {
       const stream = jobsStore.channels.get(job.id) as unknown as FakeEventSource
+      stream.send('log', { seq: 1, time: '13:05:10', category: 'start', text: job.label })
+      stream.send('log', { seq: 2, time: '13:05:11', category: 'batch', text: '已处理 4/10，成功 3，待重试 1（第 2 批 · 4 条）' })
       stream.send('progress', { value: 0.4, text: '已处理 4/10，成功 3，待重试 1（第 2 批 · 4 条）' })
       stream.send('activity', { kind: 'content', label: '生成中', text: '取消', request_id: 'activity', seq: 1, version: 1 })
       await flushPromises()
       expect(document.body.textContent).toContain('全部翻译（对话，117455 条）')
       expect(document.body.textContent).toContain('已处理 4/10，成功 3，待重试 1')
+      const log = document.querySelector('[role="log"]')!
+      expect(log.textContent).toContain('13:05:10')
+      expect(log.textContent).toContain('开始')
+      expect(scrollTo).toHaveBeenCalled()
 
       await applyPreferences({ ui_locale: 'en' })
       await flushPromises()
       expect(document.body.textContent).toContain('Translate all (Dialogue, 117,455 entries)')
       expect(document.body.textContent).toContain('Processed 4/10')
       expect(document.body.textContent).toContain('Batch 2')
+      expect(log.textContent).toContain('Start')
+      expect(log.textContent).toContain('Processed 4/10')
       expect(document.querySelector('.live-activity__label')?.textContent).not.toBe('生成中')
       expect(document.querySelector('.live-activity__tail-inner')?.textContent).toBe('取消')
       expect(job.stage).toBe('已处理 4/10，成功 3，待重试 1（第 2 批 · 4 条）')
     } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
       wrapper.unmount()
       await applyPreferences({ ui_locale: 'zh-Hans' })
     }

@@ -547,6 +547,8 @@ Tarkista ensin nimet, termit ja tyyli, ja käännä sitten käyttöliittymä ja 
 
 ### Tehtäväkeskus
 
+Edistymispalkin alla oleva loki näyttää vaiheet, erät ja tulokset aikaleimoineen. Jos tehtävät ovat ristiriidassa, uusi tehtävä hylätään. Yritä uudelleen, kun nykyinen tehtävä on päättynyt.
+
 Kun suljet selaimen, tehtävät jatkuvat niin kauan kuin taustapalvelu on käynnissä. Avaa käyttöliittymä uudelleen nähdäksesi edistymisen. Palvelun sulkeminen keskeyttää tehtävät.
 
 Jos tehtävä epäonnistuu tai keskeytyy, tarkista ensin alkuperäinen tehtävä tehtäväkeskuksessa. Kun uudelleenyritys on mahdollinen, käsitellään vain alkuperäisen laajuuden keskeneräiset kohteet. Jos laajuutta ei voi varmistaa, palaa alkuperäiselle sivulle ja valitse kohteet uudelleen. Jo lähetetyt pyynnöt voivat yhä veloittaa.

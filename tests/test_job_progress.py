@@ -6,6 +6,66 @@ from server.appdb import AppDatabase
 from server.jobs.registry import Job, JobRegistry
 
 
+async def test_log_failure_does_not_change_task_result(tmp_path, monkeypatch):
+    db = AppDatabase(tmp_path / 'app.db')
+    registry = JobRegistry(db, None)
+    emit = db.add_event
+    calls = []
+
+    def fail_log(job_id, kind, data):
+        if kind == 'log':
+            raise OSError('temporary')
+        return emit(job_id, kind, data)
+
+    async def body(job):
+        calls.append(job.id)
+        job.emit_progress(.5, '正在保存')
+        return {'saved': 1}
+
+    monkeypatch.setattr(db, 'add_event', fail_log)
+    try:
+        job = registry.create('example', '测试', {}, body)
+        while not job.done:
+            await asyncio.sleep(0)
+        assert calls == [job.id]
+        assert db.get_job(job.id)['result'] == {'saved': 1}
+        assert [e['kind'] for e in db.get_events(job.id)] == ['progress', 'status']
+    finally:
+        db.close()
+
+
+async def test_task_log_keeps_phases_without_file_spam_or_late_writes(tmp_path):
+    db = AppDatabase(tmp_path / 'app.db')
+    registry = JobRegistry(db, None)
+
+    async def body(job):
+        job.emit_stage('准备')
+        job.emit_stage('准备')
+        for i in range(1000):
+            job.emit_progress(i / 10000, f'正在复制... ({i}/1000)')
+        job.emit_progress(.1, '正在校验')
+        job.emit_log('提醒：跳过一项\nsecret=fixture')
+        return {'stashed': 1}
+
+    try:
+        job = registry.create('example', '测试', {}, body)
+        while not job.done:
+            await asyncio.sleep(0)
+        job.emit_log('迟到')
+        events = db.get_events(job.id)
+        assert events[-1]['kind'] == 'status'
+        logs = [e['data'] for e in events if e['kind'] == 'log']
+        assert logs[0]['category'] == 'start'
+        assert logs[-1]['category'] == 'partial'
+        assert all(len(row['time']) == 8 and '\n' not in row['text'] for row in logs)
+        assert 'fixture' not in str(logs)
+        assert [row['text'] for row in logs].count('准备') == 1
+        assert any(row['text'] == '正在校验' for row in logs)
+        assert 1 <= sum('正在复制' in row['text'] for row in logs) <= 4
+    finally:
+        db.close()
+
+
 def test_completion_progress_survives_throttle(tmp_path):
     """打包末尾已接近 100% 时，完成文本仍须送达前端。
 

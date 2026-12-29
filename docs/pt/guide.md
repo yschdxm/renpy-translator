@@ -547,6 +547,8 @@ Confira primeiro nomes, termos e estilo, depois traduza interface e diálogos em
 
 ### Central de tarefas
 
+O registro abaixo da barra de progresso mostra etapas, lotes e resultados com os respectivos horários. Em caso de conflito, a nova tarefa é recusada. Tente novamente quando a tarefa atual terminar.
+
 Mesmo fechando o navegador, as tarefas continuam enquanto o serviço em segundo plano estiver ativo. Reabra a interface para acompanhar o progresso. Encerrar o serviço interrompe as tarefas.
 
 Após uma falha ou interrupção, confira primeiro a tarefa original na central de tarefas. Se houver opção de tentar novamente, apenas as entradas pendentes do escopo original serão processadas. Se não for possível confirmar o escopo, volte à página original e selecione de novo. Solicitações já enviadas ainda podem gerar cobranças.

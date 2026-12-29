@@ -148,6 +148,6 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
             job.emit_progress(1.0, '完成')
             return result
 
-    job = state.jobs.create('embedded.scan', '提取内嵌文本', {}, body,
+    job = state.jobs.create('embedded.scan', '提取内嵌文本', {'_project': state.current_project}, body,
                             exclusive=True)
     return {'job_id': job.id}

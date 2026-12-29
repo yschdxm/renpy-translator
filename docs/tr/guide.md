@@ -536,6 +536,8 @@ Kurulum tamamlandıktan sonra proje kitaplığı, model yapılandırmasından d�
 
 ### Görev merkezi
 
+İlerleme çubuğunun altındaki günlükte aşamalar, gruplar ve sonuçlar zaman damgalarıyla gösterilir. Çakışma durumunda yeni görev reddedilir. Geçerli görev sona erdiğinde yeniden deneyin.
+
 Tarayıcıyı kapattıktan sonra arka plan hizmeti çalıştığı sürece görevler devam eder. Arayüzü yeniden açınca ilerlemeyi görebilirsiniz. Hizmetten çıkmak görevleri keser.
 
 Başarısızlık veya kesintiden sonra önce görev merkezinde özgün görevi denetleyin. Yeniden denenebiliyorsa yalnızca özgün kapsamdaki tamamlanmamış kayıtlar tamamlanır. Kapsam doğrulanamıyorsa özgün sayfaya dönüp yeniden seçin. Gönderilmiş istekler yine de ücretlendirilebilir.

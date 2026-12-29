@@ -3,11 +3,15 @@ async def start_export_game(state, include_shell: bool = True,
                            language_switch: str = 'inline', *, targets=None, android=None, supplements=None):
     """启动导出游戏任务（state 可为 AppState 或项目运行时）"""
     # 未翻译/翻译不完全也允许导出（未译条目保持原文），由任务日志与前端提醒
+    db = state.db
     counts = {
-        'dialogue': await state.db_call(state.db.get_dialogue_count),
-        'ui': await state.db_call(state.db.get_ui_text_count),
-        'names': await state.db_call(state.db.get_char_dict_count),
+        'dialogue': await state.db_call(db.get_dialogue_count),
+        'ui': await state.db_call(db.get_ui_text_count),
+        'names': await state.db_call(db.get_char_dict_count),
     }
+    if state.db is not db:
+        from ..errors import ApiError
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     untranslated = {k: v['total'] - v['translated'] for k, v in counts.items()}
 
     project_dir = state.project_manager.project_dir(state.current_project)
@@ -189,6 +193,9 @@ async def start_export_game(state, include_shell: bool = True,
             return result
 
     with await checked(state, *(['export.fix'] if state.translator else [])):
+        payload = {'_project': state.current_project}
+        if targets:
+            payload['platforms'] = targets
         job = state.jobs.create('export.game', f'导出游戏（{state.current_project}）',
-                                {'platforms': targets} if targets else {}, body, exclusive=True)
+                                payload, body, exclusive=True)
     return {'job_id': job.id}

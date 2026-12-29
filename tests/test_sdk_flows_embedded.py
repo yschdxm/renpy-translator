@@ -74,6 +74,10 @@ class _FakeAppDB:
 
 
 class _FakeJobs:
+    def claim_one(self, project, content, item_id):
+        from contextlib import nullcontext
+        return nullcontext()
+
     def __init__(self):
         self.app_db = _FakeAppDB()
         self.created = []

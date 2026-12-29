@@ -120,6 +120,7 @@ Utöver huvudflödet för översättning och export finns två kompletterande vi
   - Kontrollera uppdateringar i programmet via GitHub Releases, manuellt eller tyst och automatiskt vid start.
 - **Uppgiftssystem och diagnostik**
   - Långvariga bakgrundsuppgifter sparas och ger realtidsloggar via SSE. Uppgiftscenter som utfällbar panel, statusrad och indikator för pågående arbete. Efter omladdning eller omstart återansluts du automatiskt och förloppet visas igen.
+  - Loggen under förloppsindikatorn visar steg, batcher och resultat med tidsstämplar. Vid en konflikt avvisas den nya uppgiften. Försök igen när den pågående uppgiften är avslutad.
   - Interaktiva uppgifter kan vänta på att du bekräftar, exempelvis när en befintlig översättning upptäcks eller inbäddad text granskas. Dialogrutan öppnas igen när sidan laddas om.
   - Programmet förhindrar att flera uppgifter av samma slag körs samtidigt. Översättningar kan stoppas efter den aktuella batchen eller avbrytas direkt. Nya försök omfattar endast oavslutade poster inom det fastställbara omfånget för den ursprungliga uppgiften.
   - Användningsstatistiken visar trender per modell, tokentyp och projekt, med tidsstyrd prissättning och omräkning av tidigare kostnader. Detaljer finns i förfrågningsloggen. Programloggen kan filtreras efter sökord, nivå och modul och sparas som standard i 30 dagar.

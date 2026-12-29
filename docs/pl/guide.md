@@ -548,6 +548,8 @@ Najpierw sprawdź imiona, terminy i styl, a dopiero potem tłumacz interfejs i d
 
 ### Centrum zadań
 
+Dziennik pod paskiem postępu pokazuje etapy, partie i wyniki wraz z godziną. W razie konfliktu nowe zadanie jest odrzucane. Spróbuj ponownie po zakończeniu bieżącego zadania.
+
 Po zamknięciu przeglądarki zadania nadal działają, dopóki działa usługa w tle. Ponowne otwarcie interfejsu pokazuje postęp. Zatrzymanie usługi przerywa zadanie.
 
 Po niepowodzeniu lub przerwaniu najpierw sprawdź pierwotne zadanie w centrum zadań. Jeśli można je ponowić, uzupełnij tylko nieukończone pozycje z pierwotnego zakresu. Jeśli zakresu nie da się potwierdzić, wróć na pierwotną stronę i wybierz pozycje ponownie. Wysłane żądania mogą nadal zostać naliczone.

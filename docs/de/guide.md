@@ -552,6 +552,8 @@ Prüfen Sie zuerst Figurennamen, Begriffe und Stil. Übersetzen Sie dann Oberfl�
 
 ### Aufgabenzentrale
 
+Das Protokoll unter dem Fortschrittsbalken zeigt Phasen, Stapel und Ergebnisse mit Zeitstempel. Bei einem Konflikt wird die neue Aufgabe abgelehnt. Versuchen Sie es erneut, sobald die laufende Aufgabe beendet ist.
+
 Auch wenn Sie den Browser schließen, laufen Aufgaben weiter, solange der Hintergrunddienst aktiv ist. Öffnen Sie die Oberfläche erneut, um den Fortschritt zu sehen. Wenn Sie den Dienst beenden, werden Aufgaben unterbrochen.
 
 Nach einem Fehler oder Abbruch prüfen Sie zuerst die ursprüngliche Aufgabe in der Aufgabenzentrale. Bei einem erneuten Versuch werden nur offene Einträge aus dem ursprünglichen Umfang bearbeitet. Wenn Sie den Umfang nicht bestätigen können, wählen Sie auf der ursprünglichen Seite die noch benötigten Einträge erneut aus. Bereits gesendete Anfragen können weiterhin Kosten verursachen.

@@ -39,8 +39,8 @@ async def refine(row_id: int, state: AppState = Depends(require_project)):
         raise ApiError(409, 'NO_TRANSLATOR', '请先配置翻译器（模型配置）')
     pipe = _pipeline(state)
     try:
-        keep, reason, danger, evidence, apply_path = await pipe.refine_by_id(
-            row_id)
+        with state.jobs.claim_one(state.current_project, 'embedded', row_id):
+            keep, reason, danger, evidence, apply_path = await pipe.refine_by_id(row_id)
     except KeyError as e:
         raise ApiError(404, 'NOT_FOUND', str(e))
     return {'ai_keep': 1 if keep else 0, 'ai_reason': reason,
@@ -223,7 +223,8 @@ def schedule_local_scan(state, name, parent):
         finally:
             await state.run_sync(db.close)
     try:
-        state.jobs.create('embedded.auto', f'自动扫描内嵌文本 · {name}', {'name':name}, body)
+        state.jobs.create('embedded.auto', f'自动扫描内嵌文本 · {name}',
+                          {'name': name, '_parent': parent.id}, body)
     except Exception as exc:
         # A secondary task failing to start must never roll back a successful update.
         parent.emit_log(f'自动扫描未启动，可在内嵌文本审查中重新扫描：{exc}')

@@ -120,6 +120,7 @@ Kääntämisen ja viennin lisäksi tarjolla on kaksi laajoille visuaalisille rom
   - Tarkista päivitykset ohjelmassa GitHub Releasesin kautta, käsin tai hiljaisesti ja automaattisesti käynnistyksen yhteydessä.
 - **Tehtäväjärjestelmä ja diagnostiikka**
   - Pitkät taustatehtävät tallennetaan, ja niistä välitetään reaaliaikaista SSE-lokia. Käytettävissä ovat esiin vedettävä tehtäväkeskus, tilarivi ja käynnissä olevan tehtävän ilmaisin. Sivu- tai ohjelmapäivityksen jälkeen yhteys muodostetaan automaattisesti uudelleen ja tapahtumahistoria näytetään.
+  - Edistymispalkin alla oleva loki näyttää vaiheet, erät ja tulokset aikaleimoineen. Jos tehtävät ovat ristiriidassa, uusi tehtävä hylätään. Yritä uudelleen, kun nykyinen tehtävä on päättynyt.
   - Vuorovaikutteiset tehtävät voivat odottaa käyttäjän vahvistusta, esimerkiksi olemassa olevan käännöksen tunnistuksessa tai upotetun tekstin tarkistuksessa. Valintaikkuna avautuu uudelleen sivun päivityksen jälkeen.
   - Samantyyppisiä tehtäviä ei ajeta rinnakkain, jotta tehtäviä ei käynnistetä kahdesti. Kääntämisen voi pysäyttää nykyisen erän jälkeen tai keskeyttää heti. Uusi yritys käsittelee vain alkuperäisen tehtävän varmennettuun rajaukseen kuuluvat keskeneräiset kohteet.
   - Käyttötilastot näyttävät kehityksen mallin, tokenlajin ja projektin mukaan. Käytettävissä ovat ajanjaksokohtainen hinnoittelu ja aiempien kulujen uudelleenlaskenta. Tarkat tiedot näkyvät pyyntölokissa. Sovelluslokia voi suodattaa hakusanan, tason ja moduulin perusteella, ja sitä säilytetään oletuksena 30 päivää.

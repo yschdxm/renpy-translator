@@ -547,6 +547,8 @@ Check character names, terminology, and style first, then translate the interfac
 
 ### Task center
 
+The log below the progress bar shows timestamps for stages, batches and results. If tasks conflict, the new task is rejected. Try again when the current task ends.
+
 After you close the browser, tasks continue as long as the background service is running. Reopen the interface to check progress. Stopping the service interrupts tasks.
 
 After a failure or interruption, check the original task in the Task Center first. If you can retry the task, it processes only unfinished entries from the original selection. If you cannot confirm what was included, return to the original page and select the entries again. Requests already sent may still incur charges.

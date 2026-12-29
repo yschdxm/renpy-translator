@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 from typing import Optional
 
 from pydantic import BaseModel
@@ -165,7 +166,7 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                 else:
                     batch = preplanned.pop(0)
                 batch_no += 1
-
+                job.emit_log(f'第 {batch_no} 批，开始翻译 {len(batch)} 条')
                 try:
                     results = await _call_translate_batch(
                         service, batch, content_type, opts=frozen_opts)
@@ -223,6 +224,7 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                 retry_interrupted_err = ''
                 retry_rem = list(hydrated) if use_dynamic else None
                 retry_pre = None if use_dynamic else list(await service.prepare_batches(hydrated, content_type))
+                retry_no = 0
                 while (retry_rem if use_dynamic else retry_pre):
                     job.check_cancelled()
                     if use_dynamic:
@@ -238,12 +240,15 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                         retry_rem = retry_rem[len(batch):]
                     else:
                         batch = retry_pre.pop(0)
+                    retry_no += 1
+                    job.emit_log(f'自动重试第 {retry_no} 批，{len(batch)} 条')
                     try:
                         got = await _call_translate_batch(
                             service, batch, content_type,
                             stash_on_failure=False, opts=frozen_opts)
                         retry_results.update(got)
                         committed(got)
+                        job.emit_log(f'自动重试第 {retry_no} 批，成功 {len(got)}/{len(batch)}')
                     except (FatalAPIError, RequestCancelledError):
                         raise
                     except (StreamInterruptedError, RetryExhaustedError) as exc:
@@ -345,27 +350,29 @@ async def start_text_rows(rt, content_type, items, label, *, page=None):
     return {'job_id': job.id}
 
 
-async def _prune_failed_batches(state: AppState, content_type: str) -> list:
-    """列出暂存批次并顺手自愈：已全部译出的删除、部分译出的回写剩余条目"""
-    recs = await state.db_call(state.db.list_failed_batches, content_type)
+async def _prune_failed_batches(state: AppState, content_type: str, *, readonly: bool = False) -> list:
+    """列出未译条目。只允许占用暂存的任务清理记录，列表浏览不写库。"""
+    db = state.db
+    recs = await state.db_call(db.list_failed_batches, content_type)
     kept = []
     seen_ids = set()
     # 多次取消/重跑会为同一句留下多份记录。保留最新的失败原因和候选译文，
     # 同时让列表和手动重试只处理一次该条目。
     for rec in reversed(recs):
         untranslated = await state.db_call(
-            state.db.filter_untranslated_items, content_type, rec['items'])
+            db.filter_untranslated_items, content_type, rec['items'])
         remaining = []
         for item in untranslated:
             if item['id'] not in seen_ids:
                 seen_ids.add(item['id'])
                 remaining.append(item)
         if not remaining:
-            await state.db_call(state.db.delete_failed_batch, rec['id'])
+            if not readonly:
+                await state.db_call(db.delete_failed_batch, rec['id'])
         else:
-            if len(remaining) < len(rec['items']):
+            if not readonly and len(remaining) < len(rec['items']):
                 await state.db_call(
-                    state.db.update_failed_batch_items, rec['id'], remaining)
+                    db.update_failed_batch_items, rec['id'], remaining)
             rec['items'] = remaining
             kept.append(rec)
     return list(reversed(kept))
@@ -375,12 +382,15 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
     """启动「失败条目重试」任务（动态分批 + 冻结项目选项与模型配置）"""
     db = rt.db
     chunk_cap = max(1, min(chunk_size, 50))
-    recs = await _prune_failed_batches(rt, content_type)
-    if rt.db is not db:
-        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
-    if not recs:
-        return {'job_id': None, 'message': '没有待核验的失败条目'}
-    snapshot = await checked(rt, content_type + '.system')
+    guard = (rt.jobs.reserve(f'texts.failed-retry.{content_type}', '准备重试失败条目', rt.current_project)
+             if hasattr(rt.jobs, 'reserve') else nullcontext())
+    with guard:
+        recs = await _prune_failed_batches(rt, content_type)
+        if rt.db is not db:
+            raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
+        if not recs:
+            return {'job_id': None, 'message': '没有待核验的失败条目'}
+        snapshot = await checked(rt, content_type + '.system')
     frozen_svc, frozen_opts, owns_svc = _freeze_job_context(rt)
 
     async def body(job):
@@ -410,6 +420,7 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
                     break
                 rem = rem[len(sub):]
                 batch_no += 1
+                job.emit_log(f'第 {batch_no} 批，开始重试 {len(sub)} 条')
                 try:
                     results = await service.translate_batch(
                         sub, content_type, stash_on_failure=False, opts=frozen_opts)
@@ -485,5 +496,6 @@ async def start_hints_rebuild(rt):
         job.emit_progress(1.0, f'完成: {matched}/{counts["total"]} 条命中')
         return {'matched': matched, 'total': counts['total']}
 
-    job = rt.jobs.create('ui.hints-rebuild', '重建界面文本出处', {}, body)
+    job = rt.jobs.create('ui.hints-rebuild', '重建界面文本出处', {'_project': rt.current_project},
+                         body, exclusive=True)
     return {'job_id': job.id}

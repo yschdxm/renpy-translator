@@ -79,7 +79,6 @@ async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = N
             service.on_stage = lambda phase: job.emit_stage(f'{text} · {phase}' if phase else text)
 
         service.on_progress = progress
-        service.on_row_busy = lambda n: job.emit_log(f'开始: {n}')
         # 只有强停才丢弃未完成分析。普通停止允许本次返回结果入库。
         task = asyncio.create_task(service.translate_all(mode=mode, todo=pending))
         while not task.done():

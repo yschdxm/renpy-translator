@@ -548,6 +548,8 @@ Vérifiez d’abord les noms de personnages, la terminologie et le style, puis t
 
 ### Centre des tâches
 
+Le journal sous la barre de progression indique l’heure de chaque étape, lot et résultat. En cas de conflit, la nouvelle tâche est refusée. Réessayez une fois la tâche en cours terminée.
+
 Une fois le navigateur fermé, les tâches se poursuivent tant que le service en arrière-plan fonctionne. Rouvrez l’interface pour consulter leur progression. L’arrêt du service interrompt les tâches.
 
 Après un échec ou une interruption, vérifiez d’abord la tâche d’origine dans le centre des tâches. Si une nouvelle tentative est possible, seules les entrées inachevées dans le périmètre initial seront traitées. Si le périmètre ne peut pas être confirmé, revenez à la page d’origine et faites une nouvelle sélection. Les requêtes déjà envoyées peuvent encore être facturées.

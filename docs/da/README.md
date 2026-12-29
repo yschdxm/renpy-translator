@@ -120,6 +120,7 @@ Ud over det primære oversættelses- og eksportforløb tilbyder værktøjet to s
   - Søg efter opdateringer i programmet via GitHub Releases, enten manuelt eller automatisk og lydløst ved opstart.
 - **Opgavesystem og diagnostik**
   - Længerevarende baggrundsopgaver gemmes og leverer realtidslogge via SSE. Der er et udfoldeligt opgavecenter, en statuslinje og en indikator for kørende opgaver. Efter opdatering af siden eller genstart forbindes der automatisk igen, og historikken vises.
+  - Loggen under statuslinjen viser tidspunkter for trin, partier og resultater. Ved konflikt afvises den nye opgave. Prøv igen, når den aktuelle opgave er afsluttet.
   - Interaktive opgaver kan vente på manuel bekræftelse, fx ved registrering af eksisterende oversættelse eller gennemgang af indlejret tekst. Dialogboksen åbnes igen efter opdatering af siden.
   - Opgaver af samme type udelukker hinanden for at undgå dubletter. Oversættelse kan stoppes efter den aktuelle batch eller afbrydes straks. Et nyt forsøg behandler kun uafsluttede poster inden for det oprindelige omfang, der kan bekræftes.
   - Forbrugsstatistik viser udviklingen pr. model, tokentype og projekt med tidsopdelte priser og genberegning af historiske omkostninger. Se detaljer i forespørgselsloggen. Programloggen kan filtreres efter søgeord, niveau og modul. Den opbevares som standard i 30 dage.

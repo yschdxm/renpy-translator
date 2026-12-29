@@ -547,6 +547,8 @@ Suriin muna ang mga pangalan, termino, at gabay sa estilo bago magsalin nang bul
 
 ### Sentro ng Gawain
 
+Makikita sa log sa ilalim ng progress bar ang oras ng bawat yugto, batch at resulta. Kung may salungatan, tatanggihan ang bagong gawain. Subukan muli kapag natapos na ang kasalukuyang gawain.
+
 Kahit isara ang browser, magpapatuloy ang mga gawain hangga't tumatakbo ang background service. Buksan ulit ang interface upang makita ang progreso. Ihihinto ng pagsasara sa serbisyo ang gawain.
 
 Pagkatapos ng kabiguan o pagkaputol, suriin muna ang orihinal na gawain sa Sentro ng Gawain. Kung maaaring subukan ulit, ang mga hindi pa natapos sa orihinal na saklaw lamang ang ipoproseso. Kung hindi matiyak ang saklaw, bumalik sa orihinal na pahina at pumili ulit. Maaaring singilin pa rin ang mga naipadalang request.

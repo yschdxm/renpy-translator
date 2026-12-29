@@ -544,6 +544,8 @@ Először ellenőrizze a neveket, a kifejezéseket és a stílust, majd fordíts
 
 ### Feladatközpont
 
+A folyamatjelző alatti napló időbélyeggel mutatja a szakaszokat, a kötegeket és az eredményeket. Ütközés esetén a rendszer elutasítja az új feladatot. Próbálja újra, ha a futó feladat véget ért.
+
 A böngésző bezárása után a feladatok tovább futnak, amíg a háttérszolgáltatás működik. Az interfész újranyitásakor megtekintheti a folyamatot. A szolgáltatásból kilépve a feladatok megszakadnak.
 
 Hiba vagy megszakítás után először a Feladatközpontban ellenőrizze az eredeti feladatot. Újrapróbáláskor csak az eredeti hatókör befejezetlen bejegyzései pótlódnak. Ha a hatókör nem erősíthető meg, térjen vissza az eredeti oldalra, és válasszon újra. A már elküldött kérések továbbra is számlázva lehetnek.

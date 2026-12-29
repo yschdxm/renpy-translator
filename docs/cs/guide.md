@@ -548,6 +548,8 @@ Nejprve zkontrolujte jména, termíny a styl, poté překládejte rozhraní a di
 
 ### Centrum úloh
 
+Protokol pod ukazatelem průběhu uvádí čas jednotlivých fází, dávek a výsledků. Při konfliktu se nová úloha odmítne. Zkuste to znovu po dokončení aktuální úlohy.
+
 Po zavření prohlížeče úlohy pokračují, dokud běží služba na pozadí. Průběh zobrazíte po opětovném otevření rozhraní. Ukončení služby úlohy přeruší.
 
 Po selhání nebo přerušení nejprve zkontrolujte původní úlohu v Centru úloh. Pokud ji lze opakovat, doplní se jen nedokončené položky z původního rozsahu. Pokud rozsah nelze ověřit, vraťte se na původní stránku a vyberte položky znovu. Již odeslané požadavky mohou být stále účtovány.

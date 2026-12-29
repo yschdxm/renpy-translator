@@ -547,6 +547,8 @@ Semak nama watak, istilah dan gaya dahulu, kemudian terjemahkan UI dan dialog se
 
 ### Pusat tugas
 
+Log di bawah bar kemajuan memaparkan peringkat, kelompok dan hasil berserta masa. Jika tugas bercanggah, tugas baharu ditolak. Cuba lagi setelah tugas semasa tamat.
+
 Selepas pelayar ditutup, tugas terus berjalan selagi perkhidmatan latar belakang masih aktif. Buka semula antara muka untuk melihat kemajuan. Menghentikan perkhidmatan mengganggu tugas.
 
 Selepas kegagalan atau gangguan, semak tugas asal dalam Pusat Tugas terlebih dahulu. Jika boleh dicuba semula, hanya entri yang belum selesai dalam skop asal akan dilengkapi. Jika skop tidak dapat disahkan, kembali ke halaman asal dan pilih semula. Permintaan yang telah dihantar masih mungkin dikenakan caj.

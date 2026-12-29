@@ -120,6 +120,7 @@ Two additional views help you explore large visual novels alongside the translat
   - Check GitHub Releases for updates manually in the app or silently at startup.
 - **Tasks and diagnostics**
   - Persistent background tasks, live SSE logs, a Task Center drawer, status bar, and activity badges. Reconnect and replay events after refreshing or restarting.
+  - The log below the progress bar shows timestamps for stages, batches and results. If tasks conflict, the new task is rejected. Try again when the current task ends.
   - Interactive jobs can wait for confirmation when an existing translation is detected or embedded text needs review. Dialogs reopen on refresh.
   - Mutual exclusion prevents duplicate jobs of the same type. Stop translation after the current batch or cancel immediately. Retries cover only unfinished entries within the original job’s verified scope.
   - View usage trends by model, token type, and project. Configure time-based pricing, recalculate historical costs, and inspect request logs. Filter application logs by keyword, severity, and module. The default retention period is 30 days.

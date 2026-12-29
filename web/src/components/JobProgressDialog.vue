@@ -13,6 +13,9 @@ import LiveActivityLine from './LiveActivityLine.vue'
 import ProgressLine from './ProgressLine.vue'
 
 const props = defineProps<{ job: JobView }>()
+const logLabels: Record<string, string> = {
+  start: '开始', stage: '进度', batch: '批次', detail: '详情', status: '状态', partial: '警告',
+}
 const jobsStore = useJobsStore()
 const message = useMessage()
 
@@ -142,8 +145,19 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
       </n-alert>
 
       <n-scrollbar v-if="job.logs.length" ref="logRef"
-                   :style="{ maxHeight: isReview ? '96px' : '220px', background: 'var(--rt-surface0)', borderRadius: '6px', padding: '8px' }">
-        <div v-for="(line, i) in job.logs" :key="i" style="font-size: 12px; font-family: monospace; white-space: pre-wrap">{{ line }}</div>
+                   :style="{ maxHeight: isReview ? '96px' : 'min(220px, 24vh)', background: 'var(--rt-surface0)', borderRadius: 'var(--rt-radius-sm)', padding: 'var(--rt-space-2)' }">
+        <div role="log" :aria-label="tr('进度')" class="job-dialog__log rt-fs12">
+          <template v-for="(line, i) in job.logs" :key="typeof line === 'string' ? i : 'log-' + line.seq">
+            <div v-if="typeof line === 'string'" class="job-log__legacy" dir="auto">{{ line }}</div>
+            <template v-else>
+              <time class="rt-t3" dir="ltr">{{ line.time }}</time>
+              <span :class="line.category === 'partial' ? 'rt-warning' : 'rt-t2'">
+                {{ tr(logLabels[line.category] ?? '详情') }}
+              </span>
+              <span dir="auto">{{ line.category === 'start' ? jobTitle({ kind: job.kind, label: line.text }) : jobStage(line.text) }}</span>
+            </template>
+          </template>
+        </div>
       </n-scrollbar>
 
       <!-- 交互问题插槽（官中确认 / 内嵌复核等由具体页面渲染） -->
@@ -174,6 +188,16 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
 </template>
 
 <style scoped>
+.job-dialog__log {
+  display: grid;
+  grid-template-columns: auto fit-content(25%) minmax(0, 1fr);
+  column-gap: var(--rt-space-2);
+  font-family: monospace;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.job-log__legacy { grid-column: 1 / -1; }
 .job-dialog__body {
   display: flex;
   flex-direction: column;

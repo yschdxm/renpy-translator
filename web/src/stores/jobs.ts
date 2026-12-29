@@ -4,6 +4,13 @@ import { markRaw } from 'vue'
 import { api } from '../api/client'
 import { fraction } from '../lib/progress'
 
+export interface JobLog {
+  time: string
+  category: string
+  text: string
+  seq?: number
+}
+
 export interface JobActivity {
   job_id?: string
   request_id: string
@@ -27,7 +34,8 @@ export interface JobView {
   question: { question_id: string; type: string; payload: Record<string, unknown> } | null
   result: Record<string, unknown> | null
   error: string | null
-  logs: string[]
+  logs: (string | JobLog)[]
+  lastSeq?: number
   /** 内存临时态实时 AI 活动（不入库、不回放，终态/立即中止/切项目时清空） */
   activity: JobActivity | null
   /** 前端本地状态 */
@@ -152,7 +160,8 @@ export const useJobsStore = defineStore('jobs', {
       if (initial?.status === 'failed' || initial?.status === 'interrupted') {
         this.seenFailures.add(jobId)
       }
-      if (!this.jobs.has(jobId)) {
+      const isNew = !this.jobs.has(jobId)
+      if (isNew) {
         this.jobs.set(jobId, {
           id: jobId,
           kind: initial?.kind ?? '',
@@ -173,6 +182,7 @@ export const useJobsStore = defineStore('jobs', {
       }
       const view = this.jobs.get(jobId)!
       if (open) this.openDialog(jobId)
+      if (!isNew && TERMINAL.includes(view.status) && initial?.status !== view.status) return
       if (initial) {
         Object.assign(view, {
           kind: initial.kind ?? view.kind,
@@ -197,15 +207,15 @@ export const useJobsStore = defineStore('jobs', {
       if (TERMINAL.includes(view.status) && (view.status !== 'succeeded' || view.stage.startsWith('正在'))) {
         view.stage = ''
       }
-      if (!TERMINAL.includes(view.status)) {
-        this._connect(jobId, 0)
+      if (!this.channels.has(jobId) && ((open && isNew) || !TERMINAL.includes(view.status))) {
+        this._connect(jobId, view.lastSeq ?? 0)
       }
     },
 
     _connect(jobId: string, afterSeq: number, attempt = 0) {
       this.channels.get(jobId)?.close()
       const view = this.jobs.get(jobId)
-      if (!view || TERMINAL.includes(view.status)) return
+      if (!view) return
       const es = markRaw(new EventSource(`/api/jobs/${jobId}/events?after_seq=${afterSeq}`))
       this.channels.set(jobId, es)
       let lastSeq = afterSeq
@@ -216,7 +226,15 @@ export const useJobsStore = defineStore('jobs', {
       es.onopen = () => { retryAttempt = 0 }
 
       const onEvent = (kind: string) => (ev: MessageEvent) => {
-        if (this.channels.get(jobId) !== es || TERMINAL.includes(view.status)) return
+        if (this.channels.get(jobId) !== es) return
+        // 已结束任务只读历史日志，绝不把旧问题、活动或进度恢复成当前状态。
+        if (TERMINAL.includes(view.status) && kind !== 'log') {
+          if (kind === 'status') {
+            es.close()
+            this.channels.delete(jobId)
+          }
+          return
+        }
         let data: Record<string, unknown>
         try {
           data = JSON.parse(ev.data)
@@ -247,9 +265,15 @@ export const useJobsStore = defineStore('jobs', {
           view.activity = incoming
           return
         }
-        lastSeq = (data.seq as number | undefined) ?? lastSeq
+        if (typeof data.seq === 'number') {
+          if (data.seq <= lastSeq) return
+          view.lastSeq = lastSeq = data.seq
+        }
         if (kind === 'log') {
-          view.logs.push(data.text as string)
+          if (typeof data.text !== 'string') return
+          view.logs.push(typeof data.time === 'string' && typeof data.category === 'string'
+            ? { time: data.time, category: data.category, text: data.text, seq: lastSeq }
+            : data.text)
           if (view.logs.length > 2000) view.logs.splice(0, 500)
         } else if (kind === 'progress') {
           if (fraction(data.value) < view.progress) return
@@ -299,8 +323,11 @@ export const useJobsStore = defineStore('jobs', {
           view2.sseFailed = true
           return
         }
-        setTimeout(() => this._connect(jobId, lastSeq, retryAttempt + 1),
-                   500 * 2 ** retryAttempt)
+        setTimeout(() => {
+          if (this.jobs.get(jobId) === view && !this.channels.has(jobId)) {
+            this._connect(jobId, lastSeq, retryAttempt + 1)
+          }
+        }, 500 * 2 ** retryAttempt)
       }
     },
 
@@ -311,6 +338,7 @@ export const useJobsStore = defineStore('jobs', {
       view.sseFailed = false
       // 全量回放前清空日志，避免整段重复（progress/stage 回放幂等，不用管）
       view.logs = []
+      view.lastSeq = 0
       this._connect(jobId, 0)
     },
 

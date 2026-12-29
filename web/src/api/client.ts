@@ -35,6 +35,8 @@ function toApiError(status: number, statusText: string, data: unknown): ApiError
     message = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
   }
   if (uiLocale.value !== 'zh-Hans') {
+    const conflict = /^无法同时执行，请等待「([\s\S]+)」结束后再试$/.exec(message)
+    if (conflict) message = `${tr('冲突')} · ${conflict[1]}\n${tr('任务进行中，可在任务中心查看')}`
     if (code === 'UI_LOCALE_FIXED') message = '软件语言已变化，请重新加载'
     if (code === 'NOT_FOUND' && message.startsWith('配置不存在: ')) {
       // 只翻译固定前缀，用户配置名可能恰好也是一个词典键。

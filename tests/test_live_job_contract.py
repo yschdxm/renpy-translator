@@ -341,6 +341,8 @@ async def test_live_names_stream_only_during_request(tmp_path, monkeypatch):
         await ready.wait()
         stream = (await job_events(job.id, state=state)).body_iterator
         assert json.loads((await anext(stream))['data'])['kind'] == 'waiting'
+        start = await anext(stream)
+        assert start['event'] == 'log' and json.loads(start['data'])['category'] == 'start'
         try:
             # 在进度的数据库轮询间隙，模型线程送出首个片段，订阅方应立即收到。
             read = asyncio.create_task(anext(stream))

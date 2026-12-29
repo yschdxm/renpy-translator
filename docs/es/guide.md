@@ -547,6 +547,8 @@ Revisa primero nombres, glosario y estilo, y luego traduce interfaz y diálogos 
 
 ### Centro de tareas
 
+El registro bajo la barra de progreso muestra las etapas, los lotes y los resultados con su hora. Si hay un conflicto, se rechaza la nueva tarea. Vuelve a intentarlo cuando termine la tarea en curso.
+
 Tras cerrar el navegador, las tareas continúan mientras el servicio en segundo plano siga ejecutándose. Vuelve a abrir la interfaz para ver el progreso. Salir del servicio interrumpirá las tareas.
 
 Si falla o se interrumpe, revisa primero la tarea original en el centro de tareas. Si se puede reintentar, solo completará las entradas sin terminar del alcance original. Si no se puede confirmar el alcance, vuelve a la página original y selecciona de nuevo. Las solicitudes ya enviadas aún pueden facturarse.

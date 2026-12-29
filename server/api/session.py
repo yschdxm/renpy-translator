@@ -66,18 +66,20 @@ async def open_project(req: OpenRequest, state: AppState = Depends(get_state)):
     if any(job['kind'] != 'embedded.auto' for job in state.app_db.list_jobs(active_only=True)):
         raise ApiError(409, 'JOBS_ACTIVE',
                        '还有任务正在执行，请等待完成或取消后再切换项目')
-    await state.open_project(req.name)
-    return {
-        'current_project': state.current_project,
-        'has_translator': state.translator is not None,
-        'stats': await _stats(state),
-        **await _project_update_status(state),
-    }
+    with state.jobs.reserve('session.open', '切换项目', code='JOBS_ACTIVE'):
+        await state.open_project(req.name)
+        return {
+            'current_project': state.current_project,
+            'has_translator': state.translator is not None,
+            'stats': await _stats(state),
+            **await _project_update_status(state),
+        }
 
 
 @router.post('/session/close')
 async def close_project(state: AppState = Depends(require_project)):
     if state.app_db.list_jobs(active_only=True):
         raise ApiError(409, 'JOBS_ACTIVE', '还有任务正在执行，请等待完成或取消后再关闭项目')
-    await state.close_project()
-    return {'current_project': '', 'model_configured': await _configured(state)}
+    with state.jobs.reserve('session.close', '关闭项目', code='JOBS_ACTIVE'):
+        await state.close_project()
+        return {'current_project': '', 'model_configured': await _configured(state)}

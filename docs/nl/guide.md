@@ -535,6 +535,8 @@ Controleer eerst namen, termen en stijl en vertaal daarna de interface en de dia
 
 ### Takencentrum
 
+Het logboek onder de voortgangsbalk toont fasen, batches en resultaten met tijdstempels. Bij een conflict wordt de nieuwe taak geweigerd. Probeer het opnieuw zodra de huidige taak is beëindigd.
+
 Zolang de achtergronddienst draait, loopt een taak door nadat je de browser sluit. Open je de interface opnieuw, dan zie je de voortgang. Sluit je de service af, dan wordt de taak onderbroken.
 
 Controleer na een fout of onderbreking eerst de oorspronkelijke taak in het takencentrum. Kan de taak opnieuw worden geprobeerd, dan worden alleen de onvoltooide items binnen het oorspronkelijke bereik aangevuld. Kan het bereik niet worden vastgesteld, ga dan terug naar de oorspronkelijke pagina en kies opnieuw. Verzonden verzoeken kunnen nog steeds in rekening worden gebracht.

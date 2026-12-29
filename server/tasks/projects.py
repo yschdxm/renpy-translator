@@ -117,6 +117,6 @@ async def start_export_zip(state, name: str):
         job.emit_progress(1.0, f'导出成功: {export_path.name}')
         return {'file': export_path.name, 'path': str(export_path)}
 
-    job = state.jobs.create('project.export-zip', f'导出项目包 {name}', {}, body,
+    job = state.jobs.create('project.export-zip', f'导出项目包 {name}', {'_project': name}, body,
                             exclusive=True)
     return {'job_id': job.id}

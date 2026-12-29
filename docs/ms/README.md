@@ -120,6 +120,7 @@ Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan
   - “Semak kemas kini” dalam aplikasi menggunakan GitHub Release, dengan semakan manual dan pengesanan automatik tanpa pemberitahuan semasa aplikasi bermula.
 - **Sistem tugas dan diagnostik**
   - Tugas panjang kekal di latar dengan log SSE masa nyata, laci pusat tugas, bar status dan lencana tugas berjalan. Sambungan dipulihkan dan peristiwa dimainkan semula secara automatik selepas memuat semula atau memulakan semula.
+  - Log di bawah bar kemajuan memaparkan peringkat, kelompok dan hasil berserta masa. Jika tugas bercanggah, tugas baharu ditolak. Cuba lagi setelah tugas semasa tamat.
   - Tugas interaktif boleh digantung sementara menunggu pengesahan manual, seperti pengesanan terjemahan sedia ada atau semakan teks terbenam. Dialog terbuka semula secara automatik selepas halaman dimuat semula.
   - Tugas jenis sama tidak berjalan serentak. Terjemahan boleh dihentikan selepas kelompok semasa selesai atau dihentikan serta-merta. Percubaan semula hanya melengkapkan entri belum selesai dalam skop asal tugas yang dapat disahkan
   - Halaman statistik penggunaan menunjukkan trend mengikut model, jenis Token dan projek. Ia menyokong harga mengikut masa dan pengiraan semula kos terdahulu. Butiran boleh diperiksa dalam log permintaan. Log aplikasi boleh ditapis mengikut kata kunci, tahap dan modul, dengan tempoh simpanan lalai 30 hari.

@@ -120,6 +120,7 @@ Oprócz tłumaczenia i eksportu dostępne są dwa widoki pomocnicze dla dużych 
   - Sprawdzanie aktualizacji w aplikacji (GitHub Release), ręcznie lub automatycznie i bez komunikatu przy uruchomieniu
 - **System zadań i diagnostyka**
   - Długotrwałe zadania w tle z utrwalaniem stanu i dziennikiem SSE na żywo, panel centrum zadań, pasek stanu i wskaźnik trwających operacji. Odświeżenie lub restart automatycznie wznawia połączenie i odtwarza zdarzenia
+  - Dziennik pod paskiem postępu pokazuje etapy, partie i wyniki wraz z godziną. W razie konfliktu nowe zadanie jest odrzucane. Spróbuj ponownie po zakończeniu bieżącego zadania.
   - Zadania interaktywne mogą czekać na potwierdzenie użytkownika, np. po wykryciu tłumaczenia lub w trakcie sprawdzania tekstu osadzonego. Po odświeżeniu strony okno dialogowe otwiera się automatycznie
   - Zadania tego samego rodzaju wzajemnie się wykluczają. Tłumaczenie można zatrzymać po obecnej partii lub przerwać od razu. Ponowienie obejmuje tylko nieukończone pozycje w potwierdzonym zakresie pierwotnego zadania
   - Statystyki użycia pokazują trendy według modelu, typu tokenów i projektu. Obsługują stawki zależne od czasu oraz przeliczanie kosztów historycznych. Szczegóły dostępne są w dzienniku żądań. Dziennik aplikacji można filtrować według słowa kluczowego, poziomu i modułu, a domyślny okres przechowywania wynosi 30 dni

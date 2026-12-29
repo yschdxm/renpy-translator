@@ -561,6 +561,8 @@ Trước tiên, hãy kiểm tra tên nhân vật, thuật ngữ và văn phong, 
 
 ### Trung tâm tác vụ
 
+Nhật ký dưới thanh tiến trình hiển thị các giai đoạn, lô và kết quả kèm thời gian. Nếu có xung đột, tác vụ mới sẽ bị từ chối. Hãy thử lại khi tác vụ hiện tại kết thúc.
+
 Mở lại giao diện để xem tiến độ hoặc xử lý mục đang chờ xác nhận. Khi đóng trình duyệt, tác vụ vẫn tiếp tục nếu dịch vụ nền còn chạy. Dừng dịch vụ sẽ làm gián đoạn tác vụ.
 
 Nếu gặp lỗi hoặc gián đoạn, hãy kiểm tra tác vụ gốc. Khi có thể thử lại, ứng dụng chỉ xử lý các mục chưa hoàn tất trong phạm vi ban đầu. Nếu không xác nhận được phạm vi, hãy trở về trang gốc và chọn lại các mục còn thiếu. Yêu cầu đã gửi vẫn có thể bị tính phí.

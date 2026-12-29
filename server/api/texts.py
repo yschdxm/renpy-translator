@@ -1,4 +1,5 @@
 """文本翻译 API：UI 字符串与对话（分页/编辑/单翻/批翻任务/上下文/风格指南/重建出处）"""
+from contextlib import nullcontext
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends
@@ -239,7 +240,16 @@ async def list_failed_items(content_type: str,
     count=总条数（分页导航/全部重试用），items 仅当前页。
     """
     _check_ct(content_type)
-    recs = await _prune_failed_batches(state, content_type)
+    # 空闲时沿用原有的去重清理。批译正在使用暂存记录时只过滤展示，不能改写批次。
+    guard = (state.jobs.reserve(f'failures.{content_type}', '整理失败条目', state.current_project)
+             if hasattr(state, 'jobs') else nullcontext())
+    try:
+        with guard:
+            recs = await _prune_failed_batches(state, content_type)
+    except ApiError as exc:
+        if exc.code != 'JOB_ACTIVE':
+            raise
+        recs = await _prune_failed_batches(state, content_type, readonly=True)
     items = []
     for rec in recs:
         for it in rec['items']:
@@ -284,7 +294,8 @@ async def clear_failed_batches(content_type: str,
                                state: AppState = Depends(require_project)):
     """清空暂存（条目保持未翻译，可被下次全部翻译重新拾起）"""
     _check_ct(content_type)
-    await state.db_call(state.db.clear_failed_batches, content_type)
+    with state.jobs.reserve(f'texts.failed-retry.{content_type}', '清空失败条目', state.current_project):
+        await state.db_call(state.db.clear_failed_batches, content_type)
     return {'ok': True}
 
 
@@ -320,7 +331,11 @@ async def generate_style_guide(state: AppState = Depends(require_project)):
     """AI 生成风格指南（同步；采样对话文本）"""
     if not state.translator:
         raise ApiError(409, 'NO_TRANSLATOR', '请先配置翻译器（模型配置）')
+    with state.jobs.reserve('style.generate', '生成风格指南', state.current_project):
+        return await _generate_style_guide(state)
 
+
+async def _generate_style_guide(state: AppState) -> dict:
     # 采样走 db_call（executor + db_lock）。
     # db.sample_dialogue_texts(limit: int = 30000) -> str：
     #   每个 label 前 3 句 + 随机 50 句，拼成 "角色: 文本" 行，

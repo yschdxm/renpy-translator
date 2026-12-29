@@ -441,7 +441,7 @@ async def import_project(request: Request, file: UploadFile | None = File(None),
 
     try:
         label = name or (zip_path.name if local_file else file.filename)
-        job = state.jobs.create('project.import', f'导入项目 {label}', {}, body)
+        job = state.jobs.create('project.import', f'导入项目 {label}', {'_project': name}, body)
     except BaseException:
         if not local_file:
             zip_path.unlink(missing_ok=True)
@@ -716,6 +716,11 @@ async def edit_project(name: str, req: EditRequest,
     if not new_name:
         raise ApiError(400, 'BAD_NAME', '项目名称不能为空')
 
+    with state.jobs.reserve('project.rename', '修改项目名称'):
+        return await _rename_project(state, name, new_name)
+
+
+async def _rename_project(state: AppState, name: str, new_name: str) -> dict:
     # 重命名当前打开的项目：先关库并排空后台准备任务（Windows 目录改名要求无占用）
     was_current = name == state.current_project
     if was_current:
