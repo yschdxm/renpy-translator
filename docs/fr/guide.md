@@ -420,9 +420,9 @@ Activez la connexion dans « Paramètres → Connexion MCP » à gauche. Le poin
 http://127.0.0.1:7861/mcp/
 ```
 
-Le port suit la variable d’environnement `PORT` et vaut 7861 par défaut. La page des paramètres affiche l’adresse effective et permet de la copier en un clic.
+La variable d’environnement `PORT` définit le port préféré du service local (7861 par défaut). MCP utilise le port sur lequel le service local est à l’écoute. Si l’adresse change, copiez la nouvelle URL de MCP en un clic depuis les paramètres et mettez-la à jour dans vos clients externes.
 
-Pour un client MCP générique, choisisz le transport Streamable HTTP et saisissez l’URL ci-dessus. Si un token est défini, ajoutez l’en-tête `Authorization: Bearer <token>`.
+Pour un client MCP générique, choisissez le transport Streamable HTTP et saisissez l’URL actuelle affichée dans les paramètres. Si un token est défini, ajoutez l’en-tête `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -501,6 +501,8 @@ Après un changement de fournisseur ou d’adresse d’API, définissez de nouve
 ## 20. Préférences
 
 **Préférences → Service réseau local** · Désactivé par défaut. Une fois activé, accédez au service via HTTPS. Activez ce service sur un réseau de confiance uniquement. Les personnes connectées peuvent modifier les projets, lancer des tâches et utiliser les modèles payants configurés.
+
+Par défaut, le service local essaie d’abord le port 7861 et le service réseau local le port 7862. Si le port préféré est occupé ou réservé par le système, le service choisit automatiquement un port libre et affiche l’adresse préférée et l’adresse utilisée. Les paramètres restent inchangés. Au prochain démarrage, le service essaiera de nouveau le port préféré en premier. Consultez l’adresse HTTPS actuelle dans les préférences du service réseau local.
 
 - Autoriser l’accès réseau local → LAN IPv4 → Port (7862) → Mot de passe (12 caractères minimum) → Appliquer
 - `https://192.168.1.10:7862` · Identifiant `rt` · Vérifiez l’empreinte SHA-256 du certificat autosigné avant de vous connecter.

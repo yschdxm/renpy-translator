@@ -162,6 +162,8 @@ Visit the [**Releases page**](https://github.com/yschdxm/renpy-translator/releas
 ### 2. Get started in three steps
 
 1. **Launch the app**. It runs in the system tray. Right-click the icon to select `Open interface`, `Open in browser`, or `Quit service`. The default web address is `http://localhost:7861`. **Preferences → LAN service** · Off by default. Connect over HTTPS when enabled.
+   The local and LAN services default to ports 7861 and 7862, respectively. If the preferred port is in use or reserved by the system, the service automatically picks a free port and shows both the preferred and actual addresses. Your settings stay unchanged. The next time the service starts, it tries the preferred port first.
+   Check Preferences → LAN service for the current HTTPS address. MCP uses the port the local service is actually listening on. If the address changes, copy the new MCP URL from Settings with one click and update it in your external clients.
 2. **Configure an AI model**. In Models, add a provider or a custom OpenAI-compatible endpoint (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, etc.). Check the context window and maximum output length, test the connection, save, and activate.
 3. **Import and translate**. Under Project management, select a game folder, drop a `.zip`, or use an original game backup. Choose the target language. The matching Ren'Py SDK downloads as needed during project creation. You can also download it in advance under Paths.
 

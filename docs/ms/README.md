@@ -162,6 +162,8 @@ Pergi ke [**halaman Releases**](https://github.com/yschdxm/renpy-translator/rele
 ### 2. Bermula dalam tiga langkah
 
 1. **Mulakan aplikasi**. Selepas dilancarkan, aplikasi kekal dalam dulang sistem. Klik kanan menu dulang untuk memilih `Buka antara muka` / `Buka dalam pelayar` / `Hentikan perkhidmatan` pada bila-bila masa (alamat WebUI lalai ialah `http://localhost:7861`). **Keutamaan → Perkhidmatan LAN** · Dimatikan secara lalai. Gunakan HTTPS selepas pengaktifan.
+   Secara lalai, perkhidmatan setempat mengutamakan port 7861 dan perkhidmatan LAN mengutamakan port 7862. Jika port pilihan sedang digunakan atau dikhaskan oleh sistem, perkhidmatan berkenaan memilih port yang tersedia secara automatik dan memaparkan alamat pilihan serta alamat sebenar. Tetapan tidak berubah. Apabila dimulakan semula, perkhidmatan akan mencuba port pilihan dahulu.
+   Semak alamat HTTPS semasa dalam tetapan perkhidmatan LAN. MCP menggunakan port sebenar perkhidmatan setempat. Jika alamat berubah, salin URL MCP yang baharu daripada tetapan dengan satu klik dan kemas kini URL dalam klien luaran.
 2. **Konfigurasikan model AI**. Buka «Konfigurasi model» untuk menambah penyedia atau antara muka tersuai serasi OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go dan lain-lain). Semak tetingkap konteks dan panjang output maksimum, klik «Uji sambungan», kemudian simpan dan aktifkan.
 3. **Import permainan dan mula menterjemah**. Dalam «Pengurusan projek», pilih folder permainan, seret arkib `.zip` atau gunakan sandaran permainan asal, kemudian pilih bahasa sasaran. SDK Ren'Py yang sepadan dimuat turun apabila diperlukan semasa penciptaan projek. Anda juga boleh memuat turunnya secara manual terlebih dahulu dalam «Tetapan laluan».
 

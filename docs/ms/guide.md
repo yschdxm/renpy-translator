@@ -419,9 +419,9 @@ Hidupkan pada halaman «Tetapan → Akses MCP» di sebelah kiri. Contoh titik ak
 http://127.0.0.1:7861/mcp/
 ```
 
-Port mengikut pemboleh ubah persekitaran `PORT`, dengan nilai lalai `7861`. Halaman tetapan akan memaparkan alamat sebenar dan menyokong salinan satu klik.
+Pemboleh ubah persekitaran `PORT` menetapkan port pilihan perkhidmatan setempat (nilai lalai 7861). MCP menggunakan port sebenar perkhidmatan setempat. Jika alamat berubah, salin URL MCP yang baharu daripada tetapan dengan satu klik dan kemas kini URL dalam klien luaran.
 
-Bagi klien MCP umum, pilih `Streamable HTTP` untuk transport dan isi titik akhir di atas sebagai URL. Jika token ditetapkan, sertakan pengepala permintaan `Authorization: Bearer <token>`.
+Bagi klien MCP umum, pilih `Streamable HTTP` untuk transport dan isi alamat semasa yang dipaparkan dalam tetapan sebagai URL. Jika token ditetapkan, sertakan pengepala permintaan `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -500,6 +500,8 @@ Selepas menukar penyedia atau alamat API, sila tetapkan semula harga seunit.
 ## 20. Keutamaan
 
 **Keutamaan → Perkhidmatan LAN** · Dimatikan secara lalai. Gunakan HTTPS selepas pengaktifan. Aktifkan hanya pada rangkaian dipercayai. Pengguna yang log masuk boleh menyunting projek, menjalankan tugas dan menggunakan model berbayar yang dikonfigurasi.
+
+Secara lalai, perkhidmatan setempat mengutamakan port 7861 dan perkhidmatan LAN mengutamakan port 7862. Jika port pilihan sedang digunakan atau dikhaskan oleh sistem, perkhidmatan berkenaan memilih port yang tersedia secara automatik dan memaparkan alamat pilihan serta alamat sebenar. Tetapan tidak berubah. Apabila dimulakan semula, perkhidmatan akan mencuba port pilihan dahulu. Semak alamat HTTPS semasa dalam tetapan perkhidmatan LAN.
 
 - Benarkan akses LAN → LAN IPv4 → Port (7862) → Kata laluan (Sekurang-kurangnya 12 aksara) → Gunakan tetapan
 - `https://192.168.1.10:7862` · Nama pengguna `rt` · Sahkan cap jari SHA-256 sijil yang ditandatangani sendiri sebelum log masuk.

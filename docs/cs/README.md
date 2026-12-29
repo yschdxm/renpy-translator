@@ -162,6 +162,8 @@ Na [**stránce Releases**](https://github.com/yschdxm/renpy-translator/releases)
 ### 2. Začínáme ve třech krocích
 
 1. **Spusťte aplikaci**. Zůstává v oznamovací oblasti. Kliknutím pravým tlačítkem otevřete nabídku `Otevřít rozhraní`, `Otevřít v prohlížeči` nebo `Ukončit službu`. Výchozí adresa WebUI je `http://localhost:7861`. **Předvolby → Služba LAN** · Ve výchozím stavu vypnuto. Po zapnutí se připojte přes HTTPS.
+   Výchozí upřednostňovaný port je 7861 pro místní službu a 7862 pro službu v síti LAN. Pokud je port obsazený nebo ho systém rezervoval, služba automaticky zvolí volný port a zobrazí upřednostňovanou i skutečnou adresu. Nastavení se nezmění. Při příštím spuštění služba nejprve znovu vyzkouší původní port.
+   Aktuální adresu HTTPS najdete v nastavení služby v síti LAN. MCP používá stejný port jako běžící místní služba. Pokud se adresa změní, zkopírujte novou adresu URL pro MCP jedním kliknutím z nastavení a aktualizujte ji v externích klientech.
 2. **Nastavte model AI**. V nastavení modelu přidejte poskytovatele nebo vlastní rozhraní kompatibilní s OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go a další). Zkontrolujte kontextové okno a maximální délku výstupu, otestujte připojení a konfiguraci uložte a aktivujte.
 3. **Importujte hru a začněte překládat**. Ve správě projektů vyberte složku hry, přetáhněte archiv `.zip` nebo použijte zálohu původní hry a vyberte cílový jazyk. Při vytváření projektu se podle potřeby stáhne příslušný Ren'Py SDK. Můžete ho stáhnout také předem v části „Nastavení cest“.
 

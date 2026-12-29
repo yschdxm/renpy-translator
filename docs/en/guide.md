@@ -415,9 +415,9 @@ Enable MCP under “Settings → MCP Access” in the sidebar. The endpoint look
 http://127.0.0.1:7861/mcp/
 ```
 
-The port is set by the environment variable `PORT`, which defaults to 7861. The Settings page shows the actual address and lets you copy it in one click.
+The `PORT` environment variable sets the preferred local port (default 7861). MCP uses the port the local service is actually listening on. If the address changes, copy the new MCP URL from Settings with one click and update it in your external clients.
 
-For a standard MCP client, set transport to Streamable HTTP and enter the endpoint above as the URL. If a token is set, add the request header `Authorization: Bearer <token>`.
+For a standard MCP client, set transport to Streamable HTTP and enter the current endpoint shown in Settings as the URL. If a token is set, add the request header `Authorization: Bearer <token>`.
 
 Example for Claude Code with the default port and no token configured
 
@@ -498,6 +498,8 @@ Set prices again after changing the provider or API endpoint.
 ## 20. Preferences
 
 **Preferences → LAN service** · Off by default. Connect over HTTPS when enabled. Enable only on a trusted network. Signed-in users can edit projects, run tasks and use configured paid models.
+
+The local and LAN services default to ports 7861 and 7862, respectively. If the preferred port is in use or reserved by the system, the service automatically picks a free port and shows both the preferred and actual addresses. Your settings stay unchanged. The next time the service starts, it tries the preferred port first. Check Preferences → LAN service for the current HTTPS address.
 
 - Allow LAN access → LAN IPv4 → Port (7862) → Access password (At least 12 characters) → Apply settings
 - `https://192.168.1.10:7862` · Username `rt` · Verify the self-signed certificate’s SHA-256 fingerprint before signing in.

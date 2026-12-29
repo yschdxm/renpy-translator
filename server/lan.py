@@ -11,6 +11,7 @@ import secrets
 import socket
 import tempfile
 import time
+from contextlib import suppress
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -18,6 +19,8 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, SecretStr
 from starlette.datastructures import Headers
 from starlette.responses import Response
+
+from local_service import bind_local
 
 from .access import require_local
 from .errors import ApiError
@@ -92,9 +95,9 @@ def _tls(host, directory):
 
 
 class _Gate:
-    def __init__(self, app, settings, credentials):
+    def __init__(self, app, host, port, credentials):
         self.app = app
-        self.address = f"{settings.host}:{settings.port}"
+        self.address = f"{host}:{port}"
         self.credentials = credentials
         self.cached = None
         self.failed = {}
@@ -164,9 +167,14 @@ class LanService:
         self.managed = False
         self.hosts = []
 
+    @property
+    def actual_port(self) -> int | None:
+        """Active HTTPS port, or None while stopped. settings.port remains the preference."""
+        return self.listener.config.port if self.listener else None
+
     def _public(self):
         return dict(**self.settings.model_dump(exclude={'password'}), running=bool(self.listener),
-                    hosts=self.hosts, managed=self.managed, error=self.error,
+                    actual_port=self.actual_port, hosts=self.hosts, managed=self.managed, error=self.error,
                     has_password=bool(self.secret), fingerprint=self.fingerprint)
 
     async def start(self) -> None:
@@ -182,7 +190,7 @@ class LanService:
             if opts.enabled:
                 await self._apply(opts, persist=False)
         except Exception:
-            self.error = '局域网服务未启动，请检查地址、端口、密码和环境变量'
+            self.error = '局域网服务未启动，请检查地址、端口、证书、密码和环境变量'
             logging.getLogger(__name__).warning(self.error)
 
     async def _listen(self, opts, secret):
@@ -191,10 +199,10 @@ class LanService:
         try:
             if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            sock.bind((opts.host, opts.port))
+            actual_port = bind_local(sock, opts.host, opts.port)
             pem, fingerprint = await asyncio.to_thread(_tls, opts.host, self.app.state.root / '.lan')
-            gate = _Gate(self.app, opts, secret)
-            config = uvicorn.Config(gate, host=opts.host, port=opts.port, ssl_certfile=pem,
+            gate = _Gate(self.app, opts.host, actual_port, secret)
+            config = uvicorn.Config(gate, host=opts.host, port=actual_port, ssl_certfile=pem,
                                     lifespan='off', proxy_headers=False, ws='none',
                                     timeout_graceful_shutdown=1, log_config=None, access_log=False)
             config.load()
@@ -202,7 +210,7 @@ class LanService:
             server.lifespan = config.lifespan_class(config)
             await server.startup(sockets=[sock])
             return server, gate, fingerprint
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             sock.close()
             raise ApiError(409, 'LAN_BIND', '无法启动 HTTPS，请检查本机 IP、端口占用和证书') from exc
         except BaseException:
@@ -216,7 +224,8 @@ class LanService:
             secret = await asyncio.to_thread(_credentials, password)
         if opts.enabled and (not secret or not _private(opts.host)):
             raise ApiError(400, 'LAN_CONFIG', '请选择本机局域网 IPv4 地址并设置访问密码')
-        reuse = self.listener and opts.enabled and (self.settings.host, self.settings.port) == (opts.host, opts.port)
+        reuse = (self.listener and opts.enabled and self.settings.host == opts.host
+                 and opts.port in (self.settings.port, self.actual_port))
         pending = await self._listen(opts, secret) if opts.enabled and not reuse else None
         try:
             if persist:
@@ -243,6 +252,9 @@ class LanService:
         self.settings = LanSettings(**values)
         self.secret = secret
         self.error = ''
+        if pending and self.actual_port != opts.port:
+            with suppress(OSError, ValueError):
+                print(f'局域网 HTTPS 首选端口 {opts.port} 被占用或保留，已改用端口 {self.actual_port}', flush=True)
         return self._public()
 
     async def close(self) -> None:

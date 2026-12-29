@@ -162,6 +162,8 @@ Haal het installatiepakket of de draagbare versie voor je systeem op via de [**R
 ### 2. In drie stappen aan de slag
 
 1. **Start de app**. De app blijft actief in het systeemvak. Via het contextmenu kies je `Interface openen`, `In browser openen` of `Service afsluiten`. Het standaardadres van de WebUI is `http://localhost:7861`. **Voorkeuren → LAN-service** · Standaard uit. Na inschakelen is de dienst bereikbaar via HTTPS.
+   Standaard heeft de lokale dienst een voorkeur voor poort 7861 en de LAN-dienst voor poort 7862. Als de voorkeurspoort in gebruik is of door het systeem is gereserveerd, kiest de dienst automatisch een vrije poort en toont hij zowel het voorkeursadres als het werkelijke adres. De instellingen blijven ongewijzigd. Bij de volgende start probeert de dienst eerst weer de voorkeurspoort.
+   Bekijk het huidige HTTPS-adres in de instellingen van de LAN-dienst. MCP gebruikt de poort waarop de lokale dienst daadwerkelijk luistert. Als het adres verandert, kopieer je de nieuwe MCP-URL met één klik uit de instellingen en werk je de URL bij in je externe clients.
 2. **Configureer het AI-model**. Voeg bij Modelinstellingen een aanbieder of een eigen OpenAI-compatibele interface toe, zoals DeepSeek, Claude, GPT, OpenRouter of OpenCode Go. Controleer het contextvenster en de maximale uitvoerlengte, test de verbinding en sla de configuratie op en activeer deze.
 3. **Importeer het spel en begin te vertalen**. Kies in Projectbeheer een spelmap, sleep er een `.zip`-archief naartoe of gebruik een back-up van het originele spel. Kies de doeltaal. Bij het aanmaken van het project wordt zo nodig de passende Ren'Py SDK gedownload. Je kunt die ook vooraf handmatig downloaden in Padinstellingen.
 

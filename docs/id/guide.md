@@ -410,9 +410,9 @@ Aktifkan di halaman “Pengaturan → Akses MCP” di sisi kiri. Bentuk endpoint
 http://127.0.0.1:7861/mcp/
 ```
 
-Port mengikuti variabel lingkungan `PORT`, dan bawaannya 7861. Halaman pengaturan menampilkan alamat sebenarnya dan mendukung penyalinan sekali klik.
+Variabel lingkungan `PORT` menentukan port pilihan layanan lokal (default 7861). MCP menggunakan port yang sedang dipakai layanan lokal. Jika alamat berubah, salin URL MCP yang baru dari pengaturan dengan sekali klik dan perbarui URL di klien eksternal.
 
-Klien MCP umum: pilih Streamable HTTP pada transport, dan isi URL dengan endpoint di atas. Jika token diatur, tambahkan header permintaan `Authorization: Bearer <token>`.
+Klien MCP umum: pilih Streamable HTTP pada transport, dan isi URL dengan alamat saat ini yang ditampilkan di pengaturan. Jika token diatur, tambahkan header permintaan `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -491,6 +491,8 @@ Setelah mengganti penyedia atau alamat API, atur ulang harga satuannya.
 ## 20. Preferensi
 
 **Preferensi → Layanan LAN** · Nonaktif secara default. Gunakan HTTPS setelah diaktifkan. Aktifkan hanya di jaringan tepercaya. Pengguna yang masuk dapat mengubah proyek, menjalankan tugas, dan memakai model berbayar yang dikonfigurasi.
+
+Secara default, layanan lokal mengutamakan port 7861 dan layanan LAN mengutamakan port 7862. Jika port pilihan sedang digunakan atau dicadangkan oleh sistem, layanan otomatis memilih port yang tersedia dan menampilkan alamat pilihan serta alamat yang digunakan. Pengaturan tetap sama. Saat dijalankan kembali, layanan akan mencoba port pilihan terlebih dahulu. Lihat alamat HTTPS saat ini di pengaturan layanan LAN.
 
 - Izinkan akses LAN → LAN IPv4 → Port (7862) → Kata sandi (Minimal 12 karakter) → Terapkan
 - `https://192.168.1.10:7862` · Nama pengguna `rt` · Periksa sidik jari SHA-256 sertifikat yang ditandatangani sendiri sebelum masuk.

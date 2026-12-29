@@ -162,6 +162,8 @@ Lataa käyttöjärjestelmäsi asennuspaketti tai siirrettävä versio [**Release
 ### 2. Aloita kolmella vaiheella
 
 1. **Käynnistä ohjelma**. Ohjelma jää ilmaisinalueelle. Avaa hiiren oikealla painikkeella valikko, josta voit valita `Avaa käyttöliittymä`, `Avaa selaimessa` tai `Sulje palvelu`. WebUI:n oletusosoite on `http://localhost:7861`. **Mieltymykset → Lähiverkkopalvelu** · Oletuksena pois käytöstä. Yhdistä HTTPS-yhteydellä käyttöönoton jälkeen.
+   Paikallinen palvelu käyttää ensisijaisesti porttia 7861 ja lähiverkkopalvelu porttia 7862, ellet muuta oletuksia. Jos ensisijainen portti on käytössä tai järjestelmän varaama, palvelu valitsee automaattisesti vapaan portin ja näyttää sekä ensisijaisen että käytössä olevan osoitteen. Asetukset säilyvät ennallaan. Seuraavalla käynnistyskerralla palvelu kokeilee ensin alkuperäistä porttia.
+   Tarkista käytössä oleva HTTPS-osoite lähiverkkopalvelun asetuksista. MCP käyttää samaa porttia kuin käynnissä oleva paikallinen palvelu. Jos osoite muuttuu, kopioi uusi MCP-osoite asetuksista yhdellä napsautuksella ja päivitä se ulkoisiin asiakasohjelmiin.
 2. **Määritä tekoälymalli**. Lisää mallin asetuksissa palveluntarjoaja tai mukautettu OpenAI-yhteensopiva rajapinta, kuten DeepSeek, Claude, GPT, OpenRouter tai OpenCode Go. Varmista konteksti-ikkuna ja tulosteen enimmäispituus, testaa yhteys, tallenna asetukset ja ota ne käyttöön.
 3. **Tuo peli ja aloita kääntäminen**. Valitse projektien hallinnassa pelikansio, vedä ohjelmaan `.zip`-arkisto tai käytä alkuperäisen pelin varmuuskopiota. Valitse kohdekieli. Sopiva Ren'Py SDK ladataan projektia luotaessa tarvittaessa. Voit myös ladata sen käsin etukäteen polkuasetuksissa.
 

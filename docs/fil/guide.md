@@ -419,9 +419,9 @@ I-enable sa «Mga Setting → MCP Access» sa kaliwa. Halimbawa ng endpoint:
 http://127.0.0.1:7861/mcp/
 ```
 
-Sumusunod ang port sa environment variable na `PORT`, na may default na `7861`. Ipinapakita ng pahina ng mga setting ang aktwal na address at may isang-click na pagkopya.
+Itinatakda ng environment variable na `PORT` ang gustong lokal na port (default na 7861). Ginagamit ng MCP ang aktwal na port ng lokal na serbisyo. Kapag nagbago ang address, kopyahin ang bagong MCP URL mula sa mga setting sa isang click at i-update ito sa mga panlabas na client.
 
-Pangkalahatang MCP client: piliin ang Streamable HTTP bilang transport at ilagay ang endpoint sa itaas; kung may itinakdang token, idagdag ang header na `Authorization: Bearer <token>`.
+Pangkalahatang MCP client: piliin ang Streamable HTTP bilang transport at ilagay ang kasalukuyang URL mula sa mga setting; kung may itinakdang token, idagdag ang header na `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -500,6 +500,8 @@ Kapag nagpalit ng provider o API URL, itakda ulit ang presyo.
 ## 20. Mga Kagustuhan
 
 **Mga Kagustuhan → Serbisyo sa LAN** · Naka-off bilang default. Kumonekta sa HTTPS kapag naka-on. I-on lang sa pinagkakatiwalaang network. Maaaring mag-edit ng proyekto, magpatakbo ng gawain at gumamit ng mga bayad na modelo ang naka-sign in.
+
+Bilang default, port 7861 ang unang sinusubukan ng lokal na serbisyo at 7862 naman ang sa LAN. Kung ginagamit na o nakalaan sa system ang gustong port, awtomatikong pipili ang serbisyo ng libreng port at ipapakita ang gustong address at ang aktwal na ginagamit. Hindi magbabago ang mga setting. Sa susunod na pagsisimula ng serbisyo, susubukan muna nitong muli ang orihinal na port. Tingnan ang kasalukuyang HTTPS address sa mga setting ng serbisyo sa LAN.
 
 - Payagan ang access sa LAN → LAN IPv4 → Port (7862) → Password (Hindi bababa sa 12 character) → Ilapat
 - `https://192.168.1.10:7862` · Username `rt` · Ihambing ang SHA-256 fingerprint ng self-signed na certificate bago mag-sign in.

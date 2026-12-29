@@ -416,9 +416,9 @@ Kapcsolja be a bal oldali „Beállítások → MCP-hozzáférés” lapon. A v�
 http://127.0.0.1:7861/mcp/
 ```
 
-A portot a `PORT` környezeti változó adja meg, alapértelmezés szerint 7861. A beállítások oldal megjeleníti a tényleges címet, és egyetlen kattintással másolható.
+A `PORT` környezeti változó határozza meg a helyi szolgáltatás előnyben részesített portját (alapértelmezés szerint 7861). Az MCP a helyi szolgáltatás által ténylegesen használt porton érhető el. Ha a cím megváltozik, másolja ki egy kattintással az új MCP-címet a beállításokból, és frissítse a külső kliensekben.
 
-Általános MCP-kliens: a transport legyen Streamable HTTP, az URL pedig a fenti végpont. Ha van beállítva token, adja hozzá a `Authorization: Bearer <token>` kérésfejlécet.
+Általános MCP-kliens: a transport legyen Streamable HTTP, az URL pedig a beállításokban látható aktuális cím. Ha van beállítva token, adja hozzá a `Authorization: Bearer <token>` kérésfejlécet.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -497,6 +497,8 @@ A szolgáltató vagy az API-cím módosítása után állítsa be újra az egys�
 ## 20. Preferenciák
 
 **Preferenciák → LAN-szolgáltatás** · Alapból kikapcsolva. Bekapcsolás után HTTPS-en érhető el. Csak megbízható hálózaton engedélyezze. A bejelentkezett felhasználók projekteket módosíthatnak, feladatokat indíthatnak és fizetős modelleket használhatnak.
+
+Alapértelmezés szerint a helyi szolgáltatás először a 7861-es, a LAN-szolgáltatás pedig a 7862-es porttal próbálkozik. Ha az előnyben részesített port foglalt vagy a rendszer számára van fenntartva, a szolgáltatás automatikusan szabad portot választ, és megjeleníti az előnyben részesített és a tényleges címet is. A beállítások nem változnak. A következő indításkor a szolgáltatás ismét az eredeti porttal próbálkozik először. Az aktuális HTTPS-címet a LAN-szolgáltatás beállításaiban találja.
 
 - LAN-hozzáférés engedélyezése → LAN IPv4 → Port (7862) → Jelszó (Legalább 12 karakter) → Alkalmazás
 - `https://192.168.1.10:7862` · Felhasználónév `rt` · Belépés előtt ellenőrizze az önaláírt tanúsítvány SHA-256 ujjlenyomatát.

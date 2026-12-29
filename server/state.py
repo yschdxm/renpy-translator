@@ -121,6 +121,7 @@ class _ScheduledProject(ProjectRuntime):
 class AppState:
     def __init__(self, root: Path):
         self.root = Path(root)
+        self.move_service_port = None
         src = self.root / 'src'
         if str(src) not in sys.path:
             sys.path.insert(0, str(src))
@@ -879,7 +880,10 @@ class AppState:
                                     dst.rmdir()  # 只允许替换空目录
                                 (Path(tmp) / name).rename(dst)
                                 published.append(name)
-                        set_home(new_home)
+                        if self.move_service_port:
+                            self.move_service_port(new_home, set_home)
+                        else:
+                            set_home(new_home)
                     except Exception:
                         # 只回收本次发布且仍与源一致的副本，保留并发修改。
                         for name in published:

@@ -162,6 +162,8 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 ### 2. Bắt đầu trong ba bước
 
 1. **Khởi động ứng dụng**. Sau khi chạy, ứng dụng thường trực trong khay hệ thống. Nhấp phải biểu tượng khay để chọn **Mở giao diện**, **Mở trong trình duyệt** hoặc **Dừng dịch vụ** bất cứ lúc nào. Địa chỉ WebUI mặc định là `http://localhost:7861`. **Tùy chọn → Dịch vụ LAN** · Mặc định tắt. Sau khi bật, kết nối qua HTTPS.
+   Theo mặc định, dịch vụ cục bộ thử cổng 7861 trước, còn dịch vụ LAN thử cổng 7862 trước. Nếu cổng ưu tiên đang được dùng hoặc được hệ thống dành riêng, dịch vụ sẽ tự động chọn một cổng trống và hiển thị cả địa chỉ ưu tiên lẫn địa chỉ thực tế. Các thiết lập vẫn giữ nguyên. Lần khởi động tiếp theo, dịch vụ sẽ thử lại cổng ưu tiên trước.
+   Xem địa chỉ HTTPS hiện tại trong phần cài đặt dịch vụ LAN. MCP dùng cổng mà dịch vụ cục bộ đang thực sự sử dụng. Nếu địa chỉ thay đổi, hãy sao chép URL mới của MCP bằng một lần nhấp trong phần cài đặt rồi cập nhật URL trong các ứng dụng khách bên ngoài.
 2. **Cấu hình mô hình AI**. Vào «Cấu hình mô hình» để thêm nhà cung cấp hoặc API tương thích OpenAI tùy chỉnh (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, v.v.). Kiểm tra cửa sổ ngữ cảnh và độ dài đầu ra tối đa, nhấp «Kiểm tra kết nối», rồi lưu và kích hoạt.
 3. **Nhập trò chơi và bắt đầu dịch**. Trong «Quản lý dự án», chọn thư mục trò chơi, kéo thả gói `.zip` hoặc dùng bản sao lưu trò chơi gốc, rồi chọn ngôn ngữ đích. Khi tạo dự án, công cụ tải Ren'Py SDK phù hợp nếu cần. Bạn cũng có thể tải thủ công trước trong «Cấu hình đường dẫn».
 

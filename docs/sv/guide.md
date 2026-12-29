@@ -419,9 +419,9 @@ Slås på under ”Inställningar → MCP-anslutning” till vänster. Slutpunkt
 http://127.0.0.1:7861/mcp/
 ```
 
-Porten styrs av miljövariabeln `PORT` och är som standard 7861. Inställningssidan visar den faktiska adressen och du kan kopiera den med ett klick.
+Miljövariabeln `PORT` anger vilken port den lokala tjänsten ska prova först (standardvärde 7861). MCP använder den port som den lokala tjänsten faktiskt lyssnar på. Om adressen ändras kopierar du den nya MCP-adressen med ett klick i inställningarna och uppdaterar den i dina externa klienter.
 
-För en vanlig MCP-klient väljer du Streamable HTTP som transport och fyller i slutpunkten ovan som URL. Om en token är angiven lägger du till förfrågningshuvudet `Authorization: Bearer <token>`.
+För en vanlig MCP-klient väljer du Streamable HTTP som transport och fyller i den aktuella adressen från inställningarna som URL. Om en token är angiven lägger du till förfrågningshuvudet `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -500,6 +500,8 @@ Ange priserna på nytt om du byter leverantör eller API-adress.
 ## 20. Preferenser
 
 **Preferenser → LAN-tjänst** · Avstängd som standard. Anslut via HTTPS efter aktivering. Aktivera endast i betrodda nätverk. Inloggade kan redigera projekt, starta uppgifter och använda konfigurerade betalmodeller.
+
+Som standard försöker den lokala tjänsten först använda port 7861 och LAN-tjänsten port 7862. Om den föredragna porten används eller är reserverad av systemet väljer tjänsten automatiskt en ledig port och visar både den föredragna och den faktiska adressen. Inställningarna ändras inte. Nästa gång tjänsten startar provar den den föredragna porten först. Du hittar den aktuella HTTPS-adressen i inställningarna för LAN-tjänsten.
 
 - Tillåt LAN-åtkomst → LAN IPv4 → Port (7862) → Lösenord (Minst 12 tecken) → Tillämpa
 - `https://192.168.1.10:7862` · Användarnamn `rt` · Kontrollera det självsignerade certifikatets SHA-256-fingeravtryck före inloggning.

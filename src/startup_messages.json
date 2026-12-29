@@ -11,6 +11,7 @@
     "hint": "请检查日志，退出托盘服务后重启。也可用浏览器打开",
     "error": "错误编号",
     "invalid_service": "端口 {port} 已被占用，本地服务未返回有效响应。",
+    "bind_failed": "无法绑定本机端口 {port}。请将 PORT 改为系统允许使用的空闲端口后重试。",
     "timeout": "本地服务未能在 60 秒内就绪（端口 {port}）。"
   },
   "zh-Hant": {
@@ -25,6 +26,7 @@
     "hint": "請檢查記錄檔，從系統匣結束服務後重新啟動。也可以用瀏覽器開啟",
     "error": "錯誤編號",
     "invalid_service": "連接埠 {port} 已被占用，本機服務未傳回有效回應。",
+    "bind_failed": "無法繫結本機連接埠 {port}。請將 PORT 改為系統允許使用的閒置連接埠後重試。",
     "timeout": "本機服務未能在 60 秒內就緒（連接埠 {port}）。"
   },
   "en": {
@@ -39,6 +41,7 @@
     "hint": "Check the logs, quit the service from the tray, then restart it. You can also open this address in a browser",
     "error": "Error ID",
     "invalid_service": "Port {port} is in use. The local service did not return a valid response.",
+    "bind_failed": "Cannot bind to local port {port}. Set PORT to an available port allowed by the system and try again.",
     "timeout": "The local service on port {port} was not ready after 60 seconds."
   },
   "ar": {
@@ -53,6 +56,7 @@
     "hint": "راجع السجلات، ثم أوقف الخدمة من علبة النظام وأعد تشغيلها. يمكنك أيضًا فتح هذا العنوان في المتصفح",
     "error": "معرّف الخطأ",
     "invalid_service": "المنفذ {port} قيد الاستخدام. لم تُرجع الخدمة المحلية استجابة صالحة.",
+    "bind_failed": "تعذر ربط المنفذ المحلي {port}. اضبط PORT على منفذ متاح يسمح به النظام ثم أعد المحاولة.",
     "timeout": "لم تصبح الخدمة المحلية على المنفذ {port} جاهزة خلال 60 ثانية."
   },
   "bg": {
@@ -67,6 +71,7 @@
     "hint": "Проверете дневниците, спрете услугата от системната област и я стартирайте отново. Може да отворите адреса и в браузър",
     "error": "Код на грешката",
     "invalid_service": "Порт {port} е зает. Локалната услуга не върна валиден отговор.",
+    "bind_failed": "Локалният порт {port} не може да се използва. Задайте свободен порт, разрешен от системата, в PORT и опитайте отново.",
     "timeout": "Локалната услуга на порт {port} не беше готова след 60 секунди."
   },
   "bn": {
@@ -81,6 +86,7 @@
     "hint": "লগ দেখুন, সিস্টেম ট্রে থেকে সেবা বন্ধ করে আবার চালু করুন। এই ঠিকানাটি ব্রাউজারেও খুলতে পারেন",
     "error": "ত্রুটির আইডি",
     "invalid_service": "পোর্ট {port} ব্যবহৃত হচ্ছে। স্থানীয় পরিষেবা থেকে বৈধ উত্তর পাওয়া যায়নি।",
+    "bind_failed": "স্থানীয় পোর্ট {port} ব্যবহার করা যায়নি। PORT-এর জন্য সিস্টেমে অনুমোদিত একটি খালি পোর্ট বেছে নিয়ে আবার চেষ্টা করুন।",
     "timeout": "পোর্ট {port}-এ স্থানীয় পরিষেবা 60 সেকেন্ডের মধ্যে প্রস্তুত হয়নি।"
   },
   "cs": {
@@ -95,6 +101,7 @@
     "hint": "Zkontrolujte protokoly, ukončete službu v oznamovací oblasti a znovu ji spusťte. Adresu můžete otevřít i v prohlížeči",
     "error": "ID chyby",
     "invalid_service": "Port {port} je obsazený. Místní služba nevrátila platnou odpověď.",
+    "bind_failed": "Místní port {port} nelze použít. Nastavte PORT na volný port povolený systémem a zkuste to znovu.",
     "timeout": "Místní služba na portu {port} nebyla připravena ani po 60 sekundách."
   },
   "da": {
@@ -109,6 +116,7 @@
     "hint": "Tjek logfilerne, afslut tjenesten i meddelelsesområdet, og start den igen. Du kan også åbne adressen i en browser",
     "error": "Fejl-id",
     "invalid_service": "Port {port} er i brug. Den lokale tjeneste gav ikke et gyldigt svar.",
+    "bind_failed": "Den lokale port {port} kan ikke bruges. Sæt PORT til en ledig port, som systemet tillader, og prøv igen.",
     "timeout": "Den lokale tjeneste på port {port} var ikke klar efter 60 sekunder."
   },
   "de": {
@@ -123,6 +131,7 @@
     "hint": "Prüfen Sie die Protokolle, beenden Sie den Dienst im Infobereich und starten Sie ihn erneut. Sie können diese Adresse auch im Browser öffnen",
     "error": "Fehler-ID",
     "invalid_service": "Port {port} ist belegt. Der lokale Dienst hat keine gültige Antwort gesendet.",
+    "bind_failed": "Der lokale Port {port} kann nicht verwendet werden. Setzen Sie PORT auf einen freien, vom System zugelassenen Port und versuchen Sie es erneut.",
     "timeout": "Der lokale Dienst auf Port {port} war nach 60 Sekunden noch nicht bereit."
   },
   "el": {
@@ -137,6 +146,7 @@
     "hint": "Ελέγξτε τα αρχεία καταγραφής, τερματίστε την υπηρεσία από την περιοχή ειδοποιήσεων και ξεκινήστε την ξανά. Μπορείτε επίσης να ανοίξετε τη διεύθυνση στο πρόγραμμα περιήγησης",
     "error": "Αναγνωριστικό σφάλματος",
     "invalid_service": "Η θύρα {port} χρησιμοποιείται. Η τοπική υπηρεσία δεν επέστρεψε έγκυρη απάντηση.",
+    "bind_failed": "Δεν είναι δυνατή η χρήση της τοπικής θύρας {port}. Ορίστε το PORT σε μια διαθέσιμη θύρα που επιτρέπει το σύστημα και δοκιμάστε ξανά.",
     "timeout": "Η τοπική υπηρεσία στη θύρα {port} δεν ήταν έτοιμη μετά από 60 δευτερόλεπτα."
   },
   "es": {
@@ -151,6 +161,7 @@
     "hint": "Revisa los registros, cierra el servicio desde la bandeja del sistema y vuelve a iniciarlo. También puedes abrir esta dirección en el navegador",
     "error": "ID del error",
     "invalid_service": "El puerto {port} está en uso. El servicio local no devolvió una respuesta válida.",
+    "bind_failed": "No se puede usar el puerto local {port}. Asigna a PORT un puerto libre permitido por el sistema y vuelve a intentarlo.",
     "timeout": "El servicio local del puerto {port} seguía sin estar listo tras 60 segundos."
   },
   "fa": {
@@ -165,6 +176,7 @@
     "hint": "گزارش‌ها را بررسی کنید، سرویس را از ناحیهٔ اعلان‌ها ببندید و دوباره راه‌اندازی کنید. این نشانی را می‌توانید در مرورگر نیز باز کنید",
     "error": "شناسهٔ خطا",
     "invalid_service": "درگاه {port} در حال استفاده است. سرویس محلی پاسخ معتبری نداد.",
+    "bind_failed": "استفاده از درگاه محلی {port} ممکن نیست. برای PORT یک درگاه آزاد و مجاز در سیستم انتخاب کنید و دوباره تلاش کنید.",
     "timeout": "سرویس محلی روی درگاه {port} پس از 60 ثانیه هنوز آماده نبود."
   },
   "fi": {
@@ -179,6 +191,7 @@
     "hint": "Tarkista lokit, sulje palvelu ilmoitusalueelta ja käynnistä se uudelleen. Voit myös avata osoitteen selaimessa",
     "error": "Virhetunnus",
     "invalid_service": "Portti {port} on käytössä. Paikallinen palvelu ei palauttanut kelvollista vastausta.",
+    "bind_failed": "Paikallista porttia {port} ei voi käyttää. Aseta PORT-arvoksi järjestelmän sallima vapaa portti ja yritä uudelleen.",
     "timeout": "Portin {port} paikallinen palvelu ei ollut valmis 60 sekunnissa."
   },
   "fil": {
@@ -193,6 +206,7 @@
     "hint": "Suriin ang mga log, ihinto ang serbisyo sa system tray at simulan itong muli. Maaari mo ring buksan ang address na ito sa browser",
     "error": "ID ng error",
     "invalid_service": "Ginagamit ang port {port}. Walang wastong tugon mula sa lokal na serbisyo.",
+    "bind_failed": "Hindi magamit ang lokal na port {port}. Itakda ang PORT sa isang bakanteng port na pinapayagan ng system at subukan muli.",
     "timeout": "Hindi pa handa ang lokal na serbisyo sa port {port} pagkalipas ng 60 segundo."
   },
   "fr": {
@@ -207,6 +221,7 @@
     "hint": "Consultez les journaux, arrêtez le service depuis la zone de notification, puis redémarrez-le. Vous pouvez aussi ouvrir cette adresse dans le navigateur",
     "error": "Identifiant de l’erreur",
     "invalid_service": "Le port {port} est occupé. Le service local n’a pas renvoyé de réponse valide.",
+    "bind_failed": "Impossible d’utiliser le port local {port}. Définissez PORT sur un port libre autorisé par le système, puis réessayez.",
     "timeout": "Le service local sur le port {port} n’était toujours pas prêt après 60 secondes."
   },
   "he": {
@@ -221,6 +236,7 @@
     "hint": "יש לבדוק את היומנים, לסגור את השירות ממגש המערכת ולהפעילו מחדש. אפשר גם לפתוח את הכתובת בדפדפן",
     "error": "מזהה שגיאה",
     "invalid_service": "יציאה {port} נמצאת בשימוש. השירות המקומי לא החזיר תשובה תקינה.",
+    "bind_failed": "לא ניתן להשתמש ביציאה המקומית {port}. יש להגדיר את PORT ליציאה פנויה שהמערכת מתירה ולנסות שוב.",
     "timeout": "השירות המקומי ביציאה {port} עדיין לא היה מוכן לאחר 60 שניות."
   },
   "hi": {
@@ -235,6 +251,7 @@
     "hint": "लॉग देखें, सिस्टम ट्रे से सेवा बंद करें और फिर से शुरू करें। यह पता ब्राउज़र में भी खोल सकते हैं",
     "error": "त्रुटि आईडी",
     "invalid_service": "पोर्ट {port} उपयोग में है। स्थानीय सेवा से मान्य उत्तर नहीं मिला।",
+    "bind_failed": "स्थानीय पोर्ट {port} का उपयोग नहीं हो सका। PORT के लिए सिस्टम द्वारा अनुमत कोई खाली पोर्ट चुनें और फिर से कोशिश करें।",
     "timeout": "पोर्ट {port} पर स्थानीय सेवा 60 सेकंड में तैयार नहीं हुई।"
   },
   "hu": {
@@ -249,6 +266,7 @@
     "hint": "Ellenőrizze a naplókat, állítsa le a szolgáltatást az értesítési területen, majd indítsa újra. A címet böngészőben is megnyithatja",
     "error": "Hibaazonosító",
     "invalid_service": "A(z) {port} port foglalt. A helyi szolgáltatás nem adott érvényes választ.",
+    "bind_failed": "A helyi {port} port nem használható. Állítsa a PORT értékét a rendszer által engedélyezett szabad portra, majd próbálja újra.",
     "timeout": "A helyi szolgáltatás 60 másodperc után sem állt készen a következő porton: {port}."
   },
   "id": {
@@ -263,6 +281,7 @@
     "hint": "Periksa log, hentikan layanan dari baki sistem, lalu jalankan kembali. Anda juga dapat membuka alamat ini di peramban",
     "error": "ID kesalahan",
     "invalid_service": "Port {port} sedang digunakan. Layanan lokal tidak memberikan respons yang valid.",
+    "bind_failed": "Port lokal {port} tidak dapat digunakan. Atur PORT ke port kosong yang diizinkan sistem, lalu coba lagi.",
     "timeout": "Layanan lokal di port {port} belum siap setelah 60 detik."
   },
   "it": {
@@ -277,6 +296,7 @@
     "hint": "Controlla i log, arresta il servizio dall’area di notifica e riavvialo. Puoi anche aprire questo indirizzo nel browser",
     "error": "ID errore",
     "invalid_service": "La porta {port} è in uso. Il servizio locale non ha restituito una risposta valida.",
+    "bind_failed": "Impossibile usare la porta locale {port}. Imposta PORT su una porta libera consentita dal sistema e riprova.",
     "timeout": "Il servizio locale sulla porta {port} non era ancora pronto dopo 60 secondi."
   },
   "ja": {
@@ -291,6 +311,7 @@
     "hint": "ログを確認し、タスクトレイからサービスを終了して再起動してください。次のアドレスをブラウザーで開くこともできます",
     "error": "エラー ID",
     "invalid_service": "ポート {port} は使用中です。ローカルサービスから有効な応答がありません。",
+    "bind_failed": "ローカルポート {port} を使用できません。PORT をシステムで許可されている空きポートに変更してから、もう一度お試しください。",
     "timeout": "60 秒経過してもポート {port} のローカルサービスの準備が完了しませんでした。"
   },
   "km": {
@@ -305,6 +326,7 @@
     "hint": "ពិនិត្យកំណត់ហេតុ បិទសេវាពីថាសប្រព័ន្ធ រួចចាប់ផ្ដើមឡើងវិញ។ អ្នកក៏អាចបើកអាសយដ្ឋាននេះក្នុងកម្មវិធីរុករកបានដែរ",
     "error": "លេខសម្គាល់កំហុស",
     "invalid_service": "ច្រក {port} កំពុងប្រើ។ សេវាក្នុងម៉ាស៊ីនមិនបានផ្ដល់ការឆ្លើយតបត្រឹមត្រូវទេ។",
+    "bind_failed": "មិនអាចប្រើច្រកមូលដ្ឋាន {port} បានទេ។ សូមកំណត់ PORT ទៅច្រកទំនេរដែលប្រព័ន្ធអនុញ្ញាត រួចព្យាយាមម្ដងទៀត។",
     "timeout": "សេវាក្នុងម៉ាស៊ីននៅច្រក {port} មិនទាន់រួចរាល់ទេបន្ទាប់ពី 60 វិនាទី។"
   },
   "ko": {
@@ -319,6 +341,7 @@
     "hint": "로그를 확인하고 시스템 트레이에서 서비스를 종료한 뒤 다시 시작하세요. 브라우저에서 다음 주소를 열 수도 있습니다",
     "error": "오류 ID",
     "invalid_service": "포트 {port} 사용 중입니다. 로컬 서비스에서 올바른 응답을 받지 못했습니다.",
+    "bind_failed": "로컬 포트 {port}을(를) 사용할 수 없습니다. PORT를 시스템에서 허용하는 빈 포트로 설정한 후 다시 시도하세요.",
     "timeout": "60초가 지나도 포트 {port}에서 로컬 서비스가 준비되지 않았습니다."
   },
   "mr": {
@@ -333,6 +356,7 @@
     "hint": "नोंदी तपासा, सिस्टीम ट्रेमधून सेवा बंद करा आणि पुन्हा सुरू करा. हा पत्ता ब्राउझरमध्येही उघडता येईल",
     "error": "त्रुटी क्रमांक",
     "invalid_service": "पोर्ट {port} वापरात आहे. स्थानिक सेवेकडून वैध प्रतिसाद मिळाला नाही.",
+    "bind_failed": "स्थानिक पोर्ट {port} वापरता येत नाही. PORT साठी प्रणालीने परवानगी दिलेला रिकामा पोर्ट निवडा आणि पुन्हा प्रयत्न करा.",
     "timeout": "पोर्ट {port} वरील स्थानिक सेवा 60 सेकंदांत तयार झाली नाही."
   },
   "ms": {
@@ -347,6 +371,7 @@
     "hint": "Semak log, hentikan perkhidmatan melalui dulang sistem, kemudian mulakannya semula. Anda juga boleh membuka alamat ini dalam pelayar",
     "error": "ID ralat",
     "invalid_service": "Port {port} sedang digunakan. Perkhidmatan setempat tidak memberikan respons yang sah.",
+    "bind_failed": "Port tempatan {port} tidak dapat digunakan. Tetapkan PORT kepada port kosong yang dibenarkan oleh sistem dan cuba lagi.",
     "timeout": "Perkhidmatan setempat pada port {port} masih belum sedia selepas 60 saat."
   },
   "my": {
@@ -361,6 +386,7 @@
     "hint": "မှတ်တမ်းများကို စစ်ဆေးပြီး စနစ်ဗန်းမှ ဝန်ဆောင်မှုကို ပိတ်ကာ ပြန်ဖွင့်ပါ။ ဤလိပ်စာကို ဘရောက်ဇာတွင်လည်း ဖွင့်နိုင်သည်",
     "error": "အမှားအမှတ်",
     "invalid_service": "ပို့တ် {port} ကို အသုံးပြုနေသည်။ စက်တွင်းဝန်ဆောင်မှုထံမှ မှန်ကန်သော တုံ့ပြန်ချက် မရရှိပါ။",
+    "bind_failed": "စက်တွင်း ပေါ့တ် {port} ကို အသုံးမပြုနိုင်ပါ။ PORT ကို စနစ်က ခွင့်ပြုထားသော ပေါ့တ်အလွတ်တစ်ခုသို့ သတ်မှတ်ပြီး ထပ်စမ်းကြည့်ပါ။",
     "timeout": "စက္ကန့် 60 ကြာပြီးနောက် ပို့တ် {port} ရှိ စက်တွင်းဝန်ဆောင်မှု အဆင်သင့်မဖြစ်သေးပါ။"
   },
   "nl": {
@@ -375,6 +401,7 @@
     "hint": "Controleer de logboeken, sluit de service af via het systeemvak en start deze opnieuw. Je kunt dit adres ook in de browser openen",
     "error": "Fout-ID",
     "invalid_service": "Poort {port} is in gebruik. De lokale service gaf geen geldig antwoord.",
+    "bind_failed": "Lokale poort {port} kan niet worden gebruikt. Stel PORT in op een vrije poort die het systeem toestaat en probeer het opnieuw.",
     "timeout": "De lokale service op poort {port} was na 60 seconden nog niet gereed."
   },
   "no": {
@@ -389,6 +416,7 @@
     "hint": "Sjekk loggene, avslutt tjenesten fra systemstatusfeltet og start den på nytt. Du kan også åpne adressen i en nettleser",
     "error": "Feil-ID",
     "invalid_service": "Port {port} er i bruk. Den lokale tjenesten ga ikke et gyldig svar.",
+    "bind_failed": "Kan ikke bruke lokal port {port}. Sett PORT til en ledig port som systemet tillater, og prøv igjen.",
     "timeout": "Den lokale tjenesten på port {port} var ikke klar etter 60 sekunder."
   },
   "pl": {
@@ -403,6 +431,7 @@
     "hint": "Sprawdź dzienniki, zatrzymaj usługę w obszarze powiadomień i uruchom ją ponownie. Możesz też otworzyć ten adres w przeglądarce",
     "error": "Identyfikator błędu",
     "invalid_service": "Port {port} jest zajęty. Usługa lokalna nie zwróciła prawidłowej odpowiedzi.",
+    "bind_failed": "Nie można użyć lokalnego portu {port}. Ustaw PORT na wolny port dozwolony przez system i spróbuj ponownie.",
     "timeout": "Usługa lokalna na porcie {port} nie była gotowa po 60 sekundach."
   },
   "pt": {
@@ -417,6 +446,7 @@
     "hint": "Verifique os registros, encerre o serviço na bandeja do sistema e reinicie-o. Você também pode abrir este endereço no navegador",
     "error": "ID do erro",
     "invalid_service": "A porta {port} está em uso. O serviço local não retornou uma resposta válida.",
+    "bind_failed": "Não foi possível usar a porta local {port}. Defina PORT como uma porta livre permitida pelo sistema e tente novamente.",
     "timeout": "O serviço local na porta {port} ainda não estava pronto após 60 segundos."
   },
   "ro": {
@@ -431,6 +461,7 @@
     "hint": "Verifică jurnalele, oprește serviciul din zona de notificare și repornește-l. Poți deschide adresa și în browser",
     "error": "ID eroare",
     "invalid_service": "Portul {port} este în uz. Serviciul local nu a returnat un răspuns valid.",
+    "bind_failed": "Portul local {port} nu poate fi utilizat. Setați PORT la un port liber permis de sistem și încercați din nou.",
     "timeout": "Serviciul local de pe portul {port} nu era gata după 60 de secunde."
   },
   "ru": {
@@ -445,6 +476,7 @@
     "hint": "Проверьте журналы, остановите службу через значок в области уведомлений и запустите её снова. Этот адрес также можно открыть в браузере",
     "error": "Код ошибки",
     "invalid_service": "Порт {port} занят. Локальная служба не вернула корректный ответ.",
+    "bind_failed": "Не удалось занять локальный порт {port}. Укажите в PORT свободный порт, разрешённый системой, и повторите попытку.",
     "timeout": "Локальная служба на порту {port} не была готова через 60 секунд."
   },
   "sr": {
@@ -459,6 +491,7 @@
     "hint": "Проверите дневнике, зауставите услугу у области за обавештења и поново је покрените. Ову адресу можете отворити и у прегледачу",
     "error": "Ознака грешке",
     "invalid_service": "Порт {port} је заузет. Локална услуга није вратила исправан одговор.",
+    "bind_failed": "Није могуће користити локални порт {port}. Подесите PORT на слободан порт који систем дозвољава и покушајте поново.",
     "timeout": "Локална услуга на порту {port} није била спремна ни након 60 секунди."
   },
   "sv": {
@@ -473,6 +506,7 @@
     "hint": "Kontrollera loggarna, avsluta tjänsten i meddelandefältet och starta den igen. Du kan också öppna adressen i webbläsaren",
     "error": "Fel-ID",
     "invalid_service": "Port {port} används. Den lokala tjänsten gav inget giltigt svar.",
+    "bind_failed": "Den lokala porten {port} kan inte användas. Ställ in PORT på en ledig port som systemet tillåter och försök igen.",
     "timeout": "Den lokala tjänsten på port {port} var inte klar efter 60 sekunder."
   },
   "ta": {
@@ -487,6 +521,7 @@
     "hint": "பதிவுகளைச் சரிபார்த்து, கணினித் தட்டில் சேவையை நிறுத்தி மீண்டும் தொடங்கவும். இந்த முகவரியை உலாவியிலும் திறக்கலாம்",
     "error": "பிழை எண்",
     "invalid_service": "போர்ட் {port} பயன்பாட்டில் உள்ளது. உள்ளூர் சேவையிலிருந்து செல்லுபடியாகும் பதில் கிடைக்கவில்லை.",
+    "bind_failed": "உள்ளூர் போர்ட் {port} ஐப் பயன்படுத்த முடியவில்லை. கணினி அனுமதிக்கும் காலியான போர்ட்டை PORT இல் அமைத்து மீண்டும் முயலவும்.",
     "timeout": "60 வினாடிகளுக்குப் பிறகும் போர்ட் {port} இல் உள்ள உள்ளூர் சேவை தயாராகவில்லை."
   },
   "te": {
@@ -501,6 +536,7 @@
     "hint": "లాగ్‌లను తనిఖీ చేసి, సిస్టమ్ ట్రే నుంచి సేవను ఆపి మళ్లీ ప్రారంభించండి. ఈ చిరునామాను బ్రౌజర్‌లో కూడా తెరవవచ్చు",
     "error": "లోపం ఐడీ",
     "invalid_service": "పోర్ట్ {port} వాడుకలో ఉంది. స్థానిక సేవ నుంచి చెల్లుబాటు అయ్యే ప్రతిస్పందన రాలేదు.",
+    "bind_failed": "స్థానిక పోర్ట్ {port} ఉపయోగించలేము. సిస్టమ్ అనుమతించే ఖాళీ పోర్ట్‌ను PORT విలువగా సెట్ చేసి మళ్లీ ప్రయత్నించండి.",
     "timeout": "60 సెకన్ల తర్వాత కూడా పోర్ట్ {port}లో స్థానిక సేవ సిద్ధం కాలేదు."
   },
   "th": {
@@ -515,6 +551,7 @@
     "hint": "ตรวจสอบบันทึก ปิดบริการจากถาดระบบแล้วเริ่มใหม่ หรือเปิดที่อยู่นี้ในเบราว์เซอร์",
     "error": "รหัสข้อผิดพลาด",
     "invalid_service": "พอร์ต {port} กำลังใช้งานอยู่ บริการในเครื่องไม่ได้ส่งคำตอบที่ถูกต้องกลับมา",
+    "bind_failed": "ไม่สามารถใช้พอร์ตภายในเครื่อง {port} ได้ โปรดตั้งค่า PORT เป็นพอร์ตว่างที่ระบบอนุญาตแล้วลองอีกครั้ง",
     "timeout": "บริการในเครื่องที่พอร์ต {port} ยังไม่พร้อมหลังจากผ่านไป 60 วินาที"
   },
   "tr": {
@@ -529,6 +566,7 @@
     "hint": "Günlükleri kontrol edin, hizmeti sistem tepsisinden kapatıp yeniden başlatın. Bu adresi tarayıcıda da açabilirsiniz",
     "error": "Hata kimliği",
     "invalid_service": "{port} numaralı bağlantı noktası kullanımda. Yerel hizmet geçerli bir yanıt vermedi.",
+    "bind_failed": "Yerel {port} bağlantı noktası kullanılamıyor. PORT değerini sistemin izin verdiği boş bir bağlantı noktasına ayarlayıp tekrar deneyin.",
     "timeout": "{port} numaralı bağlantı noktasındaki yerel hizmet 60 saniye içinde hazır olmadı."
   },
   "uk": {
@@ -543,6 +581,7 @@
     "hint": "Перевірте журнали, зупиніть службу в області сповіщень і запустіть її знову. Цю адресу також можна відкрити в браузері",
     "error": "Код помилки",
     "invalid_service": "Порт {port} зайнято. Локальна служба не повернула коректної відповіді.",
+    "bind_failed": "Не вдалося зайняти локальний порт {port}. Укажіть у PORT вільний порт, дозволений системою, і повторіть спробу.",
     "timeout": "Локальна служба на порту {port} не була готова навіть через 60 секунд."
   },
   "ur": {
@@ -557,6 +596,7 @@
     "hint": "لاگز دیکھیں، سسٹم ٹرے سے سروس بند کرکے دوبارہ شروع کریں۔ آپ یہ پتہ براؤزر میں بھی کھول سکتے ہیں",
     "error": "خرابی کی شناخت",
     "invalid_service": "پورٹ {port} زیر استعمال ہے۔ مقامی سروس سے درست جواب نہیں ملا۔",
+    "bind_failed": "مقامی پورٹ {port} استعمال نہیں ہو سکی۔ PORT کے لیے سسٹم کی اجازت یافتہ کوئی خالی پورٹ منتخب کریں اور دوبارہ کوشش کریں۔",
     "timeout": "پورٹ {port} پر مقامی سروس 60 سیکنڈ میں تیار نہیں ہوئی۔"
   },
   "vi": {
@@ -571,6 +611,7 @@
     "hint": "Kiểm tra nhật ký, dừng dịch vụ ở khay hệ thống rồi khởi động lại. Bạn cũng có thể mở địa chỉ này trong trình duyệt",
     "error": "Mã lỗi",
     "invalid_service": "Cổng {port} đang được sử dụng. Dịch vụ cục bộ không trả về phản hồi hợp lệ.",
+    "bind_failed": "Không thể sử dụng cổng cục bộ {port}. Hãy đặt PORT thành một cổng trống được hệ thống cho phép rồi thử lại.",
     "timeout": "Dịch vụ cục bộ trên cổng {port} vẫn chưa sẵn sàng sau 60 giây."
   }
 }

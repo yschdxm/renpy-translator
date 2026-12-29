@@ -162,6 +162,8 @@ På [**Releases-sidan**](https://github.com/yschdxm/renpy-translator/releases) k
 ### 2. Kom igång i tre steg
 
 1. **Starta programmet**. Det körs kvar i meddelandefältet. Högerklicka på ikonen där för att välja `Öppna gränssnittet`, `Öppna i webbläsaren` eller `Avsluta tjänsten`. WebUI har standardadressen `http://localhost:7861`. **Preferenser → LAN-tjänst** · Avstängd som standard. Anslut via HTTPS efter aktivering.
+   Som standard försöker den lokala tjänsten först använda port 7861 och LAN-tjänsten port 7862. Om den föredragna porten används eller är reserverad av systemet väljer tjänsten automatiskt en ledig port och visar både den föredragna och den faktiska adressen. Inställningarna ändras inte. Nästa gång tjänsten startar provar den den föredragna porten först.
+   Du hittar den aktuella HTTPS-adressen i inställningarna för LAN-tjänsten. MCP använder den port som den lokala tjänsten faktiskt lyssnar på. Om adressen ändras kopierar du den nya MCP-adressen med ett klick i inställningarna och uppdaterar den i dina externa klienter.
 2. **Konfigurera AI-modellen**. Lägg till en leverantör eller ett eget OpenAI-kompatibelt gränssnitt i modellinställningarna, till exempel DeepSeek, Claude, GPT, OpenRouter eller OpenCode Go. Kontrollera kontextfönstret och maximal utdatalängd, testa anslutningen, spara och aktivera.
 3. **Importera spelet och börja översätta**. Välj en spelmapp i projekthanteringen, dra in ett `.zip`-arkiv eller använd en säkerhetskopia av originalspelet. Välj målspråk. Rätt Ren'Py SDK laddas ned vid behov när projektet skapas. Du kan också hämta det manuellt i förväg under Sökvägsinställningar.
 

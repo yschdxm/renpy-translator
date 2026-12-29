@@ -1,7 +1,7 @@
 """API 路由聚合"""
 import os
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from . import preferences, backups
 from . import quality, api_logs, configs, embedded, export, export_texts, font_config, fonts, glossary, graph, import_texts, jobs, logs, mcp_admin, names, projects, prompts, review, scheduled, session, system, texts, translate_options, updates
@@ -12,11 +12,21 @@ router = APIRouter()
 
 
 @router.get('/health')
-async def health():
+async def health(request: Request):
     # 数据根自愈旗标（启动器 rt_home.ensure_usable_home 置位）：
     # 前端心跳拿到后弹应用内警告，而不是让启动器崩在外置错误框里
+    changes = {}
+    if not request.scope.get('rt_lan'):
+        state = request.app.state
+        if pair := getattr(state, 'local_ports', None):
+            if pair[0] != pair[1]:
+                changes['local'] = {'port': pair[0], 'actual_port': pair[1]}
+        lan = getattr(state, 'lan', None)
+        if lan and lan.actual_port and lan.actual_port != lan.settings.port:
+            changes['lan'] = {'port': lan.settings.port, 'actual_port': lan.actual_port,
+                              'host': lan.settings.host}
     return {'ok': True, 'version': _app_version(),
-            'home': str(_rt_home()),
+            'home': str(_rt_home()), **({'port_changes': changes} if changes else {}),
             'home_broken': os.environ.get('RT_HOME_BROKEN') or None,
             'home_recreated': os.environ.get('RT_HOME_RECREATED') or None}
 

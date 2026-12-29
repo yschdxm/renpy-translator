@@ -422,9 +422,9 @@ Aktivieren Sie MCP unter „Einstellungen → MCP-Anbindung“ in der Seitenleis
 http://127.0.0.1:7861/mcp/
 ```
 
-Der Port folgt der Umgebungsvariable `PORT` und ist standardmäßig `7861`. Die Einstellungsseite zeigt die tatsächliche Adresse und ermöglicht das Kopieren mit einem Klick.
+Die Umgebungsvariable `PORT` legt den bevorzugten lokalen Port fest (Standardwert 7861). MCP verwendet den Port, auf dem der lokale Dienst tatsächlich lauscht. Wenn sich die Adresse ändert, kopieren Sie die neue MCP-URL mit einem Klick aus den Einstellungen und aktualisieren Sie sie in Ihren externen Clients.
 
-Bei einem standardmäßigen MCP-Client wählen Sie Streamable HTTP als Transport und tragen den Endpunkt als URL ein. Ist ein Token gesetzt, fügen Sie den Anfrageheader `Authorization: Bearer <token>` hinzu.
+Bei einem standardmäßigen MCP-Client wählen Sie Streamable HTTP als Transport und tragen die aktuelle Adresse aus den Einstellungen als URL ein. Ist ein Token gesetzt, fügen Sie den Anfrageheader `Authorization: Bearer <token>` hinzu.
 
 
 ```sh
@@ -504,6 +504,8 @@ Nach einem Upgrade von `v0.5.16` bleiben gespeicherte Details früherer Anfragen
 ## 20. Einstellungen
 
 **Einstellungen → LAN-Dienst** · Standardmäßig aus. Nach Aktivierung erfolgt der Zugriff über HTTPS. Nur in vertrauenswürdigen Netzwerken aktivieren. Angemeldete Personen können Projekte bearbeiten, Aufgaben starten und konfigurierte kostenpflichtige Modelle nutzen.
+
+Der lokale Dienst bevorzugt standardmäßig Port 7861, der LAN-Dienst Port 7862. Ist der bevorzugte Port belegt oder vom System reserviert, wählt der Dienst automatisch einen freien Port und zeigt die bevorzugte und die tatsächlich verwendete Adresse an. Die Einstellungen bleiben unverändert. Beim nächsten Start versucht der Dienst zuerst wieder den bevorzugten Port. Die aktuelle HTTPS-Adresse finden Sie in den Einstellungen des LAN-Dienstes.
 
 - LAN-Zugriff erlauben → LAN IPv4 → Port (7862) → Zugriffspasswort (Mindestens 12 Zeichen) → Einstellungen übernehmen
 - `https://192.168.1.10:7862` · Benutzername `rt` · Vor der Anmeldung den SHA-256-Fingerabdruck des selbstsignierten Zertifikats prüfen.

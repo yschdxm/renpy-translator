@@ -429,9 +429,9 @@ Bật **Kết nối MCP** trong trang cài đặt. Endpoint có dạng:
 http://127.0.0.1:7861/mcp/
 ```
 
-Cổng theo biến môi trường `PORT`, mặc định 7861. Trang cài đặt hiển thị địa chỉ thực tế và hỗ trợ sao chép bằng một nút.
+Biến môi trường `PORT` xác định cổng ưu tiên của dịch vụ cục bộ (mặc định là 7861). MCP dùng cổng mà dịch vụ cục bộ đang thực sự sử dụng. Nếu địa chỉ thay đổi, hãy sao chép URL mới của MCP bằng một lần nhấp trong phần cài đặt rồi cập nhật URL trong các ứng dụng khách bên ngoài.
 
-Ứng dụng khách MCP chung: chọn transport **Streamable HTTP**, điền URL bằng endpoint ở trên. Nếu đã đặt token, thêm tiêu đề yêu cầu `Authorization: Bearer <token>`.
+Ứng dụng khách MCP chung: chọn transport **Streamable HTTP**, điền URL bằng địa chỉ hiện tại trong phần cài đặt. Nếu đã đặt token, thêm tiêu đề yêu cầu `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -512,6 +512,8 @@ Chi tiết của khoảng 500 yêu cầu gần nhất có thể chứa văn bả
 ## 20. Tùy chọn
 
 **Tùy chọn → Dịch vụ LAN** · Mặc định tắt. Sau khi bật, kết nối qua HTTPS. Chỉ bật trên mạng tin cậy. Người đăng nhập có thể sửa dự án, chạy tác vụ và dùng mô hình trả phí đã cấu hình.
+
+Theo mặc định, dịch vụ cục bộ thử cổng 7861 trước, còn dịch vụ LAN thử cổng 7862 trước. Nếu cổng ưu tiên đang được dùng hoặc được hệ thống dành riêng, dịch vụ sẽ tự động chọn một cổng trống và hiển thị cả địa chỉ ưu tiên lẫn địa chỉ thực tế. Các thiết lập vẫn giữ nguyên. Lần khởi động tiếp theo, dịch vụ sẽ thử lại cổng ưu tiên trước. Xem địa chỉ HTTPS hiện tại trong phần cài đặt dịch vụ LAN.
 
 - Cho phép truy cập LAN → LAN IPv4 → Cổng (7862) → Mật khẩu (Ít nhất 12 ký tự) → Áp dụng
 - `https://192.168.1.10:7862` · Tên đăng nhập `rt` · Kiểm tra dấu vân tay SHA-256 của chứng chỉ tự ký trước khi đăng nhập.

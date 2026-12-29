@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""MCP 端到端完整测试：对运行中的服务（默认 7900）。
+"""MCP 端到端完整测试：对运行中的服务（默认 7861）。
 
-用法: PORT=7900 .venv/Scripts/python.exe tests/e2e_mcp_live.py
+用法: .venv/Scripts/python.exe tests/e2e_mcp_live.py（可通过 PORT 指定实际端口）
 不写 pytest（需真实服务与真实项目数据）。
 """
 import json
@@ -11,7 +11,7 @@ import uuid
 import urllib.error
 import urllib.request
 
-BASE = f'http://127.0.0.1:{os.environ.get("PORT", "7900")}'
+BASE = f'http://127.0.0.1:{os.environ.get("PORT", "7861")}'
 PASS: list[str] = []
 FAIL: list[str] = []
 

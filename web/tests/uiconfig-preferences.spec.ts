@@ -6,6 +6,7 @@ import { NButton, NCard, NInput, NInputNumber, NModal, NSelect, NSwitch } from '
 import PreferencesPage from '../src/pages/PreferencesPage.vue'
 import PreferencesForm from '../src/components/PreferencesForm.vue'
 import LogSettings from '../src/components/LogSettings.vue'
+import LanSettings from '../src/components/LanSettings.vue'
 import { api, copyWithFeedback, toastError } from '../src/api/client'
 import { isGui, nativeReady, openFolder, pickDirectory } from '../src/api/native'
 import { useThemeStore } from '../src/theme/theme'
@@ -680,14 +681,60 @@ describe('PreferencesPage 偏好设置页', () => {
 })
 
 
+it('局域网端口冲突时显示和复制运行地址，重试仍提交首选端口，停止后清除旧地址', async () => {
+  vi.clearAllMocks()
+  const initial = { host: '192.168.1.2', hosts: ['192.168.1.2'], port: 7862, actual_port: 18002,
+    running: true, enabled: true, has_password: true, managed: false, fingerprint: 'test' }
+  vi.mocked(api.get).mockResolvedValueOnce(initial)
+  vi.mocked(api.put).mockRejectedValueOnce(new Error('应用失败'))
+    .mockResolvedValueOnce({ ...initial, port: 8010, actual_port: 18003 })
+    .mockResolvedValueOnce({ ...initial, port: 8010, actual_port: null, running: false, enabled: false })
+  const wrapper = mount(LanSettings, { global: { stubs: { teleport: true } } })
+  const click = async (name: string) => {
+    await findButton(wrapper, name)!.trigger('click')
+    await flushPromises()
+  }
+  try {
+    await click('局域网服务')
+    expect(wrapper.text()).toContain('https://192.168.1.2:18002')
+    expect(wrapper.text()).toContain('端口 7862 不可用，已自动改用 18002。')
+    await click('复制')
+    expect(copyWithFeedback).toHaveBeenCalledWith(messageSpy, 'https://192.168.1.2:18002')
+    const input = wrapper.getComponent(NInputNumber).get('input')
+    expect(input.element.value).toBe('7862')
+    await input.setValue('8010')
+    await input.trigger('blur')
+    await click('应用设置')
+    expect(messageSpy.error).toHaveBeenCalledWith('应用失败')
+    expect(input.element.value).toBe('8010')
+    expect(wrapper.text()).toContain('https://192.168.1.2:18002')
+    await click('应用设置')
+    expect(api.put).toHaveBeenLastCalledWith('/api/lan', expect.objectContaining({ port: 8010 }))
+    expect(messageSpy.warning).toHaveBeenCalledWith(expect.stringContaining('端口 8010 不可用，已自动改用 18003。'))
+    expect(wrapper.text()).toContain('端口 8010 不可用，已自动改用 18003。')
+    expect(wrapper.text()).toContain('https://192.168.1.2:18003')
+    expect(wrapper.text()).not.toContain(':18002')
+    expect(input.element.value).toBe('8010')
+    await click('复制')
+    expect(copyWithFeedback).toHaveBeenLastCalledWith(messageSpy, 'https://192.168.1.2:18003')
+    await wrapper.get('[data-test="lan-toggle"]').trigger('click')
+    await click('应用设置')
+    expect(api.put).toHaveBeenLastCalledWith('/api/lan', expect.objectContaining({ port: 8010, enabled: false }))
+    expect(wrapper.text()).not.toContain('https://')
+    expect(wrapper.text()).not.toContain('已自动改用')
+    expect(findButton(wrapper, '复制')).toBeUndefined()
+  } finally { wrapper.unmount() }
+})
+
 it('本机偏好页配置 HTTPS，提交后清空密码，环境变量接管时只读', async () => {
+  vi.clearAllMocks()
   setActivePinia(createPinia())
-  const initial = { host: '192.168.1.2', hosts: ['192.168.1.2'], port: 7862, running: false,
+  const initial = { host: '192.168.1.2', hosts: ['192.168.1.2'], port: 7862, actual_port: null, running: false,
     enabled: false, fingerprint: '', managed: false, has_password: false }
   let managed = false
   vi.mocked(api.get).mockReset().mockImplementation(async url =>
     url === '/api/lan' ? { ...initial, managed } : makeSetup())
-  vi.mocked(api.put).mockReset().mockResolvedValue({ ...initial, enabled: true, running: true, has_password: true })
+  vi.mocked(api.put).mockReset().mockResolvedValue({ ...initial, enabled: true, running: true, actual_port: 7862, has_password: true })
   const wrapper = mount(PreferencesPage, { global: { stubs: { teleport: true } } })
   try {
     await flushPromises()
@@ -700,6 +747,8 @@ it('本机偏好页配置 HTTPS，提交后清空密码，环境变量接管时�
     expect(api.put).toHaveBeenCalledWith('/api/lan', { host: initial.host, port: 7862,
       enabled: true, password: 'only-test-password' })
     expect(wrapper.text()).toContain('https://192.168.1.2:7862')
+    expect(messageSpy.warning).not.toHaveBeenCalled()
+    expect(messageSpy.success).toHaveBeenCalledWith('配置已保存')
     expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe('')
     managed = true
     await findButton(wrapper, '局域网服务')!.trigger('click')

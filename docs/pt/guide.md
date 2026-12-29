@@ -419,9 +419,9 @@ Ative em «Configurações → Integração com MCP». O endpoint segue o format
 http://127.0.0.1:7861/mcp/
 ```
 
-A porta acompanha a variável de ambiente `PORT` (padrão `7861`). A página de configurações mostra o endereço efetivo com cópia em um clique.
+A variável de ambiente `PORT` define a porta preferencial do serviço local (padrão 7861). O MCP usa a porta em que o serviço local está escutando. Se o endereço mudar, copie a nova URL do MCP com um clique nas configurações e atualize-a nos clientes externos.
 
-Em clientes MCP genéricos, escolha o transporte Streamable HTTP e informe a URL acima. Se um token estiver configurado, adicione o cabeçalho `Authorization: Bearer <token>`.
+Em clientes MCP genéricos, escolha o transporte Streamable HTTP e informe a URL atual exibida nas configurações. Se um token estiver configurado, adicione o cabeçalho `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -500,6 +500,8 @@ Após trocar de provedor ou endereço de API, configure os preços unitários no
 ## 20. Preferências
 
 **Preferências → Serviço de rede local** · Desativado por padrão. Após ativar, acesse por HTTPS. Ative apenas em redes confiáveis. Quem acessar poderá editar projetos, iniciar tarefas e usar os modelos pagos configurados.
+
+Por padrão, o serviço local tenta primeiro a porta 7861 e o serviço de LAN, a 7862. Se a porta preferencial estiver em uso ou reservada pelo sistema, o serviço seleciona automaticamente uma porta livre e exibe o endereço preferencial e o endereço em uso. As configurações permanecem inalteradas. Na próxima inicialização, o serviço tentará novamente a porta preferencial primeiro. Consulte o endereço HTTPS atual nas configurações do serviço de LAN.
 
 - Permitir acesso pela LAN → LAN IPv4 → Porta (7862) → Senha de acesso (Pelo menos 12 caracteres) → Aplicar ajustes
 - `https://192.168.1.10:7862` · Usuário `rt` · Antes de entrar, confira a impressão digital SHA-256 do certificado autoassinado.

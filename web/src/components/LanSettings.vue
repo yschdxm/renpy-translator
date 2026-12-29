@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { NAlert, NAutoComplete, NButton, NForm, NFormItem, NInput, NInputNumber, NModal, NSpace, NSwitch, NText, useMessage } from 'naive-ui'
-import { api, toastError, toastOk } from '../api/client'
+import { api, copyWithFeedback, toastError, toastOk } from '../api/client'
 import { tr } from '../i18n'
 
 interface LanInfo {
@@ -11,6 +11,7 @@ interface LanInfo {
   host: string
   hosts: string[]
   port: number
+  actual_port: number | null
   has_password: boolean
   error: string
   fingerprint: string
@@ -23,6 +24,16 @@ const enabled = ref(false)
 const port = ref<number | null>(7862)
 const password = ref('')
 const message = useMessage()
+const address = computed(() => {
+  const lan = info.value
+  return lan?.running && lan.actual_port != null ? `https://${lan.host}:${lan.actual_port}` : ''
+})
+const portNotice = computed(() => {
+  const lan = info.value
+  if (!address.value || !lan || lan.actual_port === lan.port) return ''
+  return tr('端口 {port} 不可用，已自动改用 {actual}。')
+    .replace('{port}', String(lan.port)).replace('{actual}', String(lan.actual_port))
+})
 const locked = computed(() => busy.value || info.value?.managed)
 const invalid = computed(() => enabled.value && (!host.value.trim() || !port.value ||
   ((!info.value?.has_password || password.value) && password.value.length < 12)))
@@ -51,7 +62,8 @@ async function save() {
       enabled: enabled.value, host: host.value.trim(), port: port.value ?? info.value?.port,
       password: enabled.value ? password.value : '',
     }))
-    toastOk(message, tr('配置已保存'))
+    if (portNotice.value) message.warning(portNotice.value)
+    else toastOk(message, tr('配置已保存'))
   } catch (error) { toastError(message, error) }
   finally { busy.value = false }
 }
@@ -75,7 +87,7 @@ async function save() {
         <n-form-item label="LAN IPv4">
           <n-auto-complete v-model:value="host" :options="info.hosts" placeholder="192.168.1.10" />
         </n-form-item>
-        <n-form-item :label="tr('端口')">
+        <n-form-item :label="tr('首选端口')">
           <n-input-number v-model:value="port" :min="1024" :max="65535" :precision="0" />
         </n-form-item>
         <n-form-item :label="tr('访问密码')">
@@ -83,8 +95,12 @@ async function save() {
                    :placeholder="info.has_password ? tr('留空保留原密码') : tr('至少 12 个字符')" />
         </n-form-item>
       </n-form>
-      <template v-if="info.running">
-        <n-text type="success" strong>https://{{ info.host }}:{{ info.port }}</n-text>
+      <template v-if="address">
+        <n-alert v-if="portNotice" type="warning" :show-icon="false">{{ portNotice }}</n-alert>
+        <n-space align="center">
+          <n-text type="success" strong dir="ltr">{{ address }}</n-text>
+          <n-button size="small" @click="copyWithFeedback(message, address)">{{ tr('复制') }}</n-button>
+        </n-space>
         <n-text>{{ tr('用户名') }} · rt</n-text>
         <n-text depth="3" class="rt-fs12">{{ tr('登录前请核对自签名证书的 SHA-256 指纹。') }}</n-text>
         <code dir="ltr" style="overflow-wrap:anywhere">{{ info.fingerprint }}</code>

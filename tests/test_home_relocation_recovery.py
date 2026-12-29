@@ -9,6 +9,26 @@ import pytest
 from server.state import AppState
 
 
+async def test_fallback_listener_moves_with_data_and_rejects_second_owner(state, tmp_path):
+    from local_service import publish_port, recorded_port
+    old, new = state.root, tmp_path / 'new'
+    new.mkdir()
+    with publish_port(old, 17894) as move:
+        state.move_service_port = move
+        with publish_port(new, 17895):
+            with pytest.raises(BlockingIOError):
+                await state.relocate_home(new)
+            assert state.root == old and recorded_port(old) == 17894
+            assert recorded_port(new) == 17895
+            assert state.app_db.get_setting('sentinel') == 'before'
+        await state.relocate_home(new)
+        assert recorded_port(new) == 17894 and recorded_port(old) is None
+        with pytest.raises(BlockingIOError):
+            with publish_port(new, 12345):
+                pytest.fail('迁移后新目录仍须保持服务锁')
+    assert recorded_port(new) is None
+
+
 @pytest.fixture
 def state(tmp_path, monkeypatch):
     old = tmp_path / 'old'

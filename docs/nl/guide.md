@@ -407,9 +407,9 @@ Schakel dit in op de pagina ‘Instellingen → MCP-integratie’ links. Het ein
 http://127.0.0.1:7861/mcp/
 ```
 
-De poort volgt de omgevingsvariabele `PORT`, standaard 7861. De instellingenpagina toont het werkelijke adres en biedt een kopieerknop.
+De omgevingsvariabele `PORT` bepaalt de voorkeurspoort van de lokale dienst (standaard 7861). MCP gebruikt de poort waarop de lokale dienst daadwerkelijk luistert. Als het adres verandert, kopieer je de nieuwe MCP-URL met één klik uit de instellingen en werk je de URL bij in je externe clients.
 
-Algemene MCP-client: kies bij transport Streamable HTTP en vul bij URL het eindpunt hierboven in; heb je een token ingesteld, dan wordt de aanvraagheader `Authorization: Bearer <token>` toegevoegd.
+Algemene MCP-client: kies bij transport Streamable HTTP en vul bij URL het huidige adres uit de instellingen in; heb je een token ingesteld, dan wordt de aanvraagheader `Authorization: Bearer <token>` toegevoegd.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -488,6 +488,8 @@ Stel de tarieven opnieuw in nadat je van aanbieder of API-adres wisselt.
 ## 20. Voorkeuren
 
 **Voorkeuren → LAN-service** · Standaard uit. Na inschakelen is de dienst bereikbaar via HTTPS. Schakel dit alleen in op een vertrouwd netwerk. Aangemelde gebruikers kunnen projecten wijzigen, taken starten en betaalde modellen gebruiken.
+
+Standaard heeft de lokale dienst een voorkeur voor poort 7861 en de LAN-dienst voor poort 7862. Als de voorkeurspoort in gebruik is of door het systeem is gereserveerd, kiest de dienst automatisch een vrije poort en toont hij zowel het voorkeursadres als het werkelijke adres. De instellingen blijven ongewijzigd. Bij de volgende start probeert de dienst eerst weer de voorkeurspoort. Bekijk het huidige HTTPS-adres in de instellingen van de LAN-dienst.
 
 - LAN-toegang toestaan → LAN IPv4 → Poort (7862) → Wachtwoord (Minstens 12 tekens) → Instellingen toepassen
 - `https://192.168.1.10:7862` · Gebruikersnaam `rt` · Controleer voor aanmelding de SHA-256-vingerafdruk van het zelfondertekende certificaat.

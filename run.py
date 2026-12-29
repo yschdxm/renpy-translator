@@ -37,7 +37,8 @@ else:
 
 sys.path.insert(0, str(BUNDLE / "src"))
 from launcher_locale import failure_html, service_error, startup_html, startup_locale, startup_messages, MESSAGES
-from local_service import request_local, server_alive as _server_alive, wait_ready
+from local_service import (MovePort, bind_local, publish_port, recorded_port, request_local,
+                           server_alive as _server_alive, wait_ready)
 
 # 加载 .env（若存在；位置随程序：exe/仓库根旁）
 env_file = (Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
@@ -92,6 +93,24 @@ def _port_open(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def _bind_server(sock: socket.socket, port: int) -> int:
+    """绑定的套接字直接交给 uvicorn，避免探测后释放端口的竞争窗口。"""
+    try:
+        if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        return bind_local(sock, '127.0.0.1', port)
+    except OSError as exc:
+        try:
+            with open_diagnostic_stream(HOME, 'server.log') as stream:
+                print(time.strftime('%Y-%m-%d %H:%M:%S'), f'bind 127.0.0.1:{port}', exc, file=stream)
+        except OSError:
+            pass
+        message = service_error(startup_locale(HOME), 'bind_failed', port, str(_log_location('server.log')))
+        raise SystemExit(f'{message}\n{exc}') from exc
+
+
 def _spawn_detached(args: list, log_name: str = None,
                     visible_console: bool = False, home: Path = None):
     """以分离进程启动（父进程退出后存活）
@@ -132,33 +151,46 @@ def _self_cmd(mode: str) -> list:
     return [sys.executable, str(BUNDLE / 'run.py'), '--mode', mode]
 
 
-def ensure_server(port: int, on_spawn=None):
-    """确保后台服务在跑：已在跑则复用，否则以分离进程启动（关窗不死）
+def _running_port(port: int) -> int | None:
+    # 兼容没有登记文件的旧服务，但不能打开或关闭其他数据目录的服务。
+    home = _rt_home()
+    recorded = recorded_port(home)
+    if recorded and _server_alive(recorded, home=home):
+        return recorded
+    if recorded != port and _port_open(port) and _server_alive(port, timeout=.6, home=home):
+        return port
+    return None
 
-    开发模式给服务一个可见的日志控制台（实时日志）；打包版隐藏+写文件。
-    """
-    if _port_open(port):
-        if wait_ready(port, timeout=6):
-            print(f"检测到后台服务已在运行: http://127.0.0.1:{port}")
-            return
-        raise SystemExit(
-            service_error(startup_locale(HOME), 'invalid_service', port, str(_log_location('server.log'))))
+
+def _await_service(port: int, process=None) -> int:
+    actual = wait_ready(port, home=_rt_home(), process=process)
+    if not actual:
+        key = 'invalid_service' if process and process.poll() is not None else 'timeout'
+        raise SystemExit(service_error(startup_locale(HOME), key, port, str(_log_location('server.log'))))
+    return actual
+
+
+def ensure_server(port: int, on_spawn=None) -> int:
+    """启动或复用本数据目录的服务，返回其实际端口。"""
+    running = _running_port(port)
+    if running:
+        print(f"检测到后台服务已在运行: http://127.0.0.1:{running}")
+        return running
 
     frozen = getattr(sys, 'frozen', False)
     if frozen:
-        _spawn_detached(_self_cmd('server-detached'), 'server.log')
+        process = _spawn_detached(_self_cmd('server-detached'), 'server.log')
     else:
-        # 开发：服务开可见控制台，实时滚动日志（不重定向文件）
-        _spawn_detached(_self_cmd('server-detached'),
-                        visible_console=True)
+        process = _spawn_detached(_self_cmd('server-detached'), visible_console=True)
 
     if on_spawn:
         on_spawn()
-    if not wait_ready(port):
-        raise SystemExit(
-            service_error(startup_locale(HOME), 'timeout', port, str(_log_location('server.log'))))
-    print(f"后台服务已启动: http://127.0.0.1:{port}"
+    actual = _await_service(port, process)
+    print(f"后台服务已启动: http://127.0.0.1:{actual}"
           f"（{'日志: logs/server.log' if frozen else '日志见新开的控制台窗口'}）")
+    if actual != port:
+        print(f"首选端口 {port} 不可用，本次改用 {actual}。")
+    return actual
 
 
 def _package_drop(window, origin, event):
@@ -260,12 +292,19 @@ def run_gui(port: int, *, wait_only=False):
     # （正常退出服务由后端广播 shutdown，前端自行关窗，见 JsApi.close_window；
     #  迁移重启的服务中断只有几秒，远低于 60s 阈值，不会误关）
     def _watchdog():
+        nonlocal port, url
         time.sleep(5)  # 启动宽限
         fails = 0
         notified = False
         while True:
             time.sleep(2)
-            if _server_alive(port):
+            home = _rt_home()
+            current = recorded_port(home) or port
+            if _server_alive(current, home=home):
+                if current != port:
+                    port = current
+                    url = f"http://127.0.0.1:{port}"
+                    window.load_url(url)
                 fails = 0
                 notified = False
             else:
@@ -289,13 +328,11 @@ def run_gui(port: int, *, wait_only=False):
                     return
 
     def connect():
+        nonlocal port, url
         try:
             # 托盘冷启动已派生后台进程，窗口只等待，避免重复拉起服务。
-            if wait_only:
-                if not wait_ready(port):
-                    raise SystemExit(service_error(language, 'timeout', port, str(_log_location('server.log'))))
-            else:
-                ensure_server(port)
+            port = _await_service(port) if wait_only else ensure_server(port)
+            url = f"http://127.0.0.1:{port}"
             window.events.loaded.wait(15)
             if not window.events.closed.is_set():
                 window.load_url(url)
@@ -345,21 +382,20 @@ def run_tray(port: int):
     except ImportError:
         raise SystemExit("托盘模式需要 pystray：uv add pystray pillow")
 
-    url = f"http://127.0.0.1:{port}"
-
     # 托盘拉起的界面进程：正常关停由后端广播 shutdown、前端自关；
     # 漏收广播（SSE 断线重连窗口）的残留由 quit_all 兜底终止
     from gui_launcher import GuiLauncher
     gui_mode = 'gui-wait'
     gui_launcher = GuiLauncher(lambda: _spawn_detached(_self_cmd(gui_mode), 'gui.log'))
-    ensure_server(port, on_spawn=gui_launcher.open)
+    port = ensure_server(port, on_spawn=gui_launcher.open)
     gui_mode = 'gui'
 
     def open_window(icon=None, item=None):
         gui_launcher.open()
 
     def open_browser(icon=None, item=None):
-        webbrowser.open(url)
+        if actual := _running_port(port):
+            webbrowser.open(f"http://127.0.0.1:{actual}")
 
     def quit_all(icon, item):
         try:
@@ -390,7 +426,7 @@ def run_tray(port: int):
 
 
 def run_web(port: int):
-    ensure_server(port)
+    port = ensure_server(port)
     url = f"http://127.0.0.1:{port}"
     print(f"WebUI: {url}（服务常驻后台，关闭浏览器不影响任务）")
     webbrowser.open(url)
@@ -398,13 +434,30 @@ def run_web(port: int):
 
 def run_server(port: int, detached: bool = False):
     """前台跑服务（--mode server 调试用 / server-detached 由 ensure_server 拉起）"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        actual = _bind_server(sock, port)
+        try:
+            with publish_port(HOME, actual) as move:
+                preferred = int(os.environ.pop('_RT_RESTART_PREFERRED', port)) if detached else port
+                _serve_bound(sock, preferred, actual, move)
+        except BlockingIOError as exc:
+            raise SystemExit(str(exc)) from exc
+    if detached:
+        _finish_detached(preferred)
+
+
+def _serve_bound(sock: socket.socket, preferred: int, port: int, move: MovePort) -> None:
+    os.environ['PORT'] = str(port)  # MCP 与设置页使用实际地址，外部配置保持不变。
+    print(f"本机服务 http://127.0.0.1:{port}" + (
+        f"（首选端口 {preferred} 不可用，已自动改用空闲端口）" if preferred != port else ''), flush=True)
     import server.app  # noqa: F401 让 PyInstaller 追踪 uvicorn 字符串入口
     import uvicorn
 
-    if not detached and _port_open(port):
-        raise SystemExit(f"端口 {port} 已被占用（可用环境变量 PORT 指定其他端口）")
+    app = server.app.create_app()
+    app.state.local_ports = (preferred, port)
+    app.state.move_service_port = move
     config = uvicorn.Config(
-        "server.app:create_app", factory=True,
+        app,
         host="127.0.0.1", port=port, proxy_headers=False, log_level="error" if getattr(sys, "frozen", False) else "info",
         access_log=False,  # 请求日志由 server.app 中间件按状态码分级
         # 优雅关闭的连接等待上限：SSE 长连接/半开 TCP 可能永不关闭，
@@ -412,33 +465,41 @@ def run_server(port: int, detached: bool = False):
         timeout_graceful_shutdown=5,
     )
     try:
-        uvicorn.Server(config).run()
+        uvicorn.Server(config).run(sockets=[sock])
     except KeyboardInterrupt:
         # uvicorn 已完成优雅关闭（lifespan：关库、取消任务），静默即可
         pass
-    finally:
-        if detached:
-            # 冻结环境下解释器退出可能被残留线程卡住
-            # （优雅关闭已在上面完成），显式退出保证服务进程可终止
-            try:
-                sys.stdout.flush()
-            except Exception:
-                pass
-            # 迁移后自动重启：server.api.system.schedule_restart 写好标记后
-            # 触发优雅退出走到这里。数据根已切换（指针已改），必须重新解析
-            # rt_home，不能用进程启动时缓存的 HOME。
-            from rt_home import home as _cur_home
-            cur = _cur_home()
-            flag = cur / 'data' / 'restart.flag'
-            if flag.exists():
-                flag.unlink(missing_ok=True)
-                _spawn_detached(_self_cmd('server-detached'), 'server.log',
-                                home=cur)
-            os._exit(0)
+
+
+def _finish_detached(preferred: int) -> None:
+    # 冻结环境下解释器退出可能被残留线程卡住
+    # （优雅关闭已在上面完成），显式退出保证服务进程可终止
+    try:
+        sys.stdout.flush()
+    except Exception:
+        pass
+    # 迁移后自动重启：server.api.system.schedule_restart 写好标记后
+    # 触发优雅退出走到这里。数据根已切换（指针已改），必须重新解析
+    # rt_home，不能用进程启动时缓存的 HOME。
+    from rt_home import home as _cur_home
+    cur = _cur_home()
+    flag = cur / 'data' / 'restart.flag'
+    if flag.exists():
+        flag.unlink(missing_ok=True)
+        # 迁移重启先尝试维持浏览器的原地址，同时保留首选端口用于提示。
+        os.environ['_RT_RESTART_PREFERRED'] = str(preferred)
+        _spawn_detached(_self_cmd('server-detached'), 'server.log',
+                        home=cur)
+    os._exit(0)
 
 
 def stop_server(port: int):
-    if not _server_alive(port):
+    port = _running_port(port)
+    if port is None:
+        recorded = recorded_port(_rt_home())
+        if recorded and _port_open(recorded):
+            raise SystemExit(service_error(startup_locale(_rt_home()), 'invalid_service', recorded,
+                                           str(_log_location('server.log'))))
         print("后台服务未在运行")
         return
     try:

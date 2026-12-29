@@ -162,6 +162,8 @@ Accesați [**pagina Releases**](https://github.com/yschdxm/renpy-translator/rele
 ### 2. Primii pași în trei etape
 
 1. **Porniți aplicația**. După pornire rămâne în zona de notificare. Faceți clic dreapta pe pictogramă și alegeți `Deschide interfața` / `Deschide în browser` / `Oprește serviciul`. Adresa implicită a WebUI este `http://localhost:7861`. **Preferințe → Serviciu LAN** · Dezactivat implicit. După activare, conectează-te prin HTTPS.
+   În mod implicit, serviciul local încearcă mai întâi portul 7861, iar serviciul LAN, portul 7862. Dacă portul preferat este ocupat sau rezervat de sistem, serviciul alege automat un port liber și afișează atât adresa preferată, cât și adresa folosită efectiv. Setările rămân neschimbate. La următoarea pornire, serviciul va încerca din nou mai întâi portul preferat.
+   Verifică adresa HTTPS actuală în setările serviciului LAN. MCP folosește portul pe care ascultă efectiv serviciul local. Dacă adresa se schimbă, copiază cu un clic noul URL MCP din setări și actualizează-l în clienții externi.
 2. **Configurați modelul AI**. În Configurarea modelului, adăugați un furnizor sau o interfață personalizată compatibilă cu OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go și altele), verificați fereastra de context și lungimea maximă a ieșirii, apăsați Testare conexiune, apoi salvați și activați.
 3. **Importați jocul și începeți traducerea**. În Gestionarea proiectelor, selectați dosarul jocului, trageți o arhivă `.zip` sau folosiți o copie de rezervă a jocului original și alegeți limba țintă. La crearea proiectului, SDK-ul Ren'Py corespunzător se descarcă dacă este necesar. Îl puteți descărca și în prealabil din Configurarea căilor.
 

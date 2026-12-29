@@ -34,7 +34,7 @@ import UploadProgressDialog from './components/UploadProgressDialog.vue'
 import EmbeddedReviewDialog from './components/EmbeddedReviewDialog.vue'
 import { renderIcon } from './components/icons'
 import { useThemeStore, type ThemeMode } from './theme/theme'
-import { api, toastError } from './api/client'
+import { api, copyWithFeedback, toastError } from './api/client'
 import { openUrl } from './api/native'
 import { clearPageScrollPositions, recordActiveScrollPosition } from './composables/usePageScroll'
 import { loadPreferences, watchRuntimeLocale } from './i18n/sync'
@@ -461,6 +461,26 @@ let heartbeatTimer: number | undefined
 let heartbeatFails = 0
 let appEvents: EventSource | undefined
 
+interface PortChange {
+  port: number
+  actual_port: number
+}
+interface PortChanges {
+  local?: PortChange
+  lan?: PortChange & { host: string }
+}
+// 仅检查首次成功的心跳。运行中应用局域网设置时由设置窗口提示。
+let startupPortsChecked = false
+const portNotices = ref<(PortChange & { address: string; local: boolean })[]>([])
+function checkStartupPorts(changes?: PortChanges) {
+  if (startupPortsChecked) return
+  startupPortsChecked = true
+  if (session.remote || !changes) return
+  const { local, lan } = changes
+  if (local) portNotices.value.push({ ...local, local: true, address: `http://127.0.0.1:${local.actual_port}` })
+  if (lan) portNotices.value.push({ ...lan, local: false, address: `https://${lan.host}:${lan.actual_port}` })
+}
+
 // 数据根失效/重建警告（启动器 rt_home.ensure_usable_home 自愈旗标，
 // 经 /api/health 上报）：每次页面加载只弹一次，点「知道了」关闭
 const homeNoticeVisible = ref(false)
@@ -505,6 +525,7 @@ async function heartbeat() {
     try {
       const data = await resp.json()
       if (typeof data.version === 'string') appVersion.value = data.version
+      checkStartupPorts(data.port_changes)
       maybeShowHomeNotice(data)
     } catch { /* 版本号拿不到不影响心跳 */ }
   } catch {
@@ -806,6 +827,27 @@ onUnmounted(() => {
     <setup-checklist :items="guideItems" :current-key="guideItems.find(i => !i.done)?.key"
                      browse :current-cta="tr('前往')" :dismiss-label="tr('关闭')"
                      @action="goToGuideStep" @dismiss="guideVisible = false" />
+  </n-modal>
+
+  <n-modal :show="portNotices.length > 0 && !initialSetup && !homeNoticeVisible && !changelogVisible && !updateVisible"
+           preset="card" :title="tr('端口已更换')" style="width: min(480px, 96vw)"
+           :mask-closable="false" @update:show="portNotices = []">
+    <n-space vertical size="large">
+      <div v-for="notice in portNotices" :key="notice.address">
+        <n-text strong>{{ notice.local ? tr('本机服务') : tr('局域网服务') }}</n-text>
+        <div>{{ tr('端口 {port} 不可用，已自动改用 {actual}。')
+          .replace('{port}', String(notice.port)).replace('{actual}', String(notice.actual_port)) }}</div>
+        <n-space align="center">
+          <code dir="ltr">{{ notice.address }}</code>
+          <n-button size="small" @click="copyWithFeedback(message, notice.address)">{{ tr('复制') }}</n-button>
+        </n-space>
+      </div>
+    </n-space>
+    <template #footer>
+      <n-space justify="end">
+        <n-button type="primary" @click="portNotices = []">{{ tr('知道了') }}</n-button>
+      </n-space>
+    </template>
   </n-modal>
 
   <!-- 数据根失效/重建警告（启动器自愈后的应用内提示，替代外置崩溃框） -->

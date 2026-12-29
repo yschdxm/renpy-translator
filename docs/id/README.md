@@ -162,6 +162,8 @@ Buka [**halaman Releases**](https://github.com/yschdxm/renpy-translator/releases
 ### 2. Mulai dalam tiga langkah
 
 1. **Jalankan aplikasi**. Setelah dijalankan, aplikasi tetap aktif di baki sistem. Klik kanan menu baki untuk memilih `Buka antarmuka`, `Buka di peramban`, atau `Hentikan layanan` kapan saja. Alamat bawaan WebUI adalah `http://localhost:7861`. **Preferensi → Layanan LAN** · Nonaktif secara default. Gunakan HTTPS setelah diaktifkan.
+   Secara default, layanan lokal mengutamakan port 7861 dan layanan LAN mengutamakan port 7862. Jika port pilihan sedang digunakan atau dicadangkan oleh sistem, layanan otomatis memilih port yang tersedia dan menampilkan alamat pilihan serta alamat yang digunakan. Pengaturan tetap sama. Saat dijalankan kembali, layanan akan mencoba port pilihan terlebih dahulu.
+   Lihat alamat HTTPS saat ini di pengaturan layanan LAN. MCP menggunakan port yang sedang dipakai layanan lokal. Jika alamat berubah, salin URL MCP yang baru dari pengaturan dengan sekali klik dan perbarui URL di klien eksternal.
 2. **Konfigurasikan model AI**. Buka “Konfigurasi model” untuk menambahkan penyedia atau antarmuka kustom yang kompatibel dengan OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, dan lain-lain). Periksa jendela konteks dan panjang keluaran maksimum, klik “Uji koneksi,” lalu simpan dan aktifkan.
 3. **Impor gim dan mulai menerjemahkan**. Di “Pengelolaan proyek,” pilih folder gim, seret paket `.zip`, atau gunakan cadangan gim asli, lalu pilih bahasa target. Ren'Py SDK yang cocok diunduh sesuai kebutuhan saat proyek dibuat. Anda juga dapat mengunduhnya secara manual terlebih dahulu di “Konfigurasi jalur.”
 

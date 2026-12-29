@@ -408,9 +408,9 @@ Soldaki “Ayarlar → MCP bağlantısı” sayfasından açın. Uç nokta şu b
 http://127.0.0.1:7861/mcp/
 ```
 
-Bağlantı noktası ortam değişkeni `PORT` değerini izler, varsayılan 7861. Ayarlar sayfası gerçek adresi gösterir ve tek tıkla kopyalamayı destekler.
+`PORT` ortam değişkeni, yerel hizmetin tercih ettiği bağlantı noktasını belirler (varsayılan 7861). MCP, yerel hizmetin fiilen kullandığı bağlantı noktasını kullanır. Adres değişirse yeni MCP URL’sini ayarlardan tek tıklamayla kopyalayıp harici istemcilerde güncelleyin.
 
-Genel MCP istemcisi: transport olarak Streamable HTTP seçin, URL alanına yukarıdaki uç noktayı yazın; token ayarlıysa `Authorization: Bearer <token>` istek başlığını ekleyin.
+Genel MCP istemcisi: transport olarak Streamable HTTP seçin, URL alanına ayarlarda gösterilen güncel adresi yazın; token ayarlıysa `Authorization: Bearer <token>` istek başlığını ekleyin.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -489,6 +489,8 @@ Sağlayıcıyı veya API adresini değiştirdikten sonra birim fiyatları yenide
 ## 20. Tercihler
 
 **Tercihler → LAN hizmeti** · Varsayılan olarak kapalıdır. Açtıktan sonra HTTPS ile bağlanın. Yalnızca güvenilir ağlarda açın. Oturum açanlar projeleri düzenleyebilir, görev başlatabilir ve ayarlanmış ücretli modelleri kullanabilir.
+
+Varsayılan olarak yerel hizmet önce 7861, LAN hizmeti ise 7862 numaralı bağlantı noktasını dener. Tercih edilen bağlantı noktası kullanımdaysa veya sistem tarafından ayrılmışsa hizmet otomatik olarak boş bir bağlantı noktası seçer ve hem tercih edilen adresi hem de kullanılan adresi gösterir. Ayarlar değişmez. Hizmet bir sonraki başlatılışında yine önce tercih edilen bağlantı noktasını dener. Güncel HTTPS adresini LAN hizmeti ayarlarında bulabilirsiniz.
 
 - LAN erişimine izin ver → LAN IPv4 → Bağlantı noktası (7862) → Parola (En az 12 karakter) → Ayarları uygula
 - `https://192.168.1.10:7862` · Kullanıcı adı `rt` · Giriş yapmadan önce kendinden imzalı sertifikanın SHA-256 parmak izini doğrulayın.

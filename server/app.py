@@ -50,6 +50,7 @@ async def lifespan(app: FastAPI):
     # 挂到 uvicorn 主循环：客户端断开的收尾异常不再刷屏控制台
     asyncio.get_running_loop().set_exception_handler(_quiet_disconnect_errors)
     app.state.app_state = AppState(app.state.root)
+    app.state.app_state.move_service_port = getattr(app.state, 'move_service_port', None)
     from .api.preferences import _system_locale, preferences
     import prompt_store
     prefs = preferences(app.state.app_state)

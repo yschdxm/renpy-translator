@@ -420,9 +420,9 @@ Zapněte jej na levé straně v části „Nastavení → Připojení přes MCP�
 http://127.0.0.1:7861/mcp/
 ```
 
-Port se řídí proměnnou prostředí `PORT`, výchozí je 7861. Stránka nastavení zobrazí skutečnou adresu a umožní její zkopírování jedním kliknutím.
+Proměnná prostředí `PORT` určuje upřednostňovaný port místní služby (výchozí je 7861). MCP používá stejný port jako běžící místní služba. Pokud se adresa změní, zkopírujte novou adresu URL pro MCP jedním kliknutím z nastavení a aktualizujte ji v externích klientech.
 
-Obecný klient MCP: v poli transport zvolte Streamable HTTP a do adresy URL zadejte výše uvedený koncový bod. Pokud je nastaven token, přidejte hlavičku požadavku `Authorization: Bearer <token>`.
+Obecný klient MCP: v poli transport zvolte Streamable HTTP a do adresy URL zadejte aktuální adresu z nastavení. Pokud je nastaven token, přidejte hlavičku požadavku `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -501,6 +501,8 @@ Po změně poskytovatele nebo adresy API nastavte jednotkové ceny znovu.
 ## 20. Předvolby
 
 **Předvolby → Služba LAN** · Ve výchozím stavu vypnuto. Po zapnutí se připojte přes HTTPS. Zapněte jen v důvěryhodné síti. Přihlášení uživatelé mohou měnit projekty, spouštět úlohy a používat nastavené placené modely.
+
+Výchozí upřednostňovaný port je 7861 pro místní službu a 7862 pro službu v síti LAN. Pokud je port obsazený nebo ho systém rezervoval, služba automaticky zvolí volný port a zobrazí upřednostňovanou i skutečnou adresu. Nastavení se nezmění. Při příštím spuštění služba nejprve znovu vyzkouší původní port. Aktuální adresu HTTPS najdete v nastavení služby v síti LAN.
 
 - Povolit přístup z LAN → LAN IPv4 → Port (7862) → Heslo (Nejméně 12 znaků) → Použít nastavení
 - `https://192.168.1.10:7862` · Uživatel `rt` · Před přihlášením ověřte otisk SHA-256 certifikátu podepsaného vlastním klíčem.

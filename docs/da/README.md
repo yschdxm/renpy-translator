@@ -162,6 +162,8 @@ Hent installationspakken eller den bærbare udgave til dit system på [**Release
 ### 2. Kom i gang i tre trin
 
 1. **Start programmet**. Det bliver kørende i systembakken. Højreklik dér for at vælge `Åbn brugerfladen` (åbn skrivebordsvindue), `Åbn i browser` eller `Afslut tjenesten`. Standardadressen for WebUI er `http://localhost:7861`. **Præferencer → LAN-tjeneste** · Slået fra som standard. Opret forbindelse via HTTPS efter aktivering.
+   Som standard foretrækker den lokale tjeneste port 7861 og LAN-tjenesten port 7862. Hvis den foretrukne port er i brug eller reserveret af systemet, vælger tjenesten automatisk en ledig port og viser både den foretrukne og den faktiske adresse. Indstillingerne ændres ikke. Næste gang tjenesten starter, prøver den først den foretrukne port igen.
+   Se den aktuelle HTTPS-adresse i indstillingerne for LAN-tjenesten. MCP bruger den port, som den lokale tjeneste faktisk lytter på. Hvis adressen ændres, skal du kopiere den nye MCP-URL med ét klik i indstillingerne og opdatere den i dine eksterne klienter.
 2. **Konfigurér AI-modellen**. Tilføj en udbyder eller en tilpasset OpenAI-kompatibel grænseflade i modelkonfigurationen, fx DeepSeek, Claude, GPT, OpenRouter eller OpenCode Go. Kontrollér kontekstvinduet og den maksimale outputlængde, test forbindelsen, og gem og aktivér konfigurationen.
 3. **Importér spillet og begynd at oversætte**. Vælg en spilmappe i Projektstyring, træk en `.zip`-fil ind, eller brug en sikkerhedskopi af originalspillet. Vælg målsprog. Det matchende Ren'Py SDK hentes efter behov ved projektoprettelse. Det kan også hentes manuelt på forhånd i Stiindstillinger.
 

@@ -635,6 +635,62 @@ describe('AppInner 任务中心、问答确认、心跳与服务状态遮罩', (
     wrapper.unmount()
   })
 
+  const local = { port: 7861, actual_port: 18001 }
+  const lan = { host: '192.168.1.2', port: 7862, actual_port: 18002 }
+  it.each([{ local }, { lan }, { local, lan }])('启动时合并提示改用的端口，关闭后心跳不重弹 %j', async (changes) => {
+    vi.useFakeTimers()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const { wrapper, fetchMock } = await mountApp({
+      healthData: { version: '0.5.16', port_changes: changes },
+    })
+    try {
+      const text = document.body.textContent!
+      expect(text).toContain('端口已更换')
+      const addresses = []
+      if ('local' in changes) addresses.push('http://127.0.0.1:18001')
+      if ('lan' in changes) addresses.push('https://192.168.1.2:18002')
+      expect(text.includes('端口 7861 不可用，已自动改用 18001。')).toBe('local' in changes)
+      expect(text.includes('端口 7862 不可用，已自动改用 18002。')).toBe('lan' in changes)
+      const buttons = [...document.querySelectorAll('button')]
+      for (const address of addresses) expect(text).toContain(address)
+      for (const copy of buttons.filter(b => b.textContent?.trim() === '复制')) copy.click()
+      expect(writeText.mock.calls.map(([address]) => address)).toEqual(addresses)
+      const dismiss = buttons.filter(b => b.textContent?.trim() === '知道了')
+      expect(dismiss).toHaveLength(1)
+      dismiss[0]!.click()
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(10000)
+      await flushPromises()
+      expect(fetchMock.mock.calls.filter(([url]) => url === '/api/health')).toHaveLength(3)
+      expect(wrapper.findAllComponents(NModal)
+        .some(m => m.props('title') === '端口已更换' && m.props('show'))).toBe(false)
+    } finally { wrapper.unmount() }
+  })
+
+  it('远程会话不显示本机端口提示', async () => {
+    const { wrapper } = await mountApp({
+      sessionData: { remote: true, stats: {}, current_project: '' },
+      healthData: { version: '0.5.16', port_changes: { local, lan } },
+    })
+    try {
+      expect(document.body.textContent).not.toContain('端口已更换')
+      expect(document.body.textContent).not.toContain(lan.host)
+    } finally { wrapper.unmount() }
+  })
+
+  it('启动时无冲突，之后应用局域网设置引起的换端口不再触发启动提示', async () => {
+    vi.useFakeTimers()
+    const { wrapper, fetchMock } = await mountApp()
+    try {
+      expect(document.body.textContent).not.toContain('端口已更换')
+      fetchMock.mockResolvedValueOnce(Response.json({ port_changes: { lan } }))
+      await vi.advanceTimersByTimeAsync(5000)
+      await flushPromises()
+      expect(document.body.textContent).not.toContain('端口已更换')
+    } finally { wrapper.unmount() }
+  })
+
   it('数据目录警告只弹一次；心跳连续失败显示服务已停止；shutdown/restarting 事件处理', async () => {
     vi.useFakeTimers()
     const { wrapper, fetchMock } = await mountApp({

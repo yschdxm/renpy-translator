@@ -419,9 +419,9 @@ Ota se käyttöön vasemman reunan kohdassa ”Asetukset → MCP-integraatio”.
 http://127.0.0.1:7861/mcp/
 ```
 
-Portti määräytyy ympäristömuuttujan `PORT` mukaan, ja oletus on 7861. Asetussivu näyttää todellisen osoitteen, ja sen voi kopioida yhdellä napsautuksella.
+Ympäristömuuttuja `PORT` määrittää paikallisen palvelun ensisijaisen portin (oletus 7861). MCP käyttää samaa porttia kuin käynnissä oleva paikallinen palvelu. Jos osoite muuttuu, kopioi uusi MCP-osoite asetuksista yhdellä napsautuksella ja päivitä se ulkoisiin asiakasohjelmiin.
 
-Yleisellä MCP-asiakkaalla valitse siirtotavaksi Streamable HTTP ja syötä URL-osoitteeksi yllä oleva päätepiste. Jos token on asetettu, lisää pyyntöotsikkoon `Authorization: Bearer <token>`.
+Yleisellä MCP-asiakkaalla valitse siirtotavaksi Streamable HTTP ja syötä URL-osoitteeksi asetuksissa näkyvä nykyinen osoite. Jos token on asetettu, lisää pyyntöotsikkoon `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -500,6 +500,8 @@ Vaihda yksikköhinnat uudelleen, kun vaihdat palveluntarjoajaa tai API-osoitetta
 ## 20. Asetukset
 
 **Mieltymykset → Lähiverkkopalvelu** · Oletuksena pois käytöstä. Yhdistä HTTPS-yhteydellä käyttöönoton jälkeen. Ota käyttöön vain luotetussa verkossa. Kirjautuneet voivat muokata projekteja, käynnistää tehtäviä ja käyttää määritettyjä maksullisia malleja.
+
+Paikallinen palvelu käyttää ensisijaisesti porttia 7861 ja lähiverkkopalvelu porttia 7862, ellet muuta oletuksia. Jos ensisijainen portti on käytössä tai järjestelmän varaama, palvelu valitsee automaattisesti vapaan portin ja näyttää sekä ensisijaisen että käytössä olevan osoitteen. Asetukset säilyvät ennallaan. Seuraavalla käynnistyskerralla palvelu kokeilee ensin alkuperäistä porttia. Tarkista käytössä oleva HTTPS-osoite lähiverkkopalvelun asetuksista.
 
 - Salli lähiverkkoyhteydet → LAN IPv4 → Portti (7862) → Salasana (Vähintään 12 merkkiä) → Käytä asetuksia
 - `https://192.168.1.10:7862` · Käyttäjänimi `rt` · Tarkista itse allekirjoitetun varmenteen SHA-256-sormenjälki ennen kirjautumista.

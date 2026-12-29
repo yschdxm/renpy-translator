@@ -422,9 +422,9 @@ Activează funcția în pagina „Setări → Integrare MCP” din stânga. Endp
 http://127.0.0.1:7861/mcp/
 ```
 
-Portul urmează variabila de mediu `PORT`, cu valoarea implicită 7861. Pagina de setări afișează adresa efectivă și permite copierea ei cu un click.
+Variabila de mediu `PORT` stabilește portul preferat al serviciului local (implicit 7861). MCP folosește portul pe care ascultă efectiv serviciul local. Dacă adresa se schimbă, copiază cu un clic noul URL MCP din setări și actualizează-l în clienții externi.
 
-Pentru un client MCP general, alege transportul Streamable HTTP și completează URL-ul cu endpointul de mai sus. Dacă ai configurat un token, adaugă antetul `Authorization: Bearer <token>`.
+Pentru un client MCP general, alege transportul Streamable HTTP și completează URL-ul cu adresa actuală afișată în setări. Dacă ai configurat un token, adaugă antetul `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -503,6 +503,8 @@ După schimbarea furnizorului sau a adresei API, configurează din nou prețuril
 ## 20. Preferințe
 
 **Preferințe → Serviciu LAN** · Dezactivat implicit. După activare, conectează-te prin HTTPS. Activează numai în rețele de încredere. Utilizatorii conectați pot modifica proiecte, rula sarcini și folosi modelele cu plată configurate.
+
+În mod implicit, serviciul local încearcă mai întâi portul 7861, iar serviciul LAN, portul 7862. Dacă portul preferat este ocupat sau rezervat de sistem, serviciul alege automat un port liber și afișează atât adresa preferată, cât și adresa folosită efectiv. Setările rămân neschimbate. La următoarea pornire, serviciul va încerca din nou mai întâi portul preferat. Verifică adresa HTTPS actuală în setările serviciului LAN.
 
 - Permite accesul prin LAN → LAN IPv4 → Port (7862) → Parolă (Cel puțin 12 caractere) → Aplică setările
 - `https://192.168.1.10:7862` · Utilizator `rt` · Verifică amprenta SHA-256 a certificatului autosemnat înainte de autentificare.

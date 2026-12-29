@@ -420,9 +420,9 @@ Włącz go na stronie „Ustawienia → Dostęp MCP”. Adres punktu końcowego 
 http://127.0.0.1:7861/mcp/
 ```
 
-Port wynika ze zmiennej środowiskowej `PORT` i domyślnie wynosi 7861. Strona ustawień pokazuje faktyczny adres i umożliwia skopiowanie go jednym kliknięciem.
+Zmienna środowiskowa `PORT` określa preferowany port usługi lokalnej (domyślnie 7861). MCP korzysta z portu, na którym faktycznie nasłuchuje usługa lokalna. Gdy adres się zmieni, skopiuj nowy adres URL MCP jednym kliknięciem z ustawień i zaktualizuj go w klientach zewnętrznych.
 
-W ogólnym kliencie MCP wybierz transport Streamable HTTP i wpisz powyższy adres URL. Jeśli ustawiono token, dodaj nagłówek `Authorization: Bearer <token>`.
+W ogólnym kliencie MCP wybierz transport Streamable HTTP i wpisz aktualny adres URL z ustawień. Jeśli ustawiono token, dodaj nagłówek `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -501,6 +501,8 @@ Po zmianie dostawcy lub adresu API ustaw ceny ponownie.
 ## 20. Preferencje
 
 **Preferencje → Usługa LAN** · Domyślnie wyłączona. Po włączeniu korzystaj z HTTPS. Włączaj tylko w zaufanej sieci. Zalogowani mogą edytować projekty, uruchamiać zadania i korzystać ze skonfigurowanych płatnych modeli.
+
+Domyślnie usługa lokalna próbuje najpierw użyć portu 7861, a usługa LAN portu 7862. Jeśli preferowany port jest zajęty lub zarezerwowany przez system, usługa automatycznie wybiera wolny port i pokazuje oba adresy, preferowany i faktycznie używany. Ustawienia pozostają bez zmian. Przy następnym uruchomieniu usługa ponownie zacznie od preferowanego portu. Aktualny adres HTTPS znajdziesz w ustawieniach usługi LAN.
 
 - Zezwól na dostęp przez LAN → LAN IPv4 → Port (7862) → Hasło dostępu (Co najmniej 12 znaków) → Zastosuj ustawienia
 - `https://192.168.1.10:7862` · Użytkownik `rt` · Przed logowaniem sprawdź odcisk SHA-256 certyfikatu z podpisem własnym.
