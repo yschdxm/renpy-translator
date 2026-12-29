@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { SvgComposer } from 'sponsorkit'
+import { fetchResponse, readJson, SponsorError } from './diagnostics.js'
 
 // SponsorKit 19 的内置适配器会在 ec 非 200 时返回此前收集的页面。
 // 先按官方协议校验全部分页，再交给 SvgComposer，避免覆盖上一份完整名单。
 export async function fetchList(userId, token, request = fetch) {
-  if (!userId || !token) throw new Error('Missing Afdian credentials')
+  if (!userId || !token) throw new SponsorError('Missing Afdian credentials')
   const users = new Map()
   let pages = 1
   let total
@@ -12,45 +13,52 @@ export async function fetchList(userId, token, request = fetch) {
     const params = JSON.stringify({ page })
     const ts = Math.floor(Date.now() / 1000)
     const sign = createHash('md5').update(token + 'params' + params + 'ts' + ts + 'user_id' + userId).digest('hex')
-    const response = await request('https://afdian.com/api/open/query-sponsor', {
+    const response = await fetchResponse('Afdian', request, 'https://afdian.com/api/open/query-sponsor', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ user_id: userId, params, ts, sign }),
     })
-    if (!response.ok) throw new Error('Afdian HTTP ' + response.status)
-    const { ec, data } = await response.json()
-    if (ec !== 200) throw new Error('Afdian API ' + ec)
+    const { ec, data } = await readJson('Afdian', response)
+    if (ec !== 200) {
+      const code = ['string', 'number'].includes(typeof ec) && /^\d{3,6}$/.test(ec) ? ec : 'error'
+      throw new SponsorError('Afdian API ' + code)
+    }
     if (!Array.isArray(data?.list) || !Number.isSafeInteger(data.total_count)
       || !Number.isSafeInteger(data.total_page) || data.total_page < 0
       || (page > 1 && (total !== data.total_count || pages !== data.total_page)))
-      throw new Error('Invalid Afdian page')
+      throw new SponsorError('Invalid Afdian page')
     total = data.total_count
     pages = data.total_page
     for (const row of data.list) {
       const id = row.user?.user_id
-      if (!id || users.has(id)) throw new Error('Invalid or duplicate sponsor')
+      if (!id || users.has(id)) throw new SponsorError('Invalid or duplicate sponsor')
       users.set(id, row)
     }
   }
-  if (users.size !== total) throw new Error('Incomplete sponsor list')
+  if (users.size !== total) throw new SponsorError('Incomplete sponsor list')
   return [...users.values()]
 }
 
 async function avatar(url, request, patreon) {
+  if (!URL.canParse(url)) throw new SponsorError('Invalid avatar URL')
   const source = new URL(url)
   const allowed = patreon ? ['.patreonusercontent.com', '.patreon.com'] : ['.afdiancdn.com']
   if (source.protocol !== 'https:' || !allowed.some(host => source.hostname.endsWith(host)))
-    throw new Error('Unexpected avatar host')
-  const res = await request(source, { redirect: 'error', signal: AbortSignal.timeout(10000) })
-  if (!res.ok) throw new Error('Avatar HTTP ' + res.status)
+    throw new SponsorError('Unexpected avatar host')
+  const res = await fetchResponse('Avatar', request, source, { redirect: 'error', signal: AbortSignal.timeout(10000) })
   if (!/^image\/(png|jpeg|webp|gif)\b/i.test(res.headers.get('content-type')))
-    throw new Error('Invalid avatar')
+    throw new SponsorError('Invalid avatar content type')
   const chunks = []
   let bytes = 0
-  for await (const chunk of res.body) {
-    bytes += chunk.length
-    if (bytes > 5 * 1024 * 1024) throw new Error('Oversized avatar')
-    chunks.push(chunk)
+  try {
+    for await (const chunk of res.body) {
+      bytes += chunk.length
+      if (bytes > 5 * 1024 * 1024) throw new SponsorError('Oversized avatar')
+      chunks.push(chunk)
+    }
+  } catch (error) {
+    if (error instanceof SponsorError) throw error
+    throw new SponsorError('Avatar response read failed')
   }
   return Buffer.concat(chunks)
 }
