@@ -90,7 +90,14 @@ async def start_export_game(state, include_shell: bool = True,
         from .projects import _exports_dir
         from ..sdk_download import ensure_sdk
         log = _ExportLog(job)
-        job.emit_progress(0, '正在检查反编译文件清单...')
+        # Android 包含工具下载、构建和签名。沿用前置阶段的相对顺序，
+        # 将原本占 95% 的准备流程压到 45%，与失败平台重试的交接点一致。
+        package_start = .45 if targets and 'android' in targets else .95
+
+        def preparation(value, text):
+            job.emit_progress(value * (package_start / .95), text)
+
+        preparation(0, '正在检查反编译文件清单...')
         # 清单损坏提前拦下：认不出反编译产物就不能继续（详见
         # load_decompiled_manifest），不必等校验做完才失败
         for key in ('decompiled_rpy_files', 'kept_decompiled_files'):
@@ -99,8 +106,7 @@ async def start_export_game(state, include_shell: bool = True,
         # 时退回同大版本并告警，再无路可走才让任务失败
         sdk_path = await ensure_sdk(
             state, game_work_dir, job, action='导出',
-            # 下载映射到 0~1%（导出从 1% 起报），进度不回退
-            progress=lambda p, t: job.emit_progress(p * 0.01, t))
+            progress=lambda p, t: preparation(p * 0.01, t))
         await state.db_call(record_sdk_usage, state.db, game_work_dir, sdk_path)
         exporter = GameExporter(state.project_manager, state.db, state.logger)
 
@@ -117,13 +123,13 @@ async def start_export_game(state, include_shell: bool = True,
             work_dir = Path(tmp) / 'out'
 
             def _export(start=.01, end=.75):
-                job.emit_progress(start, '正在组装导出文件...' if start == .01 else '正在重新组装导出文件...')
+                preparation(start, '正在组装导出文件...' if start == .01 else '正在重新组装导出文件...')
                 # 取消时 exporter 抛 ExportCancelled（cancel_event 已置位），
                 # 由 registry 统一归一化为 cancelled
                 return exporter.export(
                     state.current_project,
                     log=log,
-                    progress=lambda v, t: job.emit_progress(start + v * (end - start), t),
+                    progress=lambda v, t: preparation(start + v * (end - start), t),
                     export_dir=work_dir,
                     cancel_event=job.cancel_event,
                     language_switch=language_switch,
@@ -146,7 +152,7 @@ async def start_export_game(state, include_shell: bool = True,
                                   sdk_path, state.logger, exporter)
             for attempt in range(1, 3):
                 job.check_cancelled()
-                job.emit_progress(.75 if attempt == 1 else .88, f'正在校验导出结果... (第 {attempt} 次)')
+                preparation(.75 if attempt == 1 else .88, f'正在校验导出结果... (第 {attempt} 次)')
                 try:
                     status = await healer.validate_and_heal(
                         work_dir, log=log,
@@ -175,7 +181,7 @@ async def start_export_game(state, include_shell: bool = True,
             # 字节码的 SDK 旧），随后还原游戏原始 .rpyc。两者任一失败则
             # 任务失败，不产出 zip——绝不能让 SDK 重编的字节码、反编译
             # 源码或旁路备份文件进包
-            job.emit_progress(.90, '正在还原游戏原始文件...')
+            preparation(.90, '正在还原游戏原始文件...')
             await state.run_sync(exporter.drop_decompiled_sources,
                                  work_dir, log)
             decompiled = await state.db_call(
@@ -196,7 +202,7 @@ async def start_export_game(state, include_shell: bool = True,
 
             if targets:
                 from .platforms import cache_path, content_version, snapshot, publish
-                job.emit_progress(.91, f'正在保存导出快照... ({len(targets)} 个平台)')
+                preparation(.91, f'正在保存导出快照... ({len(targets)} 个平台)')
                 folder = cache_path(state, job.id)
                 android_options = dict(android or {})
                 if 'android' in targets:
@@ -214,8 +220,8 @@ async def start_export_game(state, include_shell: bool = True,
                             published={}, supplements=supplements or {}, language_switch=language_switch, android=android_options,
                             compile_error=compile_error, db=await state.db_call(content_version, state.db))
                 await state.run_sync(snapshot, folder, work_dir, edits, game_work_dir,
-                                     job.check_cancelled, info, job.emit_progress)
-                return await publish(state, job, folder, info)
+                                     job.check_cancelled, info, preparation)
+                return await publish(state, job, folder, info, start=package_start)
 
             # 打包为 {项目名}-translated.zip（exports/{项目名}/ 下，与项目包同目录）
             # 带壳导出：工程落进 .app 壳的 Contents/Resources/autorun，

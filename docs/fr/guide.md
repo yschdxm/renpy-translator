@@ -290,6 +290,8 @@ L’analyse statique des scripts organise l’intrigue en scènes sous forme de 
 - **Par plateforme**　Sélectionnez au moins une plateforme (PC / macOS / Android). Chaque lot conserve ses paquets par plateforme.
 - **Vérifications avant export → Aperçu de l’export**　La correction automatique peut modifier les traductions et entraîner des frais liés au modèle.
 
+Pendant l’export Android, les téléchargements sont inclus dans la progression globale. Le volume transféré apparaît au-dessus de la barre. Si la taille totale est inconnue, seul le volume téléchargé observé est indiqué, sans pourcentage.
+
 ![Exportation du jeu](../screenshots/06-export.png)
 
 Ajoutez d’abord les polices, puis vérifiez les entrées non traduites et les avertissements d’exportation. Corrigez individuellement les variables ou balises endommagées, sinon leur texte original sera conservé à l’exportation. En cas de conflit entre une traduction et un terme ou un nom de personnage identique, la traduction de l’entrée est prioritaire.

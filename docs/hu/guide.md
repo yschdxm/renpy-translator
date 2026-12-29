@@ -287,6 +287,8 @@ Az alkalmazás a játékszkripteket futtatás nélkül elemzi, és a története
 - **Csomagok platformonként**　Válasszon legalább egy platformot (PC / macOS / Android). A csomagok kötegenként és platformonként megmaradnak.
 - **Exportálás előtti ellenőrzés → Exportálási előnézet**　Az automatikus javítás módosíthatja a fordításokat, és modellhasználati díjjal járhat.
 
+Android-exportáláskor a letöltés beleszámít a teljes folyamatba. Az átvitt adatmennyiség a folyamatjelző felett látható. Ha a teljes méret ismeretlen, csak a mért letöltött adatmennyiség látható, százalék nélkül.
+
 ![Játék exportálása](../screenshots/06-export.png)
 
 Javítsa ki egyenként a megrongálódott változókat vagy címkéket, különben ezek a bejegyzések exportáláskor az eredeti szöveget tartják meg. Ha a fordítás ütközik az azonos nevű kifejezéssel vagy szereplővel, a bejegyzés fordítása az irányadó.

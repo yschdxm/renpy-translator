@@ -289,6 +289,8 @@ Sinusuri nang static ang script ng laro at inaayos ang kuwento bilang mapa kada 
 - **Pakete bawat platform**　Pumili ng kahit isang platform (PC / macOS / Android). Itatabi ang mga pakete bawat batch at platform.
 - **Mga pagsusuri bago mag-export → Preview ng export**　Maaaring baguhin ng awtomatikong pagwawasto ang salin at magdulot ng singil sa modelo.
 
+Kapag nag-e-export para sa Android, kasama sa kabuuang progreso ang mga download. Makikita sa itaas ng bar ang dami ng nailipat na data. Kung hindi alam ang kabuuang laki, ang naitalang dami lang ng na-download ang ipinapakita, nang walang porsiyento.
+
 ![I-export ang Laro](../screenshots/06-export.png)
 
 Ayusin nang isa-isa ang mga sirang variable o tag; kung hindi, pananatilihin ang orihinal na teksto sa export. Kapag magkasalungat ang salin sa terminong magkapareho ang pangalan, ang salin ng entry ang masusunod.

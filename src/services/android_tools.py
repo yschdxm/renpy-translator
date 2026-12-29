@@ -1,5 +1,6 @@
 """Provision version-specific Android tools, never write to an external SDK."""
 import hashlib
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -11,11 +12,9 @@ import sys
 import tarfile
 import tempfile
 from urllib.request import Request, urlopen
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from xml.etree import ElementTree
 from zipfile import ZipFile
-
-from .platform_export import transfer
 
 GOOGLE = 'https://dl.google.com/android/repository/'
 
@@ -28,8 +27,16 @@ def _fetch(url, limit=16 << 20):
     return data
 
 
-def download(url, target, checksum, check):
-    """Fetch large archives in bounded chunks on hosts that support HTTP ranges."""
+def _length(response):
+    try:
+        size = int(getattr(response, 'headers', {}).get('Content-Length', '0'))
+        return size if size > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def download(url, target, checksum, check, progress=None):
+    """回调只在调用线程报告写入字节、总字节（未知为 None），不含地址。"""
     def block(pair):
         offset, last = pair
         for attempt in range(3):
@@ -47,35 +54,54 @@ def download(url, target, checksum, check):
                 with target.open('r+b') as fd:
                     fd.seek(offset)
                     fd.write(blob)
-                return
+                return length
             except OSError:
                 if attempt == 2:
                     raise
 
-    size = 0
+    check()
+    if progress:
+        progress(0, None)
+    size = None
     if url.startswith(('https://www.renpy.org/', GOOGLE, 'https://dl.google.com/dl/android/maven2/')):
         try:
             with urlopen(Request(url, method='HEAD'), timeout=20) as response:
                 if response.headers.get('Accept-Ranges') == 'bytes':
-                    size = int(response.headers.get('Content-Length', '0'))
+                    size = _length(response)
         except OSError:
             pass
-    if size > 8 << 20:
+    done = 0
+    if size and size > 8 << 20:
         target.touch()
+        if progress:
+            progress(0, size)
         step = 1 << 20
         with ThreadPoolExecutor(5) as pool:
-            for _ in pool.map(block, ((i, min(i + step, size) - 1) for i in range(0, size, step))):
+            # 按实际完成顺序累计，每个已成功写入的分段只计一次。
+            futures = [pool.submit(block, (i, min(i + step, size) - 1)) for i in range(0, size, step)]
+            for future in as_completed(futures):
                 check()
+                done += future.result()
+                if progress:
+                    progress(done, size)
     else:
         with urlopen(url, timeout=90) as src, target.open('wb') as dest:
-            transfer(src, dest, check)
+            size = _length(src) or size
+            if progress and size:
+                progress(0, size)
+            while chunk := src.read(128 << 10):
+                check()
+                done += dest.write(chunk)
+                if progress:
+                    progress(done, size if size and done <= size else None)
+    check()
     with target.open('rb') as f:
         algorithm = {40: 'sha1', 64: 'sha256'}[len(checksum)]
         if hashlib.file_digest(f, algorithm).hexdigest() != checksum.lower():
             raise ValueError('工具下载校验失败')
 
 
-def prepare_lint(sdk, root, check):
+def prepare_lint(sdk, root, check, progress=None):
     """Use the official Google Maven artifacts for the two large AGP 8.13.0 lint dependencies."""
     if 'version "8.13.0"' not in (sdk / 'rapt/prototype/build.gradle').read_text('utf8'):
         return
@@ -97,7 +123,8 @@ def prepare_lint(sdk, root, check):
             with tempfile.TemporaryDirectory(dir=dest.parent) as stage:
                 tmp = Path(stage) / 'download'
                 try:
-                    download('https://dl.google.com/dl/android/maven2/' + path, tmp, checksum, check)
+                    download('https://dl.google.com/dl/android/maven2/' + path, tmp, checksum, check,
+                             partial(progress, f'{name}.{ext}') if progress else None)
                 except OSError:
                     return  # Fall back to Gradle's own cache and configured upstream.
                 tmp.replace(dest)
@@ -107,14 +134,14 @@ def prepare_lint(sdk, root, check):
     settings.write_text(text.replace('google()', repo + '\n        google()'), encoding='utf8')
 
 
-def install(url, checksum, target, check, subdir=None):
+def install(url, checksum, target, check, subdir=None, progress=None):
     """An incomplete download or extraction must never be treated as an installation."""
     if target.is_dir():
         return
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
         archive = Path(tmp) / 'download'
-        download(url, archive, checksum, check)
+        download(url, archive, checksum, check, progress)
         unpacked = Path(tmp) / 'unpacked'
         if url.endswith('.zip'):
             with ZipFile(archive) as z:
@@ -136,7 +163,7 @@ def install(url, checksum, target, check, subdir=None):
         src.rename(target)
 
 
-def rapt(root, version, check):
+def rapt(root, version, check, progress=None):
     if not re.fullmatch(r'[78]\.\d+\.\d+', version):
         raise ValueError('不支持此 Ren’Py 版本')
     target = root / 'rapt' / version
@@ -147,11 +174,11 @@ def rapt(root, version, check):
         match = re.search(r'^([0-9a-f]{64})\s+\*?' + re.escape(name) + r'\s*$', sums, re.M)
         if not match:
             raise ValueError('未找到此版本 RAPT 的官方 SHA-256 清单')
-        install(base + name, match[1], target, check, 'rapt')
+        install(base + name, match[1], target, check, 'rapt', progress)
     return target
 
 
-def java_home(root, major, check):
+def java_home(root, major, check, progress=None):
     host = {'win32': 'windows', 'darwin': 'mac', 'linux': 'linux'}[sys.platform]
     arch = 'aarch64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x64'
     target = root / 'jdk' / f'{major}-{host}-{arch}'
@@ -177,11 +204,11 @@ def java_home(root, major, check):
     pkg = rows[0]['binary']['package']
     if not pkg['link'].startswith('https://') or len(pkg['checksum']) != 64:
         raise ValueError('JDK 清单无效')
-    install(pkg['link'], pkg['checksum'], target, check)
+    install(pkg['link'], pkg['checksum'], target, check, progress=progress)
     return java_home(root, major, check)
 
 
-def sdk_home(root, api, tools, consent, check):
+def sdk_home(root, api, tools, consent, check, progress=None):
     android = root / 'sdk'
     host = {'win32': 'windows', 'darwin': 'macosx', 'linux': 'linux'}[sys.platform]
     choices = [os.getenv('ANDROID_HOME'), os.getenv('ANDROID_SDK_ROOT'),
@@ -219,7 +246,9 @@ def sdk_home(root, api, tools, consent, check):
                 name = entry.findtext('complete/url')
                 if not re.fullmatch(r'[\w.-]+\.zip', name):
                     raise ValueError('Android SDK 下载地址无效')
-                install(GOOGLE + name, entry.findtext('complete/checksum'), dest, check)
+                label = 'Android SDK Platform' if part == 'platforms' else 'Android SDK Build-Tools'
+                install(GOOGLE + name, entry.findtext('complete/checksum'), dest, check,
+                        progress=partial(progress, label) if progress else None)
                 break
         if not (dest / required).is_file():
             raise ValueError(f'缺少 Android SDK 组件 {part} {item}')

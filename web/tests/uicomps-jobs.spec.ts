@@ -361,6 +361,37 @@ describe('JobsDrawer', () => {
 })
 
 describe('JobProgressDialog', () => {
+  it('Android 导出只用总进度条，下载量显示在上方状态行且不附百分比', async () => {
+    const store = useJobsStore()
+    store.track('apk', { kind: 'export.game', label: '导出游戏' })
+    const stream = store.channels.get('apk') as unknown as FakeEventSource
+    const wrapper = mountInProviders(JobProgressDialog, { job: store.jobs.get('apk') })
+    try {
+      const bars = () => [...document.querySelectorAll('[role="progressbar"]')].map(el => el.getAttribute('aria-valuenow'))
+      stream.send('progress', { value: .55, text: '正在下载 JDK... (1/4 MiB)' })
+      await flushPromises()
+      expect(bars()).toEqual(['55'])
+      const status = () => document.querySelector('.job-dialog__body > :first-child')!.textContent
+      expect(status()).toContain('正在下载 JDK... (1/4 MiB)')
+      expect(status()).not.toContain('%')
+      await applyPreferences({ ui_locale: 'en' })
+      stream.send('progress', { value: .98, text: '正在下载 Gradle Maven... (512 KiB)' })
+      await flushPromises()
+      expect(bars()).toEqual(['98'])
+      expect(status()).toContain('Download Gradle Maven... (512 KiB)')
+      expect(status()).not.toContain('%')
+      stream.send('progress', { value: .98, text: '正在运行 RAPT 和 Gradle...' })
+      await flushPromises()
+      expect(bars()).toEqual(['98'])
+      stream.send('status', { status: 'succeeded' })
+      await flushPromises()
+      expect(bars()).toEqual(['100'])
+    } finally {
+      wrapper.unmount()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
+  })
+
   const scrollTo = vi.fn()
   beforeEach(() => {
     scrollTo.mockClear()
@@ -721,6 +752,7 @@ describe('UploadProgressDialog', () => {
       kind: 'create',
       label: 'game.zip',
       pct: 0.5,
+        transfer: '(1/2 MiB)',
       status: 'uploading',
       error: '',
       dialogOpen: true,
@@ -729,6 +761,7 @@ describe('UploadProgressDialog', () => {
     await flushPromises()
     expect(document.body.textContent).toContain('game.zip')
     expect(document.body.textContent).toContain('上传中')
+      expect(document.body.textContent).toContain('(1/2 MiB)')
     expect(document.body.textContent).toContain('关闭（后台继续）')
 
     const cancelSpy = vi.spyOn(store, 'cancel')

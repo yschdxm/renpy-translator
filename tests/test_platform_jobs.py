@@ -10,7 +10,50 @@ from services import game_export
 from services.export_healer import ExportHealer
 
 
-async def test_one_preparation_failed_only_retry(tmp_path, sample_project, monkeypatch):
+@pytest.mark.parametrize('start', [.45, .95])
+async def test_android_progress_is_scoped_and_replayable(tmp_path, monkeypatch, start):
+    from server.appdb import AppDatabase
+    from server.jobs.registry import JobRegistry, Job
+
+    async def invoke(fn, *args):
+        return fn(*args)
+
+    def build(folder, info, target, output, root, job):
+        if target == 'android':
+            job.emit_progress(.15, '正在下载 JDK... (0 B)')
+            for n in range(101):
+                job.emit_progress(.15 + n * .001, f'正在下载 JDK... ({n}/100 B)')
+            for n in range(100):
+                job.emit_progress(.75, f'正在下载 Gradle... ({n} B)')
+            job.emit_progress(.90, '正在签名 APK...')
+        return target
+
+    monkeypatch.setattr(platforms, '_exports_dir', lambda *_: tmp_path)
+    monkeypatch.setattr(platforms, 'package', build)
+    state = SimpleNamespace(run_sync=invoke, root=tmp_path)
+    folder = tmp_path / 'snapshot'
+    folder.mkdir()
+    info = dict(project='sample', batch='batch', pending=['pc', 'android', 'mac'], published={})
+    db = AppDatabase(tmp_path / 'test.db')
+    try:
+        job_id = db.create_job('export.game', '导出游戏', {})
+        job = Job(JobRegistry(db, None), job_id, 'export.game', '导出游戏')
+        result = await platforms.publish(state, job, folder, info, start=start)
+        assert result['success']
+        events = db.get_events(job_id)
+        rows = [e['data'] for e in events if e['kind'] == 'progress']
+        values = [row['value'] for row in rows]
+        assert values == sorted(values) and values[-1] == 1
+        end = next(row for row in rows if row['text'] == '正在下载 JDK... (100/100 B)')
+        assert end['value'] == pytest.approx(start + (.99 - start) * (1 + 4 * .25) / 6, abs=.0001)
+        assert any(row['text'] == '正在下载 JDK... (0/100 B)' for row in rows)
+        assert 1 <= sum('Gradle' in e['data']['text'] for e in events if e['kind'] == 'log') <= 2
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize('extra', [[], ['android']])
+async def test_one_preparation_failed_only_retry(tmp_path, sample_project, monkeypatch, extra):
     async def invoke(fn, *args, **kwargs):
         return fn(*args, **kwargs)
 
@@ -38,15 +81,26 @@ async def test_one_preparation_failed_only_retry(tmp_path, sample_project, monke
         runs.append(target)
         if runs == ['pc', 'mac']:
             raise ValueError('SDK 缺少 macOS 应用壳或启动器')
+        if target == 'android':
+            job.emit_progress(.15, '正在下载 JDK... (0/100 B)')
+            job.emit_progress(.28, '正在下载 JDK... (100/100 B)')
         return target + '.zip'
 
     monkeypatch.setattr(platforms, 'package', package)
     job = Mock(id='abc123def456')
     sample_project.set_meta('style_guide', 'en')
-    await start_export_game(state, targets=['pc', 'mac'])
+    await start_export_game(state, targets=['pc', 'mac', *extra])
     body = state.jobs.create.call_args.args[3]
     result = await body(job)
-    assert result['packages'] == {'pc': 'pc.zip'}
+    ready = {t: t + '.zip' for t in ['pc', *extra]}
+    assert result['packages'] == ready
+    events = [c.args for c in job.emit_progress.call_args_list]
+    values = [v for v, _ in events]
+    assert values == sorted(values)
+    assert next(v for v, t in events if '正在打包 pc' in t) == (.45 if extra else .95)
+    if extra:
+        begin, end = [v for v, t in events if '下载 JDK' in t]
+        assert end - begin >= .04
     assert result['platform_errors'] == {'mac': 'SDK 缺少 macOS 应用壳或启动器，请安装完整的对应版本 SDK'}
     state.app_db.get_job.return_value = dict(kind='export.game', status='failed', result=result)
     old = sample_project.get_meta('style_guide')
@@ -56,8 +110,8 @@ async def test_one_preparation_failed_only_retry(tmp_path, sample_project, monke
     sample_project.set_meta('style_guide', old)
     await platforms.retry(state, job.id)
     final = await state.jobs.create.call_args.args[3](job)
-    assert final['packages'] == {'pc': 'pc.zip', 'mac': 'mac.zip'}
-    assert final['success'] and runs == ['pc', 'mac', 'mac']
+    assert final['packages'] == {**ready, 'mac': 'mac.zip'}
+    assert final['success'] and runs == ['pc', 'mac', *extra, 'mac']
     with pytest.raises(ApiError):
         await platforms.retry(state, job.id)
     assert exporter.export.call_count == validate.await_count == 1

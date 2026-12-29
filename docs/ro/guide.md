@@ -292,6 +292,8 @@ Analiza statică a scriptului jocului organizează povestea pe scene într-un gr
 - **Pachete pe platforme**　Alege cel puțin o platformă (PC / macOS / Android). Pachetele se păstrează pe loturi și platforme.
 - **Verificări înainte de export → Previzualizare export**　Repararea automată poate modifica traducerile și genera costuri de utilizare a modelului.
 
+La exportul pentru Android, descărcările sunt incluse în progresul general. Volumul transferat apare deasupra barei. Dacă dimensiunea totală nu este cunoscută, se afișează doar volumul măsurat al datelor descărcate, fără procentaj.
+
 ![Exportarea jocului](../screenshots/06-export.png)
 
 Corectează fiecare variabilă sau etichetă deteriorată. Altfel, la export aceste intrări păstrează textul original. Dacă o traducere intră în conflict cu un termen sau nume de personaj, traducerea intrării are prioritate.

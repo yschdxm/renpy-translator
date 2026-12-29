@@ -63,7 +63,13 @@ class Milestones:
         # 批次及角色是独立处理单元，保留每一批的计数。
         batch = _BATCH.search(text)
         # 保留多轮审查中的轮次和角色名，只合并同一步骤的连续数量变化。
-        phase = re.sub(r'\d+(?:\.\d+)?(?:/\d+(?:\.\d+)?|(?=\s*(?:MiB|MB|条|个|%)))', '#', text)
+        transfer = re.fullmatch(r'(.+?) \(([\d.]+)(?:/([\d.]+))? (?:MiB|KiB|B)\)', text)
+        if transfer:
+            # 分包阶段可能只占总进度 1%。首次获得总量和文件传完都必须推送。
+            label, done, total = transfer.groups()
+            phase = f'{label} {total} {done == total}'
+        else:
+            phase = re.sub(r'\d+(?:\.\d+)?(?:/\d+(?:\.\d+)?|(?=\s*(?:MiB|MB|条|个|%)))', '#', text)
         if (not batch and phase == self.phase and value - self.value < .05 - 1e-9
                 and now - self.at < 10 and not (value == 1 and self.value < 1)):
             return ''

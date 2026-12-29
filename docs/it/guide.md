@@ -287,6 +287,8 @@ Analizza staticamente gli script del gioco e organizza la trama per scene: ogni 
 - **Per piattaforma**　Seleziona almeno una piattaforma (PC / macOS / Android). Ogni lotto conserva i pacchetti per piattaforma.
 - **Verifiche prima di esportare → Anteprima esportazione**　La correzione automatica può modificare le traduzioni e comportare costi per il modello.
 
+Durante l’esportazione per Android, i download contribuiscono all’avanzamento complessivo. La quantità di dati trasferiti appare sopra la barra. Se la dimensione totale è ignota, viene mostrata solo la quantità di dati scaricati rilevata, senza percentuale.
+
 ![Esporta gioco](../screenshots/06-export.png)
 
 Correggi una per una le variabili o i tag danneggiati; in caso contrario quelle voci manterranno il testo originale all’esportazione. Se una traduzione entra in conflitto con una voce omonima del glossario o un nome di personaggio, prevale la traduzione della voce.

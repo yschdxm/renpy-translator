@@ -289,6 +289,8 @@ Sovellus jäsentää peliskriptit ajamatta niitä ja järjestää tarinan kohtau
 - **Paketit alustoittain**　Valitse vähintään yksi alusta (PC / macOS / Android). Paketit säilyvät erän ja alustan mukaan.
 - **Viennin tarkistukset → Viennin esikatselu**　Automaattikorjaus voi muuttaa käännöksiä ja aiheuttaa mallin käyttökuluja.
 
+Android-viennissä lataukset sisältyvät kokonaisedistymiseen. Siirretty tietomäärä näkyy palkin yläpuolella. Jos kokonaiskokoa ei tiedetä, vain ladatun tiedon mitattu määrä näytetään ilman prosenttiosuutta.
+
 ![Pelin vienti](../screenshots/06-export.png)
 
 Korjaa vioittuneet muuttujat tai tunnisteet yksitellen, muuten nämä kohteet säilyttävät lähdetekstin viennissä. Kun käännös on ristiriidassa samannimisen termin tai nimen kanssa, kohteen oma käännös on etusijalla.

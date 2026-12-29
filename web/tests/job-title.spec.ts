@@ -9,6 +9,19 @@ const locales = Object.keys(import.meta.glob('../src/i18n/locales/*.json'))
 
 afterEach(() => applyPreferences({ ui_locale: 'zh-Hans' }))
 
+it('Android 构建阶段和下载回放使用界面语言，保留实际下载量', async () => {
+  await applyPreferences({ ui_locale: 'en' })
+  for (const name of ['RAPT', 'JDK', 'Android SDK Platform', 'Android SDK Build-Tools',
+    'intellij-core.jar', 'kotlin-compiler.pom', 'Gradle', 'Gradle Maven']) {
+    expect(jobStage(`正在下载 ${name}... (0.5/1 KiB)`)).toBe(`Download ${name}... (0.5/1 KiB)`)
+    expect(jobStage(`正在下载 ${name}… (128 B)`)).toBe(`Download ${name}… (128 B)`)
+  }
+  for (const stage of ['正在检查 RAPT...', '正在准备 RAPT…', '正在检查 Android SDK…', '正在校验 APK...',
+    '正在准备 Android 签名…', '正在打包 Android...', '正在签名 APK…', '正在运行 RAPT 和 Gradle...']) {
+    expect(jobStage(stage)).not.toMatch(/[\u4e00-\u9fff]/)
+  }
+})
+
 describe('saved job titles', () => {
   it('keeps the original Simplified Chinese title and covers all 40 other locale packs', async () => {
     const text = { kind: 'texts.translate-all.ui', label: '全部翻译（字符串，921 条）' }

@@ -289,6 +289,8 @@ Analisa estaticamente os scripts e organiza o enredo por cenas: cada cena é um 
 - **Por plataforma**　Selecione pelo menos uma plataforma (PC / macOS / Android). Cada lote mantém os pacotes por plataforma.
 - **Verificações de exportação → Prévia da exportação**　O reparo automático pode alterar traduções e gerar cobranças pelo uso do modelo.
 
+Na exportação para Android, os downloads contam para o progresso geral. O volume transferido aparece acima da barra. Se o tamanho total for desconhecido, só aparece o volume de dados baixados detectado, sem porcentagem.
+
 ![Exportar jogo](../screenshots/06-export.png)
 
 Corrija individualmente variáveis ou tags danificadas; caso contrário, essas entradas manterão o original na exportação. Quando houver conflito com um termo ou nome de personagem homônimo, prevalece a tradução da entrada.

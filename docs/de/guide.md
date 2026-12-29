@@ -292,6 +292,8 @@ Die Anwendung analysiert die Spielskripte ohne sie auszuführen und ordnet die H
 - **Pakete je Plattform**　Mindestens eine Plattform auswählen (PC / macOS / Android). Pakete bleiben je Durchlauf und Plattform erhalten.
 - **Exportprüfung → Exportvorschau**　Automatische Korrekturen können Übersetzungen ändern und Modellkosten verursachen.
 
+Beim Android-Export zählen Downloads zum Gesamtfortschritt. Über dem Balken steht die übertragene Datenmenge. Ist die Gesamtgröße unbekannt, wird nur die erfasste Datenmenge ohne Prozentangabe angezeigt.
+
 ![Spiel exportieren](../screenshots/06-export.png)
 
 Korrigieren Sie jede fehlerhafte Variable oder jeden fehlerhaften Tag einzeln; andernfalls behält der Export für diese Einträge den Originaltext. Wenn eine Übersetzung mit einem gleichnamigen Glossarbegriff oder Personennamen kollidiert, hat die Übersetzung des Eintrags Vorrang.

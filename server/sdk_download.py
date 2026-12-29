@@ -4,6 +4,8 @@ import shutil
 import urllib.error
 from pathlib import Path
 
+from services.transfer_progress import transfer_stage
+
 
 def find_dmg_sdk_root(mount: Path) -> Path | None:
     """定位 dmg 卷内的 SDK 根（含 renpy.sh/renpy.app 的目录）。
@@ -141,14 +143,7 @@ async def _download_impl(state, version: str, job):
                 total = int(resp.headers.get('Content-Length') or 0)
                 if total <= 0:
                     raise RuntimeError('服务器未返回文件大小（下载链接可能失效）')
-                if total >= 1 << 20:
-                    unit, suffix = 1 << 20, 'MiB'
-                elif total >= 1 << 10:
-                    unit, suffix = 1 << 10, 'KiB'
-                else:
-                    unit, suffix = 1, 'B'
-                units = f'{round(total / unit, 2):g}'
-                job.emit_progress(0, f'正在下载 SDK... (0/{units} {suffix})')
+                job.emit_progress(0, transfer_stage('正在下载 SDK', 0, total))
                 with open(tmp_pkg, 'wb') as f:
                     downloaded = 0
                     while True:
@@ -161,10 +156,9 @@ async def _download_impl(state, version: str, job):
                             raise RuntimeError('SDK 下载大小不符，请重新下载')
                         f.write(chunk)
                         downloaded += len(chunk)
-                        shown = f'{round(downloaded / unit, 2):g}'
                         job.emit_progress(
                             downloaded / total * 0.7,
-                            f'正在下载 SDK... ({shown}/{units} {suffix})')
+                            transfer_stage('正在下载 SDK', downloaded, total))
                 if downloaded != total:
                     raise RuntimeError('SDK 下载大小不符，请重新下载')
                 return downloaded

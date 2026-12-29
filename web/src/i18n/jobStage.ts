@@ -24,12 +24,22 @@ const STAGE_KEYS: Record<string, string> = {
 function stageLabel(raw: string) {
   const bare = raw.replace(/(?:\.{3}|…)$/, '')
   if (Object.hasOwn(STAGE_KEYS, bare)) return tr(STAGE_KEYS[bare]) + raw.slice(bare.length)
+  if (bare.startsWith('正在下载 ')) return tr('下载') + raw.slice('正在下载'.length)
   return tr(raw)
 }
 
 /** 进度事件储存原值。只解读已知格式，角色名和附带的文件名按原值显示。 */
 export function jobStage(stage: string | null | undefined): string {
   if (!stage || uiLocale.value === 'zh-Hans') return stage ?? ''
+
+  const tool = /^正在(?:检查|校验) (RAPT|JDK|Android SDK|APK)(?:\.{3}|…)$/.exec(stage)
+  if (tool) return tr('校验') + ' ' + tool[1] + '…'
+  const action = stage.replace(/\.{3}$/, '…')
+  if (action === '正在运行 RAPT 和 Gradle…') return 'RAPT / Gradle · ' + tr('运行中')
+  if (action === '正在准备 Android 签名…') return 'Android · ' + tr('任务准备中')
+  if (action === '正在准备 RAPT…') return 'RAPT · ' + tr('任务准备中')
+  if (action === '正在打包 Android…') return tr('按平台打包') + ' · Android'
+  if (action === '正在签名 APK…') return 'apksigner · ' + tr('运行中')
 
   const processed = /^已处理 (\d+)\/(\d+)，成功 (\d+)，待重试 (\d+)(?:（第 (\d+) 批(?: · (\d+) 条|，成功 (\d+)\/(\d+))）)?$/.exec(stage)
   if (processed) {
@@ -63,7 +73,7 @@ export function jobStage(stage: string | null | undefined): string {
     const [, action, done, total, name] = named
     return `${tr(action)}… (${jobNumber(done)}/${jobNumber(total)}) ${name}`
   }
-  const counted = /^(.+?) (\(\d+\/\d+(?: (?:MiB|B))?\)|\d+\/\d+)$/.exec(stage)
+  const counted = /^(.+?) (\([\d.]+(?:\/[\d.]+)? (?:MiB|KiB|B)\)|\(\d+\/\d+\)|\d+\/\d+)$/.exec(stage)
   if (counted) return `${stageLabel(counted[1])} ${counted[2]}`
   return stageLabel(stage)
 }

@@ -289,6 +289,8 @@ Spillskriptene analyseres statisk og historien organiseres i et diagram etter sc
 - **Pakker per plattform**　Velg minst én plattform (PC / macOS / Android). Pakkene lagres per kjøring og plattform.
 - **Kontroll før eksport → Eksportoversikt**　Automatisk retting kan endre oversettelser og medføre modellkostnader.
 
+Ved eksport til Android inngår nedlastinger i den samlede fremdriften. Mengden overførte data vises over fremdriftslinjen. Hvis totalstørrelsen er ukjent, vises bare den målte mengden nedlastede data uten prosenttall.
+
 ![Eksporter spill](../screenshots/06-export.png)
 
 Rett skadde variabler eller merker i hver berørte oppføring. Ellers beholder oppføringene originalteksten ved eksport. Hvis en oversettelse er i konflikt med en term eller et personnavn med samme navn, brukes oppføringens egen oversettelse.

@@ -156,7 +156,7 @@ describe('stores/projects', () => {
 describe('stores/uploads', () => {
   it('上传成功更新进度并自动退场，ofKind 只返回进行中任务', async () => {
     let resolveUpload!: (val: { job_id: string }) => void
-    let reportProgress!: (pct: number) => void
+    let reportProgress!: (pct: number, loaded?: number, total?: number) => void
     vi.spyOn(api, 'postFormProgress').mockImplementation((_url, _form, onProgress) => {
       reportProgress = onProgress
       return {
@@ -171,7 +171,10 @@ describe('stores/uploads', () => {
     expect(active).toMatchObject({ kind: 'create', pct: 0, status: 'uploading', dialogOpen: true })
     expect(store.ofKind('import')).toBeNull()
 
-    reportProgress(0.65)
+    reportProgress(0, 512)
+    expect(store.ofKind('create')?.transfer).toBe('(512 B)')
+    reportProgress(0.65, 6656, 10240)
+    expect(store.ofKind('create')?.transfer).toBe('(6.5/10 KiB)')
     expect(store.ofKind('create')?.pct).toBe(0.65)
 
     // 关闭表单对话框 -> 转入后台任务列表

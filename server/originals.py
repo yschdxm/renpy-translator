@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from services.game_pipeline import find_app_root, resolve_game_root
+from services.transfer_progress import transfer_stage
 
 _lock = threading.RLock()
 _KEY = 'original_archives'
@@ -68,16 +69,13 @@ def estimate(source, target):
 
 def _byte_progress(job, label, total, start, end):
     """按实际处理字节映射到任务阶段。持久化频率由 Job.emit_progress 限制。"""
-    unit, suffix = (1 << 20, 'MiB') if total >= 1 << 20 else (1, 'B')
-    units = (total + unit - 1) // unit
     done = 0
 
     def advance(size):
         nonlocal done
         done += size
         fraction = min(done / total, 1) if total else 1
-        shown = units if done >= total else done // unit
-        job.emit_progress(start + fraction * (end - start), f'{label}... ({shown}/{units} {suffix})')
+        job.emit_progress(start + fraction * (end - start), transfer_stage(label, min(done, total), total))
 
     advance(0)
     return advance
@@ -137,7 +135,7 @@ def archive(state, source, name, custom, job, version='', android=False, selecte
                         written += len(data)
                         # 目录流式遍历，不额外扫描全树或假定字节总量。
                         if written % (1 << 20) < len(data):
-                            job.emit_progress(start, f'正在备份原始游戏... {written >> 20} MiB')
+                            job.emit_progress(start, transfer_stage('正在备份原始游戏', written))
                 after = path.stat()
                 if before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns:
                     raise ValueError('备份期间有文件发生变化，请关闭游戏并重试')

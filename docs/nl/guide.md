@@ -277,6 +277,8 @@ Het spelscript wordt statisch geanalyseerd en het verhaal wordt als grafiek van 
 - **Per platform**　Kies minstens één platform (PC / macOS / Android). Elke batch bewaart de pakketten per platform.
 - **Exportcontrole → Exportvoorbeeld**　Automatisch herstel kan vertalingen wijzigen en modelkosten veroorzaken.
 
+Bij het exporteren voor Android tellen downloads mee voor de totale voortgang. Boven de balk staat de hoeveelheid overgedragen gegevens. Als de totale grootte onbekend is, verschijnt alleen de gemeten hoeveelheid gedownloade gegevens zonder percentage.
+
 ![Spel exporteren](../screenshots/06-export.png)
 
 Herzie beschadigde variabelen of labels per item; anders blijft voor die items bij het exporteren de brontekst staan. Botst een vertaling met een gelijknamige term of naam, dan geldt de vertaling van het item.

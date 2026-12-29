@@ -699,6 +699,7 @@ function dismissFirstRun() {
           <n-space align="center" justify="space-between">
             <n-text depth="3" class="rt-fs12">
               {{ session.remote ? tr('正在上传项目包——关闭对话框不会中断') : tr('正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断') }}
+              {{ createUpload.transfer }}
             </n-text>
             <n-button size="tiny" type="error" quaternary
                       @click="uploadsStore.cancel(createUpload.id)">{{ tr('取消上传') }}</n-button>
@@ -763,6 +764,7 @@ function dismissFirstRun() {
           <n-space align="center" justify="space-between">
             <n-text depth="3" class="rt-fs12">
               {{ session.remote ? tr('正在上传项目包——关闭对话框不会中断') : tr('正在上传 zip（本地传输，大文件需等待）——关闭对话框不会中断') }}
+              {{ updateUpload.transfer }}
             </n-text>
             <n-button size="tiny" type="error" quaternary
                       @click="uploadsStore.cancel(updateUpload.id)">{{ tr('取消上传') }}</n-button>
@@ -797,6 +799,7 @@ function dismissFirstRun() {
           <n-space align="center" justify="space-between">
             <n-text depth="3" class="rt-fs12">
               {{ tr('正在上传项目包——关闭对话框不会中断') }}
+              {{ importUpload.transfer }}
             </n-text>
             <n-button size="tiny" type="error" quaternary
                       @click="uploadsStore.cancel(importUpload.id)">{{ tr('取消上传') }}</n-button>

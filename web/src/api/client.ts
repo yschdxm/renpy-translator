@@ -100,7 +100,7 @@ export const api = {
    *  返回 promise 与 abort：abort() 中断上传，promise 以
    *  UPLOAD_CANCELLED 拒绝（调用方按非错误处理）。 */
   postFormProgress<T>(url: string, form: FormData,
-                      onProgress: (pct: number) => void): {
+                      onProgress: (pct: number, loaded?: number, total?: number) => void): {
     promise: Promise<T>
     abort: () => void
   } {
@@ -108,7 +108,8 @@ export const api = {
     const promise = new Promise<T>((resolve, reject) => {
       xhr.open('POST', url)
       xhr.upload.onprogress = (e) => {
-        if (e.lengthComputable) onProgress(e.loaded / e.total)
+        const total = e.lengthComputable && e.total > 0 ? e.total : undefined
+        onProgress(total ? e.loaded / total : 0, e.loaded, total)
       }
       xhr.onload = () => {
         let data: unknown = null

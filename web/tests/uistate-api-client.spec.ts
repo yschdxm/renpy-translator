@@ -239,11 +239,11 @@ describe('api/client postFormProgress', () => {
     expect(xhr.sentBody).toBe(form)
 
     xhr.emitProgress(50, 100, false)
-    expect(onProgress).not.toHaveBeenCalled()
+    expect(onProgress).toHaveBeenCalledWith(0, 50, undefined)
     xhr.emitProgress(25, 100, true)
     xhr.emitProgress(100, 100, true)
-    expect(onProgress).toHaveBeenNthCalledWith(1, 0.25)
-    expect(onProgress).toHaveBeenNthCalledWith(2, 1)
+    expect(onProgress).toHaveBeenNthCalledWith(2, 0.25, 25, 100)
+    expect(onProgress).toHaveBeenNthCalledWith(3, 1, 100, 100)
 
     xhr.emitLoad(200, JSON.stringify({ job_id: 'j9' }))
     await expect(handle.promise).resolves.toEqual({ job_id: 'j9' })

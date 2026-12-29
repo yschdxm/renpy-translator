@@ -50,10 +50,15 @@ def _wait_job(client: TestClient, state, job_id: str, *,
 
 
 def _answer_job(client: TestClient, state, job_id: str, answer: dict) -> None:
+    # 任务写入 waiting_input 后还要发布问题。和界面一样，先经服务读取问题，
+    # 避免测试线程在事件循环尚未完成发布时直接读取内存句柄。
+    snapshot = client.get(f'/api/jobs/{job_id}').raise_for_status().json()
+    assert snapshot['status'] == 'waiting_input'
+    qid = snapshot['question']['question_id']
     handle = state.jobs.get(job_id)
-    assert handle is not None and handle._question_id
+    assert qid and handle is not None and handle._question_id == qid
     r = client.post(f'/api/jobs/{job_id}/answer',
-                    json={'question_id': handle._question_id, 'answer': answer})
+                    json={'question_id': qid, 'answer': answer})
     assert r.status_code == 200, r.text
 
 

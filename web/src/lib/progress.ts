@@ -13,3 +13,12 @@ export function percent(value: number, processing = false): number {
 export function activeProgress(value: number): string {
   return percent(value, true) + '%'
 }
+
+/** XHR 字节计数遵循服务端 transfer_stage 的格式。 */
+export function transferCount(done: number, total?: number): string {
+  const size = total ?? done
+  const unit = size >= 1048576 ? 1048576 : size >= 1024 ? 1024 : 1
+  const suffix = unit === 1048576 ? 'MiB' : unit === 1024 ? 'KiB' : 'B'
+  const amount = (n: number) => Number((n / unit).toFixed(2))
+  return `(${amount(done)}${total == null ? '' : '/' + amount(total)} ${suffix})`
+}

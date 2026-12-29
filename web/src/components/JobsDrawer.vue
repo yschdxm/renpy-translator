@@ -41,7 +41,7 @@ const rows = computed<Row[]>(() => {
   const hist: Row[] = jobsStore.history.filter((h) => !liveIds.has(h.id))
   const uploads: Row[] = uploadsStore.backgroundTasks.map((t) => ({
     id: 'up:' + t.id, kind: 'upload', label: `${t.label}${tr('（上传中）')}`,
-    status: 'running', progress: t.pct, stage: 'zip 传输', payload: null,
+    status: 'running', progress: t.pct, stage: [tr('上传中'), t.transfer].filter(Boolean).join(' '), payload: null,
     error: null,
   }))
   return [...uploads, ...live, ...hist]

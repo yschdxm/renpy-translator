@@ -1,5 +1,6 @@
 """Run official RAPT on a neutral project in a disposable SDK, then sign separately."""
 import hashlib
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -15,8 +16,61 @@ from zipfile import ZipFile
 from . import android_tools as tools
 from .android_manifest import manifest
 from .platform_export import files, launcher, make_stub, run_command, transfer
+from .transfer_progress import transfer_stage
 
 SINGLE_LIMIT = 2_000_000_000
+_GRADLE_STAGE = '正在运行 RAPT 和 Gradle...'
+# 每个文件独立计量，下载只占当前平台包的对应阶段。
+_DOWNLOAD_RANGES = {
+    'RAPT': (.02, .13), 'JDK': (.15, .28),
+    'Android SDK Platform': (.30, .40), 'Android SDK Build-Tools': (.40, .50),
+    'intellij-core.pom': (.55, .56), 'intellij-core.jar': (.56, .61),
+    'kotlin-compiler.pom': (.61, .62), 'kotlin-compiler.jar': (.62, .67),
+}
+
+
+def _gradle_check(home, check, emit):
+    """利用启动器已有的轮询读取受管 Gradle 下载文件，不转发命令输出或访问下载地址。"""
+    def snapshot():
+        files = {}
+        for label, pattern in [('Gradle', 'wrapper/dists/*/*/*.zip.part'),
+                               ('Gradle Maven', '.tmp/gradle_download*bin')]:
+            try:
+                for path in home.glob(pattern):
+                    try:
+                        files[path] = (label, path.stat().st_size)
+                    except OSError:
+                        continue  # 下载结束时文件会被移走。
+            except OSError:
+                continue
+        return files
+
+    previous = snapshot()
+    active = set()
+    counts = {}
+
+    def poll():
+        nonlocal previous
+        check()
+        current = snapshot()
+        was_active = bool(active)
+        active.intersection_update(current)
+        for path, (label, size) in current.items():
+            old = previous.get(path)
+            if old and old[1] == size:
+                continue
+            active.add(path)
+            # 只累计本次观测到的新增字节，忽略启动前残留的文件。
+            delta = size - old[1] if old and size >= old[1] else size
+            counts[label] = counts.get(label, 0) + delta
+        previous = current
+        if active:
+            label = 'Gradle Maven' if any(current[p][0] == 'Gradle Maven' for p in active) else 'Gradle'
+            emit(.82 if label == 'Gradle Maven' else .77, transfer_stage(f'正在下载 {label}', counts[label]))
+        elif was_active:
+            emit(.82 if 'Gradle Maven' in counts else .77, _GRADLE_STAGE)
+
+    return poll
 
 
 def identity(options):
@@ -135,16 +189,26 @@ def verify_apk(apk, package, code, assets, check):
 
 def android(temp, sdk, version, game, edits, name, dest, root, options, job):
     check = job.check_cancelled
+    emit = job.emit_progress
+
+    def report(label, done, total):
+        start, end = _DOWNLOAD_RANGES[label]
+        emit(start + (end - start) * (done / total if total else 0),
+             transfer_stage(f'正在下载 {label}', done, total))
+
     if sys.platform == 'linux' and platform.machine().lower() in ('aarch64', 'arm64'):
         raise ValueError('当前 Linux ARM64 主机缺少兼容的 AAPT2')
     package, key_id = identity(options)
     root = Path(root).resolve()
     manager = root / 'tools/android'
-    job.emit_log(f'检查 Ren’Py {version} 对应的 RAPT、JDK 和 Android SDK')
-    kit = tools.rapt(manager, version, check)
+    emit(.02, '正在检查 RAPT...')
+    kit = tools.rapt(manager, version, check, partial(report, 'RAPT'))
     major, api, build_tools = tools.requirements(kit)
-    jdk = tools.java_home(manager, major, check)
-    android_sdk, build_tools = tools.sdk_home(manager, api, build_tools, options.get('license', False), check)
+    emit(.15, '正在检查 JDK...')
+    jdk = tools.java_home(manager, major, check, partial(report, 'JDK'))
+    emit(.30, '正在检查 Android SDK...')
+    android_sdk, build_tools = tools.sdk_home(manager, api, build_tools, options.get('license', False), check, report)
+    emit(.51, '正在准备 Android 签名...')
     env = dict(JAVA_HOME=str(jdk), ANDROID_HOME=str(android_sdk), ANDROID_SDK_ROOT=str(android_sdk),
                PATH=str(jdk / 'bin') + os.pathsep + os.environ['PATH'],
                GRADLE_USER_HOME=str(manager / 'gradle' / version),
@@ -161,9 +225,11 @@ def android(temp, sdk, version, game, edits, name, dest, root, options, job):
     else:
         key, code = signing_key(root, key_id, package, jdk, {**os.environ, **env}, check, previous)
         keyfile, password_file, alias = key / 'release.p12', key / 'recovery', 'release'
-    job.emit_log(f'译版 {package}，签名 ID {key_id}，请独立保管签名目录')
+    job.emit_log('已准备 Android 签名，请独立保管签名目录')
+    emit(.53, '正在准备 RAPT...')
     local = stage_sdk(sdk, kit, temp, android_sdk, build_tools)
-    tools.prepare_lint(local, manager, check)
+    tools.prepare_lint(local, manager, check, report)
+    emit(.68, '正在打包 Android...')
     stub = make_stub(temp, name)
     config = dict(name=name, icon_name=name, package=package, numeric_version=code,
                   update_keystores=False, permissions=[])
@@ -183,10 +249,11 @@ def android(temp, sdk, version, game, edits, name, dest, root, options, job):
         current.parent.mkdir(parents=True, exist_ok=True)
         with src.open('rb') as f, current.open('xb') as out:
             transfer(f, out, check)
-    job.emit_log('正在运行 RAPT 和 Gradle，首次构建需下载依赖')
     output = temp / 'result'
     output.mkdir()
-    launcher(local, temp, check, ['android_build', stub, '--destination', output], env)
+    emit(.75, _GRADLE_STAGE)
+    poll = _gradle_check(Path(env['GRADLE_USER_HOME']), check, emit)
+    launcher(local, temp, poll, ['android_build', stub, '--destination', output], env)
     unsigned, = output.glob('*.apk')
     if unsigned.stat().st_size >= SINGLE_LIMIT:
         if offline:
@@ -195,10 +262,12 @@ def android(temp, sdk, version, game, edits, name, dest, root, options, job):
             return android(Path(sub), sdk, version, game, edits, name, dest,
                            root, dict(options, offline=True), job)
     tool = android_sdk / 'build-tools' / build_tools / 'lib/apksigner.jar'
+    emit(.90, '正在签名 APK...')
     sign = [jdk / 'bin/java', '-jar', tool]
     run_command([*sign, 'sign', '--ks', keyfile.resolve(), '--ks-key-alias', alias, '--ks-pass', 'stdin',
                  '--out', dest, unsigned], temp, {**os.environ, **env}, check,
                 stdin=password_file.read_bytes().rstrip(b'\r\n') + b'\n')
+    emit(.95, '正在校验 APK...')
     run_command([*sign, 'verify', dest], temp, {**os.environ, **env}, check)
     verify_apk(dest, package, code, assets, check)
     if offline:

@@ -35,20 +35,75 @@ def zipped(files):
 
 def test_range_download_validates_segments(tmp_path, monkeypatch):
     data = b'a' * (9 << 20) + b'b'
+    retries = []
     def serve(req, timeout):
         if getattr(req, 'method', '') == 'HEAD':
             result = io.BytesIO()
             result.headers = {'Content-Length': str(len(data)), 'Accept-Ranges': 'bytes'}
         else:
             first, last = map(int, req.get_header('Range').split('=')[1].split('-'))
+            if not first and not retries:
+                retries.append(first)
+                raise OSError('retry first block')
             result = io.BytesIO(data[first:last + 1])
             result.status = 206
             result.headers = {'Content-Range': f'bytes {first}-{last}/{len(data)}'}
         return result
     monkeypatch.setattr(tools, 'urlopen', serve)
     target = tmp_path / 'fixture'
-    tools.download(tools.GOOGLE + 'test', target, hashlib.sha256(data).hexdigest(), check)
+    updates = []
+    tools.download(tools.GOOGLE + 'test', target, hashlib.sha256(data).hexdigest(), check,
+                   lambda done, total: updates.append((done, total)))
     assert target.read_bytes() == data
+    assert retries == [0]
+    assert updates[-1] == (len(data), len(data))
+    assert any(0 < n < len(data) and total == len(data) for n, total in updates)
+    assert [n for n, _ in updates] == sorted(n for n, _ in updates)
+
+
+@pytest.mark.parametrize('length', [None, 'bad', '524288'])
+def test_android_stream_reports_bytes_without_guessing_size(tmp_path, monkeypatch, length):
+    data = b'a' * 524288
+    stream = io.BytesIO(data)
+    stream.headers = {'Content-Length': length} if length else {}
+    monkeypatch.setattr(tools, 'urlopen', lambda *args, **kwargs: stream)
+    updates = []
+    tools.download('https://example.invalid/tool', tmp_path / 'tool', hashlib.sha256(data).hexdigest(),
+                   check, lambda done, total: updates.append((done, total)))
+    assert updates[-1] == (len(data), len(data) if length == '524288' else None)
+    assert any(0 < n < len(data) for n, _ in updates)
+
+
+def test_cancel_download_never_installs_partial_file(tmp_path, monkeypatch):
+    updates = []
+    monkeypatch.setattr(tools, 'urlopen', lambda *a, **k: io.BytesIO(b'b' * (512 << 10)))
+
+    def cancel():
+        if any(updates):
+            raise InterruptedError('stop')
+
+    with pytest.raises(InterruptedError, match='stop'):
+        tools.install('https://example.invalid/t.zip', '0' * 64, tmp_path / 'kit',
+                      cancel, progress=lambda done, total: updates.append(done))
+    assert updates == [0, 128 << 10]
+    assert not list(tmp_path.iterdir())
+
+
+def test_gradle_parallel_downloads_ignore_stale_files(tmp_path):
+    write(tmp_path / '.tmp/gradle_download1bin', 'stale')
+    updates = []
+    poll = android_build._gradle_check(tmp_path, check, lambda _, text: updates.append(text))
+    poll()
+    assert not updates
+    first = write(tmp_path / '.tmp/gradle_download2bin', '123')
+    second = write(tmp_path / '.tmp/gradle_download3bin', '4567')
+    poll()
+    first.unlink()
+    second.write_bytes(b'456789')
+    poll()
+    second.unlink()
+    poll()
+    assert updates == ['正在下载 Gradle Maven... (7 B)', '正在下载 Gradle Maven... (9 B)', '正在运行 RAPT 和 Gradle...']
 
 
 def test_rapt_jdk_and_offline_reuse(tmp_path, monkeypatch):
@@ -71,12 +126,16 @@ def test_rapt_jdk_and_offline_reuse(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, 'urlopen', serve)
     monkeypatch.delenv('JAVA_HOME', raising=False)
     monkeypatch.delenv('RT_JAVA_11_HOME', raising=False)
-    assert (tools.rapt(tmp_path, '7.4.11', check) / 'build.py').read_text() == 'official'
+    sizes = []
+    report = lambda done, total: sizes.append(done)
+    assert (tools.rapt(tmp_path, '7.4.11', check, report) / 'build.py').read_text() == 'official'
+    assert sizes[-1] == len(kit)
     with pytest.raises(ValueError):
         tools.rapt(tmp_path, '8.5.3', check)
     with pytest.raises(ValueError):
         tools.rapt(tmp_path, '../8', check)
-    jdk = tools.java_home(tmp_path, 11, check)
+    jdk = tools.java_home(tmp_path, 11, check, report)
+    assert sizes[-1] == len(java)
     assert '11.' in (jdk / 'release').read_text('utf8')
     monkeypatch.setattr(tools, 'urlopen', lambda *a, **kw: pytest.fail('unexpected download'))
     assert tools.java_home(tmp_path, 11, check) == jdk
@@ -103,7 +162,10 @@ def test_sdk_install_authorized_components_only(tmp_path, monkeypatch):
         result.headers = {}
         return result
     monkeypatch.setattr(tools, 'urlopen', serve)
-    sdk, ver = tools.sdk_home(tmp_path, '36', '35.0.0', True, check)
+    progress = {}
+    sdk, ver = tools.sdk_home(tmp_path, '36', '35.0.0', True, check,
+                              lambda name, done, total: progress.update({name: done}))
+    assert progress == {'Android SDK Platform': len(blobs['p.zip']), 'Android SDK Build-Tools': len(blobs['b.zip'])}
     assert (sdk / 'platforms/android-36/android.jar').read_bytes() == b'platform'
     assert (sdk / 'build-tools' / ver / 'lib/apksigner.jar').read_bytes() == b'signer'
     write(sdk / 'licenses/android-sdk-license')
@@ -125,7 +187,7 @@ def build_case(tmp_path):
     write(content / 'edits/script.rpyc', 'verified')
     output = tmp_path / 'out'
     output.mkdir()
-    job = SimpleNamespace(check_cancelled=check, emit_log=lambda m: None)
+    job = SimpleNamespace(check_cancelled=check, emit_log=lambda m: None, emit_progress=lambda *_: None)
     info = dict(project='sample', batch='abc', sdk=str(sdk), source_root=str(source), supplements={},
                 android=dict(project_id='abc', locale='en'))
     return content.parent, info, output, job
@@ -151,6 +213,29 @@ def stub_kit(tmp_path):
     return manager
 
 
+def test_download_in_android_package_reports_bytes_before_verification(build_case, tmp_path, monkeypatch):
+    folder, info, output, job = build_case
+    monkeypatch.setattr(android_build.platform, 'machine', lambda: 'x86_64')
+    events = []
+    job.emit_progress = lambda value, text: events.append((value, text))
+    data = b'x' * (512 << 10)
+
+    def serve(req, timeout):
+        if isinstance(req, str) and req.endswith('checksums.txt'):
+            return io.BytesIO(('0' * 64 + ' renpy-8.5.3-rapt.zip\n').encode())
+        result = io.BytesIO(data)
+        result.headers = {'Content-Length': str(len(data))}
+        return result
+
+    monkeypatch.setattr(tools, 'urlopen', serve)
+    with pytest.raises(ValueError, match='工具下载校验失败'):
+        platforms.package(folder, info, 'android', output, tmp_path, job)
+    assert (.075, '正在下载 RAPT... (256/512 KiB)') in events
+    assert events[-1] == (.13, '正在下载 RAPT... (512/512 KiB)')
+    assert not list(output.iterdir())
+    assert not (tmp_path / 'tools/android/rapt/8.5.3').exists()
+
+
 @pytest.mark.parametrize('offline', [False, True])
 def test_staged_android_pipeline(build_case, tmp_path, monkeypatch, offline):
     folder, info, output, job = build_case
@@ -163,8 +248,16 @@ def test_staged_android_pipeline(build_case, tmp_path, monkeypatch, offline):
         monkeypatch.delenv(env, raising=False)
     info['android']['offline'] = offline
     ran = []
+    progress = []
+    job.emit_progress = lambda value, text: progress.append((value, text))
 
     def fake_launcher(local, temp, check, args, env):
+        gradle = Path(env['GRADLE_USER_HOME'])
+        for rel in ('wrapper/dists/gradle-9-bin/test/gradle-9-bin.zip.part', '.tmp/gradle_download123bin'):
+            part = write(gradle / rel, 'a' * 2048)
+            check()
+            part.unlink()
+            check()
         assert local.is_relative_to(output) and not (local / 'launcher/test.jks').exists()
         assert 'signingConfig' not in (local / 'rapt/templates/app-build.gradle').read_text()
         assert 'RT_STAGED_GAME' in (local / 'rapt/buildlib/rapt/build.py').read_text()
@@ -201,6 +294,13 @@ def test_staged_android_pipeline(build_case, tmp_path, monkeypatch, offline):
     monkeypatch.setattr(android_build, 'run_command', fake_java)
     result = platforms.package(folder, info, 'android', output, tmp_path, job)
     assert ran == ['build', 'sign', 'verify']
+    stages = [text for _, text in progress]
+    assert '正在下载 Gradle... (2 KiB)' in stages
+    assert '正在下载 Gradle Maven... (2 KiB)' in stages
+    assert not any('gradle_download' in text or 'release.p12' in text for text in stages)
+    assert not any('下载 RAPT' in text or '下载 JDK' in text for text in stages)
+    assert stages[-1] == '正在校验 APK...'
+    assert [p for p, _ in progress] == sorted(p for p, _ in progress)
     assert result.endswith('.zip' if offline else '.apk')
     assert not list(manager.rglob('*.p12'))
     assert list(output.iterdir()) == [output / result]
@@ -251,13 +351,16 @@ def test_lint_staging_and_failure_fallback(tmp_path, monkeypatch):
     shutil.copytree(sdk, local / 'rapt')
     calls = []
 
-    def fetch(url, tmp, sha, check):
+    def fetch(url, tmp, sha, check, progress):
         assert url.startswith('https://dl.google.com/dl/android/maven2/')
         assert len(sha) == 64
         calls.append(url)
         tmp.write_bytes(b'synthetic')
+        progress(9, 9)
     monkeypatch.setattr(tools, 'download', fetch)
-    tools.prepare_lint(local, manager, check)
+    updates = []
+    tools.prepare_lint(local, manager, check, lambda name, *_: updates.append(name))
+    assert updates == ['intellij-core.pom', 'intellij-core.jar', 'kotlin-compiler.pom', 'kotlin-compiler.jar']
     assert len(calls) == 4
     assert (manager / 'lint').as_uri() in (local / 'rapt/templates/settings.gradle').read_text()
     assert settings.read_text() == 'google()'

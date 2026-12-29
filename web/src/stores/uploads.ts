@@ -5,6 +5,7 @@ import { tr } from '../i18n'
  *  「后台任务」列表继续跑，可随时中断（XHR abort）。 */
 import { defineStore } from 'pinia'
 import { api, isUploadCancelled } from '../api/client'
+import { transferCount } from '../lib/progress'
 
 export type UploadKind = 'create' | 'import' | 'update'
 
@@ -15,6 +16,7 @@ export interface UploadView {
   label: string
   /** 0..1 */
   pct: number
+  transfer?: string
   status: 'uploading' | 'failed' | 'cancelled'
   error: string
   /** 进度是否在某个对话框里可见（false = 转入顶栏任务列表） */
@@ -62,8 +64,9 @@ export const useUploadsStore = defineStore('uploads', {
         dialogOpen: true,
       })
       const view = this.tasks.get(id)!
-      const handle = api.postFormProgress<T>(url, form, (pct) => {
+      const handle = api.postFormProgress<T>(url, form, (pct, loaded, total) => {
         view.pct = pct
+        if (loaded !== undefined) view.transfer = transferCount(loaded, total)
       })
       aborts.set(id, handle.abort)
       try {

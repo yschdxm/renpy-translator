@@ -160,18 +160,8 @@ def package(folder, info, target, output, root, job):
             from services.android_build import android
             if info.get('compile_error'):
                 raise ValueError('更改脚本没有对应编译结果，请重新校验')
-            def android_log(message):
-                # 构建过程的包名、签名标识不进入任务事件。
-                if message.startswith('译版 '):
-                    job.emit_log('已准备 Android 签名，请独立保管签名目录')
-                elif message.startswith('检查 Ren’Py'):
-                    job.emit_log('正在检查 RAPT、JDK 和 Android SDK...')
-                elif message.startswith('正在运行 RAPT'):
-                    job.emit_log('正在运行 RAPT 和 Gradle，首次构建需下载依赖')
-
             dest = android(temp, sdk, version, game, folder / 'content/edits', name,
-                           dest, root, info['android'],
-                           SimpleNamespace(check_cancelled=check, emit_log=android_log))
+                           dest, root, info['android'], job)
         elif supplement:
             build.repack(supplement, dest, game, target, check, prefix=prefix)
         else:
@@ -189,12 +179,21 @@ async def publish(state, job, folder, info, *, start=.95):
     out = _exports_dir(state, name)
     failed = {}
     todo = list(info['pending'])
-    for idx, target in enumerate(todo):
+    # 桌面端直接组包，Android 还需准备工具、下载依赖、构建和签名。
+    weights = [4 if target == 'android' else 1 for target in todo]
+    unit = (.99 - start) / sum(weights) if weights else 0
+    for idx, (target, weight) in enumerate(zip(todo, weights)):
         job.check_cancelled()
-        job.emit_progress(start + (.99 - start) * idx / len(todo),
-                          f'正在打包 {target}... ({idx + 1}/{len(todo)})')
+        span = unit * weight
+        base = start + unit * sum(weights[:idx])
+        job.emit_progress(base, f'正在打包 {target}... ({idx + 1}/{len(todo)})')
+        def report(value, text, base=base, span=span):
+            job.emit_progress(base + span * value, text)
+
+        scoped = SimpleNamespace(check_cancelled=job.check_cancelled, emit_log=job.emit_log,
+                                 emit_progress=report)
         try:
-            result = await state.run_sync(package, folder, info, target, out, state.root, job)
+            result = await state.run_sync(package, folder, info, target, out, state.root, scoped)
         except Exception as exc:
             job.check_cancelled()
             failed[target] = _package_error(exc)

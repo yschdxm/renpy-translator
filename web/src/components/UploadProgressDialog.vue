@@ -38,6 +38,7 @@ function onClose() {
         </n-tag>
         <span class="rt-fs13 rt-t2">
           {{ running ? tr('正在上传项目包——关闭对话框不会中断') : '' }}
+          {{ running ? task.transfer : '' }}
         </span>
       </n-space>
 

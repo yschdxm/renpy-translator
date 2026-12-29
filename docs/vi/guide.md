@@ -293,6 +293,8 @@ Mỗi thẻ cảnh có tiêu đề tóm tắt của AI, ảnh thu nhỏ, nhân v
 - **Đóng gói theo nền tảng**　Chọn ít nhất một nền tảng (PC / macOS / Android). Giữ riêng các gói theo đợt và nền tảng.
 - **Kiểm tra trước khi xuất → Xem trước bản xuất**　Tự động sửa có thể thay đổi bản dịch và phát sinh phí mô hình.
 
+Khi xuất cho Android, quá trình tải được tính vào tiến trình tổng thể. Dung lượng đã truyền hiển thị phía trên thanh tiến trình. Nếu chưa biết tổng dung lượng, chỉ dung lượng tải xuống đo được sẽ hiển thị, không có tỷ lệ phần trăm.
+
 ![Xuất trò chơi](../screenshots/06-export.png)
 
 Hãy sửa từng mục các biến hoặc thẻ hỏng. Nếu không, những mục đó sẽ giữ nguyên văn bản gốc khi xuất. Nếu bản dịch xung đột với thuật ngữ hoặc tên người trùng tên, bản dịch của mục được ưu tiên.

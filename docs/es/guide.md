@@ -289,6 +289,8 @@ Analiza estáticamente los scripts y organiza la trama en tarjetas de escena (t�
 - **Por plataforma**　Selecciona al menos una plataforma (PC / macOS / Android). Cada lote conserva los paquetes de cada plataforma.
 - **Comprobaciones previas → Vista previa de exportación**　La reparación automática puede modificar traducciones y generar cargos por uso del modelo.
 
+Durante la exportación a Android, las descargas cuentan para el progreso general. El volumen transferido aparece encima de la barra. Si se desconoce el tamaño total, solo se indica la cantidad descargada detectada, sin porcentaje.
+
 ![Exportar juego](../screenshots/06-export.png)
 
 Corrige una por una las variables o etiquetas dañadas; de lo contrario, esas entradas conservarán el texto original al exportar. Si una traducción entra en conflicto con un término o nombre homónimo, prevalece la traducción de la entrada.

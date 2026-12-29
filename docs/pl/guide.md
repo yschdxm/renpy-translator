@@ -290,6 +290,8 @@ Statyczna analiza skryptów porządkuje fabułę w graf scen: każda scena ma ka
 - **Pakiety według platform**　Wybierz co najmniej jedną platformę (PC / macOS / Android). Pakiety są zachowywane dla każdej partii i platformy.
 - **Kontrola przed eksportem → Podgląd eksportu**　Automatyczna naprawa może zmienić tłumaczenia i naliczyć opłaty za model.
 
+Podczas eksportu na Androida pobieranie jest wliczane do ogólnego postępu. Ilość przesłanych danych widać nad paskiem. Jeśli rozmiar całkowity jest nieznany, widać tylko wykrytą ilość pobranych danych bez wartości procentowej.
+
 ![Eksport gry](../screenshots/06-export.png)
 
 Popraw uszkodzone zmienne i znaczniki w każdej pozycji; w przeciwnym razie przy eksporcie w tych pozycjach pozostanie oryginał. Jeśli tłumaczenie koliduje z terminem lub imieniem o tej samej nazwie, pierwszeństwo ma tłumaczenie pozycji.
