@@ -94,22 +94,23 @@ async def attach(name: str, game_dir: str = Form(''), version: str = Form(''),
             source = game_dir
             if file:
                 job.emit_progress(0, '正在解压原游戏包...')
-                def unpacked(i, total):
-                    job.check_cancelled()
-                    job.emit_progress(.2 * i / max(total, 1), f'正在解压原游戏包... ({i}/{total})')
-
-                source = await state.run_sync(extract_game_zip, work / 'input.zip',
-                                              work / 'game-input', unpacked)
+                from services.transfer_progress import subprogress
+                source = await state.run_sync(
+                    extract_game_zip, work / 'input.zip', work / 'game-input',
+                    check=job.check_cancelled, byte_progress=subprogress(job.emit_progress, 0., .2),
+                    label='正在解压原游戏包')
             job.emit_progress(.2 if file else 0, '正在检查原游戏目录...')
             key = await state.run_sync(originals.archive, state, source, name,
                                        preferences(state).directory, job,
                                        version or (Path(file.filename or 'ZIP').stem if file else ''),
                                        start=.2 if file else 0, end=.95)
             def bind():
+                job.check_cancelled()
                 db = state.project_manager.open_project(name)
                 if not db:
                     raise ValueError('项目不存在')
                 try:
+                    job.check_cancelled()
                     originals.link(db, key)
                 finally:
                     db.close()

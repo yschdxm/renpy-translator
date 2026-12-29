@@ -321,3 +321,15 @@ def test_private_runtime_limits_and_cancellation(tmp_path, monkeypatch):
     for data in (b'8.3.4.12345', b'8.5.invalid', b'8.4.1' * 9):
         marker.write_bytes(data)
         assert runtime.detected_runtime(tmp_path) is None
+
+
+def test_nested_package_and_sidecar_contribute_to_progress(tmp_path):
+    package = tmp_path / 'game.zip'
+    package.write_bytes(archive(**{'app.apk': base, 'extra.rpa': b'pack'}))
+    events = []
+    root = Path(extract_game_zip(package, tmp_path / 'out',
+                                 byte_progress=lambda p, text: events.append((p, text))))
+    assert (root / 'game/extra.rpa').read_bytes() == b'pack'
+    assert any('正在读取嵌套包...' in text and 0 < p < 1 for p, text in events)
+    assert events[-1] == (1., '正在复制附加资源... (4/4 B)')
+    assert [p for p, _ in events] == sorted(p for p, _ in events)

@@ -554,6 +554,8 @@ Tarkista ensin nimet, termit ja tyyli, ja käännä sitten käyttöliittymä ja 
 
 ### Tehtäväkeskus
 
+Mitattavissa vaiheissa edistymispalkin yläpuolella näkyvät käsitelty määrä ja kokonaismäärä, esimerkiksi `12/30` tai `80/200 MiB`.
+
 Edistymispalkin alla oleva loki näyttää vaiheet, erät ja tulokset aikaleimoineen. Sovellus hylkää uudet tehtävät ja tavalliset muokkaukset, jotka ovat ristiriidassa käynnissä olevan tehtävän kanssa. Voit tallentaa käännöksiä käsin mallin kääntäessä. Tietoja tuhoavat toimet, kuten kyseisten käännösten tyhjentäminen kerralla, on tällöin estetty. Yritä uudelleen, kun nykyinen tehtävä on päättynyt.
 
 Kun suljet selaimen, tehtävät jatkuvat niin kauan kuin taustapalvelu on käynnissä. Avaa käyttöliittymä uudelleen nähdäksesi edistymisen. Palvelun sulkeminen keskeyttää tehtävät.

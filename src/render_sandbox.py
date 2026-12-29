@@ -19,10 +19,12 @@
 import json
 import os
 import subprocess
+import time
 import sys
 from pathlib import Path
 
 from proc_registry import kill_tree, track, untrack
+from services.transfer_progress import counted, tracked
 
 # 入口劫持（label_overrides 在 jump/call 时查询，见 renpy/script.py）
 _REDIRECT_RPY = '''\
@@ -353,7 +355,7 @@ def build_driver_script(jobs: list) -> str:
 
 
 def run_sandbox(source_root: str, jobs: list,
-                timeout: int = 1800) -> dict:
+                timeout: int = 1800, *, progress=None, cancel_event=None) -> dict:
     """跑一遍渲染沙盒，返回 {label: [png 文件名（out 目录相对）]}
 
     source_root: 目标游戏源码根（game/game 下钻后）
@@ -393,7 +395,21 @@ def run_sandbox(source_root: str, jobs: list,
     track(proc)
     out_text = ''
     try:
-        out_text, _ = proc.communicate(timeout=timeout)
+        frames = sum(1 if j.get('avatar') else len(j.get('shots', [])) for j in jobs)
+        deadline = time.monotonic() + timeout
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError('引擎渲染已取消')
+            if progress:
+                # 只统计本次清理后产生的截图，不向界面暴露文件名。
+                counted(progress, '正在收集渲染截图', min(frames, sum(1 for _ in out_dir.glob('*.png'))), frames)
+            try:
+                remaining = max(0., deadline - time.monotonic())
+                out_text, _ = proc.communicate(timeout=min(1., remaining) if progress else timeout)
+                break
+            except subprocess.TimeoutExpired:
+                if not progress or time.monotonic() >= deadline:
+                    raise
         if not done_flag.exists():
             raise RuntimeError(
                 f'渲染沙盒未完成（exit={proc.returncode}）: '
@@ -414,6 +430,8 @@ def run_sandbox(source_root: str, jobs: list,
         for name in _DRIVER_FILES:
             (root / name).unlink(missing_ok=True)
 
+    if progress:
+        counted(progress, '正在收集渲染截图', min(frames, sum(1 for _ in out_dir.glob('*.png'))), frames)
     results: dict = {}
     for job in jobs:
         name = job['name']
@@ -458,20 +476,36 @@ def build_avatar_jobs(characters: list) -> list:
     return jobs
 
 
-def harvest_avatars(results: dict, cache_dir: str) -> dict:
+def harvest_avatars(results: dict, cache_dir: str, progress=None, cancel_event=None) -> dict:
     """头像截图 → 键控去背 + 裁剪 → RGBA PNG（graph_cache/avatars/），
     返回 {variable: '@cache/avatars/<var>.png'}；键控色 #00FF00"""
-    from PIL import Image
-
     out_dir = Path(results.get('__out_dir__', [''])[0])
     av_dir = Path(cache_dir) / 'avatars'
     av_dir.mkdir(parents=True, exist_ok=True)
+    from tempfile import TemporaryDirectory
+
+    # 所有立绘转换完且未取消，才替换当前头像。
+    with TemporaryDirectory(dir=av_dir) as temp:
+        staged = Path(temp)
+        out = _convert_avatars(results, out_dir, staged, progress, cancel_event)
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError('已取消收集引擎立绘')
+        for var in out:
+            image = staged / f'{var}.png'
+            image.replace(av_dir / image.name)
+        return out
+
+
+def _convert_avatars(results, out_dir, av_dir, progress, cancel_event):
+    from PIL import Image
+
     out = {}
-    for label, files in results.items():
-        if not label.startswith('avatar:'):
-            continue
+    groups = [(k, v) for k, v in results.items() if k.startswith('avatar:')]
+    for label, files in tracked(groups, progress, '正在收集引擎立绘'):
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError('已取消收集引擎立绘')
         var = label[len('avatar:'):]
-        if not files:
+        if not files or not var or any(c in var for c in '/\\:'):
             continue
         try:
             with Image.open(out_dir / files[0]) as im:
@@ -493,7 +527,7 @@ def harvest_avatars(results: dict, cache_dir: str) -> dict:
     return out
 
 
-def harvest(results: dict, cache_dir: str) -> dict:
+def harvest(results: dict, cache_dir: str, progress=None) -> dict:
     """沙盒 PNG → 烘圆角存 webp 到 graph_cache，返回 {label: [webp 名]}；
     out 目录留给 harvest_avatars 读取，由下次 run_sandbox 开头自清"""
     import shutil
@@ -508,9 +542,8 @@ def harvest(results: dict, cache_dir: str) -> dict:
     from scene_composer import _mean_brightness
 
     out = {}
-    for label, files in results.items():
-        if label.startswith('avatar:'):
-            continue
+    groups = [(k, v) for k, v in results.items() if k != '__out_dir__' and not k.startswith('avatar:')]
+    for label, files in tracked(groups, progress, '正在整理场景缩略图'):
         frames = []  # (亮度, webp 名)
         for f in files:
             webp = f'{Path(f).stem}.webp'

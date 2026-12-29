@@ -75,6 +75,10 @@ async def test_translate_scope_retry_and_storage(rt, content, page):
     result, logs = await replay(rt, task)
     assert ('第 1 页' if page else '翻译选中') in logs
     assert '自动重试第 1 批' in logs and '剩余暂存 1 条' in logs
+    status = [e['data'] for e in rt.jobs.app_db.get_events(task['job_id']) if e['kind'] == 'progress']
+    assert any('正在自动重试... (1/1)' == row['text'] for row in status)
+    assert max(row['value'] for row in status[:-1]) < 1
+    assert status[-1]['value'] == 1
     assert result == dict(translated=0, total=1, stashed=1)
     assert rt.db.count_failed_items(content) == 1 and calls == [(1, True), (1, False)]
 
@@ -130,6 +134,7 @@ async def test_manual_retry_skips_edits_and_reports_each_batch(rt):
     task = await translation.start_failed_retry(rt, 'dialogue', chunk_size=1)
     result, logs = await replay(rt, task)
     assert sent == [r['id'] for r in rows[1:]] and result == dict(retried=2, failed=1)
+    assert '正在更新失败暂存记录… (' in logs
     assert '第 1 批，成功 1/1' in logs and '第 2 批，成功 0/1' in logs and '剩余暂存 1 条' in logs
     assert rt.db.get_dialogue(rows[0]['id'])['translated_text'] == '人工译文'
     assert rt.db.list_failed_batches('dialogue')[0]['items'][0]['id'] == rows[2]['id']
@@ -140,6 +145,7 @@ async def test_hints(rt, tmp_path):
         'screen menu():\n    textbutton _("{b}Start{/b}")\n', encoding='utf-8')
     result, logs = await replay(rt, await translation.start_hints_rebuild(rt))
     assert result['matched'] == 1 and rt.db.get_ui_text(1)['context_hint']
+    assert '正在定位字符串上下文… (1/1)' in logs and '正在匹配界面文本出处… (' in logs
     assert '写入' in logs and '未命中 0 条' in logs
 
 
@@ -197,13 +203,13 @@ async def test_name_review_batches_and_budget(rt, monkeypatch, mode):
     def run(db, model, targets, job, *args, **kwargs):
         if mode == 'one':
             assert kwargs['single'] and len(targets) == 1
-            job.emit_progress(1., '单条精审 1/1')
+            job.emit_progress(1., '单条精审... (1/1)')
             return dict(reviewed=1, decided=1, manual_needed=0, skipped_stale=0, failed=0, requests=1)
-        job.emit_stage('人名初审 0/2')
+        job.emit_stage('人名初审... (0/2)')
         if mode == 'budget':
             model.analyze_text('PRIVATE')
-        job.emit_progress(.2, '人名初审 1/2')
-        job.emit_progress(.21, '人名初审 2/2')
+        job.emit_progress(.2, '人名初审... (1/2)')
+        job.emit_progress(.21, '人名初审... (2/2)')
         return dict(reviewed=1, decided=0, manual_needed=1, skipped_stale=1,
                     failed=0, requests=2)
 
@@ -222,9 +228,9 @@ async def test_name_review_batches_and_budget(rt, monkeypatch, mode):
         assert '实际送审 0 项' in logs
     elif mode == 'one':
         assert result['sent'] == 1
-        assert '单条精审 1/1' in logs and '已判定 1 条' in logs and result['decided'] == 1
+        assert '单条精审… (1/1)' in logs and '已判定 1 条' in logs and result['decided'] == 1
     else:
-        assert '人名初审 2/2' in logs and '第 2 批' in logs
+        assert '人名初审… (2/2)' in logs and '第 2 批' in logs
         assert '待人工 1' in logs and '过期跳过 1' in logs
 
 
@@ -269,6 +275,9 @@ async def test_embedded_apply_and_undo(rt, candidate):
     result, undo_logs = await replay(rt, await embedded.review_action(undo, rt))
     assert result['marked'] == 1 and rt.db.get_embedded_candidate(ident)['status'] == 'pending'
     assert '位置' in logs and '入表 1' in logs and '新增' in logs
+    assert '正在核对内嵌文本… (1/1)' in logs
+    assert '正在写入内嵌翻译表… (1/1)' in logs
+    assert '正在扫描翻译模板… (' in undo_logs
     assert '撤销 1' in undo_logs and '重建' in undo_logs
 
 
@@ -302,9 +311,9 @@ async def test_embedded_review_modes(rt, candidate, monkeypatch, action):
             embedded.ReviewAction(action=action, expected=1, tab='check'), rt)
     _, logs = await replay(rt, task, 'failed' if action == 'deep' else 'succeeded')
     if action in ('scan', 'screen', 'smart'):
-        assert '规则分流' in logs and '保存判定 1/1' in logs
+        assert '规则分流' in logs and '保存判定… (1/1)' in logs
     else:
-        assert '精审·双跑' in logs and '1/2 批' in logs and '第 0/' not in logs
+        assert '精审·双跑' in logs and '（批）… (1/2)' in logs and '第 0/' not in logs
     assert ('失败 1' if action == 'deep' else '已判定 1') in logs
     if action in ('smart', 'deep', 'one'):
         assert '人工跳过 3' in logs and '复用 2' in logs
@@ -337,7 +346,7 @@ async def test_extraction_dialogue_loop(rt, candidate, monkeypatch, action):
     if action == 'empty':
         assert '候选 0 条' in logs and '等待确认' not in logs
         return
-    assert logs.count('等待确认') == 3 and '保存判定 1/1' in logs
+    assert logs.count('等待确认') == 3 and '保存判定… (1/1)' in logs
     assert '灰区复核' in logs and '已判定 1' in logs
     if action == 'confirm':
         assert '跳过 1' in logs and result['skipped'] == 1
@@ -423,3 +432,18 @@ async def test_cancel_keeps_saved_count_out_of_failure_list(rt):
     _, logs = await replay(rt, task, 'cancelled')
     assert '本批已保存 1/2' in logs and '自动重试' not in logs
     assert rt.db.get_dialogue(1)['translated_text'] == 'PRIVATE' and not rt.db.count_failed_items('dialogue')
+
+
+def test_metered_review_counts_only_sent_keys(monkeypatch):
+    from server.api import name_dispatch as dispatch
+
+    monkeypatch.setattr(dispatch, 'count_tokens', lambda _: 2)
+    vendor = Mock(last_response_meta={'usage': {'total_tokens': 4}})
+    model = dispatch.MeteredModel(vendor, 10, lambda: None)
+    for keys in [('a', 'b'), ('b', 'c')]:
+        model.analyze_review_batch(keys, 'prompt', task_type='name_review')
+    with pytest.raises(dispatch.BudgetReached):
+        model.analyze_review_batch(['d'], 'prompt', task_type='name_review')
+    assert model.requests == vendor.analyze_text.call_count == 2
+    assert model.sent == {('name_review', key) for key in 'abc'}
+    vendor.analyze_text.assert_called_with('prompt', task_type='name_review')

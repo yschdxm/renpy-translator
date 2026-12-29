@@ -554,6 +554,8 @@ Kontrollera först namn, termer och stil, och översätt sedan gränssnitt och d
 
 ### Uppgiftscenter
 
+För mätbara steg visas den bearbetade mängden och totalen ovanför den gemensamma förloppsindikatorn, till exempel `12/30` eller `80/200 MiB`.
+
 Loggen under förloppsindikatorn visar steg, batcher och resultat med tidsstämplar. Appen avvisar nya uppgifter och vanliga ändringar som krockar med en pågående uppgift. Medan modellen översätter kan du spara översättningar manuellt. Destruktiva åtgärder som att rensa alla berörda översättningar på en gång är blockerade. Försök igen när den pågående uppgiften är avslutad.
 
 När du stänger webbläsaren fortsätter uppgifterna så länge bakgrundstjänsten körs. Öppna gränssnittet igen för att se förloppet. Om du avslutar tjänsten avbryts uppgifterna.

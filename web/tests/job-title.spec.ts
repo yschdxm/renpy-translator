@@ -18,7 +18,10 @@ it('Android 构建阶段和下载回放使用界面语言，保留实际下载�
   }
   expect(jobStage('正在校验 APK... (1/3 MiB)')).toBe('Validate APK... (1/3 MiB)')
   expect(jobStage('正在校验 APK 签名... (12 s)')).toBe('Validate · apksigner... (12 s)')
-  for (const stage of ['正在复制 Android 资源... (4/8 B)', '正在打包 PC... (1/3 MiB)', '正在解压 JDK... (3/8)',
+  for (const stage of ['正在读取 SDK 归档... (1/2 MiB)', '正在复制 SDK 文件... (2/3)',
+    '正在生成 SDK 翻译模板... (5 s)', '正在删除项目文件... (2/3)', '正在备份原始脚本... (2/3)', '正在扫描翻译模板... (2/3)',
+    '正在整理场景缩略图... (1/4)', '正在定位字符串上下文... (2/3)', '正在备份当前项目... (3/5 MiB)',
+    '正在复制 Android 资源... (4/8 B)', '正在打包 PC... (1/3 MiB)', '正在解压 JDK... (3/8)',
     '正在复制字体... (2/4 MiB)', '正在复制 Android SDK Platform... (3/5 MiB)',
     '正在复制游戏文件... (1/5 MiB)', '正在组装应用壳... (0/1 B)', '正在写入资源分卷... (2/3 MiB)',
     '正在打包资源分卷... (7/8 MiB)', '正在生成 PC 模板... (1 s)', '正在核对原包... (8/8 B)',
@@ -94,6 +97,9 @@ describe('saved job titles', () => {
     expect(jobStage('角色 1/2 · #45 · 翻译并分析 · 正在保存')).toBe('Character 1/2 · #45 · Translate and analyze · Save')
     expect(jobStage('角色 2/2 · #46 · 仅分析')).toBe('Character 2/2 · #46 · Analyze only')
     expect(jobStage('正在翻译+分析... (1/3) 暂停 · 跳过')).toBe('Translate and analyze… (1/3) 暂停 · 跳过')
+    expect(jobStage('角色 1/2 · #45 · 翻译并分析 · 正在分析角色... (1/2)'))
+      .toBe('Character 1/2 · #45 · Translate and analyze · Character analysis... (1/2)')
+    expect(jobStage('本地规则初筛（不调用模型） · 规则分流... (12/34)')).not.toMatch(/[\u4e00-\u9fff]/)
     expect(jobStage('正在解析源码... (4/10)')).toBe('Scan source code... (4/10)')
     expect(jobStage('正在校验原游戏备份… (1/3 MiB)')).toBe('Validate… (1/3 MiB)')
     expect(jobStage('模拟阶段')).toBe('模拟阶段')

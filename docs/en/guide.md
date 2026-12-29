@@ -554,6 +554,8 @@ Check character names, terminology, and style first, then translate the interfac
 
 ### Task center
 
+For measurable steps, the status above the overall progress bar shows how much is done out of the total, such as `12/30` or `80/200 MiB`.
+
 The log below the progress bar shows timestamps for stages, batches and results. The app rejects new tasks and ordinary edits that conflict with a running task. While the model translates, you can save translations manually. The app blocks destructive actions such as clearing those translations in bulk. Try again when the current task ends.
 
 After you close the browser, tasks continue as long as the background service is running. Reopen the interface to check progress. Stopping the service interrupts tasks.

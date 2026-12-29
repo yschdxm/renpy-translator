@@ -27,8 +27,10 @@ def safe_path(name):
 
 
 class Reader:
-    def __init__(self, root, check, progress, byte_progress=None):
+    def __init__(self, root, check, progress, byte_progress=None, label='正在解压原包'):
+        self.label = label
         self.byte_progress = byte_progress
+        self.discovered = 0.
         self.root = root
         self.check = check
         self.progress = progress
@@ -53,8 +55,14 @@ class Reader:
         return infos
 
     def copy(self, z, info, dest):
+        # 发现阶段尚不知道嵌套层数，逐包分配剩余发现区间的一半。
+        end = (self.discovered + .2) / 2
+        meter = ByteProgress(subprogress(self.byte_progress, self.discovered, end),
+                             '正在读取嵌套包', info.file_size)
         with z.open(info) as src:
-            self.stream(src, dest, info.file_size)
+            self.stream(src, dest, info.file_size, meter)
+        meter.finish()
+        self.discovered = end
 
     def stream(self, src, dest, size, meter=None):
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -86,10 +94,14 @@ class Reader:
         self.stream(src, dest, size, meter)
         return dest
 
-    def resources(self, paths, packed, root):
+    def resources(self, paths, packed, root, progress=None):
+        total = sum(p.stat().st_size for p in paths)
+        total += sum(i.file_size for infos in packed.values() for i in infos)
+        meter = ByteProgress(progress, '正在复制附加资源', total)
+
         def save(src, name, size):
             dest = root / 'game' / Path(name).with_suffix('.rpa').name
-            self.write(src, size, dest.relative_to(self.root).as_posix(), True)
+            self.write(src, size, dest.relative_to(self.root).as_posix(), True, meter)
 
         for path in paths:
             self.check()
@@ -106,6 +118,7 @@ class Reader:
                     self.check()
                     with z.open(info) as src:
                         save(src, info.filename, info.file_size)
+        meter.finish()
 
     def unpack(self, path, mobile, infos=None, *, part=0, parts=1):
         def included(info):
@@ -121,7 +134,7 @@ class Reader:
             if self.byte_progress:
                 total = sum(i.file_size for i in infos if not i.is_dir() and included(i))
                 emit = subprogress(self.byte_progress, part / parts, (part + 1) / parts)
-                meter = ByteProgress(emit, '正在解压原包', total)
+                meter = ByteProgress(emit, self.label, total)
             for index, info in enumerate(infos, 1):
                 self.check()
                 if self.progress:
@@ -331,6 +344,9 @@ class Discovery:
             path, infos, roots = self.archive_only[0]
             self.desktop.append((path, infos, next(iter(roots))))
             self.packed[path] = [i for i in self.packed[path] if '/game/' not in '/' + i.filename]
+        emit = self.reader.byte_progress
+        split = .8 if self.resources or any(self.packed.values()) else 1.
+        self.reader.byte_progress = subprogress(emit, self.reader.discovered, split)
         if self.desktop:
             path, infos, prefix = self.desktop[0]
             self.reader.unpack(path, False, infos)
@@ -342,18 +358,19 @@ class Discovery:
                 raise ValueError('安装分包数量超限')
             self.reader.android(self.mobile, self.package or '')
             root = self.reader.root
-        self.reader.resources(self.resources, self.packed, root)
+        if split < 1.:
+            self.reader.resources(self.resources, self.packed, root, subprogress(emit, split, 1.))
         if self.mobile and not any(n.endswith(('.rpy', '.rpyc', '.rpa')) for n in self.reader.names):
             raise ValueError('未发现 Ren’Py 脚本或资源归档，请补充资源 APK、OBB 或 RPA')
         return root
 
 
 def extract_game_zip(zip_path, extract_dir, progress_cb=None, check=lambda: None, *, source_info=None,
-                     byte_progress=None):
+                     byte_progress=None, label='正在解压原包'):
     paths = list(map(Path, zip_path)) if isinstance(zip_path, (list, tuple)) else [Path(zip_path)]
     root = Path(extract_dir)
     root.mkdir()
-    reader = Reader(root, check, progress_cb, byte_progress)
+    reader = Reader(root, check, progress_cb, byte_progress, label)
     with tempfile.TemporaryDirectory(dir=root.parent) as temp:
         source = Discovery(reader, Path(temp))
         for path in paths:

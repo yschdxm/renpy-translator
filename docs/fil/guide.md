@@ -554,6 +554,8 @@ Suriin muna ang mga pangalan, termino, at gabay sa estilo bago magsalin nang bul
 
 ### Sentro ng Gawain
 
+Sa mga hakbang na nasusukat, makikita sa itaas ng pangkalahatang progress bar ang natapos at ang kabuuan, gaya ng `12/30` o `80/200 MiB`.
+
 Makikita sa log sa ilalim ng progress bar ang oras ng bawat yugto, batch at resulta. Tinatanggihan ang mga bagong gawain at karaniwang pag-edit na sumasalungat sa kasalukuyang gawain. Habang nagsasalin ang modelo, puwede mong manu-manong i-save ang mga salin. Hinaharang ang mga pagkilos na makakabura ng data, gaya ng sabay-sabay na pagbura sa mga kaugnay na salin. Subukan muli kapag natapos na ang kasalukuyang gawain.
 
 Kahit isara ang browser, magpapatuloy ang mga gawain hangga't tumatakbo ang background service. Buksan ulit ang interface upang makita ang progreso. Ihihinto ng pagsasara sa serbisyo ang gawain.

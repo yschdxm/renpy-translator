@@ -4,7 +4,7 @@ import shutil
 import urllib.error
 from pathlib import Path
 
-from services.transfer_progress import transfer_stage
+from services.transfer_progress import ByteProgress, ExtractionZip, subprogress, transfer_stage
 
 
 def find_dmg_sdk_root(mount: Path) -> Path | None:
@@ -116,7 +116,6 @@ async def _download_impl(state, version: str, job):
     import tarfile
     import urllib.request
     import uuid
-    import zipfile
     from rt_home import home
     from .jobs import JobCancelled
 
@@ -171,28 +170,28 @@ async def _download_impl(state, version: str, job):
 
     # ---- 解压到暂存目录（可取消，逐步进度） ----
     # 先解压+校验，全部成功后再替换旧目录，失败不会弄丢可用的旧 SDK
+    def _check():
+        if job.cancel_event.is_set():
+            raise JobCancelled()
+
     def _extract_zip():
-        with zipfile.ZipFile(tmp_pkg) as zf:
-            infos = zf.infolist()
-            total = len(infos)
-            for i, info in enumerate(infos, 1):
-                if i % 25 == 0 and job.cancel_event.is_set():
-                    raise JobCancelled()
-                zf.extract(info, stage_dir)
-                job.emit_progress(0.7 + (i / total) * 0.24,
-                                  f'正在解压 SDK... ({i}/{total})')
-            return total
+        with ExtractionZip(tmp_pkg, subprogress(job.emit_progress, .7, .94), '正在解压 SDK', _check) as zf:
+            return zf.unpack(stage_dir)
 
     def _extract_tarbz2():
-        with tarfile.open(tmp_pkg, 'r:bz2') as tf:
+        # bzip2 顺序读取整包才能得到条目总数。先按压缩字节，再按成员上报。
+        meter = ByteProgress(subprogress(job.emit_progress, .7, .8), '正在读取 SDK 归档', downloaded)
+        with tmp_pkg.open('rb') as raw, tarfile.open(fileobj=raw, mode='r:bz2') as tf:
+            for _ in tf:
+                _check()
+                meter.advance(raw.tell() - meter.done)
+            meter.finish()
             members = tf.getmembers()
             total = len(members)
-            for i, m in enumerate(members, 1):
-                if i % 25 == 0 and job.cancel_event.is_set():
-                    raise JobCancelled()
-                tf.extract(m, stage_dir, filter='data')
-                job.emit_progress(0.7 + (i / total) * 0.24,
-                                  f'正在解压 SDK... ({i}/{total})')
+            for i, member in enumerate(members, 1):
+                _check()
+                tf.extract(member, stage_dir, filter='data')
+                job.emit_progress(.8 + .14 * i / total, f'正在解压 SDK... ({i}/{total})')
             return total
 
     def _extract_dmg():
@@ -218,12 +217,14 @@ async def _download_impl(state, version: str, job):
             # 跳过卷级隐藏项（.HFS+ 私有数据、[HFS+]）
             items = [p for p in sdk_root.iterdir() if not p.name.startswith(('.', '['))]
             for i, item in enumerate(items, 1):
+                _check()
                 subprocess.run(['cp', '-a', str(item),
                                 str(staged_sdk) + '/'], check=True)
                 job.emit_progress(.8 + .14 * i / len(items),
                                   f'正在复制 SDK 文件... ({i}/{len(items)})')
             # dmg 为规避公证把平台二进制改名 *.macho +RENPY 头，
             # 不还原则 renpy.sh exec 缺文件（返回码 126）
+            _check()
             unmangle_mac_binaries(staged_sdk)
             # 去掉下载隔离属性，避免 Gatekeeper 拦截
             subprocess.run(['xattr', '-dr', 'com.apple.quarantine',
@@ -243,13 +244,16 @@ async def _download_impl(state, version: str, job):
         log(f"SDK {'复制' if kind == 'dmg' else '解压'}完成，共 {count} 项")
 
         staged_sdk = stage_dir / sdk_dir.name
+        _check()
         job.emit_progress(.95, '正在校验 SDK...')
+        _check()
         if not state.sdk_manager.is_valid_sdk(staged_sdk):
             raise RuntimeError(
                 "解压后未找到可用的 Ren'Py SDK，请重新下载")
 
         # ---- 校验通过，替换旧目录（先备份，失败则恢复） ----
         job.emit_progress(.98, '正在安装 SDK...')
+        _check()
         if sdk_dir.exists():
             sdk_dir.rename(bak_dir)
         try:

@@ -43,11 +43,14 @@ def _char_key(c: dict) -> str:
     return c['variable'] or c['display_name']
 
 
-def _cooccurrence(db) -> dict:
+from services.transfer_progress import subprogress, tracked
+
+
+def _cooccurrence(db, progress=None) -> dict:
     """从 story_nodes 计算角色对共现次数 {(keyA, keyB): n}（key 有序对）"""
     graph = db.get_story_graph()
     pairs = {}
-    for n in graph['nodes']:
+    for n in tracked(graph['nodes'], progress, '正在统计角色同场关系'):
         try:
             speakers = json.loads(n['speakers_json'] or '[]')
         except json.JSONDecodeError:
@@ -132,13 +135,13 @@ def build_relations(db, translator, game_name: str,
 
     if progress:
         progress(0.05, '正在统计角色同场关系...')
-    cooccur = _cooccurrence(db)
+    cooccur = _cooccurrence(db, subprogress(progress, .05, .12))
 
     if progress:
-        progress(0.15, '正在 AI 推断关系...')
+        progress(.12, '正在整理角色资料...')
     # 供 AI 的精简角色卡
     cards = []
-    for c in characters:
+    for c in tracked(characters, subprogress(progress, .12, .15), '正在整理角色资料'):
         profile = {}
         if c['profile_json']:
             try:
@@ -165,7 +168,7 @@ def build_relations(db, translator, game_name: str,
 
     relations = []
     seen_pairs = set()
-    for e in ai_edges:
+    for e in tracked(ai_edges, subprogress(progress, .8, .86), '正在整理人物关系'):
         sk = name_to_key.get(str(e.get('source', '')))
         tk = name_to_key.get(str(e.get('target', '')))
         if not sk or not tk or sk == tk:
@@ -188,7 +191,7 @@ def build_relations(db, translator, game_name: str,
 
     # 共现补边：AI 未覆盖的高共现角色对（身份键需都在有效集合内）
     n_cooccur = 0
-    for (a, b), count in cooccur.items():
+    for (a, b), count in tracked(cooccur.items(), subprogress(progress, .86, .93), '正在合并同场关系'):
         if count < COOCUR_MIN or (a, b) in seen_pairs:
             continue
         if a not in valid_keys or b not in valid_keys:
@@ -201,7 +204,7 @@ def build_relations(db, translator, game_name: str,
 
     # 阵营：显示名 → 身份键后按角色写入（空 faction 不覆盖已有值）
     faction_map = {}
-    for name, faction in ai_factions.items():
+    for name, faction in tracked(ai_factions.items(), subprogress(progress, .93, .98), '正在整理阵营'):
         key = name_to_key.get(name)
         if key and faction:
             faction_map[key] = faction[:30]

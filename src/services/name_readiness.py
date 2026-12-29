@@ -71,7 +71,7 @@ def _scan_source_inventory(
     game_work_dir: Path | None,
     *,
     force_verify: bool = False,
-    cancel: threading.Event | None = None,
+    cancel: threading.Event | None = None, progress=None,
 ) -> dict[str, Any]:
     """扫描项目源码文件清单与摘要。
 
@@ -100,7 +100,8 @@ def _scan_source_inventory(
     stat_entries: list[list[Any]] = []
     content_entries: list[list[Any]] = []
     failed_files: list[dict[str, str]] = []
-    for path in raw_files:
+    from services.transfer_progress import tracked
+    for path in tracked(raw_files, progress, '正在核验源码'):
         if cancel is not None and cancel.is_set():
             raise InterruptedError('源码清单扫描已取消')
         rel = path.relative_to(root)
@@ -709,10 +710,13 @@ def ensure_name_data(
     resolved_game_dir = Path(game_work_dir) if game_work_dir is not None else None
     t0 = time.monotonic()
 
+    from services.transfer_progress import subprogress
+    floor = 0.
+
     def _emit(pct: float, msg: str):
         if progress is not None:
             try:
-                progress(pct, msg)
+                progress(floor + (1 - floor) * pct, msg)
             except Exception:
                 pass
 
@@ -723,7 +727,11 @@ def ensure_name_data(
     try:
         for attempt in range(2):
             _check_cancel()
-            _emit(0.05, '正在检查人名数据状态...')
+            if attempt:
+                floor = .96
+                _emit(.05, '项目数据有变化，正在重新核验...')
+            else:
+                _emit(0.05, '正在检查人名数据状态...')
 
             # ---- 1) 短读快照（不持写事务） ----
             with db._lock:
@@ -753,7 +761,8 @@ def ensure_name_data(
 
             # ---- 2) 扫描文件清单与输入摘要 ----
             _emit(0.15, '正在核验源码与语言输入...')
-            src_inv = _scan_source_inventory(resolved_game_dir, force_verify=force_verify, cancel=cancel)
+            src_inv = _scan_source_inventory(resolved_game_dir, force_verify=force_verify, cancel=cancel,
+                                             progress=subprogress(_emit, .15, .28))
             corpus_sig = _corpus_digest(rows)
             known_names = sorted({
                 (c.get('display_name') or '').strip()
@@ -867,7 +876,7 @@ def ensure_name_data(
                         cancel=cancel,
                         progress=lambda done, total, _p: _emit(
                             0.30 + 0.20 * (done / max(total, 1)),
-                            f'正在扫描角色定义 ({done}/{total})...',
+                            f'正在扫描角色定义... ({done}/{total})',
                         ),
                     )
                     char_comp_issues = list(ext['issues'])
@@ -943,6 +952,7 @@ def ensure_name_data(
                         rows,
                         known_names=known_names,
                         existing_profiles=existing_profiles,
+                        progress=subprogress(_emit, .55, .69),
                     )
                     lang_comp_status = lang_plan['status']
                     lang_comp_issues = list(lang_plan['issues'])
@@ -1055,7 +1065,7 @@ def ensure_name_data(
                 template_diffs = TemplateRepo.compute_template_diffs(
                     projected_names, rows, cancel=cancel,
                     progress=lambda n, total: _emit(.70 + .17 * n / max(total, 1),
-                                                    f'正在核对人名模板（{n:,}/{total:,} 条）'))
+                                                    f'正在核对人名模板... ({n}/{total})'))
                 if template_diffs:
                     changed_components.append('analysis')
 
@@ -1111,7 +1121,8 @@ def ensure_name_data(
 
             _check_cancel()
             _emit(0.88, '正在提交准备结果...')
-            verified = _scan_source_inventory(resolved_game_dir, force_verify=force_verify, cancel=cancel)
+            verified = _scan_source_inventory(resolved_game_dir, force_verify=force_verify, cancel=cancel,
+                                              progress=subprogress(_emit, .88, .95))
             if (verified['stat_digest'] != src_inv['stat_digest']
                     or (force_verify and verified['content_digest'] != src_inv['content_digest'])):
                 if attempt == 0:
@@ -1502,6 +1513,8 @@ class NamePreparationCoordinator:
             )
 
             def _worker_sync(progress_cb=None):
+                from services.transfer_progress import subprogress
+                original_report = progress_cb
                 res: dict[str, Any] = {}
                 try:
                     while True:
@@ -1563,6 +1576,9 @@ class NamePreparationCoordinator:
                                 raise InterruptedError()
                             if entry.target_force and not entry.executed_force:
                                 entry.trigger = 'rescan'
+                                if original_report:
+                                    original_report(.99, '正在按新请求重新核验人名数据...')
+                                    progress_cb = subprogress(original_report, .99, 1.)
                                 continue
                             entry.result = res
                             self._tasks.pop(key, None)

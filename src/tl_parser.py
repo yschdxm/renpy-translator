@@ -467,7 +467,7 @@ def parse_translation_files(
     tl_dir,
     game_dir: str,
     logger=None,
-    target_language: str | None = None,
+    target_language: str | None = None, progress=None,
 ) -> dict:
     """解析 SDK 生成的翻译文件，返回 {'dialogues': [...], 'ui_texts': [...], 'tl_units': [...], 'layers': {...}}。
 
@@ -486,7 +486,9 @@ def parse_translation_files(
     game_path = Path(game_dir)
     seq_state: dict[tuple[str, str], int] = defaultdict(int)
 
-    for tl_file in sorted(tl_dir.rglob('*.rpy'), key=lambda p: p.as_posix()):
+    from services.transfer_progress import tracked
+    files = sorted(tl_dir.rglob('*.rpy'), key=lambda p: p.as_posix())
+    for tl_file in tracked(files, progress, '正在解析翻译文件'):
         try:
             with open(tl_file, 'r', encoding='utf-8-sig') as f:
                 lines = f.readlines()

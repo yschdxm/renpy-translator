@@ -71,7 +71,7 @@ def save_scan(db, *, force=False, cancel=None, progress=None):
     def phase(start, end, label):
         def advance(done, total):
             report(start + (end - start) * done / max(1, total),
-                   f'{label}（{done:,}/{total:,} 条）')
+                   f'{label}... ({done}/{total})' if total else f'{label}...')
         return advance
 
     check_cancel()

@@ -67,31 +67,28 @@ def _string_args(node: ast.Call) -> list:
     return out
 
 
-def find_module_string_candidates(game_dir: str) -> list:
+def find_module_string_candidates(game_dir: str, progress=None) -> list:
     """扫描 *_ren.py，定向提取显示字符串候选（kind='python'）"""
     game_path = Path(game_dir)
     roots = [p for p in (game_path / 'game', game_path) if p.exists()]
     base = game_path / 'game' if (game_path / 'game').exists() else game_path
 
     candidates = []
-    seen_files = set()
-    for root in roots:
-        for py_file in sorted(root.rglob('*_ren.py')):
-            if py_file in seen_files:
-                continue
-            seen_files.add(py_file)
-            if _EXCLUDE_DIRS & set(py_file.relative_to(game_path).parts[:-1]):
-                continue
-            try:
-                content = py_file.read_text(encoding='utf-8', errors='ignore')
-                tree = ast.parse(content)
-            except (OSError, SyntaxError, ValueError):
-                continue
-            try:
-                rel = py_file.relative_to(base).as_posix()
-            except ValueError:
-                rel = py_file.relative_to(game_path).as_posix()
-            _scan_module(str(py_file), rel, content, tree, candidates)
+    from services.transfer_progress import tracked
+    paths = dict.fromkeys(p for root in roots for pattern in ('*_ren.py',)
+                          for p in sorted(root.rglob(pattern))
+                          if not _EXCLUDE_DIRS.intersection(p.relative_to(game_path).parts[:-1]))
+    for py_file in tracked(paths, progress, '正在扫描模块内嵌文本'):
+        try:
+            content = py_file.read_text(encoding='utf-8', errors='ignore')
+            tree = ast.parse(content)
+        except (OSError, SyntaxError, ValueError):
+            continue
+        try:
+            rel = py_file.relative_to(base).as_posix()
+        except ValueError:
+            rel = py_file.relative_to(game_path).as_posix()
+        _scan_module(str(py_file), rel, content, tree, candidates)
 
     candidates.sort(key=lambda c: (c.rel_file, c.line, c.col_start))
     return candidates

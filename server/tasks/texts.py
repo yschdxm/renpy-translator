@@ -4,6 +4,7 @@ from typing import Optional
 from pydantic import BaseModel
 
 from llm_client import FatalAPIError, RequestCancelledError, RetryExhaustedError, StreamInterruptedError
+from services.transfer_progress import counted, subprogress, tracked
 from token_budget import SingleItemOverflowError
 from ..jobs.scope import capture
 from ..target_prompts import checked
@@ -154,7 +155,8 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
     - 单条超限时明确提示条目与容量缺口并暂存，不阻塞其他条目
     - 流中断、首包超时或重试耗尽时保留已校验结果，停止任务并提示如何继续
     """
-    frozen_svc, frozen_opts, owns_svc = _freeze_job_context(state)
+    skipped = set()
+    frozen_svc, frozen_opts, owns_svc = _freeze_job_context(state, skipped=skipped)
 
     async def body(job):
         completed_ids: set = set()
@@ -171,6 +173,9 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                     job.emit_log(warning)
             total_items = len(items)
             scope_ids = {it['id'] for it in items}
+            counted(job.emit_progress, '正在翻译', 0, total_items)
+            if owns_svc:
+                service.on_sub_batch = job.emit_stage
             remaining = list(items)
             processed_ids: set = set()
             consecutive_empty = 0
@@ -200,17 +205,22 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                               'reason': err_text}],
                             f'单条超限 #{bad["id"]}')
                         job.emit_progress(
-                            len(processed_ids) / max(1, total_items),
+                            .8 * len(processed_ids) / max(1, total_items),
                             f'已处理 {len(processed_ids)}/{total_items}，成功 {len(completed_ids)}，'
-                            f'待重试 {len(processed_ids) - len(completed_ids)}')
+                            f'待重试 {len(processed_ids - completed_ids - skipped)}')
                         continue
                     if not batch:
                         break
                     remaining = remaining[len(batch):]
                 else:
                     batch = preplanned.pop(0)
+                planned = {item['id'] for item in batch}
                 batch = await _pending_batch(state, content_type, batch)
+                skipped.update(planned.difference(item['id'] for item in batch))
+                processed_ids.update(skipped)
                 if not batch:
+                    job.emit_progress(.8 * len(processed_ids) / max(1, total_items),
+                                      f'已处理 {len(processed_ids)}/{total_items}，跳过 {len(skipped)} 条')
                     continue
                 batch_no += 1
                 job.emit_log(f'第 {batch_no} 批，开始翻译 {len(batch)} 条')
@@ -224,7 +234,9 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                     saved_partial = getattr(exc, 'saved_results', None) or {}
                     if saved_partial:
                         committed(saved_partial)
-                        processed_ids.update(it['id'] for it in batch)
+                    processed_ids.update(it['id'] for it in batch)
+                    job.emit_progress(.8 * len(processed_ids) / max(1, total_items),
+                                      f'已处理 {len(processed_ids)}/{total_items}，已保存 {len(completed_ids)} 条')
                     unstarted = len(remaining) if use_dynamic else sum(map(len, preplanned))
                     job.emit_log(f'第 {batch_no} 批，成功 {len(saved_partial)}/{len(batch)}，'
                                  f'累计已保存 {len(completed_ids)}/{total_items}')
@@ -236,9 +248,9 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                 committed(results)
                 processed_ids.update(it['id'] for it in batch)
 
-                stashed_now = len(processed_ids) - len(completed_ids)
+                stashed_now = len(processed_ids - completed_ids - skipped)
                 job.emit_progress(
-                    len(processed_ids) / max(1, total_items),
+                    .8 * len(processed_ids) / max(1, total_items),
                     f'已处理 {len(processed_ids)}/{total_items}，成功 {len(completed_ids)}，'
                     f'待重试 {stashed_now}（第 {batch_no} 批，成功 {len(results)}/{len(batch)}）')
                 # 连续整批失败熔断
@@ -260,10 +272,12 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
 
             # 收尾自动重试：本任务范围内暂存的条目再给一轮动态分批机会
             job.check_cancelled()
-            job.emit_log('正在核对本次范围内仍需重试的条目')
+            if skipped:
+                job.emit_log(f'重新核对后跳过 {len(skipped)} 条')
+            job.emit_progress(.8, '正在核对本次范围内仍需重试的条目')
             recs = await _prune_failed_batches(state, content_type)
             touched = {}
-            for rec in recs:
+            for rec in tracked(recs, subprogress(job.emit_progress, .8, .82), '正在核对失败记录'):
                 mine = [it for it in rec['items'] if it['id'] in scope_ids]
                 if mine:
                     touched[rec['id']] = (
@@ -281,6 +295,14 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                 retry_rem = list(hydrated) if use_dynamic else None
                 retry_pre = None if use_dynamic else list(await service.prepare_batches(hydrated, content_type))
                 retry_no = 0
+                retry_done = set()
+                retry_emit = subprogress(job.emit_progress, .82, .97)
+
+                def retried(ids):
+                    retry_done.update(ids)
+                    counted(retry_emit, '正在自动重试', len(retry_done), len(hydrated))
+
+                retried([])
                 while (retry_rem if use_dynamic else retry_pre):
                     job.check_cancelled()
                     if use_dynamic:
@@ -289,6 +311,7 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                                 retry_rem, content_type, opts=frozen_opts)
                         except SingleItemOverflowError as exc:
                             bad = retry_rem.pop(0)
+                            retried([bad['id']])
                             job.emit_log('自动重试仍有' + _overflow_message(bad, exc))
                             continue
                         if not batch:
@@ -296,8 +319,10 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                         retry_rem = retry_rem[len(batch):]
                     else:
                         batch = retry_pre.pop(0)
+                    planned = [it['id'] for it in batch]
                     batch = await _pending_batch(state, content_type, batch)
                     if not batch:
+                        retried(planned)
                         continue
                     retry_no += 1
                     job.emit_log(f'自动重试第 {retry_no} 批，{len(batch)} 条')
@@ -316,6 +341,7 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                         if saved_partial:
                             retry_results.update(saved_partial)
                             committed(saved_partial)
+                        retried(planned)
                         retry_interrupted_err = _translation_stop_message('收尾重试', exc)
                         unstarted = len(retry_rem) if use_dynamic else sum(map(len, retry_pre))
                         job.emit_log(f'自动重试第 {retry_no} 批，成功 {len(saved_partial)}/{len(batch)}，'
@@ -325,6 +351,8 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                         job.emit_log(f'自动重试第 {retry_no} 批失败 {len(batch)} 条，保留在「失败条目」中')
                         state.logger.warning(
                             f'重试批次失败 {len(batch)} 条（{type(e).__name__}）', panel='texts')
+                    retried(planned)
+                job.emit_progress(.98, '正在更新失败暂存记录...')
                 still = await state.db_call(
                     state.db.filter_untranslated_items, content_type,
                     [it for it in hydrated if it['id'] not in retry_results])
@@ -466,6 +494,9 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
     async def body(job):
         service = frozen_svc
         try:
+            job.emit_progress(0., '正在核对失败记录...')
+            if owns_svc:
+                service.on_sub_batch = job.emit_stage
             remaining_map = {rec['id']: rec['items'] for rec in recs}
             all_items = list({it['id']: it for rec in recs for it in rec['items']}.values())
             job.emit_log(f'已核对 {len(recs)} 组失败记录，正在读取 {len(all_items)} 条待译内容')
@@ -476,6 +507,8 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
             processed_ids: set = set()
             retry_interrupted_err = ''
             rem = list(hydrated)
+            retry_emit = subprogress(job.emit_progress, .02, .9)
+            counted(retry_emit, '正在重试', 0, len(hydrated))
             batch_no = 0
             while rem:
                 job.check_cancelled()
@@ -487,14 +520,17 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
                     failed_ids.add(bad['id'])
                     processed_ids.add(bad['id'])
                     job.emit_log(_overflow_message(bad, exc))
-                    job.emit_progress(len(processed_ids) / len(hydrated),
+                    retry_emit(len(processed_ids) / len(hydrated),
                                       f'已核验 {len(processed_ids)}/{len(hydrated)}，超限条目保留在暂存中')
                     continue
                 if not sub:
                     break
                 rem = rem[len(sub):]
+                planned = {it['id'] for it in sub}
                 sub = await _pending_batch(rt, content_type, sub)
+                processed_ids.update(planned.difference(it['id'] for it in sub))
                 if not sub:
+                    counted(retry_emit, '正在重试', len(processed_ids), len(hydrated))
                     continue
                 batch_no += 1
                 job.emit_log(f'第 {batch_no} 批，准备重试 {len(sub)} 条')
@@ -515,6 +551,7 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
                     processed_ids.update(it['id'] for it in sub)
                     # 未执行的剩余条目保留在失败暂存中，绝不误删
                     failed_ids.update(it['id'] for it in rem)
+                    counted(retry_emit, '正在重试', len(processed_ids | skipped), len(hydrated))
                     retry_interrupted_err = _translation_stop_message(f'第 {batch_no} 批重试', exc)
                     job.emit_log(f'第 {batch_no} 批重试，成功 {len(ok_ids)}/{len(sub)}，尚未开始 {len(rem)} 条')
                     break
@@ -522,19 +559,21 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
                     ok_ids = set()
                     job.emit_log(f'第 {batch_no} 批重试失败，保留 {len(sub)} 条')
                 sub = [it for it in sub if it['id'] not in skipped]
+                processed_ids.update(skipped)
                 if not sub:
+                    counted(retry_emit, '正在重试', len(processed_ids), len(hydrated))
                     continue
                 failed_ids.update(it['id'] for it in sub if it['id'] not in ok_ids)
                 processed_ids.update(it['id'] for it in sub)
-                job.emit_progress(
+                retry_emit(
                     len(processed_ids) / max(1, len(hydrated)),
                     f'已核验 {len(processed_ids)}/{len(hydrated)}（第 {batch_no} 批，'
                     f'成功 {len(ok_ids)}/{len(sub)}，累计未译出 {len(failed_ids)} 条）')
             failed_ids.update(item['id'] for item in rem)
             pending = await _pending_batch(rt, content_type, [it for it in hydrated if it['id'] in failed_ids])
             failed_ids = {it['id'] for it in pending}
-            job.emit_log('正在更新失败暂存记录')
-            for batch_id, remaining in remaining_map.items():
+            for batch_id, remaining in tracked(remaining_map.items(), subprogress(job.emit_progress, .9, .99),
+                                               '正在更新失败暂存记录'):
                 left = [it for it in remaining if it['id'] in failed_ids]
                 if left:
                     await rt.db_call(
@@ -578,10 +617,15 @@ async def start_hints_rebuild(rt):
         game_root = project_dir / 'game'
 
         job.emit_log('正在扫描源码以确定界面文本的出处...')
+
+        def report(value, text):
+            job.check_cancelled()
+            job.emit_progress(value, text)
+
         hints = await rt.run_sync(
-            RenpyParser().locate_ui_string_contexts, str(game_root))
+            RenpyParser().locate_ui_string_contexts, str(game_root), subprogress(report, 0., .8))
         job.emit_progress(.8, f'找到 {len(hints)} 条出处，正在匹配并写入界面文本')
-        matched = await rt.db_call(rt.db.update_ui_hints, hints)
+        matched = await rt.db_call(rt.db.update_ui_hints, hints, subprogress(report, .8, .99))
         counts = await rt.db_call(rt.db.get_ui_text_count)
         job.emit_progress(1.0, f'命中 {matched}/{counts["total"]} 条，未命中 {counts["total"] - matched} 条')
         return {'matched': matched, 'total': counts['total']}

@@ -33,7 +33,7 @@ def _swallow_task_error(task):
         pass
 
 
-def _merge_scan(db, candidates):
+def _merge_scan(db, candidates, progress=None):
     # Use local source context, independent of line numbers. Read each file once.
     from itertools import groupby
     for path, group in groupby(sorted(candidates, key=lambda c: c.file), key=lambda c: c.file):
@@ -41,7 +41,7 @@ def _merge_scan(db, candidates):
         for c in group:
             context = '\n'.join(lines[max(0, c.line-3):c.line+2])
             c.context_hash = hashlib.sha256(context.encode()).hexdigest()
-    return db.merge_embedded_candidates(candidates, True)
+    return db.merge_embedded_candidates(candidates, True, progress=progress)
 
 
 def _grayzone_rows(rows: list, flip_ids: set) -> list:
@@ -121,7 +121,7 @@ class EmbeddedPipeline:
     async def scan_and_merge(self, *, on_stage=None) -> list:
         """扫描源码候选并合并入库（恢复历史 AI 判定/状态）。
 
-        on_stage 在每一步开始时接收阶段序号（从 0 开始）和说明，可用于检查取消。
+        on_stage 接收阶段序号加本阶段完成比例（0 到 4）和说明，可用于检查取消。
         三路扫描：常规内嵌字符串（未包 _() 的可显示字面量）+ 含插值的
         f-string（AST 模板化，kind='fstring'，模板与插值分离）+
         _ren.py 模块显示字符串（ast 定向，Goal/SerumTrait/kwarg/字符串函数）。
@@ -134,6 +134,11 @@ class EmbeddedPipeline:
         loop = asyncio.get_event_loop()
 
         candidates = []
+
+        def report(step):
+            if on_stage:
+                return lambda value, text: on_stage(step + value, text)
+
         for step, (scan, label) in enumerate((
             (find_candidates, '正在扫描内嵌文本…'),
             (find_fstring_candidates, '正在扫描内嵌插值文本…'),
@@ -141,11 +146,11 @@ class EmbeddedPipeline:
         )):
             if on_stage:
                 on_stage(step, label)
-            candidates.extend(await loop.run_in_executor(None, scan, str(self.game_root)))
+            candidates.extend(await loop.run_in_executor(None, scan, str(self.game_root), report(step)))
         if on_stage:
             on_stage(3, '正在合并内嵌文本…')
         rows = await loop.run_in_executor(
-            None, _merge_scan, self.db, candidates)
+            None, _merge_scan, self.db, candidates, report(3))
         # One durable decision per database ID, even for repeated literals.
         unique = {}
         for row in rows:
@@ -308,7 +313,7 @@ class EmbeddedPipeline:
         finally:
             screener.close()
 
-        for r in targets:
+        for i, r in enumerate(targets, 1):
             c = r['candidate']
             danger = bool(getattr(c, 'static_danger', False))
             keep_db = -1 if c.ai_keep is None else (1 if c.ai_keep else 0)
@@ -323,6 +328,8 @@ class EmbeddedPipeline:
             r['ai_danger'] = 1 if danger else 0
             r['ai_evidence'] = getattr(c, 'ai_evidence', '')
             r['apply_path'] = apply_path
+            if on_progress and (i == 1 or i % 32 == 0 or i == len(targets)):
+                on_progress('保存判定', i, len(targets))
 
         # 翻转透明化：锚定复核的翻转都附新证据（evidence 引用），仍走人工确认
         flips = [r for r in targets
@@ -389,7 +396,7 @@ class EmbeddedPipeline:
             screener.close()
 
         from usage_rules import decide_apply_path
-        for r in rows:
+        for i, r in enumerate(rows, 1):
             c = r['candidate']
             danger = bool(getattr(c, 'static_danger', False))
             keep_db = -1 if c.ai_keep is None else (1 if c.ai_keep else 0)
@@ -404,6 +411,8 @@ class EmbeddedPipeline:
             r['ai_danger'] = 1 if danger else 0
             r['ai_evidence'] = getattr(c, 'ai_evidence', '')
             r['apply_path'] = apply_path
+            if on_progress and (i == 1 or i % 32 == 0 or i == len(rows)):
+                on_progress('保存判定', i, len(rows))
 
     # ---- 单句精判 ----
 
@@ -486,7 +495,7 @@ class EmbeddedPipeline:
     # ---- 步骤 4~6: 应用选择（统一标记；_() 包裹推迟到导出副本）----
 
     async def apply_selection(self, rows, chosen_rows, stage=None,
-                              cancel_event=None) -> dict:
+                              cancel_event=None, progress=None) -> dict:
         """应用人工选择。stage(text) 报告阶段。
 
         源码只读：两种路径统一标记 + 全量重生成 zz 翻译表
@@ -519,7 +528,8 @@ class EmbeddedPipeline:
         # 已有非空路径（AI/精审判定给出的）不覆盖。
         from usage_rules import decide_apply_path
         paths_to_save = {}
-        for r in chosen_rows:
+        from services.transfer_progress import tracked, subprogress
+        for r in tracked(chosen_rows, subprogress(progress, 0., .65), '正在核对内嵌文本'):
             if not r.get('apply_path'):
                 path = decide_apply_path(r['candidate'])
                 r['apply_path'] = path
@@ -529,13 +539,17 @@ class EmbeddedPipeline:
                 None, self.db.update_embedded_apply_paths, paths_to_save)
 
         # ---- 统一标记 + strings 表重生成（table/wrap 同路） ----
-        _stage('正在写入内嵌翻译表...')
+        if progress:
+            progress(.7, '正在写入内嵌翻译表...')
+        else:
+            _stage('正在写入内嵌翻译表...')
         await loop.run_in_executor(
             None, self.db.set_embedded_status,
             list(chosen_ids), 'marked')
         try:
             inserted = await loop.run_in_executor(
-                None, regen_embedded_table, self.db, self.game_root, self.logger)
+                None, regen_embedded_table, self.db, self.game_root, self.logger,
+                subprogress(progress, .7, .95))
         except Exception:
             for status in ('pending', 'skipped', 'selected'):
                 ids = [r['id'] for r in chosen_rows if r.get('status', 'pending') == status]
@@ -545,6 +559,8 @@ class EmbeddedPipeline:
             f'内嵌翻译表: {len(chosen_rows)} 条已写入 zz_embedded.rpy',
             panel='ui')
 
+        if progress:
+            progress(.95, '正在保存内嵌文本选择...')
         # 未选行照旧标 skipped
         await loop.run_in_executor(
             None, self.db.set_embedded_status,

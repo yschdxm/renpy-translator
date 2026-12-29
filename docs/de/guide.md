@@ -559,6 +559,8 @@ Prüfen Sie zuerst Figurennamen, Begriffe und Stil. Übersetzen Sie dann Oberfl�
 
 ### Aufgabenzentrale
 
+Bei messbaren Schritten stehen die verarbeitete Menge und die Gesamtmenge über dem Fortschrittsbalken, etwa `12/30` oder `80/200 MiB`.
+
 Das Protokoll unter dem Fortschrittsbalken zeigt Phasen, Stapel und Ergebnisse mit Zeitstempel. Neue Aufgaben und gewöhnliche Änderungen werden abgelehnt, wenn sie mit einer laufenden Aufgabe in Konflikt stehen. Während das Modell übersetzt, können Sie Übersetzungen von Hand speichern. Destruktive Aktionen wie das gesammelte Löschen der betroffenen Übersetzungen sind dann gesperrt. Versuchen Sie es erneut, sobald die laufende Aufgabe beendet ist.
 
 Auch wenn Sie den Browser schließen, laufen Aufgaben weiter, solange der Hintergrunddienst aktiv ist. Öffnen Sie die Oberfläche erneut, um den Fortschritt zu sehen. Wenn Sie den Dienst beenden, werden Aufgaben unterbrochen.

@@ -552,6 +552,8 @@ Verifica prima nomi dei personaggi, glossario e guida di stile, poi traduci a lo
 
 ### Centro attività
 
+Per i passaggi misurabili, sopra la barra di avanzamento complessiva vengono indicati la quantità elaborata e il totale, ad esempio `12/30` o `80/200 MiB`.
+
 Il registro sotto la barra di avanzamento mostra fasi, lotti e risultati con l’orario. L’app rifiuta le nuove attività e le normali modifiche in conflitto con un’attività in corso. Mentre il modello traduce puoi salvare le traduzioni manualmente. Le operazioni distruttive come la cancellazione in blocco delle traduzioni interessate sono bloccate. Riprova al termine dell’attività in corso.
 
 Se chiudi il browser, le attività continuano finché il servizio in background resta in esecuzione. Riapri l’interfaccia per seguirne l’avanzamento. Arrestare il servizio interrompe le attività.

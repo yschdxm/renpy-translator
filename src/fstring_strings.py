@@ -135,7 +135,7 @@ def _in_screen_prop(raw_line: str) -> bool:
         r'\b(textbutton|text|label|tooltip)\s+f["\']', raw_line))
 
 
-def find_fstring_candidates(game_dir: str) -> list:
+def find_fstring_candidates(game_dir: str, progress=None) -> list:
     """扫描含插值的单行 f-string 候选（kind='fstring'）
 
     常规扫描器（_PY_STRING_RE 前缀跳过）刻意不含前缀字面量——
@@ -148,26 +148,22 @@ def find_fstring_candidates(game_dir: str) -> list:
     base = game_path / 'game' if (game_path / 'game').exists() else game_path
 
     candidates = []
-    seen_files = set()
-    for root in roots:
-        for pattern in ('*.rpy', '*_ren.py'):
-            for src_file in sorted(root.rglob(pattern)):
-                if src_file in seen_files:
-                    continue
-                seen_files.add(src_file)
-                if _EXCLUDE_DIRS & set(src_file.relative_to(game_path).parts[:-1]):
-                    continue
-                try:
-                    content = src_file.read_text(encoding='utf-8',
-                                                 errors='ignore')
-                except OSError:
-                    continue
-                try:
-                    rel = src_file.relative_to(base).as_posix()
-                except ValueError:
-                    rel = src_file.relative_to(game_path).as_posix()
-                _scan_fstring_file(str(src_file), rel, content, candidates,
-                                   in_python_always=(pattern == '*_ren.py'))
+    from services.transfer_progress import tracked
+    paths = dict.fromkeys(p for root in roots for pattern in ('*.rpy', '*_ren.py')
+                          for p in sorted(root.rglob(pattern))
+                          if not _EXCLUDE_DIRS.intersection(p.relative_to(game_path).parts[:-1]))
+    for src_file in tracked(paths, progress, '正在扫描内嵌插值文本'):
+        try:
+            content = src_file.read_text(encoding='utf-8',
+                                         errors='ignore')
+        except OSError:
+            continue
+        try:
+            rel = src_file.relative_to(base).as_posix()
+        except ValueError:
+            rel = src_file.relative_to(game_path).as_posix()
+        _scan_fstring_file(str(src_file), rel, content, candidates,
+                           in_python_always=src_file.name.endswith('_ren.py'))
 
     candidates.sort(key=lambda c: (c.rel_file, c.line, c.col_start))
     return candidates

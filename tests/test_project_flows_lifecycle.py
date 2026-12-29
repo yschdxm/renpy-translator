@@ -242,8 +242,10 @@ def test_generate_tl_templates_quarantine_and_meta(tmp_path, monkeypatch):
         return fn(*args)
 
     try:
+        events = []
         q = asyncio.run(generate_tl_templates(
-            'fake-sdk', work, [bad_rel], db, logger, lambda p, t: None, rie))
+            'fake-sdk', work, [bad_rel], db, logger, lambda p, t: events.append(t), rie))
+        assert events.count('正在生成 SDK 翻译模板... (0 s)') == 2
         assert q == [bad_rel + '.broken']
         assert (work / (bad_rel + '.broken')).exists()
         assert json.loads(db.get_meta('decompiled_rpy_files')) == [bad_rel, bad_rel + '.broken']
@@ -506,6 +508,29 @@ def test_project_updater_happy_path_cancel_and_rollback(tmp_path, monkeypatch):
 
     async def cancel_cb(n):
         return 'cancel'
+
+    # 首个进度回调就取消时尚未打开库，不能清理上次会话的 WAL。
+    wal = pm.project_dir('demo') / 'project.db-wal'
+    assert not wal.exists()
+    wal.write_bytes(b'untouched')
+    def stop_before_open(value, stage):
+        raise RuntimeError('取消更新')
+
+    with pytest.raises(RuntimeError, match='取消更新'):
+        asyncio.run(updater.update('demo', str(v2_cancel), stop_before_open))
+    assert wal.read_bytes() == b'untouched'
+    wal.unlink()
+
+    def stop_backup(value, stage):
+        if stage.startswith('正在备份当前项目... (') and value > .02:
+            raise RuntimeError('中断备份')
+
+    with pytest.raises(RuntimeError, match='中断备份'):
+        asyncio.run(updater.update('demo', str(v2_cancel), stop_backup))
+    assert not list((tmp_path / 'projects/demo').rglob('*.part'))
+    db = pm.open_project('demo')
+    assert {d['translated_text'] for d in db.get_all_dialogues()} == {'保留我', '旧版独有'}
+    db.close()
 
     res_cancel = asyncio.run(updater.update(
         'demo', str(v2_cancel), lambda p, t: None, confirm_official_chinese=cancel_cb))

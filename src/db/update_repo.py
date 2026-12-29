@@ -22,18 +22,26 @@ def _review_binding_sql(table: str) -> str:
 class UpdateRepo:
     """版本更新相关表（失效译文 / 模糊复核）与 JSON 导出"""
 
-    def replace_updated_content(self, merged, units, active_language):
+    def replace_updated_content(self, merged, units, active_language, progress=None):
         """将新版内容、层关联、复核和归档作为一次写入提交。"""
+        from services.transfer_progress import subprogress, tracked
+
         with self.exclusive_transaction() as conn:
-            ids = {'dialogue': self._replace_dialogues_conn(conn, merged['dialogues']),
-                   'ui': self._replace_ui_texts_conn(conn, merged['ui_texts'])}
+            ids = {
+                'dialogue': self._replace_dialogues_conn(
+                    conn, merged['dialogues'], subprogress(progress, 0., .5)),
+                'ui': self._replace_ui_texts_conn(
+                    conn, merged['ui_texts'], subprogress(progress, .5, .8)),
+            }
             if units is not None:
-                self._save_tl_units_conn(conn, units)
+                self._save_tl_units_conn(conn, tracked(
+                    units, subprogress(progress, .8, .95), '正在核对翻译层条目'))
                 self._link_tl_units_to_rows_conn(conn)
             if active_language:
                 self._set_meta_conn(conn, 'tl_target_language', active_language)
             reviews = [dict(row, target_id=ids[row['target_kind']][row['target_index']])
-                       for row in merged['review']]
+                       for row in tracked(merged['review'], subprogress(progress, .95, 1.),
+                                          '正在整理复核记录')]
             self._save_update_review_conn(conn, reviews)
             # 只取回已经成功对齐的条目。保留其余记录的 ID 和首次失效时间。
             conn.executemany("DELETE FROM obsolete_translations WHERE id=?",

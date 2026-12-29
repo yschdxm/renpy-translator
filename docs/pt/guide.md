@@ -554,6 +554,8 @@ Confira primeiro nomes, termos e estilo, depois traduza interface e diálogos em
 
 ### Central de tarefas
 
+Nas etapas mensuráveis, a quantidade processada e o total aparecem acima da barra de progresso geral, por exemplo, `12/30` ou `80/200 MiB`.
+
 O registro abaixo da barra de progresso mostra etapas, lotes e resultados com os respectivos horários. O aplicativo rejeita novas tarefas e edições comuns que entrem em conflito com uma tarefa em andamento. Enquanto o modelo traduz, você pode salvar traduções manualmente. Ações destrutivas, como apagar em lote as traduções envolvidas, ficam bloqueadas. Tente novamente quando a tarefa atual terminar.
 
 Mesmo fechando o navegador, as tarefas continuam enquanto o serviço em segundo plano estiver ativo. Reabra a interface para acompanhar o progresso. Encerrar o serviço interrompe as tarefas.

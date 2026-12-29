@@ -264,7 +264,7 @@ def test_download_cancel_during_stream_and_extract(tmp_path, monkeypatch):
         asyncio.run(sd.make_download_body(_FakeState(), '8.5.3', locked=True)(job1))
     assert not list((tmp_path / 'tools').glob('*.part'))
 
-    # 2) zip 解压第 25 项时取消
+    # 2) zip 开始按字节解压时取消
     payload = _make_zip_bytes('renpy-8.5.3-sdk', valid=True, extra_files=30)
     server, base_url = _start_local_server(payload)
     try:
@@ -277,7 +277,7 @@ def test_download_cancel_during_stream_and_extract(tmp_path, monkeypatch):
 
         def _emit_and_cancel(v, text=''):
             orig_emit(v, text)
-            if '正在解压' in text and '(1/' in text:
+            if '正在解压 SDK... (0/' in text:
                 job2.cancel_event.set()
 
         job2.emit_progress = _emit_and_cancel
@@ -343,7 +343,11 @@ def test_download_tarbz2_and_cancel(tmp_path, monkeypatch):
             urllib.request, 'urlopen',
             lambda url, timeout=60: orig_open(f'{base_url}/pkg.tar.bz2', timeout=timeout),
         )
-        res = asyncio.run(sd.make_download_body(_FakeState(), '8.5.3', locked=True)(_FakeJob()))
+        job = _FakeJob()
+        res = asyncio.run(sd.make_download_body(_FakeState(), '8.5.3', locked=True)(job))
+        assert any('正在读取 SDK 归档... (' in t for _, t in job.progress)
+        assert any('正在解压 SDK... (1/' in t for _, t in job.progress)
+        assert [p for p, _ in job.progress] == sorted(p for p, _ in job.progress)
         assert (Path(res['sdk_path']) / _exe_name()).is_file()
 
         job_cancel = _FakeJob()

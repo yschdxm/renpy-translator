@@ -2188,9 +2188,13 @@ def _ask(translator, batch, names, refine=False, *, prompt_id=None,
         with GLOBAL_REVIEW_SEMAPHORE:
             if guard:
                 guard()
+            send = translator.analyze_text
+            if hasattr(type(translator), 'analyze_review_batch'):
+                from functools import partial
+                send = partial(translator.analyze_review_batch, [r['key'] for r in batch])
             response = run_with_request_context(
                 req_ctx,
-                translator.analyze_text,
+                send,
                 prompt, temperature=0, task_type='name_review',
             )
     except OutputTruncatedError as exc:
@@ -2662,9 +2666,9 @@ def review_targets(db, translator, targets, job, force=False, *,
         remaining = list(stage_rows)
         total_rows = len(stage_rows)
         if hasattr(job, 'emit_stage'):
-            job.emit_stage(f'{stage_label_cn} 0/{total_rows}')
+            job.emit_stage(f'{stage_label_cn}... (0/{total_rows})')
         else:
-            job.emit_progress(base_progress, f'{stage_label_cn} 0/{total_rows}')
+            job.emit_progress(base_progress, f'{stage_label_cn}... (0/{total_rows})')
         done_rows = 0
 
         def _exec(batch):
@@ -2706,7 +2710,7 @@ def review_targets(db, translator, targets, job, force=False, *,
             frac = done_rows / max(1, total_rows)
             job.emit_progress(
                 min(0.99, base_progress + span_progress * frac),
-                f'{stage_label_cn} {done_rows}/{total_rows}')
+                f'{stage_label_cn}... ({done_rows}/{total_rows})')
 
         max_workers = max(1, NAME_REVIEW_CONCURRENCY)
         if max_workers <= 1:
@@ -2780,7 +2784,7 @@ def review_targets(db, translator, targets, job, force=False, *,
                 else:
                     _record_final(r, ans)
                     _flush_commits()
-                job.emit_progress(idx / max(1, len(reps)), f'单条精审 {idx}/{len(reps)}')
+                job.emit_progress(idx / max(1, len(reps)), f'单条精审... ({idx}/{len(reps)})')
             _flush_commits()
         else:
             is_deep = (eff_mode == 'deep' or force)
@@ -2874,7 +2878,7 @@ def review_targets(db, translator, targets, job, force=False, *,
                     on_batch_done=_on_r3_batch,
                 )
 
-            job.emit_progress(1.0, f'人名审查完成 {len(committed_keys)}/{total}')
+            job.emit_progress(.99, f'已核验人名关联... ({len(committed_keys)}/{total})')
     except (RequestCancelledError, Exception):
         try:
             _flush_commits()

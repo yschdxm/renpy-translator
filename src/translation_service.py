@@ -191,6 +191,8 @@ class TranslationService:
         loop = asyncio.get_event_loop()
         saved_now = dict(initial_saved or {})
         for sub_idx, sub in enumerate(sub_groups):
+            if getattr(self, 'on_sub_batch', None):
+                self.on_sub_batch(f'正在处理拆分批次... ({sub_idx}/{len(sub_groups)})')
             if check_budget and attempt_budget is not None and attempt_budget[0] <= 0:
                 if stash_on_failure:
                     await loop.run_in_executor(
@@ -236,6 +238,8 @@ class TranslationService:
                 sub_cancel.saved_results = combined_saved
                 raise
             saved_now.update(sub_res)
+        if getattr(self, 'on_sub_batch', None):
+            self.on_sub_batch(f'正在处理拆分批次... ({len(sub_groups)}/{len(sub_groups)})')
         return saved_now
 
     def _get_style_guide(self) -> str:

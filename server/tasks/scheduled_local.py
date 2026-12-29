@@ -35,9 +35,9 @@ def start_local_scan(state: 'AppState', name: str, *, parent_id: str = '') -> di
                 await pipe.screen_undecided(
                     rows, skip_ai_prescreen=True, cancel_event=job.cancel_event,
                     on_progress=lambda phase, n, total: job.emit_progress(
-                        .4 + .4 * n / max(total, 1), f'{phase} ({int(n)}/{total})'),
+                        .4 + .4 * n / max(total, 1), f'本地规则初筛（不调用模型） · {phase}... ({int(n)}/{total})'),
                     on_saved=lambda n, total: job.emit_progress(
-                        .8 + .19 * n / total, f'正在保存本地判定… ({n}/{total})'))
+                        .8 + .19 * n / total, f'本地规则初筛（不调用模型） · 保存判定... ({n}/{total})'))
             job.check_cancelled()
             undecided = sum(row['ai_keep'] == -1 for row in rows)
             job.emit_progress(1, f'本地扫描完成，已筛选 {pending} 条，仍未判定 {undecided} 条')

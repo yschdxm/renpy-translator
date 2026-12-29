@@ -13,7 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from services.game_pipeline import find_app_root, resolve_game_root
-from services.transfer_progress import transfer_stage
+from services.transfer_progress import ByteProgress, subprogress, transfer_stage
 
 _lock = threading.RLock()
 _KEY = 'original_archives'
@@ -115,8 +115,17 @@ def archive(state, source, name, custom, job, version='', android=False, selecte
     try:
         written = files = 0
         with zipfile.ZipFile(partial, 'w') as z:
-            entries = sorted(selected, key=lambda p: p.name) if selected else _entries(root)
-            for path in entries:
+            parts = sorted(selected, key=lambda p: p.name) if selected else None
+            total = count = 0
+            for path in parts or _entries(root):
+                job.check_cancelled()
+                if path.is_file() and not path.is_symlink():
+                    total += path.stat().st_size
+                    count += 1
+                    if count == 1 or count % 256 == 0:
+                        job.emit_progress(start, transfer_stage('正在统计原游戏文件', total))
+            meter = ByteProgress(subprogress(job.emit_progress, start, digest_start), '正在备份原始游戏', total)
+            for path in parts or _entries(root):
                 job.check_cancelled()
                 if selected and (path.is_symlink() or not path.is_file()):
                     raise ValueError('原游戏文件已变化，请重新选择')
@@ -133,13 +142,14 @@ def archive(state, source, name, custom, job, version='', android=False, selecte
                         job.check_cancelled()
                         dst.write(data)
                         written += len(data)
-                        # 目录流式遍历，不额外扫描全树或假定字节总量。
-                        if written % (1 << 20) < len(data):
-                            job.emit_progress(start, transfer_stage('正在备份原始游戏', written))
+                        meter.advance(len(data))
                 after = path.stat()
                 if before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns:
                     raise ValueError('备份期间有文件发生变化，请关闭游戏并重试')
                 files += 1
+        if files != count or written != total:
+            raise ValueError('备份期间有文件发生变化，请关闭游戏并重试')
+        meter.finish()
         job.emit_progress(digest_start, f'已归档 {files} 个文件，共 {written} 字节')
         key = _digest(partial, job, '正在计算原游戏备份校验值', digest_start, digest_end)
         row = dict(id=key, directory=custom, name=name, version=version or root.name,
@@ -158,6 +168,7 @@ def archive(state, source, name, custom, job, version='', android=False, selecte
             dest = _path(state, row)
             if dest.exists():
                 raise ValueError('目标文件已存在且未登记，请检查备份目录')
+            job.check_cancelled()
             partial.rename(dest)
             rows[key] = row
             try:

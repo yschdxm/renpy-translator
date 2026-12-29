@@ -555,6 +555,8 @@ Nejprve zkontrolujte jména, termíny a styl, poté překládejte rozhraní a di
 
 ### Centrum úloh
 
+U měřitelných kroků se nad celkovým ukazatelem průběhu zobrazuje zpracované a celkové množství, například `12/30` nebo `80/200 MiB`.
+
 Protokol pod ukazatelem průběhu uvádí čas jednotlivých fází, dávek a výsledků. Aplikace odmítne nové úlohy i běžné úpravy, které kolidují s probíhající úlohou. Zatímco model překládá, můžete překlady ručně ukládat. Destruktivní akce, jako je hromadné vymazání dotčených překladů, jsou zablokované. Zkuste to znovu po dokončení aktuální úlohy.
 
 Po zavření prohlížeče úlohy pokračují, dokud běží služba na pozadí. Průběh zobrazíte po opětovném otevření rozhraní. Ukončení služby úlohy přeruší.

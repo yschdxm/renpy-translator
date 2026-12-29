@@ -555,6 +555,8 @@ Najpierw sprawdź imiona, terminy i styl, a dopiero potem tłumacz interfejs i d
 
 ### Centrum zadań
 
+W mierzalnych krokach nad paskiem całkowitego postępu widać przetworzoną i łączną ilość danych, np. `12/30` lub `80/200 MiB`.
+
 Dziennik pod paskiem postępu pokazuje etapy, partie i wyniki wraz z godziną. Aplikacja odrzuca nowe zadania i zwykłe zmiany, które kolidują z trwającym zadaniem. Gdy model tłumaczy, można ręcznie zapisywać tłumaczenia. Operacje grożące utratą danych, takie jak zbiorcze usunięcie tych tłumaczeń, są wtedy zablokowane. Spróbuj ponownie po zakończeniu bieżącego zadania.
 
 Po zamknięciu przeglądarki zadania nadal działają, dopóki działa usługa w tle. Ponowne otwarcie interfejsu pokazuje postęp. Zatrzymanie usługi przerywa zadanie.

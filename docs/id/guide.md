@@ -545,6 +545,8 @@ Periksa dulu nama karakter, istilah, dan gaya, lalu terjemahkan antarmuka dan di
 
 ### Pusat tugas
 
+Untuk langkah yang dapat diukur, jumlah yang telah diproses dan totalnya tampil di atas bilah kemajuan keseluruhan, misalnya `12/30` atau `80/200 MiB`.
+
 Log di bawah bilah kemajuan menampilkan tahapan, batch, dan hasil beserta waktunya. Aplikasi menolak tugas baru dan penyuntingan biasa yang bertentangan dengan tugas yang sedang berjalan. Saat model menerjemahkan, Anda dapat menyimpan terjemahan secara manual. Tindakan yang menghilangkan data seperti menghapus terjemahan terkait secara massal diblokir. Coba lagi setelah tugas yang sedang berjalan selesai.
 
 Setelah peramban ditutup, tugas akan terus berjalan selama layanan latar belakang masih berjalan. Buka kembali antarmuka untuk melihat kemajuannya. Menghentikan layanan akan memutus tugas.

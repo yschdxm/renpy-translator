@@ -217,10 +217,12 @@ async def review_action(req: ReviewAction, state: AppState = Depends(require_pro
         except ValueError as exc:
             raise ApiError(409, 'BAD_SELECTION', str(exc)) from exc
 
-    def validate_positions(records):
+    from services.transfer_progress import subprogress, tracked
+
+    def validate_positions(records, progress):
         root = pipe.base_dir.resolve()
         files = {}
-        for rec in records:
+        for rec in tracked(records, progress, '正在校验源码位置'):
             file = (root / rec['rel_file']).resolve()
             if not file.is_relative_to(root) or not file.is_file():
                 raise ValueError('候选源码已变化，请重新扫描')
@@ -235,7 +237,7 @@ async def review_action(req: ReviewAction, state: AppState = Depends(require_pro
         if action == 'scan':
             rows = await _scan_candidates(job, pipe)
             job.check_cancelled()
-            await _review_rows(job, pipe, rows, 'screen', local=True)
+            await _review_rows(job, pipe, rows, 'screen', local=True, start=.4)
             _review_counts(job, rows)
             return {'count': len(rows)}
         job.emit_stage(f'正在核对 {req.expected} 条候选的范围和处理状态')
@@ -245,7 +247,10 @@ async def review_action(req: ReviewAction, state: AppState = Depends(require_pro
             job.check_cancelled()
             job.emit_log(f'正在撤销 {len(req.ids)} 条处理记录')
             result = await state.run_sync(db.undo_embedded, targets,
-                                          lambda: regen_embedded_table(db, pipe.game_root, pipe.logger))
+                                          lambda: regen_embedded_table(
+                                              db, pipe.game_root, pipe.logger,
+                                              subprogress(job.emit_progress, .8, .99)),
+                                          subprogress(job.emit_progress, 0., .8))
             rebuild = '已重建翻译表' if result['marked'] else '无需重建翻译表'
             job.emit_progress(1., f"已撤销 {result['updated']} 条，其中已标记 {result['marked']} 条，{rebuild}")
             return result
@@ -253,13 +258,13 @@ async def review_action(req: ReviewAction, state: AppState = Depends(require_pro
         job.check_cancelled()
         if action == 'apply':
             job.emit_stage(f'正在校验 {len(records)} 条候选的源码位置')
-            await state.run_sync(validate_positions, records)
+            await state.run_sync(validate_positions, records, subprogress(job.emit_progress, 0., .45))
             job.check_cancelled()
         if any(r['status'] in ('marked','skipped') for r in records):
             raise ValueError('已处理的条目请先撤销')
         rows = [pipe.saved_row(r) for r in records]
         if action == 'apply':
-            return await _apply_selection(job, pipe, rows, rows)
+            return await _apply_selection(job, pipe, rows, rows, start=.45)
         await _review_rows(job, pipe, rows, action)
         _review_counts(job, rows, fail_on_error=True)
         return {'count': len(rows)}

@@ -175,16 +175,18 @@ async def undo_auto_review(req: UndoRequest, state: AppState = Depends(require_p
     db = state.db
     guard = names._name_review_guard(state, db, *await state.run_sync(stamp, db))
 
-    def undo():
+    def undo(progress):
         with db._lock:
             guard()
-            return undo_batch(db, req.batch_id)
+            return undo_batch(db, req.batch_id, progress)
 
     async def body(job):
         job.check_cancelled()
         job.emit_log('正在核对审查批次并撤销未冲突的变更')
-        result = await state.run_sync(undo)
-        job.emit_log(f"已恢复 {result['restored']} 项，冲突 {result['conflicts']} 项")
+        from services.transfer_progress import subprogress
+        job.emit_progress(.01, '正在读取人名变更...')
+        result = await state.run_sync(undo, subprogress(job.emit_progress, .02, .98))
+        job.emit_progress(1., f"已恢复 {result['restored']} 项，冲突 {result['conflicts']} 项")
         return result
 
     job = state.jobs.create('names.review', '撤销人名审查变更',

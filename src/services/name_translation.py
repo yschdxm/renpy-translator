@@ -304,6 +304,7 @@ class NameTranslationService:
             cn = en_name if placeholder and mode == 'both' else ''
             profile = None
             if mode == 'name':
+                self._phase(.2, '正在翻译人名...')
                 cn = await self._request_name(en_name)
             else:
                 char_rows = await loop.run_in_executor(None, load_rows)
@@ -324,6 +325,7 @@ class NameTranslationService:
                     cn = ''  # 仍保存有效画像，留待用户核对译名
                 elif issues:
                     self.logger.info('译名需核对，请查看译文检查', panel='names')
+            self._phase(.9, '正在保存角色结果...')
             complete = await loop.run_in_executor(None, save, cn, profile)
             if not complete:
                 self.logger.error('角色结果不完整，请检查译名、画像格式和角色是否变更', panel='names')
@@ -336,10 +338,18 @@ class NameTranslationService:
         finally:
             await self._emit_done(label)
 
+    def _phase(self, value, text):
+        if getattr(self, 'on_step', None):
+            self.on_step(value, text)
+        elif self.on_stage:
+            self.on_stage(text)
+
     def _load_background(self) -> Counter:
         if self.on_stage:
             self.on_stage('正在统计项目台词词频')
-        return line_sampling.corpus_background(self.db.get_dialogue_original_texts())
+        from services.transfer_progress import subprogress
+        return line_sampling.corpus_background(self.db.get_dialogue_original_texts(),
+                                               progress=subprogress(self._phase, .03, .15))
 
     async def _analyze(self, label: str, char_rows: list, needs_name: bool,
                        background: Callable[[], Counter] | None) -> tuple[str, dict | None]:
@@ -359,8 +369,9 @@ class NameTranslationService:
                 len(char_rows))
             budget = min(TokenBudget.NAME_MAX_INPUT_LINES,
                          max(20, int(per_call / 0.6)))
+            from services.transfer_progress import subprogress
             return line_sampling.sample_with_background(
-                char_rows, bg, budget=budget)
+                char_rows, bg, budget=budget, progress=subprogress(self._phase, .15, .27))
 
         sample = await loop.run_in_executor(None, _sample)
         style_signals = format_style_signals(sample['signals'],
@@ -389,8 +400,7 @@ class NameTranslationService:
                 label, lines, 0, total_passes, terms, style_signals), self._dict_text())
 
         prompt = await run_in_executor_with_context(loop, None, first_pass)
-        if self.on_stage:
-            self.on_stage('')
+        self._phase(.3, f'正在分析角色... (0/{total_passes})')
         result = await run_in_executor_with_context(
             loop, self._executor,
             self.translator.analyze_text,
@@ -400,6 +410,7 @@ class NameTranslationService:
         if needs_name:
             cn_name = extract_name(result)
         summaries.append(result)
+        self._phase(.55 if support_rows else .85, f'正在分析角色... (1/{total_passes})')
 
         if not support_rows:
             return cn_name, parse_profile(split_self_check(result)[0])
@@ -417,6 +428,7 @@ class NameTranslationService:
                 return '', None
             if draining():
                 return cn_name, None
+            self._phase(.6, '正在补充分析... (1/2)')
             self.logger.info(f'[2/{total_passes}] 补充分析 {label}', panel='names')
             prompt = await run_in_executor_with_context(loop,
                 None, self._fit_lines, support_rows, lambda lines, _: self._build_continue_prompt(
@@ -434,6 +446,8 @@ class NameTranslationService:
 
             if draining():
                 return cn_name, None
+            self._phase(.75, '正在补充分析... (2/2)')
+            self._phase(.8, '正在合并角色分析...')
             return cn_name, await self._merge_summaries(label, summaries)
         except RequestCancelledError:
             if draining():
@@ -500,6 +514,9 @@ class NameTranslationService:
             if target is not None and self.recheck_action:
                 row_mode = await self.recheck_action(target)
                 if not row_mode:
+                    if self.on_progress:
+                        self.on_progress(i, total, '')
+                        self._phase(.99, '已跳过，角色已处理')
                     completed_count += 1
                     continue
                 target['resume_action'] = row_mode

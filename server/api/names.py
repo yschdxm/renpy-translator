@@ -465,9 +465,7 @@ async def refresh_characters_api(state: AppState = Depends(require_project)):
             job.emit_log(f'已读取 {len(dialogues)} 条对话，正在解析游戏源码与翻译模板')
             refresh_characters(
                 game_work_dir, db, dialogues, reset_counts=True,
-                progress=lambda done, total, _path: job.emit_progress(
-                    done / max(total, 1) * 0.95,
-                    f'正在解析源码... ({done}/{total})'),
+                phases=lambda value, text: job.emit_progress(value * .95, text),
                 cancel=job.cancel_event)
             return db.extracted
         job.emit_log('正在读取项目对话')
@@ -743,6 +741,7 @@ async def review_start(req: ReviewIn, state: AppState = Depends(editing('review.
                                       req.pending, set(req.keys) if req.keys is not None else None,
                                       _Phase(job), req.deep, guard=guard)
         _log_review_result(job, result)
+        job.emit_progress(1., f"人名审查完成，已保存 {result['reviewed']} 条")
         return result
 
     return await start_model_job(state, 'names.review', '人名关联审查', {}, body)

@@ -1081,10 +1081,13 @@ class ContentRepo:
         with self._transaction() as conn:
             return self._replace_dialogues_conn(conn, items)
 
-    def _replace_dialogues_conn(self, conn, items):
+    def _replace_dialogues_conn(self, conn, items, progress=None):
+        from services.transfer_progress import tracked
+
         ids = []
         conn.execute("DELETE FROM dialogues")
-        for d in items:
+        # 仅写入循环计量，后续审查历史重映射需要再次遍历原列表。
+        for d in tracked(items, progress, '正在写入新版对话'):
             cur = conn.execute(
                 """INSERT INTO dialogues
                    (file_path, line_number, label, character, original_text,
@@ -1311,11 +1314,12 @@ class ContentRepo:
         return [self._row_to_ui_dict(row) for row in rows]
 
     @_auto_reconnect
-    def update_ui_hints(self, hints: dict) -> int:
+    def update_ui_hints(self, hints: dict, progress=None) -> int:
         """批量写回 UI 字符串的出处上下文（按原文匹配），返回命中条数"""
         matched = 0
         with self._transaction():
-            for original, hint in hints.items():
+            from services.transfer_progress import tracked
+            for original, hint in tracked(hints.items(), progress, '正在匹配界面文本出处'):
                 cur = self._conn.execute(
                     "UPDATE ui_texts SET context_hint=? WHERE original_text=?",
                     (hint, original)
@@ -1432,10 +1436,13 @@ class ContentRepo:
         with self._transaction() as conn:
             return self._replace_ui_texts_conn(conn, items)
 
-    def _replace_ui_texts_conn(self, conn, items):
+    def _replace_ui_texts_conn(self, conn, items, progress=None):
+        from services.transfer_progress import tracked
+
         ids = []
         conn.execute("DELETE FROM ui_texts")
-        for d in items:
+        # 仅写入循环计量，后续审查历史重映射需要再次遍历原列表。
+        for d in tracked(items, progress, '正在写入新版界面文本'):
             cur = conn.execute(
                 """INSERT INTO ui_texts
                    (file_path, line_number, label, original_text,

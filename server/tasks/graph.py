@@ -36,9 +36,6 @@ async def start_story_build(state, incremental: bool = False,
             if text.startswith('正在合成场景缩略图'):
                 # 复用数也随文件变化，加量词使其和文件计数一起采样。
                 text = re.sub(r'复用 (\d+)\)', r'复用 \1 个)', text)
-                if engine_render:
-                    # 引擎批次从 30% 开始，前置缩略图索引只占 10%~30%。
-                    value = .10 + (value - .10) * .4
             job.emit_progress(value, text)
 
         def _build():
@@ -98,7 +95,8 @@ def _engine_avatars(state: AppState, job) -> int:
                                 harvest_avatars, run_sandbox)
     from scene_composer import ImageResolver
 
-    resolver = ImageResolver(str(_source_root(state)))
+    from services.transfer_progress import subprogress
+    resolver = ImageResolver(str(_source_root(state)), subprogress(job.emit_progress, .9, .92))
     chars = [c for c in state.db.get_characters()
              if not c['is_placeholder'] and c['variable']]
     for i, c in enumerate(chars, 1):
@@ -107,12 +105,16 @@ def _engine_avatars(state: AppState, job) -> int:
             c['variable'] if resolver.resolve_tag_variants(
                 c['variable']) else '')
         if i % 20 == 0 or i == len(chars):
-            job.emit_progress(.9 + .03 * i / len(chars), f'正在匹配角色立绘... ({i}/{len(chars)})')
+            job.emit_progress(.92 + .01 * i / len(chars), f'正在匹配角色立绘... ({i}/{len(chars)})')
     jobs = build_avatar_jobs(chars)
     job.emit_progress(.93, f'正在运行引擎渲染... ({len(jobs)} 个任务)')
-    results = run_sandbox(str(_source_root(state)), jobs, timeout=900)
+    results = run_sandbox(str(_source_root(state)), jobs, timeout=900,
+                          progress=subprogress(job.emit_progress, .93, .98), cancel_event=job.cancel_event)
     job.emit_progress(.98, '正在收集引擎立绘...')
-    rendered = harvest_avatars(results, str(_cache_dir(state)))
+    job.check_cancelled()
+    rendered = harvest_avatars(results, str(_cache_dir(state)),
+                               subprogress(job.emit_progress, .98, .99), job.cancel_event)
+    job.check_cancelled()
     if rendered:
         current = state.db.get_char_avatars()
         current.update(rendered)

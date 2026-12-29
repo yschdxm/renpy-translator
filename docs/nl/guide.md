@@ -542,6 +542,8 @@ Controleer eerst namen, termen en stijl en vertaal daarna de interface en de dia
 
 ### Takencentrum
 
+Bij meetbare stappen staan de verwerkte hoeveelheid en het totaal boven de algemene voortgangsbalk, bijvoorbeeld `12/30` of `80/200 MiB`.
+
 Het logboek onder de voortgangsbalk toont fasen, batches en resultaten met tijdstempels. De app weigert nieuwe taken en gewone wijzigingen die botsen met een lopende taak. Terwijl het model vertaalt, kun je vertalingen handmatig opslaan. Destructieve acties zoals het in één keer wissen van de betrokken vertalingen zijn dan geblokkeerd. Probeer het opnieuw zodra de huidige taak is beëindigd.
 
 Zolang de achtergronddienst draait, loopt een taak door nadat je de browser sluit. Open je de interface opnieuw, dan zie je de voortgang. Sluit je de service af, dan wordt de taak onderbroken.

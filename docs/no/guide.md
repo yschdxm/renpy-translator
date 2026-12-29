@@ -554,6 +554,8 @@ Kontroller navn, termer og stil først, og oversett deretter grensesnitt og dial
 
 ### Oppgavesenter
 
+For målbare trinn vises behandlet og samlet mengde over den felles fremdriftslinjen, for eksempel `12/30` eller `80/200 MiB`.
+
 Loggen under fremdriftslinjen viser tidspunkt for trinn, grupper og resultater. Appen avviser nye oppgaver og vanlige endringer som er i konflikt med en pågående oppgave. Mens modellen oversetter, kan du lagre oversettelser manuelt. Destruktive handlinger som å slette de berørte oversettelsene samlet er blokkert. Prøv igjen når den pågående oppgaven er avsluttet.
 
 Når du lukker nettleseren, fortsetter oppgavene så lenge bakgrunnstjenesten kjører. Åpne grensesnittet igjen for å se fremdrift. Avslutning av tjenesten avbryter oppgavene.

@@ -23,15 +23,19 @@ from scene_composer import (
 _unescape = RenpyParser._unescape_renpy
 
 
-def _translation_map(db) -> dict:
+from services.transfer_progress import subprogress, tracked
+
+
+def _translation_map(db, progress=None) -> dict:
     """原文 → 译文 映射（dialogues + ui_texts 两表合并，键统一反转义）
 
     menu 选项原文存于 ui_texts（SDK strings 块），台词存于 dialogues；
     同一原文多译本（上下文差异）取先遇到的非空译文。
     """
     trans = {}
-    for rows in (db.get_all_dialogues(), db.get_all_ui_texts()):
-        for r in rows:
+    for i, rows in enumerate((db.get_all_dialogues(), db.get_all_ui_texts())):
+        label = '正在读取界面翻译' if i else '正在读取对话翻译'
+        for r in tracked(rows, subprogress(progress, i / 2, (i + 1) / 2), label):
             if not r['is_translated'] or not r['translated_text']:
                 continue
             key = _unescape(r['original_text'])
@@ -56,12 +60,12 @@ def build_story_graph(db, game_root: str, cache_dir: str,
 
     if progress:
         progress(0.02, '正在分析剧情流程...')
-    result = FlowParser(str(source_root)).parse()
+    result = FlowParser(str(source_root)).parse(subprogress(progress, .02, .07))
     nodes, edges = result['nodes'], result['edges']
 
     if progress:
-        progress(0.10, '正在索引场景图片...')
-    resolver = ImageResolver(str(source_root))
+        progress(0.07, '正在索引场景图片...')
+    resolver = ImageResolver(str(source_root), subprogress(progress, .07, .1))
 
     # 逐节点合成缩略图候选（10% ~ 60% 进度段）：多帧出图供手动更换。
     # 画面状态沿剧情图传播——Ren'Py 的画面跨 label 持续，没有自己
@@ -142,9 +146,9 @@ def build_story_graph(db, game_root: str, cache_dir: str,
                 if names:
                     n.thumb_file = names[0]
                     n.thumb_files = names
-        if i % 20 == 0 and progress:
-            progress(0.10 + 0.50 * i / total,
-                     f'正在合成场景缩略图... ({i}/{total}，复用 {reused})')
+        if progress and ((i + 1) % 20 == 0 or i + 1 == total):
+            progress(round(.10 + (.20 if engine_render else .50) * (i + 1) / total, 10),
+                     f'正在合成场景缩略图... ({i + 1}/{total}，复用 {reused})')
 
     # ---- 引擎渲染（实验）：Ren'Py 沙盒整批渲染；启动失败直接报错
     #（不回退 Pillow——用户选了引擎渲染就要看到引擎的结果或明确的失败）
@@ -179,10 +183,13 @@ def build_story_graph(db, game_root: str, cache_dir: str,
                         c['variable'] if resolver.resolve_tag_variants(
                             c['variable']) else '')
                 jobs += build_avatar_jobs(chars)
-            results = run_sandbox(str(source_root), jobs, timeout=900)
-            thumbs_map.update(harvest(results, str(cache)))
+            start = .30 + .28 * (ci - 1) / len(chunks)
+            emit = subprogress(progress, start, .30 + .28 * ci / len(chunks))
+            results = run_sandbox(str(source_root), jobs, timeout=900,
+                                  progress=subprogress(emit, 0., .85), cancel_event=cancel_event)
+            thumbs_map.update(harvest(results, str(cache), subprogress(emit, .85, .95)))
             if ci == 1:
-                engine_avatars = harvest_avatars(results, str(cache))
+                engine_avatars = harvest_avatars(results, str(cache), subprogress(emit, .95, 1.), cancel_event)
         for lb, ops, f, la, init, key in sandbox_entries:
             n = node_by[lb]
             names = thumbs_map.get(lb, [])
@@ -206,7 +213,7 @@ def build_story_graph(db, game_root: str, cache_dir: str,
     avatars = {}
     avatar_cands = {}
     char_name = {}
-    for c in db.get_characters():
+    for c in tracked(db.get_characters(), subprogress(progress, .62, .66), '正在解析角色立绘'):
         if c['is_placeholder'] or not c['variable']:
             continue
         char_name[c['variable']] = effective(c) or c['display_name']
@@ -229,10 +236,10 @@ def build_story_graph(db, game_root: str, cache_dir: str,
     # 译文回填到 flow 对象（label 级入库与场景聚合共用）
     if progress:
         progress(0.66, '正在映射已翻译文本...')
-    trans = _translation_map(db)
-    for n in nodes:
+    trans = _translation_map(db, subprogress(progress, .66, .68))
+    for n in tracked(nodes, subprogress(progress, .68, .69), '正在映射剧情节点'):
         n.first_text_cn = trans.get(n.first_text, '')
-    for e in edges:
+    for e in tracked(edges, subprogress(progress, .69, .70), '正在映射剧情连线'):
         if e.branch == 'menu':
             e.text_cn = trans.get(e.text, '')
 
@@ -249,13 +256,13 @@ def build_story_graph(db, game_root: str, cache_dir: str,
         'is_entry': n.is_entry, 'has_return': n.has_return,
         'is_terminal': n.is_terminal,
         'thumb_file': n.thumb_file,
-    } for n in nodes]
+    } for n in tracked(nodes, subprogress(progress, .70, .73), '正在整理剧情节点')]
     edge_rows = [{
         'source': e.source, 'target': e.target, 'kind': e.kind,
         'branch': e.branch, 'text': e.text,
         'text_cn': e.text_cn,
         'expr': e.expr, 'line': e.line,
-    } for e in edges]
+    } for e in tracked(edges, subprogress(progress, .73, .76), '正在整理剧情连线')]
 
     # ---- 场景聚合 ----
     if progress:
@@ -265,7 +272,7 @@ def build_story_graph(db, game_root: str, cache_dir: str,
 
     # 翻译进度：dialogues 表按 label 统计 → 场景内累加
     tl_stats = db.get_label_translation_stats()
-    for s in scenes:
+    for s in tracked(scenes, subprogress(progress, .76, .8), '正在聚合剧情场景'):
         translated = 0
         for lb in s.labels:
             translated += tl_stats.get(lb, {}).get('translated', 0)
@@ -312,14 +319,14 @@ def build_story_graph(db, game_root: str, cache_dir: str,
         'is_entry': s.is_entry, 'is_ending': s.is_ending,
         'is_return': s.is_return,
         'file_path': s.file_path, 'line_start': s.line_start,
-    } for s in scenes]
+    } for s in tracked(scenes, subprogress(progress, .95, .97), '正在整理场景数据')]
     scene_edge_rows = [{
         'source': e.source, 'target': e.target,
         'texts_json': json.dumps(e.texts, ensure_ascii=False),
         'texts_cn_json': json.dumps(e.texts_cn, ensure_ascii=False),
         'branch': e.branch, 'has_call': e.has_call,
         'unresolved': e.unresolved,
-    } for e in scene_edges]
+    } for e in tracked(scene_edges, subprogress(progress, .97, .99), '正在整理场景连线')]
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError('剧情图构建已取消')
     db.save_story_build(node_rows, edge_rows, avatars, avatar_cands,

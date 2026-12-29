@@ -16,7 +16,7 @@ class EmbeddedRepo:
         return (d.get("rel_file", ""), d.get("line", 0), d.get("raw", ""))
 
     @_auto_reconnect
-    def merge_embedded_candidates(self, candidates: list, full_scan=False) -> list:
+    def merge_embedded_candidates(self, candidates: list, full_scan=False, *, progress=None) -> list:
         """把新扫描到的候选合并入库（按 rel_file+line+raw 判重），
         返回合并后的完整待评审列表（含已有 AI 判定与状态）。
 
@@ -40,7 +40,8 @@ class EmbeddedRepo:
         positions = defaultdict(set)
         primary = {}
         with self._transaction():
-            for c in candidates:
+            from services.transfer_progress import tracked
+            for c in tracked(candidates, progress, '正在合并内嵌文本'):
                 key = (c.rel_file, c.line, c.raw)
                 row = existing.get(key)
                 context = getattr(c, 'context_hash', '')
@@ -344,16 +345,17 @@ class EmbeddedRepo:
 
 
     @_auto_reconnect
-    def undo_embedded(self, targets, rebuild):
+    def undo_embedded(self, targets, rebuild, progress=None):
         # Keep the project lock until the single rebuild has succeeded.
         rows = targets()
         if not rows or any(r['status'] not in ('marked','skipped') for r in rows):
             raise ValueError('请选择已处理的条目')
+        from services.transfer_progress import tracked
         marked = sum(r['status'] == 'marked' for r in rows)
         with self._transaction():
             self._conn.executemany(
                 "UPDATE embedded_candidates SET status='pending',updated_at=? WHERE id=?",
-                [(datetime.now().isoformat(), r['id']) for r in rows])
+                ((datetime.now().isoformat(), r['id']) for r in tracked(rows, progress, '正在撤销内嵌文本处理')))
             if marked:
                 rebuild()
         return {'updated': len(rows), 'marked': marked}

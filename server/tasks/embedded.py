@@ -54,7 +54,11 @@ def _rows_payload(rows: list) -> list:
 
 
 async def _scan_candidates(job, pipe):
-    rows = await pipe.scan_and_merge(on_stage=lambda _step, label: job.emit_stage(label))
+    def stage(step, text):
+        job.check_cancelled()
+        job.emit_progress(step / 10, text)
+
+    rows = await pipe.scan_and_merge(on_stage=stage)
     job.emit_log(f'扫描合并后待处理候选 {len(rows)} 条')
     return rows
 
@@ -80,21 +84,20 @@ async def _review_rows(job, pipe, rows, action, *, local=False, start=0., end=.9
         '粗筛·第 3 票': (.35, .5), '精审·双跑': (.5 if screen else 0, .9),
         '精审·决胜': (.9, 1),
     }
-    save_start = start + (end - start) * .9 if screen else end
+    save_start = start + (end - start) * .9
 
     def progress(phase, done, total):
+        if phase == '保存判定':
+            return saved(done, total)
         low, high = (0, 1) if local else spans.get(phase, (0, 1))
         value = low + (high - low) * min(1, done / max(total, 1))
-        counter = f'{int(done)}/{total}'
-        if phase in ('精审·双跑', '精审·决胜'):
-            text = f'{label} · {phase}（第 {counter} 批完成）' if done else f'{label} · {phase}，共 {total} 批'
-        else:
-            text = f'{label} · {phase} {counter} 条'
+        unit = '（批）' if phase in ('精审·双跑', '精审·决胜') else ''
+        text = f'{label} · {phase}{unit}... ({int(done)}/{total})'
         job.emit_progress(start + (save_start - start) * value, text)
 
     def saved(done, total):
         job.emit_progress(save_start + (end - save_start) * done / max(total, 1),
-                          f'{label} · 已保存判定 {done}/{total} 条')
+                          f'{label} · 保存判定... ({done}/{total})')
 
     opts = dict(on_progress=progress, cancel_event=job.cancel_event)
     if screen:
@@ -117,9 +120,11 @@ def _review_counts(job, rows, *, fail_on_error=False):
     return decided, manual
 
 
-async def _apply_selection(job, pipe, rows, chosen):
+async def _apply_selection(job, pipe, rows, chosen, start=.94):
+    from services.transfer_progress import subprogress
     job.emit_log(f'正在应用选择，选中 {len(chosen)}/{len(rows)} 条')
-    result = await pipe.apply_selection(rows, chosen, stage=job.emit_stage, cancel_event=job.cancel_event)
+    result = await pipe.apply_selection(rows, chosen, stage=job.emit_stage, cancel_event=job.cancel_event,
+                                        progress=subprogress(job.emit_progress, start, .99))
     job.emit_progress(1., f"已入表 {result['tabled']} 条，新增 {result['inserted']} 条，跳过 {result['skipped']} 条")
     return result
 
@@ -143,8 +148,9 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
         job.check_cancelled()
         # AI 预筛（只判未决；失败即任务失败，不降级）；
         # skip 模式只做零 token 规则分流，unknown 保持未决交人工
-        await _review_rows(job, pipe, rows, 'screen', local=skip_ai_prescreen, end=.9)
+        await _review_rows(job, pipe, rows, 'screen', local=skip_ai_prescreen, start=.4, end=.82)
 
+        review_start = .82
         overrides = {}
         while True:
             job.check_cancelled()
@@ -180,7 +186,9 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
                 raise ApiError(409, 'NO_TRANSLATOR',
                                'AI 复核/精判需要翻译器，请先配置模型')
             if action in ('recheck', 'refine_all'):
-                await _review_rows(job, pipe, _target_rows(), action, end=.9)
+                review_end = (review_start + .94) / 2
+                await _review_rows(job, pipe, _target_rows(), action, start=review_start, end=review_end)
+                review_start = review_end
                 continue
             if action == 'cancel':
                 job.emit_log('已取消复核，未应用选择')

@@ -38,6 +38,7 @@ import shutil
 from collections import deque
 from datetime import datetime
 from functools import partial
+from services.transfer_progress import ByteProgress, subprogress, tracked
 from pathlib import Path
 
 from logger import TranslationLogger
@@ -312,7 +313,7 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
                        fuzzy_auto: float = _FUZZY_AUTO,
                        fuzzy_review: float = _FUZZY_REVIEW, *,
                        old_layer_languages=(), allow_unlocated: bool = True,
-                       archived=()) -> dict:
+                       archived=(), progress=None) -> dict:
     """把旧译文合并进新解析结果。
 
     Returns: {
@@ -350,7 +351,9 @@ def merge_translations(old_dialogues: list[dict], old_ui: list[dict],
 
         # 分配按匹配强度分轮，写回和复核下标始终按新版顺序。
         out = []
-        for idx, item in enumerate(new_items):
+        emit = subprogress(progress, 0., .65) if kind == 'dialogue' else subprogress(progress, .65, 1.)
+        label = '正在继承对话翻译' if kind == 'dialogue' else '正在继承界面翻译'
+        for idx, item in enumerate(tracked(new_items, emit, label)):
             item = dict(item)
             old = matches[idx]
             if old is not None:
@@ -476,6 +479,7 @@ class ProjectUpdater:
         game_bak = project_dir / f'game.bak-{ts}'
         backups_dir = project_dir / 'backups'
         backup_db = backups_dir / f'project-{ts}.db'
+        backup_ready = False
 
         db = None
 
@@ -512,14 +516,16 @@ class ProjectUpdater:
                 except Exception:
                     pass
                 db = None
+            if not backup_ready:
+                # 打开库、检查点或备份时中断，未切换任何数据，不碰原 WAL 和旧备份。
+                return
             if shell_switched:
                 if shell.exists():
                     _rename_with_retry(shell, project_dir / f'.app-shell.failed-{ts}')
                 if old_shell.exists():
                     _rename_with_retry(old_shell, shell)
                 shutil.rmtree(project_dir / f'.app-shell.failed-{ts}', ignore_errors=True)
-            if backup_db.exists():
-                shutil.copy2(backup_db, db_file)
+            shutil.copy2(backup_db, db_file)
             # 备份在 checkpoint(TRUNCATE) 之后制作，无 wal 副本；
             # 当前 wal 里是更新期间的写入，必须删掉，否则 SQLite 会把
             # 它重放到恢复后的库文件上
@@ -553,8 +559,19 @@ class ProjectUpdater:
 
             # 步骤2: 备份 db（保留最近 3 份）+ game/ 改名为 game.bak-<ts>
             def _backup():
+                nonlocal backup_ready
                 backups_dir.mkdir(exist_ok=True)
-                shutil.copy2(db_file, backup_db)
+                # 进度回调可能中止复制。仅完整备份可参与恢复或轮换。
+                partial_db = backup_db.with_suffix('.db.part')
+                meter = ByteProgress(subprogress(progress, .02, .045),
+                                     '正在备份当前项目', db_file.stat().st_size)
+                try:
+                    meter.copy_file(db_file, partial_db, lambda: None)
+                    meter.finish()
+                    partial_db.replace(backup_db)
+                    backup_ready = True
+                finally:
+                    partial_db.unlink(missing_ok=True)
                 old = sorted(backups_dir.glob('project-*.db'),
                              key=lambda p: p.stat().st_mtime)
                 for f in old[:-3]:
@@ -613,11 +630,12 @@ class ProjectUpdater:
             # 步骤7: SDK 重新生成模板
             # SDK 加载 .rpy 时会就地重写同名 .rpyc：先备份新版本游戏的原始
             # 字节码，导出时还原（备份在 game/ 内，回滚时随 game.bak 一起恢复）
-            await _rie(backup_original_rpyc, game_work_dir, self.logger)
+            await _rie(backup_original_rpyc, game_work_dir, self.logger,
+                       subprogress(progress, .50, .51))
             sdk_path = await resolve_sdk_or_raise(
                 _rie, self.get_sdk_path, game_work_dir, '更新',
                 ensure_sdk=self.ensure_sdk,
-                progress=lambda p, t: progress(0.50 + p * 0.05, t))
+                progress=lambda p, t: progress(0.51 + p * 0.04, t))
             await _rie(record_sdk_usage, db, game_work_dir, sdk_path)
             progress(0.55, '正在使用 SDK 重新生成翻译文件...')
             await generate_tl_templates(
@@ -634,14 +652,15 @@ class ProjectUpdater:
             # 文本回归后下次自动恢复；译文在步骤9按 original_text 从旧
             # ui_texts 池继承）
             from services.embedded_table import regen_embedded_table
-            await _rie(regen_embedded_table, db, game_work_dir, self.logger)
+            await _rie(regen_embedded_table, db, game_work_dir, self.logger,
+                       subprogress(progress, .6, .64))
 
             # 步骤8: 解析新模板
             tl_dir = game_work_dir / 'game' / 'tl' / target.directory
             tl_exists = await _rie(tl_dir.exists)
             if not tl_exists:
                 raise RuntimeError('SDK 未生成翻译模板目录')
-            progress(0.60, '正在解析新翻译模板...')
+            progress(0.64, '正在解析新翻译模板...')
             import inspect
             from services.tl_layer_isolation import review_layer_scope
 
@@ -653,7 +672,8 @@ class ProjectUpdater:
             target_lang = old_scope.target_language or target.layer
             if 'target_language' in inspect.signature(parse_tl_dir).parameters:
                 tl_result = await _rie(
-                    partial(parse_tl_dir, tl_dir, game_work_dir, self.logger, target_language=target_lang)
+                    partial(parse_tl_dir, tl_dir, game_work_dir, self.logger, target_language=target_lang,
+                            progress=subprogress(progress, .64, .7))
                 )
             else:
                 tl_result = await _rie(parse_tl_dir, tl_dir, game_work_dir, self.logger)
@@ -673,20 +693,21 @@ class ProjectUpdater:
             progress(0.70, '正在继承已有翻译...')
             merged = await _rie(partial(
                 merge_translations, old_dialogues, old_ui, tl_result,
-                archived=archived,
+                archived=archived, progress=subprogress(progress, .7, .83),
                 old_layer_languages=old_scope.languages | ({old_scope.target_language} - {''}),
                 allow_unlocated=old_scope.allow_unlocated,
             ))
             stats = merged['stats']
 
-            await _rie(db.replace_updated_content, merged, tl_result.get('tl_units'), active_language)
+            await _rie(db.replace_updated_content, merged, tl_result.get('tl_units'),
+                       active_language, subprogress(progress, .83, .85))
 
             # 步骤10: 角色重解析（insert_characters 按变量名合并，
             # 保留 cn_name/profile；新版删除的角色保留不删；审查扫描由用户按需触发）
             progress(0.85, '正在更新角色信息...')
             import inspect as _inspect
             _rc_fn = (
-                partial(refresh_characters, skip_template_refresh=True)
+                partial(refresh_characters, skip_template_refresh=True, phases=subprogress(progress, .85, .9))
                 if 'skip_template_refresh' in _inspect.signature(refresh_characters).parameters
                 else refresh_characters
             )
@@ -695,7 +716,7 @@ class ProjectUpdater:
             # 步骤11: UI 上下文定位
             progress(0.90, '正在定位字符串上下文...')
             await locate_ui_hints(
-                _rie, game_work_dir, db, self.logger, '更新')
+                _rie, game_work_dir, db, self.logger, '更新', subprogress(progress, .9, .95))
 
             # 步骤12: 收尾
             progress(0.95, '正在清理...')
@@ -704,7 +725,8 @@ class ProjectUpdater:
             if shell.exists():
                 await _rie(_rename_with_retry, shell, old_shell)
             shell_switched = True
-            await _rie(sync_app_shell, project_dir, app_root, self.logger)
+            await _rie(sync_app_shell, project_dir, app_root, self.logger,
+                       subprogress(progress, .95, .98))
 
             report = {
                 'success': True,

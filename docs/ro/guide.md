@@ -557,6 +557,8 @@ Verifică mai întâi numele, termenii și stilul, apoi traduce în loturi inter
 
 ### Centrul de sarcini
 
+La pașii măsurabili, deasupra barei de progres general apar cantitatea procesată și totalul, de exemplu `12/30` sau `80/200 MiB`.
+
 Jurnalul de sub bara de progres afișează etapele, loturile și rezultatele cu marcaje de timp. Aplicația respinge sarcinile noi și modificările obișnuite care intră în conflict cu o sarcină în curs. În timp ce modelul traduce, puteți salva manual traducerile. Operațiile distructive, cum ar fi ștergerea în bloc a traducerilor vizate, sunt blocate. Încercați din nou după încheierea sarcinii curente.
 
 După închiderea browserului, sarcinile continuă cât timp serviciul din fundal rulează. Redeschiderea interfeței permite consultarea progresului. Oprirea serviciului întrerupe sarcinile.

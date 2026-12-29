@@ -568,6 +568,8 @@ Trước tiên, hãy kiểm tra tên nhân vật, thuật ngữ và văn phong, 
 
 ### Trung tâm tác vụ
 
+Với các bước đo được, lượng đã xử lý và tổng lượng hiển thị phía trên thanh tiến độ chung, ví dụ `12/30` hoặc `80/200 MiB`.
+
 Nhật ký dưới thanh tiến trình hiển thị các giai đoạn, lô và kết quả kèm thời gian. Ứng dụng từ chối cả tác vụ mới lẫn chỉnh sửa thông thường nếu có xung đột với tác vụ đang chạy. Trong lúc mô hình dịch, bạn vẫn có thể lưu bản dịch thủ công. Các thao tác gây mất dữ liệu như xóa hàng loạt bản dịch liên quan sẽ bị chặn. Hãy thử lại khi tác vụ hiện tại kết thúc.
 
 Mở lại giao diện để xem tiến độ hoặc xử lý mục đang chờ xác nhận. Khi đóng trình duyệt, tác vụ vẫn tiếp tục nếu dịch vụ nền còn chạy. Dừng dịch vụ sẽ làm gián đoạn tác vụ.

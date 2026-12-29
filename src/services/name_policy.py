@@ -448,6 +448,8 @@ def _collect_mention_stats(
                 'line': r.get('line') or 0,
                 'highlights': highlights,
             })
+    if progress and text_rows:
+        progress(len(text_rows), len(text_rows))
     return stats
 
 

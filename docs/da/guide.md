@@ -554,6 +554,8 @@ Kontrollér først navne, termer og stil, og oversæt derefter brugerflade og di
 
 ### Opgavecenter
 
+Ved målbare trin vises den behandlede og den samlede mængde over den fælles statuslinje, f.eks. `12/30` eller `80/200 MiB`.
+
 Loggen under statuslinjen viser tidspunkter for trin, partier og resultater. Appen afviser nye opgaver og almindelige ændringer, der er i konflikt med en igangværende opgave. Mens modellen oversætter, kan du gemme oversættelser manuelt. Destruktive handlinger som at slette de berørte oversættelser på én gang er blokeret. Prøv igen, når den aktuelle opgave er afsluttet.
 
 Når browseren lukkes, fortsætter opgaverne, så længe baggrundstjenesten kører. Åbn brugerfladen igen for at se status. Afslutning af tjenesten afbryder opgaverne.

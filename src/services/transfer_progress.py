@@ -1,6 +1,8 @@
 """可复用的传输阶段文字，不改变父任务的进度权重。"""
 from collections.abc import Callable
 from pathlib import Path
+from zipfile import ZipFile
+from io import BufferedReader
 import shutil
 import time
 from typing import BinaryIO
@@ -95,3 +97,61 @@ def timed_check(check: Check, emit: Progress | None, value: float, label: str) -
 
     poll()
     return poll
+
+def counted(emit: Progress | None, label: str, done: int, total: int) -> None:
+    """统一按已完成的文件、记录、批次或页计数，空阶段由调用方跳过。"""
+    if emit and total:
+        emit(min(1., done / total), f'{label}... ({done}/{total})')
+
+
+def tracked(items, emit: Progress | None, label: str):
+    """迭代成功后才计入进度。遇到异常或提前中止时不发完成事件。"""
+    if not emit:
+        yield from items
+        return
+    total = len(items)
+    counted(emit, label, 0, total)
+    last = time.monotonic()
+    stride = max(1, total // 200)
+    for i, item in enumerate(items, 1):
+        yield item
+        now = time.monotonic()
+        if i == total or i % stride == 0 or now - last >= .3:
+            counted(emit, label, i, total)
+            last = now
+
+
+class _ZipReader(BufferedReader):
+    """让标准库继续处理 ZIP 路径、目录、CRC，只计量它实际读取的块。"""
+
+    def read(self, size=-1):
+        self.check()
+        block = super().read(size)
+        self.meter.advance(len(block))
+        return block
+
+
+class ExtractionZip(ZipFile):
+    """仅用于解压的只读归档。每次解压都沿用 ZipFile.extract 的路径处理。"""
+
+    def __init__(self, path, emit, label, check):
+        super().__init__(path, 'r')
+        try:
+            self.meter = ByteProgress(emit, label, sum(f.file_size for f in self.infolist()))
+        except BaseException:
+            self.close()
+            raise
+        self.check = check
+
+    def open(self, name, mode='r', pwd=None, *, force_zip64=False):
+        stream = _ZipReader(super().open(name, mode, pwd, force_zip64=force_zip64))
+        stream.check = self.check
+        stream.meter = self.meter
+        return stream
+
+    def unpack(self, dest):
+        for info in self.infolist():
+            self.check()
+            self.extract(info, dest)
+        self.meter.finish()
+        return len(self.infolist())

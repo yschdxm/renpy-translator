@@ -183,7 +183,7 @@ class ProjectManager:
             db.close()
 
     def import_from_zip(self, zip_extract_dir: str,
-                        project_name: str = None, *,
+                        project_name: str = None, *, progress=None, check=lambda: None,
                         before_publish: Callable[[str], None] | None = None) -> dict:
         """从解压的 ZIP 目录导入项目（仅支持新格式 .db）
 
@@ -237,7 +237,16 @@ class ProjectManager:
             with tempfile.TemporaryDirectory(dir=self.projects_dir) as tmp:
                 staged = Path(tmp) / "project"
                 staged.mkdir()
-                shutil.copy2(db_file, staged / "project.db")
+                from services.transfer_progress import ByteProgress
+                from functools import partial
+                game_src = package_dir / "game"
+                size = db_file.stat().st_size
+                for item in game_src.rglob('*'):
+                    check()
+                    if item.is_file():
+                        size += item.stat().st_size
+                meter = ByteProgress(progress, '正在导入项目', size)
+                meter.copy_file(db_file, staged / "project.db", check)
                 copy = ProjectDatabase(str(staged / "project.db"))
                 copy.connect()
                 try:
@@ -245,9 +254,10 @@ class ProjectManager:
                                         "translation_project_id": uuid.uuid4().hex})
                 finally:
                     copy.close()
-                game_src = package_dir / "game"
                 if game_src.exists():
-                    shutil.copytree(game_src, staged / "game")
+                    shutil.copytree(game_src, staged / "game", copy_function=partial(meter.copy_file, check=check))
+                check()
+                meter.finish()
                 if before_publish is not None:
                     before_publish(project_name)
                 staged.rename(project_dir)

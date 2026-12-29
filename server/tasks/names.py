@@ -85,6 +85,8 @@ async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = N
             row = pending[i]
             text = f"角色 {i + 1}/{total} · #{row['id']} · {actions[row['resume_action']]}"
             job.emit_progress(i / max(total, 1), text)
+            service.on_step = lambda fraction, phase: job.emit_progress(
+                (i + fraction) / max(total, 1), f'{text} · {phase}')
             service.on_stage = lambda phase: job.emit_stage(f'{text} · {phase}' if phase else text)
 
         service.on_progress = progress

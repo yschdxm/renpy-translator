@@ -931,7 +931,11 @@ def analyze(translator, items, job, *, errors: dict[str, str] | None = None) -> 
             progress(done / len(validated), stage)
         _check_cancelled(job)
         prompt = _batch_prompt(batch)
-        response = analyze_text(prompt, temperature=0, task_type='name_advice')
+        if hasattr(type(translator), 'analyze_review_batch'):
+            response = translator.analyze_review_batch(
+                [item['key'] for item, _ in batch], prompt, temperature=0, task_type='name_advice')
+        else:
+            response = analyze_text(prompt, temperature=0, task_type='name_advice')
         _check_cancelled(job)
         try:
             parsed = _parse_model_json(response)
@@ -943,7 +947,7 @@ def analyze(translator, items, job, *, errors: dict[str, str] | None = None) -> 
             answers.update(_validate_batch_response(parsed, batch, errors))
         done += len(batch)
         if callable(progress):
-            progress(done / len(validated), f'角色与疑似新名审查 {done}/{len(validated)}')
+            progress(done / len(validated), f'角色与疑似新名审查... ({done}/{len(validated)})')
 
     outputs: list[dict] = []
     for original in validated:

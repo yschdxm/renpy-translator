@@ -24,6 +24,7 @@ import shutil
 from services.game_sources import extract_game_zip  # noqa: F401
 from datetime import datetime
 from functools import partial
+from services.transfer_progress import subprogress, timed_check, tracked
 from pathlib import Path
 
 from logger import TranslationLogger
@@ -372,7 +373,16 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
     recovery_attempts = 0
     repair_rounds = 0
     while recovery_attempts < 5:
-        sdk_result = await run_in_executor(_sdk)
+        # CLI 不报告总工作量。每次尝试单独计时，取消后仍等执行器收回进程再回滚。
+        tick = timed_check(lambda: None, progress, .55, '正在生成 SDK 翻译模板')
+        attempt = asyncio.ensure_future(run_in_executor(_sdk))
+        try:
+            while not attempt.done():
+                _, pending = await asyncio.wait({attempt}, timeout=1)
+                if pending:
+                    tick()
+        finally:
+            sdk_result = await attempt
         if sdk_result['success']:
             break
         if sdk_result.get('cancelled'):
@@ -453,7 +463,7 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
 
 def parse_tl_dir(tl_dir: Path, game_work_dir: Path,
                  logger: TranslationLogger, *,
-                 target_language: str = 'chinese') -> dict:
+                 target_language: str = 'chinese', progress=None) -> dict:
     """解析 SDK 生成的 tl 目录（同步，调用方放 executor）。
 
     当目录内同时存在多个大小写不同的翻译层（如 PocketRainFiles 的 `Chinese` 与 `chinese`）时：
@@ -463,7 +473,7 @@ def parse_tl_dir(tl_dir: Path, game_work_dir: Path,
     """
     from tl_parser import parse_translation_files
     from services.tl_layer_isolation import determine_target_language
-    probe = parse_translation_files(tl_dir, str(game_work_dir), logger=logger)
+    probe = parse_translation_files(tl_dir, str(game_work_dir), logger=logger, progress=progress)
     layers = probe.get('layers') or {}
     sel = determine_target_language(layers, target_language)
     if sel['ambiguous']:
@@ -551,9 +561,9 @@ async def _prepare_local_reviews(db, project_dir, logger, progress, cancel_event
     await pipe.screen_undecided(
         rows, skip_ai_prescreen=True, cancel_event=cancel_event,
         on_progress=lambda phase, n, total: progress(
-            .76 + .05 * n / max(total, 1), f'内嵌文本 · {phase}（{int(n)}/{total}）'),
+            .76 + .05 * n / max(total, 1), f'内嵌文本 · {phase}... ({int(n)}/{total})'),
         on_saved=lambda n, total: progress(
-            .81 + .03 * n / total, f'正在保存内嵌文本（{n}/{total}）'))
+            .81 + .03 * n / total, f'内嵌文本 · 保存判定... ({n}/{total})'))
     del rows
     progress(.85, '正在准备人名关联…')
 
@@ -619,13 +629,13 @@ class ProjectCreator:
             if app_root:
                 progress(0.055, '正在保留 macOS 应用壳...')
                 await _rie(sync_app_shell, project_dir, app_root,
-                           self.logger)
+                           self.logger, subprogress(progress, .055, .06))
             game_work_dir = project_dir / 'game'
 
             # 步骤2: 复制游戏文件（逐文件复制，带进度）
             progress(0.06, '正在复制游戏文件...')
             await copy_with_progress(_rie, game_dir, game_work_dir, progress,
-                                     0.06, 0.10)
+                                     0.06, 0.30)
             progress(0.30, '游戏文件复制完成')
 
             # 步骤3: 解包 rpa & 反编译 rpyc
@@ -663,11 +673,12 @@ class ProjectCreator:
             # 步骤4: SDK 生成翻译文件（自愈重试）
             # SDK 加载 .rpy 时会就地重写同名 .rpyc（反编译产物、游戏自带源码
             # 都会被重编），原始字节码被覆盖后不可再生：先备份，导出时还原
-            await _rie(backup_original_rpyc, game_work_dir, self.logger)
+            await _rie(backup_original_rpyc, game_work_dir, self.logger,
+                       subprogress(progress, .50, .51))
             sdk_path = await resolve_sdk_or_raise(
                 _rie, self.get_sdk_path, game_work_dir, '创建',
                 ensure_sdk=self.ensure_sdk,
-                progress=lambda p, t: progress(0.50 + p * 0.05, t))
+                progress=lambda p, t: progress(0.51 + p * 0.04, t))
             await _rie(record_sdk_usage, db, game_work_dir, sdk_path)
             if sdk_path:
                 progress(0.55, '正在使用 SDK 生成翻译文件...')
@@ -683,9 +694,13 @@ class ProjectCreator:
             tl_result = {}
             if tl_exists:
                 progress(0.62, '正在解析翻译文件...')
-                tl_result = await _rie(
-                    partial(parse_tl_dir, target_language=target.layer)
-                    if target.layer != 'chinese' else parse_tl_dir, tl_dir, game_work_dir, self.logger)
+                import inspect
+                parse = parse_tl_dir
+                if 'progress' in inspect.signature(parse).parameters:
+                    parse = partial(parse, progress=subprogress(progress, .62, .645))
+                if target.layer != 'chinese':
+                    parse = partial(parse, target_language=target.layer)
+                tl_result = await _rie(parse, tl_dir, game_work_dir, self.logger)
                 if target_locale and tl_result.get('layers') and tl_result.get('active_language') != target.layer:
                     raise ValueError('未找到指定目标翻译层，请检查游戏的翻译文件')
 
@@ -705,7 +720,7 @@ class ProjectCreator:
             progress(0.65, '正在解析角色信息...')
             import inspect as _inspect
             _rc_fn = (
-                partial(refresh_characters, skip_template_refresh=True)
+                partial(refresh_characters, skip_template_refresh=True, phases=subprogress(progress, .65, .68))
                 if 'skip_template_refresh' in _inspect.signature(refresh_characters).parameters
                 else refresh_characters
             )
@@ -715,7 +730,7 @@ class ProjectCreator:
             if tl_exists:
                 progress(0.68, '正在定位字符串上下文...')
                 await locate_ui_hints(
-                    _rie, game_work_dir, db, self.logger, '建项')
+                    _rie, game_work_dir, db, self.logger, '建项', subprogress(progress, .68, .7))
 
             progress(0.70, '正在清理冲突文件...')
 

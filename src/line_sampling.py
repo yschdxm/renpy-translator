@@ -84,10 +84,11 @@ def line_scene(line) -> str:
     return (line.get('label') or '') if isinstance(line, dict) else ''
 
 
-def corpus_background(all_lines) -> Counter:
+def corpus_background(all_lines, *, progress=None) -> Counter:
     """全语料词频背景（含目标角色自身——log-odds 的对照基线）"""
     bg = Counter()
-    for ln in all_lines:
+    from services.transfer_progress import tracked
+    for ln in tracked(all_lines, progress, '正在统计项目台词词频'):
         bg.update(tokenize(line_text(ln)))
     return bg
 
@@ -142,7 +143,7 @@ def rare_distinctive_words(word_z, lines, max_df_frac=TIC_MAX_DF_FRAC,
     return cands
 
 
-def dedup_lines(lines, sim_thresh=0.85) -> list:
+def dedup_lines(lines, sim_thresh=0.85, *, progress=None) -> list:
     """精确 + 近似去重（token 集 Jaccard）。模板句（'Yes.'/'Very well.'）
     在真实剧本里大量重复，不去重会吃掉预算。近似比较用倒排索引做块键，
     只比共享中低频词的对，避免全量两两比较。"""
@@ -178,8 +179,10 @@ def dedup_lines(lines, sim_thresh=0.85) -> list:
         return mask
 
     kept_idx = []
-    for i in sorted(range(len(exact_kept)),
-                    key=lambda j: -len(line_text(exact_kept[j]))):
+    from services.transfer_progress import tracked
+
+    order = sorted(range(len(exact_kept)), key=lambda j: -len(line_text(exact_kept[j])))
+    for i in tracked(order, progress, '正在去重和抽样'):
         s = token_sets[i]
         size = len(s)
         group = max(1, size - math.floor(sim_thresh * size))
@@ -385,10 +388,10 @@ def sample_for_analysis(char_lines, all_lines, budget=300, rng=None) -> dict:
 
 
 def sample_with_background(char_lines: list, bg: Counter, budget: int = 300,
-                           rng: random.Random | None = None) -> dict:
+                           rng: random.Random | None = None, *, progress=None) -> dict:
     """按句数预算抽样，复用本次任务的只读项目词频，结果同 sample_for_analysis。"""
     rng = rng or random.Random(0)
-    lines = dedup_lines(char_lines)
+    lines = dedup_lines(char_lines, progress=progress)
     word_z = log_odds_distinctiveness(lines, bg)
     rare_cands = rare_distinctive_words(word_z, lines)
 

@@ -554,6 +554,8 @@ Revisa primero nombres, glosario y estilo, y luego traduce interfaz y diálogos 
 
 ### Centro de tareas
 
+En los pasos medibles, el estado sobre la barra de progreso general muestra la cantidad procesada y el total, por ejemplo, `12/30` o `80/200 MiB`.
+
 El registro bajo la barra de progreso muestra las etapas, los lotes y los resultados con su hora. La aplicación rechaza las tareas nuevas y las ediciones habituales que entren en conflicto con una tarea en curso. Mientras el modelo traduce, puedes guardar traducciones a mano. Se bloquean las acciones destructivas, como borrar en bloque las traducciones afectadas. Vuelve a intentarlo cuando termine la tarea en curso.
 
 Tras cerrar el navegador, las tareas continúan mientras el servicio en segundo plano siga ejecutándose. Vuelve a abrir la interfaz para ver el progreso. Salir del servicio interrumpirá las tareas.

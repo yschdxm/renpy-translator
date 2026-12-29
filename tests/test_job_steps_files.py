@@ -42,7 +42,7 @@ def _finish(env, response):
 @pytest.mark.parametrize('update', [False, True])
 def test_game_source_and_confirmation(api_env, monkeypatch, update):
     client, state, root = api_env
-    script = 'translate chinese start_1:\n    "你好"\n'
+    script = 'translate chinese start_1:\n    # "Hello"\n    "你好"\n'
     _install_fake_sdk(monkeypatch, root / 'sdk', script)
     _setup_sdk_getter(state, root / 'sdk', monkeypatch)
     game = _make_game_dir(root / 'private_source', tl_files={'schinese/script.rpy': script})
@@ -57,8 +57,11 @@ def test_game_source_and_confirmation(api_env, monkeypatch, update):
     assert result['success'] and 'private_source' not in logs
     assert logs.index('游戏目录') < logs.index('解包游戏资源') < logs.index('译本 1 个文件')
     assert logs.index('保留译本') < logs.index('更新完成' if update else '创建成功')
+    assert 'MiB)' in logs or ' B)' in logs or 'KiB)' in logs
+    assert '正在解析源码… (' in logs and '正在定位字符串上下文… (' in logs
     if update:
         assert f"待复核 {result['review']} 条" in logs
+        assert '正在写入新版对话… (1/1)' in logs
 
 
 def test_project_zip_roundtrip_and_delete(api_env):
@@ -67,13 +70,16 @@ def test_project_zip_roundtrip_and_delete(api_env):
     pm.create_project('demo', '').close()
     game = pm.project_dir('demo') / 'game'
     game.mkdir(exist_ok=True)
-    (game / 'one').write_bytes(b'1')
+    (game / 'one').write_bytes(b'1' * (2 << 20))
     result, packed = _finish(api_env, client.post('/api/projects/demo/export-zip'))
     imported, unpacked = _finish(api_env, client.post('/api/projects/import', data={'name': 'copy'},
         files={'file': ('demo.zip', Path(result['path']).read_bytes())}))
     assert imported['project_name'] == 'copy' and (pm.project_dir('copy') / 'game/one').is_file()
     _, deleted = _finish(api_env, client.delete('/api/projects/copy'))
     assert not pm.project_exists('copy') and pm.project_exists('demo')
+    assert '正在复制游戏文件… (2/2 MiB)' in packed
+    assert '正在打包项目… (' in packed and 'MiB)' in unpacked
+    assert '正在导入项目… (' in unpacked
     assert packed.index('备份项目') < packed.index('已复制 1 个') < packed.index('已打包 2 个')
     assert unpacked.index('已解压 2 项') < unpacked.index('正在导入') < unpacked.index('已导入')
     assert deleted.index('统计项目文件') < deleted.index('删除项目文件') < deleted.index('删除完成')
@@ -92,6 +98,8 @@ def test_backup_attach_reuse_and_verify(api_env):
     assert first == second
     verified, checks = _finish(api_env, client.post(f"/api/backups/{first['id']}/verify"))
     assert verified['verified'] and first['id'] not in logs + reused + checks
+    assert '正在解压原游戏包… (6/6 B)' in logs
+    assert '正在备份原始游戏… (6/6 B)' in logs
     assert logs.index('解压') < logs.index('已归档 1 个') < logs.index('已关联')
     assert reused.index('复用已有备份') < reused.index('已关联')
     assert ' B)' in checks and '校验通过' in checks
@@ -304,7 +312,7 @@ async def test_sdk_ready_only_after_validation(runtime, monkeypatch, valid):
         assert '就绪' not in logs and runtime.app_db.get_job(job.id)['progress'] < 1
 
 
-@pytest.mark.parametrize('phase', ['下载', '解压'])
+@pytest.mark.parametrize('phase', ['下载', '解压', '安装'])
 async def test_sdk_cancel_in_stream_or_unpack(runtime, monkeypatch, phase):
     data = _make_zip_bytes({f'renpy-8.5.3-sdk/{i}': 'x' for i in range(50)})
     response = io.BytesIO(data)
@@ -314,14 +322,17 @@ async def test_sdk_cancel_in_stream_or_unpack(runtime, monkeypatch, phase):
     job = Mock(cancel_event=threading.Event())
 
     def stop(value, text):
-        if value > 0 and text.startswith(f'正在{phase}') and '/' in text:
+        if value > 0 and text.startswith(f'正在{phase}') and ('/' in text or phase == '安装'):
             job.cancel_event.set()
 
     job.emit_progress.side_effect = stop
     with pytest.raises(JobCancelled):
         await sdk_download.make_download_body(runtime, '8.5.3')(job)
     assert not list((runtime.root / 'tools').iterdir())
-    runtime.sdk_manager.is_valid_sdk.assert_not_called()
+    if phase != '安装':
+        runtime.sdk_manager.is_valid_sdk.assert_not_called()
+    else:
+        runtime.sdk_manager.is_valid_sdk.assert_called_once()
 
 
 async def test_inline_sdk_retry_does_not_log_network_details(runtime, monkeypatch):
@@ -476,3 +487,39 @@ async def test_backup_attach_uses_registry_for_active_tasks(tmp_path):
             finally:
                 gate.set()
                 await wait_job(client, active.id, 'succeeded')
+
+
+def test_shell_and_bytecode_measure_only_copied_files(tmp_path):
+    from services.game_pipeline import sync_app_shell
+    from services.original_rpyc import backup_original_rpyc
+
+    events = []
+    app = tmp_path / 'app'
+    game = app / 'Contents/Resources/autorun/game'
+    game.mkdir(parents=True)
+    (game / 'main.rpyc').write_bytes(b'test')
+    (app / 'Contents/info').write_bytes(b'abc')
+    emit = lambda p, text: events.append((p, text))
+    assert sync_app_shell(tmp_path, app, progress=emit)
+    assert events[-1] == (1., '正在保留 macOS 应用壳... (3/3 B)')
+    assert backup_original_rpyc(game.parent, progress=emit) == 1
+    assert events[-1] == (1., '正在备份原始脚本... (1/1)')
+
+
+def test_cancel_after_backup_leaves_project_unlinked(api_env, monkeypatch):
+    from server import originals
+    client, state, root = api_env
+    state.project_manager.create_project('sample', '').close()
+    game = _make_game_dir(root / 'source')
+
+    def cancel(state, source, name, directory, job, *args, **kwargs):
+        job.cancel_event.set()
+        return 'unused'
+
+    bind = Mock()
+    monkeypatch.setattr(originals, 'archive', cancel)
+    monkeypatch.setattr(originals, 'link', bind)
+    reply = client.post('/api/backups/attach/sample', data={'game_dir': str(game)})
+    jid = reply.raise_for_status().json()['job_id']
+    assert _wait_job(client, state, jid)['status'] == 'cancelled'
+    bind.assert_not_called()

@@ -285,7 +285,7 @@ def _confidence(text: str, kind: str) -> str:
     return 'low'
 
 
-def find_candidates(game_dir: str) -> list:
+def find_candidates(game_dir: str, progress=None) -> list:
     """扫描游戏目录，找出未包 _() 的可显示字符串候选
 
     Args:
@@ -298,25 +298,22 @@ def find_candidates(game_dir: str) -> list:
     base = game_path / 'game' if (game_path / 'game').exists() else game_path
 
     candidates = []
-    seen_files = set()
-    for root in roots:
-        for rpy_file in sorted(root.rglob('*.rpy')):
-            if rpy_file in seen_files:
-                continue
-            seen_files.add(rpy_file)
-            if _EXCLUDE_DIRS & set(rpy_file.relative_to(game_path).parts[:-1]):
-                continue
-            try:
-                content = rpy_file.read_text(encoding='utf-8', errors='ignore')
-            except OSError:
-                continue
-            try:
-                rel = rpy_file.relative_to(base).as_posix()
-            except ValueError:
-                # 游戏根目录（game/ 之外）的 .rpy 不属于 base，
-                # 改用相对 game_path 的路径，避免整个扫描崩溃
-                rel = rpy_file.relative_to(game_path).as_posix()
-            _scan_file(str(rpy_file), rel, content, candidates)
+    from services.transfer_progress import tracked
+    paths = dict.fromkeys(p for root in roots for pattern in ('*.rpy',)
+                          for p in sorted(root.rglob(pattern))
+                          if not _EXCLUDE_DIRS.intersection(p.relative_to(game_path).parts[:-1]))
+    for rpy_file in tracked(paths, progress, '正在扫描内嵌文本'):
+        try:
+            content = rpy_file.read_text(encoding='utf-8', errors='ignore')
+        except OSError:
+            continue
+        try:
+            rel = rpy_file.relative_to(base).as_posix()
+        except ValueError:
+            # 游戏根目录（game/ 之外）的 .rpy 不属于 base，
+            # 改用相对 game_path 的路径，避免整个扫描崩溃
+            rel = rpy_file.relative_to(game_path).as_posix()
+        _scan_file(str(rpy_file), rel, content, candidates)
 
     candidates.sort(key=lambda c: (c.rel_file, c.line, c.col_start))
     return candidates

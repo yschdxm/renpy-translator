@@ -551,6 +551,8 @@ Először ellenőrizze a neveket, a kifejezéseket és a stílust, majd fordíts
 
 ### Feladatközpont
 
+A mérhető lépéseknél a teljes folyamatjelző felett látható a feldolgozott és a teljes mennyiség, például `12/30` vagy `80/200 MiB`.
+
 A folyamatjelző alatti napló időbélyeggel mutatja a szakaszokat, a kötegeket és az eredményeket. Az alkalmazás elutasítja a futó feladattal ütköző új feladatokat és szokásos módosításokat. Amíg a modell fordít, kézzel mentheti a fordításokat. Az adatvesztéssel járó műveleteket, például az érintett fordítások tömeges törlését ilyenkor letiltja a rendszer. Próbálja újra, ha a futó feladat véget ért.
 
 A böngésző bezárása után a feladatok tovább futnak, amíg a háttérszolgáltatás működik. Az interfész újranyitásakor megtekintheti a folyamatot. A szolgáltatásból kilépve a feladatok megszakadnak.

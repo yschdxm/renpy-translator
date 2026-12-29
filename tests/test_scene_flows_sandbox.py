@@ -214,6 +214,13 @@ def test_run_sandbox_empty_jobs_and_success_harvest_lifecycle(tmp_path, monkeypa
     results['avatar:corrupt'] = ['does_not_exist.png']
     Image.new('RGB', (40, 40), (0, 255, 0)).save(out_dir / 'avatar__allgreen.png')
     results['avatar:allgreen'] = ['avatar__allgreen.png']
+    def stop_at_end(value, text):
+        if value == 1:
+            raise InterruptedError('cancel')
+
+    with pytest.raises(InterruptedError):
+        render_sandbox.harvest_avatars(results, str(cache), stop_at_end)
+    assert not list((cache / 'avatars').rglob('*.png'))
     avatars = render_sandbox.harvest_avatars(results, str(cache))
     assert avatars == {
         'anna': '@cache/avatars/anna.png',
@@ -297,6 +304,12 @@ def test_story_graph_engine_render_and_cache_reuse(tmp_path, sample_project, mon
     assert stats['avatars'] >= 1
     assert len(calls) == 1
     assert any('引擎渲染完成' in t for _, t in progress_events)
+    assert any('正在解析剧情脚本... (' in t for _, t in progress_events)
+    assert any('正在收集渲染截图... (' in t for _, t in progress_events)
+    assert any(t == '正在整理剧情节点... (2/2)' for _, t in progress_events)
+    assert any('正在整理场景数据... (' in t for _, t in progress_events)
+    assert any('正在映射剧情节点... (2/2)' == t for _, t in progress_events)
+    assert [p for p, _ in progress_events] == sorted(p for p, _ in progress_events)
     assert sample_project.get_char_avatars()['a'] == '@cache/avatars/a.png'
 
     # 二次构建命中 _thumb_manifest.json，不重复启动沙盒
@@ -346,6 +359,10 @@ async def test_relations_task_engine_avatars_flow(tmp_path, sample_project, monk
     job = Mock(cancel_event=Event())
     result = await body(job)
     assert result['relations'] == 1
+    events = [call.args for call in job.emit_progress.call_args_list]
+    assert any('正在整理人物关系... (1/1)' == t for _, t in events)
+    assert any('正在收集渲染截图... (' in t for _, t in events)
+    assert [p for p, _ in events] == sorted(p for p, _ in events)
     assert len(calls) == 1
     assert sample_project.get_char_avatars()['a'] == '@cache/avatars/a.png'
 

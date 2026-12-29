@@ -543,6 +543,8 @@ Kurulum tamamlandıktan sonra proje kitaplığı, model yapılandırmasından d�
 
 ### Görev merkezi
 
+Ölçülebilen adımlarda işlenen ve toplam miktar genel ilerleme çubuğunun üzerinde `12/30` veya `80/200 MiB` şeklinde gösterilir.
+
 İlerleme çubuğunun altındaki günlükte aşamalar, gruplar ve sonuçlar zaman damgalarıyla gösterilir. Uygulama, çalışan bir görevle çakışan yeni görevleri ve normal düzenlemeleri reddeder. Model çeviri yaparken çevirileri elle kaydedebilirsiniz. İlgili çevirileri topluca temizlemek gibi veri kaybına yol açan işlemler bu sırada engellenir. Geçerli görev sona erdiğinde yeniden deneyin.
 
 Tarayıcıyı kapattıktan sonra arka plan hizmeti çalıştığı sürece görevler devam eder. Arayüzü yeniden açınca ilerlemeyi görebilirsiniz. Hizmetten çıkmak görevleri keser.

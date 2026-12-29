@@ -554,6 +554,8 @@ Semak nama watak, istilah dan gaya dahulu, kemudian terjemahkan UI dan dialog se
 
 ### Pusat tugas
 
+Bagi langkah yang boleh diukur, jumlah yang telah diproses dan jumlah keseluruhan dipaparkan di atas bar kemajuan utama, misalnya `12/30` atau `80/200 MiB`.
+
 Log di bawah bar kemajuan memaparkan peringkat, kelompok dan hasil berserta masa. Aplikasi menolak tugas baharu dan suntingan biasa yang bercanggah dengan tugas yang sedang berjalan. Semasa model menterjemah, anda boleh menyimpan terjemahan secara manual. Tindakan yang memusnahkan data seperti memadam terjemahan berkaitan secara pukal disekat. Cuba lagi setelah tugas semasa tamat.
 
 Selepas pelayar ditutup, tugas terus berjalan selagi perkhidmatan latar belakang masih aktif. Buka semula antara muka untuk melihat kemajuan. Menghentikan perkhidmatan mengganggu tugas.

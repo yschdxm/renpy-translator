@@ -3,7 +3,7 @@ import asyncio
 import shutil
 import tempfile
 import uuid
-import zipfile
+from services.transfer_progress import ExtractionZip, subprogress
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
@@ -161,13 +161,13 @@ async def _prepare_original(state, job, name, source, cleanup):
             job.emit_progress(0.04, '正在还原 Android 资源...')
             source['dir'] = await state.run_sync(
                 extract_game_zip, parts, target,
-                lambda i, n: job.emit_progress(0.04, f'正在还原 Android 资源... ({i}/{n})'),
-                job.check_cancelled, source_info=source)
+                check=job.check_cancelled, source_info=source,
+                byte_progress=subprogress(job.emit_progress, .04, .05), label='正在还原 Android 资源')
     else:
         parts = source.get('parts', [])
         mobile = source.get('android', False)
         if parts:
-            job.emit_progress(0.04, f'正在识别游戏包... ({len(parts)} 个文件)')
+            job.emit_progress(.025, f'正在识别游戏包... ({len(parts)} 个文件)')
             from services.game_pipeline import resolve_game_root
             candidate = await state.run_sync(resolve_game_root, source['dir'])
             if not (candidate / 'game').is_dir():
@@ -180,12 +180,13 @@ async def _prepare_original(state, job, name, source, cleanup):
         if enabled is None:
             enabled = prefs.backup
         if enabled:
+            start = .025 if parts else .01
             if mobile:
                 key = await state.run_sync(originals.archive, state, parts[0].parent, name,
-                                           prefs.directory, job, source.get('version', ''), True, parts)
+                                           prefs.directory, job, source.get('version', ''), True, parts, start=start)
             else:
                 key = await state.run_sync(originals.archive, state, source['dir'], name,
-                                           prefs.directory, job, source.get('version', ''))
+                                           prefs.directory, job, source.get('version', ''), start=start)
         else:
             job.emit_log('本次不备份原游戏')
     if source.get('android'):
@@ -256,12 +257,11 @@ def _make_create_body(state: AppState, name: str,
                 def _extract():
                     return extract_game_zip(
                         game_dir_holder.get('parts', game_dir_holder['zip_path']), extract_dir,
-                        lambda c, t: job.emit_progress(
-                            0.01 + (c / max(t, 1)) * 0.04,
-                            f'正在解压游戏文件... ({c}/{t})'), job.check_cancelled,
+                        check=job.check_cancelled, label='正在解压游戏文件',
+                        byte_progress=subprogress(job.emit_progress, .01, .025),
                         source_info=game_dir_holder)
                 game_dir_holder['dir'] = await state.run_sync(_extract)
-                job.emit_progress(0.05, '解压完成')
+                job.emit_progress(.025, '解压完成')
 
             job.check_cancelled()
             prefs, key = await _prepare_original(state, job, name, game_dir_holder, cleanup_paths)
@@ -439,21 +439,14 @@ async def import_project(request: Request, file: UploadFile | None = File(None),
 
         def _do_import():
             with tempfile.TemporaryDirectory() as temp_dir:
-                with zipfile.ZipFile(zip_path, 'r') as zf:
-                    # 逐项解压计数（与游戏 zip 解压同策略，大包不再无进度干等）
-                    infos = zf.infolist()
-                    total = len(infos)
-                    for i, info in enumerate(infos, 1):
-                        job.check_cancelled()
-                        zf.extract(info, temp_dir)
-                        if i % 10 == 0 or i == total:
-                            job.emit_progress(
-                                0.05 + (i / total) * 0.65,
-                                f'正在解压项目包... ({i}/{total})')
+                with ExtractionZip(zip_path, subprogress(job.emit_progress, .05, .7),
+                                   '正在解压项目包', job.check_cancelled) as zf:
+                    total = zf.unpack(temp_dir)
                 job.emit_progress(0.7, f'项目包已解压 {total} 项')
                 job.emit_progress(0.7, '正在导入项目...')
                 return state.project_manager.import_from_zip(
-                    temp_dir, name or None,
+                    temp_dir, name or None, progress=subprogress(job.emit_progress, .7, .99),
+                    check=job.check_cancelled,
                     before_publish=lambda actual: _prepare_new_schedules(state, actual, job))
 
         try:
@@ -536,12 +529,11 @@ def _make_update_body(state: AppState, name: str,
                 def _extract():
                     return extract_game_zip(
                         game_dir_holder.get('parts', game_dir_holder['zip_path']), extract_dir,
-                        lambda c, t: job.emit_progress(
-                            0.005 + (c / max(t, 1)) * 0.035,
-                            f'正在解压游戏文件... ({c}/{t})'), job.check_cancelled,
+                        check=job.check_cancelled, label='正在解压游戏文件',
+                        byte_progress=subprogress(job.emit_progress, .005, .025),
                         source_info=game_dir_holder)
                 game_dir_holder['dir'] = await state.run_sync(_extract)
-                job.emit_progress(0.04, '解压完成')
+                job.emit_progress(.025, '解压完成')
 
             _, key = await _prepare_original(state, job, name, game_dir_holder, cleanup_paths)
             game_dir = game_dir_holder['dir']

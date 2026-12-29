@@ -29,7 +29,7 @@ def _raise_copy_failure(action: str, failed: list):
     raise RuntimeError(f'{action}失败：{listed}{more}')
 
 
-def backup_original_rpyc(game_work_dir: Path, logger=None) -> int:
+def backup_original_rpyc(game_work_dir: Path, logger=None, progress=None) -> int:
     """把 game_work_dir/game 下每个尚无旁路文件的 .rpyc 备份为 .rpyc.orig。
 
     已存在旁路文件的不覆盖。返回新建备份数；复制失败抛 RuntimeError，
@@ -42,7 +42,10 @@ def backup_original_rpyc(game_work_dir: Path, logger=None) -> int:
 
     created = 0
     failed = []
-    for rpyc in sorted(game_dir.rglob('*.rpyc')):
+    from services.transfer_progress import tracked
+
+    scripts = [p for p in sorted(game_dir.rglob('*.rpyc')) if not _sidecar(p).exists()]
+    for rpyc in tracked(scripts, progress, '正在备份原始脚本'):
         sidecar = _sidecar(rpyc)
         if sidecar.exists():
             continue

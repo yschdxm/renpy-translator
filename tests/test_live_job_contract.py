@@ -297,11 +297,11 @@ async def test_all_names_preparation_then_live_output(tmp_path, monkeypatch, sto
     finish = threading.Event()
     background = line_sampling.corpus_background
 
-    def scan(rows):
+    def scan(rows, **kwargs):
         scans.append(len(rows))
         started.set()
         assert proceed.wait(10)
-        return background(rows)
+        return background(rows, **kwargs)
 
     class NamesModel(Model):
         def reply(self, req):

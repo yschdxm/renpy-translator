@@ -7,7 +7,7 @@
 所有 async helper 接收 _rie（绑定 loop 与 None executor 的
 run_in_executor 偏函数）调度阻塞调用，不自己拿事件循环。
 """
-import asyncio
+from services.transfer_progress import ByteProgress, counted, subprogress, tracked
 import json as _json
 import os
 import re
@@ -78,7 +78,7 @@ def find_app_root(resolved: Path) -> Path | None:
 
 
 def sync_app_shell(project_dir: Path, app_root: Path | None,
-                   logger: 'TranslationLogger' = None) -> bool:
+                   logger: 'TranslationLogger' = None, progress=None) -> bool:
     """快照/清除 macOS 应用壳 app-shell/，返回是否留下壳。
 
     壳 = .app 中除工程根外的骨架（Info.plist、MacOS 启动器、Resources/
@@ -99,17 +99,19 @@ def sync_app_shell(project_dir: Path, app_root: Path | None,
     skip = ('Contents', 'Resources', 'autorun')  # 工程根随 game/ 走
     count = 0
     try:
-        for src in app_root.rglob('*'):
+        paths = [p for p in app_root.rglob('*') if p.relative_to(app_root).parts[:3] != skip]
+        meter = ByteProgress(progress, '正在保留 macOS 应用壳',
+                             sum(p.stat().st_size for p in paths if p.is_file()))
+        for src in paths:
             rel = src.relative_to(app_root)
-            if rel.parts[:3] == skip:
-                continue
             dst = tmp_shell / rel
             if src.is_dir():
                 dst.mkdir(parents=True, exist_ok=True)
             else:
                 dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
+                meter.copy_file(src, dst, lambda: None)
                 count += 1
+        meter.finish()
     except BaseException:
         shutil.rmtree(tmp_shell, ignore_errors=True)
         raise
@@ -135,7 +137,7 @@ _TL_QUOTED_SPEAKER_RE = re.compile(
     r'^\s*#\s+"((?:[^"\\]|\\.)*)"\s+"')
 
 
-def _scan_quoted_speakers_from_tl(game_work_dir: Path) -> set:
+def _scan_quoted_speakers_from_tl(game_work_dir: Path, emit=None) -> set:
     """从 tl 模板注释行捞引号说话人（补集）。
 
     纯 rpyc 且反编译失败的游戏源码扫描为空，quoted_speakers 只能靠
@@ -145,7 +147,7 @@ def _scan_quoted_speakers_from_tl(game_work_dir: Path) -> set:
     if not tl_root.exists():
         return set()
     out = set()
-    for rpy in tl_root.rglob('*.rpy'):
+    for rpy in tracked(list(tl_root.rglob('*.rpy')), emit, '正在扫描翻译模板'):
         try:
             content = rpy.read_text(encoding='utf-8', errors='ignore')
         except OSError:
@@ -157,25 +159,30 @@ def _scan_quoted_speakers_from_tl(game_work_dir: Path) -> set:
     return out
 
 
-def copy_game_files(src: Path, dst: Path, progress_state: dict):
-    """逐文件复制游戏目录（同步，调用方放 executor 并轮询 progress_state）。
-
-    progress_state: {'current': int, 'total': int, 'done': bool}
-    """
+def copy_game_files(src: Path, dst: Path, progress_state: dict, progress=None,
+                    label='正在复制游戏文件', check=lambda: None):
+    """复制到新建的工作目录，保留空目录和文件元数据。"""
     try:
         if dst.exists():
             shutil.rmtree(dst)
         src = Path(src)
-        total = sum(1 for _ in src.rglob('*') if _.is_file())
-        progress_state['total'] = total if total > 0 else 1
+        size = total = 0
+        for path in src.rglob('*'):
+            check()
+            if path.is_file():
+                total += 1
+                size += path.stat().st_size
+        progress_state['total'] = total or 1
+        meter = ByteProgress(progress, label, size)
         dst.mkdir(parents=True, exist_ok=True)
         for root, dirs, files in os.walk(src):
             rel_root = Path(root).relative_to(src)
             dst_root = dst / rel_root
             dst_root.mkdir(parents=True, exist_ok=True)
             for f in files:
-                shutil.copy2(Path(root) / f, dst_root / f)
+                meter.copy_file(Path(root) / f, dst_root / f, check)
                 progress_state['current'] += 1
+        meter.finish()
     finally:
         progress_state['done'] = True
 
@@ -183,18 +190,8 @@ def copy_game_files(src: Path, dst: Path, progress_state: dict):
 async def copy_with_progress(_rie, src_dir, game_work_dir: Path, progress,
                              start_pct: float, end_pct: float,
                              label: str = '正在复制游戏文件...'):
-    """复制游戏文件并轮询回报进度（两条管线共用骨架，
-    仅进度区间 [start_pct, end_pct] 与文案不同）"""
-    copy_progress = {'current': 0, 'total': 0, 'done': False}
-    copy_task = _rie(copy_game_files, Path(src_dir), game_work_dir,
-                     copy_progress)
-    while not copy_progress['done']:
-        total, current = copy_progress['total'], copy_progress['current']
-        if total > 0:
-            progress(start_pct + (current / total) * (end_pct - start_pct),
-                     f'{label} ({current}/{total})')
-        await asyncio.sleep(0.3)
-    await copy_task
+    await _rie(copy_game_files, Path(src_dir), game_work_dir, {'current': 0},
+               subprogress(progress, start_pct, end_pct), label.rstrip('.…'))
 
 
 async def unpack_and_decompile(_rie, game_work_dir: Path, db, logger,
@@ -220,7 +217,9 @@ async def unpack_and_decompile(_rie, game_work_dir: Path, db, logger,
         return parser.parse_directory(
             str(game_work_dir), extract_rpa=True,
             work_dir=str(game_work_dir),
-            decompile_rpyc=True
+            decompile_rpyc=True, phases=subprogress(progress, .30, .49),
+            progress_cb=lambda done, total, _: counted(
+                subprogress(progress, .433, .49), '正在解析源码', done, total),
         )
 
     result = await _rie(_parse)
@@ -387,7 +386,7 @@ def extract_character_name_sources(
 
 def refresh_characters(game_work_dir: Path, db, dialogues: list,
                        reset_counts: bool = False, progress=None,
-                       cancel=None, *, skip_template_refresh: bool = False):
+                       cancel=None, *, skip_template_refresh: bool = False, phases=None):
     """解析角色 + 统计各角色台词数（同步，调用方放 executor）。
 
     reset_counts: 更新管线重算前先清零（update_character_lines_count
@@ -399,9 +398,14 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
     cancel: 可选的 threading.Event；置位后在解析阶段中止，不写库。
     """
     from renpy_parser import ParseCancelled, RenpyParser
+    def scanned(done, total, path):
+        if progress:
+            progress(done, total, path)
+        counted(subprogress(phases, 0., .55), '正在解析源码', done, total)
+
     char_result = RenpyParser().parse_directory(
         str(game_work_dir), extract_rpa=False,
-        progress_cb=progress, cancel=cancel)
+        progress_cb=scanned, cancel=cancel)
     if cancel is not None and cancel.is_set():
         raise ParseCancelled()
     # 引号说话人（"Ricardo" "..." 匿名角色）：字面量即游戏内显示名，
@@ -410,12 +414,12 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
     # tl 模板扫描作补集：纯 rpyc 反编译失败时源码扫描为空
     quoted = {q.replace('\\"', '"')
               for q in char_result.get('quoted_speakers') or []}
-    quoted |= _scan_quoted_speakers_from_tl(game_work_dir)
+    quoted |= _scan_quoted_speakers_from_tl(game_work_dir, subprogress(phases, .55, .68))
     # 具名角色：源码构造证据（Character/工厂函数），display_name 取
     # 名字字面量；动态名占位（[mc] 之类，玩家命名主角）标 is_placeholder
     characters = []
     name_sources = []
-    for c in char_result['characters']:
+    for c in tracked(char_result['characters'], subprogress(phases, .68, .75), '正在整理角色'):
         row = {"variable": c.variable, "display_name": c.name,
                # dynamic=True（或由 kind 继承）：导出侧不写名字覆盖
                "is_dynamic": bool(getattr(c, 'dynamic', False)),
@@ -434,7 +438,7 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
     # display_name 留空（显示层兜底变量名）。is_placeholder 是
     # [动态名] 角色的专用标记，此处不用
     named = {c['variable'] for c in characters}
-    for d in dialogues:
+    for d in tracked(dialogues, subprogress(phases, .75, .82), '正在匹配说话人'):
         var = d.get('character', '')
         if var and var not in named:
             named.add(var)
@@ -453,18 +457,18 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
 
     # 统计每个角色的台词数并更新 characters 表
     line_counts = {}
-    for d in dialogues:
+    for d in tracked(dialogues, subprogress(phases, .82, .9), '正在统计角色台词'):
         char = d.get('character', '')
         if char:
             line_counts[char] = line_counts.get(char, 0) + 1
     # variable_map: variable -> display_name
     var_map = db.get_variable_map()
-    for var_name, count in line_counts.items():
+    for var_name, count in tracked(line_counts.items(), subprogress(phases, .9, 1.), '正在更新角色台词数'):
         db.update_character_lines_count(var_map.get(var_name, var_name), count)
 
 
 async def locate_ui_hints(_rie, game_work_dir: Path, db, logger,
-                          action: str):
+                          action: str, progress=None):
     """回扫源码定位 UI 字符串出处并写回 context_hint；失败仅告警不阻断。
 
     action: '建项' 或 '更新'，仅用于告警文案。
@@ -472,8 +476,8 @@ async def locate_ui_hints(_rie, game_work_dir: Path, db, logger,
     from renpy_parser import RenpyParser
     try:
         hints = await _rie(
-            RenpyParser().locate_ui_string_contexts, str(game_work_dir))
-        matched = await _rie(db.update_ui_hints, hints)
+            RenpyParser().locate_ui_string_contexts, str(game_work_dir), subprogress(progress, 0., .8))
+        matched = await _rie(db.update_ui_hints, hints, subprogress(progress, .8, 1.))
         logger.info(f'UI 上下文定位: {matched} 条命中', panel='projects')
     except Exception as e:
         logger.warning(f'UI 上下文定位失败（不影响{action}）: {e}',

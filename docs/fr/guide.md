@@ -555,6 +555,8 @@ Vérifiez d’abord les noms de personnages, la terminologie et le style, puis t
 
 ### Centre des tâches
 
+Pour les étapes mesurables, la quantité traitée et le total s’affichent au-dessus de la barre de progression globale, par exemple `12/30` ou `80/200 MiB`.
+
 Le journal sous la barre de progression indique l’heure de chaque étape, lot et résultat. L’application refuse toute nouvelle tâche ou modification courante incompatible avec une tâche en cours. Pendant que le modèle traduit, vous pouvez enregistrer vos traductions manuellement. Les opérations destructrices comme l’effacement en masse des traductions concernées sont alors bloquées. Réessayez une fois la tâche en cours terminée.
 
 Une fois le navigateur fermé, les tâches se poursuivent tant que le service en arrière-plan fonctionne. Rouvrez l’interface pour consulter leur progression. L’arrêt du service interrompt les tâches.

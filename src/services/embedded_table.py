@@ -25,6 +25,7 @@ import re
 from pathlib import Path
 
 from embedded_strings import resolve_source_root
+from services.transfer_progress import subprogress, tracked
 
 ZZ_NAME = 'zz_embedded.rpy'
 
@@ -45,13 +46,13 @@ _STRINGS_HEAD_RE = re.compile(r'^translate\s+(\S+)\s+strings\s*:')
 _TRANSLATE_HEAD_RE = re.compile(r'^translate\s+\S+\s+\S+')
 
 
-def existing_tl_olds(tl_dir: Path, *, target_language: str = 'chinese') -> set:
+def existing_tl_olds(tl_dir: Path, *, target_language: str = 'chinese', progress=None) -> set:
     """其余 tl 文件中属于活动目标层（精确区分大小写）的全部 old 文本（排除 ZZ 自身）。"""
     olds = set()
     tl_dir = Path(tl_dir)
     if not tl_dir.is_dir():
         return olds
-    for rpy in sorted(tl_dir.rglob('*.rpy')):
+    for rpy in tracked(sorted(tl_dir.rglob('*.rpy')), progress, '正在扫描翻译模板'):
         if rpy.name == ZZ_NAME:
             continue
         try:
@@ -75,7 +76,7 @@ def existing_tl_olds(tl_dir: Path, *, target_language: str = 'chinese') -> set:
 
 
 def collect_table_entries(rows: list, source_root: Path,
-                          existing_olds: set) -> tuple:
+                          existing_olds: set, progress=None) -> tuple:
     """从 marked 行收集可写条目：
     - 源码仍存在（raw 字面量 verbatim 仍在原文件里；消失的不写——
       文本回归后下次 regen 自动恢复）
@@ -88,7 +89,7 @@ def collect_table_entries(rows: list, source_root: Path,
     entries = []
     seen = set(existing_olds)
     vanished = duped = 0
-    for r in rows:
+    for r in tracked(rows, progress, '正在核对内嵌文本'):
         path = Path(source_root) / r['rel_file']
         try:
             content = path.read_text(encoding='utf-8', errors='ignore')
@@ -109,7 +110,7 @@ def collect_table_entries(rows: list, source_root: Path,
     return entries, vanished, duped
 
 
-def write_strings_table(tl_dir: Path, entries: list, target_language: str = 'chinese') -> Path:
+def write_strings_table(tl_dir: Path, entries: list, target_language: str = 'chinese', progress=None) -> Path:
     """全量重写 ZZ 文件（格式与 SDK 模板一致，_fill_strings/_parse_strings_block
     已验证可读）；entries 为空时删除文件（无条目不留空壳）。返回文件路径。"""
     tl_dir = Path(tl_dir)
@@ -120,7 +121,7 @@ def write_strings_table(tl_dir: Path, entries: list, target_language: str = 'chi
     tl_dir.mkdir(parents=True, exist_ok=True)
     from services.translation_targets import checked_identifier
     parts = [f'translate {checked_identifier(target_language)} strings:\n']
-    for e in entries:
+    for e in tracked(entries, progress, '正在写入内嵌翻译表'):
         parts.append(f'\n    # {e["file"]}:{e["line"]}\n'
                      f'    old "{escape_tl_old(e["text"])}"\n'
                      f'    new ""\n')
@@ -135,7 +136,7 @@ def write_strings_table(tl_dir: Path, entries: list, target_language: str = 'chi
     return out
 
 
-def regen_embedded_table(db, game_root: Path, logger=None) -> int:
+def regen_embedded_table(db, game_root: Path, logger=None, progress=None) -> int:
     """按库里全部 marked 行重生成 ZZ 翻译表并入库新条目
 
     apply_selection 与项目更新共用：全量重写（消失文本自然淘汰，
@@ -153,7 +154,9 @@ def regen_embedded_table(db, game_root: Path, logger=None) -> int:
 
     rows = db.get_all_marked_embedded()
     entries, vanished, duped = collect_table_entries(
-        rows, source_root, existing_tl_olds(tl_dir, target_language=target.layer))
+        rows, source_root, existing_tl_olds(
+            tl_dir, target_language=target.layer, progress=subprogress(progress, 0., .3)),
+        subprogress(progress, .3, .5))
     if duped and logger:
         logger.info(
             f'内嵌翻译表: {duped} 条文本已有现有 old 条目（译文由其提供，'
@@ -165,18 +168,19 @@ def regen_embedded_table(db, game_root: Path, logger=None) -> int:
     out = tl_dir / ZZ_NAME
     previous = out.read_bytes() if out.exists() else None
     try:
-        out = write_strings_table(tl_dir, entries, target.layer)
+        out = write_strings_table(tl_dir, entries, target.layer, subprogress(progress, .5, .6))
         if not entries:
             return 0
 
         # 解析回读（入库形态由解析器决定，与导出填充的 key 形态严格一致），
         # 仅回读活动层 'chinese'，避免同目录内非目标层（如 Chinese）混入
         tl_result = parse_translation_files(
-            tl_dir, str(game_root), logger, target.layer
+            tl_dir, str(game_root), logger, target.layer, subprogress(progress, .6, .9)
         )
         hint_map = {e['db_form']: e['hint'] for e in entries}
         new_items = []
-        for it in tl_result.get('ui_texts', []):
+        for it in tracked(tl_result.get('ui_texts', []), subprogress(progress, .9, 1.),
+                          '正在核对翻译表条目'):
             if it['original_text'] in hint_map:
                 it['context_hint'] = hint_map[it['original_text']]
                 new_items.append(it)

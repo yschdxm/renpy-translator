@@ -57,7 +57,7 @@ async def test_local_scan_persists_stages_and_rules_only_in_target(tmp_path, mon
         assert job['payload'] == {'name': 'second'}
         lines = logs(state, job_id)
         for stage in ('扫描内嵌文本', '扫描内嵌插值文本', '扫描模块内嵌文本', '合并内嵌文本',
-                      '规则分流', '保存本地判定', '1/1', '本地扫描完成'):
+                      '本地规则初筛（不调用模型） · 规则分流', '保存判定… (1/1)', '本地扫描完成'):
             assert any(stage in line for line in lines), lines
         assert 'Synthetic label' not in str(lines)
         assert state.current_project == 'sample' and not state.db.embedded_review(all_rows=True)

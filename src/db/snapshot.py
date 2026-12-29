@@ -14,10 +14,13 @@ def open_readonly_sqlite(db_path: str | Path) -> sqlite3.Connection:
     return conn
 
 
-def clone_sqlite_readonly(src_db: str | Path, dst_db: str | Path) -> Path:
+def clone_sqlite_readonly(src_db: str | Path, dst_db: str | Path, progress=None) -> Path:
     dst_path = Path(dst_db)
     dst_path.parent.mkdir(parents=True, exist_ok=True)
     with closing(open_readonly_sqlite(src_db)) as source:
         with closing(sqlite3.connect(dst_path)) as dest:
-            source.backup(dest)
+            if progress is None:
+                source.backup(dest)
+            else:
+                source.backup(dest, pages=256, progress=lambda _, left, total: progress(total - left, total))
     return dst_path
