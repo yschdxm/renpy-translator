@@ -120,9 +120,10 @@ Oltre al flusso principale di traduzione ed esportazione, sono incluse due viste
   - Il comando Controlla aggiornamenti usa GitHub Release e consente il controllo manuale e la verifica automatica silenziosa all’avvio.
 - **Sistema di attività e diagnostica**
   - Attività lunghe persistenti in background e log SSE in tempo reale, con pannello del centro attività, barra di stato e indicatore di esecuzione. Al ricaricamento o al riavvio si riconnette e riproduce gli eventi automaticamente.
-  - Il registro sotto la barra di avanzamento mostra fasi, lotti e risultati con l’orario. In caso di conflitto, la nuova attività viene rifiutata. Riprova al termine dell’attività in corso.
+  - Il registro sotto la barra di avanzamento mostra fasi, lotti e risultati con l’orario. L’app rifiuta le nuove attività e le normali modifiche in conflitto con un’attività in corso. Mentre il modello traduce puoi salvare le traduzioni manualmente. Le operazioni distruttive come la cancellazione in blocco delle traduzioni interessate sono bloccate. Riprova al termine dell’attività in corso.
+  - Puoi pianificare 15 tipi di attività. La scansione automatica dei testi incorporati usa solo regole locali, senza chiamare il modello né chiedere conferma. La verifica riguarda solo il backup del gioco originale già collegato al progetto di destinazione.
   - Le attività interattive possono essere sospese in attesa di conferma umana, ad esempio quando viene rilevata una traduzione esistente o si rivede testo incorporato. Ricaricando la pagina, la finestra di dialogo si riapre automaticamente.
-  - Le attività dello stesso tipo sono mutuamente esclusive per evitare duplicati. La traduzione può fermarsi dopo il lotto corrente o essere interrotta subito. I tentativi successivi completano solo le voci rimaste nell’ambito verificabile dell’attività originale.
+  - La traduzione può fermarsi dopo il lotto corrente o essere interrotta subito. I tentativi successivi completano solo le voci rimaste nell’ambito verificabile dell’attività originale.
   - Le statistiche mostrano l’andamento per modello, tipo di token e progetto. Supportano tariffe per fascia oraria e ricalcolo dei costi storici. I dettagli sono consultabili nel registro delle richieste. Il registro dell’applicazione è filtrabile per parola chiave, livello e modulo e viene conservato per 30 giorni per impostazione predefinita.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Progettazione di base
 - **Frontend e backend separati**. FastAPI REST e SSE. Il server interroga il database come unica fonte autorevole degli eventi e invia gli aggiornamenti incrementali. Il browser conserva lo stato dell’interfaccia. Le attività continuano se ricarichi o chiudi la pagina.
 - **Servizio persistente nell’area di notifica**. Servizio, finestra desktop e browser sono processi indipendenti. Le attività continuano in background anche quando tutte le interfacce sono chiuse.
-- **Persistenza delle attività**. Attività e flussi di eventi vengono salvati in `data/app.db` e riprodotti automaticamente dopo aver ricaricato e ristabilito la connessione. Le attività dello stesso tipo sono mutuamente esclusive. Gli stati di annullamento sono normalizzati per evitare di marcare per errore `cancelled` come `failed`.
+- **Persistenza delle attività**. Attività e flussi di eventi vengono salvati in `data/app.db` e riprodotti automaticamente dopo aver ricaricato e ristabilito la connessione. Le attività in conflitto non possono essere eseguite contemporaneamente. Gli stati di annullamento sono normalizzati per evitare di marcare per errore `cancelled` come `failed`.
 - **Isolamento SQLite**. Ogni progetto ha un `project.db` indipendente. La modalità WAL e un lock rientrante per istanza serializzano letture e scritture concorrenti. Le traduzioni vengono salvate una alla volta.
 - **Diagnostica degli errori**. L’interfaccia segnala gli errori, il registro dell’applicazione conserva il contesto con i dati sensibili oscurati e puoi esportare un pacchetto diagnostico al bisogno.
 - **Risoluzione della cartella radice dei dati**. Priorità di `rt_home`: `RT_HOME` → puntatore della piattaforma → puntatore accanto al programma → cartella portatile scrivibile o cartella dati della piattaforma.

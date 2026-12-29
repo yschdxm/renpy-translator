@@ -10,6 +10,7 @@ import pytest
 import prompt_store
 from server.api import prompts as prompts_api
 from server.errors import ApiError
+from server.jobs.registry import JobRegistry
 
 
 class _StubLogger:
@@ -23,6 +24,7 @@ class _StubState:
     def __init__(self, db=None):
         self.db = db
         self.logger = _StubLogger()
+        self.jobs = JobRegistry(None, None)
 
     async def run_sync(self, fn, *args, **kwargs):
         return fn(*args, **kwargs)

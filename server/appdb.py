@@ -9,10 +9,13 @@ import sqlite3
 import threading
 import uuid
 from collections import OrderedDict
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import usage
+
+ScheduledStart = Callable[[str], tuple[dict, dict]]
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (
@@ -221,13 +224,19 @@ class AppDatabase:
 
     # ---- jobs ----
 
-    def create_job(self, kind: str, label: str, payload: dict) -> str:
+    def create_job(self, kind: str, label: str, payload: dict, *,
+                   scheduled_start: ScheduledStart | None = None) -> str | None:
+        """计划核对、触发标记与任务范围在同一锁和事务内提交。计划过期返回 None。"""
         payload = dict(payload)
         scope = payload.pop('_scope', None)
         if scope:
             payload['resume_version'] = 1
         job_id = uuid.uuid4().hex[:12]
         with self._lock, self._conn:
+            if scheduled_start:
+                expected, fields = scheduled_start(job_id)
+                if not self._update_schedule(expected['id'], expected, fields):
+                    return None
             self._conn.execute(
                 'INSERT INTO jobs(id,kind,label,status,payload_json,created_at,updated_at) '
                 'VALUES(?,?,?,?,?,?,?)',
@@ -300,7 +309,7 @@ class AppDatabase:
         """启动时调用：所有 running/waiting_input → interrupted"""
         with self._lock:
             cur = self._conn.execute(
-                "UPDATE jobs SET status='interrupted', updated_at=? "
+                "UPDATE jobs SET status='interrupted', question_json=NULL, updated_at=? "
                 "WHERE status IN ('running','waiting_input')", (_now(),))
             self._conn.commit()
             return cur.rowcount
@@ -312,6 +321,8 @@ class AppDatabase:
             raw = d.pop(col)
             key = col[:-5]  # 去掉 _json
             d[key] = json.loads(raw) if raw else None
+        if d['status'] in ('interrupted', 'failed', 'cancelled', 'succeeded'):
+            d['question'] = None
         return d
 
     # ---- job_events ----
@@ -377,9 +388,13 @@ class AppDatabase:
             self._conn.commit()
         return tid
 
-    def update_scheduled_task(self, task_id: str, **fields) -> bool:
+    def update_scheduled_task(self, task_id: str, *, expected: dict | None = None, **fields) -> bool:
         """可更新 name/kind/project/params/schedule_type/schedule/
         repeat_policy/enabled/armed_at/last_* 状态字段"""
+        with self._lock, self._conn:
+            return self._update_schedule(task_id, expected, fields)
+
+    def _update_schedule(self, task_id: str, expected: dict | None, fields: dict) -> bool:
         sets, params = [], []
         for key in ('name', 'kind', 'project', 'schedule_type', 'repeat_policy',
                     'armed_at', 'last_job_id', 'last_status', 'last_fired_at'):
@@ -398,11 +413,25 @@ class AppDatabase:
         if not sets:
             return False
         params.append(task_id)
-        with self._lock:
-            cur = self._conn.execute(
-                f'UPDATE scheduled_tasks SET {", ".join(sets)} WHERE id=?', params)
-            self._conn.commit()
+        if expected is not None:
+            row = self._conn.execute(
+                'SELECT * FROM scheduled_tasks WHERE id=?', (task_id,)).fetchone()
+            if not row:
+                return False
+            current = self._sched_row(row)
+            if any(current.get(k) != v for k, v in expected.items()):
+                return False
+        cur = self._conn.execute(
+            f'UPDATE scheduled_tasks SET {", ".join(sets)} WHERE id=?', params)
         return cur.rowcount > 0
+
+    def pause_project_schedules(self, ids: list[str], project: str, message: str) -> None:
+        """按计划 ID 一次更新全部关联，空项目表示已解绑，禁止按旧名称重新定位。"""
+        if ids:
+            with self._lock, self._conn:
+                self._conn.executemany(
+                    'UPDATE scheduled_tasks SET enabled=0,project=?,last_status=? WHERE id=?',
+                    [(project, message, tid) for tid in ids])
 
     def delete_scheduled_task(self, task_id: str) -> bool:
         with self._lock:

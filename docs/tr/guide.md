@@ -385,13 +385,16 @@ Uygulama günlüğü ve istek günlüğü zaman çizelgeleri fare tekerleğiyle 
 
 Görevlerin belirtilen zamanda otomatik çalışmasını sağlar. Tipik kullanım, model hizmetinin ucuz saatlerinde toplu çeviri yapmaktır: gece yatmadan önce ayarlayın, ertesi gün sonucu görün. Kenar çubuğundaki “Akış → Zamanlanmış görevler” bölümünden yeni görev oluşturabilir, parametreleri doğrudan çalıştırmayla aynı ayarlayabilirsiniz (çeviri kapsamı, kişi adı kipi, dışa aktarma seçenekleri vb.) ve **hedef projeyi** belirleyebilirsiniz: saati gelince kaynaklar o proje için bağımsız derlenir ve arayüzde hangi projenin açık olduğuna bağlı kalmaz.
 
+Projenin adını değiştirdiğinizde zamanlamalar yeni proje adını kullanır ve duraklatılır. Kontrol ettikten sonra bunları yeniden etkinleştirebilirsiniz. Projeyi sildiğinizde zamanlamaları geçersiz olur. Aynı adla yeni bir proje oluştursanız bile eski zamanlamalar aktarılmaz.
+
 - **Geri sayım**: dakika, saat veya gün olarak gecikme ayarlayın; bir kez çalıştıktan sonra otomatik devre dışı kalır.
 - **Zaman noktası**: belirtilen anda bir kez tetiklenir veya **her gün yinele** olarak ayarlanır;
 - **Zaman aralığı**: her gün HH:MM–HH:MM penceresinde otomatik başlar (23:00–05:00 gibi gece yarısını aşabilir), **pencere bitince süren görevler otomatik iptal edilir** (geçerli parti tamamlanır); yalnızca bir kez veya her gün yinelenecek şekilde seçilebilir.
 
 - Kaçırılan zaman noktası veya pencere için **tamamlama çalıştırılmaz** (bilgisayar kapalıysa veya hizmet çalışmıyorsa atlanır);
-- Tetiklenen görevler görev merkezine (alt durum çubuğu / zil) girer; ilerleme, başarısızlık ve onay orada işlenir. Gömülü metin gibi elle onay gerektiren görevler görev merkezinde “Onay bekliyor” durumunda durur;
-- Desteklenen görev türleri: diyalog ve arayüz toplu çevirisi, kişi adı çevirisi ve analizi, oyunu dışa aktarma, gömülü metin çıkarma, arayüz metni kaynağını yeniden kurma, öykü ve ilişki grafiği oluşturma, proje paketini dışa aktarma, başarısız kayıtları yeniden deneme.
+- Tetiklenen görevler görev merkezine (alt durum çubuğu / zil) girer; ilerleme, başarısızlık ve onay orada işlenir. Gömülü metin çıkarma gibi elle onay gerektiren görevler görev merkezinde “Onay bekliyor” durumunda durur;
+- 15 görev türünü zamanlayabilirsiniz. Otomatik gömülü metin taraması yalnızca yerel kuralları kullanır, modeli çağırmaz ve onay gerektirmez. Yalnızca hedef projeye önceden bağlanmış orijinal oyun yedeği doğrulanır.
+- Desteklenen görev türleri: diyalog ve arayüz toplu çevirisi, ad çevirisi ve karakter analizi (ayrı ayrı veya birlikte), oyunu dışa aktarma, gömülü metin çıkarma, arayüz metni kaynağını yeniden kurma, öykü ve ilişki grafiği oluşturma, proje paketini dışa aktarma, başarısız kayıtları yeniden deneme.
 
 Zamanlanmış görev, görevin ait olduğu projeden kuralları okur. Onaylanmamış şablonla karşılaşırsa bu kez model isteği göndermez. Lütfen görev merkezindeki son duruma bakın, ilgili projeyi açıp aynı işlemi elle başlatın ve şablonu denetleyin.
 
@@ -536,7 +539,7 @@ Kurulum tamamlandıktan sonra proje kitaplığı, model yapılandırmasından d�
 
 ### Görev merkezi
 
-İlerleme çubuğunun altındaki günlükte aşamalar, gruplar ve sonuçlar zaman damgalarıyla gösterilir. Çakışma durumunda yeni görev reddedilir. Geçerli görev sona erdiğinde yeniden deneyin.
+İlerleme çubuğunun altındaki günlükte aşamalar, gruplar ve sonuçlar zaman damgalarıyla gösterilir. Uygulama, çalışan bir görevle çakışan yeni görevleri ve normal düzenlemeleri reddeder. Model çeviri yaparken çevirileri elle kaydedebilirsiniz. İlgili çevirileri topluca temizlemek gibi veri kaybına yol açan işlemler bu sırada engellenir. Geçerli görev sona erdiğinde yeniden deneyin.
 
 Tarayıcıyı kapattıktan sonra arka plan hizmeti çalıştığı sürece görevler devam eder. Arayüzü yeniden açınca ilerlemeyi görebilirsiniz. Hizmetten çıkmak görevleri keser.
 

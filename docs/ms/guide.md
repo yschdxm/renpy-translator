@@ -396,13 +396,16 @@ Garis masa bagi log aplikasi dan log permintaan menyokong zum menggunakan roda t
 
 Jalankan tugas secara automatik pada masa ditetapkan. Kegunaan lazim ialah terjemahan pukal semasa penyedia model menawarkan harga rendah. Tetapkan sebelum tidur dan semak hasilnya keesokan harinya. Cipta melalui «Aliran → Tugas berjadual» di bar sisi dengan parameter sama seperti pelaksanaan terus, termasuk skop terjemahan, mod nama watak dan pilihan eksport. Tentukan **projek sasaran** kerana pada masa ditetapkan sumber dibina dan dijalankan secara berasingan untuk projek tersebut tanpa bergantung pada projek yang sedang dibuka dalam antara muka.
 
+Apabila nama projek ditukar, jadualnya menggunakan nama projek baharu dan dijeda. Anda boleh mengaktifkannya semula selepas menyemaknya. Apabila projek dipadamkan, jadualnya tidak lagi sah. Projek baharu dengan nama yang sama tidak mewarisi jadual tersebut.
+
 - **Kira detik** menetapkan kelewatan mengikut minit, jam atau hari. Tugas dinyahaktifkan secara automatik selepas dijalankan sekali.
 - **Masa tertentu** dicetuskan sekali pada masa ditetapkan atau ditetapkan sebagai **ulang setiap hari**.
 - **Tempoh harian** bermula secara automatik dalam tetingkap `HH:MM–HH:MM` setiap hari, termasuk merentas tengah malam seperti `23:00–05:00`. **Tugas yang sedang berjalan dibatalkan secara automatik apabila tempoh tamat** selepas kelompok semasa selesai. Pilih sekali sahaja atau ulang setiap hari.
 
 - Masa atau tempoh yang terlepas **tidak dijalankan kemudian** dan dilangkau jika komputer tidak dihidupkan atau perkhidmatan tidak berjalan.
-- Tugas yang dicetuskan masuk ke pusat tugas melalui bar status bawah atau loceng. Kemajuan, kegagalan dan pengesahan semuanya dikendalikan di sana. Tugas yang memerlukan pengesahan manual, seperti teks terbenam, kekal dalam status «Menunggu pengesahan» dalam pusat tugas.
-- Jenis tugas disokong ialah terjemahan pukal dialog/UI, terjemahan dan analisis nama watak, eksport permainan, pengekstrakan teks terbenam, pembinaan semula sumber teks UI, pembinaan graf cerita/hubungan, eksport pakej projek dan percubaan semula entri gagal.
+- Tugas yang dicetuskan masuk ke pusat tugas melalui bar status bawah atau loceng. Kemajuan, kegagalan dan pengesahan semuanya dikendalikan di sana. Tugas yang memerlukan pengesahan manual, seperti pengekstrakan teks terbenam, kekal dalam status «Menunggu pengesahan» dalam pusat tugas.
+- Anda boleh menjadualkan 15 jenis tugas. Imbasan automatik teks terbenam hanya menggunakan peraturan setempat, tanpa memanggil model atau meminta pengesahan. Semakan hanya melibatkan sandaran permainan asal yang sudah dipautkan kepada projek sasaran.
+- Jenis tugas disokong ialah terjemahan pukal dialog/UI, terjemahan nama dan analisis watak secara berasingan atau bersama, eksport permainan, pengekstrakan teks terbenam, pembinaan semula sumber teks UI, pembinaan graf cerita/hubungan, eksport pakej projek dan percubaan semula entri gagal.
 
 Tugas berjadual membaca peraturan daripada projek milik tugas tersebut. Apabila menemui templat yang belum disahkan, permintaan model tidak akan dihantar kali ini. Semak status terakhir dalam Pusat Tugas, buka projek berkaitan untuk memulakan operasi yang sama secara manual dan semak templat.
 
@@ -547,7 +550,7 @@ Semak nama watak, istilah dan gaya dahulu, kemudian terjemahkan UI dan dialog se
 
 ### Pusat tugas
 
-Log di bawah bar kemajuan memaparkan peringkat, kelompok dan hasil berserta masa. Jika tugas bercanggah, tugas baharu ditolak. Cuba lagi setelah tugas semasa tamat.
+Log di bawah bar kemajuan memaparkan peringkat, kelompok dan hasil berserta masa. Aplikasi menolak tugas baharu dan suntingan biasa yang bercanggah dengan tugas yang sedang berjalan. Semasa model menterjemah, anda boleh menyimpan terjemahan secara manual. Tindakan yang memusnahkan data seperti memadam terjemahan berkaitan secara pukal disekat. Cuba lagi setelah tugas semasa tamat.
 
 Selepas pelayar ditutup, tugas terus berjalan selagi perkhidmatan latar belakang masih aktif. Buka semula antara muka untuk melihat kemajuan. Menghentikan perkhidmatan mengganggu tugas.
 

@@ -399,13 +399,16 @@ Beide Zeitleisten unterstützen Zoomen mit dem Mausrad, Verschieben durch Ziehen
 
 Lassen Sie Aufgaben zu einer festen Zeit automatisch ausführen. Typisch ist eine Stapelübersetzung während günstiger Modellzeiten: Abends einrichten, am nächsten Tag das Ergebnis prüfen. Erstellen Sie sie unter „Ablauf → Geplante Aufgaben“ in der Seitenleiste. Die Parameter entsprechen einem direkten Start, etwa Übersetzungsumfang, Namensbehandlung und Exportoptionen. Wählen Sie ein **Zielprojekt**; zum geplanten Zeitpunkt werden die Ressourcen dieses Projekts unabhängig davon verwendet, welches Projekt gerade geöffnet ist.
 
+Wenn Sie ein Projekt umbenennen, übernehmen die geplanten Aufgaben den neuen Projektnamen und werden angehalten. Nach der Prüfung können Sie sie wieder aktivieren. Beim Löschen des Projekts werden die Zeitpläne ungültig. Ein neues Projekt mit demselben Namen übernimmt sie nicht.
+
 - **Countdown** Verzögerung in Minuten, Stunden oder Tagen; einmal ausgeführt, deaktiviert sich die Aufgabe automatisch.
 - **Fester Zeitpunkt** Einmal zu einer angegebenen Uhrzeit oder als **tägliche Wiederholung**.
 - **Zeitfenster** Startet einmal oder täglich im Fenster `HH:MM–HH:MM`, etwa `23:00–05:00`; Fenster können über Mitternacht reichen. **Wenn das Fenster endet, läuft die Aufgabe den aktuellen Stapel zu Ende und stoppt dann.**
 
 - Verpasste Zeitpunkte oder Fenster werden **nicht nachgeholt**, wenn der Rechner ausgeschaltet oder der Dienst zum geplanten Zeitpunkt nicht aktiv war.
 - Geplante Aufgaben erscheinen in der Aufgabenzentrale, erreichbar über die untere Statusleiste oder das Glockensymbol. Prüfen Sie dort Fortschritt, Fehler und Bestätigungen. Aufgaben, die eine Bestätigung benötigen, etwa das Extrahieren eingebetteter Texte, bleiben in der Aufgabenzentrale auf „Wartet auf Bestätigung“ stehen.
-- Unterstützte Aufgaben: Stapelübersetzung für Dialoge und UI-Texte, Namensübersetzung mit Analyse, Spielexport, Extraktion eingebetteter Texte, Neuberechnung der Fundstellen für UI-Texte, Erstellung von Handlungs- und Beziehungsdiagrammen, Export von Projektpaketen und Wiederholung fehlgeschlagener Einträge.
+- Sie können 15 Aufgabentypen planen. Die automatische Suche nach eingebetteten Texten nutzt nur lokale Regeln und erfordert weder einen Modellaufruf noch eine Bestätigung. Geprüft wird nur die Sicherung des Originalspiels, die bereits mit dem Zielprojekt verknüpft ist.
+- Unterstützte Aufgaben: Stapelübersetzung für Dialoge und UI-Texte, Namensübersetzung und Figurenanalyse einzeln oder zusammen, Spielexport, Extraktion eingebetteter Texte, Neuberechnung der Fundstellen für UI-Texte, Erstellung von Handlungs- und Beziehungsdiagrammen, Export von Projektpaketen und Wiederholung fehlgeschlagener Einträge.
 
 Geplante Aufgaben verwenden die Regeln des zugehörigen Projekts. Wenn eine Vorlage eine Bestätigung benötigt, wird für diesen Lauf keine Modellanfrage gesendet. Prüfen Sie den Status des letzten Laufs in der Aufgabenzentrale, öffnen Sie das Projekt und starten Sie den gleichen Vorgang manuell, um die Vorlage zu prüfen.
 
@@ -552,7 +555,7 @@ Prüfen Sie zuerst Figurennamen, Begriffe und Stil. Übersetzen Sie dann Oberfl�
 
 ### Aufgabenzentrale
 
-Das Protokoll unter dem Fortschrittsbalken zeigt Phasen, Stapel und Ergebnisse mit Zeitstempel. Bei einem Konflikt wird die neue Aufgabe abgelehnt. Versuchen Sie es erneut, sobald die laufende Aufgabe beendet ist.
+Das Protokoll unter dem Fortschrittsbalken zeigt Phasen, Stapel und Ergebnisse mit Zeitstempel. Neue Aufgaben und gewöhnliche Änderungen werden abgelehnt, wenn sie mit einer laufenden Aufgabe in Konflikt stehen. Während das Modell übersetzt, können Sie Übersetzungen von Hand speichern. Destruktive Aktionen wie das gesammelte Löschen der betroffenen Übersetzungen sind dann gesperrt. Versuchen Sie es erneut, sobald die laufende Aufgabe beendet ist.
 
 Auch wenn Sie den Browser schließen, laufen Aufgaben weiter, solange der Hintergrunddienst aktiv ist. Öffnen Sie die Oberfläche erneut, um den Fortschritt zu sehen. Wenn Sie den Dienst beenden, werden Aufgaben unterbrochen.
 

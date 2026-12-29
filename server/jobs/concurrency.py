@@ -2,32 +2,49 @@
 from dataclasses import dataclass
 
 
-_GLOBAL = {'project.update', 'backup.attach', 'session.open', 'session.close',
+_GLOBAL = {'project.update', 'session.open', 'session.close',
            'project.rename', 'home.move', 'backup.delete'}
-_DIRECTORY = {'project.delete', 'project.create', 'project.import'}
+_PROJECT_EXCLUSIVE = {'project.delete', 'project.create', 'project.import', 'language.edit'}
 
 # 每个集合包含互斥的操作。单条请求只通过条目 ID 互斥，但不能与重建、
 # 替换或导出同一份数据并行。两种批译各自维护按内容类型共享的失败暂存。
 _NAMES = {'names.prepare', 'names.refresh-characters', 'names.review'}
 _GRAPHS = {'graph.story-build', 'graph.relations-build'}
+_TEXT_WRITES = {'single.ui', 'single.dialogue', 'batch.ui', 'batch.dialogue',
+                'edit.ui', 'edit.dialogue', 'bulk.ui', 'bulk.dialogue'}
+_NAME_WRITES = _NAMES | {'names.batch', 'single.names', 'names.edit', 'names.structure'}
+_EMBEDDED = {'embedded.scan', 'embedded.auto', 'single.embedded', 'embedded.edit'}
 _GROUPS = (
-    _NAMES | {'names.batch'},
+    _NAMES | {'names.batch', 'names.structure'},
     _GRAPHS,
-    {'ui.hints-rebuild', 'embedded.scan'},
-    {'embedded.scan', 'embedded.auto'},
+    {'ui.hints-rebuild', 'embedded.scan', 'embedded.auto'},
+    {'embedded.scan', 'embedded.auto', 'embedded.edit'},
     {'embedded.scan', 'project.export-zip'},  # 可能重写正在复制的内嵌翻译表
+    {'backup.attach', 'project.export-zip'},
     {'batch.ui', 'failures.ui'},
     {'batch.dialogue', 'failures.dialogue'},
-    {'style.generate'},
+    {'style.generate', 'style.edit'},
+    {'glossary.edit'},
+    {'graph.edit'},
+    {'font.edit'},
+    {'options.edit'},
 )
 _DEPENDENCIES = (
-    (_NAMES, {'single.names', 'single.ui', 'single.dialogue', 'batch.ui', 'batch.dialogue'} | _GRAPHS),
-    ({'ui.hints-rebuild', 'embedded.scan'}, {'batch.ui', 'single.ui'}),
-    ({'embedded.scan', 'embedded.auto'}, {'single.embedded'}),
-    ({'names.batch', 'single.names'}, _GRAPHS),
-    ({'graph.story-build'}, {'batch.dialogue', 'single.dialogue', 'batch.ui', 'single.ui', 'embedded.scan'}),
-    ({'export.game'}, _NAMES | {'names.batch', 'single.names', 'single.dialogue', 'single.ui',
-                                'batch.dialogue', 'batch.ui', 'embedded.scan'}),
+    (_NAMES | {'names.structure'}, {'single.names', 'names.edit'} | _TEXT_WRITES | _GRAPHS),
+    ({'names.structure'}, {'glossary.edit'}),
+    ({'ui.hints-rebuild', 'embedded.scan'}, {'batch.ui', 'single.ui', 'bulk.ui', 'edit.ui'}),
+    ({'embedded.scan', 'embedded.auto', 'embedded.edit'}, {'single.embedded'}),
+    (_NAME_WRITES | {'graph.edit'}, _GRAPHS),
+    ({'graph.story-build'}, _TEXT_WRITES | {'embedded.scan'}),
+    # 导出校验可能自动修复译文并重写内嵌表。不能与读取同一批译文的构图或打包交错。
+    ({'export.game'}, _NAME_WRITES | _TEXT_WRITES | _EMBEDDED |
+     {'project.export-zip', 'graph.story-build', 'ui.hints-rebuild', 'font.edit', 'fonts.shared'}),
+    ({'fonts.shared'}, {'font.edit', 'fonts.shared'}),
+    ({'import.texts'}, _TEXT_WRITES | _NAME_WRITES | _GRAPHS |
+     {'import.texts', 'export.game', 'ui.hints-rebuild', 'glossary.edit', 'embedded.scan', 'draft'}),
+    # 手工改译有提交前版本检查，允许覆盖在途模型结果。清空或替换会改变整批的范围。
+    *(({f'bulk.{ct}'}, {f'{op}.{ct}' for op in ('batch', 'single', 'edit', 'bulk', 'failures')})
+      for ct in ('ui', 'dialogue')),
 )
 
 
@@ -53,11 +70,13 @@ class Occupation:
             return False
         if a in _GLOBAL or b in _GLOBAL:
             return True
+        if {a, b} == {'backup.attach', 'backup.verify'}:
+            return True
         if 'settings.sdk-download' in (a, b) or 'backup.verify' in (a, b):
             return a == b
         if self.project and other.project and self.project != other.project:
             return False
-        if a in _DIRECTORY or b in _DIRECTORY:
+        if a in _PROJECT_EXCLUSIVE or b in _PROJECT_EXCLUSIVE:
             return True
         if self.kind == other.kind and (self.exclusive or other.exclusive):
             return True

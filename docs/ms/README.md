@@ -120,9 +120,10 @@ Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan
   - “Semak kemas kini” dalam aplikasi menggunakan GitHub Release, dengan semakan manual dan pengesanan automatik tanpa pemberitahuan semasa aplikasi bermula.
 - **Sistem tugas dan diagnostik**
   - Tugas panjang kekal di latar dengan log SSE masa nyata, laci pusat tugas, bar status dan lencana tugas berjalan. Sambungan dipulihkan dan peristiwa dimainkan semula secara automatik selepas memuat semula atau memulakan semula.
-  - Log di bawah bar kemajuan memaparkan peringkat, kelompok dan hasil berserta masa. Jika tugas bercanggah, tugas baharu ditolak. Cuba lagi setelah tugas semasa tamat.
+  - Log di bawah bar kemajuan memaparkan peringkat, kelompok dan hasil berserta masa. Aplikasi menolak tugas baharu dan suntingan biasa yang bercanggah dengan tugas yang sedang berjalan. Semasa model menterjemah, anda boleh menyimpan terjemahan secara manual. Tindakan yang memusnahkan data seperti memadam terjemahan berkaitan secara pukal disekat. Cuba lagi setelah tugas semasa tamat.
+  - Anda boleh menjadualkan 15 jenis tugas. Imbasan automatik teks terbenam hanya menggunakan peraturan setempat, tanpa memanggil model atau meminta pengesahan. Semakan hanya melibatkan sandaran permainan asal yang sudah dipautkan kepada projek sasaran.
   - Tugas interaktif boleh digantung sementara menunggu pengesahan manual, seperti pengesanan terjemahan sedia ada atau semakan teks terbenam. Dialog terbuka semula secara automatik selepas halaman dimuat semula.
-  - Tugas jenis sama tidak berjalan serentak. Terjemahan boleh dihentikan selepas kelompok semasa selesai atau dihentikan serta-merta. Percubaan semula hanya melengkapkan entri belum selesai dalam skop asal tugas yang dapat disahkan
+  - Terjemahan boleh dihentikan selepas kelompok semasa selesai atau dihentikan serta-merta. Percubaan semula hanya melengkapkan entri belum selesai dalam skop asal tugas yang dapat disahkan
   - Halaman statistik penggunaan menunjukkan trend mengikut model, jenis Token dan projek. Ia menyokong harga mengikut masa dan pengiraan semula kos terdahulu. Butiran boleh diperiksa dalam log permintaan. Log aplikasi boleh ditapis mengikut kata kunci, tahap dan modul, dengan tempoh simpanan lalai 30 hari.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Reka bentuk teras
 - **Pemisahan frontend dan backend**. FastAPI REST + SSE. Pelayan menggunakan DB sebagai satu-satunya sumber sah peristiwa dan membuat tinjauan berkala untuk menolak perubahan baharu. Pelayar memegang keadaan UI. Memuat semula atau menutup halaman tidak menghilangkan tugas.
 - **Sentiasa aktif dalam dulang**. Perkhidmatan, tetingkap desktop dan pelayar ialah proses berasingan. Tugas latar terus berjalan walaupun semua antara muka ditutup.
-- **Pengekalan tugas**. Tugas dan aliran peristiwa ditulis ke `data/app.db` dan dimainkan semula secara automatik selepas sambungan dipulihkan apabila halaman dimuat semula. Tugas sejenis saling mengecualikan. Status pembatalan diseragamkan (`cancelled` tidak disalah label sebagai `failed`).
+- **Pengekalan tugas**. Tugas dan aliran peristiwa ditulis ke `data/app.db` dan dimainkan semula secara automatik selepas sambungan dipulihkan apabila halaman dimuat semula. Tugas yang bercanggah tidak boleh berjalan serentak. Status pembatalan diseragamkan (`cancelled` tidak disalah label sebagai `failed`).
 - **Pengasingan SQLite**. Setiap projek mempunyai `project.db` sendiri. Mod WAL dan kunci masuk semula pada peringkat tika menyeragamkan bacaan dan tulisan serentak supaya berjalan mengikut turutan. Terjemahan disimpan satu demi satu.
 - **Diagnostik ralat**. Antara muka memaklumkan ralat dan log aplikasi merekodkan konteks yang telah dibuang maklumat sensitifnya. Pakej diagnostik boleh dieksport apabila perlu.
 - **Penentuan akar data**. Keutamaan `rt_home` ialah `RT_HOME` → penuding platform → penuding di sisi program → folder mudah alih boleh tulis atau folder data platform.

@@ -4,28 +4,46 @@ import time
 
 from logger import redact
 
+_BATCH = re.compile(r'第 \d+(?:/\d+)? 批')
+
 
 def entry(category: str, text: str) -> dict:
     """保留旧客户端的 text，时间为服务端当地时间。"""
-    if category == 'detail' and re.match(r'^(?:自动重试)?第 \d+ 批', text):
+    text = ' '.join(redact(text).split())
+    if category in ('stage', 'detail'):
+        text = re.sub(r'\.{3}(?= |$)', '…', text)
+    if category == 'detail' and _BATCH.search(text):
         category = 'batch'
-    return {'time': time.strftime('%H:%M:%S'), 'category': category,
-            'text': ' '.join(redact(text).splitlines()).strip()}
+    return {'time': time.strftime('%H:%M:%S'), 'category': category, 'text': text}
 
 
-def outcome(event: dict) -> dict:
+def outcome(event: dict, kind: str = '') -> dict:
     """只汇总已知结果，错误说明仍由错误卡展示。"""
     status = event['status']
     if status != 'succeeded':
         return entry('status', '已取消' if status == 'cancelled' else '失败')
     result = event.get('result')
     if isinstance(result, dict):
+        if kind == 'names.prepare' and result.get('state') in ('partial', 'deferred'):
+            text = '人名数据部分就绪' if result['state'] == 'partial' else '人名准备已延后'
+            return entry('partial', text)
+        if kind == 'names.refresh-characters' and type(result.get('total')) is int:
+            return entry('status', f"已提取 {result['total']} 个角色")
+        if result.get('budget_reached'):
+            return entry('partial', '已达到审查预算，停止后续请求')
+        if type(result.get('conflicts')) is int and result['conflicts'] > 0:
+            return entry('partial', f"撤销时跳过 {result['conflicts']} 项冲突")
         pending = result.get('stashed') or result.get('failed')
-        if isinstance(pending, int) and pending > 0:
+        if type(pending) is int and pending > 0:
             return entry('partial', f'部分完成，仍有 {pending} 项未完成')
-        for key, total in [('translated', 'total'), ('completed', 'total')]:
-            if key in result and total in result:
-                return entry('status', f'已完成 {result[key]}/{result[total]}')
+        for key in ('translated', 'completed'):
+            done, total = result.get(key), result.get('total')
+            if type(done) is int and type(total) is int:
+                if done < total and kind.startswith('texts.translate-') and result.get('stashed') == 0:
+                    return entry('status', f'已翻译 {done} 条，跳过 {total - done} 条，剩余暂存 0 条')
+                if done < total:
+                    return entry('partial', f'部分完成，仍有 {total - done} 项未完成')
+                return entry('status', f'已完成 {done}/{total}')
     return entry('status', '已完成')
 
 
@@ -43,10 +61,10 @@ class Milestones:
         if not text or text == self.text:
             return ''
         # 批次及角色是独立处理单元，保留每一批的计数。
-        batch = '（第 ' in text and ' 批' in text
+        batch = _BATCH.search(text)
         # 保留多轮审查中的轮次和角色名，只合并同一步骤的连续数量变化。
         phase = re.sub(r'\d+(?:\.\d+)?(?:/\d+(?:\.\d+)?|(?=\s*(?:MiB|MB|条|个|%)))', '#', text)
-        if (not batch and phase == self.phase and value - self.value < .05
+        if (not batch and phase == self.phase and value - self.value < .05 - 1e-9
                 and now - self.at < 10 and not (value == 1 and self.value < 1)):
             return ''
         self.phase, self.text, self.value, self.at = phase, text, value, now

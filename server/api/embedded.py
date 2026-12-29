@@ -4,15 +4,21 @@ from pydantic import BaseModel, Field
 from typing import Literal
 
 from services.review_plan import ReviewFilter
-from ..deps import require_project
+from ..deps import get_state, require_project
 from ..errors import ApiError
 from ..jobs import JobCancelled
 from ..state import AppState
+from ..tasks.scheduled_local import start_local_scan
+from ..tasks.model_job import start_model_job
 
 from ..tasks.embedded import (
+    _apply_selection,
     _pipeline,
+    _review_counts,
+    _review_rows,
     _row_payload,
     _rows_payload,
+    _scan_candidates,
     start_embedded_scan,
 )
 
@@ -43,6 +49,10 @@ async def refine(row_id: int, state: AppState = Depends(require_project)):
             keep, reason, danger, evidence, apply_path = await pipe.refine_by_id(row_id)
     except KeyError as e:
         raise ApiError(404, 'NOT_FOUND', str(e))
+    return _verdict(keep, reason, danger, evidence, apply_path)
+
+
+def _verdict(keep, reason, danger, evidence, apply_path):
     return {'ai_keep': 1 if keep else 0, 'ai_reason': reason,
             'ai_danger': 1 if danger else 0, 'ai_evidence': evidence,
             'apply_path': apply_path}
@@ -72,6 +82,81 @@ async def snippet(file: str, line: int, ctx: int = 6,
         ]
 
     return {'file': file, 'line': line, 'lines': await state.run_sync(_read)}
+
+
+def _stale_review():
+    return ApiError(409, 'SCOPE_CHANGED', '复核已结束或候选已变化，请刷新后重试')
+
+
+def _review_runtime(state, job_id, question_id):
+    """与 Job.try_answer 一样拒绝已提交但尚未清除的问题。"""
+    rt = state._scheduled_runtimes.get(job_id, state)
+    if rt.db is None:
+        raise _stale_review()
+    job = state.jobs.waiting_job(job_id, question_id, rt.current_project)
+    # 调度器登记了释放回调时，运行时缺失也不能回退到前台。
+    if not job or job.kind != 'embedded.scan' or (rt is state and job.on_finished is not None):
+        raise _stale_review()
+    return rt, job
+
+
+async def _review_candidate(state, job_id, question_id, row_id):
+    _review_runtime(state, job_id, question_id)
+    record = await state.run_sync(state.app_db.get_job, job_id)
+    question = (record or {}).get('question') or {}
+    if question.get('type') != 'embedded_review' or question.get('question_id') != question_id:
+        raise _stale_review()
+    row = next((r for r in question['payload']['rows'] if r['id'] == row_id), None)
+    if row is None:
+        raise _stale_review()
+    rt, job = _review_runtime(state, job_id, question_id)
+    return rt, job, row
+
+
+@router.get('/review/{job_id}/{question_id}/rows/{row_id}/snippet')
+async def review_snippet(job_id: str, question_id: str, row_id: int,
+                         state: AppState = Depends(get_state)):
+    rt, _, row = await _review_candidate(state, job_id, question_id, row_id)
+    result = await snippet(row['file'], row['line'], state=rt)
+    _review_runtime(state, job_id, question_id)
+    return result
+
+
+@router.post('/review/{job_id}/{question_id}/rows/{row_id}/refine')
+async def review_refine(job_id: str, question_id: str, row_id: int,
+                        state: AppState = Depends(get_state)):
+    from llm_client import RequestCancelledError, bind_request_context
+    from prompt_store import request_snapshot
+
+    rt, job, row = await _review_candidate(state, job_id, question_id, row_id)
+    if not rt.translator:
+        raise ApiError(409, 'NO_TRANSLATOR', '请先配置翻译器（模型配置）')
+    with state.jobs.claim_one(rt.current_project, 'embedded', row_id):
+        pipe = _pipeline(rt)
+        db = pipe.db
+        rec = await rt.db_call(db.get_embedded_candidate, row_id)
+        _review_runtime(state, job_id, question_id)
+        if (not rec or rec['rel_file'] != row['file']
+                or any(rec[k] != row[k] for k in ('line', 'raw', 'text', 'kind'))):
+            raise _stale_review()
+        context = await rt.db_call(request_snapshot, db)
+        _review_runtime(state, job_id, question_id)
+
+        # claim_one 阻止换题，但仍允许停止任务。即便模型迟到也不向已释放的库写入。
+        class VerdictWriter:
+            def update_embedded_ai(self, *args, **kwargs):
+                if job.cancel_event.is_set():
+                    raise _stale_review()
+                return db.update_embedded_ai(*args, **kwargs)
+
+        pipe.db = VerdictWriter()
+        try:
+            with bind_request_context(cancel_event=job.cancel_event, job_id=job_id, extra=context):
+                result = await pipe.refine_single(pipe.saved_row(rec))
+        except RequestCancelledError as exc:
+            raise _stale_review() from exc
+        _review_runtime(state, job_id, question_id)
+        return _verdict(*result)
 
 
 class ReviewAction(ReviewFilter):
@@ -126,10 +211,9 @@ async def review_action(req: ReviewAction, state: AppState = Depends(require_pro
 
     if action in ('select','skip','reset'):
         status = {'select':'selected','skip':'skipped','reset':'pending'}[action]
-        if any(r['kind']=='embedded.scan' for r in state.jobs.app_db.list_jobs(active_only=True)):
-            raise ApiError(409, 'JOB_ACTIVE', '内嵌文本任务正在运行')
         try:
-            return await state.db_call(db.decide_embedded, targets, status)
+            with state.jobs.reserve('embedded.edit', '修改内嵌文本判定', state.current_project):
+                return await state.db_call(db.decide_embedded, targets, status)
         except ValueError as exc:
             raise ApiError(409, 'BAD_SELECTION', str(exc)) from exc
 
@@ -148,51 +232,46 @@ async def review_action(req: ReviewAction, state: AppState = Depends(require_pro
                 raise ValueError(f"候选位置已变化，请重新扫描：{rec['rel_file']}:{rec['line']}")
 
     async def body(job):
-        def progress(phase, done, total):
-            job.emit_progress(done / max(total, 1), f'{phase} {int(done)}/{total}')
-        opts = dict(on_progress=progress, cancel_event=job.cancel_event)
         if action == 'scan':
-            job.emit_stage('扫描源码并保存候选')
-            rows = await pipe.scan_and_merge()
+            rows = await _scan_candidates(job, pipe)
             job.check_cancelled()
-            await pipe.screen_undecided(rows, skip_ai_prescreen=True, **opts)
+            await _review_rows(job, pipe, rows, 'screen', local=True)
+            _review_counts(job, rows)
             return {'count': len(rows)}
+        job.emit_stage(f'正在核对 {req.expected} 条候选的范围和处理状态')
         if action == 'undo':
             if req.tab != 'done' or not req.ids:
                 raise ValueError('请选择已处理的条目')
             job.check_cancelled()
-            return await state.run_sync(db.undo_embedded, targets,
-                lambda: regen_embedded_table(db, pipe.game_root, pipe.logger))
+            job.emit_log(f'正在撤销 {len(req.ids)} 条处理记录')
+            result = await state.run_sync(db.undo_embedded, targets,
+                                          lambda: regen_embedded_table(db, pipe.game_root, pipe.logger))
+            rebuild = '已重建翻译表' if result['marked'] else '无需重建翻译表'
+            job.emit_progress(1., f"已撤销 {result['updated']} 条，其中已标记 {result['marked']} 条，{rebuild}")
+            return result
         records = await state.run_sync(targets)
         job.check_cancelled()
         if action == 'apply':
+            job.emit_stage(f'正在校验 {len(records)} 条候选的源码位置')
             await state.run_sync(validate_positions, records)
             job.check_cancelled()
         if any(r['status'] in ('marked','skipped') for r in records):
             raise ValueError('已处理的条目请先撤销')
         rows = [pipe.saved_row(r) for r in records]
         if action == 'apply':
-            return await pipe.apply_selection(rows, rows, stage=job.emit_stage, cancel_event=job.cancel_event)
-        if action == 'screen':
-            await pipe.screen_undecided(rows, **opts)
-        elif action == 'recheck':
-            await pipe.recheck_grayzone(rows, **opts)
-        else:
-            await pipe.refine_rows(rows, **opts)
-        failed_rows = [
-            r for r in rows
-            if getattr(r.get('candidate'), 'ai_failed', False)
-            or (r.get('ai_keep') == -1 and '精审失败' in (r.get('ai_reason') or ''))
-        ]
-        if failed_rows:
-            sample_err = (failed_rows[0].get('ai_reason') or '精审调用失败')[:200]
-            raise RuntimeError(
-                f'{len(failed_rows)}/{len(rows)} 条内嵌审查失败（其余已判定结果已保存）：{sample_err}'
-            )
+            return await _apply_selection(job, pipe, rows, rows)
+        await _review_rows(job, pipe, rows, action)
+        _review_counts(job, rows, fail_on_error=True)
         return {'count': len(rows)}
 
     label = dict(scan='扫描内嵌文本', screen='AI 初审', refine='AI 精审', recheck='灰区复核',
                  apply='应用内嵌文本', undo='撤销内嵌文本处理')[action]
+    if action in ('screen', 'refine', 'recheck'):
+        async def run(job, translator):
+            pipe.translator = translator
+            return await body(job)
+
+        return await start_model_job(state, 'embedded.scan', label, {}, run)
     job = state.jobs.create('embedded.scan', label, {}, body, exclusive=True)
     return {'job_id':job.id}
 
@@ -203,30 +282,10 @@ def auto_active(state, name):
 
 
 def schedule_local_scan(state, name, parent):
-    """Run on a dedicated project connection, never on the active tab's DB."""
-    async def body(job):
-        from services.embedded_pipeline import EmbeddedPipeline
-        db = await state.run_sync(state.project_manager.open_project, name)
-        if db is None:
-            raise RuntimeError('项目不存在')
-        try:
-            job.check_cancelled()
-            pipe = EmbeddedPipeline(db, None, str(state.project_manager.project_dir(name)),
-                                    None, state.logger)
-            rows = await pipe.scan_and_merge()
-            job.check_cancelled()
-            await pipe.screen_undecided(
-                rows, skip_ai_prescreen=True, cancel_event=job.cancel_event,
-                on_progress=lambda phase, n, total: job.emit_progress(
-                    n/max(total,1), f'{phase} {int(n)}/{total}'))
-            return {'count': len(rows)}
-        finally:
-            await state.run_sync(db.close)
+    """更新已成功，派生任务未能启动时仅通知父任务。"""
     try:
-        state.jobs.create('embedded.auto', f'自动扫描内嵌文本 · {name}',
-                          {'name': name, '_parent': parent.id}, body)
+        start_local_scan(state, name, parent_id=parent.id)
     except Exception as exc:
-        # A secondary task failing to start must never roll back a successful update.
         parent.emit_log(f'自动扫描未启动，可在内嵌文本审查中重新扫描：{exc}')
 
 

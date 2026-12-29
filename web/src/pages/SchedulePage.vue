@@ -50,24 +50,21 @@ const nowMs = ref(Date.now())
 const listLoading = ref(false)
 let ticker: number | undefined
 let autoTimer: number | undefined
+let listVersion = 0
+const saving = ref(false)
+const starting = reactive(new Set<string>())
 
 async function load(silent = false) {
-  if (silent) {
-    // 静默轮询：失败不打扰（页面可见时每30s与调度器同步一次）
-    try {
-      const data = await api.get<{ tasks: SchedTask[] }>('/api/scheduled')
-      tasks.value = data.tasks
-    } catch { /* 忽略 */ }
-    return
-  }
-  listLoading.value = true
+  if (silent && listLoading.value) return
+  const version = ++listVersion
+  if (!silent) listLoading.value = true
   try {
     const data = await api.get<{ tasks: SchedTask[] }>('/api/scheduled')
-    tasks.value = data.tasks
+    if (version === listVersion) tasks.value = data.tasks
   } catch (e) {
-    toastError(message, e)
+    if (!silent && version === listVersion) toastError(message, e)
   } finally {
-    listLoading.value = false
+    if (version === listVersion) listLoading.value = false
   }
 }
 
@@ -170,7 +167,9 @@ const paramKind = computed<ParamKind>(() => KIND_META[form.kind]?.paramKind ?? '
 
 function applyKindDefaults(kind: string) {
   form.kind = kind
-  form.params = { ...defaultParams(KIND_META[kind]?.paramKind ?? 'none') }
+  form.params = defaultParams(paramKind.value)
+  if (paramKind.value === 'mode') form.params.mode = kind.split('.').pop()
+  if (kind === 'texts.translate-all.ui') delete form.params.character
 }
 
 function openCreate() {
@@ -194,6 +193,7 @@ function openEdit(t: SchedTask) {
   form.kind = t.kind
   form.project = t.project
   form.params = { ...t.params }
+  if (paramKind.value === 'mode') form.params.mode ??= t.kind.split('.').pop()
   form.schedule_type = t.schedule_type
   form.repeat_policy = t.repeat_policy
   if (t.schedule_type === 'delay') {
@@ -221,6 +221,7 @@ function buildSchedule(): { type: ScheduleType; schedule: Record<string, unknown
 }
 
 async function submitForm() {
+  if (saving.value) return
   if (!form.name.trim()) {
     message.warning(tr('请填写任务名称'))
     return
@@ -238,7 +239,7 @@ async function submitForm() {
       return
     }
   }
-  if (type === 'window' && repeat === 'once') {
+  if (type === 'window' && repeat === 'once' && form.winStart < form.winEnd) {
     const [eh, em] = String(schedule.end).split(':').map(Number)
     const endToday = new Date()
     endToday.setHours(eh, em, 0, 0)
@@ -255,6 +256,7 @@ async function submitForm() {
   if (type === 'delay' || (type === 'window' && repeat === 'once')) {
     payload.armed_at = new Date().toISOString()
   }
+  saving.value = true
   try {
     if (editingId.value) {
       await api.put(`/api/scheduled/${editingId.value}`, payload)
@@ -269,18 +271,24 @@ async function submitForm() {
     await load()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    saving.value = false
   }
 }
 
 async function runNow(t: SchedTask) {
+  if (starting.has(t.id)) return
+  starting.add(t.id)
   try {
     const data = await jobsStore.prepare(() => api.post<{ job_id: string | null; message: string }>(
       `/api/scheduled/${t.id}/run-now`))
     if (data.job_id) jobsStore.track(data.job_id)
     message.info(uiLocale.value === 'zh-Hans' ? data.message : fmtLastStatus(data.message))
-    await load()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    await load(true)
+    starting.delete(t.id)
   }
 }
 
@@ -333,7 +341,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
     get title() { return tr('操作') }, key: 'op', width: 150,
     render: (t) => h(NSpace, { size: 4 }, () => [
       h(NButton, { size: 'tiny', type: 'primary', quaternary: true,
-                   onClick: () => runNow(t) }, () => tr('立即执行')),
+                   loading: starting.has(t.id), onClick: () => runNow(t) }, () => tr('立即执行')),
       h(NButton, { size: 'tiny', quaternary: true,
                    onClick: () => openEdit(t) }, () => tr('编辑')),
       h(PersistentConfirm, { onPositiveClick: () => removeTask(t) }, {
@@ -371,20 +379,21 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
     </n-data-table>
 
     <n-modal :mask-closable="false" v-model:show="formVisible" preset="card"
+             :closable="!saving" :close-on-esc="!saving"
              :title="editingId ? tr('编辑定时任务') : tr('新建定时任务')"
              style="width: min(560px, 96vw)">
       <n-space vertical size="small">
         <!-- 执行内容 -->
         <n-divider title-placement="left" style="margin: 4px 0 2px">{{ tr('执行内容') }}</n-divider>
-        <n-input v-model:value="form.name" :placeholder="tr('任务名称（如：半夜批量翻译）')" />
+        <n-input v-model:value="form.name" :maxlength="100" :placeholder="tr('任务名称（如：半夜批量翻译）')" />
         <n-space align="center">
           <n-text class="fld-label">{{ tr('目标项目') }}</n-text>
-          <n-select v-model:value="form.project" :options="projectOptions"
+          <n-select v-model:value="form.project" :options="projectOptions" :disabled="!!editingId"
                     style="flex: 1" :placeholder="tr('到点后独立执行的项目')" />
         </n-space>
         <n-space align="center">
           <n-text class="fld-label">{{ tr('任务类型') }}</n-text>
-          <n-select :value="form.kind" :options="kindOptions" style="flex: 1"
+          <n-select :value="form.kind" :options="kindOptions" style="flex: 1" :disabled="!!editingId"
                     @update:value="applyKindDefaults" />
         </n-space>
         <n-space v-if="paramKind === 'scope'" align="center" wrap>
@@ -396,18 +405,19 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
                       { label: tr('仅已翻译'), value: 'translated' },
                     ]"
                     @update:value="(v: string) => { form.params.filter_mode = v }" />
-          <n-input v-model:value="(form.params.character as string)" size="small"
+          <n-input v-if="form.kind === 'texts.translate-all.dialogue' || form.params.character"
+                   v-model:value="(form.params.character as string)" size="small"
                    style="width: 130px" :placeholder="tr('角色变量名（可选）')" />
           <n-input v-model:value="(form.params.search as string)" size="small"
                    style="flex: 1; min-width: 140px" :placeholder="tr('搜索过滤（可选）')" />
         </n-space>
         <n-space v-else-if="paramKind === 'mode'" align="center">
           <n-text class="fld-label">{{ tr('模式') }}</n-text>
-          <n-radio-group :value="String(form.params.mode || 'both')" size="small"
-                         @update:value="(v: string) => { form.params.mode = v }">
-            <n-radio-button value="both">{{ tr('翻译+分析') }}</n-radio-button>
-            <n-radio-button value="name">{{ tr('仅翻译') }}</n-radio-button>
-            <n-radio-button value="analyze">{{ tr('仅分析') }}</n-radio-button>
+          <n-radio-group :value="String(form.params.mode)" size="small"
+                         @update:value="(v: string) => applyKindDefaults('names.translate-all.' + v)">
+            <n-radio-button value="both" :disabled="!!editingId && form.kind !== 'names.translate-all.both'">{{ tr('翻译+分析') }}</n-radio-button>
+            <n-radio-button value="name" :disabled="!!editingId && form.kind !== 'names.translate-all.name'">{{ tr('仅翻译') }}</n-radio-button>
+            <n-radio-button value="analyze" :disabled="!!editingId && form.kind !== 'names.translate-all.analyze'">{{ tr('仅分析') }}</n-radio-button>
           </n-radio-group>
         </n-space>
         <n-space v-else-if="paramKind === 'shell'" align="center">
@@ -424,6 +434,25 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
                           @update:value="(v: number | null) => { form.params.chunk_size = v ?? 10 }" />
           <n-text depth="3" class="rt-fs12">{{ tr('条') }}</n-text>
         </n-space>
+        <n-text v-else-if="form.kind === 'embedded.auto'" depth="3" class="rt-fs12">
+          {{ uiLocale === 'zh-Hans' ? '只用本地规则扫描并保存候选，不调用模型、不等待确认。'
+             : tr('扫描只运行本地规则。加入或跳过会自动保存，关闭后可继续。点击“应用提取”才会更新翻译表。') }}
+        </n-text>
+        <n-text v-else-if="form.kind === 'backup.verify'" depth="3" class="rt-fs12">
+          {{ uiLocale === 'zh-Hans' ? '仅校验执行时目标项目已关联的当前原游戏备份。'
+             : tr('目标项目') + ' · ' + tr('已关联') + ' · ' + tr('原游戏备份') }}
+        </n-text>
+        <n-space v-else-if="form.kind === 'embedded.scan'" align="center">
+          <n-checkbox :checked="Boolean(form.params.skip_ai_prescreen)"
+                      @update:checked="(v: boolean) => { form.params.skip_ai_prescreen = v }">
+            {{ tr('跳过') }} AI {{ tr('预筛') }}
+          </n-checkbox>
+          <n-text depth="3" class="rt-fs12">{{ tr('等待确认') }}</n-text>
+        </n-space>
+        <n-checkbox v-else-if="form.kind === 'graph.story-build'" :checked="Boolean(form.params.incremental)"
+                    @update:checked="(v: boolean) => { form.params.incremental = v }">
+          {{ tr('增量更新') }}
+        </n-checkbox>
 
         <!-- 执行计划 -->
         <n-divider title-placement="left" style="margin: 4px 0 2px">{{ tr('执行计划') }}</n-divider>
@@ -448,7 +477,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
         <n-space v-else-if="form.schedule_type === 'at'" align="center" wrap>
           <n-text class="fld-label">{{ tr('触发于') }}</n-text>
           <n-date-picker v-model:value="form.atTs" type="datetime" style="width: 220px"
-                         :is-date-disabled="(ts: number) => ts < Date.now()" />
+                         :is-date-disabled="(ts: number) => ts < new Date().setHours(0, 0, 0, 0)" />
         </n-space>
 
         <n-space v-else align="center" wrap>
@@ -479,8 +508,8 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
       </n-space>
       <template #footer>
         <n-space justify="end">
-          <n-button @click="formVisible = false">{{ tr('取消') }}</n-button>
-          <n-button type="primary" @click="submitForm">
+          <n-button :disabled="saving" @click="formVisible = false">{{ tr('取消') }}</n-button>
+          <n-button type="primary" :loading="saving" @click="submitForm">
             {{ editingId ? tr('保存') : tr('创建') }}
           </n-button>
         </n-space>

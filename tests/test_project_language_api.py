@@ -8,6 +8,9 @@ from server.api import names as names_api
 
 class _State:
     def __init__(self, db):
+        from server.jobs.registry import JobRegistry
+        self.jobs = JobRegistry(None, None)
+        self.current_project = 'demo'
         self.db = db
         self.logger = Mock()
 

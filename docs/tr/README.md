@@ -120,9 +120,10 @@ Temel çeviri ve dışa aktarma akışının yanında büyük görsel romanlara 
   - Uygulama içinden GitHub Release üzerinden «Güncellemeleri denetle», elle denetim veya başlangıçta sessiz otomatik algılama
 - **Görev sistemi ve tanılama**
   - Arka planda kalıcı uzun görevler, gerçek zamanlı SSE günlükleri, görev merkezi çekmecesi, durum çubuğu ve çalışma rozeti. Yenileme veya yeniden başlatma sonrası otomatik yeniden bağlanma ve olayları yeniden oynatma
-  - İlerleme çubuğunun altındaki günlükte aşamalar, gruplar ve sonuçlar zaman damgalarıyla gösterilir. Çakışma durumunda yeni görev reddedilir. Geçerli görev sona erdiğinde yeniden deneyin.
+  - İlerleme çubuğunun altındaki günlükte aşamalar, gruplar ve sonuçlar zaman damgalarıyla gösterilir. Uygulama, çalışan bir görevle çakışan yeni görevleri ve normal düzenlemeleri reddeder. Model çeviri yaparken çevirileri elle kaydedebilirsiniz. İlgili çevirileri topluca temizlemek gibi veri kaybına yol açan işlemler bu sırada engellenir. Geçerli görev sona erdiğinde yeniden deneyin.
+  - 15 görev türünü zamanlayabilirsiniz. Otomatik gömülü metin taraması yalnızca yerel kuralları kullanır, modeli çağırmaz ve onay gerektirmez. Yalnızca hedef projeye önceden bağlanmış orijinal oyun yedeği doğrulanır.
   - Etkileşimli görevler kullanıcı onayı beklemek üzere askıya alınabilir (mevcut çeviri algılama ve gömülü metin inceleme). Sayfa yenilenince iletişim kutusu yeniden açılır
-  - Aynı tür görevler yinelenmeyi önlemek için eşzamanlı çalışmaz. Çeviri mevcut grup tamamlandıktan sonra durdurulabilir veya hemen kesilebilir. Yeniden deneme yalnızca özgün görevin doğrulanabilir kapsamındaki tamamlanmamış öğeleri işler
+  - Çeviri mevcut grup tamamlandıktan sonra durdurulabilir veya hemen kesilebilir. Yeniden deneme yalnızca özgün görevin doğrulanabilir kapsamındaki tamamlanmamış öğeleri işler
   - Kullanım istatistikleri sayfasında modele, Token türüne ve projeye göre eğilimler görülebilir. Zaman dilimine göre ücretlendirme ve geçmiş maliyetleri yeniden hesaplama desteklenir. İstek günlüğünde ayrıntılar incelenebilir. Uygulama günlüğü anahtar sözcük, düzey ve modüle göre filtrelenebilir ve varsayılan olarak 30 gün saklanır
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Temel tasarım
 - **Ön yüz ve arka uç ayrımı**: FastAPI REST ve SSE. Sunucu, olayların tek doğruluk kaynağı olarak veritabanını düzenli sorgular ve artımlı güncellemeleri iletir. Tarayıcı arayüz durumunu tutar. Sayfayı yenilemek veya kapatmak görevleri kaybettirmez.
 - **Tepside sürekli çalışma**: hizmet, masaüstü penceresi ve tarayıcı bağımsız süreçlerdir. Tüm arayüzler kapansa da arka plan görevleri çalışmayı sürdürür.
-- **Görev kalıcılığı**: görevler ve olay akışları `data/app.db` dosyasına yazılır. Yenileyip yeniden bağlandıktan sonra olaylar otomatik olarak yeniden oynatılır. Aynı tür görevler eşzamanlı çalışmaz. İptal durumları ortak biçime dönüştürülür (`cancelled` yanlışlıkla `failed` olarak işaretlenmez).
+- **Görev kalıcılığı**: görevler ve olay akışları `data/app.db` dosyasına yazılır. Yenileyip yeniden bağlandıktan sonra olaylar otomatik olarak yeniden oynatılır. Çakışan görevler eşzamanlı çalışmaz. İptal durumları ortak biçime dönüştürülür (`cancelled` yanlışlıkla `failed` olarak işaretlenmez).
 - **SQLite yalıtımı**: her projeye ayrı `project.db`. WAL modu ve örnek düzeyinde yeniden girişli kilit, eşzamanlı okuma ve yazmaları sıraya koyar. Çeviriler teker teker veritabanına yazılır.
 - **Hata tanılama**: arayüz hatayı bildirir, uygulama günlüğü hassas verilerden arındırılmış bağlamı kaydeder. Gerektiğinde tanılama paketi dışa aktarılabilir.
 - **Veri kökünü belirleme**: `rt_home` önceliği sırasıyla `RT_HOME`, platform işaretçisi, programın yanındaki işaretçi ve yazılabilir taşınabilir klasör veya platform veri klasörüdür.

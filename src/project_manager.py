@@ -11,7 +11,7 @@ import tempfile
 import uuid
 from pathlib import Path
 from datetime import datetime
-from typing import List, Optional, Dict, Any
+from typing import Callable, List, Optional, Dict, Any
 from dataclasses import dataclass
 
 from database import ProjectDatabase
@@ -183,12 +183,14 @@ class ProjectManager:
             db.close()
 
     def import_from_zip(self, zip_extract_dir: str,
-                        project_name: str = None) -> dict:
+                        project_name: str = None, *,
+                        before_publish: Callable[[str], None] | None = None) -> dict:
         """从解压的 ZIP 目录导入项目（仅支持新格式 .db）
 
         Args:
             zip_extract_dir: ZIP 解压后的临时目录
             project_name: 项目名称（可选）
+            before_publish: 暂存完成后、发布前以最终项目名同步调用。抛错时取消发布并清理暂存。
 
         Returns:
             {'success': bool, 'message': str, 'project_name': str}
@@ -246,6 +248,8 @@ class ProjectManager:
                 game_src = package_dir / "game"
                 if game_src.exists():
                     shutil.copytree(game_src, staged / "game")
+                if before_publish is not None:
+                    before_publish(project_name)
                 staged.rename(project_dir)
 
             return {

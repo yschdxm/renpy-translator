@@ -392,13 +392,16 @@ On both timelines, use the scroll wheel to zoom, drag to pan, or hold Shift whil
 
 Schedule tasks under Workflow → Scheduled Tasks in the sidebar. For example, you can run batch translations overnight if your provider charges less during those hours. Use the same settings as for a manual run, including translation scope, name handling, and export options. Select a **Target project**. At the scheduled time, the task uses that project's resources regardless of which project is open.
 
+Renaming a project updates its schedules to use the new project name and pauses them. Review them before re-enabling them. Deleting a project invalidates its schedules. A new project with the same name won’t inherit them.
+
 - **Countdown**: Run once after a delay set in minutes, hours, or days. The schedule then disables itself.
 - **Specific time**: Run once at a specified time, or choose **Repeat daily**.
 - **Time range**: Run once or repeat daily within an HH:MM–HH:MM window, such as 23:00–05:00. Windows can span midnight. **When the window closes, running tasks finish the current batch and then stop.**
 
 - **Missed runs are skipped** if the computer is off or the service is stopped at the scheduled time or throughout the window.
 - Scheduled runs appear in the Task Center, accessible from the bottom status bar or bell icon. Check progress and failures there, and respond to confirmation requests. Tasks that need your approval, such as embedded text extraction, pause at “Awaiting Confirmation” in the Task Center.
-- Supported tasks: batch dialogue/UI translation, name translation + analysis, game export, extracting embedded text, rebuilding UI string source references, generating story maps or relationship graphs, exporting project packages, and retrying failed entries.
+- You can schedule 15 types of tasks. Automatic scanning for embedded text uses local rules only, makes no model calls and requires no confirmation. Backup verification checks only the original game backup already linked to the target project.
+- For dialogue and UI strings, you can schedule batch translations or retry failed entries. Name translation and character analysis can run separately or together. Other options include exporting games or project packages, extracting embedded text, rebuilding UI string source references, and generating story maps or relationship graphs.
 
 Scheduled tasks use the rules of the project they belong to. If a template needs confirmation, no model request is sent for that run. Check the last run's status in the Task Center, open the project, and start the same operation manually to review the template.
 
@@ -547,7 +550,7 @@ Check character names, terminology, and style first, then translate the interfac
 
 ### Task center
 
-The log below the progress bar shows timestamps for stages, batches and results. If tasks conflict, the new task is rejected. Try again when the current task ends.
+The log below the progress bar shows timestamps for stages, batches and results. The app rejects new tasks and ordinary edits that conflict with a running task. While the model translates, you can save translations manually. The app blocks destructive actions such as clearing those translations in bulk. Try again when the current task ends.
 
 After you close the browser, tasks continue as long as the background service is running. Reopen the interface to check progress. Stopping the service interrupts tasks.
 

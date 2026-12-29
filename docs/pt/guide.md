@@ -396,13 +396,16 @@ As linhas do tempo de logs do aplicativo e de requisições aceitam zoom pela ro
 
 Permite executar tarefas automaticamente em horários definidos — por exemplo, traduzir em lote durante a madrugada em faixas mais baratas. Crie em «Fluxo → Tarefas agendadas», com os mesmos parâmetros da execução direta (escopo, modo de nomes, opções de exportação etc.), escolhendo o **projeto de destino**: quando o horário chegar, a execução monta os recursos de forma independente, sem depender do projeto aberto na interface.
 
+Ao renomear um projeto, os agendamentos passam a usar o novo nome do projeto e ficam pausados. Você pode reativá-los depois de revisá-los. Ao excluir o projeto, os agendamentos perdem a validade. Um novo projeto com o mesmo nome não os herda.
+
 - **Contagem regressiva**: atraso em minutos, horas ou dias; executa uma vez e é desativada automaticamente.
 - **Horário específico**: executa uma vez no horário indicado ou **diariamente**.
 - **Janela de horário**: executa automaticamente dentro de `HH:MM–HH:MM` (aceita cruzar a meia-noite, como `23:00–05:00`). **Ao final da janela, tarefas em andamento são canceladas automaticamente** (o lote atual é concluído). Pode ser única ou diária.
 
 - Horários ou janelas perdidos **não são compensados** (se o computador estiver desligado ou o serviço parado, são ignorados).
-- Tarefas disparadas aparecem na central de tarefas (barra inferior/sino), onde você acompanha progresso, falhas e confirmações. Tarefas que exigem decisão manual (como textos incorporados) param em «Aguardando confirmação».
-- Tipos suportados: tradução em lote de diálogos/UI, tradução e análise de nomes, exportação do jogo, extração de textos incorporados, reconstrução de origem de strings da interface, construção do mapa de enredo/relações, exportação do pacote do projeto e nova tentativa de itens com falha.
+- Tarefas disparadas aparecem na central de tarefas (barra inferior/sino), onde você acompanha progresso, falhas e confirmações. Tarefas que exigem decisão manual (como a extração de textos incorporados) param em «Aguardando confirmação».
+- Você pode agendar 15 tipos de tarefa. A busca automática de textos incorporados usa apenas regras locais, sem chamar o modelo nem pedir confirmação. A verificação se limita ao backup do jogo original já vinculado ao projeto de destino.
+- Tipos suportados: tradução em lote de diálogos/UI, tradução de nomes e análise de personagens, separadamente ou em conjunto, exportação do jogo, extração de textos incorporados, reconstrução de origem de strings da interface, construção do mapa de enredo/relações, exportação do pacote do projeto e nova tentativa de itens com falha.
 
 Tarefas agendadas leem as regras do projeto vinculado. Se encontrarem um modelo não confirmado, não enviam requisição ao modelo. Confira o último status na central de tarefas, abra o projeto e execute a ação manualmente para validar o modelo.
 
@@ -547,7 +550,7 @@ Confira primeiro nomes, termos e estilo, depois traduza interface e diálogos em
 
 ### Central de tarefas
 
-O registro abaixo da barra de progresso mostra etapas, lotes e resultados com os respectivos horários. Em caso de conflito, a nova tarefa é recusada. Tente novamente quando a tarefa atual terminar.
+O registro abaixo da barra de progresso mostra etapas, lotes e resultados com os respectivos horários. O aplicativo rejeita novas tarefas e edições comuns que entrem em conflito com uma tarefa em andamento. Enquanto o modelo traduz, você pode salvar traduções manualmente. Ações destrutivas, como apagar em lote as traduções envolvidas, ficam bloqueadas. Tente novamente quando a tarefa atual terminar.
 
 Mesmo fechando o navegador, as tarefas continuam enquanto o serviço em segundo plano estiver ativo. Reabra a interface para acompanhar o progresso. Encerrar o serviço interrompe as tarefas.
 

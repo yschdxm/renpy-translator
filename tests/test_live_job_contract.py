@@ -19,6 +19,46 @@ async def replay(client, ident, after=0):
     return [json.loads(line[6:]) for line in res.text.splitlines() if line.startswith('data: ')]
 
 
+async def test_status_event_failure_preserves_saved_result_and_safe_progress(tmp_path, monkeypatch):
+    async with running(tmp_path) as (client, state):
+        add = state.app_db.add_event
+
+        def broken_status(ident, kind, data):
+            if kind == 'status':
+                raise OSError('event unavailable')
+            return add(ident, kind, data)
+
+        async def body(job):
+            job.emit_stage('读取 Bearer test-secret')
+            job.emit_progress(1, '完成 Bearer test-secret')
+            return {'saved': 1}
+
+        monkeypatch.setattr(state.app_db, 'add_event', broken_status)
+        task = state.jobs.create('test', '任务', {}, body)
+        events = await replay(client, task.id)
+        assert events[-1]['status'] == 'succeeded'
+        assert events[-1]['result'] == {'saved': 1}
+        assert 'test-secret' not in str(events)
+        assert 'test-secret' not in str(state.app_db.get_job(task.id))
+
+
+async def test_interrupted_questions_and_trimmed_replay(tmp_path, monkeypatch):
+    async with running(tmp_path) as (client, state):
+        monkeypatch.setattr('server.appdb.EVENT_KEEP', 4)
+        db = state.app_db
+        ident = db.create_job('x', '任务', {})
+        db.update_job(ident, status='waiting_input', question={'question_id': 'old'})
+        db.mark_interrupted()
+        assert db.get_job(ident)['question'] is None
+        for i in range(6):
+            db.add_event(ident, 'log', {'text': str(i)})
+        db.add_event(ident, 'status', {'status': 'interrupted'})
+        events = await replay(client, ident)
+        assert '清理' in events[0]['text']
+        assert events[0]['seq'] == 3
+        assert await replay(client, ident, after=3) == events[1:]
+
+
 @pytest.mark.parametrize('cancel', [False, True])
 async def test_await_answer_refuses_switch_and_releases_claims(tmp_path, cancel):
     async with running(tmp_path) as (client, state):

@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from db.glossary_repo import GlossarySelectionChanged, glossary_selection_id
 
-from ..deps import require_project
+from ..deps import editing, require_project
 from ..errors import ApiError
 from ..state import AppState
 
@@ -54,7 +54,7 @@ class BatchIn(BaseModel):
 
 
 @router.post('/batch')
-async def batch(req: BatchIn, state: AppState = Depends(require_project)) -> dict:
+async def batch(req: BatchIn, state: AppState = Depends(editing('glossary.edit', '修改术语'))) -> dict:
     """只修改指定项目的显式选区，等待项目锁后再次核对数据库实例。"""
     db = state.db
 
@@ -77,7 +77,7 @@ class AddTermIn(BaseModel):
 
 @router.post('')
 async def add_term(req: AddTermIn,
-                   state: AppState = Depends(require_project)):
+                   state: AppState = Depends(editing('glossary.edit', '修改术语'))):
     en = req.en_term.strip()
     if not en:
         raise ApiError(400, 'EMPTY_TERM', '原文不能为空')
@@ -93,7 +93,7 @@ class UpdateTermIn(BaseModel):
 
 @router.patch('/{en_term}')
 async def update_term(en_term: str, req: UpdateTermIn,
-                      state: AppState = Depends(require_project)):
+                      state: AppState = Depends(editing('glossary.edit', '修改术语'))):
     db = state.db
 
     def update():
@@ -110,7 +110,7 @@ async def update_term(en_term: str, req: UpdateTermIn,
 
 @router.delete('/{en_term}')
 async def delete_term(en_term: str,
-                      state: AppState = Depends(require_project)):
+                      state: AppState = Depends(editing('glossary.edit', '修改术语'))):
     existing = await state.db_call(state.db.get_glossary_term, en_term)
     if not existing:
         raise ApiError(404, 'NOT_FOUND', f'条目不存在: {en_term}')

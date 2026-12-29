@@ -393,13 +393,16 @@ Az alkalmazásnapló és a kérésnapló idővonala is támogatja a görgetésse
 
 Lehetővé teszi a feladatok automatikus futtatását a megadott időpontban. Tipikus felhasználás a kötegelt fordítás a modellszolgáltatás olcsóbb időszakában: állítsa be lefekvés előtt, és másnap nézze meg az eredményt. Hozza létre az oldalsáv „Folyamat → Ütemezett feladatok” menüjében, a beállítható paraméterek megegyeznek a közvetlen végrehajtáséval (fordítási hatókör, névkezelés, exportálási beállítások stb.), és adja meg a **célprojektet**: a megadott időpontban a rendszer a projekt számára önállóan épít erőforrásokat, nem függ attól, melyik projekt van megnyitva a felületen.
 
+A projekt átnevezésekor az ütemezett feladatok átveszik az új projektnevet, és szünetelnek. Ellenőrzés után újra engedélyezheti őket. A projekt törlésekor az ütemezések érvényüket vesztik. Az azonos néven létrehozott új projekt nem örökli őket.
+
 - **Visszaszámlálás**: késleltetés beállítása perc, óra vagy nap szerint, egyszeri futás után automatikusan kikapcsol.
 - **Időpont**: a megadott időpontban egyszer lefut, vagy beállítható **naponkénti ismétlésre**;
 - **Időablak**: minden nap a HH:MM–HH:MM időablakban automatikusan elindul (átnyúlhat éjfélen, például 23:00–05:00), **az időablak lejártakor a futó feladatok automatikusan megszakadnak** (a jelenlegi köteg lezárása), választható egyszeri vagy naponkénti ismétlés.
 
 - A kimaradt időpontokat vagy időablakokat a rendszer **nem pótolja** (ha a számítógép ki van kapcsolva, vagy a szolgáltatás nem fut, egyszerűen kihagyja);
 - Az elindított feladatok a Feladatközpontba kerülnek (alsó állapotsáv vagy harang ikon), ahol a folyamat, a hibák és a megerősítések is kezelhetők. A jóváhagyást igénylő feladatok, például a beágyazott szöveg kinyerése, a Feladatközpontban „Megerősítésre vár” állapotban állnak meg;
-- Támogatott feladattípusok: párbeszéd/UI kötegelt fordítása, nevek fordítása és elemzése, játék exportálása, beágyazott szöveg kinyerése, a felületi szövegek forráshivatkozásainak újraépítése, történet- és kapcsolattérkép készítése, projektcsomag exportálása, sikertelen bejegyzések újrapróbálása.
+- 15 feladattípust ütemezhet. A beágyazott szöveg automatikus keresése csak helyi szabályokat használ, nem hívja meg a modellt, és nem kér megerősítést. Az ellenőrzés csak az eredeti játék célprojekthez már hozzárendelt biztonsági másolatára terjed ki.
+- Támogatott feladattípusok: párbeszéd/UI kötegelt fordítása, nevek fordítása és szereplők elemzése külön vagy együtt, játék exportálása, beágyazott szöveg kinyerése, a felületi szövegek forráshivatkozásainak újraépítése, történet- és kapcsolattérkép készítése, projektcsomag exportálása, sikertelen bejegyzések újrapróbálása.
 
 Az ütemezett feladat a feladathoz tartozó projektből olvassa a szabályokat. Meg nem erősített sablon esetén ezúttal nem küld modellkérést. Nézze meg a Feladatközpont legutóbbi állapotát, nyissa meg az adott projektet, indítsa el kézzel ugyanazt a műveletet, és ellenőrizze a sablont.
 
@@ -544,7 +547,7 @@ Először ellenőrizze a neveket, a kifejezéseket és a stílust, majd fordíts
 
 ### Feladatközpont
 
-A folyamatjelző alatti napló időbélyeggel mutatja a szakaszokat, a kötegeket és az eredményeket. Ütközés esetén a rendszer elutasítja az új feladatot. Próbálja újra, ha a futó feladat véget ért.
+A folyamatjelző alatti napló időbélyeggel mutatja a szakaszokat, a kötegeket és az eredményeket. Az alkalmazás elutasítja a futó feladattal ütköző új feladatokat és szokásos módosításokat. Amíg a modell fordít, kézzel mentheti a fordításokat. Az adatvesztéssel járó műveleteket, például az érintett fordítások tömeges törlését ilyenkor letiltja a rendszer. Próbálja újra, ha a futó feladat véget ért.
 
 A böngésző bezárása után a feladatok tovább futnak, amíg a háttérszolgáltatás működik. Az interfész újranyitásakor megtekintheti a folyamatot. A szolgáltatásból kilépve a feladatok megszakadnak.
 

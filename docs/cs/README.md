@@ -120,9 +120,10 @@ Kromě hlavního procesu překladu a exportu jsou pro rozsáhlé vizuální rom�
   - Kontrola aktualizací v aplikaci (GitHub Release) ručně nebo automaticky bez oznámení při spuštění
 - **Systém úloh a diagnostika**
   - Dlouhé úlohy na pozadí s ukládáním stavu a živým protokolem SSE, vysouvací panel centra úloh, stavový řádek a odznak běhu. Po obnovení stránky se sledování automaticky znovu připojí a uložené události se přehrají. Po restartu služby se nedokončené úlohy označí jako přerušené
-  - Protokol pod ukazatelem průběhu uvádí čas jednotlivých fází, dávek a výsledků. Při konfliktu se nová úloha odmítne. Zkuste to znovu po dokončení aktuální úlohy.
+  - Protokol pod ukazatelem průběhu uvádí čas jednotlivých fází, dávek a výsledků. Aplikace odmítne nové úlohy i běžné úpravy, které kolidují s probíhající úlohou. Zatímco model překládá, můžete překlady ručně ukládat. Destruktivní akce, jako je hromadné vymazání dotčených překladů, jsou zablokované. Zkuste to znovu po dokončení aktuální úlohy.
+  - Naplánovat lze 15 typů úloh. Automatické vyhledávání vloženého textu používá pouze místní pravidla, nevolá model a nevyžaduje potvrzení. Ověření se týká jen zálohy původní hry, která je už propojená s cílovým projektem.
   - Interaktivní úlohy mohou čekat na potvrzení při zjištění existujícího překladu nebo při kontrole vloženého textu. Po obnovení stránky se dialog automaticky znovu otevře
-  - Úlohy stejného typu se vzájemně vylučují, aby se neduplikovaly. Překlad lze zastavit po dokončení aktuální dávky nebo okamžitě přerušit. Již odeslané požadavky mohou být nadále účtovány. Opakování se týká jen nedokončených položek v ověřeném rozsahu původní úlohy
+  - Překlad lze zastavit po dokončení aktuální dávky nebo okamžitě přerušit. Již odeslané požadavky mohou být nadále účtovány. Opakování se týká jen nedokončených položek v ověřeném rozsahu původní úlohy
   - Statistiky využití ukazují trendy podle modelu, typu tokenů a projektu. Podporují ceny podle denní doby a přepočet dřívějších nákladů. Podrobnosti jsou v protokolu požadavků. Protokol aplikace lze filtrovat podle klíčového slova, úrovně a modulu a ve výchozím nastavení se uchovává 30 dní
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Hlavní principy
 - **Oddělený frontend a backend**. FastAPI REST + SSE. Server používá databázi jako jediný zdroj pravdy o událostech, dotazuje se na změny a posílá je klientům. Prohlížeč drží stav rozhraní a úlohy se obnovením nebo zavřením stránky neztratí.
 - **Trvalý běh v oznamovací oblasti**. Služba, desktopové okno a prohlížeč jsou nezávislé procesy. Úlohy běží na pozadí i po zavření všech rozhraní.
-- **Trvalé ukládání úloh**. Úlohy a proud událostí se ukládají do `data/app.db`. Po opětovném připojení se události automaticky přehrají. Úlohy stejného typu se vzájemně vylučují. Stav zrušení se sjednocuje (`cancelled` se chybně neoznačí jako `failed`).
+- **Trvalé ukládání úloh**. Úlohy a proud událostí se ukládají do `data/app.db`. Po opětovném připojení se události automaticky přehrají. Kolidující úlohy nemohou běžet současně. Stav zrušení se sjednocuje (`cancelled` se chybně neoznačí jako `failed`).
 - **Izolace SQLite**. Každý projekt má vlastní `project.db`. Režim WAL a reentrantní zámek na úrovni instance řadí souběžná čtení a zápisy. Překlady se ukládají po jednotlivých položkách.
 - **Diagnostika chyb**. Rozhraní zobrazuje chyby, protokol aplikace ukládá kontext zbavený citlivých údajů a podle potřeby lze exportovat diagnostický balíček.
 - **Určení kořenové složky s daty**. Pořadí pro `rt_home`: `RT_HOME` → ukazatel platformy → ukazatel vedle programu → zapisovatelná přenosná složka nebo datová složka platformy.

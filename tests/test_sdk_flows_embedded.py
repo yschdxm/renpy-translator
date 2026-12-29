@@ -23,6 +23,7 @@ from server.api import embedded as embedded_api
 from server.deps import require_project
 from server.errors import ApiError
 from server.jobs import JobCancelled
+from server.jobs.registry import JobRegistry
 from services import embedded_pipeline as ep
 from services.embedded_pipeline import EmbeddedPipeline, _embedded_cache_tier, _swallow_task_error
 
@@ -73,13 +74,9 @@ class _FakeAppDB:
         return list(self.active_jobs)
 
 
-class _FakeJobs:
-    def claim_one(self, project, content, item_id):
-        from contextlib import nullcontext
-        return nullcontext()
-
+class _FakeJobs(JobRegistry):
     def __init__(self):
-        self.app_db = _FakeAppDB()
+        super().__init__(_FakeAppDB(), None)
         self.created = []
 
     def create(self, kind, label, payload, body, exclusive=False):
@@ -417,9 +414,8 @@ def test_embedded_api_review_action_guards_and_jobs(tmp_path, monkeypatch):
         assert client.post('/current/embedded/review/action', json={'action': 'select'}).status_code == 400
 
         # select 在 embedded.scan 运行时拒绝
-        state.jobs.app_db.active_jobs = [{'kind': 'embedded.scan', 'payload': {}}]
-        assert client.post('/current/embedded/review/action', json={'action': 'select', 'tab': 'keep', 'ids': [id1], 'expected': 1}).status_code == 409
-        state.jobs.app_db.active_jobs = []
+        with state.jobs.reserve('embedded.scan', '扫描', 'demo'):
+            assert client.post('/current/embedded/review/action', json={'action': 'select', 'tab': 'keep', 'ids': [id1], 'expected': 1}).status_code == 409
 
         # ids 校验错误：重复、超范围、候选变化
         r_dup = client.post('/current/embedded/review/action', json={'action': 'select', 'tab': 'keep', 'ids': [id1, id1], 'expected': 2})

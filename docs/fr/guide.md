@@ -397,13 +397,16 @@ Les chronologies des journaux d’application et des requêtes permettent de zoo
 
 Exécutez automatiquement une tâche à une heure donnée. Un usage courant consiste à programmer une traduction par lots pendant les heures où le service de modèle est moins cher. Réglez-la avant de vous coucher et consultez les résultats le lendemain. Dans la barre latérale, créez une tâche dans « Flux → Tâches planifiées ». Les paramètres, périmètre de traduction, modes de noms, options d’exportation et autres, peuvent être les mêmes que pour une exécution directe. Indiquez le **projet cible**. À l’heure prévue, les ressources nécessaires sont préparées pour ce projet, indépendamment de celui qui est ouvert dans l’interface.
 
+Si vous renommez un projet, ses tâches planifiées reprennent le nouveau nom du projet et sont mises en pause. Vous pouvez les réactiver après vérification. Si vous supprimez le projet, ses planifications deviennent caduques. Un nouveau projet du même nom n’en hérite pas.
+
 - **Compte à rebours.** Définissez un délai en minutes, heures ou jours. La tâche se désactive automatiquement après une exécution.
 - **Heure précise.** Déclenchez une fois à l’heure indiquée ou choisissez une **répétition quotidienne**.
 - **Plage horaire.** Lancez automatiquement une tâche chaque jour dans la plage HH:MM–HH:MM, y compris à cheval sur minuit, par exemple 23:00–05:00. **À la fin de la plage, la tâche en cours est annulée automatiquement** après la fin du lot courant. Vous pouvez choisir une seule exécution ou une répétition quotidienne.
 
 - Une heure ou une plage manquée **n’est pas rattrapée**. Si l’ordinateur était éteint ou le service arrêté, l’exécution est ignorée.
 - Les tâches déclenchées apparaissent dans le centre des tâches, depuis la barre d’état ou la cloche. La progression, les échecs et les confirmations s’y traitent. Une tâche nécessitant une confirmation manuelle, comme la révision des textes intégrés, s’arrête sur « En attente de confirmation » dans le centre des tâches.
-- Types de tâches pris en charge : traduction par lots des dialogues ou chaînes de l’interface, traduction et analyse des noms, exportation du jeu, extraction des textes intégrés, reconstruction des origines des textes de l’interface, génération de la carte de l’intrigue ou des relations, exportation du paquet de projet et nouvelle tentative pour les entrées en échec.
+- Vous pouvez planifier 15 types de tâches. La détection automatique des textes intégrés utilise uniquement des règles locales, sans appel au modèle ni demande de confirmation. La vérification porte uniquement sur la sauvegarde du jeu d’origine déjà associée au projet cible.
+- Types de tâches pris en charge : traduction par lots des dialogues ou chaînes de l’interface, traduction des noms et analyse des personnages, séparément ou ensemble, exportation du jeu, extraction des textes intégrés, reconstruction des origines des textes de l’interface, génération de la carte de l’intrigue ou des relations, exportation du paquet de projet et nouvelle tentative pour les entrées en échec.
 
 Les tâches planifiées lisent les règles du projet auquel elles appartiennent. Si un modèle attend une confirmation, aucune requête n’est envoyée au modèle pour cette exécution. Consultez le dernier état dans le centre des tâches, ouvrez le projet concerné, lancez manuellement la même opération et vérifiez le modèle.
 
@@ -548,7 +551,7 @@ Vérifiez d’abord les noms de personnages, la terminologie et le style, puis t
 
 ### Centre des tâches
 
-Le journal sous la barre de progression indique l’heure de chaque étape, lot et résultat. En cas de conflit, la nouvelle tâche est refusée. Réessayez une fois la tâche en cours terminée.
+Le journal sous la barre de progression indique l’heure de chaque étape, lot et résultat. L’application refuse toute nouvelle tâche ou modification courante incompatible avec une tâche en cours. Pendant que le modèle traduit, vous pouvez enregistrer vos traductions manuellement. Les opérations destructrices comme l’effacement en masse des traductions concernées sont alors bloquées. Réessayez une fois la tâche en cours terminée.
 
 Une fois le navigateur fermé, les tâches se poursuivent tant que le service en arrière-plan fonctionne. Rouvrez l’interface pour consulter leur progression. L’arrêt du service interrompt les tâches.
 

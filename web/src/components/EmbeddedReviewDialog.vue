@@ -5,14 +5,14 @@ import { tr } from '../i18n'
  * 行：勾选 + 原文 + 出处 + AI 判定标记（理由 tooltip）+ 单句精判 + 源码查看
  * 底：全选/全不选/仅选AI建议 | 取消 / 重判筛出 / 精判筛出 / 标记并重新生成模板
  */
-import { computed, ref, watch } from 'vue'
-import { NButton, NCheckbox, NInput, NPagination, NSelect, NSpace, NTag, useMessage } from 'naive-ui'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { NButton, NCheckbox, NInput, NPagination, NSelect, NSpace, NSpin, NTag, useMessage } from 'naive-ui'
 import { CodeOutline, SparklesOutline } from '@vicons/ionicons5'
 import { api, toastError } from '../api/client'
 import { useJobsStore, type JobView } from '../stores/jobs'
 import { useSessionStore } from '../stores/session'
 import { renderIcon } from './icons'
-import CodeSnippet from './CodeSnippet.vue'
+import { highlightCode } from '../lib/codeHighlight'
 
 export interface EmbeddedRow {
   id: number
@@ -41,7 +41,8 @@ const session = useSessionStore()
 const rows = ref<EmbeddedRow[]>([])
 const chosen = ref<Set<number>>(new Set())
 const refining = ref<Set<number>>(new Set())
-const snippetFor = ref<number | null>(null)
+interface SnippetLine { no: number; text: string; is_target: boolean }
+const snippet = ref<{ id: number; lines?: SnippetLine[] } | null>(null)
 const reasonFor = ref<number | null>(null)
 const answering = ref(false)
 const page = ref(1)
@@ -55,14 +56,22 @@ function defaultChecked(r: EmbeddedRow): boolean {
 }
 
 // 新问题（重判后再问）→ 重置本地状态
-watch(() => props.question.question_id, () => {
+let generation = 0
+onBeforeUnmount(() => {
+  generation++
+  snippet.value = null
+})
+watch([() => props.job.id, () => props.question.question_id], () => {
+  generation++
+  answering.value = false
+  refining.value = new Set()
   const payload = props.question.payload as { rows: EmbeddedRow[]; ai_prescreen_run?: boolean; overrides?: Record<number, boolean> }
   aiPrescreenRun.value = payload.ai_prescreen_run !== false
   rows.value = payload.rows.map((r) => ({ ...r }))
   overrides = { ...payload.overrides }
   refinedIds.clear()
   chosen.value = new Set(rows.value.filter(r => overrides[r.id] ?? defaultChecked(r)).map(r => r.id))
-  snippetFor.value = null
+  snippet.value = null
   reasonFor.value = null
   page.value = 1
 }, { immediate: true })
@@ -152,6 +161,29 @@ function setAi() {
   for (const r of filteredRows.value) toggle(r.id, r.ai_keep === 1)
 }
 
+function reviewUrl(id: number, action: 'snippet' | 'refine') {
+  const job = encodeURIComponent(props.job.id)
+  const question = encodeURIComponent(props.question.question_id)
+  return `/api/current/embedded/review/${job}/${question}/rows/${id}/${action}`
+}
+
+async function toggleSnippet(id: number) {
+  if (snippet.value?.id === id) {
+    snippet.value = null
+    return
+  }
+  snippet.value = { id }
+  const target = snippet.value
+  try {
+    const data = await api.get<{ lines: SnippetLine[] }>(reviewUrl(id, 'snippet'))
+    if (snippet.value === target) target.lines = data.lines
+  } catch (e) {
+    if (snippet.value !== target) return
+    snippet.value = null
+    toastError(message, e)
+  }
+}
+
 // 精判并发上限：一次精判的 agentic 循环要挂几十秒连接，
 // Chromium 对单域名限 6 个连接（SSE 已占 2 个），
 // 不加限制地点多个精判会把心跳 /api/health 挤在队列里 → 误判服务断联
@@ -175,11 +207,15 @@ function releaseRefineSlot(): void {
 }
 
 async function refineOne(row: EmbeddedRow) {
+  if (answering.value || refining.value.has(row.id) || props.job.cancelling) return
+  const version = generation
   refining.value.add(row.id)
   await acquireRefineSlot()
   try {
+    if (version !== generation || props.job.cancelling) return
     const data = await api.post<{ ai_keep: number; ai_reason: string; ai_danger: number; ai_evidence: string; apply_path: string }>(
-      `/api/current/embedded/refine/${row.id}`)
+      reviewUrl(row.id, 'refine'))
+    if (version !== generation || props.job.cancelling) return
     row.ai_keep = data.ai_keep
     row.ai_reason = data.ai_reason
     row.ai_danger = data.ai_danger
@@ -192,21 +228,23 @@ async function refineOne(row: EmbeddedRow) {
       else chosen.value.delete(row.id)
     }
   } catch (e) {
-    toastError(message, e)
+    if (version === generation) toastError(message, e)
   } finally {
     releaseRefineSlot()
-    refining.value.delete(row.id)
+    if (version === generation) refining.value.delete(row.id)
   }
 }
 
 async function answer(payload: Record<string, unknown>) {
+  if (answering.value) return
+  const version = generation
   answering.value = true
   try {
     await jobsStore.answer(props.job.id, props.question.question_id, { ...payload, overrides, refined_ids: [...refinedIds] })
   } catch (e) {
-    toastError(message, e)
+    if (version === generation) toastError(message, e)
   } finally {
-    answering.value = false
+    if (version === generation) answering.value = false
   }
 }
 
@@ -280,13 +318,12 @@ function truncate(s: string, n: number): string {
           >{{ tr('理由') }}</n-button>
           <n-button
             size="tiny" quaternary :loading="refining.has(r.id)"
-            :disabled="!session.hasTranslator"
-            :title="session.hasTranslator ? '' : tr('AI 精判需要先配置模型')"
+            :disabled="answering || job.cancelling"
             :render-icon="renderIcon(SparklesOutline)" @click="refineOne(r)"
           >{{ tr('精判') }}</n-button>
           <n-button
             size="tiny" quaternary :render-icon="renderIcon(CodeOutline)"
-            @click="snippetFor = snippetFor === r.id ? null : r.id"
+            @click="toggleSnippet(r.id)"
           >{{ tr('源码') }}</n-button>
         </n-space>
         <div
@@ -301,10 +338,13 @@ function truncate(s: string, n: number): string {
             <br>{{ tr('证据：') }}{{ r.ai_evidence }}
           </span>
         </div>
-        <code-snippet
-          v-if="snippetFor === r.id"
-          :file="r.file" :line="r.line" :literal="r.raw"
-        />
+        <div v-if="snippet?.id === r.id" class="review-source">
+          <n-spin v-if="!snippet.lines" size="small" />
+          <div v-for="line in snippet.lines" :key="line.no" :class="{ target: line.is_target }">
+            <span class="rt-t3">{{ line.no }}</span>
+            <code v-html="highlightCode(line.text, line.is_target ? r.raw : '')" />
+          </div>
+        </div>
       </div>
     </div>
     <n-pagination
@@ -336,6 +376,21 @@ function truncate(s: string, n: number): string {
 </template>
 
 <style scoped>
+.review-source {
+  margin: 6px 0 6px 24px;
+  padding: 8px;
+  background: var(--rt-surface0);
+  font: 12px/1.6 var(--rt-font-mono);
+  overflow-x: auto;
+  white-space: pre;
+}
+.review-source .target { background: var(--rt-warningBg); }
+.review-source .rt-t3 { display: inline-block; min-width: 4ch; user-select: none; }
+.review-source :deep(.code-snippet__mark) { background: var(--rt-mark); color: var(--rt-markFg); }
+.review-source :deep(.hljs-keyword) { color: var(--rt-syntaxKeyword); }
+.review-source :deep(.hljs-string) { color: var(--rt-syntaxString); }
+.review-source :deep(.hljs-number) { color: var(--rt-syntaxNumber); }
+.review-source :deep(.hljs-comment) { color: var(--rt-text3); font-style: italic; }
 /* 列表不自滚：所在的任务对话框限高后，内容区是唯一滚动区。
    底部操作按钮吸底，长列表滚动时始终可见。 */
 .embedded-review__list { min-width: 0; }

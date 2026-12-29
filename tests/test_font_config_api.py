@@ -121,6 +121,7 @@ def _client(tmp_path, db, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from server.api.font_config import router
+    from server.jobs.registry import JobRegistry
     from server.errors import register_error_handlers
 
     _software(monkeypatch, tmp_path, ['MiSans.ttf', 'Other.ttf'])
@@ -131,7 +132,7 @@ def _client(tmp_path, db, monkeypatch):
         return fn(*args, **kwargs)
 
     state = SimpleNamespace(
-        db=db, current_project='demo',
+        db=db, current_project='demo', jobs=JobRegistry(None, None),
         project_manager=SimpleNamespace(project_dir=lambda n: root.parent),
         run_sync=_call, db_call=_call)
     app = FastAPI()

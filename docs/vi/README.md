@@ -120,9 +120,10 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
   - Chức năng «Kiểm tra cập nhật» trong ứng dụng qua GitHub Release, hỗ trợ kiểm tra thủ công và tự kiểm tra âm thầm khi khởi động
 - **Hệ thống tác vụ và chẩn đoán**
   - Tác vụ dài chạy và lưu trạng thái ở nền cùng nhật ký SSE thời gian thực. Có ngăn Trung tâm tác vụ, thanh trạng thái và huy hiệu đang chạy. Khi làm mới hoặc khởi động lại, ứng dụng tự kết nối lại và phát lại sự kiện.
-  - Nhật ký dưới thanh tiến trình hiển thị các giai đoạn, lô và kết quả kèm thời gian. Nếu có xung đột, tác vụ mới sẽ bị từ chối. Hãy thử lại khi tác vụ hiện tại kết thúc.
+  - Nhật ký dưới thanh tiến trình hiển thị các giai đoạn, lô và kết quả kèm thời gian. Ứng dụng từ chối cả tác vụ mới lẫn chỉnh sửa thông thường nếu có xung đột với tác vụ đang chạy. Trong lúc mô hình dịch, bạn vẫn có thể lưu bản dịch thủ công. Các thao tác gây mất dữ liệu như xóa hàng loạt bản dịch liên quan sẽ bị chặn. Hãy thử lại khi tác vụ hiện tại kết thúc.
+  - Bạn có thể lên lịch cho 15 loại tác vụ. Tính năng tự động quét văn bản nhúng chỉ dùng quy tắc cục bộ, không gọi mô hình và không cần xác nhận. Tác vụ kiểm tra chỉ áp dụng cho bản sao lưu trò chơi gốc đã liên kết với dự án đích.
   - Tác vụ tương tác có thể tạm dừng chờ xác nhận thủ công, chẳng hạn khi phát hiện bản dịch có sẵn hoặc cần rà soát văn bản nhúng. Hộp thoại tự mở lại khi làm mới trang.
-  - Các tác vụ cùng loại loại trừ nhau để tránh trùng. Có thể chọn **Dừng sau khi hoàn tất lô hiện tại** để chờ và lưu kết quả của các yêu cầu đã gửi, hoặc **Dừng ngay** để ngắt yêu cầu. Nhà cung cấp vẫn có thể tính phí cho yêu cầu đã gửi. Khi thử lại, ứng dụng chỉ xử lý các mục chưa hoàn tất trong phạm vi xác định được của tác vụ gốc.
+  - Có thể chọn **Dừng sau khi hoàn tất lô hiện tại** để chờ và lưu kết quả của các yêu cầu đã gửi, hoặc **Dừng ngay** để ngắt yêu cầu. Nhà cung cấp vẫn có thể tính phí cho yêu cầu đã gửi. Khi thử lại, ứng dụng chỉ xử lý các mục chưa hoàn tất trong phạm vi xác định được của tác vụ gốc.
   - Trang thống kê sử dụng hiển thị xu hướng theo mô hình, loại Token và dự án, hỗ trợ định giá theo khung giờ và tính lại chi phí lịch sử. Có thể xem chi tiết trong nhật ký yêu cầu. Nhật ký ứng dụng lọc được theo từ khóa, mức độ và mô-đun, mặc định giữ 30 ngày.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Thiết kế cốt lõi
 - **Tách frontend và backend**. FastAPI REST + SSE (máy chủ dùng cơ sở dữ liệu làm nguồn dữ liệu duy nhất cho sự kiện, truy vấn định kỳ rồi đẩy phần tăng thêm). Trình duyệt giữ trạng thái giao diện. Làm mới hoặc đóng trang không làm mất tác vụ.
 - **Thường trực trong khay**. Dịch vụ, cửa sổ desktop và trình duyệt là các tiến trình độc lập. Tác vụ nền vẫn chạy khi đóng mọi giao diện.
-- **Lưu trạng thái tác vụ**. Tác vụ và luồng sự kiện được ghi vào `data/app.db`. Khi làm mới và kết nối lại, sự kiện tự phát lại. Tác vụ cùng loại loại trừ nhau. Trạng thái hủy được chuẩn hóa (`cancelled` không bị đánh dấu nhầm thành `failed`).
+- **Lưu trạng thái tác vụ**. Tác vụ và luồng sự kiện được ghi vào `data/app.db`. Khi làm mới và kết nối lại, sự kiện tự phát lại. Các tác vụ xung đột không thể chạy cùng lúc. Trạng thái hủy được chuẩn hóa (`cancelled` không bị đánh dấu nhầm thành `failed`).
 - **Cách ly SQLite**. Mỗi dự án có `project.db` riêng. Chế độ WAL và khóa tái nhập của từng đối tượng cơ sở dữ liệu tuần tự hóa việc đọc ghi đồng thời. Bản dịch được ghi vào cơ sở dữ liệu theo từng mục.
 - **Chẩn đoán lỗi**. Giao diện báo lỗi và nhật ký ứng dụng ghi ngữ cảnh đã loại thông tin nhạy cảm. Có thể xuất gói chẩn đoán khi cần.
 - **Xác định thư mục gốc dữ liệu**. Thứ tự ưu tiên của `rt_home` là `RT_HOME` → con trỏ nền tảng → con trỏ cạnh chương trình → thư mục portable ghi được hoặc thư mục dữ liệu nền tảng.

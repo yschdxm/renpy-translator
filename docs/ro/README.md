@@ -120,9 +120,10 @@ Pe lângă procesul principal de traducere și export, sunt disponibile două vi
   - Comanda Verificare actualizări din aplicație folosește GitHub Release și permite verificarea manuală și detectarea automată silențioasă la pornire.
 - **Sistemul de sarcini și diagnosticare**
   - Sarcini lungi persistente în fundal și jurnale SSE în timp real, cu sertarul Centrului de sarcini, bara de stare și insigna de rulare. La reîncărcare sau repornire, reconectarea și reluarea evenimentelor sunt automate.
-  - Jurnalul de sub bara de progres afișează etapele, loturile și rezultatele cu marcaje de timp. În caz de conflict, sarcina nouă este respinsă. Încercați din nou după încheierea sarcinii curente.
+  - Jurnalul de sub bara de progres afișează etapele, loturile și rezultatele cu marcaje de timp. Aplicația respinge sarcinile noi și modificările obișnuite care intră în conflict cu o sarcină în curs. În timp ce modelul traduce, puteți salva manual traducerile. Operațiile distructive, cum ar fi ștergerea în bloc a traducerilor vizate, sunt blocate. Încercați din nou după încheierea sarcinii curente.
+  - Puteți programa 15 tipuri de sarcini. Scanarea automată a textului încorporat folosește doar reguli locale, fără a apela modelul sau a cere confirmare. Se verifică doar copia de rezervă a jocului original deja asociată proiectului țintă.
   - Sarcinile interactive pot fi suspendate în așteptarea confirmării, de exemplu la detectarea unei traduceri existente sau la revizuirea textelor încorporate. Dialogul se redeschide automat după reîncărcarea paginii.
-  - Sarcinile de același tip se exclud reciproc pentru a evita dublarea. Traducerea poate fi oprită după lotul curent sau întreruptă imediat. Reîncercarea completează numai intrările rămase în domeniul care poate fi confirmat pentru sarcina inițială.
+  - Traducerea poate fi oprită după lotul curent sau întreruptă imediat. Reîncercarea completează numai intrările rămase în domeniul care poate fi confirmat pentru sarcina inițială.
   - Statisticile de utilizare arată tendințe după model, tip de token și proiect, acceptă tarife pe intervale orare și permit recalcularea costurilor istorice. Detaliile pot fi consultate în jurnalul cererilor. Jurnalul aplicației poate fi filtrat după cuvânt-cheie, nivel și modul și este păstrat implicit timp de 30 de zile.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Proiectarea de bază
 - **Separarea frontendului de backend**. FastAPI REST și SSE. Serverul interoghează baza de date ca sursă unică de adevăr pentru evenimente și trimite actualizări incrementale. Browserul păstrează starea interfeței. Sarcinile nu se pierd la reîncărcarea sau închiderea paginii.
 - **Serviciu persistent în zona de notificare**. Serviciul, fereastra desktop și browserul rulează în procese independente. Sarcinile continuă în fundal chiar dacă se închid toate interfețele.
-- **Persistența sarcinilor**. Sarcinile și fluxurile de evenimente se salvează în `data/app.db` și se redau automat la reconectare după reîncărcare. Sarcinile de același tip se exclud reciproc. Stările de anulare sunt normalizate pentru ca `cancelled` să nu fie marcat greșit drept `failed`.
+- **Persistența sarcinilor**. Sarcinile și fluxurile de evenimente se salvează în `data/app.db` și se redau automat la reconectare după reîncărcare. Sarcinile incompatibile nu pot rula simultan. Stările de anulare sunt normalizate pentru ca `cancelled` să nu fie marcat greșit drept `failed`.
 - **Izolare SQLite**. Fiecare proiect are propriul `project.db`. Modul WAL și o blocare reentrantă per instanță serializează citirile și scrierile concurente. Traducerile se salvează una câte una.
 - **Diagnosticarea erorilor**. Interfața semnalează erorile, jurnalul aplicației înregistrează contextul cu date sensibile mascate și se poate exporta un pachet de diagnostic la cerere.
 - **Determinarea directorului rădăcină pentru date**. Prioritatea `rt_home`: `RT_HOME` → indicatorul platformei → indicatorul de lângă program → dosarul portabil cu drept de scriere sau dosarul de date al platformei.

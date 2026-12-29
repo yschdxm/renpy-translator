@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from ..deps import get_state
+from ..deps import editing, get_state
 from ..errors import ApiError
 from ..state import AppState
 
@@ -193,7 +193,7 @@ async def list_fonts(state: AppState = Depends(get_state)):
 
 @router.post('')
 async def add_font(file: UploadFile = File(...),
-                   state: AppState = Depends(get_state)):
+                   state: AppState = Depends(editing('fonts.shared', '修改字体文件', shared=True))):
     name = safe_font_name(file.filename or '')
     if name is None:
         raise ApiError(400, 'BAD_FONT',
@@ -212,7 +212,7 @@ async def add_font(file: UploadFile = File(...),
 
 @router.delete('/{name}')
 async def delete_font(name: str, force: bool = False,
-                      state: AppState = Depends(get_state)):
+                      state: AppState = Depends(editing('fonts.shared', '修改字体文件', shared=True))):
     try:
         deleted = await state.run_sync(remove_font, name, force)
     except FontError as e:

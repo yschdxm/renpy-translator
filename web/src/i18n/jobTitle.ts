@@ -92,6 +92,9 @@ export function jobTitle(job: TitledJob | null | undefined): string {
   const label = job?.label
   if (!label) return jobKindMeta(kind).label || tr('任务')
   if (uiLocale.value === 'zh-Hans') return label
+  if (kind === 'backup.verify' && label.startsWith('校验原游戏备份 · ')) {
+    return qualifiedTitle('校验', tr('原游戏备份'), label.slice('校验原游戏备份 · '.length))
+  }
 
   const suffix = Object.hasOwn(SUFFIX_TITLES, kind) ? SUFFIX_TITLES[kind] : undefined
   if (suffix) {

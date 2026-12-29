@@ -4,7 +4,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
-from ..deps import require_project
+from ..deps import editing, require_project
 from ..errors import ApiError
 from ..state import AppState
 
@@ -33,7 +33,7 @@ class OptionsIn(BaseModel):
 
 @router.put('/current/translate-options')
 async def update_translate_options(req: OptionsIn,
-                                   state: AppState = Depends(require_project)):
+                                   state: AppState = Depends(editing('options.edit', '修改翻译选项'))):
     def _set():
         from translate_options import (
             PRESETS, TranslateOptions, options_from_preset, parse_options,

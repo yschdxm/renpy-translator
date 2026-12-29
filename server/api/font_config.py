@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from ..deps import require_project
+from ..deps import editing, require_project
 from ..errors import ApiError
 from ..state import AppState
 from .fonts import (FONT_MEDIA, PREVIEW_SAMPLE, FontError, list_font_entries,
@@ -126,7 +126,7 @@ class FontConfigIn(BaseModel):
 
 @router.put('')
 async def put_font_config(req: FontConfigIn,
-                          state: AppState = Depends(require_project)):
+                          state: AppState = Depends(editing('font.edit', '修改字体配置'))):
     game_root = _game_root(state)
 
     def _apply():

@@ -394,13 +394,16 @@ La sequenza temporale sia dei log dell’applicazione sia del log delle richiest
 
 Permette di eseguire attività automaticamente a un orario stabilito. È ideale per la traduzione a lotti nelle fasce orarie scontate del fornitore: la imposti prima di dormire e controlli i risultati il giorno dopo. Crea un’attività da «Flusso → Attività pianificate» nella barra laterale, configurando gli stessi parametri dell’esecuzione immediata (ambito di traduzione, modalità nomi, opzioni di esportazione, ecc.) e scegliendo il **progetto di destinazione**: all’orario previsto l’attività carica le risorse di quel progetto in modo indipendente, senza dipendere dal progetto aperto nell’interfaccia.
 
+Se rinomini un progetto, le attività pianificate usano il nuovo nome del progetto e vengono sospese. Puoi riattivarle dopo averle controllate. Se elimini il progetto, le pianificazioni perdono validità. Un nuovo progetto con lo stesso nome non le eredita.
+
 - **Conto alla rovescia**: imposta un ritardo in minuti, ore o giorni; dopo l’esecuzione si disattiva automaticamente.
 - **Orario preciso**: si avvia una volta all’ora indicata oppure **ogni giorno**.
 - **Fascia oraria**: si avvia automaticamente ogni giorno nella finestra `HH:MM–HH:MM` (può attraversare la mezzanotte, ad esempio `23:00–05:00`); **alla fine della fascia le attività in corso vengono annullate automaticamente** (lasciando terminare il lotto corrente). Può essere impostata una sola volta o con ripetizione giornaliera.
 
 - Gli orari o le fasce saltate (PC spento o servizio fermo) **non vengono recuperate**.
-- Le attività avviate confluiscono nel Centro attività (barra di stato / icona campana), dove gestisci avanzamento, errori e conferme; le attività interattive come i testi incorporati si fermano su «In attesa di conferma».
-- Tipi di attività supportati: traduzione a lotti di dialoghi/UI, traduzione + analisi nomi, esportazione gioco, estrazione testi incorporati, ricostruzione del contesto delle stringhe UI, costruzione mappa trama / mappa relazioni, esportazione pacchetto progetto e nuovo tentativo per voci non completate.
+- Le attività avviate confluiscono nel Centro attività (barra di stato / icona campana), dove gestisci avanzamento, errori e conferme; le attività interattive come l’estrazione dei testi incorporati si fermano su «In attesa di conferma».
+- Puoi pianificare 15 tipi di attività. La scansione automatica dei testi incorporati usa solo regole locali, senza chiamare il modello né chiedere conferma. La verifica riguarda solo il backup del gioco originale già collegato al progetto di destinazione.
+- Tipi di attività supportati: traduzione a lotti di dialoghi/UI, traduzione dei nomi e analisi dei personaggi, separatamente o insieme, esportazione gioco, estrazione testi incorporati, ricostruzione del contesto delle stringhe UI, costruzione mappa trama / mappa relazioni, esportazione pacchetto progetto e nuovo tentativo per voci non completate.
 
 Le attività pianificate leggono le regole dal progetto a cui appartengono. Se trovano un modello di prompt non confermato, non inviano alcuna richiesta al modello IA: controlla l’ultimo stato nel Centro attività, apri il progetto interessato e avvia manualmente la stessa operazione per confermare il modello.
 
@@ -545,7 +548,7 @@ Verifica prima nomi dei personaggi, glossario e guida di stile, poi traduci a lo
 
 ### Centro attività
 
-Il registro sotto la barra di avanzamento mostra fasi, lotti e risultati con l’orario. In caso di conflitto, la nuova attività viene rifiutata. Riprova al termine dell’attività in corso.
+Il registro sotto la barra di avanzamento mostra fasi, lotti e risultati con l’orario. L’app rifiuta le nuove attività e le normali modifiche in conflitto con un’attività in corso. Mentre il modello traduce puoi salvare le traduzioni manualmente. Le operazioni distruttive come la cancellazione in blocco delle traduzioni interessate sono bloccate. Riprova al termine dell’attività in corso.
 
 Se chiudi il browser, le attività continuano finché il servizio in background resta in esecuzione. Riapri l’interfaccia per seguirne l’avanzamento. Arrestare il servizio interrompe le attività.
 

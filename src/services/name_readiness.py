@@ -1522,8 +1522,7 @@ class NamePreparationCoordinator:
                                 game_work_dir=entry.game_work_dir,
                                 force_verify=run_force,
                                 cancel=entry.cancel_event,
-                                progress=(lambda value, msg: progress_cb(
-                                    value * .35, msg if value < 1 else '正在准备审查列表…'))
+                                progress=(lambda value, msg: progress_cb(value * .35, msg))
                                 if progress_cb else None,
                             )
                         if res.get('state') == 'deferred' and entry.trigger in ('before_use', 'rescan'):
@@ -1536,9 +1535,14 @@ class NamePreparationCoordinator:
                                 from services.name_snapshot import save_scan
                                 start = .01 if reuse_sources else .35
                                 scan_db = ProjectDatabase(str(entry.db_path))
-                                save_scan(scan_db, force=True, cancel=entry.cancel_event,
-                                          progress=(lambda value, msg: progress_cb(
-                                              start + (.99 - start) * value, msg)) if progress_cb else None)
+                                summary = save_scan(
+                                    scan_db, force=True, cancel=entry.cancel_event,
+                                    progress=(lambda value, msg: progress_cb(
+                                        start + (.99 - start) * value, msg)) if progress_cb else None)
+                                if progress_cb:
+                                    progress_cb(.99, f"已保存审查列表 {summary['row_count']} 条，"
+                                                f"待核对 {summary['occurrence_check']} 条，"
+                                                f"角色问题 {summary['role_issues']} 项，冲突 {summary['conflict']} 条")
                             if on_committed is not None:
                                 try:
                                     on_committed(key, res)
@@ -1565,7 +1569,12 @@ class NamePreparationCoordinator:
                             entry.done_event.set()
                             break
                     if progress_cb:
-                        progress_cb(1.0, '人名关联扫描完成')
+                        final = '人名关联扫描完成' if scan_db is not None else '人名数据检查结束'
+                        if res['state'] == 'partial':
+                            final = '人名数据部分就绪'
+                        elif res['state'] == 'deferred':
+                            final = '人名数据准备已延后'
+                        progress_cb(1.0, final)
                     if not entry.future.done():
                         entry.future.set_result(res)
                     return res
@@ -1614,6 +1623,11 @@ class NamePreparationCoordinator:
                                 raise
                             res = await asyncio.shield(work)
                             job.check_cancelled()
+                            status = {'ready': '已就绪', 'partial': '部分就绪',
+                                      'deferred': '已延后'}.get(res['state'], '未就绪')
+                            job.emit_log(f"人名数据{status}，更新模板 {res.get('template_diffs_applied', 0)} 条，"
+                                         f"发现问题 {len(res.get('issues') or [])} 项",
+                                         category='partial' if res['state'] in ('partial', 'deferred') else 'detail')
                             return res
                         except InterruptedError:
                             from services.cancellation import JobCancelled

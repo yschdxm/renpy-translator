@@ -109,6 +109,9 @@ async def job_events(job_id: str, after_seq: int = 0,
             events = await state.run_sync(
                 state.app_db.get_events, job_id, last)
             terminal_sent = False
+            if events and events[0]['seq'] > last + 1:
+                yield _fmt({'kind': 'log', 'seq': events[0]['seq'] - 1,
+                            'data': {'text': '早期记录已清理，仅显示最近的任务记录'}})
             for ev in events:
                 last = ev['seq']
                 yield _fmt(ev)
@@ -160,7 +163,8 @@ async def job_events(job_id: str, after_seq: int = 0,
                 continue
             yield {'event': 'status', 'data': json.dumps(
                 {'seq': last + 1, 'status': rec['status'], 'progress': rec.get('progress', 0),
-                 'stage': rec.get('stage', '')},
+                 'stage': rec.get('stage', ''),
+                 **{k: rec[k] for k in ('result', 'error') if rec.get(k) is not None}},
                 ensure_ascii=False)}
             return
 

@@ -158,7 +158,11 @@ async def test_project_alias_does_not_bypass_directory_guard(tmp_path):
     async with running(tmp_path) as (client, state):
         with state.jobs.claim_one('sample', 'dialogue', 1):
             assert state.project_manager.project_dir('sample!') == state.project_manager.project_dir('sample')
-            conflict(await client.delete('projects/sample!'), 'JOB_ACTIVE')
+            with pytest.raises(ApiError, match='有条目正在处理'):
+                with state.jobs.reserve('project.delete', '删除项目', 'sample!'):
+                    pass
+            conflict(await client.delete('projects/sample'), 'JOB_ACTIVE')
+            assert (await client.delete('projects/sample!')).status_code == 400
         assert state.db.connected
 
 

@@ -397,13 +397,16 @@ V části „Nastavení protokolu“ zobrazíte složku protokolů, vyexportujet
 
 Nechte úlohy spouštět automaticky v určený čas. Typickým použitím je dávkový překlad v době, kdy je služba modelu levnější: nastavíte jej před spaním a druhý den zkontrolujete výsledky. Novou úlohu vytvoříte v části „Postup → Naplánované úlohy“ na bočním panelu. Lze nastavit stejné parametry jako při přímém spuštění (rozsah překladu / režim jmen / možnosti exportu apod.) a určit **cílový projekt**: v určenou dobu se pro něj nezávisle sestaví prostředky a úloha se spustí bez ohledu na to, který projekt je právě otevřený v rozhraní.
 
+Po přejmenování projektu se naplánované úlohy přepnou na nový název projektu a pozastaví se. Po kontrole je můžete znovu povolit. Smazáním projektu přestanou jeho plány platit. Nový projekt se stejným názvem je nepřevezme.
+
 - **Odpočet**: zpoždění v minutách, hodinách nebo dnech; po jednom spuštění se úloha automaticky vypne.
 - **Konkrétní čas**: spuštění v určeném okamžiku jednou nebo nastavení **opakování každý den**.
 - **Časové okno**: každý den se automaticky spustí v okně HH:MM–HH:MM (podporuje i přechod přes půlnoc, například 23:00–05:00). **Po skončení okna se běžící úloha automaticky zruší** (dokončí aktuální dávku); lze zvolit jednorázové nebo denní opakování.
 
 - Zmeškaný časový bod nebo okno se **nedoplňuje** (pokud počítač není zapnutý nebo služba neběží, úloha se přeskočí).
-- Spuštěné úlohy se zobrazí v Centru úloh (stavový řádek/dole vpravo a zvonek); průběh, chyby a potvrzení vyřídíte tam. Úlohy vyžadující ruční potvrzení, například vložený text, se v Centru úloh zastaví ve stavu „Čeká na potvrzení“.
-- Podporované typy úloh: dávkový překlad dialogů a textů rozhraní, překlad a analýza jmen, export hry, extrakce vloženého textu, obnovení původu textů rozhraní, sestavení mapy příběhu a vztahů, export balíčku projektu a opakování neúspěšných položek.
+- Spuštěné úlohy se zobrazí v Centru úloh (stavový řádek/dole vpravo a zvonek); průběh, chyby a potvrzení vyřídíte tam. Úlohy vyžadující ruční potvrzení, například extrakce vloženého textu, se v Centru úloh zastaví ve stavu „Čeká na potvrzení“.
+- Naplánovat lze 15 typů úloh. Automatické vyhledávání vloženého textu používá pouze místní pravidla, nevolá model a nevyžaduje potvrzení. Ověření se týká jen zálohy původní hry, která je už propojená s cílovým projektem.
+- Podporované typy úloh: dávkový překlad dialogů a textů rozhraní, překlad jmen a analýza postav samostatně nebo společně, export hry, extrakce vloženého textu, obnovení původu textů rozhraní, sestavení mapy příběhu a vztahů, export balíčku projektu a opakování neúspěšných položek.
 
 Naplánovaná úloha čte pravidla z projektu, ke kterému patří. Pokud narazí na nepotvrzenou šablonu, tentokrát neodešle požadavek na model. Zkontrolujte poslední stav v Centru úloh, otevřete příslušný projekt, ručně spusťte stejnou operaci a šablonu ověřte.
 
@@ -548,7 +551,7 @@ Nejprve zkontrolujte jména, termíny a styl, poté překládejte rozhraní a di
 
 ### Centrum úloh
 
-Protokol pod ukazatelem průběhu uvádí čas jednotlivých fází, dávek a výsledků. Při konfliktu se nová úloha odmítne. Zkuste to znovu po dokončení aktuální úlohy.
+Protokol pod ukazatelem průběhu uvádí čas jednotlivých fází, dávek a výsledků. Aplikace odmítne nové úlohy i běžné úpravy, které kolidují s probíhající úlohou. Zatímco model překládá, můžete překlady ručně ukládat. Destruktivní akce, jako je hromadné vymazání dotčených překladů, jsou zablokované. Zkuste to znovu po dokončení aktuální úlohy.
 
 Po zavření prohlížeče úlohy pokračují, dokud běží služba na pozadí. Průběh zobrazíte po opětovném otevření rozhraní. Ukončení služby úlohy přeruší.
 

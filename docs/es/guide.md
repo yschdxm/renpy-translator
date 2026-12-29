@@ -396,13 +396,16 @@ Tanto la línea de tiempo del registro de la aplicación como la del registro de
 
 Permite ejecutar tareas automáticamente a una hora determinada. El uso típico es traducir por lotes durante la franja barata del proveedor: configúralo antes de dormir y revisa el resultado al día siguiente. Créala en la barra lateral «Flujo → Tareas programadas» con los mismos parámetros que la ejecución directa (alcance de traducción, modo de nombres, opciones de exportación, etc.) y asigna el **proyecto objetivo**: al llegar la hora, se ejecuta de forma independiente para ese proyecto, sin depender de qué proyecto esté abierto en la interfaz.
 
+Al cambiar el nombre de un proyecto, sus tareas programadas pasan a usar el nuevo nombre y se ponen en pausa. Puedes reactivarlas después de revisarlas. Si eliminas el proyecto, sus programaciones dejan de ser válidas. Un proyecto nuevo con el mismo nombre no las hereda.
+
 - **Cuenta atrás**: retraso en minutos, horas o días; se ejecuta una vez y se desactiva.
 - **Hora exacta**: se dispara una vez a la hora indicada o **diariamente**.
 - **Franja horaria**: se ejecuta automáticamente dentro de la ventana diaria HH:MM–HH:MM (admite cruzar medianoche, como 23:00–05:00). **Al terminar la ventana, cancela automáticamente las tareas en curso** (finalizando el lote actual); puede ser una sola vez o diaria.
 
 - Si se pierde la hora o la ventana **no se recupera** (si el equipo está apagado o el servicio no corre, se omite).
-- Las tareas activadas entran en el centro de tareas (barra de estado inferior / campana), donde se gestionan progreso, fallos y confirmaciones; las tareas que requieren confirmación manual (como texto incrustado) se detienen en «Esperando confirmación».
-- Tipos de tarea admitidos: traducción por lotes de diálogos/UI, traducción y análisis de nombres, exportación del juego, extracción de texto incrustado, reconstrucción del origen de cadenas UI, construcción de mapa de trama/relaciones, exportación de paquete de proyecto y reintento de entradas fallidas.
+- Las tareas activadas entran en el centro de tareas (barra de estado inferior / campana), donde se gestionan progreso, fallos y confirmaciones; las tareas que requieren confirmación manual (como la extracción de texto incrustado) se detienen en «Esperando confirmación».
+- Puedes programar 15 tipos de tareas. La detección automática de texto incrustado solo usa reglas locales, sin llamar al modelo ni pedir confirmación. Solo se verifica la copia de seguridad del juego original ya vinculada al proyecto de destino.
+- Tipos de tarea admitidos: traducción por lotes de diálogos/UI, traducción de nombres y análisis de personajes por separado o en conjunto, exportación del juego, extracción de texto incrustado, reconstrucción del origen de cadenas UI, construcción de mapa de trama/relaciones, exportación de paquete de proyecto y reintento de entradas fallidas.
 
 Las tareas programadas leen las reglas del proyecto al que pertenecen. Si encuentran una plantilla sin confirmar, no enviarán ninguna solicitud al modelo. Consulta el último estado en el centro de tareas, abre el proyecto correspondiente e inicia manualmente la misma operación para revisar la plantilla.
 
@@ -547,7 +550,7 @@ Revisa primero nombres, glosario y estilo, y luego traduce interfaz y diálogos 
 
 ### Centro de tareas
 
-El registro bajo la barra de progreso muestra las etapas, los lotes y los resultados con su hora. Si hay un conflicto, se rechaza la nueva tarea. Vuelve a intentarlo cuando termine la tarea en curso.
+El registro bajo la barra de progreso muestra las etapas, los lotes y los resultados con su hora. La aplicación rechaza las tareas nuevas y las ediciones habituales que entren en conflicto con una tarea en curso. Mientras el modelo traduce, puedes guardar traducciones a mano. Se bloquean las acciones destructivas, como borrar en bloque las traducciones afectadas. Vuelve a intentarlo cuando termine la tarea en curso.
 
 Tras cerrar el navegador, las tareas continúan mientras el servicio en segundo plano siga ejecutándose. Vuelve a abrir la interfaz para ver el progreso. Salir del servicio interrumpirá las tareas.
 

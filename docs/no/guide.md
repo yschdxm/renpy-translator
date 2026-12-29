@@ -396,13 +396,16 @@ Tidslinjene for programlogger og forespørselslogger støtter zoom med rullehjul
 
 La oppgaver kjøre automatisk til et bestemt tidspunkt. Du kan for eksempel kjøre batchoversettelse når modelltjenesten har lav pris: sett opp før du legger deg, og se resultatet neste dag. Opprett en oppgave under «Arbeidsflyt → Planlagte oppgaver» i sidefeltet. Parameterne kan være de samme som ved direkte kjøring, inkludert oversettelsesomfang, navnehåndtering og eksportvalg. Angi også **målprosjektet**. Til fastsatt tid bygges ressurser for prosjektet og oppgaven kjøres uavhengig av hvilket prosjekt som er åpent i grensesnittet.
 
+Når du endrer navn på et prosjekt, tar de planlagte oppgavene i bruk det nye prosjektnavnet og settes på pause. Du kan aktivere dem igjen etter at du har kontrollert dem. Sletter du prosjektet, blir tidsplanene ugyldige. Et nytt prosjekt med samme navn arver dem ikke.
+
 - **Nedtelling**: angi forsinkelse i minutter, timer eller dager. Oppgaven kjøres én gang og deaktiveres deretter automatisk.
 - **Bestemt tidspunkt**: utløses én gang til angitt tid, eller kan settes til **daglig gjentakelse**.
 - **Tidsrom**: starter automatisk hver dag i tidsvinduet HH:MM–HH:MM, som kan krysse midnatt, for eksempel 23:00–05:00. **Når tidsvinduet slutter, avbrytes pågående oppgaver automatisk** etter at gjeldende batch er fullført. Velg én gang eller daglig gjentakelse.
 
 - Passerte tidspunkter og tidsvinduer **tas ikke igjen**. De hoppes over hvis maskinen er slått av eller tjenesten ikke kjører.
-- Utløste oppgaver vises i oppgavesenteret (statuslinjen eller bjellesymbolet nederst), der du følger fremdrift og behandler feil og bekreftelser. Oppgaver som krever manuell bekreftelse, for eksempel innebygd tekst, blir stående på «Venter på bekreftelse» i oppgavesenteret.
-- Støttede oppgavetyper er batchoversettelse av dialog og UI, navneoversettelse med analyse, eksport av spill, uttrekk av innebygd tekst, gjenoppbygging av kilder til grensesnitttekst, bygging av historie- og relasjonsdiagrammer, eksport av prosjektpakker og nye forsøk på mislykkede oppføringer.
+- Utløste oppgaver vises i oppgavesenteret (statuslinjen eller bjellesymbolet nederst), der du følger fremdrift og behandler feil og bekreftelser. Oppgaver som krever manuell bekreftelse, for eksempel uttrekk av innebygd tekst, blir stående på «Venter på bekreftelse» i oppgavesenteret.
+- Du kan planlegge 15 oppgavetyper. Automatisk søk etter innebygd tekst bruker bare lokale regler, uten å kalle opp modellen eller be om bekreftelse. Bare sikkerhetskopien av det opprinnelige spillet som allerede er knyttet til målprosjektet, blir kontrollert.
+- Støttede oppgavetyper er batchoversettelse av dialog og UI, navneoversettelse og karakteranalyse hver for seg eller sammen, eksport av spill, uttrekk av innebygd tekst, gjenoppbygging av kilder til grensesnitttekst, bygging av historie- og relasjonsdiagrammer, eksport av prosjektpakker og nye forsøk på mislykkede oppføringer.
 
 Planlagte oppgaver leser reglene fra prosjektet de tilhører. Hvis en mal ikke er bekreftet, sendes ingen modellforespørsel denne gangen. Se forrige status i oppgavesenteret, åpne prosjektet og start samme handling manuelt for å kontrollere malen.
 
@@ -547,7 +550,7 @@ Kontroller navn, termer og stil først, og oversett deretter grensesnitt og dial
 
 ### Oppgavesenter
 
-Loggen under fremdriftslinjen viser tidspunkt for trinn, grupper og resultater. Ved konflikt avvises den nye oppgaven. Prøv igjen når den pågående oppgaven er avsluttet.
+Loggen under fremdriftslinjen viser tidspunkt for trinn, grupper og resultater. Appen avviser nye oppgaver og vanlige endringer som er i konflikt med en pågående oppgave. Mens modellen oversetter, kan du lagre oversettelser manuelt. Destruktive handlinger som å slette de berørte oversettelsene samlet er blokkert. Prøv igjen når den pågående oppgaven er avsluttet.
 
 Når du lukker nettleseren, fortsetter oppgavene så lenge bakgrunnstjenesten kjører. Åpne grensesnittet igjen for å se fremdrift. Avslutning av tjenesten avbryter oppgavene.
 

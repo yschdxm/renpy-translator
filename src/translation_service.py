@@ -13,7 +13,7 @@ import threading
 from services.translation_terms import matched_prompt_texts
 from services.translation_request import prepare_request
 from services.translation_budget import estimate_fixed_tokens, plan_next_batch
-from services.translation_commit import commit_partial
+from services.translation_commit import TranslationChanged, commit_partial
 from services.translation_quality import check
 import uuid
 import time
@@ -58,6 +58,8 @@ class TranslationService:
         # 可选：每次批量翻译前拉取最新模型配置的回调
         # 返回 (max_context_tokens, max_tokens) 或旧版 3 元组
         self.config_provider: Optional[Callable] = None
+        # 任务独占实例才启用。直接调用服务的显式重译允许传入已有译文。
+        self.recheck_batch: Optional[Callable] = None
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._cancel_event = asyncio.Event()
         self._running = False
@@ -446,9 +448,19 @@ class TranslationService:
                     tracker=rt,
                 )
 
-        request_items, names_text, glossary_text, character_profiles, style_guide, context_before = (
-            await prepare_request(self, items, content_type, eff_opts)
-        )
+        while True:
+            request_items, names_text, glossary_text, character_profiles, style_guide, context_before = (
+                await prepare_request(self, items, content_type, eff_opts)
+            )
+            if not self.recheck_batch:
+                break
+            pending = await self.recheck_batch(content_type, items)
+            if len(pending) == len(items):
+                break
+            if not pending:
+                return {}
+            # 准备提示时发生了人工编辑。用严格缩小后的原始行重建编号、术语和上下文。
+            items = pending
 
         _save_partial = partial(commit_partial, self.db, self._filter_extracted_terms,
                                 items, request_items, content_type, eff_opts)
@@ -685,6 +697,7 @@ class TranslationService:
 
     async def translate_single(self, item_id: int, content_type: str,
                                original_text: str, character: str = '', *,
+                               original_row: dict | None = None,
                                preview: bool = False, before_send: Callable | None = None,
                                preview_config: TranslationConfig | None = None,
                                db_call: Callable | None = None) -> bool | str:
@@ -753,7 +766,11 @@ class TranslationService:
                 context_hint = ''
                 if content_type != 'name':
                     getter = self.db.get_ui_text if content_type == 'ui' else self.db.get_dialogue
-                    current = await read(getter, item_id)
+                    current = original_row if original_row is not None else await read(getter, item_id)
+                    if original_row is not None:
+                        def before_send():
+                            if getter(item_id) != original_row:
+                                raise TranslationChanged()
                     expected = (current or {}).get('translated_text', '')
                     context_hint = (current or {}).get('context_hint', '') if content_type == 'ui' else ''
                 cur_file = (current or {}).get('file_path', '') or ''
@@ -793,10 +810,15 @@ class TranslationService:
                         [request], names_text, approved, content_type=content_type)
                     request = masked[0]
                 # 翻译（透传当前任务请求上下文：取消信号、实时活动回调与诊断元数据）
+                def send_one(**kwargs):
+                    if original_row is not None:
+                        before_send()
+                    return self._translate_one_sync(**kwargs)
+
                 result = await run_in_executor_with_context(
                     loop,
                     self._executor,
-                    partial(self._preview_sync, preview_config) if preview else self._translate_one_sync,
+                    partial(self._preview_sync, preview_config) if preview else send_one,
                     text=request["original_text"],
                     content_type=content_type,
                     character=character,
@@ -870,6 +892,8 @@ class TranslationService:
             except asyncio.CancelledError:
                 if cancelled is not None:
                     cancelled.set()
+                raise
+            except TranslationChanged:
                 raise
             except FatalAPIError:
                 # 不可重试的致命错误（认证失败、余额不足等），向上传递以中止批量任务

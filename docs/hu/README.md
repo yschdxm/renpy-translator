@@ -120,9 +120,10 @@ A fő fordítási és exportálási folyamat mellett két kiegészítő vizualiz
   - Alkalmazáson belüli frissítéskeresés (GitHub Release), kézi ellenőrzéssel és indításkori csendes automatikus kereséssel.
 - **Feladatrendszer és diagnosztika**
   - A hosszú feladatok a háttérben futnak és tartósan tárolódnak, valós idejű SSE-naplóval, lenyitható feladatközponttal, állapotsorral és futásjelzővel. Frissítés vagy újraindítás után automatikusan újracsatlakozik és visszajátssza az eseményeket.
-  - A folyamatjelző alatti napló időbélyeggel mutatja a szakaszokat, a kötegeket és az eredményeket. Ütközés esetén a rendszer elutasítja az új feladatot. Próbálja újra, ha a futó feladat véget ért.
+  - A folyamatjelző alatti napló időbélyeggel mutatja a szakaszokat, a kötegeket és az eredményeket. Az alkalmazás elutasítja a futó feladattal ütköző új feladatokat és szokásos módosításokat. Amíg a modell fordít, kézzel mentheti a fordításokat. Az adatvesztéssel járó műveleteket, például az érintett fordítások tömeges törlését ilyenkor letiltja a rendszer. Próbálja újra, ha a futó feladat véget ért.
+  - 15 feladattípust ütemezhet. A beágyazott szöveg automatikus keresése csak helyi szabályokat használ, nem hívja meg a modellt, és nem kér megerősítést. Az ellenőrzés csak az eredeti játék célprojekthez már hozzárendelt biztonsági másolatára terjed ki.
   - Az interaktív feladatok szünetelhetnek kézi jóváhagyásig, például meglévő fordítás észlelése vagy beágyazott szöveg felülvizsgálata esetén. Az oldal frissítése után a párbeszédablak automatikusan újra megnyílik.
-  - Azonos típusú feladatok nem futhatnak párhuzamosan, így nincsenek ismétlődések. A fordítás az aktuális köteg végén leállítható vagy azonnal megszakítható. Újrapróbáláskor csak az eredeti feladat igazolható hatókörébe tartozó, befejezetlen tételek futnak.
+  - A fordítás az aktuális köteg végén leállítható vagy azonnal megszakítható. Újrapróbáláskor csak az eredeti feladat igazolható hatókörébe tartozó, befejezetlen tételek futnak.
   - A használati statisztikák oldala modell, Token-típus és projekt szerint mutat trendeket. Idősávos árazást és a korábbi költségek újraszámítását is támogatja. A részletek a kérésnaplóban tekinthetők meg. Az alkalmazásnapló kulcsszó, szint és modul szerint szűrhető. Alapértelmezett megőrzési ideje 30 nap.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Alapvető tervezés
 - **Külön frontend és backend**. FastAPI REST + SSE. A szerver az adatbázist használja az események egyetlen hiteles forrásaként, és lekérdezéssel továbbítja az új eseményeket. A felület állapotát a böngésző tárolja. Az oldal frissítése vagy bezárása nem szünteti meg a feladatokat.
 - **Folyamatos működés a rendszertálcán**. A szolgáltatás, az asztali ablak és a böngésző külön folyamatot használ. A háttérfeladatok minden felület bezárása után is futnak.
-- **Feladatok tartós tárolása**. A feladatok és eseményfolyamok a `data/app.db` fájlba kerülnek. Frissítés és újracsatlakozás után az események automatikusan visszajátszódnak. Azonos típusú feladatok kizárják egymást. A megszakítás állapota egységes (a `cancelled` nem kap tévesen `failed` jelölést).
+- **Feladatok tartós tárolása**. A feladatok és eseményfolyamok a `data/app.db` fájlba kerülnek. Frissítés és újracsatlakozás után az események automatikusan visszajátszódnak. Az ütköző feladatok nem futhatnak egyszerre. A megszakítás állapota egységes (a `cancelled` nem kap tévesen `failed` jelölést).
 - **SQLite-elkülönítés**. Projektenként külön `project.db` áll rendelkezésre. A WAL mód és a példányszintű újrabelépő zár sorba rendezi a párhuzamos írásokat és olvasásokat. A fordítások tételenként kerülnek az adatbázisba.
 - **Hibadiagnosztika**. A felület kijelzi a hibát, az alkalmazásnapló érzékeny adatoktól megtisztított környezetet rögzít, és igény szerint diagnosztikai csomag exportálható.
 - **Adatgyökér feloldása**. Az `rt_home` prioritási sorrendje: `RT_HOME` → platformmutató → a program melletti mutató → írható hordozható mappa vagy platformadatmappa.

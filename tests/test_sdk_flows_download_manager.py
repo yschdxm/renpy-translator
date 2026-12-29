@@ -223,8 +223,23 @@ def test_download_missing_content_length_cleans_part(tmp_path, monkeypatch):
     assert not list((tmp_path / 'tools').glob('*.part'))
 
 
+@pytest.mark.parametrize('size', [3, 10])
+def test_inconsistent_download_size_is_not_reported_complete(tmp_path, monkeypatch, size):
+    from io import BytesIO
+    import urllib.request
+    resp = BytesIO(b'data')
+    resp.headers = {'Content-Length': str(size)}
+    monkeypatch.setattr(urllib.request, 'urlopen', lambda *a, **kw: resp)
+    job = _FakeJob()
+    with pytest.raises(RuntimeError, match='大小不符'):
+        asyncio.run(sd.make_download_body(_FakeState(), '8.5.3', locked=True)(job))
+    assert not list((tmp_path / 'tools').glob('*.part'))
+    assert all('下载完成' not in line for line in job.logs)
+
+
 def test_download_cancel_during_stream_and_extract(tmp_path, monkeypatch):
     import urllib.request
+    orig_open = urllib.request.urlopen
 
     # 1) 流式下载中取消
     class _CancelResp:
@@ -253,7 +268,6 @@ def test_download_cancel_during_stream_and_extract(tmp_path, monkeypatch):
     payload = _make_zip_bytes('renpy-8.5.3-sdk', valid=True, extra_files=30)
     server, base_url = _start_local_server(payload)
     try:
-        orig_open = urllib.request.urlopen
         monkeypatch.setattr(
             urllib.request, 'urlopen',
             lambda url, timeout=60: orig_open(f'{base_url}/pkg.zip', timeout=timeout),
@@ -263,12 +277,13 @@ def test_download_cancel_during_stream_and_extract(tmp_path, monkeypatch):
 
         def _emit_and_cancel(v, text=''):
             orig_emit(v, text)
-            if '(1/' in text:
+            if '正在解压' in text and '(1/' in text:
                 job2.cancel_event.set()
 
         job2.emit_progress = _emit_and_cancel
         with pytest.raises(JobCancelled):
             asyncio.run(sd.make_download_body(_FakeState(), '8.5.3', locked=True)(job2))
+        assert any('正在解压' in text for _, text in job2.progress)
     finally:
         server.shutdown()
         server.server_close()

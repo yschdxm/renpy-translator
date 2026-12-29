@@ -120,9 +120,10 @@ Selain alur utama penerjemahan dan ekspor, tersedia dua tampilan visual tambahan
   - “Periksa pembaruan” dalam aplikasi melalui GitHub Release, dengan pemeriksaan manual dan deteksi otomatis di latar saat aplikasi dimulai.
 - **Sistem tugas dan diagnostik**
   - Tugas panjang disimpan dan dijalankan di latar dengan log SSE waktu nyata, panel pusat tugas, bilah status, dan lencana proses aktif. Setelah halaman dimuat ulang atau aplikasi dimulai ulang, koneksi pulih dan peristiwa diputar kembali secara otomatis.
-  - Log di bawah bilah kemajuan menampilkan tahapan, batch, dan hasil beserta waktunya. Jika terjadi konflik, tugas baru ditolak. Coba lagi setelah tugas yang sedang berjalan selesai.
+  - Log di bawah bilah kemajuan menampilkan tahapan, batch, dan hasil beserta waktunya. Aplikasi menolak tugas baru dan penyuntingan biasa yang bertentangan dengan tugas yang sedang berjalan. Saat model menerjemahkan, Anda dapat menyimpan terjemahan secara manual. Tindakan yang menghilangkan data seperti menghapus terjemahan terkait secara massal diblokir. Coba lagi setelah tugas yang sedang berjalan selesai.
+  - Anda dapat menjadwalkan 15 jenis tugas. Pemindaian otomatis teks tersemat hanya menggunakan aturan lokal, tanpa memanggil model atau meminta konfirmasi. Verifikasi hanya memeriksa cadangan gim asli yang sudah ditautkan ke proyek tujuan.
   - Tugas interaktif dapat dijeda untuk menunggu konfirmasi manual, misalnya setelah terjemahan bawaan terdeteksi atau untuk meninjau teks tersemat. Setelah halaman dimuat ulang, dialog terbuka kembali secara otomatis.
-  - Tugas sejenis saling mengecualikan agar tidak terduplikasi. Penerjemahan dapat dihentikan setelah batch ini selesai atau langsung dibatalkan. Percobaan ulang hanya mengisi entri yang belum selesai dalam cakupan tugas semula yang dapat dipastikan.
+  - Penerjemahan dapat dihentikan setelah batch ini selesai atau langsung dibatalkan. Percobaan ulang hanya mengisi entri yang belum selesai dalam cakupan tugas semula yang dapat dipastikan.
   - Halaman statistik penggunaan menampilkan tren berdasarkan model, jenis Token, dan proyek. Halaman ini mendukung harga per rentang waktu dan penghitungan ulang biaya historis. Detail dapat diperiksa di log permintaan. Log aplikasi dapat difilter berdasarkan kata kunci, tingkat, dan modul, dengan retensi bawaan 30 hari.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Desain inti
 - **Pemisahan frontend dan backend**. FastAPI REST + SSE. Server memakai DB sebagai satu-satunya sumber kebenaran peristiwa dan melakukan polling untuk mendorong perubahan inkremental. Peramban menyimpan status UI. Memuat ulang atau menutup halaman tidak menghilangkan tugas.
 - **Selalu aktif di baki**. Layanan, jendela desktop, dan peramban adalah proses terpisah. Tugas latar tetap berjalan ketika semua antarmuka ditutup.
-- **Persistensi tugas**. Tugas dan aliran peristiwa disimpan ke `data/app.db`, lalu diputar ulang otomatis ketika koneksi pulih setelah halaman dimuat ulang. Tugas sejenis saling mengecualikan. Status pembatalan dinormalisasi (`cancelled` tidak keliru ditandai `failed`).
+- **Persistensi tugas**. Tugas dan aliran peristiwa disimpan ke `data/app.db`, lalu diputar ulang otomatis ketika koneksi pulih setelah halaman dimuat ulang. Tugas yang saling bertentangan tidak dapat berjalan bersamaan. Status pembatalan dinormalisasi (`cancelled` tidak keliru ditandai `failed`).
 - **Isolasi SQLite**. Setiap proyek memiliki `project.db` sendiri. Mode WAL dan kunci reentran per instans menserialkan baca tulis serentak. Terjemahan disimpan satu per satu.
 - **Diagnostik galat**. Antarmuka menampilkan galat, log aplikasi menyimpan konteks yang telah disamarkan, dan paket diagnostik dapat diekspor sesuai kebutuhan.
 - **Resolusi direktori akar data**. Prioritas `rt_home` adalah `RT_HOME` → penunjuk platform → penunjuk di samping program → folder portabel yang dapat ditulisi atau folder data platform.

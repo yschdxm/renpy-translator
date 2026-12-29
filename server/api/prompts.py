@@ -251,7 +251,8 @@ async def save_prompt(pid: str, req: PromptSaveIn, state: AppState = Depends(get
         errors = [w['message'] for w in warnings if w['kind'] != 'missing_placeholder']
         if errors or missing:
             raise ApiError(400, 'BAD_PROTOCOL', '请检查协议模板中的必填变量与固定标记')
-    await state.db_call(_write, state, pid, req, locale, req.text)
+    with state.jobs.reserve('prompt.edit', '保存提示词', state.current_project):
+        await state.db_call(_write, state, pid, req, locale, req.text)
     state.logger.info(f'提示词已保存: {pid}（{req.scope}）', panel='projects')
     return {'ok': True, 'warnings': warnings}
 
@@ -262,7 +263,8 @@ async def reset_prompt(pid: str, req: PromptResetIn | None = None,
     _check_pid(pid, write=True)
     req = req or PromptResetIn()
     _check_scope(req.scope, both=True)
-    await state.db_call(_write, state, pid, req, _template_locale(req.template_locale))
+    with state.jobs.reserve('prompt.edit', '恢复提示词', state.current_project):
+        await state.db_call(_write, state, pid, req, _template_locale(req.template_locale))
     state.logger.info(f'提示词已恢复默认: {pid}（{req.scope}）', panel='projects')
     return {'ok': True}
 
@@ -272,6 +274,7 @@ async def reset_all(state: AppState = Depends(get_state), req: PromptResetIn | N
     req = req or PromptResetIn()
     _check_scope(req.scope, both=True)
     locale = _template_locale(req.template_locale)
-    await state.db_call(_write, state, None, req, locale)
+    with state.jobs.reserve('prompt.edit', '恢复提示词', state.current_project):
+        await state.db_call(_write, state, None, req, locale)
     state.logger.info(f'已恢复 {locale} 提示词默认值（保留共享语言规则）', panel='projects')
     return {'ok': True}

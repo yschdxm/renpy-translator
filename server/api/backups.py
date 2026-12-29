@@ -10,8 +10,9 @@ from .. import originals
 from ..deps import get_state
 from ..errors import ApiError
 from ..state import AppState
+from ..tasks.scheduled_local import start_backup_verify
 from .preferences import preferences
-from .projects import _check_update_allowed, _save_upload
+from .projects import _save_upload
 
 router = APIRouter(prefix='/backups', tags=['backups'])
 
@@ -38,10 +39,7 @@ async def estimate(req: Source, state: AppState = Depends(get_state)):
 
 @router.post('/{key}/verify')
 async def verify(key: str, state: AppState = Depends(get_state)):
-    async def body(job):
-        await state.run_sync(originals.verify, state, key, job)
-        return {'verified': True}
-    return {'job_id': state.jobs.create('backup.verify', '校验原游戏备份', {}, body).id}
+    return start_backup_verify(state, key)
 
 
 class Removal(BaseModel):
@@ -74,14 +72,18 @@ async def _delete_backups(req: Removal, state: AppState) -> dict:
 async def attach(name: str, game_dir: str = Form(''), version: str = Form(''),
                  file: UploadFile | None = File(None), state: AppState = Depends(get_state)):
     """老项目补备份，仅更改关联，不重建项目。"""
-    _check_update_allowed(state, name)
+    def check_project():
+        if not state.project_manager.project_exists(name):
+            raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
+
+    check_project()
     if not game_dir and not file:
         raise ApiError(400, 'NO_SOURCE', '请提供原游戏目录或 ZIP')
     work = Path(tempfile.mkdtemp(dir=state.temp_dir))
     try:
         if file:
             await _save_upload(file, work / 'input.zip')
-        _check_update_allowed(state, name)
+            check_project()
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)
         raise
@@ -91,11 +93,18 @@ async def attach(name: str, game_dir: str = Form(''), version: str = Form(''),
         try:
             source = game_dir
             if file:
+                job.emit_progress(0, '正在解压原游戏包...')
+                def unpacked(i, total):
+                    job.check_cancelled()
+                    job.emit_progress(.2 * i / max(total, 1), f'正在解压原游戏包... ({i}/{total})')
+
                 source = await state.run_sync(extract_game_zip, work / 'input.zip',
-                                              work / 'game-input', lambda *_: job.check_cancelled())
+                                              work / 'game-input', unpacked)
+            job.emit_progress(.2 if file else 0, '正在检查原游戏目录...')
             key = await state.run_sync(originals.archive, state, source, name,
                                        preferences(state).directory, job,
-                                       version or (Path(file.filename or 'ZIP').stem if file else ''))
+                                       version or (Path(file.filename or 'ZIP').stem if file else ''),
+                                       start=.2 if file else 0, end=.95)
             def bind():
                 db = state.project_manager.open_project(name)
                 if not db:
@@ -104,7 +113,9 @@ async def attach(name: str, game_dir: str = Form(''), version: str = Form(''),
                     originals.link(db, key)
                 finally:
                     db.close()
+            job.emit_progress(.95, '正在关联原游戏备份...')
             await state.run_sync(bind)
+            job.emit_progress(1, '已关联原游戏备份')
             return {'id': key}
         finally:
             await state.run_sync(shutil.rmtree, work, True)

@@ -120,9 +120,10 @@ Bukod sa pangunahing proseso ng pagsasalin at pag-export, may dalawang pantulong
   - “Maghanap ng update” sa app gamit ang GitHub Release, na may manu-manong pagsusuri at tahimik na awtomatikong pagsusuri sa pagsisimula
 - **Sistema ng gawain at diagnostics**
   - Nananatili sa background ang mahahabang gawain at may real-time na SSE log, drawer ng sentro ng mga gawain, status bar at badge habang tumatakbo. Awtomatikong kumokonekta muli at nire-replay ang mga event pagkaraang mag-refresh o mag-restart.
-  - Makikita sa log sa ilalim ng progress bar ang oras ng bawat yugto, batch at resulta. Kung may salungatan, tatanggihan ang bagong gawain. Subukan muli kapag natapos na ang kasalukuyang gawain.
+  - Makikita sa log sa ilalim ng progress bar ang oras ng bawat yugto, batch at resulta. Tinatanggihan ang mga bagong gawain at karaniwang pag-edit na sumasalungat sa kasalukuyang gawain. Habang nagsasalin ang modelo, puwede mong manu-manong i-save ang mga salin. Hinaharang ang mga pagkilos na makakabura ng data, gaya ng sabay-sabay na pagbura sa mga kaugnay na salin. Subukan muli kapag natapos na ang kasalukuyang gawain.
+  - Maaari kang mag-iskedyul ng 15 uri ng gawain. Lokal na mga tuntunin lang ang ginagamit ng awtomatikong pag-scan ng naka-embed na teksto. Hindi ito tumatawag sa modelo o humihingi ng kumpirmasyon. Ang backup lang ng orihinal na laro na nakaugnay na sa target na proyekto ang sinusuri.
   - Maaaring suspindihin ang interactive na gawain habang naghihintay ng manu-manong kumpirmasyon, gaya ng pagtukoy sa umiiral na salin o pagsusuri ng nakapaloob na teksto. Awtomatikong nagbubukas muli ang dialog pagkatapos i-refresh ang pahina.
-  - Hindi pinapayagan ang sabayang gawain ng parehong uri upang maiwasan ang pagdodoble. Maaaring ihinto ang pagsasalin pagkatapos ng kasalukuyang batch o agad kanselahin. Sa retry, tanging mga hindi pa tapos sa matitiyak na saklaw ng orihinal na gawain ang pinoproseso.
+  - Maaaring ihinto ang pagsasalin pagkatapos ng kasalukuyang batch o agad kanselahin. Sa retry, tanging mga hindi pa tapos sa matitiyak na saklaw ng orihinal na gawain ang pinoproseso.
   - Makikita sa pahina ng paggamit ang mga trend ayon sa modelo, uri ng Token at proyekto, may pagpepresyo ayon sa oras at muling pagkalkula ng mga dating gastos, at makikita ang detalye sa log ng request. Maaaring i-filter ang log ng application ayon sa keyword, level at module. Itinatago ito nang 30 araw bilang default.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Pangunahing disenyo
 - **Hiwalay na frontend at backend**. FastAPI REST + SSE. Itinuturing ng server ang DB bilang tanging mapagkukunan ng mga event at nagpo-poll upang ipadala ang mga bagong event. Nasa browser ang estado ng UI at mananatili ang mga gawain kahit i-refresh o isara ang pahina.
 - **Palaging nasa system tray**. Magkakahiwalay na proseso ang serbisyo, desktop window at browser. Patuloy ang mga gawain sa background kahit sarado ang lahat ng interface.
-- **Permanenteng pagtatala ng gawain**. Isinusulat sa `data/app.db` ang mga gawain at event stream, at awtomatikong nire-replay sa muling pagkonekta pagkatapos ng refresh. Hindi maaaring magsabay ang mga gawaing pareho ang uri. Pare-pareho ang status ng pagkansela (ang `cancelled` ay hindi maling minamarkahang `failed`).
+- **Permanenteng pagtatala ng gawain**. Isinusulat sa `data/app.db` ang mga gawain at event stream, at awtomatikong nire-replay sa muling pagkonekta pagkatapos ng refresh. Hindi maaaring magsabay ang mga gawaing magkasalungat. Pare-pareho ang status ng pagkansela (ang `cancelled` ay hindi maling minamarkahang `failed`).
 - **Paghihiwalay sa SQLite**. May sariling `project.db` ang bawat proyekto. Pinagsusunod-sunod ang sabayang pagbasa at pagsulat gamit ang WAL mode at reentrant lock sa antas ng instance. Isinusulat ang mga salin sa database nang paisa-isa.
 - **Pag-diagnose ng error**. Ipinapakita ng interface ang error, itinatala ng app log ang kontekstong inalisan ng sensitibong impormasyon, at maaaring mag-export ng diagnostic package kung kailangan.
 - **Pagtukoy sa root ng data**. Ang prayoridad ng `rt_home` ay `RT_HOME` → pointer ng platform → pointer sa tabi ng programa → nasusulatang portable na folder o folder ng data ng platform.

@@ -150,6 +150,7 @@ async def _prepare_original(state, job, name, source, cleanup):
     prefs = preferences(state)
     key = source.get('backup_id', '')
     if key:
+        job.emit_progress(0.01, '正在读取原游戏备份...')
         dest = state.temp_dir / f'restore-{uuid.uuid4().hex}'
         cleanup.append(dest)
         source['dir'] = await state.run_sync(originals.verify, state, key, job, dest)
@@ -157,16 +158,22 @@ async def _prepare_original(state, job, name, source, cleanup):
             parts = sorted(Path(source['dir']).iterdir())
             source['parts'] = parts
             target = dest / 'normalized'
+            job.emit_progress(0.04, '正在还原 Android 资源...')
             source['dir'] = await state.run_sync(
-                extract_game_zip, parts, target, None, job.check_cancelled, source_info=source)
+                extract_game_zip, parts, target,
+                lambda i, n: job.emit_progress(0.04, f'正在还原 Android 资源... ({i}/{n})'),
+                job.check_cancelled, source_info=source)
     else:
         parts = source.get('parts', [])
         mobile = source.get('android', False)
         if parts:
+            job.emit_progress(0.04, f'正在识别游戏包... ({len(parts)} 个文件)')
             from services.game_pipeline import resolve_game_root
             candidate = await state.run_sync(resolve_game_root, source['dir'])
             if not (candidate / 'game').is_dir():
                 raise ValueError('未找到唯一游戏工程，请提供一个包含 game 目录的完整发行包')
+        else:
+            job.emit_progress(0.005, '正在检查游戏目录...')
         if mobile:
             job.emit_log('已还原 Android 资源。无法核实未声明的缺件及发行签名，请确认来源可信。')
         enabled = source.get('backup')
@@ -179,6 +186,8 @@ async def _prepare_original(state, job, name, source, cleanup):
             else:
                 key = await state.run_sync(originals.archive, state, source['dir'], name,
                                            prefs.directory, job, source.get('version', ''))
+        else:
+            job.emit_log('本次不备份原游戏')
     if source.get('android'):
         from services.android_runtime import detected_runtime
         runtime = await state.run_sync(detected_runtime, Path(source['dir']))
@@ -186,6 +195,23 @@ async def _prepare_original(state, job, name, source, cleanup):
             version = '.'.join(map(str, runtime))
             job.emit_log(f'已识别 APK 内的 Ren’Py {version} 运行库，优先按此版本匹配 SDK。')
     return prefs, key
+
+
+def _translation_choice(job, answer: dict) -> str:
+    action = answer.get('action')
+    if action not in ('delete', 'keep', 'cancel'):
+        # 兼容旧布尔答案：True=删除继续，False=取消
+        action = 'delete' if answer.get('ok') else 'cancel'
+    if action != 'cancel':
+        job.emit_log('已选择保留译本' if action == 'keep' else '已选择移除工作副本中的译本')
+    return action
+
+
+def _project_stage(text: str) -> str:
+    # 模块名来自 SDK 输出，可能包含游戏脚本中的自由文本。
+    if text.startswith('已补齐缺失模块 '):
+        return '已补齐缺失模块，正在重新生成翻译文件...'
+    return text.removeprefix('✅ ')
 
 
 def _record_game_source(db, source):
@@ -248,6 +274,7 @@ def _make_create_body(state: AppState, name: str,
                                      ensure_sdk=_sdk_ensurer(state, job))
 
             async def _confirm(count: int) -> str:
+                job.emit_progress(0.50, f'检测到目标语言译本 {count} 个文件')
                 ans = await job.ask('confirm', {
                     'title': '检测到游戏自带目标语言翻译',
                     'body': f'该游戏的 tl 目录下已存在所选语言的翻译（{count} 个文件），'
@@ -256,17 +283,13 @@ def _make_create_body(state: AppState, name: str,
                             '保留译本：把已有译文导入为已翻译条目，在此基础上继续翻译。',
                     'keep_label': '保留译本继续翻译',
                 })
-                action = ans.get('action')
-                if action in ('delete', 'keep', 'cancel'):
-                    return action
-                # 兼容旧布尔答案：True=删除继续，False=取消
-                return 'delete' if ans.get('ok') else 'cancel'
+                return _translation_choice(job, ans)
 
             # 进度回调即取消检查点：复制完成、SDK 生成模板、解析入库等
             # 各阶段之间都会经过这里，取消后不会继续把项目建完
             def _progress(p, t):
                 job.check_cancelled()
-                job.emit_progress(p, t)
+                job.emit_progress(p, _project_stage(t))
 
             def _created(db):
                 _initialize(db, prefs, key)
@@ -275,6 +298,8 @@ def _make_create_body(state: AppState, name: str,
                     db.set_meta('game_dir', '')
 
             job.check_cancelled()
+            # 建库后同名旧计划就能找到新项目。解绑失败时尚未开始创建，不清理目标目录。
+            await state.run_sync(_prepare_new_schedules, state, name, job)
             started = True
             result = await creator.create(
                 name, game_dir,
@@ -417,7 +442,7 @@ async def import_project(request: Request, file: UploadFile | None = File(None),
                 with zipfile.ZipFile(zip_path, 'r') as zf:
                     # 逐项解压计数（与游戏 zip 解压同策略，大包不再无进度干等）
                     infos = zf.infolist()
-                    total = len(infos) or 1
+                    total = len(infos)
                     for i, info in enumerate(infos, 1):
                         job.check_cancelled()
                         zf.extract(info, temp_dir)
@@ -425,9 +450,11 @@ async def import_project(request: Request, file: UploadFile | None = File(None),
                             job.emit_progress(
                                 0.05 + (i / total) * 0.65,
                                 f'正在解压项目包... ({i}/{total})')
+                job.emit_progress(0.7, f'项目包已解压 {total} 项')
                 job.emit_progress(0.7, '正在导入项目...')
                 return state.project_manager.import_from_zip(
-                    temp_dir, name or None)
+                    temp_dir, name or None,
+                    before_publish=lambda actual: _prepare_new_schedules(state, actual, job))
 
         try:
             result = await state.run_sync(_do_import)
@@ -436,12 +463,12 @@ async def import_project(request: Request, file: UploadFile | None = File(None),
                 zip_path.unlink(missing_ok=True)
         if not result['success']:
             raise RuntimeError(result['message'])
-        job.emit_progress(1.0, result['message'])
+        job.emit_progress(1.0, '项目已导入')
         return result
 
     try:
-        label = name or (zip_path.name if local_file else file.filename)
-        job = state.jobs.create('project.import', f'导入项目 {label}', {'_project': name}, body)
+        label = f'导入项目 {name}' if name else '导入项目包'
+        job = state.jobs.create('project.import', label, {'_project': name}, body)
     except BaseException:
         if not local_file:
             zip_path.unlink(missing_ok=True)
@@ -453,14 +480,27 @@ class UpdateRequest(GameSource):
     pass
 
 
+def _check_project_name(state: AppState, name: str) -> None:
+    """破坏性操作不得把无效名称清洗成另一个有效的项目目录。"""
+    path = state.project_manager.project_dir(name)
+    if (not name or name in ('.', '..') or path.name != name or path.is_symlink()
+            or path.is_junction() or (name.endswith('.') and path.drive)):
+        raise ApiError(400, 'BAD_NAME', '项目目录名称无效，请刷新项目列表后重试')
+
+
+def _is_current(state: AppState, name: str) -> bool:
+    return bool(state.current_project and state.project_manager.project_dir(name)
+                == state.project_manager.project_dir(state.current_project))
+
+
 def _check_update_allowed(state: AppState, name: str):
     """更新前置校验：项目存在 + 无活动任务占用（翻译/导出中更新会丢数据）
 
-    同一时刻只有一个打开的项目，翻译/导出/内嵌等任务都作用在它上面，
-    但它们的 payload 不一定带项目名——所以不按 payload 匹配项目，
-    只要存在 running/waiting_input 任务就拒绝更新。
+    更新可能关闭前台连接、替换项目文件并调用共享工具。
+    提交前先提示当前长任务，登记时再由注册表检查长任务和短操作。
     （本校验在创建更新任务之前执行，不会把更新任务自己误判为占用。）
     """
+    _check_project_name(state, name)
     if not state.project_manager.project_exists(name):
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
     active = state.app_db.list_jobs(active_only=True)
@@ -483,7 +523,7 @@ def _make_update_body(state: AppState, name: str,
         from services.project_update import ProjectUpdater
         from ..jobs import JobCancelled
 
-        was_current = name == state.current_project
+        was_current = _is_current(state, name)
         closed = False
         try:
             # zip 来源：先解压（逐项计数进度）
@@ -510,11 +550,13 @@ def _make_update_body(state: AppState, name: str,
 
             # 更新会替换 game/ 与重建 db——当前打开的项目先关库并排空后台准备任务（Windows 文件锁）
             if was_current:
+                job.emit_progress(0.05, '正在关闭当前项目...')
                 await state.close_project()
                 closed = True
 
 
             async def _confirm(count: int) -> str:
+                job.emit_progress(0.52, f'检测到新版本目标语言译本 {count} 个文件')
                 ans = await job.ask('confirm', {
                     'title': '新版本自带目标语言翻译',
                     'body': f'新版本的 tl 目录下已存在所选语言的翻译（{count} 个文件），'
@@ -523,11 +565,7 @@ def _make_update_body(state: AppState, name: str,
                             '保留译本：把新包已有译文导入，在此基础上继续翻译。',
                     'keep_label': '保留译本继续翻译',
                 })
-                action = ans.get('action')
-                if action in ('delete', 'keep', 'cancel'):
-                    return action
-                # 兼容旧布尔答案：True=删除继续，False=取消
-                return 'delete' if ans.get('ok') else 'cancel'
+                return _translation_choice(job, ans)
 
             updater = ProjectUpdater(state.project_manager, state.logger,
                                      _sdk_path_getter(state),
@@ -535,7 +573,7 @@ def _make_update_body(state: AppState, name: str,
 
             def _progress(p, t):
                 job.check_cancelled()
-                job.emit_progress(0.04 + p * 0.96, t)
+                job.emit_progress(0.04 + p * 0.96, _project_stage(t))
 
             def _updated(db):
                 _record_game_source(db, game_dir_holder)
@@ -553,6 +591,8 @@ def _make_update_body(state: AppState, name: str,
                 )
             if result.get('cancelled'):
                 raise JobCancelled()
+            if 'review' in result and 'obsolete' in result:
+                job.emit_log(f"待复核 {result['review']} 条，失效 {result['obsolete']} 条")
             from .embedded import schedule_local_scan
             schedule_local_scan(state, name, job)
             return result
@@ -562,7 +602,7 @@ def _make_update_body(state: AppState, name: str,
                 try:
                     await state.open_project(name)
                 except Exception:
-                    pass
+                    job.emit_log('未能重新打开项目，请在项目列表手动打开')
             await state.run_sync(_cleanup_sources, cleanup_paths)
     return body
 
@@ -658,7 +698,8 @@ async def update_review_action(name: str, row_id: int, req: ReviewActionRequest,
             finally:
                 db.close()
 
-    result = await state.db_call(_apply)
+    with state.jobs.reserve('import.texts', '复核更新译文', name):
+        result = await state.db_call(_apply)
     if result is None:
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
     if result == 'not_found':
@@ -684,7 +725,7 @@ async def list_projects(state: AppState = Depends(get_state)):
         **asdict(p),
         'progress_percent': p.progress_percent,
         'progress_text': p.progress_text,
-        'is_current': p.name == state.current_project,
+        'is_current': _is_current(state, p.name),
     } for p in projects]
 
 
@@ -715,44 +756,85 @@ async def edit_project(name: str, req: EditRequest,
     new_name = (req.new_name or name).strip()
     if not new_name:
         raise ApiError(400, 'BAD_NAME', '项目名称不能为空')
+    _check_project_name(state, name)
+    _check_project_name(state, new_name)
 
     with state.jobs.reserve('project.rename', '修改项目名称'):
         return await _rename_project(state, name, new_name)
 
 
+def _detach_schedules(state: AppState, name: str) -> list[str]:
+    """在目录变更前停用并解绑计划，防止同名新项目继承付费请求。"""
+    directory = state.project_manager.project_dir
+    target = directory(name)
+    ids = [row['id'] for row in state.app_db.list_scheduled_tasks()
+           if row['project'] and directory(row['project']) == target]
+    state.app_db.pause_project_schedules(ids, '', f'已与项目「{name}」解除关联，需重新创建计划')
+    return ids
+
+
+def _prepare_new_schedules(state: AppState, name: str, job) -> None:
+    """仅解绑待建项目最终名称下的遗留计划，已有项目不得受影响。"""
+    job.check_cancelled()
+    if state.project_manager.project_exists(name):
+        raise ValueError(f'项目已存在: {name}')
+    ids = _detach_schedules(state, name)
+    if ids:
+        job.emit_log(f'已停用并解除关联的同名旧计划 {len(ids)} 项')
+
+
 async def _rename_project(state: AppState, name: str, new_name: str) -> dict:
+    manager = state.project_manager
+    old_dir = manager.project_dir(name)
+    new_dir = manager.project_dir(new_name)
+
+    def check_names():
+        if not manager.project_exists(name):
+            raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
+        if name != new_name and new_dir.exists():
+            raise ApiError(409, 'NAME_EXISTS', f'项目名称已存在: {new_name}')
+
+    # 已知冲突直接拒绝，保留当前连接和两个项目的计划。
+    await state.run_sync(check_names)
     # 重命名当前打开的项目：先关库并排空后台准备任务（Windows 目录改名要求无占用）
-    was_current = name == state.current_project
+    was_current = _is_current(state, name)
+    reopen = state.current_project
+
+    def _rename():
+        nonlocal reopen
+        check_names()
+        # 目标名称遗留的计划始终保持解绑，只迁移原项目的计划。
+        _detach_schedules(state, new_name)
+        ids = _detach_schedules(state, name)
+        try:
+            old_dir.rename(new_dir)
+        except OSError:
+            state.app_db.pause_project_schedules(ids, name, '更名失败，计划已暂停，请核对后启用')
+            raise
+        reopen = new_name
+        state.app_db.pause_project_schedules(ids, new_name, '项目已更名，计划已暂停，请核对后启用')
+
+    def _update_meta():
+        db = manager.open_project(new_name)
+        if db:
+            try:
+                db.set_meta('name', new_name)
+                db.set_meta('updated_at', datetime.now().isoformat())
+                if name != new_name:
+                    state.app_db.rename_usage_project(db.get_meta('translation_project_id'), new_name)
+            finally:
+                db.close()
+
     if was_current:
         await state.close_project()
-
-
-    async with state.pause_name_preparation(name):
-        if name != new_name:
-            if await state.run_sync(state.project_manager.project_exists, new_name):
-                raise ApiError(409, 'NAME_EXISTS', f'项目名称已存在: {new_name}')
-
-            def _rename():
-                old_dir = state.project_manager.project_dir(name)
-                new_dir = state.project_manager.project_dir(new_name)
-                old_dir.rename(new_dir)
-
-            await state.run_sync(_rename)
-
-        def _update_meta():
-            db = state.project_manager.open_project(new_name)
-            if db:
-                try:
-                    db.set_meta('name', new_name)
-                    db.set_meta('updated_at', datetime.now().isoformat())
-                    if name != new_name:
-                        state.app_db.rename_usage_project(db.get_meta('translation_project_id'), new_name)
-                finally:
-                    db.close()
-
-        await state.run_sync(_update_meta)
-    if was_current:
-        await state.open_project(new_name)
+    try:
+        async with state.pause_name_preparation(name):
+            if name != new_name:
+                await state.run_sync(_rename)
+            await state.run_sync(_update_meta)
+    finally:
+        if was_current and await state.run_sync(manager.project_exists, reopen):
+            await state.open_project(reopen)
 
     state.logger.info(f'项目已更新: {name} -> {new_name}', panel='projects')
     return {'ok': True, 'name': new_name}
@@ -761,12 +843,14 @@ async def _rename_project(state: AppState, name: str, new_name: str) -> dict:
 @router.delete('/{name}')
 async def delete_project(name: str, state: AppState = Depends(get_state)):
     """删除项目（任务：逐文件进度 + 失败响亮报错）"""
+    _check_project_name(state, name)
     if not state.project_manager.project_exists(name):
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
 
     async def body(job):
         # 若删除的是当前打开的项目，先关闭其数据库连接，并排空所有后台准备任务（释放 Windows 句柄）
-        if name == state.current_project:
+        if _is_current(state, name):
+            job.emit_progress(0, '正在关闭当前项目...')
             await state.close_project()
 
 
@@ -774,25 +858,32 @@ async def delete_project(name: str, state: AppState = Depends(get_state)):
             project_dir = state.project_manager.project_dir(name)
 
             def _delete():
+                job.emit_progress(0, '正在统计项目文件...')
                 all_files = [f for f in project_dir.rglob('*') if f.is_file()]
-                total = len(all_files) or 1
+                ids = _detach_schedules(state, name)
+                if ids:
+                    job.emit_log(f'已停用并解除关联的定时计划 {len(ids)} 项')
+                total = len(all_files)
+                job.emit_progress(0.05, f'正在删除项目文件... (0/{total})')
                 for i, f in enumerate(all_files, 1):
                     try:
                         f.unlink()
                     except OSError:
                         pass
                     if i % 20 == 0 or i == total:
-                        job.emit_progress((i / total) * 0.9,
-                                          f'正在删除... ({i}/{total})')
+                        job.emit_progress(0.05 + (i / total) * 0.85,
+                                          f'正在删除项目文件... ({i}/{total})')
+                job.emit_progress(0.95, '正在清理项目目录...')
                 shutil.rmtree(project_dir, ignore_errors=True)
+                return total
 
-            await state.run_sync(_delete)
+            total = await state.run_sync(_delete)
             if project_dir.exists():
                 raise RuntimeError(
                     f'项目目录删除失败，文件正被其他程序占用：{project_dir}。'
                     '请关闭占用该目录的程序后重试')
         state.logger.info(f'项目已删除: {name}', panel='projects')
-        job.emit_progress(1.0, '删除完成')
+        job.emit_progress(1.0, f'删除完成，共 {total} 个文件')
         return {'deleted': name}
 
     job = state.jobs.create('project.delete', f'删除项目 {name}',

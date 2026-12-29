@@ -120,9 +120,10 @@ Además del flujo principal de traducción y exportación, incluye dos vistas au
   - La opción Buscar actualizaciones consulta GitHub Release y permite tanto la comprobación manual como la detección automática y silenciosa al iniciar.
 - **Sistema de tareas y diagnóstico**
   - Tareas largas persistentes en segundo plano y registros SSE en directo, con un panel de tareas, barra de estado e indicador de actividad. Al recargar o reiniciar, se restablece la conexión y se reproducen automáticamente los eventos.
-  - El registro bajo la barra de progreso muestra las etapas, los lotes y los resultados con su hora. Si hay un conflicto, se rechaza la nueva tarea. Vuelve a intentarlo cuando termine la tarea en curso.
+  - El registro bajo la barra de progreso muestra las etapas, los lotes y los resultados con su hora. La aplicación rechaza las tareas nuevas y las ediciones habituales que entren en conflicto con una tarea en curso. Mientras el modelo traduce, puedes guardar traducciones a mano. Se bloquean las acciones destructivas, como borrar en bloque las traducciones afectadas. Vuelve a intentarlo cuando termine la tarea en curso.
+  - Puedes programar 15 tipos de tareas. La detección automática de texto incrustado solo usa reglas locales, sin llamar al modelo ni pedir confirmación. Solo se verifica la copia de seguridad del juego original ya vinculada al proyecto de destino.
   - Las tareas interactivas pueden quedar en pausa esperando confirmación, por ejemplo, al detectar una traducción existente o revisar texto incrustado. Al recargar la página, el diálogo vuelve a abrirse.
-  - Las tareas del mismo tipo son mutuamente excluyentes para evitar duplicados. Puedes detener una traducción al terminar el lote o abortarla de inmediato. Los reintentos solo completan entradas pendientes dentro del alcance verificable de la tarea original.
+  - Puedes detener una traducción al terminar el lote o abortarla de inmediato. Los reintentos solo completan entradas pendientes dentro del alcance verificable de la tarea original.
   - Las estadísticas de uso muestran tendencias por modelo, tipo de token y proyecto. Admiten tarifas por franja horaria y recálculo de costes históricos. Los detalles se consultan en el registro de solicitudes. El registro de la aplicación se puede filtrar por palabra clave, nivel y módulo y se conserva 30 días de forma predeterminada.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Diseño principal
 - **Frontend y backend separados**. FastAPI REST y SSE. El servidor consulta la base de datos como única fuente de verdad de los eventos y envía los cambios incrementales. El navegador mantiene el estado de la interfaz. Recargar o cerrar la página no pierde las tareas.
 - **Servicio persistente en la bandeja**. El servicio, la ventana de escritorio y el navegador funcionan en procesos independientes. Las tareas siguen ejecutándose en segundo plano aunque cierres todas las interfaces.
-- **Persistencia de tareas**. Las tareas y los flujos de eventos se guardan en `data/app.db`. Al recargar y reconectar, se reproducen automáticamente. Las tareas del mismo tipo son mutuamente excluyentes. Los estados de cancelación se normalizan para que `cancelled` no se marque por error como `failed`.
+- **Persistencia de tareas**. Las tareas y los flujos de eventos se guardan en `data/app.db`. Al recargar y reconectar, se reproducen automáticamente. Las tareas incompatibles no pueden ejecutarse a la vez. Los estados de cancelación se normalizan para que `cancelled` no se marque por error como `failed`.
 - **Aislamiento con SQLite**. Cada proyecto tiene su propio `project.db`. Se usa el modo WAL y un bloqueo reentrante por instancia para serializar las lecturas y escrituras concurrentes. Las traducciones se guardan una a una.
 - **Diagnóstico de errores**. La interfaz muestra los errores y el registro de la aplicación guarda contexto con los datos sensibles ocultos. Puedes exportar un paquete de diagnóstico si lo necesitas.
 - **Resolución de la carpeta raíz de datos**. Prioridades de `rt_home`: `RT_HOME` → puntero de la plataforma → puntero junto al programa → carpeta portátil con permiso de escritura o carpeta de datos de la plataforma.

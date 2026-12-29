@@ -60,6 +60,114 @@ describe('SchedulePage', () => {
     vi.useRealTimers()
   })
 
+  it.each([
+    ['embedded.auto', '自动扫描内嵌文本', '本地规则'],
+    ['backup.verify', '校验原游戏备份', '已关联'],
+  ])('新建 %s 清除原翻译范围，重复提交只创建一次', async (kind, label, hint) => {
+    vi.mocked(api.get).mockResolvedValue({ tasks: [] })
+    vi.mocked(api.post).mockResolvedValue({ id: 'new' })
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(SchedulePage)))
+    try {
+      await flushPromises()
+      await wrapper.findAll('button').find(b => b.text() === '新建定时任务')!.trigger('click')
+      const modal = wrapper.findComponent(NModal)
+      const [project, type] = modal.findAllComponents(NSelect)
+      expect(type.props('options')).toContainEqual({ value: kind, label })
+      project.vm.$emit('update:value', 'second')
+      type.vm.$emit('update:value', kind)
+      await nextTick()
+      const input = document.body.querySelector<HTMLInputElement>('input[placeholder*="任务名称"]')!
+      input.value = label
+      input.dispatchEvent(new Event('input'))
+      await nextTick()
+      expect(document.body.textContent).toContain(hint)
+      expect(document.body.querySelector('input[placeholder*="搜索过滤"]')).toBeNull()
+      const button = Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.trim() === '创建')!
+      button.click()
+      button.click()
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledOnce()
+      expect(api.post).toHaveBeenCalledWith('/api/scheduled', expect.objectContaining({
+        kind, name: label, project: 'second', params: {},
+      }))
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('编辑时锁定目标项目和类型，界面翻译不提供无效角色过滤', async () => {
+    const task = {
+      id: 'u', name: '过滤', kind: 'texts.translate-all.ui', project: 'sample',
+      params: {}, schedule_type: 'delay', schedule: { minutes: 30 }, repeat_policy: 'once',
+    }
+    vi.mocked(api.get).mockResolvedValue({ tasks: [task] })
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(SchedulePage)))
+    try {
+      await flushPromises()
+      await wrapper.findAll('button').find(b => b.text() === '编辑')!.trigger('click')
+      const [project, type] = wrapper.findComponent(NModal).findAllComponents(NSelect)
+      expect(project.props('disabled')).toBe(true)
+      expect(type.props('disabled')).toBe(true)
+      expect(document.body.querySelector('input[placeholder*="角色变量名"]')).toBeNull()
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('人名任务切换模式时同步类型，避免按组合任务提交', async () => {
+    vi.mocked(api.get).mockResolvedValue({ tasks: [] })
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(SchedulePage)))
+    try {
+      await flushPromises()
+      await wrapper.findAll('button').find(b => b.text() === '新建定时任务')!.trigger('click')
+      const modal = wrapper.findComponent(NModal)
+      const type = modal.findAllComponents(NSelect)[1]
+      type.vm.$emit('update:value', 'names.translate-all.both')
+      await nextTick()
+      const input = document.body.querySelector<HTMLInputElement>('input[placeholder*="任务名称"]')!
+      input.value = '仅分析'
+      input.dispatchEvent(new Event('input'))
+      document.body.querySelector<HTMLInputElement>('input[type="radio"][value="analyze"]')!.click()
+      await nextTick()
+      expect(type.props('value')).toBe('names.translate-all.analyze')
+      Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.trim() === '创建')!.click()
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledWith('/api/scheduled', expect.objectContaining({
+        kind: 'names.translate-all.analyze', params: { mode: 'analyze' },
+      }))
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('立即执行防止重复提交，旧轮询不能覆盖最新执行结果', async () => {
+    const task = {
+      id: 's', name: '本地', kind: 'embedded.auto', project: 'sample',
+      params: {}, schedule_type: 'delay', schedule: { minutes: 30 }, repeat_policy: 'once',
+    }
+    let finish!: (data: unknown) => void
+    const slow = new Promise(resolve => { finish = resolve })
+    vi.mocked(api.get).mockResolvedValueOnce({ tasks: [task] }).mockReturnValueOnce(slow)
+      .mockResolvedValueOnce({ tasks: [{ ...task, last_status: '无候选' }] })
+    vi.mocked(api.post).mockResolvedValue({ job_id: null, message: '无候选' })
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(KeepAlive, null, [h(SchedulePage)])))
+    try {
+      await flushPromises()
+      vi.advanceTimersByTime(30_000)
+      const button = wrapper.findAll('button').find(b => b.text() === '立即执行')!.element
+      button.click()
+      button.click()
+      await flushPromises()
+      expect(api.post).toHaveBeenCalledOnce()
+      expect(wrapper.text()).toContain('无候选')
+      finish({ tasks: [] })
+      await flushPromises()
+      expect(wrapper.text()).toContain('无候选')
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('格式化 delay / at / window 调度摘要、下次运行时间及上次执行状态', async () => {
     const tasks = [
       {

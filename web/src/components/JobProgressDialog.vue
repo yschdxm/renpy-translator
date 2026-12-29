@@ -32,7 +32,7 @@ const platformErrors = computed(() => {
 })
 // 内嵌复核的问答区内容很长：对话框限高到视口内，内容区整体滚动，
 // 底部操作按钮吸底（否则整张卡撑出窗口，标题和按钮都看不到）
-const isReview = computed(() => props.job.question?.type === 'embedded_review')
+const isReview = computed(() => !isTerminal.value && props.job.question?.type === 'embedded_review')
 const reviewContentStyle = {
   display: 'flex', flexDirection: 'column', minHeight: 0,
 } as const
@@ -162,7 +162,7 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
 
       <!-- 交互问题插槽（官中确认 / 内嵌复核等由具体页面渲染） -->
       <div v-if="$slots.question" class="job-dialog__question">
-        <slot name="question" :question="job.question" />
+        <slot name="question" :question="isTerminal ? null : job.question" />
       </div>
     </div>
 

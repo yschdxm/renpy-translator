@@ -387,13 +387,16 @@ Linimasa pada log aplikasi dan log permintaan sama-sama mendukung zoom dengan ro
 
 Membuat tugas berjalan otomatis pada waktu yang ditentukan. Pemakaian yang khas adalah terjemahan massal pada jam-jam murah layanan model: atur sebelum tidur, lalu lihat hasilnya keesokan hari. Buat di bilah sisi “Alur → Tugas terjadwal”. Parameternya dapat dibuat sama dengan yang dijalankan langsung (cakupan terjemahan, mode nama karakter, opsi ekspor, dan lain-lain), dan tentukan **proyek sasaran**: pada waktunya, tugas dijalankan sebagai pembangunan sumber daya terpisah untuk proyek itu, tanpa bergantung pada proyek mana yang sedang dibuka di antarmuka.
 
+Jika nama proyek diubah, jadwalnya menggunakan nama proyek yang baru dan dijeda. Anda dapat mengaktifkannya kembali setelah memeriksanya. Menghapus proyek membuat jadwalnya tidak berlaku lagi. Proyek baru dengan nama yang sama tidak mewarisi jadwal tersebut.
+
 - **Hitung mundur**: atur penundaan dalam menit, jam, atau hari. Setelah dijalankan sekali, tugas otomatis dinonaktifkan.
 - **Titik waktu**: dipicu sekali pada waktu tertentu, atau diatur sebagai **berulang setiap hari**.
 - **Rentang waktu**: berjalan otomatis setiap hari dalam jendela HH:MM–HH:MM (mendukung lewat tengah malam, misalnya 23:00–05:00). **Jendela berakhir dan tugas yang sedang berjalan otomatis dibatalkan** (batch saat ini diselesaikan). Dapat dipilih hanya sekali atau berulang setiap hari.
 
 - Melewati titik waktu atau jendela **tidak dijalankan ulang** (dilewati bila komputer mati atau layanan tidak berjalan).
-- Tugas yang dipicu masuk ke pusat tugas (bilah status bawah atau lonceng), dan kemajuan, kegagalan, serta konfirmasi ditangani di sana. Tugas yang memerlukan konfirmasi manual seperti teks tersemat akan berhenti di pusat tugas pada status “Menunggu konfirmasi”.
-- Jenis tugas yang didukung: terjemahan massal dialog/UI, terjemahan + analisis nama karakter, ekspor gim, ekstraksi teks tersemat, pembangunan ulang asal teks antarmuka, pembangunan grafik cerita atau grafik relasi, ekspor paket proyek, dan percobaan ulang entri yang gagal.
+- Tugas yang dipicu masuk ke pusat tugas (bilah status bawah atau lonceng), dan kemajuan, kegagalan, serta konfirmasi ditangani di sana. Tugas yang memerlukan konfirmasi manual seperti ekstraksi teks tersemat akan berhenti di pusat tugas pada status “Menunggu konfirmasi”.
+- Anda dapat menjadwalkan 15 jenis tugas. Pemindaian otomatis teks tersemat hanya menggunakan aturan lokal, tanpa memanggil model atau meminta konfirmasi. Verifikasi hanya memeriksa cadangan gim asli yang sudah ditautkan ke proyek tujuan.
+- Jenis tugas yang didukung: terjemahan massal dialog/UI, penerjemahan nama dan analisis karakter secara terpisah atau bersamaan, ekspor gim, ekstraksi teks tersemat, pembangunan ulang asal teks antarmuka, pembangunan grafik cerita atau grafik relasi, ekspor paket proyek, dan percobaan ulang entri yang gagal.
 
 Tugas terjadwal membaca aturan dari proyek pemilik tugas. Jika menemukan templat yang belum dikonfirmasi, permintaan model tidak akan dikirim kali ini. Periksa status terakhir di pusat tugas, buka proyek terkait, jalankan operasi yang sama secara manual, lalu periksa templatnya.
 
@@ -538,7 +541,7 @@ Periksa dulu nama karakter, istilah, dan gaya, lalu terjemahkan antarmuka dan di
 
 ### Pusat tugas
 
-Log di bawah bilah kemajuan menampilkan tahapan, batch, dan hasil beserta waktunya. Jika terjadi konflik, tugas baru ditolak. Coba lagi setelah tugas yang sedang berjalan selesai.
+Log di bawah bilah kemajuan menampilkan tahapan, batch, dan hasil beserta waktunya. Aplikasi menolak tugas baru dan penyuntingan biasa yang bertentangan dengan tugas yang sedang berjalan. Saat model menerjemahkan, Anda dapat menyimpan terjemahan secara manual. Tindakan yang menghilangkan data seperti menghapus terjemahan terkait secara massal diblokir. Coba lagi setelah tugas yang sedang berjalan selesai.
 
 Setelah peramban ditutup, tugas akan terus berjalan selama layanan latar belakang masih berjalan. Buka kembali antarmuka untuk melihat kemajuannya. Menghentikan layanan akan memutus tugas.
 

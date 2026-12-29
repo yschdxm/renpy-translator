@@ -396,13 +396,16 @@ Både programloggens och förfrågningsloggens tidslinje stöder zoomning med mu
 
 Låt uppgifter köras automatiskt vid en bestämd tidpunkt. Ett typiskt användningsfall är batchöversättning under modelltjänstens billigare timmar: ställ in det innan du lägger dig och se resultatet nästa dag. Skapa uppgiften under ”Arbetsflöde → Schemalagda uppgifter” i sidopanelen. Inställningarna är desamma som när du kör direkt (översättningsomfång, namnhantering, exportalternativ med mera), och du anger ett **målprojekt**: vid den bestämda tidpunkten byggs resurser för det projektet och uppgiften körs oberoende av vilket projekt som är öppet i gränssnittet.
 
+När du byter namn på ett projekt uppdateras projektnamnet i schemana och de pausas. Du kan aktivera dem igen efter att ha granskat dem. Om du tar bort projektet blir schemana ogiltiga. Ett nytt projekt med samma namn ärver dem inte.
+
 - **Nedräkning**: ange en fördröjning i minuter, timmar eller dagar. Uppgiften körs en gång och stängs sedan av automatiskt.
 - **Tidpunkt**: körs en gång vid en bestämd tidpunkt, eller ställs in på **upprepning dagligen**.
 - **Tidsfönster**: startar automatiskt varje dag inom fönstret HH:MM–HH:MM (kan korsa midnatt, till exempel 23:00–05:00). **När fönstret stängs avbryts pågående uppgifter automatiskt** (den aktuella batchen avslutas), och du kan välja endast en gång eller upprepning dagligen.
 
 - Missade tidpunkter och fönster **körs inte ikapp** (de hoppas över om datorn är avstängd eller tjänsten inte körs).
-- Utlösta uppgifter dyker upp i uppgiftscentret (statusfältet längst ned eller klockikonen), där förlopp, fel och bekräftelser hanteras. Uppgifter som kräver manuell bekräftelse, till exempel inbäddad text, stannar på ”Väntar på bekräftelse” i uppgiftscentret.
-- Uppgiftstyper som stöds: batchöversättning av dialog/UI, namnöversättning och analys, export av spel, extraktion av inbäddad text, återskapande av källhänvisningar för gränssnittstexter, byggande av berättelse- eller relationsgrafer, export av projektpaket och nya försök med misslyckade poster.
+- Utlösta uppgifter dyker upp i uppgiftscentret (statusfältet längst ned eller klockikonen), där förlopp, fel och bekräftelser hanteras. Uppgifter som kräver manuell bekräftelse, till exempel extraktion av inbäddad text, stannar på ”Väntar på bekräftelse” i uppgiftscentret.
+- Du kan schemalägga 15 typer av uppgifter. Automatisk sökning efter inbäddad text använder bara lokala regler, utan att anropa modellen eller begära bekräftelse. Kontrollen gäller bara den säkerhetskopia av originalspelet som redan är kopplad till målprojektet.
+- Uppgiftstyper som stöds: batchöversättning av dialog/UI, namnöversättning och karaktärsanalys var för sig eller tillsammans, export av spel, extraktion av inbäddad text, återskapande av källhänvisningar för gränssnittstexter, byggande av berättelse- eller relationsgrafer, export av projektpaket och nya försök med misslyckade poster.
 
 Schemalagda uppgifter läser reglerna från det projekt uppgiften tillhör. Om en mall behöver bekräftas skickas ingen modellförfrågan den gången. Se föregående status i uppgiftscentret, öppna projektet och starta samma åtgärd manuellt för att kontrollera mallen.
 
@@ -547,7 +550,7 @@ Kontrollera först namn, termer och stil, och översätt sedan gränssnitt och d
 
 ### Uppgiftscenter
 
-Loggen under förloppsindikatorn visar steg, batcher och resultat med tidsstämplar. Vid en konflikt avvisas den nya uppgiften. Försök igen när den pågående uppgiften är avslutad.
+Loggen under förloppsindikatorn visar steg, batcher och resultat med tidsstämplar. Appen avvisar nya uppgifter och vanliga ändringar som krockar med en pågående uppgift. Medan modellen översätter kan du spara översättningar manuellt. Destruktiva åtgärder som att rensa alla berörda översättningar på en gång är blockerade. Försök igen när den pågående uppgiften är avslutad.
 
 När du stänger webbläsaren fortsätter uppgifterna så länge bakgrundstjänsten körs. Öppna gränssnittet igen för att se förloppet. Om du avslutar tjänsten avbryts uppgifterna.
 

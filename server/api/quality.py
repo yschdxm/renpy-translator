@@ -103,6 +103,8 @@ async def revise(kind: Kind, req: Revision, item_id: int = Path(gt=0, le=2**63 -
     with ExitStack() as claims:
         claims.enter_context(state.jobs.claim_one(req.project, 'names' if kind == 'name' else kind,
                                                   item_id, draft=req.action == 'suggest'))
+        if req.action == 'save_reference' and req.reference == 'glossary':
+            claims.enter_context(state.jobs.reserve('glossary.edit', '修改术语', req.project))
         if req.action == 'save_reference' and req.reference == 'name':
             # 先只读核对冲突并定位角色，取得角色占用后在写事务内再次核对双方版本。
             item = await state.db_call(apply, 'suggest')

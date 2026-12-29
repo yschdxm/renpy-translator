@@ -37,7 +37,7 @@ async def test_one_preparation_failed_only_retry(tmp_path, sample_project, monke
         assert (folder / 'content/game/test.rpyc').read_bytes() == b'validated'
         runs.append(target)
         if runs == ['pc', 'mac']:
-            raise ValueError('no sdk')
+            raise ValueError('SDK 缺少 macOS 应用壳或启动器')
         return target + '.zip'
 
     monkeypatch.setattr(platforms, 'package', package)
@@ -47,7 +47,7 @@ async def test_one_preparation_failed_only_retry(tmp_path, sample_project, monke
     body = state.jobs.create.call_args.args[3]
     result = await body(job)
     assert result['packages'] == {'pc': 'pc.zip'}
-    assert result['platform_errors'] == {'mac': 'no sdk'}
+    assert result['platform_errors'] == {'mac': 'SDK 缺少 macOS 应用壳或启动器，请安装完整的对应版本 SDK'}
     state.app_db.get_job.return_value = dict(kind='export.game', status='failed', result=result)
     old = sample_project.get_meta('style_guide')
     sample_project.set_meta('style_guide', 'fr')

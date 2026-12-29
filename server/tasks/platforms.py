@@ -1,15 +1,73 @@
 """Persist validated exports for local, model-free retries of failed targets."""
+import errno
 import hashlib
 import json
 from pathlib import Path
 import re
 import shutil
 import tempfile
+from types import SimpleNamespace
+from zipfile import BadZipFile
 
 from services import platform_export as build
 from .projects import _exports_dir
 
 TARGETS = {'pc', 'mac', 'android'}
+
+
+# 下层异常可能拼接文件名、工具输出或签名信息。前缀仅用于分类，展示内容全部来自常量。
+_PACKAGE_ERRORS = (
+    (('当前批次已有成品',), '当前批次已有成品，已停止覆盖，请重新发起导出'),
+    (('缺少原游戏确切版本',), '无法匹配运行库，请核对原游戏引擎版本并安装对应 SDK'),
+    (('SDK 缺少 macOS',), 'SDK 缺少 macOS 应用壳或启动器，请安装完整的对应版本 SDK'),
+    (('SDK 缺少 Windows',), 'SDK 缺少 Windows 或 Linux x86_64 运行库，请安装完整的对应版本 SDK'),
+    (('无法定位 SDK 发行模板', 'SDK 未生成'), '未找到平台发行模板，请检查对应版本 SDK 的平台支持'),
+    (('更改脚本没有对应编译结果', '缺少校验后的 Android 脚本字节码', '脚本改写后缺少编译产物'),
+     '脚本缺少编译产物，请重新校验并导出游戏'),
+    (('请提供对应平台', '原包目标平台', '目标原包的同名脚本', '缺少可核实的共同脚本'),
+     '原包缺失或不匹配，请提供同一游戏版本、对应平台的完整原包'),
+    (('游戏包路径无效', '游戏文件冲突', '游戏包包含重复', '导出目录中不能有链接'),
+     '游戏包路径无效或存在冲突，请检查重复文件、加密文件和链接'),
+    (('游戏包超出解压限额', '资源包超出解压限额'), '解压限额或磁盘空间不足，请检查原包大小与可用空间'),
+    (('请补充', '安装包缺少', 'APK 分包', 'APK 包名', 'OBB '), '请提供同版本的主 APK 和完整配套资源包'),
+    (('签名身份缺失',), '签名身份缺失或包名不符，请恢复原身份或更换签名 ID'),
+    (('签名 ID 仅支持',), '签名 ID 仅支持英文、数字、下划线和短横线'),
+    (('external 需要',), '外部签名配置不完整，请检查包名、密钥库、别名和口令文件'),
+    (('Android 包名无效', 'Android 版本号'), '请检查 Android 包名和版本号'),
+    (('下载 Android SDK 前',), '下载 Android SDK 前请阅读并同意 Android SDK 许可协议'),
+    (('缺少 Android SDK 组件', '找不到已授权的 Android SDK', 'Android SDK 下载地址'),
+     'Android SDK 组件不可用，请检查组件安装和许可授权'),
+    (('当前主机没有匹配的 JDK', '受管 JDK', 'JDK 清单'), 'JDK 不可用，请检查主机架构和所需 JDK 版本'),
+    (('当前 Linux ARM64',), '当前 Linux ARM64 主机缺少兼容的 AAPT2，请更换构建主机'),
+    (('RAPT ', '此版本 RAPT', '未找到此版本 RAPT', '不支持此 Ren’Py 版本'),
+     'RAPT 工具不可用，请检查与 Ren’Py 版本的兼容性'),
+    (('工具下载', '工具 ZIP', '工具清单', '下载不完整', '服务器未返回请求的区段'),
+     '构建工具下载或校验失败，请检查网络后重试'),
+    (('启动 APK 超出容量',), '启动 APK 超出容量上限，请减少启动包资源'),
+    (('APK ',), 'APK 产物校验失败，请核对应用标识、版本和资源完整性'),
+    (('没有可打包的游戏内容', '没有离线资源'), '缺少游戏内容，请检查游戏资源后重新导出'),
+    (('构建工具执行超时',), '构建工具执行超时，请检查依赖下载和系统负载后重试'),
+    (('构建工具 ',), '构建工具执行失败，请检查对应平台的 SDK 和构建依赖后重试'),
+)
+
+
+def _package_error(exc: Exception) -> str:
+    """平台失败在任务结果、错误栏和回放中共用同一条安全提示。"""
+    if isinstance(exc, PermissionError):
+        return '文件访问被拒绝，请检查目录权限和文件占用后重试'
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return '连接中断或超时，请检查网络和构建依赖后重试'
+    if isinstance(exc, BadZipFile):
+        return '压缩包损坏或格式无效，请检查平台原包和 SDK 发行模板'
+    if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
+        return '磁盘空间不足，请清理临时目录和导出目录所在磁盘后重试'
+    if exc.args and type(exc.args[0]) is str:
+        for prefixes, summary in _PACKAGE_ERRORS:
+            if exc.args[0].startswith(prefixes):
+                return summary
+    if isinstance(exc, OSError):
+        return '文件读写失败，请检查原包、构建工具和导出目录是否可访问'
+    return '平台打包失败，请检查原包、SDK 版本和导出选项后重试'
 
 
 def content_version(db):
@@ -26,16 +84,29 @@ def scope_version(db):
     return hashlib.sha256(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def tree_version(root, check):
+def tree_version(root, check, progress=None):
     result = hashlib.sha256()
-    for path in sorted(root.rglob('*')):
+    entries = sorted(root.rglob('*'))
+    for i, path in enumerate(entries, 1):
         check()
         if path.is_symlink() or path.is_junction():
             raise ValueError('项目快照不允许链接')
         if path.is_file():
             result.update(path.relative_to(root).as_posix().encode())
             result.update(build.digest(path).encode())
+        if progress and (i == 1 or i % 20 == 0 or i == len(entries)):
+            progress(i, len(entries))
     return result.hexdigest()
+
+
+def _tree_progress(emit, label, start, end):
+    if not emit:
+        return None
+    emit(start, label)
+
+    def report(i, total):
+        emit(start + (end - start) * i / total, f'{label} ({i}/{total})')
+    return report
 
 
 def cache_path(state, job_id):
@@ -50,7 +121,7 @@ def save_state(folder, info):
     staged.replace(folder / 'state.json')
 
 
-def snapshot(folder, work, edits, source, check, info):
+def snapshot(folder, work, edits, source, check, info, progress=None):
     folder.mkdir(parents=True, mode=0o700)
     try:
         content = folder / 'content'
@@ -58,7 +129,10 @@ def snapshot(folder, work, edits, source, check, info):
         (work / 'game').rename(content / 'game')
         if edits.exists():
             edits.rename(content / 'edits')
-        info.update(source=tree_version(source, check), snapshot=tree_version(content, check))
+        info.update(source=tree_version(source, check, _tree_progress(
+                        progress, '正在记录游戏目录校验值...', .91, .93)),
+                    snapshot=tree_version(content, check, _tree_progress(
+                        progress, '正在记录导出快照校验值...', .93, .95)))
         save_state(folder, info)
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
@@ -86,8 +160,18 @@ def package(folder, info, target, output, root, job):
             from services.android_build import android
             if info.get('compile_error'):
                 raise ValueError('更改脚本没有对应编译结果，请重新校验')
+            def android_log(message):
+                # 构建过程的包名、签名标识不进入任务事件。
+                if message.startswith('译版 '):
+                    job.emit_log('已准备 Android 签名，请独立保管签名目录')
+                elif message.startswith('检查 Ren’Py'):
+                    job.emit_log('正在检查 RAPT、JDK 和 Android SDK...')
+                elif message.startswith('正在运行 RAPT'):
+                    job.emit_log('正在运行 RAPT 和 Gradle，首次构建需下载依赖')
+
             dest = android(temp, sdk, version, game, folder / 'content/edits', name,
-                           dest, root, info['android'], job)
+                           dest, root, info['android'],
+                           SimpleNamespace(check_cancelled=check, emit_log=android_log))
         elif supplement:
             build.repack(supplement, dest, game, target, check, prefix=prefix)
         else:
@@ -100,29 +184,30 @@ def package(folder, info, target, output, root, job):
         return final.name
 
 
-async def publish(state, job, folder, info):
+async def publish(state, job, folder, info, *, start=.95):
     name = info['project']
     out = _exports_dir(state, name)
     failed = {}
     todo = list(info['pending'])
     for idx, target in enumerate(todo):
         job.check_cancelled()
-        job.emit_progress(.91 + .08 * idx / len(todo), f'正在打包 {target}…')
+        job.emit_progress(start + (.99 - start) * idx / len(todo),
+                          f'正在打包 {target}... ({idx + 1}/{len(todo)})')
         try:
             result = await state.run_sync(package, folder, info, target, out, state.root, job)
         except Exception as exc:
             job.check_cancelled()
-            reason = str(exc) if isinstance(exc, (ValueError, RuntimeError)) else type(exc).__name__
-            failed[target] = reason
-            job.emit_log(f'{target} 导出失败，{reason}')
+            failed[target] = _package_error(exc)
+            job.emit_log(f'{target} 导出失败，{failed[target]}')
             continue
         info['published'][target] = result
         info['pending'].remove(target)
         await state.run_sync(save_state, folder, info)
-        job.emit_log(f'{target} 已生成 {result}')
+        job.emit_log(f'{target} 已生成平台包')
     if not failed:
         await state.run_sync(shutil.rmtree, folder, True)
-    job.emit_progress(1., f'已生成 {len(info["published"])} 个平台包，失败 {len(failed)} 个')
+    job.emit_progress(1., f'本次生成 {len(todo) - len(failed)}/{len(todo)} 个平台包，'
+                          f'失败 {len(failed)} 个，累计 {len(info["published"])} 个成品')
     return dict(success=not failed, packages=info['published'], platform_errors=failed,
                 failed=len(failed), batch=info['batch'], project=name)
 
@@ -148,12 +233,16 @@ async def retry(state, original):
         raise ApiError(409, 'NOT_RESUMABLE', '项目或未完成范围已改变，请重新导出')
 
     async def body(job):
+        job.emit_log(f"仅重试 {len(pending)} 个失败平台（{'、'.join(sorted(pending))}），复用已校验的导出快照")
+        job.emit_progress(0, '正在核对项目内容...')
         if (state.current_project != info['project']
                 or await state.db_call(content_version, state.db) != info['db']
-                or await state.run_sync(tree_version, source, job.check_cancelled) != info['source']
-                or await state.run_sync(tree_version, folder / 'content', job.check_cancelled) != info['snapshot']):
+                or await state.run_sync(tree_version, source, job.check_cancelled, _tree_progress(
+                    job.emit_progress, '正在核对游戏目录...', .05, .25)) != info['source']
+                or await state.run_sync(tree_version, folder / 'content', job.check_cancelled, _tree_progress(
+                    job.emit_progress, '正在核对导出快照...', .25, .45)) != info['snapshot']):
             raise ValueError('项目或导出快照已改变，请重新导出')
-        return await publish(state, job, folder, info)
+        return await publish(state, job, folder, info, start=.45)
 
     job = state.jobs.create('export.game', f'重试导出（{state.current_project}）',
                             {'platforms': sorted(pending)}, body, exclusive=True)

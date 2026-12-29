@@ -120,9 +120,10 @@ Utöver huvudflödet för översättning och export finns två kompletterande vi
   - Kontrollera uppdateringar i programmet via GitHub Releases, manuellt eller tyst och automatiskt vid start.
 - **Uppgiftssystem och diagnostik**
   - Långvariga bakgrundsuppgifter sparas och ger realtidsloggar via SSE. Uppgiftscenter som utfällbar panel, statusrad och indikator för pågående arbete. Efter omladdning eller omstart återansluts du automatiskt och förloppet visas igen.
-  - Loggen under förloppsindikatorn visar steg, batcher och resultat med tidsstämplar. Vid en konflikt avvisas den nya uppgiften. Försök igen när den pågående uppgiften är avslutad.
+  - Loggen under förloppsindikatorn visar steg, batcher och resultat med tidsstämplar. Appen avvisar nya uppgifter och vanliga ändringar som krockar med en pågående uppgift. Medan modellen översätter kan du spara översättningar manuellt. Destruktiva åtgärder som att rensa alla berörda översättningar på en gång är blockerade. Försök igen när den pågående uppgiften är avslutad.
+  - Du kan schemalägga 15 typer av uppgifter. Automatisk sökning efter inbäddad text använder bara lokala regler, utan att anropa modellen eller begära bekräftelse. Kontrollen gäller bara den säkerhetskopia av originalspelet som redan är kopplad till målprojektet.
   - Interaktiva uppgifter kan vänta på att du bekräftar, exempelvis när en befintlig översättning upptäcks eller inbäddad text granskas. Dialogrutan öppnas igen när sidan laddas om.
-  - Programmet förhindrar att flera uppgifter av samma slag körs samtidigt. Översättningar kan stoppas efter den aktuella batchen eller avbrytas direkt. Nya försök omfattar endast oavslutade poster inom det fastställbara omfånget för den ursprungliga uppgiften.
+  - Översättningar kan stoppas efter den aktuella batchen eller avbrytas direkt. Nya försök omfattar endast oavslutade poster inom det fastställbara omfånget för den ursprungliga uppgiften.
   - Användningsstatistiken visar trender per modell, tokentyp och projekt, med tidsstyrd prissättning och omräkning av tidigare kostnader. Detaljer finns i förfrågningsloggen. Programloggen kan filtreras efter sökord, nivå och modul och sparas som standard i 30 dagar.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Kärndesign
 - **Separat frontend och backend**. FastAPI REST och SSE. Servern hämtar stegvisa ändringar från databasen, som är den enda auktoritativa källan till händelser. Webbläsaren håller UI-tillståndet. Uppgifter går inte förlorade om sidan laddas om eller stängs.
 - **Kontinuerlig körning i meddelandefältet**. Tjänst, skrivbordsfönster och webbläsare är separata processer. Bakgrundsuppgifter fortsätter när alla gränssnitt är stängda.
-- **Beständiga uppgifter**. Uppgifter och händelseströmmar sparas i `data/app.db`. Historiken återges efter omladdning och återanslutning. Uppgifter av samma slag utesluter varandra. Avbrottsstatus är standardiserad så att `cancelled` inte felmärks som `failed`.
+- **Beständiga uppgifter**. Uppgifter och händelseströmmar sparas i `data/app.db`. Historiken återges efter omladdning och återanslutning. Uppgifter som krockar kan inte köras samtidigt. Avbrottsstatus är standardiserad så att `cancelled` inte felmärks som `failed`.
 - **SQLite-isolering**. Varje projekt har en egen `project.db`. WAL-läge och ett återinträdande lås per instans serialiserar samtidiga läsningar och skrivningar. Översättningar sparas post för post.
 - **Feldiagnostik**. Gränssnittet visar fel, programloggen sparar sammanhang med känsliga uppgifter maskerade och ett diagnostikpaket kan exporteras vid behov.
 - **Hitta dataroten**. Prioritet för `rt_home`: `RT_HOME` → plattformens platspekare → platspekaren bredvid programmet → skrivbar portabel mapp eller plattformens datamapp.

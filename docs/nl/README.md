@@ -120,9 +120,10 @@ Naast het reguliere vertaal- en exportproces bevat de tool twee aanvullende visu
   - Controleer updates vanuit de app via GitHub Releases, handmatig of stil op de achtergrond bij het starten.
 - **Taaksysteem en diagnose**
   - Langlopende achtergrondtaken worden opgeslagen en leveren live SSE-logs. Er zijn een uitklapbaar taakcentrum, statusbalk en indicator voor lopende taken. Na vernieuwen of herstarten volgt automatisch opnieuw verbinding en wordt de geschiedenis weergegeven.
-  - Het logboek onder de voortgangsbalk toont fasen, batches en resultaten met tijdstempels. Bij een conflict wordt de nieuwe taak geweigerd. Probeer het opnieuw zodra de huidige taak is beëindigd.
+  - Het logboek onder de voortgangsbalk toont fasen, batches en resultaten met tijdstempels. De app weigert nieuwe taken en gewone wijzigingen die botsen met een lopende taak. Terwijl het model vertaalt, kun je vertalingen handmatig opslaan. Destructieve acties zoals het in één keer wissen van de betrokken vertalingen zijn dan geblokkeerd. Probeer het opnieuw zodra de huidige taak is beëindigd.
+  - Je kunt 15 soorten taken plannen. Automatisch zoeken naar ingesloten tekst gebruikt alleen lokale regels, zonder het model aan te roepen of om bevestiging te vragen. Alleen de back-up van het oorspronkelijke spel die al aan het doelproject is gekoppeld, wordt gecontroleerd.
   - Interactieve taken kunnen wachten op handmatige bevestiging, bijvoorbeeld bij bestaande vertalingen of controle van ingesloten tekst. Na vernieuwen van de pagina opent het dialoogvenster opnieuw.
-  - Taken van hetzelfde type sluiten elkaar uit om dubbel werk te voorkomen. Stop vertalingen na de huidige batch of breek onmiddellijk af. Bij opnieuw proberen worden alleen onafgeronde items binnen het vaststelbare bereik van de oorspronkelijke taak verwerkt.
+  - Stop vertalingen na de huidige batch of breek onmiddellijk af. Bij opnieuw proberen worden alleen onafgeronde items binnen het vaststelbare bereik van de oorspronkelijke taak verwerkt.
   - Gebruiksstatistieken tonen trends per model, tokentype en project, met tijdsafhankelijke tarieven en herberekening van eerdere kosten. Bekijk details in het verzoeklogboek. Filter het applicatielogboek op trefwoord, niveau en module. De standaardbewaartermijn is 30 dagen.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Kernontwerp
 - **Gescheiden frontend en backend**. FastAPI REST en SSE. De server gebruikt de database als gezaghebbende bron voor gebeurtenissen, vraagt wijzigingen op en stuurt ze door. De browser beheert de UI-status. Taken blijven behouden na vernieuwen of sluiten van de pagina.
 - **Actief in het systeemvak**. Dienst, desktopvenster en browser zijn afzonderlijke processen. Achtergrondtaken gaan door als alle interfaces gesloten zijn.
-- **Persistente taken**. Taken en gebeurtenissen worden opgeslagen in `data/app.db`. Na vernieuwen en opnieuw verbinden verschijnt de geschiedenis automatisch. Gelijksoortige taken sluiten elkaar uit. Annuleringsstatussen zijn gestandaardiseerd, zodat `cancelled` niet per ongeluk `failed` wordt.
+- **Persistente taken**. Taken en gebeurtenissen worden opgeslagen in `data/app.db`. Na vernieuwen en opnieuw verbinden verschijnt de geschiedenis automatisch. Conflicterende taken kunnen niet tegelijk worden uitgevoerd. Annuleringsstatussen zijn gestandaardiseerd, zodat `cancelled` niet per ongeluk `failed` wordt.
 - **SQLite-isolatie**. Elk project heeft een eigen `project.db`. WAL-modus en een herintreedbaar slot per instantie serialiseren gelijktijdig lezen en schrijven. Vertalingen worden per item opgeslagen.
 - **Foutdiagnose**. De interface toont fouten, het app-logboek legt context vast met gevoelige gegevens afgeschermd, en je kunt zo nodig een diagnosepakket exporteren.
 - **Bepaling van de gegevenshoofdmap**. Volgorde voor `rt_home`: `RT_HOME` → locatieverwijzing van het platform → locatieverwijzing naast het programma → beschrijfbare draagbare map of platformgegevensmap.

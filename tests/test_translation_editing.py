@@ -176,7 +176,8 @@ def test_replace_api_preview_confirm_conflict_and_validation(db):
         return fn(*args, **kwargs)
 
     app = FastAPI()
-    app.state.app_state = SimpleNamespace(db=db, db_call=db_call)
+    from server.jobs.registry import JobRegistry
+    app.state.app_state = SimpleNamespace(db=db, db_call=db_call, current_project='demo', jobs=JobRegistry(None, None))
     app.include_router(router, prefix='/api')
     register_error_handlers(app)
     db.insert_ui_texts([dict(original_text='Ami', translated_text='阿米', is_translated=True)])
@@ -273,7 +274,8 @@ def test_failed_batches_pagination(db):
         return fn(*args, **kwargs)
 
     app = FastAPI()
-    app.state.app_state = SimpleNamespace(db=db, db_call=db_call)
+    from server.jobs.registry import JobRegistry
+    app.state.app_state = SimpleNamespace(db=db, db_call=db_call, current_project='demo', jobs=JobRegistry(None, None))
     app.include_router(router, prefix='/api')
     register_error_handlers(app)
     db.insert_dialogues([dict(original_text=f'L{i}') for i in range(120)])

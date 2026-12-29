@@ -120,9 +120,10 @@ Two additional views help you explore large visual novels alongside the translat
   - Check GitHub Releases for updates manually in the app or silently at startup.
 - **Tasks and diagnostics**
   - Persistent background tasks, live SSE logs, a Task Center drawer, status bar, and activity badges. Reconnect and replay events after refreshing or restarting.
-  - The log below the progress bar shows timestamps for stages, batches and results. If tasks conflict, the new task is rejected. Try again when the current task ends.
+  - The log below the progress bar shows timestamps for stages, batches and results. The app rejects new tasks and ordinary edits that conflict with a running task. While the model translates, you can save translations manually. The app blocks destructive actions such as clearing those translations in bulk. Try again when the current task ends.
+  - You can schedule 15 types of tasks. Automatic scanning for embedded text uses local rules only, makes no model calls and requires no confirmation. Backup verification checks only the original game backup already linked to the target project.
   - Interactive jobs can wait for confirmation when an existing translation is detected or embedded text needs review. Dialogs reopen on refresh.
-  - Mutual exclusion prevents duplicate jobs of the same type. Stop translation after the current batch or cancel immediately. Retries cover only unfinished entries within the original job’s verified scope.
+  - Stop translation after the current batch or cancel immediately. Retries cover only unfinished entries within the original job’s verified scope.
   - View usage trends by model, token type, and project. Configure time-based pricing, recalculate historical costs, and inspect request logs. Filter application logs by keyword, severity, and module. The default retention period is 30 days.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Core design
 - **Separate frontend and backend**. FastAPI REST and SSE. The server polls the database as the single source of events and streams updates. The browser holds UI state. Tasks survive page refreshes and closure.
 - **Resident tray service**. The server, desktop window, and browser run in separate processes. Background tasks continue with all windows closed.
-- **Persistent tasks**. Jobs and event streams are stored in `data/app.db` and replayed on reconnection. Similar jobs are mutually exclusive. Cancellations use `cancelled` consistently and are never mislabeled as `failed`.
+- **Persistent tasks**. Jobs and event streams are stored in `data/app.db` and replayed on reconnection. Conflicting tasks cannot run at the same time. Cancellations use `cancelled` consistently and are never mislabeled as `failed`.
 - **SQLite isolation**. Each project has a separate `project.db` in WAL mode. An instance-level reentrant lock serializes concurrent reads and writes. Translations are saved entry by entry.
 - **Diagnostics**. The interface reports errors. Application logs retain redacted context, and you can export diagnostic bundles as needed.
 - **Data root resolution**. `rt_home` checks `RT_HOME`, the platform pointer, the pointer beside the app, and then a writable portable folder or the platform data folder.

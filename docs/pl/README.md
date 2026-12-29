@@ -120,9 +120,10 @@ Oprócz tłumaczenia i eksportu dostępne są dwa widoki pomocnicze dla dużych 
   - Sprawdzanie aktualizacji w aplikacji (GitHub Release), ręcznie lub automatycznie i bez komunikatu przy uruchomieniu
 - **System zadań i diagnostyka**
   - Długotrwałe zadania w tle z utrwalaniem stanu i dziennikiem SSE na żywo, panel centrum zadań, pasek stanu i wskaźnik trwających operacji. Odświeżenie lub restart automatycznie wznawia połączenie i odtwarza zdarzenia
-  - Dziennik pod paskiem postępu pokazuje etapy, partie i wyniki wraz z godziną. W razie konfliktu nowe zadanie jest odrzucane. Spróbuj ponownie po zakończeniu bieżącego zadania.
+  - Dziennik pod paskiem postępu pokazuje etapy, partie i wyniki wraz z godziną. Aplikacja odrzuca nowe zadania i zwykłe zmiany, które kolidują z trwającym zadaniem. Gdy model tłumaczy, można ręcznie zapisywać tłumaczenia. Operacje grożące utratą danych, takie jak zbiorcze usunięcie tych tłumaczeń, są wtedy zablokowane. Spróbuj ponownie po zakończeniu bieżącego zadania.
+  - Można zaplanować 15 typów zadań. Automatyczne wyszukiwanie tekstu osadzonego używa wyłącznie reguł lokalnych, bez wywoływania modelu i bez potwierdzenia. Weryfikacja obejmuje tylko kopię zapasową oryginalnej gry już powiązaną z projektem docelowym.
   - Zadania interaktywne mogą czekać na potwierdzenie użytkownika, np. po wykryciu tłumaczenia lub w trakcie sprawdzania tekstu osadzonego. Po odświeżeniu strony okno dialogowe otwiera się automatycznie
-  - Zadania tego samego rodzaju wzajemnie się wykluczają. Tłumaczenie można zatrzymać po obecnej partii lub przerwać od razu. Ponowienie obejmuje tylko nieukończone pozycje w potwierdzonym zakresie pierwotnego zadania
+  - Tłumaczenie można zatrzymać po obecnej partii lub przerwać od razu. Ponowienie obejmuje tylko nieukończone pozycje w potwierdzonym zakresie pierwotnego zadania
   - Statystyki użycia pokazują trendy według modelu, typu tokenów i projektu. Obsługują stawki zależne od czasu oraz przeliczanie kosztów historycznych. Szczegóły dostępne są w dzienniku żądań. Dziennik aplikacji można filtrować według słowa kluczowego, poziomu i modułu, a domyślny okres przechowywania wynosi 30 dni
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Główne założenia
 - **Rozdzielenie frontendu i backendu**. FastAPI REST + SSE. Serwer używa bazy jako jedynego źródła prawdy o zdarzeniach, odpytuje ją i przesyła przyrostowe aktualizacje. Przeglądarka utrzymuje stan interfejsu, a odświeżenie lub zamknięcie strony nie przerywa zadań.
 - **Stała obecność w zasobniku**. Usługa, okno aplikacji i przeglądarka to odrębne procesy. Zadania w tle działają po zamknięciu wszystkich interfejsów.
-- **Utrwalanie zadań**. Zadania i strumień zdarzeń są zapisywane w `data/app.db` i automatycznie odtwarzane po ponownym połączeniu. Zadania tego samego rodzaju wzajemnie się wykluczają. Stan anulowania jest normalizowany (`cancelled` nie jest błędnie oznaczany jako `failed`).
+- **Utrwalanie zadań**. Zadania i strumień zdarzeń są zapisywane w `data/app.db` i automatycznie odtwarzane po ponownym połączeniu. Kolidujące zadania nie mogą działać jednocześnie. Stan anulowania jest normalizowany (`cancelled` nie jest błędnie oznaczany jako `failed`).
 - **Izolacja SQLite**. Każdy projekt ma własny `project.db`. Tryb WAL i blokada wielokrotnego wejścia na poziomie instancji serializują równoległe odczyty i zapisy. Tłumaczenia zapisywane są po jednej pozycji.
 - **Diagnostyka błędów**. Interfejs wyświetla błędy, dziennik aplikacji zapisuje kontekst bez danych wrażliwych, a pakiet diagnostyczny można wyeksportować w razie potrzeby.
 - **Ustalanie katalogu danych**. Kolejność `rt_home` to `RT_HOME` → wskaźnik platformy → wskaźnik obok programu → zapisywalny katalog przenośny lub katalog danych platformy.

@@ -1,4 +1,4 @@
-import { tr } from '../i18n'
+import { tr, uiLocale } from '../i18n'
 /** 可定时任务类型：展示名 + 参数表单形态（细粒度与直接执行一致） */
 
 export type ParamKind = 'scope' | 'mode' | 'shell' | 'chunk' | 'none'
@@ -11,6 +11,18 @@ export const KIND_META: Record<string, { label: string; paramKind: ParamKind }> 
   'names.translate-all.analyze': { get label() { return tr('角色分析') }, paramKind: 'mode' },
   'export.game': { get label() { return tr('导出游戏') }, paramKind: 'shell' },
   'embedded.scan': { get label() { return tr('提取内嵌文本') }, paramKind: 'none' },
+  'embedded.auto': {
+    get label() {
+      return uiLocale.value === 'zh-Hans' ? '自动扫描内嵌文本' : tr('扫描内嵌文本') + ' · ' + tr('本地规则')
+    },
+    paramKind: 'none',
+  },
+  'backup.verify': {
+    get label() {
+      return uiLocale.value === 'zh-Hans' ? '校验原游戏备份' : tr('校验') + ' · ' + tr('原游戏备份')
+    },
+    paramKind: 'none',
+  },
   'ui.hints-rebuild': { get label() { return tr('重建字符串上下文') }, paramKind: 'none' },
   'graph.story-build': { get label() { return tr('构建剧情图') }, paramKind: 'none' },
   'graph.relations-build': { get label() { return tr('构建关系图') }, paramKind: 'none' },

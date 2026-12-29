@@ -402,13 +402,16 @@ Trong dòng thời gian của cả hai loại nhật ký, có thể dùng con l�
 
 Tạo lịch trong mục **Quy trình → Tác vụ theo lịch** trên thanh bên. Có thể đặt cùng tham số như khi chạy trực tiếp, ví dụ phạm vi dịch, chế độ xử lý tên hoặc tùy chọn xuất, đồng thời chỉ định **dự án đích**. Đến giờ, ứng dụng tự dựng tài nguyên và chạy riêng cho dự án đó, không phụ thuộc vào dự án đang mở trên giao diện.
 
+Khi đổi tên dự án, các lịch chạy sẽ dùng tên dự án mới và tạm dừng. Bạn có thể bật lại sau khi kiểm tra. Khi xóa dự án, các lịch cũ hết hiệu lực. Dự án mới có cùng tên cũng không kế thừa các lịch đó.
+
 - **Đếm ngược:** đặt độ trễ theo phút, giờ hoặc ngày. Lịch tự tắt sau một lần chạy.
 - **Thời điểm:** chạy một lần vào giờ đã định hoặc lặp hằng ngày.
 - **Khung giờ:** bắt đầu trong khoảng giờ mỗi ngày, có thể qua nửa đêm như `23:00–05:00`. Khi hết khung giờ, ứng dụng yêu cầu dừng tác vụ đang chạy sau khi hoàn tất lô hiện tại. Có thể chọn chạy một lần hoặc lặp hằng ngày.
 
 - Các lượt bị lỡ khi quá thời điểm hoặc hết khung giờ **không được chạy bù** (máy chưa bật hoặc dịch vụ chưa chạy thì bỏ qua).
-- Tác vụ đã kích hoạt xuất hiện trong **Trung tâm tác vụ** qua thanh trạng thái hoặc biểu tượng chuông. Tiến độ, lỗi và xác nhận đều xử lý ở đó. Tác vụ cần quyết định thủ công, như xác nhận bản dịch có sẵn hoặc rà soát văn bản nhúng, sẽ tạm dừng ở trạng thái **Chờ xác nhận**.
-- Các loại tác vụ được hỗ trợ: dịch theo lô hội thoại/giao diện, dịch tên kèm phân tích, xuất trò chơi, trích xuất văn bản nhúng, dựng lại vị trí văn bản giao diện, dựng sơ đồ cốt truyện/quan hệ, xuất gói dự án và thử lại các mục thất bại.
+- Tác vụ đã kích hoạt xuất hiện trong **Trung tâm tác vụ** qua thanh trạng thái hoặc biểu tượng chuông. Tiến độ, lỗi và xác nhận đều xử lý ở đó. Tác vụ cần quyết định thủ công, như rà soát văn bản nhúng, sẽ tạm dừng ở trạng thái **Chờ xác nhận**.
+- Bạn có thể lên lịch cho 15 loại tác vụ. Tính năng tự động quét văn bản nhúng chỉ dùng quy tắc cục bộ, không gọi mô hình và không cần xác nhận. Tác vụ kiểm tra chỉ áp dụng cho bản sao lưu trò chơi gốc đã liên kết với dự án đích.
+- Các loại tác vụ được hỗ trợ: dịch theo lô hội thoại/giao diện, dịch tên và phân tích nhân vật riêng lẻ hoặc kết hợp, xuất trò chơi, trích xuất văn bản nhúng, dựng lại vị trí văn bản giao diện, dựng sơ đồ cốt truyện/quan hệ, xuất gói dự án và thử lại các mục thất bại.
 
 Tác vụ theo lịch lấy quy tắc từ dự án của tác vụ. Nếu một mẫu lời nhắc chưa được xác nhận, lần chạy đó sẽ không gửi yêu cầu mô hình. Hãy xem trạng thái lần gần nhất trong **Trung tâm tác vụ**, mở đúng dự án rồi chạy thao tác tương ứng để kiểm tra mẫu.
 
@@ -561,7 +564,7 @@ Trước tiên, hãy kiểm tra tên nhân vật, thuật ngữ và văn phong, 
 
 ### Trung tâm tác vụ
 
-Nhật ký dưới thanh tiến trình hiển thị các giai đoạn, lô và kết quả kèm thời gian. Nếu có xung đột, tác vụ mới sẽ bị từ chối. Hãy thử lại khi tác vụ hiện tại kết thúc.
+Nhật ký dưới thanh tiến trình hiển thị các giai đoạn, lô và kết quả kèm thời gian. Ứng dụng từ chối cả tác vụ mới lẫn chỉnh sửa thông thường nếu có xung đột với tác vụ đang chạy. Trong lúc mô hình dịch, bạn vẫn có thể lưu bản dịch thủ công. Các thao tác gây mất dữ liệu như xóa hàng loạt bản dịch liên quan sẽ bị chặn. Hãy thử lại khi tác vụ hiện tại kết thúc.
 
 Mở lại giao diện để xem tiến độ hoặc xử lý mục đang chờ xác nhận. Khi đóng trình duyệt, tác vụ vẫn tiếp tục nếu dịch vụ nền còn chạy. Dừng dịch vụ sẽ làm gián đoạn tác vụ.
 

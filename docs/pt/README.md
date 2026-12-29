@@ -120,9 +120,10 @@ Além do fluxo principal de tradução e exportação, há duas visualizações 
   - A opção Verificar atualizações no aplicativo usa o GitHub Release, com verificação manual e detecção automática silenciosa na inicialização.
 - **Sistema de tarefas e diagnóstico**
   - Tarefas longas persistentes em segundo plano e logs SSE em tempo real, com painel de tarefas, barra de status e indicador de execução. Ao recarregar ou reiniciar, reconecta e reproduz os eventos automaticamente.
-  - O registro abaixo da barra de progresso mostra etapas, lotes e resultados com os respectivos horários. Em caso de conflito, a nova tarefa é recusada. Tente novamente quando a tarefa atual terminar.
+  - O registro abaixo da barra de progresso mostra etapas, lotes e resultados com os respectivos horários. O aplicativo rejeita novas tarefas e edições comuns que entrem em conflito com uma tarefa em andamento. Enquanto o modelo traduz, você pode salvar traduções manualmente. Ações destrutivas, como apagar em lote as traduções envolvidas, ficam bloqueadas. Tente novamente quando a tarefa atual terminar.
+  - Você pode agendar 15 tipos de tarefa. A busca automática de textos incorporados usa apenas regras locais, sem chamar o modelo nem pedir confirmação. A verificação se limita ao backup do jogo original já vinculado ao projeto de destino.
   - Tarefas interativas podem ser suspensas para aguardar confirmação, como na detecção de tradução existente ou na revisão de texto incorporado. Ao recarregar a página, o diálogo reabre automaticamente.
-  - Tarefas do mesmo tipo são mutuamente exclusivas para evitar duplicações. A tradução pode parar ao final do lote atual ou ser interrompida imediatamente. A nova tentativa completa apenas itens pendentes cujo escopo possa ser confirmado na tarefa original.
+  - A tradução pode parar ao final do lote atual ou ser interrompida imediatamente. A nova tentativa completa apenas itens pendentes cujo escopo possa ser confirmado na tarefa original.
   - As estatísticas de uso mostram tendências por modelo, tipo de token e projeto, admitem preços por faixa de horário e recálculo de custos históricos. Os detalhes podem ser consultados no log de requisições. Os logs do aplicativo podem ser filtrados por palavra-chave, nível e módulo e são mantidos por 30 dias por padrão.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Design central
 - **Separação entre frontend e backend**. FastAPI REST com SSE. O servidor consulta o banco de dados como fonte única dos eventos e envia incrementos. O navegador mantém o estado da interface. Atualizar ou fechar a página não perde as tarefas.
 - **Serviço persistente na bandeja**. Serviço, janela da área de trabalho e navegador funcionam em processos independentes. As tarefas continuam em segundo plano mesmo com todas as interfaces fechadas.
-- **Persistência de tarefas**. Tarefas e fluxos de eventos são gravados em `data/app.db` e reproduzidos automaticamente na reconexão após recarregar. Tarefas do mesmo tipo são mutuamente exclusivas. Os estados de cancelamento são normalizados para que `cancelled` não seja marcado incorretamente como `failed`.
+- **Persistência de tarefas**. Tarefas e fluxos de eventos são gravados em `data/app.db` e reproduzidos automaticamente na reconexão após recarregar. Tarefas incompatíveis não podem ser executadas ao mesmo tempo. Os estados de cancelamento são normalizados para que `cancelled` não seja marcado incorretamente como `failed`.
 - **Isolamento em SQLite**. Cada projeto tem seu próprio `project.db`. O modo WAL e um bloqueio reentrante por instância serializam leituras e gravações concorrentes. As traduções são gravadas uma a uma.
 - **Diagnóstico de erros**. A interface exibe erros, o log do aplicativo registra o contexto com dados sensíveis ocultados e é possível exportar um pacote de diagnóstico sob demanda.
 - **Resolução da pasta raiz de dados**. Prioridade de `rt_home`: `RT_HOME` → ponteiro da plataforma → ponteiro ao lado do programa → pasta portátil gravável ou pasta de dados da plataforma.

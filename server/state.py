@@ -293,21 +293,24 @@ class AppState:
         db = self.project_manager.open_project(name)
         if db is None:
             return None
-        translator = None
-        tsvc = None
-        cfg = self._current_model_config(db)
-        self._migrate_project_context_lines(db, cfg)
-        if cfg:
-            from translator import AITranslator
-            translator = AITranslator(self._build_translation_config(cfg, name, db))
-            translator.api_log_callback = self._on_api_log
-            from translation_service import TranslationService
-            tsvc = TranslationService(
-                translator=translator, db=db, logger=self.logger,
-                max_context_tokens=getattr(cfg, 'max_context', None),
-                max_tokens=getattr(cfg, 'max_tokens', None))
-            tsvc.config_provider = self._make_config_provider(db)
-        return _ScheduledProject(self, name, db, translator, tsvc)
+        runtime = _ScheduledProject(self, name, db, None, None)
+        try:
+            cfg = self._current_model_config(db)
+            self._migrate_project_context_lines(db, cfg)
+            if cfg:
+                from translator import AITranslator
+                runtime.translator = AITranslator(self._build_translation_config(cfg, name, db))
+                runtime.translator.api_log_callback = self._on_api_log
+                from translation_service import TranslationService
+                runtime.translation_service = TranslationService(
+                    translator=runtime.translator, db=db, logger=self.logger,
+                    max_context_tokens=getattr(cfg, 'max_context', None),
+                    max_tokens=getattr(cfg, 'max_tokens', None))
+                runtime.translation_service.config_provider = self._make_config_provider(db)
+            return runtime
+        except BaseException:
+            runtime.close()
+            raise
 
     def _clean_temp(self):
         """清空临时目录内容（保留目录本身；占用中的文件跳过）"""
@@ -757,11 +760,23 @@ class AppState:
         from llm_client import get_request_context, run_with_request_context
         loop = asyncio.get_running_loop()
         ctx = get_request_context()
-        if ctx:
-            return await loop.run_in_executor(
-                None, partial(run_with_request_context, ctx, fn, *args, **kwargs))
-        return await loop.run_in_executor(
-            None, partial(fn, *args, **kwargs))
+        call = (partial(run_with_request_context, ctx, fn, *args, **kwargs)
+                if ctx else partial(fn, *args, **kwargs))
+        work = loop.run_in_executor(None, call)
+        # 协程被取消不会停止工作线程。退出 db_lock 和资源占用之前，确保写入已经结束。
+        try:
+            return await asyncio.shield(work)
+        except asyncio.CancelledError:
+            while not work.done():
+                try:
+                    await asyncio.shield(work)
+                except asyncio.CancelledError:
+                    continue
+                except Exception:
+                    break
+            if not work.cancelled():
+                work.exception()
+            raise
 
     async def config_call[T](self, operation: Callable[[], T]) -> T:
         """串行执行配置文件与单价的联合操作。工作线程持锁，避免请求取消时提前解锁。"""

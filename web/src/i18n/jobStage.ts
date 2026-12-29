@@ -31,16 +31,32 @@ function stageLabel(raw: string) {
 export function jobStage(stage: string | null | undefined): string {
   if (!stage || uiLocale.value === 'zh-Hans') return stage ?? ''
 
-  const processed = /^已处理 (\d+)\/(\d+)，成功 (\d+)，待重试 (\d+)(?:（第 (\d+) 批 · (\d+) 条）)?$/.exec(stage)
+  const processed = /^已处理 (\d+)\/(\d+)，成功 (\d+)，待重试 (\d+)(?:（第 (\d+) 批(?: · (\d+) 条|，成功 (\d+)\/(\d+))）)?$/.exec(stage)
   if (processed) {
-    const [, done, total, success, retry, batch, size] = processed
+    const [, done, total, success, retry, batch, size, saved, requested] = processed
     const counts = `${tr('已处理')} ${jobNumber(done)}/${jobNumber(total)} · ${tr('成功')} ${jobNumber(success)} ${tr('· 待重试')} ${jobNumber(retry)}`
+    if (saved) return `${counts} (${tr('批次')} ${jobNumber(batch)} · ${tr('成功')} ${jobNumber(saved)}/${jobNumber(requested)})`
     return batch ? `${counts} (${tr('批次')} ${jobNumber(batch)} · ${jobNumber(size)} ${tr('条')})` : counts
   }
-  const verified = /^已核验 (\d+)\/(\d+)（第 (\d+) 批）$/.exec(stage)
+  const verified = /^已核验 (\d+)\/(\d+)（第 (\d+) 批(?:，成功 (\d+)\/(\d+)，累计未译出 (\d+) 条)?）$/.exec(stage)
   if (verified) {
-    const [, done, total, batch] = verified
-    return `${tr('校验')} ${jobNumber(done)}/${jobNumber(total)} (${tr('批次')} ${jobNumber(batch)})`
+    const [, done, total, batch, saved, requested, retry] = verified
+    const prefix = `${tr('校验')} ${jobNumber(done)}/${jobNumber(total)} (${tr('批次')} ${jobNumber(batch)}`
+    return saved ? `${prefix} · ${tr('成功')} ${jobNumber(saved)}/${jobNumber(requested)}) ${tr('· 待重试')} ${jobNumber(retry)}` : prefix + ')'
+  }
+  const batch = /^(自动重试)?第 (\d+) 批，(?:(?:开始(翻译|重试) )?(\d+) 条|成功 (\d+)\/(\d+))$/.exec(stage)
+  if (batch) {
+    const [, retry, n, action, count, saved, total] = batch
+    const prefix = `${retry ? tr('重试') + ' · ' : ''}${tr('批次')} ${jobNumber(n)} · `
+    return prefix + (count ? `${tr(action || '翻译')} ${jobNumber(count)}` : `${tr('成功')} ${jobNumber(saved)}/${jobNumber(total)}`)
+  }
+  const completed = /^已完成 (\d+)\/(\d+)$/.exec(stage)
+  if (completed) return `${tr('已完成')} ${jobNumber(completed[1])}/${jobNumber(completed[2])}`
+  const role = /^角色 (\d+)\/(\d+) · (#\d+) · (仅翻译|仅分析|翻译并分析)(?: · (.+))?$/.exec(stage)
+  if (role) {
+    const [, index, total, id, action, step] = role
+    return `${tr('角色')} ${jobNumber(index)}/${jobNumber(total)} · ${id} · ${tr(action === '翻译并分析' ? '翻译+分析' : action)}`
+      + (step ? ' · ' + stageLabel(step) : '')
   }
   const named = /^正在(翻译\+分析|翻译|分析)\.\.\. \((\d+)\/(\d+)\) ([\s\S]+)$/.exec(stage)
   if (named) {

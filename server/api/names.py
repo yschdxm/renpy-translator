@@ -10,7 +10,8 @@ from db.character_repo import CharacterSelectionChanged, PartialNameGroup, chara
 from services.translation_quality import name_notes
 from services.review_plan import ReviewIn, ReviewPageIn
 from ..target_prompts import checked, name_templates
-from ..deps import require_project
+from ..deps import editing, require_project
+from ..tasks.model_job import start_model_job
 from ..errors import ApiError
 from ..state import AppState
 
@@ -251,7 +252,7 @@ def _update_name_atomic(db, display_name: str, req: UpdateNameIn) -> dict:
 
 @router.patch('/{display_name}')
 async def update_name(display_name: str, req: UpdateNameIn,
-                      state: AppState = Depends(require_project)):
+                      state: AppState = Depends(editing('names.edit', '保存人名'))):
     res = await state.db_call(_update_name_atomic, state.db, display_name, req)
     gact = res.pop('_group_action', '')
     if gact:
@@ -277,19 +278,34 @@ async def translate_one(display_name: str, req: TranslateOneIn,
     if req.mode not in _MODES:
         raise ApiError(400, 'BAD_MODE', f'不支持的操作模式：{req.mode}')
     db, project = state.db, state.current_project
-    cid, error = await state.db_call(_resolve_target_char, db, display_name, req.variable)
-    if error or not cid or db is not state.db:
+    from services.translation_commit import TranslationChanged
+    from llm_client import bind_request_context
+    original = await state.db_call(db.single_character_snapshot, display_name, req.variable)
+    if (not original or db is not state.db or not _display_matches(
+            display_name, original['display_name'], original['variable'])):
         raise ApiError(409, 'SCOPE_CHANGED', '角色已变化或正在处理，请刷新后重试。')
-    with state.jobs.claim_one(project, 'names', cid):
+    with state.jobs.claim_one(project, 'names', original['id']):
         if hasattr(state, 'require_model_ready'):
             await state.run_sync(state.require_model_ready)
         service = state.get_name_service(max_context_tokens=await _max_context_tokens(state))
         # 服务实例随项目会话缓存复用：清掉上次批量任务的残留状态
         # （取消标记与指向已结束 job 的 hooks），理由见 begin_single()
         service.begin_single()
-        with await checked(state, *name_templates(req.mode)):
-            if not await service.translate_and_analyze(
-                    display_name, variable=req.variable or None, mode=req.mode):
+        revision = character_revision(original)
+
+        def before_send():
+            current = db.single_character_snapshot(display_name, req.variable)
+            if not current or character_revision(current) != revision:
+                raise TranslationChanged()
+
+        with (await checked(state, *name_templates(req.mode)),
+              bind_request_context(extra={'quality_guard': before_send})):
+            try:
+                ok = await service.translate_and_analyze(
+                    display_name, variable=req.variable or None, mode=req.mode, original=original)
+            except TranslationChanged as exc:
+                raise ApiError(409, 'SCOPE_CHANGED', '角色已变化，请刷新后重试') from exc
+            if not ok:
                 raise ApiError(422, 'INCOMPLETE_NAME', '角色处理未完成，请检查模型输出格式和上下文设置')
             c = await state.db_call(state.db.get_character_by_name, display_name)
             profile = await state.db_call(state.db.get_profile, display_name)
@@ -388,7 +404,7 @@ def _keep_original_atomic(db, req: KeepNamesIn) -> dict:
 
 @router.post('/keep-original-all')
 async def keep_original_all(req: KeepNamesIn = KeepNamesIn(),
-                            state: AppState = Depends(require_project)):
+                            state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     return await state.db_call(_keep_original_atomic, state.db, req)
 
 
@@ -398,11 +414,29 @@ class BindHistoryIn(BaseModel):
 
 
 @router.post('/bind-history')
-async def bind_history(req: BindHistoryIn, state: AppState = Depends(require_project)):
+async def bind_history(req: BindHistoryIn, state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     try:
         return await state.db_call(state.db.bind_history, req.digest, req.legacy_ids)
     except ValueError as exc:
         raise ApiError(409, 'STALE_PREVIEW', str(exc)) from exc
+
+
+class _RefreshCharactersDB:
+    """仅统计本次管线交给仓库合并的角色，不重复解析源码或改动共享连接。"""
+
+    def __init__(self, db):
+        self.db = db
+        self.extracted = 0
+
+    def __getattr__(self, name):
+        return getattr(self.db, name)
+
+    def insert_characters(self, characters):
+        # 和 CharacterRepo.insert_characters 一致，优先按变量去重，无变量才按显示名。
+        identities = {(row['variable'], '') if row.get('variable') else ('', row['display_name'])
+                      for row in characters if row.get('variable') or row.get('display_name')}
+        self.db.insert_characters(characters)
+        self.extracted = len(identities)
 
 
 @router.post('/refresh-characters')
@@ -426,28 +460,29 @@ async def refresh_characters_api(state: AppState = Depends(require_project)):
 
     async def body(job):
         def _run():
-            dialogues = state.db.get_all_dialogues()
+            db = _RefreshCharactersDB(state.db)
+            dialogues = db.get_all_dialogues()
+            job.emit_log(f'已读取 {len(dialogues)} 条对话，正在解析游戏源码与翻译模板')
             refresh_characters(
-                game_work_dir, state.db, dialogues, reset_counts=True,
+                game_work_dir, db, dialogues, reset_counts=True,
                 progress=lambda done, total, _path: job.emit_progress(
                     done / max(total, 1) * 0.95,
                     f'正在解析源码... ({done}/{total})'),
                 cancel=job.cancel_event)
-        job.emit_log('正在解析游戏源码与 tl 模板...')
+            return db.extracted
+        job.emit_log('正在读取项目对话')
         try:
-            await state.run_sync(_run)
+            extracted = await state.run_sync(_run)
         except ParseCancelled:
             job.check_cancelled()   # 取消事件已置位 → JobCancelled
             raise
+        job.emit_log('已合并角色并更新台词数，正在统计人名翻译情况')
         counts = await state.db_call(state.db.get_char_dict_count)
-        state.logger.info(
-            f"角色已重新提取: {counts['total']} 个，"
-            f"待翻译 {counts['untranslated']}",
-            panel='names')
-        job.emit_progress(
-            1.0, f"完成: {counts['total']} 个角色，"
-                 f"待翻译 {counts['untranslated']}")
-        return counts
+        summary = (f"完成: {extracted} 个角色，项目中可翻译人名 {counts['total']} 个，"
+                   f"待翻译 {counts['untranslated']} 个")
+        state.logger.info(f'角色重新提取{summary}', panel='names')
+        job.emit_progress(1.0, summary)
+        return {**counts, 'extracted': extracted}
 
     job = state.jobs.create('names.refresh-characters', '重新提取角色', {},
                             body, exclusive=True)
@@ -680,11 +715,11 @@ def _name_review_guard(state, db, generation, policy_revision, target_language):
 
 
 @router.post('/review/start')
-async def review_start(req: ReviewIn, state: AppState = Depends(require_project)):
+async def review_start(req: ReviewIn, state: AppState = Depends(editing('review.prepare', '准备人名审查'))):
     from services.name_review import review
     if not state.translator:
         raise ApiError(409, 'NO_TRANSLATOR', '请先配置模型')
-    db, translator = state.db, state.translator
+    db = state.db
     def snapshot():
         return (_readiness_snapshot(state, db), db.get_name_policy_meta()['revision'],
                 (db.get_meta('tl_target_language') or 'chinese').strip())
@@ -699,13 +734,18 @@ async def review_start(req: ReviewIn, state: AppState = Depends(require_project)
     guard = _name_review_guard(state, db, snap['generation'], revision, layer)
     await state.run_sync(guard)
 
-    async def body(job):
-        return await state.run_sync(review, db, translator, 'deep' if req.deep and not req.smart else 'smart',
-                                    req.pending, set(req.keys) if req.keys is not None else None, job, req.deep,
-                                    guard=guard)
+    async def body(job, translator):
+        from .name_dispatch import _Phase, _log_review_result
+        mode = 'deep' if req.deep and not req.smart else 'smart'
+        scope = f'选中 {len(set(req.keys))} 条' if req.keys is not None else '当前范围'
+        job.emit_log(f'正在核对{scope}的人名关联，准备{"深度" if mode == "deep" else "智能"}审查')
+        result = await state.run_sync(review, db, translator, mode,
+                                      req.pending, set(req.keys) if req.keys is not None else None,
+                                      _Phase(job), req.deep, guard=guard)
+        _log_review_result(job, result)
+        return result
 
-    job = state.jobs.create('names.review', '人名关联审查', {}, body, exclusive=True)
-    return {'job_id': job.id}
+    return await start_model_job(state, 'names.review', '人名关联审查', {}, body)
 
 
 class ReviewChange(BaseModel):
@@ -736,7 +776,7 @@ async def review_history(kind: Literal['dialogue', 'ui'], row_id: int,
 
 
 @router.post('/review/apply')
-async def review_apply(req: ApplyReviewIn, state: AppState = Depends(require_project)):
+async def review_apply(req: ApplyReviewIn, state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     for change in req.changes:
         if change.restore_event and (change.links or change.positions is not None or change.proposed
                                      or change.partial_save or change.ignore or change.undo_ignore
@@ -765,7 +805,7 @@ class AddReviewName(BaseModel):
 
 
 @router.post('/review/add')
-async def add_review_name(req: AddReviewName, state: AppState = Depends(require_project)):
+async def add_review_name(req: AddReviewName, state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     from services.name_template import RESERVED
     name = req.name.strip()
     if not name or len(name) > 100 or RESERVED.search(name) or any(c in name for c in '[]{}\r\n'):
@@ -904,7 +944,7 @@ class DiscoveryWordIn(BaseModel):
 
 
 @router.post('/review/discovery/dismiss')
-async def dismiss_discovery(req: DiscoveryWordIn, state: AppState = Depends(require_project)):
+async def dismiss_discovery(req: DiscoveryWordIn, state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     word = req.word.strip()
     if not word:
         raise ApiError(400, 'BAD_WORD', '请提供有效词条')
@@ -912,7 +952,7 @@ async def dismiss_discovery(req: DiscoveryWordIn, state: AppState = Depends(requ
 
 
 @router.post('/review/discovery/restore')
-async def restore_discovery(req: DiscoveryWordIn, state: AppState = Depends(require_project)):
+async def restore_discovery(req: DiscoveryWordIn, state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     word = req.word.strip()
     if not word:
         raise ApiError(400, 'BAD_WORD', '请提供有效词条')
@@ -922,7 +962,7 @@ async def restore_discovery(req: DiscoveryWordIn, state: AppState = Depends(requ
 
 
 @router.post('/review/discovery/to-glossary')
-async def discovery_to_glossary(req: DiscoveryWordIn, state: AppState = Depends(require_project)):
+async def discovery_to_glossary(req: DiscoveryWordIn, state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     """将发现的未知专名转为术语候选，并标为非人名以免重复提示。"""
     from services.name_template import RESERVED
     word = req.word.strip()
@@ -945,7 +985,7 @@ class DiscoveryUndoIn(BaseModel):
 
 
 @router.post('/review/discovery/undo')
-async def undo_discovery(req: DiscoveryUndoIn, state: AppState = Depends(require_project)):
+async def undo_discovery(req: DiscoveryUndoIn, state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     from services.name_discovery import undo
     try:
         return await state.db_call(undo, state.db, req.action_id)
@@ -972,7 +1012,7 @@ async def policy_preview(req: PolicyOpsIn, state: AppState = Depends(require_pro
 
 
 @router.post('/policy/apply')
-async def policy_apply(req: PolicyOpsIn, state: AppState = Depends(require_project)):
+async def policy_apply(req: PolicyOpsIn, state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     from services.name_policy import apply_policy_changes
     try:
         return await state.run_sync(apply_policy_changes, state.db, req.operations, req.digest)
@@ -993,7 +1033,7 @@ async def policy_undo_preview(req: PolicyUndoIn = PolicyUndoIn(),
 
 
 @router.post('/policy/undo/apply')
-async def policy_undo_apply(req: PolicyUndoIn, state: AppState = Depends(require_project)):
+async def policy_undo_apply(req: PolicyUndoIn, state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     from services.name_policy import apply_policy_undo
     try:
         return await state.run_sync(apply_policy_undo, state.db, req.history_id, req.digest)
@@ -1014,7 +1054,7 @@ async def ruleset_revert_preview(req: RulesetRevertIn = RulesetRevertIn(),
 
 
 @router.post('/ruleset/revert/apply')
-async def ruleset_revert_apply(req: RulesetRevertIn, state: AppState = Depends(require_project)):
+async def ruleset_revert_apply(req: RulesetRevertIn, state: AppState = Depends(editing('names.structure', '修改人名关联'))):
     from services.name_policy import apply_ruleset_revert
     try:
         return await state.run_sync(apply_ruleset_revert, state.db, req.event_id, req.digest)
@@ -1041,7 +1081,7 @@ class LegacyTargetIn(BaseModel):
 
 
 @router.post('/language/confirm-target', include_in_schema=False)
-async def confirm_legacy_target(req: LegacyTargetIn, state: AppState = Depends(require_project)):
+async def confirm_legacy_target(req: LegacyTargetIn, state: AppState = Depends(editing('language.edit', '修改语言或翻译层'))):
     from services.translation_targets import confirm_legacy, target_info
     db = state.db
 
@@ -1336,6 +1376,9 @@ async def detect_language_api(req: LanguageDetectIn = LanguageDetectIn(),
                 db.refresh_name_sources()
         return {**plan['detected'], 'status': plan['status'], 'issues': plan['issues'],
                 'changed': bool(req.save and plan['changed'])}
+    if req.save:
+        with state.jobs.reserve('language.edit', '保存语言检测结果', state.current_project):
+            return await state.db_call(_run)
     return await state.run_sync(_run)
 
 
@@ -1492,7 +1535,7 @@ async def preview_language_change(req: LanguageUpdateIn, state: AppState = Depen
 
 
 @router.post('/language/apply')
-async def apply_language_change(req: LanguageUpdateIn, state: AppState = Depends(require_project)):
+async def apply_language_change(req: LanguageUpdateIn, state: AppState = Depends(editing('language.edit', '修改语言或翻译层'))):
     """锁外校验摘要并计算差异，再在极短独占写事务内应用源语言配置与模板差异。"""
     from services.name_matching.resources import normalize_bcp47
 
@@ -1605,7 +1648,7 @@ async def preview_tl_layer_migration(req: LayerMigrateIn, state: AppState = Depe
 
 
 @router.post('/layers/migrate/apply')
-async def apply_tl_layer_migration(req: LayerMigrateIn, state: AppState = Depends(require_project)):
+async def apply_tl_layer_migration(req: LayerMigrateIn, state: AppState = Depends(editing('language.edit', '修改语言或翻译层'))):
     """校验摘要后把非目标层的已译条目安全迁入活动目标层未译条目（不覆盖已有译文或人工绑定）。"""
     try:
         return await state.run_sync(
@@ -1637,7 +1680,7 @@ async def preview_tl_layer_archive(req: LayerArchiveIn = LayerArchiveIn(),
 
 
 @router.post('/layers/archive/apply')
-async def apply_tl_layer_archive(req: LayerArchiveIn, state: AppState = Depends(require_project)):
+async def apply_tl_layer_archive(req: LayerArchiveIn, state: AppState = Depends(editing('language.edit', '修改语言或翻译层'))):
     """单库事务归档主表中的非活动层旧行并校验行数/译文守恒（普通重扫绝不调用）。"""
     from services.tl_layer_isolation import apply_layer_archive
     try:
@@ -1655,7 +1698,7 @@ async def preview_tl_layer_restore(req: LayerRestoreIn = LayerRestoreIn(),
 
 
 @router.post('/layers/restore/apply')
-async def apply_tl_layer_restore(req: LayerRestoreIn, state: AppState = Depends(require_project)):
+async def apply_tl_layer_restore(req: LayerRestoreIn, state: AppState = Depends(editing('language.edit', '修改语言或翻译层'))):
     """校验摘要后单库事务原样恢复归档批次（含原 ID、模板、绑定与关联引用）。"""
     from services.tl_layer_isolation import apply_layer_restore
     try:

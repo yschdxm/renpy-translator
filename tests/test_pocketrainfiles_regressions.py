@@ -206,6 +206,9 @@ def test_language_api_preview_and_apply_roundtrip(tmp_path):
 
         class _State:
             def __init__(self, d):
+                from server.jobs.registry import JobRegistry
+                self.jobs = JobRegistry(None, None)
+                self.current_project = 'demo'
                 self.db = d
                 self.logger = Mock()
 

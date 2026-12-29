@@ -267,10 +267,12 @@ async def test_standalone_review_workflow(tmp_path, monkeypatch):
     pipe, db, root = _mk_pipe(tmp_path, None)
     async def run(fn,*args):
         return fn(*args)
-    jobs = Mock()
+    from server.jobs.registry import JobRegistry
+    jobs = JobRegistry(Mock(), None)
+    jobs.create = Mock()
     jobs.app_db.list_jobs.return_value = []
     jobs.create.return_value.id = 'j'
-    state = SimpleNamespace(db=db, db_call=run, run_sync=run, jobs=jobs)
+    state = SimpleNamespace(db=db, db_call=run, run_sync=run, jobs=jobs, current_project='sample')
     monkeypatch.setattr(api, '_pipeline', lambda state: pipe)
 
     async def act(action, tab='', **kwargs):

@@ -36,6 +36,7 @@ export interface JobView {
   error: string | null
   logs: (string | JobLog)[]
   lastSeq?: number
+  logsComplete?: boolean
   /** 内存临时态实时 AI 活动（不入库、不回放，终态/立即中止/切项目时清空） */
   activity: JobActivity | null
   /** 前端本地状态 */
@@ -204,10 +205,11 @@ export const useJobsStore = defineStore('jobs', {
         }).catch(() => { /* 记录拉取失败不影响事件流 */ })
       }
       view.progress = view.status === 'succeeded' ? 1 : fraction(view.progress)
+      if (TERMINAL.includes(view.status)) view.question = null
       if (TERMINAL.includes(view.status) && (view.status !== 'succeeded' || view.stage.startsWith('正在'))) {
         view.stage = ''
       }
-      if (!this.channels.has(jobId) && ((open && isNew) || !TERMINAL.includes(view.status))) {
+      if (!this.channels.has(jobId) && ((open && !view.logsComplete) || !TERMINAL.includes(view.status))) {
         this._connect(jobId, view.lastSeq ?? 0)
       }
     },
@@ -223,13 +225,17 @@ export const useJobsStore = defineStore('jobs', {
       // 否则长跑任务累计掉线 5 次会被永久误判 sseFailed
       let retryAttempt = attempt
 
-      es.onopen = () => { retryAttempt = 0 }
+      es.onopen = () => {
+        if (!TERMINAL.includes(view.status)) retryAttempt = 0
+      }
 
       const onEvent = (kind: string) => (ev: MessageEvent) => {
         if (this.channels.get(jobId) !== es) return
         // 已结束任务只读历史日志，绝不把旧问题、活动或进度恢复成当前状态。
         if (TERMINAL.includes(view.status) && kind !== 'log') {
           if (kind === 'status') {
+            view.logsComplete = true
+            view.sseFailed = false
             es.close()
             this.channels.delete(jobId)
           }
@@ -295,6 +301,8 @@ export const useJobsStore = defineStore('jobs', {
           view.status = 'running'
           view.question = null
         } else if (kind === 'status') {
+          view.question = null
+          view.logsComplete = true
           const success = data.status === 'succeeded'
           const stage = typeof data.stage === 'string' ? data.stage : view.progress === 1 ? view.stage : ''
           view.progress = success ? 1 : fraction(data.progress ?? view.progress)
@@ -318,13 +326,14 @@ export const useJobsStore = defineStore('jobs', {
         this.channels.delete(jobId)
         // SSE 断流：退避重连（after_seq 从 db 回放补齐）；连续失败 → 响亮报错
         const view2 = this.jobs.get(jobId)
-        if (!view2 || TERMINAL.includes(view2.status)) return
+        if (!view2 || view2.logsComplete) return
         if (retryAttempt >= 4) {
           view2.sseFailed = true
           return
         }
         setTimeout(() => {
-          if (this.jobs.get(jobId) === view && !this.channels.has(jobId)) {
+          if (this.jobs.get(jobId) === view && !view.logsComplete && !this.channels.has(jobId)
+              && (view.lastSeq ?? 0) === lastSeq) {
             this._connect(jobId, lastSeq, retryAttempt + 1)
           }
         }, 500 * 2 ** retryAttempt)
@@ -338,6 +347,7 @@ export const useJobsStore = defineStore('jobs', {
       view.sseFailed = false
       // 全量回放前清空日志，避免整段重复（progress/stage 回放幂等，不用管）
       view.logs = []
+      view.logsComplete = false
       view.lastSeq = 0
       this._connect(jobId, 0)
     },

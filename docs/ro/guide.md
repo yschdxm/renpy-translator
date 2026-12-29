@@ -399,13 +399,16 @@ Cronologiile jurnalului aplicației și jurnalului de cereri permit mărirea cu 
 
 Programează executarea automată la momentul dorit. Un exemplu obișnuit este traducerea în lot în intervalele cu preț redus ale serviciului de model. Poți configura o sarcină seara și verifica rezultatele a doua zi. Creeaz-o în bara laterală, la „Flux → Sarcini programate”. Parametrii pot fi stabiliți la fel ca pentru executarea directă, inclusiv domeniul traducerii, modul numelor și opțiunile de export. Alege și **proiectul țintă**. La momentul stabilit, sarcina construiește resursele necesare pentru acel proiect și se execută independent de proiectul deschis în interfață.
 
+Când redenumiți un proiect, sarcinile programate folosesc noul nume al proiectului și sunt suspendate. Le puteți reactiva după verificare. Ștergerea proiectului invalidează programările. Un proiect nou cu același nume nu le moștenește.
+
 - **Numărătoare inversă**: stabilești întârzierea în minute, ore sau zile. După executare o dată, sarcina se dezactivează automat.
 - **Moment fix**: declanșează sarcina o dată la momentul stabilit sau setează **repetare zilnică**.
 - **Interval orar**: pornește automat în fiecare zi în intervalul HH:MM–HH:MM, care poate trece de miezul nopții, de exemplu 23:00–05:00. **La sfârșitul intervalului, sarcinile în curs sunt anulate automat**, iar lotul curent se încheie. Poți alege o singură executare sau repetarea zilnică.
 
 - Un moment sau interval ratat **nu este executat ulterior**. Dacă computerul este oprit sau serviciul nu rulează, executarea este omisă.
-- Sarcina declanșată apare în Centrul de sarcini, accesibil din bara de stare de jos sau din clopoțel. Progresul, eșecurile și confirmările se gestionează acolo. Sarcinile care necesită confirmare manuală, precum cele pentru texte încorporate, rămân în Centrul de sarcini în starea „În așteptarea confirmării”.
-- Tipurile acceptate sunt traducerea în lot a dialogurilor și șirurilor de interfață, traducerea și analiza numelor, exportul jocului, extragerea textului încorporat, reconstruirea provenienței textelor de interfață, construirea graficului poveștii și al relațiilor, exportul pachetului proiectului și reîncercarea intrărilor eșuate.
+- Sarcina declanșată apare în Centrul de sarcini, accesibil din bara de stare de jos sau din clopoțel. Progresul, eșecurile și confirmările se gestionează acolo. Sarcinile care necesită confirmare manuală, precum extragerea textului încorporat, rămân în Centrul de sarcini în starea „În așteptarea confirmării”.
+- Puteți programa 15 tipuri de sarcini. Scanarea automată a textului încorporat folosește doar reguli locale, fără a apela modelul sau a cere confirmare. Se verifică doar copia de rezervă a jocului original deja asociată proiectului țintă.
+- Tipurile acceptate sunt traducerea în lot a dialogurilor și șirurilor de interfață, traducerea numelor și analiza personajelor, separat sau împreună, exportul jocului, extragerea textului încorporat, reconstruirea provenienței textelor de interfață, construirea graficului poveștii și al relațiilor, exportul pachetului proiectului și reîncercarea intrărilor eșuate.
 
 Sarcinile programate citesc regulile din proiectul căruia îi aparțin. Dacă întâlnesc un șablon neconfirmat, de data aceasta nu se trimite nicio cerere către model. Verifică ultima stare din Centrul de sarcini, deschide proiectul respectiv, pornește manual aceeași operație și verifică șablonul.
 
@@ -550,7 +553,7 @@ Verifică mai întâi numele, termenii și stilul, apoi traduce în loturi inter
 
 ### Centrul de sarcini
 
-Jurnalul de sub bara de progres afișează etapele, loturile și rezultatele cu marcaje de timp. În caz de conflict, sarcina nouă este respinsă. Încercați din nou după încheierea sarcinii curente.
+Jurnalul de sub bara de progres afișează etapele, loturile și rezultatele cu marcaje de timp. Aplicația respinge sarcinile noi și modificările obișnuite care intră în conflict cu o sarcină în curs. În timp ce modelul traduce, puteți salva manual traducerile. Operațiile distructive, cum ar fi ștergerea în bloc a traducerilor vizate, sunt blocate. Încercați din nou după încheierea sarcinii curente.
 
 După închiderea browserului, sarcinile continuă cât timp serviciul din fundal rulează. Redeschiderea interfeței permite consultarea progresului. Oprirea serviciului întrerupe sarcinile.
 

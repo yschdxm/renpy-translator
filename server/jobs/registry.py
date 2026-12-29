@@ -13,9 +13,10 @@ import traceback
 import uuid
 from typing import Any, Awaitable, Callable
 
+from logger import redact
 from services.cancellation import JobCancelled
 
-from ..appdb import AppDatabase
+from ..appdb import AppDatabase, ScheduledStart
 from ..errors import ApiError
 from .activity import JobActivityState
 from .concurrency import Occupation
@@ -88,12 +89,25 @@ class Job:
     def _emit(self, kind: str, data: dict):
         self.registry.app_db.add_event(self.id, kind, data)
 
-    def _write_log(self, data: dict) -> None:
+    def _notify(self, kind: str, data: dict) -> None:
+        """窗口通知丢失不能改变业务结果。提问和终态仍由调用方直接使用 _emit。"""
         try:
-            self._emit('log', data)
+            self._emit(kind, data)
         except Exception as exc:
-            # 窗口日志不可改变任务结果，尤其不能将已付费成功的任务标为可重试。
-            _log.warning('任务 %s 日志写入失败 %s', self.id, type(exc).__name__)
+            _log.warning('任务 %s 通知 %s 写入失败 %s', self.id, kind, type(exc).__name__)
+
+    def _write_log(self, data: dict) -> None:
+        self._notify('log', data)
+
+    def _save_progress(self, stage: str, progress: float | None = None) -> None:
+        """快照与回放事件独立写入，任一失败仍尝试另一项。"""
+        fields: dict[str, str | float] = {'stage': stage}
+        if progress is not None:
+            fields['progress'] = progress
+        try:
+            self.registry.app_db.update_job(self.id, **fields)
+        except Exception as exc:
+            _log.warning('任务 %s 进度快照写入失败 %s', self.id, type(exc).__name__)
 
     def emit_log(self, text: str, *, category: str = 'detail') -> None:
         """写入任务窗口及回放，忽略终态后迟到的回调。"""
@@ -106,13 +120,14 @@ class Job:
 
         文本格式约定（全项目统一）：
         - 进行中：「正在{动作}...」，可量化时追加计数
-          「 ({done}/{total})」「 ({x}/{y} MB)」「 ({i}/{n} 批)」；
+          「 ({done}/{total})」「 ({x}/{y} MB)」「第 {i}/{n} 批」；
         - 累计型（翻译批处理等）：「已处理 {done}/{total}…」；
-        - 终态：完成/结果句自由格式（「完成」「✅ 创建成功！…」）。
+        - 终态：简述结果和已知计数。
         """
         with self._progress_lock:
             if self.done or not math.isfinite(value):
                 return
+            text = redact(text) if text else ''
             now = time.monotonic()
             last_v, last_t, last_time = self._last_progress
             value = round(max(last_v, min(1.0, value)), 4)
@@ -123,12 +138,13 @@ class Job:
             if not category and last_time and value < 1 and now - last_time < 0.3 and value - last_v < 0.005:
                 return
             self._last_progress = (value, text, now)
-            self.registry.app_db.update_job(self.id, progress=value, stage=text)
-            self._emit('progress', {'value': value, 'text': text})
+            self._save_progress(text, value)
+            self._notify('progress', {'value': value, 'text': text})
             if category:
                 self.emit_log(text, category=category)
 
     def emit_stage(self, stage: str):
+        stage = redact(stage) if stage else ''
         with self._progress_lock:
             if self.done:
                 return
@@ -136,8 +152,8 @@ class Job:
             if stage == previous:
                 return
             self._last_progress = value, stage, ts
-            self.registry.app_db.update_job(self.id, stage=stage)
-            self._emit('stage', {'stage': stage})
+            self._save_progress(stage)
+            self._notify('stage', {'stage': stage})
             if self._milestones.update(value, stage, time.monotonic()):
                 self.emit_log(stage, category='stage')
 
@@ -153,12 +169,23 @@ class Job:
         self.cancel_event.set()
         if immediate:
             self.abort_event.set()
+        # 先唤醒等待输入的协程，停止通知不参与取消判定。
+        fut = self._answer_future
+        if not already and fut is not None and not fut.done():
+            def wake_cancelled():
+                if self._answer_future is fut and not fut.done():
+                    fut.set_exception(JobCancelled())
+            self._loop.call_soon_threadsafe(wake_cancelled)
         hard = self.abort_event.is_set()
-        if hard:
-            with self._progress_lock:
+        with self._progress_lock:
+            # 其他线程发出取消后，任务可能已经被唤醒并收尾。
+            if self.done:
+                return
+            if hard:
                 self.clear_activity()
-        if not already or (immediate and not aborted):
-            self._emit('stopping', {'immediate': hard})
+            if already and (not immediate or aborted):
+                return
+            self._notify('stopping', {'immediate': hard})
             if not self.can_drain:
                 self.emit_stage('正在取消')
             elif hard:
@@ -168,12 +195,6 @@ class Job:
             else:
                 self.emit_stage('正在停止，等待当前批次返回并保存…')
                 self.emit_log('停止后续批次和重试，等待已发请求返回并保存有效结果。')
-        fut = self._answer_future
-        if not already and fut is not None and not fut.done():
-            def wake_cancelled():
-                if not fut.done():
-                    fut.set_exception(JobCancelled())
-            self._loop.call_soon_threadsafe(wake_cancelled)
 
     # ---- ask/answer ----
 
@@ -181,24 +202,36 @@ class Job:
         """挂起任务等待用户输入。取消 → JobCancelled"""
         self.check_cancelled()
         qid = uuid.uuid4().hex[:8]
-        self._question_id = qid
         question = {'question_id': qid, 'type': qtype, 'payload': payload}
         db = self.registry.app_db
         db.update_job(self.id, status='waiting_input', question=question)
-        self.emit_log('等待确认', category='status')
-        self._emit('question', question)
-
-        fut = self._loop.create_future()
-        self._answer_future = fut
         try:
-            answer = await fut
+            self.emit_log('等待确认', category='status')
+            self._emit('question', question)
+            self._question_id = qid
+            self._answer_future = self._loop.create_future()
+            # 发布问题期间可能已收到停止请求，此时 cancel 尚无 future 可唤醒。
+            self.check_cancelled()
+            answer = await self._answer_future
         finally:
+            published = self._answer_future is not None
             self._answer_future = None
             self._question_id = ''
             db.update_job(self.id, status='running', question=None)
-            self._emit('answered', {'question_id': qid})
+            if published:
+                self._notify('answered', {'question_id': qid})
         self.check_cancelled()
-        self.emit_log('已确认', category='status')
+        choice = answer if isinstance(answer, dict) else {}
+        action = choice.get('action')
+        if action == 'cancel' or choice.get('ok') is False:
+            message = '用户选择取消'
+        elif action == 'refine_all':
+            message = '请求精审'
+        elif action == 'recheck':
+            message = '请求灰区复核'
+        else:
+            message = '已确认'
+        self.emit_log(message, category='status')
         return answer
 
     def try_answer(self, question_id: str, answer: Any) -> bool:
@@ -225,6 +258,7 @@ class JobRegistry:
         self._claimed: set[tuple[str, str, int]] = set()
         self._active: dict[Occupation, str] = {}
         self._singles: Counter[tuple[str, str]] = Counter()
+        self._preflight: dict[asyncio.Task, ScheduledStart] = {}
 
     def _check(self, request: Occupation, *, code: str = 'JOB_ACTIVE', parent: str = '') -> None:
         for active, job_id in self._active.items():
@@ -249,15 +283,20 @@ class JobRegistry:
 
     @contextmanager
     def reserve(self, kind: str, label: str, project: str = '', *,
-                code: str = 'JOB_ACTIVE') -> Iterator[None]:
-        """跨 await 保护不经过 create 的短操作，退出即释放，不创建任务记录。"""
+                code: str = 'JOB_ACTIVE', before_create: ScheduledStart | None = None) -> Iterator[None]:
+        """跨 await 保护短操作。仅在同一协程最终登记任务时执行额外范围核对。"""
         request = Occupation(kind, label, self._project_key(project) if project else '')
         self._check(request, code=code)
+        owner = asyncio.current_task() if before_create else None
+        if owner is not None:
+            self._preflight[owner] = before_create
         self._active[request] = ''
         try:
             yield
         finally:
             del self._active[request]
+            if owner is not None:
+                del self._preflight[owner]
 
     @contextmanager
     def claim_one(self, project: str, content: str, item_id: int, *, draft: bool = False) -> Iterator[None]:
@@ -306,7 +345,10 @@ class JobRegistry:
         self._check(request, parent=payload.pop('_parent', ''))
         from prompt_store import request_snapshot
         prompt_context = request_snapshot()
-        job_id = self.app_db.create_job(kind, label, payload)
+        scheduled = self._preflight.get(asyncio.current_task())
+        job_id = self.app_db.create_job(kind, label, payload, scheduled_start=scheduled)
+        if job_id is None:
+            raise ApiError(409, 'SCHEDULE_CHANGED', '定时任务已变化，请刷新后重试')
         self._claimed.update(keys)
         self._active[request] = job_id
         job = Job(self, job_id, kind, label)
@@ -315,7 +357,7 @@ class JobRegistry:
 
         async def _run():
             from llm_client import RequestCancelledError, bind_request_context
-            from logger import begin_trace, end_trace, redact
+            from logger import begin_trace, end_trace
             token = begin_trace(job.id)
             _log.info('任务开始 %s', kind)
             try:
@@ -395,8 +437,6 @@ class JobRegistry:
         job.clear_activity()
         try:
             self.app_db.update_job(job.id, **fields)
-            job._write_log(outcome(event))
-            job._emit('status', event)
         except Exception as e:
             _log.warning('任务 %s 终态写库失败: %s', job.id, e, exc_info=True)
             # 非关停场景（如 result 含不可 JSON 序列化对象）不能把任务
@@ -407,11 +447,18 @@ class JobRegistry:
                 try:
                     self.app_db.update_job(
                         job.id, status='failed',
-                        error=f'任务收尾失败: {e}', progress=value, stage='')
+                        error=f'任务收尾失败: {redact(e)}', progress=value, stage='')
                     job._emit('status', {'status': 'failed',
-                                         'error': f'任务收尾失败: {e}'})
+                                         'error': f'任务收尾失败: {redact(e)}'})
                 except Exception:
                     _log.warning('任务 %s 降级收尾也失败', job.id, exc_info=True)
+        else:
+            # 记录已提交。通知失败时 SSE 从记录恢复，不能将成功任务改为可重试。
+            try:
+                job._write_log(outcome(event, job.kind))
+                job._emit('status', event)
+            except Exception as exc:
+                _log.warning('任务 %s 终态通知失败 %s', job.id, type(exc).__name__)
 
     def _loop_gc(self, job_id: str):
         """终态任务句柄延迟回收（10 分钟，够前端重连取终态）"""
@@ -422,6 +469,17 @@ class JobRegistry:
 
     def get(self, job_id: str) -> Job | None:
         return self._jobs.get(job_id)
+
+    def waiting_job(self, job_id: str, question_id: str, project: str) -> Job | None:
+        """只有原项目中仍未回答的问题可以接受附属操作。"""
+        job = self.get(job_id)
+        if (not job or job.done or job.cancel_event.is_set() or job._question_id != question_id
+                or job._answer_future is None or job._answer_future.done()):
+            return None
+        key = self._project_key(project)
+        if any(jid == job_id and scope.project == key for scope, jid in self._active.items()):
+            return job
+        return None
 
     def answer(self, job_id: str, question_id: str, answer: Any) -> bool:
         job = self._jobs.get(job_id)

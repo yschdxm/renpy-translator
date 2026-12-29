@@ -397,13 +397,16 @@ Oś czasu dziennika aplikacji i rejestr żądań obsługuje przewijanie kółkie
 
 Pozwalają uruchamiać zadania o wyznaczonym czasie. Typowe zastosowanie to zbiorcze tłumaczenie w tańszych godzinach usługi modelowej: ustaw zadanie przed snem i sprawdź wynik następnego dnia. Nowe zadanie dodaje się w „Przepływ → Zadania zaplanowane”. Parametry są takie same jak przy uruchomieniu ręcznym (zakres tłumaczenia, tryb imion, opcje eksportu itd.), a **projekt docelowy** wskazuje się osobno. Po osiągnięciu czasu zasoby budowane są wyłącznie dla tego projektu, niezależnie od tego, który projekt jest otwarty w interfejsie.
 
+Po zmianie nazwy projektu jego harmonogramy używają nowej nazwy i zostają wstrzymane. Po sprawdzeniu możesz je ponownie włączyć. Usunięcie projektu unieważnia jego harmonogramy. Nowy projekt o tej samej nazwie ich nie dziedziczy.
+
 - **Odliczanie**: opóźnienie w minutach, godzinach lub dniach; po jednym wykonaniu zadanie jest automatycznie dezaktywowane.
 - **Punkt czasowy**: jednorazowe uruchomienie o wyznaczonej godzinie albo **pętla codzienna**.
 - **Przedział czasowy**: automatyczne uruchomienie w codziennym oknie HH:MM–HH:MM, również przez północ, na przykład 23:00–05:00. **Po zakończeniu okna zadanie w toku jest anulowane**, przy czym bieżąca partia zostaje domknięta. Można wybrać jednorazowość albo pętlę.
 
 - Pominięty punkt lub okno **nie jest uruchamiany ponownie**; jeśli komputer lub usługa były wyłączone, zadanie jest pomijane.
 - Uruchomione zadanie trafia do centrum zadań (pasek statusu lub dzwonek na dole). Postęp, błędy i potwierdzenia obsługuje się tam. Zadania wymagające człowieka, na przykład przegląd tekstu osadzonego, pozostają w centrum w stanie „Oczekuje na potwierdzenie”.
-- Obsługiwane typy: zbiorcze tłumaczenie dialogów/UI, tłumaczenie i analiza imion, eksport gry, wyodrębnianie tekstu osadzonego, odbudowa pochodzenia tekstów interfejsu, budowanie mapy fabuły lub relacji, eksport pakietu projektu oraz ponawianie nieudanych pozycji.
+- Można zaplanować 15 typów zadań. Automatyczne wyszukiwanie tekstu osadzonego używa wyłącznie reguł lokalnych, bez wywoływania modelu i bez potwierdzenia. Weryfikacja obejmuje tylko kopię zapasową oryginalnej gry już powiązaną z projektem docelowym.
+- Obsługiwane typy: zbiorcze tłumaczenie dialogów/UI, tłumaczenie imion i analiza postaci osobno lub łącznie, eksport gry, wyodrębnianie tekstu osadzonego, odbudowa pochodzenia tekstów interfejsu, budowanie mapy fabuły lub relacji, eksport pakietu projektu oraz ponawianie nieudanych pozycji.
 
 Zadania zaplanowane odczytują reguły z projektu, do którego należą. Gdy szablon nie został potwierdzony, żądanie modelu nie jest wysyłane. Sprawdź ostatni stan w centrum zadań, otwórz właściwy projekt, uruchom tę samą operację ręcznie i zweryfikuj szablony.
 
@@ -548,7 +551,7 @@ Najpierw sprawdź imiona, terminy i styl, a dopiero potem tłumacz interfejs i d
 
 ### Centrum zadań
 
-Dziennik pod paskiem postępu pokazuje etapy, partie i wyniki wraz z godziną. W razie konfliktu nowe zadanie jest odrzucane. Spróbuj ponownie po zakończeniu bieżącego zadania.
+Dziennik pod paskiem postępu pokazuje etapy, partie i wyniki wraz z godziną. Aplikacja odrzuca nowe zadania i zwykłe zmiany, które kolidują z trwającym zadaniem. Gdy model tłumaczy, można ręcznie zapisywać tłumaczenia. Operacje grożące utratą danych, takie jak zbiorcze usunięcie tych tłumaczeń, są wtedy zablokowane. Spróbuj ponownie po zakończeniu bieżącego zadania.
 
 Po zamknięciu przeglądarki zadania nadal działają, dopóki działa usługa w tle. Ponowne otwarcie interfejsu pokazuje postęp. Zatrzymanie usługi przerywa zadanie.
 

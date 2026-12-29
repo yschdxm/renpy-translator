@@ -120,9 +120,10 @@ I tillegg til hovedflyten for oversettelse og eksport følger det med to visuali
   - Se etter oppdateringer i programmet via GitHub Releases, manuelt eller stille og automatisk ved oppstart.
 - **Oppgavesystem og diagnostikk**
   - Langvarige bakgrunnsoppgaver lagres og gir sanntidslogger over SSE. Oppgavesenteret kan trekkes ut, og det finnes statuslinje og indikator for kjørende oppgaver. Etter oppdatering eller omstart kobles programmet til igjen og spiller av fremdriften automatisk.
-  - Loggen under fremdriftslinjen viser tidspunkt for trinn, grupper og resultater. Ved konflikt avvises den nye oppgaven. Prøv igjen når den pågående oppgaven er avsluttet.
+  - Loggen under fremdriftslinjen viser tidspunkt for trinn, grupper og resultater. Appen avviser nye oppgaver og vanlige endringer som er i konflikt med en pågående oppgave. Mens modellen oversetter, kan du lagre oversettelser manuelt. Destruktive handlinger som å slette de berørte oversettelsene samlet er blokkert. Prøv igjen når den pågående oppgaven er avsluttet.
+  - Du kan planlegge 15 oppgavetyper. Automatisk søk etter innebygd tekst bruker bare lokale regler, uten å kalle opp modellen eller be om bekreftelse. Bare sikkerhetskopien av det opprinnelige spillet som allerede er knyttet til målprosjektet, blir kontrollert.
   - Interaktive oppgaver kan vente på manuell bekreftelse, for eksempel ved oppdagelse av eksisterende oversettelser eller gjennomgang av innebygd tekst. Dialogboksen åpnes automatisk igjen når du åpner nettleseren på nytt.
-  - Oppgaver av samme type utelukker hverandre for å unngå duplikater. Oversettelse kan stoppes etter gjeldende batch eller avbrytes med en gang. Nye forsøk gjelder bare ufullførte oppføringer innenfor omfanget som kan bekreftes for den opprinnelige oppgaven.
+  - Oversettelse kan stoppes etter gjeldende batch eller avbrytes med en gang. Nye forsøk gjelder bare ufullførte oppføringer innenfor omfanget som kan bekreftes for den opprinnelige oppgaven.
   - Bruksstatistikken viser utvikling etter modell, tokentype og prosjekt, med tidsbasert prising og ny beregning av tidligere kostnader. Detaljer finnes i forespørselsloggen. Programloggen kan filtreres etter søkeord, nivå og modul og beholdes som standard i 30 dager.
 
 </details>
@@ -270,7 +271,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 #### Kjernedesign
 - **Separat frontend og backend**. FastAPI REST og SSE. Databasen er serverens eneste autoritative kilde til hendelser. Serveren spør regelmessig etter endringer og sender dem trinnvis. Nettleseren holder UI-tilstanden. Oppgaver går ikke tapt når siden oppdateres eller lukkes.
 - **Vedvarende drift i systemstatusfeltet**. Tjenesten, skrivebordsvinduet og nettleseren er separate prosesser. Bakgrunnsoppgaver fortsetter også når alle grensesnitt er lukket.
-- **Varig lagring av oppgaver**. Oppgaver og hendelsesstrømmer lagres i `data/app.db`. Etter oppdatering og ny tilkobling vises historikken automatisk. Oppgaver av samme type utelukker hverandre. Avbruddsstatus er standardisert slik at `cancelled` ikke feilmerkes som `failed`.
+- **Varig lagring av oppgaver**. Oppgaver og hendelsesstrømmer lagres i `data/app.db`. Etter oppdatering og ny tilkobling vises historikken automatisk. Oppgaver som er i konflikt, kan ikke kjøre samtidig. Avbruddsstatus er standardisert slik at `cancelled` ikke feilmerkes som `failed`.
 - **SQLite-isolasjon**. Hvert prosjekt har sin egen `project.db`. WAL-modus og en gjeninntredbar lås per instans serialiserer samtidige lese- og skriveoperasjoner. Oversettelser lagres enkeltvis.
 - **Feildiagnostikk**. Grensesnittet viser feil, programloggen lagrer kontekst der sensitive opplysninger er filtrert bort, og en diagnostikkpakke kan eksporteres ved behov.
 - **Bestemmelse av dataroten**. Prioritering for `rt_home`: `RT_HOME` → plattformens stihenvisning → stihenvisningen ved programmet → skrivbar portabel mappe eller plattformens datamappe.

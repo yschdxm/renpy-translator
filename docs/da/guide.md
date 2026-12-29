@@ -396,13 +396,16 @@ Tidslinjerne for både programlog og anmodningslog understøtter zoom med musehj
 
 Lad opgaver køre automatisk på et bestemt tidspunkt. En typisk anvendelse er batchoversættelse, når modeltjenesten har lave priser: Planlæg om aftenen, og se resultatet næste dag. Opret under «Arbejdsgang → Planlagte opgaver» i sidebjælken. Indstillingerne svarer til direkte kørsel (oversættelsesomfang, navnetilstand, eksportvalg osv.), og du angiver et **målprojekt**. Når tiden kommer, opbygges ressourcer og køres uafhængigt for dette projekt, uanset hvilket projekt brugerfladen viser.
 
+Når du omdøber et projekt, bruger de planlagte opgaver det nye projektnavn og sættes på pause. Du kan aktivere dem igen efter et gennemsyn. Sletter du projektet, bliver planerne ugyldige. Et nyt projekt med samme navn arver dem ikke.
+
 - **Nedtælling**: Indstil en forsinkelse i minutter, timer eller dage; opgaven kører én gang og slås derefter automatisk fra.
 - **Bestemt tidspunkt**: Kør én gang på et bestemt tidspunkt, eller vælg **Gentag dagligt**.
 - **Tidsrum**: Start automatisk hver dag i vinduet HH:MM–HH:MM (kan strække sig over midnat, f.eks. 23:00–05:00). **Når vinduet slutter, annulleres igangværende opgaver automatisk** (den aktuelle batch afsluttes). Vælg kun én gang eller daglig gentagelse.
 
 - Missede tidspunkter/tidsrum **køres ikke senere** (springes over, hvis computeren er slukket, eller tjenesten ikke kører).
-- Udløste opgaver vises i Opgavecenteret (statuslinjen/klokken nederst), hvor status, fejl og bekræftelser behandles. Opgaver som indlejret tekst, der kræver manuel bekræftelse, standses ved «Afventer bekræftelse» i Opgavecenteret.
-- Understøttede opgavetyper: batchoversættelse af dialog/UI, navneoversættelse + analyse, eksport af spil, udtræk af indlejret tekst, genopbygning af kildehenvisninger for UI-strenge, opbygning af handlings- og relationsgrafer, eksport af projektpakker og nye forsøg på mislykkede poster.
+- Udløste opgaver vises i Opgavecenteret (statuslinjen/klokken nederst), hvor status, fejl og bekræftelser behandles. Opgaver, der kræver manuel bekræftelse, f.eks. udtræk af indlejret tekst, standses ved «Afventer bekræftelse» i Opgavecenteret.
+- Du kan planlægge 15 opgavetyper. Automatisk scanning efter indlejret tekst bruger kun lokale regler, kalder ikke modellen og kræver ingen bekræftelse. Kun den sikkerhedskopi af det oprindelige spil, der allerede er knyttet til målprojektet, kontrolleres.
+- Understøttede opgavetyper: batchoversættelse af dialog/UI, navneoversættelse og karakteranalyse hver for sig eller sammen, eksport af spil, udtræk af indlejret tekst, genopbygning af kildehenvisninger for UI-strenge, opbygning af handlings- og relationsgrafer, eksport af projektpakker og nye forsøg på mislykkede poster.
 
 Planlagte opgaver læser reglerne fra det projekt, opgaven tilhører. Ved en ubekræftet skabelon sendes ingen modelanmodning i den kørsel. Kontrollér seneste status i Opgavecenteret, åbn det pågældende projekt, start samme handling manuelt, og kontrollér skabelonen.
 
@@ -547,7 +550,7 @@ Kontrollér først navne, termer og stil, og oversæt derefter brugerflade og di
 
 ### Opgavecenter
 
-Loggen under statuslinjen viser tidspunkter for trin, partier og resultater. Ved konflikt afvises den nye opgave. Prøv igen, når den aktuelle opgave er afsluttet.
+Loggen under statuslinjen viser tidspunkter for trin, partier og resultater. Appen afviser nye opgaver og almindelige ændringer, der er i konflikt med en igangværende opgave. Mens modellen oversætter, kan du gemme oversættelser manuelt. Destruktive handlinger som at slette de berørte oversættelser på én gang er blokeret. Prøv igen, når den aktuelle opgave er afsluttet.
 
 Når browseren lukkes, fortsætter opgaverne, så længe baggrundstjenesten kører. Åbn brugerfladen igen for at se status. Afslutning af tjenesten afbryder opgaverne.
 

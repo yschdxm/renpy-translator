@@ -134,14 +134,21 @@ async def _download_impl(state, version: str, job):
     bak_dir = tools_dir / f'{sdk_dir.name}.{uniq}.bak'
 
     # ---- 下载（可取消） ----
-    log(f'下载 {url}')
+    job.emit_progress(0, f'正在连接 SDK 下载服务器... ({version})')
     try:
         def _download():
             with urllib.request.urlopen(url, timeout=60) as resp:
                 total = int(resp.headers.get('Content-Length') or 0)
-                if not total:
+                if total <= 0:
                     raise RuntimeError('服务器未返回文件大小（下载链接可能失效）')
-                log(f'文件大小 {total >> 20} MB，开始下载')
+                if total >= 1 << 20:
+                    unit, suffix = 1 << 20, 'MiB'
+                elif total >= 1 << 10:
+                    unit, suffix = 1 << 10, 'KiB'
+                else:
+                    unit, suffix = 1, 'B'
+                units = f'{round(total / unit, 2):g}'
+                job.emit_progress(0, f'正在下载 SDK... (0/{units} {suffix})')
                 with open(tmp_pkg, 'wb') as f:
                     downloaded = 0
                     while True:
@@ -150,18 +157,23 @@ async def _download_impl(state, version: str, job):
                         chunk = resp.read(1 << 20)
                         if not chunk:
                             break
+                        if downloaded + len(chunk) > total:
+                            raise RuntimeError('SDK 下载大小不符，请重新下载')
                         f.write(chunk)
                         downloaded += len(chunk)
+                        shown = f'{round(downloaded / unit, 2):g}'
                         job.emit_progress(
                             downloaded / total * 0.7,
-                            f'正在下载 SDK... '
-                            f'({downloaded >> 20}/{total >> 20} MB)')
+                            f'正在下载 SDK... ({shown}/{units} {suffix})')
+                if downloaded != total:
+                    raise RuntimeError('SDK 下载大小不符，请重新下载')
+                return downloaded
 
-        await state.run_sync(_download)
+        downloaded = await state.run_sync(_download)
     except BaseException:
         tmp_pkg.unlink(missing_ok=True)
         raise
-    log('下载完成')
+    log(f'SDK 下载完成，共 {downloaded} 字节')
 
     # ---- 解压到暂存目录（可取消，逐步进度） ----
     # 先解压+校验，全部成功后再替换旧目录，失败不会弄丢可用的旧 SDK
@@ -173,8 +185,9 @@ async def _download_impl(state, version: str, job):
                 if i % 25 == 0 and job.cancel_event.is_set():
                     raise JobCancelled()
                 zf.extract(info, stage_dir)
-                job.emit_progress(0.7 + (i / total) * 0.3,
-                                  f'正在解压... ({i}/{total})')
+                job.emit_progress(0.7 + (i / total) * 0.24,
+                                  f'正在解压 SDK... ({i}/{total})')
+            return total
 
     def _extract_tarbz2():
         with tarfile.open(tmp_pkg, 'r:bz2') as tf:
@@ -184,15 +197,16 @@ async def _download_impl(state, version: str, job):
                 if i % 25 == 0 and job.cancel_event.is_set():
                     raise JobCancelled()
                 tf.extract(m, stage_dir, filter='data')
-                job.emit_progress(0.7 + (i / total) * 0.3,
-                                  f'正在解压... ({i}/{total})')
+                job.emit_progress(0.7 + (i / total) * 0.24,
+                                  f'正在解压 SDK... ({i}/{total})')
+            return total
 
     def _extract_dmg():
         import subprocess
         import tempfile
         mp = Path(tempfile.mkdtemp())
         staged_sdk = stage_dir / sdk_dir.name
-        log('挂载 dmg...')
+        job.emit_progress(.7, '正在挂载 SDK 镜像...')
         subprocess.run(
             ['hdiutil', 'attach', '-nobrowse', '-mountpoint', str(mp),
              str(tmp_pkg)], check=True, capture_output=True)
@@ -203,41 +217,45 @@ async def _download_impl(state, version: str, job):
                 raise RuntimeError(
                     "安装镜像中未找到 Ren'Py SDK，"
                     "请重新下载或改用 zip 安装包")
-            job.emit_progress(0.8, f'正在拷贝 {sdk_root.name}...')
+            job.emit_progress(0.8, '正在复制 SDK 文件...')
             staged_sdk.mkdir(parents=True, exist_ok=True)
             # 复制 SDK 根的**内容**而非目录本身：staged_sdk 自身必须
             # 是工程根（renpy.sh/lib 顶层），get_renpy_exe 才能命中；
             # 跳过卷级隐藏项（.HFS+ 私有数据、[HFS+]）
-            for item in sdk_root.iterdir():
-                if item.name.startswith(('.', '[')):
-                    continue
+            items = [p for p in sdk_root.iterdir() if not p.name.startswith(('.', '['))]
+            for i, item in enumerate(items, 1):
                 subprocess.run(['cp', '-a', str(item),
                                 str(staged_sdk) + '/'], check=True)
+                job.emit_progress(.8 + .14 * i / len(items),
+                                  f'正在复制 SDK 文件... ({i}/{len(items)})')
             # dmg 为规避公证把平台二进制改名 *.macho +RENPY 头，
             # 不还原则 renpy.sh exec 缺文件（返回码 126）
             unmangle_mac_binaries(staged_sdk)
             # 去掉下载隔离属性，避免 Gatekeeper 拦截
             subprocess.run(['xattr', '-dr', 'com.apple.quarantine',
                             str(staged_sdk)], capture_output=True)
+            return len(items)
         finally:
             subprocess.run(['hdiutil', 'detach', str(mp)],
                            capture_output=True)
             shutil.rmtree(mp, ignore_errors=True)
 
-    log(f'正在解压（{kind}）...')
+    if kind != 'dmg':
+        job.emit_progress(.7, f'正在解压 SDK... ({kind})')
     try:
-        await state.run_sync({'zip': _extract_zip, 'tarbz2': _extract_tarbz2,
-                              'dmg': _extract_dmg}[kind])
+        count = await state.run_sync({'zip': _extract_zip, 'tarbz2': _extract_tarbz2,
+                                      'dmg': _extract_dmg}[kind])
         tmp_pkg.unlink(missing_ok=True)
-        log('解压完成')
+        log(f"SDK {'复制' if kind == 'dmg' else '解压'}完成，共 {count} 项")
 
         staged_sdk = stage_dir / sdk_dir.name
+        job.emit_progress(.95, '正在校验 SDK...')
         if not state.sdk_manager.is_valid_sdk(staged_sdk):
             raise RuntimeError(
-                f"解压后未找到可用的 Ren'Py SDK：{staged_sdk}。"
-                "请删除该目录后重新下载")
+                "解压后未找到可用的 Ren'Py SDK，请重新下载")
 
         # ---- 校验通过，替换旧目录（先备份，失败则恢复） ----
+        job.emit_progress(.98, '正在安装 SDK...')
         if sdk_dir.exists():
             sdk_dir.rename(bak_dir)
         try:
@@ -253,7 +271,7 @@ async def _download_impl(state, version: str, job):
         raise
     shutil.rmtree(stage_dir, ignore_errors=True)
 
-    log(f'SDK 就绪: {sdk_dir}')
+    state.logger.info(f'SDK {version} 就绪', panel='settings')
     job.emit_progress(1.0, 'SDK 就绪')
     return {'sdk_path': str(sdk_dir)}
 
@@ -328,10 +346,11 @@ async def ensure_sdk(state, game_dir, job, *, action: str = '创建',
                 raise
             except Exception as e:
                 kind = _classify_download_error(e)
+                reason = f'HTTP {e.code}' if isinstance(e, urllib.error.HTTPError) else type(e).__name__
                 if kind == 'transient' and attempt < len(retry_delays):
                     delay = retry_delays[attempt]
                     job.emit_log(
-                        f'⚠ 下载 SDK {version} 失败（{e}），'
+                        f'下载 SDK {version} 失败（{reason}），'
                         f'{delay:.0f} 秒后重试（{attempt + 1}/{len(retry_delays)}）')
                     if await asyncio.to_thread(job.cancel_event.wait, delay):
                         raise JobCancelled()
@@ -340,15 +359,17 @@ async def ensure_sdk(state, game_dir, job, *, action: str = '创建',
                 if kind == 'missing':
                     job.emit_log(f'⚠ 官网没有 Ren\'Py SDK {version}，改用兜底')
                 else:
-                    job.emit_log(f'⚠ 下载 SDK {version} 失败：{e}')
+                    job.emit_log(f'下载 SDK {version} 失败（{reason}）')
                 return None
         installed = await state.run_sync(sdk_manager.find_installed_sdks)
         return next((str(p) for v, p in installed
                      if '.'.join(map(str, v)) == version), None)
 
     job.check_cancelled()
+    job.emit_log('正在匹配游戏引擎与 SDK 版本...')
     gv, plan = await _plan(True)
     if plan['path']:
+        job.emit_log(f"使用已安装的 SDK {_version_text(plan['version'])}")
         if not plan['exact']:
             _warn_not_exact(state, job, gv, _version_text(plan['version']))
         return plan['path']
@@ -366,6 +387,7 @@ async def ensure_sdk(state, game_dir, job, *, action: str = '创建',
     job.check_cancelled()
     gv, plan = await _plan(False)
     if plan['path']:
+        job.emit_log(f"使用已安装的 SDK {_version_text(plan['version'])}")
         if not plan['exact']:
             _warn_not_exact(state, job, gv, _version_text(plan['version']))
         return plan['path']

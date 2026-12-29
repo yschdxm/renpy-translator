@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from ..target_prompts import checked
-from ..deps import require_project
+from ..deps import editing, require_project
 from ..errors import ApiError
 from ..state import AppState
 
@@ -74,8 +74,9 @@ async def replace_texts(content_type: str, req: ReplaceTextIn,
                         state: AppState = Depends(require_project)):
     _check_ct(content_type)
     try:
-        return await state.db_call(state.db.replace_translations,
-                                   content_type, **req.model_dump())
+        with state.jobs.reserve(f'bulk.{content_type}', '替换译文', state.current_project):
+            return await state.db_call(state.db.replace_translations,
+                                       content_type, **req.model_dump())
     except ValueError as e:
         raise ApiError(409, 'REPLACE_CONFLICT', str(e)) from e
 
@@ -84,10 +85,9 @@ async def replace_texts(content_type: str, req: ReplaceTextIn,
 async def update_text(content_type: str, item_id: int, req: UpdateTextIn,
                       state: AppState = Depends(require_project)):
     _check_ct(content_type)
-    if content_type == 'dialogue':
-        await state.db_call(state.db.update_dialogue, item_id, req.translated_text)
-    else:
-        await state.db_call(state.db.update_ui_text, item_id, req.translated_text)
+    with state.jobs.reserve(f'edit.{content_type}', '保存人工译文', state.current_project):
+        update = state.db.update_dialogue if content_type == 'dialogue' else state.db.update_ui_text
+        await state.db_call(update, item_id, req.translated_text)
     return {'ok': True}
 
 
@@ -111,8 +111,8 @@ async def clear_texts(content_type: str, req: ClearTextsIn,
                       state: AppState = Depends(require_project)):
     """批量清空所选条目的译文（回到未翻译，便于重翻）"""
     _check_ct(content_type)
-    cleared = await state.db_call(state.db.clear_translations, content_type,
-                                  req.ids)
+    with state.jobs.reserve(f'bulk.{content_type}', '清空译文', state.current_project):
+        cleared = await state.db_call(state.db.clear_translations, content_type, req.ids)
     return {'cleared': cleared}
 
 
@@ -148,11 +148,15 @@ async def translate_one(content_type: str, item_id: int,
             item = await state.db_call(state.db.get_ui_text, item_id)
         if not item:
             raise ApiError(404, 'NOT_FOUND', f'条目不存在: {item_id}')
-        with await checked(state, content_type + '.system'):
-            ok = await service.translate_single(
-                item_id=item_id, content_type=content_type,
-                original_text=item['original_text'],
-                character=item.get('character', '') or '')
+        from services.translation_commit import TranslationChanged
+        try:
+            with await checked(state, content_type + '.system'):
+                ok = await service.translate_single(
+                    item_id=item_id, content_type=content_type, original_row=item,
+                    original_text=item['original_text'],
+                    character=item.get('character', '') or '')
+        except TranslationChanged as exc:
+            raise ApiError(409, 'SCOPE_CHANGED', '条目已变化，请刷新后重试') from exc
         if not ok:
             raise ApiError(502, 'TRANSLATE_FAILED', '翻译失败（详见日志）')
         if content_type == 'dialogue':
@@ -321,7 +325,7 @@ class StyleGuideIn(BaseModel):
 
 @router.put('/style-guide')
 async def put_style_guide(req: StyleGuideIn,
-                          state: AppState = Depends(require_project)):
+                          state: AppState = Depends(editing('style.edit', '保存风格指南'))):
     await state.db_call(state.db.set_meta, 'style_guide', req.style_guide)
     return {'ok': True}
 

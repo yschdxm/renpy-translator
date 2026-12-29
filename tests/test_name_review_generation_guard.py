@@ -19,7 +19,8 @@ def session(tmp_path):
         db.insert_characters([dict(display_name='May', cn_name='梅')])
         db.insert_dialogues([dict(original_text='May smiled.', translated_text='梅笑了。',
                                   is_translated=True)])
-        yield SimpleNamespace(db=db, run_sync=run, translator=Mock(), jobs=Mock(),
+        yield SimpleNamespace(db=db, current_project='sample', db_call=run, run_sync=run,
+                              translator=Mock(), jobs=Mock(),
                               name_prep=SimpleNamespace(get_active=lambda _: None))
     finally:
         db.close()
@@ -42,7 +43,7 @@ def test_recheck_scope_after_model_build(session, change):
             session.name_prep.get_active = lambda _: {'job_id': 'active'}
         else:
             bump(session.db)
-        return session.translator
+        return Mock(), {}
 
     session.build_frozen_translator = freeze
     with pytest.raises(ApiError) as exc:

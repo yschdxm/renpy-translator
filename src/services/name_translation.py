@@ -24,6 +24,8 @@ from token_budget import TokenBudget, estimate_messages_tokens, estimate_safety_
 from translation_service import TranslationService
 from translator import AITranslator, FatalAPIError, clean_name_result
 from services.translation_quality import check, safety_problems
+from services.translation_commit import TranslationChanged
+from db.character_repo import character_revision
 
 PROFILE_KEYS = ['性格特点', '外貌特征', '说话风格', '口癖与口头禅', '称谓习惯',
                 '行为习惯', '人物关系', '背景故事', '角色定位', '代表台词',
@@ -139,6 +141,7 @@ class NameTranslationService:
         self.on_row_done = None    # (en_name) -> coroutine
         self.on_progress = None    # (i, total, text) -> None
         self.on_stage = None       # 本地处理阶段，空串恢复角色进度
+        self.recheck_action = None  # 批量任务按原选区逐个缩小待处理字段
 
     def stop(self):
         self._cancel = True
@@ -252,14 +255,17 @@ class NameTranslationService:
 
     async def translate_and_analyze(self, en_name: str, variable: str = None,
                                     mode: str = 'both', *, target: dict | None = None,
+                                    original: dict | None = None,
                                     background: Callable[[], Counter] | None = None) -> bool:
         """返回本次要求的字段是否齐全。批量按角色快照补缺，单条允许主动重新分析。"""
         loop = asyncio.get_running_loop()
-        original = None
         if target is None and hasattr(self.db, 'single_character_snapshot'):
-            original = await loop.run_in_executor(None, self.db.single_character_snapshot, en_name, variable)
-            if original is None:
+            current = await loop.run_in_executor(None, self.db.single_character_snapshot, en_name, variable)
+            if original is not None and (not current or character_revision(current) != character_revision(original)):
+                raise TranslationChanged()
+            if current is None:
                 return False
+            original = current
             en_name = original['display_name'] or ''
             variable = original['variable'] or None
         elif en_name and variable and target is None:
@@ -491,6 +497,12 @@ class NameTranslationService:
             if self._cancel or (stop is not None and stop.is_set()):
                 self._cancel = True
                 break
+            if target is not None and self.recheck_action:
+                row_mode = await self.recheck_action(target)
+                if not row_mode:
+                    completed_count += 1
+                    continue
+                target['resume_action'] = row_mode
             if self.on_progress:
                 self.on_progress(i, total, f'正在{action}... ({i+1}/{total}) {name}')
             try:

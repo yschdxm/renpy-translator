@@ -77,7 +77,7 @@ def _byte_progress(job, label, total, start, end):
         done += size
         fraction = min(done / total, 1) if total else 1
         shown = units if done >= total else done // unit
-        job.emit_progress(start + fraction * (end - start), f'{label}… ({shown}/{units} {suffix})')
+        job.emit_progress(start + fraction * (end - start), f'{label}... ({shown}/{units} {suffix})')
 
     advance(0)
     return advance
@@ -94,8 +94,9 @@ def _digest(path, job, label, start, end):
     return sha.hexdigest()
 
 
-def archive(state, source, name, custom, job, version='', android=False, selected=None):
-    """固定顺序、时间和顶层目录，同内容的输入共享一个 ZIP。"""
+def archive(state, source, name, custom, job, version='', android=False, selected=None,
+            *, start=0.01, end=0.05):
+    """固定顺序、时间和顶层目录，同内容的输入共享一个 ZIP。进度区间按父任务传入。"""
     target = folder(state, custom)
     root = Path(source).resolve() if android else _source(source, target)
     if root.is_relative_to(state.project_manager.projects_dir.resolve()):
@@ -108,11 +109,13 @@ def archive(state, source, name, custom, job, version='', android=False, selecte
     prefix = root.name if root.name.endswith('.app') else 'original'
     if android:
         prefix = 'android-originals'
-    job.emit_progress(0.01, '正在备份原始游戏…')
+    digest_start = start + (end - start) * .6
+    digest_end = start + (end - start) * .85
+    job.emit_progress(start, '正在备份原始游戏...')
     with tempfile.NamedTemporaryFile(dir=target, delete=False, suffix='.part') as tmp:
         partial = Path(tmp.name)
     try:
-        written = 0
+        written = files = 0
         with zipfile.ZipFile(partial, 'w') as z:
             entries = sorted(selected, key=lambda p: p.name) if selected else _entries(root)
             for path in entries:
@@ -132,12 +135,15 @@ def archive(state, source, name, custom, job, version='', android=False, selecte
                         job.check_cancelled()
                         dst.write(data)
                         written += len(data)
-                        if written % (64 << 20) < len(data):
-                            job.emit_progress(0.02, f'正在备份原始游戏… {written >> 20} MiB')
+                        # 目录流式遍历，不额外扫描全树或假定字节总量。
+                        if written % (1 << 20) < len(data):
+                            job.emit_progress(start, f'正在备份原始游戏... {written >> 20} MiB')
                 after = path.stat()
                 if before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns:
                     raise ValueError('备份期间有文件发生变化，请关闭游戏并重试')
-        key = _digest(partial, job, '正在计算原游戏备份校验值', 0.03, 0.04)
+                files += 1
+        job.emit_progress(digest_start, f'已归档 {files} 个文件，共 {written} 字节')
+        key = _digest(partial, job, '正在计算原游戏备份校验值', digest_start, digest_end)
         row = dict(id=key, directory=custom, name=name, version=version or root.name,
                    size=partial.stat().st_size, created=datetime.now().isoformat(timespec='seconds'),
                    verified=None)
@@ -145,7 +151,7 @@ def archive(state, source, name, custom, job, version='', android=False, selecte
             rows = catalog(state)
             old = rows.get(key)
             if old and _path(state, old).is_file():
-                if _digest(_path(state, old), job, '正在校验原游戏备份', 0.04, 0.05) == key:
+                if _digest(_path(state, old), job, '正在校验已有备份', digest_end, end) == key:
                     old['verified'] = True
                     _save(state, rows)
                     job.emit_log('原游戏内容相同，复用已有备份')
@@ -161,6 +167,7 @@ def archive(state, source, name, custom, job, version='', android=False, selecte
             except Exception:
                 dest.unlink(missing_ok=True)
                 raise
+        job.emit_progress(end, '已保存原游戏备份')
         return key
     finally:
         partial.unlink(missing_ok=True)

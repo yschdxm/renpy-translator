@@ -53,12 +53,14 @@ async def start_export_zip(state, name: str):
 
                 game_dir = project_dir / 'game'
                 if game_dir.exists():
+                    job.emit_progress(0.1, '正在统计游戏文件...')
                     copy_progress = {'current': 0, 'total': 0, 'done': False}
 
                     def _copy_game():
                         try:
                             total = sum(1 for _ in game_dir.rglob('*') if _.is_file())
-                            copy_progress['total'] = total if total > 0 else 1
+                            copy_progress['total'] = total
+                            job.emit_progress(0.1, f'正在复制游戏文件... (0/{total})')
                             for root, dirs, files in __import__('os').walk(game_dir):
                                 rel = Path(root).relative_to(game_dir)
                                 dst = temp_project / 'game' / rel
@@ -79,9 +81,12 @@ async def start_export_zip(state, name: str):
                                               f'正在复制游戏文件... ({current}/{total})')
                         await asyncio.sleep(0.3)
                     await copy_task
+                    job.emit_progress(0.5, f"已复制 {copy_progress['current']} 个游戏文件")
+                else:
+                    job.emit_log('项目中没有游戏目录，仅打包项目数据库')
 
                 job.check_cancelled()
-                job.emit_progress(0.6, '正在打包...')
+                job.emit_progress(0.6, '正在打包项目...')
 
                 def _create_zip():
                     all_files = []
@@ -97,11 +102,12 @@ async def start_export_zip(state, name: str):
                             if i % 10 == 0 or i == total:
                                 job.emit_progress(
                                     0.6 + (i / total) * 0.38,
-                                    f'正在打包... ({i}/{total})')
+                                    f'正在打包项目... ({i}/{total})')
+                    return len(all_files)
 
                 with tempfile.TemporaryDirectory(dir=export_path.parent) as staging:
                     staged = Path(staging) / export_path.name
-                    await state.run_sync(_create_zip)
+                    packed = await state.run_sync(_create_zip)
                     job.check_cancelled()
                     staged.replace(export_path)
         except JobCancelled:
@@ -114,7 +120,7 @@ async def start_export_zip(state, name: str):
                     pass
             raise
 
-        job.emit_progress(1.0, f'导出成功: {export_path.name}')
+        job.emit_progress(1.0, f'项目包导出成功，已打包 {packed} 个文件')
         return {'file': export_path.name, 'path': str(export_path)}
 
     job = state.jobs.create('project.export-zip', f'导出项目包 {name}', {'_project': name}, body,

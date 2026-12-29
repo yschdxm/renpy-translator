@@ -396,13 +396,16 @@ Sovelluslokin ja pyyntölokin aikajanat tukevat zoomausta rullalla, siirtämist�
 
 Anna tehtävien suoritua automaattisesti määritettynä aikana. Tyypillinen käyttötapa on eräkäännös silloin, kun mallipalvelun hinnat ovat edullisimmillaan: ajasta tehtävä ennen nukkumaanmenoa ja katso tulokset seuraavana päivänä. Luo tehtävä sivupalkin kohdassa ”Työnkulku → Ajastetut tehtävät”. Käytettävissä ovat samat asetukset kuin suoraan suoritettaessa (käännöksen laajuus, nimien käsittely, vientivaihtoehdot jne.), ja lisäksi määritetään **kohdeprojekti**: ajastettuna aikana tehtävä suoritetaan kohdeprojektille itsenäisesti rakennetuilla resursseilla riippumatta siitä, mikä projekti sovelluksessa on avoinna.
 
+Kun nimeät projektin uudelleen, sen ajastetut tehtävät siirtyvät käyttämään uutta nimeä ja ne keskeytetään. Voit ottaa ne uudelleen käyttöön tarkistuksen jälkeen. Projektin poistaminen mitätöi sen ajastukset. Samanniminen uusi projekti ei peri niitä.
+
 - **Lähtölaskenta**: aseta viive minuutteina, tunteina tai päivinä, ja tehtävä suoritetaan kerran, minkä jälkeen se poistuu automaattisesti käytöstä.
 - **Aika**: suoritetaan kerran määritettynä ajankohtana tai asetetaan **toistumaan päivittäin**.
 - **Aikaikkuna**: käynnistyy automaattisesti joka päivä ikkunassa HH:MM–HH:MM (voi ylittää keskiyön, esimerkiksi 23:00–05:00), ja **ikkunan päättyessä käynnissä olevat tehtävät peruutetaan automaattisesti** (nykyinen erä viedään loppuun). Voit valita joko kerran tai päivittäisen toiston.
 
 - Ohitettua ajankohtaa tai ikkunaa **ei ajeta jälkikäteen** (ohitetaan, jos tietokone on sammutettu tai palvelu ei ole käynnissä).
 - Ajastetut tehtävät näkyvät tehtäväkeskuksessa (alapalkki tai kellokuvake), jossa käsitellään edistyminen, epäonnistumiset ja vahvistukset. Tehtävät, jotka vaativat manuaalista vahvistusta, kuten upotetun tekstin poiminta, pysähtyvät tehtäväkeskuksessa tilaan ”Odottaa vahvistusta”.
-- Tuetut tehtävätyypit: dialogien ja käyttöliittymän eräkäännös, nimien käännös ja analyysi, pelin vienti, upotetun tekstin poiminta, käyttöliittymätekstien lähteiden uudelleenrakentaminen, tarina- tai suhdekarttojen rakentaminen, projektipaketin vienti ja epäonnistuneiden kohteiden uudelleenyritys.
+- Voit ajastaa 15 tehtävätyyppiä. Upotetun tekstin automaattinen haku käyttää vain paikallisia sääntöjä eikä kutsu mallia tai pyydä vahvistusta. Tarkistus koskee vain kohdeprojektiin jo liitettyä alkuperäisen pelin varmuuskopiota.
+- Tuetut tehtävätyypit: dialogien ja käyttöliittymän eräkäännös, nimien käännös ja hahmojen analyysi erikseen tai yhdessä, pelin vienti, upotetun tekstin poiminta, käyttöliittymätekstien lähteiden uudelleenrakentaminen, tarina- tai suhdekarttojen rakentaminen, projektipaketin vienti ja epäonnistuneiden kohteiden uudelleenyritys.
 
 Ajastetut tehtävät käyttävät tehtävän oman projektin sääntöjä. Jos malli vaatii vahvistusta, tällä kertaa ei lähetetä mallipyyntöä. Tarkista tehtäväkeskuksesta edellisen ajon tila, avaa projekti ja käynnistä sama toiminto manuaalisesti tarkistaaksesi mallin.
 
@@ -547,7 +550,7 @@ Tarkista ensin nimet, termit ja tyyli, ja käännä sitten käyttöliittymä ja 
 
 ### Tehtäväkeskus
 
-Edistymispalkin alla oleva loki näyttää vaiheet, erät ja tulokset aikaleimoineen. Jos tehtävät ovat ristiriidassa, uusi tehtävä hylätään. Yritä uudelleen, kun nykyinen tehtävä on päättynyt.
+Edistymispalkin alla oleva loki näyttää vaiheet, erät ja tulokset aikaleimoineen. Sovellus hylkää uudet tehtävät ja tavalliset muokkaukset, jotka ovat ristiriidassa käynnissä olevan tehtävän kanssa. Voit tallentaa käännöksiä käsin mallin kääntäessä. Tietoja tuhoavat toimet, kuten kyseisten käännösten tyhjentäminen kerralla, on tällöin estetty. Yritä uudelleen, kun nykyinen tehtävä on päättynyt.
 
 Kun suljet selaimen, tehtävät jatkuvat niin kauan kuin taustapalvelu on käynnissä. Avaa käyttöliittymä uudelleen nähdäksesi edistymisen. Palvelun sulkeminen keskeyttää tehtävät.
 

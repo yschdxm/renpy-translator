@@ -384,13 +384,16 @@ De tijdlijnen van de app- en verzoeklogboeken ondersteunen zoomen met het scroll
 
 Laat een taak op een bepaald tijdstip automatisch uitvoeren. Een typisch gebruik is batchvertaling in de goedkope uren van de modeldienst: stel het ’s avonds in en bekijk de volgende dag het resultaat. Maak het aan via ‘Werkstroom → Geplande taken’ in de zijbalk; de parameters zijn hetzelfde als bij een rechtstreekse uitvoering (vertaalbereik, naammodus, exportopties enzovoort) en je geeft een **doelproject** op: op het tijdstip wordt voor dat project zelfstandig een set bronnen opgebouwd, onafhankelijk van het project dat nu in de interface open is.
 
+Als je een project hernoemt, gebruiken de geplande taken de nieuwe projectnaam en worden ze gepauzeerd. Na controle kun je ze weer inschakelen. Als je het project verwijdert, vervallen de planningen. Een nieuw project met dezelfde naam neemt ze niet over.
+
 - **Aftellen**: stel een vertraging in minuten, uren of dagen in; na één uitvoering wordt de taak automatisch uitgeschakeld.
 - **Tijdstip**: wordt één keer op het opgegeven tijdstip uitgevoerd, of je stelt **Dagelijks herhalen** in;
 - **Tijdsbereik**: wordt elke dag automatisch uitgevoerd binnen het venster HH:MM–HH:MM (mag middernacht overschrijden, bijvoorbeeld 23:00–05:00). **Aan het einde van het venster wordt een lopende taak automatisch geannuleerd** (de huidige batch wordt afgerond); je kunt kiezen voor eenmalig of dagelijks herhalen.
 
 - Een gemist tijdstip of venster wordt **niet ingehaald** (wordt overgeslagen als de computer uit staat of de service niet draait);
-- De gestarte taak komt in het takencentrum (onderaan in de statusbalk of bij het belletje); voortgang, fouten en bevestigingen worden daar afgehandeld. Taken die handmatige bevestiging vragen, zoals ingesloten tekst, blijven in het takencentrum staan op ‘Wacht op bevestiging’;
-- Ondersteunde taaktypen: batchvertaling van dialoog/UI, namen vertalen en analyseren, spel exporteren, ingesloten tekst extraheren, de herkomst van interfacetekst herbouwen, de verhaal- en relatiegrafiek opbouwen, projectpakketten exporteren, mislukte items opnieuw proberen.
+- De gestarte taak komt in het takencentrum (onderaan in de statusbalk of bij het belletje); voortgang, fouten en bevestigingen worden daar afgehandeld. Taken die handmatige bevestiging vragen, zoals het extraheren van ingesloten tekst, blijven in het takencentrum staan op ‘Wacht op bevestiging’;
+- Je kunt 15 soorten taken plannen. Automatisch zoeken naar ingesloten tekst gebruikt alleen lokale regels, zonder het model aan te roepen of om bevestiging te vragen. Alleen de back-up van het oorspronkelijke spel die al aan het doelproject is gekoppeld, wordt gecontroleerd.
+- Ondersteunde taaktypen: batchvertaling van dialoog/UI, namen vertalen en personages analyseren (afzonderlijk of samen), spel exporteren, ingesloten tekst extraheren, de herkomst van interfacetekst herbouwen, de verhaal- en relatiegrafiek opbouwen, projectpakketten exporteren, mislukte items opnieuw proberen.
 
 Een geplande taak leest de regels uit het project waartoe de taak hoort. Komt de taak een niet-bevestigde template tegen, dan wordt er deze keer geen modelverzoek verstuurd. Bekijk de laatste status in het takencentrum, open het betreffende project en start dezelfde actie handmatig om de template te controleren.
 
@@ -535,7 +538,7 @@ Controleer eerst namen, termen en stijl en vertaal daarna de interface en de dia
 
 ### Takencentrum
 
-Het logboek onder de voortgangsbalk toont fasen, batches en resultaten met tijdstempels. Bij een conflict wordt de nieuwe taak geweigerd. Probeer het opnieuw zodra de huidige taak is beëindigd.
+Het logboek onder de voortgangsbalk toont fasen, batches en resultaten met tijdstempels. De app weigert nieuwe taken en gewone wijzigingen die botsen met een lopende taak. Terwijl het model vertaalt, kun je vertalingen handmatig opslaan. Destructieve acties zoals het in één keer wissen van de betrokken vertalingen zijn dan geblokkeerd. Probeer het opnieuw zodra de huidige taak is beëindigd.
 
 Zolang de achtergronddienst draait, loopt een taak door nadat je de browser sluit. Open je de interface opnieuw, dan zie je de voortgang. Sluit je de service af, dan wordt de taak onderbroken.
 

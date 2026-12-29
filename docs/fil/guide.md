@@ -396,13 +396,16 @@ Suportado ng timeline ng app log at request log ang pag-zoom gamit ang scroll wh
 
 Patakbuhin nang awtomatiko ang mga gawain sa nakatakdang oras (hal. sa mababang presyong oras ng API). Pumunta sa «Daloy → Mga Nakaiskedyul na Gawain» upang gumawa, pumili ng parehong parameter tulad ng direktang pagtakbo, at tukuyin ang **target na proyekto**.
 
+Kapag pinalitan ang pangalan ng proyekto, gagamitin ng mga iskedyul nito ang bagong pangalan at pansamantalang hihinto ang mga ito. Puwede mong muling paganahin ang mga ito pagkatapos suriin. Kapag binura ang proyekto, mawawalan ng bisa ang mga iskedyul nito. Hindi ito mamanahin ng bagong proyektong may parehong pangalan.
+
 - **Countdown**: magtakda ng pagkaantala sa minuto, oras, o araw; tatakbo nang isang beses at awtomatikong mag-o-off.
 - **Nakatakdang oras**: isang beses sa itinakdang oras, o **araw-araw**.
 - **Time window**: awtomatikong tatakbo sa loob ng HH:MM–HH:MM araw-araw (suportado ang pagtawid sa hatinggabi gaya ng 23:00–05:00). **Awtomatikong kakanselahin ang tumatakbong gawain kapag natapos ang time window** (tatapusin lamang ang kasalukuyang batch).
 
 - **Nilalaktawan** ang mga napalampas na oras/window (hal. nakapatay ang computer o hindi tumatakbo ang serbisyo).
-- Pumapasok sa Sentro ng Gawain (status bar sa ibaba / bell icon) ang mga sinimulang gawain para sa progreso, kabiguan, at kumpirmasyon.
-- Mga sinusuportahang uri: bultuhang pagsasalin ng diyalogo/UI, pagsasalin at pagsusuri ng pangalan, export ng laro, pag-extract ng naka-embed na teksto, pagbuo ulit ng pinagmulan ng UI text, mapa ng kuwento/ugnayan, export ng project package, at muling pagsubok ng nabigong entry.
+- Pumapasok sa Sentro ng Gawain (status bar sa ibaba / bell icon) ang mga sinimulang gawain para sa progreso, kabiguan, at kumpirmasyon. Kapag kailangan ng kumpirmasyon sa pag-extract ng naka-embed na teksto, maghihintay ang gawain sa Sentro ng Gawain.
+- Maaari kang mag-iskedyul ng 15 uri ng gawain. Lokal na mga tuntunin lang ang ginagamit ng awtomatikong pag-scan ng naka-embed na teksto. Hindi ito tumatawag sa modelo o humihingi ng kumpirmasyon. Ang backup lang ng orihinal na laro na nakaugnay na sa target na proyekto ang sinusuri.
+- Mga sinusuportahang uri: bultuhang pagsasalin ng diyalogo/UI, pagsasalin ng mga pangalan at pagsusuri ng mga tauhan nang hiwalay o magkasama, export ng laro, pag-extract ng naka-embed na teksto, pagbuo ulit ng pinagmulan ng UI text, mapa ng kuwento/ugnayan, export ng project package, at muling pagsubok ng nabigong entry.
 
 Binabasa ng nakaiskedyul na gawain ang patakaran mula sa sarili nitong proyekto; kung may hindi nakumpirmang template, hindi ito magpapadala ng request sa modelo.
 
@@ -547,7 +550,7 @@ Suriin muna ang mga pangalan, termino, at gabay sa estilo bago magsalin nang bul
 
 ### Sentro ng Gawain
 
-Makikita sa log sa ilalim ng progress bar ang oras ng bawat yugto, batch at resulta. Kung may salungatan, tatanggihan ang bagong gawain. Subukan muli kapag natapos na ang kasalukuyang gawain.
+Makikita sa log sa ilalim ng progress bar ang oras ng bawat yugto, batch at resulta. Tinatanggihan ang mga bagong gawain at karaniwang pag-edit na sumasalungat sa kasalukuyang gawain. Habang nagsasalin ang modelo, puwede mong manu-manong i-save ang mga salin. Hinaharang ang mga pagkilos na makakabura ng data, gaya ng sabay-sabay na pagbura sa mga kaugnay na salin. Subukan muli kapag natapos na ang kasalukuyang gawain.
 
 Kahit isara ang browser, magpapatuloy ang mga gawain hangga't tumatakbo ang background service. Buksan ulit ang interface upang makita ang progreso. Ihihinto ng pagsasara sa serbisyo ang gawain.
 
