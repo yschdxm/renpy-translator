@@ -105,6 +105,52 @@ test('非爱发电头像地址不会被请求', async () => {
   await assert.rejects(render([row], '', () => assert.fail()))
 })
 
+const reset = () => new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } })
+
+test('头像连接被重置后仅重试该头像，恢复时完整展示', async () => {
+  const calls = []
+  const other = subscriber('other', 'Other', 1)
+  other.user.avatar = 'https://pic1.afdiancdn.com/other.png'
+  const svg = await render([second, other], '', async (url, options) => {
+    assert.equal(options.redirect, 'error')
+    calls.push(url.pathname)
+    if (url.pathname === '/avatar.png' && calls.filter(p => p === url.pathname).length === 1) throw reset()
+    return new Response(image, { headers: { 'content-type': 'image/png' } })
+  })
+  assert.deepEqual(calls.sort(), ['/avatar.png', '/avatar.png', '/other.png'])
+  assert.match(svg, /♥ 2/)
+  assert.equal(svg.match(/<image /g).length, 2)
+})
+
+test('头像数据流中断时丢弃残片，从头获取', async () => {
+  let calls = 0
+  const svg = await render([second], '', async () => {
+    const body = ++calls === 1 ? new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array([0, 1])) },
+      pull(controller) { controller.error(reset()) },
+    }) : image
+    return new Response(body, { headers: { 'content-type': 'image/png' } })
+  })
+  assert.equal(calls, 2)
+  assert.match(svg, /<image /)
+})
+
+test('头像重置最多尝试三次，HTTP 拒绝和名单请求不重试', async () => {
+  let calls = 0
+  const disconnect = async () => { calls++; throw reset() }
+  await assert.rejects(render([second], '', disconnect), /Avatar request failed ECONNRESET/)
+  assert.equal(calls, 3)
+  calls = 0
+  await assert.rejects(render([second], '', async () => {
+    calls++
+    return new Response(null, { status: 403 })
+  }), /Avatar HTTP 403/)
+  assert.equal(calls, 1)
+  calls = 0
+  await assert.rejects(fetchList('fixture', 'token', disconnect), /Afdian request failed ECONNRESET/)
+  assert.equal(calls, 1)
+})
+
 test('赞助墙标题随平台和深浅主题切换颜色', async () => {
   for (const [provider, light, dark] of [
     ['afdian', '#7045c8', '#bda4ff'],

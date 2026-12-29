@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { SvgComposer } from 'sponsorkit'
-import { fetchResponse, readJson, SponsorError } from './diagnostics.js'
+import { fetchResponse, readJson, SponsorError, TransientNetworkError } from './diagnostics.js'
 
 // SponsorKit 19 的内置适配器会在 ec 非 200 时返回此前收集的页面。
 // 先按官方协议校验全部分页，再交给 SvgComposer，避免覆盖上一份完整名单。
@@ -45,6 +46,18 @@ async function avatar(url, request, patreon) {
   const allowed = patreon ? ['.patreonusercontent.com', '.patreon.com'] : ['.afdiancdn.com']
   if (source.protocol !== 'https:' || !allowed.some(host => source.hostname.endsWith(host)))
     throw new SponsorError('Unexpected avatar host')
+  // 只重试当前头像，避免重新拉取名单或重复下载同一行中的其他头像。
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await downloadAvatar(source, request)
+    } catch (error) {
+      if (!(error instanceof TransientNetworkError) || attempt >= 3) throw error
+      await delay(500 * attempt)
+    }
+  }
+}
+
+async function downloadAvatar(source, request) {
   const res = await fetchResponse('Avatar', request, source, { redirect: 'error', signal: AbortSignal.timeout(10000) })
   if (!/^image\/(png|jpeg|webp|gif)\b/i.test(res.headers.get('content-type')))
     throw new SponsorError('Invalid avatar content type')
@@ -58,6 +71,8 @@ async function avatar(url, request, patreon) {
     }
   } catch (error) {
     if (error instanceof SponsorError) throw error
+    if (error?.name === 'TimeoutError' || ['ECONNRESET', 'UND_ERR_SOCKET'].includes(error?.cause?.code))
+      throw new TransientNetworkError('Avatar response interrupted')
     throw new SponsorError('Avatar response read failed')
   }
   return Buffer.concat(chunks)
