@@ -2,6 +2,7 @@
 import hashlib
 import json
 import threading
+import uuid
 
 from provider_presets import cache_provider, explicit_cache_policy
 from token_budget import count_tokens
@@ -10,7 +11,9 @@ from token_budget import count_tokens
 def _scope(config, ctx, task, prefix, tools):
     # 使用不可读摘要，路由键不携带项目路径、密钥、模板或正文。
     fields = [config.api_base, config.model, hashlib.sha256((getattr(config, 'api_key', '') or '').encode()).hexdigest(), getattr(config, 'cache_project', ''),
-              ctx.get('cache_scope'), ctx.get('source_lang'), ctx.get('target_lang'), task, prefix, tools]
+              getattr(config, 'usage_project_id', ''), getattr(config, 'quota_revision', None),
+              ctx.get('generation'), ctx.get('cache_scope'), ctx.get('source_lang'),
+              ctx.get('target_lang'), task, prefix, tools]
     raw = json.dumps(fields, ensure_ascii=False, separators=(',', ':'))
     return hashlib.sha256(raw.encode()).hexdigest()
 
@@ -63,12 +66,20 @@ class PromptCache:
             if len(declarations) != len(tools or []):
                 return ''
             from gemini_cache import GeminiCache
+            quota = getattr(config, 'quota', None)
+
+            def reserve():
+                from llm_client import _usage_snapshot
+                return quota.acquire(config, ctx, cancel_event, uuid.uuid4().hex, 'cache_create',
+                                     0, lambda: _usage_snapshot(config, config.model))
+
             with self._lock:
                 if self._resources is None:
-                    self._resources = GeminiCache()
+                    self._resources = GeminiCache(management=quota.management) if quota else GeminiCache()
                 cache = self._resources
             name = cache.acquire(_scope(config, ctx, task, prefix, tools), config.api_key,
-                                 config.model, prefix, cancel_event, declarations=declarations)
+                                 config.model, prefix, cancel_event, declarations=declarations,
+                                 reserve=reserve if quota else None)
             kwargs.pop('tools', None)
             kwargs.pop('tool_choice', None)
             kwargs['messages'] = messages[1:]

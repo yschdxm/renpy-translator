@@ -244,6 +244,29 @@ def effective_price(price: dict, ts: str) -> dict:
     return base | (rates if rates is not None else dict.fromkeys(PRICE_FIELDS))
 
 
+def server_fallback(provider: str, model: str) -> bool:
+    """服务端可切换实际模型时，不能按请求型号推断费用或事后重估。"""
+    return provider == 'anthropic' and model in ('claude-opus-5-5', 'claude-sonnet-5-5')
+
+
+def reservation_units(price: dict, inputs: int | None, outputs: int | None,
+                      read_only_cache: bool) -> int | None:
+    """按可能的最高输入单价及完整输出上界预留。缺少适用单价或上界时返回未知。"""
+    if not inputs or not outputs:
+        return None
+    fields = ['input', 'cache_read']
+    if not read_only_cache:
+        fields.append('cache_write')
+    amounts = []
+    for field in fields:
+        counts = dict(input=inputs, output=outputs, uncached=inputs, hit=0, write=0)
+        amount = cost_units(counts, dict(input=price.get(field), output=price.get('output')))
+        if amount is None:
+            return None
+        amounts.append(amount)
+    return max(amounts)
+
+
 def _reprice(conn: sqlite3.Connection, price: dict) -> tuple[int, int]:
     """仅改变报表采用的版本，原始金额、单价和明细均不变。"""
     # 旧库的 scope=-1 可能是计量不完整，也可能无法确认归属。仅有效的价格版本
@@ -298,6 +321,8 @@ def record_hour(conn: sqlite3.Connection, record: dict, meta: dict, counts: dict
     amount = cost_units(counts, price, read_only_cache=read_only)
     if price.get('version') and price.get('config') == meta.get('config') and price.get('model') == model:
         scope = price.get('scope', 0)
+    if server_fallback(provider, model):
+        amount, scope = None, -1
     mask = _billing_mask(counts, read_only) if scope >= 0 else -1
     ts = record['ts']
     retry = int(record.get('attempt', 1) > 1)

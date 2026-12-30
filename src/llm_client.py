@@ -18,6 +18,7 @@ import threading
 import time
 import uuid
 from contextlib import contextmanager
+from copy import copy
 from datetime import datetime
 from functools import partial
 from types import SimpleNamespace
@@ -195,6 +196,8 @@ class _RequestAbortHandle:
         self.first_meaningful_at: Optional[float] = None
         self.last_meaningful_at: float = attempt_started
         self.request_sent: bool = False
+        self.admitted: Optional[bool] = None
+        self.late_usage: Optional[dict] = None
 
     def mark_request_sent(self) -> None:
         with self._lock:
@@ -267,6 +270,19 @@ class _RequestAbortHandle:
 
 _ABORT_HANDLE_CTX: contextvars.ContextVar[Optional[_RequestAbortHandle]] = contextvars.ContextVar(
     'llm_abort_handle', default=None)
+
+
+def check_generation_request(request) -> None:
+    """自建 SDK 的最后一道校验。仅允许独立客户端在回环地址运行离线传输测试。"""
+    if request.method != 'POST':
+        return
+    handle = _ABORT_HANDLE_CTX.get()
+    if handle is not None:
+        handle.raise_if_aborted()
+        if handle.admitted or (handle.admitted is None and request.url.host in ('127.0.0.1', '::1')):
+            handle.admitted = False
+            return
+    raise FatalAPIError(409, '缺少模型发送许可，已停止发送')
 
 
 class _TrackedSyncStream:
@@ -413,44 +429,64 @@ def _call_with_abort_monitor(fn: Callable, handle: _RequestAbortHandle, *,
                              cancel_event: Optional[threading.Event],
                              clock: Callable[[], float],
                              attempt_started: float,
-                             first_timeout: float):
-    """在可取消/可超时的生命周期监控下执行请求建立阶段（等待连接与响应头）。"""
+                             first_timeout: float,
+                             defer_finish: Optional[Callable[[_RequestAbortHandle], Callable]] = None,
+                             monitored: bool = False):
+    """在同一个可移交的工作线程中建立请求、读完流并清理响应。"""
     done = threading.Event()
     box: dict[str, Any] = {}
+    handoff = threading.Event()
+    abandoned = False
+    finish_late = None
     poll_interval = min(0.05, max(0.005, first_timeout / 4.0)) if (first_timeout and first_timeout > 0) else 0.05
+
+    def discard_response():
+        response = box.pop('res', None)
+        try:
+            _close_stream_obj(response)
+        finally:
+            if finish_late:
+                finish_late(response, box.get('err'))
 
     def _runner():
         token = _ABORT_HANDLE_CTX.set(handle)
         try:
-            res = fn()
-            if handle.aborted:
-                _close_stream_obj(res)
-                return
-            box['res'] = res
+            box['res'] = fn()
         except BaseException as exc:
             box['err'] = exc
         finally:
             _ABORT_HANDLE_CTX.reset(token)
-            done.set()
+        done.set()
+        # 即使响应恰好在中止时返回，也由原工作线程负责关闭和唯一一次结算。
+        handoff.wait()
+        if abandoned:
+            discard_response()
 
-    threading.Thread(target=_runner, daemon=True).start()
-    while not done.wait(poll_interval):
-        if cancel_event is not None and cancel_event.is_set():
-            handle.abort('cancelled', '请求已取消')
-            handle.raise_if_aborted()
-        if first_timeout and (clock() - attempt_started) > first_timeout:
-            handle.abort(
-                'first_token',
-                f'等待模型首次响应超时（已等待 {int(clock() - attempt_started)} 秒，服务端状态未知）',
-            )
-            handle.raise_if_aborted()
-        if handle.aborted:
-            handle.raise_if_aborted()
-
-    if 'err' in box:
+    # 消费流也需要批译的工具分片回调，才能在中止时保留已核验的子集。
+    threading.Thread(target=contextvars.copy_context().run, args=(_runner,), daemon=True).start()
+    try:
+        while not done.wait(poll_interval):
+            # 已有生命周期监控时由它判定首片和空闲超时，避免关闭 SDK 阻塞前台。
+            if not monitored:
+                if cancel_event is not None and cancel_event.is_set():
+                    handle.abort('cancelled', '请求已取消')
+                elif first_timeout and (clock() - attempt_started) > first_timeout:
+                    handle.abort(
+                        'first_token',
+                        f'等待模型首次响应超时（已等待 {int(clock() - attempt_started)} 秒，服务端状态未知）',
+                    )
+            if handle.aborted:
+                break
         handle.raise_if_aborted()
+    except BaseException:
+        abandoned = True
+        if defer_finish:
+            finish_late = defer_finish(handle)
+        raise
+    finally:
+        handoff.set()
+    if 'err' in box:
         raise box['err']
-    handle.raise_if_aborted()
     return box.get('res')
 
 
@@ -669,7 +705,7 @@ def _extract_usage_dict(obj) -> Optional[dict]:
         except Exception:
             pass
     out = {}
-    for k in ('prompt_tokens', 'completion_tokens', 'total_tokens',
+    for k in ('prompt_tokens', 'completion_tokens', 'total_tokens', 'input_tokens', 'output_tokens',
               'prompt_cache_hit_tokens', 'prompt_cache_miss_tokens',
               'cache_creation_input_tokens', 'cache_read_input_tokens', 'reasoning_tokens'):
         v = getattr(usage, k, None)
@@ -687,6 +723,23 @@ def _extract_usage_dict(obj) -> Optional[dict]:
         if rt is not None:
             out['completion_tokens_details'] = {'reasoning_tokens': rt}
     return out or None
+
+
+def _finish_aborted(permit, attempt, measurement, handle, response, error):
+    """只结算已返回的计量和明确的限流信号，不读取下一片或重发请求。"""
+    usage, cooldown = None, 0
+    try:
+        if getattr(error, 'status_code', None) == 429 and not isinstance(error, FatalAPIError):
+            delay = _parse_retry_after(error)
+            cooldown = delay if delay is not None else min(2 ** attempt, 30)
+        usage = handle.late_usage or _extract_usage_dict(response)
+        if not usage and measurement.get('finish_reason'):
+            usage = measurement.get('usage')
+    except Exception:
+        # 有些 SDK 对未完成的响应不提供可访问的 usage。
+        pass
+    finally:
+        permit.finish(usage, cooldown=cooldown)
 
 
 def _get_field(obj, key: str, default=None):
@@ -801,6 +854,7 @@ class LLMClient:
                  api_log_callback: Optional[Callable[[dict, dict, str, dict], None]] = None,
                  clock: Callable[[], float] = time.monotonic):
         self.config = config
+        self._config_lock = threading.Lock()
         self.client: Optional[OpenAI] = None
         self.last_cache_info = None  # 最近一次调用的 (缓存命中, 总输入) tokens
         self.api_log_callback = api_log_callback
@@ -860,20 +914,27 @@ class LLMClient:
                 headers['api-key'] = self.config.api_key
             if _needs_opencode_session(getattr(self.config, 'api_base', '')):
                 headers['x-opencode-session'] = self._opencode_session
-            from openai import OpenAI
+            from openai import DefaultHttpxClient, OpenAI
             self.client = OpenAI(
                 api_key=self.config.api_key,
                 base_url=self.config.api_base,
                 max_retries=0,  # 关闭 SDK 自带重试，由 chat_completion 统一控制
+                http_client=DefaultHttpxClient(follow_redirects=False,
+                                               event_hooks={'request': [check_generation_request]}),
                 timeout=self._http_timeout(),
                 default_headers=headers or None,
             )
             install_cancelable_backend(getattr(self.client, '_client', None))
 
     def update_config(self, config):
-        self.prompt_cache.close()
-        self.config = config
-        self._init_client()
+        from prompt_cache import PromptCache
+        with self._config_lock:
+            previous = self.prompt_cache
+            self.prompt_cache = PromptCache()
+            self.config = config
+            self.client = None
+            self._init_client()
+        previous.close()
 
     def close(self) -> None:
         """调用完成后由独占客户端的调用方释放缓存和 SDK 连接。"""
@@ -899,6 +960,8 @@ class LLMClient:
         text_parts: list[str] = []
         # tool_calls 按 index 组装，支持多个工具及跨分片 JSON 参数
         tools_by_index: dict[int, dict[str, str]] = {}
+        if partial_tools := get_request_context().get('capture_tools'):
+            partial_tools(tools_by_index)
         finish_reason: Optional[str] = None
         usage_dict: Optional[dict] = None
 
@@ -920,7 +983,7 @@ class LLMClient:
         )
 
         def _emit(kind: str, text: str = '', **extra):
-            if not on_activity:
+            if handle.aborted or not on_activity:
                 return
             try:
                 on_activity({'kind': kind, 'text': text, **extra})
@@ -961,7 +1024,17 @@ class LLMClient:
         abort_token = _ABORT_HANDLE_CTX.set(handle)
         try:
             for chunk in stream:
-                _check_deadlines()
+                try:
+                    _check_deadlines()
+                except (RequestCancelledError, StreamInterruptedError):
+                    # 只接受用量尾包或带结束标记的末片，不消费文本或拉取下一片。
+                    choices = _get_field(chunk, 'choices')
+                    if not choices or _get_field(choices[0], 'finish_reason'):
+                        handle.late_usage = _extract_usage_dict(chunk)
+                    raise
+                if _get_field(chunk, 'error') is not None:
+                    raise StreamInterruptedError('响应流返回错误，服务端状态未知',
+                                                 partial_received=received_meaningful)
                 u = _extract_usage_dict(chunk)
                 if u:
                     usage_dict = u
@@ -978,10 +1051,13 @@ class LLMClient:
                 fr = _get_field(choice, 'finish_reason')
                 if fr:
                     finish_reason = fr
+                    measurement['finish_reason'] = fr
 
                 delta = _get_field(choice, 'delta')
                 if delta is None:
                     continue
+                if _get_field(delta, 'refusal'):
+                    measurement['refused'] = True
 
                 had_progress = False
 
@@ -1037,6 +1113,8 @@ class LLMClient:
         except (RequestCancelledError, StreamInterruptedError):
             raise
         except Exception as e:
+            if handle.aborted and getattr(e, 'status_code', None) == 429:
+                raise  # 交还原 429 供后台结算读取 Retry-After，调用方仍收到中止异常。
             handle.raise_if_aborted()
             if cancel_event is not None and cancel_event.is_set():
                 raise RequestCancelledError('请求已取消') from e
@@ -1156,10 +1234,27 @@ class LLMClient:
         if cancel_event is not None and cancel_event.is_set():
             raise RequestCancelledError('请求已取消')
 
+        # 原子取得同一版本的配置、连接和缓存。仅浅拷贝配置，保留共享准入服务。
+        with self._config_lock:
+            attempt_config, attempt_client = copy(self.config), self.client
+            prompt_cache = self.prompt_cache
+            endpoint_key = self._endpoint_key()
+            is_anthropic = self._is_anthropic()
+        quota = getattr(attempt_config, 'quota', None)
+        generation = getattr(attempt_config, 'usage_generation', None)
+        if generation is not None:
+            project = attempt_config.usage_project_id
+            if ctx.get('generation', generation) != generation or ctx.get('project_id', project) != project:
+                raise FatalAPIError(409, '请求的项目或内容代次与模型快照不符')
+            # 非 HTTP 入口也使用快照原代次构造缓存键并复核目录，不能继承新代次。
+            ctx = dict(ctx, project_id=project, generation=generation)
+        if quota is None and (ctx.get('project_id') or getattr(attempt_config, 'quota_revision', None) is not None
+                              or getattr(attempt_config, 'usage_project_id', 'none') != 'none'):
+            raise FatalAPIError(409, '缺少项目模型配额服务，已停止发送')
         if temperature is None:
-            temperature = self.config.temperature
+            temperature = attempt_config.temperature
         if max_tokens is None:
-            max_tokens = self.config.max_tokens
+            max_tokens = attempt_config.max_tokens
 
         is_test = task_type == 'test'
         eff_first_timeout = (
@@ -1258,8 +1353,14 @@ class LLMClient:
             else:
                 time.sleep(seconds)
 
-        endpoint_key = self._endpoint_key()
-        is_anthropic = self._is_anthropic()
+        def _check_http_outcome(code, error):
+            # 受管请求只重试明确的限流或拒绝。网关、重定向和未知状态不能证明未处理。
+            if quota is not None and code not in (421, 429):
+                message = f'HTTP {code}，服务端状态未知，已停止自动重试'
+                _log(kwargs, response_body or {'error': message}, False, attempt, message,
+                     streamed=use_stream_now)
+                raise StreamInterruptedError(message, phase='http') from error
+
         want_stream = (
             stream if stream is not None
             else (endpoint_key not in self._non_streaming_models)
@@ -1300,7 +1401,10 @@ class LLMClient:
             )
             retry_after_delay: Optional[float] = None
 
-            attempt_config, attempt_client = self.config, self.client
+            permit = None
+            deferred = False
+            billed_usage = None
+            unsent = False
             attempt_request_sent = False
             cache_field = ''
             try:
@@ -1354,7 +1458,7 @@ class LLMClient:
                     if quality_guard:
                         quality_guard()
                     try:
-                        cache_field = self.prompt_cache.prepare(
+                        cache_field = prompt_cache.prepare(
                             attempt_config, kwargs, ctx, task_type, cancel_event)
                     except GeminiCacheCancelledError as exc:
                         raise RequestCancelledError('缓存创建已取消') from exc
@@ -1366,24 +1470,52 @@ class LLMClient:
                 if cancel_event is not None and cancel_event.is_set():
                     raise RequestCancelledError('请求已取消')
                 create = attempt_client.chat.completions.create
-                pending = _usage_snapshot(attempt_config, kwargs['model'])
+                if quota is not None:
+                    permit = quota.acquire(
+                        attempt_config, ctx, cancel_event, send_id, 'test' if is_test else 'generation',
+                        kwargs.get('max_tokens'), partial(_usage_snapshot, attempt_config, kwargs['model']))
+                    pending = permit.snapshot
+                    attempt_started = self._clock()
+                else:
+                    pending = _usage_snapshot(attempt_config, kwargs['model'])
                 # 查价可能等待应用库写锁，停止期间不能越过发送边界。
                 if cancel_event is not None and cancel_event.is_set():
                     raise RequestCancelledError('请求已取消')
-                if not quality_guard:
+                if not quality_guard and permit is None:
                     snapshot = pending
 
-                def send():
+                def defer_finish(handle):
+                    nonlocal deferred
+                    deferred = True
+                    return partial(_finish_aborted, permit, attempt, measurement, handle)
+
+                def before_transport():
                     nonlocal snapshot
                     # 查价、缓存和线程调度都可能等待。在实际调用前做最后一次复核，
                     # 被拦截的草稿没有出站，不应写入模型用量。
-                    if quality_guard:
+                    if permit is not None:
+                        handle = _ABORT_HANDLE_CTX.get()
+                        if handle:
+                            handle.raise_if_aborted()
+                        permit.mark_sent()
+                        if handle:
+                            try:
+                                handle.raise_if_aborted()
+                            except (RequestCancelledError, StreamInterruptedError):
+                                permit.finish(unsent=True)
+                                raise
+                            handle.admitted = True
+                        snapshot = pending
+                    elif quality_guard:
                         quality_guard()
                         if not is_anthropic:
                             abort_handle.raise_if_aborted()
                         if cancel_event is not None and cancel_event.is_set():
                             raise RequestCancelledError('请求已取消')
                         snapshot = pending
+
+                def send():
+                    before_transport()
                     return create(**call_kwargs)
 
                 if is_anthropic:
@@ -1395,7 +1527,12 @@ class LLMClient:
                     call_kwargs['_measurement'] = measurement
                     call_kwargs['_first_token_timeout'] = eff_first_timeout
                     call_kwargs['_idle_timeout'] = eff_idle_timeout
-                    raw_resp = send()
+                    if permit is not None and hasattr(attempt_client, '_request_params'):
+                        call_kwargs['_before_transport'] = before_transport
+                        call_kwargs['_defer_finish'] = defer_finish
+                        raw_resp = create(**call_kwargs)
+                    else:
+                        raw_resp = send()
                     response = raw_resp
                     measurement.setdefault('status', 200)
                     streamed_used = True
@@ -1411,34 +1548,27 @@ class LLMClient:
                         attempt_started=attempt_started,
                         first_timeout=eff_first_timeout, idle_timeout=eff_idle_timeout,
                     )
-                    try:
-                        raw_resp = _call_with_abort_monitor(
-                            send,
-                            abort_handle,
-                            cancel_event=in_flight,
-                            clock=self._clock,
-                            attempt_started=attempt_started,
-                            first_timeout=eff_first_timeout,
-                        )
+                    def exchange():
+                        nonlocal streamed_used
+                        raw_resp = send()
                         measurement['status'] = getattr(getattr(raw_resp, 'response', None), 'status_code', 200)
-                        # 兼容返回同步响应对象的测试桩或非流式回退
-                        if hasattr(raw_resp, 'choices'):
-                            response = raw_resp
+                        if hasattr(raw_resp, 'choices') or not hasattr(raw_resp, '__iter__') or abort_handle.aborted:
                             streamed_used = False
-                        elif hasattr(raw_resp, '__iter__'):
-                            response = self._consume_openai_stream(
-                                raw_resp,
-                                cancel_event=in_flight,
-                                on_activity=_attempt_activity,
-                                attempt_started=attempt_started,
-                                first_timeout=eff_first_timeout,
-                                idle_timeout=eff_idle_timeout,
-                                abort_handle=abort_handle, measurement=measurement,
-                            )
-                            streamed_used = True
-                        else:
-                            response = raw_resp
-                            streamed_used = False
+                            return raw_resp
+                        streamed_used = True
+                        return self._consume_openai_stream(
+                            raw_resp, cancel_event=in_flight, on_activity=_attempt_activity,
+                            attempt_started=attempt_started, first_timeout=eff_first_timeout,
+                            idle_timeout=eff_idle_timeout, abort_handle=abort_handle, measurement=measurement,
+                        )
+
+                    try:
+                        response = _call_with_abort_monitor(
+                            exchange, abort_handle, monitored=True,
+                            cancel_event=in_flight, clock=self._clock, attempt_started=attempt_started,
+                            first_timeout=eff_first_timeout,
+                            defer_finish=defer_finish if permit is not None else None,
+                        )
                     finally:
                         attempt_request_sent = abort_handle.request_sent
                         monitor_stop.set()
@@ -1448,6 +1578,7 @@ class LLMClient:
 
                 self.last_cache_info = _extract_cache_info(response)
                 dumped = response.model_dump()
+                billed_usage = dumped.get('usage')
                 measurement['usage'] = dumped.get('usage') or measurement.get('usage')
                 choice0 = response.choices[0]
                 message = choice0.message
@@ -1455,6 +1586,11 @@ class LLMClient:
                     getattr(choice0, 'finish_reason', None)
                     or getattr(message, 'finish_reason', None)
                 )
+                if str(finish_reason).strip().lower() in _ABNORMAL_FINISH_REASONS:
+                    raise StreamInterruptedError('模型响应异常结束，服务端状态未知', phase='response')
+                if quota is not None and (measurement.get('refused') or finish_reason in ('refusal', 'content_filter')
+                                          or getattr(message, 'refusal', None)):
+                    raise FatalAPIError(421, '模型已明确拒绝本次请求，已停止自动重试')
                 ttfb_ms = getattr(response, '_ttfb_ms', None)
                 usage = dumped.get('usage') or {}
                 if not streamed_used and self.api_log_callback:
@@ -1495,6 +1631,8 @@ class LLMClient:
                     )
 
                 empty = not return_message and message.content is None
+                if empty and quota is not None and finish_reason not in ('stop', 'end_turn'):
+                    raise StreamInterruptedError('模型未返回有效内容，已停止自动重试', phase='response')
                 _log(kwargs, dumped, not empty, attempt, '返回空内容' if empty else '', ttfb_ms=ttfb_ms,
                      finish_reason=finish_reason, streamed=streamed_used)
 
@@ -1505,14 +1643,15 @@ class LLMClient:
                 if content is not None:
                     _emit_activity({'kind': 'done', 'attempt': attempt})
                     return content.strip()
-                # 内容审核拦截时部分服务返回空内容，按可重试错误处理
-                reason = '内容审核拦截（返回空内容）'
+                # 明确正常结束但缺少文本，保留原来的有限补试。拒答、异常结束已在上面拦截。
+                reason = '模型正常结束但返回空内容' if quota is not None else '内容审核拦截（返回空内容）'
                 retry_reasons.append(reason)
             except RequestCancelledError:
                 _log(kwargs, {'error': '请求已取消'}, False, attempt, '请求已取消',
                      streamed=use_stream_now)
                 raise
             except OutputTruncatedError as e:
+                billed_usage = e.usage
                 self._local.last_meta = {
                     'usage': e.usage,
                     'finish_reason': e.finish_reason,
@@ -1524,11 +1663,20 @@ class LLMClient:
                      finish_reason=e.finish_reason, streamed=use_stream_now)
                 raise
             except StreamInterruptedError as e:
+                # 有些服务先发拒绝或中止信号，再断开而没有尾包。不能按普通断流重发。
+                terminal = str(measurement.get('finish_reason') or '').strip().lower()
+                if measurement.get('refused') or terminal in ('refusal', 'content_filter'):
+                    reason = '模型已明确拒绝本次请求，已停止自动重试'
+                    _log(kwargs, {'error': reason}, False, attempt, reason, streamed=use_stream_now)
+                    raise FatalAPIError(421, reason) from e
                 # 批翻只重发当前请求（可能是补译子集），与限流等共用本轮网络预算。
                 _log(kwargs, {'error': str(e)}, False, attempt, str(e),
                      streamed=use_stream_now)
-                if not (ctx.get('retry_stream_disconnect') and e.stream_disconnected):
+                if (terminal in _ABNORMAL_FINISH_REASONS
+                        or not (ctx.get('retry_stream_disconnect') and e.stream_disconnected)):
                     raise
+                if preserve := ctx.get('preserve_interrupted'):
+                    preserve()
                 reason = '响应断流，重发可能重复计费'
                 retry_reasons.append(reason)
             except openai.APIStatusError as e:
@@ -1573,6 +1721,7 @@ class LLMClient:
                     _log(kwargs, response_body or {'error': err},
                          False, attempt, err, streamed=use_stream_now)
                     raise FatalAPIError(code, err) from e
+                _check_http_outcome(code, e)
                 reason = _RETRYABLE_REASONS.get(code, f'HTTP {code} 错误')
                 retry_reasons.append(f'{reason}({code})')
                 retry_after_delay = _parse_retry_after(e)
@@ -1580,6 +1729,7 @@ class LLMClient:
                 can_retry, cls_reason = _classify_network_error(
                     e, request_sent=attempt_request_sent)
                 if can_retry:
+                    unsent = True
                     reason = cls_reason
                     retry_reasons.append(reason)
                 else:
@@ -1608,6 +1758,7 @@ class LLMClient:
                         _log(kwargs, response_body or {'error': err},
                              False, attempt, err, streamed=use_stream_now)
                         raise FatalAPIError(code, err) from e
+                    _check_http_outcome(code, e)
                     reason = _RETRYABLE_REASONS.get(code, f'HTTP {code} 错误')
                     retry_reasons.append(f'{reason}({code})')
                     retry_after_delay = _parse_retry_after(e)
@@ -1616,6 +1767,7 @@ class LLMClient:
                     can_retry, cls_reason = _classify_network_error(
                         e, request_sent=attempt_request_sent)
                     if can_retry:
+                        unsent = True
                         reason = cls_reason
                         retry_reasons.append(reason)
                     else:
@@ -1630,7 +1782,18 @@ class LLMClient:
                         ) from e
                 else:
                     _log(kwargs, {'error': str(e)}, False, attempt, str(e), streamed=use_stream_now)
+                    if permit is not None and snapshot:
+                        raise StreamInterruptedError('无法确认模型响应，已停止自动重试',
+                                                     phase='response') from e
                     raise
+            finally:
+                if permit is not None and not deferred:
+                    cooldown = 0
+                    if response_body and 400 <= (measurement.get('status') or 0) < 500:
+                        billed_usage = response_body.get('usage')
+                    if measurement.get('status') == 429:
+                        cooldown = retry_after_delay if retry_after_delay is not None else min(2 ** attempt, 30)
+                    permit.finish(billed_usage, unsent=unsent, cooldown=cooldown)
 
             _log(kwargs, response_body or {'error': reason}, False, attempt, reason,
                  streamed=use_stream_now)

@@ -37,18 +37,19 @@ class AnthropicAdapter:
                  timeout=20, client=None):
         self._models_timeout = timeout if isinstance(timeout, (int, float)) else 30.0
         http_timeout = _to_httpx2_timeout(timeout)
+        from llm_client import check_generation_request, install_cancelable_backend
         self._client = client or anthropic.Anthropic(
             api_key=api_key, base_url=base_url, max_retries=0,
             timeout=http_timeout,
-            http_client=anthropic.DefaultHttpxClient(follow_redirects=False))
-        from llm_client import install_cancelable_backend
+            http_client=anthropic.DefaultHttpxClient(follow_redirects=False,
+                event_hooks={'request': [check_generation_request]}))
         install_cancelable_backend(getattr(self._client, '_client', None))
         self.chat = SimpleNamespace(
             completions=SimpleNamespace(create=self.create))
 
     def create(self, **kwargs):
         from llm_client import (
-            _ABORT_HANDLE_CTX, _RequestAbortHandle, _call_with_abort_monitor,
+            _RequestAbortHandle, _call_with_abort_monitor,
             _classify_network_error, _is_stream_disconnect, _start_lifecycle_monitor,
             FIRST_TOKEN_TIMEOUT, IDLE_TIMEOUT, RequestCancelledError,
             StreamInterruptedError,
@@ -57,6 +58,8 @@ class AnthropicAdapter:
         cancel_event: Optional[threading.Event] = kwargs.pop('_cancel_event', None)
         on_activity: Optional[Callable[[dict], None]] = kwargs.pop('_on_activity', None)
         measurement = kwargs.pop('_measurement', {})
+        before_transport = kwargs.pop('_before_transport', None)
+        defer_finish = kwargs.pop('_defer_finish', None)
         clock: Callable[[], float] = kwargs.pop('_clock', time.monotonic)
         first_timeout: float = kwargs.pop('_first_token_timeout', FIRST_TOKEN_TIMEOUT)
         idle_timeout: float = kwargs.pop('_idle_timeout', IDLE_TIMEOUT)
@@ -102,7 +105,7 @@ class AnthropicAdapter:
                         pass
 
         def _emit(kind: str, text: str = '', **extra):
-            if not on_activity:
+            if handle.aborted or not on_activity:
                 return
             try:
                 payload = {'kind': kind, 'text': text, **extra}
@@ -118,26 +121,24 @@ class AnthropicAdapter:
             first_timeout=first_timeout, idle_timeout=idle_timeout,
         )
 
-        cm = None
         entered = False
-        try:
+
+        def exchange():
+            nonlocal entered, active_stream, first_meaningful_at, received_meaningful
             cm = messages_api.stream(**params)
-            stream = _call_with_abort_monitor(
-                cm.__enter__, handle,
-                cancel_event=cancel_event, clock=clock,
-                attempt_started=attempt_started, first_timeout=first_timeout,
-            )
+            handle.raise_if_aborted()
+            if before_transport:
+                before_transport()
+            stream = cm.__enter__()
             entered = True
             active_stream = stream
-            measurement['status'] = getattr(getattr(stream, 'response', None), 'status_code', 200)
-            handle.raise_if_aborted()
-            if cancel_event is not None and cancel_event.is_set():
-                handle.abort('cancelled', '请求已取消')
+            try:
+                measurement['status'] = getattr(getattr(stream, 'response', None), 'status_code', 200)
                 handle.raise_if_aborted()
-
-            if hasattr(stream, '__iter__'):
-                abort_token = _ABORT_HANDLE_CTX.set(handle)
-                try:
+                if cancel_event is not None and cancel_event.is_set():
+                    handle.abort('cancelled', '请求已取消')
+                    handle.raise_if_aborted()
+                if hasattr(stream, '__iter__'):
                     message, received_meaningful, first_meaningful_at = self._consume_stream(
                         stream, cancel_event=cancel_event, clock=clock,
                         attempt_started=attempt_started,
@@ -145,15 +146,25 @@ class AnthropicAdapter:
                         on_emit=_emit, close_stream=_close_stream,
                         abort_handle=handle, measurement=measurement,
                     )
-                finally:
-                    _ABORT_HANDLE_CTX.reset(abort_token)
-            else:
-                # 兼容仅实现 get_final_message() 的测试桩
-                message = stream.get_final_message()
-                handle.raise_if_aborted()
-                if cancel_event is not None and cancel_event.is_set():
-                    raise RequestCancelledError('请求已取消')
-                first_meaningful_at = clock()
+                else:
+                    message = stream.get_final_message()
+                    first_meaningful_at = clock()
+                return message
+            finally:
+                try:
+                    cm.__exit__(None, None, None)
+                except Exception:
+                    pass
+                active_stream = None
+
+        try:
+            message = _call_with_abort_monitor(
+                exchange, handle, defer_finish=defer_finish, monitored=True,
+                cancel_event=cancel_event, clock=clock,
+                attempt_started=attempt_started, first_timeout=first_timeout,
+            )
+            if cancel_event is not None and cancel_event.is_set():
+                raise RequestCancelledError('请求已取消')
         except RequestCancelledError:
             raise
         except StreamInterruptedError:
@@ -192,8 +203,7 @@ class AnthropicAdapter:
             if cancel_event is not None and cancel_event.is_set():
                 raise RequestCancelledError('请求已取消') from e
             from llm_client import FatalAPIError
-            if (entered and not isinstance(e, FatalAPIError)
-                    and getattr(e, 'status_code', None) is None):
+            if entered and not isinstance(e, FatalAPIError):
                 got_partial = received_meaningful or handle.received_meaningful
                 raise StreamInterruptedError(
                     f'流式响应中断：{e}',
@@ -206,12 +216,6 @@ class AnthropicAdapter:
         finally:
             monitor_stop.set()
             handle.unregister_closer(_close_stream)
-            if entered and cm is not None:
-                try:
-                    cm.__exit__(None, None, None)
-                except Exception:
-                    pass
-            active_stream = None
 
         ttfb_ms = (
             int((first_meaningful_at - attempt_started) * 1000)
@@ -223,11 +227,14 @@ class AnthropicAdapter:
                         first_timeout, idle_timeout, on_emit, close_stream,
                         abort_handle=None, measurement=None):
         """逐事件消费 Anthropic SSE 流，组装文本/思考/签名/工具调用与用量。"""
-        from llm_client import RequestCancelledError, StreamInterruptedError, stream_tool_preview
+        from llm_client import (RequestCancelledError, StreamInterruptedError,
+                                _get_field, get_request_context, stream_tool_preview)
 
         if measurement is None:
             measurement = {}
         blocks: dict[int, dict] = {}
+        if partial_tools := get_request_context().get('capture_tools'):
+            partial_tools(blocks)
         stop_reason = None
         saw_message_stop = False
         usage_in = None
@@ -274,9 +281,19 @@ class AnthropicAdapter:
                 abort_handle.mark_meaningful(now)
 
         for event in stream:
+            ev_type = _get_field(event, 'type', '')
+            if (abort_handle is not None and ev_type == 'message_delta'
+                    and _get_field(_get_field(event, 'delta'), 'stop_reason')):
+                # 末片补齐起始事件中的计量。已中止时不处理译文，也不再读取下一片。
+                abort_handle.late_usage = dict(
+                    input_tokens=usage_in, cache_read_input_tokens=cache_read,
+                    cache_creation_input_tokens=cache_create,
+                    output_tokens=_get_field(_get_field(event, 'usage'), 'output_tokens'))
             _check_deadlines()
-            ev_type = getattr(event, 'type', None) or (
-                event.get('type') if isinstance(event, dict) else '')
+
+            if ev_type == 'error':
+                raise StreamInterruptedError('Anthropic 响应流返回错误，服务端状态未知',
+                                             partial_received=received_meaningful)
 
             if ev_type == 'ping':
                 # 心跳不刷新有效内容空闲计时，仅维持连接状态
@@ -390,6 +407,7 @@ class AnthropicAdapter:
                     delta.get('stop_reason') if isinstance(delta, dict) else None)
                 if sr:
                     stop_reason = sr
+                    measurement['finish_reason'] = sr
                 u = getattr(event, 'usage', None) or (
                     event.get('usage') if isinstance(event, dict) else None)
                 if u is not None:

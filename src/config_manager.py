@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import tempfile
+import uuid
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import List, Optional
@@ -36,6 +37,7 @@ class ModelConfig:
     timeout: Optional[int] = None
     batch_lines: Optional[int] = None
     sdk_path: str = ""  # Ren'Py SDK 路径（历史字段兼容）
+    config_id: str = ""
 
 
 _MODEL_CONFIG_FIELDS = {f.name for f in fields(ModelConfig)}
@@ -137,7 +139,10 @@ class ConfigManager:
         self.config_dir.mkdir(parents=True, exist_ok=True)
 
         # 当前选中的配置名称
+        self._load_failed = False
         self.active_config_name: str = ""
+        # 仅用于进程内正在准备的请求，防止编辑后改回相同值绕过检查。
+        self.edit_revisions: dict[str, int] = {}
 
     def _encode_api_key(self, api_key: str) -> str:
         """简单编码API Key（Base64）"""
@@ -199,7 +204,13 @@ class ConfigManager:
         return ModelConfig(**filtered)
 
     def load_all_configs(self) -> List[ModelConfig]:
-        """加载所有模型配置（旧版 v1 自动做一次性备份+原子迁移至 v2）。"""
+        """为旧配置原子补齐独立 ID，多项目并行首次打开也只能迁移一次。"""
+        from services.resource_locks import exclusive
+        with exclusive(self.config_file):
+            return self._load_locked()
+
+    def _load_locked(self) -> List[ModelConfig]:
+        self._load_failed = False
         if not self.config_file.exists():
             self.active_config_name = ""
             return []
@@ -208,12 +219,14 @@ class ConfigManager:
             raw_bytes = self.config_file.read_bytes()
             data = json.loads(raw_bytes.decode("utf-8"))
             if not isinstance(data, dict):
+                self._load_failed = True
                 return []
 
             version = data.get("version")
             raw_models = data.get("models", [])
             if not isinstance(raw_models, list):
-                raw_models = []
+                self._load_failed = True
+                return []
 
             is_legacy = type(version) is not int or version < CONFIG_VERSION
             if is_legacy:
@@ -229,23 +242,38 @@ class ConfigManager:
                     "models": migrated_models,
                     "active": data.get("active", ""),
                 }
-                _atomic_write_json(self.config_file, migrated_payload)
+                data = migrated_payload
                 raw_models = migrated_models
 
+            # Preserve opaque fields and encoded keys. A name can be reused in
+            # another installation and is never evidence of a shared account.
+            changed = is_legacy
+            for item in raw_models:
+                if isinstance(item, dict) and not item.get('config_id'):
+                    item['config_id'] = uuid.uuid4().hex
+                    changed = True
             configs = [
                 self._parse_item(item)
                 for item in raw_models if isinstance(item, dict)
             ]
+            if changed:
+                _atomic_write_json(self.config_file, data)
             self.active_config_name = data.get("active", "") or ""
             return configs
 
         except Exception as e:
+            self._load_failed = True
             print(f"加载配置失败: {e}")
             return []
 
     def save_all_configs(self, configs: List[ModelConfig],
                          active_name: Optional[str] = None) -> bool:
         """保存所有模型配置（始终以 v2 格式原子写入；若磁盘上为未备份的 v1 先留回滚副本）。"""
+        from services.resource_locks import exclusive
+        with exclusive(self.config_file):
+            return self._save_locked(configs, active_name)
+
+    def _save_locked(self, configs: List[ModelConfig], active_name: Optional[str]) -> bool:
         try:
             if self.config_file.exists():
                 backup_file = self.config_dir / "models.v1.bak.json"
@@ -260,6 +288,8 @@ class ConfigManager:
                         pass
             models_data = []
             for config in configs:
+                if not config.config_id:
+                    config.config_id = uuid.uuid4().hex
                 item = asdict(config)
                 if item.get("api_key"):
                     item["api_key_encoded"] = self._encode_api_key(item["api_key"])
@@ -286,11 +316,14 @@ class ConfigManager:
     def add_config(self, config: ModelConfig) -> bool:
         """添加新配置（尚无激活配置时自动激活新配置）"""
         configs = self.load_all_configs()
+        if self._load_failed:
+            return False
 
         for c in configs:
             if c.name == config.name:
                 return False
 
+        config.config_id = uuid.uuid4().hex
         configs.append(config)
         active = self.active_config_name or config.name
         return self.save_all_configs(configs, active_name=active)
@@ -301,8 +334,12 @@ class ConfigManager:
 
         for i, c in enumerate(configs):
             if c.name == name:
+                config.config_id = c.config_id
                 configs[i] = config
-                return self.save_all_configs(configs)
+                saved = self.save_all_configs(configs)
+                if saved and c != config:
+                    self.edit_revisions[c.config_id] = self.edit_revisions.get(c.config_id, 0) + 1
+                return saved
 
         return False
 
@@ -314,6 +351,12 @@ class ConfigManager:
             return False
         next_active = "" if self.active_config_name == name else self.active_config_name
         return self.save_all_configs(new_configs, active_name=next_active)
+
+    def get_config_by_id(self, ident: str) -> Optional[ModelConfig]:
+        if not isinstance(ident, str) or len(ident) != 32:
+            return None
+        matches = [c for c in self.load_all_configs() if c.config_id == ident]
+        return matches[0] if len(matches) == 1 else None
 
     def get_config_by_name(self, name: str) -> Optional[ModelConfig]:
         """根据名称获取配置"""
