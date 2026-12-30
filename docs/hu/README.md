@@ -97,6 +97,10 @@ A fő fordítási és exportálási folyamat mellett két kiegészítő vizualiz
 <br>
 
 - **Projektkezelés**
+  - A kezdőlap projektkönyvtárából egyszerre több projektet is megnyithat, és mindegyiken külön lapon dolgozhat. Ha két projektet egymás mellett szeretne látni, húzza ki az egyik lapot az ablakból.
+  - A projektek alapértelmezés szerint a globális modellt használják. A projekt „Fordítási mód” részében másik konfigurációt is választhat. Ha törli, újabb kérések küldése előtt válasszon másikat.
+  - Húzza a projekt lapját egy másik ablak lapsávjára az áthelyezéshez. A másodlagos ablak automatikusan bezárul, ha az utolsó lapját áthelyezi vagy bezárja. A helyi piszkozatok automatikusan mentődnek. A módosításokat a Mentés gombbal írhatja a projektbe.
+  - A projekt frissítése, átnevezése vagy törlése előtt mentse a módosításokat, és zárja be a projekt lapját.
   - Projekt létrehozása egy kattintással a játék mappájából vagy zip csomagból, a `.rpa` automatikus kibontásával és a `.rpyc` visszafejtésével (`unrpyc` csak a kizárólag rpyc-t tartalmazó játékokhoz kell).
   - A Ren'Py 8.x / 7.x motor automatikus felismerése és pontos SDK-párosítás. A hiányzó SDK-t automatikusan letölti. Pontos egyezés híján azonos főverzióra vált, és ezt naplózza.
   - A játékba épített célnyelvi fordítás automatikus felismerésekor a kezeléséhez párbeszédablak jelenik meg, hogy az SDK-sablonokkal együtt ne kerüljön be kétszer.
@@ -119,15 +123,17 @@ A fő fordítási és exportálási folyamat mellett két kiegészítő vizualiz
   - OpenAI-kompatibilis interfészek, valamint többek között az Anthropic Messages protokolljainak támogatása (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go stb.). Bármikor válthat konfigurációt, amely a futó feladat megszakítása nélkül azonnal érvénybe lép. A kapcsolat külön tesztelhető.
   - Háromállású gondolkodási mód (alapérték követése / be / ki, kompatibilis többek között a DeepSeek V4, GLM és Doubao hasonló szerkezetű thinking paramétereivel). Ha a hőmérséklet mező üres, az alkalmazás nem küldi el.
   - Az OpenCode Go (`opencode.ai`) automatikusan stabil `x-opencode-session` munkamenet-fejlécet illeszt be.
-  - Alkalmazáson belüli frissítéskeresés (GitHub Release), kézi ellenőrzéssel és indításkori csendes automatikus kereséssel.
+  - A lapsávon témát válthat. A Preferenciákban megtekintheti a Névjegyet, és kézzel vagy indításkor automatikusan, a háttérben kereshet frissítéseket a GitHub Releases oldalon.
 - **Feladatrendszer és diagnosztika**
-  - A hosszú feladatok a háttérben futnak és tartósan tárolódnak, valós idejű SSE-naplóval, lenyitható feladatközponttal, állapotsorral és futásjelzővel. Frissítés vagy újraindítás után automatikusan újracsatlakozik és visszajátssza az eseményeket.
+  - Nyissa meg a Feladatközpontot a kezdőlap oldalsávjáról. A hosszú feladatok a háttérben futnak és tartósan tárolódnak, valós idejű SSE-naplóval. A projektekben kihúzható feladatpanel, állapotsor és futásjelző is elérhető. Frissítés vagy újraindítás után automatikusan újracsatlakozik és visszajátssza az eseményeket.
+  - A háttérfeladatok akkor is folytatódnak, ha visszatér a kezdőlapra vagy bezárja a projekt lapját.
   - A folyamatjelző alatti napló időbélyeggel mutatja a szakaszokat, a kötegeket és az eredményeket. Az alkalmazás elutasítja a futó feladattal ütköző új feladatokat és szokásos módosításokat. Amíg a modell fordít, kézzel mentheti a fordításokat. Az adatvesztéssel járó műveleteket, például az érintett fordítások tömeges törlését ilyenkor letiltja a rendszer. Próbálja újra, ha a futó feladat véget ért.
   - 15 feladattípust ütemezhet. A beágyazott szöveg automatikus keresése csak helyi szabályokat használ, nem hívja meg a modellt, és nem kér megerősítést. Az ellenőrzés csak az eredeti játék célprojekthez már hozzárendelt biztonsági másolatára terjed ki.
   - Az interaktív feladatok szünetelhetnek kézi jóváhagyásig, például meglévő fordítás észlelése vagy beágyazott szöveg felülvizsgálata esetén. Az oldal frissítése után a párbeszédablak automatikusan újra megnyílik.
   - A fordítás az aktuális köteg végén leállítható vagy azonnal megszakítható. Újrapróbáláskor csak az eredeti feladat igazolható hatókörébe tartozó, befejezetlen tételek futnak.
   - Párbeszédek vagy felületszövegek kötegelt fordításakor a válaszfolyam megszakadása után az alkalmazás automatikusan újrapróbálkozik. Kérésenként összesen legfeljebb 3 próbálkozás lehetséges, amelyekért többször is felszámíthatnak díjat. Ha a válasz elejére vagy folytatására várva lejár az időkorlát, a feladat leáll.
   - A használati statisztikák oldala modell, Token-típus és projekt szerint mutat trendeket. Idősávos árazást és a korábbi költségek újraszámítását is támogatja. A részletek a kérésnaplóban tekinthetők meg. Az alkalmazásnapló kulcsszó, szint és modul szerint szűrhető. Alapértelmezett megőrzési ideje 30 nap.
+  - **Kezdőlap → Beállítások → Használati statisztika → Kvóták és költségkeretek · Csak helyben** A figyelmeztetés csak értesít. A szigorú költségkeret blokkolja a kéréseket, ha kevés a fedezet, hiányzik az egységár vagy nincs igazolt díjplafon.
 
 </details>
 
@@ -163,6 +169,8 @@ A rendszerének megfelelő telepítőt vagy hordozható változatot a [**Release
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Két architektúra áll rendelkezésre, `x86_64` és `ARM64` |
 
 ### 2. Kezdés három lépésben
+
+A kezdőlapon kezelheti a projekteket, beállíthatja a modelleket, valamint megtekintheti a használati statisztikákat és az alkalmazásnaplókat.
 
 1. **Indítsa el az alkalmazást**. Futás közben a rendszertálcán marad. A tálca jobb gombos menüjével bármikor választhat a `Felület megnyitása`, `Megnyitás böngészőben` és `Szolgáltatás leállítása` lehetőség közül. A WebUI alapértelmezett címe `http://localhost:7861`. **Preferenciák → LAN-szolgáltatás** · Alapból kikapcsolva. Bekapcsolás után HTTPS-en érhető el.
    Alapértelmezés szerint a helyi szolgáltatás először a 7861-es, a LAN-szolgáltatás pedig a 7862-es porttal próbálkozik. Ha az előnyben részesített port foglalt vagy a rendszer számára van fenntartva, a szolgáltatás automatikusan szabad portot választ, és megjeleníti az előnyben részesített és a tényleges címet is. A beállítások nem változnak. A következő indításkor a szolgáltatás ismét az eredeti porttal próbálkozik először.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Alapvető tervezés
-- **Külön frontend és backend**. FastAPI REST + SSE. A szerver az adatbázist használja az események egyetlen hiteles forrásaként, és lekérdezéssel továbbítja az új eseményeket. A felület állapotát a böngésző tárolja. Az oldal frissítése vagy bezárása nem szünteti meg a feladatokat.
+- **Külön frontend és backend** · FastAPI REST + SSE. Minden ablak egy SSE-kapcsolaton jeleníti meg élőben a feladatok állapotát és a modell válaszát. Újracsatlakozáskor a mentett események a modellkérések újbóli elküldése nélkül állnak helyre.
 - **Folyamatos működés a rendszertálcán**. A szolgáltatás, az asztali ablak és a böngésző külön folyamatot használ. A háttérfeladatok minden felület bezárása után is futnak.
 - **Feladatok tartós tárolása**. A feladatok és eseményfolyamok a `data/app.db` fájlba kerülnek. Frissítés és újracsatlakozás után az események automatikusan visszajátszódnak. Az ütköző feladatok nem futhatnak egyszerre. A megszakítás állapota egységes (a `cancelled` nem kap tévesen `failed` jelölést).
 - **SQLite-elkülönítés**. Projektenként külön `project.db` áll rendelkezésre. A WAL mód és a példányszintű újrabelépő zár sorba rendezi a párhuzamos írásokat és olvasásokat. A fordítások tételenként kerülnek az adatbázisba.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # pytest-tesztek (automatikus exportjavítás / köteg újrapróbálása / költöztetés előellenőrzése)
 ├── server/                    # FastAPI-backend
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Feladatrendszer (db-alapú tartós tárolás + SSE-lekérdezés + ask/answer + megszakítás és kölcsönös kizárás)
+│   ├── jobs/                  # Feladatelőzmények, állapotjelzés, megerősítés, megszakítás és kölcsönös kizárás
 │   ├── mcp_service/           # MCP-integrációs réteg (Streamable HTTP @ /mcp + válogatott vagy teljes eszközkészlet)
 │   └── api/                   # REST-útvonalak (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Vue 3 + Vite + TS + Naive UI frontend

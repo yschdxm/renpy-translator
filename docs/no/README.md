@@ -97,6 +97,10 @@ I tillegg til hovedflyten for oversettelse og eksport følger det med to visuali
 <br>
 
 - **Prosjektadministrasjon**
+  - Under Prosjekter på startsiden kan du åpne flere prosjekter samtidig og arbeide med hvert prosjekt i en egen fane. Dra en fane ut av vinduet for å se to prosjekter side om side.
+  - Prosjekter bruker den globale modellen som standard. Velg en annen konfigurasjon under «Oversettelsesmodus» i prosjektet. Hvis du sletter den, må du velge en ny før du sender flere forespørsler.
+  - Dra prosjektfanen til fanelinjen i et annet vindu for å flytte den dit. Et tilleggsvindu lukkes automatisk når du flytter eller lukker den siste fanen. Lokale utkast lagres automatisk. Velg Lagre for å bruke endringene i prosjektet.
+  - Lagre endringene og lukk prosjektfanen før du oppdaterer prosjektet, gir det nytt navn eller sletter det.
   - Opprett et prosjekt med ett klikk fra en spillmappe eller zip-fil, pakk ut `.rpa` og dekompiler `.rpyc` automatisk. Bare spill med rpyc-filer uten kildekode trenger `unrpyc`.
   - Oppdager automatisk Ren'Py 8.x og 7.x og matcher den nøyaktige SDK-versjonen. Manglende SDK-er lastes ned automatisk. Hvis nøyaktig versjon mangler, brukes samme hovedversjon, og valget loggføres.
   - Oppdager automatisk om spillet har en oversettelse til målspråket, og spør hvordan den skal håndteres for å unngå dobbeltimport med SDK-malene.
@@ -119,15 +123,17 @@ I tillegg til hovedflyten for oversettelse og eksport følger det med to visuali
   - Støtter OpenAI-kompatible grensesnitt og protokoller som Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go med flere). Bytt mellom oppsett når som helst, med umiddelbar virkning og uten å avbryte pågående oppgaver. Tilkoblingen kan testes.
   - Tre valg for resonnering (følg standard, på og av), kompatible med thinking-parametere i samme format hos blant andre DeepSeek V4, GLM og Doubao. Et tomt temperaturfelt sendes ikke.
   - For OpenCode Go (`opencode.ai`) legges en stabil økthodeverdi `x-opencode-session` automatisk til.
-  - Se etter oppdateringer i programmet via GitHub Releases, manuelt eller stille og automatisk ved oppstart.
+  - Bytt tema på fanelinjen. I Preferanser finner du informasjon om programmet og kan se etter oppdateringer via GitHub Releases manuelt eller automatisk i bakgrunnen ved oppstart.
 - **Oppgavesystem og diagnostikk**
-  - Langvarige bakgrunnsoppgaver lagres og gir sanntidslogger over SSE. Oppgavesenteret kan trekkes ut, og det finnes statuslinje og indikator for kjørende oppgaver. Etter oppdatering eller omstart kobles programmet til igjen og spiller av fremdriften automatisk.
+  - Åpne oppgavesenteret fra sidepanelet på startsiden. Langvarige bakgrunnsoppgaver lagres og gir sanntidslogger over SSE. I et prosjekt har du et uttrekkbart oppgavepanel, en statuslinje og en indikator for kjørende oppgaver. Etter oppdatering eller omstart kobles programmet til igjen og spiller av fremdriften automatisk.
+  - Bakgrunnsoppgaver fortsetter når du går tilbake til startsiden eller lukker en prosjektfane.
   - Loggen under fremdriftslinjen viser tidspunkt for trinn, grupper og resultater. Appen avviser nye oppgaver og vanlige endringer som er i konflikt med en pågående oppgave. Mens modellen oversetter, kan du lagre oversettelser manuelt. Destruktive handlinger som å slette de berørte oversettelsene samlet er blokkert. Prøv igjen når den pågående oppgaven er avsluttet.
   - Du kan planlegge 15 oppgavetyper. Automatisk søk etter innebygd tekst bruker bare lokale regler, uten å kalle opp modellen eller be om bekreftelse. Bare sikkerhetskopien av det opprinnelige spillet som allerede er knyttet til målprosjektet, blir kontrollert.
   - Interaktive oppgaver kan vente på manuell bekreftelse, for eksempel ved oppdagelse av eksisterende oversettelser eller gjennomgang av innebygd tekst. Dialogboksen åpnes automatisk igjen når du åpner nettleseren på nytt.
   - Oversettelse kan stoppes etter gjeldende batch eller avbrytes med en gang. Nye forsøk gjelder bare ufullførte oppføringer innenfor omfanget som kan bekreftes for den opprinnelige oppgaven.
   - Hvis svarstrømmen brytes under satsvis oversettelse av dialog eller tekst i grensesnittet, prøver appen automatisk på nytt. Hver forespørsel får opptil 3 forsøk totalt og kan bli belastet flere ganger. Oppgaven stopper hvis tidsfristen for første svar eller videre utdata utløper.
   - Bruksstatistikken viser utvikling etter modell, tokentype og prosjekt, med tidsbasert prising og ny beregning av tidligere kostnader. Detaljer finnes i forespørselsloggen. Programloggen kan filtreres etter søkeord, nivå og modul og beholdes som standard i 30 dager.
+  - **Startside → Innstillinger → Bruksstatistikk → Kvoter og budsjetter · Kun lokal tilgang** Et budsjettvarsel gir bare beskjed. Et strengt budsjett blokkerer forespørsler ved for lav saldo, manglende priser eller ubekreftet kostnadstak.
 
 </details>
 
@@ -163,6 +169,8 @@ Last ned installasjonspakken eller den portable utgaven for operativsystemet dit
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Tilgjengelig for både `x86_64` og `ARM64` |
 
 ### 2. Kom i gang på tre trinn
+
+På startsiden kan du administrere prosjekter, konfigurere modeller og se bruksstatistikk og programlogger.
 
 1. **Start programmet**. Det blir værende i systemstatusfeltet. Høyreklikk der for å velge `Åpne grensesnittet` (åpne skrivebordsvinduet), `Åpne i nettleser` (åpne i nettleseren) eller `Avslutt tjenesten` (avslutt tjenesten). Standardadressen til WebUI er `http://localhost:7861`. **Preferanser → LAN-tjeneste** · Av som standard. Koble til via HTTPS etter aktivering.
    Som standard prøver den lokale tjenesten først port 7861 og LAN-tjenesten port 7862. Hvis den foretrukne porten er i bruk eller reservert av systemet, velger tjenesten automatisk en ledig port og viser både den foretrukne og den faktiske adressen. Innstillingene endres ikke. Neste gang tjenesten starter, prøver den den foretrukne porten først.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Kjernedesign
-- **Separat frontend og backend**. FastAPI REST og SSE. Databasen er serverens eneste autoritative kilde til hendelser. Serveren spør regelmessig etter endringer og sender dem trinnvis. Nettleseren holder UI-tilstanden. Oppgaver går ikke tapt når siden oppdateres eller lukkes.
+- **Separat frontend og backend** · FastAPI REST + SSE. Hvert vindu viser fremdrift og modellsvar i sanntid via én SSE-tilkobling. Når tilkoblingen gjenopprettes, hentes lagrede hendelser uten å sende forespørsler til modellen på nytt.
 - **Vedvarende drift i systemstatusfeltet**. Tjenesten, skrivebordsvinduet og nettleseren er separate prosesser. Bakgrunnsoppgaver fortsetter også når alle grensesnitt er lukket.
 - **Varig lagring av oppgaver**. Oppgaver og hendelsesstrømmer lagres i `data/app.db`. Etter oppdatering og ny tilkobling vises historikken automatisk. Oppgaver som er i konflikt, kan ikke kjøre samtidig. Avbruddsstatus er standardisert slik at `cancelled` ikke feilmerkes som `failed`.
 - **SQLite-isolasjon**. Hvert prosjekt har sin egen `project.db`. WAL-modus og en gjeninntredbar lås per instans serialiserer samtidige lese- og skriveoperasjoner. Oversettelser lagres enkeltvis.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # pytest-tester for eksportreparasjon, nye batchforsøk og forhåndskontroll av migrering
 ├── server/                    # FastAPI-backend
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Oppgavesystem med databaselagring, SSE via polling, ask/answer, avbrudd og gjensidig utelukkelse
+│   ├── jobs/                  # Oppgavehistorikk, fremdrift, bekreftelse, avbrudd og gjensidig utelukkelse
 │   ├── mcp_service/           # MCP-lag (Streamable HTTP @ /mcp med utvalgte eller alle verktøy)
 │   └── api/                   # REST-ruter (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend med Vue 3, Vite, TS og Naive UI

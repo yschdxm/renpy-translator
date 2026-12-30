@@ -30,6 +30,8 @@ Modellkonfiguration → Neue Projekte → Namen und Figuren → Oberflächentext
 
 ## 1. Modellkonfiguration
 
+Startseite → Einstellungen → Modelle
+
 ![Modellkonfiguration](../screenshots/07-settings.png)
 
 Wählen Sie einen Anbieter oder geben Sie einen eigenen kompatiblen Endpunkt an. Geben Sie den Schlüssel und die Modell-ID ein und prüfen Sie das Kontextfenster und die maximale Ausgabelänge. Testen Sie die Verbindung, speichern Sie die Konfiguration und aktivieren Sie sie.
@@ -67,6 +69,16 @@ Exportieren Sie vor dem Upgrade ein Projektpaket, beenden Sie den Hintergrunddie
 
 ![Projektverwaltung](../screenshots/01-projects.png)
 
+Speichern Sie vor einer Reparatur oder Aktualisierung Ihre Änderungen und schließen Sie die Tabs des Projekts in allen Fenstern.
+
+Auf der Startseite verwalten Sie Projekte, richten Modelle ein und sehen die Nutzung und die Anwendungsprotokolle ein. Unter „Projekte“ auf der Startseite können Sie mehrere Projekte gleichzeitig öffnen und in voneinander unabhängigen Tabs bearbeiten.
+
+Um zwei Projekte nebeneinander zu sehen, ziehen Sie einen Projekt-Tab aus dem Fenster oder drücken Sie `Ctrl+Shift+M`. Mit `Ctrl+Shift+Alt+M` holen Sie den aktiven Tab ins Hauptfenster zurück. Falls sich das neue Fenster nicht öffnen lässt, bleibt der ursprüngliche Tab geöffnet. Beim Ziehen folgt der Tab dem Mauszeiger.
+
+Projekte verwenden standardmäßig das globale Modell. Unter „Übersetzungsmodus“ im Projekt können Sie eine andere Konfiguration wählen. Wenn Sie diese löschen, wählen Sie vor weiteren Anfragen eine neue aus.
+
+Ziehen Sie einen Projekt-Tab auf die Tableiste eines anderen Fensters, um ihn dorthin zu verschieben. Ein Zusatzfenster schließt sich automatisch, wenn Sie den letzten Tab verschieben oder schließen. Lokale Entwürfe werden automatisch gesichert. Erst mit „Speichern“ übernehmen Sie Änderungen ins Projekt. Über „Entwurf · Exportieren“ in der Projektbibliothek erhalten Sie auch Entwürfe, die Sie beim Löschen eines Projekts behalten haben. Bei LAN-Zugriff bleiben Entwürfe nur in der aktuellen Browsersitzung.
+
 Das Projektpaket sichert die Übersetzungsarbeit. Die Sicherung des Originalspiels dient der Reparatur oder als Grundlage für ein neues Projekt. Das exportierte Spiel dient zum Testen. Diese drei dienen unterschiedlichen Zwecken und können einander nicht ersetzen.
 
 ### Neue Projekte
@@ -77,11 +89,13 @@ Wählen Sie beim Anlegen eines Projekts eine von 41 Zielsprachen. Standardmäßi
 
 Wählen Sie das Originalspielverzeichnis mit dem Unterordner `game/`, eine ZIP-Datei oder eine Sicherung des Originalspiels. Bestehende Projektpakete können Sie aus der Projektverwaltung importieren. Beim Erstellen entpackt die Anwendung `.rpa`-Archive nach Bedarf, führt unrpyc für `.rpyc`-Dateien ohne Quellcode aus und erzeugt mit dem Ren'Py-SDK Übersetzungsvorlagen, die nach SQLite importiert werden. Die Windows-Veröffentlichung enthält die Dekompilierkomponenten.
 
-Wenn das Spiel bereits eine Übersetzung in der Zielsprache enthält, wählen Sie eine der folgenden Aktionen:
+Wird beim Erstellen oder Aktualisieren eines Projekts im Hintergrund eine vorhandene Übersetzung erkannt, erscheint erneut ein Bestätigungsdialog.
 
-- **Übersetzung behalten und weiterübersetzen** Bestehende Übersetzungen bleiben erhalten; leere Einträge werden weiter übersetzt. Enthält das Verzeichnis mehrere Übersetzungen, prüfen Sie vorher Skriptebene und Ordner.
-- **Übersetzung löschen** Entfernt das Zielverzeichnis nur aus der Arbeitskopie und erzeugt die Vorlage neu.
-- **Abbrechen** Bricht die Projekterstellung ab.
+Beim Erstellen und Aktualisieren erkennt die App gängige Sprachkürzel und alternative Namen für alle 41 Zielsprachen. So stehen `chinese` und `schinese` für vereinfachtes Chinesisch. Bei einer eindeutig zugeordneten Zielübersetzung bietet „Vorhandene Übersetzungen gefunden“ die Optionen **Vorhandene Übersetzungen importieren**, **Übersetzung löschen und neu übersetzen** und **Abbrechen**.
+
+Bei mehreren Übersetzungen prüfen Sie die Vorschau, markieren die gewünschten Einträge und klicken auf **Ausgewählte Übersetzungen importieren**. Bei regionalen Varianten oder unbekannten Kennungen müssen Sie die Zuordnung zur aktuellen Zielsprache bestätigen. Gibt es keine eindeutige Übereinstimmung, wählen Sie **Import überspringen**. Fehlen Kommentare mit dem Originaltext, stellt die App passende Dialogübersetzungen anhand der Spielvorlagen wieder her.
+
+Löschen ist nur bei eindeutiger Ordnerzuordnung möglich. Nur die Zielübersetzung in der Spielkopie wird entfernt, die Vorlagen werden neu erstellt. Originalspiel, andere Sprachfassungen und manuelle Übersetzungen im Projekt bleiben erhalten. Es werden keine kostenpflichtigen Anfragen automatisch gesendet.
 
 Die Korrektur der erkannten Ausgangssprache ändert das Übersetzungsziel nicht. Versionsaktualisierung, Reparatur und importierte Projektpakete behalten das ursprüngliche Ziel. Importe zwischen Projekten setzen exakt dieselbe Zielsprache voraus; vereinfachtes und traditionelles Chinesisch können nicht direkt ineinander importiert werden. Wenn ein älteres Projekt eine nicht erkannte Übersetzungsebene enthält, erstellen Sie zuerst eine Sicherung und prüfen Sie dann die Sprache bestehender Übersetzungen im Panel „Projektsprachen“. Eine Bestätigung wandelt keine Übersetzungen um.
 
@@ -102,9 +116,11 @@ Identische Archive werden nur einmal gespeichert. Wenn Erstellung oder Aktualisi
 
 ### Projektverwaltung
 
+Wenn Sie zur Startseite zurückkehren oder einen Projekt-Tab schließen, laufen die Hintergrundaufgaben weiter. Bevor Sie ein Projekt aktualisieren, umbenennen oder löschen, speichern Sie Ihre Änderungen und schließen Sie den zugehörigen Tab.
+
 | Aktion | Wirkung |
 | --- | --- |
-| Öffnen | Setzt das aktuelle Projekt und aktualisiert die Kopfleiste. |
+| Öffnen | Öffnet das Projekt in einem eigenen Tab oder wechselt zum bereits geöffneten Tab |
 | Umbenennen | Ändert den Projektnamen; die Zielsprache bleibt erhalten. |
 | Version aktualisieren | Aktualisiert das Projekt auf eine neue Spielversion (Kapitel 12). |
 | Projekt reparieren | Aktualisiert ein älteres Projekt anhand des Originalspiels und behält die Übersetzungsdaten. |
@@ -334,6 +350,8 @@ Prüfen Sie zuerst die Beispieltexte und Warnungen über fehlende Zeichen der Zi
 
 ### Spielversion aktualisieren
 
+Speichern Sie Ihre Änderungen und schließen Sie den Tab des Projekts. Rufen Sie dann auf der Startseite „Projekte“ auf.
+
 Wählen Sie in der Projektverwaltung „Version aktualisieren“ und geben Sie das Verzeichnis oder die ZIP-Datei des neuen Spiels an. Bestehende Übersetzungen, Figurennamen, Glossarbegriffe und der Stilleitfaden bleiben erhalten. Übersetzte Texte werden bei gleichem Originaltext automatisch übernommen; nur neue oder geänderte Texte müssen übersetzt werden. Vor dem Update wird automatisch eine Projektsicherung erstellt, damit Sie zurückkehren können. Prüfen Sie danach den „Aktualisierungsbericht“ in der Projektverwaltung.
 
 Sie können eine Version desselben Spiels für eine andere Plattform verwenden. Prüfen Sie das Projektpaket vor der Weitergabe, da es entfernte Originaltexte und Übersetzungen enthält. Eine Übersetzung wird nur automatisch wiederhergestellt, wenn der Originaltext in derselben Skripteinheit und Sprachschicht wieder eindeutig zugeordnet werden kann.
@@ -391,6 +409,8 @@ Verwenden Sie im Template normale Zeilenumbrüche; Tags haben keine Auswirkung a
 
 ## 14. Anwendungsprotokoll
 
+Startseite → Einstellungen → Anwendungsprotokoll
+
 Suchen Sie in „Anwendungsprotokoll“ innerhalb der Aufbewahrungsfrist und filtern Sie nach Stufe und Modul. Klicken Sie auf ein Ereignis in der Zeitleiste oder Liste, um Details anzuzeigen. Mit „Neueste Protokolle folgen“ werden sie automatisch aktualisiert.
 
 Die Anwendung speichert Protokolle lokal nach Tagen und bewahrt sie standardmäßig 30 Tage auf. Die Frist können Sie in den Protolleinstellungen ändern.
@@ -403,7 +423,7 @@ Beide Zeitleisten unterstützen Zoomen mit dem Mausrad, Verschieben durch Ziehen
 
 ## 15. Geplante Aufgaben
 
-Lassen Sie Aufgaben zu einer festen Zeit automatisch ausführen. Typisch ist eine Stapelübersetzung während günstiger Modellzeiten: Abends einrichten, am nächsten Tag das Ergebnis prüfen. Erstellen Sie sie unter „Ablauf → Geplante Aufgaben“ in der Seitenleiste. Die Parameter entsprechen einem direkten Start, etwa Übersetzungsumfang, Namensbehandlung und Exportoptionen. Wählen Sie ein **Zielprojekt**; zum geplanten Zeitpunkt werden die Ressourcen dieses Projekts unabhängig davon verwendet, welches Projekt gerade geöffnet ist.
+Lassen Sie Aufgaben zu einer festen Zeit automatisch ausführen. Typisch ist eine Stapelübersetzung während günstiger Modellzeiten: Abends einrichten, am nächsten Tag das Ergebnis prüfen. Erstellen Sie sie unter „Startseite → Ablauf → Geplante Aufgaben“ in der Seitenleiste. Die Parameter entsprechen einem direkten Start, etwa Übersetzungsumfang, Namensbehandlung und Exportoptionen. Wählen Sie ein **Zielprojekt**; zum geplanten Zeitpunkt werden die Ressourcen dieses Projekts unabhängig davon verwendet, welches Projekt gerade geöffnet ist.
 
 Wenn Sie ein Projekt umbenennen, übernehmen die geplanten Aufgaben den neuen Projektnamen und werden angehalten. Nach der Prüfung können Sie sie wieder aktivieren. Beim Löschen des Projekts werden die Zeitpläne ungültig. Ein neues Projekt mit demselben Namen übernimmt sie nicht.
 
@@ -412,7 +432,7 @@ Wenn Sie ein Projekt umbenennen, übernehmen die geplanten Aufgaben den neuen Pr
 - **Zeitfenster** Startet einmal oder täglich im Fenster `HH:MM–HH:MM`, etwa `23:00–05:00`; Fenster können über Mitternacht reichen. **Wenn das Fenster endet, läuft die Aufgabe den aktuellen Stapel zu Ende und stoppt dann.**
 
 - Verpasste Zeitpunkte oder Fenster werden **nicht nachgeholt**, wenn der Rechner ausgeschaltet oder der Dienst zum geplanten Zeitpunkt nicht aktiv war.
-- Geplante Aufgaben erscheinen in der Aufgabenzentrale, erreichbar über die untere Statusleiste oder das Glockensymbol. Prüfen Sie dort Fortschritt, Fehler und Bestätigungen. Aufgaben, die eine Bestätigung benötigen, etwa das Extrahieren eingebetteter Texte, bleiben in der Aufgabenzentrale auf „Wartet auf Bestätigung“ stehen.
+- Öffnen Sie für geplante Aufgaben die Aufgabenzentrale über die Seitenleiste der Startseite oder den Aufgabenbereich über die obere Leiste im Projekt. Prüfen Sie dort den Fortschritt und mögliche Fehler und bestätigen Sie angeforderte Aktionen. Aufgaben, die eine Bestätigung benötigen, etwa das Extrahieren eingebetteter Texte, bleiben bei „Wartet auf Bestätigung“ stehen.
 - Sie können 15 Aufgabentypen planen. Die automatische Suche nach eingebetteten Texten nutzt nur lokale Regeln und erfordert weder einen Modellaufruf noch eine Bestätigung. Geprüft wird nur die Sicherung des Originalspiels, die bereits mit dem Zielprojekt verknüpft ist.
 - Unterstützte Aufgaben: Stapelübersetzung für Dialoge und UI-Texte, Namensübersetzung und Figurenanalyse einzeln oder zusammen, Spielexport, Extraktion eingebetteter Texte, Neuberechnung der Fundstellen für UI-Texte, Erstellung von Handlungs- und Beziehungsdiagrammen, Export von Projektpaketen und Wiederholung fehlgeschlagener Einträge.
 
@@ -443,7 +463,11 @@ Der ausgewählte Modus ist Standard und bietet Werkzeuge für oberflächliche Ab
 
 Verbinden Sie den Client nach einem Moduswechsel neu, damit seine Werkzeugliste aktualisiert wird.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Workflow für lange Aufgaben
 
@@ -487,6 +511,8 @@ Wenn keine Schriftartdateien für die Vorschau vorhanden sind, erklärt die Seit
 
 ## 19. Nutzungsstatistik
 
+Startseite → Einstellungen → Nutzungsstatistik
+
 Automatische Aktualisierungen behalten Seite, Sortierung und Scrollposition bei. Der Bericht zeigt erkennbare fehlende Preise und die jeweils betroffene Anzahl an Anfragen.
 
 Wählen Sie Start- und Enddatum und filtern Sie nach Projekt, Anbieter, Modell, Aufgabe oder Status. Trends lassen sich stündlich, täglich, monatlich oder jährlich anzeigen. Wählen Sie Farben nach Modell, Token-Typ oder Projekt und fahren Sie für Details über die Darstellung. Ein Klick auf einen Balken öffnet den betreffenden Zeitraum.
@@ -507,11 +533,20 @@ Wechseln Sie den Anbieter oder die API-Adresse, prüfen Sie die Einheitspreise e
 
 Nach einem Upgrade von `v0.5.16` bleiben gespeicherte Details früherer Anfragen sichtbar, fließen aber nicht in die Nutzungsstatistik ein. Prüfen Sie ältere Kosten anhand der Rechnungen des Anbieters.
 
+**Startseite → Einstellungen → Nutzungsstatistik → Kontingente und Budgets · Nur lokal**
+
+- **Gemeinsames Limit für parallele Anfragen · RPM · TPM** Die Limits gelten für alle Projekte gemeinsam. RPM begrenzt Anfragen, TPM Tokens pro Minute. 0 hebt das jeweilige Limit auf.
+- **Tägliches Kostenlimit** Eine Budgetwarnung ist nur ein Hinweis. Ein striktes Budget blockiert Anfragen bei zu wenig Guthaben, fehlenden Preisen oder ungeprüfter Kostenobergrenze. Legen Sie das Tageslimit nach Währung und UTC-Versatz fest. Ein striktes Budget reserviert vor jedem Versuch, auch bei Wiederholungen, die Kosten der maximal abrechenbaren Ein- und Ausgabe. Bei nicht abgedeckter Währung oder unbekanntem Restbudget blockiert es die Anfrage ebenfalls.
+- **Maximale abrechenbare Eingabe pro Modell (Token)** Geben Sie das vom Anbieter bestätigte Limit pro Anfrage einschließlich Nachrichten, Werkzeugen und Cache ein.
+- **Zu prüfen → Kosten prüfen** Übernehmen Sie die Kosten aus der Anbieterrechnung. Bei unbekannten Kosten keine 0 eingeben. Keine Schlüssel oder Textinhalte eintragen. Prüfen Sie Überschreitungen unter „Abgerechnet“, bevor Sie weitere Anfragen senden.
+
 ## 20. Einstellungen
 
 **Einstellungen → LAN-Dienst** · Standardmäßig aus. Nach Aktivierung erfolgt der Zugriff über HTTPS. Nur in vertrauenswürdigen Netzwerken aktivieren. Angemeldete Personen können Projekte bearbeiten, Aufgaben starten und konfigurierte kostenpflichtige Modelle nutzen.
 
 Der lokale Dienst bevorzugt standardmäßig Port 7861, der LAN-Dienst Port 7862. Ist der bevorzugte Port belegt oder vom System reserviert, wählt der Dienst automatisch einen freien Port und zeigt die bevorzugte und die tatsächlich verwendete Adresse an. Die Einstellungen bleiben unverändert. Beim nächsten Start versucht der Dienst zuerst wieder den bevorzugten Port. Die aktuelle HTTPS-Adresse finden Sie in den Einstellungen des LAN-Dienstes.
+
+Falls die bisherige Adresse nach einem Netzwerkwechsel nicht mehr funktioniert, prüfen Sie die vorgeschlagene lokale IPv4-Adresse dieses Computers und klicken Sie auf „Einstellungen übernehmen“. Lassen Sie das Passwortfeld leer, um das bisherige Passwort beizubehalten.
 
 - LAN-Zugriff erlauben → LAN IPv4 → Port (7862) → Zugriffspasswort (Mindestens 12 Zeichen) → Einstellungen übernehmen
 - `https://192.168.1.10:7862` · Benutzername `rt` · Vor der Anmeldung den SHA-256-Fingerabdruck des selbstsignierten Zertifikats prüfen.
@@ -555,13 +590,17 @@ Die aktive Ebene unterscheidet zwischen Groß- und Kleinschreibung. Nur lesbare 
 
 ## 22. Projektübersicht
 
-Nach der Einrichtung zeigt die Projektverwaltung eine Checkliste, die Sie von der Modelleinstellung bis zum Export und Test des Spiels führt. Öffnen Sie ein Projekt, um in der Übersicht fortzufahren. Über „Hilfe & Über → Erste Schritte“ oben rechts können Sie jederzeit zum gewünschten Schritt springen.
+Öffnen Sie die Aufgabenzentrale über die Seitenleiste der Startseite. Im Projekt öffnen Sie die Aufgabenzentrale über die obere Leiste. Die Projektseitenleiste enthält keinen Eintrag dafür. Das Design wechseln Sie in der Tableiste. In den Einstellungen können Sie die Version einsehen und nach Updates suchen.
 
 Prüfung vor der Übersetzung → Namenszuordnungen prüfen / Eingebettete Texte prüfen
 
 Prüfen Sie zuerst Figurennamen, Begriffe und Stil. Übersetzen Sie dann Oberfläche und Dialoge in mehreren Durchgängen. Prüfen Sie vor dem Export Schriftarten, Variablen und Tags. Entpacken Sie das fertige Spiel und testen Sie Menüs, Spielstände und Verzweigungen im Spiel selbst.
 
 ### Aufgabenzentrale
+
+Wenn Sie zur Startseite zurückkehren oder einen Projekt-Tab schließen, laufen die Hintergrundaufgaben weiter.
+
+Ältere Aufgaben, die sich eindeutig einem Projekt zuordnen lassen, werden dort schreibgeschützt angezeigt. Einträge ohne eindeutige Zuordnung finden Sie in der Aufgabenzentrale auf der Startseite.
 
 Bei messbaren Schritten stehen die verarbeitete Menge und die Gesamtmenge über dem Fortschrittsbalken, etwa `12/30` oder `80/200 MiB`.
 

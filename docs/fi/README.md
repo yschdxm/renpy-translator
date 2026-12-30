@@ -97,6 +97,10 @@ Kääntämisen ja viennin lisäksi tarjolla on kaksi laajoille visuaalisille rom
 <br>
 
 - **Projektien hallinta**
+  - Aloitussivun Projektit-kohdasta voit avata useita projekteja samanaikaisesti ja käsitellä kutakin omalla välilehdellään. Voit tarkastella kahta projektia rinnakkain vetämällä toisen välilehden ulos ikkunasta.
+  - Projektit käyttävät oletuksena yleistä mallia. Voit valita eri määrityksen projektin kohdasta ”Käännöstila”. Jos poistat sen, valitse uusi ennen seuraavien pyyntöjen lähettämistä.
+  - Siirrä projektin välilehti vetämällä se toisen ikkunan välilehtipalkkiin. Lisäikkuna sulkeutuu automaattisesti, kun siirrät tai suljet sen viimeisen välilehden. Paikalliset luonnokset tallentuvat automaattisesti. Siirrä muutokset projektiin valitsemalla Tallenna.
+  - Tallenna muutokset ja sulje projektin välilehti ennen kuin päivität projektin, nimeät sen uudelleen tai poistat sen.
   - Luo projekti yhdellä napsautuksella pelikansiosta tai zip-arkistosta ja pura `.rpa`-arkistot ja `.rpyc`-tavukoodi automaattisesti. Vain pelkkiä rpyc-tiedostoja sisältävät pelit tarvitsevat `unrpyc`-työkalun.
   - Tunnistaa Ren'Py 8.x- ja 7.x -moottorit automaattisesti ja valitsee täsmälleen oikean SDK:n. Puuttuva SDK ladataan automaattisesti. Jos täsmällistä versiota ei ole, valitaan saman pääversion SDK ja valinta ilmoitetaan lokissa.
   - Tunnistaa pelin mukana tulevan kohdekielisen käännöksen automaattisesti ja kysyy valintaikkunassa, miten se käsitellään. Näin samoja kohteita ei tuoda kahdesti SDK-pohjien kanssa.
@@ -119,15 +123,17 @@ Kääntämisen ja viennin lisäksi tarjolla on kaksi laajoille visuaalisille rom
   - Tukee OpenAI-yhteensopivia rajapintoja sekä esimerkiksi Anthropic Messagesn protokollia (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go ja muut). Asetuskokonaisuutta voi vaihtaa milloin tahansa. Muutos tulee voimaan heti keskeyttämättä käynnissä olevia tehtäviä. Yhteyden voi testata.
   - Kolme päättelytilan asetusta (käytä oletusta, päällä tai pois). Toimii samassa muodossa olevien thinking-parametrien kanssa esimerkiksi DeepSeek V4:ssä, GLM:ssä ja Doubaossa. Tyhjää lämpötila-asetusta ei lähetetä.
   - OpenCode Golle (`opencode.ai`) lisätään automaattisesti vakaa istunto-otsake `x-opencode-session`.
-  - Tarkista päivitykset ohjelmassa GitHub Releasesin kautta, käsin tai hiljaisesti ja automaattisesti käynnistyksen yhteydessä.
+  - Vaihda teemaa välilehtipalkissa. Asetuksista löydät ohjelman tiedot ja voit tarkistaa päivitykset GitHub Releasesista käsin tai automaattisesti taustalla käynnistyksen yhteydessä.
 - **Tehtäväjärjestelmä ja diagnostiikka**
-  - Pitkät taustatehtävät tallennetaan, ja niistä välitetään reaaliaikaista SSE-lokia. Käytettävissä ovat esiin vedettävä tehtäväkeskus, tilarivi ja käynnissä olevan tehtävän ilmaisin. Sivu- tai ohjelmapäivityksen jälkeen yhteys muodostetaan automaattisesti uudelleen ja tapahtumahistoria näytetään.
+  - Avaa tehtäväkeskus aloitussivun sivupalkista. Pitkät taustatehtävät tallennetaan, ja niistä välitetään reaaliaikaista SSE-lokia. Projektissa on esiin vedettävä tehtäväpaneeli, tilarivi ja käynnissä olevan tehtävän ilmaisin. Sivu- tai ohjelmapäivityksen jälkeen yhteys muodostetaan automaattisesti uudelleen ja tapahtumahistoria näytetään.
+  - Taustatehtävät jatkuvat, vaikka palaisit aloitussivulle tai sulkisit projektin välilehden.
   - Edistymispalkin alla oleva loki näyttää vaiheet, erät ja tulokset aikaleimoineen. Sovellus hylkää uudet tehtävät ja tavalliset muokkaukset, jotka ovat ristiriidassa käynnissä olevan tehtävän kanssa. Voit tallentaa käännöksiä käsin mallin kääntäessä. Tietoja tuhoavat toimet, kuten kyseisten käännösten tyhjentäminen kerralla, on tällöin estetty. Yritä uudelleen, kun nykyinen tehtävä on päättynyt.
   - Voit ajastaa 15 tehtävätyyppiä. Upotetun tekstin automaattinen haku käyttää vain paikallisia sääntöjä eikä kutsu mallia tai pyydä vahvistusta. Tarkistus koskee vain kohdeprojektiin jo liitettyä alkuperäisen pelin varmuuskopiota.
   - Vuorovaikutteiset tehtävät voivat odottaa käyttäjän vahvistusta, esimerkiksi olemassa olevan käännöksen tunnistuksessa tai upotetun tekstin tarkistuksessa. Valintaikkuna avautuu uudelleen sivun päivityksen jälkeen.
   - Kääntämisen voi pysäyttää nykyisen erän jälkeen tai keskeyttää heti. Uusi yritys käsittelee vain alkuperäisen tehtävän varmennettuun rajaukseen kuuluvat keskeneräiset kohteet.
   - Jos vastausvirta katkeaa vuoropuhelun tai käyttöliittymätekstien eräkäännöksen aikana, sovellus yrittää automaattisesti uudelleen. Pyyntöä kohti on yhteensä enintään 3 yritystä, joista voidaan veloittaa erikseen. Tehtävä pysähtyy, jos ensimmäisen vastauksen tai jatkon odotusaika päättyy.
   - Käyttötilastot näyttävät kehityksen mallin, tokenlajin ja projektin mukaan. Käytettävissä ovat ajanjaksokohtainen hinnoittelu ja aiempien kulujen uudelleenlaskenta. Tarkat tiedot näkyvät pyyntölokissa. Sovelluslokia voi suodattaa hakusanan, tason ja moduulin perusteella, ja sitä säilytetään oletuksena 30 päivää.
+  - **Aloitussivu → Asetukset → Käyttötilastot → Kiintiöt ja budjetit · Vain paikallisesti** Budjettivaroitus vain ilmoittaa tilanteesta. Tiukka budjetti estää pyynnöt, jos saldo ei riitä, hinta puuttuu tai enimmäisveloitusta ei ole varmistettu.
 
 </details>
 
@@ -163,6 +169,8 @@ Lataa käyttöjärjestelmäsi asennuspaketti tai siirrettävä versio [**Release
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Saatavilla arkkitehtuureille `x86_64` ja `ARM64` |
 
 ### 2. Aloita kolmella vaiheella
+
+Aloitussivulla voit hallita projekteja, määrittää malleja sekä tarkastella käyttötilastoja ja sovelluslokeja.
 
 1. **Käynnistä ohjelma**. Ohjelma jää ilmaisinalueelle. Avaa hiiren oikealla painikkeella valikko, josta voit valita `Avaa käyttöliittymä`, `Avaa selaimessa` tai `Sulje palvelu`. WebUI:n oletusosoite on `http://localhost:7861`. **Mieltymykset → Lähiverkkopalvelu** · Oletuksena pois käytöstä. Yhdistä HTTPS-yhteydellä käyttöönoton jälkeen.
    Paikallinen palvelu käyttää ensisijaisesti porttia 7861 ja lähiverkkopalvelu porttia 7862, ellet muuta oletuksia. Jos ensisijainen portti on käytössä tai järjestelmän varaama, palvelu valitsee automaattisesti vapaan portin ja näyttää sekä ensisijaisen että käytössä olevan osoitteen. Asetukset säilyvät ennallaan. Seuraavalla käynnistyskerralla palvelu kokeilee ensin alkuperäistä porttia.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Ydinsuunnittelu
-- **Erillinen käyttöliittymä ja taustapalvelu**. FastAPI REST ja SSE. Palvelin käyttää tietokantaa ainoana määräävänä tapahtumalähteenä ja kysyy ja välittää muutokset vaiheittain. Selain ylläpitää käyttöliittymän tilaa. Tehtävät säilyvät, vaikka sivu päivitetään tai suljetaan.
+- **Erillinen käyttöliittymä ja taustapalvelu** · FastAPI REST + SSE. Jokainen ikkuna näyttää tehtävien etenemisen ja mallin vastauksen reaaliajassa yhden SSE-yhteyden kautta. Kun yhteys palautuu, tallennetut tapahtumat haetaan lähettämättä pyyntöjä mallille uudelleen.
 - **Jatkuva toiminta ilmaisinalueella**. Palvelu, työpöytäikkuna ja selain ovat erillisiä prosesseja. Taustatehtävät jatkuvat, vaikka kaikki käyttöliittymät suljettaisiin.
 - **Tehtävien pysyvä tallennus**. Tehtävät ja tapahtumavirta tallennetaan tiedostoon `data/app.db`. Sivun päivityksen ja yhteyden palauttamisen jälkeen historia näytetään automaattisesti. Keskenään ristiriitaisia tehtäviä ei voi ajaa rinnakkain. Peruutustilat yhdenmukaistetaan niin, ettei `cancelled`-tilaa merkitä virheellisesti `failed`-tilaksi.
 - **SQLite-eristys**. Jokaisella projektilla on oma `project.db`. WAL-tila ja instanssikohtainen uudelleensisäänpääsyn salliva lukko sarjallistavat samanaikaisen luku- ja kirjoituskäytön. Käännökset tallennetaan yksitellen.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # pytest-testit viennin korjaukselle, erien uusintayrityksille ja tietosiirron ennakkotarkistukselle
 ├── server/                    # FastAPI-taustapalvelu
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Tehtäväjärjestelmä (tietokantatallennus, kyselyihin perustuva SSE, ask/answer, peruutus ja keskinäinen poissulku)
+│   ├── jobs/                  # Tehtävähistoria, eteneminen, vahvistukset, peruutus ja keskinäinen poissulkeminen
 │   ├── mcp_service/           # MCP-yhteyskerros (Streamable HTTP @ /mcp ja valitut tai kaikki työkalut)
 │   └── api/                   # REST-reitit (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Vue 3-, Vite-, TS- ja Naive UI -käyttöliittymä

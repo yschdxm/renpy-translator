@@ -97,6 +97,10 @@ Zusätzlich zum Übersetzen und Exportieren stehen für umfangreiche Visual Nove
 <br>
 
 - **Projektverwaltung**
+  - Unter „Projekte“ auf der Startseite können Sie mehrere Projekte gleichzeitig öffnen und in voneinander unabhängigen Tabs bearbeiten. Um zwei Projekte nebeneinander zu sehen, ziehen Sie einen Projekt-Tab aus dem Fenster oder drücken Sie `Ctrl+Shift+M`. Mit `Ctrl+Shift+Alt+M` holen Sie den aktiven Tab ins Hauptfenster zurück.
+  - Projekte verwenden standardmäßig das globale Modell. Unter „Übersetzungsmodus“ im Projekt können Sie eine andere Konfiguration wählen. Wenn Sie diese löschen, wählen Sie vor weiteren Anfragen eine neue aus.
+  - Ziehen Sie einen Projekt-Tab auf die Tableiste eines anderen Fensters, um ihn dorthin zu verschieben. Ein Zusatzfenster schließt sich automatisch, wenn Sie den letzten Tab verschieben oder schließen. Lokale Entwürfe werden automatisch gesichert. Erst mit „Speichern“ übernehmen Sie Änderungen ins Projekt.
+  - Bevor Sie ein Projekt aktualisieren, umbenennen oder löschen, speichern Sie Ihre Änderungen und schließen Sie den zugehörigen Tab.
   - Projekt per Klick aus einem Spielordner oder ZIP-Archiv erstellen, `.rpa` automatisch entpacken und `.rpyc` dekompilieren. Nur Spiele, die ausschließlich rpyc-Dateien enthalten, benötigen `unrpyc`.
   - Automatische Erkennung von Ren'Py 8.x und 7.x mit genau passendem SDK. Fehlende SDKs werden automatisch heruntergeladen. Ist die genaue Version nicht verfügbar, wird eine Version aus derselben Hauptreihe verwendet und im Protokoll vermerkt.
   - Eine bereits im Spiel vorhandene Übersetzung in der Zielsprache wird automatisch erkannt. Ein Dialog fragt nach dem weiteren Vorgehen, um doppelte Importe mit SDK-Vorlagen zu vermeiden.
@@ -119,15 +123,17 @@ Zusätzlich zum Übersetzen und Exportieren stehen für umfangreiche Visual Nove
   - Unterstützung für OpenAI-kompatible Schnittstellen und das Anthropic-Messages-Protokoll (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go und weitere). Der Wechsel zwischen Konfigurationen wird sofort wirksam und unterbricht laufende Aufgaben nicht. Ein Verbindungstest steht zur Verfügung.
   - Dreistufiger Schalter für den Denkmodus (Standard übernehmen, ein oder aus), kompatibel mit gleich aufgebauten thinking-Parametern etwa von DeepSeek V4, GLM und Doubao. Bei leerem Temperaturfeld wird der Parameter nicht gesendet.
   - Für OpenCode Go (`opencode.ai`) wird automatisch ein stabiler Sitzungsheader `x-opencode-session` hinzugefügt.
-  - Updates in der Anwendung über GitHub Releases prüfen, manuell oder automatisch und im Hintergrund beim Start
+  - In den Einstellungen finden Sie „Über“ und können auf GitHub Releases nach Updates suchen. Die Anwendung kann auch beim Start automatisch im Hintergrund nach Updates suchen.
 - **Aufgabensystem und Diagnose**
-  - Länger laufende Hintergrundaufgaben werden dauerhaft gespeichert und liefern Echtzeitprotokolle per SSE. Aufgabenübersicht zum Ausklappen, Statusleiste und Anzeige laufender Aufgaben. Nach Aktualisierung oder Neustart wird die Verbindung automatisch wiederhergestellt und der gespeicherte Verlauf angezeigt. Aufgaben, die durch einen Dienstneustart unterbrochen wurden, erscheinen als unterbrochen.
+  - Länger laufende Hintergrundaufgaben werden dauerhaft gespeichert und liefern Echtzeitprotokolle per SSE. Öffnen Sie die Aufgabenzentrale über die Seitenleiste der Startseite. Das Design wechseln Sie in der Tableiste. Im Projekt stehen ein ausklappbarer Aufgabenbereich, eine Statusleiste und eine Anzeige laufender Aufgaben zur Verfügung. Nach dem Neuladen oder einem Neustart wird die Verbindung automatisch wiederhergestellt und der gespeicherte Verlauf angezeigt. Aufgaben, die durch einen Dienstneustart unterbrochen wurden, erscheinen als unterbrochen.
+  - Wenn Sie zur Startseite zurückkehren oder einen Projekt-Tab schließen, laufen die Hintergrundaufgaben weiter.
   - Das Protokoll unter dem Fortschrittsbalken zeigt Phasen, Stapel und Ergebnisse mit Zeitstempel. Neue Aufgaben und gewöhnliche Änderungen werden abgelehnt, wenn sie mit einer laufenden Aufgabe in Konflikt stehen. Während das Modell übersetzt, können Sie Übersetzungen von Hand speichern. Destruktive Aktionen wie das gesammelte Löschen der betroffenen Übersetzungen sind dann gesperrt. Versuchen Sie es erneut, sobald die laufende Aufgabe beendet ist.
   - Sie können 15 Aufgabentypen planen. Die automatische Suche nach eingebetteten Texten nutzt nur lokale Regeln und erfordert weder einen Modellaufruf noch eine Bestätigung. Geprüft wird nur die Sicherung des Originalspiels, die bereits mit dem Zielprojekt verknüpft ist.
   - Interaktive Aufgaben können auf eine manuelle Bestätigung warten, etwa bei erkannten vorhandenen Übersetzungen oder der Prüfung eingebetteter Texte. Nach dem Aktualisieren der Seite öffnet sich der Dialog erneut.
   - Übersetzungen können nach dem aktuellen Stapel gestoppt oder sofort abgebrochen werden. Ein neuer Versuch ergänzt nur unerledigte Einträge im eindeutig bestimmbaren Umfang der ursprünglichen Aufgabe.
   - Bricht bei der Stapelübersetzung von Dialogen oder UI-Texten der Antwortstream ab, wird die Anfrage automatisch wiederholt. Insgesamt sind bis zu 3 Versuche pro Anfrage möglich, die mehrfach Kosten verursachen können. Eine Zeitüberschreitung vor der ersten Antwort oder zwischen Ausgaben stoppt die Aufgabe weiterhin.
   - Die Nutzungsstatistik zeigt Trends nach Modell, Tokentyp und Projekt. Sie unterstützt zeitabhängige Preise und die Neuberechnung früherer Kosten. Details stehen im Anfrageprotokoll. Das Anwendungsprotokoll lässt sich nach Suchbegriff, Stufe und Modul filtern und wird standardmäßig 30 Tage aufbewahrt.
+  - **Startseite → Einstellungen → Nutzungsstatistik → Kontingente und Budgets · Nur lokal** Eine Budgetwarnung ist nur ein Hinweis. Ein striktes Budget blockiert Anfragen bei zu wenig Guthaben, fehlenden Preisen oder ungeprüfter Kostenobergrenze.
 
 </details>
 
@@ -163,6 +169,8 @@ Laden Sie auf der [**Releases-Seite**](https://github.com/yschdxm/renpy-translat
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Für `x86_64` und `ARM64` verfügbar |
 
 ### 2. In drei Schritten loslegen
+
+Auf der Startseite verwalten Sie Projekte, richten Modelle ein und sehen die Nutzung und die Anwendungsprotokolle ein.
 
 1. **Anwendung starten**. Sie bleibt im Infobereich aktiv. Über das Kontextmenü können Sie jederzeit „Oberfläche öffnen“, „Im Browser öffnen“ oder „Dienst beenden“ wählen. Die Standardadresse der WebUI ist `http://localhost:7861`. **Einstellungen → LAN-Dienst** · Standardmäßig aus. Nach Aktivierung erfolgt der Zugriff über HTTPS.
    Der lokale Dienst bevorzugt standardmäßig Port 7861, der LAN-Dienst Port 7862. Ist der bevorzugte Port belegt oder vom System reserviert, wählt der Dienst automatisch einen freien Port und zeigt die bevorzugte und die tatsächlich verwendete Adresse an. Die Einstellungen bleiben unverändert. Beim nächsten Start versucht der Dienst zuerst wieder den bevorzugten Port.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Kernarchitektur
-- **Getrenntes Frontend und Backend**. FastAPI REST und SSE. Der Server verwendet die Datenbank als maßgebliche Ereignisquelle, fragt Änderungen ab und überträgt sie inkrementell. Der Browser hält den UI-Zustand. Aufgaben laufen beim Aktualisieren oder Schließen der Seite weiter.
+- **Getrenntes Frontend und Backend** · FastAPI REST + SSE. Jedes Fenster zeigt Fortschritt und Modellausgabe über eine SSE-Verbindung in Echtzeit an. Nach einem Verbindungsabbruch werden gespeicherte Ereignisse nachgeladen, ohne Modellanfragen erneut zu senden.
 - **Dauerbetrieb im Infobereich**. Dienst, Desktopfenster und Browser laufen als getrennte Prozesse. Hintergrundaufgaben laufen auch dann weiter, wenn alle Oberflächen geschlossen sind.
 - **Persistente Aufgaben**. Aufgaben und Ereignisstrom werden in `data/app.db` gespeichert. Nach Aktualisierung und Wiederverbindung wird der Verlauf automatisch abgespielt. Aufgaben, die miteinander in Konflikt stehen, können nicht gleichzeitig laufen. Abbruchzustände sind vereinheitlicht, sodass `cancelled` nicht fälschlich als `failed` erscheint.
 - **SQLite-Isolation**. Jedes Projekt hat eine eigene `project.db`. WAL-Modus und eine reentrante Sperre pro Instanz serialisieren gleichzeitige Zugriffe. Übersetzungen werden einzeln gespeichert.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # pytest-Tests für automatische Exportreparatur, Stapelwiederholung und Migrationsvorprüfung
 ├── server/                    # FastAPI-Backend
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Aufgabensystem mit DB-Persistenz, SSE per Polling, ask/answer, Abbruch und gegenseitigem Ausschluss
+│   ├── jobs/                  # Aufgabenverlauf, Fortschritt, Rückfragen, Abbruch und gegenseitiger Ausschluss
 │   ├── mcp_service/           # MCP-Anbindung (Streamable HTTP @ /mcp mit ausgewählten oder allen Werkzeugen)
 │   └── api/                   # REST-Routen (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend mit Vue 3, Vite, TS und Naive UI

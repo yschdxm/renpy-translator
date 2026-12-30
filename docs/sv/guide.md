@@ -30,6 +30,8 @@ Modellkonfiguration → Nytt projekt → Namn och rollfigurer → Gränssnittste
 
 ## 1. Modellkonfiguration
 
+Startsida → Inställningar → Modellkonfiguration
+
 ![Modellkonfiguration](../screenshots/07-settings.png)
 
 Välj leverantör eller en egen kompatibel slutpunkt, fyll i nyckel och modell-ID och kontrollera kontextfönstret och den maximala utdatalängden. Testa anslutningen, spara konfigurationen och aktivera den.
@@ -66,6 +68,16 @@ Exportera ett projektpaket, stäng av bakgrundstjänsten och kopiera hela datama
 
 ![Projekthantering](../screenshots/01-projects.png)
 
+Spara ändringarna och stäng projektets flikar i alla fönster innan du reparerar eller uppdaterar projektet.
+
+På startsidan kan du hantera projekt, konfigurera modeller och se användningsstatistik och programloggar. I projektbiblioteket på startsidan kan du öppna flera projekt samtidigt och arbeta med varje projekt på en egen flik.
+
+Tryck på `Ctrl+Shift+M` för att öppna den aktiva fliken i ett eget fönster eller på `Ctrl+Shift+Alt+M` för att flytta tillbaka den till huvudfönstret. Om det nya fönstret inte kan öppnas förblir den ursprungliga fliken öppen. Fliken följer muspekaren när du drar den.
+
+Projekt använder den globala modellen som standard. Du kan välja en annan konfiguration under ”Översättningsläge” i projektet. Om du tar bort den måste du välja en ny innan du skickar fler förfrågningar.
+
+Dra projektfliken till flikraden i ett annat fönster för att flytta den dit. Ett extra fönster stängs automatiskt när du flyttar eller stänger den sista fliken. Dra ut en flik för att öppna ett nytt fönster. Lokala utkast sparas automatiskt. Välj Spara för att tillämpa ändringarna i projektet. Välj Utkast · Exportera i projektbiblioteket för att hämta lokala utkast, även dem du behöll när du tog bort ett projekt. Via LAN finns utkasten bara i den aktuella webbläsarsessionen.
+
 Projektpaketet sparar översättningsarbetet, säkerhetskopian av originalspelet används för reparation eller för att skapa ett nytt projekt, och det exporterade spelet används för provkörning. De tre kan inte ersätta varandra.
 
 ### Nytt projekt
@@ -76,11 +88,13 @@ När du skapar ett projekt väljer du ett av 41 mål. Standardmålet följer gr�
 
 Välj originalspelets rotkatalog (som innehåller underkatalogen `game/`), en ZIP-fil eller en säkerhetskopia av originalspelet. Befintliga projektpaket kan importeras i projektbiblioteket. Vid skapandet packar programmet upp `.rpa` vid behov, anropar unrpyc för `.rpyc` som saknar källkod och skapar sedan översättningsmallar med Ren'Py SDK och importerar dem till SQLite. Windows-utgåvan innehåller dekompileringskomponenterna.
 
-Om programmet upptäcker att spelet redan har en översättning till målspråket kan du välja mellan följande åtgärder.
+Om en befintlig översättning hittas när ett projekt skapas eller uppdateras i bakgrunden visas en ny bekräftelseruta.
 
-- **Behåll översättningen och fortsätt översätta** behåller befintliga översättningar och fortsätter med tomma poster. Om katalogen innehåller flera olika översättningar bör du först kontrollera skriptlagret och katalogen.
-- **Ta bort översättningen** tar bara bort målkatalogen från arbetskopian och skapar mallarna på nytt.
-- **Avbryt**: avbryt skapandet
+När du skapar eller uppdaterar ett projekt känner appen igen vanliga alternativa namn för alla 41 målspråk. Både `chinese` och `schinese` betyder förenklad kinesiska. Om ”Befintliga översättningar hittades” visar en enda tydligt identifierad målöversättning kan du välja **Importera befintliga översättningar**, **Ta bort översättningen och översätt på nytt** eller **Avbryt**.
+
+Finns det flera översättningar kan du förhandsgranska dem, kryssa för dem du vill ha och välja **Importera valda översättningar**. För regionala varianter eller okända koder måste du bekräfta att översättningen ska användas för det aktuella målspråket. Välj **Hoppa över importen** om det inte finns någon tydlig träff. Saknas kommentarer med originaltexten återställer appen översatta repliker som matchar spelmallarna.
+
+Du kan bara ta bort målöversättningen om det är tydligt vilken mapp som tillhör den. Bara den översättningen tas bort ur spelkopian och mallarna skapas på nytt. Originalspelet, övriga språkversioner och manuella översättningar i projektet bevaras. Inga avgiftsbelagda förfrågningar skickas automatiskt.
 
 Att rätta det igenkända källspråket ändrar inte översättningsmålet. Versionsuppdateringar, reparationer och importerade projektpaket behåller projektets ursprungliga mål. Import mellan projekt fungerar bara mellan projekt med samma mål, och förenklad och traditionell kinesiska kan inte importeras direkt till varandra. Om ett äldre projekt har ett översättningslager som inte känns igen, säkerhetskopiera först och kontrollera sedan språket i de befintliga översättningarna i panelen för projektspråk. En bekräftelse konverterar inte befintliga översättningar.
 
@@ -98,9 +112,11 @@ Varje unikt arkiv sparas bara en gång. Om ett projekt inte har skapats eller up
 
 ### Projekthantering
 
+Bakgrundsuppgifter fortsätter även om du går tillbaka till startsidan eller stänger en projektflik. Spara ändringarna och stäng projektets flik innan du uppdaterar, byter namn på eller tar bort projektet.
+
 | Knapp | Beskrivning |
 |---|---|
-| Öppna | Ange som aktuellt projekt (toppfältet växlar också) |
+| Öppna | Öppnar projektet på en egen flik eller växlar till fliken om den redan är öppen |
 | Byt namn | Ändra projektnamnet, ändrar inte målspråket |
 | Uppdatera version | Uppgradera projektet på plats när en ny version av spelet kommit (se kapitel 12) |
 | Reparera projekt | Uppdatera ett äldre projekt från originalspelet efter en programuppgradering och behåll befintlig översättningsdata |
@@ -331,6 +347,8 @@ Titta först på exemplen för målspråket och varningarna om saknade tecken. F
 
 ### Uppdatera version
 
+Spara ändringarna, stäng projektfliken och leta upp projektet i projektbiblioteket på startsidan.
+
 Välj den nya spelversionen (katalog eller zip). Befintliga översättningar, namn, termer och stilguide behålls. Översatt text ärvs automatiskt utifrån källtexten, och bara ny eller ändrad text behöver översättas. En automatisk säkerhetskopia görs före uppdateringen, så att du kan återställa.
 
 Du kan uppdatera med en version av samma spel för en annan plattform. Kontrollera projektpaketet innan du delar det, eftersom borttagna källtexter och översättningar sparas där. Översättningen återställs automatiskt bara om originalet återkommer i samma skriptenhet och språklager och det finns exakt en träff.
@@ -388,6 +406,8 @@ Använd vanliga radbrytningar i mallen, märken påverkar inte layouten. Klicka 
 
 ## 14. Programlogg
 
+Startsida → Inställningar → Programlogg
+
 Under ”Programlogg” söker du bland loggar inom bevarandeperioden och filtrerar efter nivå och modul. Klicka på en händelse i tidslinjen eller listan för att visa detaljer. Aktivera ”Följ senaste loggarna” för automatisk uppdatering.
 
 Programloggar sparas dagligen på den här datorn. Som standard behålls de i 30 dagar, och det kan du ändra i logginställningarna.
@@ -400,7 +420,7 @@ Både programloggens och förfrågningsloggens tidslinje stöder zoomning med mu
 
 ## 15. Schemalagda uppgifter
 
-Låt uppgifter köras automatiskt vid en bestämd tidpunkt. Ett typiskt användningsfall är batchöversättning under modelltjänstens billigare timmar: ställ in det innan du lägger dig och se resultatet nästa dag. Skapa uppgiften under ”Arbetsflöde → Schemalagda uppgifter” i sidopanelen. Inställningarna är desamma som när du kör direkt (översättningsomfång, namnhantering, exportalternativ med mera), och du anger ett **målprojekt**: vid den bestämda tidpunkten byggs resurser för det projektet och uppgiften körs oberoende av vilket projekt som är öppet i gränssnittet.
+Låt uppgifter köras automatiskt vid en bestämd tidpunkt. Ett typiskt användningsfall är batchöversättning under modelltjänstens billigare timmar: ställ in det innan du lägger dig och se resultatet nästa dag. Skapa uppgiften under ”Startsida → Arbetsflöde → Schemalagda uppgifter” i sidopanelen. Inställningarna är desamma som när du kör direkt (översättningsomfång, namnhantering, exportalternativ med mera), och du anger ett **målprojekt**: vid den bestämda tidpunkten byggs resurser för det projektet och uppgiften körs oberoende av vilket projekt som är öppet i gränssnittet.
 
 När du byter namn på ett projekt uppdateras projektnamnet i schemana och de pausas. Du kan aktivera dem igen efter att ha granskat dem. Om du tar bort projektet blir schemana ogiltiga. Ett nytt projekt med samma namn ärver dem inte.
 
@@ -409,7 +429,7 @@ När du byter namn på ett projekt uppdateras projektnamnet i schemana och de pa
 - **Tidsfönster**: startar automatiskt varje dag inom fönstret HH:MM–HH:MM (kan korsa midnatt, till exempel 23:00–05:00). **När fönstret stängs avbryts pågående uppgifter automatiskt** (den aktuella batchen avslutas), och du kan välja endast en gång eller upprepning dagligen.
 
 - Missade tidpunkter och fönster **körs inte ikapp** (de hoppas över om datorn är avstängd eller tjänsten inte körs).
-- Utlösta uppgifter dyker upp i uppgiftscentret (statusfältet längst ned eller klockikonen), där förlopp, fel och bekräftelser hanteras. Uppgifter som kräver manuell bekräftelse, till exempel extraktion av inbäddad text, stannar på ”Väntar på bekräftelse” i uppgiftscentret.
+- Utlösta uppgifter dyker upp i uppgiftscentret, där förlopp, fel och bekräftelser hanteras. Uppgifter som kräver manuell bekräftelse, till exempel extraktion av inbäddad text, stannar på ”Väntar på bekräftelse” i uppgiftscentret.
 - Du kan schemalägga 15 typer av uppgifter. Automatisk sökning efter inbäddad text använder bara lokala regler, utan att anropa modellen eller begära bekräftelse. Kontrollen gäller bara den säkerhetskopia av originalspelet som redan är kopplad till målprojektet.
 - Uppgiftstyper som stöds: batchöversättning av dialog/UI, namnöversättning och karaktärsanalys var för sig eller tillsammans, export av spel, extraktion av inbäddad text, återskapande av källhänvisningar för gränssnittstexter, byggande av berättelse- eller relationsgrafer, export av projektpaket och nya försök med misslyckade poster.
 
@@ -439,7 +459,11 @@ Som standard ger ”Utvalda” övergripande verktyg för arbetsflöden. ”Full
 
 Anslut klienten på nytt efter att du har bytt omfång, så uppdateras verktygslistan.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Arbetsflöde för långa uppgifter
 
@@ -483,6 +507,8 @@ Om det inte finns några teckensnittsfiler att förhandsgranska, förklarar sida
 
 ## 19. Användningsstatistik
 
+Startsida → Inställningar → Användningsstatistik
+
 Automatisk uppdatering behåller sida, sortering och rullningsläge. Rapporten visar identifierade priser som saknas och antalet berörda anrop per pris.
 
 Välj start- och slutdatum och filtrera efter projekt, leverantör, modell, uppgift eller status. Visa trender per timme, dag, månad eller år. Välj färgkodning efter modell, Token-typ eller projekt och hovra för att se förbrukning. Klicka på en stapel för att granska perioden.
@@ -501,13 +527,24 @@ Som standard prissätts endast förfrågningar som skickas efter att du har spar
 
 Ange priserna på nytt om du byter leverantör eller API-adress.
 
+**Startsida → Inställningar → Användningsstatistik → Kvoter och budgetar · Endast lokal åtkomst**
+
+- **Gemensam gräns för samtidiga anrop · RPM · TPM** Gränserna delas av alla projekt. RPM begränsar anrop per minut och TPM token per minut. 0 betyder obegränsat.
+- **Daglig kostnadsgräns** En budgetvarning ger bara en avisering. En strikt budget blockerar anrop om saldot är för lågt, priser saknas eller kostnadstaket inte har verifierats. Ange dagsgränsen per valuta och UTC-förskjutning. En strikt budget reserverar maximal kostnad för debiterbara in- och utdata före varje försök, även vid omförsök. Den blockerar även anrop om valutan inte täcks eller saldot är okänt.
+- **Högsta debiterbara indata per modell (Token)** Ange gränsen per anrop som leverantören bekräftat, inklusive meddelanden, verktyg och cache.
+- **Behöver kontrolleras → Verifiera kostnad** Använd leverantörens faktura. Ange inte 0 för okända kostnader. Utelämna nycklar och meddelandeinnehåll. Om reservationen överskrids ska du verifiera kostnaden under ”Avräknad” innan du skickar fler anrop.
+
 > Efter uppgradering från v0.5.16 går det att visa de gamla förfrågningsdetaljer som har behållits, men de räknas inte in i användningssammanställningen. Kontrollera historiska kostnader mot leverantörens faktura.
 
 ## 20. Preferenser
 
+Under Preferenser hittar du Om och Sök efter uppdateringar.
+
 **Preferenser → LAN-tjänst** · Avstängd som standard. Anslut via HTTPS efter aktivering. Aktivera endast i betrodda nätverk. Inloggade kan redigera projekt, starta uppgifter och använda konfigurerade betalmodeller.
 
 Som standard försöker den lokala tjänsten först använda port 7861 och LAN-tjänsten port 7862. Om den föredragna porten används eller är reserverad av systemet väljer tjänsten automatiskt en ledig port och visar både den föredragna och den faktiska adressen. Inställningarna ändras inte. Nästa gång tjänsten startar provar den den föredragna porten först. Du hittar den aktuella HTTPS-adressen i inställningarna för LAN-tjänsten.
+
+Om den tidigare adressen slutar fungera efter ett nätverksbyte bekräftar du den föreslagna lokala IPv4-adressen och klickar sedan på ”Tillämpa”. Lämna lösenordsfältet tomt för att behålla det nuvarande lösenordet.
 
 - Tillåt LAN-åtkomst → LAN IPv4 → Port (7862) → Lösenord (Minst 12 tecken) → Tillämpa
 - `https://192.168.1.10:7862` · Användarnamn `rt` · Kontrollera det självsignerade certifikatets SHA-256-fingeravtryck före inloggning.
@@ -550,13 +587,17 @@ Det aktiva lagret är skiftlägeskänsligt. Skrivskyddade äldre lager kan grans
 
 ## 22. Projektöversikt
 
-När inställningarna är klara visar projektbiblioteket en checklista från konfiguration av modellen till export och provkörning. Öppna ett projekt för att fortsätta från översikten, eller öppna ”Hjälp och om → Kom igång” uppe till höger när som helst och hoppa till det steg du vill läsa om.
+Öppna Uppgiftscenter från sidofältet på startsidan. Byt tema på flikraden och gå till Preferenser för att se versionsnumret och söka efter uppdateringar.
 
 Kontroller före översättning → Granskning av namnkopplingar / Granskning av inbäddad text
 
 Kontrollera först namn, termer och stil, och översätt sedan gränssnitt och dialoger i omgångar. Kontrollera teckensnitt, variabler och märken före export. Packa upp det exporterade spelet och testa menyer, sparfiler och förgreningar i själva spelet.
 
 ### Uppgiftscenter
+
+I ett projekt öppnar du Uppgiftscenter från det övre fältet. Alternativet finns inte i projektets sidofält. Bakgrundsuppgifter fortsätter även om du går tillbaka till startsidan eller stänger en projektflik.
+
+Äldre uppgifter som säkert kan kopplas till ett projekt visas i skrivskyddat läge i det projektet. Poster som inte säkert kan kopplas till ett projekt hittar du i Uppgiftscenter på startsidan.
 
 För mätbara steg visas den bearbetade mängden och totalen ovanför den gemensamma förloppsindikatorn, till exempel `12/30` eller `80/200 MiB`.
 

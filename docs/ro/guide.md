@@ -30,6 +30,8 @@ Configurarea modelului → Proiect nou → Nume și personaje → Șiruri de int
 
 ## 1. Configurarea modelului
 
+Acasă → Setări → Configurarea modelului
+
 ![Configurarea modelului](../screenshots/07-settings.png)
 
 Alege un furnizor sau o interfață personalizată compatibilă, completează cheia și ID-ul modelului și verifică fereastra de context și lungimea maximă de ieșire. Testează conexiunea, salvează și activează configurația.
@@ -66,6 +68,16 @@ Aici sunt păstrate proiectele, configurațiile, jurnalele, exporturile și alte
 
 ![Gestionarea proiectelor](../screenshots/01-projects.png)
 
+Înainte de a repara sau actualiza un proiect, salvează modificările și închide filele proiectului în toate ferestrele.
+
+În pagina Acasă poți gestiona proiectele, configura modelele și consulta statisticile de utilizare și jurnalul aplicației. Din biblioteca de proiecte de pe pagina Acasă poți deschide mai multe proiecte simultan și lucra la fiecare într-o filă separată.
+
+Apasă `Ctrl+Shift+M` pentru a deschide fila activă într-o fereastră separată sau `Ctrl+Shift+Alt+M` pentru a o readuce în fereastra principală. Dacă noua fereastră nu se deschide, fila inițială rămâne deschisă. Fila urmărește indicatorul mouse-ului când o tragi.
+
+Proiectele folosesc implicit modelul global. Puteți alege altă configurație în secțiunea „Mod de traducere” a proiectului. Dacă o ștergeți, selectați alta înainte de a trimite cereri noi.
+
+Trageți fila proiectului pe bara de file a altei ferestre pentru a o muta acolo. Fereastra secundară se închide automat când mutați sau închideți ultima filă. Trageți o filă în afara ferestrei pentru a deschide alta. Ciornele locale se salvează automat. Alegeți Salvare pentru a aplica modificările în proiect. În biblioteca de proiecte, alegeți Ciornă · Export pentru a recupera inclusiv ciornele păstrate la ștergerea unui proiect. Prin LAN, ciornele rămân doar în sesiunea curentă a browserului.
+
 Pachetul proiectului păstrează activitatea de traducere. Copia de rezervă a jocului original este folosită pentru reparare sau pentru crearea altui proiect. Jocul exportat este destinat unei rulări de probă. Aceste trei componente nu se pot înlocui una pe alta.
 
 ### Proiect nou
@@ -76,11 +88,13 @@ La crearea unui proiect, alege una dintre cele 41 de limbi țintă. Limba țint�
 
 Alege directorul rădăcină al jocului original, care conține subdirectorul `game/`, o arhivă ZIP a jocului sau o copie de rezervă a jocului original. Pachetele de proiect existente pot fi importate în biblioteca de proiecte. La creare, aplicația extrage după necesar arhivele `.rpa`, folosește unrpyc pentru fișierele `.rpyc` al căror cod sursă lipsește, apoi generează șabloane de traducere cu Ren'Py SDK și le importă în SQLite. Pachetul de instalare pentru Windows include componentele de decompilare.
 
-Dacă aplicația detectează că jocul are deja o traducere în limba țintă, poți alege una dintre următoarele acțiuni.
+Dacă se găsește o traducere existentă în timpul creării sau actualizării unui proiect în fundal, fereastra de confirmare se deschide din nou.
 
-- **Păstrează traducerile și continuă traducerea** Păstrează traducerile existente și continuă cu intrările goale. Dacă directorul conține mai multe traduceri amestecate, verifică mai întâi nivelul scriptului și directorul.
-- **Elimină versiunea de traducere** Elimină directorul țintă numai din copia de lucru și regenerează șabloanele.
-- **Anulează**: renunță la crearea proiectului
+La crearea sau actualizarea unui proiect, aplicația recunoaște denumirile alternative uzuale pentru toate cele 41 de limbi țintă. De exemplu, `chinese` și `schinese` indică chineza simplificată. Dacă „S-au găsit traduceri existente” afișează o singură traducere țintă identificată clar, alege **Importă traducerile existente**, **Șterge traducerea și tradu din nou** sau **Anulează**.
+
+Dacă sunt mai multe, previzualizează-le, bifează traducerile dorite și apasă **Importă traducerile selectate**. Pentru variante regionale sau coduri necunoscute, confirmă că traducerea poate fi folosită pentru limba țintă curentă. Dacă nu există o potrivire clară, alege **Omite importul**. Dacă lipsesc comentariile cu textul original, aplicația recuperează traducerile replicilor care corespund șabloanelor jocului.
+
+Ștergerea este disponibilă numai când dosarul aparține în mod clar traducerii țintă. Se elimină doar această traducere din copia jocului și se regenerează șabloanele. Jocul original, celelalte versiuni lingvistice și traducerile manuale din proiect rămân intacte. Nu se trimit automat cereri contra cost.
 
 Corectarea limbii identificate pentru textul original nu schimbă limba țintă a traducerii. Actualizarea versiunii, repararea și importul pachetului proiectului păstrează ținta inițială a proiectului. Importul între proiecte funcționează numai pentru aceeași limbă țintă. Proiectele în chineza simplificată și cele în chineza tradițională nu pot importa direct unele din altele. Dacă un proiect vechi conține un nivel de traducere nerecunoscut, creează mai întâi o copie de rezervă, apoi verifică în panoul de limbă al proiectului limba traducerilor existente. Confirmarea nu convertește traducerile existente.
 
@@ -101,9 +115,11 @@ Aceeași arhivă este păstrată o singură dată. Dacă crearea sau actualizare
 
 ### Gestionarea proiectelor
 
+Activitățile din fundal continuă când revii la pagina Acasă sau închizi fila unui proiect. Înainte de a actualiza, redenumi sau șterge un proiect, salvează modificările și închide fila proiectului.
+
 | Buton | Descriere |
 |---|---|
-| Deschide | Setează proiectul curent. Bara de sus trece la el. |
+| Deschide | Deschide proiectul într-o filă separată sau trece la fila lui dacă este deja deschisă |
 | Redenumește | Schimbă numele proiectului, păstrând limba țintă. |
 | Actualizează versiunea | Actualizează proiectul pe loc când apare o versiune nouă a jocului, conform capitolului 12. |
 | Repară proiectul | Reîmprospătează proiectele vechi cu jocul original după actualizarea aplicației, păstrând datele de traducere existente. |
@@ -334,6 +350,8 @@ Consultă mai întâi exemplul în limba țintă și avertismentele privind cara
 
 ### Actualizarea versiunii
 
+Salvează modificările, închide fila proiectului și caută proiectul în biblioteca de pe pagina Acasă.
+
 Alege noua versiune a jocului, ca director sau ZIP. Traducerile, numele, termenii și ghidul de stil existente se păstrează. Textele deja traduse sunt moștenite automat după textul original. Numai textele noi sau modificate necesită traducere. Înainte de actualizare se creează automat o copie de rezervă, astfel încât actualizarea poate fi anulată și proiectul readus la starea anterioară.
 
 Puteți folosi o versiune a aceluiași joc pentru altă platformă. Verificați pachetul proiectului înainte de a-l distribui, deoarece păstrează textele eliminate și traducerile lor. Traducerea se restabilește automat numai dacă originalul revine în aceeași unitate de script și în același strat lingvistic și există o singură potrivire.
@@ -391,6 +409,8 @@ Rândurile noi folosesc caracterul obișnuit de linie nouă din șablon. Etichet
 
 ## 14. Jurnalul aplicației
 
+Acasă → Setări → Jurnalul aplicației
+
 În „Jurnalul aplicației”, caută înregistrările păstrate și filtrează după nivel și modul. Apasă un eveniment din cronologie sau din listă pentru a-i vedea detaliile. Activează „Urmărește cele mai noi jurnale” pentru reîmprospătare automată.
 
 Jurnalele aplicației sunt păstrate zilnic pe acest computer. Perioada implicită este de 30 de zile și poate fi modificată în setările jurnalului.
@@ -403,7 +423,7 @@ Cronologiile jurnalului aplicației și jurnalului de cereri permit mărirea cu 
 
 ## 15. Sarcini programate
 
-Programează executarea automată la momentul dorit. Un exemplu obișnuit este traducerea în lot în intervalele cu preț redus ale serviciului de model. Poți configura o sarcină seara și verifica rezultatele a doua zi. Creeaz-o în bara laterală, la „Flux → Sarcini programate”. Parametrii pot fi stabiliți la fel ca pentru executarea directă, inclusiv domeniul traducerii, modul numelor și opțiunile de export. Alege și **proiectul țintă**. La momentul stabilit, sarcina construiește resursele necesare pentru acel proiect și se execută independent de proiectul deschis în interfață.
+Programează executarea automată la momentul dorit. Un exemplu obișnuit este traducerea în lot în intervalele cu preț redus ale serviciului de model. Poți configura o sarcină seara și verifica rezultatele a doua zi. Creeaz-o în bara laterală, la „Acasă → Flux → Sarcini programate”. Parametrii pot fi stabiliți la fel ca pentru executarea directă, inclusiv domeniul traducerii, modul numelor și opțiunile de export. Alege și **proiectul țintă**. La momentul stabilit, sarcina construiește resursele necesare pentru acel proiect și se execută independent de proiectul deschis în interfață.
 
 Când redenumiți un proiect, sarcinile programate folosesc noul nume al proiectului și sunt suspendate. Le puteți reactiva după verificare. Ștergerea proiectului invalidează programările. Un proiect nou cu același nume nu le moștenește.
 
@@ -412,7 +432,7 @@ Când redenumiți un proiect, sarcinile programate folosesc noul nume al proiect
 - **Interval orar**: pornește automat în fiecare zi în intervalul HH:MM–HH:MM, care poate trece de miezul nopții, de exemplu 23:00–05:00. **La sfârșitul intervalului, sarcinile în curs sunt anulate automat**, iar lotul curent se încheie. Poți alege o singură executare sau repetarea zilnică.
 
 - Un moment sau interval ratat **nu este executat ulterior**. Dacă computerul este oprit sau serviciul nu rulează, executarea este omisă.
-- Sarcina declanșată apare în Centrul de sarcini, accesibil din bara de stare de jos sau din clopoțel. Progresul, eșecurile și confirmările se gestionează acolo. Sarcinile care necesită confirmare manuală, precum extragerea textului încorporat, rămân în Centrul de sarcini în starea „În așteptarea confirmării”.
+- Sarcina declanșată apare în Centrul de sarcini. Progresul, eșecurile și confirmările se gestionează acolo. Sarcinile care necesită confirmare manuală, precum extragerea textului încorporat, rămân în Centrul de sarcini în starea „În așteptarea confirmării”.
 - Puteți programa 15 tipuri de sarcini. Scanarea automată a textului încorporat folosește doar reguli locale, fără a apela modelul sau a cere confirmare. Se verifică doar copia de rezervă a jocului original deja asociată proiectului țintă.
 - Tipurile acceptate sunt traducerea în lot a dialogurilor și șirurilor de interfață, traducerea numelor și analiza personajelor, separat sau împreună, exportul jocului, extragerea textului încorporat, reconstruirea provenienței textelor de interfață, construirea graficului poveștii și al relațiilor, exportul pachetului proiectului și reîncercarea intrărilor eșuate.
 
@@ -442,7 +462,11 @@ Modul implicit „Selecție” oferă instrumente pentru fluxuri de lucru. Modul
 
 După schimbarea domeniului, reconectează clientul pentru a reîmprospăta lista de instrumente.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Fluxul pentru sarcini lungi
 
@@ -486,6 +510,8 @@ Dacă nu există fișiere de font pentru previzualizare, pagina precizează aces
 
 ## 19. Statistici de utilizare
 
+Acasă → Setări → Statistici de utilizare
+
 Actualizarea automată păstrează pagina, ordinea și poziția de derulare. Raportul indică tarifele lipsă identificate și numărul de cereri afectate de fiecare.
 
 Alege datele de început și de sfârșit și filtrează după proiect, furnizor, model, sarcină sau stare. Poți vedea tendințele pe ore, zile, luni sau ani. Alege modelul, tipul de token sau proiectul pentru colorarea graficului și treci cursorul peste elemente pentru a vedea consumul fiecăruia. Apasă o bară pentru detaliile intervalului respectiv.
@@ -504,13 +530,24 @@ Implicit sunt tarifate numai cererile trimise după salvare. După ce bifezi „
 
 După schimbarea furnizorului sau a adresei API, configurează din nou prețurile unitare.
 
+**Acasă → Setări → Statistici de utilizare → Cote și bugete · Doar acces local**
+
+- **Limită comună de solicitări simultane · RPM · TPM** Limitele sunt comune tuturor proiectelor. RPM limitează solicitările pe minut, iar TPM numărul de tokeni pe minut. 0 înseamnă fără limită.
+- **Limită zilnică de cheltuieli** Alerta de buget doar te anunță. Bugetul strict blochează solicitările dacă soldul este insuficient, lipsesc tarifele sau plafonul de facturare nu este verificat. Setează limita zilnică după monedă și decalajul UTC. Înainte de fiecare încercare, inclusiv la reluare, bugetul strict rezervă costul maxim al intrării și ieșirii facturabile. Blochează solicitările și dacă moneda nu este acoperită sau soldul este necunoscut.
+- **Limita intrării facturabile pe model (Token)** Introdu limita pe solicitare verificată la furnizor, inclusiv mesajele, instrumentele și memoria cache.
+- **De verificat → Verifică costul** Folosește factura furnizorului. Nu introduce 0 dacă nu cunoști costul. Omite cheile și conținutul mesajelor. La depășirea rezervării, verifică suma în „Decontat” înainte de a trimite alte solicitări.
+
 > După actualizarea la v0.5.16, detaliile cererilor vechi care au fost păstrate pot fi consultate, dar nu sunt adăugate ulterior în rezumatele de utilizare. Pentru verificarea costurilor istorice, folosește factura furnizorului.
 
 ## 20. Preferințe
 
+În Preferințe găsești opțiunile „Despre” și „Verifică actualizările”.
+
 **Preferințe → Serviciu LAN** · Dezactivat implicit. După activare, conectează-te prin HTTPS. Activează numai în rețele de încredere. Utilizatorii conectați pot modifica proiecte, rula sarcini și folosi modelele cu plată configurate.
 
 În mod implicit, serviciul local încearcă mai întâi portul 7861, iar serviciul LAN, portul 7862. Dacă portul preferat este ocupat sau rezervat de sistem, serviciul alege automat un port liber și afișează atât adresa preferată, cât și adresa folosită efectiv. Setările rămân neschimbate. La următoarea pornire, serviciul va încerca din nou mai întâi portul preferat. Verifică adresa HTTPS actuală în setările serviciului LAN.
+
+Dacă adresa veche nu mai funcționează după schimbarea rețelei, confirmă adresa IPv4 locală sugerată, apoi apasă pe „Aplică setările”. Lasă câmpul parolei necompletat pentru a păstra parola actuală.
 
 - Permite accesul prin LAN → LAN IPv4 → Port (7862) → Parolă (Cel puțin 12 caractere) → Aplică setările
 - `https://192.168.1.10:7862` · Utilizator `rt` · Verifică amprenta SHA-256 a certificatului autosemnat înainte de autentificare.
@@ -553,13 +590,17 @@ Numele nivelului activ face distincție între litere mari și mici. Nivelurile 
 
 ## 22. Prezentarea proiectului
 
-După finalizarea configurării, biblioteca de proiecte afișează o listă de verificare, de la configurarea modelului până la exportul pentru testare. După deschiderea proiectului, poți continua în pagina de prezentare. Poți apăsa oricând „Ajutor și despre → Ghid pentru începători” în colțul din dreapta sus pentru a trece direct la pasul dorit.
+Deschide Centrul de sarcini din bara laterală a paginii Acasă. Schimbă tema din bara de file, iar în Preferințe vezi versiunea aplicației și verifică dacă există actualizări.
 
 Verificare înainte de traducere → Verificarea asocierilor de nume / Verificarea textului încorporat
 
 Verifică mai întâi numele, termenii și stilul, apoi traduce în loturi interfața și dialogurile. Înainte de export, verifică fonturile, variabilele și etichetele. După dezarhivarea produsului final, testează efectiv meniurile, salvările jocului și ramurile.
 
 ### Centrul de sarcini
+
+În proiect, deschide Centrul de sarcini din bara de sus. Bara laterală a proiectului nu are această opțiune. Activitățile din fundal continuă când revii la pagina Acasă sau închizi fila unui proiect.
+
+Sarcinile vechi pentru care se poate confirma proiectul de origine sunt afișate în acel proiect doar pentru citire. Dacă proiectul de origine nu poate fi identificat, poți consulta înregistrările în Centrul de sarcini de pe pagina Acasă.
 
 La pașii măsurabili, deasupra barei de progres general apar cantitatea procesată și totalul, de exemplu `12/30` sau `80/200 MiB`.
 

@@ -97,6 +97,10 @@ Oprócz tłumaczenia i eksportu dostępne są dwa widoki pomocnicze dla dużych 
 <br>
 
 - **Zarządzanie projektami**
+  - W bibliotece projektów na stronie głównej możesz otworzyć kilka projektów naraz i pracować nad każdym w osobnej karcie.
+  - Projekty domyślnie używają modelu globalnego. Inną konfigurację możesz wybrać w sekcji „Tryb tłumaczenia” projektu. Jeśli ją usuniesz, wybierz nową przed wysłaniem kolejnych żądań.
+  - Przeciągnij kartę projektu na pasek kart innego okna, aby ją tam przenieść. Dodatkowe okno zamknie się automatycznie po przeniesieniu lub zamknięciu ostatniej karty. Przeciągnij kartę poza okno, aby otworzyć nowe. Lokalne wersje robocze zapisują się automatycznie. Wybierz Zapisz, aby wprowadzić zmiany w projekcie.
+  - Przed aktualizacją, zmianą nazwy lub usunięciem projektu zapisz zmiany i zamknij jego kartę.
   - Tworzenie projektu jednym kliknięciem z katalogu gry lub archiwum ZIP, automatyczne rozpakowanie `.rpa` i dekompilacja `.rpyc` (`unrpyc` jest wymagany tylko w grach zawierających wyłącznie rpyc)
   - Automatyczne wykrywanie Ren'Py 8.x / 7.x i dokładne dopasowanie SDK. Brakujący SDK jest pobierany automatycznie, a przy braku dokładnej wersji program wybiera inną z tej samej głównej gałęzi i informuje o tym w dzienniku
   - Automatyczne wykrywanie gotowego tłumaczenia w języku docelowym i pytanie o dalsze działanie, aby zapobiec podwójnemu importowi z szablonami SDK
@@ -119,15 +123,17 @@ Oprócz tłumaczenia i eksportu dostępne są dwa widoki pomocnicze dla dużych 
   - Obsługa interfejsów zgodnych z OpenAI i protokołów takich jak Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go i inne). Przełączenie konfiguracji działa natychmiast bez przerywania bieżącego zadania. Dostępny jest test połączenia
   - Trzy stany trybu rozumowania (domyślny / włączony / wyłączony), zgodne z parametrem thinking o tej samej strukturze w DeepSeek V4, GLM, Doubao i innych. Pusta temperatura nie jest wysyłana
   - OpenCode Go (`opencode.ai`) automatycznie dodaje stabilny nagłówek sesji `x-opencode-session`
-  - Sprawdzanie aktualizacji w aplikacji (GitHub Release), ręcznie lub automatycznie i bez komunikatu przy uruchomieniu
+  - Motyw zmienisz na pasku kart. W Preferencjach znajdziesz opcje „O programie” i „Sprawdź aktualizacje”. Program sprawdza dostępność aktualizacji w GitHub Releases na żądanie lub automatycznie w tle przy uruchomieniu.
 - **System zadań i diagnostyka**
-  - Długotrwałe zadania w tle z utrwalaniem stanu i dziennikiem SSE na żywo, panel centrum zadań, pasek stanu i wskaźnik trwających operacji. Odświeżenie lub restart automatycznie wznawia połączenie i odtwarza zdarzenia
+  - Stan długotrwałych zadań w tle jest zapisywany. Dziennik SSE pokazuje zdarzenia na żywo, a znacznik sygnalizuje trwające operacje. Po odświeżeniu lub ponownym uruchomieniu aplikacja automatycznie wznawia połączenie i odtwarza zdarzenia.
+  - Otwórz Centrum zadań z paska bocznego na stronie głównej. W projekcie otwórz Centrum zadań z górnego paska. Na pasku bocznym projektu nie ma tej opcji. Po powrocie na stronę główną lub zamknięciu karty projektu zadania w tle są nadal wykonywane.
   - Dziennik pod paskiem postępu pokazuje etapy, partie i wyniki wraz z godziną. Aplikacja odrzuca nowe zadania i zwykłe zmiany, które kolidują z trwającym zadaniem. Gdy model tłumaczy, można ręcznie zapisywać tłumaczenia. Operacje grożące utratą danych, takie jak zbiorcze usunięcie tych tłumaczeń, są wtedy zablokowane. Spróbuj ponownie po zakończeniu bieżącego zadania.
   - Można zaplanować 15 typów zadań. Automatyczne wyszukiwanie tekstu osadzonego używa wyłącznie reguł lokalnych, bez wywoływania modelu i bez potwierdzenia. Weryfikacja obejmuje tylko kopię zapasową oryginalnej gry już powiązaną z projektem docelowym.
   - Zadania interaktywne mogą czekać na potwierdzenie użytkownika, np. po wykryciu tłumaczenia lub w trakcie sprawdzania tekstu osadzonego. Po odświeżeniu strony okno dialogowe otwiera się automatycznie
   - Tłumaczenie można zatrzymać po obecnej partii lub przerwać od razu. Ponowienie obejmuje tylko nieukończone pozycje w potwierdzonym zakresie pierwotnego zadania
   - Jeśli podczas tłumaczenia dialogów lub interfejsu partiami połączenie strumieniowe zostanie przerwane, aplikacja automatycznie ponowi żądanie. Limit to łącznie 3 próby na żądanie. Opłata może zostać naliczona ponownie. Przekroczenie czasu oczekiwania na początek lub dalszą część odpowiedzi zatrzymuje zadanie.
   - Statystyki użycia pokazują trendy według modelu, typu tokenów i projektu. Obsługują stawki zależne od czasu oraz przeliczanie kosztów historycznych. Szczegóły dostępne są w dzienniku żądań. Dziennik aplikacji można filtrować według słowa kluczowego, poziomu i modułu, a domyślny okres przechowywania wynosi 30 dni
+  - **Strona główna → Ustawienia → Statystyki użycia → Limity i budżety · Tylko lokalnie** Ostrzeżenie budżetowe tylko informuje. Ścisły budżet blokuje żądania, jeśli brakuje środków, cen lub potwierdzonej górnej granicy opłat.
 
 </details>
 
@@ -163,6 +169,8 @@ Przejdź na [**stronę Releases**](https://github.com/yschdxm/renpy-translator/r
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Dostępne architektury `x86_64` i `ARM64` |
 
 ### 2. Pierwsze kroki w trzech etapach
+
+Na stronie głównej możesz zarządzać projektami, konfigurować modele oraz przeglądać statystyki użycia i dziennik aplikacji.
 
 1. **Uruchom aplikację**. Działa w zasobniku systemowym. Kliknij ikonę prawym przyciskiem, aby wybrać `Otwórz interfejs`, `Otwórz w przeglądarce` lub `Zatrzymaj usługę`. Domyślny adres WebUI to `http://localhost:7861`. **Preferencje → Usługa LAN** · Domyślnie wyłączona. Po włączeniu korzystaj z HTTPS.
    Domyślnie usługa lokalna próbuje najpierw użyć portu 7861, a usługa LAN portu 7862. Jeśli preferowany port jest zajęty lub zarezerwowany przez system, usługa automatycznie wybiera wolny port i pokazuje oba adresy, preferowany i faktycznie używany. Ustawienia pozostają bez zmian. Przy następnym uruchomieniu usługa ponownie zacznie od preferowanego portu.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Główne założenia
-- **Rozdzielenie frontendu i backendu**. FastAPI REST + SSE. Serwer używa bazy jako jedynego źródła prawdy o zdarzeniach, odpytuje ją i przesyła przyrostowe aktualizacje. Przeglądarka utrzymuje stan interfejsu, a odświeżenie lub zamknięcie strony nie przerywa zadań.
+- **Rozdzielenie frontendu i backendu** · FastAPI REST + SSE. Każde okno wyświetla postęp i odpowiedzi modelu na żywo przez jedno połączenie SSE. Po ponownym połączeniu zapisane zdarzenia są pobierane bez powtarzania żądań do modelu.
 - **Stała obecność w zasobniku**. Usługa, okno aplikacji i przeglądarka to odrębne procesy. Zadania w tle działają po zamknięciu wszystkich interfejsów.
 - **Utrwalanie zadań**. Zadania i strumień zdarzeń są zapisywane w `data/app.db` i automatycznie odtwarzane po ponownym połączeniu. Kolidujące zadania nie mogą działać jednocześnie. Stan anulowania jest normalizowany (`cancelled` nie jest błędnie oznaczany jako `failed`).
 - **Izolacja SQLite**. Każdy projekt ma własny `project.db`. Tryb WAL i blokada wielokrotnego wejścia na poziomie instancji serializują równoległe odczyty i zapisy. Tłumaczenia zapisywane są po jednej pozycji.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # Testy pytest (samonaprawa eksportu / ponawianie partii / kontrola przed migracją)
 ├── server/                    # Backend FastAPI
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # System zadań (utrwalanie w bazie + odpytywanie SSE + ask/answer + anulowanie i wzajemne wykluczanie)
+│   ├── jobs/                  # Historia zadań, postęp, potwierdzanie, anulowanie i wzajemne wykluczanie
 │   ├── mcp_service/           # Warstwa integracji MCP (Streamable HTTP @ /mcp + wybrane lub wszystkie narzędzia)
 │   └── api/                   # Trasy REST (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend Vue 3 + Vite + TS + Naive UI

@@ -97,6 +97,10 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 <br>
 
 - **Quản lý dự án**
+  - Từ thư viện dự án trên Trang chủ, bạn có thể mở nhiều dự án cùng lúc và làm việc với từng dự án trên một thẻ riêng.
+  - Theo mặc định, các dự án dùng mô hình chung. Bạn có thể chọn cấu hình khác trong mục “Chế độ dịch” của dự án. Nếu xóa cấu hình đó, hãy chọn lại trước khi gửi yêu cầu mới.
+  - Kéo thẻ dự án vào thanh thẻ của cửa sổ khác để chuyển thẻ sang đó. Cửa sổ phụ tự động đóng khi bạn chuyển hoặc đóng thẻ cuối cùng. Bạn cũng có thể kéo thẻ ra ngoài để mở cửa sổ mới. Bản nháp cục bộ được lưu tự động. Chọn Lưu để áp dụng thay đổi vào dự án.
+  - Trước khi cập nhật, đổi tên hoặc xóa dự án, hãy lưu các thay đổi và đóng thẻ của dự án đó.
   - Tạo dự án bằng một cú nhấp từ thư mục trò chơi hoặc gói zip, tự giải nén `.rpa` và dịch ngược `.rpyc` (chỉ trò chơi rpyc-only cần `unrpyc`)
   - Tự nhận diện hai dòng engine Ren'Py 8.x / 7.x và khớp chính xác SDK. Tự tải khi thiếu. Nếu không có đúng phiên bản, dùng SDK cùng phiên bản chính và ghi rõ trong nhật ký.
   - Tự phát hiện bản dịch sang ngôn ngữ đích đi kèm trò chơi và mở hộp thoại chọn cách xử lý để tránh nhập trùng với mẫu SDK
@@ -119,15 +123,17 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
   - Hỗ trợ API tương thích OpenAI và các giao thức như Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go, v.v.). Chuyển cấu hình bất cứ lúc nào, áp dụng ngay mà không gián đoạn tác vụ đang chạy. Có chức năng «Kiểm tra kết nối».
   - Ba trạng thái cho chế độ suy luận (theo mặc định / bật / tắt), tương thích các tham số thinking cùng định dạng của DeepSeek V4, GLM, Doubao, v.v. Bỏ trống nhiệt độ để không gửi tham số này.
   - OpenCode Go (`opencode.ai`) tự chèn tiêu đề phiên `x-opencode-session` ổn định
-  - Chức năng «Kiểm tra cập nhật» trong ứng dụng qua GitHub Release, hỗ trợ kiểm tra thủ công và tự kiểm tra âm thầm khi khởi động
+  - Bạn có thể đổi chủ đề trên thanh thẻ. Trong Tùy chọn có các mục Giới thiệu và Kiểm tra cập nhật. Ứng dụng kiểm tra cập nhật trên GitHub Releases theo yêu cầu hoặc tự động chạy ngầm khi khởi động.
 - **Hệ thống tác vụ và chẩn đoán**
-  - Tác vụ dài chạy và lưu trạng thái ở nền cùng nhật ký SSE thời gian thực. Có ngăn Trung tâm tác vụ, thanh trạng thái và huy hiệu đang chạy. Khi làm mới hoặc khởi động lại, ứng dụng tự kết nối lại và phát lại sự kiện.
+  - Tác vụ dài chạy và lưu trạng thái ở nền, có nhật ký SSE thời gian thực và huy hiệu đang chạy. Khi làm mới hoặc khởi động lại, ứng dụng tự kết nối lại và phát lại sự kiện.
+  - Mở Trung tâm tác vụ từ thanh bên của Trang chủ. Trong dự án, hãy mở Trung tâm tác vụ từ thanh trên cùng. Thanh bên của dự án không có mục này. Các tác vụ nền vẫn tiếp tục khi bạn quay lại Trang chủ hoặc đóng thẻ dự án.
   - Nhật ký dưới thanh tiến trình hiển thị các giai đoạn, lô và kết quả kèm thời gian. Ứng dụng từ chối cả tác vụ mới lẫn chỉnh sửa thông thường nếu có xung đột với tác vụ đang chạy. Trong lúc mô hình dịch, bạn vẫn có thể lưu bản dịch thủ công. Các thao tác gây mất dữ liệu như xóa hàng loạt bản dịch liên quan sẽ bị chặn. Hãy thử lại khi tác vụ hiện tại kết thúc.
   - Bạn có thể lên lịch cho 15 loại tác vụ. Tính năng tự động quét văn bản nhúng chỉ dùng quy tắc cục bộ, không gọi mô hình và không cần xác nhận. Tác vụ kiểm tra chỉ áp dụng cho bản sao lưu trò chơi gốc đã liên kết với dự án đích.
   - Tác vụ tương tác có thể tạm dừng chờ xác nhận thủ công, chẳng hạn khi phát hiện bản dịch có sẵn hoặc cần rà soát văn bản nhúng. Hộp thoại tự mở lại khi làm mới trang.
   - Có thể chọn **Dừng sau khi hoàn tất lô hiện tại** để chờ và lưu kết quả của các yêu cầu đã gửi, hoặc **Dừng ngay** để ngắt yêu cầu. Nhà cung cấp vẫn có thể tính phí cho yêu cầu đã gửi. Khi thử lại, ứng dụng chỉ xử lý các mục chưa hoàn tất trong phạm vi xác định được của tác vụ gốc.
   - Khi dịch hàng loạt hội thoại hoặc văn bản giao diện, ứng dụng tự động thử lại nếu luồng phản hồi bị ngắt. Mỗi yêu cầu được thử tối đa 3 lần kể cả lần đầu và có thể bị tính phí nhiều lần. Tác vụ dừng nếu hết thời gian chờ phần đầu hoặc phần tiếp theo của phản hồi.
   - Trang thống kê sử dụng hiển thị xu hướng theo mô hình, loại Token và dự án, hỗ trợ định giá theo khung giờ và tính lại chi phí lịch sử. Có thể xem chi tiết trong nhật ký yêu cầu. Nhật ký ứng dụng lọc được theo từ khóa, mức độ và mô-đun, mặc định giữ 30 ngày.
+  - **Trang chủ → Cài đặt → Thống kê mức sử dụng → Hạn mức và ngân sách · Chỉ truy cập cục bộ** Cảnh báo ngân sách chỉ nhắc nhở. Ngân sách nghiêm ngặt chặn yêu cầu nếu không đủ số dư, thiếu đơn giá hoặc chưa xác minh mức phí tối đa.
 
 </details>
 
@@ -163,6 +169,8 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Có hai kiến trúc `x86_64` và `ARM64` |
 
 ### 2. Bắt đầu trong ba bước
+
+Trên Trang chủ, bạn có thể quản lý dự án, cấu hình mô hình, xem thống kê mức sử dụng và nhật ký ứng dụng.
 
 1. **Khởi động ứng dụng**. Sau khi chạy, ứng dụng thường trực trong khay hệ thống. Nhấp phải biểu tượng khay để chọn **Mở giao diện**, **Mở trong trình duyệt** hoặc **Dừng dịch vụ** bất cứ lúc nào. Địa chỉ WebUI mặc định là `http://localhost:7861`. **Tùy chọn → Dịch vụ LAN** · Mặc định tắt. Sau khi bật, kết nối qua HTTPS.
    Theo mặc định, dịch vụ cục bộ thử cổng 7861 trước, còn dịch vụ LAN thử cổng 7862 trước. Nếu cổng ưu tiên đang được dùng hoặc được hệ thống dành riêng, dịch vụ sẽ tự động chọn một cổng trống và hiển thị cả địa chỉ ưu tiên lẫn địa chỉ thực tế. Các thiết lập vẫn giữ nguyên. Lần khởi động tiếp theo, dịch vụ sẽ thử lại cổng ưu tiên trước.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Thiết kế cốt lõi
-- **Tách frontend và backend**. FastAPI REST + SSE (máy chủ dùng cơ sở dữ liệu làm nguồn dữ liệu duy nhất cho sự kiện, truy vấn định kỳ rồi đẩy phần tăng thêm). Trình duyệt giữ trạng thái giao diện. Làm mới hoặc đóng trang không làm mất tác vụ.
+- **Tách frontend và backend** · FastAPI REST + SSE. Mỗi cửa sổ dùng một kết nối SSE để hiển thị tiến độ và phản hồi của mô hình theo thời gian thực. Khi kết nối lại, ứng dụng khôi phục các sự kiện đã lưu mà không gửi lại yêu cầu đến mô hình.
 - **Thường trực trong khay**. Dịch vụ, cửa sổ desktop và trình duyệt là các tiến trình độc lập. Tác vụ nền vẫn chạy khi đóng mọi giao diện.
 - **Lưu trạng thái tác vụ**. Tác vụ và luồng sự kiện được ghi vào `data/app.db`. Khi làm mới và kết nối lại, sự kiện tự phát lại. Các tác vụ xung đột không thể chạy cùng lúc. Trạng thái hủy được chuẩn hóa (`cancelled` không bị đánh dấu nhầm thành `failed`).
 - **Cách ly SQLite**. Mỗi dự án có `project.db` riêng. Chế độ WAL và khóa tái nhập của từng đối tượng cơ sở dữ liệu tuần tự hóa việc đọc ghi đồng thời. Bản dịch được ghi vào cơ sở dữ liệu theo từng mục.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # Kiểm thử pytest (tự sửa lỗi khi xuất / thử lại lô / kiểm tra trước khi di chuyển)
 ├── server/                    # Backend FastAPI
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Hệ thống tác vụ (lưu vào db + SSE qua truy vấn định kỳ + ask/answer + hủy và loại trừ lẫn nhau)
+│   ├── jobs/                  # Lịch sử tác vụ, tiến độ, xác nhận, hủy và ngăn xung đột
 │   ├── mcp_service/           # Lớp tích hợp MCP (Streamable HTTP @ /mcp + bộ công cụ chọn lọc hoặc đầy đủ)
 │   └── api/                   # Tuyến REST (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend Vue 3 + Vite + TS + Naive UI

@@ -97,6 +97,10 @@ Temel çeviri ve dışa aktarma akışının yanında büyük görsel romanlara 
 <br>
 
 - **Proje yönetimi**
+  - Ana sayfadaki proje kitaplığından aynı anda birden fazla proje açabilir ve her biri üzerinde ayrı bir sekmede çalışabilirsiniz.
+  - Projeler varsayılan olarak genel modeli kullanır. Projedeki “Çeviri kipi” bölümünde başka bir yapılandırma seçebilirsiniz. Bunu silerseniz yeni istek göndermeden önce başka bir yapılandırma seçin.
+  - Proje sekmesini başka bir pencereye taşımak için o pencerenin sekme çubuğuna sürükleyin. İkincil pencere, son sekmesini taşıdığınızda veya kapattığınızda otomatik olarak kapanır. Yeni pencere açmak için sekmeyi dışarı sürükleyebilirsiniz. Yerel taslaklar otomatik kaydedilir. Değişiklikleri projeye uygulamak için Kaydet’i seçin.
+  - Bir projeyi güncellemeden, yeniden adlandırmadan veya silmeden önce değişiklikleri kaydedip projenin sekmesini kapatın.
   - Oyun klasöründen veya zip paketinden tek tıkla proje oluşturma, `.rpa` arşivlerini otomatik açma ve `.rpyc` dosyalarını tersine derleme (yalnızca rpyc-only oyunlar için `unrpyc` gerekir)
   - Ren'Py 8.x ve 7.x motorlarını otomatik algılama ve SDK'yı tam eşleştirme (eksikse otomatik indirilir, tam sürüm yoksa aynı ana sürümden bir alternatif kullanılır ve günlüğe yazılır)
   - Oyunun kendi hedef dil çevirisini otomatik algılama ve nasıl işleneceğini soran pencereyle SDK şablonlarıyla birlikte yinelenen içe aktarmayı önleme
@@ -119,15 +123,17 @@ Temel çeviri ve dışa aktarma akışının yanında büyük görsel romanlara 
   - OpenAI uyumlu arayüzler ve Anthropic Messages gibi protokoller (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go ve diğerleri). Birden çok yapılandırma arasında her an geçiş yapılabilir ve değişiklik etkin görevi kesmeden hemen uygulanır. «Bağlantıyı test et» desteklenir
   - Akıl yürütme için üç konumlu anahtar (varsayılanı izle, açık, kapalı), DeepSeek V4, GLM, Doubao ve benzerlerinin aynı yapıdaki thinking parametresiyle uyumlu. Sıcaklık boş bırakılırsa gönderilmez
   - OpenCode Go (`opencode.ai`) tutarlı bir `x-opencode-session` oturum başlığını otomatik ekler
-  - Uygulama içinden GitHub Release üzerinden «Güncellemeleri denetle», elle denetim veya başlangıçta sessiz otomatik algılama
+  - Temayı sekme çubuğundan değiştirebilirsiniz. Tercihler bölümünde «Hakkında» ve «Güncellemeleri denetle» seçenekleri bulunur. GitHub Releases üzerinden güncellemeleri elle denetleyebilir veya uygulama başlatıldığında arka planda otomatik olarak denetlenmesini sağlayabilirsiniz.
 - **Görev sistemi ve tanılama**
-  - Arka planda kalıcı uzun görevler, gerçek zamanlı SSE günlükleri, görev merkezi çekmecesi, durum çubuğu ve çalışma rozeti. Yenileme veya yeniden başlatma sonrası otomatik yeniden bağlanma ve olayları yeniden oynatma
+  - Uzun süren arka plan görevlerinin durumu kaydedilir. Gerçek zamanlı SSE günlükleri ve çalışma rozeti gösterilir. Yenileme veya yeniden başlatma sonrasında bağlantı otomatik olarak kurulur ve olaylar yeniden oynatılır.
+  - Ana sayfanın kenar çubuğundan Görev merkezini açın. Projede Görev merkezini üst çubuktan açın. Projenin kenar çubuğunda bu seçenek yoktur. Ana sayfaya döndüğünüzde veya bir proje sekmesini kapattığınızda arka plandaki görevler devam eder.
   - İlerleme çubuğunun altındaki günlükte aşamalar, gruplar ve sonuçlar zaman damgalarıyla gösterilir. Uygulama, çalışan bir görevle çakışan yeni görevleri ve normal düzenlemeleri reddeder. Model çeviri yaparken çevirileri elle kaydedebilirsiniz. İlgili çevirileri topluca temizlemek gibi veri kaybına yol açan işlemler bu sırada engellenir. Geçerli görev sona erdiğinde yeniden deneyin.
   - 15 görev türünü zamanlayabilirsiniz. Otomatik gömülü metin taraması yalnızca yerel kuralları kullanır, modeli çağırmaz ve onay gerektirmez. Yalnızca hedef projeye önceden bağlanmış orijinal oyun yedeği doğrulanır.
   - Etkileşimli görevler kullanıcı onayı beklemek üzere askıya alınabilir (mevcut çeviri algılama ve gömülü metin inceleme). Sayfa yenilenince iletişim kutusu yeniden açılır
   - Çeviri mevcut grup tamamlandıktan sonra durdurulabilir veya hemen kesilebilir. Yeniden deneme yalnızca özgün görevin doğrulanabilir kapsamındaki tamamlanmamış öğeleri işler
   - Diyalog veya arayüz metinleri toplu çevrilirken yanıt akışı kesilirse uygulama otomatik olarak yeniden dener. Her istek için toplam en fazla 3 deneme yapılır ve birden fazla ücret alınabilir. İlk yanıtı veya devamını beklerken zaman aşımı olursa görev durur.
   - Kullanım istatistikleri sayfasında modele, Token türüne ve projeye göre eğilimler görülebilir. Zaman dilimine göre ücretlendirme ve geçmiş maliyetleri yeniden hesaplama desteklenir. İstek günlüğünde ayrıntılar incelenebilir. Uygulama günlüğü anahtar sözcük, düzey ve modüle göre filtrelenebilir ve varsayılan olarak 30 gün saklanır
+  - **Ana sayfa → Ayarlar → Kullanım istatistikleri → Kotalar ve bütçeler · Yalnızca yerel erişim** Bütçe uyarısı yalnızca bildirim verir. Katı bütçe, bakiye yetersizse, fiyat eksikse veya ücret üst sınırı doğrulanmamışsa istekleri engeller.
 
 </details>
 
@@ -163,6 +169,8 @@ Sisteminize uygun kurulum paketini veya taşınabilir sürümü indirmek için [
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Hem `x86_64` hem `ARM64` mimarisi sunulur |
 
 ### 2. Üç adımda başlayın
+
+Ana sayfada projeleri yönetebilir, modelleri yapılandırabilir, kullanım istatistiklerini ve uygulama günlüğünü inceleyebilirsiniz.
 
 1. **Uygulamayı başlatın**: çalıştıktan sonra sistem tepsisinde kalır. Tepsi simgesine sağ tıklayarak istediğiniz zaman `Arayüzü aç`, `Tarayıcıda aç` veya `Hizmeti durdur` seçeneklerinden birini kullanın. WebUI'nin varsayılan adresi `http://localhost:7861` şeklindedir. **Tercihler → LAN hizmeti** · Varsayılan olarak kapalıdır. Açtıktan sonra HTTPS ile bağlanın.
    Varsayılan olarak yerel hizmet önce 7861, LAN hizmeti ise 7862 numaralı bağlantı noktasını dener. Tercih edilen bağlantı noktası kullanımdaysa veya sistem tarafından ayrılmışsa hizmet otomatik olarak boş bir bağlantı noktası seçer ve hem tercih edilen adresi hem de kullanılan adresi gösterir. Ayarlar değişmez. Hizmet bir sonraki başlatılışında yine önce tercih edilen bağlantı noktasını dener.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Temel tasarım
-- **Ön yüz ve arka uç ayrımı**: FastAPI REST ve SSE. Sunucu, olayların tek doğruluk kaynağı olarak veritabanını düzenli sorgular ve artımlı güncellemeleri iletir. Tarayıcı arayüz durumunu tutar. Sayfayı yenilemek veya kapatmak görevleri kaybettirmez.
+- **Ön yüz ve arka uç ayrımı** · FastAPI REST + SSE. Her pencere ilerlemeyi ve model çıktısını tek bir SSE bağlantısıyla anlık olarak gösterir. Yeniden bağlanıldığında kayıtlı olaylar alınır ve modele tekrar istek gönderilmez.
 - **Tepside sürekli çalışma**: hizmet, masaüstü penceresi ve tarayıcı bağımsız süreçlerdir. Tüm arayüzler kapansa da arka plan görevleri çalışmayı sürdürür.
 - **Görev kalıcılığı**: görevler ve olay akışları `data/app.db` dosyasına yazılır. Yenileyip yeniden bağlandıktan sonra olaylar otomatik olarak yeniden oynatılır. Çakışan görevler eşzamanlı çalışmaz. İptal durumları ortak biçime dönüştürülür (`cancelled` yanlışlıkla `failed` olarak işaretlenmez).
 - **SQLite yalıtımı**: her projeye ayrı `project.db`. WAL modu ve örnek düzeyinde yeniden girişli kilit, eşzamanlı okuma ve yazmaları sıraya koyar. Çeviriler teker teker veritabanına yazılır.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # pytest testleri (dışa aktarım onarma, grup yeniden denemesi, taşıma ön denetimi)
 ├── server/                    # FastAPI arka ucu
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Görev sistemi (db kalıcılığı, yoklamalı SSE, ask/answer, iptal ve karşılıklı dışlama)
+│   ├── jobs/                  # Görev geçmişi, ilerleme, onay, iptal ve karşılıklı dışlama
 │   ├── mcp_service/           # MCP bağlantı katmanı (Streamable HTTP @ /mcp, seçili veya tüm araçlar)
 │   └── api/                   # REST rotaları (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Vue 3, Vite, TS ve Naive UI ön yüzü

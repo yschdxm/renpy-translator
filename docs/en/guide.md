@@ -20,6 +20,8 @@ Models → New Project → Characters → UI Strings → Dialogue → Font Confi
 
 ## 1. Models
 
+Home → Settings → Models
+
 ![Models](../screenshots/07-settings.png)
 
 Choose a provider or specify a custom compatible endpoint. Enter the key and model ID, and check the context window and maximum output length. Test the connection, save the configuration, and activate it.
@@ -58,6 +60,16 @@ Before upgrading, export a project package, stop the background service, and cop
 
 ![Project management](../screenshots/01-projects.png)
 
+Before repairing or updating a project, save your edits and close its tabs in all windows.
+
+Use Home to manage projects, configure models, and check usage and application logs. From the project library on Home, you can open several projects at once and work on each in a separate tab.
+
+To view two projects side by side, drag a project tab out of the window or press `Ctrl+Shift+M`. Press `Ctrl+Shift+Alt+M` to return the active tab to the main window. If the new window fails to open, the original tab stays open. The tab follows the pointer as you drag it.
+
+Projects use the global model by default. Choose a different configuration under “Translation Mode” in the project. If you delete that configuration, select another before sending new requests.
+
+Drag a project tab onto another window’s tab bar to move it there. A secondary window closes automatically when you move or close its last tab. Local drafts are saved automatically. Select Save to apply your edits to the project. Use Draft · Export in the project library to retrieve local drafts, including those kept when deleting a project. Over a LAN, drafts stay in the current browser session only.
+
 The project package preserves your translation work. The original game backup is for repairs or for creating another project. The exported game is for testing. These three serve different purposes and cannot replace one another.
 
 ### New Project
@@ -68,11 +80,13 @@ Choose one of 41 target languages when creating a project. The default target fo
 
 Choose the original game folder containing the `game/` subfolder, a ZIP file, or an original game backup. You can import existing project packages from the project library. When creating a project, the app unpacks `.rpa` archives as needed, runs unrpyc on `.rpyc` files that lack source code, then uses the Ren'Py SDK to generate translation templates and import them into SQLite. The Windows release includes the decompiler components.
 
-If the game already has a translation in the target language, choose one of the following options.
+If a background task finds existing translations while creating or updating a project, a confirmation dialog opens again.
 
-- **Keep the translation and continue translating** Existing translations are kept, and translation continues for blank entries. If the folder contains multiple translations, check the script layer and folder first.
-- **Delete translation** Remove the target directory only from the working copy, then regenerate the template.
-- **Cancel** stops project creation.
+When creating or updating a project, the app recognizes common aliases for all 41 target languages. For example, `chinese` and `schinese` both mean Simplified Chinese. If “Existing translations found” lists a single confirmed target translation, choose **Import existing translations**, **Delete translation and retranslate**, or **Cancel**.
+
+For multiple translations, preview them, check the ones you want, then click **Import selected translations**. For a regional variant or unknown identifier, check the box only after verifying that the translation suits the current target language. If there’s no clear match, choose **Skip import**. If source comments are missing, the app uses the game’s templates to recover matching dialogue translations.
+
+Deletion is available only when the folder clearly belongs to the target translation. It removes only that translation from the game copy and regenerates the templates. The original game, other languages and manual translations in the project stay intact. None of these actions automatically sends paid requests.
 
 Correcting the detected source language leaves the translation target unchanged. Updates, repairs, and imported project packages retain the original target. Cross-project imports require matching target languages. You can't import directly between Simplified and Traditional Chinese projects. If an older project has an unrecognized translation layer, back it up first, then verify the language of existing translations in the project language panel. Confirmation does not convert existing translations.
 
@@ -90,9 +104,11 @@ Only one copy of each unique archive is kept. If project creation or an update d
 
 ### Project management
 
+Returning to Home or closing a project tab leaves background tasks running. Before updating, renaming, or deleting a project, save your changes and close its tab.
+
 | Button | Description |
 |---|---|
-| Open | Set as Active Project (also updates the top bar) |
+| Open | Open the project in its own tab or switch to its existing tab |
 | Rename | Rename project without changing the target language |
 | Update project | Update your project in place when a new game version comes out (see “Update project / Repair project” below) |
 | Repair project | After upgrading the app, refresh an older project from the original game while keeping existing translation data |
@@ -325,6 +341,8 @@ Check the target language samples and missing glyph warnings first. The preview 
 
 ### Update project
 
+Save your changes and close the project tab. On Home, find the project under Projects and select “Update project”.
+
 Select the new game version (folder or ZIP). Your translations, character names, glossary, and style guide are preserved. Matching source text inherits its translation automatically. Only new or changed text needs translation. An automatic backup lets you roll back the update.
 
 You can update with a build of the same game for another platform. Check the project package before sharing it. It retains removed lines and their translations. A translation is restored automatically only when the original returns to the same script unit and language layer with a unique match.
@@ -382,6 +400,8 @@ Use normal line breaks in the template. Tags have no effect on layout. Click a p
 
 ## 14. Application Logs
 
+Home → Settings → Application Logs
+
 Search logs within the retention period in “Application Logs” and filter by level and module. Click an event on the timeline or in the list to view details. Turn on “Follow latest logs” to auto-refresh.
 
 The app saves logs locally by day and keeps them for 30 days by default. You can change the retention period in Log settings.
@@ -394,7 +414,7 @@ On both timelines, use the scroll wheel to zoom, drag to pan, or hold Shift whil
 
 ## 15. Schedules
 
-Schedule tasks under Workflow → Scheduled Tasks in the sidebar. For example, you can run batch translations overnight if your provider charges less during those hours. Use the same settings as for a manual run, including translation scope, name handling, and export options. Select a **Target project**. At the scheduled time, the task uses that project's resources regardless of which project is open.
+Go to Home → Workflow → Schedules to schedule a task. For example, you can run batch translations overnight if your provider charges less during those hours. Use the same settings as for a manual run, including translation scope, name handling, and export options. Select a **Target project**. At the scheduled time, the task uses that project's resources regardless of which project is open.
 
 Renaming a project updates its schedules to use the new project name and pauses them. Review them before re-enabling them. Deleting a project invalidates its schedules. A new project with the same name won’t inherit them.
 
@@ -403,7 +423,7 @@ Renaming a project updates its schedules to use the new project name and pauses 
 - **Time range**: Run once or repeat daily within an HH:MM–HH:MM window, such as 23:00–05:00. Windows can span midnight. **When the window closes, running tasks finish the current batch and then stop.**
 
 - **Missed runs are skipped** if the computer is off or the service is stopped at the scheduled time or throughout the window.
-- Scheduled runs appear in the Task Center, accessible from the bottom status bar or bell icon. Check progress and failures there, and respond to confirmation requests. Tasks that need your approval, such as embedded text extraction, pause at “Awaiting Confirmation” in the Task Center.
+- To monitor scheduled tasks, open the Task center from the Home sidebar or the task drawer from the project’s top bar. Check progress and failures there, and respond to confirmation requests. Tasks that need your approval, such as embedded text extraction, pause at “Awaiting Confirmation”.
 - You can schedule 15 types of tasks. Automatic scanning for embedded text uses local rules only, makes no model calls and requires no confirmation. Backup verification checks only the original game backup already linked to the target project.
 - For dialogue and UI strings, you can schedule batch translations or retry failed entries. Name translation and character analysis can run separately or together. Other options include exporting games or project packages, extracting embedded text, rebuilding UI string source references, and generating story maps or relationship graphs.
 
@@ -435,7 +455,11 @@ Curated mode is the default and provides high-level workflow tools. Full mode al
 
 Reconnect the client after switching modes to refresh its tool list.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Long-running task workflow
 
@@ -479,6 +503,8 @@ If no font files are available to preview, the page explains why. For fonts the 
 
 ## 19. Usage
 
+Home → Settings → Usage
+
 Auto-refresh preserves the page, sort order and scroll position. The report lists identifiable missing rates and the number of requests affected by each.
 
 Pick start and end dates and filter by project, provider, model, task, or status. View trends hourly, daily, monthly, or yearly. Choose colors by model, token type, or project, and hover for usage details. Click a bar to drill into that period.
@@ -497,6 +523,13 @@ By default, only requests sent after saving are priced. Select “Overwrite hist
 
 Set prices again after changing the provider or API endpoint.
 
+**Home → Settings → Usage → Quotas and budgets · Local access only**
+
+- **Shared concurrency limit · RPM · TPM** All projects share these limits. RPM limits requests per minute and TPM limits tokens per minute. Set either to 0 for no limit.
+- **Daily spending limit** Budget warnings only notify you. A strict budget blocks requests if funds are insufficient, prices are missing, or the maximum charge is unverified. Set the daily limit by currency and UTC offset. Before each attempt, including retries, a strict budget reserves funds for the maximum billable input and output. It also blocks requests if the currency is not covered or the balance is unknown.
+- **Maximum billable input per model (Token)** Enter the per-request limit verified with the provider, including messages, tools, and cache.
+- **Needs checking → Verify cost** Use the provider’s bill. Don’t enter 0 for an unknown cost. Omit keys and message content. If a charge exceeds the reservation, verify it under Settled before sending more requests.
+
 > After an upgrade from v0.5.16, you can still inspect retained request details, but they are excluded from usage totals. Check past charges against provider invoices.
 
 ## 20. Preferences
@@ -504,6 +537,8 @@ Set prices again after changing the provider or API endpoint.
 **Preferences → LAN service** · Off by default. Connect over HTTPS when enabled. Enable only on a trusted network. Signed-in users can edit projects, run tasks and use configured paid models.
 
 The local and LAN services default to ports 7861 and 7862, respectively. If the preferred port is in use or reserved by the system, the service automatically picks a free port and shows both the preferred and actual addresses. Your settings stay unchanged. The next time the service starts, it tries the preferred port first. Check Preferences → LAN service for the current HTTPS address.
+
+If the old address stops working after you switch networks, verify the suggested local IPv4 address, then click “Apply settings”. Leave the password field blank to keep your current password.
 
 - Allow LAN access → LAN IPv4 → Port (7862) → Access password (At least 12 characters) → Apply settings
 - `https://192.168.1.10:7862` · Username `rt` · Verify the self-signed certificate’s SHA-256 fingerprint before signing in.
@@ -548,13 +583,17 @@ The active layer is case-sensitive. You can review and migrate translations from
 
 ## 22. Project overview
 
-After setup, the project library shows a checklist that takes you from configuring the model to exporting and testing the game. Open a project to continue from Overview. You can also open “Help & About → Getting Started” in the upper right at any time and jump to the step you want.
+Open the Task center from the Home sidebar. In a project, use the top bar. Only Home has a sidebar entry for the Task center. Switch themes on the tab bar. In Preferences, you can view the app version and check for updates.
 
 Pre-translation checks → Review name links / Embedded text review
 
 Check character names, terminology, and style first, then translate the interface and dialogue in batches. Check fonts, variables, and tags before exporting. Extract the exported game and test menus, saves, and story branches in the game itself.
 
 ### Task center
+
+Returning to Home or closing a project tab leaves background tasks running.
+
+If the app can identify which project an older task belongs to, it shows the task as read-only in that project. You can view records with no confirmed project in the Task center on Home.
 
 For measurable steps, the status above the overall progress bar shows how much is done out of the total, such as `12/30` or `80/200 MiB`.
 

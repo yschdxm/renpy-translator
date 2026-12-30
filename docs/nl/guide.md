@@ -18,6 +18,8 @@ Modelinstellingen → Nieuw project → Namen en personages → UI-strings → D
 
 ## 1. Modelinstellingen
 
+Startpagina → Instellingen → Modelinstellingen
+
 ![Modelinstellingen](../screenshots/07-settings.png)
 
 Kies een aanbieder of vul een aangepaste compatibele interface in, voer de sleutel en de model-ID in en controleer het contextvenster en de maximale uitvoerlengte. Test de verbinding, sla de configuratie op en activeer haar.
@@ -54,6 +56,16 @@ Exporteer vóór een upgrade van de app eerst een projectpakket, sluit de achter
 
 ![Projectbeheer](../screenshots/01-projects.png)
 
+Sla wijzigingen op en sluit de projecttabbladen in alle vensters voordat je het project herstelt of bijwerkt.
+
+Op de startpagina beheer je projecten, stel je modellen in en bekijk je het gebruik en de app-logboeken. Vanuit de projectbibliotheek op de startpagina kun je meerdere projecten tegelijk openen. Je werkt aan elk project op een eigen tabblad.
+
+Wil je twee projecten naast elkaar zien, sleep dan een tabblad uit het venster. Als het nieuwe venster niet opengaat, blijft het oorspronkelijke tabblad open. Tijdens het slepen volgt het tabblad de muisaanwijzer.
+
+Projecten gebruiken standaard het algemene model. Kies eventueel een andere configuratie onder ‘Vertaalmodus’ in het project. Als u deze verwijdert, kiest u een nieuwe voordat u weer aanvragen verzendt.
+
+Sleep het projecttabblad naar de tabbladbalk van een ander venster om het daarheen te verplaatsen. Een extra venster sluit automatisch zodra je het laatste tabblad verplaatst of sluit. Lokale concepten worden automatisch bewaard. Kies Opslaan om de wijzigingen in het project toe te passen. Kies Concept · Exporteren in de projectbibliotheek om ook concepten op te halen die u bij het verwijderen van een project hebt bewaard. Via LAN blijven concepten alleen in de huidige browsersessie staan.
+
 Het projectpakket bewaart het vertaalwerk, de back-up van het originele spel dient om te herstellen of een nieuw project te maken, en het geëxporteerde spel is om te testen. De drie kunnen elkaar niet vervangen.
 
 ### Nieuw project
@@ -64,11 +76,13 @@ Bij een nieuw project kies je één van de 41 doeltalen. De standaard doeltaal v
 
 Kies de hoofdmap van het originele spel met een submap `game/`, een ZIP of de back-up van het originele spel. Een bestaand projectpakket kun je in de projectbibliotheek importeren. Bij het aanmaken pakt het programma zo nodig `.rpa` uit, roept het unrpyc aan voor `.rpyc`-bestanden zonder broncode, genereert het met de Ren'Py-SDK de vertaaltemplates en importeert het die in SQLite. Het Windows-pakket bevat de decompilatiecomponenten.
 
-Heeft het spel al een vertaling in de doeltaal, dan kun je een van de volgende acties kiezen.
+Als er tijdens het aanmaken of bijwerken van een project op de achtergrond bestaande vertalingen worden gevonden, verschijnt opnieuw een bevestigingsvenster.
 
-- **Vertalingen behouden en verder vertalen** Bestaande vertalingen blijven behouden en alleen lege items worden vertaald. Staan er verschillende vertalingen in de map, controleer dan eerst de scriptlaag en de mappen.
-- **Vertaling verwijderen** Verwijdert alleen de doelmap uit de werkkopie en genereert de templates opnieuw.
-- **Annuleren**: het aanmaken afbreken
+Bij het maken of bijwerken van een project herkent de app gangbare alternatieve namen voor alle 41 doeltalen. Zo staan `chinese` en `schinese` voor vereenvoudigd Chinees. Bij één duidelijk herkende doelvertaling biedt ‘Bestaande vertalingen gevonden’ de opties **Bestaande vertalingen importeren**, **Vertaling verwijderen en opnieuw vertalen** en **Annuleren**.
+
+Zijn er meerdere vertalingen, bekijk dan het voorbeeld, vink de gewenste vertalingen aan en klik op **Geselecteerde vertalingen importeren**. Bevestig bij een regionale variant of onbekende taalcode eerst dat de vertaling voor de huidige doeltaal mag worden gebruikt. Is er geen duidelijke overeenkomst, kies dan **Import overslaan**. Ontbreekt de brontekst in de opmerkingen, dan herstelt de app de vertalingen van dialogen die overeenkomen met de spelsjablonen.
+
+Verwijderen kan alleen als de map duidelijk bij de doelvertaling hoort. Alleen die vertaling verdwijnt uit de spelkopie en de sjablonen worden opnieuw aangemaakt. Het originele spel, andere taalversies en handmatige vertalingen in het project blijven intact. Er worden geen betaalde verzoeken automatisch verzonden.
 
 De herkende brontaal corrigeren verandert de doeltaal niet. Versie-updates, herstel en het importeren van een projectpakket houden de oorspronkelijke doeltaal van het project aan. Importeren uit een ander project kan alleen bij projecten met dezelfde doeltaal; vereenvoudigd en traditioneel Chinees kunnen niet rechtstreeks in elkaar worden geïmporteerd. Kom je bij een oud project een vertaallaag tegen die niet herkend kan worden, maak dan eerst een back-up en controleer in het projecttaalpaneel de taal van de bestaande vertalingen. Bevestigen zet bestaande vertalingen niet om.
 
@@ -86,9 +100,11 @@ Van hetzelfde archief wordt maar één kopie bewaard. Is het aanmaken of bijwerk
 
 ### Projectbeheer
 
+Achtergrondtaken gaan door als je teruggaat naar de startpagina of een projecttabblad sluit. Sla je wijzigingen op en sluit het tabblad van het project voordat je het project bijwerkt, hernoemt of verwijdert.
+
 | Knop | Toelichting |
 |---|---|
-| Openen | Instellen als huidig project (de bovenbalk wisselt mee) |
+| Openen | Opent het project op een eigen tabblad of gaat naar het bestaande tabblad |
 | Hernoemen | Projectnaam wijzigen; de doeltaal verandert niet |
 | Versie bijwerken | Werk het project ter plekke bij zodra er een nieuwe versie van het spel is (zie hoofdstuk 12) |
 | Project herstellen | Werk oude projecten na een upgrade van de app bij met het originele spel; de bestaande vertaalgegevens blijven behouden |
@@ -319,6 +335,8 @@ Bekijk eerst de voorbeelden voor de doeltaal en de meldingen over ontbrekende te
 
 ### Versie bijwerken
 
+Sla je wijzigingen op, sluit het projecttabblad en zoek het project in de projectbibliotheek op de startpagina.
+
 Kies de nieuwe versie van het spel (map of zip). Bestaande vertalingen, namen, termen en de stijlgids blijven behouden. Vertaalde tekst wordt automatisch op basis van de brontekst overgenomen, zodat alleen nieuwe of gewijzigde tekst vertaald hoeft te worden. Vóór de update wordt automatisch een back-up gemaakt, die je kunt terugzetten.
 
 Je kunt bijwerken met een versie van hetzelfde spel voor een ander platform. Controleer het projectpakket voordat je het deelt, want het bewaart verwijderde bronteksten en vertalingen. Een vertaling wordt alleen automatisch hersteld als de brontekst terugkeert in dezelfde scripteenheid en taallaag en er precies één overeenkomst is.
@@ -376,6 +394,8 @@ Een regeleinde gebruikt het gewone regeleinde uit de template; het label doet ni
 
 ## 14. App-logboeken
 
+Startpagina → Instellingen → App-logboeken
+
 Zoek in ‘App-logboeken’ naar logboeken binnen de bewaartermijn en filter op niveau en module. Klik op een gebeurtenis op de tijdlijn of in de lijst voor details. Schakel ‘Nieuwste logboeken volgen’ in om automatisch te vernieuwen.
 
 App-logboeken worden per dag op deze computer bewaard. Standaard 30 dagen; je kunt dat aanpassen in de logboekinstellingen.
@@ -388,7 +408,7 @@ De tijdlijnen van de app- en verzoeklogboeken ondersteunen zoomen met het scroll
 
 ## 15. Geplande taken
 
-Laat een taak op een bepaald tijdstip automatisch uitvoeren. Een typisch gebruik is batchvertaling in de goedkope uren van de modeldienst: stel het ’s avonds in en bekijk de volgende dag het resultaat. Maak het aan via ‘Werkstroom → Geplande taken’ in de zijbalk; de parameters zijn hetzelfde als bij een rechtstreekse uitvoering (vertaalbereik, naammodus, exportopties enzovoort) en je geeft een **doelproject** op: op het tijdstip wordt voor dat project zelfstandig een set bronnen opgebouwd, onafhankelijk van het project dat nu in de interface open is.
+Laat een taak op een bepaald tijdstip automatisch uitvoeren. Een typisch gebruik is batchvertaling in de goedkope uren van de modeldienst: stel het ’s avonds in en bekijk de volgende dag het resultaat. Maak het aan via ‘Startpagina → Werkstroom → Geplande taken’ in de zijbalk; de parameters zijn hetzelfde als bij een rechtstreekse uitvoering (vertaalbereik, naammodus, exportopties enzovoort) en je geeft een **doelproject** op: op het tijdstip wordt voor dat project zelfstandig een set bronnen opgebouwd, onafhankelijk van het project dat nu in de interface open is.
 
 Als je een project hernoemt, gebruiken de geplande taken de nieuwe projectnaam en worden ze gepauzeerd. Na controle kun je ze weer inschakelen. Als je het project verwijdert, vervallen de planningen. Een nieuw project met dezelfde naam neemt ze niet over.
 
@@ -397,7 +417,7 @@ Als je een project hernoemt, gebruiken de geplande taken de nieuwe projectnaam e
 - **Tijdsbereik**: wordt elke dag automatisch uitgevoerd binnen het venster HH:MM–HH:MM (mag middernacht overschrijden, bijvoorbeeld 23:00–05:00). **Aan het einde van het venster wordt een lopende taak automatisch geannuleerd** (de huidige batch wordt afgerond); je kunt kiezen voor eenmalig of dagelijks herhalen.
 
 - Een gemist tijdstip of venster wordt **niet ingehaald** (wordt overgeslagen als de computer uit staat of de service niet draait);
-- De gestarte taak komt in het takencentrum (onderaan in de statusbalk of bij het belletje); voortgang, fouten en bevestigingen worden daar afgehandeld. Taken die handmatige bevestiging vragen, zoals het extraheren van ingesloten tekst, blijven in het takencentrum staan op ‘Wacht op bevestiging’;
+- De gestarte taak komt in het takencentrum; voortgang, fouten en bevestigingen worden daar afgehandeld. Taken die handmatige bevestiging vragen, zoals het extraheren van ingesloten tekst, blijven in het takencentrum staan op ‘Wacht op bevestiging’;
 - Je kunt 15 soorten taken plannen. Automatisch zoeken naar ingesloten tekst gebruikt alleen lokale regels, zonder het model aan te roepen of om bevestiging te vragen. Alleen de back-up van het oorspronkelijke spel die al aan het doelproject is gekoppeld, wordt gecontroleerd.
 - Ondersteunde taaktypen: batchvertaling van dialoog/UI, namen vertalen en personages analyseren (afzonderlijk of samen), spel exporteren, ingesloten tekst extraheren, de herkomst van interfacetekst herbouwen, de verhaal- en relatiegrafiek opbouwen, projectpakketten exporteren, mislukte items opnieuw proberen.
 
@@ -427,7 +447,11 @@ Standaard biedt ‘Selectie’ hoogwaardige tools voor de werkstroom. Met ‘Vol
 
 Verbind de client opnieuw nadat je het bereik hebt gewisseld en vernieuw de toollijst.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Werkstroom voor lange taken
 
@@ -471,6 +495,8 @@ Is er geen lettertypebestand om te bekijken, dan zegt de pagina dat meteen. Voor
 
 ## 19. Gebruiksstatistieken
 
+Startpagina → Instellingen → Gebruiksstatistieken
+
 Automatisch vernieuwen behoudt de pagina, sortering en scrollpositie. Het rapport toont herkenbare ontbrekende tarieven en het aantal betrokken verzoeken per tarief.
 
 Kies een begin- en einddatum en filter op project, aanbieder, model, taak of status. Bekijk de trend per uur, dag, maand of jaar. Kleur op model, tokentype of project, wijs aan voor het verbruik per onderdeel en klik op een staaf om die periode nader te bekijken.
@@ -489,6 +515,13 @@ Standaard worden alleen verzoeken berekend die na het opslaan zijn verstuurd. Vi
 
 Stel de tarieven opnieuw in nadat je van aanbieder of API-adres wisselt.
 
+**Startpagina → Instellingen → Gebruiksstatistieken → Quota en budgetten · Alleen lokaal**
+
+- **Gedeelde limiet voor gelijktijdige aanvragen · RPM · TPM** Alle projecten delen deze limieten. RPM beperkt het aantal aanvragen per minuut en TPM het aantal tokens per minuut. 0 betekent onbeperkt.
+- **Dagelijkse uitgavenlimiet** Een budgetwaarschuwing geeft alleen een melding. Een strikt budget blokkeert aanvragen bij onvoldoende saldo, ontbrekende tarieven of een onbevestigde kostengrens. Stel de daglimiet in per valuta en UTC-afwijking. Een strikt budget reserveert vóór elke poging, ook bij herhaling, de maximale kosten voor factureerbare in- en uitvoer. Het blokkeert ook aanvragen bij een onbekend saldo of een niet-gedekte valuta.
+- **Maximale factureerbare invoer per model (Token)** Vul de bij de aanbieder geverifieerde limiet per aanvraag in, inclusief berichten, tools en cache.
+- **Te controleren → Kosten controleren** Gebruik de factuur van de aanbieder. Vul bij onbekende kosten geen 0 in. Laat sleutels en berichtinhoud weg. Controleer bij overschrijding de kosten onder ‘Afgerekend’ voordat je meer aanvragen verstuurt.
+
 > Na een upgrade vanaf v0.5.16 kun je de bewaarde details van oude verzoeken nog bekijken, maar ze worden niet meer aan het verbruiksoverzicht toegevoegd. Controleer historische kosten aan de hand van de factuur van de aanbieder.
 
 ## 20. Voorkeuren
@@ -496,6 +529,8 @@ Stel de tarieven opnieuw in nadat je van aanbieder of API-adres wisselt.
 **Voorkeuren → LAN-service** · Standaard uit. Na inschakelen is de dienst bereikbaar via HTTPS. Schakel dit alleen in op een vertrouwd netwerk. Aangemelde gebruikers kunnen projecten wijzigen, taken starten en betaalde modellen gebruiken.
 
 Standaard heeft de lokale dienst een voorkeur voor poort 7861 en de LAN-dienst voor poort 7862. Als de voorkeurspoort in gebruik is of door het systeem is gereserveerd, kiest de dienst automatisch een vrije poort en toont hij zowel het voorkeursadres als het werkelijke adres. De instellingen blijven ongewijzigd. Bij de volgende start probeert de dienst eerst weer de voorkeurspoort. Bekijk het huidige HTTPS-adres in de instellingen van de LAN-dienst.
+
+Werkt het oude adres niet meer nadat je van netwerk bent gewisseld? Controleer dan het voorgestelde lokale IPv4-adres van deze computer en klik op ‘Instellingen toepassen’. Laat het wachtwoordveld leeg om het huidige wachtwoord te behouden.
 
 - LAN-toegang toestaan → LAN IPv4 → Poort (7862) → Wachtwoord (Minstens 12 tekens) → Instellingen toepassen
 - `https://192.168.1.10:7862` · Gebruikersnaam `rt` · Controleer voor aanmelding de SHA-256-vingerafdruk van het zelfondertekende certificaat.
@@ -506,7 +541,7 @@ Standaard heeft de lokale dienst een voorkeur voor poort 7861 en de LAN-dienst v
 
 De softwaretaal volgt standaard het systeem. In de voorkeuren kun je de taal kiezen voor de interface, de volledige prompts en nieuw gegenereerde analyses. De standaard doeltaal voor nieuwe projecten volgt de softwaretaal; je kunt die ook in de voorkeuren of bij het aanmaken van een project aanpassen. Bestaande projecten behouden hun vaste doeltaal. Van interfacetaal wisselen herschrijft geen spelvertalingen, historische analyses of lopende taken. Bij de volgende geplande taak wordt de dan geldende softwaretaal gebruikt.
 
-Voorkeuren worden automatisch opgeslagen. Als opslaan mislukt, klik je op ‘Opslaan opnieuw proberen’. Het verplaatsen van de gegevensmap vereist nog steeds een aparte bevestiging.
+Voorkeuren worden automatisch opgeslagen. Als opslaan mislukt, klik je op ‘Opslaan opnieuw proberen’. Het verplaatsen van de gegevensmap vereist nog steeds een aparte bevestiging. In Voorkeuren vind je informatie over de app en kun je op updates controleren.
 
 Gebruikers van een oudere versie die op een niet-Chinees systeem upgraden, moeten eerst de softwaretaal controleren. Oude aangepaste templates in het vereenvoudigd Chinees blijven onder vereenvoudigd Chinees staan; wil je ze blijven gebruiken, schakel dan terug naar vereenvoudigd Chinees of kopieer ze in de promptinstellingen naar het concept van de huidige taal, controleer ze en sla ze op.
 
@@ -538,13 +573,17 @@ De actieve laag maakt onderscheid tussen hoofdletters en kleine letters. Oude al
 
 ## 22. Projectoverzicht
 
-Na het instellen toont de projectbibliotheek een controlelijst van modelconfiguratie tot en met de exportproef. Na het openen van een project kun je verdergaan in het overzicht; je kunt ook altijd rechtsboven op ‘Help en over → Beginnersgids’ klikken om naar de gewenste stap te gaan.
+Open het takencentrum via de zijbalk op de startpagina. In een project open je het takencentrum via de bovenste balk. De zijbalk van het project heeft hiervoor geen knop. Wissel van thema op de tabbladbalk en ga naar Voorkeuren om de versie te bekijken en op updates te controleren.
 
 Controle vóór het vertalen → Controle van naamkoppelingen / Controle van ingesloten tekst
 
 Controleer eerst namen, termen en stijl en vertaal daarna de interface en de dialoog in batches. Controleer vóór het exporteren lettertypen, variabelen en labels. Pak het resultaat uit en test menu's, opslagbestanden en takken echt.
 
 ### Takencentrum
+
+In een project heb je een statusbalk en een uitschuifbaar takenpaneel. Achtergrondtaken gaan door als je teruggaat naar de startpagina of een projecttabblad sluit.
+
+Als vaststaat bij welk project een oude taak hoort, verschijnt de taak in dat project in de alleen-lezenmodus. Als dat niet vaststaat, kun je de gegevens bekijken in het takencentrum op de startpagina.
 
 Bij meetbare stappen staan de verwerkte hoeveelheid en het totaal boven de algemene voortgangsbalk, bijvoorbeeld `12/30` of `80/200 MiB`.
 

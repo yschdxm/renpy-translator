@@ -97,6 +97,10 @@ Bukod sa pangunahing proseso ng pagsasalin at pag-export, may dalawang pantulong
 <br>
 
 - **Pamamahala ng proyekto**
+  - Sa Mga Proyekto sa Home, puwede kang magbukas ng ilang proyekto nang sabay-sabay at magtrabaho sa magkakahiwalay na tab. Para makita nang magkatabi ang dalawang proyekto, i-drag ang isang tab palabas ng window.
+  - Ginagamit ng mga proyekto ang pandaigdigang modelo bilang default. Pumili ng ibang configuration sa “Mode ng Pagsasalin” ng proyekto. Kung buburahin mo ito, pumili muna ng kapalit bago magpadala ng mga bagong kahilingan.
+  - I-drag ang tab ng proyekto sa tab bar ng ibang window para ilipat ito roon. Awtomatikong magsasara ang pangalawang window kapag inilipat o isinara mo ang huling tab nito. Awtomatikong sine-save ang mga lokal na draft. Piliin ang I-save para mailapat ang mga pagbabago sa proyekto.
+  - Bago mag-update, magpalit ng pangalan, o magtanggal ng proyekto, i-save ang mga pagbabago at isara ang tab nito.
   - Gumawa ng proyekto sa isang click mula sa folder ng laro o zip package, awtomatikong i-unpack ang `.rpa` at i-decompile ang `.rpyc` (kailangan lang ang `unrpyc` sa mga larong puro rpyc)
   - Awtomatikong tinutukoy kung Ren'Py 8.x o 7.x at eksaktong itinutugma ang SDK. Nagda-download kung wala ito. Kung walang eksaktong bersyon, gumagamit ng SDK na kapareho ang major version at naglalagay ng abiso sa log.
   - Awtomatikong nakikita ang kasamang salin sa target na wika at nagpapakita ng dialog para mapili ang gagawin, upang maiwasan ang dobleng pag-import kasama ng mga template ng SDK
@@ -119,15 +123,17 @@ Bukod sa pangunahing proseso ng pagsasalin at pag-export, may dalawang pantulong
   - Sinusuportahan ang mga interface na compatible sa OpenAI at mga protocol gaya ng Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go at iba pa). Maaaring magpalit ng configuration anumang oras nang may agarang epekto at hindi naaantala ang kasalukuyang gawain. May “Subukan ang koneksyon.”
   - Tatlong setting sa reasoning mode (sundin ang default / i-on / i-off, compatible sa kahawig na thinking parameter ng DeepSeek V4, GLM, Doubao at iba pa). Kapag blangko ang temperature, hindi ito ipinapadala.
   - Awtomatikong naglalagay ang OpenCode Go (`opencode.ai`) ng pare-parehong `x-opencode-session` header
-  - “Maghanap ng update” sa app gamit ang GitHub Release, na may manu-manong pagsusuri at tahimik na awtomatikong pagsusuri sa pagsisimula
+  - Palitan ang tema sa tab bar. Sa Mga Kagustuhan, makikita ang impormasyon tungkol sa app at puwedeng maghanap ng mga update sa GitHub Release nang manu-mano o awtomatiko sa background sa pagsisimula.
 - **Sistema ng gawain at diagnostics**
-  - Nananatili sa background ang mahahabang gawain at may real-time na SSE log, drawer ng sentro ng mga gawain, status bar at badge habang tumatakbo. Awtomatikong kumokonekta muli at nire-replay ang mga event pagkaraang mag-refresh o mag-restart.
+  - Buksan ang Sentro ng Gawain mula sa sidebar ng Home. Nananatili sa background ang mahahabang gawain at may real-time na SSE log. Sa proyekto, may drawer ng mga gawain, status bar at badge habang tumatakbo. Awtomatikong kumokonekta muli at nire-replay ang mga event pagkaraang mag-refresh o mag-restart.
+  - Tuloy ang mga gawain sa background kapag bumalik ka sa Home o isinara mo ang tab ng proyekto.
   - Makikita sa log sa ilalim ng progress bar ang oras ng bawat yugto, batch at resulta. Tinatanggihan ang mga bagong gawain at karaniwang pag-edit na sumasalungat sa kasalukuyang gawain. Habang nagsasalin ang modelo, puwede mong manu-manong i-save ang mga salin. Hinaharang ang mga pagkilos na makakabura ng data, gaya ng sabay-sabay na pagbura sa mga kaugnay na salin. Subukan muli kapag natapos na ang kasalukuyang gawain.
   - Maaari kang mag-iskedyul ng 15 uri ng gawain. Lokal na mga tuntunin lang ang ginagamit ng awtomatikong pag-scan ng naka-embed na teksto. Hindi ito tumatawag sa modelo o humihingi ng kumpirmasyon. Ang backup lang ng orihinal na laro na nakaugnay na sa target na proyekto ang sinusuri.
   - Maaaring suspindihin ang interactive na gawain habang naghihintay ng manu-manong kumpirmasyon, gaya ng pagtukoy sa umiiral na salin o pagsusuri ng nakapaloob na teksto. Awtomatikong nagbubukas muli ang dialog pagkatapos i-refresh ang pahina.
   - Maaaring ihinto ang pagsasalin pagkatapos ng kasalukuyang batch o agad kanselahin. Sa retry, tanging mga hindi pa tapos sa matitiyak na saklaw ng orihinal na gawain ang pinoproseso.
   - Kapag naputol ang daloy ng tugon habang nagsasalin ng mga diyalogo o teksto ng interface nang pangkatan, awtomatikong susubok muli ang app. Hanggang 3 beses susubok sa bawat kahilingan kasama ang una, at maaaring masingil nang paulit-ulit. Hihinto ang gawain kapag lumampas sa takdang oras ang paghihintay sa simula o kasunod na bahagi ng tugon.
   - Makikita sa pahina ng paggamit ang mga trend ayon sa modelo, uri ng Token at proyekto, may pagpepresyo ayon sa oras at muling pagkalkula ng mga dating gastos, at makikita ang detalye sa log ng request. Maaaring i-filter ang log ng application ayon sa keyword, level at module. Itinatago ito nang 30 araw bilang default.
+  - **Home → Mga Setting → Mga Istatistika ng Paggamit → Mga quota at badyet · Lokal na access lang** Paalala lang ang babala sa badyet. Hinaharang ng mahigpit na badyet ang kahilingan kung kulang ang balanse, walang presyo, o hindi beripikado ang pinakamataas na singil.
 
 </details>
 
@@ -163,6 +169,8 @@ Pumunta sa [**pahina ng Releases**](https://github.com/yschdxm/renpy-translator/
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Available ang `x86_64` at `ARM64` |
 
 ### 2. Magsimula sa tatlong hakbang
+
+Sa Home, puwede mong pamahalaan ang mga proyekto, i-configure ang mga modelo, at tingnan ang paggamit at mga log ng app.
 
 1. **Simulan ang app**. Mananatili ito sa system tray pagkabukas. I-right-click ang tray menu upang piliin ang `Buksan ang interface`, `Buksan sa browser`, o `Ihinto ang serbisyo` anumang oras. Ang default na WebUI address ay `http://localhost:7861`. **Mga Kagustuhan → Serbisyo sa LAN** · Naka-off bilang default. Kumonekta sa HTTPS kapag naka-on.
    Bilang default, port 7861 ang unang sinusubukan ng lokal na serbisyo at 7862 naman ang sa LAN. Kung ginagamit na o nakalaan sa system ang gustong port, awtomatikong pipili ang serbisyo ng libreng port at ipapakita ang gustong address at ang aktwal na ginagamit. Hindi magbabago ang mga setting. Sa susunod na pagsisimula ng serbisyo, susubukan muna nitong muli ang orihinal na port.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Pangunahing disenyo
-- **Hiwalay na frontend at backend**. FastAPI REST + SSE. Itinuturing ng server ang DB bilang tanging mapagkukunan ng mga event at nagpo-poll upang ipadala ang mga bagong event. Nasa browser ang estado ng UI at mananatili ang mga gawain kahit i-refresh o isara ang pahina.
+- **Hiwalay na frontend at backend** · FastAPI REST + SSE. Gumagamit ang bawat window ng isang koneksiyong SSE para sa live na progreso at tugon ng modelo. Kapag nakakonekta muli, ibinabalik ang mga naka-save na kaganapan nang hindi inuulit ang mga kahilingan sa modelo.
 - **Palaging nasa system tray**. Magkakahiwalay na proseso ang serbisyo, desktop window at browser. Patuloy ang mga gawain sa background kahit sarado ang lahat ng interface.
 - **Permanenteng pagtatala ng gawain**. Isinusulat sa `data/app.db` ang mga gawain at event stream, at awtomatikong nire-replay sa muling pagkonekta pagkatapos ng refresh. Hindi maaaring magsabay ang mga gawaing magkasalungat. Pare-pareho ang status ng pagkansela (ang `cancelled` ay hindi maling minamarkahang `failed`).
 - **Paghihiwalay sa SQLite**. May sariling `project.db` ang bawat proyekto. Pinagsusunod-sunod ang sabayang pagbasa at pagsulat gamit ang WAL mode at reentrant lock sa antas ng instance. Isinusulat ang mga salin sa database nang paisa-isa.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # Mga test sa pytest (pagkumpuni sa pag-export / batch retry / precheck sa migration)
 ├── server/                    # FastAPI backend
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Sistema ng gawain (db persistence + SSE polling + ask/answer + pagkansela at mutual exclusion)
+│   ├── jobs/                  # Kasaysayan ng gawain, progreso, kumpirmasyon, pagkansela at pag-iwas sa salungatan
 │   ├── mcp_service/           # Layer ng integrasyon ng MCP (Streamable HTTP @ /mcp + piling tool o buong hanay)
 │   └── api/                   # Mga REST route (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Vue 3 + Vite + TS + Naive UI frontend

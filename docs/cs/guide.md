@@ -30,6 +30,8 @@ Nastavení modelu → Nový projekt → Jména a postavy → Texty rozhraní →
 
 ## 1. Nastavení modelu
 
+Domů → Nastavení → Nastavení modelu
+
 ![Nastavení modelu](../screenshots/07-settings.png)
 
 Vyberte poskytovatele nebo vlastní kompatibilní koncový bod. Zadejte klíč a ID modelu, zkontrolujte kontextové okno a maximální délku výstupu. Otestujte připojení, uložte konfiguraci a aktivujte ji.
@@ -66,6 +68,16 @@ Před aktualizací programu nejprve vyexportujte balíček projektu, ukončete s
 
 ![Správa projektů](../screenshots/01-projects.png)
 
+Před opravou nebo aktualizací projektu uložte změny a zavřete jeho karty ve všech oknech.
+
+Na domovské stránce můžete spravovat projekty, nastavovat modely a prohlížet statistiky využití i protokol aplikace. Z knihovny projektů na domovské stránce můžete otevřít několik projektů současně a na každém pracovat na samostatné kartě.
+
+Chcete-li zobrazit dva projekty vedle sebe, přetáhněte kartu projektu mimo okno nebo stiskněte `Ctrl+Shift+M`. Zkratkou `Ctrl+Shift+Alt+M` vrátíte aktivní kartu do hlavního okna. Pokud se nové okno neotevře, původní karta zůstane otevřená. Při přetahování se karta pohybuje s ukazatelem myši.
+
+Projekty ve výchozím nastavení používají globální model. Jinou konfiguraci vyberte v projektu v části „Režim překladu“. Pokud ji odstraníte, před odesláním dalších požadavků vyberte novou.
+
+Přetažením karty projektu na lištu karet jiného okna ji tam přesunete. Vedlejší okno se po přesunutí nebo zavření poslední karty automaticky zavře. Místní koncepty se ukládají automaticky. Změny do projektu zapíšete tlačítkem Uložit. V knihovně projektů zvolte Koncept · Exportovat. Získáte i koncepty ponechané při smazání projektu. Při přístupu přes LAN zůstávají koncepty jen v aktuální relaci prohlížeče.
+
 Balíček projektu uchovává práci na překladu, záloha původní hry slouží k opravě nebo založení dalšího projektu a exportovaná hra ke zkušebnímu spuštění. Tyto tři položky se navzájem nenahrazují.
 
 ### Nový projekt
@@ -76,11 +88,13 @@ Při vytváření projektu vyberte jeden ze 41 cílů. Výchozí cíl sleduje ja
 
 Vyberte kořenovou složku původní hry obsahující podsložku `game/`, soubor ZIP nebo zálohu původní hry. Existující balíček projektu lze importovat v knihovně projektů. Při vytváření program podle potřeby rozbalí archivy `.rpa`, u souborů `.rpyc` bez zdrojového kódu spustí `unrpyc` a pomocí Ren'Py SDK vygeneruje překladové šablony a importuje je do SQLite. Balíčky pro Windows obsahují součásti pro dekompilaci.
 
-Pokud program zjistí, že hra už obsahuje překlad do cílového jazyka, můžete zvolit některou z těchto operací.
+Pokud se při vytváření nebo aktualizaci projektu na pozadí najde existující překlad, znovu se zobrazí potvrzovací okno.
 
-- **Ponechat překlad a pokračovat** zachová existující překlady a pokračuje v překladu prázdných položek. Pokud složka obsahuje překlady pro různé verze, nejprve zkontrolujte vrstvu skriptu a složku.
-- **Odstranit překlady** odstraní cílovou složku pouze z pracovní kopie a znovu vygeneruje šablony.
-- **Zrušit** zruší vytvoření projektu.
+Při vytváření a aktualizaci projektu aplikace rozpozná běžné alternativní názvy všech 41 cílových jazyků. Například `chinese` i `schinese` označují zjednodušenou čínštinu. Pokud okno „Nalezeny existující překlady“ uvádí jediný jednoznačně rozpoznaný cílový překlad, zvolte **Importovat existující překlady**, **Smazat překlad a přeložit znovu** nebo **Zrušit**.
+
+U více překladů si prohlédněte náhled, zaškrtněte požadované překlady a zvolte **Importovat vybrané překlady**. U regionální varianty nebo neznámého kódu nejprve potvrďte, že chcete překlad použít pro aktuální cílový jazyk. Pokud není shoda jednoznačná, zvolte **Přeskočit import**. Chybí-li komentáře s originálem, aplikace obnoví překlady replik, které lze přiřadit podle šablon hry.
+
+Mazání je dostupné jen tehdy, pokud složka jednoznačně patří cílovému překladu. Z kopie hry se odstraní pouze tento překlad a šablony se vygenerují znovu. Původní hra, ostatní jazykové verze i ruční překlady v projektu zůstanou zachovány. Placené požadavky se automaticky neodesílají.
 
 Oprava rozpoznaného zdrojového jazyka nezmění cílový jazyk překladu. Aktualizace verze, oprava i import balíčku projektu zachovají původní cíl projektu. Import mezi projekty je možný jen u projektů se shodným cílem, zjednodušenou a tradiční čínštinu nelze přímo přenášet mezi sebou. Pokud starší projekt obsahuje nerozpoznanou překladovou vrstvu, nejprve pořiďte zálohu a poté v panelu jazyka projektu ověřte jazyk existujících překladů. Potvrzení jazyk existujících překladů nepřevede.
 
@@ -99,9 +113,11 @@ Shodný archiv se uloží jen jednou. Pokud vytvoření nebo aktualizace projekt
 
 ### Správa projektu
 
+Při návratu na domovskou stránku nebo zavření karty projektu úlohy na pozadí běží dál. Před aktualizací, přejmenováním nebo odstraněním projektu uložte změny a zavřete jeho kartu.
+
 | Tlačítko | Popis |
 |---|---|
-| Otevřít | Nastaví projekt jako aktuální (změní se i horní lišta) |
+| Otevřít | Otevře projekt na samostatné kartě nebo přepne na již otevřenou kartu projektu |
 | Přejmenovat | Změní název projektu, cílový jazyk zůstane zachován |
 | Aktualizovat verzi | Po vydání nové verze hry aktualizuje projekt na místě (viz kapitola 12) |
 | Opravit projekt | Po aktualizaci programu obnoví starší projekt z původní hry a zachová stávající překladová data |
@@ -332,6 +348,8 @@ Nejprve zkontrolujte ukázku cílového jazyka a upozornění na chybějící zn
 
 ### Aktualizace verze
 
+Uložte změny, zavřete kartu projektu a vyhledejte projekt v knihovně na domovské stránce.
+
 Vyberte novou verzi hry (složku nebo ZIP). Stávající překlady, jména, termíny a stylistická příručka zůstanou zachovány. Přeložené texty se automaticky převezmou podle shody původního textu; překládat je nutné jen nové nebo změněné texty. Před aktualizací se automaticky vytvoří záloha pro případ návratu.
 
 K aktualizaci můžete použít verzi téže hry pro jinou platformu. Před sdílením zkontrolujte balíček projektu, který uchovává i odstraněné texty a jejich překlady. Překlad se automaticky obnoví pouze při jediné shodě, když se původní text vrátí do stejné jednotky skriptu ve stejné jazykové vrstvě.
@@ -389,6 +407,8 @@ Zalomení řádků se řídí běžnými zalomeními v šabloně, značky se na 
 
 ## 14. Protokol aplikace
 
+Domů → Nastavení → Protokol aplikace
+
 V části „Protokol aplikace“ hledejte v záznamech uchovávaných po dobu retence a filtrujte podle úrovně a modulu. Kliknutím na událost na časové ose nebo v seznamu zobrazíte podrobnosti. Zapnutím „Sledovat nejnovější záznamy“ zapnete automatické obnovování.
 
 Protokol aplikace se ukládá na tomto počítači po dnech. Ve výchozím nastavení se uchovává 30 dní; dobu lze změnit v části „Nastavení protokolu“.
@@ -401,7 +421,7 @@ V části „Nastavení protokolu“ zobrazíte složku protokolů, vyexportujet
 
 ## 15. Naplánované úlohy
 
-Nechte úlohy spouštět automaticky v určený čas. Typickým použitím je dávkový překlad v době, kdy je služba modelu levnější: nastavíte jej před spaním a druhý den zkontrolujete výsledky. Novou úlohu vytvoříte v části „Postup → Naplánované úlohy“ na bočním panelu. Lze nastavit stejné parametry jako při přímém spuštění (rozsah překladu / režim jmen / možnosti exportu apod.) a určit **cílový projekt**: v určenou dobu se pro něj nezávisle sestaví prostředky a úloha se spustí bez ohledu na to, který projekt je právě otevřený v rozhraní.
+Nechte úlohy spouštět automaticky v určený čas. Typickým použitím je dávkový překlad v době, kdy je služba modelu levnější: nastavíte jej před spaním a druhý den zkontrolujete výsledky. Novou úlohu vytvoříte v části „Domů → Pracovní postup → Naplánované úlohy“ na bočním panelu. Lze nastavit stejné parametry jako při přímém spuštění (rozsah překladu / režim jmen / možnosti exportu apod.) a určit **cílový projekt**: v určenou dobu se pro něj nezávisle sestaví prostředky a úloha se spustí bez ohledu na to, který projekt je právě otevřený v rozhraní.
 
 Po přejmenování projektu se naplánované úlohy přepnou na nový název projektu a pozastaví se. Po kontrole je můžete znovu povolit. Smazáním projektu přestanou jeho plány platit. Nový projekt se stejným názvem je nepřevezme.
 
@@ -410,7 +430,7 @@ Po přejmenování projektu se naplánované úlohy přepnou na nový název pro
 - **Časové okno**: každý den se automaticky spustí v okně HH:MM–HH:MM (podporuje i přechod přes půlnoc, například 23:00–05:00). **Po skončení okna se běžící úloha automaticky zruší** (dokončí aktuální dávku); lze zvolit jednorázové nebo denní opakování.
 
 - Zmeškaný časový bod nebo okno se **nedoplňuje** (pokud počítač není zapnutý nebo služba neběží, úloha se přeskočí).
-- Spuštěné úlohy se zobrazí v Centru úloh (stavový řádek/dole vpravo a zvonek); průběh, chyby a potvrzení vyřídíte tam. Úlohy vyžadující ruční potvrzení, například extrakce vloženého textu, se v Centru úloh zastaví ve stavu „Čeká na potvrzení“.
+- Naplánované úlohy sledujte v Centru úloh na postranním panelu domovské stránky nebo na panelu úloh, který otevřete z horní lišty projektu. Zde můžete kontrolovat průběh, řešit chyby a potvrzovat požadavky. Úlohy vyžadující ruční potvrzení, například extrakce vloženého textu, se zastaví ve stavu „Čeká na potvrzení“.
 - Naplánovat lze 15 typů úloh. Automatické vyhledávání vloženého textu používá pouze místní pravidla, nevolá model a nevyžaduje potvrzení. Ověření se týká jen zálohy původní hry, která je už propojená s cílovým projektem.
 - Podporované typy úloh: dávkový překlad dialogů a textů rozhraní, překlad jmen a analýza postav samostatně nebo společně, export hry, extrakce vloženého textu, obnovení původu textů rozhraní, sestavení mapy příběhu a vztahů, export balíčku projektu a opakování neúspěšných položek.
 
@@ -440,7 +460,11 @@ Výchozí volba „Výběr“ nabízí nástroje pro práci na vyšší úrovni.
 
 Po přepnutí rozsahu znovu připojte klienta a obnovte seznam nástrojů.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Pracovní postup dlouhých úloh
 
@@ -484,6 +508,8 @@ Chybí-li soubor písma k náhledu, stránka to výslovně uvede. Písma, která
 
 ## 19. Statistiky využití
 
+Domů → Nastavení → Statistiky využití
+
 Automatická aktualizace zachová stránku, řazení a polohu posunu. Přehled uvádí zjištěné chybějící sazby a počet požadavků, kterých se každá týká.
 
 Zvolte počáteční a koncové datum a filtrujte podle projektu, poskytovatele, modelu, úlohy nebo stavu. Trendy lze zobrazit po hodinách, dnech, měsících nebo letech. Barvy grafu lze vybrat podle modelu, typu tokenů nebo projektu; najetím myší zobrazíte jednotlivé hodnoty. Kliknutím na sloupec zobrazíte podrobnosti daného období.
@@ -502,6 +528,13 @@ Nové ceny se ve výchozím nastavení použijí jen na požadavky odeslané po 
 
 Po změně poskytovatele nebo adresy API nastavte jednotkové ceny znovu.
 
+**Domů → Nastavení → Statistiky využití → Kvóty a rozpočty · Pouze místně**
+
+- **Sdílený limit souběžných požadavků · RPM · TPM** Limity sdílejí všechny projekty. RPM omezuje počet požadavků a TPM počet tokenů za minutu. 0 znamená bez omezení.
+- **Denní limit výdajů** Upozornění na rozpočet pouze informuje. Přísný rozpočet blokuje požadavky při nedostatku prostředků, chybějících cenách či neověřeném stropu účtování. Nastavte denní limit podle měny a posunu UTC. Před každým pokusem včetně opakování přísný rozpočet rezervuje maximální náklady na účtovaný vstup a výstup. Požadavky blokuje i při nepokryté měně či neznámém zůstatku.
+- **Maximální účtovaný vstup modelu (Token)** Zadejte limit na požadavek ověřený u poskytovatele včetně zpráv, nástrojů a mezipaměti.
+- **K ověření → Ověřit náklady** Použijte fakturu poskytovatele. Neznámé náklady neuvádějte jako 0. Nezadávejte klíče ani obsah zpráv. Při překročení rezervace ověřte náklady v části „Vyúčtováno“ před odesláním dalších požadavků.
+
 > Po aktualizaci z v0.5.16 jsou uchované podrobnosti starších požadavků stále dostupné k nahlédnutí, do souhrnu využití se však nedoplní. Historické náklady ověřujte podle vyúčtování poskytovatele.
 
 ## 20. Předvolby
@@ -509,6 +542,8 @@ Po změně poskytovatele nebo adresy API nastavte jednotkové ceny znovu.
 **Předvolby → Služba LAN** · Ve výchozím stavu vypnuto. Po zapnutí se připojte přes HTTPS. Zapněte jen v důvěryhodné síti. Přihlášení uživatelé mohou měnit projekty, spouštět úlohy a používat nastavené placené modely.
 
 Výchozí upřednostňovaný port je 7861 pro místní službu a 7862 pro službu v síti LAN. Pokud je port obsazený nebo ho systém rezervoval, služba automaticky zvolí volný port a zobrazí upřednostňovanou i skutečnou adresu. Nastavení se nezmění. Při příštím spuštění služba nejprve znovu vyzkouší původní port. Aktuální adresu HTTPS najdete v nastavení služby v síti LAN.
+
+Pokud po změně sítě původní adresa přestane fungovat, ověřte navrženou místní IPv4 adresu tohoto počítače a klikněte na „Použít nastavení“. Chcete-li zachovat současné heslo, nechte pole pro heslo prázdné.
 
 - Povolit přístup z LAN → LAN IPv4 → Port (7862) → Heslo (Nejméně 12 znaků) → Použít nastavení
 - `https://192.168.1.10:7862` · Uživatel `rt` · Před přihlášením ověřte otisk SHA-256 certifikátu podepsaného vlastním klíčem.
@@ -551,13 +586,17 @@ Aktivní vrstva rozlišuje velikost písmen. Starší vrstvy jen pro čtení lze
 
 ## 22. Přehled projektu
 
-Po dokončení nastavení zobrazí knihovna projektů kontrolní seznam od konfigurace modelu po export a zkušební spuštění. Po otevření projektu můžete pokračovat v přehledu nebo kdykoli kliknout vpravo nahoře na „Nápověda a informace → Úvodní průvodce“ a přejít na krok, který chcete znát.
+Centrum úloh otevřete z postranního panelu domovské stránky. V projektu otevřete Centrum úloh z horní lišty. Na postranním panelu projektu tato volba není. Na liště karet můžete přepnout motiv. V Předvolbách najdete číslo verze a můžete zkontrolovat aktualizace.
 
 Kontrola před překladem → Kontrola propojení jmen / Kontrola vloženého textu
 
 Nejprve zkontrolujte jména, termíny a styl, poté překládejte rozhraní a dialogy po dávkách. Před exportem zkontrolujte písma, proměnné a značky. Po rozbalení výsledku prakticky otestujte nabídky, uložené pozice a větve.
 
 ### Centrum úloh
+
+Při návratu na domovskou stránku nebo zavření karty projektu úlohy na pozadí běží dál.
+
+Pokud lze určit, ke kterému projektu starší úloha patří, zobrazí se v něm pouze pro čtení. Záznamy, u nichž nelze projekt určit, najdete v Centru úloh na domovské stránce.
 
 U měřitelných kroků se nad celkovým ukazatelem průběhu zobrazuje zpracované a celkové množství, například `12/30` nebo `80/200 MiB`.
 

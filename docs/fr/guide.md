@@ -30,6 +30,8 @@ Configuration des modèles → Nouveau projet → Noms et personnages → Chaîn
 
 ## 1. Configuration des modèles
 
+Accueil → Paramètres → Configuration des modèles
+
 ![Configuration des modèles](../screenshots/07-settings.png)
 
 Choisissez un fournisseur ou configurez un point d’accès compatible de votre choix. Saisissez la clé et l’ID du modèle, puis vérifiez la fenêtre de contexte et la longueur maximale de sortie. Testez la connexion, enregistrez la configuration et activez-la.
@@ -66,6 +68,16 @@ Avant de mettre le logiciel à niveau, exportez un paquet de projet, arrêtez le
 
 ![Gestion des projets](../screenshots/01-projects.png)
 
+Avant de réparer ou de mettre à jour un projet, enregistrez vos modifications et fermez ses onglets dans toutes les fenêtres.
+
+Depuis l’accueil, vous pouvez gérer les projets, configurer les modèles et consulter les statistiques d’utilisation et les journaux de l’application. La bibliothèque de projets de l’accueil permet d’ouvrir plusieurs projets à la fois. Chacun dispose d’un onglet indépendant.
+
+Pour voir deux projets côte à côte, faites glisser un onglet hors de la fenêtre. Si la nouvelle fenêtre ne s’ouvre pas, l’onglet d’origine reste ouvert. L’onglet suit le pointeur pendant le déplacement.
+
+Par défaut, les projets utilisent le modèle global. Vous pouvez choisir une autre configuration dans « Mode de traduction » au sein du projet. Si vous la supprimez, sélectionnez-en une autre avant tout nouvel envoi.
+
+Faites glisser l’onglet du projet sur la barre d’onglets d’une autre fenêtre pour l’y déplacer. Une fenêtre secondaire se ferme automatiquement lorsque vous déplacez ou fermez son dernier onglet. Les brouillons locaux sont enregistrés automatiquement. Cliquez sur Enregistrer pour appliquer les modifications au projet. Dans la bibliothèque, choisissez Brouillon · Exporter pour récupérer les brouillons locaux, y compris ceux conservés à la suppression d’un projet. Sur le réseau local, ils restent uniquement dans la session en cours du navigateur.
+
 Le paquet de projet conserve le travail de traduction. La sauvegarde du jeu d’origine sert aux réparations ou à la création d’un nouveau projet. Le jeu exporté sert aux essais. Ces trois éléments ont des usages distincts et ne sont pas interchangeables.
 
 ### Nouveau projet
@@ -76,11 +88,13 @@ Le paquet de projet conserve le travail de traduction. La sauvegarde du jeu d’
 
 Sélectionnez la racine du jeu d’origine contenant le sous-dossier `game/`, un ZIP ou une sauvegarde du jeu d’origine. Les paquets de projet existants peuvent être importés dans la bibliothèque. À la création, l’application extrait les archives `.rpa` selon les besoins, appelle unrpyc pour les fichiers `.rpyc` sans source, puis utilise le SDK Ren'Py pour générer les modèles de traduction et les importer dans SQLite. Les versions publiées pour Windows incluent les composants de décompilation.
 
-Si une traduction vers la langue cible est détectée dans le jeu, choisissez l’une des opérations suivantes.
+Si une traduction existante est détectée lors de la création ou de la mise à jour d’un projet en arrière-plan, une fenêtre de confirmation s’ouvre à nouveau.
 
-- **Conserver la traduction et poursuivre** conserve les traductions existantes et traduit les entrées vides. Si le dossier contient des traductions différentes, vérifiez d’abord les couches indiquées dans les scripts et les répertoires.
-- **Supprimer la traduction** retire uniquement le dossier cible de la copie de travail et régénère les modèles.
-- **Annuler** abandonne la création.
+À la création ou à la mise à jour d’un projet, l’application reconnaît les alias courants des 41 langues cibles. Par exemple, `chinese` et `schinese` désignent le chinois simplifié. Pour une seule traduction cible clairement identifiée, « Traductions existantes détectées » propose **Importer les traductions existantes**, **Supprimer la traduction et retraduire** ou **Annuler**.
+
+S’il y en a plusieurs, consultez l’aperçu, cochez celles à importer et cliquez sur **Importer les traductions sélectionnées**. Pour une variante régionale ou un identifiant inconnu, confirmez d’abord que la traduction correspond à la langue cible actuelle. Si aucune traduction ne correspond clairement, choisissez **Ignorer l’importation**. En l’absence de commentaires contenant le texte source, l’application récupère les traductions des répliques identifiables à l’aide des modèles du jeu.
+
+La suppression exige que le dossier soit clairement attribué à la traduction cible. Elle retire uniquement cette traduction de la copie du jeu et régénère les modèles. Le jeu original, les autres langues et les traductions manuelles du projet restent intacts. Aucune requête payante n’est lancée automatiquement.
 
 Corriger la langue de détection du texte source ne change pas la cible de la traduction. Les mises à jour de version, les réparations et l’importation de paquets conservent la cible du projet. L’importation entre projets nécessite la même langue cible. Le chinois simplifié et le chinois traditionnel ne permettent pas une importation directe de l’un vers l’autre. Si un ancien projet contient une couche de traduction non reconnue, sauvegardez-le, puis vérifiez la langue des traductions existantes dans le panneau des langues du projet. Une confirmation ne convertit pas les traductions existantes.
 
@@ -99,9 +113,11 @@ Une archive identique n’est conservée qu’une fois. Si la création ou la mi
 
 ### Gestion des projets
 
+Les tâches en arrière-plan continuent si vous revenez à l’accueil ou fermez l’onglet d’un projet. Avant de mettre à jour, de renommer ou de supprimer un projet, enregistrez vos modifications et fermez son onglet.
+
 | Bouton | Description |
 |---|---|
-| Ouvrir | Définit le projet courant. La barre supérieure est mise à jour. |
+| Ouvrir | Ouvre le projet dans son propre onglet ou active son onglet s’il est déjà ouvert |
 | Renommer | Modifie le nom du projet sans changer sa langue cible. |
 | Mettre à jour la version | Met le projet à niveau sur place lorsqu’une nouvelle version du jeu est disponible. Voir le chapitre 12. |
 | Réparer le projet | Actualise un ancien projet après une mise à niveau du logiciel avec le jeu d’origine, en conservant les traductions existantes. |
@@ -332,6 +348,8 @@ Consultez d’abord l’exemple de la langue cible et les avertissements sur les
 
 ### Mise à jour de la version
 
+Enregistrez vos modifications, fermez l’onglet du projet et retrouvez ce projet dans la bibliothèque de l’accueil.
+
 Choisissez la nouvelle version du jeu, sous forme de dossier ou de ZIP. Les traductions existantes, les noms de personnages, les termes et le guide de style sont conservés. Les textes déjà traduits sont repris automatiquement d’après leur texte source. Seuls les textes nouveaux ou modifiés nécessitent une traduction. Une sauvegarde est créée automatiquement avant la mise à jour et un retour en arrière est possible.
 
 Vous pouvez utiliser une version du même jeu pour une autre plateforme. Vérifiez le paquet du projet avant de le partager, car il conserve les textes retirés et leurs traductions. La traduction est rétablie automatiquement uniquement si le texte original réapparaît dans la même unité de script et la même couche linguistique avec une correspondance unique.
@@ -389,6 +407,8 @@ Les sauts de ligne ordinaires du modèle déterminent sa disposition. Les balise
 
 ## 14. Journaux d’application
 
+Accueil → Paramètres → Journaux d’application
+
 Dans « Journaux d’application », recherchez dans les journaux conservés et filtrez par niveau et module. Cliquez sur un événement dans la chronologie ou la liste pour voir ses détails. Activez « Suivre les derniers journaux » pour actualiser automatiquement.
 
 Les journaux d’application sont enregistrés localement par jour. Ils sont conservés 30 jours par défaut. Cette durée peut être ajustée dans les paramètres des journaux.
@@ -401,7 +421,7 @@ Les chronologies des journaux d’application et des requêtes permettent de zoo
 
 ## 15. Tâches planifiées
 
-Exécutez automatiquement une tâche à une heure donnée. Un usage courant consiste à programmer une traduction par lots pendant les heures où le service de modèle est moins cher. Réglez-la avant de vous coucher et consultez les résultats le lendemain. Dans la barre latérale, créez une tâche dans « Flux → Tâches planifiées ». Les paramètres, périmètre de traduction, modes de noms, options d’exportation et autres, peuvent être les mêmes que pour une exécution directe. Indiquez le **projet cible**. À l’heure prévue, les ressources nécessaires sont préparées pour ce projet, indépendamment de celui qui est ouvert dans l’interface.
+Exécutez automatiquement une tâche à une heure donnée. Un usage courant consiste à programmer une traduction par lots pendant les heures où le service de modèle est moins cher. Réglez-la avant de vous coucher et consultez les résultats le lendemain. Dans la barre latérale, créez une tâche dans « Accueil → Processus → Tâches planifiées ». Les paramètres, périmètre de traduction, modes de noms, options d’exportation et autres, peuvent être les mêmes que pour une exécution directe. Indiquez le **projet cible**. À l’heure prévue, les ressources nécessaires sont préparées pour ce projet, indépendamment de celui qui est ouvert dans l’interface.
 
 Si vous renommez un projet, ses tâches planifiées reprennent le nouveau nom du projet et sont mises en pause. Vous pouvez les réactiver après vérification. Si vous supprimez le projet, ses planifications deviennent caduques. Un nouveau projet du même nom n’en hérite pas.
 
@@ -410,7 +430,7 @@ Si vous renommez un projet, ses tâches planifiées reprennent le nouveau nom du
 - **Plage horaire.** Lancez automatiquement une tâche chaque jour dans la plage HH:MM–HH:MM, y compris à cheval sur minuit, par exemple 23:00–05:00. **À la fin de la plage, la tâche en cours est annulée automatiquement** après la fin du lot courant. Vous pouvez choisir une seule exécution ou une répétition quotidienne.
 
 - Une heure ou une plage manquée **n’est pas rattrapée**. Si l’ordinateur était éteint ou le service arrêté, l’exécution est ignorée.
-- Les tâches déclenchées apparaissent dans le centre des tâches, depuis la barre d’état ou la cloche. La progression, les échecs et les confirmations s’y traitent. Une tâche nécessitant une confirmation manuelle, comme la révision des textes intégrés, s’arrête sur « En attente de confirmation » dans le centre des tâches.
+- Les tâches déclenchées apparaissent dans le centre des tâches. La progression, les échecs et les confirmations s’y traitent. Une tâche nécessitant une confirmation manuelle, comme la révision des textes intégrés, s’arrête sur « En attente de confirmation » dans le centre des tâches.
 - Vous pouvez planifier 15 types de tâches. La détection automatique des textes intégrés utilise uniquement des règles locales, sans appel au modèle ni demande de confirmation. La vérification porte uniquement sur la sauvegarde du jeu d’origine déjà associée au projet cible.
 - Types de tâches pris en charge : traduction par lots des dialogues ou chaînes de l’interface, traduction des noms et analyse des personnages, séparément ou ensemble, exportation du jeu, extraction des textes intégrés, reconstruction des origines des textes de l’interface, génération de la carte de l’intrigue ou des relations, exportation du paquet de projet et nouvelle tentative pour les entrées en échec.
 
@@ -440,7 +460,11 @@ La sélection « Sélection » par défaut fournit des outils de workflows de ha
 
 Après avoir changé de périmètre, reconnectez le client et actualisez sa liste d’outils.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Workflows des tâches longues
 
@@ -484,6 +508,8 @@ Si aucun fichier n’est disponible pour l’aperçu, la page l’indique direct
 
 ## 19. Statistiques d’utilisation
 
+Accueil → Paramètres → Statistiques d’utilisation
+
 L’actualisation automatique conserve la page, le tri et la position de défilement. Le rapport indique les tarifs manquants identifiables et le nombre de requêtes concernées par tarif.
 
 Choisissez les dates de début et de fin. Filtrez par projet, fournisseur, modèle, tâche ou état. Affichez les tendances par heure, jour, mois ou année. Choisissez le modèle, le type de Token ou le projet pour distinguer les séries par couleur. Survolez les valeurs pour consulter les usages détaillés. Cliquez sur une barre pour examiner la période correspondante.
@@ -502,6 +528,13 @@ Par défaut, la tarification s’applique uniquement aux requêtes envoyées apr
 
 Après un changement de fournisseur ou d’adresse d’API, définissez de nouveau les prix.
 
+**Accueil → Paramètres → Statistiques d’utilisation → Quotas et budgets · Accès local uniquement**
+
+- **Limite commune de requêtes simultanées · RPM · TPM** Ces limites sont communes à tous les projets. RPM limite les requêtes par minute et TPM les jetons par minute. 0 désactive la limite correspondante.
+- **Plafond de dépenses par jour** L’alerte budgétaire sert uniquement à vous avertir. Un budget strict bloque les requêtes si le solde est insuffisant, le tarif manque ou le plafond de facturation n’est pas vérifié. Définissez le plafond quotidien par devise et décalage UTC. Avant chaque tentative, y compris les nouvelles tentatives, un budget strict réserve le coût maximal des entrées et sorties facturables. Il bloque aussi les requêtes si la devise n’est pas couverte ou le solde est inconnu.
+- **Plafond d’entrée facturable par modèle (Token)** Indiquez la limite par requête vérifiée auprès du fournisseur, messages, outils et cache compris.
+- **À vérifier → Vérifier le coût** Utilisez la facture du fournisseur. Si le coût est inconnu, ne saisissez pas 0. N’indiquez ni clé ni contenu des messages. En cas de dépassement de la réserve, vérifiez le coût sous « Réglé » avant d’envoyer d’autres requêtes.
+
 > Après une mise à niveau depuis la v0.5.16, les détails des anciennes requêtes conservés peuvent être consultés, mais ne sont pas ajoutés rétroactivement aux totaux d’utilisation. Pour vérifier les frais historiques, référez-vous à la facture du fournisseur.
 
 ## 20. Préférences
@@ -509,6 +542,8 @@ Après un changement de fournisseur ou d’adresse d’API, définissez de nouve
 **Préférences → Service réseau local** · Désactivé par défaut. Une fois activé, accédez au service via HTTPS. Activez ce service sur un réseau de confiance uniquement. Les personnes connectées peuvent modifier les projets, lancer des tâches et utiliser les modèles payants configurés.
 
 Par défaut, le service local essaie d’abord le port 7861 et le service réseau local le port 7862. Si le port préféré est occupé ou réservé par le système, le service choisit automatiquement un port libre et affiche l’adresse préférée et l’adresse utilisée. Les paramètres restent inchangés. Au prochain démarrage, le service essaiera de nouveau le port préféré en premier. Consultez l’adresse HTTPS actuelle dans les préférences du service réseau local.
+
+Si l’ancienne adresse ne fonctionne plus après un changement de réseau, vérifiez l’adresse IPv4 locale proposée pour cet ordinateur, puis cliquez sur « Appliquer ». Laissez le champ du mot de passe vide pour conserver le mot de passe actuel.
 
 - Autoriser l’accès réseau local → LAN IPv4 → Port (7862) → Mot de passe (12 caractères minimum) → Appliquer
 - `https://192.168.1.10:7862` · Identifiant `rt` · Vérifiez l’empreinte SHA-256 du certificat autosigné avant de vous connecter.
@@ -519,7 +554,7 @@ Par défaut, le service local essaie d’abord le port 7861 et le service résea
 
 La langue du logiciel suit le système par défaut. Les préférences permettent de changer la langue de l’interface, des prompts complets et des nouvelles explications d’analyse. La cible par défaut d’un nouveau projet suit la langue du logiciel. Elle peut être modifiée dans les préférences ou à la création du projet. Un projet existant conserve sa cible fixe. Changer la langue de l’interface ne réécrit ni les traductions du jeu, ni les analyses historiques, ni les tâches en cours. La prochaine tâche planifiée utilise la langue actuelle du logiciel.
 
-Les préférences sont enregistrées automatiquement. Si l’enregistrement échoue, cliquez sur « Réessayer l’enregistrement ». Le déplacement du dossier de données reste soumis à une confirmation distincte.
+Les préférences sont enregistrées automatiquement. Si l’enregistrement échoue, cliquez sur « Réessayer l’enregistrement ». Le déplacement du dossier de données reste soumis à une confirmation distincte. Les préférences regroupent la rubrique « À propos » et la recherche de mises à jour.
 
 Si vous utilisez une ancienne version sur un système non chinois et que vous venez de la mettre à niveau, vérifiez d’abord la langue du logiciel. Les anciens modèles personnalisés en chinois simplifié restent disponibles sous cette langue. Pour les utiliser, revenez au chinois simplifié ou copiez-les dans un brouillon de la langue actuelle depuis les paramètres des prompts, vérifiez-les puis enregistrez.
 
@@ -551,13 +586,17 @@ L’identifiant de la couche active est sensible à la casse. Les anciennes couc
 
 ## 22. Vue d’ensemble du projet
 
-Une fois la configuration terminée, la bibliothèque affiche une liste de vérification qui va de la configuration des modèles à l’essai du jeu exporté. Ouvrez le projet pour poursuivre dans la vue d’ensemble ou cliquez à tout moment sur « Aide et à propos → Guide de prise en main » en haut à droite pour atteindre l’étape souhaitée.
+Ouvrez le centre des tâches depuis la barre latérale de l’accueil. Dans un projet, ouvrez le centre des tâches depuis la barre du haut. La barre latérale du projet ne propose pas cet accès. Changez de thème dans la barre d’onglets et ouvrez les préférences pour consulter la version et rechercher des mises à jour.
 
 Vérifications avant traduction → Révision des associations de noms / Révision des textes intégrés
 
 Vérifiez d’abord les noms de personnages, la terminologie et le style, puis traduisez l’interface et les dialogues par lots. Vérifiez les polices, les variables et les balises avant l’exportation. Décompressez le jeu exporté et testez réellement les menus, les sauvegardes et les embranchements.
 
 ### Centre des tâches
+
+Dans un projet, vous disposez d’une barre d’état et d’un panneau de tâches rétractable. Les tâches en arrière-plan continuent si vous revenez à l’accueil ou fermez l’onglet d’un projet.
+
+Les anciennes tâches dont le rattachement à un projet est confirmé s’affichent en lecture seule dans ce projet. Si le projet d’origine ne peut pas être confirmé, vous pouvez consulter les enregistrements dans le centre des tâches de l’accueil.
 
 Pour les étapes mesurables, la quantité traitée et le total s’affichent au-dessus de la barre de progression globale, par exemple `12/30` ou `80/200 MiB`.
 

@@ -30,6 +30,8 @@ Configuração do modelo → Novo projeto → Nomes e personagens → Strings da
 
 ## 1. Configuração do modelo
 
+Início → Configurações → Modelos
+
 ![Configuração do modelo](../screenshots/07-settings.png)
 
 Escolha um provedor ou uma interface compatível personalizada, informe a chave e o ID do modelo e confira a janela de contexto e o comprimento máximo da saída. Teste a conexão, salve e ative a configuração.
@@ -66,6 +68,16 @@ Antes de atualizar o programa, exporte um pacote do projeto, encerre o serviço 
 
 ![Gerenciamento de projetos](../screenshots/01-projects.png)
 
+Antes de reparar ou atualizar um projeto, salve as alterações e feche as abas desse projeto em todas as janelas.
+
+Em Início, você pode gerenciar projetos, configurar modelos e consultar o uso e os logs do aplicativo. Na seção Projetos da página inicial, você pode abrir vários projetos ao mesmo tempo e trabalhar em cada um em uma aba independente.
+
+Use `Ctrl+Shift+M` para abrir a aba ativa em uma janela separada e `Ctrl+Shift+Alt+M` para trazê-la de volta à janela principal. Se a nova janela não abrir, a aba original continuará aberta. A aba acompanha o ponteiro do mouse enquanto você a arrasta.
+
+Por padrão, os projetos usam o modelo global. Você pode escolher outra configuração em “Modo de tradução” no projeto. Se a excluir, escolha outra antes de enviar novas solicitações.
+
+Arraste a aba do projeto para a barra de abas de outra janela para movê-la para lá. A janela secundária fecha automaticamente quando você move ou fecha a última aba. Também pode arrastar uma aba para fora da janela para abrir outra. Os rascunhos locais são salvos automaticamente. Selecione Salvar para aplicar as alterações ao projeto. Na biblioteca de projetos, use Rascunho · Exportar para recuperar os rascunhos locais, inclusive os mantidos ao excluir um projeto. Pela rede local, os rascunhos ficam apenas na sessão atual do navegador.
+
 O pacote do projeto preserva o trabalho de tradução; o backup do jogo original serve para reparos ou para criar outro projeto; o jogo exportado serve para testes. Os três não substituem uns aos outros.
 
 ### Novo projeto
@@ -76,11 +88,13 @@ Ao criar um projeto, escolha um entre os 41 idiomas de destino. Por padrão, o d
 
 Selecione a pasta raiz do jogo original que contém a subpasta `game/`, um arquivo ZIP ou um backup do jogo original. Pacotes de projeto existentes podem ser importados na biblioteca de projetos. Durante a criação, o programa extrai `.rpa` conforme necessário, chama o `unrpyc` para arquivos `.rpyc` sem código-fonte, gera os modelos de tradução com o Ren'Py SDK e os importa no SQLite. O pacote de lançamento para Windows já inclui os componentes de descompilação.
 
-Se o jogo já contiver uma tradução para o idioma de destino, escolha uma das opções:
+Se uma tradução existente for detectada durante a criação ou atualização de um projeto em segundo plano, a janela de confirmação será exibida novamente.
 
-- **Manter tradução e continuar**: preserva as traduções existentes e continua traduzindo as entradas em branco. Se a pasta misturar traduções diferentes, confira primeiro a camada de script e a pasta.
-- **Excluir tradução**: remove a pasta de destino apenas da cópia de trabalho e gera os modelos novamente.
-- **Cancelar**: desiste da criação.
+Ao criar ou atualizar um projeto, o aplicativo reconhece nomes alternativos comuns dos 41 idiomas de destino. Por exemplo, `chinese` e `schinese` indicam chinês simplificado. Se “Traduções existentes encontradas” mostrar apenas uma tradução de destino claramente identificada, escolha **Importar traduções existentes**, **Excluir a tradução e traduzir novamente** ou **Cancelar**.
+
+Se houver várias, confira a prévia, marque as desejadas e clique em **Importar traduções selecionadas**. Para variantes regionais ou identificadores desconhecidos, confirme que a tradução deve ser usada no idioma de destino atual. Se não houver correspondência clara, escolha **Pular importação**. Se faltarem os comentários com o texto original, o aplicativo recupera as traduções dos diálogos que correspondem aos modelos do jogo.
+
+A exclusão só é oferecida se a pasta pertencer claramente à tradução de destino. Apenas essa tradução é removida da cópia do jogo e os modelos são gerados novamente. O jogo original, as traduções em outros idiomas e as traduções manuais do projeto ficam intactos. Nenhuma solicitação paga é enviada automaticamente.
 
 Corrigir o idioma de origem detectado não altera o idioma de destino. Atualização de versão, reparo e importação de pacote mantêm o destino original do projeto. A importação entre projetos vale apenas para projetos com o mesmo idioma de destino; chinês simplificado e chinês tradicional não podem ser importados diretamente um no outro. Em projetos antigos com camada de tradução não reconhecida, faça backup primeiro e confira no painel de idiomas do projeto o idioma das traduções existentes. A confirmação não converte traduções existentes.
 
@@ -98,9 +112,11 @@ Arquivos idênticos são armazenados uma única vez; se a criação ou atualiza�
 
 ### Gerenciamento de projetos
 
+Voltar ao Início ou fechar a aba de um projeto não cancela as tarefas em segundo plano. Antes de atualizar, renomear ou excluir um projeto, salve as alterações e feche a aba dele.
+
 | Botão | Descrição |
 |---|---|
-| Abrir | Define como projeto atual (a barra superior acompanha a troca) |
+| Abrir | Abre o projeto em uma aba própria ou muda para ela se já estiver aberta |
 | Renomear | Altera o nome do projeto sem mudar o idioma de destino |
 | Atualizar versão | Atualiza o projeto no mesmo local quando sair uma nova versão do jogo (veja o capítulo 12) |
 | Reparar projeto | Atualiza um projeto antigo com o jogo original após upgrade do aplicativo, mantendo as traduções |
@@ -331,6 +347,8 @@ Confira antes a amostra do idioma de destino e os avisos de caracteres ausentes.
 
 ### Atualizar versão
 
+Salve as alterações e feche a aba do projeto. Volte ao Início e localize o projeto em Projetos.
+
 Selecione a nova versão do jogo (pasta ou ZIP). Traduções, nomes, termos e guia de estilo existentes são preservados. Textos já traduzidos são herdados automaticamente pelo original; apenas novos ou alterados precisam ser traduzidos. Há backup automático antes da atualização e possibilidade de reversão.
 
 Você pode atualizar com uma versão do mesmo jogo para outra plataforma. Confira o pacote do projeto antes de compartilhá-lo, pois ele guarda os textos removidos e suas traduções. A tradução só é restaurada automaticamente se o original voltar à mesma unidade de script e camada de idioma com uma única correspondência.
@@ -388,6 +406,8 @@ Quebras de linha usam as quebras normais do modelo; tags não controlam layout. 
 
 ## 14. Logs do aplicativo
 
+Início → Configurações → Logs do aplicativo
+
 Em «Logs do aplicativo», busque registros dentro do período de retenção e filtre por nível e módulo. Clique em um evento na linha do tempo ou na lista para ver os detalhes. Ative «Seguir logs mais recentes» para atualizar automaticamente.
 
 Os logs são salvos localmente por dia. A retenção padrão é de 30 dias e pode ser ajustada nas configurações de logs.
@@ -400,7 +420,7 @@ As linhas do tempo de logs do aplicativo e de requisições aceitam zoom pela ro
 
 ## 15. Tarefas agendadas
 
-Permite executar tarefas automaticamente em horários definidos — por exemplo, traduzir em lote durante a madrugada em faixas mais baratas. Crie em «Fluxo → Tarefas agendadas», com os mesmos parâmetros da execução direta (escopo, modo de nomes, opções de exportação etc.), escolhendo o **projeto de destino**: quando o horário chegar, a execução monta os recursos de forma independente, sem depender do projeto aberto na interface.
+Permite executar tarefas automaticamente em horários definidos — por exemplo, traduzir em lote durante a madrugada em faixas mais baratas. Crie em «Início → Fluxo → Tarefas agendadas», com os mesmos parâmetros da execução direta (escopo, modo de nomes, opções de exportação etc.), escolhendo o **projeto de destino**: quando o horário chegar, a execução monta os recursos de forma independente, sem depender do projeto aberto na interface.
 
 Ao renomear um projeto, os agendamentos passam a usar o novo nome do projeto e ficam pausados. Você pode reativá-los depois de revisá-los. Ao excluir o projeto, os agendamentos perdem a validade. Um novo projeto com o mesmo nome não os herda.
 
@@ -409,7 +429,7 @@ Ao renomear um projeto, os agendamentos passam a usar o novo nome do projeto e f
 - **Janela de horário**: executa automaticamente dentro de `HH:MM–HH:MM` (aceita cruzar a meia-noite, como `23:00–05:00`). **Ao final da janela, tarefas em andamento são canceladas automaticamente** (o lote atual é concluído). Pode ser única ou diária.
 
 - Horários ou janelas perdidos **não são compensados** (se o computador estiver desligado ou o serviço parado, são ignorados).
-- Tarefas disparadas aparecem na central de tarefas (barra inferior/sino), onde você acompanha progresso, falhas e confirmações. Tarefas que exigem decisão manual (como a extração de textos incorporados) param em «Aguardando confirmação».
+- Tarefas disparadas aparecem na central de tarefas, onde você acompanha progresso, falhas e confirmações. Tarefas que exigem decisão manual (como a extração de textos incorporados) param em «Aguardando confirmação».
 - Você pode agendar 15 tipos de tarefa. A busca automática de textos incorporados usa apenas regras locais, sem chamar o modelo nem pedir confirmação. A verificação se limita ao backup do jogo original já vinculado ao projeto de destino.
 - Tipos suportados: tradução em lote de diálogos/UI, tradução de nomes e análise de personagens, separadamente ou em conjunto, exportação do jogo, extração de textos incorporados, reconstrução de origem de strings da interface, construção do mapa de enredo/relações, exportação do pacote do projeto e nova tentativa de itens com falha.
 
@@ -439,7 +459,11 @@ O modo padrão «Selecionado» expõe ferramentas de fluxo de alto nível. O mod
 
 Após alternar o escopo, reconecte o cliente para atualizar a lista de ferramentas.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Fluxo para tarefas longas
 
@@ -483,6 +507,8 @@ Quando não houver arquivo para a prévia, a página informa diretamente. Para f
 
 ## 19. Estatísticas de uso
 
+Início → Configurações → Estatísticas de uso
+
 A atualização automática mantém a página, a ordenação e a posição de rolagem. O relatório mostra as tarifas ausentes identificadas e quantas solicitações cada uma afeta.
 
 Selecione o período e filtre por projeto, provedor, modelo, tarefa ou status. Veja tendências por hora, dia, mês ou ano. Escolha colorir por modelo, tipo de token ou projeto e passe o mouse para inspecionar os valores. Clique em uma barra para detalhar aquele período.
@@ -501,13 +527,24 @@ Por padrão, o preço se aplica apenas às requisições enviadas após salvar. 
 
 Após trocar de provedor ou endereço de API, configure os preços unitários novamente.
 
+**Início → Configurações → Estatísticas de uso → Cotas e orçamentos · Somente acesso local**
+
+- **Limite compartilhado de solicitações simultâneas · RPM · TPM** Todos os projetos compartilham os limites. RPM limita as solicitações por minuto e TPM os tokens por minuto. 0 desativa o respectivo limite.
+- **Limite diário de gastos** O alerta de orçamento apenas avisa. O orçamento rígido bloqueia solicitações se faltar saldo, preço unitário ou confirmação do teto de cobrança. Defina o limite diário por moeda e deslocamento UTC. Antes de cada tentativa, inclusive repetições, o orçamento rígido reserva o custo máximo da entrada e da saída faturáveis. Também bloqueia solicitações se a moeda não estiver coberta ou o saldo for desconhecido.
+- **Limite de entrada faturável por modelo (Token)** Informe o limite por solicitação confirmado com o provedor, incluindo mensagens, ferramentas e cache.
+- **A verificar → Verificar custo** Use a fatura do provedor. Se não souber o custo, não informe 0. Não inclua chaves nem conteúdo das mensagens. Se o custo ultrapassar a reserva, verifique-o em “Liquidado” antes de enviar outras solicitações.
+
 > Após atualizar da v0.5.16, os detalhes antigos mantidos continuam visíveis, mas não entram no resumo de uso. Para conferir custos históricos, consulte a fatura do provedor.
 
 ## 20. Preferências
 
+Em Preferências, você encontra as opções Sobre e Verificar atualizações.
+
 **Preferências → Serviço de rede local** · Desativado por padrão. Após ativar, acesse por HTTPS. Ative apenas em redes confiáveis. Quem acessar poderá editar projetos, iniciar tarefas e usar os modelos pagos configurados.
 
 Por padrão, o serviço local tenta primeiro a porta 7861 e o serviço de LAN, a 7862. Se a porta preferencial estiver em uso ou reservada pelo sistema, o serviço seleciona automaticamente uma porta livre e exibe o endereço preferencial e o endereço em uso. As configurações permanecem inalteradas. Na próxima inicialização, o serviço tentará novamente a porta preferencial primeiro. Consulte o endereço HTTPS atual nas configurações do serviço de LAN.
+
+Se o endereço anterior deixar de funcionar após a troca de rede, confirme o endereço IPv4 local sugerido e clique em “Aplicar ajustes”. Deixe o campo de senha em branco para manter a senha atual.
 
 - Permitir acesso pela LAN → LAN IPv4 → Porta (7862) → Senha de acesso (Pelo menos 12 caracteres) → Aplicar ajustes
 - `https://192.168.1.10:7862` · Usuário `rt` · Antes de entrar, confira a impressão digital SHA-256 do certificado autoassinado.
@@ -550,13 +587,17 @@ A camada ativa diferencia maiúsculas de minúsculas. Camadas antigas somente le
 
 ## 22. Visão geral do projeto
 
-Concluída a configuração, a biblioteca de projetos exibe uma lista de verificação da configuração do modelo até a exportação para teste. Ao abrir um projeto, você pode continuar na visão geral ou clicar a qualquer momento em «Ajuda e sobre → Guia inicial» no canto superior direito para ir direto ao passo desejado.
+Abra a Central de tarefas na barra lateral do Início. Mude o tema na barra de abas e, em Preferências, consulte a versão e verifique se há atualizações.
 
 Verificações antes da tradução → Revisão de vínculos de nomes / Revisão de textos incorporados
 
 Confira primeiro nomes, termos e estilo, depois traduza interface e diálogos em lote. Antes de exportar, revise fontes, variáveis e tags. Após extrair o pacote final, teste menus, jogos salvos e ramificações no jogo real.
 
 ### Central de tarefas
+
+No projeto, abra a Central de tarefas pela barra superior. A barra lateral do projeto não tem essa opção. Voltar ao Início ou fechar a aba de um projeto não cancela as tarefas em segundo plano.
+
+As tarefas antigas cujo projeto de origem pode ser confirmado aparecem nesse projeto apenas para leitura. Se não for possível identificar o projeto de origem, consulte os registros na Central de tarefas do Início.
 
 Nas etapas mensuráveis, a quantidade processada e o total aparecem acima da barra de progresso geral, por exemplo, `12/30` ou `80/200 MiB`.
 

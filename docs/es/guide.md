@@ -30,6 +30,8 @@ Configuración del modelo → Nuevo proyecto → Nombres y personajes → Cadena
 
 ## 1. Configuración del modelo
 
+Inicio → Ajustes → Configuración de modelos
+
 ![Configuración del modelo](../screenshots/07-settings.png)
 
 Elige un proveedor o una interfaz compatible personalizada, introduce la clave API y el ID del modelo, y verifica la ventana de contexto y la longitud máxima de salida. Prueba la conexión, guarda y activa la configuración.
@@ -66,6 +68,16 @@ Antes de actualizar el programa, exporta los paquetes de proyecto, sal del servi
 
 ![Gestión de proyectos](../screenshots/01-projects.png)
 
+Antes de reparar o actualizar un proyecto, guarda los cambios y cierra sus pestañas en todas las ventanas.
+
+En Inicio puedes gestionar proyectos, configurar modelos y consultar el uso y los registros de la aplicación. Desde Proyectos en Inicio puedes abrir varios proyectos a la vez y trabajar en cada uno en una pestaña independiente.
+
+Para ver dos proyectos en paralelo, arrastra la pestaña de uno de ellos fuera de la ventana o pulsa `Ctrl+Shift+M`. Pulsa `Ctrl+Shift+Alt+M` para devolver la pestaña activa a la ventana principal. Si la ventana nueva no se abre, la pestaña original permanece abierta. Al arrastrar una pestaña, esta sigue al puntero del ratón.
+
+Los proyectos usan el modelo global de forma predeterminada. Puedes elegir otra configuración en «Modo de traducción» dentro del proyecto. Si la eliminas, elige otra antes de enviar nuevas solicitudes.
+
+Arrastra la pestaña del proyecto a la barra de pestañas de otra ventana para moverla allí. Las ventanas secundarias se cierran automáticamente al mover o cerrar su última pestaña. Los borradores locales se guardan automáticamente. Pulsa Guardar para aplicar los cambios al proyecto. En la biblioteca, usa Borrador · Exportar para recuperar los borradores locales, incluidos los que conservaste al eliminar un proyecto. Por LAN, los borradores solo duran la sesión actual del navegador.
+
 El paquete del proyecto guarda el trabajo de traducción, la copia de seguridad del juego original sirve para reparar o crear otro proyecto, y el juego exportado sirve para probar la traducción. No son intercambiables.
 
 ### Nuevo proyecto
@@ -76,11 +88,13 @@ Al crear un proyecto, elige uno de los 41 idiomas objetivo. El objetivo predeter
 
 Selecciona la carpeta raíz del juego original (la que contiene `game/`), un archivo ZIP o una copia de seguridad existente. Los paquetes de proyecto existentes se importan desde la biblioteca de proyectos. Al crear el proyecto, el programa desempaqueta `.rpa` según sea necesario, llama a unrpyc para los `.rpyc` sin código fuente, genera las plantillas de traducción con el SDK de Ren'Py y las importa en SQLite. El paquete de Windows incluye los componentes de descompilación.
 
-Si se detecta que el juego ya incluye una traducción al idioma objetivo, puedes elegir:
+Si al crear o actualizar un proyecto en segundo plano se detectan traducciones existentes, vuelve a aparecer un cuadro de confirmación.
 
-- **Conservar traducción y continuar**: mantiene las traducciones existentes y traduce solo las entradas vacías. Si la carpeta mezcla traducciones distintas, revisa primero las capas de scripts y las carpetas.
-- **Eliminar traducción**: elimina solo la carpeta del idioma objetivo en la copia de trabajo y vuelve a generar las plantillas.
-- **Cancelar**: cancela la creación.
+Al crear o actualizar un proyecto, la aplicación reconoce los alias habituales de los 41 idiomas de destino. Por ejemplo, `chinese` y `schinese` indican chino simplificado. Si «Se encontraron traducciones existentes» muestra una sola traducción de destino claramente identificada, elige **Importar traducciones existentes**, **Eliminar la traducción y volver a traducir** o **Cancelar**.
+
+Si hay varias, consulta la vista previa, marca las que quieras y pulsa **Importar traducciones seleccionadas**. Si se trata de una variante regional o un identificador desconocido, confirma antes que la traducción corresponde al idioma de destino actual. Si no hay una coincidencia clara, elige **Omitir importación**. Si faltan los comentarios con el texto original, la aplicación recupera las traducciones de los diálogos que coincidan con las plantillas del juego.
+
+Solo se permite eliminar si se identifica con certeza la carpeta de la traducción de destino. Se elimina únicamente esa traducción de la copia del juego y se regeneran las plantillas. El juego original, los demás idiomas y las traducciones manuales del proyecto quedan intactos. No se envían solicitudes de pago automáticamente.
 
 Corregir el idioma original detectado no cambia el idioma objetivo. Las actualizaciones de versión, reparaciones e importaciones de paquetes conservan el objetivo original del proyecto. La importación entre proyectos solo funciona entre proyectos con el mismo idioma objetivo; el chino simplificado y el tradicional no se pueden importar directamente entre sí. Si un proyecto antiguo tiene una capa de traducción no reconocida, haz primero una copia de seguridad y luego verifica el idioma de las traducciones existentes en el panel de idiomas del proyecto. Confirmar no convierte las traducciones existentes.
 
@@ -98,9 +112,11 @@ Cada archivo idéntico se guarda una sola vez; si la creación o actualización 
 
 ### Gestión de proyectos
 
+Las tareas en segundo plano continúan al volver a Inicio o cerrar la pestaña de un proyecto. Antes de actualizar, renombrar o eliminar un proyecto, guarda los cambios y cierra su pestaña.
+
 | Botón | Descripción |
 |---|---|
-| Abrir | Establece el proyecto como actual (la barra superior cambia) |
+| Abrir | Abre el proyecto en su propia pestaña o cambia a ella si ya está abierta |
 | Renombrar | Cambia el nombre del proyecto sin cambiar el idioma objetivo |
 | Actualizar versión | Actualiza el proyecto en el sitio cuando sale una nueva versión del juego (capítulo 12) |
 | Reparar proyecto | Actualiza un proyecto antiguo con el juego original conservando los datos de traducción |
@@ -331,6 +347,8 @@ Revisa primero los ejemplos del idioma objetivo y los avisos de glifos faltantes
 
 ### Actualizar versión
 
+Guarda los cambios y cierra la pestaña del proyecto. Vuelve a Inicio y busca el proyecto en Proyectos.
+
 Elige la nueva versión del juego (carpeta o ZIP). Se conservan las traducciones, nombres, glosario y guía de estilo existentes. El texto ya traducido se hereda automáticamente según el original; solo hay que traducir el texto nuevo o modificado. Antes de actualizar se hace una copia de seguridad automática con opción de revertir.
 
 Puedes actualizar con una versión del mismo juego para otra plataforma. Revisa el paquete del proyecto antes de compartirlo, ya que conserva los textos eliminados y sus traducciones. La traducción solo se recupera automáticamente si el original vuelve a la misma unidad de guion y capa de idioma y hay una única coincidencia.
@@ -388,6 +406,8 @@ Los saltos de línea usan los saltos normales de la plantilla; las etiquetas no 
 
 ## 14. Registro de la aplicación
 
+Inicio → Ajustes → Registros de la aplicación
+
 En «Registro de la aplicación» puedes buscar registros dentro del periodo de conservación y filtrar por nivel y módulo. Haz clic en un evento de la línea de tiempo o de la lista para ver los detalles. Activa «Seguir últimos registros» para actualizar automáticamente.
 
 El registro de la aplicación se guarda localmente por día. Por defecto se conserva 30 días y se puede ajustar en «Ajustes de registro».
@@ -400,7 +420,7 @@ Tanto la línea de tiempo del registro de la aplicación como la del registro de
 
 ## 15. Tareas programadas
 
-Permite ejecutar tareas automáticamente a una hora determinada. El uso típico es traducir por lotes durante la franja barata del proveedor: configúralo antes de dormir y revisa el resultado al día siguiente. Créala en la barra lateral «Flujo → Tareas programadas» con los mismos parámetros que la ejecución directa (alcance de traducción, modo de nombres, opciones de exportación, etc.) y asigna el **proyecto objetivo**: al llegar la hora, se ejecuta de forma independiente para ese proyecto, sin depender de qué proyecto esté abierto en la interfaz.
+Permite ejecutar tareas automáticamente a una hora determinada. El uso típico es traducir por lotes durante la franja barata del proveedor: configúralo antes de dormir y revisa el resultado al día siguiente. Créala en la barra lateral «Inicio → Flujo → Tareas programadas» con los mismos parámetros que la ejecución directa (alcance de traducción, modo de nombres, opciones de exportación, etc.) y asigna el **proyecto objetivo**: al llegar la hora, se ejecuta de forma independiente para ese proyecto, sin depender de qué proyecto esté abierto en la interfaz.
 
 Al cambiar el nombre de un proyecto, sus tareas programadas pasan a usar el nuevo nombre y se ponen en pausa. Puedes reactivarlas después de revisarlas. Si eliminas el proyecto, sus programaciones dejan de ser válidas. Un proyecto nuevo con el mismo nombre no las hereda.
 
@@ -409,7 +429,7 @@ Al cambiar el nombre de un proyecto, sus tareas programadas pasan a usar el nuev
 - **Franja horaria**: se ejecuta automáticamente dentro de la ventana diaria HH:MM–HH:MM (admite cruzar medianoche, como 23:00–05:00). **Al terminar la ventana, cancela automáticamente las tareas en curso** (finalizando el lote actual); puede ser una sola vez o diaria.
 
 - Si se pierde la hora o la ventana **no se recupera** (si el equipo está apagado o el servicio no corre, se omite).
-- Las tareas activadas entran en el centro de tareas (barra de estado inferior / campana), donde se gestionan progreso, fallos y confirmaciones; las tareas que requieren confirmación manual (como la extracción de texto incrustado) se detienen en «Esperando confirmación».
+- Para consultar las tareas programadas, abre el Centro de tareas desde la barra lateral de Inicio o el panel de tareas desde la barra superior del proyecto. Allí puedes revisar el progreso y los fallos y responder a las solicitudes de confirmación. Las tareas que requieren confirmación manual, como la extracción de texto incrustado, se detienen en «Esperando confirmación».
 - Puedes programar 15 tipos de tareas. La detección automática de texto incrustado solo usa reglas locales, sin llamar al modelo ni pedir confirmación. Solo se verifica la copia de seguridad del juego original ya vinculada al proyecto de destino.
 - Tipos de tarea admitidos: traducción por lotes de diálogos/UI, traducción de nombres y análisis de personajes por separado o en conjunto, exportación del juego, extracción de texto incrustado, reconstrucción del origen de cadenas UI, construcción de mapa de trama/relaciones, exportación de paquete de proyecto y reintento de entradas fallidas.
 
@@ -439,7 +459,11 @@ Por defecto, «Conjunto seleccionado» ofrece herramientas de flujo de alto nive
 
 Tras cambiar el alcance, reconecta el cliente para actualizar la lista de herramientas.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Flujo para tareas largas
 
@@ -483,6 +507,8 @@ Si falta un archivo para la vista previa, la página lo indicará. Para las fuen
 
 ## 19. Estadísticas de uso
 
+Inicio → Ajustes → Estadísticas de uso
+
 La actualización automática conserva la página, el orden y la posición de desplazamiento. El informe indica las tarifas que faltan cuando puede identificarlas y cuántas solicitudes afecta cada una.
 
 Elige fechas de inicio y fin, y filtra por proyecto, proveedor, modelo, tarea o estado. Puedes ver tendencias por hora, día, mes o año, coloreadas por modelo, tipo de token o proyecto, pasando el cursor para ver el desglose. Haz clic en una barra para inspeccionar ese periodo.
@@ -501,6 +527,13 @@ Por defecto solo se tarifan las solicitudes enviadas tras guardar. Al marcar «S
 
 Tras cambiar de proveedor o URL de API, vuelve a configurar las tarifas.
 
+**Inicio → Ajustes → Estadísticas de uso → Cuotas y presupuestos · Solo acceso local**
+
+- **Límite compartido de solicitudes simultáneas · RPM · TPM** Todos los proyectos comparten los límites. RPM limita las solicitudes por minuto y TPM los tokens por minuto. 0 indica que no hay límite.
+- **Límite de gasto diario** El aviso de presupuesto solo informa. Un presupuesto estricto bloquea las solicitudes si falta saldo, no hay tarifas o no se ha verificado el tope de facturación. Fija el límite diario por moneda y desfase UTC. El presupuesto estricto reserva antes de cada intento, incluidos los reintentos, el coste máximo de entrada y salida facturables. También bloquea solicitudes si la moneda no está cubierta o se desconoce el saldo.
+- **Entrada facturable máxima por modelo (Token)** Indica el límite por solicitud verificado con el proveedor, incluidos mensajes, herramientas y caché.
+- **Pendiente de comprobar → Verificar coste** Usa la factura del proveedor. Si desconoces el coste, no pongas 0. No incluyas claves ni contenido de los mensajes. Si se supera la reserva, verifica el coste en «Liquidado» antes de enviar más solicitudes.
+
 > Tras actualizar desde v0.5.16, los detalles antiguos conservados pueden consultarse, pero no se suman a los resúmenes de uso. Para comprobar costes históricos, consulta la factura de tu proveedor.
 
 ## 20. Preferencias
@@ -508,6 +541,8 @@ Tras cambiar de proveedor o URL de API, vuelve a configurar las tarifas.
 **Preferencias → Servicio de red local** · Desactivado por defecto. Al activarlo, accede por HTTPS. Actívalo solo en redes de confianza. Quienes inicien sesión podrán editar proyectos, ejecutar tareas y usar los modelos de pago configurados.
 
 El servicio local prefiere el puerto 7861 y el servicio de LAN el 7862 de forma predeterminada. Si el puerto preferido está ocupado o reservado por el sistema, el servicio elige automáticamente uno libre y muestra tanto la dirección preferida como la que está usando. La configuración se conserva. La próxima vez que se inicie, el servicio volverá a probar primero el puerto preferido. Consulta la dirección HTTPS actual en los ajustes del servicio de LAN.
+
+Si la dirección anterior deja de funcionar al cambiar de red, comprueba la dirección IPv4 local sugerida para este equipo y haz clic en «Aplicar ajustes». Deja el campo de contraseña en blanco para conservar la contraseña actual.
 
 - Permitir acceso por LAN → LAN IPv4 → Puerto (7862) → Contraseña de acceso (Mínimo 12 caracteres) → Aplicar ajustes
 - `https://192.168.1.10:7862` · Usuario `rt` · Comprueba la huella SHA-256 del certificado autofirmado antes de iniciar sesión.
@@ -550,13 +585,17 @@ La capa activa distingue mayúsculas de minúsculas. Las capas antiguas de solo 
 
 ## 22. Resumen del proyecto
 
-Una vez completada la configuración, la biblioteca de proyectos muestra una lista de comprobación desde la configuración del modelo hasta la exportación de prueba. Al abrir un proyecto puedes continuar desde el resumen, o pulsar en cualquier momento «Ayuda y acerca de → Guía inicial» en la esquina superior derecha para ir al paso deseado.
+Abre el Centro de tareas desde la barra lateral de Inicio. En un proyecto, abre el Centro de tareas desde la barra superior. La barra lateral del proyecto no incluye este acceso. Cambia el tema en la barra de pestañas. En Preferencias puedes consultar la versión y buscar actualizaciones.
 
 Comprobación previa a traducir → Revisión de vínculos de nombres / Revisión de texto incrustado
 
 Revisa primero nombres, glosario y estilo, y luego traduce interfaz y diálogos por lotes. Antes de exportar, comprueba fuentes, variables y etiquetas. Tras descomprimir el archivo final, prueba menús, partidas guardadas y ramas dentro del juego.
 
 ### Centro de tareas
+
+Las tareas en segundo plano continúan al volver a Inicio o cerrar la pestaña de un proyecto.
+
+Cuando se puede determinar a qué proyecto pertenece una tarea antigua, esta aparece en ese proyecto en modo de solo lectura. Puedes consultar los registros que no se pueden asociar a un proyecto en el Centro de tareas de Inicio.
 
 En los pasos medibles, el estado sobre la barra de progreso general muestra la cantidad procesada y el total, por ejemplo, `12/30` o `80/200 MiB`.
 

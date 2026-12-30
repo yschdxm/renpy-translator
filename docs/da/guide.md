@@ -30,6 +30,8 @@ Modelkonfiguration → Nyt projekt → Navne og karakterer → UI-strenge → Di
 
 ## 1. Modelkonfiguration
 
+Startside → Indstillinger → Modelkonfiguration
+
 ![Modelkonfiguration](../screenshots/07-settings.png)
 
 Vælg en udbyder eller et brugerdefineret kompatibelt endepunkt, indtast nøgle og model-ID, og kontrollér kontekstvinduet og den maksimale outputlængde. Test forbindelsen, og gem og aktivér konfigurationen.
@@ -66,6 +68,16 @@ Før en programopgradering skal du eksportere projektpakker, afslutte baggrundst
 
 ![Projektstyring](../screenshots/01-projects.png)
 
+Gem ændringer, og luk projektets faner i alle vinduer, før du reparerer eller opdaterer projektet.
+
+På startsiden kan du administrere projekter, konfigurere modeller og se forbrug og programlogfiler. Fra projektbiblioteket på startsiden kan du åbne flere projekter samtidig og arbejde med hvert projekt på sin egen fane.
+
+Træk en projektfane ud af vinduet, eller tryk på `Ctrl+Shift+M` for at se to projekter side om side. Tryk på `Ctrl+Shift+Alt+M` for at flytte den aktive fane tilbage til hovedvinduet. Hvis det nye vindue ikke kan åbnes, forbliver den oprindelige fane åben. Fanen følger musemarkøren, mens du trækker den.
+
+Projekter bruger som standard den globale model. Du kan vælge en anden konfiguration under »Oversættelsestilstand« i projektet. Hvis du sletter den, skal du vælge en ny, før du sender flere anmodninger.
+
+Træk en projektfane til fanelinjen i et andet vindue for at flytte den dertil. Et ekstra vindue lukker automatisk, når du flytter eller lukker dets sidste fane. Lokale kladder gemmes automatisk. Vælg Gem for at anvende ændringerne i projektet. Vælg Kladde · Eksportér i projektbiblioteket for at hente lokale kladder, også dem du beholdt ved sletning. Ved adgang via LAN gemmes kladder kun i den aktuelle browsersession.
+
 Projektpakker gemmer oversættelsesarbejdet, sikkerhedskopier af originalspillet bruges til reparation eller nye projekter, og eksporterede spil bruges til prøvekørsler. De tre kan ikke erstatte hinanden.
 
 ### Nyt projekt
@@ -76,11 +88,13 @@ Vælg ét af 41 mål, når du opretter et projekt. Standardmålet følger bruger
 
 Vælg originalspillets rodmappe, der indeholder undermappen `game/`, en ZIP-fil eller en sikkerhedskopi af originalspillet. Eksisterende projektpakker kan importeres i projektbiblioteket. Under oprettelsen udpakker programmet `.rpa` efter behov, kalder unrpyc for `.rpyc` uden kildekode og bruger Ren'Py SDK'et til at generere oversættelsesskabeloner og importere dem til SQLite. Windows-udgivelsen indeholder dekompileringskomponenterne.
 
-Hvis spillet allerede har en oversættelse på målsproget, kan du vælge en af følgende handlinger.
+Hvis der findes en eksisterende oversættelse, mens et projekt oprettes eller opdateres i baggrunden, vises en ny dialogboks til bekræftelse.
 
-- **Bevar oversættelsen og fortsæt** bevarer eksisterende oversættelser og oversætter tomme poster videre. Hvis mappen indeholder forskellige oversættelser, skal du først kontrollere scriptlaget og mappen.
-- **Slet oversættelsen** fjerner kun målmappen fra arbejdskopien og genererer skabelonerne igen.
-- **Annuller**: afbryd oprettelsen
+Ved oprettelse og opdatering genkender appen almindelige alternative navne for alle 41 målsprog. Både `chinese` og `schinese` betyder forenklet kinesisk. Ved én entydig måloversættelse kan du i »Eksisterende oversættelser fundet« vælge **Importér eksisterende oversættelser**, **Slet oversættelsen, og oversæt igen** eller **Annuller**.
+
+Er der flere oversættelser, kan du se en forhåndsvisning, sætte flueben ved de ønskede og vælge **Importér valgte oversættelser**. Ved regionale varianter eller ukendte koder skal du først bekræfte, at oversættelsen skal bruges til det aktuelle målsprog. Vælg **Spring importen over**, hvis der ikke er et entydigt match. Mangler kommentarer med originalteksten, gendanner appen oversættelser af dialog, der matcher spillets skabeloner.
+
+Sletning kræver, at mappen entydigt tilhører måloversættelsen. Kun denne oversættelse fjernes fra spilkopien, og skabelonerne oprettes igen. Det originale spil, andre sprogversioner og projektets manuelle oversættelser bevares. Der sendes ingen automatiske betalingspligtige forespørgsler.
 
 At rette det registrerede kildesprog ændrer ikke oversættelsesmålsproget. Versionsopdatering, reparation og import af projektpakker beholder projektets oprindelige mål. Import mellem projekter er kun mulig for samme mål. Forenklet og traditionelt kinesisk kan ikke importeres direkte mellem hinanden. Hvis et ældre projekt har et ukendt oversættelseslag, skal du først tage en sikkerhedskopi og derefter kontrollere sproget for eksisterende oversættelser i panelet Projektsprog. Bekræftelsen konverterer ikke eksisterende oversættelser.
 
@@ -98,9 +112,11 @@ Kun én kopi af hvert arkiv bevares. Hvis oprettelse eller opdatering ikke blev 
 
 ### Projektstyring
 
+Baggrundsopgaver fortsætter, når du går tilbage til startsiden eller lukker en projektfane. Gem ændringerne, og luk projektets fane, før du opdaterer, omdøber eller sletter projektet.
+
 | Knap | Beskrivelse |
 |---|---|
-| Åbn | Indstil som aktivt projekt (øverste bjælke skifter samtidig) |
+| Åbn | Åbner projektet på sin egen fane eller skifter til fanen, hvis den allerede er åben |
 | Omdøb | Ret projektnavnet uden at ændre målsproget |
 | Opdatér version | Opdatér projektet på stedet, når der udkommer en ny spilversion (se kapitel 12) |
 | Reparér projekt | Opdatér et ældre projekt ud fra originalspillet efter en programopgradering, mens eksisterende oversættelsesdata bevares |
@@ -331,6 +347,8 @@ Kontrollér først eksemplerne for målsproget og advarslerne om manglende glyff
 
 ### Opdatér version
 
+Gem ændringerne, luk projektfanen, og find projektet i projektbiblioteket på startsiden.
+
 Vælg den nye spilversion (mappe eller ZIP). Eksisterende oversættelser, karakternavne, termer og stilguiden bevares. Kildetekst, der svarer til en tidligere post, arver automatisk oversættelsen; kun nye eller ændrede tekster skal oversættes. Der tages automatisk sikkerhedskopi før opdateringen, så den kan rulles tilbage.
 
 Du kan opdatere med en udgave af samme spil til en anden platform. Tjek projektpakken, før du deler den, da den gemmer fjernede kildetekster og oversættelser. Oversættelsen gendannes kun automatisk, hvis originalen vender tilbage til samme scriptenhed og sproglag, og der er præcis ét match.
@@ -388,6 +406,8 @@ Linjeskift bruger almindelige linjeskift i skabelonen; etiketter påvirker ikke 
 
 ## 14. Programlog
 
+Startside → Indstillinger → Programlog
+
 Søg i logposter inden for opbevaringsperioden under «Programlog», og filtrer efter niveau og modul. Klik på en hændelse på tidslinjen eller i listen for detaljer. «Følg nyeste logposter» aktiverer automatisk opdatering.
 
 Programloggen gemmes dagligt på denne computer. Som standard bevares den i 30 dage; det ændres under Logindstillinger.
@@ -400,7 +420,7 @@ Tidslinjerne for både programlog og anmodningslog understøtter zoom med musehj
 
 ## 15. Planlagte opgaver
 
-Lad opgaver køre automatisk på et bestemt tidspunkt. En typisk anvendelse er batchoversættelse, når modeltjenesten har lave priser: Planlæg om aftenen, og se resultatet næste dag. Opret under «Arbejdsgang → Planlagte opgaver» i sidebjælken. Indstillingerne svarer til direkte kørsel (oversættelsesomfang, navnetilstand, eksportvalg osv.), og du angiver et **målprojekt**. Når tiden kommer, opbygges ressourcer og køres uafhængigt for dette projekt, uanset hvilket projekt brugerfladen viser.
+Lad opgaver køre automatisk på et bestemt tidspunkt. En typisk anvendelse er batchoversættelse, når modeltjenesten har lave priser: Planlæg om aftenen, og se resultatet næste dag. Opret under «Startside → Arbejdsgang → Planlagte opgaver» i sidebjælken. Indstillingerne svarer til direkte kørsel (oversættelsesomfang, navnetilstand, eksportvalg osv.), og du angiver et **målprojekt**. Når tiden kommer, opbygges ressourcer og køres uafhængigt for dette projekt, uanset hvilket projekt brugerfladen viser.
 
 Når du omdøber et projekt, bruger de planlagte opgaver det nye projektnavn og sættes på pause. Du kan aktivere dem igen efter et gennemsyn. Sletter du projektet, bliver planerne ugyldige. Et nyt projekt med samme navn arver dem ikke.
 
@@ -409,7 +429,7 @@ Når du omdøber et projekt, bruger de planlagte opgaver det nye projektnavn og 
 - **Tidsrum**: Start automatisk hver dag i vinduet HH:MM–HH:MM (kan strække sig over midnat, f.eks. 23:00–05:00). **Når vinduet slutter, annulleres igangværende opgaver automatisk** (den aktuelle batch afsluttes). Vælg kun én gang eller daglig gentagelse.
 
 - Missede tidspunkter/tidsrum **køres ikke senere** (springes over, hvis computeren er slukket, eller tjenesten ikke kører).
-- Udløste opgaver vises i Opgavecenteret (statuslinjen/klokken nederst), hvor status, fejl og bekræftelser behandles. Opgaver, der kræver manuel bekræftelse, f.eks. udtræk af indlejret tekst, standses ved «Afventer bekræftelse» i Opgavecenteret.
+- Følg planlagte opgaver i Opgavecenter fra startsidens sidepanel eller i opgavepanelet, som du åbner fra projektets øverste bjælke. Her kan du følge fremskridt, gennemgå fejl og besvare anmodninger om bekræftelse. Opgaver, der kræver manuel bekræftelse, f.eks. udtræk af indlejret tekst, standser ved «Afventer bekræftelse».
 - Du kan planlægge 15 opgavetyper. Automatisk scanning efter indlejret tekst bruger kun lokale regler, kalder ikke modellen og kræver ingen bekræftelse. Kun den sikkerhedskopi af det oprindelige spil, der allerede er knyttet til målprojektet, kontrolleres.
 - Understøttede opgavetyper: batchoversættelse af dialog/UI, navneoversættelse og karakteranalyse hver for sig eller sammen, eksport af spil, udtræk af indlejret tekst, genopbygning af kildehenvisninger for UI-strenge, opbygning af handlings- og relationsgrafer, eksport af projektpakker og nye forsøg på mislykkede poster.
 
@@ -439,7 +459,11 @@ Som standard tilbyder «Udvalgt» værktøjer til overordnede arbejdsgange. «Fu
 
 Genopret forbindelsen i klienten, og opdater værktøjslisten efter skift af omfang.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Arbejdsgang for langvarige opgaver
 
@@ -483,6 +507,8 @@ Hvis der ikke findes skrifttypefiler til forhåndsvisning, forklarer siden det. 
 
 ## 19. Forbrugsstatistik
 
+Startside → Indstillinger → Forbrugsstatistik
+
 Automatisk opdatering bevarer side, sortering og rulleposition. Rapporten viser de manglende priser, der kan identificeres, og antallet af berørte forespørgsler pr. pris.
 
 Vælg start- og slutdato, og filtrer efter projekt, udbyder, model, opgave eller status. Se tendenser pr. time, dag, måned eller år. Farvelæg efter model, tokentype eller projekt, og hold markøren over for at se hvert forbrug. Klik på en søjle for at se perioden nærmere.
@@ -501,6 +527,13 @@ Som standard prissættes kun anmodninger, der sendes efter lagring. Når «Overs
 
 Angiv enhedspriserne igen, når udbyderen eller API-adressen ændres.
 
+**Startside → Indstillinger → Forbrugsstatistik → Kvoter og budgetter · Kun lokal adgang**
+
+- **Fælles grænse for samtidige anmodninger · RPM · TPM** Alle projekter deler grænserne. RPM begrænser anmodninger pr. minut og TPM tokens pr. minut. 0 betyder ubegrænset.
+- **Daglig beløbsgrænse** En budgetadvarsel giver kun besked. Et strengt budget blokerer anmodninger ved utilstrækkelig saldo, manglende priser eller ubekræftet prisloft. Indstil dagsgrænsen efter valuta og UTC-forskydning. Et strengt budget reserverer før hvert forsøg, også ved gentagelser, den maksimale pris for fakturerbart input og output. Det blokerer også anmodninger ved ukendt saldo eller en valuta uden dækning.
+- **Maksimalt fakturerbart input pr. model (Token)** Angiv den grænse pr. anmodning, du har bekræftet hos udbyderen, inklusive beskeder, værktøjer og cache.
+- **Afventer kontrol → Kontrollér pris** Brug udbyderens regning. Angiv ikke 0 ved ukendte omkostninger. Undlad nøgler og beskedindhold. Ved overskridelse skal du kontrollere prisen under »Afregnet«, før du sender flere anmodninger.
+
 > Efter opgradering fra v0.5.16 kan bevarede ældre anmodningsdetaljer ses, men de tilføjes ikke til forbrugsoversigten. Kontrollér historiske omkostninger mod udbyderens regning.
 
 ## 20. Præferencer
@@ -508,6 +541,8 @@ Angiv enhedspriserne igen, når udbyderen eller API-adressen ændres.
 **Præferencer → LAN-tjeneste** · Slået fra som standard. Opret forbindelse via HTTPS efter aktivering. Aktivér kun på betroede netværk. Brugere, der er logget ind, kan ændre projekter, køre opgaver og bruge konfigurerede betalingsmodeller.
 
 Som standard foretrækker den lokale tjeneste port 7861 og LAN-tjenesten port 7862. Hvis den foretrukne port er i brug eller reserveret af systemet, vælger tjenesten automatisk en ledig port og viser både den foretrukne og den faktiske adresse. Indstillingerne ændres ikke. Næste gang tjenesten starter, prøver den først den foretrukne port igen. Se den aktuelle HTTPS-adresse i indstillingerne for LAN-tjenesten.
+
+Hvis den gamle adresse ikke længere virker, efter at du har skiftet netværk, skal du kontrollere den foreslåede lokale IPv4-adresse for denne computer og klikke på «Anvend indstillinger». Lad adgangskodefeltet stå tomt for at beholde den nuværende adgangskode.
 
 - Tillad LAN-adgang → LAN IPv4 → Port (7862) → Adgangskode (Mindst 12 tegn) → Anvend indstillinger
 - `https://192.168.1.10:7862` · Brugernavn `rt` · Kontrollér det selvsignerede certifikats SHA-256-fingeraftryk før login.
@@ -550,13 +585,17 @@ Det aktive lag skelner mellem store og små bogstaver. Skrivebeskyttede ældre l
 
 ## 22. Projektoversigt
 
-Når opsætningen er færdig, viser projektbiblioteket en tjekliste fra modelkonfiguration til eksport og prøvekørsel. Efter åbning af et projekt kan du fortsætte under Projektoversigt eller når som helst klikke på «Hjælp og om → Kom i gang» øverst til højre og springe til det ønskede trin.
+Åbn Opgavecenter fra startsidens sidepanel. I et projekt åbner du Opgavecenter fra den øverste bjælke. Projektets sidepanel har ingen genvej til det. Skift tema på fanelinjen. I Præferencer kan du se versionsnummeret og søge efter opdateringer.
 
 Kontrol før oversættelse → Gennemgang af navnetilknytninger / Gennemgang af indlejret tekst
 
 Kontrollér først navne, termer og stil, og oversæt derefter brugerflade og dialog i batcher. Kontrollér skrifttyper, variabler og markører før eksport. Efter udpakning af det færdige produkt testes menuer, gemte spil og forgreninger.
 
 ### Opgavecenter
+
+Baggrundsopgaver fortsætter, når du går tilbage til startsiden eller lukker en projektfane.
+
+Hvis det kan fastslås, hvilket projekt en ældre opgave tilhører, vises den som skrivebeskyttet i det pågældende projekt. Du kan se poster, der ikke kan knyttes til et projekt, i Opgavecenter på startsiden.
 
 Ved målbare trin vises den behandlede og den samlede mængde over den fælles statuslinje, f.eks. `12/30` eller `80/200 MiB`.
 

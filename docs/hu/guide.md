@@ -30,6 +30,8 @@ Modellbeállítások → Új projekt → Nevek és szereplők → UI-karakterlá
 
 ## 1. Modellbeállítások
 
+Kezdőlap → Beállítások → Modellbeállítások
+
 ![Modellbeállítások](../screenshots/07-settings.png)
 
 Válasszon szolgáltatót vagy egyéni kompatibilis végpontot, adja meg a kulcsot és a modell azonosítóját, majd ellenőrizze a kontextusablakot és a maximális kimeneti hosszt. Tesztelje a kapcsolatot, mentse el, majd aktiválja a konfigurációt.
@@ -66,6 +68,16 @@ A szoftver frissítése előtt exportáljon projektcsomagot, lépjen ki a hátt�
 
 ![Projektkezelés](../screenshots/01-projects.png)
 
+A projekt javítása vagy frissítése előtt mentse a módosításokat, és minden ablakban zárja be a projekt lapjait.
+
+A kezdőlapon kezelheti a projekteket, beállíthatja a modelleket, valamint megtekintheti a használati statisztikákat és az alkalmazásnaplókat. A kezdőlap projektkönyvtárából egyszerre több projektet is megnyithat, és mindegyiken külön lapon dolgozhat.
+
+Ha két projektet egymás mellett szeretne látni, húzza ki az egyik lapot az ablakból. Ha az új ablak nem nyílik meg, az eredeti lap nyitva marad. Húzás közben a lap követi az egérmutatót.
+
+A projektek alapértelmezés szerint a globális modellt használják. A projekt „Fordítási mód” részében másik konfigurációt is választhat. Ha törli, újabb kérések küldése előtt válasszon másikat.
+
+Húzza a projekt lapját egy másik ablak lapsávjára az áthelyezéshez. A másodlagos ablak automatikusan bezárul, ha az utolsó lapját áthelyezi vagy bezárja. A helyi piszkozatok automatikusan mentődnek. A módosításokat a Mentés gombbal írhatja a projektbe. A projektkönyvtárban a Piszkozat · Exportálás lehetőséggel a projekt törlésekor megtartott piszkozatokat is elérheti. Helyi hálózaton a piszkozatok csak az aktuális böngészőmunkamenetben maradnak meg.
+
 A projektcsomag a fordítási munkát menti, az eredeti játék mentése a javításhoz vagy új projekt létrehozásához kell, az exportált játék pedig a próbafuttatáshoz való. A három nem helyettesítheti egymást.
 
 ### Új projekt
@@ -76,11 +88,13 @@ A projektcsomag a fordítási munkát menti, az eredeti játék mentése a javí
 
 Válassza a `game/` almappát tartalmazó eredeti játék gyökérkönyvtárát, a ZIP-fájlt vagy az eredeti játék mentését. A meglévő projektcsomagokat a projektkönyvtárban importálhatja. Létrehozáskor a program szükség szerint kicsomagolja a `.rpa` fájlokat, a forráskód nélküli `.rpyc` fájloknál meghívja az unrpyc eszközt, majd a Ren'Py SDK-val fordítási sablonokat generál, és importálja azokat az SQLite adatbázisba. A Windows kiadás tartalmazza a visszafejtő összetevőket.
 
-Ha a játékban már van célnyelvű fordítás, a következő műveletek közül választhat.
+Ha a projekt háttérben zajló létrehozása vagy frissítése során a program meglévő fordítást talál, ismét megjelenik egy megerősítő ablak.
 
-- **Fordítás megtartása és folytatása** megtartja a meglévő fordításokat, és folytatja az üres bejegyzések fordítását. Ha a könyvtárban eltérő fordítások vannak, előbb ellenőrizze a szkriptréteget és a könyvtárat.
-- **Fordítás törlése** csak a munkapéldányból távolítja el a célkönyvtárat, majd újra generálja a sablonokat.
-- **Mégse**: a létrehozás elvetése
+A projekt létrehozásakor és frissítésekor az alkalmazás mind a 41 célnyelv gyakori névváltozatait felismeri. Például mindkét jelölés, a `chinese` és az `schinese` is egyszerűsített kínait jelöl. Ha a „Meglévő fordítások találhatók” ablak egyetlen egyértelmű célnyelvi fordítást mutat, válasszon a **Meglévő fordítások importálása**, a **Fordítás törlése és újrafordítás** és a **Mégse** közül.
+
+Több fordítás esetén nézze meg az előnézetet, jelölje be a kívánt fordításokat, majd kattintson a „Kijelölt fordítások importálása” gombra. Területi változat vagy ismeretlen azonosító esetén erősítse meg, hogy a fordítást az aktuális célnyelvhez kívánja használni. Ha nincs egyértelmű egyezés, válassza az „Importálás kihagyása” lehetőséget. Ha hiányoznak az eredeti szöveget tartalmazó megjegyzések, az alkalmazás a játék sablonjai alapján helyreállítja a párosítható párbeszédek fordítását.
+
+Törölni csak egyértelműen azonosított célmappa esetén lehet. Csak a célnyelvi fordítás törlődik a játék másolatából, majd a sablonok újra létrejönnek. Az eredeti játék, a többi nyelv és a projekt kézi fordításai megmaradnak. Fizetős kérés nem indul automatikusan.
 
 Az eredeti nyelv felismerésének javítása nem változtatja meg a fordítási célt. A verziófrissítés, a javítás és a projektcsomag importálása a projekt eredeti célnyelvét használja. A projektek közötti importálás csak azonos célnyelvű projektekre érvényes, az egyszerűsített és a hagyományos kínai nem importálható egymásba közvetlenül. Ha egy régi projektnél nem felismerhető a fordítási réteg, előbb készítsen mentést, majd a projekt nyelvi paneljén ellenőrizze a meglévő fordítások nyelvét. A megerősítés nem alakítja át a meglévő fordításokat.
 
@@ -98,9 +112,11 @@ Minden azonos archívumból csak egy példány marad meg. Ha a projekt létrehoz
 
 ### Projektkezelés
 
+A háttérfeladatok akkor is folytatódnak, ha visszatér a kezdőlapra vagy bezárja a projekt lapját. A projekt frissítése, átnevezése vagy törlése előtt mentse a módosításokat, és zárja be a projekt lapját.
+
 | Gomb | Leírás |
 |---|---|
-| Megnyitás | Beállítás aktuális projektként (a felső sáv is frissül) |
+| Megnyitás | Külön lapon nyitja meg a projektet, vagy átvált a már megnyitott lapjára |
 | Átnevezés | A projektnév módosítása, a célnyelv nem változik |
 | Verzió frissítése | Ha új játékverzió jelenik meg, a projekt helyben frissül (lásd a 12. fejezetet) |
 | Projekt javítása | A szoftver frissítése után az eredeti játékból frissíti a régi projektet, a meglévő fordítási adatok megőrzésével |
@@ -330,6 +346,8 @@ Először tekintse meg a célnyelv mintáit és a hiányzó karakterekre vonatko
 
 ### Verzió frissítése
 
+Mentse a módosításokat, zárja be a projekt lapját, majd keresse meg a projektet a kezdőlap projektkönyvtárában.
+
 Válassza az új játékverziót (könyvtárat vagy zipet). A meglévő fordítások, nevek, kifejezések és a stílusútmutató megmaradnak. A lefordított szövegek az eredeti alapján automatikusan öröklődnek, csak az új vagy módosult szövegeket kell lefordítani. Frissítés előtt automatikus mentés készül, amely visszaállítható.
 
 A frissítéshez ugyanannak a játéknak más platformra készült változata is használható. Megosztás előtt ellenőrizze a projektcsomagot, mert megőrzi az eltávolított szövegeket és fordításaikat. A fordítás csak akkor áll vissza automatikusan, ha az eredeti szöveg ugyanabba a szkriptegységbe és nyelvi rétegbe tér vissza, és pontosan egy egyezés van.
@@ -387,6 +405,8 @@ Sortöréshez használja a sablon szokásos sortörését, a címkék nem befoly
 
 ## 14. Alkalmazásnaplók
 
+Kezdőlap → Beállítások → Alkalmazásnaplók
+
 Az „Alkalmazásnaplók” lapon kereshet a megőrzési időszakon belüli naplók között, és szűrhet szint és modul szerint. Kattintson egy eseményre az idővonalon vagy a listában a részletek megtekintéséhez. Az automatikus frissítéshez kapcsolja be a „Legújabb naplók követése” lehetőséget.
 
 Az alkalmazásnaplók naponta mentődnek ezen a gépen. Alapértelmezés szerint 30 napig maradnak meg, ez a naplóbeállításokban módosítható.
@@ -398,7 +418,7 @@ A „Naplóbeállítások” lapon megtekintheti a naplómappát, exportálhatja
 Az alkalmazásnapló és a kérésnapló idővonala is támogatja a görgetéssel nagyítást, a húzással mozgatást és a Shift nyomva tartásával görgetést. A nyílbillentyűkkel válasszon eseményt, a „Megkeresés” gombbal térjen vissza a kiválasztott elemhez.
 ## 15. Ütemezett feladatok
 
-Lehetővé teszi a feladatok automatikus futtatását a megadott időpontban. Tipikus felhasználás a kötegelt fordítás a modellszolgáltatás olcsóbb időszakában: állítsa be lefekvés előtt, és másnap nézze meg az eredményt. Hozza létre az oldalsáv „Folyamat → Ütemezett feladatok” menüjében, a beállítható paraméterek megegyeznek a közvetlen végrehajtáséval (fordítási hatókör, névkezelés, exportálási beállítások stb.), és adja meg a **célprojektet**: a megadott időpontban a rendszer a projekt számára önállóan épít erőforrásokat, nem függ attól, melyik projekt van megnyitva a felületen.
+Lehetővé teszi a feladatok automatikus futtatását a megadott időpontban. Tipikus felhasználás a kötegelt fordítás a modellszolgáltatás olcsóbb időszakában: állítsa be lefekvés előtt, és másnap nézze meg az eredményt. Hozza létre az oldalsáv „Kezdőlap → Folyamat → Ütemezett feladatok” menüjében, a beállítható paraméterek megegyeznek a közvetlen végrehajtáséval (fordítási hatókör, névkezelés, exportálási beállítások stb.), és adja meg a **célprojektet**: a megadott időpontban a rendszer a projekt számára önállóan épít erőforrásokat, nem függ attól, melyik projekt van megnyitva a felületen.
 
 A projekt átnevezésekor az ütemezett feladatok átveszik az új projektnevet, és szünetelnek. Ellenőrzés után újra engedélyezheti őket. A projekt törlésekor az ütemezések érvényüket vesztik. Az azonos néven létrehozott új projekt nem örökli őket.
 
@@ -407,7 +427,7 @@ A projekt átnevezésekor az ütemezett feladatok átveszik az új projektnevet,
 - **Időablak**: minden nap a HH:MM–HH:MM időablakban automatikusan elindul (átnyúlhat éjfélen, például 23:00–05:00), **az időablak lejártakor a futó feladatok automatikusan megszakadnak** (a jelenlegi köteg lezárása), választható egyszeri vagy naponkénti ismétlés.
 
 - A kimaradt időpontokat vagy időablakokat a rendszer **nem pótolja** (ha a számítógép ki van kapcsolva, vagy a szolgáltatás nem fut, egyszerűen kihagyja);
-- Az elindított feladatok a Feladatközpontba kerülnek (alsó állapotsáv vagy harang ikon), ahol a folyamat, a hibák és a megerősítések is kezelhetők. A jóváhagyást igénylő feladatok, például a beágyazott szöveg kinyerése, a Feladatközpontban „Megerősítésre vár” állapotban állnak meg;
+- Az elindított feladatok a Feladatközpontba kerülnek, ahol a folyamat, a hibák és a megerősítések is kezelhetők. A jóváhagyást igénylő feladatok, például a beágyazott szöveg kinyerése, a Feladatközpontban „Megerősítésre vár” állapotban állnak meg;
 - 15 feladattípust ütemezhet. A beágyazott szöveg automatikus keresése csak helyi szabályokat használ, nem hívja meg a modellt, és nem kér megerősítést. Az ellenőrzés csak az eredeti játék célprojekthez már hozzárendelt biztonsági másolatára terjed ki.
 - Támogatott feladattípusok: párbeszéd/UI kötegelt fordítása, nevek fordítása és szereplők elemzése külön vagy együtt, játék exportálása, beágyazott szöveg kinyerése, a felületi szövegek forráshivatkozásainak újraépítése, történet- és kapcsolattérkép készítése, projektcsomag exportálása, sikertelen bejegyzések újrapróbálása.
 
@@ -437,7 +457,11 @@ Alapértelmezés szerint a „Válogatott” magas szintű munkafolyamat-eszköz
 
 A hatókör módosítása után csatlakoztassa újra a klienst, és frissítse az eszközlistát.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Hosszú feladatok folyamata
 
@@ -481,6 +505,8 @@ Ha nincs előnézhető betűtípusfájl, az oldal ezt közvetlenül jelzi. A bö
 
 ## 19. Használati statisztika
 
+Kezdőlap → Beállítások → Használati statisztika
+
 Az automatikus frissítés megtartja az oldalt, a rendezést és a görgetési pozíciót. A jelentés felsorolja az azonosított hiányzó egységárakat és az egyes árak által érintett kérések számát.
 
 Válasszon kezdő és záró dátumot, és szűrjön projekt, szolgáltató, modell, feladat vagy állapot szerint. A trendet megtekintheti óránként, naponta, havonta vagy évente. Színezze a megjelenítést modell, tokentípus vagy projekt szerint, és rámutatva nézze meg az egyes tételek felhasználását. Egy oszlopra kattintva megtekintheti az adott időszakot.
@@ -499,6 +525,13 @@ Alapértelmezés szerint csak a mentés után küldött kérések árazódnak. A
 
 A szolgáltató vagy az API-cím módosítása után állítsa be újra az egységárakat.
 
+**Kezdőlap → Beállítások → Használati statisztika → Kvóták és költségkeretek · Csak helyben**
+
+- **Egyidejű kérések közös korlátja · RPM · TPM** A korlátok minden projektre együtt érvényesek. Az RPM a percenkénti kéréseket, a TPM a percenkénti tokeneket korlátozza. 0 esetén nincs korlát.
+- **Napi költségkeret** A figyelmeztetés csak értesít. A szigorú költségkeret blokkolja a kéréseket, ha kevés a fedezet, hiányzik az egységár vagy nincs igazolt díjplafon. Állítsa be a napi korlátot pénznem és UTC-eltolás szerint. A szigorú költségkeret minden próbálkozás előtt, ismétléskor is lefoglalja a számlázható be- és kimenet maximális díját. Ismeretlen egyenleg vagy nem fedezett pénznem esetén is blokkolja a kérést.
+- **A modell számlázható bemenetének felső határa (Token)** Adja meg a szolgáltatóval egyeztetett kérésenkénti korlátot, beleértve az üzeneteket, eszközöket és gyorsítótárat.
+- **Ellenőrzendő → Költség ellenőrzése** A szolgáltató számlája alapján töltse ki. Ismeretlen költségnél ne adjon meg 0-t. Ne írjon be kulcsot vagy üzenettartalmat. Túllépéskor az „Elszámolva” részben ellenőrizze a költséget újabb kérések küldése előtt.
+
 > A v0.5.16 verzióról frissítve a megőrzött régi kérésrészletek megtekinthetők, de nem kerülnek be a használati összesítésbe. A korábbi költségek ellenőrzéséhez a szolgáltató számláját vegye alapul.
 
 ## 20. Preferenciák
@@ -506,6 +539,8 @@ A szolgáltató vagy az API-cím módosítása után állítsa be újra az egys�
 **Preferenciák → LAN-szolgáltatás** · Alapból kikapcsolva. Bekapcsolás után HTTPS-en érhető el. Csak megbízható hálózaton engedélyezze. A bejelentkezett felhasználók projekteket módosíthatnak, feladatokat indíthatnak és fizetős modelleket használhatnak.
 
 Alapértelmezés szerint a helyi szolgáltatás először a 7861-es, a LAN-szolgáltatás pedig a 7862-es porttal próbálkozik. Ha az előnyben részesített port foglalt vagy a rendszer számára van fenntartva, a szolgáltatás automatikusan szabad portot választ, és megjeleníti az előnyben részesített és a tényleges címet is. A beállítások nem változnak. A következő indításkor a szolgáltatás ismét az eredeti porttal próbálkozik először. Az aktuális HTTPS-címet a LAN-szolgáltatás beállításaiban találja.
+
+Ha hálózatváltás után a régi cím már nem működik, ellenőrizze a számítógéphez javasolt helyi IPv4-címet, majd kattintson az „Alkalmazás” gombra. Ha üresen hagyja a jelszómezőt, a jelenlegi jelszó marad érvényben.
 
 - LAN-hozzáférés engedélyezése → LAN IPv4 → Port (7862) → Jelszó (Legalább 12 karakter) → Alkalmazás
 - `https://192.168.1.10:7862` · Felhasználónév `rt` · Belépés előtt ellenőrizze az önaláírt tanúsítvány SHA-256 ujjlenyomatát.
@@ -516,7 +551,7 @@ Alapértelmezés szerint a helyi szolgáltatás először a 7861-es, a LAN-szolg
 
 Az alkalmazás nyelve alapértelmezés szerint követi a rendszert. A preferenciákban módosítható a felület, a teljes promptok és az újonnan generált elemzési leírások nyelve. Az új projektek alapértelmezett célnyelve követi az alkalmazást, de a preferenciákban vagy a projekt létrehozásakor módosítható. A meglévő projektek megtartják rögzített célnyelvüket. A felület nyelvének váltása nem írja át a játékfordításokat, a korábbi elemzéseket és a futó feladatokat. A következő ütemezett feladat indításakor az aktuális alkalmazásnyelv érvényesül.
 
-A preferenciák mentése automatikus. Ha a mentés nem sikerül, kattintson a „Mentés újrapróbálása” gombra. Az adatmappa migrálása továbbra is külön megerősítést igényel.
+A preferenciák mentése automatikus. Ha a mentés nem sikerül, kattintson a „Mentés újrapróbálása” gombra. Az adatmappa migrálása továbbra is külön megerősítést igényel. A Névjegy és a frissítések keresése a Preferenciákban érhető el.
 
 Ha régebbi verzióról frissít nem kínai rendszeren, először ellenőrizze az alkalmazás nyelvét. A régi egyszerűsített kínai egyéni sablonok továbbra is az egyszerűsített kínai alatt maradnak. Ha továbbra is használni szeretné őket, váltson vissza egyszerűsített kínaira, vagy a promptbeállításokban másolja át őket az aktuális nyelv piszkozatába, ellenőrizze, majd mentse.
 
@@ -548,13 +583,17 @@ Az aktív réteg megkülönbözteti a kis- és nagybetűket. A csak olvasható r
 
 ## 22. Projekt áttekintése
 
-A beállítás után a projektkönyvtár ellenőrzőlistát mutat a modell beállításától a játék exportálásáig és próbafuttatásáig. A projekt megnyitása után az áttekintőben folytathatja, de bármikor megnyithatja a jobb felső sarokban a „Súgó és névjegy → Kezdeti lépések” menüt, és a kívánt lépésre ugorhat.
+Nyissa meg a Feladatközpontot a kezdőlap oldalsávjáról. A projekten belül a felső sávból nyissa meg a Feladatközpontot. A projekt oldalsávján nincs ilyen menüpont. A lapsávon témát válthat, a Preferenciákban pedig megtekintheti a verziószámot és frissítéseket kereshet.
 
 Fordítás előtti ellenőrzések → Névkapcsolatok ellenőrzése / Beágyazott szövegek ellenőrzése
 
 Először ellenőrizze a neveket, a kifejezéseket és a stílust, majd fordítsa kötegekben a felületet és a párbeszédeket. Exportálás előtt ellenőrizze a betűtípusokat, a változókat és a címkéket. A kész csomag kicsomagolása után ténylegesen tesztelje a menüket, a mentéseket és az elágazásokat.
 
 ### Feladatközpont
+
+A projektekben állapotsor és kihúzható feladatpanel is elérhető. A háttérfeladatok akkor is folytatódnak, ha visszatér a kezdőlapra vagy bezárja a projekt lapját.
+
+Ha egy régi feladatról egyértelműen megállapítható, hogy melyik projekthez tartozik, abban a projektben csak olvasható módban jelenik meg. Ha a projekt nem azonosítható egyértelműen, a bejegyzést a kezdőlap Feladatközpontjában tekintheti meg.
 
 A mérhető lépéseknél a teljes folyamatjelző felett látható a feldolgozott és a teljes mennyiség, például `12/30` vagy `80/200 MiB`.
 

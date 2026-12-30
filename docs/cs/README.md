@@ -97,6 +97,10 @@ Kromě hlavního procesu překladu a exportu jsou pro rozsáhlé vizuální rom�
 <br>
 
 - **Správa projektů**
+  - Z knihovny projektů na domovské stránce můžete otevřít několik projektů současně a na každém pracovat na samostatné kartě. Chcete-li zobrazit dva projekty vedle sebe, přetáhněte kartu projektu mimo okno nebo stiskněte `Ctrl+Shift+M`. Zkratkou `Ctrl+Shift+Alt+M` vrátíte aktivní kartu do hlavního okna.
+  - Projekty ve výchozím nastavení používají globální model. Jinou konfiguraci vyberte v projektu v části „Režim překladu“. Pokud ji odstraníte, před odesláním dalších požadavků vyberte novou.
+  - Přetažením karty projektu na lištu karet jiného okna ji tam přesunete. Vedlejší okno se po přesunutí nebo zavření poslední karty automaticky zavře. Místní koncepty se ukládají automaticky. Změny do projektu zapíšete tlačítkem Uložit.
+  - Před aktualizací, přejmenováním nebo odstraněním projektu uložte změny a zavřete jeho kartu.
   - Vytvoření projektu jedním kliknutím ze složky hry nebo ZIP, automatické rozbalení `.rpa` a dekompilace `.rpyc` (`unrpyc` potřebují pouze hry obsahující jen rpyc)
   - Automatické rozpoznání Ren'Py 8.x / 7.x a přesné přiřazení SDK. Chybějící SDK se stáhne automaticky. Pokud přesná verze není k dispozici, použije se jiná ze stejné hlavní řady a do protokolu se zapíše upozornění
   - Automatické rozpoznání přibaleného překladu do cílového jazyka a dialog pro výběr dalšího postupu, aby se zabránilo duplicitnímu importu se šablonami SDK
@@ -119,15 +123,17 @@ Kromě hlavního procesu překladu a exportu jsou pro rozsáhlé vizuální rom�
   - Podpora rozhraní kompatibilních s OpenAI a protokolů jako Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go a další). Přepnutí konfigurace se projeví okamžitě bez přerušení běžící úlohy. Připojení lze otestovat
   - Tři stavy režimu uvažování (výchozí / zapnuto / vypnuto) s podporou stejně strukturovaného parametru thinking v DeepSeek V4, GLM, Doubao a dalších. Prázdná hodnota teploty se neposílá
   - OpenCode Go (`opencode.ai`) automaticky dostává stabilní hlavičku relace `x-opencode-session`
-  - Kontrola aktualizací v aplikaci (GitHub Release) ručně nebo automaticky bez oznámení při spuštění
+  - V Předvolbách najdete položku „O aplikaci“ a můžete ručně zkontrolovat aktualizace na GitHub Releases. Při spuštění může aplikace aktualizace kontrolovat automaticky na pozadí.
 - **Systém úloh a diagnostika**
-  - Dlouhé úlohy na pozadí s ukládáním stavu a živým protokolem SSE, vysouvací panel centra úloh, stavový řádek a odznak běhu. Po obnovení stránky se sledování automaticky znovu připojí a uložené události se přehrají. Po restartu služby se nedokončené úlohy označí jako přerušené
+  - Dlouhé úlohy na pozadí průběžně ukládají stav a poskytují živý protokol SSE. Centrum úloh otevřete z postranního panelu domovské stránky a motiv přepnete na liště karet. V projektu máte k dispozici vysouvací panel úloh, stavový řádek a indikátor běžících úloh. Po obnovení stránky se sledování automaticky znovu připojí a uložené události se přehrají. Po restartu služby se nedokončené úlohy označí jako přerušené.
+  - Při návratu na domovskou stránku nebo zavření karty projektu úlohy na pozadí běží dál.
   - Protokol pod ukazatelem průběhu uvádí čas jednotlivých fází, dávek a výsledků. Aplikace odmítne nové úlohy i běžné úpravy, které kolidují s probíhající úlohou. Zatímco model překládá, můžete překlady ručně ukládat. Destruktivní akce, jako je hromadné vymazání dotčených překladů, jsou zablokované. Zkuste to znovu po dokončení aktuální úlohy.
   - Naplánovat lze 15 typů úloh. Automatické vyhledávání vloženého textu používá pouze místní pravidla, nevolá model a nevyžaduje potvrzení. Ověření se týká jen zálohy původní hry, která je už propojená s cílovým projektem.
   - Interaktivní úlohy mohou čekat na potvrzení při zjištění existujícího překladu nebo při kontrole vloženého textu. Po obnovení stránky se dialog automaticky znovu otevře
   - Překlad lze zastavit po dokončení aktuální dávky nebo okamžitě přerušit. Již odeslané požadavky mohou být nadále účtovány. Opakování se týká jen nedokončených položek v ověřeném rozsahu původní úlohy
   - Při přerušení proudu odpovědi během dávkového překladu dialogů nebo textů rozhraní aplikace automaticky zopakuje požadavek. Na každý požadavek jsou celkem až 3 pokusy a poplatek se může účtovat opakovaně. Při vypršení časového limitu čekání na začátek nebo pokračování odpovědi se úloha zastaví.
   - Statistiky využití ukazují trendy podle modelu, typu tokenů a projektu. Podporují ceny podle denní doby a přepočet dřívějších nákladů. Podrobnosti jsou v protokolu požadavků. Protokol aplikace lze filtrovat podle klíčového slova, úrovně a modulu a ve výchozím nastavení se uchovává 30 dní
+  - **Domů → Nastavení → Statistiky využití → Kvóty a rozpočty · Pouze místně** Upozornění na rozpočet pouze informuje. Přísný rozpočet blokuje požadavky při nedostatku prostředků, chybějících cenách či neověřeném stropu účtování.
 
 </details>
 
@@ -163,6 +169,8 @@ Na [**stránce Releases**](https://github.com/yschdxm/renpy-translator/releases)
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | K dispozici jsou architektury `x86_64` a `ARM64` |
 
 ### 2. Začínáme ve třech krocích
+
+Na domovské stránce můžete spravovat projekty, nastavovat modely a prohlížet statistiky využití i protokol aplikace.
 
 1. **Spusťte aplikaci**. Zůstává v oznamovací oblasti. Kliknutím pravým tlačítkem otevřete nabídku `Otevřít rozhraní`, `Otevřít v prohlížeči` nebo `Ukončit službu`. Výchozí adresa WebUI je `http://localhost:7861`. **Předvolby → Služba LAN** · Ve výchozím stavu vypnuto. Po zapnutí se připojte přes HTTPS.
    Výchozí upřednostňovaný port je 7861 pro místní službu a 7862 pro službu v síti LAN. Pokud je port obsazený nebo ho systém rezervoval, služba automaticky zvolí volný port a zobrazí upřednostňovanou i skutečnou adresu. Nastavení se nezmění. Při příštím spuštění služba nejprve znovu vyzkouší původní port.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Hlavní principy
-- **Oddělený frontend a backend**. FastAPI REST + SSE. Server používá databázi jako jediný zdroj pravdy o událostech, dotazuje se na změny a posílá je klientům. Prohlížeč drží stav rozhraní a úlohy se obnovením nebo zavřením stránky neztratí.
+- **Oddělený frontend a backend** · FastAPI REST + SSE. Každé okno používá jedno připojení SSE pro živý průběh úloh a výstup modelu. Po obnovení připojení se načtou uložené události bez opakování požadavků na model.
 - **Trvalý běh v oznamovací oblasti**. Služba, desktopové okno a prohlížeč jsou nezávislé procesy. Úlohy běží na pozadí i po zavření všech rozhraní.
 - **Trvalé ukládání úloh**. Úlohy a proud událostí se ukládají do `data/app.db`. Po opětovném připojení se události automaticky přehrají. Kolidující úlohy nemohou běžet současně. Stav zrušení se sjednocuje (`cancelled` se chybně neoznačí jako `failed`).
 - **Izolace SQLite**. Každý projekt má vlastní `project.db`. Režim WAL a reentrantní zámek na úrovni instance řadí souběžná čtení a zápisy. Překlady se ukládají po jednotlivých položkách.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # Testy pytest (automatická oprava exportu / opakování dávek / kontrola před migrací)
 ├── server/                    # Backend FastAPI
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Systém úloh (ukládání do databáze + dotazování SSE + ask/answer + rušení a vzájemné vyloučení)
+│   ├── jobs/                  # Historie úloh, průběh, potvrzení, zrušení a vzájemné vyloučení
 │   ├── mcp_service/           # Vrstva připojení MCP (Streamable HTTP @ /mcp + vybrané nebo všechny nástroje)
 │   └── api/                   # Trasy REST (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend Vue 3 + Vite + TS + Naive UI

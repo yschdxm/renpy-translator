@@ -97,6 +97,10 @@ Além do fluxo principal de tradução e exportação, há duas visualizações 
 <br>
 
 - **Gerenciamento de projetos**
+  - Na seção Projetos da página inicial, você pode abrir vários projetos ao mesmo tempo e trabalhar em cada um em uma aba independente.
+  - Por padrão, os projetos usam o modelo global. Você pode escolher outra configuração em “Modo de tradução” no projeto. Se a excluir, escolha outra antes de enviar novas solicitações.
+  - Arraste a aba do projeto para a barra de abas de outra janela para movê-la para lá. A janela secundária fecha automaticamente quando você move ou fecha a última aba. Também pode arrastar uma aba para fora da janela para abrir outra. Os rascunhos locais são salvos automaticamente. Selecione Salvar para aplicar as alterações ao projeto.
+  - Antes de atualizar, renomear ou excluir um projeto, salve as alterações e feche a aba dele.
   - Crie um projeto em um clique a partir da pasta do jogo ou de um zip. A ferramenta extrai automaticamente arquivos `.rpa` e descompila `.rpyc`. Apenas jogos que vêm somente com rpyc precisam do `unrpyc`.
   - Detecta automaticamente os motores Ren'Py 8.x e 7.x e seleciona o SDK exato. Se estiver ausente, faz o download. Quando a versão exata não está disponível, usa outra da mesma versão principal e informa no log.
   - Detecta automaticamente traduções para o idioma de destino que já acompanham o jogo e mostra opções para evitar importá-las novamente junto com os modelos do SDK.
@@ -119,15 +123,17 @@ Além do fluxo principal de tradução e exportação, há duas visualizações 
   - Compatível com interfaces OpenAI e protocolos como Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go e outros). Alterne configurações a qualquer momento, com efeito imediato e sem interromper a tarefa atual. Inclui o recurso Testar conexão.
   - Controle de raciocínio com três estados (seguir o padrão, ativar ou desativar), compatível com parâmetros thinking de mesmo formato em DeepSeek V4, GLM e Doubao, entre outros. Se a temperatura ficar em branco, o parâmetro não é enviado.
   - Adiciona automaticamente para OpenCode Go (`opencode.ai`) o cabeçalho de sessão estável `x-opencode-session`.
-  - A opção Verificar atualizações no aplicativo usa o GitHub Release, com verificação manual e detecção automática silenciosa na inicialização.
+  - Mude o tema na barra de abas. Em Preferências, você encontra as opções Sobre e Verificar atualizações. A verificação no GitHub Releases pode ser manual ou automática e silenciosa ao iniciar o aplicativo.
 - **Sistema de tarefas e diagnóstico**
-  - Tarefas longas persistentes em segundo plano e logs SSE em tempo real, com painel de tarefas, barra de status e indicador de execução. Ao recarregar ou reiniciar, reconecta e reproduz os eventos automaticamente.
+  - O aplicativo salva o estado das tarefas longas em segundo plano, exibe logs SSE em tempo real e indica as tarefas em execução com um selo. Ao recarregar ou reiniciar, reconecta e reproduz os eventos automaticamente.
+  - Abra a Central de tarefas na barra lateral do Início. No projeto, abra a Central de tarefas pela barra superior. A barra lateral do projeto não tem essa opção. Voltar ao Início ou fechar a aba de um projeto não cancela as tarefas em segundo plano.
   - O registro abaixo da barra de progresso mostra etapas, lotes e resultados com os respectivos horários. O aplicativo rejeita novas tarefas e edições comuns que entrem em conflito com uma tarefa em andamento. Enquanto o modelo traduz, você pode salvar traduções manualmente. Ações destrutivas, como apagar em lote as traduções envolvidas, ficam bloqueadas. Tente novamente quando a tarefa atual terminar.
   - Você pode agendar 15 tipos de tarefa. A busca automática de textos incorporados usa apenas regras locais, sem chamar o modelo nem pedir confirmação. A verificação se limita ao backup do jogo original já vinculado ao projeto de destino.
   - Tarefas interativas podem ser suspensas para aguardar confirmação, como na detecção de tradução existente ou na revisão de texto incorporado. Ao recarregar a página, o diálogo reabre automaticamente.
   - A tradução pode parar ao final do lote atual ou ser interrompida imediatamente. A nova tentativa completa apenas itens pendentes cujo escopo possa ser confirmado na tarefa original.
   - Se o fluxo de resposta for interrompido durante a tradução em lote de diálogos ou textos da interface, o aplicativo tenta novamente. Cada solicitação tem até 3 tentativas no total e pode gerar cobranças repetidas. A tarefa para se o tempo de espera pela primeira resposta ou pelos dados seguintes se esgotar.
   - As estatísticas de uso mostram tendências por modelo, tipo de token e projeto, admitem preços por faixa de horário e recálculo de custos históricos. Os detalhes podem ser consultados no log de requisições. Os logs do aplicativo podem ser filtrados por palavra-chave, nível e módulo e são mantidos por 30 dias por padrão.
+  - **Início → Configurações → Estatísticas de uso → Cotas e orçamentos · Somente acesso local** O alerta de orçamento apenas avisa. O orçamento rígido bloqueia solicitações se faltar saldo, preço unitário ou confirmação do teto de cobrança.
 
 </details>
 
@@ -163,6 +169,8 @@ Acesse a [**página Releases**](https://github.com/yschdxm/renpy-translator/rele
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Disponível para `x86_64` e `ARM64` |
 
 ### 2. Primeiros passos em três etapas
+
+Em Início, você pode gerenciar projetos, configurar modelos e consultar o uso e os logs do aplicativo.
 
 1. **Inicie o aplicativo**. Ele fica na bandeja do sistema. Clique com o botão direito para escolher `Abrir interface` (abrir janela da área de trabalho), `Abrir no navegador` (abrir no navegador) ou `Encerrar serviço` (encerrar o serviço). O endereço padrão da WebUI é `http://localhost:7861`. **Preferências → Serviço de rede local** · Desativado por padrão. Após ativar, acesse por HTTPS.
    Por padrão, o serviço local tenta primeiro a porta 7861 e o serviço de LAN, a 7862. Se a porta preferencial estiver em uso ou reservada pelo sistema, o serviço seleciona automaticamente uma porta livre e exibe o endereço preferencial e o endereço em uso. As configurações permanecem inalteradas. Na próxima inicialização, o serviço tentará novamente a porta preferencial primeiro.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Design central
-- **Separação entre frontend e backend**. FastAPI REST com SSE. O servidor consulta o banco de dados como fonte única dos eventos e envia incrementos. O navegador mantém o estado da interface. Atualizar ou fechar a página não perde as tarefas.
+- **Separação entre frontend e backend** · FastAPI REST + SSE. Cada janela usa uma conexão SSE para exibir o progresso e as respostas do modelo em tempo real. Ao reconectar, os eventos salvos são recuperados sem reenviar solicitações ao modelo.
 - **Serviço persistente na bandeja**. Serviço, janela da área de trabalho e navegador funcionam em processos independentes. As tarefas continuam em segundo plano mesmo com todas as interfaces fechadas.
 - **Persistência de tarefas**. Tarefas e fluxos de eventos são gravados em `data/app.db` e reproduzidos automaticamente na reconexão após recarregar. Tarefas incompatíveis não podem ser executadas ao mesmo tempo. Os estados de cancelamento são normalizados para que `cancelled` não seja marcado incorretamente como `failed`.
 - **Isolamento em SQLite**. Cada projeto tem seu próprio `project.db`. O modo WAL e um bloqueio reentrante por instância serializam leituras e gravações concorrentes. As traduções são gravadas uma a uma.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # Testes pytest (correção na exportação, repetição de lotes e pré-verificação de migração)
 ├── server/                    # Backend FastAPI
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Sistema de tarefas (persistência no banco de dados, SSE por consulta periódica, ask/answer, cancelamento e exclusão mútua)
+│   ├── jobs/                  # Histórico, progresso, confirmações, cancelamento e exclusão mútua
 │   ├── mcp_service/           # Camada de integração MCP (Streamable HTTP @ /mcp e conjuntos de ferramentas selecionado e completo)
 │   └── api/                   # Rotas REST (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend Vue 3 + Vite + TS + Naive UI

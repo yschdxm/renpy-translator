@@ -30,6 +30,8 @@ Mallimääritykset → Uusi projekti → Nimet ja hahmot → Käyttöliittymäme
 
 ## 1. Mallimääritykset
 
+Aloitussivu → Asetukset → Mallimääritykset
+
 ![Mallimääritykset](../screenshots/07-settings.png)
 
 Valitse palveluntarjoaja tai mukautettu yhteensopiva päätepiste, syötä avain ja mallin tunnus sekä tarkista konteksti-ikkuna ja suurin tulosteen pituus. Testaa yhteys, tallenna määritys ja ota se käyttöön.
@@ -66,6 +68,16 @@ Ennen ohjelmiston päivitystä vie projektipaketti, sulje taustapalvelu ja kopio
 
 ![Projektien hallinta](../screenshots/01-projects.png)
 
+Tallenna muutokset ja sulje projektin välilehdet kaikissa ikkunoissa ennen projektin korjaamista tai päivittämistä.
+
+Aloitussivulla voit hallita projekteja, määrittää malleja sekä tarkastella käyttötilastoja ja sovelluslokeja. Aloitussivun Projektit-kohdasta voit avata useita projekteja samanaikaisesti ja käsitellä kutakin omalla välilehdellään.
+
+Voit tarkastella kahta projektia rinnakkain vetämällä toisen välilehden ulos ikkunasta. Jos uuden ikkunan avaaminen epäonnistuu, alkuperäinen välilehti pysyy auki. Välilehti seuraa hiiren osoitinta vetämisen aikana.
+
+Projektit käyttävät oletuksena yleistä mallia. Voit valita eri määrityksen projektin kohdasta ”Käännöstila”. Jos poistat sen, valitse uusi ennen seuraavien pyyntöjen lähettämistä.
+
+Siirrä projektin välilehti vetämällä se toisen ikkunan välilehtipalkkiin. Lisäikkuna sulkeutuu automaattisesti, kun siirrät tai suljet sen viimeisen välilehden. Paikalliset luonnokset tallentuvat automaattisesti. Siirrä muutokset projektiin valitsemalla Tallenna. Valitse projektikirjastossa Luonnos · Vie. Saat myös projektia poistaessa säilyttämäsi luonnokset. Lähiverkossa luonnokset säilyvät vain nykyisen selainistunnon ajan.
+
 Projektipaketti tallentaa käännöstyön, alkuperäisen pelin varmuuskopiota käytetään korjaamiseen tai uuden projektin luomiseen, ja vietyä peliä käytetään koeajoon. Ne eivät korvaa toisiaan.
 
 ### Uusi projekti
@@ -76,11 +88,13 @@ Kun luot uuden projektin, valitse yksi 41 kohteesta. Oletuskohde seuraa käyttö
 
 Valitse alkuperäisen pelin juurikansio, jossa on game/-alikansio, ZIP-tiedosto tai alkuperäisen pelin varmuuskopio. Olemassa olevan projektipaketin voi tuoda projektikirjastosta. Luotaessa ohjelma purkaa .rpa-paketit tarvittaessa, kutsuu unrpyc-ohjelmaa .rpyc-tiedostoille, joista puuttuu lähdekoodi, ja luo sitten Ren'Py SDK:lla käännösmallit sekä tuo ne SQLite-tietokantaan. Windows-julkaisupaketti sisältää dekompilointikomponentit.
 
-Kun pelissä havaitaan jo olevan kohdekielinen käännös, voit valita jonkin seuraavista toiminnoista.
+Jos projektia luotaessa tai päivitettäessä taustalla löytyy aiempi käännös, vahvistusikkuna avautuu uudelleen.
 
-- **Säilytä käännös ja jatka kääntämistä** säilyttää olemassa olevat käännökset ja jatkaa tyhjien kohteiden kääntämistä. Jos kansiossa on useita eri käännöksiä, tarkista ensin skriptikerros ja kansio.
-- **Poista käännös** poistaa kohdekansion vain työkopioista ja luo mallit uudelleen.
-- **Peruuta**: luomisesta luopuminen
+Projektia luotaessa ja päivitettäessä sovellus tunnistaa kaikkien 41 kohdekielen yleiset vaihtoehtoiset nimet. Esimerkiksi `chinese` ja `schinese` tarkoittavat yksinkertaistettua kiinaa. Jos ”Aiemmat käännökset löytyivät” näyttää yhden selvästi tunnistetun kohdekielen käännöksen, valitse **Tuo aiemmat käännökset**, **Poista käännös ja käännä uudelleen** tai **Peruuta**.
+
+Jos käännöksiä on useita, esikatsele niitä, merkitse haluamasi ja valitse **Tuo valitut käännökset**. Jos kyseessä on alueellinen kielimuoto tai tuntematon tunnus, vahvista ensin käännöksen käyttö nykyiselle kohdekielelle. Jos selvää vastaavuutta ei löydy, valitse **Ohita tuonti**. Jos lähdetekstin sisältävät kommentit puuttuvat, sovellus palauttaa pelin käännöspohjiin täsmäävien repliikkien käännökset.
+
+Poisto on mahdollista vain, jos kansio kuuluu selvästi kohdekielen käännökselle. Vain tämä käännös poistetaan pelin kopiosta ja pohjat luodaan uudelleen. Alkuperäinen peli, muut kieliversiot ja projektin käsin tehdyt käännökset säilyvät. Maksullisia pyyntöjä ei lähetetä automaattisesti.
 
 Lähdekielen tunnistuksen korjaaminen ei muuta käännöksen kohdetta. Version päivitys, korjaus ja tuotu projektipaketti säilyttävät projektin alkuperäisen kohteen. Projektien välinen tuonti on mahdollista vain, kun kohteet ovat samat, eikä yksinkertaistetun ja perinteisen kiinan projekteja voi tuoda suoraan toisiinsa. Jos vanhassa projektissa on tunnistamaton käännöskerros, varmuuskopioi se ensin ja tarkista sitten olemassa olevien käännösten kieli projektin kielipaneelista. Vahvistus ei muunna olemassa olevia käännöksiä.
 
@@ -98,9 +112,11 @@ Sama arkisto säilytetään vain kerran. Jos projektin luonti tai päivitys jäi
 
 ### Projektien hallinta
 
+Taustatehtävät jatkuvat, vaikka palaisit aloitussivulle tai sulkisit projektin välilehden. Tallenna muutokset ja sulje projektin välilehti ennen kuin päivität projektin, nimeät sen uudelleen tai poistat sen.
+
 | Painike | Kuvaus |
 |---|---|
-| Avaa | Aseta nykyiseksi projektiksi (yläpalkki vaihtuu sen mukana) |
+| Avaa | Avaa projektin omalla välilehdellään tai siirtyy jo avoimelle välilehdelle |
 | Nimeä uudelleen | Muuta projektin nimeä, kohdekieli ei muutu |
 | Päivitä versio | Päivitä projekti paikallaan, kun pelistä julkaistaan uusi versio (katso luku 12) |
 | Korjaa projekti | Päivitä vanha projekti alkuperäisestä pelistä ohjelmiston päivityksen jälkeen säilyttäen olemassa olevat käännöstiedot |
@@ -331,6 +347,8 @@ Tarkista ensin kohdekielen esimerkit ja puuttuvien merkkien varoitukset. Esikats
 
 ### Päivitä versio
 
+Tallenna muutokset, sulje projektin välilehti ja etsi projekti aloitussivun Projektit-kohdasta.
+
 Valitse uusi peliversio (kansio tai zip). Olemassa olevat käännökset, nimet, termit ja tyyliopas säilytetään. Lähdetekstiltään vastaava teksti perii käännöksensä automaattisesti, joten vain uusi tai muuttunut teksti tarvitsee kääntää. Ennen päivitystä tehdään automaattinen varmuuskopio, josta voi palata.
 
 Voit päivittää käyttämällä saman pelin toiselle alustalle tehtyä versiota. Tarkista projektipaketti ennen jakamista, sillä se säilyttää poistetut lähdetekstit ja niiden käännökset. Käännös palautuu automaattisesti vain, jos alkuperäinen teksti palaa samaan skriptin yksikköön samassa kielikerroksessa ja osumia on täsmälleen yksi.
@@ -388,6 +406,8 @@ Käytä mallissa tavallisia rivinvaihtoja, tunnisteet eivät vaikuta taittoon. N
 
 ## 14. Sovellusloki
 
+Aloitussivu → Asetukset → Sovelluslokit
+
 Hae kohdassa ”Sovellusloki” säilytysajan sisällä olevia lokeja ja suodata tason ja moduulin mukaan. Napsauta aikajanan tai luettelon tapahtumaa nähdäksesi tiedot. Ota ”Seuraa uusimpia lokeja” käyttöön, niin näkymä päivittyy automaattisesti.
 
 Sovelluslokit tallennetaan päivittäin tälle tietokoneelle. Oletussäilytysaika on 30 päivää, ja sitä voi muuttaa lokiasetuksissa.
@@ -400,7 +420,7 @@ Sovelluslokin ja pyyntölokin aikajanat tukevat zoomausta rullalla, siirtämist�
 
 ## 15. Ajastetut tehtävät
 
-Anna tehtävien suoritua automaattisesti määritettynä aikana. Tyypillinen käyttötapa on eräkäännös silloin, kun mallipalvelun hinnat ovat edullisimmillaan: ajasta tehtävä ennen nukkumaanmenoa ja katso tulokset seuraavana päivänä. Luo tehtävä sivupalkin kohdassa ”Työnkulku → Ajastetut tehtävät”. Käytettävissä ovat samat asetukset kuin suoraan suoritettaessa (käännöksen laajuus, nimien käsittely, vientivaihtoehdot jne.), ja lisäksi määritetään **kohdeprojekti**: ajastettuna aikana tehtävä suoritetaan kohdeprojektille itsenäisesti rakennetuilla resursseilla riippumatta siitä, mikä projekti sovelluksessa on avoinna.
+Anna tehtävien suoritua automaattisesti määritettynä aikana. Tyypillinen käyttötapa on eräkäännös silloin, kun mallipalvelun hinnat ovat edullisimmillaan: ajasta tehtävä ennen nukkumaanmenoa ja katso tulokset seuraavana päivänä. Luo tehtävä sivupalkin kohdassa ”Aloitussivu → Työnkulku → Ajastetut tehtävät”. Käytettävissä ovat samat asetukset kuin suoraan suoritettaessa (käännöksen laajuus, nimien käsittely, vientivaihtoehdot jne.), ja lisäksi määritetään **kohdeprojekti**: ajastettuna aikana tehtävä suoritetaan kohdeprojektille itsenäisesti rakennetuilla resursseilla riippumatta siitä, mikä projekti sovelluksessa on avoinna.
 
 Kun nimeät projektin uudelleen, sen ajastetut tehtävät siirtyvät käyttämään uutta nimeä ja ne keskeytetään. Voit ottaa ne uudelleen käyttöön tarkistuksen jälkeen. Projektin poistaminen mitätöi sen ajastukset. Samanniminen uusi projekti ei peri niitä.
 
@@ -409,7 +429,7 @@ Kun nimeät projektin uudelleen, sen ajastetut tehtävät siirtyvät käyttämä
 - **Aikaikkuna**: käynnistyy automaattisesti joka päivä ikkunassa HH:MM–HH:MM (voi ylittää keskiyön, esimerkiksi 23:00–05:00), ja **ikkunan päättyessä käynnissä olevat tehtävät peruutetaan automaattisesti** (nykyinen erä viedään loppuun). Voit valita joko kerran tai päivittäisen toiston.
 
 - Ohitettua ajankohtaa tai ikkunaa **ei ajeta jälkikäteen** (ohitetaan, jos tietokone on sammutettu tai palvelu ei ole käynnissä).
-- Ajastetut tehtävät näkyvät tehtäväkeskuksessa (alapalkki tai kellokuvake), jossa käsitellään edistyminen, epäonnistumiset ja vahvistukset. Tehtävät, jotka vaativat manuaalista vahvistusta, kuten upotetun tekstin poiminta, pysähtyvät tehtäväkeskuksessa tilaan ”Odottaa vahvistusta”.
+- Ajastetut tehtävät näkyvät tehtäväkeskuksessa, jossa käsitellään edistyminen, epäonnistumiset ja vahvistukset. Tehtävät, jotka vaativat manuaalista vahvistusta, kuten upotetun tekstin poiminta, pysähtyvät tehtäväkeskuksessa tilaan ”Odottaa vahvistusta”.
 - Voit ajastaa 15 tehtävätyyppiä. Upotetun tekstin automaattinen haku käyttää vain paikallisia sääntöjä eikä kutsu mallia tai pyydä vahvistusta. Tarkistus koskee vain kohdeprojektiin jo liitettyä alkuperäisen pelin varmuuskopiota.
 - Tuetut tehtävätyypit: dialogien ja käyttöliittymän eräkäännös, nimien käännös ja hahmojen analyysi erikseen tai yhdessä, pelin vienti, upotetun tekstin poiminta, käyttöliittymätekstien lähteiden uudelleenrakentaminen, tarina- tai suhdekarttojen rakentaminen, projektipaketin vienti ja epäonnistuneiden kohteiden uudelleenyritys.
 
@@ -439,7 +459,11 @@ Oletuksena ”Valikoidut” tarjoaa korkean tason työnkulkutyökalut. ”Täysi
 
 Vaihda laajuutta ja yhdistä asiakas uudelleen, jotta työkaluluettelo päivittyy.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Pitkien tehtävien työnkulku
 
@@ -483,6 +507,8 @@ Jos esikatseltavia fonttitiedostoja ei ole, sivu kertoo sen suoraan. Fonteista, 
 
 ## 19. Käyttötilastot
 
+Aloitussivu → Asetukset → Käyttötilastot
+
 Automaattinen päivitys säilyttää sivun, lajittelun ja vierityskohdan. Raportti näyttää tunnistetut puuttuvat yksikköhinnat ja kunkin hinnan vaikutuspiiriin kuuluvien pyyntöjen määrän.
 
 Valitse alkamis- ja päättymispäivät ja suodata projektin, palveluntarjoajan, mallin, tehtävän tai tilan mukaan. Voit tarkastella trendejä tunneittain, päivittäin, kuukausittain tai vuosittain. Valitse värit mallin, tokenin tyypin tai projektin mukaan ja vie kursori päälle nähdäksesi kunkin käytön. Napsauta palkkia tarkastellaksesi ajanjaksoa tarkemmin.
@@ -501,6 +527,13 @@ Oletuksena vain tallennuksen jälkeen lähetetyt pyynnöt hinnoitellaan. Kun val
 
 Vaihda yksikköhinnat uudelleen, kun vaihdat palveluntarjoajaa tai API-osoitetta.
 
+**Aloitussivu → Asetukset → Käyttötilastot → Kiintiöt ja budjetit · Vain paikallisesti**
+
+- **Samanaikaisten pyyntöjen yhteinen enimmäismäärä · RPM · TPM** Rajat ovat yhteisiä kaikille projekteille. RPM rajoittaa pyyntöjen ja TPM tokenien määrää minuutissa. 0 tarkoittaa rajatonta.
+- **Päivittäinen kuluraja** Budjettivaroitus vain ilmoittaa tilanteesta. Tiukka budjetti estää pyynnöt, jos saldo ei riitä, hinta puuttuu tai enimmäisveloitusta ei ole varmistettu. Määritä päiväkohtainen raja valuutan ja UTC-aikaeron mukaan. Tiukka budjetti varaa laskutettavan syötteen ja tulosteen enimmäiskulun ennen jokaista yritystä, myös uusintayritystä. Se estää pyynnöt myös, jos valuutta ei kuulu budjettiin tai saldoa ei tiedetä.
+- **Mallin laskutettavan syötteen yläraja (Token)** Anna palveluntarjoajalta varmistettu pyyntökohtainen raja, joka kattaa viestit, työkalut ja välimuistin.
+- **Tarkistettava → Vahvista kulu** Käytä palveluntarjoajan laskua. Älä merkitse tuntematonta kulua nollaksi (0). Älä syötä avaimia tai viestien sisältöä. Jos varaus ylittyy, vahvista kulu kohdassa ”Tilitetty” ennen uusia pyyntöjä.
+
 > Jos päivität versiosta v0.5.16, säilyneet vanhat pyyntötiedot ovat nähtävillä, mutta niitä ei lisätä käyttöyhteenvetoon. Tarkista historialliset kustannukset palveluntarjoajan laskusta.
 
 ## 20. Asetukset
@@ -508,6 +541,8 @@ Vaihda yksikköhinnat uudelleen, kun vaihdat palveluntarjoajaa tai API-osoitetta
 **Mieltymykset → Lähiverkkopalvelu** · Oletuksena pois käytöstä. Yhdistä HTTPS-yhteydellä käyttöönoton jälkeen. Ota käyttöön vain luotetussa verkossa. Kirjautuneet voivat muokata projekteja, käynnistää tehtäviä ja käyttää määritettyjä maksullisia malleja.
 
 Paikallinen palvelu käyttää ensisijaisesti porttia 7861 ja lähiverkkopalvelu porttia 7862, ellet muuta oletuksia. Jos ensisijainen portti on käytössä tai järjestelmän varaama, palvelu valitsee automaattisesti vapaan portin ja näyttää sekä ensisijaisen että käytössä olevan osoitteen. Asetukset säilyvät ennallaan. Seuraavalla käynnistyskerralla palvelu kokeilee ensin alkuperäistä porttia. Tarkista käytössä oleva HTTPS-osoite lähiverkkopalvelun asetuksista.
+
+Jos vanha osoite ei enää toimi verkon vaihtamisen jälkeen, tarkista ehdotettu tietokoneen paikallinen IPv4-osoite ja valitse sitten ”Käytä asetuksia”. Jos jätät salasanakentän tyhjäksi, nykyinen salasana säilyy.
 
 - Salli lähiverkkoyhteydet → LAN IPv4 → Portti (7862) → Salasana (Vähintään 12 merkkiä) → Käytä asetuksia
 - `https://192.168.1.10:7862` · Käyttäjänimi `rt` · Tarkista itse allekirjoitetun varmenteen SHA-256-sormenjälki ennen kirjautumista.
@@ -518,7 +553,7 @@ Paikallinen palvelu käyttää ensisijaisesti porttia 7861 ja lähiverkkopalvelu
 
 Sovellus seuraa oletuksena järjestelmän kieltä. Asetuksissa voit vaihtaa kieltä, jota käytetään käyttöliittymässä, koko kehotesarjassa ja uusissa analyysiselityksissä. Uusien projektien käännöksen kohde on oletuksena sovelluksen kieli, ja voit valita toisen kohteen asetuksissa tai projektia luotaessa. Olemassa olevat projektit säilyttävät kiinteän kohteensa. Kielen vaihtaminen ei kirjoita uudelleen pelin käännöksiä, aiempia analyyseja eikä käynnissä olevia tehtäviä. Seuraava ajastettu tehtävä käyttää käynnistyessään voimassa olevaa sovelluksen kieltä.
 
-Asetukset tallennetaan automaattisesti. Jos tallennus epäonnistuu, napsauta ”Yritä tallentaa uudelleen”. Datakansion siirto vaatii yhä erillisen vahvistuksen.
+Asetukset tallennetaan automaattisesti. Jos tallennus epäonnistuu, napsauta ”Yritä tallentaa uudelleen”. Datakansion siirto vaatii yhä erillisen vahvistuksen. Asetuksista löydät ohjelman tiedot ja voit tarkistaa päivitykset.
 
 Jos päivität vanhasta versiosta muussa kuin kiinalaisessa järjestelmässä, tarkista ensin ohjelmiston kieli. Vanhat yksinkertaistetun kiinan mukautetut mallit säilyvät yksinkertaistetun kiinan alla. Jos haluat jatkaa niiden käyttöä, palaa yksinkertaistettuun kiinaan tai kopioi ne kehoteasetuksissa nykyisen kielen luonnokseen, tarkista ne ja tallenna.
 
@@ -550,13 +585,17 @@ Aktiivinen kerros erottaa kirjainkoon. Vain luku -oikeudella olevia vanhoja kerr
 
 ## 22. Projektin yleiskatsaus
 
-Asetusten valmistuttua projektikirjasto näyttää tarkistuslistan, joka johdattaa mallin määrittämisestä pelin vientiin ja koeajoon. Avaa projekti jatkaaksesi yleiskatsauksesta, tai napsauta milloin tahansa oikean yläkulman ”Ohje ja tietoja → Aloitusopas” siirtyäksesi haluamaasi vaiheeseen.
+Avaa tehtäväkeskus aloitussivun sivupalkista. Projektissa tehtäväkeskus avataan yläpalkista. Projektin sivupalkissa ei ole siihen linkkiä. Vaihda teemaa välilehtipalkissa ja tarkista versio sekä saatavilla olevat päivitykset asetuksista.
 
 Tarkistukset ennen käännöstä → Nimiyhteyksien tarkistus / Upotetun tekstin tarkistus
 
 Tarkista ensin nimet, termit ja tyyli, ja käännä sitten käyttöliittymä ja dialogit erissä. Tarkista ennen vientiä fontit, muuttujat ja tunnisteet. Kun olet purkanut valmiin paketin, testaa valikot, tallennukset ja haarat oikeasti.
 
 ### Tehtäväkeskus
+
+Projektissa on tilarivi ja esiin vedettävä tehtäväpaneeli. Taustatehtävät jatkuvat, vaikka palaisit aloitussivulle tai sulkisit projektin välilehden.
+
+Vanhat tehtävät näkyvät projektissa vain luku -tilassa, jos niiden voidaan varmistaa kuuluvan kyseiseen projektiin. Jos tehtävän projektia ei voida varmistaa, voit tarkastella sen tietoja aloitussivun tehtäväkeskuksessa.
 
 Mitattavissa vaiheissa edistymispalkin yläpuolella näkyvät käsitelty määrä ja kokonaismäärä, esimerkiksi `12/30` tai `80/200 MiB`.
 

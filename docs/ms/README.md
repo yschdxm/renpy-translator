@@ -97,6 +97,10 @@ Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan
 <br>
 
 - **Pengurusan projek**
+  - Daripada pustaka projek di laman utama, anda boleh membuka beberapa projek serentak dan mengerjakan setiap projek dalam tab berasingan. Untuk melihat dua projek bersebelahan, seret satu tab keluar dari tetingkap.
+  - Secara lalai, projek menggunakan model global. Pilih konfigurasi lain dalam “Mod Terjemahan” pada projek. Jika anda memadamkannya, pilih pengganti sebelum menghantar permintaan baharu.
+  - Seret tab projek ke bar tab tetingkap lain untuk mengalihkannya ke sana. Tetingkap tambahan ditutup secara automatik apabila tab terakhirnya dialihkan atau ditutup. Draf setempat disimpan secara automatik. Pilih Simpan untuk menggunakan perubahan pada projek.
+  - Sebelum mengemas kini, menamakan semula atau memadamkan projek, simpan perubahan dan tutup tab projek tersebut.
   - Cipta projek dengan satu klik daripada folder permainan atau pakej zip. Ekstrak `.rpa` dan nyahkompil `.rpyc` secara automatik (`unrpyc` hanya diperlukan untuk permainan yang hanya mempunyai rpyc).
   - Kesan kedua-dua enjin Ren'Py 8.x / 7.x secara automatik dan padankan SDK dengan tepat. Muat turun SDK jika tiada. Jika versi tepat tiada, gunakan versi utama yang sama dan catat pemberitahuan dalam log.
   - Mengesan terjemahan bahasa sasaran yang sudah wujud dalam permainan secara automatik dan memaparkan pilihan tindakan supaya tidak diimport dua kali bersama templat SDK
@@ -119,15 +123,17 @@ Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan
   - Menyokong antara muka serasi OpenAI dan protokol Anthropic Messages serta yang lain (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go). Konfigurasi boleh ditukar pada bila-bila masa dan berkuat kuasa serta-merta tanpa mengganggu tugas semasa, dengan «Uji sambungan».
   - Suis mod penaakulan tiga pilihan (ikut lalai / hidup / mati, serasi dengan parameter thinking yang serupa daripada DeepSeek V4, GLM, Doubao dan lain-lain). Parameter suhu tidak dihantar jika dibiarkan kosong.
   - OpenCode Go (`opencode.ai`) menyuntik pengepala sesi `x-opencode-session` yang stabil secara automatik.
-  - “Semak kemas kini” dalam aplikasi menggunakan GitHub Release, dengan semakan manual dan pengesanan automatik tanpa pemberitahuan semasa aplikasi bermula.
+  - Tukar tema pada bar tab. Dalam Keutamaan, anda boleh melihat maklumat tentang aplikasi dan menyemak kemas kini melalui GitHub Release secara manual atau secara automatik di latar semasa aplikasi bermula.
 - **Sistem tugas dan diagnostik**
-  - Tugas panjang kekal di latar dengan log SSE masa nyata, laci pusat tugas, bar status dan lencana tugas berjalan. Sambungan dipulihkan dan peristiwa dimainkan semula secara automatik selepas memuat semula atau memulakan semula.
+  - Buka Pusat tugas dari bar sisi laman utama. Tugas panjang kekal di latar dengan log SSE masa nyata. Dalam projek, terdapat laci tugas, bar status dan lencana tugas berjalan. Sambungan dipulihkan dan peristiwa dimainkan semula secara automatik selepas memuat semula atau memulakan semula.
+  - Tugas latar belakang terus berjalan apabila anda kembali ke laman utama atau menutup tab projek.
   - Log di bawah bar kemajuan memaparkan peringkat, kelompok dan hasil berserta masa. Aplikasi menolak tugas baharu dan suntingan biasa yang bercanggah dengan tugas yang sedang berjalan. Semasa model menterjemah, anda boleh menyimpan terjemahan secara manual. Tindakan yang memusnahkan data seperti memadam terjemahan berkaitan secara pukal disekat. Cuba lagi setelah tugas semasa tamat.
   - Anda boleh menjadualkan 15 jenis tugas. Imbasan automatik teks terbenam hanya menggunakan peraturan setempat, tanpa memanggil model atau meminta pengesahan. Semakan hanya melibatkan sandaran permainan asal yang sudah dipautkan kepada projek sasaran.
   - Tugas interaktif boleh digantung sementara menunggu pengesahan manual, seperti pengesanan terjemahan sedia ada atau semakan teks terbenam. Dialog terbuka semula secara automatik selepas halaman dimuat semula.
   - Terjemahan boleh dihentikan selepas kelompok semasa selesai atau dihentikan serta-merta. Percubaan semula hanya melengkapkan entri belum selesai dalam skop asal tugas yang dapat disahkan
   - Jika aliran respons terputus semasa terjemahan kelompok dialog atau teks antara muka, aplikasi akan mencuba semula secara automatik. Setiap permintaan mempunyai maksimum 3 percubaan termasuk yang pertama dan mungkin dikenakan caj berulang. Tugas berhenti jika masa menunggu bahagian pertama atau seterusnya tamat.
   - Halaman statistik penggunaan menunjukkan trend mengikut model, jenis Token dan projek. Ia menyokong harga mengikut masa dan pengiraan semula kos terdahulu. Butiran boleh diperiksa dalam log permintaan. Log aplikasi boleh ditapis mengikut kata kunci, tahap dan modul, dengan tempoh simpanan lalai 30 hari.
+  - **Laman utama → Tetapan → Statistik penggunaan → Kuota dan belanjawan · Akses setempat sahaja** Amaran belanjawan hanya memberi peringatan. Belanjawan ketat menyekat permintaan jika baki tidak cukup, kadar tiada atau had caj belum disahkan.
 
 </details>
 
@@ -163,6 +169,8 @@ Pergi ke [**halaman Releases**](https://github.com/yschdxm/renpy-translator/rele
 | **Linux** | `.deb` / `.rpm` / `.AppImage` / `.tar.gz` | Tersedia dalam seni bina `x86_64` dan `ARM64` |
 
 ### 2. Bermula dalam tiga langkah
+
+Di laman utama, anda boleh mengurus projek, menetapkan model serta menyemak statistik penggunaan dan log aplikasi.
 
 1. **Mulakan aplikasi**. Selepas dilancarkan, aplikasi kekal dalam dulang sistem. Klik kanan menu dulang untuk memilih `Buka antara muka` / `Buka dalam pelayar` / `Hentikan perkhidmatan` pada bila-bila masa (alamat WebUI lalai ialah `http://localhost:7861`). **Keutamaan → Perkhidmatan LAN** · Dimatikan secara lalai. Gunakan HTTPS selepas pengaktifan.
    Secara lalai, perkhidmatan setempat mengutamakan port 7861 dan perkhidmatan LAN mengutamakan port 7862. Jika port pilihan sedang digunakan atau dikhaskan oleh sistem, perkhidmatan berkenaan memilih port yang tersedia secara automatik dan memaparkan alamat pilihan serta alamat sebenar. Tetapan tidak berubah. Apabila dimulakan semula, perkhidmatan akan mencuba port pilihan dahulu.
@@ -274,7 +282,7 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Reka bentuk teras
-- **Pemisahan frontend dan backend**. FastAPI REST + SSE. Pelayan menggunakan DB sebagai satu-satunya sumber sah peristiwa dan membuat tinjauan berkala untuk menolak perubahan baharu. Pelayar memegang keadaan UI. Memuat semula atau menutup halaman tidak menghilangkan tugas.
+- **Pemisahan frontend dan backend** · FastAPI REST + SSE. Setiap tetingkap memaparkan kemajuan dan output model secara langsung melalui satu sambungan SSE. Apabila disambungkan semula, peristiwa yang disimpan dipulihkan tanpa menghantar semula permintaan kepada model.
 - **Sentiasa aktif dalam dulang**. Perkhidmatan, tetingkap desktop dan pelayar ialah proses berasingan. Tugas latar terus berjalan walaupun semua antara muka ditutup.
 - **Pengekalan tugas**. Tugas dan aliran peristiwa ditulis ke `data/app.db` dan dimainkan semula secara automatik selepas sambungan dipulihkan apabila halaman dimuat semula. Tugas yang bercanggah tidak boleh berjalan serentak. Status pembatalan diseragamkan (`cancelled` tidak disalah label sebagai `failed`).
 - **Pengasingan SQLite**. Setiap projek mempunyai `project.db` sendiri. Mod WAL dan kunci masuk semula pada peringkat tika menyeragamkan bacaan dan tulisan serentak supaya berjalan mengikut turutan. Terjemahan disimpan satu demi satu.
@@ -292,7 +300,7 @@ renpy-translator/
 ├── tests/                     # Ujian pytest (pembaikan eksport / percubaan semula kelompok / semakan awal pemindahan)
 ├── server/                    # Backend FastAPI
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Sistem tugas (pengekalan db + tinjauan SSE + ask/answer + pembatalan dan pengecualian bersama)
+│   ├── jobs/                  # Sejarah tugas, kemajuan, pengesahan, pembatalan dan pencegahan konflik
 │   ├── mcp_service/           # Lapisan penyepaduan MCP (Streamable HTTP @ /mcp + set alat terpilih atau penuh)
 │   └── api/                   # Laluan REST (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend Vue 3 + Vite + TS + Naive UI
