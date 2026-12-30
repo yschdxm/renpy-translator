@@ -212,6 +212,8 @@ Navne- og figuranalyse kan suppleres etter hvert, og du kan oversette før alle 
 
 Etter en feil eller et avbrudd kontrollerer du først den opprinnelige oppgaven i oppgavesenteret. Ved nye forsøk behandles bare ufullførte oppføringer i det opprinnelige omfanget. Hvis omfanget ikke kan bekreftes, går du tilbake til den opprinnelige siden og velger på nytt. Allerede sendte forespørsler kan fortsatt medføre kostnader.
 
+Hvis svarstrømmen brytes under satsvis oversettelse av dialog eller tekst i grensesnittet, prøver appen automatisk på nytt. Hver forespørsel får opptil 3 forsøk totalt og kan bli belastet flere ganger. Oppgaven stopper hvis tidsfristen for første svar eller videre utdata utløper.
+
 ## 7. Ordliste
 
 ![Ordliste](../screenshots/05-glossary.png)

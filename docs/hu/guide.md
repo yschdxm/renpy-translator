@@ -210,6 +210,9 @@ A „Több” menüben nyissa meg a stílusútmutatót, írja le kézzel a köve
 A „Leállítás az aktuális köteg után” lehetőség megvárja a már elküldött kérések visszatérését és mentését, új köteget és újrapróbálást nem indít. Az azonnali megszakítás bontja a kérést, a szolgáltató így is számlázhat.
 
 Hiba vagy megszakítás után először a Feladatközpontban ellenőrizze az eredeti feladatot. Újrapróbáláskor csak az eredeti hatókör befejezetlen bejegyzései pótlódnak. Ha a hatókör nem erősíthető meg, térjen vissza az eredeti oldalra, és válasszon újra. A már elküldött kérések továbbra is számlázva lehetnek.
+
+Párbeszédek vagy felületszövegek kötegelt fordításakor a válaszfolyam megszakadása után az alkalmazás automatikusan újrapróbálkozik. Kérésenként összesen legfeljebb 3 próbálkozás lehetséges, amelyekért többször is felszámíthatnak díjat. Ha a válasz elejére vagy folytatására várva lejár az időkorlát, a feladat leáll.
+
 ## 7. Szójegyzék
 
 ![Szójegyzék](../screenshots/05-glossary.png)

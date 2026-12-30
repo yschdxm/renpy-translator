@@ -126,6 +126,7 @@ Além do fluxo principal de tradução e exportação, há duas visualizações 
   - Você pode agendar 15 tipos de tarefa. A busca automática de textos incorporados usa apenas regras locais, sem chamar o modelo nem pedir confirmação. A verificação se limita ao backup do jogo original já vinculado ao projeto de destino.
   - Tarefas interativas podem ser suspensas para aguardar confirmação, como na detecção de tradução existente ou na revisão de texto incorporado. Ao recarregar a página, o diálogo reabre automaticamente.
   - A tradução pode parar ao final do lote atual ou ser interrompida imediatamente. A nova tentativa completa apenas itens pendentes cujo escopo possa ser confirmado na tarefa original.
+  - Se o fluxo de resposta for interrompido durante a tradução em lote de diálogos ou textos da interface, o aplicativo tenta novamente. Cada solicitação tem até 3 tentativas no total e pode gerar cobranças repetidas. A tarefa para se o tempo de espera pela primeira resposta ou pelos dados seguintes se esgotar.
   - As estatísticas de uso mostram tendências por modelo, tipo de token e projeto, admitem preços por faixa de horário e recálculo de custos históricos. Os detalhes podem ser consultados no log de requisições. Os logs do aplicativo podem ser filtrados por palavra-chave, nível e módulo e são mantidos por 30 dias por padrão.
 
 </details>

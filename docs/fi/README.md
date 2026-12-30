@@ -126,6 +126,7 @@ Kääntämisen ja viennin lisäksi tarjolla on kaksi laajoille visuaalisille rom
   - Voit ajastaa 15 tehtävätyyppiä. Upotetun tekstin automaattinen haku käyttää vain paikallisia sääntöjä eikä kutsu mallia tai pyydä vahvistusta. Tarkistus koskee vain kohdeprojektiin jo liitettyä alkuperäisen pelin varmuuskopiota.
   - Vuorovaikutteiset tehtävät voivat odottaa käyttäjän vahvistusta, esimerkiksi olemassa olevan käännöksen tunnistuksessa tai upotetun tekstin tarkistuksessa. Valintaikkuna avautuu uudelleen sivun päivityksen jälkeen.
   - Kääntämisen voi pysäyttää nykyisen erän jälkeen tai keskeyttää heti. Uusi yritys käsittelee vain alkuperäisen tehtävän varmennettuun rajaukseen kuuluvat keskeneräiset kohteet.
+  - Jos vastausvirta katkeaa vuoropuhelun tai käyttöliittymätekstien eräkäännöksen aikana, sovellus yrittää automaattisesti uudelleen. Pyyntöä kohti on yhteensä enintään 3 yritystä, joista voidaan veloittaa erikseen. Tehtävä pysähtyy, jos ensimmäisen vastauksen tai jatkon odotusaika päättyy.
   - Käyttötilastot näyttävät kehityksen mallin, tokenlajin ja projektin mukaan. Käytettävissä ovat ajanjaksokohtainen hinnoittelu ja aiempien kulujen uudelleenlaskenta. Tarkat tiedot näkyvät pyyntölokissa. Sovelluslokia voi suodattaa hakusanan, tason ja moduulin perusteella, ja sitä säilytetään oletuksena 30 päivää.
 
 </details>

@@ -210,6 +210,8 @@ Scegliendo «Ferma al termine del lotto corrente» il programma attende e salva 
 
 In caso di errore o interruzione, controlla prima l’attività originale nel Centro attività. Se è disponibile il nuovo tentativo, verranno elaborate solo le voci non completate dell’ambito originale. Se l’ambito non può essere verificato, torna alla pagina originale e seleziona nuovamente le voci. Le richieste già inviate al fornitore possono comunque comportare addebiti.
 
+Se il flusso di risposta si interrompe durante la traduzione in blocco di dialoghi o testi dell’interfaccia, l’app riprova automaticamente. Sono previsti fino a 3 tentativi totali per richiesta, con possibili addebiti ripetuti. Se scade il tempo di attesa della prima risposta o dei dati successivi, l’attività si arresta.
+
 ## 7. Glossario
 
 ![Glossario](../screenshots/05-glossary.png)

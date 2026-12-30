@@ -126,6 +126,7 @@ Kromě hlavního procesu překladu a exportu jsou pro rozsáhlé vizuální rom�
   - Naplánovat lze 15 typů úloh. Automatické vyhledávání vloženého textu používá pouze místní pravidla, nevolá model a nevyžaduje potvrzení. Ověření se týká jen zálohy původní hry, která je už propojená s cílovým projektem.
   - Interaktivní úlohy mohou čekat na potvrzení při zjištění existujícího překladu nebo při kontrole vloženého textu. Po obnovení stránky se dialog automaticky znovu otevře
   - Překlad lze zastavit po dokončení aktuální dávky nebo okamžitě přerušit. Již odeslané požadavky mohou být nadále účtovány. Opakování se týká jen nedokončených položek v ověřeném rozsahu původní úlohy
+  - Při přerušení proudu odpovědi během dávkového překladu dialogů nebo textů rozhraní aplikace automaticky zopakuje požadavek. Na každý požadavek jsou celkem až 3 pokusy a poplatek se může účtovat opakovaně. Při vypršení časového limitu čekání na začátek nebo pokračování odpovědi se úloha zastaví.
   - Statistiky využití ukazují trendy podle modelu, typu tokenů a projektu. Podporují ceny podle denní doby a přepočet dřívějších nákladů. Podrobnosti jsou v protokolu požadavků. Protokol aplikace lze filtrovat podle klíčového slova, úrovně a modulu a ve výchozím nastavení se uchovává 30 dní
 
 </details>

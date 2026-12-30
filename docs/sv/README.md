@@ -126,6 +126,7 @@ Utöver huvudflödet för översättning och export finns två kompletterande vi
   - Du kan schemalägga 15 typer av uppgifter. Automatisk sökning efter inbäddad text använder bara lokala regler, utan att anropa modellen eller begära bekräftelse. Kontrollen gäller bara den säkerhetskopia av originalspelet som redan är kopplad till målprojektet.
   - Interaktiva uppgifter kan vänta på att du bekräftar, exempelvis när en befintlig översättning upptäcks eller inbäddad text granskas. Dialogrutan öppnas igen när sidan laddas om.
   - Översättningar kan stoppas efter den aktuella batchen eller avbrytas direkt. Nya försök omfattar endast oavslutade poster inom det fastställbara omfånget för den ursprungliga uppgiften.
+  - Om svarsströmmen bryts vid satsvis översättning av dialog eller gränssnittstext försöker appen automatiskt igen. Varje begäran får högst 3 försök totalt och kan debiteras flera gånger. Uppgiften stoppas om tidsgränsen för det första svaret eller fortsatt utmatning överskrids.
   - Användningsstatistiken visar trender per modell, tokentyp och projekt, med tidsstyrd prissättning och omräkning av tidigare kostnader. Detaljer finns i förfrågningsloggen. Programloggen kan filtreras efter sökord, nivå och modul och sparas som standard i 30 dagar.
 
 </details>

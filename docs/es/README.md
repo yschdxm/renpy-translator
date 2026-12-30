@@ -126,6 +126,7 @@ Además del flujo principal de traducción y exportación, incluye dos vistas au
   - Puedes programar 15 tipos de tareas. La detección automática de texto incrustado solo usa reglas locales, sin llamar al modelo ni pedir confirmación. Solo se verifica la copia de seguridad del juego original ya vinculada al proyecto de destino.
   - Las tareas interactivas pueden quedar en pausa esperando confirmación, por ejemplo, al detectar una traducción existente o revisar texto incrustado. Al recargar la página, el diálogo vuelve a abrirse.
   - Puedes detener una traducción al terminar el lote o abortarla de inmediato. Los reintentos solo completan entradas pendientes dentro del alcance verificable de la tarea original.
+  - Si se corta el flujo de respuesta al traducir diálogos o textos de la interfaz por lotes, la aplicación reintenta la solicitud automáticamente. Hay hasta 3 intentos en total por solicitud y puede haber cargos repetidos. Si se agota el tiempo de espera de la primera respuesta o de la siguiente parte, la tarea se detiene.
   - Las estadísticas de uso muestran tendencias por modelo, tipo de token y proyecto. Admiten tarifas por franja horaria y recálculo de costes históricos. Los detalles se consultan en el registro de solicitudes. El registro de la aplicación se puede filtrar por palabra clave, nivel y módulo y se conserva 30 días de forma predeterminada.
 
 </details>

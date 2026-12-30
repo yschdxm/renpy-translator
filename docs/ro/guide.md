@@ -215,6 +215,8 @@ Alegerea „Oprește după lotul curent” așteaptă revenirea cererilor deja t
 
 După o eroare sau întrerupere, verifică mai întâi sarcina inițială în Centrul de sarcini. Dacă poate fi reîncercată, sunt completate numai intrările neterminate din domeniul inițial. Dacă domeniul nu poate fi confirmat, revino la pagina de origine și selectează din nou. Cererile deja trimise pot fi facturate în continuare.
 
+Dacă fluxul de răspuns se întrerupe la traducerea în lot a dialogurilor sau a interfeței, aplicația reîncearcă automat. Fiecare cerere are cel mult 3 încercări în total și poate fi taxată de mai multe ori. Sarcina se oprește dacă expiră timpul de așteptare pentru începutul sau continuarea răspunsului.
+
 ## 7. Glosar
 
 ![Glosar](../screenshots/05-glossary.png)

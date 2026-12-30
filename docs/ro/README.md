@@ -126,6 +126,7 @@ Pe lângă procesul principal de traducere și export, sunt disponibile două vi
   - Puteți programa 15 tipuri de sarcini. Scanarea automată a textului încorporat folosește doar reguli locale, fără a apela modelul sau a cere confirmare. Se verifică doar copia de rezervă a jocului original deja asociată proiectului țintă.
   - Sarcinile interactive pot fi suspendate în așteptarea confirmării, de exemplu la detectarea unei traduceri existente sau la revizuirea textelor încorporate. Dialogul se redeschide automat după reîncărcarea paginii.
   - Traducerea poate fi oprită după lotul curent sau întreruptă imediat. Reîncercarea completează numai intrările rămase în domeniul care poate fi confirmat pentru sarcina inițială.
+  - Dacă fluxul de răspuns se întrerupe la traducerea în lot a dialogurilor sau a interfeței, aplicația reîncearcă automat. Fiecare cerere are cel mult 3 încercări în total și poate fi taxată de mai multe ori. Sarcina se oprește dacă expiră timpul de așteptare pentru începutul sau continuarea răspunsului.
   - Statisticile de utilizare arată tendințe după model, tip de token și proiect, acceptă tarife pe intervale orare și permit recalcularea costurilor istorice. Detaliile pot fi consultate în jurnalul cererilor. Jurnalul aplicației poate fi filtrat după cuvânt-cheie, nivel și modul și este păstrat implicit timp de 30 de zile.
 
 </details>

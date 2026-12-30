@@ -126,6 +126,7 @@ Temel çeviri ve dışa aktarma akışının yanında büyük görsel romanlara 
   - 15 görev türünü zamanlayabilirsiniz. Otomatik gömülü metin taraması yalnızca yerel kuralları kullanır, modeli çağırmaz ve onay gerektirmez. Yalnızca hedef projeye önceden bağlanmış orijinal oyun yedeği doğrulanır.
   - Etkileşimli görevler kullanıcı onayı beklemek üzere askıya alınabilir (mevcut çeviri algılama ve gömülü metin inceleme). Sayfa yenilenince iletişim kutusu yeniden açılır
   - Çeviri mevcut grup tamamlandıktan sonra durdurulabilir veya hemen kesilebilir. Yeniden deneme yalnızca özgün görevin doğrulanabilir kapsamındaki tamamlanmamış öğeleri işler
+  - Diyalog veya arayüz metinleri toplu çevrilirken yanıt akışı kesilirse uygulama otomatik olarak yeniden dener. Her istek için toplam en fazla 3 deneme yapılır ve birden fazla ücret alınabilir. İlk yanıtı veya devamını beklerken zaman aşımı olursa görev durur.
   - Kullanım istatistikleri sayfasında modele, Token türüne ve projeye göre eğilimler görülebilir. Zaman dilimine göre ücretlendirme ve geçmiş maliyetleri yeniden hesaplama desteklenir. İstek günlüğünde ayrıntılar incelenebilir. Uygulama günlüğü anahtar sözcük, düzey ve modüle göre filtrelenebilir ve varsayılan olarak 30 gün saklanır
 
 </details>

@@ -126,6 +126,7 @@ I tillegg til hovedflyten for oversettelse og eksport følger det med to visuali
   - Du kan planlegge 15 oppgavetyper. Automatisk søk etter innebygd tekst bruker bare lokale regler, uten å kalle opp modellen eller be om bekreftelse. Bare sikkerhetskopien av det opprinnelige spillet som allerede er knyttet til målprosjektet, blir kontrollert.
   - Interaktive oppgaver kan vente på manuell bekreftelse, for eksempel ved oppdagelse av eksisterende oversettelser eller gjennomgang av innebygd tekst. Dialogboksen åpnes automatisk igjen når du åpner nettleseren på nytt.
   - Oversettelse kan stoppes etter gjeldende batch eller avbrytes med en gang. Nye forsøk gjelder bare ufullførte oppføringer innenfor omfanget som kan bekreftes for den opprinnelige oppgaven.
+  - Hvis svarstrømmen brytes under satsvis oversettelse av dialog eller tekst i grensesnittet, prøver appen automatisk på nytt. Hver forespørsel får opptil 3 forsøk totalt og kan bli belastet flere ganger. Oppgaven stopper hvis tidsfristen for første svar eller videre utdata utløper.
   - Bruksstatistikken viser utvikling etter modell, tokentype og prosjekt, med tidsbasert prising og ny beregning av tidligere kostnader. Detaljer finnes i forespørselsloggen. Programloggen kan filtreres etter søkeord, nivå og modul og beholdes som standard i 30 dager.
 
 </details>

@@ -213,6 +213,8 @@ Dans « Plus », ouvrez le guide de style pour rédiger vos exigences à la main
 
 Après un échec ou une interruption, vérifiez d’abord la tâche d’origine dans le centre des tâches. Si une nouvelle tentative est possible, seules les entrées inachevées dans le périmètre initial seront traitées. Si le périmètre ne peut pas être confirmé, revenez à la page d’origine et faites une nouvelle sélection. Les requêtes déjà envoyées peuvent encore être facturées.
 
+Si le flux de réponse est interrompu pendant la traduction par lot des dialogues ou de l’interface, l’application réessaie automatiquement. Chaque requête peut donner lieu à 3 tentatives au total et à plusieurs facturations. Si le délai d’attente de la première réponse ou de la suite expire, la tâche s’arrête.
+
 ## 7. Glossaire
 
 ![Glossaire](../screenshots/05-glossary.png)

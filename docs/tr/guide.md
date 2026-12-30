@@ -202,6 +202,8 @@ Kişi adı ve karakter analizi adım adım tamamlanabilir; hepsini bitirmeden ç
 
 Başarısızlık veya kesintiden sonra önce görev merkezinde özgün görevi denetleyin. Yeniden denenebiliyorsa yalnızca özgün kapsamdaki tamamlanmamış kayıtlar tamamlanır. Kapsam doğrulanamıyorsa özgün sayfaya dönüp yeniden seçin. Gönderilmiş istekler yine de ücretlendirilebilir.
 
+Diyalog veya arayüz metinleri toplu çevrilirken yanıt akışı kesilirse uygulama otomatik olarak yeniden dener. Her istek için toplam en fazla 3 deneme yapılır ve birden fazla ücret alınabilir. İlk yanıtı veya devamını beklerken zaman aşımı olursa görev durur.
+
 ## 7. Terim tablosu
 
 ![Terim tablosu](../screenshots/05-glossary.png)

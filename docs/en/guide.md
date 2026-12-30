@@ -204,6 +204,8 @@ Choose “Stop after this batch” to wait for requests already sent, save their
 
 After a failure or interruption, check the original task in the Task Center first. If you can retry the task, it processes only unfinished entries from the original selection. If you cannot confirm what was included, return to the original page and select the entries again. Requests already sent may still incur charges.
 
+If a response stream drops during batch translation of dialogue or UI text, the app retries automatically. Each request gets up to 3 attempts in total and may incur repeat charges. A timeout while waiting for the first response or further output still stops the task.
+
 ## 7. Glossary
 
 ![Glossary](../screenshots/05-glossary.png)

@@ -212,6 +212,8 @@ Hinihintay ng **«Ihinto pagkatapos ng batch na ito»** na bumalik at ma-save an
 
 Pagkatapos ng kabiguan o pagkaputol, suriin muna ang orihinal na gawain sa Sentro ng Gawain. Kung maaaring subukan ulit, ang mga hindi pa natapos sa orihinal na saklaw lamang ang ipoproseso. Kung hindi matiyak ang saklaw, bumalik sa orihinal na pahina at pumili ulit. Maaaring singilin pa rin ang mga naipadalang request.
 
+Kapag naputol ang daloy ng tugon habang nagsasalin ng mga diyalogo o teksto ng interface nang pangkatan, awtomatikong susubok muli ang app. Hanggang 3 beses susubok sa bawat kahilingan kasama ang una, at maaaring masingil nang paulit-ulit. Hihinto ang gawain kapag lumampas sa takdang oras ang paghihintay sa simula o kasunod na bahagi ng tugon.
+
 ## 7. Glosaryo
 
 ![Glosaryo](../screenshots/05-glossary.png)

@@ -126,6 +126,7 @@ A fő fordítási és exportálási folyamat mellett két kiegészítő vizualiz
   - 15 feladattípust ütemezhet. A beágyazott szöveg automatikus keresése csak helyi szabályokat használ, nem hívja meg a modellt, és nem kér megerősítést. Az ellenőrzés csak az eredeti játék célprojekthez már hozzárendelt biztonsági másolatára terjed ki.
   - Az interaktív feladatok szünetelhetnek kézi jóváhagyásig, például meglévő fordítás észlelése vagy beágyazott szöveg felülvizsgálata esetén. Az oldal frissítése után a párbeszédablak automatikusan újra megnyílik.
   - A fordítás az aktuális köteg végén leállítható vagy azonnal megszakítható. Újrapróbáláskor csak az eredeti feladat igazolható hatókörébe tartozó, befejezetlen tételek futnak.
+  - Párbeszédek vagy felületszövegek kötegelt fordításakor a válaszfolyam megszakadása után az alkalmazás automatikusan újrapróbálkozik. Kérésenként összesen legfeljebb 3 próbálkozás lehetséges, amelyekért többször is felszámíthatnak díjat. Ha a válasz elejére vagy folytatására várva lejár az időkorlát, a feladat leáll.
   - A használati statisztikák oldala modell, Token-típus és projekt szerint mutat trendeket. Idősávos árazást és a korábbi költségek újraszámítását is támogatja. A részletek a kérésnaplóban tekinthetők meg. Az alkalmazásnapló kulcsszó, szint és modul szerint szűrhető. Alapértelmezett megőrzési ideje 30 nap.
 
 </details>

@@ -212,6 +212,8 @@ Väljer du ”Stoppa efter aktuell omgång” väntar programmet på att skickad
 
 Efter ett fel eller ett avbrott kontrollerar du först den ursprungliga uppgiften i uppgiftscentret. Om den går att köra igen bearbetas bara poster som inte slutförts inom det ursprungliga omfånget. Om omfånget inte kan bekräftas går du tillbaka till sidan och väljer på nytt. Förfrågningar som redan har skickats kan fortfarande debiteras.
 
+Om svarsströmmen bryts vid satsvis översättning av dialog eller gränssnittstext försöker appen automatiskt igen. Varje begäran får högst 3 försök totalt och kan debiteras flera gånger. Uppgiften stoppas om tidsgränsen för det första svaret eller fortsatt utmatning överskrids.
+
 ## 7. Ordlista
 
 ![Ordlista](../screenshots/05-glossary.png)

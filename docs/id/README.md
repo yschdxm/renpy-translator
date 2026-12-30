@@ -126,6 +126,7 @@ Selain alur utama penerjemahan dan ekspor, tersedia dua tampilan visual tambahan
   - Anda dapat menjadwalkan 15 jenis tugas. Pemindaian otomatis teks tersemat hanya menggunakan aturan lokal, tanpa memanggil model atau meminta konfirmasi. Verifikasi hanya memeriksa cadangan gim asli yang sudah ditautkan ke proyek tujuan.
   - Tugas interaktif dapat dijeda untuk menunggu konfirmasi manual, misalnya setelah terjemahan bawaan terdeteksi atau untuk meninjau teks tersemat. Setelah halaman dimuat ulang, dialog terbuka kembali secara otomatis.
   - Penerjemahan dapat dihentikan setelah batch ini selesai atau langsung dibatalkan. Percobaan ulang hanya mengisi entri yang belum selesai dalam cakupan tugas semula yang dapat dipastikan.
+  - Saat menerjemahkan dialog atau teks antarmuka secara massal, aplikasi otomatis mencoba lagi jika aliran respons terputus. Setiap permintaan dicoba maksimal 3 kali termasuk percobaan pertama dan bisa dikenai biaya berulang. Tugas berhenti jika waktu tunggu untuk awal atau kelanjutan respons habis.
   - Halaman statistik penggunaan menampilkan tren berdasarkan model, jenis Token, dan proyek. Halaman ini mendukung harga per rentang waktu dan penghitungan ulang biaya historis. Detail dapat diperiksa di log permintaan. Log aplikasi dapat difilter berdasarkan kata kunci, tingkat, dan modul, dengan retensi bawaan 30 hari.
 
 </details>

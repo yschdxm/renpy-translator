@@ -126,6 +126,7 @@ Zusätzlich zum Übersetzen und Exportieren stehen für umfangreiche Visual Nove
   - Sie können 15 Aufgabentypen planen. Die automatische Suche nach eingebetteten Texten nutzt nur lokale Regeln und erfordert weder einen Modellaufruf noch eine Bestätigung. Geprüft wird nur die Sicherung des Originalspiels, die bereits mit dem Zielprojekt verknüpft ist.
   - Interaktive Aufgaben können auf eine manuelle Bestätigung warten, etwa bei erkannten vorhandenen Übersetzungen oder der Prüfung eingebetteter Texte. Nach dem Aktualisieren der Seite öffnet sich der Dialog erneut.
   - Übersetzungen können nach dem aktuellen Stapel gestoppt oder sofort abgebrochen werden. Ein neuer Versuch ergänzt nur unerledigte Einträge im eindeutig bestimmbaren Umfang der ursprünglichen Aufgabe.
+  - Bricht bei der Stapelübersetzung von Dialogen oder UI-Texten der Antwortstream ab, wird die Anfrage automatisch wiederholt. Insgesamt sind bis zu 3 Versuche pro Anfrage möglich, die mehrfach Kosten verursachen können. Eine Zeitüberschreitung vor der ersten Antwort oder zwischen Ausgaben stoppt die Aufgabe weiterhin.
   - Die Nutzungsstatistik zeigt Trends nach Modell, Tokentyp und Projekt. Sie unterstützt zeitabhängige Preise und die Neuberechnung früherer Kosten. Details stehen im Anfrageprotokoll. Das Anwendungsprotokoll lässt sich nach Suchbegriff, Stufe und Modul filtern und wird standardmäßig 30 Tage aufbewahrt.
 
 </details>

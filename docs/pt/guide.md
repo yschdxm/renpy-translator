@@ -212,6 +212,8 @@ Ao escolher «Parar após concluir este lote», o aplicativo aguarda o retorno d
 
 Após uma falha ou interrupção, confira primeiro a tarefa original na central de tarefas. Se houver opção de tentar novamente, apenas as entradas pendentes do escopo original serão processadas. Se não for possível confirmar o escopo, volte à página original e selecione de novo. Solicitações já enviadas ainda podem gerar cobranças.
 
+Se o fluxo de resposta for interrompido durante a tradução em lote de diálogos ou textos da interface, o aplicativo tenta novamente. Cada solicitação tem até 3 tentativas no total e pode gerar cobranças repetidas. A tarefa para se o tempo de espera pela primeira resposta ou pelos dados seguintes se esgotar.
+
 ## 7. Glossário
 
 ![Glossário](../screenshots/05-glossary.png)

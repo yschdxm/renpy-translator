@@ -126,6 +126,7 @@ Naast het reguliere vertaal- en exportproces bevat de tool twee aanvullende visu
   - Je kunt 15 soorten taken plannen. Automatisch zoeken naar ingesloten tekst gebruikt alleen lokale regels, zonder het model aan te roepen of om bevestiging te vragen. Alleen de back-up van het oorspronkelijke spel die al aan het doelproject is gekoppeld, wordt gecontroleerd.
   - Interactieve taken kunnen wachten op handmatige bevestiging, bijvoorbeeld bij bestaande vertalingen of controle van ingesloten tekst. Na vernieuwen van de pagina opent het dialoogvenster opnieuw.
   - Stop vertalingen na de huidige batch of breek onmiddellijk af. Bij opnieuw proberen worden alleen onafgeronde items binnen het vaststelbare bereik van de oorspronkelijke taak verwerkt.
+  - Als de antwoordstream tijdens het in batches vertalen van dialogen of interfacetekst wegvalt, probeert de app het automatisch opnieuw. Per verzoek zijn er in totaal maximaal 3 pogingen, die elk kosten kunnen opleveren. Bij een time-out voor het eerste antwoord of de verdere uitvoer stopt de taak.
   - Gebruiksstatistieken tonen trends per model, tokentype en project, met tijdsafhankelijke tarieven en herberekening van eerdere kosten. Bekijk details in het verzoeklogboek. Filter het applicatielogboek op trefwoord, niveau en module. De standaardbewaartermijn is 30 dagen.
 
 </details>

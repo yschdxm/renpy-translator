@@ -126,6 +126,7 @@ Oprócz tłumaczenia i eksportu dostępne są dwa widoki pomocnicze dla dużych 
   - Można zaplanować 15 typów zadań. Automatyczne wyszukiwanie tekstu osadzonego używa wyłącznie reguł lokalnych, bez wywoływania modelu i bez potwierdzenia. Weryfikacja obejmuje tylko kopię zapasową oryginalnej gry już powiązaną z projektem docelowym.
   - Zadania interaktywne mogą czekać na potwierdzenie użytkownika, np. po wykryciu tłumaczenia lub w trakcie sprawdzania tekstu osadzonego. Po odświeżeniu strony okno dialogowe otwiera się automatycznie
   - Tłumaczenie można zatrzymać po obecnej partii lub przerwać od razu. Ponowienie obejmuje tylko nieukończone pozycje w potwierdzonym zakresie pierwotnego zadania
+  - Jeśli podczas tłumaczenia dialogów lub interfejsu partiami połączenie strumieniowe zostanie przerwane, aplikacja automatycznie ponowi żądanie. Limit to łącznie 3 próby na żądanie. Opłata może zostać naliczona ponownie. Przekroczenie czasu oczekiwania na początek lub dalszą część odpowiedzi zatrzymuje zadanie.
   - Statystyki użycia pokazują trendy według modelu, typu tokenów i projektu. Obsługują stawki zależne od czasu oraz przeliczanie kosztów historycznych. Szczegóły dostępne są w dzienniku żądań. Dziennik aplikacji można filtrować według słowa kluczowego, poziomu i modułu, a domyślny okres przechowywania wynosi 30 dni
 
 </details>

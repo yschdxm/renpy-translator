@@ -212,6 +212,8 @@ Navne og karakteranalyser kan udfyldes gradvist. Oversættelsen kan begynde, fø
 
 Hvis en opgave mislykkes eller afbrydes, kontrolleres den oprindelige opgave først i Opgavecenteret. Når den kan prøves igen, behandles kun uafsluttede poster inden for det oprindelige omfang. Hvis omfanget ikke kan bekræftes, skal posterne vælges igen på den oprindelige side. Allerede sendte anmodninger kan stadig faktureres.
 
+Hvis svarstrømmen afbrydes under batchoversættelse af dialog eller brugerfladetekst, prøver appen automatisk igen. Der er højst 3 forsøg i alt pr. anmodning, og du kan blive opkrævet betaling flere gange. Opgaven stopper, hvis ventetiden på første svar eller flere data udløber.
+
 ## 7. Ordliste
 
 ![Ordliste](../screenshots/05-glossary.png)

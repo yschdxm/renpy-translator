@@ -15,7 +15,7 @@ import pytest
 
 from database import ProjectDatabase
 from llm_client import (
-    LLMClient, OutputTruncatedError, RequestCancelledError,
+    LLMClient, OutputTruncatedError, RequestCancelledError, RetryExhaustedError,
     StreamInterruptedError, bind_request_context, get_request_context,
     run_in_executor_with_context,
 )
@@ -707,8 +707,8 @@ def test_r01_server_disconnects_after_receiving_request_only_sent_once(monkeypat
             model='m', max_context=32768, max_tokens=4096,
         )
         llm = LLMClient(cfg)
-        with pytest.raises(StreamInterruptedError):
-            llm.chat_completion([{'role': 'user', 'content': 'hello'}])
+        with bind_request_context(extra={'retry_stream_disconnect': True}), pytest.raises(StreamInterruptedError):
+            llm.chat_completion([{'role': 'user', 'content': 'hello'}], task_type='dialogue')
         assert len(received_payloads) == 1
         assert len(received_payloads[0]) > 0
     finally:
@@ -1102,6 +1102,10 @@ def test_r09_http200_sse_drop_before_first_chunk_raises_stream_interrupted(monke
         assert hits['n'] == 1
         assert exc_info.value.partial_received is False
         assert exc_info.value.phase == 'first_token'
+        # 同一断点，批翻已进入响应流，允许重试。首个分片前断线和首包超时分别处理。
+        with bind_request_context(extra={'retry_stream_disconnect': True}), pytest.raises(RetryExhaustedError):
+            llm.chat_completion([{'role': 'user', 'content': 'hello'}], task_type='dialogue')
+        assert hits['n'] == 1 + LLMClient.MAX_RETRIES
     finally:
         stop_ev.set()
         t.join(timeout=1.0)
@@ -1790,9 +1794,9 @@ def test_r21_normal_translation_429_stops_after_3_attempts_without_auto_retry(tm
         db.close()
 
 
-def test_r22_followup_503_retry_exhausted_preserves_validated_and_stops_later_batches(tmp_path, monkeypatch):
-    """R22: 已成功翻译 8 条，补译剩余 2 条期间持续返回 HTTP 503 -> 保留 8 条译文与术语、仅暂存 2 条并停止后续批次。"""
-    from llm_client import RetryExhaustedError
+@pytest.mark.parametrize('interrupt', [False, True])
+def test_r22_followup_503_retry_exhausted_preserves_validated_and_stops_later_batches(tmp_path, monkeypatch, interrupt):
+    """补译遇到 503 或断流时共用三次尝试，保留首轮译文与术语。"""
 
     monkeypatch.setattr('time.sleep', lambda _: None)
     db = ProjectDatabase(str(tmp_path / 'r22.db'))
@@ -1827,6 +1831,8 @@ def test_r22_followup_503_retry_exhausted_preserves_validated_and_stops_later_ba
                     )]),
                     _chunk(finish_reason='tool_calls'),
                 ])
+            if interrupt and api_calls['n'] != 3:
+                return iter([_chunk(content='partial')])
             raise openai.InternalServerError('backend down', response=resp_503, body=resp_503.json())
 
         translator = AITranslator(TranslationConfig(

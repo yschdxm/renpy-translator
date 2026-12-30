@@ -213,6 +213,8 @@ Volba „Zastavit po dokončení této dávky“ počká na návrat odeslaných 
 
 Po selhání nebo přerušení nejprve zkontrolujte původní úlohu v Centru úloh. Pokud ji lze opakovat, doplní se jen nedokončené položky z původního rozsahu. Pokud rozsah nelze ověřit, vraťte se na původní stránku a vyberte položky znovu. Již odeslané požadavky mohou být stále účtovány.
 
+Při přerušení proudu odpovědi během dávkového překladu dialogů nebo textů rozhraní aplikace automaticky zopakuje požadavek. Na každý požadavek jsou celkem až 3 pokusy a poplatek se může účtovat opakovaně. Při vypršení časového limitu čekání na začátek nebo pokračování odpovědi se úloha zastaví.
+
 ## 7. Glosář
 
 ![Glosář](../screenshots/05-glossary.png)

@@ -200,6 +200,8 @@ Kies je ‘Stoppen na de huidige batch’, dan wacht de app tot de verzonden ver
 
 Controleer na een fout of onderbreking eerst de oorspronkelijke taak in het takencentrum. Kan de taak opnieuw worden geprobeerd, dan worden alleen de onvoltooide items binnen het oorspronkelijke bereik aangevuld. Kan het bereik niet worden vastgesteld, ga dan terug naar de oorspronkelijke pagina en kies opnieuw. Verzonden verzoeken kunnen nog steeds in rekening worden gebracht.
 
+Als de antwoordstream tijdens het in batches vertalen van dialogen of interfacetekst wegvalt, probeert de app het automatisch opnieuw. Per verzoek zijn er in totaal maximaal 3 pogingen, die elk kosten kunnen opleveren. Bij een time-out voor het eerste antwoord of de verdere uitvoer stopt de taak.
+
 ## 7. Woordenlijst
 
 ![Woordenlijst](../screenshots/05-glossary.png)

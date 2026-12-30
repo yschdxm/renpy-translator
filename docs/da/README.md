@@ -126,6 +126,7 @@ Ud over det primære oversættelses- og eksportforløb tilbyder værktøjet to s
   - Du kan planlægge 15 opgavetyper. Automatisk scanning efter indlejret tekst bruger kun lokale regler, kalder ikke modellen og kræver ingen bekræftelse. Kun den sikkerhedskopi af det oprindelige spil, der allerede er knyttet til målprojektet, kontrolleres.
   - Interaktive opgaver kan vente på manuel bekræftelse, fx ved registrering af eksisterende oversættelse eller gennemgang af indlejret tekst. Dialogboksen åbnes igen efter opdatering af siden.
   - Oversættelse kan stoppes efter den aktuelle batch eller afbrydes straks. Et nyt forsøg behandler kun uafsluttede poster inden for det oprindelige omfang, der kan bekræftes.
+  - Hvis svarstrømmen afbrydes under batchoversættelse af dialog eller brugerfladetekst, prøver appen automatisk igen. Der er højst 3 forsøg i alt pr. anmodning, og du kan blive opkrævet betaling flere gange. Opgaven stopper, hvis ventetiden på første svar eller flere data udløber.
   - Forbrugsstatistik viser udviklingen pr. model, tokentype og projekt med tidsopdelte priser og genberegning af historiske omkostninger. Se detaljer i forespørgselsloggen. Programloggen kan filtreres efter søgeord, niveau og modul. Den opbevares som standard i 30 dage.
 
 </details>

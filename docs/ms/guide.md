@@ -212,6 +212,8 @@ Memilih 「Berhenti selepas kelompok ini」 akan menunggu permintaan yang telah 
 
 Selepas kegagalan atau gangguan, semak tugas asal dalam Pusat Tugas terlebih dahulu. Jika boleh dicuba semula, hanya entri yang belum selesai dalam skop asal akan dilengkapi. Jika skop tidak dapat disahkan, kembali ke halaman asal dan pilih semula. Permintaan yang telah dihantar masih mungkin dikenakan caj.
 
+Jika aliran respons terputus semasa terjemahan kelompok dialog atau teks antara muka, aplikasi akan mencuba semula secara automatik. Setiap permintaan mempunyai maksimum 3 percubaan termasuk yang pertama dan mungkin dikenakan caj berulang. Tugas berhenti jika masa menunggu bahagian pertama atau seterusnya tamat.
+
 ## 7. Glosari
 
 ![Glosari](../screenshots/05-glossary.png)

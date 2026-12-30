@@ -212,6 +212,8 @@ Valitsemalla ”Pysäytä nykyisen erän jälkeen” sovellus odottaa lähetetty
 
 Jos tehtävä epäonnistuu tai keskeytyy, tarkista ensin alkuperäinen tehtävä tehtäväkeskuksessa. Kun uudelleenyritys on mahdollinen, käsitellään vain alkuperäisen laajuuden keskeneräiset kohteet. Jos laajuutta ei voi varmistaa, palaa alkuperäiselle sivulle ja valitse kohteet uudelleen. Jo lähetetyt pyynnöt voivat yhä veloittaa.
 
+Jos vastausvirta katkeaa vuoropuhelun tai käyttöliittymätekstien eräkäännöksen aikana, sovellus yrittää automaattisesti uudelleen. Pyyntöä kohti on yhteensä enintään 3 yritystä, joista voidaan veloittaa erikseen. Tehtävä pysähtyy, jos ensimmäisen vastauksen tai jatkon odotusaika päättyy.
+
 ## 7. Sanasto
 
 ![Sanasto](../screenshots/05-glossary.png)

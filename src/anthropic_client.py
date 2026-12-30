@@ -49,7 +49,7 @@ class AnthropicAdapter:
     def create(self, **kwargs):
         from llm_client import (
             _ABORT_HANDLE_CTX, _RequestAbortHandle, _call_with_abort_monitor,
-            _classify_network_error, _start_lifecycle_monitor,
+            _classify_network_error, _is_stream_disconnect, _start_lifecycle_monitor,
             FIRST_TOKEN_TIMEOUT, IDLE_TIMEOUT, RequestCancelledError,
             StreamInterruptedError,
         )
@@ -181,7 +181,8 @@ class AnthropicAdapter:
             if can_retry and not (received_meaningful or handle.received_meaningful):
                 raise ConnectionError(str(e)) from e
             raise StreamInterruptedError(
-                f'{cls_reason}，已停止自动重试：{e}',
+                f'{cls_reason}：{e}',
+                stream_disconnected=entered and _is_stream_disconnect(e),
                 partial_received=received_meaningful or handle.received_meaningful,
                 server_state_unknown=True,
                 phase='stream' if (received_meaningful or handle.received_meaningful) else 'connection',
@@ -196,6 +197,7 @@ class AnthropicAdapter:
                 got_partial = received_meaningful or handle.received_meaningful
                 raise StreamInterruptedError(
                     f'流式响应中断：{e}',
+                    stream_disconnected=_is_stream_disconnect(e),
                     partial_received=got_partial,
                     server_state_unknown=True,
                     phase='stream' if got_partial else 'first_token',
@@ -413,6 +415,7 @@ class AnthropicAdapter:
         if not saw_message_stop or not stop_reason:
             raise StreamInterruptedError(
                 f'Anthropic 流式响应提前结束（message_stop={saw_message_stop}, stop_reason={stop_reason!r}，服务端状态未知）',
+                stream_disconnected=not saw_message_stop,
                 partial_received=received_meaningful, server_state_unknown=True, phase='eof',
             )
 

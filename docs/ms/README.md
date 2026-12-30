@@ -126,6 +126,7 @@ Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan
   - Anda boleh menjadualkan 15 jenis tugas. Imbasan automatik teks terbenam hanya menggunakan peraturan setempat, tanpa memanggil model atau meminta pengesahan. Semakan hanya melibatkan sandaran permainan asal yang sudah dipautkan kepada projek sasaran.
   - Tugas interaktif boleh digantung sementara menunggu pengesahan manual, seperti pengesanan terjemahan sedia ada atau semakan teks terbenam. Dialog terbuka semula secara automatik selepas halaman dimuat semula.
   - Terjemahan boleh dihentikan selepas kelompok semasa selesai atau dihentikan serta-merta. Percubaan semula hanya melengkapkan entri belum selesai dalam skop asal tugas yang dapat disahkan
+  - Jika aliran respons terputus semasa terjemahan kelompok dialog atau teks antara muka, aplikasi akan mencuba semula secara automatik. Setiap permintaan mempunyai maksimum 3 percubaan termasuk yang pertama dan mungkin dikenakan caj berulang. Tugas berhenti jika masa menunggu bahagian pertama atau seterusnya tamat.
   - Halaman statistik penggunaan menunjukkan trend mengikut model, jenis Token dan projek. Ia menyokong harga mengikut masa dan pengiraan semula kos terdahulu. Butiran boleh diperiksa dalam log permintaan. Log aplikasi boleh ditapis mengikut kata kunci, tahap dan modul, dengan tempoh simpanan lalai 30 hari.
 
 </details>

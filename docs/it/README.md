@@ -126,6 +126,7 @@ Oltre al flusso principale di traduzione ed esportazione, sono incluse due viste
   - Puoi pianificare 15 tipi di attività. La scansione automatica dei testi incorporati usa solo regole locali, senza chiamare il modello né chiedere conferma. La verifica riguarda solo il backup del gioco originale già collegato al progetto di destinazione.
   - Le attività interattive possono essere sospese in attesa di conferma umana, ad esempio quando viene rilevata una traduzione esistente o si rivede testo incorporato. Ricaricando la pagina, la finestra di dialogo si riapre automaticamente.
   - La traduzione può fermarsi dopo il lotto corrente o essere interrotta subito. I tentativi successivi completano solo le voci rimaste nell’ambito verificabile dell’attività originale.
+  - Se il flusso di risposta si interrompe durante la traduzione in blocco di dialoghi o testi dell’interfaccia, l’app riprova automaticamente. Sono previsti fino a 3 tentativi totali per richiesta, con possibili addebiti ripetuti. Se scade il tempo di attesa della prima risposta o dei dati successivi, l’attività si arresta.
   - Le statistiche mostrano l’andamento per modello, tipo di token e progetto. Supportano tariffe per fascia oraria e ricalcolo dei costi storici. I dettagli sono consultabili nel registro delle richieste. Il registro dell’applicazione è filtrabile per parola chiave, livello e modulo e viene conservato per 30 giorni per impostazione predefinita.
 
 </details>

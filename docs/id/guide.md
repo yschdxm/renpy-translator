@@ -203,6 +203,8 @@ Memilih “Hentikan setelah batch ini selesai” akan menunggu permintaan yang s
 
 Setelah gagal atau terputus, periksa dulu tugas aslinya di pusat tugas. Bila dapat dicoba lagi, hanya entri yang belum selesai dalam cakupan aslinya yang dikerjakan. Jika cakupan tidak dapat dipastikan, kembali ke halaman asal dan pilih ulang. Permintaan yang sudah dikirim mungkin tetap ditagih.
 
+Saat menerjemahkan dialog atau teks antarmuka secara massal, aplikasi otomatis mencoba lagi jika aliran respons terputus. Setiap permintaan dicoba maksimal 3 kali termasuk percobaan pertama dan bisa dikenai biaya berulang. Tugas berhenti jika waktu tunggu untuk awal atau kelanjutan respons habis.
+
 ## 7. Daftar istilah
 
 ![Daftar istilah](../screenshots/05-glossary.png)

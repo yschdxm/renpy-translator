@@ -126,6 +126,7 @@ Two additional views help you explore large visual novels alongside the translat
   - You can schedule 15 types of tasks. Automatic scanning for embedded text uses local rules only, makes no model calls and requires no confirmation. Backup verification checks only the original game backup already linked to the target project.
   - Interactive jobs can wait for confirmation when an existing translation is detected or embedded text needs review. Dialogs reopen on refresh.
   - Stop translation after the current batch or cancel immediately. Retries cover only unfinished entries within the original job’s verified scope.
+  - If a response stream drops during batch translation of dialogue or UI text, the app retries automatically. Each request gets up to 3 attempts in total and may incur repeat charges. A timeout while waiting for the first response or further output still stops the task.
   - View usage trends by model, token type, and project. Configure time-based pricing, recalculate historical costs, and inspect request logs. Filter application logs by keyword, severity, and module. The default retention period is 30 days.
 
 </details>

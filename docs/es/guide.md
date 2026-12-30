@@ -212,6 +212,8 @@ Al elegir «Detener tras este lote», se espera a que vuelvan las solicitudes ya
 
 Si falla o se interrumpe, revisa primero la tarea original en el centro de tareas. Si se puede reintentar, solo completará las entradas sin terminar del alcance original. Si no se puede confirmar el alcance, vuelve a la página original y selecciona de nuevo. Las solicitudes ya enviadas aún pueden facturarse.
 
+Si se corta el flujo de respuesta al traducir diálogos o textos de la interfaz por lotes, la aplicación reintenta la solicitud automáticamente. Hay hasta 3 intentos en total por solicitud y puede haber cargos repetidos. Si se agota el tiempo de espera de la primera respuesta o de la siguiente parte, la tarea se detiene.
+
 ## 7. Glosario
 
 ![Glosario](../screenshots/05-glossary.png)

@@ -126,6 +126,7 @@ Bukod sa pangunahing proseso ng pagsasalin at pag-export, may dalawang pantulong
   - Maaari kang mag-iskedyul ng 15 uri ng gawain. Lokal na mga tuntunin lang ang ginagamit ng awtomatikong pag-scan ng naka-embed na teksto. Hindi ito tumatawag sa modelo o humihingi ng kumpirmasyon. Ang backup lang ng orihinal na laro na nakaugnay na sa target na proyekto ang sinusuri.
   - Maaaring suspindihin ang interactive na gawain habang naghihintay ng manu-manong kumpirmasyon, gaya ng pagtukoy sa umiiral na salin o pagsusuri ng nakapaloob na teksto. Awtomatikong nagbubukas muli ang dialog pagkatapos i-refresh ang pahina.
   - Maaaring ihinto ang pagsasalin pagkatapos ng kasalukuyang batch o agad kanselahin. Sa retry, tanging mga hindi pa tapos sa matitiyak na saklaw ng orihinal na gawain ang pinoproseso.
+  - Kapag naputol ang daloy ng tugon habang nagsasalin ng mga diyalogo o teksto ng interface nang pangkatan, awtomatikong susubok muli ang app. Hanggang 3 beses susubok sa bawat kahilingan kasama ang una, at maaaring masingil nang paulit-ulit. Hihinto ang gawain kapag lumampas sa takdang oras ang paghihintay sa simula o kasunod na bahagi ng tugon.
   - Makikita sa pahina ng paggamit ang mga trend ayon sa modelo, uri ng Token at proyekto, may pagpepresyo ayon sa oras at muling pagkalkula ng mga dating gastos, at makikita ang detalye sa log ng request. Maaaring i-filter ang log ng application ayon sa keyword, level at module. Itinatago ito nang 30 araw bilang default.
 
 </details>

@@ -500,7 +500,7 @@ class TranslationService:
                         characters_text=names_text,
                         context_window_tokens=self.max_context_tokens,
                         extra_ctx={'stage': content_type, 'batch_id': uuid.uuid4().hex[:12], 'batch_size': len(items),
-                                   'term_extract': eff_opts.term_extract},
+                                   'term_extract': eff_opts.term_extract, 'retry_stream_disconnect': True},
                     )
             except RequestCancelledError as exc:
                 cancel_exc = exc

@@ -12,11 +12,14 @@
 任务不再因句数不匹配中断。
 """
 import json
+import threading
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from database import ProjectDatabase
+from llm_client import RequestCancelledError, StreamInterruptedError, bind_request_context
 from logger import TranslationLogger
 from translation_service import TranslationService
 from translator import AITranslator, TranslationConfig
@@ -62,6 +65,70 @@ def db(tmp_path):
     d.insert_dialogues(DIALOGUES)
     yield d
     d.close()
+
+
+@pytest.mark.asyncio
+async def test_batch_stream_retry_recovers_with_shared_backoff(db, translator, monkeypatch):
+    calls, waits, logs = [], [], []
+    translator.api_log_callback = lambda req, resp, kind, meta: logs.append(meta)
+    monkeypatch.setattr('time.sleep', waits.append)
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise httpx.RemoteProtocolError('peer closed')
+        if len(calls) == 2:
+            yield {'choices': [{'delta': {'content': '未完成'}}]}
+            return
+        tool = {'index': 0, 'id': 'call_1', 'function': {
+            'name': 'submit_translations',
+            'arguments': _ok_message(3).tool_calls[0].function.arguments,
+        }}
+        yield {'choices': [{'delta': {'tool_calls': [tool]}, 'finish_reason': 'tool_calls'}]}
+
+    monkeypatch.setattr(translator._llm.client.chat.completions, 'create', create)
+    service = TranslationService(translator, db, TranslationLogger())
+    try:
+        result = await service.translate_batch(db.get_all_dialogues(), 'dialogue')
+        assert len(result) == 3 and not db.list_failed_batches('dialogue')
+        assert [r['translated_text'] for r in db.get_all_dialogues()] == ['译文1', '译文2', '译文3']
+        assert waits == [2, 4] and len(calls) == 3 and calls[0] == calls[1] == calls[2]
+        assert [m['ok'] for m in logs] == [False, False, True]
+        assert len({m['request_id'] for m in logs}) == 1
+        assert len({m['send_id'] for m in logs}) == 3
+        assert '断流' in logs[-1]['retry_reason']
+    finally:
+        service.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('mode', ['first', 'idle', 'cancel'])
+async def test_batch_stream_timeout_or_cancel_never_resends(db, translator, monkeypatch, mode):
+    calls = []
+    cancel = threading.Event()
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        if mode != 'first':
+            yield {'choices': [{'delta': {'content': 'partial'}}]}
+        if mode == 'cancel':
+            raise ConnectionResetError()
+        raise httpx.ReadTimeout('timeout')
+
+    def activity(event):
+        if event['kind'] == 'retry':
+            cancel.set()
+
+    monkeypatch.setattr(translator._llm.client.chat.completions, 'create', create)
+    service = TranslationService(translator, db, TranslationLogger())
+    try:
+        error = RequestCancelledError if mode == 'cancel' else StreamInterruptedError
+        with bind_request_context(cancel_event=cancel, on_activity=activity), pytest.raises(error):
+            await service.translate_batch(db.get_all_dialogues(), 'dialogue')
+        assert len(calls) == 1 and len(db.get_untranslated_dialogues()) == 3
+        assert bool(db.list_failed_batches('dialogue')) == (mode != 'cancel')
+    finally:
+        service.close()
 
 
 # ---- _parse_tool_response 单元行为 ----

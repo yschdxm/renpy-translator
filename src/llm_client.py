@@ -73,12 +73,14 @@ class StreamInterruptedError(Exception):
 
     def __init__(self, message: str, *, partial_received: bool = False,
                  server_state_unknown: bool = True, phase: str = 'stream',
+                 stream_disconnected: bool = False,
                  partial_message=None, salvaged: Optional[dict] = None,
                  terms: Optional[list] = None,
                  remaining_indices: Optional[list] = None):
         self.partial_received = partial_received
         self.server_state_unknown = server_state_unknown
         self.phase = phase
+        self.stream_disconnected = stream_disconnected
         self.partial_message = partial_message
         self.salvaged = dict(salvaged) if salvaged else {}
         self.terms = list(terms) if terms else []
@@ -100,7 +102,7 @@ class RequestCancelledError(Exception):
 
 
 class RetryExhaustedError(Exception):
-    """底层 API 重试预算（限流/5xx/建连失败）已耗尽，上层不应再次叠加同类网络重试。"""
+    """底层 API 重试预算（限流/5xx/建连失败/批翻断流）已耗尽，上层不再叠加重试。"""
 
     def __init__(self, message: str, *, attempts: int = 0, reason: str = '',
                  retry_reasons: Optional[list] = None,
@@ -463,6 +465,29 @@ _PRE_SEND_CONNECT_ERRORS = frozenset({
 })
 
 
+def _exception_names(exc: Optional[BaseException]) -> set[str]:
+    """兼容两个 SDK 及其不同版本的 HTTP 客户端。"""
+    seen: set[int] = set()
+    names: set[str] = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        names.add(type(exc).__name__)
+        exc = exc.__cause__ or exc.__context__
+    return names
+
+
+def _is_stream_disconnect(exc: BaseException) -> bool:
+    """只在进入响应流后调用。排除 SDK 包装的超时和本地解析异常。"""
+    names = _exception_names(exc)
+    if any('Timeout' in name for name in names):
+        return False
+    return bool(names & {
+        'RemoteProtocolError', 'ReadError', 'ConnectionError', 'APIConnectionError',
+        'ConnectionResetError', 'ConnectionAbortedError', 'BrokenPipeError',
+        'IncompleteRead', 'EOFError', 'EndOfStream',
+    })
+
+
 def _classify_network_error(exc: BaseException, *, request_sent: bool = False) -> tuple[bool, str]:
     """统一判定网络/超时异常是否确认发生于请求送达前。
 
@@ -474,14 +499,7 @@ def _classify_network_error(exc: BaseException, *, request_sent: bool = False) -
     if request_sent:
         return False, '请求发送后连接中断或超时（服务端状态未知）'
 
-    seen: set[int] = set()
-    chain_names: list[str] = []
-    cur: Optional[BaseException] = exc
-    while cur is not None and id(cur) not in seen:
-        seen.add(id(cur))
-        chain_names.append(type(cur).__name__)
-        cur = getattr(cur, '__cause__', None) or getattr(cur, '__context__', None)
-
+    chain_names = _exception_names(exc)
     for name in chain_names:
         if name in _POST_SEND_NET_ERRORS:
             return False, '请求发送后连接重置或服务端提前断开（服务端状态未知）'
@@ -1025,6 +1043,7 @@ class LLMClient:
             # 已进入流式响应阶段（HTTP 200 响应流已建立），任何读取/协议/断连异常均按服务端状态未知处理
             raise StreamInterruptedError(
                 f'流式响应中断：{e}',
+                stream_disconnected=_is_stream_disconnect(e),
                 partial_received=received_meaningful,
                 server_state_unknown=True,
                 phase='stream' if received_meaningful else 'first_token',
@@ -1064,11 +1083,13 @@ class LLMClient:
         if broken_tool_json and not is_length:
             raise StreamInterruptedError(
                 '流式响应提前结束，工具调用参数 JSON 不完整（服务端状态未知）',
+                stream_disconnected=not norm_fr,
                 partial_received=True, server_state_unknown=True, phase='tool_json',
             )
         if not norm_fr or norm_fr in _ABNORMAL_FINISH_REASONS:
             raise StreamInterruptedError(
                 f'流式响应提前结束，未收到正常结束标志（finish_reason={finish_reason!r}，服务端状态未知）',
+                stream_disconnected=not norm_fr,
                 partial_received=received_meaningful, server_state_unknown=True, phase='eof',
             )
 
@@ -1503,10 +1524,13 @@ class LLMClient:
                      finish_reason=e.finish_reason, streamed=use_stream_now)
                 raise
             except StreamInterruptedError as e:
-                # 已收到部分输出或首包已发送但服务端状态未知：不盲目整批重发
+                # 批翻只重发当前请求（可能是补译子集），与限流等共用本轮网络预算。
                 _log(kwargs, {'error': str(e)}, False, attempt, str(e),
                      streamed=use_stream_now)
-                raise
+                if not (ctx.get('retry_stream_disconnect') and e.stream_disconnected):
+                    raise
+                reason = '响应断流，重发可能重复计费'
+                retry_reasons.append(reason)
             except openai.APIStatusError as e:
                 code = e.status_code
                 measurement['status'] = code

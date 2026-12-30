@@ -213,6 +213,8 @@ Wybór „Zatrzymaj po zakończeniu bieżącej partii” czeka na odpowiedzi ju�
 
 Po niepowodzeniu lub przerwaniu najpierw sprawdź pierwotne zadanie w centrum zadań. Jeśli można je ponowić, uzupełnij tylko nieukończone pozycje z pierwotnego zakresu. Jeśli zakresu nie da się potwierdzić, wróć na pierwotną stronę i wybierz pozycje ponownie. Wysłane żądania mogą nadal zostać naliczone.
 
+Jeśli podczas tłumaczenia dialogów lub interfejsu partiami połączenie strumieniowe zostanie przerwane, aplikacja automatycznie ponowi żądanie. Limit to łącznie 3 próby na żądanie. Opłata może zostać naliczona ponownie. Przekroczenie czasu oczekiwania na początek lub dalszą część odpowiedzi zatrzymuje zadanie.
+
 ## 7. Słownik terminów
 
 ![Słownik terminów](../screenshots/05-glossary.png)

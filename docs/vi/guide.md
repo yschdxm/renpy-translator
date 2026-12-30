@@ -212,6 +212,8 @@ Chọn **Dừng sau khi hoàn tất lô hiện tại** sẽ chờ các yêu cầ
 
 Sau khi xảy ra lỗi hoặc gián đoạn, trước tiên hãy kiểm tra tác vụ ban đầu trong trung tâm tác vụ. Nếu có thể thử lại, chỉ xử lý những mục chưa hoàn tất trong phạm vi ban đầu. Nếu không xác định được phạm vi, hãy quay lại trang gốc để chọn lại. Yêu cầu đã gửi vẫn có thể bị tính phí.
 
+Khi dịch hàng loạt hội thoại hoặc văn bản giao diện, ứng dụng tự động thử lại nếu luồng phản hồi bị ngắt. Mỗi yêu cầu được thử tối đa 3 lần kể cả lần đầu và có thể bị tính phí nhiều lần. Tác vụ dừng nếu hết thời gian chờ phần đầu hoặc phần tiếp theo của phản hồi.
+
 ## 7. Bảng thuật ngữ
 
 ![Bảng thuật ngữ](../screenshots/05-glossary.png)

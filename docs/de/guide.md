@@ -215,6 +215,8 @@ Wählen Sie „Nach diesem Stapel stoppen“, um auf bereits gesendete Anfragen 
 
 Nach einem Fehler oder Abbruch prüfen Sie zuerst die ursprüngliche Aufgabe in der Aufgabenzentrale. Bei einem erneuten Versuch werden nur offene Einträge aus dem ursprünglichen Umfang bearbeitet. Wenn Sie den Umfang nicht bestätigen können, wählen Sie auf der ursprünglichen Seite die noch benötigten Einträge erneut aus. Bereits gesendete Anfragen können weiterhin Kosten verursachen.
 
+Bricht bei der Stapelübersetzung von Dialogen oder UI-Texten der Antwortstream ab, wird die Anfrage automatisch wiederholt. Insgesamt sind bis zu 3 Versuche pro Anfrage möglich, die mehrfach Kosten verursachen können. Eine Zeitüberschreitung vor der ersten Antwort oder zwischen Ausgaben stoppt die Aufgabe weiterhin.
+
 ## 7. Glossar
 
 ![Glossar](../screenshots/05-glossary.png)
