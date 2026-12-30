@@ -11,11 +11,13 @@ import pytest
 
 from live_app import conflict, running
 from server.app import create_app
+from server.lan import _route_address
 
 
 @pytest.fixture(autouse=True)
 def loopback_only(monkeypatch):
     monkeypatch.setattr(socket, 'gethostname', lambda: '127.0.0.1')
+    monkeypatch.setattr('server.lan._route_address', lambda: '')
     for name in ('ENABLED', 'HOST', 'PORT', 'PASSWORD'):
         monkeypatch.delenv('RT_LAN_' + name, raising=False)
 
@@ -32,6 +34,193 @@ def occupied_port():
         sock.bind(('127.0.0.1', 0))
         sock.listen()
         yield sock.getsockname()[1]
+
+
+async def test_lan_address_suggestion_follows_network_before_apply(tmp_path, monkeypatch):
+    from server import lan
+
+    async with running(tmp_path) as (client, state):
+        current = ['192.168.22.15']
+        monkeypatch.setattr(lan, '_addresses', lambda: current.copy())
+        assert (await client.get('lan')).json()['host'] == current[0]
+        current[:] = ['192.168.10.3']
+        fresh = (await client.get('lan')).json()
+        assert fresh['host'] == current[0] and not fresh['running']
+        current.clear()
+        assert not (await client.get('lan')).json()['host']
+        assert not state.app_db.get_setting('lan')
+
+
+def test_route_probe_uses_udp_without_sending_and_handles_offline(monkeypatch):
+    class Probe:
+        offline = False
+
+        def connect(self, address):
+            if self.offline:
+                raise OSError(errno.ENETUNREACH, 'offline')
+            self.local = '192.168.22.15'
+
+        def getsockname(self):
+            return self.local, 0
+
+        def close(self):
+            pass
+
+    def probe(family, kind):
+        assert (family, kind) == (socket.AF_INET, socket.SOCK_DGRAM)
+        return closing(Probe())
+
+    monkeypatch.setattr(socket, 'socket', probe)
+    assert _route_address() == '192.168.22.15'
+    Probe.offline = True
+    assert _route_address() == ''
+
+
+def test_lan_address_discovery_uses_local_route_and_skips_stale_dns(monkeypatch):
+    from server import lan
+
+    monkeypatch.setattr(lan, '_route_address', lambda: '192.168.22.15')
+    monkeypatch.setattr(lan, '_assigned', lambda ip: ip != '10.0.0.3')
+    # Hostname can point at loopback, a previous lease or a virtual adapter.
+    names = ['127.0.0.1', '10.0.0.3', '10.0.0.8', '10.0.0.8', '203.0.113.1']
+    monkeypatch.setattr(socket, 'getaddrinfo', lambda *a: [((ip, 0),) for ip in names])
+    assert lan._addresses() == ['192.168.22.15', '10.0.0.8']
+    names.clear()
+    assert lan._addresses() == ['192.168.22.15']
+    monkeypatch.setattr(lan, '_route_address', lambda: '203.0.113.1')
+    assert not lan._addresses()
+
+
+async def test_lan_workspace_private_host_over_loopback_tls(tmp_path, monkeypatch):
+    from server import lan
+
+    host = '192.168.22.15'
+    bind = lan.bind_local
+
+    def loopback(sock, address, port):
+        assert address == host
+        return bind(sock, '127.0.0.1', port)
+
+    monkeypatch.setattr(lan, 'bind_local', loopback)
+    spec = dict(enabled=True, host=host, port=free_port(), password='test-only-long')
+    async with running(tmp_path) as (local, state):
+        info = (await local.put('lan', json=spec)).raise_for_status().json()
+        address = f"{host}:{info['actual_port']}"
+        headers = {'Host': address, 'Origin': 'https://' + address, 'Sec-Fetch-Site': 'same-origin'}
+        url = f"https://127.0.0.1:{info['actual_port']}/api/"
+        auth = ('rt', spec['password'])
+        async with (httpx.AsyncClient(base_url=url, verify=False, trust_env=False,
+                                      headers=headers, auth=auth) as remote,
+                    httpx.AsyncClient(base_url=url, verify=False, trust_env=False,
+                                      headers=headers) as other):
+            assert (await other.get('bootstrap')).status_code == 401
+            bootstrap = (await remote.get('bootstrap')).raise_for_status().json()
+            assert bootstrap['remote'] and not bootstrap['local_picker']
+            for changed in [{'Origin': 'http://' + address}, {'Sec-Fetch-Site': 'same-site'},
+                            {'Host': 'localhost'}, {'Sec-Fetch-Site': 'cross-site'}]:
+                assert (await remote.post('sessions', headers=changed,
+                                          json={'name': 'sample'})).status_code == 403
+            assert not state.workspaces.sessions
+            body = {'name': 'sample'}
+            desktop = (await local.post('sessions', json=body)).raise_for_status()
+            assert 'Secure' not in desktop.headers['set-cookie']
+            opened = (await remote.post('sessions', json=body)).raise_for_status()
+            path = 'sessions/' + opened.json()['sid']
+            cookie = opened.headers['set-cookie']
+            assert all(attr in cookie for attr in ('Secure', 'HttpOnly', 'SameSite=strict', 'Path=/api/' + path))
+            assert (await remote.get(path)).raise_for_status().json()['remote']
+            assert (await remote.get(path + '/texts/ui')).raise_for_status().json()['rows']
+            assert (await remote.post(path + '/renew')).json()['project_id'] == desktop.json()['project_id']
+            assert (await remote.post(path + '/drafts/read', json={})).status_code == 403
+            for target in ('lan', 'settings/mcp', 'configs/name/key', 'quota/policies', 'shutdown'):
+                assert (await remote.get(target)).status_code == 403
+            conflict(await other.get(path, auth=auth), 'STALE_SESSION')
+            conflict(await local.get(path, headers={'Cookie': cookie.split(';')[0]}), 'STALE_SESSION')
+            desktop_cookie = desktop.headers['set-cookie'].split(';')[0]
+            conflict(await remote.get('sessions/' + desktop.json()['sid'],
+                                      headers={'Cookie': desktop_cookie}), 'STALE_SESSION')
+            ticket = (await remote.post(path + '/transfer')).raise_for_status().json()
+            claim = {'token': ticket['token']}
+            assert (await local.post('transfers/claim', json=claim)).status_code == 409
+            moved = (await remote.post('transfers/claim', json=claim)).raise_for_status()
+            assert all('Secure' in c for c in moved.headers.get_list('set-cookie'))
+            conflict(await remote.get(path), 'STALE_SESSION')
+            target = 'sessions/' + moved.json()['sid']
+            (await remote.get(target)).raise_for_status()
+            closed = (await remote.delete(target)).raise_for_status()
+            assert 'Secure' in closed.headers['set-cookie']
+            assert not any(c.name == 'rt-tab' for c in remote.cookies.jar)
+            (await local.get('sessions/' + desktop.json()['sid'])).raise_for_status()
+
+
+async def test_lan_lost_interface_cannot_report_success_on_reapply(tmp_path, monkeypatch):
+    from server import lan
+
+    async with running(tmp_path) as (client, state):
+        spec = dict(enabled=True, host='127.0.0.1', port=free_port(), password='test-only-long')
+        (await client.put('lan', json=spec)).raise_for_status()
+        saved = state.app_db.get_setting('lan')
+        monkeypatch.setattr(lan, '_assigned', lambda ip: False)
+        monkeypatch.setattr(lan, '_addresses', lambda: ['192.168.10.3'])
+        stale = (await client.get('lan')).raise_for_status().json()
+        assert not stale['running'] and stale['error'] and stale['actual_port'] is None
+        assert stale['host'] == spec['host']
+        conflict(await client.put('lan', json=spec | {'password': ''}), 'LAN_BIND')
+        assert state.app_db.get_setting('lan') == saved
+        monkeypatch.setattr(lan, '_assigned', lambda ip: True)
+        assert (await client.get('lan')).json()['running']
+        monkeypatch.setattr(lan, '_assigned', lambda ip: False)
+        stopped = (await client.put('lan', json=spec | dict(enabled=False, password=''))).raise_for_status()
+        assert stopped.json()['host_unavailable'] and not stopped.json()['enabled']
+
+
+async def test_disabled_lan_stale_ip_reselect_preserves_secret(tmp_path, monkeypatch):
+    from server import lan
+
+    old, new = '192.168.22.15', '192.168.10.3'
+    password = 'fixture-reselect'
+    async with running(tmp_path) as (client, state):
+        spec = dict(enabled=False, host=old, port=free_port(), password=password)
+        (await client.put('lan', json=spec)).raise_for_status()
+        persisted = state.app_db.get_setting('lan')
+        bind = socket.socket.bind
+
+        def changed_network(sock, address):
+            if address[0] == old:
+                error = OSError(10049, 'address unavailable')
+                error.winerror = 10049
+                raise error
+            assert address[0] in (new, '127.0.0.1')
+            return bind(sock, ('127.0.0.1', address[1]))
+
+        monkeypatch.setattr(socket.socket, 'bind', changed_network)
+        monkeypatch.setattr(lan, '_route_address', lambda: new)
+        conflict(await client.put('lan', json=spec | dict(enabled=True, password='')), 'LAN_BIND')
+        status = (await client.get('lan')).raise_for_status().json()
+        assert status['host_unavailable'] and status['host'] == old
+        assert status['hosts'] == [new] and status['has_password']
+        assert not status['enabled'] and not status['running'] and status['actual_port'] is None
+        assert state.app_db.get_setting('lan') == persisted
+        updated = dict(enabled=True, host=new, port=spec['port'], password='')
+        info = (await client.put('lan', json=updated)).raise_for_status().json()
+        assert info['running'] and info['host'] == new and not info.get('host_unavailable')
+        assert json.loads(state.app_db.get_setting('lan'))['secret'] == json.loads(persisted)['secret']
+        async with httpx.AsyncClient(verify=False, trust_env=False) as remote:
+            port = info['actual_port']
+            session = await remote.get(f'https://127.0.0.1:{port}/api/bootstrap',
+                                       headers={'Host': f'{new}:{port}'}, auth=('rt', password))
+            assert session.raise_for_status().json()['remote']
+
+
+async def test_lan_gate_rejects_cleartext_before_authentication():
+    from server import lan
+
+    gate = lan._Gate(None, '192.168.22.15', 7862, {})
+    gate.active = True
+    transport = httpx.ASGITransport(app=gate, client=('192.168.22.20', 43210))
+    async with httpx.AsyncClient(transport=transport, base_url='http://192.168.22.15:7862') as client:
+        denied = await client.get('/api/bootstrap')
+        assert denied.status_code == 403 and 'www-authenticate' not in denied.headers
 
 
 async def test_lan_settings_and_listener(tmp_path):

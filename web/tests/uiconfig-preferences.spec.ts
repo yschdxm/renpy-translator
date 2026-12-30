@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, ref } from 'vue'
-import { NButton, NCard, NInput, NInputNumber, NModal, NSelect, NSwitch } from 'naive-ui'
+import { NAutoComplete, NButton, NCard, NInput, NInputNumber, NModal, NSelect, NSwitch } from 'naive-ui'
 import PreferencesPage from '../src/pages/PreferencesPage.vue'
 import PreferencesForm from '../src/components/PreferencesForm.vue'
 import LogSettings from '../src/components/LogSettings.vue'
@@ -771,6 +771,37 @@ it('局域网端口冲突时显示和复制运行地址，重试仍提交首选�
     expect(wrapper.text()).not.toContain('https://')
     expect(wrapper.text()).not.toContain('已自动改用')
     expect(findButton(wrapper, '复制')).toBeUndefined()
+  } finally { wrapper.unmount() }
+})
+
+it('局域网停用时也提示旧 IP 失效，预填推荐地址，手动启用才提交并保留密码', async () => {
+  vi.clearAllMocks()
+  const initial = { host: '192.168.1.2', hosts: ['192.168.2.3'], port: 7862, actual_port: null,
+    enabled: false, running: false, has_password: true, managed: false, host_unavailable: true }
+  vi.mocked(api.get).mockReset().mockResolvedValueOnce(initial)
+  vi.mocked(api.put).mockReset().mockResolvedValueOnce({ ...initial, host: initial.hosts[0], enabled: true, running: true,
+    actual_port: 7862, host_unavailable: false })
+  const wrapper = mount(LanSettings, { global: { stubs: { teleport: true } } })
+  try {
+    await findButton(wrapper, '局域网服务')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('已保存的局域网地址已失效')
+    expect(wrapper.text()).toContain(initial.host)
+    const input = wrapper.getComponent(NAutoComplete)
+    expect(input.props('value')).toBe(initial.hosts[0])
+    expect(input.props('options')).toEqual(initial.hosts)
+    expect(findButton(wrapper, '应用设置')!.attributes('disabled')).toBeDefined()
+    expect(findButton(wrapper, '复制')).toBeUndefined()
+    expect(api.put).not.toHaveBeenCalled()
+    await wrapper.get('[data-test="lan-toggle"]').trigger('click')
+    expect(wrapper.get('input[type="password"]').attributes('placeholder')).toBe('留空保留原密码')
+    expect(api.put).not.toHaveBeenCalled()
+    await findButton(wrapper, '应用设置')!.trigger('click')
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledWith('/api/lan',
+      { host: initial.hosts[0], enabled: true, password: '', port: 7862 })
+    expect(wrapper.text()).toContain('https://192.168.2.3:7862')
+    expect(wrapper.text()).not.toContain('已保存的局域网地址已失效')
   } finally { wrapper.unmount() }
 })
 

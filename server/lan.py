@@ -1,6 +1,7 @@
 """Optional HTTPS listener sharing the running app, event loop and job registry."""
 import asyncio
 import base64
+import errno
 import hashlib
 import hmac
 import ipaddress
@@ -28,6 +29,7 @@ from .errors import ApiError
 router = APIRouter(prefix='/lan', dependencies=[Depends(require_local)], include_in_schema=False)
 _NETWORKS = tuple(map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')))
 _LOCAL = ('/mcp', '/api/lan', '/api/settings/mcp', '/api/settings/data-dir', '/api/shutdown')
+_BIND_ERROR = '无法启动 HTTPS，请检查本机 IP、端口占用和证书'
 
 
 class LanSettings(BaseModel):
@@ -45,12 +47,38 @@ def _private(host):
         return False
 
 
+def _route_address():
+    """Ask the OS for its preferred source IP. UDP connect sends no payload."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(('192.0.2.1', 9))  # numeric TEST-NET destination, no DNS or send
+            return probe.getsockname()[0]
+    except OSError:
+        return ''
+
+
+def _assigned(host):
+    """A listener can outlive a DHCP lease. Check the address without opening a server."""
+    if not _private(host):
+        return False
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind((host, 0))
+    except OSError as exc:
+        # Only a missing address invalidates the choice. A port error is inconclusive.
+        return exc.errno != errno.EADDRNOTAVAIL and getattr(exc, 'winerror', None) != 10049
+    return True
+
+
 def _addresses():
+    candidates = [_route_address()]
     try:
         hosts = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
     except OSError:
-        return []
-    return sorted({addr[0] for *_, addr in hosts if _private(addr[0]) and addr[0] != '127.0.0.1'})
+        hosts = []
+    candidates.extend(addr[0] for *_, addr in hosts)
+    return [ip for ip in dict.fromkeys(candidates)
+            if ip != '127.0.0.1' and _private(ip) and _assigned(ip)]
 
 
 def _derive(password, salt):
@@ -136,7 +164,8 @@ class _Gate:
         peer = scope['client'][0]
         origin = headers.get('origin')
         path = scope['path'].rstrip('/')
-        if (not self.active or not _private(peer) or headers.get('host') != self.address
+        if (not self.active or scope.get('scheme') != 'https'
+                or not _private(peer) or headers.get('host') != self.address
                 or (origin and origin != 'https://' + self.address)
                 or headers.get('sec-fetch-site') in ('cross-site', 'same-site')
                 or any(path == p or path.startswith(p + '/') for p in _LOCAL)
@@ -172,10 +201,22 @@ class LanService:
         """Active HTTPS port, or None while stopped. settings.port remains the preference."""
         return self.listener.config.port if self.listener else None
 
-    def _public(self):
-        return dict(**self.settings.model_dump(exclude={'password'}), running=bool(self.listener),
+    async def _public(self, *, refresh=False):
+        if refresh:
+            self.hosts = await asyncio.to_thread(_addresses)
+        info = dict(**self.settings.model_dump(exclude={'password'}), running=bool(self.listener),
                     actual_port=self.actual_port, hosts=self.hosts, managed=self.managed, error=self.error,
                     has_password=bool(self.secret), fingerprint=self.fingerprint)
+        host = self.settings.host
+        if not host and self.hosts and not self.managed:
+            # A suggestion is not a configuration change, even in memory.
+            info['host'] = self.hosts[0]
+        elif (host and (refresh or not self.listener) and host not in self.hosts
+              and not await asyncio.to_thread(_assigned, host)):
+            info.update(host_unavailable=True, running=False, actual_port=None, fingerprint='')
+            if self.settings.enabled and not info['error']:
+                info['error'] = _BIND_ERROR
+        return info
 
     async def start(self) -> None:
         """Load local policy. Bad environment or stale network must not break desktop startup."""
@@ -212,7 +253,7 @@ class LanService:
             return server, gate, fingerprint
         except (OSError, ValueError) as exc:
             sock.close()
-            raise ApiError(409, 'LAN_BIND', '无法启动 HTTPS，请检查本机 IP、端口占用和证书') from exc
+            raise ApiError(409, 'LAN_BIND', _BIND_ERROR) from exc
         except BaseException:
             sock.close()
             raise
@@ -226,6 +267,8 @@ class LanService:
             raise ApiError(400, 'LAN_CONFIG', '请选择本机局域网 IPv4 地址并设置访问密码')
         reuse = (self.listener and opts.enabled and self.settings.host == opts.host
                  and opts.port in (self.settings.port, self.actual_port))
+        if reuse and not await asyncio.to_thread(_assigned, opts.host):
+            raise ApiError(409, 'LAN_BIND', _BIND_ERROR)
         pending = await self._listen(opts, secret) if opts.enabled and not reuse else None
         try:
             if persist:
@@ -255,7 +298,7 @@ class LanService:
         if pending and self.actual_port != opts.port:
             with suppress(OSError, ValueError):
                 print(f'局域网 HTTPS 首选端口 {opts.port} 被占用或保留，已改用端口 {self.actual_port}', flush=True)
-        return self._public()
+        return await self._public()
 
     async def close(self) -> None:
         """Stop accepting remote traffic and drain this listener only."""
@@ -271,10 +314,7 @@ async def read_lan(request: Request) -> dict:
     """Read effective status from the local desktop, never returning credentials."""
     service = request.app.state.lan
     async with service.lock:
-        service.hosts = await asyncio.to_thread(_addresses)
-        if not service.settings.host and service.hosts and not service.managed:
-            service.settings.host = service.hosts[0]
-        return service._public()
+        return await service._public(refresh=True)
 
 
 @router.put('')

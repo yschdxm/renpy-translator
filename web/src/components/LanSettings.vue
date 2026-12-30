@@ -9,6 +9,7 @@ interface LanInfo {
   running: boolean
   managed: boolean
   host: string
+  host_unavailable?: boolean
   hosts: string[]
   port: number
   actual_port: number | null
@@ -35,12 +36,15 @@ const portNotice = computed(() => {
     .replace('{port}', String(lan.port)).replace('{actual}', String(lan.actual_port))
 })
 const locked = computed(() => busy.value || info.value?.managed)
-const invalid = computed(() => enabled.value && (!host.value.trim() || !port.value ||
-  ((!info.value?.has_password || password.value) && password.value.length < 12)))
+const invalid = computed(() => {
+  if (!enabled.value) return info.value?.host_unavailable && !info.value.enabled
+  return !host.value.trim() || !port.value ||
+    ((!info.value?.has_password || !!password.value) && password.value.length < 12)
+})
 
 function fill(value: LanInfo) {
   info.value = value
-  host.value = value.host
+  host.value = value.host_unavailable && !value.managed ? value.hosts[0] ?? '' : value.host
   port.value = value.port
   enabled.value = value.enabled
   password.value = ''
@@ -59,7 +63,8 @@ async function save() {
   busy.value = true
   try {
     fill(await api.put<LanInfo>('/api/lan', {
-      enabled: enabled.value, host: host.value.trim(), port: port.value ?? info.value?.port,
+      enabled: enabled.value, host: !enabled.value && info.value?.host_unavailable ? info.value.host : host.value.trim(),
+      port: port.value ?? info.value?.port,
       password: enabled.value ? password.value : '',
     }))
     if (portNotice.value) message.warning(portNotice.value)
@@ -74,7 +79,10 @@ async function save() {
   <n-modal v-model:show="visible" preset="card" :title="tr('局域网服务')" style="width: min(520px, 94vw)"
            :mask-closable="false" @after-leave="password = ''">
     <n-space v-if="info" vertical>
-      <n-alert v-if="info.error" type="error">{{ info.error }}</n-alert>
+      <n-alert v-if="info.host_unavailable" type="warning">
+        {{ tr('已保存的局域网地址已失效') }} · <bdi>{{ info.host }}</bdi>
+      </n-alert>
+      <n-alert v-else-if="info.error" type="error">{{ tr(info.error) }}</n-alert>
       <n-alert v-if="info.managed" type="info">{{ tr('由环境变量管理') }} · RT_LAN_*</n-alert>
       <n-alert type="warning" :show-icon="false">
         {{ tr('仅在可信网络中开启。登录者可以修改项目、运行任务并使用已配置的付费模型。') }}
@@ -83,14 +91,14 @@ async function save() {
         <n-switch v-model:value="enabled" data-test="lan-toggle" :disabled="locked" />
         <n-text>{{ tr('允许局域网访问') }}</n-text>
       </n-space>
-      <n-form v-if="enabled" label-placement="top" :disabled="locked">
+      <n-form v-if="enabled || info.host_unavailable" label-placement="top" :disabled="locked">
         <n-form-item label="LAN IPv4">
-          <n-auto-complete v-model:value="host" :options="info.hosts" placeholder="192.168.1.10" />
+          <n-auto-complete v-model:value="host" :options="info.hosts" :get-show="() => true" placeholder="192.168.1.10" />
         </n-form-item>
-        <n-form-item :label="tr('首选端口')">
+        <n-form-item v-if="enabled" :label="tr('首选端口')">
           <n-input-number v-model:value="port" :min="1024" :max="65535" :precision="0" />
         </n-form-item>
-        <n-form-item :label="tr('访问密码')">
+        <n-form-item v-if="enabled" :label="tr('访问密码')">
           <n-input v-model:value="password" type="password" autocomplete="new-password" :maxlength="256"
                    :placeholder="info.has_password ? tr('留空保留原密码') : tr('至少 12 个字符')" />
         </n-form-item>
