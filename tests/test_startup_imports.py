@@ -5,6 +5,15 @@ import subprocess
 import sys
 
 
+def test_disabled_dotenv_skips_manual_launcher_loader(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    (tmp_path / 'run.py').write_bytes((root / 'run.py').read_bytes())
+    (tmp_path / '.env').write_text('RT_GUI_FIXTURE=not-loaded')
+    subprocess.run([sys.executable, '-c', 'import os, run; assert "RT_GUI_FIXTURE" not in os.environ'],
+                   cwd=tmp_path, env={**os.environ, 'RT_HOME': str(tmp_path), 'PYTHONPATH': str(root / 'src'),
+                                      'PYTHON_DOTENV_DISABLED': '1'}, check=True)
+
+
 def test_service_occupied_port_reuse_and_stop(tmp_path):
     """本机与 LAN 使用同一个已占用的首选端口，仍要各自保留独立监听。"""
     root = Path(__file__).resolve().parents[1]
@@ -28,6 +37,8 @@ with socket.socket() as other:
     try:
         actual = wait_ready(preferred, timeout=15, home=run.HOME, process=proc)
         assert actual and actual != preferred
+        identity = run._desktop_identity(actual)
+        assert identity and run._desktop_identity(actual) == identity
         changes = get(actual, 'health')['port_changes']
         assert changes['local'] == {'port': preferred, 'actual_port': actual}
         lan = get(actual, 'lan')
@@ -77,16 +88,24 @@ def test_native_title_follows_ui_language(tmp_path):
         [sys.executable, '-c', """
 import sys
 from types import SimpleNamespace
+from unittest.mock import MagicMock
+from webview.event import Event
 import run
 
 titles = []
 def create_window(title, **kwargs):
     titles.append(title)
     bridge.append(kwargs['js_api'])
-    return SimpleNamespace(set_title=titles.append)
+    window = MagicMock(native=None, set_title=titles.append)
+    window.events.closed = Event(window)
+    window.get_current_url.return_value = 'http://127.0.0.1:8765/'
+    return window
 
 bridge = []
-sys.modules['webview'] = SimpleNamespace(create_window=create_window, start=lambda connect: None)
+sys.modules['webview'] = SimpleNamespace(settings={}, create_window=create_window, start=lambda connect, **options: connect())
+run.ensure_server = lambda port: port
+run._desktop_identity = lambda port: ('root', 'instance')
+run.threading = MagicMock()
 run.startup_locale = lambda _: 'zh-Hans'
 run.run_gui(8765)
 for locale in ('en', 'bogus', None, 'ja'):

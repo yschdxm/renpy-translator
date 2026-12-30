@@ -9,6 +9,30 @@ import local_service
 import pytest
 
 
+def test_desktop_health_is_local_bounded_and_complete(tmp_path, monkeypatch):
+    import asyncio
+    from types import SimpleNamespace as Obj
+    from server.api import health
+
+    monkeypatch.setenv('RT_HOME', str(tmp_path))
+    workspace = Obj(data_root_id='root', service_id='instance', jobs=['x' * 80000])
+    request = Obj(scope={}, app=Obj(state=Obj(app_state=Obj(workspaces=workspace))))
+    body = asyncio.run(health(request))
+    assert (body['data_root_id'], body['service_id']) == ('root', 'instance')
+    assert len(json.dumps(body)) < 4096
+    fetch = Mock(return_value=json.dumps(body))
+    monkeypatch.setattr(local_service, 'request_local', fetch)
+    assert local_service.desktop_identity(8100, tmp_path) == ('root', 'instance')
+    fetch.assert_called_once_with(8100, 'GET', '/api/health', 3)
+    assert local_service.desktop_identity(8100, tmp_path / 'other') is None
+    for key in ('service_id', 'data_root_id'):
+        for value in ('', 42, None):
+            fetch.return_value = json.dumps({**body, key: value})
+            assert local_service.desktop_identity(8100, tmp_path) is None
+    request.scope['rt_lan'] = True
+    assert not {'service_id', 'data_root_id'} & asyncio.run(health(request)).keys()
+
+
 def test_probe_ignores_proxy_retries_and_checks_response(monkeypatch):
     monkeypatch.setenv('http_proxy', 'http://127.0.0.1:1')
     monkeypatch.setenv('no_proxy', '')

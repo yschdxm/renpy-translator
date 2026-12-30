@@ -12,7 +12,10 @@
     "error": "错误编号",
     "invalid_service": "端口 {port} 已被占用，本地服务未返回有效响应。",
     "bind_failed": "无法绑定本机端口 {port}。请将 PORT 改为系统允许使用的空闲端口后重试。",
-    "timeout": "本地服务未能在 60 秒内就绪（端口 {port}）。"
+    "timeout": "本地服务未能在 60 秒内就绪（端口 {port}）。",
+    "minimize": "最小化",
+    "maximize_restore": "最大化 / 还原窗口",
+    "close_window": "关闭窗口"
   },
   "zh-Hant": {
     "title": "Ren'Py 翻譯工具",
@@ -27,7 +30,10 @@
     "error": "錯誤編號",
     "invalid_service": "連接埠 {port} 已被占用，本機服務未傳回有效回應。",
     "bind_failed": "無法繫結本機連接埠 {port}。請將 PORT 改為系統允許使用的閒置連接埠後重試。",
-    "timeout": "本機服務未能在 60 秒內就緒（連接埠 {port}）。"
+    "timeout": "本機服務未能在 60 秒內就緒（連接埠 {port}）。",
+    "minimize": "最小化",
+    "maximize_restore": "最大化 / 還原視窗",
+    "close_window": "關閉視窗"
   },
   "en": {
     "title": "Ren'Py Translator",
@@ -42,7 +48,10 @@
     "error": "Error ID",
     "invalid_service": "Port {port} is in use. The local service did not return a valid response.",
     "bind_failed": "Cannot bind to local port {port}. Set PORT to an available port allowed by the system and try again.",
-    "timeout": "The local service on port {port} was not ready after 60 seconds."
+    "timeout": "The local service on port {port} was not ready after 60 seconds.",
+    "minimize": "Minimize",
+    "maximize_restore": "Maximize / Restore window",
+    "close_window": "Close window"
   },
   "ar": {
     "title": "مترجم Ren'Py",
@@ -57,7 +66,10 @@
     "error": "معرّف الخطأ",
     "invalid_service": "المنفذ {port} قيد الاستخدام. لم تُرجع الخدمة المحلية استجابة صالحة.",
     "bind_failed": "تعذر ربط المنفذ المحلي {port}. اضبط PORT على منفذ متاح يسمح به النظام ثم أعد المحاولة.",
-    "timeout": "لم تصبح الخدمة المحلية على المنفذ {port} جاهزة خلال 60 ثانية."
+    "timeout": "لم تصبح الخدمة المحلية على المنفذ {port} جاهزة خلال 60 ثانية.",
+    "minimize": "تصغير",
+    "maximize_restore": "تكبير / استعادة حجم النافذة",
+    "close_window": "إغلاق النافذة"
   },
   "bg": {
     "title": "Преводач за Ren'Py",
@@ -72,7 +84,10 @@
     "error": "Код на грешката",
     "invalid_service": "Порт {port} е зает. Локалната услуга не върна валиден отговор.",
     "bind_failed": "Локалният порт {port} не може да се използва. Задайте свободен порт, разрешен от системата, в PORT и опитайте отново.",
-    "timeout": "Локалната услуга на порт {port} не беше готова след 60 секунди."
+    "timeout": "Локалната услуга на порт {port} не беше готова след 60 секунди.",
+    "minimize": "Минимизиране",
+    "maximize_restore": "Максимизиране / Възстановяване на прозореца",
+    "close_window": "Затваряне на прозореца"
   },
   "bn": {
     "title": "Ren'Py অনুবাদক",
@@ -87,7 +102,10 @@
     "error": "ত্রুটির আইডি",
     "invalid_service": "পোর্ট {port} ব্যবহৃত হচ্ছে। স্থানীয় পরিষেবা থেকে বৈধ উত্তর পাওয়া যায়নি।",
     "bind_failed": "স্থানীয় পোর্ট {port} ব্যবহার করা যায়নি। PORT-এর জন্য সিস্টেমে অনুমোদিত একটি খালি পোর্ট বেছে নিয়ে আবার চেষ্টা করুন।",
-    "timeout": "পোর্ট {port}-এ স্থানীয় পরিষেবা 60 সেকেন্ডের মধ্যে প্রস্তুত হয়নি।"
+    "timeout": "পোর্ট {port}-এ স্থানীয় পরিষেবা 60 সেকেন্ডের মধ্যে প্রস্তুত হয়নি।",
+    "minimize": "ছোট করুন",
+    "maximize_restore": "বড় করুন / উইন্ডো আগের আকারে ফেরান",
+    "close_window": "উইন্ডো বন্ধ করুন"
   },
   "cs": {
     "title": "Překladač pro Ren'Py",
@@ -102,7 +120,10 @@
     "error": "ID chyby",
     "invalid_service": "Port {port} je obsazený. Místní služba nevrátila platnou odpověď.",
     "bind_failed": "Místní port {port} nelze použít. Nastavte PORT na volný port povolený systémem a zkuste to znovu.",
-    "timeout": "Místní služba na portu {port} nebyla připravena ani po 60 sekundách."
+    "timeout": "Místní služba na portu {port} nebyla připravena ani po 60 sekundách.",
+    "minimize": "Minimalizovat",
+    "maximize_restore": "Maximalizovat / Obnovit velikost okna",
+    "close_window": "Zavřít okno"
   },
   "da": {
     "title": "Ren'Py-oversætter",
@@ -117,7 +138,10 @@
     "error": "Fejl-id",
     "invalid_service": "Port {port} er i brug. Den lokale tjeneste gav ikke et gyldigt svar.",
     "bind_failed": "Den lokale port {port} kan ikke bruges. Sæt PORT til en ledig port, som systemet tillader, og prøv igen.",
-    "timeout": "Den lokale tjeneste på port {port} var ikke klar efter 60 sekunder."
+    "timeout": "Den lokale tjeneste på port {port} var ikke klar efter 60 sekunder.",
+    "minimize": "Minimer",
+    "maximize_restore": "Maksimer / Gendan vindue",
+    "close_window": "Luk vindue"
   },
   "de": {
     "title": "Ren'Py-Übersetzer",
@@ -132,7 +156,10 @@
     "error": "Fehler-ID",
     "invalid_service": "Port {port} ist belegt. Der lokale Dienst hat keine gültige Antwort gesendet.",
     "bind_failed": "Der lokale Port {port} kann nicht verwendet werden. Setzen Sie PORT auf einen freien, vom System zugelassenen Port und versuchen Sie es erneut.",
-    "timeout": "Der lokale Dienst auf Port {port} war nach 60 Sekunden noch nicht bereit."
+    "timeout": "Der lokale Dienst auf Port {port} war nach 60 Sekunden noch nicht bereit.",
+    "minimize": "Minimieren",
+    "maximize_restore": "Maximieren / Fenster wiederherstellen",
+    "close_window": "Fenster schließen"
   },
   "el": {
     "title": "Μεταφραστής Ren'Py",
@@ -147,7 +174,10 @@
     "error": "Αναγνωριστικό σφάλματος",
     "invalid_service": "Η θύρα {port} χρησιμοποιείται. Η τοπική υπηρεσία δεν επέστρεψε έγκυρη απάντηση.",
     "bind_failed": "Δεν είναι δυνατή η χρήση της τοπικής θύρας {port}. Ορίστε το PORT σε μια διαθέσιμη θύρα που επιτρέπει το σύστημα και δοκιμάστε ξανά.",
-    "timeout": "Η τοπική υπηρεσία στη θύρα {port} δεν ήταν έτοιμη μετά από 60 δευτερόλεπτα."
+    "timeout": "Η τοπική υπηρεσία στη θύρα {port} δεν ήταν έτοιμη μετά από 60 δευτερόλεπτα.",
+    "minimize": "Ελαχιστοποίηση",
+    "maximize_restore": "Μεγιστοποίηση / Επαναφορά παραθύρου",
+    "close_window": "Κλείσιμο παραθύρου"
   },
   "es": {
     "title": "Traductor de Ren'Py",
@@ -162,7 +192,10 @@
     "error": "ID del error",
     "invalid_service": "El puerto {port} está en uso. El servicio local no devolvió una respuesta válida.",
     "bind_failed": "No se puede usar el puerto local {port}. Asigna a PORT un puerto libre permitido por el sistema y vuelve a intentarlo.",
-    "timeout": "El servicio local del puerto {port} seguía sin estar listo tras 60 segundos."
+    "timeout": "El servicio local del puerto {port} seguía sin estar listo tras 60 segundos.",
+    "minimize": "Minimizar",
+    "maximize_restore": "Maximizar / Restaurar ventana",
+    "close_window": "Cerrar ventana"
   },
   "fa": {
     "title": "مترجم Ren'Py",
@@ -177,7 +210,10 @@
     "error": "شناسهٔ خطا",
     "invalid_service": "درگاه {port} در حال استفاده است. سرویس محلی پاسخ معتبری نداد.",
     "bind_failed": "استفاده از درگاه محلی {port} ممکن نیست. برای PORT یک درگاه آزاد و مجاز در سیستم انتخاب کنید و دوباره تلاش کنید.",
-    "timeout": "سرویس محلی روی درگاه {port} پس از 60 ثانیه هنوز آماده نبود."
+    "timeout": "سرویس محلی روی درگاه {port} پس از 60 ثانیه هنوز آماده نبود.",
+    "minimize": "کمینه‌سازی",
+    "maximize_restore": "بیشینه‌سازی / بازیابی اندازهٔ پنجره",
+    "close_window": "بستن پنجره"
   },
   "fi": {
     "title": "Ren'Py-kääntäjä",
@@ -192,7 +228,10 @@
     "error": "Virhetunnus",
     "invalid_service": "Portti {port} on käytössä. Paikallinen palvelu ei palauttanut kelvollista vastausta.",
     "bind_failed": "Paikallista porttia {port} ei voi käyttää. Aseta PORT-arvoksi järjestelmän sallima vapaa portti ja yritä uudelleen.",
-    "timeout": "Portin {port} paikallinen palvelu ei ollut valmis 60 sekunnissa."
+    "timeout": "Portin {port} paikallinen palvelu ei ollut valmis 60 sekunnissa.",
+    "minimize": "Pienennä",
+    "maximize_restore": "Suurenna / Palauta ikkuna",
+    "close_window": "Sulje ikkuna"
   },
   "fil": {
     "title": "Tagasalin ng Ren'Py",
@@ -207,7 +246,10 @@
     "error": "ID ng error",
     "invalid_service": "Ginagamit ang port {port}. Walang wastong tugon mula sa lokal na serbisyo.",
     "bind_failed": "Hindi magamit ang lokal na port {port}. Itakda ang PORT sa isang bakanteng port na pinapayagan ng system at subukan muli.",
-    "timeout": "Hindi pa handa ang lokal na serbisyo sa port {port} pagkalipas ng 60 segundo."
+    "timeout": "Hindi pa handa ang lokal na serbisyo sa port {port} pagkalipas ng 60 segundo.",
+    "minimize": "I-minimize",
+    "maximize_restore": "I-maximize / Ibalik ang laki ng window",
+    "close_window": "Isara ang window"
   },
   "fr": {
     "title": "Traducteur pour Ren'Py",
@@ -222,7 +264,10 @@
     "error": "Identifiant de l’erreur",
     "invalid_service": "Le port {port} est occupé. Le service local n’a pas renvoyé de réponse valide.",
     "bind_failed": "Impossible d’utiliser le port local {port}. Définissez PORT sur un port libre autorisé par le système, puis réessayez.",
-    "timeout": "Le service local sur le port {port} n’était toujours pas prêt après 60 secondes."
+    "timeout": "Le service local sur le port {port} n’était toujours pas prêt après 60 secondes.",
+    "minimize": "Réduire",
+    "maximize_restore": "Agrandir / Restaurer la fenêtre",
+    "close_window": "Fermer la fenêtre"
   },
   "he": {
     "title": "מתרגם Ren'Py",
@@ -237,7 +282,10 @@
     "error": "מזהה שגיאה",
     "invalid_service": "יציאה {port} נמצאת בשימוש. השירות המקומי לא החזיר תשובה תקינה.",
     "bind_failed": "לא ניתן להשתמש ביציאה המקומית {port}. יש להגדיר את PORT ליציאה פנויה שהמערכת מתירה ולנסות שוב.",
-    "timeout": "השירות המקומי ביציאה {port} עדיין לא היה מוכן לאחר 60 שניות."
+    "timeout": "השירות המקומי ביציאה {port} עדיין לא היה מוכן לאחר 60 שניות.",
+    "minimize": "מזעור",
+    "maximize_restore": "הגדלה / שחזור גודל החלון",
+    "close_window": "סגירת החלון"
   },
   "hi": {
     "title": "Ren'Py अनुवादक",
@@ -252,7 +300,10 @@
     "error": "त्रुटि आईडी",
     "invalid_service": "पोर्ट {port} उपयोग में है। स्थानीय सेवा से मान्य उत्तर नहीं मिला।",
     "bind_failed": "स्थानीय पोर्ट {port} का उपयोग नहीं हो सका। PORT के लिए सिस्टम द्वारा अनुमत कोई खाली पोर्ट चुनें और फिर से कोशिश करें।",
-    "timeout": "पोर्ट {port} पर स्थानीय सेवा 60 सेकंड में तैयार नहीं हुई।"
+    "timeout": "पोर्ट {port} पर स्थानीय सेवा 60 सेकंड में तैयार नहीं हुई।",
+    "minimize": "छोटा करें",
+    "maximize_restore": "बड़ा करें / विंडो का आकार बहाल करें",
+    "close_window": "विंडो बंद करें"
   },
   "hu": {
     "title": "Ren'Py-fordító",
@@ -267,7 +318,10 @@
     "error": "Hibaazonosító",
     "invalid_service": "A(z) {port} port foglalt. A helyi szolgáltatás nem adott érvényes választ.",
     "bind_failed": "A helyi {port} port nem használható. Állítsa a PORT értékét a rendszer által engedélyezett szabad portra, majd próbálja újra.",
-    "timeout": "A helyi szolgáltatás 60 másodperc után sem állt készen a következő porton: {port}."
+    "timeout": "A helyi szolgáltatás 60 másodperc után sem állt készen a következő porton: {port}.",
+    "minimize": "Kis méret",
+    "maximize_restore": "Teljes méret / Ablak méretének visszaállítása",
+    "close_window": "Ablak bezárása"
   },
   "id": {
     "title": "Penerjemah Ren'Py",
@@ -282,7 +336,10 @@
     "error": "ID kesalahan",
     "invalid_service": "Port {port} sedang digunakan. Layanan lokal tidak memberikan respons yang valid.",
     "bind_failed": "Port lokal {port} tidak dapat digunakan. Atur PORT ke port kosong yang diizinkan sistem, lalu coba lagi.",
-    "timeout": "Layanan lokal di port {port} belum siap setelah 60 detik."
+    "timeout": "Layanan lokal di port {port} belum siap setelah 60 detik.",
+    "minimize": "Minimalkan",
+    "maximize_restore": "Maksimalkan / Pulihkan ukuran jendela",
+    "close_window": "Tutup jendela"
   },
   "it": {
     "title": "Traduttore per Ren'Py",
@@ -297,7 +354,10 @@
     "error": "ID errore",
     "invalid_service": "La porta {port} è in uso. Il servizio locale non ha restituito una risposta valida.",
     "bind_failed": "Impossibile usare la porta locale {port}. Imposta PORT su una porta libera consentita dal sistema e riprova.",
-    "timeout": "Il servizio locale sulla porta {port} non era ancora pronto dopo 60 secondi."
+    "timeout": "Il servizio locale sulla porta {port} non era ancora pronto dopo 60 secondi.",
+    "minimize": "Riduci a icona",
+    "maximize_restore": "Ingrandisci / Ripristina finestra",
+    "close_window": "Chiudi finestra"
   },
   "ja": {
     "title": "Ren'Py 翻訳ツール",
@@ -312,7 +372,10 @@
     "error": "エラー ID",
     "invalid_service": "ポート {port} は使用中です。ローカルサービスから有効な応答がありません。",
     "bind_failed": "ローカルポート {port} を使用できません。PORT をシステムで許可されている空きポートに変更してから、もう一度お試しください。",
-    "timeout": "60 秒経過してもポート {port} のローカルサービスの準備が完了しませんでした。"
+    "timeout": "60 秒経過してもポート {port} のローカルサービスの準備が完了しませんでした。",
+    "minimize": "最小化",
+    "maximize_restore": "最大化 / 元のサイズに戻す",
+    "close_window": "ウィンドウを閉じる"
   },
   "km": {
     "title": "កម្មវិធីបកប្រែ Ren'Py",
@@ -327,7 +390,10 @@
     "error": "លេខសម្គាល់កំហុស",
     "invalid_service": "ច្រក {port} កំពុងប្រើ។ សេវាក្នុងម៉ាស៊ីនមិនបានផ្ដល់ការឆ្លើយតបត្រឹមត្រូវទេ។",
     "bind_failed": "មិនអាចប្រើច្រកមូលដ្ឋាន {port} បានទេ។ សូមកំណត់ PORT ទៅច្រកទំនេរដែលប្រព័ន្ធអនុញ្ញាត រួចព្យាយាមម្ដងទៀត។",
-    "timeout": "សេវាក្នុងម៉ាស៊ីននៅច្រក {port} មិនទាន់រួចរាល់ទេបន្ទាប់ពី 60 វិនាទី។"
+    "timeout": "សេវាក្នុងម៉ាស៊ីននៅច្រក {port} មិនទាន់រួចរាល់ទេបន្ទាប់ពី 60 វិនាទី។",
+    "minimize": "បង្រួមអប្បបរមា",
+    "maximize_restore": "ពង្រីកអតិបរមា / ស្ដារទំហំបង្អួច",
+    "close_window": "បិទបង្អួច"
   },
   "ko": {
     "title": "Ren'Py 번역기",
@@ -342,7 +408,10 @@
     "error": "오류 ID",
     "invalid_service": "포트 {port} 사용 중입니다. 로컬 서비스에서 올바른 응답을 받지 못했습니다.",
     "bind_failed": "로컬 포트 {port}을(를) 사용할 수 없습니다. PORT를 시스템에서 허용하는 빈 포트로 설정한 후 다시 시도하세요.",
-    "timeout": "60초가 지나도 포트 {port}에서 로컬 서비스가 준비되지 않았습니다."
+    "timeout": "60초가 지나도 포트 {port}에서 로컬 서비스가 준비되지 않았습니다.",
+    "minimize": "최소화",
+    "maximize_restore": "최대화 / 창 크기 복원",
+    "close_window": "창 닫기"
   },
   "mr": {
     "title": "Ren'Py भाषांतरक",
@@ -357,7 +426,10 @@
     "error": "त्रुटी क्रमांक",
     "invalid_service": "पोर्ट {port} वापरात आहे. स्थानिक सेवेकडून वैध प्रतिसाद मिळाला नाही.",
     "bind_failed": "स्थानिक पोर्ट {port} वापरता येत नाही. PORT साठी प्रणालीने परवानगी दिलेला रिकामा पोर्ट निवडा आणि पुन्हा प्रयत्न करा.",
-    "timeout": "पोर्ट {port} वरील स्थानिक सेवा 60 सेकंदांत तयार झाली नाही."
+    "timeout": "पोर्ट {port} वरील स्थानिक सेवा 60 सेकंदांत तयार झाली नाही.",
+    "minimize": "लहान करा",
+    "maximize_restore": "मोठी करा / विंडोचा मूळ आकार परत आणा",
+    "close_window": "विंडो बंद करा"
   },
   "ms": {
     "title": "Penterjemah Ren'Py",
@@ -372,7 +444,10 @@
     "error": "ID ralat",
     "invalid_service": "Port {port} sedang digunakan. Perkhidmatan setempat tidak memberikan respons yang sah.",
     "bind_failed": "Port tempatan {port} tidak dapat digunakan. Tetapkan PORT kepada port kosong yang dibenarkan oleh sistem dan cuba lagi.",
-    "timeout": "Perkhidmatan setempat pada port {port} masih belum sedia selepas 60 saat."
+    "timeout": "Perkhidmatan setempat pada port {port} masih belum sedia selepas 60 saat.",
+    "minimize": "Minimumkan",
+    "maximize_restore": "Maksimumkan / Pulihkan saiz tetingkap",
+    "close_window": "Tutup tetingkap"
   },
   "my": {
     "title": "Ren'Py ဘာသာပြန်ကိရိယာ",
@@ -387,7 +462,10 @@
     "error": "အမှားအမှတ်",
     "invalid_service": "ပို့တ် {port} ကို အသုံးပြုနေသည်။ စက်တွင်းဝန်ဆောင်မှုထံမှ မှန်ကန်သော တုံ့ပြန်ချက် မရရှိပါ။",
     "bind_failed": "စက်တွင်း ပေါ့တ် {port} ကို အသုံးမပြုနိုင်ပါ။ PORT ကို စနစ်က ခွင့်ပြုထားသော ပေါ့တ်အလွတ်တစ်ခုသို့ သတ်မှတ်ပြီး ထပ်စမ်းကြည့်ပါ။",
-    "timeout": "စက္ကန့် 60 ကြာပြီးနောက် ပို့တ် {port} ရှိ စက်တွင်းဝန်ဆောင်မှု အဆင်သင့်မဖြစ်သေးပါ။"
+    "timeout": "စက္ကန့် 60 ကြာပြီးနောက် ပို့တ် {port} ရှိ စက်တွင်းဝန်ဆောင်မှု အဆင်သင့်မဖြစ်သေးပါ။",
+    "minimize": "အငယ်ဆုံးချုံ့ရန်",
+    "maximize_restore": "အကြီးဆုံးချဲ့ရန် / ဝင်းဒိုးကို မူလအရွယ်ပြန်ထားရန်",
+    "close_window": "ဝင်းဒိုးပိတ်ရန်"
   },
   "nl": {
     "title": "Ren'Py-vertaler",
@@ -402,7 +480,10 @@
     "error": "Fout-ID",
     "invalid_service": "Poort {port} is in gebruik. De lokale service gaf geen geldig antwoord.",
     "bind_failed": "Lokale poort {port} kan niet worden gebruikt. Stel PORT in op een vrije poort die het systeem toestaat en probeer het opnieuw.",
-    "timeout": "De lokale service op poort {port} was na 60 seconden nog niet gereed."
+    "timeout": "De lokale service op poort {port} was na 60 seconden nog niet gereed.",
+    "minimize": "Minimaliseren",
+    "maximize_restore": "Maximaliseren / Venster herstellen",
+    "close_window": "Venster sluiten"
   },
   "no": {
     "title": "Ren'Py-oversetter",
@@ -417,7 +498,10 @@
     "error": "Feil-ID",
     "invalid_service": "Port {port} er i bruk. Den lokale tjenesten ga ikke et gyldig svar.",
     "bind_failed": "Kan ikke bruke lokal port {port}. Sett PORT til en ledig port som systemet tillater, og prøv igjen.",
-    "timeout": "Den lokale tjenesten på port {port} var ikke klar etter 60 sekunder."
+    "timeout": "Den lokale tjenesten på port {port} var ikke klar etter 60 sekunder.",
+    "minimize": "Minimer",
+    "maximize_restore": "Maksimer / Gjenopprett vindu",
+    "close_window": "Lukk vindu"
   },
   "pl": {
     "title": "Tłumacz Ren'Py",
@@ -432,7 +516,10 @@
     "error": "Identyfikator błędu",
     "invalid_service": "Port {port} jest zajęty. Usługa lokalna nie zwróciła prawidłowej odpowiedzi.",
     "bind_failed": "Nie można użyć lokalnego portu {port}. Ustaw PORT na wolny port dozwolony przez system i spróbuj ponownie.",
-    "timeout": "Usługa lokalna na porcie {port} nie była gotowa po 60 sekundach."
+    "timeout": "Usługa lokalna na porcie {port} nie była gotowa po 60 sekundach.",
+    "minimize": "Minimalizuj",
+    "maximize_restore": "Maksymalizuj / Przywróć okno",
+    "close_window": "Zamknij okno"
   },
   "pt": {
     "title": "Tradutor de Ren'Py",
@@ -447,7 +534,10 @@
     "error": "ID do erro",
     "invalid_service": "A porta {port} está em uso. O serviço local não retornou uma resposta válida.",
     "bind_failed": "Não foi possível usar a porta local {port}. Defina PORT como uma porta livre permitida pelo sistema e tente novamente.",
-    "timeout": "O serviço local na porta {port} ainda não estava pronto após 60 segundos."
+    "timeout": "O serviço local na porta {port} ainda não estava pronto após 60 segundos.",
+    "minimize": "Minimizar",
+    "maximize_restore": "Maximizar / Restaurar janela",
+    "close_window": "Fechar janela"
   },
   "ro": {
     "title": "Traducător Ren'Py",
@@ -462,7 +552,10 @@
     "error": "ID eroare",
     "invalid_service": "Portul {port} este în uz. Serviciul local nu a returnat un răspuns valid.",
     "bind_failed": "Portul local {port} nu poate fi utilizat. Setați PORT la un port liber permis de sistem și încercați din nou.",
-    "timeout": "Serviciul local de pe portul {port} nu era gata după 60 de secunde."
+    "timeout": "Serviciul local de pe portul {port} nu era gata după 60 de secunde.",
+    "minimize": "Minimizează",
+    "maximize_restore": "Maximizează / Restaurează fereastra",
+    "close_window": "Închide fereastra"
   },
   "ru": {
     "title": "Переводчик Ren'Py",
@@ -477,7 +570,10 @@
     "error": "Код ошибки",
     "invalid_service": "Порт {port} занят. Локальная служба не вернула корректный ответ.",
     "bind_failed": "Не удалось занять локальный порт {port}. Укажите в PORT свободный порт, разрешённый системой, и повторите попытку.",
-    "timeout": "Локальная служба на порту {port} не была готова через 60 секунд."
+    "timeout": "Локальная служба на порту {port} не была готова через 60 секунд.",
+    "minimize": "Свернуть",
+    "maximize_restore": "Развернуть / Восстановить окно",
+    "close_window": "Закрыть окно"
   },
   "sr": {
     "title": "Преводилац за Ren'Py",
@@ -492,7 +588,10 @@
     "error": "Ознака грешке",
     "invalid_service": "Порт {port} је заузет. Локална услуга није вратила исправан одговор.",
     "bind_failed": "Није могуће користити локални порт {port}. Подесите PORT на слободан порт који систем дозвољава и покушајте поново.",
-    "timeout": "Локална услуга на порту {port} није била спремна ни након 60 секунди."
+    "timeout": "Локална услуга на порту {port} није била спремна ни након 60 секунди.",
+    "minimize": "Умањи",
+    "maximize_restore": "Увећај / Врати величину прозора",
+    "close_window": "Затвори прозор"
   },
   "sv": {
     "title": "Ren'Py-översättare",
@@ -507,7 +606,10 @@
     "error": "Fel-ID",
     "invalid_service": "Port {port} används. Den lokala tjänsten gav inget giltigt svar.",
     "bind_failed": "Den lokala porten {port} kan inte användas. Ställ in PORT på en ledig port som systemet tillåter och försök igen.",
-    "timeout": "Den lokala tjänsten på port {port} var inte klar efter 60 sekunder."
+    "timeout": "Den lokala tjänsten på port {port} var inte klar efter 60 sekunder.",
+    "minimize": "Minimera",
+    "maximize_restore": "Maximera / Återställ fönster",
+    "close_window": "Stäng fönster"
   },
   "ta": {
     "title": "Ren'Py மொழிபெயர்ப்புக் கருவி",
@@ -522,7 +624,10 @@
     "error": "பிழை எண்",
     "invalid_service": "போர்ட் {port} பயன்பாட்டில் உள்ளது. உள்ளூர் சேவையிலிருந்து செல்லுபடியாகும் பதில் கிடைக்கவில்லை.",
     "bind_failed": "உள்ளூர் போர்ட் {port} ஐப் பயன்படுத்த முடியவில்லை. கணினி அனுமதிக்கும் காலியான போர்ட்டை PORT இல் அமைத்து மீண்டும் முயலவும்.",
-    "timeout": "60 வினாடிகளுக்குப் பிறகும் போர்ட் {port} இல் உள்ள உள்ளூர் சேவை தயாராகவில்லை."
+    "timeout": "60 வினாடிகளுக்குப் பிறகும் போர்ட் {port} இல் உள்ள உள்ளூர் சேவை தயாராகவில்லை.",
+    "minimize": "சிறிதாக்கு",
+    "maximize_restore": "பெரிதாக்கு / சாளரத்தின் முந்தைய அளவை மீட்டமை",
+    "close_window": "சாளரத்தை மூடு"
   },
   "te": {
     "title": "Ren'Py అనువాద సాధనం",
@@ -537,7 +642,10 @@
     "error": "లోపం ఐడీ",
     "invalid_service": "పోర్ట్ {port} వాడుకలో ఉంది. స్థానిక సేవ నుంచి చెల్లుబాటు అయ్యే ప్రతిస్పందన రాలేదు.",
     "bind_failed": "స్థానిక పోర్ట్ {port} ఉపయోగించలేము. సిస్టమ్ అనుమతించే ఖాళీ పోర్ట్‌ను PORT విలువగా సెట్ చేసి మళ్లీ ప్రయత్నించండి.",
-    "timeout": "60 సెకన్ల తర్వాత కూడా పోర్ట్ {port}లో స్థానిక సేవ సిద్ధం కాలేదు."
+    "timeout": "60 సెకన్ల తర్వాత కూడా పోర్ట్ {port}లో స్థానిక సేవ సిద్ధం కాలేదు.",
+    "minimize": "కనిష్ఠీకరించండి",
+    "maximize_restore": "గరిష్ఠీకరించండి / విండోను మునుపటి పరిమాణానికి తీసుకురండి",
+    "close_window": "విండోను మూసివేయండి"
   },
   "th": {
     "title": "เครื่องมือแปล Ren'Py",
@@ -552,7 +660,10 @@
     "error": "รหัสข้อผิดพลาด",
     "invalid_service": "พอร์ต {port} กำลังใช้งานอยู่ บริการในเครื่องไม่ได้ส่งคำตอบที่ถูกต้องกลับมา",
     "bind_failed": "ไม่สามารถใช้พอร์ตภายในเครื่อง {port} ได้ โปรดตั้งค่า PORT เป็นพอร์ตว่างที่ระบบอนุญาตแล้วลองอีกครั้ง",
-    "timeout": "บริการในเครื่องที่พอร์ต {port} ยังไม่พร้อมหลังจากผ่านไป 60 วินาที"
+    "timeout": "บริการในเครื่องที่พอร์ต {port} ยังไม่พร้อมหลังจากผ่านไป 60 วินาที",
+    "minimize": "ย่อเล็กสุด",
+    "maximize_restore": "ขยายใหญ่สุด / คืนขนาดหน้าต่าง",
+    "close_window": "ปิดหน้าต่าง"
   },
   "tr": {
     "title": "Ren'Py Çevirmeni",
@@ -567,7 +678,10 @@
     "error": "Hata kimliği",
     "invalid_service": "{port} numaralı bağlantı noktası kullanımda. Yerel hizmet geçerli bir yanıt vermedi.",
     "bind_failed": "Yerel {port} bağlantı noktası kullanılamıyor. PORT değerini sistemin izin verdiği boş bir bağlantı noktasına ayarlayıp tekrar deneyin.",
-    "timeout": "{port} numaralı bağlantı noktasındaki yerel hizmet 60 saniye içinde hazır olmadı."
+    "timeout": "{port} numaralı bağlantı noktasındaki yerel hizmet 60 saniye içinde hazır olmadı.",
+    "minimize": "Simge durumuna küçült",
+    "maximize_restore": "Ekranı kapla / Önceki boyuta döndür",
+    "close_window": "Pencereyi kapat"
   },
   "uk": {
     "title": "Перекладач Ren'Py",
@@ -582,7 +696,10 @@
     "error": "Код помилки",
     "invalid_service": "Порт {port} зайнято. Локальна служба не повернула коректної відповіді.",
     "bind_failed": "Не вдалося зайняти локальний порт {port}. Укажіть у PORT вільний порт, дозволений системою, і повторіть спробу.",
-    "timeout": "Локальна служба на порту {port} не була готова навіть через 60 секунд."
+    "timeout": "Локальна служба на порту {port} не була готова навіть через 60 секунд.",
+    "minimize": "Згорнути",
+    "maximize_restore": "Розгорнути / Відновити вікно",
+    "close_window": "Закрити вікно"
   },
   "ur": {
     "title": "Ren'Py مترجم",
@@ -597,7 +714,10 @@
     "error": "خرابی کی شناخت",
     "invalid_service": "پورٹ {port} زیر استعمال ہے۔ مقامی سروس سے درست جواب نہیں ملا۔",
     "bind_failed": "مقامی پورٹ {port} استعمال نہیں ہو سکی۔ PORT کے لیے سسٹم کی اجازت یافتہ کوئی خالی پورٹ منتخب کریں اور دوبارہ کوشش کریں۔",
-    "timeout": "پورٹ {port} پر مقامی سروس 60 سیکنڈ میں تیار نہیں ہوئی۔"
+    "timeout": "پورٹ {port} پر مقامی سروس 60 سیکنڈ میں تیار نہیں ہوئی۔",
+    "minimize": "چھوٹا کریں",
+    "maximize_restore": "بڑا کریں / ونڈو کا سائز بحال کریں",
+    "close_window": "ونڈو بند کریں"
   },
   "vi": {
     "title": "Trình dịch Ren'Py",
@@ -612,6 +732,9 @@
     "error": "Mã lỗi",
     "invalid_service": "Cổng {port} đang được sử dụng. Dịch vụ cục bộ không trả về phản hồi hợp lệ.",
     "bind_failed": "Không thể sử dụng cổng cục bộ {port}. Hãy đặt PORT thành một cổng trống được hệ thống cho phép rồi thử lại.",
-    "timeout": "Dịch vụ cục bộ trên cổng {port} vẫn chưa sẵn sàng sau 60 giây."
+    "timeout": "Dịch vụ cục bộ trên cổng {port} vẫn chưa sẵn sàng sau 60 giây.",
+    "minimize": "Thu nhỏ",
+    "maximize_restore": "Phóng to / Khôi phục kích thước cửa sổ",
+    "close_window": "Đóng cửa sổ"
   }
 }

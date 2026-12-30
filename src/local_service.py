@@ -93,14 +93,30 @@ def request_local(port: int, method: str, path: str, timeout: float):
         conn.close()
 
 
-def server_alive(port: int, timeout: float = 3, home: Path | None = None) -> bool:
+def _health(port: int, timeout: float, home: Path | None) -> dict | None:
     try:
         data = json.loads(request_local(port, 'GET', '/api/health', timeout))
-        return (isinstance(data, dict) and data.get('ok') is True
+        if (isinstance(data, dict) and data.get('ok') is True
                 and isinstance(data.get('version'), str) and isinstance(data.get('home'), str)
-                and (home is None or Path(data['home']).absolute() == home.absolute()))
+                and (home is None or Path(data['home']).absolute() == home.absolute())):
+            return data
     except (HTTPException, OSError, ValueError):
-        return False
+        pass
+    return None
+
+
+def server_alive(port: int, timeout: float = 3, home: Path | None = None) -> bool:
+    return _health(port, timeout, home) is not None
+
+
+def desktop_identity(port: int, home: Path) -> tuple[str, str] | None:
+    """桌面探活只读取本机健康响应，同时核对数据目录、数据根和服务实例。"""
+    data = _health(port, 3, home)
+    if data:
+        ids = data.get('data_root_id'), data.get('service_id')
+        if all(isinstance(item, str) and item.strip() for item in ids):
+            return ids
+    return None
 
 
 def wait_ready(port: int, timeout: float = 60, *, home: Path | None = None,
