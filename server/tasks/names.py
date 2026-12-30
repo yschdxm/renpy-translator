@@ -1,6 +1,7 @@
 import asyncio
 from collections import Counter
 from ..target_prompts import checked, name_templates
+from ..model_admission import check_selection, preserve_selection
 from ..errors import ApiError
 from ..state import AppState
 
@@ -20,6 +21,7 @@ async def _max_context_tokens(state: AppState) -> int:
 _MODES = {'name', 'analyze', 'both'}
 
 
+@preserve_selection
 async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = None,
                           project: str | None = None,
                           expected_identities: dict[str, dict[str, str]] | None = None) -> dict:
@@ -124,6 +126,7 @@ async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = N
         title = title.replace('全部', '选中') + f" · {len(scope['entries'])} 人"
     try:
         with snapshot:
+            check_selection(rt)
             job = rt.jobs.create(f'names.translate-all.{mode}', title, {
                 '_scope': scope, '_claim': (rt.current_project, 'names', list(scope['entries']))}, body,
                                  exclusive=True)

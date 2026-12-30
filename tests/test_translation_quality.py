@@ -1,26 +1,26 @@
 """质量检查仅使用本地项目与模拟模型。"""
 import pytest
-from live_app import running
+from live_app import running_project
 from translator import AITranslator
 
 
 async def test_quality_workflow(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         await state.db_call(db.update_character_cn_name, 'Anna1', '安娜（译注：音译）', 'a1')
         await state.db_call(db.update_ui_text, 1, '港口 [added]（变量占位符）')
         await state.db_call(db.update_dialogue, 1, 'a1: 欢迎')
-        info = (await client.get('current/export/info')).raise_for_status().json()
+        info = (await client.get(client.project + '/export/info')).raise_for_status().json()
         assert info['markup_issues']['count'] == 1
         assert info['quality']['counts'] == {'name': 1, 'ui': 1, 'dialogue': 1}
         assert info['quality']['total'] == 3
 
         async def row(kind):
-            data = (await client.get('current/quality/' + kind)).raise_for_status().json()
+            data = (await client.get(client.project + '/quality/' + kind)).raise_for_status().json()
             return data['rows'][0]
 
         async def act(r, action, text=''):
-            return await client.post(f"current/quality/{r['kind']}/{r['id']}", json={
+            return await client.post(f"{client.project}/quality/{r['kind']}/{r['id']}", json={
                 'action': action, 'project': 'sample', 'revision': r['revision'], 'translation': text})
 
         ui = await row('ui')
@@ -34,7 +34,7 @@ async def test_quality_workflow(tmp_path):
         assert db.get_character_by_name('Anna1')['cn_name'] == '安娜'
         dlg = await row('dialogue')
         assert (await act(dlg, 'ignore')).raise_for_status().json()['row']['ignored']
-        assert (await client.get('current/export/info')).json()['quality']['total'] == 0
+        assert (await client.get(client.project + '/export/info')).json()['quality']['total'] == 0
         assert (await act(await row('dialogue'), 'restore')).raise_for_status().json()['row']['ignored'] is False
         await act(await row('dialogue'), 'ignore')
         await state.db_call(db.update_dialogue, 1, 'a1: 人工修订')
@@ -74,16 +74,16 @@ async def test_suggest_is_scoped_and_non_writing(tmp_path, monkeypatch):
         return '仅供核对', [{'en_term': 'NewTerm', 'cn_term': '新增'}]
 
     monkeypatch.setattr(AITranslator, 'translate_ui', ui)
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await configure(client)
         db = state.db
         db.update_ui_text(1, 'Harbor 1')
         before = db.get_glossary()
-        data = (await client.get('current/quality/ui')).json()
+        data = (await client.get(client.project + '/quality/ui')).json()
         row = data['rows'][0]
         body = dict(project='sample', revision=row['revision'], action='suggest',
                     model_revision=data['model_revision'])
-        url = 'current/quality/ui/1'
+        url = client.project + '/quality/ui/1'
         for patch in [dict(project='other'), dict(revision='0' * 64), dict(model_revision='')]:
             assert (await client.post(url, json=body | patch)).status_code == 409
         assert (await client.post(url, json=body | {'ids': []})).status_code == 422
@@ -100,7 +100,7 @@ async def test_suggest_is_scoped_and_non_writing(tmp_path, monkeypatch):
         monkeypatch.setattr(AITranslator, 'translate_ui', slow)
         assert (await client.post(url, json=body)).status_code == 409
         assert db.get_ui_text(1)['translated_text'] == '人工译文'
-        assert 'post' in client._transport.app.openapi()['paths']['/api/current/quality/{kind}/{item_id}']
+        assert 'post' in client._transport.app.openapi()['paths']['/api/sessions/{sid}/quality/{kind}/{item_id}']
 
 
 def test_scope_ignore_and_rollback(tmp_path, monkeypatch):
@@ -193,24 +193,25 @@ async def test_name_ignore_list_and_stale_project_and_binding(tmp_path, monkeypa
     from test_names_batch import configure
     from llm_client import get_request_context
 
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await configure(client)
         db = state.db
         db.update_character_cn_name('Anna1', '安娜（译注：音译）', 'a1')
-        name, = (await client.get('current/quality/name')).json()['rows']
+        name, = (await client.get(client.project + '/quality/name')).json()['rows']
         body = dict(project='sample', revision=name['revision'], action='ignore')
-        url = 'current/quality/name/1'
+        url = client.project + '/quality/name/1'
         (await client.post(url, json=body)).raise_for_status()
-        assert not (await client.get('current/names')).json()['rows'][0]['name_note']
+        assert not (await client.get(client.project + '/names')).json()['rows'][0]['name_note']
         (await client.post(url, json=body | dict(action='restore'))).raise_for_status()
-        assert (await client.get('current/names')).json()['rows'][0]['name_note']
+        assert (await client.get(client.project + '/names')).json()['rows'][0]['name_note']
+        original_id = db.get_meta('translation_project_id')
         db.set_meta('translation_project_id', 'replacement')
         assert (await client.post(url, json=body)).status_code == 409
 
         db.update_dialogue(1, 'Welcome 1')
-        data = (await client.get('current/quality/dialogue')).json()
+        data = (await client.get(client.project + '/quality/dialogue')).json()
         row, = data['rows']
-        url = 'current/quality/dialogue/1'
+        url = client.project + '/quality/dialogue/1'
         body = dict(project='sample', revision=row['revision'], action='suggest',
                     model_revision=data['model_revision'])
         calls = []
@@ -222,6 +223,12 @@ async def test_name_ignore_list_and_stale_project_and_binding(tmp_path, monkeypa
             return '欢迎', []
 
         monkeypatch.setattr(AITranslator, 'translate_text', model)
+        stale = await client.post(url, json=body)
+        assert stale.status_code == 409 and 'SCOPE_CHANGED' in stale.text
+        assert calls == []
+        db.set_meta('translation_project_id', original_id)
+        data = (await client.get(client.project + '/quality/dialogue')).raise_for_status().json()
+        body.update(revision=data['rows'][0]['revision'], model_revision=data['model_revision'])
         assert (await client.post(url, json=body)).raise_for_status().json() == {'draft': '欢迎'}
         db.update_character_cn_name('Anna1', '安娜', 'a1')
         assert (await client.post(url, json=body | dict(action='save', translation='欢迎'))).status_code == 409
@@ -333,7 +340,7 @@ def test_format_gate_and_interpolation_multiplicity(tmp_path):
 
 async def test_format_is_blocking_and_scan_is_off_lock(tmp_path, monkeypatch):
     from services import translation_quality as quality
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         db.update_ui_text(1, '港口 %d')
         locks = []
@@ -343,54 +350,54 @@ async def test_format_is_blocking_and_scan_is_off_lock(tmp_path, monkeypatch):
             locks.append(state.db_lock.locked())
             return original(*args, **kwargs)
         monkeypatch.setattr(quality, 'check', observe)
-        info = (await client.get('current/export/info')).raise_for_status().json()
-        row, = (await client.get('current/quality/ui')).raise_for_status().json()['rows']
+        info = (await client.get(client.project + '/export/info')).raise_for_status().json()
+        row, = (await client.get(client.project + '/quality/ui')).raise_for_status().json()['rows']
         assert locks == [False, False]
         assert info['markup_issues']['count'] == 1
         assert row['error'] and row['issues'] == ['format']
         body = dict(project='sample', revision=row['revision'], action='ignore')
-        assert (await client.post('current/quality/ui/1', json=body)).status_code == 409
+        assert (await client.post(client.project + '/quality/ui/1', json=body)).status_code == 409
         db.update_ui_text(1, '人工修订')
-        assert (await client.post('current/quality/ui/1', json=body | dict(action='save', translation='旧稿'))).status_code == 409
+        assert (await client.post(client.project + '/quality/ui/1', json=body | dict(action='save', translation='旧稿'))).status_code == 409
         assert db.get_ui_text(1)['translated_text'] == '人工修订'
 
 
 async def test_export_snapshot_matches_legacy_checks(tmp_path):
     from services.game_export import list_override_conflicts
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         db.update_ui_text(1, '港口 (tooltip)帮助')
         db.update_ui_text(2, '港口二')
         db.add_glossary_term('Harbor 2', '港湾二')
-        info = (await client.get('current/export/info')).raise_for_status().json()
+        info = (await client.get(client.project + '/export/info')).raise_for_status().json()
         assert info['override_conflicts']['count'] == 1
         assert info['override_conflicts']['samples'] == list_override_conflicts(db)
-        legacy, = (await client.get('current/export/markup-issues')).json()['rows']
-        data = (await client.get('current/quality/ui')).json()
+        legacy, = (await client.get(client.project + '/export/markup-issues')).json()['rows']
+        data = (await client.get(client.project + '/quality/ui')).json()
         row, = data['rows']
         assert data['checked'] == 2
         assert row['markers'] == [[], ['(tooltip)']]
         assert row['id'] == legacy['id'] == 1 and row['reasons'] == legacy['reasons']
         db.update_ui_text(1, '港口 [wrong]')
-        edited, = (await client.get('current/quality/ui')).json()['rows']
+        edited, = (await client.get(client.project + '/quality/ui')).json()['rows']
         assert row['origin'] == edited['origin'] and row['revision'] != edited['revision']
         db.set_meta('translation_project_id', 'replacement')
-        fresh, = (await client.get('current/quality/ui')).json()['rows']
+        fresh, = (await client.get(client.project + '/quality/ui')).json()['rows']
         assert fresh['origin'] != edited['origin']
 
 
 async def test_reviewed_binding_blocks_old_snapshot_and_invalid_input_is_editable(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         db.update_dialogue(1, 'Welcome 1')
-        row, = (await client.get('current/quality/dialogue')).json()['rows']
+        row, = (await client.get(client.project + '/quality/dialogue')).json()['rows']
         body = dict(project='sample', revision=row['revision'], action='save', translation='旧稿')
-        url = 'current/quality/dialogue/1'
+        url = client.project + '/quality/dialogue/1'
         with db.exclusive_transaction() as conn:
             conn.execute('UPDATE dialogues SET name_reviewed=1 WHERE id=1')
         assert (await client.post(url, json=body)).status_code == 409
         assert db.get_dialogue(1)['translated_text'] == 'Welcome 1'
-        fresh, = (await client.get('current/quality/dialogue')).json()['rows']
+        fresh, = (await client.get(client.project + '/quality/dialogue')).json()['rows']
         body['revision'] = fresh['revision']
         invalid = await client.post(url, json=body | dict(translation='@@RTN1@@'))
         assert invalid.status_code == 422 and invalid.json()['error']['code'] == 'QUALITY_INVALID'
@@ -406,13 +413,13 @@ async def test_conflict_revision_guards_both_sides_and_draft(tmp_path, monkeypat
         return '仅供核对', []
 
     monkeypatch.setattr(AITranslator, 'translate_ui', translate)
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         await configure(client)
         db.update_ui_text(1, '港口')
         db.add_glossary_term('Harbor 1', '码头', 'ui', 'ai')
-        conflicts = 'current/export/override-conflicts'
-        url = 'current/quality/ui/1'
+        conflicts = client.project + '/export/override-conflicts'
+        url = client.project + '/quality/ui/1'
 
         async def snapshot():
             data = (await client.get(conflicts)).raise_for_status().json()
@@ -445,9 +452,9 @@ async def test_conflict_revision_guards_both_sides_and_draft(tmp_path, monkeypat
         assert body['reference'] == 'name'
         cid = db.get_character_by_name('Anna1')['id']
         with state.jobs.claim_one('sample', 'names', cid):
-            busy = await client.post('current/quality/ui/66', json=body | dict(action='save_reference'))
+            busy = await client.post(client.project + '/quality/ui/66', json=body | dict(action='save_reference'))
             assert busy.status_code == 409 and busy.json()['error']['code'] == 'JOB_ACTIVE'
             assert db.get_character_by_name('Anna1')['cn_name'] == '安娜'
-        res = await client.post('current/quality/ui/66', json=body | dict(action='save_reference'))
+        res = await client.post(client.project + '/quality/ui/66', json=body | dict(action='save_reference'))
         assert res.status_code == 200
         assert db.get_character_by_name('Anna1')['cn_name'] == '新译文'

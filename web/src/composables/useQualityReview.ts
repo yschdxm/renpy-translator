@@ -5,9 +5,10 @@ import { api, toastError, toastOk } from '../api/client'
 import { useSessionStore } from '../stores/session'
 import { tr } from '../i18n'
 import { ruleLabels, type QualityKind, type QualityRow } from '../lib/quality'
+import { useReviewDraft } from './useReviewDraft'
 
 // 每次只为已确认版本请求一条临时草稿。没有后台 job_id，停用即停止排队，
-// 草稿仅留在当前编辑器，不进入持久化任务结果或失败重发队列。
+// 仅将编辑中的译文存入私有草稿，不进入任务结果或失败重发队列。
 export function useQualityReview(props: { kind: QualityKind }, changed: () => void) {
   const session = useSessionStore()
   const message = useMessage()
@@ -26,6 +27,13 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
   const progress = ref('')
   const discard = ref(false)
   const rows = ref<QualityRow[]>([])
+  const drafts = useReviewDraft(() => props.kind === 'name' ? 'quality.names' : 'quality.' + props.kind,
+    rows, r => r.draft !== r.translation,
+    ({ id, original, translation, draft, speaker, file, line, origin, revision, issues, reasons,
+       ignored, error, conflict }) => ({
+      id, original, translation, draft, speaker, file, line, origin, revision, issues, reasons,
+      ignored, error, conflict,
+    }))
   const selected = ref<number[]>([])
   const page = ref(1)
   const size = 12
@@ -71,11 +79,12 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
     controller?.abort()
     modelRevision.value = ''
     visible.value = busy.value = loading.value = stopping.value = false
-    rows.value = []
+    drafts.detach()
     selected.value = []
     progress.value = ''
   }
   function confirmDiscard() {
+    drafts.discard()
     close(true)
   }
   function cancelDiscard() {
@@ -139,15 +148,15 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
       if (data.project !== project) { failed.value = true; return }
       checked.value = data.checked ?? data.rows.length
       const sourceKey = (r: QualityRow) => r.origin ?? JSON.stringify([r.id, r.original, r.speaker, r.file, r.line])
-      const drafts = new Map(rows.value.filter(r => r.draft !== r.translation).map(r => [sourceKey(r), r]))
+      const previous = new Map(drafts.previous().map(r => [sourceKey(r), r]))
       const fresh = data.rows.map(row => {
-        const local = drafts.get(sourceKey(row))
+        const local = previous.get(sourceKey(row))
         if (!local || row.ignored || row.grouped) return { ...row, draft: row.translation }
-        drafts.delete(sourceKey(row))
+        previous.delete(sourceKey(row))
         return { ...row, draft: local.draft, conflict: local.conflict || local.revision !== row.revision }
       })
       // 已修复或来源变化的条目只保留旧草稿供复制，不能写到新条目上。
-      rows.value = [...Array.from(drafts.values(), r => ({ ...r, stale: true })), ...fresh]
+      rows.value = [...Array.from(previous.values(), r => ({ ...r, stale: true })), ...fresh]
       modelRevision.value = data.model_revision || ''
     } catch (e) {
       if (valid(token)) { failed.value = true; toastError(message, e) }
@@ -184,7 +193,7 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
   }
   async function revise(row: QualityRow, action: 'save' | 'ignore' | 'restore') {
     const token = epoch
-    if (!valid(token) || loading.value || busy.value) return
+    if (!valid(token) || loading.value || busy.value || row.stale || !rows.value.includes(row)) return
     busy.value = true
     try {
       const result = await post(row, action)
@@ -237,5 +246,6 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
     session, active, visible, failed, checked, loading, busy, stopping, progress, discard, modelRevision,
     selected, page, size, filter, ignored, options, filtered, shown, chosen, confirmSelection,
     rows, load, requestClose, select, revise, confirmDiscard, cancelDiscard, clearFilter,
+    pendingDraft: drafts.pending,
   }
 }

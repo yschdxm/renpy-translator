@@ -68,12 +68,8 @@ class _DraftProject:
         return result
 
     @property
-    def pending_target_prompt(self):
-        return self.state.pending_target_prompt
-
-    @pending_target_prompt.setter
-    def pending_target_prompt(self, ticket):
-        self.state.pending_target_prompt = ticket
+    def target_prompt_tickets(self):
+        return self.state.target_prompt_tickets
 
 
 @router.post('/{kind}/{item_id}')

@@ -3,14 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { NConfigProvider, NSwitch, NUpload } from 'naive-ui'
 import { h, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import {
-  checklistRoute,
-  isChecklistDismissed,
-  nextStep,
-  projectChecklist,
-  setChecklistDismissed,
-} from '../src/composables/onboarding'
-import SetupChecklist from '../src/components/SetupChecklist.vue'
+import { nextStep } from '../src/composables/onboarding'
 import BackupChoice from '../src/components/BackupChoice.vue'
 import FileDropSelect from '../src/components/FileDropSelect.vue'
 import UploadProgressDialog from '../src/components/UploadProgressDialog.vue'
@@ -37,7 +30,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('新手引导算法与持久化', () => {
+describe('项目概览下一步', () => {
   it('按业务优先级计算下一步：模型 → 项目 → 人名 → UI → 对话 → 标记 → 导出', () => {
     expect(nextStep({ hasTranslator: false, currentProject: '', stats: {} })).toBe('model')
     expect(nextStep({ hasTranslator: true, currentProject: '', stats: {} })).toBe('project')
@@ -66,82 +59,6 @@ describe('新手引导算法与持久化', () => {
       currentProject: 'demo',
       stats: { names: { total: 5, translated: 5 }, ui: { total: 10, translated: 10 }, dialogue: { total: 20, translated: 20 } },
     }, 0)).toBe('export')
-  })
-
-  it('未知路由回退到概览，检查单在建项后跳过空分类并正确判定完成态', () => {
-    expect(checklistRoute('unknown')).toBe('/overview')
-    expect(checklistRoute('project')).toBe('/projects')
-    expect(checklistRoute('trial')).toBe('/dialogue')
-    expect(checklistRoute('export')).toBe('/export')
-
-    const items = projectChecklist({
-      hasTranslator: true,
-      currentProject: 'demo',
-      stats: {
-        names: { total: 0, translated: 0 },
-        ui: { total: 4, translated: 4 },
-        dialogue: { total: 10, translated: 0 },
-      },
-    }, false)
-    expect(items.map(i => i.key)).toEqual(['model', 'project', 'ui', 'trial', 'export'])
-    expect(items.find(i => i.key === 'ui')?.done).toBe(true)
-    expect(items.find(i => i.key === 'trial')?.done).toBe(false)
-    expect(items.find(i => i.key === 'export')?.done).toBe(false)
-  })
-
-  it('读写引导关闭状态，localStorage 异常时安全降级', () => {
-    expect(isChecklistDismissed('demo')).toBe(false)
-    setChecklistDismissed('demo', true)
-    expect(isChecklistDismissed('demo')).toBe(true)
-    setChecklistDismissed('demo', false)
-    expect(isChecklistDismissed('demo')).toBe(false)
-
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
-    expect(isChecklistDismissed('demo')).toBe(false)
-    expect(() => setChecklistDismissed('demo', true)).not.toThrow()
-  })
-})
-
-describe('SetupChecklist 组件', () => {
-  it('展示当前步骤按钮、浏览模式按钮、完成总结并触发 action/dismiss 事件', async () => {
-    const items = [
-      { key: 'model', title: '配置 AI 模型', desc: '说明一', done: true },
-      { key: 'project', title: '新建项目', desc: '说明二', done: false },
-      { key: 'export', title: '导出游戏', desc: '说明三', done: false },
-    ]
-    const onAction = vi.fn()
-    const onDismiss = vi.fn()
-    const wrapper = mount(() => h(NConfigProvider, null, () => h(SetupChecklist, {
-      items,
-      currentKey: 'project',
-      currentCta: '去处理',
-      dismissLabel: '暂不显示',
-      onAction,
-      onDismiss,
-    })))
-    expect(wrapper.text()).toContain('✓')
-    expect(wrapper.text()).not.toContain('说明一')
-    expect(wrapper.text()).toContain('说明二')
-    expect(wrapper.text()).toContain('暂不显示')
-    expect(wrapper.text()).not.toContain('已完成 3/3')
-
-    await wrapper.findAll('button').find(b => b.text() === '去处理')!.trigger('click')
-    await wrapper.findAll('button').find(b => b.text() === '暂不显示')!.trigger('click')
-    expect(onAction).toHaveBeenCalledWith('project')
-    expect(onDismiss).toHaveBeenCalledTimes(1)
-    wrapper.unmount()
-
-    const doneItems = items.map(i => ({ ...i, done: true }))
-    const doneWrapper = mount(() => h(NConfigProvider, null, () => h(SetupChecklist, {
-      items: doneItems,
-      currentCta: '查看',
-      browse: true,
-    })))
-    expect(doneWrapper.text()).toContain('说明一')
-    expect(doneWrapper.text()).toContain('已完成 3/3')
-    expect(doneWrapper.text()).toContain('不再显示')
-    doneWrapper.unmount()
   })
 })
 
@@ -266,20 +183,20 @@ describe('uploads store 与 UploadProgressDialog', () => {
       }
     })
     const store = useUploadsStore()
-    const p = store.upload<{ job_id: string }>('create', '上传 demo.zip', '/api/projects', new FormData())
-    expect(store.ofKind('create')?.pct).toBe(0)
+    const p = store.upload<{ job_id: string }>('create', '上传 demo.zip', '/api/projects', new FormData(), 'a'.repeat(32))
+    expect(store.active('a'.repeat(32))?.pct).toBe(0)
     expect(store.backgroundTasks).toHaveLength(0)
 
     onProgress(0.42)
-    expect(store.ofKind('create')?.pct).toBe(0.42)
+    expect(store.active('a'.repeat(32))?.pct).toBe(0.42)
 
-    store.setDialogOpen('create', false)
+    store.setDialogOpen('a'.repeat(32), false)
     expect(store.backgroundTasks).toHaveLength(1)
 
     resolveUpload({ job_id: 'j1' })
     expect(await p).toEqual({ job_id: 'j1' })
     expect(store.tasks.size).toBe(0)
-    expect(store.ofKind('create')).toBeNull()
+    expect(store.active('a'.repeat(32))).toBeNull()
   })
 
   it('上传失败在对话框打开时保留 8 秒后清理，关闭时立即清理', async () => {
@@ -290,7 +207,7 @@ describe('uploads store 与 UploadProgressDialog', () => {
       promise: new Promise((_r, reject) => { rejectFirst = reject }),
     }))
     const store = useUploadsStore()
-    const p1 = store.upload('import', '导入包', '/api/import', new FormData()).catch(e => e)
+    const p1 = store.upload('import', '导入包', '/api/import', new FormData(), 'c'.repeat(32)).catch(e => e)
     const id1 = [...store.tasks.keys()][0]
     rejectFirst(new Error('network down'))
     const err1 = await p1
@@ -305,8 +222,8 @@ describe('uploads store 与 UploadProgressDialog', () => {
       abort: vi.fn(),
       promise: new Promise((_r, reject) => { rejectSecond = reject }),
     }))
-    const p2 = store.upload('update', '更新包', '/api/update', new FormData()).catch(e => e)
-    store.setDialogOpen('update', false)
+    const p2 = store.upload('update', '更新包', '/api/update', new FormData(), 'b'.repeat(32)).catch(e => e)
+    store.setDialogOpen('b'.repeat(32), false)
     rejectSecond('raw-error')
     await p2
     expect(store.tasks.size).toBe(0)
@@ -321,9 +238,9 @@ describe('uploads store 与 UploadProgressDialog', () => {
       promise: new Promise((_r, reject) => { rejectUpload = reject }),
     }))
     const store = useUploadsStore()
-    const promise = store.upload('create', '上传 game.zip', '/api/projects', new FormData()).catch(e => e)
+    const promise = store.upload('create', '上传 game.zip', '/api/projects', new FormData(), 'a'.repeat(32)).catch(e => e)
     const id = [...store.tasks.keys()][0]
-    store.setDialogOpen('create', false)
+    store.setDialogOpen('a'.repeat(32), false)
     store.openDialog(id)
 
     const wrapper = mount(() => h(NConfigProvider, null, () => h(UploadProgressDialog)), {
@@ -359,7 +276,7 @@ describe('uploads store 与 UploadProgressDialog', () => {
       promise: new Promise(() => {}),
     }))
     const store = useUploadsStore()
-    void store.upload('create', '后台上传.zip', '/api/projects', new FormData())
+    void store.upload('create', '后台上传.zip', '/api/projects', new FormData(), 'a'.repeat(32))
     const id = [...store.tasks.keys()][0]
     store.openDialog(id)
     const wrapper = mount(() => h(NConfigProvider, null, () => h(UploadProgressDialog)), {
@@ -382,7 +299,7 @@ describe('uploads store 与 UploadProgressDialog', () => {
       promise: new Promise((_r, reject) => { rejectUpload = reject }),
     }))
     const store = useUploadsStore()
-    const promise = store.upload('import', '失败包.zip', '/api/import', new FormData()).catch(e => e)
+    const promise = store.upload('import', '失败包.zip', '/api/import', new FormData(), 'c'.repeat(32)).catch(e => e)
     const id = [...store.tasks.keys()][0]
     store.openDialog(id)
 

@@ -850,6 +850,20 @@ class Base:
                              values.items())
 
     @_auto_reconnect
+    def style_guide_snapshot(self) -> dict:
+        rows = dict(self._conn.execute(
+            "SELECT key, value FROM project_meta WHERE key IN ('style_guide', 'style_revision')"))
+        return {'style_guide': rows.get('style_guide', ''), 'revision': int(rows.get('style_revision', 0))}
+
+    def save_style_guide(self, text: str, expected: int) -> int | None:
+        with self.exclusive_transaction() as conn:
+            if self.style_guide_snapshot()['revision'] != expected:
+                return None
+            self._set_meta_conn(conn, 'style_guide', text)
+            self._set_meta_conn(conn, 'style_revision', str(expected + 1))
+        return expected + 1
+
+    @_auto_reconnect
     def get_all_meta(self) -> dict:
         rows = self._conn.execute("SELECT key, value FROM project_meta").fetchall()
         return {row["key"]: row["value"] for row in rows}

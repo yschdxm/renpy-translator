@@ -1,5 +1,6 @@
 """内容仓库：dialogues 与 ui_texts 两表（对话翻译 / UI 字符串翻译）"""
 
+import json
 import sqlite3
 from typing import Optional, TYPE_CHECKING
 
@@ -7,6 +8,8 @@ if TYPE_CHECKING:
     from services.translation_quality import QualitySnapshot
 
 from .base import _auto_reconnect
+from .operation_receipts import ManualReceipt
+from .text_revisions import TextConflict, ensure_revisions, versioned_select, versions
 
 
 def _translated_flag(text: str) -> int:
@@ -21,6 +24,41 @@ class QualityInputError(ValueError):
 
 class ContentRepo:
     """dialogues + ui_texts 两表的读写（两表结构高度同构）"""
+
+    @_auto_reconnect
+    def editable_text(self, content_type: str, item_id: int) -> dict | None:
+        """读取已离开当前筛选页的编辑对象及版本。删除后返回空。"""
+        return self.editable_texts(content_type, [item_id]).get(item_id)
+
+    @_auto_reconnect
+    def editable_texts(self, content_type: str, ids: list[int]) -> dict[int, dict]:
+        """一次读取指定页的编辑基线，忽略已删除的 ID。"""
+        table = {'dialogue': 'dialogues', 'ui': 'ui_texts'}[content_type]
+        ensure_revisions(self._conn)
+        rows = self._conn.execute(versioned_select(table) + ' WHERE id IN (SELECT value FROM json_each(?))',
+                                  (json.dumps(ids),))
+        convert = self._row_to_dialogue_dict if content_type == 'dialogue' else self._row_to_ui_dict
+        return {row['id']: convert(row) | versions(content_type, row) for row in rows}
+
+    @_auto_reconnect
+    def save_manual_translation(self, content_type: str, item_id: int, translated_text: str, *,
+                                expected_revision: int, source_version: str,
+                                expected_translation: str, tl_language: str,
+                                receipt: ManualReceipt | None = None) -> None:
+        """条件更新译文并在同一事务内写可选回执。版本失配或回执失败均回滚。"""
+        table = {'dialogue': 'dialogues', 'ui': 'ui_texts'}[content_type]
+        with self.exclusive_transaction() as conn:
+            ensure_revisions(conn)
+            row = conn.execute(versioned_select(table) + ' WHERE id=?', (item_id,)).fetchone()
+            if (row is None or row['row_revision'] != expected_revision
+                    or row['tl_language'] != tl_language
+                    or (row['translated_text'] or '') != expected_translation
+                    or versions(content_type, row)['source_version'] != source_version):
+                raise TextConflict()
+            conn.execute(f'UPDATE {table} SET translated_text=?, is_translated=? WHERE id=?',
+                         (translated_text, _translated_flag(translated_text), item_id))
+            if receipt is not None:
+                receipt(conn)
 
     @_auto_reconnect
     def quality_snapshot(self, kind: str = '') -> 'QualitySnapshot':
@@ -168,7 +206,6 @@ class ContentRepo:
                              character: str = '', expected_digest: str = '') -> dict:
         """字面替换译文：预览摘要确认后单事务应用，防止覆盖预览后的修改。"""
         import hashlib
-        import json
 
         if content_type not in ('dialogue', 'ui') or not find:
             raise ValueError('请选择有效类型并填写查找文字')
@@ -183,16 +220,18 @@ class ContentRepo:
         if character and content_type == 'dialogue':
             clauses.append('character=?')
             params.append(character)
-        with self._transaction():
+        ensure_revisions(self._conn)
+        with self.exclusive_transaction():
             rows = self._conn.execute(
-                f"SELECT id, original_text, translated_text FROM rendered_{table} WHERE "
+                versioned_select(table) + ' WHERE '
                 + ' AND '.join(clauses) + ' ORDER BY id', params).fetchall()
             changes = [dict(id=r['id'], original_text=r['original_text'],
                             before=r['translated_text'],
                             after=r['translated_text'].replace(find, replacement))
                        for r in rows if find != replacement]
             digest = hashlib.sha256(json.dumps(
-                [content_type, find, replacement, filter_mode, search, character, changes],
+                [content_type, find, replacement, filter_mode, search, character,
+                 [versions(content_type, r)['edit_token'] for r in rows]],
                 ensure_ascii=False).encode()).hexdigest()
             if expected_digest:
                 if expected_digest != digest:
@@ -734,6 +773,8 @@ class ContentRepo:
             policy_rev = 0
 
         digest = hashlib.sha256(json.dumps({
+            'project_id': self.get_meta('translation_project_id'),
+            'generation': self.get_meta('workspace_generation'),
             'src': src_lang,
             'tgt': tgt_lang,
             'policy_rev': policy_rev,
@@ -891,12 +932,13 @@ class ContentRepo:
         order = 'DESC' if sort_order.lower() == 'desc' else 'ASC'
 
         offset = page * page_size
+        ensure_revisions(self._conn)
         rows = self._conn.execute(
-            f"SELECT * FROM rendered_dialogues{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
+            versioned_select('dialogues') + f"{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
             params + [page_size, offset]
         ).fetchall()
 
-        items = [self._row_to_dialogue_dict(row) for row in rows]
+        items = [self._row_to_dialogue_dict(row) | versions('dialogue', row) for row in rows]
         return items, total
 
     @_auto_reconnect
@@ -1296,12 +1338,13 @@ class ContentRepo:
         order = 'DESC' if sort_order.lower() == 'desc' else 'ASC'
 
         offset = page * page_size
+        ensure_revisions(self._conn)
         rows = self._conn.execute(
-            f"SELECT * FROM rendered_ui_texts{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
+            versioned_select('ui_texts') + f"{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
             params + [page_size, offset]
         ).fetchall()
 
-        items = [self._row_to_ui_dict(row) for row in rows]
+        items = [self._row_to_ui_dict(row) | versions('ui', row) for row in rows]
         return items, total
 
     @_auto_reconnect
@@ -1416,18 +1459,39 @@ class ContentRepo:
         return [r['id'] for r in rows]
 
     @_auto_reconnect
-    def clear_translations(self, content_type: str, ids: list) -> int:
+    def text_selection(self, content_type: str, filter_mode: str, search: str, character: str) -> dict:
+        """一次读取全选范围及对应版本，不向客户端发送未显示行的正文。"""
+        if content_type == 'dialogue':
+            where_sql, params = self._dialogue_where(filter_mode, character, search)
+            table = 'dialogues'
+        else:
+            where_sql, params = self._ui_where(filter_mode, search)
+            table = 'ui_texts'
+        ensure_revisions(self._conn)
+        rows = self._conn.execute(versioned_select(table) + where_sql + ' ORDER BY id', params)
+        tokens = {r['id']: versions(content_type, r)['edit_token'] for r in rows}
+        return {'ids': list(tokens), 'versions': tokens}
+
+    @_auto_reconnect
+    def clear_translations(self, content_type: str, ids: list,
+                           expected: dict[int, str] | None = None) -> int:
         """批量清空译文（is_translated 回退 0），返回实际清空条数"""
         if content_type not in ('dialogue', 'ui'):
             raise ValueError('未知内容类型')
         if not ids:
             return 0
         table = 'dialogues' if content_type == 'dialogue' else 'ui_texts'
-        marks = ','.join('?' * len(ids))
-        with self._transaction():
+        scope = " WHERE id IN (SELECT value FROM json_each(?))"
+        params = (json.dumps(ids),)
+        with self.exclusive_transaction() as conn:
+            if expected is not None:
+                ensure_revisions(conn)
+                rows = conn.execute(versioned_select(table) + scope, params)
+                current = {r['id']: versions(content_type, r)['edit_token'] for r in rows}
+                if current != expected or set(ids) != current.keys():
+                    raise TextConflict()
             cur = self._conn.execute(
-                f"UPDATE {table} SET translated_text='', is_translated=0 "
-                f"WHERE id IN ({marks})", list(ids))
+                f"UPDATE {table} SET translated_text='', is_translated=0" + scope, params)
             return cur.rowcount
 
     @_auto_reconnect

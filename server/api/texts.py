@@ -4,10 +4,13 @@ from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+from db.text_revisions import TextConflict
 
 from ..target_prompts import checked
 from ..deps import editing, require_project
+from ..model_admission import check_selection
 from ..errors import ApiError
+from ..operation_store import manual_receipt
 from ..state import AppState
 
 from ..tasks.texts import (
@@ -43,8 +46,12 @@ async def list_texts(content_type: str, page: int = 0, size: int = 50,
                      filter_mode: str = 'all', search: str = '',
                      character: str = '',
                      sort_by: str = '', sort_order: str = 'asc',
+                     item_id: int | None = None,
                      state: AppState = Depends(require_project)):
     _check_ct(content_type)
+    if item_id is not None:
+        row = await state.db_call(state.db.editable_text, content_type, item_id)
+        return {'rows': [row] if row else [], 'total': int(row is not None)}
     if content_type == 'dialogue':
         rows, total = await state.db_call(
             state.db.get_dialogues_page, page, size, filter_mode, character,
@@ -58,6 +65,18 @@ async def list_texts(content_type: str, page: int = 0, size: int = 50,
 
 class UpdateTextIn(BaseModel):
     translated_text: str
+    expected_revision: int | None = Field(None, strict=True, ge=0)
+    source_version: str | None = None
+    expected_translation: str | None = None
+    tl_language: str | None = None
+
+
+def _require_version() -> ApiError:
+    return ApiError(428, 'TEXT_VERSION_REQUIRED', '缺少条目版本，请刷新后重试')
+
+
+def _text_conflict() -> ApiError:
+    return ApiError(409, 'TEXT_CONFLICT', '条目已变化，请刷新后重试')
 
 
 class ReplaceTextIn(BaseModel):
@@ -86,8 +105,18 @@ async def update_text(content_type: str, item_id: int, req: UpdateTextIn,
                       state: AppState = Depends(require_project)):
     _check_ct(content_type)
     with state.jobs.reserve(f'edit.{content_type}', '保存人工译文', state.current_project):
-        update = state.db.update_dialogue if content_type == 'dialogue' else state.db.update_ui_text
-        await state.db_call(update, item_id, req.translated_text)
+        if not getattr(state, 'workspace_id', '') and req.model_fields_set == {'translated_text'}:
+            update = state.db.update_dialogue if content_type == 'dialogue' else state.db.update_ui_text
+            await state.db_call(update, item_id, req.translated_text)
+        else:
+            if (req.expected_revision is None or not req.source_version
+                    or req.expected_translation is None or req.tl_language is None):
+                raise _require_version()
+            try:
+                await state.db_call(state.db.save_manual_translation,
+                                    content_type, item_id, receipt=manual_receipt.get(), **req.model_dump())
+            except TextConflict as exc:
+                raise _text_conflict() from exc
     return {'ok': True}
 
 
@@ -97,13 +126,13 @@ async def list_text_ids(content_type: str, filter_mode: str = 'all',
                         state: AppState = Depends(require_project)):
     """当前筛选结果的全部 id（多选「全选筛选结果」用）"""
     _check_ct(content_type)
-    ids = await state.db_call(state.db.get_ids_filtered, content_type,
-                              filter_mode, search, character)
-    return {'ids': ids}
+    return await state.db_call(state.db.text_selection, content_type,
+                               filter_mode, search, character)
 
 
 class ClearTextsIn(BaseModel):
     ids: list[int] = Field(min_length=1, max_length=100000)
+    versions: dict[int, str] | None = Field(None, max_length=100000)
 
 
 @router.post('/texts/{content_type}/clear')
@@ -112,7 +141,12 @@ async def clear_texts(content_type: str, req: ClearTextsIn,
     """批量清空所选条目的译文（回到未翻译，便于重翻）"""
     _check_ct(content_type)
     with state.jobs.reserve(f'bulk.{content_type}', '清空译文', state.current_project):
-        cleared = await state.db_call(state.db.clear_translations, content_type, req.ids)
+        if req.versions is None and getattr(state, 'workspace_id', ''):
+            raise _require_version()
+        try:
+            cleared = await state.db_call(state.db.clear_translations, content_type, req.ids, req.versions)
+        except TextConflict as exc:
+            raise _text_conflict() from exc
     return {'cleared': cleared}
 
 
@@ -268,8 +302,27 @@ async def list_failed_items(content_type: str,
             })
     page = max(0, page)
     size = max(1, min(size, 200))
-    return {'items': items[page * size:(page + 1) * size],
-            'count': len(items), 'batch_count': len(recs)}
+    visible = items[page * size:(page + 1) * size]
+    if visible and getattr(state, 'workspace_id', ''):
+        current = await state.db_call(state.db.editable_texts, content_type, [it['id'] for it in visible])
+        # 失败记录可能早于原文更新。不能给旧候选签发新原文的保存版本。
+        visible = [it for it in visible if it['id'] in current and not current[it['id']]['is_translated']]
+        for it in visible:
+            row = current[it['id']]
+            if row['original_text'] != it['original_text']:
+                it.update(original_text=row['original_text'], character=row.get('character') or '',
+                          rejected='', reason='原句已变化，请刷新')
+            for key in ('row_revision', 'source_version', 'translated_text', 'tl_language'):
+                it[key] = row[key]
+    return {'items': visible, 'count': len(items), 'batch_count': len(recs)}
+
+
+@router.get('/texts/{content_type}/failed-batches/tasks', include_in_schema=False)
+async def failed_task_choices(content_type: str, state: AppState = Depends(require_project)):
+    from ..jobs.failed_sources import failed_sources
+    _check_ct(content_type)
+    records = await _prune_failed_batches(state, content_type, readonly=True)
+    return await failed_sources(state, content_type, records)
 
 
 @router.get('/texts/{content_type}/failed-batches/count')
@@ -315,19 +368,23 @@ async def rebuild_hints(state: AppState = Depends(require_project)):
 
 @router.get('/style-guide')
 async def get_style_guide(state: AppState = Depends(require_project)):
-    text = await state.db_call(state.db.get_meta, 'style_guide', '')
-    return {'style_guide': text}
+    return await state.db_call(state.db.style_guide_snapshot)
 
 
 class StyleGuideIn(BaseModel):
     style_guide: str
+    expected_revision: int | None = Field(None, strict=True, ge=0)
 
 
 @router.put('/style-guide')
 async def put_style_guide(req: StyleGuideIn,
                           state: AppState = Depends(editing('style.edit', '保存风格指南'))):
-    await state.db_call(state.db.set_meta, 'style_guide', req.style_guide)
-    return {'ok': True}
+    if req.expected_revision is None:
+        raise _require_version()
+    version = await state.db_call(state.db.save_style_guide, req.style_guide, req.expected_revision)
+    if version is None:
+        raise _text_conflict()
+    return {'ok': True, 'revision': version}
 
 
 @router.post('/style-guide/generate')
@@ -348,6 +405,7 @@ async def _generate_style_guide(state: AppState) -> dict:
     if not sample:
         raise ApiError(409, 'NO_DIALOGUES', '项目暂无对话文本，无法生成风格指南')
     with await checked(state, 'style_guide'):
+        check_selection(state)
         guide = await state.run_sync(state.translator.generate_style_guide, sample)
     if not guide:
         raise ApiError(502, 'GENERATE_FAILED',

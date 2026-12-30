@@ -37,6 +37,8 @@ import {
 } from '../components/prompt/promptUtils'
 import { usePageScroll } from '../composables/usePageScroll'
 import { usePromptTransfer } from '../composables/usePromptTransfer'
+import { projectId } from '../workspace'
+import { readDraft, writeDraft } from '../lib/workspaceDraft'
 import { useSessionStore } from '../stores/session'
 
 const message = useMessage()
@@ -49,7 +51,10 @@ const loading = ref(false)
 const loadedOnce = ref(false)
 
 const previewLocale = ref<string | null>(null)
-const templateLocale = ref(uiLocale.value)
+type Draft = { text: string; baseline: string }
+type Saved = { id: string; locale: typeof uiLocale.value; entries: [string, Draft][] }
+const restored = readDraft<Saved>('prompts')
+const templateLocale = ref(restored?.locale ?? uiLocale.value)
 const languageOptions = computed(() => prompts.value.filter(p => p.id.startsWith('target.'))
   .map(p => {
     const value = p.id.slice(7)
@@ -64,8 +69,8 @@ function languageName(code: string) {
 const copyOptions = computed(() => languageOptions.value
   .filter(o => o.value !== templateLocale.value)
   .map(o => ({ key: o.value, label: `${tr('从')}${o.label}${tr('复制')}` })))
-const selectedId = ref('')
-const scope = ref<PromptScope>('global')
+const selectedId = ref(restored?.id ?? '')
+const scope = ref<PromptScope>(projectId ? 'project' : 'global')
 const editText = ref('')
 const saving = ref(false)
 const resettingAll = ref(false)
@@ -196,8 +201,14 @@ function clearAuxState() {
   historyError.value = ''
 }
 
-// 仅在用户选择保留时暂存。共享规则不按语言拆分，也不写入浏览器存储。
-const drafts = new Map<string, { text: string; baseline: string }>()
+// 全局与项目模板各自使用所在文档的草稿作用域。
+const drafts = new Map<string, Draft>(restored?.entries)
+watch([editText, selectedId, templateLocale, loading, isDirty], () => {
+  if (loading.value || !loadedOnce.value || projectStale.value) return
+  const copy = new Map(drafts)
+  if (isDirty.value) copy.set(draftKey(), { text: editText.value, baseline: baselineText.value })
+  writeDraft('prompts', { id: selectedId.value, locale: templateLocale.value, entries: [...copy] }, !!copy.size)
+})
 function draftKey() {
   return JSON.stringify([loadedProject.value, sharedRule.value ? '*' : templateLocale.value,
     selectedId.value, scope.value])
@@ -391,7 +402,7 @@ async function save() {
 }
 
 function writeGuard() {
-  return { template_locale: templateLocale.value, ...(revision.value ? { revision: revision.value } : {}) }
+  return { ...(window.rtWorkspace ? { scope: scope.value } : {}), template_locale: templateLocale.value, ...(revision.value ? { revision: revision.value } : {}) }
 }
 
 async function resetOne() {
@@ -707,7 +718,7 @@ usePageScroll(() => {
                       @click="expanded = !expanded" />
           </div>
           <div class="prompts-tools">
-            <n-select :value="scope" :options="scopeOptions" :disabled="blocked" size="small"
+            <n-select v-if="!projectId" :value="scope" :options="scopeOptions" :disabled="blocked" size="small"
                       :aria-label="tr('选择编辑作用域')" class="prompts-scope"
                       @update:value="onScopeChange" />
             <n-dropdown v-if="!sharedRule && !isProtected && copyOptions.length" trigger="click"

@@ -14,16 +14,13 @@ import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import ProgressLine from '../components/ProgressLine.vue'
-import SetupChecklist from '../components/SetupChecklist.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
 import { ArrowForwardOutline, RefreshOutline } from '@vicons/ionicons5'
 import { renderIcon } from '../components/icons'
-import { api, toastError, toastOk } from '../api/client'
-import {
-  NEXT_STEP_META, checklistRoute, isChecklistDismissed, nextStep, projectChecklist,
-  setChecklistDismissed,
-} from '../composables/onboarding'
+import { api, toastError } from '../api/client'
+import { NEXT_STEP_META, nextStep } from '../composables/onboarding'
 import { useJobsStore } from '../stores/jobs'
+import { projectId } from '../workspace'
 import { useSessionStore } from '../stores/session'
 import { usePageScroll } from '../composables/usePageScroll'
 import { projectRepairRoute } from '../composables/projectRepairPrompt'
@@ -33,9 +30,13 @@ const jobsStore = useJobsStore()
 const router = useRouter()
 const message = useMessage()
 
+const frame = (window.frameElement as HTMLIFrameElement | null)?.dataset
+const repairId = frame?.project
+const repairGeneration = Number(frame?.generation)
 function goRepair() {
-  const target = projectRepairRoute(session.currentProject)
+  const target = projectRepairRoute(session.currentProject, repairId, repairGeneration)
   if (target) void router.push(target)
+  else message.warning(tr('项目标识缺失，请重新打开项目'))
 }
 
 // ---- 数据：导出信息（markup 计数）/ 项目包 / 最近任务 ----
@@ -62,6 +63,7 @@ const sdkVersion = ref('')
 const sdkExact = ref<boolean | null>(null)
 
 interface JobRow {
+  history_only?: boolean
   id: string
   kind: string
   label: string
@@ -72,6 +74,31 @@ interface JobRow {
   error?: string | null
 }
 const recentJobs = ref<JobRow[]>([])
+const recentJobsFailed = ref(false)
+const recentJobsLoading = ref(false)
+let recentRequest = 0
+
+// 项目文档的任务列表和概览使用同一个会话。终态刷新后废弃更早发出的概览请求。
+if (projectId) watch(() => jobsStore.history, rows => {
+  ++recentRequest
+  recentJobs.value = rows.slice(0, 5)
+  recentJobsFailed.value = false
+  recentJobsLoading.value = false
+})
+
+async function loadRecentJobs() {
+  const version = ++recentRequest
+  recentJobsLoading.value = true
+  recentJobsFailed.value = false
+  try {
+    const rows = await api.get<JobRow[]>('/api/jobs?limit=5')
+    if (version === recentRequest) recentJobs.value = rows
+  } catch {
+    if (version === recentRequest) recentJobsFailed.value = true
+  } finally {
+    if (version === recentRequest) recentJobsLoading.value = false
+  }
+}
 
 const sideLoading = ref(false)
 const embeddedCounts = ref<Record<string, number>>({})
@@ -142,6 +169,7 @@ async function loadNameChecks(project: string, isPoll = false) {
 async function loadSideData() {
   if (!session.currentProject) return
   const version = ++qualityRequest
+  void loadRecentJobs()
   void loadEmbedded(session.currentProject)
   void loadNameChecks(session.currentProject)
   try {
@@ -163,15 +191,16 @@ async function loadSideData() {
     sdkVersion.value = meta.sdk_version
     sdkExact.value = meta.sdk_exact
   } catch { /* 同上 */ }
-  try {
-    recentJobs.value = await api.get<JobRow[]>('/api/jobs?limit=5')
-  } catch { /* 同上 */ }
 }
 
 onMounted(loadSideData)
 usePageScroll(loadSideData)
 // 切换项目后重载侧数据
-watch(() => session.currentProject, loadSideData)
+watch(() => session.currentProject, () => {
+  ++recentRequest
+  recentJobs.value = []
+  void loadSideData()
+})
 
 /** 手动刷新：会话统计 + 概览侧数据 */
 async function reload() {
@@ -184,21 +213,13 @@ async function reload() {
   }
 }
 
-// ---- 下一步与检查单 ----
+// ---- 下一步 ----
 const step = computed(() => nextStep(session, markupCount.value))
 const stepMeta = computed(() => NEXT_STEP_META[step.value])
 const stepTitle = computed(() => {
   const prefix = tr('下一步：').trimEnd()
   return prefix + (prefix.endsWith('：') ? '' : ' ') + stepMeta.value.title
 })
-const checklistDismissed = ref(false)
-watch(() => session.currentProject, (p) => {
-  checklistDismissed.value = !!p && isChecklistDismissed(p)
-}, { immediate: true })
-
-const checklistItems = computed(() =>
-  projectChecklist(session, packageCount.value > 0))
-const checklistCurrent = computed(() => checklistItems.value.find((i) => !i.done)?.key)
 
 function runStepAction() {
   if (step.value === 'done') {
@@ -207,17 +228,6 @@ function runStepAction() {
   }
   const route = stepMeta.value.route
   if (route) void router.push(route)
-}
-
-function onChecklistAction(key: string) {
-  void router.push(checklistRoute(key))
-}
-
-function dismissChecklist() {
-  if (!session.currentProject) return
-  setChecklistDismissed(session.currentProject, true)
-  checklistDismissed.value = true
-  toastOk(message, tr('已收起新手引导（可从右上角「帮助与关于」重新打开）'))
 }
 
 async function revealPackages() {
@@ -326,14 +336,6 @@ const progressRows = computed(() => {
               <n-button size="small" text type="primary" @click="router.push('/strings?review=selected')">{{ tr('核对清单') }}</n-button></div>
           </div>
         </n-card>
-        <!-- 新手检查单（全部完成或手动收起后隐藏） -->
-        <setup-checklist
-          v-if="!checklistDismissed && checklistItems.some((i) => !i.done)"
-          :items="checklistItems" :current-key="checklistCurrent"
-          :current-cta="checklistCurrent === 'export' ? tr('去导出') : tr('去完成')"
-          @action="onChecklistAction" @dismiss="dismissChecklist"
-        />
-
         <!-- 进度 -->
         <n-card size="small" :title="tr('进度')">
           <n-empty v-if="!progressRows.length" :description="tr('还没有可翻译的内容')" size="small" />
@@ -351,8 +353,13 @@ const progressRows = computed(() => {
       <div class="overview-col">
         <!-- 最近任务 -->
         <n-card size="small" :title="tr('最近任务')">
-          <n-empty v-if="!recentJobs.length" :description="tr('还没有任务记录')" size="small" />
-          <div v-else class="job-list">
+          <n-space v-if="recentJobsFailed" align="center" role="alert">
+            <n-text type="warning">{{ tr('加载失败') }}</n-text>
+            <n-button size="tiny" @click="loadRecentJobs">{{ tr('重试') }}</n-button>
+          </n-space>
+          <n-empty v-if="!recentJobs.length && !recentJobsFailed && !recentJobsLoading"
+                   :description="tr('还没有任务记录')" size="small" />
+          <div v-if="recentJobs.length" class="job-list">
             <div v-for="j in recentJobs" :key="j.id" class="job-row">
               <n-tag size="tiny"
                      :type="j.status === 'failed' ? 'error'
@@ -360,6 +367,7 @@ const progressRows = computed(() => {
                 {{ j.status === 'failed' ? tr('失败') : j.status === 'running' ? tr('进行中') : tr('完成') }}
               </n-tag>
               <n-text class="job-row__label rt-truncate">{{ jobTitle(j) }}</n-text>
+              <n-text v-if="j.history_only" depth="3" class="rt-fs12">{{ tr('只读') }}</n-text>
               <n-text depth="3" class="rt-fs12 rt-nowrap">{{ jobAge(j.created_at) }}</n-text>
               <n-button size="tiny" quaternary @click="openJob(j)">{{ tr('详情') }}</n-button>
             </div>
@@ -394,7 +402,7 @@ const progressRows = computed(() => {
 </template>
 
 <style scoped>
-/* 主栏（下一步/检查单/进度）+ 侧栏（最近任务/项目操作）；窄窗单列 */
+/* 主栏（下一步/进度）+ 侧栏（最近任务/项目操作）；窄窗单列 */
 .overview-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);

@@ -7,12 +7,14 @@ from llm_client import FatalAPIError, RequestCancelledError, RetryExhaustedError
 from services.transfer_progress import counted, subprogress, tracked
 from token_budget import SingleItemOverflowError
 from ..jobs.scope import capture
+from ..model_admission import check_selection, preserve_selection
 from ..target_prompts import checked
 from ..errors import ApiError
 from ..state import AppState
 
 
 def _service(state: AppState):
+    check_selection(state)
     if hasattr(state, 'require_model_ready'):
         state.require_model_ready()
     if not state.translation_service:
@@ -25,6 +27,7 @@ def _freeze_job_context(state: AppState, *, skipped: set[int] | None = None):
     from translate_options import parse_options
     from translation_service import TranslationService
 
+    check_selection(state)
     opts = parse_options(state.db.get_meta('translate_options'))
     if hasattr(state, 'build_frozen_translator') and state.translator is not None:
         try:
@@ -360,7 +363,8 @@ def _make_translate_job(state: AppState, content_type: str, items: list):
                 groups = [(rest, error) for _, rest, error in touched.values() if rest]
                 if still:
                     reason = retry_interrupted_err or f'自动重试后仍失败 {len(still)} 条'
-                    groups.append(([dict(it, reason=reason) for it in still], reason))
+                    groups.append(([dict(it, reason=reason, source_job_id=getattr(job, 'id', ''))
+                                    for it in still], reason))
                 await state.db_call(state.db.replace_failures, content_type, list(touched), groups)
                 outcome = '重试全部成功' if len(retry_results) == len(retry_items) else '自动重试成功'
                 job.emit_log(_summary(outcome, len(retry_results), len(retry_items), stashed))
@@ -388,6 +392,7 @@ class TranslateAllIn(BaseModel):
     character: str = ''
 
 
+@preserve_selection
 async def start_translate_all(rt, content_type: str,
                               scope: Optional[TranslateAllIn] = None):
     """启动「全部翻译」任务（rt 可为 AppState 或定时任务的项目运行时）。
@@ -426,6 +431,7 @@ async def start_translate_all(rt, content_type: str,
     return await start_text_rows(rt, content_type, items, label)
 
 
+@preserve_selection
 async def start_text_rows(rt, content_type, items, label, *, page=None):
     db = rt.db
     scope = await rt.db_call(capture, db, rt.current_project, content_type, items)
@@ -440,6 +446,7 @@ async def start_text_rows(rt, content_type, items, label, *, page=None):
     with await checked(rt, content_type + '.system'):
         body = _make_translate_job(rt, content_type, items)
         try:
+            check_selection(rt)
             job = rt.jobs.create(f'texts.{kind}.{content_type}', label, payload, body, exclusive=True)
         except Exception:
             body.discard()
@@ -475,6 +482,7 @@ async def _prune_failed_batches(state: AppState, content_type: str, *, readonly:
     return list(reversed(kept))
 
 
+@preserve_selection
 async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
     """启动「失败条目重试」任务（动态分批 + 冻结项目选项与模型配置）"""
     db = rt.db
@@ -595,6 +603,7 @@ async def start_failed_retry(rt, content_type: str, chunk_size: int = 10):
     total = sum(len(rec['items']) for rec in recs)
     try:
         with snapshot:
+            check_selection(rt)
             job = rt.jobs.create(
                 f'texts.failed-retry.{content_type}',
                 f'失败条目重试（{"对话" if content_type == "dialogue" else "字符串"}，'

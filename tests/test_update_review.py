@@ -35,13 +35,17 @@ def test_apply_rejects_new_manual_binding_with_same_visible_text(tmp_path, kind)
         review = client.get('/api/projects/bind/update-report').json()['review'][0]
         assert 'expected_binding' not in review
         path = f"/api/projects/bind/update-review/{review['id']}"
-        response = client.post(path, json={'action': 'apply'})
+        assert client.post(path, json={'action': 'dismiss'}).status_code == 409
+        token = review.pop('review_token')
+        response = client.post(path, json={'action': 'apply', 'review_token': token})
         assert response.status_code == 409
         assert response.json()['error']['code'] == 'STALE_PREVIEW'
         assert db.get_update_review() == [review]
         db.update_character_cn_name('Alice', '艾莉丝', 'a')
         assert read()[0]['translated_text'] == '你好艾莉丝'
-        assert client.post(path, json={'action': 'dismiss'}).status_code == 200
+        assert client.post(path, json={'action': 'dismiss', 'review_token': token}).status_code == 409
+        fresh = client.get('/api/projects/bind/update-report').json()['review'][0]
+        assert client.post(path, json={'action': 'dismiss', 'review_token': fresh['review_token']}).status_code == 200
 
 
 def _legacy_copy(tmp_path):

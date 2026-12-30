@@ -1,10 +1,31 @@
 /** pywebview 原生能力（GUI 模式可用；浏览器模式下全部退回 null/no-op） */
 
+export interface WindowInfo {
+  id: string
+  slot: number
+  primary: boolean
+  homeSlot: number | null
+  platform: string
+  frameless: boolean
+  maximized: boolean
+  fullscreen: boolean
+}
 interface PywebviewApi {
+  draft_profile?(): Promise<string | null>
+  window_info?(): Promise<WindowInfo>
+  window_action?(action: string): Promise<boolean>
+  open_workspace?(token: string, x?: number, y?: number): Promise<unknown>
+  tab_preview?(token: string, image: string, grab: number[]): Promise<void>
+  workspace_drop_target?(): Promise<string | null>
+  close_window?(reason?: 'close'): Promise<void>
+  reconnect_reply?(token: string, status: 'busy' | 'cancel' | 'retry' | 'confirm'): Promise<boolean>
   set_ui_locale?(locale: string): Promise<void>
   pick_directory(): Promise<string | null>
   pick_game_files?(): Promise<string[]>
-  enable_package_drop?(): Promise<void>
+  pick_package?(operation: string, multiple: boolean): Promise<
+    { paths: string[]; ticket: string } | { error: 'unavailable' | 'invalid' } | null>
+  claim_package?(ticket: string, operation: string, paths: string[]): Promise<boolean>
+  enable_package_drop?(): Promise<string>
   pick_zip(): Promise<string | null>
   open_folder(path: string): Promise<void>
   open_url(url: string): Promise<void>

@@ -8,6 +8,7 @@ import {
   useMessage,
 } from 'naive-ui'
 import { api, toastError, toastOk } from '../api/client'
+import { useReviewDraft } from '../composables/useReviewDraft'
 
 export interface OverrideConflict {
   kind: string
@@ -61,6 +62,13 @@ function edited(row: Row) {
   return row.entry !== row.draftEntry || row.injected !== row.draftInjected
 }
 const dirty = computed(() => rows.value.some(edited))
+const drafts = useReviewDraft(() => 'export.conflicts', rows, edited,
+  ({ kind, label, original, entry, injected, entry_kind, entry_id, variable, revision, draftEntry, draftInjected }) =>
+    ({ kind, label, original, entry, injected, entry_kind, entry_id, variable, revision, draftEntry, draftInjected }))
+function confirmDiscard() {
+  drafts.discard()
+  emit('update:show', false)
+}
 function requestClose() {
   if (busy.value) return
   if (dirty.value) discard.value = true
@@ -95,15 +103,15 @@ async function load() {
       '/api/current/export/override-conflicts')
     if (token !== epoch) return
     if (data.project !== props.project) { failed.value = true; return }
-    const drafts = new Map(rows.value.filter(edited).map(r => [key(r), r]))
+    const local = new Map(drafts.previous().map(r => [key(r), r]))
     const fresh = data.rows.map(r => {
-      const previous = drafts.get(key(r))
+      const previous = local.get(key(r))
       if (!previous) return { ...r, draftEntry: r.entry, draftInjected: r.injected }
-      drafts.delete(key(r))
+      local.delete(key(r))
       return { ...previous, stale: previous.revision !== r.revision }
     })
     // 其他条目的人工草稿始终可复制。旧版本不得自动换用新版本号。
-    rows.value = [...Array.from(drafts.values(), r => ({ ...r, stale: true })), ...fresh]
+    rows.value = [...Array.from(local.values(), r => ({ ...r, stale: true })), ...fresh]
     modelRevision.value = data.model_revision || ''
     page.value = Math.min(page.value, pageCount.value)
   } catch (e) {
@@ -117,7 +125,7 @@ watch(() => [props.show, props.project], () => {
   ++epoch
   discard.value = busy.value = loading.value = false
   modelRevision.value = ''
-  rows.value = []
+  drafts.detach()
   page.value = 1
   if (props.show) void load()
 }, { immediate: true, flush: 'sync' })
@@ -255,5 +263,5 @@ async function revise(r: Row, action: 'save' | 'save_reference' | 'suggest', mod
     </n-space>
   </n-modal>
   <n-modal v-model:show="discard" preset="dialog" :closable="false" :mask-closable="false" :title="tr('放弃未保存的修改？')"
-    :positive-text="tr('确认')" :negative-text="tr('取消')" @positive-click="emit('update:show', false)" />
+    :positive-text="tr('确认')" :negative-text="tr('取消')" @positive-click="confirmDiscard" />
 </template>

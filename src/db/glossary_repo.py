@@ -64,6 +64,22 @@ class GlossaryRepo:
         self._conn.commit()
 
     @_auto_reconnect
+    def save_glossary_draft(self, en: str, cn: str, term_type: str | None, expected_id: str | None) -> None:
+        """原子提交术语草稿。无预期标识仅能新增，版本或存在性失配时拒绝覆盖。"""
+        from datetime import datetime
+        with self.exclusive_transaction() as conn:
+            existing = self.get_glossary_term(en)
+            if (glossary_selection_id(existing) if existing else None) != expected_id:
+                raise GlossarySelectionChanged
+            now = datetime.now().isoformat()
+            if existing:
+                conn.execute("""UPDATE glossary SET cn_term=?, term_type=COALESCE(?, term_type),
+                                created_at=?, user_confirmed=1 WHERE en_term=?""", (cn, term_type, now, en))
+            else:
+                conn.execute("""INSERT INTO glossary (en_term, cn_term, term_type, source, created_at, user_confirmed)
+                                VALUES (?, ?, ?, 'manual', ?, 1)""", (en, cn, term_type, now))
+
+    @_auto_reconnect
     def add_glossary_batch(self, terms: list[dict], *, default_source_lang: str = ''):
         """批量添加术语（去重，不覆盖已有，保留语言作用域）"""
         from datetime import datetime

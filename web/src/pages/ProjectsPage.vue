@@ -21,20 +21,22 @@ import { AddOutline, DownloadOutline, RefreshOutline } from '@vicons/ionicons5'
 import { api, isUploadCancelled, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import { nativeReady, pickDirectory } from '../api/native'
+import { newOperationId, type PackageSelection } from '../api/operationId'
+import UploadHistory from '../components/UploadHistory.vue'
 import FileDropSelect from '../components/FileDropSelect.vue'
 import ProgressLine from '../components/ProgressLine.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
-import { projectChecklist } from '../composables/onboarding'
 import { bytes, type Original, type Inventory, type Setup } from '../composables/preferences'
 import { useTranslationTargets } from '../composables/useTranslationTargets'
 import { defaultTarget, uiLocale, languageLabel } from '../i18n'
 import type { TranslationTarget } from '../lib/languageSwitch'
 import BackupChoice from '../components/BackupChoice.vue'
-import SetupChecklist from '../components/SetupChecklist.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
 import { usePageScroll } from '../composables/usePageScroll'
+import { legacyDestination, handledLegacyDestination } from '../lib/workspaceNavigation'
+import { draftProfile } from '../lib/workspaceDraft'
 import { usePageActivation } from '../composables/pageActivation'
 
 
@@ -49,9 +51,56 @@ const guiMode = ref(false)
 const local = computed(() => !session.remote && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname))
 
 /** 各表单对话框当前对应的上传任务（内联进度 + 取消） */
-const createUpload = computed(() => uploadsStore.ofKind('create'))
-const importUpload = computed(() => uploadsStore.ofKind('import'))
-const updateUpload = computed(() => uploadsStore.ofKind('update'))
+function usePackageUpload(clearPaths: () => void) {
+  const id = ref('')
+  const selection = ref<PackageSelection>()
+  const active = computed(() => uploadsStore.active(id.value))
+  function detach() {
+    uploadsStore.setDialogOpen(id.value, false)
+    id.value = ''
+    selection.value = undefined
+  }
+  function start(native: boolean) {
+    const chosen = native ? selection.value : undefined
+    const operation = chosen?.operationId ?? newOperationId()
+    let attempted = false
+    let rejected = false
+    const validSelection = () => id.value === operation && selection.value === chosen && local.value
+    id.value = operation
+    return {
+      operation,
+      hasTicket: !!chosen,
+      current: () => id.value === operation,
+      async claim(paths: string[]) {
+        if (!chosen) return
+        if (!validSelection()) throw new Error(tr('文件选择已失效，请重新选择'))
+        attempted = true
+        const valid = await window.pywebview?.api.claim_package?.(chosen.ticket, operation, [...paths])
+        if (!valid || !validSelection()) {
+          rejected = true
+          throw new Error(tr('文件选择已失效，请重新选择'))
+        }
+      },
+      finish() {
+        if (id.value !== operation) return
+        id.value = ''
+        // 成功后关闭表单会先 detach。失败或回包丢失时不能再次使用已尝试核销的票据。
+        if (attempted && chosen && selection.value?.ticket === chosen.ticket) {
+          clearPaths()
+          selection.value = undefined
+          if (!rejected) message.warning(tr('文件选择已失效，请重新选择'))
+        }
+      },
+    }
+  }
+  return { active, selection, start, detach, busy: computed(() => !!id.value) }
+}
+const createTransfer = usePackageUpload(() => { createPaths.value = [] })
+const updateTransfer = usePackageUpload(() => { updatePaths.value = [] })
+const importTransfer = usePackageUpload(() => { importPaths.value = [] })
+const { active: createUpload, selection: createSelection, busy: creating } = createTransfer
+const { active: updateUpload, selection: updateSelection, busy: updating } = updateTransfer
+const { active: importUpload, selection: importSelection, busy: importingLocal } = importTransfer
 
 async function browseDir() {
   const dir = await pickDirectory()
@@ -87,14 +136,12 @@ const {
   targets: targetOptions, options: targetSelectOptions, loading: targetLoading,
   failed: targetError, load: loadTargets,
 } = useTranslationTargets()
-const creating = ref(false)
 // 直接进入建项路由时，启动偏好可能晚于弹窗。手选后只使用本次选择。
 const targetOverride = ref<string>()
 const createTargetLocale = computed({
   get: () => targetOverride.value ?? defaultTarget.value,
   set: (locale: string) => { targetOverride.value = locale },
 })
-let createDialog = 0
 
 const selectedTarget = computed(() =>
   targetOptions.value.find(t => t.locale === createTargetLocale.value),
@@ -134,7 +181,7 @@ async function loadSource(name = '', id = '') {
 }
 
 function openCreate(id = '') {
-  createDialog++
+  createTransfer.detach()
   targetOverride.value = undefined
   void loadSource('', id)
   void loadTargets()
@@ -153,8 +200,7 @@ async function submitCreate() {
     message.warning(tr('请填写项目名称'))
     return
   }
-  creating.value = true
-  const request = createDialog
+  const request = createTransfer.start(createMethod.value === 'zip' && !!createPaths.value.length)
   try {
     let jobId: string
     if (createMethod.value === 'archive' && original.value) {
@@ -179,7 +225,13 @@ async function submitCreate() {
         version: versionLabel.value,
       }
       if (includeTargetLocale()) payload.target_locale = createTargetLocale.value
-      const data = await jobsStore.prepare(() => api.post<{ job_id: string }>('/api/projects/create', payload))
+      const data = await jobsStore.prepare(async () => {
+        if (packageSelected && request.hasTicket) {
+          await request.claim(createPaths.value)
+          return api.post<{ job_id: string }>('/api/projects/create', payload, request.operation)
+        }
+        return api.post<{ job_id: string }>('/api/projects/create', payload)
+      })
       jobId = data.job_id
     } else {
       if (!createZip.value) {
@@ -197,16 +249,16 @@ async function submitCreate() {
       if (includeTargetLocale()) form.append('target_locale', createTargetLocale.value)
       const data = await uploadsStore.upload<{ job_id: string }>(
         'create', `${tr('上传 ')}${createZip.value.name}${tr('（新建项目）')}`,
-        '/api/projects/create-zip', form)
+        '/api/projects/create-zip', form, request.operation)
       jobId = data.job_id
     }
-    if (request === createDialog) createVisible.value = false
+    if (request.current()) createVisible.value = false
     jobsStore.track(jobId)
   } catch (e) {
     if (isUploadCancelled(e)) return // 用户取消，无需报错
     toastError(message, e)
   } finally {
-    creating.value = false
+    request.finish()
   }
 }
 
@@ -215,11 +267,17 @@ const importVisible = ref(false)
 const importName = ref('')
 const importZip = ref<File | null>(null)
 const importPaths = ref<string[]>([])
-const importingLocal = ref(false)
 
 // ---- 更新版本 ----
 const updateVisible = ref(false)
+type Target = Pick<ProjectItem, 'project_id' | 'generation'>
+function targetQuery(p: Target) {
+  if (!p.project_id || !p.generation) return ''
+  return '?' + new URLSearchParams({ project_id: p.project_id, generation: String(p.generation) })
+}
 const updateName = ref('')
+const updateGuard = ref('')
+const updateTarget = ref<Target>()
 const updatePurpose = ref<'upgrade' | 'repair'>('upgrade')
 const updateMethod = ref<'path' | 'zip' | 'archive'>('path')
 const updateDir = ref('')
@@ -229,17 +287,18 @@ const updateParts = ref<File[]>([])
 const updatePaths = ref<string[]>([])
 const reportVisible = ref(false)
 const reportName = ref('')
+const reportTarget = ref<Target>()
 
 // 对话框开合 ⇄ 上传任务可见性：开着内联展示，关了转顶栏「后台任务」列表
-watch(createVisible, (v) => uploadsStore.setDialogOpen('create', v))
-watch(updateVisible, (v) => uploadsStore.setDialogOpen('update', v))
+watch(createVisible, v => { if (!v) createTransfer.detach() }, { flush: 'sync' })
+watch(updateVisible, v => { if (!v) updateTransfer.detach() }, { flush: 'sync' })
 watch(importVisible, (v) => {
-  uploadsStore.setDialogOpen('import', v)
   if (!v) {
+    importTransfer.detach()
     importPaths.value = []
     importZip.value = null
   }
-})
+}, { flush: 'sync' })
 
 // 外壳按「路径 + 当前项目 + 切换计数」缓存本页实例，keep-alive 不停掉缓存
 // 实例的监听：路由触发的弹窗与任务刷新只在激活时响应，停用时关掉弹窗
@@ -252,10 +311,21 @@ const { isActive } = usePageActivation(() => {
   reportVisible.value = false
 })
 
-function openProjectUpdate(p: ProjectItem, purpose: 'upgrade' | 'repair') {
+let maintenanceIntent = 0
+async function openProjectUpdate(p: ProjectItem, purpose: 'upgrade' | 'repair') {
+  const intent = ++maintenanceIntent
+  const prepare = window.rtWorkspace?.prepareMaintenance
+  if (prepare) {
+    try {
+      if (!await prepare(p.name, p.project_id, p.generation) || intent !== maintenanceIntent || !isActive.value) return
+    } catch (error) { toastError(message, error); return }
+  }
+  updateTransfer.detach()
   void loadSource(purpose === 'repair' ? p.name : '')
   previousDir.value = purpose === 'repair' ? p.game_dir : ''
   updateName.value = p.name
+  updateGuard.value = targetQuery(p)
+  updateTarget.value = {project_id:p.project_id, generation:p.generation}
   updatePurpose.value = purpose
   updateDir.value = ''
   updateZip.value = null
@@ -273,7 +343,8 @@ function openRepair(p: ProjectItem) {
   openProjectUpdate(p, 'repair')
 }
 
-function openReport(name: string) {
+function openReport(name: string, expected: Target) {
+  reportTarget.value = expected
   reportName.value = name
   reportVisible.value = true
 }
@@ -284,23 +355,50 @@ async function browseUpdateDir() {
 }
 
 async function submitUpdate() {
+  if (updating.value || loadingSource.value) return
+  const method = updateMethod.value
+  const paths = [...updatePaths.value]
+  const request = updateTransfer.start(method === 'zip' && !!paths.length)
+  // 维护预检和原生核销都可能等待用户操作。即使切换后又切回，也需重新确认提交。
+  let changed = false
+  const stop = watch(
+    [updateMethod, updateDir, updatePaths, updateSelection, updateZip, updateParts,
+      backup, versionLabel, local, updateTarget, () => original.value?.id],
+    () => { changed = true },
+    { flush: 'sync', deep: true, once: true },
+  )
   try {
     let jobId: string
+    const prepare = window.rtWorkspace?.prepareMaintenance
+    if (prepare && !await prepare(updateName.value, updateTarget.value?.project_id, updateTarget.value?.generation)) return
+    if (!request.current() || !isActive.value) return
+    if (changed) { message.warning(tr('已取消') + ' · ' + tr('重试')); return }
     const encName = encodeURIComponent(updateName.value)
-    if (updateMethod.value === 'archive' && original.value) {
+    if (method === 'archive' && original.value) {
       const backupId = original.value.id
       const data = await jobsStore.prepare(() => api.post<{job_id:string}>(
-        `/api/projects/${encName}/update`, {backup_id: backupId}))
+        `/api/projects/${encName}/update${updateGuard.value}`, {backup_id: backupId}))
       jobId = data.job_id
-    } else if (local.value && (updateMethod.value === 'path' || (updateMethod.value === 'zip' && updatePaths.value.length))) {
-      const packageSelected = updateMethod.value === 'zip'
+    } else if (local.value && (method === 'path' || (method === 'zip' && paths.length))) {
+      const packageSelected = method === 'zip'
       if (!packageSelected && !updateDir.value.trim()) {
         message.warning(updatePurpose.value === 'repair'
           ? tr('请选择原始游戏目录') : tr('请填写新版本游戏目录'))
         return
       }
-      const data = await jobsStore.prepare(() => api.post<{ job_id: string }>(
-        `/api/projects/${encName}/update`, { ...(packageSelected ? { game_files: updatePaths.value } : { game_dir: updateDir.value }), backup: backup.value, version:versionLabel.value }))
+      const url = `/api/projects/${encName}/update${updateGuard.value}`
+      const payload = { ...(packageSelected ? { game_files: paths } : { game_dir: updateDir.value }),
+        backup: backup.value, version: versionLabel.value }
+      const data = await jobsStore.prepare(async () => {
+        if (packageSelected && request.hasTicket) {
+          await request.claim(paths)
+          // 已核销的票据由 finish 清理并提示重选，不能继续提交旧请求。
+          if (changed || !request.current() || !isActive.value) return
+          return api.post<{ job_id: string }>(url, payload, request.operation)
+        }
+        return api.post<{ job_id: string }>(url, payload)
+      })
+      if (!data) return
       jobId = data.job_id
     } else {
       if (!updateZip.value) {
@@ -316,49 +414,56 @@ async function submitUpdate() {
       const actionLabel = updatePurpose.value === 'repair' ? tr('修复项目') : tr('更新版本')
       const data = await uploadsStore.upload<{ job_id: string }>(
         'update', `${tr('上传 ')}${updateZip.value.name}（${actionLabel}）`,
-        `/api/projects/${encName}/update-zip`, form)
+        `/api/projects/${encName}/update-zip${updateGuard.value}`, form, request.operation)
       jobId = data.job_id
     }
-    updateVisible.value = false
+    if (request.current()) updateVisible.value = false
     jobsStore.track(jobId)
   } catch (e) {
     if (isUploadCancelled(e)) return // 用户取消，无需报错
     toastError(message, e)
-  }
+  } finally { stop(); request.finish() }
 }
 
 async function submitImport() {
   if (importingLocal.value || importUpload.value) return
   if (local.value && importPaths.value.length) {
-    importingLocal.value = true
+    const request = importTransfer.start(true)
     try {
       const form = new FormData()
       form.append('name', importName.value)
       form.append('local_file', importPaths.value[0])
-      const data = await jobsStore.prepare(() => api.postForm<{ job_id: string }>('/api/projects/import', form))
-      importVisible.value = false
+      const data = await jobsStore.prepare(async () => {
+        if (request.hasTicket) {
+          await request.claim(importPaths.value)
+          return api.postForm<{ job_id: string }>('/api/projects/import', form, request.operation)
+        }
+        return api.postForm<{ job_id: string }>('/api/projects/import', form)
+      })
+      if (request.current()) importVisible.value = false
       jobsStore.track(data.job_id)
     } catch (e) { toastError(message, e) }
-    finally { importingLocal.value = false }
+    finally { request.finish() }
     return
   }
   if (!importZip.value) {
     message.warning(tr('请先选择 zip 文件'))
     return
   }
+  const request = importTransfer.start(false)
   try {
     const form = new FormData()
     form.append('name', importName.value)
     form.append('file', importZip.value)
     const data = await uploadsStore.upload<{ job_id: string }>(
       'import', `${tr('上传 ')}${importZip.value.name}${tr('（导入项目）')}`,
-      '/api/projects/import', form)
-    importVisible.value = false
+      '/api/projects/import', form, request.operation)
+    if (request.current()) importVisible.value = false
     jobsStore.track(data.job_id)
   } catch (e) {
     if (isUploadCancelled(e)) return // 用户取消，无需报错
     toastError(message, e)
-  }
+  } finally { request.finish() }
 }
 
 // 项目类任务终结 → 刷新列表/会话/项目包；建项目成功 → 自动打开（对齐旧版）
@@ -376,6 +481,17 @@ watch(
     await handleTerminalJobs()
   })
 
+/** 只接受发布回执。更新任务自身的 generation 仍是更新前的代次。 */
+function publishedTarget(name: string, result: Record<string, unknown> | null) {
+  const id = result?.project_id
+  const generation = result?.generation
+  if (typeof id !== 'string' || !id || typeof generation !== 'number' ||
+      !Number.isSafeInteger(generation) || generation < 1) return
+  if (store.list.some(p => p.name === name && p.project_id === id && p.generation === generation)) {
+    return { project_id: id, generation }
+  }
+}
+
 /** 建项/更新成功的收尾（handledJobs 模块级共享：多个缓存实例只处理一次） */
 async function handleTerminalJobs() {
   if (!isActive.value || route.path !== '/projects') return
@@ -386,19 +502,19 @@ async function handleTerminalJobs() {
       const name = (j.payload?.name as string) || ''
       if (name) {
         const success = `${tr('项目 "')}${name}${tr('" 创建成功！')}`
+        const target = publishedTarget(name, j.result)
         // 新表单优先。后台完成时切换项目会让 KeepAlive 换掉正在填写的页面。
-        if (route.query.dialog || route.query.original || route.query.repair ||
+        if (!target || !window.rtWorkspace || route.query.dialog || route.query.original || route.query.repair ||
             createVisible.value || importVisible.value || updateVisible.value || editVisible.value ||
             jobsStore.activeJobs.some(job => job.kind !== 'embedded.auto')) {
           toastOk(message, success)
           continue
         }
         try {
-          await session.open(name)
+          // 工作区同步从同一项目列表取得已核对的代次，打开会话时由服务端再校验。
+          await window.rtWorkspace.open(name, '/overview', target.project_id)
           await store.refresh()
           toastOk(message, success)
-          // 建项即进入下一步：落到概览（检查单/下一步卡）
-          if (route.path === '/projects' && !route.query.dialog) void router.push('/overview')
         } catch (e) {
           toastError(message, e)
         }
@@ -407,13 +523,17 @@ async function handleTerminalJobs() {
       // 版本更新成功 → 弹出更新报告（继承/新增/复核/失效统计）
       handledJobs.add(j.id)
       const name = (j.payload?.name as string) || ''
-      if (name) openReport(name)
+      const target = publishedTarget(name, j.result)
+      if (target) openReport(name, target)
+      else toastOk(message, tr('更新完成'))
     }
   }
 }
 
 // 页面不在前台时终结的项目任务，回到本页时补处理
 onActivated(async () => {
+  if ([...jobsStore.jobs.values()].some(j => j.status === 'succeeded' && !handledJobs.has(j.id)
+      && (j.kind === 'project.create' || j.kind === 'project.update'))) await store.refresh()
   await handleTerminalJobs()
   for (const p of store.list) await loadPackages(p.name)
 })
@@ -422,11 +542,17 @@ onActivated(async () => {
 const editVisible = ref(false)
 const editOldName = ref('')
 const editName = ref('')
+const editGuard = ref('')
 
 async function openEdit(p: ProjectItem) {
   try {
-    const meta = await api.get<{ name: string }>(
+    const meta = await api.get<Target & { name: string }>(
       `/api/projects/${encodeURIComponent(p.name)}/meta`)
+    if (p.project_id && (p.project_id !== meta.project_id || p.generation !== meta.generation)) {
+      message.warning(tr('项目已变化，请打开原项目并核对范围'))
+      return
+    }
+    editGuard.value = targetQuery(meta)
     editOldName.value = p.name
     editName.value = meta.name
     editVisible.value = true
@@ -437,7 +563,7 @@ async function openEdit(p: ProjectItem) {
 
 async function saveEdit() {
   try {
-    await api.patch(`/api/projects/${encodeURIComponent(editOldName.value)}`, {
+    await api.patch(`/api/projects/${encodeURIComponent(editOldName.value)}${editGuard.value}`, {
       new_name: editName.value,
     })
     editVisible.value = false
@@ -452,28 +578,53 @@ async function saveEdit() {
 // ---- 操作 ----
 async function openProject(p: ProjectItem) {
   try {
-    await session.open(p.name)
-    await store.refresh()
+    if (window.rtWorkspace && p.project_id) {
+      await window.rtWorkspace.open(p.name, legacyDestination(), p.project_id)
+      handledLegacyDestination()
+    } else {
+      await session.open(p.name)
+      await store.refresh()
+    }
     toastOk(message, `${tr('已打开项目: ')}${p.name}`)
   } catch (e) {
     toastError(message, e)
   }
 }
 
-async function deleteProject(p: ProjectItem) {
+async function deleteProject(p: ProjectItem, retain = '') {
   try {
+    const guard = targetQuery(p)
+    const decision = retain ? (guard ? '&' : '?') + 'retain_drafts=' + encodeURIComponent(retain) : ''
     const data = await jobsStore.prepare(() => api.del<{ job_id: string }>(
-      `/api/projects/${encodeURIComponent(p.name)}`))
+      `/api/projects/${encodeURIComponent(p.name)}${guard}${decision}`))
     jobsStore.track(data.job_id)  // 进度/失败走任务对话框（含 traceback）
   } catch (e) {
+    const error = e as { code?:string; detail?:string }
+    if (!retain && error.code === 'DRAFTS_PRESENT' && error.detail) {
+      if (window.confirm(tr('项目有未提交的草稿。删除项目并保留草稿？'))) await deleteProject(p, error.detail)
+      return
+    }
     toastError(message, e)
   }
+}
+
+async function exportDrafts() {
+  try {
+    const data = await api.post<{records: unknown[]}>('/api/home/drafts/archive', {profile:draftProfile()})
+    if (!data.records.length) { message.info(tr('当前草稿为空')); return }
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)], {type:'application/json'}))
+    const link = document.createElement('a')
+    link.download = 'drafts.json'
+    link.href = url
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+  } catch (e) { toastError(message, e) }
 }
 
 async function exportZip(p: ProjectItem) {
   try {
     const data = await jobsStore.prepare(() => api.post<{ job_id: string }>(
-      `/api/projects/${encodeURIComponent(p.name)}/export-zip`))
+      `/api/projects/${encodeURIComponent(p.name)}/export-zip${targetQuery(p)}`))
     jobsStore.track(data.job_id)
   } catch (e) {
     toastError(message, e)
@@ -493,12 +644,31 @@ async function revealPackages(name: string) {
   }
 }
 
-onMounted(async () => {
-  guiMode.value = await nativeReady()
-  await store.refresh()
-  for (const p of store.list) await loadPackages(p.name)
+const repairQuery = computed(() => isActive.value && route.path === '/projects' &&
+  route.query.repair !== undefined ? route.query : null)
+const duplicateNames = ref<string[]>([])
+watch(() => isActive.value && route.path === '/projects' ? store.list : null, async (list, _, onCleanup) => {
+  if (!list) return
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const result = await api.get<{duplicates:string[]}>('/api/projects/conflicts')
+    if (current) duplicateNames.value = result.duplicates ?? []
+  } catch (e) {
+    if (current) toastError(message, e)
+  }
 })
-usePageScroll(() => store.refresh())
+async function loadCatalogPackages(projects: ProjectItem[]) {
+  for (const p of projects) await loadPackages(p.name)
+}
+onMounted(async () => {
+  const repairing = !!repairQuery.value
+  guiMode.value = await nativeReady()
+  if (repairing) return
+  await store.refresh()
+  await loadCatalogPackages(store.list)
+})
+usePageScroll(() => { if (!repairQuery.value) return store.refresh() })
 
 // 顶栏项目菜单的「新建/导入…」经 ?dialog=create|import 触发本页弹窗
 watch(() => [isActive.value, route.path, route.query.dialog] as const, ([active, path, dialog]) => {
@@ -511,19 +681,27 @@ watch(() => [isActive.value, route.path, route.query.dialog] as const, ([active,
   void router.replace({ query })
 }, { immediate: true })
 
-// 概览点击修复后进入这里；项目列表尚未加载时保留参数等待。
-watch(
-  () => [route.query.repair, store.list, isActive.value] as const,
-  ([name]) => {
-    if (!isActive.value) return
-    if (typeof name !== 'string' || !name) return
-    const project = store.list.find((p) => p.name === name)
-    if (!project) return
-    openRepair(project)
-    void router.replace({ query: {} })
-  },
-  { immediate: true },
-)
+// 概览与备份入口都要核对新目录，不能用缓存里的同名项目补全旧链接。
+watch(repairQuery, async (link, _, cleanup) => {
+  if (!link) return
+  let stale = false
+  cleanup(() => { stale = true })
+  const { repair, project_id, generation, ...query } = link
+  try {
+    const projects = await api.get<ProjectItem[]>('/api/projects')
+    if (stale) return
+    store.list = projects
+    const project = projects.find(p => p.name === repair && p.project_id && p.project_id === project_id &&
+      p.generation && Number.isSafeInteger(p.generation) && p.generation > 0 && String(p.generation) === generation)
+    if (project) openRepair(project)
+    else message.warning(tr('项目身份或版本已变化，请刷新项目列表'))
+    void loadCatalogPackages(projects).catch(e => toastError(message, e))
+  } catch (e) {
+    if (!stale) toastError(message, e)
+  } finally {
+    if (!stale) void router.replace({ query })
+  }
+}, { immediate: true })
 
 watch(() => [isActive.value, route.query.original] as const, ([active,id]) => {
   if (!active || route.path !== '/projects' || typeof id !== 'string') return
@@ -550,22 +728,6 @@ watch(() => {
   cleanup(() => {stale = true; clearTimeout(timer)})
 })
 
-// ---- 首启空态（流程引导，可收起） ----
-const firstRunDismissed = ref(
-  (() => { try { return localStorage.getItem('rt.onboarding.firstRun.dismissed') === '1' } catch { return false } })())
-const firstRunItems = computed(() => projectChecklist(session, false))
-const firstRunStep = computed(() => (session.hasTranslator ? 'project' : 'model'))
-const firstRunCta = computed(() => (firstRunStep.value === 'model' ? tr('配置模型') : tr('新建项目')))
-
-function onFirstRunAction(key: string) {
-  if (key === 'model') void router.push('/settings?new=1')
-  else openCreate()
-}
-
-function dismissFirstRun() {
-  firstRunDismissed.value = true
-  try { localStorage.setItem('rt.onboarding.firstRun.dismissed', '1') } catch { /* 忽略 */ }
-}
 </script>
 
 <template>
@@ -577,20 +739,19 @@ function dismissFirstRun() {
         </template>
         <template #actions>
           <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate()">{{ tr('新建项目') }}</n-button>
+          <upload-history />
           <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入项目') }}</n-button>
+          <n-button v-if="draftProfile()" size="small" @click="exportDrafts">{{ tr('草稿') }} · {{ tr('导出') }}</n-button>
           <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="store.refresh()" />
         </template>
       </page-toolbar>
     </template>
 
-    <div v-if="!store.list.length" style="margin-top: 40px; max-width: 560px">
-      <n-empty v-if="firstRunDismissed" :description="tr('暂无项目')" />
-      <setup-checklist
-        v-else :items="firstRunItems" :current-key="firstRunStep"
-        :current-cta="firstRunCta" @action="onFirstRunAction"
-        @dismiss="dismissFirstRun"
-      />
-    </div>
+    <n-card v-if="duplicateNames.length" size="small" role="alert" style="margin-bottom: 10px">
+      <n-text type="warning">{{ tr('项目标识重复，请重新导入副本') }}</n-text>
+      <ul><li v-for="name in duplicateNames" :key="name">{{ name }}</li></ul>
+    </n-card>
+    <n-empty v-else-if="!store.list.length" :description="tr('暂无项目')" style="margin-top: 40px" />
 
     <n-card v-for="p in store.list" :key="p.name" size="small" style="margin-bottom: 10px">
       <n-space align="center" justify="space-between">
@@ -634,7 +795,7 @@ function dismissFirstRun() {
         <n-button v-if="packages[p.name]?.length" size="small" quaternary @click="revealPackages(p.name)">
           {{ tr('打开导出目录（') }}{{ packages[p.name].length }} {{ tr('个包）') }}
         </n-button>
-        <n-button size="small" quaternary @click="openReport(p.name)">{{ tr('更新报告') }}</n-button>
+        <n-button size="small" quaternary @click="openReport(p.name, p)">{{ tr('更新报告') }}</n-button>
       </div>
     </n-card>
 
@@ -687,7 +848,7 @@ function dismissFirstRun() {
           <n-button v-if="guiMode" size="small" @click="browseDir">{{ tr('浏览…') }}</n-button>
         </n-input-group>
         <file-drop-select
-          v-else-if="createMethod === 'zip'" v-model:paths="createPaths" :local="local" :system-picker="session.localPicker"
+          v-else-if="createVisible && createMethod === 'zip'" v-model:paths="createPaths" v-model:selection="createSelection" :local="local" :system-picker="session.localPicker"
           v-model="createZip" v-model:companions="createParts"
           accept=".zip,.apk,.obb,.xapk,.apks,.rpa"
           :placeholder="tr('点击或拖拽选择游戏 zip') + ' / APK (+ OBB / RPA) / XAPK / APKS'"
@@ -705,6 +866,7 @@ function dismissFirstRun() {
                       @click="uploadsStore.cancel(createUpload.id)">{{ tr('取消上传') }}</n-button>
           </n-space>
           <progress-line :value="createUpload.pct" processing />
+          <n-text depth="3" class="rt-fs12 rt-path-text">{{ tr('操作编号') }} · {{ createUpload.id }}</n-text>
         </div>
       </n-space>
       <template #footer>
@@ -751,7 +913,7 @@ function dismissFirstRun() {
           <n-button v-if="guiMode" size="small" @click="browseUpdateDir">{{ tr('浏览…') }}</n-button>
         </n-input-group>
         <file-drop-select
-          v-else-if="updateMethod === 'zip'" v-model:paths="updatePaths" :local="local" :system-picker="session.localPicker"
+          v-else-if="updateVisible && updateMethod === 'zip'" v-model:paths="updatePaths" v-model:selection="updateSelection" :local="local" :system-picker="session.localPicker"
           v-model="updateZip" v-model:companions="updateParts"
           accept=".zip,.apk,.obb,.xapk,.apks,.rpa"
           :placeholder="(updatePurpose === 'repair'
@@ -770,6 +932,7 @@ function dismissFirstRun() {
                       @click="uploadsStore.cancel(updateUpload.id)">{{ tr('取消上传') }}</n-button>
           </n-space>
           <progress-line :value="updateUpload.pct" processing />
+          <n-text depth="3" class="rt-fs12 rt-path-text">{{ tr('操作编号') }} · {{ updateUpload.id }}</n-text>
         </div>
       </n-space>
       <template #footer>
@@ -777,7 +940,7 @@ function dismissFirstRun() {
           <n-button @click="updateVisible = false">
             {{ updateUpload ? tr('关闭（后台继续）') : tr('取消') }}
           </n-button>
-          <n-button type="primary" :loading="!!updateUpload" :disabled="loadingSource || !!updateUpload"
+          <n-button type="primary" :loading="updating" :disabled="loadingSource || updating"
                     @click="submitUpdate">
             {{ updatePurpose === 'repair' ? tr('开始修复') : tr('开始更新') }}
           </n-button>
@@ -785,13 +948,14 @@ function dismissFirstRun() {
       </template>
     </n-modal>
 
-    <update-report-dialog v-model:show="reportVisible" :project-name="reportName" />
+    <update-report-dialog v-model:show="reportVisible" :project-name="reportName"
+                          :project-id="reportTarget?.project_id" :generation="reportTarget?.generation" />
 
     <!-- 导入项目 -->
     <n-modal :mask-closable="false" v-model:show="importVisible" preset="card" :title="tr('导入项目')" style="width: min(480px, 96vw)">
       <n-space vertical>
         <n-input v-model:value="importName" :placeholder="tr('项目名称（留空则用包内名称）')" />
-        <file-drop-select v-model:paths="importPaths" :local="local" :system-picker="session.localPicker"
+        <file-drop-select v-if="importVisible" v-model:paths="importPaths" v-model:selection="importSelection" :local="local" :system-picker="session.localPicker"
           v-model="importZip" accept=".zip"
           :placeholder="tr('点击或拖拽选择项目包 zip')"
         />
@@ -805,6 +969,7 @@ function dismissFirstRun() {
                       @click="uploadsStore.cancel(importUpload.id)">{{ tr('取消上传') }}</n-button>
           </n-space>
           <progress-line :value="importUpload.pct" processing />
+          <n-text depth="3" class="rt-fs12 rt-path-text">{{ tr('操作编号') }} · {{ importUpload.id }}</n-text>
         </div>
       </n-space>
       <template #footer>

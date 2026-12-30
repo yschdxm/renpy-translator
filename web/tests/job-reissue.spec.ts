@@ -1,6 +1,13 @@
 import { expect, it, vi } from 'vitest'
 import { jobReissue, jobKindMeta, needsNewSelection, formatJobSummary } from '../src/lib/jobMeta'
 
+it.each(['export.game', 'texts.translate-all.ui'])('只读历史 %s 不能按旧结果重发', kind => {
+  const post = vi.fn()
+  expect(jobReissue(kind, post, { id: 'old', status: 'failed', history_only: true,
+    payload: { resume_version: 1 }, result: { platform_errors: { mac: 'error' } } })).toBeNull()
+  expect(post).not.toHaveBeenCalled()
+})
+
 it.each(['texts.translate-all.dialogue', 'texts.translate-all.ui', 'names.translate-all.both',
   'texts.translate-page.dialogue', 'unknown'])('never reissues %s without a verified scope', (kind) => {
   const post = vi.fn()

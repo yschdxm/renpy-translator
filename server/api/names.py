@@ -12,6 +12,7 @@ from services.review_plan import ReviewIn, ReviewPageIn
 from ..target_prompts import checked, name_templates
 from ..deps import editing, require_project
 from ..tasks.model_job import start_model_job
+from ..model_admission import check_selection
 from ..errors import ApiError
 from ..state import AppState
 
@@ -122,6 +123,7 @@ class UpdateNameIn(BaseModel):
     variable: str = ''
     character_id: int | None = None
     expected_display_name: str | None = None
+    expected_revision: str | None = None
     group_action: Literal['', 'sync', 'ungroup'] = ''
     group_digest: str = ''
 
@@ -141,6 +143,7 @@ def _resolve_target_char(
     variable: str = '',
     character_id: int | None = None,
     expected_display_name: str | None = None,
+    expected_revision: str | None = None,
 ) -> tuple[int | None, str]:
     """统一解析更新目标角色，确保组校验与实际写入指向完全同一条记录。
 
@@ -151,6 +154,9 @@ def _resolve_target_char(
     """
     chars = db.get_characters()
     by_id = {int(c['id']): c for c in chars if c.get('id')}
+    if expected_revision is not None and (character_id not in by_id or
+                                          character_revision(by_id[character_id]) != expected_revision):
+        raise ApiError(409, 'SCOPE_CHANGED', '角色已变化或正在处理，请刷新后重试。')
     if character_id is not None:
         c = by_id.get(int(character_id))
         if not c:
@@ -202,7 +208,7 @@ def _update_name_atomic(db, display_name: str, req: UpdateNameIn) -> dict:
 
     def _run():
         target_id, err_code = _resolve_target_char(
-            db, display_name, req.variable, req.character_id, req.expected_display_name,
+            db, display_name, req.variable, req.character_id, req.expected_display_name, req.expected_revision,
         )
         if err_code == 'BAD_CHARACTER_TARGET':
             raise ApiError(400, 'BAD_CHARACTER_TARGET', '角色 ID、变量名或显示名不一致，请刷新后重试')
@@ -227,7 +233,7 @@ def _update_name_atomic(db, display_name: str, req: UpdateNameIn) -> dict:
             db._conn.execute('BEGIN IMMEDIATE')
             # 事务内二次核对目标角色身份与激活同名组状态
             target_id2, err2 = _resolve_target_char(
-                db, display_name, req.variable, req.character_id, req.expected_display_name,
+                db, display_name, req.variable, req.character_id, req.expected_display_name, req.expected_revision,
             )
             if err2 or target_id2 != target_id:
                 raise ApiError(400, 'BAD_CHARACTER_TARGET', '角色身份已变化，请刷新后重试')
@@ -287,7 +293,9 @@ async def translate_one(display_name: str, req: TranslateOneIn,
     with state.jobs.claim_one(project, 'names', original['id']):
         if hasattr(state, 'require_model_ready'):
             await state.run_sync(state.require_model_ready)
-        service = state.get_name_service(max_context_tokens=await _max_context_tokens(state))
+        max_context = await _max_context_tokens(state)
+        check_selection(state)
+        service = state.get_name_service(max_context_tokens=max_context)
         # 服务实例随项目会话缓存复用：清掉上次批量任务的残留状态
         # （取消标记与指向已结束 job 的 hooks），理由见 begin_single()
         service.begin_single()
@@ -1498,6 +1506,8 @@ def _preview_language_change(db, req: LanguageUpdateIn) -> dict:
 
     digest = hashlib.sha256(json.dumps({
         'req': req.model_dump(exclude={'digest'}),
+        'project_id': db.get_meta('translation_project_id'),
+        'generation': db.get_meta('workspace_generation'),
         'cur_mode': cur_cfg.mode,
         'cur_proj': cur_cfg.project_language,
         'cur_ui': cur_cfg.ui_language,
@@ -1675,15 +1685,16 @@ async def preview_tl_layer_archive(req: LayerArchiveIn = LayerArchiveIn(),
                                    state: AppState = Depends(require_project)):
     """预览将主表中已确认的非活动层旧行归档移出主表的影响（零修改、保留完整恢复快照）。"""
     from services.tl_layer_isolation import preview_layer_archive
-    return await state.run_sync(preview_layer_archive, state.db, req.target_language)
+    return await state.db_call(preview_layer_archive, state.db, req.target_language)
 
 
 @router.post('/layers/archive/apply')
 async def apply_tl_layer_archive(req: LayerArchiveIn, state: AppState = Depends(editing('language.edit', '修改语言或翻译层'))):
     """单库事务归档主表中的非活动层旧行并校验行数/译文守恒（普通重扫绝不调用）。"""
     from services.tl_layer_isolation import apply_layer_archive
+    from ..project_layers import apply_layer_change
     try:
-        return await state.run_sync(apply_layer_archive, state.db, req.digest, req.target_language)
+        return await apply_layer_change(state, apply_layer_archive, req.digest, req.target_language)
     except ValueError as exc:
         raise ApiError(409, 'LAYER_ARCHIVE_CONFLICT', str(exc)) from exc
 
@@ -1693,14 +1704,15 @@ async def preview_tl_layer_restore(req: LayerRestoreIn = LayerRestoreIn(),
                                    state: AppState = Depends(require_project)):
     """预览从归档批次恢复非活动层旧行（检查 ID 占用与关联冲突，禁止覆盖新数据）。"""
     from services.tl_layer_isolation import preview_layer_restore
-    return await state.run_sync(preview_layer_restore, state.db, req.batch_id)
+    return await state.db_call(preview_layer_restore, state.db, req.batch_id)
 
 
 @router.post('/layers/restore/apply')
 async def apply_tl_layer_restore(req: LayerRestoreIn, state: AppState = Depends(editing('language.edit', '修改语言或翻译层'))):
     """校验摘要后单库事务原样恢复归档批次（含原 ID、模板、绑定与关联引用）。"""
     from services.tl_layer_isolation import apply_layer_restore
+    from ..project_layers import apply_layer_change
     try:
-        return await state.run_sync(apply_layer_restore, state.db, req.batch_id, req.digest)
+        return await apply_layer_change(state, apply_layer_restore, req.batch_id, req.digest)
     except ValueError as exc:
         raise ApiError(409, 'LAYER_RESTORE_CONFLICT', str(exc)) from exc

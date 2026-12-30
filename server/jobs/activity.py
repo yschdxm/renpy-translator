@@ -98,6 +98,14 @@ class JobActivityState:
                     self._publish_locked(now)
             return self._version
 
+    def flush_pending(self) -> bool:
+        """尾帧定时器可能提前唤醒，显式发布尚未送达的快照。"""
+        with self._lock:
+            if not self._pending:
+                return False
+            self._publish_locked(self._clock())
+            return True
+
     def update(self, event: dict) -> bool:
         """写入一条请求活动事件；返回是否触发了新快照版本。"""
         if not isinstance(event, dict):

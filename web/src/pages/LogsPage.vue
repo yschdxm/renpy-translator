@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useWorkspaceVisible } from '../composables/useWorkspaceVisible'
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { NButton, NEmpty, NSelect, NSwitch, NText } from 'naive-ui'
 import { api } from '../api/client'
@@ -195,8 +196,11 @@ function stop() {
   pending = undefined
   loading.value = false
 }
+const workspaceVisible = useWorkspaceVisible()
+const active = ref(true)
+watch(workspaceVisible, visible => { if (visible && active.value) start(); else stop() })
 function start() {
-  if (timer !== undefined) return
+  if (!workspaceVisible.value || timer !== undefined) return
   void refresh()
   if (following.value) timer = window.setInterval(() => refresh(), 3000)
 }
@@ -210,8 +214,8 @@ function follow(value: boolean) {
   }
 }
 onMounted(start)
-onActivated(start)
-onDeactivated(stop)
+onActivated(() => { active.value = true; start() })
+onDeactivated(() => { active.value = false; stop() })
 onUnmounted(stop)
 </script>
 

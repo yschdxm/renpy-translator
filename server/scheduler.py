@@ -14,9 +14,11 @@ repeat_policy: once | daily。错过时间点/窗口不补跑（电脑未开即�
 打开的项目；jobs/logger/项目管理器复用全局 AppState。
 """
 import asyncio
+import sqlite3
 from contextlib import nullcontext
 from datetime import datetime, timedelta
 
+from .appdb import RETIRED_RETRY
 from .errors import ApiError
 from .jobs.registry import JobRegistry
 
@@ -24,17 +26,20 @@ from .jobs.registry import JobRegistry
 class ProjectRuntime:
     """指定项目的执行上下文（鸭子类型兼容 AppState 的任务工厂用法）。
 
-    db/translator/translation_service/name_service 指向目标项目；
-    其余属性（jobs/logger/run_sync/db_lock/project_manager/sdk_manager…）
-    经 __getattr__ 委托全局 AppState。
+    仅共享明确声明的应用服务。项目库、翻译器和人名服务均属于目标项目。
     """
 
+    _shared = ('root', 'app_db', 'jobs', 'logger', 'run_sync', 'project_manager',
+               'sdk_manager', 'resolve_sdk_path', 'name_prep', 'workspaces', 'temp_dir')
     __slots__ = ('_base', 'current_project', 'db', 'translator',
-                 'translation_service', '_name_service', 'stop_at', '_closed')
+                 'translation_service', '_name_service', 'stop_at', '_closed', *_shared)
 
     def __init__(self, base, current_project, db, translator,
                  translation_service):
         self._base = base
+        for key in self._shared:
+            if hasattr(base, key):
+                setattr(self, key, getattr(base, key))
         self.current_project = current_project
         self.db = db
         self.translator = translator
@@ -43,12 +48,10 @@ class ProjectRuntime:
         self.stop_at = None
         self._closed = False
 
-    def __getattr__(self, name):
-        return getattr(self._base, name)
-
     async def db_call(self, fn, *args, **kwargs):
-        """与 AppState.db_call 同语义（共享 db 写锁，避免并发写）"""
-        async with self._base.db_lock:
+        """与交互任务共享指定项目的写锁。"""
+        ws = getattr(self._base, 'workspaces', None)
+        async with (ws.lock_for(self.current_project) if ws else self._base.db_lock):
             return await self._base.run_sync(fn, *args, **kwargs)
 
     def get_name_service(self, max_context_k: int = None,
@@ -83,6 +86,28 @@ class ProjectRuntime:
                     svc.close()
                 except Exception:
                     pass
+
+
+class _BatchRuntime(ProjectRuntime):
+    """批译和人名服务借用本次调度的独占翻译器，连接仍由原运行时收尾。"""
+
+    def __init__(self, rt):
+        super().__init__(rt._base, rt.current_project, rt.db, rt.translator, rt.translation_service)
+        self.stop_at = rt.stop_at
+
+    def require_model_ready(self):
+        from config_manager import validate_model_capacity
+        cfg = self.translator.config
+        try:
+            validate_model_capacity(cfg.max_context, cfg.max_tokens, provider=cfg.provider, api_base=cfg.api_base)
+        except ValueError as exc:
+            raise ApiError(400, 'MODEL_CONFIG_INCOMPLETE',
+                           f'模型配置「{cfg.config_name}」不完整或无效：{exc}，请前往「模型配置」补全') from exc
+        return cfg
+
+    def build_frozen_translator(self):
+        # 重新读取全局配置会把等待人名准备的任务转到新端点，甚至刷新已撤销的额度版本。
+        return self.translator, self.require_model_ready()
 
 
 # ---- 调度判定（纯函数，可单测） ----
@@ -238,9 +263,9 @@ def validate_params(kind: str, params: dict) -> None:
         fields = {'filter_mode': str, 'search': str, 'character': str}
     elif kind.startswith('names.translate-all.'):
         fields = {'mode': str}
-    elif kind.startswith('texts.failed-retry.'):
-        fields = {'chunk_size': int}
-    if (kind.startswith(('texts.translate-all.', 'texts.failed-retry.'))
+    if kind.startswith('texts.failed-retry.'):
+        raise ApiError(400, 'BAD_KIND', RETIRED_RETRY)
+    if (kind.startswith('texts.translate-all.')
             and kind.rsplit('.', 1)[-1] not in ('dialogue', 'ui')):
         raise ApiError(400, 'BAD_PARAMS', '翻译范围无效，请重新选择')
     if not isinstance(params, dict) or any(type(v) is not fields.get(k) for k, v in params.items()):
@@ -251,20 +276,65 @@ def validate_params(kind: str, params: dict) -> None:
         raise ApiError(400, 'BAD_PARAMS', '界面翻译不支持按角色筛选，请重新设置范围')
     if 'mode' in params and params['mode'] != kind.rsplit('.', 1)[-1]:
         raise ApiError(400, 'BAD_PARAMS', '人名模式与任务类型不一致，请核对后重新保存')
-    if not 1 <= params.get('chunk_size', 10) <= 50:
-        raise ApiError(400, 'BAD_PARAMS', '每批重试条数须在 1 到 50 之间')
 
 
-def valid_schedule_target(state, name: str) -> bool:
+PAUSED_FOR_REVIEW = '已暂停待复核'
+RECREATE_PLAN = '无法确认定时计划的项目身份，请重新创建计划'
+
+
+def schedule_path_issue(state, name: str) -> str:
     """包括旧计划在内，不能把非法名称清洗为另一项目再发起请求。"""
     if not name or name.strip() != name or name in ('.', '..'):
-        return False
+        return RECREATE_PLAN
     directory = getattr(getattr(state, 'project_manager', None), 'project_dir', None)
     if directory is None:
-        return True
+        return ''
     path = directory(name)
-    return (path.name == name and not (path.drive and name.endswith('.'))
-            and not path.is_symlink() and not path.is_junction())
+    if path.name != name or (path.drive and name.endswith('.')):
+        return RECREATE_PLAN
+    return PAUSED_FOR_REVIEW if path.is_symlink() or path.is_junction() else ''
+
+
+def target_issue(state, task: dict, *, verify_binding: bool = False) -> str:
+    """空串表示可用。显示层只核对目录，写入和执行还须核对持久计划绑定。"""
+    name, identity = task['project'], task['project_id']
+    if not identity:
+        return RECREATE_PLAN
+    if issue := schedule_path_issue(state, name):
+        return issue
+    catalog = state.project_manager.catalog
+    try:
+        if verify_binding:
+            # 即使重新读盘暂时成功，也不能把第一次失败的绑定校验当作授权。
+            if catalog.schedule_matches(task):
+                return ''
+        current, generation = catalog.check(name)
+    except ApiError as exc:
+        if (exc.code in ('PROJECT_NOT_FOUND', 'PROJECT_BUSY')
+                or isinstance(exc.__cause__, (OSError, sqlite3.OperationalError))):
+            return PAUSED_FOR_REVIEW
+        return RECREATE_PLAN
+    except (OSError, sqlite3.OperationalError):
+        return PAUSED_FOR_REVIEW
+    if current != identity or not generation:
+        return RECREATE_PLAN
+    return PAUSED_FOR_REVIEW if verify_binding else ''
+
+
+def _pause_target(state, task, issue):
+    vars(state).get('_schedule_targets', {}).pop((task['project'], task['project_id']), None)
+    if task['enabled']:
+        if not state.app_db.update_scheduled_task(task['id'], expected=task, enabled=False, last_status=issue):
+            raise ApiError(409, 'SCHEDULE_CHANGED', '定时任务已变化，请刷新后重试')
+
+
+def verify_schedule_target(state, task: dict, *, pause: bool) -> str:
+    """不使用列表缓存。临时失联也先停用，由用户确认恢复，绝不自动补跑。"""
+    vars(state).get('_schedule_targets', {}).pop((task['project'], task['project_id']), None)
+    issue = target_issue(state, task, verify_binding=True)
+    if issue and pause:
+        _pause_target(state, task, issue)
+    return issue
 
 
 async def fire(state, task: dict, *, manual: bool = False) -> dict:
@@ -273,10 +343,29 @@ async def fire(state, task: dict, *, manual: bool = False) -> dict:
     返回 {job_id?, error?}；错误写入 task.last_status（不抛——调度循环
     不应因单个任务失败而中断）。
     """
-    if not valid_schedule_target(state, task.get('project', '')):
-        return {'error': 'project-missing'}
     # 计划 ID 属于当前应用实例，在同一事件循环内检查并占用，期间不让出执行权。
     tid = task.get('id')
+    if tid and 'revision' not in task and isinstance(getattr(state, 'jobs', None), JobRegistry):
+        # 兼容内部调用方刚创建的简表，登记之前仍须取得完整且一致的修订。
+        saved = await state.run_sync(state.app_db.get_scheduled_task, tid)
+        if not saved or any(saved.get(k) != v for k, v in task.items()):
+            return {'error': 'schedule-changed'}
+        task = saved
+    # 占用项目之前拦截链接。即使随后目录恢复，也必须按本次看到的修订暂停。
+    if issue := schedule_path_issue(state, task.get('project', '')):
+        if issue == PAUSED_FOR_REVIEW:
+            try:
+                await state.run_sync(_pause_target, state, task, issue)
+            except ApiError as exc:
+                if exc.code == 'SCHEDULE_CHANGED':
+                    return {'error': 'schedule-changed'}
+                raise
+            return {'error': issue, 'code': 'PROJECT_UNAVAILABLE'}
+        return {'error': 'project-missing'}
+    if task.get('kind', '').startswith('texts.failed-retry.'):
+        if task.get('enabled'):
+            state.app_db.update_scheduled_task(tid, expected=task, enabled=False, last_status=RETIRED_RETRY)
+        return {'error': RETIRED_RETRY, 'code': 'BAD_KIND'}
     starting = vars(state).setdefault('_scheduled_starting', set())
     if tid in starting or (task.get('last_job_id') and task['last_job_id'] in state._scheduled_runtimes):
         return {'error': '该定时任务正在启动或执行，请等待完成后再试', 'code': 'SCHEDULE_ACTIVE'}
@@ -312,11 +401,21 @@ async def _launch(state, task: dict, manual: bool) -> dict:
     try:
         with guard:
             validate_params(task.get('kind', ''), task.get('params', {}))
+            catalog = getattr(getattr(state, 'project_manager', None), 'catalog', None)
+            if catalog:
+                issue = await state.run_sync(verify_schedule_target, state, task, pause=True)
+                if issue == PAUSED_FOR_REVIEW:
+                    return {'error': issue, 'code': 'PROJECT_UNAVAILABLE'}
+                if issue:
+                    return {'error': 'project-missing'}
             if task.get('schedule_type') == 'window':
                 if not manual and not window_active(task['schedule'], started):
                     raise ApiError(409, 'WINDOW_ENDED', '时间段已结束，未启动任务')
                 deadline = _window_end(task['schedule'], started)
-            result = await _start(state, task, deadline)
+            # 登记时创建的后台协程继承截止时间。排队、拆批和重发在每次准入时独立复核。
+            from llm_client import bind_request_context
+            with bind_request_context(extra={'stop_at': deadline} if deadline else None):
+                result = await _start(state, task, deadline)
     except ApiError as exc:
         if exc.code == 'SCHEDULE_CHANGED':
             return {'error': 'schedule-changed'}
@@ -350,8 +449,23 @@ async def _start(state, task: dict, deadline: datetime | None) -> dict:
         rt = ProjectRuntime(state, name, None, None, None)
         rt.stop_at = deadline
         return await _dispatch(state, task, rt)
-    else:
+    # 模型配置与撤销代次需在同一配置锁内取得。run_sync 取消时会等待工作线程，
+    # 通过外部变量接回已经打开的连接，避免取消后丢失返回值。
+    rt = None
+
+    def construct():
+        nonlocal rt
         rt = state.project_runtime(task['project'])
+
+    try:
+        if hasattr(state, 'config_call'):
+            await state.config_call(construct)
+        else:
+            construct()
+    except BaseException:
+        if rt is not None:
+            rt.close()
+        raise
     if rt is None:
         return {'error': 'project-missing', 'status': f'项目不存在: {task["project"]}'}
     rt.stop_at = deadline
@@ -376,7 +490,6 @@ async def _dispatch(state, task: dict, rt: ProjectRuntime) -> dict:
     needs_name_data = (
         kind.startswith('texts.translate-all.')
         or kind.startswith('names.translate-all.')
-        or kind.startswith('texts.failed-retry.')
         or kind == 'export.game'
     )
     prep = getattr(state, 'name_prep', None)
@@ -405,6 +518,8 @@ async def _dispatch(state, task: dict, rt: ProjectRuntime) -> dict:
             return {'error': msg, 'status': msg}
     result: dict
     try:
+        batch_kind = kind.startswith(('texts.translate-all.', 'names.translate-all.'))
+        batch = _BatchRuntime(rt) if batch_kind and rt.translator is not None else rt
         if kind.startswith('texts.translate-all.'):
             from .tasks.texts import TranslateAllIn, start_translate_all
             ct = kind.rsplit('.', 1)[-1]
@@ -412,14 +527,10 @@ async def _dispatch(state, task: dict, rt: ProjectRuntime) -> dict:
                 filter_mode=params.get('filter_mode', 'all'),
                 search=params.get('search', ''),
                 character=params.get('character', ''))
-            result = await start_translate_all(rt, ct, scope)
+            result = await start_translate_all(batch, ct, scope)
         elif kind.startswith('names.translate-all.'):
             from .tasks.names import start_names_all
-            result = await start_names_all(rt, kind.rsplit('.', 1)[-1])
-        elif kind.startswith('texts.failed-retry.'):
-            from .tasks.texts import start_failed_retry
-            ct = kind.rsplit('.', 1)[-1]
-            result = await start_failed_retry(rt, ct, params.get('chunk_size', 10))
+            result = await start_names_all(batch, kind.rsplit('.', 1)[-1])
         elif kind == 'ui.hints-rebuild':
             from .tasks.texts import start_hints_rebuild
             result = await start_hints_rebuild(rt)
@@ -465,11 +576,17 @@ async def _dispatch(state, task: dict, rt: ProjectRuntime) -> dict:
                 delay = max(0., (rt.stop_at - datetime.now()).total_seconds())
                 timer = asyncio.get_running_loop().call_later(delay, jobs.cancel, job_id)
 
+            previous = job.on_finished
+
             def release():
                 if timer is not None:
                     timer.cancel()
                 state._scheduled_runtimes.pop(job_id, None)
-                rt.close()
+                try:
+                    if previous:
+                        previous()
+                finally:
+                    rt.close()
             job.on_finished = release
         status = '已触发'
     else:
@@ -498,6 +615,9 @@ async def schedule_tick(state) -> None:
             except Exception:
                 continue  # 保留截止时间，下轮重试
             rt.stop_at = None
+    catalog = getattr(getattr(state, 'project_manager', None), 'catalog', None)
+    if catalog:
+        await state.run_sync(catalog.pause_unbound)
     tasks = state.app_db.list_scheduled_tasks(enabled_only=True)
     for t in tasks:
         # 启动上一项时可能等待人名准备，用户可在此期间停用、删除或缩小下一项的范围。

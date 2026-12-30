@@ -56,13 +56,16 @@ describe('stores/session', () => {
     const state = useSessionStore()
     const data = { current_project: '', has_translator: false, model_configured: true, remote: true, stats: {} }
     vi.spyOn(api, 'get').mockResolvedValueOnce(data)
-    vi.spyOn(api, 'post').mockResolvedValueOnce({ ...data, current_project: 'sample' }).mockResolvedValueOnce(data)
+      .mockResolvedValueOnce({ ...data, current_project: 'sample' }).mockResolvedValueOnce(data)
     await state.refresh()
     expect(state.hasTranslator).toBe(true)
     expect(state.remote).toBe(true)
-    await state.open('sample')
-    expect(state.hasTranslator).toBe(false)
-    await state.close()
+    const other = useSessionStore(createPinia())
+    await other.refresh()
+    expect(other.hasTranslator).toBe(false)
+    expect(other.currentProject).toBe('sample')
+    expect(state.currentProject).toBe('')
+    await state.refresh()
     expect(state.hasTranslator).toBe(true)
   })
 
@@ -88,7 +91,7 @@ describe('stores/session', () => {
     expect(store.progressText).toBe('对话 2/10 · 字符串 1/5 · 人物 2/2')
   })
 
-  it('refresh/open/close 完整同步会话状态且 interrupted_jobs 缺省为 0', async () => {
+  it('refresh 更新当前文档，打开和关闭其他项目只通知工作区，未绑定时拒绝写入', async () => {
     const getSpy = vi.spyOn(api, 'get').mockResolvedValueOnce({
       current_project: 'demo',
       has_translator: true,
@@ -97,15 +100,8 @@ describe('stores/session', () => {
       project_update_needed: true,
     })
     const postSpy = vi.spyOn(api, 'post')
-      .mockResolvedValueOnce({
-        current_project: 'beta',
-        has_translator: false,
-        stats: { ui: { total: 8, translated: 2, untranslated: 6 } },
-        project_version: 'v2',
-        project_update_needed: false,
-      })
-      .mockResolvedValueOnce({})
-
+    const host = { open: vi.fn(), close: vi.fn(), home: vi.fn() }
+    vi.stubGlobal('rtWorkspace', host)
     const store = useSessionStore()
     await store.refresh()
     expect(getSpy).toHaveBeenCalledWith('/api/session')
@@ -119,22 +115,15 @@ describe('stores/session', () => {
     })
 
     await store.open('beta')
-    expect(postSpy).toHaveBeenNthCalledWith(1, '/api/session/open', { name: 'beta' })
-    expect(store).toMatchObject({
-      currentProject: 'beta',
-      hasTranslator: false,
-      projectVersion: 'v2',
-      projectUpdateNeeded: false,
-    })
-
+    expect(host.open).toHaveBeenCalledWith('beta')
     await store.close()
-    expect(postSpy).toHaveBeenNthCalledWith(2, '/api/session/close')
-    expect(store).toMatchObject({
-      currentProject: '',
-      stats: {},
-      projectVersion: '',
-      projectUpdateNeeded: false,
-    })
+    expect(host.close).toHaveBeenCalledOnce()
+    expect(postSpy).not.toHaveBeenCalled()
+    expect(store.currentProject).toBe('demo')
+    expect(store.stats.dialogue?.translated).toBe(1)
+    vi.unstubAllGlobals()
+    await expect(store.open('beta')).rejects.toThrow()
+    await expect(store.close()).rejects.toThrow()
   })
 })
 
@@ -154,7 +143,7 @@ describe('stores/projects', () => {
 })
 
 describe('stores/uploads', () => {
-  it('上传成功更新进度并自动退场，ofKind 只返回进行中任务', async () => {
+  it('上传成功更新进度并自动退场，按操作编号只返回进行中任务', async () => {
     let resolveUpload!: (val: { job_id: string }) => void
     let reportProgress!: (pct: number, loaded?: number, total?: number) => void
     vi.spyOn(api, 'postFormProgress').mockImplementation((_url, _form, onProgress) => {
@@ -166,19 +155,19 @@ describe('stores/uploads', () => {
     })
 
     const store = useUploadsStore()
-    const promise = store.upload<{ job_id: string }>('create', '上传 game.zip', '/api/projects', new FormData())
-    const active = store.ofKind('create')
+    const promise = store.upload<{ job_id: string }>('create', '上传 game.zip', '/api/projects', new FormData(), 'a'.repeat(32))
+    const active = store.active('a'.repeat(32))
     expect(active).toMatchObject({ kind: 'create', pct: 0, status: 'uploading', dialogOpen: true })
-    expect(store.ofKind('import')).toBeNull()
+    expect(store.active('c'.repeat(32))).toBeNull()
 
     reportProgress(0, 512)
-    expect(store.ofKind('create')?.transfer).toBe('(512 B)')
+    expect(store.active('a'.repeat(32))?.transfer).toBe('(512 B)')
     reportProgress(0.65, 6656, 10240)
-    expect(store.ofKind('create')?.transfer).toBe('(6.5/10 KiB)')
-    expect(store.ofKind('create')?.pct).toBe(0.65)
+    expect(store.active('a'.repeat(32))?.transfer).toBe('(6.5/10 KiB)')
+    expect(store.active('a'.repeat(32))?.pct).toBe(0.65)
 
     // 关闭表单对话框 -> 转入后台任务列表
-    store.setDialogOpen('create', false)
+    store.setDialogOpen('a'.repeat(32), false)
     expect(store.backgroundTasks).toHaveLength(1)
     store.openDialog(active!.id)
     expect(store.dialogTask?.id).toBe(active!.id)
@@ -204,19 +193,19 @@ describe('stores/uploads', () => {
       }))
 
     const store = useUploadsStore()
-    const p1 = store.upload('import', '导入 pkg.zip', '/api/import', new FormData())
-    const t1 = store.ofKind('import')!
+    const p1 = store.upload('import', '导入 pkg.zip', '/api/import', new FormData(), 'c'.repeat(32))
+    const t1 = store.active('c'.repeat(32))!
     reject1(new Error('磁盘已满'))
     await expect(p1).rejects.toThrow('磁盘已满')
     expect(store.tasks.get(t1.id)).toMatchObject({ status: 'failed', error: '磁盘已满' })
-    expect(store.ofKind('import')).toBeNull()
+    expect(store.active('c'.repeat(32))).toBeNull()
 
     vi.advanceTimersByTime(8000)
     expect(store.tasks.has(t1.id)).toBe(false)
 
     // 对话框已关闭时失败 -> 立即清除
-    const p2 = store.upload('update', '更新 v2.zip', '/api/update', new FormData())
-    store.setDialogOpen('update', false)
+    const p2 = store.upload('update', '更新 v2.zip', '/api/update', new FormData(), 'b'.repeat(32))
+    store.setDialogOpen('b'.repeat(32), false)
     reject2('非 Error 失败')
     await expect(p2).rejects.toBe('非 Error 失败')
     expect(store.tasks.size).toBe(0)
@@ -233,8 +222,8 @@ describe('stores/uploads', () => {
     }))
 
     const store = useUploadsStore()
-    const promise = store.upload('create', '上传 a.zip', '/api/projects', new FormData())
-    const task = store.ofKind('create')!
+    const promise = store.upload('create', '上传 a.zip', '/api/projects', new FormData(), 'a'.repeat(32))
+    const task = store.active('a'.repeat(32))!
     store.openDialog(task.id)
     store.cancel(task.id)
     expect(abort).toHaveBeenCalledTimes(1)
@@ -247,7 +236,7 @@ describe('stores/uploads', () => {
     // 对不存在的 id 关闭/取消不抛错
     store.closeDialog()
     store.cancel('missing')
-    store.setDialogOpen('import', true)
+    store.setDialogOpen('c'.repeat(32), true)
     store.openDialog('missing')
   })
 
@@ -266,8 +255,8 @@ describe('stores/uploads', () => {
       }))
 
     const store = useUploadsStore()
-    const pActive = store.upload('create', '上传 big.zip', '/api/projects', new FormData())
-    const active = store.ofKind('create')!
+    const pActive = store.upload('create', '上传 big.zip', '/api/projects', new FormData(), 'a'.repeat(32))
+    const active = store.active('a'.repeat(32))!
     store.openDialog(active.id)
     expect(store.dialogTask?.id).toBe(active.id)
     store.closeDialog()
@@ -277,8 +266,8 @@ describe('stores/uploads', () => {
     await expect(pActive).resolves.toEqual({ ok: true })
 
     // 失败后手动通过全局对话框关闭再触发 8s 定时器，应保持无异常
-    const pFail = store.upload('import', '导入 bad.zip', '/api/import', new FormData())
-    const failTask = store.ofKind('import')!
+    const pFail = store.upload('import', '导入 bad.zip', '/api/import', new FormData(), 'c'.repeat(32))
+    const failTask = store.active('c'.repeat(32))!
     rejectFailed(new Error('bad zip'))
     await expect(pFail).rejects.toThrow('bad zip')
     store.openDialog(failTask.id)
@@ -514,4 +503,26 @@ describe('stores/jobs extended lifecycle and SSE', () => {
     // closeDialog 对不存在 id 安全忽略
     store.closeDialog('missing')
   })
+})
+
+
+it('两个同类上传只按操作编号查找、关闭和取消', async () => {
+  const a = 'a'.repeat(32)
+  const b = 'b'.repeat(32)
+  const stops = new Map<string, () => void>()
+  vi.spyOn(api, 'postFormProgress').mockImplementation((_url, _form, _progress, id) => {
+    const abort = vi.fn()
+    stops.set(id!, abort)
+    return { operationId: id!, abort, promise: new Promise(() => {}) }
+  })
+  const store = useUploadsStore()
+  void store.upload('update', 'left', '/api/projects/left/update-zip', new FormData(), a)
+  void store.upload('update', 'right', '/api/projects/right/update-zip', new FormData(), b)
+  expect([...store.tasks.keys()]).toEqual([a, b])
+  store.setDialogOpen(b, false)
+  expect(store.backgroundTasks.map(t => t.id)).toEqual([b])
+  store.cancel(b)
+  expect(stops.get(b)).toHaveBeenCalledOnce()
+  expect(stops.get(a)).not.toHaveBeenCalled()
+  expect(store.active(a)?.label).toBe('left')
 })

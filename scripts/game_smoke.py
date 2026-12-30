@@ -219,15 +219,15 @@ def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None, p
             time.sleep(.1)
         else:
             raise TimeoutError('项目初始化任务未结束')
-        api('session/open', dict(name='probe'))
-        rows = api('current/texts/dialogue')['rows']
+        project = 'sessions/' + api('sessions', dict(name='probe'))['sid']
+        rows = api(project + '/texts/dialogue')['rows']
         assert {r['original_text'] for r in rows} == {'Harbor one', 'Harbor two'}
         api('configs', dict(name='sample', model='mock', api_key='fixture-only-secret',
                             api_base=f'http://127.0.0.1:{model.server_port}/v1',
                             provider='custom', max_context=32768, max_tokens=4096))
         api('configs/sample/activate', {})
         assert len({r['file_path'] for r in rows}) == 2
-        path = 'current/texts/dialogue/translate-all'
+        path = project + '/texts/dialogue/translate-all'
         if model.RequestHandlerClass is BlockingModel:
             failed = api(path, {})['job_id']
             try:
@@ -245,19 +245,24 @@ def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None, p
     with service(home, exe) as (api, _, _):
         assert api('jobs/' + failed)['status'] == expected
         assert len(model.calls) == 1
-        second = next(row for row in rows if row['original_text'] == 'Harbor two')
-        api('current/texts/dialogue/' + str(second['id']), dict(translated_text=manual), 'PATCH')
+        project = 'sessions/' + api('sessions', dict(name='probe'))['sid']
+        base = project + '/texts/dialogue'
+        second = next(row for row in api(base)['rows'] if row['original_text'] == 'Harbor two')
+        api(base + '/' + str(second['id']), dict(
+            translated_text=manual, expected_revision=second['row_revision'],
+            expected_translation=second['translated_text'], source_version=second['source_version'],
+            tl_language=second['tl_language']), 'PATCH')
         job(api, f'jobs/{failed}/resume')
         assert not api(f'jobs/{failed}/resume', {})['job_id']
         assert len(model.calls) == 2
         sent = json.dumps(model.calls[-1]['messages'], ensure_ascii=False)
         assert sent.count(prompt_store.REGISTRY['target.' + target.locale].default_text) == 1
         assert 'Harbor one' in sent and 'Harbor two' not in sent
-        translated = {r['original_text']: r['translated_text'] for r in api('current/texts/dialogue')['rows']}
+        translated = {r['original_text']: r['translated_text'] for r in api(project + '/texts/dialogue')['rows']}
         assert translated == {'Harbor one': model.translation, 'Harbor two': manual}
-        job(api, 'current/export/game', body=dict(shell=False, language_switch='default'))
+        job(api, project + '/export/game', body=dict(shell=False, language_switch='default'))
         if platforms:
-            job(api, 'current/export/game', body=dict(targets=['pc', 'mac'], language_switch='default'), polls=3000)
+            job(api, project + '/export/game', body=dict(targets=['pc', 'mac'], language_switch='default'), polls=3000)
             for target_os in ('pc', 'mac'):
                 archive, = (home / 'exports/probe').glob(f'probe-translated-*-{target_os}.zip')
                 with ZipFile(archive) as dist:

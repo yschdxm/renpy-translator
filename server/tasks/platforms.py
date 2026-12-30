@@ -1,5 +1,6 @@
 """Persist validated exports for local, model-free retries of failed targets."""
 import errno
+from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
@@ -11,6 +12,7 @@ from zipfile import BadZipFile
 
 from services import platform_export as build
 from services.transfer_progress import ByteProgress, subprogress
+from .platform_inputs import _Group, _stamp, capture_inputs
 from .projects import _exports_dir
 
 TARGETS = {'pc', 'mac', 'android'}
@@ -19,6 +21,7 @@ TARGETS = {'pc', 'mac', 'android'}
 # 下层异常可能拼接文件名、工具输出或签名信息。前缀仅用于分类，展示内容全部来自常量。
 _PACKAGE_ERRORS = (
     (('当前批次已有成品',), '当前批次已有成品，已停止覆盖，请重新发起导出'),
+    (('项目或导出快照已改变',), '项目或导出快照已改变，请重新导出'),
     (('缺少原游戏确切版本',), '无法匹配运行库，请核对原游戏引擎版本并安装对应 SDK'),
     (('SDK 缺少 macOS',), 'SDK 缺少 macOS 应用壳或启动器，请安装完整的对应版本 SDK'),
     (('SDK 缺少 Windows',), 'SDK 缺少 Windows 或 Linux x86_64 运行库，请安装完整的对应版本 SDK'),
@@ -85,17 +88,28 @@ def scope_version(db):
     return hashlib.sha256(json.dumps(values, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def tree_version(root, check, progress=None, label='正在核对游戏目录'):
+def tree_version(root, check, progress=None, label='正在核对游戏目录', manifests=None):
     result = hashlib.sha256()
     files = []
     total = 0
-    for path in sorted(root.rglob('*')):
+    stamps = []
+    def scan(path):
         check()
         if path.is_symlink() or path.is_junction():
             raise ValueError('项目快照不允许链接')
-        if path.is_file():
+        if manifests is not None:
+            stamps.append((path, _stamp(path)))
+        if path.is_dir():
+            for child in path.iterdir():
+                scan(child)
+        elif path.is_file():
             files.append(path)
-            total += path.stat().st_size
+
+    scan(root)
+    files.sort()
+    for path in files:
+        check()
+        total += path.stat().st_size
     meter = ByteProgress(progress, label, total)
     for path in files:
         check()
@@ -104,7 +118,29 @@ def tree_version(root, check, progress=None, label='正在核对游戏目录'):
         result.update(path.relative_to(root).as_posix().encode())
         result.update(build.digest(path, check, meter).encode())
     meter.finish()
+    if manifests is not None:
+        # 快照包含全部游戏及编辑文件，不能套用 SDK 缓存文件的排除规则。
+        content = _Group((), tuple(stamps))
+        if not content.unchanged(check):
+            raise ValueError('项目或导出快照已改变，请重新导出')
+        for target, inputs in manifests.items():
+            manifests[target] = replace(inputs, content=content)
     return result.hexdigest()
+
+
+def _versions(manifests):
+    return {target: _fingerprint((inputs.version, inputs.references,
+                                  [group.files for group in inputs.groups]))
+            for target, inputs in manifests.items()}
+
+
+def build_inputs(info: dict, check) -> dict[str, str]:
+    """同步计算待发布平台的内容指纹，不包含临时缓存和签名秘密。"""
+    return _versions(capture_inputs(info, set(info.get('pending', TARGETS)), check))
+
+
+def _fingerprint(data):
+    return hashlib.sha256(json.dumps(data, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
 def cache_path(state, job_id):
@@ -127,11 +163,16 @@ def snapshot(folder, work, edits, source, check, info, progress=None):
         (work / 'game').rename(content / 'game')
         if edits.exists():
             edits.rename(content / 'edits')
+        check()
+        manifests = capture_inputs(info, set(info['pending']), check)
         info.update(
+            inputs=_versions(manifests),
             source=tree_version(source, check, subprogress(progress, .91, .93), '正在记录游戏目录校验值'),
-            snapshot=tree_version(content, check, subprogress(progress, .93, .95), '正在记录导出快照校验值'),
+            snapshot=tree_version(content, check, subprogress(progress, .93, .95), '正在记录导出快照校验值',
+                                  manifests),
         )
         save_state(folder, info)
+        return manifests
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
@@ -143,6 +184,9 @@ def package(folder, info, target, output, root, job):
     name = info['project']
     game = folder / 'content/game'
     sdk = Path(info['sdk'])
+    if target == 'android':
+        from services.android_build import identity
+        identity(info['android'])
     version = build.verify_sdk(info['source_root'], sdk)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         temp = Path(tmp)
@@ -167,6 +211,19 @@ def package(folder, info, target, output, root, job):
         else:
             build.desktop(temp, sdk, game, name, dest, target, check, progress=emit)
         check()
+        if 'inputs' in info:
+            manifest = getattr(job, 'manifest', None)
+            content = manifest.content if manifest else None
+            # 缓存只在本次构建期间生效。目录增删、同长覆盖或缺少清单时按本平台重新核验。
+            if manifest is None or not manifest.unchanged(info, target, check):
+                manifest = capture_inputs(info, {target}, check)[target]
+            if manifest.error or _versions({target: manifest})[target] != info['inputs'].get(target):
+                raise ValueError('项目或导出快照已改变，请重新导出')
+            if 'snapshot' in info:
+                # 同批次即使文件随后被改回也不能证明构建时读到的内容一致。
+                if content is None or not content.unchanged(check):
+                    raise ValueError('项目或导出快照已改变，请重新导出')
+            check()
         final = output / dest.name
         if final.exists():
             raise ValueError('当前批次已有成品，已停止覆盖')
@@ -174,7 +231,7 @@ def package(folder, info, target, output, root, job):
         return final.name
 
 
-async def publish(state, job, folder, info, *, start=.95):
+async def publish(state, job, folder, info, *, start=.95, manifests=None):
     name = info['project']
     out = _exports_dir(state, name)
     failed = {}
@@ -192,8 +249,10 @@ async def publish(state, job, folder, info, *, start=.95):
             job.emit_progress(base + span * value, text)
 
         scoped = SimpleNamespace(check_cancelled=job.check_cancelled, emit_log=job.emit_log,
-                                 emit_progress=report)
+                                 emit_progress=report, manifest=(manifests or {}).get(target))
         try:
+            if scoped.manifest and scoped.manifest.error:
+                raise scoped.manifest.error
             result = await state.run_sync(package, folder, info, target, out, state.root, scoped)
         except Exception as exc:
             job.check_cancelled()
@@ -202,6 +261,7 @@ async def publish(state, job, folder, info, *, start=.95):
             continue
         info['published'][target] = result
         info['pending'].remove(target)
+        info['revision'] = info.get('revision', 0) + 1
         await state.run_sync(save_state, folder, info)
         job.emit_log(f'{target} 已生成平台包')
     if not failed:
@@ -209,7 +269,8 @@ async def publish(state, job, folder, info, *, start=.95):
     job.emit_progress(1., f'本次生成 {len(todo) - len(failed)}/{len(todo)} 个平台包，'
                           f'失败 {len(failed)} 个，累计 {len(info["published"])} 个成品')
     return dict(success=not failed, packages=info['published'], platform_errors=failed,
-                failed=len(failed), batch=info['batch'], project=name)
+                failed=len(failed), batch=info['batch'], project=name,
+                snapshot_version=_fingerprint(info), revision=info.get('revision', 0))
 
 
 async def retry(state, original):
@@ -224,6 +285,12 @@ async def retry(state, original):
         info = json.loads((folder / 'state.json').read_text('utf8'))
     except (OSError, ValueError):
         raise ApiError(409, 'NOT_RESUMABLE', '导出快照已不可用')
+    if (not isinstance(info, dict) or result.get('snapshot_version') != _fingerprint(info)
+            or not info.get('project_id')
+            or info.get('project_id') != await state.db_call(state.db.get_meta, 'translation_project_id')
+            or info.get('generation') != int(await state.db_call(state.db.get_meta, 'workspace_generation') or 1)
+            or info.get('revision') != result.get('revision')):
+        raise ApiError(409, 'NOT_RESUMABLE', '项目或未完成范围已改变，请重新导出')
     pending = set(info.get('pending', []))
     source = state.project_manager.project_dir(state.current_project) / 'game'
     if (not pending or not pending <= TARGETS or pending != set(result['platform_errors'])
@@ -235,14 +302,28 @@ async def retry(state, original):
     async def body(job):
         job.emit_log(f"仅重试 {len(pending)} 个失败平台（{'、'.join(sorted(pending))}），复用已校验的导出快照")
         job.emit_progress(0, '正在核对项目内容...')
+        from services.game_fonts import font_manifest
+        def checked_manifests():
+            raw = json.loads((folder / 'state.json').read_text('utf8'))
+            if (_fingerprint(raw) != result['snapshot_version']
+                    or list(font_manifest(job.check_cancelled).items()) != list(info['fonts'].items())):
+                return None
+            manifests = capture_inputs(info, pending, job.check_cancelled)
+            if _versions(manifests) != {t: info['inputs'].get(t) for t in pending}:
+                return None
+            return manifests
+
+        manifests = await state.run_sync(checked_manifests)
         if (state.current_project != info['project']
+                or not manifests
                 or await state.db_call(content_version, state.db) != info['db']
                 or await state.run_sync(tree_version, source, job.check_cancelled,
                                         subprogress(job.emit_progress, .05, .25), '正在核对游戏目录') != info['source']
                 or await state.run_sync(tree_version, folder / 'content', job.check_cancelled,
-                                        subprogress(job.emit_progress, .25, .45), '正在核对导出快照') != info['snapshot']):
+                                        subprogress(job.emit_progress, .25, .45), '正在核对导出快照',
+                                        manifests) != info['snapshot']):
             raise ValueError('项目或导出快照已改变，请重新导出')
-        return await publish(state, job, folder, info, start=.45)
+        return await publish(state, job, folder, info, start=.45, manifests=manifests)
 
     job = state.jobs.create('export.game', f'重试导出（{state.current_project}）',
                             {'platforms': sorted(pending)}, body, exclusive=True)

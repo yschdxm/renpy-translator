@@ -5,6 +5,7 @@
 """
 import asyncio
 import json
+import sqlite3
 import logging
 import shutil
 from pathlib import Path
@@ -16,6 +17,11 @@ import pytest
 from server import state as state_mod
 from server.errors import ApiError
 from server.state import AppState, _RingBufferHandler, _copy_tree, _prune_tree
+
+
+async def _open_runtime(state, name):
+    tab = await state.workspaces.open(name, False, '')
+    return state.workspaces.sessions[tab['sid']].runtime
 
 
 def _make_model_config(name='mock-cfg', api_base='http://127.0.0.1:9/v1',
@@ -116,7 +122,7 @@ def test_copy_tree_and_cleanup_succeed(tmp_path):
 
 # ---- startup / _clean_temp / _run_pending_cleanup / _import_legacy_api_jsonl / shutdown ----
 
-async def test_startup_cleans_temp_marks_interrupted_imports_jsonl_and_opens_last_project(
+async def test_startup_cleans_temp_marks_interrupted_imports_jsonl_without_opening_last_project(
     tmp_path, monkeypatch,
 ):
     monkeypatch.setenv('RT_HOME', str(tmp_path / 'new'))
@@ -173,8 +179,10 @@ async def test_startup_cleans_temp_marks_interrupted_imports_jsonl_and_opens_las
         assert not stale_dir.exists()
         assert state.interrupted_count == 1
         assert state.app_db.get_job(jid)['status'] == 'interrupted'
-        assert state.current_project == 'last_proj'
-        assert state.db is not None
+        assert not state.workspaces.sessions and not state.workspaces.runtimes
+        assert not hasattr(state, 'db')
+        runtime = await _open_runtime(state, 'last_proj')
+        assert runtime.current_project == 'last_proj' and runtime.db.connected
         assert not leftover_file.exists()
         assert not old_home.exists()
         assert state.app_db.get_setting('pending_cleanup') == ''
@@ -202,16 +210,18 @@ async def test_startup_handles_corrupt_last_project_and_pending_cleanup_edge_cas
 
     monkeypatch.setattr(
         state.project_manager, 'open_project',
-        Mock(side_effect=RuntimeError('database disk image is malformed')),
+        Mock(side_effect=sqlite3.DatabaseError('database disk image is malformed')),
     )
 
     await state.startup()
     try:
-        assert state.current_project == ''
-        assert state.db is None
+        assert not state.workspaces.sessions and not state.workspaces.runtimes
+        assert not hasattr(state, 'current_project')
         assert state.app_db.get_setting('pending_cleanup') == ''
         assert state.app_db.get_setting('api_log_imported') == '1'
-        assert any('自动打开上次项目失败' in e['message'] for e in state.log_buffer)
+        with pytest.raises(sqlite3.DatabaseError, match='malformed'):
+            await _open_runtime(state, 'broken')
+        assert not state.workspaces.runtimes
     finally:
         await state.shutdown()
 
@@ -289,7 +299,7 @@ async def test_model_config_readiness_frozen_translator_and_refresh_flow(tmp_pat
         assert exc_missing.value.code == 'NO_TRANSLATOR'
 
         # 打开无模型项目后，get_name_service → 409
-        await state.open_project('proj_m')
+        state = await _open_runtime(state, 'proj_m')
         assert state.translator is None
         with pytest.raises(ApiError) as exc_ns:
             state.get_name_service()
@@ -346,7 +356,7 @@ async def test_model_config_readiness_frozen_translator_and_refresh_flow(tmp_pat
         assert state.translator is None
         assert state.translation_service is None
     finally:
-        await state.close_project()
+        await state.workspaces.stop()
         state.app_db.close()
 
 
@@ -375,7 +385,7 @@ async def test_prompts_migration_context_lines_and_project_runtime(tmp_path):
         assert state._current_model_config(state.project_manager.open_project('legacy_proj')).name == 'legacy'
         # 后台批译在校验配置和规划批次时不能借用前台项目。
         _create_temp_project(state, 'foreground')
-        await state.open_project('foreground')
+        state = await _open_runtime(state, 'foreground')
         background = state.project_runtime('legacy_proj')
         try:
             assert background.require_model_ready().name == 'legacy'
@@ -384,7 +394,7 @@ async def test_prompts_migration_context_lines_and_project_runtime(tmp_path):
             assert state.translator is None
         finally:
             background.close()
-        await state.open_project('legacy_proj')
+        state = await _open_runtime(state, 'legacy_proj')
         from translate_options import parse_options
         assert parse_options(state.db.get_meta('translate_options')).context_lines == 7
 
@@ -409,10 +419,10 @@ async def test_prompts_migration_context_lines_and_project_runtime(tmp_path):
 
         # 打开不存在的项目 → 404
         with pytest.raises(ApiError) as exc_404:
-            await state.open_project('does_not_exist')
+            state = await _open_runtime(state, 'does_not_exist')
         assert exc_404.value.status == 404
     finally:
-        await state.close_project()
+        await state.workspaces.stop()
         state.app_db.close()
 
 
@@ -451,7 +461,7 @@ async def test_pause_drain_and_notify_name_preparation(tmp_path, monkeypatch):
     state = AppState(tmp_path)
     try:
         _create_temp_project(state, 'prep_proj')
-        await state.open_project('prep_proj')
+        state = await _open_runtime(state, 'prep_proj')
         from services.name_readiness import normalize_project_key
         pkey = normalize_project_key(state.db.db_path)
 
@@ -494,7 +504,7 @@ async def test_pause_drain_and_notify_name_preparation(tmp_path, monkeypatch):
         state.name_prep = orig_prep
     finally:
         state._scheduled_runtimes.clear()
-        await state.close_project()
+        await state.workspaces.stop()
         state.app_db.close()
 
 
@@ -515,7 +525,13 @@ async def test_relocate_home_prechecks_and_success_with_leftover_and_failure_rec
 
     state = AppState(old_home)
     _create_temp_project(state, 'reloc_proj')
-    await state.open_project('reloc_proj')
+    from server.project_delete import recover_project_deletions
+    recover_project_deletions(state.app_db, state.project_manager)
+    project = await _open_runtime(state, 'reloc_proj')
+    with pytest.raises(ApiError) as busy:
+        await state.relocate_home(tmp_path / 'occupied')
+    assert busy.value.code == 'PROJECT_BUSY'
+    await state.workspaces.stop()
 
     # 1) 同目录 → 400 SAME_DIR
     with pytest.raises(ApiError) as exc_same:
@@ -550,7 +566,10 @@ async def test_relocate_home_prechecks_and_success_with_leftover_and_failure_rec
         await state.relocate_home(fail_dst)
     monkeypatch.setattr(state_mod, '_copy_tree', orig_copy_tree)
     assert state.jobs.app_db is state.app_db
-    assert state.current_project == 'reloc_proj'
+    assert state.project_manager.catalog.check('reloc_proj') == (project.workspace_id, project.generation)
+    reopened = await _open_runtime(state, 'reloc_proj')
+    assert reopened.current_project == 'reloc_proj' and reopened.workspace_id == project.workspace_id
+    await state.workspaces.stop()
     assert pointer_calls == []
 
     # 6) 正常迁移（含一个模拟被占用残留文件）→ 切换根、写指针、重开项目并记录 pending_cleanup
@@ -571,22 +590,25 @@ async def test_relocate_home_prechecks_and_success_with_leftover_and_failure_rec
     assert 'logs/busy.log' in result['leftover']
     assert pointer_calls == [new_home.resolve()]
     assert state.root == new_home.resolve()
-    assert state.current_project == 'reloc_proj'
+    assert state.project_manager.catalog.check('reloc_proj') == (project.workspace_id, project.generation)
+    reopened = await _open_runtime(state, 'reloc_proj')
+    assert reopened.current_project == 'reloc_proj' and reopened.workspace_id == project.workspace_id
+    await state.workspaces.stop()
     assert state.jobs.app_db is state.app_db
     pending = json.loads(state.app_db.get_setting('pending_cleanup'))
     assert pending['old_home'] == str(old_home.resolve())
 
-    await state.close_project()
+    await state.workspaces.stop()
     state.app_db.close()
 
 
-async def test_adopt_name_index_and_project_switch_releases_ui_subscriber(tmp_path, monkeypatch):
+async def test_adopt_name_index_and_last_tab_releases_ui_subscriber(tmp_path, monkeypatch):
     """_adopt_name_index 仅接收匹配当前项目且版本未漂移的索引；切换项目时释放旧项目 ui 订阅。"""
     state = AppState(tmp_path)
     try:
         _create_temp_project(state, 'proj_one')
         _create_temp_project(state, 'proj_two')
-        await state.open_project('proj_one')
+        state = await _open_runtime(state, 'proj_one')
 
         from services.name_readiness import normalize_project_key
         pkey = normalize_project_key(state.db.db_path)
@@ -628,11 +650,13 @@ async def test_adopt_name_index_and_project_switch_releases_ui_subscriber(tmp_pa
             lambda path, sub: released.append((Path(path), sub)),
         )
         old_db_path = Path(state.db.db_path)
-        await state.open_project('proj_two')
+        await state.workspaces.stop()
+        assert state.db is None
+        state = await _open_runtime(state, 'proj_two')
         assert state.current_project == 'proj_two'
         assert released == [(old_db_path, 'ui')]
     finally:
-        await state.close_project()
+        await state.workspaces.stop()
         state.app_db.close()
 
 
@@ -650,7 +674,7 @@ async def test_run_sync_propagates_request_context(tmp_path):
         state.app_db.close()
 
 
-async def test_relocate_home_failure_logs_when_reopen_also_fails(tmp_path, monkeypatch):
+async def test_relocate_home_failure_preserves_db_when_explicit_reopen_also_fails(tmp_path, monkeypatch):
     """迁移中途失败且尝试重开旧项目也失败时，仍保留可用的旧 app_db 并抛出原迁移异常。"""
     old_home = tmp_path / 'home_reopen_fail'
     old_home.mkdir()
@@ -658,15 +682,19 @@ async def test_relocate_home_failure_logs_when_reopen_also_fails(tmp_path, monke
     state = AppState(old_home)
     try:
         _create_temp_project(state, 'p_rf')
-        await state.open_project('p_rf')
+        await _open_runtime(state, 'p_rf')
+        await state.workspaces.stop()
 
         monkeypatch.setattr(state_mod, '_copy_tree', Mock(side_effect=OSError('io boom')))
-        monkeypatch.setattr(state, 'open_project', AsyncMock(side_effect=RuntimeError('reopen boom')))
 
         with pytest.raises(OSError, match='io boom'):
             await state.relocate_home(tmp_path / 'home_rf_dst')
 
         assert state.jobs.app_db is state.app_db
-        assert any('迁移失败后恢复原项目失败' in e['message'] for e in state.log_buffer)
+        monkeypatch.setattr(state.project_manager, 'open_project', Mock(side_effect=RuntimeError('reopen boom')))
+        with pytest.raises(RuntimeError, match='reopen boom'):
+            await _open_runtime(state, 'p_rf')
+        assert not state.workspaces.runtimes
+        assert state.app_db.list_jobs() == []
     finally:
         state.app_db.close()

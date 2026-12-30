@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scopedUrl } from "../workspace"
 import { tr, uiLocale } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 人物关系图谱（ECharts graph series layout:'none' + 手算圆环坐标：
@@ -439,7 +440,7 @@ async function renderGraph() {
         name: `${key === protagonistKey.value ? '★ ' : ''}${c.cn_name || c.display_name}`,
         x, y,
         symbol: c.has_avatar
-          ? `image:///api/current/graph/avatar_circle/${encodeURIComponent(key)}?v=${avatarVer.value}`
+          ? 'image://' + scopedUrl(`/api/current/graph/avatar_circle/${encodeURIComponent(key)}?v=${avatarVer.value}`)
           : 'circle',
         symbolSize: size * f,
         itemStyle: c.has_avatar
@@ -1074,7 +1075,7 @@ async function saveAdd() {
         <n-space vertical size="medium">
           <div style="text-align: center">
             <img v-if="cardChar.has_avatar"
-                 :src="`/api/current/graph/avatar/${encodeURIComponent(cardChar.key)}?v=${avatarVer}`"
+                 :src="scopedUrl(`/api/current/graph/avatar/${encodeURIComponent(cardChar.key)}?v=${avatarVer}`)"
                  class="card-avatar" :alt="cardChar.display_name" />
             <div v-if="avatarCands(cardChar).length" style="margin-top: 8px">
               <n-button size="tiny" @click="openAvatarPicker">
@@ -1131,7 +1132,7 @@ async function saveAdd() {
              style="width: min(560px, 96vw)">
       <div class="avatar-grid picker">
         <img v-for="p in pagedAvatars" :key="p"
-             :src="`/api/current/graph/avatar_circle/${encodeURIComponent(cardChar?.key || '')}?path=${encodeURIComponent(p)}`"
+             :src="scopedUrl(`/api/current/graph/avatar_circle/${encodeURIComponent(cardChar?.key || '')}?path=${encodeURIComponent(p)}`)"
              loading="lazy" class="avatar-cand"
              :class="{ active: p === pickAvatar }"
              :alt="tr('候选')"

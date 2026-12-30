@@ -110,6 +110,85 @@ afterEach(() => {
 })
 
 describe('JobsDrawer', () => {
+  function cachedCenter() {
+    return mount(defineComponent({
+      data: () => ({ active: true }),
+      components: { NMessageProvider, JobsDrawer },
+      template: '<NMessageProvider><KeepAlive><JobsDrawer v-if="active" embedded show /></KeepAlive></NMessageProvider>',
+    }), { global: { plugins: [makeRouter()] } })
+  }
+
+  it('刚结束的任务保留服务端时间，优先出现在今天，历史快照和实时事件只占一行', async () => {
+    const store = useJobsStore()
+    const now = new Date().toISOString()
+    const first = makeJob({ id: 'first', label: '刚刚完成', status: 'succeeded', created_at: now })
+    const second = makeJob({ id: 'second', label: '刚刚失败', status: 'failed', created_at: now })
+    store.track(first.id, first, false)
+    store.track(second.id, { ...second, created_at: undefined }, false)
+    apiMocks.get.mockResolvedValue([second, first, makeJob({
+      id: 'previous', label: '老任务', status: 'succeeded', created_at: '2020-02-03T00:00:00',
+    })])
+    const wrapper = cachedCenter()
+    try {
+      await flushPromises()
+      expect(store.jobs.get(first.id)?.created_at).toBe(now)
+      expect(wrapper.findAll('.section-title').map(s => s.text())).toEqual(['今天', '更早'])
+      const rows = wrapper.findAll('.task-row')
+      expect(rows).toHaveLength(3)
+      expect(rows[0]!.text()).toContain('刚刚失败')
+      expect(rows[1]!.text()).toContain('刚刚完成')
+      expect(rows[2]!.text()).toContain('老任务')
+      expect(rows[0]!.get('.task-label__meta').text()).toMatch(/\d+:\d+/)
+    } finally { wrapper.unmount() }
+  })
+
+  it('缓存任务中心返回时刷新一次，失败保留列表，首次失败不显示空历史', async () => {
+    apiMocks.get.mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([makeJob({ id: 'old', status: 'failed', label: '旧任务',
+        history_only: true, owner_kind: 'unknown', payload: { resume_version: 1 } })])
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([])
+    const wrapper = cachedCenter()
+    try {
+      await flushPromises()
+      expect(apiMocks.get).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain('加载失败')
+      expect(wrapper.text()).not.toContain('还没有任务记录')
+      const retry = () => wrapper.findAll('button').find(b => b.text() === '重试')!.trigger('click')
+      await retry()
+      await flushPromises()
+      expect(wrapper.text()).toContain('旧任务')
+      expect(wrapper.text()).toContain('只读')
+      expect(wrapper.text()).toContain('未归属')
+      expect(wrapper.text()).not.toContain('重试未完成条目')
+      await wrapper.setData({ active: false })
+      await wrapper.setData({ active: true })
+      await flushPromises()
+      expect(apiMocks.get).toHaveBeenCalledTimes(3)
+      expect(wrapper.text()).toContain('加载失败')
+      expect(wrapper.text()).toContain('旧任务')
+      await retry()
+      await flushPromises()
+      expect(wrapper.text()).toContain('还没有任务记录')
+      expect(wrapper.text()).not.toContain('加载失败')
+    } finally { wrapper.unmount() }
+  })
+
+  it('返回缓存的任务中心会加载离开期间新增的记录', async () => {
+    const wrapper = cachedCenter()
+    try {
+      await flushPromises()
+      await wrapper.setData({ active: false })
+      apiMocks.get.mockResolvedValue([makeJob({ id: 'new', status: 'succeeded', label: '后台任务',
+        owner_kind: 'unknown', history_only: true, history_project: '原项目' })])
+      await wrapper.setData({ active: true })
+      await flushPromises()
+      expect(apiMocks.get).toHaveBeenCalledTimes(2)
+      expect(wrapper.text()).toContain('原项目 · 后台任务')
+      expect(wrapper.text()).not.toContain('未归属')
+    } finally { wrapper.unmount() }
+  })
+
   it('updates saved and running job titles when the UI language changes', async () => {
     const jobsStore = useJobsStore()
     apiMocks.get.mockResolvedValue([

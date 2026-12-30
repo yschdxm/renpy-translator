@@ -1,4 +1,5 @@
 """文件任务的进度窗口与历史回放。只使用临时项目和模拟下载、引擎、模型。"""
+from upload_client import async_upload, post_upload
 import asyncio
 import errno
 import io
@@ -72,7 +73,7 @@ def test_project_zip_roundtrip_and_delete(api_env):
     game.mkdir(exist_ok=True)
     (game / 'one').write_bytes(b'1' * (2 << 20))
     result, packed = _finish(api_env, client.post('/api/projects/demo/export-zip'))
-    imported, unpacked = _finish(api_env, client.post('/api/projects/import', data={'name': 'copy'},
+    imported, unpacked = _finish(api_env, post_upload(client, '/api/projects/import', data={'name': 'copy'},
         files={'file': ('demo.zip', Path(result['path']).read_bytes())}))
     assert imported['project_name'] == 'copy' and (pm.project_dir('copy') / 'game/one').is_file()
     _, deleted = _finish(api_env, client.delete('/api/projects/copy'))
@@ -91,7 +92,7 @@ def test_backup_attach_reuse_and_verify(api_env):
     payload = _make_zip_bytes({'game/script.rpy': 'return'})
 
     def attach():
-        return _finish(api_env, client.post('/api/backups/attach/demo',
+        return _finish(api_env, post_upload(client, '/api/backups/attach/demo',
                                             files={'file': ('private.zip', payload)}))
     first, logs = attach()
     second, reused = attach()
@@ -115,6 +116,8 @@ def runtime(tmp_path, sample_project):
     state = SimpleNamespace(root=tmp_path, db=sample_project, run_sync=invoke, db_call=invoke,
                             app_db=db, jobs=JobRegistry(db, None), logger=Mock(), translator=None,
                             current_project='demo', project_manager=Mock(), sdk_manager=Mock())
+    sample_project.set_meta('translation_project_id', 'fixture-export')
+    sample_project.set_meta('workspace_generation', '1')
     state.project_manager.project_dir.return_value = tmp_path
     yield state
     db.close()
@@ -212,7 +215,7 @@ async def test_platform_error_summary_in_history_and_sse(tmp_path, monkeypatch):
             info = dict(project='sample', batch=job.id, published={}, pending=['pc', 'mac', 'android'])
             return await platforms.publish(state, job, folder, info)
 
-        job = state.jobs.create('export.game', '导出游戏', {}, body)
+        job = state.jobs.create('export.game', '导出游戏', {'_project': 'sample'}, body)
         row = await wait_job(client, job.id, 'failed', 'succeeded')
         events = await replay(client, job.id)
         stored = state.app_db.get_job(job.id)
@@ -461,22 +464,22 @@ async def test_scheduled_graph_uses_its_own_model(runtime, monkeypatch):
 
 
 async def test_backup_attach_uses_registry_for_active_tasks(tmp_path):
-    from live_app import running, wait_job
+    from live_app import running_project, wait_job
 
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         gate = asyncio.Event()
         data = {'game_dir': str(_make_game_dir(tmp_path / 'src_game'))}
         url = 'backups/attach/sample'
-        assert (await client.post('backups/attach/missing', data=data)).status_code == 404
+        assert (await async_upload(client, 'backups/attach/missing', data=data)).status_code == 404
         async def hold(job):
             await gate.wait()
             return {}
 
         for kind in ('settings.sdk-download', 'backup.verify'):
             gate.clear()
-            active = state.jobs.create(kind, '测试', {}, hold)
+            active = state.jobs.create(kind, '测试', {'_project': 'sample'}, hold)
             try:
-                response = await client.post(url, data=data)
+                response = await async_upload(client, url, data=data)
                 if kind == 'backup.verify':
                     assert response.status_code == 409 and response.json()['error']['code'] == 'JOB_ACTIVE'
                 else:
@@ -519,7 +522,7 @@ def test_cancel_after_backup_leaves_project_unlinked(api_env, monkeypatch):
     bind = Mock()
     monkeypatch.setattr(originals, 'archive', cancel)
     monkeypatch.setattr(originals, 'link', bind)
-    reply = client.post('/api/backups/attach/sample', data={'game_dir': str(game)})
+    reply = post_upload(client, '/api/backups/attach/sample', data={'game_dir': str(game)})
     jid = reply.raise_for_status().json()['job_id']
     assert _wait_job(client, state, jid)['status'] == 'cancelled'
     bind.assert_not_called()

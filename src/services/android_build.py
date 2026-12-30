@@ -14,6 +14,7 @@ import time
 from zipfile import ZipFile
 
 from . import android_tools as tools
+from .resource_locks import exclusive
 from .android_manifest import manifest
 from .platform_export import files, launcher, make_stub, run_command
 from .transfer_progress import ByteProgress, subprogress, timed_check, transfer_stage
@@ -93,7 +94,27 @@ def identity(options):
     return package, token + '-' + label
 
 
+def package_version(root, package, previous):
+    """All keys for the same application share one persistent version high-water mark."""
+    path = root / 'data' / 'android-versions' / hashlib.sha256(package.encode()).hexdigest()
+    with exclusive(path):
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        high = int(path.read_text('ascii')) if path.exists() else 0
+        code = max(int(time.time()), high + 1, previous + 1)
+        if code > 2100000000:
+            raise ValueError('Android 版本号超出范围')
+        staged = path.with_suffix('.tmp')
+        staged.write_text(str(code), encoding='ascii')
+        staged.replace(path)
+        return code
+
+
 def signing_key(root, key_id, package, jdk, env, check, previous=0):
+    with exclusive(root / 'android-identities' / key_id, check):
+        return _signing_key(root, key_id, package, jdk, env, check, previous)
+
+
+def _signing_key(root, key_id, package, jdk, env, check, previous):
     # Keystore and recovery secret are local only, never in the SDK, project or export.
     store = root / 'android-identities'
     store.mkdir(mode=0o700, exist_ok=True)
@@ -116,9 +137,7 @@ def signing_key(root, key_id, package, jdk, env, check, previous=0):
             or (home / 'package').read_text('ascii') != package):
         raise ValueError('签名身份缺失或包名不符，请恢复原身份或更换签名 ID')
     counter = home / 'version'
-    code = max(int(time.time()), previous + 1, 1 + (int(counter.read_text()) if counter.exists() else 0))
-    if code > 2100000000:
-        raise ValueError('Android 版本号超出范围')
+    code = package_version(root, package, max(previous, int(counter.read_text()) if counter.exists() else 0))
     (home / 'version.tmp').write_text(str(code), encoding='ascii')
     (home / 'version.tmp').replace(counter)
     return home, code
@@ -258,7 +277,7 @@ def android(temp, sdk, version, game, edits, name, dest, root, options, job, *, 
         alias = os.environ.get('RT_ANDROID_KEY_ALIAS', '')
         if not keyfile.is_file() or not password_file.is_file() or not alias or not options.get('package'):
             raise ValueError('external 需要自定义包名、密钥库、别名和口令文件')
-        code = max(int(time.time()), previous + 1)
+        code = package_version(root, package, previous)
     else:
         signing = timed_check(check, emit, .51, '正在准备 Android 签名')
         key, code = signing_key(root, key_id, package, jdk, {**os.environ, **env}, signing, previous)

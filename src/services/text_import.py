@@ -215,7 +215,9 @@ def _project_identity(db, project_name: str = '') -> dict:
     name = project_name or (getter('name') if callable(getter) else '') or ''
     db_path = getattr(db, 'db_path', None)
     resolved = str(Path(db_path).resolve()) if db_path else ''
-    return {'name': name, 'db_path': resolved}
+    return {'name': name, 'db_path': resolved,
+            'project_id': getter('translation_project_id') if callable(getter) else '',
+            'generation': getter('workspace_generation') if callable(getter) else ''}
 
 
 def ensure_compatible_targets(source_db, target_db):

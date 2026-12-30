@@ -3,6 +3,7 @@ import { tr, uiLocale } from '../i18n'
 /** 统一错误块：每条错误至少给三个出口——复制 / 打开对应页面 / 重新发起
  *  （可重发 kind 由 jobMeta 白名单决定，未知 kind 不瞎猜） */
 import { computed, ref } from 'vue'
+import { projectId, projectRoutes } from '../workspace'
 import { useRouter } from 'vue-router'
 import { NAlert, NButton, NSpace, useMessage } from 'naive-ui'
 import { api, copyWithFeedback, toastError, toastOk } from '../api/client'
@@ -58,7 +59,10 @@ function gotoPage() {
   if (!route) return
   jobsStore.closeDialog(props.job.id)
   emit('handled')
-  void router.push(route)
+  const { project, project_id } = props.job
+  if (!projectId && window.rtWorkspace && project && project_id && projectRoutes.has(route)) {
+    void window.rtWorkspace.open(project, route, project_id).catch(e => toastError(message, e))
+  } else void router.push(route)
 }
 </script>
 
@@ -81,9 +85,10 @@ function gotoPage() {
         {{ tr('复制技术详情') }}
       </n-button>
       <n-button size="tiny" tag="a" href="/api/logs/report" download="diagnostics.zip">{{ tr('导出脱敏诊断包') }}</n-button>
-      <n-button v-if="meta().route" size="tiny" @click="gotoPage">{{ tr('打开页面') }}</n-button>
+      <n-button v-if="!job.history_only && meta().route" size="tiny" @click="gotoPage">{{ tr('打开页面') }}</n-button>
       <n-button v-if="reissue()" size="tiny"
                 @click="onReissue">{{ tr('重试未完成条目') }}</n-button>
+      <span v-else-if="job.history_only">{{ tr('只读') }}</span>
       <span v-else-if="needsNewSelection(job.kind)">{{ tr('无法核实原范围，请打开页面重新选择。') }}</span>
     </n-space>
   </n-alert>

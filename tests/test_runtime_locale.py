@@ -1,6 +1,4 @@
 """运行时语言随前台窗口切换，不改持久偏好或既有任务快照。"""
-from types import SimpleNamespace
-
 from live_app import running
 import prompt_store
 from server import scheduler
@@ -29,10 +27,16 @@ async def test_browser_locale_and_return_to_desktop(tmp_path, monkeypatch):
         async def capture_dispatch(state, task, rt):
             return prompt_store.request_snapshot()
 
-        runtime = SimpleNamespace(db=state.db, db_call=state.db_call, translator=object())
+        runtime = state.project_runtime('sample')
+        runtime.translator = object()
         monkeypatch.setattr(state, 'project_runtime', lambda _: runtime)
         monkeypatch.setattr(scheduler, '_dispatch', capture_dispatch)
-        scheduled = await scheduler.fire(state, {'project': 'sample'})
+        tid = state.app_db.add_scheduled_task(dict(name='语言', project='sample', kind='texts.translate-all.ui',
+                                                   schedule_type='delay', schedule={'minutes': 30}))
+        try:
+            scheduled = await scheduler.fire(state, state.app_db.get_scheduled_task(tid))
+        finally:
+            runtime.close()
         assert scheduled['template_locale'] == 'ja'
         assert (await client.post(url, json={'locale': setup['system_locale']})).is_success
         assert prompt_store.ui_locale() == 'de'

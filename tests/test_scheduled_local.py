@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from live_app import conflict, running, wait_job
+from live_app import conflict, running, running_project, wait_job
 from server import originals, scheduler
 from server.api.embedded import schedule_local_scan
 from server.errors import ApiError
@@ -36,7 +36,7 @@ def second_project(state):
 
 @pytest.mark.parametrize('source', ['update', 'timer'])
 async def test_local_scan_persists_stages_and_rules_only_in_target(tmp_path, monkeypatch, source):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         second_project(state)
         monkeypatch.setattr(state, 'project_runtime', lambda _: pytest.fail('本地任务不能创建模型'))
         if source == 'update':
@@ -70,7 +70,7 @@ async def test_local_scan_persists_stages_and_rules_only_in_target(tmp_path, mon
 
 
 async def test_verify_resolves_only_current_target_link_at_execution(tmp_path, monkeypatch):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         second_project(state)
         source = tmp_path / 'synthetic' / 'game'
         source.mkdir(parents=True)
@@ -152,7 +152,7 @@ async def test_reject_ignored_or_ambiguous_params_before_save_and_dispatch(tmp_p
             ('texts.translate-all.dialogue', {'filter_mode': 'invalid'}),
             ('texts.translate-all.dialogue', {'ids': [1]}),
             ('names.translate-all.both', {'mode': 'name'}),
-            ('texts.failed-retry.ui', {'chunk_size': 0}),
+            ('texts.translate-all.ui', {'chunk_size': 10}),
             ('embedded.auto', {'skip_ai_prescreen': False}),
             ('backup.verify', {'key': 'user-specified'}),
             ('embedded.scan', {'skip_ai_prescreen': 'false'}),
@@ -253,10 +253,19 @@ async def test_failed_scope_write_rolls_back_trigger_and_job(tmp_path):
         def bind(ident):
             return expected, {'enabled': False, 'last_job_id': ident}
 
+        identity, generation = state.project_manager.catalog.check('sample')
         with pytest.raises(TypeError):
-            db.create_job(expected['kind'], '批译', {'_scope': {'invalid': object()}}, scheduled_start=bind)
+            db.create_job(expected['kind'], '批译', {'_scope': {'invalid': object()}}, scheduled_start=bind,
+                          project='sample', project_id=identity, generation=generation, owner_kind='project')
         assert db.get_scheduled_task(tid) == expected
         assert db.list_jobs() == []
+        scope = {'project_id': identity, 'generation': generation, 'content': 'dialogue',
+                 'entries': {'1': ['fixture', 'translate']}}
+        jid = db.create_job(expected['kind'], '批译', {'_scope': scope}, scheduled_start=bind,
+                            project='sample', project_id=identity, generation=generation)
+        assert db.job_scope(jid) == scope
+        assert db.get_job(jid)['schedule_revision'] == expected['revision']
+        assert db.get_scheduled_task(tid)['last_job_id'] == jid
 
 
 async def test_window_requests_stop_without_another_scheduler_tick(tmp_path, monkeypatch):

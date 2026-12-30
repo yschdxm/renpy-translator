@@ -65,8 +65,10 @@ async def test_resume_endpoint_preserves_original_subset(tmp_path, sample_projec
     db = sample_project
     app = AppDatabase(tmp_path / 'app.db')
     try:
+        db.set_meta_many({'translation_project_id': 'demo-id', 'workspace_generation': '1'})
         scope = capture(db, 'demo', 'dialogue', db.get_dialogues_filtered('all', 'a', ''))
-        jid = app.create_job('texts.translate-all.dialogue', '角色', {'_scope': scope})
+        jid = app.create_job('texts.translate-all.dialogue', '角色', {'_scope': scope},
+                             project='demo', project_id='demo-id', generation=1)
         app.record_completed(jid, range(1, 81))
         app.mark_interrupted()
         for i in (81, 82, 83):

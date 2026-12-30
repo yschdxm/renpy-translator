@@ -218,10 +218,27 @@ class TestNamesCrudAndGuards:
         assert project_db.get_meta('keep_new_names') == '1'
 
     def test_translate_one_profile_and_bind_history(self, project_db, tmp_path):
+        from server.workspace_context import binding
+
         client, state, proj_dir, _ = _build_client(project_db, tmp_path)
+        project_db.set_meta_many({'translation_project_id': 'proj-id', 'workspace_generation': '2'})
+        service = state.get_name_service()
+        state.get_name_service = lambda **kw: service
         assert client.post('/current/names/Alice/translate', json={'mode': 'invalid'}).json()['code'] == 'BAD_MODE'
-        res_tr = client.post('/current/names/Alice/translate', json={'mode': 'name', 'variable': 'a'})
+
+        def translate(generation):
+            token = binding.set(('proj', 'proj-id', generation))
+            try:
+                return client.post('/current/names/Alice/translate', json={'mode': 'name', 'variable': 'a'})
+            finally:
+                binding.reset(token)
+
+        stale = translate(1)
+        assert stale.status_code == 409 and stale.json()['code'] == 'SCOPE_CHANGED'
+        service.translate_and_analyze.assert_not_awaited()
+        res_tr = translate(2)
         assert res_tr.status_code == 200
+        service.translate_and_analyze.assert_awaited_once()
         assert res_tr.json()['cn_name'] == '安娜'
         assert client.get('/current/names/Bob/profile').status_code == 404
 

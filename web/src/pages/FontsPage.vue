@@ -21,6 +21,7 @@ import PageShell from '../components/PageShell.vue'
 import { formatFontSize, isFontFile } from '../lib/fontConfig'
 
 interface FontEntry {
+  version?: string
   name: string
   size: number
   format: string
@@ -233,9 +234,9 @@ onActivated(refresh)
               </PersistentConfirm>
               <n-text v-else depth="3" class="rt-fs12">{{ tr('程序目录的字体不能删除') }}</n-text>
             </div>
-            <font-preview :src="`/api/fonts/${encodeURIComponent(f.name)}/file`"
+            <font-preview :src="`/api/fonts/${encodeURIComponent(f.name)}/file${f.version ? '?v=' + f.version : ''}`"
                           :available="f.format !== 'ttc'"
-                          :fallback-src="`/api/fonts/${encodeURIComponent(f.name)}/preview`" />
+                          :fallback-src="`/api/fonts/${encodeURIComponent(f.name)}/preview${f.version ? '?v=' + f.version : ''}`" />
           </n-card>
         </div>
       </n-spin>

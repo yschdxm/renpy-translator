@@ -73,6 +73,15 @@ class AddTermIn(BaseModel):
     en_term: str
     cn_term: str
     term_type: str = 'other'
+    create_only: bool = False
+
+
+async def _save_draft(state: AppState, en: str, cn: str, term_type: str | None, expected_id: str | None) -> dict:
+    try:
+        await state.db_call(state.db.save_glossary_draft, en, cn, term_type, expected_id)
+    except GlossarySelectionChanged as exc:
+        raise ApiError(409, 'SCOPE_CHANGED', '术语已变化，请刷新后重新选择。') from exc
+    return {'ok': True}
 
 
 @router.post('')
@@ -81,6 +90,8 @@ async def add_term(req: AddTermIn,
     en = req.en_term.strip()
     if not en:
         raise ApiError(400, 'EMPTY_TERM', '原文不能为空')
+    if req.create_only:
+        return await _save_draft(state, en, req.cn_term, req.term_type, None)
     await state.db_call(
         state.db.add_glossary_term, en, req.cn_term, req.term_type, 'manual')
     return {'ok': True}
@@ -89,11 +100,14 @@ async def add_term(req: AddTermIn,
 class UpdateTermIn(BaseModel):
     cn_term: str
     term_type: str | None = None
+    expected_id: str | None = None
 
 
 @router.patch('/{en_term}')
 async def update_term(en_term: str, req: UpdateTermIn,
                       state: AppState = Depends(editing('glossary.edit', '修改术语'))):
+    if req.expected_id is not None:
+        return await _save_draft(state, en_term, req.cn_term, req.term_type, req.expected_id)
     db = state.db
 
     def update():

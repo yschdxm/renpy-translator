@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
+from .resource_locks import exclusive
 from .transfer_progress import ByteProgress
 
 GOOGLE = 'https://dl.google.com/android/repository/'
@@ -116,6 +117,11 @@ def download(url, target, checksum, check, progress=None, label='', verify=None)
 
 
 def prepare_lint(sdk, root, check, progress=None, stages=None):
+    with exclusive(root / 'lint', check):
+        return _prepare_lint(sdk, root, check, progress, stages)
+
+
+def _prepare_lint(sdk, root, check, progress=None, stages=None):
     """Use the official Google Maven artifacts for the two large AGP 8.13.0 lint dependencies."""
     if 'version "8.13.0"' not in (sdk / 'rapt/prototype/build.gradle').read_text('utf8'):
         return
@@ -150,6 +156,11 @@ def prepare_lint(sdk, root, check, progress=None, stages=None):
 
 
 def install(url, checksum, target, check, subdir=None, progress=None, *, label='', stages=None):
+    with exclusive(target, check):
+        return _install(url, checksum, target, check, subdir, progress, label=label, stages=stages)
+
+
+def _install(url, checksum, target, check, subdir=None, progress=None, *, label='', stages=None):
     """An incomplete download or extraction must never be treated as an installation."""
     if target.is_dir():
         return
@@ -192,6 +203,11 @@ def install(url, checksum, target, check, subdir=None, progress=None, *, label='
 
 
 def rapt(root, version, check, progress=None, stages=None):
+    with exclusive(root / 'rapt' / version, check):
+        return _rapt(root, version, check, progress, stages)
+
+
+def _rapt(root, version, check, progress=None, stages=None):
     if not re.fullmatch(r'[78]\.\d+\.\d+', version):
         raise ValueError('不支持此 Ren’Py 版本')
     target = root / 'rapt' / version
@@ -207,6 +223,11 @@ def rapt(root, version, check, progress=None, stages=None):
 
 
 def java_home(root, major, check, progress=None, stages=None):
+    with exclusive(root / 'jdk' / str(major), check):
+        return _java_home(root, major, check, progress, stages)
+
+
+def _java_home(root, major, check, progress=None, stages=None):
     host = {'win32': 'windows', 'darwin': 'mac', 'linux': 'linux'}[sys.platform]
     arch = 'aarch64' if platform.machine().lower() in ('arm64', 'aarch64') else 'x64'
     target = root / 'jdk' / f'{major}-{host}-{arch}'
@@ -253,37 +274,38 @@ def sdk_home(root, api, tools, consent, check, progress=None, stages=None):
                                  ('build-tools', tools, 'lib/apksigner.jar')]:
         label = 'Android SDK Platform' if part == 'platforms' else 'Android SDK Build-Tools'
         dest = android / part / item
-        if (dest / required).is_file():
-            continue
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        if source and (source / part / item / required).is_file():
-            with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
-                staged = Path(tmp) / 'tool'
-                component = source / part / item
-                total = sum(p.stat().st_size for p in component.rglob('*') if p.is_file())
-                meter = ByteProgress(stages(label, 'copy') if stages else None, f'正在复制 {label}', total)
-                shutil.copytree(component, staged, copy_function=partial(meter.copy_file, check=check))
-                check()
-                staged.rename(dest)
-                meter.finish()
-            continue
-        if not consent:
-            raise ValueError('下载 Android SDK 前请阅读并同意 Android SDK 许可协议')
-        if repo is None:
-            repo = ElementTree.fromstring(_fetch(GOOGLE + 'repository2-1.xml'))
-        package = repo.find(f"./remotePackage[@path='{part};{item}']")
-        if package is None or package.find('uses-license').get('ref') != 'android-sdk-license':
-            raise ValueError('找不到已授权的 Android SDK 组件')
-        for entry in package.findall('archives/archive'):
-            if entry.findtext('host-os', host) == host:
-                name = entry.findtext('complete/url')
-                if not re.fullmatch(r'[\w.-]+\.zip', name):
-                    raise ValueError('Android SDK 下载地址无效')
-                install(GOOGLE + name, entry.findtext('complete/checksum'), dest, check,
-                        progress=partial(progress, label) if progress else None, label=label, stages=stages)
-                break
-        if not (dest / required).is_file():
-            raise ValueError(f'缺少 Android SDK 组件 {part} {item}')
+        with exclusive(dest, check):
+            if (dest / required).is_file():
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if source and (source / part / item / required).is_file():
+                with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+                    staged = Path(tmp) / 'tool'
+                    component = source / part / item
+                    total = sum(p.stat().st_size for p in component.rglob('*') if p.is_file())
+                    meter = ByteProgress(stages(label, 'copy') if stages else None, f'正在复制 {label}', total)
+                    shutil.copytree(component, staged, copy_function=partial(meter.copy_file, check=check))
+                    check()
+                    staged.rename(dest)
+                    meter.finish()
+                continue
+            if not consent:
+                raise ValueError('下载 Android SDK 前请阅读并同意 Android SDK 许可协议')
+            if repo is None:
+                repo = ElementTree.fromstring(_fetch(GOOGLE + 'repository2-1.xml'))
+            package = repo.find(f"./remotePackage[@path='{part};{item}']")
+            if package is None or package.find('uses-license').get('ref') != 'android-sdk-license':
+                raise ValueError('找不到已授权的 Android SDK 组件')
+            for entry in package.findall('archives/archive'):
+                if entry.findtext('host-os', host) == host:
+                    name = entry.findtext('complete/url')
+                    if not re.fullmatch(r'[\w.-]+\.zip', name):
+                        raise ValueError('Android SDK 下载地址无效')
+                    install(GOOGLE + name, entry.findtext('complete/checksum'), dest, check,
+                            progress=partial(progress, label) if progress else None, label=label, stages=stages)
+                    break
+            if not (dest / required).is_file():
+                raise ValueError(f'缺少 Android SDK 组件 {part} {item}')
     return android, tools
 
 

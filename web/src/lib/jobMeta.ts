@@ -53,8 +53,9 @@ export type ReissueFn = () => Promise<unknown>
 export function jobReissue(
   kind: string,
   post: <T>(url: string, data?: unknown) => Promise<T>,
-  job?: { id: string; status?: string; result?: Record<string, unknown> | null; payload?: Record<string, unknown> | null },
+  job?: { id: string; status?: string; history_only?: boolean; result?: Record<string, unknown> | null; payload?: Record<string, unknown> | null },
 ): ReissueFn | null {
+  if (job?.history_only) return null
   if (kind === 'export.game' && job?.id && job.status === 'failed' && job.result?.platform_errors)
     return () => post('/api/jobs/' + encodeURIComponent(job.id) + '/resume')
   if (!job?.id || job.payload?.resume_version !== 1 ||

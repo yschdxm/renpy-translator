@@ -82,7 +82,7 @@ function defaultFetchHandler(overrides?: (url: string, init?: RequestInit) => Re
         total: 1,
       })
     }
-    if (url === '/api/session') {
+    if (url === '/api/bootstrap') {
       return jsonResponse({
         current_project: 'demo',
         has_translator: true,
@@ -426,15 +426,16 @@ describe('TextsPage 批量翻译、查找替换、风格指南与导航', () => 
     const { wrapper, jobs } = await mountPage('dialogue')
     stubSucceededJob(jobs, 'job-all')
     try {
-      const translateDd = wrapper.findAllComponents(NDropdown)[0]
+      // The job progress control replaces the menu during submission.
+      const translateDd = () => wrapper.findAllComponents(NDropdown)[0]
 
       // 本页翻译返回 job_id=null -> info 提示
-      translateDd.vm.$emit('select', 'page')
+      translateDd().vm.$emit('select', 'page')
       await flushPromises()
       expect(document.body.textContent).toContain('本页已全部译完')
 
       // 全部翻译 -> 确认框点「开始翻译」 -> 终态有失败批次自动打开 FailedBatchesDialog
-      translateDd.vm.$emit('select', 'all')
+      translateDd().vm.$emit('select', 'all')
       await flushPromises()
       expect(document.body.textContent).toContain('全部翻译')
       findLastButton('开始翻译')!.click()
@@ -447,7 +448,7 @@ describe('TextsPage 批量翻译、查找替换、风格指南与导航', () => 
       await flushPromises()
 
       // 指定角色翻译
-      translateDd.vm.$emit('select', 'role')
+      translateDd().vm.$emit('select', 'role')
       await flushPromises()
       expect(document.body.textContent).toContain('翻译指定角色')
       const modalSelect = wrapper.findAllComponents(NSelect)
@@ -465,7 +466,7 @@ describe('TextsPage 批量翻译、查找替换、风格指南与导航', () => 
       )
 
       // 翻译当前筛选
-      translateDd.vm.$emit('select', 'filtered')
+      translateDd().vm.$emit('select', 'filtered')
       await flushPromises()
       expect(document.body.textContent).toContain('翻译当前筛选')
       findLastButton('开始翻译')!.click()
@@ -485,8 +486,8 @@ describe('TextsPage 批量翻译、查找替换、风格指南与导航', () => 
   it('风格指南支持打开、AI 生成（含失败）与保存', async () => {
     let failGen = true
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
-      if (url === '/api/current/style-guide' && !init?.method) {
-        return jsonResponse({ style_guide: '旧风格' })
+      if (url === '/api/current/style-guide' && init?.method === 'GET') {
+        return jsonResponse({ style_guide: '旧风格', revision: 7 })
       }
       if (url === '/api/current/style-guide/generate' && init?.method === 'POST') {
         if (failGen) {
@@ -524,7 +525,7 @@ describe('TextsPage 批量翻译、查找替换、风格指南与导航', () => 
         '/api/current/style-guide',
         expect.objectContaining({
           method: 'PUT',
-          body: JSON.stringify({ style_guide: '轻小说风格' }),
+          body: JSON.stringify({ style_guide: '轻小说风格', expected_revision: 7 }),
         }),
       )
       expect(document.body.textContent).toContain('风格指南已保存')

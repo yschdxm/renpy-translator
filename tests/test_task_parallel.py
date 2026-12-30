@@ -4,7 +4,7 @@ import threading
 
 import pytest
 
-from live_app import conflict, running, wait_job
+from live_app import conflict, running_project, wait_job
 from server.errors import ApiError
 from server.scheduler import fire
 from tests.test_names_batch import configure
@@ -12,10 +12,10 @@ from tests.test_names_batch import configure
 
 @pytest.mark.parametrize('operation', ['delete', 'rename', 'hints', 'schedule'])
 async def test_busy_project_refuses_destructive_or_duplicate_work(tmp_path, operation):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         gate = asyncio.Event()
-        handle = state.jobs.create('ui.hints-rebuild', '重建界面文本出处', {}, lambda job: gate.wait())
+        handle = state.jobs.create('ui.hints-rebuild', '重建界面文本出处', {'_project': 'sample'}, lambda job: gate.wait())
         try:
             if operation == 'schedule':
                 task = dict(name='定时', project='sample', kind='ui.hints-rebuild',
@@ -32,7 +32,7 @@ async def test_busy_project_refuses_destructive_or_duplicate_work(tmp_path, oper
                 elif operation == 'rename':
                     res = await client.patch('projects/sample', json={'new_name': 'other'})
                 else:
-                    res = await client.post('current/texts/ui/hints/rebuild')
+                    res = await client.post(client.project + '/texts/ui/hints/rebuild')
                 conflict(res, 'JOB_ACTIVE')
                 assert '重建界面文本出处' in res.json()['error']['message']
             assert [r['id'] for r in state.app_db.list_jobs()] == [handle.id]
@@ -40,7 +40,7 @@ async def test_busy_project_refuses_destructive_or_duplicate_work(tmp_path, oper
         finally:
             gate.set()
         await wait_job(client, handle.id, 'succeeded')
-        retry = await client.post('current/texts/ui/hints/rebuild')
+        retry = await client.post(client.project + '/texts/ui/hints/rebuild')
         await wait_job(client, retry.raise_for_status().json()['job_id'], 'succeeded')
 
 
@@ -57,51 +57,57 @@ async def test_busy_project_refuses_destructive_or_duplicate_work(tmp_path, oper
     ('project.create', 'project.create'),
 ])
 async def test_conflicts_are_symmetric_through_wait_and_stop(tmp_path, first, second):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         async def ask(job):
             await job.ask('confirm', {})
 
         for kind, other in [(first, second), (second, first)]:
-            handle = state.jobs.create(kind, '占用中', {'name': 'sample'}, ask)
+            handle = state.jobs.create(kind, '占用中', {'name': 'sample', '_project': 'sample'}, ask)
             await wait_job(client, handle.id, 'waiting_input')
             for stopping in (False, True):
                 if stopping:
                     state.jobs.cancel(handle.id)
                 with pytest.raises(ApiError, match='占用中'):
-                    state.jobs.create(other, '冲突', {'name': 'sample'}, ask)
+                    state.jobs.create(other, '冲突', {'name': 'sample', '_project': 'sample'}, ask)
             await wait_job(client, handle.id, 'cancelled')
 
 
 async def test_single_request_and_independent_batches(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         gate = asyncio.Event()
         with state.jobs.claim_one('sample', 'ui', 1):
-            conflict(await client.post('session/close'), 'JOBS_ACTIVE')
-            conflict(await client.post('session/open', json={'name': 'sample'}), 'JOBS_ACTIVE')
-            conflict(await client.post('current/texts/ui/hints/rebuild'), 'JOB_ACTIVE')
+            tab = (await client.post('sessions', json={'name': 'sample'})).raise_for_status().json()
+            assert tab['runtime_id'] == state.runtime_id
+            (await client.delete('sessions/' + tab['sid'])).raise_for_status()
+            assert state.db.connected
+            conflict(await client.post(client.project + '/texts/ui/hints/rebuild'), 'JOB_ACTIVE')
         tasks = [state.jobs.create(f'texts.translate-all.{kind}', kind,
                                    {'_claim': (project, kind, [1])}, lambda job: gate.wait(),
                                    exclusive=True)
                  for project, kind in [('sample', 'ui'), ('sample', 'dialogue'), ('other', 'ui')]]
         with state.jobs.claim_one('sample', 'ui', 2):
             with pytest.raises(ApiError, match='ui'):
-                state.jobs.create('export.game', '导出', {}, lambda job: gate.wait())
+                state.jobs.create('export.game', '导出', {'_project': 'sample'}, lambda job: gate.wait())
         gate.set()
         for task in tasks:
             await wait_job(client, task.id, 'succeeded')
 
 
 async def test_failed_batches_are_not_mutated_by_conflicting_retry_or_clear(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         row = await state.db_call(db.get_dialogue, 1)
         for _ in range(2):
             await state.db_call(db.add_failed_batch, 'dialogue', [row])
         gate = asyncio.Event()
-        handle = state.jobs.create('texts.translate-page.dialogue', '翻译本页', {}, lambda job: gate.wait())
-        path = 'current/texts/dialogue/failed-batches'
+        handle = state.jobs.create('texts.translate-page.dialogue', '翻译本页', {'_project': 'sample'}, lambda job: gate.wait())
+        path = client.project + '/texts/dialogue/failed-batches'
         try:
-            conflict(await client.post(path + '/retry'), 'JOB_ACTIVE')
+            assert (await client.post(path + '/retry')).status_code == 404
+            with pytest.raises(ApiError) as error:
+                with state.jobs.reserve('texts.failed-retry.dialogue', '重试', 'sample'):
+                    pytest.fail('冲突的重试获得了项目占用')
+            assert error.value.code == 'JOB_ACTIVE'
             assert (await client.get(path)).json()['count'] == 1
             conflict(await client.delete(path), 'JOB_ACTIVE')
             assert await state.db_call(db.count_failed_batches, 'dialogue') == 2
@@ -113,7 +119,7 @@ async def test_failed_batches_are_not_mutated_by_conflicting_retry_or_clear(tmp_
 
 
 async def test_schedule_releases_connection_on_completion_and_skips_deleting_project(tmp_path, monkeypatch):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         task = dict(name='定时', project='sample', kind='ui.hints-rebuild',
                     schedule_type='delay', schedule={'minutes': 5})
         task['id'] = state.app_db.add_scheduled_task(task)
@@ -133,7 +139,7 @@ async def test_schedule_releases_connection_on_completion_and_skips_deleting_pro
 async def test_model_requests_blocked_before_sending_and_release_on_error(tmp_path, monkeypatch):
     from services.embedded_pipeline import EmbeddedPipeline
 
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await configure(client)
         calls = []
 
@@ -144,18 +150,18 @@ async def test_model_requests_blocked_before_sending_and_release_on_error(tmp_pa
         monkeypatch.setattr(EmbeddedPipeline, 'refine_by_id', refine)
         monkeypatch.setattr(state.translator, 'generate_style_guide', lambda _: calls.append('style') or 'ok')
         with state.jobs.reserve('style.generate', '生成风格指南', 'sample'):
-            conflict(await client.post('current/style-guide/generate'), 'JOB_ACTIVE')
+            conflict(await client.post(client.project + '/style-guide/generate'), 'JOB_ACTIVE')
         with state.jobs.claim_one('sample', 'embedded', 1):
-            conflict(await client.post('current/embedded/refine/1'), 'JOB_ACTIVE')
+            conflict(await client.post(client.project + '/embedded/refine/1'), 'JOB_ACTIVE')
         assert not calls
-        assert (await client.post('current/embedded/refine/1')).status_code == 404
-        assert (await client.post('current/style-guide/generate')).json()['style_guide'] == 'ok'
+        assert (await client.post(client.project + '/embedded/refine/1')).status_code == 404
+        assert (await client.post(client.project + '/style-guide/generate')).json()['style_guide'] == 'ok'
         assert calls == [1, 'style']
-        (await client.post('session/close')).raise_for_status()
+        (await client.delete(client.project)).raise_for_status()
 
 
 async def test_project_alias_does_not_bypass_directory_guard(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         with state.jobs.claim_one('sample', 'dialogue', 1):
             assert state.project_manager.project_dir('sample!') == state.project_manager.project_dir('sample')
             with pytest.raises(ApiError, match='有条目正在处理'):
@@ -167,11 +173,11 @@ async def test_project_alias_does_not_bypass_directory_guard(tmp_path):
 
 
 async def test_embedded_review_cannot_resume_during_single_refinement(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         async def review(job):
             await job.ask('embedded_review', {})
 
-        job = state.jobs.create('embedded.scan', '提取内嵌文本', {}, review)
+        job = state.jobs.create('embedded.scan', '提取内嵌文本', {'_project': 'sample'}, review)
         row = await wait_job(client, job.id, 'waiting_input')
         path = f'jobs/{job.id}/answer'
         body = {'question_id': row['question']['question_id'], 'answer': {'action': 'done'}}
@@ -194,10 +200,10 @@ async def test_busy_ui_rejects_overlapping_and_disjoint_batches_before_model(tmp
         assert finish.wait(15)
         return {0: '已翻译'}, [], {}, {}
 
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await configure(client)
         monkeypatch.setattr(type(state.translator), 'translate_batch', translate)
-        url = 'current/texts/ui/'
+        url = client.project + '/texts/ui/'
         started = await client.post(url + 'translate-selected', json={'project': 'sample', 'ids': [1]})
         job = started.raise_for_status().json()['job_id']
         try:

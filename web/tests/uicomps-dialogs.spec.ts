@@ -380,9 +380,18 @@ describe('FailedBatchesDialog', () => {
     await flushPromises()
 
     apiMocks.post.mockResolvedValueOnce({ job_id: 'retry-job-1' })
+    apiMocks.get.mockResolvedValueOnce({ jobs:[{
+      id:'original-job', kind:'texts.translate-page.dialogue',status:'interrupted',remaining:1,
+      label:'原任务 A',created_at:'2026-01-01',payload:{resume_version:1},
+    }],unassigned:0 })
     clickButton('全部重试', false)
     await flushPromises()
-    expect(apiMocks.post).toHaveBeenCalledWith('/api/current/texts/dialogue/failed-batches/retry', { chunk_size: 10 })
+    expect(apiMocks.get).toHaveBeenCalledWith('/api/current/texts/dialogue/failed-batches/tasks')
+    clickButton('原任务 A', false)
+    await flushPromises()
+    clickButton('重试未完成条目')
+    await flushPromises()
+    expect(apiMocks.post).toHaveBeenCalledWith('/api/jobs/original-job/resume')
 
     // Error on translateOne & commitEdit
     apiMocks.post.mockRejectedValueOnce(new Error('t err'))
@@ -458,6 +467,7 @@ describe('UpdateReportDialog', () => {
     wrapper.vm.open = false
     await flushPromises()
     apiMocks.get.mockResolvedValueOnce({
+      project_id: 'fixed', generation: 3,
       report: {
         carried: 100,
         edited: 5,
@@ -468,8 +478,8 @@ describe('UpdateReportDialog', () => {
         updated_at: '2026-12-22T08:00:00Z',
       },
       review: [
-        { id: 1, target_kind: 'dialogue', target_id: 11, new_original: 'Hello!', old_original: 'Hello', old_translation: '你好', ratio: 0.92, status: 'pending' },
-        { id: 2, target_kind: 'ui', target_id: 22, new_original: 'Play!', old_original: 'Play', old_translation: '开始', ratio: 0.88, status: 'pending' },
+        { id: 1, review_token: 'check1', target_kind: 'dialogue', target_id: 11, new_original: 'Hello!', old_original: 'Hello', old_translation: '你好', ratio: 0.92, status: 'pending' },
+        { id: 2, review_token: 'check2', target_kind: 'ui', target_id: 22, new_original: 'Play!', old_original: 'Play', old_translation: '开始', ratio: 0.88, status: 'pending' },
         { id: 3, target_kind: 'ui', target_id: 33, new_original: 'Exit!', old_original: 'Exit', old_translation: '退出', ratio: 0.9, status: 'applied' },
       ],
       obsolete: [
@@ -491,8 +501,8 @@ describe('UpdateReportDialog', () => {
     clickButton('应用')
     await flushPromises()
     expect(apiMocks.post).toHaveBeenCalledWith(
-      '/api/projects/My%20Game/update-review/1',
-      { action: 'apply' },
+      '/api/projects/My%20Game/update-review/1?project_id=fixed&generation=3',
+      { action: 'apply', review_token: 'check1' },
     )
     expect(apiMocks.toastOk).toHaveBeenCalledWith(expect.anything(), '已应用旧译文')
 

@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from live_app import conflict, running, wait_job
+from live_app import text_edit, conflict, running_project, wait_job
 from scripts.smoke import Model
 from server.errors import ApiError
 from server.jobs.scope import capture
@@ -20,7 +20,7 @@ async def replay(client, ident, after=0):
 
 
 async def test_status_event_failure_preserves_saved_result_and_safe_progress(tmp_path, monkeypatch):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         add = state.app_db.add_event
 
         def broken_status(ident, kind, data):
@@ -43,7 +43,7 @@ async def test_status_event_failure_preserves_saved_result_and_safe_progress(tmp
 
 
 async def test_interrupted_questions_and_trimmed_replay(tmp_path, monkeypatch):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         monkeypatch.setattr('server.appdb.EVENT_KEEP', 4)
         db = state.app_db
         ident = db.create_job('x', '任务', {})
@@ -61,7 +61,7 @@ async def test_interrupted_questions_and_trimmed_replay(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('cancel', [False, True])
 async def test_await_answer_refuses_switch_and_releases_claims(tmp_path, cancel):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         writes = []
 
         async def translate(job):
@@ -88,7 +88,9 @@ async def test_await_answer_refuses_switch_and_releases_claims(tmp_path, cancel)
             with pytest.raises(ApiError, match='翻译'):
                 with state.jobs.claim_one('sample', 'dialogue', 2):
                     pytest.fail('同一条目被并行提交')
-        conflict(await client.post('session/open', json={'name': 'other'}), 'JOBS_ACTIVE')
+        state.project_manager.create_project('other', '').close()
+        other = (await client.post('sessions', json={'name': 'other'})).raise_for_status().json()
+        assert other['name'] == 'other' and state.db.connected
         conflict(await client.post(path + '/resume'), 'NOT_RESUMABLE')
         payload = {'question_id': 'old', 'answer': {'choice': 'yes'}}
         conflict(await client.post(path + '/answer', json=payload), 'STALE_QUESTION')
@@ -111,28 +113,31 @@ async def test_await_answer_refuses_switch_and_releases_claims(tmp_path, cancel)
 
 
 async def test_close_during_job_preserves_session(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         release = asyncio.Event()
 
         async def worker(job):
             await release.wait()
             return {'count': await state.db_call(state.db.get_dialogue_count)}
 
-        task = state.jobs.create('translate', '翻译', {}, worker)
+        task = state.jobs.create('translate', '翻译', {'_project': 'sample'}, worker)
         try:
-            response = await client.post('session/close')
+            response = await client.delete(client.project)
+            assert response.raise_for_status().json()['closed']
+            assert state.db.connected
+            conflict(await client.get(client.project), 'STALE_SESSION')
         finally:
             release.set()
         row = await wait_job(client, task.id, 'succeeded', 'failed')
-        conflict(response, 'JOBS_ACTIVE')
-        assert row['status'] == 'succeeded'
-        assert (await client.post('session/close')).json()['current_project'] == ''
-        conflict(await client.post(f'jobs/{task.id}/resume'), 'NO_PROJECT')
-        assert (await client.get('session')).json()['stats'] == {}
+        assert row['status'] == 'succeeded' and row['result']['count']['total'] == 65
+        await state.workspaces.collect()
+        assert state.db is None
+        conflict(await client.post(f'jobs/{task.id}/resume'), 'NOT_RESUMABLE')
+        assert (await client.get('bootstrap')).json()['stats'] == {}
 
 
 async def test_cancel_and_answer_same_turn_no_double_completion(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
 
         async def worker(job):
             return await job.ask('confirm', {})
@@ -149,8 +154,8 @@ async def test_cancel_and_answer_same_turn_no_double_completion(tmp_path):
 
 @pytest.mark.parametrize('kind, prefix', [('ui', 'Harbor'), ('dialogue', 'Welcome')])
 async def test_translate_selected_only_untranslated_across_pages(tmp_path, monkeypatch, kind, prefix):
-    async with running(tmp_path) as (client, state):
-        base = f'current/texts/{kind}/'
+    async with running_project(tmp_path) as (client, state):
+        base = f'{client.project}/texts/{kind}/'
         path = base + 'translate-selected'
         body = {'project': 'sample', 'ids': [61, 2, 4]}
         for ids in ([], None, [0], [True], ['1']):
@@ -166,10 +171,11 @@ async def test_translate_selected_only_untranslated_across_pages(tmp_path, monke
             sent.extend(item['original_text'] for item in items)
             return {i: '已翻译' for i in range(len(items))}, [], {}, {}
 
+        (await client.get(client.project)).raise_for_status()
         monkeypatch.setattr(type(state.translation_service.translator), 'translate_batch', translate)
         conflict(await client.post(path, json=dict(body, project='other')), 'SCOPE_CHANGED')
         conflict(await client.post(path, json=dict(body, ids=[1, 9999])), 'SCOPE_CHANGED')
-        (await client.patch(base + '2', json={'translated_text': '人工'})).raise_for_status()
+        (await client.patch(base + '2', json=await text_edit(client, kind, 2, '人工'))).raise_for_status()
         job = (await client.post(path, json=body)).raise_for_status().json()['job_id']
         result = await wait_job(client, job, 'succeeded', 'failed')
         assert result['status'] == 'succeeded' and result['result']['translated'] == 2
@@ -182,20 +188,21 @@ async def test_translate_selected_only_untranslated_across_pages(tmp_path, monke
 
 
 async def test_resume_interrupted_only_requests_unfinished_original_ids(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         rows = await state.db_call(db.get_ui_texts_filtered)
         scope = capture(db, 'sample', 'ui', rows[:3])
-        old = state.app_db.create_job('texts.translate-all.ui', '之前', {'_scope': scope})
+        old = state.app_db.create_job('texts.translate-all.ui', '之前', {'_scope': scope},
+                                      project='sample', project_id=state.workspace_id, generation=state.generation)
         state.app_db.record_completed(old, [1])
         state.app_db.mark_interrupted()
         path = 'jobs/' + old + '/resume'
-        assert (await client.patch('current/texts/ui/2', json={'translated_text': '人工'})).is_success
+        assert (await client.patch(client.project + '/texts/ui/2', json=await text_edit(client, 'ui', 2, '人工'))).is_success
         await state.db_call(db.set_meta, 'tl_target_language', 'japanese')
         conflict(await client.post(path), 'SCOPE_CHANGED')
         await state.db_call(db.set_meta, 'tl_target_language', 'chinese')
         # 禁用只读前文，这样请求出现的每个原文都应是翻译目标。
-        options = await client.put('current/translate-options', json={'context_lines': 0})
+        options = await client.put(client.project + '/translate-options', json={'context_lines': 0, 'expected_revision': 0})
         assert options.raise_for_status().json()['context_lines'] == 0
         with ThreadingHTTPServer(('127.0.0.1', 0), Model) as model:
             model.calls = []
@@ -218,7 +225,7 @@ async def test_resume_interrupted_only_requests_unfinished_original_ids(tmp_path
                 sent = json.dumps(model.calls[0]['messages'])
                 assert 'Harbor 3' in sent
                 assert all(f'Harbor {i}' not in sent for i in (1, 2, 4))
-                result = (await client.get('current/texts/ui?size=100')).json()['rows']
+                result = (await client.get(client.project + '/texts/ui?size=100')).json()['rows']
                 assert {r['id']: r['translated_text'] for r in result if r['translated_text']} == {
                     2: '人工', 3: '港口一'}
             finally:
@@ -227,13 +234,14 @@ async def test_resume_interrupted_only_requests_unfinished_original_ids(tmp_path
 
 
 async def test_unknown_scope_missing_event_and_missing_job(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         for suffix in ('', '/events'):
             assert (await client.get('jobs/absent' + suffix)).status_code == 404
         conflict(await client.post('jobs/absent/cancel'), 'NOT_CANCELLABLE')
         conflict(await client.post('jobs/absent/answer', json={'question_id': 'x', 'answer': {}}),
                  'STALE_QUESTION')
-        old = state.app_db.create_job('texts.translate-all.ui', '旧版本', {})
+        old = state.app_db.create_job('texts.translate-all.ui', '旧版本', {}, project='sample',
+                                      project_id=state.workspace_id, generation=state.generation)
         state.app_db.update_job(old, status='failed', stage='断电', progress=.42)
         conflict(await client.post('jobs/' + old + '/resume'), 'NO_SCOPE')
         assert await replay(client, old) == [{'seq': 1, 'status': 'failed', 'stage': '断电', 'progress': .42}]
@@ -241,14 +249,14 @@ async def test_unknown_scope_missing_event_and_missing_job(tmp_path):
 
 
 async def test_single_translation_conflict_and_manual_edit_during_inference(tmp_path, monkeypatch):
-    async with running(tmp_path) as (client, state):
-        url = 'current/texts/'
+    async with running_project(tmp_path) as (client, state):
+        url = client.project + '/texts/'
         conflict(await client.post(url + 'ui/1/translate'), 'NO_TRANSLATOR')
         config = dict(name='offline', provider='custom', api_base='http://127.0.0.1:1/v1',
                       api_key='fixture-only', model='mock', max_context=32768, max_tokens=4096)
         (await client.post('configs', json=config)).raise_for_status()
         (await client.post('configs/offline/activate', json={})).raise_for_status()
-        (await client.put('current/translate-options', json={'context_lines': 0})).raise_for_status()
+        (await client.put(client.project + '/translate-options', json={'context_lines': 0, 'expected_revision': 0})).raise_for_status()
 
         entered = threading.Event()
         release = threading.Event()
@@ -275,7 +283,7 @@ async def test_single_translation_conflict_and_manual_edit_during_inference(tmp_
         try:
             assert await asyncio.to_thread(entered.wait, 5)
             conflict(await client.post(url + 'dialogue/1/translate'), 'JOB_ACTIVE')
-            (await client.patch(url + 'dialogue/1', json={'translated_text': '人工保留'})).raise_for_status()
+            (await client.patch(url + 'dialogue/1', json=await text_edit(client, 'dialogue', 1, '人工保留'))).raise_for_status()
         finally:
             release.set()
             outcome = await pending
@@ -319,7 +327,7 @@ async def test_all_names_preparation_then_live_output(tmp_path, monkeypatch, sto
             self.wfile.write(b'data: [DONE]\n\n')
 
     monkeypatch.setattr(line_sampling, 'corpus_background', scan)
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         with ThreadingHTTPServer(('127.0.0.1', 0), NamesModel) as model:
             model.calls = []
             threading.Thread(target=model.serve_forever, daemon=True).start()
@@ -328,7 +336,7 @@ async def test_all_names_preparation_then_live_output(tmp_path, monkeypatch, sto
                     api_key='fixture', api_base=f'http://127.0.0.1:{model.server_port}/v1',
                     max_context=32768, max_tokens=4096))).raise_for_status()
                 (await client.post('configs/local/activate')).raise_for_status()
-                ident = (await client.post('current/names/translate-all',
+                ident = (await client.post(client.project + '/names/translate-all',
                          json={'mode': 'both'})).raise_for_status().json()['job_id']
                 job = state.jobs.get(ident)
                 assert await asyncio.to_thread(started.wait, 5)
@@ -376,8 +384,8 @@ async def test_live_names_stream_only_during_request(tmp_path, monkeypatch):
         ready.set()
         await release.wait()
 
-    async with running(tmp_path) as (client, state):
-        job = state.jobs.create('names.translate-all.name', '批量译名', {}, body)
+    async with running_project(tmp_path) as (client, state):
+        job = state.jobs.create('names.translate-all.name', '批量译名', {'_project': 'sample'}, body)
         await ready.wait()
         stream = (await job_events(job.id, state=state)).body_iterator
         assert json.loads((await anext(stream))['data'])['kind'] == 'waiting'
@@ -442,7 +450,7 @@ async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode
             except OSError:
                 pass  # 主动关闭的客户端
 
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         with ThreadingHTTPServer(('127.0.0.1', 0), SlowModel) as model:
             model.calls = [None]  # 跳过 smoke 夹具故意返回的首个 401
             threading.Thread(target=model.serve_forever, daemon=True).start()
@@ -451,12 +459,13 @@ async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode
                     api_key='fixture', api_base=f'http://127.0.0.1:{model.server_port}/v1',
                     max_context=32768, max_tokens=4096))).raise_for_status()
                 (await client.post('configs/slow/activate')).raise_for_status()
+                (await client.get(client.project)).raise_for_status()
 
                 async def one_per_batch(self, items, *args, **kwargs):
                     return items[:1]
 
                 monkeypatch.setattr(type(state.translation_service), 'plan_next_batch', one_per_batch)
-                ident = (await client.post('current/texts/ui/translate-selected',
+                ident = (await client.post(client.project + '/texts/ui/translate-selected',
                     json={'project': 'sample', 'ids': [1, 2]})).raise_for_status().json()['job_id']
                 assert await asyncio.to_thread(started.wait, 5)
                 url = f'jobs/{ident}/cancel'
@@ -481,7 +490,7 @@ async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode
                 async with asyncio.timeout(4):
                     await wait_job(client, ident, 'cancelled')
                 assert job.get_activity_snapshot() is None
-                rows = (await client.get('current/texts/ui?size=100')).json()['rows']
+                rows = (await client.get(client.project + '/texts/ui?size=100')).json()['rows']
                 saved = {r['id']: r['translated_text'] for r in rows if r['translated_text']}
                 assert saved == ({1: '港口一'} if mode == 'finish' else {})
                 assert len(model.calls) == 2
@@ -495,7 +504,7 @@ async def test_stop_paid_batch_during_first_response(tmp_path, monkeypatch, mode
 
 
 async def test_open_during_dedicated_local_scan_keeps_other_job_guards(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         gate = asyncio.Event()
 
         async def scan(job):
@@ -508,14 +517,16 @@ async def test_open_during_dedicated_local_scan_keeps_other_job_guards(tmp_path)
 
         task = state.jobs.create('embedded.auto', 'scan', {'name': 'sample'}, scan)
         try:
-            opened = await client.post('session/open', json={'name': 'sample'})
+            opened = await client.post('sessions', json={'name': 'sample'})
             assert opened.status_code == 200
-            assert opened.json()['current_project'] == 'sample'
+            assert opened.json()['name'] == 'sample'
             assert (await client.post('projects/sample/update', json={'game_dir': str(tmp_path)})).status_code == 409
             guard = state.jobs.create('translate.dialogue', 'translate', {}, lambda job: gate.wait())
-            conflict(await client.post('session/open', json={'name': 'other'}), 'JOBS_ACTIVE')
+            state.project_manager.create_project('other', '').close()
+            other = (await client.post('sessions', json={'name': 'other'})).raise_for_status().json()
+            assert other['name'] == 'other' and not guard.done
         finally:
             gate.set()
         await wait_job(client, guard.id, 'succeeded')
         await wait_job(client, task.id, 'succeeded')
-        assert (await client.get('session')).json()['current_project'] == 'sample'
+        assert (await client.get(client.project)).json()['current_project'] == 'sample'

@@ -4,14 +4,13 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import {
-  NButton, NConfigProvider, NDialogProvider, NDropdown, NMenu, NMessageProvider, NModal, NSwitch,
+  NButton, NConfigProvider, NDialogProvider, NDropdown, NMenu, NMessageProvider, NModal,
 } from 'naive-ui'
 import AppInner from '../src/AppInner.vue'
 import { useSessionStore } from '../src/stores/session'
 import { useProjectsStore } from '../src/stores/projects'
 import { useJobsStore } from '../src/stores/jobs'
 import { useUploadsStore } from '../src/stores/uploads'
-import { useThemeStore } from '../src/theme/theme'
 import { api } from '../src/api/client'
 import * as nativeApi from '../src/api/native'
 import * as pageScroll from '../src/composables/usePageScroll'
@@ -49,6 +48,7 @@ function makeRouter(initialPath = '/overview') {
     { path: '/', redirect: '/overview' },
     { path: '/overview', component: PageStub, props: { label: 'overview' } },
     { path: '/project-language', component: PageStub, props: { label: 'project-language' } },
+    { path: '/jobs', component: PageStub, props: { label: 'jobs' } },
     { path: '/projects', component: PageStub, props: { label: 'projects' } },
     { path: '/names', component: PageStub, props: { label: 'names' } },
     { path: '/strings', component: PageStub, props: { label: 'strings' } },
@@ -101,18 +101,6 @@ const PreferencesFormStub = defineComponent({
     return () => h('div', { class: 'prefs-form-stub' }, [
       h('button', { class: 'finish-setup-on', onClick: () => emit('done', true) }, '完成并开启检查'),
       h('button', { class: 'finish-setup-off', onClick: () => emit('done', false) }, '完成不检查'),
-    ])
-  },
-})
-
-const SetupChecklistStub = defineComponent({
-  name: 'SetupChecklist',
-  props: { items: Array, currentKey: String, browse: Boolean, currentCta: String, dismissLabel: String },
-  emits: ['action', 'dismiss'],
-  setup(_props, { emit }) {
-    return () => h('div', { class: 'guide-stub' }, [
-      h('button', { class: 'guide-go-names', onClick: () => emit('action', 'names') }, '去人名'),
-      h('button', { class: 'guide-dismiss', onClick: () => emit('dismiss') }, '关闭引导'),
     ])
   },
 })
@@ -204,7 +192,6 @@ async function mountApp(opts: MountOpts = {}) {
         UploadProgressDialog: true,
         EmbeddedReviewDialog: true,
         PreferencesForm: PreferencesFormStub,
-        SetupChecklist: SetupChecklistStub,
       },
     },
   })
@@ -386,7 +373,28 @@ describe('AppInner 启动、导航与菜单', () => {
   })
 })
 
-describe('AppInner 项目切换、主题、帮助与关于弹窗', () => {
+describe('AppInner 主页面和项目页', () => {
+  it('主页无第二排顶栏，只有侧栏任务入口，快捷键和查看任务也导航到同一页', async () => {
+    const {wrapper, router} = await mountApp({path:'/projects'})
+    expect(wrapper.find('.app-header').exists()).toBe(false)
+    expect(wrapper.find('.app-shell--home').exists()).toBe(true)
+    expect(wrapper.get('.app-sider').text()).toContain('任务中心')
+    expect(wrapper.get('.app-statusbar').text()).not.toContain('任务中心')
+    const jobs = wrapper.findAll('.n-menu-item-content').find(b => b.text().includes('任务中心'))!
+    await jobs.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/jobs')
+    await router.push('/projects')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', ctrlKey: true }))
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/jobs')
+    await router.push('/projects')
+    window.dispatchEvent(new Event('rt:open-jobs'))
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/jobs')
+    expect(wrapper.find('.jobs-drawer-stub').exists()).toBe(false)
+    wrapper.unmount()
+  })
   it('项目下拉支持切换、失败回滚、新建/导入弹窗跳转、管理与关闭项目', async () => {
     const clearScroll = vi.spyOn(pageScroll, 'clearPageScrollPositions')
     const { wrapper, router, postSpy, getSpy } = await mountApp({
@@ -402,6 +410,8 @@ describe('AppInner 项目切换、主题、帮助与关于弹窗', () => {
       projectsData: [{ name: 'alpha' }, { name: 'beta' }],
     })
 
+    expect(wrapper.get('.app-sider').text()).not.toContain('任务中心')
+    expect(wrapper.get('.app-header').text()).toContain('任务中心')
     const jobsStore = useJobsStore()
     jobsStore.track('j1', { kind: 'translate', label: 't' }, false)
     jobsStore.jobs.get('j1')!.activity = {
@@ -410,22 +420,19 @@ describe('AppInner 项目切换、主题、帮助与关于弹窗', () => {
 
     const projectDropdown = wrapper.findAllComponents(NDropdown)[0]
 
-    // 切换项目成功
-    postSpy.mockResolvedValueOnce({
-      current_project: 'beta',
-      has_translator: true,
-      stats: {},
-      project_version: 'v2',
-      project_update_needed: false,
-    })
+    // 切换只让外层激活 beta，alpha 的编辑和任务状态始终留在自己的文档。
+    const host = {open: vi.fn(), close: vi.fn(), home: vi.fn()}
+    vi.stubGlobal('rtWorkspace', host)
+    clearScroll.mockClear()
     projectDropdown.vm.$emit('select', 'open:beta')
     await flushPromises()
-    expect(useSessionStore().currentProject).toBe('beta')
-    expect(clearScroll).toHaveBeenCalled()
-    expect(jobsStore.jobs.get('j1')?.activity).toBeNull()
+    expect(host.open).toHaveBeenCalledWith('beta')
+    expect(useSessionStore().currentProject).toBe('alpha')
+    expect(clearScroll).not.toHaveBeenCalled()
+    expect(jobsStore.jobs.get('j1')?.activity?.request_id).toBe('r1')
+    expect(postSpy).not.toHaveBeenCalledWith('/api/session/open', expect.anything())
 
-    // 切换项目失败 -> 回滚刷新 session & projects
-    postSpy.mockRejectedValueOnce(new Error('数据库损坏'))
+    host.open.mockRejectedValueOnce(new Error('数据库损坏'))
     const refreshCallsBefore = getSpy.mock.calls.filter(([u]) => u === '/api/session').length
     projectDropdown.vm.$emit('select', 'open:alpha')
     await flushPromises()
@@ -445,81 +452,24 @@ describe('AppInner 项目切换、主题、帮助与关于弹窗', () => {
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/projects')
 
-    // 关闭项目
-    postSpy.mockResolvedValueOnce({})
+    // 关闭标签，等待文档销毁
     projectDropdown.vm.$emit('select', 'close')
     await flushPromises()
-    expect(useSessionStore().currentProject).toBe('')
+    expect(host.close).toHaveBeenCalledOnce()
+    expect(useSessionStore().currentProject).toBe('alpha')
     expect(useProjectsStore().list).toBeDefined()
 
     wrapper.unmount()
   })
 
-  it('主题切换、新手引导、关于自动检查开关与手动检查更新', async () => {
-    const { wrapper, router, putSpy, getSpy } = await mountApp({
-      path: '/overview',
-      sessionData: {
-        current_project: 'alpha',
-        has_translator: true,
-        stats: {},
-        interrupted_jobs: 0,
-        project_version: 'v1',
-        project_update_needed: false,
-      },
-      healthData: { version: '0.5.16' },
-      updateInfo: { current: '0.5.16', latest: '0.5.16', has_update: false, url: '', notes: '' },
-    })
-
-    const dropdowns = wrapper.findAllComponents(NDropdown)
-    const themeDropdown = dropdowns[1]
-    const helpDropdown = dropdowns[2]
-
-    // 主题切换
-    themeDropdown.vm.$emit('select', 'dark')
+  it('移除帮助和引导入口，偏好设置发出的检查请求沿用现有更新反馈', async () => {
+    const { wrapper, getSpy } = await mountApp({path:'/preferences'})
+    expect(wrapper.find('[title="帮助与关于"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('新手引导')
+    window.dispatchEvent(new Event('rt:check-update'))
     await flushPromises()
-    expect(useThemeStore().mode).toBe('dark')
-    themeDropdown.vm.$emit('select', 'light')
-    await flushPromises()
-    expect(useThemeStore().mode).toBe('light')
-
-    // 新手引导：打开、跳转、关闭
-    helpDropdown.vm.$emit('select', 'guide')
-    await flushPromises()
-    expect(getSpy).toHaveBeenCalledWith('/api/projects/alpha/packages')
-    expect(document.body.querySelector('.guide-stub')).not.toBeNull()
-    ;(document.body.querySelector('.guide-go-names') as HTMLButtonElement).click()
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/names')
-
-    // 手动检查更新（已是最新）
-    helpDropdown.vm.$emit('select', 'check-update')
-    await flushPromises()
+    expect(getSpy).toHaveBeenCalledWith('/api/updates/check')
     expect(document.body.textContent).toContain('已是最新版本（v0.5.16）')
-
-    // 关于弹窗 -> 切换自动检查（成功 + 失败保持原值） + 偏好事件同步
-    helpDropdown.vm.$emit('select', 'about')
-    await flushPromises()
-    const autoSwitch = wrapper.getComponent(NSwitch)
-    autoSwitch.vm.$emit('update:value', true)
-    await flushPromises()
-    expect(putSpy).toHaveBeenCalledWith('/api/updates/auto-check', { enabled: true })
-
-    putSpy.mockRejectedValueOnce(new Error('save failed'))
-    autoSwitch.vm.$emit('update:value', false)
-    await flushPromises()
-    expect(autoSwitch.props('value')).toBe(true)
-
-    window.dispatchEvent(new CustomEvent('rt:preferences', { detail: false }))
-    await flushPromises()
-    expect(autoSwitch.props('value')).toBe(false)
-
-    // 点击「支持开发」跳 /sponsor
-    const sponsorBtn = Array.from(document.body.querySelectorAll('button'))
-      .find((b) => b.textContent?.includes('支持开发'))
-    sponsorBtn?.click()
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/sponsor')
-
     wrapper.unmount()
   })
 })
@@ -559,8 +509,94 @@ describe('AppInner 任务中心、问答确认、心跳与服务状态遮罩', (
     wrapper.unmount()
   })
 
+  it('多译本问题优先于旧三按钮，按原问题提交所选 ID，失败后保留选择并允许重试', async () => {
+    const { wrapper, postSpy } = await mountApp()
+    try {
+      const jobs = useJobsStore()
+      const candidates = [
+        { id: 'id-1', folder: 'zh', layer: 'chinese', kind: 'exact', selected: true },
+        { id: 'id-2', folder: 'zh', layer: 'schinese', kind: 'alias', selected: true },
+        { id: 'id-3', folder: 'region', layer: 'zh_tw', kind: 'variant', selected: false },
+        { id: 'id-4', folder: 'custom', layer: 'other', kind: 'unknown', selected: false },
+      ].map(c => ({ ...c, total: 23, translated: 10, preview: ['示例译文'] }))
+      const payload = { translation_choice: 'update', target_name: '简体中文', target_layer: 'chinese',
+        keep_label: '导入已有译文', can_delete: true, candidates }
+      jobs.track('multi', { kind: 'project.update', status: 'waiting_input',
+        question: { type: 'confirm', question_id: 'first', payload },
+      }, true)
+      await flushPromises()
+      const body = wrapper.get('[data-job="multi"]')
+      const button = (name: string) => body.findAll('button').find(b => b.text() === name)!
+      const checks = () => body.findAll<HTMLInputElement>('input[type=checkbox]')
+      expect(body.text()).toContain('简体中文')
+      expect(body.text()).toContain('人工译文')
+      expect(body.text()).not.toContain('导入已有译文')
+      expect(body.text()).not.toContain('跳过导入')
+      expect(body.text()).not.toContain('层')
+      expect(checks().map(c => c.element.checked)).toEqual([true, true, false, false])
+      await checks()[0].setValue(false)
+      await checks()[3].setValue(true)
+      await checks()[2].setValue(true)
+      postSpy.mockClear().mockRejectedValueOnce(Error('offline'))
+      await button('导入所选译文').trigger('click')
+      await flushPromises()
+      const answer = { question_id: 'first', answer: { action: 'keep', selected: ['id-2', 'id-3', 'id-4'] } }
+      expect(postSpy).toHaveBeenCalledExactlyOnceWith('/api/jobs/multi/answer', answer)
+      expect(checks().map(c => c.element.checked)).toEqual([false, true, true, true])
+      await button('导入所选译文').trigger('click')
+      await flushPromises()
+      expect(postSpy).toHaveBeenLastCalledWith('/api/jobs/multi/answer', answer)
+      expect(checks().every(c => c.element.disabled)).toBe(true)
+      await button('删除全部目标译本并重新翻译').trigger('click')
+      expect(postSpy).toHaveBeenCalledTimes(2)
+      jobs.jobs.get('multi')!.question = { type: 'confirm', question_id: 'next', payload }
+      await flushPromises()
+      expect(checks().map(c => c.element.checked)).toEqual([true, true, false, false])
+      const remove = button('删除全部目标译本并重新翻译')
+      expect(remove.element.disabled).toBe(true)
+      await remove.trigger('click')
+      expect(postSpy).toHaveBeenCalledTimes(2)
+      await checks()[3].setValue(true)
+      await checks()[2].setValue(true)
+      expect(remove.element.disabled).toBe(false)
+      await checks()[0].setValue(false)
+      expect(remove.element.disabled).toBe(true)
+      await checks()[0].setValue(true)
+      await remove.trigger('click')
+      expect(postSpy).toHaveBeenLastCalledWith('/api/jobs/multi/answer', {
+        question_id: 'next', answer: { action: 'delete', selected: ['id-1', 'id-2', 'id-3', 'id-4'] },
+      })
+    } finally { wrapper.unmount() }
+  })
+
+  it.each([['取消', 'cancel'], ['跳过导入', 'skip']])('没有确定目标译本时可%s，不会提交译本标识', async (label, action) => {
+    const { wrapper, postSpy } = await mountApp()
+    try {
+      useJobsStore().track('uncertain', { kind: 'project.create', status: 'waiting_input',
+        question: { type: 'confirm', question_id: 'pick', payload: {
+          translation_choice: 'create', target_name: '简体中文', target_layer: 'chinese', can_delete: false,
+          candidates: [{ id: 'a', folder: 'alt', layer: 'custom', kind: 'unknown', total: 3,
+            translated: null, preview: ['手工核对'], selected: false }],
+        } },
+      }, true)
+      await flushPromises()
+      const body = wrapper.get('[data-job="uncertain"]')
+      expect(body.text()).toContain('未找到与目标语言明确匹配的译本')
+      expect(body.text()).not.toContain('删除全部目标译本')
+      expect(body.text()).not.toContain('人工译文')
+      const button = (name: string) => body.findAll('button').find(b => b.text() === name)!
+      expect(button('导入所选译文').attributes('disabled')).toBeDefined()
+      await button(label).trigger('click')
+      expect(postSpy).toHaveBeenCalledWith('/api/jobs/uncertain/answer', {
+        question_id: 'pick', answer: { action },
+      })
+    } finally { wrapper.unmount() }
+  })
+
   it('状态栏按等待>运行>就绪展示，Ctrl+J 与 rt:open-jobs 控制抽屉，支持三动作和二动作确认', async () => {
-    const { wrapper, postSpy } = await mountApp({ path: '/overview' })
+    const { wrapper, postSpy } = await mountApp({ path: '/overview', sessionData: {
+      current_project: 'sample', stats: {}, has_translator: true,
+    } })
     const jobsStore = useJobsStore()
     const uploadsStore = useUploadsStore()
 
@@ -600,6 +636,50 @@ describe('AppInner 任务中心、问答确认、心跳与服务状态遮罩', (
       question_id: 'q1',
       answer: { action: 'keep' },
     })
+
+    jobsStore.track('mixed', {
+      kind: 'project.create', label: '建项', status: 'waiting_input',
+      question: { question_id: 'q3', type: 'confirm', payload: {
+        keep_label: '保留译文并继续', target_layer: 'chinese', other_layers: ['tchinese'], has_target: false,
+      } },
+    }, true)
+    await flushPromises()
+    expect(wrapper.text()).toContain('发现已有译文')
+    expect(wrapper.text()).toContain('已有译文会保留在游戏副本中，但不会导入本项目')
+    const details = wrapper.get('details.translation-identifiers')
+    expect(details.attributes('open')).toBeUndefined()
+    expect(details.get('summary').text()).toBe('查看语言标识')
+    expect(details.findAll('bdi').map(item => item.text())).toEqual(['chinese', 'tchinese'])
+    expect(wrapper.text()).not.toContain('翻译层')
+    jobsStore.jobs.get('mixed')!.question!.payload.has_target = true
+    await flushPromises()
+    expect(wrapper.text()).toContain('游戏中的部分译文使用了不同的语言标识')
+    expect(wrapper.text()).not.toContain('游戏和本项目使用的语言标识不同')
+    expect(wrapper.text()).not.toContain('删除译本')
+    await wrapper.findAllComponents(NButton).find(b => b.text() === '保留译文并继续')!.trigger('click')
+    expect(postSpy).toHaveBeenCalledWith('/api/jobs/mixed/answer', {
+      question_id: 'q3', answer: { action: 'keep' },
+    })
+
+    for (const [mode, label, action] of [
+      ['create', '导入已有译文', 'keep'], ['update', '删除译本并重新翻译', 'delete'],
+    ] as const) {
+      const id = 'translation-' + mode
+      jobsStore.track(id, {
+        kind: 'project.' + mode, label: '项目', status: 'waiting_input',
+        question: { question_id: id, type: 'confirm', payload: {
+          translation_choice: mode, keep_label: '导入已有译文',
+        } },
+      }, true)
+      await flushPromises()
+      expect(wrapper.text()).toContain(mode === 'create' ? '继续翻译剩余内容' : '已保存的人工译文')
+      const choices = wrapper.findAllComponents(NButton)
+      expect(choices.some(b => b.text() === '导入已有译文')).toBe(true)
+      await choices.find(b => b.text() === label)!.trigger('click')
+      expect(postSpy).toHaveBeenCalledWith('/api/jobs/' + id + '/answer', {
+        question_id: id, answer: { action },
+      })
+    }
 
     // 二动作确认回答
     jobsStore.track('wait2', {
@@ -695,7 +775,7 @@ describe('AppInner 任务中心、问答确认、心跳与服务状态遮罩', (
     vi.useFakeTimers()
     const { wrapper, fetchMock } = await mountApp({
       path: '/projects',
-      healthData: { version: '0.5.16', home_broken: 'D:/old-home', home: 'D:/fallback-home' },
+      healthData: { ok:true, service_id:'old', data_root_id:'root', version: '0.5.16', home_broken: 'D:/old-home', home: 'D:/fallback-home' },
     })
 
     expect(document.body.textContent).toContain('数据目录不可用')
@@ -718,30 +798,52 @@ describe('AppInner 任务中心、问答确认、心跳与服务状态遮罩', (
     const modals = wrapper.findAllComponents(NModal)
     expect(modals.find((m) => m.props('title') === '服务已停止')?.props('show')).toBe(false)
 
-    // app SSE shutdown 在 GUI 模式调用 close_window，在浏览器模式显示遮罩
+    // GUI 关闭经过外层工作区确认，不能直接销毁包含草稿的原生窗口
     const es = FakeEventSource.instances[0]
     const closeWindow = vi.fn()
     window.pywebview = { api: { close_window: closeWindow } as unknown as NonNullable<typeof window.pywebview>['api'] }
+    const requestClose = vi.fn()
+    window.addEventListener('rt-window-closing', requestClose, { once:true })
     es.emit('app', { type: 'shutdown' })
     await flushPromises()
-    expect(closeWindow).toHaveBeenCalledTimes(1)
+    expect(closeWindow).not.toHaveBeenCalled()
+    expect(requestClose).toHaveBeenCalledTimes(1)
 
+    const probes = fetchMock.mock.calls.length
+    es.emit('app', { type: 'restarting' })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(fetchMock.mock.calls).toHaveLength(probes)
     delete window.pywebview
     es.emit('app', { type: 'shutdown' })
     await flushPromises()
     expect(modals.find((m) => m.props('title') === '服务已停止')?.props('show')).toBe(true)
 
-    // app SSE restarting -> 轮询恢复后 reload
+    // 浏览器只在同一数据根的新实例出现后请求工作区审核，不能自行刷新。
     const reload = vi.fn()
     const origLocation = window.location
     Object.defineProperty(window, 'location', { value: { ...origLocation, reload }, configurable: true })
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ version: '0.5.16' }), { status: 200 }))
+    const restart = vi.fn()
+    window.addEventListener('rt-window-closing', restart, {once:true})
+    const health = {ok:true, version:'0.5.16', data_root_id:'root',service_id:'old'}
+    fetchMock.mockResolvedValueOnce(Response.json({ok:true}))
+      .mockResolvedValueOnce(Response.json(health))
+      .mockResolvedValueOnce(Response.json({...health, data_root_id:'foreign',service_id:'next'}))
+      .mockResolvedValueOnce(Response.json({...health,service_id:'next'}))
     es.emit('app', { type: 'restarting' })
     await flushPromises()
     expect(modals.find((m) => m.props('title') === '正在重启服务')?.props('show')).toBe(true)
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(restart).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(2000)
     await flushPromises()
-    expect(reload).toHaveBeenCalledTimes(1)
+    expect(restart).toHaveBeenCalledOnce()
+    expect(restart.mock.calls[0][0].detail.reason).toBe('browser-restart')
+    const verify = restart.mock.calls[0][0].detail.verify
+    fetchMock.mockResolvedValueOnce(Response.json({...health,service_id:'newer'}))
+    expect(await verify()).toBe(false)
+    fetchMock.mockResolvedValueOnce(Response.json({...health,service_id:'next'}))
+    expect(await verify()).toBe(true)
+    expect(reload).not.toHaveBeenCalled()
 
     Object.defineProperty(window, 'location', { value: origLocation, configurable: true })
     wrapper.unmount()

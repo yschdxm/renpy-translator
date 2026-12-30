@@ -2,6 +2,10 @@
 import { NConfigProvider, NGlobalStyle, NMessageProvider, NDialogProvider } from 'naive-ui'
 import { componentLocale, dateLocale, isRTL } from './i18n/naive'
 import AppInner from './AppInner.vue'
+import WorkspaceShell from './WorkspaceShell.vue'
+import { projectId } from './workspace'
+
+const hosted = !projectId
 import { useThemeStore } from './theme/theme'
 
 /** 主题（深/浅/跟随系统）由 theme/theme.ts 统一驱动：
@@ -13,9 +17,10 @@ const theme = useThemeStore()
   <n-config-provider :theme="theme.naiveTheme" :theme-overrides="theme.themeOverrides"
                      :locale="componentLocale" :date-locale="dateLocale" :rtl="isRTL">
     <n-global-style />
-    <n-message-provider>
+    <n-message-provider :container-style="hosted ? { top: 'calc(var(--rt-tabbar-h) + 8px)' } : undefined">
       <n-dialog-provider>
-        <app-inner />
+        <workspace-shell v-if="hosted"><app-inner /></workspace-shell>
+        <app-inner v-else />
       </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>

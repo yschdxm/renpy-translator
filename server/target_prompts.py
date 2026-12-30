@@ -2,14 +2,16 @@
 import hashlib
 import json
 import secrets
-import uuid
+import time
 
-from llm_client import bind_request_context
+from llm_client import bind_request_context, get_request_context
 import prompt_store as ps
 from services.translation_targets import from_db
 from .errors import ApiError
 
 _KEY = 'target_prompt_decisions'
+_MAX_TICKETS = 64
+_TICKET_SECONDS = 300
 
 
 def name_templates(mode):
@@ -23,9 +25,18 @@ def name_templates(mode):
     return keys
 
 
-def _inspect(db, project, keys, identity=None):
+def _inspect(db, project, keys):
+    identity = db.get_meta('translation_project_id')
+    generation = int(db.get_meta('workspace_generation') or 0)
+    request = get_request_context()
+    if (request.get('project_id', identity) != identity or request.get('generation', generation) != generation
+            or (identity and generation < 1) or (not identity and generation)):
+        raise ApiError(409, 'SCOPE_CHANGED', '项目身份或版本已变化，请重新打开')
     target = from_db(db)
     context = ps.request_snapshot(db)
+    # 未登记的独立库可以离线检查内置模板，不能签发确认票据或构造项目模型。
+    if identity:
+        context.update(project_id=identity, generation=generation)
     saved = json.loads(db.get_meta(_KEY) or '{}')
     if not isinstance(saved, dict):
         raise ValueError('项目提示词确认记录无效')
@@ -42,7 +53,7 @@ def _inspect(db, project, keys, identity=None):
                            for line in body.splitlines() if not ps._is_comment(line))]
             if not missing:
                 continue
-            fields = [identity or db.get_meta('translation_project_id'), project, target.locale,
+            fields = [identity, project, target.locale,
                       target.layer, ps.storage_key(key, ps.ui_locale()), source, template.version, body]
             digest = hashlib.sha256(json.dumps(fields).encode()).hexdigest()
             if saved.get(ps.storage_key(key, ps.ui_locale())) != digest:
@@ -58,12 +69,17 @@ async def checked(state, *keys):
         context, _, pending = await state.db_call(_inspect, db, project, keys)
     except ValueError as exc:
         raise ApiError(409, 'TARGET_INVALID', str(exc)) from exc
-    if state.db is not db or state.current_project != project:
+    if (state.db is not db or state.current_project != project
+            or (not context.get('project_id') and (pending or getattr(state, 'workspace_id', '')))):
         raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     if pending:
         ticket = secrets.token_hex(16)
         if not hasattr(state, '_base'):  # 后台执行不产生可操作票据
-            state.pending_target_prompt = (ticket, db, keys, pending)
+            tickets = state.target_prompt_tickets
+            if len(tickets) >= _MAX_TICKETS:
+                tickets.pop(next(iter(tickets)), None)
+            tickets[ticket] = (db, keys, pending, context['project_id'], context['generation'],
+                               time.monotonic() + _TICKET_SECONDS)
         target = ps.resolve(context['target_lang'])
         detail = dict(ticket=ticket, project=project, target=target.name,
                       items=[{k: v for k, v in item.items() if k != 'digest'} for item in pending])
@@ -75,16 +91,20 @@ async def checked(state, *keys):
 
 def confirm(state, req):
     """在 db_lock 内重新核对内容；先持久化成功再撤销票据。"""
-    previous = getattr(state, 'pending_target_prompt', None)
+    tickets = state.target_prompt_tickets
+    previous = tickets.get(req.ticket)
     stale = ApiError(409, 'PROMPT_CHANGED', '项目或提示词已变化，请重新操作')
-    if (not previous or req.ticket != previous[0] or state.db is not previous[1]
-            or req.project != state.current_project):
+    if not previous:
+        raise stale
+    db, keys, expected, identity, generation, expires = previous
+    if state.db is not db or req.project != state.current_project or time.monotonic() >= expires:
         raise stale
     try:
-        context, saved, pending = _inspect(state.db, req.project, previous[2])
+        context, saved, pending = _inspect(db, req.project, keys)
     except ValueError as exc:
         raise stale from exc
-    if not pending or pending != previous[3]:
+    if (not pending or pending != expected or context['project_id'] != identity
+            or context['generation'] != generation):
         raise stale
     locale = context['template_locale']
     if req.choice == 'builtin':
@@ -94,13 +114,7 @@ def confirm(state, req):
                         for row in pending})
         state.save_project_prompts(project)
     elif req.choice == 'continue':
-        updates = {}
-        if not state.db.get_meta('translation_project_id'):
-            # 首次单条请求也固定项目身份，避免后续批量任务分配 ID 后重复询问。
-            identity = updates['translation_project_id'] = uuid.uuid4().hex
-            _, _, pending = _inspect(state.db, req.project, previous[2], identity)
         saved.update({ps.storage_key(row['id'], locale): row['digest'] for row in pending})
-        updates[_KEY] = json.dumps(saved)
-        state.db.set_meta_many(updates)
-    state.pending_target_prompt = None
+        db.set_meta_many({_KEY: json.dumps(saved)})
+    tickets.pop(req.ticket, None)
     return {'ok': True}

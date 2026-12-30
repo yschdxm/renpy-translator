@@ -173,12 +173,14 @@ def test_routes_get_put_and_file(tmp_path, db, monkeypatch):
         assert by_id['rpa:interface.rpa:Interface/Fonts/B.TTF']['has_file'] is True
 
         bad = client.put('/api/current/fonts', json={
+            'expected_revision': cfg['revision'],
             'default': 'MiSans.ttf',
             'replacements': {'file:nope': 'Other.ttf'}})
         assert bad.status_code == 400
         assert bad.json()['error']['code'] == 'BAD_FONT_ID'
 
         ok = client.put('/api/current/fonts', json={
+            'expected_revision': cfg['revision'],
             'default': 'Other.ttf',
             'replacements': {'file:Interface/Fonts/A.TTF': None, 'engine:DejaVuSans.ttf': 'MiSans.ttf'}})
         assert ok.status_code == 200
@@ -231,3 +233,23 @@ def test_preview_route_renders_detected_font(tmp_path, db, monkeypatch):
         # 只接受检测结果里的 id
         assert client.get('/api/current/fonts/preview', params={
             'id': 'file:../../secret.ttf'}).status_code == 404
+
+
+def test_font_config_content_versions_and_stale_writes(tmp_path, db, monkeypatch):
+    with _client(tmp_path, db, monkeypatch) as client:
+        endpoint = '/api/current/fonts'
+        cfg = client.get(endpoint).json()
+        assert client.put(endpoint, json={'default': 'Other.ttf'}).status_code == 428
+        payload = {'default': 'Other.ttf', 'expected_revision': cfg['revision']}
+        assert client.put(endpoint, json=payload).status_code == 200
+        assert client.put(endpoint, json=payload).status_code == 409
+        from server.api.fonts import find_font_file
+        path = find_font_file('Other.ttf')
+        cfg2 = client.get(endpoint).json()
+        path.write_bytes(b'new font')
+        cfg3 = client.get(endpoint).json()
+        assert cfg2['revision'] != cfg3['revision']
+        assert cfg2['software'][1]['version'] != cfg3['software'][1]['version']
+        assert client.put(endpoint, json={'default': 'MiSans.ttf',
+                          'expected_revision': cfg2['revision']}).status_code == 409
+        assert db.get_meta('font_default') == 'Other.ttf'

@@ -185,7 +185,7 @@ async def test_fire_name_prep_cancelled_closes_runtime_and_reraises(appdb, tmp_p
 
 @pytest.mark.parametrize('kind,target_patch,return_val', [
     ('names.translate-all.character', 'server.tasks.names.start_names_all', {'job_id': 'j1'}),
-    ('texts.failed-retry.dialogue', 'server.tasks.texts.start_failed_retry', {'job_id': 'j2'}),
+    ('texts.translate-all.ui', 'server.tasks.texts.start_translate_all', {'job_id': 'j2'}),
     ('ui.hints-rebuild', 'server.tasks.texts.start_hints_rebuild', {'job_id': 'j3'}),
     ('export.game', 'server.tasks.export.start_export_game', {'job_id': 'j4'}),
     ('graph.story-build', 'server.tasks.graph.start_story_build', {'job_id': 'j5'}),

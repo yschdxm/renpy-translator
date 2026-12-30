@@ -6,6 +6,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import GlossaryPage from '../src/pages/GlossaryPage.vue'
 import { api, toastError, toastOk } from '../src/api/client'
 import { useSessionStore } from '../src/stores/session'
+import Pager from '../src/components/Pager.vue'
+import { flushDrafts, hasDirtyDrafts } from '../src/lib/workspaceDraft'
+
+const workspace = vi.hoisted(() => ({ projectId: '' }))
+vi.mock('../src/workspace', () => workspace)
 
 const mockMessage = vi.hoisted(() => ({
   warning: vi.fn(),
@@ -55,7 +60,79 @@ describe('GlossaryPage', () => {
   })
 
   afterEach(() => {
+    flushDrafts()
+    workspace.projectId = ''
+    sessionStorage.clear()
     vi.resetAllMocks()
+  })
+
+  it('移交保留术语行内输入、未提交搜索、已应用筛选、排序和页码，保存失败可重试', async () => {
+    workspace.projectId = 'alpha'
+    const row = { id: 'term-v1', en_term: 'port', cn_term: '港口', source: 'ai', term_type: 'ui' }
+    vi.mocked(api.get).mockResolvedValue({ project: 'Demo', rows: [row], total: 240 })
+    let wrapper = mountGlossary()
+    try {
+      await flushPromises()
+      wrapper.getComponent(NSelect).vm.$emit('update:value', 'ai')
+      await wrapper.get('.list-search input').setValue('port')
+      await wrapper.get('.list-search input').trigger('keydown', { key: 'Enter' })
+      wrapper.getComponent(NDataTable).vm.$emit('update:sorter', { columnKey: 'cn_term', order: 'descend' })
+      wrapper.getComponent(Pager).vm.$emit('update:pageSize', 100)
+      wrapper.getComponent(Pager).vm.$emit('update:page', 2)
+      await flushPromises()
+      await wrapper.get('.list-search input').setValue('new search')
+      await wrapper.findAll('tbody span').find(s => s.text() === '港口' && s.attributes('style')?.includes('cursor'))!.trigger('click')
+      await wrapper.get('tbody input').setValue('码头')
+      flushDrafts()
+      expect(hasDirtyDrafts()).toBe(true)
+      wrapper.unmount()
+      wrapper = mountGlossary()
+      await flushPromises()
+      expect(vi.mocked(api.get).mock.calls.at(-1)?.[0]).toContain('page=1&size=100&search=port&source=ai&sort_by=cn_term&sort_order=desc')
+      expect(wrapper.get<HTMLInputElement>('.list-search input').element.value).toBe('new search')
+      expect(wrapper.get<HTMLInputElement>('tbody input').element.value).toBe('码头')
+      expect(api.patch).not.toHaveBeenCalled()
+      vi.mocked(api.patch).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({})
+      await wrapper.get('tbody input').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(wrapper.get<HTMLInputElement>('tbody input').element.value).toBe('码头')
+      await wrapper.get('tbody input').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(api.patch).toHaveBeenLastCalledWith('/api/current/glossary/port',
+        { cn_term: '码头', term_type: 'ui', expected_id: 'term-v1' })
+      expect(hasDirtyDrafts()).toBe(false)
+    } finally { wrapper.unmount() }
+  })
+
+  it('新增术语弹窗在移交后恢复，取消明确清除，不提交到其他项目', async () => {
+    workspace.projectId = 'alpha'
+    vi.mocked(api.get).mockResolvedValue({ rows: [], total: 0 })
+    let wrapper = mountGlossary()
+    try {
+      await flushPromises()
+      await wrapper.findAll('button').find(b => b.text() === '添加')!.trigger('click')
+      await flushPromises()
+      const input = document.querySelector<HTMLInputElement>('.n-modal input')!
+      input.value = 'Apple'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      flushDrafts()
+      wrapper.unmount()
+      workspace.projectId = 'beta'
+      wrapper = mountGlossary()
+      await flushPromises()
+      expect(hasDirtyDrafts()).toBe(false)
+      expect(document.querySelector('.n-modal')).toBeNull()
+      wrapper.unmount()
+      workspace.projectId = 'alpha'
+      wrapper = mountGlossary()
+      await flushPromises()
+      expect(document.querySelector<HTMLInputElement>('.n-modal input')?.value).toBe('Apple')
+      expect(hasDirtyDrafts()).toBe(true)
+      Array.from(document.querySelectorAll<HTMLButtonElement>('.n-modal button')).find(b => b.textContent?.trim() === '取消')!.click()
+      await flushPromises()
+      expect(hasDirtyDrafts()).toBe(false)
+      expect(api.post).not.toHaveBeenCalled()
+    } finally { wrapper.unmount() }
   })
 
   it('覆盖分页、每页条数、服务端排序、来源筛选标签与候选模式路由联动', async () => {

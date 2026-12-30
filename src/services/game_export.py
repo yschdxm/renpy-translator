@@ -2535,7 +2535,9 @@ class GameExporter:
         from rt_home import home
         from services.game_fonts import list_software_fonts
 
-        font_files = list_software_fonts()
+        font_files = getattr(self, 'frozen_fonts', None)
+        if font_files is None:
+            font_files = list_software_fonts()
         if not font_files:
             target = self._target()
             name = '中文' if target.locale == 'zh-Hans' else target.name

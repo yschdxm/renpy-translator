@@ -7,7 +7,7 @@ import zlib
 
 from PIL import ImageFont
 
-from live_app import running
+from live_app import running_project
 from server.api.export_fonts import EXPORT_FONT_SAMPLES
 from services.game_export import GameExporter
 from services.game_fonts import ENGINE_FONTS, detect_game_fonts
@@ -59,9 +59,9 @@ async def test_export_preview_tracks_current_mapping_and_font_bytes(tmp_path, mo
     collection = _font_collection(latin)
     selected.write_bytes(collection)
 
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         async def preview():
-            data = (await client.get('current/export/info')).raise_for_status().json()
+            data = (await client.get(client.project + '/export/info')).raise_for_status().json()
             return data['target'], data['font_preview']
 
         def exported_font_map():
@@ -91,7 +91,7 @@ async def test_export_preview_tracks_current_mapping_and_font_bytes(tmp_path, mo
 
         for url in (configured['src'], configured['fallback_src']):
             assert not urlsplit(url).netloc
-            assert url.startswith('/api/current/export/font/')
+            assert url.startswith('/api/' + client.project + '/export/font/')
             assert str(fonts) not in url
         font_url = urljoin(str(client.base_url), configured['src'])
         image_url = urljoin(str(client.base_url), configured['fallback_src'])
@@ -112,7 +112,7 @@ async def test_export_preview_tracks_current_mapping_and_font_bytes(tmp_path, mo
         assert refreshed_url != font_url
         assert (await client.get(font_url)).status_code == 404
         assert (await client.get(refreshed_url)).raise_for_status().content == collection + b'changed'
-        await state.close_project()
+        (await client.delete(client.project)).raise_for_status()
         assert (await client.get(refreshed_url)).status_code == 409
 
 
@@ -127,9 +127,9 @@ async def test_export_preview_rejects_unmapped_paths_and_reports_unreadable_font
     selected.write_bytes(latin)
     (fonts / 'Unmapped.ttf').write_bytes(latin)
 
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         async def preview():
-            return (await client.get('current/export/info')).raise_for_status().json()['font_preview']
+            return (await client.get(client.project + '/export/info')).raise_for_status().json()['font_preview']
 
         initial = await preview()
         initial_url = urljoin(str(client.base_url), initial['src'])

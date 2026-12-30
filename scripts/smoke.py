@@ -12,7 +12,7 @@ import threading
 import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.request import Request, ProxyHandler, build_opener
+from urllib.request import HTTPCookieProcessor, Request, ProxyHandler, build_opener
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,7 +94,7 @@ def service(home, exe, *, portable=False):
         port = sock.getsockname()[1]
     url = f'http://127.0.0.1:{port}'
     command = [str(exe)] if exe else [sys.executable, str(ROOT / 'run.py')]
-    opener = build_opener(ProxyHandler({}))
+    opener = build_opener(ProxyHandler({}), HTTPCookieProcessor())
 
     def api(path, body=None, method=None):
         req = Request(url + '/api/' + path, method=method,
@@ -189,9 +189,19 @@ def run(home, model, options):
                                 api_base='https://dashscope.aliyuncs.com/compatible-mode/v1',
                                 max_context=32768, max_tokens=4096))
             assert not next(c for c in api('configs') if c['name'] == 'cache-fixture')['explicit_cache']
-        original = job(api, 'current/texts/ui/translate-page', 'failed', dict(size=1))
+        project = 'sessions/' + api('sessions', {'name': 'sample'})['sid']
+        original = job(api, project + '/texts/ui/translate-page', 'failed', dict(size=1))
         assert len(model.calls) == 1
     with service(home, options.exe, portable=bool(options.portable_zip)) as (api, url, _):
+        project = 'sessions/' + api('sessions', {'name': 'sample'})['sid']
+
+        def save_text(kind, item_id, text):
+            base = project + '/texts/' + kind
+            row = next(r for r in api(base + '?size=100')['rows'] if r['id'] == item_id)
+            api(f'{base}/{item_id}', dict(translated_text=text, expected_revision=row['row_revision'],
+                expected_translation=row['translated_text'], source_version=row['source_version'],
+                tl_language=row['tl_language']), 'PATCH')
+
         job(api, f'jobs/{original}/resume')
         assert len(model.calls) == 2
         with ZipFile(io.BytesIO(api('logs/report'))) as report:
@@ -227,23 +237,38 @@ def run(home, model, options):
             finally:
                 recovered.close()
         if options.layout:
-            target = next(p['target'] for p in api('projects') if p['is_current'])
+            target = next(p['target'] for p in api('projects') if p['name'] == 'sample')
             # 仅在独立的布局样本中植入跨页异常。用 API 保存，复用真实的版本与活动层检查。
             for i in range(50, 64):
-                api(f'current/names/Anna{i}', dict(variable=f'a{i}', cn_name=f'安娜{i}（译注：样本）'), 'PATCH')
-            api('current/texts/ui/61', dict(translated_text='港口 %dHP'), 'PATCH')
-            api('current/texts/dialogue/9', dict(translated_text='校对（译者注：样本）' + '长文本排版' * 50), 'PATCH')
-            counts = api('current/export/info')['quality']['counts']
+                api(f'{project}/names/Anna{i}', dict(variable=f'a{i}', cn_name=f'安娜{i}（译注：样本）'), 'PATCH')
+            save_text('ui', 61, '港口 %dHP')
+            save_text('dialogue', 9, '校对（译者注：样本）' + '长文本排版' * 50)
+            counts = api(project + '/export/info')['quality']['counts']
             assert counts['name'] == 14 and counts['ui'] >= 1 and counts['dialogue'] == 1
+            from db import ProjectDatabase
+            second = home / 'projects' / 'second'
+            second.mkdir()
+            db = ProjectDatabase(second / 'project.db')
+            db.connect()
+            db.close()
+            # 浏览器有自己的会话。验收可能长于空闲租期，先释放脚本的旧会话，
+            # 之后凭同一身份与代次重新打开，同时验证关闭后仍能取回已保存结果。
+            scope = api(project)
+            assert api(project, method='DELETE')['closed']
+            subprocess.run(['node', str(ROOT / 'web/scripts/workspace-check.mjs'), url],
+                           check=True, cwd=ROOT, timeout=90)
             subprocess.run(['node', str(ROOT / 'web/scripts/layout-check.mjs'), url, '--fixture'],
                            check=True, cwd=ROOT, timeout=360)
             assert len(model.calls) == 2, '仅打开、筛选和编辑异常不得发送模型请求'
-            assert api('current/export/info')['quality']['counts'] == counts
-            conflict, = api('current/export/override-conflicts')['rows']
+            restored_tab = api('sessions', dict(project_id=scope['project_id'], generation=scope['generation']))
+            assert restored_tab['project_id'] == scope['project_id'] and restored_tab['sid'] != scope['sid']
+            project = 'sessions/' + restored_tab['sid']
+            assert api(project + '/export/info')['quality']['counts'] == counts
+            conflict, = api(project + '/export/override-conflicts')['rows']
             assert (conflict['entry'], conflict['injected']) == ('港口 %dHP', '示例64')
-            api('current/texts/ui/61', dict(translated_text=''), 'PATCH')
+            save_text('ui', 61, '')
             assert api('prompts')['template_locale'] == 'ar'
-            assert next(p['target'] for p in api('projects') if p['is_current']) == target
+            assert next(p['target'] for p in api('projects') if p['name'] == 'sample') == target
         task = api('scheduled', dict(name='fixture', kind='texts.translate-all.ui',
                                      project='sample', params=dict(search='Harbor 65'),
                                      schedule_type='delay', schedule=dict(minutes=360)))
@@ -251,7 +276,7 @@ def run(home, model, options):
         job(api, path + '/run-now')
         assert len(model.calls) == 3
         assert 'Harbor 65' in json.dumps(model.calls[-1]['messages'])
-        rows = api('current/texts/ui?size=100')['rows']
+        rows = api(project + '/texts/ui?size=100')['rows']
         assert {r['original_text'] for r in rows if r['translated_text']} == {'Harbor 1', 'Harbor 65'}
         assert not api(path + '/run-now', {})['job_id']
         assert len(model.calls) == 3

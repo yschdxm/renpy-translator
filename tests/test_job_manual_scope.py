@@ -4,7 +4,7 @@ import threading
 
 import pytest
 
-from live_app import conflict, running, wait_job
+from live_app import text_edit, conflict, running_project, wait_job
 from server.api import names, texts
 from server.tasks import texts as tasks
 from tests.test_names_batch import configure, selection
@@ -13,11 +13,11 @@ from translator import AITranslator
 
 @pytest.mark.parametrize('kind', ['dialogue', 'ui', 'name'])
 async def test_single_keeps_edit_during_setup_but_allows_explicit_retranslation(tmp_path, monkeypatch, kind):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await configure(client)
         is_name = kind == 'name'
         route = names if is_name else texts
-        path = 'current/names/Anna1' if is_name else f'current/texts/{kind}/1'
+        path = client.project + '/names/Anna1' if is_name else f'{client.project}/texts/{kind}/1'
         payload = {'mode': 'name', 'variable': 'a1'} if is_name else {}
         calls = []
 
@@ -39,7 +39,7 @@ async def test_single_keeps_edit_during_setup_but_allows_explicit_retranslation(
         request = asyncio.create_task(client.post(path + '/translate', json=payload))
         try:
             await asyncio.wait_for(entered.wait(), 5)
-            edit = {'cn_name': '人工名', 'variable': 'a1'} if is_name else {'translated_text': '人工'}
+            edit = {'cn_name': '人工名', 'variable': 'a1'} if is_name else await text_edit(client, kind, 1, '人工')
             (await client.patch(path, json=edit)).raise_for_status()
         finally:
             release.set()
@@ -58,9 +58,9 @@ async def test_single_keeps_edit_during_setup_but_allows_explicit_retranslation(
 @pytest.mark.parametrize('kind', ['dialogue', 'ui'])
 @pytest.mark.parametrize('phase', ['manual', 'auto', 'planned'])
 async def test_batch_omits_edited_rows_without_expanding_retry(tmp_path, monkeypatch, kind, phase):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await configure(client)
-        path = f'current/texts/{kind}/'
+        path = f'{client.project}/texts/{kind}/'
         rows = await state.db_call(state.db.get_selected_texts, kind, [1, 2])
         if phase == 'manual':
             await state.db_call(state.db.add_failed_batch, kind, rows)
@@ -90,13 +90,16 @@ async def test_batch_omits_edited_rows_without_expanding_retry(tmp_path, monkeyp
         monkeypatch.setattr(type(state.translation_service), 'plan_next_batch', plan)
         monkeypatch.setattr(AITranslator, 'translate_batch', model)
         if phase == 'manual':
-            res = await client.post(path + 'failed-batches/retry')
+            assert (await client.post(path + 'failed-batches/retry')).status_code == 404
+            assert not calls
+            # Exercise the internal worker with an explicitly seeded fixture.
+            result = await tasks.start_failed_retry(state, kind, 10)
         else:
             res = await client.post(path + 'translate-selected', json={'project': 'sample', 'ids': [1, 2]})
-        job = res.raise_for_status().json()['job_id']
+        job = result['job_id'] if phase == 'manual' else res.raise_for_status().json()['job_id']
         try:
             await asyncio.wait_for(entered.wait(), 10)
-            (await client.patch(path + '1', json={'translated_text': '人工'})).raise_for_status()
+            (await client.patch(path + '1', json=await text_edit(client, kind, 1, '人工'))).raise_for_status()
         finally:
             release.set()
         result = (await wait_job(client, job, 'succeeded'))['result']
@@ -111,7 +114,7 @@ async def test_batch_omits_edited_rows_without_expanding_retry(tmp_path, monkeyp
 
 
 async def test_name_batch_skips_later_manual_name(tmp_path, monkeypatch):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await configure(client)
         entered, release = threading.Event(), threading.Event()
         calls = []
@@ -123,11 +126,11 @@ async def test_name_batch_skips_later_manual_name(tmp_path, monkeypatch):
             return '安娜'
 
         monkeypatch.setattr(AITranslator, 'translate_name', model)
-        res = await client.post('current/names/translate-all', json=dict(selection(1, 2), mode='name'))
+        res = await client.post(client.project + '/names/translate-all', json=dict(selection(1, 2), mode='name'))
         job = res.raise_for_status().json()['job_id']
         try:
             assert await asyncio.to_thread(entered.wait, 10)
-            (await client.patch('current/names/Anna2', json={'cn_name': '人工名', 'variable': 'a2'})).raise_for_status()
+            (await client.patch(client.project + '/names/Anna2', json={'cn_name': '人工名', 'variable': 'a2'})).raise_for_status()
         finally:
             release.set()
         await wait_job(client, job, 'succeeded')
@@ -139,10 +142,10 @@ async def test_name_batch_skips_later_manual_name(tmp_path, monkeypatch):
 async def test_retry_stage_matches_saved_ids_and_model_calls(tmp_path, monkeypatch, phase):
     import translation_service
 
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await configure(client)
         kind = 'dialogue' if phase == 'auto' else 'ui'
-        path = f'current/texts/{kind}/'
+        path = f'{client.project}/texts/{kind}/'
         ids = [1] if phase in ('auto', 'all_skipped') else [1, 2]
         calls = []
         entered, release = asyncio.Event(), asyncio.Event()
@@ -175,13 +178,13 @@ async def test_retry_stage_matches_saved_ids_and_model_calls(tmp_path, monkeypat
         else:
             rows = await state.db_call(state.db.get_selected_texts, kind, ids)
             await state.db_call(state.db.add_failed_batch, kind, rows)
-            response = await client.post(path + 'failed-batches/retry')
+            result = await tasks.start_failed_retry(state, kind, 10)
             try:
                 await asyncio.wait_for(entered.wait(), 10)
-                (await client.patch(path + '1', json={'translated_text': '人工'})).raise_for_status()
+                (await client.patch(path + '1', json=await text_edit(client, kind, 1, '人工'))).raise_for_status()
             finally:
                 release.set()
-        ident = response.raise_for_status().json()['job_id']
+        ident = response.raise_for_status().json()['job_id'] if phase == 'auto' else result['job_id']
         job = await wait_job(client, ident, 'succeeded')
         events = state.app_db.get_events(ident)
         logs = [e['data']['text'] for e in events if e['kind'] == 'log']

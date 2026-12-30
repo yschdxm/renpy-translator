@@ -9,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 import llm_client
-from live_app import conflict, running
+from live_app import conflict, running_project
 from test_names_batch import configure
 
 
@@ -33,18 +33,18 @@ async def setup_draft(tmp_path, monkeypatch):
         clients.append(model.client)
 
     monkeypatch.setattr(llm_client.LLMClient, '_init_client', init)
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await configure(client)
         db = state.db
         await state.db_call(db.update_ui_text, 1, 'Harbor 1')
-        snapshot = (await client.get('current/quality/ui')).raise_for_status().json()
+        snapshot = (await client.get(client.project + '/quality/ui')).raise_for_status().json()
         row, = snapshot['rows']
         body = dict(project='sample', revision=row['revision'], action='suggest',
                     model_revision=snapshot['model_revision'])
 
         async def submit():
             async with asyncio.timeout(10):
-                return await client.post('current/quality/ui/1', json=body)
+                return await client.post(client.project + '/quality/ui/1', json=body)
 
         try:
             yield SimpleNamespace(client=client, state=state, db=db, body=body, submit=submit, sends=sends,
@@ -52,6 +52,12 @@ async def setup_draft(tmp_path, monkeypatch):
         finally:
             if db is not state.db and db.connected:
                 db.close()
+
+
+async def invalidate(draft):
+    # 模拟运行时失效。正常关闭不能越过在途写请求的保护。
+    draft.state.db = None
+    await draft.state.run_sync(draft.db.close)
 
 
 async def queued(draft, monkeypatch, change):
@@ -94,10 +100,10 @@ async def test_queued_draft_keeps_model_and_releases_client(tmp_path, monkeypatc
         assert draft.db.get_ui_text(1)['translated_text'] == 'Harbor 1'
         # 下一条仍持有同一次确认的模型版本，不得自动改投新的接收端。
         await draft.state.db_call(draft.db.update_ui_text, 2, 'Harbor 2')
-        fresh = (await draft.client.get('current/quality/ui')).raise_for_status().json()
+        fresh = (await draft.client.get(draft.client.project + '/quality/ui')).raise_for_status().json()
         row = next(r for r in fresh['rows'] if r['id'] == 2)
         body = draft.body | dict(revision=row['revision'])
-        url = 'current/quality/ui/2'
+        url = draft.client.project + '/quality/ui/2'
         conflict(await draft.client.post(url, json=body), 'SCOPE_CHANGED')
         assert draft.sends == [('offline', 'mock')]
         body.update(model_revision=fresh['model_revision'])
@@ -109,7 +115,8 @@ async def test_queued_draft_keeps_model_and_releases_client(tmp_path, monkeypatc
 async def test_queued_draft_cannot_reopen_project(tmp_path, monkeypatch):
     async with setup_draft(tmp_path, monkeypatch) as draft:
         async def close():
-            (await draft.client.post('session/close')).raise_for_status()
+            conflict(await draft.client.delete(draft.client.project), 'PROJECT_BUSY')
+            await invalidate(draft)
             assert not draft.db.connected
 
         conflict(await queued(draft, monkeypatch, close), 'SCOPE_CHANGED')
@@ -132,7 +139,7 @@ async def test_stale_draft_stops_before_cache_and_sdk(tmp_path, monkeypatch, sta
             if stage == 'remove_model':
                 action = draft.client.delete('configs/offline')
             elif stage == 'price':
-                action = draft.state.close_project()
+                action = invalidate(draft)
             else:
                 action = draft.state.db_call(draft.db.update_ui_text, 1, '人工修订')
             asyncio.run_coroutine_threadsafe(action, loop).result(timeout=5)
@@ -184,7 +191,7 @@ async def test_close_while_waiting_for_db_lock(tmp_path, monkeypatch, read):
             nonlocal closed
             if not closed and (read == 'prompt' or draft.service._semaphore.locked()):
                 closed = True
-                await draft.state.close_project()
+                await invalidate(draft)
             return await db_call(fn, *args, **kwargs)
 
         if read == 'prompt':
@@ -209,23 +216,24 @@ async def test_list_cannot_reopen_closed_project(tmp_path, monkeypatch):
         db_call = draft.state.db_call
 
         async def close_first(fn, *args, **kwargs):
-            await draft.state.close_project()
+            if fn.__name__ == 'snapshot':
+                await invalidate(draft)
             return await db_call(fn, *args, **kwargs)
 
         monkeypatch.setattr(draft.state, 'db_call', close_first)
-        conflict(await draft.client.get('current/quality/ui'), 'SCOPE_CHANGED')
+        conflict(await draft.client.get(draft.client.project + '/quality/ui'), 'SCOPE_CHANGED')
         assert not draft.db.connected
 
 
 async def test_draft_prompt_confirmation_belongs_to_live_session(tmp_path, monkeypatch):
     async with setup_draft(tmp_path, monkeypatch) as draft:
-        (await draft.client.put('prompts/ui.system', json=dict(
+        (await draft.client.put(draft.client.project + '/prompts/ui.system', json=dict(
             project='sample', scope='project', text='old template'))).raise_for_status()
         blocked = await draft.submit()
         conflict(blocked, 'PROMPT_CONFIRM_REQUIRED')
         assert not draft.sends
         ticket = json.loads(blocked.json()['error']['detail'])['ticket']
-        (await draft.client.post('prompts/confirm-target', json=dict(
+        (await draft.client.post(draft.client.project + '/prompts/confirm-target', json=dict(
             project='sample', choice='builtin', ticket=ticket))).raise_for_status()
         assert (await draft.submit()).raise_for_status().json() == {'draft': '模拟草稿'}
         assert draft.sends == [('offline', 'mock')]

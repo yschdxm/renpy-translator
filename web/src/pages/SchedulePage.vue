@@ -2,7 +2,7 @@
 import { tr, uiLocale } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 定时任务：倒计时 / 时间点 / 时间段（循环独立设置），指定项目独立执行 */
-import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, h, onActivated, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import {
   NButton, NCheckbox, NDataTable, NDatePicker, NDivider, NEmpty, NInput,
   NInputNumber, NModal, NRadioButton, NRadioGroup, NSelect,
@@ -17,15 +17,18 @@ import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import { useProjectsStore } from '../stores/projects'
 import { useJobsStore } from '../stores/jobs'
-import { useSessionStore } from '../stores/session'
 import {
   KIND_META, REPEAT_OPTIONS, defaultParams, kindLabel, type ParamKind,
   type ScheduleType,
 } from '../lib/scheduledKinds'
 import { usePageScroll } from '../composables/usePageScroll'
+import { useWorkspaceVisible } from '../composables/useWorkspaceVisible'
 
 interface SchedTask {
   id: string
+  revision: number
+  project_id: string
+  target_available: boolean
   name: string
   kind: string
   project: string
@@ -42,24 +45,32 @@ interface SchedTask {
 }
 const message = useMessage()
 const projects = useProjectsStore()
-const session = useSessionStore()
 const jobsStore = useJobsStore()
 
 const tasks = ref<SchedTask[]>([])
 const nowMs = ref(Date.now())
 const listLoading = ref(false)
-let ticker: number | undefined
-let autoTimer: number | undefined
+const visible = useWorkspaceVisible()
+const active = ref(false)
 let listVersion = 0
 const saving = ref(false)
 const starting = reactive(new Set<string>())
+const changing = reactive(new Set<string>())
 
-async function load(silent = false) {
-  if (silent && listLoading.value) return
+function unavailable(t: SchedTask) {
+  return !t.project_id || t.target_available === false || !KIND_META[t.kind]
+}
+
+function busy(t: SchedTask) {
+  return starting.has(t.id) || changing.has(t.id)
+}
+
+async function load(silent = false, refresh = false) {
+  if (!active.value || !visible.value || (silent && listLoading.value)) return
   const version = ++listVersion
   if (!silent) listLoading.value = true
   try {
-    const data = await api.get<{ tasks: SchedTask[] }>('/api/scheduled')
+    const data = await api.get<{ tasks: SchedTask[] }>(refresh ? '/api/scheduled?refresh=true' : '/api/scheduled')
     if (version === listVersion) tasks.value = data.tasks
   } catch (e) {
     if (!silent && version === listVersion) toastError(message, e)
@@ -68,24 +79,27 @@ async function load(silent = false) {
   }
 }
 
-onMounted(() => {
-  void load()
-})
-// keep-alive：定时器随激活启停（隐藏页不后台轮询）
-onActivated(() => {
-  ticker = window.setInterval(() => { nowMs.value = Date.now() }, 15000)
-  // 与后端30s调度周期同步：任务触发/停用后列表状态自动可见
-  autoTimer = window.setInterval(() => { void load(true) }, 30000)
-})
-onDeactivated(() => {
-  window.clearInterval(ticker)
-  window.clearInterval(autoTimer)
-})
-onUnmounted(() => {
-  window.clearInterval(ticker)
-  window.clearInterval(autoTimer)
-})
-usePageScroll(() => load(true))
+onMounted(() => { active.value = true })
+onActivated(() => { active.value = true })
+onDeactivated(() => { active.value = false })
+let activationLoad: Promise<void> | undefined
+// 切项目时主页只是隐藏，KeepAlive 不会失活。两个条件都满足时才刷新。
+watch(() => active.value && visible.value, (shown, _, cleanup) => {
+  if (!shown) return
+  nowMs.value = Date.now()
+  activationLoad = load()
+  const ticker = window.setInterval(() => { nowMs.value = Date.now() }, 15000)
+  const autoTimer = window.setInterval(() => { void load(true) }, 30000)
+  cleanup(() => {
+    window.clearInterval(ticker)
+    window.clearInterval(autoTimer)
+    activationLoad = undefined
+    listVersion++
+    listLoading.value = false
+  })
+}, { flush: 'sync' })
+// 复用激活时的请求，列表更新后再恢复滚动位置。
+usePageScroll(() => activationLoad)
 
 function scheduleSummary(t: SchedTask): string {
   if (t.schedule_type === 'delay') {
@@ -141,6 +155,7 @@ function fmtLastStatus(raw?: string | null): string {
     if (s === '无法读取目标项目提示词配置') return tr('启动失败') + ' · ' + tr('提示词设置')
     return tr(s)
   }
+  if (s.includes('已停用')) return s
   if (s.includes('失败') || s.includes('错误')) {
     return `${tr('失败：')}${s.length > 60 ? `${s.slice(0, 60)}…` : s}`
   }
@@ -149,10 +164,13 @@ function fmtLastStatus(raw?: string | null): string {
 
 const formVisible = ref(false)
 const editingId = ref('')
+const editingRevision = ref(0)
 const form = reactive({
   name: '',
   kind: 'texts.translate-all.dialogue',
   project: '',
+  projectId: '',
+  generation: 0,
   params: {} as Record<string, unknown>,
   schedule_type: 'delay' as ScheduleType,
   repeat_policy: 'once' as 'once' | 'daily',
@@ -172,10 +190,18 @@ function applyKindDefaults(kind: string) {
   if (kind === 'texts.translate-all.ui') delete form.params.character
 }
 
+function selectProject(id: string) {
+  const item = projects.list.find(p => p.project_id === id)
+  form.projectId = item?.project_id || ''
+  form.project = item?.name || ''
+  form.generation = item?.generation || 0
+}
+
 function openCreate() {
+  if (saving.value) return
   editingId.value = ''
   form.name = ''
-  form.project = session.currentProject || projects.list[0]?.name || ''
+  selectProject(projectOptions.value[0]?.value || '')
   applyKindDefaults('texts.translate-all.dialogue')
   form.schedule_type = 'delay'
   form.repeat_policy = 'once'
@@ -188,7 +214,10 @@ function openCreate() {
 }
 
 function openEdit(t: SchedTask) {
+  if (saving.value || busy(t) || unavailable(t)) return
   editingId.value = t.id
+  editingRevision.value = t.revision
+  form.projectId = t.project_id
   form.name = t.name
   form.kind = t.kind
   form.project = t.project
@@ -226,7 +255,7 @@ async function submitForm() {
     message.warning(tr('请填写任务名称'))
     return
   }
-  if (!form.project) {
+  if (!form.project || !form.projectId || (!editingId.value && !form.generation)) {
     message.warning(tr('请选择目标项目'))
     return
   }
@@ -259,11 +288,13 @@ async function submitForm() {
   saving.value = true
   try {
     if (editingId.value) {
+      payload.revision = editingRevision.value
       await api.put(`/api/scheduled/${editingId.value}`, payload)
       toastOk(message, tr('定时任务已更新'))
     } else {
       await api.post('/api/scheduled', {
-        kind: form.kind, project: form.project, ...payload,
+        kind: form.kind, project: form.project, project_id: form.projectId,
+        generation: form.generation, ...payload,
       })
       toastOk(message, tr('定时任务已创建'))
     }
@@ -271,17 +302,18 @@ async function submitForm() {
     await load()
   } catch (e) {
     toastError(message, e)
+    await load(true)
   } finally {
     saving.value = false
   }
 }
 
 async function runNow(t: SchedTask) {
-  if (starting.has(t.id)) return
+  if (busy(t) || unavailable(t)) return
   starting.add(t.id)
   try {
     const data = await jobsStore.prepare(() => api.post<{ job_id: string | null; message: string }>(
-      `/api/scheduled/${t.id}/run-now`))
+      `/api/scheduled/${t.id}/run-now?revision=${t.revision}`))
     if (data.job_id) jobsStore.track(data.job_id)
     message.info(uiLocale.value === 'zh-Hans' ? data.message : fmtLastStatus(data.message))
   } catch (e) {
@@ -293,32 +325,43 @@ async function runNow(t: SchedTask) {
 }
 
 async function removeTask(t: SchedTask) {
+  if (busy(t)) return
+  changing.add(t.id)
   try {
-    await api.del(`/api/scheduled/${t.id}`)
+    await api.del(`/api/scheduled/${t.id}?revision=${t.revision}`)
     toastOk(message, tr('定时任务已删除'))
-    await load()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    await load()
+    changing.delete(t.id)
   }
 }
 
 async function toggleTask(t: SchedTask, v: boolean) {
+  if (busy(t) || (v && unavailable(t))) return
+  changing.add(t.id)
   try {
     // 重新启用 = 从现在重新计时（否则沿用旧 armed_at 会导致
     // 下次运行时间落在过去/错过，任务看起来永远不执行）
-    const body: Record<string, unknown> = { enabled: v }
+    const body: Record<string, unknown> = { enabled: v, revision: t.revision }
     if (v && t.schedule_type === 'delay') {
       body.armed_at = new Date().toISOString()
     }
     await api.put(`/api/scheduled/${t.id}`, body)
-    await load()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    await load(true)
+    changing.delete(t.id)
   }
 }
 
-const projectOptions = computed(() =>
-  projects.list.map((p) => ({ label: p.name, value: p.name })))
+const projectOptions = computed(() => {
+  if (editingId.value) return [{ label: form.project, value: form.projectId }]
+  return projects.list.flatMap(p => p.project_id && p.generation
+    ? [{ label: p.name, value: p.project_id }] : [])
+})
 const kindOptions = computed(() =>
   Object.keys(KIND_META).map((k) => ({ label: kindLabel(k), value: k })))
 const columns = computed<DataTableColumns<SchedTask>>(() => [
@@ -333,7 +376,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
   {
     get title() { return tr('启用') }, key: 'enabled', width: 60,
     render: (t) => h(NSwitch, {
-      size: 'small', value: t.enabled,
+      size: 'small', value: t.enabled, disabled: busy(t) || (!t.enabled && unavailable(t)),
       'onUpdate:value': (v: boolean) => toggleTask(t, v),
     }),
   },
@@ -341,11 +384,12 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
     get title() { return tr('操作') }, key: 'op', width: 150,
     render: (t) => h(NSpace, { size: 4 }, () => [
       h(NButton, { size: 'tiny', type: 'primary', quaternary: true,
-                   loading: starting.has(t.id), onClick: () => runNow(t) }, () => tr('立即执行')),
+                   disabled: busy(t) || unavailable(t), loading: starting.has(t.id),
+                   onClick: () => runNow(t) }, () => tr('立即执行')),
       h(NButton, { size: 'tiny', quaternary: true,
-                   onClick: () => openEdit(t) }, () => tr('编辑')),
-      h(PersistentConfirm, { onPositiveClick: () => removeTask(t) }, {
-        trigger: () => h(NButton, { size: 'tiny', type: 'error', quaternary: true }, () => tr('删除')),
+                   disabled: busy(t) || unavailable(t), onClick: () => openEdit(t) }, () => tr('编辑')),
+      h(PersistentConfirm, { key: t.revision, onPositiveClick: () => removeTask(t) }, {
+        trigger: () => h(NButton, { size: 'tiny', type: 'error', disabled: busy(t), quaternary: true }, () => tr('删除')),
         default: () => tr('确定删除该定时任务？'),
       }),
     ]),
@@ -364,7 +408,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
           <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)"
                     @click="openCreate">{{ tr('新建定时任务') }}</n-button>
           <n-button size="small" quaternary :loading="listLoading" :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="load()" />
+                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="load(false, true)" />
         </template>
       </page-toolbar>
     </template>
@@ -388,7 +432,7 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
         <n-input v-model:value="form.name" :maxlength="100" :placeholder="tr('任务名称（如：半夜批量翻译）')" />
         <n-space align="center">
           <n-text class="fld-label">{{ tr('目标项目') }}</n-text>
-          <n-select v-model:value="form.project" :options="projectOptions" :disabled="!!editingId"
+          <n-select :value="form.projectId" @update:value="selectProject" :options="projectOptions" :disabled="!!editingId"
                     style="flex: 1" :placeholder="tr('到点后独立执行的项目')" />
         </n-space>
         <n-space align="center">
@@ -426,13 +470,6 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
                       @update:checked="(v: boolean) => { form.params.shell = v }">
             {{ tr('打包为 macOS 应用；非 Mac 游戏无需设置') }}
           </n-checkbox>
-        </n-space>
-        <n-space v-else-if="paramKind === 'chunk'" align="center">
-          <n-text class="fld-label">{{ tr('每批') }}</n-text>
-          <n-input-number :value="Number(form.params.chunk_size || 10)" :min="1" :max="50"
-                          style="width: 90px"
-                          @update:value="(v: number | null) => { form.params.chunk_size = v ?? 10 }" />
-          <n-text depth="3" class="rt-fs12">{{ tr('条') }}</n-text>
         </n-space>
         <n-text v-else-if="form.kind === 'embedded.auto'" depth="3" class="rt-fs12">
           {{ uiLocale === 'zh-Hans' ? '只用本地规则扫描并保存候选，不调用模型、不等待确认。'

@@ -566,6 +566,54 @@ describe('PreferencesPage 偏好设置页', () => {
 
   afterEach(() => { vi.useRealTimers() })
 
+  it('关于展示版本和简介，手动更新交给主页，支持开发沿用工作区导航', async () => {
+    vi.mocked(api.get).mockImplementation(async url => url === '/api/health' ? { version: '1.2.3' } : makeSetup())
+    const check = vi.fn()
+    const home = vi.fn()
+    vi.stubGlobal('rtWorkspace', { home })
+    window.addEventListener('rt:check-update', check)
+    const wrapper = mount(PreferencesPage)
+    try {
+      await flushPromises()
+      expect(wrapper.text()).toContain('关于')
+      expect(wrapper.text()).toContain("Ren'Py 翻译工具")
+      expect(wrapper.text()).toContain('v1.2.3')
+      expect(wrapper.text()).toContain('AI 翻译 + 手动校对')
+      expect(wrapper.text().match(/启动时自动检查更新/g)).toHaveLength(1)
+      expect(wrapper.text()).not.toContain('新手引导')
+      expect(check).not.toHaveBeenCalled()
+      await findButton(wrapper, '立即检查更新')!.trigger('click')
+      expect(check).toHaveBeenCalledOnce()
+      expect(api.get).not.toHaveBeenCalledWith('/api/updates/check')
+      expect(api.put).not.toHaveBeenCalled()
+      await findButton(wrapper, '支持开发')!.trigger('click')
+      expect(home).toHaveBeenCalledWith('/sponsor')
+      await findButton(wrapper, '重新运行向导')!.trigger('click')
+      await flushPromises()
+      expect(findButton(wrapper, '立即检查更新')).toBeUndefined()
+      expect(wrapper.text()).toContain('初始设置')
+    } finally {
+      window.removeEventListener('rt:check-update', check)
+      vi.unstubAllGlobals()
+      wrapper.unmount()
+    }
+  })
+
+  it('版本读取失败不阻塞偏好表单或手动更新', async () => {
+    vi.mocked(api.get).mockImplementation(async url => {
+      if (url === '/api/health') throw Error('offline')
+      return makeSetup()
+    })
+    const wrapper = mount(PreferencesPage)
+    try {
+      await flushPromises()
+      expect(wrapper.findComponent(PreferencesForm).exists()).toBe(true)
+      expect(wrapper.text()).not.toMatch(/vundefined|voffline/)
+      expect(findButton(wrapper, '立即检查更新')).toBeDefined()
+      expect(toastError).not.toHaveBeenCalled()
+    } finally { wrapper.unmount() }
+  })
+
   it('离开缓存页立即提交，失败后重新进入可恢复并重试，关闭窗口前保护草稿', async () => {
     vi.useFakeTimers()
     vi.mocked(api.get).mockResolvedValue(makeSetup())
@@ -723,6 +771,20 @@ it('局域网端口冲突时显示和复制运行地址，重试仍提交首选�
     expect(wrapper.text()).not.toContain('https://')
     expect(wrapper.text()).not.toContain('已自动改用')
     expect(findButton(wrapper, '复制')).toBeUndefined()
+  } finally { wrapper.unmount() }
+})
+
+it('远端偏好页没有本机局域网管理入口', async () => {
+  vi.clearAllMocks()
+  setActivePinia(createPinia())
+  useSessionStore().remote = true
+  vi.mocked(api.get).mockReset().mockResolvedValue(makeSetup())
+  const wrapper = mount(PreferencesPage, { global: { stubs: { teleport: true } } })
+  try {
+    await flushPromises()
+    expect(wrapper.findComponent(PreferencesForm).exists()).toBe(true)
+    expect(findButton(wrapper, '局域网服务')).toBeUndefined()
+    expect(api.get).not.toHaveBeenCalledWith('/api/lan')
   } finally { wrapper.unmount() }
 })
 

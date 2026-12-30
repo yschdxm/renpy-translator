@@ -1,7 +1,7 @@
 """游戏导出 API：统计信息 + 导出任务"""
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -20,7 +20,7 @@ router = APIRouter(prefix='/current/export', tags=['export'])
 
 
 @router.get('/info')
-async def export_info(state: AppState = Depends(require_project)):
+async def export_info(state: AppState = Depends(require_project), request: Request = None):
     from services.translation_targets import target_info
     from .projects import _exports_dir
     from services.game_export import (CorruptDecompiledManifest,
@@ -59,7 +59,7 @@ async def export_info(state: AppState = Depends(require_project)):
         has_original_backup, project_dir / 'game', decompiled)
     font_preview = await state.run_sync(
         build_font_preview, project, project_dir / 'game', target['locale'],
-        font_default, font_replacements)
+        font_default, font_replacements, request.scope['rt_sid'] if request else '')
     if state.db is not db or project != state.current_project:
         raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     return {

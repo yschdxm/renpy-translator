@@ -170,6 +170,9 @@ async function save(move = false) {
           <label>{{ tr('启动时自动检查更新') }}<n-switch v-model:value="values.auto_check" /></label>
           <label>{{ tr('界面主题') }}<n-select :value="mode" :options="themes" @update:value="selectMode" /></label>
         </section>
+        <section v-if="!wizard && $slots.about">
+          <slot name="about" />
+        </section>
         <section v-if="show(0)">
           <strong v-if="!wizard">{{ tr('新项目默认值') }}</strong>
           <n-text depth="3">{{ tr('仅用于新建项目，现有项目保留各自的翻译设置。') }}</n-text>

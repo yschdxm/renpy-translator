@@ -1,5 +1,6 @@
 """项目 API：列表/编辑/删除/项目包 + 创建/导入/导出 zip（任务系统）"""
 import asyncio
+import json
 import shutil
 import tempfile
 import uuid
@@ -8,7 +9,7 @@ from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -18,6 +19,9 @@ from .preferences import preferences
 from ..deps import get_state
 from ..errors import ApiError
 from ..game_upload import GameUploadRoute, StagedFile
+from ..project_publish_new import NewProject
+from ..project_delete import check_pending_deletion, delete_project_files
+from ..project_publication import UpdatePublication
 from ..state import AppState
 
 from ..tasks.projects import (
@@ -198,14 +202,31 @@ async def _prepare_original(state, job, name, source, cleanup):
     return prefs, key
 
 
-def _translation_choice(job, answer: dict) -> str:
+async def _confirm_translation(job, *, updating: bool, target_layer='', other_layers=None,
+                               has_target=False, candidates=None, target_name='', can_delete=False):
+    body = ('新版本中已有目标语言的译文。您可以导入这些译文，或删除游戏副本中的译本，重新翻译。项目中已保存的人工译文和原游戏不受影响。'
+            if updating else '游戏中已有目标语言的译文。您可以导入这些译文，继续翻译剩余内容，也可以删除游戏副本中的译本，从头翻译。原游戏不受影响。')
+    payload = dict(title='发现已有译文', body=body, translation_choice='update' if updating else 'create',
+                   keep_label='导入已有译文')
+    if candidates is not None:
+        payload.update(candidates=candidates, can_delete=can_delete, target_layer=target_layer,
+                       target_name=target_name, body='请核对并选择需要导入的译文。')
+        if other_layers:
+            body = ('部分译文需要核对。' if has_target else '请核对已有译文的语言。')
+            payload.update(other_layers=other_layers, has_target=has_target,
+                           body=body + '未选中的译文不会导入本项目。' + '、'.join(other_layers))
+    answer = await job.ask('confirm', payload)
     action = answer.get('action')
-    if action not in ('delete', 'keep', 'cancel'):
-        # 兼容旧布尔答案：True=删除继续，False=取消
-        action = 'delete' if answer.get('ok') else 'cancel'
-    if action != 'cancel':
-        job.emit_log('已选择保留译本' if action == 'keep' else '已选择移除工作副本中的译本')
-    return action
+    if action == 'keep':
+        job.emit_log('已选择保留译本并导入已有译文')
+        return answer if candidates is not None else 'keep'
+    if action == 'delete' and (candidates is None or can_delete):
+        job.emit_log('已选择移除工作副本中的译本')
+        return answer if candidates is not None else 'delete'
+    if action == 'skip' and candidates is not None:
+        job.emit_log('已选择跳过导入')
+        return 'skip'
+    return 'cancel'
 
 
 def _project_stage(text: str) -> str:
@@ -241,10 +262,7 @@ def _make_create_body(state: AppState, name: str,
     """建项目任务体：game_dir_holder['dir'] 在任务内解析（可能先解压 zip）"""
     async def body(job):
         from services.project_creation import ProjectCreator, extract_game_zip
-        # 进场时记录项目是否已存在：except 清理只删本任务创建的项目，
-        # 避免并发同名建项时误删对方正在创建的项目目录
-        pre_existing = state.project_manager.project_exists(name)
-        started = False
+        publication = None
 
         try:
             # zip 来源：先解压（逐项计数进度）
@@ -273,23 +291,20 @@ def _make_create_body(state: AppState, name: str,
                                      _sdk_path_getter(state),
                                      ensure_sdk=_sdk_ensurer(state, job))
 
-            async def _confirm(count: int) -> str:
+            async def _confirm(count: int, **options):
                 job.emit_progress(0.50, f'检测到目标语言译本 {count} 个文件')
-                ans = await job.ask('confirm', {
-                    'title': '检测到游戏自带目标语言翻译',
-                    'body': f'该游戏的 tl 目录下已存在所选语言的翻译（{count} 个文件），'
-                            '可能是官方或第三方译本。\n\n'
-                            '删除译本：仅移除工作副本中的目标目录，用 SDK 模板重新翻译。\n'
-                            '保留译本：把已有译文导入为已翻译条目，在此基础上继续翻译。',
-                    'keep_label': '保留译本继续翻译',
-                })
-                return _translation_choice(job, ans)
+                return await _confirm_translation(job, updating=False, **options)
 
-            # 进度回调即取消检查点：复制完成、SDK 生成模板、解析入库等
-            # 各阶段之间都会经过这里，取消后不会继续把项目建完
+            # 完成提示延至回执落库后，避免发布校验期间先显示成功。
+            completion = ''
+
             def _progress(p, t):
+                nonlocal completion
                 job.check_cancelled()
-                job.emit_progress(p, _project_stage(t))
+                if p >= 1:
+                    completion = _project_stage(t)
+                else:
+                    job.emit_progress(p, _project_stage(t))
 
             def _created(db):
                 _initialize(db, prefs, key)
@@ -300,7 +315,9 @@ def _make_create_body(state: AppState, name: str,
             job.check_cancelled()
             # 建库后同名旧计划就能找到新项目。解绑失败时尚未开始创建，不清理目标目录。
             await state.run_sync(_prepare_new_schedules, state, name, job)
-            started = True
+            if state.project_manager.catalog:
+                publication = NewProject(state.project_manager.catalog, name, job)
+                await state.run_sync(publication.reserve)
             result = await creator.create(
                 name, game_dir,
                 progress=_progress,
@@ -312,15 +329,13 @@ def _make_create_body(state: AppState, name: str,
             if result.get('cancelled'):
                 from ..jobs import JobCancelled
                 raise JobCancelled()
+            if publication:
+                await state.run_sync(publication.commit, result)
+            job.emit_progress(1.0, completion or '创建成功')
             return result
-        except Exception as e:
-            # 失败/取消（JobCancelled 也是 Exception）都清掉半成品项目目录，
-            # 但只清本任务创建的：进场前项目已存在，或失败原因正是"项目已存在"
-            # （create_project 抛 ValueError），说明目录属于并发任务，不能删
-            name_taken = isinstance(e, ValueError) and '已存在' in str(e)
-            if started and not pre_existing and not name_taken:
-                await state.run_sync(state.project_manager.delete_project, name)
-            # 下游取消表现为普通异常时由 registry 统一归一化为 cancelled
+        except Exception:
+            if publication:
+                await state.run_sync(publication.finish)
             raise
         finally:
             await state.run_sync(_cleanup_sources, cleanup_paths)
@@ -333,6 +348,7 @@ async def create_project(request: Request, req: CreateRequest,
     name = req.name.strip()
     if not name:
         raise ApiError(400, 'BAD_NAME', '请填写项目名称')
+    _check_project_name(state, name)
     source = await state.run_sync(_game_input, request, req)
     if state.project_manager.project_exists(name):
         raise ApiError(409, 'NAME_EXISTS', f'项目已存在: {name}')
@@ -391,6 +407,7 @@ async def create_project_zip(request: Request, file: UploadFile = File(...),
     name = name.strip()
     if not name:
         raise ApiError(400, 'BAD_NAME', '请填写项目名称')
+    _check_project_name(state, name)
     if state.project_manager.project_exists(name):
         raise ApiError(409, 'NAME_EXISTS', f'项目已存在: {name}')
 
@@ -437,6 +454,15 @@ async def import_project(request: Request, file: UploadFile | None = File(None),
     async def body(job):
         job.emit_progress(0.05, '正在解压项目包...')
 
+        def _publish(staged, result):
+            publication = NewProject(state.project_manager.catalog, result['project_name'], job)
+            try:
+                publication.reserve(staged)
+                publication.commit(result, staged)
+            except Exception:
+                publication.finish()
+                raise
+
         def _do_import():
             with tempfile.TemporaryDirectory() as temp_dir:
                 with ExtractionZip(zip_path, subprogress(job.emit_progress, .05, .7),
@@ -447,6 +473,7 @@ async def import_project(request: Request, file: UploadFile | None = File(None),
                 return state.project_manager.import_from_zip(
                     temp_dir, name or None, progress=subprogress(job.emit_progress, .7, .99),
                     check=job.check_cancelled,
+                    publish=_publish if state.project_manager.catalog else None,
                     before_publish=lambda actual: _prepare_new_schedules(state, actual, job))
 
         try:
@@ -475,14 +502,43 @@ class UpdateRequest(GameSource):
 
 def _check_project_name(state: AppState, name: str) -> None:
     """破坏性操作不得把无效名称清洗成另一个有效的项目目录。"""
-    path = state.project_manager.project_dir(name)
-    if (not name or name in ('.', '..') or path.name != name or path.is_symlink()
-            or path.is_junction() or (name.endswith('.') and path.drive)):
+    if not state.project_manager.valid_directory(name):
         raise ApiError(400, 'BAD_NAME', '项目目录名称无效，请刷新项目列表后重试')
 
 
+def _target(state: AppState, name: str, project_id: str = '',
+            generation: int | None = None) -> tuple[str, int]:
+    """兼容旧名称入口。显式前置条件必须成对提供，排队后再次校验捕获的身份。"""
+    _check_project_name(state, name)
+    manager = state.project_manager
+    if not manager.project_exists(name):
+        raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
+    pair = manager.catalog.check(name) if manager.catalog else None
+    if not pair or not all(pair):
+        from contextlib import closing
+        with closing(manager.open_project(name)) as db:
+            pair = db.get_meta('translation_project_id'), int(db.get_meta('workspace_generation') or 1)
+    if (project_id or generation is not None) and pair != (project_id, generation):
+        raise ApiError(409, 'SCOPE_CHANGED', '项目身份或版本已变化，请刷新项目列表')
+    return pair
+
+
+async def _resolve(state: AppState, value: str, project_id: str, *, write: bool = True) -> tuple[str, str]:
+    catalog = state.project_manager.catalog
+    if not catalog:
+        raise ApiError(409, 'PROJECT_BUSY', '项目目录尚未就绪，请重启服务')
+    return await state.run_sync(catalog.resolve, value, project_id, write=write)
+
+
+def _require_idle(state: AppState, name: str) -> None:
+    # ID 路径经目录解析后再次核对真实项目的运行时，不能依赖中间件的原始路径。
+    ws = state.workspaces
+    if ws.key(name) in ws.runtimes:
+        raise ApiError(409, 'PROJECT_BUSY', '项目仍在使用，请先关闭对应标签')
+
+
 def _is_current(state: AppState, name: str) -> bool:
-    return bool(state.current_project and state.project_manager.project_dir(name)
+    return bool(getattr(state, 'current_project', '') and state.project_manager.project_dir(name)
                 == state.project_manager.project_dir(state.current_project))
 
 
@@ -497,8 +553,10 @@ def _check_update_allowed(state: AppState, name: str):
     if not state.project_manager.project_exists(name):
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
     active = state.app_db.list_jobs(active_only=True)
-    if active:
-        rec = active[0]
+    for rec in active:
+        if (rec.get('project') and state.project_manager.project_dir(rec['project'])
+                != state.project_manager.project_dir(name)):
+            continue
         raise ApiError(
             409, 'PROJECT_BUSY',
             f'有正在进行的任务（{rec.get("label") or rec["kind"]}），'
@@ -506,19 +564,20 @@ def _check_update_allowed(state: AppState, name: str):
 
 
 def _make_update_body(state: AppState, name: str,
-                      game_dir_holder: dict, cleanup_paths: list):
+                      game_dir_holder: dict, cleanup_paths: list,
+                      target: tuple[str, int] | None = None):
     """版本更新任务体：game_dir_holder['dir'] 在任务内解析（可能先解压 zip）
 
-    失败/取消由 ProjectUpdater 内部回滚——这里绝不 delete_project。
+    ProjectUpdater 在同卷暂存副本工作，完成后再切换正式项目。
     """
     async def body(job):
         from services.project_creation import extract_game_zip
         from services.project_update import ProjectUpdater
         from ..jobs import JobCancelled
 
-        was_current = _is_current(state, name)
-        closed = False
         try:
+            if target:
+                await state.run_sync(_target, state, name, *target)
             # zip 来源：先解压（逐项计数进度）
             if 'zip_path' in game_dir_holder:
                 job.emit_progress(0.005, '正在解压游戏文件...')
@@ -540,32 +599,14 @@ def _make_update_body(state: AppState, name: str,
             if not Path(game_dir).exists():
                 raise RuntimeError(f'游戏目录不存在: {game_dir}')
 
-            # 更新会替换 game/ 与重建 db——当前打开的项目先关库并排空后台准备任务（Windows 文件锁）
-            if was_current:
-                job.emit_progress(0.05, '正在关闭当前项目...')
-                await state.close_project()
-                closed = True
-
-
-            async def _confirm(count: int) -> str:
+            async def _confirm(count: int, **options):
                 job.emit_progress(0.52, f'检测到新版本目标语言译本 {count} 个文件')
-                ans = await job.ask('confirm', {
-                    'title': '新版本自带目标语言翻译',
-                    'body': f'新版本的 tl 目录下已存在所选语言的翻译（{count} 个文件），'
-                            '可能是官方或第三方译本。\n\n'
-                            '删除译本：仅移除工作副本中的目标目录，继续使用现有翻译。\n'
-                            '保留译本：把新包已有译文导入，在此基础上继续翻译。',
-                    'keep_label': '保留译本继续翻译',
-                })
-                return _translation_choice(job, ans)
-
-            updater = ProjectUpdater(state.project_manager, state.logger,
-                                     _sdk_path_getter(state),
-                                     ensure_sdk=_sdk_ensurer(state, job))
+                return await _confirm_translation(job, updating=True, **options)
 
             def _progress(p, t):
                 job.check_cancelled()
-                job.emit_progress(0.04 + p * 0.96, _project_stage(t))
+                if p < 1:
+                    job.emit_progress(0.04 + p * 0.94, _project_stage(t))
 
             def _updated(db):
                 _record_game_source(db, game_dir_holder)
@@ -574,41 +615,52 @@ def _make_update_body(state: AppState, name: str,
                     db.set_meta('game_dir', '' if 'zip_path' in game_dir_holder else game_dir)
 
             async with state.pause_name_preparation(name):
-                result = await updater.update(
-                    name, game_dir,
-                    progress=_progress,
-                    confirm_official_chinese=_confirm,
-                    cancel_event=job.cancel_event,
-                    on_updated=_updated,
-                )
-            if result.get('cancelled'):
-                raise JobCancelled()
+                manager = state.project_manager
+                publication = UpdatePublication(manager.catalog, name, job) if manager.catalog else None
+                try:
+                    if publication:
+                        manager = await state.run_sync(publication.prepare)
+                    updater = ProjectUpdater(manager, state.logger, _sdk_path_getter(state),
+                                             ensure_sdk=_sdk_ensurer(state, job))
+                    result = await updater.update(
+                        name, game_dir, progress=_progress,
+                        confirm_official_chinese=_confirm,
+                        cancel_event=job.cancel_event, on_updated=_updated)
+                    if result.get('cancelled'):
+                        raise JobCancelled()
+                    if publication:
+                        job.emit_progress(.99, '正在校验并发布更新...')
+                        await state.run_sync(publication.begin_commit, result)
+                        await state.run_sync(publication.switch)
+                        await state.run_sync(publication.confirm)
+                finally:
+                    if publication:
+                        await state.run_sync(publication.finish)
+            job.emit_progress(1., '更新完成')
             if 'review' in result and 'obsolete' in result:
                 job.emit_log(f"待复核 {result['review']} 条，失效 {result['obsolete']} 条")
             from .embedded import schedule_local_scan
             schedule_local_scan(state, name, job)
             return result
         finally:
-            # 更新前是当前项目的，无论成败都重新打开（失败时回滚已恢复原状）
-            if closed and state.project_manager.project_exists(name):
-                try:
-                    await state.open_project(name)
-                except Exception:
-                    job.emit_log('未能重新打开项目，请在项目列表手动打开')
             await state.run_sync(_cleanup_sources, cleanup_paths)
     return body
 
 
 @router.post('/{name}/update')
 async def update_project(request: Request, name: str, req: UpdateRequest,
-                         state: AppState = Depends(get_state)):
+                         state: AppState = Depends(get_state),
+                         project_id: str = '', generation: int | None = None):
+    name, project_id = await _resolve(state, name, project_id)
     _check_update_allowed(state, name)
+    target = await state.run_sync(_target, state, name, project_id, generation)
     source = await state.run_sync(_game_input, request, req)
 
+    _require_idle(state, name)
     job = state.jobs.create(
         'project.update', f'更新项目 {name}',
         {'name': name, 'game_dir': req.game_dir},
-        _make_update_body(state, name, source, []))
+        _make_update_body(state, name, source, [], target))
     return {'job_id': job.id}
 
 
@@ -616,18 +668,22 @@ async def update_project(request: Request, name: str, req: UpdateRequest,
 async def update_project_zip(name: str, file: UploadFile = File(...),
                              companions: list[UploadFile] | None = File(None),
                              backup: bool | None = Form(None), version: str = Form(''),
-                             state: AppState = Depends(get_state)):
+                             state: AppState = Depends(get_state),
+                             project_id: str = '', generation: int | None = None):
+    name, project_id = await _resolve(state, name, project_id)
     _check_update_allowed(state, name)
+    target = await state.run_sync(_target, state, name, project_id, generation)
 
     folder, paths = await _game_upload(state, [file, *(companions or [])])
     try:
+        _require_idle(state, name)
         job = state.jobs.create(
             'project.update', f'更新项目 {name}',
             {'name': name, 'zip': file.filename},
             _make_update_body(state, name,
                               {'zip_path': paths[0], 'parts': paths, 'backup': backup,
                                'version': version or Path(file.filename or 'ZIP').stem},
-                              [folder]))  # 解压目录由任务体生成（带 uuid）并自行登记清理
+                              [folder], target))  # 解压目录由任务体生成（带 uuid）并自行登记清理
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
@@ -638,60 +694,68 @@ router.include_router(_game_routes)
 
 
 @router.get('/{name}/update-report')
-async def update_report(name: str, state: AppState = Depends(get_state)):
+async def update_report(name: str, state: AppState = Depends(get_state),
+                        project_id: str = '', generation: int | None = None):
     """最近一次版本更新的报告 + 失效译文 + 复核列表"""
-    if not state.project_manager.project_exists(name):
-        raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
+    name, project_id = await _resolve(state, name, project_id, write=False)
 
     def _load():
-        import json as _json
         db = state.project_manager.open_project(name)
         if not db:
             return None
         try:
             raw = db.get_meta('last_update_report', '')
-            report = _json.loads(raw) if raw else None
+            report = json.loads(raw) if raw else None
+            identity = db.get_meta('translation_project_id')
+            version = int(db.get_meta('workspace_generation'))
+            if (project_id and project_id != identity) or (generation is not None and generation != version):
+                raise ApiError(409, 'SCOPE_CHANGED', '项目身份或版本已变化，请刷新项目列表')
             obsolete = db.get_obsolete()
             if report:
                 # 旧项目升级或恢复语言层时，部分历史建议会补入失效表。
                 report['obsolete'] = len(obsolete)
-            return report, obsolete, db.get_update_review()
+            return dict(project_id=identity, generation=version, report=report,
+                        obsolete=obsolete, review=db.update_review_preview())
         finally:
             db.close()
 
-    loaded = await state.db_call(_load)
+    with state.jobs.reserve('project.report', '读取更新报告', name):
+        loaded = await state.db_call(_load)
     if loaded is None:
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
-    report, obsolete, review = loaded
-    return {'report': report, 'obsolete': obsolete, 'review': review}
+    return loaded
 
 
 class ReviewActionRequest(BaseModel):
     action: str  # 'apply' | 'dismiss'
+    review_token: str = ''
 
 
 @router.post('/{name}/update-review/{row_id}')
 async def update_review_action(name: str, row_id: int, req: ReviewActionRequest,
-                               state: AppState = Depends(get_state)):
+                               state: AppState = Depends(get_state),
+                               project_id: str = '', generation: int | None = None):
     """复核行操作：apply 把旧译文写入目标条目并标记已译；dismiss 忽略"""
-    if not state.project_manager.project_exists(name):
-        raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
+    name, project_id = await _resolve(state, name, project_id)
     if req.action not in ('apply', 'dismiss'):
         raise ApiError(400, 'BAD_ACTION', '操作类型无效，仅支持：应用、忽略')
 
     def _apply():
         # 新版本可能已读完旧库、正等待用户确认。此时写回即使成功也会被替换或回滚。
         with state.reserve_project_mutation(name):
+            _target(state, name, project_id, generation)
             db = state.project_manager.open_project(name)
             if not db:
                 return None
             try:
-                return db.resolve_update_review(row_id, apply=req.action == 'apply')
+                return db.resolve_update_review(row_id, apply=req.action == 'apply',
+                                                expected_token=req.review_token)
             finally:
                 db.close()
 
     with state.jobs.reserve('import.texts', '复核更新译文', name):
-        result = await state.db_call(_apply)
+        async with state.workspaces.lock_for(name):
+            result = await state.run_sync(_apply)
     if result is None:
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
     if result == 'not_found':
@@ -702,7 +766,11 @@ async def update_review_action(name: str, row_id: int, req: ReviewActionRequest,
 
 
 @router.post('/{name}/export-zip')
-async def export_zip(name: str, state: AppState = Depends(get_state)):
+async def export_zip(name: str, state: AppState = Depends(get_state),
+                     project_id: str = '', generation: int | None = None):
+    name, project_id = await _resolve(state, name, project_id)
+    with state.jobs.reserve('project.snapshot', '核对导出项目', name):
+        await state.run_sync(_target, state, name, project_id, generation)
     return await start_export_zip(state, name)
 
 
@@ -721,21 +789,44 @@ async def list_projects(state: AppState = Depends(get_state)):
     } for p in projects]
 
 
+@router.get('/conflicts', include_in_schema=False)
+async def project_conflicts(state: AppState = Depends(get_state)) -> dict:
+    """显示最近一次项目目录检查的冲突，无需再次打开项目库。"""
+    catalog = state.project_manager.catalog
+    return {'duplicates': catalog.conflict_names() if catalog else []}
+
+
+@router.get('/{identity}/maintenance', include_in_schema=False)
+async def project_maintenance(identity: str, response: Response, generation: int = Query(ge=1, le=2**63-1),
+                              state: AppState = Depends(get_state)) -> dict:
+    """选包和提交前查询稳定身份的即时占用。提交仍须独立获取维护锁。"""
+    response.headers['Cache-Control'] = 'no-store'
+    reason = await state.workspaces.maintenance_reason(identity, generation)
+    return {'available': False, 'reason': reason} if reason else {'available': True}
+
+
 @router.get('/{name}/meta')
 async def project_meta(name: str, state: AppState = Depends(get_state)):
+    name, expected = await _resolve(state, name, '', write=False)
+
     def _load():
         db = state.project_manager.open_project(name)
         if not db:
             return None
-        meta = db.get_all_meta()
-        db.close()
-        return meta
+        try:
+            return db.get_all_meta()
+        finally:
+            db.close()
 
     meta = await state.run_sync(_load)
     if not meta:
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
+    if expected and meta.get('translation_project_id') != expected:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目身份或版本已变化，请刷新项目列表')
     return {
-        'name': meta.get('name', name),
+        'name': name,
+        'project_id': meta.get('translation_project_id', ''),
+        'generation': int(meta.get('workspace_generation') or 1),
         'backup_id': meta.get('original_backup', ''),
         'sdk_version': meta.get('sdk_version', ''),
         'sdk_exact': {'1': True, '0': False}.get(meta.get('sdk_exact', '')),
@@ -744,19 +835,29 @@ async def project_meta(name: str, state: AppState = Depends(get_state)):
 
 @router.patch('/{name}')
 async def edit_project(name: str, req: EditRequest,
-                       state: AppState = Depends(get_state)):
+                       state: AppState = Depends(get_state),
+                       project_id: str = '', generation: int | None = None):
+    name, project_id = await _resolve(state, name, project_id)
     new_name = (req.new_name or name).strip()
     if not new_name:
         raise ApiError(400, 'BAD_NAME', '项目名称不能为空')
     _check_project_name(state, name)
     _check_project_name(state, new_name)
 
-    with state.jobs.reserve('project.rename', '修改项目名称'):
-        return await _rename_project(state, name, new_name)
+    from contextlib import ExitStack
+    with ExitStack() as locks:
+        _require_idle(state, name)
+        # 同时保留两个名字，避免新建或另一次重命名占用目标目录。
+        locks.enter_context(state.jobs.reserve('project.rename', '修改项目名称', name))
+        if state.project_manager.project_dir(name) != state.project_manager.project_dir(new_name):
+            locks.enter_context(state.jobs.reserve('project.rename', '修改项目名称', new_name))
+        await state.run_sync(_target, state, name, project_id, generation)
+        return await _rename_project(state, name, new_name, pause=not project_id)
 
 
 def _detach_schedules(state: AppState, name: str) -> list[str]:
     """在目录变更前停用并解绑计划，防止同名新项目继承付费请求。"""
+    check_pending_deletion(state.app_db, state.project_manager, name)
     directory = state.project_manager.project_dir
     target = directory(name)
     ids = [row['id'] for row in state.app_db.list_scheduled_tasks()
@@ -768,16 +869,16 @@ def _detach_schedules(state: AppState, name: str) -> list[str]:
 def _prepare_new_schedules(state: AppState, name: str, job) -> None:
     """仅解绑待建项目最终名称下的遗留计划，已有项目不得受影响。"""
     job.check_cancelled()
-    if state.project_manager.project_exists(name):
+    _check_project_name(state, name)
+    if state.project_manager.project_dir(name).exists():
         raise ValueError(f'项目已存在: {name}')
     ids = _detach_schedules(state, name)
     if ids:
         job.emit_log(f'已停用并解除关联的同名旧计划 {len(ids)} 项')
 
 
-async def _rename_project(state: AppState, name: str, new_name: str) -> dict:
+async def _rename_project(state: AppState, name: str, new_name: str, *, pause: bool) -> dict:
     manager = state.project_manager
-    old_dir = manager.project_dir(name)
     new_dir = manager.project_dir(new_name)
 
     def check_names():
@@ -786,97 +887,40 @@ async def _rename_project(state: AppState, name: str, new_name: str) -> dict:
         if name != new_name and new_dir.exists():
             raise ApiError(409, 'NAME_EXISTS', f'项目名称已存在: {new_name}')
 
-    # 已知冲突直接拒绝，保留当前连接和两个项目的计划。
-    await state.run_sync(check_names)
-    # 重命名当前打开的项目：先关库并排空后台准备任务（Windows 目录改名要求无占用）
-    was_current = _is_current(state, name)
-    reopen = state.current_project
-
     def _rename():
-        nonlocal reopen
         check_names()
         # 目标名称遗留的计划始终保持解绑，只迁移原项目的计划。
         _detach_schedules(state, new_name)
-        ids = _detach_schedules(state, name)
-        try:
-            old_dir.rename(new_dir)
-        except OSError:
-            state.app_db.pause_project_schedules(ids, name, '更名失败，计划已暂停，请核对后启用')
-            raise
-        reopen = new_name
-        state.app_db.pause_project_schedules(ids, new_name, '项目已更名，计划已暂停，请核对后启用')
+        manager.catalog.rename(name, new_name, pause=pause)
 
-    def _update_meta():
-        db = manager.open_project(new_name)
-        if db:
-            try:
-                db.set_meta('name', new_name)
-                db.set_meta('updated_at', datetime.now().isoformat())
-                if name != new_name:
-                    state.app_db.rename_usage_project(db.get_meta('translation_project_id'), new_name)
-            finally:
-                db.close()
-
-    if was_current:
-        await state.close_project()
-    try:
-        async with state.pause_name_preparation(name):
-            if name != new_name:
-                await state.run_sync(_rename)
-            await state.run_sync(_update_meta)
-    finally:
-        if was_current and await state.run_sync(manager.project_exists, reopen):
-            await state.open_project(reopen)
+    async with state.pause_name_preparation(name):
+        if name != new_name:
+            await state.run_sync(_rename)
 
     state.logger.info(f'项目已更新: {name} -> {new_name}', panel='projects')
     return {'ok': True, 'name': new_name}
 
 
 @router.delete('/{name}')
-async def delete_project(name: str, state: AppState = Depends(get_state)):
-    """删除项目（任务：逐文件进度 + 失败响亮报错）"""
-    _check_project_name(state, name)
-    if not state.project_manager.project_exists(name):
-        raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
+async def delete_project(name: str, state: AppState = Depends(get_state),
+                         project_id: str = '', generation: int | None = None, retain_drafts: str = ''):
+    """提交前可取消，提交后仅清理已隔离的目录。"""
+    name, project_id = await _resolve(state, name, project_id)
+    target = await state.run_sync(_target, state, name, project_id, generation)
+    _require_idle(state, name)
+    from ..private_drafts import check_retention
+    await state.run_sync(check_retention, state.root, target[0], retain_drafts)
 
     async def body(job):
-        # 若删除的是当前打开的项目，先关闭其数据库连接，并排空所有后台准备任务（释放 Windows 句柄）
-        if _is_current(state, name):
-            job.emit_progress(0, '正在关闭当前项目...')
-            await state.close_project()
-
-
+        job.check_cancelled()
+        await state.run_sync(_target, state, name, *target)
+        _require_idle(state, name)
+        await state.run_sync(check_retention, state.root, target[0], retain_drafts)
         async with state.pause_name_preparation(name):
-            project_dir = state.project_manager.project_dir(name)
-
-            def _delete():
-                job.emit_progress(0, '正在统计项目文件...')
-                all_files = [f for f in project_dir.rglob('*') if f.is_file()]
-                ids = _detach_schedules(state, name)
-                if ids:
-                    job.emit_log(f'已停用并解除关联的定时计划 {len(ids)} 项')
-                total = len(all_files)
-                job.emit_progress(0.05, f'正在删除项目文件... (0/{total})')
-                for i, f in enumerate(all_files, 1):
-                    try:
-                        f.unlink()
-                    except OSError:
-                        pass
-                    if i % 20 == 0 or i == total:
-                        job.emit_progress(0.05 + (i / total) * 0.85,
-                                          f'正在删除项目文件... ({i}/{total})')
-                job.emit_progress(0.95, '正在清理项目目录...')
-                shutil.rmtree(project_dir, ignore_errors=True)
-                return total
-
-            total = await state.run_sync(_delete)
-            if project_dir.exists():
-                raise RuntimeError(
-                    f'项目目录删除失败，文件正被其他程序占用：{project_dir}。'
-                    '请关闭占用该目录的程序后重试')
+            job.check_cancelled()
+            result = await state.run_sync(delete_project_files, state.app_db, state.project_manager, name, job)
         state.logger.info(f'项目已删除: {name}', panel='projects')
-        job.emit_progress(1.0, f'删除完成，共 {total} 个文件')
-        return {'deleted': name}
+        return result
 
     job = state.jobs.create('project.delete', f'删除项目 {name}',
                             {'name': name}, body)

@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue'
+import { defineComponent, h, KeepAlive, nextTick, onMounted, ref } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import PageShell from '../src/components/PageShell.vue'
 import {
@@ -10,6 +10,12 @@ import {
 // 多个用例都挂到 document.body：必须逐个卸载，否则文档里会留下上一个用例的
 // .page-shell__body，activeScrollEl() 会取到别人的滚动容器
 enableAutoUnmount(afterEach)
+
+const env = vi.hoisted(() => ({projectId:''}))
+vi.mock('../src/workspace', async original => ({
+  ...await original<typeof import('../src/workspace')>(), get projectId(){ return env.projectId },
+}))
+afterEach(() => { env.projectId = ''; vi.restoreAllMocks() })
 
 const router = createRouter({
   history: createWebHistory(),
@@ -61,6 +67,89 @@ async function switchTo(w: { vm: { cur: 'A' | 'B' } }, cur: 'A' | 'B') {
 }
 
 describe('usePageScroll 滚动位置保留', () => {
+  it('直接拆窗时 rtFlush 采集当前路由，重挂载后等列表加载再恢复',async () => {
+    env.projectId = 'moved'
+    clearPageScrollPositions()
+    sessionStorage.clear()
+    await router.push('/dialogue?filter=a')
+    vi.doMock('../src/router', () => ({default:router}))
+    vi.doMock('../src/App.vue', () => ({default:defineComponent({render:() => h('span')})}))
+    const drafts = await import('../src/lib/workspaceDraft')
+    vi.spyOn(drafts,'prepareDrafts').mockResolvedValue()
+    const root = document.createElement('div')
+    root.id = 'app'
+    document.body.appendChild(root)
+    try {
+      await import('../src/main')
+      await vi.waitFor(() => expect(window.rtFlush).toBeTypeOf('function'))
+      const {body,w} = await mountHost()
+      body().scrollTop = 673
+      expect(window.rtFlush!()).toBe(false)
+      const storageKey = 'rt.draft.moved.scroll'
+      expect(JSON.parse(sessionStorage.getItem(storageKey)!).value).toEqual({'/dialogue':673})
+      w.unmount()
+      clearPageScrollPositions()
+      let top = 0
+      let ready = false
+      const delayed = defineComponent({
+        setup(){
+          usePageScroll()
+          onMounted(() => Object.defineProperty(activeScrollEl()!, 'scrollTop',{
+            get:() => top,set:value => {top = ready ? value : 0},
+          }))
+          return () => h(PageShell)
+        },
+      })
+      mount(() => h(KeepAlive,null,() => h(delayed)),{global:{plugins:[router]},attachTo:document.body})
+      await nextTick()
+      await nextTick()
+      expect(top).toBe(0)
+      window.rtFlush!()
+      ready = true
+      activeScrollEl()!.appendChild(document.createElement('table'))
+      await nextTick()
+      await nextTick()
+      expect(top).toBe(673)
+    } finally {
+      root.remove()
+      delete window.rtFlush
+      delete window.rtPersist
+      vi.doUnmock('../src/router')
+      vi.doUnmock('../src/App.vue')
+      sessionStorage.clear()
+    }
+  })
+  it.each([true,false])('首次列表迟到后恢复被截断的位置，仅限仍在原页面 %s', async same => {
+    clearPageScrollPositions()
+    env.projectId = 'scroll-project'
+    const anchor = document.createElement('div')
+    anchor.className = 'page-shell__body'
+    document.body.appendChild(anchor)
+    anchor.scrollTop = 155
+    await router.push('/a')
+    recordActiveScrollPosition('/a')
+    anchor.remove()
+    let top = 0
+    let ready = false
+    const delayed = defineComponent({
+      setup() {
+        usePageScroll()
+        onMounted(() => Object.defineProperty(activeScrollEl()!, 'scrollTop', {
+          get: () => top, set: value => { top = ready ? value : 0 },
+        }))
+        return () => h(PageShell)
+      },
+    })
+    mount(() => h(KeepAlive, null, () => h(delayed)), {global:{plugins:[router]},attachTo:document.body})
+    const el = activeScrollEl()!
+    await nextTick()
+    if (!same) await router.push('/b')
+    ready = true
+    el.appendChild(document.createElement('table'))
+    await nextTick()
+    await nextTick()
+    expect(el.scrollTop).toBe(same ? 155 : 0)
+  })
   it('活动页的滚动容器就是文档里唯一的 .page-shell__body', async () => {
     clearPageScrollPositions()
     const { body } = await mountHost()

@@ -4,7 +4,6 @@ import { createPinia, setActivePinia } from 'pinia'
 import { h, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import OverviewPage from '../src/pages/OverviewPage.vue'
-import SetupChecklist from '../src/components/SetupChecklist.vue'
 import UpdateReportDialog from '../src/components/UpdateReportDialog.vue'
 import { api, toastError, toastOk } from '../src/api/client'
 import { useSessionStore } from '../src/stores/session'
@@ -58,6 +57,7 @@ describe('OverviewPage', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.resetAllMocks()
     vi.useRealTimers()
     applyPreferences({ ui_locale: 'zh-Hans' })
@@ -142,6 +142,7 @@ describe('OverviewPage', () => {
     })
     vi.mocked(api.post).mockResolvedValueOnce({})
 
+    vi.stubGlobal('frameElement', { dataset: { project: 'original', generation: '4' } })
     const { wrapper, session, jobs } = mountWithPinia(() => {
       const s = useSessionStore()
       s.currentProject = 'Demo'
@@ -200,7 +201,9 @@ describe('OverviewPage', () => {
 
       // 项目操作：修复、导出、管理、打开导出目录
       await wrapper.findAll('button').find(b => b.text() === '修复项目')!.trigger('click')
-      expect(mockPush).toHaveBeenLastCalledWith({ path: '/projects', query: { repair: 'Demo' } })
+      expect(mockPush).toHaveBeenLastCalledWith({
+        path: '/projects', query: { repair: 'Demo', project_id: 'original', generation: '4' },
+      })
       await wrapper.findAll('button').find(b => b.text() === '导出游戏')!.trigger('click')
       expect(mockPush).toHaveBeenLastCalledWith('/export')
       await wrapper.findAll('button').find(b => b.text() === '更新版本 / 管理')!.trigger('click')
@@ -271,7 +274,8 @@ describe('OverviewPage', () => {
       expect(wrapper.text()).toContain('扫描中…')
       expect(wrapper.text()).toContain('通用规则')
       expect(wrapper.text()).toContain('还没有可翻译的内容')
-      expect(wrapper.text()).toContain('还没有任务记录')
+      expect(wrapper.text()).not.toContain('还没有任务记录')
+      expect(wrapper.text()).toContain('加载失败')
       expect(wrapper.text()).toContain('使用的 SDK：未记录')
 
       vi.advanceTimersByTime(2500)
@@ -331,7 +335,7 @@ describe('OverviewPage', () => {
     }
   })
 
-  it('新手检查单在未完成时支持跳转与收起并持久化', async () => {
+  it('未完成的项目也不显示新手检查单，概览的下一步仍能进入模型配置', async () => {
     vi.mocked(api.get).mockResolvedValue({ counts: {}, scanning: false, markup_issues: { count: 0 } })
     const { wrapper } = mountWithPinia(() => {
       const s = useSessionStore()
@@ -345,31 +349,12 @@ describe('OverviewPage', () => {
     })
     try {
       await flushPromises()
-      expect(wrapper.text()).toContain('新手引导')
-      await wrapper.findAll('button').find(b => b.text() === '不再显示')!.trigger('click')
-      await nextTick()
-      expect(toastOk).toHaveBeenCalledWith(mockMessage, expect.stringContaining('已收起新手引导'))
       expect(wrapper.text()).not.toContain('新手引导')
-    } finally {
-      wrapper.unmount()
-    }
-  })
-})
-
-describe('SetupChecklist', () => {
-  it('browse 模式与全部完成状态显示正确文案并派发 action 事件', async () => {
-    const items = [
-      { key: 'model', title: '配置模型', desc: '填 API Key', done: true },
-      { key: 'project', title: '新建项目', desc: '导入游戏', done: true },
-    ]
-    const wrapper = mount(() => h(NConfigProvider, null, () =>
-      h(SetupChecklist, { items, currentKey: 'model', currentCta: '打开', browse: true })))
-    try {
-      expect(wrapper.text()).toContain('已完成 2/2')
-      expect(wrapper.text()).toContain('填 API Key')
-      const btns = wrapper.findAll('button').filter(b => b.text() === '打开')
-      expect(btns.length).toBeGreaterThan(0)
-      await btns[0].trigger('click')
+      expect(wrapper.findComponent({ name: 'SetupChecklist' }).exists()).toBe(false)
+      expect(wrapper.text()).toContain('下一步：配置 AI 模型')
+      await wrapper.findAll('button').find(b => b.text() === '配置模型')!.trigger('click')
+      expect(mockPush).toHaveBeenCalledWith('/settings?new=1')
+      expect(localStorage.getItem('rt.onboarding.NewProj.dismissed')).toBeNull()
     } finally {
       wrapper.unmount()
     }
@@ -413,13 +398,14 @@ describe('UpdateReportDialog', () => {
 
   it('展示微改复核与失效旧译文，支持应用/忽略及失败保护', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({
+      project_id: 'fixed', generation: 3,
       report: {
         carried: 100, edited: 5, new: 12, still_untranslated: 3, obsolete: 1, review: 3,
         updated_at: '2026-12-22T10:00:00Z',
       },
       review: [
-        { id: 1, target_kind: 'dialogue', target_id: 11, new_original: 'Hello!', old_original: 'Hello', old_translation: '你好', ratio: 0.92, status: 'pending' },
-        { id: 2, target_kind: 'dialogue', target_id: 12, new_original: 'Bye!', old_original: 'Bye', old_translation: '再见', ratio: 0.88, status: 'pending' },
+        { id: 1, review_token: 'check1', target_kind: 'dialogue', target_id: 11, new_original: 'Hello!', old_original: 'Hello', old_translation: '你好', ratio: 0.92, status: 'pending' },
+        { id: 2, review_token: 'check2', target_kind: 'dialogue', target_id: 12, new_original: 'Bye!', old_original: 'Bye', old_translation: '再见', ratio: 0.88, status: 'pending' },
         { id: 3, target_kind: 'dialogue', target_id: 13, new_original: 'Yes!', old_original: 'Yes', old_translation: '是', ratio: 0.95, status: 'applied' },
       ],
       obsolete: [
@@ -451,7 +437,7 @@ describe('UpdateReportDialog', () => {
       // 再次点击应用成功
       applyBtn().click()
       await flushPromises()
-      expect(api.post).toHaveBeenLastCalledWith('/api/projects/Demo/update-review/1', { action: 'apply' })
+      expect(api.post).toHaveBeenLastCalledWith('/api/projects/Demo/update-review/1?project_id=fixed&generation=3', { action: 'apply', review_token: 'check1' })
       expect(toastOk).toHaveBeenCalledWith(mockMessage, '已应用旧译文')
       expect(document.body.textContent).toContain('1 条待处理')
 
@@ -460,7 +446,7 @@ describe('UpdateReportDialog', () => {
         .find(b => b.textContent?.trim() === '忽略')!
       dismissBtn.click()
       await flushPromises()
-      expect(api.post).toHaveBeenLastCalledWith('/api/projects/Demo/update-review/2', { action: 'dismiss' })
+      expect(api.post).toHaveBeenLastCalledWith('/api/projects/Demo/update-review/2?project_id=fixed&generation=3', { action: 'dismiss', review_token: 'check2' })
       expect(document.body.textContent).toContain('已忽略')
       expect(document.body.textContent).toContain('0 条待处理')
 

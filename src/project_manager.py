@@ -9,6 +9,7 @@ import os
 import shutil
 import tempfile
 import uuid
+from contextlib import closing
 from pathlib import Path
 from datetime import datetime
 from typing import Callable, List, Optional, Dict, Any
@@ -34,6 +35,8 @@ class ProjectInfo:
     # True 与游戏引擎版本一致；False 不一致；None 引擎版本不可靠或无 SDK
     sdk_exact: bool | None = None
     target: dict | None = None
+    project_id: str = ""
+    generation: int = 1
 
     @property
     def progress_percent(self) -> float:
@@ -58,13 +61,17 @@ class ProjectManager:
     每个项目对应 projects/<name>/project.db 文件。
     """
 
-    def __init__(self, projects_dir: str = None):
+    def __init__(self, projects_dir: str = None, *, published_projects_dir: Path | None = None):
         if projects_dir is None:
             from rt_home import home
             projects_dir = str(home() / "projects")
 
         self.projects_dir = Path(projects_dir)
+        # 仅用于标注来源。暂存期间的文件操作仍用 project_dir。
+        self.published_projects_dir = published_projects_dir
         self.projects_dir.mkdir(parents=True, exist_ok=True)
+        # 由应用在启动恢复时注入。独立工具及同卷暂存库不登记到正式目录。
+        self.catalog = None
 
     def project_dir(self, name: str) -> Path:
         """获取项目目录路径"""
@@ -76,32 +83,40 @@ class ProjectManager:
         """获取项目数据库文件路径"""
         return self.project_dir(name) / "project.db"
 
+    def valid_directory(self, name: str) -> bool:
+        """只接受真实的单层目录和本目录的项目库，禁止路径清洗后重定向。"""
+        path = self.project_dir(name)
+        db = path / "project.db"
+        return bool(name and name not in ('.', '..') and path.name == name
+                    and not (path.drive and name.endswith('.')) and not path.is_reserved()
+                    and not path.is_symlink() and not path.is_junction()
+                    and not db.is_symlink() and not db.is_junction()
+                    and path.resolve().parent == self.projects_dir.resolve())
+
     def list_projects(self) -> List[ProjectInfo]:
         """列出所有项目"""
         projects = []
 
-        for item in self.projects_dir.iterdir():
-            if not item.is_dir():
-                continue
-
-            # 查找 SQLite 数据库
-            db_path = item / "project.db"
-            if not db_path.exists():
-                continue
-
+        # 在展示任何一个副本前检查全目录。刷新不触发启动恢复或发布事务。
+        names = (self.catalog.refresh_duplicates() if self.catalog else
+                 (item.name for item in self.projects_dir.iterdir()))
+        for name in names:
             try:
-                db = ProjectDatabase(str(db_path))
-                db.connect()
-                meta = db.get_all_meta()
-                dialogue_stats = db.get_dialogue_count()
-                ui_stats = db.get_ui_text_count()
-                name_stats = db.get_char_dict_count()
-                from services.translation_targets import target_info
-                target = target_info(db)
-                db.close()
+                db = self.open_project(name)
+                if db is None:
+                    continue
+                with closing(db):
+                    meta = db.get_all_meta()
+                    dialogue_stats = db.get_dialogue_count()
+                    ui_stats = db.get_ui_text_count()
+                    name_stats = db.get_char_dict_count()
+                    from services.translation_targets import target_info
+                    target = target_info(db)
 
                 projects.append(ProjectInfo(
-                    name=meta.get("name", item.name), target=target,
+                    name=name, target=target,
+                    project_id=meta.get('translation_project_id', ''),
+                    generation=int(meta.get('workspace_generation') or 1),
                     game_dir=meta.get("game_dir", ""),
                     total_dialogues=dialogue_stats["total"],
                     translated_dialogues=dialogue_stats["translated"],
@@ -114,8 +129,9 @@ class ProjectManager:
                     sdk_exact={'1': True, '0': False}.get(
                         meta.get("sdk_exact", "")),
                 ))
-            except Exception as e:
-                print(f"读取项目 {item.name} 失败: {e}")
+            except Exception:
+                # 损坏或隔离的库不能阻断其他项目。
+                continue
 
         # 按更新时间排序
         projects.sort(key=lambda p: p.updated_at, reverse=True)
@@ -128,41 +144,59 @@ class ProjectManager:
             已连接的 ProjectDatabase 实例
         """
         db_path = self._get_db_path(name)
+        if not self.valid_directory(name):
+            raise ValueError("项目名称无效")
         if db_path.exists():
             raise ValueError(f"项目 '{name}' 已存在")
 
         now = datetime.now().isoformat()
 
-        # 创建数据库
+        generation = self.catalog.next_generation(name) if self.catalog else 1
+        db_path.parent.mkdir(exist_ok=True)
+        db_path.touch(exist_ok=False)
         db = ProjectDatabase(str(db_path))
-        db.connect()
-
-        # 写入元数据
-        db.set_meta("name", name)
-        db.set_meta("game_dir", game_dir)
-        db.set_meta("created_at", now)
-        db.set_meta("updated_at", now)
-        db.set_meta("last_position", json.dumps({"index": 0, "file": "", "line": 0}))
-
+        try:
+            db.connect()
+            db.set_meta_many({
+                "name": name, "game_dir": game_dir, "created_at": now, "updated_at": now,
+                "translation_project_id": uuid.uuid4().hex, "workspace_generation": str(generation),
+                "last_position": json.dumps({"index": 0, "file": "", "line": 0}),
+            })
+            if self.catalog:
+                self.catalog.register(name, db)
+        except BaseException:
+            db.close()
+            raise
         return db
 
     def open_project(self, name: str) -> Optional[ProjectDatabase]:
         """打开项目（返回已连接的数据库实例）"""
         db_path = self._get_db_path(name)
 
-        if not db_path.exists():
+        if not self.valid_directory(name) or not db_path.is_file():
             return None
-
+        if self.catalog:
+            self.catalog.check(name)
         db = ProjectDatabase(str(db_path))
-        db.connect()
+        try:
+            db.connect()
+            if self.catalog:
+                self.catalog.register(name, db)
+        except BaseException:
+            db.close()
+            raise
         return db
 
     def delete_project(self, name: str) -> bool:
         """删除项目"""
         try:
             project_dir = self.project_dir(name)
+            if not self.valid_directory(name):
+                return False
             if project_dir.exists():
                 shutil.rmtree(project_dir)
+                if self.catalog:
+                    self.catalog.retire(name)
             return True
         except Exception as e:
             print(f"删除项目失败: {e}")
@@ -170,7 +204,7 @@ class ProjectManager:
 
     def project_exists(self, name: str) -> bool:
         """检查项目是否存在"""
-        return self._get_db_path(name).exists()
+        return self.valid_directory(name) and self._get_db_path(name).is_file()
 
     def export_project_json(self, name: str) -> Optional[dict]:
         """导出项目为 JSON 字典（用于项目包导出）"""
@@ -184,13 +218,15 @@ class ProjectManager:
 
     def import_from_zip(self, zip_extract_dir: str,
                         project_name: str = None, *, progress=None, check=lambda: None,
-                        before_publish: Callable[[str], None] | None = None) -> dict:
+                        before_publish: Callable[[str], None] | None = None,
+                        publish: Callable[[Path, dict], None] | None = None) -> dict:
         """从解压的 ZIP 目录导入项目（仅支持新格式 .db）
 
         Args:
             zip_extract_dir: ZIP 解压后的临时目录
             project_name: 项目名称（可选）
             before_publish: 暂存完成后、发布前以最终项目名同步调用。抛错时取消发布并清理暂存。
+            publish: 接管同卷改名与发布登记，传入暂存目录和成功回执。
 
         Returns:
             {'success': bool, 'message': str, 'project_name': str}
@@ -219,7 +255,7 @@ class ProjectManager:
                     project_name = temp_db.get_meta("name", "imported_project")
             finally:
                 temp_db.close()
-            if self.project_dir(project_name).resolve().parent != self.projects_dir.resolve():
+            if not self.valid_directory(project_name):
                 raise ValueError('项目名称无效')
 
             # 检查是否已存在
@@ -250,8 +286,14 @@ class ProjectManager:
                 copy = ProjectDatabase(str(staged / "project.db"))
                 copy.connect()
                 try:
+                    # An imported database cannot select a local paid account.
+                    # Explicit pins stay unresolved until the user reselects.
+                    if copy.get_meta('model_config_id'):
+                        copy.set_meta_many({'model_config_id': 'unconfirmed', 'model_binding_revision': '1'})
                     copy.set_meta_many({"name": project_name,
-                                        "translation_project_id": uuid.uuid4().hex})
+                                        "translation_project_id": uuid.uuid4().hex,
+                                        "workspace_generation": str(self.catalog.next_generation(project_name)
+                                                                    if self.catalog else 1)})
                 finally:
                     copy.close()
                 if game_src.exists():
@@ -260,13 +302,18 @@ class ProjectManager:
                 meter.finish()
                 if before_publish is not None:
                     before_publish(project_name)
-                staged.rename(project_dir)
-
-            return {
-                'success': True,
-                'message': f'项目已导入: {project_name}',
-                'project_name': project_name
-            }
+                if project_dir.exists():
+                    raise ValueError("项目目录已存在")
+                result = {'success': True, 'message': f'项目已导入: {project_name}',
+                          'project_name': project_name}
+                if publish:
+                    publish(staged, result)
+                else:
+                    staged.rename(project_dir)
+                    if self.catalog:
+                        with closing(self.open_project(project_name)):
+                            pass
+            return result
 
         except Exception as e:
             return {'success': False, 'message': f'导入失败: {str(e)}'}

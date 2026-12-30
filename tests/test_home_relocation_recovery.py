@@ -170,3 +170,23 @@ async def test_disconnect_and_duplicate_submission_do_not_split_roots(state, tmp
     assert state.jobs.app_db is state.app_db
     assert state.app_db.get_setting('sentinel') == 'before'
     assert (new / 'projects/fixture/manual.txt').read_bytes() == b'private translation'
+
+
+async def test_catalog_drafts_and_quota_rebind_after_move(state, tmp_path):
+    from server.private_drafts import access
+    from server.api.drafts import Edit, Reader
+    from server.workspaces import ProjectState
+    from server.project_delete import recover_project_deletions
+    await state.run_sync(recover_project_deletions, state.app_db, state.project_manager)
+    db = state.project_manager.create_project('A', '')
+    ident = db.get_meta('translation_project_id')
+    db.close()
+    reader = Reader(profile='a' * 64)
+    edit = Edit(profile=reader.profile, language='', revision=0, resource='prompts',
+                dirty=True, value={'entries':[]})
+    await state.run_sync(access, ProjectState(state), edit, True)
+    await state.relocate_home(tmp_path / 'new')
+    assert state.project_manager.catalog.db is state.app_db
+    assert state.quota.path == state.root / 'data' / 'app.db'
+    assert state.project_manager.catalog.check('A') == (ident, 1)
+    assert (await state.run_sync(access, ProjectState(state), reader, False))['records']['prompts']['dirty']

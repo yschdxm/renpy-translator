@@ -2,9 +2,8 @@
 from dataclasses import dataclass
 
 
-_GLOBAL = {'project.update', 'session.open', 'session.close',
-           'project.rename', 'home.move', 'backup.delete'}
-_PROJECT_EXCLUSIVE = {'project.delete', 'project.create', 'project.import', 'language.edit'}
+_GLOBAL = {'session.open', 'session.close', 'home.move', 'backup.delete'}
+_PROJECT_EXCLUSIVE = {'project.update', 'project.rename', 'project.delete', 'project.create', 'project.import', 'language.edit', 'model.bind'}
 
 # 每个集合包含互斥的操作。单条请求只通过条目 ID 互斥，但不能与重建、
 # 替换或导出同一份数据并行。两种批译各自维护按内容类型共享的失败暂存。

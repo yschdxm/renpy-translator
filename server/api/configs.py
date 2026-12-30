@@ -1,10 +1,12 @@
 """配置 API：模型配置 CRUD、连接测试、SDK 路径/下载、数据目录迁移"""
 import shutil
+from contextlib import nullcontext
 from dataclasses import asdict
 from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends
+from llm_client import FatalAPIError
 from pydantic import BaseModel, StrictBool
 from model_catalog import ModelCatalogError, fetch_model_ids
 from provider_presets import explicit_cache_policy, list_provider_presets, resolve_provider
@@ -151,9 +153,16 @@ async def list_model_catalog(req: ModelListIn, state: AppState = Depends(get_sta
         provider, api_base = old.provider, old.api_base
     if not api_key:
         raise ApiError(400, 'EMPTY_KEY', '请先填写 API Key')
+
+    def fetch():
+        quota = getattr(state, 'quota', None)
+        with quota.management() if quota is not None else nullcontext():
+            return fetch_model_ids(provider, api_base, api_key)
+
     try:
-        models = await state.run_sync(
-            fetch_model_ids, provider, api_base, api_key)
+        models = await state.run_sync(fetch)
+    except FatalAPIError as e:
+        raise ApiError(429, 'QUOTA_BUSY', str(e)) from e
     except ModelCatalogError as e:
         raise ApiError(502, 'MODEL_CATALOG_FAILED', str(e)) from e
     return {'models': models}
@@ -216,6 +225,9 @@ async def update_config(name: str, req: ConfigIn,
         cfg = _to_model_config(req, old_cfg=old, explicit_cache=explicit_cache)
         cfg.api_key = effective_key
         saved = state.config_manager.update_config(name, cfg)
+        if saved and (cfg.provider, cfg.api_base, cfg.api_key) != (old.provider, old.api_base, old.api_key):
+            if quota := getattr(state, 'quota', None):
+                quota.invalidate(name)
         if saved and (cfg.provider, cfg.api_base) != (old.provider, old.api_base):
             state.retire_config_prices(name)
         return saved
@@ -233,6 +245,8 @@ async def delete_config(name: str, state: AppState = Depends(get_state)):
     def delete():
         if not state.config_manager.delete_config(name):
             raise ApiError(404, 'NOT_FOUND', f'配置不存在: {name}')
+        if quota := getattr(state, 'quota', None):
+            quota.invalidate(name)
         state.retire_config_prices(name)
 
     await state.config_call(delete)
@@ -244,6 +258,8 @@ async def delete_config(name: str, state: AppState = Depends(get_state)):
 async def test_config(req: ConfigIn, state: AppState = Depends(get_state)):
     """测试连接（用表单里的配置临时建翻译器；api_key='***' 时回退用已保存的 key）"""
     _validate(req)
+    quota = getattr(state, 'quota', None)
+    revision = await state.run_sync(quota.revision, req.name.strip()) if quota else None
     api_key = req.api_key
     provider, api_base = req.provider, req.api_base
     if api_key == '***':
@@ -257,18 +273,28 @@ async def test_config(req: ConfigIn, state: AppState = Depends(get_state)):
     explicit_cache = _resolve_explicit_cache(
         req, provider=provider, api_base=api_base, api_key=api_key)
     from translator import AITranslator, TranslationConfig
-    translator = AITranslator(TranslationConfig(
+    config = TranslationConfig(
         api_base=api_base, api_key=api_key, model=req.model,
         provider=provider, temperature=req.temperature,
         max_tokens=req.max_tokens, max_context=req.max_context,
         thinking=req.thinking, explicit_cache=explicit_cache,
         config_name=req.name.strip(),
+        quota=quota, quota_revision=revision,
         usage_snapshot=state.price_reader(req.name.strip(), provider, api_base)
         if hasattr(state, 'price_reader') else None,
-    ))
-    # 连接测试同样进轨迹面板（此前是唯一漏挂回调的 LLM 路径）
-    translator.api_log_callback = state._on_api_log
-    result = await state.run_sync(translator.test_connection)
+    )
+
+    def probe():
+        # 资源生命周期归同一个工作线程，协程取消不应与创建/关闭客户端竞争。
+        translator = AITranslator(config)
+        translator.api_log_callback = state._on_api_log
+        try:
+            return translator.test_connection()
+        finally:
+            if llm := getattr(translator, '_llm', None):
+                llm.close()
+
+    result = await quota.run_probe(probe) if quota else await state.run_sync(probe)
     if not result.get('success'):
         err = result.get('error') or '未知错误'
         raise ApiError(502, 'TEST_FAILED',

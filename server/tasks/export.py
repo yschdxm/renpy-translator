@@ -122,6 +122,9 @@ async def start_export_game(state, include_shell: bool = True,
         # 不再在项目下留 output/ 目录；最终产物只有 zip 包
         with tempfile.TemporaryDirectory(prefix='export-') as tmp:
             work_dir = Path(tmp) / 'out'
+            from services.game_fonts import freeze_fonts
+            exporter.frozen_fonts, fonts = await state.run_sync(
+                freeze_fonts, Path(tmp) / 'fonts', job.check_cancelled)
 
             def _export(start=.01, end=.75):
                 preparation(start, '正在组装导出文件...' if start == .01 else '正在重新组装导出文件...')
@@ -208,23 +211,21 @@ async def start_export_game(state, include_shell: bool = True,
                 preparation(.91, f'正在保存导出快照... ({len(targets)} 个平台)')
                 folder = cache_path(state, job.id)
                 android_options = dict(android or {})
+                project_id = await state.db_call(state.db.get_meta, 'translation_project_id')
+                generation = int(await state.db_call(state.db.get_meta, 'workspace_generation') or 1)
+                if not project_id:
+                    raise RuntimeError('项目标识缺失，请重新打开项目')
                 if 'android' in targets:
-                    import uuid
-                    def android_identity():
-                        key = state.db.get_meta('translation_project_id')
-                        if not key:
-                            key = uuid.uuid4().hex
-                            state.db.set_meta('translation_project_id', key)
-                        return key, state.db.get_meta('translation_target_locale') or 'zh-Hans'
-                    identity, locale = await state.db_call(android_identity)
-                    android_options.update(project_id=identity, locale=locale)
+                    locale = await state.db_call(state.db.get_meta, 'translation_target_locale') or 'zh-Hans'
+                    android_options.update(project_id=project_id, locale=locale)
                 info = dict(project=state.current_project, batch=job.id, pending=list(targets),
+                            project_id=project_id, generation=generation, fonts=fonts, revision=0,
                             sdk=str(Path(sdk_path).resolve()), source_root=str(game_work_dir),
                             published={}, supplements=supplements or {}, language_switch=language_switch, android=android_options,
                             compile_error=compile_error, db=await state.db_call(content_version, state.db))
-                await state.run_sync(snapshot, folder, work_dir, edits, game_work_dir,
-                                     job.check_cancelled, info, preparation)
-                return await publish(state, job, folder, info, start=package_start)
+                manifests = await state.run_sync(snapshot, folder, work_dir, edits, game_work_dir,
+                                                 job.check_cancelled, info, preparation)
+                return await publish(state, job, folder, info, start=package_start, manifests=manifests)
 
             # 打包为 {项目名}-translated.zip（exports/{项目名}/ 下，与项目包同目录）
             # 带壳导出：工程落进 .app 壳的 Contents/Resources/autorun，

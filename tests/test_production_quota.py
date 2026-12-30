@@ -386,6 +386,44 @@ def test_failure_to_settle_keeps_hold_and_never_replays(quota):
     assert quota.ledger()['items'][0]['status'] == 'pending'
 
 
+async def test_live_config_test_and_price_changes(tmp_path, monkeypatch):
+    from live_app import running
+    from openai.resources.chat.completions import Completions
+
+    sends = []
+
+    def send(*args, **kwargs):
+        sends.append(kwargs['model'])
+        return result(500)
+
+    monkeypatch.setattr(Completions, 'create', send)
+    async with running(tmp_path) as (http, state):
+        cfg = dict(name='mock-channel', api_base='http://127.0.0.1:1/v1', api_key='offline',
+                   model='mock', provider='custom', max_context=6000, max_tokens=1000)
+        assert (await http.post('configs', json=cfg)).status_code == 200
+        assert (await http.put('quota/policies', json=policy())).status_code == 200
+        assert (await http.post('configs/test', json=cfg)).status_code == 502
+        assert sends == []
+        price = dict(config=cfg['name'], model='mock', version=0, currency='CNY',
+                     input='100', output='100', cache_read='50', cache_write='100')
+        assert (await http.put('usage/prices', json=price)).status_code == 200
+        assert (await http.post('configs/test', json=cfg)).status_code == 200
+        row, = (await http.get('quota/ledger')).json()['items']
+        assert row['kind'] == 'test' and row['actual'] == '0.15'
+        assert sends == ['mock']
+        frozen = state._build_translation_config(state.config_manager.get_config_by_name(cfg['name']))
+        assert frozen.quota is state.quota
+        price.update(input='200', version=1, overwrite_history=True)
+        assert (await http.put('usage/prices', json=price)).status_code == 200
+        state.app_db.clear_api_details()
+        assert state.quota.ledger()['items'] == [row]
+        assert (await http.delete('configs/mock-channel')).status_code == 200
+        assert (await http.post('configs', json=cfg)).status_code == 200
+        with pytest.raises(FatalAPIError, match='失效'):
+            LLMClient(frozen).chat_completion([])
+        assert sends == ['mock']
+
+
 def test_scope_currency_and_rollover(quota):
     from datetime import datetime, timezone
     from server.quota_ledger import balance
@@ -411,6 +449,30 @@ def test_scope_currency_and_rollover(quota):
             assert balance(db, b, stamp)['settled'] == '0.4'
             assert balance(db, b, stamp+60)['settled'] == '0'
             assert balance(db, b | dict(utc_offset=0), stamp+60)['settled'] == '0.4'
+
+
+def test_pre_send_release_and_job_scope(quota):
+    from llm_client import _usage_snapshot
+    from server.appdb import AppDatabase
+
+    db = AppDatabase(quota.path)
+    try:
+        job_id = db.create_job('fixture', 'fixture', {}, project_id='A')
+        with bind_request_context(job_id=job_id), pytest.raises(FatalAPIError, match='项目'):
+            client(quota, lambda **kw: pytest.fail(), 'other').chat_completion([])
+        assert quota.ledger()['total'] == 0
+        cfg = client(quota, None).config
+        permit = quota.acquire(cfg, {}, None, 'test', 'generation', 1000,
+                               lambda: _usage_snapshot(cfg, cfg.model))
+        quota.save_policies(policy())
+        with pytest.raises(FatalAPIError, match='策略'):
+            permit.mark_sent()
+        permit.finish()
+        permit.finish(result().usage)
+        assert quota.ledger()['items'][0]['status'] == 'released'
+        assert quota.policies()['budgets'][0]['remaining'] == '1'
+    finally:
+        db.close()
 
 
 @pytest.mark.parametrize('mode', ['cooldown', 'rpm', 'tpm'])

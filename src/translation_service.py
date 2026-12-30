@@ -195,7 +195,7 @@ class TranslationService:
                 self.on_sub_batch(f'正在处理拆分批次... ({sub_idx}/{len(sub_groups)})')
             if check_budget and attempt_budget is not None and attempt_budget[0] <= 0:
                 if stash_on_failure:
-                    await loop.run_in_executor(
+                    await run_in_executor_with_context(loop,
                         None,
                         lambda _s=sub: self.db.add_failed_batch(
                             content_type,
@@ -220,7 +220,7 @@ class TranslationService:
                 unrun = [it for later in sub_groups[sub_idx + 1:] for it in later]
                 if stash_on_failure and unrun:
                     unrun_reason = f'拆批前序子批中断，后续子批未执行：{sub_int}'
-                    await loop.run_in_executor(
+                    await run_in_executor_with_context(loop,
                         None,
                         lambda _u=unrun, _r=unrun_reason: self.db.add_failed_batch(
                             content_type,
@@ -556,7 +556,7 @@ class TranslationService:
                     if is_retry_exhausted
                     else f'流中断 {len(remaining)} 条（服务端状态未知）'
                 )
-                await loop.run_in_executor(
+                await run_in_executor_with_context(loop,
                     None,
                     lambda: self.db.add_failed_batch(
                         content_type,
@@ -620,7 +620,7 @@ class TranslationService:
             # 单条仍超限/截断或深度耗尽：明确报错并暂存
             err_msg = f'单条或拆批耗尽仍失败：{split_exc}'
             if stash_on_failure:
-                await loop.run_in_executor(
+                await run_in_executor_with_context(loop,
                     None,
                     lambda: self.db.add_failed_batch(
                         content_type,
@@ -650,7 +650,7 @@ class TranslationService:
                           'character': it.get('character', ''),
                           'reason': reason} for it in items],
                         f'整批失败 {len(items)} 条')
-                await loop.run_in_executor(None, _stash_all)
+                await run_in_executor_with_context(loop, None, _stash_all)
                 self.logger.error(
                     f'整批 {len(items)} 条翻译失败已暂存'
                     '（任务收尾将自动重试）: ' + str(e)[:200],
@@ -660,7 +660,7 @@ class TranslationService:
                 f"批次翻译失败（{len(items)} 条，已重试 "
                 f"{self.translator.MAX_RETRIES} 次）: {e}") from e
 
-        results, n_failed = await loop.run_in_executor(
+        results, n_failed = await run_in_executor_with_context(loop,
             None, _save_partial, translated_map, terms, fail_reasons, rejected_map, stash_on_failure)
 
         # 质量提示独立于解析重试，不扩大模型请求范围。

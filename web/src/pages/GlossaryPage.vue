@@ -2,7 +2,7 @@
 import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 术语表：服务端分页/排序/筛选，译文行内编辑 */
-import { computed, h, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {
   NButton, NDataTable, NEmpty, NInput, NModal,
@@ -22,6 +22,10 @@ import Pager from '../components/Pager.vue'
 import { useSessionStore } from '../stores/session'
 import { useTranslationSelection } from '../composables/useTranslationSelection'
 import { useInlineEdit } from '../composables/useInlineEdit'
+import { usePageActivation } from '../composables/pageActivation'
+import InlineDraftActions from '../components/InlineDraftActions.vue'
+import { readDraft, writeDraft } from '../lib/workspaceDraft'
+import { projectId } from '../workspace'
 import { usePageScroll } from '../composables/usePageScroll'
 import { hasActiveTextSelection } from '../lib/textSelection'
 
@@ -38,16 +42,21 @@ interface Row {
 }
 
 const session = useSessionStore()
-const searchInput = ref('')
 const rows = ref<Row[]>([])
 const total = ref(0)
 const loading = ref(false)
 const exportVisible = ref(false)
 const importVisible = ref(false)
-const query = reactive({
+const initialQuery = {
   page: 0, size: 50, search: '', source: route.query.source === 'candidate' ? 'candidate' : '',
   sort_by: 'en_term', sort_order: 'asc' as 'asc' | 'desc',
-})
+}
+const listState = readDraft<{ query: typeof initialQuery; input: string }>('glossary.list')
+const query = reactive({ ...initialQuery, ...listState?.query })
+const searchInput = ref(listState?.input ?? '')
+watch([query, searchInput], () => {
+  writeDraft('glossary.list', { query: { ...query }, input: searchInput.value }, false)
+}, { flush: 'sync' })
 
 type BatchAction = 'clear' | 'delete'
 const pending = ref<BatchAction | null>(null)
@@ -73,7 +82,7 @@ const selectionLabel = computed(() => selectedIds.value.length
 function clearScope() {
   pending.value = null
   resetSelection()
-  cancelEdit()
+  if (!dirty.value) cancelEdit()
 }
 function submitSearch() {
   query.search = searchInput.value
@@ -163,29 +172,40 @@ async function load(): Promise<void> {
 }
 
 // ---- 行内编辑（译文） ----
-const { editingKey, editingText, isEditing, startEdit, commitEdit, cancelEdit } = useInlineEdit<Row>(
+const { editingKey, editingText, editingLabel, isEditing, startEdit, commitEdit, cancelEdit,
+  dirty, committing, shouldCommitBlur } = useInlineEdit<Row>(
   (row) => row.en_term,
   (row) => row.cn_term || '',
   async (row, value) => {
     const version = projectVersion
     await api.patch(`/api/current/glossary/${encodeURIComponent(row.en_term)}`, {
       cn_term: value, term_type: row.term_type,
+      ...(row.id ? { expected_id: row.id } : {}),
     })
-    if (version !== projectVersion) return
-    row.cn_term = value
+    if (version !== projectVersion) return false
     // 编辑会产生新的选择标识，重新获取快照后才允许批量操作。
     if (query.source === 'candidate' && value.trim() && rows.value.length === 1 && query.page > 0) query.page--
     await load()
+  }, {
+    resource: 'glossary.edit',
+    rows: () => rows.value,
+    submit: onCommit,
+    label: row => row.en_term,
+    revision: row => row.id,
   })
+const editingRow = computed(() => rows.value.find(isEditing))
 
 async function onCommit(row: Row) {
-  if (!isEditing(row)) return
+  if (!isEditing(row) || writing.value) return
   const version = projectVersion
   writing.value = true
   try {
     await commitEdit(row)
   } catch (e) {
-    if (version === projectVersion) toastError(message, e)
+    if (version === projectVersion) {
+      toastError(message, e)
+      if ((e as { code?: string })?.code === 'SCOPE_CHANGED') await load()
+    }
   } finally {
     if (version === projectVersion) writing.value = false
   }
@@ -205,9 +225,15 @@ async function deleteTerm(row: Row) {
 }
 
 // ---- 添加 ----
-const createVisible = ref(false)
-const createForm = reactive({ en_term: '', cn_term: '', term_type: 'other' })
+const emptyTerm = { en_term: '', cn_term: '', term_type: 'other' }
+const restoredTerm = readDraft<typeof emptyTerm | null>('glossary.create')
+const createVisible = ref(!!restoredTerm)
+const createForm = reactive({ ...emptyTerm, ...restoredTerm })
 const creating = ref(false)
+watch([createVisible, createForm], () => {
+  const form = createVisible.value ? { ...createForm } : null
+  writeDraft('glossary.create', form, !!form && !!(form.en_term || form.cn_term || form.term_type !== 'other'))
+}, { flush: 'sync' })
 
 function openCreate() {
   createForm.en_term = ''
@@ -217,24 +243,30 @@ function openCreate() {
 }
 
 async function submitCreate() {
+  if (creating.value || !createVisible.value || !isActive.value) return
   if (!createForm.en_term.trim()) {
     message.warning(tr('请填写原文'))
     return
   }
+  const version = projectVersion
+  const submitted = { ...createForm }
   creating.value = true
   try {
     await api.post('/api/current/glossary', {
-      en_term: createForm.en_term.trim(),
-      cn_term: createForm.cn_term.trim(),
-      term_type: createForm.term_type,
+      en_term: submitted.en_term.trim(),
+      cn_term: submitted.cn_term.trim(),
+      term_type: submitted.term_type,
+      ...(projectId ? { create_only: true } : {}),
     })
-    toastOk(message, `${tr('已添加术语「')}${createForm.en_term.trim()}」`)
-    createVisible.value = false
+    if (version !== projectVersion) return
+    toastOk(message, `${tr('已添加术语「')}${submitted.en_term.trim()}」`)
+    if (submitted.en_term === createForm.en_term && submitted.cn_term === createForm.cn_term &&
+      submitted.term_type === createForm.term_type) createVisible.value = false
     await load()
   } catch (e) {
-    toastError(message, e)
+    if (version === projectVersion) toastError(message, e)
   } finally {
-    creating.value = false
+    if (version === projectVersion) creating.value = false
   }
 }
 
@@ -283,7 +315,8 @@ const columns = computed<DataTableColumns<Row>>(() => [
         return h(NInput, {
           value: editingText.value,
           'onUpdate:value': (v: string) => { editingText.value = v },
-          onBlur: () => onCommit(r),
+          disabled: committing.value,
+          onBlur: (event: FocusEvent) => { if (shouldCommitBlur(event)) void onCommit(r) },
           onKeydown: (e: KeyboardEvent) => {
             if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) onCommit(r)
           },
@@ -294,7 +327,7 @@ const columns = computed<DataTableColumns<Row>>(() => [
       return h('span', {
         class: r.cn_term ? undefined : 'rt-t3',
         style: selectedIds.value.length ? '' : 'cursor: text; display: block; min-height: 20px',
-        onClick: () => { if (!selectedIds.value.length && !writing.value && !hasActiveTextSelection()) startEdit(r) },
+        onClick: () => { if (!selectedIds.value.length && (!writing.value || committing.value) && !hasActiveTextSelection()) startEdit(r) },
       }, r.cn_term || (selectedIds.value.length ? '—' : tr('（点击输入译文）')))
     },
   },
@@ -334,15 +367,20 @@ const columns = computed<DataTableColumns<Row>>(() => [
 onMounted(load)
 usePageScroll(load)  // keep-alive：返回保留页码/筛选并后台刷新
 
-onDeactivated(clearScope)
-watch(() => session.currentProject, project => {
+function pausePage() {
   ++loadVersion
   ++projectVersion
-  loading.value = writing.value = false
+  creating.value = loading.value = writing.value = false
   clearScope()
+}
+const { isActive } = usePageActivation(pausePage)
+onBeforeUnmount(pausePage)
+watch(() => session.currentProject, project => {
+  pausePage()
+  if (!projectId) createVisible.value = false
   rows.value = []
   total.value = 0
-  query.page = 0
+  if (!projectId) query.page = 0
   if (project && route.path === '/glossary') void load()
 }, { flush: 'sync' })
 watch(() => query.source, () => { clearScope(); query.page = 0; load() })
@@ -399,6 +437,10 @@ watch(() => route.fullPath, () => {
         <list-search v-model:value="searchInput" explicit :placeholder="tr('搜索原文/译文')"
                      @submit="submitSearch" />
       </div>
+      <inline-draft-actions v-if="dirty" :label="editingLabel" :text="editingText"
+                            :conflict="!editingRow && rows.some(r => r.en_term === editingKey)"
+                            :available="!!editingRow" :saving="committing"
+                            @save="editingRow && onCommit(editingRow)" @cancel="cancelEdit" />
     </template>
 
     <p v-if="query.source === 'candidate'" class="rt-t2">
@@ -430,7 +472,8 @@ watch(() => route.fullPath, () => {
     <import-texts-dialog v-model:show="importVisible" :preset-types="['glossary']" @imported="load" />
 
     <!-- 添加 -->
-    <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" :title="tr('添加')" style="width: min(480px, 96vw)">
+    <n-modal v-if="isActive" :mask-closable="false" v-model:show="createVisible"
+             :closable="!creating" :close-on-esc="!creating" preset="card" :title="tr('添加')" style="width: min(480px, 96vw)">
       <n-space vertical>
         <n-input v-model:value="createForm.en_term" :placeholder="tr('原文（必填）')" />
         <n-input v-model:value="createForm.cn_term" :placeholder="tr('译文')" />

@@ -52,7 +52,7 @@ def test_1_project_context_lines_api_and_boundaries(tmp_path):
             def __init__(self, d):
                 self.db = d
 
-            async def run_sync(self, fn, *a, **kw):
+            async def db_call(self, fn, *a, **kw):
                 return fn(*a, **kw)
 
         st = _State(db)
@@ -63,20 +63,20 @@ def test_1_project_context_lines_api_and_boundaries(tmp_path):
 
         # 仅改 context_lines=12 保留当前预设（不触发自定义）
         snap = asyncio.run(topts_api.update_translate_options(
-            topts_api.OptionsIn(context_lines=12), st))
+            topts_api.OptionsIn(expected_revision=snap['revision'], context_lines=12), st))
         assert snap['preset'] == 'deep'
         assert snap['context_lines'] == 12
 
         # 切换预设为 light，保留 context_lines=12
         snap = asyncio.run(topts_api.update_translate_options(
-            topts_api.OptionsIn(preset='light'), st))
+            topts_api.OptionsIn(expected_revision=snap['revision'], preset='light'), st))
         assert snap['preset'] == 'light'
         assert snap['flags']['context'] is False
         assert snap['context_lines'] == 12
 
         # 允许显式设置为 0，保留预设
         snap = asyncio.run(topts_api.update_translate_options(
-            topts_api.OptionsIn(context_lines=0), st))
+            topts_api.OptionsIn(expected_revision=snap['revision'], context_lines=0), st))
         assert snap['preset'] == 'light'
         assert snap['context_lines'] == 0
 

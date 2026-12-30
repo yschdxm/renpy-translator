@@ -61,6 +61,151 @@ afterEach(() => {
 })
 
 describe('FailedBatchesDialog', () => {
+  it.each(['terminal','empty'])('重试刷新保留无关条目的人工输入，过期草稿仅供比对 %s', async outcome => {
+    let reads = 0
+    const row = (id:number, overrides:Record<string,unknown> = {}) => makeItem(id,{
+      source_version:'v'+id,tl_language:'en',row_revision:1,...overrides,
+    })
+    const writes:string[] = []
+    vi.spyOn(globalThis,'fetch').mockImplementation(async (url,init) => {
+      if (init?.method === 'POST' || init?.method === 'PATCH') writes.push(String(url))
+      if (String(url).endsWith('/tasks')) return jsonResponse({jobs:[{
+        id:'original',kind:'texts.translate-page.ui',label:'原任务',status:'failed',payload:{resume_version:1},
+        remaining:1,created_at:'2026-01-01',
+      }],unassigned:0})
+      if (url === '/api/jobs/original/resume') return jsonResponse({job_id:outcome === 'empty' ? null : 'new'})
+      if (String(url).includes('/failed-batches?')) {
+        const items = ++reads === 1 ? [1,2,3,4,5,6,7].map(id => row(id)) : [
+          row(4,{source_version:'other'}),row(2,{rejected:'新候选'}),row(3,{tl_language:'fr'}),row(5,{row_revision:2}),
+          row(7,{batch_id:2}),
+        ]
+        return jsonResponse({items,count:items.length})
+      }
+      return jsonResponse({})
+    })
+    const {wrapper,jobs,session} = mountDialog('ui')
+    vi.spyOn(session,'refresh').mockResolvedValue(undefined as never)
+    vi.spyOn(jobs,'track').mockImplementation(id => {
+      jobs.jobs.set(id,{id,kind:'texts.translate-page.ui',status:'succeeded'} as never)
+    })
+    try {
+      await wrapper.setData({show:true})
+      await flushPromises()
+      const fields = () => Array.from(document.body.querySelectorAll('textarea'))
+      for (const i of [2,3,4,5,6,7]) {
+        const field = fields()[i-1]
+        field.value = '手工'+i
+        field.dispatchEvent(new Event('input',{bubbles:true}))
+      }
+      await flushPromises()
+      findButton('全部重试（7 条）')!.click()
+      await flushPromises()
+      Array.from(document.body.querySelectorAll('button')).find(b => b.textContent?.includes('原任务'))!.click()
+      await flushPromises()
+      findButton('重试未完成条目')!.click()
+      await flushPromises()
+      expect(reads).toBe(2)
+      expect(fields().map(el => el.value)).toEqual(['候选 4','手工2','候选 3','候选 5','候选 7'])
+      for (const i of [3,4,5,6,7]) expect(document.body.querySelector('details')?.textContent).toContain('手工'+i)
+      findButton('刷新')!.click()
+      await flushPromises()
+      expect(fields()[1].value).toBe('手工2')
+      expect(document.body.textContent).toContain('手工6')
+      expect(writes).toEqual(['/api/jobs/original/resume'])
+    } finally { wrapper.unmount() }
+  })
+  it('旧查询不能重开选择框，无法核实来源时不允许重试', async () => {
+    let release!: (r:Response) => void
+    let count = 0
+    const fetchMock = vi.spyOn(globalThis,'fetch').mockImplementation(async url => {
+      if (!String(url).endsWith('/tasks')) return jsonResponse({count:1,items:[makeItem(1)]})
+      if (++count === 1) return new Promise<Response>(resolve => { release = resolve })
+      return jsonResponse({unassigned:1,jobs:[{id:'foreign',kind:'texts.translate-all.ui',
+        remaining:1,status:'failed',payload:{resume_version:1}}]})
+    })
+    const {wrapper} = mountDialog('dialogue')
+    try {
+      await wrapper.setData({show:true})
+      await flushPromises()
+      findButton('全部重试（1 条）')!.click()
+      await flushPromises()
+      await wrapper.setData({show:false})
+      await wrapper.setData({show:true})
+      await flushPromises()
+      release(jsonResponse({jobs:[],unassigned:1}))
+      await flushPromises()
+      expect(findButton('重试未完成条目')).toBeUndefined()
+      findButton('全部重试（1 条）')!.click()
+      await flushPromises()
+      expect(findButton('重试未完成条目')?.disabled).toBe(true)
+      expect(document.body.textContent).toContain('无法核实原范围')
+      expect(fetchMock.mock.calls.some(([,init]) => init?.method === 'POST')).toBe(false)
+    } finally { wrapper.unmount() }
+  })
+  it('关闭并重新打开后旧采用结果不移除新条目，也不再提交旧页的后续行', async () => {
+    let finish!: (response: Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    const writes: string[] = []
+    let revision = 0
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (init?.method === 'PATCH') {
+        writes.push(String(url))
+        return pending
+      }
+      revision++
+      return jsonResponse({ count: 2, items: [1, 2].map(id => makeItem(id, {
+        rejected: '候选版本' + revision, row_revision: revision, source_version: 's' + id, tl_language: '',
+      })) })
+    })
+    const { wrapper, onChanged } = mountDialog()
+    try {
+      await wrapper.setData({ show: true })
+      await flushPromises()
+      findButton('采用本页（2 条）')!.click()
+      await flushPromises()
+      await wrapper.setData({ show: false })
+      await wrapper.setData({ show: true })
+      await flushPromises()
+      finish(jsonResponse({ ok: true }))
+      await flushPromises()
+      expect(writes).toEqual(['/api/current/texts/dialogue/1'])
+      expect(onChanged).not.toHaveBeenCalled()
+      expect(Array.from(document.querySelectorAll('textarea'), el => el.value)).toEqual(['候选版本2', '候选版本2'])
+    } finally { wrapper.unmount() }
+  })
+  it('采用本页逐行提交原版本，冲突保留输入，输入法回车不提交', async () => {
+    const writes: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) => {
+      if (init?.method === 'PATCH') {
+        writes.push(JSON.parse(String(init.body)))
+        return writes.length === 1
+          ? jsonResponse({ error: { code: 'TEXT_CONFLICT', message: '版本冲突' } }, 409)
+          : jsonResponse({ ok: true })
+      }
+      return jsonResponse({ count: 2, items: [1, 2].map(id => makeItem(id, {
+        translated_text: '', row_revision: id - 1, source_version: 'src' + id, tl_language: 'fr',
+      })) })
+    })
+    const { wrapper, onChanged } = mountDialog()
+    try {
+      await wrapper.setData({ show: true })
+      await flushPromises()
+      const input = document.querySelector('textarea')!
+      input.value = '手动修订'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }))
+      await flushPromises()
+      expect(writes).toEqual([])
+      findButton('采用本页（2 条）')!.click()
+      await flushPromises()
+      expect(writes).toEqual([1, 2].map(id => ({
+        translated_text: id === 1 ? '手动修订' : '候选 2', expected_translation: '',
+        expected_revision: id - 1, source_version: 'src' + id, tl_language: 'fr',
+      })))
+      expect(document.querySelector('textarea')!.value).toBe('手动修订')
+      expect(onChanged).toHaveBeenCalledOnce()
+    } finally { wrapper.unmount() }
+  })
   it('预填被拒译文，支持采用单条、回车保存、采用本页与单条 AI 翻译', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       if (String(url).startsWith('/api/current/texts/dialogue/failed-batches?')) {
@@ -138,7 +283,7 @@ describe('FailedBatchesDialog', () => {
     }
   })
 
-  it('全部重试携带 chunk_size 发起任务并在终态后刷新列表', async () => {
+  it('全部重试先核对任务，选择后仅发原任务 ID，终态后刷新列表', async () => {
     let listCalls = 0
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       if (String(url).startsWith('/api/current/texts/ui/failed-batches?')) {
@@ -148,7 +293,13 @@ describe('FailedBatchesDialog', () => {
         }
         return jsonResponse({ count: 0, items: [] })
       }
-      if (url === '/api/current/texts/ui/failed-batches/retry' && init?.method === 'POST') {
+      if (url === '/api/current/texts/ui/failed-batches/tasks') {
+        return jsonResponse({jobs:['one','two'].map(id => ({
+          id,kind:'texts.translate-all.ui',status:'failed',payload:{resume_version:1},
+          label:'原任务 ' + id,remaining:2,created_at:'2026-01-01',
+        })),unassigned:1})
+      }
+      if (url === '/api/jobs/two/resume' && init?.method === 'POST') {
         return jsonResponse({ job_id: 'job-retry-1' })
       }
       if (url === '/api/jobs/job-retry-1') {
@@ -186,15 +337,20 @@ describe('FailedBatchesDialog', () => {
       await flushPromises()
       findButton('全部重试（1 条）')!.click()
       await flushPromises()
-
+      expect(fetchMock.mock.calls.filter(([,init]) => init?.method === 'POST')).toHaveLength(0)
+      expect(document.body.textContent).toContain('无法核实原范围')
+      const choices = Array.from(document.body.querySelectorAll('button')).filter(b => b.textContent?.includes('原任务'))
+      expect(choices).toHaveLength(2)
+      choices[1].click()
+      await flushPromises()
+      const confirm = findButton('重试未完成条目')!
+      confirm.click()
+      confirm.click()
+      await flushPromises()
+      expect(fetchMock.mock.calls.filter(([,init]) => init?.method === 'POST')).toHaveLength(1)
       expect(trackSpy).toHaveBeenCalledWith('job-retry-1')
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/current/texts/ui/failed-batches/retry',
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({ chunk_size: 10 }),
-        }),
-      )
+      expect(fetchMock).toHaveBeenCalledWith('/api/jobs/two/resume',expect.objectContaining({method:'POST'}))
+      expect(fetchMock.mock.calls.find(([url]) => url === '/api/jobs/two/resume')![1]?.body).toBeUndefined()
       expect(listCalls).toBe(2)
       expect(onChanged).toHaveBeenCalledOnce()
     } finally {
@@ -202,7 +358,7 @@ describe('FailedBatchesDialog', () => {
     }
   })
 
-  it('清空暂存调用 DELETE 并通知父页（缺陷复现：total 未重置为 0）', async () => {
+  it('清空暂存调用 DELETE 并通知父页，清除计数并禁止空列表重试', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
       if (String(url).startsWith('/api/current/texts/dialogue/failed-batches?')) {
         return jsonResponse({ count: 2, items: [makeItem(1), makeItem(2)] })
@@ -232,8 +388,8 @@ describe('FailedBatchesDialog', () => {
       )
       expect(document.body.textContent).toContain('暂存已清空，条目保持未翻译')
       expect(onChanged).toHaveBeenCalledOnce()
-      // 记录现有生产缺陷：clearAll 清空了 items 但忘记把 total 置 0
-      expect(document.body.textContent).toContain('全部重试（2 条）')
+      expect(findButton('全部重试（0 条）')!.disabled).toBe(true)
+      expect(document.body.textContent).toContain('没有翻译失败的条目')
     } finally {
       wrapper.unmount()
     }
@@ -313,14 +469,10 @@ describe('FailedBatchesDialog', () => {
       expect(pages).toEqual([0])
 
       // 切到第 2 页（返回空数组但 total=51）应自动回退到第 1 页
-      // 注意：load() 内直接 page.value--; await load() 同时触发 watch(page)，会产生两次第 0 页请求（生产重复请求缺陷）
       const pagination = wrapper.findComponent(NPagination)
       pagination.vm.$emit('update:page', 2)
       await flushPromises()
-      expect(pages[0]).toBe(0)
-      expect(pages[1]).toBe(1)
-      expect(pages[2]).toBe(0)
-      expect(pages.length).toBeGreaterThanOrEqual(3)
+      expect(pages).toEqual([0, 1, 0])
     } finally {
       wrapper.unmount()
     }

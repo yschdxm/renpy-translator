@@ -6,10 +6,10 @@
  * 一旦用非零 bottom，滚到最底时就会被永久上推并压住表格尾部。这里用真实
  * 浏览器量几何，逐页断言「最后一行完整可见、分页器在状态栏之上」。
  *
- * 用法（需先启动服务并打开一个有列表数据的项目）：
- *   node scripts/layout-check.mjs [baseUrl] [--channel=msedge|chrome|]
+ * 用法（需先启动隔离服务，并指定有列表数据的测试项目）：
+ *   node scripts/layout-check.mjs [baseUrl] --project=sample [--channel=msedge|chrome|]
  *   node scripts/layout-check.mjs [baseUrl] --fixture --names-only
- *   npm run check:layout -- http://127.0.0.1:7861
+ *   npm run check:layout -- http://127.0.0.1:7861 --project=sample
  *
  * 浏览器：默认走本机已装的 Edge（channel=msedge，免下载浏览器）；传
  * --channel= 用 playwright-core 自带的 Chromium（需 npx playwright install）。
@@ -123,7 +123,7 @@ let qualityChecks = 0
 
 async function checkQuality(page, path, theme, width) {
   // 这些场景只读。即使界面误发保存或重译，也不允许请求到达服务端。
-  const mutations = /\/api\/current\/(quality|texts|names)\//
+  const mutations = /\/api\/sessions\/[^/]+\/(quality|texts|names)\//
   const unexpected = []
   const guard = route => {
     const request = route.request()
@@ -236,13 +236,13 @@ async function inspectQuality(page, path, theme, width) {
     await shot('long')
     const draft = '尚未保存的临时修订'
     await entry.fill(draft)
-    const endpoint = '**/api/current/quality/dialogue'
+    const endpoint = '**/api/sessions/*/quality/dialogue'
     await page.route(endpoint, route => route.abort(), { times: 1 })
     await button('刷新').click()
     await modal.getByText('刷新失败，仍显示上次结果').waitFor()
     await shot('failure')
     const [refreshed] = await Promise.all([
-      page.waitForResponse(r => r.url().endsWith('/api/current/quality/dialogue') && r.request().method() === 'GET'),
+      page.waitForResponse(r => /\/api\/sessions\/[^/]+\/quality\/dialogue$/.test(r.url()) && r.request().method() === 'GET'),
       button('刷新').click(),
     ])
     if (!refreshed.ok() || await refreshed.finished()) throw new Error('译文检查未成功刷新')
@@ -399,7 +399,7 @@ async function checkTranslationSelection(page, path, full = true) {
     await selected(2).waitFor()
     // 阻塞创建响应，验证进度提示先于 job_id，且不实际创建翻译任务。
     if (path === '/dialogue') {
-      const endpoint = '**/api/current/texts/dialogue/translate-selected'
+      const endpoint = '**/api/sessions/*/texts/dialogue/translate-selected'
       let release
       const waiting = new Promise(resolve => { release = resolve })
       let calls = 0
@@ -466,6 +466,8 @@ async function checkDiagnostics(page) {
   page.setDefaultTimeout(8000)
   await page.goto(base + '/diagnostics', { waitUntil: 'domcontentloaded' })
   await page.waitForURL('**/usage')
+  // 用量页由 KeepAlive 保留，上一次检查结束时仍按失败状态筛选。
+  await page.locator('.usage').getByRole('combobox', { name: '状态', exact: true }).selectOption('')
   await page.locator('.event-timeline .timeline-event:not(.failed)').first().click()
   const details = page.locator('.request-detail-modal .inspector')
   await details.getByText('成功', { exact: true }).waitFor()
@@ -589,10 +591,10 @@ async function checkProjectMenu(page) {
   await page.getByText('项目管理', { exact: true }).first().waitFor(opts)
   await page.keyboard.press('Escape')
   for (let visit = 0; visit < 2; visit++) {
-    await page.locator('.app-sider .n-menu-item-content').filter({ hasText: '概览' }).first().click(opts)
-    await page.waitForURL('**/overview', opts)
-    await page.locator('.app-header .project-btn').click(opts)
-    await page.getByText('新建项目…', { exact: true }).click(opts)
+    await page.locator('.app-sider .n-menu-item-content').filter({ hasText: '偏好设置' }).first().click(opts)
+    await page.waitForURL('**/preferences', opts)
+    await page.locator('.bar button[aria-label="切换项目"]').click(opts)
+    await page.locator('.picker').getByText('新建项目', { exact: true }).click(opts)
     const form = page.locator('.n-modal').filter({ has: page.locator('#create-target-locale') })
     await form.waitFor(opts)
     await form.getByText('取消', { exact: true }).click(opts)
@@ -659,7 +661,7 @@ async function checkPrompts(page, theme) {
 
 async function checkNamesGeometry(page, english, wide) {
   const variable = 'main_character_id'
-  await page.route('**/api/current/names', async route => {
+  await page.route('**/api/sessions/*/names', async route => {
     const response = await route.fetch()
     const data = await response.json()
     data.rows.find(row => row.variable === 'a1').variable = variable
@@ -736,16 +738,40 @@ async function checkNamesGeometry(page, english, wide) {
 // 后台任务先收齐日志，再从任务中心打开。只模拟这次任务，不提交项目操作。
 async function checkJobLog(page) {
   const job = { id: 'fixture-log', kind: 'embedded.scan', label: '扫描内嵌文本', status: 'running' }
-  await page.route('**/api/jobs?*', route => route.fulfill({
+  // The editor checks the session snapshot before requesting live jobs. The
+  // same running fixture must exist in both responses for replay to start.
+  await page.route('**/api/sessions/*', async route => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const response = await route.fetch()
+    const session = await response.json()
+    return route.fulfill({response, json:{...session, active_jobs:[...session.active_jobs,job]}})
+  })
+  await page.route('**/api/sessions/*/jobs?*', route => route.fulfill({
     json: route.request().url().includes('active=1') ? [job] : [],
   }))
-  const body = Array.from({ length: 30 }, (_, i) => {
+  const logs = Array.from({ length: 30 }, (_, i) => {
     const text = i === 28 ? '扫描文件 ' + 'a'.repeat(140) : '规则分流 ' + (i + 1) + '/30 条'
-    return 'event: log\ndata: ' + JSON.stringify({ seq: i + 1, time: '12:00:10', category: 'stage', text }) + '\n\n'
-  }).join('') + 'event: status\ndata: {"seq":31,"status":"succeeded"}\n\n'
-  await page.route('**/api/jobs/fixture-log/events*', route => route.fulfill({ contentType: 'text/event-stream', body }))
-  await page.goto(base + '/overview', { waitUntil: 'domcontentloaded' })
-  await page.locator('.app-statusbar').getByText('任务中心').click()
+    return { seq: i + 1, time: '12:00:10', category: 'stage', text }
+  })
+  await page.route('**/api/sessions/*/jobs/events/replay?*', route => {
+    const cursor = new URL(route.request().url()).searchParams.get('cursor')
+    if (cursor !== job.id + ':0') return route.fallback()
+    return route.fulfill({ json: [{
+      id: job.id, logs, next_seq: 31, more: false, gap: false,
+      snapshot: { ...job, status: 'succeeded', last_seq: 31, progress: 1 },
+    }] })
+  })
+  await Promise.all([
+    page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return response.ok() && /^\/api\/sessions\/[^/]+\/jobs\/events\/replay$/.test(url.pathname)
+        && url.searchParams.get('cursor') === job.id + ':0'
+    }),
+    page.goto(base + '/overview', { waitUntil: 'domcontentloaded' }),
+  ])
+  const status = page.locator('.app-statusbar')
+  await status.getByText('就绪', { exact: true }).waitFor()
+  await status.getByRole('button', { name: '任务中心', exact: true }).click()
   const row = page.locator('.task-row').filter({ hasText: '扫描内嵌文本' })
   await row.getByText('完成', { exact: true }).waitFor()
   await row.getByText('详情', { exact: true }).click()
@@ -770,6 +796,62 @@ async function checkJobLog(page) {
     throw new Error('按 Home 未显示完整首行')
 }
 
+// 项目页面必须由真实工作区绑定 sid，浏览器事件和网络拦截仍属于外层 Page。
+const projectPages = new Set(['/overview', '/project-language', '/strings', '/dialogue',
+  '/names', '/glossary', '/font-config', '/export', '/story-graph', '/relations'])
+async function workspacePage(context) {
+  const host = await context.newPage()
+  let view = host.mainFrame()
+  let projectBase = ''
+  let homeBase = ''
+  const name = args.includes('--fixture') ? 'sample' : args.find(a => a.startsWith('--project='))?.slice(10)
+  const homePath = path => homeBase && path === '/settings' ? '/models' : path
+  async function goto(url, options) {
+    const path = new URL(url).pathname
+    if (host.url() === 'about:blank') {
+      await host.goto(base + '/home/projects', options)
+      await host.waitForFunction(() => !!window.rtWorkspace)
+      await host.waitForURL('**/projects', options)
+      homeBase = new URL(host.url()).pathname.startsWith('/home/') ? '/home' : ''
+    }
+    if (!projectPages.has(path)) {
+      view = host.mainFrame()
+      projectBase = ''
+      // 刷新选中项目的主窗会自动恢复项目标签。先切换到主页，再验证主页地址。
+      await host.evaluate(path => window.rtWorkspace.home(path), homePath(path))
+      const target = path === '/diagnostics' ? '/usage' : homePath(path)
+      await host.waitForURL(base + homeBase + target, options)
+      await host.locator('.home-page').waitFor({ state: 'visible' })
+      return
+    }
+    if (!name) throw new Error('请通过 --project=项目名 指定独立测试项目')
+    await host.evaluate(([name, path]) => window.rtWorkspace.open(name, path), [name, path])
+    const iframe = await host.waitForSelector('iframe[data-sid][data-project]:visible')
+    if (await iframe.getAttribute('title') !== name) throw new Error('打开了其他项目')
+    projectBase = '/p/' + encodeURIComponent(await iframe.getAttribute('data-project'))
+    view = await iframe.contentFrame()
+    await view.waitForURL(base + projectBase + path, options)
+    await view.evaluate(() => window.focus())
+  }
+  const page = {
+    goto,
+    matchesRoute: path => new URL(view.url()).pathname ===
+      (projectBase ? projectBase + path : homeBase + homePath(path)),
+    reload: options => view === host.mainFrame() ? host.reload(options) : view.goto(view.url(), options),
+    keyboard: host.keyboard,
+    mouse: { async click(x, y) {
+      const bounds = view === host.mainFrame() ? null : await (await view.frameElement()).boundingBox()
+      await host.mouse.click(x + (bounds?.x || 0), y + (bounds?.y || 0))
+    } },
+  }
+  for (const key of ['evaluate', 'getByPlaceholder', 'getByRole', 'getByText', 'getByTitle',
+    'locator', 'url', 'waitForFunction', 'waitForSelector', 'waitForURL'])
+    page[key] = (...args) => view[key](...args)
+  for (const key of ['on', 'route', 'setDefaultTimeout', 'unroute', 'viewportSize', 'waitForRequest', 'waitForResponse'])
+    page[key] = host[key].bind(host)
+  return page
+}
+
 const namesOnly = args.includes('--names-only')
 if (namesOnly && !args.includes('--fixture')) throw new Error('--names-only 需要 --fixture 合成项目')
 const browser = await chromium.launch(channel ? { channel } : {})
@@ -783,7 +865,7 @@ if (args.includes('--fixture')) {
     try {
       await ctx.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
         ? route.continue() : route.abort())
-      const page = await ctx.newPage()
+      const page = await workspacePage(ctx)
       page.setDefaultTimeout(9000)
       await checkNamesGeometry(page, locale === 'en-US', width === 1428)
       console.log('✓', label)
@@ -806,7 +888,7 @@ const expected = VIEWPORTS.length * PAGES.length * themes.length
 const scenarios = themes.flatMap(theme => VIEWPORTS.map(vp => ({ theme, vp })))
 for (const { theme, vp } of scenarios) {
   const ctx = await browser.newContext({ viewport: vp, colorScheme: theme, locale: 'zh-CN' })
-  const page = await ctx.newPage()
+  const page = await workspacePage(ctx)
   const errors = []
   if (args.includes('--fixture')) {
     await ctx.route('**/*', (route) => new URL(route.request().url()).origin === new URL(base).origin
@@ -824,8 +906,13 @@ for (const { theme, vp } of scenarios) {
       // 升级后的更新日志等模态层：Esc 关掉（不点「知道了」，避免写回服务端状态）
       await page.keyboard.press('Escape')
       if (await page.locator('html').getAttribute('data-theme') !== theme) throw new Error('主题未生效')
+      // 使用两种页面共有的侧栏折叠按钮作为起点，验证真实 Tab 导航。
+      const start = page.locator('.app-sider .sider-toggle:visible:enabled').first()
+      await start.focus()
       await page.keyboard.press('Tab')
-      if (!await page.evaluate(() => document.activeElement !== document.body)) throw new Error('没有键盘焦点')
+      if (!await start.evaluate(el => document.hasFocus() && document.activeElement !== el &&
+          document.activeElement !== document.body && document.activeElement?.getClientRects().length > 0))
+        throw new Error('Tab 未将焦点移到当前页面的下一个可见控件')
       const m = await page.evaluate(measure)
       if (m.skip) { skipped++; console.log(`  跳过 ${label}：${m.skip}`); continue }
       checked++
@@ -949,7 +1036,7 @@ for (const { theme, vp } of scenarios) {
   if (args.includes('--fixture') && vp.width === 1280) {
     try {
       await checkProjectMenu(page)
-      console.log('✓ 顶栏重复进入缓存项目页并新建', theme)
+      console.log('✓ 标签栏重复进入缓存项目页并新建', theme)
       await checkDiagnostics(page)
       await checkCacheSetting(page)
       console.log('✓ 诊断与日志设置', theme)
@@ -962,7 +1049,7 @@ for (const { theme, vp } of scenarios) {
         await page.goto(base + path, { waitUntil: 'domcontentloaded', timeout: 15000 })
         await page.getByText(text, { exact: true }).first().waitFor({ timeout: 8000 })
         if (path === '/prompts') await checkPrompts(page, theme)
-        if (new URL(page.url()).pathname !== path) throw new Error('路由意外跳转')
+        if (!page.matchesRoute(path)) throw new Error('路由意外跳转')
         if (await page.locator('html').getAttribute('data-theme') !== theme) throw new Error('主题未生效')
         console.log('✓', path, theme)
       } catch (e) {
@@ -984,13 +1071,13 @@ if (args.includes('--fixture')) {
     try {
       await ctx.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
         ? route.continue() : route.abort())
-      const page = await ctx.newPage()
+      const page = await workspacePage(ctx)
       page.setDefaultTimeout(9000)
       await checkJobLog(page)
       console.log('✓ 任务中心长日志', colorScheme)
     } catch (e) {
       failed++
-      console.log('✗ 任务中心长日志', colorScheme, e.message.split('\n')[0])
+      console.log('✗ 任务中心长日志', colorScheme, e.message.split('\n').slice(0, 7).join(' '))
     } finally {
       await ctx.close()
     }
@@ -999,7 +1086,7 @@ if (args.includes('--fixture')) {
   try {
     await german.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
       ? route.continue() : route.abort())
-    const page = await german.newPage()
+    const page = await workspacePage(german)
     page.setDefaultTimeout(9000)
     await page.goto(base + '/export', { waitUntil: 'domcontentloaded' })
     await page.locator('html[lang="de"] .export-view').waitFor()
@@ -1021,7 +1108,7 @@ if (args.includes('--fixture')) {
   try {
     await ctx.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin
       ? route.continue() : route.abort())
-    const page = await ctx.newPage()
+    const page = await workspacePage(ctx)
     page.setDefaultTimeout(9000)
     for (const path of ['/names', '/dialogue', '/strings', '/glossary']) {
       await page.goto(base + path, { waitUntil: 'domcontentloaded' })
@@ -1064,6 +1151,7 @@ if (args.includes('--fixture')) {
     await page.locator('.n-base-select-option').filter({ hasText: '(ar)' }).first().click()
     await page.locator('html[lang="ar"][dir="rtl"]').waitFor()
     await page.goto(base + '/usage', { waitUntil: 'domcontentloaded' })
+    await page.reload({ waitUntil: 'domcontentloaded' })
     await page.locator('html[lang="ar"][dir="rtl"] .usage-requests tbody tr').first().waitFor()
     if (await page.locator('.page-shell__body').evaluate(el => el.scrollWidth > el.clientWidth + 1))
       throw new Error('RTL 用量页横向越界')
@@ -1077,6 +1165,8 @@ if (args.includes('--fixture')) {
       throw new Error('用量帮助没有显示阿拉伯语手册第 19 章')
     if (await help.evaluate(el => getComputedStyle(el).direction !== 'rtl' || el.scrollWidth > el.clientWidth + 1))
       throw new Error('RTL 帮助方向错误或横向越界')
+    await page.keyboard.press('Escape')
+    await help.waitFor({ state: 'hidden' })
     console.log('✓ 系统语言 en-US → 手动 ar → 刷新保留 RTL 用量页和本地化帮助')
     await page.goto(base + '/export', { waitUntil: 'domcontentloaded' })
     await page.locator('html[lang="ar"][dir="rtl"] .export-view').waitFor()

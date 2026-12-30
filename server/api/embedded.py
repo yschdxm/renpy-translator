@@ -5,6 +5,7 @@ from typing import Literal
 
 from services.review_plan import ReviewFilter
 from ..deps import get_state, require_project
+from ..model_admission import check_selection
 from ..errors import ApiError
 from ..jobs import JobCancelled
 from ..state import AppState
@@ -41,6 +42,7 @@ async def scan(req: EmbeddedScanRequest | None = None,
 @router.post('/refine/{row_id}')
 async def refine(row_id: int, state: AppState = Depends(require_project)):
     """单句 AI 精判（复核对话框等待期间也可调用；写库并返回判定）"""
+    check_selection(state)
     if not state.translator:
         raise ApiError(409, 'NO_TRANSLATOR', '请先配置翻译器（模型配置）')
     pipe = _pipeline(state)
@@ -125,23 +127,29 @@ async def review_snippet(job_id: str, question_id: str, row_id: int,
 @router.post('/review/{job_id}/{question_id}/rows/{row_id}/refine')
 async def review_refine(job_id: str, question_id: str, row_id: int,
                         state: AppState = Depends(get_state)):
-    from llm_client import RequestCancelledError, bind_request_context
-    from prompt_store import request_snapshot
-
     rt, job, row = await _review_candidate(state, job_id, question_id, row_id)
-    if not rt.translator:
-        raise ApiError(409, 'NO_TRANSLATOR', '请先配置翻译器（模型配置）')
+    review = getattr(job, 'review_snapshot', None)
+    if review is None:
+        raise _stale_review()
+    if not review.translator:
+        raise ApiError(409, 'NO_TRANSLATOR', '扫描时未配置模型，请配置模型后重新扫描')
+    return await review.run(_refine_candidate(state, rt, job, question_id, row, review))
+
+
+async def _refine_candidate(state, rt, job, question_id, row, review):
+    from llm_client import RequestCancelledError, bind_request_context
+
+    job_id, row_id = job.id, row['id']
+    _review_runtime(state, job_id, question_id)
     with state.jobs.claim_one(rt.current_project, 'embedded', row_id):
         pipe = _pipeline(rt)
+        pipe.translator = review.translator
         db = pipe.db
         rec = await rt.db_call(db.get_embedded_candidate, row_id)
         _review_runtime(state, job_id, question_id)
         if (not rec or rec['rel_file'] != row['file']
                 or any(rec[k] != row[k] for k in ('line', 'raw', 'text', 'kind'))):
             raise _stale_review()
-        context = await rt.db_call(request_snapshot, db)
-        _review_runtime(state, job_id, question_id)
-
         # claim_one 阻止换题，但仍允许停止任务。即便模型迟到也不向已释放的库写入。
         class VerdictWriter:
             def update_embedded_ai(self, *args, **kwargs):
@@ -151,7 +159,7 @@ async def review_refine(job_id: str, question_id: str, row_id: int,
 
         pipe.db = VerdictWriter()
         try:
-            with bind_request_context(cancel_event=job.cancel_event, job_id=job_id, extra=context):
+            with bind_request_context(extra=review.context):
                 result = await pipe.refine_single(pipe.saved_row(rec))
         except RequestCancelledError as exc:
             raise _stale_review() from exc

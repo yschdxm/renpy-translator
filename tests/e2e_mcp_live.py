@@ -1,17 +1,17 @@
 # -*- coding: utf-8 -*-
-"""MCP 端到端完整测试：对运行中的服务（默认 7861）。
-
-用法: .venv/Scripts/python.exe tests/e2e_mcp_live.py（可通过 PORT 指定实际端口）
-不写 pytest（需真实服务与真实项目数据）。
-"""
+"""本机合成项目与模拟模型上的 MCP 端到端测试，独立启动临时服务。"""
 import json
 import os
+from pathlib import Path
+import tempfile
+import threading
+from http.server import ThreadingHTTPServer
 import sys
 import uuid
 import urllib.error
 import urllib.request
 
-BASE = f'http://127.0.0.1:{os.environ.get("PORT", "7861")}'
+BASE = ''
 PASS: list[str] = []
 FAIL: list[str] = []
 
@@ -157,7 +157,7 @@ def main():
     status, sid, init = mcp_call(None, 'initialize', init_body['params'])
     ok('initialize_200', status == 200 and init.get('result', {}).get('serverInfo'),
        f"server={init.get('result', {}).get('serverInfo')}")
-    ok('session_id', bool(sid), sid or '')
+    ok('session_id', bool(sid))
     instr = init.get('result', {}).get('instructions', '')
     ok('instructions_cn', 'wait_job' in instr and 'confirm' in instr)
     h2 = {'content-type': 'application/json',
@@ -172,9 +172,9 @@ def main():
     status, sid, tools_data = mcp_call(sid, 'tools/list', {}, id_=2)
     tools = tools_data.get('result', {}).get('tools', [])
     names = [t['name'] for t in tools]
-    ok('curated_count_30', len(names) == 30, f'count={len(names)}')
+    ok('curated_count_32', len(names) == 32, f'count={len(names)}')
     expected = [
-        'get_session', 'list_projects', 'open_project', 'create_project',
+        'get_session', 'list_projects', 'open_project', 'close_project', 'preview_import_texts', 'create_project',
         'delete_project', 'list_texts', 'translate_text',
         'start_translate_texts', 'update_text', 'retry_failed_texts',
         'list_names', 'start_translate_names', 'list_glossary',
@@ -192,16 +192,22 @@ def main():
 
     print('== 3. 逐个调用精选工具 ==')
     tid = [10]
+    project_sid = None
 
     def T(name, args=None):
         tid[0] += 1
+        if name in {'list_names', 'list_texts', 'list_glossary', 'get_relations', 'add_glossary_term',
+                    'export_texts', 'translate_text', 'api_get_sessions_sid_texts_content_type'}:
+            args = dict(args or {}, sid=project_sid)
+        if name in {'translate_text', 'run_scheduled_task'}:
+            args = dict(args or {}, operation_id=uuid.uuid4().hex)
         is_err, payload, text, _sid = tool(sid, name, args, id_=tid[0])
         return is_err, payload, text
 
     # 只读
     is_err, p, t = T('get_session')
     ok('call_get_session', not is_err and isinstance(p, dict)
-       and p.get('current_project'),
+       and p.get('current_project') == '',
        f"project={p.get('current_project') if isinstance(p, dict) else '?'}")
 
     is_err, p, t = T('list_projects')
@@ -209,6 +215,14 @@ def main():
         len(p) if isinstance(p, list) else 0)
     ok('call_list_projects', not is_err and n_proj >= 1,
        f'n={n_proj} type={type(p).__name__}')
+
+    project = next(x for x in p['items'] if x['name'] == 'sample')
+    identity = dict(project_id=project['project_id'], generation=project['generation'])
+    is_err, tab, _ = T('open_project', identity)
+    ok('open_explicit_session', not is_err and tab['project_id'] == project['project_id'])
+    project_sid = tab['sid']
+    is_err, view, _ = T('get_session', {'sid': project_sid})
+    ok('query_explicit_session', not is_err and view['current_project'] == 'sample')
 
     is_err, p, t = T('list_names')
     ok('call_list_names', not is_err and isinstance(p, dict) and 'rows' in p,
@@ -248,7 +262,7 @@ def main():
     ok('call_get_logs', not is_err and isinstance(p, dict) and 'log' in p)
 
     # 危险守卫
-    is_err, p, t = T('delete_project', {'name': 'Motherless-0.26.1.1-market'})
+    is_err, p, t = T('delete_project', dict(identity, name='sample'))
     ok('delete_no_confirm_blocked', is_err and 'confirm' in t, t[:100])
 
     # glossary 写入（小、可清理）
@@ -287,8 +301,8 @@ def main():
 
     print('== 4. 定时任务经 MCP 全链路 ==')
     status, sched, _ = http('POST', '/api/scheduled', {
-        'name': 'e2e-mcp-测试任务', 'kind': 'texts.failed-retry.dialogue',
-        'project': 'Motherless-0.26.1.1-market',
+        'name': 'e2e-mcp-测试任务', 'kind': 'ui.hints-rebuild',
+        'project': 'sample',
         'params': {}, 'schedule_type': 'delay',
         'schedule': {'minutes': 60}, 'repeat_policy': 'once',
     })
@@ -319,9 +333,9 @@ def main():
     http('DELETE', f'/api/scheduled/{task_id}')
     ok('cleanup_scheduled', True)
 
-    print('== 5. 单条真实翻译（1 条） ==')
-    status, page, _ = http(
-        'GET', '/api/current/texts/dialogue?page=1&size=5&filter_mode=untranslated')
+    print('== 5. 单条模拟翻译 ==')
+    is_err, page, _ = T('list_texts', dict(content_type='dialogue', page=0, size=5, filter_mode='untranslated'))
+    ok('explicit_session_rows', not is_err)
     rows = []
     if isinstance(page, dict):
         for key in ('rows', 'items', 'list', 'data'):
@@ -353,7 +367,7 @@ def main():
 
     status, sid, tools_data = mcp_call(sid, 'tools/list', {}, id_=200)
     full_names = [t['name'] for t in tools_data.get('result', {}).get('tools', [])]
-    ok('full_has_api_get_session', 'api_get_session' in full_names)
+    ok('full_has_api_get_bootstrap', 'api_get_bootstrap' in full_names)
     ok('full_has_wait_job', 'wait_job' in full_names)
     ok('full_not_curated_get_session', 'get_session' not in full_names)
     ok('full_no_sse_tools',
@@ -366,11 +380,11 @@ def main():
     ok('full_delete_no_confirm', is_err, t[:120])
 
     is_err, p, t = T('api_delete_projects_name',
-                     {'name': 'e2e_no_such_project_xyz', 'confirm': True})
+                     dict(identity, name='e2e_no_such_project_xyz', confirm=True))
     ok('full_delete_missing_project', is_err, t[:120])
 
-    is_err, p, t = T('api_get_session', {})
-    ok('full_api_get_session_call', not is_err and isinstance(p, dict)
+    is_err, p, t = T('api_get_bootstrap', {})
+    ok('full_api_get_bootstrap_call', not is_err and isinstance(p, dict)
        and 'current_project' in p, t[:100])
 
     is_err, p, t = T('api_get_projects', {})
@@ -379,9 +393,12 @@ def main():
     ok('full_api_get_projects', not is_err and n_proj2 >= 1,
        f'n={n_proj2} type={type(p).__name__}')
 
-    is_err, p, t = T('api_get_current_texts_content_type',
+    is_err, p, t = T('api_get_sessions_sid_texts_content_type',
                      {'content_type': 'dialogue', 'page': 0, 'size': 2})
     ok('full_api_list_texts', not is_err and isinstance(p, dict), t[:100])
+
+    is_err, closed, _ = T('close_project', {'sid': project_sid})
+    ok('close_explicit_session', not is_err and closed['closed'])
 
     print('== 7. 恢复现场 ==')
     http('PUT', '/api/settings/mcp',
@@ -399,4 +416,34 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    with tempfile.TemporaryDirectory(prefix='rt-mcp-') as folder:
+        os.environ.update(RT_HOME=folder, PYTHON_DOTENV_DISABLED='1')
+        from scripts.smoke import Model, seed, service
+
+        class DialogueModel(Model):
+            def reply(self, req):
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                for text in ('欢迎', ''):
+                    event = dict(id='test', model='mock', created=0, object='chat.completion.chunk',
+                                 choices=[dict(index=0, delta=dict(content=text),
+                                               finish_reason=None if text else 'stop')])
+                    self.wfile.write(('data: ' + json.dumps(event) + '\n\n').encode())
+                self.wfile.write(b'data: [DONE]\n\n')
+
+        seed(Path(folder))
+        with ThreadingHTTPServer(('127.0.0.1', 0), DialogueModel) as model:
+            model.calls = []
+            threading.Thread(target=model.serve_forever, daemon=True).start()
+            try:
+                with service(Path(folder), None) as (api, BASE, _):
+                    api('configs', dict(name='local', model='mock', api_key='fixture',
+                                        api_base=f'http://127.0.0.1:{model.server_port}/v1',
+                                        provider='custom', max_context=32768, max_tokens=4096))
+                    api('configs/local/activate', {})
+                    main()
+                    assert len(model.calls) == 1
+            finally:
+                model.shutdown()

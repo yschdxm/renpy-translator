@@ -126,6 +126,32 @@ describe('主题状态 useThemeStore', () => {
     expect(theme.resolved).toBe('light')
   })
 
+  it('项目继承外层实际主题；切换只交给外层，跨窗通知不回写存储', async () => {
+    stubMatchMedia(true)
+    const host = { mode: 'system', resolved: 'light', setMode: vi.fn() }
+    vi.stubGlobal('parent', { rtWorkspaceTheme: host })
+    vi.stubGlobal('frameElement', Object.assign(document.createElement('iframe'), { name: 'editor' }))
+    window.frameElement!.setAttribute('data-sid', 's')
+    const write = vi.spyOn(Storage.prototype, 'setItem')
+    const theme = useThemeStore()
+    try {
+      expect(theme.resolved).toBe('light')
+      expect(document.documentElement.style.getPropertyValue('--rt-font-sans')).toBe(scales.fontSans)
+      theme.setMode('dark')
+      expect(host.setMode).toHaveBeenCalledWith('dark')
+      host.mode = host.resolved = 'dark'
+      window.dispatchEvent(new Event('rt:workspace-theme'))
+      await nextTick()
+      expect(theme.mode).toBe('dark')
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      expect(write).not.toHaveBeenCalled()
+    } finally {
+      theme.$dispose()
+      write.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('重新打开时读取上次选择（优先于系统偏好）', () => {
     localStorage.setItem('rt.theme', 'light')
     stubMatchMedia(true)

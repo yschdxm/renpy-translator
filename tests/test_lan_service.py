@@ -1,4 +1,5 @@
 """Exercise the actual TLS listener only on loopback."""
+from upload_client import async_upload
 import errno
 import json
 import socket
@@ -50,29 +51,29 @@ async def test_lan_settings_and_listener(tmp_path):
         auth = ('rt', spec['password'])
         async with httpx.AsyncClient(base_url=f'https://127.0.0.1:{port}', verify=False, trust_env=False,
                                      limits=httpx.Limits(max_keepalive_connections=0)) as remote:
-            for path in ['/', '/api/session', '/api/events', '/assets/a.js']:
+            for path in ['/', '/api/bootstrap', '/api/events', '/assets/a.js']:
                 assert (await remote.get(path)).status_code == 401
-            assert (await remote.get('/api/session', auth=('rt','wrong'))).status_code == 401
-            session = (await remote.get('/api/session', auth=auth)).json()
+            assert (await remote.get('/api/bootstrap', auth=('rt','wrong'))).status_code == 401
+            session = (await remote.get('/api/bootstrap', auth=auth)).json()
             assert session['remote'] and not session['local_picker']
             assert (await remote.post('/api/projects/pick-files', json={}, auth=auth,
                                       headers={'Sec-Fetch-Site': 'same-origin'})).status_code == 403
             for path in ['/api/lan','/api/shutdown','/mcp/','/api/configs/x/key']:
                 assert (await remote.get(path, auth=auth)).status_code == 403
-            assert (await remote.get('/api/session', auth=auth, headers={'Origin':'https://other.invalid'})).status_code == 403
+            assert (await remote.get('/api/bootstrap', auth=auth, headers={'Origin':'https://other.invalid'})).status_code == 403
             assert (await remote.post('/api/projects/create', auth=auth,
                                       json=dict(name='remote', game_files=['tmp.zip']))).status_code == 403
-            assert (await remote.post('/api/projects/create-zip', auth=auth, data={'name':' '},
+            assert (await async_upload(remote, '/api/projects/create-zip', auth=auth, data={'name':' '},
                                       files={'file': ('demo.zip', b'test')})).status_code == 400
             (await client.put('lan', json=spec | dict(password='test-only-new'))).raise_for_status()
-            assert (await remote.get('/api/session', auth=auth)).status_code == 401
-            assert (await remote.get('/api/session', auth=('rt','test-only-new'))).status_code == 200
+            assert (await remote.get('/api/bootstrap', auth=auth)).status_code == 401
+            assert (await remote.get('/api/bootstrap', auth=('rt','test-only-new'))).status_code == 200
             (await client.put('lan', json=dict(enabled=False, port=port, host='127.0.0.1'))).raise_for_status()
             with pytest.raises(httpx.ConnectError):
                 await remote.get('/')
         stopped = (await client.get('lan')).json()
         assert not stopped['running'] and stopped['actual_port'] is None
-        assert (await client.get('session')).status_code == 200
+        assert (await client.get('bootstrap')).status_code == 200
         assert (await client.put('lan', json=spec | dict(password=''))).json()['running']
 
 
@@ -106,7 +107,7 @@ async def test_occupied_port_on_change_and_restart(tmp_path, capsys):
             async with httpx.AsyncClient(base_url=url, verify=tls, trust_env=False) as remote:
                 with pytest.raises(httpx.ConnectError):
                     await remote.get(f"https://{host}:{spec['port']}/")
-                path = '/api/session'
+                path = '/api/bootstrap'
                 assert (await remote.get(path)).status_code == 401
                 assert (await remote.get(path, auth=auth, headers={'Origin': url})).json()['remote']
                 assert 'port_changes' not in (await remote.get('/api/health', auth=auth)).raise_for_status().json()
@@ -191,7 +192,7 @@ async def test_failed_change_keeps_listener(tmp_path, monkeypatch, capsys):
         assert info['actual_port'] == info['port'] == spec['port']
         assert info['fingerprint'] == first['fingerprint']
         async with httpx.AsyncClient(verify=False, trust_env=False) as remote:
-            url = f"https://{host}:{spec['port']}/api/session"
+            url = f"https://{host}:{spec['port']}/api/bootstrap"
             assert (await remote.get(url, auth=('rt', spec['password']))).status_code == 200
 
 
@@ -220,7 +221,7 @@ async def test_environment(tmp_path, monkeypatch):
         info = (await client.get('lan')).json()
         assert not info['running'] and info['error']
         assert info['actual_port'] is None
-        assert (await client.get('session')).status_code == 200
+        assert (await client.get('bootstrap')).status_code == 200
 
 
 async def test_login_limits_and_failed_persistence(tmp_path, monkeypatch):
@@ -250,12 +251,12 @@ async def test_login_limits_and_failed_persistence(tmp_path, monkeypatch):
             for _ in range(6):
                 assert (await remote.get('/', auth=('rt','bad'))).status_code == 401
             auth = ('rt', request['password'])
-            assert (await remote.get('/api/session', auth=auth)).status_code == 401
+            assert (await remote.get('/api/bootstrap', auth=auth)).status_code == 401
             now = lan.time.monotonic()
             with monkeypatch.context() as patch:
                 from types import SimpleNamespace
                 patch.setattr(lan, 'time', SimpleNamespace(monotonic=lambda: now + 61))
-                assert (await remote.get('/api/session', auth=auth)).status_code == 200
+                assert (await remote.get('/api/bootstrap', auth=auth)).status_code == 200
         assert (await client.put('lan', json=request | dict(host='invalid'))).status_code == 400
         assert (await client.get('lan')).json()['running']
         with monkeypatch.context() as patch:

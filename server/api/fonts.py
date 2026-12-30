@@ -59,6 +59,7 @@ def safe_font_name(name: str) -> str | None:
 def list_font_entries() -> list:
     """软件内字体清单：数据根在前、exe 旁在后，同名只留前者。"""
     from services.game_fonts import FONT_SUFFIXES
+    from services.platform_export import digest
 
     out, seen = [], set()
     for source, d in _font_dirs():
@@ -72,7 +73,7 @@ def list_font_entries() -> list:
             seen.add(f.name)
             out.append({'name': f.name, 'size': f.stat().st_size,
                         'format': f.suffix.lower().lstrip('.'),
-                        'source': source})
+                        'source': source, 'version': digest(f)})
     return out
 
 
@@ -126,6 +127,13 @@ def projects_using_font(name: str) -> list:
 
 
 def remove_font(name: str, force: bool = False) -> str:
+    from services.resource_locks import exclusive
+    from rt_home import home
+    with exclusive(Path(home()) / 'fonts'):
+        return _remove_font(name, force)
+
+
+def _remove_font(name: str, force: bool = False) -> str:
     """删除数据根里的字体，返回被删的文件名。
 
     被项目引用时需要 force；exe 旁的字体只读；名字不合法或不存在抛 FontError。
@@ -150,6 +158,14 @@ def remove_font(name: str, force: bool = False) -> str:
 
 
 def _write_font(target: Path, data: bytes):
+    from services.resource_locks import exclusive
+    with exclusive(target.parent):
+        if target.exists():
+            raise ApiError(409, 'FONT_EXISTS', f'字体已存在: {target.name}')
+        _create_font(target, data)
+
+
+def _create_font(target: Path, data: bytes):
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
 

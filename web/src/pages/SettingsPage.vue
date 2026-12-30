@@ -22,6 +22,7 @@ import {
 } from '../lib/tokenUnits'
 import { renderIcon } from '../components/icons'
 import UsagePrices from '../components/UsagePrices.vue'
+import { readDraft } from '../lib/workspaceDraft'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
@@ -415,7 +416,7 @@ if (!props.embedded) usePageScroll(refresh)
     </n-card>
     </div>
 
-    <n-card v-if="configs.length || priceEditor?.dirty || priceEditor?.saving" :title="tr('用量计价')" size="small">
+    <n-card v-if="configs.length || priceEditor?.dirty || priceEditor?.saving || readDraft('models.prices')" :title="tr('用量计价')" size="small">
       <usage-prices ref="priceEditor" :targets="priceTargets" />
     </n-card>
     </div>

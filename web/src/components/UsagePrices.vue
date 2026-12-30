@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
-import { computed, nextTick, onActivated, onDeactivated, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { NButton, NSelect, NSwitch } from 'naive-ui'
 import { api, ApiError } from '../api/client'
 import { localTime, units, type Price, type PricePeriod } from '../lib/usage'
+import { readDraft, writeDraft } from '../lib/workspaceDraft'
 
 interface PeriodDraft extends PricePeriod {
   id: number
@@ -14,10 +15,21 @@ const baseOffsetValues = Array.from({ length: (840 + 720) / 15 + 1 }, (_, i) => 
 let nextPeriodId = 1
 
 const props = defineProps<{ targets?: Pick<Price, 'config' | 'model'>[] }>()
+type ScopedPrice = Price & { scope?: number }
+interface SavedPrice {
+  price: ScopedPrice
+  tiered: boolean
+  offset: number | null
+  periods: PricePeriod[]
+  overwrite: boolean
+}
+// 两个入口可同时处于 KeepAlive，不能互相清除尚未提交的输入。
+const resource = props.targets ? 'models.prices' : 'usage.prices'
+let restore = readDraft<SavedPrice>(resource)
 const emit = defineEmits<{ repriced: [] }>()
-const items = ref<Price[]>([])
+const items = ref<ScopedPrice[]>([])
 const index = ref(0)
-const draft = ref<Price>()
+const draft = ref<ScopedPrice>()
 const tiered = ref(false)
 const draftOffset = ref<number | null>(null)
 const draftPeriods = ref<PeriodDraft[]>([])
@@ -72,9 +84,30 @@ const periodsDirty = computed(() => {
   if (draftPeriods.value.length !== basePeriods.length) return true
   return draftPeriods.value.some((p, i) => !samePeriod(p, basePeriods[i]))
 })
-const dirty = computed(() => !!draft.value && (overwrite.value || draft.value.currency !== current.value.currency
+const dirty = computed(() => !!draft.value && !!current.value && (conflict.value || overwrite.value || draft.value.currency !== current.value.currency
   || fields.some(k => (draft.value![k] || '') !== (current.value[k] || '')) || periodsDirty.value))
 defineExpose({ dirty, saving })
+
+function rates({ input, output, cache_read, cache_write }: Price | PricePeriod) {
+  return { input, output, cache_read, cache_write }
+}
+function snapshot(): SavedPrice | null {
+  if (!dirty.value || !draft.value) return null
+  const { config, model, version, scope, currency } = draft.value
+  return {
+    price: { config, model, version, scope, currency, ...rates(draft.value) },
+    tiered: tiered.value, offset: draftOffset.value, overwrite: overwrite.value,
+    periods: draftPeriods.value.map(p => ({ start: p.start, end: p.end, ...rates(p) })),
+  }
+}
+function clearDraft() {
+  if (readDraft(resource)) writeDraft(resource, null, false)
+}
+watch(snapshot, value => {
+  if (loading.value || saving.value) return
+  if (value) writeDraft(resource, value, true)
+  else clearDraft()
+}, { flush: 'sync' })
 
 function select(value: number) {
   index.value = value
@@ -112,18 +145,39 @@ function onOffsetChange(event: Event) {
   draftOffset.value = raw === '' ? null : Number(raw)
 }
 let loadedFor = props.targets
+let disposed = false
+onBeforeUnmount(() => { disposed = true })
 async function load() {
   if (loading.value || saving.value) return
   loadedFor = props.targets
   loading.value = true
   error.value = ''
   try {
-    const { items: list } = await api.get<{ items: Price[] }>('/api/usage/prices')
-    if (loadedFor !== props.targets) return
-    const previous = draft.value
+    const { items: list } = await api.get<{ items: ScopedPrice[] }>('/api/usage/prices')
+    if (disposed || loadedFor !== props.targets) return
+    const previous = restore?.price ?? draft.value
     const found = list.findIndex(p => p.config === previous?.config && p.model === previous.model)
-    items.value = list
-    select(Math.max(found, 0))
+    // 目标已删除时仍显示原配置名称和输入，禁止落到列表中的其他配置。
+    items.value = restore && found < 0 ? [restore.price, ...list] : list
+    if (!restore) {
+      select(Math.max(found, 0))
+      clearDraft()
+    } else {
+      const saved = restore
+      restore = undefined
+      select(Math.max(found, 0))
+      draft.value = saved.price
+      tiered.value = saved.tiered
+      draftOffset.value = saved.offset
+      draftPeriods.value = saved.periods.map(p => ({ ...p, id: nextPeriodId++ }))
+      overwrite.value = saved.overwrite
+      // 不恢复覆盖历史的确认授权。配置重建时即便价格版本相同，scope 也会变化。
+      if (found < 0 || current.value.version !== saved.price.version ||
+          (current.value.scope ?? 0) !== (saved.price.scope ?? 0)) {
+        conflict.value = true
+        error.value = tr('价格版本已变化，请核对草稿后重新加载。')
+      }
+    }
   } catch (e) {
     error.value = tr('读取价格失败，') + String(e)
   } finally {
@@ -239,8 +293,10 @@ async function save(confirmed = false) {
       history_updated?: number
       history_skipped?: number
     }>('/api/usage/prices', price)
+    if (disposed) return
     items.value[index.value] = saved
     select(index.value)
+    clearDraft()
     historyUpdated.value = history_updated
     historySkipped.value = history_skipped
     success.value = true

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useWorkspaceVisible } from '../composables/useWorkspaceVisible'
 import { tr } from '../i18n'
 import { computed, nextTick, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -16,6 +17,10 @@ import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
 import UsagePrices from '../components/UsagePrices.vue'
+import QuotaSettings from '../components/QuotaSettings.vue'
+import { useSessionStore } from '../stores/session'
+import { projectId, sessionId } from '../workspace'
+import { readDraft, writeDraft } from '../lib/workspaceDraft'
 import UsageTrend from '../components/UsageTrend.vue'
 import UsageRequests from '../components/UsageRequests.vue'
 import { useUsageReport, size } from '../composables/useUsageReport'
@@ -58,13 +63,29 @@ function clear() {
   status.value = ''
   reset()
 }
-const pricesOpen = ref(false)
+const pricesOpen = ref(!!readDraft('usage.prices'))
+const session = useSessionStore()
+const localHome = computed(() => !projectId && !sessionId && !session.remote
+  && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname))
+const quotaOpen = ref(localHome.value && !pricesOpen.value && !!readDraft('usage.quota'))
+const quota = ref<InstanceType<typeof QuotaSettings>>()
+const discardQuota = ref(false)
+function closeQuota() {
+  if (quota.value?.saving) return
+  if (quota.value?.dirty) discardQuota.value = true
+  else quotaOpen.value = false
+}
 const prices = ref<InstanceType<typeof UsagePrices>>()
 const confirmDiscard = ref(false)
 function closePrices() {
   if (prices.value?.saving) return
   if (prices.value?.dirty) confirmDiscard.value = true
   else pricesOpen.value = false
+}
+function discardForm(kind: 'prices' | 'quota') {
+  writeDraft('usage.' + kind, null, false)
+  if (kind === 'prices') pricesOpen.value = false
+  else quotaOpen.value = false
 }
 const expanded = ref(new Set<string>())
 function toggle(key: string) {
@@ -121,6 +142,9 @@ function inspect(raw: unknown) {
   selected.value = id
   detailOpen.value = true
 }
+watch(() => route.path === '/usage' && route.query.project, value => {
+  if (typeof value === 'string' && /^[\w-]{1,128}$/.test(value)) filters.project = value
+}, { immediate:true })
 watch(() => route.path === '/usage' && route.query.logId, raw => {
   if (raw) inspect(raw)
 }, { immediate: true })
@@ -139,8 +163,10 @@ onDeactivated(() => {
   detailScrollTop = null
 })
 onUnmounted(() => { active.value = false })
-watch([following, active, requestMode], ([follow, visible, requests], _, cleanup) => {
-  if (!follow || !visible || !requests) return
+const workspaceVisible = useWorkspaceVisible()
+watch([following, active, requestMode, workspaceVisible], ([follow, visible, requests, shown], previous, cleanup) => {
+  if (!follow || !visible || !requests || !shown) return
+  if (previous[3] === false && !loading.value && !clearing.value) void refresh()
   const timer = setInterval(() => {
     if (!document.hidden && !loading.value && !clearing.value) void refresh()
   }, 2500)
@@ -179,6 +205,9 @@ watch([() => history.value.length, page], () => {
         <template #title><page-header :title="tr('用量统计')" help-section="19" /></template>
         <template #actions>
           <n-button size="small" :loading="loading" :render-icon="renderIcon(RefreshOutline)" @click="refresh">{{ tr('刷新') }}</n-button>
+          <n-button v-if="localHome" size="small" @click="discardQuota = false; quotaOpen = true">
+            {{ tr('配额与预算') }}
+          </n-button>
           <n-button size="small" type="primary" :render-icon="renderIcon(PricetagsOutline)"
                     @click="confirmDiscard = false; pricesOpen = true">{{ tr('配置价格') }}</n-button>
         </template>
@@ -340,13 +369,22 @@ watch([() => history.value.length, page], () => {
              @update:show="v => { if (!v) closeDetail() }">
       <request-inspector v-if="detailOpen && selected != null" :id="selected" embedded @close="closeDetail" />
     </n-modal>
+    <n-modal v-if="localHome" :show="quotaOpen" :mask-closable="false" preset="card" :title="tr('配额与预算')"
+             style="width: min(760px, 96vw)" @update:show="v => { if (!v) closeQuota() }">
+      <quota-settings v-if="quotaOpen" v-show="!discardQuota" ref="quota" :models="options.models" />
+      <div v-if="discardQuota" class="footer" role="alert">
+        {{ tr('放弃未保存的修改？') }}
+        <n-button @click="discardQuota = false">{{ tr('继续编辑') }}</n-button>
+        <n-button type="error" secondary @click="discardForm('quota')">{{ tr('放弃并关闭') }}</n-button>
+      </div>
+    </n-modal>
     <n-modal :show="pricesOpen" :mask-closable="false" preset="card" :title="tr('用量计价')"
              style="width: min(650px, 96vw)" @update:show="closePrices">
       <div v-show="!confirmDiscard" class="modal-scroll"><usage-prices ref="prices" @repriced="reloadAfterWrite" /></div>
       <div v-if="confirmDiscard" class="footer" role="alert">
         {{ tr('放弃未保存的价格修改？') }}
         <n-button @click="confirmDiscard = false">{{ tr('继续编辑') }}</n-button>
-        <n-button type="error" secondary @click="pricesOpen = false">{{ tr('放弃并关闭') }}</n-button>
+        <n-button type="error" secondary @click="discardForm('prices')">{{ tr('放弃并关闭') }}</n-button>
       </div>
     </n-modal>
   </page-shell>

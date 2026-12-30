@@ -3,13 +3,13 @@ import sqlite3
 
 import pytest
 
-from live_app import running
+from live_app import running_project
 
 
 async def test_glossary_selection_scope_and_atomic_actions(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
-        path = 'current/glossary'
+        path = client.project + '/glossary'
         for term in ['Ax/a', 'Ax:b', 'Ax c', 'Ax d']:
             db.add_glossary_term(term, '人工' + term, 'ui', 'manual', True, 'ja')
         db.add_glossary_term('AxOther', '另一个', 'other', 'ai')
@@ -47,11 +47,11 @@ async def test_glossary_selection_scope_and_atomic_actions(tmp_path):
 
 
 async def test_glossary_candidate_selection_and_rollback(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         for term, target in [('Batch1', ''), ('Batch2', ''), ('Batch3', '已译')]:
             db.add_glossary_term(term, target, 'other', 'discovery')
-        ids = (await client.get('current/glossary/selection?source=candidate&search=batch')).json()['ids']
+        ids = (await client.get(client.project + '/glossary/selection?source=candidate&search=batch')).json()['ids']
         assert len(ids) == 2
         db._conn.execute("""CREATE TRIGGER stop_batch BEFORE DELETE ON glossary
             WHEN OLD.en_term='Batch2' BEGIN SELECT RAISE(ABORT, 'stop'); END""")
@@ -62,9 +62,9 @@ async def test_glossary_candidate_selection_and_rollback(tmp_path):
 
 
 async def test_translation_only_patch_preserves_extraction_origin(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         state.db.add_glossary_term('Avalon', '阿瓦隆', 'ui', 'ai', False, 'en')
-        path = 'current/glossary/Avalon'
+        path = client.project + '/glossary/Avalon'
         (await client.patch(path, json={'cn_term': '阿瓦龙'})).raise_for_status()
         term = state.db.get_glossary_term('Avalon')
         assert (term['term_type'], term['source'], term['source_lang']) == ('ui', 'ai', 'en')

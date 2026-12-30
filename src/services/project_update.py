@@ -52,7 +52,7 @@ from services.game_pipeline import (
 from services.original_rpyc import backup_original_rpyc
 from services.translation_targets import from_db
 from services.project_creation import (
-    existing_target_files, remove_target_files,
+    _source_game_dir, prepare_target_files,
     cleanup_conflicts, detect_official_chinese, generate_tl_templates,
     normalize_official_chinese, parse_tl_dir, remove_official_chinese,
 )
@@ -599,29 +599,12 @@ class ProjectUpdater:
 
             # 步骤5: 新版本官中重检（删除重译 / 保留续译 / 取消）
             target = await _rie(from_db, db)
-            official_tl = await _rie(existing_target_files, game_work_dir, target)
-            if official_tl:
-                progress(0.50, '检测到新版本自带目标语言翻译...')
-                if confirm_official_chinese is None:
-                    raise RuntimeError('检测到目标语言译本但未提供确认回调')
-                action = await confirm_official_chinese(official_tl)
-                # 兼容旧布尔契约：True=删除继续，False=取消
-                if action is True:
-                    action = 'delete'
-                elif action is False:
-                    action = 'cancel'
-                if action == 'cancel':
-                    progress(0.50, '已取消更新')
-                    await _rie(_restore)
-                    self.logger.info(
-                        '用户取消更新：新版本自带目标语言翻译', panel='projects')
-                    return {'cancelled': True}
-                if action == 'delete':
-                    await _rie(remove_target_files, game_work_dir, target)
-                elif action == 'keep':
-                    await _rie(existing_target_files, game_work_dir, target, True)
-                else:
-                    raise ValueError('未知翻译处理方式')
+            if not await prepare_target_files(_rie, game_work_dir, target, confirm_official_chinese,
+                                              progress, '检测到新版本自带目标语言翻译...', db=db):
+                progress(0.50, '已取消更新')
+                await _rie(_restore)
+                self.logger.info('用户取消更新：新版本自带目标语言翻译', panel='projects')
+                return {'cancelled': True}
 
             # 步骤6: （原"内嵌 _() 重标记"已删除——源码只读原则：标记不再
             # 改工作副本，wrap 包裹在导出时于导出副本应用，行号漂移由导出
@@ -670,13 +653,15 @@ class ProjectUpdater:
 
             old_scope = await _rie(_old_layer_scope)
             target_lang = old_scope.target_language or target.layer
+            # 仅读取暂存区的模板。持久化的来源路径必须在切换目录后仍能定位。
+            source_root = _source_game_dir(self.project_manager, project_dir)
             if 'target_language' in inspect.signature(parse_tl_dir).parameters:
                 tl_result = await _rie(
-                    partial(parse_tl_dir, tl_dir, game_work_dir, self.logger, target_language=target_lang,
+                    partial(parse_tl_dir, tl_dir, source_root, self.logger, target_language=target_lang,
                             progress=subprogress(progress, .64, .7))
                 )
             else:
-                tl_result = await _rie(parse_tl_dir, tl_dir, game_work_dir, self.logger)
+                tl_result = await _rie(parse_tl_dir, tl_dir, source_root, self.logger)
             layer_selection = tl_result.get('layer_selection', {})
             if layer_selection.get('ambiguous'):
                 candidates = '、'.join(layer_selection['candidates'])

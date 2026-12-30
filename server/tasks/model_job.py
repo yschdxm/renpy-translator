@@ -7,6 +7,7 @@ from typing import Any
 
 from ..errors import ApiError
 from ..jobs.registry import Job
+from ..model_admission import check_selection, verify_selection
 from ..scheduler import ProjectRuntime
 from ..state import AppState
 
@@ -22,6 +23,7 @@ async def start_model_job(
     owned = False
 
     def check_project():
+        check_selection(state)
         if state.db is not db or state.current_project != project:
             raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
 
@@ -67,6 +69,7 @@ async def start_model_job(
         check_project()
         context = await prompt_check(translator) if prompt_check else nullcontext()
         with context:
+            await verify_selection(state)
             check_project()
             job = state.jobs.create(kind, label, payload, run, exclusive=True)
     except BaseException:

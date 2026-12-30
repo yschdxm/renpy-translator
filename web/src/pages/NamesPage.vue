@@ -2,7 +2,7 @@
 import QualityCheck from '../components/QualityCheck.vue'
 import { tr } from '../i18n'
 /** 人名翻译页：翻译+分析融合流程 */
-import { computed, h, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NButton, NDataTable, NDropdown, NEmpty, NIcon, NInput, NModal,
@@ -27,6 +27,9 @@ import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
 import ContextHint from '../components/ContextHint.vue'
 import { useInlineEdit } from '../composables/useInlineEdit'
+import InlineDraftActions from '../components/InlineDraftActions.vue'
+import { readDraft, writeDraft } from '../lib/workspaceDraft'
+import { projectId } from '../workspace'
 import { useTranslationSelection } from '../composables/useTranslationSelection'
 import { useJobTask } from '../composables/useJobTask'
 import { usePageActivation } from '../composables/pageActivation'
@@ -153,9 +156,10 @@ async function load() {
 }
 
 // ---- 筛选（客户端：数据量小） ----
-const searchText = ref('')
+const listState = readDraft<{ search: string; status: string; page: number; size: number }>('names.list')
+const searchText = ref(listState?.search ?? '')
 const searchPlaceholder = computed(() => tr('搜索人名/变量名/译名'))
-const statusFilter = ref('')
+const statusFilter = ref(listState?.status ?? '')
 
 const filteredRows = computed(() => {
   const kw = searchText.value.trim().toLowerCase()
@@ -176,8 +180,11 @@ const filteredRows = computed(() => {
 })
 
 // ---- 分页（客户端切片；分页条在 PageShell 的 #foot，永不遮挡表格） ----
-const page = ref(1)
-const pageSize = ref(50)
+const page = ref(listState?.page ?? 1)
+const pageSize = ref(listState?.size ?? 50)
+watch([searchText, statusFilter, page, pageSize], ([search, status, page, size]) => {
+  writeDraft('names.list', { search, status, page, size }, false)
+}, { flush: 'sync' })
 const pagedRows = computed(() =>
   filteredRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 // 筛选/每页条数变化后当前页可能越界，钳回最后一页
@@ -187,13 +194,23 @@ watch([filteredRows, pageSize], () => {
 })
 
 // ---- 行内编辑（译名） ----
+let editEpoch = 0
+let closeGroup: (() => void) | undefined
+function pauseEditing() {
+  editEpoch++
+  loadVersion++
+  closeGroup?.()
+}
+onBeforeUnmount(pauseEditing)
 async function askGroupAction(row: NameRow, label: string): Promise<{ action: 'sync' | 'ungroup' | 'cancel' | ''; digest: string }> {
   if (!row.identity_primary_id) return { action: '', digest: '' }
+  const epoch = editEpoch
   try {
     const info = await api.post<{
       in_group: boolean; affected_rows: number; digest?: string
       members: { id: number; variable: string; display_name: string; is_primary: boolean; token_rows: number }[]
     }>('/api/current/names/policy/rename-check', { character_id: row.id })
+    if (epoch !== editEpoch) return { action: 'cancel', digest: '' }
     if (!info.in_group) {
       // P2-2：旧页面认为角色仍在同名组而后端已失效/暂停时，中止操作并自动刷新列表，绝不退化为单人修改
       message.warning(tr('该角色的同名组状态已变化，已自动刷新列表，请确认后重试'))
@@ -211,9 +228,9 @@ async function askGroupAction(row: NameRow, label: string): Promise<{ action: 's
     const action = await new Promise<'sync' | 'ungroup' | 'cancel'>((resolve) => {
       let settled = false
       const done = (v: 'sync' | 'ungroup' | 'cancel') => {
-        if (!settled) { settled = true; resolve(v) }
+        if (!settled) { settled = true; closeGroup = undefined; resolve(v) }
       }
-      dialog.warning({
+      const prompt = dialog.warning({
         maskClosable: false,
         title: `${tr('同名组内')} · ${tr(label)}`,
         content: `${tr('该角色属于已确认同名组（成员：')}${memberDesc}${tr('；共涉及 ')}${info.affected_rows}${tr(' 行模板）。请选择同步更新全部成员，或先解组后仅修改当前角色。')}`,
@@ -222,52 +239,60 @@ async function askGroupAction(row: NameRow, label: string): Promise<{ action: 's
         onPositiveClick: () => done('sync'),
         onNegativeClick: () => done('ungroup'),
         onClose: () => done('cancel'),
+        onEsc: () => done('cancel'),
         onMaskClick: () => done('cancel'),
       })
+      if (!settled) closeGroup = () => { done('cancel'); prompt?.destroy() }
     })
-    return { action, digest }
+    return { action: epoch === editEpoch ? action : 'cancel', digest }
   } catch (e) {
     // P2-4：检查失败时绝不静默降级为单人改名，中止本次保存并提示重试
-    toastError(message, e)
+    if (epoch === editEpoch) toastError(message, e)
     return { action: 'cancel', digest: '' }
   }
 }
 
-const { editingKey, editingText, isEditing, startEdit, commitEdit } = useInlineEdit<NameRow>(
-  (row) => row.original + row.variable,
+const { editingKey, editingText, editingLabel, isEditing, startEdit, commitEdit, cancelEdit,
+  dirty, committing, shouldCommitBlur } = useInlineEdit<NameRow>(
+  rowKey,
   (row) => row.translated || '',
   async (row, value) => {
-    const old = row.translated
-    if (value === old) return
+    const epoch = editEpoch
     const { action, digest } = await askGroupAction(row, '修改译名')
-    if (action === 'cancel') return
-    row.translated = value
-    try {
-      const body: Record<string, unknown> = {
-        cn_name: value,
-        variable: row.variable,
-        character_id: row.id,
-        expected_display_name: row.original,
-      }
-      if (action) {
-        body.group_action = action
-        if (digest) body.group_digest = digest
-      }
-      await api.patch(`/api/current/names/${encodeURIComponent(row.original || row.variable)}`, body)
-      row.name_done = row.keep_original || !!value.trim()
-      await load()
-      await session.refresh()
-    } catch (e) {
-      row.translated = old
-      throw e
+    if (action === 'cancel' || epoch !== editEpoch) return false
+    const body: Record<string, unknown> = {
+      cn_name: value,
+      variable: row.variable,
+      character_id: row.id,
+      expected_display_name: row.original,
     }
+    if (row.revision) body.expected_revision = row.revision
+    if (action) {
+      body.group_action = action
+      if (digest) body.group_digest = digest
+    }
+    await api.patch(`/api/current/names/${encodeURIComponent(row.original || row.variable)}`, body)
+    if (epoch !== editEpoch) return false
+    await load()
+    if (epoch === editEpoch) await session.refresh().catch(e => toastError(message, e))
+  }, {
+    resource: 'names.edit',
+    rows: () => pagedRows.value,
+    submit: onCommit,
+    label: row => row.original + (row.variable ? ' · ' + row.variable : ''),
+    revision: row => JSON.stringify([row.revision, row.original, row.variable, row.identity_primary_id]),
   })
+const editingRow = computed(() => pagedRows.value.find(isEditing))
 
 async function onCommit(row: NameRow) {
+  const epoch = editEpoch
   try {
     await commitEdit(row)
   } catch (e) {
-    toastError(message, e)
+    if (epoch === editEpoch) {
+      toastError(message, e)
+      if ((e as { code?: string })?.code === 'SCOPE_CHANGED') await load()
+    }
   }
 }
 
@@ -511,6 +536,7 @@ const initialCheck = ref(false)
 const initialConflict = ref(false)
 const initialView = ref<'' | 'roles' | 'discovery'>('')
 const { isActive } = usePageActivation(() => {
+  pauseEditing()
   clearDialogActive = false
   reviewVisible.value = false
   initialCheck.value = initialConflict.value = false
@@ -762,7 +788,8 @@ const columns: DataTableColumns<NameRow> = [
         return h(NInput, {
           value: editingText.value,
           'onUpdate:value': (v: string) => { editingText.value = v },
-          onBlur: () => onCommit(r),
+          disabled: committing.value,
+          onBlur: (event: FocusEvent) => { if (shouldCommitBlur(event)) void onCommit(r) },
           onKeydown: (e: KeyboardEvent) => {
             if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) onCommit(r)
           },
@@ -844,6 +871,8 @@ watch(() => [...jobs.jobs.values()]
   void session.refresh().catch(e => toastError(message, e))
 })
 watch(() => session.currentProject, () => {
+  pauseEditing()
+  if (!projectId) cancelEdit()
   clearEpoch++
   clearDialogActive = false
   saving.value = false
@@ -949,6 +978,10 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
         />
         <span class="name-summary rt-t3 rt-fs12" :title="metaSummaryText">{{ metaSummaryText }}</span>
       </div>
+      <inline-draft-actions v-if="dirty" :label="editingLabel" :text="editingText"
+                            :conflict="rows.some(r => rowKey(r) === editingKey && !isEditing(r))"
+                            :available="!!editingRow" :saving="committing"
+                            @save="editingRow && onCommit(editingRow)" @cancel="cancelEdit" />
     </template>
 
     <context-hint

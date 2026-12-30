@@ -1,4 +1,5 @@
 """P0 真实流程测试：项目 API（建项/zip/导入/更新/复核/重命名/删除/项目包与安全边界）。"""
+from upload_client import post_upload
 import io
 import json
 import time
@@ -104,14 +105,14 @@ def test_api_create_validation_and_duplicate_name(api_env):
     # 空名称、缺目录
     assert client.post('/api/projects/create', json={'name': '   ', 'game_dir': 'x'}).status_code == 400
     assert client.post('/api/projects/create', json={'name': 'demo', 'game_dir': ''}).status_code == 400
-    assert client.post('/api/projects/create-zip',
+    assert post_upload(client, '/api/projects/create-zip',
                        data={'name': '   '},
                        files={'file': ('g.zip', b'PK', 'application/zip')}).status_code == 400
 
     db = state.project_manager.create_project('exists', '')
     db.close()
     assert client.post('/api/projects/create', json={'name': 'exists', 'game_dir': str(tmp_path)}).status_code == 409
-    assert client.post('/api/projects/create-zip',
+    assert post_upload(client, '/api/projects/create-zip',
                        data={'name': 'exists'},
                        files={'file': ('g.zip', b'PK', 'application/zip')}).status_code == 409
 
@@ -147,7 +148,216 @@ def test_api_create_dir_official_chinese_confirm_and_list_meta(api_env, monkeypa
     assert len(lst) == 1 and lst[0]['name'] == 'alpha'
     meta = client.get('/api/projects/alpha/meta').json()
     assert meta['name'] == 'alpha'
+    assert job['result']['project_id'] == meta['project_id'] == lst[0]['project_id']
+    assert job['result']['generation'] == meta['generation'] == lst[0]['generation']
     assert client.get('/api/projects/missing/meta').status_code == 404
+
+
+@pytest.mark.parametrize('answer', [{'action': 'keep'}, {'action': 'cancel'}, {'action': 'delete'}, {'ok': True}])
+def test_other_layers_wait_for_consent_and_never_delete(api_env, monkeypatch, answer):
+    client, state, tmp_path = api_env
+    sdk = tmp_path / 'sdk'
+    _install_fake_sdk(monkeypatch, sdk, 'translate chinese s_1:\n    # "Hello"\n    ""\n')
+    _setup_sdk_getter(state, sdk, monkeypatch)
+    other = 'translate Chinese strings:\n    old "A"\n    new "other"\n'
+    src = _make_game_dir(tmp_path / 'orig', tl_files={'chinese/other.rpy': other})
+    job_id = client.post('/api/projects/create', json={
+        'name': 'mix', 'game_dir': str(src), 'backup': False,
+    }).raise_for_status().json()['job_id']
+    assert _wait_job(client, state, job_id, allow_waiting=True)['status'] == 'waiting_input'
+    question = client.get('/api/jobs/' + job_id).raise_for_status().json()['question']
+    assert question['payload']['other_layers'] == ['Chinese']
+    assert question['payload']['has_target'] is False
+    assert '不会导入本项目' in question['payload']['body']
+    assert 'Chinese' in question['payload']['body']
+    assert question['payload']['target_layer'] == 'chinese'
+    _answer_job(client, state, job_id, answer)
+    job = _wait_job(client, state, job_id)
+    assert (src / 'game/tl/chinese/other.rpy').read_text(encoding='utf-8') == other
+    assert job['id'] in {r['id'] for r in client.get('/api/jobs').json()}
+    if answer.get('action') != 'keep':
+        assert job['status'] == 'cancelled'
+        assert not state.project_manager.project_exists('mix')
+        return
+    assert job['status'] == 'succeeded', job
+    work = state.project_manager.project_dir('mix') / 'game'
+    assert (work / 'game/tl/chinese/other.rpy').read_text(encoding='utf-8') == other
+    db = state.project_manager.open_project('mix')
+    try:
+        assert {d['tl_language'] for d in db.get_all_dialogues()} == {'chinese'}
+        assert ('Chinese', 0) in [tuple(r) for r in db._conn.execute(
+            'SELECT tl_language, is_active_layer FROM tl_units')]
+    finally:
+        db.close()
+    sid = client.post('/api/sessions', json={'name': 'mix'}).raise_for_status().json()['sid']
+    records = client.get(f'/api/sessions/{sid}/jobs').raise_for_status().json()
+    assert any(r['id'] == job_id and r['status'] == 'succeeded' for r in records)
+
+
+@pytest.mark.parametrize(('folder', 'action'), [
+    ('chinese', 'keep'), ('schinese', 'keep'), ('chinese', 'delete'),
+    ('schinese', 'delete'), ('chinese', 'cancel'),
+])
+def test_import_schinese_or_retranslate(api_env, monkeypatch, folder, action):
+    client, state, tmp_path = api_env
+    sdk = tmp_path / 'sdk'
+    # 同名目录与标识的新项目沿用游戏原名，重译则生成项目默认模板。
+    language = folder if action == 'keep' else 'chinese'
+    _install_fake_sdk(monkeypatch, sdk, f'translate {language} s_1:\n    # "Hello"\n    ""\n')
+    _setup_sdk_getter(state, sdk, monkeypatch)
+    original = ('\ufeff# translate schinese strings:\r\n'
+                'translate schinese strings:\r\n    old "Play"\r\n    new "开始"\r\n'
+                'translate schinese intro_1:\r\n    # "Welcome"\r\n    "欢迎 schinese"\r\n').encode()
+    file = f'{folder}/existing.rpy'
+    src = _make_game_dir(tmp_path / 'orig', tl_files={file: '', 'tchinese/other.rpy': '# untouched'})
+    (src / 'game/tl' / file).write_bytes(original)
+    job_id = client.post('/api/projects/create', json={
+        'name': 'simple', 'game_dir': str(src), 'backup': False, 'target_locale': 'zh-Hans',
+    }).raise_for_status().json()['job_id']
+    assert _wait_job(client, state, job_id, allow_waiting=True)['status'] == 'waiting_input'
+    payload = client.get('/api/jobs/' + job_id).json()['question']['payload']
+    assert payload['keep_label'] == '导入已有译文'
+    assert payload['translation_choice'] == 'create' and 'other_layers' not in payload
+    _answer_job(client, state, job_id, {'action': action})
+    job = _wait_job(client, state, job_id)
+    assert (src / 'game/tl' / file).read_bytes() == original
+    if action == 'cancel':
+        assert job['status'] == 'cancelled' and not state.project_manager.project_exists('simple')
+        return
+    assert job['status'] == 'succeeded', job
+    tl = state.project_manager.project_dir('simple') / 'game/game/tl'
+    assert (tl / 'tchinese/other.rpy').read_text() == '# untouched'
+    work = tl / language / 'existing.rpy'
+    if action == 'keep':
+        assert work.read_bytes() == original.replace(b'\ntranslate schinese ', f'\ntranslate {language} '.encode())
+    else:
+        assert not work.exists() and not (tl / 'schinese').exists()
+    db = state.project_manager.open_project('simple')
+    try:
+        imported = action == 'keep'
+        assert [tuple(r) for r in db._conn.execute('SELECT original_text, translated_text, tl_language FROM ui_texts')] == (
+            [('Play', '开始', language)] if imported else [])
+        assert {r['original_text']: r['translated_text'] for r in db.get_all_dialogues()} == (
+            {'Hello': '', 'Welcome': '欢迎 schinese'} if imported else {'Hello': ''})
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize('action', ['keep', 'delete'])
+def test_schinese_update_keeps_human_edits(api_env, monkeypatch, action):
+    client, state, tmp_path = api_env
+    sdk = tmp_path / 'sdk'
+    _install_fake_sdk(monkeypatch, sdk, 'translate chinese s_1:\n    # "Hello"\n    ""\n')
+    _setup_sdk_getter(state, sdk, monkeypatch)
+    jid = client.post('/api/projects/create', json={
+        'name': 'updated', 'game_dir': str(_make_game_dir(tmp_path / 'v1')), 'backup': False,
+    }).raise_for_status().json()['job_id']
+    assert _wait_job(client, state, jid)['status'] == 'succeeded'
+    db = state.project_manager.open_project('updated')
+    db.update_dialogue(db.get_all_dialogues()[0]['id'], '人工译文')
+    db.close()
+    v2 = _make_game_dir(tmp_path / 'v2', tl_files={
+        'chinese/existing.rpy': 'translate schinese strings:\n    old "Greeting"\n    new "问候"\n',
+    })
+    jid = client.post('/api/projects/updated/update', json={
+        'game_dir': str(v2), 'backup': False,
+    }).raise_for_status().json()['job_id']
+    assert _wait_job(client, state, jid, allow_waiting=True)['status'] == 'waiting_input'
+    payload = client.get('/api/jobs/' + jid).json()['question']['payload']
+    assert payload['translation_choice'] == 'update'
+    _answer_job(client, state, jid, {'action': action})
+    job = _wait_job(client, state, jid)
+    assert job['status'] == 'succeeded', job
+    db = state.project_manager.open_project('updated')
+    try:
+        assert db.get_all_dialogues()[0]['translated_text'] == '人工译文'
+        assert [r[0] for r in db._conn.execute('SELECT translated_text FROM ui_texts')] == (
+            ['问候'] if action == 'keep' else [])
+    finally:
+        db.close()
+
+
+def test_schinese_shared_entries_do_not_duplicate_or_displace_target(api_env, monkeypatch):
+    client, state, tmp_path = api_env
+    sdk = tmp_path / 'sdk'
+    _install_fake_sdk(monkeypatch, sdk, 'translate chinese s_1:\n    # "Hello"\n    ""\n')
+    _setup_sdk_getter(state, sdk, monkeypatch)
+    original = ('\ufefftranslate schinese intro_1:\n    # "Welcome"\n    "旧版"\n'
+                'translate schinese strings:\n    old "Play"\n    new "游玩"\n'
+                '    old "Quit"\n    new "退出"\n    old "Next"\n    new "下一步"\n'
+                'translate tchinese strings:\n    old "Play"\n    new "遊玩"\n')
+    src = _make_game_dir(tmp_path / 'v2', tl_files={
+        'chinese/existing.rpy': original,
+        'chinese/current.rpy': ('translate chinese intro_1:\n    # "Welcome"\n    "欢迎"\n'
+                                'translate chinese strings:\n    old "Play"\n    new "开始"\n'
+                                '    old "Next"\n    new ""\n'),
+    })
+    compiled = src / 'game/tl/chinese/existing.rpyc'
+    compiled.write_bytes(b'old')
+    jid = client.post('/api/projects/create', json={
+        'name': 'coexist', 'game_dir': str(src), 'backup': False,
+    }).raise_for_status().json()['job_id']
+    assert _wait_job(client, state, jid, allow_waiting=True)['status'] == 'waiting_input'
+    payload = client.get('/api/jobs/' + jid).json()['question']['payload']
+    assert payload['other_layers'] == ['tchinese'] and payload['has_target']
+    _answer_job(client, state, jid, {'action': 'keep'})
+    job = _wait_job(client, state, jid)
+    assert job['status'] == 'succeeded', job
+    assert compiled.read_bytes() == b'old'
+    tl = state.project_manager.project_dir('coexist') / 'game/game/tl/chinese'
+    assert not (tl / 'existing.rpyc').exists() and not (tl / 'existing.rpyc.orig').exists()
+    assert 'translate tchinese strings:' in (tl / 'existing.rpy').read_text(encoding='utf8')
+    db = state.project_manager.open_project('coexist')
+    try:
+        assert [r['translated_text'] for r in db.get_all_dialogues() if r['original_text'] == 'Welcome'] == ['欢迎']
+        assert sorted(r[0] for r in db._conn.execute('SELECT translated_text FROM ui_texts')) == sorted(
+            ['开始', '退出', '下一步'])
+        assert {tuple(r) for r in db._conn.execute(
+            'SELECT translated_text, tl_language FROM tl_units WHERE is_active_layer=0')} >= {
+                ('游玩', 'schinese'), ('旧版', 'schinese'), ('遊玩', 'tchinese')}
+    finally:
+        db.close()
+
+
+def test_mixed_layer_update_cancel_restores_and_keep_preserves_case(api_env, monkeypatch):
+    client, state, tmp_path = api_env
+    sdk = tmp_path / 'sdk'
+    _install_fake_sdk(monkeypatch, sdk, 'translate chinese s_1:\n    # "Hello"\n    ""\n')
+    _setup_sdk_getter(state, sdk, monkeypatch)
+    src = _make_game_dir(tmp_path / 'v1')
+    jid = client.post('/api/projects/create', json={
+        'name': 'mixed', 'game_dir': str(src), 'backup': False,
+    }).raise_for_status().json()['job_id']
+    assert _wait_job(client, state, jid)['status'] == 'succeeded'
+    db = state.project_manager.open_project('mixed')
+    db.update_dialogue(db.get_all_dialogues()[0]['id'], 'human')
+    db.close()
+    text = ('translate Chinese strings:\n    old "Greeting"\n    new "Other"\n\n'
+            'translate chinese strings:\n    old "Greeting"\n    new "Target"\n')
+    v2 = _make_game_dir(tmp_path / 'v2', tl_files={'chs/lang.rpy': text})
+    for action in ('cancel', 'keep'):
+        jid = client.post('/api/projects/mixed/update', json={
+            'game_dir': str(v2), 'backup': False,
+        }).raise_for_status().json()['job_id']
+        assert _wait_job(client, state, jid, allow_waiting=True)['status'] == 'waiting_input'
+        question = client.get('/api/jobs/' + jid).raise_for_status().json()['question']
+        assert question['payload']['other_layers'] == ['Chinese']
+        assert question['payload']['has_target'] is True
+        assert '部分译文' in question['payload']['body']
+        _answer_job(client, state, jid, {'action': action})
+        job = _wait_job(client, state, jid)
+        assert job['status'] == ('cancelled' if action == 'cancel' else 'succeeded'), job
+        db = state.project_manager.open_project('mixed')
+        try:
+            assert db.get_all_dialogues()[0]['translated_text'] == 'human'
+            if action == 'keep':
+                assert [r[0] for r in db._conn.execute(
+                    "SELECT translated_text FROM ui_texts WHERE original_text='Greeting'")] == ['Target']
+        finally:
+            db.close()
+    assert (v2 / 'game/tl/chs/lang.rpy').read_text(encoding='utf8') == text
+    work = state.project_manager.project_dir('mixed') / 'game'
+    assert (work / 'game/tl/chinese/lang.rpy').read_text(encoding='utf8') == text
 
 
 def test_api_create_zip_and_missing_dir_cleanup(api_env, monkeypatch):
@@ -161,7 +371,7 @@ def test_api_create_zip_and_missing_dir_cleanup(api_env, monkeypatch):
         'Game/game/script.rpy': 'label s:\n    "Hi"\n',
         'Game/renpy/__init__.py': 'version_tuple = (8, 3, 0, 0)\n',
     })
-    resp = client.post(
+    resp = post_upload(client,
         '/api/projects/create-zip',
         data={'name': 'fromzip', 'backup': 'false'},
         files={'file': ('Game.zip', zbytes, 'application/zip')},
@@ -216,7 +426,7 @@ def test_api_update_dir_zip_busy_guard_and_review_actions(api_env, monkeypatch):
     r = client.post('/api/projects/create',
                     json={'name': 'upd', 'game_dir': str(v1), 'backup': False})
     assert _wait_job(client, state, r.json()['job_id'])['status'] == 'succeeded'
-    state.open_project('upd') if False else None  # 下面经由 session 或直接检查
+
 
     # 404/400 前置校验
     assert client.post('/api/projects/missing/update', json={'game_dir': str(v1)}).status_code == 404
@@ -239,9 +449,10 @@ def test_api_update_dir_zip_busy_guard_and_review_actions(api_env, monkeypatch):
         db.update_dialogue(d['id'], '你好')
     db.close()
 
-    # 切换为 current_project 以覆盖 close_project / reopen 路径
-    state.current_project = 'upd'
-    state.db = state.project_manager.open_project('upd')
+    tab = client.post('/api/sessions', json={'name': 'upd'}).raise_for_status().json()
+    blocked = client.post('/api/projects/upd/update', json={'game_dir': str(v1)})
+    assert blocked.status_code == 409 and blocked.json()['error']['code'] == 'PROJECT_BUSY'
+    client.delete('/api/sessions/' + tab['sid']).raise_for_status()
 
     v2 = _make_game_dir(
         tmp_path / 'v2',
@@ -260,14 +471,16 @@ def test_api_update_dir_zip_busy_guard_and_review_actions(api_env, monkeypatch):
     assert _wait_job(client, state, job_id, allow_waiting=True)['status'] == 'waiting_input'
     _answer_job(client, state, job_id, {'action': 'keep'})
     assert _wait_job(client, state, job_id)['status'] == 'succeeded'
-    assert state.current_project == 'upd'
+    updated = client.post('/api/sessions', json={'name': 'upd'}).raise_for_status().json()
+    assert updated['project_id'] == tab['project_id'] and updated['generation'] > tab['generation']
+    client.delete('/api/sessions/' + updated['sid']).raise_for_status()
 
     # zip 更新（无官中）
     zbytes = _make_zip_bytes({
         'G/game/script.rpy': 'label s:\n    "Hello"\n    "New"\n',
         'G/renpy/__init__.py': 'version_tuple = (8, 3, 0, 0)\n',
     })
-    r_uz = client.post(
+    r_uz = post_upload(client,
         '/api/projects/upd/update-zip',
         data={'backup': 'false'},
         files={'file': ('v2.zip', zbytes, 'application/zip')},
@@ -293,12 +506,13 @@ def test_api_update_dir_zip_busy_guard_and_review_actions(api_env, monkeypatch):
     rep = client.get('/api/projects/upd/update-report').json()
     assert rep['report']['success'] is True
     assert len(rep['review']) == 2
+    tokens = {r['id']: r['review_token'] for r in rep['review']}
     id_dlg = next(r['id'] for r in rep['review'] if r['target_kind'] == 'dialogue')
     id_ui = next(r['id'] for r in rep['review'] if r['target_kind'] == 'ui')
 
     assert client.post(f'/api/projects/upd/update-review/9999', json={'action': 'dismiss'}).status_code == 404
-    assert client.post(f'/api/projects/upd/update-review/{id_dlg}', json={'action': 'apply'}).status_code == 200
-    assert client.post(f'/api/projects/upd/update-review/{id_ui}', json={'action': 'dismiss'}).status_code == 200
+    assert client.post(f'/api/projects/upd/update-review/{id_dlg}', json={'action': 'apply', 'review_token': tokens[id_dlg]}).status_code == 200
+    assert client.post(f'/api/projects/upd/update-review/{id_ui}', json={'action': 'dismiss', 'review_token': tokens[id_ui]}).status_code == 200
 
     db = state.project_manager.open_project('upd')
     assert db.get_all_dialogues()[0]['translated_text'] == '应用译文'
@@ -320,13 +534,14 @@ def test_review_cannot_write_after_update_snapshot(api_env, monkeypatch):
         target = db.get_all_dialogues()[0]['id']
         db.save_update_review([dict(target_kind='dialogue', target_id=target, new_original='Hello',
                                     old_original='Hello!', old_translation='已复核', ratio=0.9)])
+        token = db.update_review_preview()[0]['review_token']
         path = f"/api/projects/reviewing/update-review/{db.get_update_review()[0]['id']}"
     finally:
         db.close()
     result = client.post('/api/projects/reviewing/update', json={'game_dir': str(game), 'backup': False})
     job = result.json()['job_id']
     assert _wait_job(client, state, job, allow_waiting=True)['status'] == 'waiting_input'
-    response = client.post(path, json={'action': 'apply'})
+    response = client.post(path, json={'action': 'apply', 'review_token': token})
     _answer_job(client, state, job, {'action': 'cancel'})
     assert _wait_job(client, state, job)['status'] == 'cancelled'
     db = state.project_manager.open_project('reviewing')
@@ -334,7 +549,7 @@ def test_review_cannot_write_after_update_snapshot(api_env, monkeypatch):
         assert not db.get_all_dialogues()[0]['translated_text']
         assert db.get_update_review()[0]['status'] == 'pending'
         assert response.status_code == 409
-        assert client.post(path, json={'action': 'apply'}).status_code == 200
+        assert client.post(path, json={'action': 'apply', 'review_token': token}).status_code == 200
         assert db.get_all_dialogues()[0]['translated_text'] == '已复核'
     finally:
         db.close()
@@ -365,15 +580,16 @@ def test_update_review_cannot_overwrite_later_manual_edits(api_env, kind):
         target = read()[0]['id']
         db.save_update_review([dict(target_kind=kind, target_id=target, new_original='New line',
                                     old_original='Old line', old_translation='建议', ratio=0.9)])
-        review = db.get_update_review()[0]
+        review = db.update_review_preview()[0]
         path = f"/api/projects/reviewed/update-review/{review['id']}"
         update(target, '人工校对')
-        response = client.post(path, json={'action': 'apply'})
+        response = client.post(path, json={'action': 'apply', 'review_token': review['review_token']})
         assert response.status_code == 409
         assert response.json()['error']['code'] == 'STALE_PREVIEW'
         assert read()[0]['translated_text'] == '人工校对'
         assert db.get_update_review()[0]['status'] == 'pending'
-        assert client.post(path, json={'action': 'dismiss'}).status_code == 200
+        fresh = db.update_review_preview()[0]
+        assert client.post(path, json={'action': 'dismiss', 'review_token': fresh['review_token']}).status_code == 200
         assert client.post(path, json={'action': 'apply'}).status_code == 409
         assert read()[0]['translated_text'] == '人工校对'
     finally:
@@ -395,7 +611,7 @@ def test_api_import_rename_delete_and_packages(api_env, monkeypatch):
             if f.is_file():
                 zf.write(f, f.relative_to(src_dir).as_posix())
 
-    imp = client.post(
+    imp = post_upload(client,
         '/api/projects/import',
         data={'name': 'MyGame-project'},
         files={'file': ('MyGame-project.zip', pkg_buf.getvalue(), 'application/zip')},
@@ -405,7 +621,7 @@ def test_api_import_rename_delete_and_packages(api_env, monkeypatch):
     assert state.project_manager.project_exists('MyGame')
 
     # 导入空包（缺 project.db）-> 失败
-    bad_imp = client.post(
+    bad_imp = post_upload(client,
         '/api/projects/import',
         data={'name': 'badimp'},
         files={'file': ('bad.zip', _make_zip_bytes({'readme.txt': 'nope'}), 'application/zip')},
@@ -415,11 +631,15 @@ def test_api_import_rename_delete_and_packages(api_env, monkeypatch):
     # 重命名：冲突 409、成功重命名当前项目
     assert client.patch('/api/projects/MyGame', json={'new_name': 'srcp'}).status_code == 409
     assert client.patch('/api/projects/MyGame', json={'new_name': '   '}).status_code == 400
-    state.current_project = 'MyGame'
-    state.db = state.project_manager.open_project('MyGame')
+    tab = client.post('/api/sessions', json={'name': 'MyGame'}).raise_for_status().json()
+    blocked = client.patch('/api/projects/MyGame', json={'new_name': 'Renamed'})
+    assert blocked.status_code == 409 and blocked.json()['error']['code'] == 'PROJECT_BUSY'
+    client.delete('/api/sessions/' + tab['sid']).raise_for_status()
     ren = client.patch('/api/projects/MyGame', json={'new_name': 'Renamed'})
     assert ren.status_code == 200 and ren.json()['name'] == 'Renamed'
-    assert state.current_project == 'Renamed'
+    renamed = client.post('/api/sessions', json={'name': 'Renamed'}).raise_for_status().json()
+    assert renamed['project_id'] == tab['project_id']
+    client.delete('/api/sessions/' + renamed['sid']).raise_for_status()
     assert state.project_manager.project_exists('Renamed')
 
     # 旧版平铺项目包自动迁移 + 列表/下载/穿越防护/reveal
@@ -517,7 +737,7 @@ def test_uploaded_nested_distribution_and_conflicting_update(api_env, monkeypatc
             files['Title.app/Contents/Info.plist'] = b'info'
         package = _make_zip_bytes(files)
     outer = _make_zip_bytes({'files/distribution.zip': package, 'release/notes.txt': ''})
-    response = client.post('/api/projects/create-zip', data={'name': 'wrapped', 'backup': 'false'},
+    response = post_upload(client, '/api/projects/create-zip', data={'name': 'wrapped', 'backup': 'false'},
                            files={'file': ('source.zip', outer, 'application/zip')})
     assert response.status_code == 200
     job = _wait_job(client, state, response.json()['job_id'])
@@ -534,7 +754,7 @@ def test_uploaded_nested_distribution_and_conflicting_update(api_env, monkeypatc
     finally:
         db.close()
     ambiguous = _make_zip_bytes({'one/game/story.rpy': '', 'two/game/story.rpy': ''})
-    response = client.post('/api/projects/wrapped/update-zip', data={'backup': 'false'},
+    response = post_upload(client, '/api/projects/wrapped/update-zip', data={'backup': 'false'},
                            files={'file': ('multi.zip', ambiguous, 'application/zip')})
     assert response.status_code == 200
     assert _wait_job(client, state, response.json()['job_id'])['status'] == 'failed'
@@ -568,7 +788,7 @@ def test_return_to_pc_restores_missing_units_after_android_and_mac(api_env, monk
     def upload(package, template, create=False):
         _install_fake_sdk(monkeypatch, sdk, template)
         path = 'create-zip' if create else 'roundtrip/update-zip'
-        res = client.post('/api/projects/' + path, data={'name': 'roundtrip', 'backup': 'false'},
+        res = post_upload(client, '/api/projects/' + path, data={'name': 'roundtrip', 'backup': 'false'},
                           files={'file': package})
         job = _wait_job(client, state, res.json()['job_id'])
         assert job['status'] == 'succeeded', job
@@ -634,7 +854,7 @@ def test_android_script_in_separate_rpa(api_env, monkeypatch, wrapped):
         files = [('file', ('scripts.rpa', rpa, 'application/octet-stream')),
                  ('companions', ('app.apk', apk, 'application/zip')),
                  ('companions', ('images.rpa', images, 'application/octet-stream'))]
-    result = client.post('/api/projects/create-zip', data={'name': 'rpa', 'backup': 'false'}, files=files)
+    result = post_upload(client, '/api/projects/create-zip', data={'name': 'rpa', 'backup': 'false'}, files=files)
     assert result.status_code == 200
     job = _wait_job(client, state, result.json()['job_id'])
     assert job['status'] == 'succeeded', job
@@ -670,19 +890,20 @@ def test_game_upload_one_disk_write_and_cleanup(api_env, monkeypatch):
     monkeypatch.setattr(projects, '_save_upload', record)
     monkeypatch.setattr(state.jobs, 'create', create)
     form = [('file', ('main.apk', b'a' * 2097152)), ('companions', ('part.rpa', b'b' * 512))]
-    response = client.post('/api/projects/create-zip', data={'name': 'single'}, files=form)
+    response = post_upload(client, '/api/projects/create-zip', data={'name': 'single'}, files=form)
     assert response.status_code == 200
     assert {p.name: p.stat().st_size for p in paths} == {'main.apk': 2097152, 'part.rpa': 512}
     assert not copies
 
     for data, files in [({'name': '   '}, form), ({'name': 'test'}, form + [form[-1]]),
                         ({'name': 'test'}, [('file', ('../escape.zip', b'bad'))])]:
-        result = client.post('/api/projects/create-zip', data=data, files=files)
+        result = post_upload(client, '/api/projects/create-zip', data=data, files=files)
         assert result.status_code == 400
         assert set((state.temp_dir / 'uploads').rglob('*')) == {*paths, paths[0].parent}
 
 
 def test_short_upload_rejected_without_partial_job(api_env, monkeypatch):
+    import upload_client
     client, state, _ = api_env
     create = Mock()
     monkeypatch.setattr(state.jobs, 'create', create)
@@ -690,6 +911,10 @@ def test_short_upload_rejected_without_partial_job(api_env, monkeypatch):
     prefix = (b'--probe\r\nContent-Disposition: form-data; name="name"\r\n\r\ndemo\r\n'
               b'--probe\r\nContent-Disposition: form-data; name="file"; filename="a.zip"\r\n\r\n')
     for body in [prefix + b'x' * (1 << 20), b'--wrong-boundary\r\n']:
+        client.get('/api/operations').raise_for_status()
+        plan = upload_client.manifest('/api/projects/create-zip', {'name': 'demo'},
+                                      {'file': ('a.zip', b'x' * (1 << 20))})
+        headers.update(upload_client.headers(plan, client.post('/api/operations', json=plan)))
         response = client.post('/api/projects/create-zip', headers=headers, content=body)
         assert response.status_code == 400
         assert response.json()['error']['code'] == 'BAD_UPLOAD'
@@ -762,11 +987,12 @@ def test_create_waits_for_local_reviews(api_env, monkeypatch):
     assert any('匹配人名' in e['text'] for e in events)
     assert events[-1]['value'] == 1 and all(e['value'] < 1 for e in events[:-1])
     scheduler.assert_not_called()
-    assert client.post('/api/session/open', json={'name': 'local'}).status_code == 200
-    summary = name_snapshot.read_summary(state.db)
+    sid = client.post('/api/sessions', json={'name': 'local'}).raise_for_status().json()['sid']
+    db = state.workspaces.sessions[sid].runtime.db
+    summary = name_snapshot.read_summary(db)
     assert summary['scanned'] and not summary['stale']
-    assert state.db.get_name_data_state()['generation'] > 0
-    page = client.post('/api/current/names/review/page', json={})
+    assert db.get_name_data_state()['generation'] > 0
+    page = client.post(f'/api/sessions/{sid}/names/review/page', json={})
     assert page.status_code == 200
     assert not page.json()['readiness']['preparing']
     assert [j['kind'] for j in state.app_db.list_jobs()] == ['project.create']
@@ -786,7 +1012,7 @@ def test_create_aborts_during_review(api_env, monkeypatch, cancel):
 
     monkeypatch.setattr('services.name_snapshot.save_scan', abort)
     files = {'file': ('demo.zip', _make_zip_bytes({'game/script.rpy': 'label s:\n    "Hi"\n'}))}
-    job_id = client.post('/api/projects/create-zip', data={
+    job_id = post_upload(client, '/api/projects/create-zip', data={
         'name': 'abort', 'backup': 'false'}, files=files).json()['job_id']
     job = _wait_job(client, state, job_id)
     assert job['status'] == ('cancelled' if cancel else 'failed'), job
@@ -849,14 +1075,14 @@ def test_direct_project_zip_retained_on_success_and_failure(tmp_path):
         ]:
             pack.write_bytes(content)
             data = {'local_file':str(pack),'name':title}
-            result = client.post('/api/projects/import', data=data)
+            result = post_upload(client, '/api/projects/import', data=data)
             assert result.status_code == 200
             assert _wait_job(client, state, result.json()['job_id'])['status'] == status
             assert pack.read_bytes() == content
             assert not list((state.temp_dir / 'uploads').rglob('*'))
         assert pm.project_exists('copy')
-        assert client.post('/api/projects/import', data=data, files={'file':('other.zip',b'x')}).status_code == 400
-        assert client.post('/api/projects/import', data={'local_file':'missing.zip'}).status_code == 400
+        assert post_upload(client, '/api/projects/import', data=data, files={'file':('other.zip',b'x')}).status_code == 400
+        assert post_upload(client, '/api/projects/import', data={'local_file':'missing.zip'}).status_code == 400
 
 
 def test_local_package_picker_is_same_origin_only(tmp_path, monkeypatch):
@@ -870,7 +1096,7 @@ def test_local_package_picker_is_same_origin_only(tmp_path, monkeypatch):
         picker = Mock(side_effect=[['C:/demo.apk', 'C:/assets.rpa'], [], None])
         monkeypatch.setattr(local_picker, 'choose', picker)
         monkeypatch.setattr(local_picker, 'available', lambda: True)
-        assert client.get('/api/session').json()['local_picker']
+        assert client.get('/api/bootstrap').json()['local_picker']
         assert client.post(url, headers=headers, json={}).json()['paths'] == ['C:/demo.apk', 'C:/assets.rpa']
         picker.assert_called_once_with(False)
         assert client.post(url, headers=headers, json={'project': True}).json()['paths'] == []
@@ -897,7 +1123,7 @@ def test_create_from_backup_then_open_export_info(api_env, monkeypatch):
     assert any('校验' in t and 'MiB' in t for t in stages)
     assert any('解压' in t and 'MiB' in t for t in stages)
     assert not list(state.temp_dir.glob('restore-*'))
-    client.post('/api/session/open', json={'name': 'restored'}).raise_for_status()
-    info = client.get('/api/current/export/info').raise_for_status().json()
+    sid = client.post('/api/sessions', json={'name': 'restored'}).raise_for_status().json()['sid']
+    info = client.get(f'/api/sessions/{sid}/export/info').raise_for_status().json()
     assert info['layer_summary']['target_language'] == 'chinese'
     assert client.get('/api/health').json()['ok']

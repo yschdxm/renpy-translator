@@ -8,6 +8,7 @@ import {
   NIcon, NInput, NInputNumber, NRadio, NRadioGroup, NSpin, useMessage,
 } from 'naive-ui'
 import { ArchiveOutline, FolderOpenOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons5'
+import { readDraft, writeDraft } from '../lib/workspaceDraft'
 import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
 import OverrideConflictsAlert, { type OverrideConflict } from '../components/OverrideConflictsAlert.vue'
@@ -92,6 +93,32 @@ const previousVersion = ref<number | null>(null)
 /** 语言切换方式：default 只默认目标语言 / float 浮标 / inline 内嵌按钮 */
 const languageSwitch = ref<LanguageSwitchMode>('default')
 
+// Only form values move between windows. A license acceptance belongs to the
+// current dialog and must never be imported from storage or another document.
+function exportForm() {
+  return {
+    mode:mode.value, targets:[...targets.value], shell:withShell.value, language:languageSwitch.value,
+    supplements:{...supplements.value}, package:androidPackage.value,
+    identity:identity.value, previous:previousVersion.value,
+  }
+}
+let restored = readDraft<ReturnType<typeof exportForm>>('export')
+if (restored && Array.isArray(restored.targets)) {
+  mode.value = restored.mode === 'platform' ? 'platform' : 'original'
+  const selectedIds = restored.targets
+  targets.value = platforms.filter(p => selectedIds.includes(p.id)).map(p => p.id)
+  withShell.value = restored.shell !== false
+  languageSwitch.value = restored.language
+  androidPackage.value = typeof restored.package === 'string' ? restored.package : ''
+  identity.value = typeof restored.identity === 'string' ? restored.identity : 'default'
+  previousVersion.value = Number.isInteger(restored.previous) ? restored.previous : null
+  for (const {id} of platforms) {
+    const path = restored.supplements?.[id]
+    if (typeof path === 'string') supplements.value[id] = path
+  }
+}
+watch(exportForm, value => writeDraft('export', value, false), {flush:'sync'})
+
 const defaultSwitchLabel = computed(() => defaultModeLabel(info.value ?? undefined))
 const targetLabel = computed(() => {
   const target = info.value?.target
@@ -143,7 +170,9 @@ async function load() {
   try {
     const result = await api.get<ExportInfo>('/api/current/export/info', request.signal)
     if (request.signal.aborted || project !== session.currentProject) return
-    if (!info.value && result.source_platform === 'android') {
+    // 即使冲突已由其他窗口解决，也须提供原草稿的复制与丢弃入口。
+    if (!info.value && readDraft<unknown[]>('export.conflicts')?.length) showConflictsDialog.value = true
+    if (!restored && !info.value && result.source_platform === 'android') {
       mode.value = 'platform'
       targets.value = ['android']
     }
@@ -191,6 +220,7 @@ async function revealExports() {
 
 onMounted(load)
 watch(() => session.currentProject, (project) => {
+  restored = undefined
   infoRequest?.abort()
   info.value = null
   mode.value = 'original'

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from live_app import running
+from live_app import running, running_project
 
 
 async def add_config(client, name='channel'):
@@ -14,6 +14,8 @@ async def add_config(client, name='channel'):
                   max_context=8192, max_tokens=1024)
     (await client.post('configs', json=config)).raise_for_status()
     (await client.post(f'configs/{name}/activate')).raise_for_status()
+    if hasattr(client, 'project'):
+        (await client.get(client.project)).raise_for_status()
     return config
 
 
@@ -24,7 +26,7 @@ async def report(client, **params):
 
 
 async def test_endpoint_change_separates_prices_and_queued_requests(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         cfg = await add_config(client)
         old = state.translator._llm.config
         price = dict(config='channel', model='mock', version=0, currency='USD', input='5')
@@ -39,6 +41,7 @@ async def test_endpoint_change_separates_prices_and_queued_requests(tmp_path):
         (await client.put('usage/prices', json=dict(price, input='8'))).raise_for_status()
         assert previous['price']['input'] == '5'
         assert old.usage_snapshot('channel', 'mock').get('price') is None
+        (await client.get(client.project)).raise_for_status()
         assert state.translator._llm.config.usage_snapshot('channel', 'mock')['price']['input'] == '8'
         queued = state.translator._llm.config
         (await client.delete('configs/channel')).raise_for_status()
@@ -53,7 +56,7 @@ def response(**usage):
 
 
 async def test_snapshot_on_send_reordered_finish_clear_and_restart(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await add_config(client)
         prices = (await client.get('usage/prices')).raise_for_status().json()
         price, = prices['items']
@@ -82,7 +85,7 @@ async def test_snapshot_on_send_reordered_finish_clear_and_restart(tmp_path):
                 await start()
                 price = (await client.put('usage/prices', json=dict(price, input=rate))).raise_for_status().json()
             await start()
-            await state.close_project()
+            (await client.delete(client.project)).raise_for_status()
         finally:
             for finish, result in reversed(pending):
                 finish.set()
@@ -358,7 +361,7 @@ def test_partial_and_fractional_prices():
 async def test_scheduled_translator_uses_target_project(tmp_path):
     from db import ProjectDatabase
 
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await add_config(client)
         folder = tmp_path / 'projects' / 'other'
         folder.mkdir()
@@ -375,6 +378,7 @@ async def test_scheduled_translator_uses_target_project(tmp_path):
             current = state.translator.config.usage_project_id
             await state.run_sync(state.app_db.insert_api_log_entry,
                                  entry('first', project_id=current, project='sample'))
+            (await client.delete(client.project)).raise_for_status()
             (await client.patch('projects/sample', json={'new_name': 'new'})).raise_for_status()
             await state.run_sync(state.app_db.insert_api_log_entry,
                                  entry('late', project_id=current, project='sample'))

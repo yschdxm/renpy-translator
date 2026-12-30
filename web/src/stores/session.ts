@@ -50,6 +50,7 @@ export const useSessionStore = defineStore('session', {
         remote?: boolean
         local_picker?: boolean
         interrupted_jobs?: number
+        active_jobs?: unknown[]
         project_version: string
         project_update_needed: boolean
       }>('/api/session')
@@ -62,28 +63,15 @@ export const useSessionStore = defineStore('session', {
       this.projectVersion = data.project_version
       this.projectUpdateNeeded = data.project_update_needed
       this.loaded = true
+      return data.active_jobs?.length
     },
     async open(name: string) {
-      const data = await api.post<{
-        current_project: string
-        has_translator: boolean
-        stats: SessionStats
-        project_version: string
-        project_update_needed: boolean
-      }>('/api/session/open', { name })
-      this.currentProject = data.current_project
-      this.hasTranslator = data.has_translator
-      this.stats = data.stats
-      this.projectVersion = data.project_version
-      this.projectUpdateNeeded = data.project_update_needed
+      if (!window.rtWorkspace) throw new Error(tr('请从应用页面操作'))
+      await window.rtWorkspace.open(name)
     },
     async close() {
-      const result = await api.post<{ model_configured?: boolean }>('/api/session/close')
-      this.currentProject = ''
-      this.stats = {}
-      this.projectVersion = ''
-      this.projectUpdateNeeded = false
-      this.hasTranslator = !!result.model_configured
+      if (!window.rtWorkspace) throw new Error(tr('请从应用页面操作'))
+      await window.rtWorkspace.close()
     },
   },
 })

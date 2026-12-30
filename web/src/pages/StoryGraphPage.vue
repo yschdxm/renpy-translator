@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { scopedUrl } from "../workspace"
 import { tr, uiLocale } from '../i18n'
 /** 剧情分支图：场景级故事图（ECharts graph series layout:'none' + 离线
  *  dagre 坐标，原生 roam 平移缩放——坐标/符号/连线/展开点在同一视图里
@@ -586,7 +587,7 @@ async function buildRenderData(): Promise<void> {
       title: s.title || s.scene_id,
       summary: s.summary,
       thumbUrl: s.thumb_file
-        ? `/api/current/graph/story/thumb/${encodeURIComponent(s.thumb_file)}`
+        ? scopedUrl(`/api/current/graph/story/thumb/${encodeURIComponent(s.thumb_file)}`)
         : '',
       progress: progressOf(s),
       dialogueCount: s.dialogue_count,
@@ -1105,7 +1106,7 @@ async function setSceneThumb(s: ApiScene, file: string) {
     const n = nodeList.find((x) => x.id === s.scene_id)
     if (n && chart) {
       n.thumbUrl = s.thumb_file
-        ? `/api/current/graph/story/thumb/${encodeURIComponent(s.thumb_file)}`
+        ? scopedUrl(`/api/current/graph/story/thumb/${encodeURIComponent(s.thumb_file)}`)
         : ''
       chart.setOption({ series: [{ data: allNodeData() }] })
     }
@@ -1197,7 +1198,7 @@ function speakersOfFull(s: ApiScene) {
         <n-space vertical size="medium">
           <div>
             <img v-if="selected.thumb_file"
-                 :src="`/api/current/graph/story/thumb/${encodeURIComponent(selected.thumb_file)}`"
+                 :src="scopedUrl(`/api/current/graph/story/thumb/${encodeURIComponent(selected.thumb_file)}`)"
                  style="width: 100%; border-radius: 6px" :alt="tr('场景')" />
             <n-space justify="space-between" align="center"
                      style="margin-top: 6px">
@@ -1253,7 +1254,7 @@ function speakersOfFull(s: ApiScene) {
                 <span class="speaker-avatar">
                   <span class="speaker-letter">{{ s.name.charAt(0) }}</span>
                   <img v-if="s.hasAvatar"
-                       :src="`/api/current/graph/avatar/${encodeURIComponent(s.variable)}`"
+                       :src="scopedUrl(`/api/current/graph/avatar/${encodeURIComponent(s.variable)}`)"
                        loading="lazy" :alt="s.name" />
                 </span>
                 {{ s.name }}
@@ -1301,7 +1302,7 @@ function speakersOfFull(s: ApiScene) {
              style="width: min(760px, 96vw)">
       <div class="thumb-grid picker">
         <img v-for="f in pagedThumbs" :key="f"
-             :src="`/api/current/graph/story/thumb/${encodeURIComponent(f)}`"
+             :src="scopedUrl(`/api/current/graph/story/thumb/${encodeURIComponent(f)}`)"
              loading="lazy" class="thumb-cand"
              :class="{ active: f === pickThumb }"
              :alt="tr('候选')"

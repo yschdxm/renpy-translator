@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from live_app import running
+from live_app import running, running_project
 from test_usage_report import add_config, report, response
 
 
@@ -83,7 +83,7 @@ async def test_override_exact_only_keeps_original_and_survives_clear_and_restart
 
 
 async def test_no_override_across_endpoint_retirement_model_or_config(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         cfg = await add_config(client)
         old = state.translator._llm.config
         stale = await current(client)
@@ -124,7 +124,7 @@ async def test_explicit_boolean_and_price_conflict_are_atomic(tmp_path):
 
 
 async def test_first_price_after_purge_uses_only_verified_usage(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await add_config(client)
         llm = state.translator._llm
         llm.config.max_tokens = None

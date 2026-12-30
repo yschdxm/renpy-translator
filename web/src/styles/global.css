@@ -2,6 +2,8 @@
    色值与尺度一律读 --rt-* 变量（由 theme/theme.ts 按主题写到 <html>），
    这里不允许出现任何 hex / rgba 字面量。 */
 
+:root { --rt-tabbar-h: 38px; }
+
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body, #app { height: 100%; margin: 0; }

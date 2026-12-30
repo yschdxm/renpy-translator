@@ -10,7 +10,8 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolResult, TextContent
 
 from . import generate
-from .curated import register_curated
+from .bridge import connection
+from .curated import register_curated, wait_description
 
 _INSTRUCTIONS = """\
 这是 Ren'Py 游戏翻译工具（renpy-translator）的 MCP 接口。可用能力覆盖：
@@ -18,13 +19,14 @@ _INSTRUCTIONS = """\
 导出导入、定时任务、任务中心、诊断日志、模型配置与提示词。
 
 工作流约定：
-- 长任务（批量翻译/导出/建图/扫描等）先调 start_* 拿到 {job_id}，
-  再用 wait_job 等待；不要在一次工具调用里阻塞等待数分钟的任务。
-- wait_job 返回 waiting_input 时，按 question.type 构造答案调用 answer_job，
-  然后再次 wait_job 继续。
+- 启动长任务取得 job_id 后用 wait_job 分段等待。
+- wait_job 返回 waiting_input 时，按 question.type 构造答案，按 hint 中的工具与参数回答后继续等待。
 - 危险操作（删除项目、覆盖式导入等）必须传 confirm=true，否则会被拒绝。
 - 导出产物通过返回值里的绝对 path（同机可直接读）或 download_url 获取。
-- 多数 /current/* 操作需要先 open_project 打开项目；未打开会返回 NO_PROJECT 错误。
+- 通过项目列表（精选 list_projects，全量 api_get_projects）取得 project_id 后调用 open_project，
+  显式传返回的 sid，完成后 close_project。
+- 要求 operation_id 的操作（含全量模式所有 api_post_*）使用新的 32 位小写十六进制编号，
+  重试同一操作沿用原编号。
 """
 
 _SECURITY = TransportSecuritySettings(
@@ -32,6 +34,9 @@ _SECURITY = TransportSecuritySettings(
     allowed_hosts=['127.0.0.1:*', 'localhost:*'],
     allowed_origins=[],
 )
+
+
+_SHARED = {'wait_job', 'open_project', 'close_project'}
 
 
 class RouterMCPServer(MCPServer):
@@ -59,11 +64,31 @@ class RouterMCPServer(MCPServer):
         if self._mode() != 'full':
             return base
         tools, _table = self._full()
-        # full = api_* 镜像 + wait_job（REST 无法表达的聚合）；不叠精选
-        wait = next((t for t in base if t.name == 'wait_job'), None)
-        return list(tools) + ([wait] if wait else [])
+        shared = []
+        for tool in base:
+            if tool.name not in _SHARED:
+                continue
+            if tool.name == 'wait_job':
+                tool = tool.model_copy(update={'description': wait_description(True)})
+            shared.append(tool)
+        return list(tools) + shared
 
     async def call_tool(self, name, arguments, context=None):
+        # SDK associates the transport session with the actual tool invocation.
+        request = context.request_context.request if context is not None else None
+        owner = request.headers.get('mcp-session-id') if request is not None else None
+        if request is not None and not owner:
+            return CallToolResult(content=[TextContent(type='text', text='[NO_SESSION] 请重新连接')], is_error=True)
+        token = connection.set(owner)
+        try:
+            return await self._dispatch(name, arguments, context)
+        finally:
+            connection.reset(token)
+
+    async def _dispatch(self, name, arguments, context):
+        full = self._mode() == 'full'
+        if name not in _SHARED and full != name.startswith('api_'):
+            return CallToolResult(content=[TextContent(type='text', text='未知工具')], is_error=True)
         if name.startswith('api_'):
             _tools, table = self._full()
             return await generate.dispatch_full(self._host_app, name,
@@ -81,7 +106,7 @@ def install_mcp(app: FastAPI) -> MCPServer:
         name='renpy-translator',
         instructions=_INSTRUCTIONS,
     )
-    register_curated(mcp, app)
+    register_curated(mcp, app, mcp._mode)
 
     # 先取子应用：此后 mcp.session_manager 才存在（SDK 要求）
     mcp_app = mcp.streamable_http_app(

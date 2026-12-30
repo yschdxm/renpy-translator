@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from live_app import running
+from live_app import running, running_project
 import launcher_locale
 import prompt_store
 from server.api import preferences
@@ -20,7 +20,7 @@ def restore_ui_locale():
 
 
 async def test_locale_preferences_roundtrip(tmp_path, monkeypatch, restore_ui_locale):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         state.app_db.set_setting('project_defaults', '{"preset": "light"}')
         data = (await client.get('preferences')).raise_for_status().json()
         assert data['values']['ui_locale'] == 'system'

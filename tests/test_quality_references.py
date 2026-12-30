@@ -126,24 +126,24 @@ def test_old_reference_requires_current_export_winner(sample_project, action, wi
 
 
 async def test_disappeared_name_conflict_rejects_all_actions(tmp_path, monkeypatch):
-    from live_app import running, conflict
+    from live_app import running_project, conflict
     from test_names_batch import configure
 
     calls = Mock(return_value=('模型译文', []))
     monkeypatch.setattr(AITranslator, 'translate_text', calls)
     monkeypatch.setattr('llm_client.LLMClient._init_client', lambda self: None)
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         await configure(client)
         db = state.db
         db.update_character_cn_name('Anna1', '甲', 'a1')
         db.insert_dialogues([dict(original_text='Anna1', translated_text='乙', is_translated=True)])
-        url = 'current/export/override-conflicts'
+        url = client.project + '/export/override-conflicts'
         data = (await client.get(url)).raise_for_status().json()
         row, = data['rows']
         db.insert_ui_texts([dict(original_text='Anna1', translated_text='甲', is_translated=True)])
         assert not (await client.get(url)).raise_for_status().json()['rows']
         for action in ('suggest', 'save', 'save_reference'):
-            response = await client.post(f"current/quality/dialogue/{row['entry_id']}", json=dict(
+            response = await client.post(f"{client.project}/quality/dialogue/{row['entry_id']}", json=dict(
                 action=action, project=data['project'], revision=row['revision'], reference='name',
                 variable='a1', translation='过期', model_revision=data['model_revision']))
             conflict(response, 'QUALITY_CONFLICT')

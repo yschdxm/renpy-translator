@@ -5,6 +5,7 @@ import { NCheckbox, NConfigProvider, NInput } from 'naive-ui'
 import { flushPromises, mount } from '@vue/test-utils'
 import ExportPage from '../src/pages/ExportPage.vue'
 import FontPreview from '../src/components/FontPreview.vue'
+import * as drafts from '../src/lib/workspaceDraft'
 import { api, toastError } from '../src/api/client'
 import { applyPreferences } from '../src/i18n'
 import { fontSampleFor } from '../src/composables/useFontFace'
@@ -88,6 +89,34 @@ describe('ExportPage 导出游戏页', () => {
     expect(w.text()).not.toContain('demo game-translated.zip')
     expect(api.post).not.toHaveBeenCalled()
     w.unmount()
+  })
+
+  it('拆窗恢复导出设置，不能恢复许可或自动开始打包', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...fullInfo, source_platform: 'android' })
+    const read = vi.spyOn(drafts, 'readDraft').mockReturnValue({
+      mode:'platform', targets:['pc','android','unknown'], shell:false, language:'default',
+      package:'game.demo', identity:'local', previous:42, supplements:{android:'sample.apk'}, license:true,
+    })
+    const write = vi.spyOn(drafts, 'writeDraft')
+    const w = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
+    try {
+      await flushPromises()
+      expect(read).toHaveBeenCalledWith('export')
+      const license = w.findAllComponents(NCheckbox).find(c => c.text().includes('许可协议'))!
+      expect(license.props('checked')).toBe(false)
+      expect((w.get('input[aria-label="applicationId"]').element as HTMLInputElement).value).toBe('game.demo')
+      await license.trigger('click')
+      await w.get('input[aria-label="Signing ID"]').setValue('updated')
+      expect(write).toHaveBeenLastCalledWith('export', {
+        mode:'platform', targets:['pc','android'], shell:false, language:'default',
+        package:'game.demo', identity:'updated', previous:42, supplements:{android:'sample.apk'},
+      }, false)
+      expect(api.post).not.toHaveBeenCalled()
+    } finally {
+      w.unmount()
+      read.mockRestore()
+      write.mockRestore()
+    }
   })
 
   it('Android 来源预选平台，按有效目标发送，切换项目清除许可与输入', async () => {

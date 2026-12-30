@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { tr } from './i18n'
+import { followWorkspaceLanguage, tr } from './i18n'
+import DraftStatus from './components/DraftStatus.vue'
+import { useJobStream } from './composables/useJobStream'
+import { projectId } from './workspace'
 import { jobTitle } from './i18n/jobTitle'
 import { jobStage } from './i18n/jobStage'
 /** 应用主体（在 message/dialog provider 内，可用 useMessage）
@@ -7,24 +10,24 @@ import { jobStage } from './i18n/jobStage'
  * 骨架是流式 CSS Grid：侧栏 | 顶栏 / 内容区 / 状态栏，全部占位、没有 fixed
  * 叠放——状态栏不再压内容区，页面滚动区由各页 PageShell 自己提供。
  */
-import { computed, defineAsyncComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, h, nextTick, onMounted, onUnmounted, ref, shallowReactive, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  NBadge, NButton, NDropdown, NEllipsis, NIcon, NMenu, NModal, NSpace, NSpin, NSwitch,
+  NBadge, NButton, NDropdown, NEllipsis, NIcon, NMenu, NModal, NSpace, NSpin,
   NTag, NText, useMessage,
 } from 'naive-ui'
 import type { DropdownOption, MenuOption } from 'naive-ui'
 import {
   BarChartOutline, AddOutline, BookOutline, ChatbubblesOutline, ChevronBackOutline, ChevronDownOutline,
-  ChevronForwardOutline, CloseOutline, CloudUploadOutline, ColorPaletteOutline, DesktopOutline,
+  ChevronForwardOutline, CloseOutline, CloudUploadOutline, ColorPaletteOutline,
   DocumentTextOutline, DownloadOutline, ExtensionPuzzleOutline, FolderOpenOutline,
-  ArchiveOutline, SettingsOutline, FolderOutline, GitBranchOutline, GridOutline, HeartOutline, HelpCircleOutline, LanguageOutline,
-  MoonOutline, NotificationsOutline, PeopleOutline, PulseOutline, ShareSocialOutline,
-  SparklesOutline, SunnyOutline, TextOutline, TimeOutline, WarningOutline,
+  ArchiveOutline, SettingsOutline, FolderOutline, GitBranchOutline, GridOutline, HeartOutline, LanguageOutline,
+  NotificationsOutline, PeopleOutline, PulseOutline, ShareSocialOutline,
+  SparklesOutline, TextOutline, TimeOutline, WarningOutline,
 } from '@vicons/ionicons5'
 import { useSessionStore } from './stores/session'
 import { useProjectsStore } from './stores/projects'
-import { useJobsStore, type JobView } from './stores/jobs'
+import { JOB_TERMINAL_STATUS, useJobsStore, type JobView } from './stores/jobs'
 import { activeProgress, percent } from './lib/progress'
 import { useUploadsStore } from './stores/uploads'
 import TargetPromptConfirm from './components/TargetPromptConfirm.vue'
@@ -32,15 +35,13 @@ import JobProgressDialog from './components/JobProgressDialog.vue'
 import JobsDrawer from './components/JobsDrawer.vue'
 import UploadProgressDialog from './components/UploadProgressDialog.vue'
 import EmbeddedReviewDialog from './components/EmbeddedReviewDialog.vue'
+import TranslationCandidates from './components/TranslationCandidates.vue'
 import { renderIcon } from './components/icons'
-import { useThemeStore, type ThemeMode } from './theme/theme'
 import { api, copyWithFeedback, toastError } from './api/client'
 import { openUrl } from './api/native'
 import { clearPageScrollPositions, recordActiveScrollPosition } from './composables/usePageScroll'
 import { loadPreferences, watchRuntimeLocale } from './i18n/sync'
 import type { Setup } from './composables/preferences'
-import SetupChecklist from './components/SetupChecklist.vue'
-import { projectChecklist, checklistRoute } from './composables/onboarding'
 // 更新日志与仓库 CHANGELOG.md 同源（构建时 ?raw 打入 web/dist，随包发布）
 import changelogMd from '../../CHANGELOG.md?raw'
 import { renderMd } from './helpContent'
@@ -53,7 +54,6 @@ function modelChanged() {
 const projectsStore = useProjectsStore()
 const jobsStore = useJobsStore()
 const uploadsStore = useUploadsStore()
-const themeStore = useThemeStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -89,8 +89,9 @@ function nav(label: string, key: string, icon: object, extra?: MenuOption['extra
 }
 
 /** 无项目时流程组退化为单个「项目库」入口 */
+const projectPage = computed(() => !!projectId || !!session.currentProject)
 const menuOptions = computed<MenuOption[]>(() => {
-  const hasProject = !!session.currentProject
+  const hasProject = projectPage.value
   const flowChildren: MenuOption[] = hasProject
     ? [
         nav(tr('概览'), '/overview', GridOutline),
@@ -101,9 +102,10 @@ const menuOptions = computed<MenuOption[]>(() => {
         nav(tr('术语表'), '/glossary', BookOutline),
         nav(tr('字体配置'), '/font-config', LanguageOutline),
         nav(tr('导出游戏'), '/export', DownloadOutline),
-        nav(tr('定时任务'), '/schedule', TimeOutline),
+        ...(!window.rtWorkspace ? [nav(tr('定时任务'), '/schedule', TimeOutline)] : []),
       ]
-    : [nav(tr('项目库'), '/projects', FolderOpenOutline)]
+    : [nav(tr('项目库'), '/projects', FolderOpenOutline), nav(tr('定时任务'), '/schedule', TimeOutline)]
+  if (!hasProject) flowChildren.push(nav(tr('任务中心'), '/jobs', NotificationsOutline))
   const groups: MenuOption[] = [
     { type: 'group', key: 'g-flow', get label() { return tr('流程') }, children: flowChildren },
   ]
@@ -115,12 +117,18 @@ const menuOptions = computed<MenuOption[]>(() => {
       ],
     })
   }
+  if (projectId) {
+    groups.push({ type: 'group', key: 'g-project', get label() { return tr('设置') },
+      children: [nav(tr('翻译模式'), '/translation', SettingsOutline),
+        nav(tr('提示词设置'), '/prompts', DocumentTextOutline)] })
+    return groups
+  }
   groups.push({
     type: 'group', key: 'g-settings', get label() { return tr('设置') }, children: [
       // 未配置 = 提示标（可点击性由主操作禁用+本页入口承担）
       nav(tr('偏好设置'), '/preferences', SettingsOutline),
       nav(tr('游戏备份'), '/backups', ArchiveOutline),
-      nav(tr('模型配置'), '/settings', SparklesOutline, session.hasTranslator ? undefined
+      nav(tr('模型配置'), '/models', SparklesOutline, session.hasTranslator ? undefined
         : () => h(NTag, { size: 'tiny', type: 'warning' }, () => tr('未配置'))),
       nav(tr('路径配置'), '/paths', FolderOutline),
       nav(tr('软件内字体'), '/fonts', ColorPaletteOutline),
@@ -171,6 +179,10 @@ const projectMenuOptions = computed<DropdownOption[]>(() => {
   return [...list, ...actions]
 })
 
+function projectMenuVisible(show: boolean) {
+  if (show && projectId) void projectsStore.refresh().catch(e => toastError(message, e))
+}
+
 async function onProjectMenuSelect(key: string) {
   if (key.startsWith('open:')) await onProjectChange(key.slice(5))
   else if (key === 'create') await gotoProjectsDialog('create')
@@ -191,6 +203,7 @@ async function gotoProjectsDialog(dialog: 'create' | 'import') {
 async function closeProject() {
   try {
     await session.close()
+    if (window.rtWorkspace) return
     await projectsStore.refresh()
     await router.push('/projects')
   } catch (e) {
@@ -217,56 +230,7 @@ function progressPct(it: { done: number; total: number }) {
   return `${percent(it.done / it.total)}%`
 }
 
-// ---- 顶栏帮助/关于菜单（检查更新等低频维护收进这里） ----
-const aboutVisible = ref(false)
 const appVersion = ref('')
-const guideVisible = ref(false)
-const guideExported = ref('')
-const guideItems = computed(() => projectChecklist(session,
-  !!session.currentProject && guideExported.value === session.currentProject))
-
-async function openGuide() {
-  guideVisible.value = true
-  guideExported.value = ''
-  const project = session.currentProject
-  if (!project) return
-  try {
-    const packages = await api.get<unknown[]>(`/api/projects/${encodeURIComponent(project)}/packages`)
-    if (packages.length && session.currentProject === project) guideExported.value = project
-  } catch { /* 导出历史不可用时仍可浏览引导 */ }
-}
-
-function goToGuideStep(key: string) {
-  guideVisible.value = false
-  void router.push(checklistRoute(key))
-}
-
-const helpMenuOptions: DropdownOption[] = [
-  { get label() { return tr('新手引导') }, key: 'guide' },
-  { get label() { return tr('检查更新') }, key: 'check-update' },
-  { get label() { return tr('关于') }, key: 'about' },
-]
-
-function onHelpMenuSelect(key: string) {
-  if (key === 'guide') void openGuide()
-  else if (key === 'check-update') checkUpdate(false)
-  else if (key === 'about') aboutVisible.value = true
-}
-
-// ---- 主题：跟随系统 / 深色 / 浅色（持久化在 localStorage['rt.theme']） ----
-const themeOptions: DropdownOption[] = [
-  { get label() { return tr('跟随系统') }, key: 'system', icon: renderIcon(DesktopOutline) },
-  { get label() { return tr('深色') }, key: 'dark', icon: renderIcon(MoonOutline) },
-  { get label() { return tr('浅色') }, key: 'light', icon: renderIcon(SunnyOutline) },
-]
-const themeLabel = computed(() =>
-  themeOptions.find((o) => o.key === themeStore.mode)?.label ?? '跟随系统')
-const themeIcon = computed(() =>
-  themeStore.mode === 'dark' ? MoonOutline : themeStore.mode === 'light' ? SunnyOutline : DesktopOutline)
-
-function onThemeSelect(key: string) {
-  themeStore.setMode(key as ThemeMode)
-}
 
 // ---- 任务中心（状态栏 + 铃铛 + 抽屉） ----
 const jobsDrawerOpen = ref(false)
@@ -302,23 +266,25 @@ const bellType = computed<'error' | 'info'>(() =>
   (waitingJobs.value.length || failedInView.value.length) ? 'error' : 'info')
 
 function openJobsDrawer() {
+  if (!projectPage.value) { void router.push('/jobs'); return }
   jobsDrawerOpen.value = true
 }
 
 function openFirstWaiting() {
   const j = waitingJobs.value[0]
   if (j) jobsStore.openDialog(j.id)
-  else jobsDrawerOpen.value = true
+  else openJobsDrawer()
 }
 
-function onOpenJobsEvent() {
-  jobsDrawerOpen.value = true
+function missingProject() { message.warning(tr('项目已变化，请打开原项目并核对范围')) }
+function toggleJobs() {
+  if (projectPage.value) jobsDrawerOpen.value = !jobsDrawerOpen.value
+  else openJobsDrawer()
 }
-
 function onDrawerKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
     e.preventDefault()
-    jobsDrawerOpen.value = !jobsDrawerOpen.value
+    if (!e.repeat) toggleJobs()
   }
 }
 
@@ -326,11 +292,31 @@ function onDrawerKeydown(e: KeyboardEvent) {
 const dialogJobs = computed(() =>
   [...jobsStore.jobs.values()].filter((j) => j.dialogOpen))
 
+const needsProjectAlert = (kind: string) => kind === 'project.create' || kind === 'project.update'
+// 只有顶层文档弹出建项提醒。NModal 挂到 body，主页隐藏时仍可答复，无需切走编辑中的项目。
+// 以已核对的快照为准。收起同一个问题后不再打扰，其他待答任务等当前弹窗关闭。
+if (!projectId) {
+  const shown = new WeakMap<JobView, string>()
+  watchEffect(() => {
+    const current = dialogJobs.value[0]
+    for (const job of current ? [current] : jobsStore.jobs.values()) {
+      if (!needsProjectAlert(job.kind)) continue
+      const question = !job.cancelling && job.status === 'waiting_input' && job.question?.question_id
+      const alert = question ? 'question:' + question
+        : job.status === 'failed' && !jobsStore.seenFailures.has(job.id) ? 'failed' : ''
+      if (!alert || shown.get(job) === alert) continue
+      shown.set(job, alert)
+      if (!current) jobsStore.openDialog(job.id)
+      break
+    }
+  })
+}
+
 async function onProjectChange(name: string | null) {
   if (!name) return
   try {
     await session.open(name)
-    await projectsStore.refresh()
+    if (!window.rtWorkspace) await projectsStore.refresh()
   } catch (e) {
     // 打开失败（项目被删/db 损坏）：提示并刷新会话与列表，
     // 选择器绑定 session.currentProject，刷新后自动回退到实际当前项目
@@ -344,15 +330,19 @@ function onMenu(key: string) {
   router.push(key)
 }
 
-/** 通用 confirm 问题回答：action 如 'delete'/'keep'/'cancel'（也兼容布尔） */
-async function answerConfirm(job: JobView, action: string | boolean) {
-  const q = job.question
-  if (!q) return
+// HTTP 成功和 answered 快照之间仍可能再次点击，按原问题去重。
+const submitted = shallowReactive(new WeakMap<JobView, string>())
+async function answerConfirm(job: JobView, action: string | boolean | Record<string, unknown>,
+                             questionId = job.question?.question_id) {
+  if (!questionId || job.question?.question_id !== questionId || submitted.get(job) === questionId) return
+  submitted.set(job, questionId)
   try {
-    await jobsStore.answer(job.id, q.question_id,
-      typeof action === 'boolean' ? { ok: action } : { action })
+    const answer = typeof action === 'boolean' ? { ok: action }
+      : typeof action === 'string' ? { action } : action
+    await jobsStore.answer(job.id, questionId, answer)
   } catch (e) {
-    toastError(message, e)
+    if (submitted.get(job) === questionId) submitted.delete(job)
+    if (job.question?.question_id === questionId) toastError(message, e)
   }
 }
 
@@ -369,17 +359,13 @@ interface UpdateInfo {
 const updateInfo = ref<UpdateInfo | null>(null)
 const updateVisible = ref(false)
 const checkingUpdate = ref(false)
-const autoUpdateCheck = ref(true)
 const PreferencesForm = defineAsyncComponent(() => import('./components/PreferencesForm.vue'))
 const initialSetup = ref<Setup>()
 let stopLocaleSync: (() => void) | undefined
 const reportLocaleError = (error: unknown) => toastError(message, error)
-function preferencesChanged(e: Event) {
-  autoUpdateCheck.value = (e as CustomEvent<boolean>).detail
-}
+function checkFromSettings() { void checkUpdate(false) }
 function finishSetup(enabled: boolean) {
   initialSetup.value = undefined
-  autoUpdateCheck.value = enabled
   if (enabled) void checkUpdate(true)
 }
 
@@ -399,16 +385,6 @@ async function checkUpdate(silent: boolean) {
     if (!silent) toastError(message, e)
   } finally {
     checkingUpdate.value = false
-  }
-}
-
-async function onAutoCheckChange(v: boolean) {
-  try {
-    await api.put('/api/updates/auto-check', { enabled: v })
-    autoUpdateCheck.value = v
-    window.dispatchEvent(new CustomEvent('rt:auto-check', { detail: v }))
-  } catch (e) {
-    toastError(message, e)  // 保存失败保持原状态
   }
 }
 
@@ -459,7 +435,50 @@ const serverDown = ref(false)
 const restarting = ref(false)
 let heartbeatTimer: number | undefined
 let heartbeatFails = 0
-let appEvents: EventSource | undefined
+useJobStream(onAppEvent)
+const fetching = new Set<string>()
+const completed = new Set<string>()
+let historyQueued = false
+function refreshTerminal(id: string) {
+  if (completed.has(id)) return
+  completed.add(id)
+  if (historyQueued) return
+  historyQueued = true
+  void nextTick(() => {
+    historyQueued = false
+    void jobsStore.refreshHistory()
+  })
+}
+
+// 应用摘要可能断流。重连补查与终态通知共用持久状态，查看历史不重复刷新。
+watch(() => jobsStore.activeJobs.map(job => job.id), (_, previous) => {
+  for (const id of previous) {
+    const job = jobsStore.jobs.get(id)
+    if (job && JOB_TERMINAL_STATUS.includes(job.status)) refreshTerminal(id)
+  }
+})
+
+function onJobSummary(event: Event) {
+  const { job_id, status, event: kind, project_id, kind: task } = (event as CustomEvent).detail
+  if (!window.rtWorkspace || (projectId && project_id !== projectId)) return
+  if (typeof job_id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(job_id) || completed.has(job_id)) return
+  const tracked = jobsStore.jobs.get(job_id)
+  const terminal = JOB_TERMINAL_STATUS.includes(status)
+  const critical = terminal || kind === 'question' || kind === 'answered' || kind === 'stopping'
+  if (tracked && (critical || (window.rtPageVisible !== false && !document.hidden) ||
+      (!projectId && tracked.dialogOpen))) {
+    jobsStore.invalidate(job_id)
+  }
+  if (!projectId && needsProjectAlert(task) && (kind === 'question' || status === 'failed')) {
+    // 快速失败时活跃列表已不含该任务。按 ID 回放，摘要本身不携带问题和错误详情。
+    const job = jobsStore.jobs.get(job_id)
+    if (!job || job.sseFailed) jobsStore.track(job_id, undefined, false)
+  }
+  if (terminal) return refreshTerminal(job_id)
+  if (!['log','question'].includes(kind) || jobsStore.jobs.has(job_id) || fetching.has(job_id)) return
+  fetching.add(job_id)
+  void jobsStore.restore().catch(() => {}).finally(() => fetching.delete(job_id))
+}
 
 interface PortChange {
   port: number
@@ -512,6 +531,15 @@ function maybeShowHomeNotice(data: {
   }
 }
 
+let restartIdentity: {root:string; service:string} | undefined
+let restartDisposed = false
+function healthIdentity(data: {ok?:boolean; data_root_id?:unknown; service_id?:unknown}) {
+  if (data?.ok === true && typeof data.data_root_id === 'string' && data.data_root_id.trim() &&
+      typeof data.service_id === 'string' && data.service_id.trim()) {
+    return {root:data.data_root_id, service:data.service_id}
+  }
+}
+
 async function heartbeat() {
   if (restarting.value) return  // 重启期间由 pollRestart 负责探测
   try {
@@ -524,6 +552,7 @@ async function heartbeat() {
     // 顺带取版本号（关于菜单展示）
     try {
       const data = await resp.json()
+      if (!restarting.value) restartIdentity ??= healthIdentity(data)
       if (typeof data.version === 'string') appVersion.value = data.version
       checkStartupPorts(data.port_changes)
       maybeShowHomeNotice(data)
@@ -534,18 +563,37 @@ async function heartbeat() {
   }
 }
 
-/** 自动重启期间轮询健康检查，恢复后整页刷新（数据根已换，前端状态全重来） */
+/** 桌面只走原生身份探测。浏览器只在同一数据根出现新实例后请求外壳保护全部编辑器。 */
+async function restartProbe() {
+  const resp = await fetch('/api/health', {signal: AbortSignal.timeout(3000), cache:'no-store'})
+  return resp.ok ? healthIdentity(await resp.json()) : undefined
+}
 async function pollRestart() {
+  if (projectId || window.pywebview || restarting.value || restartDisposed) return
+  const previous = restartIdentity
+  if (!previous) {
+    serverDown.value = true
+    return
+  }
+  restarting.value = true
   for (let i = 0; i < 60; i++) {
     await new Promise((r) => setTimeout(r, 2000))
+    if (restartDisposed || window.pywebview) { restarting.value = false; return }
     try {
-      const resp = await fetch('/api/health', {
-        signal: AbortSignal.timeout(3000),
-      })
-      if (resp.ok) {
-        location.reload()
-        return
+      const current = await restartProbe()
+      if (!current || current.root !== previous.root || current.service === previous.service) continue
+      restarting.value = false
+      if (restartDisposed || window.pywebview) return
+      serverDown.value = false
+      // 用户确认和草稿保存可能耗时，导航前再次核对刚才探测到的实例。
+      const verify = async () => {
+        const latest = await restartProbe()
+        return !restartDisposed && !window.pywebview && latest?.root === current.root &&
+          latest.service === current.service
       }
+      window.dispatchEvent(new CustomEvent('rt-window-closing',
+        {detail:{reason:'browser-restart', retry:pollRestart, verify}}))
+      return
     } catch { /* 服务还没起来 */ }
   }
   // 超时：按服务停止处理，让用户手动重连
@@ -557,31 +605,47 @@ async function pollRestart() {
 function onAppEvent(ev: MessageEvent) {
   const data = JSON.parse(ev.data)
   if (data.type === 'shutdown') {
-    const pvw = (window as { pywebview?: { api: { close_window(): void } } }).pywebview
-    if (pvw) {
-      pvw.api.close_window()
+    if (window.pywebview) {
+      // The shell flushes every document and arbitrates close, including --mode stop.
+      window.dispatchEvent(new CustomEvent('rt-window-closing', { detail:{ reason:'shutdown' } }))
     } else {
       serverDown.value = true
     }
   } else if (data.type === 'restarting') {
-    restarting.value = true
-    pollRestart()
+    void pollRestart()
   }
 }
 
+const sessionFailed = ref(false)
+async function startEditor() {
+  sessionFailed.value = false
+  try {
+    const count = await session.refresh()
+    // 活跃任务仍需带实时取消状态的快照。空列表已由本会话确认。
+    if (count !== 0) await jobsStore.restore()
+  } catch (e) {
+    sessionFailed.value = !session.loaded
+    toastError(message, e)
+  } finally {
+    window.dispatchEvent(new Event('rt:session-rendered'))
+  }
+}
+if (projectId) stopLocaleSync = followWorkspaceLanguage()
+
 onMounted(async () => {
-  // 应用级事件流（服务关停广播）
-  appEvents = new EventSource('/api/events')
-  appEvents.addEventListener('app', onAppEvent)
   // 看门狗提示（服务异常死亡）：仅提示，不关窗
   window.addEventListener('rt-server-lost', () => { serverDown.value = true })
 
   // 任务中心入口：toast「查看任务」与 Ctrl+J
   window.addEventListener('keydown', onDrawerKeydown)
-  window.addEventListener('rt:open-jobs', onOpenJobsEvent)
+  window.addEventListener('rt:open-jobs', openJobsDrawer)
+  window.addEventListener('rt:toggle-jobs', toggleJobs)
+  window.addEventListener('rt:project-not-found', missingProject)
 
   window.addEventListener('rt:model-changed', modelChanged)
-  window.addEventListener('rt:preferences', preferencesChanged)
+  if (!projectId) window.addEventListener('rt:check-update', checkFromSettings)
+  window.addEventListener('rt:job-summary', onJobSummary)
+  if (projectId) return startEditor()
   stopLocaleSync = watchRuntimeLocale(reportLocaleError)
   heartbeatTimer = setInterval(heartbeat, 5000)
   // 首次路由的异步组件可能晚于会话返回，等重定向完成再分流。
@@ -592,7 +656,6 @@ onMounted(async () => {
   // 首次设置结束前不向外部发起更新检查。
   try {
     const setup = await loadPreferences(reportLocaleError)
-    autoUpdateCheck.value = setup.values.auto_check
     if (!setup.completed) initialSetup.value = setup
     else if (setup.values.auto_check) void checkUpdate(true)
   } catch (e) { toastError(message, e) }
@@ -620,7 +683,7 @@ onMounted(async () => {
       '/api/updates/changelog-shown')
     const cur = appVersion.value
     const sec = cur ? changelogSection(cur) : null
-    // 全新安装优先展示项目库引导，后续版本仍正常提示更新日志。
+    // 全新安装优先展示项目库，后续版本仍正常提示更新日志。
     if (!shown && !projectsStore.list.length && !session.hasTranslator && sec) {
       await api.put('/api/updates/changelog-shown', { version: cur })
     } else if (sec && shown !== cur) {
@@ -634,17 +697,20 @@ onMounted(async () => {
 onUnmounted(() => {
   stopLocaleSync?.()
   window.removeEventListener('rt:model-changed', modelChanged)
-  window.removeEventListener('rt:preferences', preferencesChanged)
+  if (!projectId) window.removeEventListener('rt:check-update', checkFromSettings)
+  restartDisposed = true
   clearInterval(heartbeatTimer)
-  appEvents?.close()
+  window.removeEventListener('rt:job-summary', onJobSummary)
   window.removeEventListener('keydown', onDrawerKeydown)
-  window.removeEventListener('rt:open-jobs', onOpenJobsEvent)
+  window.removeEventListener('rt:open-jobs', openJobsDrawer)
+  window.removeEventListener('rt:toggle-jobs', toggleJobs)
+  window.removeEventListener('rt:project-not-found', missingProject)
 })
 </script>
 
 <template>
   <TargetPromptConfirm />
-  <div class="app-shell" :class="{ 'app-shell--collapsed': siderCollapsed }">
+  <div class="app-shell" :class="{ 'app-shell--collapsed': siderCollapsed, 'app-shell--home': !projectPage }">
     <!-- 侧栏：品牌 + 导航；可折叠为纯图标 -->
     <aside class="app-sider">
       <div class="sider-brand">
@@ -675,8 +741,8 @@ onUnmounted(() => {
     </aside>
 
     <!-- 顶栏：项目上下文 + 进度 + 全局动作 -->
-    <header class="app-header">
-      <n-dropdown trigger="click" :options="projectMenuOptions" @select="onProjectMenuSelect">
+    <header v-if="projectPage" class="app-header">
+      <n-dropdown trigger="click" :options="projectMenuOptions" @select="onProjectMenuSelect" @update:show="projectMenuVisible">
         <n-button size="small" class="project-btn">
           <template #icon><n-icon><folder-open-outline /></n-icon></template>
           <n-ellipsis style="max-width: 220px">
@@ -703,17 +769,6 @@ onUnmounted(() => {
         <n-button size="small" quaternary :render-icon="renderIcon(NotificationsOutline)"
                   @click="openJobsDrawer">{{ tr('任务中心') }}</n-button>
       </n-badge>
-      <n-dropdown trigger="click" placement="bottom-end"
-                  :options="themeOptions" @select="onThemeSelect">
-        <n-button size="small" quaternary :render-icon="renderIcon(themeIcon)"
-                  :title="`${tr('主题：')}${themeLabel}`">{{ themeLabel }}</n-button>
-      </n-dropdown>
-      <!-- 帮助/关于：低频维护不再占黄金位 -->
-      <n-dropdown trigger="click" placement="bottom-end"
-                  :options="helpMenuOptions" @select="onHelpMenuSelect">
-        <n-button size="small" quaternary circle :render-icon="renderIcon(HelpCircleOutline)"
-                  :title="tr('帮助与关于')" />
-      </n-dropdown>
     </header>
 
     <!-- 内容区：每页 PageShell 自带滚动区；这里不滚动 -->
@@ -724,7 +779,8 @@ onUnmounted(() => {
       <!-- keep-alive 全页面：切走保留页码/筛选/滚动位置，返回时按当前查询
            后台刷新（usePageScroll）；key=path+项目+epoch 保证 /strings 与
            /dialogue 各自实例、切项目重挂载；max 限制缓存内存增长 -->
-      <router-view v-slot="{ Component }">
+      <n-button v-if="sessionFailed" @click="startEditor">{{ tr('重试') }}</n-button>
+      <router-view v-if="!projectId || session.loaded" v-slot="{ Component }">
         <keep-alive :max="12">
           <component :is="Component" :key="pageInstanceKey" />
         </keep-alive>
@@ -759,14 +815,17 @@ onUnmounted(() => {
         </n-button>
       </n-space>
       <span style="flex: 1" />
+      <draft-status />
       <n-text v-if="appVersion" depth="3" class="rt-fs12">v{{ appVersion }}</n-text>
-      <n-text depth="3" class="rt-fs12">Ctrl+J</n-text>
-      <n-button size="tiny" quaternary @click="openJobsDrawer">{{ tr('任务中心') }}</n-button>
+      <template v-if="projectPage">
+        <n-text depth="3" class="rt-fs12">Ctrl+J</n-text>
+        <n-button size="tiny" quaternary @click="openJobsDrawer">{{ tr('任务中心') }}</n-button>
+      </template>
     </footer>
   </div>
 
-  <!-- 任务中心抽屉 -->
-  <jobs-drawer v-model:show="jobsDrawerOpen" />
+  <!-- 抽屉及遮罩只占项目内容区。主页任务统一进入侧栏对应的页面。 -->
+  <jobs-drawer v-if="projectPage" v-model:show="jobsDrawerOpen" to=".app-main" />
 
   <!-- 自动重启遮罩（迁移后清理占用文件）：服务恢复后自动刷新页面 -->
   <n-modal :show="restarting" preset="card" :title="tr('正在重启服务')" style="width: min(400px, 96vw)"
@@ -823,12 +882,6 @@ onUnmounted(() => {
     </template>
   </n-modal>
 
-  <n-modal :mask-closable="false" v-model:show="guideVisible" style="width: min(540px, 94vw)">
-    <setup-checklist :items="guideItems" :current-key="guideItems.find(i => !i.done)?.key"
-                     browse :current-cta="tr('前往')" :dismiss-label="tr('关闭')"
-                     @action="goToGuideStep" @dismiss="guideVisible = false" />
-  </n-modal>
-
   <n-modal :show="portNotices.length > 0 && !initialSetup && !homeNoticeVisible && !changelogVisible && !updateVisible"
            preset="card" :title="tr('端口已更换')" style="width: min(480px, 96vw)"
            :mask-closable="false" @update:show="portNotices = []">
@@ -868,31 +921,6 @@ onUnmounted(() => {
       <preferences-form :setup="initialSetup" initial @done="finishSetup" />
     </div>
   </n-modal>
-  <!-- 关于（版本 + 自动检查开关 + 手动检查入口） -->
-  <n-modal :mask-closable="false" v-model:show="aboutVisible" preset="card" :title="tr('关于')" style="width: min(420px, 96vw)">
-    <n-space vertical size="medium">
-      <n-text>
-        {{ tr('Ren\'Py 翻译工具') }}
-        <n-text v-if="appVersion" depth="3">v{{ appVersion }}</n-text>
-      </n-text>
-      <n-text depth="3" style="font-size: 12px">
-        {{ tr('AI 翻译 + 手动校对的 Ren\'Py 视觉小说汉化工具。') }}
-      </n-text>
-      <n-button size="small" :render-icon="renderIcon(HeartOutline)"
-                @click="aboutVisible = false; router.push('/sponsor')">
-        {{ tr('支持开发') }}
-      </n-button>
-      <n-space align="center">
-        <n-text depth="3" style="font-size: 12px">{{ tr('启动时自动检查更新') }}</n-text>
-        <n-switch size="small" :value="autoUpdateCheck"
-                  @update:value="onAutoCheckChange" />
-      </n-space>
-      <n-button size="small" :loading="checkingUpdate" @click="checkUpdate(false)">
-        {{ tr('立即检查更新') }}
-      </n-button>
-    </n-space>
-  </n-modal>
-
   <!-- 全局上传进度对话框（zip 传输阶段；顶栏任务列表点开） -->
   <upload-progress-dialog />
 
@@ -913,17 +941,45 @@ onUnmounted(() => {
   <!-- 全局任务进度对话框（刷新/切路由后自动重开） -->
   <job-progress-dialog v-for="j in dialogJobs" :key="j.id" :job="j">
     <template #question="{ question }">
-      <div v-if="question && question.type === 'confirm'" style="border-top: 1px solid var(--rt-border); padding-top: 12px">
-        <div style="font-weight: 600; margin-bottom: 6px">{{ question.payload.title }}</div>
-        <div class="rt-fs13 rt-t2" style="white-space: pre-line">{{ question.payload.body }}</div>
+      <translation-candidates
+        v-if="question?.type === 'confirm' && Array.isArray(question.payload.candidates)"
+        :key="question.question_id" :payload="question.payload"
+        :disabled="j.cancelling || submitted.get(j) === question.question_id"
+        @answer="answerConfirm(j, $event, question.question_id)"
+      />
+      <div v-else-if="question && question.type === 'confirm'" style="border-top: 1px solid var(--rt-border); padding-top: 12px">
+        <template v-if="question.payload.translation_choice">
+          <strong>{{ tr('发现已有译文') }}</strong>
+          <p class="translation-explanation">{{ question.payload.translation_choice === 'update'
+            ? tr('新版本中已有目标语言的译文。您可以导入这些译文，或删除游戏副本中的译本，重新翻译。项目中已保存的人工译文和原游戏不受影响。')
+            : tr('游戏中已有目标语言的译文。您可以导入这些译文，继续翻译剩余内容，也可以删除游戏副本中的译本，从头翻译。原游戏不受影响。') }}</p>
+        </template>
+        <template v-else-if="Array.isArray(question.payload.other_layers)">
+          <strong>{{ tr('发现已有译文') }}</strong>
+          <p class="translation-explanation">{{ question.payload.has_target === false
+            ? tr('游戏和本项目使用的语言标识不同。继续后，已有译文会保留在游戏副本中，但不会导入本项目。')
+            : tr('游戏中的部分译文使用了不同的语言标识。这些译文会保留在游戏副本中，但不会导入本项目。') }}</p>
+          <details class="translation-identifiers rt-fs13 rt-t2">
+            <summary>{{ tr('查看语言标识') }}</summary>
+            <div>{{ tr('本项目使用的标识') }} <bdi>{{ question.payload.target_layer }}</bdi></div>
+            <div>{{ tr('不会导入的译文标识') }} <bdi>{{ question.payload.other_layers.join('、') }}</bdi></div>
+          </details>
+        </template>
+        <template v-else>
+          <div style="font-weight: 600; margin-bottom: 6px">{{ question.payload.title }}</div>
+          <div class="rt-fs13 rt-t2" style="white-space: pre-line">{{ question.payload.body }}</div>
+        </template>
         <n-space justify="end" style="margin-top: 10px">
           <!-- 官中三动作：keep_label 存在时展示 取消/保留/删除 -->
           <template v-if="question.payload.keep_label">
             <n-button size="small" @click="answerConfirm(j, 'cancel')">{{ tr('取消') }}</n-button>
             <n-button size="small" type="primary" @click="answerConfirm(j, 'keep')">
-              {{ question.payload.keep_label }}
+              {{ question.payload.translation_choice ? tr('导入已有译文')
+                : question.payload.other_layers ? tr('保留译文并继续') : question.payload.keep_label }}
             </n-button>
-            <n-button size="small" type="error" @click="answerConfirm(j, 'delete')">{{ tr('删除译本') }}</n-button>
+            <n-button v-if="!question.payload.other_layers" size="small" type="error" @click="answerConfirm(j, 'delete')">
+              {{ question.payload.translation_choice ? tr('删除译本并重新翻译') : tr('删除译本') }}
+            </n-button>
           </template>
           <template v-else>
             <n-button size="small" @click="answerConfirm(j, false)">{{ tr('取消') }}</n-button>
@@ -940,6 +996,11 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.translation-explanation { margin: 6px 0; }
+.translation-identifiers { overflow-wrap: anywhere; }
+.translation-identifiers summary { cursor: pointer; color: var(--rt-primary); }
+.translation-identifiers bdi { margin-inline-start: 6px; color: var(--rt-text1); }
+
 /* 外壳：侧栏占满三行；右侧自上而下是顶栏 / 内容区 / 状态栏。
    全部在流内，没有 fixed 叠放——状态栏不再需要内容区让位。 */
 .app-shell {
@@ -950,8 +1011,12 @@ onUnmounted(() => {
     'sider header'
     'sider main'
     'sider status';
-  height: 100vh;
+  height: calc(100vh - var(--workspace-bar, 0px));
   background: var(--rt-surface0);
+}
+.app-shell--home {
+  grid-template-rows: minmax(0, 1fr) var(--rt-statusbar-h);
+  grid-template-areas: 'sider main' 'sider status';
 }
 .app-shell--collapsed {
   grid-template-columns: var(--rt-sider-collapsed-w) minmax(0, 1fr);
@@ -1093,6 +1158,7 @@ onUnmounted(() => {
 .app-main {
   grid-area: main;
   position: relative;
+  isolation: isolate;
   min-width: 0;
   min-height: 0;
   overflow: hidden;

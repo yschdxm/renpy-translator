@@ -1,7 +1,43 @@
+import asyncio
+from contextlib import asynccontextmanager
+
+from llm_client import get_request_context
 from ..jobs import JobCancelled
 from ..errors import ApiError
 from ..state import AppState
 from .model_job import start_model_job
+
+
+class _ReviewSnapshot:
+    """复核期间借用父任务的模型和请求上下文。仅保存在运行中的任务句柄上。"""
+
+    def __init__(self, translator):
+        self.translator = translator
+        self.context = get_request_context().copy()
+        self.workers = set()
+
+    async def run(self, operation):
+        # HTTP 断开不能提前释放条目、模型或项目库。底层同步线程仍可能在使用它们。
+        worker = asyncio.create_task(operation)
+        self.workers.add(worker)
+        worker.add_done_callback(self.workers.discard)
+        try:
+            return await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            await asyncio.gather(asyncio.shield(worker), return_exceptions=True)
+            raise
+
+
+@asynccontextmanager
+async def _review_snapshot(job, translator):
+    review = _ReviewSnapshot(translator)
+    job.review_snapshot = review
+    try:
+        yield
+    finally:
+        job.review_snapshot = None
+        if review.workers:
+            await asyncio.gather(*review.workers, return_exceptions=True)
 
 
 def _pipeline(state: AppState):
@@ -155,10 +191,11 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
         while True:
             job.check_cancelled()
             _review_counts(job, rows)
-            answer = await job.ask('embedded_review', {
-                'rows': _rows_payload(rows), 'overrides': overrides,
-                'ai_prescreen_run': not skip_ai_prescreen,
-            })
+            async with _review_snapshot(job, translator):
+                answer = await job.ask('embedded_review', {
+                    'rows': _rows_payload(rows), 'overrides': overrides,
+                    'ai_prescreen_run': not skip_ai_prescreen,
+                })
             action = answer.get('action')
 
             # Single-row refinement runs through a separate request. Refresh the

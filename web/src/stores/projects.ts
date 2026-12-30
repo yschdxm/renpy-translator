@@ -3,6 +3,8 @@ import { defineStore } from 'pinia'
 import { api } from '../api/client'
 
 export interface ProjectItem {
+  project_id?: string
+  generation?: number
   name: string
   game_dir: string
   total_dialogues: number

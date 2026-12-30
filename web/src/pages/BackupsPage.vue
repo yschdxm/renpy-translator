@@ -13,6 +13,7 @@ import { useJobTask } from '../composables/useJobTask'
 import { bytes, status, type Inventory, type Original } from '../composables/preferences'
 import { useProjectsStore } from '../stores/projects'
 import { usePageActivation } from '../composables/pageActivation'
+import { projectRepairRoute } from '../composables/projectRepairPrompt'
 
 const router = useRouter()
 const message = useMessage()
@@ -39,11 +40,18 @@ const rows = computed(() => (data.value?.items ?? []).filter(r =>
 const chosen = computed(() => rows.value.filter(r => selected.value.includes(r.id)))
 const sum = (items: Original[] = []) => bytes(items.reduce((n,r) => n + (r.missing ? 0 : r.size), 0))
 const options = (labels: string[]) => labels.map(value => ({ label: tr(value), value }))
+const repairLinks = new Map<string, ReturnType<typeof projectRepairRoute>>()
 async function refresh() {
   try {
     data.value = await api.get<Inventory>('/api/backups')
+    const inventory = data.value
+    repairLinks.clear()
     selected.value = []
     await projects.refresh()
+    if (data.value !== inventory) return
+    // 固定这次展示的关联，稍后全局项目列表刷新不能把按钮指向同名新项目。
+    for (const p of projects.list)
+      repairLinks.set(p.name, projectRepairRoute(p.name, p.project_id, p.generation))
   } catch (e) { toastError(message,e) }
 }
 onActivated(refresh)
@@ -66,7 +74,9 @@ function remove(items: Original[]) {
   })
 }
 function repair(name: string) {
-  void router.push({path:'/projects',query:{repair:name}})
+  const target = repairLinks.get(name)
+  if (target) void router.push(target)
+  else message.warning(tr('项目身份或版本已变化，请刷新项目列表'))
 }
 async function browse() {
   const dir = await pickDirectory()

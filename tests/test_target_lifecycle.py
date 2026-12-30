@@ -1,22 +1,23 @@
 """入口校验、旧库核对和项目包隔离，全部使用临时数据库。"""
+from upload_client import async_upload
 import pytest
 
 from db import ProjectDatabase
-from live_app import running
+from live_app import running_project
 from project_manager import ProjectManager
 from services import translation_targets as targets
 from services.project_creation import existing_target_files, remove_target_files
 
 
 async def test_target_api(tmp_path, chinese_desktop):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         choices = (await client.get('projects/translation-targets')).json()['targets']
         assert {row['locale'] for row in choices} == set(targets.TARGETS)
         for locale in ('zh', 'auto', 'und', '', '../ja'):
             data = dict(name='demo', target_locale=locale)
             path_result = await client.post('projects/create', json=dict(data, game_dir='test'))
             assert path_result.status_code == 400
-            archive = await client.post('projects/create-zip', data=data,
+            archive = await async_upload(client, 'projects/create-zip', data=data,
                                         files={'file': ('game.zip', b'fake')})
             assert archive.status_code == 400, locale
         assert not state.project_manager.project_exists('demo')
@@ -29,8 +30,8 @@ async def test_target_api(tmp_path, chinese_desktop):
 
 
 async def test_legacy_target_api(tmp_path):
-    async with running(tmp_path) as (client, state):
-        url = 'current/names/language/confirm-target'
+    async with running_project(tmp_path) as (client, state):
+        url = client.project + '/names/language/confirm-target'
         payload = dict(project='sample', locale='fr', layer='fan')
         await state.db_call(state.db.set_meta, 'tl_target_language', 'fan')
         assert (await client.post(url, json=dict(payload, project='other'))).status_code == 409
@@ -38,7 +39,7 @@ async def test_legacy_target_api(tmp_path):
         result = (await client.post(url, json=payload)).raise_for_status().json()
         assert result['locale'] == 'fr' and result['layer'] == 'fan'
         assert (await client.post(url, json=dict(payload, locale='it'))).status_code == 409
-        assert (await client.get('current/names/language')).json()['target'] == result
+        assert (await client.get(client.project + '/names/language')).json()['target'] == result
 
 
 def test_package_identity_and_invalid_layer(tmp_path):

@@ -78,15 +78,16 @@ def test_cross_project_rejects_different_target_in_preview_and_apply(
             ui_texts=[{'original_text': 'Start', 'translated_text': '',
                        'is_translated': False, 'tl_language': tgt_meta.get('layer', 'chinese')}],
         )
-        r = client.post('/api/session/open', json={'name': 'tgt_proj'})
+        r = client.post('/api/sessions', json={'name': 'tgt_proj'})
+        project = '/api/sessions/' + r.raise_for_status().json()['sid']
         assert r.status_code == 200
 
-        prev = client.post('/api/current/import/from-project/preview',
+        prev = client.post(project + '/import/from-project/preview',
                            json={'source_project': 'src_proj', 'types': ['dialogue', 'ui']})
         assert prev.status_code == 400
         assert '目标语言' in prev.json().get('detail', prev.text)
 
-        app_res = client.post('/api/current/import/from-project/apply', json={
+        app_res = client.post(project + '/import/from-project/apply', json={
             'source_project': 'src_proj',
             'types': ['dialogue', 'ui'],
             'expected_digest': 'fake-digest',
@@ -113,8 +114,9 @@ def test_list_source_projects_marks_target_compatibility(tmp_path, monkeypatch):
         _create_managed_project(state, 'alias_hans', layer='schinese')
         _create_managed_project(state, 'other_hant', locale='zh-Hant', layer='tchinese', directory='tchinese')
         _create_managed_project(state, 'other_ja', locale='ja', layer='japanese', directory='japanese')
-        assert client.post('/api/session/open', json={'name': 'cur_hans'}).status_code == 200
-        res = client.get('/api/current/import/from-projects')
+        opened = client.post('/api/sessions', json={'name': 'cur_hans'})
+        project = '/api/sessions/' + opened.raise_for_status().json()['sid']
+        res = client.get(project + '/import/from-projects')
         assert res.status_code == 200
         data = res.json()
         assert data['current_target']['locale'] == 'zh-Hans'
@@ -185,8 +187,9 @@ def test_same_target_aliases_read_and_write_only_active_layer(tmp_path, monkeypa
             characters=[{'variable': 'a', 'display_name': 'Alice', 'cn_name': ''}],
         )
 
-        assert client.post('/api/session/open', json={'name': 'tgt_main'}).status_code == 200
-        prev = client.post('/api/current/import/from-project/preview',
+        opened = client.post('/api/sessions', json={'name': 'tgt_main'})
+        project = '/api/sessions/' + opened.raise_for_status().json()['sid']
+        prev = client.post(project + '/import/from-project/preview',
                            json={'source_project': 'src_alias', 'types': ['dialogue', 'ui', 'names']})
         assert prev.status_code == 200
         data = prev.json()
@@ -203,7 +206,7 @@ def test_same_target_aliases_read_and_write_only_active_layer(tmp_path, monkeypa
         assert len([r for r in data['direct'] if r['type'] == 'dialogue']) == 1
 
         selections = [{'type': r['type'], 'key': r['key']} for r in data['direct']]
-        res = client.post('/api/current/import/from-project/apply', json={
+        res = client.post(project + '/import/from-project/apply', json={
             'source_project': 'src_alias',
             'types': ['dialogue', 'ui', 'names'],
             'expected_digest': data['digest'],
@@ -394,8 +397,7 @@ def test_mcp_import_texts_from_project_respects_target(tmp_path, monkeypatch):
 
     app = _make_app_env(tmp_path, monkeypatch)
     mcp = install_mcp(app)
-    tool = next(t for t in mcp._tool_manager.list_tools()
-                if t.name == 'import_texts_from_project')
+    tools = {tool.name: tool.fn for tool in mcp._tool_manager.list_tools()}
 
     with TestClient(app) as client:
         state = app.state.app_state
@@ -414,16 +416,26 @@ def test_mcp_import_texts_from_project_respects_target(tmp_path, monkeypatch):
             dialogues=[{'original_text': 'Hi', 'translated_text': '',
                         'is_translated': False, 'tl_language': 'chinese'}],
         )
-        assert client.post('/api/session/open', json={'name': 'tgt_hans'}).status_code == 200
+        from server.mcp_service.bridge import connection
 
-        # 异目标拒绝
-        with pytest.raises(Exception, match='目标语言'):
-            asyncio.run(tool.fn(source_project='src_hant', apply='direct_only'))
+        async def exercise():
+            token = connection.set('test-target-import')
+            try:
+                target = next(p for p in client.get('/api/projects').json() if p['name'] == 'tgt_hans')
+                tab = await tools['open_project'](project_id=target['project_id'])
+                sid = tab['sid']
+                with pytest.raises(Exception, match='目标语言'):
+                    await tools['preview_import_texts'](sid, 'src_hant')
+                data = await tools['preview_import_texts'](sid, 'src_hans')
+                selections = [{'type': r['type'], 'key': r['key']} for r in data['direct']]
+                out = await tools['import_texts_from_project'](
+                    sid, 'src_hans', data['digest'], selections, confirm=True)
+                assert out['counts'] == {'dialogue': 1}
+                await tools['close_project'](sid)
+            finally:
+                connection.reset(token)
 
-        # 同目标别名成功
-        out = asyncio.run(tool.fn(source_project='src_hans', apply='direct_only'))
-        assert out['result']['counts'] == {'dialogue': 1}
-
+        asyncio.run(exercise())
         db = state.project_manager.open_project('tgt_hans')
         try:
             assert db.get_all_dialogues()[0]['translated_text'] == '你好'
@@ -440,7 +452,8 @@ def test_list_source_projects_uses_project_info_target_without_reopen(tmp_path, 
     with TestClient(app) as client:
         state = app.state.app_state
         _create_managed_project(state, 'cur_hans', locale='zh-Hans', layer='chinese', directory='chinese')
-        assert client.post('/api/session/open', json={'name': 'cur_hans'}).status_code == 200
+        opened = client.post('/api/sessions', json={'name': 'cur_hans'})
+        project = '/api/sessions/' + opened.raise_for_status().json()['sid']
 
         fake_projects = [
             SimpleNamespace(name='cur_hans', target={
@@ -464,7 +477,7 @@ def test_list_source_projects_uses_project_info_target_without_reopen(tmp_path, 
 
         monkeypatch.setattr(state.project_manager, 'open_project', _forbid_open)
 
-        res = client.get('/api/current/import/from-projects')
+        res = client.get(project + '/import/from-projects')
         assert res.status_code == 200
         by_name = {p['name']: p for p in res.json()['projects']}
         assert 'cur_hans' not in by_name

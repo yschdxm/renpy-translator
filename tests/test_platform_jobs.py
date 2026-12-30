@@ -88,7 +88,8 @@ async def test_one_preparation_failed_only_retry(tmp_path, sample_project, monke
 
     monkeypatch.setattr(platforms, 'package', package)
     job = Mock(id='abc123def456')
-    sample_project.set_meta('style_guide', 'en')
+    sample_project.set_meta_many({'translation_project_id': 'demo-id', 'workspace_generation': '1',
+                                  'style_guide': 'en'})
     await start_export_game(state, targets=['pc', 'mac', *extra])
     body = state.jobs.create.call_args.args[3]
     result = await body(job)

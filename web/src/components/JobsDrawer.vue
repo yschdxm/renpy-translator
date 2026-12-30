@@ -5,7 +5,11 @@ import { jobStage } from '../i18n/jobStage'
 /** 任务中心抽屉：等待确认 / 进行中 / 按天历史 + 行操作
  *  数据：活跃任务走现有 SSE（jobs store），历史 GET /api/jobs?limit=50
  *  （仅打开抽屉/终态/手动刷新时拉取，不轮询）。 */
-import { computed, ref, watch } from 'vue'
+import PageShell from './PageShell.vue'
+import { usePageScroll } from '../composables/usePageScroll'
+import { useWorkspaceVisible } from '../composables/useWorkspaceVisible'
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue'
+import { projectId, projectRoutes } from '../workspace'
 import { useRouter } from 'vue-router'
 import {
   NButton, NDrawer, NDrawerContent, NEmpty, NIcon, NSpin, NTag, NText,
@@ -19,32 +23,38 @@ import { renderIcon } from './icons'
 import LiveActivityLine from './LiveActivityLine.vue'
 import ProgressLine from './ProgressLine.vue'
 import { activeProgress } from '../lib/progress'
-import { useJobsStore, type JobRecord, type JobView } from '../stores/jobs'
+import { JOB_TERMINAL_STATUS, useJobsStore, type JobRecord, type JobView } from '../stores/jobs'
 import { useUploadsStore } from '../stores/uploads'
 import { formatJobSummary, jobKindMeta, jobReissue, needsNewSelection } from '../lib/jobMeta'
 
-const props = defineProps<{ show: boolean }>()
+const props = defineProps<{ show: boolean; embedded?: boolean }>()
 const emit = defineEmits<{ 'update:show': [boolean] }>()
 
 const jobsStore = useJobsStore()
 const uploadsStore = useUploadsStore()
 const router = useRouter()
 const message = useMessage()
-const loading = ref(false)
+const loading = computed(() => jobsStore.historyLoading)
+const home = projectId ? window.rtWorkspace?.home : undefined
 
 type Row = Partial<JobRecord> & { id: string; activity?: JobView['activity']; aborting?: boolean }
 
-/** 活跃 + 历史合并去重（同 id 以活跃视图为准）+ 上传任务同列展示 */
+/** 活跃 + 历史合并去重，上传任务同列展示。 */
 const rows = computed<Row[]>(() => {
-  const live = [...jobsStore.jobs.values()]
-  const liveIds = new Set(live.map((j) => j.id))
-  const hist: Row[] = jobsStore.history.filter((h) => !liveIds.has(h.id))
+  // 同秒任务保留服务端的登记倒序。已结束的记录不能被旧的运行中快照盖掉。
+  const records = new Map<string, Row>(jobsStore.history.map(row => [row.id, row]))
+  for (const live of jobsStore.jobs.values()) {
+    const saved = records.get(live.id)
+    if (saved?.history_only || (saved?.status && JOB_TERMINAL_STATUS.includes(saved.status)
+      && saved.last_seq != null && saved.last_seq >= (live.last_seq ?? 0))) continue
+    records.set(live.id, { ...saved, ...live, created_at: live.created_at ?? saved?.created_at })
+  }
   const uploads: Row[] = uploadsStore.backgroundTasks.map((t) => ({
     id: 'up:' + t.id, kind: 'upload', label: `${t.label}${tr('（上传中）')}`,
     status: 'running', progress: t.pct, stage: [tr('上传中'), t.transfer].filter(Boolean).join(' '), payload: null,
     error: null,
   }))
-  return [...uploads, ...live, ...hist]
+  return [...uploads, ...records.values()]
 })
 
 const waiting = computed(() => rows.value.filter((r) => r.status === 'waiting_input'))
@@ -67,7 +77,7 @@ function dayKey(iso?: string): 'today' | 'yesterday' | 'earlier' {
 const historyGroups = computed(() => {
   const groups: Record<string, Row[]> = { today: [], yesterday: [], earlier: [] }
   const sorted = [...rest.value].sort(
-    (a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''))
+    (a, b) => (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0))
   for (const r of sorted) groups[dayKey(r.created_at)].push(r)
   return groups
 })
@@ -80,6 +90,12 @@ const statusLabels: Record<string, string> = {
   running: '进行中', waiting_input: '等待确认',
 }
 const statusText = (s = '') => Object.hasOwn(statusLabels, s) ? tr(statusLabels[s]) : s
+
+function historyProject(row: Row) {
+  if (projectId) return ''
+  if (row.history_only && !row.project_id) return row.history_project || tr('未归属')
+  return row.history_project || row.project
+}
 
 function sectionTitle(key: string, count: number) {
   const label = tr(key)
@@ -96,22 +112,24 @@ function timeOf(iso?: string): string {
   return new Date(t).toLocaleTimeString(uiLocale.value, { hour: '2-digit', minute: '2-digit' })
 }
 
-async function refresh() {
-  loading.value = true
-  await jobsStore.loadHistory()
-  loading.value = false
+function refresh() {
+  return jobsStore.refreshHistory()
 }
 
-// 打开抽屉：拉历史 + 标记已读
-watch(() => props.show, (v) => {
-  if (v) {
-    void refresh()
-    jobsStore.markTasksSeen()
-  }
-})
+if (props.embedded) usePageScroll()
 
+const visible = useWorkspaceVisible()
+const active = ref(true)
+onActivated(() => { active.value = true })
+onDeactivated(() => { active.value = false })
+const readable = computed(() => props.show && active.value && visible.value)
+watch(readable, value => {
+  if (!value) return
+  jobsStore.markTasksSeen()
+  void jobsStore.refreshHistory()
+}, { immediate: props.embedded })
 watch(() => jobsStore.failedInView.length, count => {
-  if (props.show && count) jobsStore.markTasksSeen()
+  if (readable.value && count) jobsStore.markTasksSeen()
 })
 
 function openDetail(r: Row) {
@@ -126,7 +144,9 @@ function openDetail(r: Row) {
 function openPage(r: Row) {
   const meta = jobKindMeta(r.kind || '')
   if (!meta.route) return
-  void router.push(meta.route)
+  if (!projectId && window.rtWorkspace && r.project && r.project_id && projectRoutes.has(meta.route)) {
+    void window.rtWorkspace.open(r.project, meta.route, r.project_id).catch(e => toastError(message, e))
+  } else void router.push(meta.route)
   emit('update:show', false)
 }
 
@@ -154,13 +174,22 @@ async function reissue(r: Row) {
 </script>
 
 <template>
-  <n-drawer :mask-closable="false" :show="props.show" :width="460" placement="right"
+  <component :is="embedded ? PageShell : NDrawer" :mask-closable="false" :show="props.show" :width="460" placement="right"
             @update:show="(v: boolean) => emit('update:show', v)">
-    <n-drawer-content :title="tr('任务中心')" closable>
+    <component :is="embedded ? 'section' : NDrawerContent" :title="tr('任务中心')" closable>
+      <h2 v-if="embedded">{{ tr('任务中心') }}</h2>
       <div class="drawer-top">
         <n-text depth="3" class="rt-fs12">{{ tr('关闭进度框不会停止任务，历史记录在刷新后仍然保留') }}</n-text>
         <n-button size="tiny" quaternary :loading="loading" :render-icon="renderIcon(RefreshOutline)"
                   :title="tr('刷新')" @click="refresh" />
+      </div>
+
+      <n-button v-if="home" text size="small" @click="home('/jobs')">
+        {{ tr('在主页查看全部任务和未归属的历史记录') }}
+      </n-button>
+      <div v-if="jobsStore.historyFailed" role="alert" class="drawer-top">
+        <n-text type="warning">{{ tr('加载失败') }}</n-text>
+        <n-button size="small" @click="jobsStore.loadHistory(jobsStore.historyRetryMore)">{{ tr('重试') }}</n-button>
       </div>
 
       <!-- 等待你确认 -->
@@ -171,7 +200,7 @@ async function reissue(r: Row) {
             <template #icon><n-icon><warning-outline /></n-icon></template>
           </n-tag>
           <div class="task-label">
-            <span class="task-label__name">{{ jobTitle(r) }}</span>
+            <span class="task-label__name"><bdi v-if="!projectId && r.project">{{ r.project }} · </bdi>{{ jobTitle(r) }}</span>
             <span v-if="timeOf(r.created_at)" class="task-label__meta">{{ timeOf(r.created_at) }}</span>
           </div>
           <n-button size="tiny" type="primary" @click="openDetail(r)">
@@ -186,7 +215,7 @@ async function reissue(r: Row) {
         <div v-for="r in running" :key="r.id" class="task-row">
           <n-spin size="small" />
           <div class="task-label">
-            <span class="task-label__name">{{ jobTitle(r) }}</span>
+            <span class="task-label__name"><bdi v-if="!projectId && r.project">{{ r.project }} · </bdi>{{ jobTitle(r) }}</span>
             <span class="task-label__meta">
               {{ activeProgress(r.progress ?? 0) }}<template v-if="r.stage"> · {{ jobStage(r.stage) }}</template>
             </span>
@@ -209,7 +238,7 @@ async function reissue(r: Row) {
           <div v-for="r in historyGroups[group]" :key="r.id" class="task-row">
             <n-tag size="tiny" :type="statusTag(r.status)">{{ statusText(r.status) }}</n-tag>
             <div class="task-label">
-              <span class="task-label__name">{{ jobTitle(r) }}</span>
+              <span class="task-label__name"><bdi v-if="historyProject(r)">{{ historyProject(r) }} · </bdi>{{ jobTitle(r) }}</span>
               <span v-if="timeOf(r.created_at) || formatJobSummary(r.result)" class="task-label__meta">
                 <template v-if="timeOf(r.created_at)">{{ timeOf(r.created_at) }}</template>
                 <template v-if="timeOf(r.created_at) && formatJobSummary(r.result)"> · </template>
@@ -218,23 +247,26 @@ async function reissue(r: Row) {
             </div>
             <div class="task-actions">
               <n-button size="tiny" quaternary @click="openDetail(r)">{{ tr('详情') }}</n-button>
-              <n-button v-if="jobKindMeta(r.kind || '').route" size="tiny" quaternary
+              <n-text v-if="r.history_only" depth="3">{{ tr('只读') }}</n-text>
+              <n-button v-else-if="jobKindMeta(r.kind || '').route" size="tiny" quaternary
                         @click="openPage(r)">{{ tr('页面') }}</n-button>
               <n-button v-if="r.status === 'failed' && r.error" size="tiny" quaternary
                         @click="copyError(r)">{{ tr('复制') }}</n-button>
               <n-button v-if="jobReissue(r.kind || '', api.post, r)"
                         size="tiny" quaternary @click="reissue(r)">{{ tr('重试未完成条目') }}</n-button>
-              <n-text v-else-if="(r.status === 'failed' || r.status === 'interrupted') && needsNewSelection(r.kind)" depth="3">{{ tr('请在原页面重新选择范围') }}</n-text>
+              <n-text v-else-if="!r.history_only && (r.status === 'failed' || r.status === 'interrupted') && needsNewSelection(r.kind)" depth="3">{{ tr('请在原页面重新选择范围') }}</n-text>
             </div>
           </div>
         </template>
       </template>
 
-      <n-empty v-if="!rows.length && !loading" :description="tr('还没有任务记录')" size="small"
+      <n-button v-if="jobsStore.historyMore && !loading && !jobsStore.historyFailed" block quaternary
+                @click="jobsStore.loadHistory(true)">{{ tr('更多') }}</n-button>
+      <n-empty v-if="!rows.length && !loading && !jobsStore.historyFailed" :description="tr('还没有任务记录')" size="small"
                style="margin-top: 48px" />
       <n-spin v-if="loading" style="width: 100%; text-align: center; margin-top: 24px" />
-    </n-drawer-content>
-  </n-drawer>
+    </component>
+  </component>
 </template>
 
 <style scoped>

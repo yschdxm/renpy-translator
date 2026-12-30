@@ -24,7 +24,7 @@ const title = computed(() => tr({ name: '人名', dialogue: '对话', ui: '字�
 const {
   session, active, visible, failed, checked, loading, busy, stopping, progress, discard, modelRevision,
   selected, page, size, filter, ignored, options, filtered, shown, chosen, confirmSelection,
-  rows, load, requestClose, select, revise, confirmDiscard, cancelDiscard, clearFilter
+  rows, load, requestClose, select, revise, confirmDiscard, cancelDiscard, clearFilter, pendingDraft
 } = useQualityReview(props, () => emit('changed'))
 </script>
 
@@ -32,6 +32,7 @@ const {
   <n-button ref="opener" size="small" :text="count !== undefined" type="primary" :secondary="count === undefined"
     :data-quality="kind" @click="load">
     {{ count === undefined ? tr('译文检查') : title + ' ' + count }}
+    <span v-if="pendingDraft" :title="tr('存在未保存修改')"> *</span>
   </n-button>
   <n-modal :show="visible && active" :title="tr('译文检查') + ' · ' + title"
     role="dialog" :aria-label="tr('译文检查') + ' · ' + title" @after-enter="enterReview" @after-leave="leaveReview"
