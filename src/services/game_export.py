@@ -1595,6 +1595,14 @@ class GameExporter:
                     idx for idx, comment in enumerate(cmts)
                     if comment_anchor(comment) is not None
                 ]
+                # 译者备注无对应的重放行。仅在对白数恰好一致时配对，保留代码行原位。
+                if (len(cmts) > len(stmts) and dialogue_indices
+                        and len(dialogue_indices) == len(anchor_indices)):
+                    aligned = [''] * len(stmts)
+                    for dst, src in zip(dialogue_indices, anchor_indices):
+                        aligned[dst] = cmts[src]
+                    cmts = aligned
+                    anchor_indices = dialogue_indices
                 reliable_idx = -1
                 if (len(cmts) == len(stmts) and len(dialogue_indices) == 1
                         and dialogue_indices == anchor_indices):

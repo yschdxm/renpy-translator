@@ -1075,3 +1075,20 @@ def test_m2_m4_keyed_plus_unkeyed_conflict_empty_target_archive_guard_and_restor
             db2.close()
     finally:
         db.close()
+
+
+def test_alias_headers_without_dialogue_comments_keep_unique_ids(tmp_path):
+    """有的发行包去掉了原文注释。这些块不入库，但 Ren'Py 仍会检查 ID 冲突。"""
+    from tl_parser import translation_alias_edits
+
+    folder = tmp_path / 'game/tl/chinese'
+    folder.mkdir(parents=True)
+    path = folder / 'existing.rpy'
+    path.write_bytes(('\ufefftranslate schinese duplicate:\r\n    "已有"\r\n'
+                      'translate schinese other:\r\n    "补充"\r\n'
+                      'translate schinese python:\r\n    pass\r\n'
+                      'translate None python:\r\n    pass\r\n').encode())
+    (folder / 'other.rpy').write_text('translate chinese duplicate:\n    "目标"\n', encoding='utf8')
+    edits = dict(translation_alias_edits(folder, 'chinese', 'schinese', mixed=True))
+    assert edits == {path: path.read_bytes().replace(b'schinese other', b'chinese other')
+                    .replace(b'schinese python', b'chinese python')}
