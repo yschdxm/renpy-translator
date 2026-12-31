@@ -305,6 +305,8 @@ Analiza estáticamente los scripts y organiza la trama en tarjetas de escena (t�
 
 ## 11. Exportar juego
 
+Si se detecta el nombre predeterminado que se usa al dejar el campo vacío, solo se traduce ese nombre. Se respetan los nombres escritos por el jugador. Traduce el nombre predeterminado y vuelve a exportar. En partidas antiguas sin registro de la entrada, un nombre escrito igual al predeterminado también puede aparecer traducido.
+
 - **ZIP con estructura original**　Si se completa, se reemplaza el archivo del mismo nombre.
 - **Por plataforma**　Selecciona al menos una plataforma (PC / macOS / Android). Cada lote conserva los paquetes de cada plataforma.
 - **Comprobaciones previas → Vista previa de exportación**　La reparación automática puede modificar traducciones y generar cargos por uso del modelo.

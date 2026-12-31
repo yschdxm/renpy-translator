@@ -107,6 +107,7 @@ Bukod sa pangunahing proseso ng pagsasalin at pag-export, may dalawang pantulong
   - I-export o i-import ang buong package ng proyekto, o gamitin muli ang mga salin sa mga proyektong may parehong target na wika sa pamamagitan ng pagtutugma sa orihinal at paghahambing sa bawat salungatan
 - **Pagsasalin ng pangalan at pagsusuri ng tauhan**
   - Awtomatikong kinukuha ang mga depinisyon ng tauhan, kabilang ang `DynamicCharacter` at mga placeholder para sa mga pangalang maaaring palitan ng manlalaro
+  - Kapag natukoy ang default na pangalan para sa blangkong field, iyon lang ang isasalin. Hindi babaguhin ang pangalang itina-type ng manlalaro.
   - Isang tawag sa AI para isalin ang mga pangalan at suriin ang personalidad, estilo ng pagsasalita at mga mungkahi sa pagsasalin. Awtomatikong hinahati ang napakahabang diyalogo at inaangkop ang laki ng batch sa context window ng modelo.
 - **Masusing pagsasalin at pagwawasto ng mga string at diyalogo**
   - Paghahanap, pag-filter ayon sa status (lahat / wala pang salin / naisalin na / pumalya), pagination, pag-uuri at pag-filter ayon sa tauhan

@@ -107,6 +107,7 @@ Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan
   - Eksport atau import pakej projek lengkap, dan guna semula terjemahan antara projek dengan bahasa sasaran yang sama melalui padanan teks sumber dan perbandingan setiap konflik.
 - **Terjemahan nama dan analisis watak**
   - Ekstrak takrif watak secara automatik, termasuk `DynamicCharacter` dan ruang letak untuk nama yang boleh diubah pemain.
+  - Jika nama lalai untuk medan kosong dikenal pasti, hanya nama itu diterjemahkan. Nama yang ditaip pemain dikekalkan.
   - Satu panggilan AI menterjemah nama sekali gus menganalisis personaliti, gaya percakapan dan cadangan terjemahan. Dialog yang terlalu panjang dipecahkan secara automatik dan saiz kelompok dikira secara dinamik mengikut tetingkap konteks model.
 - **Penghalusan dan penyuntingan rentetan serta dialog**
   - Carian, tapisan status (semua / belum diterjemah / diterjemah / gagal), penomboran halaman, pengisihan dan tapisan mengikut watak

@@ -107,6 +107,7 @@ A fő fordítási és exportálási folyamat mellett két kiegészítő vizualiz
   - Teljes projektcsomagok exportálása és importálása, valamint azonos célnyelvű projektek közötti fordítás-újrahasznosítás az eredeti szöveg párosításával és az ütközések tételes összehasonlításával.
 - **Névfordítás és szereplőelemzés**
   - Szereplődefiníciók automatikus kinyerése, beleértve a `DynamicCharacter` definíciókat és a játékos által átnevezhető szereplők helyőrzőit.
+  - Ha felismerhető az üres mezőhöz tartozó alapértelmezett név, csak ez jelenik meg lefordítva. A játékos által beírt nevek változatlanok maradnak.
   - Egyetlen AI-hívás egyszerre fordítja le a neveket, elemzi a személyiséget és beszédstílust, valamint fordítási javaslatokat ad. A túl hosszú párbeszédet automatikusan szakaszokra bontja, a köteg méretét a modell kontextusablakához igazítja.
 - **A felületi szövegek és párbeszédek igényes fordítása és javítása**
   - Keresés, állapotszűrés (összes / fordítatlan / lefordított / sikertelen), lapozás, rendezés és szűrés szereplő szerint

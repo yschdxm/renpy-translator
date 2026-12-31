@@ -107,6 +107,7 @@ Oltre al flusso principale di traduzione ed esportazione, sono incluse due viste
   - Esporta e importa progetti completi e riutilizza traduzioni tra progetti nella stessa lingua di destinazione mediante corrispondenza del testo originale. Confronta i conflitti voce per voce.
 - **Traduzione dei nomi e analisi dei personaggi**
   - Estrae automaticamente le definizioni dei personaggi, inclusi `DynamicCharacter` e i segnaposto per i nomi modificabili dal giocatore.
+  - Se viene rilevato il nome predefinito usato quando il campo è vuoto, viene tradotto solo quello. I nomi digitati dal giocatore restano invariati.
   - Una sola chiamata all’IA traduce i nomi e analizza personalità, stile di parlato e suggerimenti di traduzione. I dialoghi troppo lunghi vengono suddivisi automaticamente e le dimensioni dei lotti si calcolano in base alla finestra di contesto del modello.
 - **Traduzione e revisione di stringhe e dialoghi**
   - Ricerca, filtri per stato (tutti, non tradotti, tradotti o con errore), paginazione, ordinamento e filtro per personaggio.

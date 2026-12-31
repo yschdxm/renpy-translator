@@ -305,6 +305,8 @@ Sinusuri nang static ang script ng laro at inaayos ang kuwento bilang mapa kada 
 
 ## 11. I-export ang Laro
 
+Kapag natukoy ang default na pangalan para sa blangkong field, iyon lang ang isasalin. Hindi babaguhin ang pangalang itina-type ng manlalaro. Isalin ang default na pangalan at i-export muli. Sa lumang save na walang tala ng pagpili, maaari ding maisalin ang pangalang itina-type kung kapareho ito ng default.
+
 - **ZIP sa orihinal na ayos**　Kapag matagumpay, mapapalitan ang file na kapangalan nito.
 - **Pakete bawat platform**　Pumili ng kahit isang platform (PC / macOS / Android). Itatabi ang mga pakete bawat batch at platform.
 - **Mga pagsusuri bago mag-export → Preview ng export**　Maaaring baguhin ng awtomatikong pagwawasto ang salin at magdulot ng singil sa modelo.

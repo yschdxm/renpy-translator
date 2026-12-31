@@ -42,6 +42,27 @@ def test_legacy_project_without_sidecar_is_flagged(state):
     assert info['legacy_no_backup'] is True
 
 
+def test_player_names_preflight_is_read_only_and_tracks_available_display(state):
+    src = state.project_manager.project_dir('demo') / 'game/game/script.rpy'
+    script = 'label start:\n    $ hero = renpy.input("Name") or "Rowan"\n    "Hello [hero]"\n'
+    src.write_text(script, encoding='utf8')
+    assert asyncio.run(export_info(state))['player_name_warnings'] == ['hero']
+    state.db.insert_ui_texts([dict(original_text='Rowan', translated_text='罗文', is_translated=True)])
+    assert asyncio.run(export_info(state))['player_name_warnings'] == ['hero']
+    state.db.insert_dialogues([dict(original_text='Hello [hero]', translated_text='你好 [hero]',
+                                    is_translated=True)])
+    assert asyncio.run(export_info(state))['player_name_warnings'] == ['hero']
+    tl = src.parent / 'tl/chinese/player.rpy'
+    tl.parent.mkdir(parents=True)
+    tl.write_text('translate Chinese start_abc:\n    "Hello [hero]"\n', encoding='utf8')
+    assert asyncio.run(export_info(state))['player_name_warnings'] == ['hero']
+    tl.write_text('translate chinese start_abc:\n    "Hello [hero]"\n', encoding='utf8')
+    assert asyncio.run(export_info(state))['player_name_warnings'] == []
+    assert src.read_text(encoding='utf8') == script
+    state.db.set_meta('dropped_decompiled_files', '["game/script.rpy"]')
+    assert asyncio.run(export_info(state))['player_name_warnings'] == ['hero']
+
+
 def test_project_with_sidecar_is_not_flagged(state):
     state.db.set_meta('decompiled_rpy_files', '["game/script.rpy"]')
     pdir = state.project_manager.project_dir(state.current_project)

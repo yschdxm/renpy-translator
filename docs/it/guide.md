@@ -303,6 +303,8 @@ Analizza staticamente gli script del gioco e organizza la trama per scene: ogni 
 
 ## 11. Esporta gioco
 
+Se viene rilevato il nome predefinito usato quando il campo è vuoto, viene tradotto solo quello. I nomi digitati dal giocatore restano invariati. Traduci il nome predefinito ed esporta di nuovo. Nei vecchi salvataggi senza traccia della scelta, anche un nome digitato identico a quello predefinito può apparire tradotto.
+
 - **ZIP con struttura originale**　Se riesce, sostituisce il file con lo stesso nome.
 - **Per piattaforma**　Seleziona almeno una piattaforma (PC / macOS / Android). Ogni lotto conserva i pacchetti per piattaforma.
 - **Verifiche prima di esportare → Anteprima esportazione**　La correzione automatica può modificare le traduzioni e comportare costi per il modello.

@@ -107,6 +107,7 @@ Selain alur utama penerjemahan dan ekspor, tersedia dua tampilan visual tambahan
   - Ekspor atau impor paket proyek lengkap, dan gunakan ulang terjemahan antarproyek dengan bahasa target yang sama melalui pencocokan teks sumber, dengan perbandingan konflik satu per satu.
 - **Penerjemahan nama dan analisis karakter**
   - Ekstrak definisi karakter secara otomatis, termasuk `DynamicCharacter` dan penampung nama yang dapat diubah pemain.
+  - Jika nama bawaan untuk kolom kosong terdeteksi, hanya nama itu yang diterjemahkan. Nama yang diketik pemain tetap seperti semula.
   - Satu panggilan AI menerjemahkan nama dan menganalisis kepribadian, gaya bicara, serta saran penerjemahan. Dialog yang terlalu panjang dibagi otomatis, dan ukuran batch dihitung secara dinamis berdasarkan jendela konteks model.
 - **Penyempurnaan dan penyuntingan terjemahan teks antarmuka dan dialog**
   - Pencarian, filter status (semua / belum diterjemahkan / sudah diterjemahkan / gagal), paginasi, pengurutan, dan filter karakter

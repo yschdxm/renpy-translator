@@ -107,6 +107,7 @@ Pe lângă procesul principal de traducere și export, sunt disponibile două vi
   - Exportă și importă proiecte întregi și reutilizează traduceri între proiecte cu aceeași limbă țintă, potrivind textul original. Conflictele se compară intrare cu intrare.
 - **Traducerea numelor și analiza personajelor**
   - Extrage automat definițiile personajelor, inclusiv `DynamicCharacter` și substituenții pentru numele pe care jucătorul le poate schimba.
+  - Dacă este identificat numele implicit folosit pentru câmpul gol, se traduce doar acesta. Numele introduse de jucător rămân neschimbate.
   - Un singur apel la AI traduce numele și analizează personalitatea, stilul de vorbire și sugestiile de traducere. Replicile prea lungi sunt împărțite automat, iar dimensiunea loturilor se calculează dinamic după fereastra de context a modelului.
 - **Traducerea atentă și revizuirea șirurilor și dialogurilor**
   - Căutare, filtre de stare (toate, netraduse, traduse sau eșuate), paginare, sortare și filtrare după personaj.

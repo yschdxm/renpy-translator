@@ -107,6 +107,7 @@ Oprócz tłumaczenia i eksportu dostępne są dwa widoki pomocnicze dla dużych 
   - Eksport i import całych projektów oraz ponowne używanie tłumaczeń między projektami o tym samym języku docelowym na podstawie oryginału, z porównaniem konfliktów po jednej pozycji
 - **Tłumaczenie imion i analiza postaci**
   - Automatyczne wyodrębnianie definicji postaci, w tym `DynamicCharacter` i symboli zastępczych imion zmienianych przez gracza
+  - Po wykryciu domyślnego imienia dla pustego pola tłumaczone jest tylko to imię. Imiona wpisane przez gracza pozostają bez zmian.
   - Jedno wywołanie AI tłumaczy imiona i analizuje osobowość, sposób mówienia oraz wskazówki translatorskie. Bardzo długie dialogi są automatycznie dzielone, a liczba partii zależy od okna kontekstu modelu
 - **Tłumaczenie i korekta tekstów interfejsu oraz dialogów**
   - Wyszukiwanie, filtrowanie według stanu (wszystkie / nieprzetłumaczone / przetłumaczone / nieudane), stronicowanie, sortowanie i filtrowanie według postaci

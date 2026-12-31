@@ -305,6 +305,8 @@ Programmet analyserer spilscripts statisk og organiserer handlingen efter scener
 
 ## 11. Eksportér spil
 
+Når standardnavnet for et tomt felt genkendes, oversættes kun det. Navne, som spilleren selv skriver, bevares. Oversæt standardnavnet, og eksportér igen. I ældre gemte spil uden oplysninger om valget kan et indtastet navn, der er identisk med standardnavnet, også blive vist oversat.
+
 - **ZIP med original struktur**　Ved vellykket eksport erstattes filen med samme navn.
 - **Pakker pr. platform**　Vælg mindst én platform (PC / macOS / Android). Pakker gemmes pr. kørsel og platform.
 - **Kontrol før eksport → Eksportoversigt**　Automatisk rettelse kan ændre oversættelser og medføre modelomkostninger.

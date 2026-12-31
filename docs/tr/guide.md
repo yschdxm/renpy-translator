@@ -295,6 +295,8 @@ Oyun betiğini statik olarak çözümler ve olay örgüsünü sahnelere göre gr
 
 ## 11. Oyunu dışa aktar
 
+Alan boş bırakıldığında kullanılan varsayılan ad algılanırsa yalnızca bu ad çevrilir. Oyuncunun yazdığı adlar korunur. Varsayılan adı çevirip tekrar dışa aktarın. Seçimin kaydedilmediği eski kayıtlarda, varsayılan adla birebir aynı olan elle girilmiş bir ad da çevrilmiş görünebilir.
+
 - **Özgün yapıda ZIP**　Başarılı olursa aynı adlı dosyanın üzerine yazılır.
 - **Platforma göre paketle**　En az bir platform seçin (PC / macOS / Android). Paketler her işlem ve platform için ayrı tutulur.
 - **Dışa aktarma kontrolleri → Dışa aktarma önizlemesi**　Otomatik onarım çevirileri değiştirebilir ve model ücreti doğurabilir.

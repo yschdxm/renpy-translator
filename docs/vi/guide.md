@@ -309,6 +309,8 @@ Mỗi thẻ cảnh có tiêu đề tóm tắt của AI, ảnh thu nhỏ, nhân v
 
 ## 11. Xuất trò chơi
 
+Khi nhận diện được tên mặc định dùng lúc để trống, trò chơi chỉ dịch tên đó và giữ nguyên tên người chơi tự nhập. Dịch tên mặc định rồi xuất lại. Với bản lưu cũ không ghi nhận lựa chọn, tên tự nhập trùng hoàn toàn với tên mặc định cũng có thể hiển thị dưới dạng bản dịch.
+
 - **ZIP giữ cấu trúc gốc**　Nếu thành công, tệp trùng tên sẽ bị thay thế.
 - **Đóng gói theo nền tảng**　Chọn ít nhất một nền tảng (PC / macOS / Android). Giữ riêng các gói theo đợt và nền tảng.
 - **Kiểm tra trước khi xuất → Xem trước bản xuất**　Tự động sửa có thể thay đổi bản dịch và phát sinh phí mô hình.

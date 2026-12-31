@@ -305,6 +305,8 @@ Programmet analyserar spelskripten statiskt och ordnar berättelsen i en graf pe
 
 ## 11. Exportera spel
 
+När standardnamnet för ett tomt fält identifieras översätts bara det. Namn som spelaren skriver in bevaras. Översätt standardnamnet och exportera igen. I äldre sparfiler där valet inte registrerats kan ett inskrivet namn som är identiskt med standardnamnet också visas översatt.
+
 - **ZIP med originalstruktur**　Vid lyckad export ersätts filen med samma namn.
 - **Paket per plattform**　Välj minst en plattform (PC / macOS / Android). Paketen sparas per omgång och plattform.
 - **Kontroll före export → Exportöversikt**　Automatisk reparation kan ändra översättningar och medföra modellkostnader.

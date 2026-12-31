@@ -39,9 +39,10 @@ class SourceTree:
                 patterns.append('*_ren.py')
             for pat in patterns:
                 for rpy in sorted(self.root.rglob(pat)):
-                    if _EXCLUDE_DIRS & set(rpy.parts):
+                    rel = rpy.relative_to(self.root)
+                    if _EXCLUDE_DIRS & set(rel.parts):
                         continue
-                    out.append(rpy.relative_to(self.root).as_posix())
+                    out.append(rel.as_posix())
             self._file_list = sorted(set(out))
         return self._file_list
 

@@ -302,6 +302,8 @@ Az alkalmazás a játékszkripteket futtatás nélkül elemzi, és a története
 
 ## 11. Játék exportálása
 
+Ha felismerhető az üres mezőhöz tartozó alapértelmezett név, csak ez jelenik meg lefordítva. A játékos által beírt nevek változatlanok maradnak. Fordítsa le az alapértelmezett nevet, majd exportálja újra a játékot. A választást nem rögzítő régi mentésekben az alapértelmezettel azonos beírt név is lefordítva jelenhet meg.
+
 - **Eredeti szerkezetű ZIP**　Sikeres exportáláskor felülírja az azonos nevű fájlt.
 - **Csomagok platformonként**　Válasszon legalább egy platformot (PC / macOS / Android). A csomagok kötegenként és platformonként megmaradnak.
 - **Exportálás előtti ellenőrzés → Exportálási előnézet**　Az automatikus javítás módosíthatja a fordításokat, és modellhasználati díjjal járhat.

@@ -107,6 +107,7 @@ Temel çeviri ve dışa aktarma akışının yanında büyük görsel romanlara 
   - Projeyi tam paket olarak dışa ve içe aktarma, aynı hedef dildeki projeler arasında kaynak metni eşleştirerek çevirileri yeniden kullanma (çakışmalar tek tek karşılaştırılır)
 - **Kişi adlarını çevirme ve karakter analizi**
   - Karakter tanımlarını otomatik çıkarma (`DynamicCharacter` ve oyuncunun değiştirebildiği ad yer tutucuları dahil)
+  - Alan boş bırakıldığında kullanılan varsayılan ad algılanırsa yalnızca bu ad çevrilir. Oyuncunun yazdığı adlar korunur.
   - Tek yapay zekâ çağrısında kişi adlarını çevirme ve kişilik, konuşma tarzı ve çeviri önerilerini analiz etme. Çok uzun replikler otomatik bölünür, grup boyutu modelin bağlam penceresine göre dinamik hesaplanır
 - **Arayüz dizelerini ve diyalogları özenle çevirme ve düzeltme**
   - Arama, duruma göre filtreleme (tümü, çevrilmemiş, çevrilmiş, başarısız), sayfalama, sıralama ve karaktere göre filtreleme

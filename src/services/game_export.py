@@ -21,6 +21,7 @@ from services.translation_quality import (
 )
 from services.transfer_progress import ByteProgress, subprogress
 from services.name_template import effective, RESERVED
+from services.player_names import PlayerNames
 from services.translation_targets import Target, from_db as target_from_db
 
 # Ren'Py 对台词和菜单选项做 % 格式化（sayexports/menuexports 中的
@@ -838,6 +839,8 @@ def game_has_language_switch(game_dir: Path) -> bool:
 class GameExporter:
     """导出翻译后的游戏为独立目录（阻塞式，调用方放 executor/线程）"""
 
+    _players: PlayerNames | None = None
+
     def __init__(self, project_manager: ProjectManager,
                  db: ProjectDatabase, logger: TranslationLogger):
         self.project_manager = project_manager
@@ -1135,41 +1138,18 @@ class GameExporter:
             log('游戏文件复制完成')
 
             self._repair_legacy_prefix_wraps(export_dir, log)
+            self._players = PlayerNames()
+            name_keys = (self._ui_originals | self._injected_keys) - self._ambiguous_ui_originals
+            self._players.prepare(
+                export_dir / 'game', {key: translation_dict[key] for key in name_keys},
+                set(load_decompiled_manifest(self.db, 'dropped_decompiled_files')),
+                log, self._check_cancel)
             self._apply_ttag_literals(export_dir, log)
             self._apply_marked_wraps(export_dir, log)
             self._transform_fstrings(export_dir, log)
             self._sweep_ttag(export_dir, log)
             from services.game_patches import apply_game_patches
             apply_game_patches(export_dir, log)
-
-            # 反编译生成的 .rpy：Ren'Py 会优先加载 .rpy 而非原始 .rpyc，
-            # 反编译代码仅供解析用，导出时删除以保证游戏运行原始编译代码。
-            # 删除推迟到编译校验之后（drop_decompiled_sources，由导出任务
-            # 调用）：校验用的 SDK 可能比编译项目字节码的 SDK 旧，只有
-            # 反编译源码能让它完成加载
-            decompiled_meta = self.db.get_meta('decompiled_rpy_files')
-            if decompiled_meta:
-                try:
-                    decompiled_rels = _json.loads(decompiled_meta)
-                    # 例外保留（其余反编译产物在校验后删除）：
-                    # 1. 可注入语言按钮的反编译 screens.rpy（仅内嵌按钮方式）
-                    # 2. 含内嵌标记 _() 的反编译文件——删掉它们游戏就跑原始
-                    #    rpyc，_() 查找不存在，内嵌译文永远不生效
-                    # 保留的文件由导出后编译校验兜底：报错则按文件放弃并重导出
-                    keep = self._pick_kept_decompiled(
-                        export_dir, decompiled_rels,
-                        inline=language_switch == 'inline')
-                    self.db.set_meta('kept_decompiled_files',
-                                     _json.dumps(keep))
-
-                    if keep:
-                        log(f'保留 {len(keep)} 个反编译文件'
-                            f'（语言切换/内嵌译文载体，编译校验兜底）: '
-                            f'{", ".join(keep)}')
-                except Exception as e:
-                    log(f'清理反编译文件失败: {e}')
-            else:
-                self.db.set_meta('kept_decompiled_files', '[]')
 
             log(f'翻译字典: {len(translation_dict)} 条')
             self._report_override_conflicts(log)
@@ -1211,13 +1191,43 @@ class GameExporter:
                 # 「翻译库有、游戏里是原文」无法定位，必须报出来
                 self._report_extract_miss(log)
 
+            # 运行时助手（__rt 安全立即翻译等，f-string 变换的实参依赖）
+            self._write_rt_helpers(export_dir, log)
+            self._players.apply(export_dir / 'game')
+
+            # 反编译生成的 .rpy：Ren'Py 会优先加载 .rpy 而非原始 .rpyc，
+            # 反编译代码仅供解析用，导出时删除以保证游戏运行原始编译代码。
+            # 删除推迟到编译校验之后（drop_decompiled_sources，由导出任务
+            # 调用）：校验用的 SDK 可能比编译项目字节码的 SDK 旧，只有
+            # 反编译源码能让它完成加载
+            decompiled_meta = self.db.get_meta('decompiled_rpy_files')
+            if decompiled_meta:
+                try:
+                    decompiled_rels = _json.loads(decompiled_meta)
+                    # 例外保留（其余反编译产物在校验后删除）：
+                    # 1. 可注入语言按钮的反编译 screens.rpy（仅内嵌按钮方式）
+                    # 2. 含内嵌标记 _() 的反编译文件——删掉它们游戏就跑原始
+                    #    rpyc，_() 查找不存在，内嵌译文永远不生效
+                    # 保留的文件由导出后编译校验兜底：报错则按文件放弃并重导出
+                    keep = self._pick_kept_decompiled(
+                        export_dir, decompiled_rels,
+                        inline=language_switch == 'inline')
+                    self.db.set_meta('kept_decompiled_files',
+                                     _json.dumps(keep))
+
+                    if keep:
+                        log(f'保留 {len(keep)} 个反编译文件'
+                            f'（语言切换/内嵌译文载体，编译校验兜底）: '
+                            f'{", ".join(keep)}')
+                except Exception as e:
+                    log(f'清理反编译文件失败: {e}')
+            else:
+                self.db.set_meta('kept_decompiled_files', '[]')
+
             # 语言切换方式（默认中文 / 浮标 / 内嵌按钮），并默认以中文启动
             progress(0.9, '正在添加语言选择界面...')
             log('添加语言选择界面...')
             self._apply_language_switch(export_dir, log, language_switch)
-
-            # 运行时助手（__rt 安全立即翻译等，f-string 变换的实参依赖）
-            self._write_rt_helpers(export_dir, log)
 
             # 添加中文字体
             progress(0.95, '正在添加译文字体支持...')
@@ -1439,7 +1449,7 @@ class GameExporter:
                             if restored is not None:
                                 return restored, 0
                         return stmt_line, 0
-                    translated = escape_translation(cn)
+                    translated = escape_translation(self._players.display(cn) if self._players else cn)
                     speaker = content_match.group(1)
                     attrs = content_match.group(2)
                     # 行尾剩余（say 参数/注释）原样保留：尾参是代码
@@ -1484,7 +1494,7 @@ class GameExporter:
                             if restored is not None:
                                 return restored, 0
                         return stmt_line, 0
-                    translated = escape_translation(cn)
+                    translated = escape_translation(self._players.display(cn) if self._players else cn)
                     tail = narration_match.group(2) or ''
                     return f'    "{translated}"{tail}', 1
                 if anchor and anchor in translation_dict and not (
@@ -1776,12 +1786,18 @@ class GameExporter:
                     new_lines.append(line)
                     i += 1
                     continue
-                old_match = re.match(r'^\s+old\s+"(.*)"\s*$', line)
+                old_line = self._players.template_line(line, 'old') if self._players else line
+                old_match = re.match(r'^\s+old\s+"(.*)"\s*$', old_line)
                 if old_match:
                     old_text = old_match.group(1).replace('\\"', '"')
+                    if self._players and self._players.inputs:
+                        self._players.existing.add(old_text)
                     new_lines.append(line)
                     if i + 1 < len(lines):
-                        new_match = re.match(r'^\s+new\s+"(.*)"\s*$', lines[i + 1])
+                        new_line = lines[i + 1]
+                        if self._players and self._players.protects(old_text):
+                            new_line = self._players.template_line(new_line, 'new')
+                        new_match = re.match(r'^\s+new\s+"(.*)"\s*$', new_line)
                         if new_match:
                             cur_seq = seq_counter[cur_lang]
                             seq_counter[cur_lang] += 1
@@ -1812,11 +1828,23 @@ class GameExporter:
                                     # .format 炸掉（生产事故）
                                     pct = ('none' if re.search(r'\{\d', old_text)
                                            else 'string')
-                                    escaped = escape_translation(
-                                        markup_check.add_tflag(translated),
-                                        percent=pct)
+                                    display = markup_check.add_tflag(translated)
+                                    if self._players:
+                                        display = self._players.display(display)
+                                    escaped = escape_translation(display, percent=pct)
+                                    if self._players and self._players.protects(old_text):
+                                        self._players.aliases[old_text] = escaped
                                     new_lines.append(f'    new "{escaped}"')
                                     filled += 1
+                            elif self._players and self._players.protects(old_text):
+                                # 仅替换现有手译中的姓名插值，保留文字和已有转义。
+                                manual = new_match[1] or old_match[1]
+                                if safety_problems(old_match[1], manual):
+                                    new_lines.append(lines[i + 1])
+                                else:
+                                    display = self._players.display(manual)
+                                    self._players.aliases[old_text] = display
+                                    new_lines.append(f'    new "{display}"')
                             else:
                                 # 未入库的人工译文保持原样；blank 自愈会按
                                 # 报错行定向恢复，普通导出不得代为删除。
@@ -2042,6 +2070,9 @@ class GameExporter:
         rows = self._repeat_positions(rows, 'wrap', source_root)
         candidates, moved_ids, lost_ids = relocate_wrap_candidates(
             rows, str(source_root))
+        if self._players:
+            candidates = [c for c in candidates
+                          if (c.rel_file, c.line, c.text) not in self._players.defaults]
         for row_id, line, col in moved_ids:
             self.db.update_embedded_position(row_id, line, col)
         wrapped, skipped, _ok = apply_wrapping(candidates)
@@ -2100,7 +2131,8 @@ class GameExporter:
         from markup_check import add_tflag, extract_interps
 
         rows = [r for r in self.db.get_table_marked_embedded()
-                if not r.get('table_only') and extract_interps(r['text'])]
+                if not r.get('table_only') and extract_interps(r['text'])
+                and not (self._players and self._players.protects(r['text']))]
         if not rows:
             return
         source_root = resolve_source_root(export_dir / 'game')
@@ -2241,6 +2273,9 @@ class GameExporter:
                             if (not prefix.endswith('_(')
                                     or prefix.endswith('__(')):
                                 continue
+                        if self._players and self._players.protects(m[0]):
+                            self._players.templates.add(_unescape(m[0][1:-1]))
+                            continue
                         new_lit = add_tflag(m.group(0))
                         if new_lit != m.group(0):
                             line = line[:m.start()] + new_lit + line[m.end():]
@@ -2278,6 +2313,8 @@ class GameExporter:
                     if not in_target_strings or not re.match(r'^\s+old\s+"', line):
                         continue
                     if exact_old and (old := re.fullmatch(r'\s+old\s+"(.*)"\s*', line)) and old[1] in exact_old:
+                        continue
+                    if self._players and self._players.protects(line):
                         continue
                     new_line = add_tflag(line)
                     if new_line != line:
@@ -2325,6 +2362,8 @@ class GameExporter:
             if rel in rels_set:
                 keep.add(rel)
 
+        if self._players:
+            keep.update(self._players.keep & rels_set)
         return sorted(keep - dropped)
 
     def drop_decompiled_sources(self, export_dir: Path, log) -> int:
@@ -2537,6 +2576,8 @@ class GameExporter:
             '    def rt_translate(s):\n'
             '        return __(s) if isinstance(s, str) else s\n'
         )
+        if self._players:
+            content += self._players.helpers(target.layer, _py_ustr, log)
         (tl_dir / 'zz_rt_helpers.rpy').write_text(content, encoding='utf-8')
         log('已写入导出辅助脚本')
 

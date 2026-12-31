@@ -306,6 +306,8 @@ Statyczna analiza skryptów porządkuje fabułę w graf scen: każda scena ma ka
 
 ## 11. Eksport gry
 
+Po wykryciu domyślnego imienia dla pustego pola tłumaczone jest tylko to imię. Imiona wpisane przez gracza pozostają bez zmian. Przetłumacz domyślne imię i ponownie wyeksportuj grę. W starszych zapisach bez informacji o wyborze imię wpisane ręcznie identyczne z domyślnym również może zostać przetłumaczone.
+
 - **ZIP z oryginalną strukturą**　Po udanym eksporcie plik o tej samej nazwie zostanie zastąpiony.
 - **Pakiety według platform**　Wybierz co najmniej jedną platformę (PC / macOS / Android). Pakiety są zachowywane dla każdej partii i platformy.
 - **Kontrola przed eksportem → Podgląd eksportu**　Automatyczna naprawa może zmienić tłumaczenia i naliczyć opłaty za model.

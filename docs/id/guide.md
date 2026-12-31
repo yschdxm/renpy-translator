@@ -296,6 +296,8 @@ Mengurai skrip gim secara statis dan menyusun cerita menjadi grafik menurut adeg
 
 ## 11. Ekspor gim
 
+Jika nama bawaan untuk kolom kosong terdeteksi, hanya nama itu yang diterjemahkan. Nama yang diketik pemain tetap seperti semula. Terjemahkan nama bawaan lalu ekspor ulang. Dalam simpanan lama tanpa catatan pilihan, nama yang diketik persis sama dengan nama bawaan juga bisa tampil dalam terjemahan.
+
 - **ZIP dengan struktur asli**　Jika berhasil, berkas bernama sama akan ditimpa.
 - **Paket per platform**　Pilih setidaknya satu platform (PC / macOS / Android). Paket disimpan per batch dan platform.
 - **Pemeriksaan sebelum ekspor → Pratinjau ekspor**　Perbaikan otomatis dapat mengubah terjemahan dan menimbulkan biaya model.

@@ -308,6 +308,8 @@ Analiza statică a scriptului jocului organizează povestea pe scene într-un gr
 
 ## 11. Exportarea jocului
 
+Dacă este identificat numele implicit folosit pentru câmpul gol, se traduce doar acesta. Numele introduse de jucător rămân neschimbate. Traduceți numele implicit și exportați din nou. În salvările vechi fără informații despre alegere, un nume introdus identic cu cel implicit poate apărea și el tradus.
+
 - **ZIP cu structura originală**　La succes se înlocuiește fișierul cu același nume.
 - **Pachete pe platforme**　Alege cel puțin o platformă (PC / macOS / Android). Pachetele se păstrează pe loturi și platforme.
 - **Verificări înainte de export → Previzualizare export**　Repararea automată poate modifica traducerile și genera costuri de utilizare a modelului.

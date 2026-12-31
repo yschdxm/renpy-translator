@@ -315,6 +315,117 @@ def test_exporter_full_real_export_preserves_non_target_layer_and_reports_issues
         db.close()
 
 
+def test_input_default_is_translated_only_for_display(tmp_path):
+    _make_font(tmp_path)
+    proj = _make_project_dir(tmp_path)
+    game = proj / 'game/game'
+    script = '''label start:
+    python:
+        hero = renpy.input("Your name")
+        hero = hero.strip()
+        if not hero:
+            hero = "Rowan"
+        persistent.hero = hero
+    e "Hi [hero]"
+screen badge():
+    text "[hero]"
+    textbutton "ID [hero]" action Jump("ID [hero]")
+    text "Welcome [hero]"
+    text "Title [hero]"
+define player = DynamicCharacter("hero")
+define player2 = Character("Mr [hero]")
+'''
+    (game / 'script.rpy').write_text(script, encoding='utf8')
+    tl = game / 'tl/chinese/script.rpy'
+    tl.write_text('''translate chinese start_1234:
+    # e "Hi [hero]"
+    e "Hi [hero]"
+
+translate Chinese start_1234:
+    # e "Hi [hero]"
+    e "Other [hero]"
+
+translate chinese strings:
+    old "Rowan"
+    new ""
+    old "ID [hero]"
+    new ""
+    old "Welcome [hero!t]"
+    new ""
+    old 'Title [hero]'
+    new '称呼 [hero]'
+''', encoding='utf8')
+    db = _make_db(proj / 'project.db')
+    try:
+        def row(orig, trans):
+            return dict(file_path='game/script.rpy', label='start', line_number=8,
+                        original_text=orig, translated_text=trans, is_translated=1,
+                        tl_language='chinese')
+        db.insert_dialogues([dict(row('Hi [hero]', '你好 [hero]'), character='e')])
+        db.insert_ui_texts([row('Rowan', '罗文'), row('ID [hero]', '编号 [hero]')])
+        db.insert_ui_texts([row('Welcome [hero!t]', '欢迎 [hero!t]')])
+        db.add_glossary_term('Rowan', '不覆盖人工翻译')
+        db.set_meta('decompiled_rpy_files', '["game/script.rpy"]')
+        out = tmp_path / 'out'
+        ex = GameExporter(_make_pm(proj), db, TranslationLogger(root=tmp_path))
+        logs = []
+        assert ex.export('demo', logs.append, lambda *_: None, out)['success'], logs
+        ex.drop_decompiled_sources(out, logs.append)
+        assert (game / 'script.rpy').read_text(encoding='utf8') == script
+        assert db.get_all_dialogues()[0]['translated_text'] == '你好 [hero]'
+        rendered = (out / 'game/tl/chinese/script.rpy').read_text(encoding='utf8')
+        assert '你好 [rt_player_names.hero]' in rendered
+        assert '编号 [rt_player_names.hero]' in rendered
+        assert 'Other [hero]' in rendered and 'new "罗文"' in rendered
+        source = (out / 'game/script.rpy').read_text(encoding='utf8')
+        assert 'rt_player_default_hero' in source
+        assert 'Jump("ID [hero]")' in source and 'persistent.hero = hero' in source
+        helpers = (out / 'game/tl/chinese/zz_rt_helpers.rpy').read_text(encoding='utf8')
+        assert 'new "[rt_player_names.hero]"' in helpers
+        assert 'old "Welcome [hero]"\n    new "欢迎 [rt_player_names.hero]"' in helpers
+        assert 'new "Mr [rt_player_names.hero]"' in helpers and 'player.name' in helpers
+        assert 'old "Title [hero]"' not in helpers
+        assert '称呼 [rt_player_names.hero]' in rendered
+        assert any('默认姓名' in msg for msg in logs)
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize('visible', [True, False])
+def test_player_wrap_position_and_unused_sources(tmp_path, visible):
+    from embedded_strings import Candidate
+    _make_font(tmp_path)
+    proj = _make_project_dir(tmp_path)
+    script = proj / 'game/game/script.rpy'
+    line = '    $ hero = renpy.input("Name").strip() or "Rowan"'
+    script.write_text('label start:\n' + line + '\n' + (
+        'screen badge():\n    text "[hero]"\n' if visible else ''), encoding='utf8')
+    db = _make_db(proj / 'project.db')
+    try:
+        db.add_glossary_term('Rowan', '罗文')
+        db.set_meta('decompiled_rpy_files', '["game/script.rpy"]')
+        if visible:
+            col = line.index('"Rowan"')
+            c = Candidate(str(script), 'script.rpy', 2, col, col + 7,
+                          '"Rowan"', 'Rowan', 'python', 'name', 'low')
+            rid = db.merge_embedded_candidates([c])[0]['id']
+            db.update_embedded_ai(rid, 1, 'name', False, 'script.rpy:2', 'wrap', 'refine')
+            db.set_embedded_status([rid], 'marked')
+        ex = GameExporter(_make_pm(proj), db, TranslationLogger(root=tmp_path))
+        logs = []
+        out = proj / 'output' if visible else tmp_path / 'out'
+        assert ex.export('demo', logs.append, lambda *_: None, None if visible else out)['success'], logs
+        ex.drop_decompiled_sources(out, logs.append)
+        dest = out / 'game/script.rpy'
+        assert dest.exists() == visible
+        if visible:
+            source = dest.read_text(encoding='utf8')
+            assert '__("Rowan")' not in source and 'rt_player_default_hero' in source
+            assert db.get_marked_embedded()[0]['col_start'] == col
+    finally:
+        db.close()
+
+
 def test_exporter_missing_fonts_and_cancel_and_unexpected_error(tmp_path, monkeypatch):
     """缺字体明确失败；取消抛 ExportCancelled 不吞；异常返回 success=False。"""
     proj_dir = _make_project_dir(tmp_path, 'errs')

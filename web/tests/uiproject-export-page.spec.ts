@@ -246,6 +246,7 @@ describe('ExportPage 导出游戏页', () => {
       percent: 60,
       has_shell: false,
       legacy_no_backup: true,
+      player_name_warnings: ['hero', 'family'],
       language_inline_available: false,
       quality: { total: 3, counts: { name: 0, ui: 0, dialogue: 3 } },
       markup_issues: {
@@ -268,6 +269,8 @@ describe('ExportPage 导出游戏页', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('4 条未翻译，导出时保留原文')
     expect(wrapper.text()).toContain('3 条译文未通过安全检查')
+    expect(wrapper.text()).toContain('动态名称待确认')
+    expect(wrapper.text()).toContain('[hero] [family]')
     expect(wrapper.text()).toContain('未备份游戏原始脚本字节码')
     expect(wrapper.text()).not.toContain('全部 AI 重译')
     await wrapper.get('[data-quality="dialogue"]').trigger('click')
@@ -283,6 +286,7 @@ describe('ExportPage 导出游戏页', () => {
       { action: 'save', project: 'demo game', revision: 'rev', translation: '你好 [p]' })
     expect(api.get).toHaveBeenCalledTimes(3)
     expect(wrapper.text()).not.toContain('未通过安全检查')
+    expect(wrapper.text()).not.toContain('动态名称待确认')
     wrapper.unmount()
   })
 

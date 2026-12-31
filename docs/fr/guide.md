@@ -306,6 +306,8 @@ L’analyse statique des scripts organise l’intrigue en scènes sous forme de 
 
 ## 11. Exportation du jeu
 
+Si le nom par défaut utilisé quand le champ reste vide est détecté, seul ce nom est traduit. Le jeu conserve les noms saisis par le joueur. Traduisez le nom par défaut puis relancez l’export. Dans une ancienne sauvegarde sans trace de la saisie, un nom saisi identique au nom par défaut peut aussi apparaître traduit.
+
 - **ZIP de structure originale**　En cas de succès, le fichier du même nom est remplacé.
 - **Par plateforme**　Sélectionnez au moins une plateforme (PC / macOS / Android). Chaque lot conserve ses paquets par plateforme.
 - **Vérifications avant export → Aperçu de l’export**　La correction automatique peut modifier les traductions et entraîner des frais liés au modèle.

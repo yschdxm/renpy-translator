@@ -107,6 +107,7 @@ Kromě hlavního procesu překladu a exportu jsou pro rozsáhlé vizuální rom�
   - Export a import celých projektů a opětovné použití překladů mezi projekty se stejným cílovým jazykem podle originálu, s porovnáním jednotlivých konfliktů
 - **Překlad jmen a analýza postav**
   - Automatická extrakce definic postav včetně `DynamicCharacter` a zástupných značek jmen, která může měnit hráč
+  - Pokud se podaří rozpoznat výchozí jméno pro prázdné pole, přeloží se jen ono. Jména zadaná hráčem zůstanou beze změny.
   - Jediné volání AI překládá jména a analyzuje povahu, styl řeči a doporučení k překladu. Příliš dlouhé repliky se rozdělí automaticky a velikost dávky se vypočítá podle kontextového okna modelu
 - **Pečlivý překlad a korektury textů a dialogů**
   - Vyhledávání, filtrování podle stavu (vše / nepřeložené / přeložené / neúspěšné), stránkování, řazení a filtrování podle postav

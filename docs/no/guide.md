@@ -305,6 +305,8 @@ Spillskriptene analyseres statisk og historien organiseres i et diagram etter sc
 
 ## 11. Eksporter spill
 
+Når standardnavnet for et tomt felt gjenkjennes, oversettes bare det. Navn spilleren skriver inn, beholdes uendret. Oversett standardnavnet og eksporter på nytt. I eldre lagringer uten registrert valg kan også et innskrevet navn som er identisk med standardnavnet, vises oversatt.
+
 - **ZIP med originalstruktur**　Ved vellykket eksport erstattes filen med samme navn.
 - **Pakker per plattform**　Velg minst én plattform (PC / macOS / Android). Pakkene lagres per kjøring og plattform.
 - **Kontroll før eksport → Eksportoversikt**　Automatisk retting kan endre oversettelser og medføre modellkostnader.

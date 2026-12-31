@@ -107,6 +107,7 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
   - Xuất và nhập toàn bộ gói dự án. Tái sử dụng bản dịch giữa các dự án cùng ngôn ngữ đích bằng cách khớp văn bản gốc và so sánh từng trường hợp xung đột.
 - **Dịch tên và phân tích nhân vật**
   - Tự trích xuất định nghĩa nhân vật, gồm `DynamicCharacter` và chỗ giữ chỗ cho tên người chơi có thể đổi
+  - Khi nhận diện được tên mặc định dùng lúc để trống, trò chơi chỉ dịch tên đó và giữ nguyên tên người chơi tự nhập.
   - Một lần gọi AI vừa dịch tên vừa phân tích tính cách, cách nói và đề xuất cách dịch. Lời thoại quá dài được tách tự động, kích thước lô được tính theo cửa sổ ngữ cảnh của mô hình.
 - **Dịch trau chuốt và hiệu đính chuỗi giao diện / hội thoại**
   - Tìm kiếm, lọc trạng thái (tất cả / chưa dịch / đã dịch / thất bại), phân trang, sắp xếp và lọc theo nhân vật

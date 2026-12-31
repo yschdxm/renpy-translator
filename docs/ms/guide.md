@@ -305,6 +305,8 @@ Menghuraikan skrip permainan secara statik dan menyusun cerita sebagai graf meng
 
 ## 11. Eksport permainan
 
+Jika nama lalai untuk medan kosong dikenal pasti, hanya nama itu diterjemahkan. Nama yang ditaip pemain dikekalkan. Terjemahkan nama lalai dan eksport semula. Dalam simpanan lama tanpa rekod pilihan, nama yang ditaip sama seperti nama lalai juga mungkin dipaparkan dalam terjemahan.
+
 - **ZIP berstruktur asal**　Jika berjaya, fail dengan nama sama diganti.
 - **Pakej mengikut platform**　Pilih sekurang-kurangnya satu platform (PC / macOS / Android). Pakej disimpan mengikut kelompok dan platform.
 - **Semakan sebelum eksport → Pratonton eksport**　Pembaikan automatik boleh mengubah terjemahan dan mengenakan caj model.

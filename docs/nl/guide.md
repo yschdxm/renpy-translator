@@ -293,6 +293,8 @@ Het spelscript wordt statisch geanalyseerd en het verhaal wordt als grafiek van 
 
 ## 11. Spel exporteren
 
+Als de standaardnaam voor een leeg veld wordt herkend, wordt alleen die naam vertaald. Zelf ingevoerde namen blijven ongewijzigd. Vertaal de standaardnaam en exporteer opnieuw. Bij oudere opgeslagen spellen zonder vastgelegde keuze kan een zelf ingevoerde naam die identiek is aan de standaardnaam ook vertaald worden weergegeven.
+
 - **ZIP met originele structuur**　Bij succes wordt het gelijknamige bestand vervangen.
 - **Per platform**　Kies minstens één platform (PC / macOS / Android). Elke batch bewaart de pakketten per platform.
 - **Exportcontrole → Exportvoorbeeld**　Automatisch herstel kan vertalingen wijzigen en modelkosten veroorzaken.

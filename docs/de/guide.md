@@ -308,6 +308,8 @@ Die Anwendung analysiert die Spielskripte ohne sie auszuführen und ordnet die H
 
 ## 11. Spiel exportieren
 
+Erkennt das Programm den Standardnamen für eine leere Eingabe, zeigt es nur diesen Namen übersetzt an. Eigene Eingaben bleiben erhalten. Übersetze den Standardnamen und exportiere erneut. Bei alten Spielständen ohne Eingabevermerk kann ein identischer selbst eingegebener Name ebenfalls übersetzt erscheinen.
+
 - **ZIP mit Originalstruktur**　Bei Erfolg wird die gleichnamige Datei ersetzt.
 - **Pakete je Plattform**　Mindestens eine Plattform auswählen (PC / macOS / Android). Pakete bleiben je Durchlauf und Plattform erhalten.
 - **Exportprüfung → Exportvorschau**　Automatische Korrekturen können Übersetzungen ändern und Modellkosten verursachen.

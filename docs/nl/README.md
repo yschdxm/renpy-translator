@@ -107,6 +107,7 @@ Naast het reguliere vertaal- en exportproces bevat de tool twee aanvullende visu
   - Exporteer en importeer complete projecten. Hergebruik vertalingen tussen projecten met dezelfde doeltaal door de brontekst te vergelijken en bekijk conflicten per item.
 - **Namen vertalen en personages analyseren**
   - Haalt personagedefinities automatisch op, inclusief `DynamicCharacter` en tijdelijke namen die spelers kunnen wijzigen
+  - Als de standaardnaam voor een leeg veld wordt herkend, wordt alleen die naam vertaald. Zelf ingevoerde namen blijven ongewijzigd.
   - Eén AI-aanroep vertaalt namen en geeft een analyse van persoonlijkheid, spreekstijl en vertaaladviezen. Te lange dialogen worden automatisch opgesplitst. De batchgrootte wordt dynamisch berekend op basis van het contextvenster van het model.
 - **Interfaceteksten en dialogen vertalen en nakijken**
   - Zoeken, filteren op status (alles, onvertaald, vertaald of mislukt), pagineren, sorteren en filteren op personage

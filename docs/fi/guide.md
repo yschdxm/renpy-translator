@@ -305,6 +305,8 @@ Sovellus jäsentää peliskriptit ajamatta niitä ja järjestää tarinan kohtau
 
 ## 11. Pelin vienti
 
+Jos tyhjälle kentälle määritetty oletusnimi tunnistetaan, vain se käännetään. Pelaajan kirjoittamat nimet säilyvät ennallaan. Käännä oletusnimi ja vie peli uudelleen. Vanhoissa tallennuksissa, joissa valintaa ei ole kirjattu, myös oletusnimen kanssa identtinen itse kirjoitettu nimi voi näkyä käännettynä.
+
 - **Alkuperäinen ZIP-rakenne**　Onnistunut vienti korvaa samannimisen tiedoston.
 - **Paketit alustoittain**　Valitse vähintään yksi alusta (PC / macOS / Android). Paketit säilyvät erän ja alustan mukaan.
 - **Viennin tarkistukset → Viennin esikatselu**　Automaattikorjaus voi muuttaa käännöksiä ja aiheuttaa mallin käyttökuluja.

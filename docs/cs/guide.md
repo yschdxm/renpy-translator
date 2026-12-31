@@ -306,6 +306,8 @@ Staticky analyzuje skripty hry a organizuje příběh do mapy scén: každá sc�
 
 ## 11. Export hry
 
+Pokud se podaří rozpoznat výchozí jméno pro prázdné pole, přeloží se jen ono. Jména zadaná hráčem zůstanou beze změny. Přeložte výchozí jméno a zopakujte export. Ve starších uložených hrách bez záznamu o volbě se může přeložit i ručně zadané jméno shodné s výchozím.
+
 - **ZIP s původní strukturou**　Po úspěšném exportu se přepíše stejnojmenný soubor.
 - **Balíčky podle platformy**　Vyberte alespoň jednu platformu (PC / macOS / Android). Balíčky se uchovávají podle dávky a platformy.
 - **Kontrola před exportem → Náhled exportu**　Automatická oprava může změnit překlady a vyvolat poplatky za model.

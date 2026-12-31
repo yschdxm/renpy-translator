@@ -107,6 +107,7 @@ En plus du processus principal de traduction et d’exportation, deux vues auxil
   - Exporte et importe des projets complets et permet de réutiliser les traductions entre projets de même langue cible par correspondance du texte source. Les conflits sont comparés entrée par entrée.
 - **Traduction des noms et analyse des personnages**
   - Extrait automatiquement les définitions de personnages, y compris `DynamicCharacter` et les marqueurs de noms modifiables par le joueur.
+  - Si le nom par défaut utilisé quand le champ reste vide est détecté, seul ce nom est traduit. Le jeu conserve les noms saisis par le joueur.
   - Un seul appel à l’IA traduit les noms et analyse la personnalité, la façon de parler et les pistes de traduction. Les dialogues trop longs sont découpés automatiquement et la taille des lots est calculée selon la fenêtre de contexte du modèle.
 - **Traduction soignée et révision des chaînes et dialogues**
   - Recherche, filtres d’état (tous, non traduits, traduits ou en échec), pagination, tri et filtrage par personnage.

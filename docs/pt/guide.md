@@ -305,6 +305,8 @@ Analisa estaticamente os scripts e organiza o enredo por cenas: cada cena é um 
 
 ## 11. Exportar jogo
 
+Quando o nome padrão usado ao deixar o campo vazio é detectado, só ele é traduzido. Os nomes digitados pelo jogador são preservados. Traduza o nome padrão e exporte novamente. Em jogos salvos antigos sem registro da escolha, um nome digitado igual ao padrão também pode aparecer traduzido.
+
 - **ZIP com estrutura original**　Se a exportação for concluída, o arquivo de mesmo nome será substituído.
 - **Por plataforma**　Selecione pelo menos uma plataforma (PC / macOS / Android). Cada lote mantém os pacotes por plataforma.
 - **Verificações de exportação → Prévia da exportação**　O reparo automático pode alterar traduções e gerar cobranças pelo uso do modelo.

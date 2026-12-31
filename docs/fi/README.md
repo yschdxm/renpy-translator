@@ -107,6 +107,7 @@ Kääntämisen ja viennin lisäksi tarjolla on kaksi laajoille visuaalisille rom
   - Vie ja tuo kokonaisia projekteja. Käytä käännöksiä uudelleen saman kohdekielen projekteissa alkuperäisen tekstin perusteella ja vertaile ristiriitoja yksi kerrallaan.
 - **Nimien kääntäminen ja hahmoanalyysi**
   - Poimii hahmomääritykset automaattisesti, mukaan lukien `DynamicCharacter` ja pelaajan muutettavissa olevien nimien paikkamerkit.
+  - Jos tyhjälle kentälle määritetty oletusnimi tunnistetaan, vain se käännetään. Pelaajan kirjoittamat nimet säilyvät ennallaan.
   - Yhdellä tekoälykutsulla käännetään nimet ja analysoidaan luonnetta, puhetyyliä ja käännösehdotuksia. Ylipitkät repliikit jaetaan automaattisesti. Eräkoko lasketaan dynaamisesti mallin konteksti-ikkunan mukaan.
 - **Käyttöliittymätekstien ja vuoropuhelun kääntäminen ja oikoluku**
   - Haku, tilasuodatin (kaikki, kääntämättömät, käännetyt ja epäonnistuneet), sivutus, lajittelu ja suodatus hahmon mukaan

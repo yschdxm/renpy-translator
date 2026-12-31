@@ -29,6 +29,7 @@ async def export_info(state: AppState = Depends(require_project), request: Reque
                                       load_decompiled_manifest,
                                       export_injections, snapshot_conflicts)
     from services.original_rpyc import has_original_backup
+    from services.player_names import player_name_warnings
     project, db = state.current_project, state.db
     project_dir = state.project_manager.project_dir(project)
 
@@ -40,17 +41,23 @@ async def export_info(state: AppState = Depends(require_project), request: Reque
         except CorruptDecompiledManifest:
             # 预览仍可用，损坏清单由导出任务在组装前拦截并提示修复。
             decompiled = []
+        try:
+            dropped = set(load_decompiled_manifest(db, 'dropped_decompiled_files'))
+        except CorruptDecompiledManifest:
+            dropped = set()
         return (db.get_dialogue_count(), db.get_ui_text_count(), db.get_char_dict_count(),
                 target_info(db), db.get_meta('font_default'), db.get_meta('font_replacements'),
                 decompiled, db.get_meta('source_platform'), db.quality_snapshot(),
-                export_injections(db), db.get_tl_layer_summary())
+                export_injections(db), db.get_tl_layer_summary(), dropped)
 
     (d, u, n, target, font_default, font_replacements, decompiled, source_platform,
-     data, injections, layer_summary) = await state.db_call(snapshot)
+     data, injections, layer_summary, dropped) = await state.db_call(snapshot)
     total = d['total'] + u['total'] + n['total']
     translated = d['translated'] + u['translated'] + n['translated']
     from services.translation_quality import inspect_snapshot
     checks = await state.run_sync(inspect_snapshot, data)
+    name_warnings = await state.run_sync(player_name_warnings, project_dir / 'game/game',
+                                         data.texts, injections, dropped, target)
     conflicts = await state.run_sync(snapshot_conflicts, data.texts, injections)
     override_conflicts = {'count': len(conflicts), 'samples': conflicts[:20]}
     # 旧项目前置提示：有反编译脚本却没有原始字节码备份——导出包只能带
@@ -70,6 +77,7 @@ async def export_info(state: AppState = Depends(require_project), request: Reque
         'font_preview': font_preview,
         'markup_issues': checks['markup_issues'],
         'quality': checks['quality'],
+        'player_name_warnings': name_warnings,
         'override_conflicts': override_conflicts,
         'layer_summary': layer_summary,
         'legacy_no_backup': legacy_no_backup,

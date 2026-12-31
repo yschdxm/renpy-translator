@@ -107,6 +107,7 @@ Two additional views help you explore large visual novels alongside the translat
   - Export and import full project packages. Reuse translations between projects with the same target by matching source text and comparing conflicts individually.
 - **Name translation and character analysis**
   - Extract character definitions automatically, including `DynamicCharacter` and placeholders for names the player can change.
+  - When the game’s default name for a blank input is detected, the translation applies only to that default. Names typed by the player stay as entered.
   - One AI call translates names and analyzes personality, speech style, and translation suggestions. Long dialogue is split automatically, and the model context window determines batch size.
 - **String and dialogue translation and review**
   - Search, filter by status (all, untranslated, translated, failed), page through results, sort, and filter by character.

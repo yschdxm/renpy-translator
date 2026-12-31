@@ -297,6 +297,8 @@ The app analyzes game scripts without running them and maps the story by scene. 
 
 ## 11. Export Game
 
+When the game’s default name for a blank input is detected, the translation applies only to that default. Names typed by the player stay as entered. Translate the default name and export again. In older saves without input history, a typed name identical to the default may also appear translated.
+
 For Android input, select one complete APK, all matching APK splits and ZIP-based OBB files together, or a single XAPK or APKS. Ambiguous variants require a single matching set. Use trusted packages only. The importer cannot confirm the publisher or detect every missing asset. Original backups retain the Android files you supplied.
 
 Desktop projects default to **Original layout ZIP**. A successful export replaces the file of the same name. **Build by platform** requires at least one target and retains each batch. Android projects start with Android selected. Review **Pre-export checks** and confirm the packages and folder in **Export preview**. Generated runtimes require the exact SDK. PC ZIPs target Windows and Linux x86_64. Mac apps are unsigned and unnotarized. To supply a matching original package, enter its path on the machine running the translator. A common script or archive must match. Extra content remains untranslated. Native plugins and touch support may need separate work.

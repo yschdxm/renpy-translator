@@ -107,6 +107,7 @@ Zusätzlich zum Übersetzen und Exportieren stehen für umfangreiche Visual Nove
   - Ganze Projekte lassen sich exportieren und importieren. Zwischen Projekten mit gleicher Zielsprache lassen sich Übersetzungen anhand des Originaltexts wiederverwenden und Konflikte einzeln vergleichen.
 - **Namensübersetzung und Figurenanalyse**
   - Automatisches Extrahieren von Figurendefinitionen, einschließlich `DynamicCharacter` und Platzhaltern für vom Spieler änderbare Namen
+  - Erkennt das Programm den Standardnamen für eine leere Eingabe, zeigt es nur diesen Namen übersetzt an. Eigene Eingaben bleiben erhalten.
   - Ein einzelner KI-Aufruf übersetzt die Namen und analysiert Persönlichkeit, Sprechstil und Übersetzungsempfehlungen. Sehr lange Dialoge werden automatisch aufgeteilt. Die Stapelgröße richtet sich dynamisch nach dem Kontextfenster des Modells.
 - **UI-Texte und Dialoge übersetzen und prüfen**
   - Suche, Statusfilter (alle, unübersetzt, übersetzt, fehlgeschlagen), Seitennavigation, Sortierung und Filter nach Figur

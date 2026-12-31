@@ -107,6 +107,7 @@ Utöver huvudflödet för översättning och export finns två kompletterande vi
   - Exportera och importera hela projekt. Återanvänd översättningar mellan projekt med samma målspråk genom att matcha originaltext och jämföra konflikter post för post.
 - **Namnöversättning och rollfigursanalys**
   - Extraherar automatiskt rollfigursdefinitioner, inklusive `DynamicCharacter` och platshållare för namn som spelaren får ändra.
+  - När standardnamnet för ett tomt fält identifieras översätts bara det. Namn som spelaren skriver in bevaras.
   - Ett AI-anrop översätter namn och analyserar personlighet, talstil och översättningsråd. Mycket långa repliker delas automatiskt upp. Batchstorlek beräknas dynamiskt efter modellens kontextfönster.
 - **Översätt och korrekturläs gränssnittstexter och dialog**
   - Sökning, statusfilter (alla, oöversatta, översatta och misslyckade), sidindelning, sortering och filtrering efter rollfigur

@@ -48,6 +48,7 @@ interface ExportInfo {
   translated: number
   percent: number
   quality?: Summary
+  player_name_warnings?: string[]
   markup_issues: { count: number }
   override_conflicts: { count: number; samples: OverrideConflict[] }
   exports_dir: string
@@ -369,6 +370,12 @@ usePageScroll(load)
                 </div>
               </div>
               <quality-summary v-if="info.quality" :summary="info.quality" @changed="load" />
+              <div v-if="info.player_name_warnings?.length" class="inline between">
+                <span class="rt-warning">{{ tr('动态名称待确认') }} ·
+                  <bdi>{{ info.player_name_warnings.map(name => '[' + name + ']').join(' ') }}</bdi>
+                </span>
+                <n-button text type="primary" @click="$router.push('/strings')">{{ tr('UI 字符串') }}</n-button>
+              </div>
               <div v-if="info.markup_issues.count" class="rt-warning">
                 {{ tr('{count} 条译文未通过安全检查，导出时保留原文。').replace('{count}', String(info.markup_issues.count)) }}
               </div>

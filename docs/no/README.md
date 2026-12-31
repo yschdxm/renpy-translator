@@ -107,6 +107,7 @@ I tillegg til hovedflyten for oversettelse og eksport følger det med to visuali
   - Eksporter og importer hele prosjekter. Gjenbruk oversettelser mellom prosjekter med samme målspråk ved å matche originaltekst og sammenligne konflikter én for én.
 - **Navneoversettelse og figuranalyse**
   - Henter automatisk ut figurdefinisjoner, inkludert `DynamicCharacter` og plassholdere for navn som spilleren kan endre.
+  - Når standardnavnet for et tomt felt gjenkjennes, oversettes bare det. Navn spilleren skriver inn, beholdes uendret.
   - Ett AI-kall oversetter navn og analyserer personlighet, talestil og oversettelsesforslag. Svært lange replikker deles automatisk opp. Batchstørrelsen beregnes dynamisk ut fra modellens kontekstvindu.
 - **Oversett og korrekturles grensesnitttekster og dialoger**
   - Søk, statusfilter (alle, uoversatt, oversatt, mislykket), sideinndeling, sortering og filtrering etter figur
