@@ -114,7 +114,7 @@ Temel çeviri ve dışa aktarma akışının yanında büyük görsel romanlara 
   - Tek öğe, işaretli öğeler, bu sayfa, tüm çevrilmemişler, geçerli filtre veya belirli karakter gibi çeviri kapsamları, başlamadan önce onay ve her an durdurma
   - Üç çeviri modu arasında tek tıkla geçiş (tüm özelliklerle ayrıntılı, terimler, kişi adları ve önerilerle hafif, yalnızca toplu işlem) ve bağlamı ayrıntılı denetleyen 5 seçenek
   - Üslup kılavuzu elle yazılabilir veya yapay zekâ tarafından örnek repliklerden oluşturulabilir. Terim sözlüğünde arayüz üzerinden ekleme, silme, düzenleme, metin kaynağını görüntüleme ve ekleme yöntemine göre filtreleme yapılabilir
-  - Gömülü metin çıkarırken kaynak kod bağlamını görüntüleme, tek cümleyi ayrıntılı değerlendirme ve tümünü yeniden değerlendirme. Yerinde işaretlemeden sonra SDK şablonları yeniden üretir ve veritabanına ekler
+  - Gömülü metinleri çıkarırken arayüzde gösterilmek üzere iletilen sabit metinleri izleyebilir ve kaynak koddaki bağlamlarıyla birlikte inceleyebilirsiniz. Onayladığınız metinler çeviri tablosuna eklenir.
 - **Oyunu dışa aktarma**
   - Tek tıkla diyalog ve dize çevirilerini doldurma, karakter adları için `translate python` geçersiz kılma bloğunu yazma, çeviri yazı tiplerini (`font_replacement_map` dahil) ve dil seçimi denetimini ekleme
   - Ren'Py `%` biçimlendirme sorunlarını otomatik çözme (kaçış uygulanmamış `%` karakterlerini kaçırma, `strftime` ve `%(name)s` yapılarını koruma)

@@ -114,7 +114,7 @@ Two additional views help you explore large visual novels alongside the translat
   - Translate a single item, a selection, a page, all untranslated entries, filtered results, or a specific character. Confirm before starting and stop at any time.
   - Switch between three modes (full context, lightweight with terms, names and suggestions, or batch only) and adjust five context switches.
   - Write a style guide or generate one with AI from dialogue samples. Add, edit and delete glossary entries. View the extraction source and filter by entry method.
-  - Inspect embedded text in its source context, assess a line, or reassess all entries. Mark text in place, then have the SDK regenerate templates for import.
+  - Embedded text extraction can trace fixed strings passed to the UI for display. Review each string in its source context and confirm which ones to add to the translation table.
 - **Game export**
   - Fill in dialogue and strings, write `translate python` overrides for character names, and inject translation fonts (including `font_replacement_map`) and a language selector.
   - Handle Ren'Py `%` formatting automatically. Escape stray `%` signs and preserve `strftime` and `%(name)s`.

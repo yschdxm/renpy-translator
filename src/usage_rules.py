@@ -84,6 +84,8 @@ def decide_apply_path(c) -> str:
       双重用途字符串在表路径下天然安全
     - 静态证据不足时精审 AI 可凭证据覆盖（submit_verdicts 的 apply 字段）
     """
+    if getattr(c, 'table_only', False):
+        return 'table'
     if getattr(c, 'kind', '') == 'fstring':
         return 'fstring'
     if getattr(c, 'static_fragment', False):
@@ -127,7 +129,8 @@ class UsageAnalyzer:
             self.files = files
             return
         self.files = {}
-        for rpy in sorted(self.root.rglob('*.rpy')):
+        for rpy in sorted(p for pattern in ('*.rpy', '*.rpym', '*_ren.py')
+                          for p in self.root.rglob(pattern)):
             if _EXCLUDE_DIRS & set(rpy.parts):
                 continue
             try:
@@ -159,9 +162,17 @@ class UsageAnalyzer:
         n = len(candidates)
         self._fragment_uses = {}
         occ_map = self._find_all_occurrences(candidates, on_step)
+        displays = {(c.rel_file, c.line, c.col_start) for c in candidates
+                    if getattr(c, 'table_only', False) and c.confidence != 'low'}
         for i, c in enumerate(candidates):
             verdict, reason, danger, sites, fragment = self._classify_one(
-                occ_map.get(i, []))
+                occ_map.get(i, []), displays)
+            if getattr(c, 'table_only', False):
+                # 跨文件显示证据强于单行猜测。同文兼作资源/逻辑时仍需人工复核。
+                danger = danger or fragment or bool(re.search(r'[\x00-\x09\x0b-\x1f]', c.text))
+                verdict = UNKNOWN if danger or c.confidence == 'low' else KEEP
+                reason = c.hint + ('，同文可能另有用途，请复核' if danger else '，仅查翻译表')
+                fragment = False
             c.static_verdict = verdict
             c.static_reason = reason
             c.static_danger = danger
@@ -222,7 +233,7 @@ class UsageAnalyzer:
 
     # ========== 单个候选的聚合判定 ==========
 
-    def _classify_one(self, occs: list):
+    def _classify_one(self, occs: list, displays=()):
         """返回 (verdict, reason, danger, sites, fragment)"""
         has_display = has_nondisplay = has_unknown = has_fragment = False
         display_sites, nondisplay_sites = [], []
@@ -230,7 +241,10 @@ class UsageAnalyzer:
         var_names = set()
 
         for rel, line_no, line, start, end in occs:
-            kind, var = self._site_kind(line, start, end)
+            if (rel, line_no, start) in displays:
+                kind, var = 'display', None
+            else:
+                kind, var = self._site_kind(line, start, end)
             site = f'{rel}:{line_no}'
             sites.append({'site': site, 'kind': kind or 'unknown',
                           'text': line.strip()[:120]})
@@ -295,7 +309,8 @@ class UsageAnalyzer:
 
     # ========== 出现点上下文分类 ==========
 
-    def _site_kind(self, line: str, start: int, end: int):
+    @staticmethod
+    def _site_kind(line: str, start: int, end: int):
         """分类一个出现点，返回 ('display'|'nondisplay'|'format'|'fragment'|
         'assign'|None, 变量名)
 
@@ -307,6 +322,10 @@ class UsageAnalyzer:
 
         # -- 显示白名单 --
         if _DISPLAY_PREFIX_RE.search(prefix_r):
+            if suffix_l.startswith('+'):
+                return 'fragment', None
+            if suffix_l.startswith(('%', '.format(')):
+                return 'format', None
             return 'display', None
         if any(prefix_r.endswith(call) for call in _DISPLAY_CALLS):
             return 'display', None

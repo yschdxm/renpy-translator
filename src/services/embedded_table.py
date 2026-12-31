@@ -34,7 +34,9 @@ _OLD_LINE_RE = re.compile(r'^\s+old\s+"(.*)"')
 
 def to_db_form(text: str) -> str:
     r"""候选原文（真实形态）→ 入库形态（`\` 双写、换行字面 \n）"""
-    return text.replace('\\', '\\\\').replace('\n', '\\n')
+    return (text.replace('\\', '\\\\').replace('\n', '\\n')
+            .replace('\v', '\\v').replace('\f', '\\f').replace('\r', '\\r')
+            .replace('\b', '\\b').replace('\a', '\\a').replace('\t', '\\t'))
 
 
 def escape_tl_old(text: str) -> str:

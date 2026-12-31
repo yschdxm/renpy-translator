@@ -114,7 +114,7 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
   - Các phạm vi dịch gồm một mục, các mục đã đánh dấu, trang hiện tại, toàn bộ mục chưa dịch, kết quả lọc hiện tại hoặc nhân vật cụ thể. Xác nhận trước khi chạy và có thể dừng bất cứ lúc nào.
   - Chuyển nhanh giữa ba chế độ dịch (chuyên sâu đầy đủ / nhẹ với thuật ngữ, tên và đề xuất / thuần theo lô) cùng 5 công tắc ngữ cảnh chi tiết
   - Có thể tự viết hướng dẫn văn phong hoặc để AI tạo từ mẫu lời thoại. Bảng thuật ngữ cho phép thêm, xóa, sửa trực quan, xem nguồn trích xuất và lọc theo cách thêm.
-  - Khi trích xuất văn bản nhúng, có thể xem ngữ cảnh mã nguồn, đánh giá kỹ từng câu hoặc đánh giá lại tất cả. Sau khi đánh dấu tại chỗ, SDK tạo lại mẫu để nhập vào cơ sở dữ liệu.
+  - Khi trích xuất văn bản nhúng, bạn có thể truy vết các đoạn văn bản cố định được chuyển đến giao diện để hiển thị. Xem ngữ cảnh trong mã nguồn và xác nhận các mục cần thêm vào bảng dịch.
 - **Xuất trò chơi**
   - Điền bản dịch hội thoại và chuỗi giao diện bằng một cú nhấp, ghi khối ghi đè tên nhân vật `translate python`, chèn phông chữ bản dịch (gồm `font_replacement_map`) và thêm lối mở bộ chọn ngôn ngữ
   - Tự xử lý các vướng mắc định dạng `%` của Ren'Py (thoát dấu `%` trần, giữ nguyên `strftime`/`%(name)s`)

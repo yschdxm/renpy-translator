@@ -155,7 +155,7 @@ class AIScreener:
         self.game_sub = resolve_source_root(self.game_root)
         self.logger = logger
         # 源码缓存：静态分流/粗筛片段/精审工具共用一棵树（一次实例即一次调用）
-        self._tree = source_tree or SourceTree(str(self.game_sub))
+        self._tree = source_tree or SourceTree(str(self.game_sub), include_renpy_py=True)
         self._pool = ThreadPoolExecutor(max_workers=self.REFINE_CONCURRENCY)
         self._cancel_event = None  # screen_all/_refine_screen 调用时设置
         self._analyzer = None      # UsageAnalyzer 惰性自建（trace_symbol 工具）

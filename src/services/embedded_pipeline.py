@@ -272,7 +272,7 @@ class EmbeddedPipeline:
         before = {r['id']: r['ai_keep'] for r in targets}
         cands = [r['candidate'] for r in targets]
         # 静态分析重跑（源码可能已变），与精审工具共用同一源码缓存
-        tree = SourceTree(str(self.base_dir))
+        tree = SourceTree(str(self.base_dir), include_renpy_py=True)
         await loop.run_in_executor(
             None,
             UsageAnalyzer(str(self.base_dir), files=tree.as_dict()).classify_all,
@@ -358,7 +358,7 @@ class EmbeddedPipeline:
             c.ai_confident = False
         # 静态用途分析先行：证据/危险用途注入精审输入。
         # 静态分析与精审工具共用同一源码缓存（一次调用一棵树）
-        tree = SourceTree(str(self.base_dir))
+        tree = SourceTree(str(self.base_dir), include_renpy_py=True)
         await loop.run_in_executor(
             None,
             UsageAnalyzer(str(self.base_dir), files=tree.as_dict()).classify_all,
@@ -431,7 +431,7 @@ class EmbeddedPipeline:
         loop = asyncio.get_event_loop()
         c = row['candidate']
         # 静态分析与精审工具共用同一源码缓存（单句也免两次全树扫描）
-        tree = SourceTree(str(self.base_dir))
+        tree = SourceTree(str(self.base_dir), include_renpy_py=True)
         await loop.run_in_executor(
             None,
             UsageAnalyzer(str(self.base_dir), files=tree.as_dict()).classify_all,
@@ -473,6 +473,7 @@ class EmbeddedPipeline:
             col_end=rec['col_start'] + len(rec['raw']),
             raw=rec['raw'], text=rec['text'], kind=rec['kind'],
             hint=rec['hint'], confidence=rec['confidence'],
+            table_only=bool(rec.get('table_only')),
         )
         candidate.ai_keep = None if rec['ai_keep'] == -1 else bool(rec['ai_keep'])
         candidate.ai_reason = rec['ai_reason']

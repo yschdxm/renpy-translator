@@ -114,7 +114,7 @@ Zusätzlich zum Übersetzen und Exportieren stehen für umfangreiche Visual Nove
   - Übersetzung für einen Eintrag, markierte Einträge, die aktuelle Seite, alle unübersetzten Einträge, den aktuellen Filter oder bestimmte Figuren. Der Umfang wird vor dem Start bestätigt, und der Vorgang kann jederzeit gestoppt werden.
   - Drei mit einem Klick wechselbare Übersetzungsmodi (ausführlich mit allen Funktionen, leicht mit Begriffen, Namen und Vorschlägen, sowie reine Stapelverarbeitung) und fünf separate Kontextschalter
   - Stilleitfaden manuell schreiben oder von der KI aus Dialogstichproben erstellen lassen. Glossareinträge über die Oberfläche hinzufügen, löschen, bearbeiten, die Textquelle ansehen und nach Erfassungsart filtern.
-  - Beim Extrahieren eingebetteter Texte können Sie den Quellcodekontext ansehen, einzelne Sätze genau prüfen oder alle erneut prüfen. Nach der Markierung im Quellcode erzeugt das SDK die Vorlagen erneut, die anschließend in die Datenbank übernommen werden.
+  - Beim Extrahieren eingebetteter Texte können Sie nachverfolgen, welche festen Texte zur Anzeige an die Benutzeroberfläche übergeben werden, und sie im Quellcodekontext prüfen. Nach Ihrer Bestätigung werden sie in die Übersetzungstabelle übernommen.
 - **Spiel exportieren**
   - Mit einem Klick Dialog- und UI-Übersetzungen einsetzen, einen Override-Block `translate python` für Figurennamen schreiben und Schriftarten für die Übersetzung einschließlich `font_replacement_map` sowie einen Zugang zur Sprachwahl einfügen
   - Automatischer Umgang mit Stolperfallen der Ren'Py-Formatierung mit `%`. Ungeschützte `%` werden maskiert, `strftime` und `%(name)s` bleiben erhalten.

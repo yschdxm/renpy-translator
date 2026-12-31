@@ -2096,11 +2096,11 @@ class GameExporter:
         必须在 _sweep_ttag 之前运行：先按 raw（无 !t）定位已标记行，
         再由幂等的清扫兜底未标记位置。
         """
-        from embedded_strings import resolve_source_root
+        from embedded_strings import is_rewrite_site, resolve_source_root
         from markup_check import add_tflag, extract_interps
 
         rows = [r for r in self.db.get_table_marked_embedded()
-                if extract_interps(r['text'])]
+                if not r.get('table_only') and extract_interps(r['text'])]
         if not rows:
             return
         source_root = resolve_source_root(export_dir / 'game')
@@ -2125,7 +2125,7 @@ class GameExporter:
             hits = []
             if (0 <= idx < len(lines)
                     and lines[idx][r['col_start']:r['col_start'] + len(r['raw'])]
-                    == r['raw']):
+                    == r['raw'] and is_rewrite_site(r, lines[idx], r['col_start'])):
                 hits.append((r['line'], r['col_start']))
             else:
                 for ln, line in enumerate(lines, 1):
@@ -2134,7 +2134,8 @@ class GameExporter:
                         col = line.find(r['raw'], start)
                         if col < 0:
                             break
-                        hits.append((ln, col))
+                        if is_rewrite_site(r, line, col):
+                            hits.append((ln, col))
                         start = col + 1
             if not hits:
                 lost += 1
@@ -2190,12 +2191,20 @@ class GameExporter:
         - 全部 tl 文件 strings 块的 old 行（SDK 模板里的原生 _() 条目）
         zz 条目在 regen 时已带 !t，此处自然跳过。
         """
-        from embedded_strings import _PY_STRING_RE, _string_prefix
+        from embedded_strings import _PY_STRING_RE, _string_prefix, _unescape, _without_comment
         from markup_check import add_tflag
+        from services.embedded_table import escape_tl_old
+
+        # 传参可能同时参与比较或资源选择。原值、同文显示及活动层 old 保持相同，
+        # 译文中的插值仍由 _fill_strings 补 !t。不得把同一行的动作参数当作显示属性。
+        get_rows = getattr(getattr(self, 'db', None), 'get_table_marked_embedded', None)
+        exact = {r['text'] for r in get_rows() if r.get('table_only') and '[' in r['text']} if get_rows else set()
+        exact_old = {escape_tl_old(value) for value in exact}
 
         fixed_src = 0
         game_root = export_dir / 'game'
-        for rpy in game_root.rglob('*.rpy'):
+        from itertools import chain
+        for rpy in chain(game_root.rglob('*.rpy'), game_root.rglob('*.rpym')):
             if 'tl' in rpy.parts:
                 continue
             try:
@@ -2212,7 +2221,7 @@ class GameExporter:
                 # 单行多字面量时用「逐次从偏移 0 起找一个改一个」的循环
                 while True:
                     edited = False
-                    for m in _PY_STRING_RE.finditer(line):
+                    for m in _PY_STRING_RE.finditer(_without_comment(line)):
                         # 带前缀字面量：含 { 的 f-string 跳过（{} 里是 Python
                         # 表达式，下标会被 add_tflag 改成非法语法——由
                         # _transform_fstrings 专门处理）；不含 { 的
@@ -2221,7 +2230,10 @@ class GameExporter:
                         if _string_prefix(line, m.start()) \
                                 and '{' in m.group(0):
                             continue
-                        if not is_prop:
+                        if exact and _unescape(m[0][1:-1]) in exact:
+                            continue
+                        if not (is_prop and re.search(
+                                r'(?<![\w.])(?:textbutton|text|label|tooltip)\s*(?:f)?$', line[:m.start()])):
                             # _() 规则：字面量必须紧跟 _( 之后——但不能是
                             # __(（f-string 变换已写好的立即翻译输出，
                             # 再补 !t 会把 [{0}] 改成 [{0}!t] 二次破坏）
@@ -2264,6 +2276,8 @@ class GameExporter:
                         in_target_strings = bool(hm and hm.group(1) == target_lang and hm.group(2) == 'strings')
                         continue
                     if not in_target_strings or not re.match(r'^\s+old\s+"', line):
+                        continue
+                    if exact_old and (old := re.fullmatch(r'\s+old\s+"(.*)"\s*', line)) and old[1] in exact_old:
                         continue
                     new_line = add_tflag(line)
                     if new_line != line:

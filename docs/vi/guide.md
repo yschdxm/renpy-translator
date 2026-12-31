@@ -190,6 +190,8 @@ Trong **Bắt đầu dịch**, chọn dịch tất cả mục chưa dịch, dị
 
 Tác vụ tạo dự án hiển thị tiến độ quét văn bản nhúng và liên kết tên. Tác vụ kết thúc khi cả hai bước đã hoàn tất trên máy mà không gọi mô hình. Sau khi cập nhật dự án, ứng dụng chạy ngầm để quét văn bản nhúng mà không gọi mô hình. Theo dõi trong **Tổng quan dự án** hoặc mở phần rà soát từ trang chuỗi. Với dự án cũ hoặc đã sửa mã nguồn thủ công, có thể quét lại.
 
+Sau khi quét lại dự án cũ, bạn có thể kiểm tra văn bản cố định được truyền qua nhiều tập lệnh đến giao diện, như nội dung tin nhắn, các lựa chọn trả lời và tiêu đề danh sách. Chỉ áp dụng kết quả trích xuất khi đã xác nhận văn bản dùng để hiển thị. Các đối số cố định này chỉ được ghi vào bảng dịch. Hãy giữ nguyên đích nhảy, tên tài nguyên và các giá trị dùng trong logic trò chơi. Quá trình quét bỏ qua chữ trong ảnh.
+
 1. Chọn văn bản bên trái để xem căn cứ, ngữ cảnh mã nguồn và cách áp dụng bên phải. Có thể lọc theo nội dung, tệp và loại.
 2. Có thể thêm các mục đề xuất trích xuất qua nhiều trang. Với mục cần xem xét, xử lý thủ công hoặc dùng AI để rà soát sơ bộ. Mục chỉ dùng làm tài nguyên hoặc logic thuộc nhóm đề xuất bỏ qua. Mục có rủi ro có thể vừa dùng để hiển thị vừa phục vụ logic, vì vậy hãy kiểm tra mã nguồn. Có thể chọn nhiều mục để bỏ qua hoặc đưa vào danh sách chờ. Ứng dụng sẽ cảnh báo khi thêm mục có rủi ro.
 3. Thao tác thêm vào danh sách chờ và bỏ qua được lưu tự động. Kiểm tra hoặc loại mục khỏi danh sách chờ trước khi chọn áp dụng trích xuất. Ứng dụng sẽ xử lý toàn bộ mục đang chờ, bất kể bộ lọc. Khi thành công, mục mới xuất hiện trên trang chuỗi.

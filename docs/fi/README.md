@@ -114,7 +114,7 @@ Kääntämisen ja viennin lisäksi tarjolla on kaksi laajoille visuaalisille rom
   - Käännä yksittäinen kohde, valitut kohteet, nykyinen sivu, kaikki kääntämättömät kohteet, nykyisen suodatuksen tulokset tai tietyt hahmot. Vahvista rajaus ennen aloitusta ja pysäytä milloin tahansa.
   - Vaihda yhdellä napsautuksella kolmen tilan välillä (perusteellinen kaikilla ominaisuuksilla, kevyt termeillä, nimillä ja ehdotuksilla, tai pelkkä eräkäsittely) ja hallitse kontekstia viidellä erillisellä valinnalla.
   - Kirjoita tyyliopas itse tai anna tekoälyn luoda se repliikkiotoksesta. Lisää, poista ja muokkaa sanastokohtia käyttöliittymässä, tarkista tekstilähde ja suodata lisäystavan mukaan.
-  - Kun poimit upotettua tekstiä, voit tarkastella lähdekoodin kontekstia, arvioida yhden lauseen tarkasti tai arvioida kaikki uudelleen. Kun kohdat on merkitty lähdekoodiin, SDK luo pohjat uudelleen ja ne tuodaan tietokantaan.
+  - Kun poimit upotettua tekstiä, voit seurata, miten kiinteät tekstit välitetään käyttöliittymään näytettäviksi, ja tarkistaa ne lähdekoodin asiayhteydessä. Kun vahvistat valinnan, tekstit lisätään käännöstaulukkoon.
 - **Pelin vienti**
   - Täytä vuoropuhelun ja käyttöliittymän käännökset yhdellä napsautuksella, kirjoita hahmonimet ohittava `translate python` -lohko ja lisää käännöksen fontit, mukaan lukien `font_replacement_map`, sekä pääsy kielivalintaan.
   - Käsittelee automaattisesti Ren'Pyn `%`-muotoilun ongelmat. Paljaat `%`-merkit suojataan, ja `strftime` ja `%(name)s` säilytetään.

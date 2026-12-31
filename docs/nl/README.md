@@ -114,7 +114,7 @@ Naast het reguliere vertaal- en exportproces bevat de tool twee aanvullende visu
   - Vertaal één item, de aangevinkte items, de huidige pagina, alle onvertaalde items, het huidige filter of bepaalde personages. Bevestig de selectie vooraf en stop op elk moment.
   - Schakel met één klik tussen drie modi (uitgebreid met alle functies, licht met termen, namen en suggesties, en alleen batchverwerking) en stel vijf gedetailleerde contextopties afzonderlijk in.
   - Schrijf zelf een stijlgids of laat AI er een maken op basis van een steekproef uit de dialogen. Voeg woordenlijstitems toe, verwijder of wijzig ze in de interface, bekijk de tekstbron en filter op invoermethode.
-  - Bij extractie van ingesloten tekst kun je de broncodecontext bekijken, één regel nauwkeurig beoordelen of alles opnieuw beoordelen. Na markering in de broncode genereert de SDK nieuwe sjablonen en worden die in de database opgenomen.
+  - Bij het extraheren van ingesloten tekst kun je nagaan hoe vaste teksten voor weergave aan de interface worden doorgegeven en ze in de context van de broncode beoordelen. Na je bevestiging worden ze aan de vertaaltabel toegevoegd.
 - **Spel exporteren**
   - Vul met één klik dialogen en interfaceteksten in, schrijf een `translate python`-blok dat de personagenamen overschrijft en voeg vertaallettertypen toe, inclusief `font_replacement_map`, samen met een optie om de taal te kiezen.
   - Handelt problemen met de Ren'Py-opmaakcode `%` automatisch af. Losse `%` worden ontsnapt, terwijl `strftime` en `%(name)s` behouden blijven.

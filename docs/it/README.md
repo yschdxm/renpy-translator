@@ -114,7 +114,7 @@ Oltre al flusso principale di traduzione ed esportazione, sono incluse due viste
   - Puoi tradurre una voce, quelle selezionate, la pagina corrente, tutto il non tradotto, il filtro attivo o personaggi specifici, tra gli altri ambiti. Conferma prima di iniziare e interrompi quando vuoi.
   - Passa con un clic tra tre modalità di traduzione (approfondita con tutte le funzioni, leggera con termini, nomi e suggerimenti, solo a lotti) e regola cinque opzioni di contesto.
   - Scrivi una guida di stile a mano o falla generare all’IA da un campione di dialoghi. Nell’interfaccia puoi aggiungere, rimuovere e modificare i termini del glossario, visualizzare l’origine del testo e filtrarli per metodo di inserimento.
-  - Nell’estrazione dei testi incorporati puoi vedere il contesto nel sorgente, valutare una singola frase in dettaglio o rivalutarle tutte. Dopo la marcatura sul posto, l’SDK rigenera i modelli per inserirli nel database.
+  - Durante l’estrazione dei testi incorporati puoi tracciare il percorso dei testi fissi passati all’interfaccia per la visualizzazione e verificarli nel contesto del codice sorgente. Dopo la conferma, i testi vengono aggiunti alla tabella di traduzione.
 - **Esportazione del gioco**
   - Compila con un clic le traduzioni di dialoghi e stringhe, scrive blocchi di override dei nomi `translate python` e inserisce font per il testo tradotto, compresa `font_replacement_map`, e un comando per scegliere la lingua.
   - Gestisce automaticamente le insidie della formattazione `%` in Ren'Py. Applica l’escape ai `%` isolati e conserva `strftime` e `%(name)s`.

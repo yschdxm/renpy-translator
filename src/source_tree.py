@@ -34,7 +34,9 @@ class SourceTree:
         """全树 .rpy（可选 + *_ren.py）相对路径列表（排序、去重）"""
         if self._file_list is None:
             out = []
-            patterns = ['*.rpy', '*_ren.py'] if self._include_py else ['*.rpy']
+            patterns = ['*.rpy', '*.rpym']
+            if self._include_py:
+                patterns.append('*_ren.py')
             for pat in patterns:
                 for rpy in sorted(self.root.rglob(pat)):
                     if _EXCLUDE_DIRS & set(rpy.parts):

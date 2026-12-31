@@ -114,7 +114,7 @@ Selain alur utama penerjemahan dan ekspor, tersedia dua tampilan visual tambahan
   - Pilih cakupan seperti satu entri, entri tercentang, halaman ini, semua yang belum diterjemahkan, hasil filter saat ini, atau karakter tertentu. Konfirmasikan sebelum memulai dan hentikan kapan saja selama proses.
   - Beralih dengan sekali klik di antara tiga mode (mendalam dengan semua konteks / ringan dengan istilah, nama, dan saran / batch murni) serta 5 sakelar konteks terperinci.
   - Panduan gaya dapat ditulis sendiri atau dibuat oleh AI dari sampel dialog. Glosarium mendukung penambahan, penghapusan, penyuntingan secara visual, tampilan sumber teks, dan penyaringan berdasarkan cara penambahan.
-  - Ekstraksi teks tersemat mendukung peninjauan konteks kode sumber, penilaian terperinci satu kalimat, serta penilaian ulang semua kalimat. Setelah anotasi ditambahkan langsung di kode, SDK membuat ulang templat untuk dimasukkan ke basis data.
+  - Saat mengekstrak teks tersemat, Anda dapat melacak teks tetap yang diteruskan untuk ditampilkan di antarmuka. Tinjau konteksnya dalam kode sumber, lalu konfirmasikan entri yang akan ditambahkan ke tabel terjemahan.
 - **Ekspor gim**
   - Isi terjemahan dialog dan teks antarmuka dengan sekali klik, tulis blok penimpaan nama karakter `translate python`, sisipkan font terjemahan (termasuk `font_replacement_map`), dan tambahkan akses ke pemilih bahasa.
   - Tangani jebakan format `%` Ren'Py secara otomatis (escape tanda `%` yang lepas, pertahankan `strftime`/`%(name)s`).

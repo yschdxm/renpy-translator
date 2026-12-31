@@ -39,10 +39,15 @@ class EmbeddedRepo:
         result = []
         positions = defaultdict(set)
         primary = {}
+        # 同一行同一字面量共享一条决定。只要一个位置要求原值就禁止整组改写。
+        exact = {(c.rel_file, c.line, c.raw) for c in candidates if getattr(c, 'table_only', False)}
         with self._transaction():
             from services.transfer_progress import tracked
             for c in tracked(candidates, progress, '正在合并内嵌文本'):
                 key = (c.rel_file, c.line, c.raw)
+                table_only = key in exact
+                if table_only:
+                    c.table_only = True
                 row = existing.get(key)
                 context = getattr(c, 'context_hash', '')
                 lit = (c.rel_file, c.raw)
@@ -57,15 +62,16 @@ class EmbeddedRepo:
                 if row and 'hint' in row and len(positions[row['id']]) == 1:
                     # Same literal can move from a UI label to a dictionary key.
                     moved_context = context and row['context_hash'] != context
-                    changed = row['kind'] != c.kind or row['hint'] != c.hint or moved_context
+                    changed = (row['kind'] != c.kind or row['hint'] != c.hint or moved_context
+                               or row['table_only'] != table_only)
                     if moved_context:
                         self._conn.execute("UPDATE embedded_candidates SET context_hash=? WHERE id=?",
                                            (context, row['id']))
                     if changed or row['col_start'] != c.col_start or row['text'] != c.text:
                         self._conn.execute(
                             "UPDATE embedded_candidates SET kind=?,hint=?,confidence=?,"
-                            "col_start=?,text=?,updated_at=? WHERE id=?",
-                            (c.kind, c.hint, c.confidence, c.col_start, c.text, now, row['id']))
+                            "col_start=?,text=?,updated_at=?,table_only=? WHERE id=?",
+                            (c.kind, c.hint, c.confidence, c.col_start, c.text, now, table_only, row['id']))
                     if changed and row['status'] not in ('marked','skipped','selected'):
                         self._conn.execute(
                             "UPDATE embedded_candidates SET ai_keep=-1,ai_reason='',"
@@ -78,6 +84,10 @@ class EmbeddedRepo:
                                    apply_path='', ai_cache_tier='', ai_model_id='',
                                    ai_prompt_version='', ai_algo_version='',
                                    ai_review_stage='', ai_reviewed_at='', status='pending')
+                    if table_only and row['apply_path'] != 'table':
+                        self._conn.execute("UPDATE embedded_candidates SET apply_path='table' WHERE id=?",
+                                           (row['id'],))
+                        row['apply_path'] = 'table'
                 if row and row['status'] == 'marked':
                     continue  # 已标记（含 table 路径重现的）：不再返回
                 if row:
@@ -92,16 +102,16 @@ class EmbeddedRepo:
                     cur = self._conn.execute(
                         """INSERT INTO embedded_candidates
                            (rel_file, line, col_start, raw, text, kind, hint,
-                            confidence, ai_keep, ai_reason, status, updated_at)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, -1, '', 'pending', ?)""",
+                            confidence, ai_keep, ai_reason, status, updated_at, table_only, apply_path)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, -1, '', 'pending', ?, ?, ?)""",
                         (c.rel_file, c.line, c.col_start, c.raw, c.text,
-                         c.kind, c.hint, c.confidence, now)
+                         c.kind, c.hint, c.confidence, now, table_only, 'table' if table_only else '')
                     )
                     new = {
                         'id': cur.lastrowid, 'candidate': c,
                         'ai_keep': -1, 'ai_reason': '', 'ai_danger': 0,
                         'status': 'pending', 'ai_evidence': '',
-                        'apply_path': '',
+                        'apply_path': 'table' if table_only else '',
                     }
                     if context:
                         self._conn.execute("UPDATE embedded_candidates SET context_hash=? WHERE id=?",
@@ -117,7 +127,7 @@ class EmbeddedRepo:
                         'line': c.line, 'raw': c.raw,
                         'ai_keep': -1, 'ai_reason': '', 'ai_danger': 0,
                         'status': 'pending', 'ai_evidence': '',
-                        'apply_path': '',
+                        'apply_path': new['apply_path'],
                     }
             if full_scan:
                 self._conn.execute("UPDATE embedded_candidates SET present=0 WHERE status!='marked'")
@@ -149,7 +159,7 @@ class EmbeddedRepo:
         with self._transaction():
             self._conn.execute(
                 "UPDATE embedded_candidates SET ai_keep=?, ai_reason=?, "
-                "ai_danger=?, ai_evidence=?, apply_path=?, only_nondisplay=?, "
+                "ai_danger=?, ai_evidence=?, apply_path=CASE WHEN table_only THEN 'table' ELSE ? END, only_nondisplay=?, "
                 "ai_cache_tier=?, ai_model_id=?, ai_prompt_version=?, "
                 "ai_algo_version=?, ai_review_stage=?, ai_reviewed_at=?, updated_at=? "
                 "WHERE id=?",
@@ -195,7 +205,7 @@ class EmbeddedRepo:
         now = datetime.now().isoformat()
         with self._transaction():
             self._conn.executemany(
-                "UPDATE embedded_candidates SET apply_path=?, updated_at=? "
+                "UPDATE embedded_candidates SET apply_path=CASE WHEN table_only THEN 'table' ELSE ? END, updated_at=? "
                 "WHERE id=?",
                 [(p, now, rid) for rid, p in paths.items()])
 
@@ -269,7 +279,7 @@ class EmbeddedRepo:
         """已标记且走 strings 表路径的内嵌候选（兼容保留；
         regen 用 get_all_marked_embedded 覆盖 wrap 行）"""
         rows = self._conn.execute(
-            "SELECT id, rel_file, line, col_start, raw, text, kind, hint "
+            "SELECT id, rel_file, line, col_start, raw, text, kind, hint, table_only "
             "FROM embedded_candidates WHERE status = 'marked' "
             "AND apply_path = 'table'"
         ).fetchall()

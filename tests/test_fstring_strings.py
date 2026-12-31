@@ -2,8 +2,7 @@
 """f-string 模板化（fstring_strings）测试
 
 核心契约：
-- 形态判定：def 内/!r/spec/裸方括号 → B（_("{0}...").format(...)），
-  其余 → A（_("[expr]...")）
+- 动态模板使用形态 B，明确显示的固定 f-string 只按运行时原文查表
 - 模板构造：字面花括号双写 + {i}/{i!r}/{i:spec}
 - 导出改写：位置校验/漂移重定位/DB 模板一致性校验；替换后源码语法成立
 """
@@ -215,6 +214,222 @@ def test_scan_includes_multi_arg_minimal_static(tmp_path):
     cands = find_fstring_candidates(str(root))
     assert len(cands) == 1
     assert cands[0].text == '{0} {1}'
+
+
+def test_multiline_display_arguments_and_export(tmp_path):
+    source = '''label start:
+    $ renpy.notify(  # ) 不结束调用
+        f"Saved {count} slots")
+    $ renpy.say(
+        f"speaker_{idx}", f"第 {idx} 项", interact=True)
+    $ renpy.input(
+        prompt=f"Choose {item.name}", default=f"default_{idx}")
+screen panel():
+    textbutton "开" action [
+        Confirm(
+            f"Remove {item.name}?", Jump(f"target_{idx}")),
+        Notify(
+            message=f"Total {count} coins"),
+    ]
+    add Text(
+        f"Row {idx}", style=f"style_{idx}")
+'''
+    root = _mk_game(tmp_path, {'a.rpy': source})
+    rows = find_fstring_candidates(str(root))
+    assert [c.text for c in rows] == [
+        'Saved {0} slots', '第 {0} 项', 'Choose {0}', 'Remove {0}?',
+        'Total {0} coins', 'Row {0}']
+    assert all(c.kind == 'fstring' and not c.table_only for c in rows)
+    assert all(source.splitlines()[c.line - 1][c.col_start:c.col_end] == c.raw
+               for c in rows)
+    assert find_fstring_candidates(str(root)) == rows
+    assert transform_fstring_literals(
+        [dict(vars(c), id=i) for i, c in enumerate(rows)], root / 'game',
+    ) == (6, [], [])
+    result = (root / 'game/a.rpy').read_text(encoding='utf-8')
+    assert 'f"speaker_{idx}", __("第 {0} 项").format(rt_translate(idx))' in result
+    assert 'Jump(f"target_{idx}")' in result
+    assert find_fstring_candidates(str(root)) == []
+
+
+def test_fixed_fstrings_display_only_exact_keys(tmp_path):
+    source = r'''screen panel():
+    text f"{{b}}Hello [name]{{/b}}" style f"label_style"
+    textbutton F'Go' action Notify(f"Finished #1") tooltip f"Help"
+    label (f"戻")
+    action Confirm(
+        f"Really?", Jump(f"Main menu"))
+label start:
+    $ renpy.say(f"Speaker", what=f"Welcome [name]")
+    $ renpy.input(
+        f"Choose\u0020one", default=f"Initial choice")
+    $ value = f"Never displayed"
+'''
+    module = '''def show():
+    renpy.notify(
+        message=f"Done")
+    return Text(text=f"Heading", font=f"Font name")
+'''
+    root = _mk_game(tmp_path, {'a.rpy': source, 'b_ren.py': module})
+    rows = find_fstring_candidates(str(root))
+    assert [c.text for c in rows] == [
+        '{b}Hello [name]{/b}', 'Go', 'Finished #1', 'Help', '戻', 'Really?',
+        'Welcome [name]', 'Choose one', 'Done', 'Heading']
+    for c in rows:
+        assert c.table_only and c.kind in ('screen', 'python')
+        line = (source if c.rel_file == 'a.rpy' else module).splitlines()[c.line - 1]
+        assert line[c.col_start:c.col_end] == c.raw
+        assert parse_fstring(c.raw) is None
+    assert (root / 'game/a.rpy').read_text(encoding='utf-8') == source
+
+
+def test_ignore_control_comparison_paths_and_ambiguous_calls(tmp_path):
+    root = _mk_game(tmp_path, {'a.rpy': '''screen panel():
+    default key = f"default_{n}"
+    if current == f"state_{n}":
+        text "ok" style f"style_{n}" tooltip f"assets/{folder}/{n}.png"
+    text (f"item_{n}" == key)
+    textbutton f"gui/{folder}/{n}" action Show(f"screen_{n}")
+    action [Jump(f"jump_{n}"), Play("sound", f"audio/{file}.ogg")]
+    hovered SetScreenVariable(f"variable_{n}", f"Value {n}")
+    action Confirm(f"Compare {n}" in keys, Return(f"return_{n}"))
+    add Text(f"icons/{a}/{b}.png", color=f"color_{n}")
+    action Notify(f"Only " + title)
+    action Notify(f"Done" f" now")
+    action Notify(f"icon.png")
+    action Notify(f"{foo:{width}} units")
+    action Notify(f"Total {n:03d}")
+    action Notify(f"Result {compute()}")
+label start:
+    $ renpy.say(f"speaker_{n}", _(f"Wrapped {n}"))
+    $ renpy.input("Prompt", default=f"Default {n}", allow=f"allow_{n}")
+    $ renpy.notify(*args, message=f"Maybe {n}")
+    $ renpy.notify(f"Part {n}"
+        " suffix")
+    $ renpy.jump(f"branch_{n}")
+    $ flag = f"flag_{n}" != key
+    $ cache[f"key_{n}"] = 1
+    $ unknown(f"Unknown {n}", text=f"Not proven")
+    $ renpy.notify(f"broken {")
+'''})
+    assert [c.text for c in find_fstring_candidates(str(root))] == ['Value {0}']
+
+
+def test_no_new_init_default_or_literal_body_matches(tmp_path):
+    root = _mk_game(tmp_path, {'a.rpy': '''define title = Text(
+    f"Init {n}")
+init python:
+    renpy.notify(f"During init {n}")
+    def helper(arg=f"Argument {n}"):
+        renpy.notify(
+            f"At runtime {n}")
+    note = """
+    renpy.notify(f"Example {n}")
+    """
+screen panel(title=f"Screen default {n}"):
+    default memo = Text(
+        f"Default {n}")
+    # action Notify(f"Comment {n}")
+    text "action Notify(f'Not a call')"
+'''})
+    assert [c.text for c in find_fstring_candidates(str(root))] == ['At runtime {0}']
+
+
+def test_fixed_screen_literal_stays_exact_after_export_sweep(tmp_path):
+    from usage_rules import decide_apply_path
+
+    source = 'screen panel():\n    text f"Hello [name]"\n'
+    root = _mk_game(tmp_path, {'a.rpy': source})
+    candidate, = find_fstring_candidates(str(root))
+    candidate.ai_apply = 'wrap'
+    candidate.static_fragment = True
+    assert decide_apply_path(candidate) == 'table'
+    db = ProjectDatabase(str(tmp_path / 'test.db'))
+    try:
+        rid = db.merge_embedded_candidates([candidate])[0]['id']
+        db.update_embedded_apply_paths({rid: 'table'})
+        db.set_embedded_status([rid], 'marked')
+        row, = db.get_table_marked_embedded()
+        assert row['table_only'] and row['text'] == 'Hello [name]'
+        assert db.merge_embedded_candidates(find_fstring_candidates(str(root))) == []
+        exporter = object.__new__(GameExporter)
+        exporter.db = db
+        exporter._blocked = []
+        exporter._cancel_event = None
+        exporter._sweep_ttag(root, lambda _: None)
+        assert (root / 'game/a.rpy').read_text(encoding='utf-8') == source
+    finally:
+        db.close()
+
+
+def test_screen_dispatch_and_module_columns(tmp_path):
+    screen = '''image panel = Text(
+    f"Layer heading")
+screen menu():
+    text (
+        f"Heading {entry.name}")
+    key "K_ESCAPE" action If(state == f"control_{num}",
+        Confirm(prompt=f"Retry {num}?", yes=Notify(f"Retrying")),
+        Function(renpy.notify, f"Stopped"))
+'''
+    module = '''\ufeffrenpy.confirm(f"Confirm operation")
+def show():
+    ui.textbutton(
+        label=f"Next {number}", action=Jump(f"skip_{number}"))
+    renpy.say("角色", f"第 {n} 回")
+'''
+    root = _mk_game(tmp_path, {'a.rpy': screen, 'b_ren.py': module})
+    rows = find_fstring_candidates(str(root))
+    assert [c.text for c in rows] == [
+        'Layer heading', 'Heading {0}', 'Retry {0}?', 'Retrying', 'Stopped',
+        'Confirm operation', 'Next {0}', '第 {0} 回']
+    for c in rows:
+        src = screen if c.rel_file == 'a.rpy' else module
+        assert src.splitlines()[c.line - 1][c.col_start:c.col_end] == c.raw
+
+
+def test_unsafe_escape_key_and_runtime_expression_are_not_candidates(tmp_path):
+    root = _mk_game(tmp_path, {'a.rpy': r'''screen panel():
+    text f"Bad \ud800 value"
+    text f"Bad \x00 value"
+    text f"{{image=icon.png}}"
+    text f"{{image=gui/{name}.png}}"
+    text f"{{color={color}}}Title{{/color}}"
+    text f"internal_key"
+    text f"F12"
+    text f"Bad {fetch().value}"
+    action Notify(f"Bad {data[fetch()]}")
+    action Notify(f"Bad {value!r}")
+    action Notify(f"icons/{key}")
+    action Notify(f"First", message=f"Second")
+    action Notify(f"Possible", **kwargs)
+    action Notify(f"Ready" if active else key)
+    action Notify(f"Maybe") if active else NullAction()
+label start:
+    $ target_key = f"target_{idx}"
+    $ log.log_event(
+        f"Unknown {idx}")
+    $ style = f"style {idx}"
+    $ renpy.notify(f"Good {data[0]}")
+'''})
+    assert [c.text for c in find_fstring_candidates(str(root))] == ['Good {0}']
+
+
+def test_screen_condition_and_counter_are_not_paths_or_logic(tmp_path):
+    source = '''screen panel():
+    textbutton (
+        f"Continue" if state == f"state_{idx}" else f"Try again"
+    ) action Jump(f"jump_{idx}")
+    text f"Progress: {done}/{total}"
+    text f"assets/{dir}/{idx}.png"
+    if text (f"Condition {idx}"):
+        text f"Save/Load"
+    text f"First {idx}" + f"Second {idx}"
+    text (f"Broken {idx}"
+'''
+    root = _mk_game(tmp_path, {'a.rpy': source})
+    assert [c.text for c in find_fstring_candidates(str(root))] == [
+        'Continue', 'Try again', 'Progress: {0}/{1}', 'Save/Load']
 
 
 # ---- 导出改写 ----

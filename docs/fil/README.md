@@ -114,7 +114,7 @@ Bukod sa pangunahing proseso ng pagsasalin at pag-export, may dalawang pantulong
   - Mga saklaw ng pagsasalin gaya ng isang item, mga naka-check, kasalukuyang pahina, lahat ng wala pang salin, kasalukuyang filter o partikular na tauhan. Kumpirmahin bago simulan at ihinto anumang oras.
   - Lumipat sa isang click sa tatlong mode (masusing mode na may lahat ng sanggunian / magaan na mode na may mga termino, pangalan at mungkahi / purong batch mode) at isaayos ang 5 magkakahiwalay na setting ng konteksto
   - Maaaring sulatin nang mano-mano ang gabay sa estilo o ipabuo sa AI mula sa mga halimbawang diyalogo. May visual na pagdagdag, pagtanggal, pag-edit, pagtingin sa pinagmulan ng teksto at pag-filter ayon sa paraan ng pagdagdag sa glosaryo.
-  - Sa pagkuha ng nakapaloob na teksto, makikita ang konteksto sa source at masusuri nang masinsinan ang isang linya o muling masusuri ang lahat. Pagkatapos markahan ang teksto sa mismong source, muling bubuo ng template ang SDK para ilagay sa database.
+  - Sa pagkuha ng naka-embed na teksto, masusundan mo kung paano ipinapasa ang nakapirming teksto para ipakita sa interface. Suriin ang konteksto nito sa source code at kumpirmahin kung alin ang idaragdag sa talahanayan ng salin.
 - **Pag-export ng laro**
   - Punan sa isang click ang mga salin ng diyalogo at string, isulat ang `translate python` override block para sa mga pangalan, idagdag ang mga font ng salin (kabilang ang `font_replacement_map`) at maglaan ng paraan sa pagpili ng wika
   - Awtomatikong hinahawakan ang mga problema sa pag-format ng `%` sa Ren'Py (ine-escape ang nakahiwalay na `%`, pinapanatili ang `strftime`/`%(name)s`)

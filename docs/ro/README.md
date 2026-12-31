@@ -114,7 +114,7 @@ Pe lângă procesul principal de traducere și export, sunt disponibile două vi
   - Traduceți o intrare, elementele bifate, pagina curentă, toate intrările netraduse, filtrul curent sau personaje alese, printre alte opțiuni. Confirmați înainte de pornire și opriți oricând.
   - Treceți cu un clic între trei moduri de traducere (detaliat, cu toate funcțiile, simplificat, cu termeni, nume și sugestii, și exclusiv pe loturi) și reglați cinci opțiuni de context.
   - Scrieți un ghid de stil sau generați-l cu AI pe baza unui eșantion de replici. Adăugați, ștergeți și modificați termenii din glosar în interfață, verificați sursa textului și filtrați-i după modul de adăugare.
-  - La extragerea textelor încorporate puteți vedea contextul din sursă, reevalua detaliat o propoziție sau reevalua toate propozițiile. După marcarea textelor în codul original, SDK-ul regenerează șabloanele pentru introducerea în baza de date.
+  - La extragerea textelor încorporate, puteți urmări cum ajung textele fixe în interfață pentru afișare și le puteți verifica în contextul codului sursă. După confirmare, acestea sunt adăugate în tabelul de traducere.
 - **Exportul jocului**
   - Completează cu un clic traducerile dialogurilor și șirurilor, scrie blocurile `translate python` pentru suprascrierea numelor și adaugă fonturi pentru textele traduse, inclusiv `font_replacement_map`, și o opțiune de alegere a limbii.
   - Tratează automat capcanele formatării cu `%` în Ren'Py. Aplică escape semnelor `%` izolate și păstrează `strftime` și `%(name)s`.

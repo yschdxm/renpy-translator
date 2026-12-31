@@ -114,7 +114,7 @@ Ud over det primære oversættelses- og eksportforløb tilbyder værktøjet to s
   - Oversæt én post, markerede poster, den aktuelle side, alle uoversatte poster, det aktuelle filter eller bestemte figurer. Bekræft omfanget før start, og stop når som helst.
   - Skift med ét klik mellem tre tilstande (grundig med alle funktioner, let med termer, navne og forslag eller ren batchbehandling). Der er fem separate kontekstindstillinger.
   - Skriv en stilguide selv, eller lad AI generere en ud fra et uddrag af replikkerne. Tilføj, slet og redigér ordlisteposter i brugerfladen, se tekstkilden og filtrér efter tilføjelsesmetode.
-  - Ved udtræk af indlejret tekst kan du se kildekodens kontekst, gennemgå en enkelt linje grundigt eller revurdere alle linjer. Når teksten er markeret på stedet, gendanner SDK'et skabelonerne, som læses ind i databasen.
+  - Når du udtrækker indlejret tekst, kan du spore faste tekster, der sendes til visning i brugerfladen, og gennemgå dem i deres sammenhæng i kildekoden. Når du bekræfter, føjes de til oversættelsestabellen.
 - **Spileksport**
   - Udfyld dialog- og brugerfladeoversættelser med ét klik, skriv en `translate python`-blok, der tilsidesætter figurnavne, og tilføj skrifttyper til oversættelsen, inklusive `font_replacement_map`, samt adgang til sprogvalg.
   - Håndterer automatisk Ren'Pys formateringsproblemer med `%`. Ubeskyttede `%` beskyttes, og `strftime` og `%(name)s` bevares.

@@ -384,6 +384,7 @@ CREATE TABLE IF NOT EXISTS embedded_candidates (
     ai_danger INTEGER DEFAULT 0,
     ai_evidence TEXT DEFAULT '',
     apply_path TEXT DEFAULT '',
+    table_only INTEGER NOT NULL DEFAULT 0,
     status TEXT DEFAULT 'pending',
     updated_at TEXT DEFAULT ''
 );
@@ -599,6 +600,7 @@ class Base:
             ('embedded_candidates', 'ai_danger', "INTEGER DEFAULT 0"),
             ('embedded_candidates', 'ai_evidence', "TEXT DEFAULT ''"),
             ('embedded_candidates', 'apply_path', "TEXT DEFAULT ''"),
+            ('embedded_candidates', 'table_only', 'INTEGER NOT NULL DEFAULT 0'),
             ('embedded_candidates', 'ai_cache_tier', "TEXT NOT NULL DEFAULT ''"),
             ('embedded_candidates', 'ai_model_id', "TEXT NOT NULL DEFAULT ''"),
             ('embedded_candidates', 'ai_prompt_version', "TEXT NOT NULL DEFAULT ''"),

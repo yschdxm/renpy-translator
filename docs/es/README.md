@@ -114,7 +114,7 @@ Además del flujo principal de traducción y exportación, incluye dos vistas au
   - Traduce una entrada, las marcadas, la página actual, todas las pendientes, el filtro actual o los personajes elegidos, entre otros alcances. Confirma el alcance antes de empezar y detén la traducción cuando quieras.
   - Cambia en un clic entre tres modos de traducción (profundo con todas las funciones, ligero con términos, nombres y sugerencias y exclusivamente por lotes) y ajusta cinco opciones de contexto.
   - Escribe una guía de estilo a mano o deja que la IA la genere a partir de una muestra de diálogos. Puedes añadir, editar y eliminar términos del glosario en la interfaz, ver el origen del texto y filtrarlos por método de alta.
-  - Al extraer texto incrustado puedes consultar el código fuente, reevaluar una frase o reevaluarlas todas. Tras marcar los textos en su ubicación original, el SDK regenera las plantillas para incorporarlas a la base de datos.
+  - Al extraer texto incrustado, puedes rastrear los textos fijos que se pasan a la interfaz para mostrarlos y revisarlos en su contexto en el código fuente. Cuando los confirmas, se añaden a la tabla de traducción.
 - **Exportación del juego**
   - Rellena en un clic las traducciones de diálogos y cadenas, escribe bloques de sobrescritura de nombres `translate python` e incorpora fuentes para la traducción, incluido `font_replacement_map`, y un acceso al selector de idioma.
   - Gestiona automáticamente las particularidades del formato `%` de Ren'Py. Escapa los signos `%` sueltos y conserva `strftime` y `%(name)s`.

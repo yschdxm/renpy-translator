@@ -114,7 +114,7 @@ I tillegg til hovedflyten for oversettelse og eksport følger det med to visuali
   - Oversett én oppføring, avmerkede oppføringer, gjeldende side, alle uoversatte oppføringer, gjeldende filter eller valgte figurer. Bekreft omfanget før start, og stopp når som helst.
   - Bytt med ett klikk mellom tre oversettelsesmoduser (grundig med alle funksjoner, lett med termer, navn og forslag, eller ren batchbehandling), med fem separate kontekstvalg.
   - Skriv stilguiden selv eller la AI lage en fra et utvalg replikker. Legg til, slett og rediger oppføringer i ordlisten via grensesnittet, se tekstkilden og filtrer etter registreringsmåte.
-  - Ved uttrekk av innebygd tekst kan du se kildekoden rundt teksten, detaljvurdere én linje eller vurdere alle på nytt. Etter merking på stedet genererer SDK-et malene på nytt, og de legges i databasen.
+  - Når du trekker ut innebygd tekst, kan du spore faste tekster som sendes til visning i brukergrensesnittet, og se dem i sammenheng med resten av kildekoden. Når du bekrefter, legges de til i oversettelsestabellen.
 - **Spilleksport**
   - Fyll ut dialoger og grensesnitttekster med ett klikk, skriv en `translate python`-blokk som overstyrer figurnavn, og legg til skrifttyper for oversettelsen, inkludert `font_replacement_map`, samt tilgang til språkvalg.
   - Håndterer automatisk formateringsfeller med `%` i Ren'Py. Ubeskyttede `%` beskyttes, mens `strftime` og `%(name)s` beholdes.
