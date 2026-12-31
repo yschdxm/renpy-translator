@@ -165,6 +165,9 @@ class ExportHealer:
             raise RuntimeError('编译校验已取消')
         if result['success']:
             return []
+        if result.get('crash'):
+            raise RuntimeError(f"Ren’Py {result['crash']}，重试后仍无法完成编译校验。"
+                               '请检查对应版本的 SDK 是否完整后重新导出。')
 
         output = result.get('output', '') or result.get('message', '')
         errors = []
@@ -178,11 +181,11 @@ class ExportHealer:
             errors.append({'file': rel, 'line': key[1],
                            'msg': m.group(3).strip()[:200]})
         if not errors:
-            # 无法定位的错误：编译输出进日志，失败信息只保留用户可读文案
-            self.logger.error(f'编译校验输出: {output}', panel='export')
+            # 引擎输出可能包含游戏正文和本机路径，不能直接写入应用日志。
+            self.logger.error('SDK 编译校验失败，未返回可定位的脚本行号', panel='export')
             raise RuntimeError(
                 '编译校验失败，且无法定位出错位置。'
-                '请将任务日志中的编译输出提供给开发者。')
+                '请检查游戏引擎版本与 SDK 是否匹配。')
         return errors
 
     # ========== 单轮修复 ==========

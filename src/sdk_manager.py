@@ -511,10 +511,21 @@ class SDKManager:
         # 都不存在时返回默认路径（is_valid_sdk 判定失败，错误信息含路径）
         return sdk_path / 'renpy.sh'
 
-    # renpy.exe 在 Windows 上偶发访问冲突崩溃（0xC0000005，与负载/杀软扫描
-    # 相关的间歇性崩溃）：无输出的纯崩溃值得自动重试，真实脚本错误不重试
+    # 仅对已识别的 SDK 内部故障重启子进程，共用同一尝试上限。
     _CRASH_RETRIES = 3
     _ACCESS_VIOLATION = 0xC0000005  # 3221225477（有符号为 -1073741819）
+
+    @staticmethod
+    def _lexer_crash(output: str) -> bool:
+        # 8.3.4 解析 translate 时曾在行号与块长度的整数比较中拿到 Lexer 和 bool。
+        # 只匹配这条内部调用链，不吞掉任何带脚本位置的错误。
+        return ("TypeError: '>=' not supported between instances of 'Lexer' and 'bool'" in output
+                and not re.search(r'File "[^"\n]+\.rpym?", line \d+', output)
+                and bool(re.search(
+                    r'renpy/parser\.py", line \d+, in translate_statement\s+l\.advance\(\)\s+'
+                    r'File "[^"\n]*renpy/lexer\.py", line \d+, in advance\s+'
+                    r'if self\.line >= len\(self\.block\):\s+TypeError:',
+                    output.replace('\\', '/'))))
 
     def generate_translations(self, game_dir: str, language: str = "chinese",
                               cancel_event=None) -> dict:
@@ -547,18 +558,24 @@ class SDKManager:
         for attempt in range(1, self._CRASH_RETRIES + 1):
             result = self._run_once(cmd, language, cancel_event)
             rc = result.pop('returncode', 0)
-            if (result['success'] or result.get('cancelled')
-                    or rc & 0xFFFFFFFF != self._ACCESS_VIOLATION):
+            if result['success'] or result.get('cancelled'):
+                return result
+            if rc & 0xFFFFFFFF == self._ACCESS_VIOLATION:
+                reason = '访问冲突崩溃（0xC0000005）'
+            elif rc == 1 and self._lexer_crash(result['output']):
+                reason = '翻译脚本解析器内部异常'
+            else:
                 return result
             if attempt < self._CRASH_RETRIES:
-                print(f'[SDK] renpy.exe 访问冲突崩溃（0xC0000005），'
+                print(f'[SDK] Ren’Py {reason}，'
                       f'第 {attempt}/{self._CRASH_RETRIES} 次，2s 后重试')
                 # 重试间隔也可被取消
                 if cancel_event is not None and cancel_event.wait(2):
                     return {'success': False, 'cancelled': True,
                             'message': '已取消', 'output': ''}
             else:
-                result['message'] += '（0xC0000005 间歇性崩溃，已重试仍失败，可再试一次）'
+                result['message'] += f'（{reason}，已重试仍失败）'
+                result['crash'] = reason
                 return result
         return result  # 理论不可达
 
