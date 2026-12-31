@@ -348,9 +348,19 @@ def test_staged_android_pipeline(build_case, tmp_path, monkeypatch, offline):
 
 def test_pc_template_launcher_and_publication(build_case, tmp_path, monkeypatch):
     folder, info, output, job = build_case
+    original = write(Path(info['sdk']) / 'renpy/common/00library.rpyc', 'installed')
+    write(Path(info['sdk']) / 'LICENSE.txt', 'license')
+    info['pending'] = ['pc', 'android']
+    info['inputs'] = platforms.build_inputs(info, check)
+
     def launcher(cmd, sdk, env, check, timeout):
         assert 'distribute' in cmd and '--no-update' in cmd and cmd[-1] == 'pc'
         assert Path(env['APPDATA']).is_relative_to(output)
+        # Ren'Py distribute 默认强制重编 common，不能改变本批次其他平台的输入。
+        common = sdk / 'renpy/common/00library.rpyc'
+        assert common.read_bytes() == b'installed'
+        common.write_bytes(b'recompiled')
+        assert (sdk / 'LICENSE.txt').read_bytes() == b'license'
         dest = cmd[cmd.index('--destination') + 1]
         dest.mkdir()
         with ZipFile(dest / 'sample-pc.zip', 'w') as z:
@@ -364,6 +374,8 @@ def test_pc_template_launcher_and_publication(build_case, tmp_path, monkeypatch)
     progress = []
     job.emit_progress = lambda value, text: progress.append((value, text))
     result = platforms.package(folder, info, 'pc', output, tmp_path, job)
+    assert original.read_bytes() == b'installed'
+    assert platforms.build_inputs(info, check) == info['inputs']
     assert any('正在打包 PC... (' in text for _, text in progress)
     assert progress[-1][0] == 1
     with ZipFile(output / result) as z:

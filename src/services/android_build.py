@@ -7,7 +7,6 @@ from pathlib import Path
 import platform
 import re
 import secrets
-import shutil
 import sys
 import tempfile
 import time
@@ -16,7 +15,7 @@ from zipfile import ZipFile
 from . import android_tools as tools
 from .resource_locks import exclusive
 from .android_manifest import manifest
-from .platform_export import files, launcher, make_stub, run_command
+from .platform_export import files, launcher, make_stub, run_command, stage_engine
 from .transfer_progress import ByteProgress, subprogress, timed_check, transfer_stage
 
 SINGLE_LIMIT = 2_000_000_000
@@ -144,31 +143,8 @@ def _signing_key(root, key_id, package, jdk, env, check, previous):
 
 
 def stage_sdk(sdk, kit, temp, android_sdk, tools_version, check=lambda: None, progress=None):
-    local = temp / 'engine'
-    local.mkdir()
-    skip = shutil.ignore_patterns('*.keystore', '*.jks', '*.p12', 'local.properties',
-                                  'bundle.properties', 'saves', 'log.txt')
-    components = [(sdk / name, local / name, skip) for name in
-                  ('lib', 'renpy', 'launcher', 'sdk-fonts', 'renpy.py', 'renpy.sh', 'renpy.exe')]
+    local = stage_engine(sdk, temp, check, progress, kit=kit)
     dst = local / 'rapt'
-    components.append((kit, dst, shutil.ignore_patterns('*.pyc', '*.pyo', '__pycache__')))
-    total = 0
-    for src, _, ignore in components:
-        if src.is_file():
-            total += src.stat().st_size
-        for folder, dirs, names in os.walk(src):
-            check()
-            excluded = ignore(folder, dirs + names)
-            dirs[:] = [d for d in dirs if d not in excluded]
-            total += sum((Path(folder) / n).stat().st_size for n in names if n not in excluded)
-    meter = ByteProgress(progress, '正在准备 RAPT', total)
-    copy = partial(meter.copy_file, check=check)
-    for src, target, ignore in components:
-        if src.is_dir():
-            shutil.copytree(src, target, ignore=ignore, copy_function=copy)
-        elif src.is_file():
-            copy(src, target)
-    meter.finish()
     (dst / 'sdk.txt').write_text(str(android_sdk), encoding='utf8')
     (dst / 'prototype/local.properties').write_text(
         'sdk.dir=' + android_sdk.as_posix() + '\n', encoding='utf8')

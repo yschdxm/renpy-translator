@@ -1,5 +1,6 @@
 """Build a neutral SDK distribution, then replace only its game directory."""
 import copy
+from functools import partial
 import hashlib
 import os
 from pathlib import Path
@@ -12,7 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from sdk_manager import detect_engine_version_info
 
 from .game_sources import safe_path
-from .transfer_progress import ByteProgress, subprogress, timed_check
+from .transfer_progress import ByteProgress, Check, Progress, subprogress, timed_check
 
 
 def files(game, mobile=False):
@@ -136,11 +137,44 @@ def verify_sdk(source, sdk):
     return '.'.join(map(str, version))
 
 
+def stage_engine(sdk: Path, temp: Path, check: Check, progress: Progress | None,
+                 *, kit: Path | None = None) -> Path:
+    """把构建所需的 SDK 和可选 RAPT 复制到调用方的临时目录。取消和读写异常向上传递。"""
+    # distribute 会强制重编 renpy/common。原 SDK 仍参与所有平台的发布前校验。
+    local = temp / 'engine'
+    local.mkdir()
+    skip = shutil.ignore_patterns('*.keystore', '*.jks', '*.p12', 'local.properties',
+                                  'bundle.properties', 'saves', 'log.txt')
+    components = [(sdk / name, local / name, skip) for name in
+                  ('lib', 'renpy', 'launcher', 'sdk-fonts', 'renpy.py', 'renpy.sh', 'renpy.exe', 'LICENSE.txt')]
+    if kit is not None:
+        components.append((kit, local / 'rapt', shutil.ignore_patterns('*.pyc', '*.pyo', '__pycache__')))
+    total = 0
+    for src, _, ignore in components:
+        if src.is_file():
+            total += src.stat().st_size
+        for folder, dirs, names in os.walk(src):
+            check()
+            excluded = ignore(folder, dirs + names)
+            dirs[:] = [d for d in dirs if d not in excluded]
+            total += sum((Path(folder) / n).stat().st_size for n in names if n not in excluded)
+    meter = ByteProgress(progress, '正在准备 RAPT' if kit is not None else '正在复制 SDK', total)
+    copy_file = partial(meter.copy_file, check=check)
+    for src, target, ignore in components:
+        if src.is_dir():
+            shutil.copytree(src, target, ignore=ignore, copy_function=copy_file)
+        elif src.is_file():
+            copy_file(src, target)
+    meter.finish()
+    return local
+
+
 def desktop(temp, sdk, game, name, dest, target, check, progress=None):
+    local = stage_engine(sdk, temp, check, subprogress(progress, 0., .04))
     project = make_stub(temp, name)
     out = temp / 'packages'
     label = '正在生成 PC 模板' if target == 'pc' else '正在生成 macOS 模板'
-    launcher(sdk, temp, timed_check(check, progress, 0., label), ['distribute', project, '--destination', out,
+    launcher(local, temp, timed_check(check, progress, .04, label), ['distribute', project, '--destination', out,
                                 '--no-update', '--package', target])
     template = next(out.glob(f'*-{target}.zip'), None)
     if not template:
