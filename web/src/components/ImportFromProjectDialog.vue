@@ -75,8 +75,12 @@ const conflictChoice = reactive<Record<string, 'source' | 'keep'>>({})
 
 const keyOf = (r: PreviewRow) => `${r.type}:${r.key}`
 
-watch(() => props.show, async (v) => {
-  if (!v) return
+let generation = 0
+watch(() => [props.show, session.currentProject], async () => {
+  const current = ++generation
+  loading.value = false
+  projects.value = []
+  if (!props.show) return
   step.value = 1
   source.value = ''
   types.value = [...props.presetTypes]
@@ -96,6 +100,7 @@ watch(() => props.show, async (v) => {
       }>
       current_target?: TargetInfo
     }>('/api/current/import/from-projects')
+    if (current !== generation) return
     currentTarget.value = data.current_target || null
     projects.value = data.projects.map((p) => {
       const targetText = p.target_name && p.target_locale
@@ -112,15 +117,17 @@ watch(() => props.show, async (v) => {
       }
     })
   } catch (e) {
-    toastError(message, e)
+    if (current === generation) toastError(message, e)
   }
-})
+}, { immediate: true })
 
 function close() {
   if (!loading.value) emit('update:show', false)
 }
 
 async function preview() {
+  if (loading.value || !props.show) return
+  const current = generation
   if (!source.value) {
     message.warning(tr('请选择源项目'))
     return
@@ -138,6 +145,7 @@ async function preview() {
     }>('/api/current/import/from-project/preview', {
       source_project: source.value, types: types.value,
     })
+    if (current !== generation) return
     direct.value = data.direct
     conflict.value = data.conflict
     review.value = data.review
@@ -149,9 +157,9 @@ async function preview() {
     for (const r of conflict.value) conflictChoice[keyOf(r)] = 'keep'
     step.value = 2
   } catch (e) {
-    toastError(message, e)
+    if (current === generation) toastError(message, e)
   } finally {
-    loading.value = false
+    if (current === generation) loading.value = false
   }
 }
 
@@ -168,11 +176,13 @@ function batchConflict(v: 'source' | 'keep') {
 }
 function batchReview(v: boolean, minScore = 0) {
   for (const r of review.value) {
-    if (r.score >= minScore) picked[keyOf(r)] = v
+    picked[keyOf(r)] = v && r.score >= minScore
   }
 }
 
 async function apply() {
+  if (loading.value || !props.show || step.value !== 2 || !digest.value) return
+  const current = generation
   const selections = [
     ...direct.value.filter((r) => picked[keyOf(r)]),
     ...review.value.filter((r) => picked[keyOf(r)]),
@@ -189,15 +199,16 @@ async function apply() {
         source_project: source.value, types: types.value,
         expected_digest: digest.value, selections,
       })
+    if (current !== generation) return
     const n = Object.values(data.counts).reduce((a, b) => a + b, 0)
     toastOk(message, `${tr('已导入 ')}${n}${tr(' 条译文')}`)
     emit('update:show', false)
     emit('imported')
     await session.refresh()
   } catch (e) {
-    toastError(message, e)
+    if (current === generation) toastError(message, e)
   } finally {
-    loading.value = false
+    if (current === generation) loading.value = false
   }
 }
 
@@ -209,7 +220,7 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
   {
     get title() { return tr('采用') }, key: 'choice', width: 190,
     render: (r) => h(NRadioGroup, {
-      value: conflictChoice[keyOf(r)],
+      value: conflictChoice[keyOf(r)], disabled: loading.value,
       'onUpdate:value': (v: 'source' | 'keep') => { conflictChoice[keyOf(r)] = v },
     }, () => [
       h(NRadioButton, { value: 'source' }, () => tr('用源')),
@@ -220,8 +231,8 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
 </script>
 
 <template>
-  <n-modal :show="props.show" preset="card" :title="tr('从其他项目导入译文')"
-           style="width: min(1080px, 96vw)" :mask-closable="false"
+  <n-modal class="rt-modal-panel rt-form-modal" :show="props.show" preset="card" :title="tr('从其他项目导入译文')"
+           :closable="!loading" :close-on-esc="!loading" :mask-closable="false"
            @update:show="(v: boolean) => !v && close()">
     <div class="modal-scroll">
     <!-- 第一步：选源 -->
@@ -237,12 +248,12 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
       </n-space>
       <n-space align="center">
         <n-text>{{ tr('源项目') }}</n-text>
-        <n-select v-model:value="source" style="width: 360px"
+        <n-select v-model:value="source" :disabled="loading" style="width: min(360px, 78vw)"
                   :options="projects" :placeholder="tr('选择要复用译文的项目')" />
       </n-space>
       <n-space align="center">
         <n-text>{{ tr('内容类型') }}</n-text>
-        <n-checkbox-group v-model:value="types">
+        <n-checkbox-group v-model:value="types" :disabled="loading">
           <n-space>
             <n-checkbox v-for="(label, t) in TYPE_LABELS" :key="t"
                         :value="t" :label="label" />
@@ -271,11 +282,11 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
       <template v-if="direct.length">
         <n-space align="center">
           <n-text strong>{{ tr('可直接导入（当前未译）') }}</n-text>
-          <n-button size="tiny" quaternary @click="batchDirect(true)">{{ tr('全选') }}</n-button>
-          <n-button size="tiny" quaternary @click="batchDirect(false)">{{ tr('全不选') }}</n-button>
+          <n-button size="tiny" quaternary :disabled="loading" @click="batchDirect(true)">{{ tr('全选') }}</n-button>
+          <n-button size="tiny" quaternary :disabled="loading" @click="batchDirect(false)">{{ tr('全不选') }}</n-button>
         </n-space>
         <div v-for="r in direct" :key="keyOf(r)" class="row">
-          <n-checkbox v-model:checked="picked[keyOf(r)]" />
+          <n-checkbox v-model:checked="picked[keyOf(r)]" :aria-label="tr('选择') + ' ' + r.original" :disabled="loading" />
           <span class="orig">{{ r.original }}</span>
           <span class="inc">→ {{ r.incoming }}</span>
         </div>
@@ -284,8 +295,8 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
       <template v-if="conflict.length">
         <n-space align="center">
           <n-text strong>{{ tr('冲突对比（双方译文不同，默认保留当前）') }}</n-text>
-          <n-button size="tiny" quaternary @click="batchConflict('source')">{{ tr('全部用源') }}</n-button>
-          <n-button size="tiny" quaternary @click="batchConflict('keep')">{{ tr('全部保留当前') }}</n-button>
+          <n-button size="tiny" quaternary :disabled="loading" @click="batchConflict('source')">{{ tr('全部用源') }}</n-button>
+          <n-button size="tiny" quaternary :disabled="loading" @click="batchConflict('keep')">{{ tr('全部保留当前') }}</n-button>
         </n-space>
         <n-data-table size="small" :columns="conflictColumns" :data="conflict"
                       :row-key="(r: PreviewRow) => keyOf(r)" :max-height="240" />
@@ -294,12 +305,12 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
       <template v-if="review.length">
         <n-space align="center">
           <n-text strong>{{ tr('疑似匹配（相似但差距较大，请逐条确认）') }}</n-text>
-          <n-button size="tiny" quaternary @click="batchReview(true, 0.9)">{{ tr('≥90% 全部导入') }}</n-button>
-          <n-button size="tiny" quaternary @click="batchReview(true)">{{ tr('全部导入') }}</n-button>
-          <n-button size="tiny" quaternary @click="batchReview(false)">{{ tr('全部不导') }}</n-button>
+          <n-button size="tiny" quaternary :disabled="loading" @click="batchReview(true, 0.9)">{{ tr('≥90% 全部导入') }}</n-button>
+          <n-button size="tiny" quaternary :disabled="loading" @click="batchReview(true)">{{ tr('全部导入') }}</n-button>
+          <n-button size="tiny" quaternary :disabled="loading" @click="batchReview(false)">{{ tr('全部不导') }}</n-button>
         </n-space>
         <div v-for="r in review" :key="keyOf(r)" class="row">
-          <n-checkbox v-model:checked="picked[keyOf(r)]" />
+          <n-checkbox v-model:checked="picked[keyOf(r)]" :aria-label="tr('选择') + ' ' + r.original" :disabled="loading" />
           <n-tag size="tiny" style="margin: 0 6px">{{ (r.score * 100).toFixed(0) }}%</n-tag>
           <div style="min-width: 0">
             <div class="orig">{{ r.original }}</div>
@@ -316,12 +327,12 @@ const conflictColumns = computed<DataTableColumns<PreviewRow>>(() => [
 
     <template #footer>
       <n-space v-if="step === 1" justify="end">
-        <n-button @click="close">{{ tr('取消') }}</n-button>
+        <n-button :disabled="loading" @click="close">{{ tr('取消') }}</n-button>
         <n-button type="primary" :loading="loading" @click="preview">{{ tr('预览') }}</n-button>
       </n-space>
       <n-space v-else justify="end">
-        <n-button @click="step = 1">{{ tr('返回') }}</n-button>
-        <n-button type="primary" :loading="loading" :disabled="!selectedCount"
+        <n-button :disabled="loading" @click="step = 1">{{ tr('返回') }}</n-button>
+        <n-button type="primary" :loading="loading" :disabled="!selectedCount || !digest"
                   @click="apply">
           {{ tr('导入') }} {{ selectedCount }} {{ tr('条') }}
         </n-button>

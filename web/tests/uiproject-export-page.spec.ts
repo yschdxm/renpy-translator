@@ -378,6 +378,9 @@ describe('ExportPage 导出游戏页', () => {
       .mockResolvedValueOnce(current)
     const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
     await wrapper.get('button[title="刷新"]').trigger('click')
+    expect(api.get).toHaveBeenCalledTimes(1)
+    // 加载中禁用重复刷新。切换两次项目分别触发旧的失败响应和新的成功响应。
+    useSessionStore().currentProject = 'intermediate'
     useSessionStore().currentProject = 'other'
     await flushPromises()
 

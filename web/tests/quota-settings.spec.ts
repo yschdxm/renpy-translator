@@ -61,6 +61,7 @@ it('仅本机主页显示入口，打开后才读取配额，关闭弹窗保护�
   await editor.get('[aria-label="RPM"]').setValue('90')
   document.querySelector<HTMLElement>('.n-modal .n-base-close')!.click()
   await flushPromises()
+  expect(document.querySelector('.n-dialog__action .n-button--warning-type')?.textContent).toContain('放弃')
   expect(document.body.textContent).toContain('放弃未保存的修改？')
   Array.from(document.querySelectorAll<HTMLButtonElement>('.n-modal button'))
     .find(b => b.textContent?.trim() === '继续编辑')!.click()

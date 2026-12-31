@@ -7,7 +7,7 @@ import {
   NAlert, NButton, NCard, NCheckbox, NCheckboxGroup, NEmpty, NForm, NFormItem,
   NIcon, NInput, NInputNumber, NRadio, NRadioGroup, NSpin, useMessage,
 } from 'naive-ui'
-import { ArchiveOutline, FolderOpenOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons5'
+import { ArchiveOutline, FolderOpenOutline, PlayOutline } from '@vicons/ionicons5'
 import { readDraft, writeDraft } from '../lib/workspaceDraft'
 import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
@@ -15,6 +15,7 @@ import OverrideConflictsAlert, { type OverrideConflict } from '../components/Ove
 import OverrideConflictsDialog from '../components/OverrideConflictsDialog.vue'
 import FontPreview from '../components/FontPreview.vue'
 import ProgressLine from '../components/ProgressLine.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
@@ -252,9 +253,8 @@ usePageScroll(load)
           <n-button v-if="info" size="small" :render-icon="renderIcon(FolderOpenOutline)" @click="revealExports">
             {{ tr('打开导出目录') }}
           </n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
         </template>
+        <template #refresh><page-refresh :loading="loading" :disabled="isRunning" @refresh="load" /></template>
       </page-toolbar>
     </template>
 

@@ -169,7 +169,7 @@ Under «Behandlet» kan du merke oppføringer på tvers av sider og klikke «Ang
 
 Under **Behandlet** filtrerer du på **Ignorert**, velger setningen og klikker **Angre ignorering**. Hvis den opprinnelige tilknytningen fortsatt er gyldig og teksten er uendret, gjenopprettes tilknytningen. Hvis en eldre versjon ikke lagret tilknytningen, figuren er ugyldig eller teksten er endret, beholdes gjeldende tekst og matches på nytt.
 
-Avkrysningsboksen i tabellhodet omfatter alle sider i gjeldende kategori som oppfyller filteret. Før du starter AI-gjennomgang, kontrollerer du antallet som sendes, hvordan eksisterende resultater skal behandles, og tokenbudsjettet under avanserte alternativer. Navnegjennomgang kan lage bare forslag eller automatisk bruke resultater som oppfyller vilkårene. Når du angrer en batch, beholdes senere endringer.
+Avmerking ved linjens begynnelse beholdes på tvers av sider. Avkrysningsboksen i tabellhodet endrer bare denne siden, mens «Velg alle filterresultater» ved siden av dekker alle sider. Før du starter AI-gjennomgang, kontrollerer du antallet som sendes, hvordan eksisterende resultater skal behandles, og tokenbudsjettet under avanserte alternativer. Navnegjennomgang kan lage bare forslag eller automatisk bruke resultater som oppfyller vilkårene. Når du angrer en batch, beholdes senere endringer.
 
 - Bare generer forslag
 - Balansert (anbefalt) · Resultater med høy sikkerhet brukes automatisk. Andre beholdes som forslag eller venter på manuell bekreftelse.
@@ -316,6 +316,10 @@ Ved eksport til Android inngår nedlastinger i den samlede fremdriften. Mengden 
 Pakk ut hele ZIP-filen for Android og installer APK-filen som beskrevet i README.txt. Ved første oppstart velger du mappen eller alle .rtdata-filene samtidig. Installasjonsveiledningen og meldingene om valg av deler i appen vises på prosjektets målspråk. Systemets filvelger bruker enhetens språk.
 
 ![Eksporter spill](../screenshots/06-export.png)
+
+**Løs navnekonflikter** · Merket av → Oversett på nytt med AI → Bekreft → Lagre
+
+Lager bare et utkast. Det kan koste penger.
 
 Rett skadde variabler eller merker i hver berørte oppføring. Ellers beholder oppføringene originalteksten ved eksport. Hvis en oversettelse er i konflikt med en term eller et personnavn med samme navn, brukes oppføringens egen oversettelse.
 

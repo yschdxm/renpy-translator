@@ -315,8 +315,12 @@ describe('TextsPage 列表、筛选、排序与分页', () => {
 
       // 服务端排序：升序 -> 降序 -> 取消
       const table = wrapper.findComponent(NDataTable)
+      wrapper.findAllComponents(NCheckbox)[1].vm.$emit('update:checked', true)
+      await flushPromises()
+      expect(wrapper.text()).toContain('已选 1 条（跨页）')
       table.vm.$emit('update:sorter', { columnKey: 'original_text', order: 'ascend' })
       await flushPromises()
+      expect(wrapper.text()).not.toContain('已选 1 条（跨页）')
       expect(requestedUrls.at(-1)).toContain('sort_by=original_text')
       expect(requestedUrls.at(-1)).toContain('sort_order=asc')
 
@@ -335,8 +339,12 @@ describe('TextsPage 列表、筛选、排序与分页', () => {
       await flushPromises()
       expect(requestedUrls.at(-1)).toContain('page=1')
 
+      wrapper.findAllComponents(NCheckbox)[1].vm.$emit('update:checked', true)
+      await flushPromises()
+      expect(wrapper.text()).toContain('已选 1 条（跨页）')
       pager.vm.$emit('update:pageSize', 100)
       await flushPromises()
+      expect(wrapper.text()).not.toContain('已选 1 条（跨页）')
       expect(requestedUrls.at(-1)).toContain('page=0')
       expect(requestedUrls.at(-1)).toContain('size=100')
     } finally {

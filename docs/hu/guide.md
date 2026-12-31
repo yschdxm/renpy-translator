@@ -169,7 +169,7 @@ A „Feldolgozva” részen több oldalon át bejelölve kattintson a „Kivála
 
 A **Feldolgozva** részen szűrjön a **Mellőzve** értékre, jelöljön ki mondatokat, majd kattintson a **Mellőzés visszavonása** gombra. Ha az eredeti kapcsolat még érvényes és a szöveg nem változott, az eredeti kapcsolat helyreáll. Ha egy régebbi verzió nem mentette a kapcsolatokat, a szereplő érvénytelen lett, vagy a szöveg módosult, a rendszer megtartja a jelenlegi szöveget, és újraegyezteti a neveket.
 
-Az ellenőrzési listák fejlécében lévő jelölőnégyzet kijelöli az adott kategória összes, a szűrésnek megfelelő oldalát. Az AI-ellenőrzés indítása előtt ellenőrizze a beküldendő mennyiséget, a meglévő eredmények kezelési módját és a speciális beállításokban megadott tokenkeretet. A névellenőrzés csak javaslatokat is készíthet, de automatikusan is alkalmazhatja a feltételeknek megfelelő eredményeket. A köteg visszavonása megtartja a későbbi módosításokat.
+A sor eleji jelölés több oldalon át megmarad. A fejléc jelölőnégyzete csak ezt az oldalt váltja, a mellette lévő „Szűrt eredmények kijelölése” az összes oldalra kiterjed. Az AI-ellenőrzés indítása előtt ellenőrizze a beküldendő mennyiséget, a meglévő eredmények kezelési módját és a speciális beállításokban megadott tokenkeretet. A névellenőrzés csak javaslatokat is készíthet, de automatikusan is alkalmazhatja a feltételeknek megfelelő eredményeket. A köteg visszavonása megtartja a későbbi módosításokat.
 
 - Csak javaslatok készítése
 - Kiegyensúlyozott (ajánlott) · A magas megbízhatóságú eredmények automatikusan alkalmazásra kerülnek, a többi javaslat marad, vagy kézi megerősítésre vár.
@@ -313,6 +313,10 @@ Android-exportáláskor a letöltés beleszámít a teljes folyamatba. Az átvit
 Csomagold ki a teljes Android ZIP-et, majd telepítsd az APK-t a README.txt alapján. Első indításkor válaszd ki a mappát vagy egyszerre az összes .rtdata fájlt. A telepítési útmutató és az alkalmazásban a részek kiválasztására vonatkozó üzenetek a projekt célnyelvén jelennek meg. A rendszer fájlválasztója az eszköz nyelvét használja.
 
 ![Játék exportálása](../screenshots/06-export.png)
+
+**Névkonfliktusok feloldása** · Bejelölve → Újrafordítás AI-val → Megerősítés → Mentés
+
+Csak vázlat készül. Díjat számíthatnak fel.
 
 Javítsa ki egyenként a megrongálódott változókat vagy címkéket, különben ezek a bejegyzések exportáláskor az eredeti szöveget tartják meg. Ha a fordítás ütközik az azonos nevű kifejezéssel vagy szereplővel, a bejegyzés fordítása az irányadó.
 

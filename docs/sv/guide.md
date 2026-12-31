@@ -169,7 +169,7 @@ Under ”Bearbetade” kan du markera poster över flera sidor och klicka på �
 
 Under **Bearbetade** filtrerar du på **Ignorerade**, markerar meningar och klickar på **Ångra ignorering**. Om den ursprungliga kopplingen fortfarande gäller och texten är oförändrad återställs den. Om en äldre version inte sparade kopplingarna, om karaktären inte längre gäller eller om texten har ändrats behålls den aktuella texten och namnen matchas om.
 
-Kryssrutan i tabellhuvudet i granskningslistorna täcker alla sidor som matchar filtren i den aktuella kategorin. Kontrollera antalet som skickas, hur befintliga resultat ska hanteras och Token-budgeten under avancerade alternativ innan du startar en AI-granskning. Namngranskningen kan skapa bara förslag eller tillämpa resultat som uppfyller villkoren automatiskt. När du ångrar en batch behålls ändringar som gjorts efter den.
+Markeringar på rader behålls mellan sidor. Kryssrutan i tabellhuvudet växlar bara den här sidan, och ”Markera alla filtrerade resultat” bredvid den täcker alla sidor. Kontrollera antalet som skickas, hur befintliga resultat ska hanteras och Token-budgeten under avancerade alternativ innan du startar en AI-granskning. Namngranskningen kan skapa bara förslag eller tillämpa resultat som uppfyller villkoren automatiskt. När du ångrar en batch behålls ändringar som gjorts efter den.
 
 - Endast förslag
 - Balanserad (rekommenderas) · Resultat med hög tilltro tillämpas automatiskt, övriga blir kvar som förslag eller väntar på manuell bekräftelse.
@@ -316,6 +316,10 @@ Vid export till Android ingår hämtningar i det totala förloppet. Mängden öv
 Packa upp hela ZIP-filen för Android och installera APK-filen enligt README.txt. Välj mappen eller alla .rtdata-filer på en gång vid första starten. Installationsguiden och anvisningarna för att välja delar i appen visas på projektets målspråk. Systemets filväljare använder enhetens språk.
 
 ![Exportera spel](../screenshots/06-export.png)
+
+**Lös namnkonflikter** · Markerad → Översätt om med AI → Bekräfta → Spara
+
+Skapar bara ett utkast. Kostnader kan tillkomma.
 
 Rätta skadade variabler eller märken post för post, annars behåller de posterna källtexten vid export. Om en postöversättning strider mot en term eller ett personnamn har postens egen översättning företräde.
 

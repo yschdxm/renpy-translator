@@ -164,6 +164,12 @@ describe('BackupsPage 游戏备份管理', () => {
     const wrapper = mountPage()
     await flushPromises()
     expect(toastError).toHaveBeenCalledOnce()
+    expect(wrapper.get('[role="alert"]').text()).toContain('加载失败')
+    vi.mocked(api.get).mockResolvedValueOnce(sampleInventory).mockResolvedValueOnce([])
+    await wrapper.get('button[aria-label="重试"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('原游戏备份')
     wrapper.unmount()
   })
 
@@ -210,6 +216,14 @@ describe('BackupsPage 游戏备份管理', () => {
     await flushPromises()
 
     const checkboxes = wrapper.findAllComponents(NCheckbox)
+    checkboxes[1].vm.$emit('update:checked', true)
+    await flushPromises()
+    expect(checkboxes[0].props('indeterminate')).toBe(true)
+    const search = wrapper.get('.page-filters input')
+    await search.setValue('missing')
+    await search.setValue('')
+    expect(checkboxes[0].props('indeterminate')).toBe(false)
+    expect(wrapper.findAll('button').some(b => b.text().startsWith('删除所选'))).toBe(false)
     // checkboxes[0] is 全选当前列表
     checkboxes[0].vm.$emit('update:checked', true)
     await flushPromises()

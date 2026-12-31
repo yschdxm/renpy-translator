@@ -339,11 +339,36 @@ describe('RelationGraphPage 人物关系图谱', () => {
     document.body.innerHTML = ''
   })
 
+  it('连续打开两个节点时，先前请求迟到不能串写详情', async () => {
+    let done!: () => void
+    vi.mocked(api.get).mockResolvedValueOnce(sampleData())
+      .mockReturnValueOnce(new Promise(resolve => { done = () => resolve({ profile: { 性格: '旧详情' } }) }))
+      .mockResolvedValueOnce({ profile: { 性格: '新详情' } })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    for (const id of ['alice', 'bob']) {
+      createdCharts[0].emit('click', { dataType: 'node', data: { id } })
+      await flushPromises()
+    }
+    expect(document.body.textContent).toContain('新详情')
+    done()
+    await flushPromises()
+    expect(document.body.textContent).toContain('新详情')
+    expect(document.body.textContent).not.toContain('旧详情')
+    wrapper.unmount()
+  })
+
   it('空数据展示空态，点击生成按钮发送请求并跟踪任务，加载异常提示错误', async () => {
     vi.mocked(api.get).mockRejectedValueOnce(new Error('network fail'))
     const errMount = await mountPage()
     expect(toastError).toHaveBeenCalledTimes(1)
+    expect(errMount.wrapper.get('[role="alert"]').text()).toBe('加载失败')
+    expect(errMount.wrapper.text()).not.toContain('尚未生成人物关系图谱')
+    vi.mocked(api.get).mockResolvedValueOnce({ characters: [], relations: [] })
+    await errMount.wrapper.get('button[aria-label="重试"]').trigger('click')
+    await flushPromises()
     expect(errMount.wrapper.text()).toContain('尚未生成人物关系图谱')
+    expect(api.post).not.toHaveBeenCalled()
     errMount.wrapper.unmount()
 
     vi.mocked(api.get).mockResolvedValueOnce({ characters: [], relations: [] })

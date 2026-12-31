@@ -171,7 +171,7 @@ Po zaznaczeniu pozycji na wielu stronach w **Przetworzone** kliknij **Cofnij wyb
 
 W **Przetworzone** wybierz filtr **Pominięte**, zaznacz zdania i kliknij **Cofnij pominięcie**. Jeśli poprzednie powiązanie nadal jest ważne i tekst się nie zmienił, zostanie ono przywrócone. Gdy stara wersja nie zapisała powiązania, postać jest nieaktywna lub tekst został zmieniony, zachowaj bieżący tekst i dopasuj go ponownie.
 
-Pole wyboru w nagłówku listy przeglądu obejmuje wszystkie strony bieżącej kategorii zgodne z filtrem. Przed uruchomieniem przeglądu AI sprawdź liczbę wysyłanych pozycji, sposób obsługi istniejących wyników oraz budżet tokenów w ustawieniach zaawansowanych. Przegląd imion może tylko generować sugestie albo automatycznie stosować wyniki spełniające warunki. Cofnięcie partii zachowuje późniejsze zmiany.
+Zaznaczenie na początku wiersza zachowuje się przy zmianie stron. Pole wyboru w nagłówku przełącza tylko bieżącą stronę, a obok „Zaznacz wyniki filtrowania” obejmuje wszystkie strony. Przed uruchomieniem przeglądu AI sprawdź liczbę wysyłanych pozycji, sposób obsługi istniejących wyników oraz budżet tokenów w ustawieniach zaawansowanych. Przegląd imion może tylko generować sugestie albo automatycznie stosować wyniki spełniające warunki. Cofnięcie partii zachowuje późniejsze zmiany.
 
 - Tylko sugestie
 - Zrównoważone (zalecane) · Wyniki o wysokim prawdopodobieństwie są stosowane automatycznie, pozostałe pozostają sugestiami lub czekają na człowieka.
@@ -317,6 +317,10 @@ Podczas eksportu na Androida pobieranie jest wliczane do ogólnego postępu. Ilo
 Rozpakuj całe archiwum ZIP dla Androida i zainstaluj APK zgodnie z README.txt. Przy pierwszym uruchomieniu wybierz folder lub wszystkie pliki .rtdata naraz. Instrukcja instalacji i komunikaty dotyczące wyboru części w aplikacji są w języku docelowym projektu. Systemowe okno wyboru plików używa języka urządzenia.
 
 ![Eksport gry](../screenshots/06-export.png)
+
+**Popraw konflikty nazw** · Zaznaczone → Przetłumacz ponownie przez AI → Potwierdź → Zapisz
+
+Powstanie tylko wersja robocza. Mogą zostać naliczone opłaty.
 
 Popraw uszkodzone zmienne i znaczniki w każdej pozycji; w przeciwnym razie przy eksporcie w tych pozycjach pozostanie oryginał. Jeśli tłumaczenie koliduje z terminem lub imieniem o tej samej nazwie, pierwszeństwo ma tłumaczenie pozycji.
 

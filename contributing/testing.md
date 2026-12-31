@@ -21,7 +21,10 @@
 | 界面语言与帮助 | 语言切换保留项目目标和草稿，核对各语言占位符、章节、链接和 RTL | `web/tests/i18n.spec.ts`、`web/tests/project-language-i18n.spec.ts`、`web/tests/locale-preferences.spec.ts`、`web/tests/uiconfig-prompts.spec.ts`、`web/tests/guide.spec.ts` |
 | 提示词工作台 | 默认、全局、项目三层优先级，旧格式、冲突保存、双层恢复中途失败、草稿隔离、注释和固定标记、只读规则、离线请求及工具、历史与 JSON 往返 | `tests/test_prompt_workbench.py`、`tests/test_prompt_extras.py`、`tests/test_prompt_style.py`、`web/tests/uiconfig-prompts.spec.ts`、浏览器隔离样本 |
 | 模型、提示词、预算 | 默认与自定义、术语和角色、静态前缀、标记保真。覆盖流式与非流式、兼容降级、401、429、截断、断流、解析缺项、取消和计量缺失 | `tests/test_translation_retry.py`、`tests/test_ai_audit_regressions.py`、`tests/test_prompts_golden.py`、`tests/test_usage_accounting.py` |
+| 全部页面与弹窗 | 对照 router.ts 的实际入口，跳转别名只计一次。每页两套主题校验标题、操作、滚动与横向边界。至少打开新建、导入、模型、备份与定时任务表单并用 Esc 关闭。缓存页切换不能有残留弹层 | web/scripts/layout-check.mjs 中的 checkPageShell、checkPageForms 和 tests/uimisc-schedule.spec.ts |
+| 快照和写入互斥 | 先后选择两个对象，颠倒返回顺序，验证旧成功、旧失败和收尾均不会串写。模拟读取失败后重试，断言没有额外模型或任务请求。相同控件连续点击两次，检查出站次数和范围 | web/tests/uigraph-*.spec.ts、web/tests/uiconfig-*.spec.ts、web/tests/uistate-stores.spec.ts、web/tests/uitext-*-texts-dialog.spec.ts |
 | Vue 组件、页面、状态 | 断言可见状态、事件、请求参数和失败恢复。覆盖加载、空结果、错误、重复提交、失焦与过期响应。涉及列表补分页、筛选、选择和编辑保护 | `web/tests/diagnostics.spec.ts`、`web/tests/list-search.spec.ts` |
+| 多选与付费预览 | 同时覆盖两种审查和两种修订。断言选中项、确认摘要、模型版本和实际请求次数。筛选、换页、修改草稿、停止与错误后不扩大范围。验证本页取消不影响其他页 | web/tests/name-switch.spec.ts、review-ai-auto.spec.ts、translation-quality.spec.ts、override-conflicts-dialog.spec.ts |
 | 布局与交互 | 真浏览器验证深浅主题、三个尺寸、键盘、遮罩与焦点。测量末行、工具栏、分页和状态栏。新增列表同时更新种子、场景和预期数量 | `scripts/smoke.py`、`web/scripts/layout-check.mjs` |
 | 启动、目录、依赖和打包 | 源码和受影响平台实包均验证首次启动、两级健康、重启、不可写目录、升级与回退。桌面系统交互另做原生验证 | `tests/test_rt_home.py`、[发版清单](delivery.md) |
 
@@ -92,6 +95,7 @@ uv run --locked python scripts/game_smoke.py --sdk 8.5.3 --interrupt --compiled 
 
 - 两个 SDK 各自复验源码和成品。先在 `tools/renpy-<版本>-sdk` 准备对应 SDK。仅在临时副本运行合成脚本，从 SDK 复制测试所需的 SourceHanSansLite.ttf 到临时字体目录，不读取用户游戏。`--compiled` 让第二个文件只保留本次生成的编译产物，用于验证反编译。
 - `--interrupt` 在回环模型收到首个请求后结束测试服务进程。重启后任务必须标为中断，手动校对一条，再按原任务 ID 恢复，只发送另一条。省略该参数验证 401 失败路径。最终解压并让引擎执行两个文件，逐行核对模型译文、人工译文及源文件完整性。
+- web/scripts/layout-check.mjs 中 inspectWorkspace 拦截合成审查页与 AI 预览请求，分别检查 32 条跨页记录和第二页 2 条的实际请求键。checkQuality 验证修订草稿和禁止误提交。在隔离环境设置 RT_LAYOUT_SHOTS=1 可在 notes/ 查看合成截图。截图需人工核对层级、遮挡和对齐。
 - `--layout` 先执行 `web/scripts/workspace-check.mjs` 校验双项目、深链、拆窗与合并，再由 `web/scripts/layout-check.mjs` 在合成项目中检查列表搜索、无结果、分页、编辑、取消和重载，以及诊断、偏好和其他页面入口。按交互所在层扩展相应脚本的行为断言，并为核心交互增加组件测试。禁止对日常项目传入浏览器脚本的 `--fixture`。
 
 ## 如何解释报告
@@ -102,3 +106,8 @@ uv run --locked python scripts/game_smoke.py --sdk 8.5.3 --interrupt --compiled 
 - 报告包含提交、平台、测试命令、成功和失败、跳过原因、未测路径、已知警告与回退办法。优先补足本次改动涉及的未覆盖分支，避免为提高指标删除断言或缩小统计范围。
 
 依据 [Playwright 测试实践](https://playwright.dev/docs/best-practices)、[Vitest 覆盖率](https://vitest.dev/guide/coverage) 和 [coverage.py 分支度量](https://coverage.readthedocs.io/en/latest/branch.html)。
+
+### 页面与弹窗的视觉复验
+
+- 从工作区路由清单核对入口，并检查子弹窗、抽屉与程序式确认。使用相同窗口、语言、主题和合成数据逐个打开，按使用目的分组，将当前版本的同类页面或弹窗按同一比例横向排列。分别以顶部、底部为基准检查标题、筛选首项、正文边界、按钮次序与固定页脚。检查长内容滚动、空态和多选状态。同一页面的版本差异图仅补充说明变化。
+- 记录实际控件路径、需构造的任务或错误状态和未触发项。通过模拟状态显示的弹窗单列，不代替真实请求路径。只截取合成内容，截图与临时脚本保留在本地 notes/。对布局偏差同时补充组件或浏览器回归断言。

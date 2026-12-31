@@ -103,6 +103,9 @@ describe('FontsPage', () => {
       await wrapper.get('button[title="刷新"]').trigger('click')
       await flushPromises()
       expect(toastError).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain('加载失败')
+      expect(wrapper.text()).not.toContain('软件内还没有字体')
+      expect(wrapper.get('button[aria-label="重试"]').isVisible()).toBe(true)
     } finally {
       wrapper.unmount()
     }
@@ -443,6 +446,9 @@ describe('FontConfigPage', () => {
     try {
       await flushPromises()
       expect(toastError).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain('加载失败')
+      expect(wrapper.text()).not.toContain('软件内还没有字体')
+      expect(wrapper.get('button[aria-label="重试"]').isVisible()).toBe(true)
     } finally {
       wrapper.unmount()
     }

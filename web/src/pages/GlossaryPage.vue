@@ -9,11 +9,13 @@ import {
   NSelect, NSpace, NTag, useMessage,
 } from 'naive-ui'
 import type { DataTableColumns, DataTableSortState } from 'naive-ui'
-import { AddOutline, DownloadOutline, RefreshOutline, ShareOutline } from '@vicons/ionicons5'
+import { AddOutline, DownloadOutline, ShareOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import ExportTextsDialog from '../components/ExportTextsDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
+import SelectionActions from '../components/SelectionActions.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import ListSearch from '../components/ListSearch.vue'
 import PageShell from '../components/PageShell.vue'
@@ -128,6 +130,7 @@ function onPageChange(p: number) {
   load()
 }
 function onPageSizeChange(size: number) {
+  clearScope()
   query.size = size
   query.page = 0
   load()
@@ -272,6 +275,7 @@ async function submitCreate() {
 
 // ---- 服务端排序（单列受控） ----
 function onSorterChange(sorter: DataTableSortState | null) {
+  clearScope()
   if (sorter && sorter.order) {
     query.sort_by = String(sorter.columnKey)
     query.sort_order = sorter.order === 'descend' ? 'desc' : 'asc'
@@ -402,27 +406,23 @@ watch(() => route.fullPath, () => {
           <page-header :title="tr('术语表')" help-section="7,8" />
         </template>
         <template #actions>
-          <div class="toolbar-actions-stack">
-            <span class="selection-announcement" role="status" aria-live="polite">{{ selectionLabel }}</span>
-            <div class="toolbar-actions-group" :class="{ 'toolbar-actions-group--inactive': !selectedIds.length }"
-                 :inert="!selectedIds.length || undefined" :aria-hidden="!selectedIds.length || undefined">
-              <span class="selection-count rt-primary" aria-hidden="true"
-                    :data-reserve="tr('已选 {count} 条（跨页）').replace('{count}', '8888')"><strong>{{ selectionLabel }}</strong></span>
+          <selection-actions :count="selectedIds.length" :disabled="writing" @clear="resetSelection">
+            <template #primary>
               <n-button size="small" type="warning" :disabled="loading || writing" @click="confirmBatch('clear')">{{ tr('清空所选译文') }}</n-button>
+            </template>
+            <template #selected>
               <n-button size="small" type="error" :disabled="loading || writing" @click="confirmBatch('delete')">{{ tr('删除所选条目') }}</n-button>
-              <n-button size="small" quaternary :disabled="writing" @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
-            </div>
-            <div class="toolbar-actions-group" :class="{ 'toolbar-actions-group--inactive': !!selectedIds.length }"
-                 :inert="!!selectedIds.length || undefined" :aria-hidden="!!selectedIds.length || undefined">
-              <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">{{ tr('添加') }}</n-button>
-              <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
-              <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
-              <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
-            </div>
-          </div>
+            </template>
+            <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate">{{ tr('添加') }}</n-button>
+            <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
+            <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
+          </selection-actions>
         </template>
+        <template #refresh><page-refresh :loading="loading" :disabled="writing" @refresh="load" /></template>
       </page-toolbar>
       <div class="page-filters">
+        <list-search v-model:value="searchInput" explicit :placeholder="tr('搜索原文/译文')"
+                     @submit="submitSearch" />
         <n-select
           v-model:value="query.source" :aria-label="tr('录入方式')" size="small" style="width: 130px"
           :options="[
@@ -434,8 +434,6 @@ watch(() => route.fullPath, () => {
             { label: tr('人名审查'), value: 'discovery' },
           ]"
         />
-        <list-search v-model:value="searchInput" explicit :placeholder="tr('搜索原文/译文')"
-                     @submit="submitSearch" />
       </div>
       <inline-draft-actions v-if="dirty" :label="editingLabel" :text="editingText"
                             :conflict="!editingRow && rows.some(r => r.en_term === editingKey)"
@@ -472,8 +470,8 @@ watch(() => route.fullPath, () => {
     <import-texts-dialog v-model:show="importVisible" :preset-types="['glossary']" @imported="load" />
 
     <!-- 添加 -->
-    <n-modal v-if="isActive" :mask-closable="false" v-model:show="createVisible"
-             :closable="!creating" :close-on-esc="!creating" preset="card" :title="tr('添加')" style="width: min(480px, 96vw)">
+    <n-modal class="rt-modal-compact rt-form-modal" v-if="isActive" :mask-closable="false" v-model:show="createVisible"
+             :closable="!creating" :close-on-esc="!creating" preset="card" :title="tr('添加')">
       <n-space vertical>
         <n-input v-model:value="createForm.en_term" :placeholder="tr('原文（必填）')" />
         <n-input v-model:value="createForm.cn_term" :placeholder="tr('译文')" />

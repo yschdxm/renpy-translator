@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
+import { createMemoryHistory, createRouter, isNavigationFailure, NavigationFailureType } from 'vue-router'
 import { flushPromises, mount } from '@vue/test-utils'
 import { NMessageProvider } from 'naive-ui'
 
@@ -44,7 +45,7 @@ async function open() {
 
 // 对话框内容 teleport 到 body，按 body 查询
 function inputs() {
-  return Array.from(document.body.querySelectorAll('input')) as HTMLInputElement[]
+  return Array.from(document.body.querySelectorAll('.revision-field textarea[aria-label]')) as HTMLTextAreaElement[]
 }
 
 function buttonsByText(text: string) {
@@ -52,7 +53,7 @@ function buttonsByText(text: string) {
     .filter((b) => b.textContent?.trim() === text) as HTMLButtonElement[]
 }
 
-async function type(el: HTMLInputElement, value: string) {
+async function type(el: HTMLTextAreaElement, value: string) {
   el.value = value
   el.dispatchEvent(new Event('input'))
   await flushPromises()
@@ -75,6 +76,12 @@ describe('同名冲突逐条修订对话框', () => {
     const dialog = mountDialog()
     await open()
     expect(api.get).toHaveBeenCalledWith('/api/current/export/override-conflicts')
+    const fields = document.body.querySelectorAll('.revision-field')
+    expect(fields).toHaveLength(2)
+    for (const field of fields) {
+      expect(field.querySelector('textarea[aria-label]')).toBeTruthy()
+      expect(field.querySelector('.revision-field__actions button:last-child')?.textContent?.trim()).toBe('保存')
+    }
     expect(inputs()).toHaveLength(2)
     expect(inputs()[0].value).toBe('诱惑之')
     expect(inputs()[1].value).toBe('旧译名')
@@ -289,4 +296,54 @@ describe('同名冲突逐条修订对话框', () => {
     expect(inputs()).toHaveLength(0)
     expect(document.body.textContent).toContain('没有同名冲突')
   })
+})
+
+it('批量重译仅发送可编辑且未改动的行，错误后停止并保留后续选择', async () => {
+  api.get.mockResolvedValue({ project: 'sample', model_revision: 'model-A',
+    rows: [glossaryRow, nameRow, { ...nameRow, entry_id: 13 }, { ...nameRow, entry_id: 14 }] })
+  api.post.mockResolvedValueOnce({ draft: '第一条草稿' }).mockRejectedValueOnce(new Error('offline'))
+  const dialog = mountDialog()
+  await open()
+  document.querySelector<HTMLElement>('.selection-bar [role=checkbox]')!.click()
+  await flushPromises()
+  await type(inputs()[6], '手工草稿')
+  buttonsByText('AI 重译 (3)')[0].click()
+  await flushPromises()
+  expect(api.post).not.toHaveBeenCalled()
+  Array.from(document.querySelectorAll<HTMLButtonElement>('.n-popconfirm button')).at(-1)!.click()
+  await flushPromises()
+  expect(api.post.mock.calls.map(c => c[0])).toEqual(['/api/current/quality/ui/403', '/api/current/quality/dialogue/12'])
+  expect(inputs()[0].value).toBe('第一条草稿')
+  expect(inputs()[6].value).toBe('手工草稿')
+  expect(buttonsByText('AI 重译 (1)')).toHaveLength(1)
+  expect(dialog.emitted('changed')).toBeUndefined()
+})
+
+it('路由离开与关闭冲突窗口共用草稿保护，取消保留输入，确认后继续导航', async () => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/export', component: OverrideConflictsDialog, props: { show: true, project: 'sample', hasTranslator: true } },
+      { path: '/other', component: { template: '<p>Other</p>' } },
+    ],
+  })
+  await router.push('/export')
+  host = mount({ components: { NMessageProvider }, template: '<n-message-provider><router-view /></n-message-provider>' },
+    { global: { plugins: [router], stubs: { transition: false } }, attachTo: document.body })
+  await flushPromises()
+  await type(inputs()[0], '未保存手稿')
+  const action = (text: string) => buttonsByText(text).find(b => b.closest('.n-dialog'))!
+  const first = router.push('/other')
+  await flushPromises()
+  action('继续编辑').click()
+  expect(isNavigationFailure(await first, NavigationFailureType.aborted)).toBe(true)
+  expect(router.currentRoute.value.path).toBe('/export')
+  expect(inputs()[0].value).toBe('未保存手稿')
+  const second = router.push('/other')
+  await flushPromises()
+  expect(action('放弃修改并继续').classList.contains('n-button--warning-type')).toBe(true)
+  action('放弃修改并继续').click()
+  await second
+  expect(router.currentRoute.value.path).toBe('/other')
+  expect(api.post).not.toHaveBeenCalled()
 })

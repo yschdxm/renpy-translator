@@ -170,7 +170,7 @@ V části „Zpracováno“ můžete vybrat položky napříč stránkami a klik
 
 V části **Zpracováno** vyfiltrujte **Ignorováno**, vyberte věty a klikněte na **Zrušit ignorování**. Pokud je původní propojení stále platné a text se nezměnil, obnoví se. Pokud starší verze propojení neuložila, postava už neplatí nebo byl text upraven, aktuální text zůstane a znovu se vyhledá shoda.
 
-Zaškrtávací políčko v záhlaví kontrolního seznamu zahrnuje všechny stránky vyhovující filtru v aktuální kategorii. Před spuštěním kontroly AI zkontrolujte počet odesílaných položek, způsob zpracování stávajících výsledků a rozpočet tokenů v pokročilých volbách. Kontrolu jmen lze spustit jen pro vytvoření návrhů, nebo automaticky použít výsledky splňující podmínky. Vrácení dávky zachová pozdější úpravy.
+Výběr řádků zůstává při přechodu mezi stránkami zachován. Zaškrtávací políčko v záhlaví mění výběr pouze na aktuální stránce. „Vybrat všechny výsledky filtru“ zahrnuje všechny stránky. Před spuštěním kontroly AI zkontrolujte počet odesílaných položek, způsob zpracování stávajících výsledků a rozpočet tokenů v pokročilých volbách. Kontrolu jmen lze spustit jen pro vytvoření návrhů, nebo automaticky použít výsledky splňující podmínky. Vrácení dávky zachová pozdější úpravy.
 
 - Vytvořit pouze návrhy
 - Vyvážený režim (doporučeno) · Výsledky s vysokou jistotou se použijí automaticky, ostatní zůstanou jako návrhy nebo k ručnímu potvrzení.
@@ -317,6 +317,10 @@ Při exportu pro Android se stahování započítává do celkového průběhu. 
 Rozbalte celý ZIP pro Android a nainstalujte APK podle README.txt. Při prvním spuštění vyberte složku nebo všechny soubory .rtdata najednou. Pokyny k instalaci a výzvy k výběru částí v aplikaci jsou v cílovém jazyce projektu. Systémový výběr souborů používá jazyk zařízení.
 
 ![Export hry](../screenshots/06-export.png)
+
+**Opravit konflikty shodných názvů** · Zaškrtnuto → Přeložit znovu pomocí AI → Potvrdit → Uložit
+
+Vytvoří se jen návrh. Mohou být účtovány poplatky.
 
 Poškozené proměnné nebo značky opravte jednu po druhé, jinak se tyto položky při exportu ponechají v původním znění. Pokud je překlad položky v rozporu se stejnojmenným termínem nebo jménem osoby, rozhoduje překlad položky.
 

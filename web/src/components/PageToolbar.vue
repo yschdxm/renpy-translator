@@ -8,7 +8,10 @@
 <template>
   <div class="page-toolbar">
     <div v-if="$slots.title" class="page-toolbar__title"><slot name="title" /></div>
-    <div v-if="$slots.actions" class="page-toolbar__actions"><slot name="actions" /></div>
+    <div v-if="$slots.actions || $slots.refresh" class="page-toolbar__actions">
+      <slot name="actions" />
+      <slot name="refresh" />
+    </div>
     <div v-if="$slots.meta" class="page-toolbar__meta"><slot name="meta" /></div>
   </div>
 </template>
@@ -16,7 +19,7 @@
 <style scoped>
 .page-toolbar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--rt-space-2) var(--rt-space-3);
 }

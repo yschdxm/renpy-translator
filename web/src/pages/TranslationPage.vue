@@ -3,6 +3,8 @@ import { computed, onActivated, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NCard, NSelect, NSpace, NText, useMessage } from 'naive-ui'
 import { api, toastError, toastOk } from '../api/client'
+import PageToolbar from '../components/PageToolbar.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import TranslationOptions from '../components/TranslationOptions.vue'
@@ -54,9 +56,12 @@ async function select(binding:string) {
     await loadBinding()
   } finally { saving.value = false }
 }
-function reload() {
-  void loadBinding()
-  void options.loadTranslateOptions()
+const loading = ref(false)
+async function reload() {
+  if (loading.value || saving.value) return
+  loading.value = true
+  try { await Promise.all([loadBinding(), options.loadTranslateOptions()]) }
+  finally { loading.value = false }
 }
 let mounted = false
 onMounted(() => {
@@ -71,7 +76,14 @@ onUnmounted(() => { epoch++; window.removeEventListener('rt:model-changed', load
 <template>
   <page-shell>
     <template #head>
-      <page-header :title="tr('翻译模式')" :subtitle="session.currentProject" />
+      <page-toolbar>
+        <template #title><page-header help-section="1,6" :title="tr('翻译模式')" :subtitle="session.currentProject" /></template>
+        <template #actions>
+          <n-button size="small" @click="router.push('/dialogue?style=1')">{{ tr('风格指南') }}</n-button>
+          <n-button size="small" @click="router.push('/prompts')">{{ tr('提示词设置') }}</n-button>
+        </template>
+        <template #refresh><page-refresh :loading="loading" :disabled="saving" @refresh="reload" /></template>
+      </page-toolbar>
     </template>
     <n-space vertical size="large">
       <n-card :title="tr('模型配置')" size="small">
@@ -89,11 +101,6 @@ onUnmounted(() => { epoch++; window.removeEventListener('rt:model-changed', load
         </n-space>
       </n-card>
       <translation-options :options="options" />
-      <n-space>
-        <n-button @click="router.push('/dialogue?style=1')">{{ tr('风格指南') }}</n-button>
-        <n-button @click="router.push('/prompts')">{{ tr('提示词设置') }}</n-button>
-        <n-button @click="reload">{{ tr('刷新') }}</n-button>
-      </n-space>
     </n-space>
   </page-shell>
 </template>

@@ -172,7 +172,7 @@ Wählen Sie in **Bearbeitet** seitenübergreifend aus und klicken Sie auf **Ausw
 
 Filtern Sie in **Bearbeitet** nach **Ignoriert**, wählen Sie Sätze und klicken Sie auf **Ignorierung rückgängig machen**. Wenn die ursprüngliche Zuordnung weiterhin gültig und der Text unverändert ist, wird sie wiederhergestellt. Fehlt eine Zuordnung, ist sie veraltet oder wurde der Text geändert, bleibt der aktuelle Text erhalten und wird neu abgeglichen.
 
-Die Kontrollkästchen in der Tabellenkopfzeile erfassen alle Seiten der gefilterten Ergebnisliste. Prüfen Sie vor dem Start die Anzahl der Einträge, den Umgang mit bereits vorhandenen Ergebnissen und die Optionen. Namensprüfungen können nur Vorschläge erzeugen oder passende Ergebnisse automatisch übernehmen. Beim Rückgängigmachen eines Stapels bleiben spätere Änderungen erhalten.
+Die Auswahl über die Kontrollkästchen am Zeilenanfang bleibt beim Seitenwechsel erhalten. Das Kontrollkästchen im Tabellenkopf gilt nur für die aktuelle Seite. „Alle Filterergebnisse auswählen“ erfasst alle Seiten. Prüfen Sie vor dem Start die Anzahl der Einträge, den Umgang mit bereits vorhandenen Ergebnissen und die Optionen. Namensprüfungen können nur Vorschläge erzeugen oder passende Ergebnisse automatisch übernehmen. Beim Rückgängigmachen eines Stapels bleiben spätere Änderungen erhalten.
 
 - Nur Vorschläge erzeugen
 - Ausgewogen (empfohlen) · Hochsichere Ergebnisse werden automatisch übernommen; die übrigen bleiben Vorschläge oder warten auf eine manuelle Entscheidung.
@@ -319,6 +319,10 @@ Beim Android-Export zählen Downloads zum Gesamtfortschritt. Über dem Balken st
 Entpacke die Android-ZIP-Datei vollständig und installiere die APK gemäß README.txt. Wähle beim ersten Start den Ordner oder alle .rtdata-Dateien auf einmal aus. Die Installationsanleitung und die Hinweise zu den Teildateien in der App erscheinen in der Zielsprache des Projekts. Die Dateiauswahl des Systems verwendet die Gerätesprache.
 
 ![Spiel exportieren](../screenshots/06-export.png)
+
+**Namenskonflikte korrigieren** · Ausgewählt → Erneut mit KI übersetzen → Bestätigen → Speichern
+
+Erstellt nur einen Entwurf. Es können Kosten anfallen.
 
 Korrigieren Sie jede fehlerhafte Variable oder jeden fehlerhaften Tag einzeln; andernfalls behält der Export für diese Einträge den Originaltext. Wenn eine Übersetzung mit einem gleichnamigen Glossarbegriff oder Personennamen kollidiert, hat die Übersetzung des Eintrags Vorrang.
 

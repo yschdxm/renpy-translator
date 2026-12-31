@@ -5,6 +5,9 @@ import { jobStage } from '../i18n/jobStage'
 /** 任务中心抽屉：等待确认 / 进行中 / 按天历史 + 行操作
  *  数据：活跃任务走现有 SSE（jobs store），历史 GET /api/jobs?limit=50
  *  （仅打开抽屉/终态/手动刷新时拉取，不轮询）。 */
+import PageHeader from './PageHeader.vue'
+import PageToolbar from './PageToolbar.vue'
+import PageRefresh from './PageRefresh.vue'
 import PageShell from './PageShell.vue'
 import { usePageScroll } from '../composables/usePageScroll'
 import { useWorkspaceVisible } from '../composables/useWorkspaceVisible'
@@ -16,10 +19,9 @@ import {
   useMessage,
 } from 'naive-ui'
 import {
-  ArrowForwardOutline, RefreshOutline, WarningOutline,
+  ArrowForwardOutline, WarningOutline,
 } from '@vicons/ionicons5'
 import { api, copyWithFeedback, toastError, toastOk } from '../api/client'
-import { renderIcon } from './icons'
 import LiveActivityLine from './LiveActivityLine.vue'
 import ProgressLine from './ProgressLine.vue'
 import { activeProgress } from '../lib/progress'
@@ -154,9 +156,12 @@ function copyError(r: Row) {
   if (r.error) void copyWithFeedback(message, r.error)
 }
 
+const resuming = ref(new Set<string>())
 async function reissue(r: Row) {
+  if (resuming.value.has(r.id)) return
   const fn = jobReissue(r.kind || '', api.post, r)
   if (!fn) return
+  resuming.value.add(r.id)
   try {
     const data = await jobsStore.prepare(fn) as { job_id: string | null; message?: string }
     if (!data?.job_id) {
@@ -169,6 +174,8 @@ async function reissue(r: Row) {
     await refresh()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    resuming.value.delete(r.id)
   }
 }
 </script>
@@ -176,12 +183,19 @@ async function reissue(r: Row) {
 <template>
   <component :is="embedded ? PageShell : NDrawer" :mask-closable="false" :show="props.show" :width="460" placement="right"
             @update:show="(v: boolean) => emit('update:show', v)">
+    <template v-if="embedded" #head>
+      <page-toolbar>
+        <template #title><page-header :title="tr('任务中心')" /></template>
+        <template #refresh><page-refresh :loading="loading" @refresh="refresh" /></template>
+        <template #meta>
+          <n-text depth="3" class="rt-fs12">{{ tr('关闭进度框不会停止任务，历史记录在刷新后仍然保留') }}</n-text>
+        </template>
+      </page-toolbar>
+    </template>
     <component :is="embedded ? 'section' : NDrawerContent" :title="tr('任务中心')" closable>
-      <h2 v-if="embedded">{{ tr('任务中心') }}</h2>
-      <div class="drawer-top">
+      <div v-if="!embedded" class="drawer-top">
         <n-text depth="3" class="rt-fs12">{{ tr('关闭进度框不会停止任务，历史记录在刷新后仍然保留') }}</n-text>
-        <n-button size="tiny" quaternary :loading="loading" :render-icon="renderIcon(RefreshOutline)"
-                  :title="tr('刷新')" @click="refresh" />
+        <page-refresh :loading="loading" @refresh="refresh" />
       </div>
 
       <n-button v-if="home" text size="small" @click="home('/jobs')">
@@ -253,7 +267,7 @@ async function reissue(r: Row) {
               <n-button v-if="r.status === 'failed' && r.error" size="tiny" quaternary
                         @click="copyError(r)">{{ tr('复制') }}</n-button>
               <n-button v-if="jobReissue(r.kind || '', api.post, r)"
-                        size="tiny" quaternary @click="reissue(r)">{{ tr('重试未完成条目') }}</n-button>
+                        size="tiny" quaternary :loading="resuming.has(r.id)" @click="reissue(r)">{{ tr('重试未完成条目') }}</n-button>
               <n-text v-else-if="!r.history_only && (r.status === 'failed' || r.status === 'interrupted') && needsNewSelection(r.kind)" depth="3">{{ tr('请在原页面重新选择范围') }}</n-text>
             </div>
           </div>

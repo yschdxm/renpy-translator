@@ -142,6 +142,20 @@ afterEach(() => {
 })
 
 describe('ProjectsPage 项目库空态', () => {
+  it('项目加载失败不能误报空列表，重试成功显示真实空状态', async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([])
+    const wrapper = mountPage()
+    try {
+      await flushPromises()
+      expect(wrapper.text()).toContain('加载失败')
+      expect(wrapper.text()).not.toContain('暂无项目')
+      await wrapper.get('button[aria-label="重试"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('暂无项目')
+      expect(wrapper.text()).not.toContain('加载失败')
+    } finally { wrapper.unmount() }
+  })
+
   it('列表离开项目页后不再查询冲突，返回时核对最新列表', async () => {
     vi.mocked(api.get).mockImplementation(defaultGet([]))
     const wrapper = mountPage()
@@ -243,7 +257,9 @@ describe('ProjectsPage 项目列表与基础操作', () => {
     await flushPromises()
     setBodyInput('项目名称', 'alpha-2')
     clickBodyButton('保存')
+    clickBodyButton('保存')
     await flushPromises()
+    expect(api.patch).toHaveBeenCalledTimes(1)
     expect(api.patch).toHaveBeenCalledWith('/api/projects/alpha', { new_name: 'alpha-2' })
     expect(refreshSpy).toHaveBeenCalled()
 

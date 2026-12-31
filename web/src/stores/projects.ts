@@ -24,10 +24,15 @@ export interface ProjectItem {
 export const useProjectsStore = defineStore('projects', {
   state: () => ({
     list: [] as ProjectItem[],
+    version: 0,
   }),
   actions: {
     async refresh() {
-      this.list = await api.get<ProjectItem[]>('/api/projects')
+      const version = ++this.version
+      const previous = this.list
+      const list = await api.get<ProjectItem[]>('/api/projects')
+      // 启动导航和修复预检也会主动发布已核对身份的目录。
+      if (version === this.version && previous === this.list) this.list = list
     },
   },
 })

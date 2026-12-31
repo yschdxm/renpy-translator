@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageActivation } from '../composables/pageActivation'
 import { tr } from '../i18n'
 import {
   projectDetectionComplete, projectDetectionSummary, projectLanguageConfidence, projectLanguageEvidence,
@@ -114,6 +115,7 @@ const props = defineProps<{ focusRow?: FocusRow; standalone?: boolean }>()
 const emit = defineEmits<{ changed: [] }>()
 const session = useSessionStore()
 const message = useMessage()
+const { isActive } = usePageActivation()
 
 const settings = ref<LanguageSettings | null>(null)
 const layers = ref<LayerAudit | null>(null)
@@ -793,8 +795,8 @@ defineExpose({ refresh: refreshPanel, loading, busy })
       </div>
     </template>
 
-    <n-modal :show="!!confirm" preset="card" :title="confirm ? previewTitle(confirm.payload) : undefined" :style="{ width: 'min(700px, 96vw)' }"
-      :mask-closable="false" :closable="!applying" @update:show="v => { if (!v) closePreview() }">
+    <n-modal v-if="isActive" :show="!!confirm" class="rt-modal-standard rt-confirm-modal" preset="card" :title="confirm ? previewTitle(confirm.payload) : undefined"
+      :mask-closable="false" :closable="!applying" :close-on-esc="!applying" @update:show="v => { if (!v) closePreview() }">
       <div v-if="confirm" data-testid="language-preview">
         <n-alert type="warning" :show-icon="false" class="preview-lead">
           {{ tr('以下为变更影响预览。确认后才会应用，且应用时会校验本次预览摘要。') }}

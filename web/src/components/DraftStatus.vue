@@ -32,8 +32,7 @@ function discard() {
       {{ tr('草稿') }} · {{ draftStatus === 'saved' ? tr('已保存') : tr('未保存') }}
     </n-text>
   </span>
-  <n-modal v-model:show="show" :mask-closable="false" preset="card" :title="tr('差异对照')"
-           style="width:min(96vw, 900px)">
+  <n-modal class="rt-modal-wide rt-detail-modal" v-model:show="show" :mask-closable="false" preset="card" :title="tr('差异对照')">
     {{ tr('保存版本已变化，已保留原草稿，请先对照差异再保存。') }}
     <div class="copies">
       <label>{{ tr('未保存') }}<textarea readonly :value="current" /></label>

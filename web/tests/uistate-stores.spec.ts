@@ -128,6 +128,21 @@ describe('stores/session', () => {
 })
 
 describe('stores/projects', () => {
+  it('列表迟到不能把同名重建项目替换为旧身份', async () => {
+    let finish!: () => void
+    vi.spyOn(api, 'get')
+      .mockReturnValueOnce(new Promise(resolve => {
+        finish = () => resolve([{ name: 'same', project_id: 'old', generation: 1 }])
+      }))
+      .mockResolvedValueOnce([{ name: 'same', project_id: 'new', generation: 2 }])
+    const store = useProjectsStore()
+    const older = store.refresh()
+    await store.refresh()
+    finish()
+    await older
+    expect(store.list[0]).toMatchObject({ project_id: 'new', generation: 2 })
+  })
+
   it('refresh 拉取项目列表并透传网络错误', async () => {
     const rows = [{ name: 'p1', game_dir: 'D:/g1', total_dialogues: 10, translated_dialogues: 2 }]
     vi.spyOn(api, 'get')

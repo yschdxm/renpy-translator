@@ -169,7 +169,7 @@ Valitse kohdassa ”Käsitellyt” kohteita useilta sivuilta ja napsauta ”Kumo
 
 Suodata kohdassa **Käsitellyt** tila **Ohitettu**, valitse lauseet ja napsauta **Kumoa ohitus**. Jos aiempi yhteys on yhä voimassa eikä teksti ole muuttunut, aiempi yhteys palautetaan. Jos vanhempi versio ei tallentanut yhteyksiä, hahmo ei ole enää voimassa tai teksti on muuttunut, säilytä nykyinen teksti ja täsmäytä nimet uudelleen.
 
-Tarkistusluettelon otsikon valintaruutu kattaa kaikki nykyisen luokan sivut, jotka vastaavat suodattimia. Tarkista ennen tekoälytarkistuksen aloittamista lähetettävä määrä, olemassa olevien tulosten käsittelytapa ja lisäasetusten tokenbudjetti. Nimien tarkistus voi joko luoda vain ehdotuksia tai ottaa ehdot täyttävät tulokset automaattisesti käyttöön. Erän kumoaminen säilyttää sen jälkeen tehdyt muutokset.
+Rivien valinnat säilyvät sivun vaihtuessa. Otsikon valintaruutu koskee vain tätä sivua, ja sen vieressä oleva ”Valitse kaikki suodatustulokset” kattaa kaikki sivut. Tarkista ennen tekoälytarkistuksen aloittamista lähetettävä määrä, olemassa olevien tulosten käsittelytapa ja lisäasetusten tokenbudjetti. Nimien tarkistus voi joko luoda vain ehdotuksia tai ottaa ehdot täyttävät tulokset automaattisesti käyttöön. Erän kumoaminen säilyttää sen jälkeen tehdyt muutokset.
 
 - Luo vain ehdotukset
 - Tasapainoinen (suositus) · Korkean varmuuden tulokset otetaan käyttöön automaattisesti, ja muut jäävät ehdotuksiksi tai odottamaan manuaalista vahvistusta.
@@ -316,6 +316,10 @@ Android-viennissä lataukset sisältyvät kokonaisedistymiseen. Siirretty tietom
 Pura Androidin ZIP-paketti kokonaan ja asenna APK tiedoston README.txt ohjeiden mukaan. Valitse ensimmäisellä käynnistyskerralla kansio tai kaikki .rtdata-tiedostot kerralla. Asennusohjeet ja sovelluksen osatiedostoja koskevat kehotteet näkyvät projektin kohdekielellä. Järjestelmän tiedostonvalitsin käyttää laitteen kieltä.
 
 ![Pelin vienti](../screenshots/06-export.png)
+
+**Ratkaise nimiristiriidat** · Valittu → Käännä uudelleen tekoälyllä → Vahvista → Tallenna
+
+Luo vain luonnoksen. Toiminto voi olla maksullinen.
 
 Korjaa vioittuneet muuttujat tai tunnisteet yksitellen, muuten nämä kohteet säilyttävät lähdetekstin viennissä. Kun käännös on ristiriidassa samannimisen termin tai nimen kanssa, kohteen oma käännös on etusijalla.
 

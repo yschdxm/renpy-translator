@@ -14,7 +14,7 @@ import {
   NSwitch, NTag,
   NText, useMessage,
 } from 'naive-ui'
-import { AddOutline, PlayOutline, RefreshOutline } from '@vicons/ionicons5'
+import { AddOutline, PlayOutline } from '@vicons/ionicons5'
 import * as echarts from 'echarts'
 
 import { api, toastError } from '../api/client'
@@ -23,6 +23,9 @@ import {
   CATEGORY_META, FACTION_PALETTE, GT,
 } from '../components/graph-theme'
 import { MiniMap, makeChart } from '../components/echarts-utils'
+import { usePageLoad } from '../composables/usePageLoad'
+import PageRefresh from '../components/PageRefresh.vue'
+import { usePageActivation } from '../composables/pageActivation'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
@@ -59,25 +62,22 @@ const CATEGORY_OPTIONS = computed(() => Object.entries(CATEGORY_META)
   .map(([value, m]) => ({ label: m.label, value })))
 
 const message = useMessage()
+const { isActive } = usePageActivation()
 const jobsStore = useJobsStore()
 
-const loading = ref(true)
 const data = ref<RelationsData | null>(null)
 /** 共现开关：是否显示共现边（同场出场统计出来的弱关系，占边数一半
  *  以上，全显会糊成毛线团；默认关闭只显示 AI/人工关系） */
 const showCooccur = ref(false)
 const factionFilter = ref<string | null>(null)
 
-async function load() {
-  loading.value = true
-  try {
-    data.value = await api.get<RelationsData>('/api/current/graph/relations')
-  } catch (e) {
-    toastError(message, e)
-  } finally {
-    loading.value = false
-  }
-}
+const { loading, failed, refresh: load } = usePageLoad(
+  () => api.get<RelationsData>('/api/current/graph/relations'),
+  result => { data.value = result },
+  e => toastError(message, e),
+)
+const building = ref(false)
+const writing = ref(false)
 
 /** 引擎渲染（实验）：与剧情图页共用一个偏好键——开一处两处生效 */
 const engineRender = ref(false)
@@ -91,6 +91,8 @@ watch(engineRender, (v) => {
 })
 
 async function build() {
+  if (building.value || loading.value || failed.value || writing.value) return
+  building.value = true
   try {
     const d = await jobsStore.prepare(() => api.post<{ job_id: string }>(
       '/api/current/graph/relations/build',
@@ -98,6 +100,8 @@ async function build() {
     jobsStore.track(d.job_id)
   } catch (e) {
     toastError(message, e)
+  } finally {
+    building.value = false
   }
 }
 
@@ -809,6 +813,7 @@ const cardRelations = computed(() => {
     (r) => r.source_var === k || r.target_var === k)
 })
 
+let detailVersion = 0
 async function openCharCard(key: string) {
   const c = charMap.value.get(key)
   if (!c) return
@@ -816,12 +821,13 @@ async function openCharCard(key: string) {
   cardProfile.value = null
   cardOpen.value = true
   setCardHighlight(key)
+  const ticket = ++detailVersion
   try {
     const r = await api.get<{ profile: Record<string, string> }>(
       `/api/current/names/${encodeURIComponent(c.display_name)}/profile`)
-    cardProfile.value = r.profile
+    if (ticket === detailVersion) cardProfile.value = r.profile
   } catch {
-    cardProfile.value = null  // 未分析过档案：仅显示基础信息
+    if (ticket === detailVersion) cardProfile.value = null  // 未分析过档案：仅显示基础信息
   }
 }
 
@@ -856,18 +862,23 @@ function openAvatarPicker() {
 async function applyAvatarPref() {
   const c = cardChar.value
   if (!c || !pickAvatar.value) return
+  if (writing.value) return
+  writing.value = true
   try {
+    const path = pickAvatar.value
     await api.post('/api/current/graph/relations/avatar_pref',
-                   { variable: c.variable, path: pickAvatar.value })
+                   { variable: c.variable, path })
     avatarPickerOpen.value = false
     // 局部刷新：URL 版本号破缓存，只重建节点符号（布局/缩放不动）
-    c.avatar_path = pickAvatar.value
+    c.avatar_path = path
     avatarVer.value = Date.now()
     if (chart && rebuildNodes) {
       chart.setOption({ series: [{ data: rebuildNodes(fitScale) }] })
     }
   } catch (e) {
     toastError(message, e)
+  } finally {
+    writing.value = false
   }
 }
 
@@ -933,6 +944,8 @@ const editForm = ref({
 
 async function saveEdit() {
   if (!editing.value) return
+  if (writing.value) return
+  writing.value = true
   try {
     await api.post('/api/current/graph/relations/edge', {
       id: editing.value.id,
@@ -945,11 +958,15 @@ async function saveEdit() {
     await load()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    writing.value = false
   }
 }
 
 async function removeEdge() {
   if (!editing.value) return
+  if (writing.value) return
+  writing.value = true
   try {
     await api.del(`/api/current/graph/relations/edge/${editing.value.id}`)
     message.success(tr('关系已删除'))
@@ -957,6 +974,8 @@ async function removeEdge() {
     await load()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    writing.value = false
   }
 }
 
@@ -980,6 +999,8 @@ async function saveAdd() {
     message.warning(tr('不能选择同一个角色'))
     return
   }
+  if (writing.value) return
+  writing.value = true
   try {
     await api.post('/api/current/graph/relations/edge', {
       source_var: addForm.value.source,
@@ -996,6 +1017,8 @@ async function saveAdd() {
     await load()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    writing.value = false
   }
 }
 </script>
@@ -1008,18 +1031,18 @@ async function saveAdd() {
           <page-header :title="tr('人物关系图谱')" help-section="10" />
         </template>
         <template #actions>
-          <n-button size="small" :render-icon="renderIcon(AddOutline)"
-                    :disabled="!data?.characters.length" @click="addOpen = true">
-            {{ tr('添加关系') }}
-          </n-button>
-          <PersistentConfirm @positive-click="build">
+          <PersistentConfirm v-if="hasGraph" @positive-click="build">
             <template #trigger>
-              <n-button size="small" :render-icon="renderIcon(RefreshOutline)">
+              <n-button size="small" type="primary" :loading="building" :disabled="loading || failed || writing" :render-icon="renderIcon(PlayOutline)">
                 {{ data?.relations.length ? tr('AI 重新生成') : tr('AI 生成关系图谱') }}
               </n-button>
             </template>
             {{ tr('AI 重算会替换自动生成的关系（人工添加的保留），继续？') }}
           </PersistentConfirm>
+          <n-button size="small" :render-icon="renderIcon(AddOutline)"
+                    :disabled="!data?.characters.length" @click="addOpen = true">
+            {{ tr('添加关系') }}
+          </n-button>
         </template>
         <template #meta>
           <n-tag size="small" type="warning">{{ tr('实验功能') }}</n-tag>
@@ -1028,6 +1051,7 @@ async function saveAdd() {
             <span class="dot" :style="{ background: m.color }" />{{ m.label }}
           </span>
         </template>
+        <template #refresh><page-refresh :loading="loading" :failed="failed" :disabled="building || writing" @refresh="load" /></template>
       </page-toolbar>
       <div class="page-filters">
         <n-switch v-model:value="showCooccur" size="small" :aria-label="tr('共同出场')">
@@ -1054,10 +1078,10 @@ async function saveAdd() {
 
     <div class="body">
       <div v-if="loading" class="empty-wrap"><n-spin size="large" /></div>
-      <div v-else-if="!hasGraph" class="empty-wrap">
+      <div v-else-if="!failed && !hasGraph" class="empty-wrap">
         <n-empty :description="tr('尚未生成人物关系图谱')">
           <template #extra>
-            <n-button type="primary" :render-icon="renderIcon(PlayOutline)"
+            <n-button type="primary" :loading="building" :disabled="loading || failed || writing" :render-icon="renderIcon(PlayOutline)"
                       @click="build">
               {{ tr('AI 生成关系图谱') }}
             </n-button>
@@ -1069,7 +1093,7 @@ async function saveAdd() {
     </div>
 
     <!-- 角色卡抽屉 -->
-    <n-drawer :mask-closable="false" v-model:show="cardOpen" :width="360">
+    <n-drawer v-if="isActive" :mask-closable="false" v-model:show="cardOpen" :width="360">
       <n-drawer-content v-if="cardChar" closable
                         :title="cardChar.cn_name || cardChar.display_name">
         <n-space vertical size="medium">
@@ -1128,15 +1152,15 @@ async function saveAdd() {
     </n-drawer>
 
     <!-- 立绘候选选择（随用随调，关闭即销毁） -->
-    <n-modal :mask-closable="false" v-model:show="avatarPickerOpen" preset="card" :title="tr('更换立绘')"
-             style="width: min(560px, 96vw)">
+    <n-modal v-if="isActive" class="rt-modal-compact rt-form-modal" :mask-closable="false" v-model:show="avatarPickerOpen" :closable="!writing" :close-on-esc="!writing" preset="card" :title="tr('更换立绘')"
+            >
       <div class="avatar-grid picker">
         <img v-for="p in pagedAvatars" :key="p"
              :src="scopedUrl(`/api/current/graph/avatar_circle/${encodeURIComponent(cardChar?.key || '')}?path=${encodeURIComponent(p)}`)"
              loading="lazy" class="avatar-cand"
              :class="{ active: p === pickAvatar }"
              :alt="tr('候选')"
-             @click="pickAvatar = p" />
+             @click="!writing && (pickAvatar = p)" />
       </div>
       <n-space v-if="avatarTotal > 12" justify="center" style="margin-top: 12px">
         <n-pagination v-model:page="avatarPage" :page-size="12"
@@ -1144,9 +1168,9 @@ async function saveAdd() {
       </n-space>
       <template #footer>
         <n-space justify="end">
-          <n-button @click="avatarPickerOpen = false">{{ tr('取消') }}</n-button>
+          <n-button :disabled="writing" @click="avatarPickerOpen = false">{{ tr('取消') }}</n-button>
           <n-button type="primary" :disabled="!pickAvatar"
-                    @click="applyAvatarPref">
+                    :loading="writing" @click="applyAvatarPref">
             {{ tr('确定') }}
           </n-button>
         </n-space>
@@ -1154,8 +1178,8 @@ async function saveAdd() {
     </n-modal>
 
     <!-- 边编辑抽屉 -->
-    <n-drawer :mask-closable="false" v-model:show="drawerOpen" :width="340">
-      <n-drawer-content v-if="editing" closable
+    <n-drawer v-if="isActive" :mask-closable="false" v-model:show="drawerOpen" :close-on-esc="!writing" :width="340">
+      <n-drawer-content v-if="editing" :closable="!writing"
                         :title="`${charName(editing.source_var)} ↔ ${charName(editing.target_var)}`">
         <n-space vertical size="medium">
           <n-space>
@@ -1169,7 +1193,7 @@ async function saveAdd() {
               {{ tr('共同出场') }} {{ editing.cooccurrence }} {{ tr('次') }}
             </n-tag>
           </n-space>
-          <n-form label-placement="top" size="small">
+          <n-form :disabled="writing" label-placement="top" size="small">
             <n-form-item :label="tr('关系')">
               <n-input v-model:value="editForm.relation"
                        :placeholder="tr('如：母女、师生、恋人')" />
@@ -1192,7 +1216,7 @@ async function saveAdd() {
             </n-form-item>
           </n-form>
           <n-space>
-            <n-button type="primary" size="small" @click="saveEdit">
+            <n-button type="primary" size="small" :loading="writing" @click="saveEdit">
               {{ tr('保存（改为手动添加）') }}
             </n-button>
             <PersistentConfirm @positive-click="removeEdge">
@@ -1206,9 +1230,9 @@ async function saveAdd() {
       </n-drawer-content>
     </n-drawer>
 
-    <n-modal :mask-closable="false" v-model:show="addOpen" preset="card" :title="tr('添加关系')"
-             style="width: min(440px, 96vw)">
-      <n-form label-placement="top" size="small">
+    <n-modal v-if="isActive" class="rt-modal-compact rt-form-modal" :mask-closable="false" v-model:show="addOpen" :closable="!writing" :close-on-esc="!writing" preset="card" :title="tr('添加关系')"
+            >
+      <n-form :disabled="writing" label-placement="top" size="small">
         <n-form-item :label="tr('角色 A')">
           <n-select v-model:value="addForm.source" :options="charOptions"
                     filterable :placeholder="tr('选择角色')" />
@@ -1232,8 +1256,8 @@ async function saveAdd() {
       </n-form>
       <template #footer>
         <n-space justify="end">
-          <n-button size="small" @click="addOpen = false">{{ tr('取消') }}</n-button>
-          <n-button size="small" type="primary" @click="saveAdd">{{ tr('添加') }}</n-button>
+          <n-button :disabled="writing" @click="addOpen = false">{{ tr('取消') }}</n-button>
+          <n-button type="primary" :loading="writing" @click="saveAdd">{{ tr('添加') }}</n-button>
         </n-space>
       </template>
     </n-modal>

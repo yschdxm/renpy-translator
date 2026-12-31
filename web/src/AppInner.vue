@@ -828,8 +828,8 @@ onUnmounted(() => {
   <jobs-drawer v-if="projectPage" v-model:show="jobsDrawerOpen" to=".app-main" />
 
   <!-- 自动重启遮罩（迁移后清理占用文件）：服务恢复后自动刷新页面 -->
-  <n-modal :show="restarting" preset="card" :title="tr('正在重启服务')" style="width: min(400px, 96vw)"
-           :mask-closable="false" :closable="false">
+  <n-modal class="rt-modal-compact rt-detail-modal" :show="restarting" preset="card" :title="tr('正在重启服务')"
+           :mask-closable="false" :closable="false" :close-on-esc="false">
     <n-space vertical>
       <span class="rt-fs13 rt-t2">
         {{ tr('为释放被占用的文件并完成迁移清理，服务正在自动重启。') }}<br>
@@ -839,18 +839,22 @@ onUnmounted(() => {
   </n-modal>
 
   <!-- 服务停止遮罩（浏览器模式；GUI 窗口由看门狗自动关闭） -->
-  <n-modal :show="serverDown && !restarting" preset="card" :title="tr('服务已停止')" style="width: min(400px, 96vw)"
-           :mask-closable="false" :closable="false">
+  <n-modal class="rt-modal-compact rt-detail-modal" :show="serverDown && !restarting" preset="card" :title="tr('服务已停止')"
+           :mask-closable="false" :closable="false" :close-on-esc="false">
     <n-space vertical>
       <span class="rt-fs13 rt-t2">
         {{ tr('后台服务已退出，可能的原因是在托盘菜单中执行了退出操作。请点击下方按钮重新连接；若仍无法连接，请重新启动本工具。') }}
       </span>
-      <n-button type="primary" @click="heartbeat">{{ tr('重新连接') }}</n-button>
     </n-space>
+    <template #footer>
+      <n-space justify="end">
+        <n-button type="primary" @click="heartbeat">{{ tr('重新连接') }}</n-button>
+      </n-space>
+    </template>
   </n-modal>
 
   <!-- 更新可用弹窗（手动/自动检查命中；下载在 GitHub Release 页） -->
-  <n-modal :mask-closable="false" v-model:show="updateVisible" preset="card" :title="tr('发现新版本')" style="width: min(520px, 96vw)">
+  <n-modal class="rt-modal-compact rt-detail-modal" :mask-closable="false" v-model:show="updateVisible" preset="card" :title="tr('发现新版本')">
     <n-space vertical size="medium">
       <n-text>{{ tr('当前版本 v') }}{{ updateInfo?.current }}{{ tr('，最新版本') }} {{ updateInfo?.latest }}</n-text>
       <n-text depth="3" style="font-size: 12px">
@@ -872,8 +876,8 @@ onUnmounted(() => {
   </n-modal>
 
   <!-- 升级后首次启动：更新日志（内容与 CHANGELOG.md 同源，构建时打包） -->
-  <n-modal :mask-closable="false" v-model:show="changelogVisible" preset="card"
-           :title="`${tr('更新日志 v')}${changelogVersion}`" style="width: min(560px, 96vw)">
+  <n-modal class="rt-modal-compact rt-detail-modal" :mask-closable="false" v-model:show="changelogVisible" preset="card"
+           :title="`${tr('更新日志 v')}${changelogVersion}`">
     <div class="modal-scroll rt-fs13 rt-t2" v-html="changelogHtml" />
     <template #footer>
       <n-space justify="end">
@@ -882,8 +886,8 @@ onUnmounted(() => {
     </template>
   </n-modal>
 
-  <n-modal :show="portNotices.length > 0 && !initialSetup && !homeNoticeVisible && !changelogVisible && !updateVisible"
-           preset="card" :title="tr('端口已更换')" style="width: min(480px, 96vw)"
+  <n-modal class="rt-modal-compact rt-detail-modal" :show="portNotices.length > 0 && !initialSetup && !homeNoticeVisible && !changelogVisible && !updateVisible"
+           preset="card" :title="tr('端口已更换')"
            :mask-closable="false" @update:show="portNotices = []">
     <n-space vertical size="large">
       <div v-for="notice in portNotices" :key="notice.address">
@@ -904,8 +908,8 @@ onUnmounted(() => {
   </n-modal>
 
   <!-- 数据根失效/重建警告（启动器自愈后的应用内提示，替代外置崩溃框） -->
-  <n-modal :mask-closable="false" v-model:show="homeNoticeVisible" preset="card"
-           :title="homeNotice?.title" style="width: min(480px, 96vw)">
+  <n-modal class="rt-modal-compact rt-detail-modal" :mask-closable="false" v-model:show="homeNoticeVisible" preset="card"
+           :title="homeNotice?.title">
     <n-text depth="2" style="white-space: pre-line">{{ homeNotice?.body }}</n-text>
     <template #footer>
       <n-space justify="end">
@@ -924,16 +928,16 @@ onUnmounted(() => {
   <!-- 全局上传进度对话框（zip 传输阶段；顶栏任务列表点开） -->
   <upload-progress-dialog />
 
-  <n-modal :show="jobsStore.startingCount > 0 && !preparationHidden" preset="card" :title="tr('正在准备任务')"
+  <n-modal class="rt-modal-compact rt-detail-modal" :show="jobsStore.startingCount > 0 && !preparationHidden" preset="card" :title="tr('正在准备任务')"
            :mask-closable="false" :closable="false" :close-on-esc="false"
-           style="width: min(420px, 96vw)">
+          >
     <n-space align="center" role="status">
       <n-spin size="small" />
       <n-text>{{ tr('正在确认任务范围，创建后将显示实时进度。') }}</n-text>
     </n-space>
     <template #footer>
       <n-space justify="end">
-        <n-button size="small" @click="preparationHidden = true">{{ tr('收起进度') }}</n-button>
+        <n-button @click="preparationHidden = true">{{ tr('收起进度') }}</n-button>
       </n-space>
     </template>
   </n-modal>

@@ -161,7 +161,7 @@ Di “Sudah diproses”, setelah mencentang lintas halaman, klik “Batalkan yan
 
 Di **Sudah diproses**, saring **Diabaikan**, pilih kalimat, lalu klik **Batalkan pengabaian**. Jika tautan asli masih berlaku dan teks tidak berubah, tautan asli akan dipulihkan. Jika versi lama tidak menyimpan tautan, karakter tidak lagi berlaku, atau teks sudah diubah, teks saat ini dipertahankan dan dicocokkan ulang.
 
-Kotak centang header pada daftar tinjauan mencakup semua halaman dalam kategori saat ini yang memenuhi filter. Sebelum memulai tinjauan AI, periksa jumlah yang dikirim untuk ditinjau, cara menangani hasil yang sudah ada, dan anggaran Token di opsi lanjutan. Tinjauan nama dapat hanya menghasilkan saran, atau otomatis menerapkan hasil yang memenuhi syarat. Saat membatalkan batch, perubahan setelahnya tetap dipertahankan.
+Centang di awal baris dapat dipertahankan lintas halaman. Kotak centang header hanya mengubah halaman ini, sedangkan “Pilih semua hasil filter” di sampingnya mencakup semua halaman. Sebelum memulai tinjauan AI, periksa jumlah yang dikirim untuk ditinjau, cara menangani hasil yang sudah ada, dan anggaran Token di opsi lanjutan. Tinjauan nama dapat hanya menghasilkan saran, atau otomatis menerapkan hasil yang memenuhi syarat. Saat membatalkan batch, perubahan setelahnya tetap dipertahankan.
 
 - Hanya menghasilkan saran
 - Seimbang (disarankan) · Hasil berkepastian tinggi diterapkan otomatis, sisanya disimpan sebagai saran atau menunggu konfirmasi manual.
@@ -307,6 +307,10 @@ Saat mengekspor untuk Android, unduhan diperhitungkan dalam progres keseluruhan.
 Ekstrak seluruh ZIP Android dan instal APK sesuai petunjuk README.txt. Saat pertama kali dibuka, pilih folder atau semua file .rtdata sekaligus. Panduan instalasi dan petunjuk pemilihan bagian di aplikasi menggunakan bahasa target proyek. Pemilih berkas sistem menggunakan bahasa perangkat.
 
 ![Ekspor gim](../screenshots/06-export.png)
+
+**Perbaiki konflik nama yang sama** · Sudah dicentang → Terjemahkan ulang dengan AI → Konfirmasi → Simpan
+
+Hanya membuat draf. Biaya mungkin berlaku.
 
 Perbaiki satu per satu variabel atau tag yang rusak, jika tidak entri tersebut akan tetap memakai teks asli saat diekspor. Bila terjemahan berbenturan dengan istilah atau nama karakter yang sama, terjemahan entri yang dipakai.
 

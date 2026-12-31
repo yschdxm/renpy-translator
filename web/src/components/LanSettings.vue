@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onDeactivated, ref } from 'vue'
 import { NAlert, NAutoComplete, NButton, NForm, NFormItem, NInput, NInputNumber, NModal, NSpace, NSwitch, NText, useMessage } from 'naive-ui'
 import { api, copyWithFeedback, toastError, toastOk } from '../api/client'
 import { tr } from '../i18n'
@@ -49,11 +49,20 @@ function fill(value: LanInfo) {
   enabled.value = value.enabled
   password.value = ''
 }
+let version = 0
+onDeactivated(() => {
+  version++
+  visible.value = false
+  password.value = ''
+})
 async function open() {
   if (busy.value) return
   busy.value = true
   try {
-    fill(await api.get<LanInfo>('/api/lan'))
+    const ticket = ++version
+    const snapshot = await api.get<LanInfo>('/api/lan')
+    if (ticket !== version) return
+    fill(snapshot)
     visible.value = true
   } catch (error) { toastError(message, error) }
   finally { busy.value = false }
@@ -76,8 +85,8 @@ async function save() {
 
 <template>
   <n-button size="small" :loading="busy && !visible" @click="open">{{ tr('局域网服务') }}</n-button>
-  <n-modal v-model:show="visible" preset="card" :title="tr('局域网服务')" style="width: min(520px, 94vw)"
-           :mask-closable="false" @after-leave="password = ''">
+  <n-modal class="rt-form-modal" v-model:show="visible" preset="card" :title="tr('局域网服务')" style="width: min(520px, 94vw)"
+           :mask-closable="false" :closable="!busy" :close-on-esc="!busy" @after-leave="password = ''">
     <n-space v-if="info" vertical>
       <n-alert v-if="info.host_unavailable" type="warning">
         {{ tr('已保存的局域网地址已失效') }} · <bdi>{{ info.host }}</bdi>

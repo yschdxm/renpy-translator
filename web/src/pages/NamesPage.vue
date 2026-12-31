@@ -12,7 +12,7 @@ import type { DropdownOption } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import {
   ChevronDownOutline, DownloadOutline, EllipsisHorizontalOutline, LanguageOutline,
-  RefreshOutline, ShareOutline,
+  ShareOutline,
 } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
@@ -20,6 +20,8 @@ import NameReviewDialog from '../components/NameReviewDialog.vue'
 import ExportTextsDialog from '../components/ExportTextsDialog.vue'
 import ImportFromProjectDialog from '../components/ImportFromProjectDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
+import SelectionActions from '../components/SelectionActions.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import ListSearch from '../components/ListSearch.vue'
 import PageShell from '../components/PageShell.vue'
@@ -358,6 +360,7 @@ async function translateAll(mode: RunMode, onlySelected: boolean) {
     void router.push('/settings?new=1')
     return
   }
+  beginSelection()
   const ids = [...selected.value]
   const expected = onlySelected ? identities(ids) : undefined
   if (onlySelected && (!expected || !session.currentProject)) return
@@ -696,6 +699,7 @@ const canSelect = (row: NameRow) => !!row.original
 const { selectedIds: selected, selectionColumn, resetSelection, beginSelection } = useTranslationSelection<NameRow>({
   unit: '人',
   pageRows: () => pagedRows.value,
+  disabled: () => saving.value || loading.value || starting.value,
   selectable: canSelect,
   filteredIds: () => filteredRows.value.filter(canSelect).map(row => row.id),
   escapeBlocked: () => editingKey.value !== null || clearDialogActive || !!(reviewVisible.value || preview.value ||
@@ -722,11 +726,10 @@ watch(selected, (ids) => {
   }
   selectedSnapshots.value = next
 }, { flush: 'sync' })
-watch([searchText, statusFilter], () => {
+watch([searchText, statusFilter, pageSize], () => {
   page.value = 1
   resetSelection()
 })
-watch(pageSize, () => { page.value = 1 })
 
 const columns: DataTableColumns<NameRow> = [
   selectionColumn,
@@ -889,76 +892,53 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
 <template>
   <page-shell>
     <template #head>
-      <page-toolbar class="names-toolbar">
+      <page-toolbar>
         <template #title>
           <page-header :title="tr('人名与角色')" help-section="4,8" />
         </template>
         <template #actions>
-          <div class="toolbar-actions-row">
-            <div class="toolbar-actions-stack">
-              <span class="selection-announcement" role="status" aria-live="polite">
-                {{ selected.length ? tr('已选 {count} 人（跨页）').replace('{count}', String(selected.length)) : '' }}
-              </span>
-              <!-- 选区态与默认态共享同一网格槽，避免隐藏操作组撑开主按钮与导出间距，且切换时不跳动高度 -->
-              <div
-                class="toolbar-actions-group"
-                :class="{ 'toolbar-actions-group--inactive': !selected.length }"
-                :aria-hidden="!selected.length ? 'true' : undefined"
-                :inert="!selected.length || undefined"
-              >
-                <div class="batch-primary">
-                  <span class="selection-count rt-primary rt-fs12" aria-hidden="true"
-                        :data-reserve="tr('已选 {count} 人（跨页）').replace('{count}', '8888')">
-                    <strong v-if="selected.length">{{ tr('已选 {count} 人（跨页）').replace('{count}', String(selected.length)) }}</strong>
-                  </span>
-                  <!-- L1 主操作（选区态） -->
-                  <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
-                    <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
-                      :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
-                      <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
-                        <span>{{ `${tr('翻译选中（')}${selected.length}）` }}</span>
-                      </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
-                    </n-button>
-                  </n-dropdown>
-                </div>
-                <n-button size="small" :disabled="saving" @click="setKeep(true, false, selected)">{{ tr('开启保留原名') }}</n-button>
-                <n-button size="small" :disabled="saving" @click="setKeep(false, false, selected)">{{ tr('关闭保留原名') }}</n-button>
-                <n-button size="small" :disabled="saving" @click="convertLegacy()">{{ tr('转换旧版保留原名…') }}</n-button>
-                <n-dropdown :disabled="batchBusy || saving || loading || processing.size > 0" :options="selectedMoreMenuOptions" @select="onSelectedMoreMenu">
-                  <n-button size="small" quaternary :disabled="batchBusy || saving || loading || processing.size > 0"
-                    :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
-                </n-dropdown>
-                <n-button size="small" quaternary @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
-              </div>
-              <div
-                class="toolbar-actions-group"
-                :class="{ 'toolbar-actions-group--inactive': Boolean(selected.length) }"
-                :aria-hidden="selected.length ? 'true' : undefined"
-                :inert="Boolean(selected.length) || undefined"
-              >
-                <!-- L1 主操作（默认态） -->
-                <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
-                  <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
-                    :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
-                    <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
-                      <span>{{ tr('全部翻译+分析') }}</span>
-                    </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
-                  </n-button>
-                </n-dropdown>
-                <!-- L2 次操作 -->
-                <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
-                <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
-                <n-button size="small" type="primary" secondary @click="reviewVisible = true">{{ tr('人名关联审查') }}</n-button>
-                <quality-check kind="name" @changed="onImported" />
-                <!-- L3 更多 -->
-                <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
-                  <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
-                </n-dropdown>
-              </div>
-            </div>
-            <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
-          </div>
+          <selection-actions :count="selected.length" people :disabled="saving || starting" @clear="resetSelection">
+            <template #primary>
+              <!-- L1 主操作（选区态） -->
+              <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
+                <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
+                  :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
+                  <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
+                    <span>{{ `${tr('翻译选中（')}${selected.length}）` }}</span>
+                  </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+                </n-button>
+              </n-dropdown>
+            </template>
+            <template #selected>
+              <n-button size="small" :disabled="saving" @click="setKeep(true, false, selected)">{{ tr('开启保留原名') }}</n-button>
+              <n-button size="small" :disabled="saving" @click="setKeep(false, false, selected)">{{ tr('关闭保留原名') }}</n-button>
+              <n-button size="small" :disabled="saving" @click="convertLegacy()">{{ tr('转换旧版保留原名…') }}</n-button>
+              <n-dropdown :disabled="batchBusy || saving || loading || processing.size > 0" :options="selectedMoreMenuOptions" @select="onSelectedMoreMenu">
+                <n-button size="small" quaternary :disabled="batchBusy || saving || loading || processing.size > 0"
+                  :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
+              </n-dropdown>
+            </template>
+            <!-- L1 主操作（默认态） -->
+            <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
+              <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
+                :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
+                <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
+                  <span>{{ tr('全部翻译+分析') }}</span>
+                </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+              </n-button>
+            </n-dropdown>
+            <!-- L2 次操作 -->
+            <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
+            <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
+            <n-button size="small" type="primary" secondary @click="reviewVisible = true">{{ tr('人名关联审查') }}</n-button>
+            <quality-check kind="name" @changed="onImported" />
+            <!-- L3 更多 -->
+            <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
+              <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
+            </n-dropdown>
+          </selection-actions>
         </template>
+        <template #refresh><page-refresh :loading="loading" :disabled="saving || batchBusy" @refresh="load" /></template>
       </page-toolbar>
       <div class="page-filters">
         <div class="names-search" :data-placeholder="searchPlaceholder" :title="searchPlaceholder">
@@ -997,11 +977,11 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       <template #empty><n-empty :description="tr('暂无人名')" /></template>
     </n-data-table>
 
-    <n-modal :mask-closable="false" :show="!!preview" preset="card" :title="tr('转换旧版保留原名')"
-             style="width: min(740px, 96vw)" @update:show="v => { if (!v) preview = null }">
+    <n-modal class="rt-modal-standard rt-confirm-modal" :mask-closable="false" :show="!!preview" preset="card" :title="tr('转换旧版保留原名')"
+             :closable="!saving" :close-on-esc="!saving" @update:show="v => { if (!v && !saving) preview = null }">
       <div v-if="preview" class="modal-scroll">
         <p>{{ tr('可关联') }} {{ preview.count }} {{ tr('条，跳过') }} {{ preview.skipped }} {{ tr('条无法确认的候选。保留原始文本和已有译名。') }}</p>
-        <n-button v-if="preview.skipped" size="small" @click="preview = null; reviewVisible = true">{{ tr('查看审查明细') }}</n-button>
+        <n-button v-if="preview.skipped" :disabled="saving" size="small" @click="preview = null; reviewVisible = true">{{ tr('查看审查明细') }}</n-button>
         <template v-if="preview.legacy.length">
           <p>{{ tr('以下选中角色的译名等于原名，可能包含手工设置。确认后将清空这些同名值并开启原名开关，同时关联全项目已有译文。') }}</p>
           <div v-for="(name, i) in preview.legacy" :key="i">{{ name }}</div>
@@ -1013,12 +993,14 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
           <n-text depth="3">{{ row.original }}</n-text>
           <div>{{ row.before }} → {{ row.after }}</div>
         </div>
+      </div>
+      <template v-if="preview" #footer>
         <n-space justify="end">
-          <n-button @click="preview = null">{{ tr('取消') }}</n-button>
+          <n-button :disabled="saving" @click="preview = null">{{ tr('取消') }}</n-button>
           <n-button type="primary" :loading="saving" :disabled="!preview.count && !preview.legacy.length"
                     @click="convertLegacy(preview.digest)">{{ tr('确认应用') }}</n-button>
         </n-space>
-      </div>
+      </template>
     </n-modal>
 
     <name-review-dialog v-if="reviewVisible" :characters="rows" :initial-check="initialCheck" :initial-conflict="initialConflict" :initial-view="initialView" @close="reviewVisible = false; initialCheck = initialConflict = false; initialView = ''; load()" @changed="onImported"
@@ -1033,8 +1015,8 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       v-model:show="crossImportVisible" :preset-types="['names']" @imported="onImported"
     />
 
-    <n-modal :mask-closable="false" v-model:show="profileVisible" preset="card"
-             :title="`${profileName}${tr(' - 人物特征')}`" style="width: min(640px, 96vw)">
+    <n-modal class="rt-modal-standard rt-detail-modal" :mask-closable="false" v-model:show="profileVisible" preset="card"
+             :title="`${profileName}${tr(' - 人物特征')}`">
       <div class="modal-scroll">
         <div v-for="(value, key) in profileData" :key="key" style="margin-bottom: 10px">
           <n-text strong class="rt-info">【{{ key }}】</n-text>
@@ -1050,27 +1032,10 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
 </template>
 
 <style scoped>
-.names-toolbar { align-items: center; }
 .primary-label { display: grid; }
 .primary-label span, .primary-label::before, .primary-label::after { grid-area: 1 / 1; }
 .primary-label::before { content: attr(data-default); visibility: hidden; }
 .primary-label::after { content: attr(data-selected); visibility: hidden; }
-.toolbar-actions-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--rt-space-2);
-  inline-size: 100%;
-}
-.batch-primary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--rt-space-2);
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
 .name-summary {
   flex: 1 1 0;
   min-inline-size: 0;
@@ -1090,7 +1055,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
   content: attr(data-placeholder);
   visibility: hidden;
   white-space: nowrap;
-  padding-inline: 12px 34px;
+  padding-inline: 36px 34px;
 }
 .names-search .list-search { inline-size: 100%; }
 .names-table :deep(.n-data-table-th),

@@ -11,11 +11,10 @@ import {
   NAlert, NButton, NCard, NEmpty, NSelect, NSpace, NSpin, NTag, NText,
   useMessage,
 } from 'naive-ui'
-import { RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
-import { renderIcon } from '../components/icons'
 import FontPreview from '../components/FontPreview.vue'
 import { fontSampleFor, type FontTargetInfo } from '../composables/useFontFace'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
@@ -68,6 +67,7 @@ const choices = ref<Record<string, string>>({})
 const targetInfo = ref<FontTargetInfo | null>(null)
 const sourceLocale = ref<string | null>(null)
 const targetSample = computed(() => fontSampleFor(targetInfo.value))
+const failed = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const loaded = ref(false)
@@ -141,7 +141,9 @@ function refresh(): Promise<void> {
       const cfg = await api.get<FontConfig>('/api/current/fonts')
       apply(cfg, restore ?? (dirty.value || stale.value ? localDraft() : undefined))
       restore = undefined
+      failed.value = false
     } catch (e) {
+      failed.value = true
       toastError(message, e)
     } finally {
       loading.value = false
@@ -272,13 +274,12 @@ onActivated(() => {
           <n-button v-if="stale" size="small" type="warning" :disabled="!comparison || loading" @click="discard">{{ tr('放弃草稿并重新加载') }}</n-button>
           <n-button size="small" type="primary" :disabled="!dirty || stale || loading" :loading="saving"
                     @click="save">{{ tr('保存配置') }}</n-button>
-          <n-button size="small" quaternary :disabled="saving" :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="refresh" />
         </template>
+        <template #refresh><page-refresh :failed="failed" :loading="loading" :disabled="saving" @refresh="refresh" /></template>
       </page-toolbar>
     </template>
 
-    <n-spin :show="loading">
+    <n-spin v-if="loaded || !failed" :show="loading">
       <n-alert v-if="stale" role="alert" type="warning" style="margin-bottom: 16px">
         {{ tr('保存版本已变化，已保留原草稿，请先对照差异再保存。') }}
         <div v-for="(row, i) in differences" :key="i" style="overflow-wrap: anywhere">

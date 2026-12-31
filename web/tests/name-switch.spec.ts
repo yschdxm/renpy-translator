@@ -144,7 +144,7 @@ it.each(['names', 'embedded'] as const)('%s 按工作区默认范围预览，已
   await wrapper.get('button').trigger('click')
   await flushPromises()
   expect(api.post).toHaveBeenLastCalledWith('/api/current/review/ai', expect.objectContaining({
-    domain, scope: names ? 'selected' : 'filtered', skip_cached: true, mode: 'smart', filters: { tab: 'check' },
+    domain, scope: 'selected', skip_cached: true, mode: 'smart', filters: { tab: 'check' },
     ...(names ? { permission: 'balanced', token_budget: 0, workspace: 'occurrence' } : {}),
   }))
   if (!names) expect(api.post.mock.calls.at(-1)![1]).not.toHaveProperty('permission')
@@ -196,7 +196,7 @@ it.each(['names','embedded'])('%s AI 审查完成后直接刷新当前全量列�
 })
 
 
-it.each(['names','embedded'])('%s 已处理可用同一个表头选框跨页全选和取消全选', async domain => {
+it.each(['names','embedded'])('%s 已处理表头只切换当前页，显式全选筛选结果才跨页撤销', async domain => {
   const names = domain === 'names'
   const row = names ? {
     key:'ui-1',fingerprint:'snapshot',status:'approved',confidence:'rule',original:'Alice',raw:'爱丽丝',
@@ -230,20 +230,17 @@ it.each(['names','embedded'])('%s 已处理可用同一个表头选框跨页全�
     expect(selectAll.getAttribute('aria-checked')).toBe('false')
     firstRow.click()
     await flushPromises()
-    expect(selectAll.getAttribute('aria-checked')).toBe('mixed')
-    selectAll.click()
-    await flushPromises()
     expect(selectAll.getAttribute('aria-checked')).toBe('true')
-    expect(api.post).toHaveBeenLastCalledWith(expect.stringContaining('/review/page'),
-      expect.objectContaining({ selection:true }))
     const requestCount = api.post.mock.calls.length
     selectAll.click()
     await flushPromises()
     expect(selectAll.getAttribute('aria-checked')).toBe('false')
     expect(firstRow.getAttribute('aria-checked')).toBe('false')
     expect(api.post).toHaveBeenCalledTimes(requestCount)
-    selectAll.click()
-    await flushPromises()
+    await click('全选筛选结果')
+    expect(selectAll.getAttribute('aria-checked')).toBe('true')
+    expect(api.post).toHaveBeenLastCalledWith(expect.stringContaining('/review/page'),
+      expect.objectContaining({ selection:true }))
     await click('撤销所选')
     expect(document.body.textContent).toContain(names?'撤销 1 条忽略':'统一重建翻译表')
     if (names) {

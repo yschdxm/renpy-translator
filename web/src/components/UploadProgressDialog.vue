@@ -22,11 +22,11 @@ function onClose() {
 </script>
 
 <template>
-  <n-modal
+  <n-modal class="rt-modal-compact rt-detail-modal"
     :show="!!task"
     preset="card"
     :title="task?.label || '上传任务'"
-    style="width: min(460px, 96vw)"
+
     :mask-closable="false"
     @update:show="(v: boolean) => { if (!v) onClose() }"
   >

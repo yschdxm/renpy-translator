@@ -169,7 +169,7 @@ Em «Processadas», você pode selecionar itens entre páginas e clicar em «Des
 
 Em **Processadas**, filtre por **Ignoradas**, selecione uma frase e clique em **Desfazer ignorar**. Se o vínculo original ainda for válido e o texto não tiver mudado, ele será restaurado. Se não houver vínculo salvo (versão antiga), se o personagem estiver inválido ou se o texto tiver sido alterado, o texto atual é mantido e uma nova correspondência é feita.
 
-A caixa no cabeçalho da lista de revisão cobre todas as páginas que atendem ao filtro na categoria atual. Antes de iniciar a revisão com IA, confira a quantidade enviada, como os resultados existentes serão tratados e o orçamento de tokens nas opções avançadas. A revisão de nomes pode apenas gerar sugestões ou aplicar automaticamente os resultados que atendam aos critérios. Desfazer um lote preserva alterações feitas depois.
+A seleção feita no início das linhas é preservada entre páginas. A caixa do cabeçalho afeta apenas a página atual. «Selecionar todos os resultados filtrados», ao lado, abrange todas as páginas. Antes de iniciar a revisão com IA, confira a quantidade enviada, como os resultados existentes serão tratados e o orçamento de tokens nas opções avançadas. A revisão de nomes pode apenas gerar sugestões ou aplicar automaticamente os resultados que atendam aos critérios. Desfazer um lote preserva alterações feitas depois.
 
 - Apenas gerar sugestões
 - Equilibrado (recomendado) · Resultados de alta confiança são aplicados automaticamente; os demais ficam como sugestões ou aguardam confirmação manual.
@@ -316,6 +316,10 @@ Na exportação para Android, os downloads contam para o progresso geral. O volu
 Extraia todo o ZIP do Android e instale o APK seguindo o README.txt. Na primeira execução, selecione a pasta ou todos os arquivos .rtdata de uma vez. O guia de instalação e as instruções do aplicativo para selecionar as partes usam o idioma de destino do projeto. O seletor de arquivos do sistema usa o idioma do dispositivo.
 
 ![Exportar jogo](../screenshots/06-export.png)
+
+**Corrigir traduções conflitantes para o mesmo nome** · Marcado → Retraduzir com IA → Confirmar → Salvar
+
+Gera apenas um rascunho. Pode haver cobrança.
 
 Corrija individualmente variáveis ou tags danificadas; caso contrário, essas entradas manterão o original na exportação. Quando houver conflito com um termo ou nome de personagem homônimo, prevalece a tradução da entrada.
 

@@ -196,6 +196,7 @@ describe('FailedBatchesDialog', () => {
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }))
       await flushPromises()
       expect(writes).toEqual([])
+      expect(findButton('AI翻译')!.disabled).toBe(true)
       findButton('采用本页（2 条）')!.click()
       await flushPromises()
       expect(writes).toEqual([1, 2].map(id => ({

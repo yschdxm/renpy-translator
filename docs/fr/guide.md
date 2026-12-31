@@ -170,7 +170,7 @@ Dans « Traitées », cochez des entrées sur plusieurs pages puis cliquez sur �
 
 Dans **Traitées**, filtrez sur **Ignorées**, sélectionnez les phrases puis cliquez sur **Annuler l’exclusion**. Si l’ancienne association est encore valide et que le texte est inchangé, elle sera rétablie. Si un ancien projet n’a pas enregistré d’association, si le personnage n’existe plus ou si le texte a été modifié, le texte actuel est conservé et la correspondance est recherchée de nouveau.
 
-La case d’en-tête de la liste de révision sélectionne toutes les pages des résultats filtrés dans la catégorie courante. Avant de lancer une révision par IA, vérifiez le nombre d’entrées à examiner, le traitement des résultats existants et le budget de Tokens dans les options avancées. La révision des noms peut produire uniquement des suggestions ou appliquer automatiquement les résultats qui remplissent les conditions. L’annulation d’un lot conserve les modifications ultérieures.
+Les cases de ligne restent cochées d’une page à l’autre. La case d’en-tête agit uniquement sur la page courante. L’option « Sélectionner tous les résultats du filtre » couvre toutes les pages. Avant de lancer une révision par IA, vérifiez le nombre d’entrées à examiner, le traitement des résultats existants et le budget de Tokens dans les options avancées. La révision des noms peut produire uniquement des suggestions ou appliquer automatiquement les résultats qui remplissent les conditions. L’annulation d’un lot conserve les modifications ultérieures.
 
 - Suggestions uniquement.
 - Équilibré (recommandé) · Les résultats à forte confiance sont appliqués automatiquement. Les autres restent des suggestions ou attendent une confirmation manuelle.
@@ -317,6 +317,10 @@ Pendant l’export Android, les téléchargements sont inclus dans la progressio
 Décompressez entièrement le ZIP Android et installez l’APK en suivant README.txt. Au premier lancement, sélectionnez le dossier ou tous les fichiers .rtdata à la fois. Le guide d’installation et les invites de sélection des parties dans l’application utilisent la langue cible du projet. Le sélecteur de fichiers du système utilise la langue de l’appareil.
 
 ![Exportation du jeu](../screenshots/06-export.png)
+
+**Résoudre les conflits de noms identiques** · Coché → Retraduire avec l’IA → Confirmer → Enregistrer
+
+Seul un brouillon sera créé. Des frais peuvent s’appliquer.
 
 Ajoutez d’abord les polices, puis vérifiez les entrées non traduites et les avertissements d’exportation. Corrigez individuellement les variables ou balises endommagées, sinon leur texte original sera conservé à l’exportation. En cas de conflit entre une traduction et un terme ou un nom de personnage identique, la traduction de l’entrée est prioritaire.
 

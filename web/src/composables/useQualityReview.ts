@@ -5,6 +5,7 @@ import { api, toastError, toastOk } from '../api/client'
 import { useSessionStore } from '../stores/session'
 import { tr } from '../i18n'
 import { ruleLabels, type QualityKind, type QualityRow } from '../lib/quality'
+import { useDraftBatch } from './useDraftBatch'
 import { useReviewDraft } from './useReviewDraft'
 
 // 每次只为已确认版本请求一条临时草稿。没有后台 job_id，停用即停止排队，
@@ -23,8 +24,6 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
   }
   const loading = ref(false)
   const busy = ref(false)
-  const stopping = ref(false)
-  const progress = ref('')
   const discard = ref(false)
   const rows = ref<QualityRow[]>([])
   const drafts = useReviewDraft(() => props.kind === 'name' ? 'quality.names' : 'quality.' + props.kind,
@@ -34,7 +33,6 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
       id, original, translation, draft, speaker, file, line, origin, revision, issues, reasons,
       ignored, error, conflict,
     }))
-  const selected = ref<number[]>([])
   const page = ref(1)
   const size = 12
   const filter = ref('')
@@ -48,19 +46,6 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
   const shown = computed(() => filtered.value.slice((page.value - 1) * size, page.value * size))
   const dirty = computed(() => rows.value.some(r => r.draft !== r.translation))
   const protectedReview = computed(() => active.value && visible.value && (busy.value || dirty.value))
-  const chosen = computed(() => {
-    const ids = new Set(selected.value)
-    return filtered.value.filter(r => ids.has(r.id) && !r.stale && !r.grouped && r.draft === r.translation)
-  })
-  const confirmSelection = computed(() => {
-    const snapshot = chosen.value
-    const model = modelRevision.value
-    return () => {
-      if (model && model === modelRevision.value && chosen.value === snapshot && session.hasTranslator) {
-        return suggest(snapshot, model)
-      }
-    }
-  })
   let epoch = 0
   let project = ''
   let controller: AbortController | undefined
@@ -68,6 +53,15 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
   function valid(token: number) {
     return token === epoch && visible.value && project === session.currentProject
   }
+  const { selected, select, clear, controls: batch, stopping, progress } = useDraftBatch<QualityRow>({
+    filtered: () => filtered.value, shown: () => shown.value, enabled: () => session.hasTranslator && !ignored.value,
+    eligible: row => !row.stale && !row.grouped && !row.ignored && row.draft === row.translation,
+    model: modelRevision, busy, loading, epoch: () => epoch, valid,
+    label: row => '#' + row.id,
+    request: (row, model) => post(row, 'suggest', model),
+    receive(row, draft) { row.draft = draft; row.uncertain = false },
+    failed(row, error) { row.uncertain = true; reportError(row, error) },
+  })
   function resolveDiscard(allow: boolean) {
     discard.value = false
     pendingLeave?.(allow)
@@ -80,7 +74,7 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
     modelRevision.value = ''
     visible.value = busy.value = loading.value = stopping.value = false
     drafts.detach()
-    selected.value = []
+    clear()
     progress.value = ''
   }
   function confirmDiscard() {
@@ -123,7 +117,7 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
     if (!busy.value && !dirty.value) close()
   })
   onActivated(() => { active.value = true })
-  watch([filter, ignored], () => { page.value = 1; selected.value = [] })
+  watch([filter, ignored], () => { page.value = 1; clear() })
   watch(ignored, () => { filter.value = '' })
   watch(filtered, items => { page.value = Math.max(1, Math.min(page.value, Math.ceil(items.length / size))) })
 
@@ -140,7 +134,7 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
     visible.value = loading.value = true
     failed.value = false
     modelRevision.value = ''
-    selected.value = []
+    clear()
     try {
       const data = await api.get<{ rows: QualityRow[]; checked?: number; project: string; model_revision: string }>(
         '/api/current/quality/' + props.kind, controller.signal)
@@ -173,16 +167,13 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
         translation: action === 'save' ? row.draft : '',
       })
   }
-  function select(row: QualityRow, value: boolean) {
-    selected.value = selected.value.filter(id => id !== row.id)
-    if (value) selected.value.push(row.id)
-  }
   function reportError(row: QualityRow, error: unknown) {
     const code = (error as { code?: string } | null)?.code
     if (code === 'SCOPE_CHANGED') {
       modelRevision.value = ''
-      selected.value = []
+      clear()
     } else if (code === 'QUALITY_CONFLICT') {
+      select(row, false)
       row.stale = true
       toastError(message, tr('选中条目已变化，请刷新后重新选择'))
     } else if (code === 'QUALITY_INVALID') {
@@ -214,37 +205,9 @@ export function useQualityReview(props: { kind: QualityKind }, changed: () => vo
     }
   }
 
-  async function suggest(snapshot: QualityRow[], model: string) {
-    const token = epoch
-    if (!valid(token) || loading.value || busy.value || !snapshot.length) return
-    busy.value = true
-    stopping.value = false
-    try {
-      for (const [index, row] of snapshot.entries()) {
-        if (stopping.value || !valid(token) || !session.hasTranslator || model !== modelRevision.value) break
-        progress.value = (index + 1) + '/' + snapshot.length
-        select(row, false)
-        let result
-        try {
-          result = await post(row, 'suggest', model)
-        } catch (e) {
-          if (valid(token)) {
-            row.uncertain = true
-            reportError(row, e)
-          }
-          break
-        }
-        if (!valid(token)) break
-        row.draft = result.draft
-        row.uncertain = false
-      }
-    } finally {
-      if (valid(token)) { busy.value = false; progress.value = '' }
-    }
-  }
   return {
     session, active, visible, failed, checked, loading, busy, stopping, progress, discard, modelRevision,
-    selected, page, size, filter, ignored, options, filtered, shown, chosen, confirmSelection,
+    selected, page, size, filter, ignored, options, filtered, shown, batch,
     rows, load, requestClose, select, revise, confirmDiscard, cancelDiscard, clearFilter,
     pendingDraft: drafts.pending,
   }

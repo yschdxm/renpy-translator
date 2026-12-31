@@ -168,7 +168,7 @@ In «Elaborati» puoi selezionare righe su più pagine e fare clic su «Annulla 
 
 In **Elaborati** filtra per **Ignorati**, seleziona le righe e fai clic su **Annulla ignora**. Se l’associazione originale è ancora valida e il testo non è cambiato, viene ripristinata. Se in una versione precedente l’associazione non era stata salvata, il personaggio non è più valido o il testo è stato modificato, il testo corrente viene conservato e riabbinato.
 
-La casella nell’intestazione dell’elenco di revisione seleziona tutte le pagine filtrate della categoria corrente. Prima di avviare una revisione con IA controlla il numero di voci inviate, la gestione dei risultati esistenti e il budget di token nelle opzioni avanzate. La revisione dei nomi può generare solo suggerimenti oppure applicare automaticamente i risultati idonei. Annullando un lotto di modifiche, gli interventi effettuati successivamente vengono conservati.
+Le selezioni per riga si mantengono tra le pagine. La casella nell’intestazione seleziona solo questa pagina; «Seleziona tutti i risultati filtrati» accanto copre tutte le pagine. Prima di avviare una revisione con IA controlla il numero di voci inviate, la gestione dei risultati esistenti e il budget di token nelle opzioni avanzate. La revisione dei nomi può generare solo suggerimenti oppure applicare automaticamente i risultati idonei. Annullando un lotto di modifiche, gli interventi effettuati successivamente vengono conservati.
 
 - Solo suggerimenti
 - Bilanciata (consigliata): applica automaticamente i risultati ad alta confidenza e lascia il resto come suggerimento o in attesa di conferma manuale.
@@ -314,6 +314,10 @@ Durante l’esportazione per Android, i download contribuiscono all’avanzament
 Estrai tutto lo ZIP Android e installa l’APK seguendo README.txt. Al primo avvio seleziona la cartella o tutti i file .rtdata insieme. La guida all’installazione e i messaggi dell’app per la selezione delle parti usano la lingua di destinazione del progetto. Il selettore di file di sistema usa la lingua del dispositivo.
 
 ![Esporta gioco](../screenshots/06-export.png)
+
+**Risolvi conflitti omonimi** · Selezionato → Ritraduci con IA → Conferma → Salva
+
+Viene creata solo una bozza. Potrebbero esserci costi.
 
 Correggi una per una le variabili o i tag danneggiati; in caso contrario quelle voci manterranno il testo originale all’esportazione. Se una traduzione entra in conflitto con una voce omonima del glossario o un nome di personaggio, prevale la traduzione della voce.
 

@@ -84,7 +84,7 @@ it('同名冲突保留参考译名草稿，版本失配锁定，确认丢弃才�
   next.findAllComponents(NModal)[0].vm.$emit('update:show', false)
   await flushPromises()
   expect(hasDirtyDrafts()).toBe(true)
-  modalButton('确认').click()
+  modalButton('放弃修改并继续').click()
   await flushPromises()
   expect(hasDirtyDrafts()).toBe(false)
   expect(post).not.toHaveBeenCalled()

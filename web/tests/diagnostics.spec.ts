@@ -169,7 +169,7 @@ it('清空时废弃仍在传输的查询，旧时间线不得重新出现', asyn
   const click = async (name: string) => page.findAll('button').find(b => b.text() === name)!.trigger('click')
   let finish!: (value: unknown) => void
   get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
-  await click('刷新')
+  await page.get('button[aria-label="刷新"]').trigger('click')
   await flushPromises()
   const signal = get.mock.lastCall![1]
   await click('清空详情')

@@ -140,9 +140,14 @@ describe('NameAdvice', () => {
     expect(text).toContain('需人工判断')
     expect(text).toContain('最近可撤销批次（1）')
 
-    // Select first usable advice and apply
-    const checkboxes = w.findAllComponents({ name: 'Checkbox' })
-    checkboxes[0].vm.$emit('update:checked', true)
+    // 全选包含可移除的过期建议，不允许整批应用。
+    const all = document.querySelector<HTMLElement>('.selection-bar [role="checkbox"]')!
+    all.click()
+    await flushPromises()
+    expect(document.querySelector<HTMLButtonElement>('.advice-actions .n-button--primary-type')!.disabled).toBe(true)
+    clickButton('清空选择')
+    await flushPromises()
+    document.querySelector<HTMLElement>('article [role="checkbox"]')!.click()
     await flushPromises()
     apiMocks.post.mockResolvedValueOnce({ applied: 1, skipped: 0, batch_id: 'batch-new' })
     apiMocks.get.mockResolvedValueOnce({ batches: [], items: [] })
@@ -185,7 +190,7 @@ describe('NameAdvice', () => {
     })
     clickButton('待确认建议')
     await flushPromises()
-    const cb = w.findComponent({ name: 'Checkbox' })
+    const cb = w.findAllComponents({ name: 'Checkbox' }).at(-1)!
     cb.vm.$emit('update:checked', true)
     await flushPromises()
 

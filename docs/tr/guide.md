@@ -159,7 +159,7 @@ Genel bakıştan doğrudan karar gerektiren kayıtlara geçebilirsiniz. Birkaç 
 
 **İşlenmiş** bölümünde **Yok sayıldı** süzgecini seçip cümleleri işaretledikten sonra **Yok saymayı geri al**a tıklayın. Özgün ilişki hâlâ geçerliyse ve metin değişmediyse özgün ilişki geri yüklenir. Eski sürümde ilişkiler kaydedilmemişse, karakter geçersizse veya metin değişmişse geçerli metin korunur ve yeniden eşleştirilir.
 
-İnceleme listelerinin başlık onay kutusu, geçerli kategoride süzgeçle eşleşen tüm sayfaları kapsar. AI incelemesini başlatmadan önce gönderilecek sayıyı, mevcut sonuçların işlenme biçimini ve gelişmiş seçeneklerdeki Token bütçesini denetleyin. Kişi adı incelemesi yalnızca öneri üretebilir veya koşulları karşılayan sonuçları otomatik uygulayabilir. Partiyi geri alırken sonraki değişiklikler korunur.
+Satır başındaki işaret sayfalar arasında korunur. Başlık onay kutusu yalnızca bu sayfayı değiştirir; yanındaki “Süzgeç sonuçlarının tümünü seç” tüm sayfaları kapsar. AI incelemesini başlatmadan önce gönderilecek sayıyı, mevcut sonuçların işlenme biçimini ve gelişmiş seçeneklerdeki Token bütçesini denetleyin. Kişi adı incelemesi yalnızca öneri üretebilir veya koşulları karşılayan sonuçları otomatik uygulayabilir. Partiyi geri alırken sonraki değişiklikler korunur.
 
 - Yalnızca öneri üret
 - Dengeli (önerilen) · Yüksek güvenli sonuçlar otomatik uygulanır; kalanlar öneri olarak kalır veya elle onay bekler.
@@ -306,6 +306,10 @@ Android için dışa aktarımda indirmeler genel ilerlemeye dahildir. Aktarılan
 Android ZIP dosyasının tamamını çıkarın ve APK’yı README.txt dosyasındaki yönergelere göre yükleyin. İlk açılışta klasörü veya tüm .rtdata dosyalarını birlikte seçin. Kurulum kılavuzu ve uygulamadaki parça seçimi iletileri projenin hedef dilindedir. Sistemin dosya seçicisi cihazın dilini kullanır.
 
 ![Oyunu dışa aktar](../screenshots/06-export.png)
+
+**Aynı ad çakışmalarını düzelt** · İşaretlendi → AI yeniden çevirsin → Onayla → Kaydet
+
+Yalnızca taslak oluşturulur. Ücret alınabilir.
 
 Bozuk değişken veya etiketleri tek tek düzeltin; aksi hâlde bu kayıtlar dışa aktarılırken kaynak metin olarak kalır. Çeviri, aynı adlı terim veya kişi adıyla çakışıyorsa kaydın çevirisi esas alınır.
 

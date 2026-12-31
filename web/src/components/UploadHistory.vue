@@ -64,8 +64,8 @@ function describe(row: OperationReceipt) {
 
 <template>
   <n-button size="small" @click="query()">{{ tr('上传记录') }}</n-button>
-  <n-modal :show="show" :mask-closable="false" preset="card" :title="tr('上传记录')"
-           style="width: min(600px, 96vw)" @update:show="close">
+  <n-modal class="rt-modal-standard rt-detail-modal" :show="show" :mask-closable="false" preset="card" :title="tr('上传记录')"
+           @update:show="close">
     <n-space vertical>
       <n-input v-model:value="input" :placeholder="tr('操作编号')" clearable
                @keyup.enter="query(input.trim())" />

@@ -167,7 +167,7 @@ Từ trang tổng quan có thể mở thẳng các mục cần quyết định. 
 
 Trong mục đã xử lý, có thể chọn trên nhiều trang và hoàn tác các mục đã chọn để gỡ liên kết và khôi phục bản dịch đã lưu. Tên dịch trong bảng nhân vật được giữ. Nếu hoàn tác việc bỏ qua, liên kết cũ được khôi phục khi còn hợp lệ và văn bản chưa đổi. Nếu phiên bản cũ không lưu liên kết, nhân vật không còn hợp lệ hoặc văn bản đã đổi, ứng dụng giữ nội dung hiện tại rồi đối chiếu lại.
 
-Ô chọn đầu bảng áp dụng cho các mục khớp bộ lọc của danh mục hiện tại trên mọi trang. Trước khi gửi AI rà soát, hãy kiểm tra số lượng mục, cách xử lý kết quả cũ và ngân sách token trong cài đặt nâng cao.
+Các mục đã đánh dấu được giữ khi chuyển trang. Ô chọn ở đầu bảng chỉ áp dụng cho trang hiện tại. “Chọn tất cả kết quả lọc” áp dụng cho mọi trang. Trước khi gửi AI rà soát, hãy kiểm tra số lượng mục, cách xử lý kết quả cũ và ngân sách token trong cài đặt nâng cao.
 
 - **Chỉ tạo đề xuất:** xem xét trước khi áp dụng.
 - **Cân bằng (khuyến nghị):** tự áp dụng kết quả có độ tin cậy cao, giữ phần còn lại ở dạng đề xuất hoặc chờ xác nhận.
@@ -320,6 +320,10 @@ Khi xuất cho Android, quá trình tải được tính vào tiến trình tổ
 Giải nén toàn bộ tệp ZIP Android và cài APK theo README.txt. Khi mở lần đầu, hãy chọn thư mục hoặc chọn tất cả các tệp .rtdata cùng lúc. Hướng dẫn cài đặt và lời nhắc chọn các phần trong ứng dụng dùng ngôn ngữ đích của dự án. Trình chọn tệp hệ thống dùng ngôn ngữ của thiết bị.
 
 ![Xuất trò chơi](../screenshots/06-export.png)
+
+**Sửa xung đột tên trùng** · Đã chọn → Dịch lại bằng AI → Xác nhận → Lưu
+
+Chỉ tạo bản nháp, có thể mất phí
 
 Hãy sửa từng mục các biến hoặc thẻ hỏng. Nếu không, những mục đó sẽ giữ nguyên văn bản gốc khi xuất. Nếu bản dịch xung đột với thuật ngữ hoặc tên người trùng tên, bản dịch của mục được ưu tiên.
 

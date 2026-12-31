@@ -150,7 +150,9 @@ describe('ExportTextsDialog', () => {
       await flushPromises()
 
       findButton('导出')!.click()
+      findButton('导出')!.click()
       await flushPromises()
+      expect(fetchMock.mock.calls.filter(([url]) => url === '/api/current/export/texts')).toHaveLength(1)
 
       const exportCall = fetchMock.mock.calls.find(([u]) => u === '/api/current/export/texts')
       expect(exportCall).toBeTruthy()

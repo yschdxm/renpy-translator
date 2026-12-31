@@ -161,7 +161,7 @@ Processed → Undo selected
 
 Under **Processed**, filter by **Ignored**, select a line, and click **Undo ignore**. The app restores the previous link if it is still valid and the text hasn't changed. If an older version didn't save the links, a linked character is no longer valid, or the text has changed, the app keeps the current text and matches names again.
 
-The review list’s header checkbox covers every filtered page in the current category. Before starting an AI review, check the number of entries to send, how existing results will be handled, and the token budget under advanced options. For name review, you can request suggestions only or automatically apply qualifying results. Undoing a batch preserves later edits.
+Row selections carry across pages. The header checkbox affects only this page. “Select All Filtered Results” next to it covers every page. When you select entries, AI review defaults to your selection. Before starting an AI review, check the number of entries to send, how existing results will be handled, and the token budget under advanced options. For name review, you can request suggestions only or automatically apply qualifying results. Undoing a batch preserves later edits.
 
 - Suggestions only
 - Balanced (recommended) · High-confidence results are applied automatically. Others remain suggestions or await manual review.
@@ -310,6 +310,8 @@ During Android export, dependency downloads count toward overall progress. The s
 Successful packages remain in the export folder. Retry a failed batch from the task list to build just the missing targets without calling a model again. If the project or snapshot changes, start a new export.
 
 ![Export Game](../screenshots/06-export.png)
+
+**Resolve name conflicts** · Select entries across pages and confirm “Retranslate with AI”. Requests may incur charges. Review each draft and click “Save” to apply it. Stop prevents further requests after the current entry.
 
 Fix broken variables or tags in each affected entry. Otherwise, those entries will keep their source text on export. If a translation conflicts with a matching glossary term or character name, the entry's translation takes precedence.
 

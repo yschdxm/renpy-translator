@@ -156,7 +156,8 @@ it('手动刷新失败后可以重新加载空列表', async () => {
   try {
     await flushPromises()
     expect(toastError).toHaveBeenCalledOnce()
-    await wrapper.get('button[title="刷新"]').trigger('click')
+    expect(wrapper.text()).not.toContain('还没有定时任务')
+    await wrapper.get('button[title="重试"]').trigger('click')
     await flushPromises()
     expect(api.get).toHaveBeenCalledTimes(2)
     expect(api.get).toHaveBeenLastCalledWith('/api/scheduled?refresh=true')

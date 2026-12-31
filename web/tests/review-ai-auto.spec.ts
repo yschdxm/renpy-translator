@@ -311,7 +311,7 @@ describe('ReviewAI 范围失效、embedded 兼容与预算结果', () => {
     expect(document.body.querySelector('.estimate')).toBeFalsy()
   })
 
-  it('embedded 保持旧入口、旧 scope 默认和旧请求字段', async () => {
+  it('embedded 保留专用入口和请求字段，勾选后默认只审查选区', async () => {
     mockReviewApi()
     mountReviewAI({ domain: 'embedded', props: { selected: ['1', '2'] } })
 
@@ -320,7 +320,7 @@ describe('ReviewAI 范围失效、embedded 兼容与预算结果', () => {
     expect(button('AI 自动审查')).toBeUndefined()
 
     await clickButton('AI 智能审查')
-    expect(lastBody()).toMatchObject({ domain: 'embedded', mode: 'smart', scope: 'filtered', keys: ['1', '2'] })
+    expect(lastBody()).toMatchObject({ domain: 'embedded', mode: 'smart', scope: 'selected', keys: ['1', '2'] })
     expect(lastBody()).not.toHaveProperty('permission')
     expect(lastBody()).not.toHaveProperty('token_budget')
     expect(lastBody()).not.toHaveProperty('workspace')
@@ -336,7 +336,7 @@ describe('ReviewAI 范围失效、embedded 兼容与预算结果', () => {
 
     await clickButton('取消')
     await clickButton('AI 深度审查')
-    expect(lastBody()).toMatchObject({ domain: 'embedded', mode: 'deep', scope: 'filtered' })
+    expect(lastBody()).toMatchObject({ domain: 'embedded', mode: 'deep', scope: 'selected' })
   })
 
   it('展示预算耗尽、Token 实际用量与估算检查说明，并发出 warning', async () => {
@@ -529,4 +529,32 @@ describe('ReviewAI 批次撤销', () => {
     expect(finished).toHaveBeenNthCalledWith(2, ['sync-row'], false)
     expect(button('已撤销')?.disabled).toBe(true)
   })
+})
+
+it.each(['names', 'embedded'] as const)('%s 预览后修改筛选或清空勾选时禁止沿用旧摘要', async domain => {
+  mockReviewApi()
+  const { state } = mountReviewAI({ domain, props: { selected: ['1'] } })
+  const trigger = domain === 'names' ? 'AI 自动审查' : 'AI 智能审查'
+  await clickButton(trigger)
+  expect(lastBody().scope).toBe('selected')
+  state.selected = []
+  await flushPromises()
+  await vi.waitFor(() => expect(button('开始审查')).toBeUndefined())
+  await clickButton(trigger)
+  expect(lastBody().scope).toBe('filtered')
+  state.filters.tab = 'risk'
+  await flushPromises()
+  await vi.waitFor(() => expect(button('开始审查')).toBeUndefined())
+  expect(mocks.post).toHaveBeenCalledTimes(2)
+})
+
+it.each([{ stale: true }, { digest: '' }])('预览不可用时提示重新预览并禁止创建任务 %j', async stale => {
+  mocks.post.mockResolvedValueOnce(preview(stale))
+  const { runJob } = mountReviewAI({ props: { selected: ['row-1'] } })
+  await openAutoReview()
+  expect(document.body.textContent).toContain('审查范围或配置已变化，请重新预览')
+  expect(button('开始审查')!.disabled).toBe(true)
+  await clickButton('开始审查')
+  expect(runJob).not.toHaveBeenCalled()
+  expect(mocks.post).toHaveBeenCalledTimes(1)
 })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DiscardDraftDialog from '../components/DiscardDraftDialog.vue'
 import { languageLabel, tr, uiLocale } from '../i18n'
 /** 提示词工作台：搜索筛选 / 版本与影响范围 / 只读规则 / 协议高级编辑与校验 /
  *  变量高亮 / 差异对照 / 离线请求预览 / 历史恢复 / 单模板 JSON 导入导出 */
@@ -7,10 +8,12 @@ import {
   NAlert, NButton, NDivider, NDropdown, NEmpty, NInput, NModal,
   NSelect, NSpace, NTabPane, NTabs, NTag, NText, NTooltip, useMessage,
 } from 'naive-ui'
-import { ContractOutline, ExpandOutline, RefreshOutline } from '@vicons/ionicons5'
+import { ContractOutline, ExpandOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import ListSearch from '../components/ListSearch.vue'
+import PageRefresh from '../components/PageRefresh.vue'
+import { usePageActivation } from '../composables/pageActivation'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
@@ -42,6 +45,7 @@ import { readDraft, writeDraft } from '../lib/workspaceDraft'
 import { useSessionStore } from '../stores/session'
 
 const message = useMessage()
+const { isActive } = usePageActivation()
 const session = useSessionStore()
 
 const prompts = ref<PromptItem[]>([])
@@ -651,13 +655,12 @@ usePageScroll(() => {
             {{ tr('仅清除「') }}{{ languageName(templateLocale) }}{{ tr('」的全局和当前项目覆盖，保留共享语言规则及其他语言模板。') }}
             <template v-if="isDirty && !sharedRule">{{ tr('当前草稿也将丢弃。') }}</template>{{ tr('确定？') }}
           </PersistentConfirm>
-          <n-button size="small" quaternary :disabled="writing || loading" :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新提示词列表')" @click="requestRefresh" />
         </template>
         <template #meta>
           {{ tr('当前生效语言跟随软件语言（') }}{{ languageName(uiLocale) }}）
           <span>{{ tr('共') }} {{ filteredCount }} / {{ prompts.length }} {{ tr('项') }}</span>
         </template>
+        <template #refresh><page-refresh :label="tr('刷新提示词列表')" :loading="loading" :disabled="writing" @refresh="requestRefresh" /></template>
       </page-toolbar>
       <div class="page-filters prompts-filters">
         <list-search v-model:value="searchQuery" :placeholder="tr('搜索名称 / 分类 / 场景')" />
@@ -896,8 +899,8 @@ usePageScroll(() => {
       <n-empty v-else :description="loadedOnce ? tr('暂无可用提示词') : tr('加载中...')" />
     </div>
 
-    <n-modal v-model:show="importModalShow" preset="card" :mask-closable="false"
-             :title="tr('导入单模板 JSON')" style="width: min(560px, 96vw)">
+    <n-modal v-if="isActive" class="rt-modal-standard rt-form-modal" v-model:show="importModalShow" preset="card" :mask-closable="false"
+             :title="tr('导入单模板 JSON')">
       <n-space v-if="selected" vertical>
         <n-text depth="3" class="rt-fs12">
           {{ selected.name }}（{{ selected.id }} ·
@@ -911,34 +914,32 @@ usePageScroll(() => {
                  :placeholder="tr('粘贴包含 id、version、template_locale 和 text 的 JSON')"
                  @update:value="transfer.update" />
         <n-alert v-if="importError" type="error">{{ importError }}</n-alert>
+      </n-space>
+      <template #footer>
         <n-space justify="end">
-          <n-button size="small" @click="importModalShow = false">{{ tr('取消') }}</n-button>
-          <n-button size="small" type="primary" :disabled="!importJson.trim() || blocked" @click="transfer.submit">
+          <n-button @click="importModalShow = false">{{ tr('取消') }}</n-button>
+          <n-button type="primary" :disabled="!importJson.trim() || blocked" @click="transfer.submit">
             {{ tr('加载到草稿') }}
           </n-button>
         </n-space>
-      </n-space>
+      </template>
     </n-modal>
 
-    <n-modal :show="unsavedModalShow" preset="card" :mask-closable="false"
-             :title="tr('存在未保存修改')" style="width: min(440px, 96vw)"
-             @update:show="v => { if (!v) cancelDiscard() }">
+    <discard-draft-dialog v-if="isActive" :show="unsavedModalShow" :title="tr('存在未保存修改')"
+                          @cancel="cancelDiscard" @discard="confirmDiscard">
       <n-text class="rt-fs13">
         {{ tr('当前草稿有未保存的修改。') }}
         <template v-if="pendingLocale">「{{ unsavedReason }}{{ tr('」前可在本页保留草稿，关闭页面后清除。') }}</template>
         <template v-else>{{ tr('继续「') }}{{ unsavedReason }}{{ tr('」将丢弃这些改动，确定吗？') }}</template>
       </n-text>
-      <n-space justify="end" style="margin-block-start: var(--rt-space-4)">
-        <n-button size="small" @click="cancelDiscard">{{ tr('继续编辑') }}</n-button>
-        <n-button v-if="pendingLocale" size="small" type="primary" @click="keepAndSwitch">{{ tr('保留草稿并切换') }}</n-button>
-        <n-button size="small" type="warning" @click="confirmDiscard">{{ tr('放弃修改并继续') }}</n-button>
-      </n-space>
-    </n-modal>
+      <template v-if="pendingLocale" #keep>
+        <n-button size="small" type="primary" @click="keepAndSwitch">{{ tr('保留草稿并切换') }}</n-button>
+      </template>
+    </discard-draft-dialog>
   </page-shell>
 </template>
 
 <style scoped>
-.prompts-filters > .list-search { flex: 1 1 180px; max-inline-size: 360px; }
 .prompts-filters > .n-select { flex: 0 1 128px; }
 .prompts-language {
   display: flex;

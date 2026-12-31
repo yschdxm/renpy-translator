@@ -9,9 +9,10 @@ import {
   NSpace, NSwitch, NText, NTimePicker, useMessage,
 } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
-import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
+import { AddOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
@@ -49,6 +50,7 @@ const jobsStore = useJobsStore()
 
 const tasks = ref<SchedTask[]>([])
 const nowMs = ref(Date.now())
+const failed = ref(false)
 const listLoading = ref(false)
 const visible = useWorkspaceVisible()
 const active = ref(false)
@@ -71,9 +73,13 @@ async function load(silent = false, refresh = false) {
   if (!silent) listLoading.value = true
   try {
     const data = await api.get<{ tasks: SchedTask[] }>(refresh ? '/api/scheduled?refresh=true' : '/api/scheduled')
-    if (version === listVersion) tasks.value = data.tasks
+    if (version !== listVersion) return
+    failed.value = false
+    tasks.value = data.tasks
   } catch (e) {
-    if (!silent && version === listVersion) toastError(message, e)
+    if (version !== listVersion) return
+    failed.value = true
+    if (!silent) toastError(message, e)
   } finally {
     if (version === listVersion) listLoading.value = false
   }
@@ -407,9 +413,8 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
         <template #actions>
           <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)"
                     @click="openCreate">{{ tr('新建定时任务') }}</n-button>
-          <n-button size="small" quaternary :loading="listLoading" :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="load(false, true)" />
         </template>
+        <template #refresh><page-refresh :failed="failed" :loading="listLoading" :disabled="saving" @refresh="load(false, true)" /></template>
       </page-toolbar>
     </template>
 
@@ -417,15 +422,15 @@ const columns = computed<DataTableColumns<SchedTask>>(() => [
       {{ tr('到点为目标项目独立执行（不依赖当前打开的页面）；错过时间点/窗口不补跑， 时间段结束会取消进行中的任务（当前批次收尾）。') }}
     </n-text>
 
-    <n-data-table :columns="columns" :data="tasks" size="small" :scroll-x="1060"
+    <n-data-table :loading="listLoading" :columns="columns" :data="tasks" size="small" :scroll-x="1060"
                   :row-key="(r: SchedTask) => r.id">
-      <template #empty><n-empty :description="tr('还没有定时任务')" /></template>
+      <template #empty><n-empty v-if="!failed && !listLoading" :description="tr('还没有定时任务')" /></template>
     </n-data-table>
 
-    <n-modal :mask-closable="false" v-model:show="formVisible" preset="card"
+    <n-modal v-if="active" class="rt-modal-compact rt-form-modal" :mask-closable="false" v-model:show="formVisible" preset="card"
              :closable="!saving" :close-on-esc="!saving"
              :title="editingId ? tr('编辑定时任务') : tr('新建定时任务')"
-             style="width: min(560px, 96vw)">
+            >
       <n-space vertical size="small">
         <!-- 执行内容 -->
         <n-divider title-placement="left" style="margin: 4px 0 2px">{{ tr('执行内容') }}</n-divider>

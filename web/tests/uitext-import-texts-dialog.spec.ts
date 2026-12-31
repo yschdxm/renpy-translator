@@ -133,7 +133,9 @@ describe('ImportTextsDialog', () => {
       expect(findButton('导入')!.disabled).toBe(false)
 
       findButton('导入')!.click()
+      findButton('导入')!.click()
       await flushPromises()
+      expect(fetchMock.mock.calls.filter(([url]) => url === '/api/current/import/texts')).toHaveLength(1)
 
       const uploadCall = fetchMock.mock.calls.find(([u]) => u === '/api/current/import/texts')
       expect(uploadCall).toBeTruthy()

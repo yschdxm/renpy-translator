@@ -81,7 +81,7 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
 </script>
 
 <template>
-  <n-modal
+  <n-modal class="rt-detail-modal"
     :show="job.dialogOpen"
     preset="card"
     :title="jobTitle(job)"

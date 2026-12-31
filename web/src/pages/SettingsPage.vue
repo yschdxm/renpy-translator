@@ -8,7 +8,7 @@ import {
   NAlert, NButton, NCard, NCollapse, NCollapseItem, NEmpty, NForm, NFormItem, NInput,
   NInputNumber, NModal, NSelect, NSpace, NSwitch, NTag, NText, useMessage,
 } from 'naive-ui'
-import { AddOutline, RefreshOutline } from '@vicons/ionicons5'
+import { AddOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { openUrl } from '../api/native'
 import {
@@ -23,6 +23,8 @@ import {
 import { renderIcon } from '../components/icons'
 import UsagePrices from '../components/UsagePrices.vue'
 import { readDraft } from '../lib/workspaceDraft'
+import { usePageLoad } from '../composables/usePageLoad'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
@@ -181,29 +183,43 @@ function onModelChange() {
   modelVerifyHint.value = true
 }
 
+const writing = ref(false)
+const submitting = computed(() => writing.value || testing.value)
+let modelVersion = 0
+let editVersion = 0
+watch([formVisible, formEditing, () => form.provider, () => form.api_base, () => form.api_key], () => {
+  modelVersion++
+  modelsLoading.value = false
+  onlineModels.value = []
+}, { flush: 'sync' })
+watch(formVisible, () => { editVersion++ }, { flush: 'sync' })
+
 async function fetchModels() {
+  if (modelsLoading.value || submitting.value) return
+  const ticket = ++modelVersion
   modelsLoading.value = true
   try {
     const data = await api.post<{ models: string[] }>(
       '/api/configs/models', { ...form })
+    if (ticket !== modelVersion) return
     onlineModels.value = data.models
     if (data.models.length) toastOk(message, `${tr('已获取 ')}${data.models.length}${tr(' 个模型')}`)
     else message.info(tr('接口返回的模型列表为空，请手动输入模型 ID'))
   } catch (e) {
-    toastError(message, e)
+    if (ticket === modelVersion) toastError(message, e)
   } finally {
-    modelsLoading.value = false
+    if (ticket === modelVersion) modelsLoading.value = false
   }
 }
 
-let refreshId = 0
-async function refresh() {
-  const id = ++refreshId
-  const list = await api.get<ModelConfig[]>('/api/configs')
-  if (id === refreshId) configs.value = list
-}
+const { loading, failed, refresh } = usePageLoad(
+  () => api.get<ModelConfig[]>('/api/configs'),
+  list => { configs.value = list },
+  e => toastError(message, e),
+)
 
 function openCreate() {
+  if (submitting.value) return
   Object.assign(form, emptyForm())
   formEditing.value = ''
   editingOriginalKey.value = ''
@@ -223,6 +239,7 @@ watch(() => route.query.new, (v) => {
 }, { immediate: true })
 
 async function openEdit(c: ModelConfig) {
+  if (submitting.value) return
   Object.assign(form, {
     name: c.name,
     provider: c.provider,
@@ -245,17 +262,18 @@ async function openEdit(c: ModelConfig) {
   form.explicit_cache = currentCachePolicy.value ? c.explicit_cache === true : false
   syncCapacityInputsFromForm()
   formVisible.value = true
+  const ticket = ++editVersion
   const editingName = c.name
   try {
     // 列表里的是掩码，编辑时回显真实 key
     const { api_key } = await api.get<{ api_key: string }>(
       `/api/configs/${encodeURIComponent(c.name)}/key`)
-    if (formEditing.value === editingName && form.api_key === editingOriginalKey.value) {
+    if (ticket === editVersion && formEditing.value === editingName && form.api_key === editingOriginalKey.value) {
       editingOriginalKey.value = api_key
       form.api_key = api_key
     }
   } catch (e) {
-    toastError(message, e)
+    if (ticket === editVersion) toastError(message, e)
   }
 }
 
@@ -301,7 +319,9 @@ function submitPayload() {
 }
 
 async function saveForm() {
+  if (submitting.value) return
   if (!validateBeforeSubmit()) return
+  writing.value = true
   try {
     if (formEditing.value) {
       await api.put(`/api/configs/${encodeURIComponent(formEditing.value)}`, submitPayload())
@@ -315,10 +335,14 @@ async function saveForm() {
     await refresh()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    writing.value = false
   }
 }
 
 async function removeConfig(c: ModelConfig) {
+  if (submitting.value) return
+  writing.value = true
   try {
     await api.del(`/api/configs/${encodeURIComponent(c.name)}`)
     toastOk(message, tr('配置已删除'))
@@ -326,10 +350,14 @@ async function removeConfig(c: ModelConfig) {
     await refresh()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    writing.value = false
   }
 }
 
 async function activateConfig(c: ModelConfig) {
+  if (submitting.value) return
+  writing.value = true
   try {
     await api.post(`/api/configs/${encodeURIComponent(c.name)}/activate`)
     toastOk(message, `${tr('已激活: ')}${c.name}`)
@@ -337,10 +365,13 @@ async function activateConfig(c: ModelConfig) {
     await refresh()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    writing.value = false
   }
 }
 
 async function testConnection() {
+  if (submitting.value) return
   if (!validateBeforeSubmit()) return
   testing.value = true
   try {
@@ -359,7 +390,7 @@ onMounted(async () => {
     refresh(),
     api.get<ProviderPreset[]>('/api/config-presets').then((data) => {
       presets.value = data
-    }),
+    }).catch(e => toastError(message, e)),
   ])
 })
 if (!props.embedded) usePageScroll(refresh)
@@ -374,10 +405,9 @@ if (!props.embedded) usePageScroll(refresh)
         </template>
         <template #actions>
           <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)"
-                    @click="openCreate">{{ tr('新建配置') }}</n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="refresh" />
+                    :disabled="submitting" @click="openCreate">{{ tr('新建配置') }}</n-button>
         </template>
+        <template #refresh><page-refresh :failed="failed" :loading="loading" :disabled="submitting" @refresh="refresh" /></template>
       </page-toolbar>
     </template>
 
@@ -386,7 +416,7 @@ if (!props.embedded) usePageScroll(refresh)
       {{ tr('已激活的配置对所有项目全局生效，保存后立即应用。 Ren\'Py SDK 与数据目录见「路径配置」；AI 编程助手接入见「MCP 接入」。') }}
     </n-text>
 
-    <n-empty v-if="!configs.length" :description="tr('暂无模型配置')" style="margin-block: var(--rt-space-8)" />
+    <n-empty v-if="!loading && !failed && !configs.length" :description="tr('暂无模型配置')" style="margin-block: var(--rt-space-8)" />
 
     <div v-else class="settings-list">
     <n-card v-for="c in configs" :key="c.name" size="small">
@@ -403,11 +433,11 @@ if (!props.embedded) usePageScroll(refresh)
         </n-space>
         <n-space class="settings-card__actions">
           <n-button v-if="!c.is_active" size="small" type="primary" secondary
-                    @click="activateConfig(c)">{{ tr('激活') }}</n-button>
-          <n-button size="small" @click="openEdit(c)">{{ tr('编辑') }}</n-button>
+                    :disabled="submitting" @click="activateConfig(c)">{{ tr('激活') }}</n-button>
+          <n-button size="small" :disabled="submitting" @click="openEdit(c)">{{ tr('编辑') }}</n-button>
           <PersistentConfirm @positive-click="removeConfig(c)">
             <template #trigger>
-              <n-button size="small" type="error" quaternary>{{ tr('删除') }}</n-button>
+              <n-button size="small" :disabled="submitting" type="error" quaternary>{{ tr('删除') }}</n-button>
             </template>
             <span class="rt-path-text">{{ tr('确定删除配置「') }}{{ c.name }}」？</span>
           </PersistentConfirm>
@@ -421,10 +451,10 @@ if (!props.embedded) usePageScroll(refresh)
     </n-card>
     </div>
   </page-shell>
-    <n-modal :mask-closable="false" v-model:show="formVisible" preset="card"
-             :title="formEditing ? tr('编辑配置') : tr('新建配置')" style="inline-size: min(640px, 96vw)">
+    <n-modal class="rt-modal-standard rt-form-modal" :mask-closable="false" v-model:show="formVisible" :closable="!submitting" :close-on-esc="!submitting" preset="card"
+             :title="formEditing ? tr('编辑配置') : tr('新建配置')">
       <div class="modal-scroll">
-      <n-form label-placement="top" class="settings-form">
+      <n-form :disabled="submitting" label-placement="top" class="settings-form">
         <n-form-item :label="tr('名称')">
           <n-input v-model:value="form.name" :disabled="!!formEditing" />
         </n-form-item>
@@ -548,9 +578,9 @@ if (!props.embedded) usePageScroll(refresh)
       </div>
       <template #footer>
         <n-space justify="end" wrap>
-          <n-button :loading="testing" @click="testConnection">{{ tr('测试连接') }}</n-button>
-          <n-button @click="formVisible = false">{{ tr('取消') }}</n-button>
-          <n-button type="primary" @click="saveForm">{{ tr('保存') }}</n-button>
+          <n-button :loading="testing" :disabled="writing" @click="testConnection">{{ tr('测试连接') }}</n-button>
+          <n-button :disabled="submitting" @click="formVisible = false">{{ tr('取消') }}</n-button>
+          <n-button type="primary" :loading="writing" :disabled="testing" @click="saveForm">{{ tr('保存') }}</n-button>
         </n-space>
       </template>
     </n-modal>

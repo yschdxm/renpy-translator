@@ -53,8 +53,8 @@ onUnmounted(() => window.removeEventListener('rt-prompt-confirm', open))
 </script>
 
 <template>
-  <n-modal :show="!!pending" preset="card" :title="tr('核对旧提示词')" :closable="false"
-           :mask-closable="false" :close-on-esc="!busy" style="width: min(540px, 94vw)"
+  <n-modal class="rt-modal-compact rt-confirm-modal" :show="!!pending" preset="card" :title="tr('核对旧提示词')" :closable="false"
+           :mask-closable="false" :close-on-esc="!busy"
            @esc="answer('cancel')">
     <n-space v-if="pending" vertical>
       <div>「{{ pending.project }}{{ tr('」译成') }} <strong>{{ pending.target }}</strong>{{ tr('。以下模板缺少目标变量，沿用可能译成其他语言。') }}</div>
@@ -63,12 +63,14 @@ onUnmounted(() => window.removeEventListener('rt-prompt-confirm', open))
         <div><n-text depth="3">{{ tr('不会注入') }}{{ item.missing.map(k => k === 'target_language' ? tr('目标语言') : tr('语言规则')).join('、') }}</n-text></div>
       </div>
       <div>{{ tr('本次尚未发送请求。改用内置会在此项目保存内置模板副本，旧项目模板可从历史恢复。') }}</div>
+    </n-space>
+    <template v-if="pending" #footer>
       <n-space justify="end">
         <n-button :disabled="busy" @click="answer('cancel')">{{ tr('取消') }}</n-button>
         <n-button :disabled="busy" @click="answer('edit')">{{ tr('去编辑') }}</n-button>
         <n-button :disabled="busy" @click="answer('continue')">{{ tr('确认沿用') }}</n-button>
         <n-button type="primary" :disabled="busy" @click="answer('builtin')">{{ tr('改用内置') }}</n-button>
       </n-space>
-    </n-space>
+    </template>
   </n-modal>
 </template>

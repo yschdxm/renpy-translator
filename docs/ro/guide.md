@@ -172,7 +172,7 @@ Din pagina de prezentare poți deschide direct intrările care necesită decizie
 
 În **Procesate**, filtrează după **Ignorate**, selectează propozițiile și apasă **Revocă ignorarea**. Dacă asocierea inițială este încă validă și textul nu s-a schimbat, ea este restabilită. Dacă versiunea veche nu a salvat asocierea, personajul nu mai este valid sau textul a fost modificat, se păstrează textul curent și potrivirea se face din nou.
 
-Caseta din antetul listei de verificare include toate paginile din categoria curentă care respectă filtrul. Înainte de verificarea AI, verifică numărul de intrări trimise, modul de tratare a rezultatelor existente și bugetul de tokenuri din opțiunile avansate. Revizuirea numelor poate genera numai sugestii sau poate aplica automat rezultatele eligibile. Revocarea unui lot păstrează modificările făcute ulterior.
+Selecțiile din rânduri se păstrează la schimbarea paginii. Caseta din antet schimbă numai selecția paginii curente. Opțiunea „Selectează toate rezultatele filtrului” include toate paginile. Înainte de verificarea AI, verifică numărul de intrări trimise, modul de tratare a rezultatelor existente și bugetul de tokenuri din opțiunile avansate. Revizuirea numelor poate genera numai sugestii sau poate aplica automat rezultatele eligibile. Revocarea unui lot păstrează modificările făcute ulterior.
 
 - Numai sugestii
 - Echilibrat (recomandat) · Rezultatele cu certitudine ridicată sunt aplicate automat. Celelalte rămân sugestii sau așteaptă confirmarea manuală.
@@ -319,6 +319,10 @@ La exportul pentru Android, descărcările sunt incluse în progresul general. V
 Dezarhivați întregul ZIP pentru Android și instalați APK-ul conform README.txt. La prima pornire, selectați folderul sau toate fișierele .rtdata simultan. Ghidul de instalare și mesajele din aplicație pentru selectarea părților folosesc limba țintă a proiectului. Selectorul de fișiere al sistemului folosește limba dispozitivului.
 
 ![Exportarea jocului](../screenshots/06-export.png)
+
+**Revizuiește conflictele de nume** · Bifat → Retraducere cu AI → Confirmă → Salvează
+
+Se generează doar o schiță. Se pot aplica taxe.
 
 Corectează fiecare variabilă sau etichetă deteriorată. Altfel, la export aceste intrări păstrează textul original. Dacă o traducere intră în conflict cu un termen sau nume de personaj, traducerea intrării are prioritate.
 

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
 import { computed, ref, watch } from 'vue'
+import ReviewModal from './ReviewModal.vue'
 import ProgressLine from './ProgressLine.vue'
 import {
   NButton,
   NCheckbox,
   NInputNumber,
-  NModal,
   NRadio,
   NRadioGroup,
   NSelect,
@@ -139,7 +139,7 @@ function scopeAllowed(value: ReviewScope) {
 }
 
 function defaultScope(): ReviewScope {
-  if (props.domain === 'embedded') return 'filtered'
+  if (props.domain === 'embedded') return props.selected.length ? 'selected' : 'filtered'
   if (props.workspace === 'role' || props.workspace === 'discovery') return 'filtered'
   if (props.selected.length) return 'selected'
   return props.workspace === 'project' ? 'all' : 'filtered'
@@ -147,13 +147,13 @@ function defaultScope(): ReviewScope {
 
 function reviewTargetsAvailable() {
   if (mode.value === 'one') return typeof props.one === 'string' && props.one.length > 0
-  if (props.domain === 'names' && scope.value === 'selected') return props.selected.length > 0
+  if (scope.value === 'selected') return props.selected.length > 0
   return true
 }
 
 const canStart = computed(() => {
   const current = preview.value
-  return !!current?.count
+  return !props.disabled && !!current?.count && !!current.digest && !current.stale
     && !current.token_estimate_overflow
     && !current.readiness_preparing
     && reviewTargetsAvailable()
@@ -241,18 +241,10 @@ function closePreview() {
   mode.value = ''
 }
 
-watch(() => props.workspace, () => {
-  if (props.domain === 'names' && mode.value) closePreview()
-})
-
-watch(() => props.selected.join('\u0000'), (keys, previous) => {
-  if (props.domain !== 'names' || !mode.value || mode.value === 'one' || keys === previous) return
-  closePreview()
-})
-
-watch(() => props.one, (value, previous) => {
-  if (props.domain === 'names' && mode.value === 'one' && value !== previous) closePreview()
-})
+// 两个领域共用同一份预览约束。父层重建等值筛选对象时保持当前预览。
+watch(() => JSON.stringify([props.domain, props.workspace, props.one, props.selected, props.filters]), () => {
+  if (mode.value && !starting.value) closePreview()
+}, { flush: 'sync' })
 
 async function start() {
   const current = preview.value
@@ -357,9 +349,7 @@ async function undoApplied() {
     <n-button size="small" secondary :disabled="disabled" @click="open('smart')">{{ tr('AI 智能审查') }}</n-button>
     <n-button size="small" :disabled="disabled" @click="open('deep')">{{ tr('AI 深度审查') }}</n-button>
   </template>
-  <n-modal :show="!!mode" preset="card" style="width:min(540px,95vw)" :mask-closable="false"
-    :title="modalTitle"
-    @update:show="v => { if(!v) mode='' }">
+  <review-modal kind="preview" :show="!!mode" :title="modalTitle" :locked="starting" @close="closePreview">
     <n-space vertical size="large">
       <template v-if="mode !== 'one'">
         <div v-if="domain === 'names'">
@@ -385,7 +375,7 @@ async function undoApplied() {
               <n-radio value="auto">{{ tr('自动应用') }}</n-radio>
             </n-space>
           </n-radio-group>
-          <n-text depth="3" style="font-size: 12px">{{ permissionHints[permission] }}</n-text>
+          <n-text depth="3" style="font-size: 12px">{{ tr(permissionHints[permission]) }}</n-text>
         </n-space>
         <n-space vertical :size="4">
           <n-text depth="2" style="font-size: 12px">{{ tr('已有 AI 判定处理策略') }}</n-text>
@@ -427,6 +417,9 @@ async function undoApplied() {
         <div v-if="preview.readiness_preparing" style="color: var(--rt-warning, #d97706); font-size: 12px; margin-bottom: 6px">
           {{ tr('人名数据正在后台准备或重新扫描，当前预览基于旧版本（v') }}{{ preview.generation ?? 0 }}{{ tr('），请等待完成后再重新预览发送。') }}
         </div>
+        <n-text v-if="(preview.stale && !preview.readiness_preparing) || !preview.digest" type="warning" role="alert">
+          {{ tr('审查范围或配置已变化，请重新预览') }}
+        </n-text>
         <strong>{{ tr('实际送审') }} {{ preview.count }} {{ tr('条') }}</strong>
         <div v-if="domain === 'names'" style="font-size: 12px; margin-top: 2px">
           {{ tr('其中审查建议') }} {{ preview.advice_count ?? 0 }} {{ tr('条，已计入实际送审数量') }}
@@ -452,14 +445,16 @@ async function undoApplied() {
       </div>
       <n-space v-else align="center" role="status"><n-spin size="small" />{{ tr('正在核对范围…') }}</n-space>
       <div class="rt-t2">{{ tr('将向当前模型发送') }}{{ domain==='names'?tr('原文、译文、角色和必要上下文'):tr('相关候选和源码') }}{{ tr('，可能产生费用。') }}{{ domain === 'names' && permission !== 'suggest' ? tr('符合条件的结果会自动写入，可在审查结果中撤销。') : tr('仅更新建议。') }}{{ tr('人工决定始终保留。') }}</div>
+    </n-space>
+    <template v-if="mode" #footer>
       <n-space justify="end">
-        <n-button :disabled="starting" @click="mode=''">{{ tr('取消') }}</n-button>
+        <n-button :disabled="starting" @click="closePreview">{{ tr('取消') }}</n-button>
         <n-button type="primary" :loading="starting" :disabled="!canStart" @click="start">{{ tr('开始审查') }}</n-button>
       </n-space>
-    </n-space>
-  </n-modal>
-  <n-modal :mask-closable="false" :show="!!completion" preset="card" style="width:min(560px,95vw)" :title="tr('AI 自动审查结果')"
-    @update:show="v => { if(!v) completion = null }">
+    </template>
+  </review-modal>
+  <review-modal kind="preview" :show="!!completion" :title="tr('AI 自动审查结果')" :locked="undoing"
+    @close="completion = null">
     <n-space v-if="completion" vertical size="large">
       <ProgressLine v-if="!completion.budget_reached" :value="1" status="success" />
       <div class="review-result" :class="{ warning: completion.stats.failed > 0 || completion.stats.skipped_stale > 0 || completion.stats.skipped_apply > 0 || completion.budget_reached }">
@@ -482,15 +477,17 @@ async function undoApplied() {
         </div>
         <div class="budget-note">{{ tr('预算按请求前的估算值检查，已发出的在途请求仍可能使实际用量超过预算。') }}</div>
       </div>
+    </n-space>
+    <template v-if="completion" #footer>
       <n-space justify="end">
         <n-button v-if="hasBatchId" type="warning" secondary :loading="undoing" :disabled="undoing || completion.undone"
           @click="undoApplied">
           {{ completion.undone ? tr('已撤销') : tr('撤销自动应用') }}
         </n-button>
-        <n-button @click="completion = null">{{ tr('关闭') }}</n-button>
+        <n-button :disabled="undoing" @click="completion = null">{{ tr('关闭') }}</n-button>
       </n-space>
-    </n-space>
-  </n-modal>
+    </template>
+  </review-modal>
 </template>
 <style scoped>
 .estimate { padding:14px; background:var(--rt-surfaceActive); border-radius:8px; }

@@ -24,6 +24,10 @@ const channel = channelArg ? channelArg.split('=')[1] : (process.platform === 'w
 // 仅对隔离样本校验。每个页面等待其独有的控件、数据或空状态。
 const ROUTES = {
   '/projects': '重命名',
+  '/preferences': '重新运行向导',
+  '/logs': '跟随最新日志',
+  '/jobs': '关闭进度框不会停止任务，历史记录在刷新后仍然保留',
+  '/translation': '风格指南',
   '/overview': '最近任务',
   '/project-language': '项目语言与翻译层',
   '/settings': '已激活',
@@ -139,13 +143,15 @@ async function checkQuality(page, path, theme, width) {
       const conflict = page.getByRole('dialog', { name: '修订同名冲突', exact: true })
       await conflict.getByText('Harbor 61', { exact: true }).waitFor()
       const input = conflict.getByRole('textbox', { name: '条目译文 #61', exact: true })
+      await conflict.locator('.selection-bar').getByRole('checkbox').click()
+      await conflict.getByRole('button', { name: 'AI 重译 (1)', exact: true }).waitFor()
       await input.fill('暂存的同名条目')
       if (!await conflict.getByRole('button', { name: 'AI 重译' }).isDisabled()) {
         throw new Error('同名冲突草稿允许直接重译')
       }
       await input.press('Escape')
       const prompt = page.locator('.n-dialog').filter({ hasText: '放弃未保存的修改' })
-      await prompt.getByRole('button', { name: '取消', exact: true }).click()
+      await prompt.getByRole('button', { name: '继续编辑', exact: true }).click()
       await prompt.waitFor({ state: 'hidden' })
       if (await input.inputValue() !== '暂存的同名条目') throw new Error('同名冲突关闭丢失草稿')
       await conflict.getByRole('button', { name: '取消', exact: true }).click()
@@ -165,6 +171,95 @@ async function selectQualityRule(page, label) {
   await rule.click()
   await page.locator('.n-base-select-option').getByText(label, { exact: true }).click()
   await rule.getByText(label, { exact: true }).waitFor()
+}
+
+// 用同一组跨页数据验证两个工作区。只模拟读取和预览，不创建审查任务。
+async function inspectWorkspace(page, path, theme, width) {
+  const names = path === '/names'
+  const domain = names ? 'names' : 'embedded'
+  const title = names ? '人名关联审查' : '内嵌文本审查'
+  const endpoint = '**/api/sessions/*/' + domain + '/review/page'
+  const snippet = '**/api/sessions/*/embedded/snippet?*'
+  const preview = '**/api/sessions/*/review/ai'
+  const rows = Array.from({ length: 32 }, (_, i) => {
+    const id = i + 1
+    const text = 'Welcome to the harbor, Anna! ' + id
+    const file = 'game/harbor.rpy'
+    return names ? {
+      key: 'ui-' + id, fingerprint: 'row-' + id, status: 'bind', confidence: 'high', original: text,
+      before: '欢迎来到港口，安娜！', raw: '欢迎来到港口，安娜！', after: text, kind: 'ui', file, line: id,
+      candidates: [], links: [], context: [], hits: [],
+    } : { id, file, line: id, text, raw: text, ai_keep: 1, ai_reason: '对话框中的显示文字', status: 'pending' }
+  })
+  const tab = names ? 'ready' : 'keep'
+  const requests = []
+  await page.route(endpoint, route => {
+    const { page: num, selection } = route.request().postDataJSON()
+    return route.fulfill({ json: {
+      tab, counts: { [tab]: rows.length }, role_issues: 0, discovery_words: 0, page: num, total: rows.length, selected: 0, proposed: {},
+      rows: rows.slice((num - 1) * 30, num * 30),
+      chosen: selection ? (names ? rows : rows.map(r => String(r.id))) : [],
+    } })
+  })
+  await page.route(snippet, route => route.fulfill({ json: { lines: [{ no: 1, text: 'text "Welcome to the harbor, Anna!"', is_target: true }] } }))
+  await page.route(preview, route => {
+    requests.push(route.request().postDataJSON())
+    return route.fulfill({ json: { total: 2, count: 2, manual: 0, cached: 0, digest: 'fixture' } })
+  })
+  try {
+    await page.getByRole('button', { name: title, exact: true }).click()
+    const modal = page.locator('.rt-review-workspace')
+    const bar = modal.locator('.selection-bar')
+    const box = bar.getByRole('checkbox')
+    await modal.locator('.entry').nth(29).waitFor()
+    await box.click()
+    await bar.getByText('已选 30 条（跨页）').waitFor()
+    await modal.locator('.list-foot').getByText('2', { exact: true }).click()
+    await modal.locator('.entry').nth(2).waitFor({ state: 'detached' })
+    if (await box.isChecked()) throw new Error(title + ' 本页选区误含其他页')
+    await bar.getByRole('button', { name: '全选筛选结果' }).click()
+    await bar.getByText('已选 32 条（跨页）').waitFor()
+    await bar.getByRole('button', { name: '清空选择' }).click()
+    await box.click()
+    await bar.getByText('已选 2 条（跨页）').waitFor()
+    const layout = await modal.evaluate(el => {
+      const search = el.querySelector('.row-controls > .list-search')
+      const scope = el.querySelector('.row-controls > .review-scope')
+      if (!search || !scope || !el.querySelector('.detail > .example')) return false
+      const box = search.getBoundingClientRect()
+      return Math.abs(box.width - 320) < 2 && Math.abs(scope.getBoundingClientRect().width - 190) < 2 &&
+        !el.querySelector('.list-head > button')
+    })
+    if (!layout) throw new Error(title + ' 搜索、筛选、详情或批量操作位置不统一')
+    const fits = await modal.evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      const footer = el.querySelector('.review-actions').getBoundingClientRect()
+      return rect.bottom - footer.bottom < 4 && rect.top >= -1 && rect.bottom <= innerHeight + 1 && el.scrollWidth <= el.clientWidth + 1 &&
+        ['.list-foot', '.review-actions', '.selection-bar', '.detail', '.queue'].every(selector => {
+          const item = el.querySelector(selector)
+          const bounds = item.getBoundingClientRect()
+          return bounds.height > 12 && bounds.bottom <= rect.bottom + 1 && item.scrollWidth <= item.clientWidth + 1
+        })
+    })
+    if (!fits) throw new Error(title + ' 操作区越界或被遮挡')
+    if (width === 1100 && process.env.RT_LAYOUT_SHOTS === '1') {
+      await page.locator('.n-message').first().waitFor({ state: 'hidden', timeout: 12000 })
+      await modal.screenshot({ path: 'notes/review-' + theme + '-' + domain + '.png', animations: 'disabled' })
+    }
+    await modal.getByRole('button', { name: names ? 'AI 自动审查' : 'AI 智能审查' }).click()
+    const dialog = page.locator('.rt-review-preview')
+    await dialog.getByText('实际送审 2 条', { exact: true }).waitFor()
+    const keys = names ? ['ui-31', 'ui-32'] : ['31', '32']
+    if (requests.length !== 1 || requests[0].scope !== 'selected' || requests[0].digest ||
+        JSON.stringify(requests[0].keys) !== JSON.stringify(keys)) throw new Error(title + ' 预览范围错误')
+    await dialog.getByRole('button', { name: '取消' }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await page.keyboard.press('Escape')
+    await modal.waitFor({ state: 'hidden' })
+    console.log('✓', title, width, theme)
+  } finally {
+    for (const url of [endpoint, snippet, preview]) await page.unroute(url)
+  }
 }
 
 async function inspectQuality(page, path, theme, width) {
@@ -251,9 +346,9 @@ async function inspectQuality(page, path, theme, width) {
     if (await entry.inputValue() !== draft) throw new Error('刷新丢失草稿')
     await entry.press('Escape')
     const confirm = page.getByRole('dialog', { name: '放弃未保存的修改？', exact: true })
-    const cancel = confirm.getByRole('button', { name: '取消', exact: true })
+    const cancel = confirm.getByRole('button', { name: '继续编辑', exact: true })
     await cancel.waitFor()
-    if (!await cancel.evaluate(el => el === document.activeElement)) throw new Error('放弃草稿时未聚焦取消')
+    if (!await cancel.evaluate(el => el === document.activeElement)) throw new Error('放弃草稿时未聚焦继续编辑')
     await cancel.click()
     await confirm.waitFor({ state: 'hidden' })
     if (await entry.inputValue() !== draft) throw new Error('取消关闭丢失草稿')
@@ -797,7 +892,7 @@ async function checkJobLog(page) {
 }
 
 // 项目页面必须由真实工作区绑定 sid，浏览器事件和网络拦截仍属于外层 Page。
-const projectPages = new Set(['/overview', '/project-language', '/strings', '/dialogue',
+const projectPages = new Set(['/overview', '/translation', '/project-language', '/strings', '/dialogue',
   '/names', '/glossary', '/font-config', '/export', '/story-graph', '/relations'])
 async function workspacePage(context) {
   const host = await context.newPage()
@@ -852,6 +947,73 @@ async function workspacePage(context) {
   return page
 }
 
+// 只量当前文档可见的页面，不能让隐藏的主页或缓存项目替代当前页通过断言。
+async function checkPageShell(page, path) {
+  const shell = page.locator('.page-shell:visible')
+  await shell.locator('.page-shell__head .page-header__title:visible').first().waitFor()
+  const error = await shell.evaluate(root => {
+    const head = root.querySelector(':scope > .page-shell__head')
+    const body = root.querySelector(':scope > .page-shell__body')
+    if (!body || !head || !head.querySelector('.page-toolbar .page-header__title')?.textContent.trim())
+      return '缺少固定工具栏、标题或滚动区'
+    if (head.scrollWidth > head.clientWidth + 1 || body.scrollWidth > body.clientWidth + 1)
+      return '页头或页面内容横向越界'
+    const search = head.querySelector('.page-filters .list-search')
+    if (search && search.closest('.page-filters').firstElementChild !== search && !search.closest('.page-filters > :first-child'))
+      return '列表搜索应位于筛选行首'
+    if (body.clientHeight < 80) return '内容区高度不足'
+    const before = head.getBoundingClientRect()
+    const top = body.scrollTop
+    body.scrollTop = body.scrollHeight
+    const after = head.getBoundingClientRect()
+    body.scrollTop = top
+    if (Math.abs(before.top - after.top) > 1 || after.bottom > body.getBoundingClientRect().top + 1)
+      return '滚动时页头移位或遮挡内容'
+    for (const button of head.querySelectorAll('button.page-refresh')) {
+      if (!button.matches('.page-toolbar__actions > :last-child') || (!head.querySelector('[role="alert"]') && button.textContent.trim()))
+        return '刷新应为工具栏末位图标按钮'
+      if (!button.title || !button.getAttribute('aria-label')) return '刷新按钮缺少可访问名称'
+    }
+    return ''
+  })
+  if (error) throw new Error(path + ' ' + error)
+  if (!['/preferences', '/sponsor'].includes(path)
+      && !await shell.locator('.page-shell__head .page-refresh:visible').count())
+    throw new Error(path + ' 缺少页级刷新')
+}
+
+async function checkPageForms(page, path, theme) {
+  const actions = {
+    '/projects': ['新建项目', '导入项目'], '/settings': ['新建配置'],
+    '/backups': ['为项目补备份'], '/schedule': ['新建定时任务'],
+  }
+  for (const label of actions[path] || []) {
+    const button = page.locator('.page-shell__head:visible').getByRole('button', { name: label, exact: true })
+    await button.click()
+    const modal = page.locator('.rt-form-modal:visible')
+    try {
+      await modal.locator('.n-card__footer').waitFor()
+      await modal.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished.catch(() => {}))))
+      const bounded = await modal.evaluate(el => {
+        const rect = el.getBoundingClientRect()
+        const content = el.querySelector('.n-card-content')
+        const footer = el.querySelector('.n-card__footer')
+        const before = footer.getBoundingClientRect().top
+        content.scrollTop = content.scrollHeight
+        return rect.top >= -1 && rect.bottom <= innerHeight + 1 && rect.left >= -1 && rect.right <= innerWidth + 1
+          && content.scrollWidth <= content.clientWidth + 1 && Math.abs(footer.getBoundingClientRect().top - before) < 1
+      })
+      if (!bounded) throw new Error(label + ' 表单溢出或操作区移位')
+      if (process.env.RT_LAYOUT_SHOTS === '1' && theme === 'light')
+        await modal.screenshot({ path: 'notes/form-' + label + '.png', animations: 'disabled' })
+    } finally {
+      if (await modal.isVisible()) await page.keyboard.press('Escape')
+      await modal.waitFor({ state: 'hidden' })
+    }
+    if (!await button.isVisible()) throw new Error(label + ' 关闭后未返回原页面')
+  }
+}
+
 const namesOnly = args.includes('--names-only')
 if (namesOnly && !args.includes('--fixture')) throw new Error('--names-only 需要 --fixture 合成项目')
 const browser = await chromium.launch(channel ? { channel } : {})
@@ -901,7 +1063,8 @@ for (const { theme, vp } of scenarios) {
   for (const path of PAGES) {
     const label = `${path} @ ${vp.width}×${vp.height} ${theme}`
     try {
-      await page.goto(base + path, { waitUntil: 'domcontentloaded' })
+      // 路由切换不沿用上一页为表格操作设置的 5 秒超时。
+      await page.goto(base + path, { waitUntil: 'domcontentloaded', timeout: 15000 })
       await page.waitForSelector(path === '/usage' ? '.usage-requests tbody tr' : '.n-data-table-tbody .n-data-table-tr', { timeout: 20000 })
       // 升级后的更新日志等模态层：Esc 关掉（不点「知道了」，避免写回服务端状态）
       await page.keyboard.press('Escape')
@@ -913,6 +1076,7 @@ for (const { theme, vp } of scenarios) {
       if (!await start.evaluate(el => document.hasFocus() && document.activeElement !== el &&
           document.activeElement !== document.body && document.activeElement?.getClientRects().length > 0))
         throw new Error('Tab 未将焦点移到当前页面的下一个可见控件')
+      if (args.includes('--fixture')) await checkPageShell(page, path)
       const m = await page.evaluate(measure)
       if (m.skip) { skipped++; console.log(`  跳过 ${label}：${m.skip}`); continue }
       checked++
@@ -935,6 +1099,7 @@ for (const { theme, vp } of scenarios) {
       if (args.includes('--fixture') && qualityWidths.includes(vp.width) && qualityPages[path]) {
         page.setDefaultTimeout(6000)
         await checkQuality(page, path, theme, vp.width)
+        if (path === '/names' || path === '/strings') await inspectWorkspace(page, path, theme, vp.width)
       }
       if (!problems.length && args.includes('--fixture') && path === '/glossary') {
         for (const label of ['提取来源', '录入方式']) {
@@ -1048,6 +1213,8 @@ for (const { theme, vp } of scenarios) {
       try {
         await page.goto(base + path, { waitUntil: 'domcontentloaded', timeout: 15000 })
         await page.getByText(text, { exact: true }).first().waitFor({ timeout: 8000 })
+        await checkPageShell(page, path)
+        await checkPageForms(page, path, theme)
         if (path === '/prompts') await checkPrompts(page, theme)
         if (!page.matchesRoute(path)) throw new Error('路由意外跳转')
         if (await page.locator('html').getAttribute('data-theme') !== theme) throw new Error('主题未生效')
@@ -1152,7 +1319,11 @@ if (args.includes('--fixture')) {
     await page.locator('html[lang="ar"][dir="rtl"]').waitFor()
     await page.goto(base + '/usage', { waitUntil: 'domcontentloaded' })
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.locator('html[lang="ar"][dir="rtl"] .usage-requests tbody tr').first().waitFor()
+    // 模拟请求在套件开头产生，RTL 复验可能已经跨过本地午夜。
+    // 先验证刷新保留语言与方向，再显式选择覆盖样本日期的范围。
+    const rtlUsage = page.locator('html[lang="ar"][dir="rtl"] .usage')
+    if (args.includes('--fixture')) await rtlUsage.locator('.filters select').first().selectOption('7')
+    await rtlUsage.locator('.usage-requests tbody tr').first().waitFor()
     if (await page.locator('.page-shell__body').evaluate(el => el.scrollWidth > el.clientWidth + 1))
       throw new Error('RTL 用量页横向越界')
     if (/[\u4e00-\u9fff]/.test(await page.locator('.usage-requests thead').innerText()))

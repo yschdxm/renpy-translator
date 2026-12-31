@@ -169,7 +169,7 @@ Vælg poster på tværs af sider under «Behandlet», og klik på «Fortryd valg
 
 Filtrer efter **Ignoreret** under **Behandlet**, vælg linjerne, og klik på **Fortryd ignorering**. Hvis den tidligere tilknytning stadig er gyldig, og teksten ikke er ændret, gendannes den. Hvis en ældre version ikke gemte tilknytninger, karakteren er ugyldig, eller teksten er ændret, bevares den aktuelle tekst og navnene sammenholdes igen.
 
-Afkrydsningsfeltet i gennemgangslistens overskrift omfatter alle sider, der matcher filtrene i den aktuelle kategori. Før en AI-gennemgang startes, kontrolleres antallet af poster, håndteringen af eksisterende resultater og tokenbudgettet under avancerede valg. Navnegennemgang kan kun generere forslag eller automatisk anvende kvalificerede resultater. Når en batch fortrydes, bevares senere ændringer.
+Rækkevalg bevares på tværs af sider. Afkrydsningsfeltet i overskriften påvirker kun denne side. «Vælg alle filterresultater» ved siden af dækker alle sider. Før en AI-gennemgang startes, kontrolleres antallet af poster, håndteringen af eksisterende resultater og tokenbudgettet under avancerede valg. Navnegennemgang kan kun generere forslag eller automatisk anvende kvalificerede resultater. Når en batch fortrydes, bevares senere ændringer.
 
 - Kun forslag
 - Balanceret (anbefales) · Resultater med høj sikkerhed anvendes automatisk; resten bevares som forslag eller afventer manuel bekræftelse.
@@ -316,6 +316,10 @@ Ved eksport til Android indgår downloads i den samlede status. Mængden af over
 Pak hele Android-ZIP-filen ud, og installer APK-filen som beskrevet i README.txt. Vælg mappen eller alle .rtdata-filerne på én gang ved første start. Installationsvejledningen og beskeder om delfiler i appen vises på projektets målsprog. Systemets filvælger bruger enhedens sprog.
 
 ![Eksportér spil](../screenshots/06-export.png)
+
+**Løs navnekonflikter** · Afkrydset → Oversæt igen med AI → Bekræft → Gem
+
+Opretter kun et udkast. Det kan koste penge.
 
 Ret ødelagte variabler eller markører post for post; ellers bevarer disse poster originalteksten ved eksport. Hvis en oversættelse er i konflikt med en term eller et karakternavn med samme navn, bruges postens oversættelse.
 

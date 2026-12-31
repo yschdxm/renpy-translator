@@ -78,6 +78,20 @@ describe('PathsPage 路径配置页', () => {
     runJobMock.mockReset()
   })
 
+  it('刷新同步未编辑的目录，已手动清空的草稿保持为空', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ data_dir: 'a' })
+    const wrapper = mount(PathsPage, { global: { plugins: [pinia] } })
+    await flushPromises()
+    const field = wrapper.findAllComponents(NInput).find(i => i.props('placeholder') === '新数据目录')!
+    for (const path of ['b', 'c']) {
+      vi.mocked(api.get).mockResolvedValueOnce({ data_dir: path })
+      await wrapper.get('button[title="刷新"]').trigger('click')
+      await flushPromises()
+      expect(field.props('value')).toBe(path === 'b' ? 'b' : '')
+      field.vm.$emit('update:value', '')
+    }
+  })
+
   it('无 SDK 时显示空提示，支持刷新和 GUI 浏览数据目录', async () => {
     vi.mocked(nativeReady).mockResolvedValueOnce(true)
     vi.mocked(api.get).mockResolvedValueOnce({ sdks: [], data_dir: 'C:\\rt-home' })

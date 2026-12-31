@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
+import RevisionField from './RevisionField.vue'
+import ReviewModal from './ReviewModal.vue'
 import PersistentConfirm from './PersistentConfirm.vue'
 /** 失败条目核验对话框：批次翻译中未译出/存疑的条目，
  *  AI 曾返回但被拒的译文默认填进译文框（像翻译页一样行内直接修改），
  *  点「采用」或按 Enter 才落库——不自动保存，改错了关掉也不会误写。 */
-import { onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import {
-  NButton, NEmpty, NInput, NModal, NPagination, NSpace, NTag,
+  NButton, NEmpty, NPagination, NSpace, NTag,
   NText, useMessage,
 } from 'naive-ui'
 import { api, toastError, toastOk } from '../api/client'
@@ -82,6 +84,8 @@ const PAGE_SIZE = 50
 const total = ref(0)
 let version = 0
 const adopting = ref(false)
+const clearing = ref(false)
+const writing = computed(() => adopting.value || clearing.value || !!savingIds.value.size || !!translatingIds.value.size)
 function invalidate() {
   version++
   closeChoices()
@@ -169,7 +173,7 @@ async function retrySelected() {
 
 // ---- 单句 AI 翻译 ----
 async function translateOne(it: FailedItem) {
-  if (loading.value || !items.value.includes(it) || savingIds.value.has(it.id) || translatingIds.value.has(it.id)) return
+  if (it.edited || clearing.value || adopting.value || loading.value || !items.value.includes(it) || savingIds.value.has(it.id) || translatingIds.value.has(it.id)) return
   const request = version
   translatingIds.value.add(it.id)
   try {
@@ -185,7 +189,7 @@ async function translateOne(it: FailedItem) {
 // ---- 采用译文（显式确认才落库；Enter 同效） ----
 async function commitEdit(it: FailedItem, draft = it.draft) {
   const value = draft.trim()
-  if (!value || loading.value || !items.value.includes(it) || draft !== it.draft ||
+  if (!value || clearing.value || loading.value || !items.value.includes(it) || draft !== it.draft ||
     savingIds.value.has(it.id) || translatingIds.value.has(it.id)) return
   const request = version
   savingIds.value.add(it.id)
@@ -215,7 +219,7 @@ function adoptableCount(): number {
 // ---- 采用本页：把当前页非空译文框的内容落库（逐条复用采用逻辑） ----
 // 清空暂存由后端全量处理；采用是逐条 PATCH，只作用于当前页
 async function adoptAll() {
-  if (adopting.value) return
+  if (writing.value || loading.value) return
   const request = version
   const entries = items.value.map(it => ({ it, draft: it.draft }))
   adopting.value = true
@@ -231,6 +235,8 @@ async function adoptAll() {
 
 // ---- 清空暂存 ----
 async function clearAll() {
+  if (!props.show || writing.value || loading.value || !total.value) return
+  clearing.value = true
   const request = version
   try {
     await api.del(`/api/current/texts/${props.contentType}/failed-batches`)
@@ -242,38 +248,35 @@ async function clearAll() {
     toastOk(message, tr('暂存已清空，条目保持未翻译'))
   } catch (e) {
     if (request === version) toastError(message, e)
-  }
+  } finally { clearing.value = false }
 }
 </script>
 
 <template>
-  <n-modal :mask-closable="false"
-    :show="show" preset="card" :title="tr('翻译失败的条目')"
-    style="width: min(820px, 96vw)" @update:show="emit('update:show', $event)"
-  >
+  <review-modal refreshable :refresh-disabled="writing || loading" @refresh="load"
+    kind="revision" :show="show" :title="tr('翻译失败的条目')" :block-escape="!!choices"
+    @close="emit('update:show', false)">
     <n-text depth="3" style="font-size: 12px; display: block; margin-bottom: 10px">
       {{ tr('以下条目在批次翻译中未译出（模型未返回或译文存疑）。AI 曾返回的译文已填进译文框， 可直接修改，点击「采用」或按回车后保存，不会自动保存。 直接关闭则保持未翻译，下次「全部翻译」会重新拾起。') }}
     </n-text>
 
     <n-space align="center" style="margin-bottom: 10px" wrap>
       <n-button size="small" type="primary" :loading="checking"
-                :disabled="total === 0 || loading || isRunning || adopting || !!savingIds.size || !!translatingIds.size" @click="retryAll">
+                :disabled="total === 0 || loading || isRunning || writing" @click="retryAll">
         {{ tr('全部重试（') }}{{ total }} {{ tr('条）') }}
       </n-button>
-      <n-button size="small" type="primary" secondary :loading="adopting" :disabled="loading || adoptableCount() === 0" @click="adoptAll">
+      <n-button size="small" type="primary" secondary :loading="adopting" :disabled="writing || loading || adoptableCount() === 0" @click="adoptAll">
         {{ tr('采用本页（') }}{{ adoptableCount() }} {{ tr('条）') }}
       </n-button>
       <PersistentConfirm @positive-click="clearAll">
         <template #trigger>
-          <n-button size="small" quaternary :disabled="total === 0">{{ tr('清空暂存') }}</n-button>
+          <n-button size="small" quaternary :disabled="writing || loading || total === 0">{{ tr('清空暂存') }}</n-button>
         </template>
         {{ tr('清空后这些条目保持未翻译，可被下次「全部翻译」重新拾起。确定清空？') }}
       </PersistentConfirm>
-      <n-button size="small" quaternary @click="load">{{ tr('刷新') }}</n-button>
     </n-space>
 
-    <n-modal :show="!!choices" preset="card" :title="tr('失败条目重试')" :mask-closable="false"
-             style="width: min(620px, 94vw)" @update:show="!$event && closeChoices()">
+    <review-modal kind="preview" :show="!!choices" :title="tr('失败条目重试')" @close="closeChoices">
       <n-space vertical>
         <n-text>{{ tr('请从原任务恢复未完成条目') }}</n-text>
         <n-text v-if="unassigned || !choices?.length" type="warning">
@@ -290,15 +293,17 @@ async function clearAll() {
           </n-button>
         </div>
         <n-text v-if="selected">{{ tr('重试未完成条目') }} · #{{ selected.id }} · {{ selected.remaining }} {{ tr('条') }}</n-text>
+      </n-space>
+      <template #footer>
         <n-space justify="end">
           <n-button @click="closeChoices">{{ tr('取消') }}</n-button>
           <n-button type="primary" :disabled="!selected || isRunning" @click="retrySelected">{{ tr('重试未完成条目') }}</n-button>
         </n-space>
-      </n-space>
-    </n-modal>
+      </template>
+    </review-modal>
     <n-empty v-if="!loading && total === 0" :description="tr('没有翻译失败的条目')" />
 
-    <div class="modal-scroll">
+    <div class="revision-list">
       <details v-if="detached.length" open style="margin-bottom: 10px">
         <summary>{{ tr('未保存') }} · {{ tr('草稿') }} · {{ tr('差异对照') }} ({{ detached.length }})</summary>
         <div v-for="row in detached" :key="draftKey(row)"
@@ -307,41 +312,36 @@ async function clearAll() {
           <div>{{ tr('草稿') }} · {{ row.draft }}</div>
         </div>
       </details>
-      <div v-for="it in items" :key="it.id"
-           style="border: 1px solid var(--rt-border); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px">
+      <div v-for="it in items" :key="it.id" class="revision-row">
         <n-space align="center" justify="space-between" wrap style="margin-bottom: 4px">
           <n-space align="center">
             <n-text depth="3" style="font-size: 12px">#{{ it.id }}</n-text>
             <n-tag v-if="it.character" size="small" type="info">{{ it.character }}</n-tag>
             <n-tag size="small" type="warning">{{ it.reason }}</n-tag>
           </n-space>
-          <n-space align="center">
-            <n-button
-              size="tiny" type="primary" quaternary
-              :loading="translatingIds.has(it.id)" @click="translateOne(it)"
-            >{{ tr('AI翻译') }}</n-button>
-            <n-button
-              size="tiny" type="success" :disabled="!it.draft.trim()"
-              :loading="savingIds.has(it.id)" @click="commitEdit(it)"
-            >{{ tr('采用') }}</n-button>
-          </n-space>
         </n-space>
         <div style="font-size: 13px; white-space: pre-wrap">{{ it.original_text }}</div>
-        <n-input
-          :value="it.draft" type="textarea" size="small"
+        <revision-field
+          :value="it.draft" :input-props="{ 'aria-label': tr('修订译文') + ' #' + it.id }"
           @update:value="value => { it.draft = value; it.edited = value !== (it.rejected || '') }"
-          :autosize="{ minRows: 1, maxRows: 4 }"
           :placeholder="it.rejected ? tr('AI 译文（未通过校验），可直接修改') : tr('输入译文')"
-          style="margin-top: 6px"
-          :disabled="savingIds.has(it.id) || translatingIds.has(it.id)"
+          :disabled="adopting || clearing || savingIds.has(it.id) || translatingIds.has(it.id)"
           @keydown.enter="acceptOnEnter($event, it)"
-        />
+        >
+          <n-button
+            size="small"
+            :disabled="it.edited || clearing || adopting || loading || savingIds.has(it.id)" :loading="translatingIds.has(it.id)" @click="translateOne(it)"
+          >{{ tr('AI翻译') }}</n-button>
+          <n-button
+            size="small" type="primary" :disabled="adopting || clearing || loading || translatingIds.has(it.id) || !it.draft.trim()"
+            :loading="savingIds.has(it.id)" @click="commitEdit(it)"
+          >{{ tr('采用') }}</n-button>
+        </revision-field>
       </div>
     </div>
-    <n-pagination
-      v-if="total > PAGE_SIZE" v-model:page="page"
-      :item-count="total" :page-size="PAGE_SIZE"
-      size="small" style="margin-top: 8px; justify-content: center"
-    />
-  </n-modal>
+    <template v-if="total > PAGE_SIZE" #footer>
+      <n-pagination v-model:page="page" :disabled="writing || loading" :item-count="total" :page-size="PAGE_SIZE"
+        size="small" style="justify-content:center" />
+    </template>
+  </review-modal>
 </template>

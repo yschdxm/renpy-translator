@@ -12,7 +12,7 @@ import {
   NModal, NSelect, NSpace, NSpin, NSwitch, NTag,
   NText, useMessage,
 } from 'naive-ui'
-import { PlayOutline, RefreshOutline } from '@vicons/ionicons5'
+import { PlayOutline } from '@vicons/ionicons5'
 import * as echarts from 'echarts'
 import { DagreLayout } from '@antv/layout'
 
@@ -20,6 +20,9 @@ import { api, toastError } from '../api/client'
 import { renderIcon } from '../components/icons'
 import { GT } from '../components/graph-theme'
 import { MiniMap, makeChart } from '../components/echarts-utils'
+import { usePageLoad } from '../composables/usePageLoad'
+import PageRefresh from '../components/PageRefresh.vue'
+import { usePageActivation } from '../composables/pageActivation'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
@@ -114,9 +117,9 @@ const ROUND_RECT_PATH = 'path://M5.2,0 L186.8,0 A5.2,5.2 0 0 1 192,5.2 '
 const DOT_GAP = 16
 
 const message = useMessage()
+const { isActive } = usePageActivation()
 const jobsStore = useJobsStore()
 
-const loading = ref(true)
 const data = ref<SceneData | null>(null)
 const searchInput = ref('')
 const search = ref('')
@@ -143,18 +146,17 @@ watch(searchInput, (v) => {
   searchTimer = setTimeout(() => { search.value = v }, 300)
 })
 
-async function load() {
-  loading.value = true
-  try {
-    data.value = await api.get<SceneData>('/api/current/graph/scenes')
-  } catch (e) {
-    toastError(message, e)
-  } finally {
-    loading.value = false
-  }
-}
+const { loading, failed, refresh: load } = usePageLoad(
+  () => api.get<SceneData>('/api/current/graph/scenes'),
+  result => { data.value = result },
+  e => toastError(message, e),
+)
+const building = ref(false)
+const writing = ref(false)
 
 async function build(incremental: boolean) {
+  if (building.value || loading.value || failed.value || writing.value) return
+  building.value = true
   try {
     const d = await jobsStore.prepare(() => api.post<{ job_id: string }>(
       '/api/current/graph/story/build',
@@ -162,6 +164,8 @@ async function build(incremental: boolean) {
     jobsStore.track(d.job_id)
   } catch (e) {
     toastError(message, e)
+  } finally {
+    building.value = false
   }
 }
 
@@ -1035,6 +1039,7 @@ const selected = ref<ApiScene | null>(null)
 const dialogue = ref<DialogueLine[]>([])
 const dialogueLoading = ref(false)
 
+let detailVersion = 0
 async function openScene(sceneId: string) {
   const s = data.value?.scenes.find((x) => x.scene_id === sceneId)
   if (!s) return
@@ -1042,14 +1047,15 @@ async function openScene(sceneId: string) {
   drawerOpen.value = true
   dialogue.value = []
   dialogueLoading.value = true
+  const ticket = ++detailVersion
   try {
     const r = await api.get<{ lines: DialogueLine[] }>(
       `/api/current/graph/scenes/${encodeURIComponent(sceneId)}/dialogue`)
-    dialogue.value = r.lines
+    if (ticket === detailVersion) dialogue.value = r.lines
   } catch (e) {
-    toastError(message, e)
+    if (ticket === detailVersion) toastError(message, e)
   } finally {
-    dialogueLoading.value = false
+    if (ticket === detailVersion) dialogueLoading.value = false
   }
 }
 
@@ -1093,11 +1099,12 @@ function openThumbPicker() {
 async function applyThumb() {
   const s = selected.value
   if (!s || !pickThumb.value) return
-  await setSceneThumb(s, pickThumb.value)
-  pickerOpen.value = false
+  if (await setSceneThumb(s, pickThumb.value)) pickerOpen.value = false
 }
 
 async function setSceneThumb(s: ApiScene, file: string) {
+  if (writing.value) return
+  writing.value = true
   try {
     await api.post('/api/current/graph/story/thumb_pref',
                    { scene_id: s.scene_id, file })
@@ -1110,8 +1117,11 @@ async function setSceneThumb(s: ApiScene, file: string) {
         : ''
       chart.setOption({ series: [{ data: allNodeData() }] })
     }
+    return true
   } catch (e) {
     toastError(message, e)
+  } finally {
+    writing.value = false
   }
 }
 
@@ -1132,10 +1142,10 @@ function speakersOfFull(s: ApiScene) {
           <page-header :title="tr('剧情分支图')" help-section="9" />
         </template>
         <template #actions>
-          <n-button size="small" :render-icon="renderIcon(RefreshOutline)" @click="build(false)">
-            {{ hasGraph ? tr('重新构建') : tr('构建剧情图') }}
+          <n-button v-if="hasGraph" size="small" type="primary" :loading="building" :disabled="loading || failed || writing" :render-icon="renderIcon(PlayOutline)" @click="build(false)">
+            {{ tr('重新构建') }}
           </n-button>
-          <n-button v-if="hasGraph" size="small" quaternary @click="build(true)">
+          <n-button v-if="hasGraph" size="small" quaternary :disabled="loading || building || failed || writing" @click="build(true)">
             {{ tr('增量更新') }}
           </n-button>
         </template>
@@ -1150,6 +1160,7 @@ function speakersOfFull(s: ApiScene) {
           <n-tag size="small" type="warning">{{ tr('黄=部分') }}</n-tag>
           <n-tag size="small">{{ tr('灰=未译') }}</n-tag>
         </template>
+        <template #refresh><page-refresh :loading="loading" :failed="failed" :disabled="building || writing" @refresh="load" /></template>
       </page-toolbar>
       <div class="page-filters">
         <template v-if="hasGraph">
@@ -1178,10 +1189,10 @@ function speakersOfFull(s: ApiScene) {
 
     <div class="body">
       <div v-if="loading" class="empty-wrap"><n-spin size="large" /></div>
-      <div v-else-if="!hasGraph" class="empty-wrap">
+      <div v-else-if="!failed && !hasGraph" class="empty-wrap">
         <n-empty :description="tr('尚未构建剧情图')">
           <template #extra>
-            <n-button type="primary" :render-icon="renderIcon(PlayOutline)"
+            <n-button type="primary" :loading="building" :disabled="loading || failed || writing" :render-icon="renderIcon(PlayOutline)"
                       @click="build(false)">
               {{ tr('构建剧情图') }}
             </n-button>
@@ -1192,7 +1203,7 @@ function speakersOfFull(s: ApiScene) {
       <div v-show="hasGraph" ref="minimapEl" class="minimap" />
     </div>
 
-    <n-drawer :mask-closable="false" v-model:show="drawerOpen" :width="440">
+    <n-drawer v-if="isActive" :mask-closable="false" v-model:show="drawerOpen" :width="440">
       <n-drawer-content v-if="selected" closable
                         :title="selected.title || selected.scene_id">
         <n-space vertical size="medium">
@@ -1298,15 +1309,15 @@ function speakersOfFull(s: ApiScene) {
     </n-drawer>
 
     <!-- 缩略图候选选择（随用随调，关闭即销毁） -->
-    <n-modal :mask-closable="false" v-model:show="pickerOpen" preset="card" :title="tr('更换缩略图')"
-             style="width: min(760px, 96vw)">
+    <n-modal v-if="isActive" class="rt-modal-standard rt-form-modal" :mask-closable="false" v-model:show="pickerOpen" :closable="!writing" :close-on-esc="!writing" preset="card" :title="tr('更换缩略图')"
+            >
       <div class="thumb-grid picker">
         <img v-for="f in pagedThumbs" :key="f"
              :src="scopedUrl(`/api/current/graph/story/thumb/${encodeURIComponent(f)}`)"
              loading="lazy" class="thumb-cand"
              :class="{ active: f === pickThumb }"
              :alt="tr('候选')"
-             @click="pickThumb = f" />
+             @click="!writing && (pickThumb = f)" />
       </div>
       <n-space v-if="pickTotal > 9" justify="center" style="margin-top: 12px">
         <n-pagination v-model:page="pickPage" :page-size="9"
@@ -1314,9 +1325,9 @@ function speakersOfFull(s: ApiScene) {
       </n-space>
       <template #footer>
         <n-space justify="end">
-          <n-button @click="pickerOpen = false">{{ tr('取消') }}</n-button>
+          <n-button :disabled="writing" @click="pickerOpen = false">{{ tr('取消') }}</n-button>
           <n-button type="primary" :disabled="!pickThumb"
-                    @click="applyThumb">
+                    :loading="writing" @click="applyThumb">
             {{ tr('确定') }}
           </n-button>
         </n-space>

@@ -2,7 +2,7 @@
 import { tr, uiLocale } from '../i18n'
 /** 页面帮助：顶部右侧 ? 按钮，弹出说明书对应章节（与各语言手册同源）
  *  section 支持逗号分隔多章节（如 '3,7'） */
-import { ref, watch } from 'vue'
+import { onDeactivated, ref, watch } from 'vue'
 import { NButton, NModal, NText, NTooltip } from 'naive-ui'
 import { HelpCircleOutline } from '@vicons/ionicons5'
 import { pageHelp } from '../helpContent'
@@ -10,6 +10,7 @@ import { pageHelp } from '../helpContent'
 const props = defineProps<{ section: string }>()
 
 const show = ref(false)
+onDeactivated(() => { show.value = false })
 const help = ref<{ title: string; html: string }[]>([])
 const loading = ref(false)
 const failed = ref(false)
@@ -46,9 +47,9 @@ watch([show, uiLocale, () => props.section, retry], async (_, __, onCleanup) => 
     {{ tr('使用说明') }}
   </n-tooltip>
 
-  <n-modal :mask-closable="false" v-model:show="show" preset="card"
+  <n-modal class="rt-modal-standard rt-detail-modal" :mask-closable="false" v-model:show="show" preset="card"
            :title="help.map((h) => h.title).join(' · ') || tr('使用说明')"
-           style="width: min(720px, 96vw)">
+          >
     <div class="modal-scroll">
       <n-text v-if="loading" role="status">{{ tr('加载中…') }}</n-text>
       <n-button v-else-if="failed" @click="retry++">{{ tr('重试') }}</n-button>

@@ -10,13 +10,13 @@ import { useRouter } from 'vue-router'
 import {
   NButton, NCard, NEmpty, NIcon, NSpace, NTag, NText, useMessage,
 } from 'naive-ui'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import ProgressLine from '../components/ProgressLine.vue'
 import UpdateReportDialog from '../components/UpdateReportDialog.vue'
-import { ArrowForwardOutline, RefreshOutline } from '@vicons/ionicons5'
-import { renderIcon } from '../components/icons'
+import { ArrowForwardOutline } from '@vicons/ionicons5'
 import { api, toastError } from '../api/client'
 import { NEXT_STEP_META, nextStep } from '../composables/onboarding'
 import { useJobsStore } from '../stores/jobs'
@@ -208,6 +208,8 @@ async function reload() {
   try {
     await session.refresh()
     await loadSideData()
+  } catch (e) {
+    toastError(message, e)
   } finally {
     sideLoading.value = false
   }
@@ -275,12 +277,9 @@ const progressRows = computed(() => {
     <template #head>
       <page-toolbar>
         <template #title>
-          <page-header help-section="22" :title="session.currentProject || tr('项目概览')" />
+          <page-header help-section="22" :title="tr('项目概览')" :subtitle="session.currentProject || undefined" />
         </template>
-        <template #actions>
-          <n-button size="small" :loading="sideLoading" :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="reload" />
-        </template>
+        <template #refresh><page-refresh :loading="sideLoading" @refresh="reload" /></template>
       </page-toolbar>
     </template>
 

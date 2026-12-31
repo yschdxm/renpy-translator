@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import DiscardDraftDialog from './DiscardDraftDialog.vue'
 import { tr } from '../i18n'
 import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
+import RevisionField from './RevisionField.vue'
+import ReviewModal from './ReviewModal.vue'
+import DraftBatchBar from './DraftBatchBar.vue'
+import { useDraftBatch } from '../composables/useDraftBatch'
 import PersistentConfirm from './PersistentConfirm.vue'
 import {
-  NButton, NEmpty, NInput, NModal, NPagination, NSpace, NSpin, NTag, NText,
+  NButton, NCheckbox, NEmpty, NPagination, NSpace, NSpin, NTag, NText,
   useMessage,
 } from 'naive-ui'
 import { api, toastError, toastOk } from '../api/client'
@@ -36,6 +41,7 @@ interface Row extends OverrideConflict {
   draftEntry: string
   draftInjected: string
   stale?: boolean
+  uncertain?: boolean
 }
 
 const rows = ref<Row[]>([])
@@ -65,7 +71,23 @@ const dirty = computed(() => rows.value.some(edited))
 const drafts = useReviewDraft(() => 'export.conflicts', rows, edited,
   ({ kind, label, original, entry, injected, entry_kind, entry_id, variable, revision, draftEntry, draftInjected }) =>
     ({ kind, label, original, entry, injected, entry_kind, entry_id, variable, revision, draftEntry, draftInjected }))
+const { selected, select, controls: batch, clear, progress, stopping } = useDraftBatch<Row>({
+  filtered: () => rows.value, shown: () => pageRows.value, enabled: () => props.hasTranslator,
+  eligible: r => editable(r) && !edited(r),
+  model: modelRevision, loading, busy, epoch: () => epoch, valid: token => token === epoch && props.show,
+  label: r => tr(r.label) + ' · ' + r.entry_kind + ' #' + r.entry_id,
+  request: (r, model) => post(r, 'suggest', '', model),
+  receive(r, draft) { r.draftEntry = draft; r.uncertain = false },
+  failed(r, error) { r.uncertain = true; reportError(r, error) },
+})
+let pendingLeave: ((allow: boolean) => void) | undefined
+function resolveDiscard(allow: boolean) {
+  discard.value = false
+  pendingLeave?.(allow)
+  pendingLeave = undefined
+}
 function confirmDiscard() {
+  resolveDiscard(true)
   drafts.discard()
   emit('update:show', false)
 }
@@ -77,8 +99,10 @@ function requestClose() {
 if (getCurrentInstance()?.appContext.config.globalProperties.$router) {
   onBeforeRouteLeave(() => {
     if (!props.show || (!dirty.value && !busy.value)) return true
-    requestClose()
-    return false
+    if (busy.value) return false
+    pendingLeave?.(false)
+    discard.value = true
+    return new Promise<boolean>(resolve => { pendingLeave = resolve })
   })
 }
 function protect(event: BeforeUnloadEvent) {
@@ -94,6 +118,7 @@ watch(() => props.show && (busy.value || dirty.value), (value, _, cleanup) => {
 
 async function load() {
   if (busy.value || loading.value) return
+  clear()
   const token = ++epoch
   loading.value = true
   failed.value = false
@@ -123,16 +148,40 @@ async function load() {
 
 watch(() => [props.show, props.project], () => {
   ++epoch
-  discard.value = busy.value = loading.value = false
+  resolveDiscard(false)
+  clear()
+  progress.value = ''
+  stopping.value = busy.value = loading.value = false
   modelRevision.value = ''
   drafts.detach()
   page.value = 1
   if (props.show) void load()
 }, { immediate: true, flush: 'sync' })
-onBeforeUnmount(() => { ++epoch })
+onBeforeUnmount(() => { ++epoch; resolveDiscard(false) })
 
 function canEdit(r: Row) {
-  return !busy.value && !loading.value && !r.stale && !!r.revision && !!r.entry_kind && !!r.entry_id
+  return !busy.value && !loading.value && editable(r)
+}
+function editable(r: Row) {
+  return !r.stale && !!r.revision && !!r.entry_kind && !!r.entry_id
+}
+
+function post(r: Row, action: string, translation: string, model?: string) {
+  return api.post<{ draft: string }>(
+    '/api/current/quality/' + r.entry_kind + '/' + r.entry_id,
+    { action, project: props.project, revision: r.revision, reference: r.kind,
+      ...(action === 'suggest' ? { model_revision: model } : {}),
+      variable: r.variable ?? '', translation })
+}
+
+function reportError(r: Row, error: unknown) {
+  const code = (error as { code?: string } | null)?.code
+  if (code === 'SCOPE_CHANGED') modelRevision.value = ''
+  else if (code === 'QUALITY_CONFLICT') {
+    select(r, false)
+    r.stale = true
+    toastError(message, tr('选中条目已变化，请刷新后重新选择'))
+  } else toastError(message, code === 'QUALITY_INVALID' ? tr('校验失败') : error)
 }
 
 function confirmSuggestion(r: Row) {
@@ -144,19 +193,16 @@ async function revise(r: Row, action: 'save' | 'save_reference' | 'suggest', mod
   if (!canEdit(r) || !rows.value.includes(r)) return
   const suggest = action === 'suggest'
   const entry = action === 'save'
-  if (suggest && (!props.hasTranslator || edited(r) || !model || model !== modelRevision.value)) return
+  if (suggest && (selected.size || !props.hasTranslator || edited(r) || !model || model !== modelRevision.value)) return
   const translation = suggest ? '' : entry ? r.draftEntry : r.draftInjected
   if (!suggest && !translation.trim()) return
   const token = epoch
   busy.value = true
   try {
-    const result = await api.post<{ draft: string }>(
-      '/api/current/quality/' + r.entry_kind + '/' + r.entry_id,
-      { action, project: props.project, revision: r.revision, reference: r.kind,
-        ...(suggest ? { model_revision: model } : {}),
-        variable: r.variable ?? '', translation })
+    const result = await post(r, action, translation, model)
     if (token !== epoch) return
     if (suggest) {
+      r.uncertain = false
       r.draftEntry = result.draft
       return
     }
@@ -168,13 +214,8 @@ async function revise(r: Row, action: 'save' | 'save_reference' | 'suggest', mod
     await load()
   } catch (e) {
     if (token !== epoch) return
-    const code = (e as { code?: string })?.code
-    if (code === 'SCOPE_CHANGED') {
-      modelRevision.value = ''
-    } else if (code === 'QUALITY_CONFLICT') {
-      r.stale = true
-      toastError(message, tr('选中条目已变化，请刷新后重新选择'))
-    } else toastError(message, code === 'QUALITY_INVALID' ? tr('校验失败') : e)
+    if (suggest) r.uncertain = true
+    reportError(r, e)
   } finally {
     if (token === epoch) busy.value = false
   }
@@ -182,33 +223,34 @@ async function revise(r: Row, action: 'save' | 'save_reference' | 'suggest', mod
 </script>
 
 <template>
-  <n-modal
-    :show="show" preset="card" style="width: min(900px, 96vw)"
-    :title="tr('修订同名冲突')" role="dialog" :aria-label="tr('修订同名冲突')" :mask-closable="false"
-    :closable="!busy" :close-on-esc="!busy" @update:show="requestClose"
-  >
+  <review-modal refreshable :refresh-disabled="busy || loading" @refresh="load"
+    kind="revision" :show="show" :title="tr('修订同名冲突')" :locked="busy"
+    :block-escape="discard" @close="requestClose">
     <n-space vertical size="medium">
       <n-text depth="3" style="font-size: 12px">
         {{ tr('以下参考译文与同原文的条目译文不同，导出以条目译文为准。可以编辑任一侧并保存，也可让 AI 重译条目。两侧一致后，该行会从清单移除。') }}
       </n-text>
 
+      <n-space align="center">
+        <n-text>{{ rows.length }} {{ tr('条') }}</n-text>
+      </n-space>
+      <draft-batch-bar v-if="hasTranslator && rows.length" :batch="batch" />
       <n-spin :show="loading">
         <n-space v-if="failed || (!loading && hasTranslator && rows.length && !modelRevision)" align="center">
           <n-text v-if="failed" type="warning">{{ rows.length ? tr('刷新失败，仍显示上次结果') : tr('检查失败') }}</n-text>
           <n-text v-else type="warning" role="alert">{{ tr('审查范围或配置已变化，请重新预览') }}</n-text>
-          <n-button size="small" :disabled="busy || loading" @click="load">{{ tr('刷新') }}</n-button>
         </n-space>
         <n-empty
           v-if="!failed && !loading && rows.length === 0"
           :description="tr('没有同名冲突，可以直接导出')"
         />
-        <div v-else class="modal-scroll">
-        <n-space vertical size="medium">
-          <div
-            v-for="r in pageRows" :key="key(r)"
-            style="border: 1px solid var(--rt-border); border-radius: var(--rt-radius-md); padding: 10px"
-          >
-            <n-space align="center" size="small" style="margin-bottom: 6px">
+        <div v-else class="revision-list" :key="page" :aria-busy="loading">
+          <section v-for="r in pageRows" :key="key(r)" class="revision-row">
+            <n-space align="center" size="small">
+              <n-checkbox v-if="hasTranslator && editable(r)" :checked="selected.has(r)"
+                :disabled="batch.disabled || edited(r)" :aria-label="tr('AI 重译') + ' #' + r.entry_id"
+                @update:checked="v => select(r, v)" />
+              <n-text v-if="r.uncertain" type="warning">{{ tr('AI 重译') }} · {{ tr('失败') }} #{{ r.entry_id }}</n-text>
               <n-tag size="small" :type="r.kind === 'name' ? 'info' : 'default'">
                 {{ tr(r.label || '') }}
               </n-tag>
@@ -219,49 +261,38 @@ async function revise(r: Row, action: 'save' | 'save_reference' | 'suggest', mod
                 {{ tr('取消') }}
               </n-button>
             </n-space>
-            <n-space align="center" size="small" style="margin-bottom: 6px">
-              <n-text depth="3" style="font-size: 12px">{{ tr('条目译文') }}</n-text>
-              <n-input
-                v-model:value="r.draftEntry" size="small" style="min-width: 480px"
-                :input-props="{ 'aria-label': tr('条目译文') + ' #' + r.entry_id }"
-                :readonly="!canEdit(r) || r.injected !== r.draftInjected"
-              />
-              <n-button
-                size="small" type="primary" :disabled="!canEdit(r) || !r.draftEntry.trim() || r.draftEntry === r.entry"
-                @click="revise(r, 'save')"
-              >{{ tr('保存') }}</n-button>
-              <persistent-confirm v-if="hasTranslator && !loading && !busy" :key="r.revision + ':' + modelRevision"
+            <revision-field v-model:value="r.draftEntry" :label="tr('条目译文')"
+              :input-props="{ 'aria-label': tr('条目译文') + ' #' + r.entry_id }"
+              :readonly="!canEdit(r) || r.injected !== r.draftInjected" @update:value="select(r, false)">
+              <persistent-confirm v-if="hasTranslator && !loading && !busy && !selected.size" :key="r.revision + ':' + modelRevision"
                 :on-positive-click="confirmSuggestion(r)">
                 <template #trigger>
                   <n-button size="small" :disabled="!modelRevision || !canEdit(r) || edited(r)">{{ tr('AI 重译') }}</n-button>
                 </template>
                 {{ tr('仅生成草稿，可能产生费用') }} #{{ r.entry_id }}
               </persistent-confirm>
-            </n-space>
-            <n-space align="center" size="small">
-              <n-text depth="3" style="font-size: 12px">{{ tr(r.label || '') }}{{ tr('译名') }}</n-text>
-              <n-input
-                v-model:value="r.draftInjected" size="small" style="min-width: 480px"
-                :input-props="{ 'aria-label': tr(r.label) + ' #' + r.entry_id }"
-                :readonly="!canEdit(r) || r.entry !== r.draftEntry"
-              />
+              <n-button
+                size="small" type="primary" :disabled="!canEdit(r) || !r.draftEntry.trim() || r.draftEntry === r.entry"
+                @click="revise(r, 'save')"
+              >{{ tr('保存') }}</n-button>
+            </revision-field>
+            <revision-field v-model:value="r.draftInjected" :label="tr(r.label || '') + tr('译名')"
+              :input-props="{ 'aria-label': tr(r.label) + ' #' + r.entry_id }"
+              :readonly="!canEdit(r) || r.entry !== r.draftEntry" @update:value="select(r, false)">
               <n-button
                 size="small" type="primary" :disabled="!canEdit(r) || !r.draftInjected.trim() || r.draftInjected === r.injected"
                 @click="revise(r, 'save_reference')"
               >{{ tr('保存') }}</n-button>
-            </n-space>
-          </div>
-        </n-space>
+            </revision-field>
+          </section>
         </div>
-        <n-space justify="center" style="margin-top: 8px">
-          <n-pagination
-            v-if="pageCount > 1" v-model:page="page" :page-count="pageCount"
-            size="small"
-          />
-        </n-space>
       </n-spin>
     </n-space>
-  </n-modal>
-  <n-modal v-model:show="discard" preset="dialog" :closable="false" :mask-closable="false" :title="tr('放弃未保存的修改？')"
-    :positive-text="tr('确认')" :negative-text="tr('取消')" @positive-click="confirmDiscard" />
+    <template v-if="pageCount > 1" #footer>
+      <n-space justify="center">
+        <n-pagination v-model:page="page" :page-count="pageCount" :disabled="busy || loading" :page-slot="5" size="small" />
+      </n-space>
+    </template>
+  </review-modal>
+  <discard-draft-dialog :show="discard" @cancel="resolveDiscard(false)" @discard="confirmDiscard" />
 </template>

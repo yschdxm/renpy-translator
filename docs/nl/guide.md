@@ -157,7 +157,7 @@ Vink bij ‘Verwerkt’ items over pagina's heen aan en klik op ‘Selectie onge
 
 Filter bij **Verwerkt** op **Genegeerd**, selecteer zinnen en klik op **Negeren ongedaan maken**. Als de oorspronkelijke koppeling nog geldig is en de tekst niet is veranderd, wordt die koppeling hersteld. Heeft de oude versie geen koppelingen bewaard, is het personage ongeldig of is de tekst gewijzigd, dan blijft de huidige tekst behouden en wordt er opnieuw gekoppeld.
 
-Het selectievakje in de kop van de controlelijsten dekt alle pagina's in de huidige categorie die aan het filter voldoen. Controleer vóór het starten van een AI-controle het aantal aangeboden items, de verwerking van bestaande resultaten en het tokenbudget in de geavanceerde opties. De naamcontrole kan alleen suggesties maken of resultaten die aan de voorwaarden voldoen automatisch toepassen. Maak je een batch ongedaan, dan blijven wijzigingen van daarna behouden.
+Vinkjes aan het begin van een regel blijven over pagina's heen behouden. Het selectievakje in de kop wisselt alleen deze pagina; met ‘Alle filterresultaten selecteren’ ernaast dek je alle pagina's af. Controleer vóór het starten van een AI-controle het aantal aangeboden items, de verwerking van bestaande resultaten en het tokenbudget in de geavanceerde opties. De naamcontrole kan alleen suggesties maken of resultaten die aan de voorwaarden voldoen automatisch toepassen. Maak je een batch ongedaan, dan blijven wijzigingen van daarna behouden.
 
 - Alleen suggesties genereren
 - Gebalanceerd (aanbevolen) · Resultaten met hoge zekerheid worden automatisch toegepast; de rest blijft een suggestie of wacht op handmatige bevestiging.
@@ -304,6 +304,10 @@ Bij het exporteren voor Android tellen downloads mee voor de totale voortgang. B
 Pak het Android-zipbestand volledig uit en installeer de APK volgens README.txt. Selecteer bij de eerste start de map of alle .rtdata-bestanden tegelijk. De installatiehandleiding en de meldingen in de app over het kiezen van delen gebruiken de doeltaal van het project. Het systeemvenster voor bestandsselectie gebruikt de taal van het apparaat.
 
 ![Spel exporteren](../screenshots/06-export.png)
+
+**Conflicten met gelijke namen herzien** · Aangevinkt → Opnieuw vertalen met AI → Bevestigen → Opslaan
+
+Maakt alleen een concept. Er kunnen kosten aan verbonden zijn.
 
 Herzie beschadigde variabelen of labels per item; anders blijft voor die items bij het exporteren de brontekst staan. Botst een vertaling met een gelijknamige term of naam, dan geldt de vertaling van het item.
 

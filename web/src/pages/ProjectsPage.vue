@@ -17,7 +17,7 @@ import { useSessionStore } from '../stores/session'
 import { useProjectsStore, type ProjectItem } from '../stores/projects'
 import { useJobsStore } from '../stores/jobs'
 import { useUploadsStore } from '../stores/uploads'
-import { AddOutline, DownloadOutline, RefreshOutline } from '@vicons/ionicons5'
+import { AddOutline, DownloadOutline } from '@vicons/ionicons5'
 import { api, isUploadCancelled, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import { nativeReady, pickDirectory } from '../api/native'
@@ -25,6 +25,7 @@ import { newOperationId, type PackageSelection } from '../api/operationId'
 import UploadHistory from '../components/UploadHistory.vue'
 import FileDropSelect from '../components/FileDropSelect.vue'
 import ProgressLine from '../components/ProgressLine.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
@@ -307,6 +308,7 @@ const { isActive } = usePageActivation(() => {
   createVisible.value = false
   updateVisible.value = false
   importVisible.value = false
+  editVersion++
   editVisible.value = false
   reportVisible.value = false
 })
@@ -544,10 +546,15 @@ const editOldName = ref('')
 const editName = ref('')
 const editGuard = ref('')
 
+let editVersion = 0
+const renaming = ref(false)
 async function openEdit(p: ProjectItem) {
+  if (renaming.value) return
+  const ticket = ++editVersion
   try {
     const meta = await api.get<Target & { name: string }>(
       `/api/projects/${encodeURIComponent(p.name)}/meta`)
+    if (ticket !== editVersion || !isActive.value) return
     if (p.project_id && (p.project_id !== meta.project_id || p.generation !== meta.generation)) {
       message.warning(tr('项目已变化，请打开原项目并核对范围'))
       return
@@ -562,6 +569,8 @@ async function openEdit(p: ProjectItem) {
 }
 
 async function saveEdit() {
+  if (renaming.value || !editVisible.value) return
+  renaming.value = true
   try {
     await api.patch(`/api/projects/${encodeURIComponent(editOldName.value)}${editGuard.value}`, {
       new_name: editName.value,
@@ -572,6 +581,8 @@ async function saveEdit() {
     await store.refresh()
   } catch (e) {
     toastError(message, e)
+  } finally {
+    renaming.value = false
   }
 }
 
@@ -631,9 +642,13 @@ async function exportZip(p: ProjectItem) {
   }
 }
 
+const packageRequests = new Map<string, number>()
 async function loadPackages(name: string) {
-  packages.value[name] = await api.get<PackageInfo[]>(
+  const ticket = (packageRequests.get(name) ?? 0) + 1
+  packageRequests.set(name, ticket)
+  const list = await api.get<PackageInfo[]>(
     `/api/projects/${encodeURIComponent(name)}/packages`)
+  if (ticket === packageRequests.get(name)) packages.value[name] = list
 }
 
 async function revealPackages(name: string) {
@@ -661,14 +676,26 @@ watch(() => isActive.value && route.path === '/projects' ? store.list : null, as
 async function loadCatalogPackages(projects: ProjectItem[]) {
   for (const p of projects) await loadPackages(p.name)
 }
+const failed = ref(false)
+const catalogLoading = ref(false)
+async function refreshCatalog() {
+  if (catalogLoading.value) return
+  catalogLoading.value = true
+  try {
+    await store.refresh()
+    await loadCatalogPackages(store.list)
+    failed.value = false
+  } catch (e) {
+    failed.value = true
+    toastError(message, e)
+  } finally { catalogLoading.value = false }
+}
 onMounted(async () => {
   const repairing = !!repairQuery.value
   guiMode.value = await nativeReady()
-  if (repairing) return
-  await store.refresh()
-  await loadCatalogPackages(store.list)
+  if (!repairing) await refreshCatalog()
 })
-usePageScroll(() => { if (!repairQuery.value) return store.refresh() })
+usePageScroll(() => { if (!repairQuery.value) return refreshCatalog() })
 
 // 顶栏项目菜单的「新建/导入…」经 ?dialog=create|import 触发本页弹窗
 watch(() => [isActive.value, route.path, route.query.dialog] as const, ([active, path, dialog]) => {
@@ -739,11 +766,11 @@ watch(() => {
         </template>
         <template #actions>
           <n-button size="small" type="primary" :render-icon="renderIcon(AddOutline)" @click="openCreate()">{{ tr('新建项目') }}</n-button>
-          <upload-history />
           <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入项目') }}</n-button>
+          <upload-history />
           <n-button v-if="draftProfile()" size="small" @click="exportDrafts">{{ tr('草稿') }} · {{ tr('导出') }}</n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="store.refresh()" />
         </template>
+        <template #refresh><page-refresh :failed="failed" :loading="catalogLoading" @refresh="refreshCatalog" /></template>
       </page-toolbar>
     </template>
 
@@ -751,7 +778,7 @@ watch(() => {
       <n-text type="warning">{{ tr('项目标识重复，请重新导入副本') }}</n-text>
       <ul><li v-for="name in duplicateNames" :key="name">{{ name }}</li></ul>
     </n-card>
-    <n-empty v-else-if="!store.list.length" :description="tr('暂无项目')" style="margin-top: 40px" />
+    <n-empty v-else-if="!catalogLoading && !failed && !store.list.length" :description="tr('暂无项目')" style="margin-top: 40px" />
 
     <n-card v-for="p in store.list" :key="p.name" size="small" style="margin-bottom: 10px">
       <n-space align="center" justify="space-between">
@@ -799,18 +826,18 @@ watch(() => {
       </div>
     </n-card>
 
-    <n-modal :mask-closable="false" v-model:show="editVisible" preset="card" :title="tr('重命名项目')" style="width: min(420px, 96vw)">
-      <n-input v-model:value="editName" :placeholder="tr('项目名称')" />
+    <n-modal class="rt-modal-compact rt-form-modal" :mask-closable="false" v-model:show="editVisible" :closable="!renaming" :close-on-esc="!renaming" preset="card" :title="tr('重命名项目')">
+      <n-input :disabled="renaming" v-model:value="editName" :placeholder="tr('项目名称')" />
       <template #footer>
         <n-space justify="end">
-          <n-button @click="editVisible = false">{{ tr('取消') }}</n-button>
-          <n-button type="primary" @click="saveEdit">{{ tr('保存') }}</n-button>
+          <n-button :disabled="renaming" @click="editVisible = false">{{ tr('取消') }}</n-button>
+          <n-button type="primary" :loading="renaming" @click="saveEdit">{{ tr('保存') }}</n-button>
         </n-space>
       </template>
     </n-modal>
 
     <!-- 新建项目 -->
-    <n-modal :mask-closable="false" v-model:show="createVisible" preset="card" :title="tr('新建项目')" style="width: min(520px, 96vw)">
+    <n-modal class="rt-modal-compact rt-form-modal" :mask-closable="false" v-model:show="createVisible" preset="card" :title="tr('新建项目')">
       <n-space vertical>
         <n-input v-model:value="createName" :placeholder="tr('项目名称')" />
         <div style="display: flex; align-items: center; gap: 8px">
@@ -881,10 +908,10 @@ watch(() => {
     </n-modal>
 
     <!-- 更新版本 / 修复项目：共用更新管线，来源说明按用途区分 -->
-    <n-modal :mask-closable="false"
+    <n-modal class="rt-modal-compact rt-form-modal" :mask-closable="false"
       v-model:show="updateVisible" preset="card"
       :title="`${updatePurpose === 'repair' ? tr('修复项目') : tr('更新版本')} — ${updateName}`"
-      style="width: min(520px, 96vw)"
+
     >
       <n-space vertical>
         <n-text v-if="updatePurpose === 'repair'" depth="3" class="rt-fs12">
@@ -952,7 +979,7 @@ watch(() => {
                           :project-id="reportTarget?.project_id" :generation="reportTarget?.generation" />
 
     <!-- 导入项目 -->
-    <n-modal :mask-closable="false" v-model:show="importVisible" preset="card" :title="tr('导入项目')" style="width: min(480px, 96vw)">
+    <n-modal class="rt-modal-compact rt-form-modal" :mask-closable="false" v-model:show="importVisible" preset="card" :title="tr('导入项目')">
       <n-space vertical>
         <n-input v-model:value="importName" :placeholder="tr('项目名称（留空则用包内名称）')" />
         <file-drop-select v-if="importVisible" v-model:paths="importPaths" v-model:selection="importSelection" :local="local" :system-picker="session.localPicker"

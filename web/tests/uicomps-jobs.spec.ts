@@ -393,7 +393,9 @@ describe('JobsDrawer', () => {
     apiMocks.post.mockResolvedValueOnce({ job_id: null, message: '已全部完成' })
     const reissueBtn = buttons.find((b) => b.textContent?.trim() === '重试未完成条目')!
     reissueBtn.click()
+    reissueBtn.click()
     await flushPromises()
+    expect(apiMocks.post.mock.calls.filter(([url]) => url === '/api/jobs/hist-fail-reissue/resume')).toHaveLength(1)
     expect(apiMocks.post).toHaveBeenCalledWith('/api/jobs/hist-fail-reissue/resume')
 
     // Click reissue -> returns new job_id

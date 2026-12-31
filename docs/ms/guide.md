@@ -169,7 +169,7 @@ Dalam 「Telah diproses」, tanda merentas halaman dan klik 「Buat asal pilihan
 
 Dalam **Telah diproses**, tapis **Diabaikan**, pilih ayat dan klik **Buat asal pengabaian**. Jika perkaitan asal masih sah dan teks tidak berubah, perkaitan asal akan dipulihkan. Bagi rekod lama yang tidak menyimpan perkaitan, watak yang tidak lagi sah atau teks yang telah diubah, teks semasa akan dikekalkan dan dipadankan semula.
 
-Kotak pilihan pengepala dalam senarai semakan meliputi semua halaman yang sepadan dengan penapis dalam kategori semasa. Sebelum memulakan semakan AI, semak bilangan entri yang dihantar, cara mengendalikan hasil sedia ada dan bajet Token dalam pilihan lanjutan. Semakan nama boleh menjana cadangan sahaja atau menggunakan hasil yang memenuhi syarat secara automatik. Membuat asal kelompok akan mengekalkan perubahan yang dibuat selepasnya.
+Penandaan pada baris dikekalkan merentas halaman. Kotak semak pengepala hanya menukar pilihan halaman ini. «Pilih semua hasil penapisan» di sebelahnya merangkumi semua halaman. Sebelum memulakan semakan AI, semak bilangan entri yang dihantar, cara mengendalikan hasil sedia ada dan bajet Token dalam pilihan lanjutan. Semakan nama boleh menjana cadangan sahaja atau menggunakan hasil yang memenuhi syarat secara automatik. Membuat asal kelompok akan mengekalkan perubahan yang dibuat selepasnya.
 
 - Jana cadangan sahaja
 - Seimbang (disyorkan) · Hasil berkeyakinan tinggi digunakan secara automatik; selebihnya kekal sebagai cadangan atau menunggu pengesahan manual.
@@ -316,6 +316,10 @@ Semasa mengeksport untuk Android, muat turun dikira dalam kemajuan keseluruhan. 
 Ekstrak keseluruhan ZIP Android dan pasang APK mengikut README.txt. Pada pelancaran pertama, pilih folder atau semua fail .rtdata serentak. Panduan pemasangan dan arahan pemilihan bahagian dalam aplikasi menggunakan bahasa sasaran projek. Pemilih fail sistem menggunakan bahasa peranti.
 
 ![Eksport permainan](../screenshots/06-export.png)
+
+**Selesaikan konflik nama sama** · Ditanda → Terjemah semula dengan AI → Sahkan → Simpan
+
+Hanya draf dijana. Caj mungkin dikenakan.
 
 Betulkan pemboleh ubah atau penanda yang rosak satu demi satu, kerana teks asal bagi entri ini akan dikekalkan semasa eksport. Jika terjemahan bercanggah dengan istilah atau nama watak bernama sama, terjemahan entri digunakan.
 

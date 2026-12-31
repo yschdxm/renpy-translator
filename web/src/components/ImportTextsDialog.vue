@@ -71,6 +71,7 @@ function close() {
 }
 
 async function submit() {
+  if (importing.value) return
   if (!file.value) {
     message.warning(tr('请先选择文件'))
     return
@@ -114,10 +115,10 @@ async function submit() {
 </script>
 
 <template>
-  <n-modal :show="show" preset="card" :title="tr('导入翻译文本')" style="width: min(640px, 96vw)"
+  <n-modal class="rt-modal-standard rt-form-modal" :show="show" preset="card" :title="tr('导入翻译文本')"
            :mask-closable="false" :closable="!importing" :close-on-esc="!importing"
            @update:show="emit('update:show', $event)">
-    <div class="modal-scroll">
+    <div class="modal-scroll" :inert="importing">
       <n-space vertical size="medium">
         <file-drop-select v-model="file" accept=".json,.docx"
                           :placeholder="tr('点击或拖拽选择文件（.json / 翻译 .docx）')" />

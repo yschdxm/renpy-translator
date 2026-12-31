@@ -169,7 +169,7 @@ Sa «Mga Naproseso», maaaring pumili sa iba't ibang pahina at i-click ang «Baw
 
 Sa **Mga Naproseso**, i-filter ayon sa **Nilaktawan**, piliin ang linya, at i-click ang **Bawiin ang paglaktaw**. Kung valid pa rin ang dating link at hindi nagbago ang teksto, ibabalik ang dating link. Kung walang na-save na link ang lumang bersiyon, hindi na valid ang karakter, o nagbago ang teksto, pananatilihin ang kasalukuyang teksto at itutugma ulit.
 
-Saklaw ng checkbox sa header ng listahan ng pagsusuri ang lahat ng pahinang tumutugma sa filter sa kasalukuyang kategorya. Bago simulan ang pagsusuri ng AI, suriin ang bilang ng ipapadala, kung paano haharapin ang umiiral na resulta, at ang budget ng Token sa advanced na opsiyon. Maaaring magmungkahi lamang o awtomatikong maglapat ng kwalipikadong resulta ang pagsusuri ng pangalan; papanatilihin ng pagbawi ng batch ang mga mas bagong pagbabago.
+Pinapanatili ang pagkapili sa hilera sa iba't ibang pahina. Tanging ang pahinang ito lamang ang kinokontrol ng checkbox sa header; saklaw ng “Piliin lahat ng resulta ng filter” sa tabi nito ang lahat ng pahina. Bago simulan ang pagsusuri ng AI, suriin ang bilang ng ipapadala, kung paano haharapin ang umiiral na resulta, at ang budget ng Token sa advanced na opsiyon. Maaaring magmungkahi lamang o awtomatikong maglapat ng kwalipikadong resulta ang pagsusuri ng pangalan; papanatilihin ng pagbawi ng batch ang mga mas bagong pagbabago.
 
 - Magbigay lamang ng mungkahi
 - Balanse (inirerekomenda) · Awtomatikong inilalapat ang mga resultang may mataas na kumpiyansa; ang iba ay nananatiling mungkahi o naghihintay ng kumpirmasyon.
@@ -316,6 +316,10 @@ Kapag nag-e-export para sa Android, kasama sa kabuuang progreso ang mga download
 I-extract ang buong Android ZIP at sundin ang README.txt para i-install ang APK. Sa unang pagbukas, piliin ang folder o sabay-sabay na piliin ang lahat ng .rtdata file. Ang gabay sa pag-install at mga mensahe sa app para sa pagpili ng mga bahagi ay nasa target na wika ng proyekto. Ginagamit ng tagapili ng file ng system ang wika ng device.
 
 ![I-export ang Laro](../screenshots/06-export.png)
+
+**Ayusin ang mga salungatan sa pangalan** · May tsek → Isalin muli gamit ang AI → Kumpirmahin → I-save
+
+Draft lang ang gagawin. Maaaring may bayad.
 
 Ayusin nang isa-isa ang mga sirang variable o tag; kung hindi, pananatilihin ang orihinal na teksto sa export. Kapag magkasalungat ang salin sa terminong magkapareho ang pangalan, ang salin ng entry ang masusunod.
 

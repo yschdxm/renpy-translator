@@ -59,9 +59,11 @@ body {
 .rt-prewrap { white-space: pre-wrap; overflow-wrap: anywhere; }
 .rt-nowrap { white-space: nowrap; }
 
-/* 表单/说明类页面的内容宽度上限（列表页与宽编辑器满宽，不用这个） */
+/* 在超宽窗口中同时收窄工具栏和表单，保持两端对齐。 */
+.page-shell:has(.page-narrow) {
+  --page-inset: max(var(--rt-space-6), (100% - 1200px) / 2);
+}
 .page-narrow {
-  max-inline-size: 960px;
   inline-size: 100%;
   min-inline-size: 0;
 }
@@ -73,6 +75,7 @@ body {
   min-inline-size: 0;
 }
 /* 页面正文顶部的说明行 */
+.page-stack > .page-hint { margin-block-end: 0; }
 .page-hint {
   display: block;
   margin-block-end: var(--rt-space-3);
@@ -97,6 +100,54 @@ body {
    - 长列表/长内容包进 .modal-scroll——只滚内容区，标题与页脚固定可见；
    - 不要给整张卡设 overflow（标题/按钮会跟着滚走）。
    高度用视口占比，替代各处写死的 px/vh。 */
+/* 宽度按内容层级选择，超长标题、正文和操作各自在自己的区域内换行。 */
+.n-card.rt-modal-compact { width: min(520px, 96vw); }
+.n-card.rt-modal-standard { width: min(680px, 96vw); }
+.n-card.rt-modal-wide { width: min(940px, 96vw); }
+.n-card.rt-modal-panel { width: min(1080px, 96vw); }
+.n-card:is(.rt-form-modal, .rt-detail-modal, .rt-confirm-modal, .rt-review-modal) {
+  --modal-inset: clamp(12px, 3vw, 20px);
+  overflow-wrap: anywhere;
+}
+.n-card:is(.rt-form-modal, .rt-detail-modal, .rt-confirm-modal, .rt-review-modal) > .n-card-header {
+  padding: var(--rt-space-3) var(--modal-inset);
+  border-block-end: 1px solid var(--rt-border);
+}
+.n-card:is(.rt-form-modal, .rt-detail-modal, .rt-confirm-modal, .rt-review-modal) > .n-card__footer {
+  padding: var(--rt-space-3) var(--modal-inset);
+  border-block-start: 1px solid var(--rt-border);
+}
+.n-card:is(.rt-form-modal, .rt-detail-modal, .rt-confirm-modal, .rt-review-revision, .rt-review-preview) > .n-card-content {
+  padding: var(--rt-space-4) var(--modal-inset);
+}
+/* 表单、详情、确认卡片统一限制高度。审查工作区有独立的分栏和滚动管理。 */
+/* 复用内嵌表单时保持原生 submit 和按钮焦点，长内容滚动时操作贴底。 */
+.n-card.rt-form-modal :is(.price-actions, .bar.actions) {
+  position: sticky;
+  inset-block-end: calc(-1 * var(--rt-space-4));
+  z-index: 1;
+  padding-block: var(--rt-space-3);
+  border-block-start: 1px solid var(--rt-border);
+  background: var(--n-color);
+}
+.n-card.rt-form-modal,
+.n-card.rt-detail-modal,
+.n-card.rt-confirm-modal {
+  max-block-size: 92dvh;
+  max-inline-size: 96vw;
+}
+.n-card:is(.rt-form-modal, .rt-detail-modal, .rt-confirm-modal) > .n-card-content {
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.n-card:is(.rt-form-modal, .rt-detail-modal, .rt-confirm-modal) > .n-card__footer {
+  flex-shrink: 0;
+}
+.n-card:is(.rt-form-modal, .rt-detail-modal, .rt-confirm-modal) > .n-card-content > .modal-scroll {
+  max-block-size: none;
+  overflow: visible;
+}
 .modal-scroll {
   max-height: 60vh;
   overflow-y: auto;
@@ -118,6 +169,7 @@ body {
 /* 默认操作和多选操作共用一个网格槽，按较高的一组预留空间。 */
 .toolbar-actions-stack {
   display: grid;
+  flex: 1 1 0;
   align-items: center;
   justify-items: end;
   min-inline-size: 0;

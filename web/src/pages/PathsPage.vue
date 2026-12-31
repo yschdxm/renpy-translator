@@ -7,9 +7,11 @@ import {
   NButton, NCard, NInput, NInputGroup, NModal, NSpace, NSpin,
   NTag, NText, useMessage,
 } from 'naive-ui'
-import { CloudDownloadOutline, FolderOpenOutline, RefreshOutline } from '@vicons/ionicons5'
+import { CloudDownloadOutline, FolderOpenOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
+import { usePageLoad } from '../composables/usePageLoad'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
@@ -39,14 +41,16 @@ const dataDir = ref('')
 const newDataDir = ref('')
 const migrating = ref(false)
 
-async function refresh() {
-  const settings = await api.get<{ sdks: SdkInfo[]; data_dir: string; android?: AndroidTools }>(
-    '/api/settings')
-  sdkList.value = settings.sdks || []
-  android.value = settings.android || {}
-  dataDir.value = settings.data_dir
-  if (!newDataDir.value) newDataDir.value = settings.data_dir
-}
+const { loading, failed, refresh } = usePageLoad(
+  () => api.get<{ sdks: SdkInfo[]; data_dir: string; android?: AndroidTools }>('/api/settings'),
+  settings => {
+    sdkList.value = settings.sdks || []
+    android.value = settings.android || {}
+    if (newDataDir.value === dataDir.value) newDataDir.value = settings.data_dir
+    dataDir.value = settings.data_dir
+  },
+  e => toastError(message, e),
+)
 
 async function browseDataDir() {
   const dir = await pickDirectory()
@@ -54,6 +58,7 @@ async function browseDataDir() {
 }
 
 async function migrateDataDir() {
+  if (migrating.value || loading.value || failed.value) return
   if (!newDataDir.value.trim() || newDataDir.value.trim() === dataDir.value) {
     message.warning(tr('请输入与当前不同的新目录'))
     return
@@ -81,22 +86,27 @@ async function migrateDataDir() {
   }
 }
 
+const downloading = ref(false)
 async function downloadSdk(version: string) {
-  await runJob(
-    () => api.post('/api/settings/sdk/download', { version }),
-    async (status) => {
-      if (status === 'succeeded') {
-        await refresh()
-        toastOk(message, tr('SDK 下载完成'))
-      }
-    })
+  if (downloading.value || migrating.value) return
+  downloading.value = true
+  try {
+    await runJob(
+      () => api.post('/api/settings/sdk/download', { version }),
+      async (status) => {
+        if (status === 'succeeded') {
+          await refresh()
+          toastOk(message, tr('SDK 下载完成'))
+        }
+      })
+  } finally { downloading.value = false }
 }
 
 onMounted(async () => {
   guiMode.value = await nativeReady()
   await refresh()
 })
-usePageScroll(refresh)
+usePageScroll(() => { if (!migrating.value) return refresh() })
 </script>
 
 <template>
@@ -106,10 +116,7 @@ usePageScroll(refresh)
         <template #title>
           <page-header :title="tr('路径配置')" help-section="2" />
         </template>
-        <template #actions>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="refresh" />
-        </template>
+        <template #refresh><page-refresh :failed="failed" :loading="loading" :disabled="migrating" @refresh="refresh" /></template>
       </page-toolbar>
     </template>
 
@@ -126,16 +133,16 @@ usePageScroll(refresh)
             <n-text class="rt-fs13 rt-path-text">{{ s.path }}</n-text>
           </div>
         </template>
-        <n-text v-else depth="3" class="rt-fs13">{{ tr('未安装任何 SDK') }}</n-text>
+        <n-text v-else-if="!loading && !failed" depth="3" class="rt-fs13">{{ tr('未安装任何 SDK') }}</n-text>
         <n-space align="center" wrap>
-          <n-button size="small" :render-icon="renderIcon(CloudDownloadOutline)"
+          <n-button size="small" :disabled="downloading || migrating" :render-icon="renderIcon(CloudDownloadOutline)"
                     @click="downloadSdk('8.5.3')">{{ tr('下载 8.5.3') }}</n-button>
-          <n-button size="small" :render-icon="renderIcon(CloudDownloadOutline)"
+          <n-button size="small" :disabled="downloading || migrating" :render-icon="renderIcon(CloudDownloadOutline)"
                     @click="downloadSdk('7.4.11')">{{ tr('下载 7.4.11') }}</n-button>
           <n-text depth="3" class="rt-fs12">{{ tr('其他版本：') }}</n-text>
           <n-input v-model:value="sdkVersion" size="small" class="path-version-input"
                    :placeholder="tr('如 8.4.1')" />
-          <n-button size="small" :disabled="!sdkVersion.trim()"
+          <n-button size="small" :disabled="downloading || migrating || !sdkVersion.trim()"
                     @click="downloadSdk(sdkVersion.trim())">{{ tr('下载') }}</n-button>
         </n-space>
       </n-space>
@@ -166,7 +173,7 @@ usePageScroll(refresh)
                     @click="browseDataDir">{{ tr('浏览') }}</n-button>
           <PersistentConfirm @positive-click="migrateDataDir">
             <template #trigger>
-              <n-button size="small" type="warning" :disabled="migrating">
+              <n-button size="small" type="warning" :disabled="migrating || loading || failed">
                 {{ tr('迁移并切换') }}
               </n-button>
             </template>
@@ -176,8 +183,8 @@ usePageScroll(refresh)
       </n-space>
     </n-card>
 
-    <n-modal :show="migrating" preset="card" :title="tr('正在迁移数据目录')"
-             style="inline-size: min(380px, 96vw)" :mask-closable="false" :closable="false">
+    <n-modal class="rt-modal-compact rt-detail-modal" :show="migrating" preset="card" :title="tr('正在迁移数据目录')"
+             :mask-closable="false" :closable="false" :close-on-esc="false">
       <n-space align="center">
         <n-spin size="small" />
         <n-text>{{ tr('正在迁移全部数据，请勿关闭应用...') }}</n-text>

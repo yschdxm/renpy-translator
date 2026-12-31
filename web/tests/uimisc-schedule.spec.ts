@@ -61,6 +61,25 @@ describe('SchedulePage', () => {
     vi.useRealTimers()
   })
 
+  it('定时任务轮询失败不能误报空列表，重试成功显示真实空状态', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ tasks: [] })
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ tasks: [] })
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(SchedulePage)))
+    try {
+      await flushPromises()
+      expect(wrapper.text()).toContain('还没有定时任务')
+      vi.advanceTimersByTime(30_000)
+      await flushPromises()
+      expect(toastError).not.toHaveBeenCalled()
+      expect(wrapper.text()).toContain('加载失败')
+      expect(wrapper.text()).not.toContain('还没有定时任务')
+      await wrapper.get('button[aria-label="重试"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('还没有定时任务')
+      expect(wrapper.text()).not.toContain('加载失败')
+    } finally { wrapper.unmount() }
+  })
+
   it.each([
     ['embedded.auto', '自动扫描内嵌文本', '本地规则'],
     ['backup.verify', '校验原游戏备份', '已关联'],
@@ -386,6 +405,8 @@ describe('SchedulePage', () => {
       .mockRejectedValueOnce(new Error('silent poll err'))
       .mockResolvedValueOnce({ tasks: [] })
 
+    const scrollTo = Element.prototype.scrollTo
+    Element.prototype.scrollTo = vi.fn()
     const show = ref(true)
     const Host = defineComponent({
       setup: () => () => h(NConfigProvider, null, () =>
@@ -401,13 +422,23 @@ describe('SchedulePage', () => {
       expect(api.get).toHaveBeenCalledTimes(2)
       expect(toastError).not.toHaveBeenCalled()
 
-      // 失活后不再轮询
+      // 停用时不能让传送到 body 的表单遮住下一个页面，回来后保留输入。
+      await wrapper.findAll('button').find(b => b.text() === '新建定时任务')!.trigger('click')
+      const input = document.body.querySelector<HTMLInputElement>('input[placeholder*="任务名称"]')!
+      input.value = '草稿示例'
+      input.dispatchEvent(new Event('input'))
+      await nextTick()
       show.value = false
       await nextTick()
       vi.advanceTimersByTime(60_000)
       await flushPromises()
       expect(api.get).toHaveBeenCalledTimes(2)
+      expect(document.body.querySelector('input[placeholder*="任务名称"]')).toBeNull()
+      show.value = true
+      await flushPromises()
+      expect(document.body.querySelector<HTMLInputElement>('input[placeholder*="任务名称"]')?.value).toBe('草稿示例')
     } finally {
+      Element.prototype.scrollTo = scrollTo
       wrapper.unmount()
     }
   })

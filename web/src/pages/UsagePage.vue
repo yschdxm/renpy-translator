@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DiscardDraftDialog from '../components/DiscardDraftDialog.vue'
 import { useWorkspaceVisible } from '../composables/useWorkspaceVisible'
 import { tr } from '../i18n'
 import { computed, nextTick, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
@@ -9,10 +10,11 @@ import { api } from '../api/client'
 import { taskLabel } from '../lib/taskLabel'
 import { NButton, NIcon, NModal, NSpin } from 'naive-ui'
 import {
-  CashOutline, LayersOutline, PieChartOutline, PulseOutline, RefreshOutline, PricetagsOutline,
+  CashOutline, LayersOutline, PieChartOutline, PulseOutline, PricetagsOutline,
 } from '@vicons/ionicons5'
 import { renderIcon } from '../components/icons'
 import PageShell from '../components/PageShell.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
@@ -204,13 +206,13 @@ watch([() => history.value.length, page], () => {
       <page-toolbar>
         <template #title><page-header :title="tr('用量统计')" help-section="19" /></template>
         <template #actions>
-          <n-button size="small" :loading="loading" :render-icon="renderIcon(RefreshOutline)" @click="refresh">{{ tr('刷新') }}</n-button>
+          <n-button size="small" type="primary" :render-icon="renderIcon(PricetagsOutline)"
+                    @click="confirmDiscard = false; pricesOpen = true">{{ tr('配置价格') }}</n-button>
           <n-button v-if="localHome" size="small" @click="discardQuota = false; quotaOpen = true">
             {{ tr('配额与预算') }}
           </n-button>
-          <n-button size="small" type="primary" :render-icon="renderIcon(PricetagsOutline)"
-                    @click="confirmDiscard = false; pricesOpen = true">{{ tr('配置价格') }}</n-button>
         </template>
+        <template #refresh><page-refresh :loading="loading" @refresh="refresh" /></template>
       </page-toolbar>
       <div class="page-filters filters">
         <select v-model.number="filters.days" :aria-label="tr('统计范围')" @change="range(filters.days)">
@@ -361,7 +363,7 @@ watch([() => history.value.length, page], () => {
         <pager v-model:page="page" :page-size="size" :item-count="count || 0" :show-size-picker="false" />
       </div>
     </template>
-    <n-modal :show="detailOpen && selected != null" class="request-detail-modal"
+    <n-modal :show="detailOpen && selected != null" class="rt-detail-modal request-detail-modal"
              :mask-closable="false" :close-on-esc="true" preset="card"
              :title="selected != null ? tr('请求详情') + ' #' + selected : tr('请求详情')"
              style="width: min(1120px, 94vw); height: min(86vh, 920px); max-height: 90vh; display: flex; flex-direction: column"
@@ -369,24 +371,18 @@ watch([() => history.value.length, page], () => {
              @update:show="v => { if (!v) closeDetail() }">
       <request-inspector v-if="detailOpen && selected != null" :id="selected" embedded @close="closeDetail" />
     </n-modal>
-    <n-modal v-if="localHome" :show="quotaOpen" :mask-closable="false" preset="card" :title="tr('配额与预算')"
-             style="width: min(760px, 96vw)" @update:show="v => { if (!v) closeQuota() }">
-      <quota-settings v-if="quotaOpen" v-show="!discardQuota" ref="quota" :models="options.models" />
-      <div v-if="discardQuota" class="footer" role="alert">
-        {{ tr('放弃未保存的修改？') }}
-        <n-button @click="discardQuota = false">{{ tr('继续编辑') }}</n-button>
-        <n-button type="error" secondary @click="discardForm('quota')">{{ tr('放弃并关闭') }}</n-button>
-      </div>
+    <n-modal class="rt-modal-standard rt-form-modal" v-if="localHome" :show="active && quotaOpen" :closable="!quota?.saving" :close-on-esc="!quota?.saving" :mask-closable="false" preset="card" :title="tr('配额与预算')"
+             @update:show="v => { if (!v) closeQuota() }">
+      <quota-settings v-if="quotaOpen" ref="quota" :models="options.models" />
     </n-modal>
-    <n-modal :show="pricesOpen" :mask-closable="false" preset="card" :title="tr('用量计价')"
-             style="width: min(650px, 96vw)" @update:show="closePrices">
-      <div v-show="!confirmDiscard" class="modal-scroll"><usage-prices ref="prices" @repriced="reloadAfterWrite" /></div>
-      <div v-if="confirmDiscard" class="footer" role="alert">
-        {{ tr('放弃未保存的价格修改？') }}
-        <n-button @click="confirmDiscard = false">{{ tr('继续编辑') }}</n-button>
-        <n-button type="error" secondary @click="discardForm('prices')">{{ tr('放弃并关闭') }}</n-button>
-      </div>
+    <discard-draft-dialog :show="localHome && active && quotaOpen && discardQuota" :action="tr('放弃并关闭')"
+                          @cancel="discardQuota = false" @discard="discardForm('quota')" />
+    <n-modal class="rt-modal-standard rt-form-modal" :show="active && pricesOpen" :closable="!prices?.saving" :close-on-esc="!prices?.saving" :mask-closable="false" preset="card" :title="tr('用量计价')"
+             @update:show="closePrices">
+      <div class="modal-scroll"><usage-prices ref="prices" @repriced="reloadAfterWrite" /></div>
     </n-modal>
+    <discard-draft-dialog :show="active && pricesOpen && confirmDiscard" :title="tr('放弃未保存的价格修改？')"
+                          :action="tr('放弃并关闭')" @cancel="confirmDiscard = false" @discard="discardForm('prices')" />
   </page-shell>
 </template>
 

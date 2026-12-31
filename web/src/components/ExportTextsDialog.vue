@@ -115,6 +115,7 @@ function close() {
 }
 
 async function submit() {
+  if (exporting.value) return
   if (!selectedTypes.value.length) {
     message.warning(tr('请至少选择一项导出内容'))
     return
@@ -132,9 +133,9 @@ async function submit() {
     const useFilter = scope.value === 'filter' && filterUsable.value && props.filterScope
     const data = await api.post<{ file: string; counts: Record<string, number> }>(
       '/api/current/export/texts', {
-        types: selectedTypes.value,
+        types: [...selectedTypes.value],
         format: format.value,
-        columns: Object.fromEntries(selectedTypes.value.map((t) => [t, selectedColumns[t]])),
+        columns: Object.fromEntries(selectedTypes.value.map((t) => [t, [...selectedColumns[t]]])),
         filename: filename.value.trim(),
         filter: useFilter ? { ...props.filterScope } : null,
       })
@@ -165,10 +166,10 @@ async function revealFile() {
 </script>
 
 <template>
-  <n-modal :show="show" preset="card" :title="tr('导出翻译文本')" style="width: min(640px, 96vw)"
+  <n-modal class="rt-modal-standard rt-form-modal" :show="show" preset="card" :title="tr('导出翻译文本')"
            :mask-closable="false" :closable="!exporting" :close-on-esc="!exporting"
            @update:show="emit('update:show', $event)">
-    <div class="modal-scroll">
+    <div class="modal-scroll" :inert="exporting">
       <!-- 结果态 -->
       <n-space v-if="result" vertical>
         <n-text>{{ tr('已导出：') }}{{ result.file }}</n-text>

@@ -447,10 +447,12 @@ describe('TextsPage 批量翻译、查找替换、风格指南与导航', () => 
       ;(closeBtn[closeBtn.length - 1] as HTMLElement)?.click()
       await flushPromises()
 
-      // 指定角色翻译
+      // 角色说明只在选择角色时出现，避免常驻说明将表格额外下推。
+      expect(wrapper.text()).not.toContain('人名和角色分析可逐步补充')
       translateDd().vm.$emit('select', 'role')
       await flushPromises()
       expect(document.body.textContent).toContain('翻译指定角色')
+      expect(document.body.textContent).toContain('人名和角色分析可逐步补充')
       const modalSelect = wrapper.findAllComponents(NSelect)
         .find(s => s.props('placeholder') === '选择角色')!
       modalSelect.vm.$emit('update:value', 'a')

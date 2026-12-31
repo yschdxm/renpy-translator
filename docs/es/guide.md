@@ -169,7 +169,7 @@ En «Procesados», marca entradas en varias páginas y pulsa «Deshacer selecci�
 
 En **Procesados**, filtra por **Ignorados**, selecciona frases y pulsa **Deshacer ignorar**. Si el vínculo original sigue siendo válido y el texto no ha cambiado, se restaurará. Si no había vínculo guardado, el personaje ya no es válido o el texto cambió, se conserva el texto actual y se vuelve a emparejar.
 
-La casilla del encabezado de la lista de revisión cubre todas las páginas que cumplen el filtro en la categoría actual. Antes de iniciar una revisión con IA, comprueba la cantidad a enviar, cómo se tratan los resultados existentes y el presupuesto de tokens en las opciones avanzadas. La revisión de nombres puede solo generar sugerencias o aplicar automáticamente los resultados que cumplan las condiciones. Al deshacer un lote se conservan los cambios posteriores.
+Las marcas del inicio de fila se conservan entre páginas. La casilla de la cabecera solo alterna la página actual; «Seleccionar todos los resultados filtrados» de al lado abarca todas las páginas. Antes de iniciar una revisión con IA, comprueba la cantidad a enviar, cómo se tratan los resultados existentes y el presupuesto de tokens en las opciones avanzadas. La revisión de nombres puede solo generar sugerencias o aplicar automáticamente los resultados que cumplan las condiciones. Al deshacer un lote se conservan los cambios posteriores.
 
 - Solo generar sugerencias
 - Equilibrado (recomendado) · Los resultados de alta confianza se aplican automáticamente; el resto queda como sugerencia o pendiente de confirmación manual.
@@ -316,6 +316,10 @@ Durante la exportación a Android, las descargas cuentan para el progreso genera
 Extrae todo el ZIP de Android e instala el APK siguiendo las instrucciones de README.txt. Al iniciar por primera vez, selecciona la carpeta o todos los archivos .rtdata a la vez. La guía de instalación y los avisos de la aplicación para seleccionar las partes usan el idioma de destino del proyecto. El selector de archivos del sistema usa el idioma del dispositivo.
 
 ![Exportar juego](../screenshots/06-export.png)
+
+**Revisar conflictos de nombres iguales** · Se ha seleccionado → Volver a traducir con IA → Confirmar → Guardar
+
+Solo se crea un borrador. Puede tener coste.
 
 Corrige una por una las variables o etiquetas dañadas; de lo contrario, esas entradas conservarán el texto original al exportar. Si una traducción entra en conflicto con un término o nombre homónimo, prevalece la traducción de la entrada.
 
