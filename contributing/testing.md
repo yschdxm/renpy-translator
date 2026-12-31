@@ -10,6 +10,15 @@
 | 表结构、批量写入 | 全新库和旧库副本、重复打开、并发人工编辑、部分写入后抛错、回滚及重启恢复。核对未提交内容未泄漏 | `tests/test_job_resume.py`、`tests/test_character_db.py` |
 | HTTP 或 MCP | 请求校验、无项目、权限与暴露范围、成功响应、错误码和前端兼容。验证敏感信息不进入响应、分享包或测试输出 | `tests/test_app_diagnostics.py`、`tests/test_api_log.py` |
 | 后台与定时任务 | 重复点击、取消、部分成功、重启、重试范围和终态事件。核对原始 ID 集合、写入和调用次数，比较交互与定时入口 | `tests/test_scheduler.py`、`tests/test_task_boundaries.py` |
+| 多项目与任务归属 | 两个项目、同项目两视图、同名重建和过期会话。核对编辑、调度与条目占用，其他项目无写入和额外模型请求 | `tests/test_workspaces.py`、`tests/test_workspace_regression_guards.py`、`tests/test_project_catalog.py`、`tests/test_job_edits.py` |
+| 任务历史与操作权限 | 先按归属筛选再分页，区分当前代次与只读历史。核对问答、取消和恢复权限，只读历史可回放但不可取消或恢复 | `tests/test_workspace_jobs.py`、`tests/test_project_job_history.py` |
+| 写入回执和上传 | 重复点击、响应丢失、同号异参、跨持有人、提交中断、许可复用和取消。核对持久化次数、暂存及原操作回执 | `tests/test_operations.py`、`web/tests/operations.spec.ts` |
+| 草稿、移窗与重连 | 身份恢复时保留离线输入，迟到的旧修订不能复活已清除的草稿。交接提交与取消竞态、回执丢失、同端口实例变化时核对原稿和写权归属 | `tests/test_private_drafts.py`、`tests/test_workspace_transfers.py`、`tests/test_gui_windows.py`、`web/tests/workspace-recovery.spec.ts` |
+| 任务事件和进度 | 隐藏与恢复、丢失或重复事件、游标缺口、未知总量、终态回放。能发现断线期间启动的任务，重连本身不创建任务或调用模型 | `tests/test_workspace_stream.py`、`tests/test_workspace_jobs.py`、`tests/test_job_progress.py`、`web/tests/workspace-jobs.spec.ts`、`web/tests/project-background-jobs.spec.ts` |
+| 本机、局域网与 MCP | 端口被占、网卡失效、来源与权限拒绝、其他连接直接调用。核对本机敏感能力和会话隔离 | `tests/test_local_service.py`、`tests/test_lan_service.py`、`tests/test_mcp_scope.py` |
+| 模型准入与结算 | 绑定变更、排队撤权或人工改译、两项目共享预算、断流重试、取消在途请求、跨期与崩溃恢复。验证失效请求零发送，核对实际尝试数、可释放与待核对金额 | `tests/test_model_admission.py`、`tests/test_production_quota.py`、`tests/test_quota_boundaries.py`、`tests/test_quota_waiting.py` |
+| 翻译层与平台导出 | 同语言不同层、重复锚点、人工编辑保护。跨平台部分失败后仅重打失败目标，输入变化拒绝恢复，模型调用增量为零 | `tests/test_translation_publication.py`、`tests/test_translation_anchors.py`、`tests/test_layer_write_guards.py`、`tests/test_platform_jobs.py`、`tests/test_workspace_exports.py` |
+| 界面语言与帮助 | 语言切换保留项目目标和草稿，核对各语言占位符、章节、链接和 RTL | `web/tests/i18n.spec.ts`、`web/tests/project-language-i18n.spec.ts`、`web/tests/locale-preferences.spec.ts`、`web/tests/uiconfig-prompts.spec.ts`、`web/tests/guide.spec.ts` |
 | 提示词工作台 | 默认、全局、项目三层优先级，旧格式、冲突保存、双层恢复中途失败、草稿隔离、注释和固定标记、只读规则、离线请求及工具、历史与 JSON 往返 | `tests/test_prompt_workbench.py`、`tests/test_prompt_extras.py`、`tests/test_prompt_style.py`、`web/tests/uiconfig-prompts.spec.ts`、浏览器隔离样本 |
 | 模型、提示词、预算 | 默认与自定义、术语和角色、静态前缀、标记保真。覆盖流式与非流式、兼容降级、401、429、截断、断流、解析缺项、取消和计量缺失 | `tests/test_translation_retry.py`、`tests/test_ai_audit_regressions.py`、`tests/test_prompts_golden.py`、`tests/test_usage_accounting.py` |
 | Vue 组件、页面、状态 | 断言可见状态、事件、请求参数和失败恢复。覆盖加载、空结果、错误、重复提交、失焦与过期响应。涉及列表补分页、筛选、选择和编辑保护 | `web/tests/diagnostics.spec.ts`、`web/tests/list-search.spec.ts` |
@@ -29,11 +38,12 @@
 
 从根目录执行。后端可先用 `uv run --locked python -m pytest -q tests/test_job_resume.py`，组件可先用 `npm --prefix web test -- tests/diagnostics.spec.ts`。
 
-先将 `RT_HOME` 指向专用临时目录，使用 Python 3.12 和 Node 22。当前锁文件使用阿里云镜像。若默认索引不同，在当前进程设置 `UV_DEFAULT_INDEX=https://mirrors.aliyun.com/pypi/simple` 后执行 `uv sync --locked`，CI 已设置同一值。不要为消除索引差异重写锁文件。
+先将 `RT_HOME` 指向专用临时目录，设置 `PYTHON_DOTENV_DISABLED=1`，确保测试进程不继承个人凭据或 `RT_LAN_*` 配置。使用 Python 3.12 和 Node 22。当前锁文件使用阿里云镜像。若默认索引不同，在当前进程设置 `UV_DEFAULT_INDEX=https://mirrors.aliyun.com/pypi/simple` 后执行 `uv sync --locked`，CI 已设置同一值。不要为消除索引差异重写锁文件。
 
 ```sh
 uv sync --locked
 npm --prefix web ci
+uv run --locked python scripts/translation_baseline.py --catalog
 uv run --locked python -m coverage run --branch --source=src,server -m pytest -q --tb=short
 uv run --locked python -m coverage report --skip-covered
 uv run --locked python -m coverage json -o coverage.json
@@ -42,17 +52,22 @@ npm --prefix web run build
 uv run --locked python scripts/smoke.py --layout
 ```
 
-提交后核对整个 PR。以下命令在 PowerShell 和 Bash 均可运行。示例使用本地 `master`，目标分支变化时替换为实际基准。门槛脚本比较基准与 `HEAD`，未提交的代码不在增量内。工作树变更后重新生成报告。
+提交后核对整个 PR。以下命令在 PowerShell 和 Bash 均可运行。示例使用已核实的目标跟踪引用 `origin/master`，目标不同或引用过期时替换为实际目标提交。先检查共同祖先和提交列表。预期有改动而列表为空时先排查基准，尤其不要在 `master` 上用本地 `master` 比较自身。门槛脚本比较基准与 `HEAD`，未提交的代码不在增量内。工作树变更后重新生成报告。
 
 ```sh
-uv run --locked python scripts/coverage_gate.py backend coverage.json --base $(git merge-base HEAD master)
-uv run --locked python scripts/coverage_gate.py frontend web/coverage/coverage-final.json --base $(git merge-base HEAD master)
+git merge-base HEAD origin/master
+git log --oneline origin/master..HEAD
+uv run --locked python scripts/coverage_gate.py backend coverage.json --base $(git merge-base HEAD origin/master)
+uv run --locked python scripts/coverage_gate.py frontend web/coverage/coverage-final.json --base $(git merge-base HEAD origin/master)
 ```
 
 - 后端行 / 分支至少 90% / 85%，前端至少 80% / 75%。两端各自的核心分支、变更新增可执行行均至少 90%。分子、分母累加后用整数比较，显示百分比会四舍五入。核心文件见 [CORE](../scripts/coverage_gate.py)，调整范围须在评审中解释业务边界并补充验证。
+- 新增跨项目写入、窗口交接或模型出站路径时，复核核心清单和上方测试矩阵。对尚未纳入核心清单的高风险模块单列分支命中数和总数，先补异常场景再评估扩充清单。单列统计不替代现有门槛。
 - PR 比较目标分支提交与合并结果，推送到 master 比较推送前后。标签、手动运行及新分支没有有效基准时只看全量和核心，新增行显示未提供基准。纯删除、文档或测试变更可能没有可计量的新增产品代码。不存在的基准、空报告、遗漏受控文件和映射不一致均应失败。
 - 调试时先看失败场景、未命中的新增行与核心模块，再看分母和统计范围。API 测试优先使用 [真实应用夹具](../tests/live_app.py) 并核实重载后的持久化值。异步交互用可控请求顺序重现，参考 [跨页选区](../web/tests/uitext-texts-page.spec.ts) 和 [并发翻译](../tests/test_live_job_contract.py)。修复后先跑针对性场景再跑上述完整流程。
 - 更改门槛脚本时额外执行 `uv run --locked python -m pytest -q tests/test_coverage_gate.py`。更改工作流时使用 `actionlint`。执行记录保存在本地 `notes/`。
+
+涉及 MCP 的端到端流程另跑 `uv run --locked python tests/e2e_mcp_live.py`，该脚本不随 pytest 自动收集。桌面改动单列 `tests/test_gui_win32.py` 在当前平台实际执行和跳过的用例。它使用合成页面，仍需按改动验证实包窗口、文件拖放、跨屏缩放和重连。
 
 Windows 默认使用 Edge。Linux 首次在 `web/` 运行 `npx --no-install playwright-core install --with-deps chromium`。打包复验给 smoke 命令追加 `--exe` 和待测程序的绝对路径。模型成本变更另跑 `uv run --locked python scripts/translation_baseline.py`。
 
@@ -77,7 +92,7 @@ uv run --locked python scripts/game_smoke.py --sdk 8.5.3 --interrupt --compiled 
 
 - 两个 SDK 各自复验源码和成品。先在 `tools/renpy-<版本>-sdk` 准备对应 SDK。仅在临时副本运行合成脚本，从 SDK 复制测试所需的 SourceHanSansLite.ttf 到临时字体目录，不读取用户游戏。`--compiled` 让第二个文件只保留本次生成的编译产物，用于验证反编译。
 - `--interrupt` 在回环模型收到首个请求后结束测试服务进程。重启后任务必须标为中断，手动校对一条，再按原任务 ID 恢复，只发送另一条。省略该参数验证 401 失败路径。最终解压并让引擎执行两个文件，逐行核对模型译文、人工译文及源文件完整性。
-- `--layout` 在合成项目中检查列表搜索、无结果、分页、编辑、取消和重载，以及诊断、偏好和其他页面入口。新增路由同步扩展 `web/scripts/layout-check.mjs` 的行为断言，并为核心交互增加组件测试。禁止对日常项目传入浏览器脚本的 `--fixture`。
+- `--layout` 先执行 `web/scripts/workspace-check.mjs` 校验双项目、深链、拆窗与合并，再由 `web/scripts/layout-check.mjs` 在合成项目中检查列表搜索、无结果、分页、编辑、取消和重载，以及诊断、偏好和其他页面入口。按交互所在层扩展相应脚本的行为断言，并为核心交互增加组件测试。禁止对日常项目传入浏览器脚本的 `--fixture`。
 
 ## 如何解释报告
 

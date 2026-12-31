@@ -21,10 +21,11 @@ git diff --cached --stat
 git diff --cached --check
 git diff --cached
 git commit -m "fix(jobs): 重试时跳过已人工补译的条目"
-uv run --locked python scripts/check_delivery.py --base master
+git log --oneline origin/master..HEAD
+uv run --locked python scripts/check_delivery.py --base origin/master
 ```
 
-检查脚本走 `base..HEAD`，支持 `--head` 指定上界，跳过合并提交。CI 在 PR 检查基线至分支头，在 master 推送时检查新增范围。脚本只验证格式，摘要质量、原子性和风险由评审把关。整理已生成的历史前先核对引用与用户授权，保留备份，逐提交比较文件树。不要强推共享历史。
+先确认 `origin/master` 对应实际目标分支及提交，按需替换。预期有新提交时，检查 0 条不能作为通过依据。检查脚本走 `base..HEAD`，支持 `--head` 指定上界，跳过合并提交。CI 在 PR 检查基线至分支头，在 master 推送时检查新增范围。脚本只验证格式，摘要质量、原子性和风险由评审把关。整理已生成的历史前先核对引用与用户授权，保留备份，逐提交比较文件树。不要强推共享历史。
 
 ## PR 验收
 

@@ -6,13 +6,22 @@
 
 | 变化 | 放置与契约 |
 |---|---|
-| 新路由 | `src/pages/FooPage.vue` 编排数据和业务。`router.ts` 核对 `needsProject`，在 AppInner 和现有导航处核对入口、标题、帮助和返回行为。保留服务端 `/api`、`/mcp` 路径 |
+| 新路由 | `src/pages/FooPage.vue` 编排数据和业务。`src/router.ts` 注册后在 `src/workspace.ts` 核对主页专用、项目专用或共享入口。守卫按路由集合判断，仅填 `needsProject` 不生效，在 AppInner 和现有导航处核对入口、标题、帮助和返回行为。保留服务端 `/api`、`/mcp` 路径 |
 | 通用界面 | `src/components/FooBar.vue`。优先 Naive UI 与已有封装。控件重复且语义一致时抽取，差异用类型化属性、事件和插槽表达。业务请求由页面提供 |
 | 复用行为 | `src/composables/useFoo.ts` 管理响应式状态、事件和清理。无 Vue 依赖的计算、校验和映射放 `src/lib/` |
-| 有跨页生命周期的数据 | 按领域使用 Pinia，参考 session、projects、jobs、uploads。筛选和未保存草稿默认由页面持有，项目切换清理旧项目状态 |
-| 数据交换 | 请求复用 `api/client.ts`，桌面能力经 `api/native.ts`。在边界定义可空字段和响应类型，为浏览器准备降级操作 |
+| 有跨页生命周期的数据 | 按领域使用 Pinia，参考 session、projects、jobs、uploads。主页与项目文档各有独立状态。切换标签保留原项目筛选、选区和草稿，重新绑定时隔离旧响应 |
+| 数据交换 | 请求复用 `src/api/client.ts`，桌面能力经 `src/api/native.ts`。在边界定义可空字段和响应类型，为浏览器准备降级操作 |
 
 使用 `<script setup lang="ts">` 和类型化 `defineProps`、`defineEmits`、`defineModel`。组件名 PascalCase，模板沿用仓库的 kebab-case。父层拥有受控状态，子组件只发出意图。避免复制 props 后双向 watch、直接修改传入对象或用多组布尔开关拼出不同业务页面。抽取时至少保留一个真实调用方和独立行为测试。
+
+## 项目文档和草稿
+
+- 主页路径以 `/home` 开头，项目深链使用 `/p/<project_id>`。`/jobs`、`/prompts` 可在两处打开。同步核对 `src/lib/workspaceNavigation.ts`、`src/lib/workspaceTransfer.ts` 和任务跳转。可分享链接只带允许的导航参数，禁止携带会话、许可或自动执行动作。
+- 新增项目业务接口时对照 `scopedUrl` 与服务端 `include_scoped`，测试最终请求地址。全局资源仍走全局接口，下载和事件等直接访问也要核对范围。
+- 标签隐藏不会自动触发 KeepAlive 停用。用 `useWorkspaceVisible` 控制前台刷新和实时活动订阅，隐藏文档仍处理关键摘要、问答和终态。工作区事件流握手、重连或出现缺口时，重新查询活跃任务和历史，已知任务按各自游标补查。
+- 可恢复编辑复用 `src/lib/workspaceDraft.ts`。本机私有草稿按持有人、项目、代次、语言和资源隔离，保存时校验修订。局域网只保留浏览器会话草稿。禁止保存密钥和文件句柄。冲突或持久化失败时保留编辑和恢复入口，草稿保存不代表已写入项目。
+- 新增项目草稿资源时核对 `../server/api/drafts.py` 白名单和 `legacyResources` 迁移范围。验证身份恢复后能找回离线输入，语言不同或修订冲突时不会覆盖已有草稿。
+- UI 语言、翻译目标与项目翻译层分别验证。新增文案核对 `src/i18n/` 的语言包、变量、复数或单位和 RTL 布局。任务类型、错误码及阶段标识保持稳定。
 
 ## 选择页面骨架
 

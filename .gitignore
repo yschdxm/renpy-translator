@@ -66,6 +66,7 @@ node_modules/
 # 数据目录指针（应用内迁移生成）
 .rt_home
 /.rt-service
+/.rt-quota-*
 
 # 根目录临时调试/截图脚本与截图
 /_*.py
