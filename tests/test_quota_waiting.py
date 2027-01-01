@@ -502,6 +502,8 @@ def test_late_response_accounts_without_retry(quota, outcome):
         calls.append('extra read')
 
     llm = client(quota, (lambda **kw: stream()) if outcome in ('chunk', 'terminal_chunk', 'iterator_429') else late)
+    # 只测试已经发送后才超时的响应。额度登记和工作线程调度不消耗模拟首包时间。
+    llm._clock = lambda: 1.2 if started.is_set() else 1.0
     if outcome in ('native', 'native_delta'):
         from contextlib import nullcontext
         from types import SimpleNamespace
