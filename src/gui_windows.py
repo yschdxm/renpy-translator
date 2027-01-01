@@ -755,5 +755,17 @@ def start_desktop(view, connect) -> None:
     if sys.platform != 'win32':
         view.start(connect)
         return
-    with tempfile.TemporaryDirectory(prefix='rt-webview-', ignore_cleanup_errors=True) as directory:
-        view.start(connect, private_mode=False, storage_path=directory)
+    from time import sleep
+    directory = tempfile.TemporaryDirectory(prefix='rt-webview-')
+    try:
+        view.start(connect, private_mode=False, storage_path=directory.name)
+    finally:
+        # WebView2 关闭后仍可能短暂持有缓存文件。只重试本轮临时目录的清理。
+        for attempt in range(11):
+            try:
+                directory.cleanup()
+                break
+            except OSError as exc:
+                if attempt == 10 or (not isinstance(exc, PermissionError) and getattr(exc, 'winerror', None) != 145):
+                    raise
+                sleep(.2)

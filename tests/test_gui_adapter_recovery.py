@@ -511,6 +511,25 @@ def test_windows_cookie_directory_is_per_run_even_on_failure(monkeypatch):
     assert paths[0] != paths[1] and all(not p.exists() for p in paths)
 
 
+def test_windows_webview_cache_unlocks_after_window_close(monkeypatch):
+    import tempfile
+    cleanup = tempfile.TemporaryDirectory.cleanup
+    attempts = []
+
+    def delayed(directory):
+        attempts.append(directory.name)
+        if len(attempts) == 1:
+            raise PermissionError('WebView2 still writing its cache')
+        cleanup(directory)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sys, 'platform', 'win32')
+        patch.setattr(tempfile.TemporaryDirectory, 'cleanup', delayed)
+        gui_windows.start_desktop(Obj(start=lambda *a, **kw: None), None)
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    assert not Path(attempts[0]).exists()
+
+
 def test_creation_failures_do_not_promote_or_reuse_dead_window(desktop):
     group, (first,) = desktop
     group.view.create_window = Mock(return_value=None)
