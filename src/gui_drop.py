@@ -113,6 +113,20 @@ def release_position(x, y, cursor):
     return cursor or (round(x), round(y)), None, 96, 96
 
 
+def move_tab_window(form, x, y, grab_x, grab_y):
+    """按按下时相对于视口的偏移移动原窗，位置以物理像素传给 Win32。"""
+    user = ct.WinDLL('user32')
+    point, _, dpi, _ = release_position(x, y, None)
+    handle = wt.HWND(form.Handle.ToInt64())
+    if user.IsIconic(handle):
+        return False
+    if user.IsZoomed(handle):
+        user.ShowWindow(handle, 9)  # SW_RESTORE
+    left = point[0] - round(grab_x * dpi / 96)
+    top = point[1] - round(grab_y * dpi / 96)
+    return bool(user.SetWindowPos(handle, None, left, top, 0, 0, 0x15))
+
+
 def _hit(user, forms, pos):
     user.WindowFromPoint.argtypes = [wt.POINT]
     user.WindowFromPoint.restype = wt.HWND
@@ -141,14 +155,16 @@ def _hit(user, forms, pos):
     return None
 
 
-def tab_window_at_cursor(forms):
-    point = None
+def tab_window_at_release(forms, point: tuple[int, int] | None = None):
+    """按物理桌面坐标命中标签栏，仅鼠标拖动时采样系统光标。"""
     try:
         user = ct.WinDLL('user32')
-        pos = wt.POINT()
-        if user.GetCursorPos(ct.byref(pos)):
+        if point is None:
+            pos = wt.POINT()
+            if not user.GetCursorPos(ct.byref(pos)):
+                return None, None
             point = pos.x, pos.y
-            return point, _hit(user, forms, pos)
+        return point, _hit(user, forms, wt.POINT(*point))
     except Exception:
         # 光标离开时窗口可能正在销毁，禁止退回按窗口矩形猜测。
         pass
@@ -217,7 +233,7 @@ def _paint_tab(user, window, pixels, bounds):
         gdi.DeleteDC(dc)
 
 
-def show_tab_preview(form, pixels, grab, active, *, token):
+def show_tab_preview(form, pixels, grab, active, *, token, contact=None):
     """窗口外的只读浮标。只在原生 UI 线程上创建、定位和销毁，不抢焦点或接收点击。"""
     from System import Action
     from System.Windows.Forms import Timer
@@ -229,8 +245,9 @@ def show_tab_preview(form, pixels, grab, active, *, token):
         user.CreateWindowExW.restype = wt.HWND
         host = wt.HWND(form.webview.Handle.ToInt64())
         preview = None
+        last_bounds = None
         timer = Timer()
-        timer.Interval = 16
+        timer.Interval = 10
 
         def stop():
             timer.Stop()
@@ -240,13 +257,22 @@ def show_tab_preview(form, pixels, grab, active, *, token):
                 user.DestroyWindow(preview)
 
         def tick(*_):
-            nonlocal preview
+            nonlocal preview, last_bounds
             pos, rect = wt.POINT(), wt.RECT()
-            if (not active() or form.IsDisposed or not (user.GetAsyncKeyState(1) & 0x8000)
-                    or not user.GetCursorPos(ct.byref(pos)) or not user.GetWindowRect(host, ct.byref(rect))):
+            if not active() or form.IsDisposed or not user.GetWindowRect(host, ct.byref(rect)):
+                stop()
+                return
+            if contact:
+                x, y = contact()
+                pos.x, pos.y = rect.left + x, rect.top + y
+            elif not (user.GetAsyncKeyState(1) & 0x8000) or not user.GetCursorPos(ct.byref(pos)):
                 stop()
                 return
             bounds = preview_bounds((rect.left, rect.top, rect.right, rect.bottom), (pos.x, pos.y), grab)
+            if bounds == last_bounds:
+                return
+            moving = last_bounds is not None
+            last_bounds = bounds
             if not bounds:
                 if preview:
                     user.ShowWindow(preview, 0)
@@ -262,10 +288,12 @@ def show_tab_preview(form, pixels, grab, active, *, token):
                 if not _paint_tab(user, preview, pixels, bounds):
                     stop()
                     return
-            # HWND_TOPMOST, SWP_NOACTIVATE | SWP_SHOWWINDOW
-            user.SetWindowPos(preview, wt.HWND(-1), *bounds, 0x0050)
+            # 仅首次显示或从窗口内再次拖出时置顶。跟随鼠标只改位置。
+            flags = 0x0015 if moving else 0x0050  # NOACTIVATE | (NOSIZE | NOZORDER 或 SHOWWINDOW)
+            user.SetWindowPos(preview, wt.HWND(-1), *bounds, flags)
 
         timer.Tick += tick
         timer.Start()
+        tick()
 
     form.BeginInvoke(Action(start))

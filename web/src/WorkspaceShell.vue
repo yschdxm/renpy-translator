@@ -22,7 +22,9 @@ interface Tab extends Session { ready?: boolean; path: string; busy?: boolean; p
 interface Outgoing {
   tab: Tab; expected?: string; target?: string; ticket?: Ticket; timer: number; checking?: boolean; warned?:boolean
   path: string; drafts: Record<string,string>; popup?: Window | null
+  restoreFocus?: number; reveal?: () => void
 }
+const leaving = ref(new Set<string>())
 // Each rollback switch affects only new views. Existing handoffs still reconcile.
 const singleTab = import.meta.env.VITE_RT_SINGLE_TAB === '1'
 const allowDetach = import.meta.env.VITE_RT_DISABLE_DETACH !== '1'
@@ -432,7 +434,37 @@ function onDraft(event: StorageEvent) {
 let pointer: {
   id:number; x:number; y:number; sid:string
   button:HTMLElement; slot:HTMLElement; rect:DOMRect; stopPreview?: () => void
+  follow?: (e:PointerEvent) => void
 } | undefined
+
+// 桥接调用可能慢于指针采样。只保留最新位置，避免松手后还在回放旧位置。
+function followPoint(send:(x:number,y:number)=>Promise<unknown>) {
+  let latest: [number,number] | undefined
+  let pending: Promise<void> | undefined
+  async function pump() {
+    while (latest) {
+      const point = latest
+      latest = undefined
+      try { await send(...point) } catch { /* 预览失败不影响交接 */ }
+    }
+    pending = undefined
+  }
+  return (x:number,y:number) => {
+    latest = [x,y]
+    return pending ??= pump()
+  }
+}
+function directPointer(event:PointerEvent | DragEvent) {
+  return 'pointerType' in event && (event.pointerType === 'touch' || event.pointerType === 'pen')
+}
+function screenPoint(event:PointerEvent | DragEvent) {
+  // WebView2 的真实触摸事件可能把客户区坐标原样写进 screenX/Y。
+  const relative = directPointer(event) && windowInfo.value?.platform === 'win32' && windowInfo.value.frameless &&
+    event.screenX === event.clientX && event.screenY === event.clientY
+  return relative
+    ? {screenX:window.screenX + event.clientX, screenY:window.screenY + event.clientY}
+    : {screenX:event.screenX, screenY:event.screenY}
+}
 const lifted = shallowRef<{
   sid:string; size:CSSProperties; style:CSSProperties; captured:boolean
 }>()
@@ -469,24 +501,41 @@ function trackDrag(event: PointerEvent) {
     if (Math.hypot(dx,dy) <= 6) return
     startDrag(sid)
     suppressClick = sid
+    const native = window.pywebview?.api
+    const info = windowInfo.value
     const size = {width:rect.width+'px',height:rect.height+'px'}
     lifted.value = {sid, size, style:{...size, position:'fixed', pointerEvents:'none'},
       captured:!!button.hasPointerCapture?.(event.pointerId)}
-    const native = window.pywebview?.api
-    if (native?.tab_preview && windowInfo.value?.platform === 'win32' && event.pointerType === 'mouse') {
+    const direct = directPointer(event)
+    if (native?.tab_preview && info?.platform === 'win32' && (event.pointerType === 'mouse' || direct)) {
       const token = crypto.randomUUID()
       const grab = [x - rect.left, y - rect.top, rect.width, rect.height].map(v => Math.round(v * devicePixelRatio))
       const drag = pointer
+      let contact = [0,0]
+      let update: ReturnType<typeof followPoint> | undefined
+      if (direct) drag.follow = e => {
+        const dx = Math.round(e.clientX * devicePixelRatio), dy = Math.round(e.clientY * devicePixelRatio)
+        contact = [dx,dy]
+        void update?.(dx,dy)
+      }
       // 等待 Vue 应用拖动态样式。若松手比位图生成快，禁止事后显示预览。
       void nextTick().then(async () => {
         if (pointer !== drag) return
         const png = await tabPreview(slot, grab[2]!, grab[3]!)
         if (pointer !== drag) return
-        const started = native.tab_preview!(token, png, grab).catch(() => {})
+        const initial = contact
+        const started = (direct ? native.tab_preview!(token,png,grab,initial)
+          : native.tab_preview!(token,png,grab)).catch(() => {})
         drag.stopPreview = () => { void started.then(() => native.tab_preview?.(token, '', [])).catch(() => {}) }
+        await started
+        if (pointer === drag && direct && native.tab_preview_move) {
+          update = followPoint((x,y) => native.tab_preview_move!(token,x,y))
+          if (contact !== initial) void update(contact[0]!,contact[1]!)
+        }
       }).catch(() => { /* 图片解码失败不影响鼠标捕获、排序或移交 */ })
     }
   }
+  pointer.follow?.(event)
   // Move only the compositor layer. Keep the editor tree out of pointer updates.
   slot.style.transform = `translate3d(${rect.left + dx}px, ${rect.top + dy}px, 0)`
 }
@@ -508,13 +557,14 @@ function cancelDrag() {
 }
 function endDrag(event: PointerEvent) {
   if (!pointer || pointer.id !== event.pointerId) return
+  const {x:grabX,y:grabY} = pointer
   const tab = tabs.value.find(t => t.sid === lifted.value?.sid)
   cancelDrag()
   if (!tab) return
   const {clientX:x,clientY:y} = event
   const over = document.elementFromPoint(x,y)?.closest<HTMLElement>('.slot')
   if (over?.dataset.tab) reorder(over.dataset.tab, tab.sid)
-  else if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight || y > 72) void move(tab, false, event)
+  else if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight || y > 72) void dropTab(tab, event, [grabX,grabY])
 }
 function reorder(target: string, sid = dragId.value) {
   const source = tabs.value.findIndex(t => t.sid === sid)
@@ -541,7 +591,7 @@ function dragEnd(event: DragEvent) {
   if (!tab || event.dataTransfer?.dropEffect === 'move') return
   const { clientX: x, clientY: y } = event
   // Ignore Escape / cancelled drags reported as (0,0) and drops inside the tab strip.
-  if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight || y > 72) void move(tab, false, event)
+  if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight || y > 72) void dropTab(tab, event)
 }
 function activateWindow() {
   if (window.pywebview) nativeAction('focus')
@@ -554,16 +604,19 @@ function finish(key: string, committed: boolean) {
   destinations.delete(key)
   waiting.delete(key)
   window.clearTimeout(item.timer)
+  leaving.value.delete(item.tab.sid)
   if (committed) {
     remove(item.tab)
     // Never remove a draft written after the confirmed snapshot.
     for (const [k, value] of Object.entries(item.drafts)) {
       if (sessionStorage.getItem(k) === value) sessionStorage.removeItem(k)
     }
-    closeIfEmpty()
+    closeIfEmpty(item.reveal)
   } else {
     item.tab.busy = false
     delete item.tab.outgoing
+    item.reveal?.()
+    if (item.restoreFocus === currentNavigation()) focus(item.tab.sid)
     saveLayout()
     message.warning(tr('新窗口打开失败，原标签已保留'))
     if (item.popup && item.popup !== window) item.popup.close()
@@ -623,7 +676,36 @@ async function prepare(key: string, target: string) {
 }
 
 const waiting = new Map<string, string>()
-async function move(tab: Tab, back = false, point?:DropPoint) {
+const resolvingDrops = new Set<string>()
+async function dropTab(tab: Tab, event: PointerEvent | DragEvent, grab?:[number,number]) {
+  const {sid} = tab
+  if (!allowDetach || !channel || !restored || quitting || tab.busy || resolvingDrops.has(sid)) return
+  const direct = directPointer(event)
+  const point = screenPoint(event)
+  resolvingDrops.add(sid)
+  try {
+    const native = window.pywebview?.api
+    let hit: string | null = null
+    if (native?.workspace_drop_target) {
+      const coords: [number, number] | [] = direct ? [point.screenX, point.screenY] : []
+      hit = await native.workspace_drop_target(...coords)
+      if (disposed || tab.sid !== sid || !tabs.value.includes(tab)) return
+    }
+    const peer = hit ? [...strips].find(([,strip]) => strip.nativeId === hit)?.[0]
+      : hit == null ? browserTarget(point) : undefined
+    if (hit && !peer) return
+    // 先判定合并。独立窗口仅剩一个标签时，拖空只在松手后移动一次原窗。
+    if (!peer && detached.value && tabs.value.length === 1) {
+      if (grab && !tab.busy && !quitting)
+        await native?.move_tab_window?.(point.screenX,point.screenY,...grab)
+      return
+    }
+    await move(tab, false, point, peer)
+  } catch (e) { toastError(message, e) }
+  finally { resolvingDrops.delete(sid) }
+}
+
+async function move(tab: Tab, back = false, point?:DropPoint, peer?:string) {
   const frame = frames.get(tab.sid)
   if (!channel || tab.busy || !restored || quitting || !frame?.contentWindow?.rtFlush) return
   if (back ? !primary.value : !allowDetach) return
@@ -642,19 +724,24 @@ async function move(tab: Tab, back = false, point?:DropPoint) {
   destinations.set(key, item)
   try {
     const native = window.pywebview?.api
-    let target = back ? primary.value : undefined
-    if (point) {
-      // Hit test at release, before waiting for an editor or the draft store.
-      const hit = native?.workspace_drop_target ? await native.workspace_drop_target() : null
-      if (!destinations.has(key)) return
-      if (hit) {
-        target = [...strips].find(([,strip]) => strip.nativeId === hit)?.[0]
-        if (!target) { finish(key,false); return }
-      } else if (hit == null) target = browserTarget(point)
-    }
+    const target = back ? primary.value : peer
     item.expected = target
     flush(tab)
     window.rtFlush?.()
+    // 松手就切走来源视图；编辑器仍挂载，只有确认提交才销毁。
+    if (target && detached.value && tabs.value.length === 1 && native?.window_action) {
+      const hidden = native.window_action('hide_for_transfer').catch(() => false)
+      item.reveal = () => { void hidden.then(() => native.window_action?.('restore_transfer')).catch(() => {}) }
+    } else if (native && (!detached.value || tabs.value.length > 1)) {
+      const remaining = tabs.value.filter(t => t !== tab && !t.busy)
+      if (remaining.length || !detached.value) {
+        leaving.value.add(tab.sid)
+        if (selected.value === tab.sid) {
+          item.restoreFocus = intent
+          focus(remaining[Math.min(tabs.value.indexOf(tab),remaining.length-1)]?.sid || '', intent)
+        }
+      }
+    }
     // The popup must open during the user gesture. Do not issue an offer until both
     // documents have durably saved their edits, even when ready arrives early.
     if (!target && !native?.open_workspace) {
@@ -662,13 +749,14 @@ async function move(tab: Tab, back = false, point?:DropPoint) {
       item.popup = window.open('/#transfer=' + key, '_blank', 'popup,width=1180,height=820' + position)
       if (!item.popup) { finish(key, false); return }
     }
+    // 和草稿保存并行等待目标窗口就绪，保存成功后才能发送移交票据。
+    if (target) channel.postMessage({kind:back ? 'return' : 'merge', key, to:target, from:id, group})
     await Promise.all([persist(tab), window.rtPersist?.()])
     if (editorWriting(tab)) throw Error(tr('请等待操作完成'))
     if (!draftTransferReady()) throw Error(tr('请先保存未提交的修改'))
     if (!destinations.has(key)) return
     item.drafts = capture(tab)
-    if (target) channel.postMessage({kind:back ? 'return' : 'merge', key, to:target, from:id, group})
-    else if (native?.open_workspace) {
+    if (!target && native?.open_workspace) {
       const coords: [number, number] | [] = point ? [point.screenX, point.screenY] : []
       const opened = await native.open_workspace(key, ...coords)
       if (!opened) { finish(key, false); return }
@@ -682,10 +770,13 @@ async function move(tab: Tab, back = false, point?:DropPoint) {
 
 const accepting = new Map<string, string>()
 let offerTimer = 0
-function closeIfEmpty() {
+function closeIfEmpty(reveal?: () => void) {
   if (!detached.value || disposed || !restored || closing || quitting || tabs.value.length ||
-      opening.size || incoming.size || receiving.size || accepting.size || unresolved.size || unavailable.size) return
-  if (window.pywebview) void quit()
+      opening.size || incoming.size || receiving.size || accepting.size || unresolved.size || unavailable.size) {
+    reveal?.()
+    return
+  }
+  if (window.pywebview) void quit().finally(() => { if (!closing) reveal?.() })
   else window.close()
 }
 function stopAccepting(key:string) {
@@ -1260,7 +1351,7 @@ onUnmounted(() => {
         </button>
         <template v-for="t in tabs" :key="t.sid">
           <div v-if="lifted?.sid===t.sid" class="tab-placeholder" aria-hidden="true" :style="lifted.size"></div>
-          <div class="slot" :data-tab="t.sid"
+          <div v-show="!leaving.has(t.sid)" class="slot" :data-tab="t.sid"
                :class="{current:!preview && selected === t.sid, dragging:dragId===t.sid, lifted:lifted?.sid===t.sid}"
                :style="lifted?.sid===t.sid ? lifted.style : undefined"
                @dragstart="dragStart($event,t)" @dragend="dragEnd"

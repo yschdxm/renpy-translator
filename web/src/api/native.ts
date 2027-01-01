@@ -15,8 +15,10 @@ interface PywebviewApi {
   window_info?(): Promise<WindowInfo>
   window_action?(action: string): Promise<boolean>
   open_workspace?(token: string, x?: number, y?: number): Promise<unknown>
-  tab_preview?(token: string, image: string, grab: number[]): Promise<void>
-  workspace_drop_target?(): Promise<string | null>
+  tab_preview?(token: string, image: string, grab: number[], point?: number[]): Promise<void>
+  tab_preview_move?(token: string, x:number, y:number): Promise<void>
+  move_tab_window?(x:number, y:number, grabX:number, grabY:number): Promise<boolean>
+  workspace_drop_target?(...coords: [] | [screenX: number, screenY: number]): Promise<string | null>
   close_window?(reason?: 'close'): Promise<void>
   reconnect_reply?(token: string, status: 'busy' | 'cancel' | 'retry' | 'confirm'): Promise<boolean>
   set_ui_locale?(locale: string): Promise<void>

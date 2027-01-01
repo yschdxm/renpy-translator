@@ -763,6 +763,103 @@ def test_tab_preview_lifetime_and_position(desktop, monkeypatch):
     first.url = 'https://example.invalid/'
     api.tab_preview('d', png, [18, 12, 156, 38])
     assert show.call_count == 2
+    api._window.url = group._origin + '/'
+    api.tab_preview('touch', png, [28, 11, 156, 38], [-60, 120])
+    position = show.call_args.kwargs['contact']
+    assert position() == (-60, 120)
+    api.tab_preview_move('touch', -120, 10)
+    api.tab_preview_move('other', 11, 22)
+    api.tab_preview_move('touch', float('nan'), 11)
+    assert position() == (-120, 10)
+    api.tab_preview('touch', '', [])
+    assert not show.call_args.args[-1]()
+
+
+def test_preview_shows_immediately_and_moves_only_on_change(monkeypatch):
+    import gui_drop
+    import sys
+
+    user = Mock()
+    user.GetAsyncKeyState.return_value = 0x8000
+    user.CreateWindowExW.return_value = 42
+    pos = [800, 90]
+
+    def cursor(ptr):
+        ptr._obj.x, ptr._obj.y = pos
+        return True
+
+    def bounds(_, ptr):
+        ptr._obj.right, ptr._obj.bottom = 600, 400
+        return True
+
+    user.GetCursorPos.side_effect = cursor
+    user.GetWindowRect.side_effect = bounds
+    timer = Mock(Tick=Signal())
+    monkeypatch.setitem(sys.modules, 'System', SimpleNamespace(Action=lambda f: f))
+    monkeypatch.setitem(sys.modules, 'System.Windows.Forms', SimpleNamespace(Timer=lambda: timer))
+    monkeypatch.setattr(gui_drop.ct, 'WinDLL', lambda _: user, raising=False)
+    paint = Mock(return_value=True)
+    monkeypatch.setattr(gui_drop, '_paint_tab', paint)
+    form = SimpleNamespace(BeginInvoke=lambda f: f(), IsDisposed=False, webview=Mock())
+    form.webview.Handle.ToInt64.return_value = 101
+    gui_drop.show_tab_preview(form, b'', [20, 10, 100, 30], lambda: True, token='example')
+    assert user.SetWindowPos.call_args.args[2:] == (780, 80, 100, 30, 0x50)
+    timer.Tick.fire()
+    user.SetWindowPos.assert_called_once()
+    pos[0] += 10
+    timer.Tick.fire()
+    assert user.SetWindowPos.call_args.args[2:] == (790, 80, 100, 30, 0x15)
+    pos[0] = 200
+    timer.Tick.fire()
+    timer.Tick.fire()
+    user.ShowWindow.assert_called_once()
+    pos[0] = 800
+    timer.Tick.fire()
+    assert user.SetWindowPos.call_args.args[-1] == 0x50
+    paint.assert_called_once()
+    user.GetAsyncKeyState.return_value = 0
+    timer.Tick.fire()
+    timer.Dispose.assert_called_once()
+    user.DestroyWindow.assert_called_once()
+
+    # 即使鼠标已经松开、光标位于另一屏，也要以手指相对 WebView 的位置绘制。
+    user.GetCursorPos.reset_mock()
+    timer = Mock(Tick=Signal())
+    contact = [-100, 90]
+    gui_drop.show_tab_preview(form, b'', [20, 10, 100, 30], lambda: bool(contact),
+                              token='touch', contact=lambda: contact)
+    assert user.SetWindowPos.call_args.args[2:] == (-120, 80, 100, 30, 0x50)
+    contact[0] = -120
+    timer.Tick.fire()
+    assert user.SetWindowPos.call_args.args[2:] == (-140, 80, 100, 30, 0x15)
+    user.GetCursorPos.assert_not_called()
+    contact.clear()
+    timer.Tick.fire()
+    timer.Dispose.assert_called_once()
+
+
+def test_move_and_hide_only_the_detached_source(desktop, monkeypatch):
+    import gui_windows
+    group, made = desktop
+    home, = made
+    peer = group.create('peer')
+    peer.hide = Mock()
+    peer.native = Mock()
+    monkeypatch.setattr(gui_windows, 'sys', SimpleNamespace(platform='win32'))
+    move = Mock(return_value=True)
+    monkeypatch.setattr(gui_windows, 'move_tab_window', move)
+    assert not home.api.move_tab_window(0, 0, 2, 4)
+    assert not peer.api.move_tab_window(1, 2, -1, 1)
+    assert peer.api.move_tab_window(-500, 200, 120, 16)
+    move.assert_called_once_with(peer.native, -500, 200, 120, 16)
+    assert not home.api.window_action('hide_for_transfer')
+    assert peer.api.window_action('hide_for_transfer')
+    peer.hide.assert_called_once()
+    assert not peer.events.closed.is_set()
+    assert peer.api.window_action('restore_transfer')
+    peer.show.assert_called_once()
+    assert peer.api.window_action('restore_transfer')
+    peer.show.assert_called_once()
 
 
 def test_drop_only_hits_current_peer_window(desktop, monkeypatch):
@@ -775,7 +872,7 @@ def test_drop_only_hits_current_peer_window(desktop, monkeypatch):
     peer_id = peer.api.window_info()['id']
     monkeypatch.setattr(gui_windows, 'sys', SimpleNamespace(platform='win32'))
     hit = Mock()
-    monkeypatch.setattr(gui_windows, 'tab_window_at_cursor', hit, raising=False)
+    monkeypatch.setattr(gui_windows, 'tab_window_at_release', hit)
     first.native, peer.native = object(), object()
     hit.return_value = ((-600, 230), peer.native)
     assert first.api.workspace_drop_target() == peer_id
@@ -794,6 +891,55 @@ def test_drop_only_hits_current_peer_window(desktop, monkeypatch):
     assert first.api.workspace_drop_target() == ''
 
 
+def test_touch_drop_uses_scaled_release_even_when_mouse_is_elsewhere(desktop, monkeypatch):
+    import gui_drop
+    import gui_windows
+
+    _, made = desktop
+    first, = made
+    assert first.api.open_workspace('peer')
+    peer = made[-1]
+    peer_id = peer.api.window_info()['id']
+    first.native, peer.native = object(), object()
+    for module in (gui_drop, gui_windows):
+        monkeypatch.setattr(module, 'sys', SimpleNamespace(platform='win32'))
+    screens = [
+        gui_drop.Monitor((0, 0, 2880, 1800), (0, 0, 2880, 1740), 144),
+        gui_drop.Monitor((-2400, 0, 2400, 1500), (-2400, 0, 2400, 1450), 120),
+    ]
+    user = Mock()
+    monkeypatch.setattr(gui_drop.ct, 'WinDLL', lambda *_: user, raising=False)
+    monkeypatch.setattr(gui_drop, '_monitors', lambda _: screens)
+
+    def hit(_user, forms, pos):
+        assert forms == [peer.native]
+        return peer.native if (pos.x, pos.y) == (-1000, 250) else None
+
+    monkeypatch.setattr(gui_drop, '_hit', hit)
+    assert first.api.workspace_drop_target(-800, 200) == peer_id
+    assert first.api.workspace_drop_target(-800, 400) == ''
+    assert first.api.open_workspace('detached', -800, 400)
+    assert made[-1].api._native.saved.point == (-1000, 500)
+    user.GetCursorPos.assert_not_called()
+
+
+def test_move_existing_window_uses_grab_offset_and_target_dpi(monkeypatch):
+    import gui_drop
+    user = Mock()
+    monkeypatch.setattr(gui_drop.ct, 'WinDLL', lambda *_: user, raising=False)
+    user.IsIconic.return_value = False
+    user.IsZoomed.return_value = True
+    source = Mock()
+    source.Handle.ToInt64.return_value = 1
+    monkeypatch.setattr(gui_drop, 'release_position', lambda *_: ((-550, 90), None, 192, 96))
+    assert gui_drop.move_tab_window(source, -275, 45, 140, 15)
+    user.ShowWindow.assert_called_once()
+    assert user.SetWindowPos.call_args.args[2:] == (-830, 60, 0, 0, 0x15)
+    user.IsIconic.return_value = True
+    assert not gui_drop.move_tab_window(source, -275, 45, 140, 15)
+    user.SetWindowPos.assert_called_once()
+
+
 def test_drop_samples_once_before_persistence_and_never_uses_later_cursor(desktop, monkeypatch):
     import gui_windows
     import gui_drop
@@ -803,7 +949,7 @@ def test_drop_samples_once_before_persistence_and_never_uses_later_cursor(deskto
     screen = gui_drop.Monitor((-2400, 0, 2400, 1500), (-2400, 0, 2400, 1450), 144)
     hit = Mock(return_value=((-1501, 301), None))
     monkeypatch.setattr(gui_windows, 'sys', SimpleNamespace(platform='win32'))
-    monkeypatch.setattr(gui_windows, 'tab_window_at_cursor', hit)
+    monkeypatch.setattr(gui_windows, 'tab_window_at_release', hit)
     monkeypatch.setattr(gui_drop, 'sys', SimpleNamespace(platform='win32'))
     user = Mock()
     user.GetCursorPos.side_effect = AssertionError('不可在保存完成后重读光标')
@@ -886,14 +1032,16 @@ def test_hit_test_uses_real_topmost_webview_and_scaled_bar(monkeypatch):
     user.GetCursorPos.side_effect = get_cursor
     user.GetWindowRect.side_effect = bounds
     monkeypatch.setattr(gui_drop.ct, 'WinDLL', lambda *_: user, raising=False)
-    hit = gui_drop.tab_window_at_cursor
+    hit = gui_drop.tab_window_at_release
     assert hit([form]) == ((-1100, -300), form)
+    assert hit([form], (-1100, -243))[1] is None
     cursor[1] = -244
     assert hit([form])[1] is form
     cursor[1] = -243
     assert hit([form])[1] is None
     cursor[:] = [-200, -295]
     assert hit([form])[1] is None
+    assert hit([form], (-1100, -244))[1] is form
     cursor[:] = [-900, -280]
     user.GetAncestor.return_value = root + 10
     assert hit([form])[1] is None
@@ -924,11 +1072,14 @@ def test_drop_coordinate_validation_and_document_scope(desktop, monkeypatch):
 
     group, made = desktop
     first, = made
-    for args in [(0,), (None, 2), (False, True), ('1', 2), (float('nan'), 0), (1, float('inf')), (1, 2**63)]:
-        assert not first.api.open_workspace('bad', *args)
-    assert len(made) == 1
     monkeypatch.setattr(gui_windows, 'sys', SimpleNamespace(platform='win32'))
-    monkeypatch.setattr(gui_windows, 'tab_window_at_cursor', lambda _: ((500, 300), None))
+    hit = Mock(return_value=((500, 300), None))
+    monkeypatch.setattr(gui_windows, 'tab_window_at_release', hit)
+    for args in [(0,), (None, 2), (False, True), ('1', 2), (float('nan'), 0), (1, float('inf')), (1, 2**63)]:
+        assert first.api.workspace_drop_target(*args) == ''
+        assert not first.api.open_workspace('bad', *args)
+    hit.assert_not_called()
+    assert len(made) == 1
     position = Mock(return_value=((0, 0), (0, 0, 1280, 720), 96, 96))
     monkeypatch.setattr(gui_windows, 'release_position', position)
     first.api.workspace_drop_target()

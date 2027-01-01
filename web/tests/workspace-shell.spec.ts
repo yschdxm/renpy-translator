@@ -821,15 +821,15 @@ it('protects global edits and awaits every persistence barrier on native quit', 
   expect(close).toHaveBeenCalledOnce()
 })
 
-function point(target: EventTarget, type: string, x: number, y: number, id = 4) {
+function point(target: EventTarget, type: string, x: number, y: number, id = 4, pointerType = 'mouse') {
   const event = new MouseEvent(type, { bubbles:true, cancelable:true, clientX:x, clientY:y,
     screenX:x-1500, screenY:y+80, button:0, buttons:type==='pointerup' ? 0 : 1 })
-  Object.assign(event, {pointerId:id, isPrimary:true, pointerType:'mouse'})
+  Object.assign(event, {pointerId:id, isPrimary:true, pointerType})
   target.dispatchEvent(event)
   return nextTick()
 }
 
-async function pointerTabs(capturable = true) {
+async function pointerTabs(capturable = true, pointerType = 'mouse') {
   const page = shell()
   await window.rtWorkspace!.open('a')
   await window.rtWorkspace!.open('b')
@@ -849,7 +849,7 @@ async function pointerTabs(capturable = true) {
     Object.defineProperty(document,'elementFromPoint',{configurable:true,value:hit})
     onTestFinished(() => { Reflect.deleteProperty(document,'elementFromPoint') })
   }
-  await point(button,'pointerdown',113,16)
+  await point(button,'pointerdown',113,16,4,pointerType)
   return {page, source, button, target, frame, editor, hit, capture, release}
 }
 
@@ -969,6 +969,27 @@ it('Windows preview uses the physical grab offset and stops on cancel, including
   expect(page.find('.tab-placeholder').exists()).toBe(false)
 })
 
+it.each(['touch','pen'])('%s 在窗口外持续更新原生标签预览，取消后销毁', async type => {
+  const tab_preview = vi.fn(async (..._args:unknown[]) => {})
+  const tab_preview_move = vi.fn(async () => {})
+  window.pywebview = {api:{tab_preview,tab_preview_move}} as any
+  const {button} = await pointerTabs(true,type)
+  window.dispatchEvent(new CustomEvent('rt-window-state',{detail:{platform:'win32',frameless:true}}))
+  mockDecode().mockResolvedValue(undefined)
+  vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({drawImage:vi.fn()} as any)
+  vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('png')
+  await point(button,'pointermove',-100,80,4,type)
+  await flushPromises()
+  expect(tab_preview).toHaveBeenCalledWith(expect.any(String),'png',[33,12,126,30],[-100,80])
+  const token = tab_preview.mock.calls[0]![0]
+  await point(button,'pointermove',-130,-80,4,type)
+  await flushPromises()
+  expect(tab_preview_move).toHaveBeenCalledWith(token,-130,-80)
+  await point(button,'pointercancel',-130,-80,4,type)
+  await flushPromises()
+  expect(tab_preview).toHaveBeenLastCalledWith(token,'',[])
+})
+
 it('does not create a late preview when image decoding outlives a drag', async () => {
   const info = vi.fn().mockResolvedValue({id:'n',frameless:true,maximized:false,platform:'win32'})
   const preview = vi.fn()
@@ -1004,6 +1025,150 @@ it.each([[-110,55],[240,-160]])('detaches an inactive tab beyond the viewport at
   expect((page.get('iframe[data-sid="a-tab"]').element as HTMLIFrameElement).contentWindow === editor).toBe(true)
 })
 
+it('WebView2 触摸把视口坐标当作屏幕坐标时，按源窗口偏移合并，保存前不移交', async () => {
+  vi.stubGlobal('screenX',490)
+  vi.stubGlobal('screenY',230)
+  vi.stubGlobal('devicePixelRatio',2)
+  const open_workspace = vi.fn().mockResolvedValue(false)
+  const workspace_drop_target = vi.fn(async (x:number,y:number) =>
+    x === 375 && y === 22.5 ? 'main' : '')
+  window.pywebview = {api:{open_workspace,workspace_drop_target}} as any
+  const {button,editor} = await pointerTabs(true,'touch')
+  const {from,group} = channel.postMessage.mock.calls.at(-1)![0]
+  const peer = 'f'.repeat(32)
+  channel.send({kind:'tabs',from:peer,group,nativeId:'main',tabs:[]})
+  window.dispatchEvent(new CustomEvent('rt-window-state',{detail:{platform:'win32',frameless:true}}))
+  let resume!: () => void
+  editor.rtPersist = () => new Promise<void>(ok => { resume = ok })
+  // 实机抓取，源窗口左上角 (980,460)，手指松开于物理桌面 (750,45)。
+  for (const type of ['pointermove','pointerup']) {
+    const e = new MouseEvent(type,{bubbles:true})
+    for (const key of ['screen','client']) {
+      Object.defineProperty(e,key+'X',{value:-115})
+      Object.defineProperty(e,key+'Y',{value:-207.5})
+    }
+    Object.assign(e,{pointerId:4,pointerType:'touch'})
+    button.dispatchEvent(e)
+  }
+  await flushPromises()
+  expect(workspace_drop_target).toHaveBeenCalledWith(375,22.5)
+  const request = channel.postMessage.mock.calls.at(-1)![0]
+  expect(request).toMatchObject({kind:'merge',from,to:peer})
+  channel.send({kind:'ready',key:request.key,from:peer,to:from})
+  expect(vi.mocked(api.post).mock.calls.some(([url])=>url.endsWith('/transfer'))).toBe(false)
+  resume()
+  await flushPromises()
+  expect(channel.postMessage.mock.calls.at(-1)![0]).toMatchObject({kind:'offer',to:peer})
+  expect(open_workspace).not.toHaveBeenCalled()
+})
+
+it.each(['mouse','touch'])('独立窗口仅剩一个项目时 %s 拖空不会重建窗口或刷新编辑器',async pointerType => {
+  const open_workspace = vi.fn().mockResolvedValue(true)
+  const move_tab_window = vi.fn().mockResolvedValue(true)
+  const workspace_drop_target = vi.fn().mockResolvedValue('')
+  window.pywebview = {api:{open_workspace,move_tab_window,workspace_drop_target}} as any
+  const page = shell()
+  await window.rtWorkspace!.open('a')
+  window.dispatchEvent(new CustomEvent('rt-window-state',{detail:{platform:'win32',frameless:true,primary:false,slot:1,homeSlot:0}}))
+  const frame = page.get('iframe').element as HTMLIFrameElement
+  const doc = frame.contentDocument
+  const flush = frame.contentWindow!.rtFlush = vi.fn(() => false)
+  const button = page.get('.slot [role=tab]').element
+  Object.defineProperty(document,'elementFromPoint',{configurable:true,value:()=>null})
+  onTestFinished(() => { Reflect.deleteProperty(document,'elementFromPoint') })
+  await point(button,'pointerdown',130,16,4,pointerType)
+  await point(button,'pointermove',320,220,4,pointerType)
+  await flushPromises()
+  expect(move_tab_window).not.toHaveBeenCalled()
+  expect(page.find('.tab-placeholder').exists()).toBe(true)
+  expect(page.get('.dragging').text()).toContain('a')
+  await point(button,'pointerup',330,240,4,pointerType)
+  await flushPromises()
+  expect(workspace_drop_target).toHaveBeenCalledOnce()
+  expect(move_tab_window).toHaveBeenCalledExactlyOnceWith(-1170,320,130,16)
+  expect(open_workspace).not.toHaveBeenCalled()
+  expect(flush).not.toHaveBeenCalled()
+  expect((page.get('iframe').element as HTMLIFrameElement).contentDocument).toBe(doc)
+  expect(frame.inert).not.toBe(true)
+  await point(button,'pointerdown',130,16,4,pointerType)
+  await point(button,'pointermove',400,210,4,pointerType)
+  await point(button,'pointercancel',400,210,4,pointerType)
+  expect(move_tab_window).toHaveBeenCalledOnce()
+  expect(workspace_drop_target).toHaveBeenCalledOnce()
+})
+
+it('拆窗不等新窗口加载就显示相邻标签，开窗失败恢复同一个编辑器',async () => {
+  let rejectOpen!: () => void
+  const open_workspace = vi.fn(() => new Promise<boolean>(done => { rejectOpen = () => done(false) }))
+  window.pywebview = {api:{open_workspace}} as any
+  const {page,button,frame} = await pointerTabs()
+  await point(button,'pointercancel',130,20)
+  const doc = frame.contentDocument
+  frame.contentWindow!.rtFlush = () => false
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'M',ctrlKey:true,shiftKey:true}))
+  await flushPromises()
+  expect(open_workspace).toHaveBeenCalledOnce()
+  expect(page.get('.current').attributes('data-tab')).toBe('a-tab')
+  expect(page.get('[data-tab="b-tab"]').isVisible()).toBe(false)
+  expect(frame.style.display).toBe('none')
+  rejectOpen()
+  await flushPromises()
+  expect(page.get('.current').attributes('data-tab')).toBe('b-tab')
+  expect(page.get('[data-tab="b-tab"]').isVisible()).toBe(true)
+  expect(frame.contentDocument).toBe(doc)
+  expect(frame.inert).not.toBe(true)
+})
+
+it('合并唯一标签时立即隐藏来源窗口，保存失败恢复原编辑器', async () => {
+  const window_action = vi.fn().mockResolvedValue(true)
+  const close_window = vi.fn()
+  window.pywebview = {api:{window_action,close_window,workspace_drop_target:vi.fn().mockResolvedValue('main')}} as any
+  const page = shell()
+  await window.rtWorkspace!.open('a')
+  const {group} = channel.postMessage.mock.calls.at(-1)![0]
+  channel.send({kind:'tabs',from:'f'.repeat(32),group,nativeId:'main',tabs:[]})
+  window.dispatchEvent(new CustomEvent('rt-window-state',{detail:{primary:false,slot:1,homeSlot:0}}))
+  const frame = page.get('iframe').element as HTMLIFrameElement
+  const editor = frame.contentWindow!
+  editor.rtFlush = () => false
+  let fail!: () => void
+  editor.rtPersist = () => new Promise((_,reject) => { fail = () => reject(Error('offline')) })
+  const source = page.get('.slot')
+  await source.trigger('dragstart')
+  await source.trigger('dragend',{clientY:220})
+  await flushPromises()
+  expect(window_action).toHaveBeenCalledWith('hide_for_transfer')
+  expect(close_window).not.toHaveBeenCalled()
+  fail()
+  await flushPromises()
+  expect(window_action).toHaveBeenCalledWith('restore_transfer')
+  expect(frame.contentWindow).toBe(editor)
+  expect(frame.inert).not.toBe(true)
+  expect(close_window).not.toHaveBeenCalled()
+})
+
+it.each(['touch','pen'])('%s 以抬起位置合并到另一窗口，落在标签栏外仍能拆窗', async pointerType => {
+  const open_workspace = vi.fn().mockResolvedValue(false)
+  const workspace_drop_target = vi.fn(async (x?:number, y?:number) =>
+    x === -1220 && y === 200 ? 'sibling' : '')
+  window.pywebview = {api:{open_workspace,workspace_drop_target}} as any
+  const {button} = await pointerTabs(true, pointerType)
+  const {from,group} = channel.postMessage.mock.calls.at(-1)![0]
+  const peer = 'f'.repeat(32)
+  channel.send({kind:'tabs',from:peer,group,nativeId:'sibling',tabs:[]})
+  await point(button,'pointermove',280,120,4,pointerType)
+  await point(button,'pointerup',280,200,4,pointerType)
+  await flushPromises()
+  expect(open_workspace).toHaveBeenCalledWith(expect.any(String),-1220,280)
+  await point(button,'pointerdown',113,16,4,pointerType)
+  await point(button,'pointermove',280,200,4,pointerType)
+  await point(button,'pointerup',280,120,4,pointerType)
+  await flushPromises()
+  expect(workspace_drop_target).toHaveBeenLastCalledWith(-1220,200)
+  expect(open_workspace).toHaveBeenCalledOnce()
+  expect(channel.postMessage.mock.calls.at(-1)![0]).toMatchObject({kind:'merge',from,to:peer,group})
+})
+
 it('pointer drag keeps native release coordinates and sibling hit testing independent of the visual offset', async () => {
   const open_workspace = vi.fn().mockResolvedValue(false)
   const workspace_drop_target = vi.fn().mockResolvedValueOnce('').mockResolvedValue('sibling')
@@ -1020,6 +1185,7 @@ it('pointer drag keeps native release coordinates and sibling hit testing indepe
     await flushPromises()
   }
   expect(workspace_drop_target).toHaveBeenCalledTimes(2)
+  expect(workspace_drop_target.mock.calls).toEqual([[],[]])
   expect(open_workspace).toHaveBeenCalledOnce()
   expect(open_workspace).toHaveBeenCalledWith(expect.any(String),-1220,200)
   expect(channel.postMessage.mock.calls.at(-1)![0]).toMatchObject({kind:'merge',from,to:peer,group})

@@ -18,13 +18,17 @@ from typing import Callable, TYPE_CHECKING
 from gui_native import NativeWindow, framed_html
 from gui_packages import PackageTickets, bind_package_drop
 from gui_layout import DropPlacement, Layout, MIN_SIZE, draft_profile
-from gui_drop import decode_tab_preview, release_position, show_tab_preview, tab_window_at_cursor
+from gui_drop import decode_tab_preview, move_tab_window, release_position, show_tab_preview, tab_window_at_release
 from launcher_locale import MESSAGES, startup_html
 
 if TYPE_CHECKING:
     from webview.window import Window
 
 _LAYOUT_KEYS = ('rt.workspace.layout', 'rt.workspace.group', 'rt.workspace.incoming')
+
+
+def _valid_drop_point(x, y) -> bool:
+    return all(type(n) in (int, float) and abs(n) <= 1_000_000 for n in (x, y))
 
 
 def _package_drop(window, origin, event, issue=None):
@@ -239,6 +243,8 @@ class JsApi:
         self._unbind_drop = None
         self._release = None
         self._preview = ''
+        self._contact = (0, 0)
+        self._hidden_transfer = None
         self._packages = PackageTickets()
         self._confirmed = False
         self._protected = False
@@ -311,6 +317,9 @@ class JsApi:
         )
 
     def _closed(self) -> None:
+        if self._hidden_transfer:
+            self._hidden_transfer.cancel()
+            self._hidden_transfer = None
         self._generation += 1
         self._drop_channel = ''
         if self._unbind_drop:
@@ -432,12 +441,31 @@ class JsApi:
         profile = draft_profile()
         return profile if generation == self._generation and self._current() else None
 
+    def _restore_transfer(self) -> None:
+        timer = self._hidden_transfer
+        if timer:
+            self._hidden_transfer = None
+            timer.cancel()
+            if not self._confirmed and not self._window.events.closed.is_set():
+                self._window.show()
+
     def window_action(self, action: str) -> bool:
         """窗口按钮、快捷键只操作调用者。请求关闭与确认关闭分开。"""
         if self._window.events.closed.is_set() or (self._origin and not self._local()):
             return False
         if action == 'close':
             self._request_close()
+        elif action == 'hide_for_transfer':
+            if self._group._home is self or self._hidden_transfer or not self._current():
+                return False
+            # 只隐藏，仍由前端核对交接回执并确认关闭。页面异常退出也不能永久藏窗。
+            timer = threading.Timer(12, lambda: self._hidden_transfer is timer and self._restore_transfer())
+            timer.daemon = True
+            self._hidden_transfer = timer
+            timer.start()
+            self._window.hide()
+        elif action == 'restore_transfer':
+            self._restore_transfer()
         elif action == 'minimize':
             self._window.minimize()
         elif action == 'toggle_maximize':
@@ -536,7 +564,18 @@ class JsApi:
                         self._reconnect_token = ''
             self._reconnecting.release()
 
-    def tab_preview(self, token: str, image: str, grab: list) -> None:
+    def move_tab_window(self, x: float, y: float, grab_x: float, grab_y: float) -> bool:
+        if (sys.platform != 'win32' or self._group._home is self or self._native.fullscreen
+                or not _valid_drop_point(x, y) or not _valid_drop_point(grab_x, grab_y)
+                or not (0 <= grab_x <= 16384 and 0 <= grab_y <= 128) or not self._current()):
+            return False
+        return move_tab_window(self._window.native, x, y, grab_x, grab_y)
+
+    def tab_preview_move(self, token: str, x: int, y: int) -> None:
+        if token and self._preview == token and _valid_drop_point(x, y):
+            self._contact = round(x), round(y)
+
+    def tab_preview(self, token: str, image: str, grab: list, point=None) -> None:
         """每次拖动只传入一次抓取点和大小。结束、页面重载或松开鼠标即失效。"""
         if not image:
             if self._preview == token:
@@ -548,24 +587,35 @@ class JsApi:
                 or not (0 <= grab[0] <= grab[2] <= 2048 and 0 <= grab[1] <= grab[3] <= 512)
                 or min(grab[2:]) < 8 or not self._current()):
             return
+        if point is not None and (not isinstance(point, list) or len(point) != 2 or not _valid_drop_point(*point)):
+            return
         generation = self._generation
         pixels = decode_tab_preview(image, *grab[2:])
         if not pixels or generation != self._generation:
             return
         self._preview = token
+        if point is not None:
+            self.tab_preview_move(token, *point)
         show_tab_preview(self._window.native, pixels, grab,
-                         lambda: self._preview == token and self._generation == generation, token=token)
+                         lambda: self._preview == token and self._generation == generation, token=token,
+                         contact=(lambda: self._contact) if point is not None else None)
 
-    def workspace_drop_target(self) -> str | None:
+    def workspace_drop_target(self, x: float | None = None, y: float | None = None) -> str | None:
         """只返回当前服务、同组且实际命中标签栏的另一窗口 ID。"""
         if sys.platform != 'win32':
             return None
         self._release = None
         generation = self._generation
+        point = None
+        if x is not None or y is not None:
+            if not _valid_drop_point(x, y):
+                return ''
+            # 与拆窗共用 WebView 逻辑坐标到目标屏物理坐标的换算。
+            point = release_position(x, y, None)[0]
         peers = [api for api in self._group._snapshot()
                  if api is not self and not api._confirmed and not api._window.events.closed.is_set()]
         # 先采样，再做可能跨 GUI 线程的 URL 检查。保存草稿后绝不重新读取光标。
-        point, hit = tab_window_at_cursor([api._window.native for api in peers])
+        point, hit = tab_window_at_release([api._window.native for api in peers], point)
         if not self._current() or generation != self._generation:
             return ''
         for api in peers:
@@ -584,7 +634,7 @@ class JsApi:
             sample, self._release = self._release, None
             if x is None and y is None:
                 self._group.create(token)
-            elif all(type(n) in (int, float) and abs(n) <= 1_000_000 for n in (x, y)):
+            elif _valid_drop_point(x, y):
                 cursor = (sample[2] if sample and sample[0] == self._generation
                           and monotonic() - sample[1] < 30 else None)
                 self._group.create(token, release=release_position(x, y, cursor))
