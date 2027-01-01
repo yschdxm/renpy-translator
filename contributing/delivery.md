@@ -41,8 +41,8 @@ uv run --locked python scripts/check_delivery.py --base origin/master
 
 ## 成品验收工作流
 
-- test 保留两端覆盖率和浏览器检查，另在 macOS 与 Linux 执行原生 WebKit 用例，未实际执行视为失败。手动运行 test 会加测可见源码窗口，可选 `mac_probe` 先在 Mac 验证两代 SDK 的图形环境。此路径没有安装 DMG。
-- build 对工作流中列出的打包、启动器、SDK 等相关 PR 和每周一 UTC 04:27 做完整试跑。手动运行默认只验 11 件最终包，勾选 `verify_engines` 再跑 18 格游戏矩阵。GitHub 托管运行环境、虚拟显示及 Fedora 容器的结果与实体桌面分开。所需 GTK、FUSE、旧版引擎架构兼容或图形能力不足时，保留相应失败步骤。
+- test 保留两端覆盖率和浏览器检查，另在 macOS 与 Linux 执行原生 WebKit 用例，未实际执行视为失败。手动运行 test 会加测可见源码窗口。勾选 `native_only` 可单独诊断原生窗口，跳过全量后端和前端套件。勾选 `mac_probe` 可加测 Mac 两代 SDK 的图形环境。此路径没有安装 DMG。
+- build 对工作流中列出的打包、启动器、SDK 等相关 PR 和每周一 UTC 04:27 做完整试跑。手动运行时全量测试与打包并行，任一失败整轮失败。默认验 11 件最终包，勾选 `verify_engines` 再跑 18 格游戏矩阵。GitHub 托管运行环境、虚拟显示及 Fedora 容器的结果与实体桌面分开。所需 GTK、FUSE、旧版引擎架构兼容或图形能力不足时，保留相应失败步骤。
 - [acceptance.yml](../.github/workflows/acceptance.yml) 在独立任务取回每一种成品。Win 便携包、Linux amd64 DEB 和 Mac DMG 各导出两批。每批在三个系统跑同源 ZIP。临时制品仅允许指定的合成包、批次及验收摘要，保留一天。不得上传原始日志、截图、测试目录、项目库和密钥。合成包与回执的命名独立于 Release 收集前缀。
 - **分阶段启用。** 在新镜像上先连续跑通三次完整构建，检查空帧、错包和缺失回执能被拦截。试运行期间标签仍沿用原有发布条件，显示警告。确认稳定后由管理员把仓库变量 `RT_ENFORCE_ACCEPTANCE` 设为 `true`。此后版本标签强制运行原生、成品与引擎验收，缺失、跳过、摘要不符或失败均不得发布。发布任务再次比对本轮安装包 SHA-256。回执过期时重新构建并复验，不能拿 dev 包的结果替代。需要原生人工验证的项目仍须按发版清单记录。
 

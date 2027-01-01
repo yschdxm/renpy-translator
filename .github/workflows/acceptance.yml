@@ -38,7 +38,7 @@ jobs:
       KIND: ${{ matrix.kind }}
     steps:
       - if: matrix.kind == 'rpm'
-        run: dnf install -y git tar gzip unzip python3 gcc python3-devel cairo-devel gobject-introspection-devel pkgconf-pkg-config xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon openbox mesa-dri-drivers
+        run: dnf install -y git tar gzip unzip python3 gcc python3-devel cairo-devel cairo-gobject-devel gobject-introspection-devel pkgconf-pkg-config xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon openbox mesa-dri-drivers
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
