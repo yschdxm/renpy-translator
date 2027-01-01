@@ -79,10 +79,10 @@ def _init(db: AppDatabase, startup: bool = False) -> None:
         CREATE TEMP TRIGGER IF NOT EXISTS operation_finished AFTER UPDATE OF status ON main.operations
         WHEN NEW.status IN ('succeeded','cancelled','rejected','interrupted','expired')
         BEGIN
-            UPDATE operations SET finished_at=unixepoch() WHERE id=NEW.id;
+            UPDATE operations SET finished_at=CAST(strftime('%s','now') AS INTEGER) WHERE id=NEW.id;
         END;
         -- Legacy receipts have no trustworthy age. Give them a full retention period.
-        UPDATE operations SET finished_at=unixepoch() WHERE finished_at IS NULL
+        UPDATE operations SET finished_at=CAST(strftime('%s','now') AS INTEGER) WHERE finished_at IS NULL
             AND status IN ('succeeded','cancelled','rejected','interrupted','expired');
     """)
     if startup:
@@ -133,12 +133,12 @@ def prune(db: AppDatabase, manager: ProjectManager, *, now: int | None = None) -
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='quota_ledger'").fetchone() else {''}
         rows = conn.execute("""
             SELECT o.id,o.owner,o.digest,o.job_id,e.project_id,p.name,p.generation,p.status AS project_status,
-                   max(o.finished_at,coalesce(unixepoch(j.updated_at,'utc'),0)) AS ended
+                   max(o.finished_at,coalesce(CAST(strftime('%s',j.updated_at,'utc') AS INTEGER),0)) AS ended
             FROM operations o LEFT JOIN operation_edits e ON e.id=o.id
             LEFT JOIN projects p ON p.project_id=e.project_id LEFT JOIN jobs j ON j.id=o.job_id
             WHERE o.finished_at<=? AND o.status IN ('succeeded','cancelled','rejected','interrupted','expired')
               AND (o.job_id IS NULL OR (j.status IN ('succeeded','cancelled')
-                   AND unixepoch(j.updated_at,'utc')<=?
+                   AND CAST(strftime('%s',j.updated_at,'utc') AS INTEGER)<=?
                    AND NOT EXISTS (SELECT 1 FROM job_scopes WHERE job_id=j.id)))""",
             (now - _KEEP, now - _KEEP)).fetchall()
     eligible = []

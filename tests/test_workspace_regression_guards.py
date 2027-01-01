@@ -145,6 +145,33 @@ async def test_obsolete_routes_give_migration_without_implicit_writes(tmp_path):
         assert len(rt.workspaces.sessions) == 1
 
 
+async def test_receipt_startup_and_expiry_without_sqlite_unixepoch(tmp_path, monkeypatch):
+    # Ubuntu 22.04 打包机的 SQLite 没有 unixepoch()。
+    def authorize(action, arg, function, database, trigger):
+        if action == sqlite3.SQLITE_FUNCTION and function == 'unixepoch':
+            return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
+
+    recover = store.recover
+
+    def legacy_recover(db, manager):
+        db._conn.set_authorizer(authorize)
+        recover(db, manager)
+
+    monkeypatch.setattr(store, 'recover', legacy_recover)
+    async with running(tmp_path) as (_, root):
+        db = root.app_db
+        store.begin(db, 'probe', 'owner', 'request')
+        now = int(time.time())
+        store.transition(db, 'probe', 'committing', 'cancelled')
+        finished, = db._conn.execute("SELECT finished_at FROM operations WHERE id='probe'").fetchone()
+        assert now <= finished <= int(time.time())
+        store.prune(db, root.project_manager, now=finished + 30 * 86400 - 1)
+        assert store.read(db, 'probe', 'owner')['status'] == 'cancelled'
+        store.prune(db, root.project_manager, now=finished + 30 * 86400)
+        assert db._conn.execute("SELECT id FROM retired_operations WHERE id='probe'").fetchone()
+
+
 async def test_retention_reconciles_edit_and_keeps_uncertain_receipts(tmp_path):
     async with running_project(tmp_path) as (c, rt):
         db = rt.app_db
