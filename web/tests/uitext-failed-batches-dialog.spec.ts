@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { NConfigProvider, NMessageProvider, NPagination } from 'naive-ui'
 import { defineComponent, h } from 'vue'
@@ -55,9 +55,20 @@ function mountDialog(contentType: 'ui' | 'dialogue' = 'dialogue') {
   return { wrapper, onUpdateShow, onChanged, session, jobs }
 }
 
+// 消息卸载后仍有自动隐藏回调，必须在各自的 jsdom 窗口内处理完。
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+})
+
 afterEach(() => {
-  vi.restoreAllMocks()
-  document.body.innerHTML = ''
+  try {
+    vi.runOnlyPendingTimers()
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  }
 })
 
 describe('FailedBatchesDialog', () => {

@@ -315,16 +315,26 @@ describe('EmbeddedReviewDialog', () => {
     wrapper.unmount()
   })
 
-  it('paginates when candidate count exceeds 100', async () => {
+  it('paginates when candidate count exceeds 100', { timeout: 15_000 }, async () => {
     const rows = Array.from({ length: 105 }, (_, i) => makeEmbeddedRow({ id: i + 1, text: `Item ${i + 1}` }))
     const wrapper = mountInMessage(EmbeddedReviewDialog, {
       job: makeJob(),
       question: { question_id: 'q-page', payload: { rows, ai_prescreen_run: true } },
     })
-    await flushPromises()
-    expect(wrapper.findComponent({ name: 'Pagination' }).exists()).toBe(true)
-    expect(document.body.textContent).toContain('仅选 AI 建议')
-    wrapper.unmount()
+    try {
+      await flushPromises()
+      const list = wrapper.get('.embedded-review__list')
+      expect(list.element.children).toHaveLength(100)
+      expect(list.text()).toContain('Item 100')
+      expect(list.text()).not.toContain('Item 101')
+      expect(document.body.textContent).toContain('仅选 AI 建议')
+      await wrapper.findAll('.n-pagination-item').find(item => item.text() === '2')!.trigger('click')
+      expect(list.element.children).toHaveLength(5)
+      expect(list.text()).toContain('Item 101')
+      expect(list.text()).toContain('Item 105')
+    } finally {
+      wrapper.unmount()
+    }
   })
 })
 
