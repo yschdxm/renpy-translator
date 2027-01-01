@@ -494,11 +494,19 @@ class JsApi:
             self._reconnect_approved = True
             self._reconnect()
             return
+        # pywebview 6.2.1 在桥方法返回后同步回传结果。WebKit 销毁后不会再
+        # 触发 JS 完成回调，非守护桥线程就会阻止进程退出。只停用这个已
+        # 确认关闭的窗口，保留协商、重连和其他窗口的正常脚本执行。
+        evaluate = self._window.evaluate_js if sys.platform in ('darwin', 'linux') else None
         self._confirmed = True
         try:
+            if evaluate is not None:
+                self._window.evaluate_js = lambda *args, **kwargs: None
             self._window.destroy()
         except Exception:
             self._confirmed = False
+            if evaluate is not None:
+                self._window.evaluate_js = evaluate
             raise
 
     def _reconnect(self, token: str = '') -> bool:

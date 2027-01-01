@@ -623,6 +623,24 @@ def test_reconnect_busy_or_foreign_page_cannot_extract_or_close(desktop):
     assert not api._current()
 
 
+@pytest.mark.parametrize('platform', ['darwin', 'linux'])
+def test_webkit_close_does_not_wait_for_a_reply_from_destroyed_window(desktop, monkeypatch, platform):
+    _, (window,) = desktop
+    monkeypatch.setattr(gui_windows, 'sys', Obj(platform=platform))
+    evaluate = window.evaluate_js
+    destroy = window.destroy
+    window.destroy = Mock(side_effect=RuntimeError('close failed'))
+    with pytest.raises(RuntimeError):
+        window.api.close_window('close')
+    assert window.evaluate_js is evaluate
+    window.destroy = destroy
+    window.api.close_window('close')
+    assert window.events.closed.is_set()
+    # pywebview.util.js_bridge_call sends the return value after close_window returns.
+    window.evaluate_js('window.pywebview._returnValuesCallbacks["close_window"]["id"]({value:"null"})')
+    evaluate.assert_not_called()
+
+
 def test_native_close_failure_rearms_guard_and_retries(desktop):
     group, (window,) = desktop
     destroy = window.destroy
