@@ -96,7 +96,9 @@ async def _ticket(state, sid, key):
     return dict(project='sample', ticket=json.loads(exc.value.detail)['ticket'], choice='continue')
 
 
-async def test_parallel_prompt_decisions_do_not_overwrite_each_other(tmp_path):
+@pytest.mark.parametrize('locale', ['zh-Hans', 'en'])
+async def test_parallel_prompt_decisions_do_not_overwrite_each_other(tmp_path, monkeypatch, locale):
+    monkeypatch.setattr('server.api.preferences._system_locale', lambda: locale)
     async with running_project(tmp_path) as (client, state):
         sid = client.project.split('/')[1]
         keys = ['ui.system', 'dialogue.system']
@@ -109,7 +111,11 @@ async def test_parallel_prompt_decisions_do_not_overwrite_each_other(tmp_path):
         assert [r.status_code for r in responses] == [200, 200]
         assert (await client.post(url, json=tickets[0])).status_code == 409
         with await checked(state, *keys):
-            assert get_request_context()['prompt_layers'][0]['ui.system'] == 'legacy'
+            snapshot = get_request_context()
+            assert snapshot['template_locale'] == locale
+            prefix = '' if locale == 'zh-Hans' else 'en:'
+            for key in keys:
+                assert snapshot['prompt_layers'][0][prefix + key] == 'legacy'
 
 
 async def test_confirmation_rechecks_generation_and_never_repairs_identity(tmp_path):

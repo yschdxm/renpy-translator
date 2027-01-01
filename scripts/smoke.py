@@ -188,7 +188,13 @@ def service(home, exe, *, portable=False, tray=False):
 def job(api, path, expected='succeeded', body=None, *, polls=300):
     ident = api(path, body or {})['job_id']
     assert ident
+    # 全局任务轮询不刷新标签的租期。慢速 APK 构建沿用工作区的 45 秒心跳。
+    session = '/'.join(path.split('/')[:2]) if path.startswith('sessions/') else None
+    renew_at = time.monotonic() + 45
     for _ in range(polls):
+        if session and time.monotonic() >= renew_at:
+            api(session + '/renew', {})
+            renew_at = time.monotonic() + 45
         result = api('jobs/' + ident)
         if result['status'] in ('failed', 'cancelled', 'interrupted', 'succeeded'):
             assert result['status'] == expected, (path, result.get('error'), result['status'])

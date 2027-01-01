@@ -48,6 +48,25 @@ def test_tray_cleanup_does_not_touch_other_instances():
                     pass
 
 
+def test_long_export_renews_its_own_session_without_resubmitting(monkeypatch):
+    from types import SimpleNamespace
+    clock = [0]
+    calls = []
+
+    def api(path, body=None):
+        calls.append(path)
+        if path == 'jobs/synthetic':
+            return {'status': 'succeeded' if clock[0] >= 90 else 'running'}
+        return {'job_id': 'synthetic'}
+
+    monkeypatch.setattr(smoke, 'time', SimpleNamespace(
+        monotonic=lambda: clock[0], sleep=lambda _: clock.__setitem__(0, clock[0] + 45)))
+    path = 'sessions/probe/export/game'
+    assert smoke.job(api, path) == 'synthetic'
+    assert calls == [path, 'jobs/synthetic', 'sessions/probe/renew', 'jobs/synthetic',
+                     'sessions/probe/renew', 'jobs/synthetic']
+
+
 def test_android_mobile_pair_is_local_and_never_replaces_existing_app(tmp_path, monkeypatch):
     package_ids = []
     calls = []
