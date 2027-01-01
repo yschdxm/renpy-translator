@@ -103,6 +103,12 @@ async def test_queued_probes_leave_default_pool_available(quota, monkeypatch):
     assert len(sent) == 2
 
 
+def _timeout_when_blocked(llm, started: threading.Event):
+    # 模拟 SDK 到达预定阻塞点后再推进 200ms，触发 150ms 首包或空闲超时。
+    # 额度登记和线程调度不消耗测试时钟，外层 Event 和 Future 仍用真实时间限界。
+    llm._clock = lambda: 1.2 if started.is_set() else 1.0
+
+
 @pytest.mark.parametrize('native', [False, True])
 @pytest.mark.parametrize('timeout', [False, True])
 def test_abort_returns_before_sdk_releases_slot(quota, native, timeout):
@@ -124,6 +130,8 @@ def test_abort_returns_before_sdk_releases_slot(quota, native, timeout):
                 cleaned.set()
 
     llm = client(quota, lambda **kw: LateStream().__enter__())
+    if timeout:
+        _timeout_when_blocked(llm, started)
     if native:
         llm.config.provider = 'anthropic'
         llm.config.api_base = 'https://api.anthropic.com'
@@ -378,6 +386,8 @@ def test_abort_does_not_close_just_returned_response_on_caller(quota, monkeypatc
         return Response()
 
     llm = client(quota, send)
+    if mode == 'first':
+        _timeout_when_blocked(llm, started)
 
     def call():
         caller.append(threading.get_ident())
@@ -448,6 +458,8 @@ def test_blocked_iterator_outlives_frontend_without_publishing_late_content(quot
         return Stream()
 
     llm = client(quota, send)
+    if mode in ('first', 'idle'):
+        _timeout_when_blocked(llm, started)
     if native:
         llm.config.provider = 'anthropic'
         llm.config.api_base = 'https://api.anthropic.com'
@@ -502,8 +514,7 @@ def test_late_response_accounts_without_retry(quota, outcome):
         calls.append('extra read')
 
     llm = client(quota, (lambda **kw: stream()) if outcome in ('chunk', 'terminal_chunk', 'iterator_429') else late)
-    # 只测试已经发送后才超时的响应。额度登记和工作线程调度不消耗模拟首包时间。
-    llm._clock = lambda: 1.2 if started.is_set() else 1.0
+    _timeout_when_blocked(llm, started)
     if outcome in ('native', 'native_delta'):
         from contextlib import nullcontext
         from types import SimpleNamespace
