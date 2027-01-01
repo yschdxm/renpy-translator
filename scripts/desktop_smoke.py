@@ -94,8 +94,12 @@ def exercise(port):
         click('.n-modal button', '保存')
         expect(frame + f"?.querySelector('tbody')?.innerText.includes({value})",
                'manual edit visible')
+        expect("!" + frame + "?.querySelector('.n-modal textarea') && "
+               "!document.querySelector('iframe[title=sample][inert]')", 'editor closed')
         completed.append(True)
-        window._js_api.window_action('close')
+        if not window._js_api.window_action('close') or not window.events.closed.wait(20):
+            raise TimeoutError('workspace did not acknowledge close')
+        print('WebView: closed', flush=True)
 
     def run():
         try:
@@ -147,6 +151,8 @@ def main():
 
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--probe':
+        import faulthandler
+        faulthandler.dump_traceback_later(90)
         exercise(int(sys.argv[2]))
     else:
         main()
