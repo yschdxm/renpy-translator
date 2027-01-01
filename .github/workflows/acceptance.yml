@@ -83,9 +83,14 @@ jobs:
             zip="$RUNNER_TEMP/renpy-$sdk-sdk.zip"
             curl -fsSL --retry 3 "https://www.renpy.org/dl/$sdk/renpy-$sdk-sdk.zip" -o "$zip"
             mkdir -p tools
-            unzip -q "$zip" -d tools
             flags=()
-            if [[ "$RUNNER_OS" == Windows ]]; then flags+=(--compiled); fi
+            if [[ "$RUNNER_OS" == Windows ]]; then
+              python -m zipfile -e "$zip" tools
+              flags+=(--compiled)
+            else
+              # POSIX SDK 需保留启动脚本和二进制文件的执行权限。
+              unzip -q "$zip" -d tools
+            fi
             bash scripts/ci_desktop.sh uv run --no-sync python scripts/game_smoke.py --sdk "$sdk" \
               --interrupt "${flags[@]}" --exe "$APP" --output "batches/$sdk"
           done
