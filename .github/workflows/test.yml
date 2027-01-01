@@ -27,36 +27,6 @@ env:
   UV_DEFAULT_INDEX: https://mirrors.aliyun.com/pypi/simple
 
 jobs:
-  rpm-diagnostic:
-    if: github.event_name == 'workflow_dispatch' && inputs.native_only && github.ref_name == 'codex/platform-acceptance-0ba4ab9'
-    runs-on: ubuntu-24.04
-    container:
-      image: fedora:latest
-      options: --init
-    timeout-minutes: 8
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - run: dnf install -y git tar gzip unzip python3 gcc python3-devel cairo-devel cairo-gobject-devel gobject-introspection-devel pkgconf-pkg-config xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon openbox mesa-dri-drivers
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          name: renpy-translator-linux-amd64
-          path: packages
-          run-id: 53125318666
-          github-token: ${{ github.token }}
-      - uses: astral-sh/setup-uv@v5
-      - name: Probe isolated RPM window
-        shell: bash
-        run: |
-          dnf install -y ./packages/*.rpm
-          uv sync --locked --python 3.12
-          uv pip install 'pygobject==3.48.2'
-          bash scripts/ci_desktop.sh uv run --no-sync python scripts/desktop_smoke.py --tray --exe /usr/bin/renpy-translator
-
   conventions:
     runs-on: ubuntu-latest
     steps:

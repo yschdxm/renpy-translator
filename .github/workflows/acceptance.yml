@@ -31,7 +31,8 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.packages) }}
     runs-on: ${{ matrix.os }}
-    container: ${{ matrix.kind == 'rpm' && 'fedora:latest' || '' }}
+    # 托盘会派生独立服务和 WebKit 进程。让 PID 1 回收已退出的孤儿进程。
+    container: ${{ matrix.kind == 'rpm' && fromJSON('{"image":"fedora:latest","options":"--init"}') || '' }}
     timeout-minutes: 55
     env:
       FILE: ${{ matrix.file }}
