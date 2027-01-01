@@ -46,15 +46,23 @@ jobs:
           path: packages
           run-id: 53122880217
           github-token: ${{ github.token }}
+      - uses: astral-sh/setup-uv@v5
       - name: Probe isolated RPM window
         shell: bash
         run: |
           dnf install -y ./packages/*.rpm
+          old="$(mktemp -d)"
+          for lib in /opt/renpy-translator/_internal/{libmount,libblkid,libgnutls,libnettle,libhogweed,libgmp,libp11-kit,libtasn1,libbrotlidec,libbrotlicommon,libbrotlienc}.so.*; do
+            if test -f "$lib"; then mv "$lib" "$old/"; fi
+          done
           export RT_HOME="$(mktemp -d)" PORT=53457
-          timeout 25s bash scripts/ci_desktop.sh renpy-translator --mode gui-wait 2>&1 | tail -35 || true
+          timeout 15s bash scripts/ci_desktop.sh renpy-translator --mode gui-wait 2>&1 | tail -20 || true
           find "$RT_HOME" -iname '*layout*'
           ls /usr/lib64/girepository-1.0 | grep -E 'Soup|WebKit|Indicator|Gtk'
           LD_LIBRARY_PATH=/opt/renpy-translator/_internal ldd -r /usr/lib64/libwebkit2gtk-4.1.so.0 | grep -E 'undefined|not found' | head -15 || true
+          uv sync --locked --python 3.12
+          uv pip install 'pygobject==3.48.2'
+          bash scripts/ci_desktop.sh uv run --no-sync python scripts/desktop_smoke.py --tray --exe /usr/bin/renpy-translator
 
   conventions:
     runs-on: ubuntu-latest
