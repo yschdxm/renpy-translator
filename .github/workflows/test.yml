@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      native_only:
+        description: '仅诊断 Linux 和 macOS 原生窗口，不运行全量测试'
+        type: boolean
+        default: false
       mac_probe:
         description: '在 macOS 源码窗口试跑后，额外检查两代 SDK 与游戏出画、存读档'
         type: boolean
@@ -43,6 +47,7 @@ jobs:
         run: python scripts/check_delivery.py --tag "$GITHUB_REF_NAME"
 
   pytest:
+    if: github.event_name != 'workflow_dispatch' || !inputs.native_only
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -111,21 +116,21 @@ jobs:
         env:
           RT_HOME: ${{ runner.temp }}/rt-native
         run: |
-          bash scripts/ci_desktop.sh uv run --no-sync python -m pytest -q \
+          bash scripts/ci_desktop.sh uv run --no-sync python -m pytest -s -q \
             tests/test_gui_win32.py::test_native_webkit_workspace --junitxml=native.xml
           python -c "import xml.etree.ElementTree as E; cases=E.parse('native.xml').findall('.//testcase'); assert len(cases)==1 and cases[0].find('skipped') is None"
       - uses: actions/setup-node@v4
-        if: github.event_name == 'workflow_dispatch'
+        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         with:
           node-version: 22
       - name: Manual visible WebView and persistence probe
-        if: github.event_name == 'workflow_dispatch'
+        if: "!cancelled() && github.event_name == 'workflow_dispatch'"
         run: |
           npm --prefix web ci
           npm --prefix web run build
           bash scripts/ci_desktop.sh uv run --no-sync python scripts/desktop_smoke.py --tray
       - name: macOS graphics probe without release packaging
-        if: runner.os == 'macOS' && github.event_name == 'workflow_dispatch' && inputs.mac_probe
+        if: "!cancelled() && runner.os == 'macOS' && github.event_name == 'workflow_dispatch' && inputs.mac_probe"
         timeout-minutes: 35
         run: |
           for sdk in 7.4.11 8.5.3; do
@@ -137,6 +142,7 @@ jobs:
           done
 
   frontend:
+    if: github.event_name != 'workflow_dispatch' || !inputs.native_only
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

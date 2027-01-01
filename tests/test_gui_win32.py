@@ -28,7 +28,6 @@ def _run_desktop(tmp_path):
 
 def _exercise():
     import ctypes
-    import faulthandler
     from ctypes import wintypes
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import threading
@@ -73,7 +72,6 @@ def _exercise():
             assert time.monotonic() < deadline
             time.sleep(.05)
 
-    faulthandler.dump_traceback_later(45)
     if sys.platform != 'darwin' or os.getenv('GITHUB_ACTIONS') != 'true':
         create = webview.create_window
         webview.create_window = lambda *a, **kw: create(*a, **kw, hidden=True, focus=False)
@@ -83,6 +81,7 @@ def _exercise():
 
     def check():
         assert first.events.loaded.wait(15)
+        print('native boot page ready', flush=True)
         group.connected(ports[0])
         assert first.events.loaded.wait(10)
         until(lambda: first.evaluate_js("document.querySelectorAll('#boot-status #rt-frame button').length === 3"))
@@ -110,6 +109,7 @@ def _exercise():
         assert second.evaluate_js("document.cookie.includes('rt-test=kept')")
         second.run_js("bus.postMessage('ready')")
         until(lambda: first.evaluate_js("window.received === 'ready'"))
+        print('native cross-window channel ready', flush=True)
 
         if sys.platform == 'win32':
             attached_package(second)
@@ -137,6 +137,7 @@ def _exercise():
         assert second.events.loaded.wait(10)
         assert str(second.get_current_url()) == f'http://127.0.0.1:{ports[1]}/'
         assert second.evaluate_js("sessionStorage.getItem('rt.draft.demo.page')") == 'sample'
+        print('native session restored', flush=True)
         second._js_api.close_window()
 
     def attached_package(second):
@@ -363,8 +364,10 @@ def _exercise():
 
     start_desktop(webview, run)
     assert group.stopped.wait(5)
-    faulthandler.cancel_dump_traceback_later()
+    print('native windows stopped', flush=True)
 
 
 if __name__ == '__main__':
+    import faulthandler
+    faulthandler.dump_traceback_later(45)
     _exercise()
