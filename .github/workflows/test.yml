@@ -52,11 +52,11 @@ jobs:
         run: |
           dnf install -y ./packages/*.rpm
           old="$(mktemp -d)"
-          for lib in /opt/renpy-translator/_internal/{libmount,libblkid,libgnutls,libnettle,libhogweed,libgmp,libp11-kit,libtasn1,libbrotlidec,libbrotlicommon,libbrotlienc}.so.*; do
+          for lib in /opt/renpy-translator/_internal/{libmount,libblkid,libsystemd,libselinux,libcap,libpcre2-8,liblz4,libzstd,libgnutls,libnettle,libhogweed,libgmp,libp11-kit,libtasn1,libbrotlidec,libbrotlicommon,libbrotlienc}.so.*; do
             if test -f "$lib"; then mv "$lib" "$old/"; fi
           done
           export RT_HOME="$(mktemp -d)" PORT=53457
-          timeout 15s bash scripts/ci_desktop.sh renpy-translator --mode gui-wait 2>&1 | tail -20 || true
+          timeout 10s bash scripts/ci_desktop.sh renpy-translator --mode gui-wait 2>&1 | tail -35 || true
           find "$RT_HOME" -iname '*layout*'
           ls /usr/lib64/girepository-1.0 | grep -E 'Soup|WebKit|Indicator|Gtk'
           LD_LIBRARY_PATH=/opt/renpy-translator/_internal ldd -r /usr/lib64/libwebkit2gtk-4.1.so.0 | grep -E 'undefined|not found' | head -15 || true
