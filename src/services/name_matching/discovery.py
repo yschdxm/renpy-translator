@@ -18,7 +18,7 @@ _EN_TITLE = re.compile(r'\b(?:Mr|Mrs|Ms|Dr|Prof)\.$', re.I)
 @lru_cache(maxsize=40)
 def _lexicon(code: str):
     pack = LANGUAGE_PACKS[code]
-    stops = pack.unknown_stopwords | pack.speaker_label_hints | pack.exclamations
+    stops = pack.unknown_stopwords | pack.body_labels | pack.exclamations
     titles = pack.titles
     if code == 'en':
         titles |= {'new'}

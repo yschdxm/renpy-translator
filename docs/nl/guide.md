@@ -144,6 +144,10 @@ Vink na het filteren alleen de personages aan die je wilt omzetten en laat handm
 
 Standaard filtert de app gewone woorden in kleine letters zoals `you` en `woman` weg voordat hij controleert op dubbele namen. Bij schriften zonder hoofdletters en kleine letters kijkt de app naar aanspreekvormen en woordgrenzen in de taal.
 
+Een algemene aanduiding die alleen in de vertaling voorkomt, leidt standaard niet tot een regelcontrole. De app bekijkt ook de tekst erna om voornaamwoorden aan het begin van een zin te herkennen. Is de aanduiding de naam van een personage, markeer deze dan als eigennaam.
+
+Sommige omschrijvingen, beroepen en medialabels die alleen in de vertaling voorkomen, worden per personage gegroepeerd. Bekijk de voorbeelden en bevestig de automatische modus om elke regel te controleren. Filter openstaande regels op personage. Bij een eenduidige vertaling kan de app een koppeling voorstellen voor gewone woorden of een verschil in hoofdletters in het lidwoord. Controleer het voorstel voor bevestiging. Bekende namen die alleen in de vertaling voorkomen, worden ter controle oranje gemarkeerd.
+
 Bij het zoeken naar mogelijke nieuwe namen filtert de app veelgebruikte functiewoorden, uitroepen in hoofdletters en algemene labels weg. Bij Duits en bij schriften zonder onderscheid tussen hoofdletters en kleine letters gaat de app niet af op hoofdletters om namen te herkennen. Onder ‘Personages en aanspreekvormen’ onderscheidt de app op basis van de brontaal beroepsnamen van andere aanspreekvormen en algemene labels. Voornaamwoorden en groepsaanduidingen tellen niet als beroepen.
 
 Vanuit het overzicht ga je rechtstreeks naar de items die beoordeeld moeten worden. Halen meerdere personages hun naam uit dezelfde variabele, dan kun je bij ‘Personages en aanspreekvormen’ aangeven wiens vertaalnaam in de tekst wordt gebruikt; de personages blijven afzonderlijk.

@@ -148,6 +148,10 @@ Setelah disaring, centang hanya karakter yang perlu dikonversi dan kecualikan ni
 
 Secara default, aplikasi menyaring kata umum berhuruf kecil seperti `you` dan `woman` sebelum memeriksa nama yang sama. Untuk aksara tanpa huruf besar dan kecil, aplikasi memeriksa sapaan dan batas kata dalam bahasa tersebut.
 
+Secara default, sebutan umum yang hanya muncul dalam terjemahan tidak memicu peninjauan baris. Aplikasi juga memeriksa teks berikutnya untuk mengenali kata ganti di awal kalimat. Jika sebutan itu nama karakter, tandai sebagai nama diri.
+
+Beberapa deskripsi, profesi, dan label media yang hanya ditemukan dalam terjemahan dikelompokkan menurut karakter. Periksa contoh dan konfirmasikan mode otomatis untuk meninjau tiap baris. Filter baris tertunda menurut karakter. Terjemahan yang cocok secara unik dapat menghasilkan saran tautan untuk kata umum atau perbedaan kapitalisasi kata sandang. Periksa sebelum mengonfirmasi. Nama yang dikenal dan hanya ditemukan dalam terjemahan disorot dengan warna oranye untuk ditinjau.
+
 Saat mencari kemungkinan nama baru, aplikasi menyaring kata tugas yang umum, teriakan yang ditulis seluruhnya dengan huruf kapital, dan label umum. Untuk bahasa Jerman dan aksara yang tidak membedakan huruf besar dan kecil, aplikasi tidak menebak nama berdasarkan huruf kapital. Di bagian “Karakter dan sapaan”, aplikasi membedakan nama profesi dari sapaan lain dan label umum berdasarkan bahasa sumber. Kata ganti dan sebutan untuk kelompok tidak dianggap sebagai nama profesi.
 
 Dari ringkasan Anda dapat langsung membuka entri yang perlu dinilai. Jika beberapa karakter mengambil nama dari variabel yang sama, Anda dapat menentukan di “Karakter dan sapaan” nama terjemahan siapa yang dipakai di dalam teks, dan karakter tetap berdiri sendiri.

@@ -194,9 +194,21 @@ async function inspectWorkspace(page, path, theme, width) {
   const tab = names ? 'ready' : 'keep'
   const requests = []
   await page.route(endpoint, route => {
-    const { page: num, selection } = route.request().postDataJSON()
+    const { page: num, selection, tab: requested } = route.request().postDataJSON()
+    const counts = names ? { ready: rows.length, check: 1 } : { [tab]: rows.length }
+    if (names && requested === 'check') {
+      const raw = '😀 安娜 [安娜] 安娜'
+      return route.fulfill({ json: {
+        tab: 'check', counts, page: 1, total: 1, chosen: [], proposed: {},
+        rows: [{
+          ...rows[0], original: 'Welcome!', raw, before: raw, after: raw, status: 'uncertain',
+          confidence: 'rule', positions: [], reason_codes: ['reverse_only'],
+          reverse_spans: [{ start: 2, end: 4, text: '安娜' }, { start: 10, end: 12, text: '安娜' }],
+        }],
+      } })
+    }
     return route.fulfill({ json: {
-      tab, counts: { [tab]: rows.length }, role_issues: 0, discovery_words: 0, page: num, total: rows.length, selected: 0, proposed: {},
+      tab, counts, role_issues: 0, discovery_words: 0, page: num, total: rows.length, selected: 0, proposed: {},
       rows: rows.slice((num - 1) * 30, num * 30),
       chosen: selection ? (names ? rows : rows.map(r => String(r.id))) : [],
     } })
@@ -254,6 +266,19 @@ async function inspectWorkspace(page, path, theme, width) {
         JSON.stringify(requests[0].keys) !== JSON.stringify(keys)) throw new Error(title + ' 预览范围错误')
     await dialog.getByRole('button', { name: '取消' }).click()
     await dialog.waitFor({ state: 'hidden' })
+    if (names) {
+      await modal.locator('nav button').filter({ hasText: '需要判断' }).click()
+      const checkMarks = async selector => {
+        const marks = modal.locator(selector + ' .nh-state-pending')
+        await marks.nth(1).waitFor()
+        if ((await marks.allTextContents()).join('|') !== '安娜|安娜') throw new Error('译名高亮位置错误 ' + selector)
+      }
+      await checkMarks('.entry')
+      await checkMarks('.detail .example')
+      await modal.getByRole('button', { name: '手动关联', exact: true }).click()
+      await checkMarks('.position-text')
+      await modal.locator('.position-editor').getByRole('button', { name: '取消', exact: true }).click()
+    }
     await page.keyboard.press('Escape')
     await modal.waitFor({ state: 'hidden' })
     console.log('✓', title, width, theme)

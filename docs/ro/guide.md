@@ -159,6 +159,10 @@ După filtrare, bifează numai personajele pe care vrei să le convertești și 
 
 În mod implicit, aplicația exclude cuvintele comune scrise cu litere mici, precum `you` și `woman`, înainte de a căuta personaje cu același nume. Pentru scrierile fără majuscule și minuscule, verifică formele de adresare și limitele cuvintelor din limba respectivă.
 
+În mod implicit, o denumire generică prezentă doar în traducere nu declanșează verificarea rândului. Aplicația folosește și textul următor pentru a identifica pronumele de la începutul propoziției. Dacă denumirea este numele unui personaj, marcheaz-o ca nume propriu.
+
+Unele descrieri, ocupații și etichete media prezente doar în traducere sunt grupate după personaj. Verifică exemplele și confirmă modul automat pentru a examina fiecare rând. Poți filtra rândurile în așteptare după personaj. O traducere unică poate sugera o asociere pentru cuvinte comune sau diferențe de majuscule în articol. Verifică înainte de confirmare. Numele cunoscute găsite doar în traducere sunt evidențiate cu portocaliu pentru verificare.
+
 Când caută posibile nume noi, aplicația exclude cuvintele gramaticale uzuale, strigătele scrise doar cu majuscule și etichetele generice. În germană și în sistemele de scriere fără distincție între majuscule și minuscule, nu se bazează pe majuscule pentru a identifica nume. În „Personaje și adresări”, aplicația deosebește denumirile de profesii de alte forme de adresare și de etichetele generice în funcție de limba sursă. Pronumele și denumirile de grupuri nu sunt considerate profesii.
 
 Din pagina de prezentare poți deschide direct intrările care necesită decizie. Dacă mai multe personaje își iau numele din aceeași variabilă, poți stabili în „Personaje și adresări” al cui nume tradus este folosit în text. Înregistrările personajelor rămân independente.

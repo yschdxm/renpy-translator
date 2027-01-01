@@ -2,7 +2,7 @@
 import { tr } from '../i18n'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import NameHighlight from './NameHighlight.vue'
-import type { HighlightSpan } from '../lib/nameHighlights'
+import { buildReverseHighlights, type HighlightSpan, type ReverseSpan } from '../lib/nameHighlights'
 import './nameReview.css'
 import { NButton, NPagination, NSpin, useMessage } from 'naive-ui'
 import { api, toastError, toastOk } from '../api/client'
@@ -17,13 +17,13 @@ type DuplicateAction = 'group' | 'distinct' | 'ungroup'
 interface ExampleHighlight { start: number; end: number; text?: string }
 interface RoleSample {
   key?: string; kind?: string; original: string; raw?: string; speaker?: string
-  file?: string; line?: number; highlights?: ExampleHighlight[]
+  file?: string; line?: number; highlights?: ExampleHighlight[]; reverse_spans?: ReverseSpan[]
 }
 interface RoleItem {
   speaker_kind?: 'occupation' | 'generic' | 'individual'
   id: number; variable: string; display_name: string; cn_name: string; keep_original: boolean
   effective_name: string; is_dynamic: boolean; dynamic_source_var?: string; aliases: string[]
-  lines_count: number; is_anonymous: boolean; mention_rows: number; pending_rows?: number
+  lines_count: number; is_anonymous: boolean; mention_rows: number; pending_rows?: number; reverse_rows?: number
   case_counts: { exact: number; lower: number; upper: number; other: number }
   samples: RoleSample[]; spoken_samples: string[]
   policy_mode: PolicyMode; auto_confirmed?: boolean; policy_paused: boolean; policy_paused_reason: string
@@ -463,7 +463,8 @@ const primaryActionLabel = computed(() => selectedItem.value?.status === 'pendin
 const safeExamples = computed<RoleSample[]>(() => {
   const item = selectedItem.value
   if (!item) return []
-  const source = item.role?.samples?.length ? item.role.samples
+  const source = item.speaker?.samples?.length ? item.speaker.samples
+    : item.role?.samples?.length ? item.role.samples
     : item.shared?.samples?.length ? item.shared.samples
       : item.duplicate?.samples?.length ? item.duplicate.samples
         : (item.role?.spoken_samples || []).map(original => ({ original }))
@@ -811,7 +812,10 @@ onBeforeUnmount(() => {
                 <p class="example-source">
                   <NameHighlight :text="sample.original" :spans="exampleSpans(sample)" />
                 </p>
-                <p v-if="sample.raw" class="example-translation"><span>{{ tr('现有译文') }}</span>{{ sample.raw }}</p>
+                <p v-if="sample.raw" class="example-translation">
+                  <span class="example-label">{{ tr('现有译文') }}</span><NameHighlight
+                    :text="sample.raw" :spans="buildReverseHighlights(sample.raw, sample.reverse_spans)" />
+                </p>
                 <footer>
                   <NButton v-if="sample.key" size="small" text type="primary" @click="emit('example', sample.key, sample.highlights?.[0])">{{ tr('审查本句') }}</NButton>
                   <span v-if="sample.speaker">{{ tr('说话人') }} {{ sample.speaker }}</span>
@@ -830,7 +834,10 @@ onBeforeUnmount(() => {
 
             <template v-if="selectedItem.kind === 'addressing' && selectedItem.role && displayGroup(selectedItem) !== 'individual'
               && !selectedItem.role.policy_paused && selectedItem.status !== 'inactive'">
-              <p class="reason-text">{{ selectedItem.speaker?.suggest_reason || selectedItem.role.suggest_reason
+              <p v-if="selectedItem.speaker?.reverse_rows" class="reason-text">
+                {{ tr('仅译文命中') }} · {{ selectedItem.speaker.reverse_rows }} {{ tr('行') }} · {{ tr('需人工判断') }}
+              </p>
+              <p v-else class="reason-text">{{ selectedItem.speaker?.suggest_reason || selectedItem.role.suggest_reason
                 || (selectedItem.status === 'processed' ? tr('已为这个称呼设置正文处理方式。') : tr('待确认')) }}</p>
               <div class="metric-grid">
                 <div><strong>{{ selectedItem.pendingRows }}</strong><span>{{ tr('待确认行') }}</span></div>
@@ -1072,7 +1079,7 @@ onBeforeUnmount(() => {
 
 .example-source { margin: 0; font-size: 15px; line-height: 1.75; white-space: pre-wrap; }
 .example-translation { margin: 6px 0 0; color: var(--rt-text2); font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
-.example-translation span { display: inline-block; margin-right: 7px; padding: 0 5px; border-radius: 4px; background: var(--rt-surface3); color: var(--rp-muted); font-size: 10px; vertical-align: 1px; }
+.example-translation .example-label { display: inline-block; margin-right: 7px; padding: 0 5px; border-radius: 4px; background: var(--rt-surface3); color: var(--rp-muted); font-size: 10px; vertical-align: 1px; }
 .example-card footer { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 7px; color: var(--rp-muted); font-size: 11px; }
 .reason-text { margin: 0 0 10px; color: var(--rt-text2); font-size: 13px; line-height: 1.7; }
 .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 6px; margin: 8px 0; }

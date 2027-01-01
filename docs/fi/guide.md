@@ -156,6 +156,10 @@ Valitse suodatuksen jälkeen vain ne hahmot, jotka haluat muuntaa, ja jätä poi
 
 Oletusarvoisesti sovellus suodattaa pienillä kirjaimilla kirjoitetut yleissanat kuten `you` ja `woman` ennen samannimisten hahmojen tarkistusta. Jos kirjoitusjärjestelmässä ei erotella isoja ja pieniä kirjaimia, sovellus tarkistaa kielen puhuttelumuodot ja sanarajat.
 
+Vain käännöksessä esiintyvä yleisnimitys ei oletusarvoisesti käynnistä rivin tarkistusta. Sovellus tunnistaa virkkeen alussa olevat pronominit myös seuraavan tekstin perusteella. Jos nimitys on hahmon nimi, merkitse se erisnimeksi.
+
+Eräät vain käännöksessä esiintyvät kuvaukset, ammatit ja medianimitykset ryhmitellään hahmoittain. Tarkista esimerkit ja vahvista automaattitila rivikohtaista tarkistusta varten. Voit suodattaa odottavia rivejä hahmon mukaan. Yksiselitteinen käännös voi tuottaa linkitysehdotuksen yleissanalle tai artikkelin kirjainkoon poiketessa. Tarkista ehdotus ennen vahvistamista. Vain käännöksessä esiintyvät tunnetut nimet korostetaan oranssilla tarkistusta varten.
+
 Uusia nimiehdokkaita etsiessään sovellus suodattaa pois yleiset funktiosanat, kokonaan isoilla kirjaimilla kirjoitetut huudahdukset ja yleisluonteiset nimitykset. Saksan kielessä ja kirjoitusjärjestelmissä, joissa ei erotella isoja ja pieniä kirjaimia, sovellus ei päättele nimiä kirjainkoon perusteella. Kohdassa ”Hahmot ja puhuttelumuodot” se erottaa lähdekielen perusteella ammattinimikkeet muista puhuttelumuodoista ja yleisluonteisista nimityksistä. Pronomineja ja ryhmien nimityksiä ei luokitella ammattinimikkeiksi.
 
 Yleiskatsauksesta pääset suoraan kohteisiin, jotka vaativat arviointia. Jos useat hahmot saavat nimensä samasta muuttujasta, voit määrittää kohdassa ”Hahmot ja puhuttelumuodot”, kenen käännettyä nimeä tekstissä käytetään, ja hahmot pysyvät silti erillisinä.

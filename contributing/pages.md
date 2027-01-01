@@ -36,7 +36,7 @@
 
 | 入口 | 复用组件 | 范围和例外 |
 |---|---|---|
-| 人名关联审查、内嵌文本审查 | NameReviewDialog、EmbeddedWorkspace 共用 ReviewModal、ListSearch、SelectionBar、ReviewAI | 按页勾选或显式跨页全选。人名以 key 与指纹核对，内嵌文本用候选 ID。已处理中的疑似新名单独撤销。应用提取始终确认全部待应用项 |
+| 人名关联审查、内嵌文本审查 | NameReviewDialog、EmbeddedWorkspace 共用 ReviewModal、ListSearch、SelectionBar、ReviewAI | 按页勾选或显式跨页全选。人名以 key 与指纹核对，仅译文命中按服务端返回的译文码点区间高亮，不创建原文位置。内嵌文本用候选 ID。已处理中的疑似新名单独撤销。应用提取始终确认全部待应用项 |
 | 译文检查、修订同名冲突 | QualityCheck、OverrideConflictsDialog 共用 ReviewModal、DraftBatchBar、useDraftBatch | 已选可编辑条目逐条生成草稿。导出冲突保留单条快捷入口，条目译文和参考译名独立保存。质量列表每页 12 条，冲突列表每页 20 条 |
 | 译文检查、修订同名冲突、提示词、用量计价与配额 | DiscardDraftDialog | 取消或 Esc 保留表单和待编辑内容。放弃后仅执行原定动作。提示词切换语言可保留当前草稿 |
 | 名称建议、角色策略 | NameAdvice、NameRolePolicyWorkspace | 建议无分页，已过期建议可移除但不能应用。角色策略会影响同一角色整组，按策略预览和摘要确认 |

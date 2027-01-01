@@ -552,10 +552,16 @@ def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, A
     pending_by_role = defaultdict(set)
     speaker_languages = defaultdict(set)
     pending_samples = defaultdict(list)
+    reverse_rows = defaultdict(set)
     for row in text_rows:
-        if not row.get('role_unresolved_spans') or group(row) != 'check':
+        reverse_id = row.get('reverse_role')
+        if not (row.get('role_unresolved_spans') or reverse_id) or group(row) != 'check':
             continue
         pending_spans_by_role: dict[int, list[tuple[Any, Any]]] = defaultdict(list)
+        if reverse_id:
+            reverse_rows[reverse_id].add(row['key'])
+            speaker_languages[reverse_id].add(row.get('source_lang') or 'und')
+            pending_spans_by_role[reverse_id] = []
         for span in row['role_unresolved_spans']:
             for cid in span.get('effective_candidates') or ():
                 pending_by_role[(span['reason_code'], int(cid))].add(row['key'])
@@ -570,11 +576,24 @@ def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, A
                 _sample_key(sample['original']) == sample_key for sample in examples
             ):
                 continue
+            raw = row.get('raw') or ''
+            target = row.get('reverse_spans') or []
+            # 译文较长时让首个命中落在摘录内，偏移始终相对实际显示的文字。
+            offset = 0
+            if target and target[0]['end'] > ROLE_EXAMPLE_TEXT_LIMIT:
+                offset = max(target[0]['end'] - ROLE_EXAMPLE_TEXT_LIMIT + 1, target[0]['start'] - 40)
+            prefix = '…' if offset else ''
+            shift = offset - len(prefix)
+            translation, marked = _role_example(
+                prefix + raw[offset:offset + ROLE_EXAMPLE_TEXT_LIMIT],
+                ((s['start'] - shift, s['end'] - shift) for s in target),
+            )
             examples.append({
                 **{k: row.get(k) for k in ('key', 'kind', 'speaker', 'file', 'line')},
                 'original': excerpt,
-                'raw': (row.get('raw') or '')[:ROLE_EXAMPLE_TEXT_LIMIT],
+                'raw': translation,
                 'highlights': highlights,
+                **({'reverse_spans': marked} if marked else {}),
             })
 
     def pending_count(reason, members):
@@ -626,6 +645,10 @@ def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, A
         kinds = {speaker_kind(dn, lang) for lang in sources}
         mixed = len(kinds) > 1 and 'individual' in kinds
         kind = next(iter(kinds)) if len(kinds) == 1 else 'generic'
+        if reverse_rows.get(cid):
+            from services.name_matching.review_labels import review_label_kind
+            kinds = {review_label_kind(dn, lang) for lang in languages}
+            kind = 'occupation' if kinds == {'occupation'} else 'generic'
         if languages and kind == 'individual':
             kind = 'generic'  # 旧版本规则或混排文本仍须能处理，不能让待办失去入口
         suggested_mode = ''
@@ -633,6 +656,10 @@ def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, A
         if mode == 'auto' and cid not in validation['active_policies'] and not paused_p:
             if is_anonymous_label(dn):
                 suggest_reason = '匿名符号标签，系统已自动排除正文匹配'
+            elif reverse_rows.get(cid):
+                suggested_mode = 'auto'
+                suggest_reason = (f'有 {len(reverse_rows[cid])} 行仅译文命中「{dn}」的译名。'
+                                  '确认自动判断后可逐句核对。仅作通称时可选择正文不关联。')
             elif languages and mixed:
                 suggested_mode = 'auto'
                 suggest_reason = f"「{dn}」在不同源语言中的用法不同，建议按每行语言判断"
@@ -679,9 +706,9 @@ def _build_role_report_uncached(db, meta: dict, *, progress=None) -> dict[str, A
             'suggest_reason': suggest_reason,
         }
         role_items.append(item)
-        item['pending_rows'] = len(pending_by_role.get(('speaker_label_candidate', cid), ()))
+        item['pending_rows'] = len(pending_by_role[('speaker_label_candidate', cid)] | reverse_rows[cid])
         if suggested_mode and item['pending_rows']:
-            speaker_suggestions.append(dict(item, samples=pending_samples[cid]))
+            speaker_suggestions.append(dict(item, samples=pending_samples[cid], reverse_rows=len(reverse_rows[cid])))
 
     # 同名静态角色分组建议（按影响行数降序）
     by_display: dict[str, list[dict]] = defaultdict(list)
@@ -1287,6 +1314,10 @@ def _compute_impact(
     before_names = _build_templates_from_state(characters, before_state, language_config=language_config)
     after_names = _build_templates_from_state(characters, after_state, language_config=language_config)
 
+    from services.name_review import ReviewEvidence, _suggestions
+    before_review = ReviewEvidence(before_names, _suggestions(before_names, rows)[0])
+    after_review = ReviewEvidence(after_names, _suggestions(after_names, rows)[0])
+
     affected_rows = 0
     source_refreshed = 0
     historical_bound_count = 0
@@ -1309,7 +1340,7 @@ def _compute_impact(
         a_unres = [(u['start'], u['end'], u['reason_code'], u['effective_candidates']) for u in a_an['unresolved_spans']]
 
         editable = not r.get('dst') and not r.get('_decisions') and not int(r.get('reviewed') or 0)
-        if collect_diffs and editable:
+        if collect_diffs and editable and b_src != a_src:
             old_src = r.get('src') or ''
             if a_src != old_src:
                 table = 'dialogues' if kind == 'dialogue' else 'ui_texts'
@@ -1332,9 +1363,11 @@ def _compute_impact(
                     })
 
         is_affected = (b_src != a_src or b_unres != a_unres)
+        if not is_affected and editable:
+            is_affected = before_review.resolve(r, b_an) != after_review.resolve(r, a_an)
         if is_affected:
             affected_rows += 1
-            if editable and b_src != a_src:
+            if editable and b_src != a_src and (r.get('src') or '') != a_src:
                 source_refreshed += 1
             if len(samples) < 10:
                 samples.append({

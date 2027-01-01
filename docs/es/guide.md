@@ -156,6 +156,10 @@ Tras filtrar, marca solo los personajes que debas convertir y excluye los valore
 
 De forma predeterminada, la aplicación descarta palabras comunes en minúsculas como `you` y `woman` antes de buscar personajes con el mismo nombre. En escrituras sin distinción de mayúsculas y minúsculas, tiene en cuenta las formas de tratamiento y los límites de palabra del idioma.
 
+De forma predeterminada, una denominación genérica que solo aparece en la traducción no activa la revisión de la línea. La aplicación usa también el texto que sigue para reconocer pronombres al inicio de una oración. Si la denominación es el nombre de un personaje, márcala como nombre propio.
+
+Algunas descripciones, profesiones y etiquetas de medios que solo aparecen en la traducción se agrupan por personaje. Revisa los ejemplos y confirma el modo automático para revisar línea por línea. Puedes filtrar las líneas pendientes por personaje. Una traducción inequívoca permite sugerir vínculos para palabras comunes o diferencias de mayúsculas en el artículo. Comprueba la sugerencia antes de confirmarla. Los nombres conocidos que solo aparecen en la traducción se resaltan en naranja para su revisión.
+
 Al buscar posibles nombres nuevos, la aplicación descarta las palabras gramaticales frecuentes, los gritos escritos íntegramente en mayúsculas y las etiquetas genéricas. En alemán y en escrituras sin distinción de mayúsculas y minúsculas, no se guía por las mayúsculas para detectar nombres. En «Personajes y tratamientos», distingue según el idioma de origen los nombres de profesiones de otras formas de tratamiento y etiquetas genéricas. Los pronombres y las denominaciones de grupos no cuentan como profesiones.
 
 Desde el resumen puedes ir directamente a las entradas que requieren revisión. Si varios personajes obtienen su nombre de la misma variable, en «Personajes y tratamientos» puedes indicar qué nombre traducido usar en el texto; los personajes siguen siendo independientes.

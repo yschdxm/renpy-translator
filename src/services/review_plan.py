@@ -28,6 +28,7 @@ class ReviewPageIn(ReviewIn):
     confidence: str = ''
     status: str = ''
     reason_code: str = ''
+    candidate_id: int | None = Field(None, gt=0)
     action_scope: str = ''
     source_lang: str = ''
     tl_language: str = ''
@@ -170,6 +171,8 @@ def plan(db, req: Request, translator=None, *, advice_out=None):
         p_ver = name_prompt_ver()
         algo_ver = NAME_ALGO_VERSION
         q = ReviewPageIn.model_validate(req.filters)
+        if q.candidate_id is not None and not q.tab:
+            q.tab = 'check'
         flips = set()
         policy_rev = int(db.get_name_policy_meta()['revision']) if hasattr(db, 'get_name_policy_meta') else 1
         data_gen = int(db.get_name_data_state()['generation']) if hasattr(db, 'get_name_data_state') else 0
@@ -180,7 +183,11 @@ def plan(db, req: Request, translator=None, *, advice_out=None):
         elif filtered and req.workspace != 'role':
             rows = page(db, q, review_scope=True)
         elif req.scope == 'selected':
-            rows = db.review_index(q.pending, q.deep).values()
+            # 旧接口允许跨搜索条件勾选。新工作区和角色筛选须复核当前分类及候选。
+            if q.candidate_id is not None or (req.workspace == 'occurrence' and q.tab):
+                rows = page(db, q, review_scope=True)
+            else:
+                rows = db.review_index(q.pending, q.deep).values()
         else:
             rows = db.review_index(True, True).values()
     else:
@@ -348,8 +355,8 @@ def plan(db, req: Request, translator=None, *, advice_out=None):
             if workspace == 'discovery' and not filtered and q.kind:
                 members = [r for r in members if r.get('kind') == q.kind]
             items = collect(db, workspace, members)
-            if workspace == 'role' and 'role_keys' in req.filters:
-                visible = set(req.filters['role_keys'])
+            if workspace == 'role':
+                visible = set(req.filters.get('role_keys') or ())
                 def role_key(item):
                     if item['task_type'] == 'speaker_policy':
                         return f"addressing:{item['character_id']}"

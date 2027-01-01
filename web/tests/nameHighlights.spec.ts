@@ -13,6 +13,25 @@ import {
 import type { NameReviewPosition } from '../src/lib/nameReviewPositions'
 
 describe('nameHighlights core', () => {
+  it('仅译文命中只标记与当前内容一致的码点区间，手动编辑时仍可见', () => {
+    const row: HighlightableRow = {
+      original: '…', raw: '😀 诺瓦 [诺瓦] 诺瓦', status: 'uncertain', reason_codes: ['reverse_only'],
+      reverse_spans: [{ start: 2, end: 4, text: '诺瓦' }, { start: 10, end: 12, text: '诺瓦' }],
+    }
+    const { source, target } = buildRowHighlights(row)
+    expect(source).toEqual([])
+    expect(target.map(s => [s.start, s.end, s.state])).toEqual([[2, 4, 'pending'], [10, 12, 'pending']])
+    expect(buildRowHighlights({ ...row, before: '另一译文' }).target).toEqual([])
+    expect(buildRowHighlights({ ...row, raw: '😀 错误', positions: [] }).target).toEqual([])
+    expect(buildRowHighlights({ ...row, status: 'ignored' }).target).toEqual([])
+    const wrapper = mount(NameReviewPositionEditor, { props: {
+      original: row.original, raw: row.raw!, positions: [], existingLinks: [], roles: [], displayName: () => '',
+      disabled: false, saving: false, reverseSpans: row.reverse_spans,
+    } })
+    expect(wrapper.findAll('.position-text .nh-state-pending').map(el => el.text())).toEqual(['诺瓦', '诺瓦'])
+    wrapper.unmount()
+  })
+
   it('slices by Unicode code points with emoji prefix and repeated May without cross-wiring', () => {
     const original = '😀 May saw May and may go'
     const before = '😀 梅看见梅，也许会去'

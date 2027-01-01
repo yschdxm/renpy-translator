@@ -218,6 +218,10 @@ def test_role_keys_and_neutral_progress(db):
     items = []
     plan(db, req, advice_out=items)
     assert [i['character_id'] for i in items] == [cid]
+    for filters in ({}, {'role_keys': []}):
+        empty = []
+        plan(db, req.model_copy(update={'filters': filters}), advice_out=empty)
+        assert not empty
     job = Mock()
     analyze(_model('set_policy'), items, job)
     assert '正在审查角色与称呼' in job.emit_stage.call_args.args[0]

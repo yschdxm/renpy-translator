@@ -159,6 +159,10 @@ Filtern Sie und wählen Sie nur die Figuren aus, die umgestellt werden sollen, u
 
 Die App filtert standardmäßig kleingeschriebene Wörter wie `you` und `woman` heraus, bevor sie nach gleichnamigen Figuren sucht. Bei Schriften ohne Groß- und Kleinschreibung berücksichtigt sie Anredeformen und Wortgrenzen der jeweiligen Sprache.
 
+Eine allgemeine Bezeichnung, die nur in der Übersetzung vorkommt, löst standardmäßig keine Zeilenprüfung aus. Pronomen am Satzanfang erkennt die App auch am nachfolgenden Text. Ist die Bezeichnung der Name einer Figur, markieren Sie sie als Eigennamen.
+
+Einige Beschreibungen, Berufe und Medienbezeichnungen, die nur in der Übersetzung vorkommen, werden nach Figur gruppiert. Prüfen Sie die Beispiele und bestätigen Sie den Automatikmodus für die Einzelprüfung. Offene Zeilen lassen sich nach Figur filtern. Bei einem eindeutigen Übersetzungsmuster kann die App auch für gewöhnliche Wörter oder abweichende Großschreibung des Artikels eine Zuordnung vorschlagen. Prüfen Sie diese vor der Bestätigung. Bekannte Namen, die nur in der Übersetzung vorkommen, sind zur Prüfung orange markiert.
+
 Bei der Suche nach möglichen neuen Namen filtert die App häufige Funktionswörter, Rufe in Großbuchstaben und allgemeine Bezeichnungen heraus. Im Deutschen und bei Schriften ohne Groß- und Kleinschreibung zieht sie die Großschreibung nicht als Hinweis auf Namen heran. Unter „Figuren und Anreden“ unterscheidet sie je nach Ausgangssprache Berufsbezeichnungen von anderen Anreden und allgemeinen Bezeichnungen. Pronomen und Gruppenbezeichnungen zählen nicht als Berufe.
 
 Vergleichen Sie Original und Übersetzung und bestätigen, verknüpfen oder ignorieren Sie die Zuordnung. Bei einer manuellen Verknüpfung wählen Sie die Figur und den tatsächlich vorkommenden Namen. Bei mehrfach vorkommenden Fragmenten geben Sie die genaue Stelle an. Beim Speichern werden alle Zuordnungen der Zeile ersetzt. Gewöhnliche Wörter oder unveränderte Spitznamen können Sie über „Diese Zeile ignorieren“ ausnehmen. Wenn mehrere Figuren dieselbe Namensvariable verwenden, legen Sie unter „Figuren und Anreden“ fest, wessen übersetzter Name im Text verwendet wird.

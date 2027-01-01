@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 import re
 
-RESOURCE_VERSION = '2026.12.28-v3.4'
+RESOURCE_VERSION = '2027.01.01-v3.7'
 
 # 40 种首轮验收语言（按基础语言计数，地域/繁简/双文字变体不重复计）
 SUPPORTED_40_LANGUAGES: tuple[str, ...] = (
@@ -126,6 +126,9 @@ class LanguagePack:
     # 语言专属词表（严禁把英文停用词写入其他语种）
     ambiguous_words: frozenset[str] = frozenset()
     speaker_label_hints: frozenset[str] = frozenset()
+    subject_pronouns: frozenset[str] = frozenset()
+    channel_labels: frozenset[str] = frozenset()
+    body_labels: frozenset[str] = field(init=False)
     occupation_labels: frozenset[str] = frozenset()
     common_nouns: frozenset[str] = frozenset()
     determiners: frozenset[str] = frozenset()
@@ -143,6 +146,9 @@ class LanguagePack:
         # 职业也需要通称歧义保护。合并一次，让所有旧调用方继续看到完整的提示词集合。
         object.__setattr__(self, 'speaker_label_hints', self.speaker_label_hints | self.occupation_labels)
 
+        # 保留旧版英语词表，避免改变显式回退项目。
+        object.__setattr__(self, 'body_labels', self.speaker_label_hints | self.subject_pronouns | self.channel_labels)
+
 
 def _fs(s: str) -> frozenset[str]:
     return frozenset(s.split())
@@ -156,6 +162,7 @@ def _phrases(s: str) -> frozenset[str]:
 LANGUAGE_PACKS: dict[str, LanguagePack] = {
     # ==================== 1. 西欧语言 (5) ====================
     'en': LanguagePack(
+        subject_pronouns=_fs('i you he she it we they'), channel_labels=_fs('phone telephone cellphone smartphone'),
         code='en', name_zh='英语', scripts=('Latn',), support_tier='full',
         ambiguous_words=_fs(
             'may will rose mark bill hope grace summer dawn april june joy '
@@ -240,6 +247,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'es': LanguagePack(
+        subject_pronouns=_fs('tú usted ustedes vos vosotras vosotros'), channel_labels=_fs('teléfono móvil celular'),
         code='es', name_zh='西班牙语', scripts=('Latn',), support_tier='full',
         # 西语仅列入西语真实高频普通词/泛称/代词；绝不包含英文的 Jack / May / Will / Bill！
         ambiguous_words=_fs(
@@ -319,6 +327,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'fr': LanguagePack(
+        subject_pronouns=_fs('tu vous'), channel_labels=_fs('téléphone portable'),
         code='fr', name_zh='法语', scripts=('Latn',), support_tier='experimental',
         allow_elision_left=True,
         ambiguous_words=_fs(
@@ -372,6 +381,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'pt': LanguagePack(
+        subject_pronouns=_fs('tu você vocês'), channel_labels=_fs('telefone celular telemóvel'),
         code='pt', name_zh='葡萄牙语', scripts=('Latn',), support_tier='experimental',
         ambiguous_words=_fs(
             'homem mulher menino menina garoto garota criança guarda doutor médico '
@@ -423,6 +433,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'it': LanguagePack(
+        subject_pronouns=_fs('tu voi'), channel_labels=_fs('telefono cellulare'),
         code='it', name_zh='意大利语', scripts=('Latn',), support_tier='experimental',
         allow_elision_left=True,
         ambiguous_words=_fs(
@@ -475,6 +486,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
 
     # ==================== 2. 日耳曼语言 (5) ====================
     'de': LanguagePack(
+        subject_pronouns=_fs('du ihr sie'), channel_labels=_fs('telefon handy'),
         code='de', name_zh='德语', scripts=('Latn',), support_tier='experimental',
         capitalizes_common_nouns=True,
         ambiguous_words=_fs(
@@ -519,6 +531,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='äöüßÄÖÜ',
     ),
     'nl': LanguagePack(
+        subject_pronouns=_fs('je jij jullie u'), channel_labels=_fs('telefoon mobiel'),
         code='nl', name_zh='荷兰语', scripts=('Latn',), support_tier='experimental',
         ambiguous_words=_fs(
             'man vrouw jongen meisje kind bewaker dokter arts stem menigte '
@@ -556,6 +569,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'sv': LanguagePack(
+        subject_pronouns=_fs('du ni'), channel_labels=_fs('telefon mobil'),
         code='sv', name_zh='瑞典语', scripts=('Latn',), support_tier='experimental',
         ambiguous_words=_fs(
             'man kvinna pojke flicka barn vakt läkare doktor röst okänd främling '
@@ -591,6 +605,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'da': LanguagePack(
+        subject_pronouns=_fs('du'), channel_labels=_fs('telefon mobil'),
         code='da', name_zh='丹麦语', scripts=('Latn',), support_tier='experimental',
         ambiguous_words=_fs(
             'mand kvinde dreng pige barn vagt læge doktor stemme ukendt fremmed '
@@ -626,6 +641,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'no': LanguagePack(
+        subject_pronouns=_fs('du dere'), channel_labels=_fs('telefon mobil'),
         code='no', name_zh='挪威语', scripts=('Latn',), support_tier='experimental',
         ambiguous_words=_fs(
             'mann kvinne gutt jente barn vakt lege doktor stemme ukjent fremmed '
@@ -662,6 +678,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
 
     # ==================== 3. 欧洲其他语言 (5) ====================
     'fi': LanguagePack(
+        subject_pronouns=_fs('sinä te'), channel_labels=_fs('puhelin kännykkä'),
         code='fi', name_zh='芬兰语', scripts=('Latn',), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -694,6 +711,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'pl': LanguagePack(
+        subject_pronouns=_fs('ty wy'), channel_labels=_fs('telefon komórka'),
         code='pl', name_zh='波兰语', scripts=('Latn',), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -728,6 +746,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'cs': LanguagePack(
+        subject_pronouns=_fs('ty vy'), channel_labels=_fs('telefon mobil'),
         code='cs', name_zh='捷克语', scripts=('Latn',), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -762,6 +781,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'ro': LanguagePack(
+        subject_pronouns=_fs('tu voi'), channel_labels=_fs('telefon mobil'),
         code='ro', name_zh='罗马尼亚语', scripts=('Latn',), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -796,6 +816,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'hu': LanguagePack(
+        subject_pronouns=_fs('te ti ön'), channel_labels=_fs('telefon mobil'),
         code='hu', name_zh='匈牙利语', scripts=('Latn',), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -832,6 +853,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
 
     # ==================== 4. 其他拉丁文字语言 (5) ====================
     'tr': LanguagePack(
+        subject_pronouns=_fs('sen siz'), channel_labels=_fs('telefon'),
         code='tr', name_zh='土耳其语', scripts=('Latn',), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -867,6 +889,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'vi': LanguagePack(
+        subject_pronouns=_fs('bạn'), channel_labels=_phrases('điện thoại'),
         code='vi', name_zh='越南语', scripts=('Latn',), support_tier='experimental',
         ambiguous_words=_phrases(
             'anh|em|chị|cô|chú|bác|ông|bà|người|đàn ông|phụ nữ|cậu bé|cô bé|'
@@ -898,6 +921,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'id': LanguagePack(
+        subject_pronouns=_fs('anda kamu kalian'), channel_labels=_fs('telepon ponsel'),
         code='id', name_zh='印尼语', scripts=('Latn',), support_tier='experimental',
         ambiguous_words=_phrases(
             'pria|wanita|laki-laki|perempuan|anak|penjaga|dokter|suara|asing|orang asing|'
@@ -929,6 +953,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'ms': LanguagePack(
+        subject_pronouns=_fs('anda awak kamu'), channel_labels=_fs('telefon'),
         code='ms', name_zh='马来语', scripts=('Latn',), support_tier='experimental',
         ambiguous_words=_phrases(
             'lelaki|perempuan|wanita|budak|pengawal|doktor|suara|asing|orang asing|'
@@ -961,6 +986,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'fil': LanguagePack(
+        subject_pronouns=_fs('ikaw kayo'), channel_labels=_fs('telepono cellphone'),
         code='fil', name_zh='菲律宾语', scripts=('Latn',), support_tier='experimental',
         ambiguous_words=_fs(
             'lalaki babae bata guwardiya doktor boses estranghero nanay tatay '
@@ -994,6 +1020,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
 
     # ==================== 5. 西里尔与希腊文字 (5) ====================
     'ru': LanguagePack(
+        subject_pronouns=_fs('ты вы'), channel_labels=_fs('телефон мобильник'),
         code='ru', name_zh='俄语', scripts=('Cyrl',), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1035,6 +1062,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'uk': LanguagePack(
+        subject_pronouns=_fs('ти ви'), channel_labels=_fs('телефон'),
         code='uk', name_zh='乌克兰语', scripts=('Cyrl',), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1072,6 +1100,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'bg': LanguagePack(
+        subject_pronouns=_fs('ти вие'), channel_labels=_fs('телефон'),
         code='bg', name_zh='保加利亚语', scripts=('Cyrl',), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1105,6 +1134,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'sr': LanguagePack(
+        subject_pronouns=_fs('ти ви ti vi'), channel_labels=_fs('телефон telefon'),
         code='sr', name_zh='塞尔维亚语', scripts=('Cyrl', 'Latn'), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1154,6 +1184,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         ),
     ),
     'el': LanguagePack(
+        subject_pronouns=_fs('εσύ εσείς'), channel_labels=_fs('τηλέφωνο κινητό'),
         code='el', name_zh='希腊语', scripts=('Grek',), support_tier='experimental',
         conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1191,6 +1222,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
 
     # ==================== 6. 中东及相关 RTL 语言 (4) ====================
     'ar': LanguagePack(
+        subject_pronouns=_fs('أنت أنتم أنتما أنتن'), channel_labels=_fs('هاتف الهاتف جوال'),
         code='ar', name_zh='阿拉伯语', scripts=('Arab',), has_case=False, is_rtl=True,
         support_tier='experimental', conservative_morphology=True,
         ambiguous_words=_phrases(
@@ -1213,6 +1245,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='ةىءأإؤئآ',
     ),
     'fa': LanguagePack(
+        subject_pronouns=_fs('تو شما'), channel_labels=_fs('تلفن موبایل'),
         code='fa', name_zh='波斯语', scripts=('Arab',), has_case=False, is_rtl=True,
         support_tier='experimental', conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1229,6 +1262,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='پچژگکی\u200c',
     ),
     'he': LanguagePack(
+        subject_pronouns=_fs('אתה את אתם אתן'), channel_labels=_fs('טלפון נייד'),
         code='he', name_zh='希伯来语', scripts=('Hebr',), has_case=False, is_rtl=True,
         support_tier='experimental', conservative_morphology=True,
         ambiguous_words=_phrases(
@@ -1247,6 +1281,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='אבגדהוזחטיכלמנסעפצקרשת',
     ),
     'ur': LanguagePack(
+        subject_pronouns=_fs('آپ تم تو'), channel_labels=_fs('فون موبائل'),
         code='ur', name_zh='乌尔都语', scripts=('Arab',), has_case=False, is_rtl=True,
         support_tier='experimental', conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1265,6 +1300,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
 
     # ==================== 7. 南亚语言 (5) ====================
     'hi': LanguagePack(
+        subject_pronouns=_fs('आप तुम तू'), channel_labels=_fs('फ़ोन फोन मोबाइल'),
         code='hi', name_zh='印地语', scripts=('Deva',), has_case=False,
         support_tier='experimental', conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1283,6 +1319,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='अआइईउऊएऐओऔकखगघचछजझटठडढतथदधनपफबभमयरलवशषसह',
     ),
     'bn': LanguagePack(
+        subject_pronouns=_fs('তুমি আপনি আপনারা তোমরা তুই'), channel_labels=_fs('ফোন মোবাইল'),
         code='bn', name_zh='孟加拉语', scripts=('Beng',), has_case=False,
         support_tier='experimental', conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1302,6 +1339,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='অআইঈউঊএঐওঔকখগঘচছজঝটঠডঢতথদধনপফবভমযরলশষসহ',
     ),
     'mr': LanguagePack(
+        subject_pronouns=_fs('तू तुम्ही'), channel_labels=_fs('फोन मोबाइल'),
         code='mr', name_zh='马拉地语', scripts=('Deva',), has_case=False,
         support_tier='experimental', conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1320,6 +1358,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='ळॲऑ',
     ),
     'ta': LanguagePack(
+        subject_pronouns=_fs('நீ நீங்கள்'), channel_labels=_fs('தொலைபேசி கைபேசி'),
         code='ta', name_zh='泰米尔语', scripts=('Taml',), has_case=False,
         support_tier='experimental', conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1336,6 +1375,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='அஆஇஈஉஊஎஏஐஒஓஔகஙசஞடணதநபமயரலவழளறன',
     ),
     'te': LanguagePack(
+        subject_pronouns=_fs('నువ్వు మీరు'), channel_labels=_fs('ఫోన్ మొబైల్'),
         code='te', name_zh='泰卢固语', scripts=('Telu',), has_case=False,
         support_tier='experimental', conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1354,6 +1394,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
 
     # ==================== 8. 东亚语言 (3) ====================
     'zh': LanguagePack(
+        subject_pronouns=_fs('你 你们 你們 妳 妳們 您'), channel_labels=_fs('电话 電話 手机 手機'),
         code='zh', name_zh='中文', scripts=('Hani',), space_delimited=False, has_case=False,
         support_tier='experimental', conservative_spaceless=True,
         ambiguous_words=_fs(
@@ -1379,6 +1420,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='的了是在我你他她这那们说要会们麼這為沒還',
     ),
     'ja': LanguagePack(
+        subject_pronouns=_fs('あなた あなたたち お前 貴方'), channel_labels=_fs('電話 携帯 スマホ'),
         code='ja', name_zh='日语', scripts=('Hira', 'Kana', 'Hani'), space_delimited=False, has_case=False,
         support_tier='experimental', conservative_spaceless=True,
         ambiguous_words=_fs(
@@ -1406,6 +1448,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン',
     ),
     'ko': LanguagePack(
+        subject_pronouns=_fs('너 너희 당신'), channel_labels=_fs('전화 휴대폰 핸드폰'),
         code='ko', name_zh='韩语', scripts=('Hang',), space_delimited=True, has_case=False,
         support_tier='experimental', conservative_morphology=True,
         ambiguous_words=_fs(
@@ -1435,6 +1478,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
 
     # ==================== 9. 东南亚无空格语言 (3) ====================
     'th': LanguagePack(
+        subject_pronouns=_fs('คุณ พวกคุณ เธอ'), channel_labels=_fs('โทรศัพท์ มือถือ'),
         code='th', name_zh='泰语', scripts=('Thai',), space_delimited=False, has_case=False,
         support_tier='experimental', conservative_spaceless=True,
         ambiguous_words=_fs('ชาย หญิง เด็ก ยาม หมอ เสียง คนแปลกหน้า แม่ พ่อ เพื่อน ทุกคน'),
@@ -1446,6 +1490,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='กขคฆงจฉชซฌญฎฏฐฑฒณดตถทธนบปผฝพฟภมยรลวศษสหฬอฮะาิีึืุูเแโใไ่้๊๋',
     ),
     'km': LanguagePack(
+        subject_pronouns=_fs('អ្នក អ្នកឯង'), channel_labels=_fs('ទូរស័ព្ទ'),
         code='km', name_zh='高棉语', scripts=('Khmr',), space_delimited=False, has_case=False,
         support_tier='experimental', conservative_spaceless=True,
         ambiguous_words=_fs('បុរស ស្ត្រី ក្មេង ឆ្មាំ វេជ្ជបណ្ឌិត សំឡេង ជនចម្លែក ម្តាយ ឪពុក មិត្ត'),
@@ -1456,6 +1501,7 @@ LANGUAGE_PACKS: dict[str, LanguagePack] = {
         detect_distinctive_chars='កខគឃងចឆជឈញដឋឌឍណតថទធនបផពភមយរលវសហឡអាិីឹឺុូួើឿៀេែៃោៅំះៈ',
     ),
     'my': LanguagePack(
+        subject_pronouns=_fs('ခင်ဗျား မင်း ရှင်'), channel_labels=_fs('ဖုန်း'),
         code='my', name_zh='缅甸语', scripts=('Mymr',), space_delimited=False, has_case=False,
         support_tier='experimental', conservative_spaceless=True,
         ambiguous_words=_fs('ယောက်ျား မိန်းမ ကလေး အစောင့် ဆရာဝန် အသံ သူစိမ်း အမေ အဖေ သူငယ်ချင်း'),

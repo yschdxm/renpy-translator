@@ -5,7 +5,7 @@ from itertools import islice
 
 from services.name_matching.analyzer import ANALYZER_VERSION
 
-VERSION = '3/positions/' + ANALYZER_VERSION
+VERSION = '4/positions/' + ANALYZER_VERSION
 
 
 def read_summary(db):
@@ -147,7 +147,9 @@ def patch_review_pages(conn, before, after, touched, summary):
     keys = {r['key'] for r in touched}
 
     def pending_roles(row):
-        return row.get('role_unresolved_spans') if group(row) == 'check' else None
+        if group(row) == 'check':
+            return row.get('role_unresolved_spans') or row.get('reverse_role')
+        return None
 
     if len(keys) > 512 or any(k not in after or (pending_roles(before[k]) or []) !=
                              (pending_roles(after[k]) or []) for k in keys):

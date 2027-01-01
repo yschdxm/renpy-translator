@@ -2,13 +2,55 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { h, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider, NSwitch } from 'naive-ui'
+import { NDialogProvider, NMessageProvider, NSelect, NSwitch } from 'naive-ui'
 import EmbeddedWorkspace from '../src/components/EmbeddedWorkspace.vue'
 import ReviewAI from '../src/components/ReviewAI.vue'
 import NameReviewDialog from '../src/components/NameReviewDialog.vue'
 import NamesPage from '../src/pages/NamesPage.vue'
 
 beforeEach(() => { setActivePinia(createPinia()) })
+
+it('逐句候选按角色筛选，列表和送审预览使用同一 ID，清除后恢复', async () => {
+  api.get.mockResolvedValue({})
+  api.post.mockReset().mockResolvedValue({
+    rows: [{ key: 'ui-1', status: 'uncertain', original: '…', raw: '诺瓦', before: '诺瓦', after: '诺瓦',
+      reason_codes: ['reverse_only'], reverse_spans: [{ start: 0, end: 2, text: '诺瓦' }], positions: [],
+      candidates: [12], context: [], hits: [], links: [], file: 'sample.rpy', kind: 'ui', confidence: 'rule' }],
+    page: 1, total: 3, counts: { check: 3 }, tab: 'check', candidate_counts: { 12: 3 },
+  })
+  const wrapper = mount({
+    render: () => h(NMessageProvider, null, {default: () => h(NDialogProvider, null, {
+      default: () => h(NameReviewDialog, {initialCheck: true, characters: [
+        {id: 12, original: 'Nova', variable: 'nv', translated: '诺瓦', keep_original: false},
+      ]}),
+    })}),
+  })
+  try {
+    await flushPromises()
+    const click = (label: string) => Array.from(document.querySelectorAll('button'))
+      .find(b => b.textContent?.trim() === label)!.click()
+    expect([...document.querySelectorAll('.nh-state-pending')].map(m => m.textContent)).toEqual(['诺瓦', '诺瓦'])
+    click('筛选')
+    await flushPromises()
+    const select = wrapper.findAllComponents(NSelect).find(s =>
+      s.props('options')?.some(o => o.value === 12 && String(o.label).includes('Nova')))!
+    expect(select.props('options')?.[1]?.label).toContain('3')
+    select.vm.$emit('update:value', 12)
+    await vi.waitFor(() => expect(api.post.mock.calls.at(-1)?.[1]).toMatchObject({candidate_id:12, tab:'check', page:1}))
+    expect(wrapper.getComponent(ReviewAI).props('filters')).toMatchObject({candidate_id:12})
+    const one = wrapper.findAllComponents(ReviewAI).find(ai => ai.props('one') === 'ui-1')
+    expect(one?.props('filters')).toMatchObject({ candidate_id: 12, tab: 'check' })
+    const category = (label: string) => Array.from(document.querySelectorAll('button[aria-pressed]'))
+      .find(b => b.textContent?.trim().startsWith(label))!.click()
+    category('角色与称呼')
+    await flushPromises()
+    category('需要判断')
+    await flushPromises()
+    expect(wrapper.getComponent(ReviewAI).props('filters')).toMatchObject({candidate_id:12})
+    click('清除筛选')
+    await vi.waitFor(() => expect(api.post.mock.calls.at(-1)?.[1].candidate_id).toBeUndefined())
+  } finally { wrapper.unmount() }
+})
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }))
 const toastError = vi.hoisted(() => vi.fn())

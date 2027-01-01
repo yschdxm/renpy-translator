@@ -157,6 +157,10 @@ Après filtrage, cochez uniquement les personnages à convertir et excluez les v
 
 Par défaut, l’application écarte les mots courants en minuscules comme `you` et `woman` avant de rechercher les personnages homonymes. Pour les écritures sans distinction de casse, elle tient compte des appellations et des limites de mots propres à la langue.
 
+Par défaut, une désignation générique qui figure uniquement dans la traduction ne déclenche pas de vérification de la ligne. L’application examine aussi la suite de la phrase pour reconnaître les pronoms en début de phrase. Si la désignation est le nom d’un personnage, marquez-la comme nom propre.
+
+Certaines descriptions, professions et mentions de médias présentes uniquement dans la traduction sont regroupées par personnage. Consultez les exemples et confirmez le mode automatique pour vérifier chaque ligne. Filtrez les lignes en attente par personnage. Une traduction sans ambiguïté peut donner lieu à une proposition de lien pour un nom commun ou une différence de casse dans l’article. Vérifiez-la avant de confirmer. Les noms connus repérés uniquement dans la traduction sont surlignés en orange pour vérification.
+
 Lors de la recherche de nouveaux noms possibles, l’application écarte les mots grammaticaux courants, les cris écrits tout en majuscules et les libellés génériques. En allemand et dans les écritures sans distinction de casse, elle ne se fonde pas sur les majuscules pour repérer les noms. Dans « Personnages et appellations », elle tient compte de la langue source pour distinguer les noms de métiers des autres appellations et des libellés génériques. Les pronoms et les termes désignant des groupes ne sont pas classés parmi les métiers.
 
 La vue d’ensemble donne directement accès aux entrées qui demandent une décision. Si plusieurs personnages tirent leur nom de la même variable, « Personnages et appellations » permet de choisir le nom traduit à employer dans le texte. Les fiches de personnages restent indépendantes.

@@ -37,9 +37,11 @@ from services.name_matching.resources import (
 from services.name_matching.rules import (
     check_ordinary_word_context,
     has_positive_person_context,
+    is_sentence_pronoun,
     is_vietnamese_compound_place_collision,
 )
 from services.name_matching.target_spellings import TargetSpellingTrie
+from services.name_matching.review_labels import review_label_kind
 from services.name_matching.unicode_text import (
     RESERVED_RE,
     TOKEN_RE,
@@ -79,7 +81,7 @@ SPEAKER_LABEL_HINTS = LANGUAGE_PACKS['en'].speaker_label_hints
 def _folded_lexicon(code: str) -> tuple[frozenset[str], frozenset[str]]:
     """候选和词表使用同一折叠方式，尤其是希腊语词尾 ς 和 σ。"""
     pack = LANGUAGE_PACKS[code]
-    hints = frozenset(safe_casefold(w, code) for w in pack.speaker_label_hints)
+    hints = frozenset(safe_casefold(w, code) for w in pack.body_labels)
     return hints.union(safe_casefold(w, code) for w in pack.ambiguous_words), hints
 
 
@@ -588,6 +590,29 @@ class NameTemplates:
             return frozenset(), frozenset()
         return _folded_lexicon(pack.code)
 
+    def allows_reverse_lookup(self, cid: str, lang: str) -> bool:
+        """仅限译文反查，原文命中、模板对齐和人工绑定仍使用完整译名表。"""
+        return (
+            self.ruleset != RULESET_V3
+            or self.policy_modes.get(cid, 'auto') != 'auto'
+            or self.char_by_id[cid].get('is_dynamic')
+            or speaker_kind(self.names_nfc[cid], lang) == 'individual'
+        )
+
+    def review_identity_is_simple(self, cid: str) -> bool:
+        c = self.char_by_id.get(cid)
+        return bool(c and self.ruleset == RULESET_V3 and cid not in self.policy_modes
+                    and cid not in self.identity_map and not c.get('is_dynamic')
+                    and not c.get('aliases') and not c.get('has_player_input')
+                    and self.names[cid] not in self.distinct_display_names
+                    and self.names[cid] not in self.unclustered_duplicate_names
+                    and not any(str(s.get('character_id')) == cid for s in self.surface_forms))
+
+    def reverse_label(self, cid: str, lang: str) -> str:
+        if self.review_identity_is_simple(cid):
+            return review_label_kind(self.names_nfc[cid], lang)
+        return ''
+
     def _lowercase_ordinary(self, word: str, lang: str, ids: list[str] | set[str]) -> bool:
         """在区分大小写的文字中，排除小写通称和仅因折叠命中的大写姓名。"""
         if not word.islower() or self.ruleset != RULESET_V3:
@@ -599,10 +624,10 @@ class NameTemplates:
         # 冲突中只要有一个明确例外，就保留整个候选集，不能替用户选另一个角色。
         if word in self._explicit_aliases:
             return False
-        generic = word in pack.speaker_label_hints or word in pack.common_nouns
+        generic = word in pack.body_labels or word in pack.common_nouns
         if pack.code == 'und' and script == 'Latn':
             # 短句和无拉丁词表的混排片段只沿用通称提示，不推断整句为英语。
-            generic = word in SPEAKER_LABEL_HINTS
+            generic = word in LANGUAGE_PACKS['en'].body_labels
         return all(
             self.policy_modes.get(cid, 'auto') == 'auto'
             and not self.char_by_id[cid].get('is_dynamic')
@@ -654,6 +679,13 @@ class NameTemplates:
         if not explicit and self._lowercase_ordinary(matched_nfc, eff_lang, eff_ids):
             return ('excluded', None, 'ordinary_word_context',
                     f'「{matched}」为小写通称或与大写姓名写法不符', raw_ids, eff_ids)
+
+        if (self.ruleset == RULESET_V3 and not explicit
+                and matched_nfc not in self._explicit_aliases
+                and is_sentence_pronoun(text, start, end, matched_nfc, eff_lang)
+                and all(not self.char_by_id[cid].get('is_dynamic') for cid in eff_ids)):
+            return ('excluded', None, 'ordinary_word_context',
+                    f'「{matched}」用作句首代词', raw_ids, eff_ids)
 
         all_proper = all(cid in self.proper_ids for cid in eff_ids)
 
@@ -956,7 +988,7 @@ class NameTemplates:
                     if chosen is None:
                         if spaceless_candidate is not None:
                             s_fold_end, abs_start, abs_end, matched = spaceless_candidate
-                            _dec, _aid, _rc, _det, raw_ids, eff_ids = self._classify_occurrence(
+                            decision, _, reason, detail, raw_ids, eff_ids = self._classify_occurrence(
                                 text, abs_start, abs_end, matched, eff_lang=eff_lang, suffix='',
                             )
                             if eff_ids:
@@ -968,10 +1000,11 @@ class NameTemplates:
                                     'source_n': occurrence_number(text, matched, abs_start),
                                     'raw_candidates': raw_ids,
                                     'effective_candidates': eff_ids,
-                                    'decision': 'ambiguous',
+                                    'decision': 'excluded' if decision == 'excluded' else 'ambiguous',
                                     'auto_id': None,
-                                    'reason_code': 'spaceless_boundary_uncertain',
-                                    'rule_detail': f'无空格文字「{matched}」词界不确定，保留待确认，不自动替换',
+                                    'reason_code': reason if decision == 'excluded' else 'spaceless_boundary_uncertain',
+                                    'rule_detail': detail if decision == 'excluded' else
+                                                   f'无空格文字「{matched}」词界不确定，保留待确认，不自动替换',
                                     'lang': eff_lang,
                                     'script': dominant_script(matched),
                                     'core_span': [abs_start, abs_end],

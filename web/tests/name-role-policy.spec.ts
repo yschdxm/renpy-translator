@@ -136,6 +136,23 @@ describe('角色与称呼工作台', () => {
     wrapper.unmount()
   })
 
+  it('优先展示仅译文命中的待审例句并可进入本句审查', async () => {
+    const report = makeReport()
+    report.speaker_suggestions = [role(1, 'All', {
+      suggested_mode: 'auto', pending_rows: 1, reverse_rows: 1,
+      samples: [{ key: 'dialogue-77', original: 'Example', raw: '示例', highlights: [], reverse_spans: [{ start: 0, end: 2, text: '示例' }] }],
+    })]
+    const wrapper = mountWorkspace(report)
+    try {
+      expect(wrapper.text()).toContain('仅译文命中')
+      expect(wrapper.text()).toContain('需人工判断')
+      expect(wrapper.find('.example-source').text()).toContain('Example')
+      expect(wrapper.get('.example-translation .nh-state-pending').text()).toBe('示例')
+      await button(wrapper, '审查本句').trigger('click')
+      expect(wrapper.getComponent(NameRolePolicyWorkspace).emitted('example')?.[0]?.[0]).toBe('dialogue-77')
+    } finally { wrapper.unmount() }
+  })
+
   it('旧报告缺少分类时保守展示为通用标签，按影响排序并安全高亮真实例句', async () => {
     const wrapper = mountWorkspace()
     expect(wrapper.findAll('.view-tabs button').map(item => item.text().replace(/\s+/g, ' '))).toEqual([

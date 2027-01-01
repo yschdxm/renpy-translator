@@ -148,6 +148,10 @@ After filtering, select only the characters to convert, and exclude manually ent
 
 By default, the app filters out lowercase common words such as `you` and `woman` before checking for duplicate names. For scripts without letter case, it checks local forms of address and word boundaries.
 
+By default, a generic label found only in the translation does not trigger a line review. The app also checks the following text to identify pronouns at the start of a sentence. If a label is a character’s name, mark it as a proper name.
+
+Some descriptive labels, occupations and media labels found only in translation are grouped by character. Check the examples and confirm automatic handling to review individual lines. You can filter pending lines by character. A unique matching translation can suggest a link for a name that is also a common word or differs only in article capitalization. Check the suggestion before confirming. Known names found only in the translation are highlighted in orange for review.
+
 When looking for possible new names, the app filters out common function words, shouts in all caps and generic labels. It doesn’t use capitalization to infer names in German or in scripts without letter case. Under “Characters and forms of address”, the app uses the source language to distinguish occupations from other forms of address and generic labels. Pronouns and group labels don’t count as occupations.
 
 You can jump directly from Overview to entries that need assessment. If multiple characters read their names from the same variable, specify whose translated name to use in the text under “Characters and forms of address”; the characters remain separate.

@@ -31,6 +31,7 @@ import {
   type HighlightSegment,
   type HighlightSpan,
   type HighlightablePosition,
+  type ReverseSpan,
   type UnknownSpan,
 } from '../lib/nameHighlights'
 import { type NameReviewLink as Link, type NameReviewPosition } from '../lib/nameReviewPositions'
@@ -46,6 +47,7 @@ interface Entry {
   bound?: number[]; candidates: number[]; links: Link[]; context: string[]; hits: string[]; linked: boolean
   reason_codes?: string[]; action_scope?: string; discovery_refs?: string[]
   unknown_spans?: UnknownSpan[]
+  reverse_spans?: ReverseSpan[]
   excluded_spans?: ExcludedSpan[]
   positions?: HighlightablePosition[]
   invalid_binding?: boolean
@@ -152,6 +154,7 @@ const tabs = [
 type Tab = typeof tabs[number]['key']
 type Choice = Pick<Entry, 'key' | 'fingerprint' | 'links' | 'proposed' | 'linked' | 'status'>
 interface Result {
+  candidate_counts?: Record<number, number>
   selectable_total?: number
   chosen: Choice[]
   rows: Entry[]; total: number; page: number; tab: Tab; counts: Record<Tab, number>
@@ -389,6 +392,14 @@ const kind = ref('')
 const status = ref('')
 const confidence = ref('')
 const reasonCode = ref('')
+const candidateId = ref(0)
+const candidateOptions = computed(() => {
+  const counts = result.value?.candidate_counts ?? {}
+  const items = roles.value.filter(r => counts[r.value] || r.value === candidateId.value)
+    .sort((a, b) => (counts[b.value] || 0) - (counts[a.value] || 0))
+    .map(r => ({ value: r.value, label: `${r.label} · ${counts[r.value] || 0}` }))
+  return [{ value: 0, label: tr('全部角色') }, ...items]
+})
 const sourceLang = ref('')
 const tlLanguage = ref('')
 const editing = ref('')
@@ -398,15 +409,17 @@ const slow = ref(false)
 const error = ref(false)
 const hasActiveFilters = computed(() => Boolean(
   search.value || kind.value || status.value || confidence.value || reasonCode.value
-  || sourceLang.value || tlLanguage.value,
+  || sourceLang.value || tlLanguage.value || candidateId.value,
 ))
 function clearFilters() {
+  candidateId.value = 0
   kind.value = status.value = confidence.value = reasonCode.value = sourceLang.value = tlLanguage.value = search.value = ''
 }
 const locked = computed(() => discoveryBusy.value || saving.value || fetching.value || isRunning.value || error.value)
 const scopeFlags = () => ({ pending: !!(scope.value % 2), deep: scope.value >= 2 })
 let resetting = false
 const query = () => ({
+  ...(candidateId.value ? { candidate_id: candidateId.value } : {}),
   ...scopeFlags(), search: search.value.trim(), kind: kind.value,
   confidence: confidence.value, status: status.value, reason_code: reasonCode.value,
   source_lang: sourceLang.value, tl_language: tlLanguage.value,
@@ -573,6 +586,11 @@ async function restoreDiscoveryWord(entry: DiscoveryAction) {
 
 function switchView(v: Category) {
   projectEntry.value = false
+  if (candidateId.value && v !== 'check' && v !== 'roles' && v !== 'discovery') {
+    resetting = true
+    candidateId.value = 0
+    void nextTick(() => { resetting = false })
+  }
   if (v === 'roles' || v === 'discovery') {
     if (fetching.value && result.value && !readiness.value?.preparing) {
       ++generation
@@ -725,13 +743,14 @@ onMounted(() => {
   void loadCurrentView(props.initialConflict ? 'conflict' : props.initialCheck ? 'check' : '')
 })
 onUnmounted(() => { closed = true; generation++; clearTimeout(debounce); clearTimeout(wait) })
-watch([scope, search, kind, status, confidence, reasonCode, sourceLang, tlLanguage], (now, prev) => {
+watch([scope, search, kind, status, confidence, reasonCode, sourceLang, tlLanguage, candidateId], (now, prev) => {
   if (resetting) return
   generation++
   clearTimeout(debounce)
   selected.value.clear()
   fetching.value = true
-  debounce = setTimeout(() => load(result.value?.tab === 'done' ? 'done' : ''), now[1] === prev[1] ? 0 : 220)
+  const tab = candidateId.value || now[8] !== prev[8] ? 'check' : result.value?.tab === 'done' ? 'done' : ''
+  debounce = setTimeout(() => load(tab), now[1] === prev[1] ? 0 : 220)
   if (viewMode.value === 'discovery') void loadDiscovery()
 })
 watch(discoveryKind, () => { void loadDiscovery() })
@@ -1040,6 +1059,8 @@ function addRole(name: string, item?: DiscoveryItem) {
     <!-- 主逐句审查视图 -->
     <div v-else-if="!isInitialPreparing" class="subview">
       <div v-if="filters" class="tools filters">
+        <n-select v-if="result?.tab === 'check'" v-model:value="candidateId" size="small" filterable
+          :aria-label="tr('全部角色')" :options="candidateOptions" />
         <n-select v-model:value="kind" size="small" :options="[
           {label:tr('全部类型'), value:''}, {label:tr('对话'),value:'dialogue'}, {label:tr('字符串'),value:'ui'}]" />
         <n-select v-model:value="status" size="small" :options="[{label:tr('全部判定'),value:''},
@@ -1115,7 +1136,7 @@ function addRole(name: string, item?: DiscoveryItem) {
               <span v-if="row.confidence !== 'rule'">AI {{ row.confidence === 'high' ? tr('高') : tr('低') }}{{ tr('置信') }}</span>
               <span>{{ row.file }}<template v-if="row.line"> {{ tr('· 第') }} {{ row.line }} {{ tr('行') }}</template></span>
               <ReviewAI v-if="!selected.size && result.tab !== 'done' && !['approved','ignored'].includes(row.status) && !(row.reason_codes || []).includes('ui_identity_conflict')" domain="names" :one="row.key"
-                :filters="query()" :selected="[]" :disabled="locked || !!editing || !session.hasTranslator"
+                :filters="{ ...query(), tab: result.tab }" :selected="[]" :disabled="locked || !!editing || !session.hasTranslator"
                 :run-job="runJob" :finished="reviewed" />
               <n-text v-else-if="result.tab !== 'done' && (row.reason_codes || []).includes('ui_identity_conflict')" depth="3" style="font-size: 12px">
                 {{ tr('身份冲突需手动指定角色，不支持 AI 裁定') }}
@@ -1172,7 +1193,7 @@ function addRole(name: string, item?: DiscoveryItem) {
               <NameDecisionHistory :row="row" :pending="scopeFlags().pending" :deep="scopeFlags().deep"
                 :disabled="locked" @restored="reloadRestoredPosition" />
               <name-review-position-editor :key="row.fingerprint"
-                :original="row.original" :raw="row.is_translated === false ? '' : row.raw" :positions="row.positions"
+                :original="row.original" :raw="row.is_translated === false ? '' : row.raw" :positions="row.positions" :reverse-spans="row.reverse_spans"
                 :existing-links="row.linked || row.status === 'approved' ? row.links : []"
                 :roles="roles" :display-name="displayName" :disabled="locked" :saving="saving"
                 :confirmed="row.linked || row.status === 'approved'"
@@ -1213,7 +1234,7 @@ function addRole(name: string, item?: DiscoveryItem) {
           <strong>{{ hasActiveFilters ? tr('没有符合筛选条件的文本') : tr('这里没有待处理的文本') }}</strong>
           <n-button v-if="hasActiveFilters" @click="clearFilters">{{ tr('清除筛选') }}</n-button>
           <template v-else>
-            <n-button v-for="t in tabs.filter(t => categoryCount(t.key))" :key="t.key" @click="load(t.key)">
+            <n-button v-for="t in tabs.filter(t => categoryCount(t.key))" :key="t.key" @click="switchView(t.key)">
               {{ tr('查看') }}{{ t.title }} · {{ categoryCount(t.key) }}
             </n-button>
             <span v-if="!Object.values(result.counts).some(Boolean)">{{ tr('可在上方切换范围，检查待翻译文本或全部内容。') }}</span>
@@ -1241,7 +1262,7 @@ function addRole(name: string, item?: DiscoveryItem) {
         <NameReviewPositionEditor v-if="example.positions" :key="example.fingerprint"
           :focus-span="exampleFocus"
           :discovery-spans="viewMode === 'discovery' ? example.unknown_spans?.filter(s => s.norm === inspected?.norm) : undefined"
-          :original="example.original" :raw="example.is_translated === false ? '' : example.raw" :positions="example.positions"
+          :original="example.original" :raw="example.is_translated === false ? '' : example.raw" :positions="example.positions" :reverse-spans="example.reverse_spans"
           :existing-links="example.linked || example.status === 'approved' ? example.links : []"
           :roles="roles" :display-name="displayName" :disabled="locked" :saving="saving"
           :confirmed="example.linked || example.status === 'approved'"

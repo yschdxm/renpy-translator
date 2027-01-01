@@ -155,6 +155,10 @@ Dopo il filtro, seleziona solo i personaggi da convertire escludendo eventuali n
 
 Per impostazione predefinita, l’app esclude parole comuni in minuscolo come `you` e `woman` prima di cercare personaggi omonimi. Per le scritture senza distinzione tra maiuscole e minuscole, verifica gli appellativi e i confini delle parole nella lingua di origine.
 
+Per impostazione predefinita, una denominazione generica presente solo nella traduzione non richiede la revisione della riga. L’app esamina anche il testo successivo per riconoscere i pronomi a inizio frase. Se la denominazione è il nome di un personaggio, contrassegnala come nome proprio.
+
+Alcune descrizioni, professioni e diciture relative ai media presenti solo nella traduzione vengono raggruppate per personaggio. Controlla gli esempi e conferma la modalità automatica per esaminare ogni riga. Puoi filtrare le righe in sospeso per personaggio. Una traduzione univoca può suggerire un collegamento per nomi comuni o differenze nelle maiuscole dell’articolo. Verifica prima di confermare. I nomi noti trovati solo nella traduzione sono evidenziati in arancione per la verifica.
+
 Nella ricerca di possibili nuovi nomi, l’app esclude le parole grammaticali più comuni, le grida scritte tutte in maiuscolo e le etichette generiche. Per il tedesco e le scritture che non distinguono tra maiuscole e minuscole, non si basa sulle maiuscole per individuare i nomi. In «Personaggi e appellativi» distingue, in base alla lingua di origine, i nomi delle professioni dagli altri appellativi e dalle etichette generiche. I pronomi e i termini che indicano gruppi non sono considerati professioni.
 
 Dalla panoramica puoi accedere direttamente alle voci che richiedono una decisione. Se più personaggi ricavano il nome dalla stessa variabile, in «Personaggi e appellativi» puoi indicare di quale personaggio usare la traduzione nel corpo del testo, mantenendo comunque i personaggi distinti.

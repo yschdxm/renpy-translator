@@ -156,6 +156,10 @@ Bật **Giữ tên gốc** để dùng tên gốc trong hội thoại và chuỗ
 
 Theo mặc định, ứng dụng loại các từ thông dụng viết thường như `you` và `woman` trước khi kiểm tra nhân vật trùng tên. Với hệ chữ không phân biệt chữ hoa và chữ thường, ứng dụng kiểm tra cách xưng hô và ranh giới từ của ngôn ngữ đó.
 
+Theo mặc định, cách gọi chung chỉ xuất hiện trong bản dịch sẽ không khiến dòng đó cần được xét duyệt. Ứng dụng cũng xem phần văn bản tiếp theo để nhận biết đại từ ở đầu câu. Nếu cách gọi là tên nhân vật, hãy đánh dấu là tên riêng.
+
+Một số mô tả, nghề nghiệp và nhãn phương tiện chỉ có trong bản dịch được nhóm theo nhân vật. Xem ví dụ và xác nhận chế độ tự động để duyệt từng dòng. Có thể lọc dòng chờ duyệt theo nhân vật. Khi tên cũng là từ thông dụng hoặc chỉ khác cách viết hoa mạo từ, một bản dịch khớp duy nhất có thể gợi ý liên kết. Kiểm tra trước khi xác nhận. Các tên đã biết chỉ xuất hiện trong bản dịch được tô màu cam để bạn kiểm tra.
+
 Khi tìm các từ có thể là tên mới, ứng dụng lọc bỏ những hư từ thường gặp, lời hét viết toàn chữ hoa và nhãn chung. Với tiếng Đức và các hệ chữ không phân biệt chữ hoa và chữ thường, ứng dụng không dựa vào chữ hoa để đoán tên. Khi rà soát nhân vật và cách xưng hô, ứng dụng dựa vào ngôn ngữ nguồn để phân biệt tên nghề nghiệp với các cách gọi khác và nhãn chung. Đại từ và từ chỉ nhóm người không được coi là tên nghề nghiệp.
 
 Từ trang tổng quan có thể mở thẳng các mục cần quyết định. Nếu nhiều nhân vật lấy tên từ cùng một biến, bạn có thể chọn tên dịch dùng trong nội dung. Mỗi nhân vật vẫn được quản lý riêng.

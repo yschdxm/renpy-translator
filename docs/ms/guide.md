@@ -156,6 +156,10 @@ Selepas menapis, tanda hanya watak yang perlu ditukar dan kecualikan nilai senam
 
 Secara lalai, aplikasi menapis perkataan biasa berhuruf kecil seperti `you` dan `woman` sebelum menyemak nama yang sama. Bagi tulisan tanpa huruf besar dan kecil, aplikasi menyemak bentuk sapaan dan sempadan perkataan dalam bahasa tersebut.
 
+Secara lalai, panggilan umum yang hanya muncul dalam terjemahan tidak memerlukan semakan baris. Aplikasi turut menyemak teks seterusnya untuk mengenal pasti kata ganti nama pada awal ayat. Jika panggilan itu nama watak, tandakannya sebagai kata nama khas.
+
+Sesetengah keterangan, pekerjaan dan label media yang hanya muncul dalam terjemahan dikumpulkan mengikut watak. Semak contoh dan sahkan mod automatik untuk menyemak setiap baris. Tapis baris tertunda mengikut watak. Terjemahan yang sepadan secara unik boleh menghasilkan cadangan pautan bagi kata umum atau perbezaan huruf besar pada kata sandang. Semak sebelum mengesahkan. Nama yang dikenali dan hanya ditemui dalam terjemahan diserlahkan dengan warna jingga untuk semakan.
+
 Semasa mencari perkataan yang mungkin merupakan nama baharu, aplikasi menapis kata tugas yang lazim, laungan yang ditulis sepenuhnya dengan huruf besar dan label umum. Bagi bahasa Jerman dan sistem tulisan yang tidak membezakan huruf besar dengan huruf kecil, aplikasi tidak bergantung pada huruf besar untuk mengenal pasti nama. Dalam «Watak dan sapaan», aplikasi membezakan nama pekerjaan daripada sapaan lain dan label umum berdasarkan bahasa sumber. Kata ganti nama dan sebutan untuk kumpulan tidak dikira sebagai nama pekerjaan.
 
 Dalam gambaran keseluruhan, anda boleh membuka terus entri yang perlu dinilai. Jika beberapa watak memperoleh nama daripada pemboleh ubah yang sama, tentukan dalam «Watak dan sapaan» nama terjemahan yang digunakan dalam teks. Watak kekal berasingan.

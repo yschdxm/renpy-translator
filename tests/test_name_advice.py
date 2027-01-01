@@ -176,10 +176,10 @@ def test_collect_occurrence_filters_unmatched_role_suggestions_and_model_view_ha
     db = _db(tmp_path)
     try:
         _seed_rich_project(db)
-        # Add another role that the project-wide report suggests as speaker_only.
+        # An isolated address stays ambiguous, unlike a sentence-initial subject pronoun.
         db.insert_characters([dict(variable='you', display_name='You', cn_name='你')])
         db.insert_dialogues([dict(file_path='c.rpy', line_number=1, label='s',
-                                  character='you', original_text='You are sure?')])
+                                  character='you', original_text='You, over there!')])
         all_rows = _rows(db)
         report = build_role_report(db)
         assert {'All', 'You'} <= {s['display_name'] for s in report['speaker_suggestions']}
@@ -199,7 +199,7 @@ def test_collect_occurrence_filters_unmatched_role_suggestions_and_model_view_ha
         analyze(model, [all_item], _Job())
         prompt = model.calls[0][0]
         assert 'All is well.' in prompt
-        assert 'You are sure?' not in prompt
+        assert 'You, over there!' not in prompt
         assert 'spoken_samples' not in prompt and '"samples"' not in prompt
         sent = json.loads(prompt.splitlines()[-1])[0]
         assert len(sent['evidence_rows']) == 1

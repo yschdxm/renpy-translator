@@ -56,6 +56,13 @@ def _legacy(item, raw_row, names, positions):
         p.update(origin='legacy', decision='bind' if valid else 'pending',
                  id=cid, target=target, target_n=target_n, reason='历史模板')
         risk |= not valid or p['excluded'] or cid not in p['candidates']
+    # 只有新发现的重名位置未覆盖时，先核对角色身份。既有绑定不改，分组后仍复核遗漏。
+    duplicate_spans = {_span(s) for s in item['role_unresolved_spans'] if s['reason_code'] == 'duplicate_name'}
+    missing = {span for span, p in positions.items() if span not in seen and not p['excluded']}
+    if (names.ruleset == 'v3' and not raw_row['reviewed'] and item['status'] == 'partial'
+            and not risk and not any(targets.values()) and missing and missing == duplicate_spans
+            and not item['occurrence_unresolved_spans'] and not item['invalid_binding']):
+        item.update(action_scope='role', task_type='role')
     for span, p in positions.items():
         if span not in seen and not p['excluded']:
             # 旧模板没有记录这一处是有意排除还是漏绑，不能用新规则代替用户决定。

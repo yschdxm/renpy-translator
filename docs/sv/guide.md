@@ -156,6 +156,10 @@ Markera efter filtreringen bara de karaktärer som ska konverteras och undanta m
 
 Som standard filtrerar appen bort vanliga ord med små bokstäver som `you` och `woman` innan den letar efter figurer med samma namn. För skriftsystem utan stora och små bokstäver kontrollerar den tilltalsformer och ordgränser i språket.
 
+Som standard kräver en allmän beteckning som bara finns i översättningen ingen granskning av raden. Appen använder även den efterföljande texten för att känna igen pronomen i början av en mening. Om beteckningen är en karaktärs namn markerar du den som egennamn.
+
+Vissa beskrivningar, yrken och mediebeteckningar som bara finns i översättningen grupperas efter karaktär. Läs exemplen och bekräfta automatiskt läge för att granska enskilda rader. Filtrera väntande rader efter karaktär. En entydig översättning kan ge ett länkningsförslag för vanliga ord eller skillnader i artikelns versaler och gemener. Kontrollera innan du bekräftar. Kända namn som bara förekommer i översättningen markeras med orange för granskning.
+
 När appen letar efter möjliga nya namn filtrerar den bort vanliga funktionsord, utrop skrivna med enbart versaler och allmänna beteckningar. På tyska och i skriftsystem utan skillnad mellan stora och små bokstäver använder den inte versaler som ledtråd för att hitta namn. Under ”Karaktärer och tilltal” skiljer appen utifrån källspråket yrkestitlar från andra tilltalsformer och allmänna beteckningar. Pronomen och gruppbeteckningar räknas inte som yrkestitlar.
 
 Från översikten kan du gå direkt till poster som behöver bedömas. Om flera karaktärer hämtar namn från samma variabel kan du under ”Karaktärer och tilltal” ange vems översatta namn som ska användas i texten, medan karaktärerna förblir separata.

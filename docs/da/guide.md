@@ -156,6 +156,10 @@ Efter filtrering afkrydses kun de karakterer, der skal konverteres; manuelt indt
 
 Som standard frasorterer appen almindelige ord med små bogstaver som `you` og `woman`, før den tjekker for ens navne. For skriftsystemer uden store og små bogstaver bruger den sprogets tiltaleformer og ordgrænser.
 
+Som standard kræver en generisk betegnelse, der kun findes i oversættelsen, ingen gennemgang af linjen. Appen bruger også den efterfølgende tekst til at genkende stedord først i en sætning. Hvis betegnelsen er en figurs navn, kan du markere den som et egennavn.
+
+Nogle beskrivelser, erhverv og mediebetegnelser, der kun findes i oversættelsen, grupperes efter figur. Se eksemplerne, og bekræft automatisk tilstand for at gennemgå hver linje. Filtrér ventende linjer efter figur. En entydig oversættelse kan give et linkforslag ved almindelige ord eller forskelle i artiklens store og små bogstaver. Tjek forslaget før bekræftelse. Kendte navne, der kun findes i oversættelsen, fremhæves med orange til gennemgang.
+
 Når appen leder efter mulige nye navne, frasorterer den almindelige funktionsord, råb skrevet udelukkende med store bogstaver og generelle betegnelser. På tysk og i skriftsystemer uden skelnen mellem store og små bogstaver bruger den ikke store bogstaver som tegn på et navn. Under «Karakterer og tiltaleformer» skelner appen ud fra kildesproget mellem erhvervsbetegnelser og andre tiltaleformer eller generelle betegnelser. Pronominer og gruppebetegnelser tæller ikke som erhvervsbetegnelser.
 
 Fra Projektoversigt kan du gå direkte til poster, der kræver vurdering. Hvis flere karakterer får navn fra samme variabel, kan du under «Karakterer og tiltaleformer» vælge, hvis oversatte navn der skal bruges i brødteksten. Karaktererne forbliver adskilte.
