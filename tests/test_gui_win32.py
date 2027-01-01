@@ -1,4 +1,4 @@
-"""真实 pywebview 回环验证。测试窗口隐藏或完全透明，不抢焦点。"""
+"""真实 pywebview 回环验证。本机测试窗口隐藏或完全透明，不抢焦点。"""
 import os
 from pathlib import Path
 import subprocess
@@ -28,6 +28,7 @@ def _run_desktop(tmp_path):
 
 def _exercise():
     import ctypes
+    import faulthandler
     from ctypes import wintypes
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import threading
@@ -72,8 +73,10 @@ def _exercise():
             assert time.monotonic() < deadline
             time.sleep(.05)
 
-    create = webview.create_window
-    webview.create_window = lambda *a, **kw: create(*a, **kw, hidden=True, focus=False)
+    faulthandler.dump_traceback_later(45)
+    if sys.platform != 'darwin' or os.getenv('GITHUB_ACTIONS') != 'true':
+        create = webview.create_window
+        webview.create_window = lambda *a, **kw: create(*a, **kw, hidden=True, focus=False)
     ports = (server(), server())
     group = DesktopWindows(webview, 'en', ports.__contains__)
     first = group.create()
@@ -360,6 +363,7 @@ def _exercise():
 
     start_desktop(webview, run)
     assert group.stopped.wait(5)
+    faulthandler.cancel_dump_traceback_later()
 
 
 if __name__ == '__main__':

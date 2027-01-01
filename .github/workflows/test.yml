@@ -105,7 +105,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth openbox dbus-x11 libgirepository1.0-dev libcairo2-dev \
-            gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+            gir1.2-gtk-3.0 gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1
           uv pip install 'pygobject==3.48.2'
       - name: Require an executed native WebKit test
         env:

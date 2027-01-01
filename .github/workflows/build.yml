@@ -44,12 +44,19 @@ env:
 
 jobs:
   checks:
+    if: github.event_name != 'workflow_dispatch'
     uses: ./.github/workflows/test.yml
     permissions:
       contents: read
 
+  # 手动试跑独立收集成品和测试结果。任何一项失败仍会使整轮失败。
+  manual-checks:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/test.yml
+
   build:
     needs: checks
+    if: "!cancelled() && (needs.checks.result == 'success' || github.event_name == 'workflow_dispatch')"
     strategy:
       fail-fast: false
       matrix:
@@ -312,7 +319,9 @@ jobs:
   acceptance:
     needs: build
     # 先在手动、PR 和定时构建试跑。正式启用后标签不得跳过。
-    if: github.ref_type != 'tag' || github.event_name == 'workflow_dispatch' || vars.RT_ENFORCE_ACCEPTANCE == 'true'
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (github.ref_type != 'tag' || github.event_name == 'workflow_dispatch' || vars.RT_ENFORCE_ACCEPTANCE == 'true')
     uses: ./.github/workflows/acceptance.yml
     with:
       engines: ${{ github.event_name != 'workflow_dispatch' || inputs.verify_engines }}
