@@ -87,8 +87,37 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(data.encode())
 
 
+def _tray_children(proc):
+    """Only direct launcher's descendants. The GUI normally survives service shutdown."""
+    import psutil
+    if proc.poll() is not None:
+        return []
+    try:
+        return psutil.Process(proc.pid).children(recursive=True)
+    except psutil.NoSuchProcess:
+        return []
+
+
+def _finish_children(children):
+    import psutil
+    for child in reversed(children):
+        try:
+            if child.is_running():
+                child.terminate()
+        except psutil.NoSuchProcess:
+            pass
+    _, remaining = psutil.wait_procs(children, timeout=5)
+    for child in remaining:
+        try:
+            child.kill()
+        except psutil.NoSuchProcess:
+            pass
+    if psutil.wait_procs(remaining, timeout=5)[1]:
+        raise RuntimeError('test tray descendants still running')
+
+
 @contextmanager
-def service(home, exe, *, portable=False):
+def service(home, exe, *, portable=False, tray=False):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -103,12 +132,13 @@ def service(home, exe, *, portable=False):
         with opener.open(req, timeout=90 if path == 'health/deep' else 30) as response:
             return response.read() if path == 'logs/report' else json.load(response)
 
-    env = dict(os.environ, PORT=str(port), NO_PROXY='127.0.0.1,localhost')
+    env = dict(os.environ, PORT=str(port), NO_PROXY='127.0.0.1,localhost',
+               PYTHON_DOTENV_DISABLED='1', RT_LAN_ENABLED='false')
     if portable:
         env.pop('RT_HOME', None)
         env['APPDATA'] = str(home.parent / 'profile')
     with (home / 'server.txt').open('ab') as log:
-        proc = subprocess.Popen(command + ['--mode', 'server-detached'], cwd=home,
+        proc = subprocess.Popen(command if tray else command + ['--mode', 'server-detached'], cwd=home,
                                 env=env,
                                 stdout=log, stderr=log,
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
@@ -130,15 +160,29 @@ def service(home, exe, *, portable=False):
             print('health + deep', health['version'], 'production', bool(exe), flush=True)
             yield api, url, proc
         finally:
+            children = _tray_children(proc) if tray else []
             if ready and proc.poll() is None:
                 try:
                     api('shutdown', {})
-                    proc.wait(timeout=12)
+                    if not tray:
+                        proc.wait(timeout=12)
                 except (OSError, subprocess.TimeoutExpired):
                     pass
-            if proc.poll() is None:
-                proc.terminate()
-                proc.wait(timeout=10)
+            try:
+                if tray and ready:
+                    for _ in range(100):
+                        with socket.socket() as sock:
+                            if sock.connect_ex(('127.0.0.1', port)) != 0:
+                                break
+                        time.sleep(.2)
+                    else:
+                        raise RuntimeError('tray service did not stop')
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=10)
+                if children:
+                    _finish_children(children)
 
 
 def job(api, path, expected='succeeded', body=None, *, polls=300):

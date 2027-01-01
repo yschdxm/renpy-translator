@@ -568,9 +568,10 @@ def test_run_once_success_nonzero_cancel_timeout_and_exception(tmp_path, monkeyp
     mgr = SDKManager(str(sdk))
 
     # 1) 真实子进程：大输出（>8KB UTF-8）成功
-    ok_cmd = [sys.executable, '-c', 'print("你好" * 2000)']
+    # 重定向时 Windows 的 print 可能使用系统代码页。固定夹具协议并核对完整输出。
+    ok_cmd = [sys.executable, '-c', 'import sys; sys.stdout.buffer.write(("你好" * 2000).encode("utf-8"))']
     res = mgr._run_once(ok_cmd, 'chinese')
-    assert res['success'] is True and '你好' in res['output']
+    assert res['success'] is True and res['output'] == '你好' * 2000
 
     # 2) 真实子进程：非零退出
     fail_cmd = [sys.executable, '-c', 'import sys; print("err"); sys.exit(3)']

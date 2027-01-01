@@ -98,6 +98,47 @@ uv run --locked python scripts/game_smoke.py --sdk 8.5.3 --interrupt --compiled 
 - web/scripts/layout-check.mjs 中 inspectWorkspace 拦截合成审查页与 AI 预览请求，分别检查 32 条跨页记录和第二页 2 条的实际请求键。checkQuality 验证修订草稿和禁止误提交。在隔离环境设置 RT_LAYOUT_SHOTS=1 可在 notes/ 查看合成截图。截图需人工核对层级、遮挡和对齐。
 - `--layout` 先执行 `web/scripts/workspace-check.mjs` 校验双项目、深链、拆窗与合并，再由 `web/scripts/layout-check.mjs` 在合成项目中检查列表搜索、无结果、分页、编辑、取消和重载，以及诊断、偏好和其他页面入口。按交互所在层扩展相应脚本的行为断言，并为核心交互增加组件测试。禁止对日常项目传入浏览器脚本的 `--fixture`。
 
+## 桌面与跨系统验收
+
+先按上文创建隔离环境。只在有图形会话的测试机执行可见窗口检查。Linux 需要与运行 Python 对应的 PyGObject、GTK、WebKit 及桌面依赖。托管 Linux 任务用 `bash scripts/ci_desktop.sh` 包住命令，启动独立 X11 会话。本地保留原有显示以便观察。在 Windows 可用以下命令，替换为本次构建实际路径。
+
+```powershell
+uv run --locked python scripts/desktop_smoke.py --tray
+uv run --locked python scripts/desktop_smoke.py --tray --exe dist/extracted/renpy-translator/renpy-translator.exe
+```
+
+- `--tray` 无参数启动待测程序，验证两级健康及本轮主窗写出的有效原生尺寸。测试结束时按本次进程树清理。它不能证明用户点击了系统托盘菜单。
+- 可见窗口业务检查另起本仓库的 DesktopWindows 控制进程，直接加载指定实包服务提供的页面。输入不存在的项目名，再切回 sample，打开项目、开关任务抽屉，编辑一行对白并保存。关闭窗口、重启服务后查询实际项目，只有这一行可以出现新译文。控件由 WebView 内部驱动，发布包没有测试接口。窗口内部、浏览器布局和正常用户双击入口分列报告。
+- 单独在原生桌面验证冷启动引导、文件选择、拖放、托盘退出、取消关闭、输入法、缩放、真实下载的系统安全提示。用旧库副本验证升级和回退，核对人工译文和用户数据。没有实体机时记录受阻的设备与步骤。
+
+### 游戏跨系统运行
+
+在可信构建机为每一批使用新目录。以下示例在 Windows 便携版生成两批。在 Linux 和 macOS 使用对应可执行文件，未提供反编译环境时去掉 `--compiled`。源码检查可省略 `--exe`。每条命令失败时先解决原因或另建批次，不复用残缺输出。
+
+```powershell
+foreach ($sdk in @('7.4.11', '8.5.3')) {
+    uv run --locked python scripts/game_smoke.py --sdk $sdk --interrupt --compiled --exe dist/extracted/renpy-translator/renpy-translator.exe --output "notes/visual-win/$sdk"
+    if ($LASTEXITCODE) { throw "导出失败 $sdk" }
+    uv run --locked python scripts/game_player.py "notes/visual-win/$sdk" --host win --sdk $sdk
+    if ($LASTEXITCODE) { throw "成品运行失败 $sdk" }
+}
+```
+
+将同一批的 `batch.json`、`pc.zip`、`mac.zip` 原样移到其他目标机再执行第二条命令。`--host` 取导出主机的 win、linux、mac 或 arm，运行目标自动检测。只运行本次受信任的合成批次，摘要仅校验传递一致性。Windows、Linux x86_64 共用 PC ZIP，macOS 按 Info.plist 启动对应执行文件。Linux ARM64 验收翻译器，当前 PC 包不含 Linux ARM64 游戏运行库。
+
+`--output` 自动包含 `--platforms`，固定使用简中样本。先对未翻译脚本作相同图形试跑。保留原有 dummy 快速核验，额外以正常显示驱动运行成品两次。测试内的定时动作推进菜单画面和两条台词、选择第二分支、存档并退出，再次打开读档。对照引擎实际收到的译文、非空且变化的画面及恢复的分支。图片只在临时目录比对。该检查不判定字形完整、实体输入、扬声器或显卡性能。系统启动授权和真实点击需另验。
+
+### Android 专项
+
+仅限本机已准备并获许可的工具链和指定的空闲测试设备。第一条命令可能下载构建工具，未获许可时应停在许可检查。整个过程不使用外部签名。第一次生成的私钥只留在临时根中，同一对 APK 可以复验升级。不要把 APK 或密钥加入仓库。
+
+```sh
+uv run --locked python scripts/game_smoke.py --sdk 8.5.3 --android-output notes/android-pair
+uv run --locked python scripts/android_smoke.py notes/android-pair --serial TEST_DEVICE_SERIAL
+```
+
+第二条命令需要本机 adb，替换为测试模拟器或实体测试机的确切序列号。检查包摘要、专用随机包名和递增版本，发现同名应用就中止。它会安装、启动、覆盖升级这一对测试 APK，检查两次前台活动并保留测试应用。另验触屏、实际台词、字体、存读档和大包分卷，不能从前台状态推断这些结果。CI 不连接设备。
+
 ## 如何解释报告
 
 - coverage.py 的 `--branch` 合并百分比包含语句与分支。分别看 JSON 中的 `percent_statements_covered` 和 `percent_branches_covered`。当前范围为 `src` 与 `server`，不含启动器、脚本、打包程序或独立进程。

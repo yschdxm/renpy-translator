@@ -26,6 +26,7 @@ dependencies = [
 dev = [
     "coverage>=7.18,<8",
     "httpx>=0.28.1",
+    "psutil>=7.0,<8",
     "pyinstaller>=6.21.0",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",

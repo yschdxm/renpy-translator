@@ -1,0 +1,205 @@
+name: Final package acceptance
+on:
+  workflow_call:
+    inputs:
+      engines:
+        type: boolean
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_DOTENV_DISABLED: '1'
+  PYTHONUTF8: '1'
+  RT_LAN_ENABLED: 'false'
+  UV_DEFAULT_INDEX: https://mirrors.aliyun.com/pypi/simple
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.matrix.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: matrix
+        run: echo "packages=$(python3 scripts/acceptance.py matrix)" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.packages) }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.kind == 'rpm' && 'fedora:latest' || '' }}
+    timeout-minutes: 55
+    env:
+      FILE: ${{ matrix.file }}
+      KIND: ${{ matrix.kind }}
+    steps:
+      - if: matrix.kind == 'rpm'
+        run: dnf install -y git tar gzip unzip python3 gcc python3-devel cairo-devel gobject-introspection-devel pkgconf-pkg-config xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon openbox mesa-dri-drivers
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.artifact }}
+          path: packages
+      - uses: actions/setup-python@v5
+        if: matrix.kind != 'rpm'
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v5
+      - name: Linux display and GTK dependencies
+        if: runner.os == 'Linux' && matrix.kind != 'rpm'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth openbox dbus-x11 libgirepository1.0-dev libcairo2-dev \
+            gir1.2-gtk-3.0 gir1.2-webkit2-4.1 gir1.2-ayatanaappindicator3-0.1 libfuse2t64
+      - name: Install this final package
+        shell: bash
+        env:
+          HOSTED: ${{ runner.environment }}
+        run: bash scripts/ci_package.sh
+      - name: Prepare isolated test controller
+        shell: bash
+        run: |
+          uv sync --locked --python 3.12
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            uv pip install 'pygobject==3.48.2'
+          fi
+      - name: Service, recovery and visible desktop
+        shell: bash
+        run: |
+          uv run --no-sync python scripts/smoke.py --exe "$APP"
+          bash scripts/ci_desktop.sh uv run --no-sync python scripts/desktop_smoke.py --tray --exe "$APP"
+      - name: Export both generations from the installed application
+        if: inputs.engines && matrix.producer
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          for sdk in 7.4.11 8.5.3; do
+            zip="$RUNNER_TEMP/renpy-$sdk-sdk.zip"
+            curl -fsSL --retry 3 "https://www.renpy.org/dl/$sdk/renpy-$sdk-sdk.zip" -o "$zip"
+            mkdir -p tools
+            unzip -q "$zip" -d tools
+            flags=()
+            if [[ "$RUNNER_OS" == Windows ]]; then flags+=(--compiled); fi
+            bash scripts/ci_desktop.sh uv run --no-sync python scripts/game_smoke.py --sdk "$sdk" \
+              --interrupt "${flags[@]}" --exe "$APP" --output "batches/$sdk"
+          done
+      - uses: actions/upload-artifact@v7
+        if: inputs.engines && matrix.producer
+        with:
+          name: synthetic-${{ matrix.host }}
+          path: |
+            batches/*/batch.json
+            batches/*/pc.zip
+            batches/*/mac.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+      - name: Uninstall and check entry point
+        shell: bash
+        run: |
+          case "$KIND" in
+            setup) python -c 'import subprocess; subprocess.run(["staged/unins000.exe","/VERYSILENT","/NORESTART"], check=True)' ;;
+            deb) sudo apt-get remove -y renpy-translator ;;
+            rpm) dnf remove -y renpy-translator ;;
+            *) exit 0 ;;
+          esac
+          test ! -e "$APP"
+      - name: Record package digest after success
+        shell: bash
+        run: uv run --no-sync python scripts/acceptance.py record --file "packages/$FILE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: receipt-${{ matrix.host }}-${{ matrix.kind }}
+          path: receipts/*.json
+          if-no-files-found: error
+          retention-days: 1
+
+  play:
+    needs: package
+    if: "!cancelled() && inputs.engines"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04, macos-latest]
+        host: [win, linux, mac]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: synthetic-${{ matrix.host }}
+          path: batches
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pillow
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth openbox dbus-x11 libgl1-mesa-dri
+      - name: Run the original ZIP on this target
+        shell: bash
+        env:
+          HOST_OS: ${{ matrix.host }}
+        run: |
+          failed=0
+          for sdk in 7.4.11 8.5.3; do
+            if bash scripts/ci_desktop.sh python scripts/game_player.py "batches/$sdk" --host "$HOST_OS" --sdk "$sdk" --receipts results; then
+              result=passed
+            else
+              failed=1
+              result=failed
+            fi
+            echo "$HOST_OS → $RUNNER_OS / $sdk / $result" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: played-${{ matrix.host }}-${{ matrix.os }}
+          path: results/*.json
+          if-no-files-found: error
+          retention-days: 1
+
+  summary:
+    needs: [package, play]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v8
+        if: inputs.engines
+        with:
+          pattern: played-*
+          path: results
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: receipt-*
+          path: receipts
+          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: renpy-translator-*
+          path: packages
+          merge-multiple: true
+      - name: Reject missing packages, skipped games or wrong digests
+        env:
+          PACKAGES: ${{ needs.package.result }}
+          PLAY: ${{ needs.play.result }}
+          ENGINES: ${{ inputs.engines }}
+        run: |
+          echo "Packages $PACKAGES / Games $PLAY / Engines requested $ENGINES" >> "$GITHUB_STEP_SUMMARY"
+          test "$PACKAGES" = success
+          args=()
+          if [[ "$ENGINES" == true ]]; then
+            test "$PLAY" = success
+            args=(--games results)
+          fi
+          python3 scripts/acceptance.py verify "${args[@]}"
