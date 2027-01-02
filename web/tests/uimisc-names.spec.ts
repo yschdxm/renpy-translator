@@ -9,6 +9,11 @@ import { api, toastError, toastOk } from '../src/api/client'
 import { applyPreferences } from '../src/i18n'
 import { useJobsStore } from '../src/stores/jobs'
 import { useSessionStore } from '../src/stores/session'
+import Pager from '../src/components/Pager.vue'
+import { flushDrafts, hasDirtyDrafts } from '../src/lib/workspaceDraft'
+
+const workspace = vi.hoisted(() => ({ projectId: '' }))
+vi.mock('../src/workspace', () => workspace)
 
 const mockMessage = vi.hoisted(() => ({
   warning: vi.fn(),
@@ -91,8 +96,103 @@ describe('NamesPage', () => {
   })
 
   afterEach(() => {
+    flushDrafts()
+    workspace.projectId = ''
+    sessionStorage.clear()
     applyPreferences({ ui_locale: 'zh-Hans' })
     vi.resetAllMocks()
+  })
+
+  it('已按回车保存时点击下一行只提交一次，并按刷新后的角色 ID 继续编辑', async () => {
+    workspace.projectId = 'alpha'
+    const rows = [1,2].map(id => makeRow({id, revision:'v'+id, translated:'原名'+id}))
+    vi.mocked(api.get).mockImplementation(async url => url === '/api/current/names'
+      ? {rows:rows.slice(),total:2,translated:2,analyzed:0} : {})
+    let release!: () => void
+    vi.mocked(api.patch).mockImplementationOnce(async () => {
+      await new Promise<void>(resolve => { release = resolve })
+      rows.reverse()
+      rows[0] = {...rows[0],translated:'重新读取'}
+    })
+    const {wrapper} = mountNames()
+    try {
+      await flushPromises()
+      const cell = (name:string) => wrapper.findAll('tbody span').find(s => s.text() === name && s.attributes('style')?.includes('cursor'))!
+      await cell('原名1').trigger('click')
+      await wrapper.get('tbody input').setValue('第一人')
+      await wrapper.get('tbody input').trigger('keydown',{key:'Enter'})
+      await cell('原名2').trigger('click')
+      release()
+      await flushPromises()
+      expect(api.patch).toHaveBeenCalledExactlyOnceWith('/api/current/names/Alice',
+        expect.objectContaining({cn_name:'第一人',character_id:1,expected_revision:'v1'}))
+      expect(wrapper.get<HTMLInputElement>('tbody input').element.value).toBe('重新读取')
+    } finally { wrapper.unmount() }
+  })
+
+  it('移交恢复人名筛选、分页和指定 ID 的草稿，失焦不误存，重试按旧版本提交', async () => {
+    workspace.projectId = 'alpha'
+    const rows = [1, 2, 3].map(id => makeRow({ id, revision: 'v' + id, translated: '原名' + id }))
+    vi.mocked(api.get).mockImplementation(async url => url === '/api/current/names'
+      ? { rows, total: 3, translated: 3, analyzed: 0 } : {})
+    let { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      await wrapper.get('.list-search input').setValue('Ali')
+      wrapper.getComponent(NSelect).vm.$emit('update:value', 'translated')
+      wrapper.getComponent(Pager).vm.$emit('update:pageSize', 2)
+      await flushPromises()
+      wrapper.getComponent(Pager).vm.$emit('update:page', 2)
+      await flushPromises()
+      await wrapper.findAll('tbody span').find(s => s.text() === '原名3' && s.attributes('style')?.includes('cursor'))!.trigger('click')
+      await wrapper.get('tbody input').setValue('第三人')
+      await wrapper.get('tbody input').trigger('blur')
+      flushDrafts()
+      expect(api.patch).not.toHaveBeenCalled()
+      expect(hasDirtyDrafts()).toBe(true)
+      wrapper.unmount()
+      wrapper = mountNames().wrapper
+      await flushPromises()
+      expect(wrapper.get<HTMLInputElement>('.list-search input').element.value).toBe('Ali')
+      expect(wrapper.getComponent(NSelect).props('value')).toBe('translated')
+      expect(wrapper.getComponent(Pager).props()).toMatchObject({ page: 2, pageSize: 2 })
+      expect(wrapper.get<HTMLInputElement>('tbody input').element.value).toBe('第三人')
+      await wrapper.get('tbody input').trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(api.patch).toHaveBeenCalledExactlyOnceWith('/api/current/names/Alice',
+        expect.objectContaining({ cn_name: '第三人', character_id: 3, expected_revision: 'v3' }))
+      expect(hasDirtyDrafts()).toBe(false)
+    } finally { wrapper.unmount() }
+  })
+
+  it('同名组检查迟到不能在卸载后提交，恢复时角色版本已变化也不套用草稿', async () => {
+    workspace.projectId = 'alpha'
+    const row = makeRow({ identity_primary_id: 1, revision: 'old', translated: '旧名' })
+    vi.mocked(api.get).mockImplementation(async url => url === '/api/current/names'
+      ? { rows: [{ ...row }], total: 1, translated: 1, analyzed: 0 } : {})
+    let done!: (value: unknown) => void
+    vi.mocked(api.post).mockImplementationOnce(() => new Promise(resolve => { done = resolve }))
+    const first = mountNames()
+    await flushPromises()
+    await first.wrapper.findAll('tbody span').find(s => s.text() === '旧名' && s.attributes('style')?.includes('cursor'))!.trigger('click')
+    await first.wrapper.get('tbody input').setValue('我的草稿')
+    await first.wrapper.get('tbody input').trigger('keydown', { key: 'Enter' })
+    first.wrapper.unmount()
+    done({ in_group: true, members: [], digest: 'old' })
+    await flushPromises()
+    expect(mockDialog.warning).not.toHaveBeenCalled()
+    Object.assign(row, { revision: 'new', translated: '已更新' })
+    const { wrapper } = mountNames()
+    try {
+      await flushPromises()
+      expect(hasDirtyDrafts()).toBe(true)
+      expect(wrapper.text()).toContain('已更新')
+      expect(wrapper.text()).toContain('我的草稿')
+      expect(wrapper.find('tbody input').exists()).toBe(false)
+      expect(api.patch).not.toHaveBeenCalled()
+      await wrapper.findAll('button').find(b => b.text() === '放弃修改')!.trigger('click')
+      expect(hasDirtyDrafts()).toBe(false)
+    } finally { wrapper.unmount() }
   })
 
   it.each([
@@ -286,7 +386,7 @@ describe('NamesPage', () => {
   it('渲染各类角色标记（动态名、隐藏态、玩家可改名、策略、暂停、同名组、别名）并覆盖筛选状态', async () => {
     const rows = [
       makeRow({
-        id: 1, variable: 'mc', original: 'Alex', translated: '亚历克斯', name_done: true, analyzed: true,
+        id: 1, variable: 'mc', original: 'Alex', translated: '亚历克斯（译注：音译）', name_note: true, name_done: true, analyzed: true,
         is_dynamic: true, dynamic_source_var: 'player_name', has_hidden_state: true, has_player_input: true,
         policy_mode: 'speaker_only', identity_primary_id: 1, identity_is_primary: true, aliases: ['Al'],
       }),
@@ -327,6 +427,11 @@ describe('NamesPage', () => {
 
       // 状态筛选
       const filterSelect = wrapper.findComponent(NSelect)
+      expect(text).toContain('⚠ 疑似译注')
+      filterSelect.vm.$emit('update:value', 'note')
+      await nextTick()
+      expect(wrapper.text()).toContain('Alex')
+      expect(wrapper.text()).not.toContain('Bob')
       for (const status of ['untranslated', 'legacy', 'kept', 'translated', 'unanalyzed', '']) {
         filterSelect.vm.$emit('update:value', status)
         await nextTick()

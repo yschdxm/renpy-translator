@@ -72,6 +72,7 @@ const TARGET_SAMPLES: Record<string, {
   uk: { text: 'Привіт світ', get label() { return tr('乌克兰语') } },
   bg: { text: 'Здравей свят', get label() { return tr('保加利亚语') } },
   sr: { text: 'Здраво свете', get label() { return tr('塞尔维亚语') } },
+  'sr-Latn': { text: 'Zdravo, čoveče!', get label() { return tr('塞尔维亚语') } },
   el: { text: 'Γεια σου κόσμε', get label() { return tr('希腊语') } },
   ar: {
     text: 'مرحبا بالعالم',

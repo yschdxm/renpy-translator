@@ -7,11 +7,12 @@
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import re
 
 from .plugins import is_plugin_enabled
-from .resources import LanguagePack, base_language, get_language_pack
-from .unicode_text import char_script
+from .resources import LANGUAGE_PACKS, LanguagePack, base_language, get_language_pack
+from .unicode_text import char_script, safe_casefold
 
 # ---- 英语窄范围语法规则（沿用 v2 验证并通过的精确模式，仅限 lang == 'en'） ----
 
@@ -155,19 +156,24 @@ def _is_quoted_standalone(text: str, start: int, end: int) -> bool:
     return left in ('"', "'", '“', '‘', '«') and right in ('"', "'", '”', '’', '»')
 
 
-def lowercase_common_label(text: str, start: int, end: int, word: str, lang: str) -> bool:
-    """仅排除正常使用大小写的句子中小写的普通称呼，不能仅凭小写排除专名。"""
-    if not word.islower() or _is_quoted_standalone(text, start, end):
+@lru_cache(maxsize=64)
+def subject_pronoun_keys(code: str) -> frozenset[str]:
+    return frozenset(safe_casefold(word, code) for word in LANGUAGE_PACKS[code].subject_pronouns)
+
+
+def is_sentence_pronoun(text: str, start: int, end: int, matched: str, lang: str) -> bool:
+    """仅排除有后续正文的句首主语，保留独立标签、呼语和无法确定的词界。"""
+    pack = get_language_pack(lang, text_script=char_script(matched[0]))
+    if not pack.subject_pronouns or safe_casefold(matched, lang) not in subject_pronoun_keys(pack.code):
         return False
-    pack = get_language_pack(lang, text_script=char_script(word[0]))
-    if (pack.code == 'und' or not pack.has_case or pack.capitalizes_common_nouns
-            or word not in pack.common_nouns or word not in pack.speaker_label_hints):
+    before = text[:start].rstrip(' \t"“‘«「『¿¡')
+    if before and before[-1] not in '.!?…。！？।؟។။\n':
         return False
-    # 独立标签、全小写聊天和呼语交给原判断流程。
-    left = text[:start].rstrip()
-    if not left or left[-1] in ',:;.!?¡¿…—' or text[end:].lstrip().startswith(','):
+    after = text[end:]
+    if pack.space_delimited and not after.startswith((' ', '\t')):
         return False
-    return left.lstrip(' \t\n¡¿«“"‘(')[:1].isupper()
+    next_char = after.lstrip(' \t')[:1]
+    return next_char.islower() if pack.has_case else next_char.isalpha()
 
 
 def check_ordinary_word_context(

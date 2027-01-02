@@ -40,6 +40,15 @@
 
 </div>
 
+**Import**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+**Eksport**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Eksperimentel)
+
+Pak hele Android-ZIP-filen ud, og installer APK-filen som beskrevet i README.txt. Vælg mappen eller alle .rtdata-filerne på én gang ved første start. Installationsvejledningen og beskeder om delfiler i appen vises på projektets målsprog. Systemets filvælger bruger enhedens sprog.
+
+- **ZIP med original struktur**　Ved vellykket eksport erstattes filen med samme navn.
+- **Pakker pr. platform**　Pakker gemmes pr. kørsel og platform.
+
 <br>
 
 ## Hvorfor bruge værktøjet?
@@ -88,20 +97,25 @@ Ud over det primære oversættelses- og eksportforløb tilbyder værktøjet to s
 <br>
 
 - **Projektstyring**
+  - Fra projektbiblioteket på startsiden kan du åbne flere projekter samtidig og arbejde med hvert projekt på sin egen fane. Træk en projektfane ud af vinduet, eller tryk på `Ctrl+Shift+M` for at se to projekter side om side. Tryk på `Ctrl+Shift+Alt+M` for at flytte den aktive fane tilbage til hovedvinduet.
+  - Projekter bruger som standard den globale model. Du kan vælge en anden konfiguration under »Oversættelsestilstand« i projektet. Hvis du sletter den, skal du vælge en ny, før du sender flere anmodninger.
+  - Træk en projektfane til fanelinjen i et andet vindue for at flytte den dertil. Et ekstra vindue lukker automatisk, når du flytter eller lukker dets sidste fane. Lokale kladder gemmes automatisk. Vælg Gem for at anvende ændringerne i projektet.
+  - Gem ændringerne, og luk projektets fane, før du opdaterer, omdøber eller sletter projektet.
   - Opret et projekt med ét klik fra en spilmappe eller zip-fil, og udpak `.rpa` og dekompilér `.rpyc` automatisk. Kun spil med rpyc-filer uden kildekode kræver `unrpyc`.
   - Genkender automatisk Ren'Py 8.x og 7.x og finder det nøjagtigt matchende SDK. Manglende SDK'er hentes automatisk. Hvis den præcise version ikke findes, anvendes samme hovedversion, og det noteres i loggen.
   - Registrerer automatisk en eksisterende oversættelse til målsproget og spørger i en dialog, hvordan den skal håndteres, så den ikke importeres dobbelt sammen med SDK-skabelonerne.
   - Eksportér og importér komplette projekter. Genbrug oversættelser mellem projekter med samme målsprog ved at matche originaltekst og sammenligne konflikter enkeltvis.
 - **Navneoversættelse og figuranalyse**
   - Udtrækker automatisk figurdefinitioner, herunder `DynamicCharacter` og pladsholdere for navne, som spilleren kan ændre.
+  - Når standardnavnet for et tomt felt genkendes, oversættes kun det. Navne, som spilleren selv skriver, bevares.
   - Ét AI-kald oversætter navne og analyserer personlighed, talestil og oversættelsesforslag. Meget lange replikker deles automatisk op. Batchstørrelsen beregnes dynamisk ud fra modellens kontekstvindue.
 - **Oversæt og korrekturlæs brugerfladetekster og dialog**
   - Søgning, statusfilter (alle, uoversat, oversat og mislykket), sideinddeling, sortering og filtrering efter figur
   - Finpuds i en redigering med flere linjer, se en forhåndsvisning af det filtrerede udvalg, og erstat tekst i flere poster. Ryd oversættelser med ét klik via flervalg eller direkte på rækken for at sætte dem tilbage til uoversat.
   - Oversæt én post, markerede poster, den aktuelle side, alle uoversatte poster, det aktuelle filter eller bestemte figurer. Bekræft omfanget før start, og stop når som helst.
   - Skift med ét klik mellem tre tilstande (grundig med alle funktioner, let med termer, navne og forslag eller ren batchbehandling). Der er fem separate kontekstindstillinger.
-  - Skriv en stilguide selv, eller lad AI generere en ud fra et uddrag af replikkerne. Tilføj, slet og redigér ordlisteposter i brugerfladen, og filtrér efter kilde.
-  - Ved udtræk af indlejret tekst kan du se kildekodens kontekst, gennemgå en enkelt linje grundigt eller revurdere alle linjer. Når teksten er markeret på stedet, gendanner SDK'et skabelonerne, som læses ind i databasen.
+  - Skriv en stilguide selv, eller lad AI generere en ud fra et uddrag af replikkerne. Tilføj, slet og redigér ordlisteposter i brugerfladen, se tekstkilden og filtrér efter tilføjelsesmetode.
+  - Når du udtrækker indlejret tekst, kan du spore faste tekster, der sendes til visning i brugerfladen, og gennemgå dem i deres sammenhæng i kildekoden. Når du bekræfter, føjes de til oversættelsestabellen.
 - **Spileksport**
   - Udfyld dialog- og brugerfladeoversættelser med ét klik, skriv en `translate python`-blok, der tilsidesætter figurnavne, og tilføj skrifttyper til oversættelsen, inklusive `font_replacement_map`, samt adgang til sprogvalg.
   - Håndterer automatisk Ren'Pys formateringsproblemer med `%`. Ubeskyttede `%` beskyttes, og `strftime` og `%(name)s` bevares.
@@ -110,12 +124,17 @@ Ud over det primære oversættelses- og eksportforløb tilbyder værktøjet to s
   - Understøtter OpenAI-kompatible grænseflader og protokoller som Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go m.fl.). Skift mellem konfigurationer når som helst med øjeblikkelig virkning og uden at afbryde igangværende opgaver. Forbindelsen kan testes.
   - Tre valgmuligheder for ræsonnering (følg standard, til og fra), kompatible med thinking-parametre i samme format fra bl.a. DeepSeek V4, GLM og Doubao. En tom temperaturindstilling sendes ikke.
   - For OpenCode Go (`opencode.ai`) tilføjes automatisk en stabil sessionsheader `x-opencode-session`.
-  - Søg efter opdateringer i programmet via GitHub Releases, enten manuelt eller automatisk og lydløst ved opstart.
+  - Åbn Om i Præferencer, eller søg manuelt efter opdateringer via GitHub Releases samme sted. Programmet kan også søge automatisk i baggrunden ved opstart.
 - **Opgavesystem og diagnostik**
-  - Længerevarende baggrundsopgaver gemmes og leverer realtidslogge via SSE. Der er et udfoldeligt opgavecenter, en statuslinje og en indikator for kørende opgaver. Efter opdatering af siden eller genstart forbindes der automatisk igen, og historikken vises.
+  - Længerevarende baggrundsopgaver gemmes og leverer realtidslogge via SSE. Åbn Opgavecenter fra startsidens sidepanel, og skift tema på fanelinjen. I projekter er der et opgavepanel, en statuslinje og en indikator for kørende opgaver. Efter opdatering af siden eller genstart genoprettes forbindelsen automatisk, og historikken vises.
+  - Baggrundsopgaver fortsætter, når du går tilbage til startsiden eller lukker en projektfane.
+  - Loggen under statuslinjen viser tidspunkter for trin, partier og resultater. Appen afviser nye opgaver og almindelige ændringer, der er i konflikt med en igangværende opgave. Mens modellen oversætter, kan du gemme oversættelser manuelt. Destruktive handlinger som at slette de berørte oversættelser på én gang er blokeret. Prøv igen, når den aktuelle opgave er afsluttet.
+  - Du kan planlægge 15 opgavetyper. Automatisk scanning efter indlejret tekst bruger kun lokale regler, kalder ikke modellen og kræver ingen bekræftelse. Kun den sikkerhedskopi af det oprindelige spil, der allerede er knyttet til målprojektet, kontrolleres.
   - Interaktive opgaver kan vente på manuel bekræftelse, fx ved registrering af eksisterende oversættelse eller gennemgang af indlejret tekst. Dialogboksen åbnes igen efter opdatering af siden.
-  - Opgaver af samme type udelukker hinanden for at undgå dubletter. Oversættelse kan stoppes efter den aktuelle batch eller afbrydes straks. Et nyt forsøg behandler kun uafsluttede poster inden for det oprindelige omfang, der kan bekræftes.
+  - Oversættelse kan stoppes efter den aktuelle batch eller afbrydes straks. Et nyt forsøg behandler kun uafsluttede poster inden for det oprindelige omfang, der kan bekræftes.
+  - Hvis svarstrømmen afbrydes under batchoversættelse af dialog eller brugerfladetekst, prøver appen automatisk igen. Der er højst 3 forsøg i alt pr. anmodning, og du kan blive opkrævet betaling flere gange. Opgaven stopper, hvis ventetiden på første svar eller flere data udløber.
   - Forbrugsstatistik viser udviklingen pr. model, tokentype og projekt med tidsopdelte priser og genberegning af historiske omkostninger. Se detaljer i forespørgselsloggen. Programloggen kan filtreres efter søgeord, niveau og modul. Den opbevares som standard i 30 dage.
+  - **Startside → Indstillinger → Forbrugsstatistik → Kvoter og budgetter · Kun lokal adgang** En budgetadvarsel giver kun besked. Et strengt budget blokerer anmodninger ved utilstrækkelig saldo, manglende priser eller ubekræftet prisloft.
 
 </details>
 
@@ -152,7 +171,11 @@ Hent installationspakken eller den bærbare udgave til dit system på [**Release
 
 ### 2. Kom i gang i tre trin
 
-1. **Start programmet**. Det bliver kørende i systembakken. Højreklik dér for at vælge `Åbn brugerfladen` (åbn skrivebordsvindue), `Åbn i browser` eller `Afslut tjenesten`. Standardadressen for WebUI er `http://localhost:7861`.
+På startsiden kan du administrere projekter, konfigurere modeller og se forbrug og programlogfiler.
+
+1. **Start programmet**. Det bliver kørende i systembakken. Højreklik dér for at vælge `Åbn brugerfladen` (åbn skrivebordsvindue), `Åbn i browser` eller `Afslut tjenesten`. Standardadressen for WebUI er `http://localhost:7861`. **Præferencer → LAN-tjeneste** · Slået fra som standard. Opret forbindelse via HTTPS efter aktivering.
+   Som standard foretrækker den lokale tjeneste port 7861 og LAN-tjenesten port 7862. Hvis den foretrukne port er i brug eller reserveret af systemet, vælger tjenesten automatisk en ledig port og viser både den foretrukne og den faktiske adresse. Indstillingerne ændres ikke. Næste gang tjenesten starter, prøver den først den foretrukne port igen.
+   Se den aktuelle HTTPS-adresse i indstillingerne for LAN-tjenesten. MCP bruger den port, som den lokale tjeneste faktisk lytter på. Hvis adressen ændres, skal du kopiere den nye MCP-URL med ét klik i indstillingerne og opdatere den i dine eksterne klienter.
 2. **Konfigurér AI-modellen**. Tilføj en udbyder eller en tilpasset OpenAI-kompatibel grænseflade i modelkonfigurationen, fx DeepSeek, Claude, GPT, OpenRouter eller OpenCode Go. Kontrollér kontekstvinduet og den maksimale outputlængde, test forbindelsen, og gem og aktivér konfigurationen.
 3. **Importér spillet og begynd at oversætte**. Vælg en spilmappe i Projektstyring, træk en `.zip`-fil ind, eller brug en sikkerhedskopi af originalspillet. Vælg målsprog. Det matchende Ren'Py SDK hentes efter behov ved projektoprettelse. Det kan også hentes manuelt på forhånd i Stiindstillinger.
 
@@ -260,9 +283,9 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Kernedesign
-- **Adskilt frontend og backend**. FastAPI REST og SSE. Databasen er serverens eneste autoritative kilde til hændelser. Serveren henter og sender løbende ændringer. Browseren holder UI-tilstanden. Opgaver går ikke tabt ved opdatering eller lukning af siden.
+- **Adskilt frontend og backend** · FastAPI REST + SSE. Hvert vindue viser fremskridt og modeloutput i realtid via én SSE-forbindelse. Når forbindelsen genoprettes, hentes gemte hændelser uden at sende anmodninger til modellen igen.
 - **Vedvarende drift i systembakken**. Tjenesten, skrivebordsvinduet og browseren er separate processer. Baggrundsopgaver fortsætter, når alle brugerflader er lukket.
-- **Vedvarende opgaver**. Opgaver og hændelsesstrømme gemmes i `data/app.db`. Efter opdatering og genforbindelse vises historikken automatisk. Opgaver af samme type udelukker hinanden. Annulleringsstatus er ensrettet, så `cancelled` ikke fejlagtigt markeres som `failed`.
+- **Vedvarende opgaver**. Opgaver og hændelsesstrømme gemmes i `data/app.db`. Efter opdatering og genforbindelse vises historikken automatisk. Opgaver i konflikt kan ikke køre samtidig. Annulleringsstatus er ensrettet, så `cancelled` ikke fejlagtigt markeres som `failed`.
 - **SQLite-isolering**. Hvert projekt har sin egen `project.db`. WAL-tilstand og en genindtrædelig lås pr. instans serialiserer samtidige læsninger og skrivninger. Oversættelser gemmes enkeltvis.
 - **Fejldiagnostik**. Brugerfladen viser fejl. Programloggen gemmer kontekst med slørede følsomme oplysninger, og der kan eksporteres en diagnostikpakke efter behov.
 - **Bestemmelse af dataroden**. Rækkefølgen for `rt_home` er `RT_HOME` → platformens stihenvisning → stihenvisningen ved programmet → skrivbar bærbar mappe eller platformens datamappe.
@@ -278,7 +301,7 @@ renpy-translator/
 ├── tests/                     # pytest-test af eksportreparation, batchforsøg og forhåndskontrol af migrering
 ├── server/                    # FastAPI-backend
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Opgavesystem med databaseopbevaring, SSE via polling, ask/answer, annullering og gensidig udelukkelse
+│   ├── jobs/                  # Opgavehistorik, fremskridt, bekræftelse, annullering og gensidig udelukkelse
 │   ├── mcp_service/           # MCP-lag (Streamable HTTP @ /mcp med udvalgte eller alle værktøjer)
 │   └── api/                   # REST-ruter (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend med Vue 3, Vite, TS og Naive UI

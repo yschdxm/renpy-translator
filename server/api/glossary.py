@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from db.glossary_repo import GlossarySelectionChanged, glossary_selection_id
 
-from ..deps import require_project
+from ..deps import editing, require_project
 from ..errors import ApiError
 from ..state import AppState
 
@@ -49,12 +49,12 @@ class BatchIn(BaseModel):
     @classmethod
     def distinct(cls, ids: list[str]) -> list[str]:
         if len(ids) != len(set(ids)):
-            raise ValueError('不能重复选择同一术语')
+            raise ValueError('不能重复选择同一条目')
         return ids
 
 
 @router.post('/batch')
-async def batch(req: BatchIn, state: AppState = Depends(require_project)) -> dict:
+async def batch(req: BatchIn, state: AppState = Depends(editing('glossary.edit', '修改术语'))) -> dict:
     """只修改指定项目的显式选区，等待项目锁后再次核对数据库实例。"""
     db = state.db
 
@@ -66,21 +66,32 @@ async def batch(req: BatchIn, state: AppState = Depends(require_project)) -> dic
     try:
         return {'affected': await state.db_call(apply)}
     except GlossarySelectionChanged as exc:
-        raise ApiError(409, 'SCOPE_CHANGED', '术语已变化，请刷新后重新选择。') from exc
+        raise ApiError(409, 'SCOPE_CHANGED', '选中条目已变化，请刷新后重新选择') from exc
 
 
 class AddTermIn(BaseModel):
     en_term: str
     cn_term: str
     term_type: str = 'other'
+    create_only: bool = False
+
+
+async def _save_draft(state: AppState, en: str, cn: str, term_type: str | None, expected_id: str | None) -> dict:
+    try:
+        await state.db_call(state.db.save_glossary_draft, en, cn, term_type, expected_id)
+    except GlossarySelectionChanged as exc:
+        raise ApiError(409, 'SCOPE_CHANGED', '术语已变化，请刷新后重新选择。') from exc
+    return {'ok': True}
 
 
 @router.post('')
 async def add_term(req: AddTermIn,
-                   state: AppState = Depends(require_project)):
+                   state: AppState = Depends(editing('glossary.edit', '修改术语'))):
     en = req.en_term.strip()
     if not en:
-        raise ApiError(400, 'EMPTY_TERM', '英文术语不能为空')
+        raise ApiError(400, 'EMPTY_TERM', '原文不能为空')
+    if req.create_only:
+        return await _save_draft(state, en, req.cn_term, req.term_type, None)
     await state.db_call(
         state.db.add_glossary_term, en, req.cn_term, req.term_type, 'manual')
     return {'ok': True}
@@ -88,27 +99,34 @@ async def add_term(req: AddTermIn,
 
 class UpdateTermIn(BaseModel):
     cn_term: str
-    term_type: str = 'other'
+    term_type: str | None = None
+    expected_id: str | None = None
 
 
 @router.patch('/{en_term}')
 async def update_term(en_term: str, req: UpdateTermIn,
-                      state: AppState = Depends(require_project)):
-    # 先取现有行：确认存在 + 保留原 source（ai 提取的词经人工编辑后仍记原 source，同时置 user_confirmed=True）
-    existing = await state.db_call(state.db.get_glossary_term, en_term)
-    if not existing:
-        raise ApiError(404, 'NOT_FOUND', f'术语不存在: {en_term}')
-    await state.db_call(
-        state.db.add_glossary_term, en_term, req.cn_term, req.term_type,
-        existing['source'], True, existing['source_lang'])
+                      state: AppState = Depends(editing('glossary.edit', '修改术语'))):
+    if req.expected_id is not None:
+        return await _save_draft(state, en_term, req.cn_term, req.term_type, req.expected_id)
+    db = state.db
+
+    def update():
+        existing = db.get_glossary_term(en_term)
+        if not existing:
+            raise ApiError(404, 'NOT_FOUND', f'条目不存在: {en_term}')
+        # 仅校正译文时保留提取来源、录入方式和语言作用域。
+        origin = existing['term_type'] if req.term_type is None else req.term_type
+        db.add_glossary_term(en_term, req.cn_term, origin, existing['source'], True, existing['source_lang'])
+
+    await state.db_call(update)
     return {'ok': True}
 
 
 @router.delete('/{en_term}')
 async def delete_term(en_term: str,
-                      state: AppState = Depends(require_project)):
+                      state: AppState = Depends(editing('glossary.edit', '修改术语'))):
     existing = await state.db_call(state.db.get_glossary_term, en_term)
     if not existing:
-        raise ApiError(404, 'NOT_FOUND', f'术语不存在: {en_term}')
+        raise ApiError(404, 'NOT_FOUND', f'条目不存在: {en_term}')
     await state.db_call(state.db.delete_glossary_term, en_term)
     return {'ok': True}

@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from services.name_template import effective
-from ..deps import require_project
+from ..deps import editing, require_project
 from ..errors import ApiError
 from ..state import AppState
 
@@ -169,7 +169,7 @@ class AvatarPrefIn(BaseModel):
 
 @router.post('/relations/avatar_pref')
 async def set_avatar_pref(req: AvatarPrefIn,
-                          state: AppState = Depends(require_project)):
+                          state: AppState = Depends(editing('graph.edit', '编辑图谱'))):
     """设置/清除（path 为空）角色头像偏好（读时应用，重建保留）"""
     if req.path:
         _resolve_image_path(state, req.path, '立绘')
@@ -185,7 +185,7 @@ class ThumbPrefIn(BaseModel):
 
 @router.post('/story/thumb_pref')
 async def set_thumb_pref(req: ThumbPrefIn,
-                         state: AppState = Depends(require_project)):
+                         state: AppState = Depends(editing('graph.edit', '编辑图谱'))):
     """设置/清除（file 为空）场景缩略图偏好（读时应用，重建保留）"""
     if req.file:
         _safe_file(_cache_dir(state), req.file, '缩略图')
@@ -217,7 +217,7 @@ class RelationIn(BaseModel):
 
 @router.post('/relations/edge')
 async def upsert_relation(req: RelationIn,
-                          state: AppState = Depends(require_project)):
+                          state: AppState = Depends(editing('graph.edit', '编辑图谱'))):
     rel_id = await state.db_call(state.db.upsert_relation, req.model_dump())
     state.logger.info(
         f'关系边已保存: {req.source_var} -> {req.target_var} ({req.relation})',
@@ -227,7 +227,7 @@ async def upsert_relation(req: RelationIn,
 
 @router.delete('/relations/edge/{rel_id}')
 async def delete_relation(rel_id: int,
-                          state: AppState = Depends(require_project)):
+                          state: AppState = Depends(editing('graph.edit', '编辑图谱'))):
     await state.db_call(state.db.delete_relation, rel_id)
     return {'ok': True}
 

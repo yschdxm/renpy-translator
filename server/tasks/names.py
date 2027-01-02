@@ -1,5 +1,7 @@
 import asyncio
+from collections import Counter
 from ..target_prompts import checked, name_templates
+from ..model_admission import check_selection, preserve_selection
 from ..errors import ApiError
 from ..state import AppState
 
@@ -19,6 +21,7 @@ async def _max_context_tokens(state: AppState) -> int:
 _MODES = {'name', 'analyze', 'both'}
 
 
+@preserve_selection
 async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = None,
                           project: str | None = None,
                           expected_identities: dict[str, dict[str, str]] | None = None) -> dict:
@@ -33,7 +36,7 @@ async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = N
     if hasattr(rt, 'require_model_ready'):
         await rt.run_sync(rt.require_model_ready)
 
-    from ..jobs.scope import capture, remaining
+    from ..jobs.scope import capture, name_actions, remaining
     if rt.db is not db:
         raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     if rows is None:
@@ -72,14 +75,34 @@ async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = N
                 frozen.close()
 
     async def execute(job, service):
+        job.emit_log(f"正在重新核对范围内的 {len(scope['entries'])} 个角色")
         pending = await rt.db_call(remaining, db, rt.current_project, scope)
+        actions = {'name': '仅翻译', 'analyze': '仅分析', 'both': '翻译并分析'}
+        counts = Counter(row['resume_action'] for row in pending)
+        job.emit_log('，'.join(f'{label} {counts[key]} 人' for key, label in actions.items())
+                     + f"，跳过 {len(scope['entries']) - len(pending)} 人")
 
-        def progress(i, total, text):
+        def progress(i, total, _text):
+            # 服务的原始提示包含显示名。编号区分角色，也让连续同类操作可逐个回放。
+            row = pending[i]
+            text = f"角色 {i + 1}/{total} · #{row['id']} · {actions[row['resume_action']]}"
             job.emit_progress(i / max(total, 1), text)
+            service.on_step = lambda fraction, phase: job.emit_progress(
+                (i + fraction) / max(total, 1), f'{text} · {phase}')
             service.on_stage = lambda phase: job.emit_stage(f'{text} · {phase}' if phase else text)
 
         service.on_progress = progress
-        service.on_row_busy = lambda n: job.emit_log(f'开始: {n}')
+
+        async def recheck(row):
+            current = await rt.db_call(db.single_character_snapshot, row['display_name'], row['variable'])
+            if current is None and not row['variable']:
+                # 同显示名没有唯一键时仍按原选区的 ID 定位。
+                current = next((c for c in await rt.db_call(db.get_characters) if c['id'] == row['id']), None)
+            if not current or any(current[k] != row[k] for k in ('id', 'variable', 'display_name', 'created_at')):
+                raise ApiError(409, 'SCOPE_CHANGED', '角色已变化，请重新选择')
+            return name_actions(current, row['resume_action'])
+
+        service.recheck_action = recheck
         # 只有强停才丢弃未完成分析。普通停止允许本次返回结果入库。
         task = asyncio.create_task(service.translate_all(mode=mode, todo=pending))
         while not task.done():
@@ -87,12 +110,14 @@ async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = N
                 service.stop()
             await asyncio.sleep(0.3)
         result = await task
+        job.emit_log(f"角色处理完成 {result['completed']}/{result['total']}，"
+                     f"未完成 {result['total'] - result['completed']} 人")
         job.check_cancelled()
         if result['completed'] < result['total']:
             raise RuntimeError(
                 f"已完成 {result['completed']}/{result['total']}，仍有 {result['total'] - result['completed']} 个角色未完成。"
                 "已保留有效结果，请检查模型输出格式和上下文设置，再重试原任务。")
-        job.emit_progress(1.0, '完成')
+        job.emit_progress(1.0, '角色处理结束' if pending else '范围内已无待处理角色')
         return result
 
     title = {'both': '全部翻译+分析（人名）', 'name': '全部翻译（人名）',
@@ -101,6 +126,7 @@ async def start_names_all(rt, mode: str, *, rows=None, ids: list[int] | None = N
         title = title.replace('全部', '选中') + f" · {len(scope['entries'])} 人"
     try:
         with snapshot:
+            check_selection(rt)
             job = rt.jobs.create(f'names.translate-all.{mode}', title, {
                 '_scope': scope, '_claim': (rt.current_project, 'names', list(scope['entries']))}, body,
                                  exclusive=True)

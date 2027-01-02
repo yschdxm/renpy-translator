@@ -7,10 +7,12 @@ LLM 调用封装（client 生命周期、重试、错误分类）见 llm_client.
 import json
 import re
 import difflib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from uuid import uuid4
 from typing import List, Optional, Dict, Any, Callable
 
 from llm_client import (
+    bind_request_context, get_request_context,
     ContextLengthError, FatalAPIError, LLMClient, OutputTruncatedError,
     RequestCancelledError, RetryExhaustedError, StreamInterruptedError,
 )
@@ -29,6 +31,7 @@ class BatchSplitRequired(Exception):
         self.can_split_remaining = can_split_remaining
         super().__init__(message)  # noqa: F401  (FatalAPIError 供旧路径 import)
 import markup_check
+from services.translation_quality import has_name_note, safety_problems
 from services.name_template import validate_result
 import prompt_store
 from prompt_protocols import CONNECTION_TEST, translation_tools
@@ -74,6 +77,17 @@ class TranslationConfig:
     cache_project: str = ''
     usage_project_id: str = 'none'
     usage_snapshot: Optional[Callable[[str, str], dict]] = None
+    # 仅标识本次激活的配置。快照复制沿用同一版本，不向界面暴露密钥或端点。
+    model_revision: str = field(default_factory=lambda: uuid4().hex, compare=False, repr=False)
+    quota: Any = field(default=None, compare=False, repr=False)
+    quota_revision: Optional[int] = field(default=None, repr=False)
+    usage_generation: Optional[int] = None  # 原项目内容代次，连接测试无项目时为空
+    config_id: str = ''
+    binding_revision: int = 0
+
+    def __post_init__(self):
+        if self.quota is not None and self.quota_revision is None:
+            self.quota_revision = self.quota.revision(self.config_name)
 
 
 def _strip_speaker_prefix(text: str, character: str) -> str:
@@ -99,7 +113,10 @@ def _submit_translations_tools() -> list:
 
 def clean_name_result(raw: str) -> str:
     """清洗人名翻译结果：去掉模型误带的引号与句号"""
-    return raw.replace('"', '').replace("'", '').replace('。', '')
+    value = raw.strip().rstrip('。').strip()
+    if len(value) >= 2 and value[0] in ('"', "'") and value[-1] == value[0]:
+        value = value[1:-1].strip()
+    return value.rstrip('。')
 
 
 class AITranslator:
@@ -129,8 +146,8 @@ class AITranslator:
         self._llm.api_log_callback = callback
 
     def update_config(self, config: TranslationConfig):
-        self.config = config
         self._llm.update_config(config)
+        self.config = config
 
     @property
     def last_response_meta(self) -> dict:
@@ -227,7 +244,7 @@ class AITranslator:
         probs = (markup_check.check_pair(text, translated)
                  + markup_check.check_newline(text, translated)
                  + _name_issues(text, translated))
-        if probs:
+        if probs and not get_request_context().get('quality_preview'):
             raw = self._call_api(
                 messages=[
                     {"role": "system", "content": system_prompt},
@@ -321,6 +338,8 @@ class AITranslator:
             task_type='name',
         )
         result = clean_name_result(raw)
+        if safety_problems(name, result, name=True) or has_name_note(name, result):
+            return ""
 
         if debug:
             print(f'[人名翻译] 翻译结果: {result}')
@@ -367,7 +386,7 @@ class AITranslator:
         probs = (markup_check.check_pair(text, translated)
                  + markup_check.check_newline(text, translated)
                  + _name_issues(text, translated))
-        if probs:
+        if probs and not get_request_context().get('quality_preview'):
             raw = self._call_api(
                 messages=[
                     {"role": "system", "content": system_prompt},
@@ -406,15 +425,24 @@ class AITranslator:
         已放置译文再做内容级校验，存疑的移出结果——被拒译文保留在 rejected 里
         （AI 毕竟返回过，失败条目页面要展示出来供人工修订/采用）。
         """
-        expected = len(items)
         calls = getattr(message, 'tool_calls', None)
         if not calls:
             return {}, [], {}, {}
         try:
-            args = json.loads(calls[0].function.arguments)
-        except (json.JSONDecodeError, TypeError, AttributeError):
+            raw = calls[0].function.arguments
+        except (TypeError, AttributeError):
             return {}, [], {}, {}
+        return AITranslator._parse_submission(raw, items)
 
+    @staticmethod
+    def _parse_submission(raw, items):
+        expected = len(items)
+        try:
+            args = json.loads(raw)
+        except (ValueError, TypeError, RecursionError):
+            return {}, [], {}, {}
+        if not isinstance(args, dict):
+            return {}, [], {}, {}
         raw = args.get('translations')
         if not isinstance(raw, list):
             return {}, [], {}, {}
@@ -426,7 +454,7 @@ class AITranslator:
                 continue
             idx = entry.get('id')
             text = entry.get('translation')
-            if not isinstance(idx, int) or not (1 <= idx <= expected) \
+            if type(idx) is not int or not (1 <= idx <= expected) \
                     or (idx - 1) in placed:
                 continue
             # 译文必须是非空字符串，否则该条静默漏译
@@ -440,7 +468,7 @@ class AITranslator:
             placed.pop(idx, None)
 
         terms = []
-        for t in args.get('terms') or []:
+        for t in args['terms'] if isinstance(args.get('terms'), list) else []:
             if isinstance(t, dict) and t.get('en_term') and t.get('cn_term'):
                 terms.append({'en_term': str(t['en_term']), 'cn_term': str(t['cn_term'])})
 
@@ -557,20 +585,45 @@ class AITranslator:
                 for idx, text in merged.items()
             }
 
+        def salvage_interrupted():
+            # 仅接受完整提交工具的 JSON，仍走与正常返回相同的 ID、标记和内容校验。
+            # 各次断流的分片不能拼接，补译子集的编号须映射回原批。
+            for blocks in attempts:
+                for block in blocks.values():
+                    if block.get('name') != 'submit_translations':
+                        continue
+                    raw = block.get('arguments') or block.get('partial_json')
+                    if not raw and block.get('input'):
+                        raw = json.dumps(block['input'])
+                    placed, terms, _, _ = self._parse_submission(raw, send_items)
+                    if not placed:
+                        continue
+                    for k, text in placed.items():
+                        merged.setdefault(send_map[k] if send_map is not None else k, text)
+                    for term in terms:
+                        if term['en_term'] not in seen_terms:
+                            terms_all.append(term)
+                            seen_terms.add(term['en_term'])
+            attempts.clear()
+
         for attempt in range(1, self.MAX_RETRIES + 1):
+            attempts = []
             try:
-                message = self._call_api(
-                    messages=batch_messages(system_prompt, current_user_prompt, content_type, style_guide),
-                    temperature=self.config.temperature,
-                    max_tokens=max_tokens,
-                    tools=current_tools,
-                    # 注意：不能强制指定函数（{"type": "function", ...}），
-                    # deepseek 思考模式会拒绝该 tool_choice（400），auto 下模型也会可靠调用
-                    tool_choice="auto",
-                    return_message=True,
-                    task_type=content_type,
-                )
+                with bind_request_context(extra={'batch_ids': tuple(it.get('id') for it in send_items),
+                                                 'preserve_interrupted': salvage_interrupted,
+                                                 'capture_tools': attempts.append}):
+                    message = self._call_api(
+                        messages=batch_messages(system_prompt, current_user_prompt, content_type, style_guide),
+                        temperature=self.config.temperature,
+                        max_tokens=max_tokens,
+                        tools=current_tools,
+                        # 强制指定函数会被 DeepSeek 思考模式拒绝。
+                        tool_choice="auto",
+                        return_message=True,
+                        task_type=content_type,
+                    )
             except RequestCancelledError as exc:
+                salvage_interrupted()
                 if merged:
                     salvaged = _clean_salvaged()
                     remaining_indices = [idx for idx in range(n) if idx not in salvaged]
@@ -582,6 +635,7 @@ class AITranslator:
                     ) from exc
                 raise
             except StreamInterruptedError as exc:
+                salvage_interrupted()
                 if merged:
                     salvaged = _clean_salvaged()
                     remaining_indices = [idx for idx in range(n) if idx not in salvaged]
@@ -590,6 +644,7 @@ class AITranslator:
                         partial_received=True,
                         server_state_unknown=exc.server_state_unknown,
                         phase=exc.phase,
+                        stream_disconnected=exc.stream_disconnected,
                         partial_message=exc.partial_message,
                         salvaged=salvaged,
                         terms=terms_all,
@@ -632,11 +687,14 @@ class AITranslator:
                     ) from exc
                 raise
             except FatalAPIError as exc:
+                if exc.status_code != 421:
+                    salvage_interrupted()
                 if merged:
                     exc.salvaged = _clean_salvaged()
                     exc.terms = list(terms_all)
                 raise
             except RetryExhaustedError as exc:
+                salvage_interrupted()
                 if merged:
                     salvaged = _clean_salvaged()
                     remaining_indices = [idx for idx in range(n) if idx not in salvaged]
@@ -673,11 +731,11 @@ class AITranslator:
                 suspicious = {send_map[k]: v for k, v in suspicious.items()}
                 rejected = {send_map[k]: v for k, v in rejected.items()}
             merged.update(placed)
-            for idx in placed:
-                suspicious_all.pop(idx, None)  # 后续尝试正常译出的不再算存疑
-                rejected_all.pop(idx, None)    # 后续尝试正常译出的不再算被拒
             suspicious_all.update(suspicious)
             rejected_all.update(rejected)
+            for idx in merged:
+                suspicious_all.pop(idx, None)  # 后续尝试正常译出的不再算存疑
+                rejected_all.pop(idx, None)    # 后续尝试正常译出的不再算被拒
             for t in terms:
                 if t['en_term'] not in seen_terms:
                     seen_terms.add(t['en_term'])

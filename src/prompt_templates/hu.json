@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Stílusútmutató a címével; üresen kihagyva",
       "characters_text": "Az adott köteghez tartozó szereplőnevek, ha vannak",
-      "glossary_text": "Az adott köteghez tartozó szójegyzék-bejegyzések, ha vannak",
+      "glossary_text": "Beépített UI-szövegminták + Szójegyzék",
       "character_profile": "Beszélőprofil, ha elérhető",
       "target_language": "A projekt célnyelve",
       "target_language_rules": "A kiválasztott célnyelv saját szabályai"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Stílusútmutató a címével; üresen kihagyva",
       "characters_text": "Az adott köteghez tartozó szereplőnevek, ha vannak",
-      "glossary_text": "Az adott köteghez tartozó szójegyzék-bejegyzések, ha vannak",
+      "glossary_text": "Beépített UI-szövegminták + Szójegyzék",
       "target_language": "A projekt célnyelve",
       "target_language_rules": "A kiválasztott célnyelv saját szabályai"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "Célnyelv: [[target_language]]\n[[target_language_rules]]\n\n[Feladat]\nElemzze a szereplő párbeszédeit, és írjon angol nyelvű profilt. A nevet és a párbeszédet hagyja fordítatlanul.\n\n[Alapszabályok]\n- Tartsa meg pontosan a Ren'Py változókat, például [cleo_name] és [mc_name].\n- A beszéd elemzésekor hagyja figyelmen kívül a jelöléseket, például {i}, {/i} és {size=-5}.\n- A $ jellel kezdődő kódváltozókat hagyja fordítatlanul.\n- A fordítási javaslatokat korlátozza erre a szereplőre.\n\n[Kimeneti formátum]\nPontosan az alábbi mezőket használja, és adja hozzá az önellenőrzést:\n\nPersonality: <meghatározó vonások>\nSpeech: <hangnem, mondat hossza, megszólítási szint, és ahogy a beszélő kifejezi az érzéseit>\nVerbal tics: <ismétlődő szólások, töltőszavak vagy mondatvégek, illetve \"None\">\nForms of address: <ahogy a szereplő másokat megszólít, például nevekkel, becenevekkel, tiszteletcímekkel vagy becsmérlésekkel>\nAppearance: <külső vonások>\nHabits: <ismétlődő viselkedések>\nRelationships: <kapcsolatok más szereplőkkel>\nBackstory: <a fontos előélet>\nRole: <szerep a történetben>\nSample lines: <idézzen egy vagy két eredeti sort, amelyek a legjobban visszaadják a szereplő hangját>\nTone advice: <a célnyelvben használandó vagy kerülendő kiáltások, beszédpótlók és egyéb jelzések, illetve \"None\">\nTranslation advice: <hogyan adható át a beszélő hangja, szóhasználata és jellegzetes kifejezése>\n\n[SELF-CHECK]\nInsufficient evidence: <sorolja fel azokat a vonásokat, amelyeket a párbeszéd nem támaszt alá, vagy írja be a \"None\" értéket>\n\n# A cím csak akkor jelenjen meg, ha a stílusjelek elérhetők.\n[[?style_signals]]\n\n[Input]\nCharacter: \"[[en_name]]\"\nBatch [[batch_idx1]] of [[total_batches]]\nDialogue:\n[[lines_text]]",
+    "default_text": "Célnyelv: [[target_language]]\n[[target_language_rules]]\n\n[Feladat]\nElemzze a szereplő párbeszédeit, és írjon angol nyelvű profilt. A nevet és a párbeszédet hagyja fordítatlanul.\n\n[Alapszabályok]\n- Tartsa meg pontosan a Ren'Py változókat, például [cleo_name] és [mc_name].\n- A beszéd elemzésekor hagyja figyelmen kívül a jelöléseket, például {i}, {/i} és {size=-5}.\n- A $ jellel kezdődő kódváltozókat hagyja fordítatlanul.\n- A fordítási javaslatokat korlátozza erre a szereplőre.\n\n[Kimeneti formátum]\nPontosan az alábbi mezőket használja, és adja hozzá az önellenőrzést:\n\nPersonality: <meghatározó vonások>\nSpeech: <hangnem, mondat hossza, megszólítási szint, és ahogy a beszélő kifejezi az érzéseit>\nVerbal tics: <ismétlődő szólások, töltőszavak vagy mondatvégek, illetve \"None\">\nForms of address: <ahogy a szereplő másokat megszólít, például nevekkel, becenevekkel, tiszteletcímekkel vagy becsmérlésekkel>\nAppearance: <külső vonások>\nHabits: <ismétlődő viselkedések>\nRelationships: <kapcsolatok más szereplőkkel>\nBackstory: <a fontos előélet>\nRole: <szerep a történetben>\nSample lines: <idézzen egy vagy két eredeti sort, amelyek a legjobban visszaadják a szereplő hangját>\nTone advice: <a célnyelvben használandó vagy kerülendő kiáltások, beszédpótlók és egyéb jelzések, illetve \"None\">\nTranslation advice: <hogyan adható át a beszélő hangja, szóhasználata és jellegzetes kifejezése>\n\n[SELF-CHECK]\nInsufficient evidence: <sorolja fel azokat a vonásokat, amelyeket a párbeszéd nem támaszt alá, vagy írja be a \"None\" értéket>\n\n[[?dict_block]]\n\n# A cím csak akkor jelenjen meg, ha a stílusjelek elérhetők.\n[[?style_signals]]\n\n[Input]\nCharacter: \"[[en_name]]\"\nBatch [[batch_idx1]] of [[total_batches]]\nDialogue:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "A kötegek teljes száma",
       "style_signals": "Automatikusan felismert beszédminták, ha vannak, a címükkel",
       "target_language": "A projekt célnyelve",
-      "target_language_rules": "A kiválasztott célnyelv saját szabályai"
+      "target_language_rules": "A kiválasztott célnyelv saját szabályai",
+      "dict_block": "Szójegyzék"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "Célnyelv: [[target_language]]\n[[target_language_rules]]\n\nÖn tapasztalt játékhelyező. Végezze el az alábbi két feladatot.\n\n[Feladatok]\n1. Fordítsa a szereplő nevét a célnyelvre. A párbeszédből következtessen a személyiségre, a háttérre és a kulturális kontextusra. Válasszon hangzás szerinti átírást, a jelentés fordítását vagy olyan keveréket, amely illik a szereplőhöz. Őrizze meg a szójátékokat, hangbeli társulásokat és kulturális hivatkozásokat. Illessze a meglévő nevek stílusához.\n2. Írjon angol nyelvű szereplőprofilt a párbeszéd alapján. A mintasorokat az eredeti nyelven idézze.\n\n[Alapszabályok]\n- Tartsa meg pontosan a Ren'Py változókat, például [cleo_name] és [mc_name].\n- A beszéd elemzésekor hagyja figyelmen kívül a jelöléseket, például {i}, {/i} és {size=-5}.\n- A $ jellel kezdődő kódváltozókat hagyja fordítatlanul.\n- A fordítási javaslatokat korlátozza erre a szereplőre.\n\n[Kimeneti formátum]\nPontosan ezt a formátumot használja, és semmi mást ne adjon hozzá:\n\n[NAME]\nTranslation: <a név a célnyelven>\n\n[PROFILE]\nPersonality: <meghatározó vonások>\nSpeech: <hangnem, mondat hossza, megszólítási szint, és ahogy a beszélő kifejezi az érzéseit>\nVerbal tics: <ismétlődő szólások, töltőszavak vagy mondatvégek, illetve \"None\">\nForms of address: <ahogy a szereplő másokat megszólít, például nevekkel, becenevekkel, tiszteletcímekkel vagy becsmérlésekkel>\nAppearance: <külső vonások>\nHabits: <ismétlődő viselkedések>\nRelationships: <kapcsolatok más szereplőkkel>\nBackstory: <a fontos előélet>\nRole: <szerep a történetben>\nSample lines: <idézzen egy vagy két eredeti sort, amelyek a legjobban visszaadják a szereplő hangját>\nTone advice: <a célnyelvben használandó vagy kerülendő kiáltások, beszédpótlók és egyéb jelzések, illetve \"None\">\nTranslation advice: <hogyan adható át a beszélő hangja, szóhasználata és jellegzetes kifejezése>\n\n[SELF-CHECK]\nInsufficient evidence: <sorolja fel azokat a vonásokat, amelyeket a párbeszéd nem támaszt alá, vagy írja be a \"None\" értéket>\n\n# A cím csak akkor jelenjen meg, ha már léteznek fordítások.\n[[?dict_block]]\n\n# A cím csak akkor jelenjen meg, ha a stílusjelek elérhetők.\n[[?style_signals]]\n\n[Input]\nCharacter: \"[[en_name]]\"\nBatch [[batch_idx1]] of [[total_batches]]\nDialogue:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Névjegyzék + Szójegyzék]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "name": "Szereplőprofil · Név és elemzés",
@@ -257,7 +258,7 @@
       "lines_text": "Az adott köteg párbeszédei",
       "batch_idx1": "A jelenlegi köteg sorszáma, 1-től kezdve",
       "total_batches": "A kötegek teljes száma",
-      "dict_block": "Meglévő fordítások, ha vannak, a címükkel",
+      "dict_block": "Névjegyzék + Szójegyzék",
       "style_signals": "Automatikusan felismert beszédminták, ha vannak, a címükkel",
       "target_language": "A projekt célnyelve",
       "target_language_rules": "A kiválasztott célnyelv saját szabályai"

@@ -522,29 +522,32 @@ class TemplateRepo:
     @_auto_reconnect
     def dismiss_discovery_word(self, word: str, *, source_lang: str = '') -> bool:
         from datetime import datetime, timezone
+        from services.name_discovery import discovery_keys
+        from services.name_matching.unicode_text import safe_casefold
         clean = (word or '').strip()
         if not clean:
             return False
         now = datetime.now(timezone.utc).isoformat(timespec='seconds')
-        with self._transaction():
-            self._conn.execute(
-                'INSERT OR REPLACE INTO name_discovery_dismissed (norm_word, word, source_lang, updated_at) '
+        with self.exclusive_transaction() as conn:
+            # 不替换原忽略记录，撤销仍须校验原键和时间戳。
+            keys = discovery_keys(conn, clean)
+            if keys:
+                check = 'SELECT 1 FROM name_discovery_dismissed WHERE norm_word=?'
+                return any(conn.execute(check, (key,)).fetchone() for key in keys)
+            conn.execute(
+                'INSERT INTO name_discovery_dismissed (norm_word, word, source_lang, updated_at) '
                 'VALUES (?, ?, ?, ?)',
-                (clean.casefold(), clean, (source_lang or '').strip(), now),
+                (safe_casefold(clean), clean, (source_lang or '').strip(), now),
             )
         return True
 
     @_auto_reconnect
     def restore_discovery_word(self, word: str) -> bool:
+        from services.name_discovery import restore
         clean = (word or '').strip()
         if not clean:
             return False
-        with self._transaction():
-            cur = self._conn.execute(
-                'DELETE FROM name_discovery_dismissed WHERE norm_word=?',
-                (clean.casefold(),),
-            )
-            return cur.rowcount > 0
+        return restore(self, clean)
 
     @_auto_reconnect
     def validated_name_policies(self) -> dict:
@@ -619,12 +622,15 @@ class TemplateRepo:
             batch = [d for d in diffs if d[0] == table]
             if not batch:
                 continue
+            kind = 'dialogue' if table == 'dialogues' else 'ui'
             for _tbl, rid, orig, old_src, new_src in batch:
                 cur = conn.execute(
                     f"UPDATE {table} SET original_template=? "
                     "WHERE id=? AND original_text=? AND COALESCE(original_template,'')=? "
-                    "AND COALESCE(translated_template,'')='' AND name_reviewed=0",
-                    (new_src, rid, orig, old_src),
+                    "AND COALESCE(translated_template,'')='' AND name_reviewed=0 "
+                    "AND NOT EXISTS (SELECT 1 FROM name_decision_rows "
+                    "WHERE kind=? AND row_id=? AND current_snapshot IS NOT NULL)",
+                    (new_src, rid, orig, old_src, kind, rid),
                 )
                 if cur.rowcount != 1:
                     raise ValueError(f'{table} #{rid} 原文或人工绑定状态已变化，中止模板差异写入')
@@ -664,11 +670,13 @@ class TemplateRepo:
             f"""SELECT id,translated_text,original_template,translated_template,name_reviewed,ignored_binding
                 FROM {table} WHERE translated_template!='' OR name_reviewed!=0""")}
         kind = 'dialogue' if table == 'dialogues' else 'ui'
-        streams = {r[0] for r in self._conn.execute(
-            'SELECT row_id FROM name_decision_rows WHERE kind=? AND row_id IS NOT NULL', (kind,))}
+        streams = {r[0]: (r[1], r[2]) for r in self._conn.execute(
+            'SELECT row_id, stream_id, current_snapshot FROM name_decision_rows '
+            'WHERE kind=? AND row_id IS NOT NULL', (kind,))}
         for item in items:
             if item['id'] in streams:
                 item['_decision_row'] = item['id']
+                item['_decision_stream'] = streams[item['id']]
             if item['id'] in saved:
                 item['_name_binding'] = saved[item['id']]
 
@@ -689,6 +697,17 @@ class TemplateRepo:
         from services.name_decisions import remap
         remap(self._conn, kind, {item['_decision_row']: new_id for item, new_id in zip(items, ids)
                                  if '_decision_row' in item})
+        # 失效条目的旧行 ID 可能已复用。仅恢复归档时解绑且仍未被占用的历史流。
+        for item, new_id in zip(items, ids):
+            if '_restore_stream' not in item:
+                continue
+            stream_id, snapshot = item['_restore_stream']
+            updated = self._conn.execute(
+                'UPDATE name_decision_rows SET row_id=?, current_snapshot=? '
+                'WHERE stream_id=? AND kind=? AND row_id IS NULL AND current_snapshot IS NULL',
+                (new_id, snapshot, stream_id, kind))
+            if not updated.rowcount:
+                raise ValueError('归档的人名审查记录已变化，无法安全恢复')
 
     @_auto_reconnect
     def bind_history(self, digest='', legacy_ids=None):

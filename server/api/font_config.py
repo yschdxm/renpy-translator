@@ -6,6 +6,7 @@
   缺省表示用默认字体，null 表示不替换
 导出时由 services.game_export 按这份配置生成字体替换表。
 """
+import hashlib
 import json
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from pydantic import BaseModel
 
-from ..deps import require_project
+from ..deps import editing, require_project
 from ..errors import ApiError
 from ..state import AppState
 from .fonts import (FONT_MEDIA, PREVIEW_SAMPLE, FontError, list_font_entries,
@@ -31,19 +32,6 @@ class FontConfigError(Exception):
         self.message = message
 
 
-def _can_preview(game_root: Path, font) -> bool:
-    """浏览器能否预览这个字体：字节读得到，且不是浏览器不支持的 .ttc。"""
-    from services.game_fonts import read_font_bytes
-
-    if font.name.lower().endswith('.ttc'):
-        return False
-    if font.source == 'rpa':
-        return read_font_bytes(game_root, font) is not None
-    base = (game_root / 'renpy' / 'common' if font.source == 'engine'
-            else game_root / 'game')
-    return (base / font.path).is_file()
-
-
 def _load_replacements(db) -> dict:
     try:
         value = json.loads(db.get_meta('font_replacements') or '{}')
@@ -52,18 +40,39 @@ def _load_replacements(db) -> dict:
     return value if isinstance(value, dict) else {}
 
 
+def _source_locale(language: str) -> str | None:
+    """将项目原文语言映射到已有样文，未确定或不支持时不猜测语言。"""
+    from services.name_matching.resources import base_language, tag_script_subtag
+    from services.translation_targets import TARGETS
+
+    locale = base_language(language)
+    if locale == 'zh':
+        # 项目语言已将 zh-TW、zh-HK 等地区别名规范化为 zh-Hant。
+        locale = 'zh-' + (tag_script_subtag(language) or 'Hans')
+    elif locale == 'sr' and tag_script_subtag(language) == 'Latn':
+        # 识别器区分两种文字，默认的 sr 样文使用西里尔字母。
+        return 'sr-Latn'
+    return locale if locale in TARGETS else None
+
+
 def build_font_config(game_root: Path, db) -> dict:
     """检测结果 + 软件内字体 + 当前配置。
 
     检测结果里只保留仍然存在的字体 id；默认字体不在软件内时回退到第一个。
     """
-    from services.game_fonts import detect_game_fonts
+    from services.game_fonts import detect_game_fonts, read_font_bytes
 
     game_root = Path(game_root)
-    detected = [{
-        'id': f.id, 'name': f.name, 'path': f.path, 'source': f.source,
-        'archive': f.archive, 'preview': _can_preview(game_root, f),
-    } for f in detect_game_fonts(game_root)]
+    detected = []
+    for f in detect_game_fonts(game_root):
+        data = read_font_bytes(game_root, f)
+        has_file = data is not None
+        detected.append({
+            'id': f.id, 'name': f.name, 'path': f.path, 'source': f.source,
+            'archive': f.archive, 'has_file': has_file,
+            'version': hashlib.sha256(data).hexdigest() if has_file else '',
+            'preview': has_file and not f.name.lower().endswith('.ttc'),
+        })
     software = list_font_entries()
     names = [e['name'] for e in software]
 
@@ -74,7 +83,12 @@ def build_font_config(game_root: Path, db) -> dict:
     replacements = {k: v for k, v in _load_replacements(db).items()
                     if k in ids}
     from services.translation_targets import target_info
-    return {'target': target_info(db), 'detected': detected, 'software': software, 'default': default,
+    stamp = [db.get_meta('translation_project_id'), db.get_meta('workspace_generation'),
+             db.get_meta('font_revision'), default, replacements, software, detected]
+    revision = hashlib.sha256(json.dumps(stamp, sort_keys=True).encode()).hexdigest()
+    return {'target': target_info(db), 'revision': revision,
+            'source_locale': _source_locale(db.build_language_config().project_language),
+            'detected': detected, 'software': software, 'default': default,
             'replacements': replacements}
 
 
@@ -100,9 +114,8 @@ def save_font_config(db, default, replacements, detected_ids, software_names):
             raise FontConfigError('BAD_FONT', f'软件内没有字体: {target}')
         cleaned[font_id] = target
 
-    db.set_meta('font_default', default)
-    db.set_meta('font_replacements',
-                json.dumps(cleaned, ensure_ascii=False))
+    db.set_meta_many({'font_default': default, 'font_replacements': json.dumps(cleaned, ensure_ascii=False),
+                      'font_revision': str(int(db.get_meta('font_revision') or 0) + 1)})
     return cleaned
 
 
@@ -118,22 +131,29 @@ async def get_font_config(state: AppState = Depends(require_project)):
 
 
 class FontConfigIn(BaseModel):
+    expected_revision: str | None = None
     default: str | None = None
     replacements: dict = {}
 
 
 @router.put('')
 async def put_font_config(req: FontConfigIn,
-                          state: AppState = Depends(require_project)):
+                          state: AppState = Depends(editing('font.edit', '修改字体配置'))):
     game_root = _game_root(state)
 
     def _apply():
-        from services.game_fonts import detect_game_fonts
-
-        ids = {f.id for f in detect_game_fonts(game_root)}
-        names = [e['name'] for e in list_font_entries()]
-        save_font_config(state.db, req.default, req.replacements, ids, names)
-        return build_font_config(game_root, state.db)
+        from rt_home import home
+        from services.resource_locks import exclusive
+        if not req.expected_revision:
+            raise ApiError(428, 'FONT_VERSION_REQUIRED', '缺少条目版本，请刷新后重试')
+        with exclusive(Path(home()) / 'fonts'):
+            cfg = build_font_config(game_root, state.db)
+            if req.expected_revision != cfg['revision']:
+                raise ApiError(409, 'FONT_CONFLICT', '保存版本已变化，已保留原草稿，请先对照差异再保存。')
+            ids = {f['id'] for f in cfg['detected']}
+            names = [f['name'] for f in cfg['software']]
+            save_font_config(state.db, req.default, req.replacements, ids, names)
+            return build_font_config(game_root, state.db)
 
     try:
         return await state.db_call(_apply)

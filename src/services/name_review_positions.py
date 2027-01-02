@@ -5,6 +5,7 @@ import json
 import re
 
 from services.name_template import TOKEN
+from services.name_matching.unicode_text import safe_casefold
 
 
 POSITION_FIELDS = (
@@ -128,7 +129,7 @@ def normalize_unknown_spans(
     """Validate and filter unknown proper noun spans against text (code-point offsets)."""
     if not isinstance(text, str) or not text or not spans:
         return []
-    dismissed_cf = {w.casefold() for w in dismissed} if dismissed else set()
+    dismissed_cf = {safe_casefold(w) for w in dismissed} if dismissed else set()
     out: list[dict] = []
     seen: set[tuple[int, int]] = set()
     for sp in spans:
@@ -140,7 +141,7 @@ def normalize_unknown_spans(
             continue
         if not validate_span(text, start, end, word):
             continue
-        norm = word.casefold()
+        norm = safe_casefold(word)
         if norm in dismissed_cf:
             continue
         key = (start, end)
@@ -161,7 +162,7 @@ def serialize_discovery_spans(
     """Serialize validated unknown_spans for API responses, optionally filtered by norm."""
     normalized = normalize_unknown_spans(text, spans)
     if norm is not None:
-        target_norm = norm.casefold()
+        target_norm = safe_casefold(norm)
         normalized = [s for s in normalized if s['norm'] == target_norm]
     return normalized
 

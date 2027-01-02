@@ -1,6 +1,6 @@
-"""内嵌文本提取：找出游戏中未包 _() 的可显示字符串，并原位包上 _()
+"""内嵌文本提取：找出游戏中未包 _() 的可显示字符串。
 
-未包 _() 的字符串完全绕过 Ren'Py 翻译系统（SDK 模板提取不到）。
+SDK 模板未收录的固定显示文字仍可在渲染时通过 strings 表翻译。
 本模块提供：
 - find_candidates: 启发式扫描候选字符串（A类=屏幕语言，B类=python 内嵌）
 - apply_wrapping: 把候选在原位置包成 _(...)——源码只读化后只在导出
@@ -13,6 +13,7 @@
 - 动态拼接字符串不提取（无法整体标记）
 """
 
+import ast
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -121,6 +122,7 @@ class Candidate:
     ai_reason: str = ''
     ai_evidence: str = ''      # AI 判决引用的证据（file:line）
     apply_path: str = ''       # 'table'（进翻译表）| 'wrap'（源码包 _()）
+    table_only: bool = False   # 显示位置已确认，禁止将实参改成即时翻译或改写插值
 
 
 def _unescape(s: str) -> str:
@@ -133,6 +135,33 @@ def _unescape(s: str) -> str:
     s = re.sub(r'\\x[0-9a-fA-F]{2}',
                lambda m: chr(int(m.group(0)[2:], 16)), s)
     return s.replace('\\\\', '\\')
+
+
+def is_rewrite_site(row: dict, line: str, col: int) -> bool:
+    """旧标记必须仍在可改写的位置。字面量相同不代表用途没变。"""
+    from usage_rules import UsageAnalyzer
+    code = _without_comment(line)
+    raw = row['raw']
+    if not code.startswith(raw, col) or _string_prefix(code, col) or _wrapped(code[:col]):
+        return False
+    kind, _ = UsageAnalyzer._site_kind(code, col, col + len(raw))
+    if kind == 'nondisplay':
+        return False
+    if row['kind'] != 'screen':
+        return True
+    if any(m.start(2) == col for m in _SCREEN_STRING_RE.finditer(code)):
+        return True
+    if any(m.start(1) == col for m in _NOTIFY_STR_RE.finditer(code)):
+        return True
+    if match := _SCREEN_PAREN_RE.match(code, len(code) - len(code.lstrip())):
+        return (col, raw) in _display_branches(code, match)
+    # 无括号拼接只接受显示表达式自身的片段，拒绝同一行的动作和样式。
+    if kind == 'fragment':
+        from display_literals import scan_display_literals
+        stmt = 'screen check():\n' + code
+        return any(c.col_start == col and not c.table_only
+                   for c in scan_display_literals('', '', stmt))
+    return False
 
 
 def relocate_wrap_candidates(rows: list, source_root: str) -> tuple:
@@ -174,7 +203,7 @@ def relocate_wrap_candidates(rows: list, source_root: str) -> tuple:
         pos_ok = (0 <= idx < len(lines)
                   and lines[idx][r['col_start']:r['col_start'] + len(r['raw'])]
                   == r['raw'])
-        if pos_ok:
+        if pos_ok and is_rewrite_site(r, lines[idx], r['col_start']):
             candidates.append(Candidate(
                 file=str(source_root / r['rel_file']), rel_file=r['rel_file'],
                 line=r['line'], col_start=r['col_start'],
@@ -190,7 +219,8 @@ def relocate_wrap_candidates(rows: list, source_root: str) -> tuple:
                 col = line.find(r['raw'], start)
                 if col < 0:
                     break
-                hits.append((ln, col))
+                if is_rewrite_site(r, line, col):
+                    hits.append((ln, col))
                 start = col + 1
         if not hits:
             lost_ids.append(r['id'])
@@ -241,7 +271,7 @@ def _wrapped(before):
 
 def _is_noise(text: str, kind: str) -> bool:
     """判断是否噪音字符串（不可能是玩家可见文本）"""
-    if len(text) < 2:
+    if len(text) < 2 or re.search(r'[\x00\ud800-\udfff]', text):
         return True
     stripped = text.strip()
     if not stripped:
@@ -285,7 +315,7 @@ def _confidence(text: str, kind: str) -> str:
     return 'low'
 
 
-def find_candidates(game_dir: str) -> list:
+def find_candidates(game_dir: str, progress=None) -> list:
     """扫描游戏目录，找出未包 _() 的可显示字符串候选
 
     Args:
@@ -297,36 +327,71 @@ def find_candidates(game_dir: str) -> list:
     roots = [p for p in (game_path / 'game', game_path) if p.exists()]
     base = game_path / 'game' if (game_path / 'game').exists() else game_path
 
+    from display_flow import DisplayFlow
+    from display_literals import scan_display_literals
+    flow = DisplayFlow()
     candidates = []
-    seen_files = set()
-    for root in roots:
-        for rpy_file in sorted(root.rglob('*.rpy')):
-            if rpy_file in seen_files:
-                continue
-            seen_files.add(rpy_file)
-            if _EXCLUDE_DIRS & set(rpy_file.relative_to(game_path).parts[:-1]):
-                continue
-            try:
-                content = rpy_file.read_text(encoding='utf-8', errors='ignore')
-            except OSError:
-                continue
-            try:
-                rel = rpy_file.relative_to(base).as_posix()
-            except ValueError:
-                # 游戏根目录（game/ 之外）的 .rpy 不属于 base，
-                # 改用相对 game_path 的路径，避免整个扫描崩溃
-                rel = rpy_file.relative_to(game_path).as_posix()
-            _scan_file(str(rpy_file), rel, content, candidates)
+    from services.transfer_progress import tracked
+    paths = dict.fromkeys(p for root in roots for pattern in ('*.rpy', '*.rpym')
+                          for p in sorted(root.rglob(pattern))
+                          if not _EXCLUDE_DIRS.intersection(p.relative_to(game_path).parts[:-1]))
+    for rpy_file in tracked(paths, progress, '正在扫描内嵌文本'):
+        try:
+            content = rpy_file.read_text(encoding='utf-8', errors='ignore')
+        except OSError:
+            continue
+        try:
+            rel = rpy_file.relative_to(base).as_posix()
+        except ValueError:
+            # 游戏根目录（game/ 之外）的 .rpy 不属于 base，
+            # 改用相对 game_path 的路径，避免整个扫描崩溃
+            rel = rpy_file.relative_to(game_path).as_posix()
+        candidates.extend(scan_display_literals(str(rpy_file), rel, content))
+        _scan_file(str(rpy_file), rel, content, candidates)
+        flow.collect(str(rpy_file), rel, content)
 
+    candidates.extend(flow.candidates())
+    # 同一位置只有一次审查。已有屏幕属性保留历史应用方式和插值键。
+    candidates = list({(c.file, c.line, c.col_start): c for c in candidates}.values())
+    # 同行同字面量共享一个数据库条目。若显示实参必须原样传递，
+    # 屏幕文字也使用原始键，不能因为它在行首先入库而丢失实参的译文。
+    exact = {(c.file, c.line, c.raw): c.text for c in candidates if c.table_only}
+    for c in candidates:
+        if (key := (c.file, c.line, c.raw)) in exact:
+            c.text = exact[key]
+            c.table_only = True
     candidates.sort(key=lambda c: (c.rel_file, c.line, c.col_start))
     return candidates
+
+
+def _display_branches(line, match):
+    """只取显示表达式的结果分支，不扫描条件、下标、动作、样式或跳转名。"""
+    from display_flow import parenthesized
+    start = match.end() - 1
+    expr = parenthesized([line], 0, start)
+    try:
+        tree = ast.parse(expr, mode='eval')
+    except (SyntaxError, ValueError, RecursionError):
+        return
+    stack = [tree.body]
+    encoded = expr.encode()
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.IfExp):
+            stack.extend((node.body, node.orelse))
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            stack.extend((node.left, node.right))
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            raw = encoded[node.col_offset:node.end_col_offset].decode()
+            if _PY_STRING_RE.fullmatch(raw):
+                yield start + len(encoded[:node.col_offset].decode()), raw
 
 
 def _scan_file(file_path: str, rel_file: str, content: str, out: list):
     """扫描单个 .rpy 文件，把候选写入 out"""
     scope_stack = []      # [(indent, kind, name)]，screen/label 作用域
     py_indent = None      # python 块的内容缩进（None=不在 python 块中）
-    define_balance = 0    # define/default 表达式的括号余额（>0 表示跨行继续）
+    expression_depth = 0  # Python 逻辑行的括号层数，反编译的续行可以从第 0 列开始
     triple_quote = None   # 三引号块状态（''' 或 \"\"\"）
     all_lines = content.split('\n')
 
@@ -343,7 +408,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
         raw_line = _without_comment(raw_line)
         stripped = raw_line.strip()
         # 弹出缩进不大于当前行的作用域 / python 块
-        if stripped:
+        if stripped and not expression_depth:
             while scope_stack and indent <= scope_stack[-1][0]:
                 scope_stack.pop()
             if py_indent is not None and indent <= py_indent:
@@ -362,7 +427,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
                     # 字符串参数（渲染时被 kwarg 引用，是常见漏提取点）
                     for km in _KWARG_STR_RE.finditer(raw_line):
                         kw_literal = km.group(2)
-                        kw_text = add_tflag(_unescape(kw_literal[1:-1]))
+                        kw_text = _unescape(kw_literal[1:-1])
                         if _is_noise(kw_text, 'screen'):
                             continue
                         out.append(Candidate(
@@ -370,7 +435,8 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
                             col_start=km.start(2), col_end=km.end(2),
                             raw=kw_literal, text=kw_text, kind='screen',
                             hint=f'{m.group(1)}界面·参数默认',
-                            confidence=_confidence(kw_text, 'screen'),
+                            # 默认值也可能传给跳转、资源或比较。保留旧候选供复核。
+                            confidence='low', table_only=True,
                         ))
                 break
 
@@ -388,6 +454,10 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
 
         # ---- A 类：屏幕语言裸字符串 ----
         for m in _SCREEN_STRING_RE.finditer(raw_line):
+            if m.start() != indent and m[1] != 'tooltip' and not re.match(r'^\s*show\s+$', raw_line[:m.start()]):
+                continue
+            if m[1] == 'tooltip' and any(q.start() < m.start() < q.end() for q in _PY_STRING_RE.finditer(raw_line)):
+                continue
             raw_literal = m.group(2)
             text = add_tflag(_unescape(raw_literal[1:-1]))
             if _is_noise(text, 'screen'):
@@ -405,22 +475,14 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
         # ---- A 类补充：括号屏幕表达式里的字符串 ----
         # textbutton ("None!" if not x else "Theoretical Research") —
         # A 类正则要求字面量紧跟关键字，括号表达式内的漏提
-        if _SCREEN_PAREN_RE.search(raw_line):
-            for m in _PY_STRING_RE.finditer(raw_line):
-                # 跳过 _SCREEN_STRING_RE 已覆盖的位置（避免重复）
-                if any(sm.start(2) == m.start()
-                       for sm in _SCREEN_STRING_RE.finditer(raw_line)):
-                    continue
-                # 已包 _() 跳过
-                if _string_prefix(raw_line, m.start()) or _wrapped(raw_line[:m.start()]):
-                    continue
-                raw_literal = m.group(0)
+        if prop := _SCREEN_PAREN_RE.match(raw_line, indent):
+            for col, raw_literal in _display_branches(raw_line, prop):
                 text = add_tflag(_unescape(raw_literal[1:-1]))
                 if _is_noise(text, 'screen'):
                     continue
                 out.append(Candidate(
                     file=file_path, rel_file=rel_file, line=line_no,
-                    col_start=m.start(), col_end=m.end(),
+                    col_start=col, col_end=col + len(raw_literal),
                     raw=raw_literal, text=text, kind='screen',
                     hint=make_hint('按钮表达式'),
                     confidence=_confidence(text, 'screen'),
@@ -449,7 +511,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
         in_python = False
         if py_indent is not None:
             in_python = True
-        if define_balance > 0:
+        if expression_depth > 0:
             in_python = True
         if stripped.startswith('$'):
             in_python = True
@@ -466,7 +528,7 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
             # Character/DynamicCharacter 定义行（允许括号前有空格）：
             # 名字走人名管线，不在这里标记
             if re.search(r'\bCharacter\s*\(', stripped):
-                define_balance = 0
+                expression_depth = 0
                 continue
 
         if in_python:
@@ -535,7 +597,18 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
                         prev = all_lines[j].rstrip()
                         if prev.endswith('\\') or prev.endswith(('"', "'")):
                             continue
-                quote = raw_literal[0]
+                # Python 转义的控制字符不能删除或猜成普通字母。仅将自然语言中的
+                # 异常转义作为风险项交给人工，保留真实查表键，排除路径。
+                if re.search(r'\s\\[abfrv]', raw_literal) and not re.search(r'[/]|\\(?![abfrv])', raw_literal):
+                    try:
+                        value = ast.literal_eval(raw_literal)
+                    except (SyntaxError, ValueError):
+                        continue
+                    if len(value.split()) >= 3 and not _is_noise(value, 'python'):
+                        out.append(Candidate(file_path, rel_file, line_no, m.start(), m.end(),
+                                             raw_literal, value, 'python', make_hint('含控制字符，请核对原文'),
+                                             'low', table_only=True))
+                    continue
                 text = add_tflag(_unescape(raw_literal[1:-1]))
                 dm = _DISPLAY_CALL_RE.search(before)
                 if _is_noise(text, 'screen' if dm else 'python'):
@@ -556,12 +629,12 @@ def _scan_file(file_path: str, rel_file: str, content: str, out: list):
                     confidence=conf,
                 ))
 
-        # define/default 跨行表达式：跟踪括号余额
-        if define_m or define_balance > 0:
-            define_balance += raw_line.count('{') + raw_line.count('[') + raw_line.count('(')
-            define_balance -= raw_line.count('}') + raw_line.count(']') + raw_line.count(')')
-            if define_balance < 0:
-                define_balance = 0
+        # 字符串里的插值、标点和注释不能改变下一行所属的作用域。
+        if in_python and not triple_quote:
+            code = _PY_STRING_RE.sub('', _TRIPLE_RE.sub('', raw_line))
+            expression_depth = max(0, expression_depth
+                                   + sum(code.count(ch) for ch in '([{')
+                                   - sum(code.count(ch) for ch in ')]}'))
 
 
 def apply_wrapping(candidates: list) -> tuple:

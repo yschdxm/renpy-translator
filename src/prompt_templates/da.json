@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Stilguide med overskrift, udelades hvis tom",
       "characters_text": "Relevante karakternavne for denne batch, hvis der er nogen",
-      "glossary_text": "Relevante ordlisteposter for denne batch, hvis der er nogen",
+      "glossary_text": "Indbygget reference for UI-strenge + Ordliste",
       "character_profile": "Talerprofil, tilføjet når den findes",
       "target_language": "Projektets målsprog",
       "target_language_rules": "Sprogspecifikke regler for det valgte målsprog"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Stilguide med overskrift, udelades hvis tom",
       "characters_text": "Relevante karakternavne for denne batch, hvis der er nogen",
-      "glossary_text": "Relevante ordlisteposter for denne batch, hvis der er nogen",
+      "glossary_text": "Indbygget reference for UI-strenge + Ordliste",
       "target_language": "Projektets målsprog",
       "target_language_rules": "Sprogspecifikke regler for det valgte målsprog"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "Målsprog: [[target_language]]\n[[target_language_rules]]\n\n[Opgave]\nAnalysér denne karakters dialog, og skriv en profil på dansk. Lad navnet og dialogen være uoversat.\n\n[Grundregler]\n- Bevar Ren'Py-variabler som [cleo_name] og [mc_name] nøjagtigt.\n- Ignorer markup som {i}, {/i} og {size=-5}, når talen analyseres.\n- Bevar kodevariabler, der begynder med $, uændrede.\n- Begræns alle oversættelsesråd til denne karakters linjer.\n\n[Svarformat]\nBrug præcis følgende felter, og medtag selvkontrollen:\n\nPersonality: <definerende træk>\nSpeech: <tone, sætningslængde, register og måden taleren formidler følelser på>\nVerbal tics: <gentagne vendinger, fyldord eller sætningsafslutninger, eller \"None\">\nForms of address: <hvordan karakteren tiltaler andre, med eksempler på navne, kælenavne, høflighedsformer eller fornærmelser>\nAppearance: <fysiske træk>\nHabits: <tilbagevendende adfærd>\nRelationships: <bånd til andre karakterer>\nBackstory: <relevant baggrundshistorie>\nRole: <funktion i historien>\nSample lines: <citér en eller to originale linjer, der bedst fanger karakterens stemme>\nTone advice: <interjektioner, partikler eller andre signaler, der bør bruges eller undgås på målsproget, eller \"None\">\nTranslation advice: <hvordan talerens tone, ordvalg og særprægede udtryk formidles>\n\n[SELF-CHECK]\nInsufficient evidence: <anfør træk, dialogen ikke dokumenterer, eller skriv \"None\">\n\n# Medtag kun overskriften, når der findes stilsignaler.\n[[?style_signals]]\n\n[Input]\nKarakter: \"[[en_name]]\"\nBatch [[batch_idx1]] af [[total_batches]]\nDialog:\n[[lines_text]]",
+    "default_text": "Målsprog: [[target_language]]\n[[target_language_rules]]\n\n[Opgave]\nAnalysér denne karakters dialog, og skriv en profil på dansk. Lad navnet og dialogen være uoversat.\n\n[Grundregler]\n- Bevar Ren'Py-variabler som [cleo_name] og [mc_name] nøjagtigt.\n- Ignorer markup som {i}, {/i} og {size=-5}, når talen analyseres.\n- Bevar kodevariabler, der begynder med $, uændrede.\n- Begræns alle oversættelsesråd til denne karakters linjer.\n\n[Svarformat]\nBrug præcis følgende felter, og medtag selvkontrollen:\n\nPersonality: <definerende træk>\nSpeech: <tone, sætningslængde, register og måden taleren formidler følelser på>\nVerbal tics: <gentagne vendinger, fyldord eller sætningsafslutninger, eller \"None\">\nForms of address: <hvordan karakteren tiltaler andre, med eksempler på navne, kælenavne, høflighedsformer eller fornærmelser>\nAppearance: <fysiske træk>\nHabits: <tilbagevendende adfærd>\nRelationships: <bånd til andre karakterer>\nBackstory: <relevant baggrundshistorie>\nRole: <funktion i historien>\nSample lines: <citér en eller to originale linjer, der bedst fanger karakterens stemme>\nTone advice: <interjektioner, partikler eller andre signaler, der bør bruges eller undgås på målsproget, eller \"None\">\nTranslation advice: <hvordan talerens tone, ordvalg og særprægede udtryk formidles>\n\n[SELF-CHECK]\nInsufficient evidence: <anfør træk, dialogen ikke dokumenterer, eller skriv \"None\">\n\n[[?dict_block]]\n\n# Medtag kun overskriften, når der findes stilsignaler.\n[[?style_signals]]\n\n[Input]\nKarakter: \"[[en_name]]\"\nBatch [[batch_idx1]] af [[total_batches]]\nDialog:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Registrerede talemønstre, der skal kontrolleres mod dialogen]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Samlet antal batcher",
       "style_signals": "Automatisk registrerede talemønstre med overskrift, når de findes",
       "target_language": "Projektets målsprog",
-      "target_language_rules": "Sprogspecifikke regler for det valgte målsprog"
+      "target_language_rules": "Sprogspecifikke regler for det valgte målsprog",
+      "dict_block": "Ordliste"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "Målsprog: [[target_language]]\n[[target_language_rules]]\n\nDu er en erfaren spillokaliseringsmedarbejder. Udfør begge opgaver nedenfor.\n\n[Opgaver]\n1. Oversæt karakterens navn til målsproget. Udled personlighed, baggrund og kulturel kontekst fra dialogen. Vælg en fonetisk gengivelse, en oversættelse af betydningen eller en blanding, der passer til karakteren. Bevar ordspil, lydassociationer og kulturelle referencer. Følg stilen i eksisterende navne.\n2. Skriv en karakterprofil på dansk ud fra dialogen. Citér eksempellinjer på originalsproget.\n\n[Grundregler]\n- Bevar Ren'Py-variabler som [cleo_name] og [mc_name] nøjagtigt.\n- Ignorer markup som {i}, {/i} og {size=-5}, når talen analyseres.\n- Bevar kodevariabler, der begynder med $, uændrede.\n- Begræns alle oversættelsesråd til denne karakters linjer.\n\n[Svarformat]\nBrug præcis dette format, og tilføj intet andet:\n\n[NAME]\nTranslation: <navn på målsproget>\n\n[PROFILE]\nPersonality: <definerende træk>\nSpeech: <tone, sætningslængde, register og måden taleren formidler følelser på>\nVerbal tics: <gentagne vendinger, fyldord eller sætningsafslutninger, eller \"None\">\nForms of address: <hvordan karakteren tiltaler andre, med eksempler på navne, kælenavne, høflighedsformer eller fornærmelser>\nAppearance: <fysiske træk>\nHabits: <tilbagevendende adfærd>\nRelationships: <bånd til andre karakterer>\nBackstory: <relevant baggrundshistorie>\nRole: <funktion i historien>\nSample lines: <citér en eller to originale linjer, der bedst fanger karakterens stemme>\nTone advice: <interjektioner, partikler eller andre signaler, der bør bruges eller undgås på målsproget, eller \"None\">\nTranslation advice: <hvordan talerens tone, ordvalg og særprægede udtryk formidles>\n\n[SELF-CHECK]\nInsufficient evidence: <anfør træk, dialogen ikke dokumenterer, eller skriv \"None\">\n\n# Medtag kun overskriften, når eksisterende oversættelser findes.\n[[?dict_block]]\n\n# Medtag kun overskriften, når der findes stilsignaler.\n[[?style_signals]]\n\n[Input]\nKarakter: \"[[en_name]]\"\nBatch [[batch_idx1]] af [[total_batches]]\nDialog:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Eksisterende navneoversættelser til reference]",
+      "dict_block": "[Navneliste + Ordliste]",
       "style_signals": "[Registrerede talemønstre, der skal kontrolleres mod dialogen]"
     },
     "name": "Karakterprofil · Navn og analyse",
@@ -257,7 +258,7 @@
       "lines_text": "Dialog i denne batch",
       "batch_idx1": "Aktuelt batchnummer, startende ved 1",
       "total_batches": "Samlet antal batcher",
-      "dict_block": "Eksisterende navneoversættelser med overskrift, når de findes",
+      "dict_block": "Navneliste + Ordliste",
       "style_signals": "Automatisk registrerede talemønstre med overskrift, når de findes",
       "target_language": "Projektets målsprog",
       "target_language_rules": "Sprogspecifikke regler for det valgte målsprog"

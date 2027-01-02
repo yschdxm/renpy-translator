@@ -28,7 +28,7 @@ class _StubDB:
         return [{'variable': 'r', 'display_name': 'Ricardo', 'cn_name': '',
                  'profile_json': '', 'is_placeholder': False}]
 
-    def get_glossary_for_prompt(self):
+    def get_glossary_for_prompt(self, *, include_ui=True):
         return ''
 
     def get_characters_for_prompt(self):
@@ -248,3 +248,67 @@ def test_stop_saves_name_without_partial_profile_or_new_calls(stop_at):
         assert not _run(svc.translate_and_analyze('Ricardo', 'r'))
     assert len(tr.calls) == (1 if stop_at == 'first' else 2)
     assert db.cn_saved == [('Ricardo', '里卡多', 'r')] and not db.profiles_saved
+
+
+@pytest.mark.parametrize('mode', ['analyze', 'both'])
+def test_analysis_uses_game_terms_without_menu_reference(tmp_path, mode):
+    from db import ProjectDatabase
+    db = ProjectDatabase(tmp_path / 'names.db')
+    db.connect()
+    tr = _StubTranslator()
+    service = _service(db, tr)
+    try:
+        db.insert_characters([dict(variable='r', display_name='Ricardo')])
+        db.insert_dialogues([dict(file_path='test.rpy', line_number=1, character='r',
+                                  original_text='Welcome to Avalon.')])
+        db.add_glossary_term('Royal City', '王都', 'ui', 'ai')
+        db.add_glossary_term('Avalon', '阿瓦隆')
+        _run(service.translate_and_analyze('Ricardo', variable='r', mode=mode))
+        for prompt in (service._name_dictionary('Ricardo'), tr.calls[0]['prompt']):
+            terms = prompt.split('【术语表】')[1]
+            assert 'Royal City → 王都' in terms and 'Avalon → 阿瓦隆' in terms
+            assert '内置 UI 字符串参考' not in prompt and 'Save Slot → 存档位' not in prompt
+        assert 'Save Slot → 存档位' in db.get_glossary_for_prompt()
+    finally:
+        service.close()
+        db.close()
+
+
+@pytest.mark.parametrize('mode', ['name', 'both'])
+async def test_name_note_rejected_without_retry(mode):
+    source = '[hero] (Text)'
+    bad = '[hero]（变量占位符，保留原样，不翻译）'
+    db = _StubDB(_rows(3))
+    model = _StubTranslator()
+    model.RESULT = model.RESULT.replace('里卡多', bad)
+
+    def translate(name, **kwargs):
+        model.calls.append(name)
+        return bad
+
+    model.translate_name = translate
+    service = NameTranslationService(db, model, None, _StubLogger())
+    try:
+        assert not await service.translate_and_analyze(source, 'r', mode)
+        assert not db.cn_saved
+        assert len(model.calls) == 1
+        assert bool(db.profiles_saved) == (mode == 'both')
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize('translated, flagged', [
+    ('[hero]（短信）', False), ('[hero] (Text)', False),
+    ('[hero]（變數佔位符，保留原樣）', True),
+    ('[hero] (variable placeholder, do not translate)', True),
+    ('[hero]（不翻译）', True), ('[hero]（译者注：玩家名）', True),
+    ('[hero]（不翻译的人）', False),
+])
+def test_name_note_check(monkeypatch, translated, flagged):
+    from translator import AITranslator, TranslationConfig
+    from services.translation_quality import has_name_note
+
+    model = AITranslator(TranslationConfig(api_key='offline', api_base='http://127.0.0.1:1/v1'))
+    monkeypatch.setattr(model, '_call_api', lambda **kw: translated)
+    assert model.translate_name('[hero] (Text)') == ('' if flagged else translated)
+    assert not has_name_note(translated, translated)

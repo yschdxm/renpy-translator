@@ -269,15 +269,17 @@ async def test_conflict_list_endpoint_returns_full_list(tmp_path):
         return fn(*args)
 
     state = SimpleNamespace(
-        db=db, db_call=db_call, root=str(tmp_path), current_project='p',
-        project_manager=SimpleNamespace(project_dir=lambda name: tmp_path))
+        db=db, db_call=db_call, run_sync=db_call, root=str(tmp_path), current_project='p',
+        translator=None, project_manager=SimpleNamespace(project_dir=lambda name: tmp_path))
 
     result = await list_conflicts(state)
 
+    assert result['model_revision'] == ''
     assert len(result['rows']) == 25
     assert set(result['rows'][0]) == {
         'kind', 'label', 'original', 'entry', 'injected',
-        'variable', 'term_type', 'source', 'entry_kind', 'entry_id'}
+        'variable', 'term_type', 'source', 'entry_kind', 'entry_id', 'revision'}
+    assert len(result['rows'][0]['revision']) == 64 and result['project'] == 'p'
     assert (result['rows'][0]['entry_kind'], result['rows'][0]['entry_id']) == ('ui', 1)
     # 导出页告警仍只带前 20 条样例
     assert scan_override_conflicts(db)['count'] == 25

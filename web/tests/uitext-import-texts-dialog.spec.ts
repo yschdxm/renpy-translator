@@ -133,7 +133,9 @@ describe('ImportTextsDialog', () => {
       expect(findButton('导入')!.disabled).toBe(false)
 
       findButton('导入')!.click()
+      findButton('导入')!.click()
       await flushPromises()
+      expect(fetchMock.mock.calls.filter(([url]) => url === '/api/current/import/texts')).toHaveLength(1)
 
       const uploadCall = fetchMock.mock.calls.find(([u]) => u === '/api/current/import/texts')
       expect(uploadCall).toBeTruthy()
@@ -176,6 +178,8 @@ describe('ImportTextsDialog', () => {
       await flushPromises()
       expect(document.body.textContent).toContain('翻译 Word：按行顺序对应写回译文')
 
+      const typeLabels = Array.from(document.querySelectorAll('.n-checkbox'), el => el.textContent?.trim())
+      expect(typeLabels).toEqual(expect.arrayContaining(['术语表', 'UI 字符串']))
       // 取消类型勾选 -> 警告不提交
       clickCheckbox('UI 字符串')
       await flushPromises()

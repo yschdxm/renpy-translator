@@ -2,6 +2,14 @@
 
 [README](README.md) · [Nedlastinger](https://github.com/yschdxm/renpy-translator/releases)
 
+**Import**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+En ZIP kan inneholde mapper, en annen ZIP med spillet eller en APK med RPA-filer. Du kan også velge separate RPA-filer sammen med hovedpakken. Hvis flere spill eller plattformer oppdages, pakker du ut den ytre ZIP-filen og velger én utgave.
+
+Originalpakke med samme versjon for målplattformen (valgfritt) · ZIP / APK / XAPK / APKS
+
+**Eksport**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Eksperimentell)
+
 Importer spillmappen eller ZIP-filen til et lokalt prosjekt i Ren'Py-oversetteren, kontroller oversettelsene, og eksporter en spillkopi som kan testes.
 
 Importer bare spill du stoler på og har tillatelse til å behandle. Modellforespørsler kan inneholde originaltekst, oversettelser og kontekst og medføre kostnader. Prøv først å oversette litt tekst.
@@ -21,6 +29,8 @@ Modellkonfigurasjon → Nytt prosjekt → Navn og figurer → UI-strenger → Di
 [मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](../vi/guide.md) · [Bahasa Indonesia](../id/guide.md) · [Bahasa Melayu](../ms/guide.md) · [Filipino](../fil/guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
 
 ## 1. Modellkonfigurasjon
+
+Startside → Innstillinger → Modeller
 
 ![Modellkonfigurasjon](../screenshots/07-settings.png)
 
@@ -58,6 +68,16 @@ Før du oppgraderer programmet, eksporterer du en prosjektpakke, avslutter bakgr
 
 ![Prosjektadministrasjon](../screenshots/01-projects.png)
 
+Lagre endringene og lukk prosjektets faner i alle vinduer før du reparerer eller oppdaterer prosjektet.
+
+På startsiden kan du administrere prosjekter, konfigurere modeller og se bruksstatistikk og programlogger. Under Prosjekter på startsiden kan du åpne flere prosjekter samtidig og arbeide med hvert prosjekt i en egen fane.
+
+Dra en fane ut av vinduet for å se to prosjekter side om side. Hvis det nye vinduet ikke kan åpnes, forblir den opprinnelige fanen åpen. Fanen følger musepekeren mens du drar den.
+
+Prosjekter bruker den globale modellen som standard. Velg en annen konfigurasjon under «Oversettelsesmodus» i prosjektet. Hvis du sletter den, må du velge en ny før du sender flere forespørsler.
+
+Dra prosjektfanen til fanelinjen i et annet vindu for å flytte den dit. Et tilleggsvindu lukkes automatisk når du flytter eller lukker den siste fanen. Lokale utkast lagres automatisk. Velg Lagre for å bruke endringene i prosjektet. Velg Utkast · Eksporter i prosjektbiblioteket for å hente lokale utkast, også dem du beholdt da du slettet et prosjekt. Via LAN lagres utkast bare i den gjeldende nettleserøkten.
+
 En prosjektpakke lagrer oversettelsesarbeidet, en sikkerhetskopi av originalspillet brukes til reparasjon eller til å opprette et annet prosjekt, og det eksporterte spillet brukes til prøvekjøring. De tre kan ikke erstatte hverandre.
 
 ### Nytt prosjekt
@@ -68,11 +88,13 @@ Velg ett av 41 målspråk når du oppretter et prosjekt. Standard målspråk fø
 
 Velg originalspillets rotkatalog med underkatalogen `game/`, en ZIP-fil eller en sikkerhetskopi av originalspillet. Eksisterende prosjektpakker kan importeres i prosjektbiblioteket. Ved behov pakker programmet ut `.rpa`, bruker unrpyc på `.rpyc`-filer uten kildekode og lager deretter oversettelsesmaler med Ren'Py SDK før de importeres til SQLite. Windows-utgivelsen inneholder dekompileringskomponenter.
 
-Hvis spillet allerede har en oversettelse til målspråket, kan du velge blant følgende alternativer.
+Hvis en eksisterende oversettelse blir funnet mens et prosjekt opprettes eller oppdateres i bakgrunnen, åpnes en ny bekreftelsesdialog.
 
-- **Behold oversettelsen og fortsett** beholder eksisterende oversettelser og fortsetter med tomme oppføringer. Hvis katalogen inneholder flere ulike oversettelser, må du først kontrollere skriptlaget og katalogen.
-- **Slett oversettelsen** fjerner bare målkatalogen fra arbeidskopien og genererer malene på nytt.
-- **Avbryt**: avbryt opprettelsen.
+Når du oppretter eller oppdaterer et prosjekt, gjenkjenner appen vanlige alternative navn for alle 41 målspråk. Både `chinese` og `schinese` betyr forenklet kinesisk. Hvis «Fant eksisterende oversettelser» viser én entydig måloversettelse, kan du velge **Importer eksisterende oversettelser**, **Slett oversettelsen og oversett på nytt** eller **Avbryt**.
+
+Er det flere oversettelser, kan du se en forhåndsvisning, krysse av for dem du vil ha, og velge **Importer valgte oversettelser**. Ved regionale varianter eller ukjente koder må du bekrefte at oversettelsen skal brukes for gjeldende målspråk. Velg **Hopp over importen** hvis ingen oversettelse samsvarer tydelig. Mangler kommentarer med originalteksten, gjenoppretter appen oversatte replikker som samsvarer med spillmalene.
+
+Du kan bare slette når mappen entydig tilhører måloversettelsen. Bare denne oversettelsen fjernes fra spillkopien, og malene lages på nytt. Originalspillet, andre språkversjoner og manuelle oversettelser i prosjektet bevares. Ingen forespørsler som koster penger, sendes automatisk.
 
 Å rette gjenkjent kildespråk endrer ikke oversettelsesmålet. Versjonsoppdatering, reparasjon og import av prosjektpakker beholder prosjektets opprinnelige mål. Import mellom prosjekter krever samme målspråk, og forenklet og tradisjonell kinesisk kan ikke importeres direkte til hverandre. Hvis et eldre prosjekt har et oversettelseslag som ikke kan gjenkjennes, må du ta en sikkerhetskopi først og deretter kontrollere språket i eksisterende oversettelser i prosjektets språkpanel. Bekreftelse konverterer ikke oversettelsene.
 
@@ -84,15 +106,17 @@ Standardplasseringen er `backups/originals` under datakatalogen. Du kan velge en
 Bare én kopi av et identisk arkiv beholdes. Hvis opprettelse eller oppdatering av prosjektet ikke fullføres, finner du ferdige sikkerhetskopier under «Ikke tilknyttet».
 
 - I et eldre prosjekt kan du klikke «Legg til sikkerhetskopi for prosjektet», velge prosjektet og oppgi katalogen eller ZIP-filen for originalspillet i samme versjon.
-- «Reparer prosjekt» velger først den tilknyttede sikkerhetskopien og kontrollerer SHA-256 før bruk. Du kan også velge «Opprett prosjekt fra sikkerhetskopi».
+- «Reparer prosjekt» velger først den tilknyttede sikkerhetskopien og kontrollerer SHA-256 før bruk. Du kan også velge «Opprett prosjekt fra sikkerhetskopi». Ved kontroll og utpakking av sikkerhetskopien vises behandlet og samlet datamengde.
 - Sletting av et prosjekt beholder sikkerhetskopien av originalspillet. De to nyeste historiske versjonene beholdes som standard, og eldre versjoner merkes «Kan ryddes bort». Kontroller alle tilknyttede prosjekter, merk dem og bekreft sletting før opprydding. Sletting av sikkerhetskopier av originalspillet sletter ikke oversettelser.
 - Hvis kontrollen av sikkerhetskopien mislykkes, kan du oppgi originalspillet på nytt. Hvis kilden inneholder symbolske lenker eller katalogkoblinger, må du ta vare på originalene selv og slå av sikkerhetskopiering denne gangen.
 
 ### Prosjektadministrasjon
 
+Bakgrunnsoppgaver fortsetter når du går tilbake til startsiden eller lukker en prosjektfane. Lagre endringene og lukk prosjektfanen før du oppdaterer prosjektet, gir det nytt navn eller sletter det.
+
 | Knapp | Forklaring |
 |---|---|
-| Åpne | Velg som gjeldende prosjekt (topplinjen oppdateres) |
+| Åpne | Åpner prosjektet i en egen fane eller bytter til fanen hvis den allerede er åpen |
 | Gi nytt navn | Endre prosjektnavnet uten å endre målspråk |
 | Oppdater prosjekt | Oppgrader prosjektet på stedet når en ny spillversjon kommer (se kapittel 12) |
 | Reparer prosjekt | Oppdater et eldre prosjekt med originalspillet etter en programoppgradering, og behold eksisterende oversettelsesdata |
@@ -103,6 +127,8 @@ Bare én kopi av et identisk arkiv beholdes. Hvis opprettelse eller oppdatering 
 
 ![Navn og figurer](../screenshots/02-names.png)
 
+Navneoversettelse og karakteranalyse bruker prosjekttermer fra dialog og UI-strenger. Bare den innebygde referansen for UI-strenger utelates.
+
 Navne- og figuranalyse kan suppleres etter hvert, og du kan oversette før alle figurer er behandlet. Fastsett oversatte navn for hovedfigurene først for å redusere uoverensstemmelser i navn.
 
 - **Behandle figurer samlet**　Merk figurene som skal behandles, klikk «Oversett valgte (antall)» øverst, og velg å oversette og analysere, bare oversette navn eller bare analysere. Avkrysningsboksen i tabellhodet endrer bare denne siden. Nedtrekksmenyen ved siden av tilbyr «Velg alle filterresultater». Figurer uten visningsnavn kan ikke velges. Utvalget beholdes når du blar mellom sider, men endring av søk eller filter tømmer det. Klikk «Opphev valg» eller trykk Esc for å gå tilbake til hele menyen. Batchhandlinger fyller bare ut det som mangler. Utfylte oversatte navn, innstillingen «Behold originalnavn» og eksisterende profiler beholdes.
@@ -111,6 +137,10 @@ Navne- og figuranalyse kan suppleres etter hvert, og du kan oversette før alle 
 - **Fjern analyse**　Fjerner analyseprofilene til de valgte figurene. Oversatte navn og eksisterende dialogoversettelser beholdes.
 
 Velg alle medlemmene i navnegruppen før du tømmer oversettelser.
+
+**Mulig merknad**　Filtrer lagrede navn for å se etter forklaringer på variabler. Nye merkede navn lagres ikke og oversettes ikke på nytt automatisk.
+
+**Oversettelsessjekk**　Under «Figurer», «UI-strenger» og «Dialog» kontrolleres bare oversatte oppføringer. «Oversikt» viser antall oppføringer som må sjekkes. Rett og lagre oversettelsen, eller ignorer advarsler og infomeldinger. Feil kan ikke ignoreres. Endringer i originalen eller oversettelsen utløser en ny kontroll. Velg oppføringene og bekreft «Oversett på nytt med AI». Det lages bare et utkast. Det kan koste penger. Før eksport kjøres en siste sikkerhetskontroll.
 
 ### Behold originalnavn
 
@@ -124,6 +154,14 @@ Filtrer, og merk bare figurene som skal konverteres. Utelat manuelt angitte navn
 
 ### Gjennomgang av navnetilknytninger
 
+Som standard filtrerer appen ut vanlige ord med små bokstaver som `you` og `woman` før den ser etter figurer med samme navn. For skriftsystemer uten store og små bokstaver sjekker den tiltaleformer og ordgrenser i språket.
+
+Som standard trenger du ikke å kontrollere en linje når en generell betegnelse bare finnes i oversettelsen. Appen bruker også teksten som følger, til å gjenkjenne pronomen først i en setning. Hvis betegnelsen er navnet på en figur, kan du merke den som egennavn.
+
+Enkelte beskrivelser, yrker og mediebetegnelser som bare finnes i oversettelsen, grupperes etter figur. Se eksemplene og bekreft automatisk modus for å kontrollere hver linje. Filtrer ventende linjer etter figur. En entydig oversettelse kan gi forslag om kobling ved vanlige ord eller avvik i stor og liten bokstav i artikkelen. Kontroller forslaget før du bekrefter. Kjente navn som bare finnes i oversettelsen, markeres med oransje for gjennomgang.
+
+Når appen leter etter mulige nye navn, filtrerer den bort vanlige funksjonsord, rop skrevet med bare store bokstaver og generelle betegnelser. På tysk og i skriftsystemer uten skille mellom store og små bokstaver bruker den ikke store bokstaver som tegn på et navn. Under «Figurer og tiltaleformer» skiller appen yrkestitler fra andre tiltaleformer og generelle betegnelser ut fra kildespråket. Pronomen og gruppebetegnelser regnes ikke som yrkestitler.
+
 Fra oversikten kan du gå direkte til oppføringer som må vurderes. Hvis flere figurer henter navn fra samme variabel, kan du under «Figurer og tiltaleformer» velge hvis oversatte navn som skal brukes i teksten. Figurene beholdes som egne oppføringer.
 
 1. Under **Klar til tilknytning** velger du en setning til venstre og sammenligner originaltekst, gjeldende oversettelse og tilknytningens virkning til høyre. Etter bekreftelse går du automatisk videre til neste oppføring.
@@ -135,7 +173,7 @@ Under «Behandlet» kan du merke oppføringer på tvers av sider og klikke «Ang
 
 Under **Behandlet** filtrerer du på **Ignorert**, velger setningen og klikker **Angre ignorering**. Hvis den opprinnelige tilknytningen fortsatt er gyldig og teksten er uendret, gjenopprettes tilknytningen. Hvis en eldre versjon ikke lagret tilknytningen, figuren er ugyldig eller teksten er endret, beholdes gjeldende tekst og matches på nytt.
 
-Avkrysningsboksen i tabellhodet omfatter alle sider i gjeldende kategori som oppfyller filteret. Før du starter AI-gjennomgang, kontrollerer du antallet som sendes, hvordan eksisterende resultater skal behandles, og tokenbudsjettet under avanserte alternativer. Navnegjennomgang kan lage bare forslag eller automatisk bruke resultater som oppfyller vilkårene. Når du angrer en batch, beholdes senere endringer.
+Avmerking ved linjens begynnelse beholdes på tvers av sider. Avkrysningsboksen i tabellhodet endrer bare denne siden, mens «Velg alle filterresultater» ved siden av dekker alle sider. Før du starter AI-gjennomgang, kontrollerer du antallet som sendes, hvordan eksisterende resultater skal behandles, og tokenbudsjettet under avanserte alternativer. Navnegjennomgang kan lage bare forslag eller automatisk bruke resultater som oppfyller vilkårene. Når du angrer en batch, beholdes senere endringer.
 
 - Bare generer forslag
 - Balansert (anbefalt) · Resultater med høy sikkerhet brukes automatisk. Andre beholdes som forslag eller venter på manuell bekreftelse.
@@ -156,7 +194,9 @@ Start oversettelse → Oversett alle uoversatte / Oversett gjeldende filterresul
 
 ### Gjennomgang av innebygd tekst
 
-Etter prosjektopprettelse eller versjonsoppdatering skanner programmet innebygd tekst automatisk i bakgrunnen med lokale regler og uten modellkall. Se fremdriften i oversikten, eller åpne **Gjennomgang av innebygd tekst** fra strengsiden. I eldre prosjekter og prosjekter der kildekoden er endret manuelt, kan du klikke **Skann på nytt**.
+Når du oppretter et prosjekt, viser oppgaven fremdriften for skanning av innebygd tekst og kobling av navn. Begge trinnene fullføres lokalt uten modellkall før oppgaven avsluttes. Etter en versjonsoppdatering skanner programmet innebygd tekst automatisk i bakgrunnen med lokale regler og uten modellkall. Se fremdriften i oversikten, eller åpne **Gjennomgang av innebygd tekst** fra strengsiden. I eldre prosjekter og prosjekter der kildekoden er endret manuelt, kan du klikke **Skann på nytt**.
+
+Når du har skannet et eldre prosjekt på nytt, kan du gå gjennom faste tekster som sendes til brukergrensesnittet via flere skript, for eksempel innholdet i SMS-er, svaralternativer og listeoverskrifter. Sjekk at teksten vises på skjermen før du bruker uttrekket. Disse faste verdiene lagres bare i oversettelsestabellen. La hoppmål, ressursnavn og verdier som brukes i spillogikken, stå uendret. Tekst i bilder skannes ikke.
 
 1. Velg tekst til venstre. Til høyre vises vurderingsgrunnlag, kildekodekontekst og bruksmåte automatisk. Du kan filtrere på tekst, fil og type.
 2. **Foreslått for uttrekk** lar deg legge til filterresultater på tvers av sider. **Krever vurdering** støtter manuell behandling eller første AI-vurdering ved behov. Tekst som bare brukes til ressurser eller logikk og er vurdert til å hoppes over, havner under **Foreslått å hoppe over**. **Fant risiko** kan inneholde tekst som brukes både til visning og logikk, så kontroller kildekoden. Merk oppføringer for å hoppe over dem eller legge dem til i ventende endringer på tvers av sider. Risikable oppføringer gir en ekstra advarsel.
@@ -194,21 +234,24 @@ Navne- og figuranalyse kan suppleres etter hvert, og du kan oversette før alle 
 
 Etter en feil eller et avbrudd kontrollerer du først den opprinnelige oppgaven i oppgavesenteret. Ved nye forsøk behandles bare ufullførte oppføringer i det opprinnelige omfanget. Hvis omfanget ikke kan bekreftes, går du tilbake til den opprinnelige siden og velger på nytt. Allerede sendte forespørsler kan fortsatt medføre kostnader.
 
+Hvis svarstrømmen brytes under satsvis oversettelse av dialog eller tekst i grensesnittet, prøver appen automatisk på nytt. Hver forespørsel får opptil 3 forsøk totalt og kan bli belastet flere ganger. Oppgaven stopper hvis tidsfristen for første svar eller videre utdata utløper.
+
 ## 7. Ordliste
 
 ![Ordliste](../screenshots/05-glossary.png)
 
 Når ordlisten er slått på, kan relevante termer brukes som referanse i senere oversettelser. Endring av termer skriver ikke om eksisterende oversettelser.
 
-- **Legg til term**: angi originaltekst (påkrevd), oversettelse og type (spillterm / UI-term).
-- **Søk**: søk med omtrentlig samsvar i originaltekst eller oversettelse. Kolonneoverskriftene «Originaltekst», «Oversettelse», «Kilde» og «Opprettet» kan klikkes for å sortere.
+- **Legg til**　Originaltekst (påkrevd) · Oversettelse · Tekstkilde (Dialog / UI-strenger / Ikke angitt)
+- **Registreringsmåte**　AI / Manuell / Importer / Navnegjennomgang
+- **Søk**: søk med omtrentlig samsvar i originaltekst eller oversettelse. Kolonneoverskriftene «Originaltekst», «Oversettelse», «Registreringsmåte» og «Opprettet» kan klikkes for å sortere.
 - **Rediger oversettelsen ved å klikke**: rett termer som AI har oversatt unøyaktig. Endringene gjelder umiddelbart i senere oversettelser.
 - **Slett**: krever en ny bekreftelse.
 
 Avmerking ved linjens begynnelse beholdes på tvers av sider. Avkrysningsboksen i tabellhodet endrer bare denne siden, og «Velg alle filterresultater» ved siden av dekker alle sider.
 
-- **Tøm valgte oversettelser**　Tømmer bare oversettelsene til de valgte termene og beholder originaltekst, type og kilde.
-- **Slett valgte termer**　Sletter de valgte termene og oversettelsene deres permanent. Handlingen kan ikke angres.
+- **Tøm valgte oversettelser**　Bare de valgte oversettelsene tømmes. Originalteksten, tekstkilden og registreringsmåten beholdes.
+- **Slett valgte oppføringer**　Sletter de valgte oppføringene og oversettelsene deres permanent. Handlingen kan ikke angres.
 
 ## 8. Eksport og import
 
@@ -266,11 +309,27 @@ Spillskriptene analyseres statisk og historien organiseres i et diagram etter sc
 
 ## 11. Eksporter spill
 
+Når standardnavnet for et tomt felt gjenkjennes, oversettes bare det. Navn spilleren skriver inn, beholdes uendret. Oversett standardnavnet og eksporter på nytt. I eldre lagringer uten registrert valg kan også et innskrevet navn som er identisk med standardnavnet, vises oversatt.
+
+- **ZIP med originalstruktur**　Ved vellykket eksport erstattes filen med samme navn.
+- **Pakker per plattform**　Velg minst én plattform (PC / macOS / Android). Pakkene lagres per kjøring og plattform.
+- **Kontroll før eksport → Eksportoversikt**　Automatisk retting kan endre oversettelser og medføre modellkostnader.
+
+Ved eksport til Android inngår nedlastinger i den samlede fremdriften. Mengden overførte data vises over fremdriftslinjen. Hvis totalstørrelsen er ukjent, vises bare den målte mengden nedlastede data uten prosenttall. Ved kopiering, pakking og kontroll av APK-ressurser vises mengden behandlede data over den samme linjen. Ved signering og kontroll av signaturen vises tiden som har gått, i sekunder.
+
+Pakk ut hele ZIP-filen for Android og installer APK-filen som beskrevet i README.txt. Ved første oppstart velger du mappen eller alle .rtdata-filene samtidig. Installasjonsveiledningen og meldingene om valg av deler i appen vises på prosjektets målspråk. Systemets filvelger bruker enhetens språk.
+
 ![Eksporter spill](../screenshots/06-export.png)
+
+**Løs navnekonflikter** · Merket av → Oversett på nytt med AI → Bekreft → Lagre
+
+Lager bare et utkast. Det kan koste penger.
 
 Rett skadde variabler eller merker i hver berørte oppføring. Ellers beholder oppføringene originalteksten ved eksport. Hvis en oversettelse er i konflikt med en term eller et personnavn med samme navn, brukes oppføringens egen oversettelse.
 
-Rett én oppføring om gangen → Lagre
+Oversettelsessjekk → Navn / Strenger / Dialog → Revider oversettelse → Lagre
+
+Originaltekst: `%dHP` · Feil `HP` · Revider oversettelse `%d HP`
 
 ### Metode for språkbytte
 
@@ -292,7 +351,7 @@ Programmet kontrollerer kompileringsfeil ved eksport. Automatisk reparasjon kan 
 
 Dekompilerte `.rpy`-filer fjernes automatisk. Eksportpakken bruker spillets opprinnelige skriptbytekode, og spillmotoren kompilerer oversettelsesfilene ved første oppstart. Prosjekter fra eldre programversjoner mangler denne sikkerhetskopien, og eksportpakken inneholder da bytekode som SDK-en har kompilert på nytt. Du får beskjed på eksportsiden og i oppgaveloggen.
 
-Den ferdige ZIP-filen ligger i `exports/<prosjektnavn>/<prosjektnavn>-translated.zip`. Pakk den ut for å kjøre spillet. «Åpne eksportkatalog» på siden tar deg direkte dit.
+**ZIP med originalstruktur**　Den ferdige ZIP-filen ligger i `exports/<prosjektnavn>/<prosjektnavn>-translated.zip`. Pakk den ut for å kjøre spillet. «Åpne eksportkatalog» på siden tar deg direkte dit.
 
 Se eksemplene for målspråket og varslene om manglende tegn først. Forhåndsvisningen kontrollerer bare noen tegn. Etter eksport må du også kontrollere linjebryting, høyre-til-venstre-oppsett, bokstavsammenføyning, avkuttede menyer og bytte tilbake til originalen i spillet.
 
@@ -300,7 +359,11 @@ Se eksemplene for målspråket og varslene om manglende tegn først. Forhåndsvi
 
 ### Oppdater prosjekt
 
+Lagre endringene, lukk prosjektfanen og finn prosjektet under Prosjekter på startsiden.
+
 Velg den nye spillversjonen (katalog eller ZIP). Eksisterende oversettelser, navn, termer og stilguide beholdes. Allerede oversatt tekst arves automatisk etter originalteksten, og bare ny eller endret tekst må oversettes. Prosjektet sikkerhetskopieres automatisk før oppdateringen, slik at du kan rulle tilbake.
+
+Du kan oppdatere med en utgave av samme spill for en annen plattform. Sjekk prosjektpakken før du deler den, siden den lagrer fjernede kildetekster og oversettelser. Oversettelsen gjenopprettes automatisk bare hvis originalen kommer tilbake i samme skriptenhet og språklag og det finnes ett entydig treff.
 
 Prosjektadministrasjon → Oppdateringsrapport
 
@@ -355,6 +418,8 @@ Bruk vanlige linjeskift i malen. Merker påvirker ikke oppsettet. Klikk en plass
 
 ## 14. Programlogger
 
+Startside → Innstillinger → Programlogger
+
 Under «Programlogger» kan du søke i logger innenfor oppbevaringsperioden og filtrere på nivå og modul. Klikk en hendelse i tidslinjen eller listen for å se detaljer. Slå på «Følg nyeste logger» for automatisk oppdatering.
 
 Programlogger lagres per dag på denne maskinen. De beholdes i 30 dager som standard, og dette kan justeres under «Logginnstillinger».
@@ -367,15 +432,18 @@ Tidslinjene for programlogger og forespørselslogger støtter zoom med rullehjul
 
 ## 15. Planlagte oppgaver
 
-La oppgaver kjøre automatisk til et bestemt tidspunkt. Du kan for eksempel kjøre batchoversettelse når modelltjenesten har lav pris: sett opp før du legger deg, og se resultatet neste dag. Opprett en oppgave under «Arbeidsflyt → Planlagte oppgaver» i sidefeltet. Parameterne kan være de samme som ved direkte kjøring, inkludert oversettelsesomfang, navnehåndtering og eksportvalg. Angi også **målprosjektet**. Til fastsatt tid bygges ressurser for prosjektet og oppgaven kjøres uavhengig av hvilket prosjekt som er åpent i grensesnittet.
+La oppgaver kjøre automatisk til et bestemt tidspunkt. Du kan for eksempel kjøre batchoversettelse når modelltjenesten har lav pris: sett opp før du legger deg, og se resultatet neste dag. Opprett en oppgave under «Startside → Arbeidsflyt → Planlagte oppgaver» i sidefeltet. Parameterne kan være de samme som ved direkte kjøring, inkludert oversettelsesomfang, navnehåndtering og eksportvalg. Angi også **målprosjektet**. Til fastsatt tid bygges ressurser for prosjektet og oppgaven kjøres uavhengig av hvilket prosjekt som er åpent i grensesnittet.
+
+Når du endrer navn på et prosjekt, tar de planlagte oppgavene i bruk det nye prosjektnavnet og settes på pause. Du kan aktivere dem igjen etter at du har kontrollert dem. Sletter du prosjektet, blir tidsplanene ugyldige. Et nytt prosjekt med samme navn arver dem ikke.
 
 - **Nedtelling**: angi forsinkelse i minutter, timer eller dager. Oppgaven kjøres én gang og deaktiveres deretter automatisk.
 - **Bestemt tidspunkt**: utløses én gang til angitt tid, eller kan settes til **daglig gjentakelse**.
 - **Tidsrom**: starter automatisk hver dag i tidsvinduet HH:MM–HH:MM, som kan krysse midnatt, for eksempel 23:00–05:00. **Når tidsvinduet slutter, avbrytes pågående oppgaver automatisk** etter at gjeldende batch er fullført. Velg én gang eller daglig gjentakelse.
 
 - Passerte tidspunkter og tidsvinduer **tas ikke igjen**. De hoppes over hvis maskinen er slått av eller tjenesten ikke kjører.
-- Utløste oppgaver vises i oppgavesenteret (statuslinjen eller bjellesymbolet nederst), der du følger fremdrift og behandler feil og bekreftelser. Oppgaver som krever manuell bekreftelse, for eksempel innebygd tekst, blir stående på «Venter på bekreftelse» i oppgavesenteret.
-- Støttede oppgavetyper er batchoversettelse av dialog og UI, navneoversettelse med analyse, eksport av spill, uttrekk av innebygd tekst, gjenoppbygging av kilder til grensesnitttekst, bygging av historie- og relasjonsdiagrammer, eksport av prosjektpakker og nye forsøk på mislykkede oppføringer.
+- Utløste oppgaver vises i oppgavesenteret, der du følger fremdrift og behandler feil og bekreftelser. Oppgaver som krever manuell bekreftelse, for eksempel uttrekk av innebygd tekst, blir stående på «Venter på bekreftelse» i oppgavesenteret.
+- Du kan planlegge 15 oppgavetyper. Automatisk søk etter innebygd tekst bruker bare lokale regler, uten å kalle opp modellen eller be om bekreftelse. Bare sikkerhetskopien av det opprinnelige spillet som allerede er knyttet til målprosjektet, blir kontrollert.
+- Støttede oppgavetyper er batchoversettelse av dialog og UI, navneoversettelse og karakteranalyse hver for seg eller sammen, eksport av spill, uttrekk av innebygd tekst, gjenoppbygging av kilder til grensesnitttekst, bygging av historie- og relasjonsdiagrammer, eksport av prosjektpakker og nye forsøk på mislykkede oppføringer.
 
 Planlagte oppgaver leser reglene fra prosjektet de tilhører. Hvis en mal ikke er bekreftet, sendes ingen modellforespørsel denne gangen. Se forrige status i oppgavesenteret, åpne prosjektet og start samme handling manuelt for å kontrollere malen.
 
@@ -389,9 +457,9 @@ Slå på funksjonen under «Innstillinger → MCP-tilkobling» i sidefeltet. End
 http://127.0.0.1:7861/mcp/
 ```
 
-Porten følger miljøvariabelen `PORT`, med 7861 som standard. Innstillingssiden viser den faktiske adressen og lar deg kopiere den med ett klikk.
+Miljøvariabelen `PORT` angir den foretrukne lokale porten (standard 7861). MCP bruker porten den lokale tjenesten faktisk lytter på. Hvis adressen endres, kopierer du den nye MCP-adressen med ett klikk fra innstillingene og oppdaterer den i eksterne klienter.
 
-For en vanlig MCP-klient velger du Streamable HTTP som transport og angir endepunktet ovenfor som URL. Hvis et token er angitt, legger du til forespørselshodet `Authorization: Bearer <token>`.
+For en vanlig MCP-klient velger du Streamable HTTP som transport og angir den gjeldende adressen fra innstillingene som URL. Hvis et token er angitt, legger du til forespørselshodet `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -403,7 +471,11 @@ claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
 
 Koble klienten til på nytt og oppdater verktøylisten etter at du har byttet omfang.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Arbeidsflyt for langvarige oppgaver
 
@@ -431,7 +503,7 @@ Programmet må ha minst én skrift for å eksportere et spill. Hvis ingen finnes
 
 ## 18. Skriftkonfigurasjon
 
-Prosjektets skriftkonfigurasjon og eksportforhåndsvisninger med en skriftfil viser både målspråket og grensesnittspråket, én gang hvis de er like. Den faste engelske sammenligningen er fjernet. Forhåndsvisningen viser bare noen tegn. Se eksemplene og varslene om manglende tegn først. Etter eksport må du også kontrollere linjebryting, høyre-til-venstre-oppsett, bokstavsammenføyning, avkuttede menyer og bytte tilbake til originalen i spillet.
+Prosjektets skriftkonfigurasjon og eksportforhåndsvisninger med en skriftfil viser både målspråket og grensesnittspråket, én gang hvis de er like. Hvis spillets originalspråk er kjent og skiller seg fra begge språkene, viser skriftinnstillingene for prosjektet også en tekstprøve på originalspråket. Forhåndsvisningen viser bare noen tegn. Se eksemplene og varslene om manglende tegn først. Etter eksport må du også kontrollere linjebryting, høyre-til-venstre-oppsett, bokstavsammenføyning, avkuttede menyer og bytte tilbake til originalen i spillet.
 
 Her velger du hva hver spillskrift skal erstattes med ved eksport. Konfigurasjonen lagres i prosjektet, og endringene gjelder først etter ny eksport.
 
@@ -446,6 +518,10 @@ Her velger du hva hver spillskrift skal erstattes med ved eksport. Konfigurasjon
 Hvis ingen skriftfiler kan forhåndsvises, forklarer siden dette direkte. Skrifter som nettleseren ikke kan tolke direkte, inkludert `.ttc`, forsøkes vist som motorbilder uten garanti for alle tegnformer. Skriften kan fortsatt brukes til erstatning.
 
 ## 19. Bruksstatistikk
+
+Startside → Innstillinger → Bruksstatistikk
+
+Automatisk oppdatering beholder side, sortering og rulleposisjon. Rapporten viser hvilke priser som kan fastslås å mangle, og antall berørte forespørsler for hver.
 
 Velg start- og sluttdato, og filtrer etter prosjekt, leverandør, modell, oppgave eller status. Vis trender per time, dag, måned eller år. Fargelegg etter modell, token-type eller prosjekt, hold pekeren over en verdi for å se forbruk, og klikk en søyle for å se perioden i detalj.
 
@@ -463,13 +539,33 @@ Som standard prises bare forespørsler som sendes etter lagring. Når du merker 
 
 Angi enhetspriser på nytt etter bytte av leverandør eller API-adresse.
 
+**Startside → Innstillinger → Bruksstatistikk → Kvoter og budsjetter · Kun lokal tilgang**
+
+- **Felles grense for samtidige forespørsler · RPM · TPM** Alle prosjekter deler grensene. RPM begrenser forespørsler per minutt og TPM tokener per minutt. 0 betyr ubegrenset.
+- **Daglig kostnadsgrense** Et budsjettvarsel gir bare beskjed. Et strengt budsjett blokkerer forespørsler ved for lav saldo, manglende priser eller ubekreftet kostnadstak. Angi dagsgrensen etter valuta og UTC-forskyvning. Et strengt budsjett reserverer maksimal kostnad for fakturerbare inn- og utdata før hvert forsøk, også ved nye forsøk. Det blokkerer også forespørsler ved ukjent saldo eller udekket valuta.
+- **Maksimal fakturerbar inndata per modell (Token)** Oppgi grensen per forespørsel som er bekreftet av leverandøren, inkludert meldinger, verktøy og hurtigbuffer.
+- **Må kontrolleres → Bekreft kostnad** Bruk leverandørens faktura. Ikke oppgi 0 for ukjente kostnader. Utelat nøkler og meldingsinnhold. Hvis reservasjonen overskrides, bekreft kostnaden under «Avregnet» før du sender flere forespørsler.
+
 > Etter oppgradering fra v0.5.16 kan du fortsatt se lagrede eldre forespørselsdetaljer, men de tas ikke med i forbrukssammendraget. Kontroller tidligere kostnader mot leverandørens faktura.
 
 ## 20. Preferanser
 
+**Preferanser → LAN-tjeneste** · Av som standard. Koble til via HTTPS etter aktivering. Aktiver bare på klarerte nettverk. Innloggede brukere kan redigere prosjekter, kjøre oppgaver og bruke konfigurerte betalingsmodeller.
+
+Som standard prøver den lokale tjenesten først port 7861 og LAN-tjenesten port 7862. Hvis den foretrukne porten er i bruk eller reservert av systemet, velger tjenesten automatisk en ledig port og viser både den foretrukne og den faktiske adressen. Innstillingene endres ikke. Neste gang tjenesten starter, prøver den den foretrukne porten først. Du finner den gjeldende HTTPS-adressen i innstillingene for LAN-tjenesten.
+
+Hvis den gamle adressen ikke lenger fungerer etter at du har byttet nettverk, kontrollerer du den foreslåtte lokale IPv4-adressen til denne maskinen og klikker på «Bruk innstillinger». Hvis du lar passordfeltet stå tomt, beholdes det gjeldende passordet.
+
+- Tillat LAN-tilgang → LAN IPv4 → Port (7862) → Passord (Minst 12 tegn) → Bruk innstillinger
+- `https://192.168.1.10:7862` · Brukernavn `rt` · Kontroller SHA-256-fingeravtrykket til det selvsignerte sertifikatet før innlogging.
+- Styres av miljøvariabler · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Minst 12 tegn)
+- **Velg fil** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Bane → Les direkte uten opplasting. Velg hovedpakken og delene samlet.
+  - LAN → HTTPS
+
 Programspråket følger systemet som standard. Under «Preferanser» kan du velge språk for grensesnittet, promptene og nye analysebeskrivelser. Standard målspråk for nye prosjekter følger programspråket, men kan endres under «Preferanser» eller når du oppretter et prosjekt. Eksisterende prosjekter beholder sitt faste målspråk. Bytte av grensesnittspråk endrer ikke spilloversettelser, tidligere analyser eller pågående oppgaver. Neste gang en planlagt oppgave utløses, brukes gjeldende programspråk.
 
-Preferanser lagres automatisk. Hvis lagringen mislykkes, kan du klikke «Prøv å lagre på nytt». Flytting av datakatalogen krever fortsatt egen bekreftelse.
+Preferanser lagres automatisk. Hvis lagringen mislykkes, kan du klikke «Prøv å lagre på nytt». Flytting av datakatalogen krever fortsatt egen bekreftelse. I Preferanser finner du informasjon om programmet og kan se etter oppdateringer.
 
 Hvis du oppgraderer en eldre installasjon på et ikke-kinesisk system, kontrollerer du programspråket først. Eldre egendefinerte maler på forenklet kinesisk beholdes under forenklet kinesisk. For å fortsette å bruke dem bytter du tilbake til forenklet kinesisk, eller kopierer dem til et utkast på gjeldende språk i promptinnstillingene, kontrollerer dem og lagrer.
 
@@ -501,13 +597,21 @@ Det aktive laget skiller mellom store og små bokstaver. Eldre skrivebeskyttede 
 
 ## 22. Prosjektoversikt
 
-Når oppsettet er fullført, viser prosjektbiblioteket en sjekkliste fra modellkonfigurasjon til eksport og prøvekjøring. Åpne et prosjekt for å fortsette i oversikten. Du kan også når som helst klikke «Hjelp og om → Kom i gang» øverst til høyre og gå til trinnet du vil lese om.
+Åpne oppgavesenteret fra sidepanelet på startsiden. I et prosjekt åpner du oppgavesenteret fra den øverste linjen. Sidepanelet i prosjektet har ingen slik knapp. Bytt tema på fanelinjen, og gå til Preferanser for å se versjonen og se etter oppdateringer.
 
 Kontroll før oversettelse → Gjennomgang av navnetilknytninger / Gjennomgang av innebygd tekst
 
 Kontroller navn, termer og stil først, og oversett deretter grensesnitt og dialog i batcher. Kontroller skrifter, variabler og merker før eksport. Pakk ut det ferdige spillet, og test menyer, lagrede spill og grener i praksis.
 
 ### Oppgavesenter
+
+I et prosjekt har du en statuslinje og et uttrekkbart oppgavepanel. Bakgrunnsoppgaver fortsetter når du går tilbake til startsiden eller lukker en prosjektfane.
+
+Hvis det kan bekreftes hvilket prosjekt en eldre oppgave tilhører, vises oppgaven i det prosjektet i skrivebeskyttet modus. Hvis det ikke kan bekreftes, kan du se oppføringen i oppgavesenteret på startsiden.
+
+For målbare trinn vises behandlet og samlet mengde over den felles fremdriftslinjen, for eksempel `12/30` eller `80/200 MiB`.
+
+Loggen under fremdriftslinjen viser tidspunkt for trinn, grupper og resultater. Appen avviser nye oppgaver og vanlige endringer som er i konflikt med en pågående oppgave. Mens modellen oversetter, kan du lagre oversettelser manuelt. Destruktive handlinger som å slette de berørte oversettelsene samlet er blokkert. Prøv igjen når den pågående oppgaven er avsluttet.
 
 Når du lukker nettleseren, fortsetter oppgavene så lenge bakgrunnstjenesten kjører. Åpne grensesnittet igjen for å se fremdrift. Avslutning av tjenesten avbryter oppgavene.
 

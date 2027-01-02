@@ -1,9 +1,5 @@
 # -*- coding: utf-8 -*-
-"""_ren.py 模块显示字符串定向提取测试
-
-三条规则：构造器首参、显示 kwarg、字符串函数返回。
-非显示 kwarg/键名/路径不入候选。
-"""
+"""_ren.py 显示调用、旧数据规则、控制参数排除和源码定位测试。"""
 import sys
 from pathlib import Path
 
@@ -107,3 +103,155 @@ def test_return_string_list(tmp_path):
     assert 'boots' in texts
     assert 'flirting' in texts
     assert 'classical music' in texts
+
+
+def test_display_calls_bind_only_visible_arguments(tmp_path):
+    source = '''renpy.say("Speaker only", "Hello [player]", name="Voice id")
+renpy.say(what="Second line", who="Speaker id")
+renpy.notify("saved")
+renpy.display_notify(message="New message")
+renpy.input("Enter name", "Default value", screen="Input screen")
+renpy.input(prompt="Choose [item]", default="Old value", allow="ABC")
+renpy.confirm(message="Continue?", title="Screen option")
+renpy.translate_string("Original [key]", "Target language")
+renpy.translation.translate_string(language="Other language", s="Lookup key")
+Text("Panel title", style="Panel style")
+Text(text="Panel [value]", scope={"key": "Scope value"})
+renpy.text.text.Text(text="Caption")
+Notify(message="Done")
+Confirm(prompt="Really leave?", yes=Jump(label="Next scene"))
+ui.textbutton(label="Next page", clicked=Return("Button result"))
+'''
+    root = _mk_game(tmp_path, {'ui_ren.py': source})
+    rows = find_module_string_candidates(str(root))
+    assert [c.text for c in rows] == [
+        'Hello [player]', 'Second line', 'saved', 'New message', 'Enter name',
+        'Choose [item]', 'Continue?', 'Original [key]', 'Lookup key',
+        'Panel title', 'Panel [value]', 'Caption', 'Done', 'Really leave?', 'Next page',
+    ]
+    assert all(c.table_only and c.kind == 'python' and c.confidence == 'high' for c in rows)
+    assert rows == find_module_string_candidates(str(root))
+    assert (root / 'game/ui_ren.py').read_text(encoding='utf-8') == source
+
+
+def test_utf8_columns_and_legacy_interpolation(tmp_path):
+    source = r'''说明 = "🍀"; 目标 = Goal("第一项", "Résumé [name]", title='More info')
+renpy.say("说话人", 'It\'s [name]\u0021'); Text("確認")
+renpy.notify(
+    message="次")
+'''
+    root = _mk_game(tmp_path, {'sub/ui_ren.py': source})
+    rows = find_module_string_candidates(str(root))
+    assert [c.text for c in rows] == [
+        '第一项', 'Résumé [name!t]', 'More info', "It's [name]!", '確認', '次']
+    assert [c.table_only for c in rows] == [False] * 3 + [True] * 3
+    for c in rows:
+        assert c.rel_file == 'sub/ui_ren.py'
+        assert source.splitlines()[c.line - 1][c.col_start:c.col_end] == c.raw
+    assert rows[3].raw == r"'It\'s [name]\u0021'"
+
+
+def test_reject_partial_or_dynamic_literals(tmp_path):
+    source = r'''Goal("First part " "second part", """Triple quotes""")
+Goal("Two lines "
+     "joined", r"Raw name")
+Text("Merged" "")
+Text(text="First " + suffix)
+renpy.notify(f"Value {n}")
+renpy.input(_("Translated prompt"))
+renpy.confirm("Ready %s?" % who)
+renpy.say(who, "Welcome {}".format(name))
+renpy.notify("gui/notice.png")
+renpy.notify("Bad\x00value")
+renpy.notify("Bad\ud800value")
+renpy.translate_string(s="internal_key")
+renpy.say(*args, "Ambiguous argument")
+renpy.say(who, "Duplicate positional", what="Duplicate keyword")
+Text(text="Valid text")
+'''
+    root = _mk_game(tmp_path, {'literals_ren.py': source, 'broken_ren.py': 'Goal("Broken"',
+                               'tl/skip_ren.py': 'Text("Excluded file")'})
+    assert [c.text for c in find_module_string_candidates(str(root))] == ['Valid text']
+
+
+def test_control_arguments_and_nested_scopes_are_not_display_text(tmp_path):
+    source = '''renpy.jump(label="Next scene")
+renpy.show(name="Image tag")
+renpy.call_screen("Screen name", title="Forwarded title")
+Show(name="Screen id", text="Forwarded text")
+Call(label="Entry point")
+other.notify("Foreign message")
+widget.Text(text="Foreign text")
+renpy.say("Speaker only", value, text="Control text")
+renpy.input(prompt=prompt, default="Default text", name="Input id")
+def get_title():
+    def compute_state():
+        return "Internal state"
+    return "Visible title"
+def compute_state():
+    return "Not a label"
+    return ["internal_state", "other_key"]
+mapping = {"screen": "Internal screen", "jump": "Jump target", "slot_id": "slot_key"}
+screen_names = ["Internal screen", "Another screen"]
+items.insert("Index value", "Visible option")
+'''
+    root = _mk_game(tmp_path, {'logic_ren.py': source})
+    assert [c.text for c in find_module_string_candidates(str(root))] == [
+        'Visible title', 'Visible option']
+
+
+def test_control_collections_and_legacy_display_rules(tmp_path):
+    source = '''screen_names.append("Extra screen")
+labels.insert(0, "Entry point")
+file_list = ["Temporary file"]
+mapping = {"screen_name": "Screen tag", "image_id": "Image id", "title": "Menu title"}
+def get_label_name():
+    return "Internal label"
+async def get_title():
+    return "Visible title"
+def unlock_requirement():
+    return "Level too low"
+topic_names = other_names = ("winter", "rain", "internal_code")
+items.append("Extra choice")
+pkg.Goal(*args, "Unknown position", description="A description")
+'''
+    root = _mk_game(tmp_path, {'data_ren.py': source})
+    rows = find_module_string_candidates(str(root))
+    assert [c.text for c in rows] == [
+        'Menu title', 'Visible title', 'Level too low', 'winter', 'rain',
+        'Extra choice', 'A description']
+    assert all(not c.table_only and c.confidence == 'low' for c in rows)
+
+
+def test_module_encoding_and_markup_noise(tmp_path):
+    source = '\ufeffText("按钮"); renpy.notify("Hello [name]")\n'
+    root = _mk_game(tmp_path, {'bom_ren.py': source, 'empty_ren.py': '',
+                               'tags_ren.py': '''Text("{b}[count]{/b}")
+Text("F12")
+Text("K_RETURN")
+Text("A")
+renpy.confirm("Continue?", **kwargs)
+'''})
+    (root / 'game/invalid_ren.py').write_bytes(b'Goal("Bad\xff encoding")')
+    rows = find_module_string_candidates(str(root))
+    assert [c.text for c in rows] == ['按钮', 'Hello [name]']
+    for c in rows:
+        assert source[c.col_start:c.col_end] == c.raw
+
+
+def test_module_at_root_and_nested_legacy_data(tmp_path):
+    root = _mk_game(tmp_path, {'extra/data_ren.py': '''def action_requirement():
+    return "Requires access"
+def get_screen_title():
+    return "Settings panel"
+data = {1: "First heading", **more}
+'''})
+    (root / 'main_ren.py').write_text(
+        'renpy.exports.say(None, what="Message [number]")\n', encoding='utf-8')
+    rows = find_module_string_candidates(str(root))
+    assert [(c.rel_file, c.text, c.table_only) for c in rows] == [
+        ('extra/data_ren.py', 'Requires access', False),
+        ('extra/data_ren.py', 'Settings panel', False),
+        ('extra/data_ren.py', 'First heading', False),
+        ('main_ren.py', 'Message [number]', True),
+    ]

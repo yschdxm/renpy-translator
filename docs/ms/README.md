@@ -40,6 +40,15 @@
 
 </div>
 
+**Import**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+**Eksport**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Percubaan)
+
+Ekstrak keseluruhan ZIP Android dan pasang APK mengikut README.txt. Pada pelancaran pertama, pilih folder atau semua fail .rtdata serentak. Panduan pemasangan dan arahan pemilihan bahagian dalam aplikasi menggunakan bahasa sasaran projek. Pemilih fail sistem menggunakan bahasa peranti.
+
+- **ZIP berstruktur asal**　Jika berjaya, fail dengan nama sama diganti.
+- **Pakej mengikut platform**　Pakej disimpan mengikut kelompok dan platform.
+
 <br>
 
 ## Mengapa alat ini diperlukan
@@ -88,20 +97,25 @@ Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan
 <br>
 
 - **Pengurusan projek**
+  - Daripada pustaka projek di laman utama, anda boleh membuka beberapa projek serentak dan mengerjakan setiap projek dalam tab berasingan. Untuk melihat dua projek bersebelahan, seret satu tab keluar dari tetingkap.
+  - Secara lalai, projek menggunakan model global. Pilih konfigurasi lain dalam “Mod Terjemahan” pada projek. Jika anda memadamkannya, pilih pengganti sebelum menghantar permintaan baharu.
+  - Seret tab projek ke bar tab tetingkap lain untuk mengalihkannya ke sana. Tetingkap tambahan ditutup secara automatik apabila tab terakhirnya dialihkan atau ditutup. Draf setempat disimpan secara automatik. Pilih Simpan untuk menggunakan perubahan pada projek.
+  - Sebelum mengemas kini, menamakan semula atau memadamkan projek, simpan perubahan dan tutup tab projek tersebut.
   - Cipta projek dengan satu klik daripada folder permainan atau pakej zip. Ekstrak `.rpa` dan nyahkompil `.rpyc` secara automatik (`unrpyc` hanya diperlukan untuk permainan yang hanya mempunyai rpyc).
   - Kesan kedua-dua enjin Ren'Py 8.x / 7.x secara automatik dan padankan SDK dengan tepat. Muat turun SDK jika tiada. Jika versi tepat tiada, gunakan versi utama yang sama dan catat pemberitahuan dalam log.
   - Mengesan terjemahan bahasa sasaran yang sudah wujud dalam permainan secara automatik dan memaparkan pilihan tindakan supaya tidak diimport dua kali bersama templat SDK
   - Eksport atau import pakej projek lengkap, dan guna semula terjemahan antara projek dengan bahasa sasaran yang sama melalui padanan teks sumber dan perbandingan setiap konflik.
 - **Terjemahan nama dan analisis watak**
   - Ekstrak takrif watak secara automatik, termasuk `DynamicCharacter` dan ruang letak untuk nama yang boleh diubah pemain.
+  - Jika nama lalai untuk medan kosong dikenal pasti, hanya nama itu diterjemahkan. Nama yang ditaip pemain dikekalkan.
   - Satu panggilan AI menterjemah nama sekali gus menganalisis personaliti, gaya percakapan dan cadangan terjemahan. Dialog yang terlalu panjang dipecahkan secara automatik dan saiz kelompok dikira secara dinamik mengikut tetingkap konteks model.
 - **Penghalusan dan penyuntingan rentetan serta dialog**
   - Carian, tapisan status (semua / belum diterjemah / diterjemah / gagal), penomboran halaman, pengisihan dan tapisan mengikut watak
   - Perhalus terjemahan dalam penyunting berbilang baris, pratonton skop tapisan dan ganti secara pukal, atau kosongkan entri terpilih atau satu entri pada barisnya dengan satu klik untuk mengembalikannya kepada status belum diterjemah.
   - Skop terjemahan termasuk satu entri, entri bertanda, halaman ini, semua yang belum diterjemah, hasil tapisan semasa dan watak tertentu. Buat pengesahan sebelum bermula dan hentikan pada bila-bila masa semasa berjalan.
   - Tukar antara tiga mod dengan satu klik (mendalam dengan kesan penuh / ringan dengan istilah, nama dan cadangan / kelompok sahaja) serta 5 suis konteks terperinci.
-  - Panduan gaya boleh ditulis secara manual atau dijana oleh AI daripada sampel dialog. Glosari menyediakan antara muka untuk menambah, memadam dan menyunting entri serta menapis mengikut sumber.
-  - Pengekstrakan teks terbenam menyokong paparan konteks kod sumber, penilaian terperinci satu ayat dan penilaian semula semua ayat. Selepas penandaan pada tempat asal, SDK menjana semula templat untuk dimasukkan ke pangkalan data.
+  - Panduan gaya boleh ditulis secara manual atau dijana oleh AI daripada sampel dialog. Glosari menyediakan antara muka untuk menambah, memadam dan menyunting entri, melihat sumber teks serta menapis mengikut cara entri ditambah.
+  - Semasa mengekstrak teks terbenam, anda boleh menjejaki teks tetap yang dihantar untuk dipaparkan pada antara muka. Semak konteksnya dalam kod sumber dan sahkan entri yang hendak ditambahkan pada jadual terjemahan.
 - **Eksport permainan**
   - Isikan terjemahan dialog dan rentetan dengan satu klik, tulis blok tindihan nama watak `translate python`, suntik fon terjemahan (termasuk `font_replacement_map`) dan tambah akses kepada pemilih bahasa.
   - Tangani masalah pemformatan `%` Ren'Py secara automatik (lepaskan tanda `%` yang berdiri sendiri dan kekalkan `strftime`/`%(name)s`).
@@ -110,12 +124,17 @@ Selain aliran utama terjemahan dan eksport, terdapat dua paparan visual tambahan
   - Menyokong antara muka serasi OpenAI dan protokol Anthropic Messages serta yang lain (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go). Konfigurasi boleh ditukar pada bila-bila masa dan berkuat kuasa serta-merta tanpa mengganggu tugas semasa, dengan «Uji sambungan».
   - Suis mod penaakulan tiga pilihan (ikut lalai / hidup / mati, serasi dengan parameter thinking yang serupa daripada DeepSeek V4, GLM, Doubao dan lain-lain). Parameter suhu tidak dihantar jika dibiarkan kosong.
   - OpenCode Go (`opencode.ai`) menyuntik pengepala sesi `x-opencode-session` yang stabil secara automatik.
-  - “Semak kemas kini” dalam aplikasi menggunakan GitHub Release, dengan semakan manual dan pengesanan automatik tanpa pemberitahuan semasa aplikasi bermula.
+  - Tukar tema pada bar tab. Dalam Keutamaan, anda boleh melihat maklumat tentang aplikasi dan menyemak kemas kini melalui GitHub Release secara manual atau secara automatik di latar semasa aplikasi bermula.
 - **Sistem tugas dan diagnostik**
-  - Tugas panjang kekal di latar dengan log SSE masa nyata, laci pusat tugas, bar status dan lencana tugas berjalan. Sambungan dipulihkan dan peristiwa dimainkan semula secara automatik selepas memuat semula atau memulakan semula.
+  - Buka Pusat tugas dari bar sisi laman utama. Tugas panjang kekal di latar dengan log SSE masa nyata. Dalam projek, terdapat laci tugas, bar status dan lencana tugas berjalan. Sambungan dipulihkan dan peristiwa dimainkan semula secara automatik selepas memuat semula atau memulakan semula.
+  - Tugas latar belakang terus berjalan apabila anda kembali ke laman utama atau menutup tab projek.
+  - Log di bawah bar kemajuan memaparkan peringkat, kelompok dan hasil berserta masa. Aplikasi menolak tugas baharu dan suntingan biasa yang bercanggah dengan tugas yang sedang berjalan. Semasa model menterjemah, anda boleh menyimpan terjemahan secara manual. Tindakan yang memusnahkan data seperti memadam terjemahan berkaitan secara pukal disekat. Cuba lagi setelah tugas semasa tamat.
+  - Anda boleh menjadualkan 15 jenis tugas. Imbasan automatik teks terbenam hanya menggunakan peraturan setempat, tanpa memanggil model atau meminta pengesahan. Semakan hanya melibatkan sandaran permainan asal yang sudah dipautkan kepada projek sasaran.
   - Tugas interaktif boleh digantung sementara menunggu pengesahan manual, seperti pengesanan terjemahan sedia ada atau semakan teks terbenam. Dialog terbuka semula secara automatik selepas halaman dimuat semula.
-  - Tugas jenis sama tidak berjalan serentak. Terjemahan boleh dihentikan selepas kelompok semasa selesai atau dihentikan serta-merta. Percubaan semula hanya melengkapkan entri belum selesai dalam skop asal tugas yang dapat disahkan
+  - Terjemahan boleh dihentikan selepas kelompok semasa selesai atau dihentikan serta-merta. Percubaan semula hanya melengkapkan entri belum selesai dalam skop asal tugas yang dapat disahkan
+  - Jika aliran respons terputus semasa terjemahan kelompok dialog atau teks antara muka, aplikasi akan mencuba semula secara automatik. Setiap permintaan mempunyai maksimum 3 percubaan termasuk yang pertama dan mungkin dikenakan caj berulang. Tugas berhenti jika masa menunggu bahagian pertama atau seterusnya tamat.
   - Halaman statistik penggunaan menunjukkan trend mengikut model, jenis Token dan projek. Ia menyokong harga mengikut masa dan pengiraan semula kos terdahulu. Butiran boleh diperiksa dalam log permintaan. Log aplikasi boleh ditapis mengikut kata kunci, tahap dan modul, dengan tempoh simpanan lalai 30 hari.
+  - **Laman utama → Tetapan → Statistik penggunaan → Kuota dan belanjawan · Akses setempat sahaja** Amaran belanjawan hanya memberi peringatan. Belanjawan ketat menyekat permintaan jika baki tidak cukup, kadar tiada atau had caj belum disahkan.
 
 </details>
 
@@ -152,7 +171,11 @@ Pergi ke [**halaman Releases**](https://github.com/yschdxm/renpy-translator/rele
 
 ### 2. Bermula dalam tiga langkah
 
-1. **Mulakan aplikasi**. Selepas dilancarkan, aplikasi kekal dalam dulang sistem. Klik kanan menu dulang untuk memilih `Buka antara muka` / `Buka dalam pelayar` / `Hentikan perkhidmatan` pada bila-bila masa (alamat WebUI lalai ialah `http://localhost:7861`).
+Di laman utama, anda boleh mengurus projek, menetapkan model serta menyemak statistik penggunaan dan log aplikasi.
+
+1. **Mulakan aplikasi**. Selepas dilancarkan, aplikasi kekal dalam dulang sistem. Klik kanan menu dulang untuk memilih `Buka antara muka` / `Buka dalam pelayar` / `Hentikan perkhidmatan` pada bila-bila masa (alamat WebUI lalai ialah `http://localhost:7861`). **Keutamaan → Perkhidmatan LAN** · Dimatikan secara lalai. Gunakan HTTPS selepas pengaktifan.
+   Secara lalai, perkhidmatan setempat mengutamakan port 7861 dan perkhidmatan LAN mengutamakan port 7862. Jika port pilihan sedang digunakan atau dikhaskan oleh sistem, perkhidmatan berkenaan memilih port yang tersedia secara automatik dan memaparkan alamat pilihan serta alamat sebenar. Tetapan tidak berubah. Apabila dimulakan semula, perkhidmatan akan mencuba port pilihan dahulu.
+   Semak alamat HTTPS semasa dalam tetapan perkhidmatan LAN. MCP menggunakan port sebenar perkhidmatan setempat. Jika alamat berubah, salin URL MCP yang baharu daripada tetapan dengan satu klik dan kemas kini URL dalam klien luaran.
 2. **Konfigurasikan model AI**. Buka «Konfigurasi model» untuk menambah penyedia atau antara muka tersuai serasi OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go dan lain-lain). Semak tetingkap konteks dan panjang output maksimum, klik «Uji sambungan», kemudian simpan dan aktifkan.
 3. **Import permainan dan mula menterjemah**. Dalam «Pengurusan projek», pilih folder permainan, seret arkib `.zip` atau gunakan sandaran permainan asal, kemudian pilih bahasa sasaran. SDK Ren'Py yang sepadan dimuat turun apabila diperlukan semasa penciptaan projek. Anda juga boleh memuat turunnya secara manual terlebih dahulu dalam «Tetapan laluan».
 
@@ -260,9 +283,9 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Reka bentuk teras
-- **Pemisahan frontend dan backend**. FastAPI REST + SSE. Pelayan menggunakan DB sebagai satu-satunya sumber sah peristiwa dan membuat tinjauan berkala untuk menolak perubahan baharu. Pelayar memegang keadaan UI. Memuat semula atau menutup halaman tidak menghilangkan tugas.
+- **Pemisahan frontend dan backend** · FastAPI REST + SSE. Setiap tetingkap memaparkan kemajuan dan output model secara langsung melalui satu sambungan SSE. Apabila disambungkan semula, peristiwa yang disimpan dipulihkan tanpa menghantar semula permintaan kepada model.
 - **Sentiasa aktif dalam dulang**. Perkhidmatan, tetingkap desktop dan pelayar ialah proses berasingan. Tugas latar terus berjalan walaupun semua antara muka ditutup.
-- **Pengekalan tugas**. Tugas dan aliran peristiwa ditulis ke `data/app.db` dan dimainkan semula secara automatik selepas sambungan dipulihkan apabila halaman dimuat semula. Tugas sejenis saling mengecualikan. Status pembatalan diseragamkan (`cancelled` tidak disalah label sebagai `failed`).
+- **Pengekalan tugas**. Tugas dan aliran peristiwa ditulis ke `data/app.db` dan dimainkan semula secara automatik selepas sambungan dipulihkan apabila halaman dimuat semula. Tugas yang bercanggah tidak boleh berjalan serentak. Status pembatalan diseragamkan (`cancelled` tidak disalah label sebagai `failed`).
 - **Pengasingan SQLite**. Setiap projek mempunyai `project.db` sendiri. Mod WAL dan kunci masuk semula pada peringkat tika menyeragamkan bacaan dan tulisan serentak supaya berjalan mengikut turutan. Terjemahan disimpan satu demi satu.
 - **Diagnostik ralat**. Antara muka memaklumkan ralat dan log aplikasi merekodkan konteks yang telah dibuang maklumat sensitifnya. Pakej diagnostik boleh dieksport apabila perlu.
 - **Penentuan akar data**. Keutamaan `rt_home` ialah `RT_HOME` → penuding platform → penuding di sisi program → folder mudah alih boleh tulis atau folder data platform.
@@ -278,7 +301,7 @@ renpy-translator/
 ├── tests/                     # Ujian pytest (pembaikan eksport / percubaan semula kelompok / semakan awal pemindahan)
 ├── server/                    # Backend FastAPI
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Sistem tugas (pengekalan db + tinjauan SSE + ask/answer + pembatalan dan pengecualian bersama)
+│   ├── jobs/                  # Sejarah tugas, kemajuan, pengesahan, pembatalan dan pencegahan konflik
 │   ├── mcp_service/           # Lapisan penyepaduan MCP (Streamable HTTP @ /mcp + set alat terpilih atau penuh)
 │   └── api/                   # Laluan REST (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend Vue 3 + Vite + TS + Naive UI

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from live_app import running
+from live_app import running_project
 from llm_client import bind_request_context
 import prompt_store as ps
 from prompt_preview import preview_request
@@ -34,14 +34,15 @@ def test_rule_selected_once(locale):
 async def test_first_use(tmp_path, choice):
     from server.target_prompts import checked
     from server.errors import ApiError
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         async def save(text):
-            (await client.put('prompts/ui.system', json=dict(
+            (await client.put(client.project + '/prompts/ui.system', json=dict(
                 project='sample', scope='project', text=text))).raise_for_status()
 
         async def blocked():
             with pytest.raises(ApiError) as exc:
-                await checked(state, 'ui.system')
+                async with state.workspaces.use(client.project.split('/')[1], False, False):
+                    await checked(state, 'ui.system')
             assert exc.value.code == 'PROMPT_CONFIRM_REQUIRED'
             info = json.loads(exc.value.detail)
             assert info['items'][0]['source'] == 'project'
@@ -50,9 +51,12 @@ async def test_first_use(tmp_path, choice):
         await save('old A')
         expired = await blocked()
         await save('old B')
-        url = 'prompts/confirm-target'
+        url = client.project + '/prompts/confirm-target'
         assert (await client.post(url, json=expired)).status_code == 409
         current = await blocked()
+        other = (await client.post('sessions', json={'name': 'sample'})).raise_for_status().json()
+        assert (await client.post('sessions/' + other['sid'] + '/prompts/confirm-target',
+                                  json=current)).status_code == 409
         (await client.post(url, json=current)).raise_for_status()
         assert (await client.post(url, json=current)).status_code == 409
         # 首次单条翻译的确认在首次批量任务生成项目 ID 后仍应有效。

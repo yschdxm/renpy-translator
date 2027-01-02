@@ -17,6 +17,11 @@ vi.mock('../src/AppInner.vue', () => ({
   }),
 }))
 
+const scope = vi.hoisted(() => ({ project: '' }))
+vi.mock('../src/workspace', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/workspace')>(),
+  get projectId() { return scope.project },
+}))
 import router from '../src/router'
 import { useSessionStore } from '../src/stores/session'
 import { useThemeStore } from '../src/theme/theme'
@@ -27,6 +32,7 @@ class FakeEventSource extends EventTarget {
 }
 
 beforeEach(() => {
+  scope.project = ''
   setActivePinia(createPinia())
   vi.stubGlobal('EventSource', FakeEventSource)
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({}), { status: 200 })))
@@ -40,22 +46,21 @@ afterEach(() => {
 })
 
 describe('router 导航守卫与错误恢复', () => {
-  it('已知缺陷复现：根路径路由级 redirect 抢先执行，无项目时 beforeEach 的 / 分流未生效', async () => {
+  it('主页固定进入项目库，只有绑定项目的文档进入概览', async () => {
     const session = useSessionStore()
     session.loaded = true
-    session.currentProject = ''
     await router.push('/')
     await router.isReady()
-    // src/router.ts 同时配置了 { path: '/', redirect: '/overview' } 与 beforeEach 中的 to.path === '/'；
-    // Vue Router 先执行路由级 redirect，导致守卫里的 '/' 分流成为不可达分支，无项目也会先落到 /overview。
-    expect(router.currentRoute.value.path).toBe('/overview')
-
-    session.currentProject = 'demo-game'
+    expect(router.currentRoute.value.path).toBe('/projects')
+    session.currentProject = 'stale'
+    await router.push('/overview')
+    expect(router.currentRoute.value.path).toBe('/projects')
+    scope.project = 'demo-id'
     await router.push('/')
     expect(router.currentRoute.value.path).toBe('/overview')
   })
 
-  it('无项目且会话已加载时，需项目路由回退 /projects；有项目或未加载时放行', async () => {
+  it('未绑定文档不进入项目路由，已绑定文档保留各页面参数', async () => {
     const session = useSessionStore()
     session.loaded = true
     session.currentProject = ''
@@ -71,6 +76,7 @@ describe('router 导航守卫与错误恢复', () => {
     await router.push('/logs')
     expect(router.currentRoute.value.path).toBe('/logs')
 
+    scope.project = 'demo-id'
     // 有项目时正常进入并保留路由 props
     session.currentProject = 'demo-game'
     await router.push('/project-language')
@@ -89,6 +95,20 @@ describe('router 导航守卫与错误恢复', () => {
     expect(router.getRoutes().some((r) => r.path === '/mcp')).toBe(false)
   })
 
+  it('大小写和尾斜杠不能跨越页面归属', async () => {
+    await router.push('/TRANSLATION/')
+    expect(router.currentRoute.value.path).toBe('/projects')
+    const home = vi.fn()
+    window.rtWorkspace = {home, open:vi.fn(), close:vi.fn()}
+    try {
+      scope.project = 'scope'
+      await router.push('/dialogue')
+      await router.push('/MoDeLs/?new=1')
+      expect(home).toHaveBeenCalledWith('/models?new=1')
+      expect(router.currentRoute.value.path).toBe('/dialogue')
+    } finally { delete window.rtWorkspace }
+  })
+
   it('检测到动态 chunk 加载失败时触发整页刷新，普通错误不刷新', () => {
     const reload = vi.fn()
     const origLocation = window.location
@@ -101,12 +121,12 @@ describe('router 导航守卫与错误恢复', () => {
     const errSpy = vi.spyOn(router, 'onError')
     expect(errSpy).toBeDefined()
     const triggerError = async (msg: string) => {
-      const route = router.resolve('/overview')
+      const route = router.resolve('/preferences')
       const matched = route.matched[0]
       const origComp = matched.components?.default
       matched.components = { default: () => Promise.reject(new Error(msg)) }
       try {
-        await router.push('/overview')
+        await router.push('/preferences')
       } catch {
         // 预期路由 reject
       } finally {
@@ -152,7 +172,11 @@ describe('main.ts 启动与全局故障上报', () => {
       }),
     }))
 
+    vi.doMock('../src/api/native', async importOriginal => ({
+      ...await importOriginal<typeof import('../src/api/native')>(), nativeReady: async () => false,
+    }))
     await import('../src/main')
+    await vi.waitFor(() => expect(document.querySelector('#app > .mounted-app')).not.toBeNull())
 
     expect(document.querySelector('#app > .mounted-app')).not.toBeNull()
     expect(document.getElementById('boot-status')).toBeNull()

@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Style guide with its heading, omitted if empty",
       "characters_text": "Matching character names for this batch, if any",
-      "glossary_text": "Matching glossary entries for this batch, if any",
+      "glossary_text": "Built-in UI string reference + Glossary",
       "character_profile": "Speaker profile, appended when available",
       "target_language": "The project's target language",
       "target_language_rules": "Language-specific rules for the selected target"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Style guide with its heading, omitted if empty",
       "characters_text": "Matching character names for this batch, if any",
-      "glossary_text": "Matching glossary entries for this batch, if any",
+      "glossary_text": "Built-in UI string reference + Glossary",
       "target_language": "The project's target language",
       "target_language_rules": "Language-specific rules for the selected target"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "Target language: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalyze this character's dialogue and write a profile in English. Leave the name and dialogue untranslated.\n\n[Core rules]\n- Preserve Ren'Py variables such as [cleo_name] and [mc_name] exactly.\n- Ignore markup such as {i}, {/i} and {size=-5} when analyzing speech.\n- Leave code variables beginning with $ untranslated.\n- Limit all translation advice to this character's lines.\n\n[Output format]\nUse exactly the following fields and include the self-check:\n\nPersonality: <defining traits>\nSpeech: <tone, sentence length, register and how the speaker conveys emotion>\nVerbal tics: <recurring catchphrases, fillers or sentence endings, or \"None\">\nForms of address: <how the character addresses others, with examples of names, nicknames, honorifics or insults>\nAppearance: <physical features>\nHabits: <recurring behaviors>\nRelationships: <ties to other characters>\nBackstory: <relevant history>\nRole: <function in the story>\nSample lines: <quote one or two original lines that best capture the character's voice>\nTone advice: <interjections, particles or other cues to use or avoid in the target language, or \"None\">\nTranslation advice: <how to convey this speaker's tone, diction and distinctive expressions>\n\n[SELF-CHECK]\nInsufficient evidence: <list any traits the dialogue does not establish, or write \"None\">\n\n# Include the heading only when style signals are available.\n[[?style_signals]]\n\n[Input]\nCharacter: \"[[en_name]]\"\nBatch [[batch_idx1]] of [[total_batches]]\nDialogue:\n[[lines_text]]",
+    "default_text": "Target language: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalyze this character's dialogue and write a profile in English. Leave the name and dialogue untranslated.\n\n[Core rules]\n- Preserve Ren'Py variables such as [cleo_name] and [mc_name] exactly.\n- Ignore markup such as {i}, {/i} and {size=-5} when analyzing speech.\n- Leave code variables beginning with $ untranslated.\n- Limit all translation advice to this character's lines.\n\n[Output format]\nUse exactly the following fields and include the self-check:\n\nPersonality: <defining traits>\nSpeech: <tone, sentence length, register and how the speaker conveys emotion>\nVerbal tics: <recurring catchphrases, fillers or sentence endings, or \"None\">\nForms of address: <how the character addresses others, with examples of names, nicknames, honorifics or insults>\nAppearance: <physical features>\nHabits: <recurring behaviors>\nRelationships: <ties to other characters>\nBackstory: <relevant history>\nRole: <function in the story>\nSample lines: <quote one or two original lines that best capture the character's voice>\nTone advice: <interjections, particles or other cues to use or avoid in the target language, or \"None\">\nTranslation advice: <how to convey this speaker's tone, diction and distinctive expressions>\n\n[SELF-CHECK]\nInsufficient evidence: <list any traits the dialogue does not establish, or write \"None\">\n\n[[?dict_block]]\n\n# Include the heading only when style signals are available.\n[[?style_signals]]\n\n[Input]\nCharacter: \"[[en_name]]\"\nBatch [[batch_idx1]] of [[total_batches]]\nDialogue:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Total number of batches",
       "style_signals": "Automatically detected speech patterns, with a heading when present",
       "target_language": "The project's target language",
-      "target_language_rules": "Language-specific rules for the selected target"
+      "target_language_rules": "Language-specific rules for the selected target",
+      "dict_block": "Glossary"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "Target language: [[target_language]]\n[[target_language_rules]]\n\nYou are an experienced game localizer. Complete both tasks below.\n\n[Tasks]\n1. Translate the character's name into the target language. Infer personality, background and cultural context from the dialogue. Choose a phonetic rendering, a translation of the meaning or a blend that suits the character. Preserve puns, homophones or other plays on sound, and cultural references. Match the style of existing name translations.\n2. Write a character profile in English based on the dialogue. Quote sample lines in the original language.\n\n[Core rules]\n- Preserve Ren'Py variables such as [cleo_name] and [mc_name] exactly.\n- Ignore markup such as {i}, {/i} and {size=-5} when analyzing speech.\n- Leave code variables beginning with $ untranslated.\n- Limit all translation advice to this character's lines.\n\n[Output format]\nUse exactly this format and add nothing else:\n\n[NAME]\nTranslation: <name in the target language>\n\n[PROFILE]\nPersonality: <defining traits>\nSpeech: <tone, sentence length, register and how the speaker conveys emotion>\nVerbal tics: <recurring catchphrases, fillers or sentence endings, or \"None\">\nForms of address: <how the character addresses others, with examples of names, nicknames, honorifics or insults>\nAppearance: <physical features>\nHabits: <recurring behaviors>\nRelationships: <ties to other characters>\nBackstory: <relevant history>\nRole: <function in the story>\nSample lines: <quote one or two original lines that best capture the character's voice>\nTone advice: <interjections, particles or other cues to use or avoid in the target language, or \"None\">\nTranslation advice: <how to convey this speaker's tone, diction and distinctive expressions>\n\n[SELF-CHECK]\nInsufficient evidence: <list any traits the dialogue does not establish, or write \"None\">\n\n# Include the heading only when existing translations are available.\n[[?dict_block]]\n\n# Include the heading only when style signals are available.\n[[?style_signals]]\n\n[Input]\nCharacter: \"[[en_name]]\"\nBatch [[batch_idx1]] of [[total_batches]]\nDialogue:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Name list + Glossary]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "name": "Character profile · Name and analysis",
@@ -257,7 +258,7 @@
       "lines_text": "Dialogue in this batch",
       "batch_idx1": "Current batch number, starting at 1",
       "total_batches": "Total number of batches",
-      "dict_block": "Existing name translations, with a heading when present",
+      "dict_block": "Name list + Glossary",
       "style_signals": "Automatically detected speech patterns, with a heading when present",
       "target_language": "The project's target language",
       "target_language_rules": "Language-specific rules for the selected target"

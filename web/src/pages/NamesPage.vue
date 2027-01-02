@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import QualityCheck from '../components/QualityCheck.vue'
 import { tr } from '../i18n'
 /** 人名翻译页：翻译+分析融合流程 */
-import { computed, h, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NButton, NDataTable, NDropdown, NEmpty, NIcon, NInput, NModal,
@@ -11,7 +12,7 @@ import type { DropdownOption } from 'naive-ui'
 import type { DataTableColumns } from 'naive-ui'
 import {
   ChevronDownOutline, DownloadOutline, EllipsisHorizontalOutline, LanguageOutline,
-  RefreshOutline, ShareOutline,
+  ShareOutline,
 } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
@@ -19,6 +20,8 @@ import NameReviewDialog from '../components/NameReviewDialog.vue'
 import ExportTextsDialog from '../components/ExportTextsDialog.vue'
 import ImportFromProjectDialog from '../components/ImportFromProjectDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
+import SelectionActions from '../components/SelectionActions.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import ListSearch from '../components/ListSearch.vue'
 import PageShell from '../components/PageShell.vue'
@@ -26,6 +29,9 @@ import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
 import ContextHint from '../components/ContextHint.vue'
 import { useInlineEdit } from '../composables/useInlineEdit'
+import InlineDraftActions from '../components/InlineDraftActions.vue'
+import { readDraft, writeDraft } from '../lib/workspaceDraft'
+import { projectId } from '../workspace'
 import { useTranslationSelection } from '../composables/useTranslationSelection'
 import { useJobTask } from '../composables/useJobTask'
 import { usePageActivation } from '../composables/pageActivation'
@@ -51,6 +57,7 @@ interface NameRow {
   variable: string
   original: string
   translated: string
+  name_note?: boolean
   lines: number
   name_done: boolean
   analyzed: boolean
@@ -151,9 +158,10 @@ async function load() {
 }
 
 // ---- 筛选（客户端：数据量小） ----
-const searchText = ref('')
+const listState = readDraft<{ search: string; status: string; page: number; size: number }>('names.list')
+const searchText = ref(listState?.search ?? '')
 const searchPlaceholder = computed(() => tr('搜索人名/变量名/译名'))
-const statusFilter = ref('')
+const statusFilter = ref(listState?.status ?? '')
 
 const filteredRows = computed(() => {
   const kw = searchText.value.trim().toLowerCase()
@@ -164,6 +172,7 @@ const filteredRows = computed(() => {
       if (!hit) return false
     }
     if (statusFilter.value === 'untranslated') return !!r.original && !r.name_done
+    if (statusFilter.value === 'note') return r.name_note
     if (statusFilter.value === 'legacy') return !!r.original && r.original === r.translated
     if (statusFilter.value === 'kept') return r.keep_original
     if (statusFilter.value === 'translated') return !!r.translated.trim()
@@ -173,8 +182,11 @@ const filteredRows = computed(() => {
 })
 
 // ---- 分页（客户端切片；分页条在 PageShell 的 #foot，永不遮挡表格） ----
-const page = ref(1)
-const pageSize = ref(50)
+const page = ref(listState?.page ?? 1)
+const pageSize = ref(listState?.size ?? 50)
+watch([searchText, statusFilter, page, pageSize], ([search, status, page, size]) => {
+  writeDraft('names.list', { search, status, page, size }, false)
+}, { flush: 'sync' })
 const pagedRows = computed(() =>
   filteredRows.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 // 筛选/每页条数变化后当前页可能越界，钳回最后一页
@@ -184,13 +196,23 @@ watch([filteredRows, pageSize], () => {
 })
 
 // ---- 行内编辑（译名） ----
+let editEpoch = 0
+let closeGroup: (() => void) | undefined
+function pauseEditing() {
+  editEpoch++
+  loadVersion++
+  closeGroup?.()
+}
+onBeforeUnmount(pauseEditing)
 async function askGroupAction(row: NameRow, label: string): Promise<{ action: 'sync' | 'ungroup' | 'cancel' | ''; digest: string }> {
   if (!row.identity_primary_id) return { action: '', digest: '' }
+  const epoch = editEpoch
   try {
     const info = await api.post<{
       in_group: boolean; affected_rows: number; digest?: string
       members: { id: number; variable: string; display_name: string; is_primary: boolean; token_rows: number }[]
     }>('/api/current/names/policy/rename-check', { character_id: row.id })
+    if (epoch !== editEpoch) return { action: 'cancel', digest: '' }
     if (!info.in_group) {
       // P2-2：旧页面认为角色仍在同名组而后端已失效/暂停时，中止操作并自动刷新列表，绝不退化为单人修改
       message.warning(tr('该角色的同名组状态已变化，已自动刷新列表，请确认后重试'))
@@ -208,9 +230,9 @@ async function askGroupAction(row: NameRow, label: string): Promise<{ action: 's
     const action = await new Promise<'sync' | 'ungroup' | 'cancel'>((resolve) => {
       let settled = false
       const done = (v: 'sync' | 'ungroup' | 'cancel') => {
-        if (!settled) { settled = true; resolve(v) }
+        if (!settled) { settled = true; closeGroup = undefined; resolve(v) }
       }
-      dialog.warning({
+      const prompt = dialog.warning({
         maskClosable: false,
         title: `${tr('同名组内')} · ${tr(label)}`,
         content: `${tr('该角色属于已确认同名组（成员：')}${memberDesc}${tr('；共涉及 ')}${info.affected_rows}${tr(' 行模板）。请选择同步更新全部成员，或先解组后仅修改当前角色。')}`,
@@ -219,52 +241,60 @@ async function askGroupAction(row: NameRow, label: string): Promise<{ action: 's
         onPositiveClick: () => done('sync'),
         onNegativeClick: () => done('ungroup'),
         onClose: () => done('cancel'),
+        onEsc: () => done('cancel'),
         onMaskClick: () => done('cancel'),
       })
+      if (!settled) closeGroup = () => { done('cancel'); prompt?.destroy() }
     })
-    return { action, digest }
+    return { action: epoch === editEpoch ? action : 'cancel', digest }
   } catch (e) {
     // P2-4：检查失败时绝不静默降级为单人改名，中止本次保存并提示重试
-    toastError(message, e)
+    if (epoch === editEpoch) toastError(message, e)
     return { action: 'cancel', digest: '' }
   }
 }
 
-const { editingKey, editingText, isEditing, startEdit, commitEdit } = useInlineEdit<NameRow>(
-  (row) => row.original + row.variable,
+const { editingKey, editingText, editingLabel, isEditing, startEdit, commitEdit, cancelEdit,
+  dirty, committing, shouldCommitBlur } = useInlineEdit<NameRow>(
+  rowKey,
   (row) => row.translated || '',
   async (row, value) => {
-    const old = row.translated
-    if (value === old) return
+    const epoch = editEpoch
     const { action, digest } = await askGroupAction(row, '修改译名')
-    if (action === 'cancel') return
-    row.translated = value
-    try {
-      const body: Record<string, unknown> = {
-        cn_name: value,
-        variable: row.variable,
-        character_id: row.id,
-        expected_display_name: row.original,
-      }
-      if (action) {
-        body.group_action = action
-        if (digest) body.group_digest = digest
-      }
-      await api.patch(`/api/current/names/${encodeURIComponent(row.original || row.variable)}`, body)
-      row.name_done = row.keep_original || !!value.trim()
-      await load()
-      await session.refresh()
-    } catch (e) {
-      row.translated = old
-      throw e
+    if (action === 'cancel' || epoch !== editEpoch) return false
+    const body: Record<string, unknown> = {
+      cn_name: value,
+      variable: row.variable,
+      character_id: row.id,
+      expected_display_name: row.original,
     }
+    if (row.revision) body.expected_revision = row.revision
+    if (action) {
+      body.group_action = action
+      if (digest) body.group_digest = digest
+    }
+    await api.patch(`/api/current/names/${encodeURIComponent(row.original || row.variable)}`, body)
+    if (epoch !== editEpoch) return false
+    await load()
+    if (epoch === editEpoch) await session.refresh().catch(e => toastError(message, e))
+  }, {
+    resource: 'names.edit',
+    rows: () => pagedRows.value,
+    submit: onCommit,
+    label: row => row.original + (row.variable ? ' · ' + row.variable : ''),
+    revision: row => JSON.stringify([row.revision, row.original, row.variable, row.identity_primary_id]),
   })
+const editingRow = computed(() => pagedRows.value.find(isEditing))
 
 async function onCommit(row: NameRow) {
+  const epoch = editEpoch
   try {
     await commitEdit(row)
   } catch (e) {
-    toastError(message, e)
+    if (epoch === editEpoch) {
+      toastError(message, e)
+      if ((e as { code?: string })?.code === 'SCOPE_CHANGED') await load()
+    }
   }
 }
 
@@ -330,6 +360,7 @@ async function translateAll(mode: RunMode, onlySelected: boolean) {
     void router.push('/settings?new=1')
     return
   }
+  beginSelection()
   const ids = [...selected.value]
   const expected = onlySelected ? identities(ids) : undefined
   if (onlySelected && (!expected || !session.currentProject)) return
@@ -508,6 +539,7 @@ const initialCheck = ref(false)
 const initialConflict = ref(false)
 const initialView = ref<'' | 'roles' | 'discovery'>('')
 const { isActive } = usePageActivation(() => {
+  pauseEditing()
   clearDialogActive = false
   reviewVisible.value = false
   initialCheck.value = initialConflict.value = false
@@ -667,6 +699,7 @@ const canSelect = (row: NameRow) => !!row.original
 const { selectedIds: selected, selectionColumn, resetSelection, beginSelection } = useTranslationSelection<NameRow>({
   unit: '人',
   pageRows: () => pagedRows.value,
+  disabled: () => saving.value || loading.value || starting.value,
   selectable: canSelect,
   filteredIds: () => filteredRows.value.filter(canSelect).map(row => row.id),
   escapeBlocked: () => editingKey.value !== null || clearDialogActive || !!(reviewVisible.value || preview.value ||
@@ -693,11 +726,10 @@ watch(selected, (ids) => {
   }
   selectedSnapshots.value = next
 }, { flush: 'sync' })
-watch([searchText, statusFilter], () => {
+watch([searchText, statusFilter, pageSize], () => {
   page.value = 1
   resetSelection()
 })
-watch(pageSize, () => { page.value = 1 })
 
 const columns: DataTableColumns<NameRow> = [
   selectionColumn,
@@ -759,7 +791,8 @@ const columns: DataTableColumns<NameRow> = [
         return h(NInput, {
           value: editingText.value,
           'onUpdate:value': (v: string) => { editingText.value = v },
-          onBlur: () => onCommit(r),
+          disabled: committing.value,
+          onBlur: (event: FocusEvent) => { if (shouldCommitBlur(event)) void onCommit(r) },
           onKeydown: (e: KeyboardEvent) => {
             if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) onCommit(r)
           },
@@ -776,7 +809,11 @@ const columns: DataTableColumns<NameRow> = [
         class: r.translated ? undefined : 'rt-t3',
         style: 'cursor: text; display: block; min-height: 20px',
         onClick: () => { if (!hasActiveTextSelection()) startEdit(r) },
-      }, r.translated || tr('（点击输入译名）'))
+      }, [
+        r.name_note ? h(NText, { type: 'warning', style: 'display: block' },
+          () => '⚠ ' + tr('疑似译注')) : null,
+        r.translated || tr('（点击输入译名）'),
+      ])
     },
   },
   {
@@ -837,6 +874,8 @@ watch(() => [...jobs.jobs.values()]
   void session.refresh().catch(e => toastError(message, e))
 })
 watch(() => session.currentProject, () => {
+  pauseEditing()
+  if (!projectId) cancelEdit()
   clearEpoch++
   clearDialogActive = false
   saving.value = false
@@ -853,75 +892,53 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
 <template>
   <page-shell>
     <template #head>
-      <page-toolbar class="names-toolbar">
+      <page-toolbar>
         <template #title>
           <page-header :title="tr('人名与角色')" help-section="4,8" />
         </template>
         <template #actions>
-          <div class="toolbar-actions-row">
-            <div class="toolbar-actions-stack">
-              <span class="selection-announcement" role="status" aria-live="polite">
-                {{ selected.length ? tr('已选 {count} 人（跨页）').replace('{count}', String(selected.length)) : '' }}
-              </span>
-              <!-- 选区态与默认态共享同一网格槽，避免隐藏操作组撑开主按钮与导出间距，且切换时不跳动高度 -->
-              <div
-                class="toolbar-actions-group"
-                :class="{ 'toolbar-actions-group--inactive': !selected.length }"
-                :aria-hidden="!selected.length ? 'true' : undefined"
-                :inert="!selected.length || undefined"
-              >
-                <div class="batch-primary">
-                  <span class="selection-count rt-primary rt-fs12" aria-hidden="true"
-                        :data-reserve="tr('已选 {count} 人（跨页）').replace('{count}', '8888')">
-                    <strong v-if="selected.length">{{ tr('已选 {count} 人（跨页）').replace('{count}', String(selected.length)) }}</strong>
-                  </span>
-                  <!-- L1 主操作（选区态） -->
-                  <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
-                    <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
-                      :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
-                      <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
-                        <span>{{ `${tr('翻译选中（')}${selected.length}）` }}</span>
-                      </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
-                    </n-button>
-                  </n-dropdown>
-                </div>
-                <n-button size="small" :disabled="saving" @click="setKeep(true, false, selected)">{{ tr('开启保留原名') }}</n-button>
-                <n-button size="small" :disabled="saving" @click="setKeep(false, false, selected)">{{ tr('关闭保留原名') }}</n-button>
-                <n-button size="small" :disabled="saving" @click="convertLegacy()">{{ tr('转换旧版保留原名…') }}</n-button>
-                <n-dropdown :disabled="batchBusy || saving || loading || processing.size > 0" :options="selectedMoreMenuOptions" @select="onSelectedMoreMenu">
-                  <n-button size="small" quaternary :disabled="batchBusy || saving || loading || processing.size > 0"
-                    :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
-                </n-dropdown>
-                <n-button size="small" quaternary @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
-              </div>
-              <div
-                class="toolbar-actions-group"
-                :class="{ 'toolbar-actions-group--inactive': Boolean(selected.length) }"
-                :aria-hidden="selected.length ? 'true' : undefined"
-                :inert="Boolean(selected.length) || undefined"
-              >
-                <!-- L1 主操作（默认态） -->
-                <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
-                  <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
-                    :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
-                    <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
-                      <span>{{ tr('全部翻译+分析') }}</span>
-                    </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
-                  </n-button>
-                </n-dropdown>
-                <!-- L2 次操作 -->
-                <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
-                <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
-                <n-button size="small" type="primary" secondary @click="reviewVisible = true">{{ tr('人名关联审查') }}</n-button>
-                <!-- L3 更多 -->
-                <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
-                  <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
-                </n-dropdown>
-              </div>
-            </div>
-            <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
-          </div>
+          <selection-actions :count="selected.length" people :disabled="saving || starting" @clear="resetSelection">
+            <template #primary>
+              <!-- L1 主操作（选区态） -->
+              <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
+                <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
+                  :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
+                  <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
+                    <span>{{ `${tr('翻译选中（')}${selected.length}）` }}</span>
+                  </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+                </n-button>
+              </n-dropdown>
+            </template>
+            <template #selected>
+              <n-button size="small" :disabled="saving" @click="setKeep(true, false, selected)">{{ tr('开启保留原名') }}</n-button>
+              <n-button size="small" :disabled="saving" @click="setKeep(false, false, selected)">{{ tr('关闭保留原名') }}</n-button>
+              <n-button size="small" :disabled="saving" @click="convertLegacy()">{{ tr('转换旧版保留原名…') }}</n-button>
+              <n-dropdown :disabled="batchBusy || saving || loading || processing.size > 0" :options="selectedMoreMenuOptions" @select="onSelectedMoreMenu">
+                <n-button size="small" quaternary :disabled="batchBusy || saving || loading || processing.size > 0"
+                  :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
+              </n-dropdown>
+            </template>
+            <!-- L1 主操作（默认态） -->
+            <n-dropdown :disabled="batchBusy || loading || processing.size > 0" :options="batchMenuOptions" @select="onBatchMenu">
+              <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
+                :loading="starting" :disabled="batchBusy || loading || processing.size > 0">
+                <span class="primary-label" :data-default="tr('全部翻译+分析')" :data-selected="tr('翻译选中（') + '8888）'">
+                  <span>{{ tr('全部翻译+分析') }}</span>
+                </span><n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+              </n-button>
+            </n-dropdown>
+            <!-- L2 次操作 -->
+            <n-button size="small" :render-icon="renderIcon(ShareOutline)" @click="exportVisible = true">{{ tr('导出') }}</n-button>
+            <n-button size="small" :render-icon="renderIcon(DownloadOutline)" @click="importVisible = true">{{ tr('导入') }}</n-button>
+            <n-button size="small" type="primary" secondary @click="reviewVisible = true">{{ tr('人名关联审查') }}</n-button>
+            <quality-check kind="name" @changed="onImported" />
+            <!-- L3 更多 -->
+            <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
+              <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)" :title="tr('更多')" :aria-label="tr('更多')" />
+            </n-dropdown>
+          </selection-actions>
         </template>
+        <template #refresh><page-refresh :loading="loading" :disabled="saving || batchBusy" @refresh="load" /></template>
       </page-toolbar>
       <div class="page-filters">
         <div class="names-search" :data-placeholder="searchPlaceholder" :title="searchPlaceholder">
@@ -932,6 +949,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
           :options="[
             { label: tr('全部'), value: '' },
             { label: tr('未翻译'), value: 'untranslated' },
+            { label: tr('疑似译注'), value: 'note' },
             { label: tr('译名等于原名'), value: 'legacy' },
             { label: tr('保留原名'), value: 'kept' },
             { label: tr('已翻译'), value: 'translated' },
@@ -940,6 +958,10 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
         />
         <span class="name-summary rt-t3 rt-fs12" :title="metaSummaryText">{{ metaSummaryText }}</span>
       </div>
+      <inline-draft-actions v-if="dirty" :label="editingLabel" :text="editingText"
+                            :conflict="rows.some(r => rowKey(r) === editingKey && !isEditing(r))"
+                            :available="!!editingRow" :saving="committing"
+                            @save="editingRow && onCommit(editingRow)" @cancel="cancelEdit" />
     </template>
 
     <context-hint
@@ -955,11 +977,11 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       <template #empty><n-empty :description="tr('暂无人名')" /></template>
     </n-data-table>
 
-    <n-modal :mask-closable="false" :show="!!preview" preset="card" :title="tr('转换旧版保留原名')"
-             style="width: min(740px, 96vw)" @update:show="v => { if (!v) preview = null }">
+    <n-modal class="rt-modal-standard rt-confirm-modal" :mask-closable="false" :show="!!preview" preset="card" :title="tr('转换旧版保留原名')"
+             :closable="!saving" :close-on-esc="!saving" @update:show="v => { if (!v && !saving) preview = null }">
       <div v-if="preview" class="modal-scroll">
         <p>{{ tr('可关联') }} {{ preview.count }} {{ tr('条，跳过') }} {{ preview.skipped }} {{ tr('条无法确认的候选。保留原始文本和已有译名。') }}</p>
-        <n-button v-if="preview.skipped" size="small" @click="preview = null; reviewVisible = true">{{ tr('查看审查明细') }}</n-button>
+        <n-button v-if="preview.skipped" :disabled="saving" size="small" @click="preview = null; reviewVisible = true">{{ tr('查看审查明细') }}</n-button>
         <template v-if="preview.legacy.length">
           <p>{{ tr('以下选中角色的译名等于原名，可能包含手工设置。确认后将清空这些同名值并开启原名开关，同时关联全项目已有译文。') }}</p>
           <div v-for="(name, i) in preview.legacy" :key="i">{{ name }}</div>
@@ -971,12 +993,14 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
           <n-text depth="3">{{ row.original }}</n-text>
           <div>{{ row.before }} → {{ row.after }}</div>
         </div>
+      </div>
+      <template v-if="preview" #footer>
         <n-space justify="end">
-          <n-button @click="preview = null">{{ tr('取消') }}</n-button>
+          <n-button :disabled="saving" @click="preview = null">{{ tr('取消') }}</n-button>
           <n-button type="primary" :loading="saving" :disabled="!preview.count && !preview.legacy.length"
                     @click="convertLegacy(preview.digest)">{{ tr('确认应用') }}</n-button>
         </n-space>
-      </div>
+      </template>
     </n-modal>
 
     <name-review-dialog v-if="reviewVisible" :characters="rows" :initial-check="initialCheck" :initial-conflict="initialConflict" :initial-view="initialView" @close="reviewVisible = false; initialCheck = initialConflict = false; initialView = ''; load()" @changed="onImported"
@@ -991,8 +1015,8 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
       v-model:show="crossImportVisible" :preset-types="['names']" @imported="onImported"
     />
 
-    <n-modal :mask-closable="false" v-model:show="profileVisible" preset="card"
-             :title="`${profileName}${tr(' - 人物特征')}`" style="width: min(640px, 96vw)">
+    <n-modal class="rt-modal-standard rt-detail-modal" :mask-closable="false" v-model:show="profileVisible" preset="card"
+             :title="`${profileName}${tr(' - 人物特征')}`">
       <div class="modal-scroll">
         <div v-for="(value, key) in profileData" :key="key" style="margin-bottom: 10px">
           <n-text strong class="rt-info">【{{ key }}】</n-text>
@@ -1008,27 +1032,10 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
 </template>
 
 <style scoped>
-.names-toolbar { align-items: center; }
 .primary-label { display: grid; }
 .primary-label span, .primary-label::before, .primary-label::after { grid-area: 1 / 1; }
 .primary-label::before { content: attr(data-default); visibility: hidden; }
 .primary-label::after { content: attr(data-selected); visibility: hidden; }
-.toolbar-actions-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--rt-space-2);
-  inline-size: 100%;
-}
-.batch-primary {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--rt-space-2);
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
 .name-summary {
   flex: 1 1 0;
   min-inline-size: 0;
@@ -1048,7 +1055,7 @@ usePageScroll(load)  // keep-alive：返回保留分页/筛选并后台刷新
   content: attr(data-placeholder);
   visibility: hidden;
   white-space: nowrap;
-  padding-inline: 12px 34px;
+  padding-inline: 36px 34px;
 }
 .names-search .list-search { inline-size: 100%; }
 .names-table :deep(.n-data-table-th),

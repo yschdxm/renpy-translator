@@ -66,10 +66,10 @@ COLUMN_DEFS = {
         ('lines', 'lines_count', '台词数'),
     ],
     'glossary': [
-        ('en', 'en_term', '原术语'),
-        ('cn', 'cn_term', '译术语'),
-        ('type', 'term_type', '类型'),
-        ('source', 'source', '来源'),
+        ('en', 'en_term', '原文'),
+        ('cn', 'cn_term', '译文'),
+        ('type', 'term_type', '提取来源'),
+        ('source', 'source', '录入方式'),
     ],
 }
 
@@ -106,7 +106,7 @@ def resolve_columns(types: list[str], columns: dict | None) -> dict[str, list[st
 
 
 def collect_data(db, types: list[str], columns: dict | None,
-                 flt: dict | None = None) -> dict[str, list[dict]]:
+                 flt: dict | None = None, *, human_readable: bool = False) -> dict[str, list[dict]]:
     """按类型取行并按 columns 裁剪（行键为英文列 key）。
 
     flt（仅作用于其 content_type 指定的 dialogue/ui）：
@@ -135,8 +135,24 @@ def collect_data(db, types: list[str], columns: dict | None,
             rows = db.get_characters()
         else:
             rows = db.get_glossary_rows()
+            # 投影前根据完整记录判断旧版 other 的来源，JSON 仍保留原始字段值。
+            if human_readable:
+                rows = [_glossary_display_row(row) for row in rows]
         data[t] = [_project_row(r, t, cols[t]) for r in rows]
     return data
+
+
+def _glossary_display_row(row: dict) -> dict:
+    origin, method = row.get('term_type'), row.get('source')
+    if origin == 'ui':
+        label = 'UI 字符串'
+    elif origin == 'dialogue' or (origin == 'other' and method == 'ai'):
+        label = '对话'
+    else:
+        label = '未指定'
+    methods = {'ai': 'AI', 'manual': '手动', 'import': '导入',
+               'discovery': '人名审查' if row.get('cn_term') else '术语候选'}
+    return dict(row, term_type=label, source=methods.get(method, method))
 
 
 def _project_row(row: dict, t: str, sel: list[str]) -> dict:

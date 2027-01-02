@@ -14,18 +14,12 @@ from typing import Any
 from fastapi import FastAPI
 from mcp_types import CallToolResult, TextContent, Tool as MCPTool
 
+from .answers import ANSWER_RULES
 from .bridge import ApiBridgeError, api_call
+from .permissions import ALLOWED
 
 _DANGEROUS_PATH = re.compile(
     r'^/api/(shutdown|settings/data-dir)$|/(clear|reset|replace|delete|purge)(/|$)')
-_EXCLUDE_SUFFIX = ('/events',)
-_EXCLUDE_SUBSTR = (
-    '/packages/{file}',      # 二进制下载
-    '/thumb/',               # 缩略图
-    '/avatar',               # 立绘/头像
-    '/configs/{name}/key',   # 明文 API Key
-    '/jobs/{job_id}/events', # SSE（已由 suffix 覆盖，双保险）
-)
 _METHODS = ('get', 'post', 'put', 'patch', 'delete')
 
 
@@ -43,15 +37,13 @@ def is_dangerous(method: str, path: str) -> bool:
         return False
     if method.upper() == 'DELETE':
         return True
-    return bool(_DANGEROUS_PATH.search(path))
+    return bool(_DANGEROUS_PATH.search(path)) or path.endswith((
+        '/import/from-project/apply', '/language/apply', '/archive/apply',
+        '/restore/apply', '/migrate/apply', '/update', '/keep-original-all'))
 
 
 def _excluded(method: str, path: str, op: dict) -> bool:
-    if path in ('/',) or path.startswith('/assets'):
-        return True
-    if any(path.endswith(s) or s in path for s in _EXCLUDE_SUFFIX):
-        return True
-    if any(s in path for s in _EXCLUDE_SUBSTR):
+    if f'{method.upper()} {path.removeprefix("/api/")}' not in ALLOWED:
         return True
     rb = op.get('requestBody') or {}
     content = rb.get('content') or {}
@@ -80,7 +72,10 @@ def _param_schema(op: dict, path: str) -> dict:
         props['body'] = body_schema
         if rb.get('required'):
             required.append('body')
-    danger = False  # 由调用方注入 confirm；此处占位
+    if path in ('/api/projects/{name}', '/api/projects/{name}/update'):
+        for field in ('project_id', 'generation'):
+            if field in props:
+                required.append(field)
     schema: dict[str, Any] = {'type': 'object', 'properties': props}
     if required:
         schema['required'] = required
@@ -104,11 +99,15 @@ def build_full_tools(app: FastAPI) -> tuple[list[MCPTool], dict[str, dict]]:
             name = tool_name(method, path)
             if name in used:
                 used[name] += 1
-                name = f'{name}_{used[name]}'[:64]
+                suffix = f'_{used[name]}'
+                name = name[:64-len(suffix)] + suffix
             else:
                 used[name] = 1
             dangerous = is_dangerous(method, path)
             schema = _param_schema(op, path)
+            if method == 'post':
+                schema['properties']['operation_id'] = {'type': 'string', 'pattern': '^[a-f0-9]{32}$'}
+                schema.setdefault('required', []).append('operation_id')
             if dangerous:
                 schema.setdefault('properties', {})['confirm'] = {
                     'type': 'boolean',
@@ -117,6 +116,8 @@ def build_full_tools(app: FastAPI) -> tuple[list[MCPTool], dict[str, dict]]:
                 }
             summary = op.get('summary') or op.get('description') or f'{method} {path}'
             desc = summary
+            if method == 'post' and path == '/api/jobs/{job_id}/answer':
+                desc += '。传入 job_id、operation_id 和 body={question_id, answer}。' + ANSWER_RULES
             if dangerous:
                 desc = f'【危险】{summary}。必须传 confirm=true 才执行。'
             tools.append(MCPTool(
@@ -138,7 +139,7 @@ async def dispatch_full(app: FastAPI, name: str, arguments: dict,
         return CallToolResult(content=[TextContent(
             type='text', text=f'未知工具: {name}')], is_error=True)
     args = dict(arguments or {})
-    confirm = bool(args.pop('confirm', False))
+    confirm = args.pop('confirm', False) is True
     if entry['dangerous'] and not confirm:
         return CallToolResult(content=[TextContent(
             type='text',
@@ -147,10 +148,16 @@ async def dispatch_full(app: FastAPI, name: str, arguments: dict,
     path = entry['path']
     # 填 path 参数（URL 编码：项目名等可能含空格/中文）
     from urllib.parse import quote
-    for key in list(args.keys()):
-        if '{' + key + '}' in path:
-            path = path.replace('{' + key + '}',
-                                quote(str(args.pop(key)), safe=''))
+    for key in re.findall(r'\{([^}]+)\}', path):
+        value = str(args.pop(key, ''))
+        if not value or value in ('.', '..') or '/' in value or chr(92) in value:
+            return CallToolResult(content=[TextContent(type='text', text='参数无效')], is_error=True)
+        path = path.replace('{' + key + '}', quote(value, safe=''))
+    operation = args.pop('operation_id', None)
+    if entry['method'] == 'POST' and not isinstance(operation, str):
+        return CallToolResult(content=[TextContent(type='text', text='缺少操作编号或上传许可')], is_error=True)
+    if entry['path'] == '/api/projects/{name}' and not (args.get('project_id') and args.get('generation')):
+        return CallToolResult(content=[TextContent(type='text', text='项目已更换')], is_error=True)
     # 剩余：body 子对象 + query（不在 path 里出现的标量）
     body = args.pop('body', None)
     params = {k: v for k, v in args.items()
@@ -161,7 +168,7 @@ async def dispatch_full(app: FastAPI, name: str, arguments: dict,
             params[k] = v
     try:
         data = await api_call(app, entry['method'], path,
-                              params=params or None, json_body=body)
+                              params=params or None, json_body=body, operation_id=operation)
     except ApiBridgeError as e:
         return CallToolResult(content=[TextContent(
             type='text', text=f'[{e.code}] {e.message}')], is_error=True)

@@ -2,6 +2,14 @@
 
 [README](README.md) · [Tải xuống](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**Nhập**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+ZIP có thể chứa thư mục, tệp ZIP trò chơi lồng bên trong hoặc APK kèm các tệp RPA. Bạn cũng có thể chọn các tệp RPA riêng cùng gói chính. Nếu phát hiện nhiều trò chơi hoặc nền tảng, hãy giải nén ZIP ngoài cùng và chọn một phiên bản.
+
+Gói gốc cùng phiên bản cho nền tảng đích (không bắt buộc) · ZIP / APK / XAPK / APKS
+
+**Xuất**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Thử nghiệm)
+
 Dùng công cụ dịch Ren'Py để nhập thư mục trò chơi hoặc tệp ZIP vào dự án cục bộ, soát lại bản dịch rồi xuất một bản sao của trò chơi để kiểm thử.
 
 Chỉ nhập trò chơi từ nguồn đáng tin cậy mà bạn được phép xử lý. Yêu cầu gửi đến mô hình có thể chứa văn bản gốc, bản dịch và ngữ cảnh, đồng thời có thể phát sinh chi phí. Hãy dịch thử một đoạn ngắn trước.
@@ -21,6 +29,8 @@ Cấu hình mô hình → Tạo dự án → Tên và nhân vật → Chuỗi gi
 [मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](guide.md) · [Bahasa Indonesia](../id/guide.md) · [Bahasa Melayu](../ms/guide.md) · [Filipino](../fil/guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
 
 ## 1. Cấu hình mô hình
+
+Trang chủ → Cài đặt → Cấu hình mô hình
 
 ![Cấu hình mô hình](../screenshots/07-settings.png)
 
@@ -62,6 +72,16 @@ Trước khi nâng cấp phần mềm, hãy xuất gói dự án, dừng dịch 
 
 ![Quản lý dự án](../screenshots/01-projects.png)
 
+Trước khi sửa hoặc cập nhật dự án, hãy lưu thay đổi và đóng các thẻ của dự án trong mọi cửa sổ.
+
+Trên Trang chủ, bạn có thể quản lý dự án, cấu hình mô hình, xem thống kê mức sử dụng và nhật ký ứng dụng. Từ thư viện dự án trên Trang chủ, bạn có thể mở nhiều dự án cùng lúc và làm việc với từng dự án trên một thẻ riêng.
+
+Nhấn `Ctrl+Shift+M` để mở thẻ đang dùng trong một cửa sổ riêng hoặc `Ctrl+Shift+Alt+M` để đưa thẻ về cửa sổ chính. Nếu không mở được cửa sổ mới, thẻ ban đầu vẫn mở. Khi bạn kéo thẻ, thẻ di chuyển theo con trỏ chuột.
+
+Theo mặc định, các dự án dùng mô hình chung. Bạn có thể chọn cấu hình khác trong mục “Chế độ dịch” của dự án. Nếu xóa cấu hình đó, hãy chọn lại trước khi gửi yêu cầu mới.
+
+Kéo thẻ dự án vào thanh thẻ của cửa sổ khác để chuyển thẻ sang đó. Cửa sổ phụ tự động đóng khi bạn chuyển hoặc đóng thẻ cuối cùng. Bạn cũng có thể kéo thẻ ra ngoài để mở cửa sổ mới. Bản nháp cục bộ được lưu tự động. Chọn Lưu để áp dụng thay đổi vào dự án. Trong thư viện dự án, chọn Bản nháp · Xuất để lấy cả những bản nháp đã giữ lại khi xóa dự án. Qua mạng LAN, bản nháp chỉ tồn tại trong phiên trình duyệt hiện tại.
+
 Gói dự án lưu lại công việc dịch thuật, bản sao lưu của trò chơi gốc dùng để sửa lỗi hoặc tạo dự án khác, còn trò chơi đã xuất dùng để chạy thử. Ba loại này không thể thay thế cho nhau.
 
 ### Tạo dự án
@@ -72,11 +92,13 @@ Khi tạo dự án, hãy chọn một trong 41 ngôn ngữ đích. Mặc định
 
 Chọn thư mục trò chơi gốc có thư mục con `game/`, tải ZIP lên hoặc dùng bản sao lưu trò chơi gốc. Dùng thư viện dự án để nhập gói dự án có sẵn. Khi tạo dự án, chương trình giải nén `.rpa` nếu cần, gọi unrpyc cho tệp `.rpyc` thiếu mã nguồn, rồi dùng Ren'Py SDK để tạo mẫu dịch và nhập vào SQLite. Gói Windows có kèm thành phần dịch ngược.
 
-Khi phát hiện trò chơi đã có bản dịch sang ngôn ngữ đích:
+Nếu phát hiện bản dịch có sẵn khi tạo hoặc cập nhật dự án ở chế độ nền, hộp thoại xác nhận sẽ mở lại.
 
-- **Giữ bản dịch và tiếp tục** giữ các bản dịch sẵn có và chỉ dịch tiếp phần trống. Nếu có nhiều bản dịch trong một thư mục, hãy kiểm tra thư mục và lớp tập lệnh trước.
-- **Xóa bản dịch** chỉ xóa thư mục bản dịch đích ở bản sao làm việc và tạo lại mẫu.
-- **Hủy** dừng tạo dự án.
+Khi tạo hoặc cập nhật dự án, ứng dụng nhận diện các tên gọi thay thế phổ biến của cả 41 ngôn ngữ đích. Ví dụ, `chinese` và `schinese` đều chỉ tiếng Trung giản thể. Nếu “Đã tìm thấy bản dịch có sẵn” chỉ có một bản dịch được xác định rõ là đúng ngôn ngữ đích, hãy chọn **Nhập bản dịch có sẵn**, **Xóa bản dịch và dịch lại** hoặc **Hủy**.
+
+Nếu có nhiều bản dịch, hãy xem trước, đánh dấu các bản cần nhập rồi nhấn **Nhập các bản dịch đã chọn**. Với biến thể vùng miền hoặc mã chưa nhận diện, chỉ đánh dấu sau khi xác nhận bản dịch phù hợp với ngôn ngữ đích hiện tại. Nếu không có bản khớp rõ ràng, có thể chọn **Bỏ qua bước nhập**. Nếu thiếu chú thích chứa nguyên văn, ứng dụng sẽ khôi phục bản dịch của các câu thoại khớp với mẫu của trò chơi.
+
+Chỉ có thể xóa khi xác định được thư mục thuộc về bản dịch đích. Ứng dụng chỉ xóa bản dịch này khỏi bản sao trò chơi rồi tạo lại mẫu. Trò chơi gốc, các bản dịch ngôn ngữ khác và bản dịch thủ công trong dự án vẫn nguyên vẹn. Không có yêu cầu tính phí nào được gửi tự động.
 
 Sửa ngôn ngữ nhận diện của văn bản gốc chỉ thay đổi thông tin nguồn. Ngôn ngữ đích của dự án được giữ khi cập nhật, sửa hoặc nhập gói. Nhập từ dự án khác yêu cầu hai dự án có cùng ngôn ngữ đích, kể cả phân biệt tiếng Trung giản thể và phồn thể. Với dự án cũ có lớp dịch chưa nhận diện được, hãy sao lưu rồi kiểm tra ngôn ngữ bản dịch trong **Ngôn ngữ dự án**. Xác nhận cấu hình sẽ không chuyển ngữ bản dịch.
 
@@ -89,15 +111,17 @@ Sửa ngôn ngữ nhận diện của văn bản gốc chỉ thay đổi thông 
 Mặc định lưu trong `backups/originals/`. Có thể đổi sang thư mục ngoài mà vẫn giữ các bản hiện có ở vị trí cũ. Gói có nội dung giống nhau chỉ lưu một bản. Nếu việc tạo hoặc cập nhật dự án chưa xong, có thể tìm bản sao lưu đã hoàn tất trong **Chưa liên kết**.
 
 - Với dự án cũ, chọn bổ sung bản sao lưu rồi cung cấp thư mục hoặc ZIP của trò chơi gốc cùng phiên bản.
-- **Sửa dự án** ưu tiên bản sao lưu đã liên kết và kiểm tra SHA-256 trước khi dùng. Cũng có thể tạo dự án mới từ bản sao đó.
+- **Sửa dự án** ưu tiên bản sao lưu đã liên kết và kiểm tra SHA-256 trước khi dùng. Cũng có thể tạo dự án mới từ bản sao đó. Khi kiểm tra và giải nén bản sao lưu, bạn sẽ thấy dung lượng đã xử lý và tổng dung lượng.
 - Xóa dự án vẫn giữ bản sao lưu trò chơi gốc. Mặc định giữ hai phiên bản cũ gần nhất. Các bản cũ hơn được đánh dấu có thể dọn dẹp. Hãy kiểm tra dự án liên kết, đánh dấu bản cần xóa rồi xác nhận. Xóa bản sao trò chơi gốc vẫn giữ bản dịch.
 - Nếu kiểm tra bản sao lưu thất bại, hãy cung cấp lại trò chơi gốc. Nếu nguồn chứa liên kết tượng trưng hoặc junction, hãy tự giữ bản gốc và tắt sao lưu cho thao tác này.
 
 ### Quản lý dự án
 
+Các tác vụ nền vẫn tiếp tục khi bạn quay lại Trang chủ hoặc đóng thẻ dự án. Trước khi cập nhật, đổi tên hoặc xóa dự án, hãy lưu các thay đổi và đóng thẻ của dự án đó.
+
 | Nút | Tác dụng |
 |---|---|
-| Mở | Chọn dự án hiện tại và cập nhật tên trên thanh trên cùng |
+| Mở | Mở dự án trên một thẻ riêng hoặc chuyển đến thẻ đó nếu đã mở |
 | Đổi tên | Đổi tên dự án và giữ ngôn ngữ đích |
 | Cập nhật phiên bản | Nâng cấp dự án khi có bản trò chơi mới, xem chương 12 |
 | Sửa dự án | Làm mới dự án cũ bằng trò chơi gốc và kế thừa bản dịch |
@@ -108,6 +132,8 @@ Mặc định lưu trong `backups/originals/`. Có thể đổi sang thư mục 
 
 ![Tên và nhân vật](../screenshots/02-names.png)
 
+Khi dịch tên và phân tích nhân vật, ứng dụng dùng thuật ngữ dự án lấy từ cả hội thoại và chuỗi giao diện. Chỉ bỏ qua bản dịch giao diện tham khảo tích hợp sẵn.
+
 Bạn có thể bổ sung tên và phân tích nhân vật dần trong khi dịch. Hãy ưu tiên tên dịch của các nhân vật chính để giữ cách gọi nhất quán.
 
 - **Xử lý nhân vật theo nhóm.** Chọn các nhân vật, bấm **Dịch các mục đã chọn** rồi chọn dịch và phân tích, chỉ dịch tên hoặc chỉ phân tích. Ô chọn ở đầu bảng chỉ áp dụng cho trang hiện tại. Dùng menu bên cạnh để chọn tất cả kết quả lọc. Nhân vật không có tên hiển thị không thể được chọn. Lựa chọn được giữ khi chuyển trang và bị xóa khi đổi tìm kiếm hoặc bộ lọc. Dùng **Bỏ chọn** hoặc Esc để trở về menu đầy đủ. Thao tác hàng loạt chỉ điền các mục còn thiếu và giữ tên dịch, tùy chọn giữ tên gốc và hồ sơ hiện có.
@@ -116,6 +142,10 @@ Bạn có thể bổ sung tên và phân tích nhân vật dần trong khi dịc
 
 Hãy chọn tất cả thành viên trong nhóm trùng tên trước khi xóa bản dịch.
 
+**Có thể có chú thích**　Lọc tên đã lưu để kiểm tra phần giải thích biến. Tên mới bị đánh dấu sẽ không được lưu hay tự động dịch lại.
+
+**Kiểm tra bản dịch**　Trên các trang “Tên và nhân vật”, “Chuỗi giao diện” và “Hội thoại”, hệ thống chỉ kiểm tra các mục đã dịch. “Tổng quan” hiển thị số mục cần xem lại. Hãy sửa và lưu bản dịch. Bạn có thể bỏ qua cảnh báo và gợi ý nhưng không thể bỏ qua lỗi. Khi bản gốc hoặc bản dịch thay đổi, hệ thống sẽ kiểm tra lại. Chọn các mục và xác nhận “Dịch lại bằng AI”. Thao tác này chỉ tạo bản nháp và có thể mất phí. Hệ thống vẫn kiểm tra lại độ an toàn trước khi xuất.
+
 ### Giữ tên gốc
 
 Bật **Giữ tên gốc** để dùng tên gốc trong hội thoại và chuỗi đã liên kết, đồng thời giữ tên dịch đã nhập. Với dự án cũ, hãy xác nhận liên kết trong **Rà soát liên kết tên**. Hội thoại và chuỗi mới dịch sẽ liên kết những tên nhận diện được rõ ràng. Khi đổi tên dịch hoặc bật tắt tùy chọn giữ tên gốc, văn bản đã liên kết sẽ cập nhật. Có thể sửa một chỗ thành biệt danh để giữ cách gọi riêng ở chỗ đó. Hãy xuất lại trò chơi để thấy thay đổi.
@@ -123,6 +153,14 @@ Bật **Giữ tên gốc** để dùng tên gốc trong hội thoại và chuỗ
 Để chuyển thiết lập cũ, lọc các nhân vật có tên dịch trùng tên gốc rồi chọn **Chuyển đổi thiết lập giữ tên gốc cũ**. Bỏ chọn các tên trùng đã nhập thủ công mà bạn muốn giữ. Khi xác nhận, ứng dụng sẽ xóa các tên dịch trùng đã chọn, bật **Giữ tên gốc** và liên kết bản dịch hiện có trong toàn dự án.
 
 ### Rà soát liên kết tên
+
+Theo mặc định, ứng dụng loại các từ thông dụng viết thường như `you` và `woman` trước khi kiểm tra nhân vật trùng tên. Với hệ chữ không phân biệt chữ hoa và chữ thường, ứng dụng kiểm tra cách xưng hô và ranh giới từ của ngôn ngữ đó.
+
+Theo mặc định, cách gọi chung chỉ xuất hiện trong bản dịch sẽ không khiến dòng đó cần được xét duyệt. Ứng dụng cũng xem phần văn bản tiếp theo để nhận biết đại từ ở đầu câu. Nếu cách gọi là tên nhân vật, hãy đánh dấu là tên riêng.
+
+Một số mô tả, nghề nghiệp và nhãn phương tiện chỉ có trong bản dịch được nhóm theo nhân vật. Xem ví dụ và xác nhận chế độ tự động để duyệt từng dòng. Có thể lọc dòng chờ duyệt theo nhân vật. Khi tên cũng là từ thông dụng hoặc chỉ khác cách viết hoa mạo từ, một bản dịch khớp duy nhất có thể gợi ý liên kết. Kiểm tra trước khi xác nhận. Các tên đã biết chỉ xuất hiện trong bản dịch được tô màu cam để bạn kiểm tra.
+
+Khi tìm các từ có thể là tên mới, ứng dụng lọc bỏ những hư từ thường gặp, lời hét viết toàn chữ hoa và nhãn chung. Với tiếng Đức và các hệ chữ không phân biệt chữ hoa và chữ thường, ứng dụng không dựa vào chữ hoa để đoán tên. Khi rà soát nhân vật và cách xưng hô, ứng dụng dựa vào ngôn ngữ nguồn để phân biệt tên nghề nghiệp với các cách gọi khác và nhãn chung. Đại từ và từ chỉ nhóm người không được coi là tên nghề nghiệp.
 
 Từ trang tổng quan có thể mở thẳng các mục cần quyết định. Nếu nhiều nhân vật lấy tên từ cùng một biến, bạn có thể chọn tên dịch dùng trong nội dung. Mỗi nhân vật vẫn được quản lý riêng.
 
@@ -133,7 +171,7 @@ Từ trang tổng quan có thể mở thẳng các mục cần quyết định. 
 
 Trong mục đã xử lý, có thể chọn trên nhiều trang và hoàn tác các mục đã chọn để gỡ liên kết và khôi phục bản dịch đã lưu. Tên dịch trong bảng nhân vật được giữ. Nếu hoàn tác việc bỏ qua, liên kết cũ được khôi phục khi còn hợp lệ và văn bản chưa đổi. Nếu phiên bản cũ không lưu liên kết, nhân vật không còn hợp lệ hoặc văn bản đã đổi, ứng dụng giữ nội dung hiện tại rồi đối chiếu lại.
 
-Ô chọn đầu bảng áp dụng cho các mục khớp bộ lọc của danh mục hiện tại trên mọi trang. Trước khi gửi AI rà soát, hãy kiểm tra số lượng mục, cách xử lý kết quả cũ và ngân sách token trong cài đặt nâng cao.
+Các mục đã đánh dấu được giữ khi chuyển trang. Ô chọn ở đầu bảng chỉ áp dụng cho trang hiện tại. “Chọn tất cả kết quả lọc” áp dụng cho mọi trang. Trước khi gửi AI rà soát, hãy kiểm tra số lượng mục, cách xử lý kết quả cũ và ngân sách token trong cài đặt nâng cao.
 
 - **Chỉ tạo đề xuất:** xem xét trước khi áp dụng.
 - **Cân bằng (khuyến nghị):** tự áp dụng kết quả có độ tin cậy cao, giữ phần còn lại ở dạng đề xuất hoặc chờ xác nhận.
@@ -154,7 +192,9 @@ Trong **Bắt đầu dịch**, chọn dịch tất cả mục chưa dịch, dị
 
 ### Văn bản nhúng
 
-Khi tạo hoặc cập nhật dự án, quy tắc cục bộ tự quét văn bản nhúng mà không gọi mô hình. Theo dõi trong **Tổng quan dự án** hoặc mở phần rà soát từ trang chuỗi. Với dự án cũ hoặc đã sửa mã nguồn thủ công, có thể quét lại.
+Tác vụ tạo dự án hiển thị tiến độ quét văn bản nhúng và liên kết tên. Tác vụ kết thúc khi cả hai bước đã hoàn tất trên máy mà không gọi mô hình. Sau khi cập nhật dự án, ứng dụng chạy ngầm để quét văn bản nhúng mà không gọi mô hình. Theo dõi trong **Tổng quan dự án** hoặc mở phần rà soát từ trang chuỗi. Với dự án cũ hoặc đã sửa mã nguồn thủ công, có thể quét lại.
+
+Sau khi quét lại dự án cũ, bạn có thể kiểm tra văn bản cố định được truyền qua nhiều tập lệnh đến giao diện, như nội dung tin nhắn, các lựa chọn trả lời và tiêu đề danh sách. Chỉ áp dụng kết quả trích xuất khi đã xác nhận văn bản dùng để hiển thị. Các đối số cố định này chỉ được ghi vào bảng dịch. Hãy giữ nguyên đích nhảy, tên tài nguyên và các giá trị dùng trong logic trò chơi. Quá trình quét bỏ qua chữ trong ảnh.
 
 1. Chọn văn bản bên trái để xem căn cứ, ngữ cảnh mã nguồn và cách áp dụng bên phải. Có thể lọc theo nội dung, tệp và loại.
 2. Có thể thêm các mục đề xuất trích xuất qua nhiều trang. Với mục cần xem xét, xử lý thủ công hoặc dùng AI để rà soát sơ bộ. Mục chỉ dùng làm tài nguyên hoặc logic thuộc nhóm đề xuất bỏ qua. Mục có rủi ro có thể vừa dùng để hiển thị vừa phục vụ logic, vì vậy hãy kiểm tra mã nguồn. Có thể chọn nhiều mục để bỏ qua hoặc đưa vào danh sách chờ. Ứng dụng sẽ cảnh báo khi thêm mục có rủi ro.
@@ -194,19 +234,22 @@ Chọn **Dừng sau khi hoàn tất lô hiện tại** sẽ chờ các yêu cầ
 
 Sau khi xảy ra lỗi hoặc gián đoạn, trước tiên hãy kiểm tra tác vụ ban đầu trong trung tâm tác vụ. Nếu có thể thử lại, chỉ xử lý những mục chưa hoàn tất trong phạm vi ban đầu. Nếu không xác định được phạm vi, hãy quay lại trang gốc để chọn lại. Yêu cầu đã gửi vẫn có thể bị tính phí.
 
+Khi dịch hàng loạt hội thoại hoặc văn bản giao diện, ứng dụng tự động thử lại nếu luồng phản hồi bị ngắt. Mỗi yêu cầu được thử tối đa 3 lần kể cả lần đầu và có thể bị tính phí nhiều lần. Tác vụ dừng nếu hết thời gian chờ phần đầu hoặc phần tiếp theo của phản hồi.
+
 ## 7. Bảng thuật ngữ
 
 ![Bảng thuật ngữ](../screenshots/05-glossary.png)
 
-- **Thêm thuật ngữ**: điền văn bản gốc (bắt buộc), bản dịch và loại mục (thuật ngữ trò chơi / thuật ngữ giao diện).
-- **Tìm kiếm**: tìm gần đúng theo văn bản gốc hoặc bản dịch. Có thể sắp xếp theo cột văn bản gốc, bản dịch, nguồn và thời điểm tạo.
+- **Thêm**　Văn bản gốc (bắt buộc) · Bản dịch · Nguồn trích xuất (Hội thoại / Chuỗi giao diện / Chưa chỉ định)
+- **Cách thêm**　AI / Thủ công / Nhập / Rà soát tên nhân vật
+- **Tìm kiếm**: tìm gần đúng theo văn bản gốc hoặc bản dịch. Có thể sắp xếp theo cột văn bản gốc, bản dịch, cách thêm và thời điểm tạo.
 - **Sửa bản dịch**: bấm vào bản dịch để sửa trực tiếp. Thay đổi sẽ được dùng ngay cho lần dịch tiếp theo.
 - **Xóa**: yêu cầu xác nhận lần nữa.
 
 Lựa chọn được giữ khi chuyển trang. Ô chọn ở đầu bảng chỉ áp dụng cho trang hiện tại. **Chọn tất cả kết quả lọc** áp dụng cho mọi trang.
 
-- **Xóa bản dịch của các mục đã chọn** chỉ xóa bản dịch, giữ văn bản gốc, loại và nguồn.
-- **Xóa các thuật ngữ đã chọn** yêu cầu xác nhận và xóa vĩnh viễn cả thuật ngữ lẫn bản dịch. Thao tác này không thể hoàn tác.
+- **Xóa bản dịch của các mục đã chọn**　Chỉ xóa các bản dịch đã chọn. Giữ nguyên văn bản gốc, nguồn trích xuất và cách thêm.
+- **Xóa các mục đã chọn** yêu cầu xác nhận và xóa vĩnh viễn cả mục lẫn bản dịch. Thao tác này không thể hoàn tác.
 
 Sau khi bật bảng thuật ngữ, bạn có thể tham khảo các thuật ngữ liên quan khi dịch tiếp. Việc sửa thuật ngữ không ghi đè các bản dịch hiện có.
 
@@ -270,11 +313,27 @@ Mỗi thẻ cảnh có tiêu đề tóm tắt của AI, ảnh thu nhỏ, nhân v
 
 ## 11. Xuất trò chơi
 
+Khi nhận diện được tên mặc định dùng lúc để trống, trò chơi chỉ dịch tên đó và giữ nguyên tên người chơi tự nhập. Dịch tên mặc định rồi xuất lại. Với bản lưu cũ không ghi nhận lựa chọn, tên tự nhập trùng hoàn toàn với tên mặc định cũng có thể hiển thị dưới dạng bản dịch.
+
+- **ZIP giữ cấu trúc gốc**　Nếu thành công, tệp trùng tên sẽ bị thay thế.
+- **Đóng gói theo nền tảng**　Chọn ít nhất một nền tảng (PC / macOS / Android). Giữ riêng các gói theo đợt và nền tảng.
+- **Kiểm tra trước khi xuất → Xem trước bản xuất**　Tự động sửa có thể thay đổi bản dịch và phát sinh phí mô hình.
+
+Khi xuất cho Android, quá trình tải được tính vào tiến trình tổng thể. Dung lượng đã truyền hiển thị phía trên thanh tiến trình. Nếu chưa biết tổng dung lượng, chỉ dung lượng tải xuống đo được sẽ hiển thị, không có tỷ lệ phần trăm. Khi sao chép, đóng gói và kiểm tra tài nguyên APK, lượng dữ liệu đã xử lý hiển thị phía trên cùng một thanh tiến trình. Khi ký và kiểm tra chữ ký, thời gian đã trôi qua hiển thị theo giây.
+
+Giải nén toàn bộ tệp ZIP Android và cài APK theo README.txt. Khi mở lần đầu, hãy chọn thư mục hoặc chọn tất cả các tệp .rtdata cùng lúc. Hướng dẫn cài đặt và lời nhắc chọn các phần trong ứng dụng dùng ngôn ngữ đích của dự án. Trình chọn tệp hệ thống dùng ngôn ngữ của thiết bị.
+
 ![Xuất trò chơi](../screenshots/06-export.png)
+
+**Sửa xung đột tên trùng** · Đã chọn → Dịch lại bằng AI → Xác nhận → Lưu
+
+Chỉ tạo bản nháp, có thể mất phí
 
 Hãy sửa từng mục các biến hoặc thẻ hỏng. Nếu không, những mục đó sẽ giữ nguyên văn bản gốc khi xuất. Nếu bản dịch xung đột với thuật ngữ hoặc tên người trùng tên, bản dịch của mục được ưu tiên.
 
-Sửa từng mục → Lưu
+Kiểm tra bản dịch → Tên nhân vật / Chuỗi giao diện / Hội thoại → Sửa bản dịch → Lưu
+
+Văn bản gốc: `%dHP` · Lỗi `HP` · Sửa bản dịch `%d HP`
 
 ### Cách chuyển ngôn ngữ
 
@@ -296,7 +355,7 @@ Khi xuất, chương trình sẽ kiểm tra lỗi biên dịch. Tính năng tự
 
 Các tệp `.rpy` sinh ra khi dịch ngược được loại bỏ để gói dùng bytecode gốc. Engine tự biên dịch tệp dịch khi chạy lần đầu. Gói xuất từ dự án cũ thiếu bản sao lưu bytecode gốc sẽ chứa bytecode do SDK biên dịch lại. Trang xuất và nhật ký tác vụ sẽ báo trường hợp này.
 
-Tệp zip hoàn chỉnh nằm ở `exports/<project>/<project>-translated.zip`. Giải nén ra là chạy được; trên trang xuất, nút **Mở thư mục xuất** dẫn thẳng tới đó.
+**ZIP giữ cấu trúc gốc**　Tệp zip hoàn chỉnh nằm ở `exports/<project>/<project>-translated.zip`. Giải nén ra là chạy được; trên trang xuất, nút **Mở thư mục xuất** dẫn thẳng tới đó.
 
 Hãy xem trước ví dụ ngôn ngữ đích và cảnh báo thiếu ký tự. Bản xem trước chỉ lấy mẫu một số ký tự. Sau khi xuất, hãy kiểm tra ngắt dòng, bố cục từ phải sang trái, nối chữ, chữ bị cắt trong menu và chuyển về bản gốc ngay trong trò chơi.
 
@@ -304,7 +363,11 @@ Hãy xem trước ví dụ ngôn ngữ đích và cảnh báo thiếu ký tự. 
 
 ### Cập nhật phiên bản trò chơi
 
+Lưu các thay đổi, đóng thẻ dự án rồi tìm dự án trong thư viện trên Trang chủ.
+
 Chọn thư mục hoặc tệp ZIP của phiên bản mới. Ứng dụng giữ bản dịch, tên nhân vật, thuật ngữ và hướng dẫn văn phong. Mục có văn bản gốc trùng khớp được kế thừa bản dịch. Hãy dịch các mục mới hoặc đã thay đổi. Ứng dụng tự động sao lưu trước khi cập nhật để có thể quay về trạng thái cũ.
+
+Bạn có thể cập nhật bằng bản phát hành của cùng trò chơi trên nền tảng khác. Hãy kiểm tra gói dự án trước khi chia sẻ vì gói vẫn lưu các câu gốc đã bị xóa và bản dịch của chúng. Bản dịch chỉ tự động khôi phục khi câu gốc xuất hiện lại trong cùng đơn vị kịch bản, cùng lớp ngôn ngữ và chỉ có một kết quả khớp.
 
 Quản lý dự án → Báo cáo cập nhật
 
@@ -359,6 +422,8 @@ Dùng xuống dòng thông thường trong mẫu. Dấu giữ chỗ không đi�
 
 ## 14. Nhật ký ứng dụng
 
+Trang chủ → Cài đặt → Nhật ký ứng dụng
+
 Tìm trong thời hạn lưu nhật ký và lọc theo từ khóa, mức độ hoặc mô-đun. Bấm sự kiện trong dòng thời gian hoặc danh sách để xem chi tiết. Bật theo dõi nhật ký mới nhất để tự làm mới.
 
 Nhật ký ứng dụng được lưu theo ngày trên máy, mặc định 30 ngày.
@@ -373,15 +438,18 @@ Trong dòng thời gian của cả hai loại nhật ký, có thể dùng con l�
 
 ## 15. Tác vụ theo lịch
 
-Tạo lịch trong mục **Quy trình → Tác vụ theo lịch** trên thanh bên. Có thể đặt cùng tham số như khi chạy trực tiếp, ví dụ phạm vi dịch, chế độ xử lý tên hoặc tùy chọn xuất, đồng thời chỉ định **dự án đích**. Đến giờ, ứng dụng tự dựng tài nguyên và chạy riêng cho dự án đó, không phụ thuộc vào dự án đang mở trên giao diện.
+Tạo lịch trong mục **Trang chủ → Quy trình → Tác vụ theo lịch** trên thanh bên. Có thể đặt cùng tham số như khi chạy trực tiếp, ví dụ phạm vi dịch, chế độ xử lý tên hoặc tùy chọn xuất, đồng thời chỉ định **dự án đích**. Đến giờ, ứng dụng tự dựng tài nguyên và chạy riêng cho dự án đó, không phụ thuộc vào dự án đang mở trên giao diện.
+
+Khi đổi tên dự án, các lịch chạy sẽ dùng tên dự án mới và tạm dừng. Bạn có thể bật lại sau khi kiểm tra. Khi xóa dự án, các lịch cũ hết hiệu lực. Dự án mới có cùng tên cũng không kế thừa các lịch đó.
 
 - **Đếm ngược:** đặt độ trễ theo phút, giờ hoặc ngày. Lịch tự tắt sau một lần chạy.
 - **Thời điểm:** chạy một lần vào giờ đã định hoặc lặp hằng ngày.
 - **Khung giờ:** bắt đầu trong khoảng giờ mỗi ngày, có thể qua nửa đêm như `23:00–05:00`. Khi hết khung giờ, ứng dụng yêu cầu dừng tác vụ đang chạy sau khi hoàn tất lô hiện tại. Có thể chọn chạy một lần hoặc lặp hằng ngày.
 
 - Các lượt bị lỡ khi quá thời điểm hoặc hết khung giờ **không được chạy bù** (máy chưa bật hoặc dịch vụ chưa chạy thì bỏ qua).
-- Tác vụ đã kích hoạt xuất hiện trong **Trung tâm tác vụ** qua thanh trạng thái hoặc biểu tượng chuông. Tiến độ, lỗi và xác nhận đều xử lý ở đó. Tác vụ cần quyết định thủ công, như xác nhận bản dịch có sẵn hoặc rà soát văn bản nhúng, sẽ tạm dừng ở trạng thái **Chờ xác nhận**.
-- Các loại tác vụ được hỗ trợ: dịch theo lô hội thoại/giao diện, dịch tên kèm phân tích, xuất trò chơi, trích xuất văn bản nhúng, dựng lại vị trí văn bản giao diện, dựng sơ đồ cốt truyện/quan hệ, xuất gói dự án và thử lại các mục thất bại.
+- Tác vụ đã kích hoạt xuất hiện trong **Trung tâm tác vụ**. Tiến độ, lỗi và xác nhận đều xử lý ở đó. Tác vụ cần quyết định thủ công, như rà soát văn bản nhúng, sẽ tạm dừng ở trạng thái **Chờ xác nhận**.
+- Bạn có thể lên lịch cho 15 loại tác vụ. Tính năng tự động quét văn bản nhúng chỉ dùng quy tắc cục bộ, không gọi mô hình và không cần xác nhận. Tác vụ kiểm tra chỉ áp dụng cho bản sao lưu trò chơi gốc đã liên kết với dự án đích.
+- Các loại tác vụ được hỗ trợ: dịch theo lô hội thoại/giao diện, dịch tên và phân tích nhân vật riêng lẻ hoặc kết hợp, xuất trò chơi, trích xuất văn bản nhúng, dựng lại vị trí văn bản giao diện, dựng sơ đồ cốt truyện/quan hệ, xuất gói dự án và thử lại các mục thất bại.
 
 Tác vụ theo lịch lấy quy tắc từ dự án của tác vụ. Nếu một mẫu lời nhắc chưa được xác nhận, lần chạy đó sẽ không gửi yêu cầu mô hình. Hãy xem trạng thái lần gần nhất trong **Trung tâm tác vụ**, mở đúng dự án rồi chạy thao tác tương ứng để kiểm tra mẫu.
 
@@ -399,9 +467,9 @@ Bật **Kết nối MCP** trong trang cài đặt. Endpoint có dạng:
 http://127.0.0.1:7861/mcp/
 ```
 
-Cổng theo biến môi trường `PORT`, mặc định 7861. Trang cài đặt hiển thị địa chỉ thực tế và hỗ trợ sao chép bằng một nút.
+Biến môi trường `PORT` xác định cổng ưu tiên của dịch vụ cục bộ (mặc định là 7861). MCP dùng cổng mà dịch vụ cục bộ đang thực sự sử dụng. Nếu địa chỉ thay đổi, hãy sao chép URL mới của MCP bằng một lần nhấp trong phần cài đặt rồi cập nhật URL trong các ứng dụng khách bên ngoài.
 
-Ứng dụng khách MCP chung: chọn transport **Streamable HTTP**, điền URL bằng endpoint ở trên. Nếu đã đặt token, thêm tiêu đề yêu cầu `Authorization: Bearer <token>`.
+Ứng dụng khách MCP chung: chọn transport **Streamable HTTP**, điền URL bằng địa chỉ hiện tại trong phần cài đặt. Nếu đã đặt token, thêm tiêu đề yêu cầu `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -411,7 +479,11 @@ claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
 
 Bộ chọn lọc mặc định cung cấp các công cụ quy trình cấp cao. Bộ đầy đủ bổ sung các công cụ tạo từ API. Kết nối lại ứng dụng khách sau khi đổi bộ để làm mới danh sách công cụ.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Quy trình tác vụ dài
 
@@ -441,7 +513,7 @@ Nếu ứng dụng không có phông nào, tác vụ xuất sẽ dừng và báo
 
 ## 18. Cấu hình phông chữ
 
-Cấu hình phông của dự án và bản xem trước khi xuất có tệp phông hiển thị đồng thời ngôn ngữ đích và ngôn ngữ giao diện, chỉ một lần nếu giống nhau. Phần đối chiếu cố định bằng tiếng Anh đã được bỏ. Bản xem trước chỉ hiển thị một số ký tự. Kiểm tra ví dụ và cảnh báo thiếu ký tự trước. Sau khi xuất, hãy kiểm tra nối chữ, ngắt dòng, bố cục từ phải sang trái, chữ bị cắt trong menu và chuyển về bản gốc ngay trong trò chơi.
+Cấu hình phông của dự án và bản xem trước khi xuất có tệp phông hiển thị đồng thời ngôn ngữ đích và ngôn ngữ giao diện, chỉ một lần nếu giống nhau. Nếu đã xác định được ngôn ngữ gốc của trò chơi và ngôn ngữ này khác cả hai ngôn ngữ trên, phần cài đặt phông chữ của dự án cũng hiển thị văn bản mẫu bằng ngôn ngữ gốc. Bản xem trước chỉ hiển thị một số ký tự. Kiểm tra ví dụ và cảnh báo thiếu ký tự trước. Sau khi xuất, hãy kiểm tra nối chữ, ngắt dòng, bố cục từ phải sang trái, chữ bị cắt trong menu và chuyển về bản gốc ngay trong trò chơi.
 
 Ở đây bạn quyết định mỗi phông của trò chơi sẽ đổi thành gì khi xuất. Cấu hình lưu trong dự án và chỉ có hiệu lực sau khi xuất lại.
 
@@ -456,6 +528,10 @@ Cấu hình phông của dự án và bản xem trước khi xuất có tệp ph
 Nếu thiếu tệp để xem trước, trang sẽ báo. Với phông mà trình duyệt không thể đọc trực tiếp, gồm `.ttc`, ứng dụng sẽ thử xem trước bằng ảnh từ engine nhưng không đảm bảo hiển thị mọi ký tự của phông. Việc thay phông không bị ảnh hưởng.
 
 ## 19. Thống kê mức sử dụng
+
+Trang chủ → Cài đặt → Thống kê mức sử dụng
+
+Tự động làm mới giữ nguyên trang, thứ tự sắp xếp và vị trí cuộn. Báo cáo liệt kê các đơn giá xác định được là còn thiếu và số yêu cầu bị ảnh hưởng theo từng đơn giá.
 
 Chọn ngày bắt đầu và kết thúc rồi lọc theo dự án, nhà cung cấp, mô hình, tác vụ hoặc trạng thái. Xem xu hướng theo giờ, ngày, tháng hoặc năm. Có thể dùng màu để phân biệt mô hình, loại token hoặc dự án. Di chuột để xem lượng dùng từng loại và bấm cột để xem chi tiết khung giờ đó.
 
@@ -475,9 +551,31 @@ Chi tiết của khoảng 500 yêu cầu gần nhất có thể chứa văn bả
 
 `data/app.db`
 
+**Trang chủ → Cài đặt → Thống kê mức sử dụng → Hạn mức và ngân sách · Chỉ truy cập cục bộ**
+
+- **Giới hạn chung về số yêu cầu đồng thời · RPM · TPM** Mọi dự án dùng chung hạn mức. RPM giới hạn số yêu cầu và TPM giới hạn số token mỗi phút. 0 là không giới hạn.
+- **Giới hạn chi phí hằng ngày** Cảnh báo ngân sách chỉ nhắc nhở. Ngân sách nghiêm ngặt chặn yêu cầu nếu không đủ số dư, thiếu đơn giá hoặc chưa xác minh mức phí tối đa. Đặt giới hạn hằng ngày theo loại tiền và độ lệch UTC. Trước mỗi lần gửi, kể cả thử lại, ngân sách nghiêm ngặt giữ trước chi phí tối đa của đầu vào và đầu ra tính phí. Yêu cầu cũng bị chặn nếu loại tiền không được áp dụng hoặc chưa rõ số dư.
+- **Giới hạn đầu vào tính phí theo mô hình (Token)** Nhập giới hạn mỗi yêu cầu đã xác minh với nhà cung cấp, gồm cả tin nhắn, công cụ và bộ nhớ đệm.
+- **Chờ kiểm tra → Xác minh chi phí** Dựa vào hóa đơn của nhà cung cấp. Không nhập 0 khi chưa biết chi phí. Không nhập khóa hoặc nội dung tin nhắn. Nếu vượt số tiền đã giữ, hãy xác minh chi phí trong “Đã quyết toán” trước khi gửi yêu cầu khác.
+
 > Sau khi nâng cấp từ v0.5.16, bạn vẫn xem được chi tiết các yêu cầu cũ đã lưu nhưng chúng không được tính vào tổng mức sử dụng. Hãy đối chiếu chi phí trước đây với hóa đơn của nhà cung cấp.
 
 ## 20. Tùy chọn
+
+Trong Tùy chọn có các mục Giới thiệu và Kiểm tra cập nhật.
+
+**Tùy chọn → Dịch vụ LAN** · Mặc định tắt. Sau khi bật, kết nối qua HTTPS. Chỉ bật trên mạng tin cậy. Người đăng nhập có thể sửa dự án, chạy tác vụ và dùng mô hình trả phí đã cấu hình.
+
+Theo mặc định, dịch vụ cục bộ thử cổng 7861 trước, còn dịch vụ LAN thử cổng 7862 trước. Nếu cổng ưu tiên đang được dùng hoặc được hệ thống dành riêng, dịch vụ sẽ tự động chọn một cổng trống và hiển thị cả địa chỉ ưu tiên lẫn địa chỉ thực tế. Các thiết lập vẫn giữ nguyên. Lần khởi động tiếp theo, dịch vụ sẽ thử lại cổng ưu tiên trước. Xem địa chỉ HTTPS hiện tại trong phần cài đặt dịch vụ LAN.
+
+Nếu địa chỉ cũ không còn hoạt động sau khi đổi mạng, hãy xác nhận địa chỉ IPv4 cục bộ được đề xuất rồi nhấp vào «Áp dụng». Để trống trường mật khẩu để giữ nguyên mật khẩu hiện tại.
+
+- Cho phép truy cập LAN → LAN IPv4 → Cổng (7862) → Mật khẩu (Ít nhất 12 ký tự) → Áp dụng
+- `https://192.168.1.10:7862` · Tên đăng nhập `rt` · Kiểm tra dấu vân tay SHA-256 của chứng chỉ tự ký trước khi đăng nhập.
+- Do biến môi trường quản lý · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Ít nhất 12 ký tự)
+- **Chọn tệp** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Đường dẫn → Đọc trực tiếp không cần tải lên. Chọn gói chính và các phần cùng lúc.
+  - LAN → HTTPS
 
 Ngôn ngữ ứng dụng mặc định theo hệ thống. Thiết lập này áp dụng cho giao diện, bộ lời nhắc và phần phân tích tạo mới. Ngôn ngữ đích mặc định của dự án mới theo ngôn ngữ ứng dụng và có thể chọn lại trong tùy chọn hoặc lúc tạo dự án. Khi đổi ngôn ngữ giao diện, các dự án hiện có giữ ngôn ngữ đích đã chọn. Bản dịch, phân tích cũ và tác vụ đang chạy được giữ. Lần kích hoạt tiếp theo của tác vụ theo lịch dùng ngôn ngữ ứng dụng lúc đó.
 
@@ -515,13 +613,21 @@ Lớp đang hoạt động phân biệt chữ hoa và chữ thường. Có thể
 
 ## 22. Tổng quan dự án
 
-Sau khi thiết lập, thư viện dự án hiển thị danh sách việc cần làm từ cấu hình mô hình đến xuất trò chơi để chạy thử. Mở dự án để tiếp tục từ trang tổng quan. Có thể mở lại hướng dẫn làm quen từ menu trợ giúp ở góc trên bên phải và chuyển đến bước cần xem.
+Mở Trung tâm tác vụ từ thanh bên của Trang chủ. Đổi chủ đề trên thanh thẻ, xem phiên bản và kiểm tra cập nhật trong Tùy chọn.
 
 Từ phần kiểm tra trước khi dịch, mở mục rà soát liên kết tên hoặc rà soát văn bản nhúng.
 
 Trước tiên, hãy kiểm tra tên nhân vật, thuật ngữ và văn phong, rồi dịch giao diện và lời thoại theo từng đợt. Kiểm tra phông chữ, biến và thẻ trước khi xuất. Giải nén trò chơi đã xuất rồi chạy thử để kiểm tra menu, bản lưu và các nhánh cốt truyện.
 
 ### Trung tâm tác vụ
+
+Trong dự án, hãy mở Trung tâm tác vụ từ thanh trên cùng. Thanh bên của dự án không có mục này. Các tác vụ nền vẫn tiếp tục khi bạn quay lại Trang chủ hoặc đóng thẻ dự án.
+
+Các tác vụ cũ xác định được thuộc dự án nào sẽ hiển thị ở chế độ chỉ đọc trong dự án đó. Với những bản ghi không xác định được dự án, bạn có thể xem chúng trong Trung tâm tác vụ trên Trang chủ.
+
+Với các bước đo được, lượng đã xử lý và tổng lượng hiển thị phía trên thanh tiến độ chung, ví dụ `12/30` hoặc `80/200 MiB`.
+
+Nhật ký dưới thanh tiến trình hiển thị các giai đoạn, lô và kết quả kèm thời gian. Ứng dụng từ chối cả tác vụ mới lẫn chỉnh sửa thông thường nếu có xung đột với tác vụ đang chạy. Trong lúc mô hình dịch, bạn vẫn có thể lưu bản dịch thủ công. Các thao tác gây mất dữ liệu như xóa hàng loạt bản dịch liên quan sẽ bị chặn. Hãy thử lại khi tác vụ hiện tại kết thúc.
 
 Mở lại giao diện để xem tiến độ hoặc xử lý mục đang chờ xác nhận. Khi đóng trình duyệt, tác vụ vẫn tiếp tục nếu dịch vụ nền còn chạy. Dừng dịch vụ sẽ làm gián đoạn tác vụ.
 

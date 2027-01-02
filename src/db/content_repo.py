@@ -1,9 +1,15 @@
 """内容仓库：dialogues 与 ui_texts 两表（对话翻译 / UI 字符串翻译）"""
 
+import json
 import sqlite3
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from services.translation_quality import QualitySnapshot
 
 from .base import _auto_reconnect
+from .operation_receipts import ManualReceipt
+from .text_revisions import TextConflict, ensure_revisions, versioned_select, versions
 
 
 def _translated_flag(text: str) -> int:
@@ -12,8 +18,137 @@ def _translated_flag(text: str) -> int:
     return 1 if (text or '').strip() else 0
 
 
+class QualityInputError(ValueError):
+    """修订内容本身无效，用户可以直接继续编辑。"""
+
+
 class ContentRepo:
     """dialogues + ui_texts 两表的读写（两表结构高度同构）"""
+
+    @_auto_reconnect
+    def editable_text(self, content_type: str, item_id: int) -> dict | None:
+        """读取已离开当前筛选页的编辑对象及版本。删除后返回空。"""
+        return self.editable_texts(content_type, [item_id]).get(item_id)
+
+    @_auto_reconnect
+    def editable_texts(self, content_type: str, ids: list[int]) -> dict[int, dict]:
+        """一次读取指定页的编辑基线，忽略已删除的 ID。"""
+        table = {'dialogue': 'dialogues', 'ui': 'ui_texts'}[content_type]
+        ensure_revisions(self._conn)
+        rows = self._conn.execute(versioned_select(table) + ' WHERE id IN (SELECT value FROM json_each(?))',
+                                  (json.dumps(ids),))
+        convert = self._row_to_dialogue_dict if content_type == 'dialogue' else self._row_to_ui_dict
+        return {row['id']: convert(row) | versions(content_type, row) for row in rows}
+
+    @_auto_reconnect
+    def save_manual_translation(self, content_type: str, item_id: int, translated_text: str, *,
+                                expected_revision: int, source_version: str,
+                                expected_translation: str, tl_language: str,
+                                receipt: ManualReceipt | None = None) -> None:
+        """条件更新译文并在同一事务内写可选回执。版本失配或回执失败均回滚。"""
+        table = {'dialogue': 'dialogues', 'ui': 'ui_texts'}[content_type]
+        with self.exclusive_transaction() as conn:
+            ensure_revisions(conn)
+            row = conn.execute(versioned_select(table) + ' WHERE id=?', (item_id,)).fetchone()
+            if (row is None or row['row_revision'] != expected_revision
+                    or row['tl_language'] != tl_language
+                    or (row['translated_text'] or '') != expected_translation
+                    or versions(content_type, row)['source_version'] != source_version):
+                raise TextConflict()
+            conn.execute(f'UPDATE {table} SET translated_text=?, is_translated=? WHERE id=?',
+                         (translated_text, _translated_flag(translated_text), item_id))
+            if receipt is not None:
+                receipt(conn)
+
+    @_auto_reconnect
+    def quality_snapshot(self, kind: str = '') -> 'QualitySnapshot':
+        """同一实例锁内读取检查所需的项目资料，不持锁执行规则。"""
+        from services.translation_quality import collect
+        return collect(self, kind)
+
+    @_auto_reconnect
+    def quality_bindings(self, kind: str, item_id: int | None = None) -> dict[int, tuple]:
+        """查询绑定决策。批量读取仅返回有模板或人工决定的已译行。"""
+        if kind not in ('ui', 'dialogue'):
+            raise ValueError('未知内容类型')
+        table = 'dialogues' if kind == 'dialogue' else 'ui_texts'
+        condition = 'AND t.id=?' if item_id is not None else ''
+        params = (kind, item_id) if item_id is not None else (kind,)
+        rows = self._conn.execute(
+            f"""SELECT t.id, t.original_template, t.translated_template, t.name_reviewed,
+                       t.ignored_binding, d.current_snapshot
+                FROM {table} t LEFT JOIN name_decision_rows d ON d.kind=? AND d.row_id=t.id
+                WHERE t.is_translated=1 {condition}
+                    AND (t.original_template!='' OR t.translated_template!='' OR t.name_reviewed!=0
+                         OR t.ignored_binding!='' OR d.current_snapshot IS NOT NULL)""", params)
+        return {r[0]: tuple(r)[1:] for r in rows}
+
+    @_auto_reconnect
+    def effective_export_entry(self, original: str, layer: str) -> tuple[str, int] | None:
+        """只查指定原文在活动层的生效条目。按 iter_translated_pairs 的覆盖顺序倒查。"""
+        strict = self._has_multi_layer_evidence_conn(self._conn, layer)
+        scope = "tl_language=?" if strict else "(tl_language=? OR COALESCE(tl_language,'')='')"
+        for kind, table in (('ui', 'ui_texts'), ('dialogue', 'dialogues')):
+            row = self._conn.execute(
+                f"SELECT id FROM rendered_{table} WHERE original_text=? AND is_translated=1 "
+                f"AND {scope} AND translated_text!='' ORDER BY id DESC LIMIT 1",
+                (original, layer)).fetchone()
+            if row:
+                return kind, row['id']
+        return None
+
+    def revise_quality(self, kind: str, item_id: int, revision: str, action: str,
+                       translation: str = '', *, reference: str = '', variable: str = '') -> dict | None:
+        """同一写事务内复核版本、执行显式修订并返回剩余问题。冲突不写入。"""
+        import json
+        from services.translation_quality import current, IGNORE_KEY, KINDS
+        from services.name_template import validate_result
+
+        allowed = ('save', 'suggest', 'save_reference') if reference else ('save', 'ignore', 'restore', 'suggest')
+        if kind not in KINDS or action not in allowed or reference and kind == 'name':
+            raise ValueError('未知操作')
+        key = f'{kind}:{item_id}'
+        # 草稿复核只读。串行化同一连接的读取，无需获取 SQLite 写锁。
+        with (self._lock if action == 'suggest' else self.exclusive_transaction()) as conn:
+            ignored = json.loads(self.get_meta(IGNORE_KEY) or '{}')
+            item = current(self, kind, item_id, ignored, reference=reference, variable=variable)
+            if not item or item['revision'] != revision or item['ignored'] != (action == 'restore'):
+                raise ValueError('条目已变化，请刷新后重试')
+            if action in ('save', 'suggest', 'save_reference'):
+                if item.get('grouped'):
+                    raise ValueError('同名组请在人名页修改')
+                if action == 'suggest':
+                    return item
+                if not translation.strip():
+                    raise QualityInputError('译文为空')
+                try:
+                    validate_result({'original_text': item['original']}, translation)
+                except ValueError as exc:
+                    raise QualityInputError(str(exc)) from exc
+                if action == 'save_reference':
+                    if reference == 'name':
+                        cid = item['reference_id']
+                        if cid in self.validated_name_policies()['active_identity_map']:
+                            raise ValueError('同名组请在人名页修改')
+                        conn.execute('UPDATE characters SET cn_name=? WHERE id=?', (translation, cid))
+                    else:
+                        conn.execute('UPDATE glossary SET cn_term=?, user_confirmed=1 WHERE en_term=?',
+                                     (translation, item['original']))
+                    return None
+                if kind == 'name':
+                    conn.execute('UPDATE characters SET cn_name=? WHERE id=?', (translation, item_id))
+                else:
+                    table = 'dialogues' if kind == 'dialogue' else 'ui_texts'
+                    conn.execute(f'UPDATE {table} SET translated_text=?, is_translated=1 WHERE id=?',
+                                 (translation, item_id))
+            elif action == 'ignore':
+                if item['error']:
+                    raise ValueError('安全检查错误不能忽略')
+                ignored[key] = item['content']
+            if action != 'ignore':
+                ignored.pop(key, None)
+            self._set_meta_conn(conn, IGNORE_KEY, json.dumps(ignored))
+            return current(self, kind, item_id, ignored)
 
     @_auto_reconnect
     def save_translation_if_unchanged(self, content_type: str, item_id: int,
@@ -71,7 +206,6 @@ class ContentRepo:
                              character: str = '', expected_digest: str = '') -> dict:
         """字面替换译文：预览摘要确认后单事务应用，防止覆盖预览后的修改。"""
         import hashlib
-        import json
 
         if content_type not in ('dialogue', 'ui') or not find:
             raise ValueError('请选择有效类型并填写查找文字')
@@ -86,16 +220,18 @@ class ContentRepo:
         if character and content_type == 'dialogue':
             clauses.append('character=?')
             params.append(character)
-        with self._transaction():
+        ensure_revisions(self._conn)
+        with self.exclusive_transaction():
             rows = self._conn.execute(
-                f"SELECT id, original_text, translated_text FROM rendered_{table} WHERE "
+                versioned_select(table) + ' WHERE '
                 + ' AND '.join(clauses) + ' ORDER BY id', params).fetchall()
             changes = [dict(id=r['id'], original_text=r['original_text'],
                             before=r['translated_text'],
                             after=r['translated_text'].replace(find, replacement))
                        for r in rows if find != replacement]
             digest = hashlib.sha256(json.dumps(
-                [content_type, find, replacement, filter_mode, search, character, changes],
+                [content_type, find, replacement, filter_mode, search, character,
+                 [versions(content_type, r)['edit_token'] for r in rows]],
                 ensure_ascii=False).encode()).hexdigest()
             if expected_digest:
                 if expected_digest != digest:
@@ -168,42 +304,28 @@ class ContentRepo:
     @_auto_reconnect
     def get_tl_layer_summary(self) -> dict:
         """汇总库内记录的翻译来源层统计（区分大小写，零模型调用）。"""
+        # 仅按已有索引的语言列分组，避免给整个 tl_units 建临时排序树。
         rows = self._conn.execute(
-            """SELECT tl_language, is_active_layer, row_kind,
-                      COUNT(*) AS cnt, SUM(is_translated) AS tr_cnt
+            """SELECT tl_language, MAX(is_active_layer) AS active,
+                      COUNT(*) AS total, SUM(is_translated) AS translated,
+                      SUM(row_kind='ui') AS ui_count,
+                      SUM(CASE WHEN row_kind='ui' THEN is_translated ELSE 0 END) AS ui_translated
                FROM tl_units
-               GROUP BY tl_language, is_active_layer, row_kind
+               GROUP BY tl_language
                ORDER BY tl_language"""
         ).fetchall()
-        layers: dict[str, dict] = {}
-        for r in rows:
-            lang = r['tl_language'] or ''
-            st = layers.setdefault(lang, {
-                'tl_language': lang,
-                'is_active_layer': bool(r['is_active_layer']),
-                'dialogue_count': 0,
-                'dialogue_translated': 0,
-                'ui_count': 0,
-                'ui_translated': 0,
-                'total': 0,
-                'translated': 0,
-            })
-            c = int(r['cnt'] or 0)
-            tc = int(r['tr_cnt'] or 0)
-            if r['row_kind'] == 'ui':
-                st['ui_count'] += c
-                st['ui_translated'] += tc
-            else:
-                st['dialogue_count'] += c
-                st['dialogue_translated'] += tc
-            st['total'] += c
-            st['translated'] += tc
-            if r['is_active_layer']:
-                st['is_active_layer'] = True
+        layers = [
+            dict(tl_language=r['tl_language'], is_active_layer=bool(r['active']),
+                 dialogue_count=r['total'] - r['ui_count'],
+                 dialogue_translated=r['translated'] - r['ui_translated'],
+                 ui_count=r['ui_count'], ui_translated=r['ui_translated'],
+                 total=r['total'], translated=r['translated'])
+            for r in rows
+        ]
         return {
             'target_language': self.get_meta('tl_target_language') or 'chinese',
             'has_multiple_layers': len(layers) > 1,
-            'layers': list(layers.values()),
+            'layers': layers,
         }
 
     @staticmethod
@@ -374,6 +496,8 @@ class ContentRepo:
             ("SELECT 1 FROM tl_units WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
             ("SELECT 1 FROM dialogues WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
             ("SELECT 1 FROM ui_texts WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
+            ("SELECT 1 FROM tl_layer_archive WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
+            ("SELECT 1 FROM obsolete_translations WHERE tl_language != '' AND tl_language != ? LIMIT 1", (target_lang,)),
         ):
             if conn.execute(sql, params).fetchone():
                 return True
@@ -649,6 +773,8 @@ class ContentRepo:
             policy_rev = 0
 
         digest = hashlib.sha256(json.dumps({
+            'project_id': self.get_meta('translation_project_id'),
+            'generation': self.get_meta('workspace_generation'),
             'src': src_lang,
             'tgt': tgt_lang,
             'policy_rev': policy_rev,
@@ -806,12 +932,13 @@ class ContentRepo:
         order = 'DESC' if sort_order.lower() == 'desc' else 'ASC'
 
         offset = page * page_size
+        ensure_revisions(self._conn)
         rows = self._conn.execute(
-            f"SELECT * FROM rendered_dialogues{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
+            versioned_select('dialogues') + f"{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
             params + [page_size, offset]
         ).fetchall()
 
-        items = [self._row_to_dialogue_dict(row) for row in rows]
+        items = [self._row_to_dialogue_dict(row) | versions('dialogue', row) for row in rows]
         return items, total
 
     @_auto_reconnect
@@ -996,10 +1123,13 @@ class ContentRepo:
         with self._transaction() as conn:
             return self._replace_dialogues_conn(conn, items)
 
-    def _replace_dialogues_conn(self, conn, items):
+    def _replace_dialogues_conn(self, conn, items, progress=None):
+        from services.transfer_progress import tracked
+
         ids = []
         conn.execute("DELETE FROM dialogues")
-        for d in items:
+        # 仅写入循环计量，后续审查历史重映射需要再次遍历原列表。
+        for d in tracked(items, progress, '正在写入新版对话'):
             cur = conn.execute(
                 """INSERT INTO dialogues
                    (file_path, line_number, label, character, original_text,
@@ -1208,12 +1338,13 @@ class ContentRepo:
         order = 'DESC' if sort_order.lower() == 'desc' else 'ASC'
 
         offset = page * page_size
+        ensure_revisions(self._conn)
         rows = self._conn.execute(
-            f"SELECT * FROM rendered_ui_texts{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
+            versioned_select('ui_texts') + f"{where_sql} ORDER BY {sort_col} {order}, id LIMIT ? OFFSET ?",
             params + [page_size, offset]
         ).fetchall()
 
-        items = [self._row_to_ui_dict(row) for row in rows]
+        items = [self._row_to_ui_dict(row) | versions('ui', row) for row in rows]
         return items, total
 
     @_auto_reconnect
@@ -1226,11 +1357,12 @@ class ContentRepo:
         return [self._row_to_ui_dict(row) for row in rows]
 
     @_auto_reconnect
-    def update_ui_hints(self, hints: dict) -> int:
+    def update_ui_hints(self, hints: dict, progress=None) -> int:
         """批量写回 UI 字符串的出处上下文（按原文匹配），返回命中条数"""
         matched = 0
         with self._transaction():
-            for original, hint in hints.items():
+            from services.transfer_progress import tracked
+            for original, hint in tracked(hints.items(), progress, '正在匹配界面文本出处'):
                 cur = self._conn.execute(
                     "UPDATE ui_texts SET context_hint=? WHERE original_text=?",
                     (hint, original)
@@ -1327,18 +1459,39 @@ class ContentRepo:
         return [r['id'] for r in rows]
 
     @_auto_reconnect
-    def clear_translations(self, content_type: str, ids: list) -> int:
+    def text_selection(self, content_type: str, filter_mode: str, search: str, character: str) -> dict:
+        """一次读取全选范围及对应版本，不向客户端发送未显示行的正文。"""
+        if content_type == 'dialogue':
+            where_sql, params = self._dialogue_where(filter_mode, character, search)
+            table = 'dialogues'
+        else:
+            where_sql, params = self._ui_where(filter_mode, search)
+            table = 'ui_texts'
+        ensure_revisions(self._conn)
+        rows = self._conn.execute(versioned_select(table) + where_sql + ' ORDER BY id', params)
+        tokens = {r['id']: versions(content_type, r)['edit_token'] for r in rows}
+        return {'ids': list(tokens), 'versions': tokens}
+
+    @_auto_reconnect
+    def clear_translations(self, content_type: str, ids: list,
+                           expected: dict[int, str] | None = None) -> int:
         """批量清空译文（is_translated 回退 0），返回实际清空条数"""
         if content_type not in ('dialogue', 'ui'):
             raise ValueError('未知内容类型')
         if not ids:
             return 0
         table = 'dialogues' if content_type == 'dialogue' else 'ui_texts'
-        marks = ','.join('?' * len(ids))
-        with self._transaction():
+        scope = " WHERE id IN (SELECT value FROM json_each(?))"
+        params = (json.dumps(ids),)
+        with self.exclusive_transaction() as conn:
+            if expected is not None:
+                ensure_revisions(conn)
+                rows = conn.execute(versioned_select(table) + scope, params)
+                current = {r['id']: versions(content_type, r)['edit_token'] for r in rows}
+                if current != expected or set(ids) != current.keys():
+                    raise TextConflict()
             cur = self._conn.execute(
-                f"UPDATE {table} SET translated_text='', is_translated=0 "
-                f"WHERE id IN ({marks})", list(ids))
+                f"UPDATE {table} SET translated_text='', is_translated=0" + scope, params)
             return cur.rowcount
 
     @_auto_reconnect
@@ -1347,10 +1500,13 @@ class ContentRepo:
         with self._transaction() as conn:
             return self._replace_ui_texts_conn(conn, items)
 
-    def _replace_ui_texts_conn(self, conn, items):
+    def _replace_ui_texts_conn(self, conn, items, progress=None):
+        from services.transfer_progress import tracked
+
         ids = []
         conn.execute("DELETE FROM ui_texts")
-        for d in items:
+        # 仅写入循环计量，后续审查历史重映射需要再次遍历原列表。
+        for d in tracked(items, progress, '正在写入新版界面文本'):
             cur = conn.execute(
                 """INSERT INTO ui_texts
                    (file_path, line_number, label, original_text,

@@ -384,6 +384,7 @@ CREATE TABLE IF NOT EXISTS embedded_candidates (
     ai_danger INTEGER DEFAULT 0,
     ai_evidence TEXT DEFAULT '',
     apply_path TEXT DEFAULT '',
+    table_only INTEGER NOT NULL DEFAULT 0,
     status TEXT DEFAULT 'pending',
     updated_at TEXT DEFAULT ''
 );
@@ -536,7 +537,10 @@ class Base:
     """连接管理、schema 与迁移、项目元数据"""
 
     def __init__(self, db_path: str):
+        import uuid
         self.db_path = Path(db_path)
+        # 未配置模型的旧项目可能没有持久 ID。修订票据只在本次打开的库实例中有效。
+        self.quality_session = uuid.uuid4().hex
         self._conn: Optional[sqlite3.Connection] = None
         # 实例级可重入锁：串行化对共享连接的一切读写（含事务），
         # 所有经 @_auto_reconnect 的公共方法、connect/close/_transaction 都持有它
@@ -596,6 +600,7 @@ class Base:
             ('embedded_candidates', 'ai_danger', "INTEGER DEFAULT 0"),
             ('embedded_candidates', 'ai_evidence', "TEXT DEFAULT ''"),
             ('embedded_candidates', 'apply_path', "TEXT DEFAULT ''"),
+            ('embedded_candidates', 'table_only', 'INTEGER NOT NULL DEFAULT 0'),
             ('embedded_candidates', 'ai_cache_tier', "TEXT NOT NULL DEFAULT ''"),
             ('embedded_candidates', 'ai_model_id', "TEXT NOT NULL DEFAULT ''"),
             ('embedded_candidates', 'ai_prompt_version', "TEXT NOT NULL DEFAULT ''"),
@@ -625,6 +630,11 @@ class Base:
             ('ui_texts', 'tl_block_occ', 'INTEGER NOT NULL DEFAULT 0'),
             ('ui_texts', 'tl_block_type', "TEXT NOT NULL DEFAULT ''"),
             ('ui_texts', 'tl_unit_key', "TEXT NOT NULL DEFAULT ''"),
+            ('obsolete_translations', 'tl_language', "TEXT NOT NULL DEFAULT ''"),
+            ('obsolete_translations', 'name_binding', "TEXT NOT NULL DEFAULT ''"),
+            ('obsolete_translations', 'tl_unit_key', "TEXT NOT NULL DEFAULT ''"),
+            ('update_review', 'expected_translation', "TEXT NOT NULL DEFAULT ''"),
+            ('update_review', 'expected_binding', "TEXT NOT NULL DEFAULT ''"),
             ('tl_units', 'legacy_unit_key', "TEXT NOT NULL DEFAULT ''"),
             ('tl_units', 'tl_block_occ', 'INTEGER NOT NULL DEFAULT 0'),
             ('name_policy_meta', 'ruleset_origin', "TEXT NOT NULL DEFAULT ''"),
@@ -641,6 +651,25 @@ class Base:
             existing = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})").fetchall()}
             if col not in existing:
                 self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_def}")
+                if (table, col) == ('update_review', 'expected_translation'):
+                    # 旧版只把这些译文存入复核表。以首次加列为界，与 DDL 同事务迁移一次。
+                    self._archive_legacy_reviews_conn(self._conn)
+
+    @staticmethod
+    def _archive_legacy_reviews_conn(conn, review_id: int | None = None) -> None:
+        """旧建议没有可靠的原单元，保留空定位供查阅。恢复旧层时仅迁移刚还原的建议。"""
+        sql = """
+            INSERT INTO obsolete_translations (kind, original_text, translated_text, created_at)
+            SELECT target_kind, COALESCE(old_original, ''), old_translation,
+                   strftime('%Y-%m-%dT%H:%M:%f', 'now', 'localtime')
+            FROM update_review
+            WHERE status='pending' AND target_kind IN ('dialogue', 'ui')
+              AND trim(old_translation)<>''
+        """
+        if review_id is None:
+            conn.execute(sql + ' ORDER BY id')
+        else:
+            conn.execute(sql + ' AND id=?', (review_id,))
 
     def _migrate_embedded_apply_path(self):
         """旧库 marked 行的 apply_path='' 归一为 'table'
@@ -821,6 +850,20 @@ class Base:
         with self._transaction() as conn:
             conn.executemany("INSERT OR REPLACE INTO project_meta (key, value) VALUES (?, ?)",
                              values.items())
+
+    @_auto_reconnect
+    def style_guide_snapshot(self) -> dict:
+        rows = dict(self._conn.execute(
+            "SELECT key, value FROM project_meta WHERE key IN ('style_guide', 'style_revision')"))
+        return {'style_guide': rows.get('style_guide', ''), 'revision': int(rows.get('style_revision', 0))}
+
+    def save_style_guide(self, text: str, expected: int) -> int | None:
+        with self.exclusive_transaction() as conn:
+            if self.style_guide_snapshot()['revision'] != expected:
+                return None
+            self._set_meta_conn(conn, 'style_guide', text)
+            self._set_meta_conn(conn, 'style_revision', str(expected + 1))
+        return expected + 1
 
     @_auto_reconnect
     def get_all_meta(self) -> dict:

@@ -35,6 +35,8 @@ export interface HighlightSegment {
   linked: boolean
 }
 
+export interface ReverseSpan { start: number; end: number; text: string }
+
 export interface UnknownSpan {
   start: number
   end: number
@@ -63,6 +65,7 @@ export interface HighlightableRow {
   links?: NameReviewLink[]
   positions?: HighlightablePosition[]
   unknown_spans?: UnknownSpan[]
+  reverse_spans?: ReverseSpan[]
   discovery_refs?: string[]
   hits?: string[]
   source_parts?: { text: string; marked: boolean }[]
@@ -428,6 +431,25 @@ function spansFromParts(
   return spans
 }
 
+// 反查没有原文对应位置。仅复用服务端命中的码点区间，已选中的关联优先。
+export function buildReverseHighlights(
+  text: string, spans?: readonly ReverseSpan[], occupied: readonly HighlightSpan[] = [],
+): HighlightSpan[] {
+  if (!text || !spans?.length) return []
+  const chars = Array.from(text)
+  const result: HighlightSpan[] = []
+  for (const span of spans) {
+    const { start, end } = span
+    if (!isValidCodePointSpan(chars.length, start, end) || chars.slice(start, end).join('') !== span.text) continue
+    if (occupied.some(mark => start < mark.end && end > mark.start)) continue
+    result.push({
+      id: `reverse:${start}:${end}`, start, end, state: 'pending',
+      label: span.text, ariaLabel: `${tr('仅译文命中')} ${span.text}`,
+    })
+  }
+  return result
+}
+
 export function buildRowHighlights(
   row: HighlightableRow,
   options: { targetMode?: 'before' | 'raw' } = {},
@@ -535,6 +557,10 @@ export function buildRowHighlights(
     }
   }
 
+  if (targetText === rawText && row.is_translated !== false && row.status === 'uncertain') {
+    target.push(...buildReverseHighlights(targetText, row.reverse_spans, target))
+  }
+
   // Always include real unknown_spans (purple discovery highlights) without swallowing known spans.
   if (row.unknown_spans?.length) {
     source.push(...buildDiscoverySpans(row.unknown_spans))
@@ -571,7 +597,7 @@ export function buildEditorHighlights(
   original: string,
   raw: string,
   positions: readonly NameReviewPosition[],
-  options: { editedIds?: ReadonlySet<string>; confirmed?: boolean } = {},
+  options: { editedIds?: ReadonlySet<string>; confirmed?: boolean; reverseSpans?: ReverseSpan[] } = {},
 ): { source: HighlightSpan[]; target: HighlightSpan[] } {
   const origLen = Array.from(original).length
   const source: HighlightSpan[] = []
@@ -605,6 +631,7 @@ export function buildEditorHighlights(
       }
     }
   }
+  if (!options.confirmed) target.push(...buildReverseHighlights(raw, options.reverseSpans, target))
   return { source, target }
 }
 

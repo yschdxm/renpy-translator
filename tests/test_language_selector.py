@@ -339,6 +339,41 @@ class TestDropDecompiledSources:
 class TestChineseFontMapping:
     """游戏自带字体（无 CJK 字形）必须进入字体替换表"""
 
+    def test_gui_respects_project_font_and_keep_original(self, exporter, tmp_path):
+        import textwrap
+        from types import SimpleNamespace
+
+        game = tmp_path / 'game'
+        tl = game / 'tl/chinese'
+        tl.mkdir(parents=True)
+        (game / 'menu.ttf').write_bytes(b'menu')
+        (game / 'name.ttf').write_bytes(b'name')
+        gui = game / 'gui.rpy'
+        original = 'define gui.text_font = "menu.ttf"\ndefine gui.name_text_font = "name.ttf"\n'
+        gui.write_text(original, encoding='utf8')
+        fonts = [tmp_path / name for name in ('first.ttf', 'selected.ttf')]
+        for font in fonts:
+            font.write_bytes(b'font')
+        exporter.db = FakeDB({'font_default': 'selected.ttf',
+                              'font_replacements': json.dumps({'file:name.ttf': None})})
+        exporter._add_language_float(tmp_path, lambda _: None)
+        exporter._add_chinese_font(tmp_path, lambda _: None, fonts)
+        assert gui.read_text('utf8') == original
+        config = SimpleNamespace(font_replacement_map={})
+        prefs = SimpleNamespace(language='chinese')
+        block = (tl / 'font_override.rpy').read_text('utf8').split('init python:\n')[1]
+        env = dict(config=config, _preferences=prefs)
+        exec(textwrap.dedent(block), env)
+        lookup = config.font_replacement_map.get
+        assert lookup(('menu.ttf', False, False)) == ('fonts/selected.ttf', False, False)
+        assert lookup(('name.ttf', False, False)) is None
+        prefs.language = None
+        assert lookup(('menu.ttf', False, False)) is None
+        assert env['_rt_lang_font'] == 'fonts/selected.ttf'
+        floating = (tl / 'zz_rt_language.rpy').read_text('utf8')
+        assert floating.count('text_font _rt_lang_font') == 2
+        assert 'text "≡" font _rt_lang_font' in floating
+
     class _DB:
         def get_meta(self, key, default=''):
             return default
@@ -393,6 +428,40 @@ class TestChineseFontMapping:
 
 
 class TestSetDefaultLanguage:
+    @pytest.mark.parametrize('saved, applied, expected', [
+        (None, False, 'chinese'),
+        ('english', True, 'chinese'),  # 旧版被强制到不存在的语言层
+        (None, True, None),  # 玩家已主动选择原文
+        ('spanish', False, 'spanish'),
+    ])
+    def test_game_forced_language_and_font(self, exporter, tmp_path, saved, applied, expected):
+        import re
+        import textwrap
+        from types import SimpleNamespace
+        from services.game_export import build_font_override
+
+        tl = tmp_path / 'game/tl/chinese'
+        tl.mkdir(parents=True)
+        (tl / 'common.rpy').touch()
+        exporter._apply_language_switch(tmp_path, lambda _: None, 'default')
+        script = (tl / 'common.rpy').read_text('utf8')
+        priority, block = re.search(r'init (-?\d+) python:\n(.*)', script, re.S).groups()
+        config = SimpleNamespace(language=None, font_replacement_map={})
+        prefs = SimpleNamespace(language=saved)
+        env = dict(config=config, _preferences=prefs,
+                   persistent=SimpleNamespace(_rt_default_lang=applied),
+                   renpy=SimpleNamespace(known_languages=lambda: {'chinese', 'spanish'}))
+        key = ('menu.ttf', False, False)
+        replacement = ('fonts/cjk.ttf', False, False)
+        fonts = build_font_override({key: replacement}).split('init python:\n')[1]
+        exec(textwrap.dedent(fonts), env)
+        # 游戏 define 在优先级 0 执行，启动时 config.language 优先于偏好。
+        for _, code in sorted([(0, 'config.language = "english"'), (int(priority), textwrap.dedent(block))]):
+            exec(code, env)
+        prefs.language = config.language or prefs.language
+        assert prefs.language == expected
+        assert config.font_replacement_map.get(key, key) == (replacement if expected == 'chinese' else key)
+
     def test_appends_to_common(self, exporter, tmp_path):
         tl = tmp_path / 'game' / 'tl' / 'chinese'
         tl.mkdir(parents=True)

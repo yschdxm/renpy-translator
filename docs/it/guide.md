@@ -2,6 +2,14 @@
 
 [README](README.md) · [Releases](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**Importazione**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+Lo ZIP può contenere cartelle, un altro ZIP del gioco o un APK con i suoi file RPA. Puoi anche selezionare i file RPA separati insieme al pacchetto principale. Se vengono rilevati più giochi o piattaforme, estrai lo ZIP esterno e scegli una sola edizione.
+
+Pacchetto originale della stessa versione per la piattaforma di destinazione (facoltativo) · ZIP / APK / XAPK / APKS
+
+**Esportazione**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Sperimentale)
+
 Usa Traduttore per Ren'Py per importare la cartella di un gioco o un archivio ZIP in un progetto locale, revisionare le traduzioni ed esportare una copia del gioco da provare.
 
 Importa solo giochi di cui ti fidi e che sei autorizzato a elaborare. Le richieste al modello possono contenere testo originale, traduzioni e contesto e possono comportare costi. Fai prima una prova con una piccola quantità di testo.
@@ -21,6 +29,8 @@ Configurazione modello → Nuovo progetto → Nomi e personaggi → Stringhe UI 
 [मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](../vi/guide.md) · [Bahasa Indonesia](../id/guide.md) · [Bahasa Melayu](../ms/guide.md) · [Filipino](../fil/guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
 
 ## 1. Configurazione modello
+
+Home → Impostazioni → Configurazione modello
 
 ![Configurazione modello](../screenshots/07-settings.png)
 
@@ -58,6 +68,16 @@ Prima di aggiornare il software, esporta un pacchetto del progetto, arresta il s
 
 ![Gestione progetti](../screenshots/01-projects.png)
 
+Prima di riparare o aggiornare un progetto, salva le modifiche e chiudi le sue schede in tutte le finestre.
+
+Dalla Home puoi gestire i progetti, configurare i modelli e consultare le statistiche di utilizzo e i log dell’applicazione. Dalla libreria progetti nella Home puoi aprire più progetti contemporaneamente e lavorare su ciascuno in una scheda indipendente.
+
+Per affiancare due progetti, trascina una scheda fuori dalla finestra. Se la nuova finestra non si apre, la scheda originale rimane aperta. La scheda segue il puntatore mentre la trascini.
+
+I progetti usano il modello globale per impostazione predefinita. Puoi scegliere un’altra configurazione in «Modalità traduzione» nel progetto. Se la elimini, scegline una nuova prima di inviare altre richieste.
+
+Trascina la scheda del progetto sulla barra delle schede di un’altra finestra per spostarla lì. Una finestra secondaria si chiude automaticamente quando sposti o chiudi l’ultima scheda. Le bozze locali si salvano automaticamente. Seleziona Salva per applicare le modifiche al progetto. Nella libreria dei progetti scegli Bozza · Esporta per recuperare anche le bozze conservate quando hai eliminato un progetto. In LAN le bozze rimangono solo nella sessione corrente del browser.
+
 Il pacchetto del progetto conserva il lavoro di traduzione, il backup del gioco originale serve per riparare il progetto o crearne un altro, e il gioco esportato serve per le prove. I tre elementi non sono intercambiabili.
 
 ### Nuovo progetto
@@ -68,11 +88,13 @@ Quando crei un progetto, scegli una delle 41 lingue di destinazione. La lingua p
 
 Seleziona la cartella radice del gioco originale contenente la sottocartella `game/`, un archivio ZIP oppure un backup del gioco originale. I pacchetti di progetto esistenti si importano dalla libreria dei progetti. Durante la creazione il programma estrae all’occorrenza gli archivi `.rpa`, esegue `unrpyc` sui file `.rpyc` privi di sorgente e usa il Ren'Py SDK per generare i modelli di traduzione e importarli in SQLite. I pacchetti Windows includono già i componenti di decompilazione.
 
-Se nel gioco è già presente una traduzione nella lingua di destinazione, puoi scegliere tra queste opzioni:
+Se durante la creazione o l’aggiornamento di un progetto in background vengono trovate traduzioni esistenti, si apre di nuovo una finestra di conferma.
 
-- **Conserva la traduzione e continua**: mantiene le traduzioni esistenti e traduce le voci rimaste vuote. Se la cartella mescola traduzioni diverse, controlla prima livelli e cartelle dello script.
-- **Rimuovi la traduzione esistente**: elimina la cartella di destinazione solo dalla copia di lavoro e rigenera i modelli da zero.
-- **Annulla**: annulla la creazione del progetto.
+Quando crei o aggiorni un progetto, l’app riconosce gli alias comuni di tutte le 41 lingue di destinazione. Ad esempio, `chinese` e `schinese` indicano il cinese semplificato. Se «Trovate traduzioni esistenti» mostra una sola traduzione di destinazione ben identificata, scegli **Importa le traduzioni esistenti**, **Elimina la traduzione e ritraduci** o **Annulla**.
+
+Se ce ne sono diverse, controlla l’anteprima, spunta quelle desiderate e fai clic su **Importa le traduzioni selezionate**. Per varianti regionali o identificativi sconosciuti, conferma prima che la traduzione vada usata per la lingua di destinazione attuale. Se non c’è una corrispondenza chiara, scegli **Salta l’importazione**. Se mancano i commenti con il testo originale, l’app recupera le traduzioni dei dialoghi che corrispondono ai modelli del gioco.
+
+Puoi eliminare la traduzione solo se la sua cartella è identificabile con certezza. Viene rimossa solo la traduzione di destinazione dalla copia del gioco e i modelli vengono rigenerati. Il gioco originale, le altre lingue e le traduzioni manuali del progetto restano intatti. Nessuna richiesta a pagamento parte automaticamente.
 
 Correggere la lingua di origine rilevata non cambia la lingua di destinazione. Aggiornamento di versione, riparazione e importazione del pacchetto di progetto mantengono la destinazione originale del progetto. L’importazione tra progetti è consentita solo tra progetti con la stessa lingua di destinazione; cinese semplificato e cinese tradizionale non possono essere importati direttamente l’uno nell’altro. Se un vecchio progetto contiene un livello di traduzione non riconosciuto, esegui prima un backup e poi verifica la lingua delle traduzioni esistenti nel pannello «Lingue del progetto». Confermare la lingua non converte le traduzioni esistenti.
 
@@ -84,15 +106,17 @@ La posizione predefinita è `backups/originals` nella cartella dati, ma puoi sce
 Archivi identici vengono conservati una sola volta; se una creazione o un aggiornamento viene interrotto, il backup già completato resta disponibile in «Non associati».
 
 - Per i vecchi progetti puoi fare clic su «Aggiungi backup al progetto», selezionare il progetto e fornire la cartella o lo ZIP del gioco originale della stessa versione.
-- «Ripara progetto» seleziona automaticamente il backup associato, verificandone l’hash SHA-256 prima dell’uso; puoi anche usare «Crea progetto da backup».
+- «Ripara progetto» seleziona automaticamente il backup associato, verificandone l’hash SHA-256 prima dell’uso; puoi anche usare «Crea progetto da backup». Durante la verifica e l’estrazione del backup vengono mostrati i dati elaborati e il totale.
 - Eliminare un progetto conserva il backup del gioco originale. Per impostazione predefinita restano le due versioni storiche più recenti; quelle precedenti sono contrassegnate come «Cronologia eliminabile». Prima di eliminarle controlla tutti i progetti associati, seleziona le voci e conferma. Eliminare il backup del gioco originale non elimina le traduzioni.
 - Se la verifica del backup non riesce, fornisci di nuovo il gioco originale. Se l’origine contiene collegamenti simbolici o giunzioni di directory, conserva l’originale manualmente e disattiva il backup per quell’operazione.
 
 ### Operazioni sui progetti
 
+Le attività in background continuano anche se torni alla Home o chiudi la scheda di un progetto. Prima di aggiornare, rinominare o eliminare un progetto, salva le modifiche e chiudi la relativa scheda.
+
 | Pulsante | Descrizione |
 |---|---|
-| Apri | Imposta il progetto come corrente (la barra superiore si aggiorna di conseguenza) |
+| Apri | Apre il progetto in una scheda dedicata o passa a quella già aperta |
 | Rinomina | Modifica il nome del progetto senza cambiare la lingua di destinazione |
 | Aggiorna versione | Aggiorna il progetto sul posto quando esce una nuova versione del gioco (vedi capitolo 12) |
 | Ripara progetto | Aggiorna un vecchio progetto con il gioco originale dopo un aggiornamento dell’app, conservando le traduzioni |
@@ -103,6 +127,8 @@ Archivi identici vengono conservati una sola volta; se una creazione o un aggior
 
 ![Nomi e personaggi](../screenshots/02-names.png)
 
+La traduzione dei nomi e l’analisi dei personaggi usano i termini del progetto estratti da dialoghi e stringhe UI. Escludono solo il riferimento integrato per le stringhe UI.
+
 Puoi completare nomi e profili gradualmente senza dover finire tutti i personaggi prima di tradurre; conviene comunque definire subito i nomi dei personaggi principali per ridurre le incoerenze.
 
 - **Elaborazione a lotti dei personaggi**: seleziona i personaggi desiderati e fai clic in alto su «Traduci selezionati (N)» per scegliere tra traduzione e analisi, sola traduzione dei nomi o sola analisi. La casella nell’intestazione seleziona solo la pagina corrente; il menu accanto offre «Seleziona tutti i risultati filtrati». I personaggi privi di nome visualizzato non sono selezionabili. Cambiando pagina la selezione resta attiva, mentre cambiando ricerca o filtro viene azzerata. Fai clic su «Deseleziona» o premi `Esc` per tornare al menu completo. Le operazioni in blocco compilano solo i campi mancanti, preservando i nomi già tradotti, l’impostazione «Mantieni nome originale» e i profili esistenti.
@@ -110,6 +136,10 @@ Puoi completare nomi e profili gradualmente senza dover finire tutti i personagg
 - **Cancella analisi**: elimina solo i profili di analisi dei personaggi selezionati. I nomi tradotti e le traduzioni dei dialoghi restano invariati.
 
 Seleziona tutti i membri di un gruppo di omonimi prima di cancellare le traduzioni.
+
+**Possibile nota**　Filtra i nomi salvati per controllare le spiegazioni delle variabili. I nuovi nomi segnalati non vengono salvati né ritradotti automaticamente.
+
+**Controllo traduzioni**　In «Nomi e personaggi», «Stringhe UI» e «Dialoghi» vengono controllate solo le voci tradotte. «Panoramica» mostra quante voci richiedono attenzione. Modifica e salva la traduzione oppure ignora gli avvisi e i messaggi informativi. Gli errori non possono essere ignorati. Se cambia l’originale o la traduzione, il controllo si ripete. Seleziona le voci e conferma «Ritraduci con IA». Viene creata solo una bozza e potrebbero esserci costi. Prima dell’esportazione viene ripetuto il controllo di sicurezza.
 
 ### Mantieni nome originale
 
@@ -123,6 +153,14 @@ Dopo il filtro, seleziona solo i personaggi da convertire escludendo eventuali n
 
 ### Revisione associazioni nomi
 
+Per impostazione predefinita, l’app esclude parole comuni in minuscolo come `you` e `woman` prima di cercare personaggi omonimi. Per le scritture senza distinzione tra maiuscole e minuscole, verifica gli appellativi e i confini delle parole nella lingua di origine.
+
+Per impostazione predefinita, una denominazione generica presente solo nella traduzione non richiede la revisione della riga. L’app esamina anche il testo successivo per riconoscere i pronomi a inizio frase. Se la denominazione è il nome di un personaggio, contrassegnala come nome proprio.
+
+Alcune descrizioni, professioni e diciture relative ai media presenti solo nella traduzione vengono raggruppate per personaggio. Controlla gli esempi e conferma la modalità automatica per esaminare ogni riga. Puoi filtrare le righe in sospeso per personaggio. Una traduzione univoca può suggerire un collegamento per nomi comuni o differenze nelle maiuscole dell’articolo. Verifica prima di confermare. I nomi noti trovati solo nella traduzione sono evidenziati in arancione per la verifica.
+
+Nella ricerca di possibili nuovi nomi, l’app esclude le parole grammaticali più comuni, le grida scritte tutte in maiuscolo e le etichette generiche. Per il tedesco e le scritture che non distinguono tra maiuscole e minuscole, non si basa sulle maiuscole per individuare i nomi. In «Personaggi e appellativi» distingue, in base alla lingua di origine, i nomi delle professioni dagli altri appellativi e dalle etichette generiche. I pronomi e i termini che indicano gruppi non sono considerati professioni.
+
 Dalla panoramica puoi accedere direttamente alle voci che richiedono una decisione. Se più personaggi ricavano il nome dalla stessa variabile, in «Personaggi e appellativi» puoi indicare di quale personaggio usare la traduzione nel corpo del testo, mantenendo comunque i personaggi distinti.
 
 1. In **Associabili direttamente** scegli una riga a sinistra e confronta a destra testo originale, traduzione corrente ed effetto dell’associazione. Dopo la conferma si passa automaticamente alla riga successiva.
@@ -134,7 +172,7 @@ In «Elaborati» puoi selezionare righe su più pagine e fare clic su «Annulla 
 
 In **Elaborati** filtra per **Ignorati**, seleziona le righe e fai clic su **Annulla ignora**. Se l’associazione originale è ancora valida e il testo non è cambiato, viene ripristinata. Se in una versione precedente l’associazione non era stata salvata, il personaggio non è più valido o il testo è stato modificato, il testo corrente viene conservato e riabbinato.
 
-La casella nell’intestazione dell’elenco di revisione seleziona tutte le pagine filtrate della categoria corrente. Prima di avviare una revisione con IA controlla il numero di voci inviate, la gestione dei risultati esistenti e il budget di token nelle opzioni avanzate. La revisione dei nomi può generare solo suggerimenti oppure applicare automaticamente i risultati idonei. Annullando un lotto di modifiche, gli interventi effettuati successivamente vengono conservati.
+Le selezioni per riga si mantengono tra le pagine. La casella nell’intestazione seleziona solo questa pagina; «Seleziona tutti i risultati filtrati» accanto copre tutte le pagine. Prima di avviare una revisione con IA controlla il numero di voci inviate, la gestione dei risultati esistenti e il budget di token nelle opzioni avanzate. La revisione dei nomi può generare solo suggerimenti oppure applicare automaticamente i risultati idonei. Annullando un lotto di modifiche, gli interventi effettuati successivamente vengono conservati.
 
 - Solo suggerimenti
 - Bilanciata (consigliata): applica automaticamente i risultati ad alta confidenza e lascia il resto come suggerimento o in attesa di conferma manuale.
@@ -155,7 +193,9 @@ Avvia traduzione → Traduci tutte le non tradotte / Traduci filtrate / Traduci 
 
 ### Revisione testi incorporati
 
-Dopo la creazione del progetto e l’aggiornamento di versione, il programma esegue automaticamente in background una scansione locale con regole statiche per individuare testi incorporati, senza chiamare alcun modello. Puoi seguire lo stato dalla panoramica oppure aprire **Revisione testi incorporati** dalla pagina delle stringhe. Per i vecchi progetti o dopo modifiche manuali al sorgente, usa **Ripeti scansione**.
+Durante la creazione del progetto puoi seguire i progressi della scansione dei testi incorporati e dell’associazione dei nomi. L’attività termina dopo entrambi i passaggi, eseguiti in locale senza chiamare un modello. Dopo l’aggiornamento di versione, il programma esegue automaticamente in background una scansione locale con regole statiche per individuare testi incorporati, senza chiamare alcun modello. Puoi seguire lo stato dalla panoramica oppure aprire **Revisione testi incorporati** dalla pagina delle stringhe. Per i vecchi progetti o dopo modifiche manuali al sorgente, usa **Ripeti scansione**.
+
+Dopo aver ripetuto la scansione di un vecchio progetto, puoi esaminare i testi fissi che arrivano all’interfaccia attraverso più script, come il contenuto degli SMS, le opzioni di risposta e i titoli degli elenchi. Prima di applicare l’estrazione, verifica che il testo venga mostrato a schermo. Questi valori fissi vengono inseriti solo nella tabella di traduzione. Lascia invariati i punti di destinazione dei salti, i nomi delle risorse e i valori usati dalla logica di gioco. La scansione esclude il testo nelle immagini.
 
 1. Seleziona un testo a sinistra per visualizzare a destra motivazione, contesto nel sorgente e modalità di applicazione. Puoi filtrare per testo, file e tipo.
 2. Le voci in **Estrazione consigliata** possono essere aggiunte su più pagine secondo il filtro attivo. **Da decidere** consente la gestione manuale o una prima valutazione con IA su richiesta. I testi usati solo per risorse o logica di gioco finiscono in **Salta (consigliato)**. **Con rischi** può combinare usi di visualizzazione e di logica: verifica il codice sorgente. Dopo la selezione puoi saltare o aggiungere in attesa di applicazione su più pagine; l’aggiunta di voci a rischio mostra un ulteriore avviso.
@@ -192,21 +232,24 @@ Scegliendo «Ferma al termine del lotto corrente» il programma attende e salva 
 
 In caso di errore o interruzione, controlla prima l’attività originale nel Centro attività. Se è disponibile il nuovo tentativo, verranno elaborate solo le voci non completate dell’ambito originale. Se l’ambito non può essere verificato, torna alla pagina originale e seleziona nuovamente le voci. Le richieste già inviate al fornitore possono comunque comportare addebiti.
 
+Se il flusso di risposta si interrompe durante la traduzione in blocco di dialoghi o testi dell’interfaccia, l’app riprova automaticamente. Sono previsti fino a 3 tentativi totali per richiesta, con possibili addebiti ripetuti. Se scade il tempo di attesa della prima risposta o dei dati successivi, l’attività si arresta.
+
 ## 7. Glossario
 
 ![Glossario](../screenshots/05-glossary.png)
 
 Quando il glossario è attivo, i termini pertinenti vengono forniti come riferimento alle traduzioni successive. Modificare un termine non riscrive le traduzioni già esistenti.
 
-- **Aggiungi termine**: inserisci originale (obbligatorio), traduzione e tipo (Termine di gioco / Termine UI).
-- **Ricerca**: ricerca approssimativa per originale o traduzione; le intestazioni «Originale», «Traduzione», «Origine» e «Data di creazione» sono ordinabili con un clic.
+- **Aggiungi**　Originale (obbligatorio) · Traduzione · Origine del testo (Dialoghi / Stringhe UI / Non specificato)
+- **Inserimento**　AI / Manuale / Importa / Revisione nomi
+- **Ricerca**: ricerca approssimativa per originale o traduzione; le intestazioni «Originale», «Traduzione», «Inserimento» e «Data di creazione» sono ordinabili con un clic.
 - **Modifica rapida della traduzione**: se l’IA ha tradotto male un termine, fai clic sulla traduzione per correggerla subito; la modifica ha effetto sulle traduzioni successive.
 - **Elimina**: richiede una seconda conferma.
 
 Le selezioni per riga si mantengono tra le pagine. La casella nell’intestazione seleziona solo la pagina corrente, mentre il menu accanto offre «Seleziona tutti i risultati filtrati» su tutte le pagine.
 
-- **Svuota traduzioni selezionate**: svuota solo le traduzioni dei termini selezionati, conservando originale, tipo e origine.
-- **Elimina termini selezionati**: elimina definitivamente i termini selezionati e le relative traduzioni; l’operazione è irreversibile.
+- **Svuota traduzioni selezionate**　Cancella solo le traduzioni selezionate mantenendo il testo originale, la provenienza e il metodo di inserimento.
+- **Elimina voci selezionate**: elimina definitivamente i voci selezionate e le relative traduzioni; l’operazione è irreversibile.
 
 ## 8. Esportazione / Importazione
 
@@ -264,11 +307,27 @@ Analizza staticamente gli script del gioco e organizza la trama per scene: ogni 
 
 ## 11. Esporta gioco
 
+Se viene rilevato il nome predefinito usato quando il campo è vuoto, viene tradotto solo quello. I nomi digitati dal giocatore restano invariati. Traduci il nome predefinito ed esporta di nuovo. Nei vecchi salvataggi senza traccia della scelta, anche un nome digitato identico a quello predefinito può apparire tradotto.
+
+- **ZIP con struttura originale**　Se riesce, sostituisce il file con lo stesso nome.
+- **Per piattaforma**　Seleziona almeno una piattaforma (PC / macOS / Android). Ogni lotto conserva i pacchetti per piattaforma.
+- **Verifiche prima di esportare → Anteprima esportazione**　La correzione automatica può modificare le traduzioni e comportare costi per il modello.
+
+Durante l’esportazione per Android, i download contribuiscono all’avanzamento complessivo. La quantità di dati trasferiti appare sopra la barra. Se la dimensione totale è ignota, viene mostrata solo la quantità di dati scaricati rilevata, senza percentuale. Durante la copia, la creazione del pacchetto e la verifica delle risorse dell’APK, sopra la stessa barra viene indicata la quantità di dati elaborati. Durante la firma e la sua verifica vengono mostrati i secondi trascorsi.
+
+Estrai tutto lo ZIP Android e installa l’APK seguendo README.txt. Al primo avvio seleziona la cartella o tutti i file .rtdata insieme. La guida all’installazione e i messaggi dell’app per la selezione delle parti usano la lingua di destinazione del progetto. Il selettore di file di sistema usa la lingua del dispositivo.
+
 ![Esporta gioco](../screenshots/06-export.png)
+
+**Risolvi conflitti omonimi** · Selezionato → Ritraduci con IA → Conferma → Salva
+
+Viene creata solo una bozza. Potrebbero esserci costi.
 
 Correggi una per una le variabili o i tag danneggiati; in caso contrario quelle voci manterranno il testo originale all’esportazione. Se una traduzione entra in conflitto con una voce omonima del glossario o un nome di personaggio, prevale la traduzione della voce.
 
-Correggi voce per voce → Salva
+Controllo traduzioni → Nomi / Stringhe / Dialoghi → Rivedi traduzione → Salva
+
+Originale: `%dHP` · Errore `HP` · Rivedi traduzione `%d HP`
 
 ### Modalità di cambio lingua
 
@@ -290,7 +349,7 @@ Durante l’esportazione vengono verificati gli errori di compilazione. La corre
 
 I file `.rpy` generati dalla decompilazione vengono rimossi automaticamente, così il pacchetto esportato esegue il bytecode originale del gioco e i file di traduzione vengono compilati dal motore al primo avvio. Nei progetti creati con versioni precedenti privi di quel backup, il pacchetto esportato include il bytecode ricompilato dall’SDK e l’app lo segnala nella pagina di esportazione e nel log dell’attività.
 
-L’archivio finale si trova in `exports/<nome-progetto>/<nome-progetto>-translated.zip`: estrailo per avviarlo; il pulsante «Apri cartella esportazioni» apre direttamente la cartella.
+**ZIP con struttura originale**　L’archivio finale si trova in `exports/<nome-progetto>/<nome-progetto>-translated.zip`: estrailo per avviarlo; il pulsante «Apri cartella esportazioni» apre direttamente la cartella.
 
 Controlla prima gli esempi nella lingua di destinazione e gli avvisi sui glifi mancanti. L’anteprima verifica solo un campione di caratteri; dopo l’esportazione controlla nel gioco a capo automatico, impaginazione da destra a sinistra, legature, troncamenti nei menu e ritorno alla lingua originale.
 
@@ -298,7 +357,11 @@ Controlla prima gli esempi nella lingua di destinazione e gli avvisi sui glifi m
 
 ### Aggiorna versione
 
+Salva le modifiche e chiudi la scheda del progetto. Torna alla Home e cerca il progetto nella libreria.
+
 Seleziona la nuova versione del gioco (cartella o ZIP). Le traduzioni esistenti, i nomi, il glossario e la guida di stile vengono conservati. I testi già tradotti vengono ereditati automaticamente in base all’originale; restano da tradurre solo le frasi aggiunte o modificate. Prima dell’aggiornamento viene eseguito un backup automatico con possibilità di ripristino.
+
+Puoi aggiornare con una versione dello stesso gioco per un’altra piattaforma. Controlla il pacchetto del progetto prima di condividerlo, perché conserva i testi rimossi e le relative traduzioni. La traduzione viene ripristinata automaticamente solo se il testo originale ricompare nella stessa unità di script e nello stesso livello linguistico con una corrispondenza univoca.
 
 Gestione progetti → Rapporto di aggiornamento
 
@@ -353,6 +416,8 @@ Gli a capo usano le normali interruzioni di riga del modello; i tag non controll
 
 ## 14. Log dell’applicazione
 
+Home → Impostazioni → Log dell’applicazione
+
 In «Log dell’applicazione» puoi cercare nei log entro il periodo di conservazione e filtrarli per livello e modulo. Fai clic su un evento nella sequenza temporale o nell’elenco per leggerne i dettagli. Attiva «Segui log più recenti» per l’aggiornamento automatico.
 
 I log dell’applicazione vengono salvati giornalmente in locale. Per impostazione predefinita vengono conservati per 30 giorni; il periodo è modificabile in «Impostazioni log».
@@ -365,15 +430,18 @@ La sequenza temporale sia dei log dell’applicazione sia del log delle richiest
 
 ## 15. Attività pianificate
 
-Permette di eseguire attività automaticamente a un orario stabilito. È ideale per la traduzione a lotti nelle fasce orarie scontate del fornitore: la imposti prima di dormire e controlli i risultati il giorno dopo. Crea un’attività da «Flusso → Attività pianificate» nella barra laterale, configurando gli stessi parametri dell’esecuzione immediata (ambito di traduzione, modalità nomi, opzioni di esportazione, ecc.) e scegliendo il **progetto di destinazione**: all’orario previsto l’attività carica le risorse di quel progetto in modo indipendente, senza dipendere dal progetto aperto nell’interfaccia.
+Permette di eseguire attività automaticamente a un orario stabilito. È ideale per la traduzione a lotti nelle fasce orarie scontate del fornitore: la imposti prima di dormire e controlli i risultati il giorno dopo. Crea un’attività da «Home → Flusso → Attività pianificate» nella barra laterale, configurando gli stessi parametri dell’esecuzione immediata (ambito di traduzione, modalità nomi, opzioni di esportazione, ecc.) e scegliendo il **progetto di destinazione**: all’orario previsto l’attività carica le risorse di quel progetto in modo indipendente, senza dipendere dal progetto aperto nell’interfaccia.
+
+Se rinomini un progetto, le attività pianificate usano il nuovo nome del progetto e vengono sospese. Puoi riattivarle dopo averle controllate. Se elimini il progetto, le pianificazioni perdono validità. Un nuovo progetto con lo stesso nome non le eredita.
 
 - **Conto alla rovescia**: imposta un ritardo in minuti, ore o giorni; dopo l’esecuzione si disattiva automaticamente.
 - **Orario preciso**: si avvia una volta all’ora indicata oppure **ogni giorno**.
 - **Fascia oraria**: si avvia automaticamente ogni giorno nella finestra `HH:MM–HH:MM` (può attraversare la mezzanotte, ad esempio `23:00–05:00`); **alla fine della fascia le attività in corso vengono annullate automaticamente** (lasciando terminare il lotto corrente). Può essere impostata una sola volta o con ripetizione giornaliera.
 
 - Gli orari o le fasce saltate (PC spento o servizio fermo) **non vengono recuperate**.
-- Le attività avviate confluiscono nel Centro attività (barra di stato / icona campana), dove gestisci avanzamento, errori e conferme; le attività interattive come i testi incorporati si fermano su «In attesa di conferma».
-- Tipi di attività supportati: traduzione a lotti di dialoghi/UI, traduzione + analisi nomi, esportazione gioco, estrazione testi incorporati, ricostruzione del contesto delle stringhe UI, costruzione mappa trama / mappa relazioni, esportazione pacchetto progetto e nuovo tentativo per voci non completate.
+- Le attività avviate confluiscono nel Centro attività, dove gestisci avanzamento, errori e conferme; le attività interattive come l’estrazione dei testi incorporati si fermano su «In attesa di conferma».
+- Puoi pianificare 15 tipi di attività. La scansione automatica dei testi incorporati usa solo regole locali, senza chiamare il modello né chiedere conferma. La verifica riguarda solo il backup del gioco originale già collegato al progetto di destinazione.
+- Tipi di attività supportati: traduzione a lotti di dialoghi/UI, traduzione dei nomi e analisi dei personaggi, separatamente o insieme, esportazione gioco, estrazione testi incorporati, ricostruzione del contesto delle stringhe UI, costruzione mappa trama / mappa relazioni, esportazione pacchetto progetto e nuovo tentativo per voci non completate.
 
 Le attività pianificate leggono le regole dal progetto a cui appartengono. Se trovano un modello di prompt non confermato, non inviano alcuna richiesta al modello IA: controlla l’ultimo stato nel Centro attività, apri il progetto interessato e avvia manualmente la stessa operazione per confermare il modello.
 
@@ -387,9 +455,9 @@ Attivala dalla barra laterale in «Impostazioni → Integrazione MCP». L’endp
 http://127.0.0.1:7861/mcp/
 ```
 
-La porta segue la variabile d’ambiente `PORT` (predefinita `7861`). La pagina delle impostazioni mostra l’indirizzo effettivo con copia in un clic.
+La variabile d’ambiente `PORT` definisce la porta preferita del servizio locale (predefinita 7861). MCP usa la porta su cui è in ascolto il servizio locale. Se l’indirizzo cambia, copia il nuovo URL di MCP con un clic dalle impostazioni e aggiornalo nei client esterni.
 
-Per client MCP generici scegli il trasporto `Streamable HTTP` e inserisci l’URL sopra; se hai impostato un token, aggiungi l’intestazione `Authorization: Bearer <token>`.
+Per client MCP generici scegli il trasporto `Streamable HTTP` e inserisci l’URL effettivo mostrato nelle impostazioni; se hai impostato un token, aggiungi l’intestazione `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -401,7 +469,11 @@ L’impostazione predefinita «Selezionati» espone strumenti di flusso ad alto 
 
 Dopo aver cambiato ambito, riconnetti il client per aggiornare l’elenco degli strumenti.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Flusso per attività lunghe
 
@@ -429,7 +501,7 @@ Per esportare il gioco occorre almeno un font nell’applicazione; se non ce ne 
 
 ## 18. Configurazione font
 
-La configurazione dei font del progetto e le anteprime di esportazione con un file di font mostrano insieme la lingua di destinazione e quella dell’interfaccia, una sola volta se coincidono. Il confronto fisso in inglese è stato rimosso. L’anteprima mostra solo un campione di caratteri. Controlla prima gli esempi e gli avvisi sui glifi mancanti; dopo l’esportazione controlla nel gioco a capo automatico, impaginazione da destra a sinistra, legature, troncamenti nei menu e ritorno alla lingua originale.
+La configurazione dei font del progetto e le anteprime di esportazione con un file di font mostrano insieme la lingua di destinazione e quella dell’interfaccia, una sola volta se coincidono. Se la lingua originale del gioco è nota e diversa da entrambe, le impostazioni dei font del progetto mostrano un esempio anche in quella lingua. L’anteprima mostra solo un campione di caratteri. Controlla prima gli esempi e gli avvisi sui glifi mancanti; dopo l’esportazione controlla nel gioco a capo automatico, impaginazione da destra a sinistra, legature, troncamenti nei menu e ritorno alla lingua originale.
 
 Qui scegli con quale font sostituire ogni font del gioco durante l’esportazione. La configurazione viene salvata nel progetto e diventa effettiva dopo una nuova esportazione.
 
@@ -444,6 +516,10 @@ Qui scegli con quale font sostituire ogni font del gioco durante l’esportazion
 Quando manca un file di font per l’anteprima, la pagina lo segnala esplicitamente. Per i font che il browser non può interpretare direttamente, inclusi `.ttc`, viene tentata un’anteprima come immagine del motore, senza garanzia per tutti i glifi. La sostituzione dei font non viene compromessa.
 
 ## 19. Statistiche di utilizzo
+
+Home → Impostazioni → Statistiche di utilizzo
+
+L’aggiornamento automatico mantiene pagina, ordinamento e posizione di scorrimento. Il rapporto indica le tariffe mancanti identificabili e il numero di richieste interessate da ciascuna.
 
 Scegli l’intervallo di date e filtra per progetto, fornitore, modello, attività o stato. Visualizza gli andamenti per ora, giorno, mese o anno. Scegli la colorazione per modello, tipo di token o progetto e passa il cursore sulle barre per i dettagli; fai clic su una barra per ingrandire quel periodo.
 
@@ -461,13 +537,33 @@ Per impostazione predefinita le tariffe si applicano solo alle richieste inviate
 
 Dopo aver cambiato fornitore o indirizzo API, imposta nuovamente le tariffe.
 
+**Home → Impostazioni → Statistiche di utilizzo → Quote e budget · Solo accesso locale**
+
+- **Limite condiviso di richieste simultanee · RPM · TPM** I limiti sono condivisi da tutti i progetti. RPM limita le richieste al minuto e TPM i token al minuto. 0 disattiva il relativo limite.
+- **Limite di spesa giornaliero** L’avviso di budget è solo una notifica. Il budget rigido blocca le richieste se il saldo è insufficiente, mancano le tariffe o il tetto di spesa non è verificato. Imposta il limite giornaliero per valuta e scostamento UTC. Prima di ogni tentativo, anche se ripetuto, il budget rigido riserva il costo massimo di input e output fatturabili. Blocca le richieste anche se la valuta non è coperta o il saldo è ignoto.
+- **Input fatturabile massimo per modello (Token)** Inserisci il limite per richiesta verificato con il fornitore, inclusi messaggi, strumenti e cache.
+- **In attesa di verifica → Verifica costo** Usa la fattura del fornitore. Non inserire 0 se il costo è ignoto. Ometti chiavi e contenuto dei messaggi. In caso di superamento dell’importo riservato, verifica il costo in «Contabilizzato» prima di inviare altre richieste.
+
 > Dopo l’aggiornamento dalla v0.5.16, i vecchi dettagli delle richieste conservati restano consultabili ma non vengono sommati nei totali di utilizzo. Per verificare gli addebiti storici fai riferimento alle fatture del fornitore.
 
 ## 20. Preferenze
 
+**Preferenze → Servizio LAN** · Disattivato per impostazione predefinita. Dopo l’attivazione usa HTTPS. Attiva solo su reti affidabili. Chi accede può modificare progetti, eseguire attività e usare i modelli a pagamento configurati.
+
+Per impostazione predefinita, il servizio locale prova prima la porta 7861 e il servizio LAN la 7862. Se la porta preferita è occupata o riservata dal sistema, il servizio sceglie automaticamente una porta libera e mostra sia l’indirizzo preferito sia quello effettivo. Le impostazioni restano invariate. Al prossimo avvio il servizio riproverà prima la porta preferita. Trovi l’indirizzo HTTPS attuale nelle impostazioni del servizio LAN.
+
+Se dopo aver cambiato rete il vecchio indirizzo non funziona più, verifica l’indirizzo IPv4 locale suggerito per questo computer, poi fai clic su «Applica impostazioni». Se lasci vuoto il campo della password, la password attuale rimane invariata.
+
+- Consenti accesso LAN → LAN IPv4 → Porta (7862) → Password di accesso (Almeno 12 caratteri) → Applica impostazioni
+- `https://192.168.1.10:7862` · Utente `rt` · Prima di accedere verifica l’impronta SHA-256 del certificato autofirmato.
+- Gestito da variabili di ambiente · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Almeno 12 caratteri)
+- **Scegli file** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Percorso → Lettura diretta senza caricamento. Puoi selezionare il pacchetto principale e le sue parti insieme.
+  - LAN → HTTPS
+
 Per impostazione predefinita la lingua del software segue quella di sistema. Nelle preferenze puoi cambiare la lingua di interfaccia, set completo di prompt e nuove analisi generate. La lingua di destinazione predefinita dei nuovi progetti segue quella del software, ma può essere cambiata nelle preferenze o alla creazione del progetto. I progetti esistenti mantengono la propria destinazione fissa. Cambiare lingua dell’interfaccia non riscrive le traduzioni dei giochi, le analisi già generate né le attività in corso. La prossima esecuzione di un’attività pianificata adotterà la lingua attuale del software.
 
-Le preferenze vengono salvate automaticamente. Se il salvataggio fallisce, fai clic su «Riprova salvataggio». La migrazione della cartella dati richiede comunque una conferma separata.
+Le preferenze vengono salvate automaticamente. Se il salvataggio fallisce, fai clic su «Riprova salvataggio». La migrazione della cartella dati richiede comunque una conferma separata. Nelle Preferenze trovi le informazioni sull’app e il controllo degli aggiornamenti.
 
 Se aggiorni da una versione precedente su un sistema non in cinese, controlla prima la lingua del software. I vecchi modelli personalizzati in cinese semplificato restano salvati sotto cinese semplificato: per continuare a usarli torna al cinese semplificato oppure copiali nella bozza della lingua corrente in «Impostazioni prompt», verificali e salvali.
 
@@ -499,13 +595,21 @@ Il livello attivo distingue tra maiuscole e minuscole (ad esempio `game/tl/chine
 
 ## 22. Panoramica progetto
 
-Completata la configurazione iniziale, la libreria dei progetti mostra una lista di controllo dalla configurazione del modello alla prova di esportazione. Aprendo un progetto puoi proseguire dalla panoramica, oppure fare clic in qualsiasi momento in alto a destra su «Aiuto e informazioni → Guida introduttiva» per andare al passaggio che ti interessa.
+Apri il Centro attività dalla barra laterale della Home. In un progetto, apri il Centro attività dalla barra superiore. Questa voce non compare nella barra laterale del progetto. Cambia tema nella barra delle schede e vai in Preferenze per vedere la versione e cercare aggiornamenti.
 
 Controlli pre-traduzione → Revisione associazioni nomi / Revisione testi incorporati
 
 Verifica prima nomi dei personaggi, glossario e guida di stile, poi traduci a lotti stringhe UI e dialoghi. Prima di esportare controlla font, variabili e tag. Estrai il pacchetto finale e verifica nel gioco menu, salvataggi e diramazioni.
 
 ### Centro attività
+
+Nel progetto sono disponibili una barra di stato e un pannello attività a scomparsa. Le attività in background continuano anche se torni alla Home o chiudi la scheda di un progetto.
+
+Le attività precedenti di cui si può confermare il progetto di origine sono visibili in sola lettura in quel progetto. Se non è possibile confermare il progetto di origine, puoi consultare i relativi record nel Centro attività della Home.
+
+Per i passaggi misurabili, sopra la barra di avanzamento complessiva vengono indicati la quantità elaborata e il totale, ad esempio `12/30` o `80/200 MiB`.
+
+Il registro sotto la barra di avanzamento mostra fasi, lotti e risultati con l’orario. L’app rifiuta le nuove attività e le normali modifiche in conflitto con un’attività in corso. Mentre il modello traduce puoi salvare le traduzioni manualmente. Le operazioni distruttive come la cancellazione in blocco delle traduzioni interessate sono bloccate. Riprova al termine dell’attività in corso.
 
 Se chiudi il browser, le attività continuano finché il servizio in background resta in esecuzione. Riapri l’interfaccia per seguirne l’avanzamento. Arrestare il servizio interrompe le attività.
 

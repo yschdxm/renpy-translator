@@ -1,5 +1,5 @@
 import { tr } from '../i18n'
-/** 首启动线与下一步算法（纯函数，可单测；数据全部来自已有 session/stats）
+/** 项目概览的下一步建议，依据会话统计和标记检查结果计算。
  *
  * 下一步顺序由业务动线决定（人名杠杆最大），**不由百分比决定**——
  * 人名永远是最低百分比，但不先定人名，对话翻译的不一致成本更高。
@@ -86,58 +86,4 @@ export function nextStep(s: SessionLike, markupCount = 0): NextStep {
   if (d?.total && d.translated < d.total) return 'dialogue'
   if (markupCount > 0) return 'markup'
   return 'export'
-}
-
-export interface ChecklistItem {
-  key: string
-  title: string
-  desc: string
-  done: boolean
-}
-
-export function checklistRoute(key: string): string {
-  if (key === 'project') return '/projects'
-  if (key === 'trial') return '/dialogue'
-  return NEXT_STEP_META[key as NextStep]?.route ?? '/overview'
-}
-
-/** 建项前展示完整流程，建项后跳过没有对应文本的步骤。 */
-export function projectChecklist(s: SessionLike, hasPackages: boolean): ChecklistItem[] {
-  const items: ChecklistItem[] = [
-    { key: 'model', get title() { return tr('配置 AI 模型') }, get desc() { return tr('选择服务商，填写密钥和模型名称，测试连接后保存。') }, done: s.hasTranslator },
-    { key: 'project', get title() { return tr('打开或新建项目') }, get desc() { return tr('选择原游戏目录或 ZIP。已有项目包可在项目库导入。') }, done: !!s.currentProject },
-  ]
-  const { names, ui, dialogue } = s.stats
-  if (!s.currentProject || names?.total) items.push({
-    key: 'names', get title() { return tr('确认人名与角色') }, get desc() { return tr('先统一角色译名，后续对话会沿用这些名字。') },
-    done: !!names?.total && names.translated >= names.total,
-  })
-  if (!s.currentProject || ui?.total) items.push({
-    key: 'ui', get title() { return tr('翻译 UI 字符串') }, get desc() { return tr('先处理菜单和按钮，检查常用词是否一致。') },
-    done: !!ui?.total && ui.translated >= ui.total,
-  })
-  if (!s.currentProject || dialogue?.total) items.push({
-    key: 'trial', get title() { return tr('试译对话') }, get desc() { return tr('先试译几条，确认语气、称呼和费用后再批量翻译。') },
-    done: (dialogue?.translated ?? 0) > 0,
-  })
-  items.push({
-    key: 'export', get title() { return tr('导出并试运行') }, get desc() { return tr('检查标记和字体，导出后启动游戏，核对菜单和首段对话。') },
-    done: hasPackages,
-  })
-  return items
-}
-
-// ---- 关闭状态（localStorage；单机工具，不跨设备同步） ----
-
-const dismissedKey = (project: string) => `rt.onboarding.${project}.dismissed`
-
-export function isChecklistDismissed(project: string): boolean {
-  try { return localStorage.getItem(dismissedKey(project)) === '1' } catch { return false }
-}
-
-export function setChecklistDismissed(project: string, value: boolean): void {
-  try {
-    if (value) localStorage.setItem(dismissedKey(project), '1')
-    else localStorage.removeItem(dismissedKey(project))
-  } catch { /* 隐私模式等：忽略 */ }
 }

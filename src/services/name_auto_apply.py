@@ -457,7 +457,7 @@ def _still_referenced(conn, cid):
     ))
 
 
-def undo_batch(db, batch_id):
+def undo_batch(db, batch_id, progress=None):
     """Restore one persisted batch while preserving later edits as conflicts.
 
     A logical change is restored only when every captured row in that change
@@ -489,9 +489,9 @@ def undo_batch(db, batch_id):
         restored = 0
         conflicts = 0
         with db.exclusive_transaction() as tx:
-            for (token, group_key), items in sorted(
-                grouped.items(), key=lambda pair: max(item['order'] for item in pair[1]), reverse=True
-            ):
+            from services.transfer_progress import tracked
+            groups = sorted(grouped.items(), key=lambda pair: max(item['order'] for item in pair[1]), reverse=True)
+            for (token, group_key), items in tracked(groups, progress, '正在核对撤销分组'):
                 previous = tx.execute(
                     'SELECT status FROM name_auto_apply_group_results '
                     'WHERE capture_token=? AND group_key=?', (token, group_key),
@@ -615,7 +615,7 @@ def _review_change(cur, payload, names):
     return change
 
 
-def apply_verified(db, targets, guard, batch_id):
+def apply_verified(db, targets, guard, batch_id, progress=None):
     """Apply only freshly re-verified high-confidence cache results."""
     batch_id = _batch_id(batch_id)
     targets = list(targets or ())
@@ -632,6 +632,8 @@ def apply_verified(db, targets, guard, batch_id):
         groups.setdefault(pending, []).append(target)
 
     applied = 0
+    from services.transfer_progress import subprogress, tracked
+    checked = 0
     for pending, group_targets in groups.items():
         with db._lock:
             if guard is not None:
@@ -642,7 +644,9 @@ def apply_verified(db, targets, guard, batch_id):
             names = db.name_templates()
             changes = []
             seen = set()
-            for target in group_targets:
+            emit = subprogress(progress, checked / len(targets), (checked + len(group_targets)) / len(targets))
+            checked += len(group_targets)
+            for target in tracked(group_targets, emit, '正在核验人名关联'):
                 key = target['key']
                 if key in seen:
                     continue

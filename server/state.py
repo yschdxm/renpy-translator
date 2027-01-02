@@ -1,8 +1,4 @@
-"""应用状态单例：替代 NiceGUI 的 main.App
-
-单用户本地工具：一个当前项目、一条项目库连接，语义与旧版一致。
-所有阻塞调用（sqlite/文件/AI）由路由层放 executor 执行。
-"""
+"""Application resources shared by explicitly scoped project runtimes."""
 import asyncio
 import logging
 import os
@@ -12,7 +8,8 @@ import tempfile
 import threading
 from collections import deque
 from collections.abc import Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
+from contextvars import copy_context
 from functools import partial
 from pathlib import Path
 
@@ -110,6 +107,10 @@ def _prune_tree(src: Path, dst: Path) -> list[str]:
 class _ScheduledProject(ProjectRuntime):
     """冻结后台请求时也使用调度项目，避免委托给前台会话而记错项目。"""
 
+    def require_model_ready(self):
+        """按定时任务项目校验旧版关联配置，保留全局激活配置优先级。"""
+        return self._base.require_model_ready(self.db)
+
     def build_frozen_translator(self, cfg=None):
         return self._base.build_frozen_translator(cfg, project=self.current_project, db=self.db)
 
@@ -117,6 +118,7 @@ class _ScheduledProject(ProjectRuntime):
 class AppState:
     def __init__(self, root: Path):
         self.root = Path(root)
+        self.move_service_port = None
         src = self.root / 'src'
         if str(src) not in sys.path:
             sys.path.insert(0, str(src))
@@ -132,15 +134,20 @@ class AppState:
         db_path = self.root / 'data' / 'app.db'
         existing = db_path.exists() or any((self.root / 'projects').glob('*/project.db')) or any(
             (self.root / 'config').glob('*.json'))
+        from .quota import QuotaService
+        self.quota = QuotaService(self.root)
         self.app_db = AppDatabase(db_path)
         if not self.app_db.get_setting('setup_origin'):
             self.app_db.set_setting('setup_origin', 'existing' if existing else 'new')
         self.bus = EventBus()
-        self.jobs = JobRegistry(self.app_db, self.bus)
+        self.jobs = JobRegistry(self.app_db, self.bus, lambda: '',
+                                lambda name: os.path.normcase(self.project_manager.project_dir(name)))
         self.config_manager = ConfigManager(str(self.root / 'config'))
-        self._config_lock = threading.Lock()
+        self._config_lock = threading.RLock()
         self._price_generations: dict[str, int] = {}
         self._load_global_prompts()
+        from .workspaces import Workspaces
+        self.workspaces = Workspaces(self)
         self.project_manager = ProjectManager()
         self.sdk_manager = SDKManager()
         days = self.app_db.get_setting('log_retention_days', '30')
@@ -153,14 +160,8 @@ class AppState:
         # LLM 调用轨迹（结构化）：轨迹面板数据源，与 log_buffer（文本日志）分开
         self.api_log_error = ''
 
-        # 当前项目会话
-        self.current_project: str = ''
-        self.db = None                # ProjectDatabase
-        self.translator = None        # AITranslator
-        self.translation_service = None
-        self.name_service = None      # NameTranslationService（随项目会话缓存）
-        self._name_service_key = None
-        self.db_lock = asyncio.Lock()
+        # Serializes application settings only. Project locks belong to Workspaces.
+        self._settings_lock = asyncio.Lock()
         self._relocation_lock = asyncio.Lock()
         self.interrupted_count = 0    # 启动时标记的中断任务数（前端汇总提示用）
         self._sched_task = None       # 定时任务调度循环（startup 创建）
@@ -184,21 +185,14 @@ class AppState:
         await loop.run_in_executor(None, self._run_pending_cleanup)
         # 上次退出时未结束的任务 → interrupted（终态，仅作历史记录；
         # 计数透给前端做一次性汇总提示，不逐条弹窗）
+        from .project_delete import recover_project_deletions
+        await self.run_sync(recover_project_deletions, self.app_db, self.project_manager)
         n = await loop.run_in_executor(None, self.app_db.mark_interrupted)
         self.interrupted_count = n
         if n:
             self.logger.info(f'检测到 {n} 个被中断的任务（上次服务退出时未结束）')
         # 轨迹迁移：一次性把旧 jsonl 侧车导入 app.db（历史不丢）
         await loop.run_in_executor(None, self._import_legacy_api_jsonl)
-        last = await loop.run_in_executor(
-            None, self.app_db.get_setting, 'current_project', '')
-        if last and self.project_manager.project_exists(last):
-            try:
-                await self.open_project(last)
-            except Exception as e:
-                # project.db 损坏等情况：记日志并保持无项目状态，
-                # 服务照常启动，用户可在界面上重新打开或删除坏项目
-                self.logger.error(f'自动打开上次项目失败（已跳过）: {last} - {e}')
         # SDK 不在启动时预装：创建/更新/导出项目时按游戏引擎版本精确取用，
         # 缺失的版本在任务内自动下载（见 server/sdk_download.ensure_sdk）
 
@@ -219,7 +213,8 @@ class AppState:
         self.app_db.retire_usage_prices(name)
         self._price_generations[name] = self._price_generations.get(name, 0) + 1
 
-    def price_reader(self, name: str, provider: str, api_base: str):
+    def price_reader(self, name: str, provider: str, api_base: str, *, config_id=None, api_key=None):
+        """发送时重读原配置的价格。凭据或配置身份变化时返回空，禁止旧快照借用新价。"""
         generation = self._price_generations.get(name, 0)
 
         def snapshot(config: str, model: str):
@@ -227,36 +222,51 @@ class AppState:
                 if config != name or self._price_generations.get(name, 0) != generation:
                     return {}
                 current = self.config_manager.get_config_by_name(name)
-                if not current or (current.provider, current.api_base) != (provider, api_base):
+                if (not current or (current.provider, current.api_base) != (provider, api_base)
+                        or (config_id is not None and current.config_id != config_id)
+                        or (api_key is not None and current.api_key != api_key)):
                     return {}
                 return self.app_db.usage_snapshot(config, model)
 
         return snapshot
 
     def _build_translation_config(self, cfg, project=None, db=None):
-        import uuid
+        from .errors import ApiError
+        from translator import TranslationConfig
         if db is None:
-            db = self.db
+            db = getattr(self, 'db', None)
         identity = 'none'
+        generation = None
+        bound = ''
+        binding_revision = 0
         if db is not None:
             identity = db.get_meta('translation_project_id')
-            if not identity:
-                identity = uuid.uuid4().hex
-                db.set_meta('translation_project_id', identity)
-        from translator import TranslationConfig
-        return TranslationConfig(
-            api_base=cfg.api_base, api_key=cfg.api_key,
-            model=cfg.model, provider=getattr(cfg, 'provider', ''),
-            temperature=cfg.temperature,
-            max_tokens=cfg.max_tokens,
-            max_context=getattr(cfg, 'max_context', None),
-            thinking=getattr(cfg, 'thinking', 'default'),
-            explicit_cache=bool(getattr(cfg, 'explicit_cache', False)),
-            config_name=getattr(cfg, 'name', ''),
-            usage_project_id=identity,
-            usage_snapshot=self.price_reader(getattr(cfg, 'name', ''), getattr(cfg, 'provider', ''), cfg.api_base),
-            cache_project=project if project is not None else self.current_project,
-        )
+            generation = int(db.get_meta('workspace_generation') or 0)
+            bound = db.get_meta('model_config_id')
+            binding_revision = int(db.get_meta('model_binding_revision') or 0)
+            local = db is getattr(self, 'db', None) and getattr(self, 'workspace_id', '')
+            if (not identity or generation < 1 or
+                    (local and (identity, generation) != (self.workspace_id, self.generation))):
+                raise ApiError(409, 'SCOPE_CHANGED', '项目身份或版本已变化，请重新打开')
+        with self._config_lock:
+            # 先固定持久撤销代次，再核对磁盘配置。并发撤销只会令快照过期。
+            revision = self.quota.revision(cfg.name)
+            current = self.config_manager.get_config_by_name(cfg.name)
+            if current != cfg or (bound and current.config_id != bound):
+                raise ApiError(409, 'SCOPE_CHANGED', '模型配置已变化，请刷新后重新选择')
+            return TranslationConfig(
+                api_base=current.api_base, api_key=current.api_key,
+                model=current.model, provider=current.provider,
+                temperature=current.temperature, max_tokens=current.max_tokens,
+                max_context=current.max_context, thinking=current.thinking,
+                explicit_cache=current.explicit_cache, config_name=current.name,
+                config_id=current.config_id, binding_revision=binding_revision,
+                usage_project_id=identity, usage_generation=generation,
+                quota=self.quota, quota_revision=revision,
+                usage_snapshot=self.price_reader(current.name, current.provider, current.api_base,
+                                                 config_id=current.config_id, api_key=current.api_key),
+                cache_project=project if project is not None else getattr(self, 'current_project', ''),
+            )
 
     def require_model_ready(self, db=None):
         """校验当前模型配置是否具备合法的上下文窗口与最大输出长度。"""
@@ -273,8 +283,12 @@ class AppState:
     def build_frozen_translator(self, cfg=None, *, project=None, db=None):
         """为即将启动的后台任务冻结独立的翻译器快照，任务运行期间切换模型配置不影响在途请求。"""
         from translator import AITranslator
+        from .model_admission import check_selection
+        check_selection(self)
         cfg = cfg or self.require_model_ready(db)
-        translator = AITranslator(self._build_translation_config(cfg, project, db))
+        frozen = self._build_translation_config(cfg, project, db)
+        check_selection(self, frozen)
+        translator = AITranslator(frozen)
         translator.api_log_callback = self._on_api_log
         return translator, cfg
 
@@ -288,21 +302,24 @@ class AppState:
         db = self.project_manager.open_project(name)
         if db is None:
             return None
-        translator = None
-        tsvc = None
-        cfg = self._current_model_config(db)
-        self._migrate_project_context_lines(db, cfg)
-        if cfg:
-            from translator import AITranslator
-            translator = AITranslator(self._build_translation_config(cfg, name, db))
-            translator.api_log_callback = self._on_api_log
-            from translation_service import TranslationService
-            tsvc = TranslationService(
-                translator=translator, db=db, logger=self.logger,
-                max_context_tokens=getattr(cfg, 'max_context', None),
-                max_tokens=getattr(cfg, 'max_tokens', None))
-            tsvc.config_provider = self._make_config_provider()
-        return _ScheduledProject(self, name, db, translator, tsvc)
+        runtime = _ScheduledProject(self, name, db, None, None)
+        try:
+            cfg = self._current_model_config(db)
+            self._migrate_project_context_lines(db, cfg)
+            if cfg:
+                from translator import AITranslator
+                runtime.translator = AITranslator(self._build_translation_config(cfg, name, db))
+                runtime.translator.api_log_callback = self._on_api_log
+                from translation_service import TranslationService
+                runtime.translation_service = TranslationService(
+                    translator=runtime.translator, db=db, logger=self.logger,
+                    max_context_tokens=getattr(cfg, 'max_context', None),
+                    max_tokens=getattr(cfg, 'max_tokens', None))
+                runtime.translation_service.config_provider = self._make_config_provider(db)
+            return runtime
+        except BaseException:
+            runtime.close()
+            raise
 
     def _clean_temp(self):
         """清空临时目录内容（保留目录本身；占用中的文件跳过）"""
@@ -350,16 +367,14 @@ class AppState:
         if leftover:
             self.logger.warning(
                 f'关停等待超时，{len(leftover)} 个任务被标记为 interrupted')
-        self._close_session_services()
+        if hasattr(self, 'workspaces'):
+            await self.workspaces.stop()
         if hasattr(self, 'name_prep') and self.name_prep is not None:
             try:
                 await loop.run_in_executor(None, self.name_prep.shutdown)
             except Exception as e:
                 self.logger.warning(f'关停人名准备协调器失败: {e}')
-        if self.db is not None:
-            db = self.db
-            self.db = None
-            await loop.run_in_executor(None, db.close)
+        await loop.run_in_executor(None, self.quota.close)
         await loop.run_in_executor(None, self.app_db.close)
 
     @staticmethod
@@ -378,25 +393,6 @@ class AppState:
         from prompt_history import save_file
         save_file(self._prompts_config_path(), overrides)
         prompt_store.set_global_overrides(overrides)
-
-    def _set_project_prompts(self, db):
-        """项目覆盖随会话切换（阻塞，调用方 run_sync）：project_meta JSON"""
-        import json
-        import prompt_store
-        raw = db.get_meta('prompt_overrides') if db is not None else ''
-        try:
-            overrides = json.loads(raw) if raw else {}
-        except ValueError:
-            overrides = {}
-        from services.translation_targets import target_info, DEFAULT
-        prompt_store.set_project_overrides(overrides or {}, locale=target_info(db)['locale'] or DEFAULT)
-
-    def save_project_prompts(self, overrides: dict):
-        """写项目提示词覆盖并热生效（阻塞，调用方 run_sync）"""
-        import prompt_store
-        from prompt_history import save_project
-        save_project(self.db, overrides)
-        prompt_store.set_project_overrides(overrides)
 
     def _close_session_services(self):
         """关闭项目会话内持有线程池的服务（翻译服务 + 人名服务缓存）"""
@@ -476,14 +472,18 @@ class AppState:
     def _notify_name_data_committed(self, project_key: str, _result: dict):
         """人名准备任务提交后，通知指向同一数据库的存活连接立即失效内存缓存。"""
         from services.name_readiness import normalize_project_key
-        db = self.db
+        db = getattr(self, 'db', None)
         if db is not None and getattr(db, 'db_path', None) and str(db.db_path) != ':memory:':
             try:
                 if normalize_project_key(db.db_path) == project_key:
                     db.invalidate_name_caches()
             except Exception:
                 pass
-        for rt in list(self._scheduled_runtimes.values()):
+        workspace = getattr(self, 'workspaces', None)
+        interactive = list(workspace.runtimes.values()) if workspace else []
+        for rt in [*self._scheduled_runtimes.values(), *interactive]:
+            if rt is self:
+                continue
             rdb = getattr(rt, 'db', None)
             if rdb is not None and getattr(rdb, 'db_path', None) and str(rdb.db_path) != ':memory:':
                 try:
@@ -495,7 +495,7 @@ class AppState:
     def _adopt_name_index(self, project_key, source):
         """只接收刚提交且仍属于当前项目的索引，不跨线程转移连接。"""
         from services.name_readiness import normalize_project_key
-        db = self.db
+        db = getattr(self, 'db', None)
         if db is None or normalize_project_key(db.db_path) != project_key:
             return
         with db._lock:
@@ -545,9 +545,9 @@ class AppState:
         if not await self.name_prep.drain_project_async(db_path):
             raise ApiError(409, 'NAME_PREP_BUSY', '人名准备任务尚未退出，请稍后重试')
 
-    @asynccontextmanager
-    async def pause_name_preparation(self, name: str | None):
-        """目录变更期间禁止在同一路径上创建新准备任务。"""
+    @contextmanager
+    def reserve_project_mutation(self, name: str | None):
+        """让短写入与项目替换互斥。仅替换目录时需要额外排空人名准备任务。"""
         from .errors import ApiError
         prep = getattr(self, 'name_prep', None)
         if prep is None:
@@ -559,75 +559,22 @@ class AppState:
         except RuntimeError as exc:
             raise ApiError(409, 'NAME_PREP_BUSY', str(exc)) from exc
         try:
-            if name is None:
-                if not await prep.drain_all_async():
-                    raise ApiError(409, 'NAME_PREP_BUSY', '人名准备任务尚未退出，请稍后重试')
-            else:
-                await self.drain_project_preparation(name)
-            yield
+            yield prep
         finally:
             prep.release_mutation(key)
 
+    @asynccontextmanager
+    async def pause_name_preparation(self, name: str | None):
+        """目录变更期间禁止在同一路径上创建新准备任务。"""
+        from .errors import ApiError
+        with self.reserve_project_mutation(name) as prep:
+            if name is not None:
+                await self.drain_project_preparation(name)
+            elif prep is not None and not await prep.drain_all_async():
+                raise ApiError(409, 'NAME_PREP_BUSY', '人名准备任务尚未退出，请稍后重试')
+            yield
+
     # ---- 项目会话 ----
-
-    async def open_project(self, name: str):
-        # 与 db_call 内的版本比对和写入互斥，防止项目在保存中途被替换。
-        async with self.db_lock:
-            await self._open_project(name)
-
-    async def _open_project(self, name: str):
-        """移植自旧 main.py::_open_project（去掉 UI 部分）"""
-        loop = asyncio.get_event_loop()
-        if not self.project_manager.project_exists(name):
-            from .errors import ApiError
-            raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
-
-        # 切换项目前解除旧项目的界面订阅（无定时任务订阅时自动取消旧准备任务）
-        if self.db is not None and getattr(self.db, 'db_path', None) and str(self.db.db_path) != ':memory:':
-            try:
-                self.name_prep.release_subscriber(self.db.db_path, 'ui')
-            except Exception:
-                pass
-
-        # 先关旧会话服务（释放线程池）与旧库（Windows 上不关会导致文件锁）
-        self._close_session_services()
-        if self.db is not None:
-            old = self.db
-            self.db = None
-            await loop.run_in_executor(None, old.close)
-
-        db = await loop.run_in_executor(
-            None, self.project_manager.open_project, name)
-
-        from translator import AITranslator
-        from translation_service import TranslationService
-        translator = None
-        max_context_tokens, max_tokens = None, None
-        cfg = await loop.run_in_executor(None, self._current_model_config, db)
-        await loop.run_in_executor(None, self._migrate_project_context_lines, db, cfg)
-        if cfg:
-            translator = AITranslator(await self.run_sync(self._build_translation_config, cfg, name, db))
-            translator.api_log_callback = self._on_api_log
-            max_context_tokens = getattr(cfg, 'max_context', None)
-            max_tokens = getattr(cfg, 'max_tokens', None)
-
-        service = None
-        if translator:
-            service = TranslationService(
-                translator=translator, db=db, logger=self.logger,
-                max_context_tokens=max_context_tokens, max_tokens=max_tokens,
-            )
-            service.config_provider = self._make_config_provider()
-
-        self.db = db
-        self.translator = translator
-        self.translation_service = service
-        self.current_project = name
-        await loop.run_in_executor(None, self._set_project_prompts, db)
-        await loop.run_in_executor(
-            None, self.app_db.set_setting, 'current_project', name)
-        # 打开项目只恢复已有状态。人名扫描由审查页首次进入或用户重新扫描触发。
-        self.logger.info(f'已打开项目: {name}')
 
     def _migrate_project_context_lines(self, db, cfg=None):
         """旧项目首次打开时，从关联模型配置一次性迁移参考条数到 project_meta['translate_options']。
@@ -661,31 +608,35 @@ class AppState:
             pass
 
     def _current_model_config(self, db=None):
-        """当前生效的模型配置：全局激活的配置优先；
-        未激活过时回退项目内保存的选择（旧版项目兼容）"""
-        db = db if db is not None else self.db
+        """显式绑定失效即停用。未绑定仍按全局激活、旧项目名称的顺序解析。"""
+        db = db if db is not None else getattr(self, 'db', None)
+        if db and (ident := db.get_meta('model_config_id')):
+            return self.config_manager.get_config_by_id(ident)
         cfg = self.config_manager.get_active_config()
-        if cfg or not db:
+        if cfg or not db or db.get_meta('model_binding_revision'):
             return cfg
         legacy = db.get_meta('model_config_name')
         return (self.config_manager.get_config_by_name(legacy)
                 if legacy else None)
 
-    def _make_config_provider(self):
+    def _make_config_provider(self, db=None):
         """每次批量翻译前重读模型配置，返回 (max_context_tokens, max_tokens)"""
         def config_provider():
-            mc = self._current_model_config()
+            mc = self._current_model_config(db)
             if not mc:
                 return None
             return (getattr(mc, 'max_context', None),
                     getattr(mc, 'max_tokens', None))
         return config_provider
 
-    def refresh_translator(self):
+    def refresh_translator(self, *, migrate_context=False):
         """模型配置保存/激活/删除后刷新当前会话的翻译器（同步方法，经 run_sync 调用）"""
-        if not self.db:
+        if not getattr(self, 'db', None):
             return
+        self.binding_revision = int(self.db.get_meta('model_binding_revision') or 0)
         cfg = self._current_model_config()
+        if migrate_context:
+            self._migrate_project_context_lines(self.db, cfg)
         if not cfg:
             self._close_session_services()
             self.translator = None
@@ -717,40 +668,28 @@ class AppState:
         self.translation_service = service
         self.logger.info('模型配置已生效，翻译器已就绪')
 
-    async def close_project(self):
-        # 与 db_call 内的版本比对和写入互斥，防止项目在保存中途被替换。
-        async with self.db_lock:
-            await self._close_project()
-
-    async def _close_project(self):
-        loop = asyncio.get_event_loop()
-        if self.db is not None and getattr(self.db, 'db_path', None) and str(self.db.db_path) != ':memory:':
-            try:
-                self.name_prep.release_subscriber(self.db.db_path, 'ui')
-            except Exception:
-                pass
-        self._close_session_services()
-        if self.db is not None:
-            db = self.db
-            self.db = None
-            await loop.run_in_executor(None, db.close)
-        self.translator = None
-        self.current_project = ''
-        import prompt_store
-        prompt_store.clear_project_overrides()
-        await loop.run_in_executor(
-            None, self.app_db.set_setting, 'current_project', '')
-
     async def run_sync(self, fn, *args, **kwargs):
         """阻塞函数放默认 executor 执行的通用桥（不持 db_lock，显式透传请求上下文）"""
         from llm_client import get_request_context, run_with_request_context
         loop = asyncio.get_running_loop()
         ctx = get_request_context()
-        if ctx:
-            return await loop.run_in_executor(
-                None, partial(run_with_request_context, ctx, fn, *args, **kwargs))
-        return await loop.run_in_executor(
-            None, partial(fn, *args, **kwargs))
+        call = (partial(run_with_request_context, ctx, fn, *args, **kwargs)
+                if ctx else partial(fn, *args, **kwargs))
+        work = loop.run_in_executor(None, copy_context().run, call)
+        # 协程被取消不会停止工作线程。退出 db_lock 和资源占用之前，确保写入已经结束。
+        try:
+            return await asyncio.shield(work)
+        except asyncio.CancelledError:
+            while not work.done():
+                try:
+                    await asyncio.shield(work)
+                except asyncio.CancelledError:
+                    continue
+                except Exception:
+                    break
+            if not work.cancelled():
+                work.exception()
+            raise
 
     async def config_call[T](self, operation: Callable[[], T]) -> T:
         """串行执行配置文件与单价的联合操作。工作线程持锁，避免请求取消时提前解锁。"""
@@ -762,33 +701,36 @@ class AppState:
 
     async def db_call(self, fn, *args, **kwargs):
         """项目库调用：executor + 锁，避免并发写"""
-        async with self.db_lock:
+        async with getattr(self, 'db_lock', None) or self._settings_lock:
             return await self.run_sync(fn, *args, **kwargs)
 
     # ---- 数据目录迁移 ----
 
     MIGRATABLE_DIRS = ('projects', 'config', 'logs', 'data',
-                       'exports', 'fonts', 'tools', 'backups')
+                       'exports', 'fonts', 'tools', 'backups', 'android-identities')
 
     async def relocate_home(self, new_home: Path) -> dict:
         """串行迁移。客户端断线时仍等待后台文件操作及数据库切换完成。"""
         from .errors import ApiError
 
+        if hasattr(self, 'workspaces') and (self.workspaces.runtimes or self.workspaces.uploads):
+            raise ApiError(409, 'PROJECT_BUSY', '请先关闭项目标签并等待上传完成')
         if self._relocation_lock.locked():
             raise ApiError(409, 'RELOCATION_BUSY', '数据目录正在迁移，请等待完成')
         async with self._relocation_lock:
-            task = asyncio.create_task(self._relocate_home(new_home))
-            try:
-                return await asyncio.shield(task)
-            except asyncio.CancelledError:
-                await task
-                raise
+            with self.jobs.reserve('home.move', '迁移数据目录', code='JOBS_RUNNING'):
+                task = asyncio.create_task(self._relocate_home(new_home))
+                try:
+                    return await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    await task
+                    raise
 
     async def _relocate_home(self, new_home: Path) -> dict:
         """迁移用户数据到新目录并切换。预检失败不打断运行状态。
 
-        流程：预检（活跃任务/路径合法性/目标冲突）→ 关项目库 → 关应用库 →
-        复制校验 → 写指针 → 清理旧副本 → 重建管理器 → 重开项目。
+        流程：预检（活跃任务/路径合法性/目标冲突）→ 关应用库 →
+        复制校验 → 写指针 → 清理旧副本 → 重建管理器。
         """
         from .errors import ApiError
         from rt_home import set_home
@@ -820,7 +762,6 @@ class AppState:
                            '目标目录已存在同名数据：' + '、'.join(conflicts)
                            + '。请先清空这些文件夹或改选空目录后再迁移')
 
-        was_open = self.current_project
         loop = asyncio.get_event_loop()
 
         # 关库前先排空所有人名后台准备任务，避免 Windows 文件句柄占用导致目录迁移失败
@@ -828,11 +769,9 @@ class AppState:
         app_db_closed = False
         try:
             async with self.pause_name_preparation(None):
-                # 关库（顺序：项目库 → 应用库）
-                if self.db is not None:
-                    await self.close_project()
                 await loop.run_in_executor(None, self.app_db.close)
                 app_db_closed = True
+                await loop.run_in_executor(None, self.quota.close)
 
                 def _migrate():
                     # 在目标盘创建独立的临时目录。准备或提交失败时源目录始终完整。
@@ -852,7 +791,20 @@ class AppState:
                                     dst.rmdir()  # 只允许替换空目录
                                 (Path(tmp) / name).rename(dst)
                                 published.append(name)
-                        set_home(new_home)
+                        # Open the copied databases before publishing the root. A corrupt
+                        # copy must never consume the only usable original.
+                        from contextlib import closing
+                        import sqlite3
+                        for path in [new_home / 'data/app.db', new_home / 'data/drafts.db',
+                                     *(new_home / 'projects').glob('*/project.db')]:
+                            if path.is_file():
+                                with closing(sqlite3.connect(path.as_uri() + '?mode=ro&immutable=1', uri=True)) as db:
+                                    if db.execute('PRAGMA quick_check').fetchone() != ('ok',):
+                                        raise sqlite3.DatabaseError('数据目录校验失败')
+                        if self.move_service_port:
+                            self.move_service_port(new_home, set_home)
+                        else:
+                            set_home(new_home)
                     except Exception:
                         # 只回收本次发布且仍与源一致的副本，保留并发修改。
                         for name in published:
@@ -866,41 +818,39 @@ class AppState:
                 raise
             # 迁移中途失败（权限/杀软占用等）：重开旧应用库恢复可用状态，
             # 否则 self.app_db 指向已关闭的库，后续接口全部 500
+            from .quota import QuotaService
+            self.quota = QuotaService(old_home)
             self.app_db = AppDatabase(old_home / 'data' / 'app.db')
             self.jobs.app_db = self.app_db
-            # 旧数据库尚未改动，恢复原项目
-            if was_open:
-                try:
-                    await self.open_project(was_open)
-                except Exception as e:
-                    self.logger.error(f'迁移失败后恢复原项目失败: {was_open} - {e}')
+            from .project_delete import recover_project_deletions
+            await self.run_sync(recover_project_deletions, self.app_db, self.project_manager)
             raise
-        # 指针更新后才允许删除旧文件。此时两端数据库都未重新打开。
+        # 新目录管理器和索引重建后，才允许按一致性检查逐项清理。
         def _cleanup():
             return [(f'{name}/{rel}', str(old_home / name / rel))
                     for name in moved
                     for rel in _prune_tree(old_home / name, new_home / name)]
-
-        leftover = await loop.run_in_executor(None, _cleanup)
 
         # 重建管理器与状态
         from config_manager import ConfigManager
         from project_manager import ProjectManager
         self.root = new_home
         self.logger.relocate(new_home)
+        from .quota import QuotaService
+        self.quota = QuotaService(new_home)
         self.app_db = AppDatabase(new_home / 'data' / 'app.db')
         # JobRegistry 内部缓存了 app_db 引用，重建后需同步刷新
         self.jobs.app_db = self.app_db
         self.config_manager = ConfigManager(str(self.root / 'config'))
         self._load_global_prompts()
         self.project_manager = ProjectManager(str(new_home / 'projects'))
+        from .project_delete import recover_project_deletions
+        await self.run_sync(recover_project_deletions, self.app_db, self.project_manager)
+        leftover = await loop.run_in_executor(None, _cleanup)
         # 临时目录随数据根迁移
         self.temp_dir = new_home / 'temp'
         self.temp_dir.mkdir(parents=True, exist_ok=True)
         tempfile.tempdir = str(self.temp_dir)
-
-        if was_open and self.project_manager.project_exists(was_open):
-            await self.open_project(was_open)
 
         self.logger.info(f'数据目录已迁移: {old_home} -> {new_home}（{len(moved)} 项）')
         result = {'home': str(new_home), 'moved': moved}

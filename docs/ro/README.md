@@ -40,6 +40,15 @@
 
 </div>
 
+**Import**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+**Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimental)
+
+Dezarhivați întregul ZIP pentru Android și instalați APK-ul conform README.txt. La prima pornire, selectați folderul sau toate fișierele .rtdata simultan. Ghidul de instalare și mesajele din aplicație pentru selectarea părților folosesc limba țintă a proiectului. Selectorul de fișiere al sistemului folosește limba dispozitivului.
+
+- **ZIP cu structura originală**　La succes se înlocuiește fișierul cu același nume.
+- **Pachete pe platforme**　Pachetele se păstrează pe loturi și platforme.
+
 <br>
 
 ## De ce este necesar
@@ -88,20 +97,25 @@ Pe lângă procesul principal de traducere și export, sunt disponibile două vi
 <br>
 
 - **Gestionarea proiectelor**
+  - Din biblioteca de proiecte de pe pagina Acasă poți deschide mai multe proiecte simultan și lucra la fiecare într-o filă separată.
+  - Proiectele folosesc implicit modelul global. Puteți alege altă configurație în secțiunea „Mod de traducere” a proiectului. Dacă o ștergeți, selectați alta înainte de a trimite cereri noi.
+  - Trageți fila proiectului pe bara de file a altei ferestre pentru a o muta acolo. Fereastra secundară se închide automat când mutați sau închideți ultima filă. Trageți o filă în afara ferestrei pentru a deschide alta. Ciornele locale se salvează automat. Alegeți Salvare pentru a aplica modificările în proiect.
+  - Înainte de a actualiza, redenumi sau șterge un proiect, salvează modificările și închide fila proiectului.
   - Creați un proiect cu un clic din dosarul jocului sau dintr-o arhivă zip, cu extragerea automată a fișierelor `.rpa` și decompilarea fișierelor `.rpyc`. Doar jocurile care conțin exclusiv rpyc necesită `unrpyc`.
   - Detectează automat motoarele Ren'Py 8.x și 7.x și alege versiunea exactă a SDK-ului. Dacă lipsește, o descarcă. Dacă versiunea exactă nu este disponibilă, revine la una din aceeași versiune majoră și consemnează acest lucru în jurnal.
   - Detectează automat traducerile în limba țintă incluse în joc și afișează opțiuni pentru a evita reimportarea lor împreună cu șabloanele SDK-ului.
   - Exportă și importă proiecte întregi și reutilizează traduceri între proiecte cu aceeași limbă țintă, potrivind textul original. Conflictele se compară intrare cu intrare.
 - **Traducerea numelor și analiza personajelor**
   - Extrage automat definițiile personajelor, inclusiv `DynamicCharacter` și substituenții pentru numele pe care jucătorul le poate schimba.
+  - Dacă este identificat numele implicit folosit pentru câmpul gol, se traduce doar acesta. Numele introduse de jucător rămân neschimbate.
   - Un singur apel la AI traduce numele și analizează personalitatea, stilul de vorbire și sugestiile de traducere. Replicile prea lungi sunt împărțite automat, iar dimensiunea loturilor se calculează dinamic după fereastra de context a modelului.
 - **Traducerea atentă și revizuirea șirurilor și dialogurilor**
   - Căutare, filtre de stare (toate, netraduse, traduse sau eșuate), paginare, sortare și filtrare după personaj.
   - Rafinați traducerile într-un editor multirând, verificați în previzualizare domeniul filtrat și înlocuiți texte în lot. Goliți cu un clic mai multe intrări selectate sau o singură intrare din rând pentru a le readuce la starea netradus.
   - Traduceți o intrare, elementele bifate, pagina curentă, toate intrările netraduse, filtrul curent sau personaje alese, printre alte opțiuni. Confirmați înainte de pornire și opriți oricând.
   - Treceți cu un clic între trei moduri de traducere (detaliat, cu toate funcțiile, simplificat, cu termeni, nume și sugestii, și exclusiv pe loturi) și reglați cinci opțiuni de context.
-  - Scrieți un ghid de stil sau generați-l cu AI pe baza unui eșantion de replici. Adăugați, ștergeți și modificați termenii din glosar în interfață și filtrați-i după proveniență.
-  - La extragerea textelor încorporate puteți vedea contextul din sursă, reevalua detaliat o propoziție sau reevalua toate propozițiile. După marcarea textelor în codul original, SDK-ul regenerează șabloanele pentru introducerea în baza de date.
+  - Scrieți un ghid de stil sau generați-l cu AI pe baza unui eșantion de replici. Adăugați, ștergeți și modificați termenii din glosar în interfață, verificați sursa textului și filtrați-i după modul de adăugare.
+  - La extragerea textelor încorporate, puteți urmări cum ajung textele fixe în interfață pentru afișare și le puteți verifica în contextul codului sursă. După confirmare, acestea sunt adăugate în tabelul de traducere.
 - **Exportul jocului**
   - Completează cu un clic traducerile dialogurilor și șirurilor, scrie blocurile `translate python` pentru suprascrierea numelor și adaugă fonturi pentru textele traduse, inclusiv `font_replacement_map`, și o opțiune de alegere a limbii.
   - Tratează automat capcanele formatării cu `%` în Ren'Py. Aplică escape semnelor `%` izolate și păstrează `strftime` și `%(name)s`.
@@ -110,12 +124,17 @@ Pe lângă procesul principal de traducere și export, sunt disponibile două vi
   - Acceptă interfețe compatibile cu OpenAI și protocoale precum Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go și altele). Puteți schimba configurația oricând, cu efect imediat și fără întreruperea sarcinii curente. Include butonul „Testează conexiunea”.
   - Control al raționamentului cu trei stări (valoare implicită, activat sau dezactivat), compatibil cu parametri thinking de același format din DeepSeek V4, GLM, Doubao și altele. Dacă temperatura rămâne necompletată, parametrul nu este trimis.
   - Pentru OpenCode Go (`opencode.ai`), inserează automat antetul stabil de sesiune `x-opencode-session`.
-  - Comanda Verificare actualizări din aplicație folosește GitHub Release și permite verificarea manuală și detectarea automată silențioasă la pornire.
+  - Poți schimba tema din bara de file. În Preferințe găsești opțiunile „Despre” și „Verifică actualizările”. Aplicația caută actualizări pe GitHub Releases la cerere sau automat, în fundal, la pornire.
 - **Sistemul de sarcini și diagnosticare**
-  - Sarcini lungi persistente în fundal și jurnale SSE în timp real, cu sertarul Centrului de sarcini, bara de stare și insigna de rulare. La reîncărcare sau repornire, reconectarea și reluarea evenimentelor sunt automate.
+  - Aplicația salvează starea sarcinilor lungi din fundal, afișează jurnale SSE în timp real și marchează sarcinile în curs cu o insignă. La reîncărcare sau repornire, reconectarea și reluarea evenimentelor sunt automate.
+  - Deschide Centrul de sarcini din bara laterală a paginii Acasă. În proiect, deschide Centrul de sarcini din bara de sus. Bara laterală a proiectului nu are această opțiune. Activitățile din fundal continuă când revii la pagina Acasă sau închizi fila unui proiect.
+  - Jurnalul de sub bara de progres afișează etapele, loturile și rezultatele cu marcaje de timp. Aplicația respinge sarcinile noi și modificările obișnuite care intră în conflict cu o sarcină în curs. În timp ce modelul traduce, puteți salva manual traducerile. Operațiile distructive, cum ar fi ștergerea în bloc a traducerilor vizate, sunt blocate. Încercați din nou după încheierea sarcinii curente.
+  - Puteți programa 15 tipuri de sarcini. Scanarea automată a textului încorporat folosește doar reguli locale, fără a apela modelul sau a cere confirmare. Se verifică doar copia de rezervă a jocului original deja asociată proiectului țintă.
   - Sarcinile interactive pot fi suspendate în așteptarea confirmării, de exemplu la detectarea unei traduceri existente sau la revizuirea textelor încorporate. Dialogul se redeschide automat după reîncărcarea paginii.
-  - Sarcinile de același tip se exclud reciproc pentru a evita dublarea. Traducerea poate fi oprită după lotul curent sau întreruptă imediat. Reîncercarea completează numai intrările rămase în domeniul care poate fi confirmat pentru sarcina inițială.
+  - Traducerea poate fi oprită după lotul curent sau întreruptă imediat. Reîncercarea completează numai intrările rămase în domeniul care poate fi confirmat pentru sarcina inițială.
+  - Dacă fluxul de răspuns se întrerupe la traducerea în lot a dialogurilor sau a interfeței, aplicația reîncearcă automat. Fiecare cerere are cel mult 3 încercări în total și poate fi taxată de mai multe ori. Sarcina se oprește dacă expiră timpul de așteptare pentru începutul sau continuarea răspunsului.
   - Statisticile de utilizare arată tendințe după model, tip de token și proiect, acceptă tarife pe intervale orare și permit recalcularea costurilor istorice. Detaliile pot fi consultate în jurnalul cererilor. Jurnalul aplicației poate fi filtrat după cuvânt-cheie, nivel și modul și este păstrat implicit timp de 30 de zile.
+  - **Acasă → Setări → Statistici de utilizare → Cote și bugete · Doar acces local** Alerta de buget doar te anunță. Bugetul strict blochează solicitările dacă soldul este insuficient, lipsesc tarifele sau plafonul de facturare nu este verificat.
 
 </details>
 
@@ -152,7 +171,11 @@ Accesați [**pagina Releases**](https://github.com/yschdxm/renpy-translator/rele
 
 ### 2. Primii pași în trei etape
 
-1. **Porniți aplicația**. După pornire rămâne în zona de notificare. Faceți clic dreapta pe pictogramă și alegeți `Deschide interfața` / `Deschide în browser` / `Oprește serviciul`. Adresa implicită a WebUI este `http://localhost:7861`.
+În pagina Acasă poți gestiona proiectele, configura modelele și consulta statisticile de utilizare și jurnalul aplicației.
+
+1. **Porniți aplicația**. După pornire rămâne în zona de notificare. Faceți clic dreapta pe pictogramă și alegeți `Deschide interfața` / `Deschide în browser` / `Oprește serviciul`. Adresa implicită a WebUI este `http://localhost:7861`. **Preferințe → Serviciu LAN** · Dezactivat implicit. După activare, conectează-te prin HTTPS.
+   În mod implicit, serviciul local încearcă mai întâi portul 7861, iar serviciul LAN, portul 7862. Dacă portul preferat este ocupat sau rezervat de sistem, serviciul alege automat un port liber și afișează atât adresa preferată, cât și adresa folosită efectiv. Setările rămân neschimbate. La următoarea pornire, serviciul va încerca din nou mai întâi portul preferat.
+   Verifică adresa HTTPS actuală în setările serviciului LAN. MCP folosește portul pe care ascultă efectiv serviciul local. Dacă adresa se schimbă, copiază cu un clic noul URL MCP din setări și actualizează-l în clienții externi.
 2. **Configurați modelul AI**. În Configurarea modelului, adăugați un furnizor sau o interfață personalizată compatibilă cu OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go și altele), verificați fereastra de context și lungimea maximă a ieșirii, apăsați Testare conexiune, apoi salvați și activați.
 3. **Importați jocul și începeți traducerea**. În Gestionarea proiectelor, selectați dosarul jocului, trageți o arhivă `.zip` sau folosiți o copie de rezervă a jocului original și alegeți limba țintă. La crearea proiectului, SDK-ul Ren'Py corespunzător se descarcă dacă este necesar. Îl puteți descărca și în prealabil din Configurarea căilor.
 
@@ -260,9 +283,9 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Proiectarea de bază
-- **Separarea frontendului de backend**. FastAPI REST și SSE. Serverul interoghează baza de date ca sursă unică de adevăr pentru evenimente și trimite actualizări incrementale. Browserul păstrează starea interfeței. Sarcinile nu se pierd la reîncărcarea sau închiderea paginii.
+- **Separarea frontendului de backend** · FastAPI REST + SSE. Fiecare fereastră folosește o conexiune SSE pentru a afișa în timp real progresul și răspunsurile modelului. La reconectare se recuperează evenimentele salvate fără a retrimite cererile către model.
 - **Serviciu persistent în zona de notificare**. Serviciul, fereastra desktop și browserul rulează în procese independente. Sarcinile continuă în fundal chiar dacă se închid toate interfețele.
-- **Persistența sarcinilor**. Sarcinile și fluxurile de evenimente se salvează în `data/app.db` și se redau automat la reconectare după reîncărcare. Sarcinile de același tip se exclud reciproc. Stările de anulare sunt normalizate pentru ca `cancelled` să nu fie marcat greșit drept `failed`.
+- **Persistența sarcinilor**. Sarcinile și fluxurile de evenimente se salvează în `data/app.db` și se redau automat la reconectare după reîncărcare. Sarcinile incompatibile nu pot rula simultan. Stările de anulare sunt normalizate pentru ca `cancelled` să nu fie marcat greșit drept `failed`.
 - **Izolare SQLite**. Fiecare proiect are propriul `project.db`. Modul WAL și o blocare reentrantă per instanță serializează citirile și scrierile concurente. Traducerile se salvează una câte una.
 - **Diagnosticarea erorilor**. Interfața semnalează erorile, jurnalul aplicației înregistrează contextul cu date sensibile mascate și se poate exporta un pachet de diagnostic la cerere.
 - **Determinarea directorului rădăcină pentru date**. Prioritatea `rt_home`: `RT_HOME` → indicatorul platformei → indicatorul de lângă program → dosarul portabil cu drept de scriere sau dosarul de date al platformei.
@@ -278,7 +301,7 @@ renpy-translator/
 ├── tests/                     # Teste pytest (remediere la export, reîncercarea loturilor și verificări înainte de migrare)
 ├── server/                    # Backend FastAPI
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Sistem de sarcini (persistență în baza de date, SSE prin interogare periodică, ask/answer, anulare și excludere reciprocă)
+│   ├── jobs/                  # Istoric, progres, confirmare, anulare și excludere reciprocă
 │   ├── mcp_service/           # Strat de integrare MCP (Streamable HTTP @ /mcp cu setul selectat sau complet de instrumente)
 │   └── api/                   # Rute REST (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend Vue 3 + Vite + TS + Naive UI

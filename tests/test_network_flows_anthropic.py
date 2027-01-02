@@ -336,6 +336,28 @@ def test_stream_dict_events_and_activity_error_ignored():
     assert stream.closed
 
 
+def test_batch_anthropic_recovers_after_disconnect_and_early_eof(monkeypatch):
+    from llm_client import LLMClient, bind_request_context
+    from translator import TranslationConfig
+
+    events = [
+        {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': '完整译文'}},
+        {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}},
+    ]
+    streams = iter([_FakeStream([httpx2.RemoteProtocolError('closed')]),
+                    _FakeStream(events), _FakeStream(events + [{'type': 'message_stop'}])])
+    sdk = _FakeClient(lambda **kw: next(streams))
+    llm = LLMClient(TranslationConfig(
+        api_key='test-key', provider='anthropic', model='claude-sonnet-4-5',
+        api_base='https://api.anthropic.com'))
+    llm.client = AnthropicAdapter('test-key', client=sdk)
+    monkeypatch.setattr(time, 'sleep', lambda seconds: None)
+    with bind_request_context(extra={'retry_stream_disconnect': True}):
+        result = llm.chat_completion([{'role': 'user', 'content': 'hi'}], task_type='ui')
+    assert result == '完整译文'
+    assert len(sdk.calls) == 3
+
+
 def test_stream_premature_eof_and_broken_tool_json_vs_max_tokens():
     # 缺少 message_stop
     stream_eof = _FakeStream([
@@ -360,6 +382,7 @@ def test_stream_premature_eof_and_broken_tool_json_vs_max_tokens():
     with pytest.raises(StreamInterruptedError) as exc_bad:
         adapter_bad.create(model='claude-3-5-haiku-latest', messages=[{'role': 'user', 'content': 'hi'}])
     assert exc_bad.value.phase == 'tool_json'
+    assert not exc_bad.value.stream_disconnected
 
     # 工具 JSON 不完整但 stop_reason='max_tokens' -> OutputTruncatedError（不崩在 json.loads）
     trunc_events = [

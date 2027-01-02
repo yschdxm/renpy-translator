@@ -412,7 +412,7 @@ class RenpyParser:
                        decompile_rpyc: bool = False,
                        python_exe: str = None,
                        progress_cb=None,
-                       cancel=None) -> dict:
+                       cancel=None, *, phases=None) -> dict:
         """解析整个游戏目录
 
         Args:
@@ -466,12 +466,14 @@ class RenpyParser:
         }
 
         # 自动解包.rpa文件（解包到 game/ 目录）
+        from services.transfer_progress import tracked, subprogress
         if extract_rpa:
             rpa_files = list(game_path.glob('*.rpa')) + list((game_path / 'game').glob('*.rpa'))
             if rpa_files:
                 print(f"找到 {len(rpa_files)} 个.rpa文件，正在解包...")
                 extractor = RPAExtractor()
-                for rpa_file in rpa_files:
+                packs = tracked(rpa_files, subprogress(phases, 0., .35), '正在解包游戏资源')
+                for i, rpa_file in enumerate(packs):
                     try:
                         # 解包到 game/ 目录（rpa 内部已有目录结构）。
                         # 资源留在包里：纯资源包不解，脚本包只解脚本，导出包的
@@ -489,7 +491,9 @@ class RenpyParser:
                         print(f"解包 {rpa_file.name} 到: {output_dir}")
                         extracted = extractor.extract_rpa(
                             str(rpa_file), str(output_dir),
-                            only=is_script_entry if kind == 'scripts' else None)
+                            only=is_script_entry if kind == 'scripts' else None,
+                            progress=subprogress(phases, .35 * i / len(rpa_files),
+                                                 .35 * (i + 1) / len(rpa_files)))
                         if extracted:
                             print(f"成功解包 {len(extracted)} 个文件")
                             extracted_files += 1
@@ -502,7 +506,8 @@ class RenpyParser:
         decompiled = {'success': [], 'failed': [], 'decompiled': []}
         if decompile_rpyc:
             from rpyc_decompiler import decompile_game_rpyc
-            decompiled = decompile_game_rpyc(game_path / 'game', python_exe)
+            decompiled = decompile_game_rpyc(game_path / 'game', python_exe,
+                                             progress=subprogress(phases, .35, .7))
 
         # 查找所有.rpy文件（优先使用工作目录中的文件）
         rpy_files = []
@@ -657,7 +662,7 @@ class RenpyParser:
                 i += 1
         return ''.join(out)
 
-    def locate_ui_string_contexts(self, game_dir: str) -> dict:
+    def locate_ui_string_contexts(self, game_dir: str, progress=None) -> dict:
         """回扫游戏源码，定位 UI 字符串的出处
 
         逐行跟踪封闭作用域（screen/label/menu）与行类型（按钮/界面文本/menu选项等），
@@ -670,19 +675,15 @@ class RenpyParser:
         exclude_dirs = {'renpy', 'lib', 'saves', 'cache', 'tl', 'audio', 'sound',
                         'images', 'image', 'fonts', 'font', 'video', 'movies'}
 
-        seen_files = set()
-        for root in search_roots:
-            for rpy_file in root.rglob('*.rpy'):
-                if rpy_file in seen_files:
-                    continue
-                seen_files.add(rpy_file)
-                if any(part in exclude_dirs for part in rpy_file.parts):
-                    continue
-                try:
-                    content = rpy_file.read_text(encoding='utf-8', errors='ignore')
-                except OSError:
-                    continue
-                self._scan_file_for_hints(content, hints)
+        from services.transfer_progress import tracked
+        files = dict.fromkeys(p for root in search_roots for p in root.rglob('*.rpy')
+                              if not exclude_dirs.intersection(p.parts))
+        for rpy_file in tracked(files, progress, '正在定位字符串上下文'):
+            try:
+                content = rpy_file.read_text(encoding='utf-8', errors='ignore')
+            except OSError:
+                continue
+            self._scan_file_for_hints(content, hints)
         return hints
 
     def _scan_file_for_hints(self, content: str, hints: dict):

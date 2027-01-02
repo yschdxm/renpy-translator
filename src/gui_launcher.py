@@ -1,4 +1,5 @@
 """托盘窗口进程复用：启动期间也持有锁，避免连续点击拉起多个 WebView。"""
+import subprocess
 import sys
 import threading
 
@@ -44,11 +45,38 @@ class GuiLauncher:
         self._lock = threading.Lock()
         self.process = None
 
+    def _send(self, command: bytes) -> bool:
+        stream = getattr(self.process, 'stdin', None)
+        if stream is None:
+            return False
+        try:
+            if sys.platform == 'win32':
+                import ctypes
+                ctypes.windll.user32.AllowSetForegroundWindow(self.process.pid)
+            stream.write(command + b'\n')
+            stream.flush()
+            return True
+        except (OSError, ValueError):
+            return False
+
     def open(self):
         with self._lock:
             if self.process is None or self.process.poll() is not None:
                 self.process = self._spawn()
-            else:
-                # 还在启动、尚未建窗时不再启动第二份。
+            elif not self._send(b'focus'):
+                # 兼容没有控制管道的旧窗口。
                 self._focus(self.process.pid)
             return self.process
+
+    def close_windows(self, timeout: float = 15) -> bool:
+        """只有全部窗口已退出才允许停止服务，超时（秒）不强制结束进程。"""
+        with self._lock:
+            if self.process is None or self.process.poll() is not None:
+                return True
+            if not self._send(b'close'):
+                return False
+            try:
+                self.process.wait(timeout=timeout)
+                return True
+            except subprocess.TimeoutExpired:
+                return False

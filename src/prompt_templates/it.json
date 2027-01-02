@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Guida di stile con intestazione, omessa se vuota",
       "characters_text": "Nomi dei personaggi pertinenti per questo lotto, se presenti",
-      "glossary_text": "Voci del glossario pertinenti per questo lotto, se presenti",
+      "glossary_text": "Riferimento integrato per le stringhe UI + Glossario",
       "character_profile": "Profilo del personaggio parlante, aggiunto quando disponibile",
       "target_language": "Lingua di destinazione del progetto",
       "target_language_rules": "Regole specifiche della lingua di destinazione selezionata"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Guida di stile con intestazione, omessa se vuota",
       "characters_text": "Nomi dei personaggi pertinenti per questo lotto, se presenti",
-      "glossary_text": "Voci del glossario pertinenti per questo lotto, se presenti",
+      "glossary_text": "Riferimento integrato per le stringhe UI + Glossario",
       "target_language": "Lingua di destinazione del progetto",
       "target_language_rules": "Regole specifiche della lingua di destinazione selezionata"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "Lingua di destinazione: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalizza i dialoghi di questo personaggio e scrivi un profilo in italiano. Lascia invariati il nome e le battute originali.\n\n[Core rules]\n- Conserva esattamente le variabili Ren'Py come [cleo_name] e [mc_name].\n- Ignora i tag di formattazione come {i}, {/i} e {size=-5} durante l'analisi del parlato.\n- Lascia invariate le variabili di codice che iniziano con $.\n- Limita tutti i consigli di traduzione alle battute di questo personaggio.\n\n[Output format]\nUsa esattamente i seguenti campi e includi l'autocontrollo:\n\nPersonality: <tratti distintivi>\nSpeech: <tono, lunghezza delle frasi, registro e modo in cui esprime le emozioni>\nVerbal tics: <espressioni ricorrenti, intercalari o finali di frase, oppure \"Nessuno\">\nForms of address: <come il personaggio si rivolge agli altri, con esempi di nomi, soprannomi, onorifici o insulti>\nAppearance: <caratteristiche fisiche>\nHabits: <comportamenti ricorrenti>\nRelationships: <legami con altri personaggi>\nBackstory: <passato pertinente>\nRole: <ruolo nella storia>\nSample lines: <cita una o due battute originali che rappresentino meglio la voce del personaggio>\nTone advice: <interiezioni, particelle o altri segnali da usare o evitare nella lingua di destinazione, oppure \"Nessuno\">\nTranslation advice: <come rendere tono, lessico ed espressioni distintive del personaggio>\n\n[SELF-CHECK]\nInsufficient evidence: <elenca i tratti non dimostrati dai dialoghi, oppure scrivi \"Nessuno\">\n\n# Includi l'intestazione solo quando sono disponibili segnali di stile.\n[[?style_signals]]\n\n[Input]\nPersonaggio: \"[[en_name]]\"\nLotto [[batch_idx1]] di [[total_batches]]\nDialoghi:\n[[lines_text]]",
+    "default_text": "Lingua di destinazione: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalizza i dialoghi di questo personaggio e scrivi un profilo in italiano. Lascia invariati il nome e le battute originali.\n\n[Core rules]\n- Conserva esattamente le variabili Ren'Py come [cleo_name] e [mc_name].\n- Ignora i tag di formattazione come {i}, {/i} e {size=-5} durante l'analisi del parlato.\n- Lascia invariate le variabili di codice che iniziano con $.\n- Limita tutti i consigli di traduzione alle battute di questo personaggio.\n\n[Output format]\nUsa esattamente i seguenti campi e includi l'autocontrollo:\n\nPersonality: <tratti distintivi>\nSpeech: <tono, lunghezza delle frasi, registro e modo in cui esprime le emozioni>\nVerbal tics: <espressioni ricorrenti, intercalari o finali di frase, oppure \"Nessuno\">\nForms of address: <come il personaggio si rivolge agli altri, con esempi di nomi, soprannomi, onorifici o insulti>\nAppearance: <caratteristiche fisiche>\nHabits: <comportamenti ricorrenti>\nRelationships: <legami con altri personaggi>\nBackstory: <passato pertinente>\nRole: <ruolo nella storia>\nSample lines: <cita una o due battute originali che rappresentino meglio la voce del personaggio>\nTone advice: <interiezioni, particelle o altri segnali da usare o evitare nella lingua di destinazione, oppure \"Nessuno\">\nTranslation advice: <come rendere tono, lessico ed espressioni distintive del personaggio>\n\n[SELF-CHECK]\nInsufficient evidence: <elenca i tratti non dimostrati dai dialoghi, oppure scrivi \"Nessuno\">\n\n[[?dict_block]]\n\n# Includi l'intestazione solo quando sono disponibili segnali di stile.\n[[?style_signals]]\n\n[Input]\nPersonaggio: \"[[en_name]]\"\nLotto [[batch_idx1]] di [[total_batches]]\nDialoghi:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Schemi di parlato rilevati da verificare rispetto ai dialoghi]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Numero totale di lotti",
       "style_signals": "Schemi di parlato rilevati automaticamente, con intestazione se presenti",
       "target_language": "Lingua di destinazione del progetto",
-      "target_language_rules": "Regole specifiche della lingua di destinazione selezionata"
+      "target_language_rules": "Regole specifiche della lingua di destinazione selezionata",
+      "dict_block": "Glossario"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "Lingua di destinazione: [[target_language]]\n[[target_language_rules]]\n\nSei un localizzatore di videogiochi esperto. Completa entrambi i compiti seguenti.\n\n[Tasks]\n1. Traduci il nome del personaggio nella lingua di destinazione. Deduci personalità, passato e contesto culturale dai dialoghi. Scegli una resa fonetica, una traduzione semantica o un compromesso adatto al personaggio. Preserva giochi di parole, assonanze e riferimenti culturali. Mantieni coerenza con lo stile dei nomi esistenti.\n2. Scrivi un profilo del personaggio in italiano basato sui dialoghi. Cita le battute di esempio nella lingua originale.\n\n[Core rules]\n- Conserva esattamente le variabili Ren'Py come [cleo_name] e [mc_name].\n- Ignora i tag di formattazione come {i}, {/i} e {size=-5} durante l'analisi del parlato.\n- Lascia invariate le variabili di codice che iniziano con $.\n- Limita tutti i consigli di traduzione alle battute di questo personaggio.\n\n[Output format]\nUsa esattamente questo formato e non aggiungere altro:\n\n[NAME]\nTranslation: <nome nella lingua di destinazione>\n\n[PROFILE]\nPersonality: <tratti distintivi>\nSpeech: <tono, lunghezza delle frasi, registro e modo in cui esprime le emozioni>\nVerbal tics: <espressioni ricorrenti, intercalari o finali di frase, oppure \"Nessuno\">\nForms of address: <come il personaggio si rivolge agli altri, con esempi di nomi, soprannomi, onorifici o insulti>\nAppearance: <caratteristiche fisiche>\nHabits: <comportamenti ricorrenti>\nRelationships: <legami con altri personaggi>\nBackstory: <passato pertinente>\nRole: <ruolo nella storia>\nSample lines: <cita una o due battute originali che rappresentino meglio la voce del personaggio>\nTone advice: <interiezioni, particelle o altri segnali da usare o evitare nella lingua di destinazione, oppure \"Nessuno\">\nTranslation advice: <come rendere tono, lessico ed espressioni distintive del personaggio>\n\n[SELF-CHECK]\nInsufficient evidence: <elenca i tratti non dimostrati dai dialoghi, oppure scrivi \"Nessuno\">\n\n# Includi l'intestazione solo quando sono disponibili traduzioni esistenti.\n[[?dict_block]]\n\n# Includi l'intestazione solo quando sono disponibili segnali di stile.\n[[?style_signals]]\n\n[Input]\nPersonaggio: \"[[en_name]]\"\nLotto [[batch_idx1]] di [[total_batches]]\nDialoghi:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Traduzioni dei nomi esistenti per riferimento]",
+      "dict_block": "[Elenco nomi + Glossario]",
       "style_signals": "[Schemi di parlato rilevati da verificare rispetto ai dialoghi]"
     },
     "name": "Profilo personaggio · Nome e analisi",
@@ -257,7 +258,7 @@
       "lines_text": "Dialoghi in questo lotto",
       "batch_idx1": "Numero del lotto corrente, a partire da 1",
       "total_batches": "Numero totale di lotti",
-      "dict_block": "Traduzioni dei nomi esistenti, con intestazione se presenti",
+      "dict_block": "Elenco nomi + Glossario",
       "style_signals": "Schemi di parlato rilevati automaticamente, con intestazione se presenti",
       "target_language": "Lingua di destinazione del progetto",
       "target_language_rules": "Regole specifiche della lingua di destinazione selezionata"

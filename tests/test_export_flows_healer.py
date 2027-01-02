@@ -35,6 +35,64 @@ def _make_healer_env(tmp_path: Path, translator=None):
 
 # ---------- validate_and_heal 与 _validate ----------
 
+_LEXER_CRASH = '''Full traceback:
+  File "renpy/parser.py", line 1378, in translate_statement
+    l.advance()
+  File "renpy/lexer.py", line 712, in advance
+    if self.line >= len(self.block):
+TypeError: '>=' not supported between instances of 'Lexer' and 'bool'
+
+While parsing "game/tl/chinese/private.rpy".
+'''
+
+
+@pytest.mark.parametrize('outcome', ['ok', 'cancel', 'persistent', 'script', 'other'])
+async def test_sdk_lexer_crash_during_export(tmp_path, monkeypatch, outcome):
+    from sdk_manager import SDKManager
+
+    db, _, healer, export_dir = _make_healer_env(tmp_path, translator=Mock())
+    sdk = Path(healer.sdk_path)
+    sdk.mkdir()
+    SDKManager(str(sdk)).get_renpy_exe().touch()
+    event = threading.Event()
+    event.wait = Mock(return_value=outcome == 'cancel')
+    healer.logger = Mock()
+    healer._heal_round = Mock(side_effect=AssertionError('不能用模型修复引擎内部异常'))
+    calls = []
+
+    def run_once(self, cmd, language, cancel_event):
+        calls.append(cmd)
+        assert cancel_event is event
+        if outcome == 'ok' and len(calls) == 2:
+            return dict(success=True, output='', returncode=0)
+        output = _LEXER_CRASH.replace('/', '\\')
+        if outcome == 'script':
+            output += '  File "game/tl/chinese/a.rpy", line 4: bad translation\n'
+        elif outcome == 'other':
+            output = output.replace('Lexer', 'str')
+        return dict(success=False, message='failed', output=output, returncode=1)
+
+    monkeypatch.setattr(SDKManager, '_run_once', run_once)
+    try:
+        if outcome == 'ok':
+            assert await healer.validate_and_heal(export_dir, lambda _: None, cancel_event=event) == 'ok'
+            assert len(calls) == 2 and calls[0] == calls[1]
+        elif outcome == 'script':
+            healer._sdk_cancel_event = event
+            assert healer._validate(export_dir) == [
+                dict(file='game/tl/chinese/a.rpy', line=4, msg='bad translation')]
+            assert len(calls) == 1
+        else:
+            message = {'cancel': '编译校验已取消', 'persistent': '解析器', 'other': '无法定位出错位置'}
+            with pytest.raises(RuntimeError, match=message[outcome]):
+                await healer.validate_and_heal(export_dir, lambda _: None, cancel_event=event)
+            assert len(calls) == (3 if outcome == 'persistent' else 1)
+        healer._heal_round.assert_not_called()
+        assert 'private.rpy' not in str(healer.logger.mock_calls)
+    finally:
+        db.close()
+
+
 async def test_validate_and_heal_ok_dedupes_strings_table(tmp_path, monkeypatch):
     """校验通过后必须立即对导出目录执行 strings 去重（覆盖校验新生成的重复 old）。"""
     db, _ex, healer, export_dir = _make_healer_env(tmp_path)
@@ -258,8 +316,8 @@ async def test_heal_round_embedded_hit_and_miss(tmp_path, monkeypatch):
 
 # ---------- _heal_translations / _ai_fix / _write_entry_text / _locate_entry ----------
 
-async def test_heal_translations_markup_violation_falls_back_to_blank_and_handles_noop(tmp_path):
-    """AI 修复返回仍破坏标记的译文时必须自动回退 blank（恢复原文并清空库）；返回空则保留。"""
+async def test_heal_translations_rejected_fix_preserves_database_and_handles_noop(tmp_path):
+    """修复破坏标记时只在导出文件恢复原文，库中保留修订前的内容。"""
     translator = Mock()
     db, _ex, healer, export_dir = _make_healer_env(tmp_path, translator=translator)
     try:
@@ -297,11 +355,11 @@ async def test_heal_translations_markup_violation_falls_back_to_blank_and_handle
         )
         assert fixed is True
         row1 = db.find_dialogue_by_original('Hello [name]')
-        assert row1['translated_text'] == ''  # 回退清空
+        assert row1['translated_text'] == '坏译文 [wrong]'
         row2 = db.find_dialogue_by_original('Bye!')
         assert row2['translated_text'] == '再见！'  # AI 未能修复时保留
         out = tl_file.read_text(encoding='utf-8')
-        assert 'e "Hello [name]"' in out
+        assert '    e "Hello [name]"' in out.splitlines()
         assert any('仍未通过标记校验' in m for m in logs)
         assert any('AI 无法修复该句' in m for m in logs)
     finally:

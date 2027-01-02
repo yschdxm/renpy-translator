@@ -147,12 +147,16 @@ describe('api/client request helpers', () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(jsonResponse({ error: { code: 'NOT_FOUND', message: '配置不存在: 取消' } }, 404))
       .mockResolvedValueOnce(jsonResponse({ detail }, 422))
+      .mockResolvedValueOnce(jsonResponse({ error: { code: 'JOB_ACTIVE', message: '无法同时执行，请等待「Demo」结束后再试' } }, 409))
       .mockResolvedValueOnce(jsonResponse({ error: { code: 'UI_LOCALE_FIXED', message: '软件语言已更改，请重新加载偏好设置' } }, 409)))
     try {
       await applyPreferences({ ui_locale: 'en' })
       await expect(api.get('/a')).rejects.toMatchObject({ message: 'Configuration not found: 取消' })
       await expect(api.get('/b')).rejects.toMatchObject({
         message: 'Select a supported language', detail: JSON.stringify(detail),
+      })
+      await expect(api.post('/busy')).rejects.toMatchObject({
+        code: 'JOB_ACTIVE', status: 409, message: expect.stringContaining('Conflict · Demo'),
       })
       await expect(api.get('/c')).rejects.toMatchObject({ message: 'The app language has changed. Reload the page.' })
     } finally {
@@ -235,11 +239,11 @@ describe('api/client postFormProgress', () => {
     expect(xhr.sentBody).toBe(form)
 
     xhr.emitProgress(50, 100, false)
-    expect(onProgress).not.toHaveBeenCalled()
+    expect(onProgress).toHaveBeenCalledWith(0, 50, undefined)
     xhr.emitProgress(25, 100, true)
     xhr.emitProgress(100, 100, true)
-    expect(onProgress).toHaveBeenNthCalledWith(1, 0.25)
-    expect(onProgress).toHaveBeenNthCalledWith(2, 1)
+    expect(onProgress).toHaveBeenNthCalledWith(2, 0.25, 25, 100)
+    expect(onProgress).toHaveBeenNthCalledWith(3, 1, 100, 100)
 
     xhr.emitLoad(200, JSON.stringify({ job_id: 'j9' }))
     await expect(handle.promise).resolves.toEqual({ job_id: 'j9' })

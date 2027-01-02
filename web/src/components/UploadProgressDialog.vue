@@ -22,11 +22,11 @@ function onClose() {
 </script>
 
 <template>
-  <n-modal
+  <n-modal class="rt-modal-compact rt-detail-modal"
     :show="!!task"
     preset="card"
     :title="task?.label || '上传任务'"
-    style="width: min(460px, 96vw)"
+
     :mask-closable="false"
     @update:show="(v: boolean) => { if (!v) onClose() }"
   >
@@ -37,7 +37,8 @@ function onClose() {
           {{ running ? tr('上传中') : task.status === 'cancelled' ? tr('已取消') : tr('失败') }}
         </n-tag>
         <span class="rt-fs13 rt-t2">
-          {{ running ? tr('本地传输，大文件需等待；关闭对话框不会中断上传') : '' }}
+          {{ running ? tr('正在上传项目包——关闭对话框不会中断') : '' }}
+          {{ running ? task.transfer : '' }}
         </span>
       </n-space>
 

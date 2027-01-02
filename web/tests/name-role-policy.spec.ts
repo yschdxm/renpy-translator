@@ -13,6 +13,7 @@ vi.mock('../src/api/client', () => ({
 }))
 
 import NameRolePolicyWorkspace from '../src/components/NameRolePolicyWorkspace.vue'
+import { applyPreferences } from '../src/i18n'
 
 function role(id: number, display_name: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -135,13 +136,30 @@ describe('角色与称呼工作台', () => {
     wrapper.unmount()
   })
 
-  it('按状态和四类去重展示，按影响排序，并安全高亮真实例句', async () => {
+  it('优先展示仅译文命中的待审例句并可进入本句审查', async () => {
+    const report = makeReport()
+    report.speaker_suggestions = [role(1, 'All', {
+      suggested_mode: 'auto', pending_rows: 1, reverse_rows: 1,
+      samples: [{ key: 'dialogue-77', original: 'Example', raw: '示例', highlights: [], reverse_spans: [{ start: 0, end: 2, text: '示例' }] }],
+    })]
+    const wrapper = mountWorkspace(report)
+    try {
+      expect(wrapper.text()).toContain('仅译文命中')
+      expect(wrapper.text()).toContain('需人工判断')
+      expect(wrapper.find('.example-source').text()).toContain('Example')
+      expect(wrapper.get('.example-translation .nh-state-pending').text()).toBe('示例')
+      await button(wrapper, '审查本句').trigger('click')
+      expect(wrapper.getComponent(NameRolePolicyWorkspace).emitted('example')?.[0]?.[0]).toBe('dialogue-77')
+    } finally { wrapper.unmount() }
+  })
+
+  it('旧报告缺少分类时保守展示为通用标签，按影响排序并安全高亮真实例句', async () => {
     const wrapper = mountWorkspace()
     expect(wrapper.findAll('.view-tabs button').map(item => item.text().replace(/\s+/g, ' '))).toEqual([
       '待处理 5', '已处理 1', '全部角色 7',
     ])
     expect(wrapper.findAll('.role-group__head h3').map(item => item.text().replace(/\s+/g, ' '))).toEqual([
-      '称呼与职业 1', '共用名字 1', '重名角色 2', '需要单独处理 1',
+      '称呼与通用标签 1', '共用名字 1', '重名角色 2', '需要单独处理 1',
     ])
     expect(wrapper.findAll('.role-entry .entry-main strong').map(item => item.text())).toEqual([
       'All', 'Hero', 'Lake', 'Twin', 'Guard',
@@ -174,6 +192,238 @@ describe('角色与称呼工作台', () => {
     expect(wrapper.findAll('.role-entry')).toHaveLength(7)
     wrapper.unmount()
   })
+
+  it('多语言语义冲突不批量排除正文', async () => {
+    const report = makeReport()
+    const mixed = role(18, 'Guard', { speaker_kind: 'generic', suggested_mode: 'auto' })
+    report.roles.push(mixed)
+    report.speaker_suggestions = [mixed]
+    const wrapper = mountWorkspace(report)
+    expect(wrapper.text()).toContain('Guard')
+    expect(wrapper.text()).not.toContain('批量预览')
+    wrapper.unmount()
+  })
+
+  it('分开职业和通用标签，筛选同时缩小建议和批量范围，重复建议只发送一次', async () => {
+    const report = makeReport()
+    const doctor = role(12, '医師', { speaker_kind: 'occupation', suggested_mode: 'speaker_only' })
+    const family = role(13, '엄마', { speaker_kind: 'generic', suggested_mode: 'speaker_only' })
+    report.roles.push(doctor, family)
+    report.speaker_suggestions = [family, role(12, '医師'), family, report.roles[0]!]
+    mockPost.mockResolvedValue(previewData())
+    const wrapper = mountWorkspace(report)
+    const scope = () => wrapper.getComponent(NameRolePolicyWorkspace).emitted('scope')?.at(-1)?.[0]
+    const sections = wrapper.findAll('.role-group')
+    expect(sections.map(s => s.get('h3').text())).toEqual([
+      '职业 1', '称呼与通用标签 2', '共用名字 1', '重名角色 2', '需要单独处理 1',
+    ])
+    expect(sections[0]!.get('p').text()).toContain('职业')
+    expect(sections[0]!.get('strong').text()).toBe('医師')
+    expect(sections[1]!.get('p').text()).toMatch(/代词.*群体.*亲属.*系统/)
+    expect(sections[1]!.findAll('strong').map(e => e.text())).toEqual(['All', '엄마'])
+    expect(scope()).toEqual(['addressing:12', 'addressing:1', 'addressing:13', 'shared:hero_name',
+      'duplicate:Lake', 'duplicate:Twin', 'individual:9'])
+    await wrapper.get('input[value="auto"]').setValue()
+    await button(wrapper, '预览影响').trigger('click')
+    await flushPromises()
+    expect(mockPost).toHaveBeenCalledWith('/api/current/names/policy/preview', {
+      operations: [{ op: 'set_policy', character_id: 12, mode: 'auto', confirm_auto: true }],
+    })
+    await wrapper.get('#role-policy-search').setValue('엄마')
+    expect(scope()).toEqual(['addressing:13'])
+    expect(wrapper.get('.role-group h3').text()).toBe('称呼与通用标签 1')
+    await wrapper.get('.bulk-action').trigger('click')
+    await flushPromises()
+    expect(mockPost).toHaveBeenLastCalledWith('/api/current/names/policy/preview', {
+      operations: [{ op: 'set_policy', character_id: 13, mode: 'speaker_only' }],
+    })
+    await wrapper.get('#role-policy-search').setValue('missing')
+    expect(wrapper.find('.bulk-action').exists()).toBe(false)
+    expect(scope()).toEqual([])
+    wrapper.unmount()
+  })
+
+  it('已处理职业和通称按分类恢复自动判断，个人恢复自动时不确认称呼', async () => {
+    const report = makeReport()
+    report.roles.push(
+      role(12, 'Nurse', { speaker_kind: 'occupation', policy_mode: 'proper' }),
+      role(13, 'They', { speaker_kind: 'generic', policy_mode: 'review' }),
+      role(14, 'Ari', { speaker_kind: 'individual', policy_mode: 'speaker_only' }),
+    )
+    mockPost.mockResolvedValue(previewData())
+    const wrapper = mountWorkspace(report)
+    await button(wrapper, '已处理').trigger('click')
+    for (const [name, id, group, label] of [
+      ['Ari', 14, '需要单独处理', '正文不关联'],
+      ['Nurse', 12, '职业', '优先按人名识别'],
+      ['They', 13, '称呼与通用标签', '逐句确认'],
+    ] as const) {
+      const item = entry(wrapper, name)
+      expect(item.element.closest('section')?.querySelector('h3')?.textContent).toContain(group)
+      await item.trigger('click')
+      expect(wrapper.get('.detail-state').text()).toBe(label)
+      await wrapper.get('input[value="auto"]').setValue()
+      await button(wrapper, '预览影响').trigger('click')
+      await flushPromises()
+      expect(mockPost).toHaveBeenLastCalledWith('/api/current/names/policy/preview', {
+        operations: [{ op: 'set_policy', character_id: id, mode: 'auto', ...(id === 14 ? {} : { confirm_auto: true }) }],
+      })
+    }
+    expect(wrapper.find('.bulk-action').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('重名和共用名字保留成员的独立策略，暂停提示定位到成员，批量排除暂停和已处理项', async () => {
+    const report = makeReport()
+    Object.assign(report.roles[1]!, { speaker_kind: 'generic', policy_paused: true, policy_paused_reason: '需要重新确认' })
+    Object.assign(report.roles[2]!, { speaker_kind: 'individual', auto_confirmed: true })
+    Object.assign(report.roles[3]!, { speaker_kind: 'occupation', policy_mode: 'review' })
+    Object.assign(report.roles[4]!, { speaker_kind: 'individual', policy_mode: 'speaker_only' })
+    report.paused_alerts = [{ kind: 'policy', character_id: 2, message: '暂停' }]
+    report.speaker_suggestions.push(report.roles[0]!)
+    const wrapper = mountWorkspace(report)
+    await wrapper.get('#role-policy-search').setValue('Twin')
+    await button(wrapper, '前往处理').trigger('click')
+    expect(wrapper.get('.detail-subtitle').text()).toContain('hero_a')
+    expect(wrapper.get('.detail-state').text()).toBe('设置暂停')
+    expect(wrapper.get('.role-detail').text()).toContain('需要重新确认')
+    expect(wrapper.get('.bulk-action').text()).toContain('（1）')
+    expect(wrapper.findAll('.role-entry')).toHaveLength(11)
+    const scope = wrapper.getComponent(NameRolePolicyWorkspace).emitted('scope')?.at(-1)?.[0] as string[]
+    expect(scope).toContain('shared:hero_name')
+    expect(scope).toContain('duplicate:Lake')
+    expect(new Set(scope).size).toBe(6)
+    expect(scope).toHaveLength(6)
+    await button(wrapper, '已处理').trigger('click')
+    expect(wrapper.findAll('.role-entry')).toHaveLength(4)
+    for (const [variable, label] of [['hero_b', '自动判断'], ['lake_1', '逐句确认'], ['lake_2', '正文不关联']] as const) {
+      await wrapper.get('#role-policy-search').setValue(variable)
+      expect(wrapper.get('.detail-state').text()).toBe(label)
+    }
+    wrapper.unmount()
+  })
+
+  it('批量跨页保留筛选命中的待办，排除服务端会联动修改筛选外成员的同一人组', async () => {
+    const report = makeReport()
+    const twins = [6, 7].map(id => role(id, 'Rose', {
+      variable: 'rose_' + id, speaker_kind: 'generic', identity_primary_id: 6,
+    }))
+    const others = Array.from({ length: 31 }, (_, i) => role(20 + i, 'Nurse' + i, { speaker_kind: 'occupation' }))
+    report.roles = [...twins, ...others]
+    report.speaker_suggestions = [...twins, ...others]
+    report.shared_dynamic_groups = []
+    report.duplicate_groups = [report.duplicate_groups[2]!]
+    report.paused_alerts = []
+    mockPost.mockResolvedValue(previewData())
+    const wrapper = mountWorkspace(report)
+    expect(wrapper.get('.bulk-action').text()).toContain('（33）')
+    await wrapper.get('#role-policy-search').setValue('rose_6')
+    expect(wrapper.get('.detail-head h3').text()).toBe('Rose')
+    expect(wrapper.find('.bulk-action').exists()).toBe(false)
+    await wrapper.get('#role-policy-search').setValue('Nurse')
+    expect(wrapper.findAll('.role-entry')).toHaveLength(30)
+    await wrapper.get('.bulk-action').trigger('click')
+    await flushPromises()
+    const operations = mockPost.mock.calls[0]![1].operations
+    expect(operations).toHaveLength(31)
+    expect(operations).toEqual(expect.arrayContaining(others.map(r => ({
+      op: 'set_policy', character_id: r.id, mode: 'speaker_only',
+    }))))
+    wrapper.unmount()
+  })
+
+  it('选中项不变时也作废已完成和在途的批量预览，不能套用旧范围', async () => {
+    const report = makeReport()
+    report.speaker_suggestions.push(role(12, 'Other', { speaker_kind: 'generic' }))
+    let resolveOld!: (value: unknown) => void
+    mockPost.mockResolvedValueOnce(previewData())
+      .mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve }))
+      .mockResolvedValueOnce(previewData({ digest: 'filtered' }))
+      .mockResolvedValueOnce({ revision: 2 })
+    mockGet.mockResolvedValue(makeReport())
+    const wrapper = mountWorkspace(report)
+    await wrapper.get('.bulk-action').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.preview-bulk').exists()).toBe(true)
+    await button(wrapper, '全部角色').trigger('click')
+    expect(wrapper.get('.detail-head h3').text()).toBe('All')
+    expect(wrapper.find('.preview-panel').exists()).toBe(false)
+    await wrapper.get('.bulk-action').trigger('click')
+    await wrapper.get('#role-policy-search').setValue('All')
+    expect(wrapper.get('.bulk-action').attributes('disabled')).toBeUndefined()
+    await wrapper.get('.bulk-action').trigger('click')
+    await flushPromises()
+    resolveOld(previewData({ summary: '过期批量预览' }))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('过期批量预览')
+    await button(wrapper, '确认批量应用').trigger('click')
+    await flushPromises()
+    expect(mockPost).toHaveBeenLastCalledWith('/api/current/names/policy/apply', {
+      operations: [{ op: 'set_policy', character_id: 1, mode: 'speaker_only' }], digest: 'filtered',
+    })
+    wrapper.unmount()
+  })
+
+  it('已确认的个人策略只在单独处理组展示一次，保留生效方式和暂停状态', async () => {
+    const report = makeReport()
+    report.speaker_suggestions = []
+    report.roles = [
+      role(12, 'Ada', { speaker_kind: 'individual', policy_mode: 'speaker_only' }),
+      role(13, 'Bo', { speaker_kind: 'individual', auto_confirmed: true, suggested_mode: 'speaker_only' }),
+      role(14, 'Cy', { speaker_kind: 'individual', policy_mode: 'speaker_only', policy_paused: true }),
+      role(15, 'Guard', { speaker_kind: 'occupation', auto_confirmed: true }),
+      role(16, 'We', { speaker_kind: 'generic', policy_mode: 'speaker_only' }),
+      role(17, 'Doctor', { policy_mode: 'speaker_only' }),
+    ]
+    report.shared_dynamic_groups = []
+    report.duplicate_groups = []
+    report.paused_alerts = []
+    const wrapper = mountWorkspace(report)
+    expect(wrapper.get('.role-group h3').text()).toBe('需要单独处理 1')
+    expect(entry(wrapper, 'Cy').get('.state-pending').text()).toBe('设置暂停')
+    await button(wrapper, '已处理').trigger('click')
+    expect(wrapper.findAll('.role-group').map(s => [
+      s.get('h3').text(), ...s.findAll('strong').map(e => e.text()),
+    ])).toEqual([
+      ['职业 1', 'Guard'], ['称呼与通用标签 2', 'Doctor', 'We'], ['需要单独处理 2', 'Ada', 'Bo'],
+    ])
+    for (const [name, mode, label] of [['Ada', 'speaker_only', '正文不关联'], ['Bo', 'auto', '自动判断']] as const) {
+      await entry(wrapper, name).trigger('click')
+      expect(wrapper.get('.detail-state.state-processed').text()).toBe(label)
+      expect(wrapper.get('input:checked').attributes('value')).toBe(mode)
+      expect(button(wrapper, '预览影响').attributes('disabled')).toBeDefined()
+    }
+    expect(wrapper.find('.bulk-action').exists()).toBe(false)
+    expect(mockPost).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('切换全部 40 个语言包时更新两组标题、提示和状态，保留当前选择', async () => {
+    const packs = import.meta.glob<Record<string, string>>('../src/i18n/locales/*.json', { import: 'default' })
+    expect(Object.keys(packs)).toHaveLength(40)
+    const report = makeReport()
+    report.speaker_suggestions.push(role(12, 'Doctor', { speaker_kind: 'occupation' }))
+    const wrapper = mountWorkspace(report)
+    try {
+      await entry(wrapper, 'All').trigger('click')
+      for (const [path, load] of Object.entries(packs)) {
+        const code = path.split('/').pop()!.split('.')[0]!
+        const pack = await load()
+        await applyPreferences({ ui_locale: code })
+        await nextTick()
+        const groups = wrapper.findAll('.role-group__head')
+        expect(groups[0]!.get('h3').text(), code).toBe(pack['职业'] + ' 1')
+        expect(groups[0]!.get('p').text(), code).toBe(pack['判断正文中的职业名称是指特定角色，还是泛指该职业。'])
+        expect(groups[1]!.get('h3').text(), code).toBe(pack['称呼与通用标签'] + ' 1')
+        expect(groups[1]!.get('p').text(), code).toBe(pack['检查代词、群体称呼、亲属称谓和系统标签等是否指向特定角色。'])
+        expect(wrapper.get('.detail-head h3').text(), code).toBe('All')
+        expect(wrapper.get('.detail-state').text(), code).toBe(pack['待确认'])
+      }
+    } finally {
+      wrapper.unmount()
+      await applyPreferences({ ui_locale: 'zh-Hans' })
+    }
+  }, 30000)
 
   it('先预览再应用并定位下一项，撤销时复用预览摘要与历史编号', async () => {
     const fresh = makeReport()

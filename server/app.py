@@ -1,4 +1,4 @@
-"""FastAPI 应用工厂：CORS、API 路由、MCP 挂载、SPA 静态挂载（fallback 到 index.html）"""
+"""FastAPI 应用工厂：同源 API 路由、MCP 挂载、SPA 静态挂载（fallback 到 index.html）"""
 import asyncio
 import logging
 import secrets
@@ -6,8 +6,7 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -50,6 +49,7 @@ async def lifespan(app: FastAPI):
     # 挂到 uvicorn 主循环：客户端断开的收尾异常不再刷屏控制台
     asyncio.get_running_loop().set_exception_handler(_quiet_disconnect_errors)
     app.state.app_state = AppState(app.state.root)
+    app.state.app_state.move_service_port = getattr(app.state, 'move_service_port', None)
     from .api.preferences import _system_locale, preferences
     import prompt_store
     prefs = preferences(app.state.app_state)
@@ -58,13 +58,23 @@ async def lifespan(app: FastAPI):
         locale = await asyncio.to_thread(_system_locale)
     prompt_store.set_ui_locale(locale)
     await app.state.app_state.startup()
+    from .operation_store import recover
+    app.state.upload_permits = {}
+    state = app.state.app_state
+    await state.run_sync(recover, state.app_db, state.project_manager)
     # mount 会禁用 MCP 子应用内置 lifespan：宿主必须自己跑 session_manager
     mcp = getattr(app.state, 'mcp', None)
-    if mcp is not None:
-        async with mcp.session_manager.run():
+    from .lan import LanService
+    app.state.lan = LanService(app)
+    await app.state.lan.start()
+    try:
+        if mcp is not None:
+            async with mcp.session_manager.run():
+                yield
+        else:
             yield
-    else:
-        yield
+    finally:
+        await app.state.lan.close()
     # 关停广播在 /api/shutdown 端点里做（lifespan 退出时连接已被 uvicorn 断开）
     await app.state.app_state.shutdown()
     prompt_store.set_ui_locale('zh-Hans')
@@ -74,6 +84,9 @@ def create_app(root: Path = None) -> FastAPI:
     app = FastAPI(title="Ren'Py 翻译工具", lifespan=lifespan)
     # 用户数据根（data/app.db、logs/ 等的基准）；冻结后为 exe 目录
     app.state.root = Path(root) if root else _home()
+    from .operations import OperationMiddleware, router as operations_router
+    from .operation_upload import before_commit
+    app.add_middleware(OperationMiddleware)
 
     @app.middleware('http')
     async def request_status_log(request: Request, call_next):
@@ -99,16 +112,15 @@ def create_app(root: Path = None) -> FastAPI:
             end_trace(token)
 
     register_error_handlers(app)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=['*'],
-        allow_methods=['*'],
-        allow_headers=['*'],
-    )
 
     from .api import router as api_router
     from .api.usage import router as usage_router
-    app.include_router(api_router, prefix='/api')
+    from .lan import router as lan_router
+    from .workspaces import router as workspace_router
+    app.include_router(workspace_router, prefix='/api')
+    app.include_router(operations_router, prefix='/api')
+    app.include_router(lan_router, prefix='/api')
+    app.include_router(api_router, prefix='/api', dependencies=[Depends(before_commit)])
     app.include_router(usage_router, prefix='/api/usage', include_in_schema=False)
 
     # MCP：可选 token 只拦 /mcp（WebUI /api 保持既有信任级）
@@ -134,14 +146,19 @@ def create_app(root: Path = None) -> FastAPI:
                 return JSONResponse(status_code=401, content={
                     'error': {'code': 'MCP_UNAUTHORIZED',
                               'message': '缺少或错误的 Authorization: Bearer <token>'}})
-        return await call_next(request)
+        response = await call_next(request)
+        if request.method == 'DELETE' and response.status_code < 300:
+            from .mcp_service.bridge import release_connection
+            await release_connection(state, request.headers.get('mcp-session-id'))
+        return response
 
     # MCP 必须在 SPA catch-all 之前挂载（GET catch-all 会吞 MCP 的 GET/SSE）
     from .mcp_service import install_mcp
     install_mcp(app)
 
     if _WEB_DIST.is_dir():
-        app.mount('/assets', StaticFiles(directory=_WEB_DIST / 'assets'),
+        # 前端重建会短暂移除 assets。首次访问静态资源时再检查目录，避免阻塞 API 启动。
+        app.mount('/assets', StaticFiles(directory=_WEB_DIST / 'assets', check_dir=False),
                   name='assets')
 
         @app.get('/{full_path:path}', include_in_schema=False)
@@ -160,4 +177,6 @@ def create_app(root: Path = None) -> FastAPI:
             return FileResponse(_WEB_DIST / 'index.html',
                                 headers={'Cache-Control': 'no-cache'})
 
+    from .workspaces import WorkspaceMiddleware
+    app.add_middleware(WorkspaceMiddleware)
     return app

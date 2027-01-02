@@ -72,7 +72,7 @@ async def test_prepare_caches_each_profile_and_runs_off_event_loop(service):
         return {'语气': 'x' * 1750}
 
     service.db = SimpleNamespace(
-        get_profile=profile, get_glossary_for_prompt=lambda: '',
+        get_profile=profile, get_glossary_for_prompt=lambda *, include_ui=True: '',
         get_characters_for_prompt=lambda: '', get_meta=lambda key: '')
     items = [dict(id=c * 20 + i, character=str(c), original_text='hello')
              for c in range(50) for i in range(20)]
@@ -86,7 +86,7 @@ async def test_ui_does_not_read_character_profiles(service):
         raise AssertionError('UI batches must not load character profiles')
 
     service.db = SimpleNamespace(
-        get_profile=unexpected, get_glossary_for_prompt=lambda: '',
+        get_profile=unexpected, get_glossary_for_prompt=lambda *, include_ui=True: '',
         get_characters_for_prompt=lambda: '', get_meta=lambda key: 'style ' * 20)
     items = [dict(id=i, original_text='hello') for i in range(40)]
     assert [len(b) for b in await service.prepare_batches(items, 'ui')] == [20, 20]

@@ -69,8 +69,8 @@ function close() {
 </script>
 
 <template>
-  <n-modal :show="show" preset="card" :mask-closable="false"
-           :title="tr('导入单模板 JSON')" style="width: min(560px, 96vw)"
+  <n-modal class="rt-modal-standard rt-form-modal" :show="show" preset="card" :mask-closable="false"
+           :title="tr('导入单模板 JSON')"
            @update:show="v => { if (!v) close() }">
     <div v-if="prompt" class="prompt-import">
       <n-text depth="3" class="rt-fs12">
@@ -92,14 +92,15 @@ function close() {
       <n-alert v-if="errorText" type="error" :show-icon="true" class="rt-fs12">
         {{ errorText }}
       </n-alert>
-
+    </div>
+    <template v-if="prompt" #footer>
       <n-space justify="end">
-        <n-button size="small" @click="close">{{ tr('取消') }}</n-button>
-        <n-button size="small" type="primary" :disabled="!rawJson.trim()" @click="submit">
+        <n-button @click="close">{{ tr('取消') }}</n-button>
+        <n-button type="primary" :disabled="!rawJson.trim()" @click="submit">
           {{ tr('加载到草稿') }}
         </n-button>
       </n-space>
-    </div>
+    </template>
   </n-modal>
 </template>
 

@@ -140,6 +140,13 @@ describe('ImportFromProjectDialog', () => {
       await flushPromises()
       expect(document.body.textContent).toContain('已选 3 条')
 
+      findButton('全部导入')!.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain('已选 4 条')
+      findButton('≥90% 全部导入')!.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain('已选 3 条')
+
       // 确认导入
       findButton('导入 3 条')!.click()
       await flushPromises()

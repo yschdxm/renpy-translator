@@ -16,6 +16,7 @@ import re
 import unicodedata
 from typing import Any
 
+from .discovery import extract_unknown_proper_nouns
 from .language import LanguageConfig, detect_local_sentence_language
 from .plugins import PLUGIN_VERSION, is_plugin_enabled
 from .resources import (
@@ -36,20 +37,12 @@ from .unicode_text import (
     check_word_boundaries,
     dominant_script,
     grapheme_count,
-    iter_unprotected_segments,
     safe_casefold,
     scan_protected_spans,
     text_scripts,
 )
 
 ANALYZER_VERSION = f'unicode-pos-{RESOURCE_VERSION}-{PLUGIN_VERSION}'
-
-# 未知专名提取正则（仅对有大小写区分且非德语普通名词大写的拉丁/西里尔/希腊文启用）
-_UNKNOWN_LATN_RE = re.compile(
-    r"(?<![^\W\d_])(?:[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]{2,}|[A-ZÀ-ÖØ-Þ]{3,})"
-    r"(?:\s+(?:[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]{2,}|[A-ZÀ-ÖØ-Þ]{3,}))*(?![^\W\d_])"
-)
-
 
 def occurrence_number(text: str, value: str, start: int) -> int:
     """返回 value 在全文（含保护区）中位于偏移 start 处的 1-based 非重叠出现序号。"""
@@ -160,81 +153,6 @@ def _build_folded_with_map(nfc_text: str, lang: str) -> tuple[str, Any, Any]:
         else:
             fold_to_nfc[-1] = idx + 1
     return ''.join(out_chars), fold_to_nfc, valid_fold_bounds
-
-
-_HAS_UPPER_LATN_RE = re.compile(r'[A-ZÀ-ÖØ-Þ]')
-_BEFORE_UNKNOWN_RE = re.compile(r'[\w,]\s+$', re.UNICODE)
-
-
-def extract_unknown_proper_nouns(
-    text: str,
-    protected_spans: list[tuple[int, int]],
-    known_spans: list[tuple[int, int]],
-    *,
-    lang: str = 'und',
-) -> list[dict]:
-    """在保护区与已知跨度之外提取疑似未收录专名。
-
-    - 德语（名词普遍大写）、无大小写文字系统（中日韩泰阿印地等）不套用英语大写启发式。
-    - 全大写喊话（如 "WHAT ARE YOU DOING" 中的连续全大写）在非英语/弱线索下保守处理。
-    """
-    if not text or not _HAS_UPPER_LATN_RE.search(text):
-        return []
-    pack = get_language_pack(lang)
-    if pack.capitalizes_common_nouns or not pack.has_case:
-        return []
-    dom = dominant_script(text)
-    if dom not in ('Latn', 'Common'):
-        return []
-
-    stopwords = pack.unknown_stopwords or LANGUAGE_PACKS['en'].unknown_stopwords
-
-    if protected_spans or known_spans:
-        blocked = sorted(protected_spans + known_spans)
-        merged: list[tuple[int, int]] = []
-        for a, b in blocked:
-            if merged and a <= merged[-1][1]:
-                merged[-1] = (merged[-1][0], max(merged[-1][1], b))
-            else:
-                merged.append((a, b))
-        segs = iter_unprotected_segments(text, merged)
-    else:
-        segs = ((0, len(text)),)
-
-    spans: list[dict] = []
-    for seg_start, seg_end in segs:
-        seg = text[seg_start:seg_end]
-        for m in _UNKNOWN_LATN_RE.finditer(seg):
-            abs_start = seg_start + m.start()
-            abs_end = seg_start + m.end()
-            # 句首大写不作为未知专名证据；要求前文是词或逗号后跟空白
-            if abs_start == 0 or not _BEFORE_UNKNOWN_RE.search(text, 0, abs_start):
-                continue
-            phrase = m.group(0)
-            # 跳过整句全大写喊话（例如全句大写字母占比 >= 80% 且非标题）
-            words = list(re.finditer(r'\S+', phrase))
-            lo = 0
-            hi = len(words)
-            while lo < hi and words[lo].group(0) in stopwords:
-                lo += 1
-            while hi > lo and words[hi - 1].group(0) in stopwords:
-                hi -= 1
-            if lo >= hi:
-                continue
-            sub_start = abs_start + words[lo].start()
-            sub_end = abs_start + words[hi - 1].end()
-            sub_text = text[sub_start:sub_end]
-            # 跳过全大写多词喊话
-            if len(sub_text) >= 4 and sub_text.isupper() and ' ' in sub_text:
-                continue
-            if not re.search(r'[\w,]\s+$', text[:sub_start], re.UNICODE):
-                continue
-            spans.append({
-                'start': sub_start,
-                'end': sub_end,
-                'text': sub_text,
-            })
-    return spans
 
 
 def resolve_effective_language_for_analysis(

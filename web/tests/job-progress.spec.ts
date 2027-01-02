@@ -19,6 +19,71 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
+it('中断快照和没有收到 answered 的终态都清理待答问题', () => {
+  const store = useJobsStore()
+  const question = { question_id: 'old', type: 'confirm', payload: {} }
+  store.track('old', { status: 'interrupted', question })
+  expect(store.jobs.get('old')!.question).toBeNull()
+  store.track('live', { status: 'waiting_input', question })
+  const stream = store.channels.get('live') as unknown as Events
+  stream.send('status', { seq: 4, status: 'failed' })
+  expect(store.jobs.get('live')!.question).toBeNull()
+})
+
+it('重复跟踪和重放同一序号时只显示一次任务日志，兼容旧日志', () => {
+  const store = useJobsStore()
+  store.track('log', { kind: 'names.prepare' })
+  const stream = store.channels.get('log') as unknown as Events
+  const entry = { seq: 1, category: 'stage', time: '08:09:10', text: '扫描源码' }
+  stream.send('log', entry)
+  store.track('log', { kind: 'names.prepare' })
+  const live = store.channels.get('log') as unknown as Events
+  live.send('log', entry)
+  live.send('log', { seq: 2, text: '旧版记录' })
+  expect(store.jobs.get('log')!.logs).toEqual([entry, '旧版记录'])
+})
+
+it('打开历史任务只回放日志，保留原终态，不重新弹出确认问题', () => {
+  const store = useJobsStore()
+  store.track('past', { status: 'succeeded', stage: '已完成' })
+  const stream = store.channels.get('past') as unknown as Events
+  stream.send('question', { seq: 1, question_id: 'old' })
+  stream.send('log', { seq: 2, text: '已记录' })
+  stream.send('status', { seq: 3, status: 'succeeded' })
+  expect(store.jobs.get('past')).toMatchObject({
+    status: 'succeeded', stage: '已完成', question: null, logs: ['已记录'],
+  })
+  expect(store.channels.size).toBe(0)
+  store.track('past', { status: 'running' })
+  expect(store.jobs.get('past')!.status).toBe('succeeded')
+  expect(store.channels.size).toBe(0)
+})
+
+it('后台登记的历史任务首次打开才拉取，回放中断从断点恢复且完成后不重复拉取', () => {
+  vi.useFakeTimers()
+  try {
+    const store = useJobsStore()
+    const row = { status: 'succeeded' as const, stage: '已完成' }
+    store.track('done', row, false)
+    expect(store.channels.size).toBe(0)
+    store.track('done', row)
+    const channel = store.channels.get('done')!
+    expect(channel).toBeDefined()
+    ;(channel as unknown as Events).send('log', { seq: 1, text: '准备' })
+    channel.onerror!(new Event('error'))
+    vi.advanceTimersByTime(500)
+    const next = store.channels.get('done') as unknown as Events
+    next.send('log', { seq: 1, text: '准备' })
+    next.send('log', { seq: 2, text: '收尾' })
+    next.send('status', { seq: 3, status: 'succeeded' })
+    store.track('done', row)
+    expect(store.channels.size).toBe(0)
+    expect(store.jobs.get('done')!.logs).toEqual(['准备', '收尾'])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('旧版成功事件、历史记录和迟到的进度事件均不会让任务停在一半', () => {
   const store = useJobsStore()
   store.track('scan', { kind: 'names.prepare' })

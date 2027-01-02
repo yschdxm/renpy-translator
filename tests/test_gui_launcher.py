@@ -22,3 +22,20 @@ def test_repeated_tray_clicks_reuse_process_and_reopen_after_close():
     spawned[0].returncode = 0
     assert launcher.open() is spawned[1]
     assert len(spawned) == 2
+
+
+def test_tray_commands_go_to_gui_and_veto_keeps_service_alive():
+    from io import BytesIO
+    from subprocess import TimeoutExpired
+    from unittest.mock import Mock
+
+    gui = SimpleNamespace(stdin=BytesIO(), pid=1234, poll=lambda: None,
+                          wait=Mock(side_effect=TimeoutExpired('gui', 1)))
+    launcher = GuiLauncher(lambda: gui)
+    launcher.open()
+    launcher.open()
+    assert gui.stdin.getvalue() == b'focus\n'
+    assert not launcher.close_windows(timeout=1)
+    assert gui.stdin.getvalue().endswith(b'close\n')
+    gui.poll = lambda: 0
+    assert launcher.close_windows()

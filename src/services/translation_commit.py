@@ -1,5 +1,10 @@
 """验证并条件保存每条结果，隔离不可用的译文。"""
 from services.name_template import RESERVED, validate_result
+from llm_client import RequestCancelledError
+
+
+class TranslationChanged(RequestCancelledError):
+    """提交后内容发生变化，停止本次发送，禁止传输层重试。"""
 
 
 def commit_partial(db, filter_terms, items, request_items, content_type, eff_opts,

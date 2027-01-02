@@ -5,7 +5,8 @@ import json
 import pytest
 
 import prompt_store as ps
-from live_app import running
+from llm_client import bind_request_context
+from live_app import running, running_project
 
 
 @pytest.fixture(autouse=True)
@@ -20,8 +21,14 @@ def test_input_is_data_not_a_second_template():
 
 
 async def test_language_layers_history_and_reset(tmp_path):
-    async with running(tmp_path) as (client, state):
-        path = 'prompts/name.user'
+    async with running_project(tmp_path) as (client, state):
+        def path(scope, suffix='name.user'):
+            return (client.project + '/' if scope == 'project' else '') + 'prompts/' + suffix
+
+        async def reset(params, suffix='reset'):
+            for scope in ('global', 'project'):
+                (await client.post(path(scope, suffix), json=params | dict(scope=scope))).raise_for_status()
+
         zh = {'template_locale': 'zh-Hans'}
         en = {'template_locale': 'en'}
         legacy = {'name.user': '旧版本', 'target.ja': '共享', 'unknown': '保留'}
@@ -29,7 +36,7 @@ async def test_language_layers_history_and_reset(tmp_path):
         await state.db_call(state.save_project_prompts, legacy)
 
         async def catalog(params):
-            return (await client.get('prompts', params=params)).raise_for_status().json()
+            return (await client.get(client.project + '/prompts', params=params)).raise_for_status().json()
 
         def item(data, pid='name.user'):
             return next(row for row in data['prompts'] if row['id'] == pid)
@@ -41,36 +48,36 @@ async def test_language_layers_history_and_reset(tmp_path):
         assert item(await catalog(zh))['effective_text'] == '旧版本'
         zh_revision = (await catalog(zh))['revision']
         assert first['revision'] != zh_revision
-        assert (await client.post('prompts/reset', json=zh | dict(revision=first['revision']))).status_code == 409
+        assert (await client.post(path('project', 'reset'), json=zh | dict(scope='project', revision=first['revision']))).status_code == 409
         for scope in ('global', 'project'):
             data = en | dict(scope=scope, text=scope, expected=None)
-            (await client.put(path, json=data)).raise_for_status()
-            assert (await client.put(path, json=data)).status_code == 409
+            (await client.put(path(scope), json=data)).raise_for_status()
+            assert (await client.put(path(scope), json=data)).status_code == 409
             assert item(await catalog(en))['effective_text'] == scope
-            (await client.put(path, json=data | dict(expected=scope, text='new'))).raise_for_status()
-        (await client.post(path + '/reset', json=en | dict(scope='project'))).raise_for_status()
+            (await client.put(path(scope), json=data | dict(expected=scope, text='new'))).raise_for_status()
+        (await client.post(path('project') + '/reset', json=en | dict(scope='project'))).raise_for_status()
         assert item(await catalog(en))['source'] == 'global'
         assert (await catalog(zh))['revision'] == zh_revision
-        (await client.post('prompts/reset', json=en)).raise_for_status()
-        assert ps.get_global_overrides() == ps.get_project_overrides() == legacy
+        await reset(en)
+        assert ps.get_global_overrides() == json.loads(state.db.get_meta('prompt_overrides')) == legacy
         for scope in ('global', 'project'):
-            query = path + '/history?scope=' + scope
+            query = path(scope) + '/history?scope=' + scope
             rows = (await client.get(query + '&template_locale=en')).json()['history']
             assert [r['text'] for r in rows] == ['new', scope]
             assert all(r['version'] == ps.localized('name.user', 'en').version for r in rows)
             assert (await client.get(query + '&template_locale=zh-Hans')).json()['history'] == []
-        restored = dict(scope='global', expected=None, text='new', revision=(await catalog(en))['revision'])
-        (await client.put(path, json=en | restored)).raise_for_status()
-        (await client.post('prompts/reset', json=zh)).raise_for_status()
+        restored = dict(scope='global', expected=None, text='new', revision=(await client.get('prompts', params=en)).json()['revision'])
+        (await client.put(path('global'), json=en | restored)).raise_for_status()
+        await reset(zh)
         assert json.loads(state._prompts_config_path().read_text('utf8'))['overrides'] == {
             'en:name.user': 'new', 'target.ja': '共享', 'unknown': '保留'}
         assert json.loads(await state.db_call(state.db.get_meta, 'prompt_overrides')) == {
             'target.ja': '共享', 'unknown': '保留'}
         before_shared = (await catalog(zh))['revision']
-        (await client.post('prompts/target.ja/reset', json=en)).raise_for_status()
+        await reset(en, 'target.ja/reset')
         assert item(await catalog(zh), 'target.ja')['source'] == 'default'
         assert (await catalog(zh))['revision'] != before_shared
-        shared = (await client.get('prompts/target.ja/history?scope=project&template_locale=zh-Hans')).json()
+        shared = (await client.get(client.project + '/prompts/target.ja/history?scope=project&template_locale=zh-Hans')).json()
         assert shared['history'][0]['text'] == '共享'
 
 
@@ -93,14 +100,14 @@ async def test_default_language_and_preview_isolation(tmp_path):
             system = response.raise_for_status().json()['messages'][0]['content']
             assert 'SAMPLE_' + locale in system and '[[' not in system
         assert (await client.get('prompts')).json()['template_locale'] == 'en'
-        (await client.post('prompts/reset')).raise_for_status()
+        (await client.post('prompts/reset', json={'scope': 'global'})).raise_for_status()
         assert set(ps.get_global_overrides()) == {'ja:name.system'}
         rows = (await client.get('prompts/name.system/history?scope=global')).json()['history']
         assert rows[0]['text'].startswith('SAMPLE_en')
 
 
 async def test_localized_protocol_checks_and_preview(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         pid = 'dialogue.batch_user'
         catalog = (await client.get('prompts?template_locale=en')).json()
         prompt = next(p for p in catalog['prompts'] if p['id'] == pid)
@@ -109,7 +116,7 @@ async def test_localized_protocol_checks_and_preview(tmp_path):
         assert prompt['value_titles'] == definition.value_titles
         assert prompt['category'] in catalog['categories']
         data = dict(scope='project', template_locale='en', expected=None, text=prompt['default_text'])
-        path = 'prompts/' + pid
+        path = client.project + '/prompts/' + pid
         invalid = data | dict(text=data['text'].replace('[[items_json]]', ''))
         assert (await client.put(path, json=invalid)).json()['error']['code'] == 'BAD_PROTOCOL'
         invalid.pop('expected')
@@ -124,7 +131,7 @@ async def test_localized_protocol_checks_and_preview(tmp_path):
         })).raise_for_status().json()
         assert not sample['warnings']
         assert ps.render('target.de') in sample['messages'][0]['content']
-        assert ps.get_project_overrides() == {'en:' + pid: data['text']}
+        assert json.loads(state.db.get_meta('prompt_overrides')) == {'en:' + pid: data['text']}
         system = next(p for p in catalog['prompts'] if p['id'] == 'dialogue.system')
         saved = await client.put('prompts/dialogue.system', json={
             'scope': 'global', 'template_locale': 'en', 'text': system['default_text'], 'expected': None,
@@ -200,9 +207,9 @@ async def test_catalog_and_offline_requests(tmp_path):
 
 
 async def test_history_conflicts_and_persistence(tmp_path, chinese_desktop):
-    async with running(tmp_path) as (c, state):
-        path = 'prompts/name.user'
+    async with running_project(tmp_path) as (c, state):
         for scope in ('global', 'project'):
+            path = (c.project + '/' if scope == 'project' else '') + 'prompts/name.user'
             payload = dict(scope=scope, text=scope+' [[name]]', expected=None, project='sample')
             if scope == 'project':
                 assert (await c.put(path, json=payload | {'project': 'old'})).status_code == 409
@@ -221,9 +228,9 @@ async def test_history_conflicts_and_persistence(tmp_path, chinese_desktop):
 
 
 async def test_protocol_validation_and_revision(tmp_path):
-    async with running(tmp_path) as (c, state):
-        revision = (await c.get('prompts')).json()['revision']
-        path = 'prompts/name_review.refine'
+    async with running_project(tmp_path) as (c, state):
+        revision = (await c.get(c.project + '/prompts')).json()['revision']
+        path = c.project + '/prompts/name_review.refine'
         template = ps.effective('name_review.refine')[0]
         data = dict(scope='project', expected=None)
         for damaged in [template.replace('[[items_json]]', '# [[items_json]]'),
@@ -232,18 +239,20 @@ async def test_protocol_validation_and_revision(tmp_path):
             assert result.status_code == 400 and result.json()['error']['code'] == 'BAD_PROTOCOL'
         result = await c.put(path, json=data | dict(text='谨慎判断。'+template))
         result.raise_for_status()
-        assert (await c.post('prompts/reset', json=dict(revision=revision))).status_code == 409
-        assert ps.effective('name_review.refine')[1] == 'project'
+        assert (await c.post(c.project + '/prompts/reset', json=dict(scope='project', revision=revision))).status_code == 409
+        with bind_request_context(extra=ps.request_snapshot(state.db)):
+            assert ps.effective('name_review.refine')[1] == 'project'
         assert (await c.get(path+'/history?scope=project&project=other')).status_code == 409
 
 
 @pytest.mark.parametrize('locale', ['zh-Hans', 'en'])
 async def test_failed_second_write_restores_file_and_history(tmp_path, monkeypatch, locale):
-    async with running(tmp_path) as (c, state):
+    async with running_project(tmp_path) as (c, state):
         for scope in ['global', 'project']:
             for lang in ('zh-Hans', 'en'):
                 data = dict(scope=scope, text=lang + scope + ' [[name]]', template_locale=lang)
-                (await c.put('prompts/name.user', json=data)).raise_for_status()
+                path = (c.project + '/' if scope == 'project' else '') + 'prompts/name.user'
+                (await c.put(path, json=data)).raise_for_status()
         old = state._prompts_config_path().read_bytes()
         before = await state.db_call(state.db.get_meta, 'prompt_overrides')
         previous_history = await state.db_call(state.db.get_meta, 'prompt_history')
@@ -254,12 +263,12 @@ async def test_failed_second_write_restores_file_and_history(tmp_path, monkeypat
         monkeypatch.setattr(state.db, 'set_meta_many', broken)
         from server.api.prompts import PromptResetIn, reset_all
         with pytest.raises(OSError):
-            await reset_all(state, PromptResetIn(template_locale=locale))
+            await reset_all(state, PromptResetIn(scope='project', template_locale=locale))
         assert old == state._prompts_config_path().read_bytes()
         assert ps.get_global_overrides() == json.loads(old)['overrides']
-        assert ps.get_project_overrides() == json.loads(before)
+        assert ps.request_snapshot(state.db)['prompt_layers'][0] == json.loads(before)
         for lang in ('zh-Hans', 'en'):
-            with ps.using_language(lang):
+            with bind_request_context(extra=ps.request_snapshot(state.db)), ps.using_language(lang):
                 assert ps.effective('name.user') == (lang + 'project [[name]]', 'project')
         assert await state.db_call(state.db.get_meta, 'prompt_overrides') == before
         assert await state.db_call(state.db.get_meta, 'prompt_history') == previous_history
@@ -285,7 +294,9 @@ def test_preview_matches_real_builder_and_stops_at_first_difference():
     from translator import _submit_translations_tools
     pid = 'dialogue.batch_user'
     with bind_request_context(stage='dialogue'):
-        system = prompts.build_system_prompt('Ada → 小安', style_guide='现代口语')
+        from services.translation_terms import format_translation_references
+        references = format_translation_references([('Save', '保存')], [('Harbor', '港口')])
+        system = prompts.build_system_prompt(references, style_guide='现代口语')
         user = prompts.build_batch_user_prompt(
             [dict(original_text='Ada, wait for [player]!', character='Ada', label='start')],
             [dict(original_text='Hello.')])
@@ -297,7 +308,13 @@ def test_preview_matches_real_builder_and_stops_at_first_difference():
     custom = preview_request(pid, ps.effective(pid)[0])
     assert '"id": 1' in custom['messages'][-1]['content']
     assert 'submit_translations' in custom['messages'][-1]['content']
+    ui = preview_request('ui.system', '[[glossary_text]]')['messages'][0]['content']
+    assert '【内置 UI 字符串参考】' in ui and '【术语表】' in ui
+    for pid in ('name.analyze_only', 'name.translate_analyze'):
+        text = preview_request(pid, '[[dict_block]]')['messages'][1]['content']
+        assert '【术语表】' in text and '内置 UI 字符串参考' not in text
     short = preview_request('name.system', '[[glossary_text]]')
+    assert '【内置 UI 字符串参考】' not in short['messages'][0]['content']
     long = preview_request('name.system', '[[glossary_text]]' + '固定文本' * 50)
     assert long['input_tokens'] > short['input_tokens']
     assert long['prefix_tokens'] == short['prefix_tokens']

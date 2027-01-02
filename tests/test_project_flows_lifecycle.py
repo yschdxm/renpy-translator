@@ -242,8 +242,10 @@ def test_generate_tl_templates_quarantine_and_meta(tmp_path, monkeypatch):
         return fn(*args)
 
     try:
+        events = []
         q = asyncio.run(generate_tl_templates(
-            'fake-sdk', work, [bad_rel], db, logger, lambda p, t: None, rie))
+            'fake-sdk', work, [bad_rel], db, logger, lambda p, t: events.append(t), rie))
+        assert events.count('正在生成 SDK 翻译模板... (0 s)') == 2
         assert q == [bad_rel + '.broken']
         assert (work / (bad_rel + '.broken')).exists()
         assert json.loads(db.get_meta('decompiled_rpy_files')) == [bad_rel, bad_rel + '.broken']
@@ -437,7 +439,7 @@ def test_merge_translations_exact_tag_fuzzy_review_and_layer_isolation():
              'translated_text': ''},
             {'tl_language': 'chinese', 'tl_file': 'a.rpy', 'tl_identifier': 'id_rev2',
              'tl_block_occ': 0, 'tl_seq': 0, 'character': 'e',
-             'file_path': 'a.rpy', 'original_text': 'Please walk to the new stone bridge.',
+             'file_path': 'a.rpy', 'original_text': 'Please walk to the new wooden bridge.',
              'translated_text': ''},
             {'tl_language': 'chinese', 'tl_file': 'a.rpy', 'tl_identifier': 'id_iso',
              'tl_block_occ': 0, 'tl_seq': 0, 'character': 'e',
@@ -454,15 +456,17 @@ def test_merge_translations_exact_tag_fuzzy_review_and_layer_isolation():
     assert by_orig['Exact line.']['translated_text'] == '精确行。'
     assert by_orig['{b}Tagged line{/b}']['translated_text'] == '标签行'
     assert by_orig['This is a very long sentence for fuzzy auto matching.']['translated_text'] == '长句自动匹配'
-    assert by_orig['Please walk to the new stone bridge.']['translated_text'] == ''
+    assert by_orig['Please walk to the new wooden bridge.']['translated_text'] == ''
     # 跨大小写层不得静默继承
     assert by_orig['Layer isolated text']['translated_text'] == ''
     assert merged['stats']['carried'] == 2  # Exact + Official New
     assert merged['stats']['edited'] == 2   # Tag + Fuzzy auto
     assert merged['stats']['review'] == 1
     assert any(r['status'] == 'applied' for r in merged['review'])
-    assert any(r['status'] == 'pending' for r in merged['review'])
-    assert {o['original_text'] for o in merged['obsolete']} == {'Removed sentence.', 'Layer isolated text'}
+    assert any(r['status'] == 'pending' and 0.85 <= r['ratio'] < 0.95 for r in merged['review'])
+    # 待复核的译文尚未写入新版，保留归档，防止下一轮更新重建复核表时丢失。
+    assert {o['original_text'] for o in merged['obsolete']} == {
+        'Removed sentence.', 'Layer isolated text', 'Please walk to the old wooden bridge.'}
 
 
 # ---- 6. ProjectUpdater 全链路：升级继承 / 取消回滚 / 失败回滚 ----
@@ -505,6 +509,29 @@ def test_project_updater_happy_path_cancel_and_rollback(tmp_path, monkeypatch):
     async def cancel_cb(n):
         return 'cancel'
 
+    # 首个进度回调就取消时尚未打开库，不能清理上次会话的 WAL。
+    wal = pm.project_dir('demo') / 'project.db-wal'
+    assert not wal.exists()
+    wal.write_bytes(b'untouched')
+    def stop_before_open(value, stage):
+        raise RuntimeError('取消更新')
+
+    with pytest.raises(RuntimeError, match='取消更新'):
+        asyncio.run(updater.update('demo', str(v2_cancel), stop_before_open))
+    assert wal.read_bytes() == b'untouched'
+    wal.unlink()
+
+    def stop_backup(value, stage):
+        if stage.startswith('正在备份当前项目... (') and value > .02:
+            raise RuntimeError('中断备份')
+
+    with pytest.raises(RuntimeError, match='中断备份'):
+        asyncio.run(updater.update('demo', str(v2_cancel), stop_backup))
+    assert not list((tmp_path / 'projects/demo').rglob('*.part'))
+    db = pm.open_project('demo')
+    assert {d['translated_text'] for d in db.get_all_dialogues()} == {'保留我', '旧版独有'}
+    db.close()
+
     res_cancel = asyncio.run(updater.update(
         'demo', str(v2_cancel), lambda p, t: None, confirm_official_chinese=cancel_cb))
     assert res_cancel == {'cancelled': True}
@@ -544,6 +571,23 @@ def test_project_updater_happy_path_cancel_and_rollback(tmp_path, monkeypatch):
             'translate chinese start_2:\n    # "New line"\n    ""\n'
         ),
     )
+    shell = pm.project_dir('demo') / 'app-shell'
+    shell.mkdir()
+    (shell / 'original').write_bytes(b'previous')
+
+    def fail_after_shell(db):
+        assert not shell.exists()
+        db.set_meta('original_backup', 'changed')
+        raise RuntimeError('after shell')
+
+    with pytest.raises(RuntimeError, match='after shell'):
+        asyncio.run(updater.update('demo', str(v2_src), lambda p, t: None,
+                                   confirm_official_chinese=keep_cb, on_updated=fail_after_shell))
+    assert (shell / 'original').read_bytes() == b'previous'
+    db = pm.open_project('demo')
+    assert db.get_meta('original_backup') != 'changed'
+    assert {d['translated_text'] for d in db.get_all_dialogues()} == {'保留我', '旧版独有'}
+    db.close()
     updated_flag = []
     report = asyncio.run(updater.update(
         'demo', str(v2_src), lambda p, t: None,
@@ -555,6 +599,7 @@ def test_project_updater_happy_path_cancel_and_rollback(tmp_path, monkeypatch):
     assert report['new'] == 1
     assert report['obsolete'] == 1
     assert updated_flag == [None]
+    assert not shell.exists()
 
     db = pm.open_project('demo')
     try:
@@ -751,3 +796,141 @@ def test_project_updater_backup_rotation_delete_tl_and_layer_guards(tmp_path, mo
     )
     with pytest.raises(ValueError, match='无法确定新版活动翻译层'):
         asyncio.run(updater.update('rot', str(v1), lambda p, t: None))
+
+
+def test_screen_python_repaired_before_quarantine(tmp_path, monkeypatch):
+    work = _make_source_game(tmp_path, script='label s:\n    "Hi"\n')
+    rel = 'game/screen.rpy'
+    path = work / rel
+    original = b'screen example():\r\n    $        \r\n        a = [\r\n            1,\r\n        ]\r\n    $ b = 2\r\n'
+    path.write_bytes(original)
+    path.with_suffix('.rpyc.orig').write_bytes(b'original')
+    _make_fake_sdk(monkeypatch, tl_script='translate chinese s_1:\n    "Hi"\n', results=[
+        {'success': False, 'message': 'rc 1', 'output':
+         f'File "{rel}", line 3: Line is indented, but the preceding one-line python statement does not expect a block.'},
+        {'success': True, 'message': 'ok', 'output': ''},
+    ])
+
+    async def rie(fn, *args):
+        return fn(*args)
+
+    result = asyncio.run(generate_tl_templates('sdk', work, [rel], None, _RecorderLogger(), lambda *a: None, rie))
+    assert result == []
+    assert path.read_bytes() == original.replace(b'$        ', b'python:')
+    assert path.with_suffix('.rpyc.orig').read_bytes() == b'original'
+    assert not path.with_suffix('.rpy.broken').exists()
+
+
+def test_screen_repair_short_indent_and_scope(tmp_path):
+    import re
+    from services.project_creation import _repair_screen_blocks
+    game = tmp_path / 'game'
+    game.mkdir()
+    original = (b'screen sample():\n    $  \n  values = [\n  1,\n  2,\n  ]\n\n'
+                b'    frame:\n        text "OK"\n')
+    for name in ('ui.rpy', 'native.rpy'):
+        (game / name).write_bytes(original)
+    bad = game / 'bad.rpy'
+    bad.write_bytes(original.replace(b'  ]', b'  ,'))
+    single = game / 'single.rpy'
+    single.write_bytes(original.replace(b'$  ', b'$ a = 1'))
+    errors = [re.match(r'(.+):(\d+):(.*)', 'game/' + name + ':3: Indentation mismatch.')
+              for name in ['ui.rpy', 'native.rpy', 'bad.rpy', 'single.rpy']]
+    assert _repair_screen_blocks(tmp_path, errors, {'game/ui.rpy', 'game/bad.rpy', 'game/single.rpy'}) == 1
+    result = (game / 'ui.rpy').read_bytes()
+    assert b'    python:\n        values = [' in result
+    assert result.endswith(b'    frame:\n        text "OK"\n')
+    assert (game / 'native.rpy').read_bytes() == original
+    assert bad.read_bytes() == original.replace(b'  ]', b'  ,')
+    assert single.read_bytes() == original.replace(b'$  ', b'$ a = 1')
+
+
+def test_no_script_or_path_in_sdk_error_log(tmp_path, monkeypatch):
+    work = _make_source_game(tmp_path, script='label start:\n    return\n')
+    _make_fake_sdk(monkeypatch, tl_script='', results=[{
+        'success': False, 'message': 'rc 1',
+        'output': 'private-script-content\nException: Could not load file C:\\private\\title.rpyc.'}])
+    logger = _RecorderLogger()
+
+    async def rie(fn, *args):
+        return fn(*args)
+
+    with pytest.raises(Exception, match='无法读取编译脚本') as error:
+        asyncio.run(generate_tl_templates('sdk', work, [], None, logger, lambda *a: None, rie))
+    assert 'private' not in str(error.value)
+    assert 'private' not in str(logger.events)
+
+
+def test_screen_repairs_do_not_consume_quarantine_budget(tmp_path, monkeypatch):
+    work = _make_source_game(tmp_path, script='label start:\n    return\n')
+    scripts = [f'game/screen{i}.rpy' for i in range(6)]
+    results = []
+    for rel in scripts:
+        (work / rel).write_bytes(b'screen probe():\n    $     \n        x = 0\n')
+        results.append({'success': False, 'message': 'rc 1', 'output':
+                        f'File "{rel}", line 3: preceding one-line python statement does not expect a block.'})
+    results.append({'success': True, 'message': 'ok', 'output': ''})
+    _make_fake_sdk(monkeypatch, tl_script='translate chinese s_1:\n    "Hi"\n', results=results)
+
+    async def rie(fn, *args):
+        return fn(*args)
+
+    result = asyncio.run(generate_tl_templates('sdk', work, scripts, None, _RecorderLogger(), lambda *a: None, rie))
+    assert not result
+    assert all(b'python:' in (work / name).read_bytes() for name in scripts)
+
+
+@pytest.mark.parametrize('body', [
+    b'values = [\n"literal ]", # )\n\n"two",\n]\n',
+    b'  values = {"key": (\n  "a",\n  "b")}\n',
+    b'    values = (\n  1,\n  2)\n',
+])
+@pytest.mark.parametrize('newline', [b'\n', b'\r\n'])
+def test_screen_assignment_containers(tmp_path, body, newline):
+    from services.project_creation import _repair_screen_blocks
+
+    path = tmp_path / 'game' / 'nested' / 'probe.rpy'
+    path.parent.mkdir(parents=True)
+    script = b'screen sample():\n    $  \n\n' + body + b'    text "End"\n'
+    path.write_bytes(script.replace(b'\n', newline))
+    errors = [(None, 'game\\nested\\probe.rpy', '4', 'Indentation mismatch.')] * 2
+    generated = {'game/nested/probe.rpy'}
+    assert _repair_screen_blocks(tmp_path, errors, generated) == 1
+    updated = path.read_bytes()
+    assert b'    python:' + newline + newline + b'        values =' in updated
+    assert updated.endswith(b'    text "End"' + newline)
+    assert updated.count(newline) == script.count(b'\n')
+    assert _repair_screen_blocks(tmp_path, errors, generated) == 0
+
+
+@pytest.mark.parametrize('body', [
+    b'  text "label"\n', b'  v = [1, 2}\n', b'  v = [1]; other = 2\n',
+    b'  v = ["""multi\nline"""]\n', b'  v = [1]\n        action Return()\n',
+    b'  v = [1,\n', b'  v = [\xff]\n', b'\n', b'  v = [1] \\\n',
+])
+def test_screen_ambiguous_assignment_not_rewritten(tmp_path, body):
+    from services.project_creation import _repair_screen_blocks
+
+    path = tmp_path / 'game' / 'ui.rpy'
+    path.parent.mkdir()
+    script = b'screen demo():\n    $\n' + body
+    path.write_bytes(script)
+    errors = [(None, 'game/ui.rpy', '3', 'Indentation mismatch.')]
+    assert not _repair_screen_blocks(tmp_path, errors, {'game/ui.rpy'})
+    assert path.read_bytes() == script
+
+
+def test_screen_invalid_locations_and_sibling_preservation(tmp_path):
+    from services.project_creation import _repair_screen_blocks
+
+    path = tmp_path / 'game' / 'ui.rpy'
+    path.parent.mkdir()
+    source = b'\n\ntext "UI"\n    $\n    a = [1]\n'
+    path.write_bytes(source)
+    errors = [(None, rel, line, 'Indentation mismatch.') for rel, line in [
+        ('game/ui.rpy', '0'), ('game/ui.rpy', '1'), ('game/ui.rpy', '3'), ('game/ui.rpy', '100'),
+        ('game/missing.rpy', '2'), ('game/../external.rpy', '5')]]
+    errors.append((None, 'game/ui.rpy', '5', 'Something else'))
+    (tmp_path / 'external.rpy').write_bytes(source)
+    assert not _repair_screen_blocks(tmp_path, errors, {e[1] for e in errors})
+    assert path.read_bytes() == (tmp_path / 'external.rpy').read_bytes() == source

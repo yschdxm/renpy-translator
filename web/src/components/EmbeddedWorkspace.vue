@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { NButton, NCheckbox, NInput, NModal, NPagination, NSelect, NTag, useDialog, useMessage } from 'naive-ui'
+import { NButton, NCheckbox, NPagination, NSelect, NTag, useDialog, useMessage } from 'naive-ui'
 import { api, toastError } from '../api/client'
 import { useJobTask } from '../composables/useJobTask'
 import { useSessionStore } from '../stores/session'
+import ListSearch from './ListSearch.vue'
+import ReviewModal from './ReviewModal.vue'
+import SelectionBar from './SelectionBar.vue'
+import { pageSelection } from '../lib/pageSelection'
+import './nameReview.css'
 import ReviewAI from './ReviewAI.vue'
 import CodeSnippet from './CodeSnippet.vue'
 
@@ -57,7 +62,15 @@ const list = ref<HTMLElement>()
 let seq = 0
 let timer: ReturnType<typeof setTimeout>
 let closed = false
-const allChecked = computed(() => checked.value.size > 0 && checked.value.size === total.value)
+const pageKeys = computed(() => result.value?.rows.map(r => String(r.id)) ?? [])
+const pageState = computed(() => pageSelection(pageKeys.value, key => checked.value.has(key)))
+function togglePage(value: boolean) {
+  if (locked.value) return
+  for (const key of pageKeys.value) {
+    if (value) checked.value.add(key)
+    else checked.value.delete(key)
+  }
+}
 function verdict(item: Row) {
   if (item.status === 'marked') return tr('人工 · 已提取')
   if (item.status === 'skipped') return tr('人工 · 已跳过')
@@ -67,16 +80,19 @@ function verdict(item: Row) {
 }
 async function load(bucket: Tab | '' = '', page = 1, retain = false, pick: 'all' | '' = '') {
   if (closed) return
+  const project = session.currentProject
+  const focusId = row.value?.id
   const request = ++seq
   loading.value = true
   try {
     const data = await api.post<Page>('/api/current/embedded/review/page',
       {tab: bucket, processed:bucket==='done' ? processed.value : '', page, search: search.value, kind: kind.value, selection:!!pick})
-    if (request !== seq) return
+    if (request !== seq || project !== session.currentProject) return
     if (data.tab !== result.value?.tab) checked.value.clear()
-    if (pick === 'all') checked.value = new Set(data.chosen)
+    if (pick === 'all' && data.tab === bucket) checked.value = new Set(data.chosen)
     result.value = data
-    position.value = retain ? Math.max(0, Math.min(position.value, data.rows.length-1)) : 0
+    const same = retain ? data.rows.findIndex(r => r.id === focusId) : -1
+    position.value = same >= 0 ? same : retain ? Math.max(0, Math.min(position.value, data.rows.length-1)) : 0
     if (!retain && list.value) list.value.scrollTop = 0
     error.value = false
   } catch (e) {
@@ -94,7 +110,7 @@ async function checkScan() {
   try {
     const res = await api.get<{scanning:boolean}>('/api/current/embedded/review/count')
     if (closed) return
-    if (auto.value && !res.scanning) await load()
+    if (auto.value && !res.scanning) { checked.value.clear(); await load() }
     auto.value = res.scanning
     if (auto.value) poll = setTimeout(checkScan,2500)
   } catch { auto.value = false }
@@ -114,9 +130,11 @@ function act(action: Action, bulk: boolean | 'checked' = false) {
   const chosen = bulk === 'checked'
   const n = chosen ? checked.value.size : action === 'apply' ? data.selected : bulk ? total.value : 1
   const ids = chosen ? [...checked.value].map(Number) : !bulk && row.value && !['apply','scan'].includes(action) ? [row.value.id] : null
+  if (chosen && !n) return
+  const project = session.currentProject
   const payload = { action, ids, processed:data.tab==='done' ? processed.value : '', expected:n, tab:data.tab, page:data.page, search:search.value, kind:kind.value }
   async function submit() {
-    if (locked.value) return
+    if (closed || locked.value || project !== session.currentProject || data !== result.value) return
     loading.value = true
     try {
       const request = () => api.post<{job_id:string}>('/api/current/embedded/review/action',payload)
@@ -149,98 +167,98 @@ function act(action: Action, bulk: boolean | 'checked' = false) {
     : action === 'undo' ? tr('将撤销所选条目的提取或跳过决定。涉及提取时统一重建翻译表，保留已有字符串及译文。其他位置仍可能使用同一文本。')
     : (chosen ? tr('仅处理已勾选的条目，包含其他页面。') : bulk ? tr('作用于本分类当前筛选的所有页面。') : tr('仅处理当前条目。')) +
       (data.tab === 'risk' || (action === 'select' && data.tab === 'drop') ? tr('这些文本还用于逻辑、资源或键名，请先确认用途。') : '')
-  dialog.warning({ maskClosable: false, title: labels[action] + ' · ' + n + tr(' 条'), content: warning,
+  dialog.warning({ maskClosable: false, title: tr(labels[action]) + ' · ' + n + tr(' 条'), content: warning,
     positiveText:tr('确认'), negativeText:tr('取消'), onPositiveClick: submit })
 }
 </script>
 
 <template>
-  <n-modal :show="true" preset="card" :title="tr('内嵌文本审查')" :mask-closable="false"
-    style="width:min(1140px,96vw)" :content-style="{padding: '0'}" @update:show="v => { if (!v) emit('close') }">
-    <template #header-extra>
-      <div class="bar">
-        <span v-if="auto">{{ tr('正在本地扫描…') }}</span>
-        <span v-else-if="isRunning">{{ tr('任务进行中，可在任务中心查看') }}</span>
-        <n-button size="small" :disabled="loading" @click="load(tab, result?.page, true)">{{ tr('刷新') }}</n-button>
-        <n-button size="small" :disabled="locked" @click="act('scan')">{{ tr('重新扫描') }}</n-button>
-        <n-button size="small" type="primary" :disabled="locked || !result?.selected" @click="act('apply')">
-          {{ tr('应用提取') }} {{ result?.selected || 0 }} {{ tr('条') }}
-        </n-button>
-      </div>
+  <review-modal refreshable :refresh-disabled="loading || locked" @refresh="reviewed"
+    kind="workspace" :show="true" :title="tr('内嵌文本审查')" @close="emit('close')">
+    <template #actions>
+      <span v-if="auto">{{ tr('正在本地扫描…') }}</span>
+      <span v-else-if="isRunning">{{ tr('任务进行中，可在任务中心查看') }}</span>
+      <n-button size="small" :disabled="locked" @click="act('scan')">{{ tr('重新扫描') }}</n-button>
+      <ReviewAI v-if="result && tab !== 'done' && tab !== 'selected'" domain="embedded" :filters="{tab,search,kind}" :selected="[...checked]"
+        :disabled="locked || !session.hasTranslator" :run-job="runJob" :finished="reviewed" />
+      <n-button size="small" type="primary" :disabled="locked || !result?.selected" @click="act('apply')">
+        {{ tr('应用提取') }} {{ result?.selected || 0 }} {{ tr('条') }}
+      </n-button>
     </template>
     <div class="workspace">
-      <nav>
-        <button v-for="(title,key) in tabs" :key="key" :aria-pressed="key === tab" :disabled="loading"
-                @click="load(key)">{{ title }} <span>{{ result?.counts[key] || 0 }}</span></button>
-      </nav>
-      <div class="bar toolbar">
-        <n-input v-model:value="search" clearable size="small" style="width:240px" :placeholder="tr('搜索文字、文件或出处')" />
-        <n-select v-model:value="kind" :options="kinds" size="small" style="width:128px" />
+      <div class="toolbar">
+        <nav :aria-label="tr('内嵌文本审查')">
+          <button v-for="(title,key) in tabs" :key="key" :aria-pressed="key === tab" :disabled="loading"
+                @click="load(key)">{{ tr(title) }} <span>{{ result?.counts[key] || 0 }}</span></button>
+        </nav>
+      </div>
+      <div class="toolbar row-controls">
+        <list-search v-model:value="search" :placeholder="tr('搜索文字、文件或出处')" />
+        <n-select v-model:value="kind" :options="kinds" size="small" class="review-scope" />
         <template v-if="row && tab !== 'done' && tab !== 'selected'">
           <n-button v-if="tab === 'keep' && !checked.size" size="small" :disabled="locked" @click="act('select',true)">{{ tr('全部加入') }} {{ total }} {{ tr('条') }}</n-button>
           <n-button v-if="tab === 'drop' && !checked.size" size="small" :disabled="locked" @click="act('skip',true)">{{ tr('全部跳过') }} {{ total }} {{ tr('条') }}</n-button>
-          <span v-if="checked.size">{{ tr('已选') }} {{ checked.size }}</span>
         </template>
         <n-select v-if="tab==='done'" v-model:value="processed" size="small" style="width:140px"
           :options="[{label:tr('全部处理方式'),value:''},{label:tr('已提取'),value:'marked'},{label:tr('已跳过'),value:'skipped'}]" />
-        <ReviewAI v-if="result && tab !== 'done' && tab !== 'selected'"  domain="embedded" :filters="{tab,search,kind}" :selected="[...checked]"
-          :disabled="locked || !session.hasTranslator" :run-job="runJob" :finished="reviewed" />
         <n-button v-if="row && tab === 'selected' && !checked.size" size="small" :disabled="locked" @click="act('reset',true)">{{ tr('移出筛选内') }} {{ total }} {{ tr('条') }}</n-button>
       </div>
       <div v-if="tab==='done'" class="hint">{{ tr('可按已提取、已跳过筛选，也可跨页勾选后一起撤销。撤销提取会保留已保存的译文。') }}</div>
       <div v-else class="hint">{{ tr('扫描只运行本地规则。加入或跳过会自动保存，关闭后可继续。点击“应用提取”才会更新翻译表。') }}</div>
-      <div v-if="error" class="empty">{{ tr('读取失败，请刷新重试。') }}</div>
-      <div v-else-if="row && result" class="panes">
+      <div v-if="error" role="alert" class="empty">{{ tr('读取失败，请刷新重试。') }}</div>
+      <div v-else-if="row && result" class="panes review-split">
         <aside>
-          <div class="bar list-head">
-            <n-checkbox :checked="allChecked" :indeterminate="checked.size > 0 && !allChecked" :disabled="locked"
-              @update:checked="v => v ? load(tab,result?.page,true,'all') : checked.clear()">{{ tr('全选筛选结果（') }}{{ total }} {{ tr('条）') }}</n-checkbox>
+          <div class="list-head">
+            <selection-bar :page="pageState" :count="checked.size" :total="total" :disabled="locked"
+              @toggle="togglePage" @clear="checked.clear()" @filtered="load(tab, result.page, true, 'all')" />
           </div>
           <div ref="list"  class="queue">
             <div class="entry" :class="{current:position===i, picked:checked.has(String(item.id))}" v-for="(item,i) in result.rows" :key="item.id">
               <n-checkbox :disabled="locked" :checked="checked.has(String(item.id))"
                 :aria-label="tr('勾选 ') + item.text" @update:checked="v => v ? checked.add(String(item.id)) : checked.delete(String(item.id))" />
-            <button :aria-current="position === i" @click="position=i">
-              <span>{{ item.file }} · {{ item.line }}</span>
-              <b>{{ item.text }}</b>
-              <span class="verdict"><n-tag size="small" :type="item.ai_keep===1 && item.status==='pending' ? 'success' : item.ai_keep===-1 ? 'warning' : 'default'">{{ verdict(item) }}</n-tag>
-                <n-tag v-if="tab==='risk'" size="small" type="error">{{ tr('存在风险') }}</n-tag>
-                <span v-else>{{ item.hint }}</span></span>
-            </button>
+              <button class="summary" :aria-current="position === i" @click="position=i">
+                <span class="mini">
+                  <span :title="item.file">{{ item.file }} · {{ item.line }}</span>
+                  <n-tag size="small" :type="item.ai_keep===1 && item.status==='pending' ? 'success' : item.ai_keep===-1 ? 'warning' : 'default'">{{ verdict(item) }}</n-tag>
+                </span>
+                <b>{{ item.text }}</b>
+                <span><n-tag v-if="tab==='risk'" size="small" type="error">{{ tr('存在风险') }}</n-tag><template v-else>{{ item.hint || item.ai_reason }}</template></span>
+              </button>
             </div>
           </div>
-          <div class="pager">
+          <div class="list-foot review-pages">
             <n-pagination :page="result.page" size="small" :page-size="30" :item-count="total" :page-slot="5"
               :disabled="loading" @update:page="p => load(tab,p)" />
           </div>
         </aside>
         <main>
           <div :key="row.id" class="detail">
-            <div class="bar">
+            <div class="meta">
               <n-tag size="small" :type="row.ai_keep === 1 ? 'success' : 'default'">{{ row.ai_keep === 1 ? tr('建议提取') : row.ai_keep === 0 ? tr('建议跳过') : tr('未判定') }}</n-tag>
               <span>{{ row.file }} {{ tr('· 第') }} {{ row.line }} {{ tr('行') }}</span>
+              <ReviewAI v-if="!checked.size && tab !== 'done' && tab !== 'selected'" domain="embedded" :one="String(row.id)"
+                :filters="{}" :selected="[]" :disabled="locked || !session.hasTranslator"
+                :run-job="runJob" :finished="reviewed" />
             </div>
-            <h3>{{ row.text }}</h3>
+            <div class="example">
+              <div><label>{{ tr('原文') }}</label><p dir="auto">{{ row.text }}</p></div>
+            </div>
             <div v-if="row.ai_danger" class="risk">{{ tab === 'drop' ? tr('非显示用途') : tr('存在风险') }} {{ tr('· 同一文本可能参与条件判断、资源查找或用作键名，请核对源码后再加入。') }}</div>
-            <p>{{ row.ai_reason || '规则无法确定该文本是否会显示给玩家。可查看源码或使用 AI 精审。' }}</p>
+            <p>{{ row.ai_reason || tr('规则无法确定该文本是否会显示给玩家。可查看源码或使用 AI 精审。') }}</p>
             <p v-if="row.ai_evidence">{{ tr('判定依据 ·') }} {{ row.ai_evidence }}</p>
             <h4>{{ tr('源码上下文') }}</h4>
             <code-snippet :file="row.file" :line="row.line" :literal="row.raw" />
-            <h4>{{ method[0] }}</h4>
-            <p>{{ method[1] }}</p>
+            <h4>{{ tr(method[0]) }}</h4>
+            <p>{{ tr(method[1]) }}</p>
           </div>
-          <footer class="bar">
+          <footer class="review-actions">
             <template v-if="checked.size">
-              <n-button text @click="checked.clear()">{{ tr('清空选择') }}</n-button>
               <n-button v-if="tab==='done'" type="primary" :disabled="locked" @click="act('undo','checked')">{{ tr('撤销所选') }} {{ checked.size }} {{ tr('条') }}</n-button>
               <n-button v-else-if="tab==='selected'" :disabled="locked" @click="act('reset','checked')">{{ tr('移出所选') }} {{ checked.size }} {{ tr('条') }}</n-button>
               <n-button v-else :disabled="locked" @click="act('skip','checked')">{{ tr('跳过所选') }} {{ checked.size }}</n-button>
               <n-button v-if="tab!=='done' && tab!=='selected'" type="primary" :disabled="locked" @click="act('select','checked')">{{ tr('加入待应用') }} {{ checked.size }}</n-button>
             </template>
             <template v-else>
-            <ReviewAI v-if="tab !== 'done' && tab !== 'selected'" domain="embedded" :one="String(row.id)"
-              :filters="{}" :selected="[]" :disabled="locked || !session.hasTranslator"
-              :run-job="runJob" :finished="reviewed" />
             <template v-if="tab === 'done'">
               <n-button v-if="row.status === 'marked'" :disabled="locked" @click="act('undo')">{{ tr('撤销提取') }}</n-button>
               <n-button v-else :disabled="locked" @click="act('reset')">{{ tr('撤销跳过') }}</n-button>
@@ -261,39 +279,12 @@ function act(action: Action, bulk: boolean | 'checked' = false) {
         <n-button v-else-if="result?.selected" @click="load('selected')">{{ tr('查看待应用') }} {{ result.selected }} {{ tr('条') }}</n-button>
       </div>
     </div>
-  </n-modal>
+  </review-modal>
 </template>
 
+<style scoped src="./reviewWorkspace.css"></style>
 <style scoped>
-.workspace { height:min(760px,calc(100dvh - 104px)); display:flex; flex-direction:column; color:var(--rt-text1); }
-.bar, nav, .pager { display:flex; align-items:center; gap:10px; }
-.toolbar,nav { padding:0 22px; border-bottom:1px solid var(--rt-border); }
-.toolbar { padding-block:10px; flex-wrap:wrap; }
-nav button,.queue button { background:transparent; color:inherit; font:inherit; border:none; cursor:pointer; }
-nav button { padding:10px; border-bottom:3px solid transparent; }
-nav button[aria-pressed=true] { color:var(--rt-primary); font-weight:600; border-color:currentColor; }
-nav span { padding:2px 6px; font-size:12px; border-radius:10px; background:var(--rt-surface3); }
-.hint { padding:9px 24px; color:var(--rt-text2); font-size:13px; }
-.panes { flex:1; display:grid; min-height:0; grid-template-columns:36% 1fr; border-top:1px solid var(--rt-border); }
-aside, main { display:flex; flex-direction:column; min-height:0; min-width:0; }
-aside { background:var(--rt-surface1); border-right:1px solid var(--rt-border); }
-.queue,.detail { overflow:auto; flex:1; min-height:0; }
-.entry { display:flex; align-items:center; padding-left:12px; }
-.queue button { min-width:0; display:block; width:100%; padding:12px 16px; text-align:left; border-bottom:1px solid var(--rt-border); }
-.list-head { min-height:46px; justify-content:space-between; padding:0 14px; border-bottom:1px solid var(--rt-border); }
-.queue .verdict { display:flex; gap:8px; align-items:center; }
-.entry.picked { background:color-mix(in srgb,var(--rt-primary) 8%,transparent); }
-.entry:hover { background:var(--rt-surface3); }
-.entry.current, .entry.current:hover { background:var(--rt-surfaceActive); box-shadow:inset 3px 0 var(--rt-primary); }
-.queue span,.queue b { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-.queue span,.detail .bar { font-size:12px; color:var(--rt-text3); }
-.queue b { margin-block:4px; }
-.pager,footer { justify-content:center; padding:14px; border-top:1px solid var(--rt-border); }
-footer { justify-content:flex-end; }
-.detail { padding:22px 26px; overflow-wrap:anywhere; }
-.detail h3 { white-space:pre-wrap; }
 .detail h4 { margin:18px 0 8px; }
-.detail p { color:var(--rt-text2); }
+.detail > p { color:var(--rt-text2); }
 .risk { background:var(--rt-warningBg); color:var(--rt-warning); padding:10px; border-radius:6px; }
-.empty { flex:1; display:grid; justify-items:center; align-content:center; gap:16px; }
 </style>

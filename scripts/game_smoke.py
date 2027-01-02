@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -14,10 +15,67 @@ from zipfile import ZipFile
 
 from smoke import Model, ROOT, job, service
 from services.translation_targets import DEFAULT, resolve
+import game_player
 
 
-def make_game(target):
+# Only the synthetic cross-host sample includes a real main menu and a save slot.
+VISUAL = r'''
+init python:
+    import os
+    import io
+    def probe_path(name):
+        return os.path.join(os.environ["RT_VISUAL_PROBE"], name)
+    def probe_frame(stage, message):
+        renpy.scene()
+        renpy.show("caption", what=Text(message, size=38, color="#fff"),
+                   at_list=[center])
+        renpy.pause(.55, hard=True)
+        renpy.screenshot(probe_path(stage + ".png"))
+    def visual_line(what, **kwargs):
+        filename = probe_path("lines.txt")
+        probe_frame("second" if os.path.exists(filename) else "first", what)
+        with io.open(filename, "a", encoding="utf-8") as f:
+            f.write(what + u"\n")
+
+screen probe_options():
+    vbox:
+        textbutton "A" action Return(1)
+        textbutton "B" action Return(2)
+    timer .35 action Return(2)
+
+label main_menu:
+    if os.environ.get("RT_VISUAL_PHASE") == "reload":
+        $ renpy.load("probe")
+    $ probe_frame("menu", "START")
+    return
+
+label after_load:
+    python:
+        with io.open(probe_path("loaded"), "w", encoding="utf-8") as f:
+            f.write(u"branch-%d" % probe_choice)
+        renpy.quit()
+'''
+
+SAVE = '''
+    if os.environ.get("RT_VISUAL_PHASE") == "play":
+        call screen probe_options
+        $ probe_choice = _return
+        $ renpy.checkpoint()
+        $ renpy.take_screenshot()
+        $ renpy.save("probe")
+        $ renpy.quit()
+'''
+
+
+def make_game(target, *, visual=False, mobile=False):
     layer_literal = json.dumps(target.layer)
+    draw = '''
+        if os.environ.get("RT_VISUAL_PHASE"):
+            return visual_line(what)''' if visual else ''
+    if mobile:
+        draw = '''
+        if renpy.android:
+            return renpy.say(None, what)'''
     return f'''
 define config.save_directory = None
 define config.name = "Local probe"
@@ -26,7 +84,7 @@ init python:
     from renpy.arguments import register_command
     def record_line(what, **kwargs):
         import io
-        import os
+        import os{draw}
         with io.open(os.path.join(config.basedir, "observed.txt"), "a", encoding="utf-8") as out:
             out.write(what + u"\\n")
 
@@ -39,15 +97,17 @@ init python:
 label start:
     record_line "Harbor one"
     jump harbor_two
-'''
+''' + (VISUAL if visual else '')
 
 
 GAME = make_game(resolve(DEFAULT))
 
 
-SECOND = '''
+SECOND_BODY = '''
 label harbor_two:
     record_line "Harbor two"
+'''
+SECOND = SECOND_BODY + '''
     return
 '''
 
@@ -178,7 +238,29 @@ def verify_export(play_dir, target, language_switch='default'):
         assert switch_re.search(float_text), f'浮标未切换到目标层 {target.layer}'
 
 
-def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
+def mobile_packages(api, project, home, output):
+    """Build a fresh pair with the same disposable identity. No device access."""
+    from uuid import uuid4
+    package = 'org.rtprobe.g' + uuid4().hex
+    files = {}
+    for name in ('first.apk', 'upgrade.apk'):
+        batch = job(api, project + '/export/game', body=dict(
+            targets=['android'], language_switch='default',
+            android=dict(identity='probe', package=package, license=False)), polls=18000)
+        apk = home / 'exports' / 'probe' / f'probe-translated-{batch}-android.apk'
+        with ZipFile(apk) as z:
+            if 'AndroidManifest.xml' not in z.namelist() or z.testzip():
+                raise ValueError('invalid synthetic APK')
+        files[name] = apk
+    output.mkdir(parents=True)
+    for name, apk in files.items():
+        shutil.copyfile(apk, output / name)
+    manifest = {'package': package, 'hashes': {n: game_player.digest(p) for n, p in files.items()}}
+    (output / 'android.json').write_text(json.dumps(manifest), encoding='utf-8')
+
+
+def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None, platforms=False,
+        output=None, host=None, android_output=None):
     target = resolve(target_locale)
     from sdk_manager import SDKManager
     import prompt_store
@@ -192,10 +274,12 @@ def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
     if not SDKManager().is_valid_sdk(original):
         raise SystemExit(f'本机未安装 SDK {version}')
     sdk = home / 'tools' / original.name
-    shutil.copytree(original, sdk)
+    shutil.copytree(original, sdk, ignore=shutil.ignore_patterns(
+        'rapt', '*.keystore', '*.jks', '*.p12', 'local.properties'))
     install_font(home, sdk, version, font)
     verify_language_matrix(home, sdk)
-    game_script = make_game(target)
+    game_script = make_game(target, visual=bool(output), mobile=bool(android_output))
+    second_script = SECOND_BODY + SAVE + '    return\n' if output else SECOND
     source = home / 'source'
     (source / 'game').mkdir(parents=True)
     (source / 'game/script.rpy').write_text(game_script, encoding='utf-8')
@@ -203,12 +287,19 @@ def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
     # 分开运行原始副本，确保缓存、存档与执行标记不会被导入。
     raw = home / 'raw'
     shutil.copytree(source, raw)
-    (raw / 'game/second.rpy').write_text(SECOND, encoding='utf-8')
+    (raw / 'game/second.rpy').write_text(second_script, encoding='utf-8')
     play(sdk, raw, ['Harbor one', 'Harbor two'])
+    if output:
+        control = home / 'control'
+        control.mkdir()
+        game_player.run_game([SDKManager().get_renpy_exe(sdk), raw], control,
+                             ['Harbor one', 'Harbor two'])
+        print('original visual control passed', version, flush=True)
     second_file = 'game/second.rpyc' if compiled else 'game/second.rpy'
     before = (raw / second_file).read_bytes()
     (source / second_file).write_bytes(before)
     print('original game passed', version, flush=True)
+    exports = {}
     with service(home, exe) as (api, _, proc):
         job(api, 'projects/create', body=build_create_payload(source, target))
         for _ in range(100):
@@ -217,15 +308,15 @@ def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
             time.sleep(.1)
         else:
             raise TimeoutError('项目初始化任务未结束')
-        api('session/open', dict(name='probe'))
-        rows = api('current/texts/dialogue')['rows']
+        project = 'sessions/' + api('sessions', dict(name='probe'))['sid']
+        rows = api(project + '/texts/dialogue')['rows']
         assert {r['original_text'] for r in rows} == {'Harbor one', 'Harbor two'}
         api('configs', dict(name='sample', model='mock', api_key='fixture-only-secret',
                             api_base=f'http://127.0.0.1:{model.server_port}/v1',
                             provider='custom', max_context=32768, max_tokens=4096))
         api('configs/sample/activate', {})
         assert len({r['file_path'] for r in rows}) == 2
-        path = 'current/texts/dialogue/translate-all'
+        path = project + '/texts/dialogue/translate-all'
         if model.RequestHandlerClass is BlockingModel:
             failed = api(path, {})['job_id']
             try:
@@ -243,17 +334,42 @@ def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
     with service(home, exe) as (api, _, _):
         assert api('jobs/' + failed)['status'] == expected
         assert len(model.calls) == 1
-        second = next(row for row in rows if row['original_text'] == 'Harbor two')
-        api('current/texts/dialogue/' + str(second['id']), dict(translated_text=manual), 'PATCH')
+        project = 'sessions/' + api('sessions', dict(name='probe'))['sid']
+        base = project + '/texts/dialogue'
+        second = next(row for row in api(base)['rows'] if row['original_text'] == 'Harbor two')
+        api(base + '/' + str(second['id']), dict(
+            translated_text=manual, expected_revision=second['row_revision'],
+            expected_translation=second['translated_text'], source_version=second['source_version'],
+            tl_language=second['tl_language']), 'PATCH')
         job(api, f'jobs/{failed}/resume')
         assert not api(f'jobs/{failed}/resume', {})['job_id']
         assert len(model.calls) == 2
         sent = json.dumps(model.calls[-1]['messages'], ensure_ascii=False)
         assert sent.count(prompt_store.REGISTRY['target.' + target.locale].default_text) == 1
         assert 'Harbor one' in sent and 'Harbor two' not in sent
-        translated = {r['original_text']: r['translated_text'] for r in api('current/texts/dialogue')['rows']}
+        translated = {r['original_text']: r['translated_text'] for r in api(project + '/texts/dialogue')['rows']}
         assert translated == {'Harbor one': model.translation, 'Harbor two': manual}
-        job(api, 'current/export/game', body=dict(shell=False, language_switch='default'))
+        job(api, project + '/export/game', body=dict(shell=False, language_switch='default'))
+        if platforms:
+            job(api, project + '/export/game', body=dict(targets=['pc', 'mac'], language_switch='default'), polls=3000)
+            for target_os in ('pc', 'mac'):
+                archive, = (home / 'exports/probe').glob(f'probe-translated-*-{target_os}.zip')
+                exports[target_os] = archive
+                with ZipFile(archive) as dist:
+                    assert dist.testzip() is None
+                    root = home / ('check-' + target_os)
+                    dist.extractall(root)
+                    story, = root.glob('**/game/script.rpy')
+                    verify_export(story.parent.parent, target, language_switch='default')
+                    if target_os == 'pc' and sys.platform == 'win32':
+                        base = story.parent.parent
+                        exe_path = base / 'RTprobe.exe'
+                        subprocess.run([str(exe_path), str(base), 'rt_probe'], cwd=base, check=True,
+                                       timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+                        assert (base / 'observed.txt').read_text('utf-8-sig').splitlines() == [
+                            model.translation, manual]
+        if android_output:
+            mobile_packages(api, project, home, android_output)
         assert len(model.calls) == 2
     with ZipFile(home / 'exports/probe/probe-translated.zip') as package:
         assert package.testzip() is None
@@ -264,6 +380,11 @@ def run(home, version, exe, model, compiled, target_locale=DEFAULT, font=None):
     assert (source / second_file).read_bytes() == before
     if compiled:
         assert not (source / 'game/second.rpy').exists()
+    if output:
+        output.mkdir(parents=True)
+        for kind, archive in exports.items():
+            shutil.copyfile(archive, output / f'{kind}.zip')
+        game_player.seal(output, host, version, os.environ.get('GITHUB_SHA', 'local'))
     print(f'exported game passed {version} [{target.locale}] (recovered from {expected})', flush=True)
 
 
@@ -273,24 +394,40 @@ def parse_args(argv=None):
     parser.add_argument('--exe', type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument('--interrupt', action='store_true',
                         help='模型收到请求后中断临时服务进程，默认模拟 401')
+    parser.add_argument('--platforms', action='store_true', help='同时验证 PC 与 macOS 发行包')
     parser.add_argument('--compiled', action='store_true',
                         help='第二个脚本只提供本次合成游戏的 .rpyc，验证包内反编译环境')
     parser.add_argument('--target-locale', default=DEFAULT,
                         help=f'目标语言代码（默认 {DEFAULT}）')
     parser.add_argument('--font', type=lambda p: Path(p).resolve(strict=True), default=None,
                         help='合成测试字体文件路径；省略时使用测试 SDK 附带字体')
-    return parser.parse_args(argv)
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--output', type=Path, help='新目录，仅保存跨平台合成成品与批次摘要')
+    output.add_argument('--android-output', type=Path, help='本地临时身份生成首次安装、升级两个 APK')
+    args = parser.parse_args(argv)
+    if args.output:
+        if args.output.exists() or args.target_locale != 'zh-Hans':
+            parser.error('可视批次需要新目录及简中目标')
+        args.platforms = True
+    if args.android_output and (args.android_output.exists() or os.getenv('CI')):
+        parser.error('APK 验收只允许在本地新目录执行')
+    return args
 
 
 if __name__ == '__main__':
+    import platform
     args = parse_args()
+    host = {'win32': 'win', 'darwin': 'mac'}.get(sys.platform,
+        'arm' if platform.machine().lower() in ('aarch64', 'arm64') else 'linux')
     target = resolve(args.target_locale)
     with tempfile.TemporaryDirectory(prefix='rt-game-') as tmp:
         home = Path(tmp)
         os.environ.update(RT_HOME=tmp, APPDATA=str(home / 'profile'), RENPY_DISABLE_SOUND='1',
+                          PYTHON_DOTENV_DISABLED='1', RT_LAN_ENABLED='false',
                           SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy',
                           RENPY_PATH_TO_SAVES=str(home / 'saves'))
-        for key in ('OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY'):
+        for key in ('OPENAI_API_KEY', 'DEEPSEEK_API_KEY', 'ANTHROPIC_API_KEY',
+                    'RT_VISUAL_PROBE', 'RT_VISUAL_PHASE'):
             os.environ.pop(key, None)
         handler = BlockingModel if args.interrupt else Model
         with ThreadingHTTPServer(('127.0.0.1', 0), handler) as model:
@@ -300,6 +437,7 @@ if __name__ == '__main__':
             threading.Thread(target=model.serve_forever, daemon=True).start()
             try:
                 run(home, args.sdk, args.exe, model, args.compiled,
-                    target_locale=target.locale, font=args.font)
+                    target_locale=target.locale, font=args.font, platforms=args.platforms,
+                    output=args.output, host=host, android_output=args.android_output)
             finally:
                 model.shutdown()

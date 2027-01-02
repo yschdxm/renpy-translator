@@ -25,9 +25,6 @@ vi.mock('vue-router', () => ({
 vi.mock('../src/components/PageHeader.vue', () => ({
   default: { props: ['title'], template: '<header>{{ title }}</header>' },
 }))
-vi.mock('../src/components/MarkupIssuesDialog.vue', () => ({
-  default: { props: ['show'], template: '<div v-if="show" />' },
-}))
 vi.mock('../src/components/OverrideConflictsDialog.vue', () => ({
   default: { props: ['show'], template: '<div v-if="show" />' },
 }))
@@ -131,6 +128,11 @@ describe('fontSampleFor 与 checkGlyphCoverage', () => {
     const th = fontSampleFor(TH_TARGET)
     expect(th.rtl).toBe(false)
     expect(th.riskNote).toContain('泰语')
+  })
+
+  it('塞尔维亚语原文按识别的文字系统检查字形', () => {
+    expect(fontSampleFor({ locale: 'sr-Latn' }).probe).toContain('čoveče')
+    expect(fontSampleFor({ locale: 'sr' }).probe).toContain('Здраво')
   })
 
   it('未知目标语言标记为不可自动校验且不提供虚假探针', () => {
@@ -279,6 +281,35 @@ describe('ExportPage 与 FontConfigPage 目标字体检查', () => {
     expect(warn.text()).toContain('こ ん')
     expect(warn.text()).toContain('请勿视为可用字体')
     w.unmount()
+  })
+
+  it('字体配置的默认、原字体和替换预览均显示游戏原文，刷新后去重或移除旧样文', async () => {
+    const cfg = {
+      detected: [{ id: 'file:a.ttf', name: 'a.ttf', path: 'a.ttf', source: 'file', preview: true }],
+      software: [{ name: 'demo.ttf' }], default: 'demo.ttf', replacements: {},
+      target: JA_TARGET,
+    }
+    vi.mocked(api.get).mockResolvedValueOnce({ ...cfg, source_locale: 'ar' })
+    const restore = stubCanvas(new Set())
+    const w = mount(() => h(NConfigProvider, { locale: zhCN }, () => h(FontConfigPage)))
+    try {
+      await flushPromises()
+      const samples = () => w.findAll('.font-previews').map(group =>
+        group.findAll('.font-preview__sample').map(el => el.text()))
+      const expected = ['こんにちは 世界', 'مرحبا بالعالم', PREVIEW_SAMPLE]
+      expect(samples()).toEqual([expected, expected, expected])
+      expect(w.get('[lang="ar"] .font-preview__sample').attributes('dir')).toBe('rtl')
+      for (const source_locale of ['ja', 'zh-Hans', null, undefined]) {
+        vi.mocked(api.get).mockResolvedValueOnce({ ...cfg, source_locale })
+        await w.get('button[aria-label="刷新"]').trigger('click')
+        await flushPromises()
+        expect(samples()).toEqual(Array(3).fill(['こんにちは 世界', PREVIEW_SAMPLE]))
+      }
+      expect(api.put).not.toHaveBeenCalled()
+    } finally {
+      w.unmount()
+      restore()
+    }
   })
 
   it('FontConfigPage 从接口读取 target 后展示风险提醒', async () => {

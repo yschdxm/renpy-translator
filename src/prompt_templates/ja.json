@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "見出し付きの翻訳スタイルガイド（未設定の場合は省略）",
       "characters_text": "今回の翻訳に関係する登場人物の名前の一覧（該当者がいない場合は省略）",
-      "glossary_text": "今回の翻訳に関係する用語集の項目（該当する用語がない場合は省略）",
+      "glossary_text": "内蔵 UI 文字列の参照訳 + 用語集",
       "character_profile": "話し手のプロフィール（ある場合のみ末尾に追加）",
       "target_language": "プロジェクトで指定した翻訳先の言語",
       "target_language_rules": "翻訳先の言語に固有の表記・翻訳ルール"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "見出し付きの翻訳スタイルガイド（未設定の場合は省略）",
       "characters_text": "今回の翻訳に関係する登場人物の名前の一覧（該当者がいない場合は省略）",
-      "glossary_text": "今回の翻訳に関係する用語集の項目（該当する用語がない場合は省略）",
+      "glossary_text": "内蔵 UI 文字列の参照訳 + 用語集",
       "target_language": "プロジェクトで指定した翻訳先の言語",
       "target_language_rules": "翻訳先の言語に固有の表記・翻訳ルール"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "翻訳先の言語：[[target_language]]\n[[target_language_rules]]\n\n【依頼内容】\nこの人物のセリフを分析し、日本語でプロフィールをまとめてください。名前もセリフも翻訳しないでください。\n\n【基本ルール】\n- [cleo_name] や [mc_name] などの Ren'Py の変数は、表記を一切変えずに残してください。\n- 話し方を分析する際は、{i}、{/i}、{size=-5} などの装飾タグを無視してください。\n- $ で始まるコード上の変数は翻訳しないでください。\n- 翻訳に関する助言は、この人物のセリフに限ってください。\n\n【出力形式】\n以下の英語の項目名と順序をそのまま使い、最後に自己点検の結果も記入してください。\n\nPersonality: <性格をよく表す特徴>\nSpeech: <口調、文の長さ、言葉遣いの硬さやくだけ具合、感情の表し方>\nVerbal tics: <口癖、よく挟む言葉、特徴的な語尾など。なければ「なし」>\nForms of address: <相手をどう呼ぶか。名前、愛称、敬称、蔑称などの具体例を添える>\nAppearance: <外見の特徴>\nHabits: <習慣や繰り返し見られる行動>\nRelationships: <ほかの登場人物との関係>\nBackstory: <人物像を理解するうえで重要な生い立ちや過去の出来事>\nRole: <物語の中で果たす役割>\nSample lines: <この人物らしい話し方がよく表れたセリフを原文のまま 1～2 行引用>\nTone advice: <翻訳先の言語で使うとよい間投詞、助詞、語尾や、避けたい表現など。なければ「なし」>\nTranslation advice: <口調、言葉選び、独特の言い回しを訳文でどう表現するか>\n\n[SELF-CHECK]\nInsufficient evidence: <セリフからは裏付けられない特徴を列挙。なければ「なし」>\n\n# 話し方の特徴が検出された場合のみ、見出しとともに挿入します。\n[[?style_signals]]\n\n【入力】\n人物名：「[[en_name]]」\nバッチ番号：[[batch_idx1]] / [[total_batches]]\nセリフ：\n[[lines_text]]",
+    "default_text": "翻訳先の言語：[[target_language]]\n[[target_language_rules]]\n\n【依頼内容】\nこの人物のセリフを分析し、日本語でプロフィールをまとめてください。名前もセリフも翻訳しないでください。\n\n【基本ルール】\n- [cleo_name] や [mc_name] などの Ren'Py の変数は、表記を一切変えずに残してください。\n- 話し方を分析する際は、{i}、{/i}、{size=-5} などの装飾タグを無視してください。\n- $ で始まるコード上の変数は翻訳しないでください。\n- 翻訳に関する助言は、この人物のセリフに限ってください。\n\n【出力形式】\n以下の英語の項目名と順序をそのまま使い、最後に自己点検の結果も記入してください。\n\nPersonality: <性格をよく表す特徴>\nSpeech: <口調、文の長さ、言葉遣いの硬さやくだけ具合、感情の表し方>\nVerbal tics: <口癖、よく挟む言葉、特徴的な語尾など。なければ「なし」>\nForms of address: <相手をどう呼ぶか。名前、愛称、敬称、蔑称などの具体例を添える>\nAppearance: <外見の特徴>\nHabits: <習慣や繰り返し見られる行動>\nRelationships: <ほかの登場人物との関係>\nBackstory: <人物像を理解するうえで重要な生い立ちや過去の出来事>\nRole: <物語の中で果たす役割>\nSample lines: <この人物らしい話し方がよく表れたセリフを原文のまま 1～2 行引用>\nTone advice: <翻訳先の言語で使うとよい間投詞、助詞、語尾や、避けたい表現など。なければ「なし」>\nTranslation advice: <口調、言葉選び、独特の言い回しを訳文でどう表現するか>\n\n[SELF-CHECK]\nInsufficient evidence: <セリフからは裏付けられない特徴を列挙。なければ「なし」>\n\n[[?dict_block]]\n\n# 話し方の特徴が検出された場合のみ、見出しとともに挿入します。\n[[?style_signals]]\n\n【入力】\n人物名：「[[en_name]]」\nバッチ番号：[[batch_idx1]] / [[total_batches]]\nセリフ：\n[[lines_text]]",
     "value_titles": {
       "style_signals": "【自動検出した話し方の特徴（実際のセリフと照合してください）】"
     },
@@ -235,7 +235,8 @@
       "total_batches": "バッチの総数",
       "style_signals": "自動検出した話し方の特徴（検出時のみ見出し付きで挿入）",
       "target_language": "プロジェクトで指定した翻訳先の言語",
-      "target_language_rules": "翻訳先の言語に固有の表記・翻訳ルール"
+      "target_language_rules": "翻訳先の言語に固有の表記・翻訳ルール",
+      "dict_block": "用語集"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "翻訳先の言語：[[target_language]]\n[[target_language_rules]]\n\nあなたはゲーム翻訳の専門家です。以下の 2 つの作業を行ってください。\n\n【依頼内容】\n1. この人物の名前を翻訳先の言語に訳してください。セリフから性格、生い立ち、文化的背景を読み取り、人物像に合わせて音写、意訳、またはその組み合わせを選んでください。名前に込められた言葉遊び、音の響きから生まれる連想、文化的な含みを生かし、ほかの人物の既存の訳名と調和させてください。\n2. セリフをもとに、日本語で人物のプロフィールをまとめてください。セリフの例は原文のまま引用してください。\n\n【基本ルール】\n- [cleo_name] や [mc_name] などの Ren'Py の変数は、表記を一切変えずに残してください。\n- 話し方を分析する際は、{i}、{/i}、{size=-5} などの装飾タグを無視してください。\n- $ で始まるコード上の変数は翻訳しないでください。\n- 翻訳に関する助言は、この人物のセリフに限ってください。\n\n【出力形式】\n以下の形式と英語の項目名をそのまま使い、ほかの文章は付け加えないでください。\n\n[NAME]\nTranslation: <翻訳先の言語での人物名>\n\n[PROFILE]\nPersonality: <性格をよく表す特徴>\nSpeech: <口調、文の長さ、言葉遣いの硬さやくだけ具合、感情の表し方>\nVerbal tics: <口癖、よく挟む言葉、特徴的な語尾など。なければ「なし」>\nForms of address: <相手をどう呼ぶか。名前、愛称、敬称、蔑称などの具体例を添える>\nAppearance: <外見の特徴>\nHabits: <習慣や繰り返し見られる行動>\nRelationships: <ほかの登場人物との関係>\nBackstory: <人物像を理解するうえで重要な生い立ちや過去の出来事>\nRole: <物語の中で果たす役割>\nSample lines: <この人物らしい話し方がよく表れたセリフを原文のまま 1～2 行引用>\nTone advice: <翻訳先の言語で使うとよい間投詞、助詞、語尾や、避けたい表現など。なければ「なし」>\nTranslation advice: <口調、言葉選び、独特の言い回しを訳文でどう表現するか>\n\n[SELF-CHECK]\nInsufficient evidence: <セリフからは裏付けられない特徴を列挙。なければ「なし」>\n\n# 既存の訳名がある場合のみ、見出しとともに挿入します。\n[[?dict_block]]\n\n# 話し方の特徴が検出された場合のみ、見出しとともに挿入します。\n[[?style_signals]]\n\n【入力】\n人物名：「[[en_name]]」\nバッチ番号：[[batch_idx1]] / [[total_batches]]\nセリフ：\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "【参考資料：既存の訳名】",
+      "dict_block": "[人名一覧 + 用語集]",
       "style_signals": "【自動検出した話し方の特徴（実際のセリフと照合してください）】"
     },
     "name": "人物像の分析・人名翻訳と分析",
@@ -257,7 +258,7 @@
       "lines_text": "今回のバッチに含まれるセリフ",
       "batch_idx1": "今回のバッチ番号（1 から開始）",
       "total_batches": "バッチの総数",
-      "dict_block": "既存の訳名の一覧（ある場合のみ見出し付きで挿入）",
+      "dict_block": "人名一覧 + 用語集",
       "style_signals": "自動検出した話し方の特徴（検出時のみ見出し付きで挿入）",
       "target_language": "プロジェクトで指定した翻訳先の言語",
       "target_language_rules": "翻訳先の言語に固有の表記・翻訳ルール"

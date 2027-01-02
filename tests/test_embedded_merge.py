@@ -84,12 +84,38 @@ def test_migration_adds_new_columns(tmp_path):
     db.merge_embedded_candidates([_cand()])  # 触发连接与迁移
     cols = {r[1] for r in db._conn.execute(
         "PRAGMA table_info(embedded_candidates)")}
-    assert 'ai_evidence' in cols and 'apply_path' in cols
+    assert {'ai_evidence', 'apply_path', 'table_only'} <= cols
+    assert db._conn.execute("SELECT table_only FROM embedded_candidates").fetchone()[0] == 0
     n = db._conn.execute(
         "SELECT COUNT(*) FROM sqlite_master "
         "WHERE name='embedded_verdict_log'").fetchone()[0]
     assert n == 1
     db.close()
+
+
+def test_changed_display_role_rolls_back_on_later_insert_failure(tmp_path):
+    from contextlib import closing
+    import pytest
+
+    with closing(_make_db(tmp_path)) as db:
+        c = _cand()
+        rid = db.merge_embedded_candidates([c])[0]['id']
+        db.update_embedded_apply_paths({rid: 'wrap'})
+        db.set_embedded_status([rid], 'marked')
+        db._conn.execute("""CREATE TRIGGER stop_merge BEFORE INSERT ON embedded_candidates
+            BEGIN SELECT RAISE(ABORT, 'test interrupted'); END""")
+        c.table_only = True
+        with pytest.raises(sqlite3.IntegrityError, match='test interrupted'):
+            db.merge_embedded_candidates([c, _cand(line=2)], full_scan=True)
+    with closing(_make_db(tmp_path)) as db:
+        saved = db.get_embedded_candidate(rid)
+        assert not saved['table_only'] and saved['apply_path'] == 'wrap'
+        assert saved['status'] == 'marked'
+        db._conn.execute("DROP TRIGGER stop_merge")
+        assert db.merge_embedded_candidates([c], full_scan=True) == []
+        saved = db.get_embedded_candidate(rid)
+        assert saved['table_only'] and saved['apply_path'] == 'table'
+        assert saved['status'] == 'marked'
 
 
 def test_verdict_log_and_flip_history(tmp_path):

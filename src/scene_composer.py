@@ -21,6 +21,7 @@ from typing import Optional
 from PIL import Image
 
 from source_tree import SourceTree
+from services.transfer_progress import subprogress, tracked
 
 _IMAGE_EXTS = {'.png', '.jpg', '.jpeg', '.webp'}
 _AUTO_EXCLUDE = {'cache', 'saves', 'tl', 'gui'}  # gui 多为界面素材，不进索引
@@ -102,7 +103,7 @@ class LayeredImageDef:
 class ImageResolver:
     """图像名 → 文件路径 解析器（一次构建，全项目复用）"""
 
-    def __init__(self, source_root: str):
+    def __init__(self, source_root: str, progress=None):
         """source_root: game/game 所在目录（与 SourceTree 基准一致）"""
         self.root = Path(source_root)
         self._auto: dict[tuple, Path] = {}   # 组件元组（含目录） → 文件
@@ -118,15 +119,15 @@ class ImageResolver:
         # 游戏画面尺寸（config.screen_width/height，默认 1920x1080）
         self.screen_w = 1920
         self.screen_h = 1080
-        self._build_explicit()
-        self._build_transforms()
-        self._build_auto()
+        self._build_explicit(subprogress(progress, 0, 0.3))
+        self._build_transforms(subprogress(progress, 0.3, 0.6))
+        self._build_auto(subprogress(progress, 0.6, 1))
 
     # ---- 索引构建 ----
 
-    def _build_explicit(self):
+    def _build_explicit(self, progress=None):
         tree = SourceTree(str(self.root))
-        for rel in tree.files():
+        for rel in tracked(tree.files(), progress, '正在索引图像定义'):
             lines = tree.lines(rel)
             block_name = None       # image x: 块的组件名
             block_indent = -1
@@ -192,11 +193,11 @@ class ImageResolver:
                 if m:
                     self.char_image_tags.setdefault(m.group(1), m.group(2))
 
-    def _build_transforms(self):
+    def _build_transforms(self, progress=None):
         """transform 块静态属性采集（静帧取块首，动画行即停）；
         顺带读游戏画面尺寸（config.screen_width/height）"""
         tree = SourceTree(str(self.root))
-        for rel in tree.files():
+        for rel in tracked(tree.files(), progress, '正在索引图像变换'):
             cur_name = None
             cur_props = None
             block_indent = -1
@@ -247,10 +248,9 @@ class ImageResolver:
                 self._explicit.setdefault(key, p)
                 return
 
-    def _build_auto(self):
-        for p in self.root.rglob('*'):
-            if not p.is_file() or p.suffix.lower() not in _IMAGE_EXTS:
-                continue
+    def _build_auto(self, progress=None):
+        images = [p for p in self.root.rglob('*') if p.suffix.lower() in _IMAGE_EXTS and p.is_file()]
+        for p in tracked(images, progress, '正在索引场景图片'):
             rel = p.relative_to(self.root)
             if _AUTO_EXCLUDE & set(rel.parts):
                 continue

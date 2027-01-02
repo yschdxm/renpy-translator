@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from live_app import running, wait_job
+from live_app import running, running_project, wait_job
 
 
 def rejected(response, code, status=400):
@@ -12,7 +12,7 @@ def rejected(response, code, status=400):
 
 
 async def test_model_configuration_contract(tmp_path, monkeypatch):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         base = 'http://127.0.0.1:1/v1'
         cfg = dict(name='fixture', api_base=base, api_key='fixture-only-key', model='mock',
                    provider='custom', max_context=8192, max_tokens=1024)
@@ -30,7 +30,7 @@ async def test_model_configuration_contract(tmp_path, monkeypatch):
         assert (await client.post('configs', json=cfg)).json()['ok']
         rejected(await client.post('configs', json=cfg), 'NAME_EXISTS', 409)
         assert (await client.post('configs/fixture/activate')).json()['ok']
-        assert (await client.get('session')).json()['has_translator']
+        assert (await client.get(client.project)).json()['has_translator']
         view = (await client.get('configs')).json()
         assert view[0]['api_key'] == '***' and view[0]['is_active'] and view[0]['capacity_valid']
         rejected(await client.put('configs/fixture', json=cfg | {'name': 'next'}), 'RENAME_NOT_ALLOWED')
@@ -55,7 +55,7 @@ async def test_model_configuration_contract(tmp_path, monkeypatch):
         assert seen == [(base, cfg['api_key'])] * 2
         assert state.translator is not None
         assert (await client.delete('configs/fixture')).json()['ok']
-        assert not (await client.get('session')).json()['has_translator']
+        assert not (await client.get(client.project)).json()['has_translator']
         for response in (await client.delete('configs/fixture'), await client.get('configs/fixture/key'),
                          await client.put('configs/fixture', json=cfg),
                          await client.post('configs/fixture/activate')):
@@ -63,44 +63,45 @@ async def test_model_configuration_contract(tmp_path, monkeypatch):
 
 
 async def test_prompt_layers_and_translation_options(tmp_path, chinese_desktop):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         pid = 'scene.summary'
         path = 'prompts/' + pid
 
-        async def current():
-            prompts = (await client.get('prompts')).json()['prompts']
+        async def current(home=False):
+            prompts = (await client.get('prompts' if home else client.project + '/prompts')).json()['prompts']
             return next(entry for entry in prompts if entry['id'] == pid)
 
         before = await current()
         for scope, value in [('global', '全局模板'), ('project', '项目模板')]:
-            saved = await client.put(path, json={'scope': scope, 'text': value})
+            saved = await client.put(path if scope == 'global' else client.project + '/' + path, json={'scope': scope, 'text': value})
             assert saved.json()['warnings']
             assert (await current())['effective_text'] == value
         rejected(await client.put(path, json={'scope': 'other', 'text': 'x'}), 'BAD_SCOPE')
-        rejected(await client.put(path, json={'scope': 'project', 'text': ' '}), 'EMPTY_TEXT')
+        rejected(await client.put(client.project + '/' + path, json={'scope': 'project', 'text': ' '}), 'EMPTY_TEXT')
         rejected(await client.put('prompts/missing', json={'scope': 'project', 'text': 'x'}), 'NO_PROMPT', 404)
         rejected(await client.post(path + '/reset', json={'scope': 'other'}), 'BAD_SCOPE')
         rejected(await client.post('prompts/missing/reset'), 'NO_PROMPT', 404)
-        assert (await client.post('session/close')).is_success
-        assert (await current())['effective_text'] == '全局模板'
-        rejected(await client.put(path, json={'scope': 'project', 'text': 'x'}), 'NEED_PROJECT')
-        assert (await client.post('session/open', json={'name': 'sample'})).is_success
+        (await client.delete(client.project)).raise_for_status()
+        assert (await current(home=True))['effective_text'] == '全局模板'
+        rejected(await client.put(path, json={'scope': 'project', 'text': 'x'}), 'BAD_SCOPE', 409)
+        opened = (await client.post('sessions', json={'name': 'sample'})).raise_for_status().json()
+        client.project = 'sessions/' + opened['sid']
         assert (await current())['effective_text'] == '项目模板'
-        assert (await client.post(path + '/reset', json={'scope': 'project'})).is_success
+        (await client.post(client.project + '/' + path + '/reset', json={'scope': 'project'})).raise_for_status()
         assert (await current())['effective_text'] == '全局模板'
-        assert (await client.post(path + '/reset')).is_success
+        (await client.post(path + '/reset', json={'scope': 'global'})).raise_for_status()
         assert (await current())['effective_text'] == before['default_text']
-        assert (await client.post('prompts/reset')).is_success
+        (await client.post('prompts/reset', json={'scope': 'global'})).raise_for_status()
 
-        url = 'current/translate-options'
+        url = client.project + '/translate-options'
         initial = (await client.get(url)).json()
         for invalid, code in [({}, 'BAD_OPTIONS'), ({'preset': 'bogus'}, 'BAD_PRESET'),
                               ({'context_lines': -1}, 'BAD_CONTEXT_LINES'),
                               ({'flags': {'context': 'yes'}}, 'BAD_FLAGS')]:
             rejected(await client.put(url, json=invalid), code)
             assert (await client.get(url)).json() == initial
-        assert (await client.put(url, json={'preset': 'bulk', 'context_lines': 7})).json()['preset'] == 'bulk'
-        custom = (await client.put(url, json={'flags': {'context': True}})).json()
+        assert (await client.put(url, json={'preset': 'bulk', 'context_lines': 7, 'expected_revision': initial['revision']})).json()['preset'] == 'bulk'
+        custom = (await client.put(url, json={'flags': {'context': True}, 'expected_revision': 1})).json()
         assert custom['preset'] == 'custom' and custom['context_lines'] == 7
         assert (await client.get(url)).json() == custom
 
@@ -167,6 +168,22 @@ async def test_schedule_edits_validation_and_real_background_job(tmp_path, kind,
             rejected(res, 'NOT_FOUND', 404)
 
 
+async def test_api_starts_while_frontend_assets_are_being_rebuilt(tmp_path, monkeypatch):
+    from server import app
+
+    dist = tmp_path / 'dist'
+    dist.mkdir()
+    monkeypatch.setattr(app, '_WEB_DIST', dist)
+    async with running(tmp_path) as (client, _):
+        assert (await client.get('bootstrap')).status_code == 200
+        assets = dist / 'assets'
+        assets.mkdir()
+        (assets / 'late.js').write_text('export default 1', encoding='utf-8')
+        response = await client.get('http://127.0.0.1/assets/late.js')
+        assert response.status_code == 200 and response.text == 'export default 1'
+        assert (await client.get('http://127.0.0.1/assets/missing.js')).status_code == 404
+
+
 async def test_spa_handles_navigation_but_missing_api_returns_json(tmp_path, monkeypatch):
     from server import app
 
@@ -217,7 +234,7 @@ async def test_explicit_cache_config_contract_and_inheritance(tmp_path, monkeypa
 
     monkeypatch.setattr(translator_mod, 'AITranslator', FakeTranslator)
 
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         # 非严格布尔值必须拒绝
         for bad_value in ('true', 1, 0, None, []):
             assert (await client.post('configs', json=base_cfg | {'explicit_cache': bad_value})).status_code == 422
@@ -303,3 +320,17 @@ async def test_explicit_cache_config_contract_and_inheritance(tmp_path, monkeypa
         reloaded = {c.name: c for c in state.config_manager.load_all_configs()}
         assert reloaded['cache-test'].explicit_cache is False
         assert reloaded['default-off'].explicit_cache is False
+
+
+async def test_model_configured_without_open_project(tmp_path):
+    async with running(tmp_path) as (client, state):
+        assert not (await client.get('bootstrap')).json()['model_configured']
+        cfg = dict(name='fixture', api_base='http://127.0.0.1:1/v1', api_key='dummy',
+                   model='mock', provider='custom', max_context=8192, max_tokens=1024)
+        (await client.post('configs', json=cfg)).raise_for_status()
+        (await client.post('configs/fixture/activate')).raise_for_status()
+        session = (await client.get('bootstrap')).json()
+        assert session['model_configured'] and not session['has_translator']
+        assert not state.workspaces.runtimes and not hasattr(state, 'translator')
+        (await client.delete('configs/fixture')).raise_for_status()
+        assert not (await client.get('bootstrap')).json()['model_configured']

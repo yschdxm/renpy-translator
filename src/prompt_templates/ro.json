@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Ghidul de stil al operei, cu titlul inclus în conținut; secțiunea se omite când conținutul este gol",
       "characters_text": "Tabelul numelor personajelor, cu titlul inclus în conținut; enumeră numai intrările folosite în acest lot și se omite când este gol",
-      "glossary_text": "Glosar, cu titlul inclus în conținut; enumeră numai intrările folosite în acest lot și se omite când este gol",
+      "glossary_text": "Referință integrată pentru șirurile de interfață + Glosar",
       "character_profile": "Trăsături ale personajului, cu titlul inclus în conținut; secțiunea se omite când conținutul este gol",
       "target_language": "Limba țintă a proiectului",
       "target_language_rules": "Regulile limbii țintă selectate"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Ghidul de stil al operei, cu titlul inclus în conținut; secțiunea se omite când conținutul este gol",
       "characters_text": "Tabelul numelor personajelor folosite în acest lot, dacă există, cu titlul inclus în conținut",
-      "glossary_text": "Intrările din glosar folosite în acest lot, dacă există, cu titlul inclus în conținut",
+      "glossary_text": "Referință integrată pentru șirurile de interfață + Glosar",
       "target_language": "Limba țintă a proiectului",
       "target_language_rules": "Regulile limbii țintă selectate"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "[Analiză / explicații: română]\nLimba țintă: [[target_language]]\n[[target_language_rules]]\n\n[Obiectivul sarcinii]\nAnalizează textul fără a traduce. Examinează replicile următorului personaj și sintetizează-i trăsăturile.\n\n[Reguli de bază]\n- Conținutul dintre paranteze pătrate, de exemplu [cleo_name] și [mc_name], este o variabilă substituent Ren'Py. Nu o traduce sub nicio formă. Păstreaz-o exact.\n- Conținutul dintre acolade, de exemplu {i}, {/i} și {size=-5}, este o etichetă de formatare Ren'Py. Nu face parte din textul de analizat și trebuie ignorat.\n- Conținutul care începe cu $ este o variabilă de cod. Nu-l traduce.\n- Oferă recomandări de traducere numai pentru replicile acestui personaj.\n\n[Format de ieșire]\nCompletează câmpurile de mai jos în această ordine. Copiază exact numele câmpurilor și titlurile. Scrie analiza și recomandările în română. Păstrează textul original al replicilor citate:\n\nPersonality:\nSpeech: <tonul, lungimea frazelor, registrul limbii și modul de exprimare a emoțiilor>\nVerbal tics: <formule repetate, interjecții recurente și obiceiuri de la sfârșitul frazei; dacă nu există, scrie „Niciunul”>\nForms of address: <modul în care numește alte persoane, prin nume, porecle, formule de respect sau peiorative, cu exemple>\nAppearance:\nHabits:\nRelationships:\nBackstory:\nRole:\nSample lines: <citează exact una sau două replici care redau cel mai bine felul de a vorbi al personajului>\nTone advice: <interjecții, particule și expresii recomandate sau de evitat; dacă nu există, scrie „Niciunul”>\nTranslation advice: <cum să redai tonul, vocabularul și expresiile specifice acestui personaj în traducerea replicilor sale>\n\n[SELF-CHECK]\nInsufficient evidence: <indică aspectele pentru care replicile nu oferă dovezi suficiente; dacă toate au dovezi, scrie „Niciunul”>\n\n# Indicii de stil lingvistic detectate automat, pentru verificarea aspectelor importante (titlul se adaugă împreună cu conținutul; dacă acesta este gol, se omite întreaga secțiune)\n[[?style_signals]]\n\n[Date de intrare]\nNumele personajului: „[[en_name]]”\nLotul [[batch_idx1]] din [[total_batches]]\nReplici:\n[[lines_text]]",
+    "default_text": "[Analiză / explicații: română]\nLimba țintă: [[target_language]]\n[[target_language_rules]]\n\n[Obiectivul sarcinii]\nAnalizează textul fără a traduce. Examinează replicile următorului personaj și sintetizează-i trăsăturile.\n\n[Reguli de bază]\n- Conținutul dintre paranteze pătrate, de exemplu [cleo_name] și [mc_name], este o variabilă substituent Ren'Py. Nu o traduce sub nicio formă. Păstreaz-o exact.\n- Conținutul dintre acolade, de exemplu {i}, {/i} și {size=-5}, este o etichetă de formatare Ren'Py. Nu face parte din textul de analizat și trebuie ignorat.\n- Conținutul care începe cu $ este o variabilă de cod. Nu-l traduce.\n- Oferă recomandări de traducere numai pentru replicile acestui personaj.\n\n[Format de ieșire]\nCompletează câmpurile de mai jos în această ordine. Copiază exact numele câmpurilor și titlurile. Scrie analiza și recomandările în română. Păstrează textul original al replicilor citate:\n\nPersonality:\nSpeech: <tonul, lungimea frazelor, registrul limbii și modul de exprimare a emoțiilor>\nVerbal tics: <formule repetate, interjecții recurente și obiceiuri de la sfârșitul frazei; dacă nu există, scrie „Niciunul”>\nForms of address: <modul în care numește alte persoane, prin nume, porecle, formule de respect sau peiorative, cu exemple>\nAppearance:\nHabits:\nRelationships:\nBackstory:\nRole:\nSample lines: <citează exact una sau două replici care redau cel mai bine felul de a vorbi al personajului>\nTone advice: <interjecții, particule și expresii recomandate sau de evitat; dacă nu există, scrie „Niciunul”>\nTranslation advice: <cum să redai tonul, vocabularul și expresiile specifice acestui personaj în traducerea replicilor sale>\n\n[SELF-CHECK]\nInsufficient evidence: <indică aspectele pentru care replicile nu oferă dovezi suficiente; dacă toate au dovezi, scrie „Niciunul”>\n\n[[?dict_block]]\n\n# Indicii de stil lingvistic detectate automat, pentru verificarea aspectelor importante (titlul se adaugă împreună cu conținutul; dacă acesta este gol, se omite întreaga secțiune)\n[[?style_signals]]\n\n[Date de intrare]\nNumele personajului: „[[en_name]]”\nLotul [[batch_idx1]] din [[total_batches]]\nReplici:\n[[lines_text]]",
     "name": "Profilul personajului · Numai analiză",
     "description": "Sintetizează trăsăturile și felul de a vorbi ale personajului pe baza replicilor, fără a-i traduce numele.",
     "value_titles": {
@@ -235,7 +235,8 @@
       "total_batches": "Numărul total de loturi",
       "style_signals": "Indicii de stil lingvistic detectate automat, cu titlul inclus în conținut atunci când sunt prezente",
       "target_language": "Limba țintă a proiectului",
-      "target_language_rules": "Regulile limbii țintă selectate"
+      "target_language_rules": "Regulile limbii țintă selectate",
+      "dict_block": "Glosar"
     },
     "contract_anchors": [
       "Personality:",
@@ -249,7 +250,7 @@
     "name": "Profilul personajului · Traducere și analiză",
     "description": "Tradu numele personajului și realizează profilul său într-o singură cerere.",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Tabelul numelor + Glosar]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "placeholders": {
@@ -257,7 +258,7 @@
       "lines_text": "Replicile din acest lot",
       "batch_idx1": "Numărul lotului curent, începând de la 1",
       "total_batches": "Numărul total de loturi",
-      "dict_block": "Traduceri existente ale numelor, cu titlul inclus în conținut atunci când sunt prezente",
+      "dict_block": "Tabelul numelor + Glosar",
       "style_signals": "Indicii de stil lingvistic detectate automat, cu titlul inclus în conținut atunci când sunt prezente",
       "target_language": "Limba țintă a proiectului",
       "target_language_rules": "Regulile limbii țintă selectate"

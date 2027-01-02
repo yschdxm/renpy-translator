@@ -7,6 +7,7 @@ import {
   buildEditorHighlights,
   buildPreviewWithHighlights,
   type HighlightSegment,
+  type ReverseSpan,
 } from '../lib/nameHighlights'
 import {
   initializePositions, isPending, makeManualPosition, needsOverride, needsRole,
@@ -25,6 +26,7 @@ const props = defineProps<{
   saving: boolean
   confirmed?: boolean
   focusSpan?: { start: number; end: number }
+  reverseSpans?: ReverseSpan[]
   discoverySpans?: { start: number; end: number; text: string }[]
 }>()
 const emit = defineEmits<{ cancel: []; save: [positions: NameReviewPosition[], partialSave: boolean] }>()
@@ -39,6 +41,7 @@ const remaining = computed(() => positions.value.filter(isPending).length)
 const preview = computed(() => reviewPreview(props.original, props.raw, positions.value, props.displayName))
 const editorHighlights = computed(() =>
   buildEditorHighlights(props.original, props.raw, positions.value, {
+    reverseSpans: props.reverseSpans,
     editedIds: editedIds.value, confirmed: props.confirmed,
   }),
 )

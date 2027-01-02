@@ -1,27 +1,35 @@
 <script setup lang="ts">
+import QualityCheck from '../components/QualityCheck.vue'
 import { tr } from '../i18n'
 import PersistentConfirm from '../components/PersistentConfirm.vue'
 /** 文本翻译页（UI 字符串 / 对话共用，contentType 区分） */
-import { computed, h, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useTranslationOptions } from '../composables/useTranslationOptions'
+import TranslationOptions from '../components/TranslationOptions.vue'
+import { computed, h, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NButton, NCard, NDataTable, NDropdown, NEmpty, NIcon, NInput, NInputNumber, NModal,
-  NRadioButton, NRadioGroup, NSelect, NSpace, NSwitch,
+  NButton, NDataTable, NDropdown, NEmpty, NIcon, NInput, NModal,
+  NRadioButton, NRadioGroup, NSelect, NSpace,
   NText, NTooltip, useDialog, useMessage,
 } from 'naive-ui'
 import type { DataTableColumns, DataTableSortState } from 'naive-ui'
 import type { DropdownOption } from 'naive-ui'
 import {
   ChevronDownOutline, DownloadOutline, EllipsisHorizontalOutline, LanguageOutline,
-  RefreshOutline, ShareOutline, SparklesOutline, WarningOutline,
+  ShareOutline, SparklesOutline, WarningOutline,
 } from '@vicons/ionicons5'
-import { api, toastError, toastOk } from '../api/client'
+import { api, ApiError, toastError, toastOk } from '../api/client'
+import { patchText, type TextBaseline } from '../api/textEdits'
+import { flushDrafts, readDraft, writeDraft } from '../lib/workspaceDraft'
+import { projectId } from '../workspace'
 import { renderIcon } from '../components/icons'
 import ExportTextsDialog from '../components/ExportTextsDialog.vue'
 import EmbeddedWorkspace from '../components/EmbeddedWorkspace.vue'
 import FailedBatchesDialog from '../components/FailedBatchesDialog.vue'
 import ImportFromProjectDialog from '../components/ImportFromProjectDialog.vue'
 import ImportTextsDialog from '../components/ImportTextsDialog.vue'
+import SelectionActions from '../components/SelectionActions.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import ListSearch from '../components/ListSearch.vue'
 import PageShell from '../components/PageShell.vue'
@@ -42,11 +50,11 @@ const router = useRouter()
 const session = useSessionStore()
 const { runJob, isRunning } = useJobTask()
 
-interface Row {
-  id: number
+interface Row extends TextBaseline {
   character?: string
   original_text: string
   translated_text: string
+  edit_token?: string
   label?: string
   file_path?: string
   line_number?: number
@@ -56,10 +64,17 @@ interface Row {
 const rows = ref<Row[]>([])
 const total = ref(0)
 const loading = ref(false)
-const query = reactive({
+const draftKey = 'texts.' + props.contentType
+const initialQuery = {
   page: 0, size: 50, filter_mode: 'all', search: '', character: '',
   sort_by: '', sort_order: 'asc' as 'asc' | 'desc',
-})
+}
+interface TextDraft {
+  query: typeof initialQuery
+  edit: { row: Row; text: string; cursor: number } | null
+}
+const restored = readDraft<TextDraft>(draftKey)
+const query = reactive({ ...initialQuery, ...restored?.query })
 const characters = ref<Array<{ label: string; value: string }>>([])
 const translatingIds = ref<Set<number>>(new Set())
 const failedBatchCount = ref(0)
@@ -69,10 +84,19 @@ const crossImportVisible = ref(false)
 const isDialogue = computed(() => props.contentType === 'dialogue')
 const title = computed(() => (isDialogue.value ? tr('对话翻译') : tr('字符串翻译')))
 let loadVersion = 0
-onUnmounted(() => {
+let pageEpoch = 0
+const { isActive } = usePageActivation()
+function pausePage() {
+  pageEpoch++
   loadVersion++
+  saving.value = false
+  loading.value = false
+  replacePreview.value = null
+  replaceVisible.value = false
   window.clearTimeout(searchTimer)
-})
+  persistNow()
+}
+onBeforeUnmount(pausePage)
 
 async function load() {
   const version = ++loadVersion
@@ -89,6 +113,11 @@ async function load() {
     if (version !== loadVersion) return
     rows.value = data.rows
     total.value = data.total
+    if (editRow.value) {
+      const current = data.rows.find(r => r.id === editRow.value?.id)
+      if (current) compareEdit(current)
+      else void loadEditedRow(editRow.value)
+    }
     void loadFailedCount()
   } catch (e) {
     if (version === loadVersion) toastError(message, e)
@@ -103,6 +132,7 @@ function onPageChange(p: number) {
   load()
 }
 function onPageSizeChange(size: number) {
+  resetSelection()
   query.size = size
   query.page = 0
   load()
@@ -131,29 +161,95 @@ async function loadCharacters() {
 }
 
 // 独立编辑窗：输入状态不参与表格列重建，中文输入/失焦不触发保存。
-const editRow = ref<Row | null>(null)
-const editingText = ref('')
+const editRow = ref<Row | null>(restored?.edit?.row ?? null)
+const editingText = ref(restored?.edit?.text ?? '')
+const cursor = ref(restored?.edit?.cursor ?? 0)
+const conflict = ref<Row | null>(null)
 const saving = ref(false)
-function startEdit(row: Row) {
-  editRow.value = row
-  editingText.value = row.translated_text || ''
+function persistNow() {
+  try { flushDrafts() }
+  catch { message.warning(tr('保存失败，') + tr('存在未保存修改')) }
 }
-async function saveEdit() {
-  if (!editRow.value || saving.value) return
-  saving.value = true
+watch([query, editRow, editingText, cursor], () => {
+  const row = editRow.value
+  const edit = row ? { row: { ...row }, text: editingText.value, cursor: cursor.value } : null
+  writeDraft(draftKey, { query: { ...query }, edit }, !!row && editingText.value !== (row.translated_text || ''))
+}, { flush: 'sync' })
+
+function observeInput(event: Event) {
+  const el = event.target
+  if (el instanceof HTMLTextAreaElement && editRow.value && !saving.value) {
+    cursor.value = el.selectionStart
+    // 输入法组合期间 Naive UI 尚未提交 v-model，也要能刷新最后一帧草稿。
+    if ((event as InputEvent).isComposing) editingText.value = el.value
+  }
+}
+function restoreCursor(event: FocusEvent) {
+  const el = event.target
+  if (el instanceof HTMLTextAreaElement) el.setSelectionRange(cursor.value, cursor.value)
+}
+function startEdit(row: Row) {
+  if (editRow.value || !isActive.value) return
+  // 固定打开时的基线，列表刷新和单行 AI 回调都不能改变它。
+  editRow.value = { ...row }
+  editingText.value = row.translated_text || ''
+  cursor.value = editingText.value.length
+}
+function closeEdit() {
+  editRow.value = null
+  conflict.value = null
+  editingText.value = ''
+  persistNow()
+}
+function compareEdit(current: Row) {
+  const base = editRow.value
+  if (base && (base.row_revision !== current.row_revision || base.source_version !== current.source_version ||
+    base.tl_language !== current.tl_language ||
+    base.translated_text !== current.translated_text || base.original_text !== current.original_text)) {
+    conflict.value = { ...current }
+  }
+}
+async function loadEditedRow(base: Row) {
+  const version = loadVersion
   try {
-    await api.patch(`/api/current/texts/${props.contentType}/${editRow.value.id}`, {
-      translated_text: editingText.value,
-    })
-    editRow.value.translated_text = editingText.value
-    editRow.value = null
+    const data = await api.get<{ rows: Row[] }>(`/api/current/texts/${props.contentType}?item_id=${base.id}`)
+    if (version !== loadVersion || editRow.value !== base) return
+    const current = data.rows.find(r => r.id === base.id)
+    if (current) compareEdit(current)
+    else message.warning(tr('选中条目已变化，请刷新后重新选择'))
+  } catch (e) {
+    if (version === loadVersion && editRow.value === base) toastError(message, e)
+  }
+}
+async function saveEdit(overwrite = false) {
+  const base = editRow.value
+  const submitted = editingText.value
+  const epoch = pageEpoch
+  const current = () => epoch === pageEpoch && editRow.value === base && editingText.value === submitted
+  if (!base || saving.value || !isActive.value || !!conflict.value !== overwrite) return
+  const target = conflict.value || base
+  if (target.source_version !== base.source_version || target.tl_language !== base.tl_language) return
+  saving.value = true
+  persistNow()
+  try {
+    await patchText(props.contentType, target, submitted)
+    if (!current()) return
+    closeEdit()
     toastOk(message, tr('译文已保存'))
     await load()
   } catch (e) {
+    if (!current()) return
     toastError(message, e)
+    if (e instanceof ApiError && e.code === 'TEXT_CONFLICT') await load()
   } finally {
-    saving.value = false
+    if (epoch === pageEpoch) saving.value = false
   }
+}
+async function copyDraft() {
+  try {
+    await navigator.clipboard.writeText(editingText.value)
+    toastOk(message, tr('已复制'))
+  } catch { message.warning(tr('剪贴板不可用，请手动复制')) }
 }
 function editKeydown(e: KeyboardEvent) {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing && e.keyCode !== 229) {
@@ -163,28 +259,33 @@ function editKeydown(e: KeyboardEvent) {
 }
 
 // 行内一键清空译文：空串 PATCH 即清空，后端会把 is_translated 回退 0。
-async function clearText(row: Row) {
+async function clearText(row: Row, epoch: number) {
+  if (epoch !== pageEpoch || !isActive.value) return
   try {
-    await api.patch(`/api/current/texts/${props.contentType}/${row.id}`, {
-      translated_text: '',
-    })
-    row.translated_text = ''
+    await patchText(props.contentType, row, '')
+    if (epoch !== pageEpoch) return
     toastOk(message, tr('译文已清空'))
     await load()
   } catch (e) {
-    toastError(message, e)
+    if (epoch === pageEpoch) toastError(message, e)
   }
 }
 
+// 全选结果只有被选区组件采纳时才接管版本，迟到的 /ids 不能推进手选行的基线。
+const filteredVersions = new WeakMap<number[], Record<number, string>>()
+const restoredSelection = readDraft<Record<number, string>>(draftKey + '.selection')
+let selectionVersions: Record<number, string> = restoredSelection ?? {}
 const { selectedIds, selectionColumn, resetSelection, beginSelection } = useTranslationSelection<Row>({
   unit: '条',
   pageRows: () => rows.value,
+  disabled: () => loading.value || startingSelected.value || selectionConfirm.value,
   filteredIds: async () => {
     const params = new URLSearchParams({
       filter_mode: query.filter_mode, search: query.search, character: query.character,
     })
-    const data = await api.get<{ ids: number[] }>(
+    const data = await api.get<{ ids: number[]; versions?: Record<number, string> }>(
       `/api/current/texts/${props.contentType}/ids?${params}`)
+    if (data.versions) filteredVersions.set(data.ids, data.versions)
     return data.ids
   },
   escapeBlocked: () => !!(editRow.value || selectionConfirm.value || roleModalVisible.value || replaceVisible.value ||
@@ -193,15 +294,32 @@ const { selectedIds, selectionColumn, resetSelection, beginSelection } = useTran
     embeddedDialogVisible.value || languageRow.value),
 })
 
+if (restoredSelection) selectedIds.value = Object.keys(restoredSelection).map(Number)
+const clearing = ref(false)
 const selectionConfirm = ref(false)
 const startingSelected = ref(false)
-const selectionLabel = computed(() => selectedIds.value.length
-  ? tr('已选 {count} 条（跨页）').replace('{count}', String(selectedIds.value.length)) : '')
-watch(selectedIds, () => { selectionConfirm.value = false })
-watch(() => session.currentProject, resetSelection)
+watch(selectedIds, ids => {
+  selectionConfirm.value = false
+  const filtered = filteredVersions.get(ids)
+  const next: Record<number, string> = {}
+  const visible = new Map(rows.value.map(r => [r.id, r.edit_token]))
+  for (const id of ids) {
+    const token = filtered ? visible.get(id) ?? filtered[id] : selectionVersions[id] ?? visible.get(id)
+    if (token) next[id] = token
+  }
+  selectionVersions = next
+  writeDraft(draftKey + ".selection", next, false)
+}, { flush: 'sync' })
+watch(() => session.currentProject, () => {
+  if (projectId) return // 项目文档按固定 ID 隔离，重命名不能丢草稿。
+  pausePage()
+  resetSelection()
+  rows.value = []
+  closeEdit()
+}, { flush: 'sync' })
 
 function confirmSelected() {
-  if (!selectedIds.value.length || startingSelected.value || isRunning.value || !ensureModel()) return
+  if (clearing.value || loading.value || !selectedIds.value.length || startingSelected.value || isRunning.value || !ensureModel()) return
   beginSelection() // 使之前尚未返回的「全选筛选结果」失效
   selectionConfirm.value = true
 }
@@ -223,18 +341,21 @@ async function translateSelected() {
 }
 
 async function clearSelected() {
-  if (!selectedIds.value.length) return
+  if (loading.value || clearing.value || !selectedIds.value.length || !isActive.value) return
+  clearing.value = true
+  const epoch = pageEpoch
   const current = beginSelection()
   try {
     const data = await api.post<{ cleared: number }>(
       `/api/current/texts/${props.contentType}/clear`,
-      { ids: selectedIds.value })
+      { ids: selectedIds.value, versions: Object.keys(selectionVersions).length ? selectionVersions : undefined })
+    if (epoch !== pageEpoch) return
     toastOk(message, `${tr('已清空 ')}${data.cleared}${tr(' 条译文')}`)
     if (current()) resetSelection()
     await load()
   } catch (e) {
-    toastError(message, e)
-  }
+    if (epoch === pageEpoch) toastError(message, e)
+  } finally { clearing.value = false }
 }
 
 function submitSearch() {
@@ -244,124 +365,9 @@ function submitSearch() {
   void load()
 }
 
-// ---- 翻译模式（深度/轻量/纯批量 + 细粒度开关，存项目 meta） ----
-interface TranslateFlags {
-  term_extract: boolean
-  glossary: boolean
-  names: boolean
-  style_guide: boolean
-  character_profile: 'full' | 'advice_only' | 'off'
-  context: boolean
-}
-interface TranslateOptionsResponse {
-  preset: string
-  flags: TranslateFlags
-  context_lines: number
-}
-const translatePreset = ref('deep')
-const translateFlags = ref<TranslateFlags>({
-  term_extract: true, glossary: true, names: true, style_guide: true,
-  character_profile: 'full', context: true,
-})
-const contextLines = ref(3)
 const tuneOpen = ref(false)
-const savingOptions = ref(false)
-
-const contextLinesLabel = computed(() => isDialogue.value ? tr('参考台词数') : tr('参考文本数'))
-const batchLinesLabel = computed(() => isDialogue.value ? tr('每批句数') : tr('每批条数'))
-
-const presetLabels: Record<string, string> = {
-  deep: '深度', light: '轻量', bulk: '纯批量', custom: '自定义',
-}
-const presetHints: Record<string, string> = {
-  deep: '全效果：人物特征 + 术语提取 + 风格指南 + 上下文（质量优先）',
-  light: '轻量：仅术语表与「翻译建议」注入（成本减半）',
-  bulk: '纯批量：无任何附加效果（最快最省）',
-  custom: '自定义：手动微调了开关',
-}
-const presetOptions = computed(() => [
-  { get label() { return tr('深度') }, value: 'deep' },
-  { get label() { return tr('轻量') }, value: 'light' },
-  { get label() { return tr('纯批量') }, value: 'bulk' },
-  ...(translatePreset.value === 'custom'
-    ? [{ get label() { return tr('自定义') }, value: 'custom' }] : []),
-])
-const profileOptions = [
-  { get label() { return tr('全量') }, value: 'full' },
-  { get label() { return tr('仅翻译建议') }, value: 'advice_only' },
-  { get label() { return tr('关闭') }, value: 'off' },
-]
-
-async function loadTranslateOptions() {
-  try {
-    const data = await api.get<TranslateOptionsResponse>(
-      '/api/current/translate-options')
-    translatePreset.value = data.preset
-    translateFlags.value = data.flags
-    if (typeof data.context_lines === 'number') {
-      contextLines.value = data.context_lines
-    }
-  } catch { /* 无项目/接口失败不挡页面 */ }
-}
-
-async function applyPreset(v: string) {
-  if (v === 'custom' || savingOptions.value) return
-  savingOptions.value = true
-  try {
-    const data = await api.put<TranslateOptionsResponse>(
-      '/api/current/translate-options', { preset: v })
-    translatePreset.value = data.preset
-    translateFlags.value = data.flags
-    if (typeof data.context_lines === 'number') {
-      contextLines.value = data.context_lines
-    }
-    toastOk(message, `${tr('翻译模式：')}${tr(presetLabels[v] || v)}`)
-  } catch (e) {
-    toastError(message, e)
-  } finally {
-    savingOptions.value = false
-  }
-}
-
-async function setFlag(key: keyof TranslateFlags, value: boolean | string) {
-  if (savingOptions.value) return
-  savingOptions.value = true
-  try {
-    const data = await api.put<TranslateOptionsResponse>(
-      '/api/current/translate-options', { flags: { [key]: value } })
-    translatePreset.value = data.preset
-    translateFlags.value = data.flags
-    if (typeof data.context_lines === 'number') {
-      contextLines.value = data.context_lines
-    }
-  } catch (e) {
-    toastError(message, e)
-    await loadTranslateOptions()
-  } finally {
-    savingOptions.value = false
-  }
-}
-
-async function setContextLines(value: number | null) {
-  if (savingOptions.value || value === null) return
-  const next = Math.max(0, Math.trunc(value))
-  const prev = contextLines.value
-  if (next === prev) return
-  contextLines.value = next
-  savingOptions.value = true
-  try {
-    const data = await api.put<TranslateOptionsResponse>(
-      '/api/current/translate-options', { context_lines: next })
-    translatePreset.value = data.preset
-    translateFlags.value = data.flags
-    contextLines.value = data.context_lines
-  } catch (e) {
-    contextLines.value = prev
-    toastError(message, e)
-  } finally {
-    savingOptions.value = false
-  }
-}
+const translation = useTranslationOptions(isDialogue)
+const { translatePreset, presetOptions, savingOptions, applyPreset, loadTranslateOptions } = translation
 
 // 字面替换：当前筛选范围的全部页；预览签名防止后台翻译变化后误改。
 interface ReplacementPreview {
@@ -374,10 +380,16 @@ const replaceVisible = ref(false)
 const replaceForm = reactive({ find: '', replacement: '' })
 const replacePreview = ref<ReplacementPreview | null>(null)
 const replacing = ref(false)
+let previewVersion = 0
 watch(() => [replaceForm.find, replaceForm.replacement, query.search,
-  query.filter_mode, query.character, props.contentType], () => { replacePreview.value = null })
+  query.filter_mode, query.character, props.contentType, replaceVisible.value], () => {
+  previewVersion++
+  replacePreview.value = null
+}, { flush: 'sync' })
 async function replaceTexts(apply = false) {
   if (replacing.value || !replaceForm.find || (apply && !replacePreview.value)) return
+  const version = previewVersion
+  const epoch = pageEpoch
   replacing.value = true
   const request = {
     ...replaceForm, filter_mode: query.filter_mode,
@@ -387,14 +399,16 @@ async function replaceTexts(apply = false) {
   try {
     const data = await api.post<ReplacementPreview>(
       `/api/current/texts/${props.contentType}/replace`, request)
+    if (epoch !== pageEpoch) return
     if (apply) {
       toastOk(message, `${tr('已替换 ')}${data.count}${tr(' 条译文中的 ')}${data.occurrences}${tr(' 处文字')}`)
       replacePreview.value = null
       await load()
-    } else {
+    } else if (version === previewVersion) {
       replacePreview.value = data
     }
   } catch (e) {
+    if (epoch !== pageEpoch || version !== previewVersion) return
     replacePreview.value = null
     toastError(message, e)
   } finally {
@@ -436,6 +450,7 @@ const sortableKeys = computed(() =>
   isDialogue.value ? ['original_text', 'character'] : ['original_text'])
 
 function onSorterChange(sorter: DataTableSortState | null) {
+  resetSelection()
   if (sorter && sorter.order && sortableKeys.value.includes(String(sorter.columnKey))) {
     query.sort_by = String(sorter.columnKey)
     query.sort_order = sorter.order === 'descend' ? 'desc' : 'asc'
@@ -456,14 +471,17 @@ function sortOrderOf(key: string): 'ascend' | 'descend' | false {
 // ---- 单条翻译 ----
 async function translateOne(row: Row) {
   if (!ensureModel()) return
+  const epoch = pageEpoch
   translatingIds.value.add(row.id)
   try {
     const data = await api.post<{ translated_text: string }>(
       `/api/current/texts/${props.contentType}/${row.id}/translate`)
-    row.translated_text = data.translated_text
-    await session.refresh()
+    if (epoch !== pageEpoch) return
+    if (row.row_revision !== undefined) await load()
+    else row.translated_text = data.translated_text
+    if (epoch === pageEpoch) await session.refresh()
   } catch (e) {
-    toastError(message, e)
+    if (epoch === pageEpoch) toastError(message, e)
   } finally {
     translatingIds.value.delete(row.id)
   }
@@ -564,13 +582,15 @@ function onRowMenu(key: string, r: Row) {
   } else if (key === 'language') {
     languageRow.value = r
   } else if (key === 'clear') {
+    const epoch = pageEpoch
+    const base = { ...r }
     dialog.warning({
       maskClosable: false,
       get title() { return tr('清空译文') },
       content: `${tr('确定清空「')}${r.original_text.slice(0, 24)}${r.original_text.length > 24 ? '…' : ''}${tr('」的译文？清空后回到未翻译。')}`,
       positiveText: tr('清空'),
       negativeText: tr('取消'),
-      onPositiveClick: () => clearText(r),
+      onPositiveClick: () => clearText(base, epoch),
     })
   }
 }
@@ -579,13 +599,13 @@ function onRowMenu(key: string, r: Row) {
 let searchTimer: number | undefined
 watch(() => query.search, () => {
   resetSelection()
+  query.page = 0
   window.clearTimeout(searchTimer)
   searchTimer = window.setTimeout(() => {
-    query.page = 0
     resetSelection()
     void load()
   }, 300)
-})
+}, { flush: 'sync' })
 
 function confirmTranslate(title: string, content: string, request: () => Promise<{ job_id: string | null; message?: string }>, emptyMessage: string) {
   if (!ensureModel()) return
@@ -663,32 +683,47 @@ async function rebuildHints() {
 // ---- 提取内嵌文本（UI 字符串） ----
 const embeddedDialogVisible = ref(false)
 const initialTab = ref<'risk' | 'check' | 'selected'>()
-const { isActive } = usePageActivation()
-watch(() => isActive.value && !isDialogue.value && router.currentRoute.value, route => {
-  if (!route || route.path !== '/strings') return
-  const target = route.query.review
-  if (target === 'risk' || target === 'check' || target === 'selected' || target === 'open') {
-    initialTab.value = target === 'open' ? undefined : target
-    embeddedDialogVisible.value = true
-    void router.replace('/strings')
-  }
-}, { immediate: true })
 // ---- 风格指南（对话） ----
-const guideVisible = ref(false)
-const guideText = ref('')
+interface Guide { text: string; revision: number; original: string }
+const savedGuide = isDialogue.value ? readDraft<Guide>('style-guide') : undefined
+const guideVisible = ref(!!savedGuide)
+const guideText = ref(savedGuide?.text ?? '')
+const guideBaseline = ref(savedGuide?.original ?? '')
+const guideRevision = ref(savedGuide?.revision)
 const guideGenerating = ref(false)
+const guideSaving = ref(false)
+let guideEpoch = 0
+watch(guideText, () => {
+  if (guideRevision.value === undefined) return
+  const dirty = guideText.value !== guideBaseline.value
+  writeDraft('style-guide', dirty ? { text: guideText.value, revision: guideRevision.value,
+    original: guideBaseline.value } : null, dirty)
+}, {flush:'sync'})
 
 async function openStyleGuide() {
-  const data = await api.get<{ style_guide: string }>('/api/current/style-guide')
+  const version = ++guideEpoch
+  const epoch = pageEpoch
+  const data = await api.get<{ style_guide: string; revision: number }>('/api/current/style-guide')
+  if (version !== guideEpoch || epoch !== pageEpoch) return
+  guideRevision.value = data.revision
+  guideBaseline.value = data.style_guide
   guideText.value = data.style_guide
+  writeDraft('style-guide', null, false)
   guideVisible.value = true
 }
-
+function cancelGuide() {
+  guideEpoch++
+  guideVisible.value = false
+  writeDraft('style-guide', null, false)
+}
 async function generateGuide() {
+  const version = ++guideEpoch
+  const before = guideText.value
   guideGenerating.value = true
   try {
     const data = await api.post<{ style_guide: string }>(
       '/api/current/style-guide/generate')
+    if (version !== guideEpoch || guideText.value !== before || !guideVisible.value) return
     guideText.value = data.style_guide
     toastOk(message, tr('风格指南已生成，可编辑后保存'))
   } catch (e) {
@@ -699,9 +734,27 @@ async function generateGuide() {
 }
 
 async function saveGuide() {
-  await api.put('/api/current/style-guide', { style_guide: guideText.value })
-  toastOk(message, tr('风格指南已保存，后续翻译将按此风格执行'))
-  guideVisible.value = false
+  if (guideSaving.value) return
+  const version = ++guideEpoch
+  const submitted = guideText.value
+  guideSaving.value = true
+  try {
+    const result = await api.put<{revision:number}>('/api/current/style-guide',
+      { style_guide: submitted, expected_revision: guideRevision.value })
+    if (version !== guideEpoch) return
+    guideRevision.value = result.revision
+    guideBaseline.value = submitted
+    if (guideText.value !== submitted) {
+      writeDraft('style-guide', { text: guideText.value, revision: result.revision, original: submitted }, true)
+      return
+    }
+    toastOk(message, tr('风格指南已保存，后续翻译将按此风格执行'))
+    cancelGuide()
+  } catch (e) {
+    toastError(message, e)
+  } finally {
+    guideSaving.value = false
+  }
 }
 
 // ---- 表格列 ----
@@ -753,6 +806,36 @@ const columns = computed<DataTableColumns<Row>>(() => {
   return cols
 })
 
+// 外层按 fullPath 恢复窗口。一次消费入口参数，后续筛选、分页和跨页选择由草稿恢复。
+watch(() => isActive.value && router.currentRoute.value, (route, previous) => {
+  if (!route || route.path !== (isDialogue.value ? '/dialogue' : '/strings')) return
+  const remaining = { ...route.query }
+  const term = remaining.search ?? remaining.q
+  const page = remaining.page
+  if (typeof term === 'string' || typeof page === 'string') {
+    if (typeof term === 'string') query.search = term.slice(0, 256)
+    // search 同步监听已安排防抖。链接在此直接加载，不能让延迟回调清除新选择。
+    window.clearTimeout(searchTimer)
+    query.page = typeof page === 'string' && /^\d{1,6}$/.test(page) ? Math.max(0, Number(page) - 1) : 0
+    resetSelection()
+    delete remaining.search
+    delete remaining.q
+    delete remaining.page
+    if (previous !== undefined) void load()
+  }
+  const target = remaining.review
+  if (!isDialogue.value && (target === 'risk' || target === 'check' || target === 'selected' || target === 'open')) {
+    initialTab.value = target === 'open' ? undefined : target
+    embeddedDialogVisible.value = true
+    delete remaining.review
+  }
+  if (isDialogue.value && remaining.style === '1') {
+    if (!guideVisible.value) void openStyleGuide().catch(e => toastError(message, e))
+    delete remaining.style
+  }
+  if (Object.keys(remaining).length !== Object.keys(route.query).length)
+    void router.replace({ path: route.path, query: remaining, hash: route.hash })
+}, { immediate: true })
 onMounted(() => {
   load()
   loadCharacters()
@@ -764,10 +847,10 @@ onActivated(() => {
   void loadTranslateOptions()
 })
 onDeactivated(() => {
+  pausePage()
   selectionConfirm.value = false
   embeddedDialogVisible.value = false
   languageRow.value = null
-  window.clearTimeout(searchTimer)
 })
 usePageScroll(load)
 
@@ -786,93 +869,73 @@ watch(() => [query.filter_mode, query.character], () => {
           <page-header :title="title" :help-section="isDialogue ? '6,8' : '5,8'" />
         </template>
         <template #actions>
-          <div class="toolbar-actions-stack">
-            <span class="selection-announcement" role="status" aria-live="polite">{{ selectionLabel }}</span>
-            <!-- L4 选区态：与默认操作共享同一网格槽位，避免窄宽/中英文下高度跳动 -->
-            <div
-              class="toolbar-actions-group"
-              :class="{ 'toolbar-actions-group--inactive': !selectedIds.length }"
-              :aria-hidden="!selectedIds.length ? 'true' : undefined"
-              :inert="!selectedIds.length || undefined"
-            >
-              <span class="selection-count rt-primary" aria-hidden="true"
-                    :data-reserve="tr('已选 {count} 条（跨页）').replace('{count}', '8888')">
-                <strong>{{ selectionLabel }}</strong>
-              </span>
+          <selection-actions :count="selectedIds.length" :disabled="startingSelected" @clear="resetSelection">
+            <template #primary>
               <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)"
-                        :loading="startingSelected" :disabled="isRunning || loading" @click="confirmSelected">
+                        :loading="startingSelected" :disabled="isRunning || loading || clearing" @click="confirmSelected">
                 {{ tr('翻译选中（') }}{{ selectedIds.length }}）
               </n-button>
-              <PersistentConfirm @positive-click="clearSelected">
+            </template>
+            <template #selected>
+              <PersistentConfirm :key="selectedIds.join(',')" @positive-click="clearSelected">
                 <template #trigger>
-                  <n-button size="small" type="warning">{{ tr('清空所选译文') }}</n-button>
+                  <n-button size="small" type="warning" :disabled="loading || startingSelected || clearing">{{ tr('清空所选译文') }}</n-button>
                 </template>
                 {{ tr('确认清空所选') }} {{ selectedIds.length }} {{ tr('条译文？清空后回到「未翻译」，可重新翻译。') }}
               </PersistentConfirm>
-              <n-button size="small" quaternary @click="resetSelection">{{ tr('取消选择（Esc）') }}</n-button>
-            </div>
-
-            <div
-              class="toolbar-actions-group"
-              :class="{ 'toolbar-actions-group--inactive': Boolean(selectedIds.length) }"
-              :aria-hidden="selectedIds.length ? 'true' : undefined"
-              :inert="Boolean(selectedIds.length) || undefined"
-            >
-              <!-- L1 主操作：开始翻译（带作用域菜单）+ 当前模式 chip -->
-              <n-tooltip v-if="!session.hasTranslator" trigger="hover">
-                <template #trigger>
-                  <n-button size="small" type="warning"
-                            :render-icon="renderIcon(LanguageOutline)"
-                            @click="router.push('/settings?new=1')">
-                    {{ tr('开始翻译') }}
-                  </n-button>
-                </template>
-                {{ tr('还没配置模型，点击去配置（翻译质量与成本都由模型决定）') }}
-              </n-tooltip>
-              <n-dropdown v-else :options="translateMenuOptions" @select="onTranslateMenu">
-                <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)">
-                  {{ tr('开始翻译') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+            </template>
+            <!-- L1 主操作：开始翻译（带作用域菜单）+ 当前模式 chip -->
+            <n-tooltip v-if="!session.hasTranslator" trigger="hover">
+              <template #trigger>
+                <n-button size="small" type="warning"
+                          :render-icon="renderIcon(LanguageOutline)"
+                          @click="router.push('/settings?new=1')">
+                  {{ tr('开始翻译') }}
                 </n-button>
-              </n-dropdown>
-              <!-- 翻译模式：可见可点（藏进菜单会被当成纯文本标签） -->
-              <n-select
-                :value="translatePreset" size="small" style="width: 104px"
-                :options="presetOptions" :disabled="savingOptions"
-                @update:value="applyPreset"
-              />
-              <n-button size="small" quaternary @click="tuneOpen = !tuneOpen">
-                {{ tuneOpen ? tr('收起微调') : tr('微调') }}
+              </template>
+              {{ tr('还没配置模型，点击去配置（翻译质量与成本都由模型决定）') }}
+            </n-tooltip>
+            <n-dropdown v-else :options="translateMenuOptions" @select="onTranslateMenu">
+              <n-button size="small" type="primary" :render-icon="renderIcon(LanguageOutline)">
+                {{ tr('开始翻译') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
               </n-button>
+            </n-dropdown>
+            <!-- 翻译模式：可见可点（藏进菜单会被当成纯文本标签） -->
+            <n-select
+              :value="translatePreset" size="small" style="width: 104px"
+              :options="presetOptions" :disabled="savingOptions"
+              @update:value="applyPreset"
+            />
+            <n-button size="small" quaternary @click="tuneOpen = !tuneOpen">
+              {{ tuneOpen ? tr('收起微调') : tr('微调') }}
+            </n-button>
 
-              <!-- L2 次操作：数据交换与事件 -->
-              <n-dropdown :options="exportMenuOptions" @select="onExportMenu">
-                <n-button size="small" :render-icon="renderIcon(ShareOutline)">
-                  {{ tr('导出') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
-                </n-button>
-              </n-dropdown>
-              <n-dropdown :options="importMenuOptions" @select="onImportMenu">
-                <n-button size="small" :render-icon="renderIcon(DownloadOutline)">
-                  {{ tr('导入') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
-                </n-button>
-              </n-dropdown>
-              <n-button v-if="!isDialogue" size="small" type="primary" secondary @click="embeddedDialogVisible = true">{{ tr('内嵌文本审查') }}</n-button>
-              <n-button
-                v-if="failedBatchCount > 0" size="small" type="warning"
-                :render-icon="renderIcon(WarningOutline)" @click="failedDialogVisible = true"
-              >{{ tr('失败条目 (') }}{{ failedBatchCount }})</n-button>
+            <!-- L2 次操作：数据交换与事件 -->
+            <n-dropdown :options="exportMenuOptions" @select="onExportMenu">
+              <n-button size="small" :render-icon="renderIcon(ShareOutline)">
+                {{ tr('导出') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+              </n-button>
+            </n-dropdown>
+            <n-dropdown :options="importMenuOptions" @select="onImportMenu">
+              <n-button size="small" :render-icon="renderIcon(DownloadOutline)">
+                {{ tr('导入') }}<n-icon style="margin-left: 4px"><chevron-down-outline /></n-icon>
+              </n-button>
+            </n-dropdown>
+            <n-button v-if="!isDialogue" size="small" type="primary" secondary @click="embeddedDialogVisible = true">{{ tr('内嵌文本审查') }}</n-button>
+            <quality-check :kind="contentType" @changed="onImported" />
+            <n-button
+              v-if="failedBatchCount > 0" size="small" type="warning"
+              :render-icon="renderIcon(WarningOutline)" @click="failedDialogVisible = true"
+            >{{ tr('失败条目 (') }}{{ failedBatchCount }})</n-button>
 
-              <!-- 手动刷新（每页常驻可见） -->
-              <n-button size="small" quaternary :loading="loading"
-                        :render-icon="renderIcon(RefreshOutline)" :title="tr('刷新')" :aria-label="tr('刷新')" @click="load" />
-
-              <!-- L3 更多：低频/高级 -->
-              <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
-                <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)"
-                          :title="tr('更多')" :aria-label="tr('更多')" />
-              </n-dropdown>
-            </div>
-          </div>
+            <!-- L3 更多：低频/高级 -->
+            <n-dropdown :options="moreMenuOptions" @select="onMoreMenu">
+              <n-button size="small" quaternary :render-icon="renderIcon(EllipsisHorizontalOutline)"
+                        :title="tr('更多')" :aria-label="tr('更多')" />
+            </n-dropdown>
+          </selection-actions>
         </template>
+        <template #refresh><page-refresh :loading="loading" :disabled="saving || clearing || startingSelected" @refresh="load" /></template>
       </page-toolbar>
       <div class="page-filters">
         <list-search v-model:value="query.search" :placeholder="tr('搜索原文/译文（输入即搜）')"
@@ -890,10 +953,6 @@ watch(() => [query.filter_mode, query.character], () => {
       </div>
     </template>
 
-    <n-text v-if="isDialogue" depth="3" class="page-hint">
-      {{ tr('人名和角色分析可逐步补充，不必全员完成即可翻译；建议先设定主要角色的译名，减少人名不一致。') }}
-    </n-text>
-
     <context-hint
       v-if="isDialogue && session.hasTranslator && (session.stats.dialogue?.untranslated ?? 0) > 0"
       storage-key="rt.hint.dialogue.trial"
@@ -901,77 +960,7 @@ watch(() => [query.filter_mode, query.character], () => {
     />
 
     <!-- 本次翻译设置（L1 菜单/模式 chip 打开；模式选择已并入 L1 菜单底部） -->
-    <n-card v-if="tuneOpen" size="small" style="margin-bottom: 10px">
-      <n-space vertical>
-        <n-space align="center">
-          <n-text class="rt-fs12">{{ tr('模式') }}</n-text>
-          <n-select
-            :value="translatePreset" size="small" style="width: 110px"
-            :options="presetOptions" :disabled="savingOptions"
-            @update:value="applyPreset"
-          />
-          <n-text depth="3" class="rt-fs12">{{ tr(presetHints[translatePreset]) }}</n-text>
-        </n-space>
-        <n-space align="center" wrap>
-          <n-space align="center">
-            <n-text class="rt-fs12">{{ tr('术语提取') }}</n-text>
-            <n-switch :value="translateFlags.term_extract" size="small"
-                      :disabled="savingOptions"
-                      @update:value="(v: boolean) => setFlag('term_extract', v)" />
-          </n-space>
-        <n-space align="center">
-          <n-text class="rt-fs12">{{ tr('术语表注入') }}</n-text>
-          <n-switch :value="translateFlags.glossary" size="small"
-                    :disabled="savingOptions"
-                    @update:value="(v: boolean) => setFlag('glossary', v)" />
-        </n-space>
-        <n-space align="center">
-          <n-text class="rt-fs12">{{ tr('人名表') }}</n-text>
-          <n-switch :value="translateFlags.names" size="small"
-                    :disabled="savingOptions"
-                    @update:value="(v: boolean) => setFlag('names', v)" />
-        </n-space>
-        <n-space align="center">
-          <n-text class="rt-fs12">{{ tr('风格指南') }}</n-text>
-          <n-switch :value="translateFlags.style_guide" size="small"
-                    :disabled="savingOptions"
-                    @update:value="(v: boolean) => setFlag('style_guide', v)" />
-        </n-space>
-          <n-space align="center">
-            <n-text class="rt-fs12">{{ tr('角色特征') }}</n-text>
-            <n-select
-              :value="translateFlags.character_profile" size="small" style="width: 120px"
-              :options="profileOptions" :disabled="savingOptions"
-              @update:value="(v: string) => setFlag('character_profile', v)"
-            />
-          </n-space>
-        </n-space>
-        <n-space align="center" wrap>
-          <n-space align="center">
-            <n-text class="rt-fs12">{{ tr('上下文') }}</n-text>
-            <n-switch :value="translateFlags.context" size="small"
-                      :disabled="savingOptions"
-                      @update:value="(v: boolean) => setFlag('context', v)" />
-          </n-space>
-          <n-space align="center">
-            <n-text class="rt-fs12">{{ contextLinesLabel }}</n-text>
-            <n-input-number
-              :value="contextLines" size="small" style="width: 96px"
-              :min="0" :max="200" :precision="0"
-              :disabled="!translateFlags.context || savingOptions"
-              @update:value="setContextLines"
-            />
-          </n-space>
-          <n-space align="center">
-            <n-text class="rt-fs12">{{ batchLinesLabel }}</n-text>
-            <n-text depth="3" class="rt-fs12">{{ tr('自动调整') }}</n-text>
-          </n-space>
-        </n-space>
-        <n-text depth="3" class="rt-fs12">
-          {{ tr('单句取前后各最多') }} {{ contextLines }} {{ tr('条，批量只取批首前文。可用空间不足时会减少。') }}
-        </n-text>
-      </n-space>
-    </n-card>
+    <translation-options v-if="tuneOpen" :options="translation" />
 
     <n-data-table
       :columns="columns" :data="rows" :loading="loading"
@@ -983,8 +972,8 @@ watch(() => [query.filter_mode, query.character], () => {
 
     <embedded-workspace v-if="embeddedDialogVisible" :initial-tab="initialTab" @close="embeddedDialogVisible = false; initialTab = undefined" @changed="load" />
 
-    <n-modal :show="!!languageRow" preset="card" :title="tr('本行语言详情')"
-             style="width: min(1040px, 96vw)" :mask-closable="false"
+    <n-modal class="rt-modal-panel rt-detail-modal" :show="!!languageRow" preset="card" :title="tr('本行语言详情')"
+             :mask-closable="false"
              @update:show="v => { if (!v) languageRow = null }">
       <project-language-panel v-if="languageRow"
         :focus-row="{
@@ -1000,11 +989,13 @@ watch(() => [query.filter_mode, query.character], () => {
       {{ tr('仅翻译选中的') }} {{ selectedIds.length }} {{ tr('条') }}{{ isDialogue ? tr('对话') : tr('字符串') }}{{ tr('中尚未翻译的内容，保留已有译文。') }}
     </n-modal>
 
-    <n-modal :mask-closable="false" v-model:show="roleModalVisible" preset="card" :title="tr('翻译指定角色')"
-             style="width: min(420px, 96vw)">
+    <n-modal class="rt-modal-compact rt-form-modal" :mask-closable="false" v-model:show="roleModalVisible" preset="card" :title="tr('翻译指定角色')">
       <n-space vertical>
         <n-text depth="3" class="rt-fs12">
           {{ tr('只翻译该角色的未翻译台词，其他角色与页面筛选都不受影响。') }}
+        </n-text>
+        <n-text depth="3" class="rt-fs12">
+          {{ tr('人名和角色分析可逐步补充，不必全员完成即可翻译；建议先设定主要角色的译名，减少人名不一致。') }}
         </n-text>
         <n-select v-model:value="rolePick" :options="roleOptions" filterable
                   :placeholder="tr('选择角色')" />
@@ -1019,26 +1010,42 @@ watch(() => [query.filter_mode, query.character], () => {
       </template>
     </n-modal>
 
-    <n-modal :show="!!editRow" preset="card" :title="tr('编辑译文')"
-             style="width: min(960px, 96vw)" :mask-closable="false" :close-on-esc="false"
+    <n-modal class="rt-modal-wide rt-form-modal" v-if="isActive && editRow" :show="true" preset="card" :title="tr('编辑译文')"
+             :mask-closable="false" :close-on-esc="false"
              :closable="false">
       <n-space vertical>
         <n-text depth="3">{{ tr('原文 · #') }}{{ editRow?.id }}</n-text>
         <div style="white-space: pre-wrap; overflow-wrap: anywhere; max-height: 25vh; overflow: auto">{{ editRow?.original_text }}</div>
-        <n-input v-model:value="editingText" type="textarea" autofocus :disabled="saving"
-                 :autosize="{ minRows: 8, maxRows: 18 }" @keydown="editKeydown" />
+        <template v-if="conflict">
+          <n-text type="warning" role="alert">{{ tr('保存版本已变化，已保留原草稿，请先对照差异再保存。') }}</n-text>
+          <div style="white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18vh; overflow: auto">
+            <div v-if="editRow.original_text !== conflict.original_text">{{ tr('原文') }} · {{ conflict.original_text }}</div>
+            {{ tr('当前译文') }} · {{ conflict.translated_text }}
+          </div>
+        </template>
+        <div @input.capture="observeInput" @select.capture="observeInput" @focus.capture="restoreCursor"
+             @keyup.capture="observeInput" @click.capture="observeInput">
+          <n-input v-model:value="editingText" type="textarea" autofocus :disabled="saving"
+                   :autosize="{ minRows: conflict ? 4 : 8, maxRows: conflict ? 8 : 18 }" @keydown="editKeydown" />
+        </div>
         <n-text depth="3">{{ tr('Enter 换行，Ctrl / ⌘ + Enter 保存。保存失败时保留草稿。') }}</n-text>
       </n-space>
       <template #footer>
         <n-space justify="end">
-          <n-button :disabled="saving" @click="editRow = null">{{ tr('取消') }}</n-button>
-          <n-button type="primary" :loading="saving" @click="saveEdit">{{ tr('保存') }}</n-button>
+          <n-button :disabled="saving" @click="closeEdit">{{ tr('取消') }}</n-button>
+          <template v-if="conflict">
+            <n-button @click="copyDraft">{{ tr('复制') }}</n-button>
+            <n-button :disabled="saving" @click="load">{{ tr('刷新') }}</n-button>
+            <n-button v-if="conflict.source_version === editRow.source_version && conflict.tl_language === editRow.tl_language"
+                      type="warning" :loading="saving" @click="saveEdit(true)">{{ tr('确认覆盖') }}</n-button>
+          </template>
+          <n-button v-else type="primary" :loading="saving" @click="saveEdit()">{{ tr('保存') }}</n-button>
         </n-space>
       </template>
     </n-modal>
 
-    <n-modal v-model:show="replaceVisible" preset="card" :title="tr('查找并替换译文')"
-             style="width: min(960px, 96vw)" :mask-closable="false" :closable="!replacing"
+    <n-modal class="rt-modal-wide rt-form-modal" v-model:show="replaceVisible" preset="card" :title="tr('查找并替换译文')"
+             :mask-closable="false" :closable="!replacing"
              :close-on-esc="!replacing">
       <n-space vertical>
         <n-text>{{ tr('范围：当前') }}{{ title }}{{ tr('的筛选结果（所有页）。只替换译文，按字面匹配、区分大小写。') }}</n-text>
@@ -1065,7 +1072,7 @@ watch(() => [query.filter_mode, query.character], () => {
     </n-modal>
 
     <!-- 上下文对话框 -->
-    <n-modal :mask-closable="false" v-model:show="contextVisible" preset="card" :title="tr('上下文')" style="width: min(640px, 96vw)">
+    <n-modal class="rt-modal-standard rt-detail-modal" :mask-closable="false" v-model:show="contextVisible" preset="card" :title="tr('上下文')">
       <div v-if="contextTarget" class="rt-fs13">
         <div v-for="r in contextRows.before" :key="'b' + r.id" class="rt-t3" style="padding: 2px 0">
           {{ r.character || tr('旁白') }}: {{ r.original_text }}
@@ -1105,7 +1112,7 @@ watch(() => [query.filter_mode, query.character], () => {
     />
 
     <!-- 风格指南对话框 -->
-    <n-modal :mask-closable="false" v-model:show="guideVisible" preset="card" :title="tr('翻译风格指南')" style="width: min(720px, 96vw)">
+    <n-modal class="rt-modal-standard rt-form-modal" :mask-closable="false" :show="guideVisible" @update:show="!$event && cancelGuide()" preset="card" :title="tr('翻译风格指南')">
       <n-input
         v-model:value="guideText" type="textarea" :autosize="{ minRows: 12, maxRows: 24 }"
         :placeholder="tr('描述译文的整体风格要求，AI 翻译时会遵循...')"
@@ -1113,8 +1120,8 @@ watch(() => [query.filter_mode, query.character], () => {
       <template #footer>
         <n-space justify="end">
           <n-button :loading="guideGenerating" :render-icon="renderIcon(SparklesOutline)" @click="generateGuide">{{ tr('AI 生成') }}</n-button>
-          <n-button @click="guideVisible = false">{{ tr('取消') }}</n-button>
-          <n-button type="primary" @click="saveGuide">{{ tr('保存') }}</n-button>
+          <n-button @click="cancelGuide">{{ tr('取消') }}</n-button>
+          <n-button type="primary" :loading="guideSaving" @click="saveGuide">{{ tr('保存') }}</n-button>
         </n-space>
       </template>
     </n-modal>

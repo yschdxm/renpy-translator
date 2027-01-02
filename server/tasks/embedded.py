@@ -1,6 +1,43 @@
+import asyncio
+from contextlib import asynccontextmanager
+
+from llm_client import get_request_context
 from ..jobs import JobCancelled
 from ..errors import ApiError
 from ..state import AppState
+from .model_job import start_model_job
+
+
+class _ReviewSnapshot:
+    """复核期间借用父任务的模型和请求上下文。仅保存在运行中的任务句柄上。"""
+
+    def __init__(self, translator):
+        self.translator = translator
+        self.context = get_request_context().copy()
+        self.workers = set()
+
+    async def run(self, operation):
+        # HTTP 断开不能提前释放条目、模型或项目库。底层同步线程仍可能在使用它们。
+        worker = asyncio.create_task(operation)
+        self.workers.add(worker)
+        worker.add_done_callback(self.workers.discard)
+        try:
+            return await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            await asyncio.gather(asyncio.shield(worker), return_exceptions=True)
+            raise
+
+
+@asynccontextmanager
+async def _review_snapshot(job, translator):
+    review = _ReviewSnapshot(translator)
+    job.review_snapshot = review
+    try:
+        yield
+    finally:
+        job.review_snapshot = None
+        if review.workers:
+            await asyncio.gather(*review.workers, return_exceptions=True)
 
 
 def _pipeline(state: AppState):
@@ -52,87 +89,146 @@ def _rows_payload(rows: list) -> list:
     return out
 
 
+async def _scan_candidates(job, pipe):
+    def stage(step, text):
+        job.check_cancelled()
+        job.emit_progress(step / 10, text)
+
+    rows = await pipe.scan_and_merge(on_stage=stage)
+    job.emit_log(f'扫描合并后待处理候选 {len(rows)} 条')
+    return rows
+
+
+async def _review_rows(job, pipe, rows, action, *, local=False, start=0., end=.99):
+    """按服务回报的单位显示进度。初筛各票按条，双跑与决胜按批计数。"""
+    screen = action == 'screen'
+    if screen:
+        pending = sum(r['ai_keep'] == -1 for r in rows)
+        label = '本地规则初筛（不调用模型）' if local else 'AI 初审'
+        job.emit_log(f'{label}，待筛 {pending} 条，已有判定 {len(rows) - pending} 条')
+    elif action == 'recheck':
+        label = '灰区复核'
+        job.emit_log(f'从 {len(rows)} 条候选中筛选需要灰区复核的条目')
+    else:
+        label = 'AI 精审'
+        job.emit_log(f'正在精审 {len(rows)} 条候选')
+
+    # 各票及决胜都会从零重新计数。初筛还需为批量写回预留进度。
+    spans = {
+        '规则分流': (0, .05), '粗筛': (.05, .05),
+        '粗筛·第 1 票': (.05, .2), '粗筛·第 2 票': (.2, .35),
+        '粗筛·第 3 票': (.35, .5), '精审·双跑': (.5 if screen else 0, .9),
+        '精审·决胜': (.9, 1),
+    }
+    save_start = start + (end - start) * .9
+
+    def progress(phase, done, total):
+        if phase == '保存判定':
+            return saved(done, total)
+        low, high = (0, 1) if local else spans.get(phase, (0, 1))
+        value = low + (high - low) * min(1, done / max(total, 1))
+        unit = '（批）' if phase in ('精审·双跑', '精审·决胜') else ''
+        text = f'{label} · {phase}{unit}... ({int(done)}/{total})'
+        job.emit_progress(start + (save_start - start) * value, text)
+
+    def saved(done, total):
+        job.emit_progress(save_start + (end - save_start) * done / max(total, 1),
+                          f'{label} · 保存判定... ({done}/{total})')
+
+    opts = dict(on_progress=progress, cancel_event=job.cancel_event)
+    if screen:
+        await pipe.screen_undecided(rows, skip_ai_prescreen=local, on_saved=saved, **opts)
+    elif action == 'recheck':
+        await pipe.recheck_grayzone(rows, **opts)
+    else:
+        await pipe.refine_rows(rows, **opts)
+
+
+def _review_counts(job, rows, *, fail_on_error=False):
+    """汇总当前候选状态，不把已判定数量当作模型实际处理量。"""
+    failed = sum(1 for r in rows if getattr(r.get('candidate'), 'ai_failed', False)
+                 or (r.get('ai_keep') == -1 and '精审失败' in (r.get('ai_reason') or '')))
+    decided = sum(1 for r in rows if r.get('ai_keep') in (0, 1) and not r.get('ai_danger'))
+    manual = len(rows) - decided
+    job.emit_log(f'候选 {len(rows)} 条，已判定 {decided} 条，需人工核对 {manual} 条，精审失败 {failed} 条')
+    if failed and fail_on_error:
+        raise RuntimeError(f'{failed}/{len(rows)} 条内嵌审查失败（其他已判定结果已保存）')
+    return decided, manual
+
+
+async def _apply_selection(job, pipe, rows, chosen, start=.94):
+    from services.transfer_progress import subprogress
+    job.emit_log(f'正在应用选择，选中 {len(chosen)}/{len(rows)} 条')
+    result = await pipe.apply_selection(rows, chosen, stage=job.emit_stage, cancel_event=job.cancel_event,
+                                        progress=subprogress(job.emit_progress, start, .99))
+    job.emit_progress(1., f"已入表 {result['tabled']} 条，新增 {result['inserted']} 条，跳过 {result['skipped']} 条")
+    return result
+
+
 async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
     """内嵌文本提取全管线任务（state 可为 AppState 或项目运行时）：
-    扫描→AI预筛(可跳过)→ask 复核(重判循环)→标记→SDK→入库"""
+    扫描→AI预筛(可跳过)→ask 复核(重判循环)→标记→重建翻译表"""
     if not skip_ai_prescreen and not state.translator:
         raise ApiError(409, 'NO_TRANSLATOR', 'AI 预筛需要翻译器，请先配置模型'
                        '（或勾选「跳过 AI 预筛」，不消耗模型额度）')
     pipe = _pipeline(state)
 
-    async def body(job):
-        job.emit_stage('正在扫描源码中的内嵌文本...')
-        rows = await pipe.scan_and_merge()
+    async def body(job, translator):
+        pipe.translator = translator
+        rows = await _scan_candidates(job, pipe)
         if not rows:
             return {'message': '未发现可提取的内嵌文本（或全部已处理）', 'wrapped': 0}
-        job.emit_log(f'扫描到 {len(rows)} 条候选')
 
         # 筛查/精判/拆除阶段取消时抛 ScreeningCancelled（cancel_event 已置位），
         # 由 registry 统一归一化为 cancelled
         job.check_cancelled()
         # AI 预筛（只判未决；失败即任务失败，不降级）；
         # skip 模式只做零 token 规则分流，unknown 保持未决交人工
-        prescreen_label = ('正在按规则初筛，不消耗模型额度' if skip_ai_prescreen
-                           else '正在 AI 预筛')
-        await pipe.screen_undecided(
-            rows,
-            on_progress=lambda phase, done, total: job.emit_progress(
-                done / max(total, 1) * 0.9,
-                f'{prescreen_label}（{phase}）... ({int(done)}/{total})'),
-            cancel_event=job.cancel_event,
-            skip_ai_prescreen=skip_ai_prescreen)
+        await _review_rows(job, pipe, rows, 'screen', local=skip_ai_prescreen, start=.4, end=.82)
 
+        review_start = .82
         overrides = {}
         while True:
             job.check_cancelled()
-            answer = await job.ask('embedded_review', {
-                'rows': _rows_payload(rows), 'overrides': overrides,
-                'ai_prescreen_run': not skip_ai_prescreen,
-            })
+            _review_counts(job, rows)
+            async with _review_snapshot(job, translator):
+                answer = await job.ask('embedded_review', {
+                    'rows': _rows_payload(rows), 'overrides': overrides,
+                    'ai_prescreen_run': not skip_ai_prescreen,
+                })
             action = answer.get('action')
 
             # Single-row refinement runs through a separate request. Refresh the
             # in-flight rows before rerunning a subset or selecting export paths.
             overrides = answer.get('overrides') or {}
             refined_ids = set(answer.get('refined_ids') or [])
+            refreshed = 0
             for r in rows:
                 if r['id'] in refined_ids:
                     saved = await state.db_call(state.db.get_embedded_candidate, r['id'])
                     if saved:
+                        refreshed += 1
                         for key in ('ai_keep', 'ai_reason', 'ai_danger', 'ai_evidence', 'apply_path'):
                             r[key] = saved[key]
                         r['candidate'].ai_keep = None if saved['ai_keep'] == -1 else bool(saved['ai_keep'])
                         r['candidate'].ai_reason = saved['ai_reason']
+            if refined_ids:
+                job.emit_log(f'已重新读取 {refreshed} 条单条精判结果')
             # 重判/精判都基于前端筛出的行（row_ids），未传则作用于全部
             def _target_rows():
                 ids = set(answer.get('row_ids') or [])
                 return [r for r in rows if r['id'] in ids] if 'row_ids' in answer else rows
 
-            if action in ('recheck', 'refine_all') and not state.translator:
+            if action in ('recheck', 'refine_all') and not pipe.translator:
                 raise ApiError(409, 'NO_TRANSLATOR',
                                'AI 复核/精判需要翻译器，请先配置模型')
-            if action == 'recheck':
-                target = _target_rows()
-                job.emit_log(f'灰区复核 {len(target)} 条（锚定上轮判定，'
-                             '仅纠错不重猜）')
-                await pipe.recheck_grayzone(
-                    target,
-                    on_progress=lambda phase, done, total: job.emit_progress(
-                        done / max(total, 1) * 0.9,
-                        f'正在灰区复核（{phase}）... ({int(done)}/{total})'),
-                    cancel_event=job.cancel_event)
-                continue
-            if action == 'refine_all':
-                target = _target_rows()
-                job.emit_log(f'正在精判 {len(target)} 条')
-                await pipe.refine_rows(
-                    target,
-                    on_progress=lambda phase, done, total: job.emit_progress(
-                        done / max(total, 1) * 0.9,
-                        f'正在 AI 精判（{phase}）... ({int(done)}/{total})'),
-                    cancel_event=job.cancel_event)
+            if action in ('recheck', 'refine_all'):
+                review_end = (review_start + .94) / 2
+                await _review_rows(job, pipe, _target_rows(), action, start=review_start, end=review_end)
+                review_start = review_end
                 continue
             if action == 'cancel':
+                job.emit_log('已取消复核，未应用选择')
                 raise JobCancelled()
 
             if action not in (None, 'confirm') or not isinstance(answer.get('chosen_ids'), list):
@@ -141,13 +237,7 @@ async def start_embedded_scan(state, skip_ai_prescreen: bool = False):
             if not chosen_ids <= {r['id'] for r in rows}:
                 raise ApiError(409, 'BAD_SELECTION', '候选已变化，请重新扫描')
             chosen = [r for r in rows if r['id'] in chosen_ids]
-            result = await pipe.apply_selection(
-                rows, chosen,
-                stage=lambda text: job.emit_stage(text),
-                cancel_event=job.cancel_event)
-            job.emit_progress(1.0, '完成')
-            return result
+            return await _apply_selection(job, pipe, rows, chosen)
 
-    job = state.jobs.create('embedded.scan', '提取内嵌文本', {}, body,
-                            exclusive=True)
-    return {'job_id': job.id}
+    return await start_model_job(state, 'embedded.scan', '提取内嵌文本',
+                                  {'_project': state.current_project}, body)

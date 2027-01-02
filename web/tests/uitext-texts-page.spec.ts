@@ -10,6 +10,14 @@ import TextsPage from '../src/pages/TextsPage.vue'
 import { applyPreferences } from '../src/i18n'
 import Pager from '../src/components/Pager.vue'
 import { useSessionStore } from '../src/stores/session'
+import { flushDrafts, hasDirtyDrafts } from '../src/lib/workspaceDraft'
+
+const workspace = vi.hoisted(() => ({ projectId: '' }))
+vi.mock('../src/workspace', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/workspace')>(),
+  get projectId() { return workspace.projectId },
+  scopedUrl: (url: string) => url,
+}))
 
 vi.mock('../src/components/PageHeader.vue', () => ({
   default: defineComponent({
@@ -162,6 +170,9 @@ function findButton(text: string): HTMLButtonElement | undefined {
 }
 
 afterEach(() => {
+  workspace.projectId = ''
+  sessionStorage.removeItem('rt.draft.alpha.texts.ui')
+  sessionStorage.removeItem('rt.draft.beta.texts.ui')
   applyPreferences({ ui_locale: 'zh-Hans' })
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -304,8 +315,12 @@ describe('TextsPage 列表、筛选、排序与分页', () => {
 
       // 服务端排序：升序 -> 降序 -> 取消
       const table = wrapper.findComponent(NDataTable)
+      wrapper.findAllComponents(NCheckbox)[1].vm.$emit('update:checked', true)
+      await flushPromises()
+      expect(wrapper.text()).toContain('已选 1 条（跨页）')
       table.vm.$emit('update:sorter', { columnKey: 'original_text', order: 'ascend' })
       await flushPromises()
+      expect(wrapper.text()).not.toContain('已选 1 条（跨页）')
       expect(requestedUrls.at(-1)).toContain('sort_by=original_text')
       expect(requestedUrls.at(-1)).toContain('sort_order=asc')
 
@@ -324,8 +339,12 @@ describe('TextsPage 列表、筛选、排序与分页', () => {
       await flushPromises()
       expect(requestedUrls.at(-1)).toContain('page=1')
 
+      wrapper.findAllComponents(NCheckbox)[1].vm.$emit('update:checked', true)
+      await flushPromises()
+      expect(wrapper.text()).toContain('已选 1 条（跨页）')
       pager.vm.$emit('update:pageSize', 100)
       await flushPromises()
+      expect(wrapper.text()).not.toContain('已选 1 条（跨页）')
       expect(requestedUrls.at(-1)).toContain('page=0')
       expect(requestedUrls.at(-1)).toContain('size=100')
     } finally {
@@ -335,6 +354,227 @@ describe('TextsPage 列表、筛选、排序与分页', () => {
 })
 
 describe('TextsPage 编辑、单行翻译与行内菜单', () => {
+  it('直接链接带搜索和页码时复核筛选外的草稿，原文变更只能对照复制', async () => {
+    workspace.projectId = 'alpha'
+    const row = { ...makeRows()[0], id:7, tl_language:'chinese', row_revision:3, source_version:'before' }
+    sessionStorage.setItem('rt.draft.alpha.texts.ui', JSON.stringify({
+      value:{edit:{row,text:'本机输入',cursor:2}},dirty:true,
+    }))
+    const urls: string[] = []
+    const writes: string[] = []
+    vi.spyOn(globalThis,'fetch').mockImplementation(defaultFetchHandler((url,init) => {
+      if (init?.method === 'PATCH') writes.push(url)
+      if (url.endsWith('?item_id=7')) return jsonResponse({rows:[
+        {...row,original_text:'Different',translated_text:'新译文',source_version:'after',row_revision:4},
+      ]})
+      if (url.includes('/texts/ui?')) urls.push(url)
+    }))
+    const {wrapper,router} = await mountTextsPage('ui',{route:'/strings?search=Harbor&page=2'})
+    const previous = Object.getOwnPropertyDescriptor(navigator,'clipboard')
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'))
+    Object.defineProperty(navigator,'clipboard',{value:{writeText},configurable:true})
+    try {
+      await flushPromises()
+      expect(urls[0]).toContain('search=Harbor')
+      expect(urls[0]).toContain('page=1')
+      const modal = document.querySelector('.n-modal')!
+      expect(modal.textContent).toContain('Different')
+      expect(modal.textContent).toContain('新译文')
+      expect(findButton('确认覆盖')).toBeUndefined()
+      const field = modal.querySelector('textarea')!
+      field.dispatchEvent(new FocusEvent('focus'))
+      expect(field.selectionStart).toBe(2)
+      field.value = '组合输入'
+      field.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}))
+      await flushPromises()
+      findButton('复制')!.click()
+      await flushPromises()
+      expect(writeText).toHaveBeenCalledWith('组合输入')
+      findButton('复制')!.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain('剪贴板不可用')
+      await router.push('/strings?q=other&page=invalid')
+      await flushPromises()
+      expect(urls.at(-1)).toContain('page=0')
+      expect(urls.at(-1)).toContain('search=other')
+      expect(field.value).toBe('组合输入')
+      expect(writes).toEqual([])
+    } finally {
+      wrapper.unmount()
+      if (previous) Object.defineProperty(navigator,'clipboard',previous)
+      else Reflect.deleteProperty(navigator,'clipboard')
+    }
+  })
+
+  it.each(['missing','offline','stale'])('草稿行不在当前页时保留输入，忽略迟到的校验结果 %s', async outcome => {
+    workspace.projectId = 'alpha'
+    const row = { ...makeRows()[0],id:77,tl_language:'chinese',row_revision:1,source_version:'old' }
+    sessionStorage.setItem('rt.draft.alpha.texts.ui', JSON.stringify({
+      value:{edit:{row,text:'草稿保留',cursor:0}},dirty:true,
+    }))
+    let finish!: (r:Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    vi.spyOn(globalThis,'fetch').mockImplementation(defaultFetchHandler(url => {
+      if (url.endsWith('?item_id=77')) return pending
+    }))
+    const {wrapper} = await mountTextsPage('ui')
+    try {
+      if (outcome === 'stale') findButton('取消')!.click()
+      finish(outcome === 'offline' ? jsonResponse({error:{code:'OFFLINE',message:'校验离线'}},503)
+        : jsonResponse({rows:outcome === 'missing' ? [] : [{...row,row_revision:2}]}))
+      await flushPromises()
+      if (outcome === 'stale') {
+        expect(document.body.textContent).not.toContain('保存版本已变化')
+        expect(sessionStorage.getItem('rt.draft.alpha.texts.ui')).not.toContain('草稿保留')
+      } else {
+        expect(document.querySelector('textarea')!.value).toBe('草稿保留')
+        expect(document.body.textContent).toContain(outcome === 'missing' ? '选中条目已变化' : '校验离线')
+      }
+    } finally { wrapper.unmount() }
+  })
+  it('移交重挂载恢复筛选与草稿，版本冲突须明确比对后再提交', async () => {
+    workspace.projectId = 'alpha'
+    const row = { ...makeRows()[0], tl_language: '', row_revision: 1, source_version: 'source' }
+    const writes: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url.startsWith('/api/current/texts/ui?')) return jsonResponse({ rows: [row], total: 1 })
+      if (init?.method === 'PATCH') {
+        writes.push(JSON.parse(String(init.body)))
+        if (writes.length === 1) {
+          row.row_revision++
+          row.translated_text = '另一个窗口'
+          return jsonResponse({ error: { code: 'TEXT_CONFLICT', message: '冲突' } }, 409)
+        }
+        return jsonResponse({ ok: true })
+      }
+    }))
+    const first = await mountTextsPage('ui')
+    await first.wrapper.get('.list-search input').setValue('Hello')
+    await first.wrapper.get('.list-search input').trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    await first.wrapper.findAll('span').find(s => s.text() === '你好世界')!.trigger('click')
+    await flushPromises()
+    const field = document.querySelector('textarea')!
+    field.value = '尚未保存'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    first.wrapper.unmount()
+    await flushPromises()
+    workspace.projectId = 'beta'
+    const second = await mountTextsPage('ui')
+    expect(document.querySelector('textarea')).toBeNull()
+    expect(second.wrapper.get<HTMLInputElement>('.list-search input').element.value).toBe('')
+    second.wrapper.unmount()
+    workspace.projectId = 'alpha'
+    const { wrapper } = await mountTextsPage('ui')
+    try {
+      expect(wrapper.get<HTMLInputElement>('.list-search input').element.value).toBe('Hello')
+      expect(document.querySelector('textarea')!.value).toBe('尚未保存')
+      expect(writes).toEqual([])
+      findButton('保存')!.click()
+      await flushPromises()
+      expect(writes).toEqual([{ translated_text: '尚未保存', expected_revision: 1,
+        expected_translation: '你好世界', source_version: 'source', tl_language: '' }])
+      expect(document.querySelector('textarea')!.value).toBe('尚未保存')
+      expect(document.querySelector('.n-modal')!.textContent).toContain('另一个窗口')
+      findButton('确认覆盖')!.click()
+      await flushPromises()
+      expect(writes[1]).toMatchObject({ expected_revision: 2, expected_translation: '另一个窗口' })
+      expect(sessionStorage.getItem('rt.draft.alpha.texts.ui')).not.toContain('尚未保存')
+    } finally { wrapper.unmount() }
+  })
+
+  it('切换项目后旧保存回调不关闭新编辑器或回写原列表', async () => {
+    let finish!: (response: Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((_, init) =>
+      init?.method === 'PATCH' ? pending : undefined))
+    const { wrapper, session } = await mountTextsPage('ui')
+    try {
+      await wrapper.findAll('span').find(s => s.text() === '你好世界')!.trigger('click')
+      await flushPromises()
+      findButton('保存')!.click()
+      await flushPromises()
+      session.currentProject = 'other'
+      await flushPromises()
+      expect(document.querySelector('textarea')).toBeNull()
+      finish(jsonResponse({ ok: true }))
+      await flushPromises()
+      expect(document.body.textContent).not.toContain('译文已保存')
+    } finally { wrapper.unmount() }
+  })
+
+  it('缓存页停用后旧保存成功不清除新草稿，移交时保留组合输入和光标', async () => {
+    // jsdom 未实现 Naive UI 滚动条重新激活时调用的 Element.scrollTo。
+    const scrollTo = Element.prototype.scrollTo
+    Element.prototype.scrollTo = vi.fn()
+    workspace.projectId = 'alpha'
+    let finish!: (response: Response) => void
+    const pending = new Promise<Response>(resolve => { finish = resolve })
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((_, init) =>
+      init?.method === 'PATCH' ? pending : undefined))
+    const { wrapper, router } = await mountTextsPage('ui', { withKeepAlive: true })
+    try {
+      await wrapper.findAll('span').find(s => s.text() === '你好世界')!.trigger('click')
+      await flushPromises()
+      const first = document.querySelector('textarea')!
+      first.value = '已提交'
+      first.dispatchEvent(new Event('input', { bubbles: true }))
+      await flushPromises()
+      findButton('保存')!.click()
+      await flushPromises()
+      await router.push('/other')
+      await flushPromises()
+      expect(document.querySelector('textarea')).toBeNull()
+      await router.push('/strings')
+      await flushPromises()
+      const restored = document.querySelector('textarea')!
+      expect(restored.value).toBe('已提交')
+      restored.value = '新的输入'
+      restored.setSelectionRange(2, 2)
+      restored.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }))
+      flushDrafts()
+      expect(hasDirtyDrafts()).toBe(true)
+      finish(jsonResponse({ ok: true }))
+      await flushPromises()
+      expect(document.querySelector('textarea')!.value).toBe('新的输入')
+      expect(JSON.parse(sessionStorage.getItem('rt.draft.alpha.texts.ui')!).value.edit)
+        .toMatchObject({ text: '新的输入', cursor: 2 })
+      findButton('取消')!.click()
+      await flushPromises()
+      expect(hasDirtyDrafts()).toBe(false)
+    } finally {
+      wrapper.unmount()
+      Element.prototype.scrollTo = scrollTo
+    }
+  })
+
+  it('批量清空绑定已看到的版本，全选后取消一条不改动其余票据', async () => {
+    const writes: unknown[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler((url, init) => {
+      if (url.startsWith('/api/current/texts/ui?')) {
+        return jsonResponse({ rows: makeRows().map(r => ({ ...r, edit_token: 'shown' + r.id })), total: 3 })
+      }
+      if (url.includes('/ids?')) return jsonResponse({ ids: [1, 2, 3], versions: { 1: 'changed', 2: 'b', 3: 'c' } })
+      if (url.endsWith('/clear')) {
+        writes.push(JSON.parse(String(init?.body)))
+        return jsonResponse({ error: { code: 'TEXT_CONFLICT', message: '已变化' } }, 409)
+      }
+    }))
+    const { wrapper } = await mountTextsPage('ui')
+    try {
+      wrapper.getComponent(NDataTable).getComponent(NDropdown).vm.$emit('select', 'filtered')
+      await flushPromises()
+      wrapper.findAllComponents(NCheckbox)[2].vm.$emit('update:checked', false)
+      await flushPromises()
+      findButton('清空所选译文')!.click()
+      await flushPromises()
+      document.querySelectorAll<HTMLButtonElement>('.n-popconfirm__action button')[1].click()
+      await flushPromises()
+      expect(writes).toEqual([{ ids: [1, 3], versions: { 1: 'shown1', 3: 'c' } }])
+      expect(wrapper.text()).toContain('已选 2 条')
+    } finally { wrapper.unmount() }
+  })
+
   it('英文界面的旁白上下文区分未译前文与已译后文，不翻译游戏文本', async () => {
     await applyPreferences({ ui_locale: 'en' })
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler(url => {
@@ -587,6 +827,77 @@ describe('TextsPage 编辑、单行翻译与行内菜单', () => {
 })
 
 describe('TextsPage 多选与 keep-alive 路由联动', () => {
+  it('深链接加载后立即选择不受旧搜索定时器影响，缓存页重新激活可接收新链接', async () => {
+    vi.useFakeTimers()
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler())
+    const { wrapper, router } = await mountTextsPage('ui', { route: '/strings?q=A', withKeepAlive: true })
+    const scrollTo = Element.prototype.scrollTo
+    Element.prototype.scrollTo = vi.fn()
+    try {
+      await wrapper.get('tbody .n-checkbox').trigger('click')
+      await vi.advanceTimersByTimeAsync(350)
+      expect(wrapper.get('.selection-count').text()).toContain('已选 1 条')
+      expect(fetcher.mock.calls.filter(([url]) => String(url).includes('/texts/ui?'))).toHaveLength(1)
+      await router.push('/other')
+      await flushPromises()
+      await router.push('/strings?search=B&page=3')
+      await flushPromises()
+      expect(wrapper.get<HTMLInputElement>('.list-search input').element.value).toBe('B')
+      expect(wrapper.get('.selection-count').text()).toBe('')
+      expect(router.currentRoute.value.fullPath).toBe('/strings')
+    } finally {
+      wrapper.unmount()
+      Element.prototype.scrollTo = scrollTo
+    }
+  })
+
+  it.each([
+    ['ui', '/strings', 'search'],
+    ['dialogue', '/dialogue', 'q'],
+  ] as const)('%s 移窗时不能用已消费的链接覆盖新筛选和跨页选择', async (kind, path, key) => {
+    workspace.projectId = 'alpha'
+    const draft = 'rt.draft.alpha.texts.' + kind
+    const urls: string[] = []
+    const versions = { 1: 'first', 99: 'another-page' }
+    vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler(url => {
+      if (url.includes('/ids?')) return jsonResponse({ ids: [1, 99], versions })
+      if (url.includes('/texts/' + kind + '?')) urls.push(url)
+    }))
+    const link = path + '?' + key + '=A&page=2&keep=yes#row'
+    let page = await mountTextsPage(kind, { route: link, withKeepAlive: true })
+    try {
+      expect(urls[0]).toContain('page=1')
+      expect(urls[0]).toContain('search=A')
+      const input = page.wrapper.get('.list-search input')
+      await input.setValue('B')
+      await input.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      page.wrapper.findComponent(NDataTable).findComponent(NDropdown).vm.$emit('select', 'filtered')
+      await flushPromises()
+      expect(page.wrapper.get('.selection-count').text()).toContain('已选 2 条')
+      const savedPath = page.router.currentRoute.value.fullPath
+      page.wrapper.unmount()
+      expect(JSON.parse(sessionStorage.getItem(draft + '.selection')!).value).toEqual(versions)
+      urls.length = 0
+      page = await mountTextsPage(kind, { route: savedPath, withKeepAlive: true })
+      expect(urls[0]).toContain('search=B')
+      expect(page.wrapper.get('.selection-count').text()).toContain('已选 2 条')
+      flushDrafts()
+      expect(JSON.parse(sessionStorage.getItem(draft + '.selection')!).value).toEqual(versions)
+      expect(savedPath).toBe(path + '?keep=yes#row')
+      await page.router.push(link)
+      await flushPromises()
+      expect(urls.at(-1)).toContain('search=A')
+      expect(page.wrapper.get('.selection-count').text()).toBe('')
+      flushDrafts()
+      expect(JSON.parse(sessionStorage.getItem(draft + '.selection')!).value).toEqual({})
+    } finally {
+      page.wrapper.unmount()
+      sessionStorage.removeItem(draft)
+      sessionStorage.removeItem(draft + '.selection')
+    }
+  })
+
   it('无模型时翻译选中跳转配置，不创建付费任务', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(defaultFetchHandler())
     const { wrapper, router } = await mountTextsPage('ui', { hasTranslator: false })

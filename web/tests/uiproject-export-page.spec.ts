@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { h } from 'vue'
-import { NCheckbox, NConfigProvider, NRadioGroup } from 'naive-ui'
+import { NCheckbox, NConfigProvider, NInput } from 'naive-ui'
 import { flushPromises, mount } from '@vue/test-utils'
 import ExportPage from '../src/pages/ExportPage.vue'
 import FontPreview from '../src/components/FontPreview.vue'
+import * as drafts from '../src/lib/workspaceDraft'
 import { api, toastError } from '../src/api/client'
 import { applyPreferences } from '../src/i18n'
 import { fontSampleFor } from '../src/composables/useFontFace'
@@ -13,13 +14,6 @@ import { useSessionStore } from '../src/stores/session'
 
 vi.mock('../src/components/PageHeader.vue', () => ({
   default: { props: ['title'], template: '<header>{{ title }}</header>' },
-}))
-vi.mock('../src/components/MarkupIssuesDialog.vue', () => ({
-  default: {
-    props: ['show'],
-    emits: ['update:show', 'changed'],
-    template: '<div data-test="markup-dialog" v-if="show"><button data-test="markup-changed" @click="$emit(\'changed\')">fixed</button></div>',
-  },
 }))
 vi.mock('../src/components/OverrideConflictsDialog.vue', () => ({
   default: {
@@ -67,6 +61,149 @@ afterEach(() => {
 })
 
 describe('ExportPage 导出游戏页', () => {
+  it('检查返回前、刷新失败和未选择目标时不能提交，重试保留平台草稿', async () => {
+    let finish!: (info: typeof fullInfo) => void
+    vi.mocked(api.get).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(fullInfo)
+    const w = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
+    const canStart = () => w.findAll('button').some(b => b.text().startsWith('开始导出') && !b.element.disabled)
+    expect(canStart()).toBe(false)
+    finish(fullInfo)
+    await flushPromises()
+    expect(canStart()).toBe(true)
+    await w.get('input[value="platform"]').setValue()
+    expect(canStart()).toBe(false)
+    expect(w.text()).toContain('至少选择一个平台')
+    const pc = () => w.findAllComponents(NCheckbox).find(c => c.text().includes('PC'))!
+    await pc().trigger('click')
+    expect(canStart()).toBe(true)
+    await w.get('button[title="刷新"]').trigger('click')
+    await flushPromises()
+    expect(w.text()).toContain('刷新失败')
+    expect(canStart()).toBe(false)
+    await w.findAll('button').find(b => b.text() === '重试')!.trigger('click')
+    await flushPromises()
+    expect(canStart()).toBe(true)
+    await pc().trigger('click')
+    expect(canStart()).toBe(false)
+    expect(w.text()).not.toContain('demo game-translated.zip')
+    expect(api.post).not.toHaveBeenCalled()
+    w.unmount()
+  })
+
+  it('拆窗恢复导出设置，不能恢复许可或自动开始打包', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...fullInfo, source_platform: 'android' })
+    const read = vi.spyOn(drafts, 'readDraft').mockReturnValue({
+      mode:'platform', targets:['pc','android','unknown'], shell:false, language:'default',
+      package:'game.demo', identity:'local', previous:42, supplements:{android:'sample.apk'}, license:true,
+    })
+    const write = vi.spyOn(drafts, 'writeDraft')
+    const w = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
+    try {
+      await flushPromises()
+      expect(read).toHaveBeenCalledWith('export')
+      const license = w.findAllComponents(NCheckbox).find(c => c.text().includes('许可协议'))!
+      expect(license.props('checked')).toBe(false)
+      expect((w.get('input[aria-label="applicationId"]').element as HTMLInputElement).value).toBe('game.demo')
+      await license.trigger('click')
+      await w.get('input[aria-label="Signing ID"]').setValue('updated')
+      expect(write).toHaveBeenLastCalledWith('export', {
+        mode:'platform', targets:['pc','android'], shell:false, language:'default',
+        package:'game.demo', identity:'updated', previous:42, supplements:{android:'sample.apk'},
+      }, false)
+      expect(api.post).not.toHaveBeenCalled()
+    } finally {
+      w.unmount()
+      read.mockRestore()
+      write.mockRestore()
+    }
+  })
+
+  it('Android 来源预选平台，按有效目标发送，切换项目清除许可与输入', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...fullInfo, source_platform: 'android', has_shell: false })
+    let finish!: (result: { job_id: string }) => void
+    vi.mocked(api.post).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce({ job_id: 'exp-original' })
+    vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+    const w = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
+    await flushPromises()
+    const clickStart = () => w.findAll('button').find(b => b.text().startsWith('开始导出'))!.trigger('click')
+    const license = () => w.findAllComponents(NCheckbox).find(c => c.text().includes('许可协议'))!
+    expect(w.get('input[value="platform"]:checked')).toBeTruthy()
+    expect(w.text()).toContain('D:/exports')
+    expect(license().props('checked')).toBe(false)
+    await license().trigger('click')
+    await w.get('.android summary').trigger('click')
+    await w.get('input[aria-label="applicationId"]').setValue(' game.demo ')
+    await w.get('input[aria-label="Android · APK / XAPK / APKS"]').setValue(' base.apk ')
+    await clickStart()
+    await clickStart()
+    finish({ job_id: 'exp-android' })
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).toHaveBeenCalledWith('/api/current/export/game', expect.objectContaining({
+      targets: ['android'], supplements: { android: 'base.apk' },
+      android: { package: 'game.demo', identity: 'default', license: true, previous_version: 0 },
+    }))
+    await w.get('input[value="original"]').setValue()
+    expect(w.text()).toContain('demo game-translated.zip')
+    await clickStart()
+    await flushPromises()
+    expect(api.post).toHaveBeenLastCalledWith('/api/current/export/game', { shell: true, language_switch: 'default' })
+    useSessionStore().currentProject = 'second'
+    await flushPromises()
+    expect(license().props('checked')).toBe(false)
+    expect(w.get<HTMLInputElement>('input[aria-label="applicationId"]').element.value).toBe('')
+    w.unmount()
+  })
+
+  it('未翻译确认在切换项目后失效，新项目重置语言和应用壳', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...fullInfo, translated: 15, percent: 88.2 })
+    const w = mount(() => h(NConfigProvider, null, () => h(ExportPage)), { attachTo: document.body })
+    await flushPromises()
+    await w.get('input[value="float"]').setValue()
+    await w.findAllComponents(NCheckbox).find(c => c.text().includes('应用壳'))!.trigger('click')
+    const start = () => w.findAll('button').find(b => b.text() === '开始导出')!.trigger('click')
+    await start()
+    await flushPromises()
+    expect(document.body.textContent).toContain('确定导出？')
+    useSessionStore().currentProject = 'next'
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('确定导出？')
+    expect(w.get('input[value="default"]:checked')).toBeTruthy()
+    expect(w.get('.review').text()).toContain('next.app')
+    await start()
+    await flushPromises()
+    vi.mocked(api.post).mockResolvedValueOnce({ job_id: 'next-export' })
+    vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+    const button = Array.from(document.body.querySelectorAll('button')).find(b =>
+      b.closest('.n-popconfirm') && b.textContent?.trim() === '开始导出')
+    expect(api.post).not.toHaveBeenCalled()
+    button!.click()
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledExactlyOnceWith('/api/current/export/game', { shell: true, language_switch: 'default' })
+    w.unmount()
+  })
+
+  it('从同一项目同时导出两个桌面平台包', async () => {
+    vi.mocked(api.get).mockResolvedValueOnce(fullInfo)
+    vi.mocked(api.post).mockResolvedValueOnce({ job_id: 'targets' })
+    const track = vi.spyOn(useJobsStore(), 'track').mockImplementation(() => {})
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
+    await flushPromises()
+    await wrapper.get('input[value="platform"]').setValue()
+    for (const title of ['PC', 'macOS']) {
+      await wrapper.findAllComponents(NCheckbox).find(c => c.text().includes(title))!.trigger('click')
+    }
+    expect(wrapper.text()).toContain('D:/exports')
+    await wrapper.findAll('button').find(b => b.text() === '开始导出 (2)')!.trigger('click')
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledWith('/api/current/export/game',
+      expect.objectContaining({ targets: ['pc', 'mac'] }))
+    expect(track).toHaveBeenCalledWith('targets')
+    wrapper.unmount()
+  })
+
   it('全部完成时直接导出并跟踪后台任务，支持切换语言模式和关闭 macOS 壳', async () => {
     vi.mocked(api.get).mockResolvedValueOnce(fullInfo)
     vi.mocked(api.post).mockResolvedValueOnce({ job_id: 'exp-1' }).mockResolvedValueOnce({})
@@ -80,10 +217,8 @@ describe('ExportPage 导出游戏页', () => {
     expect(wrapper.text()).toContain('100%')
 
     // 取消 macOS 壳，切换到 inline
-    const shellCheck = wrapper.getComponent(NCheckbox)
-    shellCheck.vm.$emit('update:checked', false)
-    const radio = wrapper.getComponent(NRadioGroup)
-    radio.vm.$emit('update:value', 'inline')
+    await wrapper.findAllComponents(NCheckbox).find(c => c.text().includes('应用壳'))!.trigger('click')
+    await wrapper.get('input[value="inline"]').setValue()
     await flushPromises()
 
     await wrapper.findAll('button').find(b => b.text() === '开始导出')!.trigger('click')
@@ -111,7 +246,9 @@ describe('ExportPage 导出游戏页', () => {
       percent: 60,
       has_shell: false,
       legacy_no_backup: true,
+      player_name_warnings: ['hero', 'family'],
       language_inline_available: false,
+      quality: { total: 3, counts: { name: 0, ui: 0, dialogue: 3 } },
       markup_issues: {
         count: 3,
         samples: [{ kind: 'dialogue', original: 'Hi [p]', translation: '你好', reason: '缺少 [p]' }],
@@ -121,22 +258,35 @@ describe('ExportPage 导出游戏页', () => {
         samples: [{ file: 'ui.rpy', key: 'start', original: 'Start', current: '开始', reason: 'conflict' }],
       },
     }
-    vi.mocked(api.get).mockResolvedValueOnce(partialInfo).mockResolvedValueOnce(fullInfo)
+    const issue = { id: 9, original: 'Hi [p]', translation: '你好', revision: 'rev',
+      issues: ['markup'], reasons: ['缺少 [p]'], ignored: false, error: true }
+    vi.mocked(api.get).mockResolvedValueOnce(partialInfo)
+      .mockResolvedValueOnce({ project: 'demo game', rows: [issue] })
+      .mockResolvedValueOnce(fullInfo)
+    vi.mocked(api.post).mockResolvedValueOnce({ row: null })
 
     const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
     await flushPromises()
-    expect(wrapper.text()).toContain('还有 4 条未翻译')
-    expect(wrapper.text()).toContain('3 条译文破坏了原文的')
-    expect(wrapper.text()).toContain('其余 2 条同理')
+    expect(wrapper.text()).toContain('4 条未翻译，导出时保留原文')
+    expect(wrapper.text()).toContain('3 条译文未通过安全检查')
+    expect(wrapper.text()).toContain('动态名称待确认')
+    expect(wrapper.text()).toContain('[hero] [family]')
     expect(wrapper.text()).toContain('未备份游戏原始脚本字节码')
-    expect(wrapper.find('[data-test="markup-dialog"]').exists()).toBe(false)
-
-    await wrapper.findAll('button').find(b => b.text() === '逐条修订')!.trigger('click')
+    expect(wrapper.text()).not.toContain('全部 AI 重译')
+    await wrapper.get('[data-quality="dialogue"]').trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-test="markup-dialog"]').exists()).toBe(true)
-    await wrapper.get('[data-test="markup-changed"]').trigger('click')
+    expect(api.get).toHaveBeenLastCalledWith('/api/current/quality/dialogue', expect.any(AbortSignal))
+    const editor = wrapper.findAllComponents(NInput).find(c => c.props('value') === '你好')!
+    editor.vm.$emit('update:value', '你好 [p]')
     await flushPromises()
-    expect(api.get).toHaveBeenCalledTimes(2)
+    document.querySelector<HTMLButtonElement>('.quality-row .n-button--primary-type')!.click()
+    await flushPromises()
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(api.post).toHaveBeenCalledWith('/api/current/quality/dialogue/9',
+      { action: 'save', project: 'demo game', revision: 'rev', translation: '你好 [p]' })
+    expect(api.get).toHaveBeenCalledTimes(3)
+    expect(wrapper.text()).not.toContain('未通过安全检查')
+    expect(wrapper.text()).not.toContain('动态名称待确认')
     wrapper.unmount()
   })
 
@@ -228,6 +378,9 @@ describe('ExportPage 导出游戏页', () => {
       .mockResolvedValueOnce(current)
     const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
     await wrapper.get('button[title="刷新"]').trigger('click')
+    expect(api.get).toHaveBeenCalledTimes(1)
+    // 加载中禁用重复刷新。切换两次项目分别触发旧的失败响应和新的成功响应。
+    useSessionStore().currentProject = 'intermediate'
     useSessionStore().currentProject = 'other'
     await flushPromises()
 
@@ -240,7 +393,7 @@ describe('ExportPage 导出游戏页', () => {
     wrapper.unmount()
   })
 
-  it('刷新为空项目后清除旧统计，四条进度归零且不提示未翻译', async () => {
+  it('刷新为空项目后清除旧统计，显示空态且不提示未翻译', async () => {
     const empty = { total: 0, translated: 0 }
     vi.mocked(api.get).mockResolvedValueOnce(fullInfo).mockResolvedValueOnce({
       ...fullInfo, ...empty, percent: 0, dialogue: empty, ui: empty, names: empty,
@@ -248,13 +401,13 @@ describe('ExportPage 导出游戏页', () => {
     const wrapper = mount(() => h(NConfigProvider, null, () => h(ExportPage)))
     await flushPromises()
     const progress = () => wrapper.findAll('[role="progressbar"]').map(bar => bar.attributes('aria-valuenow'))
-    expect(progress()).toEqual(['100', '100', '100', '100'])
+    expect(progress()).toEqual(['100'])
 
     await wrapper.get('button[title="刷新"]').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('总体进度: 0/0')
-    expect(wrapper.text()).toContain('对话翻译: 0/0')
-    expect(progress()).toEqual(['0', '0', '0', '0'])
+    expect(wrapper.text()).toContain('还没有可翻译的内容')
+    expect(wrapper.text()).not.toContain('17/17')
+    expect(progress()).toEqual([])
     expect(wrapper.text()).not.toContain('条未翻译')
     expect(api.post).not.toHaveBeenCalled()
     wrapper.unmount()
@@ -284,7 +437,7 @@ describe('ExportPage 导出游戏页', () => {
 
     await wrapper.get('button[title="刷新"]').trigger('click')
     await flushPromises()
-    expect(wrapper.get('input[type="radio"]:checked').attributes('value')).toBe('inline')
+    expect(wrapper.get('input[value="inline"]').element).toMatchObject({ checked: true })
     expect(hints()).toContain('沿用游戏自带的语言切换按钮')
     expect(hints()).not.toContain('内嵌按钮不可用')
     expect(api.post).not.toHaveBeenCalled()

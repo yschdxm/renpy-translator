@@ -40,6 +40,15 @@
 
 </div>
 
+**Import**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+**Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimentell)
+
+Entpacke die Android-ZIP-Datei vollständig und installiere die APK gemäß README.txt. Wähle beim ersten Start den Ordner oder alle .rtdata-Dateien auf einmal aus. Die Installationsanleitung und die Hinweise zu den Teildateien in der App erscheinen in der Zielsprache des Projekts. Die Dateiauswahl des Systems verwendet die Gerätesprache.
+
+- **ZIP mit Originalstruktur**　Bei Erfolg wird die gleichnamige Datei ersetzt.
+- **Pakete je Plattform**　Pakete bleiben je Durchlauf und Plattform erhalten.
+
 <br>
 
 ## Warum dieses Tool?
@@ -88,20 +97,25 @@ Zusätzlich zum Übersetzen und Exportieren stehen für umfangreiche Visual Nove
 <br>
 
 - **Projektverwaltung**
+  - Unter „Projekte“ auf der Startseite können Sie mehrere Projekte gleichzeitig öffnen und in voneinander unabhängigen Tabs bearbeiten. Um zwei Projekte nebeneinander zu sehen, ziehen Sie einen Projekt-Tab aus dem Fenster oder drücken Sie `Ctrl+Shift+M`. Mit `Ctrl+Shift+Alt+M` holen Sie den aktiven Tab ins Hauptfenster zurück.
+  - Projekte verwenden standardmäßig das globale Modell. Unter „Übersetzungsmodus“ im Projekt können Sie eine andere Konfiguration wählen. Wenn Sie diese löschen, wählen Sie vor weiteren Anfragen eine neue aus.
+  - Ziehen Sie einen Projekt-Tab auf die Tableiste eines anderen Fensters, um ihn dorthin zu verschieben. Ein Zusatzfenster schließt sich automatisch, wenn Sie den letzten Tab verschieben oder schließen. Lokale Entwürfe werden automatisch gesichert. Erst mit „Speichern“ übernehmen Sie Änderungen ins Projekt.
+  - Bevor Sie ein Projekt aktualisieren, umbenennen oder löschen, speichern Sie Ihre Änderungen und schließen Sie den zugehörigen Tab.
   - Projekt per Klick aus einem Spielordner oder ZIP-Archiv erstellen, `.rpa` automatisch entpacken und `.rpyc` dekompilieren. Nur Spiele, die ausschließlich rpyc-Dateien enthalten, benötigen `unrpyc`.
   - Automatische Erkennung von Ren'Py 8.x und 7.x mit genau passendem SDK. Fehlende SDKs werden automatisch heruntergeladen. Ist die genaue Version nicht verfügbar, wird eine Version aus derselben Hauptreihe verwendet und im Protokoll vermerkt.
   - Eine bereits im Spiel vorhandene Übersetzung in der Zielsprache wird automatisch erkannt. Ein Dialog fragt nach dem weiteren Vorgehen, um doppelte Importe mit SDK-Vorlagen zu vermeiden.
   - Ganze Projekte lassen sich exportieren und importieren. Zwischen Projekten mit gleicher Zielsprache lassen sich Übersetzungen anhand des Originaltexts wiederverwenden und Konflikte einzeln vergleichen.
 - **Namensübersetzung und Figurenanalyse**
   - Automatisches Extrahieren von Figurendefinitionen, einschließlich `DynamicCharacter` und Platzhaltern für vom Spieler änderbare Namen
+  - Erkennt das Programm den Standardnamen für eine leere Eingabe, zeigt es nur diesen Namen übersetzt an. Eigene Eingaben bleiben erhalten.
   - Ein einzelner KI-Aufruf übersetzt die Namen und analysiert Persönlichkeit, Sprechstil und Übersetzungsempfehlungen. Sehr lange Dialoge werden automatisch aufgeteilt. Die Stapelgröße richtet sich dynamisch nach dem Kontextfenster des Modells.
 - **UI-Texte und Dialoge übersetzen und prüfen**
   - Suche, Statusfilter (alle, unübersetzt, übersetzt, fehlgeschlagen), Seitennavigation, Sortierung und Filter nach Figur
   - Überarbeitung im mehrzeiligen Editor, Vorschau des gefilterten Bereichs und stapelweises Ersetzen. Übersetzungen lassen sich nach Bestätigung für die Auswahl oder für eine einzelne Zeile löschen. Die Einträge erhalten wieder den Status „Nicht übersetzt“.
   - Übersetzung für einen Eintrag, markierte Einträge, die aktuelle Seite, alle unübersetzten Einträge, den aktuellen Filter oder bestimmte Figuren. Der Umfang wird vor dem Start bestätigt, und der Vorgang kann jederzeit gestoppt werden.
   - Drei mit einem Klick wechselbare Übersetzungsmodi (ausführlich mit allen Funktionen, leicht mit Begriffen, Namen und Vorschlägen, sowie reine Stapelverarbeitung) und fünf separate Kontextschalter
-  - Stilleitfaden manuell schreiben oder von der KI aus Dialogstichproben erstellen lassen. Glossareinträge über die Oberfläche hinzufügen, löschen, bearbeiten und nach Quelle filtern.
-  - Beim Extrahieren eingebetteter Texte können Sie den Quellcodekontext ansehen, einzelne Sätze genau prüfen oder alle erneut prüfen. Nach der Markierung im Quellcode erzeugt das SDK die Vorlagen erneut, die anschließend in die Datenbank übernommen werden.
+  - Stilleitfaden manuell schreiben oder von der KI aus Dialogstichproben erstellen lassen. Glossareinträge über die Oberfläche hinzufügen, löschen, bearbeiten, die Textquelle ansehen und nach Erfassungsart filtern.
+  - Beim Extrahieren eingebetteter Texte können Sie nachverfolgen, welche festen Texte zur Anzeige an die Benutzeroberfläche übergeben werden, und sie im Quellcodekontext prüfen. Nach Ihrer Bestätigung werden sie in die Übersetzungstabelle übernommen.
 - **Spiel exportieren**
   - Mit einem Klick Dialog- und UI-Übersetzungen einsetzen, einen Override-Block `translate python` für Figurennamen schreiben und Schriftarten für die Übersetzung einschließlich `font_replacement_map` sowie einen Zugang zur Sprachwahl einfügen
   - Automatischer Umgang mit Stolperfallen der Ren'Py-Formatierung mit `%`. Ungeschützte `%` werden maskiert, `strftime` und `%(name)s` bleiben erhalten.
@@ -110,12 +124,17 @@ Zusätzlich zum Übersetzen und Exportieren stehen für umfangreiche Visual Nove
   - Unterstützung für OpenAI-kompatible Schnittstellen und das Anthropic-Messages-Protokoll (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go und weitere). Der Wechsel zwischen Konfigurationen wird sofort wirksam und unterbricht laufende Aufgaben nicht. Ein Verbindungstest steht zur Verfügung.
   - Dreistufiger Schalter für den Denkmodus (Standard übernehmen, ein oder aus), kompatibel mit gleich aufgebauten thinking-Parametern etwa von DeepSeek V4, GLM und Doubao. Bei leerem Temperaturfeld wird der Parameter nicht gesendet.
   - Für OpenCode Go (`opencode.ai`) wird automatisch ein stabiler Sitzungsheader `x-opencode-session` hinzugefügt.
-  - Updates in der Anwendung über GitHub Releases prüfen, manuell oder automatisch und im Hintergrund beim Start
+  - In den Einstellungen finden Sie „Über“ und können auf GitHub Releases nach Updates suchen. Die Anwendung kann auch beim Start automatisch im Hintergrund nach Updates suchen.
 - **Aufgabensystem und Diagnose**
-  - Länger laufende Hintergrundaufgaben werden dauerhaft gespeichert und liefern Echtzeitprotokolle per SSE. Aufgabenübersicht zum Ausklappen, Statusleiste und Anzeige laufender Aufgaben. Nach Aktualisierung oder Neustart wird die Verbindung automatisch wiederhergestellt und der gespeicherte Verlauf angezeigt. Aufgaben, die durch einen Dienstneustart unterbrochen wurden, erscheinen als unterbrochen.
+  - Länger laufende Hintergrundaufgaben werden dauerhaft gespeichert und liefern Echtzeitprotokolle per SSE. Öffnen Sie die Aufgabenzentrale über die Seitenleiste der Startseite. Das Design wechseln Sie in der Tableiste. Im Projekt stehen ein ausklappbarer Aufgabenbereich, eine Statusleiste und eine Anzeige laufender Aufgaben zur Verfügung. Nach dem Neuladen oder einem Neustart wird die Verbindung automatisch wiederhergestellt und der gespeicherte Verlauf angezeigt. Aufgaben, die durch einen Dienstneustart unterbrochen wurden, erscheinen als unterbrochen.
+  - Wenn Sie zur Startseite zurückkehren oder einen Projekt-Tab schließen, laufen die Hintergrundaufgaben weiter.
+  - Das Protokoll unter dem Fortschrittsbalken zeigt Phasen, Stapel und Ergebnisse mit Zeitstempel. Neue Aufgaben und gewöhnliche Änderungen werden abgelehnt, wenn sie mit einer laufenden Aufgabe in Konflikt stehen. Während das Modell übersetzt, können Sie Übersetzungen von Hand speichern. Destruktive Aktionen wie das gesammelte Löschen der betroffenen Übersetzungen sind dann gesperrt. Versuchen Sie es erneut, sobald die laufende Aufgabe beendet ist.
+  - Sie können 15 Aufgabentypen planen. Die automatische Suche nach eingebetteten Texten nutzt nur lokale Regeln und erfordert weder einen Modellaufruf noch eine Bestätigung. Geprüft wird nur die Sicherung des Originalspiels, die bereits mit dem Zielprojekt verknüpft ist.
   - Interaktive Aufgaben können auf eine manuelle Bestätigung warten, etwa bei erkannten vorhandenen Übersetzungen oder der Prüfung eingebetteter Texte. Nach dem Aktualisieren der Seite öffnet sich der Dialog erneut.
-  - Gleichartige Aufgaben sind gegen parallele Duplikate gesperrt. Übersetzungen können nach dem aktuellen Stapel gestoppt oder sofort abgebrochen werden. Ein neuer Versuch ergänzt nur unerledigte Einträge im eindeutig bestimmbaren Umfang der ursprünglichen Aufgabe.
+  - Übersetzungen können nach dem aktuellen Stapel gestoppt oder sofort abgebrochen werden. Ein neuer Versuch ergänzt nur unerledigte Einträge im eindeutig bestimmbaren Umfang der ursprünglichen Aufgabe.
+  - Bricht bei der Stapelübersetzung von Dialogen oder UI-Texten der Antwortstream ab, wird die Anfrage automatisch wiederholt. Insgesamt sind bis zu 3 Versuche pro Anfrage möglich, die mehrfach Kosten verursachen können. Eine Zeitüberschreitung vor der ersten Antwort oder zwischen Ausgaben stoppt die Aufgabe weiterhin.
   - Die Nutzungsstatistik zeigt Trends nach Modell, Tokentyp und Projekt. Sie unterstützt zeitabhängige Preise und die Neuberechnung früherer Kosten. Details stehen im Anfrageprotokoll. Das Anwendungsprotokoll lässt sich nach Suchbegriff, Stufe und Modul filtern und wird standardmäßig 30 Tage aufbewahrt.
+  - **Startseite → Einstellungen → Nutzungsstatistik → Kontingente und Budgets · Nur lokal** Eine Budgetwarnung ist nur ein Hinweis. Ein striktes Budget blockiert Anfragen bei zu wenig Guthaben, fehlenden Preisen oder ungeprüfter Kostenobergrenze.
 
 </details>
 
@@ -152,7 +171,11 @@ Laden Sie auf der [**Releases-Seite**](https://github.com/yschdxm/renpy-translat
 
 ### 2. In drei Schritten loslegen
 
-1. **Anwendung starten**. Sie bleibt im Infobereich aktiv. Über das Kontextmenü können Sie jederzeit „Oberfläche öffnen“, „Im Browser öffnen“ oder „Dienst beenden“ wählen. Die Standardadresse der WebUI ist `http://localhost:7861`.
+Auf der Startseite verwalten Sie Projekte, richten Modelle ein und sehen die Nutzung und die Anwendungsprotokolle ein.
+
+1. **Anwendung starten**. Sie bleibt im Infobereich aktiv. Über das Kontextmenü können Sie jederzeit „Oberfläche öffnen“, „Im Browser öffnen“ oder „Dienst beenden“ wählen. Die Standardadresse der WebUI ist `http://localhost:7861`. **Einstellungen → LAN-Dienst** · Standardmäßig aus. Nach Aktivierung erfolgt der Zugriff über HTTPS.
+   Der lokale Dienst bevorzugt standardmäßig Port 7861, der LAN-Dienst Port 7862. Ist der bevorzugte Port belegt oder vom System reserviert, wählt der Dienst automatisch einen freien Port und zeigt die bevorzugte und die tatsächlich verwendete Adresse an. Die Einstellungen bleiben unverändert. Beim nächsten Start versucht der Dienst zuerst wieder den bevorzugten Port.
+   Die aktuelle HTTPS-Adresse finden Sie in den Einstellungen des LAN-Dienstes. MCP verwendet den Port, auf dem der lokale Dienst tatsächlich lauscht. Wenn sich die Adresse ändert, kopieren Sie die neue MCP-URL mit einem Klick aus den Einstellungen und aktualisieren Sie sie in Ihren externen Clients.
 2. **KI-Modell einrichten**. Fügen Sie in der Modellkonfiguration einen Anbieter oder eine benutzerdefinierte OpenAI-kompatible Schnittstelle hinzu, etwa DeepSeek, Claude, GPT, OpenRouter oder OpenCode Go. Prüfen Sie Kontextfenster und maximale Ausgabelänge, testen Sie die Verbindung und speichern und aktivieren Sie die Konfiguration.
 3. **Spiel importieren und mit der Übersetzung beginnen**. Wählen Sie in der Projektverwaltung einen Spielordner, ziehen Sie ein `.zip`-Archiv hinein oder verwenden Sie eine Sicherung des Originalspiels. Wählen Sie anschließend die Zielsprache. Das passende Ren'Py-SDK wird beim Erstellen des Projekts bei Bedarf heruntergeladen. Unter „Pfade“ können Sie es vorab auch manuell herunterladen.
 
@@ -260,9 +283,9 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Kernarchitektur
-- **Getrenntes Frontend und Backend**. FastAPI REST und SSE. Der Server verwendet die Datenbank als maßgebliche Ereignisquelle, fragt Änderungen ab und überträgt sie inkrementell. Der Browser hält den UI-Zustand. Aufgaben laufen beim Aktualisieren oder Schließen der Seite weiter.
+- **Getrenntes Frontend und Backend** · FastAPI REST + SSE. Jedes Fenster zeigt Fortschritt und Modellausgabe über eine SSE-Verbindung in Echtzeit an. Nach einem Verbindungsabbruch werden gespeicherte Ereignisse nachgeladen, ohne Modellanfragen erneut zu senden.
 - **Dauerbetrieb im Infobereich**. Dienst, Desktopfenster und Browser laufen als getrennte Prozesse. Hintergrundaufgaben laufen auch dann weiter, wenn alle Oberflächen geschlossen sind.
-- **Persistente Aufgaben**. Aufgaben und Ereignisstrom werden in `data/app.db` gespeichert. Nach Aktualisierung und Wiederverbindung wird der Verlauf automatisch abgespielt. Gleichartige Aufgaben schließen einander aus. Abbruchzustände sind vereinheitlicht, sodass `cancelled` nicht fälschlich als `failed` erscheint.
+- **Persistente Aufgaben**. Aufgaben und Ereignisstrom werden in `data/app.db` gespeichert. Nach Aktualisierung und Wiederverbindung wird der Verlauf automatisch abgespielt. Aufgaben, die miteinander in Konflikt stehen, können nicht gleichzeitig laufen. Abbruchzustände sind vereinheitlicht, sodass `cancelled` nicht fälschlich als `failed` erscheint.
 - **SQLite-Isolation**. Jedes Projekt hat eine eigene `project.db`. WAL-Modus und eine reentrante Sperre pro Instanz serialisieren gleichzeitige Zugriffe. Übersetzungen werden einzeln gespeichert.
 - **Fehlerdiagnose**. Die Oberfläche zeigt Fehler an, das Anwendungsprotokoll erfasst bereinigten Kontext, und bei Bedarf kann ein Diagnosepaket exportiert werden.
 - **Ermittlung des Datenstammverzeichnisses**. Reihenfolge für `rt_home`: `RT_HOME` → plattformspezifischer Pfadverweis → Pfadverweis neben dem Programm → beschreibbares portables Verzeichnis oder Plattform-Datenverzeichnis.
@@ -278,7 +301,7 @@ renpy-translator/
 ├── tests/                     # pytest-Tests für automatische Exportreparatur, Stapelwiederholung und Migrationsvorprüfung
 ├── server/                    # FastAPI-Backend
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Aufgabensystem mit DB-Persistenz, SSE per Polling, ask/answer, Abbruch und gegenseitigem Ausschluss
+│   ├── jobs/                  # Aufgabenverlauf, Fortschritt, Rückfragen, Abbruch und gegenseitiger Ausschluss
 │   ├── mcp_service/           # MCP-Anbindung (Streamable HTTP @ /mcp mit ausgewählten oder allen Werkzeugen)
 │   └── api/                   # REST-Routen (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend mit Vue 3, Vite, TS und Naive UI

@@ -18,6 +18,24 @@ async def running(tmp_path):
             yield client, app.state.app_state
 
 
+@asynccontextmanager
+async def running_project(tmp_path):
+    """Open the fixture through the public API and expose its actual pinned runtime."""
+    async with running(tmp_path) as (client, root):
+        tab = (await client.post('sessions', json={'name': 'sample'})).raise_for_status().json()
+        client.project = 'sessions/' + tab['sid']
+        yield client, root.workspaces.sessions[tab['sid']].runtime
+
+
+async def text_edit(client, kind, item_id, text):
+    """Read the rendered row and construct the same conditional save as the editor."""
+    page = await client.get(client.project + '/texts/' + kind, params={'size': 100})
+    row = next(r for r in page.raise_for_status().json()['rows'] if r['id'] == item_id)
+    return dict(translated_text=text, expected_revision=row['row_revision'],
+                expected_translation=row['translated_text'], source_version=row['source_version'],
+                tl_language=row['tl_language'])
+
+
 async def wait_job(client, ident, *statuses):
     async with asyncio.timeout(15):
         while True:

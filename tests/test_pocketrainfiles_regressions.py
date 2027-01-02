@@ -38,14 +38,17 @@ def _es_names():
     )
 
 
-def test_lowercase_common_label_requires_language_and_context():
+def test_lowercase_spelling_precedes_context_and_respects_explicit_policy():
     names = _es_names()
     result = names.analyze('Necesitamos chicos para el equipo de Jack.', lang='es')
     assert [s['text'] for s in result['excluded_spans']] == ['chicos']
     assert result['source_template'].endswith('@@RTN1@@.')
-    for sentence in ('necesitamos chicos para el equipo', '«chicos»', 'Chicos…', 'CHICOS'):
+    for sentence in ('necesitamos chicos para el equipo', '«chicos»', 'Busco pedro.'):
+        analysis = names.analyze(sentence, lang='es')
+        assert analysis['excluded_spans'] and not analysis['unresolved_spans']
+        assert not analysis['auto_links']
+    for sentence in ('Chicos…', 'CHICOS'):
         assert names.analyze(sentence, lang='es')['unresolved_spans']
-    assert names.analyze('Busco pedro.', lang='es')['unresolved_spans']
     assert names.analyze('Busco Pedro.', lang='es')['source_template'] == 'Busco @@RTN7@@.'
     for mode in ('proper', 'review'):
         manual = NameTemplates([dict(id=1, display_name='Chicos')], policies={1: mode})
@@ -203,6 +206,9 @@ def test_language_api_preview_and_apply_roundtrip(tmp_path):
 
         class _State:
             def __init__(self, d):
+                from server.jobs.registry import JobRegistry
+                self.jobs = JobRegistry(None, None)
+                self.current_project = 'demo'
                 self.db = d
                 self.logger = Mock()
 

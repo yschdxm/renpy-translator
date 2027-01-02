@@ -1,12 +1,16 @@
+import './lib/workspaceNavigation'
+import JobsDrawer from './components/JobsDrawer.vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import { useSessionStore } from './stores/session'
+
+import { projectId, projectBase, globalRoutes, projectRoutes } from './workspace'
 
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(projectBase || '/home'),
   routes: [
-    { path: '/', redirect: '/overview' },
+    { path: '/', redirect: () => projectId ? '/overview' : '/projects' },
     { path: '/preferences', component: () => import('./pages/PreferencesPage.vue') },
     { path: '/backups', component: () => import('./pages/BackupsPage.vue') },
+    { path: '/translation', component: () => import('./pages/TranslationPage.vue') },
     { path: '/overview', component: () => import('./pages/OverviewPage.vue') },
     {
       path: '/project-language',
@@ -50,7 +54,9 @@ const router = createRouter({
       path: '/export', component: () => import('./pages/ExportPage.vue'),
       meta: { needsProject: true },
     },
-    { path: '/settings', component: () => import('./pages/SettingsPage.vue') },
+    { path: '/settings', redirect: '/models' },
+    { path: '/jobs', component: JobsDrawer, props: { show:true, embedded:true } },
+    { path: '/models', component: () => import('./pages/SettingsPage.vue') },
     { path: '/paths', component: () => import('./pages/PathsPage.vue') },
     { path: '/fonts', component: () => import('./pages/FontsPage.vue') },
     // 注意：不能用 /mcp——与后端 MCP 端点冲突（会 307 到 /mcp/ 协议端点）
@@ -61,19 +67,21 @@ const router = createRouter({
     { path: '/diagnostics', redirect: '/usage' },
     { path: '/sponsor', component: () => import('./pages/SponsorPage.vue') },
     { path: '/api-logs', redirect: '/usage' },
+    { path: '/:pathMatch(.*)*', redirect: () => projectId ? '/overview' : '/projects' },
   ],
 })
 
-// 无打开项目时，项目相关页面跳回项目管理；
-// 「/」按有无项目分流：有项目 → 概览（下一步落点），无项目 → 项目库（首页）
+// A project route requires a bound document, even during initial navigation.
 router.beforeEach((to) => {
-  const session = useSessionStore()
-  if (to.path === '/' ) {
-    return session.currentProject ? '/overview' : '/projects'
+  // Vue Router matches static records case-insensitively and accepts a trailing
+  // slash. Use the matched record for authorization and for canonical links.
+  const path = to.matched.at(-1)?.path ?? to.path
+  if (projectId && globalRoutes.has(path)) {
+    window.rtWorkspace?.home(router.resolve({path,query:to.query,hash:to.hash}).fullPath)
+    return false
   }
-  if (to.meta.needsProject && session.loaded && !session.currentProject) {
-    return '/projects'
-  }
+  if (!projectId && projectRoutes.has(path)) return '/projects'
+  if (path !== to.path && !path.includes(':')) return {path,query:to.query,hash:to.hash,replace:true}
   return true
 })
 

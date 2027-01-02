@@ -2,13 +2,14 @@
 import { tr } from '../i18n'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import NameHighlight from './NameHighlight.vue'
-import type { HighlightSpan } from '../lib/nameHighlights'
+import { buildReverseHighlights, type HighlightSpan, type ReverseSpan } from '../lib/nameHighlights'
 import './nameReview.css'
 import { NButton, NPagination, NSpin, useMessage } from 'naive-ui'
 import { api, toastError, toastOk } from '../api/client'
 
 type PolicyMode = 'auto' | 'speaker_only' | 'proper' | 'review'
-type PolicyGroupKey = 'addressing' | 'shared' | 'duplicate' | 'individual'
+type PolicyItemKind = 'addressing' | 'shared' | 'duplicate' | 'individual'
+type PolicyGroupKey = 'occupation' | 'generic' | 'shared' | 'duplicate' | 'individual'
 type ViewFilter = 'pending' | 'processed' | 'all'
 type Disposition = 'pending' | 'processed' | 'inactive'
 type DuplicateAction = 'group' | 'distinct' | 'ungroup'
@@ -16,12 +17,13 @@ type DuplicateAction = 'group' | 'distinct' | 'ungroup'
 interface ExampleHighlight { start: number; end: number; text?: string }
 interface RoleSample {
   key?: string; kind?: string; original: string; raw?: string; speaker?: string
-  file?: string; line?: number; highlights?: ExampleHighlight[]
+  file?: string; line?: number; highlights?: ExampleHighlight[]; reverse_spans?: ReverseSpan[]
 }
 interface RoleItem {
+  speaker_kind?: 'occupation' | 'generic' | 'individual'
   id: number; variable: string; display_name: string; cn_name: string; keep_original: boolean
   effective_name: string; is_dynamic: boolean; dynamic_source_var?: string; aliases: string[]
-  lines_count: number; is_anonymous: boolean; mention_rows: number; pending_rows?: number
+  lines_count: number; is_anonymous: boolean; mention_rows: number; pending_rows?: number; reverse_rows?: number
   case_counts: { exact: number; lower: number; upper: number; other: number }
   samples: RoleSample[]; spoken_samples: string[]
   policy_mode: PolicyMode; auto_confirmed?: boolean; policy_paused: boolean; policy_paused_reason: string
@@ -63,7 +65,7 @@ interface PolicyPreview {
   }
 }
 interface PolicyItem {
-  key: string; kind: PolicyGroupKey; title: string; variable: string; status: Disposition
+  key: string; kind: PolicyItemKind; title: string; variable: string; status: Disposition
   statusLabel: string; impact: number; pendingRows: number; impactRows: number
   mentionRows: number; linesCount: number; searchText: string
   role?: RoleItem; speaker?: RoleItem; shared?: SharedDynamicGroup; duplicate?: DuplicateGroup
@@ -89,7 +91,8 @@ const emit = defineEmits<{
 const message = useMessage()
 
 const GROUPS: { key: PolicyGroupKey; label: string; hint: string }[] = [
-  { key: 'addressing', get label() { return tr('称呼与职业') }, get hint() { return tr('判断正文里是在称呼谁，还是普通职业词。') } },
+  { key: 'occupation', get label() { return tr('职业') }, get hint() { return tr('判断正文中的职业名称是指特定角色，还是泛指该职业。') } },
+  { key: 'generic', get label() { return tr('称呼与通用标签') }, get hint() { return tr('检查代词、群体称呼、亲属称谓和系统标签等是否指向特定角色。') } },
   { key: 'shared', get label() { return tr('共用名字') }, get hint() { return tr('几个角色从同一变量取名，先确定正文使用谁的译名。') } },
   { key: 'duplicate', get label() { return tr('重名角色') }, get hint() { return tr('确认同名角色是否共用译名。') } },
   { key: 'individual', get label() { return tr('需要单独处理') }, get hint() { return tr('逐个设置角色名称在正文中的识别方式。') } },
@@ -103,7 +106,14 @@ const MODES: { value: PolicyMode; label: string; description: string }[] = [
 const MODE_LABEL: Record<PolicyMode, string> = {
   auto: '自动判断', speaker_only: '正文不关联', proper: '优先按人名识别', review: '逐句确认',
 }
-const GROUP_INDEX: Record<PolicyGroupKey, number> = { addressing: 0, shared: 1, duplicate: 2, individual: 3 }
+const GROUP_INDEX = new Map(GROUPS.map((group, index) => [group.key, index]))
+
+// 只拆分展示，批量操作和 AI 建议仍按 addressing:id 匹配。旧报告不推断职业。
+function displayGroup(item: PolicyItem): PolicyGroupKey {
+  if (item.kind !== 'addressing') return item.kind
+  const kind = item.speaker?.speaker_kind ?? item.role?.speaker_kind
+  return kind === 'occupation' || kind === 'individual' ? kind : 'generic'
+}
 
 const currentReport = shallowRef<RoleReport>(props.report)
 const viewFilter = ref<ViewFilter>('pending')
@@ -122,7 +132,7 @@ watch(selectedKey, () => {
 watch([activePreview, previewError], ([preview, error]) => {
   if (preview || error) previewPanel.value?.scrollIntoView?.({ block: 'nearest' })
 }, { flush: 'post' })
-const busyKind = ref<'' | 'preview' | 'apply' | 'undo-preview' | 'undo' | 'refresh'>('')
+const busyKind = ref<'' | 'preview' | 'bulk-preview' | 'apply' | 'undo-preview' | 'undo' | 'refresh'>('')
 const lastAction = ref<{ kind: 'apply' | 'undo'; summary: string } | null>(null)
 let actionToken = 0
 let closed = false
@@ -133,8 +143,13 @@ watch(busy, value => emit('busy', value), { immediate: true })
 
 function normalizedSearch(value: unknown) { return String(value ?? '').toLocaleLowerCase() }
 
+function hasPolicy(role: RoleItem) {
+  return role.policy_paused || role.auto_confirmed || role.policy_mode !== 'auto'
+}
+
 function compareItems(a: PolicyItem, b: PolicyItem) {
-  return b.impact - a.impact
+  return GROUP_INDEX.get(displayGroup(a))! - GROUP_INDEX.get(displayGroup(b))!
+    || b.impact - a.impact
     || b.mentionRows - a.mentionRows
     || b.linesCount - a.linesCount
     || a.title.localeCompare(b.title, 'zh-CN')
@@ -144,7 +159,7 @@ function compareItems(a: PolicyItem, b: PolicyItem) {
 const items = computed<PolicyItem[]>(() => {
   const data = currentReport.value
   const byRole = new Map((data.roles || []).map(role => [role.id, role]))
-  const covered = new Set<number>()
+  const grouped = new Set<number>()
   const seen = new Set<string>()
   const result: PolicyItem[] = []
   const add = (item: PolicyItem) => {
@@ -155,11 +170,11 @@ const items = computed<PolicyItem[]>(() => {
 
   for (const s of data.speaker_suggestions || []) {
     const role = byRole.get(s.id) || s
-    covered.add(s.id)
+    if (hasPolicy(role)) continue
     const pendingRows = s.pending_rows ?? s.mention_rows
     add({
       key: 'addressing:' + s.id, kind: 'addressing', title: s.display_name,
-      variable: s.variable, status: 'pending', statusLabel: '待确认', impact: pendingRows || s.mention_rows,
+      variable: s.variable, status: 'pending', statusLabel: tr('待确认'), impact: pendingRows || s.mention_rows,
       pendingRows, impactRows: s.mention_rows, mentionRows: s.mention_rows, linesCount: s.lines_count,
       role, speaker: s,
       searchText: normalizedSearch([s.display_name, s.variable, s.cn_name, s.effective_name, ...(s.aliases || []), s.suggest_reason].join(' ')),
@@ -167,7 +182,7 @@ const items = computed<PolicyItem[]>(() => {
   }
 
   for (const dg of data.shared_dynamic_groups || []) {
-    ;(dg.members || []).forEach(member => covered.add(member.id))
+    ;(dg.members || []).forEach(member => grouped.add(member.id))
     const pending = dg.status === 'suggested' && dg.pending !== false
     const pendingRows = dg.pending_rows ?? dg.impact_rows
     const statusLabel = dg.status === 'confirmed' ? tr('已指定译名来源')
@@ -184,7 +199,7 @@ const items = computed<PolicyItem[]>(() => {
   }
 
   for (const g of data.duplicate_groups || []) {
-    ;(g.members || []).forEach(member => covered.add(member.id))
+    ;(g.members || []).forEach(member => grouped.add(member.id))
     const pending = g.status === 'paused' || (g.status === 'suggested' && g.pending !== false)
     const pendingRows = g.pending_rows ?? g.impact_rows
     const statusLabel = g.status === 'grouped' ? tr('已确认同一人') : g.status === 'paused' ? tr('已暂停待复核')
@@ -201,47 +216,40 @@ const items = computed<PolicyItem[]>(() => {
   }
 
   for (const r of data.roles || []) {
-    if (covered.has(r.id) || (!r.auto_confirmed && r.policy_mode !== 'speaker_only')) continue
-    covered.add(r.id)
-    add({
-      key: 'addressing:' + r.id, kind: 'addressing', title: r.display_name, variable: r.variable,
-      status: r.policy_paused ? 'pending' : 'processed', statusLabel: r.policy_paused ? tr('设置暂停') : MODE_LABEL[r.policy_mode],
-      impact: r.mention_rows || r.lines_count, pendingRows: r.pending_rows ?? 0, impactRows: r.mention_rows,
-      mentionRows: r.mention_rows, linesCount: r.lines_count, role: r, speaker: r,
-      searchText: normalizedSearch([r.display_name, r.variable, r.cn_name, r.effective_name, ...(r.aliases || []), MODE_LABEL[r.policy_mode]].join(' ')),
-    })
-  }
-
-  for (const r of data.roles || []) {
-    if (covered.has(r.id)) continue
-    covered.add(r.id)
+    // 组任务只覆盖尚无单独策略的成员。已设置或暂停的策略仍须能单独查看和定位。
+    const configured = hasPolicy(r)
+    if (seen.has('addressing:' + r.id) || (grouped.has(r.id) && !configured)) continue
+    const addressing = r.speaker_kind == null
+      ? r.auto_confirmed || r.policy_mode === 'speaker_only'
+      : r.speaker_kind === 'generic' || r.speaker_kind === 'occupation'
+    const kind = addressing ? 'addressing' : 'individual'
     const paused = r.policy_paused
-    const anonymous = r.is_anonymous && r.policy_mode === 'auto'
-    const statusLabel = paused ? tr('设置暂停') : anonymous ? tr('匿名符号 · 自动排除') : MODE_LABEL[r.policy_mode]
+    const anonymous = r.is_anonymous && !configured
+    const modeLabel = tr(MODE_LABEL[r.policy_mode])
+    const statusLabel = paused ? tr('设置暂停') : anonymous ? tr('匿名符号 · 自动排除') : modeLabel
     add({
-      key: 'individual:' + r.id, kind: 'individual', title: r.display_name, variable: r.variable,
-      status: paused ? 'pending' : r.policy_mode === 'auto' ? 'inactive' : 'processed', statusLabel,
+      key: kind + ':' + r.id, kind, title: r.display_name, variable: r.variable,
+      status: paused ? 'pending' : configured ? 'processed' : 'inactive', statusLabel,
       impact: paused ? Math.max(r.mention_rows, r.lines_count, 1) : (r.mention_rows || r.lines_count),
       pendingRows: paused ? Math.max(r.mention_rows, 1) : (r.pending_rows ?? 0), impactRows: r.mention_rows,
       mentionRows: r.mention_rows, linesCount: r.lines_count, role: r,
       searchText: normalizedSearch([r.display_name, r.variable, r.cn_name, r.effective_name, ...(r.aliases || []),
-        r.policy_paused_reason, r.suggest_reason, MODE_LABEL[r.policy_mode]].join(' ')),
+        r.policy_paused_reason, r.suggest_reason, MODE_LABEL[r.policy_mode], modeLabel].join(' ')),
     })
   }
-  return result.sort((a, b) => GROUP_INDEX[a.kind] - GROUP_INDEX[b.kind] || compareItems(a, b))
+  return result.sort(compareItems)
 })
 
 const pendingCount = computed(() => items.value.filter(item => item.status === 'pending').length)
 const processedCount = computed(() => items.value.filter(item => item.status === 'processed').length)
 const viewCounts = computed(() => ({ pending: pendingCount.value, processed: processedCount.value, all: items.value.length }))
 const viewItems = computed(() => items.value.filter(item => viewFilter.value === 'all' || item.status === viewFilter.value))
-const searchedItems = computed(() => {
+const visibleItems = computed(() => {
   const keyword = normalizedSearch(search.value.trim())
   if (!keyword) return viewItems.value
   const tokens = keyword.split(/\s+/).filter(Boolean)
   return viewItems.value.filter(item => tokens.every(token => item.searchText.includes(token)))
 })
-const visibleItems = computed(() => [...searchedItems.value].sort((a, b) => GROUP_INDEX[a.kind] - GROUP_INDEX[b.kind] || compareItems(a, b)))
 watch(visibleItems, entries => emit('scope', entries.filter(e => e.status === 'pending').map(e => e.key)), { immediate: true })
 const pageSize = 30
 const page = ref(1)
@@ -256,8 +264,8 @@ function changePage(value: number) {
   }
 }
 const groupedSections = computed(() => GROUPS.map(group => ({
-  ...group, count: searchedItems.value.filter(item => item.kind === group.key).length,
-  items: pageItems.value.filter(item => item.kind === group.key),
+  ...group, count: visibleItems.value.filter(item => displayGroup(item) === group.key).length,
+  items: pageItems.value.filter(item => displayGroup(item) === group.key),
 })).filter(section => section.items.length > 0))
 
 function syncSelection() {
@@ -276,7 +284,7 @@ const selectedItem = computed(() => items.value.find(item => item.key === select
 const canUndo = computed(() => Boolean(currentReport.value.history?.length))
 const undoLabel = computed(() => lastAction.value?.kind === 'apply' ? tr('撤销刚应用的变更') : tr('撤销上次策略'))
 const busyText = computed(() => {
-  if (busyKind.value === 'preview' || busyKind.value === 'undo-preview') return tr('正在计算影响范围…')
+  if (busyKind.value === 'preview' || busyKind.value === 'bulk-preview' || busyKind.value === 'undo-preview') return tr('正在计算影响范围…')
   if (busyKind.value === 'apply' || busyKind.value === 'undo') return tr('正在保存策略…')
   if (busyKind.value === 'refresh') return tr('正在更新角色列表…')
   return ''
@@ -292,12 +300,15 @@ function clearPreview() {
   previewError.value = ''
 }
 function invalidatePendingPreview() {
-  if (busyKind.value === 'preview' || busyKind.value === 'undo-preview') {
+  if (busyKind.value === 'preview' || busyKind.value === 'bulk-preview' || busyKind.value === 'undo-preview') {
     actionToken++
     busyKind.value = ''
   }
   clearPreview()
 }
+watch([viewFilter, search], () => {
+  if (activePreview.value?.mode === 'bulk' || busyKind.value === 'bulk-preview') invalidatePendingPreview()
+})
 function chooseItem(key: string) {
   if (selectedKey.value === key) return
   selectedKey.value = key
@@ -307,7 +318,7 @@ function resetChoices() {
   modeChoice.value = {}
   primaryChoice.value = {}
   actionChoice.value = {}
-  clearPreview()
+  invalidatePendingPreview()
 }
 function adoptReport(next: RoleReport) {
   currentReport.value = next
@@ -329,7 +340,7 @@ watch(() => props.contextKey, () => {
 function defaultMode(item: PolicyItem | null): PolicyMode {
   const role = item?.role
   if (!role) return 'auto'
-  if (role.policy_mode === 'auto') {
+  if (role.policy_mode === 'auto' && !role.auto_confirmed) {
     const suggested = item?.speaker?.suggested_mode || role.suggested_mode
     if (suggested && suggested in MODE_LABEL) return suggested as PolicyMode
   }
@@ -390,7 +401,8 @@ const selectedOps = computed<Record<string, unknown>[] | null>(() => {
     const role = item.role
     if (!role) return null
     const mode = selectedMode.value
-    if (mode === 'auto' && item.kind === 'addressing' && !role.auto_confirmed) {
+    if (mode === 'auto' && item.kind === 'addressing' && displayGroup(item) !== 'individual'
+      && item.status !== 'inactive' && !role.auto_confirmed) {
       return [{ op: 'set_policy', character_id: role.id, mode, confirm_auto: true }]
     }
     if (mode === role.policy_mode && !role.policy_paused) return null
@@ -420,15 +432,19 @@ const selectedOps = computed<Record<string, unknown>[] | null>(() => {
   return null
 })
 const selectedSignature = computed(() => selectedOps.value ? JSON.stringify(selectedOps.value) : '')
-const bulkOps = computed<Record<string, unknown>[]>(() => {
-  const seen = new Set<number>()
-  const ops: Record<string, unknown>[] = []
-  for (const suggestion of currentReport.value.speaker_suggestions || []) {
-    if (seen.has(suggestion.id)) continue
-    seen.add(suggestion.id)
-    ops.push({ op: 'set_policy', character_id: suggestion.id, mode: 'speaker_only' })
+// 只处理筛选结果中服务端明确建议的待办，跨页但不包含暂停策略。
+const bulkOps = computed(() => {
+  const ids = new Set<number>()
+  for (const item of visibleItems.value) {
+    if (item.status === 'pending' && item.speaker && item.speaker.suggested_mode !== 'auto'
+      && displayGroup(item) !== 'individual') ids.add(item.speaker.id)
   }
-  return ops
+  // 已确认同一人的策略会由服务端应用到整组，缺少任一成员时整组退出批量范围。
+  for (const group of currentReport.value.duplicate_groups || []) {
+    if (group.status !== 'grouped' || group.members.every(member => ids.has(member.id))) continue
+    for (const member of group.members) ids.delete(member.id)
+  }
+  return Array.from(ids, character_id => ({ op: 'set_policy', character_id, mode: 'speaker_only' }))
 })
 const bulkSignature = computed(() => bulkOps.value.length ? JSON.stringify(bulkOps.value) : '')
 const freshApplyPreview = computed<PreviewState | null>(() => {
@@ -447,7 +463,8 @@ const primaryActionLabel = computed(() => selectedItem.value?.status === 'pendin
 const safeExamples = computed<RoleSample[]>(() => {
   const item = selectedItem.value
   if (!item) return []
-  const source = item.role?.samples?.length ? item.role.samples
+  const source = item.speaker?.samples?.length ? item.speaker.samples
+    : item.role?.samples?.length ? item.role.samples
     : item.shared?.samples?.length ? item.shared.samples
       : item.duplicate?.samples?.length ? item.duplicate.samples
         : (item.role?.spoken_samples || []).map(original => ({ original }))
@@ -488,7 +505,7 @@ function isCurrent(token: number, context: string | number) {
 function onRequestError(error: unknown, token: number, context: string | number) {
   if (!isCurrent(token, context)) return
   busyKind.value = ''
-  previewError.value = '操作未完成，请检查项目状态后重试。'
+  previewError.value = tr('操作未完成，请检查项目状态后重试。')
   toastError(message, error)
 }
 
@@ -529,12 +546,13 @@ async function loadBulkPreview() {
   const token = ++actionToken
   const context = props.contextKey
   const ops = bulkOps.value
-  busyKind.value = 'preview'
+  const signature = bulkSignature.value
+  busyKind.value = 'bulk-preview'
   clearPreview()
   try {
     const data = await api.post<PolicyPreview>('/api/current/names/policy/preview', { operations: ops })
     if (!isCurrent(token, context)) return
-    activePreview.value = { mode: 'bulk', data, ops, signature: bulkSignature.value }
+    activePreview.value = { mode: 'bulk', data, ops, signature }
   } catch (error) { onRequestError(error, token, context); return }
   if (isCurrent(token, context)) busyKind.value = ''
 }
@@ -590,7 +608,7 @@ async function applyPreview() {
       operations: pv.ops, digest: pv.data.digest,
     })
     if (!isCurrent(token, context)) return
-    const summary = applied.summary || pv.data.summary || '完成'
+    const summary = applied.summary || pv.data.summary || tr('完成')
     lastAction.value = { kind: 'apply', summary }
     activePreview.value = null
     toastOk(message, tr('已应用角色策略：') + summary)
@@ -608,8 +626,8 @@ async function applyBulkPreview() {
   const token = ++actionToken
   const context = props.contextKey
   const currentKey = selectedKey.value || ''
-  const bulkKeys = new Set(bulkOps.value.map(op => 'addressing:' + String(op.character_id)))
-  const pendingBefore = items.value.filter(entry => entry.status === 'pending')
+  const bulkKeys = new Set(pv.ops.map(op => 'addressing:' + String(op.character_id)))
+  const pendingBefore = visibleItems.value.filter(entry => entry.status === 'pending')
   const pendingIndex = pendingBefore.findIndex(entry => entry.key === currentKey)
   const ordered = pendingIndex >= 0
     ? [...pendingBefore.slice(pendingIndex + 1), ...pendingBefore.slice(0, pendingIndex)]
@@ -622,7 +640,7 @@ async function applyBulkPreview() {
       operations: pv.ops, digest: pv.data.digest,
     })
     if (!isCurrent(token, context)) return
-    const summary = applied.summary || pv.data.summary || '完成'
+    const summary = applied.summary || pv.data.summary || tr('完成')
     lastAction.value = { kind: 'apply', summary }
     activePreview.value = null
     toastOk(message, tr('已应用批量角色策略：') + summary)
@@ -650,7 +668,7 @@ async function confirmUndo() {
   try {
     await api.post('/api/current/names/policy/undo/apply', { history_id: pv.historyId ?? null, digest: pv.data.digest })
     if (!isCurrent(token, context)) return
-    lastAction.value = { kind: 'undo', summary: pv.data.summary || '完成' }
+    lastAction.value = { kind: 'undo', summary: pv.data.summary || tr('完成') }
     activePreview.value = null
     toastOk(message, tr('已撤销策略变更'))
   } catch (error) {
@@ -696,7 +714,7 @@ onBeforeUnmount(() => {
         <span v-else>{{ tr('按影响从高到低排列。先在右侧选择处理方式并预览，再应用到下一项。') }}</span>
       </div>
       <div class="role-status-actions">
-        <NButton v-if="bulkOps.length" size="small" secondary class="bulk-action" :disabled="locked" @click="loadBulkPreview">
+        <NButton v-if="bulkOps.length" size="small" secondary class="bulk-action" :title="tr('包含当前筛选下所有页面。')" :disabled="locked" @click="loadBulkPreview">
           {{ tr('批量预览：正文不关联（') }}{{ bulkOps.length }}）
         </NButton>
         <NButton size="small" secondary class="undo-global" :disabled="!canUndo || locked" @click="loadUndoPreview(null)">
@@ -775,7 +793,7 @@ onBeforeUnmount(() => {
             <div>
               <h3>{{ selectedItem.title }}</h3>
               <div class="detail-subtitle">
-                <span v-if="selectedItem.role">{{ tr('变量') }} {{ selectedItem.variable || '（无）' }}</span>
+                <span v-if="selectedItem.role">{{ tr('变量') }} {{ selectedItem.variable || tr('（无）') }}</span>
                 <span v-if="selectedItem.role?.cn_name">{{ tr('译名') }} {{ selectedItem.role.cn_name }}</span>
                 <span v-if="selectedItem.kind === 'shared'">{{ tr('共用变量') }} {{ selectedItem.variable }}</span>
                 <span v-if="selectedItem.kind === 'duplicate'">{{ selectedItem.duplicate?.members.length || 0 }} {{ tr('个同名角色') }}</span>
@@ -794,12 +812,15 @@ onBeforeUnmount(() => {
                 <p class="example-source">
                   <NameHighlight :text="sample.original" :spans="exampleSpans(sample)" />
                 </p>
-                <p v-if="sample.raw" class="example-translation"><span>{{ tr('现有译文') }}</span>{{ sample.raw }}</p>
+                <p v-if="sample.raw" class="example-translation">
+                  <span class="example-label">{{ tr('现有译文') }}</span><NameHighlight
+                    :text="sample.raw" :spans="buildReverseHighlights(sample.raw, sample.reverse_spans)" />
+                </p>
                 <footer>
                   <NButton v-if="sample.key" size="small" text type="primary" @click="emit('example', sample.key, sample.highlights?.[0])">{{ tr('审查本句') }}</NButton>
                   <span v-if="sample.speaker">{{ tr('说话人') }} {{ sample.speaker }}</span>
                   <span v-if="sample.file">{{ sample.file }}{{ sample.line ? ':' + sample.line : '' }}</span>
-                  <span v-if="!sample.speaker && !sample.file">{{ sample.kind || '角色语料' }}</span>
+                  <span v-if="!sample.speaker && !sample.file">{{ sample.kind || tr('角色语料') }}</span>
                 </footer>
               </article>
             </div>
@@ -811,8 +832,13 @@ onBeforeUnmount(() => {
               <h4 id="role-evidence-title">{{ tr('判断依据') }}</h4>
             </div>
 
-            <template v-if="selectedItem.kind === 'addressing' && selectedItem.role">
-              <p class="reason-text">{{ selectedItem.speaker?.suggest_reason || selectedItem.role.suggest_reason || '已为这个称呼设置正文处理方式。' }}</p>
+            <template v-if="selectedItem.kind === 'addressing' && selectedItem.role && displayGroup(selectedItem) !== 'individual'
+              && !selectedItem.role.policy_paused && selectedItem.status !== 'inactive'">
+              <p v-if="selectedItem.speaker?.reverse_rows" class="reason-text">
+                {{ tr('仅译文命中') }} · {{ selectedItem.speaker.reverse_rows }} {{ tr('行') }} · {{ tr('需人工判断') }}
+              </p>
+              <p v-else class="reason-text">{{ selectedItem.speaker?.suggest_reason || selectedItem.role.suggest_reason
+                || (selectedItem.status === 'processed' ? tr('已为这个称呼设置正文处理方式。') : tr('待确认')) }}</p>
               <div class="metric-grid">
                 <div><strong>{{ selectedItem.pendingRows }}</strong><span>{{ tr('待确认行') }}</span></div>
                 <div><strong>{{ selectedItem.mentionRows }}</strong><span>{{ tr('正文出现行') }}</span></div>
@@ -860,7 +886,7 @@ onBeforeUnmount(() => {
             </template>
 
             <template v-else-if="selectedItem.role">
-              <p class="reason-text">{{ selectedItem.role.policy_paused_reason || selectedItem.role.suggest_reason || '按项目需要设置这个角色名称在正文中的识别方式。' }}</p>
+              <p class="reason-text">{{ selectedItem.role.policy_paused_reason || selectedItem.role.suggest_reason || tr('按项目需要设置这个角色名称在正文中的识别方式。') }}</p>
               <div class="metric-grid">
                 <div><strong>{{ selectedItem.role.mention_rows }}</strong><span>{{ tr('正文出现行') }}</span></div>
                 <div><strong>{{ selectedItem.linesCount }}</strong><span>{{ tr('台词句数') }}</span></div>
@@ -883,7 +909,8 @@ onBeforeUnmount(() => {
               <span>{{ tr('选项改变后需重新预览') }}</span>
             </div>
 
-            <div v-if="selectedItem.kind === 'addressing' || selectedItem.kind === 'individual'" class="option-list" role="radiogroup" :aria-label="tr('正文识别策略')">
+            <div v-if="selectedItem.kind === 'addressing' || selectedItem.kind === 'individual'" :key="selectedItem.key"
+              class="option-list" role="radiogroup" :aria-label="tr('正文识别策略')">
               <label v-for="mode in MODES" :key="mode.value" class="option-card" :class="{ selected: selectedMode === mode.value, disabled: locked }">
                 <input type="radio" :name="'role-mode-' + selectedItem.key" :value="mode.value"
                   :checked="selectedMode === mode.value" :disabled="locked" @change="setMode(mode.value)" />
@@ -981,7 +1008,7 @@ onBeforeUnmount(() => {
               </div>
               <div class="preview-footer">
                 <span v-if="!activePreview.data.can_apply" class="error-note">{{ tr('存在冲突，当前不可应用。') }}</span>
-                <NButton v-if="activePreview.mode === 'bulk'" size="small" type="primary" class="primary" :disabled="!activePreview.data.can_apply || locked" @click="applyBulkPreview">
+                <NButton v-if="activePreview.mode === 'bulk'" size="small" type="primary" class="primary" :disabled="!freshBulkPreview?.data.can_apply || locked" @click="applyBulkPreview">
                   {{ tr('确认批量应用') }}
                 </NButton>
                 <NButton v-else-if="activePreview.mode === 'undo'" size="small" type="error" class="danger" :disabled="!activePreview.data.can_apply || locked" @click="confirmUndo">
@@ -1052,7 +1079,7 @@ onBeforeUnmount(() => {
 
 .example-source { margin: 0; font-size: 15px; line-height: 1.75; white-space: pre-wrap; }
 .example-translation { margin: 6px 0 0; color: var(--rt-text2); font-size: 13px; line-height: 1.6; white-space: pre-wrap; }
-.example-translation span { display: inline-block; margin-right: 7px; padding: 0 5px; border-radius: 4px; background: var(--rt-surface3); color: var(--rp-muted); font-size: 10px; vertical-align: 1px; }
+.example-translation .example-label { display: inline-block; margin-right: 7px; padding: 0 5px; border-radius: 4px; background: var(--rt-surface3); color: var(--rp-muted); font-size: 10px; vertical-align: 1px; }
 .example-card footer { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 7px; color: var(--rp-muted); font-size: 11px; }
 .reason-text { margin: 0 0 10px; color: var(--rt-text2); font-size: 13px; line-height: 1.7; }
 .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 6px; margin: 8px 0; }

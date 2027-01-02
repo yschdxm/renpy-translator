@@ -122,3 +122,29 @@ def list_software_fonts() -> list[Path]:
             seen.add(f.name)
             out.append(f)
     return out
+
+
+def font_manifest(check=lambda: None) -> dict[str, str]:
+    """Include content, not just names and lengths. Order determines the fallback font."""
+    from .platform_export import digest
+    return {path.name: digest(path, check) for path in list_software_fonts()}
+
+
+def freeze_fonts(folder: Path, check) -> tuple[list[Path], dict[str, str]]:
+    """Export and any automatic reassembly must use exactly the same private copies."""
+    import shutil
+    from .platform_export import digest
+    from .resource_locks import exclusive
+    from rt_home import home
+    folder.mkdir(mode=0o700)
+    with exclusive(Path(home()) / 'fonts', check):
+        before = font_manifest(check)
+        items = []
+        for path in list_software_fonts():
+            check()
+            copy = folder / path.name
+            shutil.copyfile(path, copy)
+            items.append(copy)
+        if list(before.items()) != [(item.name, digest(item, check)) for item in items]:
+            raise ValueError('字体文件已变化，请重新导出')
+        return items, before

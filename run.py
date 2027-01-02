@@ -19,7 +19,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.parse
 import webbrowser
 from pathlib import Path
 
@@ -35,13 +34,16 @@ else:
     BUNDLE = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(BUNDLE / "src"))
-from launcher_locale import failure_html, service_error, startup_html, startup_locale, startup_messages, MESSAGES
-from local_service import request_local, server_alive as _server_alive, wait_ready
+from launcher_locale import failure_html, service_error, startup_locale, startup_messages, MESSAGES
+from gui_windows import DesktopWindows, start_desktop, _package_drop
+from gui_native import framed_html
+from local_service import (MovePort, bind_local, desktop_identity, publish_port, recorded_port, request_local,
+                           server_alive as _server_alive, wait_ready)
 
 # 加载 .env（若存在；位置随程序：exe/仓库根旁）
 env_file = (Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False)
             else BUNDLE) / ".env"
-if env_file.exists():
+if os.getenv('PYTHON_DOTENV_DISABLED', '').lower() not in ('1', 'yes', 'true', 'on', 'y', 't') and env_file.exists():
     for line in env_file.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
@@ -91,6 +93,24 @@ def _port_open(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def _bind_server(sock: socket.socket, port: int) -> int:
+    """绑定的套接字直接交给 uvicorn，避免探测后释放端口的竞争窗口。"""
+    try:
+        if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        else:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        return bind_local(sock, '127.0.0.1', port)
+    except OSError as exc:
+        try:
+            with open_diagnostic_stream(HOME, 'server.log') as stream:
+                print(time.strftime('%Y-%m-%d %H:%M:%S'), f'bind 127.0.0.1:{port}', exc, file=stream)
+        except OSError:
+            pass
+        message = service_error(startup_locale(HOME), 'bind_failed', port, str(_log_location('server.log')))
+        raise SystemExit(f'{message}\n{exc}') from exc
+
+
 def _spawn_detached(args: list, log_name: str = None,
                     visible_console: bool = False, home: Path = None):
     """以分离进程启动（父进程退出后存活）
@@ -100,6 +120,7 @@ def _spawn_detached(args: list, log_name: str = None,
     home：数据根（缺省用进程启动时解析的 HOME；迁移后重启时需传入
     重新解析的新数据根，旧 HOME 已过期）。
     """
+    stdin = subprocess.PIPE if '--tray-control' in args else None
     base = home or HOME
     out = None
     if log_name:
@@ -113,12 +134,12 @@ def _spawn_detached(args: list, log_name: str = None,
                      | subprocess.CREATE_NEW_PROCESS_GROUP
                      | subprocess.CREATE_NO_WINDOW)
         return subprocess.Popen(
-            args,
+            args, stdin=stdin,
             stdout=subprocess.DEVNULL if out else None,
             stderr=out if out else None,
             creationflags=flags, cwd=str(base), close_fds=True)
     return subprocess.Popen(
-        args,
+        args, stdin=stdin,
         stdout=subprocess.DEVNULL if out else None,
         stderr=out if out else None,
         start_new_session=True, cwd=str(base), close_fds=True)
@@ -131,150 +152,103 @@ def _self_cmd(mode: str) -> list:
     return [sys.executable, str(BUNDLE / 'run.py'), '--mode', mode]
 
 
-def ensure_server(port: int, on_spawn=None):
-    """确保后台服务在跑：已在跑则复用，否则以分离进程启动（关窗不死）
+def _running_port(port: int) -> int | None:
+    # 兼容没有登记文件的旧服务，但不能打开或关闭其他数据目录的服务。
+    home = _rt_home()
+    recorded = recorded_port(home)
+    if recorded and _server_alive(recorded, home=home):
+        return recorded
+    if recorded != port and _port_open(port) and _server_alive(port, timeout=.6, home=home):
+        return port
+    return None
 
-    开发模式给服务一个可见的日志控制台（实时日志）；打包版隐藏+写文件。
-    """
-    if _port_open(port):
-        if wait_ready(port, timeout=6):
-            print(f"检测到后台服务已在运行: http://127.0.0.1:{port}")
-            return
-        raise SystemExit(
-            service_error(startup_locale(HOME), 'invalid_service', port, str(_log_location('server.log'))))
+
+def _await_service(port: int, process=None) -> int:
+    actual = wait_ready(port, home=_rt_home(), process=process)
+    if not actual:
+        key = 'invalid_service' if process and process.poll() is not None else 'timeout'
+        raise SystemExit(service_error(startup_locale(HOME), key, port, str(_log_location('server.log'))))
+    return actual
+
+
+def ensure_server(port: int, on_spawn=None) -> int:
+    """启动或复用本数据目录的服务，返回其实际端口。"""
+    running = _running_port(port)
+    if running:
+        print(f"检测到后台服务已在运行: http://127.0.0.1:{running}")
+        return running
 
     frozen = getattr(sys, 'frozen', False)
     if frozen:
-        _spawn_detached(_self_cmd('server-detached'), 'server.log')
+        process = _spawn_detached(_self_cmd('server-detached'), 'server.log')
     else:
-        # 开发：服务开可见控制台，实时滚动日志（不重定向文件）
-        _spawn_detached(_self_cmd('server-detached'),
-                        visible_console=True)
+        process = _spawn_detached(_self_cmd('server-detached'), visible_console=True)
 
     if on_spawn:
         on_spawn()
-    if not wait_ready(port):
-        raise SystemExit(
-            service_error(startup_locale(HOME), 'timeout', port, str(_log_location('server.log'))))
-    print(f"后台服务已启动: http://127.0.0.1:{port}"
+    actual = _await_service(port, process)
+    print(f"后台服务已启动: http://127.0.0.1:{actual}"
           f"（{'日志: logs/server.log' if frozen else '日志见新开的控制台窗口'}）")
+    if actual != port:
+        print(f"首选端口 {port} 不可用，本次改用 {actual}。")
+    return actual
 
 
-def run_gui(port: int, *, wait_only=False):
-    """GUI 窗口模式：pywebview 窗口，关窗即退出（服务留后台）"""
+def _desktop_identity(port: int) -> tuple[str, str] | None:
+    return desktop_identity(port, _rt_home())
+
+
+def run_gui(port: int, *, wait_only=False, tray_control=False):
+    """一个 GUI 进程管理所有工作区窗口；最后一窗关闭后后台服务继续运行。"""
     try:
         import webview
     except ImportError:
         raise SystemExit(_webview_missing_msg())
 
-    class JsApi:
-        """暴露给前端的原生能力（前端检测 window.pywebview 存在即用）"""
-
-        def set_ui_locale(self, locale: str):
-            if isinstance(locale, str) and locale in MESSAGES:
-                window.set_title(MESSAGES[locale]['title'])
-
-        def pick_directory(self):
-            result = window.create_file_dialog(webview.FOLDER_DIALOG)
-            return result[0] if result else None
-
-        def pick_zip(self):
-            result = window.create_file_dialog(
-                webview.OPEN_DIALOG, file_types=('ZIP (*.zip)',))
-            return result[0] if result else None
-
-        def open_folder(self, path):
-            # 只打开已存在的目录：前端传的是服务端导出/数据目录，这里是纵深防御——
-            # 万一有页面被诱导调用桥接口，也不至于用它启动可执行文件或 UNC 路径
-            if not path or not os.path.isdir(path):
-                return
-            if sys.platform == 'win32':
-                os.startfile(path)  # noqa: S606（本地工具，路径来自服务端导出）
-            elif sys.platform == 'darwin':
-                subprocess.Popen(['open', path])
-            else:
-                subprocess.Popen(['xdg-open', path])
-
-        def open_url(self, url):
-            """外部浏览器打开（更新弹窗的下载页等；浏览器模式下前端直接 window.open）"""
-            # 只放行 http(s)：webbrowser.open 会把 file:// 之类直接交给系统处理
-            if urllib.parse.urlsplit(str(url)).scheme not in ('http', 'https'):
-                return
-            webbrowser.open(url)
-
-        def close_window(self):
-            """后端广播 shutdown 后，前端调用此方法关闭窗口"""
-            window.destroy()
-
-    url = f"http://127.0.0.1:{port}"
     language = startup_locale(HOME)
-    window = webview.create_window(
-        MESSAGES[language]['title'],
-        html=startup_html(language),
-        width=1440, height=900, min_size=(1100, 700),
-        js_api=JsApi(),
-        # 125% DPI 下 WebView2 内容与窗口边框可能有 1-2px 取整缝隙，
-        # 露出窗口底色（默认白）形成"白边"；用应用底色让其不可见
-        background_color='#101014',
-        # 允许页面文本拖选复制（默认 False：非输入框文字不可选——
-        # 原文/译文精润需要复制；译文拖选不弹编辑窗由前端选区检测配合）
-        text_select=True,
-    )
+    if sys.platform == 'win32':
+        import ctypes
+        # 必须早于 WinForms 的 SetProcessDPIAware 和首个 HWND。已有清单声明优先。
+        try:
+            ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+        except AttributeError:
+            pass
+    windows = DesktopWindows(webview, language, lambda actual: _server_alive(actual, home=_rt_home()),
+                             identity=_desktop_identity)
+    first = windows.create()
 
-    # 看门狗：服务异常死掉（崩溃/被杀）时向前端发提示事件；持续失联
-    # 约 60 秒后自动关窗——托盘「退出服务」的关停广播若恰逢 SSE 断线
-    # 重连会漏收，不关窗 GUI 进程就成无界面的残留进程。
-    # （正常退出服务由后端广播 shutdown，前端自行关窗，见 JsApi.close_window；
-    #  迁移重启的服务中断只有几秒，远低于 60s 阈值，不会误关）
-    def _watchdog():
-        time.sleep(5)  # 启动宽限
-        fails = 0
-        notified = False
-        while True:
-            time.sleep(2)
-            if _server_alive(port):
-                fails = 0
-                notified = False
-            else:
-                fails += 1
-                if fails >= 3 and not notified:
-                    notified = True
-                    try:
-                        window.evaluate_js(
-                            "window.dispatchEvent(new Event('rt-server-lost'))")
-                    except Exception:
-                        pass
-                if fails >= 30:
-                    # 走 JS 桥调 close_window（与广播路径一致），
-                    # 避免在非 GUI 线程直接 destroy
-                    try:
-                        window.evaluate_js(
-                            "window.pywebview && window.pywebview.api"
-                            " && window.pywebview.api.close_window()")
-                    except Exception:
-                        pass
-                    return
+    def watchdog():
+        nonlocal port
+        if windows.stopped.wait(5):
+            return
+        while not windows.stopped.wait(2):
+            home = _rt_home()
+            current = recorded_port(home) or port
+            if windows.probe(current):
+                port = current
 
     def connect():
+        nonlocal port
         try:
-            # 托盘冷启动已派生后台进程，窗口只等待，避免重复拉起服务。
-            if wait_only:
-                if not wait_ready(port):
-                    raise SystemExit(service_error(language, 'timeout', port, str(_log_location('server.log'))))
-            else:
-                ensure_server(port)
-            window.events.loaded.wait(15)
-            if not window.events.closed.is_set():
-                window.load_url(url)
-                threading.Thread(target=_watchdog, daemon=True).start()
+            # 托盘冷启动已经派生服务，GUI 只等待。拆窗不经过此路径。
+            port = _await_service(port) if wait_only else ensure_server(port)
+            first.events.loaded.wait(15)
+            if not first.events.closed.is_set():
+                windows.connected(port)
+                threading.Thread(target=watchdog, daemon=True).start()
         except (SystemExit, Exception) as exc:
             print(f'启动失败：{exc}', file=sys.stderr, flush=True)
-            window.events.loaded.wait(5)
-            if not window.events.closed.is_set():
-                window.load_html(failure_html(language, str(exc), str(_log_location('gui.log')), url))
+            first.events.loaded.wait(5)
+            if not first.events.closed.is_set():
+                url = f"http://127.0.0.1:{port}"
+                html = failure_html(language, str(exc), str(_log_location('gui.log')), url)
+                first.load_html(framed_html(html, windows.frameless, MESSAGES[language]))
 
-    webview.start(connect)
-    # 窗口关闭：服务留在后台，任务不受影响
+    if tray_control:
+        # 独立、无缓冲的读端，不在解释器退出时持有 sys.stdin 的锁。
+        stream = os.fdopen(os.dup(0), 'rb', buffering=0)
+        threading.Thread(target=windows.control, args=(stream,), daemon=True).start()
+    start_desktop(webview, connect)
     print("窗口已关闭。服务仍在后台运行（可用托盘或 run.py 重新打开界面）")
 
 
@@ -312,33 +286,27 @@ def run_tray(port: int):
     except ImportError:
         raise SystemExit("托盘模式需要 pystray：uv add pystray pillow")
 
-    url = f"http://127.0.0.1:{port}"
-
-    # 托盘拉起的界面进程：正常关停由后端广播 shutdown、前端自关；
-    # 漏收广播（SSE 断线重连窗口）的残留由 quit_all 兜底终止
+    # 托盘仅向自己启动的 GUI 进程发送唤醒和安全关闭请求。
     from gui_launcher import GuiLauncher
     gui_mode = 'gui-wait'
-    gui_launcher = GuiLauncher(lambda: _spawn_detached(_self_cmd(gui_mode), 'gui.log'))
-    ensure_server(port, on_spawn=gui_launcher.open)
+    gui_launcher = GuiLauncher(lambda: _spawn_detached([*_self_cmd(gui_mode), '--tray-control'], 'gui.log'))
+    port = ensure_server(port, on_spawn=gui_launcher.open)
     gui_mode = 'gui'
 
     def open_window(icon=None, item=None):
         gui_launcher.open()
 
     def open_browser(icon=None, item=None):
-        webbrowser.open(url)
+        if actual := _running_port(port):
+            webbrowser.open(f"http://127.0.0.1:{actual}")
 
     def quit_all(icon, item):
+        if not gui_launcher.close_windows():
+            return  # 编辑确认被取消、超时或 GUI 失联，保留服务
         try:
             stop_server(port)
         except SystemExit:
             return  # 停止超时（服务正忙）：托盘保持驻留，用户可稍后再试
-        # 兜底终止漏收关停广播的界面进程：杀进程树（terminate 只杀
-        # 单进程，WebView2 子进程不会跟着退）
-        from proc_registry import kill_tree
-        p = gui_launcher.process
-        if p is not None and p.poll() is None:
-            kill_tree(p)
         icon.stop()
 
     labels = startup_messages(HOME)
@@ -357,7 +325,7 @@ def run_tray(port: int):
 
 
 def run_web(port: int):
-    ensure_server(port)
+    port = ensure_server(port)
     url = f"http://127.0.0.1:{port}"
     print(f"WebUI: {url}（服务常驻后台，关闭浏览器不影响任务）")
     webbrowser.open(url)
@@ -365,47 +333,72 @@ def run_web(port: int):
 
 def run_server(port: int, detached: bool = False):
     """前台跑服务（--mode server 调试用 / server-detached 由 ensure_server 拉起）"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        actual = _bind_server(sock, port)
+        try:
+            with publish_port(HOME, actual) as move:
+                preferred = int(os.environ.pop('_RT_RESTART_PREFERRED', port)) if detached else port
+                _serve_bound(sock, preferred, actual, move)
+        except BlockingIOError as exc:
+            raise SystemExit(str(exc)) from exc
+    if detached:
+        _finish_detached(preferred)
+
+
+def _serve_bound(sock: socket.socket, preferred: int, port: int, move: MovePort) -> None:
+    os.environ['PORT'] = str(port)  # MCP 与设置页使用实际地址，外部配置保持不变。
+    print(f"本机服务 http://127.0.0.1:{port}" + (
+        f"（首选端口 {preferred} 不可用，已自动改用空闲端口）" if preferred != port else ''), flush=True)
     import server.app  # noqa: F401 让 PyInstaller 追踪 uvicorn 字符串入口
     import uvicorn
 
-    if not detached and _port_open(port):
-        raise SystemExit(f"端口 {port} 已被占用（可用环境变量 PORT 指定其他端口）")
+    app = server.app.create_app()
+    app.state.local_ports = (preferred, port)
+    app.state.move_service_port = move
     config = uvicorn.Config(
-        "server.app:create_app", factory=True,
-        host="127.0.0.1", port=port, log_level="error" if getattr(sys, "frozen", False) else "info",
+        app,
+        host="127.0.0.1", port=port, proxy_headers=False, log_level="error" if getattr(sys, "frozen", False) else "info",
         access_log=False,  # 请求日志由 server.app 中间件按状态码分级
         # 优雅关闭的连接等待上限：SSE 长连接/半开 TCP 可能永不关闭，
         # 不设上限 uvicorn 会卡在 "Shutting down"（进程残留、控制台不关）
         timeout_graceful_shutdown=5,
     )
     try:
-        uvicorn.Server(config).run()
+        uvicorn.Server(config).run(sockets=[sock])
     except KeyboardInterrupt:
         # uvicorn 已完成优雅关闭（lifespan：关库、取消任务），静默即可
         pass
-    finally:
-        if detached:
-            # 冻结环境下解释器退出可能被残留线程卡住
-            # （优雅关闭已在上面完成），显式退出保证服务进程可终止
-            try:
-                sys.stdout.flush()
-            except Exception:
-                pass
-            # 迁移后自动重启：server.api.system.schedule_restart 写好标记后
-            # 触发优雅退出走到这里。数据根已切换（指针已改），必须重新解析
-            # rt_home，不能用进程启动时缓存的 HOME。
-            from rt_home import home as _cur_home
-            cur = _cur_home()
-            flag = cur / 'data' / 'restart.flag'
-            if flag.exists():
-                flag.unlink(missing_ok=True)
-                _spawn_detached(_self_cmd('server-detached'), 'server.log',
-                                home=cur)
-            os._exit(0)
+
+
+def _finish_detached(preferred: int) -> None:
+    # 冻结环境下解释器退出可能被残留线程卡住
+    # （优雅关闭已在上面完成），显式退出保证服务进程可终止
+    try:
+        sys.stdout.flush()
+    except Exception:
+        pass
+    # 迁移后自动重启：server.api.system.schedule_restart 写好标记后
+    # 触发优雅退出走到这里。数据根已切换（指针已改），必须重新解析
+    # rt_home，不能用进程启动时缓存的 HOME。
+    from rt_home import home as _cur_home
+    cur = _cur_home()
+    flag = cur / 'data' / 'restart.flag'
+    if flag.exists():
+        flag.unlink(missing_ok=True)
+        # 迁移重启先尝试维持浏览器的原地址，同时保留首选端口用于提示。
+        os.environ['_RT_RESTART_PREFERRED'] = str(preferred)
+        _spawn_detached(_self_cmd('server-detached'), 'server.log',
+                        home=cur)
+    os._exit(0)
 
 
 def stop_server(port: int):
-    if not _server_alive(port):
+    port = _running_port(port)
+    if port is None:
+        recorded = recorded_port(_rt_home())
+        if recorded and _port_open(recorded):
+            raise SystemExit(service_error(startup_locale(_rt_home()), 'invalid_service', recorded,
+                                           str(_log_location('server.log'))))
         print("后台服务未在运行")
         return
     try:
@@ -426,10 +419,11 @@ def main_cli():
     parser.add_argument('--mode', default='tray',
                         choices=['tray', 'gui', 'gui-wait', 'web', 'server',
                                  'server-detached', 'stop'])
+    parser.add_argument('--tray-control', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     if args.mode in ('gui', 'gui-wait'):
-        run_gui(PORT, wait_only=args.mode == 'gui-wait')
+        run_gui(PORT, wait_only=args.mode == 'gui-wait', tray_control=args.tray_control)
     elif args.mode == 'web':
         run_web(PORT)
     elif args.mode == 'server':

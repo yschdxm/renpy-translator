@@ -1,8 +1,33 @@
 /** pywebview 原生能力（GUI 模式可用；浏览器模式下全部退回 null/no-op） */
 
+export interface WindowInfo {
+  id: string
+  slot: number
+  primary: boolean
+  homeSlot: number | null
+  platform: string
+  frameless: boolean
+  maximized: boolean
+  fullscreen: boolean
+}
 interface PywebviewApi {
+  draft_profile?(): Promise<string | null>
+  window_info?(): Promise<WindowInfo>
+  window_action?(action: string): Promise<boolean>
+  open_workspace?(token: string, x?: number, y?: number): Promise<unknown>
+  tab_preview?(token: string, image: string, grab: number[], point?: number[]): Promise<void>
+  tab_preview_move?(token: string, x:number, y:number): Promise<void>
+  move_tab_window?(x:number, y:number, grabX:number, grabY:number): Promise<boolean>
+  workspace_drop_target?(...coords: [] | [screenX: number, screenY: number]): Promise<string | null>
+  close_window?(reason?: 'close'): Promise<void>
+  reconnect_reply?(token: string, status: 'busy' | 'cancel' | 'retry' | 'confirm'): Promise<boolean>
   set_ui_locale?(locale: string): Promise<void>
   pick_directory(): Promise<string | null>
+  pick_game_files?(): Promise<string[]>
+  pick_package?(operation: string, multiple: boolean): Promise<
+    { paths: string[]; ticket: string } | { error: 'unavailable' | 'invalid' } | null>
+  claim_package?(ticket: string, operation: string, paths: string[]): Promise<boolean>
+  enable_package_drop?(): Promise<string>
   pick_zip(): Promise<string | null>
   open_folder(path: string): Promise<void>
   open_url(url: string): Promise<void>
@@ -34,6 +59,10 @@ export function nativeReady(): Promise<boolean> {
 export async function pickDirectory(): Promise<string | null> {
   if (!(await nativeReady())) return null
   return window.pywebview!.api.pick_directory()
+}
+
+export async function pickGameFiles(): Promise<string[]> {
+  return await window.pywebview?.api.pick_game_files?.() ?? []
 }
 
 export async function pickZip(): Promise<string | null> {

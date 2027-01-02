@@ -18,6 +18,7 @@ interface UpdateReport {
 }
 
 interface ReviewRow {
+  review_token: string
   id: number
   target_kind: string
   target_id: number
@@ -36,7 +37,8 @@ interface ObsoleteRow {
   translated_text: string
 }
 
-const props = defineProps<{ projectName: string }>()
+const props = defineProps<{ projectName: string; projectId?: string; generation?: number }>()
+const frame = (window.frameElement as HTMLIFrameElement | null)?.dataset
 const show = defineModel<boolean>('show', { default: false })
 
 const message = useMessage()
@@ -46,38 +48,68 @@ const review = ref<ReviewRow[]>([])
 const obsolete = ref<ObsoleteRow[]>([])
 const acting = ref(0)  // 正在操作的复核行 id
 
+let epoch = 0
+let target = ''
 async function load() {
+  const current = ++epoch
+  const expected = props.projectId || frame?.project
+  const generation = props.generation || Number(frame?.generation)
+  const query = new URLSearchParams()
+  if (expected) query.set('project_id', expected)
+  if (generation) query.set('generation', String(generation))
+  target = ''
+  acting.value = 0
+  report.value = null
+  review.value = []
+  obsolete.value = []
   loading.value = true
   try {
     const data = await api.get<{
+      project_id: string
+      generation: number
       report: UpdateReport | null
       obsolete: ObsoleteRow[]
       review: ReviewRow[]
-    }>(`/api/projects/${encodeURIComponent(props.projectName)}/update-report`)
+    }>(`/api/projects/${encodeURIComponent(props.projectName)}/update-report${query.size ? '?' + query : ''}`)
+    if (epoch !== current) return
+    if ((expected && data.project_id !== expected) || (generation && data.generation !== generation))
+      throw Error(tr('项目已变化，请打开原项目并核对范围'))
+    if (data.project_id && data.generation) target = '?' + new URLSearchParams({
+      project_id: data.project_id, generation: String(data.generation) })
     report.value = data.report
     obsolete.value = data.obsolete
     review.value = data.review
   } catch (e) {
-    toastError(message, e)
+    if (epoch === current) toastError(message, e)
   } finally {
-    loading.value = false
+    if (epoch === current) loading.value = false
   }
 }
 
-watch(show, (v) => { if (v) load() })
+watch([show, () => props.projectName, () => props.projectId, () => props.generation], ([visible]) => {
+  if (visible) void load()
+  else epoch++
+}, { immediate: true })
 
 async function reviewAction(row: ReviewRow, action: 'apply' | 'dismiss') {
+  if (acting.value || !show.value || !review.value.includes(row) || row.status !== 'pending') return
+  if (!target || !row.review_token) {
+    message.warning(tr('项目已变化，请打开原项目并核对范围'))
+    return
+  }
+  const current = epoch
   acting.value = row.id
   try {
     await api.post(
-      `/api/projects/${encodeURIComponent(props.projectName)}/update-review/${row.id}`,
-      { action })
+      `/api/projects/${encodeURIComponent(props.projectName)}/update-review/${row.id}${target}`,
+      { action, review_token: row.review_token })
+    if (epoch !== current) return
     row.status = action === 'apply' ? 'applied' : 'dismissed'
     if (action === 'apply') toastOk(message, tr('已应用旧译文'))
   } catch (e) {
-    toastError(message, e)
+    if (epoch === current) toastError(message, e)
   } finally {
-    acting.value = 0
+    if (epoch === current) acting.value = 0
   }
 }
 
@@ -91,8 +123,8 @@ const pendingReview = () => review.value.filter((r) => r.status === 'pending')
 </script>
 
 <template>
-  <n-modal :mask-closable="false" v-model:show="show" preset="card" :title="`${tr('版本更新报告 — ')}${projectName}`"
-           style="width: min(860px, 96vw)">
+  <n-modal class="rt-modal-wide rt-detail-modal" :mask-closable="false" v-model:show="show" preset="card" :title="`${tr('版本更新报告 — ')}${projectName}`"
+          >
     <div class="modal-scroll">
     <n-spin :show="loading">
       <n-empty v-if="!loading && !report" :description="tr('该项目还没有执行过版本更新')" />

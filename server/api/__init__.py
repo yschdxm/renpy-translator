@@ -1,10 +1,10 @@
 """API 路由聚合"""
 import os
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
-from . import preferences, backups
-from . import api_logs, configs, embedded, export, export_texts, font_config, fonts, glossary, graph, import_texts, jobs, logs, mcp_admin, names, projects, prompts, review, scheduled, session, system, texts, translate_options, updates
+from . import preferences, backups, quota, drafts
+from . import quality, api_logs, configs, embedded, export, export_texts, font_config, fonts, glossary, graph, import_texts, jobs, logs, mcp_admin, names, projects, prompts, review, scheduled, session, system, texts, translate_options, updates
 from ..version import app_version as _app_version
 from rt_home import home as _rt_home
 
@@ -12,11 +12,25 @@ router = APIRouter()
 
 
 @router.get('/health')
-async def health():
+async def health(request: Request):
     # 数据根自愈旗标（启动器 rt_home.ensure_usable_home 置位）：
     # 前端心跳拿到后弹应用内警告，而不是让启动器崩在外置错误框里
-    return {'ok': True, 'version': _app_version(),
-            'home': str(_rt_home()),
+    changes = {}
+    identity = {}
+    if not request.scope.get('rt_lan'):
+        state = request.app.state
+        workspaces = getattr(getattr(state, 'app_state', None), 'workspaces', None)
+        if workspaces is not None:
+            identity = {'data_root_id': workspaces.data_root_id, 'service_id': workspaces.service_id}
+        if pair := getattr(state, 'local_ports', None):
+            if pair[0] != pair[1]:
+                changes['local'] = {'port': pair[0], 'actual_port': pair[1]}
+        lan = getattr(state, 'lan', None)
+        if lan and lan.actual_port and lan.actual_port != lan.settings.port:
+            changes['lan'] = {'port': lan.settings.port, 'actual_port': lan.actual_port,
+                              'host': lan.settings.host}
+    return {'ok': True, 'version': _app_version(), **identity,
+            'home': str(_rt_home()), **({'port_changes': changes} if changes else {}),
             'home_broken': os.environ.get('RT_HOME_BROKEN') or None,
             'home_recreated': os.environ.get('RT_HOME_RECREATED') or None}
 
@@ -50,28 +64,31 @@ async def health_deep():
 
 
 router.include_router(preferences.router)
+router.include_router(drafts.router)
+router.include_router(quota.router)
 router.include_router(backups.router)
 router.include_router(session.router)
 router.include_router(projects.router)
 router.include_router(configs.router)
 router.include_router(logs.router)
 router.include_router(api_logs.router)
-router.include_router(jobs.router)
-router.include_router(texts.router)
-router.include_router(translate_options.router)
+session.include_scoped(router, jobs.router)
+session.include_scoped(router, texts.router)
+session.include_scoped(router, translate_options.router)
 router.include_router(scheduled.router)
-router.include_router(names.router)
+session.include_scoped(router, names.router)
+session.include_scoped(router, quality.router)
 router.include_router(fonts.router)
-router.include_router(font_config.router)
-router.include_router(prompts.router)
-router.include_router(glossary.router)
-router.include_router(embedded.router)
-router.include_router(export.router)
-router.include_router(export_texts.router)
-router.include_router(import_texts.router)
-router.include_router(graph.router)
+session.include_scoped(router, font_config.router)
+session.include_scoped(router, prompts.router)
+session.include_scoped(router, glossary.router)
+session.include_scoped(router, embedded.router)
+session.include_scoped(router, export.router)
+session.include_scoped(router, export_texts.router)
+session.include_scoped(router, import_texts.router)
+session.include_scoped(router, graph.router)
 router.include_router(system.router)
 router.include_router(updates.router)
 router.include_router(mcp_admin.router)
 
-router.include_router(review.router)
+session.include_scoped(router, review.router)

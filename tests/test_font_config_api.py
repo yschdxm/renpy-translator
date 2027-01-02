@@ -74,6 +74,20 @@ def test_build_font_config(tmp_path, db, monkeypatch):
     assert [e['name'] for e in cfg['software']] == ['MiSans.ttf', 'Other.ttf']
     assert cfg['default'] == 'MiSans.ttf'
     assert cfg['replacements'] == {}
+    assert cfg['source_locale'] is None
+
+
+@pytest.mark.parametrize(('language', 'expected'), [
+    ('ja-JP', 'ja'), ('zh', 'zh-Hans'), ('zh-TW', 'zh-Hant'),
+    ('zh-Hant-HK', 'zh-Hant'), ('nb-NO', 'no'), ('zz', None),
+    ('sr-Latn-RS', 'sr-Latn'), ('sr-Cyrl', 'sr'),
+])
+def test_font_preview_uses_project_language(tmp_path, db, monkeypatch, language, expected):
+    root = _game_root(tmp_path)
+    _software(monkeypatch, tmp_path, [])
+    db.set_source_language_profile('project', detected_lang=language)
+    db.set_source_language_profile('bucket', 'ui', mode='locked', override_lang='fr')
+    assert build_font_config(root, db)['source_locale'] == expected
 
 
 def test_build_font_config_reads_saved_values(tmp_path, db, monkeypatch):
@@ -121,6 +135,7 @@ def _client(tmp_path, db, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
     from server.api.font_config import router
+    from server.jobs.registry import JobRegistry
     from server.errors import register_error_handlers
 
     _software(monkeypatch, tmp_path, ['MiSans.ttf', 'Other.ttf'])
@@ -131,7 +146,7 @@ def _client(tmp_path, db, monkeypatch):
         return fn(*args, **kwargs)
 
     state = SimpleNamespace(
-        db=db, current_project='demo',
+        db=db, current_project='demo', jobs=JobRegistry(None, None),
         project_manager=SimpleNamespace(project_dir=lambda n: root.parent),
         run_sync=_call, db_call=_call)
     app = FastAPI()
@@ -142,8 +157,10 @@ def _client(tmp_path, db, monkeypatch):
 
 
 def test_routes_get_put_and_file(tmp_path, db, monkeypatch):
+    db.set_source_language_profile('project', mode='locked', detected_lang='en', override_lang='ar')
     with _client(tmp_path, db, monkeypatch) as client:
         cfg = client.get('/api/current/fonts').json()
+        assert cfg['source_locale'] == 'ar'
         ids = [d['id'] for d in cfg['detected']]
         assert 'engine:DejaVuSans.ttf' in ids
         assert 'file:Interface/Fonts/A.TTF' in ids
@@ -151,21 +168,29 @@ def test_routes_get_put_and_file(tmp_path, db, monkeypatch):
         by_id = {d['id']: d for d in cfg['detected']}
         # 浏览器不支持 .ttc，预览标记为不可用
         assert by_id['file:Interface/Fonts/C.TTC']['preview'] is False
+        assert by_id['file:Interface/Fonts/C.TTC']['has_file'] is True
+        assert by_id['engine:DejaVuSans.ttf']['has_file'] is False
+        assert by_id['rpa:interface.rpa:Interface/Fonts/B.TTF']['has_file'] is True
 
         bad = client.put('/api/current/fonts', json={
+            'expected_revision': cfg['revision'],
             'default': 'MiSans.ttf',
             'replacements': {'file:nope': 'Other.ttf'}})
         assert bad.status_code == 400
         assert bad.json()['error']['code'] == 'BAD_FONT_ID'
 
         ok = client.put('/api/current/fonts', json={
+            'expected_revision': cfg['revision'],
             'default': 'Other.ttf',
-            'replacements': {'file:Interface/Fonts/A.TTF': None}})
+            'replacements': {'file:Interface/Fonts/A.TTF': None, 'engine:DejaVuSans.ttf': 'MiSans.ttf'}})
         assert ok.status_code == 200
+        assert ok.json()['source_locale'] == 'ar'
         assert ok.json()['default'] == 'Other.ttf'
         assert ok.json()['replacements'] == {
-            'file:Interface/Fonts/A.TTF': None}
-        assert client.get('/api/current/fonts').json()['default'] == 'Other.ttf'
+            'file:Interface/Fonts/A.TTF': None, 'engine:DejaVuSans.ttf': 'MiSans.ttf'}
+        saved = client.get('/api/current/fonts').json()
+        assert saved['default'] == 'Other.ttf'
+        assert saved['replacements'] == ok.json()['replacements']
 
         r = client.get('/api/current/fonts/file',
                        params={'id': 'file:Interface/Fonts/A.TTF'})
@@ -208,3 +233,23 @@ def test_preview_route_renders_detected_font(tmp_path, db, monkeypatch):
         # 只接受检测结果里的 id
         assert client.get('/api/current/fonts/preview', params={
             'id': 'file:../../secret.ttf'}).status_code == 404
+
+
+def test_font_config_content_versions_and_stale_writes(tmp_path, db, monkeypatch):
+    with _client(tmp_path, db, monkeypatch) as client:
+        endpoint = '/api/current/fonts'
+        cfg = client.get(endpoint).json()
+        assert client.put(endpoint, json={'default': 'Other.ttf'}).status_code == 428
+        payload = {'default': 'Other.ttf', 'expected_revision': cfg['revision']}
+        assert client.put(endpoint, json=payload).status_code == 200
+        assert client.put(endpoint, json=payload).status_code == 409
+        from server.api.fonts import find_font_file
+        path = find_font_file('Other.ttf')
+        cfg2 = client.get(endpoint).json()
+        path.write_bytes(b'new font')
+        cfg3 = client.get(endpoint).json()
+        assert cfg2['revision'] != cfg3['revision']
+        assert cfg2['software'][1]['version'] != cfg3['software'][1]['version']
+        assert client.put(endpoint, json={'default': 'MiSans.ttf',
+                          'expected_revision': cfg2['revision']}).status_code == 409
+        assert db.get_meta('font_default') == 'Other.ttf'

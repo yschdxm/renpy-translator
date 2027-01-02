@@ -7,7 +7,7 @@
 所有 async helper 接收 _rie（绑定 loop 与 None executor 的
 run_in_executor 偏函数）调度阻塞调用，不自己拿事件循环。
 """
-import asyncio
+from services.transfer_progress import ByteProgress, counted, subprogress, tracked
 import json as _json
 import os
 import re
@@ -17,30 +17,48 @@ from pathlib import Path
 from rpyc_decompiler import _unrpyc_python_exe  # noqa: F401 兼容旧导入
 
 
-def resolve_game_root(game_dir) -> Path:
-    """定位真正的 Ren'Py 工程根（含 game/ 子目录的目录）。
+def _real_directory(path):
+    return path.is_dir() and not path.is_symlink() and not path.is_junction()
 
-    macOS 发行包顶层是 .app（或其父目录），工程根在
-    .app/Contents/Resources/autorun 下（game/ 与 renpy/ 同级）；
-    PC 发行包顶层即工程根。顶层仅为单一目录时逐层下探（zip 解压出的
-    外层包装）。未知布局原样返回——让后续步骤按原逻辑报错，不静默改道。
-    """
+
+def resolve_game_root(game_dir) -> Path:
+    """查找唯一工程，忽略附带的说明目录，避免遍历游戏资源或跟随目录链接。"""
     origin = Path(game_dir)
-    root = origin
-    for _ in range(4):  # 下探深度上限：防异常布局/symlink 环绕死循环
-        if (root / 'game').is_dir():
-            return root
-        autorun = root / 'Contents' / 'Resources' / 'autorun'
-        if (autorun / 'game').is_dir():
-            return autorun
-        if not root.is_dir():
-            break
-        children = [p for p in root.iterdir()
-                    if p.is_dir() and not p.name.startswith(('.', '['))]
-        if len(children) != 1:
-            break
-        root = children[0]
-    return origin
+    if not origin.is_dir():
+        return origin
+    # 只在有明确引擎或应用壳佐证时接受直接选中内容目录。
+    if (origin.name == 'game' and _real_directory(origin)
+            and (_real_directory(origin.parent / 'renpy') or find_app_root(origin.parent))):
+        return origin.parent
+    pending = [(origin, 0)]
+    found = None
+    fallback = []
+    visited = 0
+    while pending:
+        root, depth = pending.pop()
+        game = root / 'game'
+        if _real_directory(game):
+            # Windows 上名为 Game 的外层目录也会匹配 game，需验证实际布局。
+            if (_real_directory(root / 'renpy') or find_app_root(root)
+                    or any(p.suffix.lower() in ('.rpy', '.rpyc', '.rpa', '.rpym', '.rpymc')
+                           and p.is_file() for p in game.iterdir())):
+                if found is not None:
+                    raise ValueError('检测到多个游戏工程，请直接选择其中一个游戏目录或 .app')
+                found = root
+                continue
+            fallback.append(root)
+        for child in root.iterdir():
+            if child.name.startswith('.') or child.name == '__MACOSX' or not _real_directory(child):
+                continue
+            visited += 1
+            if visited > 4096 or depth >= 16:
+                raise ValueError('目录过深或子目录过多，请选择更靠近游戏的目录')
+            pending.append((child, depth + 1))
+    if found:
+        return found
+    if len(fallback) > 1:
+        raise ValueError('检测到多个 game 目录，请直接选择游戏目录或 .app')
+    return fallback[0] if fallback else origin
 
 
 def find_app_root(resolved: Path) -> Path | None:
@@ -60,7 +78,7 @@ def find_app_root(resolved: Path) -> Path | None:
 
 
 def sync_app_shell(project_dir: Path, app_root: Path | None,
-                   logger: 'TranslationLogger' = None) -> bool:
+                   logger: 'TranslationLogger' = None, progress=None) -> bool:
     """快照/清除 macOS 应用壳 app-shell/，返回是否留下壳。
 
     壳 = .app 中除工程根外的骨架（Info.plist、MacOS 启动器、Resources/
@@ -69,9 +87,9 @@ def sync_app_shell(project_dir: Path, app_root: Path | None,
     先建 .app-shell.tmp 再整体替换：更新流程中途失败不影响已有壳。
     """
     shell = project_dir / 'app-shell'
-    if shell.exists():
-        shutil.rmtree(shell, ignore_errors=True)
     if app_root is None:
+        if shell.exists():
+            shutil.rmtree(shell)
         if logger:
             logger.info('来源不是 macOS 应用包，已移除旧应用壳', panel='projects')
         return False
@@ -81,21 +99,32 @@ def sync_app_shell(project_dir: Path, app_root: Path | None,
     skip = ('Contents', 'Resources', 'autorun')  # 工程根随 game/ 走
     count = 0
     try:
-        for src in app_root.rglob('*'):
+        paths = [p for p in app_root.rglob('*') if p.relative_to(app_root).parts[:3] != skip]
+        meter = ByteProgress(progress, '正在保留 macOS 应用壳',
+                             sum(p.stat().st_size for p in paths if p.is_file()))
+        for src in paths:
             rel = src.relative_to(app_root)
-            if rel.parts[:3] == skip:
-                continue
             dst = tmp_shell / rel
             if src.is_dir():
                 dst.mkdir(parents=True, exist_ok=True)
             else:
                 dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
+                meter.copy_file(src, dst, lambda: None)
                 count += 1
+        meter.finish()
     except BaseException:
         shutil.rmtree(tmp_shell, ignore_errors=True)
         raise
-    tmp_shell.rename(shell)
+    old = project_dir / '.app-shell.previous'
+    if shell.exists():
+        shell.rename(old)
+    try:
+        tmp_shell.rename(shell)
+    except BaseException:
+        if old.exists():
+            old.rename(shell)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
     if logger:
         logger.info(f'已保留 macOS 应用壳（{count} 个文件，app-shell/）',
                     panel='projects')
@@ -108,7 +137,7 @@ _TL_QUOTED_SPEAKER_RE = re.compile(
     r'^\s*#\s+"((?:[^"\\]|\\.)*)"\s+"')
 
 
-def _scan_quoted_speakers_from_tl(game_work_dir: Path) -> set:
+def _scan_quoted_speakers_from_tl(game_work_dir: Path, emit=None) -> set:
     """从 tl 模板注释行捞引号说话人（补集）。
 
     纯 rpyc 且反编译失败的游戏源码扫描为空，quoted_speakers 只能靠
@@ -118,7 +147,7 @@ def _scan_quoted_speakers_from_tl(game_work_dir: Path) -> set:
     if not tl_root.exists():
         return set()
     out = set()
-    for rpy in tl_root.rglob('*.rpy'):
+    for rpy in tracked(list(tl_root.rglob('*.rpy')), emit, '正在扫描翻译模板'):
         try:
             content = rpy.read_text(encoding='utf-8', errors='ignore')
         except OSError:
@@ -130,25 +159,30 @@ def _scan_quoted_speakers_from_tl(game_work_dir: Path) -> set:
     return out
 
 
-def copy_game_files(src: Path, dst: Path, progress_state: dict):
-    """逐文件复制游戏目录（同步，调用方放 executor 并轮询 progress_state）。
-
-    progress_state: {'current': int, 'total': int, 'done': bool}
-    """
+def copy_game_files(src: Path, dst: Path, progress_state: dict, progress=None,
+                    label='正在复制游戏文件', check=lambda: None):
+    """复制到新建的工作目录，保留空目录和文件元数据。"""
     try:
         if dst.exists():
             shutil.rmtree(dst)
         src = Path(src)
-        total = sum(1 for _ in src.rglob('*') if _.is_file())
-        progress_state['total'] = total if total > 0 else 1
+        size = total = 0
+        for path in src.rglob('*'):
+            check()
+            if path.is_file():
+                total += 1
+                size += path.stat().st_size
+        progress_state['total'] = total or 1
+        meter = ByteProgress(progress, label, size)
         dst.mkdir(parents=True, exist_ok=True)
         for root, dirs, files in os.walk(src):
             rel_root = Path(root).relative_to(src)
             dst_root = dst / rel_root
             dst_root.mkdir(parents=True, exist_ok=True)
             for f in files:
-                shutil.copy2(Path(root) / f, dst_root / f)
+                meter.copy_file(Path(root) / f, dst_root / f, check)
                 progress_state['current'] += 1
+        meter.finish()
     finally:
         progress_state['done'] = True
 
@@ -156,18 +190,8 @@ def copy_game_files(src: Path, dst: Path, progress_state: dict):
 async def copy_with_progress(_rie, src_dir, game_work_dir: Path, progress,
                              start_pct: float, end_pct: float,
                              label: str = '正在复制游戏文件...'):
-    """复制游戏文件并轮询回报进度（两条管线共用骨架，
-    仅进度区间 [start_pct, end_pct] 与文案不同）"""
-    copy_progress = {'current': 0, 'total': 0, 'done': False}
-    copy_task = _rie(copy_game_files, Path(src_dir), game_work_dir,
-                     copy_progress)
-    while not copy_progress['done']:
-        total, current = copy_progress['total'], copy_progress['current']
-        if total > 0:
-            progress(start_pct + (current / total) * (end_pct - start_pct),
-                     f'{label} ({current}/{total})')
-        await asyncio.sleep(0.3)
-    await copy_task
+    await _rie(copy_game_files, Path(src_dir), game_work_dir, {'current': 0},
+               subprogress(progress, start_pct, end_pct), label.rstrip('.…'))
 
 
 async def unpack_and_decompile(_rie, game_work_dir: Path, db, logger,
@@ -193,7 +217,9 @@ async def unpack_and_decompile(_rie, game_work_dir: Path, db, logger,
         return parser.parse_directory(
             str(game_work_dir), extract_rpa=True,
             work_dir=str(game_work_dir),
-            decompile_rpyc=True
+            decompile_rpyc=True, phases=subprogress(progress, .30, .49),
+            progress_cb=lambda done, total, _: counted(
+                subprogress(progress, .433, .49), '正在解析源码', done, total),
         )
 
     result = await _rie(_parse)
@@ -360,7 +386,7 @@ def extract_character_name_sources(
 
 def refresh_characters(game_work_dir: Path, db, dialogues: list,
                        reset_counts: bool = False, progress=None,
-                       cancel=None, *, skip_template_refresh: bool = False):
+                       cancel=None, *, skip_template_refresh: bool = False, phases=None):
     """解析角色 + 统计各角色台词数（同步，调用方放 executor）。
 
     reset_counts: 更新管线重算前先清零（update_character_lines_count
@@ -372,9 +398,14 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
     cancel: 可选的 threading.Event；置位后在解析阶段中止，不写库。
     """
     from renpy_parser import ParseCancelled, RenpyParser
+    def scanned(done, total, path):
+        if progress:
+            progress(done, total, path)
+        counted(subprogress(phases, 0., .55), '正在解析源码', done, total)
+
     char_result = RenpyParser().parse_directory(
         str(game_work_dir), extract_rpa=False,
-        progress_cb=progress, cancel=cancel)
+        progress_cb=scanned, cancel=cancel)
     if cancel is not None and cancel.is_set():
         raise ParseCancelled()
     # 引号说话人（"Ricardo" "..." 匿名角色）：字面量即游戏内显示名，
@@ -383,12 +414,12 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
     # tl 模板扫描作补集：纯 rpyc 反编译失败时源码扫描为空
     quoted = {q.replace('\\"', '"')
               for q in char_result.get('quoted_speakers') or []}
-    quoted |= _scan_quoted_speakers_from_tl(game_work_dir)
+    quoted |= _scan_quoted_speakers_from_tl(game_work_dir, subprogress(phases, .55, .68))
     # 具名角色：源码构造证据（Character/工厂函数），display_name 取
     # 名字字面量；动态名占位（[mc] 之类，玩家命名主角）标 is_placeholder
     characters = []
     name_sources = []
-    for c in char_result['characters']:
+    for c in tracked(char_result['characters'], subprogress(phases, .68, .75), '正在整理角色'):
         row = {"variable": c.variable, "display_name": c.name,
                # dynamic=True（或由 kind 继承）：导出侧不写名字覆盖
                "is_dynamic": bool(getattr(c, 'dynamic', False)),
@@ -407,7 +438,7 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
     # display_name 留空（显示层兜底变量名）。is_placeholder 是
     # [动态名] 角色的专用标记，此处不用
     named = {c['variable'] for c in characters}
-    for d in dialogues:
+    for d in tracked(dialogues, subprogress(phases, .75, .82), '正在匹配说话人'):
         var = d.get('character', '')
         if var and var not in named:
             named.add(var)
@@ -426,18 +457,18 @@ def refresh_characters(game_work_dir: Path, db, dialogues: list,
 
     # 统计每个角色的台词数并更新 characters 表
     line_counts = {}
-    for d in dialogues:
+    for d in tracked(dialogues, subprogress(phases, .82, .9), '正在统计角色台词'):
         char = d.get('character', '')
         if char:
             line_counts[char] = line_counts.get(char, 0) + 1
     # variable_map: variable -> display_name
     var_map = db.get_variable_map()
-    for var_name, count in line_counts.items():
+    for var_name, count in tracked(line_counts.items(), subprogress(phases, .9, 1.), '正在更新角色台词数'):
         db.update_character_lines_count(var_map.get(var_name, var_name), count)
 
 
 async def locate_ui_hints(_rie, game_work_dir: Path, db, logger,
-                          action: str):
+                          action: str, progress=None):
     """回扫源码定位 UI 字符串出处并写回 context_hint；失败仅告警不阻断。
 
     action: '建项' 或 '更新'，仅用于告警文案。
@@ -445,8 +476,8 @@ async def locate_ui_hints(_rie, game_work_dir: Path, db, logger,
     from renpy_parser import RenpyParser
     try:
         hints = await _rie(
-            RenpyParser().locate_ui_string_contexts, str(game_work_dir))
-        matched = await _rie(db.update_ui_hints, hints)
+            RenpyParser().locate_ui_string_contexts, str(game_work_dir), subprogress(progress, 0., .8))
+        matched = await _rie(db.update_ui_hints, hints, subprogress(progress, .8, 1.))
         logger.info(f'UI 上下文定位: {matched} 条命中', panel='projects')
     except Exception as e:
         logger.warning(f'UI 上下文定位失败（不影响{action}）: {e}',

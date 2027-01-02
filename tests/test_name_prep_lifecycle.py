@@ -65,7 +65,10 @@ def test_scheduler_only_waits_for_existing_scan(tmp_path, monkeypatch, pending):
         project_runtime=lambda name: rt, name_prep=SimpleNamespace(wait_project_async=wait),
         app_db=Mock(), schedule_name_preparation=unexpected,
     )
-    result = asyncio.run(fire(state, {'id': 1, 'kind': 'export.game', 'project': 'demo'}))
+    task = {'id': 1, 'kind': 'export.game', 'project': 'demo',
+            'schedule_type': 'delay', 'schedule': {'minutes': 5}}
+    state.app_db.get_scheduled_task.return_value = task.copy()
+    result = asyncio.run(fire(state, task))
     wait.assert_awaited_once_with(rt.db.db_path)
     if pending:
         assert 'error' in result

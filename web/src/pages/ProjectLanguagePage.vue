@@ -2,13 +2,12 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NEmpty } from 'naive-ui'
-import { RefreshOutline } from '@vicons/ionicons5'
 import { tr } from '../i18n'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import ProjectLanguagePanel from '../components/ProjectLanguagePanel.vue'
-import { renderIcon } from '../components/icons'
 import { useSessionStore } from '../stores/session'
 import { usePageScroll } from '../composables/usePageScroll'
 
@@ -34,12 +33,7 @@ usePageScroll(refresh)
         <template #title>
           <page-header help-section="21" :title="tr('项目语言')" :subtitle="session.currentProject || undefined" />
         </template>
-        <template #actions>
-          <n-button v-if="session.currentProject" size="small"
-                    :loading="panelRef?.loading" :disabled="!!panelRef?.busy || panelRef?.loading"
-                    :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="refresh" />
-        </template>
+        <template #refresh><page-refresh v-if="session.currentProject" :loading="panelRef?.loading" :disabled="!!panelRef?.busy" @refresh="refresh" /></template>
       </page-toolbar>
     </template>
 

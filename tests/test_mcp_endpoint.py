@@ -105,7 +105,7 @@ def test_curated_list_and_call(tmp_app):
         sid = _session(client)
         _, sid, tools = _rpc(client, sid, 'tools/list', {}, id_=2)
         names = [t['name'] for t in tools['result']['tools']]
-        assert len(names) == 30
+        assert len(names) == 32
         assert 'wait_job' in names
 
         _, sid, res = _rpc(client, sid, 'tools/call', {
@@ -125,7 +125,7 @@ def test_curated_list_and_call(tmp_app):
             'name': 'list_texts',
             'arguments': {'content_type': 'dialogue'}}, id_=5)
         assert res['result']['isError'] is True
-        assert 'NO_PROJECT' in res['result']['content'][0]['text']
+        assert 'sid' in res['result']['content'][0]['text']
 
 
 def test_full_mode_toggle(tmp_app):
@@ -134,13 +134,13 @@ def test_full_mode_toggle(tmp_app):
         client.put('/api/settings/mcp', json={'tool_mode': 'full'})
         _, sid, tools = _rpc(client, sid, 'tools/list', {}, id_=2)
         names = {t['name'] for t in tools['result']['tools']}
-        assert 'api_get_session' in names
+        assert 'api_get_bootstrap' in names
         assert 'wait_job' in names
         assert 'get_session' not in names  # 不叠精选
         assert any(n.startswith('api_') for n in names)
 
         _, sid, res = _rpc(client, sid, 'tools/call', {
-            'name': 'api_get_session', 'arguments': {}}, id_=3)
+            'name': 'api_get_bootstrap', 'arguments': {}}, id_=3)
         assert res['result']['isError'] is False
 
         # 全量危险：无 confirm 被拒
@@ -165,3 +165,31 @@ def test_wait_job_snapshot(tmp_app):
         assert payload['status'] == 'running'
         assert payload['timed_out'] is True
         assert any('hello' in str(x) for x in payload.get('recent_logs', []))
+
+
+def test_mcp_sessions_never_change_another_clients_target(tmp_app):
+    with TestClient(tmp_app, base_url='http://127.0.0.1:7861') as client:
+        state = tmp_app.state.app_state
+        for name in ('alpha', 'beta'):
+            state.project_manager.create_project(name, '').close()
+        first, second = _session(client), _session(client)
+        assert first and second and first != second
+
+        def call(owner, tool, **args):
+            _, _, reply = _rpc(client, owner, 'tools/call', {'name':tool, 'arguments':args}, id_=3)
+            result = reply['result']
+            assert not result['isError'], result['content'][0]['text'][:100]
+            return json.loads(result['content'][0]['text'])
+
+        projects = {p['name']: p['project_id'] for p in call(first, 'list_projects')['items']}
+        a = call(first, 'open_project', project_id=projects['alpha'])['sid']
+        b = call(second, 'open_project', project_id=projects['beta'])['sid']
+        assert call(first, 'get_session', sid=a)['current_project'] == 'alpha'
+        assert call(second, 'get_session', sid=b)['current_project'] == 'beta'
+        assert not client.get('/api/bootstrap').json()['current_project']
+        client.put('/api/settings/mcp', json={'tool_mode': 'full'})
+        assert call(first, 'api_get_sessions_sid', sid=a)['current_project'] == 'alpha'
+        assert call(first, 'close_project', sid=a)['closed']
+        assert a not in state.workspaces.sessions
+        assert not call(first, 'api_get_bootstrap')['current_project']
+        assert call(second, 'api_get_sessions_sid', sid=b)['current_project'] == 'beta'

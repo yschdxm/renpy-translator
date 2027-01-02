@@ -6,12 +6,15 @@
 """
 
 import asyncio
+from dataclasses import replace
 from functools import partial
+import threading
 
 from services.translation_terms import matched_prompt_texts
 from services.translation_request import prepare_request
 from services.translation_budget import estimate_fixed_tokens, plan_next_batch
-from services.translation_commit import commit_partial
+from services.translation_commit import TranslationChanged, commit_partial
+from services.translation_quality import check
 import uuid
 import time
 from typing import Optional, Callable
@@ -24,7 +27,7 @@ from llm_client import (
     run_in_executor_with_context, run_with_request_context,
 )
 from services.name_template import clean_terms, validate_result
-from translator import AITranslator, BatchSplitRequired, FatalAPIError
+from translator import AITranslator, BatchSplitRequired, FatalAPIError, TranslationConfig
 from token_budget import (
     RUNTIME_TRACKER, SingleItemOverflowError, TokenBudget, count_tokens,
 )
@@ -55,6 +58,8 @@ class TranslationService:
         # 可选：每次批量翻译前拉取最新模型配置的回调
         # 返回 (max_context_tokens, max_tokens) 或旧版 3 元组
         self.config_provider: Optional[Callable] = None
+        # 任务独占实例才启用。直接调用服务的显式重译允许传入已有译文。
+        self.recheck_batch: Optional[Callable] = None
         self._semaphore = asyncio.Semaphore(max_concurrent)
         self._cancel_event = asyncio.Event()
         self._running = False
@@ -127,19 +132,20 @@ class TranslationService:
     def is_running(self) -> bool:
         return self._running
 
-    def _get_glossary_text(self) -> str:
-        """获取术语表 + 人名表提示词文本（同步，在线程池中调用）
+    def _get_glossary_text(self, *, include_ui: bool = True, names: bool = True,
+                           glossary: bool = True) -> str:
+        """获取术语表、人名表和可选的内置 UI 字符串参考文本（同步，在线程池中调用）
 
         全量注入（人名翻译的风格锚点与分批预算估算仍用它）；
         对话/UI 批翻译走 _matched_prompt_texts 按批匹配注入。
         """
-        glossary = self.db.get_glossary_for_prompt()
-        characters = self.db.get_characters_for_prompt()
+        terms = self.db.get_glossary_for_prompt(include_ui=include_ui) if glossary else ''
+        characters = self.db.get_characters_for_prompt() if names else ''
         parts = []
         if characters:
             parts.append(characters)
-        if glossary:
-            parts.append(glossary)
+        if terms:
+            parts.append(terms)
         return "\n\n".join(parts) if parts else ""
 
     def _matched_prompt_texts(self, items: list, extra_texts=None, *, content_type: str = 'dialogue') -> tuple:
@@ -185,9 +191,11 @@ class TranslationService:
         loop = asyncio.get_event_loop()
         saved_now = dict(initial_saved or {})
         for sub_idx, sub in enumerate(sub_groups):
+            if getattr(self, 'on_sub_batch', None):
+                self.on_sub_batch(f'正在处理拆分批次... ({sub_idx}/{len(sub_groups)})')
             if check_budget and attempt_budget is not None and attempt_budget[0] <= 0:
                 if stash_on_failure:
-                    await loop.run_in_executor(
+                    await run_in_executor_with_context(loop,
                         None,
                         lambda _s=sub: self.db.add_failed_batch(
                             content_type,
@@ -212,7 +220,7 @@ class TranslationService:
                 unrun = [it for later in sub_groups[sub_idx + 1:] for it in later]
                 if stash_on_failure and unrun:
                     unrun_reason = f'拆批前序子批中断，后续子批未执行：{sub_int}'
-                    await loop.run_in_executor(
+                    await run_in_executor_with_context(loop,
                         None,
                         lambda _u=unrun, _r=unrun_reason: self.db.add_failed_batch(
                             content_type,
@@ -230,6 +238,8 @@ class TranslationService:
                 sub_cancel.saved_results = combined_saved
                 raise
             saved_now.update(sub_res)
+        if getattr(self, 'on_sub_batch', None):
+            self.on_sub_batch(f'正在处理拆分批次... ({len(sub_groups)}/{len(sub_groups)})')
         return saved_now
 
     def _get_style_guide(self) -> str:
@@ -442,9 +452,19 @@ class TranslationService:
                     tracker=rt,
                 )
 
-        request_items, names_text, glossary_text, character_profiles, style_guide, context_before = (
-            await prepare_request(self, items, content_type, eff_opts)
-        )
+        while True:
+            request_items, names_text, glossary_text, character_profiles, style_guide, context_before = (
+                await prepare_request(self, items, content_type, eff_opts)
+            )
+            if not self.recheck_batch:
+                break
+            pending = await self.recheck_batch(content_type, items)
+            if len(pending) == len(items):
+                break
+            if not pending:
+                return {}
+            # 准备提示时发生了人工编辑。用严格缩小后的原始行重建编号、术语和上下文。
+            items = pending
 
         _save_partial = partial(commit_partial, self.db, self._filter_extracted_terms,
                                 items, request_items, content_type, eff_opts)
@@ -480,7 +500,7 @@ class TranslationService:
                         characters_text=names_text,
                         context_window_tokens=self.max_context_tokens,
                         extra_ctx={'stage': content_type, 'batch_id': uuid.uuid4().hex[:12], 'batch_size': len(items),
-                                   'term_extract': eff_opts.term_extract},
+                                   'term_extract': eff_opts.term_extract, 'retry_stream_disconnect': True},
                     )
             except RequestCancelledError as exc:
                 cancel_exc = exc
@@ -536,7 +556,7 @@ class TranslationService:
                     if is_retry_exhausted
                     else f'流中断 {len(remaining)} 条（服务端状态未知）'
                 )
-                await loop.run_in_executor(
+                await run_in_executor_with_context(loop,
                     None,
                     lambda: self.db.add_failed_batch(
                         content_type,
@@ -600,7 +620,7 @@ class TranslationService:
             # 单条仍超限/截断或深度耗尽：明确报错并暂存
             err_msg = f'单条或拆批耗尽仍失败：{split_exc}'
             if stash_on_failure:
-                await loop.run_in_executor(
+                await run_in_executor_with_context(loop,
                     None,
                     lambda: self.db.add_failed_batch(
                         content_type,
@@ -630,7 +650,7 @@ class TranslationService:
                           'character': it.get('character', ''),
                           'reason': reason} for it in items],
                         f'整批失败 {len(items)} 条')
-                await loop.run_in_executor(None, _stash_all)
+                await run_in_executor_with_context(loop, None, _stash_all)
                 self.logger.error(
                     f'整批 {len(items)} 条翻译失败已暂存'
                     '（任务收尾将自动重试）: ' + str(e)[:200],
@@ -640,8 +660,14 @@ class TranslationService:
                 f"批次翻译失败（{len(items)} 条，已重试 "
                 f"{self.translator.MAX_RETRIES} 次）: {e}") from e
 
-        results, n_failed = await loop.run_in_executor(
+        results, n_failed = await run_in_executor_with_context(loop,
             None, _save_partial, translated_map, terms, fail_reasons, rejected_map, stash_on_failure)
+
+        # 质量提示独立于解析重试，不扩大模型请求范围。
+        flagged = sum(1 for item in items if item['id'] in results and check(
+            content_type, item['original_text'], results[item['id']], item.get('character') or ''))
+        if flagged:
+            self.logger.info(f'译文检查：本批 {flagged} 条需核对', panel=content_type)
 
         # 上报本批真实消耗给运行时动态分批统计器
         tel = getattr(self.translator, 'last_batch_telemetry', None) or {}
@@ -669,16 +695,39 @@ class TranslationService:
                     f'（{hit / total * 100:.0f}%）', panel=content_type)
         return results
 
+    def preview_config(self) -> TranslationConfig:
+        """在请求入队前复制模型、端点、计价回调和项目身份，不创建连接。"""
+        return replace(self.translator.config)
+
     async def translate_single(self, item_id: int, content_type: str,
-                                original_text: str, character: str = '') -> bool:
-        """翻译单条内容 -> 立即写入 SQLite"""
+                               original_text: str, character: str = '', *,
+                               original_row: dict | None = None,
+                               preview: bool = False, before_send: Callable | None = None,
+                               preview_config: TranslationConfig | None = None,
+                               db_call: Callable | None = None) -> bool | str:
+        """单条翻译。预览只返回渲染后的草稿，不保存译文或提取的术语，失败返回 False。"""
         self.logger.info(f"开始翻译条目 #{item_id}", panel=content_type)
 
+        if preview and (preview_config is None or before_send is None or db_call is None):
+            raise ValueError('草稿缺少模型快照或项目校验')
         async with self._semaphore:
+            if preview and self._closed:
+                return False
             loop = asyncio.get_event_loop()
+            cancelled = threading.Event() if preview else None
             try:
+                async def read(fn, *args):
+                    if db_call:
+                        return await db_call(fn, *args)
+                    return await loop.run_in_executor(None, fn, *args)
+
                 # 翻译模式开关：关闭的注入项置空（[[?token]] 整段消失）
-                opts = await loop.run_in_executor(None, self._load_options)
+                opts = await read(self._load_options)
+                original_name = None
+                if content_type == 'name' and not preview:
+                    original_name = await read(self.db.single_character_snapshot, original_text, character)
+                    if original_name is None:
+                        return False
 
                 # 获取角色特征（对话翻译时；轻量模式只留「翻译建议」）
                 character_profile = ""
@@ -694,12 +743,12 @@ class TranslationService:
                         if not lines:
                             return ""
                         return f"当前说话角色 [{character}] 的人物特征：\n" + "\n".join(lines)
-                    character_profile = await loop.run_in_executor(None, _get_profile)
+                    character_profile = await read(_get_profile)
 
                 # 动态计算上下文行数（项目级 context_lines，0 表示不附带）
                 context_before, context_after = [], []
-                if opts.context and opts.context_lines > 0 and content_type != 'name':
-                    budget_text = (await loop.run_in_executor(None, self._get_glossary_text)
+                if not preview and opts.context and opts.context_lines > 0 and content_type != 'name':
+                    budget_text = (await read(self._get_glossary_text)
                                    if (opts.glossary or opts.names) else '')
                     context_count = self._calc_context_count(
                         budget_text, character_profile, requested_lines=opts.context_lines
@@ -708,11 +757,11 @@ class TranslationService:
                         def _get_context():
                             return self.db.get_dialogue_context(item_id, content_type, count=context_count)
 
-                        context_before, context_after = await loop.run_in_executor(None, _get_context)
+                        context_before, context_after = await read(_get_context)
 
                 style_guide = ''
                 if opts.style_guide:
-                    style_guide = await loop.run_in_executor(None, self._get_style_guide)
+                    style_guide = await read(self._get_style_guide)
 
                 # 先读取当前行完整元数据（file_path / label / expected / context_hint），
                 # 确保 _matched_prompt_texts、prepare() 与 save_translation_if_unchanged() 处于同一上下文快照
@@ -721,18 +770,22 @@ class TranslationService:
                 context_hint = ''
                 if content_type != 'name':
                     getter = self.db.get_ui_text if content_type == 'ui' else self.db.get_dialogue
-                    current = await loop.run_in_executor(None, getter, item_id)
+                    current = original_row if original_row is not None else await read(getter, item_id)
+                    if original_row is not None:
+                        def before_send():
+                            if getter(item_id) != original_row:
+                                raise TranslationChanged()
                     expected = (current or {}).get('translated_text', '')
                     context_hint = (current or {}).get('context_hint', '') if content_type == 'ui' else ''
                 cur_file = (current or {}).get('file_path', '') or ''
                 cur_label = (current or {}).get('label', '') or ''
 
-                # 术语表 + 人名表：按本句+上下文匹配注入（name 类型保持全量——
-                # 人名翻译需要完整人名表做风格锚点）
+                # 人名按两个开关分别注入整表，其他类型只注入本句和上下文命中的项。
                 names_text = glossary_text = ''
                 if content_type == 'name':
-                    if opts.glossary:
-                        glossary_text = await loop.run_in_executor(None, self._get_glossary_text)
+                    if opts.names or opts.glossary:
+                        glossary_text = await read(partial(self._get_glossary_text, include_ui=False,
+                                                           names=opts.names, glossary=opts.glossary))
                 elif opts.glossary or opts.names:
                     def _match():
                         extra = [r.get('original_text', '')
@@ -746,7 +799,7 @@ class TranslationService:
                         }
                         nt, gt = self._matched_prompt_texts([item], extra, content_type=content_type)
                         return (nt if opts.names else ''), (gt if opts.glossary else '')
-                    names_text, glossary_text = await loop.run_in_executor(None, _match)
+                    names_text, glossary_text = await read(_match)
 
                 request = {
                     'id': item_id,
@@ -755,17 +808,21 @@ class TranslationService:
                     'label': cur_label,
                 }
                 if content_type != 'name' and hasattr(self.db, 'name_templates'):
-                    templates = await loop.run_in_executor(None, self.db.name_templates)
-                    approved = await loop.run_in_executor(
-                        None, self.db.approved_names, content_type, [item_id])
+                    templates = await read(self.db.name_templates)
+                    approved = await read(self.db.approved_names, content_type, [item_id])
                     masked, names_text = templates.prepare(
                         [request], names_text, approved, content_type=content_type)
                     request = masked[0]
                 # 翻译（透传当前任务请求上下文：取消信号、实时活动回调与诊断元数据）
+                def send_one(**kwargs):
+                    if original_row is not None:
+                        before_send()
+                    return self._translate_one_sync(**kwargs)
+
                 result = await run_in_executor_with_context(
                     loop,
                     self._executor,
-                    self._translate_one_sync,
+                    partial(self._preview_sync, preview_config) if preview else send_one,
                     text=request["original_text"],
                     content_type=content_type,
                     character=character,
@@ -777,7 +834,9 @@ class TranslationService:
                     characters_text=names_text,
                     context_hint=context_hint,
                     extra_ctx={'stage': content_type, 'batch_id': uuid.uuid4().hex[:12], 'batch_size': 1,
-                               'term_extract': opts.term_extract},
+                               'term_extract': opts.term_extract and not preview, 'quality_preview': preview,
+                               'quality_guard': before_send,
+                               **({'cancel_event': cancelled} if preview else {})},
                 )
 
                 # 解析结果：name 返回 str，ui/dialogue 返回 (str, list)
@@ -790,11 +849,15 @@ class TranslationService:
                 if translated:
                     if content_type != 'name':
                         validate_result(request, translated)
+                    if preview:
+                        if request.get('name_template'):
+                            return templates.render(translated)
+                        return translated
                     terms = clean_terms(terms)
                     def _save():
                         nonlocal translated
                         if content_type == 'name':
-                            self.db.update_character_cn_name(original_text, translated)
+                            return self.db.save_single_character_result(original_name, translated, None)
                         elif hasattr(self.db, 'name_templates'):
                             source = request.get('name_template') or ''
                             kwargs = (
@@ -816,7 +879,10 @@ class TranslationService:
                             if terms_filtered:
                                 self.db.add_glossary_batch(terms_filtered)
 
-                    await loop.run_in_executor(None, _save)
+                    if await loop.run_in_executor(None, _save) is False:
+                        return False
+                    if translated and check(content_type, original_text, translated, character):
+                        self.logger.info(f'译文检查：条目 #{item_id} 需核对', panel=content_type)
 
                     self.logger.info(
                         f"翻译完成 #{item_id}",
@@ -827,6 +893,12 @@ class TranslationService:
                     self.logger.warning(f"翻译返回空结果 #{item_id}", panel=content_type)
                     return False
 
+            except asyncio.CancelledError:
+                if cancelled is not None:
+                    cancelled.set()
+                raise
+            except TranslationChanged:
+                raise
             except FatalAPIError:
                 # 不可重试的致命错误（认证失败、余额不足等），向上传递以中止批量任务
                 raise
@@ -838,6 +910,15 @@ class TranslationService:
         self._cancel_event.set()
         self.logger.info("正在停止翻译...", panel="")
 
+    def _preview_sync(self, config: TranslationConfig, **kwargs):
+        # 共用项目并发配额和线程池。客户端由工作线程独占，协程取消也由本线程收尾。
+        translator = AITranslator(config)
+        try:
+            translator.api_log_callback = self.translator.api_log_callback
+            return self._translate_one_sync(**kwargs, translator=translator)
+        finally:
+            translator._llm.close()
+
     def _translate_one_sync(self, text: str, content_type: str,
                             character: str = '',
                             glossary_text: str = "",
@@ -846,15 +927,17 @@ class TranslationService:
                             context_after: list = None,
                             style_guide: str = "",
                             characters_text: str = "",
-                            context_hint: str = ""):
+                            context_hint: str = "", *, translator: AITranslator | None = None):
         """在线程池中执行的单条翻译（同步方法）
 
         返回：
         - name: str
         - ui/dialogue: tuple[str, list[dict]]  (译文, 术语列表)
         """
+        if translator is None:
+            translator = self.translator
         if content_type == 'name':
-            return self.translator.translate_name(
+            return translator.translate_name(
                 text, glossary_text=glossary_text, debug=False
             )
         elif content_type == 'ui':
@@ -868,9 +951,9 @@ class TranslationService:
                     context_after=context_after,
                     context_hint=context_hint,
                 )
-            return self.translator.translate_ui(text, **ui_kwargs)
+            return translator.translate_ui(text, **ui_kwargs)
         elif content_type == 'dialogue':
-            return self.translator.translate_text(
+            return translator.translate_text(
                 text=text,
                 character=character,
                 context_before=context_before,

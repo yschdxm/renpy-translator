@@ -64,6 +64,22 @@ class GlossaryRepo:
         self._conn.commit()
 
     @_auto_reconnect
+    def save_glossary_draft(self, en: str, cn: str, term_type: str | None, expected_id: str | None) -> None:
+        """原子提交术语草稿。无预期标识仅能新增，版本或存在性失配时拒绝覆盖。"""
+        from datetime import datetime
+        with self.exclusive_transaction() as conn:
+            existing = self.get_glossary_term(en)
+            if (glossary_selection_id(existing) if existing else None) != expected_id:
+                raise GlossarySelectionChanged
+            now = datetime.now().isoformat()
+            if existing:
+                conn.execute("""UPDATE glossary SET cn_term=?, term_type=COALESCE(?, term_type),
+                                created_at=?, user_confirmed=1 WHERE en_term=?""", (cn, term_type, now, en))
+            else:
+                conn.execute("""INSERT INTO glossary (en_term, cn_term, term_type, source, created_at, user_confirmed)
+                                VALUES (?, ?, ?, 'manual', ?, 1)""", (en, cn, term_type, now))
+
+    @_auto_reconnect
     def add_glossary_batch(self, terms: list[dict], *, default_source_lang: str = ''):
         """批量添加术语（去重，不覆盖已有，保留语言作用域）"""
         from datetime import datetime
@@ -196,34 +212,9 @@ class GlossaryRepo:
         return [dict(r) for r in rows]
 
     @_auto_reconnect
-    def get_glossary_for_prompt(self) -> str:
-        """获取术语表文本（用于提示词，供 AI 参考）
+    def get_glossary_for_prompt(self, *, include_ui: bool = True) -> str:
+        """按 rowid 顺序追加项目术语。include_ui 仅控制内置参考，不按提取来源排除术语。"""
+        from services.translation_terms import format_translation_references, translation_references
 
-        ORDER BY rowid：顺序确定且新术语严格追加在末尾——批翻译每批
-        都会插入 AI 新术语，追加式增长才能保证批 N+1 的系统提示是
-        批 N 的前缀超集（DeepSeek/OpenAI prompt 缓存按 token 0 起
-        严格前缀匹配，乱序或中间插入会断掉全部前缀）"""
-        db_rows = self.get_glossary_rows_for_prompt()
-
-        lines = ["已有术语表（以下术语已有翻译，请直接使用，不要重复提取）："]
-
-        # 静态 UI 术语 + 翻译 UI 字符串时提取的术语（term_type=ui）
-        lines.append("")
-        lines.append("【UI/菜单文字】")
-        from services.translation_targets import ui_reference
-        static = ui_reference(self)
-        for en, cn in static.items():
-            lines.append(f"  {en} → {cn}")
-        for r in db_rows:
-            if r["term_type"] == "ui" and r["en_term"] not in static:
-                lines.append(f"  {r['en_term']} → {r['cn_term']}")
-
-        # 数据库中的游戏术语
-        game_terms = [r for r in db_rows if r["term_type"] != "ui"]
-        if game_terms:
-            lines.append("")
-            lines.append("【游戏术语】")
-            for r in game_terms:
-                lines.append(f"  {r['en_term']} → {r['cn_term']}")
-
-        return "\n".join(lines)
+        builtin, terms = translation_references(self, self.get_glossary_rows_for_prompt(), include_ui=include_ui)
+        return format_translation_references(builtin, terms)

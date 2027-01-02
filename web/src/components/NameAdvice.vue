@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { tr } from '../i18n'
+import ReviewModal from './ReviewModal.vue'
+import SelectionBar from './SelectionBar.vue'
+import { pageSelection } from '../lib/pageSelection'
 import NameHighlight from './NameHighlight.vue'
 import { buildRowHighlights, type HighlightableRow } from '../lib/nameHighlights'
 import { computed, ref } from 'vue'
-import { NAlert, NButton, NCheckbox, NModal, NTag, useMessage } from 'naive-ui'
+import { NAlert, NButton, NCheckbox, NTag, useMessage } from 'naive-ui'
 import { api, toastError } from '../api/client'
 import type { useJobTask } from '../composables/useJobTask'
 
@@ -50,9 +53,11 @@ const actions: Record<string, string> = {
   skip: '留待判断', manual: '逐句确认', auto: '自动判断', ignore: '正文不关联',
 }
 function title(a: Advice['item']) {
-  return a.title || a.label || a.word || a.name || '角色建议'
+  return a.title || a.label || a.word || a.name || tr('角色建议')
 }
-const chosen = computed(() => list.value.filter(r => selected.value.includes(r.id)))
+const ids = computed(() => new Set(selected.value))
+const chosen = computed(() => list.value.filter(r => ids.value.has(r.id)))
+const pageState = computed(() => pageSelection(list.value, r => ids.value.has(r.id)))
 function usable(row: Advice) {
   return !row.stale && row.item.applicable
 }
@@ -68,9 +73,11 @@ async function load() {
   finally { busy.value = false }
 }
 async function resolve(dismiss: boolean) {
+  if (busy.value || props.disabled || !chosen.value.length || (!dismiss && !chosen.value.every(usable))) return
+  const targets = chosen.value.map(r => r.id)
   busy.value = true
   try {
-    const result = await api.post<{applied:number; skipped:number; batch_id:string}>('/api/current/review/advice', {ids:selected.value, dismiss})
+    const result = await api.post<{applied:number; skipped:number; batch_id:string}>('/api/current/review/advice', {ids:targets, dismiss})
     if (!dismiss) {
       if (result.applied) batch.value = result.batch_id
       message.info(`${tr('已应用 ')}${result.applied}${tr(' 项，跳过 ')}${result.skipped}${tr(' 项')}`)
@@ -95,9 +102,11 @@ async function undo() {
 </script>
 <template>
   <n-button size="small" :loading="busy && !visible" :disabled="disabled || busy" @click="load">{{ tr('待确认建议') }}</n-button>
-  <n-modal :mask-closable="false" v-model:show="visible" preset="card" :title="tr('角色与新名建议')" style="width:min(780px,95vw)">
+  <review-modal kind="revision" :show="visible" :title="tr('角色与新名建议')" :locked="busy" @close="visible = false">
     <n-alert type="warning">{{ tr('确认后会修改整个项目的角色或称呼规则，可能影响原先勾选范围外的句子。已过期或依据不足的建议请重新核对。') }}</n-alert>
-    <div class="advice-list">
+    <selection-bar v-if="list.length" :page="pageState" :flat-unit="tr('项')" :count="chosen.length"
+      :disabled="busy || disabled" @toggle="v => selected = v ? list.map(r => r.id) : []" @clear="selected = []" />
+    <div class="revision-list">
       <details v-if="history.length">
         <summary>{{ tr('最近可撤销批次（') }}{{ history.length }}）</summary>
         <article v-for="record in history" :key="record.batch_id">
@@ -108,9 +117,9 @@ async function undo() {
       </details>
       <p v-if="!list.length">{{ tr('暂无待确认建议') }}</p>
       <article v-for="row in list" :key="row.id">
-        <n-checkbox :checked="selected.includes(row.id)" :disabled="busy"
+        <n-checkbox :checked="ids.has(row.id)" :disabled="busy || disabled"
           @update:checked="v => selected = v ? [...selected, row.id] : selected.filter(id => id !== row.id)">
-          <b>{{ title(row.item) }}</b> · {{ actions[String(row.item.payload?.mode)] || actions[row.item.action] || row.item.action }}
+          <b>{{ title(row.item) }}</b> · {{ tr(actions[String(row.item.payload?.mode)] || actions[row.item.action] || row.item.action) }}
         </n-checkbox>
         <n-tag v-if="!usable(row)" size="small">{{ row.stale ? tr('已过期') : tr('需人工判断') }}</n-tag>
         <p>{{ row.item.reason }}</p>
@@ -133,10 +142,9 @@ async function undo() {
         <n-button type="primary" :disabled="!selected.length || busy || disabled || !chosen.every(usable)" @click="resolve(false)">{{ tr('确认并应用到全项目（') }}{{ selected.length }}）</n-button>
       </div>
     </template>
-  </n-modal>
+  </review-modal>
 </template>
 <style scoped>
-.advice-list { max-height: 55vh; overflow:auto; }
 article { padding:14px 4px; border-bottom:1px solid var(--rt-border); }
 p { margin:6px 0; }
 pre { white-space:pre-wrap; overflow-wrap:anywhere; }

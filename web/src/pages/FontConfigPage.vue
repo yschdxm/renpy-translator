@@ -1,19 +1,20 @@
 <script setup lang="ts">
+import { readDraft, writeDraft } from '../lib/workspaceDraft'
+import { scopedUrl } from "../workspace"
 import { tr } from '../i18n'
 /** 字体配置页：默认替换字体 + 每个检测到的字体单独替换或不替换，原字体与
  *  替换后的字体都带预览。配置保存在项目里，导出游戏时生成字体替换表。
  */
-import { computed, onActivated, onMounted, ref } from 'vue'
+import { computed, onActivated, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NAlert, NButton, NCard, NEmpty, NSelect, NSpace, NSpin, NTag, NText,
   useMessage,
 } from 'naive-ui'
-import { RefreshOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
-import { renderIcon } from '../components/icons'
 import FontPreview from '../components/FontPreview.vue'
 import { fontSampleFor, type FontTargetInfo } from '../composables/useFontFace'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
@@ -22,15 +23,18 @@ import {
 } from '../lib/fontConfig'
 
 interface DetectedFont {
+  version?: string
   id: string
   name: string
   path: string
   source: 'engine' | 'file' | 'rpa'
   archive: string | null
   preview: boolean
+  has_file?: boolean
 }
 
 interface FontEntry {
+  version?: string
   name: string
   size: number
   format: string
@@ -38,11 +42,13 @@ interface FontEntry {
 }
 
 interface FontConfig {
+  revision?: string
   detected: DetectedFont[]
   software: FontEntry[]
   default: string
   replacements: Record<string, string | null>
   target?: FontTargetInfo
+  source_locale?: string | null
 }
 
 const SOURCE_LABEL: Record<DetectedFont['source'], string> = {
@@ -59,43 +65,72 @@ const software = ref<FontEntry[]>([])
 const defaultFont = ref('')
 const choices = ref<Record<string, string>>({})
 const targetInfo = ref<FontTargetInfo | null>(null)
+const sourceLocale = ref<string | null>(null)
 const targetSample = computed(() => fontSampleFor(targetInfo.value))
+const failed = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const loaded = ref(false)
 const savedSnapshot = ref('')
+const revision = ref<string>()
+type Draft = { revision?: string; font: string; choices: Record<string,string> }
+let restore = readDraft<Draft>('font-config')
+const stale = ref(false)
+const comparison = ref<FontConfig>()
+function localDraft(): Draft {
+  return {revision:revision.value, font:defaultFont.value, choices:{...choices.value}}
+}
+function versioned(url: string, version?: string) {
+  return version ? url + (url.includes('?') ? '&' : '?') + 'v=' + version : url
+}
+function fontVersion(name: string) {
+  return software.value.find(entry => entry.name === name)?.version
+}
 
 let inflight: Promise<void> | null = null
 
 function softwareFontUrl(name: string): string | null {
-  return name ? `/api/fonts/${encodeURIComponent(name)}/file` : null
+  return name ? versioned(`/api/fonts/${encodeURIComponent(name)}/file`, fontVersion(name)) : null
 }
 
 /** 浏览器解析不了字体时改用的引擎渲染预览图 */
 function softwarePreviewUrl(name: string): string | null {
-  return name ? `/api/fonts/${encodeURIComponent(name)}/preview` : null
+  return name ? versioned(`/api/fonts/${encodeURIComponent(name)}/preview`, fontVersion(name)) : null
 }
 
 function detectedFontUrl(font: DetectedFont): string | null {
   return font.preview
-    ? `/api/current/fonts/file?id=${encodeURIComponent(font.id)}`
+    ? versioned(scopedUrl(`/api/current/fonts/file?id=${encodeURIComponent(font.id)}`), font.version)
     : null
 }
 
-function detectedPreviewUrl(font: DetectedFont): string {
-  return `/api/current/fonts/preview?id=${encodeURIComponent(font.id)}`
+function detectedPreviewUrl(font: DetectedFont): string | null {
+  // 旧服务只提供浏览器预览能力，TTC 仍可由后端渲染。
+  if (!(font.has_file ?? (font.preview || font.name.toLowerCase().endsWith('.ttc')))) return null
+  return versioned(scopedUrl(`/api/current/fonts/preview?id=${encodeURIComponent(font.id)}`), font.version)
 }
 
-function apply(cfg: FontConfig) {
+function apply(cfg: FontConfig, local?: Draft) {
+  stale.value = false
+  comparison.value = undefined
+  revision.value = cfg.revision
   detected.value = cfg.detected
   software.value = cfg.software
   defaultFont.value = cfg.default
   targetInfo.value = cfg.target || { locale: 'zh-Hans' }
+  sourceLocale.value = cfg.source_locale ?? null
   const next: Record<string, string> = {}
   for (const f of cfg.detected) next[f.id] = choiceOf(f.id, cfg.replacements)
   choices.value = next
   loaded.value = true
   savedSnapshot.value = JSON.stringify([cfg.default, next])
+  if (local) {
+    defaultFont.value = local.font
+    choices.value = {...next, ...local.choices}
+    stale.value = local.revision !== cfg.revision
+    if (stale.value) comparison.value = cfg
+    revision.value = local.revision
+  }
 }
 
 function refresh(): Promise<void> {
@@ -103,8 +138,12 @@ function refresh(): Promise<void> {
   loading.value = true
   inflight = (async () => {
     try {
-      apply(await api.get<FontConfig>('/api/current/fonts'))
+      const cfg = await api.get<FontConfig>('/api/current/fonts')
+      apply(cfg, restore ?? (dirty.value || stale.value ? localDraft() : undefined))
+      restore = undefined
+      failed.value = false
     } catch (e) {
+      failed.value = true
       toastError(message, e)
     } finally {
       loading.value = false
@@ -117,6 +156,39 @@ function refresh(): Promise<void> {
 const dirty = computed(
   () => loaded.value
     && JSON.stringify([defaultFont.value, choices.value]) !== savedSnapshot.value)
+
+watch([defaultFont, choices, dirty, stale], () => {
+  if (!loaded.value || stale.value) return
+  writeDraft('font-config', dirty.value ? localDraft() : null, dirty.value)
+}, { deep: true })
+function discard() {
+  if (comparison.value && !loading.value) apply(comparison.value)
+}
+function reapply() {
+  const cfg = comparison.value
+  if (!cfg?.revision || loading.value) return
+  const local = localDraft()
+  // Keep new fonts at their current setting. Never apply a missing row's
+  // replacement to another font by position or by display name.
+  const entries = cfg.detected.map(f => [f.id, local.choices[f.id] ?? choiceOf(f.id,cfg.replacements)])
+  apply(cfg, {...local, revision:cfg.revision, choices:Object.fromEntries(entries)})
+}
+function displayChoice(value?: string) {
+  if (value === CHOICE_KEEP) return tr('不替换')
+  if (value === CHOICE_DEFAULT) return tr('跟随默认字体')
+  return value || tr('未设置')
+}
+const differences = computed(() => {
+  const cfg = comparison.value
+  if (!cfg) return []
+  const list = [{label:tr('默认替换字体'), current:cfg.default, draft:defaultFont.value}]
+  const names = new Map(cfg.detected.map(f => [f.id, f.path || f.name]))
+  for (const [id,draft] of Object.entries(choices.value)) {
+    const current = names.has(id) ? choiceOf(id,cfg.replacements) : ''
+    list.push({label:names.get(id) || id, current, draft})
+  }
+  return list.filter(row => row.current !== row.draft)
+})
 
 const softwareOptions = computed(
   () => software.value.map((f) => ({ label: f.name, value: f.name })))
@@ -153,6 +225,8 @@ function isKept(id: string): boolean {
 }
 
 async function save() {
+  if (saving.value || loading.value || stale.value || !dirty.value) return
+  const before = JSON.stringify([defaultFont.value, choices.value])
   saving.value = true
   try {
     const rows = detected.value.map((f) => ({
@@ -161,10 +235,20 @@ async function save() {
     const cfg = await api.put<FontConfig>('/api/current/fonts', {
       default: defaultFont.value || null,
       replacements: replacementsOf(rows),
+      ...(revision.value ? {expected_revision: revision.value} : {}),
     })
-    apply(cfg)
+    if (JSON.stringify([defaultFont.value, choices.value]) === before) apply(cfg)
+    else {
+      revision.value = cfg.revision
+      savedSnapshot.value = before
+      writeDraft('font-config', {revision: cfg.revision, font: defaultFont.value, choices: {...choices.value}}, true)
+    }
     toastOk(message, tr('字体配置已保存，重新导出后生效'))
   } catch (e) {
+    if ((e as {code?:string})?.code === 'FONT_CONFLICT') {
+      stale.value = true
+      await refresh()
+    }
     toastError(message, e)
   } finally {
     saving.value = false
@@ -175,7 +259,7 @@ onMounted(refresh)
 // 页面实例被外壳缓存：离开期间软件内字体可能变过，回来时重新读取；
 // 有未保存的修改时不覆盖
 onActivated(() => {
-  if (!dirty.value) refresh()
+  if (!dirty.value && !saving.value) refresh()
 })
 </script>
 
@@ -187,15 +271,23 @@ onActivated(() => {
           <page-header :title="tr('字体配置')" help-section="18" />
         </template>
         <template #actions>
-          <n-button size="small" type="primary" :disabled="!dirty" :loading="saving"
+          <n-button v-if="stale" size="small" type="warning" :disabled="!comparison || loading" @click="discard">{{ tr('放弃草稿并重新加载') }}</n-button>
+          <n-button size="small" type="primary" :disabled="!dirty || stale || loading" :loading="saving"
                     @click="save">{{ tr('保存配置') }}</n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="refresh" />
         </template>
+        <template #refresh><page-refresh :failed="failed" :loading="loading" :disabled="saving" @refresh="refresh" /></template>
       </page-toolbar>
     </template>
 
-    <n-spin :show="loading">
+    <n-spin v-if="loaded || !failed" :show="loading">
+      <n-alert v-if="stale" role="alert" type="warning" style="margin-bottom: 16px">
+        {{ tr('保存版本已变化，已保留原草稿，请先对照差异再保存。') }}
+        <div v-for="(row, i) in differences" :key="i" style="overflow-wrap: anywhere">
+          {{ row.label }} · {{ tr('当前使用') }} {{ displayChoice(row.current) }}
+          → {{ tr('草稿') }} {{ displayChoice(row.draft) }}
+        </div>
+        <n-button size="small" :disabled="!comparison?.revision || loading" @click="reapply">{{ tr('应用修改') }}</n-button>
+      </n-alert>
       <n-alert v-if="loaded && !software.length" type="warning" style="margin-bottom: 16px">
         <n-space align="center">
           <n-text class="rt-fs13">
@@ -214,11 +306,11 @@ onActivated(() => {
           <n-text depth="3" class="rt-fs12">
             {{ tr('导出游戏时，检测到的每个字体默认都换成这个字体。下面可以单独调整。') }}
           </n-text>
-          <n-select v-model:value="defaultFont" :options="softwareOptions"
+          <n-select v-model:value="defaultFont" :options="softwareOptions" :disabled="stale"
                     :placeholder="tr('软件内没有字体')" style="width: min(360px, 100%)" />
           <font-preview v-if="defaultFont" :src="softwareFontUrl(defaultFont)"
                         :fallback-src="softwarePreviewUrl(defaultFont)"
-                        :target="targetInfo" />
+                        :target="targetInfo" :source-locale="sourceLocale" />
         </n-space>
       </n-card>
 
@@ -248,14 +340,14 @@ onActivated(() => {
             </div>
             <font-preview :src="detectedFontUrl(f)" :available="f.preview"
                           :fallback-src="detectedPreviewUrl(f)"
-                          :target="targetInfo" />
-            <n-select v-model:value="choices[f.id]" :options="rowOptions" size="small" />
+                          :target="targetInfo" :source-locale="sourceLocale" />
+            <n-select v-model:value="choices[f.id]" :options="rowOptions" :disabled="stale" size="small" />
             <n-text v-if="isKept(f.id)" depth="3" class="rt-fs12">
               {{ tr('保持游戏原字体') }}
             </n-text>
             <font-preview v-else :src="replacementUrl(f.id)"
                           :fallback-src="replacementPreviewUrl(f.id)"
-                          :target="targetInfo" />
+                          :target="targetInfo" :source-locale="sourceLocale" />
           </div>
         </div>
       </n-card>

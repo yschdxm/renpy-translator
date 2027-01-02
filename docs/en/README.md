@@ -40,6 +40,15 @@
 
 </div>
 
+**Import**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+**Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimental)
+
+Extract the entire Android ZIP and follow README.txt to install the APK. On first launch, select the folder or all .rtdata files at once. The installation guide and in-app prompts for selecting parts use the project’s target language. The system file picker uses the device language.
+
+- **Original layout ZIP**　A successful export replaces the file of the same name.
+- **Build by platform**　Each batch keeps separate platform builds.
+
 <br>
 
 ## Why use it?
@@ -88,20 +97,25 @@ Two additional views help you explore large visual novels alongside the translat
 <br>
 
 - **Project management**
+  - From the project library on Home, you can open several projects at once and work on each in a separate tab. To view two projects side by side, drag a project tab out of the window or press `Ctrl+Shift+M`. Press `Ctrl+Shift+Alt+M` to return the active tab to the main window.
+  - Projects use the global model by default. Choose a different configuration under “Translation Mode” in the project. If you delete that configuration, select another before sending new requests.
+  - Drag a project tab onto another window’s tab bar to move it there. A secondary window closes automatically when you move or close its last tab. Local drafts are saved automatically. Select Save to apply your edits to the project.
+  - Before updating, renaming, or deleting a project, save your changes and close its tab.
   - Create a project from a game folder or ZIP. Automatically unpack `.rpa` and decompile `.rpyc` files (only games without source need `unrpyc`).
   - Detect Ren'Py 8.x and 7.x and match the SDK. Missing versions download automatically. When no exact match exists, the app uses the same major version and logs the substitution.
   - Detect existing translations in the target language and prompt for action to avoid importing duplicates with SDK templates.
   - Export and import full project packages. Reuse translations between projects with the same target by matching source text and comparing conflicts individually.
 - **Name translation and character analysis**
   - Extract character definitions automatically, including `DynamicCharacter` and placeholders for names the player can change.
+  - When the game’s default name for a blank input is detected, the translation applies only to that default. Names typed by the player stay as entered.
   - One AI call translates names and analyzes personality, speech style, and translation suggestions. Long dialogue is split automatically, and the model context window determines batch size.
 - **String and dialogue translation and review**
   - Search, filter by status (all, untranslated, translated, failed), page through results, sort, and filter by character.
   - Edit multiple lines, preview and replace within a filter, or clear translations individually or in bulk to mark entries untranslated.
   - Translate a single item, a selection, a page, all untranslated entries, filtered results, or a specific character. Confirm before starting and stop at any time.
   - Switch between three modes (full context, lightweight with terms, names and suggestions, or batch only) and adjust five context switches.
-  - Write a style guide or generate one with AI from dialogue samples. Add, edit, delete, and filter glossary entries by source.
-  - Inspect embedded text in its source context, assess a line, or reassess all entries. Mark text in place, then have the SDK regenerate templates for import.
+  - Write a style guide or generate one with AI from dialogue samples. Add, edit and delete glossary entries. View the extraction source and filter by entry method.
+  - Embedded text extraction can trace fixed strings passed to the UI for display. Review each string in its source context and confirm which ones to add to the translation table.
 - **Game export**
   - Fill in dialogue and strings, write `translate python` overrides for character names, and inject translation fonts (including `font_replacement_map`) and a language selector.
   - Handle Ren'Py `%` formatting automatically. Escape stray `%` signs and preserve `strftime` and `%(name)s`.
@@ -110,12 +124,17 @@ Two additional views help you explore large visual novels alongside the translat
   - Use OpenAI-compatible endpoints and protocols such as Anthropic Messages with DeepSeek, GPT, Claude, OpenRouter, OpenCode Go, and others. Switch configurations immediately without interrupting current jobs. Test connections in the app.
   - Choose default, on, or off for reasoning with models using compatible thinking parameters, including DeepSeek V4, GLM, and Doubao. Leave temperature blank to omit it.
   - OpenCode Go (`opencode.ai`) automatically receives a stable `x-opencode-session` header.
-  - Check GitHub Releases for updates manually in the app or silently at startup.
+  - In Preferences, open About to see the app version or check GitHub Releases for updates. The app can also check silently at startup.
 - **Tasks and diagnostics**
-  - Persistent background tasks, live SSE logs, a Task Center drawer, status bar, and activity badges. Reconnect and replay events after refreshing or restarting.
+  - Long-running tasks persist in the background with live SSE logs. Open the Task center from the Home sidebar and switch themes on the tab bar. Projects have a task drawer, a status bar, and activity badges. The app reconnects and replays events after a refresh or restart.
+  - Returning to Home or closing a project tab leaves background tasks running.
+  - The log below the progress bar shows timestamps for stages, batches and results. The app rejects new tasks and ordinary edits that conflict with a running task. While the model translates, you can save translations manually. The app blocks destructive actions such as clearing those translations in bulk. Try again when the current task ends.
+  - You can schedule 15 types of tasks. Automatic scanning for embedded text uses local rules only, makes no model calls and requires no confirmation. Backup verification checks only the original game backup already linked to the target project.
   - Interactive jobs can wait for confirmation when an existing translation is detected or embedded text needs review. Dialogs reopen on refresh.
-  - Mutual exclusion prevents duplicate jobs of the same type. Stop translation after the current batch or cancel immediately. Retries cover only unfinished entries within the original job’s verified scope.
+  - Stop translation after the current batch or cancel immediately. Retries cover only unfinished entries within the original job’s verified scope.
+  - If a response stream drops during batch translation of dialogue or UI text, the app retries automatically. Each request gets up to 3 attempts in total and may incur repeat charges. A timeout while waiting for the first response or further output still stops the task.
   - View usage trends by model, token type, and project. Configure time-based pricing, recalculate historical costs, and inspect request logs. Filter application logs by keyword, severity, and module. The default retention period is 30 days.
+  - **Home → Settings → Usage → Quotas and budgets · Local access only** Budget warnings only notify you. A strict budget blocks requests if funds are insufficient, prices are missing, or the maximum charge is unverified.
 
 </details>
 
@@ -152,7 +171,11 @@ Visit the [**Releases page**](https://github.com/yschdxm/renpy-translator/releas
 
 ### 2. Get started in three steps
 
-1. **Launch the app**. It runs in the system tray. Right-click the icon to select `Open interface`, `Open in browser`, or `Quit service`. The default web address is `http://localhost:7861`.
+Use Home to manage projects, configure models, and check usage and application logs.
+
+1. **Launch the app**. It runs in the system tray. Right-click the icon to select `Open interface`, `Open in browser`, or `Quit service`. The default web address is `http://localhost:7861`. **Preferences → LAN service** · Off by default. Connect over HTTPS when enabled.
+   The local and LAN services default to ports 7861 and 7862, respectively. If the preferred port is in use or reserved by the system, the service automatically picks a free port and shows both the preferred and actual addresses. Your settings stay unchanged. The next time the service starts, it tries the preferred port first.
+   Check Preferences → LAN service for the current HTTPS address. MCP uses the port the local service is actually listening on. If the address changes, copy the new MCP URL from Settings with one click and update it in your external clients.
 2. **Configure an AI model**. In Models, add a provider or a custom OpenAI-compatible endpoint (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, etc.). Check the context window and maximum output length, test the connection, save, and activate.
 3. **Import and translate**. Under Project management, select a game folder, drop a `.zip`, or use an original game backup. Choose the target language. The matching Ren'Py SDK downloads as needed during project creation. You can also download it in advance under Paths.
 
@@ -260,9 +283,9 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Core design
-- **Separate frontend and backend**. FastAPI REST and SSE. The server polls the database as the single source of events and streams updates. The browser holds UI state. Tasks survive page refreshes and closure.
+- **Separate frontend and backend** · FastAPI REST + SSE. Each window uses one SSE connection for live progress and model output. Reconnecting restores saved events without resending model requests.
 - **Resident tray service**. The server, desktop window, and browser run in separate processes. Background tasks continue with all windows closed.
-- **Persistent tasks**. Jobs and event streams are stored in `data/app.db` and replayed on reconnection. Similar jobs are mutually exclusive. Cancellations use `cancelled` consistently and are never mislabeled as `failed`.
+- **Persistent tasks**. Jobs and event streams are stored in `data/app.db` and replayed on reconnection. Conflicting tasks cannot run at the same time. Cancellations use `cancelled` consistently and are never mislabeled as `failed`.
 - **SQLite isolation**. Each project has a separate `project.db` in WAL mode. An instance-level reentrant lock serializes concurrent reads and writes. Translations are saved entry by entry.
 - **Diagnostics**. The interface reports errors. Application logs retain redacted context, and you can export diagnostic bundles as needed.
 - **Data root resolution**. `rt_home` checks `RT_HOME`, the platform pointer, the pointer beside the app, and then a writable portable folder or the platform data folder.
@@ -278,7 +301,7 @@ renpy-translator/
 ├── tests/                     # pytest tests for export repair, batch retries, and migration preflight
 ├── server/                    # FastAPI backend
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Jobs (database persistence, SSE polling, ask/answer, cancellation, mutual exclusion)
+│   ├── jobs/                  # Job history, progress updates, prompts, cancellation and mutual exclusion
 │   ├── mcp_service/           # MCP integration (Streamable HTTP @ /mcp, curated or full toolset)
 │   └── api/                   # REST routes (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Vue 3 + Vite + TS + Naive UI frontend

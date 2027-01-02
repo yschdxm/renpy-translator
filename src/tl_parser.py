@@ -14,6 +14,8 @@ import hashlib
 import re
 from pathlib import Path
 
+_IMPORT_MARKER = '# rt:imported-tl'
+
 # 顶层 translate 块头：
 # - translate <lang> strings:
 # - translate <lang> python:
@@ -45,6 +47,21 @@ def _source_rel_from_tl(tl_file: Path) -> str:
     if 'tl' in parts:
         return '/'.join(parts[parts.index('tl') + 2:])
     return str(tl_file).replace('\\', '/')
+
+
+def _dialogue_source(tl_rel: str, lines: list[str], block: dict) -> str:
+    """隔离目录只属于译本物理键。合并脚本优先采用该块安全的游戏内来源。"""
+    if not lines or lines[0].strip() != _IMPORT_MARKER:
+        return tl_rel
+    relative = re.sub(r'^rt_import_\d+/', '', tl_rel, count=1)
+    if relative != tl_rel and block['location_idx'] < block['start_idx']:
+        location = _ANY_LOC_RE.match(lines[block['location_idx']])
+        if location:
+            source = location[1].removeprefix('game/').replace('\\', '/')
+            if (source.endswith('.rpy') and ':' not in source
+                    and not set(source.split('/')).intersection(('', '.', '..'))):
+                return source
+    return relative
 
 
 UNIT_KEY_VERSION = 'v2'
@@ -107,26 +124,24 @@ def _unit_fingerprint(
     return hashlib.sha256(payload.encode('utf-8')).hexdigest()[:24]
 
 
+_SAY = re.compile(
+    r'^(?:(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
+    r'(?:\s+(?:[\w-]+|@\s*[\w-]+))*\s+)?"((?:[^"\\]|\\.)*)"')
+
+
 def _parse_comment_anchor(comment_text: str):
-    """注释文本 → (character, text) 锚点；不可解析返回 None（占位用）"""
-    char_match = re.match(
-        r'^(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
-        r'(?:\s+(?:[\w-]+|@\s*[\w-]+))*'
-        r'\s+"((?:[^"\\]|\\.)*)"', comment_text)
-    narration_match = re.match(r'^"((?:[^"\\]|\\.)*)"', comment_text)
-    if char_match:
-        speaker = char_match.group(2) or ''
+    """注释文本 → (character, text) 锚点；不可解析返回 None。"""
+    match = _SAY.match(comment_text)
+    if not match:
+        return None
+    character = match[1] or ''
+    if speaker := match[2]:
         # character.e 是命名空间前缀（定义侧身份键取 e），其余点分属性/
         # 下标取根变量（mc.name/the_group[0] -> mc/the_group）
         if speaker.startswith('character.'):
             speaker = speaker[len('character.'):]
-        character = char_match.group(1) or speaker.split('.')[0].split('[')[0]
-        text = char_match.group(3).replace('\\"', '"')
-    elif narration_match:
-        character = ''
-        text = narration_match.group(1).replace('\\"', '"')
-    else:
-        return None
+        character = speaker.split('.')[0].split('[')[0]
+    text = match[3].replace('\\"', '"')
     if not text or text == '""':
         return None
     return (character, text)
@@ -134,16 +149,8 @@ def _parse_comment_anchor(comment_text: str):
 
 def _parse_stmt_trans(code_line: str) -> str:
     """语句行（重放行）→ 译文文本；解析不出返回空串"""
-    code_char = re.match(
-        r'^\s*(?:"((?:[^"\\]|\\.)*)"|([\w.\[\]]+))'
-        r'(?:\s+(?:[\w-]+|@\s*[\w-]+))*'
-        r'\s+"((?:[^"\\]|\\.)*)"', code_line)
-    code_narr = re.match(r'^\s*"((?:[^"\\]|\\.)*)"', code_line)
-    if code_char:
-        return code_char.group(3).replace('\\"', '"')
-    if code_narr:
-        return code_narr.group(1).replace('\\"', '"')
-    return ''
+    match = _SAY.match(code_line.lstrip())
+    return match[3].replace('\\"', '"') if match else ''
 
 
 def _is_ui_file(file_name: str) -> bool:
@@ -158,6 +165,21 @@ def _is_ui_file(file_name: str) -> bool:
                for word in ('screens', 'gui', 'options', 'common'))
 
 
+def _location_before(lines, start, lower, *, top_level):
+    """定位与声明之间允许空行及备注，绝不跨过上一条语句。"""
+    for i in range(start - 1, lower - 1, -1):
+        raw = lines[i]
+        if not raw.strip():
+            continue
+        if not raw.lstrip().startswith('#'):
+            break
+        if top_level and not raw[0].isspace() and _GAME_LOC_RE.match(raw):
+            return i
+        if not top_level and raw[0].isspace() and _ANY_LOC_RE.match(raw):
+            return i
+    return start
+
+
 def _split_top_level_blocks(lines: list[str]) -> list[dict]:
     """按顶层 translate 块切分文件，允许对话/strings/python/style 任意交错。
 
@@ -166,7 +188,6 @@ def _split_top_level_blocks(lines: list[str]) -> list[dict]:
     blocks: list[dict] = []
     n = len(lines)
     i = 0
-    pending_line_no = 0
 
     while i < n:
         raw_line = lines[i].rstrip('\r\n')
@@ -174,12 +195,6 @@ def _split_top_level_blocks(lines: list[str]) -> list[dict]:
 
         # 顶层位置注释（位于 translate 块头之前）
         if raw_line and not raw_line[0].isspace():
-            loc_m = _GAME_LOC_RE.match(raw_line)
-            if loc_m:
-                pending_line_no = int(loc_m.group(1))
-                i += 1
-                continue
-
             block_type = ''
             tl_lang = ''
             tl_id = ''
@@ -199,8 +214,8 @@ def _split_top_level_blocks(lines: list[str]) -> list[dict]:
 
             if block_type:
                 start_idx = i
-                header_line_no = pending_line_no
-                pending_line_no = 0
+                location_idx = _location_before(lines, i, 0, top_level=True)
+                header_line_no = int(_GAME_LOC_RE.match(lines[location_idx])[1]) if location_idx < i else 0
                 j = i + 1
                 while j < n:
                     nxt = lines[j].rstrip('\r\n')
@@ -219,9 +234,9 @@ def _split_top_level_blocks(lines: list[str]) -> list[dict]:
                         # 顶层位置注释：查看跳过空行/注释后是否是新的 translate 块头
                         if _GAME_LOC_RE.match(nxt):
                             look = j + 1
-                            while look < n and not lines[look].strip():
+                            while look < n and (not lines[look].strip() or lines[look].lstrip().startswith('#')):
                                 look += 1
-                            if look < n and lines[look].startswith('translate '):
+                            if look < n and re.match(r'^translate\s', lines[look]):
                                 break
                     j += 1
                 blocks.append({
@@ -229,6 +244,7 @@ def _split_top_level_blocks(lines: list[str]) -> list[dict]:
                     'tl_language': tl_lang,
                     'tl_identifier': tl_id,
                     'header_line_no': header_line_no,
+                    'location_idx': location_idx,
                     'start_idx': start_idx,
                     'lines': lines[start_idx + 1:j],
                 })
@@ -243,10 +259,53 @@ def _split_top_level_blocks(lines: list[str]) -> list[dict]:
     return blocks
 
 
+def _dialogue_pairs(body_lines: list[str], header_line_no: int = 0):
+    """仅配对可识别的原文和对白，译者备注及 SDK 非对白语句不占用对白位置。"""
+    line_no = header_line_no
+    i = 0
+    while i < len(body_lines):
+        line = body_lines[i].strip()
+        i += 1
+        if loc := _GAME_LOC_RE.match(line):
+            line_no = int(loc[1])
+            continue
+        if not line or re.match(r'^#\s+game/', line) or line == '#':
+            continue
+        if not line.startswith('#'):
+            if text := _parse_stmt_trans(line):
+                yield line_no, None, text
+            continue
+
+        anchors = []
+        i -= 1
+        while i < len(body_lines):
+            line = body_lines[i].strip()
+            if not line.startswith('#') or re.match(r'^#\s+game/', line):
+                break
+            if anchor := _parse_comment_anchor(line[1:].strip()):
+                anchors.append(anchor)
+            i += 1
+        statements = []
+        while i < len(body_lines):
+            statement = body_lines[i].strip()
+            if not statement or statement.startswith('#') or re.match(r'^translate\s', statement):
+                break
+            if _SAY.match(statement):
+                statements.append(_parse_stmt_trans(statement))
+            i += 1
+        # 缺一行时无法判断缺的是哪一句。保留原文和未定位的候选，不按顺序猜测。
+        paired = len(anchors) == len(statements)
+        for pos, anchor in enumerate(anchors):
+            yield line_no, anchor, statements[pos] if paired else ''
+        for text in (() if paired else statements):
+            if text:
+                yield line_no, None, text
+
+
 def _parse_dialogue_block_body(
     body_lines: list[str],
     *,
-    tl_file: Path,
+    source_rel: str,
     tl_rel: str,
     game_path: Path,
     tl_language: str,
@@ -257,119 +316,75 @@ def _parse_dialogue_block_body(
     units: list,
     tl_block_occ: int = 0,
 ):
-    current_file = _source_rel_from_tl(tl_file)
+    current_file = source_rel
     current_label = re.sub(r'_[0-9a-f]{8}$', '', tl_identifier)
-    current_line_no = header_line_no
     file_name = current_file.replace('\\', '/').rsplit('/', 1)[-1]
     is_ui = _is_ui_file(file_name)
     seq_counter = 0
 
-    i = 0
-    while i < len(body_lines):
-        line = body_lines[i].rstrip()
-        i += 1
-        if not line:
+    for current_line_no, anchor, trans_text in _dialogue_pairs(body_lines, header_line_no):
+        if not anchor:
             continue
-
-        game_line_match = _GAME_LOC_RE.match(line)
-        if game_line_match:
-            current_line_no = int(game_line_match.group(1))
-            continue
-
-        if re.match(r'^\s*#\s+game/', line):
-            continue
-
-        comment_match = re.match(r'^\s*#\s*(.*)', line)
-        if comment_match:
-            comment_text = comment_match.group(1).strip()
-            if not comment_text:
-                continue
-            cmts = []
-            j = i - 1
-            while j < len(body_lines):
-                l2 = body_lines[j].rstrip()
-                m2 = re.match(r'^\s*#\s*(.*)', l2)
-                if not m2:
-                    break
-                if re.match(r'^\s*#\s+game/', l2):
-                    break
-                cmts.append(_parse_comment_anchor(m2.group(1).strip()))
-                j += 1
-            stmts = []
-            k = j
-            while k < len(body_lines):
-                st = body_lines[k].strip()
-                if (not st or st.startswith('#')
-                        or re.match(r'^translate\s', st)):
-                    break
-                stmts.append(_parse_stmt_trans(body_lines[k]) or None)
-                k += 1
-            for idx, anchor in enumerate(cmts):
-                if anchor is None:
-                    continue
-                character, text = anchor
-                trans_text = stmts[idx] if idx < len(stmts) and stmts[idx] else ''
-                is_translated = bool(trans_text) and trans_text != text
-                full_path = str(game_path / 'game' / current_file)
-                seq = seq_counter
-                seq_counter += 1
-                unit_key = make_physical_unit_key(
-                    tl_language, tl_rel, 'dialogue', tl_identifier, tl_block_occ, seq
-                )
-                legacy_key = make_legacy_unit_key(tl_language, tl_rel, tl_identifier, seq)
-                entry = {
-                    'file_path': full_path,
-                    'line_number': current_line_no,
-                    'label': current_label,
-                    'character': character,
-                    'original_text': text,
-                    'translated_text': trans_text if is_translated else '',
-                    'is_translated': is_translated,
-                    'tl_language': tl_language,
-                    'tl_identifier': tl_identifier,
-                    'tl_block_type': 'dialogue',
-                    'tl_block_occ': int(tl_block_occ),
-                    'tl_file': tl_rel,
-                    'tl_seq': seq,
-                    'tl_unit_key': unit_key,
-                }
-                if is_ui:
-                    ui_texts.append(entry)
-                    row_kind = 'ui'
-                else:
-                    dialogues.append(entry)
-                    row_kind = 'dialogue'
-                units.append({
-                    'unit_key': unit_key,
-                    'legacy_unit_key': legacy_key,
-                    'tl_file': tl_rel,
-                    'tl_language': tl_language,
-                    'tl_identifier': tl_identifier,
-                    'tl_block_type': 'dialogue',
-                    'tl_block_occ': int(tl_block_occ),
-                    'tl_seq': seq,
-                    'source_file': full_path,
-                    'source_line': current_line_no,
-                    'label': current_label,
-                    'speaker': character,
-                    'original_text': text,
-                    'translated_text': trans_text if is_translated else '',
-                    'is_translated': is_translated,
-                    'row_kind': row_kind,
-                    'source_fingerprint': _unit_fingerprint(
-                        tl_language,
-                        tl_identifier,
-                        seq,
-                        character,
-                        text,
-                        tl_file=tl_rel,
-                        tl_block_type='dialogue',
-                        tl_block_occ=tl_block_occ,
-                        unit_key=unit_key,
-                    ),
-                })
-            i = k
-            continue
+        character, text = anchor
+        is_translated = bool(trans_text) and trans_text != text
+        full_path = str(game_path / 'game' / current_file)
+        seq = seq_counter
+        seq_counter += 1
+        unit_key = make_physical_unit_key(
+            tl_language, tl_rel, 'dialogue', tl_identifier, tl_block_occ, seq
+        )
+        legacy_key = make_legacy_unit_key(tl_language, tl_rel, tl_identifier, seq)
+        entry = {
+            'file_path': full_path,
+            'line_number': current_line_no,
+            'label': current_label,
+            'character': character,
+            'original_text': text,
+            'translated_text': trans_text if is_translated else '',
+            'is_translated': is_translated,
+            'tl_language': tl_language,
+            'tl_identifier': tl_identifier,
+            'tl_block_type': 'dialogue',
+            'tl_block_occ': int(tl_block_occ),
+            'tl_file': tl_rel,
+            'tl_seq': seq,
+            'tl_unit_key': unit_key,
+        }
+        if is_ui:
+            ui_texts.append(entry)
+            row_kind = 'ui'
+        else:
+            dialogues.append(entry)
+            row_kind = 'dialogue'
+        units.append({
+            'unit_key': unit_key,
+            'legacy_unit_key': legacy_key,
+            'tl_file': tl_rel,
+            'tl_language': tl_language,
+            'tl_identifier': tl_identifier,
+            'tl_block_type': 'dialogue',
+            'tl_block_occ': int(tl_block_occ),
+            'tl_seq': seq,
+            'source_file': full_path,
+            'source_line': current_line_no,
+            'label': current_label,
+            'speaker': character,
+            'original_text': text,
+            'translated_text': trans_text if is_translated else '',
+            'is_translated': is_translated,
+            'row_kind': row_kind,
+            'source_fingerprint': _unit_fingerprint(
+                tl_language,
+                tl_identifier,
+                seq,
+                character,
+                text,
+                tl_file=tl_rel,
+                tl_block_type='dialogue',
+                tl_block_occ=tl_block_occ,
+                unit_key=unit_key,
+            ),
+        })
 
 
 def _parse_strings_block_body(
@@ -406,7 +421,8 @@ def _parse_strings_block_body(
             old_cmp = normalize_interpolation_flags(current_old)
             new_cmp = normalize_interpolation_flags(new_text)
             is_translated = bool(new_text) and new_cmp != old_cmp
-            full_path = str(game_path / 'game' / current_file) if current_file else ''
+            # SDK 的位置注释已带 game/ 前缀，避免建项时多拼一层 game。
+            full_path = str(game_path / 'game' / current_file.removeprefix('game/')) if current_file else ''
             seq_key = (tl_language, tl_rel)
             seq = seq_state[seq_key]
             seq_state[seq_key] += 1
@@ -467,7 +483,7 @@ def parse_translation_files(
     tl_dir,
     game_dir: str,
     logger=None,
-    target_language: str | None = None,
+    target_language: str | None = None, progress=None,
 ) -> dict:
     """解析 SDK 生成的翻译文件，返回 {'dialogues': [...], 'ui_texts': [...], 'tl_units': [...], 'layers': {...}}。
 
@@ -486,7 +502,9 @@ def parse_translation_files(
     game_path = Path(game_dir)
     seq_state: dict[tuple[str, str], int] = defaultdict(int)
 
-    for tl_file in sorted(tl_dir.rglob('*.rpy'), key=lambda p: p.as_posix()):
+    from services.transfer_progress import tracked
+    files = sorted(tl_dir.rglob('*.rpy'), key=lambda p: p.as_posix())
+    for tl_file in tracked(files, progress, '正在解析翻译文件'):
         try:
             with open(tl_file, 'r', encoding='utf-8-sig') as f:
                 lines = f.readlines()
@@ -513,7 +531,7 @@ def parse_translation_files(
                 if btype == 'dialogue':
                     _parse_dialogue_block_body(
                         blk['lines'],
-                        tl_file=tl_file,
+                        source_rel=_dialogue_source(tl_rel, lines, blk),
                         tl_rel=tl_rel,
                         game_path=game_path,
                         tl_language=lang,
@@ -692,7 +710,7 @@ def _parse_dialogue_blocks(lines, tl_file, game_path, dialogues, ui_texts):
             occ_counter[(blk['tl_language'], blk['tl_identifier'])] += 1
             _parse_dialogue_block_body(
                 blk['lines'],
-                tl_file=tl_file,
+                source_rel=_source_rel_from_tl(tl_file),
                 tl_rel=_source_rel_from_tl(tl_file),
                 game_path=game_path,
                 tl_language=blk['tl_language'],
@@ -706,7 +724,7 @@ def _parse_dialogue_blocks(lines, tl_file, game_path, dialogues, ui_texts):
     else:
         _parse_dialogue_block_body(
             lines,
-            tl_file=tl_file,
+            source_rel=_source_rel_from_tl(tl_file),
             tl_rel=_source_rel_from_tl(tl_file),
             game_path=game_path,
             tl_language='',
@@ -752,3 +770,117 @@ def _parse_strings_block(lines, tl_file, game_path, ui_texts):
             units=units,
             seq_state=seq_state,
         )
+
+
+def _dialogue_template(lines):
+    """完整原文、说话人、语句结构必须一致。仅重放对白的引号内容可以替换。"""
+    shape, slots = [], []
+    for idx, line in enumerate(lines):
+        raw = line.strip()
+        if not raw or _GAME_LOC_RE.match(raw):
+            continue
+        if raw.startswith('#'):
+            comment = raw[1:].strip()
+            if _parse_comment_anchor(comment):
+                shape.append(('original', comment))
+        elif match := _SAY.match(raw):
+            shape.append(('say', raw[:match.start(3)], raw[match.end(3):]))
+            slots.append((idx, match[3]))
+        else:
+            shape.append(('code', raw))
+    pairs = list(_dialogue_pairs(lines))
+    if not slots or len(pairs) != len(slots) or any(not anchor for _, anchor, _ in pairs):
+        return None
+    return shape, slots, any(text and text != anchor[1] for _, anchor, text in pairs)
+
+
+def translation_alias_edits(folder: Path, target: str, alias: str, *, mixed: bool, conflicts=None):
+    """为同语异名的脚本生成改动。相同对话 ID 或 old 只能有一个活动译文。
+
+    优先使用项目标识下已有的译文，仅用别名补空。冲突的另一份留在非活动层，
+    不删除、不改正文。按 Ren'Py 的全局键跨文件判断，不能只比较文件内的块。
+    """
+    # 同时存在两个标识时先按声明建索引。发行版可能已移除原文注释，
+    # 此时对话不产生数据库条目，但同一个标识仍不能声明两次。
+    sources = defaultdict(dict)
+    if mixed:
+        for path in folder.rglob('*.rpy'):
+            lines = path.read_text(encoding='utf-8-sig').splitlines()
+            for block in _split_top_level_blocks(lines):
+                lang = block['tl_language']
+                if lang not in (target, alias):
+                    continue
+                if block['block_type'] == 'dialogue':
+                    key = ('dialogue', block['tl_identifier'])
+                    # 同层重复声明或缺少原文时，没有足够依据自动合并。
+                    sources[key][lang] = None if lang in sources[key] else _dialogue_template(block['lines'])
+                elif block['block_type'] == 'strings':
+                    old = None
+                    for line in block['lines']:
+                        if match := _OLD_RE.match(line):
+                            old = match[1]
+                        elif old is not None and (match := _NEW_RE.match(line)):
+                            sources['strings', old][lang] = bool(match[1]) and match[1] != old
+                            old = None
+
+    def destination(key, lang):
+        pair = sources.get(key)
+        if not pair or len(pair) < 2:
+            return target
+        if key[0] == 'strings' and pair[alias] and not pair[target]:
+            return target if lang == alias else alias
+        return lang
+
+    for path in folder.rglob('*.rpy'):
+        data = path.read_bytes()
+        lines = data.decode('utf-8-sig').splitlines(keepends=True)
+        for block in _split_top_level_blocks(lines):
+            lang = block['tl_language']
+            if lang not in (target, alias):
+                continue
+            start = block['start_idx']
+            header = lines[start]
+            # 短语言名（如 tr、te）也可能出现在 translate 关键字中。
+            token = header.index(lang, len('translate'))
+            def renamed(name):
+                return header[:token] + name + header[token + len(lang):]
+
+            active = target
+            if block['block_type'] == 'dialogue':
+                key = ('dialogue', block['tl_identifier'])
+                active = destination(key, lang)
+                pair = sources.get(key)
+                if lang == target and pair and alias in pair:
+                    original, incoming = pair[target], pair[alias]
+                    if not original or not incoming or original[0] != incoming[0]:
+                        if conflicts is not None:
+                            conflicts.add(key)
+                    elif not original[2] and incoming[2]:
+                        # 目标层物理键、位置、原文及非对白语句原样保留，别名层仍可复核。
+                        for (offset, _), (_, text) in zip(original[1], incoming[1], strict=True):
+                            if not text:
+                                continue
+                            idx = start + 1 + offset
+                            line = lines[idx]
+                            indent = len(line) - len(line.lstrip())
+                            lo, hi = _SAY.match(line.lstrip()).span(3)
+                            lines[idx] = line[:indent + lo] + text + line[indent + hi:]
+            elif mixed and block['block_type'] == 'strings':
+                # 同一 strings 块内可能只有部分条目冲突，仅在标识变化处另起一块。
+                current = None
+                for idx, line in enumerate(block['lines'], start + 1):
+                    match = _OLD_RE.match(line)
+                    if not match:
+                        continue
+                    choice = destination(('strings', match[1]), lang)
+                    if current is None:
+                        active = choice
+                    elif choice != current:
+                        first = _location_before(lines, idx, start + 1, top_level=False)
+                        lines[first] = renamed(choice) + lines[first]
+                    current = choice
+            lines[start] = renamed(active)
+        encoding = 'utf-8-sig' if data.startswith(b'\xef\xbb\xbf') else 'utf-8'
+        updated = ''.join(lines).encode(encoding)
+        if data != updated:
+            yield path, updated

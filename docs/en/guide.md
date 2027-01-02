@@ -2,6 +2,14 @@
 
 [README](README.md) · [Releases](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**Import**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+A ZIP can contain folders, a nested game ZIP or an APK with its RPA files. You can also select separate RPA files alongside the main package. If several games or platforms are detected, extract the outer ZIP and select just one edition.
+
+Original package for the target platform, same version (optional) · ZIP / APK / XAPK / APKS
+
+**Export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimental)
+
 Use Ren'Py Translator to import a game folder or ZIP file into a local project, review the translations, and export a copy of the game for testing.
 
 Import only games you trust and have permission to process. Model requests may contain source text, translations, and context, and may incur charges. Start with a small test translation.
@@ -11,6 +19,8 @@ Import only games you trust and have permission to process. Model requests may c
 Models → New Project → Characters → UI Strings → Dialogue → Font Config → Export Game
 
 ## 1. Models
+
+Home → Settings → Models
 
 ![Models](../screenshots/07-settings.png)
 
@@ -50,6 +60,16 @@ Before upgrading, export a project package, stop the background service, and cop
 
 ![Project management](../screenshots/01-projects.png)
 
+Before repairing or updating a project, save your edits and close its tabs in all windows.
+
+Use Home to manage projects, configure models, and check usage and application logs. From the project library on Home, you can open several projects at once and work on each in a separate tab.
+
+To view two projects side by side, drag a project tab out of the window or press `Ctrl+Shift+M`. Press `Ctrl+Shift+Alt+M` to return the active tab to the main window. If the new window fails to open, the original tab stays open. The tab follows the pointer as you drag it.
+
+Projects use the global model by default. Choose a different configuration under “Translation Mode” in the project. If you delete that configuration, select another before sending new requests.
+
+Drag a project tab onto another window’s tab bar to move it there. A secondary window closes automatically when you move or close its last tab. Local drafts are saved automatically. Select Save to apply your edits to the project. Use Draft · Export in the project library to retrieve local drafts, including those kept when deleting a project. Over a LAN, drafts stay in the current browser session only.
+
 The project package preserves your translation work. The original game backup is for repairs or for creating another project. The exported game is for testing. These three serve different purposes and cannot replace one another.
 
 ### New Project
@@ -60,11 +80,13 @@ Choose one of 41 target languages when creating a project. The default target fo
 
 Choose the original game folder containing the `game/` subfolder, a ZIP file, or an original game backup. You can import existing project packages from the project library. When creating a project, the app unpacks `.rpa` archives as needed, runs unrpyc on `.rpyc` files that lack source code, then uses the Ren'Py SDK to generate translation templates and import them into SQLite. The Windows release includes the decompiler components.
 
-If the game already has a translation in the target language, choose one of the following options.
+If a background task finds existing translations while creating or updating a project, a confirmation dialog opens again.
 
-- **Keep the translation and continue translating** Existing translations are kept, and translation continues for blank entries. If the folder contains multiple translations, check the script layer and folder first.
-- **Delete translation** Remove the target directory only from the working copy, then regenerate the template.
-- **Cancel** stops project creation.
+When creating or updating a project, the app recognizes common aliases for all 41 target languages. For example, `chinese` and `schinese` both mean Simplified Chinese. If “Existing translations found” lists a single confirmed target translation, choose **Import existing translations**, **Delete translation and retranslate**, or **Cancel**.
+
+For multiple translations, preview them, check the ones you want, then click **Import selected translations**. For a regional variant or unknown identifier, check the box only after verifying that the translation suits the current target language. If there’s no clear match, choose **Skip import**. If source comments are missing, the app uses the game’s templates to recover matching dialogue translations.
+
+Deletion is available only when the folder clearly belongs to the target translation. It removes only that translation from the game copy and regenerates the templates. The original game, other languages and manual translations in the project stay intact. None of these actions automatically sends paid requests.
 
 Correcting the detected source language leaves the translation target unchanged. Updates, repairs, and imported project packages retain the original target. Cross-project imports require matching target languages. You can't import directly between Simplified and Traditional Chinese projects. If an older project has an unrecognized translation layer, back it up first, then verify the language of existing translations in the project language panel. Confirmation does not convert existing translations.
 
@@ -76,15 +98,17 @@ The default location is inside the data folder at `backups/originals`. You can c
 Only one copy of each unique archive is kept. If project creation or an update didn't finish, look under “Unlinked” for completed backups.
 
 - For older projects, click “Add Project Backup”, select the project, and provide the original game folder or ZIP for the same version.
-- “Repair Project” preselects the linked backup and verifies its SHA-256 checksum before use. You can also choose “Create Project from Backup.”
+- “Repair Project” preselects the linked backup and verifies its SHA-256 checksum before use. You can also choose “Create Project from Backup.” Verification and extraction show the amount of data processed and the total backup size.
 - Deleting a project keeps the original game backup. By default, the app keeps the two most recent historical versions and marks older ones “Eligible for cleanup”. Before cleanup, check all linked projects, select the backups to remove, and confirm deletion. Deleting an original game backup leaves translations intact.
 - If backup verification fails, provide the original game again. If the source contains symbolic links or directory junctions, keep your own copy and turn off backup for this run.
 
 ### Project management
 
+Returning to Home or closing a project tab leaves background tasks running. Before updating, renaming, or deleting a project, save your changes and close its tab.
+
 | Button | Description |
 |---|---|
-| Open | Set as Active Project (also updates the top bar) |
+| Open | Open the project in its own tab or switch to its existing tab |
 | Rename | Rename project without changing the target language |
 | Update project | Update your project in place when a new game version comes out (see “Update project / Repair project” below) |
 | Repair project | After upgrading the app, refresh an older project from the original game while keeping existing translation data |
@@ -95,6 +119,8 @@ Only one copy of each unique archive is kept. If project creation or an update d
 
 ![Characters](../screenshots/02-names.png)
 
+Name translation and character analysis use project terms from both dialogue and UI strings. They exclude the built-in UI string reference.
+
 You can add names and character analysis as you go. Translation can start before every character is ready. Set the main characters' translated names first to keep them consistent.
 
 - **Process characters in batches** Check the characters to process. Click “Translate Selected” at the top (it shows the number selected), then choose “Translate and Analyze”, “Translate Names Only”, or “Analyze Only”. The header checkbox affects only this page. Choose “Select All Filtered Results” from the adjacent menu to include other pages. Characters without display names cannot be selected. Selections carry across pages. Changing the search or filters clears them. Click “Clear Selection” or press Esc to restore the full menu. Batch actions fill in missing information only. Existing name translations, “Keep Original Name” settings, and character profiles are preserved.
@@ -103,6 +129,10 @@ You can add names and character analysis as you go. Translation can start before
 - **Clear analysis** Clears the analysis profiles of the selected characters. Translated names and existing dialogue translations remain unchanged.
 
 Select all members of the same-name group before clearing the translation.
+
+**Possible note**　Filter saved names to check for added notes about variables. New names flagged by this check are discarded without automatic retry.
+
+**Translation check**　On Characters, UI Strings and Dialogue, the check covers only translated entries. Overview shows how many entries need attention. Edit and save the translation, or ignore a warning or informational message. Errors cannot be ignored. Changes to the source or translation trigger a new check. Select entries and confirm “Retranslate with AI” to generate drafts only. Charges may apply. Export runs a final safety check.
 
 ### Keep original name
 
@@ -116,6 +146,14 @@ After filtering, select only the characters to convert, and exclude manually ent
 
 ### Review name links
 
+By default, the app filters out lowercase common words such as `you` and `woman` before checking for duplicate names. For scripts without letter case, it checks local forms of address and word boundaries.
+
+By default, a generic label found only in the translation does not trigger a line review. The app also checks the following text to identify pronouns at the start of a sentence. If a label is a character’s name, mark it as a proper name.
+
+Some descriptive labels, occupations and media labels found only in translation are grouped by character. Check the examples and confirm automatic handling to review individual lines. You can filter pending lines by character. A unique matching translation can suggest a link for a name that is also a common word or differs only in article capitalization. Check the suggestion before confirming. Known names found only in the translation are highlighted in orange for review.
+
+When looking for possible new names, the app filters out common function words, shouts in all caps and generic labels. It doesn’t use capitalization to infer names in German or in scripts without letter case. Under “Characters and forms of address”, the app uses the source language to distinguish occupations from other forms of address and generic labels. Pronouns and group labels don’t count as occupations.
+
 You can jump directly from Overview to entries that need assessment. If multiple characters read their names from the same variable, specify whose translated name to use in the text under “Characters and forms of address”; the characters remain separate.
 
 1. In **Ready to link**, select a sentence on the left. On the right, compare the source text, current translation, and link preview. Confirming a sentence moves you to the next one.
@@ -127,7 +165,7 @@ Processed → Undo selected
 
 Under **Processed**, filter by **Ignored**, select a line, and click **Undo ignore**. The app restores the previous link if it is still valid and the text hasn't changed. If an older version didn't save the links, a linked character is no longer valid, or the text has changed, the app keeps the current text and matches names again.
 
-The review list’s header checkbox covers every filtered page in the current category. Before starting an AI review, check the number of entries to send, how existing results will be handled, and the token budget under advanced options. For name review, you can request suggestions only or automatically apply qualifying results. Undoing a batch preserves later edits.
+Row selections carry across pages. The header checkbox affects only this page. “Select All Filtered Results” next to it covers every page. When you select entries, AI review defaults to your selection. Before starting an AI review, check the number of entries to send, how existing results will be handled, and the token budget under advanced options. For name review, you can request suggestions only or automatically apply qualifying results. Undoing a batch preserves later edits.
 
 - Suggestions only
 - Balanced (recommended) · High-confidence results are applied automatically. Others remain suggestions or await manual review.
@@ -148,7 +186,9 @@ Start translation → Translate all remaining entries / Translate filtered resul
 
 ### Embedded text review
 
-After you create a project or update its version, the app scans embedded text in the background using local rules. No model is called. Check progress on the Overview page or open **Embedded text review** from the Strings page. For older projects or projects with manually edited source code, click **Rescan**.
+The project creation task shows progress as it scans embedded text and matches names. Both steps run locally without a model and finish before the project opens. After a version update, the app scans embedded text in the background using local rules. No model is called. Check progress on the Overview page or open **Embedded text review** from the Strings page. For older projects or projects with manually edited source code, click **Rescan**.
+
+After rescanning an older project, you can review fixed text passed across scripts to the UI, such as SMS message text, reply options, and list headings. Confirm that the text is meant for display before applying the changes. These fixed arguments go only into the translation table. Leave jump targets, resource names, and values used in game logic unchanged. The scan excludes text in images.
 
 1. Select text on the left to see the reasons for the decision, the surrounding source code, and how to apply it on the right. Filter by text, file, or type.
 2. **Suggested for extraction** You can add filtered results across multiple pages. **Needs assessment** Review entries manually or ask AI for an initial review as needed. Text used only for resources or game logic and marked to skip goes under **Suggested for skipping**. Text under **Risks found** may be used both on screen and in game logic. Check the source code. You can select entries across pages to skip them or add them to the pending list. Adding flagged entries triggers an extra warning.
@@ -186,21 +226,24 @@ Choose “Stop after this batch” to wait for requests already sent, save their
 
 After a failure or interruption, check the original task in the Task Center first. If you can retry the task, it processes only unfinished entries from the original selection. If you cannot confirm what was included, return to the original page and select the entries again. Requests already sent may still incur charges.
 
+If a response stream drops during batch translation of dialogue or UI text, the app retries automatically. Each request gets up to 3 attempts in total and may incur repeat charges. A timeout while waiting for the first response or further output still stops the task.
+
 ## 7. Glossary
 
 ![Glossary](../screenshots/05-glossary.png)
 
-When the glossary is enabled, relevant terms can guide future translations. Editing terms does not rewrite existing translations.
+The glossary contains game terms such as locations, items and skills. Buttons, menus and other interface text are UI strings. Translate interface text on the UI Strings page (section 5). Game terms extracted from that text are managed here. The glossary includes terms from all extraction sources. Editing a reference leaves existing translations unchanged.
 
-- With **Add term**, enter the required source text, the translation, and the type (game term or UI term).
-- **Search**: Search for approximate matches in the source text or translation. Click the “Source Text”, “Translation”, “Source”, or “Created” column header to sort.
+- **Add** a term by entering the source text (required), its translation and the extraction source (Dialogue, UI Strings or Unspecified).
+- **Entry method** shows whether a term came from AI, manual entry, an import or name review.
+- **Search**: Search for approximate matches in the source text or translation. Click the “Source Text”, “Translation”, “Entry method”, or “Created” column header to sort.
 - **Click a translation to edit it**: Click any term the AI mistranslated to correct it. The change applies to all subsequent translations.
 - **Delete** prompts you to confirm before removing the term.
 
 Row selections carry across pages. The header checkbox affects only this page. “Select All Filtered Results” next to it covers every page.
 
-- **Clear selected translations** Only clears the translations of the selected terms, keeping their source text, type, and source.
-- **Delete selected terms** Permanently deletes the selected terms and their translations. This action cannot be undone.
+- **Clear selected translations**　Only the selected translations will be cleared. The source text, extraction source and entry method will be kept.
+- **Delete selected entries** Permanently deletes the selected entries and their translations. This action cannot be undone.
 
 ## 8. Export / Import
 
@@ -258,11 +301,27 @@ The app analyzes game scripts without running them and maps the story by scene. 
 
 ## 11. Export Game
 
+When the game’s default name for a blank input is detected, the translation applies only to that default. Names typed by the player stay as entered. Translate the default name and export again. In older saves without input history, a typed name identical to the default may also appear translated.
+
+For Android input, select one complete APK, all matching APK splits and ZIP-based OBB files together, or a single XAPK or APKS. Ambiguous variants require a single matching set. Use trusted packages only. The importer cannot confirm the publisher or detect every missing asset. Original backups retain the Android files you supplied.
+
+Desktop projects default to **Original layout ZIP**. A successful export replaces the file of the same name. **Build by platform** requires at least one target and retains each batch. Android projects start with Android selected. Review **Pre-export checks** and confirm the packages and folder in **Export preview**. Generated runtimes require the exact SDK. PC ZIPs target Windows and Linux x86_64. Mac apps are unsigned and unnotarized. To supply a matching original package, enter its path on the machine running the translator. A common script or archive must match. Extra content remains untranslated. Native plugins and touch support may need separate work.
+
+Android builds are experimental. First use may download RAPT, a JDK, Android SDK components and Gradle dependencies. Read the license before accepting it. Keep the same application ID and signing ID for updates. Securely back up the android-identities directory separately and never share it. Large games use a ZIP containing a starter APK and numbered .rtdata files. Extract the entire Android ZIP and follow README.txt to install the APK. On first launch, select the folder or all .rtdata files at once. Files are verified in order. Resume at the indicated number after an interruption. The installation guide and in-app prompts for selecting parts use the project’s target language. The system file picker uses the device language. Device testing is still required.
+
+During Android export, dependency downloads count toward overall progress. The status above the bar shows the transfer amount, for example “Download JDK… (80/200 MiB)”. If the total size is unknown, only the observed download size is shown, without a percentage. The same bar tracks copying, packaging and APK resource verification. The status above it shows how much data has been processed. During signing and signature verification, it shows elapsed seconds.
+
+Successful packages remain in the export folder. Retry a failed batch from the task list to build just the missing targets without calling a model again. If the project or snapshot changes, start a new export.
+
 ![Export Game](../screenshots/06-export.png)
+
+**Resolve name conflicts** · Select entries across pages and confirm “Retranslate with AI”. Requests may incur charges. Review each draft and click “Save” to apply it. Stop prevents further requests after the current entry.
 
 Fix broken variables or tags in each affected entry. Otherwise, those entries will keep their source text on export. If a translation conflicts with a matching glossary term or character name, the entry's translation takes precedence.
 
-Revise individually → Save
+Translation check → Names / Strings / Dialogue → Revise translation → Save
+
+Source: `%dHP` · Error `HP` · Revise translation `%d HP`
 
 ### Language switch method
 
@@ -284,7 +343,7 @@ The app checks for compilation errors during export. Automatic repair may call t
 
 The app automatically removes `.rpy` files produced by decompilation. The exported game runs its original script bytecode, and the engine compiles translation files on first launch. Projects created with older versions of the app lack this backup, so exports use bytecode recompiled by the SDK. A notice appears on the Export page and in the task log.
 
-Find the exported ZIP at `exports/<project>/<project>-translated.zip`. Click “Open Export Folder” to locate it, then extract the archive and run the game.
+For **Original layout ZIP**, find the file at `exports/<project>/<project>-translated.zip`. Click “Open Export Folder” to locate it.
 
 Check the target language samples and missing glyph warnings first. The preview covers only a subset of characters. After export, test line wrapping, right-to-left layout, letter joining, menu clipping, and switching back to the original language in the game.
 
@@ -292,7 +351,11 @@ Check the target language samples and missing glyph warnings first. The preview 
 
 ### Update project
 
+Save your changes and close the project tab. On Home, find the project under Projects and select “Update project”.
+
 Select the new game version (folder or ZIP). Your translations, character names, glossary, and style guide are preserved. Matching source text inherits its translation automatically. Only new or changed text needs translation. An automatic backup lets you roll back the update.
+
+You can update with a build of the same game for another platform. Check the project package before sharing it. It retains removed lines and their translations. A translation is restored automatically only when the original returns to the same script unit and language layer with a unique match.
 
 Project management → Update report
 
@@ -347,6 +410,8 @@ Use normal line breaks in the template. Tags have no effect on layout. Click a p
 
 ## 14. Application Logs
 
+Home → Settings → Application Logs
+
 Search logs within the retention period in “Application Logs” and filter by level and module. Click an event on the timeline or in the list to view details. Turn on “Follow latest logs” to auto-refresh.
 
 The app saves logs locally by day and keeps them for 30 days by default. You can change the retention period in Log settings.
@@ -359,15 +424,18 @@ On both timelines, use the scroll wheel to zoom, drag to pan, or hold Shift whil
 
 ## 15. Schedules
 
-Schedule tasks under Workflow → Scheduled Tasks in the sidebar. For example, you can run batch translations overnight if your provider charges less during those hours. Use the same settings as for a manual run, including translation scope, name handling, and export options. Select a **Target project**. At the scheduled time, the task uses that project's resources regardless of which project is open.
+Go to Home → Workflow → Schedules to schedule a task. For example, you can run batch translations overnight if your provider charges less during those hours. Use the same settings as for a manual run, including translation scope, name handling, and export options. Select a **Target project**. At the scheduled time, the task uses that project's resources regardless of which project is open.
+
+Renaming a project updates its schedules to use the new project name and pauses them. Review them before re-enabling them. Deleting a project invalidates its schedules. A new project with the same name won’t inherit them.
 
 - **Countdown**: Run once after a delay set in minutes, hours, or days. The schedule then disables itself.
 - **Specific time**: Run once at a specified time, or choose **Repeat daily**.
 - **Time range**: Run once or repeat daily within an HH:MM–HH:MM window, such as 23:00–05:00. Windows can span midnight. **When the window closes, running tasks finish the current batch and then stop.**
 
 - **Missed runs are skipped** if the computer is off or the service is stopped at the scheduled time or throughout the window.
-- Scheduled runs appear in the Task Center, accessible from the bottom status bar or bell icon. Check progress and failures there, and respond to confirmation requests. Tasks that need your approval, such as embedded text extraction, pause at “Awaiting Confirmation” in the Task Center.
-- Supported tasks: batch dialogue/UI translation, name translation + analysis, game export, extracting embedded text, rebuilding UI string source references, generating story maps or relationship graphs, exporting project packages, and retrying failed entries.
+- To monitor scheduled tasks, open the Task center from the Home sidebar or the task drawer from the project’s top bar. Check progress and failures there, and respond to confirmation requests. Tasks that need your approval, such as embedded text extraction, pause at “Awaiting Confirmation”.
+- You can schedule 15 types of tasks. Automatic scanning for embedded text uses local rules only, makes no model calls and requires no confirmation. Backup verification checks only the original game backup already linked to the target project.
+- For dialogue and UI strings, you can schedule batch translations or retry failed entries. Name translation and character analysis can run separately or together. Other options include exporting games or project packages, extracting embedded text, rebuilding UI string source references, and generating story maps or relationship graphs.
 
 Scheduled tasks use the rules of the project they belong to. If a template needs confirmation, no model request is sent for that run. Check the last run's status in the Task Center, open the project, and start the same operation manually to review the template.
 
@@ -381,9 +449,9 @@ Enable MCP under “Settings → MCP Access” in the sidebar. The endpoint look
 http://127.0.0.1:7861/mcp/
 ```
 
-The port is set by the environment variable `PORT`, which defaults to 7861. The Settings page shows the actual address and lets you copy it in one click.
+The `PORT` environment variable sets the preferred local port (default 7861). MCP uses the port the local service is actually listening on. If the address changes, copy the new MCP URL from Settings with one click and update it in your external clients.
 
-For a standard MCP client, set transport to Streamable HTTP and enter the endpoint above as the URL. If a token is set, add the request header `Authorization: Bearer <token>`.
+For a standard MCP client, set transport to Streamable HTTP and enter the current endpoint shown in Settings as the URL. If a token is set, add the request header `Authorization: Bearer <token>`.
 
 Example for Claude Code with the default port and no token configured
 
@@ -397,7 +465,11 @@ Curated mode is the default and provides high-level workflow tools. Full mode al
 
 Reconnect the client after switching modes to refresh its tool list.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Long-running task workflow
 
@@ -425,7 +497,7 @@ At least one font must be available in the app to export a game. If none is avai
 
 ## 18. Font Config
 
-Project font configuration and export previews with a font file show both the target language and the interface language, only once if they are the same. The fixed English comparison has been removed. Previews show only a subset of characters. Check the samples and missing glyph warnings first. After export, test line wrapping, right-to-left layout, letter joining, menu clipping, and switching back to the original language in the game.
+Project font configuration and export previews with a font file show both the target language and the interface language, only once if they are the same. If the game’s original language is known and differs from both, the project font settings also show a sample in that language. Previews show only a subset of characters. Check the samples and missing glyph warnings first. After export, test line wrapping, right-to-left layout, letter joining, menu clipping, and switching back to the original language in the game.
 
 Choose a replacement for each game font here. These settings are saved in the project. Export the game again for changes to take effect.
 
@@ -440,6 +512,10 @@ Choose a replacement for each game font here. These settings are saved in the pr
 If no font files are available to preview, the page explains why. For fonts the browser cannot parse directly, including `.ttc`, the app tries engine-rendered image previews, without guaranteeing every glyph. Font replacement still works.
 
 ## 19. Usage
+
+Home → Settings → Usage
+
+Auto-refresh preserves the page, sort order and scroll position. The report lists identifiable missing rates and the number of requests affected by each.
 
 Pick start and end dates and filter by project, provider, model, task, or status. View trends hourly, daily, monthly, or yearly. Choose colors by model, token type, or project, and hover for usage details. Click a bar to drill into that period.
 
@@ -457,9 +533,31 @@ By default, only requests sent after saving are priced. Select “Overwrite hist
 
 Set prices again after changing the provider or API endpoint.
 
+**Home → Settings → Usage → Quotas and budgets · Local access only**
+
+- **Shared concurrency limit · RPM · TPM** All projects share these limits. RPM limits requests per minute and TPM limits tokens per minute. Set either to 0 for no limit.
+- **Daily spending limit** Budget warnings only notify you. A strict budget blocks requests if funds are insufficient, prices are missing, or the maximum charge is unverified. Set the daily limit by currency and UTC offset. Before each attempt, including retries, a strict budget reserves funds for the maximum billable input and output. It also blocks requests if the currency is not covered or the balance is unknown.
+- **Maximum billable input per model (Token)** Enter the per-request limit verified with the provider, including messages, tools, and cache.
+- **Needs checking → Verify cost** Use the provider’s bill. Don’t enter 0 for an unknown cost. Omit keys and message content. If a charge exceeds the reservation, verify it under Settled before sending more requests.
+
 > After an upgrade from v0.5.16, you can still inspect retained request details, but they are excluded from usage totals. Check past charges against provider invoices.
 
 ## 20. Preferences
+
+**Preferences → LAN service** · Off by default. Connect over HTTPS when enabled. Enable only on a trusted network. Signed-in users can edit projects, run tasks and use configured paid models.
+
+The local and LAN services default to ports 7861 and 7862, respectively. If the preferred port is in use or reserved by the system, the service automatically picks a free port and shows both the preferred and actual addresses. Your settings stay unchanged. The next time the service starts, it tries the preferred port first. Check Preferences → LAN service for the current HTTPS address.
+
+If the old address stops working after you switch networks, verify the suggested local IPv4 address, then click “Apply settings”. Leave the password field blank to keep your current password.
+
+- Allow LAN access → LAN IPv4 → Port (7862) → Access password (At least 12 characters) → Apply settings
+- `https://192.168.1.10:7862` · Username `rt` · Verify the self-signed certificate’s SHA-256 fingerprint before signing in.
+- Managed by environment variables · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (At least 12 characters)
+- **Choose file** · ZIP / APK / XAPK / APKS / OBB / RPA
+
+Replace the example IP with the server PC’s private IPv4 address. Apply changes on that PC and compare the certificate fingerprint before signing in. The loopback port and MCP stay local. Setting any of these environment variables makes the dialog read-only. Remove them and restart the service to use the dialog again. Keep the password and the private key in `.lan` confidential.
+
+Use **Choose file** to select or drop a game and its parts together for creation, updates or repairs. The project import dialog accepts one project ZIP. On the desktop and at a loopback address, the system picker allows the app to read files directly. Desktop drops also work when all paths are available. Browser drops and any selection without complete paths upload the files together. LAN clients always upload over HTTPS. Locally you can also paste one absolute package path under **Path**.
 
 By default, the app follows your system language. In Preferences, you can change the language used for the interface, the full set of prompts, and newly generated analysis notes. New projects default to the app language as their translation target. You can choose another target in Preferences or when creating a project. Existing projects keep their fixed targets. Switching languages leaves game translations, past analyses, and running tasks unchanged. The next scheduled task will use the app language in effect when it starts.
 
@@ -495,13 +593,21 @@ The active layer is case-sensitive. You can review and migrate translations from
 
 ## 22. Project overview
 
-After setup, the project library shows a checklist that takes you from configuring the model to exporting and testing the game. Open a project to continue from Overview. You can also open “Help & About → Getting Started” in the upper right at any time and jump to the step you want.
+Open the Task center from the Home sidebar. In a project, use the top bar. Only Home has a sidebar entry for the Task center. Switch themes on the tab bar. In Preferences, you can view the app version and check for updates.
 
 Pre-translation checks → Review name links / Embedded text review
 
 Check character names, terminology, and style first, then translate the interface and dialogue in batches. Check fonts, variables, and tags before exporting. Extract the exported game and test menus, saves, and story branches in the game itself.
 
 ### Task center
+
+Returning to Home or closing a project tab leaves background tasks running.
+
+If the app can identify which project an older task belongs to, it shows the task as read-only in that project. You can view records with no confirmed project in the Task center on Home.
+
+For measurable steps, the status above the overall progress bar shows how much is done out of the total, such as `12/30` or `80/200 MiB`.
+
+The log below the progress bar shows timestamps for stages, batches and results. The app rejects new tasks and ordinary edits that conflict with a running task. While the model translates, you can save translations manually. The app blocks destructive actions such as clearing those translations in bulk. Try again when the current task ends.
 
 After you close the browser, tasks continue as long as the background service is running. Reopen the interface to check progress. Stopping the service interrupts tasks.
 

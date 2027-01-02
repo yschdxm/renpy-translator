@@ -53,8 +53,11 @@ export type ReissueFn = () => Promise<unknown>
 export function jobReissue(
   kind: string,
   post: <T>(url: string, data?: unknown) => Promise<T>,
-  job?: { id: string; status?: string; payload?: Record<string, unknown> | null },
+  job?: { id: string; status?: string; history_only?: boolean; result?: Record<string, unknown> | null; payload?: Record<string, unknown> | null },
 ): ReissueFn | null {
+  if (job?.history_only) return null
+  if (kind === 'export.game' && job?.id && job.status === 'failed' && job.result?.platform_errors)
+    return () => post('/api/jobs/' + encodeURIComponent(job.id) + '/resume')
   if (!job?.id || job.payload?.resume_version !== 1 ||
       !['failed', 'interrupted'].includes(job.status || '') ||
       !/^(texts\.translate-(all|page)\.(dialogue|ui)|names\.translate-all\.(name|both|analyze))$/.test(kind)) return null
@@ -65,9 +68,13 @@ export function needsNewSelection(kind = '') {
   return /^(texts\.translate-(all|page)|names\.translate-all)\./.test(kind)
 }
 
-/** 格式化任务中心/进度弹窗的结构化结果摘要（审查统计与翻译统计）。 */
+/** 任务中心和进度弹窗共用的成品文件名、审查统计与翻译统计。 */
 export function formatJobSummary(result: Record<string, unknown> | null | undefined): string {
   if (!result || typeof result !== 'object') return ''
+  if (typeof result.package_name === 'string') return result.package_name
+  if (result.packages && typeof result.packages === 'object') {
+    return Object.values(result.packages).join(' · ')
+  }
   const num = (k: string) => (typeof result[k] === 'number' ? (result[k] as number) : null)
   // 审查类任务汇总：人工跳过、缓存复用、实际送审、明确、待判断、失败
   const sent = num('sent')

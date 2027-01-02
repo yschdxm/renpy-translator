@@ -1,9 +1,9 @@
 """游戏导出 API：统计信息 + 导出任务"""
 from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..deps import require_project
 from ..errors import ApiError
@@ -20,52 +20,68 @@ router = APIRouter(prefix='/current/export', tags=['export'])
 
 
 @router.get('/info')
-async def export_info(state: AppState = Depends(require_project)):
+async def export_info(state: AppState = Depends(require_project), request: Request = None):
     from services.translation_targets import target_info
     from .projects import _exports_dir
-    from services.game_export import (game_has_language_switch,
+    from services.game_export import (CorruptDecompiledManifest,
+                                      game_has_language_switch,
                                       language_inline_available,
-                                      scan_markup_issues,
-                                      scan_override_conflicts)
+                                      load_decompiled_manifest,
+                                      export_injections, snapshot_conflicts)
     from services.original_rpyc import has_original_backup
+    from services.player_names import player_name_warnings
     project, db = state.current_project, state.db
     project_dir = state.project_manager.project_dir(project)
 
     def snapshot():
         if state.db is not db:
             raise ApiError(409, 'NO_PROJECT', '请先打开项目')
+        try:
+            decompiled = load_decompiled_manifest(db)
+        except CorruptDecompiledManifest:
+            # 预览仍可用，损坏清单由导出任务在组装前拦截并提示修复。
+            decompiled = []
+        try:
+            dropped = set(load_decompiled_manifest(db, 'dropped_decompiled_files'))
+        except CorruptDecompiledManifest:
+            dropped = set()
         return (db.get_dialogue_count(), db.get_ui_text_count(), db.get_char_dict_count(),
                 target_info(db), db.get_meta('font_default'), db.get_meta('font_replacements'),
-                db.get_meta('decompiled_rpy_files'))
+                decompiled, db.get_meta('source_platform'), db.quality_snapshot(),
+                export_injections(db), db.get_tl_layer_summary(), dropped)
 
-    d, u, n, target, font_default, font_replacements, decompiled_meta = await state.db_call(snapshot)
+    (d, u, n, target, font_default, font_replacements, decompiled, source_platform,
+     data, injections, layer_summary, dropped) = await state.db_call(snapshot)
     total = d['total'] + u['total'] + n['total']
     translated = d['translated'] + u['translated'] + n['translated']
-    # 标记校验前置与同名冲突前置均为只读扫描，放 run_sync 执行（内部 DB 查询自带 db._lock），
-    # 避免持有全局 db_lock 阻塞 /api/session、/api/current/names 等高频页面读取
-    markup_issues = await state.run_sync(scan_markup_issues, db)
-    override_conflicts = await state.run_sync(scan_override_conflicts, db)
-    layer_summary = await state.run_sync(
-        lambda: db.get_tl_layer_summary() if hasattr(db, 'get_tl_layer_summary') else {}
-    )
+    from services.translation_quality import inspect_snapshot
+    checks = await state.run_sync(inspect_snapshot, data)
+    name_warnings = await state.run_sync(player_name_warnings, project_dir / 'game/game',
+                                         data.texts, injections, dropped, target)
+    conflicts = await state.run_sync(snapshot_conflicts, data.texts, injections)
+    override_conflicts = {'count': len(conflicts), 'samples': conflicts[:20]}
     # 旧项目前置提示：有反编译脚本却没有原始字节码备份——导出包只能带
     # SDK 重编的字节码（任务日志里同样会提示）
-    legacy_no_backup = bool(decompiled_meta) and not await state.run_sync(
-        has_original_backup, project_dir / 'game')
+    legacy_no_backup = bool(decompiled) and not await state.run_sync(
+        has_original_backup, project_dir / 'game', decompiled)
     font_preview = await state.run_sync(
         build_font_preview, project, project_dir / 'game', target['locale'],
-        font_default, font_replacements)
+        font_default, font_replacements, request.scope['rt_sid'] if request else '')
+    if state.db is not db or project != state.current_project:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     return {
         'dialogue': d, 'ui': u, 'names': n,
         'total': total, 'translated': translated,
         'percent': (100 if translated >= total else min(99.9, round(translated / total * 100, 1))) if total else 0,
         'target': target,
         'font_preview': font_preview,
-        'markup_issues': markup_issues,
+        'markup_issues': checks['markup_issues'],
+        'quality': checks['quality'],
+        'player_name_warnings': name_warnings,
         'override_conflicts': override_conflicts,
         'layer_summary': layer_summary,
         'legacy_no_backup': legacy_no_backup,
-        # 导出产物只有 exports/{项目名}/{项目名}-translated.zip
+        'source_platform': source_platform,
         'exports_dir': str(_exports_dir(state, project)),
         # macOS 来源项目建项时快照了 .app 壳：导出可选套壳产出可双击 .app
         'has_shell': (project_dir / 'app-shell').exists(),
@@ -123,18 +139,39 @@ async def export_font(kind: Literal['file', 'preview'], project: str, name: str,
 @router.get('/markup-issues')
 async def list_markup_issues(state: AppState = Depends(require_project)):
     """标记违规条目完整清单（导出页逐条修订对话框用）"""
-    from services.game_export import iter_markup_issues
-    rows = await state.db_call(
-        lambda: list(iter_markup_issues(state.db)))
+    from services.game_export import markup_issues_from_rows
+    db = state.db
+    data = await state.db_call(db.quality_snapshot)
+    rows = await state.run_sync(lambda: list(markup_issues_from_rows(data.texts)))
+    if state.db is not db:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
     return {'rows': rows}
 
 
 @router.get('/override-conflicts')
 async def list_conflicts(state: AppState = Depends(require_project)):
     """同名冲突完整清单（导出页逐条修订对话框用）"""
-    from services.game_export import list_override_conflicts
-    rows = await state.db_call(list_override_conflicts, state.db)
-    return {'rows': rows}
+    from services.game_export import export_injections, snapshot_conflicts
+    from services.translation_quality import conflict_revisions
+    db, project = state.db, state.current_project
+
+    def snapshot():
+        if db is not state.db:
+            raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
+        return db.quality_snapshot(), export_injections(db)
+
+    data, injections = await state.db_call(snapshot)
+
+    def inspect():
+        rows = snapshot_conflicts(data.texts, injections)
+        conflict_revisions(data, rows)
+        return rows
+
+    rows = await state.run_sync(inspect)
+    if db is not state.db or project != state.current_project:
+        raise ApiError(409, 'SCOPE_CHANGED', '项目已切换，请重新选择')
+    return {'project': project, 'rows': rows,
+            'model_revision': state.translator.config.model_revision if state.translator else ''}
 
 
 class MarkupCheckIn(BaseModel):
@@ -146,7 +183,7 @@ class MarkupCheckIn(BaseModel):
 async def markup_check_one(req: MarkupCheckIn,
                            state: AppState = Depends(require_project)):
     """单条复核：修订保存/AI重译后确认该条是否还有违规（免去全量重扫）"""
-    import markup_check
+    from services.translation_quality import safety_problems
     if req.kind == 'dialogue':
         row = await state.db_call(state.db.get_dialogue, req.id)
     elif req.kind == 'ui':
@@ -155,13 +192,24 @@ async def markup_check_one(req: MarkupCheckIn,
         raise ApiError(400, 'BAD_KIND', f'未知类型: {req.kind}')
     if not row:
         raise ApiError(404, 'NOT_FOUND', f'条目不存在: {req.id}')
-    probs = markup_check.check_pair(
+    probs = safety_problems(
         row.get('original_text') or '', row.get('translated_text') or '')
     return {'problems': probs,
             'translated_text': row.get('translated_text') or ''}
 
 
+class AndroidOptions(BaseModel):
+    package: str = ''
+    identity: str = 'default'
+    offline: bool = False
+    license: bool = False
+    previous_version: int = Field(default=0, ge=0, lt=2100000000)
+
+
 class ExportGameReq(BaseModel):
+    targets: list[Literal['pc', 'mac', 'android']] | None = None
+    android: AndroidOptions | None = None
+    supplements: dict[Literal['pc', 'mac', 'android'], str] | None = None
     shell: bool = True   # macOS 项目导出套 .app 壳（无壳项目忽略）
     # 语言切换方式：default 只默认中文 / float 浮标 / inline 内嵌按钮
     language_switch: str = 'inline'
@@ -176,4 +224,10 @@ async def export_game(req: ExportGameReq | None = None,
     if language_switch not in LANGUAGE_SWITCH_MODES:
         raise ApiError(400, 'BAD_LANGUAGE_SWITCH',
                        f'不支持的语言切换方式: {language_switch}')
+    if req and req.targets is not None:
+        if not req.targets or len(set(req.targets)) != len(req.targets):
+            raise ApiError(400, 'BAD_TARGETS', '请选择不重复的导出平台')
+        return await start_export_game(state, include_shell, language_switch,
+                                       targets=req.targets, supplements=req.supplements,
+                                       android=(req.android or AndroidOptions()).model_dump())
     return await start_export_game(state, include_shell, language_switch)

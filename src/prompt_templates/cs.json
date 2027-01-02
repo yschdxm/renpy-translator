@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Stylistická příručka díla s nadpisem; je-li prázdná, vynechá se",
       "characters_text": "Jména postav relevantní pro tuto dávku s nadpisem, pokud existují",
-      "glossary_text": "Termíny relevantní pro tuto dávku s nadpisem, pokud existují",
+      "glossary_text": "Vestavěné vzory textů rozhraní + Glosář",
       "character_profile": "Profil mluvčího s nadpisem, pokud je k dispozici",
       "target_language": "Cílový jazyk projektu",
       "target_language_rules": "Pravidla specifická pro zvolený cílový jazyk"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Stylistická příručka díla s nadpisem; je-li prázdná, vynechá se",
       "characters_text": "Jména postav relevantní pro tuto dávku s nadpisem, pokud existují",
-      "glossary_text": "Termíny relevantní pro tuto dávku s nadpisem, pokud existují",
+      "glossary_text": "Vestavěné vzory textů rozhraní + Glosář",
       "target_language": "Cílový jazyk projektu",
       "target_language_rules": "Pravidla specifická pro zvolený cílový jazyk"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "[Analysis / reason: Čeština]\nCílový jazyk: [[target_language]]\n[[target_language_rules]]\n\n[Úkol]\nAnalyzujte repliky této postavy a napište profil v češtině. Jméno a repliky nepřekládejte.\n\n[Základní pravidla]\n- Zachovejte proměnné Ren'Py, například [cleo_name] a [mc_name], přesně v původní podobě.\n- Při analýze řeči ignorujte značky jako {i}, {/i} a {size=-5}.\n- Proměnné kódu začínající znakem $ nepřekládejte.\n- Rady k překladu omezte na repliky této postavy.\n\n[Formát výstupu]\nPoužijte přesně následující pole včetně sebekontroly:\n\nPersonality: <výrazné povahové rysy>\nSpeech: <tón, délka vět, styl řeči a způsob vyjadřování emocí>\nVerbal tics: <opakované hlášky, výplňová slova nebo konce vět, případně „Žádné“>\nForms of address: <jak postava oslovuje druhé, s příklady jmen, přezdívek, titulů či nadávek>\nAppearance: <tělesné rysy>\nHabits: <opakované chování>\nRelationships: <vztahy s ostatními postavami>\nBackstory: <důležitá minulost>\nRole: <úloha v příběhu>\nSample lines: <jedna nebo dvě původní repliky nejlépe vystihující hlas postavy>\nTone advice: <citoslovce, částice a další prostředky, které použít nebo vynechat v cílovém jazyce, případně „Žádné“>\nTranslation advice: <jak přenést tón, výběr slov a charakteristické obraty postavy>\n\n[SELF-CHECK]\nInsufficient evidence: <rysy, které nelze z replik doložit, případně „Žádné“>\n\n# Nadpis se vloží, jen když jsou k dispozici podněty k posouzení stylu.\n[[?style_signals]]\n\n[Vstup]\nPostava: \"[[en_name]]\"\nDávka [[batch_idx1]] z [[total_batches]]\nRepliky:\n[[lines_text]]",
+    "default_text": "[Analysis / reason: Čeština]\nCílový jazyk: [[target_language]]\n[[target_language_rules]]\n\n[Úkol]\nAnalyzujte repliky této postavy a napište profil v češtině. Jméno a repliky nepřekládejte.\n\n[Základní pravidla]\n- Zachovejte proměnné Ren'Py, například [cleo_name] a [mc_name], přesně v původní podobě.\n- Při analýze řeči ignorujte značky jako {i}, {/i} a {size=-5}.\n- Proměnné kódu začínající znakem $ nepřekládejte.\n- Rady k překladu omezte na repliky této postavy.\n\n[Formát výstupu]\nPoužijte přesně následující pole včetně sebekontroly:\n\nPersonality: <výrazné povahové rysy>\nSpeech: <tón, délka vět, styl řeči a způsob vyjadřování emocí>\nVerbal tics: <opakované hlášky, výplňová slova nebo konce vět, případně „Žádné“>\nForms of address: <jak postava oslovuje druhé, s příklady jmen, přezdívek, titulů či nadávek>\nAppearance: <tělesné rysy>\nHabits: <opakované chování>\nRelationships: <vztahy s ostatními postavami>\nBackstory: <důležitá minulost>\nRole: <úloha v příběhu>\nSample lines: <jedna nebo dvě původní repliky nejlépe vystihující hlas postavy>\nTone advice: <citoslovce, částice a další prostředky, které použít nebo vynechat v cílovém jazyce, případně „Žádné“>\nTranslation advice: <jak přenést tón, výběr slov a charakteristické obraty postavy>\n\n[SELF-CHECK]\nInsufficient evidence: <rysy, které nelze z replik doložit, případně „Žádné“>\n\n[[?dict_block]]\n\n# Nadpis se vloží, jen když jsou k dispozici podněty k posouzení stylu.\n[[?style_signals]]\n\n[Vstup]\nPostava: \"[[en_name]]\"\nDávka [[batch_idx1]] z [[total_batches]]\nRepliky:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Zjištěné stylové signály (automaticky spočtené, k ověření)]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Celkový počet dávek",
       "style_signals": "Automaticky rozpoznané řečové znaky s nadpisem, pokud existují",
       "target_language": "Cílový jazyk projektu",
-      "target_language_rules": "Pravidla specifická pro zvolený cílový jazyk"
+      "target_language_rules": "Pravidla specifická pro zvolený cílový jazyk",
+      "dict_block": "Glosář"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "[Analysis / reason: Čeština]\nCílový jazyk: [[target_language]]\n[[target_language_rules]]\n\nJste zkušený překladatel her. Splňte oba následující úkoly.\n\n[Úkoly]\n1. Přeložte jméno postavy do cílového jazyka. Z replik odvoďte povahu, původ a kulturní kontext postavy. Podle postavy zvolte fonetický přepis, překlad významu nebo jejich kombinaci. Zachovejte slovní hříčky, zvukové asociace a kulturní odkazy. Držte se stylu stávajících jmen.\n2. Podle replik napište profil postavy v češtině. Ukázkové repliky citujte v původním jazyce.\n\n[Základní pravidla]\n- Zachovejte proměnné Ren'Py, například [cleo_name] a [mc_name], přesně v původní podobě.\n- Při analýze řeči ignorujte značky jako {i}, {/i} a {size=-5}.\n- Proměnné kódu začínající znakem $ nepřekládejte.\n- Rady k překladu omezte na repliky této postavy.\n\n[Formát výstupu]\nPoužijte přesně tento formát bez dalšího textu:\n\n[NAME]\nTranslation: <jméno v cílovém jazyce>\n\n[PROFILE]\nPersonality: <výrazné povahové rysy>\nSpeech: <tón, délka vět, styl řeči a způsob vyjadřování emocí>\nVerbal tics: <opakované hlášky, výplňová slova nebo konce vět, případně „Žádné“>\nForms of address: <jak postava oslovuje druhé, s příklady jmen, přezdívek, titulů či nadávek>\nAppearance: <tělesné rysy>\nHabits: <opakované chování>\nRelationships: <vztahy s ostatními postavami>\nBackstory: <důležitá minulost>\nRole: <úloha v příběhu>\nSample lines: <jedna nebo dvě původní repliky nejlépe vystihující hlas postavy>\nTone advice: <citoslovce, částice a další prostředky, které použít nebo vynechat v cílovém jazyce, případně „Žádné“>\nTranslation advice: <jak přenést tón, výběr slov a charakteristické obraty postavy>\n\n[SELF-CHECK]\nInsufficient evidence: <rysy, které nelze z replik doložit, případně „Žádné“>\n\n# Nadpis se vloží, jen když jsou k dispozici stávající překlady.\n[[?dict_block]]\n\n# Nadpis se vloží, jen když jsou k dispozici podněty k posouzení stylu.\n[[?style_signals]]\n\n[Vstup]\nPostava: \"[[en_name]]\"\nDávka [[batch_idx1]] z [[total_batches]]\nRepliky:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Stávající překlady jmen jako podklad]",
+      "dict_block": "[Seznam jmen + Glosář]",
       "style_signals": "[Zjištěné stylové signály (automaticky spočtené, k ověření)]"
     },
     "name": "Postavy · Překlad jména a analýza",
@@ -257,7 +258,7 @@
       "lines_text": "Repliky v této dávce",
       "batch_idx1": "Číslo aktuální dávky od 1",
       "total_batches": "Celkový počet dávek",
-      "dict_block": "Stávající překlady jmen s nadpisem, pokud existují",
+      "dict_block": "Seznam jmen + Glosář",
       "style_signals": "Automaticky rozpoznané řečové znaky s nadpisem, pokud existují",
       "target_language": "Cílový jazyk projektu",
       "target_language_rules": "Pravidla specifická pro zvolený cílový jazyk"

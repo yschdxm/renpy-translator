@@ -97,7 +97,7 @@ def _unrpyc_python_exe() -> str:
     raise UnrpycMissingError('检测到只有 .rpyc 的脚本，缺少反编译解释器。请检查 tools/python-embed 目录。')
 
 
-def decompile_game_rpyc(game_subdir, python_exe: str | None = None, log=print, chunk_size: int = 100) -> dict:
+def decompile_game_rpyc(game_subdir, python_exe: str | None = None, log=print, chunk_size: int = 100, *, progress=None) -> dict:
     """反编译游戏目录下所有缺少 .rpy 的 .rpyc
 
     Args:
@@ -122,6 +122,8 @@ def decompile_game_rpyc(game_subdir, python_exe: str | None = None, log=print, c
         )
 
     python_exe = python_exe or _unrpyc_python_exe()
+    from services.transfer_progress import counted
+    counted(progress, '正在反编译脚本', 0, len(candidates))
     for i in range(0, len(candidates), chunk_size):
         chunk = candidates[i:i + chunk_size]
         cmd = [python_exe, '-c', _BOOTSTRAP, str(UNRPYC)] + [str(p) for p in chunk]
@@ -141,6 +143,7 @@ def decompile_game_rpyc(game_subdir, python_exe: str | None = None, log=print, c
             log(f'反编译超时（第 {i // chunk_size + 1} 批），跳过该批')
         except Exception as e:
             log(f'反编译执行异常: {e}')
+        counted(progress, '正在反编译脚本', i + len(chunk), len(candidates))
 
     # 以实际产出为准统计成功/失败；decompiled 记录 .rpy 产物路径（供导出时清理）
     success = [p for p in candidates if p.with_suffix('.rpy').exists()]

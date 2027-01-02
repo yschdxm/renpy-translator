@@ -11,16 +11,19 @@ import {
   NButton, NCard, NEmpty, NModal, NSpace, NSpin, NTag, NText,
   useMessage,
 } from 'naive-ui'
-import { AddOutline, RefreshOutline, TrashOutline } from '@vicons/ionicons5'
+import { AddOutline, TrashOutline } from '@vicons/ionicons5'
 import { api, ApiError, toastError, toastOk } from '../api/client'
 import { renderIcon } from '../components/icons'
 import FontPreview from '../components/FontPreview.vue'
+import PageRefresh from '../components/PageRefresh.vue'
+import { usePageActivation } from '../composables/pageActivation'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import PageShell from '../components/PageShell.vue'
 import { formatFontSize, isFontFile } from '../lib/fontConfig'
 
 interface FontEntry {
+  version?: string
   name: string
   size: number
   format: string
@@ -28,8 +31,10 @@ interface FontEntry {
 }
 
 const message = useMessage()
+const { isActive } = usePageActivation()
 const fonts = ref<FontEntry[]>([])
 const dir = ref('')
+const failed = ref(false)
 const loading = ref(false)
 const uploading = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -48,7 +53,9 @@ function refresh(): Promise<void> {
       const data = await api.get<{ fonts: FontEntry[]; dir: string }>('/api/fonts')
       fonts.value = data.fonts
       dir.value = data.dir
+      failed.value = false
     } catch (e) {
+      failed.value = true
       toastError(message, e)
     } finally {
       loading.value = false
@@ -63,6 +70,7 @@ function pickFiles() {
 }
 
 async function uploadFiles(files: File[]) {
+  if (uploading.value || deleting.value || loading.value) return
   uploading.value = true
   let added = 0
   try {
@@ -138,6 +146,7 @@ function onDrop(e: DragEvent) {
 }
 
 async function remove(name: string, force = false) {
+  if (uploading.value || deleting.value || loading.value) return
   deleting.value = true
   try {
     await api.del(`/api/fonts/${encodeURIComponent(name)}${force ? '?force=true' : ''}`)
@@ -171,13 +180,12 @@ onActivated(refresh)
           <page-header :title="tr('软件内字体')" help-section="17" />
         </template>
         <template #actions>
-          <n-button size="small" type="primary" :loading="uploading"
+          <n-button size="small" type="primary" :loading="uploading" :disabled="loading || deleting"
                     :render-icon="renderIcon(AddOutline)" @click="pickFiles">
             {{ tr('添加字体') }}
           </n-button>
-          <n-button size="small" quaternary :render-icon="renderIcon(RefreshOutline)"
-                    :title="tr('刷新')" :aria-label="tr('刷新')" @click="refresh" />
         </template>
+        <template #refresh><page-refresh :failed="failed" :loading="loading" :disabled="uploading || deleting" @refresh="refresh" /></template>
       </page-toolbar>
     </template>
 
@@ -203,7 +211,7 @@ onActivated(refresh)
       </n-card>
 
       <n-spin :show="loading">
-        <n-empty v-if="!fonts.length" :description="tr('软件内还没有字体')" style="padding-block: var(--rt-space-8)">
+        <n-empty v-if="!loading && !failed && !fonts.length" :description="tr('软件内还没有字体')" style="padding-block: var(--rt-space-8)">
           <template #extra>
             <n-text depth="3" class="rt-fs13">
               {{ tr('点击上方的「添加字体」，选择电脑上的字体文件') }}
@@ -226,35 +234,37 @@ onActivated(refresh)
               <span class="font-item__spacer" />
               <PersistentConfirm v-if="f.source === 'data'" @positive-click="remove(f.name)">
                 <template #trigger>
-                  <n-button size="tiny" quaternary type="error"
+                  <n-button size="tiny" quaternary type="error" :disabled="loading || uploading || deleting"
                             :render-icon="renderIcon(TrashOutline)">{{ tr('删除') }}</n-button>
                 </template>
                 <span class="rt-path-text">{{ tr('确定删除字体') }} {{ f.name }}？</span>
               </PersistentConfirm>
               <n-text v-else depth="3" class="rt-fs12">{{ tr('程序目录的字体不能删除') }}</n-text>
             </div>
-            <font-preview :src="`/api/fonts/${encodeURIComponent(f.name)}/file`"
+            <font-preview :src="`/api/fonts/${encodeURIComponent(f.name)}/file${f.version ? '?v=' + f.version : ''}`"
                           :available="f.format !== 'ttc'"
-                          :fallback-src="`/api/fonts/${encodeURIComponent(f.name)}/preview`" />
+                          :fallback-src="`/api/fonts/${encodeURIComponent(f.name)}/preview${f.version ? '?v=' + f.version : ''}`" />
           </n-card>
         </div>
       </n-spin>
       </div>
     </div>
 
-    <n-modal :mask-closable="false" :show="!!inUse" preset="card" :title="tr('该字体正在被项目使用')"
-             style="inline-size: min(520px, 96vw)" @update:show="(v) => { if (!v) inUse = null }">
+    <n-modal v-if="isActive" class="rt-modal-compact rt-confirm-modal" :mask-closable="false" :show="!!inUse" :closable="!deleting" :close-on-esc="!deleting" preset="card" :title="tr('该字体正在被项目使用')"
+             @update:show="(v) => { if (!v) inUse = null }">
       <n-space vertical :size="12">
         <n-text class="rt-fs13 rt-path-text">{{ inUse?.text }}</n-text>
         <n-text depth="3" class="rt-field-hint">
           {{ tr('删除后，这些项目导出会改用软件内的其他字体。仍要删除吗？') }}
         </n-text>
+      </n-space>
+      <template #footer>
         <n-space justify="end">
-          <n-button size="small" @click="inUse = null">{{ tr('取消') }}</n-button>
-          <n-button size="small" type="error" :loading="deleting"
+          <n-button :disabled="deleting" @click="inUse = null">{{ tr('取消') }}</n-button>
+          <n-button type="error" :loading="deleting"
                     @click="inUse && remove(inUse.name, true)">{{ tr('仍要删除') }}</n-button>
         </n-space>
-      </n-space>
+      </template>
     </n-modal>
   </page-shell>
 </template>

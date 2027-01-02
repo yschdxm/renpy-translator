@@ -40,6 +40,15 @@
 
 </div>
 
+**Tuonti**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+**Vienti**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Kokeellinen)
+
+Pura Androidin ZIP-paketti kokonaan ja asenna APK tiedoston README.txt ohjeiden mukaan. Valitse ensimmäisellä käynnistyskerralla kansio tai kaikki .rtdata-tiedostot kerralla. Asennusohjeet ja sovelluksen osatiedostoja koskevat kehotteet näkyvät projektin kohdekielellä. Järjestelmän tiedostonvalitsin käyttää laitteen kieltä.
+
+- **Alkuperäinen ZIP-rakenne**　Onnistunut vienti korvaa samannimisen tiedoston.
+- **Paketit alustoittain**　Paketit säilyvät erän ja alustan mukaan.
+
 <br>
 
 ## Miksi työkalua tarvitaan?
@@ -88,20 +97,25 @@ Kääntämisen ja viennin lisäksi tarjolla on kaksi laajoille visuaalisille rom
 <br>
 
 - **Projektien hallinta**
+  - Aloitussivun Projektit-kohdasta voit avata useita projekteja samanaikaisesti ja käsitellä kutakin omalla välilehdellään. Voit tarkastella kahta projektia rinnakkain vetämällä toisen välilehden ulos ikkunasta.
+  - Projektit käyttävät oletuksena yleistä mallia. Voit valita eri määrityksen projektin kohdasta ”Käännöstila”. Jos poistat sen, valitse uusi ennen seuraavien pyyntöjen lähettämistä.
+  - Siirrä projektin välilehti vetämällä se toisen ikkunan välilehtipalkkiin. Lisäikkuna sulkeutuu automaattisesti, kun siirrät tai suljet sen viimeisen välilehden. Paikalliset luonnokset tallentuvat automaattisesti. Siirrä muutokset projektiin valitsemalla Tallenna.
+  - Tallenna muutokset ja sulje projektin välilehti ennen kuin päivität projektin, nimeät sen uudelleen tai poistat sen.
   - Luo projekti yhdellä napsautuksella pelikansiosta tai zip-arkistosta ja pura `.rpa`-arkistot ja `.rpyc`-tavukoodi automaattisesti. Vain pelkkiä rpyc-tiedostoja sisältävät pelit tarvitsevat `unrpyc`-työkalun.
   - Tunnistaa Ren'Py 8.x- ja 7.x -moottorit automaattisesti ja valitsee täsmälleen oikean SDK:n. Puuttuva SDK ladataan automaattisesti. Jos täsmällistä versiota ei ole, valitaan saman pääversion SDK ja valinta ilmoitetaan lokissa.
   - Tunnistaa pelin mukana tulevan kohdekielisen käännöksen automaattisesti ja kysyy valintaikkunassa, miten se käsitellään. Näin samoja kohteita ei tuoda kahdesti SDK-pohjien kanssa.
   - Vie ja tuo kokonaisia projekteja. Käytä käännöksiä uudelleen saman kohdekielen projekteissa alkuperäisen tekstin perusteella ja vertaile ristiriitoja yksi kerrallaan.
 - **Nimien kääntäminen ja hahmoanalyysi**
   - Poimii hahmomääritykset automaattisesti, mukaan lukien `DynamicCharacter` ja pelaajan muutettavissa olevien nimien paikkamerkit.
+  - Jos tyhjälle kentälle määritetty oletusnimi tunnistetaan, vain se käännetään. Pelaajan kirjoittamat nimet säilyvät ennallaan.
   - Yhdellä tekoälykutsulla käännetään nimet ja analysoidaan luonnetta, puhetyyliä ja käännösehdotuksia. Ylipitkät repliikit jaetaan automaattisesti. Eräkoko lasketaan dynaamisesti mallin konteksti-ikkunan mukaan.
 - **Käyttöliittymätekstien ja vuoropuhelun kääntäminen ja oikoluku**
   - Haku, tilasuodatin (kaikki, kääntämättömät, käännetyt ja epäonnistuneet), sivutus, lajittelu ja suodatus hahmon mukaan
   - Viimeistele käännöksiä monirivisessä editorissa, esikatsele suodatettu alue ja korvaa tekstiä joukossa. Tyhjennä käännöksiä yhdellä napsautuksella useasta valitusta kohteesta tai suoraan riviltä, jolloin ne palaavat kääntämättömiksi.
   - Käännä yksittäinen kohde, valitut kohteet, nykyinen sivu, kaikki kääntämättömät kohteet, nykyisen suodatuksen tulokset tai tietyt hahmot. Vahvista rajaus ennen aloitusta ja pysäytä milloin tahansa.
   - Vaihda yhdellä napsautuksella kolmen tilan välillä (perusteellinen kaikilla ominaisuuksilla, kevyt termeillä, nimillä ja ehdotuksilla, tai pelkkä eräkäsittely) ja hallitse kontekstia viidellä erillisellä valinnalla.
-  - Kirjoita tyyliopas itse tai anna tekoälyn luoda se repliikkiotoksesta. Lisää, poista ja muokkaa sanastokohtia käyttöliittymässä ja suodata lähteen mukaan.
-  - Kun poimit upotettua tekstiä, voit tarkastella lähdekoodin kontekstia, arvioida yhden lauseen tarkasti tai arvioida kaikki uudelleen. Kun kohdat on merkitty lähdekoodiin, SDK luo pohjat uudelleen ja ne tuodaan tietokantaan.
+  - Kirjoita tyyliopas itse tai anna tekoälyn luoda se repliikkiotoksesta. Lisää, poista ja muokkaa sanastokohtia käyttöliittymässä, tarkista tekstilähde ja suodata lisäystavan mukaan.
+  - Kun poimit upotettua tekstiä, voit seurata, miten kiinteät tekstit välitetään käyttöliittymään näytettäviksi, ja tarkistaa ne lähdekoodin asiayhteydessä. Kun vahvistat valinnan, tekstit lisätään käännöstaulukkoon.
 - **Pelin vienti**
   - Täytä vuoropuhelun ja käyttöliittymän käännökset yhdellä napsautuksella, kirjoita hahmonimet ohittava `translate python` -lohko ja lisää käännöksen fontit, mukaan lukien `font_replacement_map`, sekä pääsy kielivalintaan.
   - Käsittelee automaattisesti Ren'Pyn `%`-muotoilun ongelmat. Paljaat `%`-merkit suojataan, ja `strftime` ja `%(name)s` säilytetään.
@@ -110,12 +124,17 @@ Kääntämisen ja viennin lisäksi tarjolla on kaksi laajoille visuaalisille rom
   - Tukee OpenAI-yhteensopivia rajapintoja sekä esimerkiksi Anthropic Messagesn protokollia (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go ja muut). Asetuskokonaisuutta voi vaihtaa milloin tahansa. Muutos tulee voimaan heti keskeyttämättä käynnissä olevia tehtäviä. Yhteyden voi testata.
   - Kolme päättelytilan asetusta (käytä oletusta, päällä tai pois). Toimii samassa muodossa olevien thinking-parametrien kanssa esimerkiksi DeepSeek V4:ssä, GLM:ssä ja Doubaossa. Tyhjää lämpötila-asetusta ei lähetetä.
   - OpenCode Golle (`opencode.ai`) lisätään automaattisesti vakaa istunto-otsake `x-opencode-session`.
-  - Tarkista päivitykset ohjelmassa GitHub Releasesin kautta, käsin tai hiljaisesti ja automaattisesti käynnistyksen yhteydessä.
+  - Vaihda teemaa välilehtipalkissa. Asetuksista löydät ohjelman tiedot ja voit tarkistaa päivitykset GitHub Releasesista käsin tai automaattisesti taustalla käynnistyksen yhteydessä.
 - **Tehtäväjärjestelmä ja diagnostiikka**
-  - Pitkät taustatehtävät tallennetaan, ja niistä välitetään reaaliaikaista SSE-lokia. Käytettävissä ovat esiin vedettävä tehtäväkeskus, tilarivi ja käynnissä olevan tehtävän ilmaisin. Sivu- tai ohjelmapäivityksen jälkeen yhteys muodostetaan automaattisesti uudelleen ja tapahtumahistoria näytetään.
+  - Avaa tehtäväkeskus aloitussivun sivupalkista. Pitkät taustatehtävät tallennetaan, ja niistä välitetään reaaliaikaista SSE-lokia. Projektissa on esiin vedettävä tehtäväpaneeli, tilarivi ja käynnissä olevan tehtävän ilmaisin. Sivu- tai ohjelmapäivityksen jälkeen yhteys muodostetaan automaattisesti uudelleen ja tapahtumahistoria näytetään.
+  - Taustatehtävät jatkuvat, vaikka palaisit aloitussivulle tai sulkisit projektin välilehden.
+  - Edistymispalkin alla oleva loki näyttää vaiheet, erät ja tulokset aikaleimoineen. Sovellus hylkää uudet tehtävät ja tavalliset muokkaukset, jotka ovat ristiriidassa käynnissä olevan tehtävän kanssa. Voit tallentaa käännöksiä käsin mallin kääntäessä. Tietoja tuhoavat toimet, kuten kyseisten käännösten tyhjentäminen kerralla, on tällöin estetty. Yritä uudelleen, kun nykyinen tehtävä on päättynyt.
+  - Voit ajastaa 15 tehtävätyyppiä. Upotetun tekstin automaattinen haku käyttää vain paikallisia sääntöjä eikä kutsu mallia tai pyydä vahvistusta. Tarkistus koskee vain kohdeprojektiin jo liitettyä alkuperäisen pelin varmuuskopiota.
   - Vuorovaikutteiset tehtävät voivat odottaa käyttäjän vahvistusta, esimerkiksi olemassa olevan käännöksen tunnistuksessa tai upotetun tekstin tarkistuksessa. Valintaikkuna avautuu uudelleen sivun päivityksen jälkeen.
-  - Samantyyppisiä tehtäviä ei ajeta rinnakkain, jotta tehtäviä ei käynnistetä kahdesti. Kääntämisen voi pysäyttää nykyisen erän jälkeen tai keskeyttää heti. Uusi yritys käsittelee vain alkuperäisen tehtävän varmennettuun rajaukseen kuuluvat keskeneräiset kohteet.
+  - Kääntämisen voi pysäyttää nykyisen erän jälkeen tai keskeyttää heti. Uusi yritys käsittelee vain alkuperäisen tehtävän varmennettuun rajaukseen kuuluvat keskeneräiset kohteet.
+  - Jos vastausvirta katkeaa vuoropuhelun tai käyttöliittymätekstien eräkäännöksen aikana, sovellus yrittää automaattisesti uudelleen. Pyyntöä kohti on yhteensä enintään 3 yritystä, joista voidaan veloittaa erikseen. Tehtävä pysähtyy, jos ensimmäisen vastauksen tai jatkon odotusaika päättyy.
   - Käyttötilastot näyttävät kehityksen mallin, tokenlajin ja projektin mukaan. Käytettävissä ovat ajanjaksokohtainen hinnoittelu ja aiempien kulujen uudelleenlaskenta. Tarkat tiedot näkyvät pyyntölokissa. Sovelluslokia voi suodattaa hakusanan, tason ja moduulin perusteella, ja sitä säilytetään oletuksena 30 päivää.
+  - **Aloitussivu → Asetukset → Käyttötilastot → Kiintiöt ja budjetit · Vain paikallisesti** Budjettivaroitus vain ilmoittaa tilanteesta. Tiukka budjetti estää pyynnöt, jos saldo ei riitä, hinta puuttuu tai enimmäisveloitusta ei ole varmistettu.
 
 </details>
 
@@ -152,7 +171,11 @@ Lataa käyttöjärjestelmäsi asennuspaketti tai siirrettävä versio [**Release
 
 ### 2. Aloita kolmella vaiheella
 
-1. **Käynnistä ohjelma**. Ohjelma jää ilmaisinalueelle. Avaa hiiren oikealla painikkeella valikko, josta voit valita `Avaa käyttöliittymä`, `Avaa selaimessa` tai `Sulje palvelu`. WebUI:n oletusosoite on `http://localhost:7861`.
+Aloitussivulla voit hallita projekteja, määrittää malleja sekä tarkastella käyttötilastoja ja sovelluslokeja.
+
+1. **Käynnistä ohjelma**. Ohjelma jää ilmaisinalueelle. Avaa hiiren oikealla painikkeella valikko, josta voit valita `Avaa käyttöliittymä`, `Avaa selaimessa` tai `Sulje palvelu`. WebUI:n oletusosoite on `http://localhost:7861`. **Mieltymykset → Lähiverkkopalvelu** · Oletuksena pois käytöstä. Yhdistä HTTPS-yhteydellä käyttöönoton jälkeen.
+   Paikallinen palvelu käyttää ensisijaisesti porttia 7861 ja lähiverkkopalvelu porttia 7862, ellet muuta oletuksia. Jos ensisijainen portti on käytössä tai järjestelmän varaama, palvelu valitsee automaattisesti vapaan portin ja näyttää sekä ensisijaisen että käytössä olevan osoitteen. Asetukset säilyvät ennallaan. Seuraavalla käynnistyskerralla palvelu kokeilee ensin alkuperäistä porttia.
+   Tarkista käytössä oleva HTTPS-osoite lähiverkkopalvelun asetuksista. MCP käyttää samaa porttia kuin käynnissä oleva paikallinen palvelu. Jos osoite muuttuu, kopioi uusi MCP-osoite asetuksista yhdellä napsautuksella ja päivitä se ulkoisiin asiakasohjelmiin.
 2. **Määritä tekoälymalli**. Lisää mallin asetuksissa palveluntarjoaja tai mukautettu OpenAI-yhteensopiva rajapinta, kuten DeepSeek, Claude, GPT, OpenRouter tai OpenCode Go. Varmista konteksti-ikkuna ja tulosteen enimmäispituus, testaa yhteys, tallenna asetukset ja ota ne käyttöön.
 3. **Tuo peli ja aloita kääntäminen**. Valitse projektien hallinnassa pelikansio, vedä ohjelmaan `.zip`-arkisto tai käytä alkuperäisen pelin varmuuskopiota. Valitse kohdekieli. Sopiva Ren'Py SDK ladataan projektia luotaessa tarvittaessa. Voit myös ladata sen käsin etukäteen polkuasetuksissa.
 
@@ -260,9 +283,9 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Ydinsuunnittelu
-- **Erillinen käyttöliittymä ja taustapalvelu**. FastAPI REST ja SSE. Palvelin käyttää tietokantaa ainoana määräävänä tapahtumalähteenä ja kysyy ja välittää muutokset vaiheittain. Selain ylläpitää käyttöliittymän tilaa. Tehtävät säilyvät, vaikka sivu päivitetään tai suljetaan.
+- **Erillinen käyttöliittymä ja taustapalvelu** · FastAPI REST + SSE. Jokainen ikkuna näyttää tehtävien etenemisen ja mallin vastauksen reaaliajassa yhden SSE-yhteyden kautta. Kun yhteys palautuu, tallennetut tapahtumat haetaan lähettämättä pyyntöjä mallille uudelleen.
 - **Jatkuva toiminta ilmaisinalueella**. Palvelu, työpöytäikkuna ja selain ovat erillisiä prosesseja. Taustatehtävät jatkuvat, vaikka kaikki käyttöliittymät suljettaisiin.
-- **Tehtävien pysyvä tallennus**. Tehtävät ja tapahtumavirta tallennetaan tiedostoon `data/app.db`. Sivun päivityksen ja yhteyden palauttamisen jälkeen historia näytetään automaattisesti. Samantyyppiset tehtävät sulkevat toisensa pois. Peruutustilat yhdenmukaistetaan niin, ettei `cancelled`-tilaa merkitä virheellisesti `failed`-tilaksi.
+- **Tehtävien pysyvä tallennus**. Tehtävät ja tapahtumavirta tallennetaan tiedostoon `data/app.db`. Sivun päivityksen ja yhteyden palauttamisen jälkeen historia näytetään automaattisesti. Keskenään ristiriitaisia tehtäviä ei voi ajaa rinnakkain. Peruutustilat yhdenmukaistetaan niin, ettei `cancelled`-tilaa merkitä virheellisesti `failed`-tilaksi.
 - **SQLite-eristys**. Jokaisella projektilla on oma `project.db`. WAL-tila ja instanssikohtainen uudelleensisäänpääsyn salliva lukko sarjallistavat samanaikaisen luku- ja kirjoituskäytön. Käännökset tallennetaan yksitellen.
 - **Virhediagnostiikka**. Käyttöliittymä näyttää virheet. Sovellusloki tallentaa kontekstin niin, että arkaluonteiset tiedot on peitetty, ja diagnostiikkapaketin voi viedä tarvittaessa.
 - **Tietojen juurihakemiston määritys**. `rt_home` käyttää järjestystä `RT_HOME` → alustakohtainen polkuosoitin → ohjelman vieressä oleva polkuosoitin → kirjoitettava siirrettävän version kansio tai alustan tietokansio.
@@ -278,7 +301,7 @@ renpy-translator/
 ├── tests/                     # pytest-testit viennin korjaukselle, erien uusintayrityksille ja tietosiirron ennakkotarkistukselle
 ├── server/                    # FastAPI-taustapalvelu
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Tehtäväjärjestelmä (tietokantatallennus, kyselyihin perustuva SSE, ask/answer, peruutus ja keskinäinen poissulku)
+│   ├── jobs/                  # Tehtävähistoria, eteneminen, vahvistukset, peruutus ja keskinäinen poissulkeminen
 │   ├── mcp_service/           # MCP-yhteyskerros (Streamable HTTP @ /mcp ja valitut tai kaikki työkalut)
 │   └── api/                   # REST-reitit (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Vue 3-, Vite-, TS- ja Naive UI -käyttöliittymä

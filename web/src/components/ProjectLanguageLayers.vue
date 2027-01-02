@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageActivation } from '../composables/pageActivation'
 import { tr } from '../i18n'
 /** 项目翻译层：迁移、归档、恢复全部先预览影响，再按摘要确认应用。 */
 import { computed, onUnmounted, ref, watch } from 'vue'
@@ -42,6 +43,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ changed: []; updated: [audit: LayerAudit] }>()
 const message = useMessage()
+const { isActive } = usePageActivation()
 
 interface Metric { label: string; value: string | number }
 interface Sample { kind: string; id: number; tl_language: string; original: string; is_translated: boolean }
@@ -324,8 +326,8 @@ async function applyPreview() {
     </div>
     <n-alert v-else type="info" :show-icon="false" class="compact">{{ tr('暂无归档批次。') }}</n-alert>
 
-    <n-modal :show="!!confirm" preset="card" :title="confirm?.title" class="preview-modal"
-      :style="{ width: 'min(720px, 96vw)' }" :mask-closable="false" :closable="!applying"
+    <n-modal v-if="isActive" :show="!!confirm" preset="card" :title="confirm?.title" class="rt-modal-standard rt-confirm-modal preview-modal"
+      :mask-closable="false" :closable="!applying" :close-on-esc="!applying"
       @update:show="v => { if (!v) closedConfirm() }">
       <div v-if="confirm" data-testid="layer-preview">
         <div class="metric-grid">

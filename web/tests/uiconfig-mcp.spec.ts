@@ -62,6 +62,39 @@ describe('McpPage MCP 接入页', () => {
     })
   })
 
+  it('读取失败必须先重试，重试恢复服务端值且不发写请求', async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+      enabled: true, tool_mode: 'full', endpoint: 'local', has_token: false,
+    })
+    const wrapper = mount(McpPage)
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('加载失败')
+    expect(wrapper.findComponent(NSwitch).exists()).toBe(false)
+    await wrapper.get('button[aria-label="重试"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.getComponent(NSwitch).props('value')).toBe(true)
+    expect(wrapper.getComponent(NSelect).props('value')).toBe('full')
+    expect(api.put).not.toHaveBeenCalled()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('开关写入未返回时禁止同时切模式或生成令牌', async () => {
+    const state = { enabled: false, tool_mode: 'curated', has_token: false, endpoint: '' }
+    vi.mocked(api.get).mockResolvedValueOnce(state)
+    const wrapper = mount(McpPage)
+    await flushPromises()
+    let done!: () => void
+    vi.mocked(api.put).mockReturnValueOnce(new Promise(resolve => { done = () => resolve(state) }))
+    wrapper.getComponent(NSwitch).vm.$emit('update:value', true)
+    wrapper.getComponent(NSelect).vm.$emit('update:value', 'full')
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledTimes(1)
+    expect(findButton(wrapper, '生成')!.props('disabled')).toBe(true)
+    done()
+    await flushPromises()
+    expect(wrapper.getComponent(NSelect).props('disabled')).toBe(false)
+  })
+
   it('加载初始状态并支持启用/关闭开关，失败时回滚刷新', async () => {
     vi.mocked(api.get).mockResolvedValueOnce({
       enabled: false, tool_mode: 'curated', has_token: false, endpoint: 'http://127.0.0.1:7861/mcp/',

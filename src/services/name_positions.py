@@ -56,6 +56,13 @@ def _legacy(item, raw_row, names, positions):
         p.update(origin='legacy', decision='bind' if valid else 'pending',
                  id=cid, target=target, target_n=target_n, reason='历史模板')
         risk |= not valid or p['excluded'] or cid not in p['candidates']
+    # 只有新发现的重名位置未覆盖时，先核对角色身份。既有绑定不改，分组后仍复核遗漏。
+    duplicate_spans = {_span(s) for s in item['role_unresolved_spans'] if s['reason_code'] == 'duplicate_name'}
+    missing = {span for span, p in positions.items() if span not in seen and not p['excluded']}
+    if (names.ruleset == 'v3' and not raw_row['reviewed'] and item['status'] == 'partial'
+            and not risk and not any(targets.values()) and missing and missing == duplicate_spans
+            and not item['occurrence_unresolved_spans'] and not item['invalid_binding']):
+        item.update(action_scope='role', task_type='role')
     for span, p in positions.items():
         if span not in seen and not p['excluded']:
             # 旧模板没有记录这一处是有意排除还是漏绑，不能用新规则代替用户决定。
@@ -96,6 +103,12 @@ def project(item, analysis, raw_row, names):
     saved = [p for p in reconciled if p['start'] >= 0]
     if len(saved) != len(reconciled):
         item['historical_risk'] = True
+    # 暂缓没有确定身份。新规则已排除的位置沿用当前规则，保留数据库中的原始决定及历史。
+    current = [p for p in saved if not (
+        p['decision'] == 'deferred' and positions.get(_span(p), {}).get('excluded')
+    )]
+    dropped_deferred = len(current) < len(saved)
+    saved = current
     for p in saved:
         key = _span(p)
         cur = positions.get(key)
@@ -113,6 +126,13 @@ def project(item, analysis, raw_row, names):
     saved_keys = {_span(p) for p in saved}
     missing = [p for p in ordered if p['decision'] in OPEN or
                (not p['excluded'] and _span(p) not in saved_keys)]
+    if dropped_deferred and not missing and not item.get('historical_risk'):
+        if saved:
+            item.update(status='approved', action_scope='none', links=[], pending_fragment_count=0,
+                        reason='其余位置已按规则排除', reason_codes=['manual_approved'],
+                        bound=sorted({p['id'] for p in saved if p['id']}),
+                        unresolved_spans=[], occurrence_unresolved_spans=[], role_unresolved_spans=[])
+        return
     if not missing and raw_row['reviewed'] > 0 and saved and not item.get('historical_risk'):
         return
     locks = {_span(p) for p in saved if p['decision'] not in OPEN}

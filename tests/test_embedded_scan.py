@@ -170,3 +170,51 @@ def test_avif_logo_is_filtered_but_slash_labels_survive():
     assert _is_noise('Interface/logo2.avif','python')
     assert _is_noise('Interface/logo2.AVIF','screen')
     assert not _is_noise('Save/Load','screen')
+
+
+def test_decompiled_screen_continuations_keep_python_scope(tmp_path):
+    source = '''screen gallery():
+    python:
+        labels = [
+["First item", "Some text ) ]"],  # end ]
+["Second item", "More text ("],
+]
+        tail = "After the list"
+    text "Screen label"
+label start:
+    "Normal dialogue"
+'''
+    rows = _scan(tmp_path, {'ui.rpy': source})
+    assert _texts(rows) == {'First item', 'Some text ) ]', 'Second item', 'More text (',
+                            'After the list', 'Screen label'}
+    for row in rows:
+        assert source.splitlines()[row.line - 1][row.col_start:row.col_end] == row.raw
+    assert next(r for r in rows if r.text == 'First item').kind == 'python'
+
+
+def test_recovered_scope_filters_translated_paths_and_concat(tmp_path):
+    script = '''screen panel(icon="ui/icon.png"):
+    textbutton ("A visible option" if ready else _("Already covered"))
+    text ("Some other option" if ready else "ui/head.webp")
+    textbutton "Open gallery" action Notify("assets/test.jpg")
+    python:
+        options = [
+"First half " "second half",
+"Part one "
+"Part two",
+"Third part " \\
+"fourth part",
+("Nested value", {"slot": "Entry number"}),
+]
+        note = "After options"
+label after:
+    "Ordinary dialogue"
+'''
+    values = _scan(tmp_path, {'screen.rpy': script})
+    assert {'A visible option', 'Some other option', 'Nested value', 'After options'} <= _texts(values)
+    assert not _texts(values).intersection({
+        'Already covered', 'ui/head.webp', 'assets/test.jpg', 'First half ', 'second half',
+        'Part one ', 'Part two', 'Third part ', 'fourth part', 'Ordinary dialogue',
+    })
+    for item in values:
+        assert script.splitlines()[item.line - 1][item.col_start:item.col_end] == item.raw

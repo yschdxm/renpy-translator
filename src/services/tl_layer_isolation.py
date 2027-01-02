@@ -123,6 +123,7 @@ def review_layer_scope(conn) -> ReviewLayerScope:
         UNION SELECT tl_language FROM ui_texts WHERE tl_language<>''
         UNION SELECT tl_language FROM tl_units WHERE tl_language<>''
         UNION SELECT tl_language FROM tl_layer_archive WHERE tl_language<>''
+        UNION SELECT tl_language FROM obsolete_translations WHERE tl_language<>''
     """))
     if configured:
         return ReviewLayerScope(configured, not (languages - {configured}), languages)
@@ -474,7 +475,8 @@ def _collect_row_refs(conn, kind: str, row_id: int) -> dict[str, Any]:
     """收集指向指定业务行 (kind, row_id) 的全部关联表记录，供归档保存与恢复重建。"""
     ur_rows = [
         dict(r) for r in conn.execute(
-            "SELECT id, target_kind, target_id, new_original, old_original, old_translation, ratio, status "
+            "SELECT id, target_kind, target_id, new_original, old_original, old_translation, "
+            "ratio, status, expected_translation, expected_binding "
             "FROM update_review WHERE target_kind=? AND target_id=? ORDER BY id",
             (kind, row_id),
         ).fetchall()
@@ -555,6 +557,25 @@ def _active_language(conn) -> str:
     return ((row[0] if row else '') or '').strip() or 'chinese'
 
 
+def _project_scope(conn) -> dict:
+    return dict(conn.execute("SELECT key,value FROM project_meta WHERE key IN "
+                             "('translation_project_id','workspace_generation')"))
+
+
+def _advance_layer(conn, change: tuple[str, int, str] | None) -> None:
+    """与主表变更一起提交目录服务签发的代次及回执。独立工具没有目录登记。"""
+    scope = _project_scope(conn)
+    if change is None:
+        if scope:
+            raise ValueError('翻译层变更需要先在项目目录中登记，请重新打开项目')
+        return
+    identity, generation, receipt = change
+    if scope != {'translation_project_id': identity, 'workspace_generation': str(generation)}:
+        raise ValueError('项目身份或版本已变化，请重新预览')
+    conn.executemany("INSERT OR REPLACE INTO project_meta(key,value) VALUES(?,?)",
+                     [('workspace_generation', str(generation + 1)), ('layer_change_receipt', receipt)])
+
+
 def _build_archive_plan_conn(conn, target_language: str) -> dict[str, Any]:
     """在当前连接/快照上计算混层归档计划（只读，不修改任何数据）。"""
     archived_items: list[dict[str, Any]] = []
@@ -614,6 +635,7 @@ def _build_archive_plan_conn(conn, target_language: str) -> dict[str, Any]:
 
     digest = _digest({
         'op': 'layer_archive',
+        'project': _project_scope(conn),
         'target_language': target_language,
         'active_count': active_count,
         'unlocated_count': unlocated_count,
@@ -661,7 +683,8 @@ def preview_layer_archive(db, target_language: str | None = None) -> dict[str, A
     return plan
 
 
-def apply_layer_archive(db, digest: str, target_language: str | None = None) -> dict[str, Any]:
+def apply_layer_archive(db, digest: str, target_language: str | None = None, *,
+                        change: tuple[str, int, str] | None = None) -> dict[str, Any]:
     """校验预览摘要、引用完整性与行数/译文守恒后，单库事务将非活动层记录归档移出主表。"""
     if not (digest or '').strip():
         raise ValueError('缺少层整理预览摘要，请先预览再确认归档')
@@ -768,6 +791,7 @@ def apply_layer_archive(db, digest: str, target_language: str | None = None) -> 
             raise RuntimeError('归档行数守恒校验失败，已整批回滚')
         if (after_tr + plan['archive_translated']) != before_tr:
             raise RuntimeError('归档已译条数守恒校验失败，已整批回滚')
+        _advance_layer(conn, change)
 
     if hasattr(db, 'invalidate_name_caches'):
         db.invalidate_name_caches()
@@ -875,6 +899,7 @@ def _build_restore_plan_conn(conn, batch_id: int | None = None) -> dict[str, Any
 
     digest = _digest({
         'op': 'layer_restore',
+        'project': _project_scope(conn),
         'batch_id': bid,
         'status': batch['status'],
         'count': len(items),
@@ -903,7 +928,8 @@ def preview_layer_restore(db, batch_id: int | None = None) -> dict[str, Any]:
     return plan
 
 
-def apply_layer_restore(db, batch_id: int | None, digest: str) -> dict[str, Any]:
+def apply_layer_restore(db, batch_id: int | None, digest: str, *,
+                        change: tuple[str, int, str] | None = None) -> dict[str, Any]:
     """单库事务原样恢复归档批次（含原 ID、模板、绑定、忽略与全部关联引用），并核验逐行还原。"""
     if not (digest or '').strip():
         raise ValueError('缺少恢复预览摘要，请先预览后再确认恢复')
@@ -954,14 +980,19 @@ def apply_layer_restore(db, batch_id: int | None, digest: str) -> dict[str, Any]
             for ur in refs.get('update_review') or ():
                 conn.execute(
                     "INSERT INTO update_review "
-                    "(id, target_kind, target_id, new_original, old_original, old_translation, ratio, status) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "(id, target_kind, target_id, new_original, old_original, old_translation, "
+                    "ratio, status, expected_translation, expected_binding) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         int(ur['id']), ur['target_kind'], int(ur['target_id']),
                         ur['new_original'], ur['old_original'], ur['old_translation'],
-                        ur['ratio'], ur['status'],
+                        ur['ratio'], ur['status'], ur.get('expected_translation', ''),
+                        ur.get('expected_binding', ''),
                     ),
                 )
+                # 升级时已随语言层移出复核表的旧建议，只在首次恢复时补归档。
+                if 'expected_translation' not in ur:
+                    db._archive_legacy_reviews_conn(conn, int(ur['id']))
             for lp in refs.get('row_language_profiles') or ():
                 conn.execute(
                     "INSERT INTO source_language_profiles "
@@ -1004,6 +1035,7 @@ def apply_layer_restore(db, batch_id: int | None, digest: str) -> dict[str, Any]
             "UPDATE tl_layer_archive_batches SET status='restored', restored_at=? WHERE id=?",
             (now, bid),
         )
+        _advance_layer(conn, change)
 
     if hasattr(db, 'invalidate_name_caches'):
         db.invalidate_name_caches()

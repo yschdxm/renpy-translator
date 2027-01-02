@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { useWorkspaceVisible } from '../composables/useWorkspaceVisible'
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { NButton, NEmpty, NSelect, NSwitch, NText } from 'naive-ui'
 import { api } from '../api/client'
 import { tr } from '../i18n'
 import PageShell from '../components/PageShell.vue'
 import PageToolbar from '../components/PageToolbar.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import LogSettings from '../components/LogSettings.vue'
 import EventTimeline from '../components/EventTimeline.vue'
@@ -195,8 +197,11 @@ function stop() {
   pending = undefined
   loading.value = false
 }
+const workspaceVisible = useWorkspaceVisible()
+const active = ref(true)
+watch(workspaceVisible, visible => { if (visible && active.value) start(); else stop() })
 function start() {
-  if (timer !== undefined) return
+  if (!workspaceVisible.value || timer !== undefined) return
   void refresh()
   if (following.value) timer = window.setInterval(() => refresh(), 3000)
 }
@@ -210,8 +215,8 @@ function follow(value: boolean) {
   }
 }
 onMounted(start)
-onActivated(start)
-onDeactivated(stop)
+onActivated(() => { active.value = true; start() })
+onDeactivated(() => { active.value = false; stop() })
 onUnmounted(stop)
 </script>
 
@@ -221,7 +226,6 @@ onUnmounted(stop)
       <page-toolbar>
         <template #title><page-header :title="tr('应用日志')" help-section="14" /></template>
         <template #actions>
-          <n-button size="small" :aria-label="tr('刷新')" :loading="loading" @click="refresh()">{{ tr('刷新') }}</n-button>
           <n-switch size="small" :value="following" :aria-label="tr('跟随最新日志')" @update:value="follow" />
           <span>{{ tr('跟随最新日志') }}</span>
           <n-button size="small" :aria-label="tr('日志设置')" :aria-expanded="settings"
@@ -232,6 +236,7 @@ onUnmounted(stop)
           <span>{{ filtered.length }} / {{ entries.length }}</span>
           <n-text v-if="failed" type="error" role="alert">{{ tr('日志加载失败') }}</n-text>
         </template>
+        <template #refresh><page-refresh :loading="loading" @refresh="refresh" /></template>
       </page-toolbar>
       <div class="page-filters">
         <list-search v-model:value="query" :placeholder="tr('搜索日志')" />

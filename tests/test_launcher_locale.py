@@ -48,11 +48,13 @@ def test_localized_service_errors():
     import launcher_locale as lang
 
     for code in TARGETS:
-        for key in ('invalid_service', 'timeout'):
+        for key in ('invalid_service', 'timeout', 'bind_failed'):
             reason = lang.service_error(code, key, 8765, 'server.log')
             assert '8765' in reason and 'server.log' in reason
             assert '{port}' not in reason
             if key == 'timeout':
                 assert '60' in reason
+            if key == 'bind_failed':
+                assert 'PORT' in reason
             if code not in ('zh-Hans', 'zh-Hant', 'ja'):
                 assert '服务' not in reason and '端口' not in reason

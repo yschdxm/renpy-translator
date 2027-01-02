@@ -84,6 +84,19 @@ it('切换所有语言包，词条和组件方向完整，显式目标独立于�
     expect(defaultTarget.value).toBe('de')
     expect(tr('偏好设置')).toBe(pack['偏好设置'])
     expect(tr('软件语言')).toBe(pack['软件语言'])
+    for (const key of [
+      '已保存的局域网地址已失效', '无法启动 HTTPS，请检查本机 IP、端口占用和证书',
+      '请设置 12 至 256 位的访问密码', '请选择本机局域网 IPv4 地址并设置访问密码',
+      '局域网服务未启动，请检查地址、端口、证书、密码和环境变量', '局域网配置由 RT_LAN 环境变量管理',
+      '请在服务所在电脑上操作', '局域网请使用上传或原游戏备份',
+      '只读', '未归属', '在主页查看全部任务和未归属的历史记录',
+      '发现已有译文', '保留译文并继续', '查看语言标识', '本项目使用的标识', '不会导入的译文标识',
+      '游戏中的部分译文使用了不同的语言标识。这些译文会保留在游戏副本中，但不会导入本项目。',
+      '游戏和本项目使用的语言标识不同。继续后，已有译文会保留在游戏副本中，但不会导入本项目。',
+    ]) {
+      expect(tr(key), code).toBe(pack[key])
+      expect(tr(key), code).not.toBe(key)
+    }
     expect(componentLocale.value.name).toBeTruthy()
     expect(dateLocale.value.name).toBeTruthy()
     const reverse = ['ar', 'fa', 'he', 'ur'].includes(code)

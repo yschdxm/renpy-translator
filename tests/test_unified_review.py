@@ -162,7 +162,8 @@ def test_embedded_reviews_distinguish_pure_internal_and_mixed(tmp_path, monkeypa
         assert [r['id'] for r in db.embedded_review('drop', result_keys=ids[:-1])['rows']] == ids[:2]
         assert [r['id'] for r in db.embedded_review('risk', result_keys=ids[:-1])['rows']] == [ids[2]]
         assert len(page['rows']) == 30 and page['chosen'] == list(map(str,ids[3:-1]))
-        state = Mock(db_call=run_sync)
+        from server.jobs.registry import JobRegistry
+        state = Mock(db_call=run_sync, current_project='sample', jobs=JobRegistry(Mock(), None))
         state.jobs.app_db.list_jobs.return_value = []
         monkeypatch.setattr(embedded,'_pipeline',lambda state: Mock(db=db))
         req = embedded.ReviewAction(action='select',tab='keep',ids=ids[3:-1],expected=31,

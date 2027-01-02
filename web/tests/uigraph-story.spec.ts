@@ -301,11 +301,38 @@ describe('StoryGraphPage 剧情分支图', () => {
     document.body.innerHTML = ''
   })
 
+  it('连续打开两个节点时，先前请求迟到不能串写详情', async () => {
+    let done!: () => void
+    vi.mocked(api.get).mockResolvedValueOnce(sampleStoryData())
+      .mockReturnValueOnce(new Promise(resolve => { done = () => resolve({ lines: [{ original_text: '旧详情' }] }) }))
+      .mockResolvedValueOnce({ lines: [{ original_text: '新详情' }] })
+    const { wrapper } = await mountPage()
+    await flushPromises()
+    createdCharts[0].emit('click', { dataType: 'node', data: { nodeId: 's1' } })
+    await flushPromises()
+    for (const id of ['s1', 's2']) {
+      createdCharts[0].emit('click', { dataType: 'node', data: { id } })
+      await flushPromises()
+    }
+    expect(document.body.textContent).toContain('新详情')
+    done()
+    await flushPromises()
+    expect(document.body.textContent).toContain('新详情')
+    expect(document.body.textContent).not.toContain('旧详情')
+    wrapper.unmount()
+  })
+
   it('空态、加载异常、全量/增量构建及只读 localStorage 降级', async () => {
     vi.mocked(api.get).mockRejectedValueOnce(new Error('boom'))
     const errMount = await mountPage()
     expect(toastError).toHaveBeenCalledTimes(1)
+    expect(errMount.wrapper.get('[role="alert"]').text()).toBe('加载失败')
+    expect(errMount.wrapper.text()).not.toContain('尚未构建剧情图')
+    vi.mocked(api.get).mockResolvedValueOnce({ scenes: [], edges: [], stats: { built_at: '' }, characters: {} })
+    await errMount.wrapper.get('button[aria-label="重试"]').trigger('click')
+    await flushPromises()
     expect(errMount.wrapper.text()).toContain('尚未构建剧情图')
+    expect(api.post).not.toHaveBeenCalled()
     errMount.wrapper.unmount()
 
     vi.mocked(api.get).mockResolvedValueOnce({

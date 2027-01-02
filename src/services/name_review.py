@@ -29,15 +29,17 @@ from services.name_matching.plugins import (
     is_plugin_enabled,
 )
 from services.name_matching.resources import LANGUAGE_PACKS, RESOURCE_VERSION, base_language
+from services.name_matching.review_labels import article_variant
 from services.name_matching.unicode_text import (
     build_nfc_view,
     char_script,
     check_word_boundaries,
     dominant_script,
+    safe_casefold,
     scan_protected_spans,
 )
 from services.name_template import (
-    NameTemplates, PROTECTED, RESERVED, TOKEN, _words, validate,
+    NameTemplates, PROTECTED, RESERVED, RULESET_V3, TOKEN, _words, validate,
 )
 from services.name_positions import project, present_suggestions
 from services.name_review_positions import (
@@ -723,7 +725,8 @@ def _is_cached_payload_compatible(item: dict, cached_payload: dict, names) -> bo
     return True
 
 
-def _reverse_candidates_outside_protected(raw: str, reverse_targets, names=None) -> set[str]:
+def _reverse_candidates_outside_protected(raw: str, reverse_targets, names=None, *,
+                                          spans: list[dict] | None = None) -> set[str]:
     """在译文保护区之外执行 NFC + Unicode 词界安全的反向人名译名查找。"""
     if not raw or not reverse_targets:
         return set()
@@ -731,7 +734,13 @@ def _reverse_candidates_outside_protected(raw: str, reverse_targets, names=None)
         from services.name_matching.target_spellings import TargetSpellingTrie
 
         reverse_targets = TargetSpellingTrie(reverse_targets)
-    return {cid for _, _, cids in reverse_targets.find(raw) for cid in cids}
+    candidates = set()
+    for start, end, ids in reverse_targets.find(raw):
+        candidates.update(ids)
+        if spans is not None:
+            # 按命中位置保留原始码点，多个角色共用同一译名也只标一次。
+            spans.append(dict(start=start, end=end, text=raw[start:end]))
+    return candidates
 
 
 def _summarize_unresolved_reason(reason_codes: list[str]) -> str:
@@ -741,24 +750,150 @@ def _summarize_unresolved_reason(reason_codes: list[str]) -> str:
     return '；'.join(parts)
 
 
+def _emphatic_duplicate(names, row, span, lang):
+    """强调代词仍待确认，仅在确有同名组时复用角色审查。"""
+    word = span['text']
+    if span['reason_code'] != 'name_collision' or not word.isupper() or len(word) < 2:
+        return False
+    ids = span['effective_candidates']
+    displays = {names.names_nfc[cid] for cid in ids}
+    if len(displays) != 1 or not displays <= names.unclustered_duplicate_names:
+        return False
+    from services.name_matching.rules import subject_pronoun_keys
+    code = base_language(lang)
+    if code not in LANGUAGE_PACKS or safe_casefold(word, code) not in subject_pronoun_keys(code):
+        return False
+    if any(cid in names.policy_modes or names.char_by_id[cid].get('is_dynamic')
+           or names.char_by_id[cid].get('aliases') or cid in names.identity_map for cid in ids):
+        return False
+    if any(str(sf.get('character_id')) in ids for sf in names.surface_forms):
+        return False
+    if any(len(v) >= 2 and v in (row['raw'] or '') for cid in ids for v in names.spellings[cid]):
+        return False
+    surrounding = row['original'][:span['start']] + ' ' + row['original'][span['end']:]
+    return bool(re.search(r'\b[^\W\d_]{2,}\b', surrounding) and surrounding.isupper())
+
+
+def _corroborated(names, matcher, row, analysis, span):
+    """原文单一歧义、译文唯一且独立时只生成可确认建议，不改变翻译用的来源模板。"""
+    ids = span['effective_candidates']
+    if len(ids) != 1 or analysis['has_reserved']:
+        return None
+    cid = ids[0]
+    if not names.review_identity_is_simple(cid):
+        return None
+    label = names.names_nfc[cid]
+    word = unicodedata.normalize('NFC', span['text'])
+    lang = analysis['lang']
+    if span['reason_code'] == 'case_variant':
+        if not article_variant(label, word, lang):
+            return None
+    elif not (span['reason_code'] == 'ambiguous_word' and word == label and word.istitle()
+              and safe_casefold(word, lang) in names._effective_ambiguous_and_hints(lang, dominant_script(word))[0]):
+        return None
+    target = names.values[cid]
+    if (not target or len(target) < 2 or safe_casefold(target) == safe_casefold(label)
+            or target not in names.spellings[cid] or names.reverse_label(cid, lang)):
+        return None
+    raw = row['raw']
+    if raw.count(target) != 1:
+        return None
+    start = raw.index(target)
+    end = start + len(target)
+    if ((start and raw[start - 1].isalnum()) or (end < len(raw) and raw[end].isalnum())
+            or not check_target_span_boundary(raw, start, end)):
+        return None
+    original = row['original']
+    source = original[:span['start']] + f'@@RTN{cid}@@' + original[span['end']:]
+    _, spans = matcher.bind_with_spans(source, raw)
+    # 历史译名或其他写法可能覆盖更长的片段，不能让确认操作吞掉称谓。
+    if spans != [(start, end, cid)]:
+        return None
+    link = dict(id=int(cid), source=span['text'], source_n=span['source_n'],
+                start=span['start'], end=span['end'], suffix=span.get('suffix', ''))
+    return rule_links(original, raw, [link], spans) or None
+
+
+class ReviewEvidence:
+    """逐句审查与策略预览共用译文反查、角色待办及双向确认条件。"""
+
+    def __init__(self, names, matcher=None):
+        self.names = names
+        self.matcher = matcher or names
+        self.known = set(names.names.values())
+        self.tries = {}
+        self.label_kinds = {}
+        self.all_spellings = None
+
+    def _unique_binding(self, raw, link):
+        # 反查已过滤的通称仍可能和待绑定译名重叠，此时保留逐句审查。
+        if self.all_spellings is None:
+            from services.name_matching.target_spellings import TargetSpellingTrie
+            targets = defaultdict(set)
+            for value, ids in self.matcher.all_targets.items():
+                targets[unicodedata.normalize('NFC', value)].update(ids)
+            self.all_spellings = TargetSpellingTrie(targets)
+        expected = (link['target_start'], link['target_end'], {str(link['id'])})
+        return expected in self.all_spellings.find(raw)
+
+    def _reverse_trie(self, lang):
+        from services.name_matching.target_spellings import TargetSpellingTrie
+
+        if lang not in self.tries:
+            # 在最长匹配前过滤通称，以免长译名遮住仍须核对的独立人名。
+            allowed = {cid for cid in self.names.names if self.names.allows_reverse_lookup(cid, lang)}
+            targets = defaultdict(set)
+            for value, ids in self.names.targets.items():
+                if len(value) >= 2 and value not in self.known and not allowed.isdisjoint(ids):
+                    targets[unicodedata.normalize('NFC', value)].update(allowed.intersection(ids))
+            self.tries[lang] = TargetSpellingTrie(targets)
+        return self.tries[lang]
+
+    def resolve(self, row, analysis, *, reverse_spans=None):
+        names = self.names
+        lang = analysis['lang']
+        active = [o for o in analysis['occurrences'] if o['decision'] != 'excluded']
+        candidates = {cid for o in active for cid in o['effective_candidates']}
+        translated = _has_translation(row)
+        if translated:
+            candidates.update(_reverse_candidates_outside_protected(
+                row['raw'], self._reverse_trie(lang), spans=None if active else reverse_spans,
+            ))
+        ui_ids = []
+        unresolved = analysis['unresolved_spans']
+        if (row['kind'] == 'ui' and not row.get('dst') and not row.get('reviewed')
+                and not any(o.get('reason_code') == 'ui_identity_conflict' for o in unresolved)):
+            ui_ids = list(names.speaker_only_display_names.get(row['original'].strip(), ()))
+            candidates.update(ui_ids)
+        role = links = None
+        emphatic = False
+        if (names.ruleset == RULESET_V3 and not row.get('dst') and not row.get('reviewed')
+                and not row.get('_decisions') and not ui_ids):
+            if not active and len(candidates) == 1:
+                cid = next(iter(candidates))
+                if (cid, lang) not in self.label_kinds:
+                    self.label_kinds[cid, lang] = names.reverse_label(cid, lang)
+                if self.label_kinds[cid, lang]:
+                    role = int(cid)
+            elif len(active) == len(unresolved) == 1:
+                span = unresolved[0]
+                if candidates == set(span['effective_candidates']):
+                    emphatic = _emphatic_duplicate(names, row, span, lang)
+                    if translated and not emphatic:
+                        links = _corroborated(names, self.matcher, row, analysis, span)
+                        if links and not self._unique_binding(row['raw'], links[0]):
+                            links = None
+        return candidates, ui_ids, role, emphatic, links
+
+
 def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
              dismissed_discovery: set[str] | None = None,
              policy_revision: int = 1,
              include_pending: bool = True, progress=None):
-    from services.name_matching.target_spellings import TargetSpellingTrie
-
     version = _version(names)
     matcher, proposed = suggestions or (names, {})
-    known = set(names.names.values())
-    reverse_targets: dict[str, list[str]] = {}
-    for v, cids in names.targets.items():
-        if len(v) >= 2 and v not in known:
-            nfc_v = unicodedata.normalize('NFC', v)
-            if nfc_v:
-                reverse_targets.setdefault(nfc_v, []).extend(cids)
-    reverse_trie = TargetSpellingTrie(reverse_targets)
+    evidence = ReviewEvidence(names, matcher)
     dismissed = {w.casefold() for w in (dismissed_discovery or ())}
-    speaker_only_ui = getattr(names, 'speaker_only_display_names', {})
     empty_pol_sig_cache: dict = {}
     result = []
 
@@ -782,25 +917,16 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
         unresolved_spans = list(analysis['unresolved_spans'])
         hits = [o['text'] for o in active_occs]
 
-        candidates: set[str] = set()
-        for o in active_occs:
-            candidates.update(o['effective_candidates'])
-        if reverse_trie and has_tr:
-            candidates.update(_reverse_candidates_outside_protected(raw, reverse_trie))
-
-        # 独立 UI 字符串若精确等于 speaker_only 角色显示名（且未触发身份冲突），需按 UI 单独复核
-        has_ui_conflict = any(o.get('reason_code') == 'ui_identity_conflict' for o in unresolved_spans)
-        ui_speaker_ids: list[str] = []
-        if (r['kind'] == 'ui' and not r['dst'] and not r['reviewed']
-                and not has_ui_conflict
-                and original.strip() in speaker_only_ui):
-            ui_speaker_ids = list(speaker_only_ui[original.strip()])
-            candidates.update(ui_speaker_ids)
+        reverse_spans = []
+        candidates, ui_speaker_ids, reverse_role, emphatic, corroborated = evidence.resolve(
+            r, analysis, reverse_spans=reverse_spans,
+        )
 
         unknown_spans = normalize_unknown_spans(
             original, analysis.get('unknown_spans'), dismissed=dismissed,
         )
-        discovery_refs = [u['text'] for u in unknown_spans]
+        # 汇总、AI 和处理历史共用 NFC 拼写，高亮仍保留原文码点及位置。
+        discovery_refs = [unicodedata.normalize('NFC', u['text']) for u in unknown_spans]
 
         if not (deep or candidates or r['dst'] or r['reviewed'] or discovery_refs or r.get('_decisions')):
             continue
@@ -815,11 +941,15 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
         )
         sig = fingerprint([version, r, context])
         source = analysis['source_template']
-        _, target_spans = matcher.bind_with_spans(source, raw) if source and has_tr else ('', [])
-        fixed_links = (
-            rule_links(original, raw if has_tr else '', analysis['auto_links'], target_spans)
-            if source else []
-        )
+        if emphatic:
+            unresolved_spans[0] = dict(unresolved_spans[0], reason_code='duplicate_name',
+                                       rule_detail='强调写法与未分组的同名角色重合')
+        if corroborated:
+            unresolved_spans = []
+            fixed_links = corroborated
+        else:
+            _, target_spans = matcher.bind_with_spans(source, raw) if source and has_tr else ('', [])
+            fixed_links = rule_links(original, raw if has_tr else '', analysis['auto_links'], target_spans) if source else []
         target = bool(has_tr and fixed_links)
 
         links: list[dict] = []
@@ -882,6 +1012,8 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
                     })
             unresolved_spans.sort(key=lambda u: (int(u['start']), int(u['end'])))
 
+        if corroborated and status == 'rule':
+            reason = '原文候选与唯一译名对应，请确认关联'
         before = raw
         if r['dst']:
             try:
@@ -963,7 +1095,7 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             action_scope = 'discovery' if discovery_refs else 'none'
         elif invalid_binding:
             action_scope = 'occurrence'
-        elif role_blocks_occurrence:
+        elif role_blocks_occurrence or reverse_role:
             action_scope = 'role'
         else:
             non_disc_codes = {rc for rc in reason_codes if rc != 'unknown_proper_noun'}
@@ -972,7 +1104,7 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             else:
                 action_scope = 'occurrence'
 
-        if role_blocks_occurrence:
+        if role_blocks_occurrence or reverse_role:
             task_type = 'role'
         elif occurrence_unresolved_spans and (fixed_links or role_unresolved_spans or excluded_spans):
             task_type = 'fragment'
@@ -1034,6 +1166,8 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             _decision_sig=fingerprint(r['_decisions']) if r.get('_decisions') else '',
         )
 
+        if reverse_role:
+            item['reverse_role'] = reverse_role
         # 语义缓存键（Section 6.2）：仅绑定本行有效语言、候选身份/策略/表面形式、上下文、说话人、
         # 目标层、保护区、任务片段与分析器/资源版本，绝不纳入全局 generation 或无关角色变化！
         id_map = getattr(names, 'identity_map', {})
@@ -1073,8 +1207,10 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             (e['start'], e['end'], e['text'], e['source_n'], e.get('reason_code', ''))
             for e in excluded_spans
         ]
+        item['invalid_binding'] = invalid_binding or (status == 'uncertain' and bool(r['dst']))
+        project(item, analysis, r, names)
         task_sig = [
-            task_type,
+            item['task_type'],
             [(fl['id'], fl['source'], fl['source_n'], fl.get('target', ''), fl.get('target_n', 1)) for fl in fixed_links],
             [(u['start'], u['end'], u['text'], u['source_n'], u.get('reason_code', ''), u.get('effective_candidates', []))
              for u in occurrence_unresolved_spans],
@@ -1085,13 +1221,11 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
             CACHE_SCHEMA_VERSION,
             r['kind'], r['file'], r['label'], r['speaker'], original, raw, has_tr,
             context, hits, status, item['bound'], rel_roles, rel_surface_forms,
-            span_sig, excl_sig, task_sig, r.get('_decisions'),
+            span_sig, excl_sig, task_sig, item['action_scope'], r.get('_decisions'),
             getattr(names, 'ruleset', 'v3'),
             eff_lang, r.get('tl_language', ''), analysis.get('protected_spans', []),
             ANALYZER_VERSION, RESOURCE_VERSION, active_plugin_signature(),
         ])
-        item['invalid_binding'] = invalid_binding or (status == 'uncertain' and bool(r['dst']))
-        project(item, analysis, r, names)
         item['ai_key'] = ai_key
         item['_policy_sig'] = _row_policy_signature(
             item, names, resolved_lang=eff_lang, empty_sig_cache=empty_pol_sig_cache,
@@ -1115,6 +1249,11 @@ def classify(names, rows, cache, deep, contexts=None, suggestions=None, *,
                 item.update(cached_payload)
             elif cached_payload:
                 item['historical_ai'] = cached_payload
+
+        # 仅用于显示，不创建原文位置、绑定或模型判定。
+        if (reverse_spans and 'reverse_only' in item['reason_codes'] and item['status'] == 'uncertain'
+                and not item['linked'] and not r['reviewed']):
+            item['reverse_spans'] = reverse_spans
 
         item['proposed'] = {
             l['id']: proposed[l['id']] for l in item['links']
@@ -1588,6 +1727,7 @@ def page(db, request, *, batch=False, review_scope=False, processed_names=None):
     index = db.review_index(request.pending, request.deep, getattr(request, 'rescan', False))
     q = request.search.strip().casefold()
     reason_filter = (getattr(request, 'reason_code', '') or '').strip()
+    candidate_id = getattr(request, 'candidate_id', None)
     scope_filter = (getattr(request, 'action_scope', '') or '').strip()
     lang_filter = (getattr(request, 'source_lang', '') or '').strip().lower()
     layer_filter = (getattr(request, 'tl_language', '') or '').strip()
@@ -1597,11 +1737,11 @@ def page(db, request, *, batch=False, review_scope=False, processed_names=None):
             if any(q in (c.get(k) or '').casefold() for k in ('display_name', 'variable', 'cn_name')):
                 roles.add(c['id'])
     keys = getattr(request, 'result_keys', None)
-    cache_key = (q, request.kind, request.confidence, request.status, reason_filter,
+    cache_key = (q, request.kind, request.confidence, request.status, reason_filter, candidate_id,
                  scope_filter, lang_filter, layer_filter, frozenset(roles))
     cache = getattr(db, '_review_page_cache', None)
     if keys is None and cache and cache[0] is index and cache[1] == cache_key:
-        groups, ai_count, smart_count, reason_counts, policy_revision, buckets, summaries = cache[2]
+        groups, ai_count, smart_count, reason_counts, policy_revision, buckets, summaries, candidate_counts = cache[2]
     else:
         groups = {'ready': [], 'check': [], 'conflict': [], 'ignore': [], 'more': [], 'done': []}
         summaries = {}
@@ -1609,6 +1749,7 @@ def page(db, request, *, batch=False, review_scope=False, processed_names=None):
             keys = set(keys)
         ai_count = smart_count = 0
         reason_counts = Counter()
+        candidate_counts = Counter()
         policy_revision = 1
         for r in index.values():
             policy_revision = r.get('policy_revision', policy_revision)
@@ -1631,7 +1772,12 @@ def page(db, request, *, batch=False, review_scope=False, processed_names=None):
             if q and roles.isdisjoint(r['candidates']) and roles.isdisjoint(r['bound']) and not any(
                     q in (r.get(k) or '').casefold() for k in ('original', 'before', 'file', 'raw', 'reason', 'speaker')):
                 continue
-            groups[group(r)].append(r)
+            category = group(r)
+            if category == 'check' and r.get('action_scope') == 'occurrence':
+                candidate_counts.update(r['candidates'])
+            if candidate_id is not None and candidate_id not in r['candidates']:
+                continue
+            groups[category].append(r)
             if needs_ai(r, request.deep):
                 ai_count += 1
             if needs_ai(r, False):
@@ -1646,11 +1792,13 @@ def page(db, request, *, batch=False, review_scope=False, processed_names=None):
             groups['check'] = [r for r in groups['check'] if r.get('action_scope') == 'occurrence']
         if keys is None and hasattr(db, '_review_index'):
             db._review_page_cache = (index, cache_key, (groups, ai_count, smart_count,
-                                                        reason_counts, policy_revision, buckets, summaries))
+                                                        reason_counts, policy_revision, buckets, summaries, candidate_counts))
     occurrence_check = buckets['occurrence']
     role_check = buckets['role_only']
     counts = {k: len(v) for k, v in groups.items()}
     # 名称与逐句处理共用分页，但名称不参与文本批量操作、AI 范围或关联摘要。
+    if candidate_id is not None:
+        processed_names = None
     if processed_names and not (batch or review_scope):
         counts['done'] += len(processed_names)
     tab = request.tab or next((k for k in groups if counts[k]), 'ready')
@@ -1695,6 +1843,7 @@ def page(db, request, *, batch=False, review_scope=False, processed_names=None):
         occurrence_check=occurrence_check,
         role_check=role_check,
         reason_counts=dict(reason_counts),
+        candidate_counts=dict(candidate_counts),
         policy_revision=policy_revision,
         tab=tab,
         page=offset // request.size + 1,
@@ -2181,9 +2330,13 @@ def _ask(translator, batch, names, refine=False, *, prompt_id=None,
         with GLOBAL_REVIEW_SEMAPHORE:
             if guard:
                 guard()
+            send = translator.analyze_text
+            if hasattr(type(translator), 'analyze_review_batch'):
+                from functools import partial
+                send = partial(translator.analyze_review_batch, [r['key'] for r in batch])
             response = run_with_request_context(
                 req_ctx,
-                translator.analyze_text,
+                send,
                 prompt, temperature=0, task_type='name_review',
             )
     except OutputTruncatedError as exc:
@@ -2655,9 +2808,9 @@ def review_targets(db, translator, targets, job, force=False, *,
         remaining = list(stage_rows)
         total_rows = len(stage_rows)
         if hasattr(job, 'emit_stage'):
-            job.emit_stage(f'{stage_label_cn} 0/{total_rows}')
+            job.emit_stage(f'{stage_label_cn}... (0/{total_rows})')
         else:
-            job.emit_progress(base_progress, f'{stage_label_cn} 0/{total_rows}')
+            job.emit_progress(base_progress, f'{stage_label_cn}... (0/{total_rows})')
         done_rows = 0
 
         def _exec(batch):
@@ -2699,7 +2852,7 @@ def review_targets(db, translator, targets, job, force=False, *,
             frac = done_rows / max(1, total_rows)
             job.emit_progress(
                 min(0.99, base_progress + span_progress * frac),
-                f'{stage_label_cn} {done_rows}/{total_rows}')
+                f'{stage_label_cn}... ({done_rows}/{total_rows})')
 
         max_workers = max(1, NAME_REVIEW_CONCURRENCY)
         if max_workers <= 1:
@@ -2773,7 +2926,7 @@ def review_targets(db, translator, targets, job, force=False, *,
                 else:
                     _record_final(r, ans)
                     _flush_commits()
-                job.emit_progress(idx / max(1, len(reps)), f'单条精审 {idx}/{len(reps)}')
+                job.emit_progress(idx / max(1, len(reps)), f'单条精审... ({idx}/{len(reps)})')
             _flush_commits()
         else:
             is_deep = (eff_mode == 'deep' or force)
@@ -2867,7 +3020,7 @@ def review_targets(db, translator, targets, job, force=False, *,
                     on_batch_done=_on_r3_batch,
                 )
 
-            job.emit_progress(1.0, f'人名审查完成 {len(committed_keys)}/{total}')
+            job.emit_progress(.99, f'已核验人名关联... ({len(committed_keys)}/{total})')
     except (RequestCancelledError, Exception):
         try:
             _flush_commits()

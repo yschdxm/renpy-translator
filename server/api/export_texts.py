@@ -52,7 +52,7 @@ async def export_texts(req: TextExportIn,
         else:
             columns = req.columns
         data = await state.db_call(
-            text_export.collect_data, state.db, types, columns, flt)
+            text_export.collect_data, state.db, types, columns, flt, human_readable=req.format != 'json')
     except ValueError as e:
         raise ApiError(400, 'BAD_COLUMNS', str(e)) from e
 

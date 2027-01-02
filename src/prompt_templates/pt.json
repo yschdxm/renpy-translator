@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Guia de estilo com seu título, omitido se estiver vazio",
       "characters_text": "Nomes de personagens correspondentes a este lote, se houver",
-      "glossary_text": "Entradas do glossário correspondentes a este lote, se houver",
+      "glossary_text": "Referência integrada de strings da interface + Glossário",
       "character_profile": "Perfil de quem fala, anexado quando disponível",
       "target_language": "Idioma de destino do projeto",
       "target_language_rules": "Regras linguísticas específicas para o idioma de destino selecionado"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Guia de estilo com seu título, omitido se estiver vazio",
       "characters_text": "Nomes de personagens correspondentes a este lote, se houver",
-      "glossary_text": "Entradas do glossário correspondentes a este lote, se houver",
+      "glossary_text": "Referência integrada de strings da interface + Glossário",
       "target_language": "Idioma de destino do projeto",
       "target_language_rules": "Regras linguísticas específicas para o idioma de destino selecionado"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "[Analysis / reason: Português]\nIdioma de destino: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalise os diálogos deste personagem e escreva um perfil neste idioma. Deixe o nome e o diálogo sem tradução.\n\n[Core rules]\n- Preserve variáveis do Ren'Py exatamente como [cleo_name] e [mc_name].\n- Ignore tags como {i}, {/i} e {size=-5} ao analisar a fala.\n- Deixe variáveis de código iniciadas por $ sem tradução.\n- Limite todos os conselhos de tradução às falas deste personagem.\n\n[Output format]\nUse exatamente os campos abaixo e inclua a autoverificação:\n\nPersonality: <traços marcantes>\nSpeech: <tom, comprimento das frases, registro e como expressa emoções>\nVerbal tics: <bordões, preenchimentos ou finais de frase recorrentes, ou \"Nenhum\">\nForms of address: <como se dirige aos outros, com exemplos de nomes, apelidos, pronomes de tratamento ou insultos>\nAppearance: <traços físicos>\nHabits: <comportamentos recorrentes>\nRelationships: <vínculos com outros personagens>\nBackstory: <histórico relevante>\nRole: <função na história>\nSample lines: <cite uma ou duas falas originais que melhor capturam a voz do personagem>\nTone advice: <interjeições, partículas ou outras pistas a usar ou evitar no idioma de destino, ou \"Nenhum\">\nTranslation advice: <como transmitir o tom, a dicção e as expressões próprias deste personagem>\n\n[SELF-CHECK]\nInsufficient evidence: <liste traços não comprovados pelos diálogos, ou escreva \"Nenhum\">\n\n# Inclua o título apenas quando houver padrões de fala detectados.\n[[?style_signals]]\n\n[Input]\nPersonagem: \"[[en_name]]\"\nLote [[batch_idx1]] de [[total_batches]]\nDiálogo:\n[[lines_text]]",
+    "default_text": "[Analysis / reason: Português]\nIdioma de destino: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalise os diálogos deste personagem e escreva um perfil neste idioma. Deixe o nome e o diálogo sem tradução.\n\n[Core rules]\n- Preserve variáveis do Ren'Py exatamente como [cleo_name] e [mc_name].\n- Ignore tags como {i}, {/i} e {size=-5} ao analisar a fala.\n- Deixe variáveis de código iniciadas por $ sem tradução.\n- Limite todos os conselhos de tradução às falas deste personagem.\n\n[Output format]\nUse exatamente os campos abaixo e inclua a autoverificação:\n\nPersonality: <traços marcantes>\nSpeech: <tom, comprimento das frases, registro e como expressa emoções>\nVerbal tics: <bordões, preenchimentos ou finais de frase recorrentes, ou \"Nenhum\">\nForms of address: <como se dirige aos outros, com exemplos de nomes, apelidos, pronomes de tratamento ou insultos>\nAppearance: <traços físicos>\nHabits: <comportamentos recorrentes>\nRelationships: <vínculos com outros personagens>\nBackstory: <histórico relevante>\nRole: <função na história>\nSample lines: <cite uma ou duas falas originais que melhor capturam a voz do personagem>\nTone advice: <interjeições, partículas ou outras pistas a usar ou evitar no idioma de destino, ou \"Nenhum\">\nTranslation advice: <como transmitir o tom, a dicção e as expressões próprias deste personagem>\n\n[SELF-CHECK]\nInsufficient evidence: <liste traços não comprovados pelos diálogos, ou escreva \"Nenhum\">\n\n[[?dict_block]]\n\n# Inclua o título apenas quando houver padrões de fala detectados.\n[[?style_signals]]\n\n[Input]\nPersonagem: \"[[en_name]]\"\nLote [[batch_idx1]] de [[total_batches]]\nDiálogo:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Número total de lotes",
       "style_signals": "Padrões de fala detectados automaticamente, com título quando presentes",
       "target_language": "Idioma de destino do projeto",
-      "target_language_rules": "Regras linguísticas específicas para o idioma de destino selecionado"
+      "target_language_rules": "Regras linguísticas específicas para o idioma de destino selecionado",
+      "dict_block": "Glossário"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "[Analysis / reason: Português]\nIdioma de destino: [[target_language]]\n[[target_language_rules]]\n\nVocê é um localizador experiente de jogos. Conclua ambas as tarefas abaixo.\n\n[Tasks]\n1. Traduza o nome do personagem para o idioma de destino. Considere personalidade, histórico e contexto cultural nos diálogos. Escolha uma transliteração, tradução do sentido ou forma mista adequada ao personagem. Preserve trocadilhos, sonoridade e referências culturais. Mantenha consistência com o estilo dos nomes já traduzidos.\n2. Escreva um perfil do personagem neste idioma com base nos diálogos. Cite falas de exemplo no idioma original.\n\n[Core rules]\n- Preserve variáveis do Ren'Py exatamente como [cleo_name] e [mc_name].\n- Ignore tags como {i}, {/i} e {size=-5} ao analisar a fala.\n- Deixe variáveis de código iniciadas por $ sem tradução.\n- Limite todos os conselhos de tradução às falas deste personagem.\n\n[Output format]\nUse exatamente este formato e não adicione mais nada:\n\n[NAME]\nTranslation: <nome no idioma de destino>\n\n[PROFILE]\nPersonality: <traços marcantes>\nSpeech: <tom, comprimento das frases, registro e como expressa emoções>\nVerbal tics: <bordões, preenchimentos ou finais de frase recorrentes, ou \"Nenhum\">\nForms of address: <como se dirige aos outros, com exemplos de nomes, apelidos, pronomes de tratamento ou insultos>\nAppearance: <traços físicos>\nHabits: <comportamentos recorrentes>\nRelationships: <vínculos com outros personagens>\nBackstory: <histórico relevante>\nRole: <função na história>\nSample lines: <cite uma ou duas falas originais que melhor capturam a voz do personagem>\nTone advice: <interjeições, partículas ou outras pistas a usar ou evitar no idioma de destino, ou \"Nenhum\">\nTranslation advice: <como transmitir o tom, a dicção e as expressões próprias deste personagem>\n\n[SELF-CHECK]\nInsufficient evidence: <liste traços não comprovados pelos diálogos, ou escreva \"Nenhum\">\n\n# Inclua o título apenas quando houver nomes já traduzidos.\n[[?dict_block]]\n\n# Inclua o título apenas quando houver padrões de fala detectados.\n[[?style_signals]]\n\n[Input]\nPersonagem: \"[[en_name]]\"\nLote [[batch_idx1]] de [[total_batches]]\nDiálogo:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Lista de nomes + Glossário]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "name": "Perfil de personagem · Nome e análise",
@@ -257,7 +258,7 @@
       "lines_text": "Diálogos neste lote",
       "batch_idx1": "Número do lote atual, começando em 1",
       "total_batches": "Número total de lotes",
-      "dict_block": "Traduções de nomes existentes, com título quando presentes",
+      "dict_block": "Lista de nomes + Glossário",
       "style_signals": "Padrões de fala detectados automaticamente, com título quando presentes",
       "target_language": "Idioma de destino do projeto",
       "target_language_rules": "Regras linguísticas específicas para o idioma de destino selecionado"

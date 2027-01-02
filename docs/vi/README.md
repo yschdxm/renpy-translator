@@ -40,6 +40,15 @@
 
 </div>
 
+**Nhập**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+**Xuất**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Thử nghiệm)
+
+Giải nén toàn bộ tệp ZIP Android và cài APK theo README.txt. Khi mở lần đầu, hãy chọn thư mục hoặc chọn tất cả các tệp .rtdata cùng lúc. Hướng dẫn cài đặt và lời nhắc chọn các phần trong ứng dụng dùng ngôn ngữ đích của dự án. Trình chọn tệp hệ thống dùng ngôn ngữ của thiết bị.
+
+- **ZIP giữ cấu trúc gốc**　Nếu thành công, tệp trùng tên sẽ bị thay thế.
+- **Đóng gói theo nền tảng**　Giữ riêng các gói theo đợt và nền tảng.
+
 <br>
 
 ## Vì sao cần công cụ này
@@ -88,20 +97,25 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 <br>
 
 - **Quản lý dự án**
+  - Từ thư viện dự án trên Trang chủ, bạn có thể mở nhiều dự án cùng lúc và làm việc với từng dự án trên một thẻ riêng.
+  - Theo mặc định, các dự án dùng mô hình chung. Bạn có thể chọn cấu hình khác trong mục “Chế độ dịch” của dự án. Nếu xóa cấu hình đó, hãy chọn lại trước khi gửi yêu cầu mới.
+  - Kéo thẻ dự án vào thanh thẻ của cửa sổ khác để chuyển thẻ sang đó. Cửa sổ phụ tự động đóng khi bạn chuyển hoặc đóng thẻ cuối cùng. Bạn cũng có thể kéo thẻ ra ngoài để mở cửa sổ mới. Bản nháp cục bộ được lưu tự động. Chọn Lưu để áp dụng thay đổi vào dự án.
+  - Trước khi cập nhật, đổi tên hoặc xóa dự án, hãy lưu các thay đổi và đóng thẻ của dự án đó.
   - Tạo dự án bằng một cú nhấp từ thư mục trò chơi hoặc gói zip, tự giải nén `.rpa` và dịch ngược `.rpyc` (chỉ trò chơi rpyc-only cần `unrpyc`)
   - Tự nhận diện hai dòng engine Ren'Py 8.x / 7.x và khớp chính xác SDK. Tự tải khi thiếu. Nếu không có đúng phiên bản, dùng SDK cùng phiên bản chính và ghi rõ trong nhật ký.
   - Tự phát hiện bản dịch sang ngôn ngữ đích đi kèm trò chơi và mở hộp thoại chọn cách xử lý để tránh nhập trùng với mẫu SDK
   - Xuất và nhập toàn bộ gói dự án. Tái sử dụng bản dịch giữa các dự án cùng ngôn ngữ đích bằng cách khớp văn bản gốc và so sánh từng trường hợp xung đột.
 - **Dịch tên và phân tích nhân vật**
   - Tự trích xuất định nghĩa nhân vật, gồm `DynamicCharacter` và chỗ giữ chỗ cho tên người chơi có thể đổi
+  - Khi nhận diện được tên mặc định dùng lúc để trống, trò chơi chỉ dịch tên đó và giữ nguyên tên người chơi tự nhập.
   - Một lần gọi AI vừa dịch tên vừa phân tích tính cách, cách nói và đề xuất cách dịch. Lời thoại quá dài được tách tự động, kích thước lô được tính theo cửa sổ ngữ cảnh của mô hình.
 - **Dịch trau chuốt và hiệu đính chuỗi giao diện / hội thoại**
   - Tìm kiếm, lọc trạng thái (tất cả / chưa dịch / đã dịch / thất bại), phân trang, sắp xếp và lọc theo nhân vật
   - Tinh chỉnh trong trình sửa nhiều dòng, xem trước phạm vi lọc và thay thế hàng loạt, xóa nhanh bản dịch của nhiều mục đã chọn hoặc ngay trên từng dòng để đưa mục về trạng thái chưa dịch
   - Các phạm vi dịch gồm một mục, các mục đã đánh dấu, trang hiện tại, toàn bộ mục chưa dịch, kết quả lọc hiện tại hoặc nhân vật cụ thể. Xác nhận trước khi chạy và có thể dừng bất cứ lúc nào.
   - Chuyển nhanh giữa ba chế độ dịch (chuyên sâu đầy đủ / nhẹ với thuật ngữ, tên và đề xuất / thuần theo lô) cùng 5 công tắc ngữ cảnh chi tiết
-  - Có thể tự viết hướng dẫn văn phong hoặc để AI tạo từ mẫu lời thoại. Bảng thuật ngữ cho phép thêm, xóa, sửa trực quan và lọc theo nguồn.
-  - Khi trích xuất văn bản nhúng, có thể xem ngữ cảnh mã nguồn, đánh giá kỹ từng câu hoặc đánh giá lại tất cả. Sau khi đánh dấu tại chỗ, SDK tạo lại mẫu để nhập vào cơ sở dữ liệu.
+  - Có thể tự viết hướng dẫn văn phong hoặc để AI tạo từ mẫu lời thoại. Bảng thuật ngữ cho phép thêm, xóa, sửa trực quan, xem nguồn trích xuất và lọc theo cách thêm.
+  - Khi trích xuất văn bản nhúng, bạn có thể truy vết các đoạn văn bản cố định được chuyển đến giao diện để hiển thị. Xem ngữ cảnh trong mã nguồn và xác nhận các mục cần thêm vào bảng dịch.
 - **Xuất trò chơi**
   - Điền bản dịch hội thoại và chuỗi giao diện bằng một cú nhấp, ghi khối ghi đè tên nhân vật `translate python`, chèn phông chữ bản dịch (gồm `font_replacement_map`) và thêm lối mở bộ chọn ngôn ngữ
   - Tự xử lý các vướng mắc định dạng `%` của Ren'Py (thoát dấu `%` trần, giữ nguyên `strftime`/`%(name)s`)
@@ -110,12 +124,17 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
   - Hỗ trợ API tương thích OpenAI và các giao thức như Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go, v.v.). Chuyển cấu hình bất cứ lúc nào, áp dụng ngay mà không gián đoạn tác vụ đang chạy. Có chức năng «Kiểm tra kết nối».
   - Ba trạng thái cho chế độ suy luận (theo mặc định / bật / tắt), tương thích các tham số thinking cùng định dạng của DeepSeek V4, GLM, Doubao, v.v. Bỏ trống nhiệt độ để không gửi tham số này.
   - OpenCode Go (`opencode.ai`) tự chèn tiêu đề phiên `x-opencode-session` ổn định
-  - Chức năng «Kiểm tra cập nhật» trong ứng dụng qua GitHub Release, hỗ trợ kiểm tra thủ công và tự kiểm tra âm thầm khi khởi động
+  - Bạn có thể đổi chủ đề trên thanh thẻ. Trong Tùy chọn có các mục Giới thiệu và Kiểm tra cập nhật. Ứng dụng kiểm tra cập nhật trên GitHub Releases theo yêu cầu hoặc tự động chạy ngầm khi khởi động.
 - **Hệ thống tác vụ và chẩn đoán**
-  - Tác vụ dài chạy và lưu trạng thái ở nền cùng nhật ký SSE thời gian thực. Có ngăn Trung tâm tác vụ, thanh trạng thái và huy hiệu đang chạy. Khi làm mới hoặc khởi động lại, ứng dụng tự kết nối lại và phát lại sự kiện.
+  - Tác vụ dài chạy và lưu trạng thái ở nền, có nhật ký SSE thời gian thực và huy hiệu đang chạy. Khi làm mới hoặc khởi động lại, ứng dụng tự kết nối lại và phát lại sự kiện.
+  - Mở Trung tâm tác vụ từ thanh bên của Trang chủ. Trong dự án, hãy mở Trung tâm tác vụ từ thanh trên cùng. Thanh bên của dự án không có mục này. Các tác vụ nền vẫn tiếp tục khi bạn quay lại Trang chủ hoặc đóng thẻ dự án.
+  - Nhật ký dưới thanh tiến trình hiển thị các giai đoạn, lô và kết quả kèm thời gian. Ứng dụng từ chối cả tác vụ mới lẫn chỉnh sửa thông thường nếu có xung đột với tác vụ đang chạy. Trong lúc mô hình dịch, bạn vẫn có thể lưu bản dịch thủ công. Các thao tác gây mất dữ liệu như xóa hàng loạt bản dịch liên quan sẽ bị chặn. Hãy thử lại khi tác vụ hiện tại kết thúc.
+  - Bạn có thể lên lịch cho 15 loại tác vụ. Tính năng tự động quét văn bản nhúng chỉ dùng quy tắc cục bộ, không gọi mô hình và không cần xác nhận. Tác vụ kiểm tra chỉ áp dụng cho bản sao lưu trò chơi gốc đã liên kết với dự án đích.
   - Tác vụ tương tác có thể tạm dừng chờ xác nhận thủ công, chẳng hạn khi phát hiện bản dịch có sẵn hoặc cần rà soát văn bản nhúng. Hộp thoại tự mở lại khi làm mới trang.
-  - Các tác vụ cùng loại loại trừ nhau để tránh trùng. Có thể chọn **Dừng sau khi hoàn tất lô hiện tại** để chờ và lưu kết quả của các yêu cầu đã gửi, hoặc **Dừng ngay** để ngắt yêu cầu. Nhà cung cấp vẫn có thể tính phí cho yêu cầu đã gửi. Khi thử lại, ứng dụng chỉ xử lý các mục chưa hoàn tất trong phạm vi xác định được của tác vụ gốc.
+  - Có thể chọn **Dừng sau khi hoàn tất lô hiện tại** để chờ và lưu kết quả của các yêu cầu đã gửi, hoặc **Dừng ngay** để ngắt yêu cầu. Nhà cung cấp vẫn có thể tính phí cho yêu cầu đã gửi. Khi thử lại, ứng dụng chỉ xử lý các mục chưa hoàn tất trong phạm vi xác định được của tác vụ gốc.
+  - Khi dịch hàng loạt hội thoại hoặc văn bản giao diện, ứng dụng tự động thử lại nếu luồng phản hồi bị ngắt. Mỗi yêu cầu được thử tối đa 3 lần kể cả lần đầu và có thể bị tính phí nhiều lần. Tác vụ dừng nếu hết thời gian chờ phần đầu hoặc phần tiếp theo của phản hồi.
   - Trang thống kê sử dụng hiển thị xu hướng theo mô hình, loại Token và dự án, hỗ trợ định giá theo khung giờ và tính lại chi phí lịch sử. Có thể xem chi tiết trong nhật ký yêu cầu. Nhật ký ứng dụng lọc được theo từ khóa, mức độ và mô-đun, mặc định giữ 30 ngày.
+  - **Trang chủ → Cài đặt → Thống kê mức sử dụng → Hạn mức và ngân sách · Chỉ truy cập cục bộ** Cảnh báo ngân sách chỉ nhắc nhở. Ngân sách nghiêm ngặt chặn yêu cầu nếu không đủ số dư, thiếu đơn giá hoặc chưa xác minh mức phí tối đa.
 
 </details>
 
@@ -152,7 +171,11 @@ Bên cạnh quy trình dịch và xuất chính, công cụ còn có hai chế �
 
 ### 2. Bắt đầu trong ba bước
 
-1. **Khởi động ứng dụng**. Sau khi chạy, ứng dụng thường trực trong khay hệ thống. Nhấp phải biểu tượng khay để chọn **Mở giao diện**, **Mở trong trình duyệt** hoặc **Dừng dịch vụ** bất cứ lúc nào. Địa chỉ WebUI mặc định là `http://localhost:7861`.
+Trên Trang chủ, bạn có thể quản lý dự án, cấu hình mô hình, xem thống kê mức sử dụng và nhật ký ứng dụng.
+
+1. **Khởi động ứng dụng**. Sau khi chạy, ứng dụng thường trực trong khay hệ thống. Nhấp phải biểu tượng khay để chọn **Mở giao diện**, **Mở trong trình duyệt** hoặc **Dừng dịch vụ** bất cứ lúc nào. Địa chỉ WebUI mặc định là `http://localhost:7861`. **Tùy chọn → Dịch vụ LAN** · Mặc định tắt. Sau khi bật, kết nối qua HTTPS.
+   Theo mặc định, dịch vụ cục bộ thử cổng 7861 trước, còn dịch vụ LAN thử cổng 7862 trước. Nếu cổng ưu tiên đang được dùng hoặc được hệ thống dành riêng, dịch vụ sẽ tự động chọn một cổng trống và hiển thị cả địa chỉ ưu tiên lẫn địa chỉ thực tế. Các thiết lập vẫn giữ nguyên. Lần khởi động tiếp theo, dịch vụ sẽ thử lại cổng ưu tiên trước.
+   Xem địa chỉ HTTPS hiện tại trong phần cài đặt dịch vụ LAN. MCP dùng cổng mà dịch vụ cục bộ đang thực sự sử dụng. Nếu địa chỉ thay đổi, hãy sao chép URL mới của MCP bằng một lần nhấp trong phần cài đặt rồi cập nhật URL trong các ứng dụng khách bên ngoài.
 2. **Cấu hình mô hình AI**. Vào «Cấu hình mô hình» để thêm nhà cung cấp hoặc API tương thích OpenAI tùy chỉnh (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, v.v.). Kiểm tra cửa sổ ngữ cảnh và độ dài đầu ra tối đa, nhấp «Kiểm tra kết nối», rồi lưu và kích hoạt.
 3. **Nhập trò chơi và bắt đầu dịch**. Trong «Quản lý dự án», chọn thư mục trò chơi, kéo thả gói `.zip` hoặc dùng bản sao lưu trò chơi gốc, rồi chọn ngôn ngữ đích. Khi tạo dự án, công cụ tải Ren'Py SDK phù hợp nếu cần. Bạn cũng có thể tải thủ công trước trong «Cấu hình đường dẫn».
 
@@ -260,9 +283,9 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Thiết kế cốt lõi
-- **Tách frontend và backend**. FastAPI REST + SSE (máy chủ dùng cơ sở dữ liệu làm nguồn dữ liệu duy nhất cho sự kiện, truy vấn định kỳ rồi đẩy phần tăng thêm). Trình duyệt giữ trạng thái giao diện. Làm mới hoặc đóng trang không làm mất tác vụ.
+- **Tách frontend và backend** · FastAPI REST + SSE. Mỗi cửa sổ dùng một kết nối SSE để hiển thị tiến độ và phản hồi của mô hình theo thời gian thực. Khi kết nối lại, ứng dụng khôi phục các sự kiện đã lưu mà không gửi lại yêu cầu đến mô hình.
 - **Thường trực trong khay**. Dịch vụ, cửa sổ desktop và trình duyệt là các tiến trình độc lập. Tác vụ nền vẫn chạy khi đóng mọi giao diện.
-- **Lưu trạng thái tác vụ**. Tác vụ và luồng sự kiện được ghi vào `data/app.db`. Khi làm mới và kết nối lại, sự kiện tự phát lại. Tác vụ cùng loại loại trừ nhau. Trạng thái hủy được chuẩn hóa (`cancelled` không bị đánh dấu nhầm thành `failed`).
+- **Lưu trạng thái tác vụ**. Tác vụ và luồng sự kiện được ghi vào `data/app.db`. Khi làm mới và kết nối lại, sự kiện tự phát lại. Các tác vụ xung đột không thể chạy cùng lúc. Trạng thái hủy được chuẩn hóa (`cancelled` không bị đánh dấu nhầm thành `failed`).
 - **Cách ly SQLite**. Mỗi dự án có `project.db` riêng. Chế độ WAL và khóa tái nhập của từng đối tượng cơ sở dữ liệu tuần tự hóa việc đọc ghi đồng thời. Bản dịch được ghi vào cơ sở dữ liệu theo từng mục.
 - **Chẩn đoán lỗi**. Giao diện báo lỗi và nhật ký ứng dụng ghi ngữ cảnh đã loại thông tin nhạy cảm. Có thể xuất gói chẩn đoán khi cần.
 - **Xác định thư mục gốc dữ liệu**. Thứ tự ưu tiên của `rt_home` là `RT_HOME` → con trỏ nền tảng → con trỏ cạnh chương trình → thư mục portable ghi được hoặc thư mục dữ liệu nền tảng.
@@ -278,7 +301,7 @@ renpy-translator/
 ├── tests/                     # Kiểm thử pytest (tự sửa lỗi khi xuất / thử lại lô / kiểm tra trước khi di chuyển)
 ├── server/                    # Backend FastAPI
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Hệ thống tác vụ (lưu vào db + SSE qua truy vấn định kỳ + ask/answer + hủy và loại trừ lẫn nhau)
+│   ├── jobs/                  # Lịch sử tác vụ, tiến độ, xác nhận, hủy và ngăn xung đột
 │   ├── mcp_service/           # Lớp tích hợp MCP (Streamable HTTP @ /mcp + bộ công cụ chọn lọc hoặc đầy đủ)
 │   └── api/                   # Tuyến REST (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend Vue 3 + Vite + TS + Naive UI

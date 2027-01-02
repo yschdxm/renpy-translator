@@ -56,7 +56,7 @@ class RPAExtractor:
         self.supported_versions = ['RPA-3.0', 'RPA-2.0', 'RPA-1.0']
 
     def extract_rpa(self, rpa_path: str, output_dir: str = None,
-                    only=None) -> Dict[str, bytes]:
+                    only=None, progress=None) -> Dict[str, bytes]:
         """解包.rpa文件。only(filename) 返回 False 的条目跳过（不解、不写）。"""
         rpa_path = Path(rpa_path)
 
@@ -138,7 +138,8 @@ class RPAExtractor:
 
             # 提取文件
             extracted = {}
-            for filename, file_info in index.items():
+            from services.transfer_progress import tracked
+            for filename, file_info in tracked(index.items(), progress, '正在检查归档条目'):
                 try:
                     # 解码文件名
                     if isinstance(filename, bytes):

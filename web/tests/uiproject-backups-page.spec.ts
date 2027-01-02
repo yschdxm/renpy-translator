@@ -8,6 +8,7 @@ import { applyPreferences } from '../src/i18n'
 import { api, toastError } from '../src/api/client'
 import { isGui, openFolder, pickDirectory } from '../src/api/native'
 import type { Inventory } from '../src/composables/preferences'
+import { useProjectsStore } from '../src/stores/projects'
 
 const push = vi.fn()
 const success = vi.fn()
@@ -163,6 +164,12 @@ describe('BackupsPage 游戏备份管理', () => {
     const wrapper = mountPage()
     await flushPromises()
     expect(toastError).toHaveBeenCalledOnce()
+    expect(wrapper.get('[role="alert"]').text()).toContain('加载失败')
+    vi.mocked(api.get).mockResolvedValueOnce(sampleInventory).mockResolvedValueOnce([])
+    await wrapper.get('button[aria-label="重试"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('原游戏备份')
     wrapper.unmount()
   })
 
@@ -170,7 +177,7 @@ describe('BackupsPage 游戏备份管理', () => {
     vi.mocked(isGui).mockReturnValue(true)
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url === '/api/backups') return sampleInventory
-      return [{ name: 'alpha' }]
+      return [{ name: 'alpha', project_id: 'original', generation: 2 }]
     })
     vi.mocked(api.post).mockResolvedValueOnce({ job_id: 'verify-1' })
 
@@ -181,8 +188,11 @@ describe('BackupsPage 游戏备份管理', () => {
     expect(openFolder).toHaveBeenCalledWith('D:/backups')
 
     const repairBtn = wrapper.findAll('button').find(b => b.text() === '修复 alpha')!
+    useProjectsStore().list[0].project_id = 'reused'
     await repairBtn.trigger('click')
-    expect(push).toHaveBeenCalledWith({ path: '/projects', query: { repair: 'alpha' } })
+    expect(push).toHaveBeenCalledWith({
+      path: '/projects', query: { repair: 'alpha', project_id: 'original', generation: '2' },
+    })
 
     const fromBackupBtns = wrapper.findAll('button').filter(b => b.text() === '从备份建项')
     // 默认按时间倒序：Gamma(missing) / Beta(verified=false) / Alpha(ok)
@@ -206,6 +216,14 @@ describe('BackupsPage 游戏备份管理', () => {
     await flushPromises()
 
     const checkboxes = wrapper.findAllComponents(NCheckbox)
+    checkboxes[1].vm.$emit('update:checked', true)
+    await flushPromises()
+    expect(checkboxes[0].props('indeterminate')).toBe(true)
+    const search = wrapper.get('.page-filters input')
+    await search.setValue('missing')
+    await search.setValue('')
+    expect(checkboxes[0].props('indeterminate')).toBe(false)
+    expect(wrapper.findAll('button').some(b => b.text().startsWith('删除所选'))).toBe(false)
     // checkboxes[0] is 全选当前列表
     checkboxes[0].vm.$emit('update:checked', true)
     await flushPromises()

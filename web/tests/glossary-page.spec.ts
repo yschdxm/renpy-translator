@@ -21,6 +21,44 @@ vi.mock('naive-ui', async importOriginal => ({
 function result(en_term: string) {
   return { total: 1, rows: [{ en_term, cn_term: '港口', source: 'manual', term_type: 'ui', created_at: '' }] }
 }
+const env = vi.hoisted(() => ({projectId:''}))
+vi.mock('../src/workspace', async original => ({
+  ...await original<typeof import('../src/workspace')>(), get projectId(){ return env.projectId },
+}))
+
+it.each([true,false])('明确点击下一行才提交，成功后才进入下一行，保存成功 %s', async success => {
+  env.projectId = 'glossary-project'
+  const first = {...result('A').rows[0],id:'a'}
+  const second = {...result('B').rows[0],id:'b',cn_term:'下一条'}
+  vi.mocked(api.get).mockResolvedValueOnce({total:2,rows:[first,second]})
+    .mockResolvedValueOnce({total:2,rows:[{...first,cn_term:'新译名'},{...second,cn_term:'刷新后'}]})
+  let finish!: () => void
+  vi.mocked(api.patch).mockImplementationOnce(() => new Promise((resolve,reject) => {
+    finish = () => success ? resolve({}) : reject(Error('conflict'))
+  }))
+  const wrapper = mount(() => h(NConfigProvider, null, () => h(GlossaryPage)))
+  try {
+    await flushPromises()
+    const cell = (value:string) => wrapper.findAll('span').find(el => el.text() === value && el.attributes('style')?.includes('cursor'))!
+    await cell('港口').trigger('click')
+    const input = wrapper.get('tbody input')
+    await input.setValue('新译名')
+    await input.trigger('blur')
+    expect(api.patch).not.toHaveBeenCalled()
+    await cell('下一条').trigger('click')
+    await cell('下一条').trigger('click')
+    expect(api.patch).toHaveBeenCalledExactlyOnceWith('/api/current/glossary/A', {cn_term:'新译名',term_type:'ui',expected_id:'a'})
+    finish()
+    await flushPromises()
+    expect((wrapper.get('tbody input').element as HTMLInputElement).value).toBe(success ? '刷新后' : '新译名')
+    if (!success) expect(toastError).toHaveBeenCalledOnce()
+  } finally {
+    wrapper.unmount()
+    const {writeDraft} = await import('../src/lib/workspaceDraft')
+    writeDraft('glossary.edit',null,false)
+    env.projectId = ''
+  }
+})
 beforeEach(() => { setActivePinia(createPinia()) })
 afterEach(() => vi.resetAllMocks())
 
@@ -73,7 +111,7 @@ it('空表展示具体的术语提示', async () => {
   const wrapper = mount(() => h(NConfigProvider, null, () => h(GlossaryPage)))
   try {
     await flushPromises()
-    expect(wrapper.text()).toContain('暂无术语')
+    expect(wrapper.text()).toContain('暂无数据')
   } finally {
     wrapper.unmount()
   }

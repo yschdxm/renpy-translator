@@ -109,7 +109,7 @@ def _coverage(data: bytes, sample: str) -> tuple[str, list[str]]:
 
 
 def build_font_preview(project: str, game_root: Path, locale: str,
-                       default: str, replacements: str) -> dict | None:
+                       default: str, replacements: str, sid: str) -> dict | None:
     """Describe a mapped font for a known target; omit URLs for unusable files."""
     sample = EXPORT_FONT_SAMPLES.get(locale)
     path = mapped_preview_font(game_root, default, replacements) if sample else None
@@ -125,7 +125,7 @@ def build_font_preview(project: str, game_root: Path, locale: str,
     except (OSError, ValueError, OverflowError):
         return preview
     query = urlencode(dict(project=project, name=path.name, locale=locale, revision=font_revision(data)))
-    base = '/api/current/export/font'
+    base = f'/api/sessions/{sid}/export/font'
     # The download identifies the actual font. The export UI uses its FreeType
     # image so that missing glyphs cannot be replaced by the browser's fonts.
     return preview | dict(

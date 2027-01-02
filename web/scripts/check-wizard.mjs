@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
 
-const server = await preview({preview:{host:'127.0.0.1', port:0, open:false}})
+// 关闭页面时 Playwright 可能已移除网络拦截。预览服务不得继承开发环境的 API 代理。
+const server = await preview({configFile:false, preview:{host:'127.0.0.1', port:0, open:false}})
 const browser = await chromium.launch(process.platform === 'win32' ? { channel:'msedge' } : {})
 try {
   for (const [width,height,scale,existing] of [
@@ -15,6 +16,7 @@ try {
     page.on('pageerror', e => errors.push(e.message))
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
     let saved
+    let draftRevision = 0
     let checkCount = 0
     await page.route('**/api/**', route => {
       const path = new URL(route.request().url()).pathname
@@ -24,12 +26,10 @@ try {
       }
       if (path === '/api/updates/check') checkCount++
       if (path === '/api/events') return route.fulfill({status:204})
+      if (path === '/api/home/drafts/save') return route.fulfill({json:{revision:++draftRevision}})
       const result = {
-        '/api/current/embedded/review/count': { counts:{check:0}, scanning:false },
-        '/api/current/names/review/count': { count:0, conflict:0 },
-        '/api/current/export/info': { markup_issues:{count:0} },
-        '/api/projects/demo/packages': [],
-        '/api/session': { current_project:existing ? 'demo' : '', has_translator:existing, stats:{} },
+        '/api/home/drafts/read': {language:'', records:{}},
+        '/api/bootstrap': { current_project:'', has_translator:false, model_configured:existing, stats:{} },
         '/api/projects': [], '/api/jobs': [], '/api/configs': [], '/api/config-presets': [],
         '/api/preferences': {
           completed:!!saved, existing, home:'demo', default_dir:'backups',

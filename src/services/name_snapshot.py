@@ -5,7 +5,7 @@ from itertools import islice
 
 from services.name_matching.analyzer import ANALYZER_VERSION
 
-VERSION = '3/positions/' + ANALYZER_VERSION
+VERSION = '4/positions/' + ANALYZER_VERSION
 
 
 def read_summary(db):
@@ -55,7 +55,7 @@ def decode_index(snapshot):
 
 
 def save_scan(db, *, force=False, cancel=None, progress=None):
-    """只在用户发起审查/刷新时运行。计算期间若有编辑，不发布过期快照。"""
+    """建项或用户发起审查/刷新时运行。计算期间若有编辑，不发布过期快照。"""
     from services.name_review import group, build_discovery_summary, compute_mutually_exclusive_buckets
     from services.name_policy import build_role_report
 
@@ -71,7 +71,7 @@ def save_scan(db, *, force=False, cancel=None, progress=None):
     def phase(start, end, label):
         def advance(done, total):
             report(start + (end - start) * done / max(1, total),
-                   f'{label}（{done:,}/{total:,} 条）')
+                   f'{label}... ({done}/{total})' if total else f'{label}...')
         return advance
 
     check_cancel()
@@ -147,7 +147,9 @@ def patch_review_pages(conn, before, after, touched, summary):
     keys = {r['key'] for r in touched}
 
     def pending_roles(row):
-        return row.get('role_unresolved_spans') if group(row) == 'check' else None
+        if group(row) == 'check':
+            return row.get('role_unresolved_spans') or row.get('reverse_role')
+        return None
 
     if len(keys) > 512 or any(k not in after or (pending_roles(before[k]) or []) !=
                              (pending_roles(after[k]) or []) for k in keys):

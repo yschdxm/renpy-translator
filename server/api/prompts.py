@@ -17,8 +17,11 @@ router = APIRouter(prefix='/prompts', tags=['prompts'])
 
 
 def _layers(state):
-    return {'global': ps.get_global_overrides(),
-            'project': ps.get_project_overrides() if state.db is not None else {}}
+    if getattr(state, 'workspace_id', ''):
+        project, damaged = prompt_history.project_layer(state.db)
+    else:
+        project, damaged = ps.get_project_overrides() if state.db is not None else {}, ''
+    return {'global': ps.get_global_overrides(), 'project': project}, damaged
 
 
 def _template_locale(value: str | None) -> str:
@@ -28,12 +31,12 @@ def _template_locale(value: str | None) -> str:
     return locale
 
 
-def _revision(state, layers, locale):
+def _revision(state, layers, locale, damaged=''):
     # 别的语言可以独立编辑，共享语言规则仍参与冲突检查。
     keys = {ps.storage_key(pid, locale) for pid in ps.REGISTRY}
     visible = {scope: {k: v for k, v in layer.items() if k in keys}
                for scope, layer in layers.items()}
-    raw = json.dumps([state.current_project, locale, visible], sort_keys=True)
+    raw = json.dumps([state.current_project, locale, visible], sort_keys=True) + damaged
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
@@ -75,15 +78,18 @@ async def list_prompts(state: AppState = Depends(get_state), template_locale: st
 
     def read():
         # 与保存和项目切换互斥，保证来源、覆盖和 revision 来自同一快照。
-        with ps.using_language(locale):
-            return _catalog(state, locale)
+        from llm_client import bind_request_context
+        layers, damaged = _layers(state)
+        with ps.using_language(locale), bind_request_context(extra={
+            'prompt_layers': (layers['project'], layers['global']),
+        }):
+            return _catalog(state, locale, layers, damaged)
 
     catalog = await state.db_call(read)
     return {**catalog, 'ui_locale': ps.ui_locale()}
 
 
-def _catalog(state, locale):
-    layers = _layers(state)
+def _catalog(state, locale, layers, damaged):
     prompts = []
     for pid in ps.REGISTRY:
         d = ps.localized(pid, locale)
@@ -112,7 +118,7 @@ def _catalog(state, locale):
     return {'prompts': prompts, 'categories': list(dict.fromkeys(p['category'] for p in prompts)),
             'has_project': state.db is not None, 'project': state.current_project,
             'template_locale': locale,
-            'revision': _revision(state, layers, locale)}
+            'damaged': bool(damaged), 'revision': _revision(state, layers, locale, damaged)}
 
 
 class TargetConfirmation(BaseModel):
@@ -194,11 +200,13 @@ def _check_project(state, project):
 
 def _write(state, pid, req, locale, text=None):
     """在同一把 db_lock 内比对、更新并发布，避免并发保存丢掉其他条目。"""
-    layers = _layers(state)
+    if hasattr(state, 'workspace_id') and req.scope != ('project' if state.workspace_id else 'global'):
+        raise ApiError(409, 'BAD_SCOPE', '请确认编辑作用域')
+    layers, damaged = _layers(state)
     key = ps.storage_key(pid, locale) if pid is not None else None
     if req.scope != 'global' and (text is not None or req.project is not None):
         _check_project(state, req.project)
-    if ((req.revision is not None and req.revision != _revision(state, layers, locale))
+    if (((damaged or req.revision is not None) and req.revision != _revision(state, layers, locale, damaged))
             or ('expected' in req.model_fields_set and req.scope in layers
                 and req.expected != layers[req.scope].get(key))):
         raise ApiError(409, 'PROMPT_CHANGED', '提示词已在其他窗口修改，请重新加载后再操作')
@@ -216,7 +224,7 @@ def _write(state, pid, req, locale, text=None):
                     updated.pop(ps.storage_key(registered, locale), None)
         else:
             updated.pop(key, None)
-        if updated != old:
+        if updated != old or (scope == 'project' and damaged):
             changes[scope] = updated
     if 'global' in changes:
         if 'project' in changes:
@@ -251,7 +259,8 @@ async def save_prompt(pid: str, req: PromptSaveIn, state: AppState = Depends(get
         errors = [w['message'] for w in warnings if w['kind'] != 'missing_placeholder']
         if errors or missing:
             raise ApiError(400, 'BAD_PROTOCOL', '请检查协议模板中的必填变量与固定标记')
-    await state.db_call(_write, state, pid, req, locale, req.text)
+    with state.jobs.reserve('prompt.edit', '保存提示词', state.current_project):
+        await state.db_call(_write, state, pid, req, locale, req.text)
     state.logger.info(f'提示词已保存: {pid}（{req.scope}）', panel='projects')
     return {'ok': True, 'warnings': warnings}
 
@@ -262,7 +271,8 @@ async def reset_prompt(pid: str, req: PromptResetIn | None = None,
     _check_pid(pid, write=True)
     req = req or PromptResetIn()
     _check_scope(req.scope, both=True)
-    await state.db_call(_write, state, pid, req, _template_locale(req.template_locale))
+    with state.jobs.reserve('prompt.edit', '恢复提示词', state.current_project):
+        await state.db_call(_write, state, pid, req, _template_locale(req.template_locale))
     state.logger.info(f'提示词已恢复默认: {pid}（{req.scope}）', panel='projects')
     return {'ok': True}
 
@@ -272,6 +282,7 @@ async def reset_all(state: AppState = Depends(get_state), req: PromptResetIn | N
     req = req or PromptResetIn()
     _check_scope(req.scope, both=True)
     locale = _template_locale(req.template_locale)
-    await state.db_call(_write, state, None, req, locale)
+    with state.jobs.reserve('prompt.edit', '恢复提示词', state.current_project):
+        await state.db_call(_write, state, None, req, locale)
     state.logger.info(f'已恢复 {locale} 提示词默认值（保留共享语言规则）', panel='projects')
     return {'ok': True}

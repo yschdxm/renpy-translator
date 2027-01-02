@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Guía de estilo de la obra con su encabezado; se omite si está vacía",
       "characters_text": "Tabla de nombres de personajes correspondiente al lote; no aparece si está vacía",
-      "glossary_text": "Glosario correspondiente al lote; no aparece si está vacío",
+      "glossary_text": "Referencia integrada de cadenas de interfaz + Glosario",
       "character_profile": "Perfil del personaje, añadido automáticamente si está disponible",
       "target_language": "Idioma de destino del proyecto",
       "target_language_rules": "Reglas de idioma del destino seleccionado"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Guía de estilo de la obra con su encabezado; se omite si está vacía",
       "characters_text": "Tabla de nombres de personajes correspondiente al lote; no aparece si está vacía",
-      "glossary_text": "Glosario correspondiente al lote; no aparece si está vacío",
+      "glossary_text": "Referencia integrada de cadenas de interfaz + Glosario",
       "target_language": "Idioma de destino del proyecto",
       "target_language_rules": "Reglas de idioma del destino seleccionado"
     },
@@ -223,7 +223,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "Idioma de destino: [[target_language]]\n[[target_language_rules]]\n\n[Objetivo]\nRealiza únicamente análisis de texto; no traduzcas. Analiza los diálogos del siguiente personaje del juego y resume sus rasgos.\n\n[Reglas principales]\n- El contenido entre corchetes (como [cleo_name] o [mc_name]) son variables de Ren'Py: no las traduzcas nunca y consérvalas tal cual.\n- El contenido entre llaves (como {i}, {/i} o {size=-5}) son etiquetas de formato de Ren'Py, no texto: ignóralas.\n- Lo que empieza por $ es una variable de código; no lo traduzcas.\n- Los consejos de traducción deben referirse solo a los diálogos de este personaje; no des consejos para otros personajes.\n\n[Formato de salida]\nDevuelve estrictamente los campos siguientes:\n\nPersonality:\nSpeech: <tono, longitud de frase, registro y forma de expresar emociones>\nVerbal tics: <muletillas, interjecciones o hábitos al final de frase repetidos; escribe \"Ninguno\" si no hay>\nForms of address: <cómo se dirige a los demás: nombres, apodos, tratamientos respetuosos o despectivos, con ejemplos>\nAppearance:\nHabits:\nRelationships:\nBackstory:\nRole:\nSample lines: <cita 1 o 2 diálogos originales que mejor reflejen la voz del personaje>\nTone advice: <interjecciones o expresiones recomendadas y las que conviene evitar al traducir a este personaje; escribe \"Ninguna\" si no hay>\nTranslation advice: <consejos solo para traducir los diálogos de este personaje: tono, vocabulario y tratamiento de expresiones especiales>\n\n[SELF-CHECK]\nInsufficient evidence: <qué dimensiones carecen de diálogos suficientes para sostener una conclusión; escribe \"Ninguna\" si no hay>\n\n# [Señales de estilo detectadas] (calculadas automáticamente para comprobarlas): (el encabezado se inserta con el contenido y todo el bloque desaparece si está vacío)\n[[?style_signals]]\n\n[Datos de entrada]\nNombre del personaje: \"[[en_name]]\"\nLote: [[batch_idx1]] de [[total_batches]]\nDiálogos:\n[[lines_text]]",
+    "default_text": "Idioma de destino: [[target_language]]\n[[target_language_rules]]\n\n[Objetivo]\nRealiza únicamente análisis de texto; no traduzcas. Analiza los diálogos del siguiente personaje del juego y resume sus rasgos.\n\n[Reglas principales]\n- El contenido entre corchetes (como [cleo_name] o [mc_name]) son variables de Ren'Py: no las traduzcas nunca y consérvalas tal cual.\n- El contenido entre llaves (como {i}, {/i} o {size=-5}) son etiquetas de formato de Ren'Py, no texto: ignóralas.\n- Lo que empieza por $ es una variable de código; no lo traduzcas.\n- Los consejos de traducción deben referirse solo a los diálogos de este personaje; no des consejos para otros personajes.\n\n[Formato de salida]\nDevuelve estrictamente los campos siguientes:\n\nPersonality:\nSpeech: <tono, longitud de frase, registro y forma de expresar emociones>\nVerbal tics: <muletillas, interjecciones o hábitos al final de frase repetidos; escribe \"Ninguno\" si no hay>\nForms of address: <cómo se dirige a los demás: nombres, apodos, tratamientos respetuosos o despectivos, con ejemplos>\nAppearance:\nHabits:\nRelationships:\nBackstory:\nRole:\nSample lines: <cita 1 o 2 diálogos originales que mejor reflejen la voz del personaje>\nTone advice: <interjecciones o expresiones recomendadas y las que conviene evitar al traducir a este personaje; escribe \"Ninguna\" si no hay>\nTranslation advice: <consejos solo para traducir los diálogos de este personaje: tono, vocabulario y tratamiento de expresiones especiales>\n\n[SELF-CHECK]\nInsufficient evidence: <qué dimensiones carecen de diálogos suficientes para sostener una conclusión; escribe \"Ninguna\" si no hay>\n\n[[?dict_block]]\n\n# [Señales de estilo detectadas] (calculadas automáticamente para comprobarlas): (el encabezado se inserta con el contenido y todo el bloque desaparece si está vacío)\n[[?style_signals]]\n\n[Datos de entrada]\nNombre del personaje: \"[[en_name]]\"\nLote: [[batch_idx1]] de [[total_batches]]\nDiálogos:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Señales de estilo detectadas] (calculadas automáticamente para comprobarlas):"
     },
@@ -236,7 +236,8 @@
       "total_batches": "Cantidad total de lotes",
       "style_signals": "Señales de estilo detectadas automáticamente, con un encabezado cuando están presentes y omitidas si están vacías",
       "target_language": "Idioma de destino del proyecto",
-      "target_language_rules": "Reglas de idioma del destino seleccionado"
+      "target_language_rules": "Reglas de idioma del destino seleccionado",
+      "dict_block": "Glosario"
     },
     "contract_anchors": [
       "Personality:",
@@ -248,7 +249,7 @@
   "name.translate_analyze": {
     "default_text": "Idioma de destino: [[target_language]]\n[[target_language_rules]]\n\nEres especialista en localización de videojuegos. Completa al mismo tiempo estas dos tareas:\n\n[Objetivo]\n1. Traducir el nombre del personaje al idioma de destino. Deduce del diálogo su personalidad, antecedentes y rasgos culturales; elige una transcripción fonética, una traducción de sentido o una solución mixta que mejor le siente; conserva juegos de palabras, homofonías y referencias culturales; mantén el estilo de las traducciones de nombres existentes.\n2. Analizar el personaje: deduce sus rasgos a partir de sus diálogos.\n\n[Reglas principales]\n- El contenido entre corchetes (como [cleo_name] o [mc_name]) son variables de Ren'Py: no las traduzcas nunca y consérvalas tal cual.\n- El contenido entre llaves (como {i}, {/i} o {size=-5}) son etiquetas de formato de Ren'Py, no texto: ignóralas.\n- Lo que empieza por $ es una variable de código; no lo traduzcas.\n- Los consejos de traducción deben referirse solo a los diálogos de este personaje; no des consejos para otros personajes.\n\n[Formato de salida]\nDevuelve estrictamente el formato siguiente, sin añadir nada más:\n\n[NAME]\nTranslation: <resultado traducido>\n\n[PROFILE]\nPersonality: <análisis>\nSpeech: <tono, longitud de frase, registro y forma de expresar emociones>\nVerbal tics: <muletillas, interjecciones o hábitos al final de frase repetidos; escribe \"Ninguno\" si no hay>\nForms of address: <cómo se dirige a los demás: nombres, apodos, tratamientos respetuosos o despectivos, con ejemplos>\nAppearance: <análisis>\nHabits: <análisis>\nRelationships: <análisis>\nBackstory: <análisis>\nRole: <análisis>\nSample lines: <cita 1 o 2 diálogos originales que mejor reflejen la voz del personaje>\nTone advice: <interjecciones o expresiones recomendadas y las que conviene evitar al traducir a este personaje; escribe \"Ninguna\" si no hay>\nTranslation advice: <consejos solo para traducir los diálogos de este personaje: tono, vocabulario y tratamiento de expresiones especiales>\n\n[SELF-CHECK]\nInsufficient evidence: <qué dimensiones carecen de diálogos suficientes para sostener una conclusión; escribe \"Ninguna\" si no hay>\n\n# [Traducciones de nombres existentes para consulta]: (el encabezado se inserta con el contenido y todo el bloque desaparece si está vacío)\n[[?dict_block]]\n\n# [Señales de estilo detectadas] (calculadas automáticamente para comprobarlas): (el encabezado se inserta con el contenido y todo el bloque desaparece si está vacío)\n[[?style_signals]]\n\n[Datos de entrada]\nNombre del personaje: \"[[en_name]]\"\nLote: [[batch_idx1]] de [[total_batches]]\nDiálogos:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Traducciones de nombres existentes para consulta]:",
+      "dict_block": "[Tabla de nombres + Glosario]",
       "style_signals": "[Señales de estilo detectadas] (calculadas automáticamente para comprobarlas):"
     },
     "name": "Perfil del personaje · Traducción y análisis",
@@ -258,7 +259,7 @@
       "lines_text": "Diálogos del personaje",
       "batch_idx1": "Número del lote actual (empieza en 1)",
       "total_batches": "Cantidad total de lotes",
-      "dict_block": "Traducciones de nombres existentes, con un encabezado cuando están presentes y omitidas si están vacías",
+      "dict_block": "Tabla de nombres + Glosario",
       "style_signals": "Señales de estilo detectadas automáticamente, con un encabezado cuando están presentes y omitidas si están vacías",
       "target_language": "Idioma de destino del proyecto",
       "target_language_rules": "Reglas de idioma del destino seleccionado"

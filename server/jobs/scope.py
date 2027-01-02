@@ -16,11 +16,11 @@ def _version(row):
         'variable', 'display_name', 'source_lang', 'tl_language')])
 
 
-def _context(db, project, *, create=False):
+def _context(db, project):
     identity = db.get_meta('translation_project_id')
-    if not identity and create:
-        identity = uuid.uuid4().hex
-        db.set_meta('translation_project_id', identity)
+    if not identity:
+        # 尚未登记的独立库只允许在同一打开实例复核。持久身份由项目目录管理。
+        identity = vars(db).setdefault('_translation_scope_nonce', uuid.uuid4().hex)
     context = [identity, project, db.get_meta('tl_target_language') or 'chinese',
                db.get_source_language_profiles()]
     # 旧库保持历史摘要算法，新项目额外绑定目标代码和精确目录。
@@ -57,26 +57,60 @@ def _prompt_version(db, content: str) -> str:
         return ps.prompt_signature(*keys)
 
 
+class _LiveScope(dict):
+    """仅运行时保留仓库引用。JSON 持久化只写字典条目，恢复任务重新捕获。"""
+
+    def __init__(self, db, **values):
+        super().__init__(values)
+        self._db = db
+
+    def check_batch(self, ids: tuple[int, ...]) -> None:
+        """工作线程只复查本次实际发送的子集，排队或退避期间的人工修改优先。"""
+        from llm_client import FatalAPIError
+        if not ids or any(str(i) not in self['entries'] for i in ids):
+            raise FatalAPIError(409, '请求超出原任务范围，请重新选择')
+        if (self._db.get_meta('translation_project_id') != self['project_id']
+                or int(self._db.get_meta('workspace_generation') or 1) != self['generation']):
+            raise FatalAPIError(409, '请求的项目或内容代次与原任务不符')
+        rows = self._db.get_selected_texts(self['content'], list(ids))
+        if len(rows) != len(ids) or any(
+                row['is_translated'] or (row['translated_text'] or '').strip()
+                or _version(row) != self['entries'][str(row['id'])][0] for row in rows):
+            raise FatalAPIError(409, '排队期间原文或译文已变化，请重新选择')
+
+
 def capture(db, project, content, rows, mode=''):
     entries = {}
     for row in rows:
         action = (row.get('resume_action') or name_actions(row, mode)) if content == 'names' else 'translate'
         if action:
             entries[str(row['id'])] = [_version(row), action]
-    return dict(context=_context(db, project, create=True), content=content, mode=mode,
-                entries=entries, prompts=_prompt_version(db, content))
+    return _LiveScope(db, context=_context(db, project), content=content, mode=mode,
+                      project_id=db.get_meta('translation_project_id'),
+                      generation=int(db.get_meta('workspace_generation') or 1),
+                      entries=entries, prompts=_prompt_version(db, content))
 
 
-def remaining(db, project, scope):
-    if not scope or scope.get('content') not in ('dialogue', 'ui', 'names'):
+def remaining(db, project, scope, *, preview_texts=False):
+    if (not isinstance(scope, dict) or scope.get('content') not in ('dialogue', 'ui', 'names')
+            or not isinstance(scope.get('entries'), dict) or not scope.get('context')
+            or any(not isinstance(entry, list) or len(entry) != 2 or not entry[0]
+                   or entry[1] not in (('name', 'analyze', 'both') if scope['content'] == 'names'
+                                       else ('translate',)) for entry in scope['entries'].values())):
         raise ApiError(409, 'NO_SCOPE', '未保存原任务范围，请回到原页面重新选择')
-    if scope['context'] != _context(db, project):
+    if (scope['context'] != _context(db, project)
+            or ('project_id' in scope and scope['project_id'] != db.get_meta('translation_project_id'))
+            or scope.get('generation', 1) != int(db.get_meta('workspace_generation') or 1)):
         raise ApiError(409, 'SCOPE_CHANGED', '项目或语言已变化，请打开原项目并核对语言')
     content = scope['content']
     if scope.get('prompts') and scope['prompts'] != _prompt_version(db, content):
         raise ApiError(409, 'SCOPE_CHANGED', '提示词语言或内容已更改，请回到原页面核对后重新选择')
     if content == 'names':
         rows = db.get_characters()
+    elif preview_texts:
+        # The failure picker may inspect several tasks. Avoid scanning the whole
+        # game for each one. Apply the identical version and manual-edit checks.
+        rows = db.get_selected_texts(content, [int(key) for key in scope['entries']])
     else:
         rows = db.get_dialogues_filtered() if content == 'dialogue' else db.get_ui_texts_filtered()
     result = []

@@ -51,17 +51,22 @@ def project_history(db):
     return json.loads(db.get_meta('prompt_history') or '{}')
 
 
-def save_project(db, overrides):
+def project_layer(db) -> tuple[dict[str, str], str]:
+    """仅供工作台核对及修复。返回可读覆盖和损坏时的原值，正常时第二项为空。"""
     raw = db.get_meta('prompt_overrides') or '{}'
-    backup = {}
     try:
         before = json.loads(raw)
-        if not isinstance(before, dict):
-            raise ValueError
     except ValueError:
-        # 旧库可能有损坏的覆盖，保留原文后允许修复。
-        before = {}
-        backup['prompt_overrides_damaged'] = raw
+        return {}, raw
+    if not isinstance(before, dict):
+        return {}, raw
+    valid = {key: value for key, value in before.items() if isinstance(value, str)}
+    return valid, raw if len(valid) != len(before) else ''
+
+
+def save_project(db, overrides):
+    before, damaged = project_layer(db)
+    backup = {'prompt_overrides_damaged': damaged} if damaged else {}
     history = _updated(project_history(db), before, overrides)
     db.set_meta_many({
         **backup,

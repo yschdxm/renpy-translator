@@ -2,6 +2,14 @@
 
 [README](README.md) · [Downloaden](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**Importeren**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+Een ZIP kan mappen, een ingesloten ZIP met het spel of een APK met RPA-bestanden bevatten. Je kunt ook losse RPA-bestanden samen met het hoofdpakket selecteren. Pak bij meerdere spellen of platforms de buitenste ZIP uit en kies één editie.
+
+Origineel pakket van dezelfde versie voor het doelplatform (optioneel) · ZIP / APK / XAPK / APKS
+
+**Exporteren**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimenteel)
+
 Importeer een gamemap of ZIP-bestand in een lokaal project met de Ren'Py-vertaaltool, controleer de vertalingen en exporteer een speelbare kopie om te testen.
 
 > Importeer alleen games die je vertrouwt en mag verwerken. Verzoeken aan het model kunnen brontekst, vertalingen en context bevatten. Er kunnen kosten aan verbonden zijn. Begin met een kleine proefvertaling.
@@ -9,6 +17,8 @@ Importeer een gamemap of ZIP-bestand in een lokaal project met de Ren'Py-vertaal
 Modelinstellingen → Nieuw project → Namen en personages → UI-strings → Dialoog → Lettertype-instellingen → Spel exporteren
 
 ## 1. Modelinstellingen
+
+Startpagina → Instellingen → Modelinstellingen
 
 ![Modelinstellingen](../screenshots/07-settings.png)
 
@@ -46,6 +56,16 @@ Exporteer vóór een upgrade van de app eerst een projectpakket, sluit de achter
 
 ![Projectbeheer](../screenshots/01-projects.png)
 
+Sla wijzigingen op en sluit de projecttabbladen in alle vensters voordat je het project herstelt of bijwerkt.
+
+Op de startpagina beheer je projecten, stel je modellen in en bekijk je het gebruik en de app-logboeken. Vanuit de projectbibliotheek op de startpagina kun je meerdere projecten tegelijk openen. Je werkt aan elk project op een eigen tabblad.
+
+Wil je twee projecten naast elkaar zien, sleep dan een tabblad uit het venster. Als het nieuwe venster niet opengaat, blijft het oorspronkelijke tabblad open. Tijdens het slepen volgt het tabblad de muisaanwijzer.
+
+Projecten gebruiken standaard het algemene model. Kies eventueel een andere configuratie onder ‘Vertaalmodus’ in het project. Als u deze verwijdert, kiest u een nieuwe voordat u weer aanvragen verzendt.
+
+Sleep het projecttabblad naar de tabbladbalk van een ander venster om het daarheen te verplaatsen. Een extra venster sluit automatisch zodra je het laatste tabblad verplaatst of sluit. Lokale concepten worden automatisch bewaard. Kies Opslaan om de wijzigingen in het project toe te passen. Kies Concept · Exporteren in de projectbibliotheek om ook concepten op te halen die u bij het verwijderen van een project hebt bewaard. Via LAN blijven concepten alleen in de huidige browsersessie staan.
+
 Het projectpakket bewaart het vertaalwerk, de back-up van het originele spel dient om te herstellen of een nieuw project te maken, en het geëxporteerde spel is om te testen. De drie kunnen elkaar niet vervangen.
 
 ### Nieuw project
@@ -56,11 +76,13 @@ Bij een nieuw project kies je één van de 41 doeltalen. De standaard doeltaal v
 
 Kies de hoofdmap van het originele spel met een submap `game/`, een ZIP of de back-up van het originele spel. Een bestaand projectpakket kun je in de projectbibliotheek importeren. Bij het aanmaken pakt het programma zo nodig `.rpa` uit, roept het unrpyc aan voor `.rpyc`-bestanden zonder broncode, genereert het met de Ren'Py-SDK de vertaaltemplates en importeert het die in SQLite. Het Windows-pakket bevat de decompilatiecomponenten.
 
-Heeft het spel al een vertaling in de doeltaal, dan kun je een van de volgende acties kiezen.
+Als er tijdens het aanmaken of bijwerken van een project op de achtergrond bestaande vertalingen worden gevonden, verschijnt opnieuw een bevestigingsvenster.
 
-- **Vertalingen behouden en verder vertalen** Bestaande vertalingen blijven behouden en alleen lege items worden vertaald. Staan er verschillende vertalingen in de map, controleer dan eerst de scriptlaag en de mappen.
-- **Vertaling verwijderen** Verwijdert alleen de doelmap uit de werkkopie en genereert de templates opnieuw.
-- **Annuleren**: het aanmaken afbreken
+Bij het maken of bijwerken van een project herkent de app gangbare alternatieve namen voor alle 41 doeltalen. Zo staan `chinese` en `schinese` voor vereenvoudigd Chinees. Bij één duidelijk herkende doelvertaling biedt ‘Bestaande vertalingen gevonden’ de opties **Bestaande vertalingen importeren**, **Vertaling verwijderen en opnieuw vertalen** en **Annuleren**.
+
+Zijn er meerdere vertalingen, bekijk dan het voorbeeld, vink de gewenste vertalingen aan en klik op **Geselecteerde vertalingen importeren**. Bevestig bij een regionale variant of onbekende taalcode eerst dat de vertaling voor de huidige doeltaal mag worden gebruikt. Is er geen duidelijke overeenkomst, kies dan **Import overslaan**. Ontbreekt de brontekst in de opmerkingen, dan herstelt de app de vertalingen van dialogen die overeenkomen met de spelsjablonen.
+
+Verwijderen kan alleen als de map duidelijk bij de doelvertaling hoort. Alleen die vertaling verdwijnt uit de spelkopie en de sjablonen worden opnieuw aangemaakt. Het originele spel, andere taalversies en handmatige vertalingen in het project blijven intact. Er worden geen betaalde verzoeken automatisch verzonden.
 
 De herkende brontaal corrigeren verandert de doeltaal niet. Versie-updates, herstel en het importeren van een projectpakket houden de oorspronkelijke doeltaal van het project aan. Importeren uit een ander project kan alleen bij projecten met dezelfde doeltaal; vereenvoudigd en traditioneel Chinees kunnen niet rechtstreeks in elkaar worden geïmporteerd. Kom je bij een oud project een vertaallaag tegen die niet herkend kan worden, maak dan eerst een back-up en controleer in het projecttaalpaneel de taal van de bestaande vertalingen. Bevestigen zet bestaande vertalingen niet om.
 
@@ -72,15 +94,17 @@ De standaardlocatie is `backups/originals` in de gegevensmap; je kunt ook een ex
 Van hetzelfde archief wordt maar één kopie bewaard. Is het aanmaken of bijwerken niet afgerond, dan vind je de voltooide back-ups bij ‘Niet gekoppeld’.
 
 - Bij een oud project kun je op ‘Back-up maken voor het project’ klikken, het project selecteren en de map of ZIP van het originele spel met dezelfde versie aanleveren.
-- ‘Project herstellen’ selecteert bij voorkeur de gekoppelde back-up en controleert de SHA-256-checksum vóór gebruik. Je kunt ook ‘Project maken van back-up’ kiezen.
+- ‘Project herstellen’ selecteert bij voorkeur de gekoppelde back-up en controleert de SHA-256-checksum vóór gebruik. Je kunt ook ‘Project maken van back-up’ kiezen. Bij het controleren en uitpakken van de back-up ziet u de verwerkte en totale hoeveelheid gegevens.
 - Bij het verwijderen van een project blijft de back-up van het originele spel behouden. Standaard worden de twee meest recente versies bewaard; oudere versies worden gemarkeerd als ‘Op te ruimen geschiedenis’. Controleer vóór het opruimen alle gekoppelde items, vink ze aan en bevestig het verwijderen. Het verwijderen van de back-up van het originele spel verwijdert geen vertalingen.
 - Mislukt de controle van de back-up, dan kun je het originele spel opnieuw aanleveren. Bevat de back-upbron symlinks of mapkoppelingen, bewaar dan zelf het origineel en sla deze back-up over.
 
 ### Projectbeheer
 
+Achtergrondtaken gaan door als je teruggaat naar de startpagina of een projecttabblad sluit. Sla je wijzigingen op en sluit het tabblad van het project voordat je het project bijwerkt, hernoemt of verwijdert.
+
 | Knop | Toelichting |
 |---|---|
-| Openen | Instellen als huidig project (de bovenbalk wisselt mee) |
+| Openen | Opent het project op een eigen tabblad of gaat naar het bestaande tabblad |
 | Hernoemen | Projectnaam wijzigen; de doeltaal verandert niet |
 | Versie bijwerken | Werk het project ter plekke bij zodra er een nieuwe versie van het spel is (zie hoofdstuk 12) |
 | Project herstellen | Werk oude projecten na een upgrade van de app bij met het originele spel; de bestaande vertaalgegevens blijven behouden |
@@ -91,6 +115,8 @@ Van hetzelfde archief wordt maar één kopie bewaard. Is het aanmaken of bijwerk
 
 ![Namen en personages](../screenshots/02-names.png)
 
+Naamvertaling en personageanalyse gebruiken projecttermen uit dialogen en UI-strings. Alleen de ingebouwde referentie voor UI-strings wordt overgeslagen.
+
 Naam- en personageanalyse kun je stapsgewijs aanvullen; je hoeft niet alles af te ronden om te vertalen. Stel bij voorkeur eerst de vertaalnamen van de hoofdpersonages vast, dat beperkt inconsistentie in namen.
 
 - **Personages in batches verwerken**  Vink de personages aan die je wilt verwerken, klik bovenaan op ‘Selectie vertalen (aantal)’ en kies voor vertalen en analyseren, alleen namen vertalen of alleen analyseren. Het selectievakje in de kop wisselt alleen deze pagina; met het keuzemenu ernaast kun je ‘Alle filterresultaten selecteren’. Personages zonder weergavenaam doen niet mee met aanvinken. Bij het wisselen van pagina blijft de selectie behouden; pas je de zoekopdracht of het filter aan, dan wordt de selectie gewist. Klik op ‘Selectie opheffen’ of druk op Esc om het volledige menu terug te krijgen. Batchacties vullen alleen ontbrekende items aan; ingevulde vertaalnamen, de instelling om oorspronkelijke namen te behouden en bestaande profielen blijven behouden.
@@ -99,6 +125,10 @@ Naam- en personageanalyse kun je stapsgewijs aanvullen; je hoeft niet alles af t
 - **Analyse wissen**  Wist de analyseprofielen van de geselecteerde personages. Vertaalnamen en bestaande dialoogvertalingen blijven ongewijzigd.
 
 Selecteer alle leden van een groep met gelijke namen voordat je de vertaling wist.
+
+**Mogelijke notitie**　Filter opgeslagen namen om uitleg over variabelen te controleren. Nieuwe gemarkeerde namen worden niet opgeslagen of automatisch opnieuw vertaald.
+
+**Vertaalcontrole**　Onder ‘Namen en personages’, ‘UI-strings’ en ‘Dialoog’ worden alleen vertaalde items gecontroleerd. ‘Overzicht’ toont hoeveel items aandacht vragen. Pas de vertaling aan en sla deze op. Waarschuwingen en informatieve meldingen kun je negeren, fouten niet. Na een wijziging in de bron of vertaling volgt een nieuwe controle. Selecteer de items en bevestig ‘Opnieuw vertalen met AI’. Hiermee maak je alleen een concept. Dit kan geld kosten. Vóór de export volgt een laatste veiligheidscontrole.
 
 ### Oorspronkelijke naam behouden
 
@@ -112,6 +142,14 @@ Vink na het filteren alleen de personages aan die je wilt omzetten en laat handm
 
 ### Controle van naamkoppelingen
 
+Standaard filtert de app gewone woorden in kleine letters zoals `you` en `woman` weg voordat hij controleert op dubbele namen. Bij schriften zonder hoofdletters en kleine letters kijkt de app naar aanspreekvormen en woordgrenzen in de taal.
+
+Een algemene aanduiding die alleen in de vertaling voorkomt, leidt standaard niet tot een regelcontrole. De app bekijkt ook de tekst erna om voornaamwoorden aan het begin van een zin te herkennen. Is de aanduiding de naam van een personage, markeer deze dan als eigennaam.
+
+Sommige omschrijvingen, beroepen en medialabels die alleen in de vertaling voorkomen, worden per personage gegroepeerd. Bekijk de voorbeelden en bevestig de automatische modus om elke regel te controleren. Filter openstaande regels op personage. Bij een eenduidige vertaling kan de app een koppeling voorstellen voor gewone woorden of een verschil in hoofdletters in het lidwoord. Controleer het voorstel voor bevestiging. Bekende namen die alleen in de vertaling voorkomen, worden ter controle oranje gemarkeerd.
+
+Bij het zoeken naar mogelijke nieuwe namen filtert de app veelgebruikte functiewoorden, uitroepen in hoofdletters en algemene labels weg. Bij Duits en bij schriften zonder onderscheid tussen hoofdletters en kleine letters gaat de app niet af op hoofdletters om namen te herkennen. Onder ‘Personages en aanspreekvormen’ onderscheidt de app op basis van de brontaal beroepsnamen van andere aanspreekvormen en algemene labels. Voornaamwoorden en groepsaanduidingen tellen niet als beroepen.
+
 Vanuit het overzicht ga je rechtstreeks naar de items die beoordeeld moeten worden. Halen meerdere personages hun naam uit dezelfde variabele, dan kun je bij ‘Personages en aanspreekvormen’ aangeven wiens vertaalnaam in de tekst wordt gebruikt; de personages blijven afzonderlijk.
 
 1. Kies bij **Direct koppelbaar** links een zin; rechts zie je de brontekst, de huidige vertaling en het effect van de koppeling. Na bevestiging ga je automatisch naar de volgende.
@@ -123,7 +161,7 @@ Vink bij ‘Verwerkt’ items over pagina's heen aan en klik op ‘Selectie onge
 
 Filter bij **Verwerkt** op **Genegeerd**, selecteer zinnen en klik op **Negeren ongedaan maken**. Als de oorspronkelijke koppeling nog geldig is en de tekst niet is veranderd, wordt die koppeling hersteld. Heeft de oude versie geen koppelingen bewaard, is het personage ongeldig of is de tekst gewijzigd, dan blijft de huidige tekst behouden en wordt er opnieuw gekoppeld.
 
-Het selectievakje in de kop van de controlelijsten dekt alle pagina's in de huidige categorie die aan het filter voldoen. Controleer vóór het starten van een AI-controle het aantal aangeboden items, de verwerking van bestaande resultaten en het tokenbudget in de geavanceerde opties. De naamcontrole kan alleen suggesties maken of resultaten die aan de voorwaarden voldoen automatisch toepassen. Maak je een batch ongedaan, dan blijven wijzigingen van daarna behouden.
+Vinkjes aan het begin van een regel blijven over pagina's heen behouden. Het selectievakje in de kop wisselt alleen deze pagina; met ‘Alle filterresultaten selecteren’ ernaast dek je alle pagina's af. Controleer vóór het starten van een AI-controle het aantal aangeboden items, de verwerking van bestaande resultaten en het tokenbudget in de geavanceerde opties. De naamcontrole kan alleen suggesties maken of resultaten die aan de voorwaarden voldoen automatisch toepassen. Maak je een batch ongedaan, dan blijven wijzigingen van daarna behouden.
 
 - Alleen suggesties genereren
 - Gebalanceerd (aanbevolen) · Resultaten met hoge zekerheid worden automatisch toegepast; de rest blijft een suggestie of wacht op handmatige bevestiging.
@@ -144,7 +182,9 @@ Vertaling starten → Alle onvertaalde tekst vertalen / Huidig filter vertalen /
 
 ### Controle van ingesloten tekst
 
-Na het aanmaken van een nieuw project en na een versie-update scant de app op de achtergrond met lokale regels de ingesloten tekst, zonder het model aan te roepen. Bekijk de voortgang in het overzicht of open **Controle van ingesloten tekst** vanaf de pagina Strings. Bij oude projecten en projecten waarvan je de broncode handmatig hebt aangepast, kun je op **Opnieuw scannen** klikken.
+Bij het aanmaken van een project toont de taak de voortgang van het scannen van ingesloten tekst en het koppelen van namen. De taak eindigt zodra beide stappen lokaal zijn uitgevoerd zonder een model aan te roepen. Na een versie-update scant de app op de achtergrond met lokale regels de ingesloten tekst, zonder het model aan te roepen. Bekijk de voortgang in het overzicht of open **Controle van ingesloten tekst** vanaf de pagina Strings. Bij oude projecten en projecten waarvan je de broncode handmatig hebt aangepast, kun je op **Opnieuw scannen** klikken.
+
+Als je een ouder project opnieuw hebt gescand, kun je vaste teksten controleren die via meerdere scripts aan de interface worden doorgegeven, zoals de inhoud van sms’jes, antwoordopties en titels van lijsten. Controleer of de tekst op het scherm verschijnt voordat je de extractie toepast. Deze vaste waarden worden alleen aan de vertaaltabel toegevoegd. Laat de doelen van sprongopdrachten, de namen van bronnen en de waarden die de spellogica gebruikt ongewijzigd. Tekst in afbeeldingen wordt niet gescand.
 
 1. Selecteer links tekst; rechts verschijnen automatisch de redenen voor de beoordeling, de context van de broncode en de manier van toepassen. Je kunt filteren op tekst, bestand en type.
 2. **Extractie aanbevolen** kun je op basis van de filterresultaten over pagina's heen toevoegen. **Te beoordelen** ondersteunt handmatige verwerking of een AI-voorbeoordeling naar wens. Tekst die alleen voor bronnen of logica dient en als over te slaan is beoordeeld, komt bij **Overslaan aanbevolen**. Bij **Er is een risico** kan tekst zowel voor weergave als voor logica worden gebruikt; controleer de broncode. Na selectie kun je items over pagina's heen overslaan of aan ‘Toe te passen’ toevoegen; bij risico-items krijg je een extra waarschuwing.
@@ -182,21 +222,24 @@ Kies je ‘Stoppen na de huidige batch’, dan wacht de app tot de verzonden ver
 
 Controleer na een fout of onderbreking eerst de oorspronkelijke taak in het takencentrum. Kan de taak opnieuw worden geprobeerd, dan worden alleen de onvoltooide items binnen het oorspronkelijke bereik aangevuld. Kan het bereik niet worden vastgesteld, ga dan terug naar de oorspronkelijke pagina en kies opnieuw. Verzonden verzoeken kunnen nog steeds in rekening worden gebracht.
 
+Als de antwoordstream tijdens het in batches vertalen van dialogen of interfacetekst wegvalt, probeert de app het automatisch opnieuw. Per verzoek zijn er in totaal maximaal 3 pogingen, die elk kosten kunnen opleveren. Bij een time-out voor het eerste antwoord of de verdere uitvoer stopt de taak.
+
 ## 7. Woordenlijst
 
 ![Woordenlijst](../screenshots/05-glossary.png)
 
 Schakel je de woordenlijst in, dan kunnen de bijbehorende termen als referentie dienen bij latere vertalingen. Een term wijzigen herschrijft bestaande vertalingen niet.
 
-- **Nieuwe term**: vul de brontekst in (verplicht), de vertaling en het type (spelterm / UI-term)
-- **Zoeken**: zoek vaag in brontekst en vertaling; klik op de kolomkoppen ‘Brontekst’, ‘Vertaling’, ‘Bron’ en ‘Aangemaakt op’ om te sorteren
+- **Toevoegen**　Brontekst (verplicht) · Vertaling · Tekstbron (Dialoog / UI-strings / Niet opgegeven)
+- **Invoermethode**　AI / Handmatig / Importeren / Naamcontrole
+- **Zoeken**: zoek vaag in brontekst en vertaling; klik op de kolomkoppen ‘Brontekst’, ‘Vertaling’, ‘Invoermethode’ en ‘Aangemaakt op’ om te sorteren
 - **Klik op de vertaling om te bewerken**: vind je een term die de AI niet goed vertaalt, klik er dan op en pas hem aan; volgende vertalingen gebruiken hem meteen
 - **Verwijderen**: met een tweede bevestiging
 
 Vinkjes aan het begin van een regel blijven over pagina's heen behouden. Het selectievakje in de kop wisselt alleen deze pagina; met ‘Alle filterresultaten selecteren’ ernaast dek je alle pagina's af.
 
-- **Geselecteerde vertalingen wissen**  Wist alleen de vertalingen van de geselecteerde termen; brontekst, type en bron blijven behouden.
-- **Geselecteerde termen verwijderen**  Verwijdert de geselecteerde termen en hun vertalingen definitief. Deze actie kan niet ongedaan worden gemaakt.
+- **Geselecteerde vertalingen wissen**　Alleen de geselecteerde vertalingen worden gewist. De brontekst, tekstbron en invoermethode blijven behouden.
+- **Geselecteerde items verwijderen**  Verwijdert de geselecteerde items en hun vertalingen definitief. Deze actie kan niet ongedaan worden gemaakt.
 
 ## 8. Export / import
 
@@ -254,11 +297,27 @@ Het spelscript wordt statisch geanalyseerd en het verhaal wordt als grafiek van 
 
 ## 11. Spel exporteren
 
+Als de standaardnaam voor een leeg veld wordt herkend, wordt alleen die naam vertaald. Zelf ingevoerde namen blijven ongewijzigd. Vertaal de standaardnaam en exporteer opnieuw. Bij oudere opgeslagen spellen zonder vastgelegde keuze kan een zelf ingevoerde naam die identiek is aan de standaardnaam ook vertaald worden weergegeven.
+
+- **ZIP met originele structuur**　Bij succes wordt het gelijknamige bestand vervangen.
+- **Per platform**　Kies minstens één platform (PC / macOS / Android). Elke batch bewaart de pakketten per platform.
+- **Exportcontrole → Exportvoorbeeld**　Automatisch herstel kan vertalingen wijzigen en modelkosten veroorzaken.
+
+Bij het exporteren voor Android tellen downloads mee voor de totale voortgang. Boven de balk staat de hoeveelheid overgedragen gegevens. Als de totale grootte onbekend is, verschijnt alleen de gemeten hoeveelheid gedownloade gegevens zonder percentage. Tijdens het kopiëren, inpakken en controleren van APK-bronnen staat boven dezelfde balk hoeveel gegevens zijn verwerkt. Bij het ondertekenen en controleren van de handtekening wordt de verstreken tijd in seconden weergegeven.
+
+Pak het Android-zipbestand volledig uit en installeer de APK volgens README.txt. Selecteer bij de eerste start de map of alle .rtdata-bestanden tegelijk. De installatiehandleiding en de meldingen in de app over het kiezen van delen gebruiken de doeltaal van het project. Het systeemvenster voor bestandsselectie gebruikt de taal van het apparaat.
+
 ![Spel exporteren](../screenshots/06-export.png)
+
+**Conflicten met gelijke namen herzien** · Aangevinkt → Opnieuw vertalen met AI → Bevestigen → Opslaan
+
+Maakt alleen een concept. Er kunnen kosten aan verbonden zijn.
 
 Herzie beschadigde variabelen of labels per item; anders blijft voor die items bij het exporteren de brontekst staan. Botst een vertaling met een gelijknamige term of naam, dan geldt de vertaling van het item.
 
-Per item herzien → Opslaan
+Vertaalcontrole → Namen / Strings / Dialoog → Vertaling herzien → Opslaan
+
+Brontekst: `%dHP` · Fout `HP` · Vertaling herzien `%d HP`
 
 ### Methode voor taalwisseling
 
@@ -280,7 +339,7 @@ Bij het exporteren wordt op compilatiefouten gecontroleerd. Automatisch herstel 
 
 `.rpy`-bestanden die door decompilatie zijn ontstaan, worden automatisch verwijderd; het exportpakket gebruikt de script-bytecode van het spel zelf en de vertaalbestanden worden bij de eerste start door de game-engine gecompileerd. Projecten die met een oudere versie van de app zijn gemaakt, hebben die back-up niet; het exportpakket bevat dan bytecode die de SDK opnieuw heeft gecompileerd. De exportpagina en het taaklogboek vermelden dat.
 
-De kant-en-klare zip staat in `exports/<projectnaam>/<projectnaam>-translated.zip`; uitpakken en het spel starten. Op de pagina brengt ‘Exportmap openen’ je er rechtstreeks heen.
+**ZIP met originele structuur**　De kant-en-klare zip staat in `exports/<projectnaam>/<projectnaam>-translated.zip`; uitpakken en het spel starten. Op de pagina brengt ‘Exportmap openen’ je er rechtstreeks heen.
 
 Bekijk eerst de voorbeelden voor de doeltaal en de meldingen over ontbrekende tekens. Het voorbeeld toont maar een deel van de tekens; controleer na het exporteren in het spel ook de regeleinden, de rechts-naar-links-opmaak, ligaturen, afgeknipte menu's en het terugschakelen naar de oorspronkelijke versie.
 
@@ -288,7 +347,11 @@ Bekijk eerst de voorbeelden voor de doeltaal en de meldingen over ontbrekende te
 
 ### Versie bijwerken
 
+Sla je wijzigingen op, sluit het projecttabblad en zoek het project in de projectbibliotheek op de startpagina.
+
 Kies de nieuwe versie van het spel (map of zip). Bestaande vertalingen, namen, termen en de stijlgids blijven behouden. Vertaalde tekst wordt automatisch op basis van de brontekst overgenomen, zodat alleen nieuwe of gewijzigde tekst vertaald hoeft te worden. Vóór de update wordt automatisch een back-up gemaakt, die je kunt terugzetten.
+
+Je kunt bijwerken met een versie van hetzelfde spel voor een ander platform. Controleer het projectpakket voordat je het deelt, want het bewaart verwijderde bronteksten en vertalingen. Een vertaling wordt alleen automatisch hersteld als de brontekst terugkeert in dezelfde scripteenheid en taallaag en er precies één overeenkomst is.
 
 Projectbeheer → Updaterapport
 
@@ -343,6 +406,8 @@ Een regeleinde gebruikt het gewone regeleinde uit de template; het label doet ni
 
 ## 14. App-logboeken
 
+Startpagina → Instellingen → App-logboeken
+
 Zoek in ‘App-logboeken’ naar logboeken binnen de bewaartermijn en filter op niveau en module. Klik op een gebeurtenis op de tijdlijn of in de lijst voor details. Schakel ‘Nieuwste logboeken volgen’ in om automatisch te vernieuwen.
 
 App-logboeken worden per dag op deze computer bewaard. Standaard 30 dagen; je kunt dat aanpassen in de logboekinstellingen.
@@ -355,15 +420,18 @@ De tijdlijnen van de app- en verzoeklogboeken ondersteunen zoomen met het scroll
 
 ## 15. Geplande taken
 
-Laat een taak op een bepaald tijdstip automatisch uitvoeren. Een typisch gebruik is batchvertaling in de goedkope uren van de modeldienst: stel het ’s avonds in en bekijk de volgende dag het resultaat. Maak het aan via ‘Werkstroom → Geplande taken’ in de zijbalk; de parameters zijn hetzelfde als bij een rechtstreekse uitvoering (vertaalbereik, naammodus, exportopties enzovoort) en je geeft een **doelproject** op: op het tijdstip wordt voor dat project zelfstandig een set bronnen opgebouwd, onafhankelijk van het project dat nu in de interface open is.
+Laat een taak op een bepaald tijdstip automatisch uitvoeren. Een typisch gebruik is batchvertaling in de goedkope uren van de modeldienst: stel het ’s avonds in en bekijk de volgende dag het resultaat. Maak het aan via ‘Startpagina → Werkstroom → Geplande taken’ in de zijbalk; de parameters zijn hetzelfde als bij een rechtstreekse uitvoering (vertaalbereik, naammodus, exportopties enzovoort) en je geeft een **doelproject** op: op het tijdstip wordt voor dat project zelfstandig een set bronnen opgebouwd, onafhankelijk van het project dat nu in de interface open is.
+
+Als je een project hernoemt, gebruiken de geplande taken de nieuwe projectnaam en worden ze gepauzeerd. Na controle kun je ze weer inschakelen. Als je het project verwijdert, vervallen de planningen. Een nieuw project met dezelfde naam neemt ze niet over.
 
 - **Aftellen**: stel een vertraging in minuten, uren of dagen in; na één uitvoering wordt de taak automatisch uitgeschakeld.
 - **Tijdstip**: wordt één keer op het opgegeven tijdstip uitgevoerd, of je stelt **Dagelijks herhalen** in;
 - **Tijdsbereik**: wordt elke dag automatisch uitgevoerd binnen het venster HH:MM–HH:MM (mag middernacht overschrijden, bijvoorbeeld 23:00–05:00). **Aan het einde van het venster wordt een lopende taak automatisch geannuleerd** (de huidige batch wordt afgerond); je kunt kiezen voor eenmalig of dagelijks herhalen.
 
 - Een gemist tijdstip of venster wordt **niet ingehaald** (wordt overgeslagen als de computer uit staat of de service niet draait);
-- De gestarte taak komt in het takencentrum (onderaan in de statusbalk of bij het belletje); voortgang, fouten en bevestigingen worden daar afgehandeld. Taken die handmatige bevestiging vragen, zoals ingesloten tekst, blijven in het takencentrum staan op ‘Wacht op bevestiging’;
-- Ondersteunde taaktypen: batchvertaling van dialoog/UI, namen vertalen en analyseren, spel exporteren, ingesloten tekst extraheren, de herkomst van interfacetekst herbouwen, de verhaal- en relatiegrafiek opbouwen, projectpakketten exporteren, mislukte items opnieuw proberen.
+- De gestarte taak komt in het takencentrum; voortgang, fouten en bevestigingen worden daar afgehandeld. Taken die handmatige bevestiging vragen, zoals het extraheren van ingesloten tekst, blijven in het takencentrum staan op ‘Wacht op bevestiging’;
+- Je kunt 15 soorten taken plannen. Automatisch zoeken naar ingesloten tekst gebruikt alleen lokale regels, zonder het model aan te roepen of om bevestiging te vragen. Alleen de back-up van het oorspronkelijke spel die al aan het doelproject is gekoppeld, wordt gecontroleerd.
+- Ondersteunde taaktypen: batchvertaling van dialoog/UI, namen vertalen en personages analyseren (afzonderlijk of samen), spel exporteren, ingesloten tekst extraheren, de herkomst van interfacetekst herbouwen, de verhaal- en relatiegrafiek opbouwen, projectpakketten exporteren, mislukte items opnieuw proberen.
 
 Een geplande taak leest de regels uit het project waartoe de taak hoort. Komt de taak een niet-bevestigde template tegen, dan wordt er deze keer geen modelverzoek verstuurd. Bekijk de laatste status in het takencentrum, open het betreffende project en start dezelfde actie handmatig om de template te controleren.
 
@@ -377,9 +445,9 @@ Schakel dit in op de pagina ‘Instellingen → MCP-integratie’ links. Het ein
 http://127.0.0.1:7861/mcp/
 ```
 
-De poort volgt de omgevingsvariabele `PORT`, standaard 7861. De instellingenpagina toont het werkelijke adres en biedt een kopieerknop.
+De omgevingsvariabele `PORT` bepaalt de voorkeurspoort van de lokale dienst (standaard 7861). MCP gebruikt de poort waarop de lokale dienst daadwerkelijk luistert. Als het adres verandert, kopieer je de nieuwe MCP-URL met één klik uit de instellingen en werk je de URL bij in je externe clients.
 
-Algemene MCP-client: kies bij transport Streamable HTTP en vul bij URL het eindpunt hierboven in; heb je een token ingesteld, dan wordt de aanvraagheader `Authorization: Bearer <token>` toegevoegd.
+Algemene MCP-client: kies bij transport Streamable HTTP en vul bij URL het huidige adres uit de instellingen in; heb je een token ingesteld, dan wordt de aanvraagheader `Authorization: Bearer <token>` toegevoegd.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -391,7 +459,11 @@ Standaard biedt ‘Selectie’ hoogwaardige tools voor de werkstroom. Met ‘Vol
 
 Verbind de client opnieuw nadat je het bereik hebt gewisseld en vernieuw de toollijst.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Werkstroom voor lange taken
 
@@ -419,7 +491,7 @@ Om een spel te exporteren moet er minstens één lettertype in de app aanwezig z
 
 ## 18. Lettertype-instellingen
 
-De lettertype-instellingen van het project en exportvoorbeelden met een lettertypebestand tonen samen de doeltaal en de interfacetaal, één keer als ze gelijk zijn. De vaste Engelse vergelijking is vervallen. Het voorbeeld toont maar een deel van de tekens. Bekijk eerst de voorbeelden en de meldingen over ontbrekende tekens; controleer na het exporteren in het spel ook de regeleinden, de rechts-naar-links-opmaak, ligaturen, afgeknipte menu's en het terugschakelen naar de oorspronkelijke versie.
+De lettertype-instellingen van het project en exportvoorbeelden met een lettertypebestand tonen samen de doeltaal en de interfacetaal, één keer als ze gelijk zijn. Als de oorspronkelijke taal van het spel bekend is en van beide talen verschilt, tonen de lettertype-instellingen van het project ook een tekstvoorbeeld in die taal. Het voorbeeld toont maar een deel van de tekens. Bekijk eerst de voorbeelden en de meldingen over ontbrekende tekens; controleer na het exporteren in het spel ook de regeleinden, de rechts-naar-links-opmaak, ligaturen, afgeknipte menu's en het terugschakelen naar de oorspronkelijke versie.
 
 Hier bepaal je waarmee elk lettertype van het spel bij het exporteren wordt vervangen. De configuratie wordt in het project bewaard en wordt pas actief als je opnieuw exporteert.
 
@@ -434,6 +506,10 @@ Hier bepaal je waarmee elk lettertype van het spel bij het exporteren wordt verv
 Is er geen lettertypebestand om te bekijken, dan zegt de pagina dat meteen. Voor lettertypen die de browser niet direct kan verwerken, waaronder `.ttc`, wordt een afbeelding uit de engine geprobeerd zonder garantie voor alle tekenvormen. De vervanging zelf blijft ongewijzigd.
 
 ## 19. Gebruiksstatistieken
+
+Startpagina → Instellingen → Gebruiksstatistieken
+
+Automatisch vernieuwen behoudt de pagina, sortering en scrollpositie. Het rapport toont herkenbare ontbrekende tarieven en het aantal betrokken verzoeken per tarief.
 
 Kies een begin- en einddatum en filter op project, aanbieder, model, taak of status. Bekijk de trend per uur, dag, maand of jaar. Kleur op model, tokentype of project, wijs aan voor het verbruik per onderdeel en klik op een staaf om die periode nader te bekijken.
 
@@ -451,13 +527,33 @@ Standaard worden alleen verzoeken berekend die na het opslaan zijn verstuurd. Vi
 
 Stel de tarieven opnieuw in nadat je van aanbieder of API-adres wisselt.
 
+**Startpagina → Instellingen → Gebruiksstatistieken → Quota en budgetten · Alleen lokaal**
+
+- **Gedeelde limiet voor gelijktijdige aanvragen · RPM · TPM** Alle projecten delen deze limieten. RPM beperkt het aantal aanvragen per minuut en TPM het aantal tokens per minuut. 0 betekent onbeperkt.
+- **Dagelijkse uitgavenlimiet** Een budgetwaarschuwing geeft alleen een melding. Een strikt budget blokkeert aanvragen bij onvoldoende saldo, ontbrekende tarieven of een onbevestigde kostengrens. Stel de daglimiet in per valuta en UTC-afwijking. Een strikt budget reserveert vóór elke poging, ook bij herhaling, de maximale kosten voor factureerbare in- en uitvoer. Het blokkeert ook aanvragen bij een onbekend saldo of een niet-gedekte valuta.
+- **Maximale factureerbare invoer per model (Token)** Vul de bij de aanbieder geverifieerde limiet per aanvraag in, inclusief berichten, tools en cache.
+- **Te controleren → Kosten controleren** Gebruik de factuur van de aanbieder. Vul bij onbekende kosten geen 0 in. Laat sleutels en berichtinhoud weg. Controleer bij overschrijding de kosten onder ‘Afgerekend’ voordat je meer aanvragen verstuurt.
+
 > Na een upgrade vanaf v0.5.16 kun je de bewaarde details van oude verzoeken nog bekijken, maar ze worden niet meer aan het verbruiksoverzicht toegevoegd. Controleer historische kosten aan de hand van de factuur van de aanbieder.
 
 ## 20. Voorkeuren
 
+**Voorkeuren → LAN-service** · Standaard uit. Na inschakelen is de dienst bereikbaar via HTTPS. Schakel dit alleen in op een vertrouwd netwerk. Aangemelde gebruikers kunnen projecten wijzigen, taken starten en betaalde modellen gebruiken.
+
+Standaard heeft de lokale dienst een voorkeur voor poort 7861 en de LAN-dienst voor poort 7862. Als de voorkeurspoort in gebruik is of door het systeem is gereserveerd, kiest de dienst automatisch een vrije poort en toont hij zowel het voorkeursadres als het werkelijke adres. De instellingen blijven ongewijzigd. Bij de volgende start probeert de dienst eerst weer de voorkeurspoort. Bekijk het huidige HTTPS-adres in de instellingen van de LAN-dienst.
+
+Werkt het oude adres niet meer nadat je van netwerk bent gewisseld? Controleer dan het voorgestelde lokale IPv4-adres van deze computer en klik op ‘Instellingen toepassen’. Laat het wachtwoordveld leeg om het huidige wachtwoord te behouden.
+
+- LAN-toegang toestaan → LAN IPv4 → Poort (7862) → Wachtwoord (Minstens 12 tekens) → Instellingen toepassen
+- `https://192.168.1.10:7862` · Gebruikersnaam `rt` · Controleer voor aanmelding de SHA-256-vingerafdruk van het zelfondertekende certificaat.
+- Beheerd via omgevingsvariabelen · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Minstens 12 tekens)
+- **Kies een bestand** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Pad → Direct lezen zonder upload. Kies het hoofdpakket en de delen samen.
+  - LAN → HTTPS
+
 De softwaretaal volgt standaard het systeem. In de voorkeuren kun je de taal kiezen voor de interface, de volledige prompts en nieuw gegenereerde analyses. De standaard doeltaal voor nieuwe projecten volgt de softwaretaal; je kunt die ook in de voorkeuren of bij het aanmaken van een project aanpassen. Bestaande projecten behouden hun vaste doeltaal. Van interfacetaal wisselen herschrijft geen spelvertalingen, historische analyses of lopende taken. Bij de volgende geplande taak wordt de dan geldende softwaretaal gebruikt.
 
-Voorkeuren worden automatisch opgeslagen. Als opslaan mislukt, klik je op ‘Opslaan opnieuw proberen’. Het verplaatsen van de gegevensmap vereist nog steeds een aparte bevestiging.
+Voorkeuren worden automatisch opgeslagen. Als opslaan mislukt, klik je op ‘Opslaan opnieuw proberen’. Het verplaatsen van de gegevensmap vereist nog steeds een aparte bevestiging. In Voorkeuren vind je informatie over de app en kun je op updates controleren.
 
 Gebruikers van een oudere versie die op een niet-Chinees systeem upgraden, moeten eerst de softwaretaal controleren. Oude aangepaste templates in het vereenvoudigd Chinees blijven onder vereenvoudigd Chinees staan; wil je ze blijven gebruiken, schakel dan terug naar vereenvoudigd Chinees of kopieer ze in de promptinstellingen naar het concept van de huidige taal, controleer ze en sla ze op.
 
@@ -489,13 +585,21 @@ De actieve laag maakt onderscheid tussen hoofdletters en kleine letters. Oude al
 
 ## 22. Projectoverzicht
 
-Na het instellen toont de projectbibliotheek een controlelijst van modelconfiguratie tot en met de exportproef. Na het openen van een project kun je verdergaan in het overzicht; je kunt ook altijd rechtsboven op ‘Help en over → Beginnersgids’ klikken om naar de gewenste stap te gaan.
+Open het takencentrum via de zijbalk op de startpagina. In een project open je het takencentrum via de bovenste balk. De zijbalk van het project heeft hiervoor geen knop. Wissel van thema op de tabbladbalk en ga naar Voorkeuren om de versie te bekijken en op updates te controleren.
 
 Controle vóór het vertalen → Controle van naamkoppelingen / Controle van ingesloten tekst
 
 Controleer eerst namen, termen en stijl en vertaal daarna de interface en de dialoog in batches. Controleer vóór het exporteren lettertypen, variabelen en labels. Pak het resultaat uit en test menu's, opslagbestanden en takken echt.
 
 ### Takencentrum
+
+In een project heb je een statusbalk en een uitschuifbaar takenpaneel. Achtergrondtaken gaan door als je teruggaat naar de startpagina of een projecttabblad sluit.
+
+Als vaststaat bij welk project een oude taak hoort, verschijnt de taak in dat project in de alleen-lezenmodus. Als dat niet vaststaat, kun je de gegevens bekijken in het takencentrum op de startpagina.
+
+Bij meetbare stappen staan de verwerkte hoeveelheid en het totaal boven de algemene voortgangsbalk, bijvoorbeeld `12/30` of `80/200 MiB`.
+
+Het logboek onder de voortgangsbalk toont fasen, batches en resultaten met tijdstempels. De app weigert nieuwe taken en gewone wijzigingen die botsen met een lopende taak. Terwijl het model vertaalt, kun je vertalingen handmatig opslaan. Destructieve acties zoals het in één keer wissen van de betrokken vertalingen zijn dan geblokkeerd. Probeer het opnieuw zodra de huidige taak is beëindigd.
 
 Zolang de achtergronddienst draait, loopt een taak door nadat je de browser sluit. Open je de interface opnieuw, dan zie je de voortgang. Sluit je de service af, dan wordt de taak onderbroken.
 

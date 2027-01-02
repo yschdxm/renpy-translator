@@ -5,11 +5,15 @@ import { jobStage } from '../i18n/jobStage'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { NAlert, NButton, NCheckbox, NIcon, NInput, NModal, NPagination,
   NSelect, NSpace, NSpin, NTag, NText, useDialog, useMessage } from 'naive-ui'
-import { ArrowForwardOutline, CheckmarkOutline, LinkOutline, RefreshOutline, SearchOutline,
+import { ArrowForwardOutline, CheckmarkOutline, LinkOutline, SearchOutline,
   OptionsOutline } from '@vicons/ionicons5'
 import { api, toastError, toastOk } from '../api/client'
 import { useJobTask } from '../composables/useJobTask'
 import NameAdvice from './NameAdvice.vue'
+import ListSearch from './ListSearch.vue'
+import ReviewModal from './ReviewModal.vue'
+import SelectionBar from './SelectionBar.vue'
+import { pageSelection } from '../lib/pageSelection'
 import ReviewAI from './ReviewAI.vue'
 import NameDecisionHistory from './NameDecisionHistory.vue'
 import NameHighlight from './NameHighlight.vue'
@@ -27,6 +31,7 @@ import {
   type HighlightSegment,
   type HighlightSpan,
   type HighlightablePosition,
+  type ReverseSpan,
   type UnknownSpan,
 } from '../lib/nameHighlights'
 import { type NameReviewLink as Link, type NameReviewPosition } from '../lib/nameReviewPositions'
@@ -42,6 +47,7 @@ interface Entry {
   bound?: number[]; candidates: number[]; links: Link[]; context: string[]; hits: string[]; linked: boolean
   reason_codes?: string[]; action_scope?: string; discovery_refs?: string[]
   unknown_spans?: UnknownSpan[]
+  reverse_spans?: ReverseSpan[]
   excluded_spans?: ExcludedSpan[]
   positions?: HighlightablePosition[]
   invalid_binding?: boolean
@@ -50,13 +56,14 @@ interface Entry {
 }
 interface RoleSample { key: string; kind: string; original: string; raw: string; speaker: string; file: string; line: number }
 interface RoleItem {
+  speaker_kind?: 'occupation' | 'generic' | 'individual'
   id: number; variable: string; display_name: string; cn_name: string; keep_original: boolean
   effective_name: string; is_dynamic: boolean; dynamic_source_var?: string; aliases: string[]; lines_count: number
   is_anonymous: boolean; mention_rows: number; pending_rows?: number
   case_counts: { exact: number; lower: number; upper: number; other: number }
   samples: RoleSample[]; spoken_samples: string[]
   policy_mode: 'auto' | 'speaker_only' | 'proper' | 'review'
-  policy_paused: boolean; policy_paused_reason: string
+  auto_confirmed?: boolean; policy_paused: boolean; policy_paused_reason: string
   identity_primary_id: number | null; identity_is_primary: boolean
   identity_paused: boolean; identity_paused_reason: string
   suggested_mode: string; suggest_reason: string
@@ -147,6 +154,7 @@ const tabs = [
 type Tab = typeof tabs[number]['key']
 type Choice = Pick<Entry, 'key' | 'fingerprint' | 'links' | 'proposed' | 'linked' | 'status'>
 interface Result {
+  candidate_counts?: Record<number, number>
   selectable_total?: number
   chosen: Choice[]
   rows: Entry[]; total: number; page: number; tab: Tab; counts: Record<Tab, number>
@@ -373,7 +381,7 @@ function categoryCount(key: Category) {
     const count = data.discovery_words ?? discoveryData.value?.word_count
     return count == null ? '–' : count + tr(' 词')
   }
-  return (key === 'check' ? data.occurrence_check : undefined) ?? data.counts[key]
+  return (key === 'check' ? data.occurrence_check : undefined) ?? data.counts[key] ?? 0
 }
 const list = ref<HTMLElement>()
 const panel = ref<HTMLElement>()
@@ -384,6 +392,14 @@ const kind = ref('')
 const status = ref('')
 const confidence = ref('')
 const reasonCode = ref('')
+const candidateId = ref(0)
+const candidateOptions = computed(() => {
+  const counts = result.value?.candidate_counts ?? {}
+  const items = roles.value.filter(r => counts[r.value] || r.value === candidateId.value)
+    .sort((a, b) => (counts[b.value] || 0) - (counts[a.value] || 0))
+    .map(r => ({ value: r.value, label: `${r.label} · ${counts[r.value] || 0}` }))
+  return [{ value: 0, label: tr('全部角色') }, ...items]
+})
 const sourceLang = ref('')
 const tlLanguage = ref('')
 const editing = ref('')
@@ -393,22 +409,28 @@ const slow = ref(false)
 const error = ref(false)
 const hasActiveFilters = computed(() => Boolean(
   search.value || kind.value || status.value || confidence.value || reasonCode.value
-  || sourceLang.value || tlLanguage.value,
+  || sourceLang.value || tlLanguage.value || candidateId.value,
 ))
 function clearFilters() {
+  candidateId.value = 0
   kind.value = status.value = confidence.value = reasonCode.value = sourceLang.value = tlLanguage.value = search.value = ''
 }
 const locked = computed(() => discoveryBusy.value || saving.value || fetching.value || isRunning.value || error.value)
 const scopeFlags = () => ({ pending: !!(scope.value % 2), deep: scope.value >= 2 })
 let resetting = false
 const query = () => ({
+  ...(candidateId.value ? { candidate_id: candidateId.value } : {}),
   ...scopeFlags(), search: search.value.trim(), kind: kind.value,
   confidence: confidence.value, status: status.value, reason_code: reasonCode.value,
   source_lang: sourceLang.value, tl_language: tlLanguage.value,
 })
 const eligible = computed(() => result.value?.tab === 'ready')
 const selectableTotal = computed(() => result.value?.selectable_total ?? result.value?.total ?? 0)
-const allSelected = computed(() => selected.value.size > 0 && selected.value.size === selectableTotal.value)
+const pageEntries = computed(() => result.value?.rows.filter(r => !r.discovery) ?? [])
+const pageState = computed(() => pageSelection(pageEntries.value, r => selected.value.has(r.key)))
+function togglePage(value: boolean) {
+  if (!locked.value) for (const r of pageEntries.value) select(r, value)
+}
 let generation = 0
 let debounce: ReturnType<typeof setTimeout>
 let wait: ReturnType<typeof setTimeout>
@@ -564,6 +586,11 @@ async function restoreDiscoveryWord(entry: DiscoveryAction) {
 
 function switchView(v: Category) {
   projectEntry.value = false
+  if (candidateId.value && v !== 'check' && v !== 'roles' && v !== 'discovery') {
+    resetting = true
+    candidateId.value = 0
+    void nextTick(() => { resetting = false })
+  }
   if (v === 'roles' || v === 'discovery') {
     if (fetching.value && result.value && !readiness.value?.preparing) {
       ++generation
@@ -615,7 +642,8 @@ async function load(tab: Tab | '' = '', page = 1, retain = false, rescan = false
       ...(rescan ? { rescan } : {}),
     })
     if (id !== generation || closed || session.currentProject !== projectAtStart) return
-    if (pick === 'all') {
+    if (data.tab !== result.value?.tab) selected.value.clear()
+    if (pick === 'all' && data.tab === tab) {
       selected.value = new Map(data.chosen.map(r => [r.key, r]))
     }
     result.value = data
@@ -715,13 +743,14 @@ onMounted(() => {
   void loadCurrentView(props.initialConflict ? 'conflict' : props.initialCheck ? 'check' : '')
 })
 onUnmounted(() => { closed = true; generation++; clearTimeout(debounce); clearTimeout(wait) })
-watch([scope, search, kind, status, confidence, reasonCode, sourceLang, tlLanguage], (now, prev) => {
+watch([scope, search, kind, status, confidence, reasonCode, sourceLang, tlLanguage, candidateId], (now, prev) => {
   if (resetting) return
   generation++
   clearTimeout(debounce)
   selected.value.clear()
   fetching.value = true
-  debounce = setTimeout(() => load(result.value?.tab === 'done' ? 'done' : ''), now[1] === prev[1] ? 0 : 220)
+  const tab = candidateId.value || now[8] !== prev[8] ? 'check' : result.value?.tab === 'done' ? 'done' : ''
+  debounce = setTimeout(() => load(tab), now[1] === prev[1] ? 0 : 220)
   if (viewMode.value === 'discovery') void loadDiscovery()
 })
 watch(discoveryKind, () => { void loadDiscovery() })
@@ -748,6 +777,7 @@ function displayName(id: number, proposed?: Record<number, string>) {
   return c ? (c.keep_original ? c.original : c.translated || proposed?.[id] || c.original) : ''
 }
 function ignoreSelected() {
+  const current = generation
   const rows = [...selected.value.values()]
   const linked = rows.filter(r => r.linked).length
   dialog.warning({
@@ -756,11 +786,12 @@ function ignoreSelected() {
     content: (linked ? tr('将解除其中 ') + linked + tr(' 条已有的关联，恢复保存的译文。') : '') +
       tr('所选文本将不再自动关联人名，可在已处理中撤销忽略。'),
     positiveText: tr('确认忽略'), negativeText: tr('取消'),
-    onPositiveClick: () => apply(rows, true),
+    onPositiveClick: () => { if (current === generation) return apply(rows, true) },
   })
 }
 function confirmRows(rows: Choice[], all = false) {
   const data = result.value!
+  if (all && (!data.total || !data.digest)) return
   const fills: Record<number, string> = all ? data.proposed : {}
   if (!all) for (const r of rows) Object.assign(fills, r.proposed)
   const suggestions = Object.entries(fills).map(([k, v]) => people.value.get(Number(k))?.original + ' → ' + v)
@@ -772,11 +803,11 @@ function confirmRows(rows: Choice[], all = false) {
     content: (all ? tr('包含当前筛选下所有页面。') : tr('只处理已选条目。')) + tr('保留原始译文。') +
       (suggestions.length ? tr('同时根据独立人名译文补全空白译名：') + suggestions.join('、') : ''),
     positiveText: tr('确认关联'), negativeText: tr('取消'),
-    onPositiveClick: () => apply(rows, false, all),
+    onPositiveClick: () => { if (result.value === data && !closed) return apply(rows, false, all) },
   })
 }
 async function apply(rows: Choice[], ignore = false, all = false) {
-  if (locked.value) return
+  if (closed || locked.value || (!all && !rows.length)) return
   const data = result.value!
   saving.value = true
   try {
@@ -818,6 +849,8 @@ async function savePositions(positions: NameReviewPosition[], partialSave: boole
   finally { saving.value = false }
 }
 function undoProcessed(rows: Choice[]) {
+  if (!rows.length) return
+  const current = generation
   const ignored = rows.filter(r => r.status === 'ignored').length
   dialog.warning({
     maskClosable: false,
@@ -827,7 +860,7 @@ function undoProcessed(rows: Choice[]) {
       tr('保留角色表中的译名。')].join(''),
     positiveText: tr('确认撤销'), negativeText: tr('取消'),
     onPositiveClick: async () => {
-      if (locked.value) return
+      if (closed || locked.value || current !== generation) return
       saving.value = true
       try {
         await api.post('/api/current/names/review/apply', { ...scopeFlags(),
@@ -872,20 +905,18 @@ function addRole(name: string, item?: DiscoveryItem) {
 </script>
 
 <template>
-  <n-modal :show="true" preset="card" :title="tr('人名关联审查')" style="width: min(1160px, 96vw)"
-    :content-style="{ padding: '0' }" :mask-closable="false" @update:show="v => { if (!v) emit('close') }">
-    <template #header-extra>
-      <div class="tools">
-        <n-button size="small" quaternary :title="tr('重新扫描')" :disabled="fetching || saving || isRunning || readiness?.preparing" @click="rescan()">
-          <template #icon><n-icon :component="RefreshOutline" /></template>{{ tr('重新扫描') }}
-        </n-button>
-        <NameAdvice :run-job="runJob" :disabled="locked || !!readiness?.preparing" @changed="reviewed()" />
-        <ReviewAI v-if="viewMode !== 'rows' || result?.tab !== 'done'" domain="names"
-          :workspace="viewMode === 'roles' ? 'role' : viewMode === 'discovery' ? 'discovery' : projectEntry && !hasActiveFilters && !selected.size ? 'project' : 'occurrence'"
-          :filters="viewMode === 'discovery' ? {pending: !!(scope % 2), deep:true, kind:discoveryKind, search:discoverySearch}
-            : viewMode === 'roles' ? { role_keys:roleKeys } : { ...query(), tab: result?.tab }" :selected="[...selected.keys()]"
-          :disabled="locked || readiness?.preparing || !session.hasTranslator" :run-job="runJob" :finished="reviewed" />
-      </div>
+  <review-modal :refreshable="viewMode === 'rows'" :refresh-disabled="fetching || saving || isRunning" @refresh="refresh"
+    kind="workspace" :show="true" :title="tr('人名关联审查')" :locked="saving || discoveryBusy || policyBusy" @close="emit('close')">
+    <template #actions>
+      <n-button size="small" :title="tr('重新扫描')" :disabled="fetching || saving || isRunning || readiness?.preparing" @click="rescan()">
+        {{ tr('重新扫描') }}
+      </n-button>
+      <NameAdvice :run-job="runJob" :disabled="locked || !!readiness?.preparing" @changed="reviewed()" />
+      <ReviewAI v-if="viewMode !== 'rows' || result?.tab !== 'done'" domain="names"
+        :workspace="viewMode === 'roles' ? 'role' : viewMode === 'discovery' ? 'discovery' : projectEntry && !hasActiveFilters && !selected.size ? 'project' : 'occurrence'"
+        :filters="viewMode === 'discovery' ? {pending: !!(scope % 2), deep:true, kind:discoveryKind, search:discoverySearch}
+          : viewMode === 'roles' ? { role_keys:roleKeys } : { ...query(), tab: result?.tab }" :selected="[...selected.keys()]"
+        :disabled="locked || readiness?.preparing || !session.hasTranslator" :run-job="runJob" :finished="reviewed" />
     </template>
 
     <div class="workspace">
@@ -900,15 +931,14 @@ function addRole(name: string, item?: DiscoveryItem) {
         </nav>
       </div>
       <div v-if="viewMode === 'rows' && !isInitialPreparing" class="toolbar row-controls">
-        <n-select v-model:value="scope" size="small" :options="scopes" style="width: 190px" :disabled="saving || isRunning" />
-        <div class="tools find">
-          <n-input v-model:value="search" size="small" :placeholder="tr('搜索人名、文本或文件')" clearable :disabled="saving">
-            <template #prefix><n-icon :component="SearchOutline" /></template>
-          </n-input>
-          <n-button size="small" :type="filters || hasActiveFilters ? 'primary' : 'default'" @click="filters = !filters">
-            <template #icon><n-icon :component="OptionsOutline" /></template>{{ tr('筛选') }}
-          </n-button>
-        </div>
+        <list-search v-model:value="search" :placeholder="tr('搜索人名、文本或文件')" :disabled="saving" />
+        <n-select v-model:value="scope" size="small" :options="scopes" class="review-scope" :disabled="saving || isRunning" />
+        <n-button size="small" :type="filters || hasActiveFilters ? 'primary' : 'default'" @click="filters = !filters">
+          <template #icon><n-icon :component="OptionsOutline" /></template>{{ tr('筛选') }}
+        </n-button>
+        <n-button v-if="row && result && eligible && !selected.size" size="small" :disabled="locked || !!editing" @click="confirmRows([],true)">
+          {{ tr('关联全部') }} {{ result.total }} {{ tr('条') }}
+        </n-button>
       </div>
       <div v-if="readiness?.status === 'partial'" class="hint" role="status">
         <b>{{ tr('人名数据未完全核验') }}</b>
@@ -1029,6 +1059,8 @@ function addRole(name: string, item?: DiscoveryItem) {
     <!-- 主逐句审查视图 -->
     <div v-else-if="!isInitialPreparing" class="subview">
       <div v-if="filters" class="tools filters">
+        <n-select v-if="result?.tab === 'check'" v-model:value="candidateId" size="small" filterable
+          :aria-label="tr('全部角色')" :options="candidateOptions" />
         <n-select v-model:value="kind" size="small" :options="[
           {label:tr('全部类型'), value:''}, {label:tr('对话'),value:'dialogue'}, {label:tr('字符串'),value:'ui'}]" />
         <n-select v-model:value="status" size="small" :options="[{label:tr('全部判定'),value:''},
@@ -1054,12 +1086,10 @@ function addRole(name: string, item?: DiscoveryItem) {
       <div v-if="result && row" class="panes review-split">
         <aside>
           <div class="list-head">
-            <n-checkbox v-if="selectableTotal" :checked="allSelected" :indeterminate="selected.size > 0 && !allSelected" :disabled="locked"
-              @update:checked="v => v ? load(result?.tab,result?.page,true,false,'all') : selected.clear()">{{ tr('全选') }}{{ result.tab === 'done' ? tr('文本') : tr('筛选结果') }}（{{ selectableTotal }} {{ tr('条）') }}</n-checkbox>
+            <selection-bar v-if="selectableTotal" :page="pageState" :count="selected.size" :total="selectableTotal"
+              :disabled="locked || !!editing" @toggle="togglePage" @clear="selected.clear()"
+              @filtered="load(result.tab, result.page, true, false, 'all')" />
             <span v-else>{{ tr('已处理') }} {{ result.total }} {{ tr('项') }}</span>
-            <n-button v-if="eligible && !selected.size" size="small" text type="primary" :disabled="locked" @click="confirmRows([],true)">
-              {{ tr('关联全部') }} {{ result.total }} {{ tr('条') }}
-            </n-button>
           </div>
           <div ref="list" class="queue">
             <div v-for="(r,i) in result.rows" :key="r.key" class="entry" :class="{ current: i === index, picked:selected.has(r.key) }">
@@ -1069,7 +1099,7 @@ function addRole(name: string, item?: DiscoveryItem) {
                 <span>{{ r.discovery.updated_at ? new Date(r.discovery.updated_at).toLocaleString() : tr('旧记录') }}</span>
               </button>
               <template v-else>
-              <n-checkbox :checked="selected.has(r.key)" :disabled="locked"
+              <n-checkbox :checked="selected.has(r.key)" :disabled="locked || !!editing"
                 :aria-label="tr('选择第') + (i+1) + tr('条')" @update:checked="v => select(r,v)" />
               <button class="summary" :aria-current="i === index" @click="focus(i)">
                 <span class="mini"><span>{{ r.kind === 'ui' ? tr('字符串') : tr('对话') }}</span>
@@ -1105,8 +1135,8 @@ function addRole(name: string, item?: DiscoveryItem) {
               </n-tag>
               <span v-if="row.confidence !== 'rule'">AI {{ row.confidence === 'high' ? tr('高') : tr('低') }}{{ tr('置信') }}</span>
               <span>{{ row.file }}<template v-if="row.line"> {{ tr('· 第') }} {{ row.line }} {{ tr('行') }}</template></span>
-              <ReviewAI v-if="result.tab !== 'done' && !['approved','ignored'].includes(row.status) && !(row.reason_codes || []).includes('ui_identity_conflict')" domain="names" :one="row.key"
-                :filters="query()" :selected="[]" :disabled="locked || !!editing || !session.hasTranslator"
+              <ReviewAI v-if="!selected.size && result.tab !== 'done' && !['approved','ignored'].includes(row.status) && !(row.reason_codes || []).includes('ui_identity_conflict')" domain="names" :one="row.key"
+                :filters="{ ...query(), tab: result.tab }" :selected="[]" :disabled="locked || !!editing || !session.hasTranslator"
                 :run-job="runJob" :finished="reviewed" />
               <n-text v-else-if="result.tab !== 'done' && (row.reason_codes || []).includes('ui_identity_conflict')" depth="3" style="font-size: 12px">
                 {{ tr('身份冲突需手动指定角色，不支持 AI 裁定') }}
@@ -1163,7 +1193,7 @@ function addRole(name: string, item?: DiscoveryItem) {
               <NameDecisionHistory :row="row" :pending="scopeFlags().pending" :deep="scopeFlags().deep"
                 :disabled="locked" @restored="reloadRestoredPosition" />
               <name-review-position-editor :key="row.fingerprint"
-                :original="row.original" :raw="row.is_translated === false ? '' : row.raw" :positions="row.positions"
+                :original="row.original" :raw="row.is_translated === false ? '' : row.raw" :positions="row.positions" :reverse-spans="row.reverse_spans"
                 :existing-links="row.linked || row.status === 'approved' ? row.links : []"
                 :roles="roles" :display-name="displayName" :disabled="locked" :saving="saving"
                 :confirmed="row.linked || row.status === 'approved'"
@@ -1178,8 +1208,6 @@ function addRole(name: string, item?: DiscoveryItem) {
             <n-button v-if="row.discovery && !selected.size" type="primary" :disabled="locked" :loading="discoveryBusy"
               @click="restoreDiscoveryWord(row.discovery)">{{ row.discovery.id ? tr('撤销处理') : tr('恢复提示') }}</n-button>
             <template v-else-if="selected.size">
-              <span class="muted">{{ tr('已选') }} {{ selected.size }} {{ tr('条（含跨页）') }}</span>
-              <n-button @click="selected.clear()">{{ tr('清空选择') }}</n-button>
               <n-button v-if="result.tab==='done'" type="primary" :disabled="locked" @click="undoProcessed([...selected.values()])">{{ tr('撤销所选') }}</n-button>
               <n-button v-else :type="result.tab==='ignore' ? 'primary':'default'" :disabled="locked" @click="ignoreSelected">{{ tr('忽略所选') }}</n-button>
               <n-button v-if="eligible" type="primary" :disabled="locked" @click="confirmRows([...selected.values()])">{{ tr('关联所选') }} {{ selected.size }} {{ tr('条') }}</n-button>
@@ -1206,7 +1234,7 @@ function addRole(name: string, item?: DiscoveryItem) {
           <strong>{{ hasActiveFilters ? tr('没有符合筛选条件的文本') : tr('这里没有待处理的文本') }}</strong>
           <n-button v-if="hasActiveFilters" @click="clearFilters">{{ tr('清除筛选') }}</n-button>
           <template v-else>
-            <n-button v-for="t in tabs.filter(t => categoryCount(t.key))" :key="t.key" @click="load(t.key)">
+            <n-button v-for="t in tabs.filter(t => categoryCount(t.key))" :key="t.key" @click="switchView(t.key)">
               {{ tr('查看') }}{{ t.title }} · {{ categoryCount(t.key) }}
             </n-button>
             <span v-if="!Object.values(result.counts).some(Boolean)">{{ tr('可在上方切换范围，检查待翻译文本或全部内容。') }}</span>
@@ -1217,8 +1245,8 @@ function addRole(name: string, item?: DiscoveryItem) {
     </div>
     </div>
 
-  </n-modal>
-  <n-modal :show="!!example" preset="card" :title="tr('审查本句')" :mask-closable="false" :closable="!saving" :close-on-esc="!saving" style="width:min(840px,95vw)" @update:show="v => { if (!v) example = undefined }">
+  </review-modal>
+  <n-modal class="rt-modal-wide rt-form-modal" :show="!!example" preset="card" :title="tr('审查本句')" :mask-closable="false" :closable="!saving" :close-on-esc="!saving" @update:show="v => { if (!v) example = undefined }">
     <template v-if="example">
       <div class="sentence-review">
         <div class="muted">{{ example.kind === 'ui' ? tr('字符串') : tr('对话') }}
@@ -1234,7 +1262,7 @@ function addRole(name: string, item?: DiscoveryItem) {
         <NameReviewPositionEditor v-if="example.positions" :key="example.fingerprint"
           :focus-span="exampleFocus"
           :discovery-spans="viewMode === 'discovery' ? example.unknown_spans?.filter(s => s.norm === inspected?.norm) : undefined"
-          :original="example.original" :raw="example.is_translated === false ? '' : example.raw" :positions="example.positions"
+          :original="example.original" :raw="example.is_translated === false ? '' : example.raw" :positions="example.positions" :reverse-spans="example.reverse_spans"
           :existing-links="example.linked || example.status === 'approved' ? example.links : []"
           :roles="roles" :display-name="displayName" :disabled="locked" :saving="saving"
           :confirmed="example.linked || example.status === 'approved'"
@@ -1245,55 +1273,14 @@ function addRole(name: string, item?: DiscoveryItem) {
   </n-modal>
 </template>
 
+<style scoped src="./reviewWorkspace.css"></style>
 <style scoped>
 .sentence-review { max-height:70dvh; overflow:auto; padding-right:8px; }
 .scan-progress { flex:none; display: grid; gap: 6px; padding: 10px 22px; font-size: 13px; color: var(--rt-text2); }
 .scan-progress.initial { flex:1; align-content:center; width:min(460px, 85%); margin-inline:auto; text-align:center; gap:14px; }
 .loading-label { display:flex; align-items:center; gap:8px; }
 .scan-progress.initial .loading-label { justify-content:center; color:var(--rt-text1); font-size:16px; }
-.workspace { height: min(760px, calc(100dvh - 104px)); display: flex; flex-direction: column; color: var(--rt-text1); }
 .subview { flex:1; min-height:0; display:flex; flex-direction:column; }
-.tools, .toolbar, nav, .meta, .list-head, .list-foot, footer, .relation, .mini { display:flex; align-items:center; gap:10px; }
-.tools { gap: 6px; }
-.find { width: 260px; }
-.toolbar.row-controls { padding-block: 8px; }
-.toolbar, nav, .list-head, footer { flex-wrap:wrap; }
-nav { gap:3px; }
-nav button { white-space:nowrap; }
-.toolbar, .list-head, .mini { justify-content: space-between; }
-.toolbar, .filters { padding: 0 22px; border-bottom:1px solid var(--rt-border); }
-.filters { padding-block: 9px; gap: 12px; flex-wrap: wrap; }
-.filters .n-select { width: 152px; }
-nav button, .summary { font: inherit; color: inherit; cursor: pointer; }
-.marked { color: var(--rt-primary); font-weight: 650; background: var(--rt-surfaceActive); border-radius: 3px; }
-nav button, .summary { background: transparent; border: none; }
-nav button { padding: 11px 7px; border-bottom: 3px solid transparent; }
-nav button[aria-pressed=true] { color: var(--rt-primary); font-weight: 600; border-color: currentColor; }
-nav span { padding: 2px 7px; background: var(--rt-surface3); border-radius: 10px; font-size: 12px; }
-.hint { padding: 9px 24px; background: var(--rt-surface1); color: var(--rt-text2); font-size: 13px; }
-
-aside, main { display:flex; flex-direction:column; min-height:0; min-width:0; }
-aside { background:var(--rt-surface1); border-right:1px solid var(--rt-border); }
-.list-head, .list-foot { min-height:46px; padding-inline:16px; border-bottom:1px solid var(--rt-border); font-size:13px; }
-.list-foot { border-bottom:0; }
-.queue, .detail { overflow:auto; flex:1; min-height:0; }
-.entry { display:flex; gap:10px; padding-inline:16px; align-items:center; border-bottom:1px solid var(--rt-border); }
-.entry.picked { background:color-mix(in srgb,var(--rt-primary) 8%,transparent); }
-.entry:hover { background:var(--rt-surface3); }
-.entry.current, .entry.current:hover { background:var(--rt-surfaceActive); box-shadow:inset 3px 0 var(--rt-primary); }
-.summary { text-align:left; padding:12px 0; min-width:0; flex:1; }
-.summary > span, .summary > b { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.summary > .mini { display:flex; font-size:12px; color:var(--rt-text3); }
-.summary b { font-size:14px; font-weight:550; margin-block:3px; }
-.summary > span:last-child { font-size:13px; color:var(--rt-text2); }
-.detail { padding:22px 26px; overflow-wrap:anywhere; }
-.meta { font-size:12px; color:var(--rt-text3); flex-wrap:wrap; }
-.meta .n-button { margin-left:auto; }
-.example { margin-block:18px; border:1px solid var(--rt-border); border-radius:8px; overflow:hidden; }
-.example > div { display:grid; grid-template-columns:84px 1fr; padding:14px 16px; }
-.example > div + div { border-top:1px solid var(--rt-border); }
-.example .after { background:var(--rt-surfaceActive); }
-.example p { font-size:16px; white-space:pre-wrap; margin:0; }
 label, .muted, details, small { color:var(--rt-text3); font-size:13px; }
 label { line-height:24px; }
 h4 { margin:18px 0 8px; }
@@ -1304,9 +1291,6 @@ h4 { margin:18px 0 8px; }
 .sample-line { font-size: 12px; color: var(--rt-text2); margin-top: 4px; overflow-wrap: anywhere; }
 details { margin-top:18px; }
 summary { cursor:pointer; }
-
-footer .muted { margin-right:auto; }
-.empty { flex:1; display:grid; justify-items:center; align-content:center; gap:16px; color:var(--rt-text2); }
 
 .subview-body { flex: 1; overflow: auto; padding: 16px 22px; }
 .card-sec { margin-bottom: 20px; }
@@ -1334,9 +1318,4 @@ footer .muted { margin-right:auto; }
 .role-language .role-card { margin-bottom:0; padding:9px 12px; }
 .role-workspace-host { flex:1; min-height:0; display:flex; overflow:hidden; background:var(--rt-surface0); }
 
-@media (max-width: 940px) {
-  .toolbar { flex-wrap:wrap; gap:8px; padding-bottom:8px; }
-
-  .detail { padding:12px; }
-}
 </style>

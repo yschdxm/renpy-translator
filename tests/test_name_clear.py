@@ -2,11 +2,11 @@ import sqlite3
 
 import pytest
 
-from live_app import running
+from live_app import running_project
 
 
 async def test_clear_names_with_revision_project_group_and_job_guards(tmp_path, monkeypatch):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         with db._conn as conn:
             conn.execute("""UPDATE characters SET cn_name='manual', profile_json='{"actor":"test"}'
@@ -14,14 +14,14 @@ async def test_clear_names_with_revision_project_group_and_job_guards(tmp_path, 
             conn.execute("UPDATE characters SET keep_original=1 WHERE id=1")
 
         async def targets():
-            data = (await client.get('current/names')).raise_for_status().json()
+            data = (await client.get(client.project + '/names')).raise_for_status().json()
             return [dict(id=r['id'], revision=r['revision']) for r in data['rows'][:3]]
 
         async def clear(rows, field='translation', project='sample'):
-            return await client.post('current/names/clear', json=dict(
+            return await client.post(client.project + '/names/clear', json=dict(
                 targets=rows, field=field, project=project))
 
-        missing = await client.post('current/names/unknown-role/translate', json={'mode': 'name'})
+        missing = await client.post(client.project + '/names/unknown-role/translate', json={'mode': 'name'})
         assert missing.status_code == 409
         rows = await targets()
         assert (await clear([])).status_code == 422
@@ -48,13 +48,13 @@ async def test_clear_names_with_revision_project_group_and_job_guards(tmp_path, 
 
 
 async def test_clear_character_write_failure_rolls_back(tmp_path):
-    async with running(tmp_path) as (client, state):
+    async with running_project(tmp_path) as (client, state):
         db = state.db
         with db._conn as conn:
             conn.execute("UPDATE characters SET cn_name='manual' WHERE id IN (1,2)")
             conn.execute("""CREATE TRIGGER fail_clear BEFORE UPDATE OF cn_name ON characters
                             WHEN OLD.id=2 BEGIN SELECT RAISE(ABORT, 'stop'); END""")
-        rows = (await client.get('current/names')).json()['rows'][:2]
+        rows = (await client.get(client.project + '/names')).json()['rows'][:2]
         with pytest.raises(sqlite3.IntegrityError, match='stop'):
             db.clear_character_fields({r['id']: r['revision'] for r in rows}, 'translation')
         assert [r['cn_name'] for r in db.get_characters()[:2]] == ['manual', 'manual']

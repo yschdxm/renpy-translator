@@ -623,7 +623,9 @@ def detect_local_sentence_language(
     if non_latn and (not inh_scripts or any(sc not in inh_scripts for sc in non_latn)):
         res = detect_language([probe_text], min_tokens=1)
         if res.language != 'und' and res.confidence in ('high', 'medium'):
-            if base_language(res.language) != inh_base:
+            # 只允许新出现的文字系统触发切换。混入汉字不能把已锁定的英语切成波兰语。
+            detected_pack = LANGUAGE_PACKS.get(base_language(res.language))
+            if detected_pack and any(sc in non_latn and sc not in inh_scripts for sc in detected_pack.scripts):
                 return res.language, 'local_script_switch'
 
     # 同拉丁脚本内检测局部英语短句（如西语项目中夹杂的引擎 UI 或 "May I go?"）
@@ -708,7 +710,7 @@ def is_engine_common_ui(file_path: str) -> bool:
 def detect_project_language_profiles(
     rows: list[dict],
     *,
-    known_names: Iterable[str] = (),
+    known_names: Iterable[str] = (), progress=None,
 ) -> dict:
     """按游戏正文、游戏 UI、引擎公共 UI 与文件分桶进行离线语言识别（零模型调用）。"""
     dialogue_rows: list[dict] = []
@@ -716,7 +718,8 @@ def detect_project_language_profiles(
     engine_ui_rows: list[dict] = []
     by_file: dict[str, list[dict]] = defaultdict(list)
 
-    for r in rows:
+    from services.transfer_progress import tracked, subprogress
+    for r in tracked(rows, subprogress(progress, 0., .25), '正在整理语言样本'):
         kind = r.get('kind', 'dialogue')
         fpath = r.get('file') or r.get('file_path') or ''
         if fpath:
@@ -738,7 +741,7 @@ def detect_project_language_profiles(
     project_det = dlg_det if dlg_det.language != 'und' else ui_det
 
     file_profiles: dict[str, dict] = {}
-    for fpath, frows in by_file.items():
+    for fpath, frows in tracked(by_file.items(), subprogress(progress, .25, 1.), '正在离线检测原文语言'):
         if is_engine_common_ui(fpath):
             continue
         fdet = detect_language(_stratified_sample(frows, 100), known_names=kn)
@@ -883,7 +886,7 @@ def plan_language_profile_updates(
     rows: list[dict],
     *,
     known_names: Iterable[str] = (),
-    existing_profiles: list[dict] | None = None,
+    existing_profiles: list[dict] | None = None, progress=None,
 ) -> dict:
     """纯计算：离线检测项目源语言并规划差异写入（零 DB 写入，区分无语料/低置信/正常，严格保护用户锁定）。"""
     existing = {
@@ -908,7 +911,7 @@ def plan_language_profile_updates(
             'issues': [{'code': 'language_no_corpus', 'message': '暂无对话或界面原文可用于语言检测'}],
         }
 
-    detected = detect_project_language_profiles(rows, known_names=known_names)
+    detected = detect_project_language_profiles(rows, known_names=known_names, progress=progress)
     det_ver = detected.get('detector_version') or DETECTOR_VERSION
     upserts: list[dict] = []
     deletes: list[tuple[str, str]] = []

@@ -5,19 +5,35 @@ failed_batches 表；翻译页可据此弹窗分批重试、人工核验。
 """
 
 import json
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from typing import Optional
 
 from .base import _auto_reconnect
 
+_source_job = ContextVar('failed_batch_source', default='')
 
-def _slim_items(items: list[dict]) -> list[dict]:
+
+@contextmanager
+def failure_origin(job_id: str):
+    """Record provenance on new stashes only. Pruning must not claim older rows."""
+    token = _source_job.set(job_id)
+    try:
+        yield
+    finally:
+        _source_job.reset(token)
+
+
+def _slim_items(items: list[dict], *, origin: str = '') -> list[dict]:
     """只保留重试/展示所需字段，避免整行入库"""
     return [{'id': it['id'],
              'original_text': it.get('original_text', ''),
              'character': it.get('character', ''),
              'reason': it.get('reason', ''),
-             'rejected': it.get('rejected', '')} for it in items]
+             'rejected': it.get('rejected', ''),
+             **({'source_job_id': source} if (source := origin or it.get('source_job_id')) else {})
+             } for it in items]
 
 
 class FailedRepo:
@@ -48,7 +64,7 @@ class FailedRepo:
             """INSERT INTO failed_batches (content_type, items_json, error, created_at)
                VALUES (?, ?, ?, ?)""",
             (content_type,
-             json.dumps(_slim_items(items), ensure_ascii=False),
+             json.dumps(_slim_items(items, origin=_source_job.get()), ensure_ascii=False),
              error,
              datetime.now().isoformat(timespec='seconds'))
         )

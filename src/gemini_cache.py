@@ -18,6 +18,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable, Optional
@@ -190,6 +191,7 @@ class GeminiCache:
         client: Optional[httpx.Client] = None,
         clock: Callable[[], float] = time.monotonic,
         wall_clock: Callable[[], float] = time.time,
+        management: Callable = nullcontext,
     ) -> None:
         if max_entries < 1:
             raise ValueError("max_entries 必须 >= 1")
@@ -205,12 +207,13 @@ class GeminiCache:
         self._delete_timeout_seconds = float(delete_timeout_seconds)
         self._clock = clock
         self._wall_clock = wall_clock
+        self._management = management
 
         self._owns_client = client is None
         self._client = (
             client
             if client is not None
-            else httpx.Client(timeout=self._timeout_seconds)
+            else httpx.Client(timeout=self._timeout_seconds, follow_redirects=False)
         )
         self._client_closed = False
         self._active_ops = 0
@@ -234,7 +237,7 @@ class GeminiCache:
         model: str,
         system: str,
         cancel_event: Optional[threading.Event] = None,
-        *, declarations: Optional[list] = None,
+        *, declarations: Optional[list] = None, reserve: Optional[Callable] = None,
     ) -> str:
         """获取或创建固定 ``system`` 对应的 Gemini 缓存资源名（``cachedContents/...``）。
 
@@ -244,6 +247,7 @@ class GeminiCache:
             model: 模型名称，仅支持 ``gemini-2.5-flash``（或 ``models/gemini-2.5-flash``）。
             system: 固定 system 指令正文（实例仅存储其 SHA-256 摘要）。
             declarations: 固定的函数定义，变更后必须重建资源。
+            reserve: 仅创建者在 POST 前取得的出站许可，本地命中与等待者不调用。
             cancel_event: 可选取消信号；取消后停止等待并在无其他等待者时尽力清理新资源。
 
         Returns:
@@ -313,7 +317,7 @@ class GeminiCache:
             api_key=api_key,
             normalized_model=normalized_model,
             system=system, declarations=declarations,
-            cancel_event=cancel_event,
+            cancel_event=cancel_event, reserve=reserve,
         )
 
     def _wait_inflight(
@@ -352,6 +356,7 @@ class GeminiCache:
         system: str,
         declarations: Optional[list],
         cancel_event: Optional[threading.Event],
+        reserve: Optional[Callable],
     ) -> str:
         created_name: Optional[str] = None
         cleanup_items: list[tuple[str, str]] = []
@@ -365,11 +370,25 @@ class GeminiCache:
             if cancel_event is not None and cancel_event.is_set():
                 raise GeminiCacheCancelledError("请求已取消")
 
-            created_name, expires_at = self._post_cached_content(
-                api_key=api_key,
-                normalized_model=normalized_model,
-                system=system, declarations=declarations,
-            )
+            permit = reserve() if reserve else None
+            if self._owns_client and permit is None:
+                raise GeminiCacheError('缺少远端缓存发送许可，已停止创建')
+            cooldown = 0
+            try:
+                if permit:
+                    permit.mark_sent()
+                created_name, expires_at = self._post_cached_content(
+                    api_key=api_key,
+                    normalized_model=normalized_model,
+                    system=system, declarations=declarations,
+                )
+            except GeminiCacheError as exc:
+                if exc.status_code == 429:
+                    cooldown = getattr(exc, 'retry_after', 2)
+                raise
+            finally:
+                if permit:
+                    permit.finish(cooldown=cooldown)
 
             with self._lock:
                 leader_cancelled = cancel_event is not None and cancel_event.is_set()
@@ -459,6 +478,7 @@ class GeminiCache:
                 headers=headers,
                 json=payload,
                 timeout=self._timeout_seconds,
+                follow_redirects=False,
             )
         except httpx.TimeoutException as exc:
             raise GeminiCacheError(
@@ -471,7 +491,7 @@ class GeminiCache:
                 server_state_unknown=True,
             ) from exc
 
-        if response.status_code >= 500:
+        if 300 <= response.status_code < 400 or response.status_code >= 500:
             detail = _extract_error_detail(response, api_key)
             raise GeminiCacheError(
                 f"创建 Gemini 缓存服务端错误（HTTP {response.status_code}，状态不明，不自动补发）: {detail}",
@@ -480,11 +500,16 @@ class GeminiCache:
             )
         if response.status_code >= 400:
             detail = _extract_error_detail(response, api_key)
-            raise GeminiCacheError(
+            error = GeminiCacheError(
                 f"创建 Gemini 缓存被拒绝（HTTP {response.status_code}）: {detail}",
                 status_code=response.status_code,
                 server_state_unknown=False,
             )
+            if response.status_code == 429:
+                from llm_client import _parse_retry_after
+                error.retry_after = _parse_retry_after(httpx.HTTPStatusError(
+                    'busy', request=response.request, response=response)) or 2
+            raise error
 
         try:
             data = response.json()
@@ -516,11 +541,12 @@ class GeminiCache:
             return
         url = f"{API_BASE_URL}/{name}"
         try:
-            self._client.delete(
-                url,
-                headers={"x-goog-api-key": api_key},
-                timeout=self._delete_timeout_seconds,
-            )
+            with self._management():
+                self._client.delete(
+                    url,
+                    headers={"x-goog-api-key": api_key},
+                    timeout=self._delete_timeout_seconds,
+                )
         except Exception:
             # 尽力清理：删除失败不掩盖主流程错误，也不向外泄漏密钥。
             pass

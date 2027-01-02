@@ -1,5 +1,4 @@
 """项目软件版本比较与会话更新状态"""
-import asyncio
 import json
 
 import pytest
@@ -7,9 +6,8 @@ import pytest
 from database import ProjectDatabase
 from server import version
 from server.api import session as session_api
-from server.state import AppState
+from live_app import running
 from services import project_update
-from project_manager import ProjectManager
 
 
 @pytest.mark.parametrize(('raw', 'expected'), [
@@ -78,34 +76,22 @@ def test_finalize_update_metadata_ignores_unknown_version(tmp_path, monkeypatch)
     stored.close()
 
 
-def test_session_open_and_query_report_same_update_state(tmp_path, monkeypatch):
-    """手动打开与启动恢复查询都返回项目版本及相同的更新判断。"""
+async def test_session_open_and_query_report_same_update_state(tmp_path, monkeypatch):
     monkeypatch.setattr(session_api, 'app_version', lambda: '2.0.0')
-    state = AppState(tmp_path)
-    state.project_manager = ProjectManager(str(tmp_path / 'projects'))
-    try:
+    async with running(tmp_path) as (client, state):
         db = state.project_manager.create_project('old-project', '')
         db.set_meta('app_version', '0.5.11')
         db.close()
-
-        opened = asyncio.run(session_api.open_project(
-            session_api.OpenRequest(name='old-project'), state))
-        queried = asyncio.run(session_api.get_session(state))
-
+        opened = (await client.post('sessions', json={'name': 'old-project'})).raise_for_status().json()
+        queried = (await client.get('sessions/' + opened['sid'])).raise_for_status().json()
         for payload in (opened, queried):
             assert payload['project_version'] == '0.5.11'
             assert payload['project_update_needed'] is True
-    finally:
-        if state.db is not None:
-            state.db.close()
-        state.app_db.close()
 
 
-def test_session_without_project_has_no_update_prompt(tmp_path):
-    state = AppState(tmp_path)
-    try:
-        payload = asyncio.run(session_api.get_session(state))
+async def test_session_without_project_has_no_update_prompt(tmp_path):
+    async with running(tmp_path) as (client, state):
+        payload = (await client.get('bootstrap')).raise_for_status().json()
         assert payload['project_version'] == ''
         assert payload['project_update_needed'] is False
-    finally:
-        state.app_db.close()
+        assert not state.workspaces.runtimes

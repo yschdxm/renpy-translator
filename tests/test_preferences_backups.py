@@ -144,7 +144,8 @@ def test_per_request_disable_and_cancel(state, game):
     assert not list((state.root / 'backups').rglob('*.part'))
 
 
-async def test_create_then_repair_from_archive_without_source(state, game, monkeypatch):
+@pytest.mark.parametrize('android', [False, True, 'wrapped'])
+async def test_create_then_repair_from_archive_without_source(state, game, monkeypatch, android):
     from server.api.projects import _make_create_body, _make_update_body
     import shutil
 
@@ -157,11 +158,23 @@ async def test_create_then_repair_from_archive_without_source(state, game, monke
     async def generate(sdk_path, work, *a, **kw):
         scripts = work / 'game'
         assert (scripts / 'script.rpyc').read_bytes() == b'original'
+        if android == 'wrapped':
+            assert (scripts / 'images.rpa').read_bytes() == b'images'
+            assert Path(sdk_path).name == 'renpy-8.5.3-sdk'
+            assert (scripts / 'script_version.txt').read_bytes() == b'(8, 3, 4)'
         (scripts / 'script.rpyc').write_bytes(b'recompiled')
         (scripts / 'tl/chinese').mkdir(parents=True)
 
+    logs = []
+    monkeypatch.setattr(job, 'emit_log', logs.append)
+    if android == 'wrapped':
+        monkeypatch.setattr('sdk_manager.find_installed_sdks', lambda: [
+            ((8, 3, 4), '/fake/renpy-8.3.4-sdk'), ((8, 5, 3), '/fake/renpy-8.5.3-sdk')])
+        monkeypatch.setattr('server.sdk_download.make_download_body',
+                            lambda *a, **kw: pytest.fail('不应下载 SDK'))
     for module in ('services.project_creation', 'services.project_update'):
-        monkeypatch.setattr(module + '.resolve_sdk_or_raise', sdk)
+        if android != 'wrapped':
+            monkeypatch.setattr(module + '.resolve_sdk_or_raise', sdk)
         monkeypatch.setattr(module + '.unpack_and_decompile', no_work)
         monkeypatch.setattr(module + '.generate_tl_templates', generate)
         monkeypatch.setattr(module + '.refresh_characters', lambda *a: None)
@@ -169,7 +182,37 @@ async def test_create_then_repair_from_archive_without_source(state, game, monke
         monkeypatch.setattr(module + '.parse_tl_dir', lambda *a: {'dialogues': [], 'ui_texts': []})
     monkeypatch.setattr('server.api.embedded.schedule_local_scan', lambda *a: None)
     await save_preferences(Preferences(preset='light', style='原项目'), state)
-    await _make_create_body(state, 'demo', {'dir': str(game)}, [])(job)
+    if android:
+        from zipfile import ZipFile
+        upload = state.temp_dir / 'uploads/demo'
+        upload.mkdir(parents=True)
+        base = upload / 'app.apk'
+        with ZipFile(base, 'w') as z:
+            z.writestr('AndroidManifest.xml', '<manifest package="org.example" versionCode="1"/>')
+            z.writestr('assets/x-game/x-script.rpyc', b'original')
+            if android == 'wrapped':
+                import io
+                import tarfile
+                binary = io.BytesIO()
+                stamp = b"version = '8.5.3.26051504'"
+                with tarfile.open(fileobj=binary, mode='w:gz') as tar:
+                    member = tarfile.TarInfo('renpy/vc_version.py')
+                    member.size = len(stamp)
+                    tar.addfile(member, io.BytesIO(stamp))
+                z.writestr('assets/private.mp3', binary.getvalue())
+                z.writestr('assets/x-game/x-script_version.txt', '(8, 3, 4)')
+        if android == 'wrapped':
+            data = base.read_bytes()
+            base.unlink()
+            base = upload / 'edition.zip'
+            with ZipFile(base, 'w') as z:
+                z.writestr('files/app.apk', data)
+                z.writestr('data/images.rpa', b'images')
+        source = {'zip_path': base, 'parts': [base]}
+        await _make_create_body(state, 'demo', source, [upload])(job)
+        assert not base.exists()
+    else:
+        await _make_create_body(state, 'demo', {'dir': str(game)}, [])(job)
     data = originals.inventory(state, preferences(state))
     key = data['items'][0]['id']
     shutil.rmtree(game)
@@ -179,7 +222,43 @@ async def test_create_then_repair_from_archive_without_source(state, game, monke
     db = state.project_manager.open_project('demo')
     try:
         assert db.get_meta('original_backup') == key
+        assert db.get_meta('source_platform') == ('android' if android else 'pc')
+        if android == 'wrapped':
+            assert db.get_meta('source_engine') == '8.5.3'
+            assert db.get_meta('sdk_version') == '8.5.3'
+            assert db.get_meta('sdk_exact') == '1'
+            assert sum('Ren’Py 8.5.3' in line for line in logs) == 2
         assert db.get_meta('style_guide') == '原项目'
         assert parse_options(db.get_meta('translate_options')).preset == 'light'
     finally:
         db.close()
+
+
+def test_backup_byte_progress_and_cancel(state, game):
+    (game / 'game' / 'assets.rpa').write_bytes(b'x' * (3 << 20))
+    events = []
+    tracker = SimpleNamespace(**(vars(job) | dict(emit_progress=lambda p, t: events.append((p, t)))))
+    key = originals.archive(state, game, 'demo', '', tracker)
+    assert any('校验值' in text and 'MiB' in text for _, text in events)
+    for extract in (None, state.temp_dir / 'restored'):
+        events.clear()
+        originals.verify(state, key, tracker, extract)
+        assert any(0 < p < 1 and '校验' in t and 'MiB' in t for p, t in events)
+        assert [p for p, _ in events] == sorted(p for p, _ in events)
+        if extract:
+            assert any('解压' in t and 'MiB' in t for _, t in events)
+            assert events[-1][0] <= 0.05
+            assert (extract / 'original' / 'game' / 'assets.rpa').stat().st_size == 3 << 20
+        else:
+            assert events[-1][0] >= 0.95
+    events.clear()
+
+    def cancel():
+        if any('MiB' in t and p > 0.01 for p, t in events):
+            raise InterruptedError
+
+    tracker.check_cancelled = cancel
+    with pytest.raises(InterruptedError):
+        originals.verify(state, key, tracker, state.temp_dir / 'cancelled')
+    assert originals.catalog(state)[key]['verified'] is True
+    assert not (state.temp_dir / 'cancelled').exists()

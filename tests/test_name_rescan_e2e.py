@@ -160,9 +160,10 @@ def test_m01_real_appstate_open_project_and_scheduler_runtime(tmp_path, monkeypa
 
     async def _run():
         for _ in range(2):
-            await state.open_project(proj_name)
-            check_unscanned(state.db)
-            await state.close_project()
+            tab = await state.workspaces.open(proj_name, False, '')
+            runtime = state.workspaces.sessions.pop(tab['sid']).runtime
+            check_unscanned(runtime.db)
+            await state.workspaces.collect()
 
         rt = state.project_runtime(proj_name)
         assert rt is not None

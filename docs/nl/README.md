@@ -40,6 +40,15 @@
 
 </div>
 
+**Importeren**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+**Exporteren**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimenteel)
+
+Pak het Android-zipbestand volledig uit en installeer de APK volgens README.txt. Selecteer bij de eerste start de map of alle .rtdata-bestanden tegelijk. De installatiehandleiding en de meldingen in de app over het kiezen van delen gebruiken de doeltaal van het project. Het systeemvenster voor bestandsselectie gebruikt de taal van het apparaat.
+
+- **ZIP met originele structuur**　Bij succes wordt het gelijknamige bestand vervangen.
+- **Per platform**　Elke batch bewaart de pakketten per platform.
+
 <br>
 
 ## Waarom deze tool?
@@ -88,20 +97,25 @@ Naast het reguliere vertaal- en exportproces bevat de tool twee aanvullende visu
 <br>
 
 - **Projectbeheer**
+  - Vanuit de projectbibliotheek op de startpagina kun je meerdere projecten tegelijk openen. Je werkt aan elk project op een eigen tabblad. Wil je twee projecten naast elkaar zien, sleep dan een tabblad uit het venster.
+  - Projecten gebruiken standaard het algemene model. Kies eventueel een andere configuratie onder ‘Vertaalmodus’ in het project. Als u deze verwijdert, kiest u een nieuwe voordat u weer aanvragen verzendt.
+  - Sleep het projecttabblad naar de tabbladbalk van een ander venster om het daarheen te verplaatsen. Een extra venster sluit automatisch zodra je het laatste tabblad verplaatst of sluit. Lokale concepten worden automatisch bewaard. Kies Opslaan om de wijzigingen in het project toe te passen.
+  - Sla je wijzigingen op en sluit het tabblad van het project voordat je het project bijwerkt, hernoemt of verwijdert.
   - Maak met één klik een project uit een spelmap of zipbestand, pak `.rpa` automatisch uit en decompileer `.rpyc`. Alleen spellen die uitsluitend rpyc-bestanden bevatten, hebben `unrpyc` nodig.
   - Automatische detectie van Ren'Py 8.x en 7.x en selectie van de exacte SDK. Ontbreekt die, dan wordt ze automatisch gedownload. Zo nodig wordt een SDK uit dezelfde hoofdversie gebruikt en in het logboek vermeld.
   - Detecteert automatisch een bestaande vertaling in de doeltaal en vraagt via een dialoogvenster wat ermee moet gebeuren om dubbele import met SDK-sjablonen te voorkomen.
   - Exporteer en importeer complete projecten. Hergebruik vertalingen tussen projecten met dezelfde doeltaal door de brontekst te vergelijken en bekijk conflicten per item.
 - **Namen vertalen en personages analyseren**
   - Haalt personagedefinities automatisch op, inclusief `DynamicCharacter` en tijdelijke namen die spelers kunnen wijzigen
+  - Als de standaardnaam voor een leeg veld wordt herkend, wordt alleen die naam vertaald. Zelf ingevoerde namen blijven ongewijzigd.
   - Eén AI-aanroep vertaalt namen en geeft een analyse van persoonlijkheid, spreekstijl en vertaaladviezen. Te lange dialogen worden automatisch opgesplitst. De batchgrootte wordt dynamisch berekend op basis van het contextvenster van het model.
 - **Interfaceteksten en dialogen vertalen en nakijken**
   - Zoeken, filteren op status (alles, onvertaald, vertaald of mislukt), pagineren, sorteren en filteren op personage
   - Verfijn vertalingen in een meerregelige editor, bekijk het gefilterde bereik vooraf en vervang tekst in bulk. Wis vertalingen met één klik via meervoudige selectie of in de regel zelf om items weer op onvertaald te zetten.
   - Vertaal één item, de aangevinkte items, de huidige pagina, alle onvertaalde items, het huidige filter of bepaalde personages. Bevestig de selectie vooraf en stop op elk moment.
   - Schakel met één klik tussen drie modi (uitgebreid met alle functies, licht met termen, namen en suggesties, en alleen batchverwerking) en stel vijf gedetailleerde contextopties afzonderlijk in.
-  - Schrijf zelf een stijlgids of laat AI er een maken op basis van een steekproef uit de dialogen. Voeg woordenlijstitems toe, verwijder of wijzig ze in de interface, en filter op bron.
-  - Bij extractie van ingesloten tekst kun je de broncodecontext bekijken, één regel nauwkeurig beoordelen of alles opnieuw beoordelen. Na markering in de broncode genereert de SDK nieuwe sjablonen en worden die in de database opgenomen.
+  - Schrijf zelf een stijlgids of laat AI er een maken op basis van een steekproef uit de dialogen. Voeg woordenlijstitems toe, verwijder of wijzig ze in de interface, bekijk de tekstbron en filter op invoermethode.
+  - Bij het extraheren van ingesloten tekst kun je nagaan hoe vaste teksten voor weergave aan de interface worden doorgegeven en ze in de context van de broncode beoordelen. Na je bevestiging worden ze aan de vertaaltabel toegevoegd.
 - **Spel exporteren**
   - Vul met één klik dialogen en interfaceteksten in, schrijf een `translate python`-blok dat de personagenamen overschrijft en voeg vertaallettertypen toe, inclusief `font_replacement_map`, samen met een optie om de taal te kiezen.
   - Handelt problemen met de Ren'Py-opmaakcode `%` automatisch af. Losse `%` worden ontsnapt, terwijl `strftime` en `%(name)s` behouden blijven.
@@ -110,12 +124,17 @@ Naast het reguliere vertaal- en exportproces bevat de tool twee aanvullende visu
   - Ondersteunt OpenAI-compatibele interfaces en protocollen zoals Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go en meer). Wissel op elk moment tussen configuraties. De wijziging gaat direct in en onderbreekt geen lopende taken. Een verbindingstest is beschikbaar.
   - Drie standen voor de redeneermodus (standaard volgen, aan of uit), compatibel met gelijkvormige thinking-parameters van onder meer DeepSeek V4, GLM en Doubao. Een lege temperatuurinstelling wordt niet verzonden.
   - Voor OpenCode Go (`opencode.ai`) wordt automatisch een stabiele sessieheader `x-opencode-session` toegevoegd.
-  - Controleer updates vanuit de app via GitHub Releases, handmatig of stil op de achtergrond bij het starten.
+  - Wissel van thema op de tabbladbalk. In Voorkeuren vind je informatie over de app en kun je via GitHub Releases op updates controleren, handmatig of automatisch op de achtergrond bij het opstarten.
 - **Taaksysteem en diagnose**
-  - Langlopende achtergrondtaken worden opgeslagen en leveren live SSE-logs. Er zijn een uitklapbaar taakcentrum, statusbalk en indicator voor lopende taken. Na vernieuwen of herstarten volgt automatisch opnieuw verbinding en wordt de geschiedenis weergegeven.
+  - Open het takencentrum via de zijbalk op de startpagina. Langlopende achtergrondtaken worden opgeslagen en leveren live SSE-logs. In een project heb je een uitschuifbaar takenpaneel, een statusbalk en een indicator voor lopende taken. Na vernieuwen of herstarten volgt automatisch opnieuw verbinding en wordt de geschiedenis weergegeven.
+  - Achtergrondtaken gaan door als je teruggaat naar de startpagina of een projecttabblad sluit.
+  - Het logboek onder de voortgangsbalk toont fasen, batches en resultaten met tijdstempels. De app weigert nieuwe taken en gewone wijzigingen die botsen met een lopende taak. Terwijl het model vertaalt, kun je vertalingen handmatig opslaan. Destructieve acties zoals het in één keer wissen van de betrokken vertalingen zijn dan geblokkeerd. Probeer het opnieuw zodra de huidige taak is beëindigd.
+  - Je kunt 15 soorten taken plannen. Automatisch zoeken naar ingesloten tekst gebruikt alleen lokale regels, zonder het model aan te roepen of om bevestiging te vragen. Alleen de back-up van het oorspronkelijke spel die al aan het doelproject is gekoppeld, wordt gecontroleerd.
   - Interactieve taken kunnen wachten op handmatige bevestiging, bijvoorbeeld bij bestaande vertalingen of controle van ingesloten tekst. Na vernieuwen van de pagina opent het dialoogvenster opnieuw.
-  - Taken van hetzelfde type sluiten elkaar uit om dubbel werk te voorkomen. Stop vertalingen na de huidige batch of breek onmiddellijk af. Bij opnieuw proberen worden alleen onafgeronde items binnen het vaststelbare bereik van de oorspronkelijke taak verwerkt.
+  - Stop vertalingen na de huidige batch of breek onmiddellijk af. Bij opnieuw proberen worden alleen onafgeronde items binnen het vaststelbare bereik van de oorspronkelijke taak verwerkt.
+  - Als de antwoordstream tijdens het in batches vertalen van dialogen of interfacetekst wegvalt, probeert de app het automatisch opnieuw. Per verzoek zijn er in totaal maximaal 3 pogingen, die elk kosten kunnen opleveren. Bij een time-out voor het eerste antwoord of de verdere uitvoer stopt de taak.
   - Gebruiksstatistieken tonen trends per model, tokentype en project, met tijdsafhankelijke tarieven en herberekening van eerdere kosten. Bekijk details in het verzoeklogboek. Filter het applicatielogboek op trefwoord, niveau en module. De standaardbewaartermijn is 30 dagen.
+  - **Startpagina → Instellingen → Gebruiksstatistieken → Quota en budgetten · Alleen lokaal** Een budgetwaarschuwing geeft alleen een melding. Een strikt budget blokkeert aanvragen bij onvoldoende saldo, ontbrekende tarieven of een onbevestigde kostengrens.
 
 </details>
 
@@ -152,7 +171,11 @@ Haal het installatiepakket of de draagbare versie voor je systeem op via de [**R
 
 ### 2. In drie stappen aan de slag
 
-1. **Start de app**. De app blijft actief in het systeemvak. Via het contextmenu kies je `Interface openen`, `In browser openen` of `Service afsluiten`. Het standaardadres van de WebUI is `http://localhost:7861`.
+Op de startpagina beheer je projecten, stel je modellen in en bekijk je het gebruik en de app-logboeken.
+
+1. **Start de app**. De app blijft actief in het systeemvak. Via het contextmenu kies je `Interface openen`, `In browser openen` of `Service afsluiten`. Het standaardadres van de WebUI is `http://localhost:7861`. **Voorkeuren → LAN-service** · Standaard uit. Na inschakelen is de dienst bereikbaar via HTTPS.
+   Standaard heeft de lokale dienst een voorkeur voor poort 7861 en de LAN-dienst voor poort 7862. Als de voorkeurspoort in gebruik is of door het systeem is gereserveerd, kiest de dienst automatisch een vrije poort en toont hij zowel het voorkeursadres als het werkelijke adres. De instellingen blijven ongewijzigd. Bij de volgende start probeert de dienst eerst weer de voorkeurspoort.
+   Bekijk het huidige HTTPS-adres in de instellingen van de LAN-dienst. MCP gebruikt de poort waarop de lokale dienst daadwerkelijk luistert. Als het adres verandert, kopieer je de nieuwe MCP-URL met één klik uit de instellingen en werk je de URL bij in je externe clients.
 2. **Configureer het AI-model**. Voeg bij Modelinstellingen een aanbieder of een eigen OpenAI-compatibele interface toe, zoals DeepSeek, Claude, GPT, OpenRouter of OpenCode Go. Controleer het contextvenster en de maximale uitvoerlengte, test de verbinding en sla de configuratie op en activeer deze.
 3. **Importeer het spel en begin te vertalen**. Kies in Projectbeheer een spelmap, sleep er een `.zip`-archief naartoe of gebruik een back-up van het originele spel. Kies de doeltaal. Bij het aanmaken van het project wordt zo nodig de passende Ren'Py SDK gedownload. Je kunt die ook vooraf handmatig downloaden in Padinstellingen.
 
@@ -260,9 +283,9 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Kernontwerp
-- **Gescheiden frontend en backend**. FastAPI REST en SSE. De server gebruikt de database als gezaghebbende bron voor gebeurtenissen, vraagt wijzigingen op en stuurt ze door. De browser beheert de UI-status. Taken blijven behouden na vernieuwen of sluiten van de pagina.
+- **Gescheiden frontend en backend** · FastAPI REST + SSE. Elk venster toont de voortgang en modeluitvoer in realtime via één SSE-verbinding. Na herstel van de verbinding worden opgeslagen gebeurtenissen opgehaald zonder de modelaanvragen opnieuw te versturen.
 - **Actief in het systeemvak**. Dienst, desktopvenster en browser zijn afzonderlijke processen. Achtergrondtaken gaan door als alle interfaces gesloten zijn.
-- **Persistente taken**. Taken en gebeurtenissen worden opgeslagen in `data/app.db`. Na vernieuwen en opnieuw verbinden verschijnt de geschiedenis automatisch. Gelijksoortige taken sluiten elkaar uit. Annuleringsstatussen zijn gestandaardiseerd, zodat `cancelled` niet per ongeluk `failed` wordt.
+- **Persistente taken**. Taken en gebeurtenissen worden opgeslagen in `data/app.db`. Na vernieuwen en opnieuw verbinden verschijnt de geschiedenis automatisch. Conflicterende taken kunnen niet tegelijk worden uitgevoerd. Annuleringsstatussen zijn gestandaardiseerd, zodat `cancelled` niet per ongeluk `failed` wordt.
 - **SQLite-isolatie**. Elk project heeft een eigen `project.db`. WAL-modus en een herintreedbaar slot per instantie serialiseren gelijktijdig lezen en schrijven. Vertalingen worden per item opgeslagen.
 - **Foutdiagnose**. De interface toont fouten, het app-logboek legt context vast met gevoelige gegevens afgeschermd, en je kunt zo nodig een diagnosepakket exporteren.
 - **Bepaling van de gegevenshoofdmap**. Volgorde voor `rt_home`: `RT_HOME` → locatieverwijzing van het platform → locatieverwijzing naast het programma → beschrijfbare draagbare map of platformgegevensmap.
@@ -278,7 +301,7 @@ renpy-translator/
 ├── tests/                     # pytest-tests voor exportherstel, opnieuw proberen van batches en voorafgaande migratiecontrole
 ├── server/                    # FastAPI-backend
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Taaksysteem met databaseopslag, SSE via polling, ask/answer, annulering en wederzijdse uitsluiting
+│   ├── jobs/                  # Taakgeschiedenis, voortgang, bevestiging, annulering en wederzijdse uitsluiting
 │   ├── mcp_service/           # MCP-laag (Streamable HTTP @ /mcp met een selectie of alle tools)
 │   └── api/                   # REST-routes (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend met Vue 3, Vite, TS en Naive UI

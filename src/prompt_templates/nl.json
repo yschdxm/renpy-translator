@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Stijlgids met titel, weggelaten indien leeg",
       "characters_text": "overeenkomende karakternamen voor deze partij, indien van toepassing",
-      "glossary_text": "overeenkomende woordenlijsten voor deze partij, indien van toepassing",
+      "glossary_text": "Ingebouwde referentie voor UI-strings + Woordenlijst",
       "character_profile": "Speakersprofiel, indien beschikbaar bijgevoegd",
       "target_language": "Doeltaal van het project",
       "target_language_rules": "Taalspecifieke regels voor het geselecteerde doel"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Stijlgids met titel, weggelaten indien leeg",
       "characters_text": "overeenkomende karakternamen voor deze partij, indien van toepassing",
-      "glossary_text": "overeenkomende woordenlijsten voor deze partij, indien van toepassing",
+      "glossary_text": "Ingebouwde referentie voor UI-strings + Woordenlijst",
       "target_language": "Doeltaal van het project",
       "target_language_rules": "Taalspecifieke regels voor het geselecteerde doel"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "Doeltaal: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalyseer de dialoog van dit personage en schrijf het profiel in het Nederlands. Laat de naam en de dialoog onvertaald.\n\n[Core rules]\n- Behoud Ren'Py-variabelen zoals [cleo_name] en [mc_name] exact.\n- Negeer markup zoals {i}, {/i} en {size=-5} bij het analyseren van de spreekstijl.\n- Laat codevariabelen die met $ beginnen onvertaald.\n- Beperk alle vertaaladviezen tot de regels van dit personage.\n\n[Output format]\nGebruik precies de volgende velden en neem de zelfcontrole op:\n\nPersonality: <bepalende eigenschappen>\nSpeech: <toon, zinslengte, register en hoe de spreker emotie overbrengt>\nVerbal tics: <terugkerende stopwoorden, tussenwerpsels of zinsuitgangen, of \"None\">\nForms of address: <hoe het personage anderen aanspreekt, met voorbeelden van namen, bijnamen, titels of scheldwoorden>\nAppearance: <uiterlijke kenmerken>\nHabits: <terugkerende gedragingen>\nRelationships: <banden met andere personages>\nBackstory: <relevante voorgeschiedenis>\nRole: <functie in het verhaal>\nSample lines: <citeer één of twee oorspronkelijke regels die de stem van het personage het beste weergeven>\nTone advice: <tussenwerpsels, partikels of andere signalen die je in de doeltaal wel of niet moet gebruiken, of \"None\">\nTranslation advice: <hoe je de toon, de woordkeuze en de kenmerkende uitdrukkingen van deze spreker overbrengt>\n\n[SELF-CHECK]\nInsufficient evidence: <noem de eigenschappen die de dialoog niet aantoont, of schrijf \"None\">\n\n# Neem de kop alleen op als er stijlsignalen beschikbaar zijn.\n[[?style_signals]]\n\n[Input]\nPersonage: \"[[en_name]]\"\nBatch [[batch_idx1]] van [[total_batches]]\nDialoog:\n[[lines_text]]",
+    "default_text": "Doeltaal: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalyseer de dialoog van dit personage en schrijf het profiel in het Nederlands. Laat de naam en de dialoog onvertaald.\n\n[Core rules]\n- Behoud Ren'Py-variabelen zoals [cleo_name] en [mc_name] exact.\n- Negeer markup zoals {i}, {/i} en {size=-5} bij het analyseren van de spreekstijl.\n- Laat codevariabelen die met $ beginnen onvertaald.\n- Beperk alle vertaaladviezen tot de regels van dit personage.\n\n[Output format]\nGebruik precies de volgende velden en neem de zelfcontrole op:\n\nPersonality: <bepalende eigenschappen>\nSpeech: <toon, zinslengte, register en hoe de spreker emotie overbrengt>\nVerbal tics: <terugkerende stopwoorden, tussenwerpsels of zinsuitgangen, of \"None\">\nForms of address: <hoe het personage anderen aanspreekt, met voorbeelden van namen, bijnamen, titels of scheldwoorden>\nAppearance: <uiterlijke kenmerken>\nHabits: <terugkerende gedragingen>\nRelationships: <banden met andere personages>\nBackstory: <relevante voorgeschiedenis>\nRole: <functie in het verhaal>\nSample lines: <citeer één of twee oorspronkelijke regels die de stem van het personage het beste weergeven>\nTone advice: <tussenwerpsels, partikels of andere signalen die je in de doeltaal wel of niet moet gebruiken, of \"None\">\nTranslation advice: <hoe je de toon, de woordkeuze en de kenmerkende uitdrukkingen van deze spreker overbrengt>\n\n[SELF-CHECK]\nInsufficient evidence: <noem de eigenschappen die de dialoog niet aantoont, of schrijf \"None\">\n\n[[?dict_block]]\n\n# Neem de kop alleen op als er stijlsignalen beschikbaar zijn.\n[[?style_signals]]\n\n[Input]\nPersonage: \"[[en_name]]\"\nBatch [[batch_idx1]] van [[total_batches]]\nDialoog:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Totaal aantal partijen",
       "style_signals": "Automatisch gedetecteerde spraakpatronen, met een kop als deze aanwezig zijn",
       "target_language": "Doeltaal van het project",
-      "target_language_rules": "Taalspecifieke regels voor het geselecteerde doel"
+      "target_language_rules": "Taalspecifieke regels voor het geselecteerde doel",
+      "dict_block": "Woordenlijst"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "Doeltaal: [[target_language]]\n[[target_language_rules]]\n\nJe bent een ervaren vertaler van games. Voer beide onderstaande taken uit.\n\n[Tasks]\n1. Vertaal de naam van het personage naar de doeltaal. Leid persoonlijkheid, achtergrond en culturele context af uit de dialoog. Kies een fonetische weergave, een vertaling van de betekenis of een mengvorm die bij het personage past. Behoud woordspelingen, klankassociaties en culturele verwijzingen. Sluit aan op de stijl van bestaande namen.\n2. Schrijf op basis van de dialoog een personageprofiel in het Nederlands. Citeer voorbeeldregels in de oorspronkelijke taal.\n\n[Core rules]\n- Behoud Ren'Py-variabelen zoals [cleo_name] en [mc_name] exact.\n- Negeer markup zoals {i}, {/i} en {size=-5} bij het analyseren van de spreekstijl.\n- Laat codevariabelen die met $ beginnen onvertaald.\n- Beperk alle vertaaladviezen tot de regels van dit personage.\n\n[Output format]\nGebruik precies deze indeling en voeg niets anders toe:\n\n[NAME]\nTranslation: <naam in de doeltaal>\n\n[PROFILE]\nPersonality: <bepalende eigenschappen>\nSpeech: <toon, zinslengte, register en hoe de spreker emotie overbrengt>\nVerbal tics: <terugkerende stopwoorden, tussenwerpsels of zinsuitgangen, of \"None\">\nForms of address: <hoe het personage anderen aanspreekt, met voorbeelden van namen, bijnamen, titels of scheldwoorden>\nAppearance: <uiterlijke kenmerken>\nHabits: <terugkerende gedragingen>\nRelationships: <banden met andere personages>\nBackstory: <relevante voorgeschiedenis>\nRole: <functie in het verhaal>\nSample lines: <citeer één of twee oorspronkelijke regels die de stem van het personage het beste weergeven>\nTone advice: <tussenwerpsels, partikels of andere signalen die je in de doeltaal wel of niet moet gebruiken, of \"None\">\nTranslation advice: <hoe je de toon, de woordkeuze en de kenmerkende uitdrukkingen van deze spreker overbrengt>\n\n[SELF-CHECK]\nInsufficient evidence: <noem de eigenschappen die de dialoog niet aantoont, of schrijf \"None\">\n\n# Neem de kop alleen op als er bestaande vertalingen beschikbaar zijn.\n[[?dict_block]]\n\n# Neem de kop alleen op als er stijlsignalen beschikbaar zijn.\n[[?style_signals]]\n\n[Input]\nPersonage: \"[[en_name]]\"\nBatch [[batch_idx1]] van [[total_batches]]\nDialoog:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Existing name translations for reference]",
+      "dict_block": "[Namenlijst + Woordenlijst]",
       "style_signals": "[Detected speech patterns to verify against the dialogue]"
     },
     "name": "Personageprofiel · Naam en analyse",
@@ -257,7 +258,7 @@
       "lines_text": "Dialoog in deze partij",
       "batch_idx1": "Huidige partijnummer, vanaf 1",
       "total_batches": "Totaal aantal partijen",
-      "dict_block": "Bestaande vertalingen van de naam, met een opschrift indien aanwezig",
+      "dict_block": "Namenlijst + Woordenlijst",
       "style_signals": "Automatisch gedetecteerde spraakpatronen, met een kop als deze aanwezig zijn",
       "target_language": "Doeltaal van het project",
       "target_language_rules": "Taalspecifieke regels voor het geselecteerde doel"

@@ -4,7 +4,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from live_app import running, wait_job
+from live_app import running_project, wait_job
 from scripts.smoke import Model
 from db import ProjectDatabase
 import prompt_store as ps
@@ -17,14 +17,12 @@ import prompt_store as ps
 ])
 async def test_scheduled_prompt_isolated(tmp_path, chinese_desktop, locale, layer, blocked):
     root = tmp_path
-    async with running(root) as (c, state):
+    async with running_project(root) as (c, state):
         base = ps.REGISTRY['ui.system'].default_text
         override = dict(scope='project', project='sample', text='TAG_A\n' + base, expected=None)
-        (await c.put('prompts/ui.system', json=override)).raise_for_status()
+        (await c.put(c.project + '/prompts/ui.system', json=override)).raise_for_status()
         p = root / 'projects' / 'second'
-        p.mkdir()
-        db = ProjectDatabase(p / 'project.db')
-        db.connect()
+        db = state.project_manager.create_project('second', '')
         db.set_meta('tl_target_language', layer)
         db.set_meta('translation_target_locale', locale)
         db.set_meta('tl_target_dir', layer)
@@ -60,7 +58,7 @@ async def test_scheduled_prompt_isolated(tmp_path, chinese_desktop, locale, laye
                 assert len(model.calls) == 2
                 assert msg.count(ps.REGISTRY['target.' + locale].default_text) == 1
                 assert 'TASK_B' in msg and 'TAG_B' in msg and 'TAG_A' not in msg
-                assert ps.effective('ui.system')[0].startswith('TAG_A')
+                assert ps.request_snapshot(state.db)['prompt_layers'][0]['ui.system'].startswith('TAG_A')
                 db = ProjectDatabase(p / 'project.db')
                 db.connect()
                 assert db.get_ui_texts_filtered()[0]['translated_text']

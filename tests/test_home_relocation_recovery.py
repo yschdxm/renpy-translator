@@ -9,6 +9,26 @@ import pytest
 from server.state import AppState
 
 
+async def test_fallback_listener_moves_with_data_and_rejects_second_owner(state, tmp_path):
+    from local_service import publish_port, recorded_port
+    old, new = state.root, tmp_path / 'new'
+    new.mkdir()
+    with publish_port(old, 17894) as move:
+        state.move_service_port = move
+        with publish_port(new, 17895):
+            with pytest.raises(BlockingIOError):
+                await state.relocate_home(new)
+            assert state.root == old and recorded_port(old) == 17894
+            assert recorded_port(new) == 17895
+            assert state.app_db.get_setting('sentinel') == 'before'
+        await state.relocate_home(new)
+        assert recorded_port(new) == 17894 and recorded_port(old) is None
+        with pytest.raises(BlockingIOError):
+            with publish_port(new, 12345):
+                pytest.fail('迁移后新目录仍须保持服务锁')
+    assert recorded_port(new) is None
+
+
 @pytest.fixture
 def state(tmp_path, monkeypatch):
     old = tmp_path / 'old'
@@ -29,6 +49,9 @@ def state(tmp_path, monkeypatch):
 @pytest.mark.parametrize('failure', ['copy', 'pointer', 'short_copy'])
 async def test_failure_preserves_old_root_and_can_retry(state, tmp_path, monkeypatch, failure):
     old, new = state.root, tmp_path / 'new'
+    marker = Path('android-identities/example/version')
+    (old / marker).parent.mkdir(parents=True)
+    (old / marker).write_text('42')
     copy = shutil.copy2
 
     def copy_fault(src, dst, *args, **kwargs):
@@ -59,7 +82,9 @@ async def test_failure_preserves_old_root_and_can_retry(state, tmp_path, monkeyp
     assert (old / 'projects/fixture/manual.txt').read_bytes() == b'private translation'
     assert (old / 'config/marker.txt').read_bytes() == b'preferences'
 
+    assert (old / marker).read_text() == '42'
     await state.relocate_home(new)
+    assert (new / marker).read_text() == '42'
     assert state.root == new
     assert state.app_db.get_setting('sentinel') == 'before'
     assert not (old / 'projects').exists()
@@ -145,3 +170,23 @@ async def test_disconnect_and_duplicate_submission_do_not_split_roots(state, tmp
     assert state.jobs.app_db is state.app_db
     assert state.app_db.get_setting('sentinel') == 'before'
     assert (new / 'projects/fixture/manual.txt').read_bytes() == b'private translation'
+
+
+async def test_catalog_drafts_and_quota_rebind_after_move(state, tmp_path):
+    from server.private_drafts import access
+    from server.api.drafts import Edit, Reader
+    from server.workspaces import ProjectState
+    from server.project_delete import recover_project_deletions
+    await state.run_sync(recover_project_deletions, state.app_db, state.project_manager)
+    db = state.project_manager.create_project('A', '')
+    ident = db.get_meta('translation_project_id')
+    db.close()
+    reader = Reader(profile='a' * 64)
+    edit = Edit(profile=reader.profile, language='', revision=0, resource='prompts',
+                dirty=True, value={'entries':[]})
+    await state.run_sync(access, ProjectState(state), edit, True)
+    await state.relocate_home(tmp_path / 'new')
+    assert state.project_manager.catalog.db is state.app_db
+    assert state.quota.path == state.root / 'data' / 'app.db'
+    assert state.project_manager.catalog.check('A') == (ident, 1)
+    assert (await state.run_sync(access, ProjectState(state), reader, False))['records']['prompts']['dirty']

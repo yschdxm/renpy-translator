@@ -6,9 +6,13 @@ import threading
 import time
 
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+
+from ..errors import ApiError
 from sse_starlette.sse import EventSourceResponse
 
 from ..deps import get_state
+from ..jobs.ownership import request_scope
 from ..state import AppState
 
 router = APIRouter(tags=['system'])
@@ -77,15 +81,71 @@ async def shutdown(state: AppState = Depends(get_state)):
     return {'ok': True, 'message': '服务正在停止'}
 
 
+class Subscription(BaseModel):
+    stream: str = Field(pattern='^[a-f0-9]{32}$')
+    revision: int = Field(gt=0)
+    ids: list[str] = Field(max_length=500)
+
+
+@router.put('/events/subscriptions', include_in_schema=False)
+async def subscribe(req: Subscription, state: AppState = Depends(get_state)) -> dict:
+    """仅调整当前连接的筛选，不能通过此接口取回任务数据。"""
+    if not state.bus.select(req.stream, req.revision, set(req.ids)):
+        raise ApiError(404, 'STREAM_CLOSED', '连接已关闭')
+    return {'ok': True}
+
+
 @router.get('/events')
-async def app_events(state: AppState = Depends(get_state)):
-    """应用级事件流（SSE）：服务关停广播等，前端收到 shutdown 自行关窗/提示"""
+async def app_events(state: AppState = Depends(get_state), project_id: str | None = None,
+                     workspace: bool = False):
+    """窗口流按连接权限推送摘要与订阅的临时快照，持久详情按序号补查。"""
+    scope = request_scope(state)
     queue = state.bus.subscribe(APP_CHANNEL)
 
     async def gen():
+        key = state.bus.register(queue) if workspace else ''
+        sent: dict[str, int] = {}
         try:
+            if key:
+                yield {'event': 'stream', 'data': json.dumps({'stream': key})}
             while True:
                 event = await queue.get()
+                if state.bus.consume_gap(queue) and key:
+                    sent.clear()
+                    # 在发送 gap 之前划定边界。丢弃旧任务摘要，保留配置、重启等应用事件。
+                    pending = [event, *(queue.get_nowait() for _ in range(queue.qsize()))]
+                    for item in pending:
+                        if item['kind'] not in ('job', 'activity'):
+                            queue.put_nowait(item)
+                    yield {'event': 'gap', 'data': '{}'}
+                    continue
+                if event['kind'] == 'activity':
+                    ident = event['id']
+                    job = state.jobs.get(ident)
+                    if (not job or job.done or not state.bus.interested(key, ident)
+                            or (project_id is not None and job.owner.project_id != project_id)
+                            or any(getattr(job.owner, k) != v for k, v in scope.items())):
+                        continue
+                    if event.get('initial'):
+                        sent.pop(ident, None)
+                    version = job.activity_version
+                    if version <= sent.get(ident, 0):
+                        continue
+                    sent[ident] = version
+                    payload = job.get_activity_snapshot() or dict(job_id=ident, kind='clear', version=version)
+                    yield {'event': 'activity', 'data': json.dumps(dict(
+                        payload, project_id=job.owner.project_id, generation=job.owner.generation),
+                        ensure_ascii=False)}
+                    continue
+                if event['kind'] == 'job':
+                    data = event['data']
+                    if data.get('event') == 'status':
+                        sent.pop(data['job_id'], None)
+                    if project_id is not None and data.get('project_id') != project_id:
+                        continue
+                    if all(data.get(k) == v for k, v in scope.items()):
+                        yield {'event': 'job', 'data': json.dumps(data, ensure_ascii=False)}
+                    continue
                 yield {'event': 'app',
                        'data': json.dumps(event['data'], ensure_ascii=False)}
                 if event['data'].get('type') == 'shutdown':

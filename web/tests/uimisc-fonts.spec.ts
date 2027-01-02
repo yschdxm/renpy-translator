@@ -4,6 +4,7 @@ import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import FontsPage from '../src/pages/FontsPage.vue'
 import FontConfigPage from '../src/pages/FontConfigPage.vue'
+import * as drafts from '../src/lib/workspaceDraft'
 import { api, ApiError, toastError, toastOk } from '../src/api/client'
 
 if (typeof Element !== 'undefined' && !Element.prototype.scrollTo) {
@@ -102,6 +103,9 @@ describe('FontsPage', () => {
       await wrapper.get('button[title="刷新"]').trigger('click')
       await flushPromises()
       expect(toastError).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain('加载失败')
+      expect(wrapper.text()).not.toContain('软件内还没有字体')
+      expect(wrapper.get('button[aria-label="重试"]').isVisible()).toBe(true)
     } finally {
       wrapper.unmount()
     }
@@ -272,6 +276,61 @@ describe('FontsPage', () => {
 })
 
 describe('FontConfigPage', () => {
+  it('恢复过期字体配置后可比对并明确放弃，失败刷新保留输入',async () => {
+    const stored = {font:'旧字体',revision:'before',choices:{}}
+    const read = vi.spyOn(drafts,'readDraft').mockReturnValue(stored)
+    const save = vi.spyOn(drafts,'writeDraft')
+    vi.mocked(api.get).mockResolvedValueOnce({default:'新字体',revision:'now',software:[],detected:[],replacements:{}})
+      .mockRejectedValueOnce(Error('offline'))
+    const wrapper = mount(() => h(NConfigProvider,null,() => h(FontConfigPage)))
+    try {
+      await flushPromises()
+      expect(wrapper.get('[role="alert"]').text()).toContain('新字体')
+      await wrapper.get('[aria-label="刷新"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.getComponent(NSelect).props('value')).toBe('旧字体')
+      expect(save).not.toHaveBeenCalled()
+      await wrapper.findAll('button').find(b => b.text() === '放弃草稿并重新加载')!.trigger('click')
+      expect(wrapper.getComponent(NSelect).props('value')).toBe('新字体')
+      expect(save).toHaveBeenCalledExactlyOnceWith('font-config',null,false)
+      expect(api.put).not.toHaveBeenCalled()
+    } finally {wrapper.unmount(); read.mockRestore(); save.mockRestore()}
+  })
+  it.each(['conflict','refresh'])('保留字体草稿，冻结冲突并比对后重新应用 %s', async cause => {
+    const initial = {
+      revision:'v1', default:'A', replacements:{},
+      detected:[{ id:'body', name:'Body', path:'body', source:'file', preview:false }],
+      software:['A','B','C'].map(name => ({name})),
+    }
+    const current = {...initial, revision:'v2', default:'C', replacements:{body:'C'}}
+    vi.mocked(api.get).mockResolvedValueOnce(initial).mockResolvedValue(current)
+    if (cause === 'conflict') vi.mocked(api.put).mockRejectedValueOnce({code:'FONT_CONFLICT'})
+    vi.mocked(api.put).mockResolvedValue({...current, default:'B', replacements:{body:null}})
+    const wrapper = mount(() => h(NConfigProvider, null, () => h(FontConfigPage)))
+    try {
+      await flushPromises()
+      const select = () => wrapper.findAllComponents(NSelect)
+      const button = (text:string) => wrapper.findAll('button').find(b => b.text() === text)!
+      select()[0].vm.$emit('update:value','B')
+      select()[1].vm.$emit('update:value','__keep__')
+      await nextTick()
+      if (cause === 'conflict') await button('保存配置').trigger('click')
+      else await wrapper.get('[aria-label="刷新"]').trigger('click')
+      await flushPromises()
+      expect(select()[0].props('value')).toBe('B')
+      expect(select().every(s => s.props('disabled'))).toBe(true)
+      expect(wrapper.get('[role="alert"]').text()).toContain('C')
+      expect(wrapper.get('[role="alert"]').text()).toContain('不替换')
+      await button('应用修改').trigger('click')
+      expect(select()[0].props('disabled')).toBe(false)
+      expect(api.put).toHaveBeenCalledTimes(cause === 'conflict' ? 1 : 0)
+      await button('保存配置').trigger('click')
+      await flushPromises()
+      expect(api.put).toHaveBeenLastCalledWith('/api/current/fonts', {
+        default:'B', replacements:{body:null}, expected_revision:'v2',
+      })
+    } finally { wrapper.unmount() }
+  })
   afterEach(() => {
     vi.resetAllMocks()
   })
@@ -299,7 +358,8 @@ describe('FontConfigPage', () => {
     const cfg = {
       detected: [
         { id: 'f1', name: 'DejaVuSans.ttf', path: 'DejaVuSans.ttf', source: 'engine' as const, archive: null, preview: true },
-        { id: 'f2', name: 'Title.otf', path: 'gui/Title.otf', source: 'rpa' as const, archive: 'archive.rpa', preview: false },
+        { id: 'f2', name: 'Title.otf', path: 'gui/Title.otf', source: 'rpa' as const, archive: 'archive.rpa', preview: false, has_file: false },
+        { id: 'ttc', name: 'Set.ttc', path: 'Set.ttc', source: 'file' as const, archive: null, preview: false, has_file: true },
         { id: 'f3', name: 'Body.ttf', path: 'fonts/Body.ttf', source: 'file' as const, archive: null, preview: true },
       ],
       software: [
@@ -329,6 +389,10 @@ describe('FontConfigPage', () => {
       expect(wrapper.text()).toContain('archive.rpa')
       expect(wrapper.text()).toContain('游戏文件')
       expect(wrapper.text()).toContain('gui/Title.otf')
+      const urls = wrapper.findAll('.font-preview-stub').map(node => node.attributes('data-fallback'))
+      expect(urls).not.toContain('/api/current/fonts/preview?id=f2')
+      expect(urls).toContain('/api/current/fonts/preview?id=ttc')
+      expect(urls).toContain('/api/current/fonts/preview?id=f1')
       expect(wrapper.text()).toContain('保持游戏原字体')
 
       const saveBtn = () => wrapper.findAll('button').find(b => b.text() === '保存配置')!
@@ -382,6 +446,9 @@ describe('FontConfigPage', () => {
     try {
       await flushPromises()
       expect(toastError).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain('加载失败')
+      expect(wrapper.text()).not.toContain('软件内还没有字体')
+      expect(wrapper.get('button[aria-label="重试"]').isVisible()).toBe(true)
     } finally {
       wrapper.unmount()
     }

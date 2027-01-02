@@ -9,7 +9,7 @@
     "placeholders": {
       "style_guide": "Stilleitfaden mit Überschrift, entfällt ohne Inhalt",
       "characters_text": "Für den Stapel relevante Figurennamen, falls vorhanden",
-      "glossary_text": "Für den Stapel relevante Glossareinträge, falls vorhanden",
+      "glossary_text": "Integrierte Referenz für UI-Texte + Glossar",
       "character_profile": "Profil der sprechenden Figur, wird angehängt, falls vorhanden",
       "target_language": "Zielsprache des Projekts",
       "target_language_rules": "Sprachspezifische Regeln für die ausgewählte Zielsprache"
@@ -73,7 +73,7 @@
     "placeholders": {
       "style_guide": "Stilleitfaden mit Überschrift, entfällt ohne Inhalt",
       "characters_text": "Für den Stapel relevante Figurennamen, falls vorhanden",
-      "glossary_text": "Für den Stapel relevante Glossareinträge, falls vorhanden",
+      "glossary_text": "Integrierte Referenz für UI-Texte + Glossar",
       "target_language": "Zielsprache des Projekts",
       "target_language_rules": "Sprachspezifische Regeln für die ausgewählte Zielsprache"
     },
@@ -222,7 +222,7 @@
     "cache_note": ""
   },
   "name.analyze_only": {
-    "default_text": "[Analysis / reason: Deutsch]\nZielsprache: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalysieren Sie die Dialogzeilen dieser Figur und erstellen Sie ein Profil auf Deutsch. Lassen Sie den Namen und die Dialogzeilen im Original.\n\n[Core rules]\n- Lassen Sie Ren'Py-Variablen wie [cleo_name] und [mc_name] unverändert.\n- Ignorieren Sie Markierungen wie {i}, {/i} und {size=-5} bei der Analyse der Sprechweise.\n- Übersetzen Sie keine Codevariablen, die mit $ beginnen.\n- Beschränken Sie Übersetzungshinweise auf die Dialogzeilen dieser Figur.\n\n[Output format]\nVerwenden Sie genau die folgenden Felder und fügen Sie die Selbstprüfung hinzu.\n\nPersonality: <prägende Eigenschaften>\nSpeech: <Ton, Satzlänge, Register und Umgang mit Gefühlen>\nVerbal tics: <wiederkehrende Sprüche, Füllwörter oder Satzendungen, sonst „Keine“>\nForms of address: <Anrede anderer Personen mit Beispielen für Namen, Spitznamen, Höflichkeitsformen oder Beleidigungen>\nAppearance: <körperliche Merkmale>\nHabits: <wiederkehrende Verhaltensweisen>\nRelationships: <Beziehungen zu anderen Figuren>\nBackstory: <relevante Vorgeschichte>\nRole: <Funktion in der Handlung>\nSample lines: <ein bis zwei Originalzeilen, die die Sprechweise am besten zeigen>\nTone advice: <empfohlene und zu vermeidende Ausrufe, Partikeln oder andere Mittel in der Zielsprache, sonst „Keine“>\nTranslation advice: <Hinweise zum Ton, zur Wortwahl und zu besonderen Wendungen dieser Figur>\n\n[SELF-CHECK]\nInsufficient evidence: <Merkmale, die sich aus den Dialogen nicht ausreichend belegen lassen, sonst „Keine“>\n\n# Überschrift nur bei vorhandenen Stilmerkmalen einfügen.\n[[?style_signals]]\n\n[Input]\nFigur: \"[[en_name]]\"\nStapel [[batch_idx1]] von [[total_batches]]\nDialog:\n[[lines_text]]",
+    "default_text": "[Analysis / reason: Deutsch]\nZielsprache: [[target_language]]\n[[target_language_rules]]\n\n[Task]\nAnalysieren Sie die Dialogzeilen dieser Figur und erstellen Sie ein Profil auf Deutsch. Lassen Sie den Namen und die Dialogzeilen im Original.\n\n[Core rules]\n- Lassen Sie Ren'Py-Variablen wie [cleo_name] und [mc_name] unverändert.\n- Ignorieren Sie Markierungen wie {i}, {/i} und {size=-5} bei der Analyse der Sprechweise.\n- Übersetzen Sie keine Codevariablen, die mit $ beginnen.\n- Beschränken Sie Übersetzungshinweise auf die Dialogzeilen dieser Figur.\n\n[Output format]\nVerwenden Sie genau die folgenden Felder und fügen Sie die Selbstprüfung hinzu.\n\nPersonality: <prägende Eigenschaften>\nSpeech: <Ton, Satzlänge, Register und Umgang mit Gefühlen>\nVerbal tics: <wiederkehrende Sprüche, Füllwörter oder Satzendungen, sonst „Keine“>\nForms of address: <Anrede anderer Personen mit Beispielen für Namen, Spitznamen, Höflichkeitsformen oder Beleidigungen>\nAppearance: <körperliche Merkmale>\nHabits: <wiederkehrende Verhaltensweisen>\nRelationships: <Beziehungen zu anderen Figuren>\nBackstory: <relevante Vorgeschichte>\nRole: <Funktion in der Handlung>\nSample lines: <ein bis zwei Originalzeilen, die die Sprechweise am besten zeigen>\nTone advice: <empfohlene und zu vermeidende Ausrufe, Partikeln oder andere Mittel in der Zielsprache, sonst „Keine“>\nTranslation advice: <Hinweise zum Ton, zur Wortwahl und zu besonderen Wendungen dieser Figur>\n\n[SELF-CHECK]\nInsufficient evidence: <Merkmale, die sich aus den Dialogen nicht ausreichend belegen lassen, sonst „Keine“>\n\n[[?dict_block]]\n\n# Überschrift nur bei vorhandenen Stilmerkmalen einfügen.\n[[?style_signals]]\n\n[Input]\nFigur: \"[[en_name]]\"\nStapel [[batch_idx1]] von [[total_batches]]\nDialog:\n[[lines_text]]",
     "value_titles": {
       "style_signals": "[Ermittelte Merkmale der Sprechweise zur Prüfung anhand der Dialogzeilen]"
     },
@@ -235,7 +235,8 @@
       "total_batches": "Gesamtzahl der Stapel",
       "style_signals": "Ermittelte Merkmale der Sprechweise zur Prüfung anhand der Dialogzeilen",
       "target_language": "Zielsprache des Projekts",
-      "target_language_rules": "Sprachspezifische Regeln für die ausgewählte Zielsprache"
+      "target_language_rules": "Sprachspezifische Regeln für die ausgewählte Zielsprache",
+      "dict_block": "Glossar"
     },
     "contract_anchors": [
       "Personality:",
@@ -247,7 +248,7 @@
   "name.translate_analyze": {
     "default_text": "[Analysis / reason: Deutsch]\nZielsprache: [[target_language]]\n[[target_language_rules]]\n\nSie sind auf Spielelokalisierung spezialisiert. Bearbeiten Sie beide Aufgaben.\n\n[Tasks]\n1. Übersetzen Sie den Figurennamen in die Zielsprache. Leiten Sie Persönlichkeit, Hintergrund und kulturellen Kontext aus den Dialogzeilen ab. Wählen Sie eine passende lautliche Übertragung, eine Übersetzung der Bedeutung oder eine Kombination aus beidem. Bewahren Sie Wortspiele, klangliche Anspielungen und kulturelle Bezüge. Halten Sie sich an den Stil bereits übersetzter Namen.\n2. Erstellen Sie anhand der Dialoge ein Figurenprofil auf Deutsch. Zitieren Sie Beispielzeilen im Original.\n\n[Core rules]\n- Lassen Sie Ren'Py-Variablen wie [cleo_name] und [mc_name] unverändert.\n- Ignorieren Sie Markierungen wie {i}, {/i} und {size=-5} bei der Analyse der Sprechweise.\n- Übersetzen Sie keine Codevariablen, die mit $ beginnen.\n- Beschränken Sie Übersetzungshinweise auf die Dialogzeilen dieser Figur.\n\n[Output format]\nVerwenden Sie ausschließlich dieses Format:\n\n[NAME]\nTranslation: <Name in der Zielsprache>\n\n[PROFILE]\nPersonality: <prägende Eigenschaften>\nSpeech: <Ton, Satzlänge, Register und Umgang mit Gefühlen>\nVerbal tics: <wiederkehrende Sprüche, Füllwörter oder Satzendungen, sonst „Keine“>\nForms of address: <Anrede anderer Personen mit Beispielen für Namen, Spitznamen, Höflichkeitsformen oder Beleidigungen>\nAppearance: <körperliche Merkmale>\nHabits: <wiederkehrende Verhaltensweisen>\nRelationships: <Beziehungen zu anderen Figuren>\nBackstory: <relevante Vorgeschichte>\nRole: <Funktion in der Handlung>\nSample lines: <ein bis zwei Originalzeilen, die die Sprechweise am besten zeigen>\nTone advice: <empfohlene und zu vermeidende Ausrufe, Partikeln oder andere Mittel in der Zielsprache, sonst „Keine“>\nTranslation advice: <Hinweise zum Ton, zur Wortwahl und zu besonderen Wendungen dieser Figur>\n\n[SELF-CHECK]\nInsufficient evidence: <Merkmale, die sich aus den Dialogen nicht ausreichend belegen lassen, sonst „Keine“>\n\n# Überschrift nur bei vorhandenen Namensübersetzungen einfügen.\n[[?dict_block]]\n\n# Überschrift nur bei vorhandenen Stilmerkmalen einfügen.\n[[?style_signals]]\n\n[Input]\nFigur: \"[[en_name]]\"\nStapel [[batch_idx1]] von [[total_batches]]\nDialog:\n[[lines_text]]",
     "value_titles": {
-      "dict_block": "[Bisherige Namensübersetzungen als Referenz]",
+      "dict_block": "[Namensliste + Glossar]",
       "style_signals": "[Ermittelte Merkmale der Sprechweise zur Prüfung anhand der Dialogzeilen]"
     },
     "name": "Figurenprofil · Name und Analyse",
@@ -257,7 +258,7 @@
       "lines_text": "Dialogzeilen des aktuellen Stapels",
       "batch_idx1": "Nummer des aktuellen Stapels (ab 1)",
       "total_batches": "Gesamtzahl der Stapel",
-      "dict_block": "Vorhandene Namensübersetzungen als Referenz, entfallen ohne Inhalt",
+      "dict_block": "Namensliste + Glossar",
       "style_signals": "Ermittelte Merkmale der Sprechweise zur Prüfung anhand der Dialogzeilen",
       "target_language": "Zielsprache des Projekts",
       "target_language_rules": "Sprachspezifische Regeln für die ausgewählte Zielsprache"

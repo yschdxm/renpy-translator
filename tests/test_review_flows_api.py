@@ -1,7 +1,7 @@
 """Integration tests for server/api/names.py using real SQLite projects and FastAPI TestClient."""
 from __future__ import annotations
 
-from contextlib import nullcontext
+from server.jobs.registry import JobRegistry
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -42,7 +42,7 @@ def _build_client(db: ProjectDatabase, tmp_path: Path, *, translator=None, with_
         current_project='proj',
         project_manager=SimpleNamespace(project_dir=lambda _name: proj_dir),
         name_prep=coord,
-        jobs=SimpleNamespace(create=_create_job, claim_one=lambda *_: nullcontext()),
+        jobs=JobRegistry(None, None),
         logger=SimpleNamespace(info=lambda *a, **k: None, warning=lambda *a, **k: None),
         run_sync=_run_sync,
         db_call=_db_call,
@@ -52,6 +52,7 @@ def _build_client(db: ProjectDatabase, tmp_path: Path, *, translator=None, with_
         ),
         require_model_ready=lambda: None,
     )
+    state.jobs.create = _create_job
     if with_prep and coord is not None:
         state.schedule_name_preparation = lambda db_path, **kw: coord.request(
             db_path,
@@ -217,10 +218,27 @@ class TestNamesCrudAndGuards:
         assert project_db.get_meta('keep_new_names') == '1'
 
     def test_translate_one_profile_and_bind_history(self, project_db, tmp_path):
+        from server.workspace_context import binding
+
         client, state, proj_dir, _ = _build_client(project_db, tmp_path)
+        project_db.set_meta_many({'translation_project_id': 'proj-id', 'workspace_generation': '2'})
+        service = state.get_name_service()
+        state.get_name_service = lambda **kw: service
         assert client.post('/current/names/Alice/translate', json={'mode': 'invalid'}).json()['code'] == 'BAD_MODE'
-        res_tr = client.post('/current/names/Alice/translate', json={'mode': 'name', 'variable': 'a'})
+
+        def translate(generation):
+            token = binding.set(('proj', 'proj-id', generation))
+            try:
+                return client.post('/current/names/Alice/translate', json={'mode': 'name', 'variable': 'a'})
+            finally:
+                binding.reset(token)
+
+        stale = translate(1)
+        assert stale.status_code == 409 and stale.json()['code'] == 'SCOPE_CHANGED'
+        service.translate_and_analyze.assert_not_awaited()
+        res_tr = translate(2)
         assert res_tr.status_code == 200
+        service.translate_and_analyze.assert_awaited_once()
         assert res_tr.json()['cn_name'] == '安娜'
         assert client.get('/current/names/Bob/profile').status_code == 404
 

@@ -223,8 +223,23 @@ def test_download_missing_content_length_cleans_part(tmp_path, monkeypatch):
     assert not list((tmp_path / 'tools').glob('*.part'))
 
 
+@pytest.mark.parametrize('size', [3, 10])
+def test_inconsistent_download_size_is_not_reported_complete(tmp_path, monkeypatch, size):
+    from io import BytesIO
+    import urllib.request
+    resp = BytesIO(b'data')
+    resp.headers = {'Content-Length': str(size)}
+    monkeypatch.setattr(urllib.request, 'urlopen', lambda *a, **kw: resp)
+    job = _FakeJob()
+    with pytest.raises(RuntimeError, match='大小不符'):
+        asyncio.run(sd.make_download_body(_FakeState(), '8.5.3', locked=True)(job))
+    assert not list((tmp_path / 'tools').glob('*.part'))
+    assert all('下载完成' not in line for line in job.logs)
+
+
 def test_download_cancel_during_stream_and_extract(tmp_path, monkeypatch):
     import urllib.request
+    orig_open = urllib.request.urlopen
 
     # 1) 流式下载中取消
     class _CancelResp:
@@ -249,11 +264,10 @@ def test_download_cancel_during_stream_and_extract(tmp_path, monkeypatch):
         asyncio.run(sd.make_download_body(_FakeState(), '8.5.3', locked=True)(job1))
     assert not list((tmp_path / 'tools').glob('*.part'))
 
-    # 2) zip 解压第 25 项时取消
+    # 2) zip 开始按字节解压时取消
     payload = _make_zip_bytes('renpy-8.5.3-sdk', valid=True, extra_files=30)
     server, base_url = _start_local_server(payload)
     try:
-        orig_open = urllib.request.urlopen
         monkeypatch.setattr(
             urllib.request, 'urlopen',
             lambda url, timeout=60: orig_open(f'{base_url}/pkg.zip', timeout=timeout),
@@ -263,12 +277,13 @@ def test_download_cancel_during_stream_and_extract(tmp_path, monkeypatch):
 
         def _emit_and_cancel(v, text=''):
             orig_emit(v, text)
-            if '(1/' in text:
+            if '正在解压 SDK... (0/' in text:
                 job2.cancel_event.set()
 
         job2.emit_progress = _emit_and_cancel
         with pytest.raises(JobCancelled):
             asyncio.run(sd.make_download_body(_FakeState(), '8.5.3', locked=True)(job2))
+        assert any('正在解压' in text for _, text in job2.progress)
     finally:
         server.shutdown()
         server.server_close()
@@ -328,7 +343,11 @@ def test_download_tarbz2_and_cancel(tmp_path, monkeypatch):
             urllib.request, 'urlopen',
             lambda url, timeout=60: orig_open(f'{base_url}/pkg.tar.bz2', timeout=timeout),
         )
-        res = asyncio.run(sd.make_download_body(_FakeState(), '8.5.3', locked=True)(_FakeJob()))
+        job = _FakeJob()
+        res = asyncio.run(sd.make_download_body(_FakeState(), '8.5.3', locked=True)(job))
+        assert any('正在读取 SDK 归档... (' in t for _, t in job.progress)
+        assert any('正在解压 SDK... (1/' in t for _, t in job.progress)
+        assert [p for p, _ in job.progress] == sorted(p for p, _ in job.progress)
         assert (Path(res['sdk_path']) / _exe_name()).is_file()
 
         job_cancel = _FakeJob()
@@ -549,9 +568,10 @@ def test_run_once_success_nonzero_cancel_timeout_and_exception(tmp_path, monkeyp
     mgr = SDKManager(str(sdk))
 
     # 1) 真实子进程：大输出（>8KB UTF-8）成功
-    ok_cmd = [sys.executable, '-c', 'print("你好" * 2000)']
+    # 重定向时 Windows 的 print 可能使用系统代码页。固定夹具协议并核对完整输出。
+    ok_cmd = [sys.executable, '-c', 'import sys; sys.stdout.buffer.write(("你好" * 2000).encode("utf-8"))']
     res = mgr._run_once(ok_cmd, 'chinese')
-    assert res['success'] is True and '你好' in res['output']
+    assert res['success'] is True and res['output'] == '你好' * 2000
 
     # 2) 真实子进程：非零退出
     fail_cmd = [sys.executable, '-c', 'import sys; print("err"); sys.exit(3)']

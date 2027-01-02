@@ -8,28 +8,26 @@ import json as _json
 import os
 import re
 import shutil
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from database import ProjectDatabase
 from logger import TranslationLogger
 from project_manager import ProjectManager
 import markup_check
+from services.translation_quality import (
+    _has_multi_layer_evidence, _translated_rows_for_export_check, active_text_rows,
+    safety_problems, scan as scan_quality, NAMED_FORMAT, iter_string_fields,
+)
+from services.transfer_progress import ByteProgress, subprogress
 from services.name_template import effective, RESERVED
+from services.player_names import PlayerNames
 from services.translation_targets import Target, from_db as target_from_db
 
 # Ren'Py 对台词和菜单选项做 % 格式化（sayexports/menuexports 中的
 # what % tag_quoting_dict），裸 % 会抛 ValueError，必须写成 %%。
 # 合法 %(name)s 变量和已转义的 %% 需要保留。
-_SAY_PROTECT_RE = re.compile(
-    r'%%|%\(\w+\)[#0\- +]*(?:\d+)?(?:\.\d+)?[diouxXeEfFgGcrs]'
-)
-
-# UI 字符串是混合场景：菜单选项同样被 % 格式化（裸 % 要转义），
-# 但 strftime/代码格式化串（%m月%d日、存档位 %s、%(n)d 等）的 % 必须保留，
-# 否则日期/档位号显示会坏。规则：% 后跟 ASCII 字母或 ( 的保留，其余转义。
-_STRING_PROTECT_RE = re.compile(
-    r'%%|%\(\w+\)[#0\- +]*(?:\d+)?(?:\.\d+)?[diouxXeEfFgGcrs]|%[a-zA-Z]'
-)
+_SAY_PROTECT_RE = re.compile(r'%%|' + NAMED_FORMAT)
 
 # ---- 语言切换方式（导出选项）----
 # default：只让游戏默认以目标语言启动，不加切换按钮
@@ -108,7 +106,7 @@ screen rt_language_switch():
                 fixed:
                     xsize _rt_lang_handle_w
                     ysize _rt_lang_bar_h
-                    text "≡" size _rt_lang_size color "#ffffffb0" xalign 0.5 yalign 0.5
+                    text "≡" font _rt_lang_font size _rt_lang_size color "#ffffffb0" xalign 0.5 yalign 0.5
             drag:
                 draggable False
                 drag_name "rt_lang_body"
@@ -120,6 +118,7 @@ screen rt_language_switch():
                     hbox:
                         spacing int(config.screen_height * 0.006)
                         textbutton __ORIG_LABEL__ action Language(None):
+                            text_font _rt_lang_font
                             text_size _rt_lang_size
                             text_color "#ffffffd8"
                             text_hover_color "#ffffff"
@@ -127,6 +126,7 @@ screen rt_language_switch():
                             hover_background "#ffffff26"
                             padding (int(config.screen_height * 0.005), 0)
                         textbutton __TARGET_LABEL__ action Language("__TARGET_LAYER__"):
+                            text_font _rt_lang_font
                             text_size _rt_lang_size
                             text_color "#ffffffd8"
                             text_hover_color "#ffffff"
@@ -209,23 +209,30 @@ def escape_translation(text: str, percent: str = 'say') -> str:
     """
     text = text.replace('\r', '').replace('\n', '\\n')
 
-    if percent == 'none':
+    if percent == 'none' or '%' not in text:
         return text.replace('"', '\\"')
 
-    # % 转义：先保护合法占位，再把剩余裸 % 变 %%，最后还原
-    protect_re = _SAY_PROTECT_RE if percent == 'say' else _STRING_PROTECT_RE
-    protected = []
+    # 只转义字面文本。插值中的 % 属于表达式或格式规格（如 [n:.0%]）。
+    fields = _SAY_PROTECT_RE.finditer if percent == 'say' else iter_string_fields
+    parts = []
+    pos = 0
+    for start, end in markup_check.interpolation_spans(text):
+        parts.append(_escape_percent(text[pos:start], fields))
+        parts.append(text[start:end])
+        pos = end
+    parts.append(_escape_percent(text[pos:], fields))
+    return ''.join(parts).replace('"', '\\"')
 
-    def _protect(m):
-        protected.append(m.group(0))
-        return f'\x00{len(protected) - 1}\x00'
 
-    text = protect_re.sub(_protect, text)
-    text = text.replace('%', '%%')
-    for i, p in enumerate(protected):
-        text = text.replace(f'\x00{i}\x00', p)
-
-    return text.replace('"', '\\"')
+def _escape_percent(text: str, fields) -> str:
+    parts = []
+    pos = 0
+    for field in fields(text):
+        parts.append(text[pos:field.start()].replace('%', '%%'))
+        parts.append(field[0])
+        pos = field.end()
+    parts.append(text[pos:].replace('%', '%%'))
+    return ''.join(parts)
 
 
 def dialogue_statement_text(stmt_line: str):
@@ -333,8 +340,11 @@ def iter_override_conflicts(db, *, strict_layer: bool = False):
     """
     pairs = (db.iter_translated_pairs(strict_layer=True) if strict_layer
              else db.iter_translated_pairs())
-    entries = dict(pairs)
-    for inj in _iter_injections(db):
+    yield from _conflicts(dict(pairs), _iter_injections(db))
+
+
+def _conflicts(entries, injections):
+    for inj in injections:
         key = inj['key']
         if key in entries and entries[key] != inj['value']:
             yield {'kind': inj['kind'], 'label': inj['label'], 'original': key,
@@ -343,36 +353,22 @@ def iter_override_conflicts(db, *, strict_layer: bool = False):
                    'source': inj['source']}
 
 
-def _translated_rows_for_export_check(db, kind: str) -> list[dict]:
-    """只读取已译条目做导出预检；12 万行未译项目可免去全表 rendered_* 视图扫描与长锁。"""
-    filtered_name = 'get_dialogues_filtered' if kind == 'dialogue' else 'get_ui_texts_filtered'
-    filtered_fn = getattr(db, filtered_name, None)
-    if callable(filtered_fn):
-        return filtered_fn(filter_mode='translated')
-    all_name = 'get_all_dialogues' if kind == 'dialogue' else 'get_all_ui_texts'
-    all_fn = getattr(db, all_name, None)
-    if callable(all_fn):
-        return all_fn()
-    return []
+def export_injections(db: ProjectDatabase) -> list[dict]:
+    """读取本次导出的人名及术语注入项，保留注入顺序。"""
+    return list(_iter_injections(db))
 
 
-def _has_multi_layer_evidence(db, target_lang: str, all_dlgs=None, all_uis=None) -> bool:
-    """判断项目库是否存在多层证据（用于统一决定是否禁止将空 tl_language 视作目标层）。"""
-    if all_dlgs is not None or all_uis is not None:
-        for rows in (all_dlgs or (), all_uis or ()):
-            if any((r.get('tl_language') or '') not in ('', target_lang) for r in rows):
-                return True
-    if callable(getattr(db, 'get_tl_layer_summary', None)):
-        try:
-            ls = db.get_tl_layer_summary()
-            if ls.get('has_multiple_layers') or any(
-                (l.get('tl_language') or '') not in ('', target_lang)
-                for l in (ls.get('layers') or ())
-            ):
-                return True
-        except Exception:
-            pass
-    return False
+def snapshot_conflicts(texts: list[tuple[str, dict]], injections: list[dict]) -> list[dict]:
+    """使用质量检查已读取的活动层，依次取每类最大 ID，UI 覆盖对话。"""
+    rows = {}
+    for kind, row in texts:
+        if not row.get('is_translated') or not row.get('translated_text'):
+            continue
+        key = row['original_text']
+        if key not in rows or rows[key][:2] < (kind, row['id']):
+            rows[key] = (kind, row['id'], row['translated_text'])
+    return [dict(item, entry_kind=rows[item['original']][0], entry_id=rows[item['original']][1])
+            for item in _conflicts({key: value[2] for key, value in rows.items()}, injections)]
 
 
 def _effective_entry_rows(db) -> dict:
@@ -429,28 +425,18 @@ def iter_markup_issues(db):
     'reasons': [...]}。scan_markup_issues（导出页前置警告）与
     markup-issues 修订接口共用。
     """
-    target_lang = target_from_db(db).layer
-    dlg_rows = _translated_rows_for_export_check(db, 'dialogue')
-    ui_rows = _translated_rows_for_export_check(db, 'ui')
-    strict_empty = _has_multi_layer_evidence(db, target_lang, dlg_rows, ui_rows)
-    for kind, src_rows in (('dialogue', dlg_rows), ('ui', ui_rows)):
-        for r in src_rows:
-            tl_lang = r.get('tl_language') or ''
-            if tl_lang and tl_lang != target_lang:
-                continue
-            if not tl_lang and strict_empty:
-                continue
-            orig = r.get('original_text') or ''
-            trans = r.get('translated_text') or ''
-            if not orig or not trans:
-                continue
-            probs = markup_check.check_pair(orig, trans)
-            if probs:
-                yield {'kind': kind, 'id': r['id'],
-                       'file': r.get('file_path', ''),
-                       'line': r.get('line_number', 0),
-                       'original': orig, 'translation': trans,
-                       'reasons': probs}
+    yield from markup_issues_from_rows(active_text_rows(db))
+
+
+def markup_issues_from_rows(rows: Iterable[tuple[str, dict]]) -> Iterator[dict]:
+    """从活动层快照生成旧版只读复检接口的结果。"""
+    for kind, row in rows:
+        orig = row.get('original_text') or ''
+        trans = row.get('translated_text') or ''
+        if orig and trans and (probs := safety_problems(orig, trans)):
+            yield dict(kind=kind, id=row['id'], file=row.get('file_path') or '',
+                       line=row.get('line_number') or 0, original=orig, translation=trans,
+                       reasons=probs)
 
 
 def dedupe_string_tables(export_dir: Path, log, target_language: str | None = 'chinese',
@@ -608,19 +594,22 @@ def scan_markup_issues(db, sample_limit: int = 20) -> dict:
     return {'count': total, 'samples': samples}
 
 
+class CorruptDecompiledManifest(RuntimeError):
+    """项目库中的反编译清单无法解析为字符串数组。"""
+
+
 def load_decompiled_manifest(db, key: str = 'decompiled_rpy_files') -> list:
     """读项目库里的清单（JSON 字符串数组）；缺失或空清单返回 []。
 
-    损坏（不是合法 JSON 数组，或元素不是字符串）时抛 RuntimeError：清单
-    决定哪些 .rpy 是反编译产物，认不出就不能继续——否则反编译源码会留在
-    导出包里，游戏改跑反编译代码。
+    清单损坏时抛 CorruptDecompiledManifest。导出必须中止，否则无法识别
+    并移除反编译生成的 .rpy，游戏会改跑反编译代码。
     """
     try:
         value = _json.loads(db.get_meta(key) or '[]')
-    except ValueError:
+    except (ValueError, RecursionError):
         value = None
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise RuntimeError(
+        raise CorruptDecompiledManifest(
             f'项目库里的 {key} 清单损坏，无法判断哪些脚本是反编译产物。'
             '请用原始游戏「修复项目」或重新建项后再导出')
     return value
@@ -688,7 +677,7 @@ def plan_font_replacements(game_root: Path, font_files: list[Path],
     return table, default, replaced, kept
 
 
-def build_font_override(table: dict, layer: str = 'chinese') -> str:
+def build_font_override(table: dict, layer: str = 'chinese', *, default_font: str = '') -> str:
     """生成目标目录中的 font_override.rpy 的源码。
 
     table: {(规范化字体名, 粗体, 斜体): (替换字体路径, 粗体, 斜体)}。
@@ -748,6 +737,9 @@ def build_font_override(table: dict, layer: str = 'chinese') -> str:
         '        config.font_replacement_map)',
         '',
     ]
+    if default_font:
+        # 即使切回原文，浮标仍需显示译入语言的名称。
+        lines.extend([f'    _rt_lang_font = {_py_ustr("fonts/" + default_font)}', ''])
     return '\n'.join(lines)
 
 
@@ -755,7 +747,7 @@ class ExportCancelled(Exception):
     """导出被取消（协作式：循环内检查 cancel_event 触发）"""
 
 
-def assemble_app_shell(work_dir: Path, shell_dir: Path, app_name: str) -> Path:
+def assemble_app_shell(work_dir: Path, shell_dir: Path, app_name: str, *, progress=None, check=lambda: None) -> Path:
     """导出收尾：把工程整体落进 macOS 应用壳的 Contents/Resources/autorun。
 
     shell_dir 是建项/更新时 sync_app_shell 快照的 app-shell/
@@ -768,36 +760,62 @@ def assemble_app_shell(work_dir: Path, shell_dir: Path, app_name: str) -> Path:
     app_out = work_dir.parent / app_name
     if app_out.exists():
         shutil.rmtree(app_out)
-    shutil.copytree(shell_dir, app_out)
+    meter = ByteProgress(progress, '正在组装应用壳', sum(
+        p.stat().st_size for p in shell_dir.rglob('*') if p.is_file()))
+    shutil.copytree(shell_dir, app_out, copy_function=lambda src, dst: meter.copy_file(src, dst, check))
     autorun = app_out / 'Contents' / 'Resources' / 'autorun'
     autorun.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(work_dir), str(autorun))
+    meter.finish()
     return app_out
 
 
+def validate_app_shell(app: Path) -> None:
+    """打包前只检查应用壳必要结构，缺少元数据或启动器时抛 RuntimeError。"""
+    contents = app / 'Contents'
+    if not (contents / 'Info.plist').is_file():
+        raise RuntimeError('macOS 应用壳缺少 Contents/Info.plist，请修复项目或取消带壳导出')
+    # 启动器名称取决于原游戏，Windows 工作副本也未必保留执行位。
+    macos = contents / 'MacOS'
+    if not macos.is_dir() or not any(
+            p.is_file() and not p.name.startswith('.') and p.stat().st_size
+            for p in macos.iterdir()):
+        raise RuntimeError('macOS 应用壳缺少 Contents/MacOS 启动器，请修复项目或取消带壳导出')
+
+
 def zip_directory(src_dir: Path, zip_path: Path, progress=None,
-                  cancel_event=None):
-    """把目录打成 zip（内容含目录结构），progress(0~1, 文本) 逐文件回报。
+                  cancel_event=None, *, include_root: bool = False) -> None:
+    """默认只打包目录内容，include_root=True 时保留源目录名作为 ZIP 顶层。
+
+    progress(0~1, 文本) 回报进度，取消时抛 ExportCancelled。
 
     Windows 磁盘无 unix 执行位，zf.write 会把 external_attr 写成 0——
     Mac 解压 .app 后启动器/shell 脚本不可执行，双击「无法打开」。
     对 Contents/MacOS/ 启动器与 .sh/.py 强制 0755；数据文件保持无执行位。
     """
     import zipfile
+    base_dir = src_dir.parent if include_root else src_dir
     files = [p for p in src_dir.rglob('*') if p.is_file()]
-    total = len(files) or 1
+    meter = ByteProgress(progress, '正在打包', sum(p.stat().st_size for p in files))
+
+    def check():
+        if cancel_event is not None and cancel_event.is_set():
+            raise ExportCancelled()
+
     with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zf:
-        for i, p in enumerate(files, 1):
-            if cancel_event is not None and cancel_event.is_set():
-                raise ExportCancelled()
-            rel = p.relative_to(src_dir)
-            zf.write(p, rel)
+        for p in files:
+            check()
+            rel = p.relative_to(base_dir)
+            zi = zipfile.ZipInfo.from_file(p, rel)
+            zi.compress_type = zf.compression
             posix = rel.as_posix()
-            if posix.endswith(('.sh', '.py')) or 'Contents/MacOS/' in posix:
-                zi = zf.filelist[-1]
+            if (posix.endswith(('.sh', '.py')) or 'Contents/MacOS/' in posix
+                    or re.search(r'(?:^|/)lib/(?:py3-)?linux-[^/]+/[^/.]+$', posix)):
+                zi.create_system = 3
                 zi.external_attr = (0o100755 << 16) | (zi.external_attr & 0xFFFF)
-            if progress and (i % 10 == 0 or i == total):
-                progress(i / total, f'正在打包... ({i}/{total})')
+            with p.open('rb') as source, zf.open(zi, 'w') as output:
+                meter.copy(source, output, check)
+    meter.finish()
 
 
 def language_inline_available(game_dir: Path) -> bool:
@@ -820,6 +838,8 @@ def game_has_language_switch(game_dir: Path) -> bool:
 
 class GameExporter:
     """导出翻译后的游戏为独立目录（阻塞式，调用方放 executor/线程）"""
+
+    _players: PlayerNames | None = None
 
     def __init__(self, project_manager: ProjectManager,
                  db: ProjectDatabase, logger: TranslationLogger):
@@ -1039,6 +1059,8 @@ class GameExporter:
                 continue
             if RESERVED.search(inj['value']) and inj['value'] != inj['key']:
                 raise ValueError(f"人名或术语含有未解析标记：{inj['key']}")
+            if inj['kind'] == 'name' and safety_problems(inj['key'], inj['value'], name=True):
+                continue
             if inj['key'] not in conflicted:
                 translation_dict[inj['key']] = inj['value']
                 self._injected_keys.add(inj['key'])
@@ -1083,6 +1105,10 @@ class GameExporter:
             game_work_dir = project_dir / 'game'
             export_dir = Path(export_dir) if export_dir else project_dir / 'output'
 
+            summary = scan_quality(self.db)['quality']
+            if summary['total']:
+                log(f"译文检查：{summary['total']} 条需核对，请在对应页面查看。")
+            self._check_cancel()
             translation_dict = self.build_translation_dict(game_work_dir=game_work_dir)
             if self._unlocated_layer_rows:
                 log(
@@ -1100,58 +1126,30 @@ class GameExporter:
             # 复制游戏文件（逐文件复制，带进度）
             progress(0.02, '正在复制游戏文件...')
             log('复制游戏文件...')
-            total = sum(1 for p in game_work_dir.rglob('*') if p.is_file()) or 1
-            copied = 0
+            meter = ByteProgress(subprogress(progress, .02, .5), '正在复制游戏文件', sum(
+                p.stat().st_size for p in game_work_dir.rglob('*') if p.is_file()))
             for root, dirs, files in os.walk(game_work_dir):
                 rel_root = Path(root).relative_to(game_work_dir)
                 dst_root = export_dir / rel_root
                 dst_root.mkdir(parents=True, exist_ok=True)
                 for f in files:
-                    self._check_cancel()
-                    shutil.copy2(Path(root) / f, dst_root / f)
-                    copied += 1
-                    if copied % 20 == 0 or copied == total:
-                        progress(0.02 + (copied / total) * 0.48,
-                                 f'正在复制游戏文件... ({copied}/{total})')
-            progress(0.5, '游戏文件复制完成')
+                    meter.copy_file(Path(root) / f, dst_root / f, self._check_cancel)
+            meter.finish()
             log('游戏文件复制完成')
 
             self._repair_legacy_prefix_wraps(export_dir, log)
+            self._players = PlayerNames()
+            name_keys = (self._ui_originals | self._injected_keys) - self._ambiguous_ui_originals
+            self._players.prepare(
+                export_dir / 'game', {key: translation_dict[key] for key in name_keys},
+                set(load_decompiled_manifest(self.db, 'dropped_decompiled_files')),
+                log, self._check_cancel)
             self._apply_ttag_literals(export_dir, log)
             self._apply_marked_wraps(export_dir, log)
             self._transform_fstrings(export_dir, log)
             self._sweep_ttag(export_dir, log)
             from services.game_patches import apply_game_patches
             apply_game_patches(export_dir, log)
-
-            # 反编译生成的 .rpy：Ren'Py 会优先加载 .rpy 而非原始 .rpyc，
-            # 反编译代码仅供解析用，导出时删除以保证游戏运行原始编译代码。
-            # 删除推迟到编译校验之后（drop_decompiled_sources，由导出任务
-            # 调用）：校验用的 SDK 可能比编译项目字节码的 SDK 旧，只有
-            # 反编译源码能让它完成加载
-            decompiled_meta = self.db.get_meta('decompiled_rpy_files')
-            if decompiled_meta:
-                try:
-                    decompiled_rels = _json.loads(decompiled_meta)
-                    # 例外保留（其余反编译产物在校验后删除）：
-                    # 1. 可注入语言按钮的反编译 screens.rpy（仅内嵌按钮方式）
-                    # 2. 含内嵌标记 _() 的反编译文件——删掉它们游戏就跑原始
-                    #    rpyc，_() 查找不存在，内嵌译文永远不生效
-                    # 保留的文件由导出后编译校验兜底：报错则按文件放弃并重导出
-                    keep = self._pick_kept_decompiled(
-                        export_dir, decompiled_rels,
-                        inline=language_switch == 'inline')
-                    self.db.set_meta('kept_decompiled_files',
-                                     _json.dumps(keep))
-
-                    if keep:
-                        log(f'保留 {len(keep)} 个反编译文件'
-                            f'（语言切换/内嵌译文载体，编译校验兜底）: '
-                            f'{", ".join(keep)}')
-                except Exception as e:
-                    log(f'清理反编译文件失败: {e}')
-            else:
-                self.db.set_meta('kept_decompiled_files', '[]')
 
             log(f'翻译字典: {len(translation_dict)} 条')
             self._report_override_conflicts(log)
@@ -1193,18 +1191,49 @@ class GameExporter:
                 # 「翻译库有、游戏里是原文」无法定位，必须报出来
                 self._report_extract_miss(log)
 
+            # 运行时助手（__rt 安全立即翻译等，f-string 变换的实参依赖）
+            self._write_rt_helpers(export_dir, log)
+            self._players.apply(export_dir / 'game')
+
+            # 反编译生成的 .rpy：Ren'Py 会优先加载 .rpy 而非原始 .rpyc，
+            # 反编译代码仅供解析用，导出时删除以保证游戏运行原始编译代码。
+            # 删除推迟到编译校验之后（drop_decompiled_sources，由导出任务
+            # 调用）：校验用的 SDK 可能比编译项目字节码的 SDK 旧，只有
+            # 反编译源码能让它完成加载
+            decompiled_meta = self.db.get_meta('decompiled_rpy_files')
+            if decompiled_meta:
+                try:
+                    decompiled_rels = _json.loads(decompiled_meta)
+                    # 例外保留（其余反编译产物在校验后删除）：
+                    # 1. 可注入语言按钮的反编译 screens.rpy（仅内嵌按钮方式）
+                    # 2. 含内嵌标记 _() 的反编译文件——删掉它们游戏就跑原始
+                    #    rpyc，_() 查找不存在，内嵌译文永远不生效
+                    # 保留的文件由导出后编译校验兜底：报错则按文件放弃并重导出
+                    keep = self._pick_kept_decompiled(
+                        export_dir, decompiled_rels,
+                        inline=language_switch == 'inline')
+                    self.db.set_meta('kept_decompiled_files',
+                                     _json.dumps(keep))
+
+                    if keep:
+                        log(f'保留 {len(keep)} 个反编译文件'
+                            f'（语言切换/内嵌译文载体，编译校验兜底）: '
+                            f'{", ".join(keep)}')
+                except Exception as e:
+                    log(f'清理反编译文件失败: {e}')
+            else:
+                self.db.set_meta('kept_decompiled_files', '[]')
+
             # 语言切换方式（默认中文 / 浮标 / 内嵌按钮），并默认以中文启动
             progress(0.9, '正在添加语言选择界面...')
             log('添加语言选择界面...')
             self._apply_language_switch(export_dir, log, language_switch)
 
-            # 运行时助手（__rt 安全立即翻译等，f-string 变换的实参依赖）
-            self._write_rt_helpers(export_dir, log)
-
             # 添加中文字体
             progress(0.95, '正在添加译文字体支持...')
             log('添加译文字体支持...')
-            self._add_chinese_font(export_dir, log, font_files)
+            self._add_chinese_font(export_dir, log, font_files, check=self._check_cancel,
+                                   progress=subprogress(progress, .95, .97))
 
             # 生成角色名翻译（Character("Name") 未包 _()，不在翻译系统内）
             progress(0.97, '正在生成角色名翻译...')
@@ -1272,7 +1301,7 @@ class GameExporter:
         for c in self.db.get_characters():
             cn = effective(c).strip()
             en = (c['display_name'] or '').strip()
-            if cn and en and cn != en:
+            if cn and en and cn != en and not safety_problems(en, cn, name=True):
                 name_map[en] = cn
 
         # 生产路径由 build_translation_dict 在别名注入前提供完整索引；
@@ -1410,7 +1439,7 @@ class GameExporter:
                     self._extract_miss.append((text, conflict_err))
                     return stmt_line, 0
                 if cn is not None:
-                    probs = markup_check.check_pair(text, cn)
+                    probs = safety_problems(text, cn)
                     if probs:
                         # 初填保留英文；重填若保留旧坏译文会让编译错误继续
                         # 存在，因此违规替换必须恢复注释中的原文。
@@ -1420,7 +1449,7 @@ class GameExporter:
                             if restored is not None:
                                 return restored, 0
                         return stmt_line, 0
-                    translated = escape_translation(cn)
+                    translated = escape_translation(self._players.display(cn) if self._players else cn)
                     speaker = content_match.group(1)
                     attrs = content_match.group(2)
                     # 行尾剩余（say 参数/注释）原样保留：尾参是代码
@@ -1431,8 +1460,7 @@ class GameExporter:
                         lit = speaker[1:-1].replace('\\"', '"')
                         cn_speaker = name_map.get(lit)
                         if cn_speaker:
-                            speaker = ('"' + cn_speaker.replace('"', '\\"')
-                                       + '"')
+                            speaker = '"' + escape_translation(cn_speaker, percent='none') + '"'
                     return f'    {speaker}{attrs} "{translated}"{tail}', 1
                 if anchor and anchor in translation_dict and not (
                     speaker_norm and dlg_speakers_by_orig.get(anchor)
@@ -1458,7 +1486,7 @@ class GameExporter:
                     self._extract_miss.append((text, conflict_err))
                     return stmt_line, 0
                 if cn is not None:
-                    probs = markup_check.check_pair(text, cn)
+                    probs = safety_problems(text, cn)
                     if probs:
                         self._blocked.append((text, '；'.join(probs)))
                         if statement_text != text:
@@ -1466,7 +1494,7 @@ class GameExporter:
                             if restored is not None:
                                 return restored, 0
                         return stmt_line, 0
-                    translated = escape_translation(cn)
+                    translated = escape_translation(self._players.display(cn) if self._players else cn)
                     tail = narration_match.group(2) or ''
                     return f'    "{translated}"{tail}', 1
                 if anchor and anchor in translation_dict and not (
@@ -1577,6 +1605,14 @@ class GameExporter:
                     idx for idx, comment in enumerate(cmts)
                     if comment_anchor(comment) is not None
                 ]
+                # 译者备注无对应的重放行。仅在对白数恰好一致时配对，保留代码行原位。
+                if (len(cmts) > len(stmts) and dialogue_indices
+                        and len(dialogue_indices) == len(anchor_indices)):
+                    aligned = [''] * len(stmts)
+                    for dst, src in zip(dialogue_indices, anchor_indices):
+                        aligned[dst] = cmts[src]
+                    cmts = aligned
+                    anchor_indices = dialogue_indices
                 reliable_idx = -1
                 if (len(cmts) == len(stmts) and len(dialogue_indices) == 1
                         and dialogue_indices == anchor_indices):
@@ -1649,6 +1685,8 @@ class GameExporter:
             # 不用 strip 差异：源码原文自带 !t 的键会被误伤）
             if orig in getattr(self, '_tflag_variant_keys', ()):
                 continue
+            if safety_problems(orig, trans):
+                continue
             title_o, tip_o = orig.split(self._TOOLTIP_MARK, 1)
             if self._TOOLTIP_MARK not in trans:
                 continue   # 译文丢了标记（闸门会拦），派生无意义
@@ -1672,7 +1710,7 @@ class GameExporter:
             # 不做 % 转义：拆分条目只经 LR2 自定义菜单的 textbutton/!t
             # 显示（Text 直显，不走菜单选项的 % 格式化），%% 会原样显示
             o_file = part_o.replace('"', '\\"')
-            t_file = part_t.replace('"', '\\"')
+            t_file = escape_translation(part_t, percent='none')
             parts.append(f'\n    # (tooltip) 拆分派生\n'
                          f'    old "{o_file}"\n'
                          f'    new "{t_file}"\n')
@@ -1748,12 +1786,18 @@ class GameExporter:
                     new_lines.append(line)
                     i += 1
                     continue
-                old_match = re.match(r'^\s+old\s+"(.*)"\s*$', line)
+                old_line = self._players.template_line(line, 'old') if self._players else line
+                old_match = re.match(r'^\s+old\s+"(.*)"\s*$', old_line)
                 if old_match:
                     old_text = old_match.group(1).replace('\\"', '"')
+                    if self._players and self._players.inputs:
+                        self._players.existing.add(old_text)
                     new_lines.append(line)
                     if i + 1 < len(lines):
-                        new_match = re.match(r'^\s+new\s+"(.*)"\s*$', lines[i + 1])
+                        new_line = lines[i + 1]
+                        if self._players and self._players.protects(old_text):
+                            new_line = self._players.template_line(new_line, 'new')
+                        new_match = re.match(r'^\s+new\s+"(.*)"\s*$', new_line)
                         if new_match:
                             cur_seq = seq_counter[cur_lang]
                             seq_counter[cur_lang] += 1
@@ -1764,7 +1808,12 @@ class GameExporter:
                                 self._extract_miss.append((old_text, conflict_err))
                                 new_lines.append(lines[i + 1])
                             elif translated:
-                                probs = markup_check.check_pair(old_text, translated)
+                                # 只替换明确的禁用提示，保留其他括注和变量，再检查最终文本。
+                                if old_text.endswith(' (disabled)') and not translated.endswith(' (disabled)'):
+                                    translated = re.sub(
+                                        r'\s*[（(](?:已禁用|禁用|不可用|disabled)[）)]\s*$', '',
+                                        translated, flags=re.I).rstrip() + ' (disabled)'
+                                probs = safety_problems(old_text, translated)
                                 if probs:
                                     self._blocked.append(
                                         (old_text, '；'.join(probs)))
@@ -1779,20 +1828,23 @@ class GameExporter:
                                     # .format 炸掉（生产事故）
                                     pct = ('none' if re.search(r'\{\d', old_text)
                                            else 'string')
-                                    # ' (disabled)' 是游戏逻辑标记
-                                    # （MenuItem 靠它判敏感），绝不可译：
-                                    # 译文换了中文括注就恢复英文标记
-                                    if (old_text.endswith(' (disabled)')
-                                            and not translated.endswith(
-                                                ' (disabled)')):
-                                        translated = re.sub(
-                                            r'\s*[（(][^）)]*[）)]\s*$', '',
-                                            translated).rstrip() + ' (disabled)'
-                                    escaped = escape_translation(
-                                        markup_check.add_tflag(translated),
-                                        percent=pct)
+                                    display = markup_check.add_tflag(translated)
+                                    if self._players:
+                                        display = self._players.display(display)
+                                    escaped = escape_translation(display, percent=pct)
+                                    if self._players and self._players.protects(old_text):
+                                        self._players.aliases[old_text] = escaped
                                     new_lines.append(f'    new "{escaped}"')
                                     filled += 1
+                            elif self._players and self._players.protects(old_text):
+                                # 仅替换现有手译中的姓名插值，保留文字和已有转义。
+                                manual = new_match[1] or old_match[1]
+                                if safety_problems(old_match[1], manual):
+                                    new_lines.append(lines[i + 1])
+                                else:
+                                    display = self._players.display(manual)
+                                    self._players.aliases[old_text] = display
+                                    new_lines.append(f'    new "{display}"')
                             else:
                                 # 未入库的人工译文保持原样；blank 自愈会按
                                 # 报错行定向恢复，普通导出不得代为删除。
@@ -1845,7 +1897,7 @@ class GameExporter:
             if not cn or d.dynamic or d.wrapped:
                 continue
             en = d.name
-            if not en.strip() or '[' in en or cn == en:
+            if not en.strip() or '[' in en or cn == en or safety_problems(en, cn, name=True):
                 continue
             key = (d.lhs, en)
             if key in seen:
@@ -1866,8 +1918,8 @@ class GameExporter:
         for lang, use_cn in ((target.layer, True), ('None', False)):
             lines.append(f'translate {lang} python:')
             for lhs, en, cn in assigns:
-                name = (cn if use_cn else en).replace('"', '\\"')
-                lines.append(f'    {lhs}.name = "{name}"')
+                name = _json.dumps(cn if use_cn else en, ensure_ascii=False)
+                lines.append(f'    {lhs}.name = {name}')
             lines.append('')
 
         out = export_dir / 'game' / 'tl' / target.directory / 'zz_char_names.rpy'
@@ -2018,6 +2070,9 @@ class GameExporter:
         rows = self._repeat_positions(rows, 'wrap', source_root)
         candidates, moved_ids, lost_ids = relocate_wrap_candidates(
             rows, str(source_root))
+        if self._players:
+            candidates = [c for c in candidates
+                          if (c.rel_file, c.line, c.text) not in self._players.defaults]
         for row_id, line, col in moved_ids:
             self.db.update_embedded_position(row_id, line, col)
         wrapped, skipped, _ok = apply_wrapping(candidates)
@@ -2072,11 +2127,12 @@ class GameExporter:
         必须在 _sweep_ttag 之前运行：先按 raw（无 !t）定位已标记行，
         再由幂等的清扫兜底未标记位置。
         """
-        from embedded_strings import resolve_source_root
+        from embedded_strings import is_rewrite_site, resolve_source_root
         from markup_check import add_tflag, extract_interps
 
         rows = [r for r in self.db.get_table_marked_embedded()
-                if extract_interps(r['text'])]
+                if not r.get('table_only') and extract_interps(r['text'])
+                and not (self._players and self._players.protects(r['text']))]
         if not rows:
             return
         source_root = resolve_source_root(export_dir / 'game')
@@ -2101,7 +2157,7 @@ class GameExporter:
             hits = []
             if (0 <= idx < len(lines)
                     and lines[idx][r['col_start']:r['col_start'] + len(r['raw'])]
-                    == r['raw']):
+                    == r['raw'] and is_rewrite_site(r, lines[idx], r['col_start'])):
                 hits.append((r['line'], r['col_start']))
             else:
                 for ln, line in enumerate(lines, 1):
@@ -2110,7 +2166,8 @@ class GameExporter:
                         col = line.find(r['raw'], start)
                         if col < 0:
                             break
-                        hits.append((ln, col))
+                        if is_rewrite_site(r, line, col):
+                            hits.append((ln, col))
                         start = col + 1
             if not hits:
                 lost += 1
@@ -2166,12 +2223,20 @@ class GameExporter:
         - 全部 tl 文件 strings 块的 old 行（SDK 模板里的原生 _() 条目）
         zz 条目在 regen 时已带 !t，此处自然跳过。
         """
-        from embedded_strings import _PY_STRING_RE, _string_prefix
+        from embedded_strings import _PY_STRING_RE, _string_prefix, _unescape, _without_comment
         from markup_check import add_tflag
+        from services.embedded_table import escape_tl_old
+
+        # 传参可能同时参与比较或资源选择。原值、同文显示及活动层 old 保持相同，
+        # 译文中的插值仍由 _fill_strings 补 !t。不得把同一行的动作参数当作显示属性。
+        get_rows = getattr(getattr(self, 'db', None), 'get_table_marked_embedded', None)
+        exact = {r['text'] for r in get_rows() if r.get('table_only') and '[' in r['text']} if get_rows else set()
+        exact_old = {escape_tl_old(value) for value in exact}
 
         fixed_src = 0
         game_root = export_dir / 'game'
-        for rpy in game_root.rglob('*.rpy'):
+        from itertools import chain
+        for rpy in chain(game_root.rglob('*.rpy'), game_root.rglob('*.rpym')):
             if 'tl' in rpy.parts:
                 continue
             try:
@@ -2188,7 +2253,7 @@ class GameExporter:
                 # 单行多字面量时用「逐次从偏移 0 起找一个改一个」的循环
                 while True:
                     edited = False
-                    for m in _PY_STRING_RE.finditer(line):
+                    for m in _PY_STRING_RE.finditer(_without_comment(line)):
                         # 带前缀字面量：含 { 的 f-string 跳过（{} 里是 Python
                         # 表达式，下标会被 add_tflag 改成非法语法——由
                         # _transform_fstrings 专门处理）；不含 { 的
@@ -2197,7 +2262,10 @@ class GameExporter:
                         if _string_prefix(line, m.start()) \
                                 and '{' in m.group(0):
                             continue
-                        if not is_prop:
+                        if exact and _unescape(m[0][1:-1]) in exact:
+                            continue
+                        if not (is_prop and re.search(
+                                r'(?<![\w.])(?:textbutton|text|label|tooltip)\s*(?:f)?$', line[:m.start()])):
                             # _() 规则：字面量必须紧跟 _( 之后——但不能是
                             # __(（f-string 变换已写好的立即翻译输出，
                             # 再补 !t 会把 [{0}] 改成 [{0}!t] 二次破坏）
@@ -2205,6 +2273,9 @@ class GameExporter:
                             if (not prefix.endswith('_(')
                                     or prefix.endswith('__(')):
                                 continue
+                        if self._players and self._players.protects(m[0]):
+                            self._players.templates.add(_unescape(m[0][1:-1]))
+                            continue
                         new_lit = add_tflag(m.group(0))
                         if new_lit != m.group(0):
                             line = line[:m.start()] + new_lit + line[m.end():]
@@ -2240,6 +2311,10 @@ class GameExporter:
                         in_target_strings = bool(hm and hm.group(1) == target_lang and hm.group(2) == 'strings')
                         continue
                     if not in_target_strings or not re.match(r'^\s+old\s+"', line):
+                        continue
+                    if exact_old and (old := re.fullmatch(r'\s+old\s+"(.*)"\s*', line)) and old[1] in exact_old:
+                        continue
+                    if self._players and self._players.protects(line):
                         continue
                     new_line = add_tflag(line)
                     if new_line != line:
@@ -2287,6 +2362,8 @@ class GameExporter:
             if rel in rels_set:
                 keep.add(rel)
 
+        if self._players:
+            keep.update(self._players.keep & rels_set)
         return sorted(keep - dropped)
 
     def drop_decompiled_sources(self, export_dir: Path, log) -> int:
@@ -2459,7 +2536,13 @@ class GameExporter:
         block = (
             f'\n\n# 默认以{lang_label}启动（导出工具自动生成）。仅首次生效，\n'
             '# 玩家之后在设置界面切换的语言选择会被保留。\n'
-            'init -10 python:\n'
+            # 游戏 define config.language 通常在优先级 0 执行。Ren'Py 启动和读档
+            # 均优先采用它，甚至会把不存在的语言层写回旧版玩家的偏好。
+            'init 999 python:\n'
+            '    if (config.language and _preferences.language == config.language\n'
+            '            and config.language not in renpy.known_languages()):\n'
+            f'        _preferences.language = "{target.layer}"\n'
+            '    config.language = None\n'
             f'    if not getattr(persistent, "{marker}", False):\n'
             f'        persistent.{marker} = True\n'
             '        if _preferences.language is None:\n'
@@ -2493,6 +2576,8 @@ class GameExporter:
             '    def rt_translate(s):\n'
             '        return __(s) if isinstance(s, str) else s\n'
         )
+        if self._players:
+            content += self._players.helpers(target.layer, _py_ustr, log)
         (tl_dir / 'zz_rt_helpers.rpy').write_text(content, encoding='utf-8')
         log('已写入导出辅助脚本')
 
@@ -2505,7 +2590,9 @@ class GameExporter:
         from rt_home import home
         from services.game_fonts import list_software_fonts
 
-        font_files = list_software_fonts()
+        font_files = getattr(self, 'frozen_fonts', None)
+        if font_files is None:
+            font_files = list_software_fonts()
         if not font_files:
             target = self._target()
             name = '中文' if target.locale == 'zh-Hans' else target.name
@@ -2516,7 +2603,8 @@ class GameExporter:
                 '（没有合适的字体可能导致译文无法显示）')
         return font_files
 
-    def _add_chinese_font(self, export_dir: Path, log, font_files: list):
+    def _add_chinese_font(self, export_dir: Path, log, font_files: list, *,
+                          check=lambda: None, progress=None):
         """添加译文字体支持（字体清单由 _require_user_fonts 预检提供）
 
         游戏自带字体可能不含译文所需字形：写一份字体替换表，把游戏里的字体
@@ -2526,55 +2614,27 @@ class GameExporter:
         dest = export_dir / 'game' / 'fonts'
         dest.mkdir(exist_ok=True)
 
+        meter = ByteProgress(progress, '正在复制字体', sum(f.stat().st_size for f in font_files if f.is_file()))
         for f in font_files:
             try:
-                shutil.copy2(f, dest / f.name)
-            except Exception as e:
+                meter.copy_file(f, dest / f.name, check)
+            except OSError as e:
                 log(f'复制字体失败: {e}')
+        if meter.done == meter.total:
+            meter.finish()
 
-        # 配置 gui.rpy
-        font_name = font_files[0].name
-        font_path = f'fonts/{font_name}'
-
-        gui_paths = [
-            export_dir / 'game' / 'scripts' / 'gui.rpy',
-            export_dir / 'game' / 'gui.rpy',
-        ]
-
-        for gui_file in gui_paths:
-            if gui_file.exists():
-                with open(gui_file, 'r', encoding='utf-8') as f:
-                    content = f.read()
-
-                content = re.sub(
-                    r'(define gui\.text_font\s*=\s*)"[^"]*"',
-                    lambda m: f'{m.group(1)}"{font_path}"', content
-                )
-                content = re.sub(
-                    r'(define gui\.name_text_font\s*=\s*)"[^"]*"',
-                    lambda m: f'{m.group(1)}"{font_path}"', content
-                )
-                content = re.sub(
-                    r'(define gui\.interface_text_font\s*=\s*)"[^"]*"',
-                    lambda m: f'{m.group(1)}"{font_path}"', content
-                )
-
-                with open(gui_file, 'w', encoding='utf-8') as f:
-                    f.write(content)
-
-                log(f'已配置 {gui_file.name}')
-                break
-
+        # 保留 GUI 引用的原字体名，按当前语言查下方映射，才能尊重逐字体配置和保留原样。
         target_obj = self._target()
         tl_target_dir = export_dir / 'game' / 'tl' / target_obj.directory
         if not tl_target_dir.exists():
             return
 
-        table, _, replaced, kept = plan_font_replacements(
+        table, default_font, replaced, kept = plan_font_replacements(
             export_dir, font_files, self.db.get_meta('font_default'),
             self.db.get_meta('font_replacements'), log)
 
         override_file = tl_target_dir / 'font_override.rpy'
-        override_file.write_text(build_font_override(table, target_obj.layer), encoding='utf-8')
+        override_file.write_text(
+            build_font_override(table, target_obj.layer, default_font=default_font), encoding='utf-8')
         log(f'已写入字体映射: tl/{target_obj.directory}/{override_file.name}'
             f'（{replaced} 个字体替换为译文字体，{kept} 个不替换）')

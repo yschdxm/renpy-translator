@@ -56,6 +56,7 @@ export interface UsageReport {
   requests: UsageRequest[]
   total: number
   missing_hours?: number
+  missing_prices?: Partial<Record<keyof typeof units, number>>
   filters: Record<'providers' | 'models' | 'projects' | 'tasks', string[]>
 }
 

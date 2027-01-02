@@ -85,3 +85,59 @@ def test_unpack_and_decompile_cleans_legacy_conflict(tmp_path, monkeypatch):
     assert (game / 'glitch_ren.py').exists()
     assert db.meta['decompiled_rpy_files'] == '[]'
     assert logger.warnings
+
+
+def test_decompile_chunk_failures_are_not_counted_as_success(tmp_path, monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    assert rd.decompile_game_rpyc(tmp_path)['decompiled'] == []
+    for i in range(3):
+        (tmp_path / f'{i}.rpyc').write_bytes(b'fixture')
+    monkeypatch.setattr(rd, 'UNRPYC', None)
+    with pytest.raises(rd.UnrpycMissingError):
+        rd.decompile_game_rpyc(tmp_path)
+    monkeypatch.setattr(rd, 'UNRPYC', tmp_path / 'tool.py')
+    calls = []
+
+    def run(cmd, **kw):
+        from pathlib import Path
+        src = Path(cmd[-1])
+        calls.append(src)
+        if len(calls) == 1:
+            raise subprocess.TimeoutExpired(cmd, 600)
+        if len(calls) == 2:
+            raise OSError('fixture error')
+        src.with_suffix('.rpy').write_text('label test:', encoding='utf8')
+        return SimpleNamespace(stdout='noise\nsummary: decompiled one', stderr='partial', returncode=1)
+
+    monkeypatch.setattr(rd.subprocess, 'run', run)
+    output = []
+    results = rd.decompile_game_rpyc(tmp_path, 'python', output.append, chunk_size=1)
+    assert results == dict(success=calls[2:], failed=calls[:2], decompiled=[calls[2].with_suffix('.rpy')])
+    assert any('超时' in msg for msg in output) and any('异常' in msg for msg in output)
+    assert any('返回码 1' in msg for msg in output)
+    assert all(p.read_bytes() == b'fixture' for p in calls)
+
+
+async def test_unpack_reports_partial_and_records_only_actual_scripts(tmp_path, monkeypatch):
+    import json
+    from unittest.mock import Mock
+    from services.game_pipeline import unpack_and_decompile
+
+    game = tmp_path / 'game'
+    game.mkdir()
+    script = game / 'scene.rpy'
+    script.write_text('label start:\n    return\n', encoding='utf8')
+    monkeypatch.setattr('renpy_parser.RenpyParser.parse_directory', lambda *a, **kw: dict(
+        decompiled_rpyc_ok=1, decompiled_rpyc_fail=1, decompiled_files=[str(script)]))
+    db, log = Mock(), Mock()
+    db.get_meta.return_value = '[]'
+
+    async def run(fn, *args):
+        return fn(*args)
+
+    items = await unpack_and_decompile(run, tmp_path, db, log, Mock())
+    assert items == ['game/scene.rpy']
+    db.set_meta.assert_called_once_with('decompiled_rpy_files', json.dumps(items))
+    assert '1 成功, 1 失败' in log.info.call_args.args[0]

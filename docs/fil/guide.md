@@ -2,6 +2,14 @@
 
 [README](README.md) · [Releases](https://github.com/yschdxm/renpy-translator/releases)
 
+**Pag-import**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+Maaaring maglaman ang ZIP ng mga folder, isa pang ZIP ng laro o APK kasama ang mga RPA file nito. Puwede ring piliin ang mga hiwalay na RPA file kasama ng pangunahing pakete. Kung maraming laro o platform ang makita, i-extract ang panlabas na ZIP at pumili ng isang bersiyon.
+
+Orihinal na pakete ng parehong bersyon para sa target na platform (opsyonal) · ZIP / APK / XAPK / APKS
+
+**Pag-export**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Eksperimental)
+
 Gamitin ang Tool sa Pagsasalin ng Ren'Py upang mag-import ng folder ng laro o ZIP sa isang lokal na proyekto, suriin at pinuhin ang mga salin, at mag-export ng kopya ng laro na maaaring subukan.
 
 Mag-import lamang ng mga pinagkakatiwalaan at awtorisadong laro. Maaaring maglaman ang mga request sa modelo ng orihinal na teksto, salin, at konteksto, at maaaring magkaroon ng bayad. Subukan munang magsalin ng kaunting teksto.
@@ -21,6 +29,8 @@ Mga Setting ng Modelo → Bagong Proyekto → Mga Pangalan at Karakter → Mga U
 [मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](../vi/guide.md) · [Bahasa Indonesia](../id/guide.md) · [Bahasa Melayu](../ms/guide.md) · [Filipino](guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
 
 ## 1. Mga Setting ng Modelo
+
+Home → Mga Setting → Mga Modelo
 
 ![Mga Setting ng Modelo](../screenshots/07-settings.png)
 
@@ -58,6 +68,16 @@ Bago i-upgrade ang app, mag-export muna ng project package, isara ang background
 
 ![Pamamahala ng Proyekto](../screenshots/01-projects.png)
 
+Bago ayusin o i-update ang proyekto, i-save ang mga pagbabago at isara ang mga tab nito sa lahat ng window.
+
+Sa Home, puwede mong pamahalaan ang mga proyekto, i-configure ang mga modelo, at tingnan ang paggamit at mga log ng app. Sa Mga Proyekto sa Home, puwede kang magbukas ng ilang proyekto nang sabay-sabay at magtrabaho sa magkakahiwalay na tab.
+
+Para makita nang magkatabi ang dalawang proyekto, i-drag ang isang tab palabas ng window. Kung hindi mabuksan ang bagong window, mananatiling bukas ang orihinal na tab. Sumusunod ang tab sa pointer ng mouse habang dina-drag mo ito.
+
+Ginagamit ng mga proyekto ang pandaigdigang modelo bilang default. Pumili ng ibang configuration sa “Mode ng Pagsasalin” ng proyekto. Kung buburahin mo ito, pumili muna ng kapalit bago magpadala ng mga bagong kahilingan.
+
+I-drag ang tab ng proyekto sa tab bar ng ibang window para ilipat ito roon. Awtomatikong magsasara ang pangalawang window kapag inilipat o isinara mo ang huling tab nito. Awtomatikong sine-save ang mga lokal na draft. Piliin ang I-save para mailapat ang mga pagbabago sa proyekto. Sa library ng proyekto, piliin ang Draft · I-export para makuha pati ang mga draft na itinabi noong nagtanggal ng proyekto. Sa LAN, nasa kasalukuyang session lang ng browser ang mga draft.
+
 Iniimbak ng project package ang gawa sa pagsasalin, ginagamit ang backup ng orihinal na laro sa pag-aayos o paggawa ng bagong proyekto, at ginagamit ang na-export na laro para sa pagsubok. Hindi maaaring ipagpalit sa isa't isa ang tatlo.
 
 ### Bagong Proyekto
@@ -68,11 +88,13 @@ Sa paggawa ng bagong proyekto, pumili ng isa sa 41 target na wika. Sinusundan ng
 
 Piliin ang root folder ng orihinal na laro (na may `game/` subfolder), ZIP, o backup ng orihinal na laro. Maaaring i-import ang umiiral na project package mula sa library ng proyekto. Kapag gumagawa ng proyekto, awtomatikong ina-unpack ng app ang `.rpa`, tinatawag ang `unrpyc` para sa `.rpyc` na walang source code, at ginagamit ang Ren'Py SDK upang bumuo ng template ng salin at i-import sa SQLite. Kasama sa Windows release package ang mga component sa pag-decompile.
 
-Kapag natukoy na mayroon nang salin sa target na wika ang laro, maaaring piliin ang sumusunod:
+Kapag may nakitang dati nang salin habang gumagawa o nag-a-update ng proyekto sa background, muling lalabas ang dialog ng kumpirmasyon.
 
-- **Panatilihin ang salin at magpatuloy**　Pananatilihin ang umiiral na salin at ipagpapatuloy ang pagsasalin ng mga blangkong entry. Kung may halong ibang salin sa folder, suriin muna ang mga script layer at folder.
-- **Tanggalin ang salin**　Tatanggalin lamang ang target folder mula sa working copy at bubuuin ulit ang template.
-- **Kanselahin**: kanselahin ang paggawa ng proyekto.
+Kapag gumagawa o nag-a-update ng proyekto, nakikilala ng app ang mga karaniwang alternatibong pangalan para sa lahat ng 41 target na wika. Halimbawa, parehong Pinasimpleng Tsino ang `chinese` at `schinese`. Kung iisa ang tiyak na salin sa target na wika sa “May nakitang mga dati nang salin”, piliin ang **I-import ang mga dati nang salin**, **Burahin ang salin at isaling muli**, o **Kanselahin**.
+
+Kung marami ang salin, tingnan ang preview, lagyan ng tsek ang gusto mo at pindutin ang **I-import ang mga napiling salin**. Para sa rehiyonal na baryante o di-kilalang code, lagyan lang ng tsek kung angkop sa kasalukuyang target na wika. Kung walang malinaw na tugma, puwedeng piliin ang **Laktawan ang pag-import**. Kung wala sa mga komento ang orihinal na teksto, mababawi ang mga salin ng diyalogong tumutugma sa mga template ng laro.
+
+Puwede lang magbura kung tiyak na para sa target na salin ang folder. Ang saling iyon lang ang aalisin sa kopya ng laro at muling gagawin ang mga template. Mananatili ang orihinal na laro, ibang wika at mga manwal na salin sa proyekto. Walang awtomatikong ipapadalang kahilingang may bayad.
 
 Hindi binabago ng pagwawasto sa natukoy na orihinal na wika ang target na wika ng pagsasalin. Pinapanatili ng pag-update ng bersiyon, pag-aayos, at pag-import ng project package ang orihinal na target ng proyekto. Para sa pag-import mula sa ibang proyekto, kailangang pareho ang target na wika; hindi maaaring direktang mag-import sa pagitan ng Simplified at Traditional Chinese. Kung may hindi makilalang translation layer sa lumang proyekto, mag-backup muna, pagkatapos ay suriin ang wika ng umiiral na salin sa panel ng Wika ng Proyekto. Hindi kino-convert ng kumpirmasyon ang umiiral na salin.
 
@@ -84,15 +106,17 @@ Ang default na lokasyon ay `backups/originals` sa data folder, o maaaring pumili
 Isang kopya lamang ang itinatago para sa bawat natatanging archive; kapag hindi natapos ang paggawa o pag-update, makikita ang tapos na backup sa «Hindi nakaugnay».
 
 - Para sa mga lumang proyekto, i-click ang «Magdagdag ng backup ng proyekto», piliin ang proyekto, at ibigay ang folder o ZIP ng orihinal na laro na pareho ang bersiyon.
-- Pinipili muna ng «Ayusin ang proyekto» ang nakaugnay na backup at sinusuri ang SHA-256 bago gamitin; maaari rin ang «Gumawa ng proyekto mula sa backup».
+- Pinipili muna ng «Ayusin ang proyekto» ang nakaugnay na backup at sinusuri ang SHA-256 bago gamitin; maaari rin ang «Gumawa ng proyekto mula sa backup». Sa pagsusuri at pag-extract ng backup, makikita ang laki ng naprosesong data at ang kabuuang laki.
 - Pinapanatili ang backup ng orihinal na laro kapag tinanggal ang proyekto. Bilang default, pinapanatili ang dalawang pinakabagong lumang bersiyon; ang mas luma ay minamarkahang «Maaaring linisin». Bago maglinis, suriin ang lahat ng nakaugnay na proyekto, piliin, at kumpirmahin ang pagtanggal. Hindi nabubura ang mga salin kapag tinanggal ang backup ng orihinal na laro.
 - Kung nabigo ang beripikasyon ng backup, ibigay ulit ang orihinal na laro. Kung may symbolic link o directory junction ang pinagmulan, magtabi ng sariling kopya at i-off ang backup na ito.
 
 ### Mga Aksiyon sa Pamamahala ng Proyekto
 
+Tuloy ang mga gawain sa background kapag bumalik ka sa Home o isinara mo ang tab ng proyekto. Bago mag-update, magpalit ng pangalan, o magtanggal ng proyekto, i-save ang mga pagbabago at isara ang tab nito.
+
 | Button | Paliwanag |
 |---|---|
-| Buksan | Itakda bilang kasalukuyang proyekto (magpapalit din ang top bar) |
+| Buksan | Binubuksan ang proyekto sa sarili nitong tab o lumilipat sa tab na iyon kung bukas na |
 | Palitan ng pangalan | Baguhin ang pangalan ng proyekto nang hindi binabago ang target na wika |
 | I-update ang bersiyon | I-upgrade ang proyekto kapag may bagong bersiyon ang laro (tingnan ang Kabanata 12) |
 | Ayusin ang proyekto | I-refresh ang lumang proyekto gamit ang orihinal na laro habang pinapanatili ang mga salin |
@@ -103,6 +127,8 @@ Isang kopya lamang ang itinatago para sa bawat natatanging archive; kapag hindi 
 
 ![Mga Pangalan at Karakter](../screenshots/02-names.png)
 
+Ginagamit sa pagsasalin ng pangalan at pagsusuri ng tauhan ang mga termino ng proyekto mula sa diyalogo at mga UI string. Ang kasamang sanggunian ng mga UI string lang ang nilalaktawan.
+
 Maaaring unti-unting punan ang mga pangalan at pagsusuri ng karakter nang hindi kailangang tapusin ang lahat bago magsalin; inirerekomendang itakda muna ang pangalan ng mga pangunahing karakter upang maiwasan ang hindi pagkakapareho.
 
 - **Bultuhang pagproseso ng karakter**　Lagyan ng tsek ang mga karakter at i-click ang «Isalin ang napili (bilang)» sa itaas; piliin ang isalin at suriin, isalin lamang ang pangalan, o suriin lamang. Ang checkbox sa header ay para lang sa pahinang ito; gamitin ang dropdown sa tabi para sa «Piliin lahat ng na-filter». Hindi maaaring piliin ang mga karakter na walang display name. Pinapanatili ang napili kapag lumilipat ng pahina, pero naki-clear kapag binago ang paghahanap o filter. I-click ang «Alisin ang pagpili» o pindutin ang Esc upang ibalik ang buong menu. Pinupunan lamang ng bultuhang aksiyon ang kulang na impormasyon; papanatilihin ang mga nailagay nang salin ng pangalan, setting na «Panatilihin ang orihinal na pangalan», at mga profile.
@@ -111,6 +137,10 @@ Maaaring unti-unting punan ang mga pangalan at pagsusuri ng karakter nang hindi 
 - **I-clear ang pagsusuri**　Kiniki-clear ang mga profile ng pagsusuri ng mga napiling karakter. Hindi nagbabago ang mga isinaling pangalan at umiiral na salin ng diyalogo.
 
 Piliin muna ang **lahat ng miyembro ng grupong magkapareho ang pangalan** bago i-clear ang salin.
+
+**Posibleng tala**　Salain ang mga naka-save na pangalan para suriin ang paliwanag sa mga variable. Hindi ise-save o awtomatikong isasaling muli ang mga bagong pangalang minarkahan.
+
+**Pagsuri ng salin**　Sa “Mga Tauhan”, “Mga UI String” at “Diyalogo”, mga entry lang na naisalin na ang sinusuri. Makikita sa “Pangkalahatang-ideya” ang bilang ng mga entry na kailangang suriin. Itama at i-save ang salin. Puwedeng balewalain ang mga babala at tip, pero hindi ang mga error. Kapag nagbago ang orihinal o ang salin, susuriin itong muli. Piliin ang mga entry at kumpirmahin ang “Isalin muli gamit ang AI”. Draft lang ang gagawin at maaaring may bayad. Susuriin muli ang kaligtasan bago mag-export.
 
 ### Panatilihin ang orihinal na pangalan
 
@@ -124,6 +154,14 @@ Pagkatapos mag-filter, piliin lamang ang mga karakter na kailangang i-convert at
 
 ### Pagsusuri ng Link ng Pangalan
 
+Bilang default, inaalis muna ng app ang mga karaniwang salitang nakasulat sa maliliit na titik, gaya ng `you` at `woman`, bago tingnan kung may magkakapangalan na tauhan. Sa mga sistemang walang malalaki at maliliit na titik, ginagamit ang mga pantawag at hangganan ng salita sa wika.
+
+Sa karaniwang setting, hindi kailangang suriin ang linya kung sa salin lang lumitaw ang pangkalahatang tawag. Tinitingnan din ng app ang kasunod na teksto para matukoy ang panghalip sa simula ng pangungusap. Kung pangalan ng tauhan ang tawag, markahan ito bilang pangngalang pantangi.
+
+Pinapangkat ayon sa tauhan ang ilang paglalarawan, trabaho at label ng midya na nasa salin lang. Tingnan ang mga halimbawa at kumpirmahin ang awtomatikong mode para masuri ang bawat linya. Maaaring salain ang mga nakabinbing linya ayon sa tauhan. Kung karaniwang salita rin ang pangalan o laki lang ng titik ng pantukoy ang naiiba, maaaring magmungkahi ng ugnayan kapag iisa ang katugmang salin. Suriin muna bago kumpirmahin. Ang mga kilalang pangalan na sa salin lang nakita ay minamarkahan ng kulay kahel para masuri.
+
+Kapag naghahanap ng mga posibleng bagong pangalan, sinasala ng app ang mga karaniwang salitang pangkayarian, mga sigaw na nakasulat sa malalaking titik lamang at mga pangkalahatang label. Sa wikang Aleman at sa mga sistema ng pagsulat na walang pagkakaiba ang malalaki at maliliit na titik, hindi nito ginagamit ang malalaking titik bilang palatandaan ng pangalan. Sa «Mga Karakter at Tawagan», batay sa orihinal na wika ang pagkilala sa mga pangalan ng propesyon at paghiwalay sa mga ito sa iba pang pantawag at pangkalahatang label. Hindi itinuturing na mga propesyon ang mga panghalip at tawag sa mga grupo.
+
 Maaaring direktang pumunta mula sa Pangkalahatang-ideya sa mga entry na nangangailangan ng pasya. Kung maraming karakter ang kumukuha ng pangalan mula sa iisang variable, tukuyin sa «Mga Karakter at Tawagan» kung kaninong salin ang gagamitin sa teksto habang nananatiling hiwalay ang mga karakter.
 
 1. Sa **Handa nang i-link**, pumili ng linya sa kaliwa. Sa kanan, ihambing ang orihinal, kasalukuyang salin, at epekto ng link. Kapag kinumpirma, awtomatiko itong lilipat sa susunod.
@@ -135,7 +173,7 @@ Sa «Mga Naproseso», maaaring pumili sa iba't ibang pahina at i-click ang «Baw
 
 Sa **Mga Naproseso**, i-filter ayon sa **Nilaktawan**, piliin ang linya, at i-click ang **Bawiin ang paglaktaw**. Kung valid pa rin ang dating link at hindi nagbago ang teksto, ibabalik ang dating link. Kung walang na-save na link ang lumang bersiyon, hindi na valid ang karakter, o nagbago ang teksto, pananatilihin ang kasalukuyang teksto at itutugma ulit.
 
-Saklaw ng checkbox sa header ng listahan ng pagsusuri ang lahat ng pahinang tumutugma sa filter sa kasalukuyang kategorya. Bago simulan ang pagsusuri ng AI, suriin ang bilang ng ipapadala, kung paano haharapin ang umiiral na resulta, at ang budget ng Token sa advanced na opsiyon. Maaaring magmungkahi lamang o awtomatikong maglapat ng kwalipikadong resulta ang pagsusuri ng pangalan; papanatilihin ng pagbawi ng batch ang mga mas bagong pagbabago.
+Pinapanatili ang pagkapili sa hilera sa iba't ibang pahina. Tanging ang pahinang ito lamang ang kinokontrol ng checkbox sa header; saklaw ng “Piliin lahat ng resulta ng filter” sa tabi nito ang lahat ng pahina. Bago simulan ang pagsusuri ng AI, suriin ang bilang ng ipapadala, kung paano haharapin ang umiiral na resulta, at ang budget ng Token sa advanced na opsiyon. Maaaring magmungkahi lamang o awtomatikong maglapat ng kwalipikadong resulta ang pagsusuri ng pangalan; papanatilihin ng pagbawi ng batch ang mga mas bagong pagbabago.
 
 - Magbigay lamang ng mungkahi
 - Balanse (inirerekomenda) · Awtomatikong inilalapat ang mga resultang may mataas na kumpiyansa; ang iba ay nananatiling mungkahi o naghihintay ng kumpirmasyon.
@@ -156,7 +194,9 @@ Simulan ang pagsasalin → Isalin lahat ng hindi pa naisalin / Isalin ang kasalu
 
 ### Pagsusuri ng Naka-embed na Teksto
 
-Pagkatapos gumawa o mag-update ng proyekto, awtomatikong ini-scan sa background ang naka-embed na teksto gamit ang mga lokal na patakaran (walang tawag sa modelo). Tingnan ang progreso sa Pangkalahatang-ideya o buksan ang **Pagsusuri ng Naka-embed na Teksto** mula sa pahina ng Mga String. Para sa mga lumang proyekto o binagong source code, i-click ang **I-scan ulit**.
+Habang ginagawa ang proyekto, makikita ang progreso ng pag-scan ng naka-embed na teksto at pagtutugma ng mga pangalan. Parehong matatapos sa device nang walang tawag sa modelo bago matapos ang gawain. Pagkatapos mag-update ng proyekto, awtomatikong ini-scan sa background ang naka-embed na teksto gamit ang mga lokal na patakaran (walang tawag sa modelo). Tingnan ang progreso sa Pangkalahatang-ideya o buksan ang **Pagsusuri ng Naka-embed na Teksto** mula sa pahina ng Mga String. Para sa mga lumang proyekto o binagong source code, i-click ang **I-scan ulit**.
+
+Pagkatapos i-scan ulit ang lumang proyekto, masusuri mo ang nakapirming tekstong dumadaan sa iba’t ibang script papunta sa interface, gaya ng nilalaman ng SMS, mga pagpipiliang sagot at pamagat ng listahan. Tiyaking para sa screen ang teksto bago ilapat ang mga pagbabago. Sa talahanayan ng salin lang idinaragdag ang mga nakapirming argumentong ito. Huwag baguhin ang mga target ng pagtalon, pangalan ng resource o halagang ginagamit sa lohika ng laro. Hindi sakop ng pag-scan ang teksto sa mga larawan.
 
 1. Pumili ng teksto sa kaliwa; lalabas sa kanan ang dahilan ng pagtukoy, konteksto sa source code, at paraan ng paglapat. Maaaring mag-filter ayon sa teksto, file, at uri.
 2. Maaaring idagdag sa iba't ibang pahina ang **Inirerekomendang i-extract**. Sinusuportahan ng **Nangangailangan ng pasya** ang manu-manong pagproseso o pagsusuri ng AI. Nasa **Inirerekomendang laktawan** ang mga tekstong ginagamit lang sa resource o lohika. Ang **May panganib** ay maaaring gamitin kapwa sa display at lohika; suriin muna ang source code at may dagdag na babala kung idaragdag.
@@ -194,21 +234,24 @@ Hinihintay ng **«Ihinto pagkatapos ng batch na ito»** na bumalik at ma-save an
 
 Pagkatapos ng kabiguan o pagkaputol, suriin muna ang orihinal na gawain sa Sentro ng Gawain. Kung maaaring subukan ulit, ang mga hindi pa natapos sa orihinal na saklaw lamang ang ipoproseso. Kung hindi matiyak ang saklaw, bumalik sa orihinal na pahina at pumili ulit. Maaaring singilin pa rin ang mga naipadalang request.
 
+Kapag naputol ang daloy ng tugon habang nagsasalin ng mga diyalogo o teksto ng interface nang pangkatan, awtomatikong susubok muli ang app. Hanggang 3 beses susubok sa bawat kahilingan kasama ang una, at maaaring masingil nang paulit-ulit. Hihinto ang gawain kapag lumampas sa takdang oras ang paghihintay sa simula o kasunod na bahagi ng tugon.
+
 ## 7. Glosaryo
 
 ![Glosaryo](../screenshots/05-glossary.png)
 
 Kapag naka-enable ang glosaryo, ginagamit na reference ang mga kaugnay na termino sa mga susunod na pagsasalin. Hindi binabago ng pag-edit ng termino ang mga umiiral na salin.
 
-- **Magdagdag ng termino**: ilagay ang orihinal (kinakailangan), salin, at uri (Termino ng laro / Termino ng UI).
-- **Maghanap**: fuzzy search sa orihinal/salin; i-click ang ulo ng column na «Orihinal», «Salin», «Pinagmulan», o «Oras ng paggawa» upang mag-uri.
+- **Magdagdag**　Orihinal (kinakailangan) · Salin · Pinagmulan ng teksto (Diyalogo / Mga UI String / Hindi nakatakda)
+- **Paraan ng pagdagdag**　AI / Manu-mano / I-import / Pagsusuri ng pangalan
+- **Maghanap**: fuzzy search sa orihinal/salin; i-click ang ulo ng column na «Orihinal», «Salin», «Paraan ng pagdagdag», o «Oras ng paggawa» upang mag-uri.
 - **I-click ang salin upang i-edit**: agad na baguhin ang hindi tumpak na termino ng AI; magkakabisa agad sa susunod na pagsasalin.
 - **Tanggalin**: nangangailangan ng kumpirmasyon.
 
 Pinapanatili ang napiling hilera sa iba't ibang pahina. Para lang sa pahinang ito ang checkbox sa header; saklaw ng «Piliin lahat ng na-filter» ang lahat ng pahina.
 
-- **I-clear ang mga napiling salin**　Kiniki-clear lamang ang salin ng mga napiling termino habang pinapanatili ang orihinal, uri, at pinagmulan.
-- **Tanggalin ang mga napiling termino**　Permanenteng binubura ang mga napiling termino at salin nito; hindi na ito mababawi.
+- **Burahin ang mga napiling salin**　Mga napiling salin lang ang buburahin. Mananatili ang orihinal, pinagmulan ng teksto at paraan ng pagdagdag.
+- **Tanggalin ang mga napiling entry**　Permanenteng binubura ang mga napiling entry at salin nito; hindi na ito mababawi.
 
 ## 8. Pag-export / Pag-import
 
@@ -266,11 +309,27 @@ Sinusuri nang static ang script ng laro at inaayos ang kuwento bilang mapa kada 
 
 ## 11. I-export ang Laro
 
+Kapag natukoy ang default na pangalan para sa blangkong field, iyon lang ang isasalin. Hindi babaguhin ang pangalang itina-type ng manlalaro. Isalin ang default na pangalan at i-export muli. Sa lumang save na walang tala ng pagpili, maaari ding maisalin ang pangalang itina-type kung kapareho ito ng default.
+
+- **ZIP sa orihinal na ayos**　Kapag matagumpay, mapapalitan ang file na kapangalan nito.
+- **Pakete bawat platform**　Pumili ng kahit isang platform (PC / macOS / Android). Itatabi ang mga pakete bawat batch at platform.
+- **Mga pagsusuri bago mag-export → Preview ng export**　Maaaring baguhin ng awtomatikong pagwawasto ang salin at magdulot ng singil sa modelo.
+
+Kapag nag-e-export para sa Android, kasama sa kabuuang progreso ang mga download. Makikita sa itaas ng bar ang dami ng nailipat na data. Kung hindi alam ang kabuuang laki, ang naitalang dami lang ng na-download ang ipinapakita, nang walang porsiyento. Sa pagkopya, pagbuo ng package at pagsuri sa mga resource ng APK, makikita sa itaas ng parehong bar ang dami ng naprosesong data. Sa paglagda at pagsuri sa lagda, makikita ang lumipas na oras sa segundo.
+
+I-extract ang buong Android ZIP at sundin ang README.txt para i-install ang APK. Sa unang pagbukas, piliin ang folder o sabay-sabay na piliin ang lahat ng .rtdata file. Ang gabay sa pag-install at mga mensahe sa app para sa pagpili ng mga bahagi ay nasa target na wika ng proyekto. Ginagamit ng tagapili ng file ng system ang wika ng device.
+
 ![I-export ang Laro](../screenshots/06-export.png)
+
+**Ayusin ang mga salungatan sa pangalan** · May tsek → Isalin muli gamit ang AI → Kumpirmahin → I-save
+
+Draft lang ang gagawin. Maaaring may bayad.
 
 Ayusin nang isa-isa ang mga sirang variable o tag; kung hindi, pananatilihin ang orihinal na teksto sa export. Kapag magkasalungat ang salin sa terminong magkapareho ang pangalan, ang salin ng entry ang masusunod.
 
-Ayusin isa-isa → I-save
+Pagsuri ng salin → Mga Pangalan / Mga String / Diyalogo → Baguhin ang salin → I-save
+
+Orihinal: `%dHP` · Error `HP` · Baguhin ang salin `%d HP`
 
 ### Paraan ng Pagpalit ng Wika
 
@@ -292,7 +351,7 @@ Sinusuri sa pag-export ang mga error sa compilation. Maaaring tumawag sa modelo,
 
 Awtomatikong tinatanggal ang na-decompile na `.rpy` upang gamitin ng laro ang orihinal nitong bytecode; ang mga file ng salin ay kino-compile ng engine sa unang bukas. Sa mga lumang proyektong walang backup ng orihinal na bytecode, isinasama sa export package ang bytecode na muling kino-compile ng SDK (may paalala sa pahina ng export at task log).
 
-Makikita ang ZIP sa `exports/<pangalan-ng-proyekto>/<pangalan-ng-proyekto>-translated.zip`; i-click ang «Buksan ang folder ng export» upang pumunta roon agad.
+**ZIP sa orihinal na ayos**　Makikita ang ZIP sa `exports/<pangalan-ng-proyekto>/<pangalan-ng-proyekto>-translated.zip`; i-click ang «Buksan ang folder ng export» upang pumunta roon agad.
 
 Suriin muna ang halimbawa ng target na wika at babala sa kulang na glyph. Bahagi lang ng karakter ang nasusuri ng preview; pagkatapos mag-export, subukan din sa laro ang line break, RTL layout, ligatures, naputol na menu, at pagbalik sa orihinal.
 
@@ -300,7 +359,11 @@ Suriin muna ang halimbawa ng target na wika at babala sa kulang na glyph. Bahagi
 
 ### I-update ang Bersiyon
 
+I-save ang mga pagbabago, isara ang tab ng proyekto, at hanapin ang proyekto sa Mga Proyekto sa Home.
+
 Pumili ng bagong bersiyon ng laro (folder o ZIP). Pinapanatili ang umiiral na salin, pangalan, termino, at gabay sa estilo. Awtomatikong namamana ang mga naisalin nang linya ayon sa orihinal; ang mga bago o binagong linya lang ang kailangang isalin. Awtomatikong nagba-backup bago mag-update at maaaring i-rollback.
+
+Puwede kang mag-update gamit ang bersiyon ng parehong laro para sa ibang platform. Suriin ang pakete ng proyekto bago ito ibahagi dahil kasama pa rin ang mga inalis na teksto at salin. Awtomatikong ibinabalik ang salin kung bumalik ang orihinal sa parehong yunit ng script at layer ng wika at iisa lang ang tugma.
 
 Pamamahala ng Proyekto → Ulat ng Update
 
@@ -355,6 +418,8 @@ Gamitin ang mga karaniwang line break sa template; hindi kasama ang mga tag sa p
 
 ## 14. Mga Log ng App
 
+Home → Mga Setting → Mga Log ng App
+
 Sa «Mga Log ng App», maaaring maghanap sa mga nakaimbak na log at mag-filter ayon sa level at module. I-click ang event sa timeline o listahan upang makita ang detalye. I-on ang «Sundan ang pinakabagong log» para sa awtomatikong pag-refresh.
 
 Araw-araw na sine-save ang mga log ng app sa device na ito. 30 araw itong pinapanatili bilang default at maaaring baguhin sa mga setting ng log.
@@ -367,15 +432,18 @@ Suportado ng timeline ng app log at request log ang pag-zoom gamit ang scroll wh
 
 ## 15. Mga Nakaiskedyul na Gawain
 
-Patakbuhin nang awtomatiko ang mga gawain sa nakatakdang oras (hal. sa mababang presyong oras ng API). Pumunta sa «Daloy → Mga Nakaiskedyul na Gawain» upang gumawa, pumili ng parehong parameter tulad ng direktang pagtakbo, at tukuyin ang **target na proyekto**.
+Patakbuhin nang awtomatiko ang mga gawain sa nakatakdang oras (hal. sa mababang presyong oras ng API). Pumunta sa «Home → Daloy → Mga Iskedyul» upang gumawa, pumili ng parehong parameter tulad ng direktang pagtakbo, at tukuyin ang **target na proyekto**.
+
+Kapag pinalitan ang pangalan ng proyekto, gagamitin ng mga iskedyul nito ang bagong pangalan at pansamantalang hihinto ang mga ito. Puwede mong muling paganahin ang mga ito pagkatapos suriin. Kapag binura ang proyekto, mawawalan ng bisa ang mga iskedyul nito. Hindi ito mamanahin ng bagong proyektong may parehong pangalan.
 
 - **Countdown**: magtakda ng pagkaantala sa minuto, oras, o araw; tatakbo nang isang beses at awtomatikong mag-o-off.
 - **Nakatakdang oras**: isang beses sa itinakdang oras, o **araw-araw**.
 - **Time window**: awtomatikong tatakbo sa loob ng HH:MM–HH:MM araw-araw (suportado ang pagtawid sa hatinggabi gaya ng 23:00–05:00). **Awtomatikong kakanselahin ang tumatakbong gawain kapag natapos ang time window** (tatapusin lamang ang kasalukuyang batch).
 
 - **Nilalaktawan** ang mga napalampas na oras/window (hal. nakapatay ang computer o hindi tumatakbo ang serbisyo).
-- Pumapasok sa Sentro ng Gawain (status bar sa ibaba / bell icon) ang mga sinimulang gawain para sa progreso, kabiguan, at kumpirmasyon.
-- Mga sinusuportahang uri: bultuhang pagsasalin ng diyalogo/UI, pagsasalin at pagsusuri ng pangalan, export ng laro, pag-extract ng naka-embed na teksto, pagbuo ulit ng pinagmulan ng UI text, mapa ng kuwento/ugnayan, export ng project package, at muling pagsubok ng nabigong entry.
+- Pumapasok sa Sentro ng Gawain ang mga sinimulang gawain para sa progreso, kabiguan, at kumpirmasyon. Kapag kailangan ng kumpirmasyon sa pag-extract ng naka-embed na teksto, maghihintay ang gawain sa Sentro ng Gawain.
+- Maaari kang mag-iskedyul ng 15 uri ng gawain. Lokal na mga tuntunin lang ang ginagamit ng awtomatikong pag-scan ng naka-embed na teksto. Hindi ito tumatawag sa modelo o humihingi ng kumpirmasyon. Ang backup lang ng orihinal na laro na nakaugnay na sa target na proyekto ang sinusuri.
+- Mga sinusuportahang uri: bultuhang pagsasalin ng diyalogo/UI, pagsasalin ng mga pangalan at pagsusuri ng mga tauhan nang hiwalay o magkasama, export ng laro, pag-extract ng naka-embed na teksto, pagbuo ulit ng pinagmulan ng UI text, mapa ng kuwento/ugnayan, export ng project package, at muling pagsubok ng nabigong entry.
 
 Binabasa ng nakaiskedyul na gawain ang patakaran mula sa sarili nitong proyekto; kung may hindi nakumpirmang template, hindi ito magpapadala ng request sa modelo.
 
@@ -389,9 +457,9 @@ I-enable sa «Mga Setting → MCP Access» sa kaliwa. Halimbawa ng endpoint:
 http://127.0.0.1:7861/mcp/
 ```
 
-Sumusunod ang port sa environment variable na `PORT`, na may default na `7861`. Ipinapakita ng pahina ng mga setting ang aktwal na address at may isang-click na pagkopya.
+Itinatakda ng environment variable na `PORT` ang gustong lokal na port (default na 7861). Ginagamit ng MCP ang aktwal na port ng lokal na serbisyo. Kapag nagbago ang address, kopyahin ang bagong MCP URL mula sa mga setting sa isang click at i-update ito sa mga panlabas na client.
 
-Pangkalahatang MCP client: piliin ang Streamable HTTP bilang transport at ilagay ang endpoint sa itaas; kung may itinakdang token, idagdag ang header na `Authorization: Bearer <token>`.
+Pangkalahatang MCP client: piliin ang Streamable HTTP bilang transport at ilagay ang kasalukuyang URL mula sa mga setting; kung may itinakdang token, idagdag ang header na `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -403,7 +471,11 @@ Nagbibigay ang default na «Pili» (curated) ng mga high-level workflow tool. Ma
 
 Muling ikonekta ang client pagkatapos palitan ang saklaw upang ma-refresh ang listahan ng tool.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Daloy ng Matagal na Gawain
 
@@ -431,7 +503,7 @@ Kailangan ng kahit isang font sa app kapag nag-e-export ng laro; kung wala, ihih
 
 ## 18. Mga Setting ng Font
 
-Ipinapakita ng configuration ng font sa proyekto at ng preview sa export kapag may file ng font ang parehong target na wika at wika ng interface, isang beses lang kung magkapareho. Inalis na ang fixed na paghahambing sa Ingles. Bahagi lang ng karakter ang ipinapakita ng preview. Suriin muna ang mga halimbawa at babala sa kulang na glyph. Pagkatapos mag-export, suriin sa laro ang line break, RTL layout, ligatures, naputol na menu, at pagbalik sa orihinal.
+Ipinapakita ng configuration ng font sa proyekto at ng preview sa export kapag may file ng font ang parehong target na wika at wika ng interface, isang beses lang kung magkapareho. Kung alam ang orihinal na wika ng laro at iba ito sa dalawang wika, may halimbawa rin sa wikang iyon sa mga setting ng font ng proyekto. Bahagi lang ng karakter ang ipinapakita ng preview. Suriin muna ang mga halimbawa at babala sa kulang na glyph. Pagkatapos mag-export, suriin sa laro ang line break, RTL layout, ligatures, naputol na menu, at pagbalik sa orihinal.
 
 Piliin dito ang ipapalit sa bawat font ng laro kapag nag-export. Sine-save ito sa proyekto; mag-export ulit upang magkabisa ang mga pagbabago.
 
@@ -446,6 +518,10 @@ Piliin dito ang ipapalit sa bawat font ng laro kapag nag-export. Sine-save ito s
 Kung walang font file na maaaring i-preview, diretsahang sasabihin ito ng pahina. Para sa mga font na hindi direktang ma-parse ng browser, kasama ang `.ttc`, susubuking gumamit ng preview na larawan mula sa engine, nang walang garantiya para sa lahat ng glyph. Hindi maapektuhan ang pagpapalit ng font.
 
 ## 19. Mga Istatistika ng Paggamit
+
+Home → Mga Setting → Mga Istatistika ng Paggamit
+
+Pinapanatili ng awtomatikong pag-refresh ang pahina, ayos at posisyon ng pag-scroll. Ipinapakita sa ulat ang mga natukoy na kulang na presyo at bilang ng mga kahilingang apektado ng bawat isa.
 
 Pumili ng petsa ng simula at wakas at mag-filter ayon sa proyekto, provider, modelo, gawain, o status. Tingnan ang trend ayon sa oras, araw, buwan, o taon.
 
@@ -463,13 +539,33 @@ Bilang default, **sa mga request lamang na ipinadala pagkatapos mag-save nalalap
 
 Kapag nagpalit ng provider o API URL, itakda ulit ang presyo.
 
+**Home → Mga Setting → Mga Istatistika ng Paggamit → Mga quota at badyet · Lokal na access lang**
+
+- **Pinagsasaluhang limitasyon sa sabay-sabay na kahilingan · RPM · TPM** Iisa ang limitasyon para sa lahat ng proyekto. RPM ang bilang ng kahilingan at TPM ang bilang ng token kada minuto. Ang 0 ay walang limitasyon.
+- **Limitasyon sa gastos bawat araw** Paalala lang ang babala sa badyet. Hinaharang ng mahigpit na badyet ang kahilingan kung kulang ang balanse, walang presyo, o hindi beripikado ang pinakamataas na singil. Itakda ang pang-araw-araw na limitasyon ayon sa currency at UTC offset. Bago ang bawat pagsubok, pati pag-ulit, inilalaan ng mahigpit na badyet ang pinakamataas na singil sa input at output. Hinaharang din nito ang kahilingan kung hindi sakop ang currency o di alam ang balanse.
+- **Pinakamataas na masisingil na input bawat modelo (Token)** Ilagay ang limitasyon bawat kahilingan na kinumpirma ng provider, kasama ang mga mensahe, tool at cache.
+- **Kailangang beripikahin → Beripikahin ang gastos** Sundin ang bill ng provider. Huwag ilagay ang 0 kung di alam ang gastos. Huwag ilagay ang mga key o nilalaman ng mensahe. Kapag lumampas sa reserba, beripikahin ang gastos sa “Nasingil na” bago magpadala ulit.
+
 > Pagkatapos mag-upgrade mula sa v0.5.16, maaari pa ring tingnan ang mga lumang detalye ng request pero hindi ito idaragdag sa buod ng paggamit. Tingnan ang bill ng provider para sa pag-check ng dating gastos.
 
 ## 20. Mga Kagustuhan
 
+**Mga Kagustuhan → Serbisyo sa LAN** · Naka-off bilang default. Kumonekta sa HTTPS kapag naka-on. I-on lang sa pinagkakatiwalaang network. Maaaring mag-edit ng proyekto, magpatakbo ng gawain at gumamit ng mga bayad na modelo ang naka-sign in.
+
+Bilang default, port 7861 ang unang sinusubukan ng lokal na serbisyo at 7862 naman ang sa LAN. Kung ginagamit na o nakalaan sa system ang gustong port, awtomatikong pipili ang serbisyo ng libreng port at ipapakita ang gustong address at ang aktwal na ginagamit. Hindi magbabago ang mga setting. Sa susunod na pagsisimula ng serbisyo, susubukan muna nitong muli ang orihinal na port. Tingnan ang kasalukuyang HTTPS address sa mga setting ng serbisyo sa LAN.
+
+Kung hindi na gumagana ang dating address pagkatapos mong lumipat ng network, tiyaking tama ang iminungkahing lokal na IPv4 address ng computer, saka i-click ang “Ilapat”. Mananatili ang kasalukuyang password kung iiwan mong blangko ang field ng password.
+
+- Payagan ang access sa LAN → LAN IPv4 → Port (7862) → Password (Hindi bababa sa 12 character) → Ilapat
+- `https://192.168.1.10:7862` · Username `rt` · Ihambing ang SHA-256 fingerprint ng self-signed na certificate bago mag-sign in.
+- Pinapamahalaan ng mga environment variable · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Hindi bababa sa 12 character)
+- **Pumili ng file** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Path → Direktang basahin nang walang upload. Piliin nang sabay ang pangunahing package at mga bahagi nito.
+  - LAN → HTTPS
+
 Sinusundan ng wika ng app ang wika ng system bilang default. Maaari itong palitan sa Mga Kagustuhan (para sa UI, kumpletong prompt, at mga bagong pagsusuri). Sinusundan din nito ang default na target ng bagong proyekto. Pinapanatili ng mga umiiral na proyekto ang kanilang nakapirming target. Hindi binabago ng pagpalit ng wika ang mga salin ng laro, lumang pagsusuri, o tumatakbong gawain. Gagamitin ng susunod na nakaiskedyul na gawain ang kasalukuyang wika ng app.
 
-Awtomatikong sine-save ang mga kagustuhan. Kung nabigo, i-click ang «Subukan ulit i-save». Kailangan pa rin ng hiwalay na kumpirmasyon ang paglipat ng data folder.
+Awtomatikong sine-save ang mga kagustuhan. Kung nabigo, i-click ang «Subukan ulit i-save». Kailangan pa rin ng hiwalay na kumpirmasyon ang paglipat ng data folder. Sa Mga Kagustuhan, makikita ang impormasyon tungkol sa app at puwedeng maghanap ng mga update.
 
 Para sa mga umiiral na gumagamit na nag-upgrade sa isang system na hindi Chinese, suriin muna ang wika ng app. Nanatili sa Simplified Chinese ang mga lumang custom na template ng Simplified Chinese; kung gusto mong magpatuloy, bumalik sa Simplified Chinese o kopyahin ang mga ito sa draft ng kasalukuyang wika sa Mga Setting ng Prompt at suriin bago i-save.
 
@@ -501,13 +597,21 @@ Case-sensitive ang aktibong layer. Maaaring suriin at ilipat ang mga read-only n
 
 ## 22. Pangkalahatang-ideya ng Proyekto
 
-Pagkatapos ng setup, ipinapakita ng library ng proyekto ang checklist mula sa pag-configure ng modelo hanggang sa export at pagsubok. Maaaring magpatuloy dito kapag binuksan ang proyekto, o i-click ang «Tulong at Tungkol sa → Gabay sa Baguhan» sa kanang itaas anumang oras.
+Buksan ang Sentro ng Gawain mula sa sidebar ng Home. Sa proyekto, buksan ang Sentro ng Gawain mula sa itaas na bar. Wala ito sa sidebar ng proyekto. Sa tab bar, palitan ang tema, at sa Mga Kagustuhan, tingnan ang bersyon at maghanap ng mga update.
 
 Pagsusuri bago magsalin → Pagsusuri ng Link ng Pangalan / Pagsusuri ng Naka-embed na Teksto
 
 Suriin muna ang mga pangalan, termino, at gabay sa estilo bago magsalin nang bultuhan ng UI at diyalogo. Bago mag-export, suriin ang font, variable, at tag. Pagkatapos i-extract ang na-export na laro, subukan sa aktuwal na laro ang menu, save files, at mga sangay ng kuwento.
 
 ### Sentro ng Gawain
+
+Sa proyekto, may status bar at drawer ng mga gawain. Tuloy ang mga gawain sa background kapag bumalik ka sa Home o isinara mo ang tab ng proyekto.
+
+Kung matitiyak kung saang proyekto kabilang ang isang lumang gawain, makikita ito sa proyektong iyon sa read-only na mode. Kung hindi ito matiyak, makikita ang tala sa Sentro ng Gawain sa Home.
+
+Sa mga hakbang na nasusukat, makikita sa itaas ng pangkalahatang progress bar ang natapos at ang kabuuan, gaya ng `12/30` o `80/200 MiB`.
+
+Makikita sa log sa ilalim ng progress bar ang oras ng bawat yugto, batch at resulta. Tinatanggihan ang mga bagong gawain at karaniwang pag-edit na sumasalungat sa kasalukuyang gawain. Habang nagsasalin ang modelo, puwede mong manu-manong i-save ang mga salin. Hinaharang ang mga pagkilos na makakabura ng data, gaya ng sabay-sabay na pagbura sa mga kaugnay na salin. Subukan muli kapag natapos na ang kasalukuyang gawain.
 
 Kahit isara ang browser, magpapatuloy ang mga gawain hangga't tumatakbo ang background service. Buksan ulit ang interface upang makita ang progreso. Ihihinto ng pagsasara sa serbisyo ang gawain.
 

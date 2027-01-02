@@ -2,6 +2,31 @@
 from services.name_template import effective
 
 
+def translation_references(db, rows, *, include_ui=True):
+    """所有项目术语归入术语表。仅对未被项目覆盖的原文补充内置 UI 参考。"""
+    from services.translation_targets import ui_reference
+
+    terms = [(r['en_term'], r['cn_term']) for r in rows]
+    if not include_ui:
+        return [], terms
+    project_keys = {en for en, _ in terms}
+    builtin = [(en, cn) for en, cn in ui_reference(db).items() if en not in project_keys]
+    return builtin, terms
+
+
+def format_translation_references(builtin: list[tuple[str, str]], game_terms: list[tuple[str, str]]) -> str:
+    """按输入顺序格式化两类原文和译文。省略空分节，两类均为空时返回空串。"""
+    sections = []
+    for title, entries in (('内置 UI 字符串参考', builtin), ('术语表', game_terms)):
+        if entries:
+            lines = [f'【{title}】']
+            lines.extend(f'  {source} → {target}' for source, target in entries)
+            sections.append('\n'.join(lines))
+    if not sections:
+        return ''
+    return '以下条目已有译文，请直接使用，不要重复提取。\n\n' + '\n\n'.join(sections)
+
+
 def matched_prompt_texts(db, items: list, extra_texts=None, *, content_type: str = 'dialogue') -> tuple:
     """按批内容匹配注入（同步，在线程池中调用）
 
@@ -167,13 +192,9 @@ def matched_prompt_texts(db, items: list, extra_texts=None, *, content_type: str
                     lines.append(f"  说话人：{c['display_name']} → {c['cn_name']}")
             characters_text = "\n".join(lines)
 
-    # ---- 术语表（静态 UI 参考译表 + 库内词条，按当前批有效语言作用域过滤，同格式分节） ----
+    # ---- UI 字符串与术语表按当前批有效语言作用域过滤，分别注入 ----
     glossary_text = ''
     db_rows = db.get_glossary_rows_for_prompt()
-    # 静态表已有的英文不重复注入（静态条目随后统一进 UI 分节）
-    from services.translation_targets import ui_reference
-    static = ui_reference(db)
-    static_keys = set(static)
     # 计算本批各行有效源语言集合（供术语表 source_lang 隔离与 match_entries 语言感知匹配）
     from services.name_matching.resources import base_language as _base_lang
     batch_langs: set[str] = set()
@@ -199,8 +220,6 @@ def matched_prompt_texts(db, items: list, extra_texts=None, *, content_type: str
     filtered_glossary = False
     filtered_db_rows = []
     for r in db_rows:
-        if r['en_term'] in static_keys:
-            continue
         r_lang = _base_lang(r.get('source_lang') or '')
         if r_lang != 'und' and batch_langs and r_lang not in batch_langs:
             filtered_glossary = True
@@ -214,26 +233,19 @@ def matched_prompt_texts(db, items: list, extra_texts=None, *, content_type: str
             filtered_glossary = True
             continue
         filtered_db_rows.append(r)
-    all_entries = (
-        [{'ui': True, 'en': en, 'cn': cn} for en, cn in static.items()]
-        + [{'ui': r.get('term_type') == 'ui', 'en': r['en_term'], 'cn': r['cn_term']}
-           for r in filtered_db_rows])
+    builtin, game_terms = translation_references(db, filtered_db_rows)
+    all_entries = [
+        {'builtin': is_builtin, 'en': en, 'cn': cn}
+        for is_builtin, entries in ((True, builtin), (False, game_terms))
+        for en, cn in entries
+    ]
     hits = match_entries(all_texts, all_entries, lang=eff_match_lang)
     if not filtered_glossary and all_entries and len(hits) >= len(all_entries) * 0.95:
         glossary_text = db.get_glossary_for_prompt()
     elif hits:
-        ui_hits = [h for h in hits if h['ui']]
-        game_hits = [h for h in hits if not h['ui']]
-        lines = ["已有术语表（以下术语已有翻译，请直接使用，不要重复提取）："]
-        lines.append("")
-        lines.append("【UI/菜单文字】")
-        for h in ui_hits:
-            lines.append(f"  {h['en']} → {h['cn']}")
-        if game_hits:
-            lines.append("")
-            lines.append("【游戏术语】")
-            for h in game_hits:
-                lines.append(f"  {h['en']} → {h['cn']}")
-        glossary_text = "\n".join(lines)
+        glossary_text = format_translation_references(
+            [(h['en'], h['cn']) for h in hits if h['builtin']],
+            [(h['en'], h['cn']) for h in hits if not h['builtin']],
+        )
 
     return characters_text, glossary_text

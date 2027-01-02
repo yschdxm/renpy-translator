@@ -46,7 +46,7 @@ ALL_TYPES = ['dialogue', 'ui', 'names', 'glossary']
 def _export(db, tmp_path, fmt, types=None, columns=None, flt=None,
             filename=''):
     types = types or ALL_TYPES
-    data = text_export.collect_data(db, types, columns, flt)
+    data = text_export.collect_data(db, types, columns, flt, human_readable=fmt != 'json')
     path, counts = text_export.write_export_file(
         data, tmp_path, 'demo', fmt, filename)
     return path, counts
@@ -170,3 +170,48 @@ def test_filename_sanitize_and_dedup(db, tmp_path):
 def test_filename_default_timestamp(db, tmp_path):
     path, _ = _export(db, tmp_path, 'json', types=['names'])
     assert path.name.startswith('demo-texts-') and path.suffix == '.json'
+
+
+def test_export_titles_follow_selected_table_even_without_type_column(db, tmp_path):
+    from openpyxl import load_workbook
+
+    db.add_glossary_term('Harbor', '港口', 'ui', 'ai')
+    path, _ = _export(db, tmp_path, 'xlsx', ['ui', 'glossary'],
+                      columns={'glossary': ['en', 'cn']})
+    wb = load_workbook(path)
+    try:
+        assert wb.sheetnames == ['UI 字符串', '术语表']
+        assert [cell.value for cell in wb['术语表'][1]] == ['原文', '译文']
+        assert {cell.value for cell in wb['术语表']['A'][1:]} == {'Harbor', 'mana'}
+        assert {cell.value for cell in wb['UI 字符串']['A'][1:]} == {'Start', 'Quit'}
+    finally:
+        wb.close()
+    db.delete_glossary_term('mana')
+    path, _ = _export(db, tmp_path, 'txt', ['glossary'])
+    text = path.read_text(encoding='utf-8-sig')
+    assert '===== 术语表（共 1 条）' in text and '===== UI 字符串' not in text
+    assert '提取来源：UI 字符串' in text
+
+
+def test_glossary_export_origin_and_entry_method(db, tmp_path):
+    from openpyxl import load_workbook
+
+    db.add_glossary_term('Avalon', '阿瓦隆', 'ui', 'ai')
+    db.add_glossary_term('City', '城邦', 'other', 'ai')
+    path, _ = _export(db, tmp_path, 'xlsx', ['glossary'])
+    wb = load_workbook(path)
+    try:
+        assert list(wb.active.values) == [
+            ('原文', '译文', '提取来源', '录入方式'),
+            ('Avalon', '阿瓦隆', 'UI 字符串', 'AI'),
+            ('City', '城邦', '对话', 'AI'),
+            ('mana', '法力', '未指定', '手动'),
+        ]
+    finally:
+        wb.close()
+    path, _ = _export(db, tmp_path, 'txt', ['glossary'], {'glossary': ['type']})
+    text = path.read_text(encoding='utf-8-sig')
+    assert '提取来源：对话' in text and '提取来源：未指定' in text
+    path, _ = _export(db, tmp_path, 'json', ['glossary'])
+    rows = json.loads(path.read_text(encoding='utf-8-sig'))['glossary']
+    assert [(r['type'], r['source']) for r in rows] == [('ui', 'ai'), ('other', 'ai'), ('other', 'manual')]

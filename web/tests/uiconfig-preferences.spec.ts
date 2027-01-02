@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, ref } from 'vue'
-import { NButton, NCard, NInput, NInputNumber, NModal, NSelect, NSwitch } from 'naive-ui'
+import { NAutoComplete, NButton, NCard, NInput, NInputNumber, NModal, NSelect, NSwitch } from 'naive-ui'
 import PreferencesPage from '../src/pages/PreferencesPage.vue'
 import PreferencesForm from '../src/components/PreferencesForm.vue'
 import LogSettings from '../src/components/LogSettings.vue'
+import LanSettings from '../src/components/LanSettings.vue'
 import { api, copyWithFeedback, toastError } from '../src/api/client'
 import { isGui, nativeReady, openFolder, pickDirectory } from '../src/api/native'
 import { useThemeStore } from '../src/theme/theme'
@@ -565,6 +566,54 @@ describe('PreferencesPage 偏好设置页', () => {
 
   afterEach(() => { vi.useRealTimers() })
 
+  it('关于展示版本和简介，手动更新交给主页，支持开发沿用工作区导航', async () => {
+    vi.mocked(api.get).mockImplementation(async url => url === '/api/health' ? { version: '1.2.3' } : makeSetup())
+    const check = vi.fn()
+    const home = vi.fn()
+    vi.stubGlobal('rtWorkspace', { home })
+    window.addEventListener('rt:check-update', check)
+    const wrapper = mount(PreferencesPage)
+    try {
+      await flushPromises()
+      expect(wrapper.text()).toContain('关于')
+      expect(wrapper.text()).toContain("Ren'Py 翻译工具")
+      expect(wrapper.text()).toContain('v1.2.3')
+      expect(wrapper.text()).toContain('AI 翻译 + 手动校对')
+      expect(wrapper.text().match(/启动时自动检查更新/g)).toHaveLength(1)
+      expect(wrapper.text()).not.toContain('新手引导')
+      expect(check).not.toHaveBeenCalled()
+      await findButton(wrapper, '立即检查更新')!.trigger('click')
+      expect(check).toHaveBeenCalledOnce()
+      expect(api.get).not.toHaveBeenCalledWith('/api/updates/check')
+      expect(api.put).not.toHaveBeenCalled()
+      await findButton(wrapper, '支持开发')!.trigger('click')
+      expect(home).toHaveBeenCalledWith('/sponsor')
+      await findButton(wrapper, '重新运行向导')!.trigger('click')
+      await flushPromises()
+      expect(findButton(wrapper, '立即检查更新')).toBeUndefined()
+      expect(wrapper.text()).toContain('初始设置')
+    } finally {
+      window.removeEventListener('rt:check-update', check)
+      vi.unstubAllGlobals()
+      wrapper.unmount()
+    }
+  })
+
+  it('版本读取失败不阻塞偏好表单或手动更新', async () => {
+    vi.mocked(api.get).mockImplementation(async url => {
+      if (url === '/api/health') throw Error('offline')
+      return makeSetup()
+    })
+    const wrapper = mount(PreferencesPage)
+    try {
+      await flushPromises()
+      expect(wrapper.findComponent(PreferencesForm).exists()).toBe(true)
+      expect(wrapper.text()).not.toMatch(/vundefined|voffline/)
+      expect(findButton(wrapper, '立即检查更新')).toBeDefined()
+      expect(toastError).not.toHaveBeenCalled()
+    } finally { wrapper.unmount() }
+  })
+
   it('离开缓存页立即提交，失败后重新进入可恢复并重试，关闭窗口前保护草稿', async () => {
     vi.useFakeTimers()
     vi.mocked(api.get).mockResolvedValue(makeSetup())
@@ -677,4 +726,127 @@ describe('PreferencesPage 偏好设置页', () => {
     expect(toastError).toHaveBeenCalled()
     expect(wrapper.findComponent(PreferencesForm).exists()).toBe(false)
   })
+})
+
+
+it('局域网端口冲突时显示和复制运行地址，重试仍提交首选端口，停止后清除旧地址', async () => {
+  vi.clearAllMocks()
+  const initial = { host: '192.168.1.2', hosts: ['192.168.1.2'], port: 7862, actual_port: 18002,
+    running: true, enabled: true, has_password: true, managed: false, fingerprint: 'test' }
+  vi.mocked(api.get).mockResolvedValueOnce(initial)
+  vi.mocked(api.put).mockRejectedValueOnce(new Error('应用失败'))
+    .mockResolvedValueOnce({ ...initial, port: 8010, actual_port: 18003 })
+    .mockResolvedValueOnce({ ...initial, port: 8010, actual_port: null, running: false, enabled: false })
+  const wrapper = mount(LanSettings, { global: { stubs: { teleport: true } } })
+  const click = async (name: string) => {
+    await findButton(wrapper, name)!.trigger('click')
+    await flushPromises()
+  }
+  try {
+    await click('局域网服务')
+    expect(wrapper.text()).toContain('https://192.168.1.2:18002')
+    expect(wrapper.text()).toContain('端口 7862 不可用，已自动改用 18002。')
+    await click('复制')
+    expect(copyWithFeedback).toHaveBeenCalledWith(messageSpy, 'https://192.168.1.2:18002')
+    const input = wrapper.getComponent(NInputNumber).get('input')
+    expect(input.element.value).toBe('7862')
+    await input.setValue('8010')
+    await input.trigger('blur')
+    await click('应用设置')
+    expect(messageSpy.error).toHaveBeenCalledWith('应用失败')
+    expect(input.element.value).toBe('8010')
+    expect(wrapper.text()).toContain('https://192.168.1.2:18002')
+    await click('应用设置')
+    expect(api.put).toHaveBeenLastCalledWith('/api/lan', expect.objectContaining({ port: 8010 }))
+    expect(messageSpy.warning).toHaveBeenCalledWith(expect.stringContaining('端口 8010 不可用，已自动改用 18003。'))
+    expect(wrapper.text()).toContain('端口 8010 不可用，已自动改用 18003。')
+    expect(wrapper.text()).toContain('https://192.168.1.2:18003')
+    expect(wrapper.text()).not.toContain(':18002')
+    expect(input.element.value).toBe('8010')
+    await click('复制')
+    expect(copyWithFeedback).toHaveBeenLastCalledWith(messageSpy, 'https://192.168.1.2:18003')
+    await wrapper.get('[data-test="lan-toggle"]').trigger('click')
+    await click('应用设置')
+    expect(api.put).toHaveBeenLastCalledWith('/api/lan', expect.objectContaining({ port: 8010, enabled: false }))
+    expect(wrapper.text()).not.toContain('https://')
+    expect(wrapper.text()).not.toContain('已自动改用')
+    expect(findButton(wrapper, '复制')).toBeUndefined()
+  } finally { wrapper.unmount() }
+})
+
+it('局域网停用时也提示旧 IP 失效，预填推荐地址，手动启用才提交并保留密码', async () => {
+  vi.clearAllMocks()
+  const initial = { host: '192.168.1.2', hosts: ['192.168.2.3'], port: 7862, actual_port: null,
+    enabled: false, running: false, has_password: true, managed: false, host_unavailable: true }
+  vi.mocked(api.get).mockReset().mockResolvedValueOnce(initial)
+  vi.mocked(api.put).mockReset().mockResolvedValueOnce({ ...initial, host: initial.hosts[0], enabled: true, running: true,
+    actual_port: 7862, host_unavailable: false })
+  const wrapper = mount(LanSettings, { global: { stubs: { teleport: true } } })
+  try {
+    await findButton(wrapper, '局域网服务')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('已保存的局域网地址已失效')
+    expect(wrapper.text()).toContain(initial.host)
+    const input = wrapper.getComponent(NAutoComplete)
+    expect(input.props('value')).toBe(initial.hosts[0])
+    expect(input.props('options')).toEqual(initial.hosts)
+    expect(findButton(wrapper, '应用设置')!.attributes('disabled')).toBeDefined()
+    expect(findButton(wrapper, '复制')).toBeUndefined()
+    expect(api.put).not.toHaveBeenCalled()
+    await wrapper.get('[data-test="lan-toggle"]').trigger('click')
+    expect(wrapper.get('input[type="password"]').attributes('placeholder')).toBe('留空保留原密码')
+    expect(api.put).not.toHaveBeenCalled()
+    await findButton(wrapper, '应用设置')!.trigger('click')
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledWith('/api/lan',
+      { host: initial.hosts[0], enabled: true, password: '', port: 7862 })
+    expect(wrapper.text()).toContain('https://192.168.2.3:7862')
+    expect(wrapper.text()).not.toContain('已保存的局域网地址已失效')
+  } finally { wrapper.unmount() }
+})
+
+it('远端偏好页没有本机局域网管理入口', async () => {
+  vi.clearAllMocks()
+  setActivePinia(createPinia())
+  useSessionStore().remote = true
+  vi.mocked(api.get).mockReset().mockResolvedValue(makeSetup())
+  const wrapper = mount(PreferencesPage, { global: { stubs: { teleport: true } } })
+  try {
+    await flushPromises()
+    expect(wrapper.findComponent(PreferencesForm).exists()).toBe(true)
+    expect(findButton(wrapper, '局域网服务')).toBeUndefined()
+    expect(api.get).not.toHaveBeenCalledWith('/api/lan')
+  } finally { wrapper.unmount() }
+})
+
+it('本机偏好页配置 HTTPS，提交后清空密码，环境变量接管时只读', async () => {
+  vi.clearAllMocks()
+  setActivePinia(createPinia())
+  const initial = { host: '192.168.1.2', hosts: ['192.168.1.2'], port: 7862, actual_port: null, running: false,
+    enabled: false, fingerprint: '', managed: false, has_password: false }
+  let managed = false
+  vi.mocked(api.get).mockReset().mockImplementation(async url =>
+    url === '/api/lan' ? { ...initial, managed } : makeSetup())
+  vi.mocked(api.put).mockReset().mockResolvedValue({ ...initial, enabled: true, running: true, actual_port: 7862, has_password: true })
+  const wrapper = mount(PreferencesPage, { global: { stubs: { teleport: true } } })
+  try {
+    await flushPromises()
+    await findButton(wrapper, '局域网服务')!.trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-test="lan-toggle"]').trigger('click')
+    await wrapper.get('input[type="password"]').setValue('only-test-password')
+    await findButton(wrapper, '应用设置')!.trigger('click')
+    await flushPromises()
+    expect(api.put).toHaveBeenCalledWith('/api/lan', { host: initial.host, port: 7862,
+      enabled: true, password: 'only-test-password' })
+    expect(wrapper.text()).toContain('https://192.168.1.2:7862')
+    expect(messageSpy.warning).not.toHaveBeenCalled()
+    expect(messageSpy.success).toHaveBeenCalledWith('配置已保存')
+    expect((wrapper.get('input[type="password"]').element as HTMLInputElement).value).toBe('')
+    managed = true
+    await findButton(wrapper, '局域网服务')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('RT_LAN')
+    expect(findButton(wrapper, '应用设置')!.attributes('disabled')).toBeDefined()
+  } finally { wrapper.unmount() }
 })

@@ -19,6 +19,7 @@
 #                       下方 collect_all 整体收集），漏收则 Document() 冻结后必崩
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
+from pathlib import Path
 import sys
 
 block_cipher = None
@@ -42,6 +43,17 @@ hiddenimports = [
 ]
 if sys.platform == 'win32':
     hiddenimports.append('uvicorn.protocols.http.httptools_impl')
+elif sys.platform.startswith('linux'):
+    # pystray 和 pywebview 动态选择通知与浏览器后端。WebKit 及辅助进程来自系统。
+    import gi
+    gi.require_version('GIRepository', '2.0')
+    from gi.repository import GIRepository
+    repo = GIRepository.Repository.get_default()
+    for namespace, version in [('DBus', '1.0'), ('Soup', '3.0'),
+                               ('JavaScriptCore', '4.1'), ('WebKit2', '4.1')]:
+        gi.require_version(namespace, version)
+        repo.require(namespace, version, 0)
+        datas.append((repo.get_typelib_path(namespace), 'gi_typelibs'))
 
 # pythonnet/clr_loader 仅 Windows（pywebview winforms 后端）；
 # tiktoken/pystray/pillow/anthropic 的动态部分整体收集
@@ -81,6 +93,17 @@ a = Analysis(
     cipher=block_cipher,
     noarchive=False,
 )
+
+if sys.platform.startswith('linux'):
+    # 22.04 的旧库不能抢在宿主 WebKit、GIO、libsoup 与 libsecret 的依赖之前加载。
+    system_libs = ('libglib-2.0.so.', 'libgobject-2.0.so.', 'libgmodule-2.0.so.',
+                   'libgio-2.0.so.', 'libgthread-2.0.so.', 'libstdc++.so.', 'libgcc_s.so.',
+                   'libmount.so.', 'libblkid.so.', 'libsystemd.so.', 'libselinux.so.',
+                   'libcap.so.', 'libpcre2-8.so.', 'liblz4.so.', 'libzstd.so.',
+                   'libfontconfig.so.', 'libfreetype.so.', 'libgnutls.so.', 'libnettle.so.',
+                   'libhogweed.so.', 'libgmp.so.', 'libp11-kit.so.', 'libtasn1.so.',
+                   'libbrotlidec.so.', 'libbrotlicommon.so.', 'libbrotlienc.so.')
+    a.binaries = [item for item in a.binaries if not Path(item[0]).name.startswith(system_libs)]
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 

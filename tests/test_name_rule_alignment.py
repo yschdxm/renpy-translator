@@ -186,11 +186,12 @@ def _benchmark():
         }
         for i, name in enumerate(list(spellings) * 5)
     ]
+    class PreviousMatcher:
+        def find(self, raw):
+            return _previous_matches(raw, spellings)
+
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(
-            name_review, '_reverse_candidates_outside_protected',
-            lambda raw, _: {cid for _, _, ids in _previous_matches(raw, spellings) for cid in ids},
-        )
+        patch.setattr(name_review.ReviewEvidence, '_reverse_trie', lambda self, lang: PreviousMatcher())
         start = perf_counter()
         previous = classify(names, rows, {}, True)
         old_time = perf_counter() - start

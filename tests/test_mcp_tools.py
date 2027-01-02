@@ -28,9 +28,9 @@ def test_require_confirm_allows_true():
 # ---- 全量命名 ----
 
 def test_tool_name_samples():
-    assert tool_name('get', '/api/session') == 'api_get_session'
-    assert tool_name('post', '/api/current/texts/dialogue/translate-all') \
-        == 'api_post_current_texts_dialogue_translate_all'
+    assert tool_name('get', '/api/bootstrap') == 'api_get_bootstrap'
+    assert tool_name('post', '/api/sessions/{sid}/texts/dialogue/translate-all') \
+        == 'api_post_sessions_sid_texts_dialogue_translate_all'
     assert tool_name('delete', '/api/projects/{name}') \
         == 'api_delete_projects_name'
     assert tool_name('put', '/api/settings/prefs') == 'api_put_settings_prefs'
@@ -40,17 +40,17 @@ def test_tool_name_samples():
 # ---- 危险判定 ----
 
 @pytest.mark.parametrize('method,path,expected', [
-    ('GET', '/api/session', False),
+    ('GET', '/api/bootstrap', False),
     ('GET', '/api/projects', False),
     ('DELETE', '/api/projects/{name}', True),
     ('DELETE', '/api/configs/{name}', True),
     ('POST', '/api/shutdown', True),
     ('PUT', '/api/settings/data-dir', True),
-    ('POST', '/api/current/texts/dialogue/clear', True),
+    ('POST', '/api/sessions/{sid}/texts/dialogue/clear', True),
     ('POST', '/api/prompts/reset', True),
-    ('POST', '/api/current/texts/dialogue/replace', True),
-    ('POST', '/api/current/texts/dialogue/translate-all', False),
-    ('PATCH', '/api/current/texts/dialogue/{item_id}', False),
+    ('POST', '/api/sessions/{sid}/texts/dialogue/replace', True),
+    ('POST', '/api/sessions/{sid}/texts/dialogue/translate-all', False),
+    ('PATCH', '/api/sessions/{sid}/texts/dialogue/{item_id}', False),
 ])
 def test_is_dangerous_table(method, path, expected):
     assert is_dangerous(method, path) is expected
@@ -70,7 +70,9 @@ def _curated_tool_map(app):
 def test_curated_count_and_confirm():
     app = _tmp_app()
     tools = _curated_tool_map(app)
-    assert len(tools) == 30
+    assert len(tools) == 32
+    assert {'close_project', 'preview_import_texts'} <= set(tools)
+    assert 'sid' in tools['list_texts'].parameters['required']
     assert 'confirm' in tools['delete_project'].parameters.get('properties', {})
 
 
@@ -80,24 +82,25 @@ def test_curated_rest_paths_exist_in_openapi():
     spec = app.openapi()
     paths = set(spec.get('paths', {}))
     expected = [
-        '/api/session', '/api/projects', '/api/session/open',
+        '/api/bootstrap', '/api/projects', '/api/sessions/{sid}',
         '/api/projects/create', '/api/projects/{name}',
-        '/api/current/texts/{content_type}',
-        '/api/current/texts/{content_type}/{item_id}/translate',
-        '/api/current/texts/{content_type}/translate-all',
-        '/api/current/texts/{content_type}/{item_id}',
-        '/api/current/texts/{content_type}/failed-batches/retry',
-        '/api/current/names', '/api/current/names/translate-all',
-        '/api/current/glossary',
-        '/api/current/embedded/scan',
-        '/api/current/graph/relations',
-        '/api/current/export/game', '/api/current/export/texts',
-        '/api/current/import/from-project/preview',
-        '/api/current/import/from-project/apply',
+        '/api/sessions/{sid}/texts/{content_type}',
+        '/api/sessions/{sid}/texts/{content_type}/{item_id}/translate',
+        '/api/sessions/{sid}/texts/{content_type}/translate-all',
+        '/api/sessions/{sid}/texts/{content_type}/{item_id}',
+        '/api/sessions/{sid}/jobs/{job_id}/resume',
+        '/api/sessions/{sid}/names', '/api/sessions/{sid}/names/translate-all',
+        '/api/sessions/{sid}/glossary',
+        '/api/sessions/{sid}/embedded/scan',
+        '/api/sessions/{sid}/graph/relations',
+        '/api/sessions/{sid}/export/game', '/api/sessions/{sid}/export/texts',
+        '/api/sessions/{sid}/import/from-project/preview',
+        '/api/sessions/{sid}/import/from-project/apply',
         '/api/scheduled',
         '/api/logs', '/api/logs/api',
         '/api/configs', '/api/prompts',
     ]
+    assert '/api/sessions/{sid}/texts/{content_type}/failed-batches/retry' not in paths
     for p in expected:
         assert p in paths, f'路由缺失: {p}'
 
@@ -109,7 +112,7 @@ def test_full_generate_names_and_excludes():
     from server.mcp_service.generate import build_full_tools
     tools, table = build_full_tools(app)
     names = {t.name for t in tools}
-    assert 'api_get_session' in names
+    assert 'api_get_bootstrap' in names
     assert 'api_delete_projects_name' in names
     # 排除：SSE / 上传 / 二进制 / 明文 key / spa
     assert not any(n.endswith('events') for n in names)
@@ -123,7 +126,7 @@ def test_full_generate_names_and_excludes():
     ).input_schema.get('properties', {})
     # GET 不注入
     assert 'confirm' not in next(
-        t for t in tools if t.name == 'api_get_session'
+        t for t in tools if t.name == 'api_get_bootstrap'
     ).input_schema.get('properties', {})
     # 工具名唯一
     assert len(names) == len(tools)

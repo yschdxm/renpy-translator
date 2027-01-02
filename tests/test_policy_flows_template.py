@@ -213,12 +213,12 @@ def test_name_templates_lowercase_common_label_and_reserved_conflict():
     ]
     nt = NameTemplates(chars, ruleset=RULESET_V3)
     res_low = nt.analyze('The doctor is here.', lang='en')
-    assert res_low['occurrences'][0]['decision'] == 'ambiguous'
-    assert res_low['occurrences'][0]['reason_code'] == 'speaker_label_candidate'
+    assert res_low['occurrences'][0]['decision'] == 'excluded'
+    assert res_low['occurrences'][0]['reason_code'] == 'ordinary_word_context'
+    assert nt.analyze('Doctor!', lang='en')['unresolved_spans'][0]['reason_code'] == 'speaker_label_candidate'
 
-    # Lowercase common noun in body triggers ordinary_word_context exclusion when not a speaker hint.
     res_noun = nt.analyze('The guard stood by the gate.', lang='en')
-    assert res_noun['occurrences'][0]['decision'] in ('excluded', 'ambiguous')
+    assert res_noun['occurrences'][0]['decision'] == 'excluded'
 
     # Literal reserved marker blocks automatic templating.
     res_res = nt.analyze('Alice saw @@RTN99@@.')

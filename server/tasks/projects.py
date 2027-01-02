@@ -1,8 +1,8 @@
-import asyncio
-import shutil
+import os
 import tempfile
 import zipfile
 from pathlib import Path
+from services.transfer_progress import ByteProgress, counted, subprogress
 from db.snapshot import clone_sqlite_readonly
 from ..errors import ApiError
 from ..state import AppState
@@ -32,91 +32,63 @@ async def start_export_zip(state, name: str):
         raise ApiError(404, 'PROJECT_NOT_FOUND', f'项目不存在: {name}')
 
     async def body(job):
-        from ..jobs import JobCancelled
         project_dir = state.project_manager.project_dir(name)
         db_file = project_dir / 'project.db'
         if not db_file.exists():
             raise RuntimeError('项目数据库不存在')
 
         export_path = _exports_dir(state, name) / f'{name}-project.zip'
-        copy_task = None  # 后台复制任务句柄（except 分支要消费其异常）
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_project = Path(temp_dir) / name
+            temp_project.mkdir()
+            job.check_cancelled()
+            job.emit_progress(0., '正在备份项目数据...')
+            pages = subprogress(job.emit_progress, 0., .1)
 
-        try:
-            with tempfile.TemporaryDirectory() as temp_dir:
-                temp_project = Path(temp_dir) / name
-                temp_project.mkdir()
-
+            def backup(done, total):
                 job.check_cancelled()
-                job.emit_progress(0.1, '正在备份项目数据...')
-                await state.run_sync(
-                    clone_sqlite_readonly, db_file, temp_project / 'project.db')
+                counted(pages, '正在备份项目数据', done, total)
 
-                game_dir = project_dir / 'game'
-                if game_dir.exists():
-                    copy_progress = {'current': 0, 'total': 0, 'done': False}
+            await state.run_sync(clone_sqlite_readonly, db_file, temp_project / 'project.db', backup)
+            game_dir = project_dir / 'game'
+            if game_dir.exists():
+                from services.game_pipeline import copy_game_files
+                job.emit_progress(.1, '正在统计游戏文件...')
+                stats = dict(current=0, total=0, done=False)
 
-                    def _copy_game():
-                        try:
-                            total = sum(1 for _ in game_dir.rglob('*') if _.is_file())
-                            copy_progress['total'] = total if total > 0 else 1
-                            for root, dirs, files in __import__('os').walk(game_dir):
-                                rel = Path(root).relative_to(game_dir)
-                                dst = temp_project / 'game' / rel
-                                dst.mkdir(parents=True, exist_ok=True)
-                                for f in files:
-                                    job.check_cancelled()
-                                    shutil.copy2(Path(root) / f, dst / f)
-                                    copy_progress['current'] += 1
-                        finally:
-                            copy_progress['done'] = True
+                def copy():
+                    copy_game_files(game_dir, temp_project / 'game', stats,
+                                    subprogress(job.emit_progress, .1, .5), check=job.check_cancelled)
 
-                    copy_task = asyncio.create_task(state.run_sync(_copy_game))
-                    while not copy_progress['done']:
+                await state.run_sync(copy)
+                job.emit_progress(.5, f"已复制 {stats['current']} 个游戏文件")
+            else:
+                job.emit_log('项目中没有游戏目录，仅打包项目数据库')
+
+            def pack():
+                files = [Path(root) / f for root, _, names in os.walk(temp_project) for f in names]
+                meter = ByteProgress(subprogress(job.emit_progress, .5, .98), '正在打包项目',
+                                     sum(p.stat().st_size for p in files))
+                with zipfile.ZipFile(staged, 'w', zipfile.ZIP_DEFLATED) as zf:
+                    for path in files:
                         job.check_cancelled()
-                        total, current = copy_progress['total'], copy_progress['current']
-                        if total > 0:
-                            job.emit_progress(0.1 + (current / total) * 0.4,
-                                              f'正在复制游戏文件... ({current}/{total})')
-                        await asyncio.sleep(0.3)
-                    await copy_task
+                        info = zipfile.ZipInfo.from_file(path, path.relative_to(temp_dir))
+                        info.compress_type = zf.compression
+                        with path.open('rb') as src, zf.open(info, 'w') as dst:
+                            meter.copy(src, dst, job.check_cancelled)
+                meter.finish()
+                return len(files)
 
+            job.check_cancelled()
+            with tempfile.TemporaryDirectory(dir=export_path.parent) as staging:
+                staged = Path(staging) / export_path.name
+                packed = await state.run_sync(pack)
                 job.check_cancelled()
-                job.emit_progress(0.6, '正在打包...')
+                staged.replace(export_path)
 
-                def _create_zip():
-                    all_files = []
-                    for root, dirs, files in __import__('os').walk(temp_project):
-                        for f in files:
-                            all_files.append(
-                                (Path(root) / f, Path(root).relative_to(temp_dir)))
-                    total = len(all_files) or 1
-                    with zipfile.ZipFile(staged, 'w', zipfile.ZIP_DEFLATED) as zf:
-                        for i, (file_path, arc_dir) in enumerate(all_files, 1):
-                            job.check_cancelled()
-                            zf.write(file_path, arc_dir / file_path.name)
-                            if i % 10 == 0 or i == total:
-                                job.emit_progress(
-                                    0.6 + (i / total) * 0.38,
-                                    f'正在打包... ({i}/{total})')
-
-                with tempfile.TemporaryDirectory(dir=export_path.parent) as staging:
-                    staged = Path(staging) / export_path.name
-                    await state.run_sync(_create_zip)
-                    job.check_cancelled()
-                    staged.replace(export_path)
-        except JobCancelled:
-            # 后台复制任务可能因临时目录已清理而失败：消费其异常，
-            # 避免 'Task exception was never retrieved' 噪音
-            if copy_task is not None and not copy_task.cancelled():
-                try:
-                    await copy_task
-                except Exception:
-                    pass
-            raise
-
-        job.emit_progress(1.0, f'导出成功: {export_path.name}')
+        job.emit_progress(1.0, f'项目包导出成功，已打包 {packed} 个文件')
         return {'file': export_path.name, 'path': str(export_path)}
 
-    job = state.jobs.create('project.export-zip', f'导出项目包 {name}', {}, body,
+    job = state.jobs.create('project.export-zip', f'导出项目包 {name}', {'_project': name}, body,
                             exclusive=True)
     return {'job_id': job.id}

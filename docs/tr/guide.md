@@ -2,6 +2,14 @@
 
 [README](README.md) · [İndir](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**İçe aktarma**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+ZIP, klasörler, iç içe bir oyun ZIP dosyası veya RPA dosyalarıyla birlikte bir APK içerebilir. Ayrı RPA dosyalarını da ana paketle birlikte seçebilirsiniz. Birden çok oyun veya platform algılanırsa dış ZIP dosyasını açıp tek bir sürüm seçin.
+
+Hedef platform için aynı sürümün özgün paketi (isteğe bağlı) · ZIP / APK / XAPK / APKS
+
+**Dışa aktarma**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Deneysel)
+
 Ren'Py Çeviri Aracı ile oyun klasörünü veya ZIP'ini yerel bir projeye aktarın, çevirileri gözden geçirin ve test edilebilir bir oyun kopyası dışa aktarın.
 
 > Yalnızca güvendiğiniz ve işleme izniniz olan oyunları içe aktarın. Model istekleri kaynak metni, çeviriyi ve bağlamı içerebilir ve ücret doğurabilir. Önce az sayıda metni deneme çevirisiyle çevirin.
@@ -11,6 +19,8 @@ Ren'Py Çeviri Aracı ile oyun klasörünü veya ZIP'ini yerel bir projeye aktar
 Model yapılandırması → Yeni proje → Kişi adları ve karakterler → UI dizeleri → Diyalog → Yazı tipi yapılandırması → Oyunu dışa aktar
 
 ## 1. Model yapılandırması
+
+Ana sayfa → Ayarlar → Model yapılandırması
 
 ![Model yapılandırması](../screenshots/07-settings.png)
 
@@ -48,6 +58,16 @@ Yazılımı yükseltmeden önce proje paketini dışa aktarın, arka plan hizmet
 
 ![Proje yönetimi](../screenshots/01-projects.png)
 
+Projeyi onarmadan veya güncellemeden önce değişiklikleri kaydedin ve tüm pencerelerde projenin sekmelerini kapatın.
+
+Ana sayfada projeleri yönetebilir, modelleri yapılandırabilir, kullanım istatistiklerini ve uygulama günlüğünü inceleyebilirsiniz. Ana sayfadaki proje kitaplığından aynı anda birden fazla proje açabilir ve her biri üzerinde ayrı bir sekmede çalışabilirsiniz.
+
+Etkin sekmeyi ayrı bir pencerede açmak için `Ctrl+Shift+M`, ana pencereye geri taşımak için `Ctrl+Shift+Alt+M` tuşlarına basın. Yeni pencere açılamazsa mevcut sekme açık kalır. Sekmeyi sürüklerken sekme fare işaretçisini izler.
+
+Projeler varsayılan olarak genel modeli kullanır. Projedeki “Çeviri kipi” bölümünde başka bir yapılandırma seçebilirsiniz. Bunu silerseniz yeni istek göndermeden önce başka bir yapılandırma seçin.
+
+Proje sekmesini başka bir pencereye taşımak için o pencerenin sekme çubuğuna sürükleyin. İkincil pencere, son sekmesini taşıdığınızda veya kapattığınızda otomatik olarak kapanır. Yeni pencere açmak için sekmeyi dışarı sürükleyebilirsiniz. Yerel taslaklar otomatik kaydedilir. Değişiklikleri projeye uygulamak için Kaydet’i seçin. Proje kitaplığında Taslak · Dışa aktar’ı seçerek proje silinirken saklananlar dahil yerel taslakları alabilirsiniz. LAN üzerinden erişimde taslaklar yalnızca geçerli tarayıcı oturumunda kalır.
+
 Proje paketi çeviri çalışmasını, özgün oyun yedeği onarımı veya yeni proje kurmayı, dışa aktarılan oyun ise deneme çalıştırmasını saklar. Üçü birbirinin yerine geçmez.
 
 ### Yeni proje
@@ -58,11 +78,13 @@ Yeni proje oluştururken 41 hedeften birini seçin. Varsayılan hedef arayüz di
 
 `game/` alt klasörünü içeren özgün oyun kök klasörünü, ZIP'ini veya özgün oyun yedeğini seçin. Mevcut proje paketlerini proje kitaplığından içe aktarabilirsiniz. Oluştururken program gerektiğinde `.rpa` arşivini açar, kaynağı olmayan `.rpyc` dosyaları için unrpyc çağırır, ardından Ren'Py SDK ile çeviri şablonu üretip SQLite'a aktarır. Windows dağıtım paketi derleme geri alma bileşenini birlikte sunar.
 
-Oyunda hedef dilde çeviri zaten varsa aşağıdaki işlemlerden birini seçebilirsiniz.
+Proje arka planda oluşturulurken veya güncellenirken mevcut bir çeviri bulunursa onay penceresi yeniden açılır.
 
-- **Çeviriyi koru ve çevirmeye devam et** Mevcut çevirileri korur ve boş kayıtları çevirmeye devam eder. Klasörde farklı çeviri sürümleri karışmışsa önce betik katmanını ve klasörü denetleyin.
-- **Çeviriyi sil** Yalnızca hedef klasörü çalışma kopyasından kaldırır ve şablonu yeniden üretir.
-- **İptal**: Oluşturmaktan vazgeç
+Proje oluşturulurken veya güncellenirken 41 hedef dilin yaygın alternatif adları tanınır. Örneğin `chinese` ve `schinese` Basitleştirilmiş Çince anlamına gelir. “Mevcut çeviriler bulundu” penceresinde tek bir hedef çeviri kesin olarak tanınmışsa **Mevcut çevirileri içe aktar**, **Çeviriyi sil ve yeniden çevir** veya **İptal** seçeneğini kullanabilirsiniz.
+
+Birden fazla çeviri varsa önizlemeyi inceleyin, istediklerinizi işaretleyin ve **Seçili çevirileri içe aktar** seçeneğine tıklayın. Bölgesel dil çeşitleri veya bilinmeyen kodlar için çevirinin geçerli hedef dilde kullanılacağını onaylayın. Net bir eşleşme yoksa **İçe aktarmayı atla** seçeneğini kullanın. Özgün metni içeren yorumlar yoksa oyun şablonlarıyla eşleşen diyalogların çevirileri geri yüklenir.
+
+Silme seçeneği yalnızca klasörün hedef çeviriye ait olduğu kesinse sunulur. Oyun kopyasından yalnızca bu çeviri silinir ve şablonlar yeniden oluşturulur. Orijinal oyun, diğer diller ve projedeki elle yapılmış çeviriler korunur. Otomatik olarak ücretli istek gönderilmez.
 
 Kaynak metin dilini düzeltmek çeviri hedefini değiştirmez. Sürüm güncelleme, onarım ve proje paketi içe aktarma projenin özgün hedefini kullanır. Projeler arası içe aktarma yalnızca hedefi aynı olan projeler için geçerlidir; basitleştirilmiş ve geleneksel Çince birbirine doğrudan aktarılamaz. Eski projede tanınamayan bir çeviri katmanı çıkarsa önce yedek alın, sonra proje dili panelinden mevcut çevirilerin dilini denetleyin. Onaylamak mevcut çevirileri dönüştürmez.
 
@@ -74,15 +96,17 @@ Varsayılan konum veri klasöründeki `backups/originals` yoludur; dış klasör
 Aynı arşivden yalnızca bir kopya saklanır; proje oluşturma veya güncelleme yarıda kaldıysa tamamlanan yedekleri “İlişkilendirilmemiş” bölümünde bulabilirsiniz.
 
 - Eski projede “Projeye yedek ekle”ye tıklayıp projeyi seçin ve aynı sürümdeki özgün oyun klasörünü veya ZIP'ini verin.
-- “Projeyi onar” önce ilişkili yedeği seçer, kullanmadan önce SHA-256 doğrular; “Yedekten proje oluştur” da seçilebilir.
+- “Projeyi onar” önce ilişkili yedeği seçer, kullanmadan önce SHA-256 doğrular; “Yedekten proje oluştur” da seçilebilir. Yedek doğrulanırken ve açılırken işlenen ve toplam veri miktarı gösterilir.
 - Proje silindiğinde özgün oyun yedeği korunur. Varsayılan olarak son iki geçmiş sürüm tutulur, daha eskileri “Temizlenebilir geçmiş” olarak işaretlenir. Temizlemeden önce ilişkili tüm projeleri denetleyin, işaretleyin ve silmeyi onaylayın. Özgün oyun yedeğini silmek çevirileri silmez.
 - Yedek doğrulaması başarısız olursa özgün oyunu yeniden sağlayabilirsiniz. Yedek kaynağı sembolik bağlantı veya dizin bağlantısı içeriyorsa dosyaları kendiniz koruyun ve bu yedeklemeyi kapatın.
 
 ### Proje yönetimi
 
+Ana sayfaya döndüğünüzde veya bir proje sekmesini kapattığınızda arka plandaki görevler devam eder. Bir projeyi güncellemeden, yeniden adlandırmadan veya silmeden önce değişiklikleri kaydedip projenin sekmesini kapatın.
+
 | Düğme | Açıklama |
 |---|---|
-| Aç | Geçerli proje yap (üst çubuk da buna göre değişir) |
+| Aç | Projeyi ayrı bir sekmede açar veya zaten açıksa ilgili sekmeye geçer |
 | Yeniden adlandır | Proje adını değiştir, hedef dili değiştirme |
 | Sürümü güncelle | Oyunun yeni sürümü çıkınca projeyi yerinde yükselt (12. bölüme bakın) |
 | Projeyi onar | Yazılım yükseltmesinden sonra özgün oyunla eski projeyi yenile, mevcut çeviri verileri korunur |
@@ -93,6 +117,8 @@ Aynı arşivden yalnızca bir kopya saklanır; proje oluşturma veya güncelleme
 
 ![Kişi adları ve karakterler](../screenshots/02-names.png)
 
+Ad çevirisi ve karakter analizi, diyaloglardan ve UI dizelerinden çıkarılan proje terimlerini kullanır. Yalnızca yerleşik UI dizeleri kaynağı atlanır.
+
 Kişi adı ve karakter analizi adım adım tamamlanabilir; hepsini bitirmeden çeviriye başlayabilirsiniz. Tutarsızlığı azaltmak için önce ana karakterlerin çeviri adlarını belirlemeniz önerilir.
 
 - **Karakterleri partiler hâlinde işle** İşlemek istediğiniz karakterleri işaretleyin, üstteki “Seçilenleri çevir (kişi sayısı)” düğmesine tıklayın ve çevir ve analiz et, yalnızca kişi adlarını çevir veya yalnızca analiz et seçeneklerinden birini seçin. Başlık onay kutusu yalnızca bu sayfayı değiştirir; yanındaki açılır menüden “Süzgeç sonuçlarının tümünü seç” seçilebilir. Görüntü adı olmayan karakterler işaretlenemez. Sayfa değişince seçim korunur; arama veya süzgeç değişirse seçim silinir. “Seçimi kaldır”a tıklayarak veya Esc ile tam menüye dönebilirsiniz. Toplu işlemler yalnızca eksikleri tamamlar; girilmiş çeviri adları, özgün ad ayarı ve mevcut portreler korunur.
@@ -101,6 +127,10 @@ Kişi adı ve karakter analizi adım adım tamamlanabilir; hepsini bitirmeden ç
 - **Analizi temizle** Seçili karakterlerin analiz dosyasını temizler. Çeviri adları ve mevcut diyalog çevirileri değişmez.
 
 Çeviriyi temizlemeden önce aynı adlı grubun tüm üyelerini seçin.
+
+**Olası not**　Değişken açıklamalarını kontrol etmek için kayıtlı adları filtreleyin. İşaretlenen yeni adlar kaydedilmez ve otomatik olarak yeniden çevrilmez.
+
+**Çeviri denetimi**　“Kişi adları ve karakterler”, “UI dizeleri” ve “Diyalog” sayfalarında yalnızca çevrilmiş kayıtlar denetlenir. İncelenmesi gereken kayıt sayısı “Genel bakış” sayfasında gösterilir. Çeviriyi düzeltip kaydedin. Uyarıları ve ipuçlarını yok sayabilirsiniz, hatalar yok sayılamaz. Kaynak veya çeviri değiştiğinde denetim tekrarlanır. Kayıtları seçip “AI yeniden çevirsin” işlemini onaylayın. Yalnızca taslak oluşturulur. Ücret alınabilir. Dışa aktarmadan önce son bir güvenlik denetimi yapılır.
 
 ### Özgün adı koru
 
@@ -114,6 +144,14 @@ Süzgeçledikten sonra yalnızca dönüştürülecek karakterleri işaretleyin, 
 
 ### Kişi adı ilişki incelemesi
 
+Uygulama varsayılan olarak aynı adı taşıyan karakterleri aramadan önce `you` ve `woman` gibi küçük harflerle yazılmış yaygın sözcükleri eler. Büyük ve küçük harf ayrımı olmayan yazılarda ilgili dilin hitap biçimlerini ve sözcük sınırlarını denetler.
+
+Varsayılan olarak yalnızca çeviride geçen genel bir hitap, satır incelemesi gerektirmez. Uygulama, cümle başındaki zamirleri tanımak için devamındaki metni de inceler. Hitap bir karakterin adıysa özel ad olarak işaretleyin.
+
+Yalnızca çeviride geçen bazı betimlemeler, meslekler ve medya etiketleri karaktere göre gruplanır. Örnekleri inceleyin ve satır satır kontrol için otomatik modu onaylayın. Bekleyen satırları karaktere göre süzebilirsiniz. Ad aynı zamanda sıradan bir sözcükse veya yalnızca tanımlığın büyük küçük harfleri farklıysa tek bir eşleşen çeviri bağlantı önerisi sağlayabilir. Onaylamadan önce kontrol edin. Yalnızca çeviride bulunan bilinen adlar, incelenmek üzere turuncu renkle vurgulanır.
+
+Uygulama olası yeni adları ararken sık kullanılan görev sözcüklerini, tümü büyük harfle yazılmış haykırışları ve genel etiketleri eler. Almancada ve büyük harf ile küçük harf ayrımı olmayan yazı sistemlerinde adları belirlemek için büyük harf kullanımına bakmaz. “Karakterler ve hitaplar” bölümünde kaynak dile göre meslek adlarını diğer hitap biçimlerinden ve genel etiketlerden ayırır. Zamirleri ve grupları belirten ifadeleri meslek adı saymaz.
+
 Genel bakıştan doğrudan karar gerektiren kayıtlara geçebilirsiniz. Birkaç karakter aynı değişkenden ad alıyorsa “Karakterler ve hitaplar” bölümünde gövdede kimin çeviri adının kullanılacağını belirleyebilirsiniz; karakterler yine bağımsız kalır.
 
 1. **Doğrudan ilişkilendirilebilir** bölümünde soldan bir cümle seçin, sağda kaynak metni, geçerli çeviriyi ve ilişki etkisini karşılaştırın. Bir kaydı onaylayınca otomatik olarak sonrakine geçilir.
@@ -125,7 +163,7 @@ Genel bakıştan doğrudan karar gerektiren kayıtlara geçebilirsiniz. Birkaç 
 
 **İşlenmiş** bölümünde **Yok sayıldı** süzgecini seçip cümleleri işaretledikten sonra **Yok saymayı geri al**a tıklayın. Özgün ilişki hâlâ geçerliyse ve metin değişmediyse özgün ilişki geri yüklenir. Eski sürümde ilişkiler kaydedilmemişse, karakter geçersizse veya metin değişmişse geçerli metin korunur ve yeniden eşleştirilir.
 
-İnceleme listelerinin başlık onay kutusu, geçerli kategoride süzgeçle eşleşen tüm sayfaları kapsar. AI incelemesini başlatmadan önce gönderilecek sayıyı, mevcut sonuçların işlenme biçimini ve gelişmiş seçeneklerdeki Token bütçesini denetleyin. Kişi adı incelemesi yalnızca öneri üretebilir veya koşulları karşılayan sonuçları otomatik uygulayabilir. Partiyi geri alırken sonraki değişiklikler korunur.
+Satır başındaki işaret sayfalar arasında korunur. Başlık onay kutusu yalnızca bu sayfayı değiştirir; yanındaki “Süzgeç sonuçlarının tümünü seç” tüm sayfaları kapsar. AI incelemesini başlatmadan önce gönderilecek sayıyı, mevcut sonuçların işlenme biçimini ve gelişmiş seçeneklerdeki Token bütçesini denetleyin. Kişi adı incelemesi yalnızca öneri üretebilir veya koşulları karşılayan sonuçları otomatik uygulayabilir. Partiyi geri alırken sonraki değişiklikler korunur.
 
 - Yalnızca öneri üret
 - Dengeli (önerilen) · Yüksek güvenli sonuçlar otomatik uygulanır; kalanlar öneri olarak kalır veya elle onay bekler.
@@ -146,7 +184,9 @@ Başarısızlık veya kesintiden sonra önce görev merkezinde özgün görevi d
 
 ### Gömülü metin incelemesi
 
-Yeni proje oluşturulunca ve sürüm güncellenince arka plan gömülü metni yerel kurallarla otomatik tarar, model çağırmaz. İlerlemeyi genel bakıştan izleyin veya dize sayfasından **Gömülü metin incelemesi**ni açın. Eski projelerde ve kaynak kodu elle değiştirilmiş projelerde **Yeniden tara**ya tıklayabilirsiniz.
+Proje oluşturma görevi, gömülü metin taramasının ve ad eşleştirmenin ilerlemesini gösterir. İki adım da model çağrısı olmadan yerel olarak tamamlandığında görev sona erer. Sürüm güncellenince uygulama gömülü metni arka planda yerel kurallarla otomatik tarar, model çağırmaz. İlerlemeyi genel bakıştan izleyin veya dize sayfasından **Gömülü metin incelemesi**ni açın. Eski projelerde ve kaynak kodu elle değiştirilmiş projelerde **Yeniden tara**ya tıklayabilirsiniz.
+
+Eski bir projeyi yeniden taradıktan sonra farklı betikler üzerinden arayüze iletilen SMS içerikleri, yanıt seçenekleri ve liste başlıkları gibi sabit metinleri inceleyebilirsiniz. Çıkarma işlemini uygulamadan önce metnin ekranda gösterildiğini doğrulayın. Bu sabit değerler yalnızca çeviri tablosuna yazılır. Atlama hedeflerini, kaynak adlarını ve oyun mantığında kullanılan değerleri değiştirmeyin. Görsellerdeki metinler taranmaz.
 
 1. Soldan bir metin seçin; sağda karar gerekçesi, kaynak kod bağlamı ve uygulama biçimi otomatik gösterilir. Metne, dosyaya ve türe göre süzgeçleyebilirsiniz.
 2. **Çıkarılması önerilir** bölümüne süzgeç sonuçlarına göre sayfalar arasında ekleyebilirsiniz. **Karar gerekiyor** bölümü elle işlemeyi veya gerektiğinde AI ön incelemesi çağırmayı destekler. Yalnızca kaynak veya mantık için kullanılan ve atlandığına karar verilen metinler **Atlanması önerilir** bölümüne alınır. **Risk var** bölümünde hem görüntüleme hem mantık amaçlı kullanımlar bulunabilir, lütfen kaynak kodu doğrulayın. İşaretledikten sonra sayfalar arasında atlayabilir veya uygulanacaklara ekleyebilirsiniz; riskli kayıtları eklerken ayrıca uyarılır.
@@ -184,21 +224,24 @@ Kişi adı ve karakter analizi adım adım tamamlanabilir; hepsini bitirmeden ç
 
 Başarısızlık veya kesintiden sonra önce görev merkezinde özgün görevi denetleyin. Yeniden denenebiliyorsa yalnızca özgün kapsamdaki tamamlanmamış kayıtlar tamamlanır. Kapsam doğrulanamıyorsa özgün sayfaya dönüp yeniden seçin. Gönderilmiş istekler yine de ücretlendirilebilir.
 
+Diyalog veya arayüz metinleri toplu çevrilirken yanıt akışı kesilirse uygulama otomatik olarak yeniden dener. Her istek için toplam en fazla 3 deneme yapılır ve birden fazla ücret alınabilir. İlk yanıtı veya devamını beklerken zaman aşımı olursa görev durur.
+
 ## 7. Terim tablosu
 
 ![Terim tablosu](../screenshots/05-glossary.png)
 
 Terim tablosu etkinleştirildiğinde ilgili terimler sonraki çevirilerde başvuru olur. Terimi değiştirmek mevcut çevirileri yeniden yazmaz.
 
-- **Yeni terim**: kaynak metni (zorunlu), çeviriyi ve türü (oyun terimi / arayüz terimi) girin
-- **Ara**: kaynak metin ve çeviride bulanık arama; “Kaynak metin”, “Çeviri”, “Kaynak” ve “Oluşturulma zamanı” sütun başlıklarına tıklayarak sıralanır
+- **Ekle**　Kaynak metin (zorunlu) · Çeviri · Metin kaynağı (Diyalog / UI dizeleri / Belirtilmemiş)
+- **Ekleme yöntemi**　AI / Elle / İçe aktar / Kişi adı incelemesi
+- **Ara**: kaynak metin ve çeviride bulanık arama; “Kaynak metin”, “Çeviri”, “Ekleme yöntemi” ve “Oluşturulma zamanı” sütun başlıklarına tıklayarak sıralanır
 - **Çeviriye tıklayıp düzenleyin**: AI'nin yanlış çevirdiği terimleri bulun, tıklayıp doğrudan düzeltin; sonraki çevirilerde hemen geçerli olur
 - **Sil**: ikinci onay içerir
 
 Satır başındaki işaret sayfalar arasında korunur. Başlık onay kutusu yalnızca bu sayfayı değiştirir; yanındaki “Süzgeç sonuçlarının tümünü seç” tüm sayfaları kapsar.
 
-- **Seçili çevirileri temizle** Yalnızca seçili terimlerin çevirilerini temizler; kaynak metni, türü ve kaynağı korur.
-- **Seçili terimleri sil** Seçili terimleri ve çevirilerini kalıcı olarak siler. Bu işlem geri alınamaz.
+- **Seçili çevirileri temizle**　Yalnızca seçili çeviriler temizlenir. Özgün metin, metin kaynağı ve ekleme yöntemi korunur.
+- **Seçili kayıtları sil** Seçili kayıtları ve çevirilerini kalıcı olarak siler. Bu işlem geri alınamaz.
 
 ## 8. Dışa / içe aktar
 
@@ -256,11 +299,27 @@ Oyun betiğini statik olarak çözümler ve olay örgüsünü sahnelere göre gr
 
 ## 11. Oyunu dışa aktar
 
+Alan boş bırakıldığında kullanılan varsayılan ad algılanırsa yalnızca bu ad çevrilir. Oyuncunun yazdığı adlar korunur. Varsayılan adı çevirip tekrar dışa aktarın. Seçimin kaydedilmediği eski kayıtlarda, varsayılan adla birebir aynı olan elle girilmiş bir ad da çevrilmiş görünebilir.
+
+- **Özgün yapıda ZIP**　Başarılı olursa aynı adlı dosyanın üzerine yazılır.
+- **Platforma göre paketle**　En az bir platform seçin (PC / macOS / Android). Paketler her işlem ve platform için ayrı tutulur.
+- **Dışa aktarma kontrolleri → Dışa aktarma önizlemesi**　Otomatik onarım çevirileri değiştirebilir ve model ücreti doğurabilir.
+
+Android için dışa aktarımda indirmeler genel ilerlemeye dahildir. Aktarılan veri miktarı çubuğun üzerinde gösterilir. Toplam boyut bilinmiyorsa yüzde verilmez, yalnızca ölçülen indirme miktarı gösterilir. Kopyalama, paketleme ve APK kaynaklarını doğrulama sırasında aynı çubuğun üzerinde işlenen veri miktarı gösterilir. İmzalama ve imza doğrulama sırasında geçen süre saniye cinsinden gösterilir.
+
+Android ZIP dosyasının tamamını çıkarın ve APK’yı README.txt dosyasındaki yönergelere göre yükleyin. İlk açılışta klasörü veya tüm .rtdata dosyalarını birlikte seçin. Kurulum kılavuzu ve uygulamadaki parça seçimi iletileri projenin hedef dilindedir. Sistemin dosya seçicisi cihazın dilini kullanır.
+
 ![Oyunu dışa aktar](../screenshots/06-export.png)
+
+**Aynı ad çakışmalarını düzelt** · İşaretlendi → AI yeniden çevirsin → Onayla → Kaydet
+
+Yalnızca taslak oluşturulur. Ücret alınabilir.
 
 Bozuk değişken veya etiketleri tek tek düzeltin; aksi hâlde bu kayıtlar dışa aktarılırken kaynak metin olarak kalır. Çeviri, aynı adlı terim veya kişi adıyla çakışıyorsa kaydın çevirisi esas alınır.
 
-Tek tek düzelt → Kaydet
+Çeviri denetimi → Kişi adı / Dize / Diyalog → Çeviriyi düzelt → Kaydet
+
+Kaynak metin: `%dHP` · Hata `HP` · Çeviriyi düzelt `%d HP`
 
 ### Dil değiştirme yöntemi
 
@@ -282,14 +341,18 @@ Dışa aktarırken derleme hataları denetlenir. Otomatik onarım modeli çağı
 
 Derleme geri alma sonucu oluşan `.rpy` dosyaları otomatik kaldırılır; dışa aktarılan paket oyunun kendi betik bayt kodunu çalıştırır ve çeviri dosyalarını oyun motoru ilk açılışta kendisi derler. Eski sürüm uygulamaların oluşturduğu projelerde bu yedek yoktur; dışa aktarılan paket SDK'nın yeniden derlediği bayt kodunu taşır ve dışa aktarma sayfası ile görev günlüğü bunu bildirir
 
-Ürün zip dosyası `exports/<proje adı>/<proje adı>-translated.zip` yolundadır; arşivden çıkarınca çalışır. Sayfadaki “Dışa aktarma klasörünü aç” ile doğrudan gidebilirsiniz.
+**Özgün yapıda ZIP**　Ürün zip dosyası `exports/<proje adı>/<proje adı>-translated.zip` yolundadır; arşivden çıkarınca çalışır. Sayfadaki “Dışa aktarma klasörünü aç” ile doğrudan gidebilirsiniz.
 
 Önce hedef dil örneklerine ve eksik harf uyarılarına bakın. Önizleme karakterlerin yalnızca bir kısmını yoklar; dışa aktardıktan sonra oyun içinde satır kaydırmayı, sağdan sola dizgiyi, bağlantılı yazımı, menü kesilmesini ve özgün sürüme dönüşü de denetleyin.
 ## 12. Sürümü güncelle / Projeyi onar
 
 ### Sürümü güncelle
 
+Değişiklikleri kaydedin, proje sekmesini kapatın ve ana sayfadaki proje kitaplığında projeyi bulun.
+
 Yeni sürüm oyunu seçin (klasör veya zip). Mevcut çeviriler, kişi adları, terimler ve stil rehberi korunur. Çevrilmiş metinler kaynak metne göre otomatik devralınır; yalnızca yeni veya değişen metinlerin çevrilmesi gerekir. Güncellemeden önce otomatik yedek alınır ve geri alınabilir.
+
+Aynı oyunun başka bir platforma ait sürümüyle güncelleme yapabilirsiniz. Kaldırılan metinler ve çevirileri proje paketinde saklandığı için paylaşmadan önce paketi kontrol edin. Çeviri yalnızca özgün metin aynı dil katmanındaki aynı betik birimine döner ve tek bir eşleşme bulunursa otomatik olarak geri yüklenir.
 
 Proje yönetimi → Güncelleme raporu
 
@@ -344,6 +407,8 @@ Satır sonu için şablondaki sıradan satır sonu kullanılır; etiketler dizgi
 
 ## 14. Uygulama günlüğü
 
+Ana sayfa → Ayarlar → Uygulama günlüğü
+
 “Uygulama günlüğü” bölümünde saklama süresi içindeki günlükleri arayın, düzeye ve modüle göre süzgeçleyin. Ayrıntıları görmek için zaman çizelgesindeki veya listedeki bir olaya tıklayın. “En son günlükleri takip et” açıkken otomatik yenilenir.
 
 Uygulama günlükleri bu makinede günlük olarak saklanır. Varsayılan saklama süresi 30 gündür, günlük ayarlarından değiştirilebilir.
@@ -356,15 +421,18 @@ Uygulama günlüğü ve istek günlüğü zaman çizelgeleri fare tekerleğiyle 
 
 ## 15. Zamanlanmış görevler
 
-Görevlerin belirtilen zamanda otomatik çalışmasını sağlar. Tipik kullanım, model hizmetinin ucuz saatlerinde toplu çeviri yapmaktır: gece yatmadan önce ayarlayın, ertesi gün sonucu görün. Kenar çubuğundaki “Akış → Zamanlanmış görevler” bölümünden yeni görev oluşturabilir, parametreleri doğrudan çalıştırmayla aynı ayarlayabilirsiniz (çeviri kapsamı, kişi adı kipi, dışa aktarma seçenekleri vb.) ve **hedef projeyi** belirleyebilirsiniz: saati gelince kaynaklar o proje için bağımsız derlenir ve arayüzde hangi projenin açık olduğuna bağlı kalmaz.
+Görevlerin belirtilen zamanda otomatik çalışmasını sağlar. Tipik kullanım, model hizmetinin ucuz saatlerinde toplu çeviri yapmaktır: gece yatmadan önce ayarlayın, ertesi gün sonucu görün. Kenar çubuğundaki “Ana sayfa → Akış → Zamanlanmış görevler” bölümünden yeni görev oluşturabilir, parametreleri doğrudan çalıştırmayla aynı ayarlayabilirsiniz (çeviri kapsamı, kişi adı kipi, dışa aktarma seçenekleri vb.) ve **hedef projeyi** belirleyebilirsiniz: saati gelince kaynaklar o proje için bağımsız derlenir ve arayüzde hangi projenin açık olduğuna bağlı kalmaz.
+
+Projenin adını değiştirdiğinizde zamanlamalar yeni proje adını kullanır ve duraklatılır. Kontrol ettikten sonra bunları yeniden etkinleştirebilirsiniz. Projeyi sildiğinizde zamanlamaları geçersiz olur. Aynı adla yeni bir proje oluştursanız bile eski zamanlamalar aktarılmaz.
 
 - **Geri sayım**: dakika, saat veya gün olarak gecikme ayarlayın; bir kez çalıştıktan sonra otomatik devre dışı kalır.
 - **Zaman noktası**: belirtilen anda bir kez tetiklenir veya **her gün yinele** olarak ayarlanır;
 - **Zaman aralığı**: her gün HH:MM–HH:MM penceresinde otomatik başlar (23:00–05:00 gibi gece yarısını aşabilir), **pencere bitince süren görevler otomatik iptal edilir** (geçerli parti tamamlanır); yalnızca bir kez veya her gün yinelenecek şekilde seçilebilir.
 
 - Kaçırılan zaman noktası veya pencere için **tamamlama çalıştırılmaz** (bilgisayar kapalıysa veya hizmet çalışmıyorsa atlanır);
-- Tetiklenen görevler görev merkezine (alt durum çubuğu / zil) girer; ilerleme, başarısızlık ve onay orada işlenir. Gömülü metin gibi elle onay gerektiren görevler görev merkezinde “Onay bekliyor” durumunda durur;
-- Desteklenen görev türleri: diyalog ve arayüz toplu çevirisi, kişi adı çevirisi ve analizi, oyunu dışa aktarma, gömülü metin çıkarma, arayüz metni kaynağını yeniden kurma, öykü ve ilişki grafiği oluşturma, proje paketini dışa aktarma, başarısız kayıtları yeniden deneme.
+- Tetiklenen görevler görev merkezine girer. İlerleme, başarısızlık ve onay orada işlenir. Gömülü metin çıkarma gibi elle onay gerektiren görevler görev merkezinde “Onay bekliyor” durumunda durur.
+- 15 görev türünü zamanlayabilirsiniz. Otomatik gömülü metin taraması yalnızca yerel kuralları kullanır, modeli çağırmaz ve onay gerektirmez. Yalnızca hedef projeye önceden bağlanmış orijinal oyun yedeği doğrulanır.
+- Desteklenen görev türleri: diyalog ve arayüz toplu çevirisi, ad çevirisi ve karakter analizi (ayrı ayrı veya birlikte), oyunu dışa aktarma, gömülü metin çıkarma, arayüz metni kaynağını yeniden kurma, öykü ve ilişki grafiği oluşturma, proje paketini dışa aktarma, başarısız kayıtları yeniden deneme.
 
 Zamanlanmış görev, görevin ait olduğu projeden kuralları okur. Onaylanmamış şablonla karşılaşırsa bu kez model isteği göndermez. Lütfen görev merkezindeki son duruma bakın, ilgili projeyi açıp aynı işlemi elle başlatın ve şablonu denetleyin.
 
@@ -378,9 +446,9 @@ Soldaki “Ayarlar → MCP bağlantısı” sayfasından açın. Uç nokta şu b
 http://127.0.0.1:7861/mcp/
 ```
 
-Bağlantı noktası ortam değişkeni `PORT` değerini izler, varsayılan 7861. Ayarlar sayfası gerçek adresi gösterir ve tek tıkla kopyalamayı destekler.
+`PORT` ortam değişkeni, yerel hizmetin tercih ettiği bağlantı noktasını belirler (varsayılan 7861). MCP, yerel hizmetin fiilen kullandığı bağlantı noktasını kullanır. Adres değişirse yeni MCP URL’sini ayarlardan tek tıklamayla kopyalayıp harici istemcilerde güncelleyin.
 
-Genel MCP istemcisi: transport olarak Streamable HTTP seçin, URL alanına yukarıdaki uç noktayı yazın; token ayarlıysa `Authorization: Bearer <token>` istek başlığını ekleyin.
+Genel MCP istemcisi: transport olarak Streamable HTTP seçin, URL alanına ayarlarda gösterilen güncel adresi yazın; token ayarlıysa `Authorization: Bearer <token>` istek başlığını ekleyin.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -392,7 +460,11 @@ Varsayılan “Seçki” üst düzey iş akışı araçlarını sunar. “Tam”
 
 Kapsamı değiştirdikten sonra istemciyi yeniden bağlayın ve araç listesini yenileyin.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Uzun görev akışı
 
@@ -420,7 +492,7 @@ Oyunu dışa aktarırken yazılımda en az bir yazı tipi bulunmalıdır; yoksa 
 
 ## 18. Yazı tipi yapılandırması
 
-Proje yazı tipi yapılandırması ve yazı tipi dosyası bulunan dışa aktarma önizlemeleri hedef dili ve arayüz dilini birlikte gösterir, aynıysa bir kez. Sabit İngilizce karşılaştırması kaldırılmıştır. Önizleme karakterlerin yalnızca bir kısmını gösterir. Önce örneklere ve eksik harf uyarılarına bakın; dışa aktardıktan sonra oyun içinde satır kaydırmayı, sağdan sola dizgiyi, bağlantılı yazımı, menü kesilmesini ve özgün sürüme dönüşü de denetleyin.
+Proje yazı tipi yapılandırması ve yazı tipi dosyası bulunan dışa aktarma önizlemeleri hedef dili ve arayüz dilini birlikte gösterir, aynıysa bir kez. Oyunun özgün dili biliniyorsa ve her iki dilden de farklıysa proje yazı tipi ayarlarında bu dilde de bir metin örneği gösterilir. Önizleme karakterlerin yalnızca bir kısmını gösterir. Önce örneklere ve eksik harf uyarılarına bakın; dışa aktardıktan sonra oyun içinde satır kaydırmayı, sağdan sola dizgiyi, bağlantılı yazımı, menü kesilmesini ve özgün sürüme dönüşü de denetleyin.
 
 Dışa aktarımda her oyun yazı tipinin neyle değiştirileceğine burada karar verirsiniz. Yapılandırma projede saklanır; değişiklik ancak yeniden dışa aktarınca geçerli olur.
 
@@ -435,6 +507,10 @@ Dışa aktarımda her oyun yazı tipinin neyle değiştirileceğine burada karar
 Önizlenebilir yazı tipi dosyası yoksa sayfa bunu doğrudan belirtir. Tarayıcının doğrudan işleyemediği yazı tipleri için, `.ttc` dahil, motordan görüntülü önizleme denenir, ancak tüm glifler garanti edilmez. Yazı tipini değiştirme işlemi etkilenmez.
 
 ## 19. Kullanım istatistikleri
+
+Ana sayfa → Ayarlar → Kullanım istatistikleri
+
+Otomatik yenileme sayfayı, sıralamayı ve kaydırma konumunu korur. Rapor, belirlenebilen eksik birim fiyatları ve her birinin etkilediği istek sayısını gösterir.
 
 Başlangıç ve bitiş tarihlerini seçin; proje, sağlayıcı, model, görev veya duruma göre süzgeçleyin. Eğilimleri saatlik, günlük, aylık veya yıllık görüntüleyin. Model, Token türü veya projeye göre renklendirin ve kullanımları görmek için üzerine gelin. İlgili dönemi incelemek için çubuğa tıklayın.
 
@@ -452,9 +528,31 @@ Varsayılan olarak yalnızca kaydedildikten sonra gönderilen istekler fiyatland
 
 Sağlayıcıyı veya API adresini değiştirdikten sonra birim fiyatları yeniden ayarlayın.
 
+**Ana sayfa → Ayarlar → Kullanım istatistikleri → Kotalar ve bütçeler · Yalnızca yerel erişim**
+
+- **Ortak eşzamanlı istek sınırı · RPM · TPM** Tüm projeler bu sınırları paylaşır. RPM dakikadaki istek sayısını, TPM ise token sayısını sınırlar. 0 sınırsız demektir.
+- **Günlük harcama sınırı** Bütçe uyarısı yalnızca bildirim verir. Katı bütçe, bakiye yetersizse, fiyat eksikse veya ücret üst sınırı doğrulanmamışsa istekleri engeller. Günlük sınırı para birimi ve UTC farkına göre ayarlayın. Katı bütçe, tekrarlar dahil her denemeden önce faturalanabilir girdi ve çıktının azami maliyetini ayırır. Kapsam dışı para biriminde veya bilinmeyen bakiyede de istekleri engeller.
+- **Modelin faturalanabilir girdi üst sınırı (Token)** Mesajlar, araçlar ve önbellek dahil sağlayıcıyla doğruladığınız istek başına sınırı girin.
+- **Denetlenecek → Maliyeti doğrula** Sağlayıcının faturasını kullanın. Bilinmeyen ücrete 0 yazmayın. Anahtar veya mesaj içeriği girmeyin. Ayrılan tutar aşılırsa yeni istek göndermeden önce “Hesaplandı” bölümünden maliyeti doğrulayın.
+
 > v0.5.16 sürümünden yükseltildikten sonra korunan eski istek ayrıntıları görüntülenebilir, ancak kullanım özetine eklenmez. Geçmiş maliyetleri denetlerken sağlayıcı faturasını esas alın.
 
 ## 20. Tercihler
+
+Tercihler bölümünde «Hakkında» ve «Güncellemeleri denetle» seçenekleri bulunur.
+
+**Tercihler → LAN hizmeti** · Varsayılan olarak kapalıdır. Açtıktan sonra HTTPS ile bağlanın. Yalnızca güvenilir ağlarda açın. Oturum açanlar projeleri düzenleyebilir, görev başlatabilir ve ayarlanmış ücretli modelleri kullanabilir.
+
+Varsayılan olarak yerel hizmet önce 7861, LAN hizmeti ise 7862 numaralı bağlantı noktasını dener. Tercih edilen bağlantı noktası kullanımdaysa veya sistem tarafından ayrılmışsa hizmet otomatik olarak boş bir bağlantı noktası seçer ve hem tercih edilen adresi hem de kullanılan adresi gösterir. Ayarlar değişmez. Hizmet bir sonraki başlatılışında yine önce tercih edilen bağlantı noktasını dener. Güncel HTTPS adresini LAN hizmeti ayarlarında bulabilirsiniz.
+
+Ağ değiştirdikten sonra eski adres çalışmazsa önerilen yerel IPv4 adresini doğrulayın ve ardından «Ayarları uygula» düğmesine tıklayın. Mevcut parolayı korumak için parola alanını boş bırakın.
+
+- LAN erişimine izin ver → LAN IPv4 → Bağlantı noktası (7862) → Parola (En az 12 karakter) → Ayarları uygula
+- `https://192.168.1.10:7862` · Kullanıcı adı `rt` · Giriş yapmadan önce kendinden imzalı sertifikanın SHA-256 parmak izini doğrulayın.
+- Ortam değişkenleriyle yönetiliyor · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (En az 12 karakter)
+- **Dosya seçin** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Yol → Yüklemeden doğrudan okur. Ana paket ve parçalarını birlikte seçebilirsiniz.
+  - LAN → HTTPS
 
 Yazılım dili varsayılan olarak sistemi izler. Tercihlerden arayüz, tam istemler ve yeni üretilen analiz açıklamalarının dilini değiştirebilirsiniz. Yeni projelerin varsayılan çeviri hedefi yazılım dilini izler; tercihlerden veya proje oluştururken değiştirilebilir. Mevcut projeler sabit hedefini korur. Arayüzü değiştirmek oyun çevirilerini, geçmiş analizleri veya süren görevleri yeniden yazmaz. Bir sonraki zamanlanmış görev tetiklendiğinde geçerli yazılım dili kullanılır.
 
@@ -490,13 +588,21 @@ Etkin katman büyük/küçük harfe duyarlıdır. Salt okunur eski katmanlar inc
 
 ## 22. Proje genel bakışı
 
-Kurulum tamamlandıktan sonra proje kitaplığı, model yapılandırmasından dışa aktarıp deneme çalıştırmaya kadar olan denetim listesini gösterir. Projeyi açtıktan sonra genel bakıştan devam edebilir, ayrıca sağ üstteki “Yardım ve hakkında → Yeni başlayan rehberi” düğmesine tıklayarak öğrenmek istediğiniz adıma atlayabilirsiniz.
+Ana sayfanın kenar çubuğundan Görev merkezini açın. Temayı sekme çubuğundan değiştirin. Tercihler bölümünde sürümü görüntüleyebilir ve güncellemeleri denetleyebilirsiniz.
 
 Çeviri öncesi denetim → Kişi adı ilişki incelemesi / Gömülü metin incelemesi
 
 Önce kişi adlarını, terimleri ve stili denetleyin, sonra arayüz ve diyalogları partiler hâlinde çevirin. Dışa aktarmadan önce yazı tiplerini, değişkenleri ve etiketleri denetleyin. Ürünü arşivden çıkardıktan sonra menüleri, kayıt dosyalarını ve dalları gerçekten test edin.
 
 ### Görev merkezi
+
+Projede Görev merkezini üst çubuktan açın. Projenin kenar çubuğunda bu seçenek yoktur. Ana sayfaya döndüğünüzde veya bir proje sekmesini kapattığınızda arka plandaki görevler devam eder.
+
+Hangi projeye ait olduğu doğrulanabilen eski görevler, ilgili projede salt okunur olarak gösterilir. Hangi projeye ait olduğu doğrulanamayan kayıtları ana sayfadaki Görev merkezinde görebilirsiniz.
+
+Ölçülebilen adımlarda işlenen ve toplam miktar genel ilerleme çubuğunun üzerinde `12/30` veya `80/200 MiB` şeklinde gösterilir.
+
+İlerleme çubuğunun altındaki günlükte aşamalar, gruplar ve sonuçlar zaman damgalarıyla gösterilir. Uygulama, çalışan bir görevle çakışan yeni görevleri ve normal düzenlemeleri reddeder. Model çeviri yaparken çevirileri elle kaydedebilirsiniz. İlgili çevirileri topluca temizlemek gibi veri kaybına yol açan işlemler bu sırada engellenir. Geçerli görev sona erdiğinde yeniden deneyin.
 
 Tarayıcıyı kapattıktan sonra arka plan hizmeti çalıştığı sürece görevler devam eder. Arayüzü yeniden açınca ilerlemeyi görebilirsiniz. Hizmetten çıkmak görevleri keser.
 

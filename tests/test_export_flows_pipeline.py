@@ -102,14 +102,17 @@ def _make_db(path: Path) -> ProjectDatabase:
 
 # ---------- server/tasks/export.py 编排 ----------
 
-async def test_export_task_assembles_app_shell_and_writes_real_zip(tmp_path, monkeypatch):
-    """include_shell=True 且存在 app-shell/ 时，zip 根必须是 <project>.app 且内含 autorun 文件。"""
+@pytest.mark.parametrize('has_shell,include_shell', [(True, True), (True, False), (False, True)])
+async def test_export_task_assembles_app_shell_and_writes_real_zip(
+        tmp_path, monkeypatch, has_shell, include_shell):
+    """仅在启用且存在应用壳时保留 .app 顶层目录，否则直接打包工程内容。"""
     _make_font(tmp_path)
     proj_dir = _make_project_dir(tmp_path, 'mygame')
-    shell_dir = proj_dir / 'app-shell'
-    (shell_dir / 'Contents' / 'MacOS').mkdir(parents=True)
-    (shell_dir / 'Contents' / 'MacOS' / 'launcher').write_text('#!/bin/sh\n', encoding='utf-8')
-    (shell_dir / 'Contents' / 'Info.plist').write_text('<plist/>', encoding='utf-8')
+    if has_shell:
+        shell_dir = proj_dir / 'app-shell'
+        (shell_dir / 'Contents' / 'MacOS').mkdir(parents=True)
+        (shell_dir / 'Contents' / 'MacOS' / 'launcher').write_text('#!/bin/sh\n', encoding='utf-8')
+        (shell_dir / 'Contents' / 'Info.plist').write_text('<plist/>', encoding='utf-8')
 
     db = _make_db(proj_dir / 'project.db')
     try:
@@ -140,7 +143,7 @@ async def test_export_task_assembles_app_shell_and_writes_real_zip(tmp_path, mon
 
         job = Mock()
         job.cancel_event = threading.Event()
-        await start_export_game(state, include_shell=True, language_switch='none')
+        await start_export_game(state, include_shell=include_shell, language_switch='none')
         execute = state.jobs.create.call_args.args[3]
         result = await execute(job)
 
@@ -150,9 +153,25 @@ async def test_export_task_assembles_app_shell_and_writes_real_zip(tmp_path, mon
         assert zip_path.name == 'mygame-translated.zip'
         with zipfile.ZipFile(zip_path) as zf:
             names = set(zf.namelist())
-        assert 'Contents/MacOS/launcher' in names
-        assert 'Contents/Resources/autorun/game/tl/chinese/script.rpy' in names
-        assert 'Contents/Resources/autorun/game/fonts/TestCJK.ttf' in names
+            if has_shell and include_shell:
+                assert {name.split('/')[0] for name in names} == {'mygame.app'}
+                assert 'mygame.app/Contents/Info.plist' in names
+                launcher = zf.getinfo('mygame.app/Contents/MacOS/launcher')
+                assert launcher.create_system == 3
+                assert (launcher.external_attr >> 16) & 0o777 == 0o755
+                prefix = 'mygame.app/Contents/Resources/autorun/'
+            else:
+                assert not any(name.startswith(('mygame.app/', 'Contents/')) for name in names)
+                prefix = ''
+            assert prefix + 'game/tl/chinese/script.rpy' in names
+            assert prefix + 'game/fonts/TestCJK.ttf' in names
+        if has_shell and include_shell:
+            previous = zip_path.read_bytes()
+            (shell_dir / 'Contents/MacOS/launcher').unlink()
+            (shell_dir / 'Contents/MacOS/.DS_Store').write_bytes(b'metadata')
+            with pytest.raises(RuntimeError, match='启动器'):
+                await execute(job)
+            assert zip_path.read_bytes() == previous
     finally:
         db.close()
 
@@ -283,13 +302,126 @@ def test_exporter_full_real_export_preserves_non_target_layer_and_reports_issues
         assert '_rt_default_lang' in common_out
 
         gui_out = (out_dir / 'game' / 'gui.rpy').read_text(encoding='utf-8')
-        assert 'fonts/TestCJK.ttf' in gui_out
+        assert gui_out == (proj_dir / 'game/game/gui.rpy').read_text(encoding='utf-8')
+        mapping = (out_dir / 'game/tl/chinese/font_override.rpy').read_text(encoding='utf-8')
+        assert '(u"dejavusans.ttf", False, False): (u"fonts/TestCJK.ttf", False, False)' in mapping
         assert (out_dir / 'game' / 'tl' / 'chinese' / 'zz_rt_helpers.rpy').is_file()
         assert (out_dir / 'game' / 'fonts' / 'TestCJK.ttf').is_file()
         assert any('术语表/人名表' in m and '译名不同' in m for m in logs)
         assert any('标记校验拦截' in m for m in logs)
         assert any('缺少翻译层标识' in m for m in logs)
         assert progress and progress[-1][0] >= 0.95
+    finally:
+        db.close()
+
+
+def test_input_default_is_translated_only_for_display(tmp_path):
+    _make_font(tmp_path)
+    proj = _make_project_dir(tmp_path)
+    game = proj / 'game/game'
+    script = '''label start:
+    python:
+        hero = renpy.input("Your name")
+        hero = hero.strip()
+        if not hero:
+            hero = "Rowan"
+        persistent.hero = hero
+    e "Hi [hero]"
+screen badge():
+    text "[hero]"
+    textbutton "ID [hero]" action Jump("ID [hero]")
+    text "Welcome [hero]"
+    text "Title [hero]"
+define player = DynamicCharacter("hero")
+define player2 = Character("Mr [hero]")
+'''
+    (game / 'script.rpy').write_text(script, encoding='utf8')
+    tl = game / 'tl/chinese/script.rpy'
+    tl.write_text('''translate chinese start_1234:
+    # e "Hi [hero]"
+    e "Hi [hero]"
+
+translate Chinese start_1234:
+    # e "Hi [hero]"
+    e "Other [hero]"
+
+translate chinese strings:
+    old "Rowan"
+    new ""
+    old "ID [hero]"
+    new ""
+    old "Welcome [hero!t]"
+    new ""
+    old 'Title [hero]'
+    new '称呼 [hero]'
+''', encoding='utf8')
+    db = _make_db(proj / 'project.db')
+    try:
+        def row(orig, trans):
+            return dict(file_path='game/script.rpy', label='start', line_number=8,
+                        original_text=orig, translated_text=trans, is_translated=1,
+                        tl_language='chinese')
+        db.insert_dialogues([dict(row('Hi [hero]', '你好 [hero]'), character='e')])
+        db.insert_ui_texts([row('Rowan', '罗文'), row('ID [hero]', '编号 [hero]')])
+        db.insert_ui_texts([row('Welcome [hero!t]', '欢迎 [hero!t]')])
+        db.add_glossary_term('Rowan', '不覆盖人工翻译')
+        db.set_meta('decompiled_rpy_files', '["game/script.rpy"]')
+        out = tmp_path / 'out'
+        ex = GameExporter(_make_pm(proj), db, TranslationLogger(root=tmp_path))
+        logs = []
+        assert ex.export('demo', logs.append, lambda *_: None, out)['success'], logs
+        ex.drop_decompiled_sources(out, logs.append)
+        assert (game / 'script.rpy').read_text(encoding='utf8') == script
+        assert db.get_all_dialogues()[0]['translated_text'] == '你好 [hero]'
+        rendered = (out / 'game/tl/chinese/script.rpy').read_text(encoding='utf8')
+        assert '你好 [rt_player_names.hero]' in rendered
+        assert '编号 [rt_player_names.hero]' in rendered
+        assert 'Other [hero]' in rendered and 'new "罗文"' in rendered
+        source = (out / 'game/script.rpy').read_text(encoding='utf8')
+        assert 'rt_player_default_hero' in source
+        assert 'Jump("ID [hero]")' in source and 'persistent.hero = hero' in source
+        helpers = (out / 'game/tl/chinese/zz_rt_helpers.rpy').read_text(encoding='utf8')
+        assert 'new "[rt_player_names.hero]"' in helpers
+        assert 'old "Welcome [hero]"\n    new "欢迎 [rt_player_names.hero]"' in helpers
+        assert 'new "Mr [rt_player_names.hero]"' in helpers and 'player.name' in helpers
+        assert 'old "Title [hero]"' not in helpers
+        assert '称呼 [rt_player_names.hero]' in rendered
+        assert any('默认姓名' in msg for msg in logs)
+    finally:
+        db.close()
+
+
+@pytest.mark.parametrize('visible', [True, False])
+def test_player_wrap_position_and_unused_sources(tmp_path, visible):
+    from embedded_strings import Candidate
+    _make_font(tmp_path)
+    proj = _make_project_dir(tmp_path)
+    script = proj / 'game/game/script.rpy'
+    line = '    $ hero = renpy.input("Name").strip() or "Rowan"'
+    script.write_text('label start:\n' + line + '\n' + (
+        'screen badge():\n    text "[hero]"\n' if visible else ''), encoding='utf8')
+    db = _make_db(proj / 'project.db')
+    try:
+        db.add_glossary_term('Rowan', '罗文')
+        db.set_meta('decompiled_rpy_files', '["game/script.rpy"]')
+        if visible:
+            col = line.index('"Rowan"')
+            c = Candidate(str(script), 'script.rpy', 2, col, col + 7,
+                          '"Rowan"', 'Rowan', 'python', 'name', 'low')
+            rid = db.merge_embedded_candidates([c])[0]['id']
+            db.update_embedded_ai(rid, 1, 'name', False, 'script.rpy:2', 'wrap', 'refine')
+            db.set_embedded_status([rid], 'marked')
+        ex = GameExporter(_make_pm(proj), db, TranslationLogger(root=tmp_path))
+        logs = []
+        out = proj / 'output' if visible else tmp_path / 'out'
+        assert ex.export('demo', logs.append, lambda *_: None, None if visible else out)['success'], logs
+        ex.drop_decompiled_sources(out, logs.append)
+        dest = out / 'game/script.rpy'
+        assert dest.exists() == visible
+        if visible:
+            source = dest.read_text(encoding='utf8')
+            assert '__("Rowan")' not in source and 'rt_player_default_hero' in source
+            assert db.get_marked_embedded()[0]['col_start'] == col
     finally:
         db.close()
 
@@ -316,7 +448,7 @@ def test_exporter_missing_fonts_and_cancel_and_unexpected_error(tmp_path, monkey
                             export_dir=tmp_path / 'o2', cancel_event=ev)
 
         # game 目录复制期间抛异常 -> 返回 success=False（不吞异常外抛）
-        monkeypatch.setattr(game_export.shutil, 'copy2', Mock(side_effect=OSError('copy boom')))
+        monkeypatch.setattr(game_export.ByteProgress, 'copy_file', Mock(side_effect=OSError('copy boom')))
         res2 = exporter.export('errs', log=logs.append, progress=lambda *_: None, export_dir=tmp_path / 'o3')
         assert res2['success'] is False
         assert 'copy boom' in res2['message']
@@ -411,6 +543,28 @@ def test_escape_and_rewrite_helpers():
     assert rewrite_string_new_statement('    old "x"', 'y') is None
     assert rewrite_string_new_statement('    new "a"', '进度 100%') == '    new "进度 100%%"'
     assert rewrite_string_new_statement('    new "a"', '{0} 100%') == '    new "{0} 100%"'
+
+
+def test_zip_large_file_reports_progress_within_one_file(tmp_path):
+    src = tmp_path / 'game'
+    src.mkdir()
+    (src / 'file').write_bytes(b'x' * (2 << 20))
+    events = []
+    zip_directory(src, tmp_path / 'out.zip', progress=lambda p, text: events.append((p, text)))
+    assert (.5, '正在打包... (1/2 MiB)') in events
+    assert events[-1] == (1, '正在打包... (2/2 MiB)')
+
+    cancel = threading.Event()
+    events.clear()
+
+    def stop_mid_file(value, text):
+        events.append(value)
+        if value >= .5:
+            cancel.set()
+
+    with pytest.raises(ExportCancelled):
+        zip_directory(src, tmp_path / 'cancelled.zip', progress=stop_mid_file, cancel_event=cancel)
+    assert events == [0, .5]
 
 
 def test_zip_directory_and_assemble_app_shell(tmp_path):

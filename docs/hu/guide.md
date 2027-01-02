@@ -2,6 +2,14 @@
 
 [README](README.md) · [Kiadások](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**Importálás**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+A ZIP mappákat, a játék ZIP-fájlját vagy APK-t és hozzá tartozó RPA-fájlokat tartalmazhat. A különálló RPA-fájlokat a főcsomaggal együtt is kijelölheti. Több játék vagy platform esetén bontsa ki a külső ZIP-et, és válasszon egy kiadást.
+
+Azonos verziójú eredeti csomag a célplatformhoz (opcionális) · ZIP / APK / XAPK / APKS
+
+**Exportálás**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Kísérleti)
+
 A Ren'Py fordítóeszközzel importáljon egy játékmappát vagy ZIP-fájlt helyi projektbe, ellenőrizze a fordításokat, majd exportálja a játék tesztelhető példányát.
 
 Csak olyan játékot importáljon, amelyben megbízik, és amelynek feldolgozására engedélye van. A modellkérések tartalmazhatják az eredeti szöveget, a fordítást és a kontextust, és költséggel is járhatnak. Először csak kevés szöveggel próbálja ki.
@@ -21,6 +29,8 @@ Modellbeállítások → Új projekt → Nevek és szereplők → UI-karakterlá
 [मराठी](../mr/guide.md) · [தமிழ்](../ta/guide.md) · [తెలుగు](../te/guide.md) · [Tiếng Việt](../vi/guide.md) · [Bahasa Indonesia](../id/guide.md) · [Bahasa Melayu](../ms/guide.md) · [Filipino](../fil/guide.md) · [ไทย](../th/guide.md) · [ខ្មែរ](../km/guide.md) · [မြန်မာ](../my/guide.md)
 
 ## 1. Modellbeállítások
+
+Kezdőlap → Beállítások → Modellbeállítások
 
 ![Modellbeállítások](../screenshots/07-settings.png)
 
@@ -58,6 +68,16 @@ A szoftver frissítése előtt exportáljon projektcsomagot, lépjen ki a hátt�
 
 ![Projektkezelés](../screenshots/01-projects.png)
 
+A projekt javítása vagy frissítése előtt mentse a módosításokat, és minden ablakban zárja be a projekt lapjait.
+
+A kezdőlapon kezelheti a projekteket, beállíthatja a modelleket, valamint megtekintheti a használati statisztikákat és az alkalmazásnaplókat. A kezdőlap projektkönyvtárából egyszerre több projektet is megnyithat, és mindegyiken külön lapon dolgozhat.
+
+Ha két projektet egymás mellett szeretne látni, húzza ki az egyik lapot az ablakból. Ha az új ablak nem nyílik meg, az eredeti lap nyitva marad. Húzás közben a lap követi az egérmutatót.
+
+A projektek alapértelmezés szerint a globális modellt használják. A projekt „Fordítási mód” részében másik konfigurációt is választhat. Ha törli, újabb kérések küldése előtt válasszon másikat.
+
+Húzza a projekt lapját egy másik ablak lapsávjára az áthelyezéshez. A másodlagos ablak automatikusan bezárul, ha az utolsó lapját áthelyezi vagy bezárja. A helyi piszkozatok automatikusan mentődnek. A módosításokat a Mentés gombbal írhatja a projektbe. A projektkönyvtárban a Piszkozat · Exportálás lehetőséggel a projekt törlésekor megtartott piszkozatokat is elérheti. Helyi hálózaton a piszkozatok csak az aktuális böngészőmunkamenetben maradnak meg.
+
 A projektcsomag a fordítási munkát menti, az eredeti játék mentése a javításhoz vagy új projekt létrehozásához kell, az exportált játék pedig a próbafuttatáshoz való. A három nem helyettesítheti egymást.
 
 ### Új projekt
@@ -68,11 +88,13 @@ A projektcsomag a fordítási munkát menti, az eredeti játék mentése a javí
 
 Válassza a `game/` almappát tartalmazó eredeti játék gyökérkönyvtárát, a ZIP-fájlt vagy az eredeti játék mentését. A meglévő projektcsomagokat a projektkönyvtárban importálhatja. Létrehozáskor a program szükség szerint kicsomagolja a `.rpa` fájlokat, a forráskód nélküli `.rpyc` fájloknál meghívja az unrpyc eszközt, majd a Ren'Py SDK-val fordítási sablonokat generál, és importálja azokat az SQLite adatbázisba. A Windows kiadás tartalmazza a visszafejtő összetevőket.
 
-Ha a játékban már van célnyelvű fordítás, a következő műveletek közül választhat.
+Ha a projekt háttérben zajló létrehozása vagy frissítése során a program meglévő fordítást talál, ismét megjelenik egy megerősítő ablak.
 
-- **Fordítás megtartása és folytatása** megtartja a meglévő fordításokat, és folytatja az üres bejegyzések fordítását. Ha a könyvtárban eltérő fordítások vannak, előbb ellenőrizze a szkriptréteget és a könyvtárat.
-- **Fordítás törlése** csak a munkapéldányból távolítja el a célkönyvtárat, majd újra generálja a sablonokat.
-- **Mégse**: a létrehozás elvetése
+A projekt létrehozásakor és frissítésekor az alkalmazás mind a 41 célnyelv gyakori névváltozatait felismeri. Például mindkét jelölés, a `chinese` és az `schinese` is egyszerűsített kínait jelöl. Ha a „Meglévő fordítások találhatók” ablak egyetlen egyértelmű célnyelvi fordítást mutat, válasszon a **Meglévő fordítások importálása**, a **Fordítás törlése és újrafordítás** és a **Mégse** közül.
+
+Több fordítás esetén nézze meg az előnézetet, jelölje be a kívánt fordításokat, majd kattintson a „Kijelölt fordítások importálása” gombra. Területi változat vagy ismeretlen azonosító esetén erősítse meg, hogy a fordítást az aktuális célnyelvhez kívánja használni. Ha nincs egyértelmű egyezés, válassza az „Importálás kihagyása” lehetőséget. Ha hiányoznak az eredeti szöveget tartalmazó megjegyzések, az alkalmazás a játék sablonjai alapján helyreállítja a párosítható párbeszédek fordítását.
+
+Törölni csak egyértelműen azonosított célmappa esetén lehet. Csak a célnyelvi fordítás törlődik a játék másolatából, majd a sablonok újra létrejönnek. Az eredeti játék, a többi nyelv és a projekt kézi fordításai megmaradnak. Fizetős kérés nem indul automatikusan.
 
 Az eredeti nyelv felismerésének javítása nem változtatja meg a fordítási célt. A verziófrissítés, a javítás és a projektcsomag importálása a projekt eredeti célnyelvét használja. A projektek közötti importálás csak azonos célnyelvű projektekre érvényes, az egyszerűsített és a hagyományos kínai nem importálható egymásba közvetlenül. Ha egy régi projektnél nem felismerhető a fordítási réteg, előbb készítsen mentést, majd a projekt nyelvi paneljén ellenőrizze a meglévő fordítások nyelvét. A megerősítés nem alakítja át a meglévő fordításokat.
 
@@ -84,15 +106,17 @@ Az alapértelmezett hely az adatmappán belüli `backups/originals`, de választ
 Minden azonos archívumból csak egy példány marad meg. Ha a projekt létrehozása vagy a frissítés nem fejeződött be, a kész mentések a „Nincs összekapcsolva” részen találhatók.
 
 - Régebbi projekteknél kattintson a „Projektmentés pótlása” gombra, válassza ki a projektet, és adja meg az azonos verziójú eredeti játék könyvtárát vagy ZIP-fájlját.
-- A „Projekt javítása” először a kapcsolódó mentést választja, használat előtt ellenőrzi az SHA-256 lenyomatot, és lehetőség van a „Projekt létrehozása mentésből” műveletre is.
+- A „Projekt javítása” először a kapcsolódó mentést választja, használat előtt ellenőrzi az SHA-256 lenyomatot, és lehetőség van a „Projekt létrehozása mentésből” műveletre is. A biztonsági mentés ellenőrzése és kibontása közben látható a feldolgozott és a teljes adatmennyiség.
 - A projekt törlése megtartja az eredeti játék mentését. Alapértelmezés szerint a két legfrissebb korábbi verzió marad meg, a régebbiek „Tisztításra jogosult előzmény” jelölést kapnak. Tisztítás előtt ellenőrizze az összes kapcsolódó projektet, jelölje be a törölni kívánt elemeket, és erősítse meg a törlést. Az eredeti játék mentésének törlése a fordításokat nem törli.
 - Ha a mentés ellenőrzése nem sikerül, adja meg újra az eredeti játékot. Ha a mentés forrása szimbolikus hivatkozást vagy könyvtár-összekapcsolást tartalmaz, őrizze meg az eredeti fájlokat, és kapcsolja ki ezt a mentést.
 
 ### Projektkezelés
 
+A háttérfeladatok akkor is folytatódnak, ha visszatér a kezdőlapra vagy bezárja a projekt lapját. A projekt frissítése, átnevezése vagy törlése előtt mentse a módosításokat, és zárja be a projekt lapját.
+
 | Gomb | Leírás |
 |---|---|
-| Megnyitás | Beállítás aktuális projektként (a felső sáv is frissül) |
+| Megnyitás | Külön lapon nyitja meg a projektet, vagy átvált a már megnyitott lapjára |
 | Átnevezés | A projektnév módosítása, a célnyelv nem változik |
 | Verzió frissítése | Ha új játékverzió jelenik meg, a projekt helyben frissül (lásd a 12. fejezetet) |
 | Projekt javítása | A szoftver frissítése után az eredeti játékból frissíti a régi projektet, a meglévő fordítási adatok megőrzésével |
@@ -103,6 +127,8 @@ Minden azonos archívumból csak egy példány marad meg. Ha a projekt létrehoz
 
 ![Nevek és szereplők](../screenshots/02-names.png)
 
+A névfordítás és a karakterelemzés a párbeszédekből és a felület szövegeiből kinyert projektkifejezéseket is használja. Csak a beépített UI-szövegminták maradnak ki.
+
 A nevek és a szereplőelemzés fokozatosan is kiegészíthető, nem kell mindenkivel végezni a fordítás megkezdéséhez. Érdemes először a főszereplők fordított nevét beállítani, hogy kevesebb legyen a néveltérés.
 
 - **Szereplők feldolgozása kötegekben**　Jelölje be a feldolgozandó szereplőket, kattintson a felső „Kiválasztottak fordítása (fő)” gombra, majd válasszon a fordítás és elemzés, a csak névfordítás vagy a csak elemzés közül. A fejléc jelölőnégyzete csak ezt az oldalt váltja, a mellette lévő legördülő menüben választható a „Szűrt eredmények kijelölése”. A megjelenített név nélküli szereplők nem jelölhetők be. Lapozáskor a kijelölés megmarad, a keresés vagy a szűrés módosítása törli a kijelölést. A „Kijelölés megszüntetése” gombbal vagy az Esc billentyűvel visszaállítható a teljes menü. A kötegelt műveletek csak a hiányzó adatokat pótolják, a kitöltött fordított nevek, az eredeti név megtartása beállítások és a meglévő profilok megmaradnak.
@@ -111,6 +137,10 @@ A nevek és a szereplőelemzés fokozatosan is kiegészíthető, nem kell minden
 - **Elemzés törlése**　Törli a kiválasztott szereplők elemzési profilját. A fordított nevek és a meglévő párbeszédfordítások változatlanok maradnak.
 
 A fordítás törlése előtt válassza ki az azonos nevű csoport összes tagját.
+
+**Lehetséges megjegyzés**　Szűrje a mentett neveket a változók magyarázatainak ellenőrzéséhez. A megjelölt új neveket a program nem menti és nem fordítja újra automatikusan.
+
+**Fordítás ellenőrzése**　A „Nevek és szereplők”, „UI-karakterláncok” és „Párbeszédek” oldalon csak a lefordított bejegyzéseket ellenőrzi a program. Az ellenőrzésre váró bejegyzések száma az „Áttekintés” oldalon látható. Javítsa és mentse a fordítást. A figyelmeztetéseket és tippeket figyelmen kívül hagyhatja, a hibákat nem. Az eredeti szöveg vagy a fordítás módosítása új ellenőrzést indít. Jelölje ki a bejegyzéseket, majd erősítse meg az „Újrafordítás AI-val” műveletet. Csak vázlat készül. A szolgáltatás díjköteles lehet. Exportálás előtt a program ismét ellenőrzi a biztonságot.
 
 ### Eredeti név megtartása
 
@@ -124,6 +154,14 @@ Szűrés után csak az átalakítani kívánt szereplőket jelölje be, és zár
 
 ### Névkapcsolatok ellenőrzése
 
+Az alkalmazás alapértelmezés szerint az azonos nevű szereplők keresése előtt kiszűri a kisbetűs közszavakat, például a `you` és a `woman` szót. A kis- és nagybetűket nem megkülönböztető írásrendszereknél az adott nyelv megszólításait és szóhatárait vizsgálja.
+
+Alapértelmezés szerint a csak a fordításban szereplő általános megnevezés miatt nem kell ellenőrizni a sort. Az alkalmazás a mondat eleji névmásokat az utánuk következő szöveg alapján ismeri fel. Ha a megnevezés egy szereplő neve, jelölje tulajdonnévként.
+
+A csak a fordításban szereplő egyes leírásokat, foglalkozásokat és médiacímkéket a program szereplőnként csoportosítja. Nézze meg a példákat, és erősítse meg az automatikus módot a soronkénti ellenőrzéshez. A függő sorok szereplő szerint szűrhetők. Egyértelmű fordítás esetén közszónál vagy a névelő kezdőbetűjének eltérésekor is kaphat összekapcsolási javaslatot. Megerősítés előtt ellenőrizze. A csak a fordításban szereplő ismert neveket a program narancssárgával emeli ki ellenőrzésre.
+
+Az új névjelöltek keresésekor az alkalmazás kiszűri a gyakori viszonyszókat, a csupa nagybetűvel írt kiáltásokat és az általános címkéket. Német szövegben és a kis- és nagybetűket nem megkülönböztető írásrendszerekben nem a nagybetűkből következtet a nevekre. A „Szereplők és megszólítások” lapon a forrásnyelv alapján különíti el a foglalkozásneveket az egyéb megszólításoktól és az általános címkéktől. A névmásokat és a csoportokat jelölő szavakat nem sorolja a foglalkozásnevek közé.
+
 Az áttekintőből közvetlenül eljuthat az elbírálást igénylő bejegyzésekhez. Ha több szereplő ugyanabból a változóból kapja a nevét, a „Szereplők és megszólítások” lapon adhatja meg, hogy a szövegben kinek a fordított nevét használja a rendszer, a szereplők továbbra is külön maradnak.
 
 1. A **Közvetlenül összekapcsolható** részen válasszon ki egy mondatot a bal oldalon, a jobb oldalon vetheti össze az eredeti szöveget, a jelenlegi fordítást és a kapcsolat előnézetét. Egy mondat megerősítése után automatikusan a következőre ugrik.
@@ -135,7 +173,7 @@ A „Feldolgozva” részen több oldalon át bejelölve kattintson a „Kivála
 
 A **Feldolgozva** részen szűrjön a **Mellőzve** értékre, jelöljön ki mondatokat, majd kattintson a **Mellőzés visszavonása** gombra. Ha az eredeti kapcsolat még érvényes és a szöveg nem változott, az eredeti kapcsolat helyreáll. Ha egy régebbi verzió nem mentette a kapcsolatokat, a szereplő érvénytelen lett, vagy a szöveg módosult, a rendszer megtartja a jelenlegi szöveget, és újraegyezteti a neveket.
 
-Az ellenőrzési listák fejlécében lévő jelölőnégyzet kijelöli az adott kategória összes, a szűrésnek megfelelő oldalát. Az AI-ellenőrzés indítása előtt ellenőrizze a beküldendő mennyiséget, a meglévő eredmények kezelési módját és a speciális beállításokban megadott tokenkeretet. A névellenőrzés csak javaslatokat is készíthet, de automatikusan is alkalmazhatja a feltételeknek megfelelő eredményeket. A köteg visszavonása megtartja a későbbi módosításokat.
+A sor eleji jelölés több oldalon át megmarad. A fejléc jelölőnégyzete csak ezt az oldalt váltja, a mellette lévő „Szűrt eredmények kijelölése” az összes oldalra kiterjed. Az AI-ellenőrzés indítása előtt ellenőrizze a beküldendő mennyiséget, a meglévő eredmények kezelési módját és a speciális beállításokban megadott tokenkeretet. A névellenőrzés csak javaslatokat is készíthet, de automatikusan is alkalmazhatja a feltételeknek megfelelő eredményeket. A köteg visszavonása megtartja a későbbi módosításokat.
 
 - Csak javaslatok készítése
 - Kiegyensúlyozott (ajánlott) · A magas megbízhatóságú eredmények automatikusan alkalmazásra kerülnek, a többi javaslat marad, vagy kézi megerősítésre vár.
@@ -156,7 +194,7 @@ Fordítás indítása → Összes lefordítatlan fordítása / A szűrt eredmén
 
 ### Beágyazott szövegek ellenőrzése
 
-Új projekt létrehozása és a verzió frissítése után a háttér automatikusan, helyi szabályokkal átvizsgálja a beágyazott szövegeket, modell hívása nélkül. A folyamatot az áttekintő oldalon követheti, vagy a karakterláncok oldalon nyithatja meg a **Beágyazott szövegek ellenőrzése** lapot. Régebbi projekteknél és kézzel módosított forráskód esetén kattintson az **Újravizsgálat** gombra.
+A projekt létrehozásakor a feladat jelzi a beágyazott szövegek keresésének és a nevek párosításának előrehaladását. A feladat csak a két helyi, modellhívás nélküli lépés után fejeződik be. A verzió frissítése után a háttér automatikusan, helyi szabályokkal átvizsgálja a beágyazott szövegeket, modell hívása nélkül. A folyamatot az áttekintő oldalon követheti, vagy a karakterláncok oldalon nyithatja meg a **Beágyazott szövegek ellenőrzése** lapot. Régebbi projekteknél és kézzel módosított forráskód esetén kattintson az **Újravizsgálat** gombra.
 
 1. Válasszon szöveget a bal oldalon, és a jobb oldalon automatikusan megjelenik a döntés indoklása, a forráskód környezete és az alkalmazás módja. Szűrhet szöveg, fájl és típus szerint.
 2. A **Kinyerésre javasolt** elemek a szűrt eredményekből több oldalon át is hozzáadhatók. Az **Elbírálást igényel** részen kézzel is feldolgozhatja a bejegyzéseket, vagy igény szerint AI-előzetes ellenőrzést kérhet. A csak erőforrás- vagy logikai célra használt és kihagyásra ítélt szöveg a **Kihagyásra javasolt** részbe kerül. A **Kockázatok vannak** részen megjelenítési és logikai célok is előfordulhatnak, ezért ellenőrizze a forráskódot. Bejelölés után több oldalon át is kihagyhatók vagy felvehetők az alkalmazandók közé, a kockázatos elemek felvételekor külön figyelmeztetés jelenik meg.
@@ -192,21 +230,25 @@ A „Több” menüben nyissa meg a stílusútmutatót, írja le kézzel a köve
 A „Leállítás az aktuális köteg után” lehetőség megvárja a már elküldött kérések visszatérését és mentését, új köteget és újrapróbálást nem indít. Az azonnali megszakítás bontja a kérést, a szolgáltató így is számlázhat.
 
 Hiba vagy megszakítás után először a Feladatközpontban ellenőrizze az eredeti feladatot. Újrapróbáláskor csak az eredeti hatókör befejezetlen bejegyzései pótlódnak. Ha a hatókör nem erősíthető meg, térjen vissza az eredeti oldalra, és válasszon újra. A már elküldött kérések továbbra is számlázva lehetnek.
+
+Párbeszédek vagy felületszövegek kötegelt fordításakor a válaszfolyam megszakadása után az alkalmazás automatikusan újrapróbálkozik. Kérésenként összesen legfeljebb 3 próbálkozás lehetséges, amelyekért többször is felszámíthatnak díjat. Ha a válasz elejére vagy folytatására várva lejár az időkorlát, a feladat leáll.
+
 ## 7. Szójegyzék
 
 ![Szójegyzék](../screenshots/05-glossary.png)
 
 A szójegyzék bekapcsolása után az érintett kifejezések hivatkozásként szolgálnak a későbbi fordításokhoz. A kifejezések módosítása nem írja át a meglévő fordításokat.
 
-- **Új kifejezés**: adja meg az eredeti szöveget (kötelező), a fordítást és a típust (játékkifejezés / UI-kifejezés)
-- **Keresés**: közelítő keresés az eredeti szövegben vagy a fordításban; az „Eredeti szöveg”, „Fordítás”, „Forrás” és „Létrehozva” oszlopfejlécre kattintva rendezhet
+- **Hozzáadás**　Eredeti szöveg (kötelező) · Fordítás · Szövegforrás (Párbeszédek / UI-karakterláncok / Nincs megadva)
+- **Bevitel módja**　AI / Kézi / Importálás / Névellenőrzés
+- **Keresés**: közelítő keresés az eredeti szövegben vagy a fordításban; az „Eredeti szöveg”, „Fordítás”, „Bevitel módja” és „Létrehozva” oszlopfejlécre kattintva rendezhet
 - **Kattintson a fordításra a szerkesztéshez**: ha az AI pontatlanul fordított egy kifejezést, kattintson rá, és javítsa ki, a módosítás a későbbi fordításokban azonnal érvényesül
 - **Törlés**: második megerősítés szükséges
 
 A sor eleji jelölés több oldalon át megmarad. A fejléc jelölőnégyzete csak ezt az oldalt váltja, a mellette lévő „Szűrt eredmények kijelölése” az összes oldalra kiterjed.
 
-- **Kiválasztott fordítások törlése**　Csak a kiválasztott kifejezések fordítását törli, az eredeti szöveg, a típus és a forrás megmarad.
-- **Kiválasztott kifejezések törlése**　Véglegesen törli a kiválasztott kifejezéseket és a fordításukat, ez a művelet nem vonható vissza.
+- **Kiválasztott fordítások törlése**　Csak a kijelölt fordítások törlődnek. Az eredeti szöveg, a szövegforrás és a bevitel módja megmarad.
+- **Kiválasztott bejegyzések törlése**　Véglegesen törli a kiválasztott bejegyzéseket és a fordításukat, ez a művelet nem vonható vissza.
 
 ## 8. Exportálás / importálás
 
@@ -264,11 +306,27 @@ Az alkalmazás a játékszkripteket futtatás nélkül elemzi, és a története
 
 ## 11. Játék exportálása
 
+Ha felismerhető az üres mezőhöz tartozó alapértelmezett név, csak ez jelenik meg lefordítva. A játékos által beírt nevek változatlanok maradnak. Fordítsa le az alapértelmezett nevet, majd exportálja újra a játékot. A választást nem rögzítő régi mentésekben az alapértelmezettel azonos beírt név is lefordítva jelenhet meg.
+
+- **Eredeti szerkezetű ZIP**　Sikeres exportáláskor felülírja az azonos nevű fájlt.
+- **Csomagok platformonként**　Válasszon legalább egy platformot (PC / macOS / Android). A csomagok kötegenként és platformonként megmaradnak.
+- **Exportálás előtti ellenőrzés → Exportálási előnézet**　Az automatikus javítás módosíthatja a fordításokat, és modellhasználati díjjal járhat.
+
+Android-exportáláskor a letöltés beleszámít a teljes folyamatba. Az átvitt adatmennyiség a folyamatjelző felett látható. Ha a teljes méret ismeretlen, csak a mért letöltött adatmennyiség látható, százalék nélkül. Másoláskor, csomagoláskor és az APK erőforrásainak ellenőrzésekor ugyanazon sáv felett látható a feldolgozott adatmennyiség. Aláíráskor és az aláírás ellenőrzésekor az eltelt idő jelenik meg másodpercben.
+
+Csomagold ki a teljes Android ZIP-et, majd telepítsd az APK-t a README.txt alapján. Első indításkor válaszd ki a mappát vagy egyszerre az összes .rtdata fájlt. A telepítési útmutató és az alkalmazásban a részek kiválasztására vonatkozó üzenetek a projekt célnyelvén jelennek meg. A rendszer fájlválasztója az eszköz nyelvét használja.
+
 ![Játék exportálása](../screenshots/06-export.png)
+
+**Névkonfliktusok feloldása** · Bejelölve → Újrafordítás AI-val → Megerősítés → Mentés
+
+Csak vázlat készül. Díjat számíthatnak fel.
 
 Javítsa ki egyenként a megrongálódott változókat vagy címkéket, különben ezek a bejegyzések exportáláskor az eredeti szöveget tartják meg. Ha a fordítás ütközik az azonos nevű kifejezéssel vagy szereplővel, a bejegyzés fordítása az irányadó.
 
-Tételenkénti javítás → Mentés
+Fordítás ellenőrzése → Nevek / Karakterláncok / Párbeszédek → Fordítás felülvizsgálata → Mentés
+
+Eredeti: `%dHP` · Hiba `HP` · Fordítás felülvizsgálata `%d HP`
 
 ### Nyelvváltás módja
 
@@ -290,7 +348,7 @@ Exportáláskor a rendszer ellenőrzi a fordítási hibákat. Az automatikus jav
 
 A visszafejtés során keletkezett `.rpy` fájlok automatikusan eltávolításra kerülnek, az exportált csomag a játék saját szkriptbájtkódjával fut. A fordítási fájlokat a játékmotor az első indításkor fordítja le. A régebbi alkalmazásverzióval létrehozott projektekben nincs ilyen mentés, az exportált csomag az SDK-val újrafordított bájtkódot tartalmazza, amire az exportoldal és a feladatnapló figyelmeztet.
 
-A kész zip az `exports/<projektnév>/<projektnév>-translated.zip` helyen található, kicsomagolás után közvetlenül futtatható. Az oldalon az „Exportmappa megnyitása” gombbal közvetlenül odajuthat.
+**Eredeti szerkezetű ZIP**　A kész zip az `exports/<projektnév>/<projektnév>-translated.zip` helyen található, kicsomagolás után közvetlenül futtatható. Az oldalon az „Exportmappa megnyitása” gombbal közvetlenül odajuthat.
 
 Először tekintse meg a célnyelv mintáit és a hiányzó karakterekre vonatkozó figyelmeztetést. Az előnézet csak részleges karakterellenőrzésre alkalmas, exportálás után a játékban is ellenőrizze a sortöréseket, a jobbról balra írást, az összekapcsolt írást, a menük levágását és a visszaváltást az eredeti verzióra.
 
@@ -298,7 +356,11 @@ Először tekintse meg a célnyelv mintáit és a hiányzó karakterekre vonatko
 
 ### Verzió frissítése
 
+Mentse a módosításokat, zárja be a projekt lapját, majd keresse meg a projektet a kezdőlap projektkönyvtárában.
+
 Válassza az új játékverziót (könyvtárat vagy zipet). A meglévő fordítások, nevek, kifejezések és a stílusútmutató megmaradnak. A lefordított szövegek az eredeti alapján automatikusan öröklődnek, csak az új vagy módosult szövegeket kell lefordítani. Frissítés előtt automatikus mentés készül, amely visszaállítható.
+
+A frissítéshez ugyanannak a játéknak más platformra készült változata is használható. Megosztás előtt ellenőrizze a projektcsomagot, mert megőrzi az eltávolított szövegeket és fordításaikat. A fordítás csak akkor áll vissza automatikusan, ha az eredeti szöveg ugyanabba a szkriptegységbe és nyelvi rétegbe tér vissza, és pontosan egy egyezés van.
 
 Projektkezelés → Frissítési jelentés
 
@@ -353,6 +415,8 @@ Sortöréshez használja a sablon szokásos sortörését, a címkék nem befoly
 
 ## 14. Alkalmazásnaplók
 
+Kezdőlap → Beállítások → Alkalmazásnaplók
+
 Az „Alkalmazásnaplók” lapon kereshet a megőrzési időszakon belüli naplók között, és szűrhet szint és modul szerint. Kattintson egy eseményre az idővonalon vagy a listában a részletek megtekintéséhez. Az automatikus frissítéshez kapcsolja be a „Legújabb naplók követése” lehetőséget.
 
 Az alkalmazásnaplók naponta mentődnek ezen a gépen. Alapértelmezés szerint 30 napig maradnak meg, ez a naplóbeállításokban módosítható.
@@ -364,15 +428,18 @@ A „Naplóbeállítások” lapon megtekintheti a naplómappát, exportálhatja
 Az alkalmazásnapló és a kérésnapló idővonala is támogatja a görgetéssel nagyítást, a húzással mozgatást és a Shift nyomva tartásával görgetést. A nyílbillentyűkkel válasszon eseményt, a „Megkeresés” gombbal térjen vissza a kiválasztott elemhez.
 ## 15. Ütemezett feladatok
 
-Lehetővé teszi a feladatok automatikus futtatását a megadott időpontban. Tipikus felhasználás a kötegelt fordítás a modellszolgáltatás olcsóbb időszakában: állítsa be lefekvés előtt, és másnap nézze meg az eredményt. Hozza létre az oldalsáv „Folyamat → Ütemezett feladatok” menüjében, a beállítható paraméterek megegyeznek a közvetlen végrehajtáséval (fordítási hatókör, névkezelés, exportálási beállítások stb.), és adja meg a **célprojektet**: a megadott időpontban a rendszer a projekt számára önállóan épít erőforrásokat, nem függ attól, melyik projekt van megnyitva a felületen.
+Lehetővé teszi a feladatok automatikus futtatását a megadott időpontban. Tipikus felhasználás a kötegelt fordítás a modellszolgáltatás olcsóbb időszakában: állítsa be lefekvés előtt, és másnap nézze meg az eredményt. Hozza létre az oldalsáv „Kezdőlap → Folyamat → Ütemezett feladatok” menüjében, a beállítható paraméterek megegyeznek a közvetlen végrehajtáséval (fordítási hatókör, névkezelés, exportálási beállítások stb.), és adja meg a **célprojektet**: a megadott időpontban a rendszer a projekt számára önállóan épít erőforrásokat, nem függ attól, melyik projekt van megnyitva a felületen.
+
+A projekt átnevezésekor az ütemezett feladatok átveszik az új projektnevet, és szünetelnek. Ellenőrzés után újra engedélyezheti őket. A projekt törlésekor az ütemezések érvényüket vesztik. Az azonos néven létrehozott új projekt nem örökli őket.
 
 - **Visszaszámlálás**: késleltetés beállítása perc, óra vagy nap szerint, egyszeri futás után automatikusan kikapcsol.
 - **Időpont**: a megadott időpontban egyszer lefut, vagy beállítható **naponkénti ismétlésre**;
 - **Időablak**: minden nap a HH:MM–HH:MM időablakban automatikusan elindul (átnyúlhat éjfélen, például 23:00–05:00), **az időablak lejártakor a futó feladatok automatikusan megszakadnak** (a jelenlegi köteg lezárása), választható egyszeri vagy naponkénti ismétlés.
 
 - A kimaradt időpontokat vagy időablakokat a rendszer **nem pótolja** (ha a számítógép ki van kapcsolva, vagy a szolgáltatás nem fut, egyszerűen kihagyja);
-- Az elindított feladatok a Feladatközpontba kerülnek (alsó állapotsáv vagy harang ikon), ahol a folyamat, a hibák és a megerősítések is kezelhetők. A jóváhagyást igénylő feladatok, például a beágyazott szöveg kinyerése, a Feladatközpontban „Megerősítésre vár” állapotban állnak meg;
-- Támogatott feladattípusok: párbeszéd/UI kötegelt fordítása, nevek fordítása és elemzése, játék exportálása, beágyazott szöveg kinyerése, a felületi szövegek forráshivatkozásainak újraépítése, történet- és kapcsolattérkép készítése, projektcsomag exportálása, sikertelen bejegyzések újrapróbálása.
+- Az elindított feladatok a Feladatközpontba kerülnek, ahol a folyamat, a hibák és a megerősítések is kezelhetők. A jóváhagyást igénylő feladatok, például a beágyazott szöveg kinyerése, a Feladatközpontban „Megerősítésre vár” állapotban állnak meg;
+- 15 feladattípust ütemezhet. A beágyazott szöveg automatikus keresése csak helyi szabályokat használ, nem hívja meg a modellt, és nem kér megerősítést. Az ellenőrzés csak az eredeti játék célprojekthez már hozzárendelt biztonsági másolatára terjed ki.
+- Támogatott feladattípusok: párbeszéd/UI kötegelt fordítása, nevek fordítása és szereplők elemzése külön vagy együtt, játék exportálása, beágyazott szöveg kinyerése, a felületi szövegek forráshivatkozásainak újraépítése, történet- és kapcsolattérkép készítése, projektcsomag exportálása, sikertelen bejegyzések újrapróbálása.
 
 Az ütemezett feladat a feladathoz tartozó projektből olvassa a szabályokat. Meg nem erősített sablon esetén ezúttal nem küld modellkérést. Nézze meg a Feladatközpont legutóbbi állapotát, nyissa meg az adott projektet, indítsa el kézzel ugyanazt a műveletet, és ellenőrizze a sablont.
 
@@ -386,9 +453,9 @@ Kapcsolja be a bal oldali „Beállítások → MCP-hozzáférés” lapon. A v�
 http://127.0.0.1:7861/mcp/
 ```
 
-A portot a `PORT` környezeti változó adja meg, alapértelmezés szerint 7861. A beállítások oldal megjeleníti a tényleges címet, és egyetlen kattintással másolható.
+A `PORT` környezeti változó határozza meg a helyi szolgáltatás előnyben részesített portját (alapértelmezés szerint 7861). Az MCP a helyi szolgáltatás által ténylegesen használt porton érhető el. Ha a cím megváltozik, másolja ki egy kattintással az új MCP-címet a beállításokból, és frissítse a külső kliensekben.
 
-Általános MCP-kliens: a transport legyen Streamable HTTP, az URL pedig a fenti végpont. Ha van beállítva token, adja hozzá a `Authorization: Bearer <token>` kérésfejlécet.
+Általános MCP-kliens: a transport legyen Streamable HTTP, az URL pedig a beállításokban látható aktuális cím. Ha van beállítva token, adja hozzá a `Authorization: Bearer <token>` kérésfejlécet.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -400,7 +467,11 @@ Alapértelmezés szerint a „Válogatott” magas szintű munkafolyamat-eszköz
 
 A hatókör módosítása után csatlakoztassa újra a klienst, és frissítse az eszközlistát.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Hosszú feladatok folyamata
 
@@ -428,7 +499,7 @@ A játék exportálásához legalább egy betűtípusnak lennie kell az alkalmaz
 
 ## 18. Betűtípus-beállítások
 
-A projekt betűtípus-beállításai és a betűtípusfájllal rendelkező export előnézetei együtt mutatják a célnyelvet és a felület nyelvét, ha a két nyelv azonos, csak egyszer. A rögzített angol összehasonlítás megszűnt. Az előnézet csak néhány karaktert mutat. Először tekintse meg a mintákat és a hiányzó karakterekre vonatkozó figyelmeztetést. Exportálás után a játékban is ellenőrizze a sortöréseket, a jobbról balra írást, az összekapcsolt írást, a menük levágását és a visszaváltást az eredeti verzióra.
+A projekt betűtípus-beállításai és a betűtípusfájllal rendelkező export előnézetei együtt mutatják a célnyelvet és a felület nyelvét, ha a két nyelv azonos, csak egyszer. Ha a játék eredeti nyelve ismert és mindkét nyelvtől eltér, a projekt betűtípus-beállításaiban ezen a nyelven is megjelenik egy szövegminta. Az előnézet csak néhány karaktert mutat. Először tekintse meg a mintákat és a hiányzó karakterekre vonatkozó figyelmeztetést. Exportálás után a játékban is ellenőrizze a sortöréseket, a jobbról balra írást, az összekapcsolt írást, a menük levágását és a visszaváltást az eredeti verzióra.
 
 Itt döntheti el, hogy exportáláskor az egyes játékbetűtípusok helyett mi kerüljön. A beállítások a projektben tárolódnak, a módosítások csak az újbóli exportáláskor lépnek életbe.
 
@@ -443,6 +514,10 @@ Itt döntheti el, hogy exportáláskor az egyes játékbetűtípusok helyett mi 
 Ha nincs előnézhető betűtípusfájl, az oldal ezt közvetlenül jelzi. A böngésző által közvetlenül nem értelmezhető betűtípusoknál, beleértve a `.ttc` formátumot, a program motorja által készített képes előnézetet próbál megjeleníteni, de nem garantál minden karakterformát. Maga a csere nem sérül.
 
 ## 19. Használati statisztika
+
+Kezdőlap → Beállítások → Használati statisztika
+
+Az automatikus frissítés megtartja az oldalt, a rendezést és a görgetési pozíciót. A jelentés felsorolja az azonosított hiányzó egységárakat és az egyes árak által érintett kérések számát.
 
 Válasszon kezdő és záró dátumot, és szűrjön projekt, szolgáltató, modell, feladat vagy állapot szerint. A trendet megtekintheti óránként, naponta, havonta vagy évente. Színezze a megjelenítést modell, tokentípus vagy projekt szerint, és rámutatva nézze meg az egyes tételek felhasználását. Egy oszlopra kattintva megtekintheti az adott időszakot.
 
@@ -460,13 +535,33 @@ Alapértelmezés szerint csak a mentés után küldött kérések árazódnak. A
 
 A szolgáltató vagy az API-cím módosítása után állítsa be újra az egységárakat.
 
+**Kezdőlap → Beállítások → Használati statisztika → Kvóták és költségkeretek · Csak helyben**
+
+- **Egyidejű kérések közös korlátja · RPM · TPM** A korlátok minden projektre együtt érvényesek. Az RPM a percenkénti kéréseket, a TPM a percenkénti tokeneket korlátozza. 0 esetén nincs korlát.
+- **Napi költségkeret** A figyelmeztetés csak értesít. A szigorú költségkeret blokkolja a kéréseket, ha kevés a fedezet, hiányzik az egységár vagy nincs igazolt díjplafon. Állítsa be a napi korlátot pénznem és UTC-eltolás szerint. A szigorú költségkeret minden próbálkozás előtt, ismétléskor is lefoglalja a számlázható be- és kimenet maximális díját. Ismeretlen egyenleg vagy nem fedezett pénznem esetén is blokkolja a kérést.
+- **A modell számlázható bemenetének felső határa (Token)** Adja meg a szolgáltatóval egyeztetett kérésenkénti korlátot, beleértve az üzeneteket, eszközöket és gyorsítótárat.
+- **Ellenőrzendő → Költség ellenőrzése** A szolgáltató számlája alapján töltse ki. Ismeretlen költségnél ne adjon meg 0-t. Ne írjon be kulcsot vagy üzenettartalmat. Túllépéskor az „Elszámolva” részben ellenőrizze a költséget újabb kérések küldése előtt.
+
 > A v0.5.16 verzióról frissítve a megőrzött régi kérésrészletek megtekinthetők, de nem kerülnek be a használati összesítésbe. A korábbi költségek ellenőrzéséhez a szolgáltató számláját vegye alapul.
 
 ## 20. Preferenciák
 
+**Preferenciák → LAN-szolgáltatás** · Alapból kikapcsolva. Bekapcsolás után HTTPS-en érhető el. Csak megbízható hálózaton engedélyezze. A bejelentkezett felhasználók projekteket módosíthatnak, feladatokat indíthatnak és fizetős modelleket használhatnak.
+
+Alapértelmezés szerint a helyi szolgáltatás először a 7861-es, a LAN-szolgáltatás pedig a 7862-es porttal próbálkozik. Ha az előnyben részesített port foglalt vagy a rendszer számára van fenntartva, a szolgáltatás automatikusan szabad portot választ, és megjeleníti az előnyben részesített és a tényleges címet is. A beállítások nem változnak. A következő indításkor a szolgáltatás ismét az eredeti porttal próbálkozik először. Az aktuális HTTPS-címet a LAN-szolgáltatás beállításaiban találja.
+
+Ha hálózatváltás után a régi cím már nem működik, ellenőrizze a számítógéphez javasolt helyi IPv4-címet, majd kattintson az „Alkalmazás” gombra. Ha üresen hagyja a jelszómezőt, a jelenlegi jelszó marad érvényben.
+
+- LAN-hozzáférés engedélyezése → LAN IPv4 → Port (7862) → Jelszó (Legalább 12 karakter) → Alkalmazás
+- `https://192.168.1.10:7862` · Felhasználónév `rt` · Belépés előtt ellenőrizze az önaláírt tanúsítvány SHA-256 ujjlenyomatát.
+- Környezeti változók vezérlik · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Legalább 12 karakter)
+- **Fájl kiválasztása** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Útvonal → Közvetlen olvasás feltöltés nélkül. A főcsomag és részei együtt kiválaszthatók.
+  - LAN → HTTPS
+
 Az alkalmazás nyelve alapértelmezés szerint követi a rendszert. A preferenciákban módosítható a felület, a teljes promptok és az újonnan generált elemzési leírások nyelve. Az új projektek alapértelmezett célnyelve követi az alkalmazást, de a preferenciákban vagy a projekt létrehozásakor módosítható. A meglévő projektek megtartják rögzített célnyelvüket. A felület nyelvének váltása nem írja át a játékfordításokat, a korábbi elemzéseket és a futó feladatokat. A következő ütemezett feladat indításakor az aktuális alkalmazásnyelv érvényesül.
 
-A preferenciák mentése automatikus. Ha a mentés nem sikerül, kattintson a „Mentés újrapróbálása” gombra. Az adatmappa migrálása továbbra is külön megerősítést igényel.
+A preferenciák mentése automatikus. Ha a mentés nem sikerül, kattintson a „Mentés újrapróbálása” gombra. Az adatmappa migrálása továbbra is külön megerősítést igényel. A Névjegy és a frissítések keresése a Preferenciákban érhető el.
 
 Ha régebbi verzióról frissít nem kínai rendszeren, először ellenőrizze az alkalmazás nyelvét. A régi egyszerűsített kínai egyéni sablonok továbbra is az egyszerűsített kínai alatt maradnak. Ha továbbra is használni szeretné őket, váltson vissza egyszerűsített kínaira, vagy a promptbeállításokban másolja át őket az aktuális nyelv piszkozatába, ellenőrizze, majd mentse.
 
@@ -498,13 +593,21 @@ Az aktív réteg megkülönbözteti a kis- és nagybetűket. A csak olvasható r
 
 ## 22. Projekt áttekintése
 
-A beállítás után a projektkönyvtár ellenőrzőlistát mutat a modell beállításától a játék exportálásáig és próbafuttatásáig. A projekt megnyitása után az áttekintőben folytathatja, de bármikor megnyithatja a jobb felső sarokban a „Súgó és névjegy → Kezdeti lépések” menüt, és a kívánt lépésre ugorhat.
+Nyissa meg a Feladatközpontot a kezdőlap oldalsávjáról. A projekten belül a felső sávból nyissa meg a Feladatközpontot. A projekt oldalsávján nincs ilyen menüpont. A lapsávon témát válthat, a Preferenciákban pedig megtekintheti a verziószámot és frissítéseket kereshet.
 
 Fordítás előtti ellenőrzések → Névkapcsolatok ellenőrzése / Beágyazott szövegek ellenőrzése
 
 Először ellenőrizze a neveket, a kifejezéseket és a stílust, majd fordítsa kötegekben a felületet és a párbeszédeket. Exportálás előtt ellenőrizze a betűtípusokat, a változókat és a címkéket. A kész csomag kicsomagolása után ténylegesen tesztelje a menüket, a mentéseket és az elágazásokat.
 
 ### Feladatközpont
+
+A projektekben állapotsor és kihúzható feladatpanel is elérhető. A háttérfeladatok akkor is folytatódnak, ha visszatér a kezdőlapra vagy bezárja a projekt lapját.
+
+Ha egy régi feladatról egyértelműen megállapítható, hogy melyik projekthez tartozik, abban a projektben csak olvasható módban jelenik meg. Ha a projekt nem azonosítható egyértelműen, a bejegyzést a kezdőlap Feladatközpontjában tekintheti meg.
+
+A mérhető lépéseknél a teljes folyamatjelző felett látható a feldolgozott és a teljes mennyiség, például `12/30` vagy `80/200 MiB`.
+
+A folyamatjelző alatti napló időbélyeggel mutatja a szakaszokat, a kötegeket és az eredményeket. Az alkalmazás elutasítja a futó feladattal ütköző új feladatokat és szokásos módosításokat. Amíg a modell fordít, kézzel mentheti a fordításokat. Az adatvesztéssel járó műveleteket, például az érintett fordítások tömeges törlését ilyenkor letiltja a rendszer. Próbálja újra, ha a futó feladat véget ért.
 
 A böngésző bezárása után a feladatok tovább futnak, amíg a háttérszolgáltatás működik. Az interfész újranyitásakor megtekintheti a folyamatot. A szolgáltatásból kilépve a feladatok megszakadnak.
 

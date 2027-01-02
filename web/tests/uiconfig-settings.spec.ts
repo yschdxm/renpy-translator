@@ -175,6 +175,27 @@ describe('SettingsPage 模型配置页', () => {
     document.body.innerHTML = ''
   })
 
+  it('切换服务商后不展示上一个服务商的模型结果', async () => {
+    const router = makeRouter()
+    await router.push('/settings')
+    const wrapper = mount(SettingsPage, { global: { plugins: [router] } })
+    await flushPromises()
+    await findButton(wrapper, '新建配置')!.trigger('click')
+    await flushPromises()
+    const provider = wrapper.getComponent(NModal).getComponent(NSelect)
+    let done!: () => void
+    vi.mocked(api.post).mockReturnValueOnce(new Promise(resolve => {
+      done = () => resolve({ models: ['stale-model'] })
+    }))
+    await findButton(wrapper, '获取模型列表')!.trigger('click')
+    provider.vm.$emit('update:value', 'custom')
+    done()
+    await flushPromises()
+    expect(toastOk).not.toHaveBeenCalled()
+    expect(findButton(wrapper, '获取模型列表')!.props('loading')).toBe(false)
+    wrapper.unmount()
+  })
+
   it('无配置时显示空态，有配置时显示激活与需补全容量徽标及格式化窗口', async () => {
     setupGetMocks([])
     const router = makeRouter()

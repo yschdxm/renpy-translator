@@ -21,9 +21,10 @@ import asyncio
 import json as _json
 import re
 import shutil
-import zipfile
+from services.game_sources import extract_game_zip  # noqa: F401
 from datetime import datetime
 from functools import partial
+from services.transfer_progress import subprogress, timed_check, tracked
 from pathlib import Path
 
 from logger import TranslationLogger
@@ -36,7 +37,9 @@ from services.game_pipeline import (  # noqa: F401（_unrpyc_python_exe/copy_gam
     unpack_and_decompile,
 )
 from services.original_rpyc import backup_original_rpyc
-from services.translation_targets import Target, from_db, infer_locale, resolve, save_target
+from services.translation_targets import Target, classify_identifier, from_db, infer_locale, resolve, save_target
+from services.translation_import import prepare_target_files
+from services.translation_anchors import restore_dialogue_anchors
 
 # 中文相关语言目录名（小写匹配）
 CHINESE_LANG_NAMES = {
@@ -46,33 +49,38 @@ CHINESE_LANG_NAMES = {
 }
 
 
-def existing_target_files(game_work_dir: Path, target: Target, normalize=False) -> int:
-    """只检查所选译本，禁止删除混层目录或凭单个不匹配的层猜测。"""
+def _inspect_target(game_work_dir: Path, target: Target) -> tuple[Path | None, int, set[str]]:
+    """只读检测。目录名与脚本层名独立，大小写不同的层不能合并。"""
     root = game_work_dir / 'game' / 'tl'
     if not root.is_dir():
-        return 0
+        return None, 0, set()
     candidates = [p for p in root.iterdir() if p.is_dir() and
                   (p.name == target.directory or infer_locale(p.name) == target.locale)
                   and (any(p.rglob('*.rpy')) or any(p.rglob('*.rpyc')))]
     if not candidates:
-        return 0
+        return None, 0, set()
     if len(candidates) != 1:
         raise ValueError('存在多个目标语言目录，请核对后重试')
     folder = candidates[0]
     files = list(folder.rglob('*.rpy'))
+    layers = set()
     for path in files:
-        layers = set(re.findall(r'(?m)^[ \t]*translate[ \t]+(?!None[ \t]+python[ \t]*:)(\w+)[ \t]+',
-                                path.read_text(encoding='utf-8-sig', errors='replace')))
-        if layers - {target.layer}:
-            raise ValueError(f'tl/{target.directory} 中有其他翻译层，请核对后重试')
+        layers.update(re.findall(r'(?m)^[ \t]*translate[ \t]+(?!None[ \t]+python[ \t]*:)(\w+)[ \t]+',
+                                 path.read_text(encoding='utf-8-sig', errors='replace')))
     dest = root / target.directory
-    if folder.name != dest.name:
-        if not files or (dest.exists() and not dest.samefile(folder)):
-            raise ValueError('目标目录归属不明，请核对后重试')
-        if normalize:
-            folder.rename(dest)
-            folder = dest
-    return len(files) + sum(1 for _ in folder.rglob('*.rpyc'))
+    if folder.name != dest.name and (not files or (dest.exists() and not dest.samefile(folder))):
+        raise ValueError('目标目录归属不明，请核对后重试')
+    return folder, len(files) + sum(1 for _ in folder.rglob('*.rpyc')), layers
+
+
+def existing_target_files(game_work_dir: Path, target: Target, normalize=False) -> int:
+    """仅允许同一目标语言的译本。检测本身不修改文件。"""
+    folder, count, layers = _inspect_target(game_work_dir, target)
+    if any(classify_identifier(layer, target) not in ('exact', 'alias') for layer in layers):
+        raise ValueError(f'tl/{target.directory} 中有其他翻译层，请核对后重试')
+    if normalize and folder and folder.name != target.directory:
+        folder.rename(folder.with_name(target.directory))
+    return count
 
 
 def remove_target_files(game_work_dir: Path, target: Target) -> None:
@@ -224,26 +232,6 @@ def cleanup_conflicts(game_dir: Path, logger: TranslationLogger = None):
                     rpy_file.unlink()
 
 
-def extract_game_zip(zip_path, extract_dir: Path, progress_cb=None) -> str:
-    """解压游戏 zip（同步，调用方放 executor）。progress_cb(current, total)。
-
-    返回解压出的游戏目录（zip 内只有一个顶层目录时返回该目录）。
-    失败抛异常。
-    """
-    extract_dir.mkdir(exist_ok=True)
-    with zipfile.ZipFile(zip_path, 'r') as zf:
-        members = zf.namelist()
-        total = len(members)
-        for i, member in enumerate(members):
-            zf.extract(member, str(extract_dir))
-            if progress_cb:
-                progress_cb(i + 1, total)
-    entries = list(extract_dir.iterdir())
-    if len(entries) == 1 and entries[0].is_dir() and entries[0].name != 'game':
-        return str(entries[0])
-    return str(extract_dir)
-
-
 # SDK 的精简标准库可能缺游戏脚本 init 阶段 import 的模块：这类模块作者
 # 通常直接塞进发行包 lib/pythonX.Y（如 Lab Rats 2 在脚本里 import unittest，
 # 其依赖 pprint 就是作者手动放进自带 lib 的），SDK 里没有 → translate 跑
@@ -281,6 +269,83 @@ def heal_missing_module(game_work_dir: Path, output: str):
     return None
 
 
+def _align_screen_assignment(lines, pos, indent):
+    """恢复原脚本缩进比反编译后的 screen 还浅的多行赋值。只处理一条完整语句。"""
+    import ast
+    import tokenize
+    from itertools import islice
+
+    if not re.match(rb' *[a-zA-Z_]\w*\s*=\s*[\[({]', lines[pos]):
+        return False
+    # 由 Python 分词器确定括号闭合处，不把后续 screen 语句纳入 Python 块。
+    it = islice(lines, pos, None)
+    try:
+        tokens = tokenize.generate_tokens(lambda: next(it, b'').decode('utf-8'))
+        for token in tokens:
+            if token.type == tokenize.STRING and token.start[0] != token.end[0]:
+                return False
+            if token.type == tokenize.NEWLINE:
+                end = pos + token.end[0]
+                break
+        else:
+            return False
+        # 分词能定位行尾，但不能证明括号配对或只有一条赋值语句。
+        body = ast.parse(b''.join(lines[pos:end]).lstrip(b' ').decode('utf-8')).body
+        if len(body) != 1 or not isinstance(body[0], ast.Assign) or len(body[0].targets) != 1:
+            return False
+    except (tokenize.TokenError, SyntaxError, UnicodeError, RecursionError):
+        return False
+    following = next((line for line in lines[end:] if line.strip()), None)
+    if following and len(following) - len(following.lstrip()) > len(indent):
+        return False
+    extra = len(indent) + 4 - (len(lines[pos]) - len(lines[pos].lstrip(b' ')))
+    if extra <= 0:
+        return False
+    for index in range(pos, end):
+        if lines[index].strip():
+            lines[index] = b' ' * extra + lines[index]
+    return True
+
+
+def _repair_screen_blocks(work, errors, generated):
+    """仅修复 SDK 报错行之前的空 $。新版 SL Python 块已经携带缩进。"""
+    repairs = {}
+    for error in errors:
+        rel = error[1].replace('\\', '/')
+        if (rel not in generated or not rel.startswith('game/') or '..' in Path(rel).parts
+                or ('one-line python statement does not expect a block' not in error[3]
+                    and 'Indentation mismatch.' not in error[3])):
+            continue
+        repairs.setdefault(rel, set()).add(int(error[2]) - 1)
+    count = 0
+    for rel, positions in repairs.items():
+        path = work / rel
+        if not path.is_file() or not path.resolve().is_relative_to((work / 'game').resolve()):
+            continue
+        lines = path.read_bytes().splitlines(keepends=True)
+        changed = False
+        for pos in positions:
+            if not 0 < pos < len(lines):
+                continue
+            prev = pos - 1
+            while prev >= 0 and not lines[prev].strip():
+                prev -= 1
+            if prev < 0:
+                continue
+            match = re.fullmatch(rb'( +)\$[ \t]*(\r?\n)', lines[prev])
+            if not match or not lines[pos].strip():
+                continue
+            if not lines[pos].startswith(match[1] + b' ') and not _align_screen_assignment(
+                    lines, pos, match[1]):
+                continue
+            lines[prev] = match[1] + b'python:' + match[2]
+            changed = True
+            count += 1
+        if changed:
+            path.write_bytes(b''.join(lines))
+    return count
+
+
 async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
                                 decompiled_rel: list, db,
                                 logger: TranslationLogger,
@@ -292,13 +357,15 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
     None executor 的偏函数）。db 用于回写 decompiled_rpy_files meta；
     progress(pct, text)。返回隔离的 .broken 相对路径列表。
     cancel_event: 可选 threading.Event，置位时终止 SDK 子进程并抛异常。
-    失败抛异常（含 SDK 输出尾部）。
+    失败时仅报告错误类型，避免回显游戏脚本。
     """
     from sdk_manager import SDKManager
     sdk = SDKManager()
     sdk.sdk_path = Path(sdk_path)
 
     target = await run_in_executor(from_db, db)
+    tl_out = game_work_dir / 'game' / 'tl' / target.directory
+    existing = await run_in_executor(lambda: any(tl_out.rglob('*.rpy')))
 
     def _sdk():
         return sdk.generate_translations(str(game_work_dir), target.layer,
@@ -308,17 +375,42 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
     # 如空 scene 块），translate 解析到就整体失败。把报错的
     # 反编译文件隔离（改名 .rpy.broken）后重试：损失该文件的
     # 模板，但保住整项目创建。游戏自带源文件报错则不降级，原样抛。
-    err_re = re.compile(r'File "([^"]+\.rpy)", line \d+')
+    err_re = re.compile(r'File "([^"\r\n]+\.rpy)", line (\d{1,9})\b([^\r\n]*)')
     decompiled_set = set(decompiled_rel)
     quarantined = []
-    for attempt in range(5):
-        sdk_result = await run_in_executor(_sdk)
+    # SDK 可能每次只报告一个文件。无损修正不应耗掉缺模块、隔离重试的机会。
+    recovery_attempts = 0
+    repair_rounds = 0
+    while recovery_attempts < 5:
+        # CLI 不报告总工作量。每次尝试单独计时，取消后仍等执行器收回进程再回滚。
+        tick = timed_check(lambda: None, progress, .55, '正在生成 SDK 翻译模板')
+        attempt = asyncio.ensure_future(run_in_executor(_sdk))
+        try:
+            while not attempt.done():
+                _, pending = await asyncio.wait({attempt}, timeout=1)
+                if pending:
+                    tick()
+        finally:
+            sdk_result = await attempt
         if sdk_result['success']:
             break
         if sdk_result.get('cancelled'):
             raise Exception('已取消：SDK 生成翻译模板被中止')
+        output = sdk_result.get('output') or ''
+        errors = list(err_re.finditer(output))
+        if errors:
+            repaired = await run_in_executor(_repair_screen_blocks, game_work_dir, errors, decompiled_set)
+            if repaired:
+                repair_rounds += 1
+                if repair_rounds > 32:
+                    raise Exception('反编译脚本缩进修复重试次数过多，已中止生成翻译文件')
+                message = f'已修复 {repaired} 处反编译脚本的 Python 块缩进，正在重新生成翻译文件'
+                logger.info(message, panel='projects')
+                progress(0.55, message)
+                continue
+        recovery_attempts += 1
         bad = None
-        for m in err_re.finditer(sdk_result.get('output') or ''):
+        for m in errors:
             rel = m.group(1).replace('\\', '/')
             if rel in decompiled_set:
                 bad = rel
@@ -333,15 +425,15 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
                     panel='projects')
                 progress(0.55, f'已补齐缺失模块 {healed}，重试生成...')
                 continue
-            # 返回码本身无法区分是游戏脚本解析失败还是 SDK 版本不匹配：
-            # SDK 原始输出进任务日志供排查，失败信息只保留用户可读文案
-            tail = (sdk_result.get('output') or '')[-2000:].strip()
-            if tail:
-                logger.error(f'SDK 输出尾部: {tail}', panel='projects')
-            raise Exception(
-                f'生成翻译文件失败：{sdk_result["message"]}。'
-                '请在路径配置页下载与游戏版本匹配的 SDK 后重试；'
-                '完整错误信息见任务日志。')
+            # 不在日志中回显 SDK 输出里的脚本正文、绝对路径。
+            if re.search(r'Could not load file [^\r\n]+\.rpyc\b', output):
+                reason = 'SDK 无法读取编译脚本（.rpyc）。请核对游戏运行库版本和原包完整性。'
+            elif errors:
+                reason = f'游戏脚本解析失败（第 {errors[0][2]} 行），请检查脚本及 SDK 兼容性。'
+            else:
+                reason = '请检查原包完整性、游戏依赖和 SDK 兼容性。'
+            logger.error(reason, panel='projects')
+            raise Exception(f'生成翻译文件失败：{sdk_result["message"]}。{reason}')
         src = game_work_dir / bad
         src.rename(src.with_name(src.name + '.broken'))
         quarantined.append(bad + '.broken')
@@ -367,7 +459,6 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
     # 继续走只会得到一个没有任何对话的空项目。
     # 注意模板目录镜像游戏脚本的子目录结构（脚本在 game/scripts/ 下时
     # 模板落在 tl/chinese/scripts/），必须递归查找。
-    tl_out = game_work_dir / 'game' / 'tl' / target.directory
     has_templates = tl_out.exists() and any(
         p.name != 'common.rpy' for p in tl_out.rglob('*.rpy'))
     if not has_templates:
@@ -375,12 +466,23 @@ async def generate_tl_templates(sdk_path: str, game_work_dir: Path,
             "SDK 未为游戏脚本生成任何翻译模板（只有 common.rpy）。\n"
             "通常是游戏引擎版本与 SDK 不匹配——请检查游戏的 Ren'Py "
             "版本，在路径配置页下载对应版本的 SDK 后重新创建项目")
+    if existing:
+        progress(.59, '正在核对已有译文与游戏原文...')
+        restored = await run_in_executor(restore_dialogue_anchors, sdk, game_work_dir, target, cancel_event)
+        if restored:
+            logger.info(f'已按对话编号补回 {restored} 条原文注释', panel='projects')
     return quarantined
+
+
+def _source_game_dir(manager: ProjectManager, project_dir: Path) -> Path:
+    """普通建项和独立调用直接使用项目路径。只有暂存管理器指定发布根。"""
+    root = getattr(manager, 'published_projects_dir', None)
+    return (root / project_dir.name if root else project_dir) / 'game'
 
 
 def parse_tl_dir(tl_dir: Path, game_work_dir: Path,
                  logger: TranslationLogger, *,
-                 target_language: str = 'chinese') -> dict:
+                 target_language: str = 'chinese', progress=None) -> dict:
     """解析 SDK 生成的 tl 目录（同步，调用方放 executor）。
 
     当目录内同时存在多个大小写不同的翻译层（如 PocketRainFiles 的 `Chinese` 与 `chinese`）时：
@@ -390,7 +492,7 @@ def parse_tl_dir(tl_dir: Path, game_work_dir: Path,
     """
     from tl_parser import parse_translation_files
     from services.tl_layer_isolation import determine_target_language
-    probe = parse_translation_files(tl_dir, str(game_work_dir), logger=logger)
+    probe = parse_translation_files(tl_dir, str(game_work_dir), logger=logger, progress=progress)
     layers = probe.get('layers') or {}
     sel = determine_target_language(layers, target_language)
     if sel['ambiguous']:
@@ -465,6 +567,39 @@ def _auto_detect_and_save_language_profiles(db, *, logger=None) -> dict | None:
         return None
 
 
+async def _prepare_local_reviews(db, project_dir, logger, progress, cancel_event, run_sync):
+    """在新项目的同一连接上完成两项本地扫描，不调用模型或注册子任务。"""
+    from services.embedded_pipeline import EmbeddedPipeline
+    from services.name_readiness import ensure_name_data
+    from services.name_snapshot import save_scan
+
+    pipe = EmbeddedPipeline(db, None, str(project_dir), None, logger)
+    rows = await pipe.scan_and_merge(
+        on_stage=lambda step, label: progress(.72 + .01 * step, label))
+    progress(.76, f'正在筛选内嵌文本（共 {len(rows)} 条）')
+    await pipe.screen_undecided(
+        rows, skip_ai_prescreen=True, cancel_event=cancel_event,
+        on_progress=lambda phase, n, total: progress(
+            .76 + .05 * n / max(total, 1), f'内嵌文本 · {phase}... ({int(n)}/{total})'),
+        on_saved=lambda n, total: progress(
+            .81 + .03 * n / total, f'内嵌文本 · 保存判定... ({n}/{total})'))
+    del rows
+    progress(.85, '正在准备人名关联…')
+
+    def prepare_names():
+        result = ensure_name_data(
+            db, 'create', game_work_dir=project_dir / 'game', cancel=cancel_event,
+            progress=lambda value, text: progress(.85 + .05 * value, text))
+        if result['state'] not in ('ready', 'partial'):
+            raise RuntimeError('项目内容正在变化，无法完成人名关联扫描')
+        progress(.91, '正在扫描人名关联…')
+        save_scan(db, force=True, cancel=cancel_event,
+                  progress=lambda value, text: progress(.91 + .08 * value, text))
+
+    await run_sync(prepare_names)
+    progress(.99, '人名关联扫描完成')
+
+
 class ProjectCreator:
     """创建项目（异步编排；阻塞操作全部 run_in_executor）"""
 
@@ -496,7 +631,7 @@ class ProjectCreator:
         # macOS .app 发行包顶层不是工程根（game/ 在 Contents/Resources/
         # autorun 下），先定位真根再建库/复制——否则下游全程找不到 game/
         # 顺带记录 .app 壳位置：导出时把骨架快照套回，产出可双击的 .app
-        resolved_root = resolve_game_root(game_dir)
+        resolved_root = await _rie(resolve_game_root, game_dir)
         app_root = find_app_root(resolved_root)
         game_dir = str(resolved_root)
         try:
@@ -513,13 +648,13 @@ class ProjectCreator:
             if app_root:
                 progress(0.055, '正在保留 macOS 应用壳...')
                 await _rie(sync_app_shell, project_dir, app_root,
-                           self.logger)
+                           self.logger, subprogress(progress, .055, .06))
             game_work_dir = project_dir / 'game'
 
             # 步骤2: 复制游戏文件（逐文件复制，带进度）
             progress(0.06, '正在复制游戏文件...')
             await copy_with_progress(_rie, game_dir, game_work_dir, progress,
-                                     0.06, 0.10)
+                                     0.06, 0.30)
             progress(0.30, '游戏文件复制完成')
 
             # 步骤3: 解包 rpa & 反编译 rpyc
@@ -528,40 +663,30 @@ class ProjectCreator:
 
             # 步骤3.5: 检测官方中文翻译，确认后处理（删除重译 / 保留续译）
             # 必须在解包后（官中可能在 rpa 里）、SDK 生成前检测
-            official_tl = await _rie(existing_target_files, game_work_dir, target)
-            if official_tl:
-                progress(0.50, '检测到游戏自带目标语言翻译...')
-                if confirm_official_chinese is None:
-                    raise RuntimeError('检测到目标语言译本但未提供确认回调')
-                action = await confirm_official_chinese(official_tl)
-                # 兼容旧布尔契约：True=删除继续，False=取消
-                if action is True:
-                    action = 'delete'
-                elif action is False:
-                    action = 'cancel'
-                if action == 'cancel':
-                    # 用户取消：关闭 db、删除已生成的项目目录
-                    progress(0.50, '已取消创建')
-                    await _rie(db.close)
-                    db = None
-                    await _rie(self.project_manager.delete_project, name)
-                    self.logger.info('用户取消创建：检测到游戏自带目标语言翻译', panel='projects')
-                    return {'cancelled': True}
-                if action == 'delete':
-                    await _rie(remove_target_files, game_work_dir, target)
-                elif action == 'keep':
-                    await _rie(existing_target_files, game_work_dir, target, True)
-                else:
-                    raise ValueError('未知翻译处理方式')
+            selected = await prepare_target_files(
+                _rie, game_work_dir, target, confirm_official_chinese, progress,
+                '检测到游戏自带目标语言翻译...', db=db, creating=True)
+            if not selected:
+                progress(0.50, '已取消创建')
+                await _rie(db.close)
+                db = None
+                await _rie(self.project_manager.delete_project, name)
+                self.logger.info('用户取消创建：检测到游戏自带目标语言翻译', panel='projects')
+                return {'cancelled': True}
+
+            if selected != target:
+                target = selected
+                await _rie(save_target, db, target)
 
             # 步骤4: SDK 生成翻译文件（自愈重试）
             # SDK 加载 .rpy 时会就地重写同名 .rpyc（反编译产物、游戏自带源码
             # 都会被重编），原始字节码被覆盖后不可再生：先备份，导出时还原
-            await _rie(backup_original_rpyc, game_work_dir, self.logger)
+            await _rie(backup_original_rpyc, game_work_dir, self.logger,
+                       subprogress(progress, .50, .51))
             sdk_path = await resolve_sdk_or_raise(
                 _rie, self.get_sdk_path, game_work_dir, '创建',
                 ensure_sdk=self.ensure_sdk,
-                progress=lambda p, t: progress(0.50 + p * 0.05, t))
+                progress=lambda p, t: progress(0.51 + p * 0.04, t))
             await _rie(record_sdk_usage, db, game_work_dir, sdk_path)
             if sdk_path:
                 progress(0.55, '正在使用 SDK 生成翻译文件...')
@@ -576,10 +701,15 @@ class ProjectCreator:
             tl_exists = await _rie(tl_dir.exists)
             tl_result = {}
             if tl_exists:
-                progress(0.70, '正在解析翻译文件...')
-                tl_result = await _rie(
-                    partial(parse_tl_dir, target_language=target.layer)
-                    if target.layer != 'chinese' else parse_tl_dir, tl_dir, game_work_dir, self.logger)
+                progress(0.62, '正在解析翻译文件...')
+                import inspect
+                parse = parse_tl_dir
+                if 'progress' in inspect.signature(parse).parameters:
+                    parse = partial(parse, progress=subprogress(progress, .62, .645))
+                if target.layer != 'chinese':
+                    parse = partial(parse, target_language=target.layer)
+                source_root = _source_game_dir(self.project_manager, project_dir)
+                tl_result = await _rie(parse, tl_dir, source_root, self.logger)
                 if target_locale and tl_result.get('layers') and tl_result.get('active_language') != target.layer:
                     raise ValueError('未找到指定目标翻译层，请检查游戏的翻译文件')
 
@@ -595,11 +725,11 @@ class ProjectCreator:
 
                 await _rie(_save_tl)
 
-            # 步骤6: 解析角色 + 统计台词数（无模板时也保留角色清单；审查扫描由用户按需触发）
-            progress(0.80, '正在解析角色信息...')
+            # 步骤6: 解析角色 + 统计台词数（无模板时也保留角色清单）
+            progress(0.65, '正在解析角色信息...')
             import inspect as _inspect
             _rc_fn = (
-                partial(refresh_characters, skip_template_refresh=True)
+                partial(refresh_characters, skip_template_refresh=True, phases=subprogress(progress, .65, .68))
                 if 'skip_template_refresh' in _inspect.signature(refresh_characters).parameters
                 else refresh_characters
             )
@@ -607,19 +737,22 @@ class ProjectCreator:
 
             # 步骤6.5: 回扫源码定位 UI 字符串出处
             if tl_exists:
-                progress(0.86, '正在定位字符串上下文...')
+                progress(0.68, '正在定位字符串上下文...')
                 await locate_ui_hints(
-                    _rie, game_work_dir, db, self.logger, '建项')
+                    _rie, game_work_dir, db, self.logger, '建项', subprogress(progress, .68, .7))
 
-            progress(0.95, '正在清理冲突文件...')
+            progress(0.70, '正在清理冲突文件...')
 
             # 步骤7: 清理冲突文件
             await _rie(cleanup_conflicts, game_work_dir, self.logger)
 
+            # 先应用项目偏好和人名设置，再构建首次打开时可直接读取的审查列表。
+            if initialize:
+                await _rie(initialize, db)
+            await _prepare_local_reviews(db, project_dir, self.logger, progress, cancel_event, _rie)
+
             # 更新时间戳和统计
             def _finalize():
-                if initialize:
-                    initialize(db)
                 db.set_meta("updated_at", datetime.now().isoformat())
                 current_version = app_version()
                 if parse_version(current_version) is not None:

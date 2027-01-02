@@ -34,9 +34,6 @@ vi.mock('../src/components/PageHeader.vue', () => ({
 vi.mock('../src/components/UpdateReportDialog.vue', () => ({
   default: { props: ['show', 'projectName'], template: '<div v-if="show" />' },
 }))
-vi.mock('../src/components/MarkupIssuesDialog.vue', () => ({
-  default: { props: ['show'], template: '<div v-if="show" />' },
-}))
 vi.mock('../src/components/OverrideConflictsDialog.vue', () => ({
   default: { props: ['show'], template: '<div v-if="show" />' },
 }))

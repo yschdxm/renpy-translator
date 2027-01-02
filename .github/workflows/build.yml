@@ -1,19 +1,33 @@
 name: build
 
 # 跨平台打包：PyInstaller 不能交叉编译，在每个 OS 上分别构建。
-# 产物：
-#   Windows: dist/installer/renpy-translator-setup-*-windows.exe（Inno Setup 安装包）
-#   macOS:   dist/renpy-translator-macos.dmg（.app 封装）
-#   Linux:   dist/renpy-translator-linux.tar.gz
-# 用法：推 tag（如 v0.2.0）触发（自动挂 Release），或手动 workflow_dispatch。
+# 交付清单见 scripts/check_delivery.py。仅授权推送的版本标签进入发布任务。
 
 on:
+  schedule:
+    - cron: '27 4 * * 1'
+  pull_request:
+    paths:
+      - '.github/workflows/build.yml'
+      - '.github/workflows/acceptance.yml'
+      - 'installer/**'
+      - 'renpy-translator.spec'
+      - 'run.py'
+      - 'src/gui*.py'
+      - 'src/sdk_manager.py'
+      - 'src/services/platform_export.py'
+      - 'scripts/*smoke.py'
+      - 'scripts/game_player.py'
+      - 'scripts/acceptance.py'
+      - 'scripts/ci_*.sh'
+      - 'pyproject.toml'
+      - 'uv.lock'
   push:
     tags: ['v*']
   workflow_dispatch:
     inputs:
       verify_engines:
-        description: '下载 Ren’Py 7 和 8 SDK，实测 Windows 便携包建项、中断恢复和导出'
+        description: '三宿主导出两代引擎的合成游戏，在 Windows、Linux、macOS 共验证 18 项'
         type: boolean
         default: false
 
@@ -21,6 +35,8 @@ permissions:
   contents: read
 
 env:
+  PYTHON_DOTENV_DISABLED: '1'
+  RT_LAN_ENABLED: 'false'
   PYTHONUTF8: '1'
   # 与 uv.lock 的 registry 一致，干净 runner 使用默认索引会导致 --locked 拒绝同步。
   UV_DEFAULT_INDEX: https://mirrors.aliyun.com/pypi/simple
@@ -28,12 +44,19 @@ env:
 
 jobs:
   checks:
+    if: github.event_name != 'workflow_dispatch'
     uses: ./.github/workflows/test.yml
     permissions:
       contents: read
 
+  # 手动试跑独立收集成品和测试结果。任何一项失败仍会使整轮失败。
+  manual-checks:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/test.yml
+
   build:
     needs: checks
+    if: "!cancelled() && (needs.checks.result == 'success' || github.event_name == 'workflow_dispatch')"
     strategy:
       fail-fast: false
       matrix:
@@ -83,7 +106,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y python3-gi gir1.2-webkit2-4.1 \
-            gir1.2-appindicator3-0.1 libgirepository1.0-dev
+            gir1.2-appindicator3-0.1 libgirepository1.0-dev libcairo2-dev
+          # setup-python 的 3.12 不能加载 Ubuntu 22.04 系统 Python 3.10 的 gi。
+          uv pip install 'pygobject==3.48.2'
 
       - name: Stage unrpyc
         shell: bash
@@ -235,23 +260,6 @@ jobs:
         run: |
           uv run --locked python scripts/smoke.py --portable-zip "dist/renpy-translator-${env:VERSION}-windows-portable.zip" --layout
 
-      - name: Run synthetic games against the extracted Windows package
-        if: runner.os == 'Windows' && inputs.verify_engines
-        shell: pwsh
-        timeout-minutes: 25
-        run: |
-          $dir = Join-Path $env:RUNNER_TEMP 'rt-game-check'
-          Expand-Archive -LiteralPath "dist/renpy-translator-${env:VERSION}-windows-portable.zip" -DestinationPath $dir
-          foreach ($sdk in @('7.4.11', '8.5.3')) {
-            $zip = Join-Path $env:RUNNER_TEMP "renpy-$sdk-sdk.zip"
-            curl.exe -fsSL --retry 3 "https://www.renpy.org/dl/$sdk/renpy-$sdk-sdk.zip" -o $zip
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            python -m zipfile -e $zip tools/
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            uv run --locked python scripts/game_smoke.py --sdk $sdk --interrupt --compiled --exe "$dir/renpy-translator/renpy-translator.exe"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-
       - name: Verify Windows silent install, application and uninstall
         if: runner.os == 'Windows'
         shell: pwsh
@@ -308,9 +316,23 @@ jobs:
             dist/renpy-translator-*-linux-*.rpm
             dist/renpy-translator-*-linux-*.AppImage
 
-  release:
+  acceptance:
     needs: build
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    # 先在手动、PR 和定时构建试跑。正式启用后标签不得跳过。
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (github.ref_type != 'tag' || github.event_name == 'workflow_dispatch' || vars.RT_ENFORCE_ACCEPTANCE == 'true')
+    uses: ./.github/workflows/acceptance.yml
+    with:
+      engines: ${{ github.event_name != 'workflow_dispatch' || inputs.verify_engines }}
+
+  release:
+    needs: [build, acceptance]
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' &&
+      needs.build.result == 'success' &&
+      (needs.acceptance.result == 'success' ||
+      (vars.RT_ENFORCE_ACCEPTANCE != 'true' && needs.acceptance.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -328,6 +350,17 @@ jobs:
           merge-multiple: true
       - name: Validate release notes and all platform packages
         run: python scripts/check_delivery.py --tag "$GITHUB_REF_NAME" --packages packages --notes release_notes.md
+
+      - uses: actions/download-artifact@v8
+        if: needs.acceptance.result == 'success'
+        with:
+          pattern: receipt-*
+          path: receipts
+          merge-multiple: true
+      - if: needs.acceptance.result == 'success'
+        run: python scripts/acceptance.py verify
+      - if: needs.acceptance.result == 'skipped'
+        run: echo "::warning::Final-package GUI and game matrix are in trial mode and were not run on this tag."
 
       - name: Upload to release
         shell: bash

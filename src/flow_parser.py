@@ -17,6 +17,7 @@ from typing import Optional
 
 from renpy_parser import RenpyParser
 from source_tree import SourceTree
+from services.transfer_progress import subprogress, tracked
 
 _unescape = RenpyParser._unescape_renpy
 
@@ -217,23 +218,23 @@ class FlowParser:
         # 地点系统：room 变量 → 背景图名（change_location 合成 scene 快照）
         self._rooms: dict = {}
 
-    def parse(self) -> dict:
+    def parse(self, progress=None) -> dict:
         """返回 {'nodes': list[StoryNode], 'edges': list[StoryEdge]}"""
         nodes = []
         edges = []
-        regs, aliases, pool = self._collect_event_bags()
-        self._collect_screens()
-        self._collect_rooms()
-        for rel in self.tree.files():
+        regs, aliases, pool = self._collect_event_bags(subprogress(progress, 0, 0.2))
+        self._collect_screens(subprogress(progress, 0.2, 0.4))
+        self._collect_rooms(subprogress(progress, 0.4, 0.55))
+        for rel in tracked(self.tree.files(), subprogress(progress, .55, 1.), '正在解析剧情脚本'):
             self._parse_file(rel, nodes, edges)
         self._postprocess(nodes, edges, regs, aliases, pool)
         return {'nodes': nodes, 'edges': edges}
 
     # ========== 地点系统收集 ==========
 
-    def _collect_rooms(self):
+    def _collect_rooms(self, progress=None):
         """room 变量 = Room("id", "名称", "Bg_Name", ...) 定义收集"""
-        for rel in self.tree.files():
+        for rel in tracked(self.tree.files(), progress, '正在收集剧情地点'):
             for raw in self.tree.lines(rel):
                 m = _ROOM_DEF_RE.search(raw)
                 if m:
@@ -241,9 +242,9 @@ class FlowParser:
 
     # ========== screen 导航收集 ==========
 
-    def _collect_screens(self):
+    def _collect_screens(self, progress=None):
         """先于边解析扫全项目 screen 定义（call screen 可以前向引用）"""
-        for rel in self.tree.files():
+        for rel in tracked(self.tree.files(), progress, '正在收集界面导航'):
             cur = ''
             for raw in self.tree.lines(rel):
                 s = raw.strip()
@@ -263,7 +264,7 @@ class FlowParser:
 
     # ========== 事件袋收集 ==========
 
-    def _collect_event_bags(self) -> tuple[dict, list, set]:
+    def _collect_event_bags(self, progress=None) -> tuple[dict, list, set]:
         """全项目扫描事件袋注册、跳转变量赋值与 Action 注册池
 
         返回 (regs, aliases, pool)：
@@ -276,7 +277,7 @@ class FlowParser:
         regs: dict = {}
         aliases: list = []
         pool: set = set()
-        for rel in self.tree.files():
+        for rel in tracked(self.tree.files(), progress, '正在收集剧情事件'):
             cur_label = ''
             for no, raw in enumerate(self.tree.lines(rel), 1):
                 s = raw.strip()

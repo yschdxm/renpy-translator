@@ -9,13 +9,19 @@
  * 首屏闪烁由 index.html 的内联脚本兜底（它只读 localStorage 与系统偏好，不依赖本 store）。
  */
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { darkTheme, lightTheme, type GlobalTheme } from 'naive-ui'
 import { dark, light, scales, type Palette } from './tokens'
 import { buildOverrides } from './overrides'
 
 export type ThemeMode = 'system' | 'dark' | 'light'
 export type ResolvedTheme = 'dark' | 'light'
+
+declare global {
+  interface Window {
+    rtWorkspaceTheme?: { readonly mode: ThemeMode; readonly resolved: ResolvedTheme; setMode(m: ThemeMode): void }
+  }
+}
 
 const STORAGE_KEY = 'rt.theme'
 
@@ -51,15 +57,11 @@ function applyPalette(root: HTMLElement, theme: ResolvedTheme, p: Palette) {
 }
 
 export const useThemeStore = defineStore('theme', () => {
-  const mode = ref<ThemeMode>(readMode())
-  const systemDark = ref(
-    typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)').matches : true)
-
-  if (typeof matchMedia === 'function') {
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-      systemDark.value = e.matches
-    })
-  }
+  // 嵌入页的 prefers-color-scheme 会受外层 color-scheme 影响。只由顶层解析系统偏好。
+  const host = window.frameElement?.hasAttribute('data-sid') ? window.parent.rtWorkspaceTheme : undefined
+  const mode = ref<ThemeMode>(host?.mode ?? readMode())
+  const media = !host && typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : undefined
+  const systemDark = ref(host ? host.resolved === 'dark' : media?.matches ?? true)
 
   const resolved = computed<ResolvedTheme>(() =>
     mode.value === 'system' ? (systemDark.value ? 'dark' : 'light') : mode.value)
@@ -72,7 +74,36 @@ export const useThemeStore = defineStore('theme', () => {
   applyScales(root)
   watch([resolved, palette], ([theme, p]) => applyPalette(root, theme, p), { immediate: true })
 
+  if (host) {
+    const follow = () => {
+      systemDark.value = host.resolved === 'dark'
+      mode.value = host.mode
+    }
+    window.addEventListener('rt:workspace-theme', follow)
+    onScopeDispose(() => window.removeEventListener('rt:workspace-theme', follow))
+  } else {
+    const shared = { get mode() { return mode.value }, get resolved() { return resolved.value }, setMode }
+    window.rtWorkspaceTheme = shared
+    const onSystem = (e: MediaQueryListEvent) => { systemDark.value = e.matches }
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY || e.key === null) mode.value = readMode()
+    }
+    media?.addEventListener('change', onSystem)
+    window.addEventListener('storage', onStorage)
+    watch([mode, resolved], () => {
+      for (const frame of document.querySelectorAll<HTMLIFrameElement>('iframe[data-sid]')) {
+        frame.contentWindow?.dispatchEvent(new Event('rt:workspace-theme'))
+      }
+    })
+    onScopeDispose(() => {
+      media?.removeEventListener('change', onSystem)
+      window.removeEventListener('storage', onStorage)
+      if (window.rtWorkspaceTheme === shared) delete window.rtWorkspaceTheme
+    })
+  }
+
   function setMode(m: ThemeMode) {
+    if (host) return host.setMode(m)
     mode.value = m
     try { localStorage.setItem(STORAGE_KEY, m) } catch { /* 写不进去不影响本次会话 */ }
   }

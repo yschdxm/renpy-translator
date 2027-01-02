@@ -153,3 +153,40 @@ def test_uncertain_timestamps_never_guess_rates(timestamp, offset, expected):
 def test_unambiguous_hour_despite_boundary():
     price = dict(input='2', output='0', cache_read='0', cache_write='0', periods=[band()])
     assert effective_price(price, '2026-12-18T22')['input'] == '2'
+
+
+async def test_missing_cache_rate_explains_unpriced_calls_after_purge(tmp_path):
+    from test_usage_repricing import finish
+
+    async with running(tmp_path) as (client, state):
+        await add_config(client)
+        await save(client, input='1', output='4', cache_write='0.02')
+        finish(state, 'miss', usage=TOKENS)
+        finish(state, 'hit', usage=dict(TOKENS, prompt_cache_hit_tokens=50000))
+        finish(state, 'unknown', usage={'prompt_tokens': 100})
+        state.app_db.clear_api_details()
+        data = await report(client)
+        assert data['summary']['costs'] == {'CNY': '0.1'}
+        assert data['summary']['priced'] == 1
+        assert data['missing_prices'] == {'cache_read': 1}
+        await save(client, cache_read='0.02', overwrite_history=True)
+        data = await report(client)
+        assert data['missing_prices'] == {}
+        assert data['summary']['costs'] == {'CNY': '0.151'}
+        assert data['summary']['priced'] == 2
+
+
+async def test_missing_prices_use_original_period_and_report_filters(tmp_path):
+    async with running(tmp_path) as (client, state):
+        await add_config(client)
+        period = dict(band(), cache_read=None)
+        await save(client, input='1', output='4', cache_read='0', periods=[period], utc_offset=480)
+        price = await current(client)
+        for hour in ('20', '23'):
+            record = entry(hour, ts=f'2026-12-18T{hour}:30:00+08:00',
+                           usage=dict(TOKENS, prompt_cache_hit_tokens=1200), price=price)
+            state.app_db.insert_api_log_entry(record)
+        await save(client, periods=[band()])
+        assert (await report(client, hour='20'))['missing_prices'] == {}
+        assert (await report(client, hour='23'))['missing_prices'] == {'cache_read': 1}
+        assert (await report(client, status='error'))['missing_prices'] == {}

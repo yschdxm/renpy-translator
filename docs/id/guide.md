@@ -2,6 +2,14 @@
 
 [README](README.md) · [Unduh](https://github.com/yschdxm/renpy-translator/releases) · [简体中文 / Languages](../使用说明.md)
 
+**Impor**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+ZIP dapat berisi folder, ZIP game lain di dalamnya atau APK beserta file RPA. File RPA terpisah juga bisa dipilih bersama paket utama. Jika terdeteksi beberapa game atau platform, ekstrak ZIP terluar lalu pilih satu edisi.
+
+Paket asli versi yang sama untuk platform tujuan (opsional) · ZIP / APK / XAPK / APKS
+
+**Ekspor**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Eksperimental)
+
 Gunakan alat penerjemah Ren'Py untuk mengimpor folder gim atau arsip ZIP ke proyek lokal, periksa terjemahannya, lalu ekspor salinan gim untuk diuji.
 
 > Impor hanya gim dari sumber tepercaya yang boleh Anda proses. Permintaan ke model dapat memuat teks sumber, terjemahan, dan konteks, serta dapat dikenai biaya. Uji terjemahan dengan sedikit teks terlebih dahulu.
@@ -11,6 +19,8 @@ Gunakan alat penerjemah Ren'Py untuk mengimpor folder gim atau arsip ZIP ke proy
 Konfigurasi model → Proyek baru → Nama dan karakter → String UI → Dialog → Konfigurasi font → Ekspor gim
 
 ## 1. Konfigurasi model
+
+Beranda → Pengaturan → Konfigurasi model
 
 ![Konfigurasi model](../screenshots/07-settings.png)
 
@@ -48,6 +58,16 @@ Sebelum meningkatkan aplikasi, ekspor paket proyek, hentikan layanan latar belak
 
 ![Manajemen proyek](../screenshots/01-projects.png)
 
+Sebelum memperbaiki atau memperbarui proyek, simpan perubahan dan tutup tab proyek tersebut di semua jendela.
+
+Di Beranda, Anda dapat mengelola proyek, mengatur model, serta melihat statistik pemakaian dan log aplikasi. Dari pustaka proyek di Beranda, Anda dapat membuka beberapa proyek sekaligus dan mengerjakan tiap proyek di tab tersendiri.
+
+Untuk melihat dua proyek berdampingan, seret salah satu tab ke luar jendela. Jika jendela baru gagal dibuka, tab semula tetap terbuka. Tab mengikuti penunjuk mouse saat diseret.
+
+Secara default, proyek menggunakan model global. Pilih konfigurasi lain di bagian “Mode terjemahan” dalam proyek. Jika konfigurasi itu dihapus, pilih penggantinya sebelum mengirim permintaan baru.
+
+Seret tab proyek ke bilah tab jendela lain untuk memindahkannya ke sana. Jendela tambahan akan tertutup otomatis saat tab terakhirnya dipindahkan atau ditutup. Draf lokal tersimpan otomatis. Pilih Simpan untuk menerapkan perubahan ke proyek. Di pustaka proyek, pilih Draf · Ekspor untuk mengambil draf lokal, termasuk yang disimpan saat menghapus proyek. Melalui LAN, draf hanya tersimpan selama sesi peramban saat ini.
+
 Paket proyek menyimpan pekerjaan terjemahan, cadangan gim asli dipakai untuk perbaikan atau membuat proyek lain, sedangkan gim hasil ekspor dipakai untuk uji jalankan. Ketiganya tidak dapat saling menggantikan.
 
 ### Proyek baru
@@ -58,11 +78,13 @@ Saat membuat proyek baru, pilih satu dari 41 sasaran. Sasaran bawaan mengikuti b
 
 Pilih direktori akar gim asli yang memuat subdirektori `game/`, ZIP, atau cadangan gim asli. Paket proyek yang sudah ada dapat diimpor di pustaka proyek. Saat pembuatan, aplikasi mengekstrak `.rpa` bila perlu, memanggil unrpyc untuk `.rpyc` yang tidak memiliki sumber, lalu membuat templat terjemahan dengan Ren'Py SDK dan mengimpornya ke SQLite. Paket rilis Windows menyertakan komponen dekompilasi.
 
-Saat terdeteksi gim sudah memiliki terjemahan dalam bahasa sasaran, Anda dapat memilih tindakan berikut.
+Jika terjemahan yang sudah ada ditemukan saat proyek dibuat atau diperbarui di latar belakang, dialog konfirmasi akan muncul lagi.
 
-- **Pertahankan terjemahan dan lanjutkan menerjemahkan** akan mempertahankan terjemahan yang sudah ada dan terus menerjemahkan entri yang kosong. Jika direktori mencampur beberapa versi terjemahan, periksa dulu layer skrip dan direktorinya.
-- **Hapus terjemahan** hanya menghapus direktori sasaran dari salinan kerja, lalu membuat ulang templat.
-- **Batal**: batalkan pembuatan
+Saat membuat atau memperbarui proyek, aplikasi mengenali alias umum untuk semua 41 bahasa target. Misalnya, `chinese` dan `schinese` berarti Mandarin Sederhana. Jika “Terjemahan yang sudah ada ditemukan” menampilkan satu terjemahan target yang sudah teridentifikasi dengan jelas, pilih **Impor terjemahan yang sudah ada**, **Hapus terjemahan dan terjemahkan ulang**, atau **Batal**.
+
+Jika ada beberapa terjemahan, lihat pratinjau, centang yang diinginkan, lalu klik **Impor terjemahan yang dipilih**. Untuk varian regional atau kode tak dikenal, centang hanya jika sesuai dengan bahasa target saat ini. Jika tidak ada yang jelas cocok, pilih **Lewati impor**. Jika komentar teks sumber tidak ada, aplikasi memulihkan terjemahan dialog yang cocok dengan templat gim.
+
+Penghapusan hanya tersedia jika folder jelas milik terjemahan target. Hanya terjemahan itu yang dihapus dari salinan gim, lalu templat dibuat ulang. Gim asli, terjemahan bahasa lain, dan terjemahan manual dalam proyek tetap utuh. Tidak ada permintaan berbayar yang dikirim otomatis.
 
 Memperbaiki bahasa hasil pengenalan teks asli tidak akan mengubah sasaran terjemahan. Pembaruan versi, perbaikan, dan impor paket proyek tetap memakai sasaran awal proyek. Impor antarproyek hanya berlaku bagi proyek dengan sasaran yang sama, dan Tionghoa sederhana serta tradisional tidak dapat saling diimpor secara langsung. Jika proyek lama memiliki layer terjemahan yang tidak dapat dikenali, cadangkan lebih dulu, lalu periksa bahasa terjemahan yang sudah ada di panel bahasa proyek. Pastikan tidak ada konversi terhadap terjemahan yang sudah ada.
 
@@ -77,15 +99,17 @@ Lokasi bawaan berada di `backups/originals` di dalam direktori data, dan dapat d
 Arsip yang sama hanya disimpan satu salinan. Jika pembuatan atau pembaruan belum selesai, cadangan yang sudah selesai dapat ditemukan di “Belum ditautkan”.
 
 - Untuk proyek lama, klik “Buat cadangan untuk proyek”, pilih proyek, lalu sediakan direktori atau ZIP gim asli versi yang sama.
-- “Perbaiki proyek” akan memprioritaskan cadangan yang tertaut dan memvalidasi SHA-256 sebelum dipakai. Anda juga dapat memilih “Buat proyek dari cadangan”.
+- “Perbaiki proyek” akan memprioritaskan cadangan yang tertaut dan memvalidasi SHA-256 sebelum dipakai. Anda juga dapat memilih “Buat proyek dari cadangan”. Verifikasi dan ekstraksi cadangan menampilkan ukuran data yang diproses dan ukuran total.
 - Menghapus proyek tetap mempertahankan cadangan gim asli. Secara bawaan dua versi riwayat terakhir dipertahankan, dan versi yang lebih lama ditandai sebagai “Riwayat yang dapat dibersihkan”. Sebelum membersihkan, periksa semua proyek tertaut, centang, lalu konfirmasi penghapusan. Menghapus cadangan gim asli tidak menghapus terjemahan.
 - Jika validasi cadangan gagal, Anda dapat menyediakan kembali gim asli. Bila sumber cadangan memuat symbolic link atau junction direktori, simpan sendiri file aslinya dan matikan pencadangan kali ini.
 
 ### Manajemen proyek
 
+Tugas latar belakang tetap berjalan saat Anda kembali ke Beranda atau menutup tab proyek. Sebelum memperbarui, mengganti nama, atau menghapus proyek, simpan perubahan dan tutup tab proyek tersebut.
+
 | Tombol | Keterangan |
 |---|---|
-| Buka | Jadikan proyek saat ini (bilah atas ikut berganti) |
+| Buka | Membuka proyek di tab tersendiri atau beralih ke tab tersebut jika sudah terbuka |
 | Ganti nama | Ubah nama proyek tanpa mengubah bahasa sasaran |
 | Perbarui versi | Tingkatkan proyek di tempat setelah gim memiliki versi baru (lihat Bab 12) |
 | Perbaiki proyek | Segarkan proyek lama dengan gim asli setelah peningkatan aplikasi, dengan tetap memakai data terjemahan yang ada |
@@ -96,6 +120,8 @@ Arsip yang sama hanya disimpan satu salinan. Jika pembuatan atau pembaruan belum
 
 ![Nama dan karakter](../screenshots/02-names.png)
 
+Terjemahan nama dan analisis karakter menggunakan istilah proyek dari dialog dan string UI. Hanya referensi bawaan string UI yang dilewati.
+
 Analisis nama dan karakter dapat dilengkapi bertahap, dan tidak harus selesai semua sebelum menerjemahkan. Disarankan menetapkan nama terjemahan tokoh utama lebih dulu untuk mengurangi nama yang tidak konsisten.
 
 - **Proses karakter secara batch** — Centang karakter yang akan diproses, klik “Terjemahkan yang dipilih (jumlah)” di bagian atas, lalu pilih terjemahkan dan analisis, hanya terjemahkan nama karakter, atau hanya analisis. Kotak centang header hanya mengubah halaman ini, sedangkan menu tarik-turun di sampingnya dapat “Pilih semua hasil filter”. Karakter tanpa nama tampilan tidak ikut dicentang. Berpindah halaman mempertahankan pilihan, sedangkan mengubah pencarian atau filter akan menghapus pilihan. Klik “Batalkan pilihan” atau tekan Esc untuk mengembalikan menu penuh. Operasi batch hanya melengkapi item yang kurang, dan nama terjemahan yang sudah diisi, pengaturan simpan nama asli, serta profil yang sudah ada akan dipertahankan.
@@ -103,6 +129,10 @@ Analisis nama dan karakter dapat dilengkapi bertahap, dan tidak harus selesai se
 - **Bersihkan analisis** — Bersihkan profil analisis karakter yang dipilih. Nama terjemahan dan terjemahan dialog yang sudah ada tetap tidak berubah.
 
 Pilih semua anggota grup nama yang sama sebelum membersihkan terjemahan.
+
+**Dugaan catatan**　Filter nama tersimpan untuk memeriksa penjelasan variabel. Nama baru yang ditandai tidak disimpan atau diterjemahkan ulang secara otomatis.
+
+**Pemeriksaan terjemahan**　Di halaman “Nama karakter dan peran”, “String UI”, dan “Dialog”, hanya entri yang sudah diterjemahkan yang diperiksa. “Ringkasan” menampilkan jumlah entri yang perlu ditinjau. Perbaiki lalu simpan terjemahan. Anda dapat mengabaikan peringatan dan info, tetapi kesalahan tidak bisa diabaikan. Perubahan teks sumber atau terjemahan memicu pemeriksaan ulang. Pilih entri dan konfirmasikan “Terjemahkan ulang dengan AI”. Hanya draf yang dihasilkan. Biaya mungkin berlaku. Keamanan diperiksa kembali sebelum ekspor.
 
 ### Simpan nama asli
 
@@ -116,6 +146,14 @@ Setelah disaring, centang hanya karakter yang perlu dikonversi dan kecualikan ni
 
 ### Tinjauan tautan nama
 
+Secara default, aplikasi menyaring kata umum berhuruf kecil seperti `you` dan `woman` sebelum memeriksa nama yang sama. Untuk aksara tanpa huruf besar dan kecil, aplikasi memeriksa sapaan dan batas kata dalam bahasa tersebut.
+
+Secara default, sebutan umum yang hanya muncul dalam terjemahan tidak memicu peninjauan baris. Aplikasi juga memeriksa teks berikutnya untuk mengenali kata ganti di awal kalimat. Jika sebutan itu nama karakter, tandai sebagai nama diri.
+
+Beberapa deskripsi, profesi, dan label media yang hanya ditemukan dalam terjemahan dikelompokkan menurut karakter. Periksa contoh dan konfirmasikan mode otomatis untuk meninjau tiap baris. Filter baris tertunda menurut karakter. Terjemahan yang cocok secara unik dapat menghasilkan saran tautan untuk kata umum atau perbedaan kapitalisasi kata sandang. Periksa sebelum mengonfirmasi. Nama yang dikenal dan hanya ditemukan dalam terjemahan disorot dengan warna oranye untuk ditinjau.
+
+Saat mencari kemungkinan nama baru, aplikasi menyaring kata tugas yang umum, teriakan yang ditulis seluruhnya dengan huruf kapital, dan label umum. Untuk bahasa Jerman dan aksara yang tidak membedakan huruf besar dan kecil, aplikasi tidak menebak nama berdasarkan huruf kapital. Di bagian “Karakter dan sapaan”, aplikasi membedakan nama profesi dari sapaan lain dan label umum berdasarkan bahasa sumber. Kata ganti dan sebutan untuk kelompok tidak dianggap sebagai nama profesi.
+
 Dari ringkasan Anda dapat langsung membuka entri yang perlu dinilai. Jika beberapa karakter mengambil nama dari variabel yang sama, Anda dapat menentukan di “Karakter dan sapaan” nama terjemahan siapa yang dipakai di dalam teks, dan karakter tetap berdiri sendiri.
 
 1. Di **Dapat langsung ditautkan**, pilih satu kalimat dari kiri. Di kanan Anda dapat membandingkan teks asli, terjemahan saat ini, dan efek penautannya. Setelah mengonfirmasi satu entri, otomatis berpindah ke entri berikutnya.
@@ -127,7 +165,7 @@ Di “Sudah diproses”, setelah mencentang lintas halaman, klik “Batalkan yan
 
 Di **Sudah diproses**, saring **Diabaikan**, pilih kalimat, lalu klik **Batalkan pengabaian**. Jika tautan asli masih berlaku dan teks tidak berubah, tautan asli akan dipulihkan. Jika versi lama tidak menyimpan tautan, karakter tidak lagi berlaku, atau teks sudah diubah, teks saat ini dipertahankan dan dicocokkan ulang.
 
-Kotak centang header pada daftar tinjauan mencakup semua halaman dalam kategori saat ini yang memenuhi filter. Sebelum memulai tinjauan AI, periksa jumlah yang dikirim untuk ditinjau, cara menangani hasil yang sudah ada, dan anggaran Token di opsi lanjutan. Tinjauan nama dapat hanya menghasilkan saran, atau otomatis menerapkan hasil yang memenuhi syarat. Saat membatalkan batch, perubahan setelahnya tetap dipertahankan.
+Centang di awal baris dapat dipertahankan lintas halaman. Kotak centang header hanya mengubah halaman ini, sedangkan “Pilih semua hasil filter” di sampingnya mencakup semua halaman. Sebelum memulai tinjauan AI, periksa jumlah yang dikirim untuk ditinjau, cara menangani hasil yang sudah ada, dan anggaran Token di opsi lanjutan. Tinjauan nama dapat hanya menghasilkan saran, atau otomatis menerapkan hasil yang memenuhi syarat. Saat membatalkan batch, perubahan setelahnya tetap dipertahankan.
 
 - Hanya menghasilkan saran
 - Seimbang (disarankan) · Hasil berkepastian tinggi diterapkan otomatis, sisanya disimpan sebagai saran atau menunggu konfirmasi manual.
@@ -148,7 +186,9 @@ Mulai terjemahan → Terjemahkan semua yang belum diterjemahkan / Terjemahkan fi
 
 ### Tinjauan teks tersemat
 
-Setelah membuat proyek baru dan memperbarui versi, latar belakang otomatis memindai teks tersemat dengan aturan lokal, tanpa memanggil model. Lihat kemajuannya di ringkasan, atau buka **Tinjauan teks tersemat** dari halaman string. Proyek lama dan proyek yang kode sumbernya diubah manual dapat mengeklik **Pindai ulang**.
+Tugas pembuatan proyek menampilkan kemajuan pemindaian teks tersemat dan pencocokan nama. Kedua langkah selesai secara lokal tanpa memanggil model sebelum tugas berakhir. Setelah pembaruan versi, aplikasi secara otomatis memindai teks tersemat di latar belakang dengan aturan lokal, tanpa memanggil model. Lihat kemajuannya di ringkasan, atau buka **Tinjauan teks tersemat** dari halaman string. Proyek lama dan proyek yang kode sumbernya diubah manual dapat mengeklik **Pindai ulang**.
+
+Setelah memindai ulang proyek lama, Anda dapat memeriksa teks tetap yang diteruskan antarskrip ke antarmuka, seperti isi SMS, pilihan balasan, dan judul daftar. Pastikan teks memang untuk ditampilkan sebelum menerapkan hasil ekstraksi. Argumen tetap ini hanya ditambahkan ke tabel terjemahan. Biarkan tujuan lompatan, nama sumber daya, dan nilai yang digunakan dalam logika gim tetap seperti semula. Pemindaian tidak mencakup teks dalam gambar.
 
 1. Pilih teks dari kiri, dan kanan otomatis menampilkan dasar penilaian, konteks kode sumber, serta cara penerapan. Anda dapat menyaring menurut teks, file, dan jenis.
 2. **Saran diekstrak** dapat ditambahkan lintas halaman sesuai hasil filter. **Perlu dinilai** mendukung pemrosesan manual atau pemanggilan tinjauan awal AI sesuai kebutuhan. Teks yang hanya dipakai sebagai sumber daya atau logika dan dinilai dilewati dimasukkan ke **Saran dilewati**. Di **Ada risiko**, sebuah teks mungkin memuat kegunaan tampilan sekaligus logika, jadi periksa kode sumbernya. Setelah dicentang, entri dapat dilewati atau ditambahkan ke daftar tunggu lintas halaman, dan akan ada peringatan tambahan saat menambahkan item berisiko.
@@ -185,21 +225,24 @@ Memilih “Hentikan setelah batch ini selesai” akan menunggu permintaan yang s
 
 Setelah gagal atau terputus, periksa dulu tugas aslinya di pusat tugas. Bila dapat dicoba lagi, hanya entri yang belum selesai dalam cakupan aslinya yang dikerjakan. Jika cakupan tidak dapat dipastikan, kembali ke halaman asal dan pilih ulang. Permintaan yang sudah dikirim mungkin tetap ditagih.
 
+Saat menerjemahkan dialog atau teks antarmuka secara massal, aplikasi otomatis mencoba lagi jika aliran respons terputus. Setiap permintaan dicoba maksimal 3 kali termasuk percobaan pertama dan bisa dikenai biaya berulang. Tugas berhenti jika waktu tunggu untuk awal atau kelanjutan respons habis.
+
 ## 7. Daftar istilah
 
 ![Daftar istilah](../screenshots/05-glossary.png)
 
 Setelah daftar istilah diaktifkan, istilah yang relevan dapat menjadi acuan bagi terjemahan berikutnya. Mengubah istilah tidak akan menulis ulang terjemahan yang sudah ada.
 
-- **Istilah baru**: isi teks asli (wajib), terjemahan, dan jenisnya (istilah gim / istilah UI)
-- **Cari**: pencarian kabur menurut teks asli atau terjemahan. Header kolom “Teks asli”, “Terjemahan”, “Sumber”, dan “Waktu dibuat” dapat diklik untuk mengurutkan
+- **Tambahkan**　Teks asli (wajib) · Terjemahan · Sumber teks (Dialog / String UI / Belum ditentukan)
+- **Cara penambahan**　AI / Manual / Impor / Tinjauan nama
+- **Cari**: pencarian kabur menurut teks asli atau terjemahan. Header kolom “Teks asli”, “Terjemahan”, “Cara penambahan”, dan “Waktu dibuat” dapat diklik untuk mengurutkan
 - **Klik terjemahan untuk menyunting**: saat menemukan istilah yang kurang tepat diterjemahkan AI, klik untuk mengubahnya langsung, dan terjemahan berikutnya langsung memakai perubahan itu
 - **Hapus**: disertai konfirmasi kedua
 
 Centang di awal baris dapat dipertahankan lintas halaman. Kotak centang header hanya mengubah halaman ini, sedangkan “Pilih semua hasil filter” di sampingnya mencakup semua halaman.
 
-- **Kosongkan terjemahan yang dipilih** — Hanya mengosongkan terjemahan istilah yang dipilih, dengan tetap mempertahankan teks asli, jenis, dan sumbernya.
-- **Hapus istilah yang dipilih** — Akan menghapus secara permanen istilah yang dipilih beserta terjemahannya, dan tindakan ini tidak dapat dibatalkan.
+- **Kosongkan terjemahan yang dipilih**　Hanya terjemahan terpilih yang dikosongkan. Teks asli, sumber teks, dan cara penambahan dipertahankan.
+- **Hapus entri yang dipilih** — Akan menghapus secara permanen entri yang dipilih beserta terjemahannya, dan tindakan ini tidak dapat dibatalkan.
 
 ## 8. Ekspor / Impor
 
@@ -257,11 +300,27 @@ Mengurai skrip gim secara statis dan menyusun cerita menjadi grafik menurut adeg
 
 ## 11. Ekspor gim
 
+Jika nama bawaan untuk kolom kosong terdeteksi, hanya nama itu yang diterjemahkan. Nama yang diketik pemain tetap seperti semula. Terjemahkan nama bawaan lalu ekspor ulang. Dalam simpanan lama tanpa catatan pilihan, nama yang diketik persis sama dengan nama bawaan juga bisa tampil dalam terjemahan.
+
+- **ZIP dengan struktur asli**　Jika berhasil, berkas bernama sama akan ditimpa.
+- **Paket per platform**　Pilih setidaknya satu platform (PC / macOS / Android). Paket disimpan per batch dan platform.
+- **Pemeriksaan sebelum ekspor → Pratinjau ekspor**　Perbaikan otomatis dapat mengubah terjemahan dan menimbulkan biaya model.
+
+Saat mengekspor untuk Android, unduhan diperhitungkan dalam progres keseluruhan. Jumlah data yang ditransfer muncul di atas bilah. Jika ukuran total tidak diketahui, hanya jumlah unduhan yang terukur yang ditampilkan, tanpa persentase. Saat menyalin, mengemas, dan memeriksa sumber daya APK, jumlah data yang telah diproses ditampilkan di atas bilah yang sama. Saat menandatangani dan memverifikasi tanda tangan, waktu yang berlalu ditampilkan dalam detik.
+
+Ekstrak seluruh ZIP Android dan instal APK sesuai petunjuk README.txt. Saat pertama kali dibuka, pilih folder atau semua file .rtdata sekaligus. Panduan instalasi dan petunjuk pemilihan bagian di aplikasi menggunakan bahasa target proyek. Pemilih berkas sistem menggunakan bahasa perangkat.
+
 ![Ekspor gim](../screenshots/06-export.png)
+
+**Perbaiki konflik nama yang sama** · Sudah dicentang → Terjemahkan ulang dengan AI → Konfirmasi → Simpan
+
+Hanya membuat draf. Biaya mungkin berlaku.
 
 Perbaiki satu per satu variabel atau tag yang rusak, jika tidak entri tersebut akan tetap memakai teks asli saat diekspor. Bila terjemahan berbenturan dengan istilah atau nama karakter yang sama, terjemahan entri yang dipakai.
 
-Revisi per entri → Simpan
+Pemeriksaan terjemahan → Nama karakter / String / Dialog → Revisi terjemahan → Simpan
+
+Teks asli: `%dHP` · Kesalahan `HP` · Revisi terjemahan `%d HP`
 
 ### Cara pergantian bahasa
 
@@ -283,7 +342,7 @@ Saat mengekspor, kesalahan kompilasi akan diperiksa. Perbaikan otomatis mungkin 
 
 `.rpy` hasil dekompilasi dihapus otomatis, dan paket ekspor menjalankan bytecode skrip milik gim sendiri. File terjemahan dikompilasi sendiri oleh mesin gim saat pertama kali dijalankan. Proyek yang dibuat aplikasi versi lama tidak memiliki cadangan ini, sehingga paket ekspor membawa bytecode yang dikompilasi ulang oleh SDK, dan halaman ekspor serta log tugas akan memberitahukannya
 
-Hasil zip berada di `exports/<nama proyek>/<nama proyek>-translated.zip`, cukup diekstrak lalu dapat dijalankan. Di halaman ini tersedia pintasan “Buka direktori ekspor”.
+**ZIP dengan struktur asli**　Hasil zip berada di `exports/<nama proyek>/<nama proyek>-translated.zip`, cukup diekstrak lalu dapat dijalankan. Di halaman ini tersedia pintasan “Buka direktori ekspor”.
 
 Lihat dulu contoh bahasa sasaran dan peringatan huruf yang hilang. Pratinjau hanya memeriksa sebagian karakter. Setelah diekspor, Anda tetap harus memeriksa pergantian baris, tata letak kanan-ke-kiri, huruf bersambung, pemotongan menu, dan hasil saat kembali ke versi asli di dalam gim.
 
@@ -291,7 +350,11 @@ Lihat dulu contoh bahasa sasaran dan peringatan huruf yang hilang. Pratinjau han
 
 ### Perbarui versi
 
+Simpan perubahan, tutup tab proyek, lalu cari proyek di pustaka proyek di Beranda.
+
 Pilih gim versi baru (direktori atau zip). Terjemahan, nama karakter, istilah, dan panduan gaya yang ada akan dipertahankan. Teks yang sudah diterjemahkan otomatis diwarisi berdasarkan teks aslinya, sehingga hanya teks yang baru atau berubah yang perlu diterjemahkan. Sebelum pembaruan, cadangan dibuat otomatis dan dapat dikembalikan.
+
+Anda dapat memperbarui dengan versi gim yang sama untuk platform lain. Periksa paket proyek sebelum membagikannya karena teks asli yang dihapus beserta terjemahannya tetap tersimpan. Terjemahan dipulihkan otomatis hanya jika teks asli kembali ke unit skrip dan lapisan bahasa yang sama dengan satu kecocokan saja.
 
 Manajemen proyek → Laporan pembaruan
 
@@ -346,6 +409,8 @@ Ganti baris memakai ganti baris biasa di dalam templat, dan tag tidak ikut memen
 
 ## 14. Log aplikasi
 
+Beranda → Pengaturan → Log aplikasi
+
 Di “Log aplikasi”, cari log dalam periode penyimpanan, lalu saring menurut tingkat dan modul. Klik peristiwa di linimasa atau daftar untuk melihat detailnya. Aktifkan “Ikuti log terbaru” untuk menyegarkan otomatis.
 
 Log aplikasi disimpan per hari di mesin ini. Secara bawaan disimpan selama 30 hari dan dapat diubah di pengaturan log.
@@ -358,15 +423,18 @@ Linimasa pada log aplikasi dan log permintaan sama-sama mendukung zoom dengan ro
 
 ## 15. Tugas terjadwal
 
-Membuat tugas berjalan otomatis pada waktu yang ditentukan. Pemakaian yang khas adalah terjemahan massal pada jam-jam murah layanan model: atur sebelum tidur, lalu lihat hasilnya keesokan hari. Buat di bilah sisi “Alur → Tugas terjadwal”. Parameternya dapat dibuat sama dengan yang dijalankan langsung (cakupan terjemahan, mode nama karakter, opsi ekspor, dan lain-lain), dan tentukan **proyek sasaran**: pada waktunya, tugas dijalankan sebagai pembangunan sumber daya terpisah untuk proyek itu, tanpa bergantung pada proyek mana yang sedang dibuka di antarmuka.
+Membuat tugas berjalan otomatis pada waktu yang ditentukan. Pemakaian yang khas adalah terjemahan massal pada jam-jam murah layanan model: atur sebelum tidur, lalu lihat hasilnya keesokan hari. Buat di bilah sisi “Beranda → Alur → Tugas terjadwal”. Parameternya dapat dibuat sama dengan yang dijalankan langsung (cakupan terjemahan, mode nama karakter, opsi ekspor, dan lain-lain), dan tentukan **proyek sasaran**: pada waktunya, tugas dijalankan sebagai pembangunan sumber daya terpisah untuk proyek itu, tanpa bergantung pada proyek mana yang sedang dibuka di antarmuka.
+
+Jika nama proyek diubah, jadwalnya menggunakan nama proyek yang baru dan dijeda. Anda dapat mengaktifkannya kembali setelah memeriksanya. Menghapus proyek membuat jadwalnya tidak berlaku lagi. Proyek baru dengan nama yang sama tidak mewarisi jadwal tersebut.
 
 - **Hitung mundur**: atur penundaan dalam menit, jam, atau hari. Setelah dijalankan sekali, tugas otomatis dinonaktifkan.
 - **Titik waktu**: dipicu sekali pada waktu tertentu, atau diatur sebagai **berulang setiap hari**.
 - **Rentang waktu**: berjalan otomatis setiap hari dalam jendela HH:MM–HH:MM (mendukung lewat tengah malam, misalnya 23:00–05:00). **Jendela berakhir dan tugas yang sedang berjalan otomatis dibatalkan** (batch saat ini diselesaikan). Dapat dipilih hanya sekali atau berulang setiap hari.
 
 - Melewati titik waktu atau jendela **tidak dijalankan ulang** (dilewati bila komputer mati atau layanan tidak berjalan).
-- Tugas yang dipicu masuk ke pusat tugas (bilah status bawah atau lonceng), dan kemajuan, kegagalan, serta konfirmasi ditangani di sana. Tugas yang memerlukan konfirmasi manual seperti teks tersemat akan berhenti di pusat tugas pada status “Menunggu konfirmasi”.
-- Jenis tugas yang didukung: terjemahan massal dialog/UI, terjemahan + analisis nama karakter, ekspor gim, ekstraksi teks tersemat, pembangunan ulang asal teks antarmuka, pembangunan grafik cerita atau grafik relasi, ekspor paket proyek, dan percobaan ulang entri yang gagal.
+- Tugas yang dipicu masuk ke pusat tugas, dan kemajuan, kegagalan, serta konfirmasi ditangani di sana. Tugas yang memerlukan konfirmasi manual seperti ekstraksi teks tersemat akan berhenti di pusat tugas pada status “Menunggu konfirmasi”.
+- Anda dapat menjadwalkan 15 jenis tugas. Pemindaian otomatis teks tersemat hanya menggunakan aturan lokal, tanpa memanggil model atau meminta konfirmasi. Verifikasi hanya memeriksa cadangan gim asli yang sudah ditautkan ke proyek tujuan.
+- Jenis tugas yang didukung: terjemahan massal dialog/UI, penerjemahan nama dan analisis karakter secara terpisah atau bersamaan, ekspor gim, ekstraksi teks tersemat, pembangunan ulang asal teks antarmuka, pembangunan grafik cerita atau grafik relasi, ekspor paket proyek, dan percobaan ulang entri yang gagal.
 
 Tugas terjadwal membaca aturan dari proyek pemilik tugas. Jika menemukan templat yang belum dikonfirmasi, permintaan model tidak akan dikirim kali ini. Periksa status terakhir di pusat tugas, buka proyek terkait, jalankan operasi yang sama secara manual, lalu periksa templatnya.
 
@@ -380,9 +448,9 @@ Aktifkan di halaman “Pengaturan → Akses MCP” di sisi kiri. Bentuk endpoint
 http://127.0.0.1:7861/mcp/
 ```
 
-Port mengikuti variabel lingkungan `PORT`, dan bawaannya 7861. Halaman pengaturan menampilkan alamat sebenarnya dan mendukung penyalinan sekali klik.
+Variabel lingkungan `PORT` menentukan port pilihan layanan lokal (default 7861). MCP menggunakan port yang sedang dipakai layanan lokal. Jika alamat berubah, salin URL MCP yang baru dari pengaturan dengan sekali klik dan perbarui URL di klien eksternal.
 
-Klien MCP umum: pilih Streamable HTTP pada transport, dan isi URL dengan endpoint di atas. Jika token diatur, tambahkan header permintaan `Authorization: Bearer <token>`.
+Klien MCP umum: pilih Streamable HTTP pada transport, dan isi URL dengan alamat saat ini yang ditampilkan di pengaturan. Jika token diatur, tambahkan header permintaan `Authorization: Bearer <token>`.
 
 ```sh
 claude mcp add --transport http renpy http://127.0.0.1:7861/mcp/
@@ -394,7 +462,11 @@ Secara bawaan, “Pilihan” menyediakan alat alur kerja tingkat tinggi. “Penu
 
 Setelah mengganti cakupan, hubungkan ulang klien dan segarkan daftar alat.
 
-`start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+`open_project(name)` → `start_translate_texts` → `wait_job(job_id)` → `waiting_input` → `answer_job` → `wait_job(job_id)`
+
+`failed / interrupted` → `retry_failed_texts(job_id)`
+
+`list_texts` → `update_text(content_type, item_id, translated_text, expected_revision, source_version, expected_translation, tl_language)`
 
 ### Alur kerja tugas panjang
 
@@ -422,7 +494,7 @@ Saat mengekspor gim, harus ada setidaknya satu font di dalam aplikasi. Jika tida
 
 ## 18. Konfigurasi font
 
-Konfigurasi font proyek dan pratinjau ekspor dengan file font menampilkan bahasa sasaran dan bahasa antarmuka sekaligus, hanya sekali jika keduanya sama. Perbandingan tetap dalam bahasa Inggris telah dihapus. Pratinjau hanya menampilkan sebagian karakter. Lihat dulu contoh dan peringatan huruf yang hilang. Setelah diekspor, Anda tetap harus memeriksa pergantian baris, tata letak kanan-ke-kiri, huruf bersambung, pemotongan menu, dan hasil saat kembali ke versi asli di dalam gim.
+Konfigurasi font proyek dan pratinjau ekspor dengan file font menampilkan bahasa sasaran dan bahasa antarmuka sekaligus, hanya sekali jika keduanya sama. Jika bahasa asli game diketahui dan berbeda dari keduanya, pengaturan font proyek juga menampilkan contoh teks dalam bahasa tersebut. Pratinjau hanya menampilkan sebagian karakter. Lihat dulu contoh dan peringatan huruf yang hilang. Setelah diekspor, Anda tetap harus memeriksa pergantian baris, tata letak kanan-ke-kiri, huruf bersambung, pemotongan menu, dan hasil saat kembali ke versi asli di dalam gim.
 
 Di sini Anda menentukan font pengganti untuk setiap font gim saat mengekspor. Konfigurasi disimpan di dalam proyek dan baru berlaku setelah diekspor ulang.
 
@@ -437,6 +509,10 @@ Di sini Anda menentukan font pengganti untuk setiap font gim saat mengekspor. Ko
 Jika tidak ada file font yang dapat dipratinjau, halaman akan menjelaskannya secara langsung. Untuk font yang tidak dapat diurai langsung oleh peramban, termasuk `.ttc`, sistem mencoba membuat pratinjau gambar dari mesin gim tanpa menjamin semua glif. Penggantian font itu sendiri tidak terpengaruh.
 
 ## 19. Statistik pemakaian
+
+Beranda → Pengaturan → Statistik pemakaian
+
+Pembaruan otomatis mempertahankan halaman, urutan, dan posisi gulir. Laporan mencantumkan tarif yang terdeteksi belum diisi dan jumlah permintaan yang terdampak untuk setiap tarif.
 
 Pilih tanggal mulai dan akhir, lalu saring menurut proyek, penyedia, model, tugas, atau status. Lihat tren per jam, hari, bulan, atau tahun. Warnai menurut model, jenis Token, atau proyek, lalu arahkan kursor untuk melihat pemakaian tiap bagian. Klik batang untuk memeriksa periode tersebut.
 
@@ -454,13 +530,33 @@ Secara bawaan hanya permintaan yang dikirim setelah disimpan yang dihargai. Sete
 
 Setelah mengganti penyedia atau alamat API, atur ulang harga satuannya.
 
+**Beranda → Pengaturan → Statistik pemakaian → Kuota dan anggaran · Hanya akses lokal**
+
+- **Batas bersama untuk permintaan serentak · RPM · TPM** Semua proyek berbagi batas ini. RPM membatasi permintaan per menit dan TPM membatasi token per menit. 0 berarti tanpa batas.
+- **Batas biaya harian** Peringatan anggaran hanya memberi tahu. Anggaran ketat memblokir permintaan jika saldo tidak cukup, tarif tidak tersedia, atau batas biaya belum diverifikasi. Atur batas harian menurut mata uang dan selisih UTC. Sebelum setiap percobaan, termasuk percobaan ulang, anggaran ketat mencadangkan biaya maksimum input dan output yang dapat ditagih. Permintaan juga diblokir jika mata uang tidak tercakup atau saldo tidak diketahui.
+- **Batas input yang ditagih per model (Token)** Masukkan batas per permintaan yang dikonfirmasi penyedia, termasuk pesan, alat, dan cache.
+- **Menunggu pemeriksaan → Verifikasi biaya** Gunakan tagihan penyedia. Jangan isi 0 jika biaya tidak diketahui. Jangan masukkan kunci atau isi pesan. Jika biaya melebihi cadangan, verifikasi di “Diselesaikan” sebelum mengirim permintaan lain.
+
 > Setelah peningkatan dari v0.5.16, rincian permintaan lama yang masih tersimpan dapat dilihat, tetapi tidak akan ditambahkan ke ringkasan pemakaian. Untuk memeriksa biaya riwayat, rujuk tagihan penyedia layanan.
 
 ## 20. Preferensi
 
+**Preferensi → Layanan LAN** · Nonaktif secara default. Gunakan HTTPS setelah diaktifkan. Aktifkan hanya di jaringan tepercaya. Pengguna yang masuk dapat mengubah proyek, menjalankan tugas, dan memakai model berbayar yang dikonfigurasi.
+
+Secara default, layanan lokal mengutamakan port 7861 dan layanan LAN mengutamakan port 7862. Jika port pilihan sedang digunakan atau dicadangkan oleh sistem, layanan otomatis memilih port yang tersedia dan menampilkan alamat pilihan serta alamat yang digunakan. Pengaturan tetap sama. Saat dijalankan kembali, layanan akan mencoba port pilihan terlebih dahulu. Lihat alamat HTTPS saat ini di pengaturan layanan LAN.
+
+Jika alamat lama tidak berfungsi setelah Anda berganti jaringan, pastikan alamat IPv4 lokal yang disarankan untuk komputer ini sudah benar, lalu klik “Terapkan”. Jika kolom kata sandi dibiarkan kosong, kata sandi saat ini tetap berlaku.
+
+- Izinkan akses LAN → LAN IPv4 → Port (7862) → Kata sandi (Minimal 12 karakter) → Terapkan
+- `https://192.168.1.10:7862` · Nama pengguna `rt` · Periksa sidik jari SHA-256 sertifikat yang ditandatangani sendiri sebelum masuk.
+- Dikelola variabel lingkungan · `RT_LAN_ENABLED=1` · `RT_LAN_HOST=192.168.1.10` · `RT_LAN_PORT=7862` · `RT_LAN_PASSWORD` (Minimal 12 karakter)
+- **Pilih file** · ZIP / APK / XAPK / APKS / OBB / RPA
+  - `localhost` + Path → Baca langsung tanpa mengunggah. Pilih paket utama beserta bagiannya sekaligus.
+  - LAN → HTTPS
+
 Bahasa aplikasi secara bawaan mengikuti sistem. Di preferensi Anda dapat mengganti bahasa yang dipakai antarmuka, prompt lengkap, dan keterangan analisis yang baru dibuat. Sasaran terjemahan bawaan proyek baru mengikuti aplikasi, dan juga dapat diubah di preferensi atau saat membuat proyek. Proyek yang sudah ada mempertahankan sasarannya. Mengganti antarmuka tidak akan menulis ulang terjemahan gim, analisis riwayat, atau tugas yang sedang berjalan. Saat tugas terjadwal berikutnya dipicu, bahasa aplikasi saat itu yang dipakai.
 
-Preferensi disimpan otomatis. Jika gagal, klik “Coba simpan lagi”. Migrasi direktori data tetap memerlukan konfirmasi terpisah.
+Preferensi disimpan otomatis. Jika gagal, klik “Coba simpan lagi”. Migrasi direktori data tetap memerlukan konfirmasi terpisah. Di Preferensi, Anda dapat melihat informasi tentang aplikasi dan memeriksa pembaruan.
 
 Jika Anda pengguna versi lama dan meningkatkan pada sistem berbahasa non-Tionghoa, periksa dulu bahasa aplikasi. Templat khusus Tionghoa sederhana yang lama tetap tersimpan di bawah Tionghoa sederhana. Untuk terus memakainya, kembali ke Tionghoa sederhana, atau salin ke draf bahasa saat ini di pengaturan prompt, periksa, lalu simpan.
 
@@ -492,13 +588,21 @@ Layer aktif membedakan huruf besar-kecil. Layer lama yang baca-saja dapat ditinj
 
 ## 22. Ringkasan proyek
 
-Setelah pengaturan selesai, pustaka proyek akan menampilkan daftar periksa dari konfigurasi model hingga uji jalankan ekspor. Setelah proyek dibuka, Anda dapat melanjutkannya di ringkasan, atau kapan saja mengeklik “Bantuan dan tentang → Panduan pemula” di sudut kanan atas untuk melompat ke langkah yang ingin diketahui.
+Buka Pusat tugas dari bilah samping Beranda. Di dalam proyek, buka Pusat tugas dari bilah atas. Bilah samping proyek tidak menyediakan akses ini. Gunakan bilah tab untuk mengganti tema dan Preferensi untuk melihat versi serta memeriksa pembaruan.
 
 Pemeriksaan sebelum terjemahan → Tinjauan tautan nama / Tinjauan teks tersemat
 
 Periksa dulu nama karakter, istilah, dan gaya, lalu terjemahkan antarmuka dan dialog secara bertahap. Sebelum mengekspor, periksa font, variabel, dan tag. Setelah mengekstrak hasil akhirnya, uji langsung menu, simpanan, dan cabang cerita.
 
 ### Pusat tugas
+
+Di dalam proyek, tersedia bilah status dan panel tugas yang dapat ditarik keluar. Tugas latar belakang tetap berjalan saat Anda kembali ke Beranda atau menutup tab proyek.
+
+Jika proyek asal suatu tugas lama dapat dipastikan, tugas tersebut ditampilkan dalam mode hanya baca di proyek itu. Jika proyek asalnya tidak dapat dipastikan, Anda dapat melihat catatannya di Pusat tugas di Beranda.
+
+Untuk langkah yang dapat diukur, jumlah yang telah diproses dan totalnya tampil di atas bilah kemajuan keseluruhan, misalnya `12/30` atau `80/200 MiB`.
+
+Log di bawah bilah kemajuan menampilkan tahapan, batch, dan hasil beserta waktunya. Aplikasi menolak tugas baru dan penyuntingan biasa yang bertentangan dengan tugas yang sedang berjalan. Saat model menerjemahkan, Anda dapat menyimpan terjemahan secara manual. Tindakan yang menghilangkan data seperti menghapus terjemahan terkait secara massal diblokir. Coba lagi setelah tugas yang sedang berjalan selesai.
 
 Setelah peramban ditutup, tugas akan terus berjalan selama layanan latar belakang masih berjalan. Buka kembali antarmuka untuk melihat kemajuannya. Menghentikan layanan akan memutus tugas.
 

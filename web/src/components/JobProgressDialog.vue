@@ -3,8 +3,8 @@ import { tr } from '../i18n'
 import { jobTitle } from '../i18n/jobTitle'
 import { jobStage } from '../i18n/jobStage'
 /** 任务进度对话框：进度条 + 阶段 + 滚动日志 + 结果/traceback + 取消/继续 */
-import { computed, nextTick, ref, watch } from 'vue'
-import { NAlert, NButton, NModal, NScrollbar, NSpace, NSpin, NTag, useMessage } from 'naive-ui'
+import { computed, ref, watch } from 'vue'
+import { NAlert, NButton, NModal, NSpace, NSpin, NTag, useMessage } from 'naive-ui'
 import { canDrainJob, useJobsStore, type JobView } from '../stores/jobs'
 import { toastError } from '../api/client'
 import { formatJobSummary } from '../lib/jobMeta'
@@ -13,14 +13,26 @@ import LiveActivityLine from './LiveActivityLine.vue'
 import ProgressLine from './ProgressLine.vue'
 
 const props = defineProps<{ job: JobView }>()
+const logLabels: Record<string, string> = {
+  start: '开始', stage: '进度', batch: '批次', detail: '详情', status: '状态', partial: '警告',
+}
 const jobsStore = useJobsStore()
 const message = useMessage()
 
 const TERMINAL = ['succeeded', 'failed', 'cancelled', 'interrupted']
 const isTerminal = computed(() => TERMINAL.includes(props.job.status))
+const platformErrors = computed(() => {
+  const { kind, status, result } = props.job
+  const errors = result?.platform_errors
+  if (kind !== 'export.game' || status !== 'failed' || !errors || typeof errors !== 'object') return []
+  return Object.entries(errors).map(([id, message]) => ({
+    platform: ({ pc: 'PC', mac: 'macOS', android: 'Android' } as Record<string, string>)[id] ?? id,
+    message: String(message),
+  }))
+})
 // 内嵌复核的问答区内容很长：对话框限高到视口内，内容区整体滚动，
 // 底部操作按钮吸底（否则整张卡撑出窗口，标题和按钮都看不到）
-const isReview = computed(() => props.job.question?.type === 'embedded_review')
+const isReview = computed(() => !isTerminal.value && props.job.question?.type === 'embedded_review')
 const reviewContentStyle = {
   display: 'flex', flexDirection: 'column', minHeight: 0,
 } as const
@@ -35,12 +47,17 @@ const statusText = computed(() => tr({
   failed: '失败', cancelled: '已取消', interrupted: '被中断（服务重启）',
 }[props.job.status] ?? props.job.status))
 
-// 日志自动滚动到底
-const logRef = ref<InstanceType<typeof NScrollbar>>()
-watch(() => props.job.logs.length, async () => {
-  await nextTick()
-  logRef.value?.scrollTo({ top: 1e8 })
-})
+// 首次打开（含后台已积累日志）直接定位末行。手动上翻时保留阅读位置。
+const logRef = ref<HTMLElement>()
+let followLog = true
+function onLogScroll(event: Event) {
+  const el = event.currentTarget as HTMLElement
+  followLog = el.scrollHeight - el.clientHeight - el.scrollTop <= 1
+}
+watch([logRef, () => props.job.logs.length, isReview], ([el], [previous]) => {
+  if (el !== previous) followLog = true
+  if (el && followLog) el.scrollTo({ top: el.scrollHeight })
+}, { flush: 'post' })
 
 const canDrain = computed(() => canDrainJob(props.job.kind))
 const draining = computed(() => canDrain.value && props.job.cancelling && !props.job.aborting)
@@ -64,7 +81,7 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
 </script>
 
 <template>
-  <n-modal
+  <n-modal class="rt-detail-modal"
     :show="job.dialogOpen"
     preset="card"
     :title="jobTitle(job)"
@@ -84,7 +101,9 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
         <n-tag :type="statusType" size="small">{{ statusText }}</n-tag>
         <span v-if="job.stage && (!isTerminal || (job.status === 'succeeded' && !job.stage.startsWith('正在')))"
               class="rt-fs13 rt-t2">{{ jobStage(job.stage) }}</span>
-        <span v-if="isTerminal && formatJobSummary(job.result)" class="rt-fs12 rt-t3">
+        <span v-if="isTerminal && formatJobSummary(job.result)" class="rt-fs12"
+              :class="job.kind === 'export.game' ? 'rt-t2 rt-path-text' : 'rt-t3'">
+          <template v-if="job.kind === 'export.game'">{{ tr('已导出：') }}</template>
           {{ formatJobSummary(job.result) }}
         </span>
       </n-space>
@@ -118,20 +137,37 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
         {{ tr('已保存的译文会保留。已暂存的条目可在「失败条目」中重试，尚未开始的文本请按原范围重新发起翻译。') }}
       </n-alert>
 
+      <n-alert v-if="platformErrors.length" type="warning" size="small">
+        <div v-for="row in platformErrors" :key="row.platform" class="rt-path-text">
+          <strong>{{ row.platform }} · {{ tr('失败') }}</strong>　{{ row.message }}
+        </div>
+        <div class="rt-fs13">{{ tr('任务部分失败时，已保存的结果仍然有效。在任务中心重试原任务，只会补做原范围内未完成的内容。') }}</div>
+      </n-alert>
       <error-card v-if="job.error" :job="job" @handled="onClose" />
 
       <n-alert v-if="job.status === 'interrupted'" type="warning" :title="tr('服务重启导致任务中断')">
         {{ tr('可重新发起同一操作——翻译类任务会自动跳过已完成部分继续。') }}
       </n-alert>
 
-      <n-scrollbar v-if="job.logs.length" ref="logRef"
-                   :style="{ maxHeight: isReview ? '96px' : '220px', background: 'var(--rt-surface0)', borderRadius: '6px', padding: '8px' }">
-        <div v-for="(line, i) in job.logs" :key="i" style="font-size: 12px; font-family: monospace; white-space: pre-wrap">{{ line }}</div>
-      </n-scrollbar>
+      <div v-if="job.logs.length" class="job-dialog__log-panel">
+        <div ref="logRef" role="log" :aria-label="tr('进度')" tabindex="0"
+             class="job-dialog__log rt-fs13 rt-t1" @scroll="onLogScroll">
+          <template v-for="(line, i) in job.logs" :key="typeof line === 'string' ? i : 'log-' + line.seq">
+            <div v-if="typeof line === 'string'" class="job-log__legacy" dir="auto">{{ line }}</div>
+            <template v-else>
+              <time class="rt-t2 rt-fs12" dir="ltr">{{ line.time }}</time>
+              <span :class="line.category === 'partial' ? 'rt-warning' : 'rt-t2'">
+                {{ tr(logLabels[line.category] ?? '详情') }}
+              </span>
+              <span dir="auto">{{ line.category === 'start' ? jobTitle({ kind: job.kind, label: line.text }) : jobStage(line.text) }}</span>
+            </template>
+          </template>
+        </div>
+      </div>
 
       <!-- 交互问题插槽（官中确认 / 内嵌复核等由具体页面渲染） -->
       <div v-if="$slots.question" class="job-dialog__question">
-        <slot name="question" :question="job.question" />
+        <slot name="question" :question="isTerminal ? null : job.question" />
       </div>
     </div>
 
@@ -157,6 +193,30 @@ watch(isTerminal, (v) => { if (v) emit('finished', props.job) })
 </template>
 
 <style scoped>
+/* 内边距留在滚动区外，滚动到底时首尾各保留完整行。 */
+.job-dialog__log-panel {
+  background: var(--rt-surface0);
+  border-radius: var(--rt-radius-sm);
+  padding: var(--rt-space-2);
+}
+.job-dialog__log {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  line-height: 1.6;
+  max-height: min(10lh, 24vh);
+  max-height: round(down, min(10lh, 24vh), 1lh);
+  display: grid;
+  grid-template-columns: max-content fit-content(25%) minmax(0, 1fr);
+  column-gap: var(--rt-space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.job-dialog__log time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.job-dialog--review .job-dialog__log { max-height: 4lh; }
+.job-log__legacy { grid-column: 1 / -1; }
 .job-dialog__body {
   display: flex;
   flex-direction: column;

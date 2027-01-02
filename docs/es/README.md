@@ -40,6 +40,15 @@
 
 </div>
 
+**Importación**　PC ZIP · macOS .app ZIP · Android APK (+ OBB / Split APK / RPA) · XAPK · APKS · ZIP (ZIP / APK + RPA)
+
+**Exportación**　PC ZIP (Windows + Linux) · macOS .app ZIP · Android APK (Experimental)
+
+Extrae todo el ZIP de Android e instala el APK siguiendo las instrucciones de README.txt. Al iniciar por primera vez, selecciona la carpeta o todos los archivos .rtdata a la vez. La guía de instalación y los avisos de la aplicación para seleccionar las partes usan el idioma de destino del proyecto. El selector de archivos del sistema usa el idioma del dispositivo.
+
+- **ZIP con estructura original**　Si se completa, se reemplaza el archivo del mismo nombre.
+- **Por plataforma**　Cada lote conserva los paquetes de cada plataforma.
+
 <br>
 
 ## Por qué hace falta
@@ -88,20 +97,25 @@ Además del flujo principal de traducción y exportación, incluye dos vistas au
 <br>
 
 - **Gestión de proyectos**
+  - Desde Proyectos en Inicio puedes abrir varios proyectos a la vez y trabajar en cada uno en una pestaña independiente. Para ver dos proyectos en paralelo, arrastra la pestaña de uno de ellos fuera de la ventana o pulsa `Ctrl+Shift+M`. Pulsa `Ctrl+Shift+Alt+M` para devolver la pestaña activa a la ventana principal.
+  - Los proyectos usan el modelo global de forma predeterminada. Puedes elegir otra configuración en «Modo de traducción» dentro del proyecto. Si la eliminas, elige otra antes de enviar nuevas solicitudes.
+  - Arrastra la pestaña del proyecto a la barra de pestañas de otra ventana para moverla allí. Las ventanas secundarias se cierran automáticamente al mover o cerrar su última pestaña. Los borradores locales se guardan automáticamente. Pulsa Guardar para aplicar los cambios al proyecto.
+  - Antes de actualizar, renombrar o eliminar un proyecto, guarda los cambios y cierra su pestaña.
   - Crea un proyecto en un clic desde una carpeta de juego o un zip, extrae automáticamente los archivos `.rpa` y descompila los `.rpyc`. Solo los juegos que traen únicamente rpyc requieren `unrpyc`.
   - Detecta automáticamente Ren'Py 8.x o 7.x y selecciona el SDK de la versión exacta. Lo descarga si falta. Si la versión exacta no está disponible, utiliza otra de la misma versión principal y lo indica en el registro.
   - Detecta si el juego ya incluye una traducción al idioma de destino y muestra un aviso con opciones para evitar una importación duplicada con las plantillas del SDK.
   - Exporta e importa proyectos completos y reutiliza traducciones entre proyectos con el mismo idioma de destino comparando el texto original. Los conflictos se comparan uno a uno.
 - **Traducción de nombres y análisis de personajes**
   - Extrae automáticamente las definiciones de personajes, incluidos `DynamicCharacter` y los marcadores de los nombres que el jugador puede cambiar.
+  - Si se detecta el nombre predeterminado que se usa al dejar el campo vacío, solo se traduce ese nombre. Se respetan los nombres escritos por el jugador.
   - Una sola llamada a la IA traduce los nombres y analiza la personalidad, el estilo de habla y las sugerencias de traducción. Los diálogos demasiado largos se dividen automáticamente y el tamaño de cada lote se calcula según la ventana de contexto del modelo.
 - **Traducción y revisión de cadenas y diálogos**
   - Búsqueda, filtros por estado (todos, sin traducir, traducidos o con errores), paginación, ordenación y filtros por personaje.
   - Editor multilínea para pulir traducciones, vista previa del alcance filtrado y reemplazos en lote. Puedes vaciar traducciones de varias filas o de una sola con un clic para devolverlas al estado sin traducir.
   - Traduce una entrada, las marcadas, la página actual, todas las pendientes, el filtro actual o los personajes elegidos, entre otros alcances. Confirma el alcance antes de empezar y detén la traducción cuando quieras.
   - Cambia en un clic entre tres modos de traducción (profundo con todas las funciones, ligero con términos, nombres y sugerencias y exclusivamente por lotes) y ajusta cinco opciones de contexto.
-  - Escribe una guía de estilo a mano o deja que la IA la genere a partir de una muestra de diálogos. Puedes añadir, editar y eliminar términos del glosario en la interfaz y filtrarlos por origen.
-  - Al extraer texto incrustado puedes consultar el código fuente, reevaluar una frase o reevaluarlas todas. Tras marcar los textos en su ubicación original, el SDK regenera las plantillas para incorporarlas a la base de datos.
+  - Escribe una guía de estilo a mano o deja que la IA la genere a partir de una muestra de diálogos. Puedes añadir, editar y eliminar términos del glosario en la interfaz, ver el origen del texto y filtrarlos por método de alta.
+  - Al extraer texto incrustado, puedes rastrear los textos fijos que se pasan a la interfaz para mostrarlos y revisarlos en su contexto en el código fuente. Cuando los confirmas, se añaden a la tabla de traducción.
 - **Exportación del juego**
   - Rellena en un clic las traducciones de diálogos y cadenas, escribe bloques de sobrescritura de nombres `translate python` e incorpora fuentes para la traducción, incluido `font_replacement_map`, y un acceso al selector de idioma.
   - Gestiona automáticamente las particularidades del formato `%` de Ren'Py. Escapa los signos `%` sueltos y conserva `strftime` y `%(name)s`.
@@ -110,12 +124,17 @@ Además del flujo principal de traducción y exportación, incluye dos vistas au
   - Admite interfaces compatibles con OpenAI y protocolos como Anthropic Messages (DeepSeek, GPT, Claude, OpenRouter, OpenCode Go, entre otros). Cambia de configuración en cualquier momento con efecto inmediato y sin interrumpir la tarea actual. Incluye la opción Probar conexión.
   - Control de razonamiento de tres estados (seguir el valor predeterminado, activar o desactivar), compatible con parámetros thinking del mismo formato en DeepSeek V4, GLM y Doubao, entre otros. Si la temperatura se deja en blanco, no se envía.
   - Para OpenCode Go (`opencode.ai`), añade automáticamente la cabecera de sesión estable `x-opencode-session`.
-  - La opción Buscar actualizaciones consulta GitHub Release y permite tanto la comprobación manual como la detección automática y silenciosa al iniciar.
+  - En Preferencias puedes abrir «Acerca de» y buscar actualizaciones en GitHub Releases. La aplicación también puede buscarlas automáticamente en segundo plano al iniciarse.
 - **Sistema de tareas y diagnóstico**
-  - Tareas largas persistentes en segundo plano y registros SSE en directo, con un panel de tareas, barra de estado e indicador de actividad. Al recargar o reiniciar, se restablece la conexión y se reproducen automáticamente los eventos.
+  - Las tareas largas se guardan en segundo plano con registros SSE en directo. Abre el Centro de tareas desde la barra lateral de Inicio y cambia el tema en la barra de pestañas. Los proyectos tienen un panel de tareas, una barra de estado y un indicador de actividad. Al recargar o reiniciar, se restablece la conexión y se reproducen automáticamente los eventos.
+  - Las tareas en segundo plano continúan al volver a Inicio o cerrar la pestaña de un proyecto.
+  - El registro bajo la barra de progreso muestra las etapas, los lotes y los resultados con su hora. La aplicación rechaza las tareas nuevas y las ediciones habituales que entren en conflicto con una tarea en curso. Mientras el modelo traduce, puedes guardar traducciones a mano. Se bloquean las acciones destructivas, como borrar en bloque las traducciones afectadas. Vuelve a intentarlo cuando termine la tarea en curso.
+  - Puedes programar 15 tipos de tareas. La detección automática de texto incrustado solo usa reglas locales, sin llamar al modelo ni pedir confirmación. Solo se verifica la copia de seguridad del juego original ya vinculada al proyecto de destino.
   - Las tareas interactivas pueden quedar en pausa esperando confirmación, por ejemplo, al detectar una traducción existente o revisar texto incrustado. Al recargar la página, el diálogo vuelve a abrirse.
-  - Las tareas del mismo tipo son mutuamente excluyentes para evitar duplicados. Puedes detener una traducción al terminar el lote o abortarla de inmediato. Los reintentos solo completan entradas pendientes dentro del alcance verificable de la tarea original.
+  - Puedes detener una traducción al terminar el lote o abortarla de inmediato. Los reintentos solo completan entradas pendientes dentro del alcance verificable de la tarea original.
+  - Si se corta el flujo de respuesta al traducir diálogos o textos de la interfaz por lotes, la aplicación reintenta la solicitud automáticamente. Hay hasta 3 intentos en total por solicitud y puede haber cargos repetidos. Si se agota el tiempo de espera de la primera respuesta o de la siguiente parte, la tarea se detiene.
   - Las estadísticas de uso muestran tendencias por modelo, tipo de token y proyecto. Admiten tarifas por franja horaria y recálculo de costes históricos. Los detalles se consultan en el registro de solicitudes. El registro de la aplicación se puede filtrar por palabra clave, nivel y módulo y se conserva 30 días de forma predeterminada.
+  - **Inicio → Ajustes → Estadísticas de uso → Cuotas y presupuestos · Solo acceso local** El aviso de presupuesto solo informa. Un presupuesto estricto bloquea las solicitudes si falta saldo, no hay tarifas o no se ha verificado el tope de facturación.
 
 </details>
 
@@ -152,7 +171,11 @@ Ve a la [**página Releases**](https://github.com/yschdxm/renpy-translator/relea
 
 ### 2. Primeros pasos
 
-1. **Inicia la aplicación**. Al ejecutarla, permanece en la bandeja del sistema. Haz clic derecho en su icono para elegir «Abrir interfaz», «Abrir en el navegador» o «Detener servicio». La dirección predeterminada de la WebUI es `http://localhost:7861`.
+En Inicio puedes gestionar proyectos, configurar modelos y consultar el uso y los registros de la aplicación.
+
+1. **Inicia la aplicación**. Al ejecutarla, permanece en la bandeja del sistema. Haz clic derecho en su icono para elegir «Abrir interfaz», «Abrir en el navegador» o «Detener servicio». La dirección predeterminada de la WebUI es `http://localhost:7861`. **Preferencias → Servicio de red local** · Desactivado por defecto. Al activarlo, accede por HTTPS.
+   El servicio local prefiere el puerto 7861 y el servicio de LAN el 7862 de forma predeterminada. Si el puerto preferido está ocupado o reservado por el sistema, el servicio elige automáticamente uno libre y muestra tanto la dirección preferida como la que está usando. La configuración se conserva. La próxima vez que se inicie, el servicio volverá a probar primero el puerto preferido.
+   Consulta la dirección HTTPS actual en los ajustes del servicio de LAN. MCP usa el puerto en el que escucha el servicio local. Si cambia la dirección, copia la nueva URL de MCP con un clic desde los ajustes y actualízala en los clientes externos.
 2. **Configura el modelo de IA**. En Configuración del modelo añade un proveedor o una interfaz personalizada compatible con OpenAI (DeepSeek, Claude, GPT, OpenRouter, OpenCode Go, entre otros), comprueba la ventana de contexto y la longitud máxima de salida, pulsa Probar conexión y luego guarda y activa la configuración.
 3. **Importa el juego y empieza a traducir**. En Gestión de proyectos, selecciona la carpeta del juego, arrastra un archivo `.zip` o usa una copia de seguridad del original y elige el idioma de destino. Al crear el proyecto se descarga el SDK de Ren'Py correspondiente si hace falta. También puedes descargarlo antes desde Configuración de rutas.
 
@@ -260,9 +283,9 @@ uv run --locked python scripts/smoke.py --portable-zip dist/renpy-translator-dev
 <br>
 
 #### Diseño principal
-- **Frontend y backend separados**. FastAPI REST y SSE. El servidor consulta la base de datos como única fuente de verdad de los eventos y envía los cambios incrementales. El navegador mantiene el estado de la interfaz. Recargar o cerrar la página no pierde las tareas.
+- **Frontend y backend separados** · FastAPI REST + SSE. Cada ventana usa una conexión SSE para mostrar el progreso y la respuesta del modelo en tiempo real. Al reconectarse, se recuperan los eventos guardados sin reenviar solicitudes al modelo.
 - **Servicio persistente en la bandeja**. El servicio, la ventana de escritorio y el navegador funcionan en procesos independientes. Las tareas siguen ejecutándose en segundo plano aunque cierres todas las interfaces.
-- **Persistencia de tareas**. Las tareas y los flujos de eventos se guardan en `data/app.db`. Al recargar y reconectar, se reproducen automáticamente. Las tareas del mismo tipo son mutuamente excluyentes. Los estados de cancelación se normalizan para que `cancelled` no se marque por error como `failed`.
+- **Persistencia de tareas**. Las tareas y los flujos de eventos se guardan en `data/app.db`. Al recargar y reconectar, se reproducen automáticamente. Las tareas incompatibles no pueden ejecutarse a la vez. Los estados de cancelación se normalizan para que `cancelled` no se marque por error como `failed`.
 - **Aislamiento con SQLite**. Cada proyecto tiene su propio `project.db`. Se usa el modo WAL y un bloqueo reentrante por instancia para serializar las lecturas y escrituras concurrentes. Las traducciones se guardan una a una.
 - **Diagnóstico de errores**. La interfaz muestra los errores y el registro de la aplicación guarda contexto con los datos sensibles ocultos. Puedes exportar un paquete de diagnóstico si lo necesitas.
 - **Resolución de la carpeta raíz de datos**. Prioridades de `rt_home`: `RT_HOME` → puntero de la plataforma → puntero junto al programa → carpeta portátil con permiso de escritura o carpeta de datos de la plataforma.
@@ -278,7 +301,7 @@ renpy-translator/
 ├── tests/                     # Pruebas con pytest (corrección en la exportación, reintentos por lotes y comprobaciones previas a la migración)
 ├── server/                    # Backend FastAPI
 │   ├── app.py / state.py / appdb.py / deps.py / errors.py / version.py
-│   ├── jobs/                  # Sistema de tareas (persistencia en base de datos, SSE por sondeo, ask/answer, cancelación y exclusión mutua)
+│   ├── jobs/                  # Historial, progreso, confirmaciones, cancelación y exclusión mutua
 │   ├── mcp_service/           # Capa de integración MCP (Streamable HTTP @ /mcp y conjuntos de herramientas seleccionado y completo)
 │   └── api/                   # Rutas REST (session/projects/texts/names/embedded/export/configs/graph/scheduled/mcp/jobs/logs/system)
 ├── web/                       # Frontend Vue 3 + Vite + TS + Naive UI

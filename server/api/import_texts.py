@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
 
-from ..deps import require_project
+from ..deps import editing, require_project
 from ..errors import ApiError
 from ..state import AppState
 
@@ -24,7 +24,7 @@ _MAX_UPLOAD = 64 * 1024 * 1024
 async def import_texts(file: UploadFile = File(...),
                        types: str = Form(''),
                        filter: str = Form(''),
-                       state: AppState = Depends(require_project)):
+                       state: AppState = Depends(editing('import.texts', '导入译文'))):
     from services import text_import
 
     ext = Path(file.filename or '').suffix.lower()
@@ -139,7 +139,7 @@ async def list_source_projects(state: AppState = Depends(require_project)):
 
 @router.post('/from-project/preview')
 async def preview_from_project(req: FromProjectIn,
-                               state: AppState = Depends(require_project)):
+                               state: AppState = Depends(editing('import.preview', '预览导入译文'))):
     """分组预览：direct/conflict/review + same 计数 + digest"""
     from services import text_import
 
@@ -164,14 +164,15 @@ async def preview_from_project(req: FromProjectIn,
             src.close()
 
     try:
-        return await state.db_call(_work)
+        with state.jobs.reserve('import.source', '读取源项目', req.source_project):
+            return await state.db_call(_work)
     except ValueError as e:
         raise ApiError(400, 'BAD_IMPORT', str(e)) from e
 
 
 @router.post('/from-project/apply')
 async def apply_from_project(req: ApplyFromProjectIn,
-                             state: AppState = Depends(require_project)):
+                             state: AppState = Depends(editing('import.texts', '导入译文'))):
     """按逐行选择落库：重建计划比对 digest（防预览后数据变化），
     只写用户选「用源」的条目，译文取源项目值（不信任客户端回传文本）"""
     from services import text_import
@@ -217,7 +218,8 @@ async def apply_from_project(req: ApplyFromProjectIn,
             cur_db, plan, target_layer=tgt_target.layer)
 
     try:
-        counts = await state.db_call(_work)
+        with state.jobs.reserve('import.source', '读取源项目', req.source_project):
+            counts = await state.db_call(_work)
     except ValueError as e:
         raise ApiError(400, 'BAD_IMPORT', str(e)) from e
     return {'counts': counts}

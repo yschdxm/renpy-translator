@@ -64,3 +64,27 @@ def test_nested_app_under_single_wrapper(tmp_path):
     _make_project(autorun)
 
     assert resolve_game_root(wrapper) == autorun
+
+
+def test_local_folder_with_siblings_and_deep_wrappers(tmp_path):
+    (tmp_path / 'bonus').mkdir()
+    actual = _make_project(tmp_path / 'release/a/b/c/d/Game.app/Contents/Resources/autorun')
+    assert resolve_game_root(tmp_path) == actual
+    _make_project(tmp_path / 'alternative')
+    import pytest
+    with pytest.raises(ValueError, match='多个'):
+        resolve_game_root(tmp_path)
+
+
+def test_game_folder_and_metadata(tmp_path):
+    source = _make_project(tmp_path / 'bundle/Game')
+    _make_project(tmp_path / 'bundle/__MACOSX/Title.app/Contents/Resources/autorun')
+    assert resolve_game_root(tmp_path / 'bundle') == source
+    assert resolve_game_root(source / 'game') == source
+
+
+def test_local_docs_with_game_folder(tmp_path):
+    source = _make_project(tmp_path / 'PC')
+    (tmp_path / 'docs/game').mkdir(parents=True)
+    (tmp_path / 'docs/game/manual.txt').write_text('readme')
+    assert resolve_game_root(tmp_path) == source

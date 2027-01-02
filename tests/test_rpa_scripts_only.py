@@ -51,8 +51,11 @@ def test_extract_rpa_only_writes_filtered_entries(tmp_path):
     })
     out = tmp_path / 'out'
 
-    extracted = RPAExtractor().extract_rpa(str(rpa), str(out),
-                                           only=is_script_entry)
+    stages = []
+    extracted = RPAExtractor().extract_rpa(
+        str(rpa), str(out), only=is_script_entry,
+        progress=lambda value, text: stages.append((value, text)))
+    assert stages[-1] == (1., '正在检查归档条目... (2/2)')
 
     assert set(extracted) == {'Scripts/a.rpyc'}
     assert (out / 'Scripts' / 'a.rpyc').read_bytes() == b'script-bytes'

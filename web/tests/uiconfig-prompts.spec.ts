@@ -746,6 +746,7 @@ describe('PromptsPage 提示词工作台', () => {
     expect(api.put).not.toHaveBeenCalled()
 
     await importText(serialized)
+    expect(document.querySelector('.n-dialog__action .n-button--warning-type')?.textContent).toContain('放弃')
     expect(document.body.textContent).toContain('存在未保存修改')
     const cancel = Array.from(document.body.querySelectorAll('button'))
       .find(b => b.textContent?.trim() === '继续编辑')!
@@ -777,6 +778,7 @@ describe('PromptsPage 提示词工作台', () => {
     // 切换条目弹出确认，选择继续编辑
     await findItemByName(wrapper, '人名审查').trigger('click')
     await flushPromises()
+    expect(document.querySelector('.n-dialog__action .n-button--warning-type')?.textContent).toContain('放弃')
     expect(document.body.textContent).toContain('存在未保存修改')
     const stayBtn = Array.from(document.body.querySelectorAll('button'))
       .find(b => b.textContent?.trim() === '继续编辑')!

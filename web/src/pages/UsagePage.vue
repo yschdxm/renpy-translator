@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DiscardDraftDialog from '../components/DiscardDraftDialog.vue'
+import { useWorkspaceVisible } from '../composables/useWorkspaceVisible'
 import { tr } from '../i18n'
 import { computed, nextTick, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -8,18 +10,23 @@ import { api } from '../api/client'
 import { taskLabel } from '../lib/taskLabel'
 import { NButton, NIcon, NModal, NSpin } from 'naive-ui'
 import {
-  CashOutline, LayersOutline, PieChartOutline, PulseOutline, RefreshOutline, PricetagsOutline,
+  CashOutline, LayersOutline, PieChartOutline, PulseOutline, PricetagsOutline,
 } from '@vicons/ionicons5'
 import { renderIcon } from '../components/icons'
 import PageShell from '../components/PageShell.vue'
+import PageRefresh from '../components/PageRefresh.vue'
 import PageHeader from '../components/PageHeader.vue'
 import PageToolbar from '../components/PageToolbar.vue'
 import Pager from '../components/Pager.vue'
 import UsagePrices from '../components/UsagePrices.vue'
+import QuotaSettings from '../components/QuotaSettings.vue'
+import { useSessionStore } from '../stores/session'
+import { projectId, sessionId } from '../workspace'
+import { readDraft, writeDraft } from '../lib/workspaceDraft'
 import UsageTrend from '../components/UsageTrend.vue'
 import UsageRequests from '../components/UsageRequests.vue'
 import { useUsageReport, size } from '../composables/useUsageReport'
-import { costs, formatNumber, percent, type UsageGroup } from '../lib/usage'
+import { costs, formatNumber, percent, units, type UsageGroup } from '../lib/usage'
 
 const {
   report, filters, page, count, groups, projects, options, tab, sort, order, loading, error,
@@ -58,13 +65,29 @@ function clear() {
   status.value = ''
   reset()
 }
-const pricesOpen = ref(false)
+const pricesOpen = ref(!!readDraft('usage.prices'))
+const session = useSessionStore()
+const localHome = computed(() => !projectId && !sessionId && !session.remote
+  && ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname))
+const quotaOpen = ref(localHome.value && !pricesOpen.value && !!readDraft('usage.quota'))
+const quota = ref<InstanceType<typeof QuotaSettings>>()
+const discardQuota = ref(false)
+function closeQuota() {
+  if (quota.value?.saving) return
+  if (quota.value?.dirty) discardQuota.value = true
+  else quotaOpen.value = false
+}
 const prices = ref<InstanceType<typeof UsagePrices>>()
 const confirmDiscard = ref(false)
 function closePrices() {
   if (prices.value?.saving) return
   if (prices.value?.dirty) confirmDiscard.value = true
   else pricesOpen.value = false
+}
+function discardForm(kind: 'prices' | 'quota') {
+  writeDraft('usage.' + kind, null, false)
+  if (kind === 'prices') pricesOpen.value = false
+  else quotaOpen.value = false
 }
 const expanded = ref(new Set<string>())
 function toggle(key: string) {
@@ -121,6 +144,9 @@ function inspect(raw: unknown) {
   selected.value = id
   detailOpen.value = true
 }
+watch(() => route.path === '/usage' && route.query.project, value => {
+  if (typeof value === 'string' && /^[\w-]{1,128}$/.test(value)) filters.project = value
+}, { immediate:true })
 watch(() => route.path === '/usage' && route.query.logId, raw => {
   if (raw) inspect(raw)
 }, { immediate: true })
@@ -139,18 +165,14 @@ onDeactivated(() => {
   detailScrollTop = null
 })
 onUnmounted(() => { active.value = false })
-watch([following, active, requestMode], ([follow, visible, requests], _, cleanup) => {
-  if (!follow || !visible || !requests) return
-  page.value = 1
-  sort.value = 'time'
-  order.value = 'desc'
+const workspaceVisible = useWorkspaceVisible()
+watch([following, active, requestMode, workspaceVisible], ([follow, visible, requests, shown], previous, cleanup) => {
+  if (!follow || !visible || !requests || !shown) return
+  if (previous[3] === false && !loading.value && !clearing.value) void refresh()
   const timer = setInterval(() => {
     if (!document.hidden && !loading.value && !clearing.value) void refresh()
   }, 2500)
   cleanup(() => clearInterval(timer))
-})
-watch([page, sort, order], () => {
-  if (page.value !== 1 || sort.value !== 'time' || order.value !== 'desc') following.value = false
 })
 async function clearDetails() {
   if (clearing.value) return
@@ -171,7 +193,7 @@ async function clearDetails() {
     clearing.value = false
   }
 }
-watch([report, page], () => {
+watch([() => history.value.length, page], () => {
   if (report.value && (history.value.length || page.value > 1)) {
     ledger.value?.scrollIntoView?.({ block: 'nearest' })
   }
@@ -184,10 +206,13 @@ watch([report, page], () => {
       <page-toolbar>
         <template #title><page-header :title="tr('用量统计')" help-section="19" /></template>
         <template #actions>
-          <n-button size="small" :loading="loading" :render-icon="renderIcon(RefreshOutline)" @click="refresh">{{ tr('刷新') }}</n-button>
           <n-button size="small" type="primary" :render-icon="renderIcon(PricetagsOutline)"
                     @click="confirmDiscard = false; pricesOpen = true">{{ tr('配置价格') }}</n-button>
+          <n-button v-if="localHome" size="small" @click="discardQuota = false; quotaOpen = true">
+            {{ tr('配额与预算') }}
+          </n-button>
         </template>
+        <template #refresh><page-refresh :loading="loading" @refresh="refresh" /></template>
       </page-toolbar>
       <div class="page-filters filters">
         <select v-model.number="filters.days" :aria-label="tr('统计范围')" @change="range(filters.days)">
@@ -251,6 +276,9 @@ watch([report, page], () => {
         </div>
         <div v-if="summary.count" class="notes rt-t2 rt-fs12">
           <span v-if="summary.priced !== summary.count">{{ tr('未完整计价，仅汇总已知费用。') }}</span>
+          <span v-for="(n, field) in report.missing_prices" :key="field" class="rt-error">
+            {{ tr('配置价格') }} · {{ tr(units[field]) }} {{ tr('未配置') }} ({{ n }} {{ tr('次') }})
+          </span>
           <span v-if="summary.measured !== summary.count">{{ tr('部分用量缺失。') }}</span>
           <span v-if="report.missing_hours">{{ report.missing_hours }} {{ tr('次历史请求仅有日汇总，未绘入小时趋势。') }}</span>
         </div>
@@ -335,7 +363,7 @@ watch([report, page], () => {
         <pager v-model:page="page" :page-size="size" :item-count="count || 0" :show-size-picker="false" />
       </div>
     </template>
-    <n-modal :show="detailOpen && selected != null" class="request-detail-modal"
+    <n-modal :show="detailOpen && selected != null" class="rt-detail-modal request-detail-modal"
              :mask-closable="false" :close-on-esc="true" preset="card"
              :title="selected != null ? tr('请求详情') + ' #' + selected : tr('请求详情')"
              style="width: min(1120px, 94vw); height: min(86vh, 920px); max-height: 90vh; display: flex; flex-direction: column"
@@ -343,15 +371,18 @@ watch([report, page], () => {
              @update:show="v => { if (!v) closeDetail() }">
       <request-inspector v-if="detailOpen && selected != null" :id="selected" embedded @close="closeDetail" />
     </n-modal>
-    <n-modal :show="pricesOpen" :mask-closable="false" preset="card" :title="tr('用量计价')"
-             style="width: min(650px, 96vw)" @update:show="closePrices">
-      <div v-show="!confirmDiscard" class="modal-scroll"><usage-prices ref="prices" @repriced="reloadAfterWrite" /></div>
-      <div v-if="confirmDiscard" class="footer" role="alert">
-        {{ tr('放弃未保存的价格修改？') }}
-        <n-button @click="confirmDiscard = false">{{ tr('继续编辑') }}</n-button>
-        <n-button type="error" secondary @click="pricesOpen = false">{{ tr('放弃并关闭') }}</n-button>
-      </div>
+    <n-modal class="rt-modal-standard rt-form-modal" v-if="localHome" :show="active && quotaOpen" :closable="!quota?.saving" :close-on-esc="!quota?.saving" :mask-closable="false" preset="card" :title="tr('配额与预算')"
+             @update:show="v => { if (!v) closeQuota() }">
+      <quota-settings v-if="quotaOpen" ref="quota" :models="options.models" />
     </n-modal>
+    <discard-draft-dialog :show="localHome && active && quotaOpen && discardQuota" :action="tr('放弃并关闭')"
+                          @cancel="discardQuota = false" @discard="discardForm('quota')" />
+    <n-modal class="rt-modal-standard rt-form-modal" :show="active && pricesOpen" :closable="!prices?.saving" :close-on-esc="!prices?.saving" :mask-closable="false" preset="card" :title="tr('用量计价')"
+             @update:show="closePrices">
+      <div class="modal-scroll"><usage-prices ref="prices" @repriced="reloadAfterWrite" /></div>
+    </n-modal>
+    <discard-draft-dialog :show="active && pricesOpen && confirmDiscard" :title="tr('放弃未保存的价格修改？')"
+                          :action="tr('放弃并关闭')" @cancel="confirmDiscard = false" @discard="discardForm('prices')" />
   </page-shell>
 </template>
 
@@ -416,7 +447,7 @@ watch([report, page], () => {
   border-radius: var(--rt-radius-sm);
 }
 .tabs button[aria-pressed=true] { color: var(--rt-primary); background: var(--rt-primaryBg); font-weight: 600; }
-.ledger :deep(.usage-scroll) { overflow-x: auto; }
+.ledger :deep(.usage-scroll) { overflow-x: auto; overflow-anchor: none; }
 .ledger :deep(table) { border-collapse: collapse; width: 100%; text-align: end; white-space: nowrap; }
 .ledger :deep(th), .ledger :deep(td) {
   padding: var(--rt-space-2);
